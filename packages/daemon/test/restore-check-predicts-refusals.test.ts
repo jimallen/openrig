@@ -30,7 +30,7 @@ type Outcome = "ok" | "seat-refused" | "pre-restore-refused" | "failed-after-lau
 
 describe("restore-check and restore agree, seat state by seat state", () => {
   let h: RestoreHarness;
-  afterEach(() => h.cleanup());
+  afterEach(() => { h.cleanup(); });
 
   const SEAT = "dev.impl";
   const exists = (p: string) => fs.existsSync(p);
@@ -80,7 +80,7 @@ describe("restore-check and restore agree, seat state by seat state", () => {
   interface ListedRow { name: string; startupFrom?: StartupFrom; record?: boolean; policyFresh?: boolean; noAdapters?: boolean; prepare(snapshotId: string, seat: { rigId: string; nodeId: string }): void; expected: Outcome }
   const LISTED: ListedRow[] = [
     { name: "L1 clean: spec re-read gives the seat its files", prepare: () => undefined, expected: "ok" },
-    { name: "L2 the recorded spec link is gone", prepare: () => fs.unlinkSync(path.join(h.root, "library", "team")), expected: "seat-refused" },
+    { name: "L2 the recorded spec link is gone", prepare: () => { fs.unlinkSync(path.join(h.root, "library", "team")); }, expected: "seat-refused" },
     {
       name: "L3 the spec now declares another profile", prepare: () => {
         const relB = path.join(h.root, "releases", "bbbbbbb", "rigs", "team");
@@ -94,7 +94,7 @@ describe("restore-check and restore agree, seat state by seat state", () => {
         fs.rmSync(path.join(h.root, "releases", "bbbbbbb", "rigs", "team", "agents", "impl", "guidance", "role.md"));
       }, expected: "seat-refused",
     },
-    { name: "L5 spec link gone but --startup-from stored", startupFrom: "stored", prepare: () => fs.unlinkSync(path.join(h.root, "library", "team")), expected: "ok" },
+    { name: "L5 spec link gone but --startup-from stored", startupFrom: "stored", prepare: () => { fs.unlinkSync(path.join(h.root, "library", "team")); }, expected: "ok" },
     { name: "L6 stored, and the saved context's required file is gone", startupFrom: "stored", prepare: (_s, seat) => setCol(seat.nodeId, "resolved_files_json", JSON.stringify(ownFiles(seat.nodeId).map((f) => ({ ...f, absolutePath: gone() })))), expected: "seat-refused" },
     { name: "L7 stored, saved context unreadable, snapshot copy fine: falls back to the copy", startupFrom: "stored", prepare: (_s, seat) => setCol(seat.nodeId, "projection_entries_json", JSON.stringify([{ category: "memory" }])), expected: "ok" },
     {
@@ -103,17 +103,17 @@ describe("restore-check and restore agree, seat state by seat state", () => {
     },
     { name: "L9 no recorded spec source, saved context's required file gone", record: false, prepare: (_s, seat) => setCol(seat.nodeId, "resolved_files_json", JSON.stringify(ownFiles(seat.nodeId).map((f) => ({ ...f, absolutePath: gone() })))), expected: "seat-refused" },
     { name: "L10 no recorded spec source, saved context fine", record: false, prepare: () => undefined, expected: "ok" },
-    { name: "L11 policy-fresh seat, spec link gone, listed", policyFresh: true, prepare: () => fs.unlinkSync(path.join(h.root, "library", "team")), expected: "seat-refused" },
+    { name: "L11 policy-fresh seat, spec link gone, listed", policyFresh: true, prepare: () => { fs.unlinkSync(path.join(h.root, "library", "team")); }, expected: "seat-refused" },
     // The seat's own saved context is what a listed seat without a spec re-read replays; the snapshot's copy is not
     // checked at all (its source is decided at launch), so a broken copy must not turn the check red.
-    { name: "L12 no recorded spec source, snapshot copy's required file gone, saved context fine", record: false, prepare: (snapshotId) => breakSnapshotCopy(snapshotId), expected: "ok" },
+    { name: "L12 no recorded spec source, snapshot copy's required file gone, saved context fine", record: false, prepare: (snapshotId) => { breakSnapshotCopy(snapshotId); }, expected: "ok" },
     // The reverse: with no saved context and no spec re-read, the snapshot's copy IS what the seat replays, so pre-restore
     // validation checks it for a listed seat even though the seat would otherwise resume.
     { name: "L13 no recorded spec source, no saved context, snapshot copy's required file gone", record: false, prepare: (snapshotId, seat) => { breakSnapshotCopy(snapshotId); h.db.prepare("DELETE FROM node_startup_context WHERE node_id = ?").run(seat.nodeId); }, expected: "pre-restore-refused" },
     // No adapter for the seat's runtime: restore decides nothing for a listed seat, so the check must predict nothing.
-    { name: "L14 no runtime adapter: restore decides nothing, the spec link being gone is not a refusal", noAdapters: true, prepare: () => fs.unlinkSync(path.join(h.root, "library", "team")), expected: "ok" },
+    { name: "L14 no runtime adapter: restore decides nothing, the spec link being gone is not a refusal", noAdapters: true, prepare: () => { fs.unlinkSync(path.join(h.root, "library", "team")); }, expected: "ok" },
     // Listed, and no adapter: restore still validates the snapshot's copy for a listed seat before anything starts.
-    { name: "L15 no runtime adapter, snapshot copy's required file gone: pre-restore validation refuses the restore", noAdapters: true, prepare: (snapshotId) => breakSnapshotCopy(snapshotId), expected: "pre-restore-refused" },
+    { name: "L15 no runtime adapter, snapshot copy's required file gone: pre-restore validation refuses the restore", noAdapters: true, prepare: (snapshotId) => { breakSnapshotCopy(snapshotId); }, expected: "pre-restore-refused" },
   ];
 
   it.each(LISTED.map((row) => [row.name, row] as const))("listed seat: %s", async (_name, row) => {

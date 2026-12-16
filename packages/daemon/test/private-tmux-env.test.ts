@@ -30,7 +30,7 @@ describe("the private tmux environment of a real-adapter test (workspaces-4bq)",
 
   const ok = (): NodeJS.ProcessEnv => ({ HOME: root, XDG_CONFIG_HOME: join(root, ".config"), TMUX_TMPDIR: root });
   it("control: the private env passes", () => {
-    expect(() => assertPrivateTmuxEnv(ok(), root)).not.toThrow();
+    expect(() => { assertPrivateTmuxEnv(ok(), root); }).not.toThrow();
   });
 
   it.each<[string, (env: NodeJS.ProcessEnv, root: string, outside: string) => void, RegExp]>([
@@ -45,15 +45,15 @@ describe("the private tmux environment of a real-adapter test (workspaces-4bq)",
   ])("refuses %s", (_name, mutate, message) => {
     const env = ok();
     mutate(env, root, outside);
-    expect(() => assertPrivateTmuxEnv(env, root)).toThrow(message);
+    expect(() => { assertPrivateTmuxEnv(env, root); }).toThrow(message);
   });
 
   it("refuses a variable inside the root by name that a symlink takes outside", () => {
     const link = join(root, "sock");
     symlinkSync(outside, link);
     made.push(link);
-    expect(() => assertPrivateTmuxEnv({ ...ok(), TMUX_TMPDIR: link }, root)).toThrow(/TMUX_TMPDIR=.* resolves to .* outside/);
-    expect(() => assertPrivateTmuxEnv({ ...ok(), XDG_CONFIG_HOME: join(link, "not-yet") }, root), "through a missing child too")
+    expect(() => { assertPrivateTmuxEnv({ ...ok(), TMUX_TMPDIR: link }, root); }).toThrow(/TMUX_TMPDIR=.* resolves to .* outside/);
+    expect(() => { assertPrivateTmuxEnv({ ...ok(), XDG_CONFIG_HOME: join(link, "not-yet") }, root); }, "through a missing child too")
       .toThrow(/XDG_CONFIG_HOME=.* outside/);
   });
 
@@ -61,7 +61,7 @@ describe("the private tmux environment of a real-adapter test (workspaces-4bq)",
     const link = join(outside, "root-link");
     symlinkSync(root, link);
     made.push(link);
-    expect(() => assertPrivateTmuxEnv({ HOME: link, XDG_CONFIG_HOME: join(link, ".config"), TMUX_TMPDIR: link }, link)).toThrow(/absolute real path/);
+    expect(() => { assertPrivateTmuxEnv({ HOME: link, XDG_CONFIG_HOME: join(link, ".config"), TMUX_TMPDIR: link }, link); }).toThrow(/absolute real path/);
   });
 
   it("privateTmuxEnv checks what it builds: a root reached through a symlink is refused, not returned", () => {
@@ -75,7 +75,7 @@ describe("the private tmux environment of a real-adapter test (workspaces-4bq)",
     const sub = join(root, "h");
     mkdirSync(sub);
     try {
-      expect(() => assertPrivateTmuxEnv({ ...ok(), HOME: sub }, root)).not.toThrow();
+      expect(() => { assertPrivateTmuxEnv({ ...ok(), HOME: sub }, root); }).not.toThrow();
     } finally { rmdirSync(sub); }
   });
 });

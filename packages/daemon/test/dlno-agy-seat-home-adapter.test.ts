@@ -31,20 +31,20 @@ function makeRealFsOps(): AgyAdapterFsOps {
   return {
     readFile: (p) => fs.readFileSync(p, "utf-8"),
     readFileBytes: (p) => fs.readFileSync(p),
-    writeFile: (p, content) => fs.writeFileSync(p, content, "utf-8"),
+    writeFile: (p, content) => { fs.writeFileSync(p, content, "utf-8"); },
     exists: (p) => fs.existsSync(p),
     mkdirp: (p) => fs.mkdirSync(p, { recursive: true, mode: 0o700 }),
     mkdir0700: (p) => {
       fs.mkdirSync(p, { mode: 0o700 });
       fs.chmodSync(p, 0o700);
     },
-    writeFileAtomic: (p, content, mode = 0o600) => writeFileAtomicWithMode(p, content, mode),
-    writeFileBytesAtomic: (p, content, mode = 0o600) => writeFileAtomicWithMode(p, content, mode),
+    writeFileAtomic: (p, content, mode = 0o600) => { writeFileAtomicWithMode(p, content, mode); },
+    writeFileBytesAtomic: (p, content, mode = 0o600) => { writeFileAtomicWithMode(p, content, mode); },
     lstat,
     readdir: (dir) => fs.readdirSync(dir),
-    removeFile: (p) => fs.unlinkSync(p),
+    removeFile: (p) => { fs.unlinkSync(p); },
     statMode: (p) => fs.statSync(p).mode,
-    chmod: (p, mode) => fs.chmodSync(p, mode),
+    chmod: (p, mode) => { fs.chmodSync(p, mode); },
   };
 }
 

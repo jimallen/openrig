@@ -27,14 +27,14 @@ function walk(dir: string): string[] {
 }
 const fsOps = {
   exists: fs.existsSync, readFile: (p: string) => fs.readFileSync(p, "utf8"),
-  writeFile: (p: string, s: string) => fs.writeFileSync(p, s),
+  writeFile: (p: string, s: string) => { fs.writeFileSync(p, s); },
   mkdirp: (p: string) => { fs.mkdirSync(p, { recursive: true }); },
   listFiles: walk, statMode: (p: string) => fs.statSync(p).mode, chmod: fs.chmodSync, copyFile: fs.copyFileSync,
   lstat: (p: string): "file" | "directory" | "symlink" | "other" | null => {
     try { const s = fs.lstatSync(p); return s.isSymbolicLink() ? "symlink" : s.isFile() ? "file" : s.isDirectory() ? "directory" : "other"; }
     catch { return null; }
   },
-  removeFile: (p: string) => fs.unlinkSync(p),
+  removeFile: (p: string) => { fs.unlinkSync(p); },
 };
 
 const roots: string[] = [];
@@ -63,7 +63,7 @@ function world(runtime: Runtime) {
   const store = new SqliteProjectionManifest(db);
   const deps = {
     fsOps, tmux: {} as TmuxAdapter,
-    recordProjection: (targetPath: string, content: string) => store.record({ targetPath, lastHash: hashContent(content), writtenAt: timeTextOf("2026-11-17T06:00:00Z"), category: "plugin" }),
+    recordProjection: (targetPath: string, content: string) => { store.record({ targetPath, lastHash: hashContent(content), writtenAt: timeTextOf("2026-11-17T06:00:00Z"), category: "plugin" }); },
     projectionLedger: store, pluginCopyClaims: new SqlitePluginCopyClaims(db),
   };
   const adapter = runtime === "claude" ? new ClaudeCodeAdapter(deps) : new CodexRuntimeAdapter(deps);
@@ -76,7 +76,7 @@ function world(runtime: Runtime) {
     return result;
   };
   const seatPlugin = path.join(cwd, SEAT_DIR[runtime]);
-  return { root, source, cwd, seatPlugin, project, store, drop: (rel: string) => fs.rmSync(path.join(source, rel)) };
+  return { root, source, cwd, seatPlugin, project, store, drop: (rel: string) => { fs.rmSync(path.join(source, rel)); } };
 }
 
 describe.each(["claude", "codex"] as const)("o9o.25 (%s): the seat's plugin copy follows the source, deleting only what OpenRig wrote", (runtime) => {
@@ -154,7 +154,7 @@ describe.each(["claude", "codex"] as const)("o9o.25 review (%s): seats sharing a
     const db = createFullTestDb(); dbs.push(db);
     const store = new SqliteProjectionManifest(db);
     const deps = { fsOps, tmux: {} as TmuxAdapter,
-      recordProjection: (targetPath: string, content: string) => store.record({ targetPath, lastHash: hashContent(content), writtenAt: timeTextOf("2026-11-17T09:00:00Z"), category: "plugin" }),
+      recordProjection: (targetPath: string, content: string) => { store.record({ targetPath, lastHash: hashContent(content), writtenAt: timeTextOf("2026-11-17T09:00:00Z"), category: "plugin" }); },
       projectionLedger: store, pluginCopyClaims: new SqlitePluginCopyClaims(db) };
     const adapter = runtime === "claude" ? new ClaudeCodeAdapter(deps) : new CodexRuntimeAdapter(deps);
     const project = async (seat: "A" | "B") => {
@@ -257,7 +257,7 @@ describe.each(["claude", "codex"] as const)("o9o.25 review r2 (%s): the adapter 
       claimedUnder: (d: string, o: string) => real.claimedUnder(d, o),
       claimants: (t: string) => real.claimants(t),
       setClaims: (d: string, o: string, t: ReadonlySet<string>, at: Instant) => { if (held === 0) outside.push(`setClaims ${d}`); real.setClaims(d, o, t, at); },
-      forgetClaim: (t: string, o: string) => real.forgetClaim(t, o),
+      forgetClaim: (t: string, o: string) => { real.forgetClaim(t, o); },
       withTargetLock: <T>(d: string, fn: () => T): T => { held++; try { return real.withTargetLock(d, fn); } finally { held--; } },
     };
     const deps = { fsOps, tmux: {} as TmuxAdapter, projectionLedger: store, pluginCopyClaims: claims,

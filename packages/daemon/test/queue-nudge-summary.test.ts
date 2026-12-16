@@ -109,7 +109,7 @@ describe("queue wake nudge carries the stored summary", () => {
         sourceSession: "lead@rig", destinationSession: "dev@rig",
         body: "full task body that must stay out of the nudge", summary: "PR2: bounded nudge summary",
       });
-      await vi.waitFor(() => expect(h.calls).toHaveLength(1));
+      await vi.waitFor(() => { expect(h.calls).toHaveLength(1); });
       expect(envelopeBody(h.calls[0]!.text))
         .toEqual([`Queue handoff: ${row.qitemId} - check your queue. Summary: PR2: bounded nudge summary`]);
       expect(h.calls[0]!.text).not.toContain("full task body");
@@ -120,7 +120,7 @@ describe("queue wake nudge carries the stored summary", () => {
     const h = makeHarness();
     try {
       const row = await h.repo.create({ sourceSession: "lead@rig", destinationSession: "dev@rig", body: "work" });
-      await vi.waitFor(() => expect(h.calls).toHaveLength(1));
+      await vi.waitFor(() => { expect(h.calls).toHaveLength(1); });
       expect(envelopeBody(h.calls[0]!.text)).toEqual([`Queue handoff: ${row.qitemId} - check your queue.`]);
     } finally { await settle(); h.db.close(); }
   });
@@ -135,7 +135,7 @@ describe("queue wake nudge carries the stored summary", () => {
         qitemId: source.qitemId, fromSession: "dev@rig", toSession: "reviewer@rig",
         body: "review body", summary: "review the candidate",
       });
-      await vi.waitFor(() => expect(h.calls).toHaveLength(1));
+      await vi.waitFor(() => { expect(h.calls).toHaveLength(1); });
       expect(h.calls[0]!.session).toBe("reviewer@rig");
       expect(envelopeBody(h.calls[0]!.text))
         .toEqual([`Queue handoff: ${created.qitemId} - check your queue. Summary: review the candidate`]);
@@ -151,7 +151,7 @@ describe("queue wake nudge carries the stored summary", () => {
       const { created } = await h.repo.handoff({
         qitemId: source.qitemId, fromSession: "dev@rig", toSession: "reviewer@rig", body: "review body",
       });
-      await vi.waitFor(() => expect(h.calls).toHaveLength(1));
+      await vi.waitFor(() => { expect(h.calls).toHaveLength(1); });
       expect(envelopeBody(h.calls[0]!.text)).toEqual([`Queue handoff: ${created.qitemId} - check your queue.`]);
     } finally { await settle(); h.db.close(); }
   });
@@ -163,7 +163,7 @@ describe("queue wake nudge carries the stored summary", () => {
       const { created } = await h.repo.handoffAndComplete({
         qitemId: source.qitemId, fromSession: "dev@rig", toSession: "reviewer@rig", body: "review body", summary: "final check",
       });
-      await vi.waitFor(() => expect(h.calls).toHaveLength(1));
+      await vi.waitFor(() => { expect(h.calls).toHaveLength(1); });
       expect(envelopeBody(h.calls[0]!.text))
         .toEqual([`Queue handoff: ${created.qitemId} - check your queue. Summary: final check`]);
     } finally { await settle(); h.db.close(); }
@@ -174,7 +174,7 @@ describe("queue wake nudge carries the stored summary", () => {
     const h = makeHarness();
     try {
       const row = await h.repo.create({ sourceSession: "lead@rig", destinationSession: "dev@rig", body: "work", summary: hostile });
-      await vi.waitFor(() => expect(h.calls).toHaveLength(1));
+      await vi.waitFor(() => { expect(h.calls).toHaveLength(1); });
       const lines = h.calls[0]!.text.split("\n");
       expect(lines.filter((l) => l === "---")).toHaveLength(2);
       expect(lines.filter((l) => l.startsWith("From: "))).toEqual(["From: lead@rig"]);

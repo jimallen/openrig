@@ -76,7 +76,7 @@ describe("original wake continuation after prompt clearing", () => {
       rows: {
         listTransitions: x => repo.listTransitions(x).map((t) => ({ ...t, ts: t.tsText })),
         appendNote: (x, note) => { repo.update({ qitemId: x, actorSession: "watchdog@system", transitionNote: note }); return { ok: true }; },
-        recordNudgeResult: (x, result) => repo.recordNudgeAttempt(x, result),
+        recordNudgeResult: (x, result) => { repo.recordNudgeAttempt(x, result); },
         listOpenIds: () => [id], recoveryOwnsWake: x => queueRecoveryOwnsWake(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, repo.getById(x)),
       },
     });
@@ -416,7 +416,7 @@ describe("original wake continuation after prompt clearing", () => {
       svc.declareRungInventory({ seatNodeId: mintNodeId(node), sessionName: mintSessionName(seat) }, CLAUDE_ACTIVITY_RUNG_INVENTORY);
       let n = 0;
       vi.setSystemTime(at(20));
-      drive((e) => svc.reportEvidence({ seatNodeId: node, sessionName: seat, seq: ++n, ...e } as ActivityEvidence));
+      drive((e) => { svc.reportEvidence({ seatNodeId: node, sessionName: seat, seq: ++n, ...e } as ActivityEvidence); });
       f.setObserved(svc.getSeatState(mintNodeId(node)));
       await f.tick(20);
       await f.tick(60);
@@ -426,12 +426,12 @@ describe("original wake continuation after prompt clearing", () => {
       observedAt: at(second).toISOString(), activity: "idle-at-prompt" as const, needsInput: { count: 0, reason: null } });
 
     it("a declared needs-input rung that never reported keeps the episode open", async () => {
-      const f = await episode((report) => report({ rung: "window-sampling", sourceId: "tmux:window-activity", observedAt: at(20).toISOString(), activity: "working" }));
+      const f = await episode((report) => { report({ rung: "window-sampling", sourceId: "tmux:window-activity", observedAt: at(20).toISOString(), activity: "working" }); });
       expect(repo.getById(f.alert!.qitemId)?.state).toBe("pending");
     });
 
     it("working/idle-only evidence (self-report busy) keeps the episode open", async () => {
-      const f = await episode((report) => report({ rung: "self-report", sourceId: "claude:pid-json", observedAt: at(20).toISOString(), activity: "working" }));
+      const f = await episode((report) => { report({ rung: "self-report", sourceId: "claude:pid-json", observedAt: at(20).toISOString(), activity: "working" }); });
       expect(repo.getById(f.alert!.qitemId)?.state).toBe("pending");
     });
 
@@ -444,7 +444,7 @@ describe("original wake continuation after prompt clearing", () => {
     });
 
     it("an explicit clear observed after the refusal retires the episode", async () => {
-      const f = await episode((report) => report(hookClear(20)));
+      const f = await episode((report) => { report(hookClear(20)); });
       expect(repo.getById(f.alert!.qitemId)?.state).toBe("done");
       expect(repo.listTransitions(f.alert!.qitemId)).toContainEqual(expect.objectContaining({ actorSession: f.alert!.sourceSession, transitionNote: retiredNote }));
     });

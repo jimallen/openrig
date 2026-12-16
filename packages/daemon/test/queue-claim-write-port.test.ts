@@ -6,7 +6,7 @@ import { qitemId } from "../src/domain/qitem-id.js";
 import { instantOf, parseInstant } from "../src/domain/time-values.js";
 
 const opened: ReturnType<typeof createDb>[] = [];
-afterEach(() => opened.splice(0).forEach(db => { if (db.open) db.close(); }));
+afterEach(() => { opened.splice(0).forEach(db => { if (db.open) db.close(); }); });
 const at = instantOf(new Date("2026-01-01T00:00:00.000Z"));
 const deadline = parseInstant("2026-01-01T00:30:00.000Z");
 function fixture(hasGeneration: boolean) {
@@ -27,7 +27,7 @@ describe("Queue claim writers", () => {
   });
   it.each([false, true])("preserves claim, unclaim, row scope and transaction on generation schema=%s", (hasGeneration) => {
     const { db, items } = fixture(hasGeneration);
-    const write = () => items.recordClaim(qitemId("a"), at, deadline, () => "generation-a");
+    const write = () => { items.recordClaim(qitemId("a"), at, deadline, () => "generation-a"); };
     expect(() => db.transaction(() => { write(); throw new Error("rollback"); })()).toThrow("rollback");
     expect(db.prepare("SELECT state FROM queue_items WHERE qitem_id = 'a'").get()).toEqual({ state: "blocked" });
     write();
@@ -41,7 +41,7 @@ describe("Queue claim writers", () => {
   });
   it.each(["claim", "unclaim"] as const)("propagates %s missing, malformed and closed store errors", (kind) => {
     const { db, items } = fixture(true);
-    const write = () => kind === "claim" ? items.recordClaim(qitemId("a"), at, null, () => null) : items.recordUnclaim(qitemId("a"), at);
+    const write = () => { if (kind === "claim") items.recordClaim(qitemId("a"), at, null, () => null); else items.recordUnclaim(qitemId("a"), at); };
     db.exec("DROP TABLE queue_items"); expect(write).toThrow();
     db.exec("CREATE TABLE queue_items (qitem_id TEXT)"); expect(write).toThrow();
     db.close(); expect(write).toThrow("The database connection is not open");
@@ -57,7 +57,7 @@ describe("Queue claim writers", () => {
   });
   it("leaves the claim untouched when the claimant resolver throws", () => {
     const { db, items } = fixture(true);
-    expect(() => db.transaction(() => items.recordClaim(qitemId("a"), at, null, () => { throw new Error("resolver failed"); }))()).toThrow("resolver failed");
+    expect(() => { db.transaction(() => { items.recordClaim(qitemId("a"), at, null, () => { throw new Error("resolver failed"); }); })(); }).toThrow("resolver failed");
     expect(db.prepare("SELECT state, ts_updated, claimed_at, blocked_on, claimed_by_generation_uuid FROM queue_items WHERE qitem_id = 'a'").get())
       .toEqual({ state: "blocked", ts_updated: "old", claimed_at: null, blocked_on: "parent", claimed_by_generation_uuid: null });
   });

@@ -43,13 +43,13 @@ import { createNodeFileIo } from "../src/adapters/node-file-io.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const cleanup: (() => void)[] = [];
-afterEach(() => cleanup.splice(0).reverse().forEach(f => f()));
+afterEach(() => { cleanup.splice(0).reverse().forEach(f => { f(); }); });
 const record = (mode: "human-led" | "delegated" | "focus", scope: OperatorContextScope) => ({
   ...RECOMMENDED_MODE_DEFAULTS[mode], scope, expiry_or_stale_rule: "none", evidence_citation: "explicit isolated operator choice",
 });
 
 async function setup() {
-  const home = mkdtempSync(join(tmpdir(), "operating-posture-")); cleanup.push(() => rmSync(home, { recursive: true, force: true }));
+  const home = mkdtempSync(join(tmpdir(), "operating-posture-")); cleanup.push(() => { rmSync(home, { recursive: true, force: true }); });
   const db = createDb(); migrate(db, ALL_MIGRATIONS); cleanup.push(() => db.close());
   const rigs = new RigRepository(new SqliteRigRepositoryRecords(db)), rig = rigs.createRig("demo");
   const queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db)));
@@ -304,7 +304,7 @@ it("rechecks posture after notification readiness I/O and refuses an intervening
 });
 
 it("reads the project catalog from the configured workspace.catalog_path, not only <workspace>/workspace.yaml", () => {
-  const home = mkdtempSync(join(tmpdir(), "operating-posture-catalog-")); cleanup.push(() => rmSync(home, { recursive: true, force: true }));
+  const home = mkdtempSync(join(tmpdir(), "operating-posture-catalog-")); cleanup.push(() => { rmSync(home, { recursive: true, force: true }); });
   const db = createDb(); migrate(db, ALL_MIGRATIONS); cleanup.push(() => db.close());
   const workspace = join(home, "workspace"), catalog = join(home, "catalogs", "projects.yaml");
   mkdirSync(join(workspace, "gamma"), { recursive: true }); mkdirSync(join(home, "catalogs"), { recursive: true });
@@ -322,7 +322,7 @@ it("reads the project catalog from the configured workspace.catalog_path, not on
 
 it("keeps the default catalog beside the real workspace when workspace.root is a symlink, and honours an explicit catalog", () => {
   vi.stubEnv("OPENRIG_WORKSPACE_ROOT", undefined); vi.stubEnv("OPENRIG_WORKSPACE_CATALOG_PATH", undefined); cleanup.push(() => vi.unstubAllEnvs());
-  const root = realpathSync(mkdtempSync(join(tmpdir(), "operating-posture-link-"))); cleanup.push(() => rmSync(root, { recursive: true, force: true }));
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "operating-posture-link-"))); cleanup.push(() => { rmSync(root, { recursive: true, force: true }); });
   const workspace = join(root, "physical", "workspace"), gamma = join(root, "physical", "gamma"), alias = join(root, "logical", "workspace");
   mkdirSync(workspace, { recursive: true }); mkdirSync(gamma); mkdirSync(join(root, "logical")); mkdirSync(join(root, "catalogs"));
   symlinkSync(workspace, alias, "dir");
@@ -351,7 +351,7 @@ it("keeps the default catalog beside the real workspace when workspace.root is a
 // A user's own project beside a contributor bundle's project, which claims the bundle's rig (the installer's
 // association). A row that names only its mission must pick a project the way work-install does.
 function inferenceSetup(catalog = "projects: [{id: bundle, root: bundle, rigs: [bundle-rig]}, {id: mine, root: mine}]\n") {
-  const home = realpathSync(mkdtempSync(join(tmpdir(), "operating-posture-infer-"))); cleanup.push(() => rmSync(home, { recursive: true, force: true }));
+  const home = realpathSync(mkdtempSync(join(tmpdir(), "operating-posture-infer-"))); cleanup.push(() => { rmSync(home, { recursive: true, force: true }); });
   const db = createDb(); migrate(db, ALL_MIGRATIONS); cleanup.push(() => db.close());
   const rigs = new RigRepository(new SqliteRigRepositoryRecords(db)), sessions = new SessionRegistry(new SqliteSessionRecords(db));
   const queue = composeQueueRepository(db, new EventBus(new SqliteRigEventLog(db))); queue.attachTransport({ send: vi.fn(() => Promise.resolve({ ok: true, verified: true })) });

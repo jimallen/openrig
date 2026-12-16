@@ -38,7 +38,7 @@ async function startPrivateListener(): Promise<{
   return {
     port: address.port,
     received,
-    close: () => new Promise<void>((resolve, reject) => server.close((err) => (err ? reject(err) : resolve()))),
+    close: () => new Promise<void>((resolve, reject) => { server.close((err) => { if (err) reject(err); else resolve(); }); }),
   };
 }
 
@@ -112,7 +112,7 @@ async function startDelayedAcceptDarwinListener(acceptDelayMs: number, ownerUid 
     close: async () => {
       for (const t of timers) clearTimeout(t);
       timers.clear();
-      await new Promise<void>((resolve, reject) => server.close((err) => (err ? reject(err) : resolve())));
+      await new Promise<void>((resolve, reject) => { server.close((err) => { if (err) reject(err); else resolve(); }); });
     },
   };
 }
@@ -419,7 +419,7 @@ describe("workspaces-fz4r: single socket inspection per attempt and bounded acce
       });
       const guarded = verifiedLocalFetch(fetch, ownership, { isLocal: () => true }, false);
       const controller = new AbortController();
-      const abortTimer = setTimeout(() => controller.abort(), 80);
+      const abortTimer = setTimeout(() => { controller.abort(); }, 80);
       abortTimer.unref();
       const started = Date.now();
       await expect(guarded(`http://127.0.0.1:${String(listener.port)}/api/send`, {

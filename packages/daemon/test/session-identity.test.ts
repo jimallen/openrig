@@ -89,12 +89,12 @@ describe("resume provenance + precedence", () => {
 });
 
 describe("isCodex013xOrLater", () => {
-  it("0.139.0 is 013x+", () => expect(isCodex013xOrLater("0.139.0")).toBe(true));
-  it("0.130.0 is 013x+", () => expect(isCodex013xOrLater("0.130.0")).toBe(true));
-  it("0.120.0 is NOT 013x+", () => expect(isCodex013xOrLater("0.120.0")).toBe(false));
-  it("0.125.0 is NOT 013x+", () => expect(isCodex013xOrLater("0.125.0")).toBe(false));
-  it("1.0.0 is 013x+", () => expect(isCodex013xOrLater("1.0.0")).toBe(true));
-  it("empty string is NOT 013x+", () => expect(isCodex013xOrLater("")).toBe(false));
+  it("0.139.0 is 013x+", () => { expect(isCodex013xOrLater("0.139.0")).toBe(true); });
+  it("0.130.0 is 013x+", () => { expect(isCodex013xOrLater("0.130.0")).toBe(true); });
+  it("0.120.0 is NOT 013x+", () => { expect(isCodex013xOrLater("0.120.0")).toBe(false); });
+  it("0.125.0 is NOT 013x+", () => { expect(isCodex013xOrLater("0.125.0")).toBe(false); });
+  it("1.0.0 is 013x+", () => { expect(isCodex013xOrLater("1.0.0")).toBe(true); });
+  it("empty string is NOT 013x+", () => { expect(isCodex013xOrLater("")).toBe(false); });
 });
 
 interface SessionIdentityPayload {

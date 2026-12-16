@@ -14,7 +14,7 @@ const graph: StoredEdgGraph = { graphId: "g", graphHash: "hash", scope: { kind: 
 const execution: StoredEdgExecution = { executionId: "e", graphId: "g", nodeId: "n", attempt: 1, status: { kind: "ok" }, exitCode: 0, stdoutTail: "out", stderrTail: "", spillPath: null, receiptHash: "r", startedAt: timeTextOf("t1"), finishedAt: timeTextOf("t2") };
 const certificate: StoredEdgCertificate = { certId: "c", graphId: "g", graphHash: "hash", nodeId: "n", predReceiptHashesJson: "[]", exactArgsHash: "args", receiptHash: "r", bypassedBoundary: { kind: "in_seat_turn" }, selectorKind: { kind: "deterministic" }, selectorTokens: { kind: "measured", value: 2 }, createdAt: timeTextOf("t2") };
 const dbs: ReturnType<typeof createDb>[] = [];
-afterEach(() => dbs.splice(0).forEach(db => db.close()));
+afterEach(() => { dbs.splice(0).forEach(db => db.close()); });
 function sqlite() { const db = createDb(); dbs.push(db); migrate(db, ALL_MIGRATIONS); return { db, store: new SqliteEdgGraphStore(db) }; }
 function roundTrip(store: EdgGraphStore) {
   expect(store.getGraph("missing")).toBeNull();
@@ -34,13 +34,13 @@ function roundTrip(store: EdgGraphStore) {
   expect(store.listCertificates("g")).toEqual([certificate]);
   expect(store.listExecutions("other")).toEqual([]);
   expect(store.listCertificates("other")).toEqual([]);
-  expect(() => store.insertGraph(graph)).toThrow();
-  expect(() => store.insertExecution({ ...execution, executionId: "other", graphId: "missing" })).toThrow();
-  expect(() => store.insertCertificate({ ...certificate, certId: "other", graphId: "missing" })).toThrow();
+  expect(() => { store.insertGraph(graph); }).toThrow();
+  expect(() => { store.insertExecution({ ...execution, executionId: "other", graphId: "missing" }); }).toThrow();
+  expect(() => { store.insertCertificate({ ...certificate, certId: "other", graphId: "missing" }); }).toThrow();
 }
 describe("EDG graph storage", () => {
-  it("round-trips through SQLite", () => roundTrip(sqlite().store));
-  it("round-trips through the in-memory fake", () => roundTrip(new InMemoryEdgGraphStore()));
+  it("round-trips through SQLite", () => { roundTrip(sqlite().store); });
+  it("round-trips through the in-memory fake", () => { roundTrip(new InMemoryEdgGraphStore()); });
   it.each(["in_seat", "workflow", "queue_continuation"] as const)("reads scope %s", kind => {
     const { store } = sqlite(); store.insertGraph({ ...graph, scope: { kind } });
     expect(store.getGraph("g")?.scope).toEqual({ kind });

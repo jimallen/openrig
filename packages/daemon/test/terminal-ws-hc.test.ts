@@ -56,7 +56,7 @@ describe.skipIf(!HC)("the terminal WebSocket on herdr-core (private core)", () =
     const messages: string[] = [];
     const ws = new WebSocket(`ws://127.0.0.1:${String(port)}/api/terminal/${encodeURIComponent(seat)}`);
     ws.onmessage = (event) => { if (typeof event.data === "string") messages.push(event.data); };
-    await new Promise<void>((resolve, reject) => { ws.onopen = () => resolve(); ws.onerror = () => reject(new Error("ws failed to open")); });
+    await new Promise<void>((resolve, reject) => { ws.onopen = () => { resolve(); }; ws.onerror = () => { reject(new Error("ws failed to open")); }; });
     return { ws, messages, sizes: () => messages.filter((m) => m.startsWith('{"type":"size"')) };
   }
 
@@ -111,8 +111,8 @@ describe.skipIf(!HC)("the terminal WebSocket on herdr-core (private core)", () =
       const ws = new WebSocket(`ws://127.0.0.1:${String(port)}/api/terminal/${encodeURIComponent(target)}`);
       const seen: string[] = [];
       ws.onmessage = (event) => { if (typeof event.data === "string") seen.push(event.data); };
-      const closed: Promise<void> = new Promise((resolve) => { ws.onclose = () => resolve(); ws.onerror = () => resolve(); });
-      await new Promise<void>((resolve) => { ws.onopen = () => resolve(); setTimeout(resolve, 3_000); });
+      const closed: Promise<void> = new Promise((resolve) => { ws.onclose = () => { resolve(); }; ws.onerror = () => { resolve(); }; });
+      await new Promise<void>((resolve) => { ws.onopen = () => { resolve(); }; setTimeout(resolve, 3_000); });
       if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "scroll", offset: 5 }));
       await Promise.race([closed, new Promise((resolve) => setTimeout(resolve, 1_500))]);
       ws.close();
@@ -146,7 +146,7 @@ describe.skipIf(!HC)("the terminal WebSocket on herdr-core (private core)", () =
     if (!address || typeof address === "string") { other.close(); throw new Error("expected a TCP listener"); }
     const ws = new WebSocket(`ws://127.0.0.1:${String(address.port)}/api/terminal/dialog%40rig`);
     try {
-      await new Promise<void>((resolve, reject) => { ws.onopen = () => resolve(); ws.onerror = () => reject(new Error("ws failed to open")); });
+      await new Promise<void>((resolve, reject) => { ws.onopen = () => { resolve(); }; ws.onerror = () => { reject(new Error("ws failed to open")); }; });
       ws.send(JSON.stringify({ type: "keys", keys: ["Enter"] }));
       await waitUntil(() => Promise.resolve(log), (all) => all.includes("human-done"), "the guarded input");
       expect(log).toEqual(["human:dialog@rig", "input:dialog@rig", "check:dialog@rig", "human-done"]);

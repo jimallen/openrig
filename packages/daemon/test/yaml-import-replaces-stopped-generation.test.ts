@@ -275,7 +275,7 @@ describe("#141 P1 correction: concurrent same-name imports", () => {
     f.priorGeneration();
     try {
       const first = f.inst.instantiate(f.yaml, RIG_ROOT);
-      await vi.waitFor(() => expect(calls).toBe(1));
+      await vi.waitFor(() => { expect(calls).toBe(1); });
       const second = await another.instantiate(f.yaml, RIG_ROOT);
       g.release();
       const firstResult = await first;
@@ -312,7 +312,7 @@ describe("#141 P1 correction: concurrent same-name imports", () => {
     const original = f.priorGeneration();
     const first = f.inst.instantiate(f.yaml, RIG_ROOT);
     try {
-      await vi.waitFor(() => expect(calls).toBe(1));
+      await vi.waitFor(() => { expect(calls).toBe(1); });
       const concurrent = f.rigRepo.createRig("test-rig");
       g.release();
       const result = await first;
@@ -328,7 +328,7 @@ describe("#141 P1 correction: concurrent same-name imports", () => {
     const restarted = f.priorGeneration();
     const first = f.inst.instantiate(f.yaml, RIG_ROOT);
     try {
-      await vi.waitFor(() => expect(calls).toBe(2));
+      await vi.waitFor(() => { expect(calls).toBe(2); });
       f.db.prepare("UPDATE sessions SET status = 'running' WHERE node_id IN (SELECT id FROM nodes WHERE rig_id = ?)").run(restarted);
       g.release();
       const result = await first;
@@ -351,7 +351,7 @@ describe("#141 P1 correction: concurrent same-name imports", () => {
     const f = setup(async () => { calls++; if (calls === 1) await g.wait; return { state: "absent" }; });
     const oldId = f.priorGeneration();
     const first = f.inst.instantiate(f.yaml, RIG_ROOT);
-    await vi.waitFor(() => expect(calls).toBe(1));
+    await vi.waitFor(() => { expect(calls).toBe(1); });
     const second = await f.inst.instantiate(f.yaml, RIG_ROOT);
     g.release();
     const firstResult = await first;
@@ -368,7 +368,7 @@ describe("#141 P1 correction: concurrent same-name imports", () => {
     const f = setup(() => Promise.resolve({ state: "absent" }));
     const oldId = f.priorGeneration();
     const first = f.inst.instantiate(f.yaml, RIG_ROOT, { prelaunchHook: async () => { hookEntered = true; await g.wait; return { ok: true }; } });
-    await vi.waitFor(() => expect(hookEntered).toBe(true));
+    await vi.waitFor(() => { expect(hookEntered).toBe(true); });
     const second = await f.inst.instantiate(f.yaml, RIG_ROOT);
     g.release();
     const firstResult = await first;
@@ -385,7 +385,7 @@ describe("#141 P1 correction: concurrent same-name imports", () => {
     const f = setup(async () => { calls++; await g.wait; return { state: "absent" }; });
     const oldId = f.priorGeneration();
     const first = f.inst.instantiate(f.yaml, RIG_ROOT, { prelaunchHook: () => Promise.resolve({ ok: false, code: "svc", message: "service failed" }) });
-    await vi.waitFor(() => expect(calls).toBe(1));
+    await vi.waitFor(() => { expect(calls).toBe(1); });
     f.rigRepo.archiveRig(oldId);
     g.release();
     const result = await first;
@@ -400,7 +400,7 @@ describe("#141 P1 correction: concurrent same-name imports", () => {
     const f = setup(async () => { calls++; if (calls === 1) await g.wait; return { state: "absent" }; });
     f.priorGeneration();
     const first = f.inst.instantiate(f.yaml, RIG_ROOT);
-    await vi.waitFor(() => expect(calls).toBe(1));
+    await vi.waitFor(() => { expect(calls).toBe(1); });
     expect(f.yaml).toContain("name: test-rig");
     const other = await f.inst.instantiate(f.yaml.replace("name: test-rig", "name: other-rig"), RIG_ROOT);
     g.release();

@@ -27,7 +27,7 @@ describe("removeOwnedTemp deletes only what makeOwnedTemp made (workspaces-42t)"
     removeOwnedTemp(dir);
     expect(existsSync(dir)).toBe(false);
     const rec = recorder();
-    expect(() => removeOwnedTemp(dir, rec)).toThrow(/refusing to delete/);
+    expect(() => { removeOwnedTemp(dir, rec); }).toThrow(/refusing to delete/);
     expect(rec.removed).toEqual([]);
   });
 
@@ -48,8 +48,8 @@ describe("removeOwnedTemp deletes only what makeOwnedTemp made (workspaces-42t)"
     mkdirSync(d); // another directory at the recorded path
     const rec = recorder();
     try {
-      expect(() => removeOwnedTemp(d, rec)).toThrow(/no longer the one makeOwnedTemp made/);
-      expect(() => removeOwnedTemp(join(d, "inside"), rec)).toThrow(/no longer the one makeOwnedTemp made/);
+      expect(() => { removeOwnedTemp(d, rec); }).toThrow(/no longer the one makeOwnedTemp made/);
+      expect(() => { removeOwnedTemp(join(d, "inside"), rec); }).toThrow(/no longer the one makeOwnedTemp made/);
       expect(rec.removed).toEqual([]);
     } finally {
       rmdirSync(d); // the empty stand-in (non-recursive), then the original back where it was
@@ -64,7 +64,7 @@ describe("removeOwnedTemp deletes only what makeOwnedTemp made (workspaces-42t)"
     const rec = recorder();
     removeOwnedTemp(d, rec);
     expect(rec.removed).toEqual([]);
-    expect(() => removeOwnedTemp(d, rec)).toThrow(/refusing to delete/);
+    expect(() => { removeOwnedTemp(d, rec); }).toThrow(/refusing to delete/);
   });
 
   it.each([
@@ -77,7 +77,7 @@ describe("removeOwnedTemp deletes only what makeOwnedTemp made (workspaces-42t)"
   ])("refuses %s, deleting nothing", (_name, target) => {
     own(); // the record is never empty here, so a refusal is the check's, not an empty record's
     const rec = recorder();
-    expect(() => removeOwnedTemp(target(), rec)).toThrow(/refusing to delete/);
+    expect(() => { removeOwnedTemp(target(), rec); }).toThrow(/refusing to delete/);
     expect(rec.removed).toEqual([]);
   });
 });

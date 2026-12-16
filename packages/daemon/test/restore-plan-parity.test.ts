@@ -28,7 +28,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 
 describe("rig up --plan and restore agree on the pre-launch gates", () => {
   let h: RestoreHarness;
-  afterEach(() => h.cleanup());
+  afterEach(() => { h.cleanup(); });
 
   const SEAT = "dev.impl";
   const exists = (p: string) => fs.existsSync(p);
@@ -46,28 +46,28 @@ describe("rig up --plan and restore agree on the pre-launch gates", () => {
     edit(data);
     h.db.prepare("UPDATE snapshots SET data = ? WHERE id = ?").run(JSON.stringify(data), snapshotId);
   };
-  const CHANGE_RUNTIME = (snapshotId: string) => editSnapshot(snapshotId, (data) => {
+  const CHANGE_RUNTIME = (snapshotId: string) => { editSnapshot(snapshotId, (data) => {
     for (const key of Object.keys(data.nodeStartupContext)) data.nodeStartupContext[key]!.runtime = "codex";
-  });
+  }); };
   const DROP_TOKEN = (nodeId: string) => h.db.prepare("UPDATE sessions SET resume_token = NULL WHERE node_id = ?").run(nodeId);
   // A token the seat holds but no recorded resume SOURCE: restore starts it fresh (resumeRequested is false), it does not stop.
   const TOKEN_NO_SOURCE = (nodeId: string) => h.db.prepare("UPDATE sessions SET resume_type = NULL WHERE node_id = ?").run(nodeId);
-  const ABSENT_OCCUPANT = (snapshotId: string) => editSnapshot(snapshotId, (data) => {
+  const ABSENT_OCCUPANT = (snapshotId: string) => { editSnapshot(snapshotId, (data) => {
     data.activeOccupantsByNode = Object.fromEntries(data.nodes.map((node) => [node.id, { kind: "absent" }]));
     data.activeSessionIdByNode = Object.fromEntries(data.nodes.map((node) => [node.id, null]));
-  });
+  }); };
   const podOf = (nodeId: string) => (h.db.prepare("SELECT pod_id AS p FROM nodes WHERE id = ?").get(nodeId) as { p: string }).p;
   const CONTINUITY = (nodeId: string, status: string) => h.db.prepare("INSERT OR REPLACE INTO continuity_state (pod_id, node_id, status) VALUES (?, ?, ?)").run(podOf(nodeId), nodeId, status);
-  const AMBIGUOUS_OCCUPANT = (snapshotId: string) => editSnapshot(snapshotId, (data) => {
+  const AMBIGUOUS_OCCUPANT = (snapshotId: string) => { editSnapshot(snapshotId, (data) => {
     const node = data.nodes.find((candidate) => candidate.logicalId === SEAT)!;
     const first = data.sessions.find((session) => session.nodeId === node.id)!;
     data.sessions.push({ ...first, id: "01ZZZZZZZZOF44AMBIGUOUS02", sessionName: "dev-impl-second@team" });
     data.activeOccupantsByNode = { ...(data.activeOccupantsByNode ?? {}), [node.id]: { kind: "ambiguous", candidateIds: [first.id, "01ZZZZZZZZOF44AMBIGUOUS02"] } };
-  });
-  const LEGACY_NULL_OCCUPANT = (snapshotId: string) => editSnapshot(snapshotId, (data) => {
+  }); };
+  const LEGACY_NULL_OCCUPANT = (snapshotId: string) => { editSnapshot(snapshotId, (data) => {
     delete data.activeOccupantsByNode;
     data.activeSessionIdByNode = Object.fromEntries(data.nodes.map((node) => [node.id, null]));
-  });
+  }); };
   const REMOVE_SEAT = async (_snapshotId: string, seat: { rigId: string; nodeId: string }) => {
     const bus = new EventBus(new SqliteRigEventLog(h.db));
     const lifecycle = composeRigLifecycleService(h.composedRigRepo, { sessionRecords: new SqliteSessionRecords(h.db), host: fixedHostEnvironment(),
@@ -120,13 +120,13 @@ describe("rig up --plan and restore agree on the pre-launch gates", () => {
     { name: "P6 resume_if_possible with no token: listed starts fresh", listed: true, prepare: (s) => DROP_TOKEN(s.nodeId), expected: "launched", action: "fresh-primed" },
     // Absent-history gate.
     { name: "P7 no occupant at capture, an earlier occupant left a token: unlisted", listed: false, afterSnapshot: ABSENT_OCCUPANT, expected: "awaiting-decision", says: "earlier occupant left" },
-    { name: "P7 malformed saved resume source still stops and names no source value", listed: false, afterSnapshot: (snapshotId, seat) => editSnapshot(snapshotId, (data) => {
+    { name: "P7 malformed saved resume source still stops and names no source value", listed: false, afterSnapshot: (snapshotId, seat) => { editSnapshot(snapshotId, (data) => {
       data.activeOccupantsByNode = Object.fromEntries(data.nodes.map((node) => [node.id, { kind: "absent" }]));
       data.activeSessionIdByNode = Object.fromEntries(data.nodes.map((node) => [node.id, null]));
       const session = data.sessions.find((item) => item.nodeId === seat.nodeId);
       if (!session) throw new Error("fixture has no saved session");
       session["resumeType"] = { unexpected: "not a source" };
-    }), expected: "awaiting-decision", says: "a resume token with an unreadable source" },
+    }); }, expected: "awaiting-decision", says: "a resume token with an unreadable source" },
     { name: "P8 no occupant at capture, an earlier occupant left a token: listed starts fresh", listed: true, afterSnapshot: ABSENT_OCCUPANT, expected: "launched", action: "fresh-primed" },
     // Removed seat: restore reports it failed; the plan used to list live nodes only and omit it.
     { name: "P9 seat removed since the snapshot: unlisted", listed: false, prepare: (s) => policyFresh(s.nodeId), afterSnapshot: REMOVE_SEAT, expected: "failed", says: "removed after this snapshot" },

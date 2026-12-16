@@ -259,7 +259,7 @@ describe("StartupOrchestrator", () => {
   it("records the delivered role digest only for the committed session after launch succeeds", async () => {
     const seed = seedSession();
     const recordDelivered = vi.fn();
-    const writer = { beginOccupant: () => "nonce", bindOccupant: (_node: ReturnType<typeof mintNodeId>, _session: string, bind: () => void) => bind(), nonceForSession: () => "nonce", recordDelivered };
+    const writer = { beginOccupant: () => "nonce", bindOccupant: (_node: ReturnType<typeof mintNodeId>, _session: string, bind: () => void) => { bind(); }, nonceForSession: () => "nonce", recordDelivered };
     bindSqliteConnection(writer, db);
     const mapped = { roleRealpath: "/release-a/role", releaseId: "release-a", relativePath: "role", digest: "a".repeat(64) };
     const adapter = mockAdapter({ deliverStartup: vi.fn(() => Promise.resolve({ delivered: 1, failed: [], deliveredRoleFiles: ["/release-a/role"], deliveredFiles: [{ absolutePath: "/release-a/role", realPath: "/release-a/role", digest: mapped.digest }] })) });
@@ -271,7 +271,7 @@ describe("StartupOrchestrator", () => {
 
   it("never claims a newly delivered role for an exact resume", async () => {
     const seed = seedSession(); const recordDelivered = vi.fn();
-    const writer = { beginOccupant: () => "nonce", bindOccupant: (_node: ReturnType<typeof mintNodeId>, _session: string, bind: () => void) => bind(), nonceForSession: () => "nonce", recordDelivered };
+    const writer = { beginOccupant: () => "nonce", bindOccupant: (_node: ReturnType<typeof mintNodeId>, _session: string, bind: () => void) => { bind(); }, nonceForSession: () => "nonce", recordDelivered };
     bindSqliteConnection(writer, db);
     const mapper = { fromDelivered: () => ({ roleRealpath: "/release-a/role", releaseId: "release-a", relativePath: "role", digest: "a".repeat(64) }) };
     const adapter = mockAdapter({ deliverStartup: vi.fn(() => Promise.resolve({ delivered: 1, failed: [], deliveredFiles: [{ absolutePath: "/release-a/role", realPath: "/release-a/role", digest: "a".repeat(64) }] })) });
@@ -282,7 +282,7 @@ describe("StartupOrchestrator", () => {
 
   it("does not claim persona delivery when the harness launch was skipped", async () => {
     const seed = seedSession(); const recordDelivered = vi.fn();
-    const writer = { beginOccupant: () => "nonce", bindOccupant: (_node: ReturnType<typeof mintNodeId>, _session: string, bind: () => void) => bind(), nonceForSession: () => "nonce", recordDelivered };
+    const writer = { beginOccupant: () => "nonce", bindOccupant: (_node: ReturnType<typeof mintNodeId>, _session: string, bind: () => void) => { bind(); }, nonceForSession: () => "nonce", recordDelivered };
     bindSqliteConnection(writer, db);
     const mapper = { fromDelivered: () => ({ roleRealpath: "/release-a/role", releaseId: "release-a", relativePath: "role", digest: "a".repeat(64) }) };
     const adapter = mockAdapter({ deliverStartup: vi.fn(() => Promise.resolve({ delivered: 1, failed: [], deliveredFiles: [{ absolutePath: "/release-a/role", realPath: "/release-a/role", digest: "a".repeat(64) }] })) });
@@ -294,7 +294,7 @@ describe("StartupOrchestrator", () => {
   it("does not claim one known role when another role was bundled into the identity prompt", async () => {
     const seed = seedSession(); const recordDelivered = vi.fn();
     const sendText = vi.fn(() => Promise.resolve({ ok: true as const }));
-    const writer = { beginOccupant: () => "nonce", bindOccupant: (_node: ReturnType<typeof mintNodeId>, _session: string, bind: () => void) => bind(), nonceForSession: () => "nonce", recordDelivered };
+    const writer = { beginOccupant: () => "nonce", bindOccupant: (_node: ReturnType<typeof mintNodeId>, _session: string, bind: () => void) => { bind(); }, nonceForSession: () => "nonce", recordDelivered };
     bindSqliteConnection(writer, db);
     const known = "/release-a/known";
     const adapter = mockAdapter({ deliverStartup: vi.fn(() => Promise.resolve({ delivered: 1, failed: [], deliveredRoleFiles: [known], deliveredFiles: [{ absolutePath: known, realPath: known, digest: "a".repeat(64) }] })) });
@@ -308,7 +308,7 @@ describe("StartupOrchestrator", () => {
 
   it.each(["mismatched paths", "missing post-launch report", "explicit empty post-launch report"])("distinguishes role reports: %s", async (scenario) => {
     const seed = seedSession(); const recordDelivered = vi.fn();
-    const writer = { beginOccupant: () => "nonce", bindOccupant: (_node: ReturnType<typeof mintNodeId>, _session: string, bind: () => void) => bind(), nonceForSession: () => "nonce", recordDelivered };
+    const writer = { beginOccupant: () => "nonce", bindOccupant: (_node: ReturnType<typeof mintNodeId>, _session: string, bind: () => void) => { bind(); }, nonceForSession: () => "nonce", recordDelivered };
     bindSqliteConnection(writer, db);
     const known = "/release-a/known";
     const adapter = mockAdapter({ deliverStartup: vi.fn((files: ResolvedStartupFile[]) => Promise.resolve(files.some((file) => file.deliveryHint === "send_text")
@@ -786,7 +786,7 @@ describe("StartupOrchestrator", () => {
     });
 
     const pending = createOrchestrator().startNode(makeInput(seed, { adapter }));
-    await vi.waitFor(() => expect(adapter.launchHarness).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => { expect(adapter.launchHarness).toHaveBeenCalledTimes(1); });
     sessionRegistry.mintOccupantTenure(mintNodeId(seed.nodeId), "handover");
     releaseLaunch();
     expect((await pending).ok).toBe(true);
@@ -811,7 +811,7 @@ describe("StartupOrchestrator", () => {
     });
 
     const pending = createOrchestrator().startNode(makeInput(seed, { adapter }));
-    await vi.waitFor(() => expect(adapter.checkReady).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => { expect(adapter.checkReady).toHaveBeenCalledTimes(1); });
     expect(new SqliteAppliedLaunchObservations(db).invalidateGeneration(generation)).toBe(true);
     releaseReady();
     expect((await pending).ok).toBe(true);

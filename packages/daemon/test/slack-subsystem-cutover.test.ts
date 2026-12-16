@@ -89,7 +89,7 @@ function composeOutbound(home: string, port: OutboundQueuePort, transport: Slack
     delivered,
     attempted,
     outboundSeen,
-    release: (q) => release(q),
+    release: (q) => { release(q); },
   });
   const wire = buildInProcessWire({ bufferFiles: nodeDispatchBufferFiles, home, ops: [OUTBOUND_OP], deliver });
   const driver = new SlackOutboundDriver({ bufferFiles: nodeDispatchBufferFiles,
@@ -99,7 +99,7 @@ function composeOutbound(home: string, port: OutboundQueuePort, transport: Slack
     filter: { minimumLevel: "NOTICE" },
     dispatch: (op, ref, payload) => wire.dispatcher.dispatch(op, ref, payload),
   });
-  release = (q) => driver.release(q);
+  release = (q) => { driver.release(q); };
   return { driver, wire, outboundSeen, delivered };
 }
 
@@ -203,11 +203,11 @@ describe("S10 cutover — outbound classes ride the SUBSYSTEM path (slice-11 ite
 
 describe("Slice-11 INBOUND shouldIngest — loop-safety + T1076 non-text ignore (unchanged)", () => {
   const base: SlackEvent = { type: "message", user: "U1", text: "hello", ts: "1.1" };
-  it("ingests a genuine human message", () => expect(shouldIngest(base)).toBe(true));
-  it("ingests app_mention", () => expect(shouldIngest({ ...base, type: "app_mention" })).toBe(true));
-  it("rejects bot posts (loop guard)", () => expect(shouldIngest({ ...base, bot_id: "B1" })).toBe(false));
-  it("rejects subtypes (edits/joins; file_share is admitted with files since OPR.0.5.6.2)", () => expect(shouldIngest({ ...base, subtype: "message_changed" })).toBe(false));
-  it("OPR.0.5.6.2 (T1076 replaced): file-bearing messages are ADMITTED — files are work, not noise", () => expect(shouldIngest({ ...base, files: [{ id: "F1" }] })).toBe(true));
+  it("ingests a genuine human message", () => { expect(shouldIngest(base)).toBe(true); });
+  it("ingests app_mention", () => { expect(shouldIngest({ ...base, type: "app_mention" })).toBe(true); });
+  it("rejects bot posts (loop guard)", () => { expect(shouldIngest({ ...base, bot_id: "B1" })).toBe(false); });
+  it("rejects subtypes (edits/joins; file_share is admitted with files since OPR.0.5.6.2)", () => { expect(shouldIngest({ ...base, subtype: "message_changed" })).toBe(false); });
+  it("OPR.0.5.6.2 (T1076 replaced): file-bearing messages are ADMITTED — files are work, not noise", () => { expect(shouldIngest({ ...base, files: [{ id: "F1" }] })).toBe(true); });
   it("rejects empty/absent text and userless", () => {
     expect(shouldIngest({ ...base, text: "   " })).toBe(false);
     expect(shouldIngest({ ...base, user: undefined })).toBe(false);

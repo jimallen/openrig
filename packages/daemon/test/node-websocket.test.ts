@@ -11,12 +11,12 @@ import { newNodeWebSocketOption } from "../src/adapters/node-websocket.js";
 type Server = ReturnType<typeof serve>;
 const servers: Server[] = [];
 afterAll(async () => {
-  await Promise.all(servers.map((s) => new Promise<void>((r) => s.close(() => r()))));
+  await Promise.all(servers.map((s) => new Promise<void>((r) => s.close(() => { r(); }))));
 });
 
 function listen(app: Hono): Promise<{ server: Server; port: number }> {
   return new Promise((resolve) => {
-    const server = serve({ fetch: app.fetch, port: 0, hostname: "127.0.0.1", websocket: newNodeWebSocketOption() }, (info) => resolve({ server, port: info.port }));
+    const server = serve({ fetch: app.fetch, port: 0, hostname: "127.0.0.1", websocket: newNodeWebSocketOption() }, (info) => { resolve({ server, port: info.port }); });
     servers.push(server);
   });
 }
@@ -24,8 +24,8 @@ function listen(app: Hono): Promise<{ server: Server; port: number }> {
 const opens = (port: number) => new Promise<boolean>((resolve) => {
   const sock = new WebSocket(`ws://127.0.0.1:${String(port)}/ws`);
   sock.on("open", () => { sock.close(); resolve(true); });
-  sock.on("error", () => resolve(false));
-  sock.on("unexpected-response", () => resolve(false));
+  sock.on("error", () => { resolve(false); });
+  sock.on("unexpected-response", () => { resolve(false); });
 });
 
 describe("newNodeWebSocketOption", () => {
@@ -45,7 +45,7 @@ describe("newNodeWebSocketOption", () => {
     const second = await listen(app);
     expect(await opens(first.port)).toBe(true);
     expect(await opens(second.port)).toBe(true);
-    await new Promise<void>((r) => first.server.close(() => r()));
+    await new Promise<void>((r) => first.server.close(() => { r(); }));
     servers.splice(servers.indexOf(first.server), 1);
     expect(await opens(second.port)).toBe(true);
     expect((second.server.address() as AddressInfo).port).toBe(second.port);

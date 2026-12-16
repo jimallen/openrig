@@ -27,7 +27,7 @@ function memFs(): StateFsOps {
 }
 
 interface FakeWs { ws: WsLike; sent: string[]; closed: boolean }
-const message = (ws: FakeWs, data: unknown) => ws.ws.onmessage!({ data: JSON.stringify(data) });
+const message = (ws: FakeWs, data: unknown) => { ws.ws.onmessage!({ data: JSON.stringify(data) }); };
 const botEcho = (ts: string) => ({ envelope_id: `e-${ts}`, type: "events_api", payload: { event: { type: "message", bot_id: "B1", text: "ours", ts, channel: "C1" } } });
 
 describe("Socket Mode liveness", () => {
@@ -85,7 +85,7 @@ describe("Socket Mode liveness", () => {
 
   /** Let the loop create socket n, then open it. */
   async function openSocket(n: number): Promise<FakeWs> {
-    await vi.waitFor(() => expect(sockets.length).toBeGreaterThanOrEqual(n));
+    await vi.waitFor(() => { expect(sockets.length).toBeGreaterThanOrEqual(n); });
     sockets[n - 1]!.ws.onopen!();
     return sockets[n - 1]!;
   }
@@ -97,11 +97,11 @@ describe("Socket Mode liveness", () => {
     let now = 1_600_000_000_000; // far from Vitest's wall clock
     const repeat = vi.fn((run: () => void, ms: number) => {
       const timer = setInterval(run, ms);
-      return { cancel: () => clearInterval(timer), unref: () => timer.unref() };
+      return { cancel: () => { clearInterval(timer); }, unref: () => timer.unref() };
     });
     const defer = vi.fn((run: () => void, ms: number) => {
       const timer = setTimeout(run, ms);
-      return { cancel: () => clearTimeout(timer), unref: () => timer.unref() };
+      return { cancel: () => { clearTimeout(timer); }, unref: () => timer.unref() };
     });
     handle = startSocketInbound("xapp-EXAMPLE-fake", router, {
       transport: openTransport,
@@ -210,7 +210,7 @@ describe("Socket Mode liveness", () => {
     const first = await openSocket(1);
     for (let i = 0; i < 2; i++) { ping(); await vi.advanceTimersByTimeAsync(10_000); }
     await vi.advanceTimersByTimeAsync(40_000);
-    await vi.waitFor(() => expect(sockets).toHaveLength(2)); // the replacement is opening, not open
+    await vi.waitFor(() => { expect(sockets).toHaveLength(2); }); // the replacement is opening, not open
     expect(handle!.status().state).toBe("connected"); // the old one is still up
     first.ws.onclose!();
     expect(handle!.status().state, "no socket is open, so status must not say connected").toBe("disconnected");
@@ -314,7 +314,7 @@ describe("Socket Mode liveness", () => {
     let release!: () => void;
     openGate = new Promise<void>((r) => { release = r; });
     message(first, { envelope_id: "d-6", type: "disconnect", reason: "refresh_requested" });
-    await vi.waitFor(() => expect(openCalls).toBe(2)); // the replacement's open is waiting
+    await vi.waitFor(() => { expect(openCalls).toBe(2); }); // the replacement's open is waiting
     message(first, { envelope_id: "d-7", type: "disconnect", reason: "link_disabled" });
     release();
     await vi.advanceTimersByTimeAsync(5_000);
@@ -326,7 +326,7 @@ describe("Socket Mode liveness", () => {
     const first = await openSocket(1);
     openFails = true;
     message(first, { envelope_id: "d-8", type: "disconnect", reason: "refresh_requested" });
-    await vi.waitFor(() => expect(openCalls).toBeGreaterThanOrEqual(2)); // failed; a retry is scheduled
+    await vi.waitFor(() => { expect(openCalls).toBeGreaterThanOrEqual(2); }); // failed; a retry is scheduled
     message(first, { envelope_id: "d-9", type: "disconnect", reason: "link_disabled" });
     const calls = openCalls;
     await vi.advanceTimersByTimeAsync(70_000);

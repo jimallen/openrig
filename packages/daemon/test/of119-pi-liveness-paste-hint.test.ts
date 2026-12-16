@@ -60,7 +60,7 @@ describe("OF-119 runner: the sidecar carries aliveAt, and a ready runner ticks",
       postActivity: () => undefined, writeSidecar: (s) => sidecars.push(s), now: () => iso(clock.t),
     };
     const c = new RunnerCore(io, { sessionName: SEAT, launchId: "l1" }, { runtime });
-    return { c, sidecars, ready: () => c.handlePiLine(JSON.stringify({ type: "response", id: "pi-runner-get-state", data: { sessionFile: SESSION_FILE, sessionId: "s" } })) };
+    return { c, sidecars, ready: () => { c.handlePiLine(JSON.stringify({ type: "response", id: "pi-runner-get-state", data: { sessionFile: SESSION_FILE, sessionId: "s" } })); } };
   }
 
   it("every write is stamped with the runner's clock, and tickAlive rewrites an idle runner's sidecar with a newer aliveAt", () => {
@@ -158,9 +158,9 @@ describe("OF-119 runner: the sidecar is replaced atomically", () => {
     try {
       const file = path.join(dir, "runner-state.json");
       fs.writeFileSync(file, JSON.stringify({ ready: true, updatedAt: "old", busy: true }));
-      writeSidecarAtomic({ writeFile: (p) => { fs.writeFileSync(p, '{"ready":tr'); throw new Error("ENOSPC"); }, rename: (a, b) => fs.renameSync(a, b) }, file, state());
+      writeSidecarAtomic({ writeFile: (p) => { fs.writeFileSync(p, '{"ready":tr'); throw new Error("ENOSPC"); }, rename: (a, b) => { fs.renameSync(a, b); } }, file, state());
       expect(JSON.parse(fs.readFileSync(file, "utf8"))).toMatchObject({ updatedAt: "old", busy: true });
-      writeSidecarAtomic({ writeFile: (p, c) => fs.writeFileSync(p, c), rename: (a, b) => fs.renameSync(a, b) }, file, state());
+      writeSidecarAtomic({ writeFile: (p, c) => { fs.writeFileSync(p, c); }, rename: (a, b) => { fs.renameSync(a, b); } }, file, state());
       expect(JSON.parse(fs.readFileSync(file, "utf8"))).toMatchObject({ updatedAt: iso(NOW), busy: false });
     } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   });
@@ -187,8 +187,7 @@ describe("OF-119 adapter and transport: a sidecar that stopped ticking is no ans
   afterEach(() => { db.close(); fs.rmSync(dir, { recursive: true, force: true }); });
 
   const sidecarPath = () => piSeatPaths(stateRoot, SEAT).runnerStatePath;
-  const sidecar = (over: Record<string, unknown>) =>
-    fs.writeFileSync(sidecarPath(), JSON.stringify({ ready: true, launchId: "l1", updatedAt: iso(NOW), busy: false, ...over }));
+  const sidecar = (over: Record<string, unknown>) => { fs.writeFileSync(sidecarPath(), JSON.stringify({ ready: true, launchId: "l1", updatedAt: iso(NOW), busy: false, ...over })); };
 
   function setup() {
     const sendText = vi.fn(() => Promise.resolve({ ok: true as const }));

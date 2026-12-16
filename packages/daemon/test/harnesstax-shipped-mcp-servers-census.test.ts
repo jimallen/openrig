@@ -208,48 +208,48 @@ describe("HarnessTax 1A (U2) — shipped role MCP server census", () => {
   it("negative controls: fails on a missing server or an unexpected extra server, and ignores whitespace-only edits", () => {
     // Missing server (e.g., exa removed from Codex TOML fragment)
     const missingExaToml = parseCodexMcpServers("[mcp_servers.context7]\nurl = \"https://mcp.context7.com/mcp\"\n");
-    expect(() => assertExactRoleMcpServers("synthesizer", {
+    expect(() => { assertExactRoleMcpServers("synthesizer", {
       claudeMcpServers: ["context7", "exa"],
       claudeEnabledMcpServers: ["context7", "exa"],
       codexMcpServers: missingExaToml,
       piMcpServers: [],
-    }, EXPECTED_OPT_IN_SERVERS)).toThrow();
+    }, EXPECTED_OPT_IN_SERVERS); }).toThrow();
 
     // Missing server in Claude JSON fragment
     const missingContext7Json = parseClaudeMcpServers(JSON.stringify({ mcpServers: { exa: { type: "http" } } }));
-    expect(() => assertExactRoleMcpServers("analyst", {
+    expect(() => { assertExactRoleMcpServers("analyst", {
       claudeMcpServers: missingContext7Json,
       claudeEnabledMcpServers: ["context7", "exa"],
       codexMcpServers: ["context7", "exa"],
       piMcpServers: [],
-    }, EXPECTED_OPT_IN_SERVERS)).toThrow();
+    }, EXPECTED_OPT_IN_SERVERS); }).toThrow();
 
     // Extra server attached to a coding/review/queue role
     const extraServerToml = parseCodexMcpServers("[mcp_servers.exa]\nurl = \"https://mcp.exa.ai/mcp\"\n");
-    expect(() => assertExactRoleMcpServers("implementer", {
+    expect(() => { assertExactRoleMcpServers("implementer", {
       claudeMcpServers: [],
       claudeEnabledMcpServers: [],
       codexMcpServers: extraServerToml,
       piMcpServers: [],
-    }, [])).toThrow();
+    }, []); }).toThrow();
 
     const extraServerPi = parsePiMcpServers(JSON.stringify({ mcpServers: { context7: { command: "npx" } } }));
-    expect(() => assertExactRoleMcpServers("reviewer", {
+    expect(() => { assertExactRoleMcpServers("reviewer", {
       claudeMcpServers: [],
       claudeEnabledMcpServers: [],
       codexMcpServers: [],
       piMcpServers: extraServerPi,
-    }, [])).toThrow();
+    }, []); }).toThrow();
 
     // Whitespace-only control in TOML and JSON fragments still passes
     const spacedToml = parseCodexMcpServers("\n  [  mcp_servers.exa  ] # comment\nurl = \"https://mcp.exa.ai/mcp\"\n\n[mcp_servers.context7]\nurl = \"https://mcp.context7.com/mcp\"\n  \n");
     const spacedJson = parseClaudeMcpServers("{\n  \"mcpServers\" : {\n    \"exa\" : {},\n    \"context7\" : {}\n  }\n}\n");
     const spacedSettings = parseClaudeEnabledMcpServers("{\n  \"enabledMcpjsonServers\" : [ \"exa\" , \"context7\" ]\n}\n");
-    expect(() => assertExactRoleMcpServers("synthesizer", {
+    expect(() => { assertExactRoleMcpServers("synthesizer", {
       claudeMcpServers: spacedJson,
       claudeEnabledMcpServers: spacedSettings,
       codexMcpServers: spacedToml,
       piMcpServers: [],
-    }, EXPECTED_OPT_IN_SERVERS)).not.toThrow();
+    }, EXPECTED_OPT_IN_SERVERS); }).not.toThrow();
   });
 });

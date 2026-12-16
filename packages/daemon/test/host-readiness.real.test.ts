@@ -37,7 +37,7 @@ describe.skipIf(!HAS_TMUX || process.platform === "win32")("rig doctor's seat-sh
     const privateEnv = privateTmuxEnv(root);
     env = privateEnv;
     tmuxAdapter = new TmuxAdapter((cmd) => new Promise((resolve, reject) => {
-      execFile("/bin/sh", ["-c", cmd], { env: privateEnv, encoding: "utf8" }, (error, stdout, stderr) => (error ? reject(new Error(`${stderr}${error.message}`)) : resolve(stdout)));
+      execFile("/bin/sh", ["-c", cmd], { env: privateEnv, encoding: "utf8" }, (error, stdout, stderr) => { if (error) reject(new Error(`${stderr}${error.message}`)); else resolve(stdout); });
     }));
   });
   afterEach(() => { if (base) rmSync(join(base, ".profile"), { force: true }); });
@@ -51,7 +51,7 @@ describe.skipIf(!HAS_TMUX || process.platform === "win32")("rig doctor's seat-sh
       makeResultDir: () => mkdtempSync(join(base!, "result-")),
       nonce: () => randomBytes(16).toString("hex"),
       readText: (p) => { try { return fs.readFileSync(p, "utf-8"); } catch { return null; } },
-      removeDir: (p) => fs.rmSync(p, { recursive: true, force: true }),
+      removeDir: (p) => { fs.rmSync(p, { recursive: true, force: true }); },
       // The daemon's own run: this process's PATH, without the folder the seat's .profile adds.
       sleep: (ms) => new Promise<void>((resolve) => setTimeout(resolve, ms)),
       now: () => Date.now(),
@@ -147,13 +147,13 @@ describe.skipIf(!HAS_TMUX || !HAS_ZSH || process.platform === "win32")("the seat
     chmodSync(join(bin, "pi"), 0o755);
     writeFileSync(join(root, ".zshrc"), `PATH=${bin}:$PATH; export PATH\n`);
     const adapter = new TmuxAdapter((cmd) => new Promise((resolve, reject) => {
-      execFile("/bin/sh", ["-c", cmd], { env: privateEnv, encoding: "utf8" }, (error, stdout, stderr) => (error ? reject(new Error(`${stderr}${error.message}`)) : resolve(stdout)));
+      execFile("/bin/sh", ["-c", cmd], { env: privateEnv, encoding: "utf8" }, (error, stdout, stderr) => { if (error) reject(new Error(`${stderr}${error.message}`)); else resolve(stdout); });
     }));
     const io: HostReadinessIo = {
       makeResultDir: () => mkdtempSync(join(root, "result-")),
       nonce: () => randomBytes(16).toString("hex"),
       readText: (p) => { try { return fs.readFileSync(p, "utf-8"); } catch { return null; } },
-      removeDir: (p) => fs.rmSync(p, { recursive: true, force: true }),
+      removeDir: (p) => { fs.rmSync(p, { recursive: true, force: true }); },
       sleep: (ms) => new Promise<void>((resolve) => setTimeout(resolve, ms)),
       now: () => Date.now(),
       shell: () => zsh,

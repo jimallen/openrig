@@ -100,7 +100,7 @@ function makeHarness(opts?: { deferTransport?: boolean; resolveOccupantGeneratio
   repo.attachOutbox(outbox, testOutboxPorts(db).seatDirectory);
   return {
     db, bus, outbox, repo, calls, outcome, transport,
-    attachTransport: () => repo.attachTransport(transport),
+    attachTransport: () => { repo.attachTransport(transport); },
   };
 }
 
@@ -117,7 +117,7 @@ describe("W1 MF2 — the atomic seam is mandatory and single-DB", () => {
     migrate(db2, [outboxEntriesSchema, outboxTargetNodeSchema]);
     const repo = composeQueueRepository(db1, new EventBus(new SqliteRigEventLog(db1)), { validateRig: () => true });
     const foreignOutbox = new OutboxHandler(db2); // different connection
-    expect(() => repo.attachOutbox(foreignOutbox, testOutboxPorts(db1).seatDirectory)).toThrow(/db|connection|same/i);
+    expect(() => { repo.attachOutbox(foreignOutbox, testOutboxPorts(db1).seatDirectory); }).toThrow(/db|connection|same/i);
     db1.close();
     db2.close();
   });
@@ -283,7 +283,7 @@ describe("W1 transactional closure — W1-b: the drain, with indeterminate-outco
       toSession: "reviewer@rig",
       body: "review the thing",
     });
-    await vi.waitFor(() => expect(h.outbox.getById(`wake-intent-${result.created.qitemId}`)?.deliveryState).not.toMatch(/^(pending|sending)$/));
+    await vi.waitFor(() => { expect(h.outbox.getById(`wake-intent-${result.created.qitemId}`)?.deliveryState).not.toMatch(/^(pending|sending)$/); });
     return result;
   }
 
@@ -428,7 +428,7 @@ describe("W1 MF6 — timeout classifies as indeterminate; retry policy is honest
     const result = await h.repo.handoff({
       qitemId: source.qitemId, fromSession: "driver@rig", toSession: "reviewer@rig", body: "y",
     });
-    await vi.waitFor(() => expect(h.outbox.getById(`wake-intent-${result.created.qitemId}`)?.deliveryState).not.toMatch(/^(pending|sending)$/));
+    await vi.waitFor(() => { expect(h.outbox.getById(`wake-intent-${result.created.qitemId}`)?.deliveryState).not.toMatch(/^(pending|sending)$/); });
     return result;
   }
 
@@ -518,7 +518,7 @@ describe("W1 MF4 — the intent freezes its emitting generation/envelope", () =>
     });
     const intent = outbox.getById(`wake-intent-${created.qitemId}`);
     expect(intent!.body).toContain("gen 11111111"); // frozen at stage
-    await vi.waitFor(() => expect(outbox.getById(intent!.outboxId)?.deliveryState).toBe("delivered"));
+    await vi.waitFor(() => { expect(outbox.getById(intent!.outboxId)?.deliveryState).toBe("delivered"); });
     db.close();
   });
 

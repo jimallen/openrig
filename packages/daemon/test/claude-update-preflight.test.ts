@@ -41,20 +41,20 @@ describe("p94rw: Claude update settings preflight", () => {
   });
   it("accepts absent sources and the explicit disabling value", () => {
     const f = fixture(); f.write(path.join(f.workspaceDir, ".claude", "settings.json"), { env: { DISABLE_UPDATES: "1", SECRET_TOKEN: "private-marker" } });
-    expect(() => preflightClaudeUpdateSettings(f.opts)).not.toThrow();
+    expect(() => { preflightClaudeUpdateSettings(f.opts); }).not.toThrow();
   });
   it.each(["0", "false", "", 0, false, null])("refuses a disabling switch value other than the literal string 1", (value) => {
     const f = fixture(); f.write(path.join(f.home, ".claude", "settings.json"), { env: { DISABLE_UPDATES: value } });
-    expect(() => preflightClaudeUpdateSettings(f.opts)).toThrow(/DISABLE_UPDATES/);
+    expect(() => { preflightClaudeUpdateSettings(f.opts); }).toThrow(/DISABLE_UPDATES/);
   });
   it("checks an explicit Claude config directory", () => {
     const f = fixture(); const configDir = path.join(f.root, "selected-config");
     f.write(path.join(configDir, "settings.json"), { env: { DISABLE_UPDATES: "0" } });
-    expect(() => preflightClaudeUpdateSettings({ ...f.opts, configDir })).toThrow(/DISABLE_UPDATES/);
+    expect(() => { preflightClaudeUpdateSettings({ ...f.opts, configDir }); }).toThrow(/DISABLE_UPDATES/);
   });
   it("refuses malformed local settings without including their contents", () => {
     const f = fixture(); const target = path.join(f.home, ".claude", "settings.json"); mkdirSync(path.dirname(target), { recursive: true }); writeFileSync(target, '{"private-marker":');
-    expect(() => preflightClaudeUpdateSettings(f.opts)).toThrow(/settings/);
+    expect(() => { preflightClaudeUpdateSettings(f.opts); }).toThrow(/settings/);
     try { preflightClaudeUpdateSettings(f.opts); } catch (error) { expect(String(error)).toContain(target); expect(String(error)).not.toContain("private-marker"); }
   });
   it("resolves the main checkout local settings for a Git worktree", () => {
@@ -74,7 +74,7 @@ describe("p94rw: Claude update settings preflight", () => {
     const nested = path.join(worktree, "nested"); mkdirSync(nested);
     expect(claudeSettingsGitRoots(nested)).toEqual(roots);
     f.write(path.join(main, ".claude", "settings.local.json"), { env: { DISABLE_UPDATES: "0" } });
-    expect(() => preflightClaudeUpdateSettings({ home: f.home, workspaceDir: worktree, managedDir: f.managedDir, ...roots })).toThrow(/DISABLE_UPDATES/);
+    expect(() => { preflightClaudeUpdateSettings({ home: f.home, workspaceDir: worktree, managedDir: f.managedDir, ...roots }); }).toThrow(/DISABLE_UPDATES/);
   });
   it("selects documented file-based managed paths and refuses unsupported platforms", () => {
     expect(claudeManagedSettingsDir("linux")).toBe("/etc/claude-code");

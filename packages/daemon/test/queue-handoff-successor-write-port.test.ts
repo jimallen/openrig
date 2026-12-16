@@ -7,7 +7,7 @@ import { qitemId } from "../src/domain/qitem-id.js";
 import { targetNode } from "../src/domain/seat-messaging/target-node.js";
 
 const opened: ReturnType<typeof createDb>[] = [];
-afterEach(() => opened.splice(0).forEach(db => { if (db.open) db.close(); }));
+afterEach(() => { opened.splice(0).forEach(db => { if (db.open) db.close(); }); });
 function fixture(current: boolean) {
   const db = createDb(); opened.push(db);
   db.exec(`CREATE TABLE queue_items (qitem_id TEXT PRIMARY KEY, ts_created TEXT, ts_updated TEXT, source_session TEXT, destination_session TEXT, state TEXT, priority TEXT, tier TEXT, tags TEXT, handed_off_from TEXT, chain_of_record TEXT, body TEXT, expires_at TEXT DEFAULT 'default-expiry'${current ? ", target_repo TEXT" : ""})`);
@@ -28,7 +28,7 @@ describe("Queue handoff successor writer", () => {
     const { db, items } = fixture(current);
     items.insertHandoffSuccessor(successor);
     expect(db.prepare("SELECT * FROM queue_items").get()).toEqual({ qitem_id: "next", ts_created: "2026-01-01T00:00:00.000Z", ts_updated: "2026-01-01T00:00:00.000Z", source_session: "from@rig", destination_session: "to@rig", state: "pending", priority: "normal", tier: "work", tags: '["x"]', handed_off_from: "previous", chain_of_record: '["a"]', body: "body", expires_at: "default-expiry", ...(current ? { target_repo: "repo" } : {}) });
-    expect(() => items.insertHandoffSuccessor(successor)).toThrow();
+    expect(() => { items.insertHandoffSuccessor(successor); }).toThrow();
   });
   it("preserves null and empty fields and transaction rollback", () => {
     const { db, items } = fixture(true);
@@ -39,8 +39,8 @@ describe("Queue handoff successor writer", () => {
   });
   it("propagates missing, malformed and closed store errors", () => {
     const { db, items } = fixture(true);
-    db.exec("DROP TABLE queue_items"); expect(() => items.insertHandoffSuccessor(successor)).toThrow();
-    db.exec("CREATE TABLE queue_items (qitem_id TEXT)"); expect(() => items.insertHandoffSuccessor(successor)).toThrow();
-    db.close(); expect(() => items.insertHandoffSuccessor(successor)).toThrow();
+    db.exec("DROP TABLE queue_items"); expect(() => { items.insertHandoffSuccessor(successor); }).toThrow();
+    db.exec("CREATE TABLE queue_items (qitem_id TEXT)"); expect(() => { items.insertHandoffSuccessor(successor); }).toThrow();
+    db.close(); expect(() => { items.insertHandoffSuccessor(successor); }).toThrow();
   });
 });

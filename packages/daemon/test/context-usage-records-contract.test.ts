@@ -15,7 +15,7 @@ const usage: ContextUsageWrite = { availability: "known", reason: null, source: 
   transcriptPath: "fixture:transcript", sessionId: "session-1", sessionName: "owner@rig", sampledAt: timeTextOf("1970-01-02T00:00:00.000Z") };
 interface Fixture { records: ContextUsageRecords; ids: [NodeId, NodeId]; close(): void; drop(): void }
 const cases: [string, () => Fixture][] = [
-  ["memory", () => { const records = new FakeContextUsageRecords(); return { records, ids: [nodeId("a"), nodeId("b")], close: () => records.close(), drop: () => records.dropTable() }; }],
+  ["memory", () => { const records = new FakeContextUsageRecords(); return { records, ids: [nodeId("a"), nodeId("b")], close: () => { records.close(); }, drop: () => { records.dropTable(); } }; }],
   ["sqlite", () => { const db = createFullTestDb(); const repo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const rig = repo.createRig("context-contract"); const a = repo.addNode(rig.id, logicalId("a"), { runtime: "claude-code" }); const b = repo.addNode(rig.id, logicalId("b"), { runtime: "claude-code" });
     return { records: new SqliteContextUsageRecords(db), ids: [a.id, b.id], close: () => db.close(), drop: () => { db.exec("DROP TABLE context_usage"); } }; }],
@@ -42,7 +42,7 @@ describe.each(cases)("ContextUsageRecords contract: %s", (_name, make) => {
     const f = make(); const [a] = f.ids;
     try {
       f.records.save(a, usage);
-      expect(() => f.records.save(a, { ...usage, usedPercentage: value })).toThrow("context_usage_numeric_invalid: usedPercentage");
+      expect(() => { f.records.save(a, { ...usage, usedPercentage: value }); }).toThrow("context_usage_numeric_invalid: usedPercentage");
       expect(f.records.get(a)?.usedPercentage).toBe(67);
     } finally { f.close(); }
   });
@@ -54,7 +54,7 @@ describe.each(cases)("ContextUsageRecords contract: %s", (_name, make) => {
   });
   it("reports missing and closed storage", () => {
     const f = make(); const [a] = f.ids; f.drop(); expect(() => f.records.get(a)).toThrow(); f.close();
-    expect(() => f.records.save(a, usage)).toThrow();
+    expect(() => { f.records.save(a, usage); }).toThrow();
   });
 });
 
@@ -93,7 +93,7 @@ describe("SQLite context usage numeric boundary", () => {
       const node = repo.addNode(rig.id, logicalId("a"), { runtime: "claude-code" });
       const records = new SqliteContextUsageRecords(db);
       records.save(node.id, usage);
-      expect(() => records.save(node.id, { ...usage, usedPercentage: bad })).toThrow("context_usage_numeric_invalid: usedPercentage");
+      expect(() => { records.save(node.id, { ...usage, usedPercentage: bad }); }).toThrow("context_usage_numeric_invalid: usedPercentage");
       expect(records.get(node.id)).toMatchObject({ availability: "known", usedPercentage: 67 });
     } finally { db.close(); }
   });
@@ -113,7 +113,7 @@ describe("SQLite context usage numeric boundary", () => {
       const node = repo.addNode(rig.id, logicalId("a"), { runtime: "claude-code" });
       const records = new SqliteContextUsageRecords(db);
       records.save(node.id, usage);
-      expect(() => records.save(node.id, { ...usage, [field]: bad })).toThrow(`context_usage_numeric_invalid: ${field}`);
+      expect(() => { records.save(node.id, { ...usage, [field]: bad }); }).toThrow(`context_usage_numeric_invalid: ${field}`);
       expect(records.get(node.id)).toMatchObject({ availability: "known", usedPercentage: 67 });
     } finally { db.close(); }
   });
