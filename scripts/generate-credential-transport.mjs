@@ -1,10 +1,15 @@
 import { build } from "esbuild";
 import { Linter } from "eslint";
 import { readFile, writeFile } from "node:fs/promises";
+import { dirname, relative, sep } from "node:path";
 
 const output = "packages/daemon/assets/plugins/openrig-core/hooks/scripts/credential-transport.mjs";
+const entrypoint = "packages/daemon/src/credential-transport-surface.ts";
+const declarationOutput = output.replace(/\.mjs$/, ".d.mts");
+const declarationImport = relative(dirname(declarationOutput), entrypoint).split(sep).join("/").replace(/\.ts$/, ".js");
+const declarationText = `export * from "${declarationImport}";\n`;
 const result = await build({
-  entryPoints: ["packages/daemon/src/credential-transport-surface.ts"],
+  entryPoints: [entrypoint],
   bundle: true,
   platform: "node",
   target: "node22",
@@ -25,8 +30,12 @@ for (const name of ["InspectionError", "PeerUidUnverifiedError", "TRANSIENT_REAS
 }
 const diagnostics = linter.verify(generated, config);
 if (diagnostics.length) throw new Error(`Unexpected generated declarations: ${JSON.stringify(diagnostics)}`);
-if (process.argv.includes("--check")) {
-  if (await readFile(output, "utf8") !== generated) throw new Error(`Generated file is stale: ${output}`);
-} else {
-  await writeFile(output, generated);
+/** @type {Array<[string, string]>} */
+const outputs = [[output, generated], [declarationOutput, declarationText]];
+for (const [file, contents] of outputs) {
+  if (process.argv.includes("--check")) {
+    if (await readFile(file, "utf8") !== contents) throw new Error(`Generated file is stale: ${file}`);
+  } else {
+    await writeFile(file, contents);
+  }
 }
