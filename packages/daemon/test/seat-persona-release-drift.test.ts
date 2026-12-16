@@ -79,6 +79,18 @@ describe("seat persona release drift", () => {
       expect(deployed.readCurrentPersona("../outside.md")).toMatchObject({ kind: "unknown" });
     } finally { rmSync(root, { recursive: true, force: true }); }
   });
+  it("rejects an existing file outside the release root (workspaces-39r49 L200)", async () => {
+    const { NodeDeployedAgentsRelease } = await import("../src/adapters/node-deployed-agents-release.js");
+    const root = mkdtempSync(join(tmpdir(), "persona-escape-"));
+    try {
+      const release = join(root, "release-a"); mkdirSync(join(release, "agents", "impl"), { recursive: true });
+      writeFileSync(join(release, "agents", "impl", "role.md"), "role bytes\n");
+      writeFileSync(join(root, "outside.md"), "outside bytes\n");
+      const current = join(root, "current"); symlinkSync(release, current);
+      const deployed = new NodeDeployedAgentsRelease(current);
+      expect(deployed.readCurrentPersona("../outside.md")).toEqual({ kind: "unknown", reason: "persona path outside release" });
+    } finally { rmSync(root, { recursive: true, force: true }); }
+  });
   it("reports drift when distinct raw role bytes decode to the same UTF-8 text", async () => {
     const { NodeDeployedAgentsRelease } = await import("../src/adapters/node-deployed-agents-release.js");
     const root = mkdtempSync(join(tmpdir(), "persona-utf8-"));
