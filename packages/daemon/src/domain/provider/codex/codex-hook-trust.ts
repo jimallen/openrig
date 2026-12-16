@@ -129,11 +129,14 @@ export function computeCodexHookTrust(
  * does not model (an unmodelled field would change Codex's hash, so no value is better than a
  * wrong one).
  */
+const MODELLED_CODEX_HOOK_GROUP_KEYS = new Set(["matcher", "hooks"]);
+
 export function computeCodexHandlerHash(
   eventLabel: string,
-  group: { matcher?: unknown; handler: Record<string, unknown> },
+  group: { matcher?: unknown; handler: Record<string, unknown>; groupFields?: Record<string, unknown> },
 ): string | null {
   const MODELLED = new Set(["type", "command", "commandWindows", "timeout", "async", "statusMessage"]);
+  if (group.groupFields && Object.keys(group.groupFields).some((k) => !MODELLED_CODEX_HOOK_GROUP_KEYS.has(k))) return null;
   const h = group.handler;
   if (h["type"] !== "command" || typeof h["command"] !== "string") return null;
   if (Object.keys(h).some((k) => !MODELLED.has(k))) return null;

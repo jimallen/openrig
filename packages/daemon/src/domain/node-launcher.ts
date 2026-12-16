@@ -18,7 +18,7 @@ import {
 import { paneBindingFields } from "./binding-pane.js";
 import { observeSolePane, paneObservationVerdict, type FreshSeatTerminalDefaults } from "./terminal/ports.js";
 import { identityOfVerdict, seatId, type SeatId, type SeatIdentity, type SeatReader } from "./seat/ports.js";
-import { ensureCodexSeatHome, type CodexSeatHomeFs } from "./provider/ports.js";
+import { ensureCodexSeatHome, formatCodexUntrustedHooksRefusal, type CodexSeatHomeFs } from "./provider/ports.js";
 import type { CodexConfigWritePolicy } from "./provider/ports.js";
 import { ensureGitWorktreeShim, withWorktreeShimPath, type ShimFiles } from "./git-worktree-shim.js";
 import type { OccupantKind } from "./session-registry.js";
@@ -188,7 +188,7 @@ export class NodeLauncher {
    */
   async prepareCodexSeatHome(logicalId: LogicalId, sessionName: SessionName): Promise<
     | { ok: true; path: string; warnings: string[] }
-    | { ok: false; code: "codex_home_invalid" | "seat_credential_refused" | "codex_seat_home_failed"; message: string }
+    | { ok: false; code: "codex_home_invalid" | "seat_credential_refused" | "codex_seat_home_failed" | "codex_hook_untrusted"; message: string }
   > {
     try {
       if (!this.codexSeatHomeFs) {
@@ -201,7 +201,17 @@ export class NodeLauncher {
         ...(this.codexConfigWritePolicy ? { configWritePolicy: this.codexConfigWritePolicy } : {}),
         credentialFiles: this.credentialFiles,
         fs: this.codexSeatHomeFs,
+        skipWriteOnUntrustedHooks: true,
       });
+      // workspaces-vax30: fail closed before stopping any live occupant or spawning a Codex pane that would block
+      // unattended at "Hooks need review". OpenRig never fabricates trust or widens trust from another seat's key.
+      if (seatHome.untrustedHooks.length > 0) {
+        return {
+          ok: false,
+          code: "codex_hook_untrusted",
+          message: formatCodexUntrustedHooksRefusal(logicalId, seatHome.untrustedHooks),
+        };
+      }
       return { ok: true, path: seatHome.path, warnings: seatHome.warnings };
     } catch (err) {
       // workspaces-o9o.151 (ruling (a)): a credential refusal stops the launch, before any session is made.

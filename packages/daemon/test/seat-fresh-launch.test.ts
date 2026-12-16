@@ -1061,6 +1061,50 @@ describe("SeatLifecycleService.launchFresh", () => {
       expect(invalidations).toHaveLength(0);
     });
 
+    it("workspaces-vax30: an untrusted user PreToolUse hook in the shared Codex config refuses before stopping the live occupant", async () => {
+      const seat = seedSeat({ runtime: "codex", model: "gpt-5.6-codex" });
+      paneCommand = "codex";
+      const home = codexHomeUnder(false, seat.sessionName);
+      const sharedCodex = path.join(home, ".codex");
+      mkdirSync(sharedCodex, { recursive: true });
+      const sharedConfig = path.join(sharedCodex, "config.toml");
+      const untrustedHook = '[[hooks.PreToolUse]]\nmatcher = "Bash"\n\n[[hooks.PreToolUse.hooks]]\ntype = "command"\ncommand = "/opt/bash-guard"\ntimeout = 5\n';
+      writeFileSync(sharedConfig, untrustedHook);
+      const hookLauncher = composeNodeLauncher(composeRigRepository(db), {
+        cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles, seatWriter: new SqliteSeatWriter(db, sessionRegistry),
+        launchGenerations: testLaunchGenerations(db), host: fixedHostEnvironment({ homeDir: home, openrigHome: home }),
+        credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs,
+        sessionRegistry, sessionRecords: sessionRegistry.sessionRecords,
+        eventBus, tmuxAdapter: tmux, sessionEnv: { OPENRIG_HOME: home, CODEX_HOME: sharedCodex }, db,
+      });
+      const hookService = new SeatLifecycleService(testLifecycleDeps({
+        ...seatPersistence(db), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry),
+        sessionRecords: new SqliteSessionRecords(db), host: fixedHostEnvironment(), inventory: inventoryOver(db),
+        rigRepo, eventBus, tmuxAdapter: tmux, listProcesses: () => listProcesses(), nodeLauncher: hookLauncher,
+        startupOrchestrator: composeStartupOrchestrator(composeRigRepository(db), {
+          db, launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db),
+          seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)),
+          seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
+          guardedRead: nodeGuardedReadOps, startupContext: new SqliteStartupContextWriter(db),
+          sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux, sleep: () => Promise.resolve(undefined),
+        }),
+        runtimeAdapters: { "claude-code": adapter, codex: { ...adapter, runtime: "codex" } },
+        occupantInvalidator: { invalidateRetiringOccupant: (input) => invalidations.push(input) },
+        activityOracle: { declareOccupantSwap: (nodeId, generation) => activitySwaps.push({ nodeId, generation }) },
+      }));
+
+      const result = await hookService.launchFresh({ seatRef: seat.sessionName, fresh: true, stop: true, reason: "fresh over untrusted user hook" });
+
+      expect(killed).toEqual([]);
+      expect([...alive]).toEqual([seat.sessionName]);
+      expect(livePanes.get(seat.sessionName)).toBe("%old");
+      expect(result).toMatchObject({ ok: false, code: "launch_failed", guidance: "Fix the cause named above and launch it again; nothing was stopped or changed." });
+      expect(JSON.stringify(result)).toContain("PreToolUse[0][0]");
+      expect(JSON.stringify(result)).toContain("/opt/bash-guard");
+      expect(JSON.stringify(result)).toContain("missing_canonical_trust");
+      expect(invalidations).toHaveLength(0);
+    });
+
     it("workspaces-jbbpg: a regular file at this seat's home refuses before stopping the seat even without credential-file ENOTDIR accidental failure", async () => {
       const seat = seedSeat({ runtime: "codex", model: "gpt-5.6-codex" });
       paneCommand = "codex";
