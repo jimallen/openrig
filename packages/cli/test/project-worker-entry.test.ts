@@ -105,7 +105,11 @@ function fixture() {
     await next();
   });
   app.route("/api/projects",projectsRoutes());
-  app.get("/api/stream/:id",c=>c.json(items.find(x=>x.streamItemId===c.req.param("id"))!));
+  app.get("/api/stream/:id", c => {
+    const found = items.find(x => x.streamItemId === c.req.param("id"));
+    if (!found) return c.json({ error: "not_found" }, 404);
+    return c.json(found);
+  });
   const client = new DaemonClient("http://offline.invalid",{fetchImpl:async(url,init)=>{
     const u=typeof url === "string" ? url : url instanceof URL ? url.toString() : url.url, headers=new Headers(init?.headers);
     requests.push({url:u,method:init?.method??"GET",sender:headers.get("x-openrig-session"),body:typeof init?.body === "string" ? init.body : ""}); hook(u);
@@ -136,7 +140,9 @@ function fixture() {
   }
   async function command(verb:string,extra:string[]=[], overrides:Partial<ProjectDeps> = {}): Promise<WorkerCommandResult> {
     const res = await commandRaw(verb, extra, overrides);
-    return JSON.parse(res.out.at(-1)!) as WorkerCommandResult;
+    const last = res.out.at(-1);
+    if (last === undefined) throw new Error(`expected JSON output from project ${verb}`);
+    return JSON.parse(last) as WorkerCommandResult;
   }
   async function decisions(labels:Record<string,unknown>={classificationType:"chosen",scopeRef:"FIX.1.0.1",classificationDestination:"classifier@fixture",needsHuman:true}) {
     const prepared=await command("candidates");
@@ -164,7 +170,9 @@ describe("supported occupant wake entry",()=>{
     await f.decisions();
     if (route === "heartbeat") f.expireHeartbeat();
     if (route === "abstain") {
-      const packet = JSON.parse(f.input.get("decisions")!) as { decisions: { decision: unknown }[] };
+      const rawDecisions = f.input.get("decisions");
+      if (rawDecisions === undefined) throw new Error("expected decisions fixture");
+      const packet = JSON.parse(rawDecisions) as { decisions: { decision: unknown }[] };
       for (const entry of packet.decisions) entry.decision = { kind: "abstain", reason: "fixture abstention" };
       f.input.set("decisions", JSON.stringify(packet));
     }
@@ -238,7 +246,9 @@ describe("supported occupant wake entry",()=>{
   it.each(["true", "false", "__unknown__", ["true"], true, ["__unknown__"]].map(choice=>({choice})))("F1 stream choice $choice preserves typed truth or abstains",async({choice})=>{
     const f=fixture(),config=path.join(f.root,"experiment.json");setExperiment(config,true,{maxRequests:1});
     const send=vi.fn((_url:Parameters<typeof fetch>[0],init?:RequestInit)=>{
-      const {questions}=JSON.parse(init!.body as string) as { questions: Record<string, { criteria: Record<string, unknown> }> };
+      const rawBody = init?.body;
+      if (typeof rawBody !== "string") throw new Error("expected string request body");
+      const {questions}=JSON.parse(rawBody) as { questions: Record<string, { criteria: Record<string, unknown> }> };
       const answers=Object.fromEntries(Object.entries(questions).map(([field,q])=>{
         const selected=field==="needs_human"?choice:"__unknown__";
         return [field,{type:"choice",choice:selected,confidence:1,probabilities:Object.fromEntries(Object.keys(q.criteria).map(v=>[v,v===String(selected)?1:0]))}];
@@ -258,25 +268,41 @@ describe("supported occupant wake entry",()=>{
   it.each(["valid","unknown","invalid","occupant","lease","execution","disabled"])("experimental %s traverses actual command/client/routes/worker/provider with fenced advisory writes",async kind=>{
     const f=fixture(), config=path.join(f.root,"experiment.json");setExperiment(config,true,{maxRequests:1});
     const send=vi.fn((_url:Parameters<typeof fetch>[0],init?:RequestInit)=>{
-      const payload=JSON.parse(init!.body as string) as { state: { item: { text: string } }; questions: Record<string, { criteria: Record<string, unknown> }> };
-      expect(payload.state.item.text).toBe("text-1");expect(payload.questions["destination"]!.criteria).toHaveProperty("pool");
+      const rawBody = init?.body;
+      if (typeof rawBody !== "string") throw new Error("expected string request body");
+      const payload=JSON.parse(rawBody) as { state: { item: { text: string } }; questions: Record<string, { criteria: Record<string, unknown> }> };
+      expect(payload.state.item.text).toBe("text-1");expect(payload.questions["destination"]?.criteria).toHaveProperty("pool");
       const answers=Object.fromEntries(Object.entries(payload.questions).map(([field,q])=>{
         const choices=Object.keys(q.criteria);
-        const choice=kind==="unknown"?"__unknown__":field==="scope_ref"?"FIX.1.0.1":field==="destination"?"pool":choices[0]!;
+        const firstChoice = choices[0];
+        if (firstChoice === undefined) throw new Error(`expected choices for field ${field}`);
+        const choice=kind==="unknown"?"__unknown__":field==="scope_ref"?"FIX.1.0.1":field==="destination"?"pool":firstChoice;
         return [field,{type:"choice",choice,confidence:1,probabilities:Object.fromEntries(choices.map(v=>[v,v===choice?1:0]))}];
       }));
-      if(kind==="invalid")answers["kind"]!.probabilities["chosen"]=0.99;
+      if(kind==="invalid") {
+        const kindAnswer = answers["kind"];
+        if (!kindAnswer) throw new Error("expected kind answer");
+        kindAnswer.probabilities["chosen"]=0.99;
+      }
       if(kind==="occupant")f.replaceOccupant();
       if(kind==="lease")f.replaceLease();
-      if(kind==="execution")f.attempts.get("attempt-item-1")!.executionId="new";
+      if(kind==="execution") {
+        const attempt = f.attempts.get("attempt-item-1");
+        if (!attempt) throw new Error("expected attempt-item-1");
+        attempt.executionId="new";
+      }
       if(kind==="disabled")setExperiment(config,false);
       return Promise.resolve(Response.json({model:JEV_MODEL,answers}));
     });
     const result=await f.command("wake",["--experiment",config],{experimentEnv:{OPENROUTER_API_KEY:"synthetic"},experimentFetch:send});
     expect(send).toHaveBeenCalledTimes(1);expect(result.registered).toBe(false);expect(result.wakeRequest).toBeNull();
     if(kind==="valid") {
-      expect(f.writes).toHaveLength(1);expect(f.writes[0]).toMatchObject({classificationType:"chosen",scopeRef:"FIX.1.0.1",classificationDestination:"pool",identityProvenance:"transport:v1",executionId:"exec-item-1"});
-      expect(f.writes[0]!["action"]).toBeUndefined();expect(f.writes[0]!["classificationConfidence"]).toBeUndefined();
+      expect(f.writes).toHaveLength(1);
+      const firstWrite = f.writes[0];
+      expect(firstWrite).toBeDefined();
+      if (!firstWrite) throw new Error("expected first write");
+      expect(firstWrite).toMatchObject({classificationType:"chosen",scopeRef:"FIX.1.0.1",classificationDestination:"pool",identityProvenance:"transport:v1",executionId:"exec-item-1"});
+      expect(firstWrite["action"]).toBeUndefined();expect(firstWrite["classificationConfidence"]).toBeUndefined();
     } else expect(f.writes).toHaveLength(0);
     if(kind==="occupant"||kind==="lease")expect(result.result.state).toBe("lease_lost");
     if(kind==="execution")expect(result.result.outcomes[0]?.status).toBe("attempt_superseded");
@@ -294,7 +320,9 @@ describe("supported occupant wake entry",()=>{
   });
   it("invalid provider criterion is rejected before an attempt or forward",async()=>{
     const f=fixture(),config=path.join(f.root,"experiment.json");setExperiment(config,true);
-    f.input.set("taxonomy",f.input.get("taxonomy")!.replace("chosen: meaning","chosen: 123"));
+    const baseTaxonomy = f.input.get("taxonomy");
+    if (baseTaxonomy === undefined) throw new Error("expected taxonomy fixture");
+    f.input.set("taxonomy", baseTaxonomy.replace("chosen: meaning","chosen: 123"));
     const send=vi.fn(()=>{throw Error("provider forbidden");});
     const result=await f.command("wake",["--experiment",config],{experimentEnv:{OPENROUTER_API_KEY:"synthetic"},experimentFetch:send});
     expect(result.error).toBe("worker_unavailable");expect(f.attempts.size).toBe(0);expect(send).not.toHaveBeenCalled();
@@ -311,16 +339,21 @@ describe("supported occupant wake entry",()=>{
     } else {
       expect(result.result.outcomes[0]?.status).toBe("written");
       expect(f.writes).toHaveLength(1);
-      expect(f.writes[0]).toMatchObject({classificationType:"chosen",candidateSetVersion:prepared.candidates.version,identityProvenance:"transport:v1"});
-      expect(f.writes[0]!["classificationDestination"]).toBe(destination ?? undefined);
+      const firstWrite = f.writes[0];
+      expect(firstWrite).toBeDefined();
+      if (!firstWrite) throw new Error("expected first write");
+      expect(firstWrite).toMatchObject({classificationType:"chosen",candidateSetVersion:prepared.candidates.version,identityProvenance:"transport:v1"});
+      expect(firstWrite["classificationDestination"]).toBe(destination ?? undefined);
     }
-    expect([...f.attempts.values()][0]!.evidenceEpoch).toBe("owner-epoch");
+    expect([...f.attempts.values()][0]?.evidenceEpoch).toBe("owner-epoch");
   });
   it("F1 pre-correction candidate versions require preparation without reopening attempts",async()=>{
     const f=fixture(),prepared=await f.decisions({classificationDestination:"pool"});
     // Reproduce the prior public input-binding algorithm, not a guessed historical epoch.
     const priorVersion=sourceHash(JSON.stringify({sourceVersion:prepared.snapshot.version,taxonomyHash:prepared.taxonomy.hash}));
-    const packet=JSON.parse(f.input.get("decisions")!) as { candidateSetVersion: string };packet.candidateSetVersion=priorVersion;
+    const rawDecisions = f.input.get("decisions");
+    if (rawDecisions === undefined) throw new Error("expected decisions fixture");
+    const packet=JSON.parse(rawDecisions) as { candidateSetVersion: string };packet.candidateSetVersion=priorVersion;
     f.input.set("decisions",JSON.stringify(packet));
     const refused=await f.command("wake",["--decisions","decisions"]);
     expect(refused.error).toBe("worker_unavailable");expect(f.attempts.size).toBe(0);expect(f.writes).toHaveLength(0);
@@ -363,7 +396,11 @@ describe("supported occupant wake entry",()=>{
     f.setHook(url=>{if(new URL(url).pathname==="/api/projects/project") {
       if(kind==="occupant")f.replaceOccupant();
       if(kind==="lease")f.replaceLease();
-      if(kind==="execution")f.attempts.get("attempt-item-1")!.executionId="new-execution";
+      if(kind==="execution") {
+        const attempt = f.attempts.get("attempt-item-1");
+        if (!attempt) throw new Error("expected attempt-item-1");
+        attempt.executionId="new-execution";
+      }
     }});
     const out=await f.command("wake",["--decisions","decisions"]);
     expect(f.writes).toHaveLength(0);

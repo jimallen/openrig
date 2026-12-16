@@ -76,8 +76,11 @@ describe("rig policy — the permission-policy verb", () => {
     fs.writeFileSync(spec, "name: r\npods: []\n");
     const { logs } = await runCapture(["policy", "current", "--spec", spec, "--json"]);
     const out = JSON.parse(logs.join("")) as { sites: { effective: unknown; applies?: string }[] };
-    expect(out.sites[0]!.effective).toBeNull();
-    expect(String(out.sites[0]!.applies)).toContain("team launch default");
+    const site = out.sites[0];
+    expect(site).toBeDefined();
+    if (!site) throw new Error("expected first policy site");
+    expect(site.effective).toBeNull();
+    expect(String(site.applies)).toContain("team launch default");
   });
 
   it("apply records builtin:standard into an existing spec and current reads it back classified", async () => {
@@ -93,8 +96,11 @@ describe("rig policy — the permission-policy verb", () => {
 
     const current = await runCapture(["policy", "current", "--spec", spec, "--json"]);
     const out = JSON.parse(current.logs.join("")) as { sites: { effective: unknown; applies?: string }[] };
-    expect(out.sites[0]!.effective).toBe("builtin:standard");
-    expect(String(out.sites[0]!.applies)).toContain("origin=builtin");
+    const site = out.sites[0];
+    expect(site).toBeDefined();
+    if (!site) throw new Error("expected first policy site");
+    expect(site.effective).toBe("builtin:standard");
+    expect(String(site.applies)).toContain("origin=builtin");
   });
 
   it("apply refuses when no spec exists (RULING-C: a new install writes nothing) and exits 1", async () => {
@@ -155,7 +161,10 @@ body
     const { logs, exitCode } = await runCapture(["policy", "current", "--spec", path.join(dir, "rig.yaml"), "--json"]);
     expect(exitCode).toBe(1);
     const out = JSON.parse(logs.join("")) as { sites: Record<string, unknown>[] };
-    expect(String(out.sites[0]!["invalid"])).toContain("path traversal (..) is not allowed");
+    const site = out.sites[0];
+    expect(site).toBeDefined();
+    if (!site) throw new Error("expected first policy site");
+    expect(String(site["invalid"])).toContain("path traversal (..) is not allowed");
   });
 
   it("r2 HIGH-2: current on a VALID full-bypass custom shows WHAT WOULD APPLY (target, surface, posture, content-resolution)", async () => {
@@ -165,9 +174,11 @@ body
     const { logs, exitCode } = await runCapture(["policy", "current", "--spec", path.join(dir, "rig.yaml"), "--json"]);
     expect(exitCode).toBeUndefined();
     const out = JSON.parse(logs.join("")) as { sites: { attachment?: Record<string, unknown>; applies?: string }[] };
-    const rig = out.sites[0]!;
+    const rig = out.sites[0];
+    expect(rig).toBeDefined();
+    if (!rig) throw new Error("expected rig policy site");
     expect(rig.attachment).toMatchObject({ origin: "custom", surface: "flag", launchPosture: "full_bypass", contentResolved: true });
-    expect(String(rig.attachment!["resolvedTarget"])).toContain("custom.policy.md");
+    expect(String(rig.attachment?.["resolvedTarget"])).toContain("custom.policy.md");
   });
 
   it("r2 HIGH-2: current on a MISSING custom file SURFACES the advisory-floor result (visible, exit 0 — unresolved is not a defect)", async () => {
@@ -175,8 +186,11 @@ body
     const { logs, exitCode } = await runCapture(["policy", "current", "--spec", path.join(dir, "rig.yaml"), "--json"]);
     expect(exitCode).toBeUndefined();
     const out = JSON.parse(logs.join("")) as { sites: { applies?: string; attachment?: Record<string, unknown> }[] };
-    expect(out.sites[0]!.attachment).toMatchObject({ contentResolved: false, launchPosture: "floor" });
-    expect(String(out.sites[0]!.applies)).toContain("advisory FLOOR");
+    const site = out.sites[0];
+    expect(site).toBeDefined();
+    if (!site) throw new Error("expected first policy site");
+    expect(site.attachment).toMatchObject({ contentResolved: false, launchPosture: "floor" });
+    expect(String(site.applies)).toContain("advisory FLOOR");
   });
 
   it("r2 round 3: a PRESENT non-string rig value is INVALID (exit 1), never reported as absent/floor", async () => {
@@ -184,7 +198,10 @@ body
     const { logs, exitCode } = await runCapture(["policy", "current", "--spec", path.join(dir, "rig.yaml"), "--json"]);
     expect(exitCode).toBe(1);
     const out = JSON.parse(logs.join("")) as { sites: Record<string, unknown>[] };
-    expect(String(out.sites[0]!["invalid"])).toContain("must be a non-empty string ref");
+    const site = out.sites[0];
+    expect(site).toBeDefined();
+    if (!site) throw new Error("expected first policy site");
+    expect(String(site["invalid"])).toContain("must be a non-empty string ref");
   });
 
   it("r2 round 3: a PRESENT non-string member value surfaces as ITS OWN site defect, never silently omitted", async () => {
@@ -193,8 +210,11 @@ body
     expect(exitCode).toBe(1);
     const out = JSON.parse(logs.join("")) as { sites: Record<string, unknown>[] };
     expect(out.sites).toHaveLength(2);
-    expect(String(out.sites[1]!["site"])).toContain("dev.qa");
-    expect(String(out.sites[1]!["invalid"])).toContain("must be a non-empty string ref");
+    const memberSite = out.sites[1];
+    expect(memberSite).toBeDefined();
+    if (!memberSite) throw new Error("expected member policy site");
+    expect(String(memberSite["site"])).toContain("dev.qa");
+    expect(String(memberSite["invalid"])).toContain("must be a non-empty string ref");
   });
 
   it("r2 round 3: list --spec surfaces a present non-string as INVALID in the custom set", async () => {
@@ -202,7 +222,10 @@ body
     const { logs } = await runCapture(["policy", "list", "--spec", path.join(dir, "rig.yaml"), "--json"]);
     const out = JSON.parse(logs.join("")) as { custom: Record<string, unknown>[] };
     expect(out.custom).toHaveLength(1);
-    expect(String(out.custom[0]!["invalid"])).toContain("must be a non-empty string ref");
+    const customSite = out.custom[0];
+    expect(customSite).toBeDefined();
+    if (!customSite) throw new Error("expected custom policy entry");
+    expect(String(customSite["invalid"])).toContain("must be a non-empty string ref");
   });
 
   it("current reports member-level overrides per site (member > rig)", async () => {
@@ -210,8 +233,11 @@ body
     const { logs } = await runCapture(["policy", "current", "--spec", path.join(dir, "rig.yaml"), "--json"]);
     const out = JSON.parse(logs.join("")) as { sites: Record<string, unknown>[] };
     expect(out.sites).toHaveLength(2);
-    expect(String(out.sites[1]!["site"])).toContain("dev.qa");
-    expect((out.sites[1]!["attachment"] as Record<string, unknown>)["launchPosture"]).toBe("full_bypass");
+    const memberSite = out.sites[1];
+    expect(memberSite).toBeDefined();
+    if (!memberSite) throw new Error("expected member policy site");
+    expect(String(memberSite["site"])).toContain("dev.qa");
+    expect(memberSite["attachment"]).toMatchObject({ launchPosture: "full_bypass" });
   });
 
   it("apply 'none' records the deliberate choice and current names it as chosen absence", async () => {
@@ -221,6 +247,9 @@ body
     expect(fs.readFileSync(spec, "utf-8")).toContain("permission_policy: none");
     const current = await runCapture(["policy", "current", "--spec", spec, "--json"]);
     const out = JSON.parse(current.logs.join("")) as { sites: { applies?: string }[] };
-    expect(String(out.sites[0]!.applies)).toContain("origin=deliberate_none");
+    const site = out.sites[0];
+    expect(site).toBeDefined();
+    if (!site) throw new Error("expected first policy site");
+    expect(String(site.applies)).toContain("origin=deliberate_none");
   });
 });

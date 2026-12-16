@@ -11,6 +11,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { restoreGitFixtureEnv } from "./helpers/restore-git-fixture-env.js";
+import { must } from "./helpers/must.js";
 import { sweepWorktrees } from "../src/worktree-sweep.js";
 
 vi.mock("../src/worktree-seat-inventory.js", () => ({ localWorktreeSeatInventory: { read: () => Promise.resolve({ ok: true, value: { sessions: [], nodeIds: [] } }) } }));
@@ -58,10 +59,13 @@ afterEach(() => { for (const r of roots.splice(0)) fs.rmSync(r, { recursive: tru
 describe.skipIf(!LINUX)("z3 worktree sweep: the real /proc in-use adapter (Linux only; NOT RUN elsewhere)", () => {
   it("keeps a merged worktree while a process stands in it, and removes it once that process has exited", async () => {
     const { repo, trees } = fixture("unit-a");
-    const tree = trees[0]!;
+    const tree = must(trees[0], "unit-a worktree");
     fs.mkdirSync(path.join(tree, "src"));
 
-    const sweep = async () => (await sweepWorktrees({ repos: [repo], olderThanMs: 0, apply: true, now: () => Date.now() + 10 * 86_400_000 })).repos[0]!.worktrees[0]!;
+    const sweep = async () => {
+      const rep = must((await sweepWorktrees({ repos: [repo], olderThanMs: 0, apply: true, now: () => Date.now() + 10 * 86_400_000 })).repos[0], "repo report");
+      return must(rep.worktrees[0], "worktree report");
+    };
 
     const child = spawn("sleep", ["60"], { cwd: path.join(tree, "src"), stdio: "ignore" });
     const exited: Promise<void> = new Promise((resolve) => child.once("exit", () => resolve()));
@@ -86,32 +90,34 @@ describe.skipIf(!LINUX)("z3 worktree sweep: the real /proc in-use adapter (Linux
 
 describe("z3 worktree sweep: the ignored-path walk and the dependency-tree exemption (real adapters)", () => {
   it("a nested .git inside node_modules beside a package.json keeps nothing; under config/node_modules (no package.json) it keeps the tree", async () => {
-    const { repo, trees: [real, plain] } = fixture("unit-real", "unit-plain");
-    fs.mkdirSync(path.join(real!, "node_modules", "pkg", ".git"), { recursive: true });
-    fs.writeFileSync(path.join(real!, "node_modules", "pkg", ".git", "HEAD"), "ref: refs/heads/main\n");
-    fs.mkdirSync(path.join(plain!, "config", "node_modules", "pkg", ".git"), { recursive: true });
-    fs.writeFileSync(path.join(plain!, "config", "node_modules", "pkg", ".git", "HEAD"), "ref: refs/heads/main\n");
-    const rep = (await sweepWorktrees({ repos: [repo], olderThanMs: 0, apply: false, cwdProbe: () => Promise.resolve({ cwds: [], unreadable: 0 }), now: () => Date.now() + 10 * 86_400_000 })).repos[0]!;
-    const of = (t: string) => rep.worktrees.find((w) => w.path === t)!;
-    expect(of(real!).outcome).toBe("would-remove");
-    expect(of(real!).reasons).toEqual([]);
-    expect(of(plain!).outcome).toBe("kept");
-    expect(of(plain!).reasons).toEqual([{ code: "nested-repo-in-ignored-path", detail: "config/node_modules/pkg/.git; its files are invisible to git here" }]);
+    const { repo, trees } = fixture("unit-real", "unit-plain");
+    const real = must(trees[0], "unit-real worktree");
+    const plain = must(trees[1], "unit-plain worktree");
+    fs.mkdirSync(path.join(real, "node_modules", "pkg", ".git"), { recursive: true });
+    fs.writeFileSync(path.join(real, "node_modules", "pkg", ".git", "HEAD"), "ref: refs/heads/main\n");
+    fs.mkdirSync(path.join(plain, "config", "node_modules", "pkg", ".git"), { recursive: true });
+    fs.writeFileSync(path.join(plain, "config", "node_modules", "pkg", ".git", "HEAD"), "ref: refs/heads/main\n");
+    const rep = must((await sweepWorktrees({ repos: [repo], olderThanMs: 0, apply: false, cwdProbe: () => Promise.resolve({ cwds: [], unreadable: 0 }), now: () => Date.now() + 10 * 86_400_000 })).repos[0], "repo report");
+    const of = (t: string) => must(rep.worktrees.find((w) => w.path === t), `worktree ${t}`);
+    expect(of(real).outcome).toBe("would-remove");
+    expect(of(real).reasons).toEqual([]);
+    expect(of(plain).outcome).toBe("kept");
+    expect(of(plain).reasons).toEqual([{ code: "nested-repo-in-ignored-path", detail: "config/node_modules/pkg/.git; its files are invisible to git here" }]);
   });
 
   // The walk's own exemption: a node_modules found INSIDE an ignored directory (git lists only the outer directory, so the directory loop's
   // skip never sees it). build/ holds a package.json, so build/node_modules is a dependency tree; out/ holds none, so its .git is a repo.
   it("inside an ignored directory, a node_modules beside its package.json is not walked; one without a package.json is", async () => {
     const { repo, trees } = fixture("unit-walk");
-    const tree = trees[0]!;
+    const tree = must(trees[0], "unit-walk worktree");
     fs.appendFileSync(path.join(repo, ".git", "info", "exclude"), "build/\nout/\n");
     for (const dir of ["build", "out"]) {
       fs.mkdirSync(path.join(tree, dir, "node_modules", "pkg", ".git"), { recursive: true });
       fs.writeFileSync(path.join(tree, dir, "node_modules", "pkg", ".git", "HEAD"), "ref: refs/heads/main\n");
     }
     fs.writeFileSync(path.join(tree, "build", "package.json"), "{}\n");
-    const rep = (await sweepWorktrees({ repos: [repo], olderThanMs: 0, apply: false, cwdProbe: () => Promise.resolve({ cwds: [], unreadable: 0 }), now: () => Date.now() + 10 * 86_400_000 })).repos[0]!;
-    const v = rep.worktrees.find((w) => w.path === tree)!;
+    const rep = must((await sweepWorktrees({ repos: [repo], olderThanMs: 0, apply: false, cwdProbe: () => Promise.resolve({ cwds: [], unreadable: 0 }), now: () => Date.now() + 10 * 86_400_000 })).repos[0], "repo report");
+    const v = must(rep.worktrees.find((w) => w.path === tree), "unit-walk report");
     expect(v.outcome).toBe("kept");
     expect(v.reasons).toEqual([{ code: "nested-repo-in-ignored-path", detail: "out/node_modules/pkg/.git; its files are invisible to git here" }]);
   });
@@ -123,14 +129,14 @@ describe("z3 worktree sweep: the ignored-path walk and the dependency-tree exemp
 describe("o2ic.2 worktree sweep: a non-ENOENT package.json stat keeps the tree (real adapters)", () => {
   it("keeps it as ignored-files-unreadable, lists no secret, and --apply removes nothing", async () => {
     const { repo, trees } = fixture("unit-eloop");
-    const tree = trees[0]!;
+    const tree = must(trees[0], "unit-eloop worktree");
     fs.appendFileSync(path.join(repo, ".git", "info", "exclude"), "sub/\n");
     fs.mkdirSync(path.join(tree, "sub", "node_modules", "p"), { recursive: true });
     fs.writeFileSync(path.join(tree, "sub", "node_modules", "p", "k.pem"), "x\n");
     fs.symlinkSync("package.json", path.join(tree, "sub", "package.json"));
     expect(() => fs.statSync(path.join(tree, "sub", "package.json"))).toThrow(expect.objectContaining({ code: "ELOOP" }) as Error);
-    const rep = (await sweepWorktrees({ repos: [repo], olderThanMs: 0, apply: true, cwdProbe: () => Promise.resolve({ cwds: [], unreadable: 0 }), now: () => Date.now() + 10 * 86_400_000 })).repos[0]!;
-    const v = rep.worktrees.find((w) => w.path === tree)!;
+    const rep = must((await sweepWorktrees({ repos: [repo], olderThanMs: 0, apply: true, cwdProbe: () => Promise.resolve({ cwds: [], unreadable: 0 }), now: () => Date.now() + 10 * 86_400_000 })).repos[0], "repo report");
+    const v = must(rep.worktrees.find((w) => w.path === tree), "unit-eloop report");
     expect(v.outcome).toBe("kept");
     expect(v.reasons).toEqual([{ code: "ignored-files-unreadable", detail: expect.stringContaining("ELOOP") as string }]);
     expect(fs.existsSync(path.join(tree, "sub", "node_modules", "p", "k.pem"))).toBe(true);
@@ -140,15 +146,15 @@ describe("o2ic.2 worktree sweep: a non-ENOENT package.json stat keeps the tree (
 describe("z3 worktree sweep: an ignored-path scan that fails partway still names what it found (base behaviour)", () => {
   it("prints ignored-files-unreadable AND the secret-looking file and nested repo it had already found", async () => {
     const { repo, trees } = fixture("unit-a");
-    const tree = trees[0]!;
+    const tree = must(trees[0], "unit-a worktree");
     fs.appendFileSync(path.join(repo, ".git", "info", "exclude"), ".env\na/\nbuild/\n");
     fs.writeFileSync(path.join(tree, ".env"), "x\n");
     fs.mkdirSync(path.join(tree, "a", ".git"), { recursive: true }); // walked first: git lists ignored dirs sorted
     fs.writeFileSync(path.join(tree, "a", ".git", "HEAD"), "ref: refs/heads/main\n");
     fs.mkdirSync(path.join(tree, "build"));
     for (let i = 0; i < 5; i++) fs.writeFileSync(path.join(tree, "build", `o${String(i)}.js`), "x\n");
-    const rep = (await sweepWorktrees({ repos: [repo], olderThanMs: 0, apply: false, walkEntryCap: 3, cwdProbe: () => Promise.resolve({ cwds: [], unreadable: 0 }), now: () => Date.now() + 10 * 86_400_000 })).repos[0]!;
-    const v = rep.worktrees.find((w) => w.path === tree)!;
+    const rep = must((await sweepWorktrees({ repos: [repo], olderThanMs: 0, apply: false, walkEntryCap: 3, cwdProbe: () => Promise.resolve({ cwds: [], unreadable: 0 }), now: () => Date.now() + 10 * 86_400_000 })).repos[0], "repo report");
+    const v = must(rep.worktrees.find((w) => w.path === tree), "unit-a report");
     expect(v.outcome).toBe("kept");
     expect(v.reasons).toEqual([
       { code: "ignored-files-unreadable", detail: "more than 3 entries under ignored paths" },

@@ -201,7 +201,7 @@ describe("rig compact-plan", () => {
 
     const json = parsePlanJson(logs);
     expect(json.policy.mode).toBe("read_only_plan");
-    expect(json.candidates[0]!.session).toBe("orch-lead@test-rig");
+    expect(json.candidates[0]?.session).toBe("orch-lead@test-rig");
   });
 
   it("returns read-only JSON policy, candidates, recommended order, and skipped Codex seats", async () => {
@@ -222,7 +222,9 @@ describe("rig compact-plan", () => {
     });
     expect(json.summary.requiresAuthorization).toBe(true);
 
-    const candidate = json.candidates.find((entry) => entry.session === "orch-lead@test-rig")!;
+    const candidate = json.candidates.find((entry) => entry.session === "orch-lead@test-rig");
+    expect(candidate).toBeDefined();
+    if (!candidate) throw new Error("expected orch-lead@test-rig candidate");
     expect(candidate.status).toBe("candidate_with_caveats");
     expect(candidate.estimatedUsedTokens).toBe(850_000);
     expect(candidate.thresholdReason).toBe("above_token_threshold");
@@ -239,11 +241,11 @@ describe("rig compact-plan", () => {
     expect(candidate.notificationPacket.text).toContain("No automatic compaction has been run");
     expect(json.recommendedOrder).toEqual(["orch-lead@test-rig"]);
 
-    const belowThreshold = json.skipped.find((entry) => entry.session === "dev-impl@test-rig")!;
-    expect(belowThreshold.reason).toBe("below_threshold");
+    const belowThreshold = json.skipped.find((entry) => entry.session === "dev-impl@test-rig");
+    expect(belowThreshold?.reason).toBe("below_threshold");
 
-    const codex = json.skipped.find((entry) => entry.session === "dev-qa@test-rig")!;
-    expect(codex.reason).toBe("codex_not_managed_by_claude_compact_in_place");
+    const codex = json.skipped.find((entry) => entry.session === "dev-qa@test-rig");
+    expect(codex?.reason).toBe("codex_not_managed_by_claude_compact_in_place");
     for (const mutate of Object.values(mutationMethods)) {
       expect(mutate).not.toHaveBeenCalled();
     }
@@ -286,7 +288,9 @@ describe("rig compact-plan", () => {
 
     const json = parsePlanJson(logs);
     expect(json.candidates.map((entry) => entry.session)).toContain("high-missing-window@test-rig");
-    const candidate = json.candidates.find((entry) => entry.session === "high-missing-window@test-rig")!;
+    const candidate = json.candidates.find((entry) => entry.session === "high-missing-window@test-rig");
+    expect(candidate).toBeDefined();
+    if (!candidate) throw new Error("expected high-missing-window@test-rig candidate");
     expect(candidate.status).toBe("candidate_with_caveats");
     expect(candidate.thresholdReason).toBe("above_percent_threshold_missing_window");
     expect(candidate.estimatedUsedTokens).toBeNull();
@@ -375,7 +379,9 @@ describe("rig compact-plan", () => {
     await cmd.parseAsync(["node", "rig", "--json"]);
 
     const json = parsePlanJson(logs);
-    const candidate = json.candidates[0]!;
+    const candidate = json.candidates[0];
+    expect(candidate).toBeDefined();
+    if (!candidate) throw new Error("expected first candidate");
     expect(candidate.contextFreshness).toBe("stale");
     expect(candidate.reasons).toContain("context_stale");
     expect(candidate.missingEvidence).toContain("fresh_context_sample");
@@ -414,7 +420,9 @@ describe("rig compact-plan", () => {
     expect(json.candidates).toHaveLength(0);
     expect(json.recommendedOrder).toEqual([]);
     expect(json.blocked.find((entry) => entry.logicalId === "unknown.context")?.reasons).toContain("context_unknown");
-    const missingSession = json.blocked.find((entry) => entry.logicalId === "missing.session")!;
+    const missingSession = json.blocked.find((entry) => entry.logicalId === "missing.session");
+    expect(missingSession).toBeDefined();
+    if (!missingSession) throw new Error("expected missing.session blocked entry");
     expect(missingSession.reasons).toContain("missing_canonical_session");
     expect(missingSession.notificationPacket.text).toContain("cannot safely plan");
     expect(missingSession.precompactRequirements).toContain("one_seat_at_a_time_only");

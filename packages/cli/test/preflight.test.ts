@@ -10,6 +10,7 @@ import { ConfigStore } from "../src/config-store.js";
 import { preflightCommand } from "../src/commands/preflight.js";
 import type { DaemonStatus } from "../src/daemon-lifecycle.js";
 import { ownDaemonEndpoint } from "../src/own-daemon-endpoint.js";
+import { must } from "./helpers/must.js";
 
 const FIXTURE_INTERFACES = [{ address: "127.0.0.1", internal: true }, { address: "100.64.7.8", internal: false }];
 
@@ -127,10 +128,10 @@ describe("SystemPreflight", () => {
     const pf = createPreflight();
     const result = await pf.run();
     expect(result.ready).toBe(false);
-    const nodeCheck = result.checks.find((c) => c.name === "node_version");
-    expect(nodeCheck!.ok).toBe(false);
-    expect(nodeCheck!.error).toContain("v18.19.0");
-    expect(nodeCheck!.fix).toContain("Node 22, 24 or 26");
+    const nodeCheck = must(result.checks.find((c) => c.name === "node_version"), "node_version check");
+    expect(nodeCheck.ok).toBe(false);
+    expect(nodeCheck.error).toContain("v18.19.0");
+    expect(nodeCheck.fix).toContain("Node 22, 24 or 26");
   });
 
   it.each([
@@ -144,7 +145,7 @@ describe("SystemPreflight", () => {
   ] as const)("Node %s → node_version ok=%s, warning=%s", async (version, ok, warned) => {
     Object.defineProperty(process, "version", { value: version, writable: true });
     const result = await createPreflight().run({ port: 0 });
-    const nodeCheck = result.checks.find((c) => c.name === "node_version")!;
+    const nodeCheck = must(result.checks.find((c) => c.name === "node_version"), "node_version check");
     expect(nodeCheck.ok).toBe(ok);
     expect(Boolean(nodeCheck.warning)).toBe(warned);
     if (!ok) expect(nodeCheck.fix).toContain("Node 22, 24 or 26");
@@ -156,17 +157,17 @@ describe("SystemPreflight", () => {
     const pf = createPreflight({ hcMode: "missing" });
     const result = await pf.run();
     expect(result.ready).toBe(false);
-    const hcCheck = result.checks.find((c) => c.name === "hc");
-    expect(hcCheck!.ok).toBe(false);
-    expect(hcCheck!.error).toContain("not found");
-    expect(hcCheck!.fix).toContain("Install hc");
+    const hcCheck = must(result.checks.find((c) => c.name === "hc"), "hc check");
+    expect(hcCheck.ok).toBe(false);
+    expect(hcCheck.error).toContain("not found");
+    expect(hcCheck.fix).toContain("Install hc");
     expect(result.checks.find((c) => c.name === "tmux")).toBeUndefined();
   });
 
   it("hc of a version below the floor → ready: false, naming both versions", async () => {
     const result = await createPreflight({ hcMode: "wrong_version" }).run();
     expect(result.ready).toBe(false);
-    const hcCheck = result.checks.find((c) => c.name === "hc")!;
+    const hcCheck = must(result.checks.find((c) => c.name === "hc"), "hc check");
     expect(hcCheck.ok).toBe(false);
     expect(hcCheck.error).toContain("not a version OpenRig accepts");
     expect(hcCheck.reason).toContain("0.1.14");
@@ -174,7 +175,7 @@ describe("SystemPreflight", () => {
   });
 
   it("an hc of the tested minor line that is not the tested version passes (accepted, not refused)", async () => {
-    const hcCheck = (await createPreflight({ hcMode: "untested_version" }).run()).checks.find((c) => c.name === "hc")!;
+    const hcCheck = must((await createPreflight({ hcMode: "untested_version" }).run()).checks.find((c) => c.name === "hc"), "hc check");
     expect(hcCheck.ok).toBe(true);
     // Jim's rule: accept and warn. The wording is rig doctor's (hc-health's warning for 0.1.99), the same rule at the same site.
     expect(hcCheck.warning).toContain("0.1.99");
@@ -189,20 +190,20 @@ describe("SystemPreflight", () => {
 
   it("a running core on another protocol generation → ready: false", async () => {
     for (const mode of ["other_generation", "refused"] as const) {
-      const hcCheck = (await createPreflight({ hcMode: mode }).run()).checks.find((c) => c.name === "hc")!;
+      const hcCheck = must((await createPreflight({ hcMode: mode }).run()).checks.find((c) => c.name === "hc"), `hc check (${mode})`);
       expect(hcCheck.ok, mode).toBe(false);
       expect(hcCheck.error, mode).toContain("protocol generation");
     }
   });
 
   it("a running core of a version below the floor → ready: false", async () => {
-    const hcCheck = (await createPreflight({ hcMode: "core_version" }).run()).checks.find((c) => c.name === "hc")!;
+    const hcCheck = must((await createPreflight({ hcMode: "core_version" }).run()).checks.find((c) => c.name === "hc"), "hc check");
     expect(hcCheck.ok).toBe(false);
     expect(hcCheck.reason).toContain("the running core is refused: hc 0.1.14");
   });
 
   it("a core that cannot be read is unhealthy, and its reason is shown", async () => {
-    const hcCheck = (await createPreflight({ hcMode: "unreadable" }).run()).checks.find((c) => c.name === "hc")!;
+    const hcCheck = must((await createPreflight({ hcMode: "unreadable" }).run()).checks.find((c) => c.name === "hc"), "hc check");
     expect(hcCheck.ok).toBe(false);
     expect(hcCheck.error).toContain("not healthy");
     expect(hcCheck.reason).toContain("no reply to hello");
@@ -228,9 +229,9 @@ describe("SystemPreflight", () => {
     });
     const result = await pf.run();
     expect(result.ready).toBe(false);
-    const homeCheck = result.checks.find((c) => c.name === "writable_home");
-    expect(homeCheck!.ok).toBe(false);
-    expect(homeCheck!.fix).toContain("permissions");
+    const homeCheck = must(result.checks.find((c) => c.name === "writable_home"), "writable_home check");
+    expect(homeCheck.ok).toBe(false);
+    expect(homeCheck.fix).toContain("permissions");
     // Restore perms for cleanup
     chmodSync(readonlyDir, 0o755);
   });
@@ -247,10 +248,10 @@ describe("SystemPreflight", () => {
     server.close();
 
     expect(result.ready).toBe(false);
-    const portCheck = result.checks.find((c) => c.name === "port_available");
-    expect(portCheck!.ok).toBe(false);
-    expect(portCheck!.error).toContain(String(port));
-    expect(portCheck!.fix).toContain("rig config set daemon.port");
+    const portCheck = must(result.checks.find((c) => c.name === "port_available"), "port_available check");
+    expect(portCheck.ok).toBe(false);
+    expect(portCheck.error).toContain(String(port));
+    expect(portCheck.fix).toContain("rig config set daemon.port");
   });
 
   // Test 6 (carried by workspaces-06u5: the endpoint is the daemon's own, the test home's loopback test listener, not a named host)
@@ -259,8 +260,8 @@ describe("SystemPreflight", () => {
       daemonStatus: { state: "running", port: 7433, host: "127.0.0.1", healthy: true },
     });
     const result = await pf.run({ port: 7433 });
-    const portCheck = result.checks.find((c) => c.name === "port_available");
-    expect(portCheck!.ok).toBe(true);
+    const portCheck = must(result.checks.find((c) => c.name === "port_available"), "port_available check");
+    expect(portCheck.ok).toBe(true);
   });
 
   // Test 7 (carried by workspaces-06u5: the other host is this host's tailnet address, the one explicit bind D1 accepts)
@@ -302,8 +303,8 @@ describe("SystemPreflight", () => {
     const pf = createPreflight();
     // Config default is 7433, override to 0 (always available)
     const result = await pf.run({ port: 0 });
-    const portCheck = result.checks.find((c) => c.name === "port_available");
-    expect(portCheck!.ok).toBe(true);
+    const portCheck = must(result.checks.find((c) => c.name === "port_available"), "port_available check");
+    expect(portCheck.ok).toBe(true);
   });
 });
 
