@@ -5,6 +5,11 @@ import { renderScreen } from "../src/render.js";
 import { demoSnapshot } from "../src/demo-data.js";
 import type { FleetSnapshot, Screen } from "../src/types.js";
 
+function must<T>(value: T | null | undefined, label = "value"): T {
+  if (value == null) throw new Error(`Expected ${label} to be defined`);
+  return value;
+}
+
 // workspaces-tnr (build-ux's zc4 survey): the rig table cut seat and pod names to about 10 characters at 80, 120 AND 200 columns,
 // leaving about 50 columns of a 200-column row unused, and two seats sharing a 10-character prefix (release-coordinator-primary /
 // -secondary) read the same; the Explorer stayed about 30 columns wide at every width, so a long rig name was cut everywhere.
@@ -16,8 +21,8 @@ const SEATS = ["release-coordinator-primary", "release-coordinator-secondary", "
 /** The demo fleet with its rig renamed and its pods replaced by the survey's long-named pod. */
 function longNames(rigName: string): FleetSnapshot {
   const snap = demoSnapshot();
-  const rig = snap.hosts[0]!.rigs[0]!;
-  const template = rig.pods[0]!.agents[0]!;
+  const rig = must(must(snap.hosts[0], "host").rigs[0], "rig");
+  const template = must(must(rig.pods[0], "pod").agents[0], "agent");
   rig.name = rigName;
   rig.pods = [{ name: POD, agents: SEATS.map((s) => ({ ...template, name: `${POD}.${s}`, session: `${POD}-${s}@${rigName}`, attach: `tmux attach -t ${POD}-${s}@${rigName}` })) }];
   return snap;
@@ -66,9 +71,8 @@ describe("names in the rig table and the Explorer use the width available (works
   it("instance table, 200 columns: seat and pod names stand in full, taken from the unused NOW width", () => {
     const snap = longNames(RIG);
     const store = createViewState({ instanceId: "tnr", getSnapshot: () => snap });
-    const host = computeExplorerRows(store.get(), snap).find((row) => row.key === `host:${snap.hosts[0]!.name}`);
-    expect(host).toBeDefined();
-    store.dispatch(host!.action);
+    const host = must(computeExplorerRows(store.get(), snap).find((row) => row.key === `host:${must(snap.hosts[0], "host").name}`), "host row");
+    store.dispatch(host.action);
     const content = contentOf(renderScreen(store.get(), snap, { cols: 200, rows: 60 }));
     expect(content.some((l) => /RIG\s+POD\s+SEAT/.test(l)), content.join("\n")).toBe(true);
     for (const seat of SEATS) expect(content.some((l) => l.includes(seat)), `${seat} in full`).toBe(true);
@@ -79,10 +83,10 @@ describe("names in the rig table and the Explorer use the width available (works
     expect(rigTable(80, 24).explorerWidth).toBe(24);
     const snap = demoSnapshot();
     const store = createViewState({ instanceId: "tnr", getSnapshot: () => snap });
-    store.dispatch(parseCommand(`rig ${snap.hosts[0]!.rigs[0]!.name}`));
+    store.dispatch(parseCommand(`rig ${must(must(snap.hosts[0], "host").rigs[0], "rig").name}`));
     const screen = renderScreen(store.get(), snap, { cols: 200, rows: 50 });
     expect(screen.explorerWidth).toBe(32);
-    const header = contentOf(screen).find((l) => /POD\s+SEAT/.test(l))!;
+    const header = must(contentOf(screen).find((l) => /POD\s+SEAT/.test(l)), "table header");
     expect(header.indexOf("RT") - header.indexOf("SEAT"), "SEAT keeps its 15 columns when names fit").toBe(16);
   });
 });

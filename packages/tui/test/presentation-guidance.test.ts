@@ -11,6 +11,11 @@ import { healthDetailLines, healthListLines } from "../src/health/health-model.j
 import type { HealthRecord } from "../src/types.js";
 import type { ConfigEntry } from "../src/config/config-model.js";
 
+function must<T>(value: T | null | undefined, label = "value"): T {
+  if (value == null) throw new Error(`Expected ${label} to be defined`);
+  return value;
+}
+
 afterEach(() => vi.unstubAllEnvs());
 
 describe("S06 installed presentation contracts", () => {
@@ -21,7 +26,7 @@ describe("S06 installed presentation contracts", () => {
     view.dispatch({ type: "config-setting", key: entry.key });
     const screen = renderScreen(view.get(), snap, { cols: 140, rows: 42 });
     const lines = stylizeLines(screen, createStyle("truecolor"));
-    const line = lines.find(l => l.includes("application unverified"))!;
+    const line = must(lines.find(l => l.includes("application unverified")), "application unverified line");
     expect(line).toBeTruthy();
     expect(line).not.toContain("38;2;152;195;121");
     expect(line).toContain("38;2;232;234;240");
@@ -33,12 +38,12 @@ describe("S06 installed presentation contracts", () => {
     const before = view.get();
     view.dispatch({ type: "palette-open" });
     for (const context of ["standard", "unverified", "crash-cart"]) {
-      for (let selection = 0; selection < COMMAND_REGISTRY.length; selection++) {
+      for (const [selection, command] of COMMAND_REGISTRY.entries()) {
         const state = { ...view.get(), palette: { query: "", selection } };
         const screen = renderScreen(state, snap, { cols, rows, commandContext: context, unavailable: "prerequisite unavailable" });
         const body = screen.lines.join("\n");
-        expect(body).toContain(`› ${COMMAND_REGISTRY[selection]!.name}`);
-        expect(body.replace(/\s+/g, " ")).toContain(`Example: ${COMMAND_REGISTRY[selection]!.sample}`);
+        expect(body).toContain(`› ${command.name}`);
+        expect(body.replace(/\s+/g, " ")).toContain(`Example: ${command.sample}`);
         expect(body).toContain("Esc return");
         expect(body).toContain("rig <command> --help");
         expect(body).toContain("S returns to Startup");
@@ -54,11 +59,11 @@ describe("S06 installed presentation contracts", () => {
     const snap = emptySnapshot(), view = createViewState({ instanceId: "focus", getSnapshot: () => snap });
     for (const [time, visible] of [[0, true], [1500, true], [2000, false], [2500, false], [3000, true]] as const) {
       const screen = renderScreen(view.get(), snap, { nowMs: time });
-      expect(screen.lines[0]!.includes("▊")).toBe(visible);
+      expect(must(screen.lines[0], "first screen line").includes("▊")).toBe(visible);
       expect(screen.commandMotionActive).toBe(true);
       expect(renderScreen(view.get(), snap, { nowMs: time }, "read wor").lines[0]).toContain("read wor▊");
       const styled = stylizeLines(screen, createStyle("truecolor"));
-      expect(stripAnsi(styled[0]!)).toBe(screen.lines[0]);
+      expect(stripAnsi(must(styled[0], "first styled line"))).toBe(screen.lines[0]);
     }
     vi.stubEnv("OPENRIG_REDUCED_MOTION", "1");
     const reduced = renderScreen(view.get(), snap, { nowMs: 2500 });
@@ -101,9 +106,9 @@ describe("S06 installed presentation contracts", () => {
   it("distinguishes not loaded, unavailable, stale and Unknown assessment while retaining INFO and full evidence", () => {
     const snap = emptySnapshot(), scope = { kind: "instance", local: true } as const;
     delete snap.health;
-    expect(healthListLines(snap, scope, 130)[0]!.text).toContain("Not assessed");
+    expect(must(healthListLines(snap, scope, 130)[0], "health list line").text).toContain("Not assessed");
     snap.health = { availability: "unavailable", records: [], total: 0, truncated: false, evaluatedAt: null };
-    expect(healthListLines(snap, scope, 130)[0]!.text).toContain("Unavailable");
+    expect(must(healthListLines(snap, scope, 130)[0], "health list line").text).toContain("Unavailable");
     const reason = "No current context-usage sample was served";
     const path = "/exact/" + "unbroken-source-reference".repeat(8);
     const record: HealthRecord = { schema: "openrig.health/v0alpha1", id: "fixture", detector: "context", category: "context", scope: { type: "instance", instanceId: "fixture" }, severity: "info", confidence: "medium", status: "indeterminate", startedAt: null, lastObservedAt: null,

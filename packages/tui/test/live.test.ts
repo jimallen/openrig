@@ -11,6 +11,11 @@ import { createViewState, emptySnapshot } from "../src/state.js";
 import { renderScreen } from "../src/render.js";
 import type { FleetSnapshot } from "../src/types.js";
 
+function must<T>(value: T | null | undefined, label = "value"): T {
+  if (value == null) throw new Error(`Expected ${label} to be defined`);
+  return value;
+}
+
 const DRIVER_KEY = "agent:vm-host/openrig-build/dev50/dev50.driver";
 
 /** demo snapshot with per-agent served pane-activity (terminalActive verbatim) */
@@ -26,7 +31,7 @@ function snapWithPanes(panes: Record<string, boolean | null>): FleetSnapshot {
 
 function sequenced(snaps: FleetSnapshot[]): () => Promise<FleetSnapshot> {
   let i = 0;
-  return () => Promise.resolve(snaps[Math.min(i++, snaps.length - 1)]!);
+  return () => Promise.resolve(must(snaps[Math.min(i++, snaps.length - 1)], "sequenced snapshot"));
 }
 
 describe("refresh owner — load lifecycle (guard round-5 finding 1)", () => {
@@ -95,12 +100,12 @@ describe("COLD START root topology through the OWNER — guard round-6 finding 1
     const done = live.refresh();
     const frame = composed(live);
     const f0 = frame(0);
-    const l0 = f0.lines.find((l) => l.includes("read pending"))!;
+    const l0 = must(f0.lines.find((l) => l.includes("read pending")), "read pending line");
     expect(l0).toMatch(BRAILLE);
-    expect(frame(500).lines.find((l) => l.includes("read pending"))!).not.toBe(l0); // approved 2 fps frame phase
+    expect(must(frame(500).lines.find((l) => l.includes("read pending")), "next frame read pending line")).not.toBe(l0); // approved 2 fps frame phase
     expect(f0.motionActive).toBe(true);
     // 16-color fallback renders the LINE spinner on the same real path
-    expect(composed(live, { colorMode: "16" })(0).lines.find((l) => l.includes("read pending"))!).toMatch(/[|/\-\\] topology read pending/);
+    expect(must(composed(live, { colorMode: "16" })(0).lines.find((l) => l.includes("read pending")), "16-color read pending line")).toMatch(/[|/\-\\] topology read pending/);
     release(demoSnapshot());
     await done;
     expect(frame(0).lines.join("\n")).not.toMatch(/read pending/); // settled rigs render, no pending claim
@@ -110,7 +115,7 @@ describe("COLD START root topology through the OWNER — guard round-6 finding 1
     const live = createLiveRefresh({ hydrate: () => Promise.resolve(emptySnapshot()), onFrame: () => {}, now: () => 0 });
     await live.refresh();
     const screen = composed(live)(0);
-    const line = screen.lines.find((l) => l.includes("no rigs"))!;
+    const line = must(screen.lines.find((l) => l.includes("no rigs")), "no rigs line");
     expect(line).toMatch(/no rigs served — proven empty/);
     expect(screen.lines.join("\n")).not.toMatch(/waiting|[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]/);
     expect(screen.motionActive).toBeFalsy();
@@ -122,7 +127,7 @@ describe("COLD START root topology through the OWNER — guard round-6 finding 1
     const live = createLiveRefresh({ hydrate: () => Promise.resolve(failed), onFrame: () => {}, now: () => 0 });
     await live.refresh();
     const screen = composed(live)(0);
-    expect(screen.lines.find((l) => l.includes("rigs read"))!).toMatch(/✕ rigs read failed/);
+    expect(must(screen.lines.find((l) => l.includes("rigs read")), "rigs read line")).toMatch(/✕ rigs read failed/);
     expect(screen.lines.join("\n")).not.toMatch(/waiting|[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]/);
     expect(screen.motionActive).toBeFalsy();
   });
@@ -135,7 +140,7 @@ describe("COLD START root topology through the OWNER — guard round-6 finding 1
     process.env["OPENRIG_REDUCED_MOTION"] = "1";
     try {
       const screen = composed(live)(0);
-      expect(screen.lines.find((l) => l.includes("read pending"))!).toMatch(/· topology read pending/);
+      expect(must(screen.lines.find((l) => l.includes("read pending")), "reduced motion read pending line")).toMatch(/· topology read pending/);
       expect(screen.motionActive).toBeFalsy();
     } finally {
       delete process.env["OPENRIG_REDUCED_MOTION"];

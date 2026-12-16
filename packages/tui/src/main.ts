@@ -53,9 +53,9 @@ import { createTuiSessionStop } from "./session-stop.js";
 
 function replaceControlCharsWithSpace(text: string): string {
   let out = "";
-  for (let i = 0; i < text.length; i++) {
-    const code = text.charCodeAt(i);
-    out += code <= 0x1f || code === 0x7f ? " " : text[i]!;
+  for (const ch of text) {
+    const code = ch.charCodeAt(0);
+    out += code <= 0x1f || code === 0x7f ? " " : ch;
   }
   return out;
 }
@@ -284,13 +284,13 @@ async function run(): Promise<void> {
       await live?.refresh();
       if (revision !== inputRevision) return;
       const current = live?.snapshot() ?? snapshot;
-      const host = current.hosts.find((host) => host.rigs.some((entry) => entry.id === rig?.rigId));
+      const host = rig ? current.hosts.find((host) => host.rigs.some((entry) => entry.id === rig.rigId)) : undefined;
       if (rig && host) {
         view.dispatch({ type: "drill", resource: "rig", name: rig.rigName, target: { host: host.name } });
         await live?.refresh();
       }
       if (revision !== inputRevision) return;
-      if (seat && host) view.dispatch({ type: "drill", resource: "agent", name: seat.observed.sessionName, target: { host: host.name, rig: rig!.rigName } });
+      if (seat && rig && host) view.dispatch({ type: "drill", resource: "agent", name: seat.observed.sessionName, target: { host: host.name, rig: rig.rigName } });
       draw();
     },
   });
@@ -381,14 +381,17 @@ async function run(): Promise<void> {
     }
     if (action === "start-daemon") {
       let startArgs: string[];
-      try { startArgs = daemonStartArgs(client!.baseUrl); }
+      try {
+        if (!client) throw new Error("start-daemon requires a daemon client");
+        startArgs = daemonStartArgs(client.baseUrl);
+      }
       catch (error) {
         crashCartOpts = { unavailable: publicDaemonError(error) };
         draw();
         return;
       }
       startingDaemon = true;
-      crashCartOpts = { ...crashCartOpts, starting: client!.baseUrl };
+      crashCartOpts = { ...crashCartOpts, starting: client.baseUrl };
       draw();
       execFile(cliExecutable, cliArgs(startArgs), daemonStartExecOptions(process.env), (error, stdout, stderr) => {
         if (recoveryRefused) return;

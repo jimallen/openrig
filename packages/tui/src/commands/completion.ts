@@ -15,9 +15,11 @@ export function completeCommand(line: string, ctx: CompletionContext, context = 
   } else {
     const match = /^(\S+)(\s+)(.*)$/.exec(line);
     if (match) {
-      const entry = VERB_TABLE.get(match[1]!);
-      head = match[1]! + match[2]!;
-      prefix = match[3]!;
+      const [, verb, space, rest] = match;
+      if (verb === undefined || space === undefined || rest === undefined) throw new Error("Unreachable: command completion regex groups missing");
+      const entry = VERB_TABLE.get(verb);
+      head = verb + space;
+      prefix = rest;
       choices = [...(entry && evaluateAvailability(entry, context).available ? entry.complete?.(ctx) ?? [] : [])];
     } else {
       choices = COMMAND_REGISTRY.filter((e) => evaluateAvailability(e, context).available)
@@ -25,8 +27,9 @@ export function completeCommand(line: string, ctx: CompletionContext, context = 
     }
   }
   const candidates = [...new Set(choices)].filter((c) => c.startsWith(prefix)).sort();
-  if (!candidates.length) return { line, candidates, message: "No completion match; edit the text or use ? for help" };
-  let common = candidates[0]!;
+  const [first] = candidates;
+  if (first === undefined) return { line, candidates, message: "No completion match; edit the text or use ? for help" };
+  let common = first;
   for (const candidate of candidates) while (!candidate.startsWith(common)) common = common.slice(0, -1);
   let completed = head + common;
   if (!head && candidates.length === 1 && VERB_TABLE.get(common)?.args) completed += " ";

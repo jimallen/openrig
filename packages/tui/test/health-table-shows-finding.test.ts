@@ -4,6 +4,11 @@ import { renderScreen } from "../src/render.js";
 import { createViewState, emptySnapshot } from "../src/state.js";
 import type { FleetSnapshot, HealthEvidenceReference, HealthRecord } from "../src/types.js";
 
+function must<T>(value: T | null | undefined, label = "value"): T {
+  if (value == null) throw new Error(`Expected ${label} to be defined`);
+  return value;
+}
+
 // workspaces-lc4 (build-ux's zc4 survey): the System HEALTH table clipped the finding to ~20 characters at 80 columns ("Seat
 // work.worker@ref…") and still at 120, while SEV took 13 columns for "WARNING" and SCOPE showed a clipped ULID ("01M7WME026W…") at every
 // width, even 200. The System page reads only the health findings, so it has no rig or seat list to name a scope from.
@@ -42,14 +47,18 @@ function systemSnapshot(): FleetSnapshot {
 function rowBlock(lines: { text: string; action?: unknown }[], severityWord: string): string[] {
   const start = lines.findIndex((line) => line.text.startsWith(severityWord));
   expect(start, `the ${severityWord} row`).toBeGreaterThanOrEqual(0);
-  const block = [lines[start]!.text];
-  for (let i = start + 1; i < lines.length && !lines[i]!.action && /^\s/.test(lines[i]!.text); i++) block.push(lines[i]!.text);
+  const block = [must(lines[start], `line ${String(start)}`).text];
+  for (let i = start + 1; i < lines.length; i++) {
+    const line = lines[i];
+    if (!line || line.action || !/^\s/.test(line.text)) break;
+    block.push(line.text);
+  }
   return block;
 }
 
 /** The SIGNAL column of a finding's lines, read by the header's own column positions (the row's first line also holds SCOPE and AGE). */
 function signalText(lines: { text: string }[], block: string[]): string {
-  const header = lines.find((line) => line.text.includes("SIGNAL") && line.text.includes("SCOPE"))!.text;
+  const header = must(lines.find((line) => line.text.includes("SIGNAL") && line.text.includes("SCOPE")), "table header").text;
   const from = header.indexOf("SIGNAL"), to = header.indexOf("SCOPE");
   return block.map((line, i) => (i === 0 ? line.slice(from, to) : line.slice(from))).join(" ");
 }
@@ -78,14 +87,14 @@ describe("workspaces-lc4: the System HEALTH table shows the finding", () => {
   it("RED: SCOPE names the seat when the finding's own evidence names it, and says what it is when nothing does", () => {
     const lines = healthListLines(systemSnapshot(), { kind: "instance", local: true }, 167);
     // The SCOPE cell alone, by the header's columns: the SIGNAL text names the seat too, so a whole-line match would prove nothing.
-    const header = lines.find((line) => line.text.includes("SIGNAL") && line.text.includes("SCOPE"))!.text;
-    const scopeCell = (word: string) => lines.find((line) => line.text.startsWith(word))!.text.slice(header.indexOf("SCOPE"), header.indexOf("AGE")).trim();
+    const header = must(lines.find((line) => line.text.includes("SIGNAL") && line.text.includes("SCOPE")), "table header").text;
+    const scopeCell = (word: string) => must(lines.find((line) => line.text.startsWith(word)), `${word} row`).text.slice(header.indexOf("SCOPE"), header.indexOf("AGE")).trim();
     expect(scopeCell("WARNING")).toMatch(/^work\.worker@refus/);
     expect(scopeCell("INFO")).toBe("seat");
   });
 
   it("RED: SEV takes no more than the longest severity word and a space", () => {
-    const row = healthListLines(systemSnapshot(), { kind: "instance", local: true }, 89).find((line) => line.text.startsWith("WARNING"))!.text;
+    const row = must(healthListLines(systemSnapshot(), { kind: "instance", local: true }, 89).find((line) => line.text.startsWith("WARNING")), "WARNING row").text;
     expect(row.slice(0, 9)).toBe("WARNING  ");
     expect(row.slice(9, 13)).toBe("Seat");
   });

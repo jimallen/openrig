@@ -71,10 +71,12 @@ export function fileLines(result: FileReadResult | null | undefined, target: Fil
     const found = sourceRows.findIndex((row) => {
       const marker = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(row);
       if (marker) {
-        const run = marker[1]!;
-        const tail = marker[2]!;
+        const [, run, tail] = marker;
+        if (run === undefined || tail === undefined) throw new Error("Unreachable: fence marker regex groups missing");
+        const fenceChar = run[0];
+        if (fenceChar === undefined) throw new Error("Unreachable: empty fence marker");
         if (!fence) {
-          if (!run.startsWith("`") || !tail.includes("`")) fence = { marker: run[0]!, length: run.length };
+          if (!run.startsWith("`") || !tail.includes("`")) fence = { marker: fenceChar, length: run.length };
         } else if (run.startsWith(fence.marker) && run.length >= fence.length && /^[ \t]*$/.test(tail)) {
           fence = null;
         }
@@ -82,7 +84,9 @@ export function fileLines(result: FileReadResult | null | undefined, target: Fil
       }
       const heading = !fence && (/^ {0,3}#{1,6}\s+(.+?)(?:\s+#+)?\s*$/.exec(row));
       if (!heading) return false;
-      const slug = headingSlug(heading[1]!);
+      const [, headingText] = heading;
+      if (headingText === undefined) throw new Error("Unreachable: heading regex group missing");
+      const slug = headingSlug(headingText);
       const n = slugs.get(slug) ?? 0; slugs.set(slug, n + 1);
       return (n ? `${slug}-${String(n)}` : slug) === target.anchor;
     });

@@ -415,12 +415,13 @@ export function seedBoundWorkflow(dbPath: string, scaffoldRoot: string): void {
     db.pragma("busy_timeout = 5000");
     db.transaction(() => {
       const packets = db.prepare("SELECT qitem_id FROM queue_items WHERE summary = ?").all(HARNESS_QITEM_SUMMARY) as { qitem_id: string }[];
-      if (packets.length !== 1) throw new TuiHarnessRefused(`tui harness: refused: boundWorkflow needs exactly one slice queue item, found ${String(packets.length)}`);
+      const [packet] = packets;
+      if (packets.length !== 1 || !packet) throw new TuiHarnessRefused(`tui harness: refused: boundWorkflow needs exactly one slice queue item, found ${String(packets.length)}`);
       const present = db.prepare("SELECT COUNT(*) AS n FROM workflow_instances WHERE instance_id = ?").get(BOUND_WORKFLOW_INSTANCE.instanceId) as { n: number };
       if (present.n !== 0) throw new TuiHarnessRefused(`tui harness: refused: boundWorkflow: the instance ${BOUND_WORKFLOW_INSTANCE.instanceId} already exists`);
       db.prepare(`INSERT INTO workflow_instances (instance_id, workflow_name, workflow_version, created_by_session, created_at, status, current_frontier_json, current_step_id, hop_count)
         VALUES (?, ?, '1', 'harness@scratch', '2026-11-25T00:00:00.000Z', 'active', ?, ?, 0)`)
-        .run(BOUND_WORKFLOW_INSTANCE.instanceId, BOUND_WORKFLOW_INSTANCE.workflowName, JSON.stringify([packets[0]!.qitem_id]), BOUND_WORKFLOW_INSTANCE.stepId);
+        .run(BOUND_WORKFLOW_INSTANCE.instanceId, BOUND_WORKFLOW_INSTANCE.workflowName, JSON.stringify([packet.qitem_id]), BOUND_WORKFLOW_INSTANCE.stepId);
     // workspaces-cuie7: BEGIN IMMEDIATE acquires the write lock up front so SQLite's busy_timeout
     // waits for concurrent daemon background writers instead of failing immediately on a DEFERRED read->write upgrade.
     }).immediate();
@@ -438,9 +439,10 @@ export function claimHarnessSliceQitem(dbPath: string, scaffoldRoot: string): vo
     db.pragma("busy_timeout = 5000");
     db.transaction(() => {
       const packets = db.prepare("SELECT qitem_id, state FROM queue_items WHERE summary = ?").all(HARNESS_QITEM_SUMMARY) as { qitem_id: string; state: string }[];
-      if (packets.length !== 1) throw new TuiHarnessRefused(`tui harness: refused: claimSliceQitem needs exactly one slice queue item, found ${String(packets.length)}`);
-      if (packets[0]!.state !== "pending") throw new TuiHarnessRefused(`tui harness: refused: claimSliceQitem: the slice queue item is ${packets[0]!.state}, not pending`);
-      db.prepare("UPDATE queue_items SET state = 'in-progress', claimed_at = ? WHERE qitem_id = ?").run(CLAIMED_SLICE_QITEM_AT, packets[0]!.qitem_id);
+      const [packet] = packets;
+      if (packets.length !== 1 || !packet) throw new TuiHarnessRefused(`tui harness: refused: claimSliceQitem needs exactly one slice queue item, found ${String(packets.length)}`);
+      if (packet.state !== "pending") throw new TuiHarnessRefused(`tui harness: refused: claimSliceQitem: the slice queue item is ${packet.state}, not pending`);
+      db.prepare("UPDATE queue_items SET state = 'in-progress', claimed_at = ? WHERE qitem_id = ?").run(CLAIMED_SLICE_QITEM_AT, packet.qitem_id);
     }).immediate();
   } finally { db.close(); }
 }
@@ -970,11 +972,12 @@ export async function startTuiHarnessUnchecked(rawOpts: unknown): Promise<TuiHar
       if (r.status !== 0) throw new Error(`hc keys failed (exit ${String(r.status ?? r.signal ?? "unknown")}): ${(r.stderr || r.stdout).trim()}`);
     };
     const screen = (): string => text(hcJson(scratch, ["read", terminal]), "text", "read");
+    const activeAnswerServer = answerServer;
     return {
       id, projectRoot, terminal, daemon, scaffoldRoot: scaffold.root, rigUpJudgedBy, tuiEnv: env, launcher,
-      answers: answerServer === null ? null : {
-        url: answerServer.url, served: (route: string) => answerServer?.served(route) ?? 0, forwarded: (route: string) => answerServer?.forwarded(route) ?? 0,
-        setAnswer: (route: string, answer: DaemonAnswer) => answerServer!.setAnswer(route, answer), total: () => answerServer!.total(),
+      answers: activeAnswerServer === null ? null : {
+        url: activeAnswerServer.url, served: (route: string) => activeAnswerServer.served(route), forwarded: (route: string) => activeAnswerServer.forwarded(route),
+        setAnswer: (route: string, answer: DaemonAnswer) => activeAnswerServer.setAnswer(route, answer), total: () => activeAnswerServer.total(),
       },
       coreRoot: scratch.root, coreEnv: Object.freeze({ ...scratch.env }),
       startDecoy: (name, labels = {}) => runInBackground(scratch, name, ["sleep", "60"], labels),

@@ -4,6 +4,11 @@ import { parseCommand } from "../src/grammar.js";
 import { demoSnapshot } from "../src/demo-data.js";
 import type { NeedsItem, SectionDef } from "../src/types.js";
 
+function must<T>(value: T | null | undefined, label = "value"): T {
+  if (value == null) throw new Error(`Expected ${label} to be defined`);
+  return value;
+}
+
 const snap = demoSnapshot();
 const withSnap = { getSnapshot: () => snap };
 
@@ -48,7 +53,7 @@ describe("one instance-scoped view-state (PIN 1, FR-12/13)", () => {
 
   it("rejects ambiguous fleet shorthand and accepts an exact scoped agent target", () => {
     const duplicate = demoSnapshot();
-    duplicate.hosts[0]!.rigs.push({
+    must(duplicate.hosts[0], "host").rigs.push({
       name: "other-rig",
       pods: [{ name: "dev50", agents: [{ name: "dev50.qa", runtime: "codex", spec: "qa-agent", context: null, tokens: null, status: "idle", live: true }] }],
     });
@@ -80,13 +85,13 @@ describe("one instance-scoped view-state (PIN 1, FR-12/13)", () => {
 
   it("filters spec reverse navigation to genuinely live seats", () => {
     const copy = demoSnapshot();
-    copy.hosts[0]!.rigs[0]!.pods[0]!.agents[0]!.live = false;
+    must(must(must(must(copy.hosts[0], "host").rigs[0], "rig").pods[0], "pod").agents[0], "agent").live = false;
     expect(agentsRunningSpec(copy, "driver-agent")).toEqual([]);
   });
 
   it("keeps a missing spec-of target in place with a named error", () => {
     const copy = demoSnapshot();
-    copy.hosts[0]!.rigs[0]!.pods[0]!.agents[0]!.spec = "materialized-only";
+    must(must(must(must(copy.hosts[0], "host").rigs[0], "rig").pods[0], "pod").agents[0], "agent").spec = "materialized-only";
     const s = createViewState({ instanceId: "t", getSnapshot: () => copy });
     const before = s.get().section;
     const next = s.dispatch({ type: "cross", kind: "spec-of", name: "dev50.driver" });

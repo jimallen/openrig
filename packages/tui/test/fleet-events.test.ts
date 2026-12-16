@@ -12,6 +12,11 @@ import { renderScreen } from "../src/render.js";
 import type { FleetSignal, FleetSnapshot } from "../src/types.js";
 import { MAX_LOAD_SCALE, waitBound, waitTimedOut } from "../../daemon/test/helpers/wait-timeout.js";
 
+function must<T>(value: T | null | undefined, label = "value"): T {
+  if (value == null) throw new Error(`Expected ${label} to be defined`);
+  return value;
+}
+
 // workspaces-di2 (+ 9ll, azi): the TUI learned of a stopped seat, a question and its answer, queue items and seat additions
 // only on its 30 s re-read, because its push came from a relay that forwards activity alone. It now listens to the daemon's
 // durable change stream (/api/events), translated into its own signals, and re-reads on each.
@@ -28,7 +33,7 @@ function rigEventTypes(): string[] {
   const body = source.slice(start, end).split("\n").filter((line) => !/^\s*(\/\/|\/\*|\*)/.test(line)).join("\n");
   const types: Set<string> = new Set();
   for (const match of body.matchAll(/\btype:\s*((?:"[^"]+"\s*\|?\s*)+)/g))
-    for (const literal of match[1]!.matchAll(/"([^"]+)"/g)) types.add(literal[1]!);
+    for (const literal of must(match[1], "type union").matchAll(/"([^"]+)"/g)) types.add(must(literal[1], "type literal"));
   return [...types].sort();
 }
 
@@ -144,7 +149,7 @@ describe("the change stream resumes where it left off", () => {
       translate: fleetSignalOf, onEvent: (signal) => seen.push(signal), reconnectDelayMs: 10 });
     try {
       await until("the stream opened", () => s.opens.length === 1);
-      expect(s.opens[0]!["last-event-id"]).toBeUndefined();
+      expect(must(s.opens[0], "first open")["last-event-id"]).toBeUndefined();
       s.write(`id: 7\ndata: ${JSON.stringify({ type: "stream.ready", seq: 7 })}\n\n`);
       s.write(`id: 8\ndata: ${JSON.stringify({ type: "session.stopped", rigId: "r" })}\n\n`);
       await until("two signals", () => seen.length === 2);
@@ -152,7 +157,7 @@ describe("the change stream resumes where it left off", () => {
       await new Promise((r) => setTimeout(r, 50));
       s.drop();
       await until("the reconnect", () => s.opens.length === 2);
-      expect(s.opens[1]!["last-event-id"]).toBe("8");
+      expect(must(s.opens[1], "second open")["last-event-id"]).toBe("8");
       expect(seen).toEqual([{ kind: "resync" }, { kind: "seat-lifecycle" }]);
     } finally { sub.close(); s.server.closeAllConnections(); s.server.close(); }
   }, 3_000 * MAX_LOAD_SCALE + 5_000);
@@ -200,7 +205,7 @@ describe("the change stream resumes where it left off", () => {
       await until("one signal", () => seen.length === 1);
       s.drop();
       await until("the reconnect", () => s.opens.length === 2);
-      expect(s.opens[1]!["last-event-id"]).toBe("13");
+      expect(must(s.opens[1], "second open")["last-event-id"]).toBe("13");
       expect(seen).toEqual([{ kind: "membership" }]);
     } finally { sub.close(); s.server.closeAllConnections(); s.server.close(); }
   }, 3_000 * MAX_LOAD_SCALE + 5_000);
