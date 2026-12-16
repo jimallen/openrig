@@ -27,7 +27,7 @@ const answer = (key: Buffer, nonce: string, socket: Socket, tweakClientPort = 0)
     { address: plain(socket.localAddress), port: socket.localPort ?? 0 })).digest("hex");
 
 interface Seen { path: string | undefined; socket: Socket; credential: boolean; body: string }
-type ProofMode = "right" | "wrong-key" | "replay" | "relay" | "unknown-key" | "forbidden-other" | "server-error" | "absent" | "close-after-proof";
+type ProofMode = "right" | "wrong-key" | "replay" | "relay" | "unknown-key" | "forbidden-other" | "server-error" | "absent" | "close-after-proof" | "exact-4kib" | "over-4kib";
 
 const servers: http.Server[] = [];
 afterEach(async () => {
@@ -56,6 +56,13 @@ async function daemon(mode: ProofMode, key: Buffer = keyOf(CREDENTIAL)): Promise
       else if (mode === "relay") proof = answer(key, nonce, req.socket, 1); // a valid answer, but for another connection's ends
       else proof = answer(key, nonce, req.socket);
       res.writeHead(200, { "content-type": "application/json", ...(mode === "close-after-proof" ? { connection: "close" } : {}) });
+      if (mode === "exact-4kib" || mode === "over-4kib") {
+        const targetBytes = mode === "exact-4kib" ? 4 * 1024 : 4 * 1024 + 1;
+        const shell = JSON.stringify({ proof, pad: "" });
+        const padded = JSON.stringify({ proof, pad: "x".repeat(targetBytes - Buffer.byteLength(shell)) });
+        res.end(padded);
+        return;
+      }
       res.end(JSON.stringify({ proof }));
     });
   });
@@ -159,6 +166,25 @@ describe("9rjou: the peer proves it is the daemon that minted the credential, on
     const wrongEnds = { client: { address: "::ffff:127.0.0.2", port: 54321 }, server: { address: "::ffff:127.0.0.1", port: 7433 } };
     expect(key.accepts(nonce, ipv4Ends, key.answer(nonce, mappedEnds))).toBe(true);
     expect(key.accepts(nonce, ipv4Ends, key.answer(nonce, wrongEnds))).toBe(false);
+  });
+
+  it("enforces the 4 KiB proof-answer body limit: accepts an exact 4096-byte valid answer and refuses a 4097-byte valid answer (workspaces-ky8mv L702 / 9rjou C6)", async () => {
+    const exact = await daemon("exact-4kib");
+    const exactOwner = ownership(false);
+    const okRes = await verifiedHomeFetch(fetch, exactOwner)(`${exact.url}/api/x`, credentialed);
+    expect(okRes.status).toBe(200);
+    await okRes.text();
+    expect(exact.seen.map((s) => [s.path, s.credential])).toEqual([[PROOF_PATH, false], ["/api/x", true]]);
+    expect(exactOwner.asked()).toBe(0);
+
+    const over = await daemon("over-4kib");
+    const overOwner = ownership(true);
+    const refused = await refusal(verifiedHomeFetch(fetch, overOwner)(`${over.url}/api/x`, credentialed));
+    expect(refused.code).toBe("ERR_CREDENTIAL_OWNER_UNVERIFIED");
+    expect(refused.reason).toBe("peer-proof-failed");
+    expect(over.seen.filter((s) => s.credential)).toEqual([]);
+    expect(over.seen.map((s) => s.path)).toEqual([PROOF_PATH]);
+    expect(overOwner.asked()).toBe(0);
   });
 });
 
