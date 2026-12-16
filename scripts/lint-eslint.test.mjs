@@ -165,7 +165,7 @@ test("oi4t.23.60: no-confusing-void-expression is enabled at error on its positi
 
 test("oi4t.23.4: no-non-null-assertion is enabled at error on cohort files, off on JS, and detects a non-null assertion", async () => {
   const rule = "@typescript-eslint/no-non-null-assertion";
-  assert.ok(NO_NON_NULL_ASSERTION_FILES.length >= 431, "cohort positive scope must list at least the 120 enrolled files");
+  assert.ok(NO_NON_NULL_ASSERTION_FILES.length >= 439, "cohort positive scope must list at least the 120 enrolled files");
   const eslint = new ESLint({ cwd: ROOT });
   const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
   assert.ok(javascript.rules[rule] === undefined || OFF.has(severity(javascript.rules[rule])), `${rule} must stay off JavaScript`);
@@ -521,6 +521,19 @@ test("oi4t.23.4: no-non-null-assertion is enabled at error on cohort files, off 
   ];
   for (const relPath of slice_workspaces_oi4t_23_108_files) {
     assert.ok(NO_NON_NULL_ASSERTION_FILES.includes(relPath), `workspaces-oi4t.23.108 file missing from NO_NON_NULL_ASSERTION_FILES: ${relPath}`);
+  }
+  const slice_workspaces_oi4t_23_109_files = [
+    "packages/daemon/src/domain/idle-seat-alert.ts",
+    "packages/daemon/src/domain/inbox-decisions.ts",
+    "packages/daemon/src/domain/kernel-boot.ts",
+    "packages/daemon/src/domain/launch-failure-classification.ts",
+    "packages/daemon/src/domain/mission-control/mission-control-read-layer.ts",
+    "packages/daemon/src/domain/model-error-loop-state.ts",
+    "packages/daemon/src/domain/native-inbox-settlement.ts",
+    "packages/daemon/src/domain/network/remote-write-policy.ts",
+  ];
+  for (const relPath of slice_workspaces_oi4t_23_109_files) {
+    assert.ok(NO_NON_NULL_ASSERTION_FILES.includes(relPath), `workspaces-oi4t.23.109 file missing from NO_NON_NULL_ASSERTION_FILES: ${relPath}`);
   }
   for (const relPath of NO_NON_NULL_ASSERTION_FILES) {
     const absPath = join(ROOT, relPath);

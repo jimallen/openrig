@@ -199,7 +199,11 @@ export interface KernelRigs {
 export function kernelStandingOf(rigRepo: KernelRigs): KernelStanding {
   const kernels = rigRepo.findUnarchivedRigsByName("kernel");
   if (kernels.length === 0) return { kind: "absent" };
-  if (kernels.length === 1) return { kind: "one", rigId: kernels[0]!.id };
+  if (kernels.length === 1) {
+    const [only] = kernels;
+    if (only === undefined) throw new Error("kernelStandingOf: missing single kernel rig");
+    return { kind: "one", rigId: only.id };
+  }
   return { kind: "ambiguous", count: kernels.length };
 }
 

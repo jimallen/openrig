@@ -133,8 +133,8 @@ export async function failOverToTmux(deps: NativeSettlementDeps, io: NativeFailo
         safe.push(entry);
       }
     }
-    if (safe.length === 0) continue;
-    const first = safe[0]!;
+    const [first] = safe;
+    if (first === undefined) continue;
     const res = await io.send({ ...f, outboxId: first.outboxId, outboxIds: safe.map((entry) => entry.outboxId), body: safe.map((entry) => entry.body).join("\n"), auditPointer: first.auditPointer, ...(expectedNodeId ? { expectedNodeId } : {}) });
     if (!res.ok && (res.reason === "guard_target_unknown" || res.reason === "guard_unavailable")) {
       for (const entry of safe) retry(entry.outboxId);

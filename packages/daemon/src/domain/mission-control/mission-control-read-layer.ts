@@ -145,7 +145,10 @@ export class MissionControlReadLayer {
   getDefaultOperatorSession(): string {
     if (this.defaultOperatorSession) return this.defaultOperatorSession;
     const registry = this.loadHumanRegistry();
-    return registry.ok && registry.entities.length === 1 ? registry.entities[0]!.address : "";
+    if (!registry.ok || registry.entities.length !== 1) return "";
+    const [only] = registry.entities;
+    if (only === undefined) throw new Error("getDefaultOperatorSession: missing single human registry entity");
+    return only.address;
   }
 
   async readView(
