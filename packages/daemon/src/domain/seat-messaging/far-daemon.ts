@@ -164,7 +164,10 @@ export class FarDaemons {
     if (res.ok) {
       const ack = res.payload as { id?: unknown; urgency?: unknown } | null | undefined;
       if (delivery.urgency === "urgent" && ack?.id === crossHostMessageId(self, delivery.id) && ack.urgency === "urgent") {
-        if (this.urgentAcknowledgements.size >= 1024) this.urgentAcknowledgements.delete(this.urgentAcknowledgements.values().next().value!);
+        if (this.urgentAcknowledgements.size >= 1024) {
+          const oldest = this.urgentAcknowledgements.values().next().value;
+          if (oldest !== undefined) this.urgentAcknowledgements.delete(oldest);
+        }
         this.urgentAcknowledgements.add(JSON.stringify([hostId, delivery.id]));
       }
       return { ok: true };

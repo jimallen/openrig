@@ -50,7 +50,7 @@ export interface MissionTreeAuditReport {
 export function extractFrontmatterRaw(content: string): string | null {
   if (!content.startsWith("---")) return null;
   const match = /^---\s*\n([\s\S]*?)\n---/.exec(content);
-  return match ? match[1]! : null;
+  return match?.[1] ?? null;
 }
 
 function readTextOrNull(reader: Pick<ScopeAuditTreeReader, "readBytes">, filePath: string): string | null {

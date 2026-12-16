@@ -162,7 +162,7 @@ test("oi4t.23.60: no-confusing-void-expression is enabled at error on its positi
 
 test("oi4t.23.4+: no-non-null-assertion is enabled at error on cohort files, off on JS, and detects a non-null assertion", async () => {
   const rule = "@typescript-eslint/no-non-null-assertion";
-  assert.ok(NO_NON_NULL_ASSERTION_FILES.length >= 187, "cohort positive scope must list at least the 187 enrolled no-non-null-assertion files");
+  assert.ok(NO_NON_NULL_ASSERTION_FILES.length >= 217, "cohort positive scope must list at least the 217 enrolled no-non-null-assertion files");
   const cohort2Files = [
     "packages/daemon/src/adapters/agy-protocol.ts",
     "packages/daemon/src/adapters/claude-code-adapter.ts",
@@ -365,6 +365,41 @@ test("oi4t.23.4+: no-non-null-assertion is enabled at error on cohort files, off
   ];
   for (const relPath of cohort4Slice3Files) {
     assert.ok(NO_NON_NULL_ASSERTION_FILES.includes(relPath), `oi4t.23.106 file missing from NO_NON_NULL_ASSERTION_FILES: ${relPath}`);
+  }
+  const cohort5Slice1Files = [
+    "packages/daemon/src/domain/permission-policy/policy-spec.ts",
+    "packages/daemon/src/domain/policies/delivery-deferral.ts",
+    "packages/daemon/src/domain/projection-planner.ts",
+    "packages/daemon/src/domain/provider/claude-usage-windows.ts",
+    "packages/daemon/src/domain/provider/provider-collect.ts",
+    "packages/daemon/src/domain/recorded-spec-source-judge.ts",
+    "packages/daemon/src/domain/request-phase-observer.ts",
+    "packages/daemon/src/domain/requirements-probe.ts",
+    "packages/daemon/src/domain/resume-identity.ts",
+    "packages/daemon/src/domain/rig-edge-service.ts",
+    "packages/daemon/src/domain/rig-expansion-service.ts",
+    "packages/daemon/src/domain/rig-lifecycle-service.ts",
+    "packages/daemon/src/domain/rig-mode/rig-mode-validator.ts",
+    "packages/daemon/src/domain/rig-spec-source-service.ts",
+    "packages/daemon/src/domain/rig-topology-decisions.ts",
+    "packages/daemon/src/domain/rigspec-preflight.ts",
+    "packages/daemon/src/domain/runtime-verifier.ts",
+    "packages/daemon/src/domain/scope/attestation-lineage.generated.ts",
+    "packages/daemon/src/domain/scope/audit-tree.ts",
+    "packages/daemon/src/domain/scope/scaffold-placeholder.ts",
+    "packages/daemon/src/domain/seat-handover-service.ts",
+    "packages/daemon/src/domain/seat-identity-reconciler.ts",
+    "packages/daemon/src/domain/seat-lost-health.ts",
+    "packages/daemon/src/domain/seat-messaging/far-daemon.ts",
+    "packages/daemon/src/domain/seat-messaging/message-health.ts",
+    "packages/daemon/src/domain/seat-messaging/message-ledger.ts",
+    "packages/daemon/src/domain/seat-messaging/remote-acceptance.ts",
+    "packages/daemon/src/domain/seat-messaging/seat-occupant.ts",
+    "packages/daemon/src/domain/seat-name-resolution.ts",
+    "packages/daemon/src/domain/seat-startup-source.ts",
+  ];
+  for (const relPath of cohort5Slice1Files) {
+    assert.ok(NO_NON_NULL_ASSERTION_FILES.includes(relPath), `oi4t.23.8 file missing from NO_NON_NULL_ASSERTION_FILES: ${relPath}`);
   }
   const eslint = new ESLint({ cwd: ROOT });
   const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));

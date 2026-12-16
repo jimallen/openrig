@@ -32,9 +32,13 @@ const FRONTMATTER_RE = /^---\n([\s\S]*?)\n---\n?([\s\S]*)$/;
 export function parsePolicySpec(raw: string): ParsedPolicySpec | ParseError {
   const m = FRONTMATTER_RE.exec(raw);
   if (!m) return { error: "policy spec must open with a '---' YAML frontmatter block" };
+  const rawFrontmatter = m[1];
+  if (rawFrontmatter === undefined) {
+    return { error: "policy spec must open with a '---' YAML frontmatter block" };
+  }
   let frontmatter: unknown;
   try {
-    frontmatter = parseYaml(m[1]!);
+    frontmatter = parseYaml(rawFrontmatter);
   } catch (e) {
     return { error: `frontmatter is not valid YAML: ${(e as Error).message}` };
   }

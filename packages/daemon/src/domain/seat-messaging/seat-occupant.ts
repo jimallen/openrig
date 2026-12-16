@@ -5,5 +5,6 @@ export interface SeatRow { nodeId: NodeId; rig: string; archivedAt: string | nul
 /** Missing or ambiguous live occupants provide no conversation evidence. */
 export function currentConversationOfRows(rows: readonly SeatRow[]): string | null {
   const live = rows.filter((row) => row.archivedAt === null);
-  return live.length === 1 ? live[0]!.conversation : null;
+  const [only] = live;
+  return live.length === 1 && only !== undefined ? only.conversation : null;
 }
