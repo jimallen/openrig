@@ -245,6 +245,33 @@ describe("workspaces-q0ygw.5: Cross-Harness Code Mode (read-only V1, C1-C6)", ()
       }
     });
 
+    it("ws.gitRead's stdout is capped at CODE_MODE_LIMITS.maxGitOutputBytes and says so", async () => {
+      const lines: string[] = [];
+      for (let i = 0; i < 8000; i++) lines.push(`line ${String(i).padStart(5, "0")} of the large tracked file`);
+      const big = `${lines.join("\n")}\n`;
+      expect(Buffer.byteLength(big)).toBeGreaterThan(CODE_MODE_LIMITS.maxGitOutputBytes * 2);
+      fs.writeFileSync(path.join(workspaceDir, "big.txt"), big);
+      initWorkspaceRepo();
+      const executor = new NodeCodeModeExecutor();
+      const res = await executor.execute({
+        workspaceRoot: workspaceDir,
+        code: `
+          const r = await ws.gitRead(["show", "HEAD:big.txt"]);
+          return { len: r.stdout.length, truncated: r.truncated, head: r.stdout.slice(0, 40), tail: r.stdout.slice(-40) };
+        `,
+      });
+      expect(res.ok ? "ok" : JSON.stringify(res)).toBe("ok");
+      if (res.ok) {
+        const val = res.value as { len: number; truncated: boolean; head: string; tail: string };
+        expect(val).toEqual({
+          len: CODE_MODE_LIMITS.maxGitOutputBytes,
+          truncated: true,
+          head: big.slice(0, 40),
+          tail: big.slice(CODE_MODE_LIMITS.maxGitOutputBytes - 40, CODE_MODE_LIMITS.maxGitOutputBytes),
+        });
+      }
+    });
+
     it("a workspace with no .git of its own gets git_repo_denied, never a parent repository", async () => {
       const executor = new NodeCodeModeExecutor();
       const res = await executor.execute({
