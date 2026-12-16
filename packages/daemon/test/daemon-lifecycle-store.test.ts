@@ -3,6 +3,7 @@ import type Database from "better-sqlite3";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { SqliteDaemonLifecycle } from "../src/adapters/sqlite-daemon-lifecycle.js";
 import { InvalidTimeValueError, mintBootEpoch, parseInstant } from "../src/domain/time-values.js";
+import { must } from "./helpers/must.js";
 
 describe("SqliteDaemonLifecycle — P7 atom 1 (mig-061 lifecycle record)", () => {
   let db: Database.Database;
@@ -17,7 +18,7 @@ describe("SqliteDaemonLifecycle — P7 atom 1 (mig-061 lifecycle record)", () =>
   it("recordBoot writes epoch + started_at; heartbeat + stopped are null", () => {
     const s = new SqliteDaemonLifecycle(db);
     s.recordBoot(mintBootEpoch("epoch-1"), parseInstant("2026-08-07T00:00:00.000Z"));
-    const r = s.get()!;
+    const r = must(s.get());
     expect(r.bootEpoch).toBe("epoch-1");
     expect(r.startedAt).toBe("2026-08-07T00:00:00.000Z");
     expect(r.lastHeartbeatAt).toBeNull();
@@ -31,7 +32,7 @@ describe("SqliteDaemonLifecycle — P7 atom 1 (mig-061 lifecycle record)", () =>
     s.recordStop(mintBootEpoch("epoch-1"), parseInstant("2026-08-07T00:10:00.000Z"));
 
     s.recordBoot(mintBootEpoch("epoch-2"), parseInstant("2026-08-07T01:00:00.000Z")); // new boot
-    const r = s.get()!;
+    const r = must(s.get());
     expect(r.bootEpoch).toBe("epoch-2");
     expect(r.startedAt).toBe("2026-08-07T01:00:00.000Z");
     expect(r.stoppedAt).toBeNull(); // not the prior run's stop
@@ -42,9 +43,9 @@ describe("SqliteDaemonLifecycle — P7 atom 1 (mig-061 lifecycle record)", () =>
     const s = new SqliteDaemonLifecycle(db);
     s.recordBoot(mintBootEpoch("e"), parseInstant("2026-08-07T00:00:00.000Z"));
     s.recordHeartbeat(parseInstant("2026-08-07T00:01:00.000Z"));
-    expect(s.get()!.lastHeartbeatAt).toBe("2026-08-07T00:01:00.000Z");
+    expect(must(s.get()).lastHeartbeatAt).toBe("2026-08-07T00:01:00.000Z");
     s.recordHeartbeat(parseInstant("2026-08-07T00:02:00.000Z"));
-    expect(s.get()!.lastHeartbeatAt).toBe("2026-08-07T00:02:00.000Z");
+    expect(must(s.get()).lastHeartbeatAt).toBe("2026-08-07T00:02:00.000Z");
   });
 
   it("recordHeartbeat GUARDS not-stopped — a stray tick after stop must NOT advance last-seen (write-order pin)", () => {
@@ -53,7 +54,7 @@ describe("SqliteDaemonLifecycle — P7 atom 1 (mig-061 lifecycle record)", () =>
     s.recordHeartbeat(parseInstant("2026-08-07T00:05:00.000Z"));
     s.recordStop(mintBootEpoch("e"), parseInstant("2026-08-07T00:10:00.000Z"));
     s.recordHeartbeat(parseInstant("2026-08-07T00:11:00.000Z")); // stray tick AFTER stop
-    const r = s.get()!;
+    const r = must(s.get());
     expect(r.stoppedAt).toBe("2026-08-07T00:10:00.000Z");
     expect(r.lastHeartbeatAt).toBe("2026-08-07T00:05:00.000Z"); // NOT advanced past stop
   });
@@ -62,9 +63,9 @@ describe("SqliteDaemonLifecycle — P7 atom 1 (mig-061 lifecycle record)", () =>
     const s = new SqliteDaemonLifecycle(db);
     s.recordBoot(mintBootEpoch("e1"), parseInstant("2026-08-07T00:00:00.000Z"));
     s.recordStop(mintBootEpoch("e-other"), parseInstant("2026-08-07T00:10:00.000Z"));
-    expect(s.get()!.stoppedAt).toBeNull();
+    expect(must(s.get()).stoppedAt).toBeNull();
     s.recordStop(mintBootEpoch("e1"), parseInstant("2026-08-07T00:20:00.000Z"));
-    expect(s.get()!.stoppedAt).toBe("2026-08-07T00:20:00.000Z");
+    expect(must(s.get()).stoppedAt).toBe("2026-08-07T00:20:00.000Z");
   });
 
   it("recordStop is terminal per epoch — a second stop (or a wrong epoch) does not move stopped_at", () => {
@@ -73,7 +74,7 @@ describe("SqliteDaemonLifecycle — P7 atom 1 (mig-061 lifecycle record)", () =>
     s.recordStop(mintBootEpoch("e1"), parseInstant("2026-08-07T00:10:00.000Z"));
     s.recordStop(mintBootEpoch("e1"), parseInstant("2026-08-07T00:20:00.000Z")); // second stop — ignored (terminal)
     s.recordStop(mintBootEpoch("e-other"), parseInstant("2026-08-07T00:30:00.000Z")); // wrong epoch — ignored
-    expect(s.get()!.stoppedAt).toBe("2026-08-07T00:10:00.000Z");
+    expect(must(s.get()).stoppedAt).toBe("2026-08-07T00:10:00.000Z");
   });
 
   // workspaces-pocg.15: a row is minted into Instant / BootEpoch at this boundary, and a malformed one is refused LOUDLY (never travels as a plausible value).

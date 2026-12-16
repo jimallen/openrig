@@ -12,6 +12,7 @@ import { parse as parseYaml } from "yaml";
 import { RigSpecSchema } from "../src/domain/rigspec-schema.js";
 import { parseAgentSpec, validateAgentSpec } from "../src/domain/agent-manifest.js";
 import { parseWorkflowSpec } from "../src/domain/workflow/workflow-spec-cache.js";
+import { must } from "./helpers/must.js";
 
 const SPECS_ROOT = resolve(import.meta.dirname, "../specs");
 const RIG_SPEC = join(SPECS_ROOT, "rigs/launch/factory-rsi/world-bundle.yaml");
@@ -53,7 +54,7 @@ describe("OPR.0.4.6.FAC2 factory-rsi rig starter", () => {
     expect(rig.name).toBe("factory-rsi");
     const seats = rig.pods.map((p) => {
       expect(p.members).toHaveLength(1);
-      return `${p.id}-${p.members[0]!.id}`;
+      return `${p.id}-${must(p.members[0]).id}`;
     });
     expect(seats.sort()).toEqual(
       [
@@ -80,20 +81,20 @@ describe("OPR.0.4.6.FAC2 factory-rsi rig starter", () => {
     // The builder therefore runs claude-code, qa/review/dogfood run codex, and
     // NO seat carries a model pin. This test now tracks the shipped spec.
     const bySeat: Map<string, RigMember> = new Map();
-    for (const pod of loadRig().pods) bySeat.set(`${pod.id}-${pod.members[0]!.id}`, pod.members[0]!);
+    for (const pod of loadRig().pods) bySeat.set(`${pod.id}-${must(pod.members[0]).id}`, must(pod.members[0]));
 
     // The builder + planner/release/orch seats run claude-code.
     for (const seat of ["plan-planner", "build-implementer", "release-manager", "orch-lead"]) {
-      expect(bySeat.get(seat)!.runtime).toBe("claude-code");
+      expect(must(bySeat.get(seat)).runtime).toBe("claude-code");
     }
     // qa, review, and dogfood run on the alternate runtime (codex) for
     // cross-runtime diversity against the builder.
     for (const seat of ["check-qa", "review-reviewer", "dogfood-tester"]) {
-      expect(bySeat.get(seat)!.runtime).toBe("codex");
+      expect(must(bySeat.get(seat)).runtime).toBe("codex");
     }
     // Every seat inherits its runtime's default model — no per-seat model pin.
     for (const seat of bySeat.keys()) {
-      expect(bySeat.get(seat)!.model).toBeUndefined();
+      expect(must(bySeat.get(seat)).model).toBeUndefined();
     }
   });
 
@@ -107,7 +108,7 @@ describe("OPR.0.4.6.FAC2 factory-rsi rig starter", () => {
 
   it("every factory-rsi workflow role pins 1:1 to a factory-rsi seat (no orphan role, no unused seat)", () => {
     const rig = loadRig();
-    const seatRefs = new Set(rig.pods.map((p) => `${p.id}-${p.members[0]!.id}@factory-rsi`));
+    const seatRefs = new Set(rig.pods.map((p) => `${p.id}-${must(p.members[0]).id}@factory-rsi`));
 
     const spec = parseWorkflowSpec(readFileSync(WORKFLOW_SPEC, "utf-8"), WORKFLOW_SPEC);
     const roleTargets = Object.values(spec.roles).map((r) => r.preferred_targets?.[0]);
@@ -115,7 +116,7 @@ describe("OPR.0.4.6.FAC2 factory-rsi rig starter", () => {
     // Every role resolves to a declared seat.
     for (const target of roleTargets) {
       expect(target).toBeDefined();
-      expect(seatRefs.has(target!)).toBe(true);
+      expect(seatRefs.has(must(target))).toBe(true);
     }
     // The mapping is a bijection: 7 roles ↔ 7 seats, each seat used exactly once.
     expect(new Set(roleTargets).size).toBe(seatRefs.size);
