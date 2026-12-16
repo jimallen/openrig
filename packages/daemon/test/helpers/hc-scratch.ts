@@ -176,7 +176,7 @@ export function hcScratchFallback(tmp: string): string {
  * `hc server start` then brings the core back with them (measured: 19 ms, the terminal still live). So `server <verb>` that hc
  * refused for that reason, and only that one, is followed by `server start`, at most 3 times. Returns the last result, for the
  * caller to judge; every test that starts or restarts a private core itself goes through this (the census in
- * hc-private-core-start-budget.test.ts holds the tree to it).
+ * hc-private-core-start-budget-census.test.ts holds the tree to it).
  */
 export function hcServerUntilUpResult(
   spawn: (args: string[]) => SpawnSyncReturns<string>, verb: "start" | "restart",

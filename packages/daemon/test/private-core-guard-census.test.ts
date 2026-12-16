@@ -138,7 +138,7 @@ describe("every private hc core a test starts itself is guarded against its work
   });
 
   const PRE = `import { PrivateCoreGuard } from "./helpers/private-core-guard.js";\n`;
-  // Built from the verb: hc-private-core-start-budget.test.ts allowlists every test file whose text holds a bare server spawn, and these
+  // Built from the verb: hc-private-core-start-budget-census.test.ts allowlists every test file whose text holds a bare server spawn, and these
   // rows are source text for the parser, not spawns.
   const server = (verb: string): string => `["server", "${verb}"]`;
   it.each([

@@ -11,15 +11,21 @@ import { fileURLToPath } from "node:url";
 const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
 export const REPO_ROOT = resolve(SCRIPT_DIR, "..");
 
-/** Discover daemon census tests from the requested tree, plus the existing boundary check when present. */
+/** The census set (jims-team CULTURE, "Where the full suite runs"): every packages/daemon/test/*census*.test.ts, every
+ *  *-wiring.test.ts and fork-hexagonal-boundary.test.ts. workspaces-d0dsu: the -wiring files were missing here. */
+export function isCensusSetMember(name) {
+  if (!name.endsWith(".test.ts")) return false;
+  return name.includes("census") || name.endsWith("-wiring.test.ts") || name === "fork-hexagonal-boundary.test.ts";
+}
+
+/** Discover the daemon census set from the requested tree. */
 export function discoverCensuses(repoRoot) {
   const dir = join(repoRoot, "packages", "daemon", "test");
   const files = readdirSync(dir, { withFileTypes: true })
     .filter((entry) => entry.isFile() || entry.isSymbolicLink());
-  const censuses = files.filter((entry) => entry.name.includes("census") && entry.name.endsWith(".test.ts"));
-  if (censuses.length === 0) throw new Error(`no daemon census tests found in ${dir}`);
-  return files.filter((entry) => censuses.includes(entry) || entry.name === "fork-hexagonal-boundary.test.ts")
-    .map((entry) => `test/${entry.name}`).sort();
+  const members = files.filter((entry) => isCensusSetMember(entry.name));
+  if (!members.some((entry) => entry.name.includes("census"))) throw new Error(`no daemon census tests found in ${dir}`);
+  return members.map((entry) => `test/${entry.name}`).sort();
 }
 
 const ANSI_ESCAPE = new RegExp(`${String.fromCharCode(0x1b)}\\[[0-9;?]*[ -/]*[@-~]`, "g");

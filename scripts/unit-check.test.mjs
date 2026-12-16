@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import {
+  discoverCensuses,
   formatMarkdownReceipt,
   parseArgs,
   parseLintCounts,
@@ -461,4 +464,26 @@ test("live CLI smoke test emits valid JSON receipt pinned to real worktree HEAD"
     encoding: "utf8",
   });
   assert.equal(badArgs.status, 2);
+});
+
+test("discoverCensuses takes every *census*, every *-wiring and fork-hexagonal-boundary test, and nothing else (workspaces-d0dsu)", () => {
+  const root = mkdtempSync(join(tmpdir(), "unit-check-censuses-"));
+  try {
+    const dir = join(root, "packages", "daemon", "test");
+    mkdirSync(dir, { recursive: true });
+    for (const name of ["a-census.test.ts", "b-wiring.test.ts", "fork-hexagonal-boundary.test.ts", "plain.test.ts", "c-census.ts", "wiring-notes.test.ts"]) {
+      writeFileSync(join(dir, name), "");
+    }
+    assert.deepEqual(discoverCensuses(root), ["test/a-census.test.ts", "test/b-wiring.test.ts", "test/fork-hexagonal-boundary.test.ts"]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("discoverCensuses on this tree includes the -wiring files and the renamed tree-wide censuses (workspaces-d0dsu)", () => {
+  const found = discoverCensuses(REPO_ROOT);
+  assert.ok(found.length > 250, `population ${String(found.length)}`);
+  for (const name of ["test/hc-test-isolation-census.test.ts", "test/hc-private-core-start-budget-census.test.ts", "test/test-port-claims-census.test.ts", "test/host-memory-watch-wiring.test.ts", "test/fork-hexagonal-boundary.test.ts"]) {
+    assert.ok(found.includes(name), name);
+  }
 });

@@ -16,7 +16,7 @@
  * sweep over the cap signals none: the core outlived its watchdog. arm() refuses (throws) unless the target is provably this test's
  * own private core (assertPrivateHcTarget, private-hc-target.ts): an unset or empty HC_SESSION, `default` or a live session, no
  * binary, or a runtime dir that does not resolve inside a temp root this process made (mkPrivateHcRoot) arms nothing and fails the
- * test. While the owner lives it sends no hc command, so a stand-in hc that logs its calls (hc-private-core-start-budget.test.ts)
+ * test. While the owner lives it sends no hc command, so a stand-in hc that logs its calls (hc-private-core-start-budget-census.test.ts)
  * sees only the helper's own. Where the environment cannot be swept (neither /proc nor `ps -E`), it arms nothing.
  */
 import { isAbsolute, relative } from "node:path";

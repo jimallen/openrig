@@ -404,7 +404,7 @@ const SINGLE_TESTS: Record<string, number> = {
   "daemon/test/scenario-tui-view.test.ts": 1,
   "daemon/test/scope-audit-parity-census.test.ts": 4,
   "daemon/test/seat-gate-runner.test.ts": 1,
-  "daemon/test/test-port-claims.test.ts": 6, // Three more single-file cleanups for the private race and stranded-gate fixtures.
+  "daemon/test/test-port-claims-census.test.ts": 6, // Three more single-file cleanups for the private race and stranded-gate fixtures.
   "tui/test/socket-collision.test.ts": 3,
 };
 
@@ -428,8 +428,8 @@ const LISTED_TESTS: Record<string, { count: number; why: string }> = {
   "daemon/test/git-worktree-shim-startup.test.ts|afterEach(callback)|rigBin": { count: 1, why: "<OPENRIG_HOME>/rig-bin; OPENRIG_HOME is this file's fixture home: hermetic-env.setup.ts makes it with mkdtemp (and marks it .openrig-fixture) before any module captures it" },
   "daemon/test/git-worktree-shim-startup.test.ts|beforeEach(callback)|rigBin": { count: 1, why: "<OPENRIG_HOME>/rig-bin; OPENRIG_HOME is this file's fixture home: hermetic-env.setup.ts makes it with mkdtemp (and marks it .openrig-fixture) before any module captures it" },
   "daemon/test/hc-attach.test.ts|afterEach(callback)|dir": { count: 1, why: "track(dir, server) records each mkdtemp dir this file's tests made" },
-  "daemon/test/hc-private-core-start-budget.test.ts|afterEach(callback)|core.root": { count: 1, why: "the PrivateCore's own mkdtemp root" },
-  "daemon/test/hc-test-isolation.test.ts|it(callback)|dirname(base)": { count: 3, why: "base = join(mkdtemp(...), \"x\".repeat(N)): its parent is that mkdtemp dir" },
+  "daemon/test/hc-private-core-start-budget-census.test.ts|afterEach(callback)|core.root": { count: 1, why: "the PrivateCore's own mkdtemp root" },
+  "daemon/test/hc-test-isolation-census.test.ts|it(callback)|dirname(base)": { count: 3, why: "base = join(mkdtemp(...), \"x\".repeat(N)): its parent is that mkdtemp dir" },
   "daemon/test/hc-tripwire-probe.opt-in.ts|it(callback)|registry": { count: 1, why: "opt-in probe, run only by its parent test as a child with its own scratch registry in the env; never in the suite" },
   "daemon/test/hc-tripwire-probe.opt-in.ts|it(callback)|root": { count: 1, why: "opt-in probe: a root it made under the parent's scratch base (OPENRIG_HC_TRIPWIRE_PROBE_BASE); never in the suite" },
   "daemon/test/health-diagnosis.test.ts|it(callback)|evidence": { count: 1, why: "the checkpoint's evidence file, under <home>/workspace with home a mkdtemp root of this file" },
