@@ -267,7 +267,7 @@ describe("explicit first-start retry after projection failure", () => {
     // workspaces-ilu0 slice 2: the retry's agreement check expands a `~/` home against the HOST's HOME (the process HOME is not asked).
     it("a retry that spells the retained home with ~/ agrees when the host's HOME names the same folder", async () => {
       const hostHome = realpathSync(mkdtempSync(join(tmpdir(), "retry-host-home-")));
-      closers.push(() => rmSync(hostHome, { recursive: true, force: true }));
+      closers.push(() => { rmSync(hostHome, { recursive: true, force: true }); });
       mkdirSync(join(hostHome, ".claude-cel"));
       const host = fixedHostEnvironment({ environment: { HOME: hostHome } });
       const f = await failedAdd({ runtime: "claude-code", claude_config_dir: join(hostHome, ".claude-cel") }, host);

@@ -28,7 +28,7 @@ const SEAT = "dev.impl";
 
 describe("restoring a rig whose only seat was removed (OF-128 N6)", () => {
   let h: RestoreHarness;
-  afterEach(() => h?.cleanup());
+  afterEach(() => { h?.cleanup(); });
   const exists = (p: string) => fs.existsSync(p);
 
   it("a seat removed with rig remove is reported failed ('not found in rig'), not a restore_error", async () => {

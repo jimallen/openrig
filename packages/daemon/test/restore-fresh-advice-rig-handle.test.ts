@@ -7,7 +7,7 @@ import { createRestoreHarness, type RestoreHarness } from "./helpers/restore-fre
 
 describe("restore's fresh-start advice names the rig as advice should (OF-150)", () => {
   let h: RestoreHarness;
-  afterEach(() => h?.cleanup());
+  afterEach(() => { h?.cleanup(); });
 
   it.each([
     ["a unique name", false],

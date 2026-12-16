@@ -226,7 +226,7 @@ describe("guardPaneStream", () => {
     const statusWrite = guardPaneStream(f.stream);
     f.stream.write(`one ${FORGED}\n`);
     f.stream.write(Buffer.from(`two ${FORGED}\n`));
-    await new Promise<void>((resolve) => { f.stream.write(`three ${FORGED}\n`, () => resolve()); });
+    await new Promise<void>((resolve) => { f.stream.write(`three ${FORGED}\n`, () => { resolve(); }); });
     statusWrite(`${ESC}]7501;state=idle:app=pi-runner${ESC}\\`);
     await new Promise((r) => setTimeout(r, 10));
     // the status writer's record is the only ESC on the stream; the forged text is left as inert characters

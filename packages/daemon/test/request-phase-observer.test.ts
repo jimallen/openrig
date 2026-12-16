@@ -139,7 +139,7 @@ it("a response that ended before the framework exited retires the trace at exit:
 it("a sink that throws never reaches the caller of the observation", () => {
   const observer = new RequestPhaseObserver({ recordDiagnostic: () => { throw Error("diagnostic unavailable"); } }, fixedClock());
   const a = arrival();
-  expect(() => observer.observeArrival(a.request)).not.toThrow();
+  expect(() => { observer.observeArrival(a.request); }).not.toThrow();
   const observation = observer.begin(a.request.handle);
   expect(() => { observation?.enter(); observation?.exit({ status: 200, failed: false }); a.end(); }).not.toThrow();
 });

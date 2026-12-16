@@ -98,7 +98,7 @@ async function runOnce(d: string, records: RunRecord[], file = "s.yaml") {
       readEnv: { ...scaffold.env, OPENRIG_URL: "http://127.0.0.1:1" },
       baseUrl: "http://127.0.0.1:1",
       // A real daemon's stop() removes its scaffold; the fake must too, or every run leaves the scaffold behind.
-      sigterm: async () => {}, restart: async () => {}, stop: () => Promise.resolve(scaffold.cleanup()),
+      sigterm: async () => {}, restart: async () => {}, stop: () => { scaffold.cleanup(); return Promise.resolve(); },
     })),
     deps: {
       defaults: { withinMs: 0, pollIntervalMs: 1 },

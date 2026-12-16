@@ -26,7 +26,7 @@ import { inventoryOver } from "./helpers/seat-inventory.js";
 
 describe("restore-check and --plan say restore refuses a damaged saved row", () => {
   let h: RestoreHarness;
-  afterEach(() => h.cleanup());
+  afterEach(() => { h.cleanup(); });
 
   const SEAT = "dev.impl";
   const exists = (p: string) => fs.existsSync(p);

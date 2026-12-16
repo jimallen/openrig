@@ -69,7 +69,7 @@ describe("retired target integration", () => {
     migrate(first, ALL_MIGRATIONS); migrate(second, ALL_MIGRATIONS);
     const queue = composeQueueRepository(first, new EventBus(new SqliteRigEventLog(first)), { validateRig: () => true });
     const returns = new SqliteReplacementReturns(second);
-    expect(() => queue.attachReplacementReturns(returns)).toThrow(/same|share/i);
+    expect(() => { queue.attachReplacementReturns(returns); }).toThrow(/same|share/i);
     expect(() => new ComposedRetiredTargetHandler(new MessageStore(first), { receiptOf: () => ({ kind: "unknown", cause: "test" }) }, returns, queue)).toThrow(/shared database/);
   });
   it("records unknown without calling it undelivered and creates one durable return with both texts", () => {

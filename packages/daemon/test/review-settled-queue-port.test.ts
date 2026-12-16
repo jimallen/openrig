@@ -13,7 +13,7 @@ import { qitemId } from "../src/domain/qitem-id.js";
 import { storedTimeOf } from "../src/domain/time-values.js";
 
 const opened: ReturnType<typeof createDb>[] = [];
-afterEach(() => opened.splice(0).forEach(db => db.close()));
+afterEach(() => { opened.splice(0).forEach(db => db.close()); });
 function fixture() { const db = createDb(); opened.push(db); return { db, items: new SqliteQueueItems(db), transitions: new SqliteQueueTransitions(db) }; }
 function schema(db: ReturnType<typeof createDb>) { db.exec(`CREATE TABLE queue_transitions (qitem_id TEXT, ts TEXT, actor_session TEXT, closure_target TEXT, closure_reason TEXT);
   INSERT INTO queue_transitions VALUES ('sqlite','2026-01-01 11:00:00','a@rig',NULL,'handed_off_to'),

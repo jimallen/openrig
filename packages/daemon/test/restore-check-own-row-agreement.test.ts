@@ -32,7 +32,7 @@ type Outcome = "ok" | "awaiting-decision" | "failed" | "restore-ended";
 
 describe("restore-check and restore agree about a seat's own saved startup row (OF-39, OF-41)", () => {
   let h: RestoreHarness;
-  afterEach(() => h.cleanup());
+  afterEach(() => { h.cleanup(); });
 
   const SEAT = "dev.impl";
   const exists = (p: string) => fs.existsSync(p);

@@ -66,7 +66,7 @@ const RUNTIME: [string, string, string][] = [
 
 describe("a seat's own saved startup context that restore cannot use (OF-36)", () => {
   let h: RestoreHarness;
-  afterEach(() => h.cleanup());
+  afterEach(() => { h.cleanup(); });
 
   const exists = (p: string) => fs.existsSync(p);
   const setCol = (nodeId: string, col: string, value: string) => h.db.prepare(`UPDATE node_startup_context SET ${col} = ? WHERE node_id = ?`).run(value, nodeId);

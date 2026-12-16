@@ -32,7 +32,7 @@ it.each(["headers", "handle"] as const)("the real Node arrival cannot echo crede
   } finally {
     observer.close();
     server.closeAllConnections();
-    await new Promise<void>((resolve) => server.close(() => resolve()));
+    await new Promise<void>((resolve) => server.close(() => { resolve(); }));
     vi.restoreAllMocks();
   }
 });

@@ -68,7 +68,7 @@ import { testLaunchGenerations } from "./helpers/launch-generations.js";
 const blockFs = {
   exists: (p: string) => fs.existsSync(p),
   readFile: (p: string) => fs.readFileSync(p, "utf-8"),
-  writeFile: (p: string, c: string) => fs.writeFileSync(p, c),
+  writeFile: (p: string, c: string) => { fs.writeFileSync(p, c); },
   mkdirp: (p: string) => fs.mkdirSync(p, { recursive: true }),
 };
 

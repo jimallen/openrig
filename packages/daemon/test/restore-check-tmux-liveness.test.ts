@@ -287,7 +287,7 @@ describe("restore-check advice follows tmux liveness (OF-29)", () => {
     const started = Date.now();
     const settled = await Promise.race([
       service.checkWithLiveness({ rig: "partly", noQueue: true, noHooks: true }),
-      new Promise<"stalled">((resolve) => setTimeout(() => resolve("stalled"), 1000)),
+      new Promise<"stalled">((resolve) => setTimeout(() => { resolve("stalled"); }, 1000)),
     ]);
     expect(settled).not.toBe("stalled");
     expect(Date.now() - started).toBeLessThan(1000);

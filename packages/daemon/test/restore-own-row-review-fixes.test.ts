@@ -19,7 +19,7 @@ import { inventoryOver } from "./helpers/seat-inventory.js";
 
 const SEAT = "dev.impl";
 let h: RestoreHarness;
-afterEach(() => h.cleanup());
+afterEach(() => { h.cleanup(); });
 
 const exists = (p: string) => fs.existsSync(p);
 const setCol = (nodeId: string, col: string, value: string) => h.db.prepare(`UPDATE node_startup_context SET ${col} = ? WHERE node_id = ?`).run(value, nodeId);

@@ -577,7 +577,7 @@ describe("S02 P1 migration 086 on a populated base database (upgrade + reopen)",
   beforeEach(() => {
     dir = mkdtempSync(join(tmpdir(), "s02-p1-upgrade-"));
   });
-  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+  afterEach(() => { rmSync(dir, { recursive: true, force: true }); });
 
   it("keeps old rows readable with null new fields and first-write-wins after upgrade", () => {
     const file = join(dir, "base.sqlite");

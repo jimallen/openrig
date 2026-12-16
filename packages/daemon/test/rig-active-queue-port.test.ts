@@ -5,7 +5,7 @@ import { SqliteQueueItems } from "../src/adapters/sqlite-queue-items.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 const opened: ReturnType<typeof createDb>[] = [];
-afterEach(() => opened.splice(0).forEach(db => db.close()));
+afterEach(() => { opened.splice(0).forEach(db => db.close()); });
 function fixture() { const db = createDb(); opened.push(db); return { db, items: new SqliteQueueItems(db) }; }
 
 describe("rig lifecycle active Queue lookup", () => {

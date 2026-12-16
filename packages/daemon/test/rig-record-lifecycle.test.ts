@@ -131,7 +131,7 @@ describe("deleting a rig record", () => {
   });
   it("a commit that fails notifies nobody and erases nothing, and the error reaches the caller", () => {
     const f = fakes({ failDelete: true });
-    expect(() => deleteRigRecord({ transitions: f.transitions, broadcast: f.broadcast, simulators: f.simulators }, mintRigId("r1"))).toThrow("event table broken");
+    expect(() => { deleteRigRecord({ transitions: f.transitions, broadcast: f.broadcast, simulators: f.simulators }, mintRigId("r1")); }).toThrow("event table broken");
     expect(f.order).toEqual(["seats-read", "commit:delete"]);
   });
 });

@@ -193,7 +193,7 @@ describe("rig up preflight: seat cwd must be an existing directory (OF-63)", () 
     expect(seatCwdFixAdvice(absent, getSeatCwdFault(absent, nodeCwdFs)!)).toBe(`Create the folder ${absent}`);
     // And mkdir really fails on both, which is why "Create" would be wrong.
     expect(() => fs.mkdirSync(underFile, { recursive: true })).toThrow();
-    expect(() => fs.mkdirSync(link)).toThrow();
+    expect(() => { fs.mkdirSync(link); }).toThrow();
   });
 
   // workspaces-iqdj: the preflight's own look (through the catalog's tree reads) tells these apart too, not only getSeatCwdFault.

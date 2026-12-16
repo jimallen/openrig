@@ -154,7 +154,7 @@ describe.skipIf(!HC || !hasProcFs())("an interrupted vitest run leaves none of i
     expect(recorded.filter((p) => p.comm === "sleep").length, JSON.stringify(show(recorded))).toBe(2);
     if (signal) runner.kill(signal);
     const ended = runner.exitCode !== null || runner.signalCode !== null
-      || await Promise.race([new Promise<boolean>((r) => runner.once("exit", () => r(true))), sleep(60_000).then(() => false)]);
+      || await Promise.race([new Promise<boolean>((r) => runner.once("exit", () => { r(true); })), sleep(60_000).then(() => false)]);
     expect(ended, "the vitest process ends").toBe(true);
     // A reaper notices its owner within 1 s, TERMs, and KILLs 3 s later; 20 s is that bound with room for a loaded host.
     const reaped = waitBound(20_000);

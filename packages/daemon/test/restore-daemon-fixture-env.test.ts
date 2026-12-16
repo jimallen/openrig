@@ -13,6 +13,6 @@ describe("daemon fixture environment restoration", () => {
   });
 
   it("rejects keys outside the closed set", () => {
-    expect(() => restoreDaemonFixtureEnvironment(new Map([["UNEXPECTED_FIXTURE_KEY", "value"]]))).toThrow(/Unexpected environment key/);
+    expect(() => { restoreDaemonFixtureEnvironment(new Map([["UNEXPECTED_FIXTURE_KEY", "value"]])); }).toThrow(/Unexpected environment key/);
   });
 });

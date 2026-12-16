@@ -3,7 +3,7 @@ import { createDb } from "../src/db/connection.js";
 import { SqliteReviewRecords } from "../src/adapters/sqlite-review-records.js";
 
 const opened: ReturnType<typeof createDb>[] = [];
-afterEach(() => opened.splice(0).forEach((db) => db.close()));
+afterEach(() => { opened.splice(0).forEach((db) => db.close()); });
 
 describe("review workflow schema failure", () => {
   it("reports the genuinely absent workflow table as absent", () => {

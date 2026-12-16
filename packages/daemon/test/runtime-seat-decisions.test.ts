@@ -163,7 +163,7 @@ describe("A4: --fresh is refused at the one shared fresh decision", () => {
 
   describe("the real restore and the real restore-check over one seat (harness), listed with --fresh", () => {
     let h: RestoreHarness;
-    afterEach(() => h?.cleanup());
+    afterEach(() => { h?.cleanup(); });
 
     async function both(adapter: RuntimeAdapter) {
       h = createRestoreHarness();

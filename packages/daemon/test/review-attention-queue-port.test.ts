@@ -12,7 +12,7 @@ import { qitemId } from "../src/domain/qitem-id.js";
 import { storedTimeOf } from "../src/domain/time-values.js";
 
 const opened: ReturnType<typeof createDb>[] = [];
-afterEach(() => opened.splice(0).forEach(db => db.close()));
+afterEach(() => { opened.splice(0).forEach(db => db.close()); });
 function fixture() { const db = createDb(); opened.push(db); const items = new SqliteQueueItems(db); return { db, items }; }
 function rows(db: ReturnType<typeof createDb>) {
   db.exec(`CREATE TABLE queue_items (qitem_id TEXT, ts_created TEXT, ts_updated TEXT, destination_session TEXT, state TEXT, priority TEXT, tier TEXT, tags TEXT, blocked_on TEXT, closure_required_at TEXT);

@@ -73,7 +73,7 @@ describe("surface readers — tui_socket `state` query (fake unix socket)", () =
       expect(observed).toEqual(stateReply);
       expect(received.trim()).toBe("state"); // sent exactly the OBSERVE verb, no mutation
     } finally {
-      await new Promise<void>((r) => server.close(() => r()));
+      await new Promise<void>((r) => server.close(() => { r(); }));
     }
   });
 });

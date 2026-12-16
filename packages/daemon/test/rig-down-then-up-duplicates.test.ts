@@ -53,7 +53,7 @@ const ADOPTED = "dev-adopted@team";
 
 describe("rig up --existing after rig down, for a seat with more than one live row (OF-116)", () => {
   let h: RestoreHarness;
-  afterEach(() => h?.cleanup());
+  afterEach(() => { h?.cleanup(); });
   const exists = (p: string) => fs.existsSync(p);
 
   /** The seat's launched row (live in tmux) plus an OLDER row of the given origin, live in tmux under ADOPTED. */
