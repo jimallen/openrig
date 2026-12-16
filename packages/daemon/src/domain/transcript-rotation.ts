@@ -13,7 +13,7 @@
 // SC-29 EXCEPTION #4 declared in pre-release CLI/daemon ACK §5.
 
 import * as path from "node:path";
-import type { LoopYield } from "./loop-yield.js";
+import { requireLoopYield, type LoopYield } from "./loop-yield.js";
 import { DEFAULT_SETTINGS, type SettingsReader } from "./user-settings/ports.js";
 import { requireTranscriptFiles, type TranscriptFiles } from "./transcript-files.js";
 import { redactTranscriptContent } from "./transcript-redaction.js";
@@ -158,10 +158,6 @@ const JOINED = { joinWrappedLines: true } as const;
 const tickers: Map<number, { timer: NodeJS.Timeout; ticks: Map<string, () => void> }> = new Map();
 const activeSteps: Map<string, number> = new Map();
 
-const NOOP_LOOP_YIELD: LoopYield = {
-  yieldToLoop: () => Promise.resolve(),
-};
-
 interface CaptureRequest { sessionName: string; isCurrent: () => boolean; loopYield: LoopYield; resolve: (content: string | null) => void }
 
 // Sessions a batch's listing lacked: a seat that exited on its own keeps rotating until teardown. They read per target,
@@ -270,10 +266,11 @@ export function startTranscriptRotation(
   sessionName: string,
   outputPath: string,
   opts: TranscriptRotationOptions,
+  loopYield: LoopYield,
   resolveOptions?: () => TranscriptRotationOptions,
-  loopYield: LoopYield = NOOP_LOOP_YIELD,
 ): void {
   requireTranscriptFiles(files, "startTranscriptRotation");
+  requireLoopYield(loopYield, "startTranscriptRotation");
   stopTranscriptRotation(sessionName);
 
   const myGeneration = ++rotationGeneration;

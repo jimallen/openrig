@@ -20,6 +20,7 @@ import type { SeatCredentialAnswer } from "../src/domain/seat-identity/seat-cred
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { nodeLoopYield } from "../src/adapters/node-loop-yield.js";
 interface WhoamiResponse {
   resolvedBy?: string;
   identity?: { logicalId: string; sessionName: string };
@@ -52,7 +53,7 @@ describe("whoami routes", () => {
   afterEach(() => { db.close(); });
 
   function createApp(permissionDriftObserver?: { diagnose(nodeId: string): unknown }, credentialAnswer?: SeatCredentialAnswer) {
-    const transcriptStore = new TranscriptStore({ files: nodeTranscriptFiles(), transcriptsRoot: "/tmp/transcripts", enabled: true });
+    const transcriptStore = new TranscriptStore({ loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: "/tmp/transcripts", enabled: true });
     const svc = new WhoamiService({ sessionNames: new SqliteSessionNameLookup(db), env: {}, records: new SqliteWhoamiRecords(db), podRepo: new SqlitePodRepository(db), rigRepo, sessionRegistry, transcriptStore, seatReader: new SqliteSeatReader(db) });
     const app: Hono<{ Variables: { whoamiService: WhoamiService; permissionDriftObserver: typeof permissionDriftObserver; seatCredentialAnswer: SeatCredentialAnswer | undefined } }> = new Hono();
     app.use("*", async (c, next) => {

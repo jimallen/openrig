@@ -9,6 +9,7 @@ import { startTranscriptRotation, stopTranscriptRotation } from "../src/domain/t
 import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js";
 import { nodeTranscriptFiles } from "../src/adapters/node-transcript-files.js";
 import { MAX_LOAD_SCALE, waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
+import { nodeLoopYield } from "../src/adapters/node-loop-yield.js";
 
 /** The real client to the private core, counting the reads a capture makes. */
 class CountingClient extends HcClient {
@@ -45,7 +46,7 @@ describe.skipIf(!findHc())("hc transcript boundary replay", () => {
       expect(await adapter.capturePaneContent(sessionName, 20)).toContain(echoedBoundary);
       fs.writeFileSync(outputPath, `${oldBoundary}\n${echoedBoundary}\n`);
       client.reads = 0;
-      startTranscriptRotation(nodeTranscriptFiles(), adapter, sessionName, outputPath, { lines: 20, pollIntervalMs: 30 });
+      startTranscriptRotation(nodeTranscriptFiles(), adapter, sessionName, outputPath, { lines: 20, pollIntervalMs: 30 }, nodeLoopYield);
       const captured = waitBound(5_000);
       while (client.reads < 4) {
         if (captured.expired()) throw waitTimedOut(`timed out waiting for 4 transcript reads (${String(client.reads)} so far)`, captured);

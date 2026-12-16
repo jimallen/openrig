@@ -21,6 +21,7 @@ import { mockTmuxAdapter } from "./helpers/test-app.js";
 import { nodeTranscriptFiles } from "../src/adapters/node-transcript-files.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { nodeInitializationFs } from "../src/adapters/node-initialization-fs.js";
+import { nodeLoopYield } from "../src/adapters/node-loop-yield.js";
 
 // workspaces-o9o.36: a seat's conversation (Pi session files, Codex rollouts, pane transcripts) holds full tool
 // output, and on 2026-11-16 that output held a database password. Measured on Sparky that day: ~/.openrig 0755,
@@ -262,7 +263,7 @@ describe("an OpenRig instance is private to its owner (workspaces-o9o.36)", () =
 describe("a pane transcript is private to its owner under a loose umask (workspaces-o9o.36)", () => {
   it("a transcript root configured outside the instance is created 0700 with its rig directory, and the boundary-marked transcript 0600", () => {
     const root = join(freshRoot(), "elsewhere", "transcripts");
-    const store = new TranscriptStore({ files: nodeTranscriptFiles(), transcriptsRoot: root, enabled: true });
+    const store = new TranscriptStore({ loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: root, enabled: true });
     expect(store.ensureTranscriptDir("openrig")).toBe(true);
     expect(store.writeBoundaryMarker("openrig", mintSessionName("verify-ops@openrig"), "launch")).toBe(true);
     expect({
@@ -290,7 +291,7 @@ describe("a pane transcript is private to its owner under a loose umask (workspa
   it("the captured pane text the rotation writes is 0600 in a 0700 directory", async () => {
     const outputPath = join(freshRoot(), "rig", "verify-ops@openrig.log");
     const tmux = Object.assign(mockTmuxAdapter(), { capturePaneContent: () => Promise.resolve("captured pane text\n") });
-    startTranscriptRotation(nodeTranscriptFiles(), tmux, "verify-ops@openrig", outputPath, { lines: 100, pollIntervalMs: 60_000 });
+    startTranscriptRotation(nodeTranscriptFiles(), tmux, "verify-ops@openrig", outputPath, { lines: 100, pollIntervalMs: 60_000 }, nodeLoopYield);
     for (let i = 0; i < 50 && !existsSync(outputPath); i += 1) {
       await new Promise((resolve) => setTimeout(resolve, 10));
     }

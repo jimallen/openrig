@@ -33,6 +33,7 @@ import { buildOutboundMessage, containsSecret, redactSecrets } from "../src/doma
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { guardPaneStream, installPaneGuard, paneGuard } from "../src/adapters/runner-pane-guard.js";
 import { SEAT_CREDENTIAL_ENV } from "../src/domain/seat-identity/seat-credential.js";
+import { nodeLoopYield } from "../src/adapters/node-loop-yield.js";
 
 const fill = (n: number, alphabet: string): string => alphabet.repeat(Math.ceil(n / alphabet.length)).slice(0, n);
 const FAKE_PREFIX = "orseat1_";
@@ -245,6 +246,7 @@ describe("workspaces-7eyg Boundary 3: transcript-rotation writes redacted bytes 
       "verify-ops@eztrack",
       outputPath,
       { lines: 100, pollIntervalMs: 60_000 },
+      nodeLoopYield,
     );
     await new Promise((r) => setImmediate(r));
     stopTranscriptRotation("verify-ops@eztrack");

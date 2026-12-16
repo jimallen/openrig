@@ -89,6 +89,7 @@ import { recordClaudeHookIdentity } from "./helpers/hook-identity.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
 import { processStart } from "./helpers/process-start-stamp.js";
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { nodeLoopYield } from "../src/adapters/node-loop-yield.js";
 // OF-69: launch refuses a seat folder that does not exist, so the fixture seats get a real one.
 const WORK_DIR = existingRigRoot("work");
 
@@ -4649,7 +4650,7 @@ describe("RestoreOrchestrator", () => {
 
     const { TranscriptStore } = await import("../src/domain/transcript-store.js");
     const tmpDir = mkTemp(path.join(os.tmpdir(), "restore-transcript-"));
-    const transcriptStore = new TranscriptStore({ files: nodeTranscriptFiles(), transcriptsRoot: tmpDir, enabled: true });
+    const transcriptStore = new TranscriptStore({ loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: tmpDir, enabled: true });
 
     const tmux = mockTmux();
     // V1 pre-release Item 1: capture is via the rotation module, whose

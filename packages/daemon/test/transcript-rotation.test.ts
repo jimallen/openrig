@@ -20,6 +20,7 @@ import {
 import { nodeTranscriptFiles } from "../src/adapters/node-transcript-files.js";
 import type { TranscriptHost } from "../src/domain/transcript-rotation.js";
 import { openSettingsStore } from "../src/adapters/node-settings-file.js";
+import { nodeLoopYield } from "../src/adapters/node-loop-yield.js";
 
 /** Rotation takes a TranscriptHost, which a plain object with capturePaneContent already is: no cast needed (workspaces-o9o.129). A plain
  *  object, not a TmuxAdapter, because rotation batches whenever the host also has capturePanesContent. */
@@ -52,6 +53,7 @@ describe("startTranscriptRotation — capture-pane invocation contract", () => {
       "session@rig",
       outputPath,
       { lines: 500, pollIntervalMs: 60_000 },
+      nodeLoopYield,
     );
     // First tick is async; allow microtasks to flush.
     await new Promise((r) => setImmediate(r));
@@ -68,6 +70,7 @@ describe("startTranscriptRotation — capture-pane invocation contract", () => {
       "session@rig",
       outputPath,
       { lines: 1000, pollIntervalMs: 60_000 },
+      nodeLoopYield,
     );
     await new Promise((r) => setImmediate(r));
     expect(fs.existsSync(outputPath)).toBe(true);
@@ -87,6 +90,7 @@ describe("startTranscriptRotation — capture-pane invocation contract", () => {
       "session@rig",
       outputPath,
       { lines: 1000, pollIntervalMs: 60_000 },
+      nodeLoopYield,
     );
     await new Promise((r) => setImmediate(r));
     // Swap the adapter return value and trigger a fresh start (idempotent
@@ -98,6 +102,7 @@ describe("startTranscriptRotation — capture-pane invocation contract", () => {
       "session@rig",
       outputPath,
       { lines: 1000, pollIntervalMs: 60_000 },
+      nodeLoopYield,
     );
     await new Promise((r) => setImmediate(r));
     // File holds the second tick's content only — no concatenation of
@@ -115,6 +120,7 @@ describe("startTranscriptRotation — capture-pane invocation contract", () => {
       "session@rig",
       outputPath,
       { lines: 1000, pollIntervalMs: 60_000 },
+      nodeLoopYield,
     );
     await new Promise((r) => setImmediate(r));
     expect(fs.existsSync(outputPath)).toBe(false);
@@ -139,6 +145,7 @@ describe("startTranscriptRotation — unchanged-content write suppression (hotfi
       "session@rig",
       outputPath,
       { lines: 1000, pollIntervalMs: 60_000 },
+      nodeLoopYield,
     );
     await new Promise((r) => setImmediate(r));
     expect(fs.readFileSync(outputPath, "utf8")).toBe("stable-1\nstable-2\n");
@@ -151,6 +158,7 @@ describe("startTranscriptRotation — unchanged-content write suppression (hotfi
       "session@rig",
       outputPath,
       { lines: 1000, pollIntervalMs: 60_000 },
+      nodeLoopYield,
     );
     await new Promise((r) => setImmediate(r));
 
@@ -174,6 +182,7 @@ describe("startTranscriptRotation — unchanged-content write suppression (hotfi
       "session@rig",
       outputPath,
       { lines: 1000, pollIntervalMs: 60_000 },
+      nodeLoopYield,
     );
     await new Promise((r) => setImmediate(r));
     const inoAfterFirst = fs.statSync(outputPath).ino;
@@ -185,6 +194,7 @@ describe("startTranscriptRotation — unchanged-content write suppression (hotfi
       "session@rig",
       outputPath,
       { lines: 1000, pollIntervalMs: 60_000 },
+      nodeLoopYield,
     );
     await new Promise((r) => setImmediate(r));
 
@@ -206,6 +216,7 @@ describe("startTranscriptRotation — unchanged-content write suppression (hotfi
       "session@rig",
       outputPath,
       { lines: 1000, pollIntervalMs: 60_000 },
+      nodeLoopYield,
     );
     await new Promise((r) => setImmediate(r));
     expect(fs.readFileSync(outputPath, "utf8")).toBe(
@@ -220,6 +231,7 @@ describe("startTranscriptRotation — unchanged-content write suppression (hotfi
       "session@rig",
       outputPath,
       { lines: 1000, pollIntervalMs: 60_000 },
+      nodeLoopYield,
     );
     await new Promise((r) => setImmediate(r));
     expect(fs.readFileSync(outputPath, "utf8")).toBe(
@@ -241,6 +253,7 @@ describe("startTranscriptRotation — timer lifecycle", () => {
       "session@rig",
       outputPath,
       { lines: 1000, pollIntervalMs: 60_000 },
+      nodeLoopYield,
     );
     expect(getActiveRotationCount()).toBe(1);
     startTranscriptRotation(
@@ -249,6 +262,7 @@ describe("startTranscriptRotation — timer lifecycle", () => {
       "session@rig",
       outputPath,
       { lines: 1000, pollIntervalMs: 60_000 },
+      nodeLoopYield,
     );
     expect(getActiveRotationCount()).toBe(1);
     stopTranscriptRotation("session@rig");
@@ -269,6 +283,7 @@ describe("startTranscriptRotation — timer lifecycle", () => {
       "a@rig",
       path.join(tmpDir, "a.log"),
       { lines: 1000, pollIntervalMs: 60_000 },
+      nodeLoopYield,
     );
     startTranscriptRotation(
       nodeTranscriptFiles(),
@@ -276,6 +291,7 @@ describe("startTranscriptRotation — timer lifecycle", () => {
       "b@rig",
       path.join(tmpDir, "b.log"),
       { lines: 1000, pollIntervalMs: 60_000 },
+      nodeLoopYield,
     );
     expect(getActiveRotationCount()).toBe(2);
     stopTranscriptRotation("a@rig");
@@ -326,6 +342,7 @@ describe("startTranscriptRotation — generation guard (r2 HIGH-2: in-flight tic
       "s@rig",
       outputPath,
       { lines: 1000, pollIntervalMs: 60_000 },
+      nodeLoopYield,
     );
     // The immediate first tick is now awaiting the deferred capture.
     stopTranscriptRotation("s@rig"); // invalidates the generation
@@ -345,8 +362,8 @@ describe("startTranscriptRotation — generation guard (r2 HIGH-2: in-flight tic
     const adapterB = makeFakeAdapter("new-gen\n");
     const outputPath = path.join(tmpDir, "s.log");
     const opts = { lines: 1000, pollIntervalMs: 100 };
-    startTranscriptRotation(nodeTranscriptFiles(), adapterA, "s@rig", outputPath, opts);
-    startTranscriptRotation(nodeTranscriptFiles(), adapterB, "s@rig", outputPath, opts);
+    startTranscriptRotation(nodeTranscriptFiles(), adapterA, "s@rig", outputPath, opts, nodeLoopYield);
+    startTranscriptRotation(nodeTranscriptFiles(), adapterB, "s@rig", outputPath, opts, nodeLoopYield);
     try {
       await vi.advanceTimersByTimeAsync(1000);
       expect(adapterA.capturePaneContent).toHaveBeenCalledTimes(1);
@@ -379,7 +396,7 @@ describe("startTranscriptRotation — bounded polling", () => {
     }) };
     const opts = { lines: 1000, pollIntervalMs: 100 };
     for (const session of ["a@rig", "b@rig", "fast@rig"]) {
-      startTranscriptRotation(nodeTranscriptFiles(), adapter, session, path.join(tmpDir, session), opts);
+      startTranscriptRotation(nodeTranscriptFiles(), adapter, session, path.join(tmpDir, session), opts, nodeLoopYield);
     }
     try {
       await vi.advanceTimersByTimeAsync(2000);
@@ -407,7 +424,7 @@ describe("startTranscriptRotation — bounded polling", () => {
     const outputPath = path.join(tmpDir, "s.log");
     const tmpPath = `${outputPath}.tmp.${String(process.pid)}`;
     fs.writeFileSync(outputPath, "--- SESSION BOUNDARY: test\n");
-    startTranscriptRotation(nodeTranscriptFiles(), adapter, "s@rig", outputPath, { lines: 1000, pollIntervalMs: 100 });
+    startTranscriptRotation(nodeTranscriptFiles(), adapter, "s@rig", outputPath, { lines: 1000, pollIntervalMs: 100 }, nodeLoopYield);
     await new Promise((resolve) => setImmediate(resolve));
     const firstFreshness = getLastCaptureAt("s@rig");
     expect(firstFreshness).toBe(Date.now());

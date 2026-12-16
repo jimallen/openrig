@@ -35,8 +35,8 @@ export function startTmuxTranscriptCapture(
     sessionName,
     transcriptPath,
     getTranscriptRotationOptionsFromEnv(transcriptStore.settings),
-    () => getTranscriptRotationOptionsFromEnv(transcriptStore.settings),
     transcriptStore.loopYield,
+    () => getTranscriptRotationOptionsFromEnv(transcriptStore.settings),
   );
   return Promise.resolve({ started: true });
 }
