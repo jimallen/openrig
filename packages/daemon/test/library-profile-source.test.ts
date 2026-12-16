@@ -83,7 +83,7 @@ function caught(fn: () => unknown): unknown {
 
 describe("ContextPackShelf.entryAt on the node shelf", () => {
   const root = mkdtempSync(join(tmpdir(), "s3b-entry-at-"));
-  afterAll(() => rmSync(root, { recursive: true, force: true }));
+  afterAll(() => { rmSync(root, { recursive: true, force: true }); });
   const shelf = createNodeContextPackShelf();
   writeFileSync(join(root, "file.md"), "x");
   mkdirSync(join(root, "dir"));
@@ -177,7 +177,7 @@ describe("a library atom is read, located and classified by the shelf that holds
 
 describe("each kind is read only from its own source (N2)", () => {
   const root = mkdtempSync(join(tmpdir(), "s3b-kinds-"));
-  afterAll(() => rmSync(root, { recursive: true, force: true }));
+  afterAll(() => { rmSync(root, { recursive: true, force: true }); });
   const roots = { project: join(root, "project"), seat: join(root, "seat"), mission: join(root, "mission") };
   for (const [kind, dir] of Object.entries(roots)) {
     mkdirSync(dir);
@@ -206,7 +206,7 @@ describe("each kind is read only from its own source (N2)", () => {
 
 describe("a tree root that is itself a link (P6)", () => {
   const root = mkdtempSync(join(tmpdir(), "s3b-linked-root-"));
-  afterAll(() => rmSync(root, { recursive: true, force: true }));
+  afterAll(() => { rmSync(root, { recursive: true, force: true }); });
   mkdirSync(join(root, "real-seat"));
   writeFileSync(join(root, "real-seat", "NOTES.md"), "inside");
   symlinkSync(join(root, "real-seat"), join(root, "seat-link"));

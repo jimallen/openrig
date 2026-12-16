@@ -235,8 +235,8 @@ describe("HcAttach", () => {
     it("throws on an observer instead of dropping the bytes silently", async () => {
       const c = await fakeCore({ attach: (wire, id) => wire.socket.write(attachedReply(id)) });
       const a = await new HcAttach(c.path).open({ terminal: "t1", cols: 100, rows: 30, observe: true }, { onData: () => {}, onEnd: () => {} });
-      expect(() => a.write("x")).toThrow(/observer/);
-      expect(() => a.resize(1, 1)).toThrow(/observer/);
+      expect(() => { a.write("x"); }).toThrow(/observer/);
+      expect(() => { a.resize(1, 1); }).toThrow(/observer/);
       expect(c.wires[0]!.frames.filter((f) => f.kind === 0 || f.kind === 3)).toEqual([]);
     });
 
@@ -246,7 +246,7 @@ describe("HcAttach", () => {
       const a = await new HcAttach(c.path).open({ terminal: "t1", cols: 100, rows: 30 }, { onData: () => {}, onEnd: (e) => ends.push(e) });
       c.wires[0]!.socket.write(frame(7, 2, "{}"));
       await expect.poll(() => ends.length).toBe(1);
-      expect(() => a.write("x")).toThrow(HcUnavailableError);
+      expect(() => { a.write("x"); }).toThrow(HcUnavailableError);
     });
   });
 });

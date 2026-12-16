@@ -115,7 +115,7 @@ function pipeline(opts: {
       if (!res.ok) return false;
       return { charged: ((await res.json()) as { charged?: string[] }).charged ?? [] };
     },
-    enqueueChargeLookups: (piSessionId, items, charged) => lookup.enqueue(piSessionId, items, charged),
+    enqueueChargeLookups: (piSessionId, items, charged) => { lookup.enqueue(piSessionId, items, charged); },
     credentialEvidence: evidence,
   };
   const start = () => {
@@ -573,7 +573,7 @@ describe("contract pieces", () => {
     expect(await openRouterGenerationFetcher(() => "k", streamed)("gen-1")).toEqual({ status: 200, tooLarge: true });
     const stalled = asFetch((_u, init) => Promise.resolve(new Response(new ReadableStream({ start(c) {
       c.enqueue(new TextEncoder().encode("{\"data\":"));
-      init?.signal?.addEventListener("abort", () => c.error(new Error("aborted")));
+      init?.signal?.addEventListener("abort", () => { c.error(new Error("aborted")); });
     } }), { status: 200 })));
     expect(await openRouterGenerationFetcher(() => "k", stalled, 20)("gen-1")).toEqual({ error: "timeout" });
     const truncated = asFetch(() => Promise.resolve().then(() => new Response("{\"data\":", { status: 200 })));
@@ -643,7 +643,7 @@ describe("contract pieces", () => {
     expect(seen[0]!.init.headers).toEqual({ authorization: "Bearer sk-or-fixture" });
     expect(seen[0]!.init.redirect).toBe("error"); // a redirect never carries the key anywhere
     expect(await openRouterGenerationFetcher(() => undefined, fake)("gen-1-a")).toEqual({ error: "network" });
-    const hang = asFetch((_u, init) => new Promise((_r, reject) => init?.signal?.addEventListener("abort", () => reject(new Error("aborted")))));
+    const hang = asFetch((_u, init) => new Promise((_r, reject) => init?.signal?.addEventListener("abort", () => { reject(new Error("aborted")); })));
     expect(await openRouterGenerationFetcher(() => "k", hang, 20)("gen-1-a")).toEqual({ error: "timeout" });
     const failing = asFetch(() => Promise.resolve().then(() => new Response("nope", { status: 503 })));
     expect(await openRouterGenerationFetcher(() => "k", failing)("gen-1-a")).toEqual({ status: 503, body: null });

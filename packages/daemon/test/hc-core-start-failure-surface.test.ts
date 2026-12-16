@@ -19,8 +19,8 @@ const dir = mkdtempSync(join(tmpdir(), "hc-core-start-failure-"));
 const ran = join(dir, "ran.txt");
 writeFileSync(join(dir, "hc"), `#!/bin/sh\necho "args=$*" >> ${ran}\n`);
 chmodSync(join(dir, "hc"), 0o755);
-afterAll(() => rmSync(dir, { recursive: true, force: true }));
-beforeEach(() => rmSync(ran, { force: true }));
+afterAll(() => { rmSync(dir, { recursive: true, force: true }); });
+beforeEach(() => { rmSync(ran, { force: true }); });
 const PATH = process.env["PATH"] ?? "/usr/bin:/bin";
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 async function until(check: () => boolean, what: string, timeoutMs = 8_000): Promise<void> {
@@ -105,7 +105,7 @@ describe("connectHcCore reports a refused core start, and a recovery resets it",
     } finally {
       watch.stop();
       for (const s of sockets) s.destroy();
-      await new Promise<void>((resolve) => server.close(() => resolve()));
+      await new Promise<void>((resolve) => server.close(() => { resolve(); }));
     }
   }, 30_000 * MAX_LOAD_SCALE);
 });

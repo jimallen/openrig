@@ -13,7 +13,7 @@ import { gateRecordAt } from "./gate-record.js";
 const { MPD_DB: db, MPD_DIR: dir, MPD_SEAT: seat, MPD_CRASH: crash = "none" } = process.env;
 if (!db || !dir || !seat) throw new Error("MPD_DB, MPD_DIR and MPD_SEAT are required");
 
-const note = (line: string) => appendFileSync(join(dir, "hop.log"), `${line}\n`);
+const note = (line: string) => { appendFileSync(join(dir, "hop.log"), `${line}\n`); };
 const client = new HcClient();
 
 const gate: SeatGate = {
@@ -67,7 +67,7 @@ setInterval(() => {
   polling = true;
   rmSync(tick);
   void enforcer.drainPendingPostCompactStage({ sessionName: seat, runtime: "claude-code" })
-    .then((outcome) => note(`drained ${outcome.triggered ? "triggered" : outcome.reason}`), (error: unknown) => note(`drain threw ${(error instanceof Error ? error.message : String(error))}`))
+    .then((outcome) => { note(`drained ${outcome.triggered ? "triggered" : outcome.reason}`); }, (error: unknown) => { note(`drain threw ${(error instanceof Error ? error.message : String(error))}`); })
     .finally(() => { polling = false; });
 }, 20);
 setInterval(() => undefined, 60_000);

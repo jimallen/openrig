@@ -9,8 +9,8 @@ import { hcServerUntilUp } from "./helpers/hc-scratch.js";
 
 describe.skipIf(!HC)("connectHcCore on a private core", () => {
   const core = new PrivateCore();
-  beforeAll(() => core.start());
-  afterAll(() => core.stop());
+  beforeAll(() => { core.start(); });
+  afterAll(() => { core.stop(); });
 
   it("streams from a core on the pinned version", async () => {
     const watch = await connectHcCore({ socketPath: core.client.socketPath, env: core.env, log: () => {} });
@@ -69,7 +69,7 @@ describe.skipIf(!HC)("connectHcCore judges the core by this instance's state dir
     hcServerUntilUp(HC, foreignEnv, "start");
     foreignId = idOf(await core.client.hello());
   });
-  afterAll(() => core.stop());
+  afterAll(() => { core.stop(); });
 
   it("refuses a core whose id is not the one this instance's state dir names, so the daemon does not start", async () => {
     expect(foreignId).not.toBe(ownId);

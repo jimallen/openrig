@@ -180,7 +180,7 @@ describe("HarnessTax 3C + U8 — Generalize enabled_tools MCP allowlisting beyon
     const rl = readline.createInterface({ input: child.stdout, crlfDelay: Infinity });
     const nextResponse = (): Promise<Record<string, unknown>> =>
       new Promise((resolve, reject) => {
-        const timer = setTimeout(() => reject(new Error("timed out waiting for MCP proxy response")), 10_000);
+        const timer = setTimeout(() => { reject(new Error("timed out waiting for MCP proxy response")); }, 10_000);
         const onLine = (line: string): void => {
           const trimmed = line.trim();
           if (!trimmed) return;
@@ -217,7 +217,7 @@ describe("HarnessTax 3C + U8 — Generalize enabled_tools MCP allowlisting beyon
       expect((deniedCall["error"] as { message: string }).message).toContain("delete_all");
 
       child.stdin.end();
-      await new Promise<void>((resolve) => { child.on("exit", () => resolve()); });
+      await new Promise<void>((resolve) => { child.on("exit", () => { resolve(); }); });
       const upstreamCalls = fs.readFileSync(callLogPath, "utf8").trim().split("\n");
       expect(upstreamCalls).toEqual(["hover"]);
     } finally {
@@ -236,7 +236,7 @@ describe("HarnessTax 3C + U8 — Generalize enabled_tools MCP allowlisting beyon
 
     const tamperedProc = spawn(process.execPath, entry.args, { stdio: ["ignore", "pipe", "pipe"] });
     const tamperedCode = await new Promise<number | null>((resolve) => {
-      tamperedProc.on("exit", (code) => resolve(code));
+      tamperedProc.on("exit", (code) => { resolve(code); });
       setTimeout(() => { tamperedProc.kill("SIGKILL"); resolve(null); }, 10_000);
     });
     expect(tamperedCode).toBe(126);

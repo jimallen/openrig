@@ -22,7 +22,7 @@ if (!openrigHome) throw new Error("OPENRIG_HOME (a private home) is required");
 process.env["OPENRIG_NO_KERNEL"] ??= "1";
 process.env["OPENRIG_NO_PLUGIN_FETCH"] ??= "1";
 process.env["OPENRIG_HOST_MEMORY_WATCH_KILL"] ??= "0";
-const note = (line: string) => appendFileSync(join(dir, "hop.log"), `${line}\n`);
+const note = (line: string) => { appendFileSync(join(dir, "hop.log"), `${line}\n`); };
 const hang = () => new Promise<never>(() => undefined);
 const noted = (hop: LastHop): LastHop => ({
   forget: (seat) => hop.forget?.(seat),
@@ -59,7 +59,7 @@ const daemon = await createDaemon({
   pluginReleaseClient: null,
   messagePumpTiming: timing ? (JSON.parse(timing) as NonNullable<Parameters<typeof createDaemon>[0]>["messagePumpTiming"]) : { tickMs: 40, pauseRecheckMs: 80, backoffMs: [300, 300, 300] },
 });
-if (port) await new Promise<void>((ok) => serve({ fetch: daemon.app.fetch, port: Number(port), hostname: "127.0.0.1" }, () => ok()));
+if (port) await new Promise<void>((ok) => serve({ fetch: daemon.app.fetch, port: Number(port), hostname: "127.0.0.1" }, () => { ok(); }));
 note("booted");
 const register = join(dir, "register-claude");
 let registered = false;
@@ -67,6 +67,6 @@ setInterval(() => {
   if (registered || !existsSync(register)) return;
   registered = true;
   const input = JSON.parse(readFileSync(register, "utf8")) as { nodeId: string; sessionName: string; transcriptPath: string };
-  void inbox?.registerEndpoint({ ...input, nodeId: mintNodeId(input.nodeId), sessionName: mintSessionName(input.sessionName), generation: null, socketPath: join(dir, "no.sock"), claudePid: process.pid, execPath: null }).then(() => note("registered"));
+  void inbox?.registerEndpoint({ ...input, nodeId: mintNodeId(input.nodeId), sessionName: mintSessionName(input.sessionName), generation: null, socketPath: join(dir, "no.sock"), claudePid: process.pid, execPath: null }).then(() => { note("registered"); });
 }, 50).unref();
 setInterval(() => undefined, 60_000);

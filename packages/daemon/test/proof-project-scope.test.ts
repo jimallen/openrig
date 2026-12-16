@@ -376,9 +376,9 @@ describe("project-qualified proof scope (#132)", () => {
 
   it("an unavailable catalogued project gives the same 409 by `<project>:` prefix as by --project (review)", async () => {
     const cases = [
-      { error: "missions_unavailable", breakIt: (f: ReturnType<typeof fixture>) => fs.rmSync(f.alpha.missions, { recursive: true }) },
-      { error: "project_unavailable", breakIt: (f: ReturnType<typeof fixture>) => write(join(f.workspace, "alpha", "project.yaml"), { kind: "project", metadata: { id: "someone-else" } }) },
-      { error: "project_root_missing", breakIt: (f: ReturnType<typeof fixture>) => fs.rmSync(f.workspace ? join(f.workspace, "alpha") : "", { recursive: true }) },
+      { error: "missions_unavailable", breakIt: (f: ReturnType<typeof fixture>) => { fs.rmSync(f.alpha.missions, { recursive: true }); } },
+      { error: "project_unavailable", breakIt: (f: ReturnType<typeof fixture>) => { write(join(f.workspace, "alpha", "project.yaml"), { kind: "project", metadata: { id: "someone-else" } }); } },
+      { error: "project_root_missing", breakIt: (f: ReturnType<typeof fixture>) => { fs.rmSync(f.workspace ? join(f.workspace, "alpha") : "", { recursive: true }); } },
     ];
     for (const { error, breakIt } of cases) {
       const f = fixture();

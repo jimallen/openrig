@@ -61,19 +61,19 @@ describe("PrivateCore: hc's 5 s start budget missed under load", () => {
 
   it("a budget missed on every try stops after 3 more starts and throws hc's message", () => {
     const { core, calls } = coreWith([`5 ${BUDGET}`, `5 ${BUDGET}`, `5 ${BUDGET}`, `5 ${BUDGET}`, "0"]);
-    expect(() => core.restart()).toThrow(/hc server start failed \(exit 5, attempt 4\): .*core did not start within 5 s/);
+    expect(() => { core.restart(); }).toThrow(/hc server start failed \(exit 5, attempt 4\): .*core did not start within 5 s/);
     expect(calls()).toEqual(["server restart", "server start", "server start", "server start"]);
   });
 
   it("any other failure throws at once with hc's message, and nothing is retried", () => {
     const { core, calls } = coreWith(['2 {"error":{"kind":"usage","message":"the socket path for session x is too long here"}}']);
-    expect(() => core.restart()).toThrow(/hc server restart failed \(exit 2, attempt 1\): .*too long here/);
+    expect(() => { core.restart(); }).toThrow(/hc server restart failed \(exit 2, attempt 1\): .*too long here/);
     expect(calls()).toEqual(["server restart"]);
   });
 
   it("exit 5 for another reason is not the start budget, and is not retried", () => {
     const { core, calls } = coreWith(['5 {"error":{"kind":"unavailable","message":"no core is running"}}']);
-    expect(() => core.restart()).toThrow(/exit 5, attempt 1\): .*no core is running/);
+    expect(() => { core.restart(); }).toThrow(/exit 5, attempt 1\): .*no core is running/);
     expect(calls()).toEqual(["server restart"]);
   });
 

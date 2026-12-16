@@ -497,11 +497,11 @@ export function createTestApp(
   const installRepo = new InstallRepository(db);
   const realEngineFsOps = {
     readFile: (p: string) => fs.readFileSync(p, "utf-8"),
-    writeFile: (p: string, content: string) => fs.writeFileSync(p, content, "utf-8"),
+    writeFile: (p: string, content: string) => { fs.writeFileSync(p, content, "utf-8"); },
     exists: (p: string) => fs.existsSync(p),
     mkdirp: (p: string) => fs.mkdirSync(p, { recursive: true }),
-    copyFile: (src: string, dest: string) => fs.copyFileSync(src, dest),
-    deleteFile: (p: string) => fs.unlinkSync(p),
+    copyFile: (src: string, dest: string) => { fs.copyFileSync(src, dest); },
+    deleteFile: (p: string) => { fs.unlinkSync(p); },
   };
   const installEngine = new InstallEngine(installRepo, realEngineFsOps);
   const realVerifierFsOps = {

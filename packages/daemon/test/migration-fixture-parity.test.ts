@@ -24,13 +24,12 @@ describe("P24 — migration-fixture parity (curated lists are DECLARED subsets o
   // The load-bearing proof: the guard FIRES on a future migration added to ALL_MIGRATIONS but forgotten
   // in the curated list (neither listed nor declared) — and its message names the migration + the fix.
   it("FIRES (named) when a newly-added migration is neither listed nor declared", () => {
-    expect(() =>
-      assertExplicitSubsetOfAllMigrations({
+    expect(() => { assertExplicitSubsetOfAllMigrations({
         listName: "fixtureX",
         curatedList: [fake("001_a.sql")],
         exclusions: {},
         allMigrations: [fake("001_a.sql"), fake("068_brand_new.sql")],
-      }),
+      }); },
     ).toThrow(/068_brand_new\.sql[\s\S]*ADD it to fixtureX[\s\S]*DECLARE it/);
   });
 
@@ -52,24 +51,22 @@ describe("P24 — migration-fixture parity (curated lists are DECLARED subsets o
   });
 
   it("FIRES on a STALE exclusion (names a migration absent from ALL_MIGRATIONS)", () => {
-    expect(() =>
-      assertExplicitSubsetOfAllMigrations({
+    expect(() => { assertExplicitSubsetOfAllMigrations({
         listName: "fixtureX",
         curatedList: [fake("001_a.sql")],
         exclusions: { "999_ghost.sql": "reason" },
         allMigrations: [fake("001_a.sql")],
-      }),
+      }); },
     ).toThrow(/stale[\s\S]*999_ghost\.sql/);
   });
 
   it("FIRES on a REDUNDANT exclusion (a migration both listed AND excluded)", () => {
-    expect(() =>
-      assertExplicitSubsetOfAllMigrations({
+    expect(() => { assertExplicitSubsetOfAllMigrations({
         listName: "fixtureX",
         curatedList: [fake("001_a.sql"), fake("002_b.sql")],
         exclusions: { "002_b.sql": "reason" },
         allMigrations: [fake("001_a.sql"), fake("002_b.sql")],
-      }),
+      }); },
     ).toThrow(/redundant[\s\S]*002_b\.sql/i);
   });
 });

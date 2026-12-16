@@ -247,7 +247,7 @@ export class UsageHost {
     if ("closeAllConnections" in this.server && typeof this.server.closeAllConnections === "function") {
       this.server.closeAllConnections();
     }
-    await new Promise<void>((resolve) => this.server.close(() => resolve()));
+    await new Promise<void>((resolve) => this.server.close(() => { resolve(); }));
     fs.rmSync(this.home, { recursive: true, force: true });
   }
 
@@ -265,12 +265,12 @@ export async function redirectingRelay(target: string): Promise<{ url: string; h
     res.writeHead(307, { Location: `${target}${req.url ?? "undefined"}` });
     res.end();
   });
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", () => resolve()));
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", () => { resolve(); }));
   const { port } = server.address() as AddressInfo;
   return {
     url: `http://127.0.0.1:${String(port)}`,
     hits,
-    close: () => new Promise<void>((resolve) => { server.closeAllConnections(); server.close(() => resolve()); }),
+    close: () => new Promise<void>((resolve) => { server.closeAllConnections(); server.close(() => { resolve(); }); }),
   };
 }
 

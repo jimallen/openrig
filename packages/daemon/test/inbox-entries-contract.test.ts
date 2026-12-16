@@ -16,7 +16,7 @@ function entry(id: string, time: string, destinationSession = "owner@rig"): Inbo
 }
 interface Fixture { entries: InboxEntries; close(): void; drop(): void; failPromotion(): void }
 const cases: [string, () => Fixture][] = [
-  ["memory", () => { const entries = new FakeInboxEntries(); return { entries, close: () => entries.close(), drop: () => entries.dropTable(), failPromotion: () => entries.failPromotion() }; }],
+  ["memory", () => { const entries = new FakeInboxEntries(); return { entries, close: () => { entries.close(); }, drop: () => { entries.dropTable(); }, failPromotion: () => { entries.failPromotion(); } }; }],
   ["sqlite", () => { const db = createFullTestDb(); migrate(db, [inboxEntriesSchema]); const bus = new EventBus(new SqliteRigEventLog(db));
     let allowPromotion = true;
     const entries = new SqliteInboxEntries(db, bus, composeQueueRepository(db, bus, { validateRig: () => allowPromotion }));

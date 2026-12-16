@@ -17,7 +17,7 @@ let server: net.Server | undefined;
 
 beforeEach(() => { dir = fs.mkdtempSync(path.join(os.tmpdir(), "ncs-")); });
 afterEach(async () => {
-  await new Promise<void>((resolve) => { if (server) server.close(() => resolve()); else resolve(); });
+  await new Promise<void>((resolve) => { if (server) server.close(() => { resolve(); }); else resolve(); });
   server = undefined;
   for (const name of fs.readdirSync(dir)) fs.unlinkSync(path.join(dir, name));
   fs.rmdirSync(dir);
@@ -70,10 +70,10 @@ describe("dialConnectorSocket close()", () => {
     await new Promise<void>((resolve) => { server!.listen(sock, resolve); });
     const socket = dialConnectorSocket(sock);
     socket.onError(() => undefined);
-    const closed: Promise<boolean> = new Promise((resolve) => { socket.onClose(() => resolve(true)); });
+    const closed: Promise<boolean> = new Promise((resolve) => { socket.onClose(() => { resolve(true); }); });
     await new Promise((resolve) => setTimeout(resolve, 100));   // connected
     socket.close();
-    const heard = await Promise.race([closed, new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 1000))]);
+    const heard = await Promise.race([closed, new Promise<boolean>((resolve) => setTimeout(() => { resolve(false); }, 1000))]);
     for (const peer of peers) peer.destroy();
     expect(heard).toBe(true);
   });

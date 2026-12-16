@@ -27,11 +27,11 @@ import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 function realFs(): EngineFsOps {
   return {
     readFile: (p) => fs.readFileSync(p, "utf-8"),
-    writeFile: (p, content) => fs.writeFileSync(p, content, "utf-8"),
+    writeFile: (p, content) => { fs.writeFileSync(p, content, "utf-8"); },
     exists: (p) => fs.existsSync(p),
     mkdirp: (p) => fs.mkdirSync(p, { recursive: true }),
-    copyFile: (src, dest) => fs.copyFileSync(src, dest),
-    deleteFile: (p) => fs.unlinkSync(p),
+    copyFile: (src, dest) => { fs.copyFileSync(src, dest); },
+    deleteFile: (p) => { fs.unlinkSync(p); },
   };
 }
 

@@ -81,9 +81,9 @@ export function firstStdout(seat: StubSeat, prompt: string, env: Record<string, 
   return new Promise((resolve) => {
     const started = Date.now();
     const child = spawn(process.execPath, [RELAY], { env: hookEnv(seat, env), stdio: ["pipe", "pipe", "ignore"] });
-    const exited: Promise<void> = new Promise((done) => child.on("close", () => done()));
-    child.stdout.once("data", (chunk: Buffer) => resolve({ ms: Date.now() - started, text: chunk.toString(), exited }));
-    child.on("close", () => resolve({ ms: Date.now() - started, text: "", exited }));
+    const exited: Promise<void> = new Promise((done) => child.on("close", () => { done(); }));
+    child.stdout.once("data", (chunk: Buffer) => { resolve({ ms: Date.now() - started, text: chunk.toString(), exited }); });
+    child.on("close", () => { resolve({ ms: Date.now() - started, text: "", exited }); });
     child.stdin.end(promptPayload(seat, prompt));
   });
 }

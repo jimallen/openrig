@@ -97,8 +97,7 @@ describe("workspaces-d8uw2 F501: QueueRepository enforces admitSteeredWake on ev
         steer: badSteerStr.steer,
       }),
     );
-    await expectQueueInvalidSteer(() =>
-      db.transaction(() => {
+    await expectQueueInvalidSteer(() => { db.transaction(() => {
         repo.createWithinTransaction({
           sourceSession: "lead@rig",
           destinationSession: "dev@rig",
@@ -107,7 +106,7 @@ describe("workspaces-d8uw2 F501: QueueRepository enforces admitSteeredWake on ev
           steer: true,
           nudge: false,
         });
-      })(),
+      })(); },
     );
     expect(countItems()).toBe(0);
   });
@@ -178,12 +177,10 @@ describe("workspaces-d8uw2 F501: QueueRepository enforces admitSteeredWake on ev
         nudge: false,
       }),
     );
-    await expectQueueInvalidSteer(() =>
-      repo.stageWakeIntent(source.qitemId, "worker@rig", "reviewer@rig", null, false, true),
+    await expectQueueInvalidSteer(() => { repo.stageWakeIntent(source.qitemId, "worker@rig", "reviewer@rig", null, false, true); },
     );
     const badSteerWake = JSON.parse('{"steer":"yes"}') as { steer: boolean };
-    await expectQueueInvalidSteer(() =>
-      repo.stageWakeIntent(source.qitemId, "worker@rig", "reviewer@rig", null, true, badSteerWake.steer),
+    await expectQueueInvalidSteer(() => { repo.stageWakeIntent(source.qitemId, "worker@rig", "reviewer@rig", null, true, badSteerWake.steer); },
     );
 
     // Source item stayed pending and zero successor rows were created.

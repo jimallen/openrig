@@ -1089,7 +1089,7 @@ requirements:
       const { value, done } = await Promise.race([
         reader.read(),
         new Promise<{ value: undefined; done: true }>((resolve) =>
-          setTimeout(() => resolve({ value: undefined, done: true }), Math.max(1, bound.deadline - Date.now()))
+          setTimeout(() => { resolve({ value: undefined, done: true }); }, Math.max(1, bound.deadline - Date.now()))
         ),
       ]);
       if (done && !value) {
@@ -1185,7 +1185,7 @@ requirements:
       const { value, done } = await Promise.race([
         reader.read(),
         new Promise<{ value: undefined; done: true }>((resolve) =>
-          setTimeout(() => resolve({ value: undefined, done: true }), Math.max(1, deadline - Date.now()))
+          setTimeout(() => { resolve({ value: undefined, done: true }); }, Math.max(1, deadline - Date.now()))
         ),
       ]);
       if (done && !value) break;
@@ -1299,7 +1299,7 @@ requirements:
         .filter((e) => e.isFile()).map((e) => path.relative(dir, path.join(e.parentPath, e.name))),
     };
     const cases: { name: string; arrange: () => void; request: Record<string, unknown> }[] = [
-      { name: "plan failure (unknown role)", arrange: () => writePkg(pkgDir, VALID_MANIFEST_YAML, { "skills/helper/SKILL.md": SKILL_CONTENT }), request: { roleName: "nonexistent" } },
+      { name: "plan failure (unknown role)", arrange: () => { writePkg(pkgDir, VALID_MANIFEST_YAML, { "skills/helper/SKILL.md": SKILL_CONTENT }); }, request: { roleName: "nonexistent" } },
       { name: "content conflict", arrange: () => {
         writePkg(pkgDir, VALID_MANIFEST_YAML, { "skills/helper/SKILL.md": SKILL_CONTENT });
         const conflictPath = path.join(targetDir, ".claude", "skills", "helper", "SKILL.md");

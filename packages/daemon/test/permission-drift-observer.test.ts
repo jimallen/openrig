@@ -61,7 +61,7 @@ describe("PermissionDriftObserver", () => {
     cache.warm();
     expect(cache.read()).toBeNull();
     resolve(["acceptEdits", "manual"]);
-    await vi.waitFor(() => expect(cache.read()).toEqual(["acceptEdits", "manual"]));
+    await vi.waitFor(() => { expect(cache.read()).toEqual(["acceptEdits", "manual"]); });
   });
 
   it("refreshes harness vocabulary asynchronously after its cache expires", async () => {
@@ -70,12 +70,12 @@ describe("PermissionDriftObserver", () => {
     const load = vi.fn(() => Promise.resolve(modes));
     const cache = new ClaudePermissionModeCache(load, 10, () => now);
     cache.warm();
-    await vi.waitFor(() => expect(cache.read()).toEqual(["acceptEdits", "manual"]));
+    await vi.waitFor(() => { expect(cache.read()).toEqual(["acceptEdits", "manual"]); });
 
     modes = ["acceptEdits", "manual", "futureMode"];
     now = 12;
     expect(cache.read()).toEqual(["acceptEdits", "manual"]);
-    await vi.waitFor(() => expect(cache.read()).toEqual(["acceptEdits", "manual", "futureMode"]));
+    await vi.waitFor(() => { expect(cache.read()).toEqual(["acceptEdits", "manual", "futureMode"]); });
     expect(load).toHaveBeenCalledTimes(2);
   });
 

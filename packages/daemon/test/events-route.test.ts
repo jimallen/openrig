@@ -40,7 +40,7 @@ function readOrTimeout(reader: ReadableStreamDefaultReader<Uint8Array>, untilMs:
   return Promise.race([
     reader.read(),
     new Promise<{ done: true }>((resolve) =>
-      setTimeout(() => resolve({ done: true }), Math.max(1, untilMs - Date.now()))
+      setTimeout(() => { resolve({ done: true }); }, Math.max(1, untilMs - Date.now()))
     ),
   ]);
 }
@@ -189,8 +189,7 @@ describe("SSE events route", () => {
       ],
     });
     let seq = 0;
-    const report = (rung: "lifecycle-hooks" | "window-sampling", sourceId: string, activity: "working" | "idle-at-prompt") =>
-      svc.reportEvidence({ ...seat, rung, sourceId, seq: ++seq, observedAt: new Date(clock.now).toISOString(), activity });
+    const report = (rung: "lifecycle-hooks" | "window-sampling", sourceId: string, activity: "working" | "idle-at-prompt") => { svc.reportEvidence({ ...seat, rung, sourceId, seq: ++seq, observedAt: new Date(clock.now).toISOString(), activity }); };
     const res = await app.request("/api/events?since=latest");
     setTimeout(() => {
       // the hook said working once and then fell silent while the sampler keeps seeing the prompt: past the contradiction
@@ -260,7 +259,7 @@ describe("SSE events route", () => {
     const res = await app.request(`/api/events?rigId=${rig.id}`);
     expect(eventBus.subscriberCount).toBe(countBefore + 1);
     await res.body?.cancel();
-    await vi.waitFor(() => expect(eventBus.subscriberCount).toBe(countBefore), { timeout: 1000 });
+    await vi.waitFor(() => { expect(eventBus.subscriberCount).toBe(countBefore); }, { timeout: 1000 });
   });
 
   it("client disconnect -> subscriber cleaned up (subscriberCount drops)", async () => {

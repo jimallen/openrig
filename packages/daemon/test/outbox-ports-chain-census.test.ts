@@ -45,19 +45,19 @@ function world() {
 describe("assertSqliteOutboxPortsShare: the bundle's halves write on the connection of the class that holds them", () => {
   it("accepts a bundle built over the class's own database", () => {
     const w = world();
-    expect(() => assertSqliteOutboxPortsShare(w.db, testOutboxPorts(w.db), "Owner")).not.toThrow();
+    expect(() => { assertSqliteOutboxPortsShare(w.db, testOutboxPorts(w.db), "Owner"); }).not.toThrow();
   });
 
   it("refuses a bundle whose outbox is on another connection, naming the owner", () => {
     const w = world();
     const ports: OutboxPorts = { outbox: new OutboxHandler(w.other), seatMessages: new MessageStore(w.db), seatDirectory: testOutboxPorts(w.db).seatDirectory };
-    expect(() => assertSqliteOutboxPortsShare(w.db, ports, "Owner")).toThrow(/Owner requires outboxPorts bound to the SAME database connection/);
+    expect(() => { assertSqliteOutboxPortsShare(w.db, ports, "Owner"); }).toThrow(/Owner requires outboxPorts bound to the SAME database connection/);
   });
 
   it("refuses a bundle whose seat-message lane is on another connection", () => {
     const w = world();
     const ports: OutboxPorts = { outbox: new OutboxHandler(w.db), seatMessages: new MessageStore(w.other), seatDirectory: testOutboxPorts(w.db).seatDirectory };
-    expect(() => assertSqliteOutboxPortsShare(w.db, ports, "Owner")).toThrow(/SAME database connection/);
+    expect(() => { assertSqliteOutboxPortsShare(w.db, ports, "Owner"); }).toThrow(/SAME database connection/);
   });
 });
 

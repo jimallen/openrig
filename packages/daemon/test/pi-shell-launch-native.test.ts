@@ -26,7 +26,7 @@ const quote = (s: string) => "'" + s.replace(/'/g, "'\"'\"'") + "'";
 describe.skipIf(!findHc() || !fs.existsSync("/bin/bash"))("Pi launch through an hc terminal's tty", () => {
   let scratch: HcScratch;
   beforeAll(() => { scratch = startHcScratch(); }, 60_000);
-  afterAll(() => scratch?.cleanup());
+  afterAll(() => { scratch?.cleanup(); });
 
   it.each([...["fresh", "fork", "resume", "short-long-tmpdir", "fresh-long-tmpdir", "fork-long-tmpdir", "resume-long-tmpdir"].flatMap(mode => [
     { mode, canonical: true }, { mode, canonical: false },
@@ -88,7 +88,7 @@ setInterval(() => {}, 1000);
       expect(Buffer.byteLength(expected)).toBeLessThan(1024);
     } else expect(Buffer.byteLength(expected)).toBeGreaterThan(7000);
     const fsOps = { readFile: (p: string) => fs.readFileSync(p, "utf8"),
-      writeFile: (p: string, c: string) => fs.writeFileSync(p, c),
+      writeFile: (p: string, c: string) => { fs.writeFileSync(p, c); },
       exists: fs.existsSync, mkdirp: (p: string) => { fs.mkdirSync(p, { recursive: true }); } };
     try {
       if (routeServer) {
@@ -189,7 +189,7 @@ setInterval(() => {}, 1000);
     } finally {
       vi.unstubAllEnvs();
       await new HcAdapter(scratch.client()).killSession(session);
-      if (routeServer?.listening) await new Promise<void>(resolve => routeServer.close(() => resolve()));
+      if (routeServer?.listening) await new Promise<void>(resolve => routeServer.close(() => { resolve(); }));
       fs.rmSync(temp, { recursive: true, force: true });
     }
   }, 60_000);

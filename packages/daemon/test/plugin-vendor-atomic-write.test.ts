@@ -12,7 +12,7 @@ vi.mock("node:fs", async (importOriginal) => {
   const real = await importOriginal<typeof import("node:fs")>();
   /** When armed: write the first 5 bytes, then fail the way a full disk does. */
   const writeFileSync: typeof real.writeFileSync = (file, data, options) => {
-    if (!failing.armed) return real.writeFileSync(file, data, options);
+    if (!failing.armed) { real.writeFileSync(file, data, options); return; }
     const partial = (typeof data === "string" ? data : Buffer.from(data.buffer, data.byteOffset, data.byteLength).toString("utf8")).slice(0, 5);
     if (typeof file === "number") real.writeSync(file, partial);
     else real.writeFileSync(file, partial);
@@ -42,7 +42,7 @@ describe("o9o.17 (verify-sec review): the vendor adapter replaces a managed file
     const target = nodePath.join(d, "claude.json");
     fs.writeFileSync(target, "the old, complete manifest\n");
     failing.armed = true;
-    expect(() => nodePluginVendorFs().writeFile(target, "the new, complete manifest\n")).toThrow(/ENOSPC/);
+    expect(() => { nodePluginVendorFs().writeFile(target, "the new, complete manifest\n"); }).toThrow(/ENOSPC/);
     failing.armed = false;
     expect(fs.readFileSync(target, "utf-8")).toBe("the old, complete manifest\n");
     expect(fs.readdirSync(d)).toEqual(["claude.json"]);
@@ -51,7 +51,7 @@ describe("o9o.17 (verify-sec review): the vendor adapter replaces a managed file
   it("a new file whose write fails is not created, and no temp is left", () => {
     const d = dir();
     failing.armed = true;
-    expect(() => nodePluginVendorFs().writeFile(nodePath.join(d, "guard.cjs"), "// guard\n")).toThrow(/ENOSPC/);
+    expect(() => { nodePluginVendorFs().writeFile(nodePath.join(d, "guard.cjs"), "// guard\n"); }).toThrow(/ENOSPC/);
     failing.armed = false;
     expect(fs.readdirSync(d)).toEqual([]);
   });

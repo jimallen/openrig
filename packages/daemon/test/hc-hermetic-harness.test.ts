@@ -147,8 +147,8 @@ describe("hc scratch tripwire: the run's registry (unit)", () => {
   it("registering without a registry is a no-op (a bare vitest of one file has no global setup)", () => {
     const base = fresh("tripwire-base-");
     mkdirSync(join(base, "hcs-abc123"));
-    expect(() => registerHcScratchRoot(join(base, "hcs-abc123"), "x", {})).not.toThrow();
-    expect(() => registerHcScratchRoot(join(base, "hcs-abc123"), "x", { [HC_SCRATCH_REGISTRY_ENV]: join(base, "no-such-registry") })).not.toThrow();
+    expect(() => { registerHcScratchRoot(join(base, "hcs-abc123"), "x", {}); }).not.toThrow();
+    expect(() => { registerHcScratchRoot(join(base, "hcs-abc123"), "x", { [HC_SCRATCH_REGISTRY_ENV]: join(base, "no-such-registry") }); }).not.toThrow();
     expect(readdirSync(base)).toEqual(["hcs-abc123"]);
   });
 
@@ -203,7 +203,7 @@ describe("hc scratch tripwire: the run's registry (unit)", () => {
     process.env["OPENRIG_TEST_HC_SCRATCH_REGISTRY"] = registry;
     process.env["OPENRIG_TEST_HC_SCRATCH_REGISTRY_OWNER"] = String(process.pid + 1);
     try {
-      expect(() => globalTeardown()).not.toThrow();
+      expect(() => { globalTeardown(); }).not.toThrow();
       expect(existsSync(registry), "the owner's registry survived").toBe(true);
       expect(existsSync(root)).toBe(true);
       expect(process.env["OPENRIG_TEST_HC_SCRATCH_REGISTRY"]).toBe(registry);

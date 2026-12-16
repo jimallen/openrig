@@ -55,7 +55,7 @@ function fakeAttach(paint: string | string[] | null, options: { detach?: HcAttac
       const chunks = paint === null ? [] : typeof paint === "string" ? [paint] : paint;
       // workspaces-jd09: `openMs` is a slow attach handshake (the paint cannot come before it ends); `paintDelayMs` is how long after the open
       // the first frame comes; `framesDuringOpen` lets the frames come while the handshake is still going, as when the paint shares its chunk.
-      const schedule = () => chunks.forEach((chunk, i) => setTimeout(() => handlers.onData(Buffer.from(chunk, "latin1")), (options.paintDelayMs ?? 0) + i * 12));
+      const schedule = () => { chunks.forEach((chunk, i) => setTimeout(() => { handlers.onData(Buffer.from(chunk, "latin1")); }, (options.paintDelayMs ?? 0) + i * 12)); };
       if (options.framesDuringOpen) schedule();
       if (options.openMs) await new Promise((resolve) => setTimeout(resolve, options.openMs));
       if (!options.framesDuringOpen) schedule();
@@ -63,7 +63,7 @@ function fakeAttach(paint: string | string[] | null, options: { detach?: HcAttac
       if (options.streamEveryMs) {
         const timer = setInterval(() => { if (seen.written.length > 0) clearInterval(timer); else handlers.onData(Buffer.from(".")); }, options.streamEveryMs);
       }
-      if (options.endAfterPaint) setTimeout(() => handlers.onEnd(options.endAfterPaint!), 0);
+      if (options.endAfterPaint) setTimeout(() => { handlers.onEnd(options.endAfterPaint!); }, 0);
       return {
         terminal: terminal(), observe: false,
         write: (data) => { seen.events.push("write"); seen.written.push(typeof data === "string" ? Buffer.from(data) : data); },
