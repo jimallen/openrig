@@ -4,7 +4,7 @@ import { createDb } from "../src/db/connection.js";
 import { SqliteQueueItems } from "../src/adapters/sqlite-queue-items.js";
 
 const opened: ReturnType<typeof createDb>[] = [];
-afterEach(() => opened.splice(0).forEach(db => db.close()));
+afterEach(() => { opened.splice(0).forEach(db => db.close()); });
 function fixture() {
   const db = createDb(); opened.push(db);
   db.exec(`CREATE TABLE queue_items (qitem_id TEXT, source_session TEXT, destination_session TEXT, state TEXT, priority TEXT,

@@ -127,7 +127,7 @@ describe("agent image source_cwd — snapshot capturer captures cwd", () => {
     expect(captured.imagePath).toBe(join(userRoot, "fork-capture"));
     library.pinPending(captured.installReceipt);
     library.commitPending(captured.installReceipt);
-    expect(() => library.discardPending(captured.installReceipt)).toThrow();
+    expect(() => { library.discardPending(captured.installReceipt); }).toThrow();
     expect(existsSync(join(userRoot, "fork-capture", "manifest.yaml"))).toBe(true);
     expect(existsSync(join(userRoot, "fork-capture", ".pinned"))).toBe(true);
     db.close();

@@ -376,7 +376,7 @@ describe("agent-images fork composer route (OPR.0.4.3.05)", () => {
         expect(commitPending).toHaveBeenCalledTimes(1);
         expect(commitPending).toHaveBeenCalledWith(receipt!.installReceipt);
         // Once committed, the pending receipt is revoked and cannot discard the retained image.
-        expect(() => lib.discardPending(receipt!.installReceipt)).toThrow();
+        expect(() => { lib.discardPending(receipt!.installReceipt); }).toThrow();
         expect(existsSync(join(libRoot, "committed-retain", "manifest.yaml"))).toBe(true);
       });
 

@@ -12,7 +12,7 @@ vi.mock("node:fs", async (original) => {
   const actual = await original<typeof import("node:fs") & { default: typeof import("node:fs") }>();
   const writeFileSync = (...args: Parameters<typeof fs.writeFileSync>) => {
     if (observed.active && typeof args[0] === "number") observed.stagingMode = actual.fstatSync(args[0]).mode & 0o777;
-    return actual.writeFileSync(...args);
+    actual.writeFileSync(...args);
   };
   // The mode each file is created with (openSync's third argument), recorded while a row observes.
   const openSync = (...args: Parameters<typeof fs.openSync>) => {

@@ -38,7 +38,7 @@ describe("agent-images routes (PL-016)", () => {
     });
     capturer = { capture: vi.fn<SnapshotCapturer["capture"]>() };
   });
-  afterEach(() => rmSync(tmp, { recursive: true, force: true }));
+  afterEach(() => { rmSync(tmp, { recursive: true, force: true }); });
 
   function buildApp() {
     const app: Hono<{ Variables: { agentImageLibrary: AgentImageLibraryService; snapshotCapturer: SnapshotCapturer } }> = new Hono();

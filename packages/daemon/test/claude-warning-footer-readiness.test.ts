@@ -454,7 +454,7 @@ describe("first guarded Claude send with retained warning-shaped composer", () =
     const f = setup(content, "SessionStart", 16_000, false, () => {
       if (first) {
         first = false;
-        return new Promise((resolve) => setTimeout(() => resolve(content), 35));
+        return new Promise((resolve) => setTimeout(() => { resolve(content); }, 35));
       }
       return Promise.resolve(content);
     });

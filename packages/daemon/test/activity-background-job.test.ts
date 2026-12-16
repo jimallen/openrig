@@ -297,11 +297,10 @@ function arbitratedHarness(initialPane: string) {
     rungs: [{ rung: "lifecycle-hooks", lifecycleCoverage: "full", initialTrust: "authoritative" }],
   });
   let seq = 0;
-  const report = (activity: ActivityValue, needsInput?: { count: number; reason: string | null }) =>
-    seatActivity.reportEvidence({
+  const report = (activity: ActivityValue, needsInput?: { count: number; reason: string | null }) => { seatActivity.reportEvidence({
       seatNodeId: mintNodeId(SEAT), sessionName: SESSION, rung: "lifecycle-hooks", sourceId: "claude-code:hooks",
       seq: ++seq, observedAt: new Date(state.clock).toISOString(), activity, ...(needsInput ? { needsInput } : {}),
-    });
+    }); };
   const structural = new SeatStructuralActivityService({ capturePaneContent: () => Promise.resolve(state.pane) }, () => new Date(state.clock));
   const entry = stubOf<NodeInventoryEntry>({ rigId: mintRigId("r"), rigName: "rig", logicalId: mintLogicalId("dev.impl"), canonicalSessionName: mintSessionName(SESSION), runtime: "claude-code", attachmentType: "tmux", nodeKind: "agent", sessionStatus: "running", startupStatus: "ready", lifecycleState: "running" });
   // Both enrichers exactly as the routes compose them.

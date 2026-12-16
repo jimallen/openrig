@@ -26,7 +26,7 @@ import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 const SEAT = "dev.impl";
 const NOTE = "Newer snapshot snap-bad-new could not be read (saved data is not JSON) and was passed over; repair or remove it.";
 let h: RestoreHarness;
-afterEach(() => h.cleanup());
+afterEach(() => { h.cleanup(); });
 
 const exists = (p: string) => fs.existsSync(p);
 const setCol = (nodeId: string, col: string, value: string) => h.db.prepare(`UPDATE node_startup_context SET ${col} = ? WHERE node_id = ?`).run(value, nodeId);

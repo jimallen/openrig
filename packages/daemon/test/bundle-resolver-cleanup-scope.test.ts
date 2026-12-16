@@ -18,7 +18,7 @@ describe("a bundle resolver's cleanup deletes only an extraction directory it ma
     ["the pod resolver", () => new PodBundleSourceResolver({ host: fixedHostEnvironment(), ...resolverIo })],
   ])("%s refuses a directory it did not make, and leaves it as it was", (_name, make) => {
     const dir = foreign();
-    expect(() => make().cleanup(dir)).toThrow(/did not make it/);
+    expect(() => { make().cleanup(dir); }).toThrow(/did not make it/);
     expect(existsSync(join(dir, "keep"))).toBe(true);
   });
 });

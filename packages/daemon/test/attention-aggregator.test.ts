@@ -155,7 +155,7 @@ describe("aggregateAttention — fan-out + per-host honesty (FR-1/R15-2)", () =>
         timeoutMs: 20,
         fetchImpl: ((_u: string | URL | Request, init?: RequestInit) =>
           new Promise<Response>((_r, reject) => {
-            init?.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
+            init?.signal?.addEventListener("abort", () => { reject(new DOMException("aborted", "AbortError")); });
           })),
       }),
     );

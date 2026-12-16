@@ -299,7 +299,7 @@ describe("a stored rotation process tolerates one second for the same pid", () =
   const prove = (stored: { pid: number; startedAt: string }) => verifyClaudePaneProcess({
     target: "%1", tmux, listProcesses: () => Promise.resolve(rows()), expectedToken: T2, rotation: { token: T1, process: { pid: stored.pid, startedAt: processStart(stored.startedAt) } },
   });
-  afterEach(() => installProcessStartClock(null));
+  afterEach(() => { installProcessStartClock(null); });
 
   it.each([[4], [6]])("accepts the live process one second from the stored start (stored at :0%i)", async (stored) => {
     installProcessStartClock(clockless);

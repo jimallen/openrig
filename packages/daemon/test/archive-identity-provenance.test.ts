@@ -16,7 +16,7 @@ import { parseInstant } from "../src/domain/time-values.js";
 const OLD = parseInstant("2026-01-01T00:00:00.000Z");
 const NOW = parseInstant("2026-09-11T00:00:00.000Z");
 const databases: ReturnType<typeof createDb>[] = [];
-afterEach(() => databases.splice(0).forEach((db) => db.close()));
+afterEach(() => { databases.splice(0).forEach((db) => db.close()); });
 function database(previous = false) {
   const db = createDb();
   databases.push(db);

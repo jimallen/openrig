@@ -59,7 +59,7 @@ describe("ActiveLensStore (Workflows in Spec Library v0)", () => {
 
   it("clear is a no-op when no file exists", () => {
     const store = new ActiveLensStore({ filePath, files: nodeActiveLensFiles });
-    expect(() => store.clear()).not.toThrow();
+    expect(() => { store.clear(); }).not.toThrow();
   });
 
   it("returns null for malformed JSON", () => {

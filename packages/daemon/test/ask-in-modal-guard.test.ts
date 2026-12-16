@@ -253,7 +253,7 @@ describe("lastTurnFromTranscript: the final text of the last turn", () => {
 // ---- the hook as Claude Code runs it ------------------------------------------------------------------------------------------------
 describe("the hook process: JSON on stdin, a decision on stdout, exit 0", () => {
   const dir = mkdtempSync(join(tmpdir(), "aim-guard-"));
-  afterAll(() => rmSync(dir, { recursive: true, force: true }));
+  afterAll(() => { rmSync(dir, { recursive: true, force: true }); });
   const run = (stdin: string) => spawnSync(process.execPath, [SCRIPT], { input: stdin, encoding: "utf8", timeout: 10_000 });
 
   it("asks to continue: prints one hookSpecificOutput object with the Stop event and the context", () => {

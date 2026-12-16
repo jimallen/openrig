@@ -21,7 +21,7 @@ vi.mock("node:fs", async (importOriginal) => {
       fs.writeFileSync(args[0], "partial");
       throw Object.assign(new Error("fixture disk full"), { code: "ENOSPC" });
     }
-    return fs.writeFileSync(...args);
+    fs.writeFileSync(...args);
   } };
 });
 let root: string | undefined;

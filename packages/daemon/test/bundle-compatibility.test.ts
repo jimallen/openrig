@@ -4,7 +4,7 @@ import { checkBundleCompatibility, compareVersions } from "../src/domain/bundle/
 
 describe("compareVersions", () => {
   it.each([["1.2.3", "1.2.3", 0], ["1.2.3", "1.2.4", -1], ["1.10.0", "1.9.9", 1], ["1.2", "1.2.0", 0], ["0.5.0", "0.10.0", -1]] as const)(
-    "%s vs %s is %d", (a, b, want) => expect(compareVersions(a, b)).toBe(want));
+    "%s vs %s is %d", (a, b, want) => { expect(compareVersions(a, b)).toBe(want); });
   it("a non-numeric version is below every real minimum, so an unknown daemon is refused rather than waved through", () => {
     expect(compareVersions("unknown", "0.1.0")).toBe(-1);
   });

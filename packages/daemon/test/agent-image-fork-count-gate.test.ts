@@ -150,7 +150,7 @@ function makeLibrary(rootNames: readonly string[] = ["user"]): { library: AgentI
   }
   const library = new AgentImageLibraryService({ shelf: nodeImageShelf, roots: roots.map((path) => ({ path, sourceType: "user_file" as const })) });
   library.scan();
-  return { library, roots, cleanup: () => rmSync(tmp, { recursive: true, force: true }) };
+  return { library, roots, cleanup: () => { rmSync(tmp, { recursive: true, force: true }); } };
 }
 
 describe("agent_image fork_count gating on launch outcome", () => {

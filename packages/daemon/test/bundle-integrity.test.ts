@@ -11,7 +11,7 @@ function realFsOps(): IntegrityFsOps {
   return {
     readFile: (p) => fs.readFileSync(p, "utf-8"),
     readFileBuffer: (p) => fs.readFileSync(p),
-    writeFile: (p, c) => fs.writeFileSync(p, c, "utf-8"),
+    writeFile: (p, c) => { fs.writeFileSync(p, c, "utf-8"); },
     exists: (p) => fs.existsSync(p),
     walkFiles: (dir) => {
       const results: string[] = [];

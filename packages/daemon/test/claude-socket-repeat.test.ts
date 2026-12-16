@@ -111,7 +111,7 @@ describe("a Claude seat that holds a socket line through one long tool call or a
     expect(result.ok).toBe(true);
   };
   /** Claude takes the queued line: the relay's hook records it, as the gate does for a line that landed. */
-  const gateRecords = () => new HookSeenStore(seatGateRoot(home)).markReceived(SEAT, { id: ID, nonce: store.nonceOf(ID)! });
+  const gateRecords = () => { new HookSeenStore(seatGateRoot(home)).markReceived(SEAT, { id: ID, nonce: store.nonceOf(ID)! }); };
   /** The pump's own clock, a pass every 15 s (its pause recheck) for `ms`. */
   const run = async (ms: number) => { for (const end = now + ms; now < end;) { now += 15_000; await pump.tick(); } };
   const health = () => new SeatMessagingHealthSource(store, ports, () => new Date(wall0 + (now - T0))).coverage().flatMap((row) => ("reason" in row ? [row.reason] : []));

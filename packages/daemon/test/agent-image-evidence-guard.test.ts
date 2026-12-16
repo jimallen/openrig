@@ -63,7 +63,7 @@ describe("evaluateProtection (PL-016 Item 6)", () => {
     specRoot = join(tmp, "specs");
     mkdirSync(specRoot, { recursive: true });
   });
-  afterEach(() => rmSync(tmp, { recursive: true, force: true }));
+  afterEach(() => { rmSync(tmp, { recursive: true, force: true }); });
 
   it("protects pinned images", () => {
     const result = evaluateProtection({ specLibrary: nodeSpecLibrary,

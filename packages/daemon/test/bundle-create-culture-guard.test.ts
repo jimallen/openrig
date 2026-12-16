@@ -59,7 +59,7 @@ describe("bundle create: the culture file is read through the culture-file guard
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ specPath: path.join(tmpDir, "rig.yaml"), bundleName: "cg", bundleVersion: "0.1.0", outputPath: path.join(tmpDir, "cg.rigbundle") }),
   });
-  const noArtifact = () => expect(fs.existsSync(path.join(tmpDir, "cg.rigbundle"))).toBe(false);
+  const noArtifact = () => { expect(fs.existsSync(path.join(tmpDir, "cg.rigbundle"))).toBe(false); };
 
   it("CONTROL: a regular single-link culture file is bundled (201, artifact written)", async () => {
     fs.writeFileSync(path.join(tmpDir, "culture.md"), `# culture\n${MARKER}\n`);

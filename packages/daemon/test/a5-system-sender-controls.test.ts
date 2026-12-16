@@ -79,7 +79,7 @@ describe("queue nudge envelope (queue-repository: wrapNudgeEnvelope, both constr
     const h = harness();
     try {
       await h.repo.create({ sourceSession: "lead\u0003@rig", destinationSession: "dev\u001b@rig", body: "work" });
-      await vi.waitFor(() => expect(h.calls).toHaveLength(1));
+      await vi.waitFor(() => { expect(h.calls).toHaveLength(1); });
       const head = header(h.calls[0]!.text);
       expect(head).toContain("From: lead@rig");
       expect(head).toContain("To: dev@rig");

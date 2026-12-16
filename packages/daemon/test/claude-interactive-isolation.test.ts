@@ -18,7 +18,7 @@ async function until(f:()=>boolean){const bound = waitBound(240 * 25); for (let 
 let scratch:HcScratch;
 describe.skipIf(!findHc() || !fs.existsSync('/bin/bash'))('classic Claude pane-shell isolation (hc seat)',()=>{
 beforeAll(()=>{scratch=startHcScratch();},60000);
-afterAll(()=>scratch?.cleanup());
+afterAll(()=> { scratch?.cleanup(); });
 it.each(['return','exit','errexit'])('keeps pane environment, lifetime and history after sourced %s',async(kind)=>{
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'claude-isolation-'));const status=path.join(root,'status');const before=path.join(root,'before');const after=path.join(root,'after');const history=path.join(root,'history');const unreachable=path.join(root,'unreachable');
  const env={HOME:root,TMPDIR:root};

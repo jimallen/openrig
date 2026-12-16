@@ -35,7 +35,7 @@ async function until(predicate: () => boolean) {
 describe.skipIf(!findHc() || !fs.existsSync("/bin/bash"))("classic Claude interactive launch", () => {
   let scratch: HcScratch;
   beforeAll(() => { scratch = startHcScratch(); }, 60_000);
-  afterAll(() => scratch?.cleanup());
+  afterAll(() => { scratch?.cleanup(); });
 
   it("checks assignment, subshell/export and sourced-file alias/function effects", async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "claude-shell-forms-"));

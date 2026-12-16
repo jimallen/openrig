@@ -82,7 +82,7 @@ describe("attention total: a declared needs-input rung is not an observed clear"
   function evidence(e: Omit<ActivityEvidence, "seatNodeId" | "sessionName" | "seq" | "observedAt">) {
     svc.reportEvidence({ seatNodeId: mintNodeId(nodeId), sessionName: SESSION, seq: ++seq, observedAt: new Date().toISOString(), ...e });
   }
-  const sample = (activity: "working" | "idle-at-prompt") => evidence({ rung: "window-sampling", sourceId: "tmux:window-activity", activity });
+  const sample = (activity: "working" | "idle-at-prompt") => { evidence({ rung: "window-sampling", sourceId: "tmux:window-activity", activity }); };
   const stillWindow = (seconds: number) => { for (let i = 0; i < seconds; i++) { advance(1_000); sample("idle-at-prompt"); } };
 
   function observe() {

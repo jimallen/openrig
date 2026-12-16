@@ -53,7 +53,7 @@ function walk(root: string): string[] {
 }
 const fsOps = {
   readFile: (p: string) => fs.readFileSync(p, "utf8"),
-  writeFile: (p: string, text: string) => fs.writeFileSync(p, text),
+  writeFile: (p: string, text: string) => { fs.writeFileSync(p, text); },
   exists: fs.existsSync,
   mkdirp: (p: string) => { fs.mkdirSync(p, { recursive: true }); },
   copyFile: fs.copyFileSync,
