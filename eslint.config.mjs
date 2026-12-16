@@ -536,6 +536,15 @@ export const NO_NON_NULL_ASSERTION_FILES = [
   "packages/daemon/src/domain/health/human-inbox-waiting-health.ts",
   "packages/daemon/src/domain/host-readiness.ts",
   "packages/daemon/src/domain/hosts/hosts-registry-writer.ts",
+  // cohort 4/5 slice 6/6 (workspaces-oi4t.23.109)
+  "packages/daemon/src/domain/idle-seat-alert.ts",
+  "packages/daemon/src/domain/inbox-decisions.ts",
+  "packages/daemon/src/domain/kernel-boot.ts",
+  "packages/daemon/src/domain/launch-failure-classification.ts",
+  "packages/daemon/src/domain/mission-control/mission-control-read-layer.ts",
+  "packages/daemon/src/domain/model-error-loop-state.ts",
+  "packages/daemon/src/domain/native-inbox-settlement.ts",
+  "packages/daemon/src/domain/network/remote-write-policy.ts",
 ];
 
 export default defineConfig(

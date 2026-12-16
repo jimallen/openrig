@@ -107,8 +107,7 @@ export function idleSpellStart(newestFirst: readonly (AgentActivity | null | und
   const latest = pickLatestByOrdering(rows);
   if (!latest || latest.kind !== "idle") return null;
   let start = latest.at;
-  for (let i = rows.indexOf(latest) + 1; i < rows.length; i += 1) {
-    const row = rows[i]!;
+  for (const row of rows.slice(rows.indexOf(latest) + 1)) {
     if (row.kind !== "idle") break;
     start = Math.min(start, row.at);
   }

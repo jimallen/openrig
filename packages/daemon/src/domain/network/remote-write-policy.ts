@@ -35,7 +35,10 @@ export interface PeerAddressRules {
 function plainAddress(address: string): string {
   const lowered = address.trim().toLowerCase();
   const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(lowered);
-  return mapped ? mapped[1]! : lowered;
+  if (!mapped) return lowered;
+  const ipv4 = mapped[1];
+  if (ipv4 === undefined) throw new Error(`plainAddress: missing IPv4 capture for ${lowered}`);
+  return ipv4;
 }
 
 /** The peer of a connection a listener carried (null: none did, an in-process call). Fails closed: anything unreadable is outside. */

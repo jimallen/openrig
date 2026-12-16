@@ -36,7 +36,12 @@ export function decideInboxAbsorption(facts: { inboxId: string; receiverSession:
   const { inboxId, receiverSession, entry } = facts;
   if (!entry) return { kind: "refuse", code: "inbox_not_found", message: `inbox ${inboxId} not found` };
   if (entry.destinationSession !== receiverSession) return { kind: "refuse", code: "absorb_destination_mismatch", message: `inbox ${inboxId} is destined for ${entry.destinationSession}, not ${receiverSession}` };
-  if (entry.state === "absorbed") return { kind: "already_absorbed", entry, qitemId: entry.absorbedQitemId! };
+  if (entry.state === "absorbed") {
+    if (entry.absorbedQitemId === null) {
+      throw new Error(`inbox ${inboxId} is absorbed without absorbedQitemId`);
+    }
+    return { kind: "already_absorbed", entry, qitemId: entry.absorbedQitemId };
+  }
   if (entry.state === "denied") return { kind: "refuse", code: "inbox_already_denied", message: `inbox ${inboxId} was denied; cannot absorb` };
   const priority = entry.urgency === "critical" ? "critical" : entry.urgency === "urgent" ? "urgent" : "routine";
   return {
