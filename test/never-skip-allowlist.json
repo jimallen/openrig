@@ -60,6 +60,12 @@
   "when": "!hasHostRuntime (process.platform === \"linux\" && existsSync(`/run/user/${uid}`))"
  },
  {
+  "file": "packages/cli/test/etuei-daemon-start-refusal-real-link.test.ts",
+  "kind": "skipIf",
+  "task": "etuei: daemon start with the host runtime dir behind a link (needs Linux /run/user/<uid>)",
+  "when": "!hasHostRuntime (process.platform === \"linux\" && existsSync(`/run/user/${uid}`))"
+ },
+ {
   "file": "packages/cli/test/file-transfer.test.ts",
   "kind": "skipIf",
   "task": "native local file copies disclose the transferred byte count",
@@ -376,6 +382,12 @@
   "kind": "skipIf",
   "task": "the combined reviews' findings, on a real daemon (security and reconcile)",
   "when": "!HC"
+ },
+ {
+  "file": "packages/daemon/test/etuei-start-core-real-link.test.ts",
+  "kind": "skipIf",
+  "task": "etuei: core start with the host runtime dir behind a link (needs Linux /run/user/<uid>)",
+  "when": "!hasHostRuntime (process.platform === \"linux\" && existsSync(`/run/user/${uid}`))"
  },
  {
   "file": "packages/daemon/test/exact-session-probe.test.ts",
