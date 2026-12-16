@@ -60,6 +60,10 @@ describe("HarnessTax 2D — domain StopReason classifier (domain/model-error-loo
     expect(classifyPiAssistantMessage({ stopReason: "unknown_future_reason" })).toBe("non_terminal");
   });
 
+  it("does not accept raw provider stopReason 'max_tokens' as normalized 'incomplete' (workspaces-39r49 L291)", () => {
+    expect(classifyPiAssistantMessage({ stopReason: "max_tokens", content: [{ type: "text", text: "partial" }] })).toBe("non_terminal");
+  });
+
   it("never triggers transport recovery for provider policy refusals", () => {
     expect(isProviderPolicyRefusal("content_filter")).toBe(true);
     expect(transportRecoveryFor("content_filter: 400 Bad Request", true)).toBeNull();
