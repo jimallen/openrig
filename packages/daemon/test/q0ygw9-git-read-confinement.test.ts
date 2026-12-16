@@ -1,12 +1,12 @@
 // workspaces-q0ygw.9a: the invariant "a git read runs no program and reads no byte outside the workspace root", pinned on every
 // shape verify-sec measured against Phase 1's git-backed ws.gitRead (F1-F6, R6-R17, T1-T7), on the real adapter.
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
-import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, symlinkSync, unlinkSync, writeFileSync, type Stats } from "node:fs";
+import fs, { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, symlinkSync, unlinkSync, writeFileSync, type Stats } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { buildSync } from "esbuild";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { runConfinedGitRead } from "../src/adapters/confined-repository-files.js";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { ConfinedRepositoryFiles, runConfinedGitRead } from "../src/adapters/confined-repository-files.js";
 import { makeOwnedTemp, removeOwnedTemp } from "../src/adapters/owned-temp.js";
 import { GitReadError } from "../src/domain/code-mode-exec/git-read/git-objects.js";
 import { makeFixtureRepo, type FixtureRepo } from "./helpers/git-read-fixture.js";
@@ -166,6 +166,61 @@ describe("q0ygw.9a confinement: static layouts (R6, R7, R8, R12, R13, R14, R15, 
     const result = read(layout.workspace.root, ["branch"]);
     expect(result.ok ? result.stdout : result.code).toBe(layout.workspace.git(["branch"]));
     expect(result.ok ? result.stdout : "").toContain("deploy.pem");
+  });
+
+  it("A2: listGitDir refuses when the directory is swapped for an outside symlink or removed during readdirSync (L716)", () => {
+    layout = makeLayout();
+    const rootReal = realpathSync(layout.workspace.root);
+    const files = ConfinedRepositoryFiles.open(rootReal);
+    const headsDir = path.join(rootReal, ".git", "refs", "heads");
+    const parked = path.join(rootReal, ".git", "refs", "heads.parked");
+    const outsideHeads = path.join(realpathSync(layout.outside.root), ".git", "refs", "heads");
+
+    // Positive control: unswapped directory lists normally.
+    expect(files.listGitDir("refs/heads", 100)).toEqual(["main"]);
+
+    // Case 1: swapped to an outside symlink mid-call (between lstatSync/readdirSync and realpathSync-after).
+    const origReaddir: typeof fs.readdirSync = fs.readdirSync;
+    const swapSpy = vi.spyOn(fs, "readdirSync").mockImplementationOnce((...args) => {
+      const names = origReaddir(...args);
+      renameSync(headsDir, parked);
+      symlinkSync(outsideHeads, headsDir);
+      return names;
+    });
+    try {
+      let swappedErr: unknown;
+      try {
+        files.listGitDir("refs/heads", 100);
+      } catch (error) {
+        swappedErr = error;
+      }
+      expect(swappedErr).toBeInstanceOf(GitReadError);
+      expect(swappedErr instanceof GitReadError ? swappedErr.code : "").toBe("git_repo_denied");
+      expect(swappedErr instanceof Error ? swappedErr.message : "").toContain("moved during the read");
+    } finally {
+      swapSpy.mockRestore();
+      restoreParkedObjects(headsDir, parked);
+    }
+
+    // Case 2: unlinked/moved away mid-call so realpathSync-after fails (after === null !== dir).
+    const removeSpy = vi.spyOn(fs, "readdirSync").mockImplementationOnce((...args) => {
+      const names = origReaddir(...args);
+      renameSync(headsDir, parked);
+      return names;
+    });
+    try {
+      let removedErr: unknown;
+      try {
+        files.listGitDir("refs/heads", 100);
+      } catch (error) {
+        removedErr = error;
+      }
+      expect(removedErr).toBeInstanceOf(GitReadError);
+      expect(removedErr instanceof GitReadError ? removedErr.code : "").toBe("git_repo_denied");
+    } finally {
+      removeSpy.mockRestore();
+      restoreParkedObjects(headsDir, parked);
+    }
   });
 });
 
