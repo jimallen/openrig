@@ -18,6 +18,7 @@ import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
+import { must } from "./helpers/must.js";
 
 const RELAY_PATH = "/custom-instance/state/claude-activity-hooks/activity-relay.cjs";
 
@@ -154,7 +155,7 @@ describe("RestoreCheckService", () => {
       });
       const service = new RestoreCheckService(mockDeps({ seatsOfRig: rigId => inventoryOver(db).ofRig(rigId) }));
       const result = service.check({ noQueue: true, noHooks: true });
-      const check = result.checks.find((entry: { check: string }) => entry.check === "seat.dev-impl@test-rig.readiness")!;
+      const check = must(result.checks.find((entry: { check: string }) => entry.check === "seat.dev-impl@test-rig.readiness"));
       expect(check.status).toBe("red");
       expect(check.remediationSafe).toBe(false);
       if (stored === "ready") {
@@ -181,7 +182,7 @@ describe("RestoreCheckService", () => {
     });
     const result = new RestoreCheckService(mockDeps({ seatsOfRig: () => [node] }))
       .check({ noQueue: true, noHooks: true });
-    const check = result.checks.find((entry: { check: string }) => entry.check === "seat.dev-impl@test-rig.readiness")!;
+    const check = must(result.checks.find((entry: { check: string }) => entry.check === "seat.dev-impl@test-rig.readiness"));
     expect(check.status).toBe("red");
     expect(check.remediationSafe).toBe(false);
     expect(check.evidence).toContain("verdict=pane_missing reason=session_missing");
@@ -223,7 +224,7 @@ describe("RestoreCheckService", () => {
     expect(probed).toEqual(["dev-impl@test-rig"]);
     expect(result.recovery.status).toBe("unknown");
     expect(result.recovery.actions).toEqual([]);
-    expect(result.recovery.unknown[0]!.reason).toContain("tmux liveness is unknown for dev-impl@test-rig");
+    expect(must(result.recovery.unknown[0]).reason).toContain("tmux liveness is unknown for dev-impl@test-rig");
   });
 
   // --- Daemon false-green regression matrix ---
@@ -1464,7 +1465,7 @@ describe("RestoreCheckService", () => {
     }));
 
     const result = service.check({ noQueue: true, noHooks: true });
-    const startup = result.checks.find((check: { check: string }) => check.check === "seat.dev-impl@test-rig.startup-context")!;
+    const startup = must(result.checks.find((check: { check: string }) => check.check === "seat.dev-impl@test-rig.startup-context"));
 
     expect(startup).toEqual(expect.objectContaining({
       status: "green",
@@ -1490,7 +1491,7 @@ describe("RestoreCheckService", () => {
     }));
 
     const result = service.check({ noQueue: true, noHooks: true });
-    const startup = result.checks.find((check: { check: string }) => check.check === "seat.dev-impl@test-rig.startup-context")!;
+    const startup = must(result.checks.find((check: { check: string }) => check.check === "seat.dev-impl@test-rig.startup-context"));
 
     expect(startup).toEqual(expect.objectContaining({
       status: "red",
@@ -1517,7 +1518,7 @@ describe("RestoreCheckService", () => {
     }));
 
     const result = service.check({ noQueue: true, noHooks: true });
-    const startup = result.checks.find((check: { check: string }) => check.check === "seat.dev-impl@test-rig.startup-context")!;
+    const startup = must(result.checks.find((check: { check: string }) => check.check === "seat.dev-impl@test-rig.startup-context"));
 
     expect(startup).toEqual(expect.objectContaining({
       status: "yellow",
@@ -1548,7 +1549,7 @@ describe("RestoreCheckService", () => {
     }));
 
     const result = service.check({ noQueue: true, noHooks: true });
-    const startup = result.checks.find((check: { check: string }) => check.check === "seat.dev-impl@test-rig.startup-context")!;
+    const startup = must(result.checks.find((check: { check: string }) => check.check === "seat.dev-impl@test-rig.startup-context"));
 
     expect(startup).toEqual(expect.objectContaining({
       status: "red",
@@ -1584,7 +1585,7 @@ describe("RestoreCheckService", () => {
         getLatestSnapshot: () => ({ id: "snap-261", kind: "auto-pre-down" }),
         exists: (p) => !p.startsWith("/old-openrig"),
       }));
-      const startup = service.check({ noQueue: true, noHooks: true }).checks.find((c) => c.check === "seat.dev-impl@test-rig.startup-context")!;
+      const startup = must(service.check({ noQueue: true, noHooks: true }).checks.find((c) => c.check === "seat.dev-impl@test-rig.startup-context"));
       expect(startup.status).toBe("green");
       expect(startup.evidence).toContain(path.join(RUN_ASSETS, "guidance", "CULTURE-default.md"));
       expect(startup.evidence).toContain(path.join(RUN_SPECS, "agents", "shared", "runtime", "claude-settings.fragment.json"));
@@ -1599,7 +1600,7 @@ describe("RestoreCheckService", () => {
         getLatestSnapshot: () => ({ id: "snap-261", kind: "auto-pre-down" }),
         exists: (p) => !p.startsWith("/old-openrig") && p !== runningCulture,
       }));
-      const startup = service.check({ noQueue: true, noHooks: true }).checks.find((c) => c.check === "seat.dev-impl@test-rig.startup-context")!;
+      const startup = must(service.check({ noQueue: true, noHooks: true }).checks.find((c) => c.check === "seat.dev-impl@test-rig.startup-context"));
       expect(startup.status).toBe("red");
       expect(startup.evidence).toContain(runningCulture);
       expect(startup.remediation).toContain(runningCulture);
@@ -1609,12 +1610,12 @@ describe("RestoreCheckService", () => {
     it("shipped-spec rig culture: stale old path is judged at the running specs (green when present, red naming it when missing)", () => {
       const culture = [{ path: "culture/CULTURE.md", absolutePath: `${OLD}/specs/rigs/launch/kernel/culture/CULTURE.md`, ownerRoot: `${OLD}/specs/rigs/launch/kernel`, required: true }];
       const runningCulture = path.join(RUN_SPECS, "rigs", "launch", "kernel", "culture", "CULTURE.md");
-      const check = (exists: (p: string) => boolean) => new RestoreCheckService(mockDeps({
+      const check = (exists: (p: string) => boolean) => must(new RestoreCheckService(mockDeps({
         seatsOfRig: () => [stoppedNode()],
         getStartupContext: () => startupContextProbe({ resolvedStartupFiles: culture }),
         getLatestSnapshot: () => ({ id: "snap-261", kind: "auto-pre-down" }),
         exists,
-      })).check({ noQueue: true, noHooks: true }).checks.find((c) => c.check === "seat.dev-impl@test-rig.startup-context")!;
+      })).check({ noQueue: true, noHooks: true }).checks.find((c) => c.check === "seat.dev-impl@test-rig.startup-context"));
       const present = check((p) => !p.startsWith("/old-openrig"));
       expect(present.status).toBe("green");
       expect(present.evidence).toContain(runningCulture);
@@ -1630,7 +1631,7 @@ describe("RestoreCheckService", () => {
         getStartupContext: () => startupContextProbe({ resolvedStartupFiles: files }),
         exists: (p) => !p.startsWith("/old-openrig") && p !== runningCulture,
       }));
-      const startup = service.check({ noQueue: true, noHooks: true }).checks.find((c) => c.check === "seat.dev-impl@test-rig.startup-context")!;
+      const startup = must(service.check({ noQueue: true, noHooks: true }).checks.find((c) => c.check === "seat.dev-impl@test-rig.startup-context"));
       expect(startup.status).toBe("yellow");
     });
 
@@ -1642,7 +1643,7 @@ describe("RestoreCheckService", () => {
         getLatestSnapshot: () => ({ id: "snap-261", kind: "auto-pre-down" }),
         exists: (p) => p !== "/user-rig/CULTURE-default.md",
       }));
-      const startup = service.check({ noQueue: true, noHooks: true }).checks.find((c) => c.check === "seat.dev-impl@test-rig.startup-context")!;
+      const startup = must(service.check({ noQueue: true, noHooks: true }).checks.find((c) => c.check === "seat.dev-impl@test-rig.startup-context"));
       expect(startup.status).toBe("red");
       expect(startup.evidence).toContain("/user-rig/CULTURE-default.md");
     });
@@ -1658,7 +1659,7 @@ describe("RestoreCheckService", () => {
     }));
 
     const result = service.check({ noQueue: true, noHooks: true });
-    const startup = result.checks.find((check: { check: string }) => check.check === "seat.dev-impl@test-rig.startup-context")!;
+    const startup = must(result.checks.find((check: { check: string }) => check.check === "seat.dev-impl@test-rig.startup-context"));
 
     expect(startup).toEqual(expect.objectContaining({
       status: "yellow",
@@ -1678,7 +1679,7 @@ describe("RestoreCheckService", () => {
     }));
 
     const result = service.check({ noQueue: true, noHooks: true });
-    const startup = result.checks.find((check: { check: string }) => check.check === "seat.dev-impl@test-rig.startup-context")!;
+    const startup = must(result.checks.find((check: { check: string }) => check.check === "seat.dev-impl@test-rig.startup-context"));
 
     expect(startup).toEqual(expect.objectContaining({
       status: "yellow",
@@ -1697,7 +1698,7 @@ describe("RestoreCheckService", () => {
     }));
 
     const result = service.check({ noQueue: true, noHooks: true });
-    const startup = result.checks.find((check: { check: string }) => check.check === "seat.dev-impl@test-rig.startup-context")!;
+    const startup = must(result.checks.find((check: { check: string }) => check.check === "seat.dev-impl@test-rig.startup-context"));
 
     expect(startup).toEqual(expect.objectContaining({
       status: "yellow",
@@ -1724,7 +1725,7 @@ describe("RestoreCheckService", () => {
 
     // The stopped-seat red still wins the aggregate; the input unknown stays named.
     expect(result.readiness.status).toBe("not_ready");
-    expect(result.rigs[0]!.status).toBe("unknown");
+    expect(must(result.rigs[0]).status).toBe("unknown");
     expect(result.recovery).toEqual({
       status: "unknown",
       summary: expect.stringContaining("1 unknown") as unknown,
@@ -1763,7 +1764,7 @@ describe("RestoreCheckService", () => {
       blockedNodes: 1,
       status: "not_ready",
     }));
-    expect(result.rigs[0]!.blockingChecks.some((check: { check: string }) => check.check.includes("readiness"))).toBe(true);
+    expect(must(result.rigs[0]).blockingChecks.some((check: { check: string }) => check.check.includes("readiness"))).toBe(true);
     expect(result.repairPacket?.some((step: { blocking: boolean; safe: boolean }) => step.blocking && step.safe === false)).toBe(true);
   });
 
@@ -1790,7 +1791,7 @@ describe("RestoreCheckService", () => {
       blockedNodes: 0,
       caveatNodes: 0,
     }));
-    const transcript = result.checks.find((check: { check: string }) => check.check === "seat.infra-board@test-rig.transcript")!;
+    const transcript = must(result.checks.find((check: { check: string }) => check.check === "seat.infra-board@test-rig.transcript"));
     expect(transcript.status).toBe("green");
   });
 
@@ -1809,7 +1810,7 @@ describe("RestoreCheckService", () => {
     const result = service.check({ noHooks: true });
 
     expect(result.readiness.status).toBe("not_ready");
-    expect(result.rigs[0]!.blockingChecks.some((check: { check: string; evidence: string }) => (
+    expect(must(result.rigs[0]).blockingChecks.some((check: { check: string; evidence: string }) => (
       check.check.includes("readiness") && check.evidence.includes("canonical session")
     ))).toBe(true);
   });
@@ -1946,17 +1947,17 @@ describe("RestoreCheckService", () => {
 
     expect(result.verdict).toBe("not_restorable");
     expect(result.repairPacket).not.toBeNull();
-    expect(result.repairPacket!.length).toBeGreaterThan(0);
+    expect(must(result.repairPacket).length).toBeGreaterThan(0);
 
-    const blocker = result.repairPacket!.find((s) => s.blocking);
+    const blocker = must(result.repairPacket).find((s) => s.blocking);
     expect(blocker).toBeDefined();
-    expect(blocker!.step).toBe(1);
-    expect(typeof blocker!.command).toBe("string");
-    expect(blocker!.command.length).toBeGreaterThan(0);
-    expect(typeof blocker!.rationale).toBe("string");
+    expect(must(blocker).step).toBe(1);
+    expect(typeof must(blocker).command).toBe("string");
+    expect(must(blocker).command.length).toBeGreaterThan(0);
+    expect(typeof must(blocker).rationale).toBe("string");
     // Daemon start is a mutating action → safe: false
-    expect(blocker!.safe).toBe(false);
-    expect(blocker!.blocking).toBe(true);
+    expect(must(blocker).safe).toBe(false);
+    expect(must(blocker).blocking).toBe(true);
   });
 
   it("restorable_with_caveats has repairPacket with blocking:false entries for yellow checks", () => {
@@ -1966,11 +1967,11 @@ describe("RestoreCheckService", () => {
     expect(result.verdict).toBe("restorable_with_caveats");
     expect(result.repairPacket).not.toBeNull();
 
-    const caveat = result.repairPacket!.find((s) => !s.blocking);
+    const caveat = must(result.repairPacket).find((s) => !s.blocking);
     expect(caveat).toBeDefined();
     // Snapshot creation is a mutating action → safe: false
-    expect(caveat!.safe).toBe(false);
-    expect(caveat!.blocking).toBe(false);
+    expect(must(caveat).safe).toBe(false);
+    expect(must(caveat).blocking).toBe(false);
   });
 
   it("restorable verdict has repairPacket null (nothing to repair)", () => {
@@ -1990,17 +1991,17 @@ describe("RestoreCheckService", () => {
     const result = service.check({ noQueue: true, noHooks: true });
 
     expect(result.repairPacket).not.toBeNull();
-    const steps = result.repairPacket!;
+    const steps = must(result.repairPacket);
     expect(steps.length).toBeGreaterThanOrEqual(2);
     // First entry should be a blocker (daemon red)
-    expect(steps[0]!.blocking).toBe(true);
-    expect(steps[0]!.step).toBe(1);
+    expect(must(steps[0]).blocking).toBe(true);
+    expect(must(steps[0]).step).toBe(1);
     // Last entry should be a caveat (snapshot yellow)
     const lastCaveat = steps.find((s) => !s.blocking);
     expect(lastCaveat).toBeDefined();
     // Steps are sequential
     for (let i = 0; i < steps.length; i++) {
-      expect(steps[i]!.step).toBe(i + 1);
+      expect(must(steps[i]).step).toBe(i + 1);
     }
   });
 
@@ -2012,7 +2013,7 @@ describe("RestoreCheckService", () => {
 
     expect(result.verdict).toBe("unknown");
     expect(result.repairPacket).not.toBeNull();
-    const entry = result.repairPacket![0]!;
+    const entry = must(must(result.repairPacket)[0]);
     expect(entry.blocking).toBe(true);
   });
 
@@ -2021,11 +2022,11 @@ describe("RestoreCheckService", () => {
     const result = service.check({ noQueue: true, noHooks: true });
 
     expect(result.repairPacket).not.toBeNull();
-    const snapshotStep = result.repairPacket!.find((s) => s.rationale.includes("snapshot"));
+    const snapshotStep = must(result.repairPacket).find((s) => s.rationale.includes("snapshot"));
     expect(snapshotStep).toBeDefined();
     // Command is prose guidance, not prefixed with $ or auto-executable
-    expect(snapshotStep!.command).not.toMatch(/^\$/);
-    expect(snapshotStep!.command.length).toBeGreaterThan(0);
+    expect(must(snapshotStep).command).not.toMatch(/^\$/);
+    expect(must(snapshotStep).command.length).toBeGreaterThan(0);
   });
 
   it("omitted remediationSafe defaults to safe:false (conservative)", () => {
@@ -2038,11 +2039,11 @@ describe("RestoreCheckService", () => {
 
     expect(result.verdict).toBe("unknown");
     expect(result.repairPacket).not.toBeNull();
-    const entry = result.repairPacket!.find((s) => s.rationale.includes("query timeout"));
+    const entry = must(result.repairPacket).find((s) => s.rationale.includes("query timeout"));
     expect(entry).toBeDefined();
     // Omitted remediationSafe → safe:false (conservative default)
-    expect(entry!.safe).toBe(false);
-    expect(entry!.blocking).toBe(true);
+    expect(must(entry).safe).toBe(false);
+    expect(must(entry).blocking).toBe(true);
   });
 
   it("new readiness repair steps preserve blocking severity versus execution safety", () => {

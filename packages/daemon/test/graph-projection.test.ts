@@ -7,6 +7,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { must } from "./helpers/must.js";
 
 function makeRig(
   nodes: { id: string; logicalId: string; role?: string; runtime?: string; bindingTmux?: string }[],
@@ -126,9 +127,9 @@ describe("projectRigToGraph", () => {
     ]);
 
     const result = projectRigToGraph(input);
-    expect(result.nodes[0]!.position).toEqual({ x: 0, y: 0 });
-    expect(result.nodes[1]!.position).toEqual({ x: 0, y: 200 });
-    expect(result.nodes[2]!.position).toEqual({ x: 0, y: 400 });
+    expect(must(result.nodes[0]).position).toEqual({ x: 0, y: 0 });
+    expect(must(result.nodes[1]).position).toEqual({ x: 0, y: 200 });
+    expect(must(result.nodes[2]).position).toEqual({ x: 0, y: 400 });
   });
 
   it("node with binding -> binding data in node.data", () => {
@@ -137,16 +138,16 @@ describe("projectRigToGraph", () => {
     ]);
 
     const result = projectRigToGraph(input);
-    const data = result.nodes[0]!.data;
+    const data = must(result.nodes[0]).data;
     expect(data.binding).not.toBeNull();
-    expect(data.binding!.tmuxSession).toBe("r01-worker");
+    expect(must(data.binding).tmuxSession).toBe("r01-worker");
   });
 
   it("node without binding -> binding: null in node.data", () => {
     const input = makeRig([{ id: "n1", logicalId: "worker" }]);
 
     const result = projectRigToGraph(input);
-    const data = result.nodes[0]!.data;
+    const data = must(result.nodes[0]).data;
     expect(data).toHaveProperty("binding");
     expect(data.binding).toBeNull();
   });
@@ -161,10 +162,10 @@ describe("projectRigToGraph", () => {
     );
 
     const result = projectRigToGraph(input);
-    expect(result.nodes[0]!.id).toBe("node-abc");
-    expect(result.nodes[1]!.id).toBe("node-xyz");
-    expect(result.edges[0]!.source).toBe("node-abc");
-    expect(result.edges[0]!.target).toBe("node-xyz");
+    expect(must(result.nodes[0]).id).toBe("node-abc");
+    expect(must(result.nodes[1]).id).toBe("node-xyz");
+    expect(must(result.edges[0]).source).toBe("node-abc");
+    expect(must(result.edges[0]).target).toBe("node-xyz");
   });
 
   it("edge label matches edge kind", () => {
@@ -177,7 +178,7 @@ describe("projectRigToGraph", () => {
     );
 
     const result = projectRigToGraph(input);
-    expect(result.edges[0]!.label).toBe("can_observe");
+    expect(must(result.edges[0]).label).toBe("can_observe");
   });
 
   it("session status included in node.data (latest by createdAt)", () => {
@@ -188,7 +189,7 @@ describe("projectRigToGraph", () => {
     );
 
     const result = projectRigToGraph(input);
-    expect(result.nodes[0]!.data.status).toBe("running");
+    expect(must(result.nodes[0]).data.status).toBe("running");
   });
 
   it("node with multiple sessions -> latest by createdAt wins", () => {
@@ -202,15 +203,15 @@ describe("projectRigToGraph", () => {
     );
 
     const result = projectRigToGraph(input);
-    expect(result.nodes[0]!.data.status).toBe("running");
+    expect(must(result.nodes[0]).data.status).toBe("running");
   });
 
   it("node with no session -> node.data.status = null", () => {
     const input = makeRig([{ id: "n1", logicalId: "worker" }]);
 
     const result = projectRigToGraph(input);
-    expect(result.nodes[0]!.data).toHaveProperty("status");
-    expect(result.nodes[0]!.data.status).toBeNull();
+    expect(must(result.nodes[0]).data).toHaveProperty("status");
+    expect(must(result.nodes[0]).data.status).toBeNull();
   });
 
   // workspaces-fmfe (CoS, 2026-11-21: "one state for one seat"): this row used to pin startupStatus null for a non-running
@@ -231,8 +232,8 @@ describe("projectRigToGraph", () => {
     ];
 
     const result = projectRigToGraph(input, overlay);
-    expect(result.nodes[0]!.data.status).toBe("exited");
-    expect(result.nodes[0]!.data.startupStatus).toBe("ready");
+    expect(must(result.nodes[0]).data.status).toBe("exited");
+    expect(must(result.nodes[0]).data.startupStatus).toBe("ready");
   });
 
   it("the session status is the node route's, not the registry row: a confirmed-missing session reads detached (workspaces-fmfe)", () => {
@@ -245,8 +246,8 @@ describe("projectRigToGraph", () => {
       { logicalId: "worker", startupStatus: "ready" as const, sessionStatus: "detached", canonicalSessionName: mintSessionName("worker@test-rig"), restoreOutcome: "n-a" },
     ];
     const result = projectRigToGraph(input, overlay);
-    expect(result.nodes[0]!.data.status).toBe("detached");
-    expect(result.nodes[0]!.data.startupStatus).toBe("ready");
+    expect(must(result.nodes[0]).data.status).toBe("detached");
+    expect(must(result.nodes[0]).data.startupStatus).toBe("ready");
   });
 
   // NS-T12: enriched fields
@@ -264,9 +265,9 @@ describe("projectRigToGraph", () => {
     const result = projectRigToGraph(input, overlay);
     const node = result.nodes.find((n) => n.data.logicalId === "dev.impl");
     expect(node).toBeDefined();
-    expect(node!.data.startupStatus).toBe("ready");
-    expect(node!.data.canonicalSessionName).toBe("dev-impl@test-rig");
-    expect(node!.data.restoreOutcome).toBe("resumed");
+    expect(must(node).data.startupStatus).toBe("ready");
+    expect(must(node).data.canonicalSessionName).toBe("dev-impl@test-rig");
+    expect(must(node).data.restoreOutcome).toBe("resumed");
   });
 
   // NS-T12: pod group nodes
@@ -286,22 +287,22 @@ describe("projectRigToGraph", () => {
       },
     ]);
     // Add podId to nodes
-    input.nodes[0]!.podId = "dev";
-    input.nodes[1]!.podId = "dev";
+    must(input.nodes[0]).podId = "dev";
+    must(input.nodes[1]).podId = "dev";
 
     const result = projectRigToGraph(input);
     const groupNode = result.nodes.find((n) => n.id === "pod-dev");
     expect(groupNode).toBeDefined();
-    expect(groupNode!.type).toBe("podGroup");
-    expect(groupNode!.data.podLabel).toBe("Implementation");
-    expect(groupNode!.data.podNamespace).toBe("dev");
-    expect(groupNode!.data.logicalId).toBe("dev");
+    expect(must(groupNode).type).toBe("podGroup");
+    expect(must(groupNode).data.podLabel).toBe("Implementation");
+    expect(must(groupNode).data.podNamespace).toBe("dev");
+    expect(must(groupNode).data.logicalId).toBe("dev");
 
     // Child nodes should have parentId and podId in data
     const childNodes = result.nodes.filter((n) => n.parentId === "pod-dev");
     expect(childNodes).toHaveLength(2);
-    expect(childNodes[0]!.data.podId).toBe("dev");
-    expect(childNodes[0]!.data.podNamespace).toBe("dev");
+    expect(must(childNodes[0]).data.podId).toBe("dev");
+    expect(must(childNodes[0]).data.podNamespace).toBe("dev");
   });
 
   // NS-T03: nodeKind derived from runtime
@@ -313,9 +314,9 @@ describe("projectRigToGraph", () => {
     ]);
 
     const result = projectRigToGraph(input);
-    expect(result.nodes[0]!.data.nodeKind).toBe("agent");
-    expect(result.nodes[1]!.data.nodeKind).toBe("infrastructure");
-    expect(result.nodes[2]!.data.nodeKind).toBe("agent");
+    expect(must(result.nodes[0]).data.nodeKind).toBe("agent");
+    expect(must(result.nodes[1]).data.nodeKind).toBe("infrastructure");
+    expect(must(result.nodes[2]).data.nodeKind).toBe("agent");
   });
 
   // Task 7: graph projection includes spec hint fields
@@ -324,12 +325,12 @@ describe("projectRigToGraph", () => {
       { id: "n1", logicalId: "impl", runtime: "claude-code" },
     ]);
     // Manually set spec fields on the node (makeRig doesn't include them)
-    input.nodes[0]!.resolvedSpecName = "impl-agent";
-    input.nodes[0]!.profile = "default";
+    must(input.nodes[0]).resolvedSpecName = "impl-agent";
+    must(input.nodes[0]).profile = "default";
 
     const result = projectRigToGraph(input);
-    expect(result.nodes[0]!.data.resolvedSpecName).toBe("impl-agent");
-    expect(result.nodes[0]!.data.profile).toBe("default");
+    expect(must(result.nodes[0]).data.resolvedSpecName).toBe("impl-agent");
+    expect(must(result.nodes[0]).data.profile).toBe("default");
   });
 
   it("node data includes edgeCount reflecting connected edges", () => {
@@ -346,9 +347,9 @@ describe("projectRigToGraph", () => {
     );
 
     const result = projectRigToGraph(input);
-    const implNode = result.nodes.find((n) => n.data.logicalId === "impl")!;
-    const qaNode = result.nodes.find((n) => n.data.logicalId === "qa")!;
-    const leadNode = result.nodes.find((n) => n.data.logicalId === "lead")!;
+    const implNode = must(result.nodes.find((n) => n.data.logicalId === "impl"));
+    const qaNode = must(result.nodes.find((n) => n.data.logicalId === "qa"));
+    const leadNode = must(result.nodes.find((n) => n.data.logicalId === "lead"));
 
     expect(implNode.data.edgeCount).toBe(2); // source of e1, target of e2
     expect(qaNode.data.edgeCount).toBe(1);   // target of e1
@@ -359,9 +360,9 @@ describe("projectRigToGraph", () => {
     const input = makeRig([{ id: "n1", logicalId: "impl" }]);
 
     const result = projectRigToGraph(input);
-    expect(result.nodes[0]!.data.resolvedSpecName).toBeNull();
-    expect(result.nodes[0]!.data.profile).toBeNull();
-    expect(result.nodes[0]!.data.edgeCount).toBe(0);
+    expect(must(result.nodes[0]).data.resolvedSpecName).toBeNull();
+    expect(must(result.nodes[0]).data.profile).toBeNull();
+    expect(must(result.nodes[0]).data.edgeCount).toBe(0);
   });
 
   // Task 7: canonicalSessionName uses overlay (binding) first, then newest session by ULID
@@ -379,7 +380,7 @@ describe("projectRigToGraph", () => {
     const overlay = [{ logicalId: "impl", startupStatus: "ready" as const, canonicalSessionName: mintSessionName("impl@rig-overlay"), restoreOutcome: "n-a" }];
     const result = projectRigToGraph(input, overlay);
 
-    expect(result.nodes[0]!.data.canonicalSessionName).toBe("impl@rig-overlay");
+    expect(must(result.nodes[0]).data.canonicalSessionName).toBe("impl@rig-overlay");
   });
 
   it("canonicalSessionName falls back to newest session when no overlay", () => {
@@ -395,7 +396,7 @@ describe("projectRigToGraph", () => {
 
     const result = projectRigToGraph(input);
     // Falls back to latest session by ULID (highest id string)
-    expect(result.nodes[0]!.data.canonicalSessionName).toBe("r01-impl-latest");
+    expect(must(result.nodes[0]).data.canonicalSessionName).toBe("r01-impl-latest");
   });
 
   // workspaces-wu6q: the graph serves each seat's status as the node route decided it (the one rule, seat-status.ts), so a reader draws that

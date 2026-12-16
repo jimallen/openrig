@@ -16,6 +16,7 @@ import { updateResumeToken } from "./helpers/update-resume-token.js";
 import { instantOf } from "../src/domain/time-values.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 async function jsonOf<T>(res: Response): Promise<T> {
   return (await res.json()) as T;
 }
@@ -126,7 +127,7 @@ describe("Rig CRUD routes", () => {
     expect(res.status).toBe(200);
     const body = await jsonOf<RigResponse[]>(res);
     expect(body).toHaveLength(2);
-    expect(body[0]!.name).toBeDefined();
+    expect(must(body[0]).name).toBeDefined();
   });
 
   it("GET /api/rigs/:id -> full graph with nodes, edges, bindings", async () => {
@@ -141,7 +142,7 @@ describe("Rig CRUD routes", () => {
     expect(body.rig.name).toBe("test-rig");
     expect(body.nodes).toHaveLength(2);
     expect(body.edges).toHaveLength(1);
-    expect(body.edges[0]!.kind).toBe("delegates_to");
+    expect(must(body.edges[0]).kind).toBe("delegates_to");
   });
 
   it("GET /api/rigs/:id -> unbound nodes have binding: null (not omitted)", async () => {
@@ -155,7 +156,7 @@ describe("Rig CRUD routes", () => {
     const worker = body.nodes.find((n) => n.logicalId === "worker");
     expect(worker).toBeDefined();
     expect(worker).toHaveProperty("binding");
-    expect(worker!.binding).toBeNull();
+    expect(must(worker).binding).toBeNull();
   });
 
   it("serves rig, edge and binding time text verbatim", async () => {
@@ -172,8 +173,8 @@ describe("Rig CRUD routes", () => {
     expect(body.rig.createdAt).toBe("2026-01-02 03:04:05");
     expect(body.rig.updatedAt).toBe("bad rig time");
     expect(body.edges).toHaveLength(1);
-    expect(body.edges[0]!.createdAt).toBe("edge time as stored");
-    expect(body.nodes.find((node) => node.id === n1.id)!.binding!.updatedAt).toBe("binding time as stored");
+    expect(must(body.edges[0]).createdAt).toBe("edge time as stored");
+    expect(must(must(body.nodes.find((node) => node.id === n1.id)).binding).updatedAt).toBe("binding time as stored");
   });
 
   it("GET /api/rigs/:id with nonexistent id -> 404", async () => {
@@ -199,7 +200,7 @@ describe("Rig CRUD routes", () => {
       .prepare("SELECT type, payload FROM events WHERE type = 'rig.deleted'")
       .all() as { type: string; payload: string }[];
     expect(events).toHaveLength(1);
-    const payload = JSON.parse(events[0]!.payload) as { rigId: string };
+    const payload = JSON.parse(must(events[0]).payload) as { rigId: string };
     expect(payload.rigId).toBe(rig.id);
   });
 
@@ -324,7 +325,7 @@ describe("Rig CRUD routes", () => {
     const res = await app.request(`/api/rigs/${rig.id}/graph`);
     const body = await jsonOf<GraphResponse>(res);
     const nodeData = body.nodes.find((n) => n.data.logicalId === "dev1-impl");
-    expect(nodeData!.data.status).toBe("running");
+    expect(must(nodeData).data.status).toBe("running");
   });
 
   it("GET /api/rigs/:id/graph -> node.data carries the resume token the session records hold (U12c-6b-1: the rig's sessions come from the port)", async () => {
@@ -379,10 +380,10 @@ describe("Rig CRUD routes", () => {
     let seat: Record<string, unknown>;
     let data: Record<string, unknown>;
     try {
-      seat = ((await (await app.request(`/api/rigs/${rig.id}/nodes`)).json()) as Record<string, unknown>[])
-        .find((n) => n["logicalId"] === "dev.held")!;
-      data = ((await (await app.request(`/api/rigs/${rig.id}/graph`)).json()) as { nodes: { data: Record<string, unknown> }[] })
-        .nodes.find((n) => n.data["logicalId"] === "dev.held")!.data;
+      seat = must(((await (await app.request(`/api/rigs/${rig.id}/nodes`)).json()) as Record<string, unknown>[])
+        .find((n) => n["logicalId"] === "dev.held"));
+      data = must(((await (await app.request(`/api/rigs/${rig.id}/graph`)).json()) as { nodes: { data: Record<string, unknown> }[] })
+        .nodes.find((n) => n.data["logicalId"] === "dev.held")).data;
     } finally {
       vi.useRealTimers();
     }
@@ -461,7 +462,7 @@ describe("Rig CRUD routes", () => {
     const res = await app.request(`/api/rigs/${rig.id}/graph`);
     expect(res.status).toBe(200);
     const body = await jsonOf<GraphResponse>(res);
-    const data = body.nodes.find((n) => n.data.logicalId === "dev.impl")!.data;
+    const data = must(body.nodes.find((n) => n.data.logicalId === "dev.impl")).data;
     expect(data.hasAssignedWork).toBe(true);
     expect(data.assignedWorkCount).toBe(3);
     expect(data.pendingWorkCount).toBe(1);
@@ -475,7 +476,7 @@ describe("Rig CRUD routes", () => {
 
     const res = await app.request(`/api/rigs/${rig.id}/graph`);
     const body = await jsonOf<GraphResponse>(res);
-    const nodeData = body.nodes[0]!;
+    const nodeData = must(body.nodes[0]);
     expect(nodeData.data).toHaveProperty("binding");
     expect(nodeData.data.binding).toBeNull();
   });
@@ -486,7 +487,7 @@ describe("Rig CRUD routes", () => {
 
     const res = await app.request(`/api/rigs/${rig.id}/graph`);
     const body = await jsonOf<GraphResponse>(res);
-    expect(body.nodes[0]!.type).toBe("rigNode");
+    expect(must(body.nodes[0]).type).toBe("rigNode");
   });
 
   it("GET /api/rigs/:id/graph -> RF identity: node.id = opaque PK, edge uses PKs", async () => {
@@ -498,10 +499,10 @@ describe("Rig CRUD routes", () => {
     const res = await app.request(`/api/rigs/${rig.id}/graph`);
     const body = await jsonOf<GraphResponse>(res);
 
-    expect(body.nodes[0]!.id).toBe(n1.id);
-    expect(body.nodes[1]!.id).toBe(n2.id);
-    expect(body.edges[0]!.source).toBe(n1.id);
-    expect(body.edges[0]!.target).toBe(n2.id);
+    expect(must(body.nodes[0]).id).toBe(n1.id);
+    expect(must(body.nodes[1]).id).toBe(n2.id);
+    expect(must(body.edges[0]).source).toBe(n1.id);
+    expect(must(body.edges[0]).target).toBe(n2.id);
   });
 
   it("GET /api/rigs/:id/graph -> node with no session has status: null", async () => {
@@ -510,8 +511,8 @@ describe("Rig CRUD routes", () => {
 
     const res = await app.request(`/api/rigs/${rig.id}/graph`);
     const body = await jsonOf<GraphResponse>(res);
-    expect(body.nodes[0]!.data).toHaveProperty("status");
-    expect(body.nodes[0]!.data.status).toBeNull();
+    expect(must(body.nodes[0]).data).toHaveProperty("status");
+    expect(must(body.nodes[0]).data.status).toBeNull();
   });
 
   it("GET /api/rigs/:id/graph with nonexistent id -> 404", async () => {
@@ -534,8 +535,8 @@ describe("Rig CRUD routes", () => {
     const body = await jsonOf<RigSummaryRow[]>(res);
 
     expect(body).toHaveLength(2);
-    const alpha = body.find((r) => r.name === "alpha")!;
-    const beta = body.find((r) => r.name === "beta")!;
+    const alpha = must(body.find((r) => r.name === "alpha"));
+    const beta = must(body.find((r) => r.name === "beta"));
     expect(alpha.id).toBe(rig1.id);
     expect(alpha.nodeCount).toBe(2);
     expect(beta.id).toBe(rig2.id);
@@ -562,7 +563,7 @@ describe("Rig CRUD routes", () => {
     const res = await app.request("/api/rigs/summary");
     expect(res.status).toBe(200);
     const rows = await jsonOf<RigSummaryRow[]>(res);
-    const row = (name: string) => rows.find((r) => r.name === name)!;
+    const row = (name: string) => must(rows.find((r) => r.name === name));
     expect(row("live-degraded")).toMatchObject({ hasLiveAgents: true, lifecycleState: "attention_required" });
     expect(row("idle-prompt").hasLiveAgents).toBe(true);
     for (const name of ["stopped", "exited", "unstarted", "infrastructure"]) expect(row(name).hasLiveAgents, name).toBe(false);
@@ -588,8 +589,8 @@ describe("Rig CRUD routes", () => {
     expect(res.status).toBe(200);
     const body = await jsonOf<RigSummaryRow[]>(res);
 
-    const svcRig = body.find((r) => r.name === "svc-rig")!;
-    const plainRig = body.find((r) => r.name === "plain-rig")!;
+    const svcRig = must(body.find((r) => r.name === "svc-rig"));
+    const plainRig = must(body.find((r) => r.name === "plain-rig"));
     expect(svcRig.hasServices).toBe(true);
     expect(plainRig.hasServices).toBe(false);
   });
@@ -613,7 +614,7 @@ describe("Rig CRUD routes", () => {
     expect(res.status).toBe(200);
     const body = await jsonOf<RigSummaryRow[]>(res);
 
-    const gamma = body.find((r) => r.name === "gamma")!;
+    const gamma = must(body.find((r) => r.name === "gamma"));
     expect(gamma.latestSnapshotId).toBe("snap-new");
     expect(gamma.latestSnapshotAt).toBe("2026-03-23 03:00:00");
   });
@@ -628,8 +629,8 @@ describe("Rig CRUD routes", () => {
 
     const delta = body.find((r) => r.name === "delta");
     expect(delta).toBeDefined();
-    expect(delta!.latestSnapshotAt).toBeNull();
-    expect(delta!.latestSnapshotId).toBeNull();
+    expect(must(delta).latestSnapshotAt).toBeNull();
+    expect(must(delta).latestSnapshotId).toBeNull();
   });
 
   it("GET /api/rigs/summary -> empty DB returns empty array", async () => {
@@ -671,7 +672,7 @@ describe("Rig CRUD routes", () => {
     const epsilons = body.filter((r) => r.name === "epsilon");
     expect(epsilons).toHaveLength(1);
     // ZZZZ sorts after AAAA, so ZZZZ_snap should win the tiebreak
-    expect(epsilons[0]!.latestSnapshotId).toBe("ZZZZ_snap");
+    expect(must(epsilons[0]).latestSnapshotId).toBe("ZZZZ_snap");
   });
 
   // NS-T12: graph route returns enriched data with inventory overlay
@@ -689,16 +690,16 @@ describe("Rig CRUD routes", () => {
     // Find the enriched node (not the group node)
     const graphNode = body.nodes.find((n) => n.data.logicalId === "dev.impl");
     expect(graphNode).toBeDefined();
-    expect(graphNode!.data.startupStatus).toBe("ready");
-    expect(graphNode!.data.podId).toBe("pod-1");
-    expect(graphNode!.data.canonicalSessionName).toBe("dev-impl@test-rig");
-    expect(graphNode!.data.restoreOutcome).toBe("n-a");
-    expect(graphNode!.data.rigId).toBeDefined();
+    expect(must(graphNode).data.startupStatus).toBe("ready");
+    expect(must(graphNode).data.podId).toBe("pod-1");
+    expect(must(graphNode).data.canonicalSessionName).toBe("dev-impl@test-rig");
+    expect(must(graphNode).data.restoreOutcome).toBe("n-a");
+    expect(must(graphNode).data.rigId).toBeDefined();
     // Group node for pod
     const groupNode = body.nodes.find((n) => n.id === "pod-pod-1");
     expect(groupNode).toBeDefined();
-    expect(groupNode!.type).toBe("podGroup");
-    expect(groupNode!.data.podLabel).toBe("Dev");
+    expect(must(groupNode).type).toBe("podGroup");
+    expect(must(groupNode).data.podLabel).toBe("Dev");
   });
 
   // NS-T06: POST /api/rigs/:id/up — power-on from auto-pre-down snapshot
@@ -789,7 +790,7 @@ describe("Rig CRUD routes", () => {
     const body = await jsonOf<UpResponse>(res);
     expect(body.status).toBe("restored");
     expect(body.rigResult).toBe("partially_restored");
-    expect(body.nodes![0]!.status).toBe("fresh-primed");
+    expect(must(must(body.nodes)[0]).status).toBe("fresh-primed");
   });
 
   it("POST /api/rigs/:id/up returns validation blockers as not_attempted", async () => {
@@ -802,7 +803,7 @@ describe("Rig CRUD routes", () => {
     const snap = snapshotCapture.captureSnapshot(rig.id, "auto-pre-down");
     forceSessionStatus(sessionRegistry, session.id, "exited");
     const data = structuredClone(snap.data);
-    const node = data.nodes[0]!;
+    const node = must(data.nodes[0]);
     const missingPath = `/tmp/openrig-slice7-rigs-missing-${String(Date.now())}.md`;
     data.nodeStartupContext = data.nodeStartupContext ?? {};
     data.nodeStartupContext[node.id] = {
@@ -826,7 +827,7 @@ describe("Rig CRUD routes", () => {
     expect(body.status).toBe("not_attempted");
     expect(body.code).toBe("pre_restore_validation_failed");
     expect(body.rigResult).toBe("not_attempted");
-    expect(body.blockers![0]!.path).toBe(missingPath);
+    expect(must(must(body.blockers)[0]).path).toBe(missingPath);
   });
 
   it("POST /api/rigs/:id/up returns 404 for nonexistent rig", async () => {
@@ -872,8 +873,8 @@ describe("Rig CRUD routes", () => {
     expect(body.error).toContain("restore-usable");
     expect(body.error).not.toContain("auto-pre-down snapshot");
     // OF-288: the start-fresh command is set off.
-    expect(setOffCommands(body.error!)).toEqual(["rig up <spec-path>"]);
-    expect(closesCleanly(body.error!, setOffCommands(body.error!)[0]!)).toBe(true);
+    expect(setOffCommands(must(body.error))).toEqual(["rig up <spec-path>"]);
+    expect(closesCleanly(must(body.error), must(setOffCommands(must(body.error))[0]))).toBe(true);
   });
 
   // OPR.0.3.4.9 — Option Y: auto-periodic co-equal with auto-pre-down via Explorer /:id/up.
@@ -919,7 +920,7 @@ describe("Rig CRUD routes", () => {
       expect(body.mode).toBe("restore");
       expect(body.mutated).toBe(false);
       expect(body.nodes).toHaveLength(1);
-      expect(body.nodes![0]!.intendedAction).toBe("resume-original");
+      expect(must(must(body.nodes)[0]).intendedAction).toBe("resume-original");
       // THE gate: no restore mutation of any kind.
       expect(restoreSpy).not.toHaveBeenCalled();
       expect(db.prepare("SELECT * FROM sessions ORDER BY id").all()).toEqual(sessionsBefore);

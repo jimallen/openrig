@@ -55,6 +55,7 @@ import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { seatId } from "../src/domain/seat/seat.js";
 import type { NodeId } from "../src/domain/node-id.js";
+import { must } from "./helpers/must.js";
 
 /** The instantiator's private seat-config step (workspaces-43k2.34), reached as the spec-refresh tests below drive it. */
 type RecordSpecLaunchConfig = (
@@ -151,9 +152,9 @@ describe("Effort Lifecycle E2E: profile -> launch -> snapshot -> restore (#75)",
     });
 
     // Verify database column effort was populated
-    const dbNode = ctx.rigRepo.getRig(rig.id)!.nodes.find((n) => n.id === node.id);
+    const dbNode = must(ctx.rigRepo.getRig(rig.id)).nodes.find((n) => n.id === node.id);
     expect(dbNode).toBeDefined();
-    expect(dbNode!.effort).toBe("high");
+    expect(must(dbNode).effort).toBe("high");
 
     // 3. Launch verification: Claude runtime adapter includes --effort high
     const tmux = mockShellCommand(stubOf<TmuxAdapter>({
@@ -183,8 +184,8 @@ describe("Effort Lifecycle E2E: profile -> launch -> snapshot -> restore (#75)",
       tmuxPane: "%0",
       updatedAt: timeTextOf(""),
       cwd: WORKSPACE,
-      model: dbNode!.model ?? undefined,
-      effort: dbNode!.effort ?? undefined,
+      model: must(dbNode).model ?? undefined,
+      effort: must(dbNode).effort ?? undefined,
     }, { name: mintSessionName("analyst") });
     expect(launchResult.ok).toBe(true);
     const lastClaudeCmd = (tmux.sendText as ReturnType<typeof vi.fn>).mock.calls[0]?.[1] as string;
@@ -200,7 +201,7 @@ describe("Effort Lifecycle E2E: profile -> launch -> snapshot -> restore (#75)",
     // 4. Snapshot capture captures node.effort
     const snapshot = ctx.snapshotCapture.captureSnapshot(rig.id, "manual");
     expect(snapshot.data.nodes).toHaveLength(1);
-    expect(snapshot.data.nodes[0]!.effort).toBe("high");
+    expect(must(snapshot.data.nodes[0]).effort).toBe("high");
 
     // 5. Restore: verify effort is passed through to ClaudeResumeAdapter
     const claudeResumeSpy = vi.fn<ClaudeResumeAdapter["resume"]>(() => Promise.resolve({ ok: true, code: "resumed" }));
@@ -249,7 +250,7 @@ describe("Effort Lifecycle E2E: profile -> launch -> snapshot -> restore (#75)",
     const resumeCalls = claudeResumeSpy.mock.calls;
     expect(resumeCalls).toHaveLength(1);
     // (sessionName, resumeType, resumeToken, cwd, resolvedPosture, model, permissionMode, nodeId, effort)
-    const passedEffort = resumeCalls[0]![8];
+    const passedEffort = must(resumeCalls[0])[8];
     expect(passedEffort).toBe("high");
 
     ctx.db.close();
@@ -292,8 +293,8 @@ describe("Effort Lifecycle E2E: profile -> launch -> snapshot -> restore (#75)",
       cwd: configResult.config.cwd,
     });
 
-    const dbNode = ctx.rigRepo.getRig(rig.id)!.nodes.find((n) => n.id === node.id);
-    expect(dbNode!.effort).toBe("medium");
+    const dbNode = must(ctx.rigRepo.getRig(rig.id)).nodes.find((n) => n.id === node.id);
+    expect(must(dbNode).effort).toBe("medium");
 
     // Launch verification: Codex runtime adapter includes -c model_reasoning_effort="medium"
     const codexTmux = mockShellCommand(stubOf<TmuxAdapter>({
@@ -324,8 +325,8 @@ describe("Effort Lifecycle E2E: profile -> launch -> snapshot -> restore (#75)",
       tmuxPane: "%0",
       updatedAt: timeTextOf(""),
       cwd: WORKSPACE,
-      model: dbNode!.model ?? undefined,
-      effort: dbNode!.effort ?? undefined,
+      model: must(dbNode).model ?? undefined,
+      effort: must(dbNode).effort ?? undefined,
     }, { name: mintSessionName("coder") });
     expect(launchResult.ok).toBe(true);
     const lastCodexCmd = (codexTmux.sendText as ReturnType<typeof vi.fn>).mock.calls[0]?.[1] as string;
@@ -339,7 +340,7 @@ describe("Effort Lifecycle E2E: profile -> launch -> snapshot -> restore (#75)",
     ctx.db.prepare("UPDATE sessions SET resume_type = 'codex_id', resume_token = 'sess-codex-1' WHERE id = ?").run(session.id);
 
     const snapshot = ctx.snapshotCapture.captureSnapshot(rig.id, "manual");
-    expect(snapshot.data.nodes[0]!.effort).toBe("medium");
+    expect(must(snapshot.data.nodes[0]).effort).toBe("medium");
 
     // Restore verification: verify effort is passed through to CodexResumeAdapter
     const mockClaudeResume = stubOf<ClaudeResumeAdapter>({ canResume: vi.fn(() => false), resume: vi.fn() });
@@ -383,7 +384,7 @@ describe("Effort Lifecycle E2E: profile -> launch -> snapshot -> restore (#75)",
     const resumeCalls = codexResumeSpy.mock.calls;
     expect(resumeCalls).toHaveLength(1);
     // (sessionName, resumeType, resumeToken, cwd, codexConfigProfile, resolvedPosture, model, effort)
-    const passedEffort = resumeCalls[0]![7];
+    const passedEffort = must(resumeCalls[0])[7];
     expect(passedEffort).toBe("medium");
 
     ctx.db.close();
@@ -408,14 +409,14 @@ describe("Effort clear: removing effort from resolved config clears stored node 
       effort: "high",
     });
 
-    const before = ctx.rigRepo.getRig(rig.id)!.nodes.find((n) => n.id === node.id);
-    expect(before!.effort).toBe("high");
+    const before = must(ctx.rigRepo.getRig(rig.id)).nodes.find((n) => n.id === node.id);
+    expect(must(before).effort).toBe("high");
 
     // Now simulate updateNodeResolvedConfig with effort absent — should call clearNodeEffort
     ctx.composedRigRepo.connection.clearNodeEffort(node.id);
 
-    const after = ctx.rigRepo.getRig(rig.id)!.nodes.find((n) => n.id === node.id);
-    expect(after!.effort).toBeNull();
+    const after = must(ctx.rigRepo.getRig(rig.id)).nodes.find((n) => n.id === node.id);
+    expect(must(after).effort).toBeNull();
 
     ctx.db.close();
   });
@@ -503,7 +504,7 @@ describe("Effort clear: removing effort from resolved config clears stored node 
     }, {})).toEqual({ ok: true, warning: null });
 
     // Verify stored effort is now null in DB
-    const refreshedNode = ctx.rigRepo.getRig(rig.id)!.nodes.find((n) => n.id === node.id)!;
+    const refreshedNode = must(must(ctx.rigRepo.getRig(rig.id)).nodes.find((n) => n.id === node.id));
     expect(refreshedNode.effort).toBeNull();
 
     // 3. Relaunch: launch harness again using refreshed node state
@@ -532,7 +533,7 @@ describe("Effort clear: removing effort from resolved config clears stored node 
     ctx.db.prepare("UPDATE sessions SET resume_type = 'claude_name', resume_token = 'tok-456', restore_policy = 'resume_if_possible' WHERE id = ?").run(session.id);
 
     const snapshot = ctx.snapshotCapture.captureSnapshot(rig.id, "manual");
-    expect(snapshot.data.nodes[0]!.effort).toBeNull();
+    expect(must(snapshot.data.nodes[0]).effort).toBeNull();
 
     const claudeResumeSpy = vi.fn<ClaudeResumeAdapter["resume"]>(() => Promise.resolve({ ok: true, code: "resumed" }));
     const mockClaudeResume = stubOf<ClaudeResumeAdapter>({
@@ -572,7 +573,7 @@ describe("Effort clear: removing effort from resolved config clears stored node 
 
     const resumeCalls = claudeResumeSpy.mock.calls;
     expect(resumeCalls).toHaveLength(1);
-    const passedEffort = resumeCalls[0]![8];
+    const passedEffort = must(resumeCalls[0])[8];
     expect(passedEffort ?? undefined).toBeUndefined();
 
     ctx.db.close();
@@ -614,9 +615,9 @@ describe("Effort precedence, latest wins: a choice saved after the snapshot (OPR
 
     const result = await restoreOrch.restore(snapshot.id);
     expect(result.ok).toBe(true);
-    expect(codexResumeSpy.mock.calls[0]![7]).toBe("high");
+    expect(must(codexResumeSpy.mock.calls[0])[7]).toBe("high");
     expect(JSON.stringify(result)).toContain("this restore launched the seat's saved choice high, not medium from the snapshot");
-    expect(ctx.rigRepo.getRig(rig.id)!.nodes.find((n) => n.id === node.id)!.effortChoice).toBe("high");
+    expect(must(must(ctx.rigRepo.getRig(rig.id)).nodes.find((n) => n.id === node.id)).effortChoice).toBe("high");
     ctx.db.close();
   });
 
@@ -629,7 +630,7 @@ describe("Effort precedence, latest wins: a choice saved after the snapshot (OPR
     forceStartupStatus(ctx.sessionRegistry, session.id, "ready", new Date().toISOString());
     ctx.db.prepare("UPDATE sessions SET resume_type = 'claude_name', resume_token = 'tok-prec' WHERE id = ?").run(session.id);
     const snapshot = ctx.snapshotCapture.captureSnapshot(rig.id, "manual");
-    expect(snapshot.data.nodes[0]!.effort).toBe("medium");
+    expect(must(snapshot.data.nodes[0]).effort).toBe("medium");
     ctx.composedRigRepo.connection.setNodeEffortChoice(node.id, "high");
 
     const claudeResumeSpy = vi.fn<ClaudeResumeAdapter["resume"]>(() => Promise.resolve({ ok: true, code: "resumed" }));
@@ -652,9 +653,9 @@ describe("Effort precedence, latest wins: a choice saved after the snapshot (OPR
     const result = await restoreOrch.restore(snapshot.id);
     expect(result.ok).toBe(true);
     // (sessionName, resumeType, resumeToken, cwd, resolvedPosture, model, permissionMode, nodeId, effort)
-    expect(claudeResumeSpy.mock.calls[0]![8]).toBe("high");
+    expect(must(claudeResumeSpy.mock.calls[0])[8]).toBe("high");
     expect(JSON.stringify(result)).toContain("this restore launched the seat's saved choice high, not medium from the snapshot");
-    expect(ctx.rigRepo.getRig(rig.id)!.nodes.find((n) => n.id === node.id)!.effortChoice).toBe("high");
+    expect(must(must(ctx.rigRepo.getRig(rig.id)).nodes.find((n) => n.id === node.id)).effortChoice).toBe("high");
     ctx.db.close();
   });
 
@@ -698,10 +699,10 @@ describe("Effort precedence, latest wins: a choice saved after the snapshot (OPR
       expect(result.ok).toBe(true);
       if (runtime === "codex") {
         expect(codexResumeSpy.mock.calls.length).toBeGreaterThan(0);
-        expect(codexResumeSpy.mock.calls[0]![7]).toBe("high");
+        expect(must(codexResumeSpy.mock.calls[0])[7]).toBe("high");
       } else {
         expect(claudeResumeSpy.mock.calls.length).toBeGreaterThan(0);
-        expect(claudeResumeSpy.mock.calls[0]![8]).toBe("high");
+        expect(must(claudeResumeSpy.mock.calls[0])[8]).toBe("high");
       }
       expect(JSON.stringify(result)).toContain("this restore launched the seat's saved choice high, not medium from the snapshot");
       ctx.db.close();
@@ -737,9 +738,9 @@ describe("Effort precedence, latest wins: a choice saved after the snapshot (OPR
     })).orchestrator;
     const result = await restoreOrch.restore(snapshot.id);
     expect(result.ok).toBe(true);
-    expect(codexResumeSpy.mock.calls[0]![7]).toBe("medium");
+    expect(must(codexResumeSpy.mock.calls[0])[7]).toBe("medium");
     expect(JSON.stringify(result)).not.toContain("saved choice");
-    expect(ctx.rigRepo.getRig(rig.id)!.nodes.find((n) => n.id === node.id)!.effortChoice ?? null).toBeNull();
+    expect(must(must(ctx.rigRepo.getRig(rig.id)).nodes.find((n) => n.id === node.id)).effortChoice ?? null).toBeNull();
     ctx.db.close();
   });
 
@@ -759,7 +760,7 @@ describe("Effort precedence, latest wins: a choice saved after the snapshot (OPR
       restorePolicy: "checkpoint_only", resolvedSpecName: "w", resolvedSpecVersion: "1", resolvedSpecHash: "sha256:x", effort: "low",
     }, {})).toEqual({ ok: true, warning: null });
     expect(savedEffort).toHaveBeenCalledWith(node.id);
-    const refreshed = ctx.rigRepo.getRig(rig.id)!.nodes.find((n) => n.id === node.id)!;
+    const refreshed = must(must(ctx.rigRepo.getRig(rig.id)).nodes.find((n) => n.id === node.id));
     expect(refreshed).toMatchObject({ restorePolicy: "checkpoint_only", resolvedSpecName: "w", resolvedSpecVersion: "1", resolvedSpecHash: "sha256:x" });
     expect(refreshed.effort).toBe("low");
     expect(refreshed.effortChoice).toBe("high");
