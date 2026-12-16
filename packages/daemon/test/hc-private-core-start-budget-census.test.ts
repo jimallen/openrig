@@ -94,7 +94,7 @@ describe("private-core starts and restarts go through hcServerUntilUp", () => {
 
   it.each([
     ["hc-viewer.real.test.ts", /\bcore\.restart\(\)/],
-    ["message-pump-census.real.test.ts", /const restartCore = \(\) => core\.restart\(\);/],
+    ["message-pump-census.real.test.ts", /const restartCore = \(\) => (?:\{\s*)?core\.restart\(\);(?:\s*\})?/],
     ["hc-input.real.test.ts", /hcServerUntilUp\(HC, env, "start"\)[\s\S]*hcServerUntilUp\(HC, env, "restart"\)/],
     ["helpers/hc-private-core.ts", /hcServerUntilUp\(HC, this\.env, "start"\)[\s\S]*hcServerUntilUp\(HC, this\.env, "restart"\)/],
   ])("%s spawns no hc server start or restart of its own, and calls the harness", (file, harnessCall) => {
