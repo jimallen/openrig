@@ -161,7 +161,7 @@ function SeatRow({ session }: { session: string }) {
       <button
         type="button"
         data-testid={`topology-seat-${session}-toggle`}
-        onClick={() => setOpen((o) => !o)}
+        onClick={() => { setOpen((o) => !o); }}
         className="flex w-full items-baseline gap-2 text-left font-mono text-[10px] text-on-surface hover:bg-background -mx-3 px-3 py-0.5"
       >
         <span className="flex-1 truncate">{session}</span>

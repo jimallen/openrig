@@ -126,7 +126,7 @@ export function RigAgentsPage(): JSX.Element {
               key={g}
               type="button"
               data-testid={`rig-agents-group-${g}`}
-              onClick={() => setAddressableGrouping(g)}
+              onClick={() => { setAddressableGrouping(g); }}
               className={`border px-2 py-0.5 ${grouping === g ? "border-outline bg-surface-variant" : "border-outline-variant hover:bg-surface-variant/50"}`}
             >
               {g}

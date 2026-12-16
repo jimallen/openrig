@@ -34,7 +34,7 @@ function makeCard(overrides: Partial<FeedCardModel> = {}): FeedCardModel {
 }
 
 describe("FeedCard — no internal source.type leak (OPR.0.4.1.27 real-data fidelity)", () => {
-  afterEach(() => cleanup());
+  afterEach(() => { cleanup(); });
 
   it("needs-input synthetic card (no authorSession) does NOT render the raw source.type or 'synthetic'", () => {
     const { container } = withQueryClient(

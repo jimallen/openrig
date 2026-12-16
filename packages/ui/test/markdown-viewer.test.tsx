@@ -9,7 +9,7 @@ import { render, screen, cleanup } from "@testing-library/react";
 import { MarkdownViewer } from "../src/components/markdown/MarkdownViewer.js";
 import { MAX_LOAD_SCALE } from "../../daemon/test/helpers/wait-timeout.js";
 
-afterEach(() => cleanup());
+afterEach(() => { cleanup(); });
 
 describe("UI Enhancement Pack v0 — MarkdownViewer", () => {
   it("renders YAML frontmatter as a metadata header above the body", () => {

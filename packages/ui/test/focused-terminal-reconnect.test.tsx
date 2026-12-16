@@ -122,7 +122,7 @@ describe("FocusedTerminal reconnect behavior", () => {
   });
   it("a timed-out auth check still reconnects", async () => {
     vi.mocked(fetch).mockImplementation((_input, init) => new Promise((_resolve, reject) => {
-      init?.signal?.addEventListener("abort", () => reject(new Error("aborted")));
+      init?.signal?.addEventListener("abort", () => { reject(new Error("aborted")); });
     }));
     const { FocusedTerminal } = await import("../src/components/terminal/FocusedTerminal.js");
     render(React.createElement(FocusedTerminal, { sessionName: "seat" }));

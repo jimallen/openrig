@@ -188,7 +188,7 @@ export function HostScopePage(): JSX.Element {
               <button
                 type="button"
                 data-testid="topology-remote-back-local"
-                onClick={() => selectHost.mutate({ hostId: LOCAL_HOST_ID })}
+                onClick={() => { selectHost.mutate({ hostId: LOCAL_HOST_ID }); }}
                 className="border border-outline-variant px-3 py-1 font-mono text-[10px] uppercase tracking-wide text-on-surface-variant hover:text-on-surface"
               >
                 Back to {ownName} (local)

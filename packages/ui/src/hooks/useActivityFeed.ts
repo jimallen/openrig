@@ -128,7 +128,7 @@ export function useActivityFeed(): UseActivityFeedResult {
   }, [queryClient]);
 
   useEffect(() => {
-    const unsubscribeEvents = subscribeTopologyEvents((event) => addEvent(event));
+    const unsubscribeEvents = subscribeTopologyEvents((event) => { addEvent(event); });
     const unsubscribeStatus = subscribeTopologyEventStatus((status) => {
       setConnected(status.connected);
     });

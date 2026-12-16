@@ -21,7 +21,7 @@ describe("the audit filters have accessible names (o9o.130)", () => {
     vi.stubGlobal("fetch", vi.fn(() => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ rows: [], hasMore: false, nextBeforeId: null }) })));
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const { container } = render(<QueryClientProvider client={client}><AuditHistoryView /></QueryClientProvider>);
-    await waitFor(() => expect(screen.getByTestId("mc-audit-filter-action-verb")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("mc-audit-filter-action-verb")).toBeTruthy(); });
     expect(screen.getByRole("combobox", { name: "Action verb" })).toBeTruthy();
     expect(screen.getByLabelText("Since")).toBeTruthy();
     expect(screen.getByLabelText("Until")).toBeTruthy();

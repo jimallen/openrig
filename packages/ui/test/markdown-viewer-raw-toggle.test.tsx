@@ -11,7 +11,7 @@ import { describe, it, expect, afterEach } from "vitest";
 import { render, screen, fireEvent, cleanup } from "@testing-library/react";
 import { MarkdownViewer } from "../src/components/markdown/MarkdownViewer.js";
 
-afterEach(() => cleanup());
+afterEach(() => { cleanup(); });
 
 const SAMPLE_MD = `---\nslice: foo\n---\n# Heading\n- list item`;
 

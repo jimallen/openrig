@@ -103,7 +103,7 @@ export function SpecsTable(): JSX.Element {
         <VellumInput
           placeholder="Search library..."
           value={search}
-          onChange={(e) => setSearch(e.target.value)}
+          onChange={(e) => { setSearch(e.target.value); }}
           className="max-w-xs"
           testId="specs-search-input"
         />

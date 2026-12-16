@@ -168,7 +168,7 @@ export function useTopologyActivity(index: TopologySessionIndex): TopologyActivi
         bump();
       }
     }, 1_000);
-    return () => window.clearInterval(interval);
+    return () => { window.clearInterval(interval); };
   }, [bump]);
 
   return useMemo(() => {

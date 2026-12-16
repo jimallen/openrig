@@ -91,7 +91,7 @@ function ResolvedSettingsRow({ label, settingKey, resolved, testIdPrefix }: Omit
           <input
             data-testid={`${testIdPrefix}-${settingKey}-input`}
             value={draft}
-            onChange={(e) => setDraft(e.target.value)}
+            onChange={(e) => { setDraft(e.target.value); }}
             className="w-full border border-outline-variant bg-surface-lowest/80 px-2 py-1 font-mono text-[10px]"
           />
           <div className="flex gap-2">

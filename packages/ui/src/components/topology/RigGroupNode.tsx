@@ -100,7 +100,7 @@ function RigGroupNodeInner({ data }: { data: RigGroupNodeData }): JSX.Element {
         <Link
           to="/topology/rig/$rigId"
           params={{ rigId }}
-          onClick={(e) => e.stopPropagation()}
+          onClick={(e) => { e.stopPropagation(); }}
           data-testid={`rig-group-drill-${rigId}`}
           className="shrink-0 p-0.5 text-on-surface-variant hover:text-on-surface hover:bg-surface-high/60"
           aria-label={`Open ${rigName} rig page`}
