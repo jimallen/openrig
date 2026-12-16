@@ -478,6 +478,7 @@ export async function startServer(port?: number, opts?: { realSimctl?: boolean }
         deps.worktreeSweep?.start();
         // workspaces-goc1 U1 — host-wide memory/swap watch (deferred load sweep + hourly; report & alert only in U1).
         deps.hostMemoryWatch?.start();
+        deps.hostInotifyWatch?.start();
         // workspaces-l6g3 (b) — tell the rig when a seat's conversation moved to a Claude background session.
         deps.backgroundHeldSeatNotifier?.start();
         // workspaces-q0ygw.3.4 (EDG P3e) — origin-polls-far-daemon observer for cross-host --on-receipt continuations.
@@ -566,6 +567,7 @@ export async function startServer(port?: number, opts?: { realSimctl?: boolean }
       ["unrepresented-seat-prompt-notice", () => deps.unrepresentedSeatPromptNotifier?.stop()],
       ["worktree-sweep", () => deps.worktreeSweep?.stop()],
       ["host-memory-watch", () => deps.hostMemoryWatch?.stop()],
+      ["host-inotify-watch", () => deps.hostInotifyWatch?.stop()],
       ["background-held-seat-notice", () => deps.backgroundHeldSeatNotifier?.stop()],
       ["edg-cross-host-continuation-observer", () => deps.edgCrossHostContinuationObserver?.stop()],
       ["periodic-snapshot", () => deps.periodicSnapshotScheduler?.stop()],

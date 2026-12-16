@@ -5,6 +5,8 @@
 // - Alert ledger: atomic exclusive-temp (0600, O_EXCL | O_NOFOLLOW) + rename JSON at
 //   <OPENRIG_HOME>/host-memory-watch/alert-state.json. Unreadable state returns EMPTY_HOST_MEMORY_ALERT_STATE
 //   so alerts are never silently lost.
+// - workspaces-rpg53: the inotify watch check's alert ledger, the same way, at
+//   <OPENRIG_HOME>/host-memory-watch/inotify-alert-state.json (unreadable state returns EMPTY_INOTIFY_ALERT_STATE).
 import { randomBytes } from "node:crypto";
 import {
   closeSync,
@@ -31,10 +33,12 @@ import {
   type HostMemoryWatchLog,
   type HostMemoryWatchReport,
 } from "../domain/host-memory-watch.js";
+import { EMPTY_INOTIFY_ALERT_STATE, type InotifyAlertLedger, type InotifyAlertState, type InotifyWatchLevel } from "../domain/host-inotify-watch.js";
 
 export const HOST_MEMORY_WATCH_DIR = "host-memory-watch";
 export const HOST_MEMORY_WATCH_LOG_FILE = "watch.jsonl";
 export const HOST_MEMORY_ALERT_STATE_FILE = "alert-state.json";
+export const HOST_INOTIFY_ALERT_STATE_FILE = "inotify-alert-state.json";
 export const DEFAULT_LOG_ROTATE_BYTES: number = 10 * 1024 * 1024;
 export const DEFAULT_LOG_MAX_BACKUPS = 5;
 
@@ -190,18 +194,7 @@ export function fileHostMemoryAlertLedger(openrigHome: string): HostMemoryAlertL
   return {
     read(): HostMemoryAlertState {
       try {
-        const dirSt = lstatOrNull(dir);
-        if (dirSt === null || dirSt.isSymbolicLink() || !dirSt.isDirectory()) {
-          return EMPTY_HOST_MEMORY_ALERT_STATE;
-        }
-        const fd = openSync(target, constants.O_RDONLY | constants.O_NOFOLLOW);
-        let rawText: string;
-        try {
-          rawText = readFileSync(fd, "utf8");
-        } finally {
-          closeSync(fd);
-        }
-        const parsed: unknown = JSON.parse(rawText);
+        const parsed = readOwnerOnlyJson(dir, target);
         if (typeof parsed !== "object" || parsed === null) return EMPTY_HOST_MEMORY_ALERT_STATE;
         const refusalAlerts = parseRefusalAlerts("refusalAlerts" in parsed ? parsed.refusalAlerts : undefined);
         return {
@@ -215,28 +208,77 @@ export function fileHostMemoryAlertLedger(openrigHome: string): HostMemoryAlertL
       }
     },
     write(state: HostMemoryAlertState): void {
-      ensureOwnerOnlyDir(dir);
-      const temp = `${target}.${String(process.pid)}.${randomBytes(6).toString("hex")}.tmp`;
-      const fd = openSync(
-        temp,
-        constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW,
-        0o600,
-      );
-      let renamed = false;
+      writeOwnerOnlyJson(dir, target, state);
+    },
+  };
+}
+
+/** The parsed JSON at `target` inside the owner-only `dir`, or null when the folder is absent, a link or not a folder.
+ *  The file is opened O_NOFOLLOW; a read or parse failure throws (callers fail to their EMPTY state). */
+function readOwnerOnlyJson(dir: string, target: string): unknown {
+  const dirSt = lstatOrNull(dir);
+  if (dirSt === null || dirSt.isSymbolicLink() || !dirSt.isDirectory()) return null;
+  const fd = openSync(target, constants.O_RDONLY | constants.O_NOFOLLOW);
+  let rawText: string;
+  try {
+    rawText = readFileSync(fd, "utf8");
+  } finally {
+    closeSync(fd);
+  }
+  return JSON.parse(rawText);
+}
+
+/** Atomic owner-only JSON: an exclusive 0600 temp (O_EXCL | O_NOFOLLOW) renamed over `target` in the 0700 `dir`. */
+function writeOwnerOnlyJson(dir: string, target: string, value: unknown): void {
+  ensureOwnerOnlyDir(dir);
+  const temp = `${target}.${String(process.pid)}.${randomBytes(6).toString("hex")}.tmp`;
+  const fd = openSync(
+    temp,
+    constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW,
+    0o600,
+  );
+  let renamed = false;
+  try {
+    try {
+      fchmodSync(fd, 0o600);
+      writeFileSync(fd, `${JSON.stringify(value, null, 2)}\n`, "utf8");
+    } finally {
+      closeSync(fd);
+    }
+    renameSync(temp, target);
+    renamed = true;
+  } finally {
+    if (!renamed) {
+      try { unlinkSync(temp); } catch { /* best-effort cleanup of temp we created */ }
+    }
+  }
+}
+
+const INOTIFY_LEVELS: ReadonlySet<string> = new Set(["ok", "warn", "critical"]);
+
+function isInotifyLevel(value: unknown): value is InotifyWatchLevel {
+  return typeof value === "string" && INOTIFY_LEVELS.has(value);
+}
+
+/** workspaces-rpg53: the inotify watch check's alert level and last delivery. */
+export function fileHostInotifyAlertLedger(openrigHome: string): InotifyAlertLedger {
+  const dir = path.join(openrigHome, HOST_MEMORY_WATCH_DIR);
+  const target = path.join(dir, HOST_INOTIFY_ALERT_STATE_FILE);
+  return {
+    read(): InotifyAlertState {
       try {
-        try {
-          fchmodSync(fd, 0o600);
-          writeFileSync(fd, `${JSON.stringify(state, null, 2)}\n`, "utf8");
-        } finally {
-          closeSync(fd);
-        }
-        renameSync(temp, target);
-        renamed = true;
-      } finally {
-        if (!renamed) {
-          try { unlinkSync(temp); } catch { /* best-effort cleanup of temp we created */ }
-        }
+        const parsed = readOwnerOnlyJson(dir, target);
+        if (typeof parsed !== "object" || parsed === null) return EMPTY_INOTIFY_ALERT_STATE;
+        const level = "level" in parsed ? parsed.level : null;
+        const last = "lastAlertAtMs" in parsed ? parsed.lastAlertAtMs : null;
+        if (!isInotifyLevel(level)) return EMPTY_INOTIFY_ALERT_STATE;
+        return { level, lastAlertAtMs: typeof last === "number" && Number.isFinite(last) ? last : null };
+      } catch {
+        return EMPTY_INOTIFY_ALERT_STATE;
       }
+    },
+    write(state: InotifyAlertState): void {
+      writeOwnerOnlyJson(dir, target, state);
     },
   };
 }

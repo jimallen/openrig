@@ -2087,6 +2087,67 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const { createNodeVerifiedProcessSignaler } = await import("./adapters/node-verified-process-signaler.js");
   const { fileHostMemoryAlertLedger, fileHostMemoryWatchLog } = await import("./adapters/file-host-memory-watch-log.js");
   const memoryWatchInventory = nodeWorktreeInventory();
+  const hostOwnerLookup: import("./domain/host-memory-watch.js").HostMemoryOwnerLookup = {
+    async snapshot() {
+      const seats: import("./domain/host-memory-watch.js").SeatOwnerRecord[] = [];
+      const worktrees: import("./domain/host-memory-watch.js").WorktreeOwnerRecord[] = [];
+      const repoRoots: import("./domain/host-memory-watch.js").RigRepoRootRecord[] = [];
+      const seenRepos: Set<string> = new Set();
+      for (const rigSummary of rigRepo.listRigs()) {
+        const detail = rigRepo.getRig(rigSummary.id);
+        if (!detail) continue;
+        const liveByNode = new Map(
+          sessionRecords.latestLiveSessionsOfRig(detail.rig.id).map((s) => [String(s.nodeId), String(s.sessionName)]),
+        );
+        for (const node of detail.nodes) {
+          const liveSession = liveByNode.get(String(node.id)) ?? null;
+          const seatName = liveSession ?? node.binding?.tmuxSession ?? String(composeSeatName(String(node.logicalId), detail.rig.name));
+          let panePid: number | null = null;
+          if (liveSession && tmuxAdapter.getPanePid) {
+            try {
+              panePid = await tmuxAdapter.getPanePid(liveSession);
+            } catch {
+              panePid = null;
+            }
+          }
+          seats.push({
+            rigId: detail.rig.id,
+            rigName: detail.rig.name,
+            seat: seatName,
+            cwd: node.cwd ?? null,
+            panePid,
+          });
+          if (node.cwd) {
+            try {
+              const repo = await memoryWatchInventory.repoOf(node.cwd);
+              const repoKey = repo ? `${detail.rig.id}:${repo.commonDir}` : null;
+              if (repo && repoKey && !seenRepos.has(repoKey)) {
+                seenRepos.add(repoKey);
+                repoRoots.push({ rigId: detail.rig.id, rigName: detail.rig.name, repoRoot: repo.mainWorktree });
+                const listing = await memoryWatchInventory.list(repo);
+                for (const tree of listing.trees) {
+                  const owner = tree.ownerMarker ? parseOwnerMarker(tree.ownerMarker) : null;
+                  worktrees.push({
+                    path: tree.path,
+                    rigId: detail.rig.id,
+                    rigName: detail.rig.name,
+                    seat: owner?.session ?? null,
+                  });
+                }
+              }
+            } catch {
+              // Non-git cwd or unreadable worktree list degrades attribution honestly without failing the sweep.
+            }
+          }
+        }
+      }
+      return { seats, worktrees, repoRoots };
+    },
+    chiefOfStaff: (rigId) => {
+      const cos = rigChiefOfStaff(rigTopologyFacts, rigId);
+      return cos.ok ? { ok: true, session: cos.session, basis: cos.basis } : { ok: false, reason: cos.reason };
+    },
+  };
   const hostMemoryWatch = new HostMemoryWatchService({
     hostname: os.hostname(),
     platform: process.platform,
@@ -2094,67 +2155,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     memoryReader: createNodeHostMemoryReader(),
     memoryHeldReader: createNodeProcessMemoryHeldReader(),
     processCwds: hostProcessCwds(),
-    ownerLookup: {
-      async snapshot() {
-        const seats: import("./domain/host-memory-watch.js").SeatOwnerRecord[] = [];
-        const worktrees: import("./domain/host-memory-watch.js").WorktreeOwnerRecord[] = [];
-        const repoRoots: import("./domain/host-memory-watch.js").RigRepoRootRecord[] = [];
-        const seenRepos: Set<string> = new Set();
-        for (const rigSummary of rigRepo.listRigs()) {
-          const detail = rigRepo.getRig(rigSummary.id);
-          if (!detail) continue;
-          const liveByNode = new Map(
-            sessionRecords.latestLiveSessionsOfRig(detail.rig.id).map((s) => [String(s.nodeId), String(s.sessionName)]),
-          );
-          for (const node of detail.nodes) {
-            const liveSession = liveByNode.get(String(node.id)) ?? null;
-            const seatName = liveSession ?? node.binding?.tmuxSession ?? String(composeSeatName(String(node.logicalId), detail.rig.name));
-            let panePid: number | null = null;
-            if (liveSession && tmuxAdapter.getPanePid) {
-              try {
-                panePid = await tmuxAdapter.getPanePid(liveSession);
-              } catch {
-                panePid = null;
-              }
-            }
-            seats.push({
-              rigId: detail.rig.id,
-              rigName: detail.rig.name,
-              seat: seatName,
-              cwd: node.cwd ?? null,
-              panePid,
-            });
-            if (node.cwd) {
-              try {
-                const repo = await memoryWatchInventory.repoOf(node.cwd);
-                const repoKey = repo ? `${detail.rig.id}:${repo.commonDir}` : null;
-                if (repo && repoKey && !seenRepos.has(repoKey)) {
-                  seenRepos.add(repoKey);
-                  repoRoots.push({ rigId: detail.rig.id, rigName: detail.rig.name, repoRoot: repo.mainWorktree });
-                  const listing = await memoryWatchInventory.list(repo);
-                  for (const tree of listing.trees) {
-                    const owner = tree.ownerMarker ? parseOwnerMarker(tree.ownerMarker) : null;
-                    worktrees.push({
-                      path: tree.path,
-                      rigId: detail.rig.id,
-                      rigName: detail.rig.name,
-                      seat: owner?.session ?? null,
-                    });
-                  }
-                }
-              } catch {
-                // Non-git cwd or unreadable worktree list degrades attribution honestly without failing the sweep.
-              }
-            }
-          }
-        }
-        return { seats, worktrees, repoRoots };
-      },
-      chiefOfStaff: (rigId) => {
-        const cos = rigChiefOfStaff(rigTopologyFacts, rigId);
-        return cos.ok ? { ok: true, session: cos.session, basis: cos.basis } : { ok: false, reason: cos.reason };
-      },
-    },
+    ownerLookup: hostOwnerLookup,
     watchLog: fileHostMemoryWatchLog(getOpenRigHome()),
     alertLedger: fileHostMemoryAlertLedger(getOpenRigHome()),
     alertSink: { file: async (notice) => { await queueRepoInstance.create(notice); } },
@@ -2164,6 +2165,32 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     killEnabled: isHostMemoryKillEnabled(process.env[HOST_MEMORY_WATCH_KILL_ENV]),
     currentUid: typeof process.getuid === "function" ? process.getuid() : null,
     daemonPid: process.pid,
+    defer: (run, ms) => {
+      const timer = setTimeout(run, ms);
+      timer.unref();
+      return { cancel: () => clearTimeout(timer) };
+    },
+    scheduleInterval: (run, ms) => {
+      const timer = setInterval(run, ms);
+      timer.unref();
+      return { cancel: () => clearInterval(timer) };
+    },
+    now: () => new Date(),
+    log: (line) => console.warn(line),
+  });
+  // workspaces-rpg53: host inotify WATCH headroom (load + every 5 min, report-only): warns the top holders' seats and their rigs'
+  // Chief of Staff at 70% / 85% of fs.inotify.max_user_watches. Shares the memory watch's owner lookup and queue sink.
+  const { HostInotifyWatchService } = await import("./domain/host-inotify-watch-service.js");
+  const { createNodeInotifyWatchReader } = await import("./adapters/node-inotify-watch-reader.js");
+  const { fileHostInotifyAlertLedger } = await import("./adapters/file-host-memory-watch-log.js");
+  const hostInotifyWatch = new HostInotifyWatchService({
+    hostname: os.hostname(),
+    reader: createNodeInotifyWatchReader(),
+    processTable,
+    processCwds: hostProcessCwds(),
+    ownerLookup: hostOwnerLookup,
+    alertLedger: fileHostInotifyAlertLedger(getOpenRigHome()),
+    alertSink: { file: async (notice) => { await queueRepoInstance.create(notice); } },
     defer: (run, ms) => {
       const timer = setTimeout(run, ms);
       timer.unref();
@@ -2435,6 +2462,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     worktreeSweep,
     // workspaces-goc1 U1: host-wide memory/swap watch (load + hourly, report & alert only in U1); index.ts starts and stops it.
     hostMemoryWatch,
+    hostInotifyWatch,
     // workspaces-l6g3 (b): told when a seat's conversation moved to a Claude background session; index.ts starts and stops it.
     backgroundHeldSeatNotifier,
     // OPR.0.4.4.21 — agentActivity feeds the rig-rollup attention
