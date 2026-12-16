@@ -39,8 +39,8 @@ export class HumanInboxWaitingHealthSource implements HealthObservationSource {
       .map((r) => ({ qitemId: r.qitemId, sinceMs: parseSqliteUtcMs(r.since) }))
       .filter((r) => Number.isFinite(r.sinceMs) && nowMs - r.sinceMs > HUMAN_INBOX_WAIT_THRESHOLD_MS)
       .sort((a, b) => a.sinceMs - b.sinceMs || a.qitemId.localeCompare(b.qitemId));
-    if (overdue.length === 0) return [];
-    const oldest = overdue[0]!;
+    const oldest = overdue[0];
+    if (!oldest) return [];
     const hours = Math.floor((nowMs - oldest.sinceMs) / 3_600_000);
     return [{
       source: this.name,

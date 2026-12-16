@@ -166,8 +166,7 @@ export async function routeBundleContents(
           // A pack the live library rejects (for example a manifest without a version) is not usable,
           // whatever the copy said: report the library's diagnostic for each pack routed here.
           const routedDirs = routing.contextPacksRouting.records
-            .filter((r) => r.status === "routed" && r.installedAt)
-            .map((r) => r.installedAt!);
+            .flatMap((r) => (r.status === "routed" && r.installedAt ? [r.installedAt] : []));
           for (const scanError of scan?.errors ?? []) {
             if (routedDirs.some((dir) => scanError.source === dir || scanError.source.startsWith(dir + nodePath.sep))) {
               failures.push({ kind: "contextPacks", error: `the context-pack library could not load ${scanError.source}: ${scanError.error}` });

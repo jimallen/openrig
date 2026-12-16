@@ -94,7 +94,11 @@ export class PackageInstallService {
 
     // Check for content-level conflicts
     if (refined.conflicts.length > 0) {
-      return { ok: false, code: "conflict_blocked", message: `${String(refined.conflicts.length)} unresolved conflicts`, conflicts: refined.conflicts.map((e) => e.conflict!) };
+      const conflicts: ConflictInfo[] = refined.conflicts.map((e) => {
+        if (!e.conflict) throw new Error("PackageInstallService: conflict entry is missing conflict info");
+        return e.conflict;
+      });
+      return { ok: false, code: "conflict_blocked", message: `${String(refined.conflicts.length)} unresolved conflicts`, conflicts };
     }
 
     // Apply policy

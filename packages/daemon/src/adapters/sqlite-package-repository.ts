@@ -38,7 +38,9 @@ export class SqlitePackageRepository implements PackageRepository {
       )
       .run(id, opts.name, opts.version, opts.sourceKind, opts.sourceRef, opts.manifestHash, opts.summary ?? null);
 
-    return this.getPackage(id)!;
+    const created = this.getPackage(id);
+    if (!created) throw new Error(`SqlitePackageRepository: failed to read back created package ${id}`);
+    return created;
   }
 
   getPackage(id: string): Package | null {

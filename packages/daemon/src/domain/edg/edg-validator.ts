@@ -275,11 +275,12 @@ function readGuard(
 function readRigAction(r: Refusals, raw: unknown, at: string, successorRefs: SuccessorRefOccurrence[]): RigActionSpec | null {
   if (!isRecord(raw)) { r.add("action", at, "action must be an object"); return null; }
   const verb = raw["verb"];
-  if (typeof verb !== "string" || !Object.hasOwn(ACTION_FIELDS, verb)) {
+  const allowedFields = typeof verb === "string" && Object.hasOwn(ACTION_FIELDS, verb) ? ACTION_FIELDS[verb] : undefined;
+  if (typeof verb !== "string" || !allowedFields) {
     r.add("action", `${at}.verb`, "verb must be one of queue.handoff, queue.close, workflow.project, seat.send");
     return null;
   }
-  r.unknownFields(raw, ACTION_FIELDS[verb]!, at);
+  r.unknownFields(raw, allowedFields, at);
   switch (verb) {
     case "queue.handoff": {
       const qitem = readQueueItemTarget(r, raw["qitem_id"], `${at}.qitem_id`, "action", successorRefs);

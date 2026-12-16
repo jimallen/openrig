@@ -114,7 +114,8 @@ const STRICT_DECIMAL_RE = /^\d+(?:\.\d+)?$/;
 
 function parseStrictIsoTimestamp(raw: string, label: string): string {
   const m = STRICT_ISO_TIMESTAMP_RE.exec(raw);
-  if (!m) {
+  const tz = m?.[8];
+  if (!m || tz === undefined) {
     throw new EdgSummaryFilterError(
       `invalid ${label} "${raw}" — must be an ISO-8601 timestamp with explicit Z or ±HH:MM timezone`,
     );
@@ -126,7 +127,6 @@ function parseStrictIsoTimestamp(raw: string, label: string): string {
   const minute = Number(m[5]);
   const second = Number(m[6]);
   const fracRaw = m[7] ?? "";
-  const tz = m[8]!;
   const offsetSign = m[9] === "-" ? -1 : 1;
   const offHour = m[10] !== undefined ? Number(m[10]) : 0;
   const offMinute = m[11] !== undefined ? Number(m[11]) : 0;

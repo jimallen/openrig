@@ -76,7 +76,8 @@ export class SqliteMissionControlAuditSearch implements MissionControlAuditSearc
     const rows = this.db.prepare(sql).all(...params, limit + 1) as ActionRow[];
     const hasMore = rows.length > limit;
     const trimmed = hasMore ? rows.slice(0, limit) : rows;
-    const nextBeforeId = hasMore && trimmed.length > 0 ? trimmed[trimmed.length - 1]!.action_id : null;
+    const lastTrimmed = trimmed[trimmed.length - 1];
+    const nextBeforeId = hasMore && lastTrimmed !== undefined ? lastTrimmed.action_id : null;
     const scoped = Boolean(input.scopeTier || input.scopeId || input.scopePath || input.approvalScope);
     let unreadableAuditNotes: string[] = [];
     let unreadableAuditNotesMore = 0;

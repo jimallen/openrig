@@ -111,11 +111,15 @@ export class LegacyBundleAssembler {
       const destFull = nodePath.join(opts.outputDir, destPath);
       this.fs.mkdirp(nodePath.dirname(destFull));
       this.fs.copyDir(pkg.sourcePath, destFull);
+      const primarySource = sources[0];
+      if (primarySource === undefined) {
+        throw new Error(`BundleAssembler: package '${pkg.name}' has no original source`);
+      }
       packageEntries.push({
         name: pkg.name,
         version: pkg.version,
         path: destPath,
-        originalSource: sources[0]!,
+        originalSource: primarySource,
         ...(sources.length > 1 ? { originalSources: sources } : {}),
       });
     }
