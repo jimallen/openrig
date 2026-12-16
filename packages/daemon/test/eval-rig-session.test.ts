@@ -98,6 +98,15 @@ describe("sliceAfterPrompt — the since-the-prompt anchor", () => {
   });
 });
 
+// workspaces-39r49 L655 (eval_rig_error_argument): defaultExec error diagnostic names the first rig subcommand argument (args[0]).
+describe("defaultExec error diagnostic", () => {
+  it("reports the rig subcommand (first arg) when spawning rigBin fails", async () => {
+    const missingBin = "/nonexistent-openrig-bin-for-l655-pin";
+    await expect(createRigCliSession({ seat: "ops@eval", rigBin: missingBin, sleep: () => Promise.resolve() }).spawn())
+      .rejects.toThrow(`${missingBin} whoami failed:`);
+  });
+});
+
 // Harness-correction atom (door disposition qitem-20260825080716-ad2422ab; frozen criteria sha
 // b0a426fc...). dev-qa's real Test-A run was INDETERMINATE: the capture is not Claude-JSONL-schema-aware
 // — it treats the conversation record as an opaque string. These RED-FIRST discriminators pin the three
