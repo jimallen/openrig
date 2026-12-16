@@ -907,10 +907,10 @@ describe("NodeLauncher", () => {
       const { clearAllTranscriptRotationsForTest } = await import("../src/domain/transcript-rotation.js");
       clearAllTranscriptRotationsForTest();
       const { rig } = seedRigWithNode();
-      rigRepo.addNode(rig.id, "dev2-impl", { runtime: "claude-code" });
+      rigRepo.addNode(rig.id, mintLogicalId("dev2-impl"), { runtime: "claude-code" });
 
       let releaseCreate!: () => void;
-      const createGate = new Promise<void>((resolve) => { releaseCreate = resolve; });
+      const createGate: Promise<void> = new Promise((resolve) => { releaseCreate = resolve; });
       let pendingCreates = 0;
       const baseTmux = mockTmuxAdapter({
         createSession: async () => {
@@ -928,7 +928,7 @@ describe("NodeLauncher", () => {
       });
 
       let yieldCalls = 0;
-      const filesMap = new Map<string, string>();
+      const filesMap: Map<string, string> = new Map();
       const memoryFiles = {
         exists: (p: string) => filesMap.has(p),
         stat: (p: string) => ({ size: Buffer.byteLength(filesMap.get(p) ?? "", "utf8"), mtimeMs: 1_000 }),

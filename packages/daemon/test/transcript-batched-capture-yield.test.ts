@@ -10,10 +10,12 @@ import { startTmuxTranscriptCapture } from "../src/domain/transcript-capture.js"
 import { TranscriptStore } from "../src/domain/transcript-store.js";
 import type { TranscriptFiles } from "../src/domain/transcript-files.js";
 import type { LoopYield } from "../src/domain/loop-yield.js";
+import type { PaneObservation } from "../src/domain/seat-terminal.js";
 import { nodeTranscriptFiles } from "../src/adapters/node-transcript-files.js";
 import { nodeLoopYield } from "../src/adapters/node-loop-yield.js";
 import { createDaemon } from "../src/startup.js";
 import { scanImports } from "./helpers/fork-hexagonal-boundary.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "batched-yield-"));
 afterEach(() => { clearAllTranscriptRotationsForTest(); fs.rmSync(root, { recursive: true, force: true }); });
@@ -66,7 +68,7 @@ it("writes one batched transcript per event-loop turn", async () => {
 });
 
 it("gates each batched pane write behind the injected in-memory LoopYield port (including via TranscriptStore)", async () => {
-  const filesMap = new Map<string, string>();
+  const filesMap: Map<string, string> = new Map();
   const writtenOrder: string[] = [];
   const memoryFiles: TranscriptFiles = {
     exists: (p) => filesMap.has(p),
@@ -89,12 +91,12 @@ it("gates each batched pane write behind the injected in-memory LoopYield port (
   };
 
   const names = ["mem0@rig", "mem1@rig", "mem2@rig"];
-  const host = {
+  const host = stubOf<PaneObservation>({
     readsInCaptureBatch: () => true,
     capturePaneContent: () => Promise.reject(new Error("single-pane path unused")),
-    capturePanesContent: (targets: readonly string[]) =>
-      Promise.resolve(new Map(targets.map((n) => [n, { text: `${n} text\n`, missing: false }]))),
-  };
+    capturePanesContent: (targets: string[]) =>
+      Promise.resolve(new Map(targets.map((n) => [n, { text: `${n} text\n`, capturedAt: new Date("2026-01-01T00:00:00.000Z") }]))),
+  });
 
   const store = new TranscriptStore({ files: memoryFiles, transcriptsRoot: "/mem-transcripts", loopYield: fakeLoopYield });
   // Start all seats synchronously in the same microtask turn so captureSoon coalesces them into one batch.
@@ -128,7 +130,7 @@ it("wires nodeLoopYield into transcriptStore at the composition root (createDaem
     tmuxExec: () => Promise.resolve(""),
   });
   try {
-    expect(daemon.deps.transcriptStore.loopYield).toBe(nodeLoopYield);
+    expect(daemon.deps.transcriptStore?.loopYield).toBe(nodeLoopYield);
   } finally {
     daemon.eventLoopMonitor.stop();
     daemon.contextMonitor.stop();
