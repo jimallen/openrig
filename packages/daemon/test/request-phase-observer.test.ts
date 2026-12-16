@@ -1,16 +1,21 @@
 // workspaces-egy6.2: the recorder's behaviour, driven through its own port (ArrivingRequest, InventoryRequestObservation) with plain fakes.
 // No HTTP framework and no HTTP server is imported here; the Hono and Node edges are proved in request-phase-http.test.ts.
+import fs from "node:fs";
+import path from "node:path";
 import { expect, it, vi } from "vitest";
 import {
   RequestPhaseObserver, inventoryAttemptId, inventoryDiagnosticRoute,
   type ArrivingRequest, type RequestLifecycle, type ResponseState,
 } from "../src/domain/request-phase-observer.js";
+import type { MonotonicClock } from "../src/domain/monotonic-clock.js";
 import { EventLoopMonitor } from "../src/domain/event-loop-monitor.js";
+import { scanImports } from "./helpers/fork-hexagonal-boundary.js";
 
 const token = "11111111-1111-4111-8111-111111111111";
 const header = "X-OpenRig-Diagnostic-Attempt";
 
 function recorder() { const records: Record<string, unknown>[] = []; return { records, sink: { recordDiagnostic: (r: Record<string, unknown>) => { records.push(r); return true; } } }; }
+function fixedClock(nowMs = 1_000): MonotonicClock { return { nowMs: () => nowMs }; }
 
 /** A request the fake edge hands the observer, with the callbacks it registered and a switch for each lifecycle event. */
 function arrival(id = token, extra: (readonly [string, string])[] = [], url = "/api/rigs") {
@@ -28,6 +33,15 @@ function arrival(id = token, extra: (readonly [string, string])[] = [], url = "/
   };
 }
 
+it("the domain observer names no node:perf_hooks", () => {
+  const observerPath = path.resolve(import.meta.dirname, "../src/domain/request-phase-observer.ts");
+  const source = fs.readFileSync(observerPath, "utf8");
+  const { edges, unresolved } = scanImports("src/domain/request-phase-observer.ts", source);
+  expect(unresolved).toEqual([]);
+  expect(edges.filter((e) => e.specifier === "node:perf_hooks" || e.specifier === "perf_hooks")).toEqual([]);
+  expect(source).not.toMatch(/require\(\s*["'](?:node:)?perf_hooks["']\s*\)/);
+});
+
 it("accepts one bounded token only on the inventory routes; malformed diagnostics cannot gate a request", () => {
   expect(inventoryAttemptId([[header, token]])).toBe(token);
   for (const headers of [[[header, token], [header, token]], [[header, token.toUpperCase().replace("1111", "AAAA")]], [[header, "x".repeat(10000)]], [[header, ""]], [[header, token + " "]]] as (readonly [string, string])[][]) expect(inventoryAttemptId(headers)).toBeUndefined();
@@ -38,7 +52,8 @@ it("accepts one bounded token only on the inventory routes; malformed diagnostic
 
 it("bounds concurrent traces, expires observation only, distinguishes duplicate tokens, and omits private fields", () => {
   let mono = 100; let wall = "2026-01-01T00:00:00Z";
-  const { records, sink } = recorder(); const observer = new RequestPhaseObserver(sink, () => mono, () => wall);
+  const clock: MonotonicClock = { nowMs: () => mono };
+  const { records, sink } = recorder(); const observer = new RequestPhaseObserver(sink, clock, () => wall);
   const arrivals = Array.from({ length: 129 }, (_, i) => i === 0
     ? arrival(token, [["Authorization", "private-marker"], ["X-OpenRig-Session", "private-marker"]], "/api/rigs?private=private-marker")
     : arrival());
@@ -48,12 +63,21 @@ it("bounds concurrent traces, expires observation only, distinguishes duplicate 
   mono += 60_001; wall = "2000-01-01T00:00:00Z"; observer.tick(mono, 100);
   expect(records.filter(r => r["phase"] === "trace_expired")).toHaveLength(128);
   expect(arrivals[0]!.watching(), "an expired trace stops watching its request").toBe(0);
-  expect(records.at(-1)).toMatchObject({ expired: 128, rejected: 1 });
+  expect(records.at(-1)).toMatchObject({ expired: 128, rejected: 1, elapsedMs: 60_001, requestElapsedMs: 60_001 });
   expect(records.find(r => r["phase"] === "event_loop_gap")).toMatchObject({ gapMs: 60_001, utc: wall });
   expect(records.filter(r => r["requestElapsedMs"] !== undefined).every(r => typeof r["requestElapsedMs"] === "number" && r["requestElapsedMs"] >= 0)).toBe(true);
+  mono += 25;
   observer.observeArrival(arrivals[128]!.request);
   expect(records.filter(r => r["phase"] === "node_arrival")).toHaveLength(129);
+  expect(records.at(-1)).toMatchObject({
+    phase: "node_arrival",
+    elapsedMs: 60_026,
+    requestElapsedMs: 0,
+    loop: { sampledAtMs: 60_001, lastTickAgeMs: 25, windowStartMs: 0, maxGapMs: 60_001, samples: 1 },
+  });
+  mono += 15;
   arrivals[128]!.complete(); arrivals[128]!.end();
+  expect(records.find(r => r["phase"] === "response_finish")).toMatchObject({ requestElapsedMs: 15, elapsedMs: 60_041 });
   expect(JSON.stringify(records)).not.toContain("private-marker");
   observer.close(); expect(records.at(-1)).toMatchObject({ phase: "stopped", incompleteActive: 0 });
 });
@@ -66,7 +90,7 @@ it("uses the existing event-loop tick without changing health snapshot semantics
 });
 
 it("begin answers undefined for a request the edge did not admit, and the admitted one records the phases it is driven through", () => {
-  const { records, sink } = recorder(); const observer = new RequestPhaseObserver(sink);
+  const { records, sink } = recorder(); const observer = new RequestPhaseObserver(sink, fixedClock());
   const a = arrival();
   expect(observer.begin(a.request.handle)).toBeUndefined();
   observer.observeArrival(a.request);
@@ -82,7 +106,7 @@ it("begin answers undefined for a request the edge did not admit, and the admitt
 });
 
 it("an abandoned request and a response that ended before it completed are recorded as such, not as a finished response", () => {
-  const { records, sink } = recorder(); const observer = new RequestPhaseObserver(sink);
+  const { records, sink } = recorder(); const observer = new RequestPhaseObserver(sink, fixedClock());
   const a = arrival(); a.state.headSent = false; a.state.fullyWritten = false;
   observer.observeArrival(a.request);
   a.abandon(); a.end();
@@ -93,7 +117,7 @@ it("an abandoned request and a response that ended before it completed are recor
 });
 
 it("a response that ended before the framework exited retires the trace at exit: nothing is recorded after it", () => {
-  const { records, sink } = recorder(); const observer = new RequestPhaseObserver(sink);
+  const { records, sink } = recorder(); const observer = new RequestPhaseObserver(sink, fixedClock());
   const a = arrival();
   observer.observeArrival(a.request);
   const observation = observer.begin(a.request.handle)!;
@@ -107,7 +131,7 @@ it("a response that ended before the framework exited retires the trace at exit:
 });
 
 it("a sink that throws never reaches the caller of the observation", () => {
-  const observer = new RequestPhaseObserver({ recordDiagnostic: () => { throw Error("diagnostic unavailable"); } });
+  const observer = new RequestPhaseObserver({ recordDiagnostic: () => { throw Error("diagnostic unavailable"); } }, fixedClock());
   const a = arrival();
   expect(() => observer.observeArrival(a.request)).not.toThrow();
   const observation = observer.begin(a.request.handle);

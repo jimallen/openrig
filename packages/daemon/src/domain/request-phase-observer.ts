@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { BUILD_INFO } from "../build-info.js";
-import { performance } from "node:perf_hooks";
+import type { MonotonicClock } from "./monotonic-clock.js";
 import type { SlowOperationInstrumentation } from "./slow-op-recorder.js";
 
 export const DIAGNOSTIC_ATTEMPT_HEADER = "x-openrig-diagnostic-attempt";
@@ -62,7 +62,7 @@ export function inventoryAttemptId(headers: readonly (readonly [string, string])
 /** Bounded measurement at existing HTTP/tick seams. No timers, I/O wait or request authority. */
 export class RequestPhaseObserver {
   private readonly sink: SlowOperationInstrumentation;
-  private readonly now: () => number;
+  private readonly clock: MonotonicClock;
   private readonly utc: () => string;
   private readonly traces: WeakMap<object, Trace> = new WeakMap();
   private readonly active: Set<Trace> = new Set();
@@ -79,20 +79,20 @@ export class RequestPhaseObserver {
 
   constructor(
     sink: SlowOperationInstrumentation,
-    now: () => number = () => performance.now(),
+    clock: MonotonicClock,
     utc: () => string = () => new Date().toISOString(),
   ) {
     this.sink = sink;
-    this.now = now;
+    this.clock = clock;
     this.utc = utc;
-    this.started = this.windowStart = now();
+    this.started = this.windowStart = clock.nowMs();
     this.record("activated", { limits: DIAGNOSTIC_LIMITS, build: BUILD_INFO });
   }
 
   private record(phase: string, fields: Record<string, unknown>): void {
     try {
       this.sink.recordDiagnostic?.({ schema: "openrig.request-phase/v1", epoch: this.epoch,
-        seq: ++this.seq, utc: this.utc(), elapsedMs: Math.max(0, this.now() - this.started), phase,
+        seq: ++this.seq, utc: this.utc(), elapsedMs: Math.max(0, this.clock.nowMs() - this.started), phase,
         rejected: this.rejected, expired: this.expired, observerErrors: this.observerErrors, ...fields });
     } catch { this.observerErrors++; }
   }
@@ -103,8 +103,8 @@ export class RequestPhaseObserver {
     trace.phases.add(phase);
     const last = this.ticks.at(-1);
     this.record(phase, { attemptId: trace.attemptId, serverRequestId: trace.serverRequestId, route: trace.route,
-      requestElapsedMs: Math.max(0, this.now() - trace.started), ...fields,
-      ...(last ? { loop: { sampledAtMs: last.to - this.started, lastTickAgeMs: Math.max(0, this.now() - last.to),
+      requestElapsedMs: Math.max(0, this.clock.nowMs() - trace.started), ...fields,
+      ...(last ? { loop: { sampledAtMs: last.to - this.started, lastTickAgeMs: Math.max(0, this.clock.nowMs() - last.to),
         windowStartMs: this.ticks[0]!.from - this.started, maxGapMs: Math.max(...this.ticks.map(t => t.to - t.from)), samples: this.ticks.length } } : {}) });
   }
 
@@ -115,7 +115,7 @@ export class RequestPhaseObserver {
       if (this.stopped || !route) return;
       const attemptId = inventoryAttemptId(request.headers);
       if (!attemptId) return;
-      const at = this.now();
+      const at = this.clock.nowMs();
       if (at - this.windowStart >= 60_000) { this.windowStart = at; this.admitted = 0; }
       if (this.active.size >= DIAGNOSTIC_LIMITS.active || this.admitted >= DIAGNOSTIC_LIMITS.requestsPerMinute) {
         this.rejected++; return;

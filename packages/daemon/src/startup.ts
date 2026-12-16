@@ -3811,7 +3811,9 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // (loop lag / last-tick age) and the expensive topology routes are timed.
   const { EventLoopMonitor } = await import("./domain/event-loop-monitor.js");
   const { RouteTimingRecorder } = await import("./domain/route-timing-recorder.js");
-  const requestPhaseObserver = slowOpRecorder?.recordDiagnostic ? new RequestPhaseObserver(slowOpRecorder) : undefined;
+  const requestPhaseObserver = slowOpRecorder?.recordDiagnostic
+    ? new RequestPhaseObserver(slowOpRecorder, nodeMonotonicClock)
+    : undefined;
   deps.requestPhaseObserver = requestPhaseObserver;
   const eventLoopMonitor = new EventLoopMonitor({ onTick: (at, previous) => requestPhaseObserver?.tick(at, previous) });
   const routeTimingRecorder = new RouteTimingRecorder();
