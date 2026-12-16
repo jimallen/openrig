@@ -1,6 +1,6 @@
 // workspaces-q0ygw.9a: the git object model for Code Mode's confined repository reader. Pure: bytes in, values out.
 // The reader never runs git, so nothing here can run a program; the files it parses come through the RepositoryFiles port.
-import { inflateSync } from "node:zlib";
+import { constants as zlibConstants, inflateSync } from "node:zlib";
 
 export type ObjectFormat = "sha1" | "sha256";
 export type GitObjectType = "commit" | "tree" | "blob" | "tag";
@@ -91,6 +91,31 @@ const OBJECT_TYPES: ReadonlySet<string> = new Set(["commit", "tree", "blob", "ta
 
 export function isObjectType(value: string): value is GitObjectType {
   return OBJECT_TYPES.has(value);
+}
+
+/** The most a header-only inflate may produce; past it the caller reads the whole object instead. */
+const LOOSE_HEADER_OUTPUT = 64 * 1024;
+
+/**
+ * workspaces-q0ygw.9a (verify-sec N4): the type of a loose object from a PREFIX of its compressed bytes, without inflating
+ * the body. Null when the prefix does not reach the end of the header, or would inflate past LOOSE_HEADER_OUTPUT first.
+ */
+export function looseObjectType(compressedPrefix: Uint8Array): GitObjectType | null {
+  let raw: Buffer;
+  try {
+    raw = inflateSync(compressedPrefix, { finishFlush: zlibConstants.Z_SYNC_FLUSH, maxOutputLength: LOOSE_HEADER_OUTPUT });
+  } catch (error) {
+    if (error instanceof RangeError) return null;
+    throw new GitReadError("git_read_failed", "an object's compressed data is corrupt or truncated");
+  }
+  const nul = raw.indexOf(0);
+  if (nul < 0) {
+    if (raw.length > 32) throw new GitReadError("git_read_failed", "a loose object has a malformed header");
+    return null;
+  }
+  const match = firstMatch(nul <= 32 ? raw.subarray(0, nul).toString("latin1") : "", /^([a-z]+) (\d+)$/);
+  if (!match?.[1] || !isObjectType(match[1])) throw new GitReadError("git_read_failed", "a loose object has a malformed header");
+  return match[1];
 }
 
 /** A loose object: zlib of `<type> <size>\0<body>`. */

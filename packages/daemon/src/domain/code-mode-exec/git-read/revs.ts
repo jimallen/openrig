@@ -25,7 +25,7 @@ export function resolveBase(repo: Repository, text: string): ObjectId {
   if (name.length >= MIN_SHORT_HEX && /^[0-9a-fA-F]+$/.test(name)) {
     // C2: a short id expands only to a commit or a tag, so a prefix can never recover a blob's or a tree's full id.
     const matches = repo.objects.idsWithPrefix(name.toLowerCase(), MAX_PREFIX_CANDIDATES);
-    const named = matches.filter((id) => NAMED_BY_ID.has(repo.read(id).type));
+    const named = matches.filter((id) => NAMED_BY_ID.has(repo.objects.typeOf(id) ?? ""));
     if (matches.length >= MAX_PREFIX_CANDIDATES || named.length > 1) throw new GitReadError("git_rev_invalid", `short object id ${text} is ambiguous`);
     if (named.length === 1 && named[0]) return named[0];
   }
@@ -42,7 +42,8 @@ function hiddenObject(text: string): GitReadError {
 }
 
 function namedObject(repo: Repository, id: ObjectId, text: string): ObjectId {
-  if (!repo.objects.has(id) || !NAMED_BY_ID.has(repo.read(id).type)) throw hiddenObject(text);
+  // verify-sec N4: the type comes from the object's header, so a hidden object costs the same whatever its size.
+  if (!NAMED_BY_ID.has(repo.objects.typeOf(id) ?? "")) throw hiddenObject(text);
   return id;
 }
 
@@ -109,8 +110,8 @@ export function resolveRev(repo: Repository, text: string): ObjectId {
       }
     }
   }
-  const type = repo.read(id).type;
-  if (type === "blob") throw hiddenObject(text);
+  const type = repo.objects.typeOf(id);
+  if (type === null || type === "blob") throw hiddenObject(text);
   if (type === "tree" && repo.peel(before).object.type !== "commit") throw hiddenObject(text);
   return id;
 }

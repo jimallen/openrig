@@ -1,7 +1,18 @@
 // workspaces-q0ygw.9a: reading objects (loose and packed) through the RepositoryFiles port, within a per-call budget.
 // Alternates are never consulted: an object that is only reachable through `objects/info/alternates` is missing here, and the
 // repository opener refuses a repository that has alternates at all (R8, R17).
-import { GitReadError, HEX_LENGTH, firstMatch, ObjectId, inflateBounded, parseLooseObject, type GitObject, type ObjectFormat } from "./git-objects.js";
+import {
+  GitReadError,
+  HEX_LENGTH,
+  firstMatch,
+  ObjectId,
+  inflateBounded,
+  looseObjectType,
+  parseLooseObject,
+  type GitObject,
+  type GitObjectType,
+  type ObjectFormat,
+} from "./git-objects.js";
 import { PackIndex, applyDelta, parsePackEntryHeader } from "./packs.js";
 import type { GitReadBudget, RepositoryFiles } from "./repository-files.js";
 
@@ -12,6 +23,10 @@ interface LoadedPack {
 }
 
 const MAX_PACKS = 512;
+/** Compressed prefixes tried for a loose object's header (verify-sec N4); a zlib stream git wrote decodes it in the first. */
+const LOOSE_HEADER_WINDOWS = [32, 128, 512] as const;
+/** A pack entry header: the type and size varint (at most 8 bytes), then an OFS distance or a REF base name. */
+const PACK_ENTRY_HEADER_BYTES = 16 + 32;
 const PACK_DIR = "objects/pack";
 
 export class ObjectStore {
@@ -75,6 +90,52 @@ export class ObjectStore {
 
   read(id: ObjectId): GitObject {
     return this.readAt(id, 0);
+  }
+
+  /**
+   * workspaces-q0ygw.9a (verify-sec N4): an object's type, or null when the object is absent, read from its header only - a
+   * loose object's first compressed bytes, or a pack entry's header (a delta follows its base by header too). Resolving a
+   * revision asks this, so the work does not grow with the size of an object the reader then refuses to show.
+   */
+  typeOf(id: ObjectId): GitObjectType | null {
+    return this.typeAt(id, 0);
+  }
+
+  private typeAt(id: ObjectId, depth: number): GitObjectType | null {
+    const cached = this.cache.get(id.hex);
+    if (cached) return cached.type;
+    const rel = this.loosePath(id);
+    const size = this.files.gitFileSize(rel);
+    if (size !== null) {
+      for (const window of LOOSE_HEADER_WINDOWS) {
+        const prefix = this.files.readGitRange(rel, 0, Math.min(window, size));
+        this.charge(prefix.length);
+        const type = looseObjectType(prefix);
+        if (type !== null) return type;
+        if (prefix.length === size) break;
+      }
+      return this.readAt(id, depth).type;
+    }
+    for (const pack of this.loadPacks()) {
+      const offset = pack.index.find(id);
+      if (offset !== null) return this.packedTypeAt(pack, offset, depth);
+    }
+    return null;
+  }
+
+  private packedTypeAt(pack: LoadedPack, offset: number, depth: number): GitObjectType {
+    if (depth > this.budget.maxDeltaDepth) throw new GitReadError("git_budget_exceeded", `a delta chain is deeper than ${String(this.budget.maxDeltaDepth)}`);
+    this.checkPackHeader(pack);
+    const end = pack.index.entryEnd(offset, pack.size, HEX_LENGTH[this.format] / 2);
+    if (offset < 12 || end <= offset || end > pack.size) throw new GitReadError("git_read_failed", "a pack offset is out of range");
+    const bytes = this.files.readGitRange(`${PACK_DIR}/${pack.name}.pack`, offset, Math.min(end - offset, PACK_ENTRY_HEADER_BYTES));
+    this.charge(bytes.length);
+    const header = parsePackEntryHeader(bytes, offset, this.format);
+    if (header.kind === "whole") return header.type;
+    if (header.kind === "ofs-delta") return this.packedTypeAt(pack, header.baseOffset, depth + 1);
+    const base = this.typeAt(header.base, depth + 1);
+    if (base === null) throw new GitReadError("git_object_missing", `a delta's base ${header.base.hex} is not in the repository`);
+    return base;
   }
 
   private readAt(id: ObjectId, depth: number): GitObject {

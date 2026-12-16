@@ -1,5 +1,6 @@
 // workspaces-q0ygw.9a: the object store, refs and revisions against real git as the oracle, over loose objects, packs with OFS and
 // REF deltas, and sha256 repositories.
+import { randomBytes } from "node:crypto";
 import { readdirSync } from "node:fs";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -7,6 +8,7 @@ import { GitReadError, ObjectId } from "../src/domain/code-mode-exec/git-read/gi
 import { defaultAbbrevLength } from "../src/domain/code-mode-exec/git-read/history.js";
 import { Repository } from "../src/domain/code-mode-exec/git-read/repository.js";
 import { resolveRev, resolveRevPath } from "../src/domain/code-mode-exec/git-read/revs.js";
+import type { RepositoryFiles } from "../src/domain/code-mode-exec/git-read/repository-files.js";
 import { dirRepositoryFiles, makeFixtureRepo, testBudget, versionedText, type FixtureRepo } from "./helpers/git-read-fixture.js";
 
 /** History with branches, an annotated and a lightweight tag, a merge, a binary file and a nested tree. */
@@ -53,6 +55,13 @@ function expectReaderMatchesGit(repo: FixtureRepo, format: "sha1" | "sha256"): v
     const object = reader.read(parsed);
     expect(object.type, id).toBe(type);
     expect(object.body.equals(repo.gitBytes(["cat-file", type, id])), `${type} ${id} differs from git cat-file`).toBe(true);
+  }
+  // verify-sec N4: the header-only type agrees with git for every object, on a reader with nothing cached.
+  const typed = Repository.open(dirRepositoryFiles(repo.gitDir), testBudget());
+  for (const { id, type } of objects) {
+    const parsed = ObjectId.parse(id, format);
+    if (!parsed) throw new Error(`git printed a malformed id ${id}`);
+    expect(typed.objects.typeOf(parsed), id).toBe(type);
   }
   let refused = 0;
   for (const rev of REVS) {
@@ -139,5 +148,85 @@ describe("q0ygw.9a default abbreviation length", () => {
     [16_403, 8],
   ])("gives %i packed objects %i digits", (count, digits) => {
     expect(defaultAbbrevLength(count)).toBe(digits);
+  });
+});
+
+/** A RepositoryFiles that counts, per file, the bytes it returned and how often the whole file was read. */
+function countingFiles(inner: RepositoryFiles): { files: RepositoryFiles; bytes: Map<string, number>; wholeReads: Map<string, number> } {
+  const bytes: Map<string, number> = new Map();
+  const wholeReads: Map<string, number> = new Map();
+  const add = (rel: string, n: number): void => {
+    bytes.set(rel, (bytes.get(rel) ?? 0) + n);
+  };
+  const files: RepositoryFiles = {
+    readGitFile(rel, maxBytes) {
+      const out = inner.readGitFile(rel, maxBytes);
+      wholeReads.set(rel, (wholeReads.get(rel) ?? 0) + 1);
+      if (out) add(rel, out.length);
+      return out;
+    },
+    readGitRange(rel, offset, length) {
+      const out = inner.readGitRange(rel, offset, length);
+      add(rel, out.length);
+      return out;
+    },
+    gitFileSize: (rel) => inner.gitFileSize(rel),
+    listGitDir: (rel, maxEntries) => inner.listGitDir(rel, maxEntries),
+  };
+  return { files, bytes, wholeReads };
+}
+
+// verify-sec N4: resolving a revision that names a blob by id reads the object's header, not the object. Pinned by the bytes
+// read, not by time: a 512 KiB incompressible blob, refused by full id and by short id, loose and packed.
+describe("q0ygw.9a N4: refusing a blob named by id reads only its header", () => {
+  let repo: FixtureRepo;
+  let blob: ObjectId;
+  const BIG = 512 * 1024;
+  beforeAll(() => {
+    repo = makeFixtureRepo();
+    repo.write("big.bin", randomBytes(BIG));
+    repo.commit("a big incompressible blob", 1_700_000_000);
+    const parsed = ObjectId.parse(repo.git(["rev-parse", "HEAD:big.bin"]).trim(), "sha1");
+    if (!parsed) throw new Error("no blob id");
+    blob = parsed;
+  });
+  afterAll(() => repo.cleanup());
+
+  function refuse(rev: string): { bytes: Map<string, number>; wholeReads: Map<string, number> } {
+    const counted = countingFiles(dirRepositoryFiles(repo.gitDir));
+    const reader = Repository.open(counted.files, testBudget());
+    expect(() => resolveRev(reader, rev)).toThrow(GitReadError);
+    return counted;
+  }
+
+  function control(): Map<string, number> {
+    const counted = countingFiles(dirRepositoryFiles(repo.gitDir));
+    expect(Repository.open(counted.files, testBudget()).read(blob).body.length).toBe(BIG);
+    return counted.bytes;
+  }
+
+  it("loose: at most the header windows of the object file, never the whole file", () => {
+    const rel = `objects/${blob.hex.slice(0, 2)}/${blob.hex.slice(2)}`;
+    expect(control().get(rel) ?? 0, "control: a full read is seen by the instrument").toBeGreaterThan(BIG);
+    for (const rev of [blob.hex, blob.hex.slice(0, 12)]) {
+      const { bytes, wholeReads } = refuse(rev);
+      expect(wholeReads.get(rel) ?? 0, rev).toBe(0);
+      expect(bytes.get(rel) ?? 0, rev).toBeLessThanOrEqual(32 + 128 + 512);
+      expect(bytes.get(rel) ?? 0, `${rev}: the header was read`).toBeGreaterThan(0);
+    }
+  });
+
+  it("packed: at most a pack entry header of the pack, never the entry", () => {
+    repo.git(["repack", "-q", "-a", "-d"]);
+    expect(repo.git(["count-objects", "-v"])).toMatch(/^count: 0$/m);
+    const full = control();
+    const pack = [...full.keys()].find((rel) => rel.endsWith(".pack"));
+    expect(pack, "control: the pack is read").toBeDefined();
+    expect(full.get(pack ?? "") ?? 0, "control: a full read is seen by the instrument").toBeGreaterThan(BIG);
+    for (const rev of [blob.hex, blob.hex.slice(0, 12)]) {
+      const { bytes, wholeReads } = refuse(rev);
+      expect(wholeReads.get(pack ?? "") ?? 0, rev).toBe(0);
+      expect(bytes.get(pack ?? "") ?? 0, rev).toBeLessThanOrEqual(12 + 48);
+    }
   });
 });
