@@ -31,6 +31,7 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { forceStartupStatus } from "./helpers/force-startup-status.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { must } from "./helpers/must.js";
 
 const T0 = Date.parse("2026-12-01T10:00:00.000Z");
 const iso = (minutes: number): string => new Date(T0 + minutes * 60_000).toISOString();
@@ -75,7 +76,7 @@ function world(seats: SeatSpec[], opts: { minutes?: number; edges?: boolean } = 
       asked.tracker += 1;
       const answer = tracker.get(seat.sessionName) ?? { tasks: [] };
       if (answer === "unknown") return Promise.resolve({ kind: "unknown", reason: "tracker unreachable (fixture)" });
-      return Promise.resolve({ kind: "known", tasks: answer.tasks.map((t) => taskRef(t)!) });
+      return Promise.resolve({ kind: "known", tasks: answer.tasks.map((t) => must(taskRef(t))) });
     },
   };
   const queueSource = queueSeatTasks(sqliteOpenQueueRows(db));
@@ -111,7 +112,7 @@ function world(seats: SeatSpec[], opts: { minutes?: number; edges?: boolean } = 
   /** A daemon restart: a new notifier over the same database (its spells, which live in memory, are gone). */
   const restart = () => { current = notifier(); };
   const settle = (qitemId: string) => queue.update({ qitemId: mintQitemId(qitemId), actorSession: "exec-cos@openrig", state: "done", closureReason: "no-follow-on" });
-  const nodeExists = (logicalId: string) => db.prepare("SELECT 1 FROM nodes WHERE id = ?").get(nodes.get(logicalId)!) !== undefined;
+  const nodeExists = (logicalId: string) => db.prepare("SELECT 1 FROM nodes WHERE id = ?").get(must(nodes.get(logicalId))) !== undefined;
   /** The queue's own HTTP update route, as `rig queue update --note` reaches it. */
   const app: Hono<{ Variables: { queueRepo: QueueRepository } }> = new Hono();
   app.use("*", async (c, next) => { c.set("queueRepo", queue); await next(); });
@@ -134,10 +135,10 @@ describe("the unrepresented-seat prompt, end to end (workspaces-gy8r PR-C)", () 
     const [row, ...rest] = w.rows();
     expect(rest).toEqual([]);
     expect(row).toMatchObject({ source_session: UNREPRESENTED_SEAT_NOTICE_SOURCE, destination_session: "exec-cos@openrig", state: "pending" });
-    expect(row!.body).toContain("Seat: build-impl@openrig");
-    expect(row!.body).toContain(`Unrepresented since: ${iso(0)}`);
-    expect(row!.body).toContain("OpenRig removed nothing");
-    expect(JSON.parse(row!.tags)).toEqual(expect.arrayContaining([UNREPRESENTED_SEAT_PROMPT_TAG, unrepresentedSeatTag("build-impl@openrig"), "rig:openrig"]));
+    expect(must(row).body).toContain("Seat: build-impl@openrig");
+    expect(must(row).body).toContain(`Unrepresented since: ${iso(0)}`);
+    expect(must(row).body).toContain("OpenRig removed nothing");
+    expect(JSON.parse(must(row).tags)).toEqual(expect.arrayContaining([UNREPRESENTED_SEAT_PROMPT_TAG, unrepresentedSeatTag("build-impl@openrig"), "rig:openrig"]));
     for (const minute of [36, 60, 200]) await w.tickAt(minute);
     expect(w.rows()).toHaveLength(1); // once per spell, however many sweeps see it
     expect(w.nodeExists("build.impl")).toBe(true);
@@ -159,7 +160,7 @@ describe("the unrepresented-seat prompt, end to end (workspaces-gy8r PR-C)", () 
     w.tracker.delete("build-impl@openrig");
     await w.tickAt(31);
     expect(w.rows()).toHaveLength(1);
-    expect(w.rows()[0]!.body).toContain(`Unrepresented since: ${iso(0)}`);
+    expect(must(w.rows()[0]).body).toContain(`Unrepresented since: ${iso(0)}`);
   });
 
   it("a represented reading ends the spell; a later spell is prompted again once the first prompt is settled", async () => {
@@ -167,7 +168,7 @@ describe("the unrepresented-seat prompt, end to end (workspaces-gy8r PR-C)", () 
     await w.tickAt(0);
     await w.tickAt(31);
     expect(w.rows()).toHaveLength(1);
-    w.settle(w.rows()[0]!.qitem_id);
+    w.settle(must(w.rows()[0]).qitem_id);
     w.tracker.set("build-impl@openrig", { tasks: ["workspaces-abc"] });
     await w.tickAt(40);
     w.tracker.delete("build-impl@openrig");
@@ -177,7 +178,7 @@ describe("the unrepresented-seat prompt, end to end (workspaces-gy8r PR-C)", () 
     await w.tickAt(81);
     const rows = w.rows();
     expect(rows).toHaveLength(2);
-    expect(rows[1]!.body).toContain(`Unrepresented since: ${iso(50)}`);
+    expect(must(rows[1]).body).toContain(`Unrepresented since: ${iso(50)}`);
   });
 
   it("a seat a task represents is never prompted", async () => {
@@ -203,25 +204,25 @@ describe("the unrepresented-seat prompt, end to end (workspaces-gy8r PR-C)", () 
     await w.tickAt(32); // the new process starts a new spell here
     await w.tickAt(70);
     expect(w.rows()).toHaveLength(1);
-    expect(w.rows()[0]!.state).toBe("pending");
+    expect(must(w.rows()[0]).state).toBe("pending");
   });
 
   it("after a restart, an unbroken spell whose prompt was settled is not prompted again (workspaces-gy8r PR-C review F1)", async () => {
     const w = world([{ logicalId: "build.impl" }]);
     await w.tickAt(0);
     await w.tickAt(31);
-    w.settle(w.rows()[0]!.qitem_id);
+    w.settle(must(w.rows()[0]).qitem_id);
     w.restart();
     for (const minute of [32, 63, 200]) await w.tickAt(minute);
     expect(w.rows()).toHaveLength(1);
-    expect(w.rows()[0]!.state).toBe("done");
+    expect(must(w.rows()[0]).state).toBe("done");
   });
 
   it("after a restart, UNKNOWN does not end the unbroken spell: still no second prompt", async () => {
     const w = world([{ logicalId: "build.impl" }]);
     await w.tickAt(0);
     await w.tickAt(31);
-    w.settle(w.rows()[0]!.qitem_id);
+    w.settle(must(w.rows()[0]).qitem_id);
     w.restart();
     w.tracker.set("build-impl@openrig", "unknown");
     await w.tickAt(32);
@@ -234,7 +235,7 @@ describe("the unrepresented-seat prompt, end to end (workspaces-gy8r PR-C)", () 
     const w = world([{ logicalId: "build.impl" }]);
     await w.tickAt(0);
     await w.tickAt(31);
-    w.settle(w.rows()[0]!.qitem_id);
+    w.settle(must(w.rows()[0]).qitem_id);
     w.restart();
     w.tracker.set("build-impl@openrig", { tasks: ["workspaces-abc"] });
     await w.tickAt(40);
@@ -245,7 +246,7 @@ describe("the unrepresented-seat prompt, end to end (workspaces-gy8r PR-C)", () 
     await w.tickAt(81);
     const rows = w.rows();
     expect(rows).toHaveLength(2);
-    expect(rows[1]!.body).toContain(`Unrepresented since: ${iso(50)}`);
+    expect(must(rows[1]).body).toContain(`Unrepresented since: ${iso(50)}`);
   });
 
   it("a represented reading's end of a spell survives a second restart: the next unrepresented stretch is prompted (PR-C fix review)", async () => {
@@ -253,7 +254,7 @@ describe("the unrepresented-seat prompt, end to end (workspaces-gy8r PR-C)", () 
     const w = world([{ logicalId: "build.impl" }]);
     await w.tickAt(0);
     await w.tickAt(31);
-    w.settle(w.rows()[0]!.qitem_id);
+    w.settle(must(w.rows()[0]).qitem_id);
     w.restart();
     w.tracker.set("build-impl@openrig", { tasks: ["workspaces-abc"] });
     await w.tickAt(40);
@@ -265,7 +266,7 @@ describe("the unrepresented-seat prompt, end to end (workspaces-gy8r PR-C)", () 
     await w.tickAt(81);
     const rows = w.rows();
     expect(rows).toHaveLength(2);
-    expect(rows[1]!.body).toContain(`Unrepresented since: ${iso(50)}`);
+    expect(must(rows[1]).body).toContain(`Unrepresented since: ${iso(50)}`);
   });
 
   it("a spell prompted and ended inside one process stays ended after a restart", async () => {
@@ -276,7 +277,7 @@ describe("the unrepresented-seat prompt, end to end (workspaces-gy8r PR-C)", () 
     await w.tickAt(10);
     await w.tickAt(41);
     expect(w.rows()).toHaveLength(1);
-    w.settle(w.rows()[0]!.qitem_id);
+    w.settle(must(w.rows()[0]).qitem_id);
     w.tracker.set("build-impl@openrig", { tasks: ["workspaces-abc"] });
     await w.tickAt(50); // this represented reading ends the prompted spell
     w.tracker.delete("build-impl@openrig");
@@ -285,7 +286,7 @@ describe("the unrepresented-seat prompt, end to end (workspaces-gy8r PR-C)", () 
     await w.tickAt(91);
     const rows = w.rows();
     expect(rows).toHaveLength(2);
-    expect(rows[1]!.body).toContain(`Unrepresented since: ${iso(60)}`);
+    expect(must(rows[1]).body).toContain(`Unrepresented since: ${iso(60)}`);
   });
 
   it("the marker text written through the update route, by a person or another seat under any actor, ends nothing (PR-C fix review 2, F1)", async () => {
@@ -293,7 +294,7 @@ describe("the unrepresented-seat prompt, end to end (workspaces-gy8r PR-C)", () 
     const w = world([{ logicalId: "build.impl" }]);
     await w.tickAt(0);
     await w.tickAt(31);
-    const prompt = w.rows()[0]!.qitem_id;
+    const prompt = must(w.rows()[0]).qitem_id;
     w.settle(prompt);
     const writes = [
       await w.noteThroughRoute(prompt, SPELL_ENDED_NOTE, { header: "human@local" }),
@@ -321,7 +322,7 @@ describe("the unrepresented-seat prompt, end to end (workspaces-gy8r PR-C)", () 
     const w = world([{ logicalId: "build.impl" }]);
     await w.tickAt(0);
     await w.tickAt(31);
-    const prompt = w.rows()[0]!.qitem_id;
+    const prompt = must(w.rows()[0]).qitem_id;
     w.settle(prompt);
     w.queue.update({ qitemId: mintQitemId(prompt), actorSession: "build-qa@openrig", transitionNote: SPELL_ENDED_NOTE });
     const marked = w.queue.listTransitions(mintQitemId(prompt)).filter((t) => t.transitionNote === SPELL_ENDED_NOTE);
@@ -336,7 +337,7 @@ describe("the unrepresented-seat prompt, end to end (workspaces-gy8r PR-C)", () 
     const w = world([{ logicalId: "build.impl" }]);
     await w.tickAt(0);
     await w.tickAt(31);
-    const prompt = w.rows()[0]!.qitem_id;
+    const prompt = must(w.rows()[0]).qitem_id;
     w.settle(prompt);
     w.restart();
     w.tracker.set("build-impl@openrig", { tasks: ["workspaces-abc"] });
@@ -353,7 +354,7 @@ describe("the unrepresented-seat prompt, end to end (workspaces-gy8r PR-C)", () 
     await w.tickAt(81);
     const rows = w.rows();
     expect(rows).toHaveLength(2);
-    expect(rows[1]!.body).toContain(`Unrepresented since: ${iso(50)}`);
+    expect(must(rows[1]).body).toContain(`Unrepresented since: ${iso(50)}`);
   });
 
   it("off at 0 (the default) reads nothing: no inventory, no tracker, no row", async () => {
@@ -367,10 +368,10 @@ describe("the unrepresented-seat prompt, end to end (workspaces-gy8r PR-C)", () 
     const w = world([{ logicalId: "build.impl" }]);
     await w.tickAt(0);
     await w.tickAt(31);
-    w.settle(w.rows()[0]!.qitem_id);
+    w.settle(must(w.rows()[0]).qitem_id);
     for (const minute of [36, 90, 400]) await w.tickAt(minute);
     expect(w.rows()).toHaveLength(1);
-    expect(w.rows()[0]!.state).toBe("done");
+    expect(must(w.rows()[0]).state).toBe("done");
   });
 
   it("a seat OpenRig's own queue represents ends its spell; the next spell starts when that work is settled", async () => {
@@ -383,7 +384,7 @@ describe("the unrepresented-seat prompt, end to end (workspaces-gy8r PR-C)", () 
     expect(w.rows()).toEqual([]);
     await w.tickAt(62);
     expect(w.rows()).toHaveLength(1);
-    expect(w.rows()[0]!.body).toContain(`Unrepresented since: ${iso(31)}`);
+    expect(must(w.rows()[0]).body).toContain(`Unrepresented since: ${iso(31)}`);
   });
 
   it("a seat whose rig has no Chief of Staff is not prompted, and the log says why once", async () => {
@@ -404,7 +405,7 @@ describe("the unrepresented-seat prompt, end to end (workspaces-gy8r PR-C)", () 
     w.filing.fail = false;
     await w.tickAt(41);
     expect(w.rows()).toHaveLength(1);
-    expect(w.rows()[0]!.body).toContain(`Unrepresented since: ${iso(0)}`);
+    expect(must(w.rows()[0]).body).toContain(`Unrepresented since: ${iso(0)}`);
   });
 
   it("a failure said once is said again when it comes back after a clean pass", async () => {

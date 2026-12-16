@@ -23,6 +23,7 @@ import { OUTBOUND_OP } from "../src/domain/gateway/slack/outbound-driver.js";
 import type { SlackTransport } from "../src/domain/gateway/slack/slack-api.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { stubOf } from "./helpers/tmux-stub.js";
+import { must } from "./helpers/must.js";
 
 function mapDb(): Database.Database {
   const db = new Database(":memory:");
@@ -33,7 +34,7 @@ function memFs(): StateFsOps {
   const files: Map<string, string> = new Map();
   return {
     readFileIfPresent: (p: string) => files.get(p) ?? null,
-    readFileSync: (p) => { if (!files.has(p)) throw new Error("ENOENT"); return files.get(p)!; },
+    readFileSync: (p) => { if (!files.has(p)) throw new Error("ENOENT"); return must(files.get(p)); },
     appendFileSync: (p, d) => files.set(p, (files.get(p) ?? "") + d),
     writeFileSync: (p, d) => files.set(p, d),
     rename: (a, b) => { files.set(b, files.get(a) ?? ""); files.delete(a); },
@@ -56,7 +57,7 @@ describe("thread↔seat map — exact-lookup semantics", () => {
     const map = new ThreadSeatMap(new SqliteThreadSeatMappings(mapDb()), clock);
     map.open({ threadTs: "T1", channel: "C1", human: "h", seat: "seat-a@r", conversationId: "q1" });
     map.open({ threadTs: "T1", channel: "C1", human: "h", seat: "seat-B@r", conversationId: "q2" }); // replay/dup
-    expect(map.resolveByThread("T1")!.seat).toBe("seat-a@r"); // never silently remapped
+    expect(must(map.resolveByThread("T1")).seat).toBe("seat-a@r"); // never silently remapped
   });
 
   it("resolveOpenForPair reuses only OPEN conversations of exactly that pair", () => {
@@ -65,7 +66,7 @@ describe("thread↔seat map — exact-lookup semantics", () => {
     map.open({ threadTs: "T2", channel: "C1", human: "h1", seat: "s2", conversationId: "q2" });
     map.close("T1");
     expect(map.resolveOpenForPair("h1", "s1")).toBeNull(); // closed → no reuse
-    expect(map.resolveOpenForPair("h1", "s2")!.threadTs).toBe("T2"); // exact pair only
+    expect(must(map.resolveOpenForPair("h1", "s2")).threadTs).toBe("T2"); // exact pair only
     expect(map.resolveOpenForPair("h2", "s2")).toBeNull(); // wrong human never matches
   });
 
@@ -89,8 +90,8 @@ describe("thread↔seat map — exact-lookup semantics", () => {
     const r = map.rebuildFromStamps([stamp1, stamp2, "unrelated transition note", "slack-posted malformed"]);
     expect(r.inserted).toBe(1); // T1
     expect(r.skipped).toBe(3); // T2 (live) + 2 non-stamps
-    expect(map.resolveByThread("T1")!.seat).toBe("s1");
-    expect(map.resolveByThread("T2")!.seat).toBe("s2-live"); // untouched
+    expect(must(map.resolveByThread("T1")).seat).toBe("s1");
+    expect(must(map.resolveByThread("T2")).seat).toBe("s2-live"); // untouched
   });
 
   it("maps a message posted into a thread to its own ask by channel, and rebuilds it from its stamp (#899)", () => {
@@ -102,14 +103,14 @@ describe("thread↔seat map — exact-lookup semantics", () => {
     expect(map.partOf("P2", "C1")).toEqual({ threadTs: "T1", seat: "s2", conversationId: "q2" });
     expect(map.partOf("P2", "C-OTHER")).toBeNull(); // a timestamp is unique only within a channel
     expect(map.resolveByThread("P2")).toBeNull(); // a reply never becomes a thread root
-    expect(map.resolveByConversation("q1")!.threadTs).toBe("T1");
+    expect(must(map.resolveByConversation("q1")).threadTs).toBe("T1");
     // A lost table rebuilds replies from their stamps, which name the reply, the thread, its seat and its ask.
     const rebuilt = new ThreadSeatMap(new SqliteThreadSeatMappings(mapDb()), clock);
     const stamp = (messageTs: string, seat = "s1", conversationId = "q1") =>
       formatPostedStamp({ threadTs: "T1", messageTs, channel: "C1", human: "h1", seat, conversationId });
     expect(rebuilt.rebuildFromStamps([stamp("T1"), stamp("P2", "s2", "q2"), stamp("P3"), stamp("P2", "s2", "q2")])).toEqual({ inserted: 3, skipped: 1 });
     expect(rebuilt.partOf("P2", "C1")).toEqual({ threadTs: "T1", seat: "s2", conversationId: "q2" });
-    expect(rebuilt.resolveByThread("T1")!.seat).toBe("s1");
+    expect(must(rebuilt.resolveByThread("T1")).seat).toBe("s1");
   });
 
   it("routes a reaction on a message posted into a thread to its own ask's seat, and ignores any other (#899)", () => {
@@ -136,9 +137,9 @@ describe("thread↔seat map — exact-lookup semantics", () => {
     const root = (threadTs: string) => formatPostedStamp({ threadTs, messageTs: threadTs, channel: "C1", human: "h1", seat: "s1", conversationId: "q1" });
     // Named per lookup, so a failure says which one picked the wrong root.
     const newest = (map: ThreadSeatMap) => ({
-      byConversation: map.resolveByConversation("q1")!.threadTs,
-      openForConversation: map.resolveOpenForConversation("h1", "s1", "q1")!.threadTs,
-      openForPair: map.resolveOpenForPair("h1", "s1")!.threadTs,
+      byConversation: must(map.resolveByConversation("q1")).threadTs,
+      openForConversation: must(map.resolveOpenForConversation("h1", "s1", "q1")).threadTs,
+      openForPair: must(map.resolveOpenForPair("h1", "s1")).threadTs,
     });
     const allNewest = { byConversation: "1700000100.000200", openForConversation: "1700000100.000200", openForPair: "1700000100.000200" };
     // A rebuild stamps opened_at with rebuild time, so an older root read later looks newer.
@@ -179,35 +180,35 @@ describe("inbound routing — the four classes, wrong-seat ABSENCE pinned", () =
     const { router, creates } = harness();
     await router.route(ev("1.1", "T-OPEN"));
     expect(creates).toHaveLength(1);
-    expect(creates[0]!.destination).toBe("dev-driver@v-openrig-build");
-    expect(creates[0]!.tags).toContain("thread");
-    expect(creates[0]!.tags).toContain("reply-to:q-open");
-    expect(creates[0]!.tags).not.toContain("unrouted-signal");
+    expect(must(creates[0]).destination).toBe("dev-driver@v-openrig-build");
+    expect(must(creates[0]).tags).toContain("thread");
+    expect(must(creates[0]).tags).toContain("reply-to:q-open");
+    expect(must(creates[0]).tags).not.toContain("unrouted-signal");
   });
 
   it("CLOSED thread: STILL exactly the mapped seat (closure is not a routing black hole)", async () => {
     const { router, creates } = harness();
     await router.route(ev("2.1", "T-CLOSED"));
-    expect(creates[0]!.destination).toBe("review-r1@v-openrig-build");
+    expect(must(creates[0]).destination).toBe("review-r1@v-openrig-build");
   });
 
   it("UNMAPPED thread: the orchestrator unrouted-signal row — never dropped, never a guessed seat", async () => {
     const { router, creates } = harness();
     const r = await router.route(ev("3.1", "T-NEVER-SEEN"));
     expect(r.landed).toBe(true); // never dropped
-    expect(creates[0]!.destination).toBe("orch-lead@v-openrig-build");
-    expect(creates[0]!.tags).toContain("unrouted-signal");
+    expect(must(creates[0]).destination).toBe("orch-lead@v-openrig-build");
+    expect(must(creates[0]).tags).toContain("unrouted-signal");
     // wrong-seat absence: no mapped seat received it
-    expect(creates[0]!.destination).not.toBe("dev-driver@v-openrig-build");
-    expect(creates[0]!.destination).not.toBe("review-r1@v-openrig-build");
+    expect(must(creates[0]).destination).not.toBe("dev-driver@v-openrig-build");
+    expect(must(creates[0]).destination).not.toBe("review-r1@v-openrig-build");
   });
 
   it("HUMAN-INITIATED (no thread_ts): unrouted-signal row, landed, never guessed", async () => {
     const { router, creates } = harness();
     const r = await router.route(ev("4.1"));
     expect(r.landed).toBe(true);
-    expect(creates[0]!.destination).toBe("orch-lead@v-openrig-build");
-    expect(creates[0]!.tags).toContain("unrouted-signal");
+    expect(must(creates[0]).destination).toBe("orch-lead@v-openrig-build");
+    expect(must(creates[0]).tags).toContain("unrouted-signal");
   });
 });
 
@@ -250,19 +251,19 @@ describe("outbound threading through the REAL delivery path (one reply root per 
     const payload = (q: string) => ({ qitemId: q, summary: "s", body: "b", destinationSession: "mike@external", sourceSession: "dev-driver@v-openrig-build" });
     wire.dispatcher.dispatch(OUTBOUND_OP, "mike@external", payload("q1"));
     await flush();
-    expect(bodies[0]!["thread_ts"]).toBeUndefined(); // class: NEW conversation — a fresh root
+    expect(must(bodies[0])["thread_ts"]).toBeUndefined(); // class: NEW conversation — a fresh root
     expect(map.resolveByThread("1724.1")).not.toBeNull(); // mapped from the posted root's ts
     wire.dispatcher.dispatch(OUTBOUND_OP, "mike@external", payload("q2"));
     await flush();
-    expect(bodies[1]!["thread_ts"]).toBeUndefined(); // q2 is a distinct reply-correlated gate
+    expect(must(bodies[1])["thread_ts"]).toBeUndefined(); // q2 is a distinct reply-correlated gate
     expect(map.resolveByThread("1724.2")?.conversationId).toBe("q2");
     wire.dispatcher.dispatch(OUTBOUND_OP, "mike@external", { ...payload("q2"), notificationKey: "q2:episode-2" });
     await flush();
-    expect(bodies[2]!["thread_ts"]).toBe("1724.2"); // same qitem, exact parent root
+    expect(must(bodies[2])["thread_ts"]).toBe("1724.2"); // same qitem, exact parent root
     // Both durable conversations have independent rebuild stamps.
     expect(stamps).toHaveLength(2);
-    expect(parsePostedStamp(stamps[0]!)).toMatchObject({ threadTs: "1724.1", conversationId: "q1" });
-    expect(parsePostedStamp(stamps[1]!)).toMatchObject({ threadTs: "1724.2", conversationId: "q2" });
+    expect(parsePostedStamp(must(stamps[0]))).toMatchObject({ threadTs: "1724.1", conversationId: "q1" });
+    expect(parsePostedStamp(must(stamps[1]))).toMatchObject({ threadTs: "1724.2", conversationId: "q2" });
   });
 });
 

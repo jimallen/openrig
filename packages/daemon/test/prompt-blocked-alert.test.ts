@@ -45,6 +45,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 const seat = "worker@fixture";
 const registry = { ok: true as const, entities: [{
   entityId: "human-owner", class: "human" as const, displayName: "Owner", address: "human-owner@external",
@@ -103,7 +104,7 @@ describe("prompt-blocked outstanding work reaches the configured route", () => {
       episodeRows.push(row.qitemId);
     }
     episodeRows.sort();
-    const row = repo.getById(mintQitemId(episodeRows[0]!))!;
+    const row = must(repo.getById(mintQitemId(must(episodeRows[0]))));
     const history: WatchdogHistoryEntry[] = [];
     const policy = makeParkedOwnerConsumerPolicy({
       diagnoseRig: () => ({ seats: [{ sessionName: mintSessionName(seat), parked: true,
@@ -132,7 +133,7 @@ describe("prompt-blocked outstanding work reaches the configured route", () => {
       expect(repo.listTransitions(row.qitemId).some(t => t.transitionNote?.startsWith(REFUSED_PREFIX))).toBe(true);
       expect(repo.getById(row.qitemId)?.lastNudgeResult ?? "").not.toMatch(/^failed:/);
     }
-    return repo.getById(row.qitemId)!;
+    return must(repo.getById(row.qitemId));
   }
 
   it("single seat: prompt refusal reaches the actual notification sink without retrying the seat", async () => {
@@ -191,7 +192,7 @@ describe("prompt-blocked outstanding work reaches the configured route", () => {
     await refusal(3); const posts: unknown[] = []; const port = engine(posts);
     expect((await tick(port)).outcome).not.toBe("failed");
     await vi.waitFor(() => { expect(posts).toHaveLength(1); });
-    const alert = alerts()[0]!;
+    const alert = must(alerts()[0]);
     for (const id of episodeRows) expect(JSON.stringify(posts)).toContain(id);
     expect(acceptedAtSink).toHaveLength(1);
     const [decisionId] = acceptedAtSink;
@@ -224,7 +225,7 @@ describe("prompt-blocked outstanding work reaches the configured route", () => {
     await refusal(2); const posts: unknown[] = []; const port = engine(posts); const wakes: string[] = [];
     const opts = { resolveOrchestrator: () => "lead@fixture", attemptWake: (_id: string, target: string) => { wakes.push(target); return Promise.resolve("verified"); } };
     await tick(port, opts);
-    repo.claim({ qitemId: alerts()[0]!.qitemId, destinationSession: "lead@fixture" });
+    repo.claim({ qitemId: must(alerts()[0]).qitemId, destinationSession: "lead@fixture" });
     await tick(port, opts);
     expect(wakes).toEqual(["lead@fixture"]); expect(posts).toEqual([]);
     expect(alerts()).toHaveLength(1); expect(alerts()[0]?.destinationSession).toBe("lead@fixture");
@@ -244,7 +245,7 @@ describe("prompt-blocked outstanding work reaches the configured route", () => {
   it("no binding stays silent through repeated ticks, then uses a newly bound human once", async () => {
     await refusal(); let reg: LoadResult = { ok: true, entities: [] }; const posts: unknown[] = []; const port = engine(posts, () => reg);
     await tick(port);
-    const alert = alerts()[0]!; const before = repo.listTransitions(alert.qitemId);
+    const alert = must(alerts()[0]); const before = repo.listTransitions(alert.qitemId);
     for (let i = 0; i < 4; i++) expect((await tick(port)).outcome).toBe("clean");
     expect(repo.listTransitions(alert.qitemId)).toEqual(before);
     expect(posts).toEqual([]); expect(new DispatchBuffer(home, nodeDispatchBufferFiles).pending()).toEqual([]);
@@ -297,7 +298,7 @@ describe("prompt-blocked outstanding work reaches the configured route", () => {
     expect(result.outcome).not.toBe("failed");
     expect(attemptWake).toHaveBeenCalledWith(created.qitemId, "other@fixture");
     expect(log).toHaveBeenCalledTimes(1);
-    expect(log.mock.calls[0]![0]).toContain(`unreadable prompt row ${JSON.stringify(broken.qitemId)}`);
+    expect(must(log.mock.calls[0])[0]).toContain(`unreadable prompt row ${JSON.stringify(broken.qitemId)}`);
   });
 
   it("malformed unrelated tags do not hide a valid prompt alert", async () => {
@@ -321,7 +322,7 @@ describe("prompt-blocked outstanding work reaches the configured route", () => {
     for (let i = 0; i < 2; i++) expect((await tick(port, { retryCap: 0 })).outcome).not.toBe("failed");
     const escalations = repo.list({ state: ["pending", "in-progress", "blocked"], limit: 1000 }).filter(r => r.tags?.includes("wake-escalation"));
     expect(escalations).toHaveLength(1);
-    expect(escalations[0]!.tags).toContain("wake-prompt-refusal");
+    expect(must(escalations[0]).tags).toContain("wake-prompt-refusal");
     expect(notes(row.qitemId).join("\n")).not.toContain("ladder-exhausted:");
     expect(posts).toEqual([]);
   });
@@ -343,7 +344,7 @@ describe("prompt-blocked outstanding work reaches the configured route", () => {
     const result = await tick(port, { attemptWake });
     expect(result.outcome).not.toBe("failed");
     expect(dispatch).toHaveBeenCalledTimes(1);
-    const alert = alerts()[0]!;
+    const alert = must(alerts()[0]);
     expect.soft(attemptWake).not.toHaveBeenCalled();
     expect.soft(repo.getById(created.qitemId)?.waiting?.nextBackstop).toMatchObject({
       owner: alert.destinationSession, mechanism: "queue-recovery:delegated", dueAt: null,
@@ -360,12 +361,12 @@ describe("prompt-blocked outstanding work reaches the configured route", () => {
     await refusal(); const posts: unknown[] = []; state = value;
     await tick(engine(posts));
     expect(posts).toEqual([]); expect(alerts()).toHaveLength(0);
-    expect(notes(episodeRows[0]!).some(n => n.includes("interactive prompt cleared"))).toBe(value === "clear");
+    expect(notes(must(episodeRows[0])).some(n => n.includes("interactive prompt cleared"))).toBe(value === "clear");
   });
 
   it("unknown preserves an unresolved episode; positive clearing retires it without delivery", async () => {
     await refusal(); const posts: unknown[] = []; const port = engine(posts, false);
-    await tick(port); const id = alerts()[0]!.qitemId;
+    await tick(port); const id = must(alerts()[0]).qitemId;
     state = "unknown"; await tick(port); expect(repo.getById(id)?.state).toBe("pending");
     state = "clear"; await tick(port); expect(repo.getById(id)?.state).toBe("done");
     expect(posts).toEqual([]); expect(notes(id).join("\n")).not.toContain("slack-owner-notification-posted");
@@ -373,7 +374,7 @@ describe("prompt-blocked outstanding work reaches the configured route", () => {
 
   it("closed original work cancels the pending alert before a route returns", async () => {
     const row = await refusal(); const posts: unknown[] = []; let reg: LoadResult = { ok: true, entities: [] };
-    const port = engine(posts, () => reg); await tick(port); const id = alerts()[0]!.qitemId;
+    const port = engine(posts, () => reg); await tick(port); const id = must(alerts()[0]).qitemId;
     repo.update({ qitemId: row.qitemId, actorSession: seat, state: "done", closureReason: "no-follow-on" });
     reg = registry; await tick(port);
     expect(repo.getById(id)?.state).toBe("done"); expect(posts).toEqual([]);
@@ -395,7 +396,7 @@ describe("prompt-blocked outstanding work reaches the configured route", () => {
   it("closing the primary row keeps the remaining episode members and sends no second alert", async () => {
     const row = await refusal(3); const posts: unknown[] = []; const port = engine(posts);
     await tick(port); await vi.waitFor(() => { expect(posts).toHaveLength(1); });
-    const id = alerts()[0]!.qitemId;
+    const id = must(alerts()[0]).qitemId;
     repo.update({ qitemId: row.qitemId, actorSession: seat, state: "done", closureReason: "no-follow-on" });
     await tick(port); expect(alerts().map(r => r.qitemId)).toEqual([id]); expect(posts).toHaveLength(1);
   });
@@ -440,7 +441,7 @@ describe("prompt-blocked outstanding work reaches the configured route", () => {
       dispatch: (op, ref, payload, opts) => dispatcher.dispatch(op, ref, payload, opts) });
     expect(await port.dispatchEscalation(row, "blocked")).toMatchObject({ decision: "accepted-pending", dispatched: true, resolved: false });
     const pending = new DispatchBuffer(home, nodeDispatchBufferFiles).pending(); expect(pending).toHaveLength(1);
-    expect(await port.dispatchEscalation(row, "blocked")).toMatchObject({ dispatched: true, resolved: false, decisionId: pending[0]!.decisionId });
+    expect(await port.dispatchEscalation(row, "blocked")).toMatchObject({ dispatched: true, resolved: false, decisionId: must(pending[0]).decisionId });
     expect(new DispatchBuffer(home, nodeDispatchBufferFiles).pending()).toHaveLength(1); expect(sends).toBe(1);
     const unavailable = makeOperatorDeliveryEngine({ bufferFiles: nodeDispatchBufferFiles, humanFiles: nodeHumanRegistryFiles, home, queueRepo: repo,
       registry: { loadHumanRegistry: () => ({ ok: false, error: "registry unavailable after acceptance" }) },
@@ -450,9 +451,9 @@ describe("prompt-blocked outstanding work reaches the configured route", () => {
 
   it.each(["away", "off"] as const)("%s keeps explicit termination and its existing post/deferral policy", async availability => {
     await refusal(); const posts: unknown[] = [];
-    const reg: LoadResult = { ok: true, entities: [{ ...registry.entities[0]!, prefs: { deliveryClass: "B", availability } }] };
+    const reg: LoadResult = { ok: true, entities: [{ ...must(registry.entities[0]), prefs: { deliveryClass: "B", availability } }] };
     const port = engine(posts, () => reg); await tick(port);
-    const id = alerts()[0]!.qitemId;
+    const id = must(alerts()[0]).qitemId;
     await vi.waitFor(() => { expect(notes(id).filter(n => n.startsWith("delivery-termination:"))).toHaveLength(1); });
     if (availability === "off") await vi.waitFor(() => { expect(posts).toHaveLength(1); });
     await tick(port); await tick(port);
@@ -464,9 +465,9 @@ describe("prompt-blocked outstanding work reaches the configured route", () => {
 
   it("deferred delivery remains accepted once, rather than being re-resolved or sent early", async () => {
     await refusal(); const posts: unknown[] = [];
-    const reg: LoadResult = { ok: true, entities: [{ ...registry.entities[0]!, prefs: { deliveryClass: "B", availability: "away" } }] };
+    const reg: LoadResult = { ok: true, entities: [{ ...must(registry.entities[0]), prefs: { deliveryClass: "B", availability: "away" } }] };
     const port = engine(posts, () => reg); await tick(port);
-    const id = alerts()[0]!.qitemId;
+    const id = must(alerts()[0]).qitemId;
     await vi.waitFor(() => { expect(notes(id).some(n => n.startsWith("delivery-deferral-"))).toBe(true); });
     await tick(port); await tick(port);
     expect(posts).toEqual([]);
@@ -479,7 +480,7 @@ describe("prompt-blocked outstanding work reaches the configured route", () => {
     const dispatcher = new GatewayDispatcher({ buffer: new DispatchBuffer(home, nodeDispatchBufferFiles), send: sends });
     const port = makeOperatorDeliveryEngine({ bufferFiles: nodeDispatchBufferFiles, humanFiles: nodeHumanRegistryFiles, home, queueRepo: repo, registry: { loadHumanRegistry: () => registry },
       dispatch: (op, ref, payload, opts) => dispatcher.dispatch(op, ref, payload, opts) });
-    await tick(port); const id = alerts()[0]!.qitemId; const before = repo.listTransitions(id);
+    await tick(port); const id = must(alerts()[0]).qitemId; const before = repo.listTransitions(id);
     await tick(port); await tick(port);
     expect(repo.listTransitions(id)).toEqual(before); expect(sends).not.toHaveBeenCalled();
     expect(new DispatchBuffer(home, nodeDispatchBufferFiles).pending()).toEqual([]);
@@ -489,22 +490,22 @@ describe("prompt-blocked outstanding work reaches the configured route", () => {
 
   it("a manually closed alert does not reopen while its original refused episode remains", async () => {
     await refusal(); const posts: unknown[] = []; const port = engine(posts, false);
-    await tick(port); const alert = alerts()[0]!;
+    await tick(port); const alert = must(alerts()[0]);
     repo.update({ qitemId: alert.qitemId, actorSession: alert.destinationSession, state: "done", closureReason: "no-follow-on" });
     await tick(port); await tick(port);
     expect(alerts()).toHaveLength(0); expect(posts).toEqual([]);
     expect(repo.list({ limit: 1000 }).filter(row => row.tags?.includes("wake-prompt-refusal"))).toHaveLength(1);
-    expect(queueRecoveryOwnsWake(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, repo.getById(mintQitemId(episodeRows[0]!)))).toBe(true);
+    expect(queueRecoveryOwnsWake(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, repo.getById(mintQitemId(must(episodeRows[0]))))).toBe(true);
   });
 
   it("a new refusal after positive clearing gets a new episode, without reopening the old alert", async () => {
     await refusal(); const posts: unknown[] = []; const port = engine(posts);
     await tick(port); await vi.waitFor(() => { expect(posts).toHaveLength(1); });
-    const oldId = alerts()[0]!.qitemId;
+    const oldId = must(alerts()[0]).qitemId;
     state = "clear"; await tick(port); expect(repo.getById(oldId)?.state).toBe("done");
     state = "blocked"; await refusal(0); await tick(port);
     await vi.waitFor(() => { expect(posts).toHaveLength(2); });
-    expect(alerts()[0]!.qitemId).not.toBe(oldId);
+    expect(must(alerts()[0]).qitemId).not.toBe(oldId);
     expect(repo.getById(oldId)?.state).toBe("done");
   });
 
@@ -554,15 +555,15 @@ describe("prompt-blocked outstanding work reaches the configured route", () => {
 
   it.each(["primary", "member"] as const)("an unreadable %s cannot retire an existing alert or clear its episode", async (which) => {
     await refusal(2); const posts: unknown[] = []; const port = engine(posts, false);
-    await tick(port); const alert = alerts()[0]!;
-    const badId = episodeRows[which === "primary" ? 0 : 1]!;
+    await tick(port); const alert = must(alerts()[0]);
+    const badId = must(episodeRows[which === "primary" ? 0 : 1]);
     const before = repo.listTransitions(alert.qitemId);
     db.prepare("UPDATE queue_items SET tags = ? WHERE qitem_id = ?").run("{", badId);
     const log = vi.fn(); state = "clear";
     for (let i = 0; i < 2; i++) expect((await tick(port, { log })).outcome).not.toBe("failed");
     expect(repo.getById(alert.qitemId)?.state).toBe("pending");
     expect(repo.listTransitions(alert.qitemId)).toEqual(before);
-    expect(notes(episodeRows[0]!).some(note => note.includes("interactive prompt cleared"))).toBe(false);
+    expect(notes(must(episodeRows[0])).some(note => note.includes("interactive prompt cleared"))).toBe(false);
     expect(log.mock.calls.filter(([message]) => String(message).includes(badId))).toHaveLength(2);
     expect(posts).toEqual([]);
     db.prepare("UPDATE queue_items SET tags = ? WHERE qitem_id = ?").run("[]", badId);

@@ -6,6 +6,7 @@
 
 import { describe, it, expect } from "vitest";
 import { parseAgentSpec, validateAgentSpec, normalizeAgentSpec } from "../src/domain/agent-manifest.js";
+import { must } from "./helpers/must.js";
 
 describe("AgentSpec plugin support — validator + normalizer", () => {
   // ============================================================
@@ -77,9 +78,9 @@ resources:
 
     const spec = normalizeAgentSpec(raw);
     expect(spec.resources.plugins).toHaveLength(1);
-    expect(spec.resources.plugins[0]!.id).toBe("openrig-core");
-    expect(spec.resources.plugins[0]!.source.kind).toBe("local");
-    expect(spec.resources.plugins[0]!.source.path).toBe("~/.openrig/plugins/openrig-core");
+    expect(must(spec.resources.plugins[0]).id).toBe("openrig-core");
+    expect(must(spec.resources.plugins[0]).source.kind).toBe("local");
+    expect(must(spec.resources.plugins[0]).source.path).toBe("~/.openrig/plugins/openrig-core");
   });
 
   it("accepts plugin_type field (claude/codex/auto)", () => {
@@ -100,9 +101,9 @@ resources:
 `);
     expect(validateAgentSpec(raw).valid).toBe(true);
     const spec = normalizeAgentSpec(raw);
-    expect(spec.resources.plugins[0]!.pluginType).toBe("auto");
-    expect(spec.resources.plugins[1]!.pluginType).toBe("claude");
-    expect(spec.resources.plugins[2]!.pluginType).toBe("codex");
+    expect(must(spec.resources.plugins[0]).pluginType).toBe("auto");
+    expect(must(spec.resources.plugins[1]).pluginType).toBe("claude");
+    expect(must(spec.resources.plugins[2]).pluginType).toBe("codex");
   });
 
   it("rejects plugin entry missing id", () => {
@@ -228,7 +229,7 @@ profiles:
 `);
     expect(validateAgentSpec(raw).valid).toBe(true);
     const spec = normalizeAgentSpec(raw);
-    expect(spec.profiles["default"]!.uses.plugins).toEqual([]);
+    expect(must(spec.profiles["default"]).uses.plugins).toEqual([]);
   });
 });
 
@@ -249,12 +250,12 @@ ${pluginSkills}
     const raw = spec(`      plugin_skills:
         shared:openrig-core: [messaging-the-human, claude-compaction-restore]`);
     expect(validateAgentSpec(raw)).toEqual({ valid: true, errors: [] });
-    expect(normalizeAgentSpec(raw).profiles["default"]!.uses.pluginSkills)
+    expect(must(normalizeAgentSpec(raw).profiles["default"]).uses.pluginSkills)
       .toEqual({ "shared:openrig-core": ["messaging-the-human", "claude-compaction-restore"] });
 
     const plain = spec("");
     expect(validateAgentSpec(plain)).toEqual({ valid: true, errors: [] });
-    expect(normalizeAgentSpec(plain).profiles["default"]!.uses).toEqual({
+    expect(must(normalizeAgentSpec(plain).profiles["default"]).uses).toEqual({
       skills: [], guidance: [], subagents: [], plugins: ["shared:openrig-core"], runtimeResources: [],
     });
   });
@@ -263,7 +264,7 @@ ${pluginSkills}
     const raw = spec(`      plugin_skills:
         shared:openrig-core: []`);
     expect(validateAgentSpec(raw).valid).toBe(true);
-    expect(normalizeAgentSpec(raw).profiles["default"]!.uses.pluginSkills).toEqual({ "shared:openrig-core": [] });
+    expect(must(normalizeAgentSpec(raw).profiles["default"]).uses.pluginSkills).toEqual({ "shared:openrig-core": [] });
   });
 
   it.each([

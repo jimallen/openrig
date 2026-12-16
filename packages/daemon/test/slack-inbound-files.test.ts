@@ -21,6 +21,7 @@ import { makeThreadRouteResolver } from "../src/domain/gateway/slack/thread-rout
 import { makeInboundFilePort } from "../src/domain/gateway/slack/slack-subsystem.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { stubOf } from "./helpers/tmux-stub.js";
+import { must } from "./helpers/must.js";
 
 const sha = (b: Uint8Array | string) => createHash("sha256").update(b).digest("hex");
 
@@ -149,10 +150,10 @@ describe("inbound files: the row carries our local copy, never Slack's URL", () 
     const paths = [...h.media.keys()];
     expect(paths).toHaveLength(2);
     expect(paths[0]).not.toBe(paths[1]);
-    expect(h.rows[0]!.body).toContain(paths[0]!);
-    expect(h.rows[1]!.body).toContain(paths[1]!);
-    expect(sha(h.media.get(paths[0]!)!)).toBe(sha(PNG_BYTES));
-    expect(sha(h.media.get(paths[1]!)!)).toBe(sha(PDF_BYTES));
+    expect(must(h.rows[0]).body).toContain(must(paths[0]));
+    expect(must(h.rows[1]).body).toContain(must(paths[1]));
+    expect(sha(must(h.media.get(must(paths[0]))))).toBe(sha(PNG_BYTES));
+    expect(sha(must(h.media.get(must(paths[1]))))).toBe(sha(PDF_BYTES));
     await deliver(h, fileEvent({ channel: "C1", files: [F_IMG] }));
     expect(h.rows).toHaveLength(2);
     expect(h.media.size).toBe(2);
@@ -174,7 +175,7 @@ describe("inbound files: the row carries our local copy, never Slack's URL", () 
       const result = await filePort.transfer([F_IMG], "500.1", "C1");
       expect(result.failed).toEqual([]);
       expect(result.stored).toHaveLength(1);
-      const localPath = result.stored[0]!.localPath;
+      const localPath = must(result.stored[0]).localPath;
       expect(fs.existsSync(localPath)).toBe(true);
       expect(new Uint8Array(fs.readFileSync(localPath))).toEqual(PNG_BYTES);
     } finally {
@@ -189,12 +190,12 @@ describe("inbound files: the row carries our local copy, never Slack's URL", () 
     });
     await deliver(h, fileEvent());
     expect(h.rows, "the reply row must land (RED: admission ignores file events today)").toHaveLength(1);
-    const body = h.rows[0]!.body;
+    const body = must(h.rows[0]).body;
     const stored = [...h.media.keys()];
     expect(stored, "exactly one media file stored").toHaveLength(1);
-    expect(path.dirname(stored[0]!), "stored INSIDE the media dir").toBe(path.normalize(MEDIA_DIR));
-    expect(body, "the row references the local path").toContain(stored[0]!);
-    expect(sha(h.media.get(stored[0]!)!), "bytes hash-match the original").toBe(sha(PNG_BYTES));
+    expect(path.dirname(must(stored[0])), "stored INSIDE the media dir").toBe(path.normalize(MEDIA_DIR));
+    expect(body, "the row references the local path").toContain(must(stored[0]));
+    expect(sha(must(h.media.get(must(stored[0])))), "bytes hash-match the original").toBe(sha(PNG_BYTES));
     expect(h.seenAuth.some((a) => a === "Bearer xox" + "b-test-token"), "download authenticated with the bot token").toBe(true);
   });
 
@@ -205,12 +206,12 @@ describe("inbound files: the row carries our local copy, never Slack's URL", () 
     });
     await deliver(h, fileEvent({ text: "see attached, both of them", files: [F_IMG, F_PDF] }));
     expect(h.rows).toHaveLength(1);
-    const body = h.rows[0]!.body;
+    const body = must(h.rows[0]).body;
     expect(body).toContain("see attached, both of them");
     const stored = [...h.media.keys()];
     expect(stored).toHaveLength(2);
     for (const p of stored) expect(body).toContain(p);
-    expect(sha(h.media.get(stored.find((p) => p.includes("notes"))!)!)).toBe(sha(PDF_BYTES));
+    expect(sha(must(h.media.get(must(stored.find((p) => p.includes("notes"))))))).toBe(sha(PDF_BYTES));
   });
 
   it("non-image files ride the same mechanics", async () => {
@@ -248,12 +249,12 @@ describe("inbound files: failure honesty (never a silent drop)", () => {
     });
     await deliver(h, fileEvent({ text: "the message must survive", files: [F_IMG, F_PDF] }));
     expect(h.rows, "the message NEVER vanishes because a transfer failed").toHaveLength(1);
-    const body = h.rows[0]!.body;
+    const body = must(h.rows[0]).body;
     expect(body).toContain("the message must survive");
     expect(body, "the failure is NAMED, per file").toMatch(/file transfer failed/i);
     expect(body).toContain("whiteboard sketch.png");
     expect([...h.media.keys()], "the healthy file still stored (individually attributable)").toHaveLength(1);
-    expect(body).toContain([...h.media.keys()][0]!);
+    expect(body).toContain(must([...h.media.keys()][0]));
     expect(body).not.toMatch(/url_private|files\.slack\.com/);
   });
 
@@ -265,8 +266,8 @@ describe("inbound files: failure honesty (never a silent drop)", () => {
     const result = await port.transfer([{ name: "../../bad name.png", url_private: url }], "../5?0");
     expect(result.failed).toEqual([]);
     expect(writes).toHaveLength(1);
-    expect(path.dirname(writes[0]!)).toBe(MEDIA_DIR);
-    expect(path.basename(writes[0]!)).toMatch(/^\.\.50-.*-bad_name\.png$/);
+    expect(path.dirname(must(writes[0]))).toBe(MEDIA_DIR);
+    expect(path.basename(must(writes[0]))).toMatch(/^\.\.50-.*-bad_name\.png$/);
   });
 
   it("refuses the write if the resolved media path escapes its directory", async () => {
@@ -297,8 +298,8 @@ describe("inbound files: failure honesty (never a silent drop)", () => {
     const h = harness({ routes: { [EVIL]: PNG_BYTES }, mapped: { "400.0": "x@y" } });
     await deliver(h, fileEvent({ files: [{ id: "FX", name: "steal.png", mimetype: "image/png", url_private: EVIL }] }));
     expect(h.rows, "the message still lands").toHaveLength(1);
-    expect(h.rows[0]!.body).toMatch(/file transfer failed/i);
-    expect(h.rows[0]!.body).toContain("non-Slack");
+    expect(must(h.rows[0]).body).toMatch(/file transfer failed/i);
+    expect(must(h.rows[0]).body).toContain("non-Slack");
     expect(h.seenAuth, "NO request left the boundary — the Bearer token never traveled").toHaveLength(0);
     expect([...h.media.keys()]).toHaveLength(0);
   });
@@ -311,7 +312,7 @@ describe("inbound files: failure honesty (never a silent drop)", () => {
     };
     await deliver(h, fileEvent({ text: "must survive a crashing port", files: [F_IMG, F_PDF] }));
     expect(h.rows, "the row lands despite the port crash").toHaveLength(1);
-    const body = h.rows[0]!.body;
+    const body = must(h.rows[0]).body;
     expect(body).toContain("must survive a crashing port");
     expect(body).toMatch(/file transfer crashed/i);
     expect(body).toContain("whiteboard sketch.png");
@@ -323,7 +324,7 @@ describe("inbound files: failure honesty (never a silent drop)", () => {
     const h = harness({ routes: { [F_IMG.url_private]: { html: true } }, mapped: { "400.0": "x@y" } });
     await deliver(h, fileEvent());
     expect(h.rows).toHaveLength(1);
-    expect(h.rows[0]!.body).toMatch(/file transfer failed/i);
+    expect(must(h.rows[0]).body).toMatch(/file transfer failed/i);
     expect([...h.media.keys()], "an HTML login page is never stored as the file").toHaveLength(0);
   });
 });
@@ -333,10 +334,10 @@ describe("inbound files: unmapped threads reuse the slice-10 unrouted-signal pat
     const h = harness({ routes: { [F_IMG.url_private]: PNG_BYTES }, mapped: {} });
     await deliver(h, fileEvent({ thread_ts: "999.9" }));
     expect(h.rows).toHaveLength(1);
-    const row = h.rows[0]!;
+    const row = must(h.rows[0]);
     expect(row.destination).toBe("orch-lead@v-openrig-build");
     expect(row.tags ?? [], "slice 10's unrouted-signal tag, no file special-case").toContain("unrouted-signal");
     expect([...h.media.keys()]).toHaveLength(1);
-    expect(row.body).toContain([...h.media.keys()][0]!);
+    expect(row.body).toContain(must([...h.media.keys()][0]));
   });
 });

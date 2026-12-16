@@ -18,6 +18,7 @@ import { SqliteWatchdogHistory as WatchdogHistoryLog } from "../src/adapters/sql
 import { SqliteWatchdogJobs as WatchdogJobsRepository } from "../src/adapters/sqlite-watchdog-jobs.js";
 import { parseWatchdogSpec } from "../src/domain/watchdog-policy-engine.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { must } from "./helpers/must.js";
 
 const CLAUDE_SEAT = {
   compactionStrategy: "apprentice-handover" as const,
@@ -35,8 +36,8 @@ describe("continuity policy materializer (S20 P4)", () => {
     expect(plan.jobs.every((job) => job.policy === "context-usage-threshold")).toBe(true);
     expect(plan.jobs.map((job) => job.key)).toEqual(["prepare", "cutover"]);
     expect(plan.jobs[1]?.requiresKey).toBe("prepare");
-    expect(plan.jobs[0]!.thresholdBytes).toBeLessThan(plan.jobs[1]!.thresholdBytes!);
-    expect(plan.jobs[0]!.thresholdBytes).toBeGreaterThan(0);
+    expect(must(plan.jobs[0]).thresholdBytes).toBeLessThan(must(must(plan.jobs[1]).thresholdBytes));
+    expect(must(plan.jobs[0]).thresholdBytes).toBeGreaterThan(0);
     expect(plan.docText).toMatch(/113K–153K tokens\/MB/);
     expect(plan.docText).toMatch(/margin is the protection/i);
   });
@@ -51,11 +52,11 @@ describe("continuity policy materializer (S20 P4)", () => {
 
     expect(armed.map((job) => job.jobId)).toEqual(["prepare-job", "cutover-job"]);
     expect(register).toHaveBeenCalledTimes(2);
-    expect(register.mock.calls[0]![0]).toMatchObject({
+    expect(must(register.mock.calls[0])[0]).toMatchObject({
       policy: "context-usage-threshold",
       requiresJobId: null,
     });
-    expect(register.mock.calls[1]![0]).toMatchObject({
+    expect(must(register.mock.calls[1])[0]).toMatchObject({
       policy: "context-usage-threshold",
       requiresJobId: "prepare-job",
     });
@@ -69,27 +70,27 @@ describe("continuity policy materializer (S20 P4)", () => {
         jobId: "prepare-job",
         state: "active" as const,
         terminalReason: null,
-        specYaml: plan.jobs[0]!.specYaml,
+        specYaml: must(plan.jobs[0]).specYaml,
         requiresJobId: null,
-        watchedFilePath: plan.jobs[0]!.watchedFilePath ?? null,
-        thresholdBytes: plan.jobs[0]!.thresholdBytes ?? null,
-        intervalSeconds: plan.jobs[0]!.intervalSeconds,
-        activeWakeIntervalSeconds: plan.jobs[0]!.activeWakeIntervalSeconds ?? null,
-        scanIntervalSeconds: plan.jobs[0]!.scanIntervalSeconds ?? null,
-        registeredBySession: plan.jobs[0]!.registeredBySession,
+        watchedFilePath: must(plan.jobs[0]).watchedFilePath ?? null,
+        thresholdBytes: must(plan.jobs[0]).thresholdBytes ?? null,
+        intervalSeconds: must(plan.jobs[0]).intervalSeconds,
+        activeWakeIntervalSeconds: must(plan.jobs[0]).activeWakeIntervalSeconds ?? null,
+        scanIntervalSeconds: must(plan.jobs[0]).scanIntervalSeconds ?? null,
+        registeredBySession: must(plan.jobs[0]).registeredBySession,
       },
       {
         jobId: "cutover-job",
         state: "stopped" as const,
         terminalReason: "operator_stopped",
-        specYaml: plan.jobs[1]!.specYaml,
+        specYaml: must(plan.jobs[1]).specYaml,
         requiresJobId: "prepare-job",
-        watchedFilePath: plan.jobs[1]!.watchedFilePath ?? null,
-        thresholdBytes: plan.jobs[1]!.thresholdBytes ?? null,
-        intervalSeconds: plan.jobs[1]!.intervalSeconds,
-        activeWakeIntervalSeconds: plan.jobs[1]!.activeWakeIntervalSeconds ?? null,
-        scanIntervalSeconds: plan.jobs[1]!.scanIntervalSeconds ?? null,
-        registeredBySession: plan.jobs[1]!.registeredBySession,
+        watchedFilePath: must(plan.jobs[1]).watchedFilePath ?? null,
+        thresholdBytes: must(plan.jobs[1]).thresholdBytes ?? null,
+        intervalSeconds: must(plan.jobs[1]).intervalSeconds,
+        activeWakeIntervalSeconds: must(plan.jobs[1]).activeWakeIntervalSeconds ?? null,
+        scanIntervalSeconds: must(plan.jobs[1]).scanIntervalSeconds ?? null,
+        registeredBySession: must(plan.jobs[1]).registeredBySession,
       },
     ];
 
@@ -126,7 +127,7 @@ describe("continuity policy materializer (S20 P4)", () => {
         expect.objectContaining({ state: "terminal", terminalReason: "continuity_policy_reconciled" }),
       ]);
 
-      const stoppedCutover = changedRows.find((job) => job.requiresJobId !== null)!;
+      const stoppedCutover = must(changedRows.find((job) => job.requiresJobId !== null));
       jobs.stop(stoppedCutover.jobId, "operator_stopped");
       jobs = new WatchdogJobsRepository(db);
       expect(armContinuityPolicy(changedInput, jobs).map((job) => job.jobId)).toEqual(
@@ -145,7 +146,7 @@ describe("continuity policy materializer (S20 P4)", () => {
       }, jobs);
       expect(managed).toHaveLength(1);
       expect(jobs.listActive()).toHaveLength(1);
-      expect(jobs.listActive()[0]!.specYaml).toContain("continuity_mode: managed-compaction");
+      expect(must(jobs.listActive()[0]).specYaml).toContain("continuity_mode: managed-compaction");
 
       jobs = new WatchdogJobsRepository(db);
       expect(armContinuityPolicy({
@@ -240,7 +241,7 @@ describe("continuity policy materializer (S20 P4)", () => {
       requiresKey: null,
       policy: "context-usage-threshold",
     });
-    const parsed = parseWatchdogSpec(plan.jobs[0]!.specYaml);
+    const parsed = parseWatchdogSpec(must(plan.jobs[0]).specYaml);
     expect(parsed.message).toMatch(/deposit-before-compaction|recap-write/i);
     expect(parsed.context).not.toHaveProperty("continuity_action");
     expect(plan.docText).toMatch(/113K–153K tokens\/MB/);
@@ -316,7 +317,7 @@ describe("continuity policy materializer (S20 P4)", () => {
         const retry = await createContinuityCutoverBaton(action, queue);
         expect(retry.qitemId).toBe(first.qitemId);
 
-        const row = queue.getById(first.qitemId)!;
+        const row = must(queue.getById(first.qitemId));
         expect(row.destinationSession).toBe(destination);
         expect(row.summary).toBe("Continuity cutover for target@rig: Cutover baton line 1 line 2 details");
         expect(row.evidenceRef).toBe("watchdog:01M9WATCHDOGJOB00000000001");
@@ -341,9 +342,9 @@ describe("continuity policy materializer (S20 P4)", () => {
         destination: "founder@external",
         body: `Cutover ${"y".repeat(200)}`,
       }, queue);
-      const longRow = queue.getById(longBaton.qitemId)!;
+      const longRow = must(queue.getById(longBaton.qitemId));
       expect(longRow.summary).toMatch(/^Continuity cutover for target@rig: Cutover y+…$/);
-      expect(longRow.summary!.length).toBeLessThanOrEqual(140);
+      expect(must(longRow.summary).length).toBeLessThanOrEqual(140);
       expect(longRow.evidenceRef).toBe("watchdog:01M9WATCHDOGJOB00000000002");
 
       const blankBaton = await createContinuityCutoverBaton({
@@ -354,7 +355,7 @@ describe("continuity policy materializer (S20 P4)", () => {
         destination: "founder@external",
         body: "   \n\t  ",
       }, queue);
-      const blankRow = queue.getById(blankBaton.qitemId)!;
+      const blankRow = must(queue.getById(blankBaton.qitemId));
       expect(blankRow.summary).toBe("Continuity cutover for target@rig (watchdog 01M9WATCHDOGJOB00000000003)");
       expect(blankRow.evidenceRef).toBe("watchdog:01M9WATCHDOGJOB00000000003");
     } finally {

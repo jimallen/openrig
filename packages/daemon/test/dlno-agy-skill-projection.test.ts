@@ -30,6 +30,7 @@ import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { timeTextOf } from "../src/domain/time-values.js";
 import { mkTemp } from "./helpers/temp-roots.js";
+import { must } from "./helpers/must.js";
 
 function makeRealFsOps(): AgyAdapterFsOps {
   const lstat = (p: string): AgyLstatKind => {
@@ -182,7 +183,7 @@ describe("workspaces-dlno.5 + workspaces-2j5m: default-on per-seat HOME, Option 
     const f = createFixture();
     const { tmux, sentCommands } = makeTmux();
     const binding = makeBinding(f.cwd);
-    const seat = agySeatPaths(f.stateRoot, binding.tmuxSession!);
+    const seat = agySeatPaths(f.stateRoot, must(binding.tmuxSession));
 
     // Seed a stale pre-dlno.5 skills.json exclude manifest to verify it is cleaned up rather than kept/rewritten.
     writeFileDeep(seat.skillsManifestPath, JSON.stringify({ exclude: ["house-doctrine"] }));
@@ -200,7 +201,7 @@ describe("workspaces-dlno.5 + workspaces-2j5m: default-on per-seat HOME, Option 
       readinessAttempts: 2,
       readinessPollMs: 1,
     });
-    const res = await adapter.launchHarness(binding, { name: binding.tmuxSession! });
+    const res = await adapter.launchHarness(binding, { name: must(binding.tmuxSession) });
     expect(res.ok, JSON.stringify(res)).toBe(true);
 
     const homePaths = agyPerSeatHomePaths(seat.seatDir, seat.daemonDir, f.daemonHome);
@@ -243,10 +244,10 @@ describe("workspaces-dlno.5 + workspaces-2j5m: default-on per-seat HOME, Option 
     };
     const adapter = new AgyRuntimeAdapter(adapterOpts);
     const binding = makeBinding(f.cwd);
-    const res = await adapter.launchHarness(binding, { name: binding.tmuxSession! });
+    const res = await adapter.launchHarness(binding, { name: must(binding.tmuxSession) });
     expect(res.ok, JSON.stringify(res)).toBe(true);
 
-    const seat = agySeatPaths(f.stateRoot, binding.tmuxSession!);
+    const seat = agySeatPaths(f.stateRoot, must(binding.tmuxSession));
     const projectedDoctrine = path.join(seat.skillsDir, "house-doctrine", "SKILL.md");
     const projectedLessons = path.join(seat.skillsDir, "lessons", "SKILL.md");
     const projectedRef = path.join(seat.skillsDir, "lessons", "references", "guide.md");
@@ -271,12 +272,12 @@ describe("workspaces-dlno.5 + workspaces-2j5m: default-on per-seat HOME, Option 
       ...adapterOpts,
       explicitSkillSources: [{ sourceRoot: evilSourceRoot }],
     });
-    const evilRes = await evilAdapter.launchHarness(evilBinding, { name: evilBinding.tmuxSession! });
+    const evilRes = await evilAdapter.launchHarness(evilBinding, { name: must(evilBinding.tmuxSession) });
     expect(evilRes.ok).toBe(false);
     if (!evilRes.ok) {
       expect(evilRes.error).toMatch(/outside declared source root/i);
     }
-    const evilSeat = agySeatPaths(f.stateRoot, evilBinding.tmuxSession!);
+    const evilSeat = agySeatPaths(f.stateRoot, must(evilBinding.tmuxSession));
     expect(fs.existsSync(path.join(evilSeat.skillsDir, "escaped-skill"))).toBe(false);
 
     // 2. Escaping nested file symlink inside an otherwise legitimate skill -> refused fail-closed.
@@ -292,10 +293,10 @@ describe("workspaces-dlno.5 + workspaces-2j5m: default-on per-seat HOME, Option 
       ...adapterOpts,
       explicitSkillSources: [{ sourceRoot: nestedEvilRoot }],
     });
-    const nestedPreflight = nestedAdapter.preflightFreshLaunch(nestedBinding, { name: nestedBinding.tmuxSession! });
+    const nestedPreflight = nestedAdapter.preflightFreshLaunch(nestedBinding, { name: must(nestedBinding.tmuxSession) });
     expect(nestedPreflight.ok).toBe(false);
     if (!nestedPreflight.ok) expect(nestedPreflight.error).toMatch(/outside declared source root/i);
-    const nestedRes = await nestedAdapter.launchHarness(nestedBinding, { name: nestedBinding.tmuxSession! });
+    const nestedRes = await nestedAdapter.launchHarness(nestedBinding, { name: must(nestedBinding.tmuxSession) });
     expect(nestedRes.ok).toBe(false);
     if (!nestedRes.ok) expect(nestedRes.error).toMatch(/outside declared source root/i);
   });
@@ -325,7 +326,7 @@ describe("workspaces-dlno.5 + workspaces-2j5m: default-on per-seat HOME, Option 
     fs.unlinkSync(seedSrc);
     fs.symlinkSync(outsideSeed, seedSrc);
 
-    const srcPreflight = adapter.preflightFreshLaunch(binding, { name: binding.tmuxSession! });
+    const srcPreflight = adapter.preflightFreshLaunch(binding, { name: must(binding.tmuxSession) });
     expect(srcPreflight.ok).toBe(false);
     if (!srcPreflight.ok) expect(srcPreflight.error).toMatch(/symlink|jetski_state\.pbtxt/i);
     // Strictly read-only: stateRoot remains untouched
@@ -336,18 +337,18 @@ describe("workspaces-dlno.5 + workspaces-2j5m: default-on per-seat HOME, Option 
     writeFileDeep(seedSrc, "account: op-v1\n");
 
     // 2. Symlinked target onboarding.json under seatHome
-    const seat = agySeatPaths(f.stateRoot, binding.tmuxSession!);
+    const seat = agySeatPaths(f.stateRoot, must(binding.tmuxSession));
     const homePaths = agyPerSeatHomePaths(seat.seatDir, seat.daemonDir, f.daemonHome);
     fs.mkdirSync(path.dirname(homePaths.onboardingPath), { recursive: true, mode: 0o700 });
     fs.symlinkSync(outsideSeed, homePaths.onboardingPath);
 
-    const dstPreflight = adapter.preflightFreshLaunch(binding, { name: binding.tmuxSession! });
+    const dstPreflight = adapter.preflightFreshLaunch(binding, { name: must(binding.tmuxSession) });
     expect(dstPreflight.ok).toBe(false);
     if (!dstPreflight.ok) expect(dstPreflight.error).toMatch(/symlink|onboarding\.json/i);
 
     // 3. Clean target onboarding.json -> preflight passes without creating restore-child-home.sh
     fs.unlinkSync(homePaths.onboardingPath);
-    const cleanPreflight = adapter.preflightFreshLaunch(binding, { name: binding.tmuxSession! });
+    const cleanPreflight = adapter.preflightFreshLaunch(binding, { name: must(binding.tmuxSession) });
     expect(cleanPreflight).toEqual({ ok: true });
     expect(fs.existsSync(homePaths.childHomeRestoreScriptPath)).toBe(false);
   });
@@ -409,16 +410,16 @@ describe("workspaces-dlno.5 + workspaces-2j5m: default-on per-seat HOME, Option 
     });
     const binding = makeBinding(f.cwd, "hardlink-seat@openrig");
 
-    const preflight = adapter.preflightFreshLaunch(binding, { name: binding.tmuxSession! });
+    const preflight = adapter.preflightFreshLaunch(binding, { name: must(binding.tmuxSession) });
     expect(preflight.ok).toBe(false);
     if (!preflight.ok) expect(preflight.error).toMatch(/hard link/i);
 
-    const launched = await adapter.launchHarness(binding, { name: binding.tmuxSession! });
+    const launched = await adapter.launchHarness(binding, { name: must(binding.tmuxSession) });
     expect(launched.ok).toBe(false);
     if (!launched.ok) expect(launched.error).toMatch(/hard link/i);
     expect(sentCommands).toHaveLength(0);
 
-    const seat = agySeatPaths(f.stateRoot, binding.tmuxSession!);
+    const seat = agySeatPaths(f.stateRoot, must(binding.tmuxSession));
     expect(fs.existsSync(path.join(seat.skillsDir, "house-doctrine", "references", "leaked.md"))).toBe(false);
 
     // Copy-time descriptor re-check: file has nlink === 1 during preflight, then becomes hardlinked
@@ -492,14 +493,14 @@ describe("workspaces-dlno.5 + workspaces-2j5m: default-on per-seat HOME, Option 
       readinessPollMs: 1,
     });
     const countBinding = makeBinding(f.cwd, "count-cap@openrig");
-    const countPreflight = countAdapter.preflightFreshLaunch(countBinding, { name: countBinding.tmuxSession! });
+    const countPreflight = countAdapter.preflightFreshLaunch(countBinding, { name: must(countBinding.tmuxSession) });
     expect(countPreflight.ok).toBe(false);
     if (!countPreflight.ok) expect(countPreflight.error).toMatch(/maximum file count|file count/i);
 
-    const countLaunched = await countAdapter.launchHarness(countBinding, { name: countBinding.tmuxSession! });
+    const countLaunched = await countAdapter.launchHarness(countBinding, { name: must(countBinding.tmuxSession) });
     expect(countLaunched.ok).toBe(false);
     expect(sentCommands).toHaveLength(0);
-    const countSeat = agySeatPaths(f.stateRoot, countBinding.tmuxSession!);
+    const countSeat = agySeatPaths(f.stateRoot, must(countBinding.tmuxSession));
     expect(fs.existsSync(path.join(countSeat.skillsDir, "flood-skill"))).toBe(false);
 
     // 2. Total byte cap (>16 MiB across files each under 1 MiB) refused in preflight & launch
@@ -528,14 +529,14 @@ describe("workspaces-dlno.5 + workspaces-2j5m: default-on per-seat HOME, Option 
       readinessPollMs: 1,
     });
     const bytesBinding = makeBinding(f.cwd, "bytes-cap@openrig");
-    const bytesPreflight = bytesAdapter.preflightFreshLaunch(bytesBinding, { name: bytesBinding.tmuxSession! });
+    const bytesPreflight = bytesAdapter.preflightFreshLaunch(bytesBinding, { name: must(bytesBinding.tmuxSession) });
     expect(bytesPreflight.ok).toBe(false);
     if (!bytesPreflight.ok) expect(bytesPreflight.error).toMatch(/maximum total size|total size|byte/i);
 
-    const bytesLaunched = await bytesAdapter.launchHarness(bytesBinding, { name: bytesBinding.tmuxSession! });
+    const bytesLaunched = await bytesAdapter.launchHarness(bytesBinding, { name: must(bytesBinding.tmuxSession) });
     expect(bytesLaunched.ok).toBe(false);
     expect(sentCommands).toHaveLength(0);
-    const bytesSeat = agySeatPaths(f.stateRoot, bytesBinding.tmuxSession!);
+    const bytesSeat = agySeatPaths(f.stateRoot, must(bytesBinding.tmuxSession));
     expect(fs.existsSync(path.join(bytesSeat.skillsDir, "heavy-skill"))).toBe(false);
 
     // 3. Single per-file byte cap (>1 MiB) refused in preflight
@@ -651,18 +652,18 @@ describe("workspaces-dlno.5 F1: explicit skill reconciliation is bounded by the 
       readinessPollMs: 1,
     });
     const binding = makeBinding(f.cwd);
-    const first = await adapter.launchHarness(binding, { name: binding.tmuxSession! });
+    const first = await adapter.launchHarness(binding, { name: must(binding.tmuxSession) });
     expect(first.ok, JSON.stringify(first)).toBe(true);
-    const seat = agySeatPaths(f.stateRoot, binding.tmuxSession!);
+    const seat = agySeatPaths(f.stateRoot, must(binding.tmuxSession));
     const managed = path.join(seat.skillsDir, "house-doctrine", "SKILL.md");
     fs.unlinkSync(managed);
     fs.symlinkSync(path.join(outside, "SKILL.md"), managed);
 
     current = [];
-    const pre = adapter.preflightFreshLaunch(binding, { name: binding.tmuxSession! });
+    const pre = adapter.preflightFreshLaunch(binding, { name: must(binding.tmuxSession) });
     expect(pre.ok).toBe(false);
     expect(pre.ok ? "" : pre.error).toMatch(/is now a symlink/);
-    const launched = await adapter.launchHarness(binding, { name: binding.tmuxSession! });
+    const launched = await adapter.launchHarness(binding, { name: must(binding.tmuxSession) });
     expect(launched.ok).toBe(false);
     expect(fs.lstatSync(managed).isSymbolicLink()).toBe(true);
     expect(fs.readFileSync(path.join(outside, "SKILL.md"), "utf8")).toBe("outside bytes\n");
@@ -724,7 +725,8 @@ describe("workspaces-dlno.5 F1: explicit skill reconciliation is bounded by the 
       writeFileBytesAtomic: (p: string, content: Uint8Array, mode?: number) => {
         writes += 1;
         if (writes === 2) throw new Error("disk full");
-        real.writeFileBytesAtomic!(p, content, mode);
+        if (!real.writeFileBytesAtomic) throw new Error("Expected real.writeFileBytesAtomic");
+        real.writeFileBytesAtomic(p, content, mode);
       },
     };
     expect(() => projectAgyExplicitSkills(failing, f.stateRoot, seat, declared)).toThrow(/disk full/);

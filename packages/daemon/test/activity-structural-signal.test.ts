@@ -25,6 +25,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { stubOf } from "./helpers/tmux-stub.js";
+import { must } from "./helpers/must.js";
 
 function mkTmux(counter: { captures: number }): TmuxAdapter {
   return stubOf<TmuxAdapter>({
@@ -71,8 +72,8 @@ describe("5b — structural ACTIVITY signal (lifted into the default derivation,
       structuralActivity: mkStructural("agent_active"),
     });
     expect(counter.captures).toBe(0); // storm-free: the structural read is a CACHE read
-    expect(out[0]!.agentActivity!.state).toBe("running");
-    expect(out[0]!.agentActivity!.evidenceSource).toBe("pane_heuristic");
+    expect(must(must(out[0]).agentActivity).state).toBe("running");
+    expect(must(must(out[0]).agentActivity).evidenceSource).toBe("pane_heuristic");
   });
 
   it("hook-less + cached structural agent_idle → idle; attention → needs_input", async () => {
@@ -81,13 +82,13 @@ describe("5b — structural ACTIVITY signal (lifted into the default derivation,
       activityStore: stubOf<AgentActivityStore>({ getLatestForNode: () => null }),
       structuralActivity: mkStructural("agent_idle"),
     });
-    expect(idle[0]!.agentActivity!.state).toBe("idle");
+    expect(must(must(idle[0]).agentActivity).state).toBe("idle");
     const attn = await attachAgentActivity(entries("s@rig"), { host: fixedHostEnvironment(),
       tmuxAdapter: mkTmux({ captures: 0 }),
       activityStore: stubOf<AgentActivityStore>({ getLatestForNode: () => null }),
       structuralActivity: mkStructural("attention"),
     });
-    expect(attn[0]!.agentActivity!.state).toBe("needs_input");
+    expect(must(must(attn[0]).agentActivity).state).toBe("needs_input");
   });
 
   it("STALE hook + fresh structural agent_active → running (liveness beats hook-arrival age; constraint 2)", async () => {
@@ -96,8 +97,8 @@ describe("5b — structural ACTIVITY signal (lifted into the default derivation,
       activityStore: stubOf<AgentActivityStore>({ getLatestForNode: () => staleHook }),
       structuralActivity: mkStructural("agent_active"),
     });
-    expect(out[0]!.agentActivity!.state).toBe("running");
-    expect(out[0]!.agentActivity!.evidenceSource).toBe("pane_heuristic");
+    expect(must(must(out[0]).agentActivity).state).toBe("running");
+    expect(must(must(out[0]).agentActivity).evidenceSource).toBe("pane_heuristic");
   });
 
   it("a fresh POSITIVE hook wins over structural (hook precedence preserved)", async () => {
@@ -107,8 +108,8 @@ describe("5b — structural ACTIVITY signal (lifted into the default derivation,
       activityStore: stubOf<AgentActivityStore>({ getLatestForNode: () => hook }),
       structuralActivity: mkStructural("agent_idle"), // disagrees; hook must win
     });
-    expect(out[0]!.agentActivity!.state).toBe("running");
-    expect(out[0]!.agentActivity!.evidenceSource).toBe("runtime_hook");
+    expect(must(must(out[0]).agentActivity).state).toBe("running");
+    expect(must(must(out[0]).agentActivity).evidenceSource).toBe("runtime_hook");
   });
 
   it("NO structural cache (empty) → honest unknown/no_runtime_hook preserved, still NO capture (healthz-wedge default)", async () => {
@@ -119,8 +120,8 @@ describe("5b — structural ACTIVITY signal (lifted into the default derivation,
       structuralActivity: mkStructural(null),
     });
     expect(counter.captures).toBe(0);
-    expect(out[0]!.agentActivity!.state).toBe("unknown");
-    expect(out[0]!.agentActivity!.reason).toBe("no_runtime_hook");
+    expect(must(must(out[0]).agentActivity).state).toBe("unknown");
+    expect(must(must(out[0]).agentActivity).reason).toBe("no_runtime_hook");
   });
 
   it("MF1 fold-fallback: once the REAL service invalidates the obs (capture outage), attachAgentActivity falls back to the honest stale hook — no false-live", async () => {
@@ -134,11 +135,11 @@ describe("5b — structural ACTIVITY signal (lifted into the default derivation,
         structuralActivity: svc,
       });
     const before = await call();
-    expect(before[0]!.agentActivity!.state).toBe("running"); // structural overrides the stale hook
+    expect(must(must(before[0]).agentActivity).state).toBe("running"); // structural overrides the stale hook
     content = null; // capture outage
     await svc.pollSeat(mintSessionName("s@rig")); // invalidates the row
     const after = await call();
-    expect(after[0]!.agentActivity!.state).toBe("unknown"); // fell back to the honest stale hook
-    expect(after[0]!.agentActivity!.reason).toBe("stale_runtime_hook");
+    expect(must(must(after[0]).agentActivity).state).toBe("unknown"); // fell back to the honest stale hook
+    expect(must(must(after[0]).agentActivity).reason).toBe("stale_runtime_hook");
   });
 });

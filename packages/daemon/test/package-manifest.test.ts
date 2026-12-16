@@ -5,6 +5,7 @@ import {
   normalizeManifest,
   serializeManifest,
 } from "../src/domain/bundle/package-manifest.js";
+import { must } from "./helpers/must.js";
 
 const VALID_YAML = `
 schema_version: 1
@@ -154,13 +155,13 @@ exports:
     expect(manifest.schemaVersion).toBe(1);
 
     // skill defaultScope defaults to project_shared
-    expect(manifest.exports.skills![0]!.defaultScope).toBe("project_shared");
+    expect(must(must(manifest.exports.skills)[0]).defaultScope).toBe("project_shared");
     // skill supportedScopes defaults to ['project_shared']
-    expect(manifest.exports.skills![0]!.supportedScopes).toEqual(["project_shared"]);
+    expect(must(must(manifest.exports.skills)[0]).supportedScopes).toEqual(["project_shared"]);
 
     // guidance defaults
-    expect(manifest.exports.guidance![0]!.defaultScope).toBe("project_shared");
-    expect(manifest.exports.guidance![0]!.supportedScopes).toEqual(["project_shared"]);
+    expect(must(must(manifest.exports.guidance)[0]).defaultScope).toBe("project_shared");
+    expect(must(must(manifest.exports.guidance)[0]).supportedScopes).toEqual(["project_shared"]);
   });
 
   // Test 11: Hooks and MCP parsed correctly (not rejected)
@@ -178,9 +179,9 @@ exports:
 
     const manifest = normalizeManifest(parseManifest(yaml));
     expect(manifest.exports.hooks).toHaveLength(1);
-    expect(manifest.exports.hooks![0]!.source).toBe("hooks/checkpoint.yaml");
+    expect(must(must(manifest.exports.hooks)[0]).source).toBe("hooks/checkpoint.yaml");
     expect(manifest.exports.mcp).toHaveLength(1);
-    expect(manifest.exports.mcp![0]!.source).toBe("mcp/context7.yaml");
+    expect(must(must(manifest.exports.mcp)[0]).source).toBe("mcp/context7.yaml");
   });
 
   // Test 12: Round-trip with comprehensive fixture
@@ -251,8 +252,8 @@ roles:
 
     // Requirements survived
     expect(reManifest.requirements?.cliTools).toHaveLength(1);
-    expect(reManifest.requirements!.cliTools![0]!.name).toBe("agent-browser");
-    expect(reManifest.requirements!.cliTools![0]!.requiredFor).toEqual(["qa-browser"]);
+    expect(must(must(must(reManifest.requirements).cliTools)[0]).name).toBe("agent-browser");
+    expect(must(must(must(reManifest.requirements).cliTools)[0]).requiredFor).toEqual(["qa-browser"]);
     expect(reManifest.requirements?.systemPackages).toHaveLength(1);
 
     // InstallPolicy survived
@@ -261,13 +262,13 @@ roles:
 
     // Verification survived
     expect(reManifest.verification?.checks).toHaveLength(2);
-    expect(reManifest.verification!.checks[0]!.type).toBe("skill_present");
-    expect(reManifest.verification!.checks[0]!.name).toBe("foo");
-    expect(reManifest.verification!.checks[1]!.command).toBe("agent-browser --help");
+    expect(must(must(reManifest.verification).checks[0]).type).toBe("skill_present");
+    expect(must(must(reManifest.verification).checks[0]).name).toBe("foo");
+    expect(must(must(reManifest.verification).checks[1]).command).toBe("agent-browser --help");
 
     // Roles survived
     expect(reManifest.roles).toHaveLength(1);
-    expect(reManifest.roles![0]!.skills).toEqual(["foo"]);
+    expect(must(must(reManifest.roles)[0]).skills).toEqual(["foo"]);
   });
 
   // Test 13: Invalid version format -> error
