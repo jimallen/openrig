@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { performance } from "node:perf_hooks";
+import type { MonotonicClock } from "./monotonic-clock.js";
 
 export const SLOW_OPERATION_BARRIER_TIMEOUT_MS = 250;
 export const SLOW_OPERATION_THRESHOLD_MS = 250;
@@ -98,6 +98,7 @@ export interface SlowOperationInstrumentation {
 
 export interface SlowOpRecorderOptions {
   sink: SlowOpSink;
+  clock: MonotonicClock;
   slowThresholdMs?: number;
   barrierTimeoutMs?: number;
 }
@@ -110,6 +111,7 @@ interface Span {
 
 export class SlowOpRecorder implements SlowOperationInstrumentation {
   private readonly sink: SlowOpSink;
+  private readonly clock: MonotonicClock;
   private readonly maxBytes: number;
   private readonly rotationCount: number;
   private readonly slowThresholdMs: number;
@@ -133,6 +135,7 @@ export class SlowOpRecorder implements SlowOperationInstrumentation {
 
   constructor(options: SlowOpRecorderOptions) {
     this.sink = options.sink;
+    this.clock = options.clock;
     this.maxBytes = options.sink.maxBytes ?? SLOW_OPERATION_ROTATION_BYTES;
     this.rotationCount = options.sink.rotationCount ?? SLOW_OPERATION_ROTATION_COUNT;
     this.slowThresholdMs = options.slowThresholdMs ?? SLOW_OPERATION_THRESHOLD_MS;
@@ -170,7 +173,7 @@ export class SlowOpRecorder implements SlowOperationInstrumentation {
   }
 
   beginSyncSpan(site: string): Span {
-    const span: Span = { spanId: randomUUID(), site, startedAt: performance.now() };
+    const span: Span = { spanId: randomUUID(), site, startedAt: this.clock.nowMs() };
     if (this.closed) return span;
     const record = { v: 1, ts: new Date().toISOString(), spanId: span.spanId, phase: "begin", site };
     let outcome: SlowOpSyncBarrierOutcome;
@@ -203,13 +206,13 @@ export class SlowOpRecorder implements SlowOperationInstrumentation {
     fn: () => Promise<T>,
     classify?: (value: T) => "ok" | "failed",
   ): Promise<T> {
-    const startedAt = performance.now();
+    const startedAt = this.clock.nowMs();
     try {
       const value = await fn();
-      this.recordStage(site, performance.now() - startedAt, classify?.(value) ?? "ok");
+      this.recordStage(site, this.clock.nowMs() - startedAt, classify?.(value) ?? "ok");
       return value;
     } catch (error) {
-      this.recordStage(site, performance.now() - startedAt, "failed");
+      this.recordStage(site, this.clock.nowMs() - startedAt, "failed");
       throw error;
     }
   }
@@ -310,7 +313,7 @@ export class SlowOpRecorder implements SlowOperationInstrumentation {
       spanId: span.spanId,
       phase: "end",
       site: span.site,
-      durationMs: Math.max(0, performance.now() - span.startedAt),
+      durationMs: Math.max(0, this.clock.nowMs() - span.startedAt),
       outcome,
     });
   }

@@ -4,6 +4,7 @@ import path from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 import { SlowOpRecorder } from "../src/domain/slow-op-recorder.js";
 import { SlowOpWorkerSink, type SlowOpWorkerSinkOptions } from "../src/adapters/slow-op-worker-sink.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 const dirs: string[] = [];
 afterEach(() => { vi.restoreAllMocks(); for (const p of dirs.splice(0)) fs.rmSync(p, { force: true, recursive: true }); });
 function fixture(options: Partial<Omit<SlowOpWorkerSinkOptions, "logPath">> = {}) {
@@ -11,7 +12,7 @@ function fixture(options: Partial<Omit<SlowOpWorkerSinkOptions, "logPath">> = {}
   dirs.push(dir);
   const file = path.join(dir, "slow.jsonl");
   const sink = new SlowOpWorkerSink({ logPath: file, ...options });
-  return { dir, file, sink, recorder: new SlowOpRecorder({ sink }) };
+  return { dir, file, sink, recorder: new SlowOpRecorder({ sink, clock: nodeMonotonicClock }) };
 }
 interface DiagnosticRow {
   coverage?: { offered: number; enqueued: number; dropped: number; acknowledged: number; pending: number };
