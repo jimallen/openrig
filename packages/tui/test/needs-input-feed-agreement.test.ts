@@ -12,7 +12,8 @@ import type { AgentRow, FleetSnapshot } from "../src/types.js";
 
 function agentDetail(edit: (agent: AgentRow) => void): string {
   const snap = demoSnapshot();
-  const agent = snap.hosts.flatMap((h) => h.rigs).flatMap((r) => r.pods).flatMap((p) => p.agents).find((a) => a.name === "dev50.driver")!;
+  const agent = snap.hosts.flatMap((h) => h.rigs).flatMap((r) => r.pods).flatMap((p) => p.agents).find((a) => a.name === "dev50.driver");
+  if (!agent) throw new Error("expected dev50.driver in demoSnapshot");
   edit(agent);
   const view = createViewState({ instanceId: "t", getSnapshot: () => snap });
   view.dispatch({ type: "drill", resource: "agent", name: "dev50.driver", target: { host: "vm-host", rig: "openrig-build", pod: "dev50" } });

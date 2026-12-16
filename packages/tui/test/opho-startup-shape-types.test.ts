@@ -15,7 +15,9 @@ function errorsWith(text: string): string[] {
   const readFile = host.readFile.bind(host);
   host.readFile = file => resolve(file) === target ? text : readFile(file);
   const program = ts.createProgram([target], { ...options, noEmit: true }, host);
-  return ts.getPreEmitDiagnostics(program).filter(d => d.category === ts.DiagnosticCategory.Error && d.file && resolve(d.file.fileName) === target)
+  return ts.getPreEmitDiagnostics(program)
+    .filter((d): d is ts.Diagnostic & { file: ts.SourceFile } =>
+      d.category === ts.DiagnosticCategory.Error && d.file !== undefined && resolve(d.file.fileName) === target)
     .map(d => {
       const fields: string[] = [];
       const position = d.start ?? 0;
@@ -24,7 +26,7 @@ function errorsWith(text: string): string[] {
         if (ts.isPropertyAssignment(node)) fields.push(node.name.getText(d.file));
         ts.forEachChild(node, visit);
       };
-      visit(d.file!);
+      visit(d.file);
       return `${fields.join(".")}: ${ts.flattenDiagnosticMessageText(d.messageText, " ")}`;
     });
 }

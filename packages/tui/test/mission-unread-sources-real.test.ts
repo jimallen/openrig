@@ -46,7 +46,10 @@ describe.skipIf(!canRunTuiHarness())("the mission overview in the real TUI names
     const at = rows.findIndex((row) => row.startsWith("⚠ UNAVAILABLE"));
     expect(at, "the warning is on the screen").toBeGreaterThanOrEqual(0);
     const warning: string[] = [];
-    for (let i = at; i < rows.length && rows[i] !== ""; i++) warning.push(rows[i]!);
+    for (const row of rows.slice(at)) {
+      if (row === "") break;
+      warning.push(row);
+    }
     expect(warning.length, "the warning wraps onto more than one row at 80 columns").toBeGreaterThan(1);
     expect(warning.join(" ")).toContain("UNAVAILABLE transition history · the transition history could not be read · motion shown for this mission may be incomplete");
     expect(warning.join(" ")).not.toContain("…");

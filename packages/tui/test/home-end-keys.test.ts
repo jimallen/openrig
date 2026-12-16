@@ -40,7 +40,8 @@ describe("Home and End decode to the top and bottom commands' actions", () => {
     const screen: Screen = { lines: [], hitMap: [], explorerRows: [], contentTargets: [], contentMaxOffset: 29, explorerWidth: 20 };
     const press = (bytes: string) => {
       const [event] = decodeInput(bytes) as Extract<InputEvent, { type: "key" }>[];
-      const action = resolveKeyAction(event!, view.get(), screen, 0);
+      if (!event) throw new Error(`expected key event for ${JSON.stringify(bytes)}`);
+      const action = resolveKeyAction(event, view.get(), screen, 0);
       if (action) view.dispatch(action);
     };
     press("\x1b[F");

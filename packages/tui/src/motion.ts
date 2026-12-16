@@ -23,7 +23,9 @@ const LINE_FRAMES = ["|", "/", "-", "\\"];
 export function spinnerFrame(tick: number, mode: ColorMode, reduced: boolean): string {
   if (reduced) return "·";
   const frames = mode === "16" || mode === "none" ? LINE_FRAMES : BRAILLE_FRAMES;
-  return frames[((tick % frames.length) + frames.length) % frames.length]!;
+  const frame = frames[((tick % frames.length) + frames.length) % frames.length];
+  if (frame === undefined) throw new Error(`spinnerFrame: invalid tick ${String(tick)}`);
+  return frame;
 }
 
 /** tmux-style ONE-SHOT row flash: active only within the window; never under

@@ -27,7 +27,7 @@ describe.skipIf(!canRunTuiHarness())("the host view's attention count is the dae
     const ps = (await (await fetch(`${h.daemon.baseUrl}/api/ps`)).json()) as { rigId: string; name: string; attentionCount?: number }[];
     const rig = ps.find((r) => r.name === "tui-blocked");
     expect(rig, `the daemon lists the fixture rig\n${JSON.stringify(ps)}`).toBeDefined();
-    const daemonCount = rig!.attentionCount;
+    const daemonCount = rig?.attentionCount;
     assert(typeof daemonCount === "number", "the daemon serves a count for the rig");
     expect(daemonCount, "positive control: the daemon counts seats here, so the row cannot pass on equal zeros").toBeGreaterThan(0);
 

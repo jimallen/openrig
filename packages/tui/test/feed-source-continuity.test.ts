@@ -40,7 +40,8 @@ describe("declared Feed source failures", () => {
     const f = fixture();
     try {
       await f.live.refresh();
-      const failedId = ids[sources.indexOf(source)]!;
+      const failedId = ids[sources.indexOf(source)];
+      if (!failedId) throw new Error(`missing id for source ${source}`);
       f.setRead({ ...f.read(), items: ids.filter(id => id !== failedId).map(id => item(id, "Fresh " + id)),
         sources: sources.map(s => ({ source: s, state: s === source ? "unavailable" : "available", detail: "dependency read" })) });
       f.advance(); f.sibling("FYI two"); await f.live.refresh();

@@ -105,7 +105,9 @@ describe("TUI desktop terminal action", () => {
     const f = child(partial);
     expect(await openTerminalInWindow("rig:team", "http://localhost:7433", f.entry)).toEqual(partial);
     expect(f.calls()).toHaveLength(1);
-    expect(f.calls()[0]!.args).not.toContain("--expected-plan");
+    const firstCall = f.calls()[0];
+    if (!firstCall) throw new Error("expected one CLI call");
+    expect(firstCall.args).not.toContain("--expected-plan");
   });
 
   it("preserves no-desktop and possible-viewer details on a nonzero result without replay", async () => {

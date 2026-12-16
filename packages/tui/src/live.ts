@@ -113,7 +113,11 @@ export function createLiveRefresh(deps: LiveRefreshDeps): LiveRefresh {
     if (next === scope) return;
     pages.delete(scope);
     pages.set(scope, { page, snapshot, load: { ...load, inFlight: false }, lastConfirmedAt });
-    while (pages.size > 12) pages.delete(pages.keys().next().value!);
+    while (pages.size > 12) {
+      const oldest = pages.keys().next();
+      if (oldest.done) break;
+      pages.delete(oldest.value);
+    }
     const prior = pages.get(next);
     const navigator = snapshot;
     scope = next; generation += 1; controller.abort(); controller = new AbortController();

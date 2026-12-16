@@ -309,8 +309,9 @@ describe.skipIf(!canRunTuiHarness())("workspaces-ob79.3: real-TUI row through st
   afterAll(async () => { await h?.stop(); }, ROW_MS);
 
   it("restores the terminal, reports the 2xx guided-refusal hint once, and exits 1", () => {
-    expect(h.answers!.served(RIG_LIST)).toBeGreaterThan(0);
-    expect(h.answers!.served(HEALTHZ)).toBeGreaterThan(0);
+    if (!h.answers) throw new Error("expected daemon answer server on harness");
+    expect(h.answers.served(RIG_LIST)).toBeGreaterThan(0);
+    expect(h.answers.served(HEALTHZ)).toBeGreaterThan(0);
     expect(end).toMatchObject({ reason: "program_ended", exitCode: 1 });
     const output = h.output();
     expect(output.split(hint)).toHaveLength(2);

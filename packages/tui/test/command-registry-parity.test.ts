@@ -47,6 +47,7 @@ describe("command registry — sole source (PM pin 1: parity fails CI at introdu
     const entry = COMMAND_REGISTRY.find((e: CommandEntry) => e.name === "graph");
     expect(entry).toBeDefined();
     expect(parseCommand("graph")).toEqual(parseCommand("tab graph"));
-    expect(entry!.description).toMatch(/graph/i);
+    if (!entry) throw new Error("expected graph command in COMMAND_REGISTRY");
+    expect(entry.description).toMatch(/graph/i);
   });
 });
