@@ -215,11 +215,15 @@ describe("terminal preview width", () => {
         return Promise.resolve({ ok: true, json: () => Promise.resolve({}) } as Response);
       }) });
       await client.previewTerminal("saved:kernel");
-      const expected = Number.isSafeInteger(columns) && columns! > 0 ? String(columns) : null;
-      expect(new URL(requests[0]!).searchParams.get("viewportColumns")).toBe(expected);
+      const expected = typeof columns === "number" && Number.isSafeInteger(columns) && columns > 0 ? String(columns) : null;
+      const firstRequest = requests[0];
+      if (!firstRequest) throw new Error("Expected first preview request");
+      expect(new URL(firstRequest).searchParams.get("viewportColumns")).toBe(expected);
       Object.defineProperty(process.stdout, "isTTY", { configurable: true, value: false });
       await client.previewTerminal("saved:kernel");
-      expect(new URL(requests[1]!).searchParams.has("viewportColumns")).toBe(false);
+      const secondRequest = requests[1];
+      if (!secondRequest) throw new Error("Expected second preview request");
+      expect(new URL(secondRequest).searchParams.has("viewportColumns")).toBe(false);
     } finally {
       if (descriptor) Object.defineProperty(process.stdout, "columns", descriptor);
       else Reflect.deleteProperty(process.stdout, "columns");

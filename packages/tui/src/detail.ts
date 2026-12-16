@@ -25,7 +25,7 @@ function escapeControlChars(text: string): string {
     if (code <= 0x08 || code === 0x0b || code === 0x0c || (code >= 0x0e && code <= 0x1f) || code === 0x7f) {
       out += `\\x${code.toString(16).padStart(2, "0")}`;
     } else {
-      out += text[i]!;
+      out += text.charAt(i);
     }
   }
   return out;
@@ -60,7 +60,7 @@ export function wrapDetailLines(lines: ContentLine[], width: number): ContentLin
       if (before >= 0xd800 && before <= 0xdbff && after >= 0xdc00 && after <= 0xdfff) cut--;
       result.push({ text: chunk.slice(0, cut), ...(result.length === 0 && line.action ? { action: line.action } : {}) });
       offset += cut - indent.length;
-      while (offset < line.text.length && /\s/.test(line.text[offset]!)) offset++;
+      while (offset < line.text.length && /\s/.test(line.text.charAt(offset))) offset++;
       indent = "    ";
     }
     result.push({ text: indent + line.text.slice(offset) });

@@ -107,9 +107,15 @@ function fitEncoded(digest: ViewDigest, maxBytes: number): ViewDigest {
   let total = jsonBytes(digest);
   if (total <= maxBytes) return digest;
   if (!digest.truncated) { digest.truncated = true; total = jsonBytes(digest); }
-  const dropLast = <T>(list: T[]): void => { const item = list.pop()!; total -= jsonBytes(item) + (list.length > 0 ? 1 : 0); };
+  const dropLast = <T>(list: T[]): void => {
+    const item = list.pop();
+    if (item === undefined) throw new Error("dropLast called on empty list");
+    total -= jsonBytes(item) + (list.length > 0 ? 1 : 0);
+  };
   for (let r = digest.rigs.length - 1; r >= 0 && total > maxBytes; r--) {
-    const agents = digest.rigs[r]!.agents;
+    const rig = digest.rigs[r];
+    if (!rig) throw new Error(`Missing rig at index ${String(r)}`);
+    const agents = rig.agents;
     while (agents.length > 0 && total > maxBytes) dropLast(agents);
   }
   while (digest.hostsDown.length > 0 && total > maxBytes) dropLast(digest.hostsDown);

@@ -49,8 +49,12 @@ function finding(): HealthRecord {
 
 function snapshot(): FleetSnapshot {
   const snap = demoSnapshot();
-  const agents = snap.hosts[0]!.rigs[0]!.pods.flatMap((pod) => pod.agents);
-  Object.assign(agents.find((agent) => agent.name === "dev50.guard")!, { nodeId: "node-guard" });
+  const firstRig = snap.hosts[0]?.rigs[0];
+  if (!firstRig) throw new Error("Expected first rig");
+  const agents = firstRig.pods.flatMap((pod) => pod.agents);
+  const guard = agents.find((agent) => agent.name === "dev50.guard");
+  if (!guard) throw new Error("Expected dev50.guard agent");
+  Object.assign(guard, { nodeId: "node-guard" });
   Object.assign(snap, {
     health: {
       availability: "loaded",
@@ -99,7 +103,8 @@ describe("workspaces-5n0: System HEALTH prints no daemon snake_case token", () =
 
   it("a code followed by detail is prose, not a bare code: it stays verbatim, a key inside it included (workspaces-2q81)", () => {
     const snap = snapshot();
-    snap.health!.coverage = [{ source: "passive-ceremony", status: "unavailable", partial: true,
+    if (!snap.health) throw new Error("Expected health snapshot");
+    snap.health.coverage = [{ source: "passive-ceremony", status: "unavailable", partial: true,
       reason: `health_window_truncated: limit 2000 rows, see ${KEPT_KEY}` }];
     const list = text(healthListLines(snap, { kind: "instance", local: true }, 200));
     expect(list).toContain(`UNAVAILABLE · passive-ceremony: health_window_truncated: limit 2000 rows, see ${KEPT_KEY}.`);

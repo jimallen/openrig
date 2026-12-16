@@ -31,7 +31,9 @@ export class GraphCanvas {
 
   private row(y: number): Cell[] {
     while (this.grid.length <= y) this.grid.push([]);
-    return this.grid[y]!;
+    const existing = this.grid[y];
+    if (!existing) throw new Error(`Missing canvas row at y=${String(y)}`);
+    return existing;
   }
 
   set(x: number, y: number, ch: string, token?: Token, bold?: boolean, bg?: Token): void {
@@ -47,7 +49,7 @@ export class GraphCanvas {
   }
 
   text(x: number, y: number, text: string, token?: Token, bold?: boolean): void {
-    for (let i = 0; i < text.length; i++) this.set(x + i, y, text[i]!, token, bold);
+    for (let i = 0; i < text.length; i++) this.set(x + i, y, text.charAt(i), token, bold);
   }
 
   hline(x1: number, x2: number, y: number, ch: string, token?: Token): void {

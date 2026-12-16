@@ -117,10 +117,12 @@ describe("passive Connections journey", () => {
     expect(connectionsLines(snap, 100).map((l) => l.text).join("\n")).toContain("request-1 · from orch@demo");
     const response = JSON.stringify(snap.connections);
     for (const value of [secret, appSecret, "HIDDEN-REF", "secretsRef", "secretsEnvFile"]) expect(response + rendered).not.toContain(value);
-    const route = content.find((line) => line.action?.type === "drill" && line.action.resource === "agent")!.action!;
+    const route = content.find((line) => line.action?.type === "drill" && line.action.resource === "agent")?.action;
+    if (!route) throw new Error("Expected agent drill action");
     view.dispatch(route); expect(view.get().lastError).toBeNull(); expect(view.get().section).toBe("topology");
     view.dispatch(parseCommand("back")); expect(view.get().section).toBe("connections");
-    const spec = content.find((line) => line.action?.type === "drill" && line.action.resource === "spec")!.action!;
+    const spec = content.find((line) => line.action?.type === "drill" && line.action.resource === "spec")?.action;
+    if (!spec) throw new Error("Expected spec drill action");
     view.dispatch(spec); expect(view.get().lastError).toBeNull(); expect(view.get().drill.at(-1)?.name).toBe("demo-spec");
     view.dispatch(parseCommand("back"));
     snap = await hydrate();

@@ -155,7 +155,9 @@ describe("workspaces-imsb: workflow-model renders relayed provenance via ztzw sh
       receiptProvenance: "relay:v1",
     });
     for (const width of [80, 120]) {
-      const rendered = workflowDetail(execution, "workflow:wf-imsb-1", width, "UTC")!
+      const lines = workflowDetail(execution, "workflow:wf-imsb-1", width, "UTC");
+      if (!lines) throw new Error("Expected workflowDetail for workflow:wf-imsb-1");
+      const rendered = lines
         .map((l) => l.text)
         .join("\n")
         .replace(/\s+/g, " ");
@@ -170,7 +172,9 @@ describe("workspaces-imsb: workflow-model renders relayed provenance via ztzw sh
         receiptActor: "local-op@harness",
         receiptProvenance: provenance,
       });
-      const rendered = workflowDetail(execution, "workflow:wf-imsb-1", 120, "UTC")!
+      const lines = workflowDetail(execution, "workflow:wf-imsb-1", 120, "UTC");
+      if (!lines) throw new Error("Expected workflowDetail for workflow:wf-imsb-1");
+      const rendered = lines
         .map((l) => l.text)
         .join("\n")
         .replace(/\s+/g, " ");
@@ -188,7 +192,9 @@ describe("workspaces-imsb: workflow-model renders relayed provenance via ztzw sh
       transitionActor: "peer-op@peer-rig@sparky",
       transitionProvenance: "relay:v1",
     });
-    const relayedText = workflowDetail(relayed, "packet:pkt-imsb-1", 120, "UTC")!
+    const relayedLines = workflowDetail(relayed, "packet:pkt-imsb-1", 120, "UTC");
+    if (!relayedLines) throw new Error("Expected workflowDetail for packet:pkt-imsb-1");
+    const relayedText = relayedLines
       .map((l) => l.text)
       .join("\n")
       .replace(/\s+/g, " ");
@@ -202,7 +208,9 @@ describe("workspaces-imsb: workflow-model renders relayed provenance via ztzw sh
         transitionActor: "local-op@harness",
         transitionProvenance: provenance,
       });
-      const localText = workflowDetail(local, "packet:pkt-imsb-1", 120, "UTC")!
+      const localLines = workflowDetail(local, "packet:pkt-imsb-1", 120, "UTC");
+      if (!localLines) throw new Error("Expected workflowDetail for packet:pkt-imsb-1");
+      const localText = localLines
         .map((l) => l.text)
         .join("\n")
         .replace(/\s+/g, " ");

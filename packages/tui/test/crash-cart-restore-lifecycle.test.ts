@@ -26,7 +26,8 @@ function scriptedClient(statuses: RestoreFleetStatus[]): { client: RestoreLifecy
   const client: RestoreLifecycleClient = {
     restoreFleet: () => Promise.resolve({ fleetAttemptId: "fleet-xyz" }),
     restoreFleetStatus: () => {
-      const s = statuses[Math.min(i, statuses.length - 1)]!;
+      const s = statuses[Math.min(i, statuses.length - 1)];
+      if (!s) throw new Error("Expected scripted status");
       i++;
       box.gets++;
       return Promise.resolve(s);
@@ -122,7 +123,8 @@ describe("driveRestoreLifecycle", () => {
     const client: RestoreLifecycleClient = {
       restoreFleet: () => Promise.resolve({ fleetAttemptId: "fleet-s" }),
       restoreFleetStatus: () => {
-        const step = seq[Math.min(i, seq.length - 1)]!;
+        const step = seq[Math.min(i, seq.length - 1)];
+        if (!step) throw new Error("Expected scripted step");
         i++;
         if (step === "err") return Promise.reject(new Error("blip"));
         return Promise.resolve(status({ done: step === "done", verdict: "all_fully_restored", counts: { fully_restored: 1 } }));
@@ -157,7 +159,9 @@ describe("driveRestoreLifecycle", () => {
     await driveRestoreLifecycle({ client, attemptId: "fleet-existing", onFrame: (f) => frames.push({ cancelled: f.cancelled }), isCancelRequested: () => true, sleep: () => Promise.resolve() });
     expect(cancelCalled).toBe(true); // the cancel POST reaches the endpoint on reattach
     expect(frames.length).toBeGreaterThan(0); // AND the resumed poll renders a frame — the operator SEES it
-    expect(frames[frames.length - 1]!.cancelled).toBe(true); // the frame shows the cancel took effect
+    const lastFrame = frames.at(-1);
+    if (!lastFrame) throw new Error("Expected rendered frame");
+    expect(lastFrame.cancelled).toBe(true); // the frame shows the cancel took effect
   });
 
   it("reattach (attemptId set): skips the kick and polls the existing attempt", async () => {
