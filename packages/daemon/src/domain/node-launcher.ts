@@ -420,6 +420,7 @@ export class NodeLauncher {
             transcriptPath,
             getTranscriptRotationOptionsFromEnv(this.transcriptStore.settings),
             () => getTranscriptRotationOptionsFromEnv(this.transcriptStore!.settings),
+            this.transcriptStore.loopYield,
           );
         } else {
           launchWarnings.push(`Transcript directory creation failed for rig ${rig.rig.name}`);

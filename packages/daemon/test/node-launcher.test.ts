@@ -903,6 +903,67 @@ describe("NodeLauncher", () => {
       clearAllTranscriptRotationsForTest();
     });
 
+    it("forwards transcriptStore.loopYield into batched transcript rotation on launch", async () => {
+      const { clearAllTranscriptRotationsForTest } = await import("../src/domain/transcript-rotation.js");
+      clearAllTranscriptRotationsForTest();
+      const { rig } = seedRigWithNode();
+      rigRepo.addNode(rig.id, "dev2-impl", { runtime: "claude-code" });
+
+      let releaseCreate!: () => void;
+      const createGate = new Promise<void>((resolve) => { releaseCreate = resolve; });
+      let pendingCreates = 0;
+      const baseTmux = mockTmuxAdapter({
+        createSession: async () => {
+          pendingCreates += 1;
+          if (pendingCreates === 2) releaseCreate();
+          await createGate;
+          return { ok: true as const };
+        },
+      });
+      const batchedTmux = Object.assign(baseTmux, {
+        readsInCaptureBatch: () => true,
+        capturePaneContent: () => Promise.resolve("single\n"),
+        capturePanesContent: (targets: readonly string[]) =>
+          Promise.resolve(new Map(targets.map((name) => [name, { text: `${name} output\n`, missing: false }]))),
+      });
+
+      let yieldCalls = 0;
+      const filesMap = new Map<string, string>();
+      const memoryFiles = {
+        exists: (p: string) => filesMap.has(p),
+        stat: (p: string) => ({ size: Buffer.byteLength(filesMap.get(p) ?? "", "utf8"), mtimeMs: 1_000 }),
+        makeFolder: () => {},
+        append: (p: string, text: string) => { filesMap.set(p, (filesMap.get(p) ?? "") + text); },
+        readText: (p: string) => filesMap.get(p) ?? "",
+        write: (p: string, text: string) => { filesMap.set(p, text); },
+        rename: (from: string, to: string) => { filesMap.set(to, filesMap.get(from) ?? ""); filesMap.delete(from); },
+        openRead: () => { throw new Error("unused"); },
+      };
+      const { TranscriptStore } = await import("../src/domain/transcript-store.js");
+      const transcriptStore = new TranscriptStore({
+        files: memoryFiles,
+        transcriptsRoot: "/mem-transcripts",
+        enabled: true,
+        loopYield: {
+          yieldToLoop: () => {
+            yieldCalls += 1;
+            return Promise.resolve();
+          },
+        },
+      });
+
+      const launcher = composeNodeLauncher(composeRigRepository(db), { cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles, seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: batchedTmux, host: hostOfAdapter(batchedTmux), transcriptStore, db });
+
+      const [r1, r2] = await Promise.all([
+        launcher.launchNode(rig.id, mintLogicalId("dev1-impl")),
+        launcher.launchNode(rig.id, mintLogicalId("dev2-impl")),
+      ]);
+      expect(r1.ok).toBe(true);
+      expect(r2.ok).toBe(true);
+      await vi.waitFor(() => expect(yieldCalls).toBeGreaterThanOrEqual(2));
+      clearAllTranscriptRotationsForTest();
+    });
+
     it("warns and still succeeds when the transcript directory cannot be created", async () => {
       const { rig } = seedRigWithNode();
       const tmux = mockTmuxAdapter({

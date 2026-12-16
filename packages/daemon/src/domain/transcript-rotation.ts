@@ -13,7 +13,7 @@
 // SC-29 EXCEPTION #4 declared in pre-release CLI/daemon ACK §5.
 
 import * as path from "node:path";
-import { setImmediate as yieldToLoop } from "node:timers/promises";
+import type { LoopYield } from "./loop-yield.js";
 import { DEFAULT_SETTINGS, type SettingsReader } from "./user-settings/ports.js";
 import { requireTranscriptFiles, type TranscriptFiles } from "./transcript-files.js";
 import { redactTranscriptContent } from "./transcript-redaction.js";
@@ -158,7 +158,11 @@ const JOINED = { joinWrappedLines: true } as const;
 const tickers: Map<number, { timer: NodeJS.Timeout; ticks: Map<string, () => void> }> = new Map();
 const activeSteps: Map<string, number> = new Map();
 
-interface CaptureRequest { sessionName: string; isCurrent: () => boolean; resolve: (content: string | null) => void }
+const NOOP_LOOP_YIELD: LoopYield = {
+  yieldToLoop: () => Promise.resolve(),
+};
+
+interface CaptureRequest { sessionName: string; isCurrent: () => boolean; loopYield: LoopYield; resolve: (content: string | null) => void }
 
 // Sessions a batch's listing lacked: a seat that exited on its own keeps rotating until teardown. They read per target,
 // one fork that fails alone, instead of failing their chunk's chain every round. One that captures again rejoins.
@@ -168,7 +172,13 @@ let pendingCaptures: Map<TranscriptHost, Map<number, CaptureRequest[]>> = new Ma
 
 /** Queue a capture until the microtasks queued now have run. Ticks that share one timer and one activity-hint promise
  *  reach this point in the same microtask round, so their captures share one batch; a later one gets its own. */
-function captureSoon(adapter: TranscriptHost, sessionName: string, lines: number, isCurrent: () => boolean): Promise<string | null> {
+function captureSoon(
+  adapter: TranscriptHost,
+  sessionName: string,
+  lines: number,
+  isCurrent: () => boolean,
+  loopYield: LoopYield,
+): Promise<string | null> {
   // A target the host's batch does not read is read per target.
   if (adapter.capturePanesContent === undefined || !adapter.readsInCaptureBatch(sessionName)) {
     return Promise.resolve().then(() => adapter.capturePaneContent(sessionName, lines, JOINED));
@@ -188,7 +198,7 @@ function captureSoon(adapter: TranscriptHost, sessionName: string, lines: number
     }
     let requests = byLines.get(lines);
     if (!requests) byLines.set(lines, requests = []);
-    requests.push({ sessionName, isCurrent, resolve });
+    requests.push({ sessionName, isCurrent, loopYield, resolve });
   });
 }
 
@@ -216,7 +226,7 @@ async function captureBatch(adapter: TranscriptHost, lines: number, requests: Ca
       r.resolve(pane.text);
       // Each session writes its transcript as it resumes. Yielding to the loop between them keeps a chunk's writes
       // out of one task; a burst of immediates queued at once would still run in one check phase.
-      await yieldToLoop();
+      await r.loopYield.yieldToLoop();
     }
     // No listing means tmux is unreachable: each session records a failed capture without a fork each.
     else if (!panes) r.resolve(null);
@@ -261,6 +271,7 @@ export function startTranscriptRotation(
   outputPath: string,
   opts: TranscriptRotationOptions,
   resolveOptions?: () => TranscriptRotationOptions,
+  loopYield: LoopYield = NOOP_LOOP_YIELD,
 ): void {
   requireTranscriptFiles(files, "startTranscriptRotation");
   stopTranscriptRotation(sessionName);
@@ -335,7 +346,7 @@ export function startTranscriptRotation(
       captureStartedAt = performance.now();
       stats.captures += 1;
       captureStillRunning = true;
-      const request = captureSoon(tmuxAdapter, sessionName, opts.lines, isCurrent)
+      const request = captureSoon(tmuxAdapter, sessionName, opts.lines, isCurrent, loopYield)
         .finally(() => {
           captureStillRunning = false;
           // A result deadline never releases ownership of an unfinished child.
