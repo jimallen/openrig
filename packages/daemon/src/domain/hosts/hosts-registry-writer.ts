@@ -69,7 +69,10 @@ export function addHostEntry(
   if (!validated.ok) {
     return { ok: false, error: validated.error };
   }
-  const entry = validated.registry.hosts[validated.registry.hosts.length - 1]!;
+  const entry = validated.registry.hosts[validated.registry.hosts.length - 1];
+  if (!entry) {
+    throw new Error(`addHostEntry: validated registry for ${path} is empty`);
+  }
 
   try {
     writer.writeAtomically(path, stringifyYaml({ hosts: validated.registry.hosts.map((host) => host.transport === "http" ? { ...host, url: transportHostUrl(host) } : host) }));

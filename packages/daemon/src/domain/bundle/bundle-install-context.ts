@@ -24,7 +24,8 @@ export function bundleInstallContextFromRows(
       const source = sourceOf(rig.id);
       return { rigId: rig.id, name: rig.name, state: running(rig.id) > 0 ? "running" as const : "stopped" as const, source, version: null };
     });
-  const handle = existing.length === 1 ? adviceHandleOf(existing[0]!.rigId) : rigName;
+  const sole = existing.length === 1 ? existing[0] : undefined;
+  const handle = sole ? adviceHandleOf(sole.rigId) : rigName;
   return bundleInstallContextFromFacts(rigName, offered, existing, handle);
 }
 

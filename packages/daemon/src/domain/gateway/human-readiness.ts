@@ -38,7 +38,8 @@ export async function resolveHumanDeliveryReadiness(
   input: HumanDeliveryReadinessInput,
   deps: HumanDeliveryReadinessDeps,
 ): Promise<HumanDeliveryReadiness> {
-  const primary = input.human.connectorBindings.find((binding) => binding.role === "primary")!;
+  const primary = input.human.connectorBindings.find((binding) => binding.role === "primary");
+  if (!primary) throw new Error(`resolveHumanDeliveryReadiness: human '${input.human.entityId}' has no primary connector binding`);
   const checkedAt = (deps.now?.() ?? new Date()).toISOString();
   const base = {
     connector: { kind: primary.kind, ref: primary.connectorRef },

@@ -150,7 +150,9 @@ export class UnrepresentedSeatPromptNotifier {
       },
       sources: () => this.deps.sources(),
       chiefOfStaffOf: (seat) => {
-        const cos = rigChiefOfStaff(this.deps.topology, entries.get(seat.sessionName)!.rigId);
+        const entry = entries.get(seat.sessionName);
+        if (!entry) throw new Error(`unrepresented-seat: missing inventory entry for ${seat.sessionName}`);
+        const cos = rigChiefOfStaff(this.deps.topology, entry.rigId);
         if (!cos.ok) {
           this.once(`no-cos|${seat.sessionName}`, `[unrepresented-seat] no prompt for ${seat.sessionName} yet: no Chief of Staff (${cos.reason})`);
           return { ok: false, reason: cos.reason };

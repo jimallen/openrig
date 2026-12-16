@@ -34,7 +34,10 @@ export function expandCwd(
   home: string,
 ): string {
   const tilded = authored === "~" || authored.startsWith("~/") ? home + authored.slice(1) : authored;
-  return tilded.replace(ENV_REF, (ref, braced?: string, bare?: string) => env[braced ?? bare!] ?? ref);
+  return tilded.replace(ENV_REF, (ref, braced?: string, bare?: string) => {
+    const name = braced ?? bare;
+    return name !== undefined ? (env[name] ?? ref) : ref;
+  });
 }
 
 /** Picks the directory an authored cwd means. The literal path wins when it exists, so a directory

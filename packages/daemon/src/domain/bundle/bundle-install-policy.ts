@@ -48,7 +48,8 @@ export function refuseLegacyBundleBeforeInstall(
 export function legacyBundleInstallContext(rigName: string, context: BundleInstallContext): BundleInstallContext {
   if (context.existing.length === 0) return context;
   const psName = shellWord(rigName);
-  const handle = shellWord(context.existing.length === 1 ? context.existing[0]!.rigId : rigName);
+  const sole = context.existing.length === 1 ? context.existing[0] : undefined;
+  const handle = shellWord(sole ? sole.rigId : rigName);
   const anyRunning = context.existing.some(rig => rig.state === "running");
   return {
     ...context,

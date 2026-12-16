@@ -148,9 +148,8 @@ function describe(sighting: RuntimeSighting): string {
  */
 export function judgeRuntimePaths(seat: RuntimeSighting[], daemon: RuntimeSighting[], used: ReadonlySet<string> | null, seatPath: string): HostReadinessRow[] {
   const rows: HostReadinessRow[] = [];
-  for (const runtime of Object.keys(RUNTIME_BINARIES)) {
+  for (const [runtime, binary] of Object.entries(RUNTIME_BINARIES)) {
     if (used && !used.has(runtime)) continue;
-    const binary = RUNTIME_BINARIES[runtime]!;
     const name = `seat_runtime_${runtime.replace(/-/g, "_")}`;
     const inSeat = seat.find((r) => r.runtime === runtime) ?? { runtime, found: "", version: "" };
     const inDaemon = daemon.find((r) => r.runtime === runtime) ?? { runtime, found: "", version: "" };

@@ -116,7 +116,10 @@ function sameMapping(a: Record<string, string>, b: Record<string, string>): bool
 
 function allowedRuntimes(declared: DeclaredConfigurations, authored: Record<string, string>, member: string): string[] {
   const seat = declared.seats[member];
-  return seat ? Object.keys(seat.runtimes) : [authored[member]!];
+  if (seat) return Object.keys(seat.runtimes);
+  const authoredRuntime = authored[member];
+  if (authoredRuntime === undefined) throw new ConfigurationError(`member '${member}' has no authored runtime`);
+  return [authoredRuntime];
 }
 
 function checkMapping(declared: DeclaredConfigurations, authored: Record<string, string>, mapping: Record<string, string>, what: string): void {
