@@ -314,6 +314,7 @@ describe("the domain errno census counts real reads (fixtures)", () => {
     ["destructuring in a { code: string } parameter", `const f = ({ code }: { code?: string }) => code;`, ["1:error-code-read"]],
     ["instanceof Error, which a Node errno error passes (N1)", inCatch("if (e instanceof Error) return (e as { code?: string }).code;"), ["2:error-code-read"]],
     ["an instanceof Error ternary (native-process-lineage :14's shape)", inCatch("return e instanceof Error ? (e as { code?: string }).code : \"\";"), ["2:error-code-read"]],
+    ["instanceof TypeError by itself", inCatch("return e instanceof TypeError ? (e as { code?: string }).code : \"\";"), ["2:error-code-read"]],
     ["instanceof TypeError || instanceof Error", inCatch("return e instanceof TypeError || e instanceof Error ? (e as { code?: string }).code : \"\";"), ["2:error-code-read"]],
   ])("counts a code read through %s", (_what, text, expected) => {
     expect(at(text)).toEqual(expected);
@@ -379,7 +380,26 @@ function adapterTree(): SourceText[] {
   return tree("adapters");
 }
 
+function domainTree(): SourceText[] {
+  return tree("domain");
+}
+
 describe("the domain errno census over the live tree", () => {
+  it("includes every domain TypeScript file in the zero-read census", () => {
+    const pending = [join(SRC, "domain")];
+    const paths: string[] = [];
+    while (pending.length > 0) {
+      const directory = pending.pop()!;
+      for (const entry of readdirSync(directory, { withFileTypes: true })) {
+        const name = join(directory, entry.name);
+        if (entry.isDirectory()) pending.push(name);
+        else if (entry.isFile() && name.endsWith(".ts") && !name.endsWith(".d.ts")) paths.push(relative(SRC, name));
+      }
+    }
+    expect(paths.length).toBeGreaterThan(0);
+    expect(domainTree().map((source) => source.path).sort()).toEqual(paths.sort());
+  });
+
   it("keeps the positive-control population entirely within adapters", () => {
     const adapters = adapterTree();
     expect(adapters.length).toBeGreaterThan(0);
@@ -395,7 +415,7 @@ describe("the domain errno census over the live tree", () => {
   });
 
   it("reports every domain errno read with the population it scanned", () => {
-    const domain = tree("domain");
+    const domain = domainTree();
     expect(domain.length).toBeGreaterThan(0);
     const reads = errnoReads(domain);
     const files = new Set(reads.map((r) => r.path)).size;
@@ -406,7 +426,7 @@ describe("the domain errno census over the live tree", () => {
   });
 
   it("the domain holds 0 errno reads: a platform error code is mapped by an adapter, never read in the domain", () => {
-    const reads = errnoReads(tree("domain"));
+    const reads = errnoReads(domainTree());
     expect(reads.map((r) => `${r.path}:${String(r.line)} ${r.kind} ${r.text}`)).toEqual([]);
   });
 });
