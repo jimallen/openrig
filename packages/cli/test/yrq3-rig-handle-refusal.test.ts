@@ -23,8 +23,8 @@ function fixture(body: Record<string, unknown> = refusal, status = 403) {
     spawn: () => { throw new Error("must not spawn a daemon"); },
     fetch: () => Promise.resolve({ ok: true }), kill: () => true,
     readFile: (path) => path === STATE_FILE ? JSON.stringify({ pid: 1, port: 1, db: "test.sqlite", startedAt: "2026-01-01T00:00:00Z" }) : null,
-    writeFile: () => {}, removeFile: () => {}, exists: (path) => path === STATE_FILE,
-    mkdirp: () => {}, openForAppend: () => 3, isProcessAlive: () => true,
+    writeFile: () => { /* noop */ }, removeFile: () => { /* noop */ }, exists: (path) => path === STATE_FILE,
+    mkdirp: () => { /* noop */ }, openForAppend: () => 3, isProcessAlive: () => true,
   };
   const answer = (method: string, path: string) => {
     calls.push(`${method} ${path}`);

@@ -373,7 +373,7 @@ export class DaemonClient {
             // when proving loopback locality, so a redirected endpoint cannot supply selfHostId as local identity.
             const res = await this.fetchImpl(`${this.baseUrl.replace(/\/+$/, "")}/healthz`, { signal: controller.signal, redirect: "manual" });
             if (!res.ok) {
-              void res.body?.cancel().catch(() => {});
+              void res.body?.cancel().catch(() => { /* ignore body cancel rejection */ });
               return undefined;
             }
             return (await res.json() as { selfHostId?: unknown }).selfHostId;
@@ -602,7 +602,7 @@ export class DaemonClient {
           timeoutMessage: `Health probe to ${displayHostUrl(this.baseUrl).replace(/\/+$/, "")}/healthz timed out after ${String(probeTimeoutMs)}ms`,
         },
       );
-      void response.body?.cancel().catch(() => {});
+      void response.body?.cancel().catch(() => { /* ignore body cancel rejection */ });
       return err;
     } catch (probeErr) {
       if (probeErr instanceof FetchTimeoutError) {

@@ -79,7 +79,7 @@ function deps(): StatusDeps {
     fetch: () => Promise.resolve({ ok: true }),
     kill: () => true,
     readFile: (p) => (p === STATE_FILE ? JSON.stringify({ pid: 1, port, db: "t.sqlite", startedAt: "2026-10-29T00:00:00Z" }) : null),
-    writeFile: () => {}, removeFile: () => {}, exists: (p) => p === STATE_FILE, mkdirp: () => {},
+    writeFile: () => { /* noop */ }, removeFile: () => { /* noop */ }, exists: (p) => p === STATE_FILE, mkdirp: () => { /* noop */ },
     openForAppend: () => 3, isProcessAlive: () => true,
   };
   return { lifecycleDeps, clientFactory: (baseUrl) => new DaemonClient(baseUrl) };

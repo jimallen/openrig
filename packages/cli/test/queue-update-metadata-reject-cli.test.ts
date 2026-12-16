@@ -83,7 +83,7 @@ function deps(): QueueDeps {
   return {
     // state file carries an explicit 127.0.0.1 host + the fresh loopback port, so getDaemonUrl()
     // yields exactly loopbackUrl() (with the aliases neutralized during runCli).
-    lifecycleDeps: asLifecycleDeps({ fetch: () => Promise.resolve(({ ok: true })), kill: () => true, readFile: (p: string) => (p === STATE_FILE ? JSON.stringify({ pid: 1, port, host: "127.0.0.1", db: "x", startedAt: "x" }) : null), writeFile() {}, removeFile() {}, exists: (p: string) => p === STATE_FILE, mkdirp() {}, openForAppend: () => 3, isProcessAlive: () => true }),
+    lifecycleDeps: asLifecycleDeps({ fetch: () => Promise.resolve(({ ok: true })), kill: () => true, readFile: (p: string) => (p === STATE_FILE ? JSON.stringify({ pid: 1, port, host: "127.0.0.1", db: "x", startedAt: "x" }) : null), writeFile() { /* noop */ }, removeFile() { /* noop */ }, exists: (p: string) => p === STATE_FILE, mkdirp() { /* noop */ }, openForAppend: () => 3, isProcessAlive: () => true }),
     clientFactory: (url: string) => {
       // SAFETY GUARD: refuse any URL that is not this test's fresh loopback, BEFORE constructing a
       // client or touching the network — makes accidental canonical-daemon contact impossible.

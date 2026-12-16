@@ -61,14 +61,14 @@ describe("forwarded queue response outcomes reach the CLI", () => {
     });
     app.route("/api/queue", queueRoutes());
     vi.stubEnv("OPENRIG_SESSION_NAME", "seat@rig");
-    const output = vi.spyOn(console, "log").mockImplementation(() => {});
-    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    const output = vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
+    const errors = vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
     const deps: QueueDeps = {
       lifecycleDeps: asLifecycleDeps({
         spawn: vi.fn(), fetch: vi.fn(() => Promise.resolve(({ ok: true }))), kill: vi.fn(() => true),
         readFile: vi.fn(() => null), writeFile: vi.fn(), removeFile: vi.fn(),
         exists: vi.fn(() => false), mkdirp: vi.fn(), openForAppend: vi.fn(() => 0),
-        isProcessAlive: vi.fn(() => false), sleep: async () => {},
+        isProcessAlive: vi.fn(() => false), sleep: async () => { /* noop */ },
       }),
       clientFactory: () => new DaemonClient("http://forwarder", {
         fetchImpl: ((url, init) => app.request(new Request(url, init))) as typeof fetch,
