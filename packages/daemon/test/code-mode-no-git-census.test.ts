@@ -9,6 +9,7 @@ import { describe, expect, it } from "vitest";
 import {
   DECLARED_CODE_MODE_CHILD_PROCESS_FILES,
   DECLARED_CODE_MODE_SPAWN_SITES,
+  DECLARED_GIT_READ_REFERENCE_FILES,
   runCodeModeNoGitPositionalCensus,
 } from "./helpers/code-mode-no-git-census.js";
 
@@ -27,7 +28,9 @@ describe("workspaces-q0ygw.5 positional no-git & child_process census (verify-se
     expect(report.codeModePopulation).toContain("assets/plugins/openrig-core/hooks/scripts/code-mode-worker.cjs");
     expect(report.codeModePopulation).toContain("assets/plugins/openrig-core/pi/code-mode-extension.cjs");
 
-    expect(report.gitReadReferencesAcrossDaemon).toEqual([]);
+    // q0ygw.9b relaxes the gitRead name pin: the name may appear only in the declared files (the exposure tightens this to
+    // equality). Every child_process, spawn-site, GIT_* and "git"-literal check below is unchanged.
+    expect(report.gitReadReferencesAcrossDaemon.filter((rel) => !DECLARED_GIT_READ_REFERENCE_FILES.includes(rel))).toEqual([]);
     expect(report.gitBinaryReferencesAcrossDaemon).toEqual([]);
     expect(report.gitEnvOrLiteralViolations).toEqual([]);
     expect(report.childProcessImportFiles).toEqual([...DECLARED_CODE_MODE_CHILD_PROCESS_FILES]);
