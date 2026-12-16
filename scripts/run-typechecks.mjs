@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// workspaces-uhju: runs OpenRig's 10 read-only typecheck projects (two added by workspaces-5773m) in parallel after
+// workspaces-uhju: runs OpenRig's 11 read-only typecheck projects (two added by workspaces-5773m, ui-twin added by workspaces-dizfe) in parallel after
 // `typecheck:prep` (or `npm run build`) has emitted packages/daemon/dist.
 //
 // Every project runs to completion so a failure in one still reports the others;
@@ -22,6 +22,8 @@ export const DEFAULT_PROJECTS = [
 
 export const TEST_TYPECHECK_PROJECTS = [
   { name: "ui-tests", project: "packages/ui/test/tsconfig.json" },
+  // workspaces-dizfe: UI twin sources (packages/ui/twin/tsconfig.json forwards to this project).
+  { name: "ui-twin", project: "packages/ui/tsconfig.twin.json" },
   { name: "tui-tests", project: "packages/tui/test/tsconfig.json" },
   { name: "cli-tests", project: "packages/cli/test/tsconfig.json" },
   // workspaces-5773m: the declaration files beside the .mjs scripts (.mts), each folder's own narrow project.
