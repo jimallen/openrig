@@ -89,7 +89,8 @@ export function proofRoutes(): Hono {
     if (!identity.ok) return identity.response;
     const { project: reqProject, projectRoot: reqProjectRoot, ...input } = body;
     const { root, scope, owner, project } = target(c, body.scope, reqProject, reqProjectRoot);
-    const result = recordJudgment(root, { ...input, scope: scope! }, identity.session, resolveRecordedProvenance(c, identity), project?.root, nodeProofFs);
+    if (scope === undefined) throw new Error("Proof judgment target resolved without a scope");
+    const result = recordJudgment(root, { ...input, scope }, identity.session, resolveRecordedProvenance(c, identity), project?.root, nodeProofFs);
     owner?.invalidate();
     // The receipt is already durable. A lost notification must not turn a committed write into a claimed rollback.
     let notification = "unchanged";

@@ -91,7 +91,11 @@ export class StreamStore {
     const result = this.items.emit(input);
     if ("existing" in result) return display(result.existing);
     this.eventBus.notifySubscribers(result.event);
-    return display(this.items.getById(result.id)!);
+    const emitted = this.items.getById(result.id);
+    if (!emitted) {
+      throw new Error(`StreamStore.emit: emitted stream item '${result.id}' not found after insert`);
+    }
+    return display(emitted);
   }
   getById(id: string): StreamItem | null {
     const item = this.items.getById(id);

@@ -36,7 +36,8 @@ export function resolveWorkflowHumanDestination(
     throw new WorkflowHumanDestinationError({ state: "unregistered", selected, addresses },
       "workspace.operator_seat_name does not select a registered human. Inspect rig gateway human list --json and select the intended registered address.");
   }
-  if (addresses.length === 1) return addresses[0]!;
+  const onlyAddress = addresses[0];
+  if (addresses.length === 1 && onlyAddress !== undefined) return onlyAddress;
   throw new WorkflowHumanDestinationError({ state: addresses.length ? "ambiguous" : "missing", addresses },
     "Workflow human fallback needs one registered human. Inspect rig gateway human list --json; when several exist, explicitly select workspace.operator_seat_name. No human destination was invented.");
 }

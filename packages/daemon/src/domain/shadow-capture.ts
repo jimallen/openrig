@@ -2,7 +2,7 @@ import type { SessionRecords } from "./session-records.js";
 import type { NodeInventoryEntry } from "./node-inventory-types.js";
 import type { NodeId } from "./node-id.js";
 import path from "node:path";
-import { CaptureObserver, type CaptureObserverStats, type ObservedBinding, type Observation } from "./capture-observer.js";
+import { CaptureObserver, type CaptureObserverStats, type ObservedBinding } from "./capture-observer.js";
 
 export interface ShadowConfig { destination: string; maxRecords: number; maxBytes: number; capacity: number; maxQueuedBytes: number; maxObservationBytes: number }
 export interface ShadowWriter { append(bytes: string): Promise<void>; close(): Promise<void> }
@@ -46,8 +46,7 @@ export class ShadowCapture {
   async drain(): Promise<ShadowCaptureStatus> {
     if (this.activeDrain) return this.status();
     this.activeDrain = this.observer.drain(async batch => {
-      for (let i = 0; i < batch.length; i++) {
-        const row: Observation = batch[i]!;
+      for (const [i, row] of batch.entries()) {
         const text = JSON.stringify(row) + "\n", size = Buffer.byteLength(text);
         if (this.stopped || this.written >= this.config.maxRecords || this.bytes + size > this.config.maxBytes) {
           this.stopped = true; this.dropped++;
