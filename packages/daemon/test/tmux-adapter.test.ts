@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 import { TmuxAdapter } from "../src/adapters/tmux.js";
 import type { ExecFn, TmuxResult } from "../src/adapters/tmux.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { must } from "./helpers/must.js";
 
 const NO_SERVER_ERROR = new Error("no server running on /tmp/tmux-1000/default");
 
@@ -71,7 +72,7 @@ describe("TmuxAdapter", () => {
       await adapter.listSessions();
 
       expect(exec).toHaveBeenCalledOnce();
-      expect(exec.mock.calls[0]![0]).toBe(
+      expect(must(exec.mock.calls[0])[0]).toBe(
         'tmux list-sessions -F "#{session_name}|#{session_windows}|#{session_created}|#{session_attached}"'
       );
     });
@@ -86,12 +87,12 @@ describe("TmuxAdapter", () => {
       const sessions = await adapter.listSessions();
 
       expect(sessions).toHaveLength(2);
-      expect(sessions[0]!.name).toBe("my-session");
-      expect(sessions[0]!.windows).toBe(1);
-      expect(sessions[0]!.attached).toBe(true);
-      expect(sessions[1]!.name).toBe("other-sess");
-      expect(sessions[1]!.windows).toBe(3);
-      expect(sessions[1]!.attached).toBe(false);
+      expect(must(sessions[0]).name).toBe("my-session");
+      expect(must(sessions[0]).windows).toBe(1);
+      expect(must(sessions[0]).attached).toBe(true);
+      expect(must(sessions[1]).name).toBe("other-sess");
+      expect(must(sessions[1]).windows).toBe(3);
+      expect(must(sessions[1]).attached).toBe(false);
     });
 
     it("returns empty array on 'no server running' error", async () => {
@@ -109,7 +110,7 @@ describe("TmuxAdapter", () => {
       await adapter.listWindows("my-session");
 
       expect(exec).toHaveBeenCalledOnce();
-      expect(exec.mock.calls[0]![0]).toBe(
+      expect(must(exec.mock.calls[0])[0]).toBe(
         'tmux list-windows -t \'=my-session\' -F "#{window_index}|#{window_name}|#{window_panes}|#{window_active}"'
       );
     });
@@ -121,7 +122,7 @@ describe("TmuxAdapter", () => {
       await adapter.listWindows("my session's name");
 
       expect(exec).toHaveBeenCalledOnce();
-      expect(exec.mock.calls[0]![0]).toBe(
+      expect(must(exec.mock.calls[0])[0]).toBe(
         'tmux list-windows -t \'=my session\'"\'"\'s name\' -F "#{window_index}|#{window_name}|#{window_panes}|#{window_active}"'
       );
     });
@@ -147,12 +148,12 @@ describe("TmuxAdapter", () => {
       const windows = await adapter.listWindows("my-session");
 
       expect(windows).toHaveLength(2);
-      expect(windows[0]!.index).toBe(0);
-      expect(windows[0]!.name).toBe("main");
-      expect(windows[0]!.panes).toBe(1);
-      expect(windows[0]!.active).toBe(true);
-      expect(windows[1]!.index).toBe(1);
-      expect(windows[1]!.active).toBe(false);
+      expect(must(windows[0]).index).toBe(0);
+      expect(must(windows[0]).name).toBe("main");
+      expect(must(windows[0]).panes).toBe(1);
+      expect(must(windows[0]).active).toBe(true);
+      expect(must(windows[1]).index).toBe(1);
+      expect(must(windows[1]).active).toBe(false);
     });
 
     it("preserves separators inside window names", async () => {
@@ -180,7 +181,7 @@ describe("TmuxAdapter", () => {
       await adapter.listPanes("my-session:0");
 
       expect(exec).toHaveBeenCalledOnce();
-      expect(exec.mock.calls[0]![0]).toBe(
+      expect(must(exec.mock.calls[0])[0]).toBe(
         'tmux list-panes -t \'=my-session:0\' -F "#{pane_id}|#{pane_index}|#{pane_current_path}|#{pane_width}|#{pane_height}|#{pane_active}"'
       );
     });
@@ -192,7 +193,7 @@ describe("TmuxAdapter", () => {
       await adapter.listPanes("my session's:0");
 
       expect(exec).toHaveBeenCalledOnce();
-      expect(exec.mock.calls[0]![0]).toBe(
+      expect(must(exec.mock.calls[0])[0]).toBe(
         'tmux list-panes -t \'=my session\'"\'"\'s:0\' -F "#{pane_id}|#{pane_index}|#{pane_current_path}|#{pane_width}|#{pane_height}|#{pane_active}"'
       );
     });
@@ -207,12 +208,12 @@ describe("TmuxAdapter", () => {
       const panes = await adapter.listPanes("my-session:0");
 
       expect(panes).toHaveLength(2);
-      expect(panes[0]!.id).toBe("%1");
-      expect(panes[0]!.index).toBe(0);
-      expect(panes[0]!.cwd).toBe("/home/user/code");
-      expect(panes[0]!.active).toBe(true);
-      expect(panes[1]!.id).toBe("%2");
-      expect(panes[1]!.active).toBe(false);
+      expect(must(panes[0]).id).toBe("%1");
+      expect(must(panes[0]).index).toBe(0);
+      expect(must(panes[0]).cwd).toBe("/home/user/code");
+      expect(must(panes[0]).active).toBe(true);
+      expect(must(panes[1]).id).toBe("%2");
+      expect(must(panes[1]).active).toBe(false);
     });
 
     it("returns empty array on 'no server running' error", async () => {
@@ -237,7 +238,7 @@ describe("TmuxAdapter", () => {
       expect(exec).toHaveBeenCalledOnce();
       // tmux `=name` forces an exact match: with only `worker@demo2`
       // present, `-t worker@demo` would wrongly succeed.
-      expect(exec.mock.calls[0]![0]).toContain("=worker@demo");
+      expect(must(exec.mock.calls[0])[0]).toContain("=worker@demo");
     });
 
     it("still reports absent when the exact probe misses", async () => {
@@ -345,7 +346,7 @@ describe("TmuxAdapter", () => {
       await adapter.createSession("r01-dev1-impl", "/home/user/code");
 
       expect(exec.mock.calls.map((c) => c[0]).slice(1)).toEqual(["tmux show-environment -g"]); // clean server: nothing to exclude
-      expect(exec.mock.calls[0]![0]).toBe(
+      expect(must(exec.mock.calls[0])[0]).toBe(
         "tmux new-session -d -s 'r01-dev1-impl' -c '/home/user/code' -e 'OPENRIG_TRANSCRIPTS_LINES=' -e 'OPENRIG_TRANSCRIPTS_POLL_INTERVAL_SECONDS=' -P -F '#{pane_id}'"
       );
     });
@@ -357,7 +358,7 @@ describe("TmuxAdapter", () => {
       await adapter.createSession("r01-dev1-impl", "/home/user/my project/code");
 
       expect(exec.mock.calls.map((c) => c[0]).slice(1)).toEqual(["tmux show-environment -g"]); // clean server: nothing to exclude
-      expect(exec.mock.calls[0]![0]).toBe(
+      expect(must(exec.mock.calls[0])[0]).toBe(
         "tmux new-session -d -s 'r01-dev1-impl' -c '/home/user/my project/code' -e 'OPENRIG_TRANSCRIPTS_LINES=' -e 'OPENRIG_TRANSCRIPTS_POLL_INTERVAL_SECONDS=' -P -F '#{pane_id}'"
       );
     });
@@ -369,7 +370,7 @@ describe("TmuxAdapter", () => {
       await adapter.createSession("r01-dev's session", "/tmp");
 
       expect(exec.mock.calls.map((c) => c[0]).slice(1)).toEqual(["tmux show-environment -g"]); // clean server: nothing to exclude
-      expect(exec.mock.calls[0]![0]).toBe(
+      expect(must(exec.mock.calls[0])[0]).toBe(
         "tmux new-session -d -s 'r01-dev'\"'\"'s session' -c '/tmp' -e 'OPENRIG_TRANSCRIPTS_LINES=' -e 'OPENRIG_TRANSCRIPTS_POLL_INTERVAL_SECONDS=' -P -F '#{pane_id}'"
       );
     });
@@ -381,7 +382,7 @@ describe("TmuxAdapter", () => {
       await adapter.createSession("r01-dev1-impl");
 
       expect(exec.mock.calls.map((c) => c[0]).slice(1)).toEqual(["tmux show-environment -g"]); // clean server: nothing to exclude
-      expect(exec.mock.calls[0]![0]).toBe(
+      expect(must(exec.mock.calls[0])[0]).toBe(
         "tmux new-session -d -s 'r01-dev1-impl' -e 'OPENRIG_TRANSCRIPTS_LINES=' -e 'OPENRIG_TRANSCRIPTS_POLL_INTERVAL_SECONDS=' -P -F '#{pane_id}'"
       );
     });
@@ -401,7 +402,7 @@ describe("TmuxAdapter", () => {
         OPENRIG_SESSION_NAME: "dev-impl@rig",
       });
 
-      const cmd = exec.mock.calls[0]![0];
+      const cmd = must(exec.mock.calls[0])[0];
       expect(cmd).toContain("-e 'OPENRIG_NODE_ID=node123'");
       expect(cmd).toContain("-e 'OPENRIG_SESSION_NAME=dev-impl@rig'");
       expect(cmd).toContain("-s 'dev-impl@rig'");
@@ -414,7 +415,7 @@ describe("TmuxAdapter", () => {
 
       await adapter.createSession("r01-test", "/tmp");
 
-      const cmd = exec.mock.calls[0]![0];
+      const cmd = must(exec.mock.calls[0])[0];
       expect(cmd).toContain("-e 'OPENRIG_TRANSCRIPTS_LINES='");
       expect(cmd).toBe("tmux new-session -d -s 'r01-test' -c '/tmp' -e 'OPENRIG_TRANSCRIPTS_LINES=' -e 'OPENRIG_TRANSCRIPTS_POLL_INTERVAL_SECONDS=' -P -F '#{pane_id}'");
     });
@@ -496,7 +497,7 @@ describe("TmuxAdapter", () => {
       await adapter.sendKeys("r01-dev1-impl", ["C-c", "Enter"]);
 
       expect(exec).toHaveBeenCalledOnce();
-      expect(exec.mock.calls[0]![0]).toBe(
+      expect(must(exec.mock.calls[0])[0]).toBe(
         "tmux send-keys -t 'r01-dev1-impl' 'C-c' 'Enter'"
       );
     });
@@ -508,7 +509,7 @@ describe("TmuxAdapter", () => {
       await adapter.sendKeys("r01-dev1-impl", ["Enter; rm -rf /", "C-c"]);
 
       expect(exec).toHaveBeenCalledOnce();
-      expect(exec.mock.calls[0]![0]).toBe(
+      expect(must(exec.mock.calls[0])[0]).toBe(
         "tmux send-keys -t 'r01-dev1-impl' 'Enter; rm -rf /' 'C-c'"
       );
     });
@@ -620,7 +621,7 @@ describe("TmuxAdapter", () => {
       await adapter.setSessionOption("organic-session", "@rigged_node_id", "node-abc123");
 
       expect(exec).toHaveBeenCalledOnce();
-      expect(exec.mock.calls[0]![0]).toBe(
+      expect(must(exec.mock.calls[0])[0]).toBe(
         "tmux set-option -t '=organic-session:' '@rigged_node_id' 'node-abc123'"
       );
     });
@@ -651,7 +652,7 @@ describe("TmuxAdapter", () => {
       await adapter.setServerOption("set-clipboard", "on");
 
       expect(exec).toHaveBeenCalledOnce();
-      const cmd = exec.mock.calls[0]![0];
+      const cmd = must(exec.mock.calls[0])[0];
       expect(cmd).toBe("tmux set-option -s 'set-clipboard' 'on'");
       expect(cmd).toContain(" -s ");
       expect(cmd).not.toContain(" -t ");
@@ -661,7 +662,7 @@ describe("TmuxAdapter", () => {
       const exec = vi.fn<ExecFn>().mockResolvedValue("");
       const adapter = new TmuxAdapter(exec);
       await adapter.setServerOption("copy-command", "xclip -selection clipboard -i");
-      expect(exec.mock.calls[0]![0]).toBe(
+      expect(must(exec.mock.calls[0])[0]).toBe(
         "tmux set-option -s 'copy-command' 'xclip -selection clipboard -i'"
       );
     });
@@ -676,7 +677,7 @@ describe("TmuxAdapter", () => {
       const exec = vi.fn<ExecFn>().mockResolvedValue("on\n");
       const adapter = new TmuxAdapter(exec);
       const v = await adapter.showServerOption("set-clipboard");
-      expect(exec.mock.calls[0]![0]).toBe("tmux show-options -sv 'set-clipboard'");
+      expect(must(exec.mock.calls[0])[0]).toBe("tmux show-options -sv 'set-clipboard'");
       expect(v).toBe("on");
     });
 
@@ -690,13 +691,13 @@ describe("TmuxAdapter", () => {
     it("SCOPE CROSS-CHECK: session writer uses -t (no -s); server writer uses -s (no -t)", async () => {
       const sessExec = vi.fn<ExecFn>().mockResolvedValue("");
       await new TmuxAdapter(sessExec).setSessionOption("sess", "mouse", "on");
-      const sessCmd = sessExec.mock.calls[0]![0];
+      const sessCmd = must(sessExec.mock.calls[0])[0];
       expect(sessCmd).toContain(" -t ");
       expect(sessCmd).not.toContain(" -s ");
 
       const srvExec = vi.fn<ExecFn>().mockResolvedValue("");
       await new TmuxAdapter(srvExec).setServerOption("mouse", "on");
-      const srvCmd = srvExec.mock.calls[0]![0];
+      const srvCmd = must(srvExec.mock.calls[0])[0];
       expect(srvCmd).toContain(" -s ");
       expect(srvCmd).not.toContain(" -t ");
     });
@@ -710,7 +711,7 @@ describe("TmuxAdapter", () => {
       const val = await adapter.getSessionOption(mintSessionName("organic-session"), "@rigged_node_id");
 
       expect(exec).toHaveBeenCalledOnce();
-      expect(exec.mock.calls[0]![0]).toBe(
+      expect(must(exec.mock.calls[0])[0]).toBe(
         "tmux show-option -v -t '=organic-session:' '@rigged_node_id'"
       );
       expect(val).toBe("node-abc123");
@@ -737,19 +738,19 @@ describe("TmuxAdapter", () => {
 
       // createSession with canonical name
       await adapter.createSession("dev-impl@auth-feats", "/home/user/code");
-      expect(exec.mock.calls[0]![0]).toBe(
+      expect(must(exec.mock.calls[0])[0]).toBe(
         "tmux new-session -d -s 'dev-impl@auth-feats' -c '/home/user/code' -e 'OPENRIG_TRANSCRIPTS_LINES=' -e 'OPENRIG_TRANSCRIPTS_POLL_INTERVAL_SECONDS=' -P -F '#{pane_id}'"
       );
 
       // sendKeys targeting canonical name
       await adapter.sendKeys("dev-impl@auth-feats", ["Enter"]);
-      expect(exec.mock.calls[2]![0]).toBe(
+      expect(must(exec.mock.calls[2])[0]).toBe(
         "tmux send-keys -t 'dev-impl@auth-feats' 'Enter'"
       );
 
       // sendText targeting canonical name
       await adapter.sendText("dev-impl@auth-feats", "hello");
-      expect(exec.mock.calls[4]![0]).toMatch(
+      expect(must(exec.mock.calls[4])[0]).toMatch(
         /^tmux paste-buffer -t 'dev-impl@auth-feats' -b '[^']+' -d -r -p$/
       );
     });
@@ -768,8 +769,8 @@ describe("TmuxAdapter", () => {
       const sessions = await adapter.listSessions();
 
       expect(sessions).toHaveLength(2);
-      expect(sessions[0]!.name).toBe("good-session");
-      expect(sessions[1]!.name).toBe("another-good");
+      expect(must(sessions[0]).name).toBe("good-session");
+      expect(must(sessions[1]).name).toBe("another-good");
     });
   });
 
@@ -851,7 +852,7 @@ describe("TmuxAdapter", () => {
       await adapter.startPipePane(mintSessionName("dev-impl@my-rig"), "/home/user/.openrig/transcripts/my-rig/dev-impl@my-rig.log");
 
       // The command is: tmux pipe-pane -t <quoted session> <quoted 'cat >> <quoted path>'>
-      const cmd = (exec as ReturnType<typeof vi.fn>).mock.calls[0]![0] as string;
+      const cmd = must((exec as ReturnType<typeof vi.fn>).mock.calls[0])[0] as string;
       expect(cmd).toContain("tmux pipe-pane -t '=dev-impl@my-rig:'");
       expect(cmd).toContain("cat >>");
       expect(cmd).toContain("dev-impl@my-rig.log");
@@ -863,7 +864,7 @@ describe("TmuxAdapter", () => {
 
       await adapter.startPipePane(mintSessionName("dev@rig"), "/path/with spaces/transcript.log");
 
-      const cmd = (exec as ReturnType<typeof vi.fn>).mock.calls[0]![0] as string;
+      const cmd = must((exec as ReturnType<typeof vi.fn>).mock.calls[0])[0] as string;
       expect(cmd).toContain("tmux pipe-pane -t '=dev@rig:'");
       expect(cmd).toContain("cat >>");
       expect(cmd).toContain("with spaces");
@@ -875,7 +876,7 @@ describe("TmuxAdapter", () => {
 
       await adapter.startPipePane(mintSessionName("dev@rig"), "/path/it's/transcript.log");
 
-      const cmd = (exec as ReturnType<typeof vi.fn>).mock.calls[0]![0] as string;
+      const cmd = must((exec as ReturnType<typeof vi.fn>).mock.calls[0])[0] as string;
       expect(cmd).toContain("tmux pipe-pane -t '=dev@rig:'");
       // The apostrophe should be escaped, not left raw
       expect(cmd).not.toContain("it's/");
@@ -909,7 +910,7 @@ describe("TmuxAdapter", () => {
       await adapter.readPaneLastActivity("dev@rig");
 
       expect(exec).toHaveBeenCalledOnce();
-      expect(exec.mock.calls[0]![0]).toBe(
+      expect(must(exec.mock.calls[0])[0]).toBe(
         "tmux display-message -p -t '=dev@rig:' '#{window_activity}'",
       );
     });
@@ -1071,7 +1072,7 @@ describe("TmuxAdapter", () => {
 
       expect(out).toBe("row a\nrow b\n");
       expect(exec).toHaveBeenCalledOnce();
-      expect(exec.mock.calls[0]![0]).toBe("tmux capture-pane -p -t '%0'");
+      expect(must(exec.mock.calls[0])[0]).toBe("tmux capture-pane -p -t '%0'");
     });
 
     it("shell-quotes a session-name target safely, as an exact target", async () => {
@@ -1080,7 +1081,7 @@ describe("TmuxAdapter", () => {
 
       await adapter.capturePaneScreen("dev-impl@my-rig");
 
-      expect(exec.mock.calls[0]![0]).toBe("tmux capture-pane -p -t '=dev-impl@my-rig:'");
+      expect(must(exec.mock.calls[0])[0]).toBe("tmux capture-pane -p -t '=dev-impl@my-rig:'");
     });
 
     it("returns null on error (pane gone)", async () => {
@@ -1104,7 +1105,7 @@ describe("TmuxAdapter", () => {
 
       const pos = await adapter.getPaneCursorPosition("%0");
 
-      expect(exec.mock.calls[0]![0]).toBe(EXPECTED_CMD);
+      expect(must(exec.mock.calls[0])[0]).toBe(EXPECTED_CMD);
       expect(pos).toEqual({ x: 4, y: 7, width: 120, height: 40 });
     });
 
@@ -1143,7 +1144,7 @@ describe("TmuxAdapter", () => {
       await adapter.listClients();
 
       expect(exec).toHaveBeenCalledOnce();
-      expect(exec.mock.calls[0]![0]).toBe(
+      expect(must(exec.mock.calls[0])[0]).toBe(
         'tmux list-clients -F "#{client_name}|#{client_session}"'
       );
     });
@@ -1220,7 +1221,7 @@ describe("TmuxAdapter", () => {
 
       expect(result).toEqual({ ok: true });
       expect(exec).toHaveBeenCalledOnce();
-      expect(exec.mock.calls[0]![0]).toBe(
+      expect(must(exec.mock.calls[0])[0]).toBe(
         "tmux switch-client -c '/dev/ttys003' -t '=dev-impl@my-rig:0'"
       );
     });
@@ -1241,7 +1242,7 @@ describe("TmuxAdapter", () => {
 
       await adapter.switchClient("client's tty", "dev's-rig:1");
 
-      expect(exec.mock.calls[0]![0]).toBe(
+      expect(must(exec.mock.calls[0])[0]).toBe(
         "tmux switch-client -c 'client'\"'\"'s tty' -t '=dev'\"'\"'s-rig:1'"
       );
     });
@@ -1462,8 +1463,8 @@ describe("TmuxAdapter", () => {
       });
       const result = await new TmuxAdapter(exec).respawnPane("%3", "codex");
       expect(result).toMatchObject({ ok: true, warnings: [expect.stringContaining("unsupported")] });
-      expect(exec.mock.calls.at(-2)![0]).toBe("tmux respawn-pane -t '%3' 'codex'");
-      expect(exec.mock.calls.at(-1)![0]).toBe("tmux display-message -p -t '%3' '#{session_name}'");
+      expect(must(exec.mock.calls.at(-2))[0]).toBe("tmux respawn-pane -t '%3' 'codex'");
+      expect(must(exec.mock.calls.at(-1))[0]).toBe("tmux display-message -p -t '%3' '#{session_name}'");
     });
 
     // #771 review: the cleanup fails open. A tmux error there leaves a launch that works today
@@ -1487,8 +1488,8 @@ describe("TmuxAdapter", () => {
       });
       const result = await new TmuxAdapter(exec).respawnPane("%3", "codex");
       expect(result).toMatchObject({ ok: true, warnings: [expect.stringContaining("set-environment refused")] });
-      expect(exec.mock.calls.at(-2)![0]).toBe("tmux respawn-pane -t '%3' 'codex'");
-      expect(exec.mock.calls.at(-1)![0]).toBe("tmux display-message -p -t '%3' '#{session_name}'");
+      expect(must(exec.mock.calls.at(-2))[0]).toBe("tmux respawn-pane -t '%3' 'codex'");
+      expect(must(exec.mock.calls.at(-1))[0]).toBe("tmux display-message -p -t '%3' '#{session_name}'");
     });
   });
 
@@ -1503,9 +1504,9 @@ describe("TmuxAdapter", () => {
       await adapter.respawnPane("%3", "openrig-agent --resume tok");
 
       expect(exec.mock.calls.map((c) => c[0]).slice(0, 1)).toEqual(["tmux show-environment -g"]); expect(exec).toHaveBeenCalledTimes(3);
-      expect(exec.mock.calls[1]![0]).toBe("tmux respawn-pane -t '%3' 'openrig-agent --resume tok'");
-      expect(exec.mock.calls[1]![0]).not.toContain(" -k"); // -k clears scrollback — never used
-      expect(exec.mock.calls[2]![0]).toBe("tmux display-message -p -t '%3' '#{session_name}'");
+      expect(must(exec.mock.calls[1])[0]).toBe("tmux respawn-pane -t '%3' 'openrig-agent --resume tok'");
+      expect(must(exec.mock.calls[1])[0]).not.toContain(" -k"); // -k clears scrollback — never used
+      expect(must(exec.mock.calls[2])[0]).toBe("tmux display-message -p -t '%3' '#{session_name}'");
     });
 
     it("with env + cwd injects -c and -e flags (successor self-identifies in the reused pane), command stays last", async () => {
@@ -1518,10 +1519,10 @@ describe("TmuxAdapter", () => {
       });
 
       expect(exec.mock.calls.map((c) => c[0]).slice(0, 1)).toEqual(["tmux show-environment -g"]); expect(exec).toHaveBeenCalledTimes(3);
-      expect(exec.mock.calls[1]![0]).toBe(
+      expect(must(exec.mock.calls[1])[0]).toBe(
         "tmux respawn-pane -t '%3' -c '/w' -e 'OPENRIG_NODE_ID=node123' -e 'OPENRIG_SESSION_NAME=dev-impl@rig' 'openrig-agent --resume tok'",
       );
-      expect(exec.mock.calls[2]![0]).toBe("tmux display-message -p -t '%3' '#{session_name}'");
+      expect(must(exec.mock.calls[2])[0]).toBe("tmux display-message -p -t '%3' '#{session_name}'");
     });
 
     it("with NO command re-runs the pane's default login shell (omits the trailing command arg)", async () => {
@@ -1534,10 +1535,10 @@ describe("TmuxAdapter", () => {
       });
 
       expect(exec.mock.calls.map((c) => c[0]).slice(0, 1)).toEqual(["tmux show-environment -g"]); expect(exec).toHaveBeenCalledTimes(3);
-      expect(exec.mock.calls[1]![0]).toBe(
+      expect(must(exec.mock.calls[1])[0]).toBe(
         "tmux respawn-pane -t '%3' -c '/w' -e 'OPENRIG_SESSION_NAME=dev-impl@rig'",
       );
-      expect(exec.mock.calls[2]![0]).toBe("tmux display-message -p -t '%3' '#{session_name}'");
+      expect(must(exec.mock.calls[2])[0]).toBe("tmux display-message -p -t '%3' '#{session_name}'");
     });
 
     it("binds a direct respawn's screen-only evidence to its recovered session name", async () => {
@@ -1560,13 +1561,13 @@ describe("TmuxAdapter", () => {
       const exec = vi.fn<ExecFn>().mockResolvedValue("");
       const adapter = new TmuxAdapter(exec);
       await adapter.setRemainOnExit("%3", true);
-      expect(exec.mock.calls[0]![0]).toBe("tmux set-option -p -t '%3' remain-on-exit on");
+      expect(must(exec.mock.calls[0])[0]).toBe("tmux set-option -p -t '%3' remain-on-exit on");
     });
     it("clears it with off", async () => {
       const exec = vi.fn<ExecFn>().mockResolvedValue("");
       const adapter = new TmuxAdapter(exec);
       await adapter.setRemainOnExit("%3", false);
-      expect(exec.mock.calls[0]![0]).toBe("tmux set-option -p -t '%3' remain-on-exit off");
+      expect(must(exec.mock.calls[0])[0]).toBe("tmux set-option -p -t '%3' remain-on-exit off");
     });
     it("holdPane, the port's hold, turns remain-on-exit on (workspaces-19wdz)", async () => {
       const exec = vi.fn<ExecFn>().mockResolvedValue("");
@@ -1622,7 +1623,7 @@ describe("TmuxAdapter", () => {
 describe("TmuxAdapter pane-local options (in-place restart)", () => {
   it("reads a pane's own option exactly: unset is null, an empty value stays empty, spaces are kept", async () => {
     const outputs: Record<string, string> = { "remain-on-exit": "", "@empty": "\n", "@spaced": "  on \n" };
-    const adapter = new TmuxAdapter((cmd) => Promise.resolve(outputs[cmd.split(" ").at(-1)!.replace(/'/g, "")] ?? ""));
+    const adapter = new TmuxAdapter((cmd) => Promise.resolve(outputs[must(cmd.split(" ").at(-1)).replace(/'/g, "")] ?? ""));
     expect(await adapter.getPaneLocalOption("%1", "remain-on-exit")).toBeNull();
     expect(await adapter.getPaneLocalOption("%1", "@empty")).toBe("");
     expect(await adapter.getPaneLocalOption("%1", "@spaced")).toBe("  on ");

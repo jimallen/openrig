@@ -318,11 +318,16 @@ export const NO_NON_NULL_ASSERTION_FILES = [
   "packages/daemon/src/domain/rigspec-instantiator.ts",
   "packages/daemon/src/domain/session-transport.ts",
   "packages/daemon/src/domain/usage-series.ts",
+  "packages/daemon/test/9rjou-peer-proof.test.ts",
+  "packages/daemon/test/claude-native-inbox.test.ts",
   "packages/daemon/test/edg-phase3-artery-scenarios.test.ts",
   "packages/daemon/test/health-detectors.test.ts",
+  "packages/daemon/test/queue-stuck-sweep.test.ts",
   "packages/daemon/test/restore-orchestrator.test.ts",
+  "packages/daemon/test/rigspec-schema.test.ts",
   "packages/daemon/test/slack-socket-liveness.test.ts",
   "packages/daemon/test/slice-indexer.test.ts",
+  "packages/daemon/test/tmux-adapter.test.ts",
   "packages/daemon/test/whoami-service.test.ts",
 ];
 

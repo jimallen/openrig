@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { verifiedHomeFetch, verifiedLocalFetch } from "../src/adapters/verified-credential-fetch.js";
 import { PeerProofKey, PeerProofNonce, plainPeerAddress } from "../src/domain/seat-identity/peer-proof.js";
 import { SeatCredential } from "../src/domain/seat-identity/seat-credential.js";
+import { must } from "./helpers/must.js";
 
 const CREDENTIAL = `orseat1_${"A".repeat(20)}synthetic${"b".repeat(14)}`; // a well-formed, synthetic seat credential (43-character body)
 const OTHER_CREDENTIAL = `orseat1_${"Z".repeat(43)}`;
@@ -97,7 +98,7 @@ describe("9rjou: the peer proves it is the daemon that minted the credential, on
       expect(response.status).toBe(200);
       await response.text();
       expect(d.seen.map((s) => [s.path, s.credential])).toEqual([[PROOF_PATH, false], ["/api/x", true]]);
-      expect(d.seen[0]!.socket).toBe(d.seen[1]!.socket);
+      expect(must(d.seen[0]).socket).toBe(must(d.seen[1]).socket);
       expect(owner.asked()).toBe(0);
     });
   }
@@ -133,7 +134,7 @@ describe("9rjou: the peer proves it is the daemon that minted the credential, on
   it("the proof request names the key by its digest and never carries the credential or the key", async () => {
     const d = await daemon("right");
     await (await verifiedHomeFetch(fetch, ownership(false))(`${d.url}/api/x`, credentialed)).text();
-    const proofRequest = d.seen[0]!;
+    const proofRequest = must(d.seen[0]);
     expect(proofRequest.credential).toBe(false);
     expect(JSON.parse(proofRequest.body)).toEqual({ key: nameOf(keyOf(CREDENTIAL)), nonce: expect.stringMatching(/^[0-9a-f]{64}$/) as unknown });
     expect(proofRequest.body).not.toContain(CREDENTIAL);
@@ -201,8 +202,8 @@ describe("9rjou: a peer with no proof route falls back to the socket-owner check
     const sent = d.seen.filter((s) => s.credential);
     expect(sent).toHaveLength(1);
     expect(ours.asked()).toBeGreaterThan(0);
-    expect(d.seen.at(-2)!.path).toBe(PROOF_PATH);
-    expect(d.seen.at(-2)!.socket).toBe(sent[0]!.socket);
+    expect(must(d.seen.at(-2)).path).toBe(PROOF_PATH);
+    expect(must(d.seen.at(-2)).socket).toBe(must(sent[0]).socket);
   });
 });
 

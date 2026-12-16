@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { RigSpecSchema, LegacyRigSpecSchema } from "../src/domain/rigspec-schema.js";
+import { must } from "./helpers/must.js";
 
 const VALID_RIG = {
   version: "0.2",
@@ -62,7 +63,7 @@ describe("RigSpec schema (pod-aware)", () => {
       path: "pods[0].summmary",
       key: "summmary",
       mutate: (rig: Record<string, unknown>) => {
-        ((rig["pods"] as Record<string, unknown>[])[0]!)["summmary"] = "typo";
+        (must((rig["pods"] as Record<string, unknown>[])[0]))["summmary"] = "typo";
       },
     },
     {
@@ -70,7 +71,7 @@ describe("RigSpec schema (pod-aware)", () => {
       path: "pods[0].members[0].modle",
       key: "modle",
       mutate: (rig: Record<string, unknown>) => {
-        ((((rig["pods"] as Record<string, unknown>[])[0]!["members"] as Record<string, unknown>[])[0]!))["modle"] = "opus";
+        ((must((must((rig["pods"] as Record<string, unknown>[])[0])["members"] as Record<string, unknown>[])[0])))["modle"] = "opus";
       },
     },
     {
@@ -78,7 +79,7 @@ describe("RigSpec schema (pod-aware)", () => {
       path: "pods[0].edges[0].weight",
       key: "weight",
       mutate: (rig: Record<string, unknown>) => {
-        ((((rig["pods"] as Record<string, unknown>[])[0]!["edges"] as Record<string, unknown>[])[0]!))["weight"] = 2;
+        ((must((must((rig["pods"] as Record<string, unknown>[])[0])["edges"] as Record<string, unknown>[])[0])))["weight"] = 2;
       },
     },
   ])("rejects an unknown $label key with its exact path and silent-normalization consequence", ({ path, key, mutate }) => {
@@ -95,42 +96,42 @@ describe("RigSpec schema (pod-aware)", () => {
 
   it("allows codex_config_profile for Codex members and normalizes it", () => {
     const rig = structuredClone(VALID_RIG);
-    (rig.pods[0]!.members[1] as Record<string, unknown>)["codex_config_profile"] = "sysadmin";
+    (must(rig.pods[0]).members[1] as Record<string, unknown>)["codex_config_profile"] = "sysadmin";
 
     const result = RigSpecSchema.validate(rig);
     expect(result.valid).toBe(true);
 
     const normalized = RigSpecSchema.normalize(rig);
-    expect(normalized.pods[0]!.members[1]!.codexConfigProfile).toBe("sysadmin");
+    expect(must(must(normalized.pods[0]).members[1]).codexConfigProfile).toBe("sysadmin");
   });
 
   it("allows effort for pod members and normalizes it", () => {
     const rig = structuredClone(VALID_RIG);
-    (rig.pods[0]!.members[0] as Record<string, unknown>)["effort"] = "high";
+    (must(rig.pods[0]).members[0] as Record<string, unknown>)["effort"] = "high";
 
     const result = RigSpecSchema.validate(rig);
     expect(result.valid).toBe(true);
 
     const normalized = RigSpecSchema.normalize(rig);
-    expect(normalized.pods[0]!.members[0]!.effort).toBe("high");
+    expect(must(must(normalized.pods[0]).members[0]).effort).toBe("high");
   });
 
   it("handles non-text or empty effort with an advisory and drops it during normalization", () => {
     const rig = structuredClone(VALID_RIG);
-    (rig.pods[0]!.members[0] as Record<string, unknown>)["effort"] = 42;
+    (must(rig.pods[0]).members[0] as Record<string, unknown>)["effort"] = 42;
 
     const result = RigSpecSchema.validate(rig);
     expect(result.valid).toBe(true);
     expect(result.advisories).toBeDefined();
-    expect(result.advisories![0]).toMatch(/pods\[0\]\.members\[0\]\.effort: non-string value "42" ignored/);
+    expect(must(result.advisories)[0]).toMatch(/pods\[0\]\.members\[0\]\.effort: non-string value "42" ignored/);
 
     const normalized = RigSpecSchema.normalize(rig);
-    expect(normalized.pods[0]!.members[0]!.effort).toBeUndefined();
+    expect(must(must(normalized.pods[0]).members[0]).effort).toBeUndefined();
   });
 
   it("rejects codex_config_profile on non-Codex members", () => {
     const rig = structuredClone(VALID_RIG);
-    (rig.pods[0]!.members[0] as Record<string, unknown>)["codex_config_profile"] = "sysadmin";
+    (must(rig.pods[0]).members[0] as Record<string, unknown>)["codex_config_profile"] = "sysadmin";
 
     const result = RigSpecSchema.validate(rig);
 
@@ -141,7 +142,7 @@ describe("RigSpec schema (pod-aware)", () => {
   // T2: missing pod member agent_ref fails
   it("missing pod member agent_ref fails", () => {
     const rig = structuredClone(VALID_RIG);
-    delete (rig.pods[0]!.members[0] as Record<string, unknown>)["agent_ref"];
+    delete (must(rig.pods[0]).members[0] as Record<string, unknown>)["agent_ref"];
     const result = RigSpecSchema.validate(rig);
     expect(result.valid).toBe(false);
     expect(result.errors[0]).toMatch(/agent_ref.*required/);
@@ -150,7 +151,7 @@ describe("RigSpec schema (pod-aware)", () => {
   // T3: missing pod member profile fails
   it("missing pod member profile fails", () => {
     const rig = structuredClone(VALID_RIG);
-    delete (rig.pods[0]!.members[0] as Record<string, unknown>)["profile"];
+    delete (must(rig.pods[0]).members[0] as Record<string, unknown>)["profile"];
     const result = RigSpecSchema.validate(rig);
     expect(result.valid).toBe(false);
     expect(result.errors[0]).toMatch(/profile.*required/);
@@ -159,7 +160,7 @@ describe("RigSpec schema (pod-aware)", () => {
   // T4: unknown edge kind fails
   it("unknown edge kind fails", () => {
     const rig = structuredClone(VALID_RIG);
-    rig.pods[0]!.edges[0]!.kind = "unknown_kind";
+    must(must(rig.pods[0]).edges[0]).kind = "unknown_kind";
     const result = RigSpecSchema.validate(rig);
     expect(result.valid).toBe(false);
     expect(result.errors[0]).toMatch(/kind.*must be one of/);
@@ -168,7 +169,7 @@ describe("RigSpec schema (pod-aware)", () => {
   // T5: cross-pod edge using unqualified id fails
   it("cross-pod edge using unqualified id fails", () => {
     const rig = structuredClone(VALID_RIG);
-    rig.edges[0]!.from = "impl";
+    must(rig.edges[0]).from = "impl";
     const result = RigSpecSchema.validate(rig);
     expect(result.valid).toBe(false);
     expect(result.errors[0]).toMatch(/fully-qualified.*pod\.member/);
@@ -177,7 +178,7 @@ describe("RigSpec schema (pod-aware)", () => {
   // T6: pod-local edge using fully-qualified id fails
   it("pod-local edge using fully-qualified id fails", () => {
     const rig = structuredClone(VALID_RIG);
-    rig.pods[0]!.edges[0]!.from = "dev.qa";
+    must(must(rig.pods[0]).edges[0]).from = "dev.qa";
     const result = RigSpecSchema.validate(rig);
     expect(result.valid).toBe(false);
     expect(result.errors[0]).toMatch(/pod-local.*unqualified/);
@@ -186,7 +187,7 @@ describe("RigSpec schema (pod-aware)", () => {
   // T7: duplicate pod id fails
   it("duplicate pod id fails", () => {
     const rig = structuredClone(VALID_RIG);
-    rig.pods[1]!.id = "dev";
+    must(rig.pods[1]).id = "dev";
     const result = RigSpecSchema.validate(rig);
     expect(result.valid).toBe(false);
     expect(result.errors[0]).toMatch(/duplicate pod id "dev"/);
@@ -195,7 +196,7 @@ describe("RigSpec schema (pod-aware)", () => {
   // T8: duplicate member id inside one pod fails
   it("duplicate member id inside one pod fails", () => {
     const rig = structuredClone(VALID_RIG);
-    rig.pods[0]!.members[1]!.id = "impl";
+    must(must(rig.pods[0]).members[1]).id = "impl";
     const result = RigSpecSchema.validate(rig);
     expect(result.valid).toBe(false);
     expect(result.errors[0]).toMatch(/duplicate member id "impl"/);
@@ -204,11 +205,11 @@ describe("RigSpec schema (pod-aware)", () => {
   // T9: dot in pod id or member id fails
   it("dot in pod id or member id fails", () => {
     const rig1 = structuredClone(VALID_RIG);
-    rig1.pods[0]!.id = "dev.team";
+    must(rig1.pods[0]).id = "dev.team";
     expect(RigSpecSchema.validate(rig1).errors[0]).toMatch(/must not contain dots/);
 
     const rig2 = structuredClone(VALID_RIG);
-    rig2.pods[0]!.members[0]!.id = "impl.main";
+    must(must(rig2.pods[0]).members[0]).id = "impl.main";
     expect(RigSpecSchema.validate(rig2).errors[0]).toMatch(/must not contain dots/);
   });
 
@@ -221,12 +222,12 @@ describe("RigSpec schema (pod-aware)", () => {
   // T11: normalize preserves pod/member/edge ordering
   it("normalize preserves pod/member/edge ordering", () => {
     const normalized = RigSpecSchema.normalize(VALID_RIG);
-    expect(normalized.pods[0]!.id).toBe("dev");
-    expect(normalized.pods[1]!.id).toBe("arch");
-    expect(normalized.pods[0]!.members[0]!.id).toBe("impl");
-    expect(normalized.pods[0]!.members[1]!.id).toBe("qa");
-    expect(normalized.pods[0]!.edges[0]!.from).toBe("qa");
-    expect(normalized.edges[0]!.from).toBe("dev.impl");
+    expect(must(normalized.pods[0]).id).toBe("dev");
+    expect(must(normalized.pods[1]).id).toBe("arch");
+    expect(must(must(normalized.pods[0]).members[0]).id).toBe("impl");
+    expect(must(must(normalized.pods[0]).members[1]).id).toBe("qa");
+    expect(must(must(normalized.pods[0]).edges[0]).from).toBe("qa");
+    expect(must(normalized.edges[0]).from).toBe("dev.impl");
   });
 
   // T12: serialize -> parse -> validate round-trips
@@ -235,15 +236,15 @@ describe("RigSpec schema (pod-aware)", () => {
     expect(normalized.version).toBe("0.2");
     expect(normalized.name).toBe("dev-rig");
     expect(normalized.pods).toHaveLength(2);
-    expect(normalized.pods[0]!.members[0]!.agentRef).toBe("local:agents/impl");
-    expect(normalized.pods[0]!.continuityPolicy?.enabled).toBe(true);
+    expect(must(must(normalized.pods[0]).members[0]).agentRef).toBe("local:agents/impl");
+    expect(must(normalized.pods[0]).continuityPolicy?.enabled).toBe(true);
     expect(normalized.edges).toHaveLength(1);
   });
 
   // T13a: malformed member startup is rejected
   it("malformed member startup block is rejected", () => {
     const rig = structuredClone(VALID_RIG);
-    (rig.pods[0]!.members[0] as Record<string, unknown>)["startup"] = { files: "not-array" };
+    (must(rig.pods[0]).members[0] as Record<string, unknown>)["startup"] = { files: "not-array" };
     const result = RigSpecSchema.validate(rig);
     expect(result.valid).toBe(false);
     expect(result.errors.some((e) => e.includes("files") && e.includes("array"))).toBe(true);
@@ -252,8 +253,8 @@ describe("RigSpec schema (pod-aware)", () => {
   // T13b: malformed continuity_policy artifacts/restore_protocol rejected
   it("malformed continuity_policy nested fields are rejected", () => {
     const rig = structuredClone(VALID_RIG);
-    (rig.pods[0]!.continuity_policy as Record<string, unknown>)["artifacts"] = "bad";
-    (rig.pods[0]!.continuity_policy as Record<string, unknown>)["restore_protocol"] = "bad";
+    (must(rig.pods[0]).continuity_policy as Record<string, unknown>)["artifacts"] = "bad";
+    (must(rig.pods[0]).continuity_policy as Record<string, unknown>)["restore_protocol"] = "bad";
     const result = RigSpecSchema.validate(rig);
     expect(result.valid).toBe(false);
     expect(result.errors.some((e) => e.includes("artifacts") && e.includes("object"))).toBe(true);
@@ -263,7 +264,7 @@ describe("RigSpec schema (pod-aware)", () => {
   // T13c: invalid startup action semantics in member startup are rejected
   it("invalid startup action type in member startup is rejected", () => {
     const rig = structuredClone(VALID_RIG);
-    (rig.pods[0]!.members[0] as Record<string, unknown>)["startup"] = {
+    (must(rig.pods[0]).members[0] as Record<string, unknown>)["startup"] = {
       files: [],
       actions: [{ type: "shell", value: "npm install", idempotent: true }],
     };
@@ -275,7 +276,7 @@ describe("RigSpec schema (pod-aware)", () => {
   // T13d: invalid startup action phase/applies_on in pod startup
   it("invalid startup action phase and applies_on rejected", () => {
     const rig = structuredClone(VALID_RIG);
-    (rig.pods[0]! as Record<string, unknown>)["startup"] = {
+    (must(rig.pods[0]) as Record<string, unknown>)["startup"] = {
       files: [],
       actions: [{ type: "slash_command", value: "/test", phase: "before_ready", applies_on: ["rehydrate"], idempotent: true }],
     };
@@ -288,7 +289,7 @@ describe("RigSpec schema (pod-aware)", () => {
   // T13e: invalid file delivery_hint and applies_on in member startup
   it("invalid file delivery_hint and applies_on in startup rejected", () => {
     const rig = structuredClone(VALID_RIG);
-    (rig.pods[0]!.members[0] as Record<string, unknown>)["startup"] = {
+    (must(rig.pods[0]).members[0] as Record<string, unknown>)["startup"] = {
       files: [{ path: "test.md", delivery_hint: "bogus", applies_on: ["rehydrate"] }],
       actions: [],
     };
@@ -301,7 +302,7 @@ describe("RigSpec schema (pod-aware)", () => {
   // T13f: non-boolean idempotent in startup action rejected
   it("non-boolean idempotent in startup action is rejected", () => {
     const rig = structuredClone(VALID_RIG);
-    (rig.pods[0]!.members[0] as Record<string, unknown>)["startup"] = {
+    (must(rig.pods[0]).members[0] as Record<string, unknown>)["startup"] = {
       files: [],
       actions: [{ type: "slash_command", value: "/test", phase: "after_ready", idempotent: "yes" }],
     };
@@ -313,7 +314,7 @@ describe("RigSpec schema (pod-aware)", () => {
   // T13g: non-idempotent action on restore rejected
   it("non-idempotent action on restore in member startup is rejected", () => {
     const rig = structuredClone(VALID_RIG);
-    (rig.pods[0]!.members[0] as Record<string, unknown>)["startup"] = {
+    (must(rig.pods[0]).members[0] as Record<string, unknown>)["startup"] = {
       files: [],
       actions: [{ type: "slash_command", value: "/setup", phase: "after_ready", idempotent: false, applies_on: ["fresh_start", "restore"] }],
     };
@@ -325,7 +326,7 @@ describe("RigSpec schema (pod-aware)", () => {
   // T13h: scalar applies_on on action rejected
   it("scalar applies_on on startup action rejected", () => {
     const rig = structuredClone(VALID_RIG);
-    (rig.pods[0]!.members[0] as Record<string, unknown>)["startup"] = {
+    (must(rig.pods[0]).members[0] as Record<string, unknown>)["startup"] = {
       files: [],
       actions: [{ type: "slash_command", value: "/test", phase: "after_ready", idempotent: true, applies_on: "fresh_start" }],
     };
@@ -337,8 +338,8 @@ describe("RigSpec schema (pod-aware)", () => {
   // T13i: nested continuity-policy boolean typing validated
   it("non-boolean continuity_policy nested fields rejected", () => {
     const rig = structuredClone(VALID_RIG);
-    (rig.pods[0]!.continuity_policy as Record<string, unknown>)["artifacts"] = { session_log: "yes" };
-    (rig.pods[0]!.continuity_policy as Record<string, unknown>)["restore_protocol"] = { peer_driven: "yes" };
+    (must(rig.pods[0]).continuity_policy as Record<string, unknown>)["artifacts"] = { session_log: "yes" };
+    (must(rig.pods[0]).continuity_policy as Record<string, unknown>)["restore_protocol"] = { peer_driven: "yes" };
     const result = RigSpecSchema.validate(rig);
     expect(result.valid).toBe(false);
     expect(result.errors.some((e) => e.includes("session_log") && e.includes("boolean"))).toBe(true);
@@ -366,7 +367,7 @@ describe("RigSpec schema (pod-aware)", () => {
   // R2: startup action missing value rejected
   it("startup action missing value rejected", () => {
     const rig = structuredClone(VALID_RIG);
-    (rig.pods[0]!.members[0] as Record<string, unknown>)["startup"] = {
+    (must(rig.pods[0]).members[0] as Record<string, unknown>)["startup"] = {
       files: [],
       actions: [{ type: "slash_command", phase: "after_ready", idempotent: true }],
     };
@@ -378,7 +379,7 @@ describe("RigSpec schema (pod-aware)", () => {
   // R3: startup action missing idempotent rejected
   it("startup action missing idempotent rejected", () => {
     const rig = structuredClone(VALID_RIG);
-    (rig.pods[0]!.members[0] as Record<string, unknown>)["startup"] = {
+    (must(rig.pods[0]).members[0] as Record<string, unknown>)["startup"] = {
       files: [],
       actions: [{ type: "slash_command", value: "/test", phase: "after_ready" }],
     };
@@ -390,7 +391,7 @@ describe("RigSpec schema (pod-aware)", () => {
   // R4: restore-safety with undefined idempotent + default applies_on
   it("undefined idempotent with default applies_on triggers restore-safety rejection", () => {
     const rig = structuredClone(VALID_RIG);
-    (rig.pods[0]!.members[0] as Record<string, unknown>)["startup"] = {
+    (must(rig.pods[0]).members[0] as Record<string, unknown>)["startup"] = {
       files: [],
       actions: [{ type: "slash_command", value: "/setup", phase: "after_ready" }],
     };
@@ -402,7 +403,7 @@ describe("RigSpec schema (pod-aware)", () => {
   // R5: member restore_policy "bogus" rejected
   it("member restore_policy bogus rejected", () => {
     const rig = structuredClone(VALID_RIG);
-    (rig.pods[0]!.members[0] as Record<string, unknown>)["restore_policy"] = "bogus";
+    (must(rig.pods[0]).members[0] as Record<string, unknown>)["restore_policy"] = "bogus";
     const result = RigSpecSchema.validate(rig);
     expect(result.valid).toBe(false);
     expect(result.errors[0]).toMatch(/restore_policy.*must be one of/);
@@ -411,7 +412,7 @@ describe("RigSpec schema (pod-aware)", () => {
   // R6: member agent_ref "github:foo/bar" rejected
   it("member agent_ref github: rejected", () => {
     const rig = structuredClone(VALID_RIG);
-    (rig.pods[0]!.members[0] as Record<string, unknown>)["agent_ref"] = "github:foo/bar";
+    (must(rig.pods[0]).members[0] as Record<string, unknown>)["agent_ref"] = "github:foo/bar";
     const result = RigSpecSchema.validate(rig);
     expect(result.valid).toBe(false);
     expect(result.errors[0]).toMatch(/agent_ref.*must start with "local:", "path:", "shipped:" or "agents-release:"/);
@@ -421,7 +422,7 @@ describe("RigSpec schema (pod-aware)", () => {
   it("member agent_ref agents-release:<relative> is accepted; absolute, climbing or empty is rejected with the grammar's reason", () => {
     const check = (ref: string) => {
       const rig = structuredClone(VALID_RIG);
-      (rig.pods[0]!.members[0] as Record<string, unknown>)["agent_ref"] = ref;
+      (must(rig.pods[0]).members[0] as Record<string, unknown>)["agent_ref"] = ref;
       return RigSpecSchema.validate(rig);
     };
     expect(check("agents-release:agents/rsi-steward").errors).toEqual([]);
@@ -433,7 +434,7 @@ describe("RigSpec schema (pod-aware)", () => {
   // workspaces-o9o.1: a member may name a persona in the running install's specs folder (the kernel rig's members).
   it("member agent_ref shipped:<relative> is accepted", () => {
     const rig = structuredClone(VALID_RIG);
-    (rig.pods[0]!.members[0] as Record<string, unknown>)["agent_ref"] = "shipped:rigs/launch/kernel/agents/operator/agent";
+    (must(rig.pods[0]).members[0] as Record<string, unknown>)["agent_ref"] = "shipped:rigs/launch/kernel/agents/operator/agent";
     const result = RigSpecSchema.validate(rig);
     expect(result.errors).toEqual([]);
     expect(result.valid).toBe(true);
@@ -447,7 +448,7 @@ describe("RigSpec schema (pod-aware)", () => {
     ];
     for (const [ref, msg] of cases) {
       const rig = structuredClone(VALID_RIG);
-      (rig.pods[0]!.members[0] as Record<string, unknown>)["agent_ref"] = ref;
+      (must(rig.pods[0]).members[0] as Record<string, unknown>)["agent_ref"] = ref;
       const result = RigSpecSchema.validate(rig);
       expect(result.valid, ref).toBe(false);
       expect(result.errors, ref).toHaveLength(1);
@@ -540,7 +541,7 @@ describe("RigSpec schema (pod-aware)", () => {
 describe("member compaction_strategy — live ingestion (OPR.0.5.6.20 A5)", () => {
   const rigWithMemberStrategy = (value: string) => {
     const rig = structuredClone(VALID_RIG);
-    (rig.pods[0]!.members[0] as Record<string, unknown>)["compaction_strategy"] = value;
+    (must(rig.pods[0]).members[0] as Record<string, unknown>)["compaction_strategy"] = value;
     return rig;
   };
 
@@ -549,7 +550,7 @@ describe("member compaction_strategy — live ingestion (OPR.0.5.6.20 A5)", () =
     const result = RigSpecSchema.validate(rig);
     expect(result.valid).toBe(true);
     const normalized = RigSpecSchema.normalize(rig);
-    expect(normalized.pods[0]!.members[0]!.compactionStrategy).toBe("managed-compaction");
+    expect(must(must(normalized.pods[0]).members[0]).compactionStrategy).toBe("managed-compaction");
   });
 
   it("deprecated alias at member level validates WITH advisory and normalizes to canonical (A1 at member level)", () => {
@@ -558,7 +559,7 @@ describe("member compaction_strategy — live ingestion (OPR.0.5.6.20 A5)", () =
     expect(result.valid).toBe(true);
     expect((result.advisories ?? []).join(" ")).toMatch(/harness_native.*deprecated.*default-compaction/);
     const normalized = RigSpecSchema.normalize(rig);
-    expect(normalized.pods[0]!.members[0]!.compactionStrategy).toBe("default-compaction");
+    expect(must(must(normalized.pods[0]).members[0]).compactionStrategy).toBe("default-compaction");
   });
 
   it("invalid member value fails validation with an error naming the member", () => {
@@ -580,24 +581,24 @@ describe("member compaction_strategy — live ingestion (OPR.0.5.6.20 A5)", () =
     const result = RigSpecSchema.validate(rig);
     expect(result.valid).toBe(true);
     const normalized = RigSpecSchema.normalize(rig);
-    expect(normalized.pods[0]!.members[0]!.compactionStrategy).toBeUndefined();
+    expect(must(must(normalized.pods[0]).members[0]).compactionStrategy).toBeUndefined();
   });
 });
 
 describe("member mechanic — live ingestion (S20 A7/A8)", () => {
   it("accepts and preserves a canonical member override", () => {
     const rig = structuredClone(VALID_RIG);
-    (rig.pods[0]!.members[0] as Record<string, unknown>)["mechanic"] = "member-mechanic@kernel";
+    (must(rig.pods[0]).members[0] as Record<string, unknown>)["mechanic"] = "member-mechanic@kernel";
     const result = RigSpecSchema.validate(rig);
     expect(result.valid).toBe(true);
-    expect(RigSpecSchema.normalize(rig).pods[0]!.members[0]!.mechanic).toBe(
+    expect(must(must(RigSpecSchema.normalize(rig).pods[0]).members[0]).mechanic).toBe(
       "member-mechanic@kernel",
     );
   });
 
   it("rejects a non-canonical member mechanic instead of dropping it", () => {
     const rig = structuredClone(VALID_RIG);
-    (rig.pods[0]!.members[0] as Record<string, unknown>)["mechanic"] = "member-mechanic";
+    (must(rig.pods[0]).members[0] as Record<string, unknown>)["mechanic"] = "member-mechanic";
     const result = RigSpecSchema.validate(rig);
     expect(result.valid).toBe(false);
     expect(result.errors.join(" ")).toMatch(/members\[0\].*mechanic.*canonical.*seat@rig/i);
@@ -624,14 +625,14 @@ describe("malformed topology stays a validation result", () => {
   });
   it.each([null, 42, "wrong", []])("rejects a non-mapping member: %j", value => {
     const spec = structuredClone(VALID_RIG);
-    (spec.pods[0]!.members as unknown[]) = [value];
+    (must(spec.pods[0]).members as unknown[]) = [value];
     const result = RigSpecSchema.validate(spec);
     expect(result.valid).toBe(false);
     expect(result.errors).toContain("pods[0].members[0]: must be an object");
   });
   it.each([null, 42, "wrong", []])("rejects a non-mapping local edge: %j", value => {
     const spec = structuredClone(VALID_RIG);
-    (spec.pods[0]!.edges as unknown[]) = [value];
+    (must(spec.pods[0]).edges as unknown[]) = [value];
     const result = RigSpecSchema.validate(spec);
     expect(result.valid).toBe(false);
     expect(result.errors).toContain("pods[0].edges[0]: must be an object");

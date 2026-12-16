@@ -36,6 +36,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { storedTimeOf } from "../src/domain/time-values.js";
 import { testHostRegistryPath } from "./helpers/host-environment.js";
 import { SYSTEM_FALLBACK_ACTOR } from "../src/domain/queue/fallback-actor.js";
+import { must } from "./helpers/must.js";
 
 const sweepMod = () => import("../src/domain/queue/queue-stuck-sweep.js");
 
@@ -118,7 +119,7 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
     expect(result.outcome).toBe("findings");
     const findings = await findingsFor(row.qitemId);
     expect(findings).toHaveLength(1);
-    const f = findings[0]!;
+    const f = must(findings[0]);
     expect(f.destinationSession).toBe("worker@r"); // the seat holding the stuck obligation
     expect(f.body).toContain(row.qitemId); // row id
     expect(f.body).toMatch(/overdue|claimed/i);
@@ -194,7 +195,7 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
     makeOverdue(row.qitemId);
     vi.spyOn(repo.transitionLog, "sweepLastTransitionOf").mockReturnValue({ note: "injected evidence", at: storedTimeOf("raw time") });
     await runSweep();
-    expect((await findingsFor(row.qitemId))[0]!.body).toContain("last transition: injected evidence at raw time");
+    expect(must((await findingsFor(row.qitemId))[0]).body).toContain("last transition: injected evidence at raw time");
   });
 
   it("uses injected live ladder facts to suppress an undelivered wake finding", async () => {
@@ -257,8 +258,8 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
     await runSweep();
     const findings = await findingsFor(row.qitemId);
     expect(findings).toHaveLength(1);
-    expect(findings[0]!.body).toContain("last transition: investigating edge case at");
-    expect(findings[0]!.body).not.toContain("last transition: closure-overdue");
+    expect(must(findings[0]).body).toContain("last transition: investigating edge case at");
+    expect(must(findings[0]).body).not.toContain("last transition: closure-overdue");
   });
 
   // workspaces-yill: the sweep's line reads the one bookkeeping list, so a blocker wake attempt (queue@system) is skipped too.
@@ -273,8 +274,8 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
     await runSweep();
     const findings = await findingsFor(row.qitemId);
     expect(findings).toHaveLength(1);
-    expect(findings[0]!.body).toContain("last transition: investigating edge case at");
-    expect(findings[0]!.body).not.toContain("wake attempted");
+    expect(must(findings[0]).body).toContain("last transition: investigating edge case at");
+    expect(must(findings[0]).body).not.toContain("wake attempted");
   });
 
   it("OVERDUE SWEEP ERROR RESILIENCE: recordClosureOverdue write failure does not crash sweep or drop findings", async () => {
@@ -310,7 +311,7 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
     const row = await mkRow();
     repo.update({ qitemId: row.qitemId, actorSession: "worker@r", state: "done", closureReason: "handed_off_to", closureTarget: "next@r" });
     vi.spyOn(repo.itemReads, "unreadableSweepSeatSuccessors").mockReturnValue([mintQitemId("damaged-successor")]);
-    await runSweep(); expect((await findingsFor(row.qitemId))[0]!.body).toContain("damaged-successor");
+    await runSweep(); expect(must((await findingsFor(row.qitemId))[0]).body).toContain("damaged-successor");
   });
 
   it("uses injected dedup evidence when routing a finding", async () => {
@@ -322,7 +323,7 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
 
   it("uses injected open finding facts for resolution", async () => {
     const row = await mkRow(); ageCreated(row.qitemId, 120); await runSweep();
-    const finding = (await findingsFor(row.qitemId))[0]!;
+    const finding = must((await findingsFor(row.qitemId))[0]);
     db.prepare("UPDATE queue_items SET ts_created = ? WHERE qitem_id = ?").run(new Date().toISOString(), row.qitemId);
     vi.spyOn(repo.itemReads, "openSweepFindings").mockReturnValue([]);
     await runSweep(); expect(repo.getById(finding.qitemId)?.state).toBe("pending");
@@ -348,7 +349,7 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
 
   it("uses injected claimed candidates for the stalled-claim scan", async () => {
     const row = await mkRow(); repo.claim({ qitemId: row.qitemId, destinationSession: "worker@r" }); ageClaim(row.qitemId, 60);
-    expect(repo.getById(row.qitemId)!.pickup?.state).toBe("stalled-after-claim");
+    expect(must(repo.getById(row.qitemId)).pickup?.state).toBe("stalled-after-claim");
     vi.spyOn(repo.itemReads, "claimedSweepCandidates").mockReturnValue([]);
     await runSweep(); expect(await findingsFor(row.qitemId)).toHaveLength(0);
   });
@@ -394,7 +395,7 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
     const row = await mkRow();
     repo.claim({ qitemId: row.qitemId, destinationSession: "worker@r" });
     ageClaim(row.qitemId, 60);
-    expect(repo.getById(row.qitemId)!.pickup?.state).toBe("stalled-after-claim");
+    expect(must(repo.getById(row.qitemId)).pickup?.state).toBe("stalled-after-claim");
 
     const first = await runSweep();
     expect(first.result.findings).toContainEqual(expect.objectContaining({
@@ -404,14 +405,14 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
     }));
     const findings = await findingsFor(row.qitemId);
     expect(findings).toHaveLength(1);
-    expect(findings[0]!.destinationSession).toBe("worker@r");
+    expect(must(findings[0]).destinationSession).toBe("worker@r");
 
     repo.update({
       qitemId: row.qitemId,
       actorSession: "worker@r",
       transitionNote: "resumed work",
     });
-    expect(repo.getById(row.qitemId)!.pickup?.state).toBe("working");
+    expect(must(repo.getById(row.qitemId)).pickup?.state).toBe("working");
     const second = await runSweep();
     expect(second.result.findings).toContainEqual(expect.objectContaining({
       kind: "stalled-after-claim",
@@ -432,9 +433,9 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
     const findings = await findingsFor(row.qitemId);
     expect(findings).toHaveLength(1);
     // Nobody holds an undelivered obligation — it routes to the owner's orchestrator.
-    expect(findings[0]!.destinationSession).toBe("orch@r");
-    expect(findings[0]!.body).toContain(row.qitemId);
-    expect(findings[0]!.evidenceRef).toBe(`rig queue show ${row.qitemId}`);
+    expect(must(findings[0]).destinationSession).toBe("orch@r");
+    expect(must(findings[0]).body).toContain(row.qitemId);
+    expect(must(findings[0]).evidenceRef).toBe(`rig queue show ${row.qitemId}`);
   });
 
   it.each(["human@host", "human-owner@kernel"])("a finding for %s carries real source evidence, stays unroutable, dedupes, and resolves", async (destinationSession) => {
@@ -459,9 +460,9 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
     expect(first.status.snapshot()).toMatchObject({ lastOutcome: "findings", lastError: null });
     const findings = await findingsFor(row.qitemId);
     expect(findings).toHaveLength(1);
-    const finding = findings[0]!;
+    const finding = must(findings[0]);
     expect(finding.evidenceRef).toBe(`rig queue show ${row.qitemId}`);
-    expect(repo.getById(mintQitemId(finding.evidenceRef!.slice("rig queue show ".length)))?.body).toBe(row.body);
+    expect(repo.getById(mintQitemId(must(finding.evidenceRef).slice("rig queue show ".length)))?.body).toBe(row.body);
     expect(finding.destinationSession).toBe(destinationSession);
     expect(finding.lastNudgeResult).toMatch(/^unroutable:/);
     expect(sent).toEqual([]);
@@ -498,7 +499,7 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
       inboxRepo();
       const held = await toInbox("An RSI question");
       const worker = await mkRow();
-      expect(repo.getById(held.qitemId)!.lastNudgeResult ?? "").not.toMatch(/^unroutable:/);
+      expect(must(repo.getById(held.qitemId)).lastNudgeResult ?? "").not.toMatch(/^unroutable:/);
       ageCreated(held.qitemId, 600);
       ageCreated(worker.qitemId, 600);
       await runSweep();
@@ -574,11 +575,11 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
     await runSweep();
     const findings = await findingsFor(unresolved.qitemId);
     expect(findings).toHaveLength(1);
-    expect(findings[0]!.body).toContain(missing);
-    expect(findings[0]!.body).toMatch(/verification.required|indeterminate/i);
-    expect(findings[0]!.body).toContain("OPENRIG_URL=<registered-host> rig queue show");
-    expect(findings[0]!.body).not.toMatch(/does not exist|dangling/i);
-    expect(findings[0]!.body).not.toMatch(/Resolve the underlying row|rewrite the historical row/i);
+    expect(must(findings[0]).body).toContain(missing);
+    expect(must(findings[0]).body).toMatch(/verification.required|indeterminate/i);
+    expect(must(findings[0]).body).toContain("OPENRIG_URL=<registered-host> rig queue show");
+    expect(must(findings[0]).body).not.toMatch(/does not exist|dangling/i);
+    expect(must(findings[0]).body).not.toMatch(/Resolve the underlying row|rewrite the historical row/i);
 
     const successor = await repo.create({
       qitemId: mintQitemId("qitem-20990101000000-livefeed"),
@@ -625,8 +626,8 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
     expect(await findingsFor(complete.qitemId)).toHaveLength(0);
     const findings = await findingsFor(partial.qitemId);
     expect(findings).toHaveLength(1);
-    expect(findings[0]!.body).toContain(missing);
-    expect(findings[0]!.body).not.toContain(a.qitemId);
+    expect(must(findings[0]).body).toContain(missing);
+    expect(must(findings[0]).body).not.toContain(a.qitemId);
   });
 
   it("HOST-QUALIFIED KEY: a foreign successor is classified without a local lookup, for closed source rows", async () => {
@@ -642,8 +643,8 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
     await runSweep();
     const findings = await findingsFor(row.qitemId);
     expect(findings).toHaveLength(1);
-    expect(findings[0]!.body).toContain(foreign);
-    expect(findings[0]!.body).toMatch(/verification.required|indeterminate/i);
+    expect(must(findings[0]).body).toContain(foreign);
+    expect(must(findings[0]).body).toMatch(/verification.required|indeterminate/i);
   });
 
   it("IDEMPOTENT REFRESH: three consecutive sweeps over an unresolved finding keep ONE open finding row without manufacturing progress", async () => {
@@ -658,7 +659,7 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
     expect(result.findings.some((f) => f.action === "refreshed")).toBe(true);
     const transitions = db
       .prepare("SELECT transition_note FROM queue_transitions WHERE qitem_id = ? ORDER BY ts")
-      .all(findings[0]!.qitemId) as { transition_note: string | null }[];
+      .all(must(findings[0]).qitemId) as { transition_note: string | null }[];
     expect(transitions.some((t) => /refresh/i.test(t.transition_note ?? ""))).toBe(false);
   });
 
@@ -666,7 +667,7 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
     const row = await mkRow();
     failNudge(row.qitemId);
     await runSweep();
-    const first = (await findingsFor(row.qitemId))[0]!;
+    const first = must((await findingsFor(row.qitemId))[0]);
     repo.update({
       qitemId: first.qitemId,
       actorSession: first.destinationSession,
@@ -688,7 +689,7 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
 
     setNudgeResult(row.qitemId, "verified", new Date());
     await runSweep();
-    expect((await findingsFor(row.qitemId))[0]!.state).toBe("done");
+    expect(must((await findingsFor(row.qitemId))[0]).state).toBe("done");
 
     const futureEvidence = new Date(Date.now() + 60_000);
     setNudgeResult(row.qitemId, "failed:recurred", futureEvidence);
@@ -707,7 +708,7 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
     const row = await mkRow();
     setNudgeResult(row.qitemId, "failed:first", new Date(Date.now() - 120_000));
     await runSweep();
-    const closed = (await findingsFor(row.qitemId))[0]!;
+    const closed = must((await findingsFor(row.qitemId))[0]);
     repo.update({
       qitemId: closed.qitemId,
       actorSession: closed.destinationSession,
@@ -716,7 +717,7 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
     });
     setNudgeResult(row.qitemId, "failed:new", new Date(Date.now() + 60_000));
     await runSweep();
-    const open = (await findingsFor(row.qitemId)).find((f) => f.state === "pending")!;
+    const open = must((await findingsFor(row.qitemId)).find((f) => f.state === "pending"));
 
     const again = await runSweep();
     expect(again.result.findings).toContainEqual(expect.objectContaining({
@@ -766,8 +767,8 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
     await runSweep();
     const findings = await findingsFor(row.qitemId);
     expect(findings).toHaveLength(1);
-    expect(findings[0]!.state).toBe("done");
-    expect(findings[0]!.closureReason).toBeTruthy();
+    expect(must(findings[0]).state).toBe("done");
+    expect(must(findings[0]).closureReason).toBeTruthy();
   });
 
   it("QUIET IS CHEAP: a clean sweep creates zero rows and records one observable heartbeat", async () => {
@@ -876,7 +877,7 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
     expect(result.outcome).toBe("findings");
     const staleFindings = await findingsFor(stale.qitemId);
     expect(staleFindings).toHaveLength(1);
-    expect(staleFindings[0]!.destinationSession).toBe("orch@r");
+    expect(must(staleFindings[0]).destinationSession).toBe("orch@r");
     expect(await findingsFor(fresh.qitemId)).toHaveLength(0);
     expect(await findingsFor(parked.qitemId)).toHaveLength(0); // parks legitimately wait (S03 territory)
   });
@@ -904,7 +905,7 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
     const afterFirst = (db.prepare("SELECT COUNT(*) AS n FROM queue_items").get() as { n: number }).n;
     // Age the finding row itself past the unclaimed threshold — still not swept (self-exclusion).
     const findings = await findingsFor(row.qitemId);
-    ageCreated(findings[0]!.qitemId, 120);
+    ageCreated(must(findings[0]).qitemId, 120);
     await runSweep();
     const afterSecond = (db.prepare("SELECT COUNT(*) AS n FROM queue_items").get() as { n: number }).n;
     expect(afterSecond).toBe(afterFirst);
@@ -934,7 +935,7 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
     const findings = await findingsFor(row.qitemId);
     expect(findings).toHaveLength(1);
     // The parent's CURRENT canonical session binding — never a synthesized logical_id@rig.
-    expect(findings[0]!.destinationSession).toBe("orch-lead@r");
+    expect(must(findings[0]).destinationSession).toBe("orch-lead@r");
   });
 
   // ——— S02 detector-family continuation (row c2172d32): a host-qualified target written by
@@ -976,8 +977,8 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
     await runSweep({ isRegisteredHost: (h: string) => h === "mm2-parent" });
     const findings = await findingsFor(row.qitemId);
     expect(findings).toHaveLength(1);
-    expect(findings[0]!.body).toContain("qitem-xh-0123456789abcdef@mm2-parent");
-    expect(findings[0]!.body).toMatch(/verification.required|indeterminate/i);
+    expect(must(findings[0]).body).toContain("qitem-xh-0123456789abcdef@mm2-parent");
+    expect(must(findings[0]).body).toMatch(/verification.required|indeterminate/i);
   });
 
   it.each(["done", "handed-off"] as const)("DISPOSITION SURVIVES RETENTION: verified custody remains quiet after archiving (%s)", async (state) => {
@@ -1023,9 +1024,9 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
     await runSweep({ isRegisteredHost: (h: string) => h === "mm2-parent" });
     const findings = await findingsFor(row.qitemId);
     expect(findings).toHaveLength(1);
-    expect(findings[0]!.body).toContain(foreign);
-    expect(findings[0]!.body).toMatch(/verification.required|indeterminate/i);
-    expect(findings[0]!.body).not.toMatch(/does not exist|dangling/i);
+    expect(must(findings[0]).body).toContain(foreign);
+    expect(must(findings[0]).body).toMatch(/verification.required|indeterminate/i);
+    expect(must(findings[0]).body).not.toMatch(/does not exist|dangling/i);
   });
 
   it("CUSTODY-VERIFIED DISPOSITION: a durable custody-verified note on the closed row silences the bare-id local miss", async () => {
@@ -1058,7 +1059,7 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
       closureTarget: missing,
     });
     await runSweep();
-    const open = (await findingsFor(row.qitemId))[0]!;
+    const open = must((await findingsFor(row.qitemId))[0]);
     expect(open.state).toBe("pending");
     // The finding body teaches how to record the verification durably.
     expect(open.body).toContain("custody-verified:");
@@ -1106,8 +1107,8 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
     // verified member must be absent THERE. (The body's last-transition line echoes
     // the custody-verified note verbatim, so a bare not-contains on the id would
     // fail on the disposition's own honest echo.)
-    expect(findings[0]!.body).toContain(`- ${missing}`);
-    expect(findings[0]!.body).not.toContain(`- ${verified}`);
+    expect(must(findings[0]).body).toContain(`- ${missing}`);
+    expect(must(findings[0]).body).not.toContain(`- ${verified}`);
   });
 
   it("DISPOSITION IS EXACT: a custody-verified note naming a DIFFERENT target silences nothing", async () => {
@@ -1128,7 +1129,7 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
     await runSweep();
     const findings = await findingsFor(row.qitemId);
     expect(findings).toHaveLength(1);
-    expect(findings[0]!.body).toContain(missing);
+    expect(must(findings[0]).body).toContain(missing);
   });
 
   it("FOUNDER DEFAULTS: cadence 300s and unclaimed age 60min on the daemon config surface, twinned in the module constants", async () => {
@@ -1208,15 +1209,15 @@ describe.each(["done", "handed-off"] as const)("#318 seat-target closure without
     expect(result.outcome).toBe("findings");
     const findings = await findingsFor(row.qitemId);
     expect(findings).toHaveLength(1);
-    expect(findings[0]!).toMatchObject({
+    expect(must(findings[0])).toMatchObject({
       state: "pending",
       destinationSession: "worker@r",
     });
-    expect(findings[0]!.summary).toContain("successor-verification-required");
-    expect(findings[0]!.body).toContain("- next@r");
-    expect(findings[0]!.body).toContain("OPENRIG_URL=<registered-host> rig queue list --destination next@r");
-    expect(findings[0]!.body).toContain("custody-verified: <target>");
-    expect(findings[0]!.tags).toContain(`stuck-sweep:dangling-closure:${row.qitemId}`);
+    expect(must(findings[0]).summary).toContain("successor-verification-required");
+    expect(must(findings[0]).body).toContain("- next@r");
+    expect(must(findings[0]).body).toContain("OPENRIG_URL=<registered-host> rig queue list --destination next@r");
+    expect(must(findings[0]).body).toContain("custody-verified: <target>");
+    expect(must(findings[0]).tags).toContain(`stuck-sweep:dangling-closure:${row.qitemId}`);
     await runSweep();
     expect(await findingsFor(row.qitemId)).toHaveLength(1);
     expect(repo.getById(row.qitemId)?.state).toBe(closureState);
@@ -1246,8 +1247,8 @@ describe.each(["done", "handed-off"] as const)("#318 seat-target closure without
 
       const findings = await findingsFor(row.qitemId);
       expect(findings).toHaveLength(1);
-      expect(findings[0]!.summary).toContain("successor-verification-required");
-      expect(findings[0]!.body).toContain(`(candidate successor row ${candidate.qitemId} could not be read: saved chain_of_record is not JSON)`);
+      expect(must(findings[0]).summary).toContain("successor-verification-required");
+      expect(must(findings[0]).body).toContain(`(candidate successor row ${candidate.qitemId} could not be read: saved chain_of_record is not JSON)`);
       expect(lines.filter((line) => line.includes(row.qitemId) && line.includes("successor check inconclusive") && line.includes(candidate.qitemId))).toHaveLength(1);
     });
 
@@ -1263,9 +1264,9 @@ describe.each(["done", "handed-off"] as const)("#318 seat-target closure without
 
       const lines = await sweepLogged();
 
-      const body = (await findingsFor(row.qitemId))[0]!.body;
+      const body = must((await findingsFor(row.qitemId))[0]).body;
       expect(body).toContain(`candidate successor rows ${sorted.slice(0, 20).join(", ")} and 2 more could not be read`);
-      expect(body).not.toContain(sorted[20]!);
+      expect(body).not.toContain(must(sorted[20]));
       expect(lines.filter((line) => line.includes("successor check inconclusive"))).toHaveLength(1);
     });
 
@@ -1276,7 +1277,7 @@ describe.each(["done", "handed-off"] as const)("#318 seat-target closure without
 
       const findings = await findingsFor(row.qitemId);
       expect(findings).toHaveLength(1);
-      expect(findings[0]!.body).not.toContain("could not be read");
+      expect(must(findings[0]).body).not.toContain("could not be read");
       expect(lines.filter((line) => line.includes("successor check inconclusive"))).toEqual([]);
     });
 
@@ -1291,7 +1292,7 @@ describe.each(["done", "handed-off"] as const)("#318 seat-target closure without
 
       const findings = await findingsFor(row.qitemId);
       expect(findings).toHaveLength(1);
-      expect(findings[0]!.body).not.toContain("could not be read");
+      expect(must(findings[0]).body).not.toContain("could not be read");
       expect(lines.filter((line) => line.includes("successor check inconclusive"))).toEqual([]);
     });
 
@@ -1376,7 +1377,7 @@ describe.each(["done", "handed-off"] as const)("#318 seat-target closure without
     await runSweep();
     const findings = await findingsFor(row.qitemId);
     expect(findings).toHaveLength(1);
-    expect(findings[0]!.body).toContain("- next@r");
+    expect(must(findings[0]).body).toContain("- next@r");
   });
 
   it("REMOTE CUSTODY NOTE SILENCES SEAT TARGET: custody-verified note on source row prevents finding", async () => {
@@ -1409,7 +1410,7 @@ describe.each(["done", "handed-off"] as const)("#318 seat-target closure without
       closureTarget: "next@r",
     });
     await runSweep();
-    const open = (await findingsFor(row.qitemId))[0]!;
+    const open = must((await findingsFor(row.qitemId))[0]);
     expect(open.state).toBe("pending");
 
     repo.update({
@@ -1454,7 +1455,7 @@ describe.each(["done", "handed-off"] as const)("#318 seat-target closure without
       qitemId: row.qitemId,
       action: "closed",
     }));
-    expect((await findingsFor(row.qitemId))[0]!.state).toBe("done");
+    expect(must((await findingsFor(row.qitemId))[0]).state).toBe("done");
   });
 
   it("LOCAL REPAIR BY REOPEN: reopening source row auto-resolves open finding on next sweep", async () => {
@@ -1482,7 +1483,7 @@ describe.each(["done", "handed-off"] as const)("#318 seat-target closure without
       qitemId: row.qitemId,
       action: "closed",
     }));
-    expect((await findingsFor(row.qitemId))[0]!.state).toBe("done");
+    expect(must((await findingsFor(row.qitemId))[0]).state).toBe("done");
   });
 
   it("MIXED COMMA FAN-OUT WITH SEAT TARGET: reports only unresolved seat member when one member has successor", async () => {
@@ -1505,8 +1506,8 @@ describe.each(["done", "handed-off"] as const)("#318 seat-target closure without
     await runSweep();
     const findings = await findingsFor(row.qitemId);
     expect(findings).toHaveLength(1);
-    expect(findings[0]!.body).toContain("- missing-seat@r");
-    expect(findings[0]!.body).not.toContain("- local-valid@r");
+    expect(must(findings[0]).body).toContain("- missing-seat@r");
+    expect(must(findings[0]).body).not.toContain("- local-valid@r");
   });
 
   it("SKIP RECORDED HANDOFF: an internal handoff owner keeps the successor-history fast path", async () => {
@@ -1601,7 +1602,7 @@ describe.each(["done", "handed-off"] as const)("#318 seat-target closure without
     await runSweep();
     const findings = await findingsFor(row.qitemId);
     expect(findings).toHaveLength(1);
-    expect(findings[0]!.state).toBe("pending");
+    expect(must(findings[0]).state).toBe("pending");
 
     // Age row past window (e.g. 30 hours ago)
     const pastTime = new Date(Date.now() - 30 * 3_600_000).toISOString();
@@ -1614,7 +1615,7 @@ describe.each(["done", "handed-off"] as const)("#318 seat-target closure without
       qitemId: row.qitemId,
       action: "refreshed",
     }));
-    expect((await findingsFor(row.qitemId))[0]!.state).toBe("pending");
+    expect(must((await findingsFor(row.qitemId))[0]).state).toBe("pending");
 
     // Once resolved, it closes
     repo.update({
@@ -1628,7 +1629,7 @@ describe.each(["done", "handed-off"] as const)("#318 seat-target closure without
       qitemId: row.qitemId,
       action: "closed",
     }));
-    expect((await findingsFor(row.qitemId))[0]!.state).toBe("done");
+    expect(must((await findingsFor(row.qitemId))[0]).state).toBe("done");
   });
 
   it("RECIPE COMMAND: verificationCommand generates --destination for seat targets", async () => {
@@ -1726,7 +1727,7 @@ describe("#514 unclaimed sweep and a pending ask posted to a registered human", 
     const row = await ask(destination);
     receipt(row.qitemId, "posted");
     age(row.qitemId);
-    const backstop = repo.waitingView(row.qitemId)!.nextBackstop;
+    const backstop = must(repo.waitingView(row.qitemId)).nextBackstop;
     expect(backstop.mechanism).not.toContain("queue-stuck-sweep:unclaimed");
     expect(backstop).toMatchObject({ owner: destination, dueAt: null, intervalSeconds: null });
   });
@@ -1734,7 +1735,7 @@ describe("#514 unclaimed sweep and a pending ask posted to a registered human", 
   it("an agent's unclaimed row still gets its finding, and its waiting view still names the sweep", async () => {
     const row = await repo.create({ sourceSession: "asker@r", destinationSession: "worker@r", body: "work" });
     age(row.qitemId);
-    expect(repo.waitingView(row.qitemId)!.nextBackstop.mechanism).toBe("queue-stuck-sweep:unclaimed");
+    expect(must(repo.waitingView(row.qitemId)).nextBackstop.mechanism).toBe("queue-stuck-sweep:unclaimed");
     await sweep();
     expect(await findingsFor(row.qitemId)).toHaveLength(1);
   });
@@ -1744,7 +1745,7 @@ describe("#514 unclaimed sweep and a pending ask posted to a registered human", 
     if (outcome === "transport-failed") receipt(row.qitemId, "transport-failed");
     age(row.qitemId);
     expect(repo.deliveryOutcomeFor(row.qitemId)?.outcome).toBe(outcome);
-    expect(repo.waitingView(row.qitemId)!.nextBackstop.mechanism).toBe("queue-stuck-sweep:unclaimed");
+    expect(must(repo.waitingView(row.qitemId)).nextBackstop.mechanism).toBe("queue-stuck-sweep:unclaimed");
     await sweep();
     expect(await findingsFor(row.qitemId)).toHaveLength(1);
   });
@@ -1773,7 +1774,7 @@ describe("#514 unclaimed sweep and a pending ask posted to a registered human", 
     expect(repo.deliveryOutcomeFor(row.qitemId)?.outcome).toBe("never-posted");
     // The finding below may come from the undelivered half; the episode scoping itself is pinned here.
     expect(repo.humanNotificationPostedThisEpisode(row.qitemId)).toBe(false);
-    expect(repo.waitingView(row.qitemId)!.nextBackstop.mechanism).toBe("queue-stuck-sweep:unclaimed");
+    expect(must(repo.waitingView(row.qitemId)).nextBackstop.mechanism).toBe("queue-stuck-sweep:unclaimed");
     await sweep();
     expect(await findingsFor(row.qitemId)).toHaveLength(1);
   });
@@ -1786,8 +1787,8 @@ describe("#514 unclaimed sweep and a pending ask posted to a registered human", 
     expect(finding).toBeDefined();
     receipt(row.qitemId, "posted");
     const second = await sweep();
-    expect(second.findings).toContainEqual(expect.objectContaining({ findingQitemId: finding!.qitemId, action: "closed" }));
-    expect(repo.getById(finding!.qitemId)).toMatchObject({ state: "done", closureReason: "no-follow-on" });
+    expect(second.findings).toContainEqual(expect.objectContaining({ findingQitemId: must(finding).qitemId, action: "closed" }));
+    expect(repo.getById(must(finding).qitemId)).toMatchObject({ state: "done", closureReason: "no-follow-on" });
     expect(repo.getById(row.qitemId)).toMatchObject({ state: "pending", destinationSession: "human-owner@external" });
   });
 
@@ -1818,7 +1819,7 @@ describe("#514 unclaimed sweep and a pending ask posted to a registered human", 
     age(id);
     expect(repo.getById(id)).toMatchObject({ state: "pending", destinationSession: "worker@r", claimedAt: null });
     expect(repo.humanNotificationPostedThisEpisode(id)).toBe(false);
-    expect(repo.waitingView(id)!.nextBackstop.mechanism).toBe("queue-stuck-sweep:unclaimed");
+    expect(must(repo.waitingView(id)).nextBackstop.mechanism).toBe("queue-stuck-sweep:unclaimed");
     await sweep();
     expect(await unclaimedFinding(id)).toHaveLength(1);
   });
@@ -1833,11 +1834,11 @@ describe("#514 unclaimed sweep and a pending ask posted to a registered human", 
     // The ledger's existing recipient association is unchanged; only the suppression is bound to the recipient.
     expect(repo.deliveryOutcomeFor(id)?.outcome).toBe("posted");
     expect(repo.humanNotificationPostedThisEpisode(id)).toBe(false);
-    expect(repo.waitingView(id)!.nextBackstop.mechanism).toBe("queue-stuck-sweep:unclaimed");
+    expect(must(repo.waitingView(id)).nextBackstop.mechanism).toBe("queue-stuck-sweep:unclaimed");
     await sweep();
     const findings = await unclaimedFinding(id);
     expect(findings).toHaveLength(1);
-    expect(findings[0]!.destinationSession).toBe("human-beta@external");
+    expect(must(findings[0]).destinationSession).toBe("human-beta@external");
   });
 
   it("an ask returned to pending after a POSTED park notice keeps its finding: the park's recipient is not retained", async () => {
@@ -1851,7 +1852,7 @@ describe("#514 unclaimed sweep and a pending ask posted to a registered human", 
     age(id);
     expect(repo.deliveryOutcomeFor(id)?.outcome).toBe("posted");
     expect(repo.humanNotificationPostedThisEpisode(id)).toBe(false);
-    expect(repo.waitingView(id)!.nextBackstop.mechanism).toBe("queue-stuck-sweep:unclaimed");
+    expect(must(repo.waitingView(id)).nextBackstop.mechanism).toBe("queue-stuck-sweep:unclaimed");
     await sweep();
     expect(await unclaimedFinding(id)).toHaveLength(1);
   });
