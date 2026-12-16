@@ -5,7 +5,7 @@ import { hermeticGitEnv } from "./helpers/hermetic-git-env.js";
 import * as nodeFs from "node:fs";
 import * as nodeOs from "node:os";
 import * as nodePath from "node:path";
-import { lstatSync, mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync, type Stats } from "node:fs";
+import { chmodSync, lstatSync, mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync, type Stats } from "node:fs";
 import { type PathJudgeIo } from "../src/domain/provider/codex/codex-mcp-servers.js";
 import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
 import { tmpdir } from "node:os";
@@ -844,6 +844,7 @@ describe("managed catalog selection composition", () => {
 
   it("workspaces-n31: with no path judge given, a launch judges the catalog root with the real one and refuses one under /tmp, named", () => {
     const root = mkdtempSync(join(tmpdir(), "openrig-profile-skill-root-judged-"));
+    chmodSync(root, 0o777);
     try {
       const catalog = join(root, "skills");
       mkdirSync(join(catalog, "system-skill"), { recursive: true });

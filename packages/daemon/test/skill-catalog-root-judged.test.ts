@@ -5,7 +5,7 @@
 // temp root; the rest present owners and modes on the fixture's real folders (the real Stats of each, with uid and mode set).
 import { execFileSync } from "node:child_process";
 import { hermeticGitEnv } from "./helpers/hermetic-git-env.js";
-import { lstatSync, mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync, type Stats } from "node:fs";
+import { chmodSync, lstatSync, mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync, type Stats } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -26,6 +26,9 @@ afterEach(() => {
 function fixture(catalogYaml = "schema: openrig.skill-catalog/v1\nsystem: []\n"): { root: string; catalog: string } {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "openrig-n31-")));
   roots.push(root);
+  // macOS os.tmpdir() is 0700 (protected), unlike Linux /tmp (1777); mark the temp fixture root 0777 so real-judge tests
+  // consistently exercise unprotected-ancestor refusal across both OSes.
+  chmodSync(root, 0o777);
   const catalog = join(root, "skills");
   mkdirSync(join(catalog, "s1"), { recursive: true });
   writeFileSync(join(catalog, "catalog.yaml"), catalogYaml);
