@@ -333,6 +333,20 @@ function darwinTreeWatch(
     fileWatches.delete(filePath);
   };
 
+  const teardown = () => {
+    closed = true;
+    if (pollTimer) { clearTimeout(pollTimer); pollTimer = undefined; }
+    for (const { watcher } of fileWatches.values()) watcher.close();
+    fileWatches.clear();
+    snapshot.clear();
+  };
+
+  const fail = (err: unknown) => {
+    if (closed) return;
+    teardown();
+    onError(err instanceof Error ? err : new Error(String(err)));
+  };
+
   const armFile = (filePath: string) => {
     if (closed) return;
     const identity = darwinFileIdentity(filePath);
@@ -356,8 +370,7 @@ function darwinTreeWatch(
             else forget(filePath);
           }
         } catch (err) {
-          forget(filePath);
-          onError(err instanceof Error ? err : new Error(String(err)));
+          fail(err);
           return;
         }
         onChange(rel);
@@ -390,10 +403,7 @@ function darwinTreeWatch(
     try {
       next = scanDarwinTree(root, recursive);
     } catch (err) {
-      closed = true;
-      for (const { watcher } of fileWatches.values()) watcher.close();
-      fileWatches.clear();
-      onError(err instanceof Error ? err : new Error(String(err)));
+      fail(err);
       return;
     }
     const changed: string[] = [];
@@ -422,15 +432,7 @@ function darwinTreeWatch(
   syncFileWatches(initial.fileTargets);
   schedulePoll(DARWIN_POLL_MIN_MS);
 
-  return {
-    close: () => {
-      closed = true;
-      if (pollTimer) { clearTimeout(pollTimer); pollTimer = undefined; }
-      for (const { watcher } of fileWatches.values()) watcher.close();
-      fileWatches.clear();
-      snapshot.clear();
-    },
-  };
+  return { close: teardown };
 }
 
 /** `procSelf` is where this process's /proc entries are read; tests point it elsewhere to prove a failed read fails closed. */
