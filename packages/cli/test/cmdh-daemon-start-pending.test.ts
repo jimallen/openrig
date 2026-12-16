@@ -48,7 +48,7 @@ function makeStoppedLifecycleDeps(
   };
   return {
     startViaSupervisor,
-    acquireStartLock: () => ({ recordChild: () => {}, release: () => {} }),
+    acquireStartLock: () => ({ recordChild: () => { /* noop */ }, release: () => { /* noop */ } }),
     readLoadedSupervisorJob: () => ({ options: { port: JOB.options.port, host: JOB.options.host } }),
     spawn: unusedSpawn,
     fetch: () => Promise.reject(new Error("ECONNREFUSED")),
@@ -56,10 +56,10 @@ function makeStoppedLifecycleDeps(
     kill: () => false,
     readFile: () => null,
     readStateFile: () => null,
-    writeFile: () => {},
-    removeFile: () => {},
+    writeFile: () => { /* noop */ },
+    removeFile: () => { /* noop */ },
     exists: () => false,
-    mkdirp: () => {},
+    mkdirp: () => { /* noop */ },
     openForAppend: () => 0,
     isProcessAlive: () => false,
     processLiveness: () => "dead",
@@ -179,7 +179,7 @@ describe("workspaces-cmdh: slow-to-listen launchd daemon past the 210s ceiling",
   it("rig daemon start exits 75 with still-starting guidance when the launchd supervisor stays alive past 210s", async () => {
     stubCleanEnv();
     const errors: string[] = [];
-    vi.spyOn(console, "log").mockImplementation(() => {});
+    vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
     vi.spyOn(console, "error").mockImplementation((...args: unknown[]) => {
       errors.push(args.join(" "));
     });
@@ -199,7 +199,7 @@ describe("workspaces-cmdh: slow-to-listen launchd daemon past the 210s ceiling",
   it("rig daemon start still exits 1 when the launchd supervisor exits before publishing a healthy daemon", async () => {
     stubCleanEnv();
     const errors: string[] = [];
-    vi.spyOn(console, "log").mockImplementation(() => {});
+    vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
     vi.spyOn(console, "error").mockImplementation((...args: unknown[]) => {
       errors.push(args.join(" "));
     });
@@ -214,7 +214,7 @@ describe("workspaces-cmdh: slow-to-listen launchd daemon past the 210s ceiling",
   it("rig up prints the still-starting message (never failed) and keeps exit 2 on pending start", async () => {
     stubCleanEnv();
     const errors: string[] = [];
-    vi.spyOn(console, "log").mockImplementation(() => {});
+    vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
     vi.spyOn(console, "error").mockImplementation((...args: unknown[]) => {
       errors.push(args.join(" "));
     });
@@ -235,7 +235,7 @@ describe("workspaces-cmdh: slow-to-listen launchd daemon past the 210s ceiling",
   it("rig start prints the still-starting message without 'Daemon start failed:' and keeps exit 2 (while real errors keep the prefix)", async () => {
     stubCleanEnv();
     const errors: string[] = [];
-    vi.spyOn(console, "log").mockImplementation(() => {});
+    vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
     vi.spyOn(console, "error").mockImplementation((...args: unknown[]) => {
       errors.push(args.join(" "));
     });
@@ -265,7 +265,7 @@ describe("workspaces-cmdh: slow-to-listen launchd daemon past the 210s ceiling",
   it("rig context add prints the still-starting message (never failed) and keeps exit 1 on pending start", async () => {
     stubCleanEnv();
     const errors: string[] = [];
-    vi.spyOn(console, "log").mockImplementation(() => {});
+    vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
     vi.spyOn(console, "error").mockImplementation((...args: unknown[]) => {
       errors.push(args.join(" "));
     });

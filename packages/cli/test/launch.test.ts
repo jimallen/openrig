@@ -631,9 +631,9 @@ describe("rig launch: the request deadline fits a restore (workspaces-z79g)", ()
   }
 
   beforeEach(() => {
-    vi.spyOn(console, "log").mockImplementation(() => {});
-    vi.spyOn(console, "error").mockImplementation(() => {});
-    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
+    vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
+    vi.spyOn(console, "warn").mockImplementation(() => { /* noop */ });
     process.exitCode = undefined;
   });
 
@@ -666,7 +666,7 @@ describe("rig launch: the request deadline fits a restore (workspaces-z79g)", ()
   it("control: a --plan preview keeps the default deadline", async () => {
     const { post, deps } = capturingDeps();
     post.mockResolvedValueOnce({ status: 200, data: { ok: true, planOnly: true, nonTargetEffects: { mode: "unchanged", reason: null, affected: [] } } });
-    await launchCommand(deps).parseAsync(["node", "rig", "rig-1", "--seats", "dev.impl", "--plan"]).catch(() => {});
+    await launchCommand(deps).parseAsync(["node", "rig", "rig-1", "--seats", "dev.impl", "--plan"]).catch(() => { /* noop */ });
     const planCall = must(post.mock.calls.find(([url]) => url.includes("launch-subset")), "the plan request was sent");
     expect(planCall[2]?.timeoutMs).toBeUndefined();
   });

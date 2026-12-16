@@ -53,7 +53,7 @@ function runningDeps(port: number, execFn?: UiDeps["exec"]): UiDeps {
       }),
       fetch: vi.fn(() => Promise.resolve({ ok: true })),
     }),
-    exec: execFn ?? vi.fn(async () => {}),
+    exec: execFn ?? vi.fn(async () => { /* noop */ }),
     // The daemon serves the UI unless a test says otherwise; no test reaches a real port.
     probeUi: vi.fn(() => Promise.resolve({ status: 200, headers: new Headers({ "content-type": "text/html" }) })),
   };
@@ -61,7 +61,7 @@ function runningDeps(port: number, execFn?: UiDeps["exec"]): UiDeps {
 
 describe("rig ui open", () => {
   it("prints and opens a daemon UI address without userinfo", async () => {
-    const execFn = vi.fn(async () => {});
+    const execFn = vi.fn(async () => { /* noop */ });
     const deps = runningDeps(8888, execFn);
     deps.lifecycleDeps.readFile = vi.fn((p: string) => p === STATE_FILE
       ? JSON.stringify({ ...runningState(8888), host: "alice-synthetic-secret-e9nvl@host.invalid" }) : null);
@@ -89,8 +89,8 @@ describe("rig ui open", () => {
     expect(UI_MAINTENANCE_NOTICE).toBe(
       "The OpenRig UI is experimental and in maintenance mode. It is not under active development; support is best-effort. The CLI is the primary supported interface. Contributions welcome.",
     );
-    const error = vi.spyOn(console, "error").mockImplementation(() => {});
-    const execFn = vi.fn(async () => {});
+    const error = vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
+    const execFn = vi.fn(async () => { /* noop */ });
     const deps = runningDeps(8888, execFn);
 
     for (let invocation = 0; invocation < 2; invocation += 1) {
@@ -105,7 +105,7 @@ describe("rig ui open", () => {
 
   // Test 1: Daemon up -> exec open with UI URL AND prints URL
   it("daemon up -> exec open with UI URL and prints URL", async () => {
-    const execFn = vi.fn(async () => {});
+    const execFn = vi.fn(async () => { /* noop */ });
     const deps = runningDeps(8888, execFn);
     const program = new Command();
     program.addCommand(uiCommand(deps));
@@ -117,7 +117,7 @@ describe("rig ui open", () => {
 
   // Test 2: Daemon down -> error, no exec
   it("daemon down -> error, no exec", async () => {
-    const execFn = vi.fn(async () => {});
+    const execFn = vi.fn(async () => { /* noop */ });
     const deps: UiDeps = {
       lifecycleDeps: mockLifecycleDeps({
         exists: vi.fn(() => false),
@@ -139,7 +139,7 @@ describe("rig ui open", () => {
     process.env["OPENRIG_PORT"] = "7555";
     process.env["OPENRIG_HOST"] = "127.0.0.1";
     try {
-      const execFn = vi.fn(async () => {});
+      const execFn = vi.fn(async () => { /* noop */ });
       const deps: UiDeps = {
         lifecycleDeps: mockLifecycleDeps({
           exists: vi.fn(() => false),
@@ -167,7 +167,7 @@ describe("rig ui open", () => {
 
   // Test 3: UI URL derives from daemon port (daemon serves the UI)
   it("UI URL derives from daemon port", async () => {
-    const execFn = vi.fn(async () => {});
+    const execFn = vi.fn(async () => { /* noop */ });
     const deps = runningDeps(9999, execFn);
     const program = new Command();
     program.addCommand(uiCommand(deps));
@@ -179,7 +179,7 @@ describe("rig ui open", () => {
 
   // Test 4: Unhealthy daemon -> error, no exec
   it("unhealthy daemon -> error, no exec", async () => {
-    const execFn = vi.fn(async () => {});
+    const execFn = vi.fn(async () => { /* noop */ });
     const deps: UiDeps = {
       lifecycleDeps: mockLifecycleDeps({
         exists: vi.fn((p: string) => p === STATE_FILE),
@@ -202,7 +202,7 @@ describe("rig ui open", () => {
 
   // Test 5: createProgram: rig ui open mounted
   it("rig ui open is wired via createProgram", async () => {
-    const execFn = vi.fn(async () => {});
+    const execFn = vi.fn(async () => { /* noop */ });
     const deps: UiDeps = {
       lifecycleDeps: mockLifecycleDeps({
         exists: vi.fn(() => false),
@@ -240,7 +240,7 @@ describe("rig ui open", () => {
 
   // Test 7: Print always: even on success, URL is in output
   it("UI URL is always printed even on successful open", async () => {
-    const execFn = vi.fn(async () => {});
+    const execFn = vi.fn(async () => { /* noop */ });
     const deps = runningDeps(5555, execFn);
     const program = new Command();
     program.addCommand(uiCommand(deps));
@@ -255,7 +255,7 @@ describe("rig ui open", () => {
     const prev = process.env["OPENRIG_UI_URL"];
     process.env["OPENRIG_UI_URL"] = "http://localhost:5173";
     try {
-      const execFn = vi.fn(async () => {});
+      const execFn = vi.fn(async () => { /* noop */ });
       // Daemon is down (no state file)
       const deps: UiDeps = {
         lifecycleDeps: mockLifecycleDeps({ exists: vi.fn(() => false) }),
@@ -276,7 +276,7 @@ describe("rig ui open", () => {
   });
 
   it("daemon serving the UI off -> prints the enable and restart steps, exits 1, opens nothing", async () => {
-    const execFn = vi.fn(async () => {});
+    const execFn = vi.fn(async () => { /* noop */ });
     const deps = runningDeps(8888, execFn);
     deps.probeUi = vi.fn(() => Promise.resolve({ status: 404, headers: new Headers({ "x-openrig-web-ui": "off" }) }));
     const prior = process.exitCode;
@@ -296,7 +296,7 @@ describe("rig ui open", () => {
   });
 
   it("an unanswered UI probe opens the URL as before", async () => {
-    const execFn = vi.fn(async () => {});
+    const execFn = vi.fn(async () => { /* noop */ });
     const deps = runningDeps(8888, execFn);
     deps.probeUi = vi.fn(() => { return Promise.reject(new Error("connection refused")); });
     const program = new Command();

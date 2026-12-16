@@ -967,7 +967,7 @@ describe("Send CLI", () => {
       const w = wired(() => { throw new PeerUidUnverifiedError("http://127.0.0.1:1"); });
       const errors: string[] = [];
       const code = await runProgram(makeCmd(w.deps), ["node", "rig", "send", "dev@rig", "hello", "--host", "sparky"], {
-        out: () => {}, err: (line) => errors.push(line), exit: () => {},
+        out: () => { /* noop */ }, err: (line) => errors.push(line), exit: () => { /* noop */ },
       });
       expect(w.near()).toHaveLength(1);
       expect(w.far()).toEqual([]);
@@ -1471,7 +1471,7 @@ describe("Send CLI", () => {
         },
       });
       const args = fanout ? ["--to", "seat-a,seat-b", "hello there"] : ["seat-a", "hello there"];
-      const result = await captureLogs(() => makeCmd(runningDeps(port, () => client)).parseAsync(["node", "rig", "send", ...args, "--verify", "--raw", ...(json ? ["--json"] : [])]).then(() => {}));
+      const result = await captureLogs(() => makeCmd(runningDeps(port, () => client)).parseAsync(["node", "rig", "send", ...args, "--verify", "--raw", ...(json ? ["--json"] : [])]).then(() => { /* noop */ }));
       expect(result.logs.join("\n"), `${site} fanout=${String(fanout)} json=${String(json)}`).toContain(hint);
       if (json) {
         const firstLog = result.logs[0];
@@ -2014,7 +2014,7 @@ describe("Send CLI", () => {
           exists: vi.fn(() => false),
           readFile: vi.fn(() => null),
           fetch: vi.fn(() => { return Promise.reject(new Error("probe timed out")); }),
-          sleep: async () => {},
+          sleep: async () => { /* noop */ },
         },
         clientFactory,
       };
@@ -2044,7 +2044,7 @@ describe("Send CLI", () => {
             exists: vi.fn(() => false),
             readFile: vi.fn(() => null),
             fetch: fetchSpy,
-            sleep: async () => {},
+            sleep: async () => { /* noop */ },
           },
           clientFactory,
         },
@@ -2121,7 +2121,7 @@ describe("Send CLI", () => {
             ok: true,
             json: () => Promise.resolve({ eventLoop: { healthy: false, lagMeanMs: 9000, lagP99Ms: 9000, utilization: 1, lastTickAgeMs: 9000 } }),
           })),
-          sleep: async () => {},
+          sleep: async () => { /* noop */ },
         },
         clientFactory,
       });
@@ -2151,7 +2151,7 @@ describe("Send CLI", () => {
             ? JSON.stringify({ pid: 123, port, db: "test.sqlite", startedAt: "2026-04-01T00:00:00Z" })
             : null),
           fetch: vi.fn(() => { return Promise.reject(new Error("healthz timed out")); }),
-          sleep: async () => {},
+          sleep: async () => { /* noop */ },
           isProcessAlive: vi.fn(() => true),
         },
         clientFactory: rcHolder.factory,

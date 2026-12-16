@@ -59,7 +59,7 @@ function deps(fetchHostRows: DoctorDeps["fetchHostRows"]): DoctorDeps {
       daemon: { port: 7433, host: "127.0.0.1" }, db: { path: "/tmp/openrig/openrig.sqlite" },
       transcripts: { enabled: true, path: "/tmp/openrig/transcripts", lines: 1000, pollIntervalSeconds: 2 },
     }),
-    platform: "darwin", mkdirp: () => {}, checkWritable: () => {},
+    platform: "darwin", mkdirp: () => { /* noop */ }, checkWritable: () => { /* noop */ },
     readHcHello: () => Promise.resolve({ kind: "no_core", detail: "fixture: no core" }),
     localHostFacts: facts, fetchHostRows,
   };
@@ -242,7 +242,7 @@ describe("workspaces-0xcq review R1: rig doctor's own wiring runs the owner chec
       recordedDaemonUrl: () => "http://127.0.0.1:7433",
       fetch: () => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ status: "ok" }) }),
       readHcHello: () => Promise.resolve({ kind: "no_core", detail: "fixture: no core" }),
-      localHostFacts: deps(() => Promise.resolve(null)).localHostFacts, mkdirp: () => {}, checkWritable: () => {},
+      localHostFacts: deps(() => Promise.resolve(null)).localHostFacts, mkdirp: () => { /* noop */ }, checkWritable: () => { /* noop */ },
     };
     const checks = await runDoctor(d);
     return { checks, probes, hostRequests, row: (n: string) => checks.find((c) => c.name === n) };
@@ -301,7 +301,7 @@ describe("workspaces-0xcq: the real rig doctor forwards the owner probe to its h
       const program = new Command(); program.exitOverride();
       program.addCommand(doctorCommand(undefined, {
         readSeatProcesses: () => [], exec: host.exec, readHcHello: host.readHcHello, localHostFacts: host.localHostFacts,
-        exists: () => true, baseDir: "/install/cli/dist", mkdirp: () => {}, checkWritable: () => {},
+        exists: () => true, baseDir: "/install/cli/dist", mkdirp: () => { /* noop */ }, checkWritable: () => { /* noop */ },
       }));
       await program.parseAsync(["node", "rig", "doctor", "--json", "--no-seat-shell"]);
     } finally {

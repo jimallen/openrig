@@ -11,7 +11,7 @@ describe("postinstall ABI check", () => {
   it("passes on supported even-numbered LTS with working native addon", () => {
     const result = checkAbi({
       nodeVersion: "v22.22.1",
-      loadNativeAddon: () => {},
+      loadNativeAddon: () => { /* noop */ },
     });
     expect(result).toEqual({ ok: true });
   });
@@ -33,7 +33,7 @@ describe("postinstall ABI check", () => {
   it("passes on Node 24 LTS", () => {
     const result = checkAbi({
       nodeVersion: "v24.0.0",
-      loadNativeAddon: () => {},
+      loadNativeAddon: () => { /* noop */ },
     });
     expect(result).toEqual({ ok: true });
   });
@@ -41,7 +41,7 @@ describe("postinstall ABI check", () => {
   it("fails on odd-numbered Node 25 with honest error + fix command", () => {
     const result = checkAbi({
       nodeVersion: "v25.8.0",
-      loadNativeAddon: () => {},
+      loadNativeAddon: () => { /* noop */ },
     });
     expect(result.ok).toBe(false);
     expect(messageOf(result)).toContain("odd-numbered");
@@ -52,7 +52,7 @@ describe("postinstall ABI check", () => {
   it("fails on odd-numbered Node 23 with honest error", () => {
     const result = checkAbi({
       nodeVersion: "v23.5.0",
-      loadNativeAddon: () => {},
+      loadNativeAddon: () => { /* noop */ },
     });
     expect(result.ok).toBe(false);
     expect(messageOf(result)).toContain("odd-numbered");
@@ -61,7 +61,7 @@ describe("postinstall ABI check", () => {
   it("fails on Node below 22 with version-too-low error", () => {
     const result = checkAbi({
       nodeVersion: "v18.20.0",
-      loadNativeAddon: () => {},
+      loadNativeAddon: () => { /* noop */ },
     });
     expect(result.ok).toBe(false);
     expect(messageOf(result)).toContain("requires Node.js 22, 24 or 26");
@@ -129,7 +129,7 @@ describe("postinstall ABI check", () => {
   it("warns but passes on an untested even major ABOVE the supported range (28) when the database opens", () => {
     const result = checkAbi({
       nodeVersion: "v28.0.0",
-      loadNativeAddon: () => {},
+      loadNativeAddon: () => { /* noop */ },
       openNativeDatabase: () => ({ ok: true }),
     });
     expect(result.ok).toBe(true);
@@ -139,7 +139,7 @@ describe("postinstall ABI check", () => {
   it("passes on Node 26 (now a supported even LTS) with no warning when the database opens (workspaces-o9o.121)", () => {
     const result = checkAbi({
       nodeVersion: "v26.1.0",
-      loadNativeAddon: () => {},
+      loadNativeAddon: () => { /* noop */ },
       openNativeDatabase: () => ({ ok: true }),
     });
     expect(result).toEqual({ ok: true });
@@ -148,7 +148,7 @@ describe("postinstall ABI check", () => {
   it("does not warn on supported majors", () => {
     const result = checkAbi({
       nodeVersion: "v24.21.0",
-      loadNativeAddon: () => {},
+      loadNativeAddon: () => { /* noop */ },
       openNativeDatabase: () => ({ ok: true }),
     });
     expect(result).toEqual({ ok: true });
@@ -157,7 +157,7 @@ describe("postinstall ABI check", () => {
   it("fails when the addon loads but a database cannot be opened", () => {
     const result = checkAbi({
       nodeVersion: "v22.22.1",
-      loadNativeAddon: () => {},
+      loadNativeAddon: () => { /* noop */ },
       openNativeDatabase: () => ({ ok: false, detail: "database open was killed by SIGSEGV" }),
     });
     expect(result.ok).toBe(false);
@@ -212,11 +212,11 @@ describe("openInChildProcess", () => {
 // and each line of it still fits the box (a longer line would push the border out of line).
 describe("the reinstall the ABI check prints", () => {
   const refusals: Record<string, Parameters<typeof checkAbi>[0]> = {
-    "Node 20": { nodeVersion: "v20.20.2", loadNativeAddon: () => {} },
-    "an odd major": { nodeVersion: "v25.1.0", loadNativeAddon: () => {} },
+    "Node 20": { nodeVersion: "v20.20.2", loadNativeAddon: () => { /* noop */ } },
+    "an odd major": { nodeVersion: "v25.1.0", loadNativeAddon: () => { /* noop */ } },
     "an ABI mismatch": { nodeVersion: "v22.22.1", loadNativeAddon: () => { throw new Error("compiled against NODE_MODULE_VERSION 127. requires NODE_MODULE_VERSION 131."); } },
     "an addon that fails to load": { nodeVersion: "v22.22.1", loadNativeAddon: () => { throw new Error("EACCES: permission denied"); } },
-    "a database that cannot open": { nodeVersion: "v22.22.1", loadNativeAddon: () => {}, openNativeDatabase: () => ({ ok: false, detail: "SIGSEGV" }) },
+    "a database that cannot open": { nodeVersion: "v22.22.1", loadNativeAddon: () => { /* noop */ }, openNativeDatabase: () => ({ ok: false, detail: "SIGSEGV" }) },
   };
   for (const [name, input] of Object.entries(refusals)) {
     it(`${name}: the reinstall runs under umask 022 and every box line fits`, () => {

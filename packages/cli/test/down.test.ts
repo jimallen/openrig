@@ -148,14 +148,14 @@ describe("Down CLI", () => {
 
   it("prints daemon guidance when down is refused", async () => {
     responseOverride = { status: 403, body: { error: "outside tailnet", code: "outside_tailnet", what_to_do: "Connect to the trusted tailnet first" } };
-    const { logs, exitCode } = await captureLogs(() => makeCmd().parseAsync(["down", "rig-1"], { from: "user" }).then(() => {}));
+    const { logs, exitCode } = await captureLogs(() => makeCmd().parseAsync(["down", "rig-1"], { from: "user" }).then(() => { /* noop */ }));
     expect(logs.join("\n")).toContain("Connect to the trusted tailnet first");
     expect(exitCode).toBe(2);
   });
 
   it("preserves daemon guidance in down JSON", async () => {
     responseOverride = { status: 403, body: { error: "outside tailnet", code: "outside_tailnet", what_to_do: "Connect to the trusted tailnet first" } };
-    const { stdout, stderr, exitCode } = await captureLogs(() => makeCmd().parseAsync(["down", "rig-1", "--json"], { from: "user" }).then(() => {}));
+    const { stdout, stderr, exitCode } = await captureLogs(() => makeCmd().parseAsync(["down", "rig-1", "--json"], { from: "user" }).then(() => { /* noop */ }));
     expect(JSON.parse(stdout.join("\n"))).toMatchObject({ ...responseOverride.body, ok: false });
     expect(stderr).toContain("what to do: Connect to the trusted tailnet first");
     expect(exitCode).toBe(1);
@@ -187,7 +187,7 @@ describe("Down CLI", () => {
       node("legacy-idle", { sessionStatus: "idle", agentActivity: { state: "idle" } }),
       node("legacy-waiting", { sessionStatus: "unknown", agentActivity: { state: "needs_input" } }),
     ] };
-    const { logs } = await captureLogs(() => makeCmd().parseAsync(["down", "rig-1"], { from: "user" }).then(() => {}));
+    const { logs } = await captureLogs(() => makeCmd().parseAsync(["down", "rig-1"], { from: "user" }).then(() => { /* noop */ }));
     expect(logs[0]).toContain("no-sample (activity: unknown)");
     expect(logs[0]).toContain("legacy-working@team (activity: working)");
     expect(logs[0]).toContain("legacy-idle@team (activity: idle)");
@@ -212,13 +212,13 @@ describe("Down CLI", () => {
 
   it("reports an empty live roster without claiming to stop absent agents", async () => {
     inventory = { status: 200, data: [node("gone", { sessionStatus: "exited" })] };
-    const { logs } = await captureLogs(() => makeCmd().parseAsync(["down", "rig-1"], { from: "user" }).then(() => {}));
+    const { logs } = await captureLogs(() => makeCmd().parseAsync(["down", "rig-1"], { from: "user" }).then(() => { /* noop */ }));
     expect(logs[0]).toBe("Before stopping rig-1: no agent sessions reported live.");
     expect(downCallCount).toBe(1);
   });
 
   it("preserves one JSON result without an inventory read or human notice", async () => {
-    const { logs } = await captureLogs(() => makeCmd().parseAsync(["down", "rig-1", "--json"], { from: "user" }).then(() => {}));
+    const { logs } = await captureLogs(() => makeCmd().parseAsync(["down", "rig-1", "--json"], { from: "user" }).then(() => { /* noop */ }));
     expect(events).toEqual(["down"]);
     expect(logs).toHaveLength(1);
     expect((JSON.parse(must(logs[0], "json log")) as { rigId: string }).rigId).toBe("rig-1");

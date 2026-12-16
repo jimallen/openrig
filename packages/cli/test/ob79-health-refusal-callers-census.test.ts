@@ -197,8 +197,8 @@ afterEach(() => {
 
 describe("workspaces-ob79.5 Slice 5a: daemonStatusGuard --json guided health refusal contract", () => {
   it("daemonStatusGuard with { json: true } emits one ob79 refusal document on stdout, hint on stderr, and sets exitCode 1 when status.healthRefusal is present", () => {
-    const stdout = vi.spyOn(console, "log").mockImplementation(() => {});
-    const stderr = vi.spyOn(console, "error").mockImplementation(() => {});
+    const stdout = vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
+    const stderr = vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
     process.exitCode = 0;
 
     expect(daemonStatusGuard({ state: "running", healthy: false, healthRefusal: { ...GUIDED_REFUSAL } }, { json: true })).toBe(false);
@@ -210,8 +210,8 @@ describe("workspaces-ob79.5 Slice 5a: daemonStatusGuard --json guided health ref
   });
 
   it("negative controls: unguided/absent healthRefusal keeps existing JSON guard envelope, healthy returns true, and human mode stays unchanged", () => {
-    const stdout = vi.spyOn(console, "log").mockImplementation(() => {});
-    const stderr = vi.spyOn(console, "error").mockImplementation(() => {});
+    const stdout = vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
+    const stderr = vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
 
     // Healthy passes through silently
     process.exitCode = 0;
@@ -432,8 +432,8 @@ describe("workspaces-ob79.5 Slice 5b: real built CLI child matrix on guided /hea
   );
 
   it("seat set-resume-token --json propagates a guided /healthz refusal without invoking the daemon client", async () => {
-    const stdout = vi.spyOn(console, "log").mockImplementation(() => {});
-    const stderr = vi.spyOn(console, "error").mockImplementation(() => {});
+    const stdout = vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
+    const stderr = vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
     const clientFactory = vi.fn();
     const lifecycleDeps: LifecycleDeps = {
       spawn: vi.fn(),
@@ -531,8 +531,8 @@ describe("workspaces-ob79.5 Slice 5c: remaining CLI --json commands + bundle-sou
   }, 20_000);
 
   it("lib/bundle-source localBundleClient + printBundleLinkError propagates guided /healthz refusal in both --json and human modes", async () => {
-    const stdout = vi.spyOn(console, "log").mockImplementation(() => {});
-    const stderr = vi.spyOn(console, "error").mockImplementation(() => {});
+    const stdout = vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
+    const stderr = vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
     const clientFactory = vi.fn();
     const lifecycleDeps: LifecycleDeps = {
       spawn: vi.fn(),

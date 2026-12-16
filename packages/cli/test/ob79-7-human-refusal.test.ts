@@ -400,7 +400,7 @@ describe("workspaces-ob79.7: human-mode CLI commands refuse guided daemon answer
           vi.stubEnv("OPENRIG_PORT", String(srv.port));
           vi.stubEnv("OPENRIG_SESSION_NAME", "");
           const stderr: string[] = [];
-          vi.spyOn(console, "log").mockImplementation(() => {});
+          vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
           vi.spyOn(console, "error").mockImplementation((...args: unknown[]) => {
             stderr.push(args.map(String).join(" "));
           });
@@ -422,7 +422,7 @@ describe("workspaces-ob79.7: human-mode CLI commands refuse guided daemon answer
             killHcSeat: () => Promise.resolve("missing"),
             sleep: () => Promise.resolve(),
             now: () => new Date("2026-12-07T00:00:00Z"),
-            claimDatabase: (dbPath: string) => ({ kind: "owned", lockPath: `${dbPath}.owner`, release: () => {} }),
+            claimDatabase: (dbPath: string) => ({ kind: "owned", lockPath: `${dbPath}.owner`, release: () => { /* noop */ } }),
             findOpenFileHolders: () => ({ kind: "found", pids: [] }),
           };
           process.exitCode = undefined;
@@ -474,7 +474,7 @@ describe("workspaces-ob79.7: human-mode CLI commands refuse guided daemon answer
           const stderr: string[] = [];
           vi.spyOn(console, "log").mockImplementation((...args: unknown[]) => { stdout.push(args.map(String).join(" ")); });
           vi.spyOn(console, "error").mockImplementation((...args: unknown[]) => { stderr.push(args.map(String).join(" ")); });
-          const exec = vi.fn(async () => {});
+          const exec = vi.fn(async () => { /* noop */ });
           const deps: UiDeps = {
             lifecycleDeps: realDeps(),
             exec,
@@ -512,9 +512,9 @@ describe("workspaces-ob79.7: human-mode CLI commands refuse guided daemon answer
         vi.stubEnv("OPENRIG_URL", srv.url);
         vi.stubEnv("OPENRIG_UI_URL", "");
         const stderr: string[] = [];
-        vi.spyOn(console, "log").mockImplementation(() => {});
+        vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
         vi.spyOn(console, "error").mockImplementation((...args: unknown[]) => { stderr.push(args.map(String).join(" ")); });
-        const exec = vi.fn(async () => {});
+        const exec = vi.fn(async () => { /* noop */ });
         process.exitCode = undefined;
         await new Command().addCommand(uiCommand({ lifecycleDeps: realDeps(), exec })).parseAsync(["node", "rig", "ui", "open"]);
         expect(process.exitCode).toBe(1);

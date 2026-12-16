@@ -24,15 +24,15 @@ describe("destroy preserves another live database in its state root", () => {
       const ready = await Promise.race([once(child.stdout, "data"), exited.then(() => { throw new Error("database holder exited before ready"); })]);
       expect(String(ready[0])).toContain("ready");
       const deps: DestroyDeps = {
-        stopDaemon: vi.fn(async () => {}), inspectListener: vi.fn(() => Promise.resolve({ kind: "unreachable" as const })),
-        findListeningPid: () => null, killProcess: () => {}, exists: existsSync,
+        stopDaemon: vi.fn(async () => { /* noop */ }), inspectListener: vi.fn(() => Promise.resolve({ kind: "unreachable" as const })),
+        findListeningPid: () => null, killProcess: () => { /* noop */ }, exists: existsSync,
         renamePath: renameSync, removePath: (path) => {
           if (path !== stateRoot) throw new Error("refusing to remove a path outside this private fixture");
           rmSync(path, { recursive: true, force: true });
         },
         mkdirp: (path) => { mkdirSync(path, { recursive: true }); },
         listManagedTmuxSessions: () => [], listManagedHcSeats: () => [],
-        killHcSeat: () => Promise.resolve("killed" as const), sleep: async () => {}, now: () => new Date("2026-01-01T00:00:00Z"),
+        killHcSeat: () => Promise.resolve("killed" as const), sleep: async () => { /* noop */ }, now: () => new Date("2026-01-01T00:00:00Z"),
         claimDatabase: createClaimDatabaseWithoutWaiting(() => join(root, "owner-locks")), findOpenFileHolders: findOpenFileHoldersWithLsof,
       };
       const plan = buildDestroyPlan("state", backup, {
@@ -82,15 +82,15 @@ describe("destroy preserves another live database in its state root", () => {
       const findOpenFileHolders = vi.fn((_paths: string[], scope?: "files" | "tree") =>
         ({ kind: "found" as const, pids: scope === "tree" ? [417] : [] }));
       const deps: DestroyDeps = {
-        stopDaemon: vi.fn(async () => {}), inspectListener: vi.fn(() => Promise.resolve({ kind: "unreachable" as const })),
-        findListeningPid: () => null, killProcess: () => {}, exists: existsSync,
+        stopDaemon: vi.fn(async () => { /* noop */ }), inspectListener: vi.fn(() => Promise.resolve({ kind: "unreachable" as const })),
+        findListeningPid: () => null, killProcess: () => { /* noop */ }, exists: existsSync,
         renamePath: renameSync, removePath: (path) => {
           if (path !== stateRoot) throw new Error("refusing to remove a path outside this private fixture");
           rmSync(path, { recursive: true, force: true });
         },
         mkdirp: (path) => { mkdirSync(path, { recursive: true }); },
         listManagedTmuxSessions: () => [], listManagedHcSeats: () => [],
-        killHcSeat: () => Promise.resolve("killed" as const), sleep: async () => {}, now: () => new Date("2026-01-01T00:00:00Z"),
+        killHcSeat: () => Promise.resolve("killed" as const), sleep: async () => { /* noop */ }, now: () => new Date("2026-01-01T00:00:00Z"),
         claimDatabase: createClaimDatabaseWithoutWaiting(() => join(root, "owner-locks")), findOpenFileHolders,
       };
       const plan = buildDestroyPlan("state", false, {
@@ -132,15 +132,15 @@ describe("destroy preserves another live database in its state root", () => {
     mkdirSync(stateRoot);
     try {
       const deps: DestroyDeps = {
-        stopDaemon: vi.fn(async () => {}), inspectListener: vi.fn(() => Promise.resolve({ kind: "unreachable" as const })),
-        findListeningPid: () => null, killProcess: () => {}, exists: existsSync,
+        stopDaemon: vi.fn(async () => { /* noop */ }), inspectListener: vi.fn(() => Promise.resolve({ kind: "unreachable" as const })),
+        findListeningPid: () => null, killProcess: () => { /* noop */ }, exists: existsSync,
         renamePath: renameSync, removePath: (path) => {
           if (path !== stateRoot) throw new Error("refusing to remove a path outside this private fixture");
           rmSync(path, { recursive: true, force: true });
         },
         mkdirp: (path) => { mkdirSync(path, { recursive: true }); },
         listManagedTmuxSessions: () => [], listManagedHcSeats: () => [],
-        killHcSeat: () => Promise.resolve("killed" as const), sleep: async () => {}, now: () => new Date("2026-01-01T00:00:00Z"),
+        killHcSeat: () => Promise.resolve("killed" as const), sleep: async () => { /* noop */ }, now: () => new Date("2026-01-01T00:00:00Z"),
         claimDatabase: createClaimDatabaseWithoutWaiting(() => join(root, "owner-locks")), findOpenFileHolders: () => ({ kind: "unavailable", reason: "scan unavailable" }),
       };
       const plan = buildDestroyPlan("state", false, {

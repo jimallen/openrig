@@ -18,7 +18,7 @@ import { ALL_MIGRATIONS } from "../../daemon/src/db/all-migrations.js";
 // assembly is glue proven by the real daemon-down run.
 
 function run(emit: () => Promise<CrashCartEmit>) {
-  const write = vi.fn<(line: string) => void>(() => {});
+  const write = vi.fn<(line: string) => void>(() => { /* noop */ });
   const cmd = crashCartCommand({ emit, write });
   return { write, done: cmd.parseAsync(["--json"], { from: "user" }) };
 }
@@ -199,7 +199,7 @@ describe("workspaces-ob79.6 — additive ob79 refusal document contract", () => 
     const previousExit = process.exitCode;
     process.exitCode = undefined;
     const write = vi.fn<(line: string) => void>();
-    const stderr = vi.spyOn(console, "error").mockImplementation(() => {});
+    const stderr = vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
     try {
       await crashCartCommand({
         emit: () => Promise.resolve({
@@ -240,7 +240,7 @@ describe("workspaces-ob79.6 — additive ob79 refusal document contract", () => 
     const previousExit = process.exitCode;
     process.exitCode = undefined;
     const write = vi.fn<(line: string) => void>();
-    const stderr = vi.spyOn(console, "error").mockImplementation(() => {});
+    const stderr = vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
     const fetch = vi.fn()
       .mockRejectedValueOnce(Object.assign(new Error("refused"), { code: "ECONNREFUSED" }))
       .mockResolvedValue(new Response(JSON.stringify({ error: "outside_tailnet", what_to_do: "Connect to the trusted tailnet." }), { status: 403 }));
@@ -343,7 +343,7 @@ describe("workspaces-ob79.6 — additive ob79 refusal document contract", () => 
     const previousExit = process.exitCode;
     process.exitCode = undefined;
     const write = vi.fn<(line: string) => void>();
-    const stderr = vi.spyOn(console, "error").mockImplementation(() => {});
+    const stderr = vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
     const fetch = vi.fn(() => Promise.resolve(new Response("{}", { status: 500 })));
     vi.stubEnv("OPENRIG_HOME", home);
     vi.stubEnv("OPENRIG_URL", "http://127.0.0.1:19091");

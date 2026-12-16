@@ -37,7 +37,7 @@ it.each(["rigs", "nodes"].flatMap((route) => [false, true].map((json) => [route,
       fetch: () => Promise.resolve({ ok: true }),
     }),
   };
-  const log = vi.spyOn(console, "log").mockImplementation(() => {}), error = vi.spyOn(console, "error").mockImplementation(() => {});
+  const log = vi.spyOn(console, "log").mockImplementation(() => { /* noop */ }), error = vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
   await compactPlanCommand(deps).parseAsync(json ? ["--json"] : [], { from: "user" });
   expect(calls).toContain(route === "rigs" ? "/api/ps" : "/api/rigs/rig-a/nodes");
   expect(process.exitCode).toBe(1);
@@ -59,7 +59,7 @@ it.each([false, true])("hwzc: keeps selected rig node 403 refusal guidance (json
       fetch: () => Promise.resolve({ ok: true }),
     }),
   };
-  const log = vi.spyOn(console, "log").mockImplementation(() => {}), error = vi.spyOn(console, "error").mockImplementation(() => {});
+  const log = vi.spyOn(console, "log").mockImplementation(() => { /* noop */ }), error = vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
   await compactPlanCommand(deps).parseAsync(["--rig", "alpha", ...(json ? ["--json"] : [])], { from: "user" });
   expect(process.exitCode).toBe(1);
   expect(error.mock.calls.flat().join("\n")).toContain(`what to do: ${body.what_to_do}`);
@@ -97,8 +97,8 @@ it("marks partial native HTTP inventory while preserving healthy rigs", async ()
     readFile: () => JSON.stringify({ pid: process.pid, port, db: "fixture.sqlite", startedAt: new Date().toISOString() }),
     isProcessAlive: () => true, fetch: () => Promise.resolve({ ok: true }),
   }) };
-  const log = vi.spyOn(console, "log").mockImplementation(() => {});
-  const error = vi.spyOn(console, "error").mockImplementation(() => {});
+  const log = vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
+  const error = vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
   for (const output of [[], ["--json"]]) {
     for (const route of ["/api/ps", "/api/rigs/rig-b/nodes"]) {
       for (const code of [401, 503]) {
