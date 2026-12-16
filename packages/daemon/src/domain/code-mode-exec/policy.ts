@@ -18,6 +18,8 @@ export const CODE_MODE_LIMITS = {
   maxGrepPatternChars: 256,
   maxGrepLineChars: 400,
   maxRigOutputBytes: 65_536,
+  /** q0ygw.9b: stdout cap for the in-process git reader bridge (bounded like the rig bridge). */
+  maxGitOutputBytes: 65_536,
   maxBridgeCalls: 64,
 } as const;
 

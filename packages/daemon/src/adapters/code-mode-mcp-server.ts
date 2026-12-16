@@ -25,8 +25,8 @@ export const OPENRIG_CODE_EXEC_TOOL_SPEC: CodeModeMcpToolSpec = {
   name: OPENRIG_CODE_EXEC_TOOL_NAME,
   description:
     "Run a short read-only JavaScript snippet inside a confined OpenRig workspace sandbox with async `ws` helpers " +
-    "(`ws.readText`, `ws.listFiles`, `ws.grep`, `ws.rigRead`) to batch multi-file reads, searches, " +
-    "and rig inspections in a single turn. Strictly read-only (no writes, no shell, no network, no secrets).",
+    "(`ws.readText`, `ws.listFiles`, `ws.grep`, `ws.gitRead`, `ws.rigRead`) to batch multi-file reads, searches, " +
+    "and git/rig inspections in a single turn. Strictly read-only (no writes, no shell, no network, no secrets).",
   inputSchema: {
     type: "object",
     properties: {

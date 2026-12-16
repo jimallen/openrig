@@ -158,48 +158,101 @@ describe("workspaces-q0ygw.5: Cross-Harness Code Mode (read-only V1, C1-C6)", ()
     });
   });
 
-  describe("Phase 1 no-git boundary: ws.gitRead absent and executor never spawns git", () => {
-    it("ws.gitRead is not a member of ws and calling it is refused like any unknown member", async () => {
+  describe("q0ygw.9b: ws.gitRead is the in-process confined reader and never runs a git process", () => {
+    function gitFixture(args: readonly string[]): void {
+      const home = path.join(tmp, "git-home");
+      fs.mkdirSync(home, { recursive: true });
+      execFileSync("git", ["-c", "core.hooksPath=/dev/null", ...args], {
+        cwd: workspaceDir,
+        env: {
+          PATH: process.env["PATH"] ?? "/usr/bin:/bin",
+          HOME: home,
+          GIT_CONFIG_NOSYSTEM: "1",
+          GIT_CONFIG_GLOBAL: "/dev/null",
+          GIT_AUTHOR_DATE: "1700000000 +0000",
+          GIT_COMMITTER_DATE: "1700000000 +0000",
+          LC_ALL: "C",
+        },
+      });
+    }
+
+    function initWorkspaceRepo(): void {
+      gitFixture(["init", "-q", "-b", "main"]);
+      gitFixture(["config", "user.name", "Fixture"]);
+      gitFixture(["config", "user.email", "fixture@example.test"]);
+      gitFixture(["add", "-A"]);
+      gitFixture(["commit", "-q", "-m", "first"]);
+    }
+
+    it("ws.gitRead is a member of ws; with a fake git first on PATH it answers status, diff and log without running it", async () => {
+      initWorkspaceRepo();
+      fs.writeFileSync(path.join(workspaceDir, "lib", "app.ts"), "export const answer = 43;\nexport const greeting = 'hello';\n");
+      fs.writeFileSync(path.join(workspaceDir, ".env"), "TOP_SECRET_C2=changed-in-work-tree\n");
+      fs.writeFileSync(path.join(workspaceDir, "new.txt"), "untracked\n");
+      fs.symlinkSync(outsideDir, path.join(workspaceDir, "outlink"));
+      const fakeBin = path.join(tmp, "fake-bin");
+      const marker = path.join(tmp, "git-was-run");
+      fs.mkdirSync(fakeBin);
+      fs.writeFileSync(path.join(fakeBin, "git"), `#!/bin/sh\necho ran > ${JSON.stringify(marker)}\nexit 0\n`, { mode: 0o755 });
+      const savedPath = process.env["PATH"];
+      process.env["PATH"] = `${fakeBin}${path.delimiter}${savedPath ?? ""}`;
+      try {
+        const executor = new NodeCodeModeExecutor();
+        const res = await executor.execute({
+          workspaceRoot: workspaceDir,
+          code: `
+            const keys = Object.keys(ws).sort();
+            const status = await ws.gitRead(["status", "--porcelain"]);
+            const diff = await ws.gitRead(["diff"]);
+            const log = await ws.gitRead(["log", "--oneline"]);
+            const others = await ws.gitRead(["ls-files", "-o", "--exclude-standard"]);
+            const headDiff = await ws.gitRead(["diff", "HEAD"]);
+            let refused = "";
+            try { await ws.gitRead(["status"]); } catch (e) { refused = String(e && e.message ? e.message : e); }
+            let notArray = "";
+            try { await ws.gitRead("status --porcelain"); } catch (e) { notArray = String(e && e.message ? e.message : e); }
+            return { keys, status, diff, log, others, headDiff, refused, notArray };
+          `,
+        });
+        expect(res.ok ? "ok" : JSON.stringify(res)).toBe("ok");
+        if (res.ok) {
+          const val = res.value as {
+            keys: string[];
+            status: { exitCode: number; stdout: string; stderr: string; truncated: boolean };
+            diff: { stdout: string };
+            log: { stdout: string };
+            others: { stdout: string };
+            headDiff: { stdout: string };
+            refused: string;
+            notArray: string;
+          };
+          expect(val.keys).toEqual(["gitRead", "grep", "listFiles", "readText", "rigRead"]);
+          expect(val.status).toEqual({ exitCode: 0, stdout: " M lib/app.ts\n?? new.txt\n?? outlink\n", stderr: "", truncated: false });
+          expect(val.diff.stdout).toContain("-export const answer = 42;\n+export const answer = 43;\n");
+          expect(val.log.stdout).toMatch(/^[0-9a-f]{7} first\n$/);
+          expect(val.others.stdout).toBe("new.txt\noutlink\n");
+          const everything = JSON.stringify(val);
+          for (const secret of [".env", "TOP_SECRET_C2", "changed-in-work-tree", "auth.json", ".claude.json", "server.key", "OUTSIDE_DATA"]) {
+            expect(everything, secret).not.toContain(secret);
+          }
+          expect(val.refused).toMatch(/^git_verb_refused: /);
+          expect(val.notArray).toBe("gitRead requires an array of string arguments");
+        }
+        expect(fs.existsSync(marker)).toBe(false);
+      } finally {
+        if (savedPath === undefined) delete process.env["PATH"];
+        else process.env["PATH"] = savedPath;
+      }
+    });
+
+    it("a workspace with no .git of its own gets git_repo_denied, never a parent repository", async () => {
       const executor = new NodeCodeModeExecutor();
       const res = await executor.execute({
         workspaceRoot: workspaceDir,
-        code: `
-          const keys = Object.keys(ws).sort();
-          const ownNames = Object.getOwnPropertyNames(ws).sort();
-          const hasGitRead = "gitRead" in ws;
-          const typeOfGitRead = typeof ws.gitRead;
-          let gitCallErr = "";
-          try {
-            await ws.gitRead(["status"]);
-          } catch (e) {
-            gitCallErr = (e && e.name ? e.name : "Error") + ":" + String(e && e.message ? e.message : e);
-          }
-          let unknownCallErr = "";
-          try {
-            await ws.noSuchHelper(["status"]);
-          } catch (e) {
-            unknownCallErr = (e && e.name ? e.name : "Error") + ":" + String(e && e.message ? e.message : e);
-          }
-          return { keys, ownNames, hasGitRead, typeOfGitRead, gitCallErr, unknownCallErr };
-        `,
+        code: `try { await ws.gitRead(["status", "--porcelain"]); return "answered"; } catch (e) { return String(e && e.message ? e.message : e); }`,
       });
       expect(res.ok).toBe(true);
-      if (res.ok) {
-        const val = res.value as {
-          keys: string[];
-          ownNames: string[];
-          hasGitRead: boolean;
-          typeOfGitRead: string;
-          gitCallErr: string;
-          unknownCallErr: string;
-        };
-        expect(val.keys).toEqual(["grep", "listFiles", "readText", "rigRead"]);
-        expect(val.ownNames).toEqual(["grep", "listFiles", "readText", "rigRead"]);
-        expect(val.hasGitRead).toBe(false);
-        expect(val.typeOfGitRead).toBe("undefined");
-        expect(val.gitCallErr).toMatch(/^TypeError:/);
-        expect(val.unknownCallErr).toMatch(/^TypeError:/);
-      }
+      if (res.ok) expect(res.value).toMatch(/^git_repo_denied: /);
     });
     // Positional no-git & child_process source census lives in test/code-mode-no-git-census.test.ts (ar431 census set).
   });
