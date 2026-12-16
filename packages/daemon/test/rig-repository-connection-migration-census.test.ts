@@ -6,6 +6,13 @@ import { loadCachedDaemonProgram } from "./helpers/census-program-cache.js";
 
 const DAEMON_ROOT = fileURLToPath(new URL("../", import.meta.url));
 const CONNECTION_METHODS = new Set(["sharesConnectionWith", "isConnectionSharedBy"]);
+// workspaces-w6b6q: two tests build a whole TypeScript program (tsconfig.json, then tsconfig.test.json) and type-check
+// references across it; their wall time scales with host contention, not with the census. Measured for the
+// tsconfig.test.json test: 4.9-15.5 s in merge gates G86-G91, 21.8 s in G92 (load 20.6, 6 workers: failed the 20 s
+// default), 5.0-6.1 s alone and 10.2 s inside the 255-file census run at load 14-43 (build-arch2, 2026-12-16). The
+// tsconfig.json test: 1.6 s alone, 4.9 s in the census run. The population is unchanged; only the time allowed is.
+// 120 s matches the other whole-program census (hc-unchecked-connections-census).
+const WHOLE_PROGRAM_TIMEOUT_MS = 120_000;
 
 function loadProgram(tsconfigName: "tsconfig.json" | "tsconfig.test.json"): ts.Program {
   return loadCachedDaemonProgram(tsconfigName).program;
@@ -51,7 +58,7 @@ describe("rig repository connection migration", () => {
     }
     visit(source);
     expect(calls).toEqual([]);
-  });
+  }, WHOLE_PROGRAM_TIMEOUT_MS);
 
   it("workspaces-985z Slice H: RigRepository and RigRepositoryRecords declare zero connection-identity methods while SqliteRigRepositoryRecords keeps both", () => {
     const program = loadProgram("tsconfig.json");
@@ -88,5 +95,5 @@ describe("rig repository connection migration", () => {
       visit(sf);
     }
     expect(hits).toEqual([]);
-  });
+  }, WHOLE_PROGRAM_TIMEOUT_MS);
 });
