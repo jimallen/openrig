@@ -12,7 +12,7 @@
 // `rig graph run --file` from the worktree, and keeps the packet in <log-dir>/graph-<part>.out. The merge itself
 // (update-ref, push, ls-remote read-back) stays manual. It exits 0 only when all three parts completed; it prints
 // one `graph <id> exit=<n>` line per part and a final `graph-gate exit=<n>` line. A halted part prints the
-// `rig graph resume <id> --from <stage>` to run after the fix. Set MERGE_GATE_RIG to use another rig binary.
+// `rig graph resume <id> --from <stage>` to run after the fix. `rig` is found on PATH.
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -46,13 +46,12 @@ function runChain(opts) {
     return 2;
   }
   mkdirSync(opts.logDir, { recursive: true });
-  const rig = process.env.MERGE_GATE_RIG ?? "rig";
   let gateExit = 0;
   for (const part of PARTS) {
     const id = graphIdOf(opts.label, part);
     const specFile = join(opts.logDir, `graph-${part}.json`);
     writeFileSync(specFile, `${JSON.stringify(buildGateGraph({ ...opts, part }), null, 2)}\n`);
-    const r = spawnSync(rig, ["graph", "run", "--file", specFile], { cwd: opts.worktree, encoding: "utf8", maxBuffer: 16 * 1024 * 1024 });
+    const r = spawnSync("rig", ["graph", "run", "--file", specFile], { cwd: opts.worktree, encoding: "utf8", maxBuffer: 16 * 1024 * 1024 });
     const packet = `${r.stdout ?? ""}${r.stderr ?? ""}${r.error ? `${r.error.message}\n` : ""}`;
     writeFileSync(join(opts.logDir, `graph-${part}.out`), packet);
     process.stdout.write(packet);

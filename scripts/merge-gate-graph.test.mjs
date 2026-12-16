@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import test from "node:test";
 import { PARTS, PART_WALL_MS, buildGateGraph, chainContinues, gateOptionProblems } from "./merge-gate-graph-core.mjs";
 
@@ -137,7 +137,7 @@ function runChain(root, outcomes, logDir = join(root, "gate")) {
   mkdirSync(worktree, { recursive: true });
   const r = spawnSync(process.execPath, [RUNNER, "run", "--sha", SHA, "--label", "g999", "--worktree", worktree, "--log-dir", logDir,
     "--heavy-run", "/w/heavy-run", "--workers", "6"], {
-    encoding: "utf8", env: { PATH: process.env.PATH ?? "", MERGE_GATE_RIG: fakeRig(root, outcomes) },
+    encoding: "utf8", env: { PATH: `${dirname(fakeRig(root, outcomes))}:${process.env.PATH ?? ""}` },
   });
   const calls = existsSync(join(root, "calls.txt")) ? readFileSync(join(root, "calls.txt"), "utf8").trim().split("\n") : [];
   return { r, calls, worktree, logDir };
