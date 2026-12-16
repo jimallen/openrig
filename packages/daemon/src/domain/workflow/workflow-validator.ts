@@ -398,7 +398,8 @@ export class WorkflowValidator {
     // loop). Routing cycles require an enforceable max_hops. Prerequisite
     // cycles are unschedulable regardless of a hop guard, so check their
     // edges separately before applying the routing-loop exception.
-    if (spec.steps.length > 0 && spec.steps.every((s) => s.id)) {
+    const entryStep = spec.steps[0];
+    if (entryStep && spec.steps.every((s) => s.id)) {
       const stepById = new Map(spec.steps.map((s) => [s.id, s]));
       const successorsOf = (step: WorkflowStepSpec): string[] => {
         const out: string[] = [];
@@ -419,9 +420,10 @@ export class WorkflowValidator {
       };
       // Reachability: BFS from the authoritative entry (steps[0]).
       const reachable: Set<string> = new Set();
-      const queue: string[] = [spec.steps[0]!.id];
+      const queue: string[] = [entryStep.id];
       while (queue.length > 0) {
-        const id = queue.shift()!;
+        const id = queue.shift();
+        if (id === undefined) break;
         if (reachable.has(id)) continue;
         reachable.add(id);
         const step = stepById.get(id);
@@ -462,7 +464,7 @@ export class WorkflowValidator {
           severity: "error",
         });
       }
-      const cyclePath = findCycle(successorsOf, [spec.steps[0]!.id]);
+      const cyclePath = findCycle(successorsOf, [entryStep.id]);
       // Guard blocker 2: only an ENFORCEABLE guard sanctions a cycle —
       // a non-integer/non-positive max_hops (possible in pre-fix cached
       // spec_json blobs; the parser now rejects new ones) can never
@@ -483,7 +485,7 @@ export class WorkflowValidator {
         if (step.id && !reachable.has(step.id)) {
           issues.push({
             code: "step_unreachable",
-            message: `step "${step.id}" is unreachable: neither the structural routing walk from the entry step ("${spec.steps[0]!.id}") nor any branch edge reaches it. Fix the next_hop edges/branches or remove the dead step.`,
+            message: `step "${step.id}" is unreachable: neither the structural routing walk from the entry step ("${entryStep.id}") nor any branch edge reaches it. Fix the next_hop edges/branches or remove the dead step.`,
             field: `workflow.steps`,
             severity: "error",
           });

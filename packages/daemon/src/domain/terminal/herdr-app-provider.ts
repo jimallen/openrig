@@ -110,8 +110,7 @@ export class HerdrAppProvider implements TerminalProvider {
     const base = view.spaceLabel ?? `view:${view.id}`;
     let space: string | null = null;
     const tabs: string[] = [];
-    for (let index = 0; index < view.pages.length; index++) {
-      const page = view.pages[index]!;
+    for (const [index, page] of view.pages.entries()) {
       // A named view (the default kernel view) names its tabs for what they show: "dashboard · operator". Others: "view", "view 2".
       const tabName = view.spaceLabel ? page.map((pane) => pane.label).join(" · ") : view.pages.length === 1 ? "view" : `view ${String(index + 1)}`;
       const made = await this.makeTab(page, space, base, tabName, degraded, opened);
@@ -121,8 +120,9 @@ export class HerdrAppProvider implements TerminalProvider {
       }
     }
     // A new tab takes the focus (rig-here, measured), so land on the first page's tab once all exist.
-    if (space !== null && tabs.length > 1) {
-      try { await this.app.selectTab(tabs[0]!); }
+    const firstTab = tabs[0];
+    if (space !== null && tabs.length > 1 && firstTab !== undefined) {
+      try { await this.app.selectTab(firstTab); }
       catch (err) { notes.push(`the app did not focus the first tab: ${err instanceof Error ? err.message : String(err)}`); }
     }
     // Splits make panes out of reading order; the result lists seats in the composed view's order, as every provider did.
@@ -174,7 +174,10 @@ export class HerdrAppProvider implements TerminalProvider {
         return { space: madeSpace, tab };
       }
       for (const split of balancedSplits(page.length)) {
-        const target = page[split.new]!;
+        const target = page[split.new];
+        if (!target) {
+          throw new Error(`balancedSplits produced out-of-range pane index ${String(split.new)} for page of length ${String(page.length)}`);
+        }
         const from = panes.get(split.pane);
         if (from === undefined) { fail(target, new Error("the pane to split was not made")); continue; }
         try {

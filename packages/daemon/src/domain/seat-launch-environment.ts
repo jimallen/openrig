@@ -35,7 +35,10 @@ export const SEAT_PUBLIC_ENV_KEYS = [
 
 export function publicSeatEnvironment(env: Readonly<Record<string, string | undefined>>): Record<string, string> {
   const result: Record<string, string> = {};
-  for (const key of SEAT_PUBLIC_ENV_KEYS) if (env[key] !== undefined) result[key] = env[key]!;
+  for (const key of SEAT_PUBLIC_ENV_KEYS) {
+    const value = env[key];
+    if (value !== undefined) result[key] = value;
+  }
   if (result["OPENRIG_URL"]) {
     try {
       const url = new URL(result["OPENRIG_URL"]);
@@ -70,7 +73,10 @@ export function inheritedGitConfig(env: Readonly<Record<string, string | undefin
   if (raw === undefined || !/^\d+$/.test(raw) || Number(raw) === 0) return {};
   const result: Record<string, string> = { GIT_CONFIG_COUNT: raw };
   for (let n = 0; n < Number(raw); n++) {
-    for (const key of [`GIT_CONFIG_KEY_${String(n)}`, `GIT_CONFIG_VALUE_${String(n)}`]) if (env[key] !== undefined) result[key] = env[key]!;
+    for (const key of [`GIT_CONFIG_KEY_${String(n)}`, `GIT_CONFIG_VALUE_${String(n)}`]) {
+      const value = env[key];
+      if (value !== undefined) result[key] = value;
+    }
   }
   return result;
 }
@@ -201,7 +207,9 @@ export class SeatLaunchEnvironment {
    *  The one place that order is defined; the launch command and the managed launch both take it from here. */
   pathHead(): string[] {
     const seatBin = this.rigBin();
-    return [seatBin, shimDir(path.resolve(this.daemonCwd, this.sessionEnv["OPENRIG_HOME"]!))];
+    const openrigHome = this.sessionEnv["OPENRIG_HOME"];
+    if (!openrigHome) throw new Error("Instance home unavailable");
+    return [seatBin, shimDir(path.resolve(this.daemonCwd, openrigHome))];
   }
 
   /** workspaces-f286 review: the git hook override alone, in front of `command`, through /usr/bin/env (any pane shell runs it). For a

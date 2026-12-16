@@ -61,8 +61,9 @@ export function boundedProbeExec(
         await Promise.race([exited, new Promise((r) => { t = setTimeout(r, graceMs); })]);
         clearTimeout(t);
       }
-      const ends = [child.stdout, child.stderr].filter((stream) => stream && !stream.readableEnded)
-        .map((stream) => new Promise<void>((r) => { stream!.once("end", () => { r(); }); stream!.once("close", () => { r(); }); }));
+      const ends = [child.stdout, child.stderr]
+        .filter((stream): stream is NonNullable<typeof stream> => stream !== null && !stream.readableEnded)
+        .map((stream) => new Promise<void>((r) => { stream.once("end", () => { r(); }); stream.once("close", () => { r(); }); }));
       let t: ReturnType<typeof setTimeout> | undefined;
       await Promise.race([Promise.all(ends), new Promise((r) => { t = setTimeout(r, graceMs); })]);
       clearTimeout(t);
@@ -88,11 +89,11 @@ export function boundedProbeExec(
       if (settled) return;
       settled = true;
       clearTimeout(timer);
-      const open = () => [child.stdout, child.stderr].filter((stream) => stream && !stream.readableEnded);
+      const open = () => [child.stdout, child.stderr].filter((stream): stream is NonNullable<typeof stream> => stream !== null && !stream.readableEnded);
       const drained: Promise<void> = new Promise((r) => {
         let pending = 0;
         const done = () => { pending -= 1; if (pending <= 0) r(); };
-        for (const stream of open()) { pending += 1; stream!.once("end", done); }
+        for (const stream of open()) { pending += 1; stream.once("end", done); }
         if (pending === 0) r();
         setTimeout(r, DRAIN_MS);
       });

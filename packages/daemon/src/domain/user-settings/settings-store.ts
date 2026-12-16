@@ -511,8 +511,8 @@ export const FEED_HOST_RESERVED_SEGMENTS: Set<string> = new Set([
 
 export function parseFeedHostSubscriptionKey(key: string): { hostId: string } | null {
   const m = FEED_HOST_KEY_RE.exec(key);
-  if (!m) return null;
-  const hostId = m[1]!;
+  const hostId = m?.[1];
+  if (hostId === undefined) return null;
   if (FEED_HOST_RESERVED_SEGMENTS.has(hostId)) return null;
   return { hostId };
 }
@@ -542,15 +542,18 @@ function getNestedValue(obj: Record<string, unknown>, parts: string[]): unknown 
 }
 
 function setNestedValue(obj: Record<string, unknown>, parts: string[], value: unknown): void {
+  const leaf = parts[parts.length - 1];
+  if (leaf === undefined) {
+    throw new Error("Cannot set nested config value with empty key path");
+  }
   let current = obj;
-  for (let i = 0; i < parts.length - 1; i++) {
-    const part = parts[i]!;
+  for (const part of parts.slice(0, -1)) {
     if (!(part in current) || typeof current[part] !== "object" || current[part] === null) {
       current[part] = {};
     }
     current = current[part] as Record<string, unknown>;
   }
-  current[parts[parts.length - 1]!] = value;
+  current[leaf] = value;
 }
 
 /** The default a workspace-derived key takes under a workspace root (`workspace.slices_root` -> `<root>/missions`). */

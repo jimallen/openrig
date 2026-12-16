@@ -306,7 +306,12 @@ export function worktreeRemovalFactsReader(
 ): WorktreeRemovalFactsReader {
   return { read: (worktreePath) => {
     const i = linked.findIndex((w) => w.path === worktreePath);
-    return readTreeFacts(linked[i]!, linkedReal[i]!, linkedReal.filter((_, j) => j !== i), mainReal, probe, opts, targetSha);
+    const wt = linked[i];
+    const real = linkedReal[i];
+    if (wt === undefined || real === undefined) {
+      throw new Error(`worktreeRemovalFactsReader: unknown linked worktree path ${worktreePath}`);
+    }
+    return readTreeFacts(wt, real, linkedReal.filter((_, j) => j !== i), mainReal, probe, opts, targetSha);
   } };
 }
 
@@ -345,7 +350,7 @@ export async function readTreeFacts(
   const flags = await git(["ls-files", "-v", "-z"], wt.path);
   const indexEntries: PresentTreeFacts["indexEntries"] = flags.code !== 0
     ? { ok: false, error: flags.stderr.trim() || `git ls-files -v exited ${String(flags.code)}` }
-    : { ok: true, value: flags.stdout.split("\0").filter((e) => e.length > 2).map((e) => ({ tag: e[0]!, path: e.slice(2) })) };
+    : { ok: true, value: flags.stdout.split("\0").filter((e) => e.length > 2).map((e) => ({ tag: e.slice(0, 1), path: e.slice(2) })) };
 
   let gitDir: PresentTreeFacts["gitDir"];
   const gd = await git(["rev-parse", "--path-format=absolute", "--git-dir"], wt.path);

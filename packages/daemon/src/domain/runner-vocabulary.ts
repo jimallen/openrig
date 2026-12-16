@@ -109,8 +109,18 @@ export function normalizePiModelOverrides(value: unknown): PiModelOverrides | nu
   const input = value as Record<string, Record<string, { contextWindow: number }>>;
   const out: PiModelOverrides = {};
   for (const provider of Object.keys(input).sort()) {
+    const providerModels = input[provider];
+    if (providerModels === undefined) {
+      throw new Error(`Expected validated model overrides for provider "${provider}"`);
+    }
     const models: Record<string, { contextWindow: number }> = {};
-    for (const model of Object.keys(input[provider]!).sort()) models[model] = { contextWindow: input[provider]![model]!.contextWindow };
+    for (const model of Object.keys(providerModels).sort()) {
+      const entry = providerModels[model];
+      if (entry === undefined) {
+        throw new Error(`Expected validated model override for "${provider}.${model}"`);
+      }
+      models[model] = { contextWindow: entry.contextWindow };
+    }
     out[provider] = models;
   }
   return out;

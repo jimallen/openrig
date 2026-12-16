@@ -668,7 +668,12 @@ export class SliceDetailProjector {
           const at = promisedByKey.get(k);
           if (!at || at.length !== 1) continue;
           if (rowsByKey.get(k)?.length !== 1) continue;
-          if (delivered.items[at[0]!]!.verified !== "verified") continue;
+          const promisedIndex = at[0];
+          const deliveredItem = promisedIndex !== undefined ? delivered.items[promisedIndex] : undefined;
+          if (!deliveredItem) {
+            throw new Error(`Expected delivered proof item for promised index ${String(promisedIndex)}`);
+          }
+          if (deliveredItem.verified !== "verified") continue;
           item.done = true;
           item.doneVia = "qa-verdict";
         }
@@ -779,10 +784,9 @@ export class SliceDetailProjector {
     }
     const additionalMarkdown: ProofPacketRendered["additionalMarkdown"] = [];
     let primaryMarkdown: ProofPacketRendered["primaryMarkdown"] = null;
-    for (let i = 0; i < proofPacket.markdownFiles.length; i++) {
-      const rel = proofPacket.markdownFiles[i]!;
+    for (const rel of proofPacket.markdownFiles) {
       const content = this.readProofAsset(proofPacket, rel) ?? "";
-      if (i === 0) {
+      if (primaryMarkdown === null) {
         primaryMarkdown = { relPath: rel, content };
       } else {
         additionalMarkdown.push({ relPath: rel, content });

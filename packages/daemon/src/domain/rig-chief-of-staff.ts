@@ -74,8 +74,9 @@ export function rigChiefOfStaff(topology: RigTopologyFacts, rigId: RigId): RigCh
 
   let node: RigChiefOfStaffCandidateNode;
   let basis: "declared_role" | "agent_ref" | "delegates_to_root";
-  if (declared.length === 1) {
-    node = declared[0]!;
+  const declaredNode = declared[0];
+  if (declaredNode) {
+    node = declaredNode;
     basis = "declared_role";
   } else {
     const byAgent = rig.nodes
@@ -84,8 +85,9 @@ export function rigChiefOfStaff(topology: RigTopologyFacts, rigId: RigId): RigCh
     if (byAgent.length > 1) {
       return { ok: false, reason: `several_by_agent_ref: ${byAgent.map((n) => n.logicalId).join(", ")}` };
     }
-    if (byAgent.length === 1) {
-      node = byAgent[0]!;
+    const agentNode = byAgent[0];
+    if (agentNode) {
+      node = agentNode;
       basis = "agent_ref";
     } else {
       const delegatesOut: Set<NodeId> = new Set();
@@ -97,9 +99,10 @@ export function rigChiefOfStaff(topology: RigTopologyFacts, rigId: RigId): RigCh
       const roots = rig.nodes
         .filter((n) => delegatesOut.has(n.id) && !delegatesIn.has(n.id))
         .sort(compareByLogicalId);
-      if (roots.length === 0) return { ok: false, reason: "no_delegates_to_root" };
       if (roots.length > 1) return { ok: false, reason: `several_roots: ${roots.map((n) => n.logicalId).join(", ")}` };
-      node = roots[0]!;
+      const rootNode = roots[0];
+      if (!rootNode) return { ok: false, reason: "no_delegates_to_root" };
+      node = rootNode;
       basis = "delegates_to_root";
     }
   }

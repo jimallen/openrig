@@ -116,11 +116,11 @@ export function healthAuthority(files: HealthEvidenceFiles, workspace: string, c
   };
   const belongs = (level: AuthorityLevel, path: string): boolean => {
     const parts = relative(resolve(workspace), resolve(workspace, path)).split("/");
-    if (level === "project") return parts.length === 1 && ["SPEC.md", "project.yaml"].includes(parts[0]!);
+    if (level === "project") return parts.length === 1 && (parts[0] === "SPEC.md" || parts[0] === "project.yaml");
     if (!missionDir) return false;
     const workParts = relative(missionDir, resolve(workspace, path)).split("/");
-    if (level === "mission") return workParts.length === 1 && ["SPEC.md", "mission.yaml"].includes(workParts[0]!);
-    if (scope.type !== "slice" || workParts.length !== 3 || workParts[0] !== "slices" || !["SPEC.md", "slice.yaml"].includes(workParts[2]!)) return false;
+    if (level === "mission") return workParts.length === 1 && (workParts[0] === "SPEC.md" || workParts[0] === "mission.yaml");
+    if (scope.type !== "slice" || workParts.length !== 3 || workParts[0] !== "slices" || (workParts[2] !== "SPEC.md" && workParts[2] !== "slice.yaml")) return false;
     // Directory names are not slice IDs. The canonical sibling SPEC owns identity.
     const spec = readAuthorityFile(files, workspace, join(missionDir, ...workParts.slice(0, 2), "SPEC.md"));
     const frontmatter = spec.content?.match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/)?.[1];
