@@ -201,7 +201,7 @@ describe("ConfigStore — extended namespaces (User Settings v0)", () => {
       const origExit = process.exitCode;
       process.exitCode = undefined;
       console.error = (m?: unknown) => { errs.push(String(m)); };
-      console.log = () => {};
+      console.log = () => { /* noop */ };
       const readExitCode = (): string | number | null | undefined => process.exitCode;
       let exitAfter: string | number | null | undefined;
       try {

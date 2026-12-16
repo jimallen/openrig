@@ -23,7 +23,7 @@ it.each([true, false])("exposes the inspection reason in the CLI error (json=%s)
     const client = new DaemonClient(`http://localhost.:${String(address.port)}`, { homeAddresses: { tailnetAddress: null, recordedHost: "localhost.", port: address.port }, connectionOwnership: ownership });
     const program = new Command().option("--json").action(async () => { await client.post("/write", {}); });
     const out: string[] = [], err: string[] = [];
-    const rc = await runProgram(program, ["node", "rig", ...(json ? ["--json"] : [])], { out: (s) => out.push(s), err: (s) => err.push(s), exit: () => {} });
+    const rc = await runProgram(program, ["node", "rig", ...(json ? ["--json"] : [])], { out: (s) => out.push(s), err: (s) => err.push(s), exit: () => { /* noop */ } });
     expect(rc).toBe(1); expect(requests).toBe(0);
     if (json) {
       const parsed = JSON.parse(must(out[0], "json stdout")) as { error: { code: string; reason: string } };

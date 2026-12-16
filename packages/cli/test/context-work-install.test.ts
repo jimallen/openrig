@@ -543,7 +543,7 @@ ${worlds}`); };
     const command = makeCommand();
     const contextCmd = must(command.commands[0], "context command");
     const workInstall = must(contextCmd.commands.find((cmd) => cmd.name() === "work-install"), "work-install command");
-    workInstall.configureOutput({ writeErr: () => {} });
+    workInstall.configureOutput({ writeErr: () => { /* noop */ } });
     let rejected: unknown;
     try {
       await command.parseAsync([

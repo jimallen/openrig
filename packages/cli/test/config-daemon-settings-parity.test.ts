@@ -77,7 +77,7 @@ describe("rig config accepts exactly the daemon's settings keys (workspaces-egy6
   it("rig config --help names both keys", () => {
     const cmd = configCommand(join(dir, "config.json"));
     let help = "";
-    cmd.configureOutput({ writeOut: (t) => { help += t; }, writeErr: () => {} });
+    cmd.configureOutput({ writeOut: (t) => { help += t; }, writeErr: () => { /* noop */ } });
     cmd.outputHelp();
     expect(help).toContain("max_live_terminals");
     expect(help).toContain("usage_samples_days");

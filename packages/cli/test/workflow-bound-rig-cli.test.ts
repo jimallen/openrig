@@ -73,8 +73,8 @@ function makeDeps(opts?: { routes?: Record<string, StubResponse> }): {
 
 describe("FAC-1 C2: --rig on both instantiate verbs + bound-rig rendering", () => {
   beforeEach(() => {
-    vi.spyOn(console, "log").mockImplementation(() => {});
-    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
+    vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
     process.exitCode = undefined;
   });
 

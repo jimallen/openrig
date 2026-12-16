@@ -92,7 +92,7 @@ function makeLaunchdFixture(port: number) {
   );
   const origPlatform = Object.getOwnPropertyDescriptor(process, "platform");
   Object.defineProperty(process, "platform", { value: "darwin", configurable: true });
-  const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+  const errSpy = vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
   const writeDaemonState = (pid: number) => {
     writeFileSync(
       join(home, "daemon.json"),
@@ -391,7 +391,7 @@ describe("workspaces-3ctl — rig daemon start under load (launchd wait & startu
           return Promise.reject(Object.assign(new Error("connect ECONNREFUSED"), { code: "ECONNREFUSED" }));
         }
         // Started with ~1 s left before the 180 s ceiling: must be cut off at 180 s, not 184 s.
-        return new Promise(() => {});
+        return new Promise(() => { /* noop */ });
       },
     });
 

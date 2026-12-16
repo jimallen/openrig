@@ -72,7 +72,7 @@ it.each([false, true])("keeps bundle 503 history with and without guidance (guid
     }),
     clientFactory: () => asDaemonClient({ get: () => Promise.resolve({ status: 503, data: { error: "unavailable", ...(guided ? { what_to_do: "non-403 guidance" } : {}) } }) }),
   };
-  const error = vi.spyOn(console, "error").mockImplementation(() => {});
+  const error = vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
   const previousExit = process.exitCode; process.exitCode = undefined;
   try {
     const program = new Command(); program.addCommand(bundleCommand(deps));

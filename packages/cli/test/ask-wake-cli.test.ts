@@ -98,7 +98,7 @@ describe("rig ask --wake (L3 CLI)", () => {
   it("hwzc: keeps existing wake-resolution error for unguided 503", async () => {
     const runner: WakeRunner = vi.fn(() => Promise.resolve({ stdout: "", stderr: "", code: 0, timedOut: false }));
     const result = await captureLogs(() => makeCmd(seatDeps(runner, { error: "unavailable" }, 503).deps)
-      .parseAsync(["node", "rig", "ask", "my-rig", "question", "--wake", "dev-qa@my-rig", "--json"]).then(() => {}));
+      .parseAsync(["node", "rig", "ask", "my-rig", "question", "--wake", "dev-qa@my-rig", "--json"]).then(() => { /* noop */ }));
     expect(result.logs.join("\n")).toBe("Failed to resolve seat (HTTP 503). Check daemon status with: rig status");
     expect(result.exitCode).toBe(2);
     expect(runner).not.toHaveBeenCalled();

@@ -200,7 +200,7 @@ describe("default client endpoint selection", () => {
     fs.writeFileSync(path.join(home, "config.json"), JSON.stringify({ daemon: { host: "127.0.0.1", port: b } }));
     fs.writeFileSync(path.join(other, "config.json"), JSON.stringify({ daemon: { host: "127.0.0.1", port: a } }));
     vi.stubEnv("OPENRIG_SESSION_NAME", "author@fixture");
-    vi.spyOn(console, "log").mockImplementation(() => {});
+    vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
     const selected: string[] = [];
     for (const target of [home, other]) {
       vi.stubEnv("OPENRIG_HOME", target);

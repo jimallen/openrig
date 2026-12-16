@@ -170,7 +170,7 @@ describe("child-bound startup", () => {
     f.deps.fetch = async (url) => {
       await fetch(url);
       queueMicrotask(() => { f.fake.exitCode = 1; f.child.emit("exit", 1, null); });
-      return { ok: true, json: () => new Promise(() => {}) };
+      return { ok: true, json: () => new Promise(() => { /* noop */ }) };
     };
     await expect(startDaemon(opts, f.deps)).rejects.toThrow(/exited/);
     expect(f.files.has(STATE_FILE)).toBe(false);

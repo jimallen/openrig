@@ -175,7 +175,7 @@ describe("context non-refusal failures", () => {
       }),
       clientFactory: () => asDaemonClient({ get: () => Promise.resolve({ status: 503, data: guided ? { what_to_do: "not a refusal hint" } : { error: "unavailable" } }) }),
     };
-    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const error = vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
     const previousExit = process.exitCode; process.exitCode = undefined;
     try {
       const program = new Command(); program.addCommand(contextCommand(deps));

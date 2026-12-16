@@ -19,7 +19,7 @@ beforeEach(() => {
   home = mkdtempSync(join(tmpdir(), "daemon-start-port-"));
   vi.stubEnv("OPENRIG_HOME", home);
   errors = [];
-  vi.spyOn(console, "log").mockImplementation(() => {});
+  vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
   vi.spyOn(console, "error").mockImplementation((...args: unknown[]) => { errors.push(args.join(" ")); });
   vi.mocked(startDaemon).mockClear();
   preflightRun.mockClear();

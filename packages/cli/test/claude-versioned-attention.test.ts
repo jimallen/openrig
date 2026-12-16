@@ -119,7 +119,7 @@ it.each(["valid", "unknown path", "wrong token", "no token", "PID reused", "logi
       const response = await app.request(url, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer fixture" }, body: JSON.stringify(body) });
       return { status: response.status, data: (await response.json()) as unknown };
     } });
-    const output = vi.spyOn(console, "log").mockImplementation(() => {});
+    const output = vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
     const cli = new Command().exitOverride().addCommand(seatCommand({ lifecycleDeps, clientFactory }));
     await cli.parseAsync(["node", "rig", "seat", "clear-attention", name, "--json"]);
     expect(posted).toEqual([`/api/sessions/${encodeURIComponent(name)}/clear-attention`]);

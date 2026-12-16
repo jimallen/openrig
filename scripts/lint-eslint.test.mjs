@@ -935,7 +935,7 @@ test("oi4t.23.79+: no-empty-function is enabled at error on cohort files, off on
   const ruleName = "@typescript-eslint/no-empty-function";
   const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
   assert.ok(javascript.rules[ruleName] === undefined || OFF.has(severity(javascript.rules[ruleName])), `${ruleName} must stay off JavaScript`);
-  assert.ok(NO_EMPTY_FUNCTION_FILES.length >= 105);
+  assert.ok(NO_EMPTY_FUNCTION_FILES.length >= 135);
   const emptyCliC1S1Files = [
     "packages/cli/test/home-daemon-paths.test.ts",
     "packages/cli/test/ob79-refusal-document.test.ts",
@@ -1060,6 +1060,41 @@ test("oi4t.23.79+: no-empty-function is enabled at error on cohort files, off on
   ];
   for (const relPath of emptyCliC2S2Files) {
     assert.ok(NO_EMPTY_FUNCTION_FILES.includes(relPath), `workspaces-oi4t.23.198 file missing from NO_EMPTY_FUNCTION_FILES: ${relPath}`);
+  }
+  const emptyCliC2S3Files = [
+    "packages/cli/test/tui-command.test.ts",
+    "packages/cli/test/walk.test.ts",
+    "packages/cli/test/workflow-bound-rig-cli.test.ts",
+    "packages/cli/test/workflow-follow-refusal-hint.test.ts",
+    "packages/cli/test/workflow-follow.test.ts",
+    "packages/cli/test/workflow-render.test.ts",
+    "packages/cli/test/workflow-status.test.ts",
+    "packages/cli/test/workspaces-3ctl-start-under-load.test.ts",
+    "packages/cli/src/node-runtime-gate.ts",
+    "packages/cli/test/add.test.ts",
+    "packages/cli/test/agent-image.test.ts",
+    "packages/cli/test/ask-wake-cli.test.ts",
+    "packages/cli/test/browser-boundary-cli-render.test.ts",
+    "packages/cli/test/bundle-refusal-hint.test.ts",
+    "packages/cli/test/bundle.test.ts",
+    "packages/cli/test/claude-versioned-attention.test.ts",
+    "packages/cli/test/client-endpoint.test.ts",
+    "packages/cli/test/clkz-refusal-output.test.ts",
+    "packages/cli/test/config-daemon-settings-parity.test.ts",
+    "packages/cli/test/config-store-extended.test.ts",
+    "packages/cli/test/configuration-remaining-refusal.test.ts",
+    "packages/cli/test/context-refusal-hint.test.ts",
+    "packages/cli/test/context-work-install.test.ts",
+    "packages/cli/test/d3a7-daemon-status-schema.test.ts",
+    "packages/cli/test/daemon-start-identity.test.ts",
+    "packages/cli/test/daemon-start-port.test.ts",
+    "packages/cli/test/daemon-status-json.test.ts",
+    "packages/cli/test/daemon-status-three-state.test.ts",
+    "packages/cli/test/destroy-enumeration-failure.test.ts",
+    "packages/cli/test/destroy-tmux-removed.test.ts",
+  ];
+  for (const relPath of emptyCliC2S3Files) {
+    assert.ok(NO_EMPTY_FUNCTION_FILES.includes(relPath), `workspaces-oi4t.23.199 file missing from NO_EMPTY_FUNCTION_FILES: ${relPath}`);
   }
   for (const rel of NO_EMPTY_FUNCTION_FILES) {
     const cfg = await eslint.calculateConfigForFile(join(ROOT, rel));

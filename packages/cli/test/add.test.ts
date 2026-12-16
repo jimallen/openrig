@@ -202,7 +202,7 @@ describe("rig add", () => {
     const get = vi.fn(() => Promise.resolve({ status: 200, data: RIG_SUMMARIES }));
     const post = vi.fn(() => Promise.resolve({ status: 403, data: body }));
     const deps = { ...runningDeps(), clientFactory: () => asDaemonClient({ get, post }) };
-    const { logs, stdout, stderr, exitCode } = await captureLogs(() => makeCmd(deps).parseAsync(["node", "rig", "add", ALPHA_ID, "infra", fragmentPath, ...(json ? ["--json"] : [])]).then(() => {}));
+    const { logs, stdout, stderr, exitCode } = await captureLogs(() => makeCmd(deps).parseAsync(["node", "rig", "add", ALPHA_ID, "infra", fragmentPath, ...(json ? ["--json"] : [])]).then(() => { /* noop */ }));
     if (json) { expect(JSON.parse(stdout.join("\n"))).toMatchObject(body); expect(stderr).toContain(`what to do: ${body.what_to_do}`); }
     else expect(logs.join("\n")).toContain(body.what_to_do);
     expect(post).toHaveBeenCalledOnce();
