@@ -33,7 +33,7 @@ it.each(["rig", "prerequisites", "kernel", "terminal", "reread", "failure-reread
     } });
     const onWork = vi.fn();
     const controller = new StartupController({ client, home: "/private/instance", startDaemon: () => Promise.resolve(),
-      onWork, onNative: () => Promise.resolve(), onChange: () => {}, probe: () => Promise.resolve(JSON.stringify({ state: "up" })) });
+      onWork, onNative: () => Promise.resolve(), onChange: () => { /* noop */ }, probe: () => Promise.resolve(JSON.stringify({ state: "up" })) });
     await controller.open();
     if (boundary === "prerequisites" || boundary === "kernel" || boundary === "kernel-reread") {
       await controller.key("k");

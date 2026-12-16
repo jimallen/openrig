@@ -29,7 +29,7 @@ function fixture(baseUrl = "http://127.0.0.1:17433") {
   const startDaemon = vi.fn(() => { probeState = "up"; return Promise.resolve(); });
   const onWork = vi.fn();
   const onNative = vi.fn(() => Promise.resolve());
-  const controller = new StartupController({ client, home: "/private/instance", startDaemon, onWork, onNative, onChange: () => {},
+  const controller = new StartupController({ client, home: "/private/instance", startDaemon, onWork, onNative, onChange: () => { /* noop */ },
     probe: () => Promise.resolve(JSON.stringify(probeState === "down" ? { state: "down", discovery: { header: { lastActivityAt: null }, foundOnHost: [], whereWorkStopped: [] } } : { state: probeState })),
   });
   return { controller, client, seat, posts, startDaemon, onWork, onNative, response: (fn: typeof response) => { response = fn; }, down: () => { probeState = "down"; } };

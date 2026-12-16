@@ -41,7 +41,7 @@ function harness() {
   const live = createLiveRefresh({
     scopeKey: () => pageReadKey(view.get()),
     hydrate: (page, signal) => hydrateSnapshot(client.forPage(page, signal), new Map(), view.get().scopesMission, null, selectedRig(), view.get()),
-    onFrame: () => {}, now: () => Date.parse("2031-08-09T10:00:00.000Z"),
+    onFrame: () => { /* noop */ }, now: () => Date.parse("2031-08-09T10:00:00.000Z"),
   });
   snap = live.snapshot();
   /** What main.ts does around every command: the refresh it requests, then each frame's pending-address check (draw). */
