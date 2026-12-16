@@ -596,9 +596,10 @@ export function providerCommand(depsOverride?: StatusDeps): Command {
           return reason === "binary_not_found" || reason === "not_logged_in" || reason === "not_subscription_login";
         };
         const counted = answered.filter((a) => !notApplicable(a));
-        if (counted.length > 0 && counted.every((a) => a.answer.status === 409 && !isDaemonRefusal(a.answer))) {
+        const firstCounted = counted[0];
+        if (firstCounted && counted.every((a) => a.answer.status === 409 && !isDaemonRefusal(a.answer))) {
           // The switch is off: one line naming it (the first provider's message).
-          const p = counted[0]!.answer.data ?? {};
+          const p = firstCounted.answer.data ?? {};
           console.error(p.message ?? "Codex usage windows are off (provider.usage_windows)");
           process.exitCode = 1;
           return;

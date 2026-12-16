@@ -296,7 +296,9 @@ describe("workspaces-0xcq: the real rig doctor forwards the owner probe to its h
     }
     const empty = connections.filter((c) => (requestsOn.get(c) ?? 0) === 0);
     expect(empty, order.join(" | ")).toHaveLength(1);
-    const probeAt = order.indexOf(`connect ${String(connections.indexOf(empty[0]!) + 1)}`);
+    const [emptyConnection] = empty;
+    if (emptyConnection === undefined) throw new Error(`expected one empty probe connection: ${order.join(" | ")}`);
+    const probeAt = order.indexOf(`connect ${String(connections.indexOf(emptyConnection) + 1)}`);
     const hostAt = order.indexOf("POST /api/doctor/host");
     expect(hostAt, order.join(" | ")).toBeGreaterThan(probeAt);
   }, 60_000);

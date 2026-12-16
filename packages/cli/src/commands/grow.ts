@@ -265,9 +265,9 @@ Examples:
         console.log(JSON.stringify(outcome, null, 2));
       } else if (ok) {
         console.log(`Grew rig ${rigName ?? rigId}`);
-        if (nodes.length === 1) {
-          const node = nodes[0]!;
-          console.log(`  Seat: ${node.logicalId}${node.sessionName ? ` (${node.sessionName})` : ""}`);
+        const singleNode = nodes.length === 1 ? nodes[0] : undefined;
+        if (singleNode !== undefined) {
+          console.log(`  Seat: ${singleNode.logicalId}${singleNode.sessionName ? ` (${singleNode.sessionName})` : ""}`);
         } else {
           console.log("  Seats:");
           for (const node of nodes) {

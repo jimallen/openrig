@@ -109,7 +109,10 @@ export function parkedCommand(): Command {
         renderSeat(data.seat);
         return;
       }
-      const rig = data.rig!;
+      const rig = data.rig;
+      if (!rig) {
+        throw new Error("Parked diagnosis returned neither seat nor rig data");
+      }
       console.log(`rig: ${verdictWord(rig.parked)} — ${rig.reason}`);
       if (rig.scope) console.log(`scope: rig ${rig.scope.rig} (from ${rig.scope.resolvedFrom})`);
       for (const d of rig.seats) {

@@ -88,7 +88,8 @@ export async function inferRigFromFolder(client: Pick<DaemonClient, "get">, fold
     if (projectFolder !== null) known.push({ id: rig.id, name: rig.name, folder: projectFolder });
   }
   const candidates = known.filter((r) => here === r.folder || here.startsWith(r.folder + nodePath.sep));
-  if (candidates.length === 1) return { kind: "one", rig: candidates[0]! };
+  const [singleCandidate] = candidates;
+  if (candidates.length === 1 && singleCandidate) return { kind: "one", rig: singleCandidate };
   if (candidates.length === 0) return { kind: "none", folder: here, known };
   return { kind: "several", folder: here, candidates };
 }

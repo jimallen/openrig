@@ -71,10 +71,11 @@ OPENRIG_CLAUDE_DISABLE_ALTERNATE_SCREEN=0 — relaunch it to restore scrollback.
       opts.host = explicitHost ?? targetResolution.sugarHost ?? opts.host;
 
       // --grep takes precedence over --tail when both given
-      const useGrep = !!opts.grep;
+      const grepPattern = opts.grep;
+      const useGrep = Boolean(grepPattern);
       const tailLines = parseInt(opts.tail ?? "50", 10);
-      const apiPath = useGrep
-        ? `/api/transcripts/${encodeURIComponent(session)}/grep?pattern=${encodeURIComponent(opts.grep!)}`
+      const apiPath = grepPattern
+        ? `/api/transcripts/${encodeURIComponent(session)}/grep?pattern=${encodeURIComponent(grepPattern)}`
         : `/api/transcripts/${encodeURIComponent(session)}/tail?lines=${String(isNaN(tailLines) ? 50 : tailLines)}`;
 
       // --- Cross-host path (CLI-direct GET to the remote daemon's shipped

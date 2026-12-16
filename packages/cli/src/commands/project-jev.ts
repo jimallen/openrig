@@ -208,7 +208,9 @@ export function streamDecision(run: JevRun, prepared: Awaited<ReturnType<typeof 
     if (answer.status !== "answered") return { kind: "abstain", reason: answer.reason };
     const labels: Record<string, string | boolean | null> = {};
     for (const [field, target] of Object.entries({kind:"classificationType",area:"area",urgency:"classificationUrgency",maturity:"classificationMaturity",scope_ref:"scopeRef",destination:"classificationDestination",needs_human:"needsHuman"})) {
-      const value = answer.answers[field]!.choice;
+      const fieldAnswer = answer.answers[field];
+      if (!fieldAnswer) throw Error(`missing answer for ${field}`);
+      const value = fieldAnswer.choice;
       labels[target] = value === "__unknown__" ? null : field === "needs_human" ? value === "true" : value;
     }
     if (Object.values(labels).every(x => x === null)) return { kind: "abstain", reason: "all model answers unknown" };

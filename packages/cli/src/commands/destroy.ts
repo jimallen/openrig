@@ -339,8 +339,11 @@ export function destroyCommand(depsOverride?: DestroyCommandDeps): Command {
         process.exitCode = 1;
         return;
       }
-      const selectedScopes = [opts.state ? "state" : null, opts.all ? "all" : null].filter(Boolean) as DestroyScope[];
-      if (selectedScopes.length !== 1) {
+      const selectedScopes: DestroyScope[] = [];
+      if (opts.state) selectedScopes.push("state");
+      if (opts.all) selectedScopes.push("all");
+      const [selectedScope] = selectedScopes;
+      if (selectedScopes.length !== 1 || !selectedScope) {
         console.error("Specify exactly one destroy scope: --state or --all");
         process.exitCode = 1;
         return;
@@ -362,7 +365,7 @@ export function destroyCommand(depsOverride?: DestroyCommandDeps): Command {
       };
 
       const { runtimeConfig, warnings } = resolveRuntimeConfig(deps.configStore);
-      const plan = buildDestroyPlan(selectedScopes[0]!, Boolean(opts.backup), runtimeConfig, deps.destroyDeps);
+      const plan = buildDestroyPlan(selectedScope, Boolean(opts.backup), runtimeConfig, deps.destroyDeps);
       printPlan(plan.scope, plan.backup, runtimeConfig, plan.managedTmuxSessions, plan.managedHcSeats, [...warnings, ...plan.warnings]);
       plan.warnings = [...warnings, ...plan.warnings];
       const result = await executeDestroy(plan, deps.destroyDeps);

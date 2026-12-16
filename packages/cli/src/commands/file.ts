@@ -20,7 +20,13 @@ export interface FileCommandDeps extends PlanDeps {
 }
 
 function operandLabel(side: CopyPlan["src"]): string {
-  return side.kind === "remote" ? `${side.host!.id}:${side.path}` : side.path;
+  if (side.kind === "remote") {
+    if (!side.host) {
+      throw new Error(`Remote copy operand missing host metadata for path '${side.path}'`);
+    }
+    return `${side.host.id}:${side.path}`;
+  }
+  return side.path;
 }
 
 export function fileCommand(deps: FileCommandDeps = {}): Command {
