@@ -36,6 +36,7 @@ import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { must } from "./helpers/must.js";
 
 const T0 = Date.parse("2026-11-22T10:00:00.000Z");
 const iso = (minutes: number): string => new Date(T0 + minutes * 60_000).toISOString();
@@ -80,14 +81,14 @@ function world(seats: SeatSpec[], opts: { minutes?: number; prefixes?: string; o
 
   let clock = T0;
   // A hook carries the emitting occupant's generation (activity-relay.cjs); by default the seat's current one. `generation` overrides it (null = untagged).
-  const generationOf = (logicalId: string): string => sessions.currentOccupantTenure(mintNodeId(byLogical.get(logicalId)!.nodeId))!.generationUuid;
+  const generationOf = (logicalId: string): string => must(sessions.currentOccupantTenure(mintNodeId(must(byLogical.get(logicalId)).nodeId))).generationUuid;
   const record = (logicalId: string, hookEvent: string, subtype: string | null, minute: number, generation: string | null = generationOf(logicalId)) => {
-    const s = byLogical.get(logicalId)!;
+    const s = must(byLogical.get(logicalId));
     const result = store.recordHookEvent({ runtime: s.runtime, sessionName: s.sessionName, hookEvent, subtype, occurredAt: iso(minute), ...(generation ? { generation } : {}) });
     expect(result.ok, JSON.stringify(result)).toBe(true);
   };
   // The seat is relaunched: a new occupant tenure (a new generation); what the predecessor recorded stays in the node's history.
-  const relaunch = (logicalId: string) => { sessions.mintOccupantTenure(mintNodeId(byLogical.get(logicalId)!.nodeId), "fresh", null); };
+  const relaunch = (logicalId: string) => { sessions.mintOccupantTenure(mintNodeId(must(byLogical.get(logicalId)).nodeId), "fresh", null); };
   // The pane-motion observation `rig ps` also reads (SeatActivityService): a seat whose terminal is moving is working, whatever its last hook said.
   const motion: Set<string> = new Set();
   const seatActivity = {
@@ -142,7 +143,7 @@ function world(seats: SeatSpec[], opts: { minutes?: number; prefixes?: string; o
   });
   const rows = () => db.prepare("SELECT qitem_id, source_session, destination_session, state, body, tags FROM queue_items WHERE tags LIKE ? ORDER BY ts_created, qitem_id")
     .all(`%"${IDLE_SEAT_ALERT_TAG}"%`) as { qitem_id: string; source_session: string; destination_session: string; state: string; body: string; tags: string }[];
-  const seatsOf = () => rows().map((r) => /^Seat: (\S+)/m.exec(r.body)![1]);
+  const seatsOf = () => rows().map((r) => must(/^Seat: (\S+)/m.exec(r.body))[1]);
   const tickAt = async (minute: number) => { clock = T0 + minute * 60_000; await notifier.tick(); };
   return { db, queue, record, relaunch, motion, jobs, config, logs, notifier, rows, seatsOf, created, tickAt, slowTable, inventoryReads, setClock: (minute: number) => { clock = T0 + minute * 60_000; }, failCreate, byLogical };
 }
@@ -161,13 +162,13 @@ describe("the idle-seat alert, end to end", () => {
     expect(rest).toEqual([]);
     expect(row).toMatchObject({ source_session: IDLE_SEAT_NOTICE_SOURCE, destination_session: "exec-cos@openrig", state: "pending" });
     expect(w.created).toHaveLength(1);
-    expect(w.created[0]!.summary).toContain("build-impl4@openrig");
-    expect(w.created[0]!.summary).toContain("34 min");
-    expect(w.created[0]!.nudge).toBeUndefined(); // waking, by the create path's default: an idle seat is worth the CoS's attention
-    expect(row!.body).toContain(`Idle since: ${iso(3)}`);
-    expect(row!.body).toContain("34 min");
-    expect(row!.body).toContain("Background jobs: none running.");
-    expect(JSON.parse(row!.tags)).toEqual(expect.arrayContaining([IDLE_SEAT_ALERT_TAG, `idle-seat:build-impl4@openrig:${iso(3)}`, "rig:openrig"]));
+    expect(must(w.created[0]).summary).toContain("build-impl4@openrig");
+    expect(must(w.created[0]).summary).toContain("34 min");
+    expect(must(w.created[0]).nudge).toBeUndefined(); // waking, by the create path's default: an idle seat is worth the CoS's attention
+    expect(must(row).body).toContain(`Idle since: ${iso(3)}`);
+    expect(must(row).body).toContain("34 min");
+    expect(must(row).body).toContain("Background jobs: none running.");
+    expect(JSON.parse(must(row).tags)).toEqual(expect.arrayContaining([IDLE_SEAT_ALERT_TAG, `idle-seat:build-impl4@openrig:${iso(3)}`, "rig:openrig"]));
     for (const minute of [38, 60, 200]) await w.tickAt(minute);
     expect(w.rows()).toHaveLength(1); // once per spell, however many sweeps see it
   });
@@ -181,10 +182,10 @@ describe("the idle-seat alert, end to end", () => {
     await w.tickAt(40);
     const [row] = w.rows();
     expect(w.rows()).toHaveLength(1);
-    expect(row!.destination_session).toBe("exec-cos@openrig");
-    expect(row!.body).toContain(`Idle since: ${iso(5)}`);
+    expect(must(row).destination_session).toBe("exec-cos@openrig");
+    expect(must(row).body).toContain(`Idle since: ${iso(5)}`);
     // a Pi seat's tool commands were not measured: the row says so rather than claiming none
-    expect(row!.body).toContain("Background jobs: not observed for this seat");
+    expect(must(row).body).toContain("Background jobs: not observed for this seat");
   });
 
   it("a settled alert does not come back: the spell was reported, whatever happened to its row", async () => {
@@ -195,7 +196,7 @@ describe("the idle-seat alert, end to end", () => {
     w.db.prepare("UPDATE queue_items SET state = 'done' WHERE tags LIKE ?").run(`%"${IDLE_SEAT_ALERT_TAG}"%`);
     await w.tickAt(90);
     expect(w.rows()).toHaveLength(1);
-    expect(w.rows()[0]!.state).toBe("done");
+    expect(must(w.rows()[0]).state).toBe("done");
   });
 
   it("the seat's next idle spell is a new alert, beside the first", async () => {
@@ -208,7 +209,7 @@ describe("the idle-seat alert, end to end", () => {
     expect(w.rows()).toHaveLength(1); // idle only 10 min into its second spell
     await w.tickAt(75);
     expect(w.rows()).toHaveLength(2);
-    expect(w.rows().map((r) => /Idle since: (\S+)/.exec(r.body)![1])).toEqual([iso(0), iso(50)]);
+    expect(w.rows().map((r) => must(/Idle since: (\S+)/.exec(r.body))[1])).toEqual([iso(0), iso(50)]);
   });
 
   it("a builder waiting on its own background job is not alerted although its Stop hook is hours old; another with none is", async () => {
@@ -285,7 +286,7 @@ describe("the idle-seat alert, end to end", () => {
     w.record("build.impl4", "Stop", null, 90);
     await w.tickAt(120);
     expect(w.rows()).toHaveLength(1);
-    expect(w.rows()[0]!.body).toContain(`Idle since: ${iso(90)}`);
+    expect(must(w.rows()[0]).body).toContain(`Idle since: ${iso(90)}`);
   });
 
   it("watches the seats the settings name, reads them fresh each pass, and is off at 0 minutes", async () => {
@@ -421,7 +422,7 @@ describe("the idle-seat alert, end to end", () => {
     });
     w.record("build.impl4", "Stop", null, 0);
     await w.tickAt(30);
-    expect(seen).toEqual([["build-impl4@openrig", w.byLogical.get("build.impl4")!.nodeId]]);
+    expect(seen).toEqual([["build-impl4@openrig", must(w.byLogical.get("build.impl4")).nodeId]]);
     expect(w.rows()).toEqual([]);
   });
 });

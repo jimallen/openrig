@@ -65,6 +65,7 @@ import { SqliteWorkflowInstances } from "../src/adapters/sqlite-workflow-instanc
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { SqliteWorkflowStepTrails } from "../src/adapters/sqlite-workflow-step-trails.js";
 import { testHostRegistryPath } from "./helpers/host-environment.js";
+import { must } from "./helpers/must.js";
 
 const NOT_JSON = "{not json";
 
@@ -294,7 +295,7 @@ describe("OF-143: the stuck-exception ensurer does not open a second item beside
     const specPath = join(tmp, "spec.yaml");
     writeFileSync(specPath, SPEC);
     const inst = await runtime.instantiate({ specPath, rootObjective: "stuck walk", createdBySession: "ops@rig" });
-    const packetId = inst.instance.currentFrontier[0]!;
+    const packetId = must(inst.instance.currentFrontier[0]);
     db.prepare("UPDATE queue_items SET ts_created = ? WHERE qitem_id = ?")
       .run(new Date(Date.now() - (WORKFLOW_STEP_STUCK_THRESHOLD_SECONDS + 3600) * 1000).toISOString(), packetId);
     const lines: string[] = [];
@@ -308,7 +309,7 @@ describe("OF-143: the stuck-exception ensurer does not open a second item beside
     const first = await sweep();
     expect(first.exceptionItemsCreated, "control: the first sweep opens the one item").toBe(1);
     const [item] = exceptionRows();
-    db.prepare("UPDATE queue_items SET tags = ? WHERE qitem_id = ?").run(item!.tags.slice(0, -1), item!.qitem_id);
+    db.prepare("UPDATE queue_items SET tags = ? WHERE qitem_id = ?").run(must(item).tags.slice(0, -1), must(item).qitem_id);
 
     lines.length = 0;
     const second = await sweep();
@@ -317,8 +318,8 @@ describe("OF-143: the stuck-exception ensurer does not open a second item beside
     // that line is the observable of "the damaged item was read as absent and a second one was attempted".
     expect(lines.filter((line) => line.includes("exception-item ensure failed")), lines.join("\n")).toEqual([]);
     expect(second.exceptionItemsCreated, "a damaged item is not an absent one").toBe(0);
-    expect(ensureLines.filter((line) => line.includes(item!.qitem_id) && line.includes("not readable JSON")), "the damaged item is named").toHaveLength(1);
-    expect(exceptionRows().map((row) => row.qitem_id)).toEqual([item!.qitem_id]);
+    expect(ensureLines.filter((line) => line.includes(must(item).qitem_id) && line.includes("not readable JSON")), "the damaged item is named").toHaveLength(1);
+    expect(exceptionRows().map((row) => row.qitem_id)).toEqual([must(item).qitem_id]);
   });
 });
 
@@ -441,30 +442,30 @@ describe("OF-147: a usage-limit blocker whose tags are overwritten is still the 
     await tick(["dev-a@r"]);
     const [blocker] = ladderBlockers();
     expect(blocker, "the first tick opened the shared blocker").toBeDefined();
-    db.prepare("UPDATE queue_items SET tags = ? WHERE qitem_id = ?").run(NOT_JSON, blocker!.qitem_id);
+    db.prepare("UPDATE queue_items SET tags = ? WHERE qitem_id = ?").run(NOT_JSON, must(blocker).qitem_id);
     const late = await limited("dev-c@r");
     lines.length = 0;
 
     const result = await tick(["dev-a@r", "dev-c@r"]);
 
     expect(result.outcome, lines.join("\n")).not.toBe("failed");
-    expect(ladderBlockers().map((row) => row.qitem_id), "no second blocker beside the unreadable one").toEqual([blocker!.qitem_id]);
-    expect(repo.getById(late.qitemId)!.state, "the seat is not parked on a guess").toBe("pending");
-    expect(lines.some((line) => line.includes(`usage-limit blocker ${blocker!.qitem_id}`) && line.includes("tags that is not readable JSON"))).toBe(true);
+    expect(ladderBlockers().map((row) => row.qitem_id), "no second blocker beside the unreadable one").toEqual([must(blocker).qitem_id]);
+    expect(must(repo.getById(late.qitemId)).state, "the seat is not parked on a guess").toBe("pending");
+    expect(lines.some((line) => line.includes(`usage-limit blocker ${must(blocker).qitem_id}`) && line.includes("tags that is not readable JSON"))).toBe(true);
   });
 
   it("tags overwritten with a READABLE list that names no pool: still the pool's one blocker; the late seat parks on it", async () => {
     await limited("dev-a@r");
     await tick(["dev-a@r"]);
     const [blocker] = ladderBlockers();
-    db.prepare("UPDATE queue_items SET tags = '[]' WHERE qitem_id = ?").run(blocker!.qitem_id);
+    db.prepare("UPDATE queue_items SET tags = '[]' WHERE qitem_id = ?").run(must(blocker).qitem_id);
     const late = await limited("dev-c@r");
 
     const result = await tick(["dev-a@r", "dev-c@r"]);
 
     expect(result.outcome, lines.join("\n")).not.toBe("failed");
-    expect(ladderBlockers().map((row) => row.qitem_id), "no second blocker beside the overwritten one").toEqual([blocker!.qitem_id]);
-    expect(repo.getById(late.qitemId)).toMatchObject({ state: "blocked", blockedOn: blocker!.qitem_id });
+    expect(ladderBlockers().map((row) => row.qitem_id), "no second blocker beside the overwritten one").toEqual([must(blocker).qitem_id]);
+    expect(repo.getById(late.qitemId)).toMatchObject({ state: "blocked", blockedOn: must(blocker).qitem_id });
   });
 
   // workspaces-39r49 L605 (M12): pin the persisted usage-limit-pool: tag prefix so blockers stay discoverable across builds.
@@ -473,7 +474,7 @@ describe("OF-147: a usage-limit blocker whose tags are overwritten is still the 
     await tick(["dev-a@r"]);
     const [blocker] = ladderBlockers();
     expect(blocker).toBeDefined();
-    const row = repo.getById(mintQitemId(blocker!.qitem_id));
+    const row = repo.getById(mintQitemId(must(blocker).qitem_id));
     expect(row?.tags).toContain(USAGE_LIMIT_BLOCKER_TAG);
     expect(row?.tags?.some((tag) => tag.startsWith("usage-limit-pool:"))).toBe(true);
   });
@@ -492,7 +493,7 @@ describe("OF-147: a usage-limit blocker whose tags are overwritten is still the 
 
     expect(result.outcome, lines.join("\n")).not.toBe("failed");
     expect(ladderBlockers().filter((row) => row.qitem_id !== "other-pool-blocker"), "this pool opened its own blocker").toHaveLength(1);
-    expect(repo.getById(baton.qitemId)!.state).toBe("blocked");
+    expect(must(repo.getById(baton.qitemId)).state).toBe("blocked");
   });
 
   it("a damaged row with the same words but not written by the ladder is not its blocker", async () => {
@@ -505,7 +506,7 @@ describe("OF-147: a usage-limit blocker whose tags are overwritten is still the 
 
     await tick(["dev-a@r"]);
 
-    expect(repo.getById(baton.qitemId)!.state).toBe("blocked");
+    expect(must(repo.getById(baton.qitemId)).state).toBe("blocked");
     expect(db.prepare("SELECT COUNT(*) AS n FROM queue_items WHERE source_session = 'wake-ladder@system' AND body LIKE 'Provider usage limit for claude:local; %'").get()).toEqual({ n: 1 });
   });
 });
@@ -547,9 +548,9 @@ describe("OF-146: a damaged saved column is marked in the daemon's displays, not
       const items = band();
       const row = items.find((item) => item.workflow?.instanceId === "inst-damaged");
       expect(row, JSON.stringify(items)).toBeDefined();
-      expect(row!.derived?.kind).toBe("anomaly");
-      expect(row!.derived?.evidence).toContain("current_frontier_json");
-      expect(row!.derived?.evidence).toContain("inst-damaged");
+      expect(must(row).derived?.kind).toBe("anomaly");
+      expect(must(row).derived?.evidence).toContain("current_frontier_json");
+      expect(must(row).derived?.evidence).toContain("inst-damaged");
     });
 
     it("control: a readable healthy instance adds no row", () => {
@@ -617,7 +618,7 @@ describe("OF-146: a damaged saved column is marked in the daemon's displays, not
       instance("inst-9", '{not json "q-9"');
       const indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot: dir, additionalSliceRoots: [], dogfoodEvidenceRoot: null });
 
-      const payload = new SliceDetailProjector({ reviewFiles: nodeReviewFiles, rigs: new SqliteSliceDetailRigs(db), items: sqliteQueuePorts(db).items, transitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), workflowStepTrails: new SqliteWorkflowStepTrails(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer }).project(indexer.get("alpha")!);
+      const payload = new SliceDetailProjector({ reviewFiles: nodeReviewFiles, rigs: new SqliteSliceDetailRigs(db), items: sqliteQueuePorts(db).items, transitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), workflowStepTrails: new SqliteWorkflowStepTrails(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer }).project(must(indexer.get("alpha")));
 
       expect(payload.workflowBinding).toMatchObject({ instanceId: "inst-9", currentFrontier: [], unreadable: ["current_frontier_json"] });
     });

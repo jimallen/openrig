@@ -10,6 +10,7 @@
 
 import { describe, it, expect } from "vitest";
 import { RigSpecSchema } from "../src/domain/rigspec-schema.js";
+import { must } from "./helpers/must.js";
 
 const baseRig = {
   version: "0.2",
@@ -48,7 +49,7 @@ describe("RigSpec validation — session_source: mode: agent_image (PL-016 Item 
       pods: [{
         ...baseRig.pods[0],
         members: [{
-          ...baseRig.pods[0]!.members[0]!,
+          ...must(must(baseRig.pods[0]).members[0]),
           session_source: { mode: "agent_image", ref: { kind: "image_name" } },
         }],
       }],
@@ -64,7 +65,7 @@ describe("RigSpec validation — session_source: mode: agent_image (PL-016 Item 
       pods: [{
         ...baseRig.pods[0],
         members: [{
-          ...baseRig.pods[0]!.members[0]!,
+          ...must(must(baseRig.pods[0]).members[0]),
           session_source: { mode: "agent_image", ref: { kind: "image_id", value: "x" } },
         }],
       }],
@@ -80,7 +81,7 @@ describe("RigSpec validation — session_source: mode: agent_image (PL-016 Item 
       pods: [{
         ...baseRig.pods[0],
         members: [{
-          ...baseRig.pods[0]!.members[0]!,
+          ...must(must(baseRig.pods[0]).members[0]),
           runtime: "terminal",
         }],
       }],
@@ -92,7 +93,7 @@ describe("RigSpec validation — session_source: mode: agent_image (PL-016 Item 
 
   it("normalize round-trips the typed shape", () => {
     const normalized = RigSpecSchema.normalize(baseRig);
-    const member = normalized.pods[0]!.members[0]!;
+    const member = must(must(normalized.pods[0]).members[0]);
     expect(member.sessionSource).toEqual({
       mode: "agent_image",
       ref: {
@@ -108,7 +109,7 @@ describe("RigSpec validation — session_source: mode: agent_image (PL-016 Item 
       pods: [{
         ...baseRig.pods[0],
         members: [{
-          ...baseRig.pods[0]!.members[0]!,
+          ...must(must(baseRig.pods[0]).members[0]),
           session_source: {
             mode: "agent_image",
             ref: { kind: "image_name", value: "p", version: 2 },
@@ -117,7 +118,7 @@ describe("RigSpec validation — session_source: mode: agent_image (PL-016 Item 
       }],
     };
     const normalized = RigSpecSchema.normalize(withVersion);
-    const member = normalized.pods[0]!.members[0]!;
+    const member = must(must(normalized.pods[0]).members[0]);
     expect(member.sessionSource).toMatchObject({
       mode: "agent_image",
       ref: { kind: "image_name", value: "p", version: "2" },
@@ -130,7 +131,7 @@ describe("RigSpec validation — session_source: mode: agent_image (PL-016 Item 
       pods: [{
         ...baseRig.pods[0],
         members: [{
-          ...baseRig.pods[0]!.members[0]!,
+          ...must(must(baseRig.pods[0]).members[0]),
           session_source: { mode: "fork", ref: { kind: "native_id", value: "abc" } },
         }],
       }],

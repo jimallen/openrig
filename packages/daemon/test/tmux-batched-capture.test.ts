@@ -17,6 +17,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 type Panes = Record<string, string>;
 /** Runs a tmux argv against `panes` the way tmux does: `;` separates commands, and the first failing one ends it. */
 function runTmux(argv: string[], panes: Panes, vanished: Set<string> = new Set(), maxBuffer = Infinity): string {
@@ -24,11 +25,11 @@ function runTmux(argv: string[], panes: Panes, vanished: Set<string> = new Set()
   const cmds: string[][] = [[]];
   for (const a of argv.slice(1)) {
     if (a === ";") cmds.push([]);
-    else cmds[cmds.length - 1]!.push(a);
+    else must(cmds[cmds.length - 1]).push(a);
   }
   let out = "";
   for (const c of cmds) {
-    const target = c[c.indexOf("-t") + 1]!;
+    const target = must(c[c.indexOf("-t") + 1]);
     const name = /^=(.*):$/.exec(target)?.[1];
     if (name === undefined) throw new Error(`expected an exact =name: target, got ${target}`);
     if (!(name in panes) || vanished.has(name)) throw Object.assign(new Error(`can't find session: ${name}`), { stdout: out });
@@ -45,7 +46,7 @@ function runTmux(argv: string[], panes: Panes, vanished: Set<string> = new Set()
 /** The shell-string mode: split the legacy command back into argv (single quotes, `\;` separators). */
 function shellToArgv(cmd: string): string[] {
   const argv: string[] = [];
-  for (const m of cmd.matchAll(/'((?:[^']|'"'"')*)'|(\\;)|(\S+)/g)) argv.push(m[1] !== undefined ? m[1].replace(/'"'"'/g, "'") : m[2] ? ";" : m[3]!);
+  for (const m of cmd.matchAll(/'((?:[^']|'"'"')*)'|(\\;)|(\S+)/g)) argv.push(m[1] !== undefined ? m[1].replace(/'"'"'/g, "'") : m[2] ? ";" : must(m[3]));
   return argv;
 }
 /** A pane's text as capture-pane prints it: newline-terminated lines. */
@@ -72,7 +73,7 @@ describe("TmuxAdapter.capturePanesContent (#308)", () => {
       const got = await a.capturePanesContent(["a@r", "gone@r", "b.x@r", "o'q@r"], 20);
       // The missing seat fails the first chain; the listing beside it drops the seat for the one retry.
       expect(calls.map((c) => c[1])).toEqual(["list-sessions", "display-message", "display-message"]);
-      expect(Object.fromEntries([...got!].map(([k, v]) => [k, v.text]))).toEqual({ "gone@r": null, "a@r": pane("a"), "b.x@r": pane("b.x"), "o'q@r": pane("o'q") });
+      expect(Object.fromEntries([...must(got)].map(([k, v]) => [k, v.text]))).toEqual({ "gone@r": null, "a@r": pane("a"), "b.x@r": pane("b.x"), "o'q@r": pane("o'q") });
     });
 
     it(`${mode}: 50 distinct live sessions = 1 listing + 3 chained calls of at most 24`, async () => {
@@ -81,14 +82,14 @@ describe("TmuxAdapter.capturePanesContent (#308)", () => {
       const got = await a.capturePanesContent(Object.keys(panes), 20);
       expect(calls).toHaveLength(1 + 3);
       for (const c of calls.slice(1)) expect(c.filter((x) => x === "capture-pane").length).toBeLessThanOrEqual(24);
-      for (let i = 0; i < 50; i++) expect(got!.get(`s${String(i)}@r`)?.text).toBe(pane(`s${String(i)}`));
+      for (let i = 0; i < 50; i++) expect(must(got).get(`s${String(i)}@r`)?.text).toBe(pane(`s${String(i)}`));
     });
 
     it(`${mode}: a session that vanished after the listing is isolated by halving; only it is left out`, async () => {
       const panes = Object.fromEntries(Array.from({ length: 50 }, (_, i) => [`s${String(i)}@r`, pane(`s${String(i)}`)]));
       const { a, calls } = adapter(panes, { vanished: new Set(["s30@r"]) });
       const got = await a.capturePanesContent(Object.keys(panes), 20);
-      for (let i = 0; i < 50; i++) expect(got!.has(`s${String(i)}@r`), `s${String(i)}`).toBe(i !== 30);
+      for (let i = 0; i < 50; i++) expect(must(got).has(`s${String(i)}@r`), `s${String(i)}`).toBe(i !== 30);
       expect(calls.length).toBeLessThan(1 + 3 + 24);
     });
 
@@ -104,16 +105,16 @@ describe("TmuxAdapter.capturePanesContent (#308)", () => {
         return out;
       });
       const got = await a.capturePanesContent(Object.keys(panes), 20, now);
-      expect(got!.get("s0@r")!.capturedAt.getTime()).toBe(1_000_100);
-      expect(got!.get("s23@r")!.capturedAt.getTime()).toBe(1_000_100);
-      expect(got!.get("s24@r")!.capturedAt.getTime()).toBe(1_006_100);
+      expect(must(must(got).get("s0@r")).capturedAt.getTime()).toBe(1_000_100);
+      expect(must(must(got).get("s23@r")).capturedAt.getTime()).toBe(1_000_100);
+      expect(must(must(got).get("s24@r")).capturedAt.getTime()).toBe(1_006_100);
     });
 
     it(`${mode}: a chunk whose output overflows the exec buffer is split until it fits`, async () => {
       const panes = Object.fromEntries(Array.from({ length: 24 }, (_, i) => [`w${String(i)}@r`, `w${String(i)}:` + "x".repeat(40_000) + "\n"]));
       const { a, calls } = adapter(panes, { maxBuffer: 300_000 });
       const got = await a.capturePanesContent(Object.keys(panes), 20);
-      for (const n of Object.keys(panes)) expect(got!.get(n)?.text).toBe(panes[n]);
+      for (const n of Object.keys(panes)) expect(must(got).get(n)?.text).toBe(panes[n]);
       expect(calls).toHaveLength(1 + 1 + 2 + 4);
     });
 
@@ -129,7 +130,7 @@ describe("TmuxAdapter.capturePanesContent (#308)", () => {
       const got = await a.capturePanesContent(["a@r", "b@r"], 20);
       expect(peak).toBe(2);
       expect(calls.map((c) => c[1])).toEqual(["list-sessions", "display-message"]);
-      expect(got!.get("b@r")?.text).toBe(pane("b"));
+      expect(must(got).get("b@r")?.text).toBe(pane("b"));
     });
 
     it(`${mode}: a server gone after the listing fails the chunk at once: no halving, every target null`, async () => {
@@ -145,7 +146,7 @@ describe("TmuxAdapter.capturePanesContent (#308)", () => {
       });
       const got = await a.capturePanesContent(Object.keys(panes), 20);
       expect(calls.map((c) => c[1])).toEqual(["list-sessions"]);
-      for (const n of Object.keys(panes)) expect(got!.get(n)?.text).toBeNull();
+      for (const n of Object.keys(panes)) expect(must(got).get(n)?.text).toBeNull();
     });
 
     it(`${mode}: a session that vanished after the listing is isolated by halving both halves at once`, async () => {
@@ -159,7 +160,7 @@ describe("TmuxAdapter.capturePanesContent (#308)", () => {
         try { return await run(argv, legacy); } finally { inFlight--; }
       });
       const got = await a.capturePanesContent(Object.keys(panes), 20);
-      for (const n of Object.keys(panes)) expect(got!.has(n), n).toBe(n !== "s3@r");
+      for (const n of Object.keys(panes)) expect(must(got).has(n), n).toBe(n !== "s3@r");
       expect(peak).toBeGreaterThanOrEqual(2);
     });
 
@@ -167,8 +168,8 @@ describe("TmuxAdapter.capturePanesContent (#308)", () => {
       expect(await adapter({ "a@r": pane("a") }, { noServer: true }).a.capturePanesContent(["a@r"], 20)).toBeNull();
       const spoof = "__openrig_capture_00000000000000000000000000000000_1__\n";
       const got = await adapter({ "a@r": `x\n${spoof}y\n`, "b@r": pane("b") }).a.capturePanesContent(["a@r", "b@r"], 20);
-      expect(got!.get("a@r")?.text).toBe(`x\n${spoof}y\n`);
-      expect(got!.get("b@r")?.text).toBe(pane("b"));
+      expect(must(got).get("a@r")?.text).toBe(`x\n${spoof}y\n`);
+      expect(must(got).get("b@r")?.text).toBe(pane("b"));
     });
   }
 });

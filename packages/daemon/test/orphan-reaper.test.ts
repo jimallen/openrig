@@ -22,12 +22,13 @@ import { spawnScenarioDaemon } from "./helpers/scenario-daemon.js";
 import { runScenarioFile, ScenarioTeardownError } from "./helpers/scenario-pipeline.js";
 import { prepareTrustedHermeticEnv } from "./helpers/trusted-scaffold.js";
 import { MAX_LOAD_SCALE, waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
+import { must } from "./helpers/must.js";
 
 let hasTmux = false;
 try { execFileSync("tmux", ["-V"], { stdio: "ignore" }); hasTmux = true; } catch { /* optional dependency */ }
 
 const cleanups: (() => void)[] = [];
-afterEach(() => { while (cleanups.length) { try { cleanups.pop()!(); } catch { /* best effort */ } } });
+afterEach(() => { while (cleanups.length) { try { must(cleanups.pop())(); } catch { /* best effort */ } } });
 
 it("keeps a signalled lsof's null status in its listener diagnostic", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "lsof-signal-"));
@@ -47,7 +48,7 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 function longSleeper(extraEnv: Record<string, string> = {}): number {
   const child = spawn("/bin/sh", ["-c", "sleep 600"], { detached: true, stdio: "ignore", env: { ...process.env, ...extraEnv } });
   child.unref();
-  const pid = child.pid!;
+  const pid = must(child.pid);
   cleanups.push(() => { try { process.kill(-pid, "SIGKILL"); } catch { /* gone */ } });
   return pid;
 }
@@ -382,7 +383,7 @@ describe.skipIf(!hasTmux)("a bare hermetic scaffold arms its own watchdog (OF-17
       child.stdout.on("data", (chunk: Buffer) => {
         out += chunk.toString();
         const m = /READY (\S+) (\d+) (\d+)/.exec(out);
-        if (m) resolve([m[1]!, Number(m[2]), Number(m[3])]);
+        if (m) resolve([must(m[1]), Number(m[2]), Number(m[3])]);
       });
       child.once("exit", (code) => { reject(new Error(`fixture exited ${fixtureNumberText(code)} before READY`)); });
     });
@@ -525,7 +526,7 @@ ${mode.respawnOnStop ? `if (a === "daemon" && b === "stop") {
       child.stdout.on("data", (chunk: Buffer) => {
         out += chunk.toString();
         const m = /READY (\S+) (\S+) (\d+)/.exec(out);
-        if (m) { root = m[1]!; hcRoot = m[2]!; hcPid = Number(m[3]); resolve(); }
+        if (m) { root = must(m[1]); hcRoot = must(m[2]); hcPid = Number(m[3]); resolve(); }
       });
       child.once("exit", (code) => { reject(new Error(`fixture exited ${fixtureNumberText(code)} before READY`)); });
     });
@@ -720,7 +721,7 @@ esac
     const listener = spawn(process.execPath, ["-e", "const s = require('net').createServer().listen(0, '127.0.0.1', () => console.log(s.address().port)); setInterval(() => {}, 1000)"],
       { detached: true, stdio: ["ignore", "pipe", "ignore"] });
     listener.unref();
-    killGroup(listener.pid!);
+    killGroup(must(listener.pid));
     const port = await new Promise<number>((resolve) => listener.stdout.once("data", (d: Buffer) => { resolve(Number(d.toString().trim())); }));
     const scaffold = prepareHermeticEnv();
     cleanups.push(() => { scaffold.cleanup(); });
@@ -729,7 +730,7 @@ esac
     await expect(started).rejects.toThrow(/already has a listener/);
     if (fs.existsSync(pidFile)) killGroup(Number(fs.readFileSync(pidFile, "utf8")));
     expect(fs.existsSync(pidFile), "rig daemon start was never run").toBe(false);
-    expect(processAlive(listener.pid!), "the listener that was there first is untouched").toBe(true);
+    expect(processAlive(must(listener.pid)), "the listener that was there first is untouched").toBe(true);
     expect(watchdogsFor(scaffold.tmuxSocketPath, "scenario-daemon"), "nothing was started, so no watchdog stays").toEqual([]);
   }, 60_000 * MAX_LOAD_SCALE);
 
@@ -806,7 +807,7 @@ const nap = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 function plainSleeper(env: Record<string, string> = {}): number {
   const child = spawn("sleep", ["600"], { detached: true, stdio: "ignore", env: { ...process.env, ...env } });
   child.unref();
-  const pid = child.pid!;
+  const pid = must(child.pid);
   cleanups.push(() => { try { process.kill(pid, "SIGKILL"); } catch { /* gone */ } });
   return pid;
 }
@@ -856,7 +857,7 @@ describe.skipIf(!hasProcFs())("OF-274: the watchdog's bound", () => {
     while (Date.now() % 1000 > 150) await nap(20);   // start everything inside one second, so only the ancestor rule can protect the parent
     const entry = fixtureEntry(), env = asEnv(entry);
     const parent = spawn("/bin/sh", ["-c", "sleep 600 & echo $!; wait $!; while :; do sleep 1; done"], { detached: true, stdio: ["ignore", "pipe", "ignore"], env: { ...process.env, ...env } });
-    cleanups.push(() => { try { process.kill(-parent.pid!, "SIGKILL"); } catch { /* gone */ } });
+    cleanups.push(() => { try { process.kill(-must(parent.pid), "SIGKILL"); } catch { /* gone */ } });
     const owner = await new Promise<number>((resolve) => parent.stdout.once("data", (d: Buffer) => { resolve(Number(d.toString().trim())); }));
     const sibling = plainSleeper(env);
     const reaper = reapWhenOwnerDies({ ownerPid: owner, environ: [entry], startSource: "ps" });
@@ -864,7 +865,7 @@ describe.skipIf(!hasProcFs())("OF-274: the watchdog's bound", () => {
     process.kill(owner, "SIGKILL");
     expect(await waitGone(sibling, waitBound(30_000).ms), "positive control: a same-second carrier that is no ancestor is stopped").toBe(true);
     expect(await watchdogEnded(reaper.pid)).toBe(true);
-    expect(processAlive(parent.pid!), "the owner's parent, which carries the entry, is an ancestor and is never signalled").toBe(true);
+    expect(processAlive(must(parent.pid)), "the owner's parent, which carries the entry, is an ancestor and is never signalled").toBe(true);
   }, 90_000 * MAX_LOAD_SCALE);
 
   // NON-BITING guard check (OF-274 review N4): inside a container the kernel ignores signals sent to the namespace's init, so this row stays green even with every pid-1 guard removed
@@ -932,15 +933,15 @@ describe.skipIf(!hasProcFs())("OF-274: the watchdog's bound", () => {
     while (Date.now() % 1000 > 150) await nap(20);
     const entry = fixtureEntry(), env = asEnv(entry);
     const armer = spawn("/bin/sh", ["-c", "while :; do sleep 1; done"], { detached: true, stdio: "ignore", env: { ...process.env, ...env } });
-    cleanups.push(() => { try { process.kill(-armer.pid!, "SIGKILL"); } catch { /* gone */ } });
+    cleanups.push(() => { try { process.kill(-must(armer.pid), "SIGKILL"); } catch { /* gone */ } });
     const owner = plainSleeper();   // a stranger: neither the armer nor its descendant
     const sibling = plainSleeper(env);
-    const reaper = reapWhenOwnerDies({ ownerPid: owner, armerPid: armer.pid!, environ: [entry], startSource: "ps" });
+    const reaper = reapWhenOwnerDies({ ownerPid: owner, armerPid: must(armer.pid), environ: [entry], startSource: "ps" });
     cleanups.push(() => { reaper.disarm(); });
     process.kill(owner, "SIGKILL");
     expect(await waitGone(sibling, waitBound(30_000).ms), "positive control: a same-second carrier that is no ancestor is stopped").toBe(true);
     expect(await watchdogEnded(reaper.pid)).toBe(true);
-    expect(processAlive(armer.pid!), "the arming process, which carries the entry, is protected by its own chain").toBe(true);
+    expect(processAlive(must(armer.pid)), "the arming process, which carries the entry, is protected by its own chain").toBe(true);
   }, 90_000 * MAX_LOAD_SCALE);
 
   describe("a failed parent read while building an ancestor chain refuses to arm (the macOS ps path, run on Linux through the ps seam)", () => {
@@ -1005,7 +1006,7 @@ describe.skipIf(!hasProcFs())("OF-274: the watchdog's bound", () => {
     const owner = plainSleeper();
     const outer = spawn("/bin/sh", ["-c", 'sleep 600 & echo $!; /bin/sh -c "$WD" reaper:g "$OWNER" "$TOK" proc 32 ""; echo done'],
       { detached: true, stdio: ["ignore", "pipe", "ignore"], env: { ...process.env, WD: WATCHDOG, OWNER: String(owner), TOK: startToken(owner, "proc") } });
-    cleanups.push(() => { try { process.kill(-outer.pid!, "SIGKILL"); } catch { /* gone */ } });
+    cleanups.push(() => { try { process.kill(-must(outer.pid), "SIGKILL"); } catch { /* gone */ } });
     let out = "";
     outer.stdout.on("data", (d: Buffer) => { out += d.toString(); });
     await nap(500);
@@ -1019,7 +1020,7 @@ describe.skipIf(!hasProcFs())("OF-274: the watchdog's bound", () => {
   it("is not armed when the owner's start time cannot be read", () => {
     const gone = spawn("true", [], { stdio: "ignore" });
     return new Promise<void>((resolve) => gone.once("exit", () => {
-      expect(() => reapWhenOwnerDies({ ownerPid: gone.pid!, environ: [fixtureEntry()] })).toThrow(/cannot read the start time of the owner/);
+      expect(() => reapWhenOwnerDies({ ownerPid: must(gone.pid), environ: [fixtureEntry()] })).toThrow(/cannot read the start time of the owner/);
       resolve();
     }));
   });
@@ -1030,9 +1031,9 @@ describe.skipIf(!hasProcFs())("OF-274: the watchdog's bound", () => {
     const carrier = plainSleeper(asEnv(entry));
     const wd = spawn("/bin/sh", ["-c", WATCHDOG, "reaper:nokey", String(owner), "", "proc", "32", "", "env", entry], { detached: true, stdio: "ignore" });
     wd.unref();
-    cleanups.push(() => { try { process.kill(-wd.pid!, "SIGKILL"); } catch { /* gone */ } });
+    cleanups.push(() => { try { process.kill(-must(wd.pid), "SIGKILL"); } catch { /* gone */ } });
     process.kill(owner, "SIGKILL");
-    expect(await watchdogEnded(wd.pid!)).toBe(true);
+    expect(await watchdogEnded(must(wd.pid))).toBe(true);
     expect(processAlive(carrier)).toBe(true);
   }, 60_000 * MAX_LOAD_SCALE);
 });
@@ -1063,7 +1064,7 @@ describe("a run stopped as a whole tree still reaps what left the tree (workspac
       const m = /^\s*(\d+)\s+(\d+)\s*$/.exec(line);
       if (m) parents.set(Number(m[1]), Number(m[2]));
     }
-    const tree = [child.pid!];
+    const tree = [must(child.pid)];
     for (let grew = true; grew;) {
       grew = false;
       for (const [pid, ppid] of parents) if (!tree.includes(pid) && tree.includes(ppid)) { tree.push(pid); grew = true; }

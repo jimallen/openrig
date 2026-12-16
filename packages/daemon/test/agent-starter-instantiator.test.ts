@@ -58,6 +58,7 @@ import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { stubOf } from "./helpers/tmux-stub.js";
+import { must } from "./helpers/must.js";
 
 function mockTmux(): TmuxAdapter {
   return stubOf<TmuxAdapter>({
@@ -87,7 +88,7 @@ function mockAdapter(runtime = "claude-code"): RuntimeAdapter {
 
 function mockFs(files: Record<string, string>): GuardedRigSpecFsOps {
   return lexicalAgentFs({
-    readFile: (p: string) => { if (p in files) return files[p]!; throw new Error(`Not found: ${p}`); },
+    readFile: (p: string) => { if (p in files) return must(files[p]); throw new Error(`Not found: ${p}`); },
     exists: (p: string) => p in files,
   });
 }
@@ -212,14 +213,14 @@ describe("Agent Starter v1 vertical — instantiator integration (M2)", () => {
       // ResolvedStartupFile[] that includes the STARTER layer at the front.
       const deliverStartupSpy = Reflect.get(ctx.adapter, "deliverStartup") as ReturnType<typeof vi.fn>;
       expect(deliverStartupSpy).toHaveBeenCalled();
-      const filesArg = deliverStartupSpy.mock.calls[0]![0] as ResolvedStartupFile[];
+      const filesArg = must(deliverStartupSpy.mock.calls[0])[0] as ResolvedStartupFile[];
 
       // STARTER layer prepended: the first ResolvedStartupFile must come from
       // the registryRoot we set up.
       expect(filesArg.length).toBeGreaterThan(0);
-      expect(filesArg[0]!.ownerRoot).toBe(ctx.registryRoot);
-      expect(filesArg[0]!.path).toBe("fixture-starter.yaml");
-      expect(filesArg[0]!.appliesOn).toEqual(["fresh_start"]);
+      expect(must(filesArg[0]).ownerRoot).toBe(ctx.registryRoot);
+      expect(must(filesArg[0]).path).toBe("fixture-starter.yaml");
+      expect(must(filesArg[0]).appliesOn).toEqual(["fresh_start"]);
     } finally {
       ctx.cleanup();
     }
@@ -302,7 +303,7 @@ describe("Agent Starter v1 vertical — instantiator integration (M2)", () => {
 
       const deliverStartupSpy = Reflect.get(ctx.adapter, "deliverStartup") as ReturnType<typeof vi.fn>;
       expect(deliverStartupSpy).toHaveBeenCalled();
-      const filesArg = deliverStartupSpy.mock.calls[0]![0] as ResolvedStartupFile[];
+      const filesArg = must(deliverStartupSpy.mock.calls[0])[0] as ResolvedStartupFile[];
 
       // No file from the registryRoot should appear in the chain.
       const fromRegistry = filesArg.find((f) => f.ownerRoot === ctx.registryRoot);
@@ -336,7 +337,7 @@ describe("Agent Starter v1 vertical — instantiator integration (M2)", () => {
       // continuityOutcome away from "fresh" per the orchestrator's
       // initial-value branch.
       expect(startNodeSpy).toHaveBeenCalled();
-      const startNodeInput = startNodeSpy.mock.calls[0]![0];
+      const startNodeInput = must(startNodeSpy.mock.calls[0])[0];
       expect(startNodeInput.resumeToken).toBeUndefined();
       expect(startNodeInput.forkSource).toBeUndefined();
       const rebuildArr = startNodeInput.rebuildArtifacts ?? [];
@@ -345,7 +346,7 @@ describe("Agent Starter v1 vertical — instantiator integration (M2)", () => {
       // Belt-and-suspenders: assert the resolved promise carries
       // continuityOutcome === "fresh" (the orchestrator surfaces it on
       // success).
-      const startNodeResult = await startNodeSpy.mock.results[0]!.value as
+      const startNodeResult = await must(startNodeSpy.mock.results[0]).value as
         | { ok: true; continuityOutcome: string }
         | { ok: false };
       expect(startNodeResult.ok).toBe(true);
@@ -379,16 +380,16 @@ describe("Agent Starter v1 vertical — instantiator integration (M2)", () => {
       // on the node row).
       const rig = ctx.rigRepo.getRig(result.result.rigId);
       expect(rig).not.toBeNull();
-      const dbNode = rig!.nodes.find((n) => n.logicalId === "dev.impl");
+      const dbNode = must(rig).nodes.find((n) => n.logicalId === "dev.impl");
       expect(dbNode, "expected dev.impl node row in rig").toBeDefined();
-      const nodeId = dbNode!.id;
+      const nodeId = must(dbNode).id;
 
       const row = ctx.db
         .prepare("SELECT resolved_files_json FROM node_startup_context WHERE node_id = ?")
         .get(nodeId) as { resolved_files_json: string } | undefined;
 
       expect(row, "expected node_startup_context row to exist after launch").toBeDefined();
-      const persisted = JSON.parse(row!.resolved_files_json) as {
+      const persisted = JSON.parse(must(row).resolved_files_json) as {
         path: string;
         ownerRoot: string;
         appliesOn: string[];
@@ -399,10 +400,10 @@ describe("Agent Starter v1 vertical — instantiator integration (M2)", () => {
       // STARTER layer must be at index 0 (resolver result, ownerRoot =
       // registryRoot, appliesOn = ["fresh_start"], deliveryHint =
       // "guidance_merge"). Survival across the JSON roundtrip is the proof.
-      expect(persisted[0]!.ownerRoot).toBe(ctx.registryRoot);
-      expect(persisted[0]!.path).toBe("fixture-starter.yaml");
-      expect(persisted[0]!.appliesOn).toEqual(["fresh_start"]);
-      expect(persisted[0]!.deliveryHint).toBe("guidance_merge");
+      expect(must(persisted[0]).ownerRoot).toBe(ctx.registryRoot);
+      expect(must(persisted[0]).path).toBe("fixture-starter.yaml");
+      expect(must(persisted[0]).appliesOn).toEqual(["fresh_start"]);
+      expect(must(persisted[0]).deliveryHint).toBe("guidance_merge");
     } finally {
       ctx.cleanup();
     }
@@ -449,9 +450,9 @@ describe("Agent Starter v1 vertical — instantiator integration (M2)", () => {
       // still succeed.
       const deliverStartupSpy = Reflect.get(ctx.adapter, "deliverStartup") as ReturnType<typeof vi.fn>;
       expect(deliverStartupSpy).toHaveBeenCalled();
-      const filesArg = deliverStartupSpy.mock.calls[0]![0] as ResolvedStartupFile[];
+      const filesArg = must(deliverStartupSpy.mock.calls[0])[0] as ResolvedStartupFile[];
       // STARTER layer is at the front
-      expect(filesArg[0]!.ownerRoot).toBe(ctx.registryRoot);
+      expect(must(filesArg[0]).ownerRoot).toBe(ctx.registryRoot);
     } finally {
       ctx.cleanup();
       fs.rmSync(tmpDir, { recursive: true, force: true });

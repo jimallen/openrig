@@ -11,6 +11,7 @@ import { SeatActivityService } from "../src/domain/seat-activity-service.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { must } from "./helpers/must.js";
 
 /**
  * Read SSE lines from a streaming response until we have enough or timeout.
@@ -21,7 +22,7 @@ interface SSEEvent { id: string; data: string }
 /** Appends the complete SSE blocks in `buffer` (separated by a blank line) to `events`; returns the incomplete tail. */
 function takeSSEBlocks(buffer: string, events: SSEEvent[]): string {
   const blocks = buffer.split("\n\n");
-  const tail = blocks.pop()!; // keep incomplete block
+  const tail = must(blocks.pop()); // keep incomplete block
   for (const block of blocks) {
     if (!block.trim()) continue;
     let id = "";
@@ -48,7 +49,7 @@ function readOrTimeout(reader: ReadableStreamDefaultReader<Uint8Array>, untilMs:
 /** Reads until `count` events arrived, or the stream ends; a wait that runs out gives up through waitTimedOut (workspaces-ktm). */
 async function readSSEEvents(res: Response, count: number, timeoutMs = 500): Promise<SSEEvent[]> {
   const events: SSEEvent[] = [];
-  const reader = res.body!.getReader();
+  const reader = must(res.body).getReader();
   const decoder = new TextDecoder();
   let buffer = "";
   const bound = waitBound(timeoutMs);
@@ -74,7 +75,7 @@ async function readSSEEvents(res: Response, count: number, timeoutMs = 500): Pro
  */
 async function collectSSEEvents(res: Response, ms: number): Promise<SSEEvent[]> {
   const events: SSEEvent[] = [];
-  const reader = res.body!.getReader();
+  const reader = must(res.body).getReader();
   const decoder = new TextDecoder();
   let buffer = "";
   const end = Date.now() + ms;
@@ -125,9 +126,9 @@ describe("SSE events route", () => {
 
     const events = await readSSEEvents(res, 1);
     expect(events).toHaveLength(1);
-    expect(events[0]!.id).toBeDefined();
-    expect(events[0]!.id).not.toBe("");
-    const parsed = JSON.parse(events[0]!.data) as { type?: string; rigId?: string };
+    expect(must(events[0]).id).toBeDefined();
+    expect(must(events[0]).id).not.toBe("");
+    const parsed = JSON.parse(must(events[0]).data) as { type?: string; rigId?: string };
     expect(parsed.type).toBe("rig.created");
   });
 
@@ -140,9 +141,9 @@ describe("SSE events route", () => {
     setTimeout(() => { eventBus.emit({ type: "node.removed", rigId: rig.id, nodeId: mintNodeId("n1") }); }, 10);
     const events = await readSSEEvents(res, 2);
     expect(events.map((e) => (JSON.parse(e.data) as { type: string }).type)).toEqual(["stream.ready", "node.removed"]);
-    expect(events[0]!.id).toBe(String(newest.seq));
-    expect(JSON.parse(events[0]!.data)).toEqual({ type: "stream.ready", seq: newest.seq });
-    expect(Number(events[1]!.id)).toBeGreaterThan(newest.seq);
+    expect(must(events[0]).id).toBe(String(newest.seq));
+    expect(JSON.parse(must(events[0]).data)).toEqual({ type: "stream.ready", seq: newest.seq });
+    expect(Number(must(events[1]).id)).toBeGreaterThan(newest.seq);
   });
 
   it("since=latest on an empty log starts at 0", async () => {
@@ -170,10 +171,10 @@ describe("SSE events route", () => {
     const res = await app.request("/api/events?since=latest");
     setTimeout(() => { svc.declareOccupantSwap(mintNodeId("node-2ml"), "gen-2ml"); }, 10);
     const events = await readSSEEvents(res, 2);
-    const pushed = JSON.parse(events[1]!.data) as Record<string, unknown>;
-    expect(JSON.parse(events[0]!.data)).toMatchObject({ type: "stream.ready" });
+    const pushed = JSON.parse(must(events[1]).data) as Record<string, unknown>;
+    expect(JSON.parse(must(events[0]).data)).toMatchObject({ type: "stream.ready" });
     expect(pushed).toMatchObject({ type: "seat.activity_changed", seatNodeId: "node-2ml", sessionName: "dev-qa@r2ml" });
-    expect(events[1]!.data).not.toMatch(/"display"|"terminalActive"/);   // notification only (the desk ruling the relay carried)
+    expect(must(events[1]).data).not.toMatch(/"display"|"terminalActive"/);   // notification only (the desk ruling the relay carried)
   });
 
   // workspaces-2ml (verify-qa nit): the relay also carried seat.rung_health; the durable stream carries it end to end.
@@ -202,7 +203,7 @@ describe("SSE events route", () => {
     const health = events.filter((e) => e["type"] === "seat.rung_health");
     expect(health, JSON.stringify(events)).toHaveLength(1);
     expect(health[0]).toMatchObject({ seatNodeId: "node-2ml-rung", rung: "lifecycle-hooks", from: "authoritative", to: "identity-only" });
-    expect(String(health[0]!["reason"])).toMatch(/contradiction|disagree/i);
+    expect(String(must(health[0])["reason"])).toMatch(/contradiction|disagree/i);
   });
 
   it("Last-Event-ID replay: connect with header, get missed events from DB", async () => {
@@ -219,9 +220,9 @@ describe("SSE events route", () => {
 
     const events = await readSSEEvents(res, 1);
     expect(events).toHaveLength(1);
-    const parsed = JSON.parse(events[0]!.data) as { type?: string; rigId?: string };
+    const parsed = JSON.parse(must(events[0]).data) as { type?: string; rigId?: string };
     expect(parsed.type).toBe("node.added");
-    expect(events[0]!.id).toBe(String(e2.seq));
+    expect(must(events[0]).id).toBe(String(e2.seq));
   });
 
   it("no gap: event emitted during replay window delivered exactly once", async () => {
@@ -296,7 +297,7 @@ describe("SSE events route", () => {
 
     const events = await readSSEEvents(res, 1);
     expect(events).toHaveLength(1);
-    const parsed = JSON.parse(events[0]!.data) as { type?: string; rigId?: string };
+    const parsed = JSON.parse(must(events[0]).data) as { type?: string; rigId?: string };
     expect(parsed.rigId).toBe(rig1.id);
   });
 
@@ -334,7 +335,7 @@ describe("SSE events route", () => {
     });
 
     const events = await readSSEEvents(res, 1);
-    expect(events[0]!.id).toBe(String(emitted.seq));
+    expect(must(events[0]).id).toBe(String(emitted.seq));
   });
 
   it("production app mounts /api/events (regression)", async () => {

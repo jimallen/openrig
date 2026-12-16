@@ -49,6 +49,7 @@ import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 import { workflowStores } from "./helpers/workflow-stores.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { testHostRegistryPath } from "./helpers/host-environment.js";
+import { must } from "./helpers/must.js";
 
 // ── spec fixtures ────────────────────────────────────────────────────
 
@@ -352,15 +353,15 @@ describe("OPR.0.4.6.WF2 — spec language", () => {
 
     it("accepts every new field and carries it into the parsed spec (spec_json carriage)", () => {
       const spec = parseWorkflowSpec(readFixture(BRANCHED_SPEC), "branched.yaml");
-      expect(spec.steps[0]!.next_hop?.on).toEqual({ failed: "remediate" });
+      expect(must(spec.steps[0]).next_hop?.on).toEqual({ failed: "remediate" });
       const gated = parseWorkflowSpec(readFixture(GATED_HUMAN_SPEC), "gated.yaml");
-      expect(gated.steps[1]!.gate).toEqual({
+      expect(must(gated.steps[1]).gate).toEqual({
         target: "human@kernel",
         summary: "Sign off the release",
         evidence_ref: "proof/PROOF.md",
       });
       const harness = parseWorkflowSpec(readFixture(HARNESS_SPEC), "harness.yaml");
-      expect(harness.steps[0]!.harness).toBe("codex");
+      expect(must(harness.steps[0]).harness).toBe("codex");
     });
 
     function readFixture(body: string): string {
@@ -388,7 +389,7 @@ describe("OPR.0.4.6.WF2 — spec language", () => {
       expect(result.ok).toBe(false);
       const cycleIssue = result.issues.find((i) => i.code === "cycle_without_max_hops");
       expect(cycleIssue).toBeDefined();
-      expect(cycleIssue!.message).toContain("max_hops");
+      expect(must(cycleIssue).message).toContain("max_hops");
     });
 
     it("validates the SAME cycle when max_hops sanctions it", () => {
@@ -406,7 +407,7 @@ describe("OPR.0.4.6.WF2 — spec language", () => {
 
     it("resolveNextStep: mapped exit wins; no exit / unmapped exit keeps structural semantics", () => {
       const spec = parseWorkflowSpec(BRANCHED_SPEC, "x.yaml");
-      const build = spec.steps[0]!;
+      const build = must(spec.steps[0]);
       expect(resolveNextStep(spec, build, "failed")?.id).toBe("remediate");
       expect(resolveNextStep(spec, build, "handoff")?.id).toBe("verify");
       expect(resolveNextStep(spec, build)?.id).toBe("verify");
@@ -462,7 +463,7 @@ describe("OPR.0.4.6.WF2 — spec language", () => {
       });
       expect(row?.nextQitemId).toBe(result.nextQitemId);
       // The new packet exists, destined to the branch-target owner:
-      const next = queueRepo.getById(result.nextQitemId!);
+      const next = queueRepo.getById(must(result.nextQitemId));
       expect(next?.destinationSession).toBe("fixer@rig");
       expect(next?.state).toBe("pending");
     });
@@ -523,7 +524,7 @@ describe("OPR.0.4.6.WF2 — spec language", () => {
       // hop 2: remediate --handoff--> verify (structural)
       const r2 = await runtime.project({
         instanceId: instance.instanceId,
-        currentPacketId: r1.nextQitemId!,
+        currentPacketId: must(r1.nextQitemId),
         exit: "handoff",
         actorSession: "fixer@rig",
       });
@@ -531,7 +532,7 @@ describe("OPR.0.4.6.WF2 — spec language", () => {
       // even though the exit is branch-mapped.
       const r3 = await runtime.project({
         instanceId: instance.instanceId,
-        currentPacketId: r2.nextQitemId!,
+        currentPacketId: must(r2.nextQitemId),
         exit: "failed",
         actorSession: "prover@rig",
       });
@@ -635,7 +636,7 @@ describe("OPR.0.4.6.WF2 — spec language", () => {
       }));
       const issue = result.issues.find((i) => i.code === "host_not_registered");
       expect(issue).toBeDefined();
-      expect(issue!.message).toContain("vps-1");
+      expect(must(issue).message).toContain("vps-1");
     });
 
     it("a REGISTERED remote pin fails loud at instantiate with the MH-3 boundary + workaround, minting NO qitem", async () => {
@@ -701,7 +702,7 @@ describe("OPR.0.4.6.WF2 — spec language", () => {
       // exact shape `rig queue resolve` acts on) — never an unresolvable
       // pending human-destined item.
       expect(result.nextOwnerSession).toBe("prover@rig");
-      const gateItem = queueRepo.getById(result.nextQitemId!)!;
+      const gateItem = must(queueRepo.getById(must(result.nextQitemId)));
       expect(gateItem.destinationSession).toBe("prover@rig");
       expect(gateItem.state).toBe("blocked");
       expect(gateItem.blockedOn).toBe(humanTarget);
@@ -723,15 +724,15 @@ describe("OPR.0.4.6.WF2 — spec language", () => {
       }), queueRepo: queueRepo });
       await writeContract.act({
         verb: "resolve",
-        qitemId: result.nextQitemId!,
+        qitemId: must(result.nextQitemId),
         actorSession: humanTarget,
         decision: "signed off — ship it",
       });
-      const resolved = queueRepo.getById(result.nextQitemId!)!;
+      const resolved = must(queueRepo.getById(must(result.nextQitemId)));
       expect(resolved.state).toBe("in-progress");
       const done = await runtime.project({
         instanceId: instance.instanceId,
-        currentPacketId: result.nextQitemId!,
+        currentPacketId: must(result.nextQitemId),
         exit: "done",
         actorSession: "prover@rig",
       });
@@ -754,7 +755,7 @@ describe("OPR.0.4.6.WF2 — spec language", () => {
         actorSession: "builder@rig",
       });
       expect(result.nextOwnerSession).toBe("checker@rig");
-      const gateItem = queueRepo.getById(result.nextQitemId!);
+      const gateItem = queueRepo.getById(must(result.nextQitemId));
       expect(gateItem?.destinationSession).toBe("checker@rig");
       // Ordinary agent item — NOT forced through the human path:
       expect(gateItem?.tier).not.toBe("human-gate");
@@ -784,7 +785,7 @@ describe("OPR.0.4.6.WF2 — spec language", () => {
       // claude-check@rig is FIRST in preferred_targets, but the step pins
       // codex — the codex seat must win.
       expect(result.nextOwnerSession).toBe("codex-check@rig");
-      expect(queueRepo.getById(result.nextQitemId!)?.destinationSession).toBe("codex-check@rig");
+      expect(queueRepo.getById(must(result.nextQitemId))?.destinationSession).toBe("codex-check@rig");
     });
 
     it("rev1-r2 blocker: an unsatisfiable pin on a handler-gated step fails loud at INSTANTIATE naming the pin and candidates (the static loop covers gated steps)", async () => {
@@ -880,7 +881,7 @@ describe("OPR.0.4.6.WF2 — spec language", () => {
       expect(queueRepo.getById(entryQitemId)?.closureReason).toBe("handed_off_to");
       const r2 = await runtime.project({
         instanceId: instance.instanceId,
-        currentPacketId: r1.nextQitemId!,
+        currentPacketId: must(r1.nextQitemId),
         exit: "done",
         actorSession: "prover@rig",
       });

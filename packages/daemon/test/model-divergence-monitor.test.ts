@@ -17,6 +17,7 @@ import { ProcessCensus } from "../src/domain/process-census.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { must } from "./helpers/must.js";
 
 const SEAT: PinnedSeat = {
   nodeId: mintNodeId("n1"),
@@ -81,7 +82,7 @@ describe("ModelDivergenceMonitor — ONE process census per pass (perf-process-c
       // pass-scoped census, exactly as the live claude/codex current-generation readers do.
       readEffectiveModel: async (_seat, cycle) => {
         reads += 1;
-        await cycle!.listProcesses();
+        await must(cycle).listProcesses();
         return { ok: false as const, reason: "pending — no live record this pass" };
       },
     });
@@ -145,7 +146,7 @@ describe("ModelDivergenceMonitor — the cause-agnostic comparison", () => {
     const fired = await monitor.checkOnce();
 
     expect(fired).toHaveLength(1);
-    const p = fired[0]!;
+    const p = must(fired[0]);
     expect(p.pinnedModel).toBe("gpt-5.1-codex-mini");
     expect(p.effectiveModel).toBe("gpt-5.4-mini");
 
@@ -156,7 +157,7 @@ describe("ModelDivergenceMonitor — the cause-agnostic comparison", () => {
       expect(s.message).toContain("effective=gpt-5.4-mini");
     }
     // The Slack channel is present as its NAMED deferral (DS2: no shadow path, no silence).
-    const slack = p.channels.find((c) => c.channel === "slack")!;
+    const slack = must(p.channels.find((c) => c.channel === "slack"));
     expect(slack.status).toBe("deferred");
     expect(slack.detail).toBe(SLACK_DEFERRAL_LINE);
     // Every channel outcome is on the durable record.
@@ -199,12 +200,12 @@ describe("ModelDivergenceMonitor — the cause-agnostic comparison", () => {
       resolveOversightSeat: () => null,
     });
     const [p] = await monitor.checkOnce();
-    const byChannel = Object.fromEntries(p!.channels.map((c) => [c.channel + ":" + (c.target ?? "-"), c]));
+    const byChannel = Object.fromEntries(must(p).channels.map((c) => [c.channel + ":" + (c.target ?? "-"), c]));
     expect(byChannel["orchestrator:orch-lead@r"]).toMatchObject({ status: "failed", detail: "route down" });
     expect(byChannel["operator:-"]).toMatchObject({ status: "failed", detail: "no operator seat configured" });
     expect(byChannel["oversight:-"]).toMatchObject({ status: "deferred" });
     expect(byChannel["slack:-"]).toMatchObject({ status: "deferred", detail: SLACK_DEFERRAL_LINE });
-    expect(p!.channels).toHaveLength(5); // 2 orch + operator + oversight + slack — all accounted for
+    expect(must(p).channels).toHaveLength(5); // 2 orch + operator + oversight + slack — all accounted for
   });
 
   it("a proclamation-record failure warns and never blocks the deliveries", async () => {
@@ -225,13 +226,13 @@ describe("ModelDivergenceMonitor — the cause-agnostic comparison", () => {
     for (let i = 0; i < PENDING_VISIBILITY_POLLS + 5; i++) await monitor.checkOnce();
     const unchecked = warn.mock.calls.filter((c) => String(c[0]).includes("UNCHECKED"));
     expect(unchecked).toHaveLength(1); // named once, not spammed
-    expect(String(unchecked[0]![0])).toContain("dev-impl@r");
-    expect(String(unchecked[0]![0])).toContain("gpt-5.1-codex-mini");
+    expect(String(must(unchecked[0])[0])).toContain("dev-impl@r");
+    expect(String(must(unchecked[0])[0])).toContain("gpt-5.1-codex-mini");
     // D-a — the READER's named reason rides the warning and the pending surface verbatim.
-    expect(String(unchecked[0]![0])).toContain("stale-generation record");
+    expect(String(must(unchecked[0])[0])).toContain("stale-generation record");
     expect(monitor.pendingSeats()).toHaveLength(1);
-    expect(monitor.pendingSeats()[0]!.polls).toBe(PENDING_VISIBILITY_POLLS + 5);
-    expect(monitor.pendingSeats()[0]!.reason).toContain("stale-generation");
+    expect(must(monitor.pendingSeats()[0]).polls).toBe(PENDING_VISIBILITY_POLLS + 5);
+    expect(must(monitor.pendingSeats()[0]).reason).toContain("stale-generation");
   });
 
   it("a late-arriving signal clears the pending state and settles normally", async () => {
@@ -256,8 +257,8 @@ describe("ModelDivergenceMonitor — the cause-agnostic comparison", () => {
   it("the diagnosis rides as information, never as the trigger", async () => {
     const { monitor } = makeMonitor({ diagnose: () => "runtime returned 400 invalid_request_error" });
     const [p] = await monitor.checkOnce();
-    expect(p!.diagnosis).toContain("400");
-    expect(formatProclamation(p!)).toContain("Diagnosis (informational)");
+    expect(must(p).diagnosis).toContain("400");
+    expect(formatProclamation(must(p))).toContain("Diagnosis (informational)");
   });
 });
 
@@ -276,7 +277,7 @@ describe("modelsMatch — pin canonicalized through the ONE shipped map, then EX
     expect("CLAUDE_ALIAS_MIGRATION_BRIDGE" in monitorMod).toBe(false);
     const advisory = await import("../src/domain/spec-validation-advisory.js");
     expect(advisory.CANONICAL_MODEL_PINS["fable"]).toBe("claude-fable-5");
-    expect(modelsMatch("fable", advisory.CANONICAL_MODEL_PINS["fable"]!)).toBe(true); // same data drives both
+    expect(modelsMatch("fable", must(advisory.CANONICAL_MODEL_PINS["fable"]))).toBe(true); // same data drives both
     // r2 BLOCKING-1 structural half: the map must stay null-prototype so arbitrary string pins
     // can never read inherited Object members (behavioral pins cover both consumers).
     expect(Object.getPrototypeOf(advisory.CANONICAL_MODEL_PINS)).toBeNull();
@@ -347,9 +348,9 @@ describe("f7dfca0c — alias-pin false positives end AT THE DETECTOR via the one
     const fired = await monitor.checkOnce();
     // Both divergences proclaim — the pass survives the adversarial pin, raw strings intact.
     expect(fired).toHaveLength(2);
-    expect(fired[0]!.pinnedModel).toBe("constructor");
-    expect(fired[0]!.effectiveModel).toBe("claude-opus-5");
-    expect(fired[1]!.pinnedModel).toBe("gpt-5.1-codex-mini");
+    expect(must(fired[0]).pinnedModel).toBe("constructor");
+    expect(must(fired[0]).effectiveModel).toBe("claude-opus-5");
+    expect(must(fired[1]).pinnedModel).toBe("gpt-5.1-codex-mini");
     expect(recorded).toHaveLength(2);
   });
 
@@ -361,7 +362,7 @@ describe("f7dfca0c — alias-pin false positives end AT THE DETECTOR via the one
     });
     const fired = await monitor.checkOnce();
     expect(fired).toHaveLength(1);
-    expect(fired[0]!.pinnedModel).toBe("fable"); // raw pin, never the canonicalized form
-    expect(fired[0]!.effectiveModel).toBe("claude-opus-5");
+    expect(must(fired[0]).pinnedModel).toBe("fable"); // raw pin, never the canonicalized form
+    expect(must(fired[0]).effectiveModel).toBe("claude-opus-5");
   });
 });

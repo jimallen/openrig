@@ -37,6 +37,7 @@ import { workflowStores } from "./helpers/workflow-stores.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { testHostRegistryPath } from "./helpers/host-environment.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { must } from "./helpers/must.js";
 
 // OPR.0.4.6.FAC1 commit 4 — determinism + zero-regression + handover
 // pins (ARCH F1/F2; QA-3/QA-6; GUARD B1; planner2 §4.8). Tests only.
@@ -81,10 +82,10 @@ describe("FAC-1 C4: the named determinism unit vectors (QA-6 / ARCH F2)", () => 
     const perms: RoleSeatCandidateFacts[][] = [
       CANDIDATES,
       [...CANDIDATES].reverse(),
-      [CANDIDATES[1]!, CANDIDATES[2]!, CANDIDATES[0]!],
-      [CANDIDATES[2]!, CANDIDATES[0]!, CANDIDATES[1]!],
-      [CANDIDATES[2]!, CANDIDATES[1]!, CANDIDATES[0]!],
-      [CANDIDATES[1]!, CANDIDATES[0]!, CANDIDATES[2]!],
+      [must(CANDIDATES[1]), must(CANDIDATES[2]), must(CANDIDATES[0])],
+      [must(CANDIDATES[2]), must(CANDIDATES[0]), must(CANDIDATES[1])],
+      [must(CANDIDATES[2]), must(CANDIDATES[1]), must(CANDIDATES[0])],
+      [must(CANDIDATES[1]), must(CANDIDATES[0]), must(CANDIDATES[2])],
     ];
     const results = perms.map((p) => selectRoleSeat({ role: "driver", candidates: p }).seat);
     expect(new Set(results).size).toBe(1);
@@ -176,7 +177,7 @@ describe("FAC-1 C4: tier-2 byte-parity (declared preferred_targets are NEVER inv
         throw new Error("tier-2 must NEVER read inventory");
       },
     };
-    const owner = resolveDefaultOwner(spec, spec.steps[0]!, runtimeOf, ctx);
+    const owner = resolveDefaultOwner(spec, must(spec.steps[0]), runtimeOf, ctx);
     expect(owner).toBe("declared-seat@rig");
   });
 
@@ -191,12 +192,12 @@ describe("FAC-1 C4: tier-2 byte-parity (declared preferred_targets are NEVER inv
         throw new Error("tier-2 must NEVER read inventory");
       },
     };
-    expect(resolveDefaultOwner(spec, spec.steps[0]!, runtimeOf, ctx)).toBe("dead-seat@rig");
+    expect(resolveDefaultOwner(spec, must(spec.steps[0]), runtimeOf, ctx)).toBe("dead-seat@rig");
   });
 
   it("harness-pinned selection WITHIN declared targets is untouched by the context", () => {
     const spec = specWith(["wrong-codex@rig", "right-claude@rig"]);
-    const step = { ...spec.steps[0]!, harness: "claude-code" as const };
+    const step = { ...must(spec.steps[0]), harness: "claude-code" as const };
     const ctx = {
       boundRig: "factory-a",
       candidatesForRig: () => {
@@ -208,7 +209,7 @@ describe("FAC-1 C4: tier-2 byte-parity (declared preferred_targets are NEVER inv
 
   it("unbound no-targets stays byte-identical: null return, no context machinery", () => {
     const spec = specWith(undefined);
-    expect(resolveDefaultOwner(spec, spec.steps[0]!, runtimeOf, undefined)).toBeNull();
+    expect(resolveDefaultOwner(spec, must(spec.steps[0]), runtimeOf, undefined)).toBeNull();
   });
 });
 
@@ -350,7 +351,7 @@ describe("FAC-1 C4: replay pins — zero role-resolution inventory reads on BOTH
       spy.restore();
     }
     // The recorded destination is the determinism anchor — unchanged.
-    const packet = queueRepo.getById(projected.nextQitemId!);
+    const packet = queueRepo.getById(must(projected.nextQitemId));
     expect(packet?.destinationSession).toBe(firstDriver);
   });
 
@@ -408,7 +409,7 @@ describe("FAC-1 C4: replay pins — zero role-resolution inventory reads on BOTH
     );
 
     // (a) the recorded destination still addresses the seat (coordinate-stable).
-    const packet = queueRepo.getById(projected.nextQitemId!);
+    const packet = queueRepo.getById(must(projected.nextQitemId));
     expect(packet?.destinationSession).toBe(driverSeat);
 
     // (b) a FRESH resolution (a second bound instance) picks the same coordinate.
