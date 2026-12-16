@@ -43,8 +43,8 @@ describe("bootstrap error statuses cannot certify readiness", () => {
     };
     priorExitCode = process.exitCode;
     process.exitCode = undefined;
-    const error = vi.spyOn(console, "error").mockImplementation(() => {});
-    vi.spyOn(console, "log").mockImplementation(() => {});
+    const error = vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
+    vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
     await new Command().addCommand(bootstrapCommand(deps)).parseAsync(["node", "rig", "bootstrap", "/missing/spec.yaml", ...(plan ? ["--plan"] : [])]);
     expect(error.mock.calls.flat().join("\n")).toContain(body.what_to_do);
     expect(process.exitCode).toBe(2);
@@ -70,7 +70,7 @@ describe("bootstrap error statuses cannot certify readiness", () => {
     };
     priorExitCode = process.exitCode;
     process.exitCode = undefined;
-    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const log = vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
     await new Command().addCommand(bootstrapCommand(deps)).parseAsync(["node", "rig", "bootstrap", "/missing/spec.yaml", "--json", ...(plan ? ["--plan"] : [])]);
     expect(JSON.parse(String(log.mock.calls[0]?.[0]))).toEqual({ ...body, ok: false });
     expect(process.exitCode).toBe(2);

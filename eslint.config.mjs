@@ -2568,6 +2568,22 @@ export const NO_EMPTY_FUNCTION_FILES = [
   "packages/cli/test/destroy-hc.real.test.ts",
   "packages/cli/test/destroy-hc.test.ts",
   "packages/cli/test/launch.test.ts",
+  // cli cohort 1/2 slice 2/2 (workspaces-oi4t.23.197)
+  "packages/cli/test/queue-write-receipt.test.ts",
+  "packages/cli/test/restore-check.test.ts",
+  "packages/cli/test/roster.test.ts",
+  "packages/cli/test/setup.test.ts",
+  "packages/cli/test/write-outcome-unknown.test.ts",
+  "packages/cli/test/add-remove-timeout.test.ts",
+  "packages/cli/test/bootstrap-http-errors.test.ts",
+  "packages/cli/test/clkz-redirect-withheld.test.ts",
+  "packages/cli/test/command-status-evidence.test.ts",
+  "packages/cli/test/config.test.ts",
+  "packages/cli/test/daemon-lifecycle-event-loop.test.ts",
+  "packages/cli/test/daemon-lifecycle.test.ts",
+  "packages/cli/test/destroy-target-refusal.test.ts",
+  "packages/cli/test/doctor-executor.test.ts",
+  "packages/cli/src/daemon-lifecycle.ts",
 ];
 
 export default defineConfig(

@@ -375,7 +375,7 @@ describe("queue write receipt (output.compact)", () => {
           "POST /api/queue/create": { status: 201, data: row() },
           [`GET /api/queue/${id}`]: { status: 200, data: { qitemId: id, deliveryOutcome: "posted" } },
         }),
-        deliveryVerify: { timeoutMs: 50, intervalMs: 0, sleep: async () => {} },
+        deliveryVerify: { timeoutMs: 50, intervalMs: 0, sleep: async () => { /* noop */ } },
       } });
       program.exitOverride();
       await program.parseAsync(["node", "rig", "queue", "create", "--destination", "worker@r", "--body", "b", "--summary", "s", "--verify", "--json"]);
@@ -395,7 +395,7 @@ describe("queue write receipt (output.compact)", () => {
           "POST /api/queue/create": { status: 201, data: row() },
           [`GET /api/queue/${id}`]: { status, data: { error: "outside_tailnet", what_to_do: hint } },
         }),
-        deliveryVerify: { timeoutMs: 50, intervalMs: 0, sleep: async () => {} },
+        deliveryVerify: { timeoutMs: 50, intervalMs: 0, sleep: async () => { /* noop */ } },
       } });
       program.exitOverride();
       await program.parseAsync(["node", "rig", "queue", "create", "--destination", "worker@r", "--body", "b", "--summary", "s", "--verify", ...(json ? ["--json"] : [])]);
@@ -417,7 +417,7 @@ describe("queue write receipt (output.compact)", () => {
           "POST /api/queue/create": { status: 201, data: row() },
           [`GET /api/queue/${id}`]: { status: 403, data: { error: "forbidden" } },
         }),
-        deliveryVerify: { timeoutMs: 50, intervalMs: 0, sleep: async () => {} },
+        deliveryVerify: { timeoutMs: 50, intervalMs: 0, sleep: async () => { /* noop */ } },
       } });
       program.exitOverride();
       await program.parseAsync(["node", "rig", "queue", "create", "--destination", "worker@r", "--body", "b", "--summary", "s", "--verify", ...(json ? ["--json"] : [])]);
@@ -434,7 +434,7 @@ describe("queue write receipt (output.compact)", () => {
             "POST /api/queue/create": { status: 201, data: row() },
             [`GET /api/queue/${id}`]: { status: 200, data: claimedRow },
           }),
-          deliveryVerify: { timeoutMs: 50, intervalMs: 0, sleep: async () => {} },
+          deliveryVerify: { timeoutMs: 50, intervalMs: 0, sleep: async () => { /* noop */ } },
         } });
         program.exitOverride();
         await program.parseAsync(["node", "rig", "queue", "create", "--destination", "worker@r", "--body", "b", "--summary", "s", "--verify", ...extra]);

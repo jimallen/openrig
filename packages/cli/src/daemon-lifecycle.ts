@@ -884,7 +884,7 @@ async function startOwnedDaemon(opts: StartOptions, deps: LifecycleDeps, lock: D
   const exited: Promise<void> = new Promise((resolve) => { resolveExit = resolve; });
   const failed: Promise<never> = new Promise((_, reject) => { rejectExit = reject; });
   // An error can arrive during synchronous publication/cleanup, between awaits.
-  void failed.catch(() => {});
+  void failed.catch(() => { /* rejection handled when awaited by caller */ });
   const onError = (error: Error): void => {
     childFailure = new Error(`Daemon child failed to spawn: ${error.message}`);
     rejectExit(childFailure);
