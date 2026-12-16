@@ -7,6 +7,7 @@
 import {
   HOST_MEMORY_WATCH_SOURCE,
   parseMemoryWatchProcessTable,
+  type AttributionContext,
   type HostMemoryOwnerLookup,
   type HostProcessCwdsReader,
   type ProcessMemoryRow,
@@ -17,6 +18,7 @@ import {
   HOST_INOTIFY_WATCH_INTERVAL_MS,
   HOST_INOTIFY_WATCH_TAG,
   evaluateInotifyWatch,
+  inotifyWatchLevel,
   planInotifyAlert,
   type InotifyAlertLedger,
   type InotifyAlertSink,
@@ -45,6 +47,8 @@ export interface HostInotifyWatchPorts {
 export type HostInotifySweepOutcome =
   | { readonly ran: true; readonly report: InotifyWatchReport | null; readonly delivered: readonly string[] }
   | { readonly ran: false; readonly reason: "already_running" | "stopped" };
+
+const EMPTY_ATTRIBUTION: AttributionContext = { seats: [], worktrees: [], repoRoots: [], cwdsByPid: new Map(), rowsByPid: new Map() };
 
 function errorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
@@ -107,9 +111,13 @@ export class HostInotifyWatchService {
         return { ran: true, report: null, delivered: [] };
       }
       this.lastProbeError = null;
-      const report = evaluateInotifyWatch(observation, await this.attributionContext());
-      const nowMs = this.ports.now().getTime();
       const previous = this.readLedgerSafe();
+      // workspaces-rpg53 review N1: below the warn mark with nothing standing, no notice can follow, so the attribution reads
+      // (process table, cwds, the owner snapshot's tmux and git calls) are skipped; holders stay unattributed in that report.
+      const used = observation.holders.reduce((sum, holder) => sum + holder.watches, 0);
+      const quiet = previous.level === "ok" && inotifyWatchLevel(used, observation.maxUserWatches) === "ok";
+      const report = evaluateInotifyWatch(observation, quiet ? EMPTY_ATTRIBUTION : await this.attributionContext());
+      const nowMs = this.ports.now().getTime();
       const planned = planInotifyAlert({
         report,
         previous,
@@ -119,7 +127,7 @@ export class HostInotifyWatchService {
       });
       const delivered: string[] = [];
       if (planned.alert) {
-        if (report.level !== previous.level) this.ports.log(`[host-inotify-watch] ${planned.alert.summary}`);
+        if (planned.next.level !== previous.level) this.ports.log(`[host-inotify-watch] ${planned.alert.summary}`);
         for (const recipient of planned.alert.recipients) {
           try {
             await this.ports.alertSink.file({

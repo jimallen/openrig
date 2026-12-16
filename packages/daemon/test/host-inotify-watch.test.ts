@@ -9,6 +9,7 @@ import {
   EMPTY_INOTIFY_ALERT_STATE,
   INOTIFY_REMINDER_INTERVAL_MS,
   evaluateInotifyWatch,
+  heldInotifyLevel,
   inotifyWatchLevel,
   planInotifyAlert,
   type InotifyAlertState,
@@ -45,6 +46,17 @@ describe("inotifyWatchLevel", () => {
   it("is ok below 70%, warn from 70%, critical from 85%, and critical for a limit that is not positive", () => {
     expect([inotifyWatchLevel(699, 1000), inotifyWatchLevel(700, 1000), inotifyWatchLevel(849, 1000), inotifyWatchLevel(850, 1000), inotifyWatchLevel(1, 0)])
       .toEqual(["ok", "warn", "warn", "critical", "critical"]);
+  });
+});
+
+describe("heldInotifyLevel (review F1: hysteresis)", () => {
+  it("enters at 70% / 85% and leaves only below 65% / 80%", () => {
+    expect([
+      heldInotifyLevel(699, 1000, "ok"), heldInotifyLevel(700, 1000, "ok"),
+      heldInotifyLevel(699, 1000, "warn"), heldInotifyLevel(650, 1000, "warn"), heldInotifyLevel(649, 1000, "warn"),
+      heldInotifyLevel(849, 1000, "critical"), heldInotifyLevel(800, 1000, "critical"), heldInotifyLevel(799, 1000, "critical"),
+      heldInotifyLevel(649, 1000, "critical"), heldInotifyLevel(1, 0, "ok"),
+    ]).toEqual(["ok", "warn", "warn", "warn", "ok", "critical", "critical", "warn", "ok", "critical"]);
   });
 });
 
@@ -217,6 +229,43 @@ describe("HostInotifyWatchService", () => {
     const darwin = service({ observation: { kind: "unsupported", platform: "darwin" } });
     expect(await darwin.svc.runOnce()).toEqual({ ran: true, report: null, delivered: [] });
     expect(darwin.logs).toEqual([]);
+  });
+
+  // build-arch's review probe (F1): 699 / 701 of 1000 alternating, 12 sweeps five minutes apart, gave 6 notices an hour.
+  function hovering(counts: number[]) {
+    let i = 0;
+    let clock = 1_000_000;
+    const lookups: number[] = [];
+    const run = service({
+      reader: { read: () => Promise.resolve(ok(1000, [[7, counts[i++ % counts.length] ?? 0]])) },
+      ownerLookup: { snapshot: () => { lookups.push(i); return Promise.resolve({ seats: [], worktrees: [], repoRoots: [] }); }, chiefOfStaff: noCos },
+      now: () => new Date(clock),
+    });
+    return { ...run, lookups, tick: async () => { await run.svc.runOnce(); clock += 5 * 60_000; } };
+  }
+
+  it("a count hovering across 70% sends one notice in an hour, not one every other sweep", async () => {
+    const h = hovering([699, 701]);
+    for (let n = 0; n < 12; n++) await h.tick();
+    expect(h.filed.map((f) => f.tags[1])).toEqual(["inotify_watches_warn"]);
+  });
+
+  it("a count hovering across 85% after warn sends one critical notice", async () => {
+    const h = hovering([720, 849, 851, 849, 851, 849, 851, 849, 851, 849, 851, 849]);
+    for (let n = 0; n < 12; n++) await h.tick();
+    expect(h.filed.map((f) => f.tags[1])).toEqual(["inotify_watches_warn", "inotify_watches_critical"]);
+  });
+
+  it("clears below 65% and alerts again on the next rise past 70%", async () => {
+    const h = hovering([701, 640, 701]);
+    for (let n = 0; n < 3; n++) await h.tick();
+    expect(h.filed.map((f) => f.tags[1])).toEqual(["inotify_watches_warn", "inotify_watches_warn"]);
+  });
+
+  it("review N1: a quiet sweep (below 70%, nothing standing) skips the attribution reads; a warn sweep does them", async () => {
+    const h = hovering([100, 100, 701]);
+    for (let n = 0; n < 3; n++) await h.tick();
+    expect(h.lookups).toEqual([3]);
   });
 
   it("is single-flight and stops", async () => {

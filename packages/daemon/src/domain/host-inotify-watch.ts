@@ -22,6 +22,10 @@ export const HOST_INOTIFY_WATCH_TAG = "host-inotify-watch";
 export const HOST_INOTIFY_WATCH_INTERVAL_MS: number = 5 * 60_000;
 export const INOTIFY_WARN_PCT = 70;
 export const INOTIFY_CRITICAL_PCT = 85;
+/** Hysteresis (workspaces-rpg53 review F1): a level is left only below a lower mark, so a count hovering at a line does
+ *  not alert on every other sweep. Warn clears below 65%; critical falls back to warn below 80%. */
+export const INOTIFY_WARN_CLEAR_PCT = 65;
+export const INOTIFY_CRITICAL_CLEAR_PCT = 80;
 export const INOTIFY_REMINDER_INTERVAL_MS: number = 6 * 60 * 60_000;
 export const INOTIFY_TOP_HOLDERS = 5;
 
@@ -134,6 +138,17 @@ export function evaluateInotifyWatch(
   };
 }
 
+/** The level the alert ledger holds after this reading, given the level it held: entering uses the alert marks (70%, 85%),
+ *  leaving uses the lower clear marks (65%, 80%). A limit that is not positive is critical. */
+export function heldInotifyLevel(used: number, max: number, previous: InotifyWatchLevel): InotifyWatchLevel {
+  const entered = inotifyWatchLevel(used, max);
+  if (!(max > 0)) return entered;
+  if (LEVEL_RANK[entered] >= LEVEL_RANK[previous]) return entered;
+  const pct = (used / max) * 100;
+  if (previous === "critical") return pct >= INOTIFY_CRITICAL_CLEAR_PCT ? "critical" : pct >= INOTIFY_WARN_CLEAR_PCT ? "warn" : "ok";
+  return pct >= INOTIFY_WARN_CLEAR_PCT ? "warn" : "ok";
+}
+
 export interface PlanInotifyAlertInput {
   readonly report: InotifyWatchReport;
   readonly previous: InotifyAlertState;
@@ -143,31 +158,34 @@ export interface PlanInotifyAlertInput {
 }
 
 /**
- * Whether to alert, and the ledger state to keep once the alert is delivered. A level rise alerts at once; a standing
- * warn or critical level reminds every INOTIFY_REMINDER_INTERVAL_MS; a return to ok resets the ledger without a notice.
+ * Whether to alert, and the ledger state to keep once the alert is delivered. The level is held with hysteresis
+ * (heldInotifyLevel): a rise past an alert mark alerts at once; a standing level reminds every INOTIFY_REMINDER_INTERVAL_MS;
+ * a fall past a clear mark follows the ledger down silently; below 65% the ledger resets without a notice.
  * `next` is what the service writes after a delivery (or when no alert is planned); a failed delivery keeps `previous`.
  */
 export function planInotifyAlert(input: PlanInotifyAlertInput): { readonly alert: PlannedInotifyAlert | null; readonly next: InotifyAlertState } {
   const { report, previous, nowMs } = input;
-  if (report.level === "ok") return { alert: null, next: EMPTY_INOTIFY_ALERT_STATE };
-  const rose = LEVEL_RANK[report.level] > LEVEL_RANK[previous.level];
-  // A fall that stays above ok (critical -> warn) is not news; the ledger follows it down so that level's reminder runs.
-  if (LEVEL_RANK[report.level] < LEVEL_RANK[previous.level]) return { alert: null, next: { level: report.level, lastAlertAtMs: previous.lastAlertAtMs } };
-  const reminderDue = report.level === previous.level
+  const level = heldInotifyLevel(report.used, report.max, previous.level);
+  if (level === "ok") return { alert: null, next: EMPTY_INOTIFY_ALERT_STATE };
+  const rose = LEVEL_RANK[level] > LEVEL_RANK[previous.level];
+  // A fall past a clear mark that stays above ok (critical -> warn) is not news; the ledger follows it down so that level's
+  // reminder runs from the last alert.
+  if (LEVEL_RANK[level] < LEVEL_RANK[previous.level]) return { alert: null, next: { level, lastAlertAtMs: previous.lastAlertAtMs } };
+  const reminderDue = level === previous.level
     && (previous.lastAlertAtMs === null || nowMs - previous.lastAlertAtMs >= INOTIFY_REMINDER_INTERVAL_MS);
   if (!rose && !reminderDue) return { alert: null, next: previous };
   const { recipients, routingNote } = resolveInotifyAlertRecipients(report.topHolders, input.chiefOfStaff);
-  const threshold = report.level === "critical" ? INOTIFY_CRITICAL_PCT : INOTIFY_WARN_PCT;
-  const summary = `${input.host}: inotify watches at ${String(report.pct)}% of the user limit (${String(report.used)} of ${String(report.max)}; ${report.level} at ${String(threshold)}%)`;
+  const threshold = level === "critical" ? INOTIFY_CRITICAL_PCT : INOTIFY_WARN_PCT;
+  const summary = `${input.host}: inotify watches at ${String(report.pct)}% of the user limit (${String(report.used)} of ${String(report.max)}; ${level} at ${String(threshold)}%)`;
   return {
     alert: {
-      kind: report.level === "critical" ? "inotify_watches_critical" : "inotify_watches_warn",
+      kind: level === "critical" ? "inotify_watches_critical" : "inotify_watches_warn",
       recipients,
       routingNote,
       summary,
       body: renderInotifyAlertBody(input, routingNote),
     },
-    next: { level: report.level, lastAlertAtMs: nowMs },
+    next: { level, lastAlertAtMs: nowMs },
   };
 }
 
