@@ -14,11 +14,16 @@ import type { Action, FleetSnapshot, Screen, ViewStateStore } from "../src/types
 const COLS = 80, ROWS = 24; // the survey's size
 const SEATS = Array.from({ length: 40 }, (_, i) => `w${String(i + 1).padStart(2, "0")}`);
 
+function must<T>(v: T | null | undefined, label = "value"): T {
+  if (v == null) throw new Error(`expected ${label}`);
+  return v;
+}
+
 /** The demo fleet with its rig's pods replaced by one crowded pod: 40 stub seats (the survey's "crowd" fixture). */
 function crowd(): FleetSnapshot {
   const snap = demoSnapshot();
-  const rig = snap.hosts[0]!.rigs[0]!;
-  const template = rig.pods[0]!.agents[0]!;
+  const rig = must(must(snap.hosts[0], "first host").rigs[0], "first rig");
+  const template = must(must(rig.pods[0], "first pod").agents[0], "first agent");
   rig.pods = [{
     name: "crew",
     agents: SEATS.map((w) => ({ ...template, name: `crew.${w}`, runtime: "stub", session: `crew-${w}@${rig.name}`, attach: `tmux attach -t crew-${w}@${rig.name}` })),
@@ -61,7 +66,8 @@ function markedRows(screen: Screen): { y: number; text: string }[] {
 function openCrowd(): { store: ViewStateStore; snap: FleetSnapshot } {
   const snap = crowd();
   const store = createViewState({ instanceId: "i2k", getSnapshot: () => snap });
-  store.dispatch(parseCommand(`rig ${snap.hosts[0]!.rigs[0]!.name}`));
+  const rigName = must(must(snap.hosts[0], "first host").rigs[0], "first rig").name;
+  store.dispatch(parseCommand(`rig ${rigName}`));
   press(store, snap, RIGHT); // focus the content pane
   expect(store.get().focusedPane).toBe("content");
   return { store, snap };
@@ -77,9 +83,10 @@ describe("a long content list keeps the keyboard selection on a shown row (works
       const screen = synced(store, snap);
       const marked = markedRows(screen);
       expect(marked.length, `Down #${String(n)}: exactly one content marker\n${screen.lines.join("\n")}`).toBe(1);
-      expect(marked[0]!.text, `Down #${String(n)}: the marker is never in the scroll indicator`).not.toMatch(/scroll ↑/);
+      const firstMarked = must(marked[0], "marked row");
+      expect(firstMarked.text, `Down #${String(n)}: the marker is never in the scroll indicator`).not.toMatch(/scroll ↑/);
       const selected = screen.contentTargets[store.get().contentSelection];
-      expect(selected?.y, `Down #${String(n)}: the selected target is the marked row`).toBe(marked[0]!.y);
+      expect(selected?.y, `Down #${String(n)}: the selected target is the marked row`).toBe(firstMarked.y);
     }
   });
 
@@ -92,7 +99,7 @@ describe("a long content list keeps the keyboard selection on a shown row (works
     expect(seat, `a seat row carries the marker:\n${screen.lines.join("\n")}`).toBeDefined();
     const action = resolve(store, snap, ENTER);
     expect(action?.type).not.toBe("content-scroll");
-    expect(JSON.stringify(action)).toContain(`crew.${seat!}`);
+    expect(JSON.stringify(action)).toContain(`crew.${must(seat, "seat")}`);
   });
 
   it("control: the scroll indicator still scrolls by mouse (its zones stay in the hit map)", () => {
@@ -101,7 +108,7 @@ describe("a long content list keeps the keyboard selection on a shown row (works
     const screen = synced(store, snap);
     const y = screen.lines.findIndex((l) => /scroll ↑.?↓/.test(l)) + 1;
     expect(y).toBeGreaterThan(0);
-    const x = screen.lines[y - 1]!.indexOf("↑") + 1;
+    const x = must(screen.lines[y - 1], "scroll indicator line").indexOf("↑") + 1;
     const click = decodeInput(sgrClick(x, y)).find((e) => e.type === "mouse");
     if (click?.type !== "mouse") throw new Error("no mouse event decoded");
     const hit = screen.hitMap.find((h) => h.y === click.y && click.x >= h.x1 && click.x <= h.x2);

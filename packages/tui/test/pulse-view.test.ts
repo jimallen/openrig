@@ -10,6 +10,11 @@ import { stylizeLines } from "../src/stylize.js";
 import { createStyle } from "../src/theme.js";
 import type { Action, InputEvent } from "../src/types.js";
 
+function must<T>(v: T | null | undefined, label = "value"): T {
+  if (v == null) throw new Error(`expected ${label}`);
+  return v;
+}
+
 const snap = demoSnapshot();
 const withSnap = { getSnapshot: () => snap };
 // Fixed reader clock so the PARKED idle-duration (derived from the demo seat's
@@ -21,7 +26,7 @@ it("orders finished queue rows in UTC even when the host is in another timezone"
   try {
     process.env["TZ"] = "America/New_York";
     const snapshot = demoSnapshot();
-    const template = snapshot.recentlyFinished[0]!;
+    const template = must(snapshot.recentlyFinished[0], "first recentlyFinished item");
     snapshot.recentlyFinished = [
       { ...template, summary: "later", tsUpdated: "2026-11-24T13:00:00.000Z" },
       { ...template, summary: "earlier", tsUpdated: "2026-11-24 12:00:00" },
@@ -142,14 +147,14 @@ describe("PULSE view (5.2 Wave B — increment 1: static skeleton from the appro
       { label: "JUST FINISHED", count: 1, rows: [{ glyph: "✓", token: "ok", time: "11:44", label: "JFMARK" }] },
       { label: "UP NEXT", count: 1, rows: [{ glyph: "○", token: "dim", label: "UPMARK" }] },
     ];
-    const [row0] = renderLanes(lanes);
+    const row0 = must(renderLanes(lanes)[0], "first lane row");
     // the NOW cell is truncated to exactly COL[0] (30) → the JF column begins at a
     // FIXED offset (30 + 3-space gutter = 33) instead of being shoved rightward
-    expect(row0!.text.indexOf("✓ 11:44 JFMARK")).toBe(33);
-    expect(row0!.text.slice(0, 30)).toContain("…"); // overflow signalled in-cell
-    expect(row0!.text).toContain("UPMARK");
+    expect(row0.text.indexOf("✓ 11:44 JFMARK")).toBe(33);
+    expect(row0.text.slice(0, 30)).toContain("…"); // overflow signalled in-cell
+    expect(row0.text).toContain("UPMARK");
     // and the full active-work text is NOT smeared across the neighbouring column
-    expect(row0!.text).not.toContain("overflow the lane");
+    expect(row0.text).not.toContain("overflow the lane");
   });
 
   it("registers the lane cells as content targets in column-major order (NOW first), each with its drill action", () => {
@@ -159,7 +164,7 @@ describe("PULSE view (5.2 Wave B — increment 1: static skeleton from the appro
     // demo NOW = driver/planner/r1/lead (4 active) → the first four targets are the
     // NOW column (column-major). driver resolves in the topology → an agent drill.
     expect(s.contentTargets.length).toBeGreaterThanOrEqual(4);
-    expect(s.contentTargets[0]!.action).toEqual({ type: "drill", resource: "agent", name: "dev50.driver", target: { host: "vm-host", rig: "openrig-build", pod: "dev50" } });
+    expect(must(s.contentTargets[0], "first content target").action).toEqual({ type: "drill", resource: "agent", name: "dev50.driver", target: { host: "vm-host", rig: "openrig-build", pod: "dev50" } });
     // a JUST FINISHED cell (guard's close-out) drills the seat that finished it
     const jf = s.contentTargets.find((t) => t.action.type === "drill" && t.action.name === "dev50.guard");
     expect(jf).toBeDefined();
@@ -177,19 +182,20 @@ describe("PULSE view (5.2 Wave B — increment 1: static skeleton from the appro
     // default selection (0) = the first NOW cell; its line is accent-painted, but
     // only the NOW cell — the JF/UP-NEXT cells on the SAME zipped line are NOT, so
     // the line carries BOTH accent and non-accent segs (per-cell, not whole-row).
-    const y0 = s.contentTargets[0]!.y;
-    const segs0 = s.segRows![y0]!;
+    const y0 = must(s.contentTargets[0], "first content target").y;
+    const segs0 = must(must(s.segRows, "segRows")[y0], "segRows[y0]");
     expect(segs0.some((sg) => sg.bg === "accent")).toBe(true);
     expect(segs0.some((sg) => sg.bg !== "accent")).toBe(true);
 
     // move down one: selection follows to target[1], and target[0]'s cell clears.
     v.dispatch({ type: "content-select", delta: 1 });
     s = renderScreen(v.get(), snap, opts);
-    const y1 = s.contentTargets[1]!.y;
+    const y1 = must(s.contentTargets[1], "second content target").y;
+    const segRowsAfter = must(s.segRows, "segRows after move");
     // the newly-selected cell paints…
-    expect(s.segRows![y1]!.some((sg) => sg.bg === "accent")).toBe(true);
+    expect(must(segRowsAfter[y1], "segRows[y1]").some((sg) => sg.bg === "accent")).toBe(true);
     // …and if target[1] is on a DIFFERENT line than target[0], target[0] clears.
-    if (y1 !== y0) expect((s.segRows![y0] ?? []).some((sg) => sg.bg === "accent")).toBe(false);
+    if (y1 !== y0) expect((segRowsAfter[y0] ?? []).some((sg) => sg.bg === "accent")).toBe(false);
   });
 
   it("Enter on the selected NOW seat drills to that AGENT — leaving PULSE, recovering the full identity the compact label dropped", () => {
@@ -204,7 +210,7 @@ describe("PULSE view (5.2 Wave B — increment 1: static skeleton from the appro
     const action = resolveKeyAction(enter, v.get(), s, 0);
     expect(action).toEqual({ type: "drill", resource: "agent", name: "dev50.driver", target: { host: "vm-host", rig: "openrig-build", pod: "dev50" } });
     // dispatching it navigates to the agent (full detail), leaving the pulse view
-    v.dispatch(action!);
+    v.dispatch(must(action, "enter action"));
     expect(v.get().viewTab).toBe("table");
     expect(v.get().drill.at(-1)).toEqual({ kind: "agent", name: "dev50.driver" });
   });
@@ -277,43 +283,45 @@ describe("PULSE view (5.2 Wave B — increment 5: live refresh-seam + motion bud
 
   it("F0: the selected NOW cell's accent bg PAINTS in the stylized in-pane output (via the normal split-pane path, not just the pre-stylize Screen)", () => {
     const { s } = primed();
-    const y0 = s.contentTargets[0]!.y;
+    const y0 = must(s.contentTargets[0], "first content target").y;
     // the pre-stylize Screen carried the seg since incr-4 — this always passed
-    expect(s.segRows![y0]!.some((sg) => sg.bg === "accent")).toBe(true);
+    expect(must(must(s.segRows, "segRows")[y0], "segRows[y0]").some((sg) => sg.bg === "accent")).toBe(true);
     // …and now it RENDERS: in-pane the content segs paint through the split-pane
     // segRows path (the full-width no-op is gone — the bypass no longer exists).
     const painted = stylizeLines(s, truecolor);
-    expect((painted[y0 - 1]!).includes(BG)).toBe(true);
+    expect(must(painted[y0 - 1], "painted[y0 - 1]").includes(BG)).toBe(true);
   });
 
   it("F2: a NOW seat's in-window fresh-output flash inverts ITS cell only (per-cell), rendered in the stylized output", () => {
     // select row 1 so the FLASH (on row 0) is isolated from the selection paint
     const { v } = primed(1);
     const targets = renderScreen(v.get(), snap, OPTS).contentTargets;
-    const driver = targets[0]!; // NOW row 0 = dev50.driver (unselected now)
+    const driver = must(targets[0], "driver target"); // NOW row 0 = dev50.driver (unselected now)
     const key = agentKey(driver.action);
     const s = renderScreen(v.get(), snap, { ...OPTS, load: { inFlight: false, settled: true }, rowFlashes: [{ key, at: DEMO_NOW }] });
     const painted = stylizeLines(s, truecolor);
     const dy = driver.y;
     // per-cell at the model layer: the flashed line carries BOTH inverse (NOW cell)
     // and non-inverse (JF/UP-NEXT siblings + gutters) segs — not a whole-row flash
-    const segs = s.segRows![dy]!;
+    const segs = must(must(s.segRows, "segRows")[dy], "segRows[dy]");
     expect(segs.some((sg) => sg.inverse)).toBe(true);
     expect(segs.some((sg) => !sg.inverse)).toBe(true);
     // …and it RENDERS (the layer the prior pins never reached)
-    expect(INV.test(painted[dy - 1]!)).toBe(true);
+    expect(INV.test(must(painted[dy - 1], "painted[dy - 1]"))).toBe(true);
     // the SELECTED cell (row 1) is accent-painted but NOT inverted — flash and
     // selection are visually distinct, co-existing without conflation
-    const sy = s.contentTargets[1]!.y;
-    expect((painted[sy - 1]!).includes(BG)).toBe(true);
-    expect(INV.test(painted[sy - 1]!)).toBe(false);
+    const sy = must(s.contentTargets[1], "selected target").y;
+    const paintedSelected = must(painted[sy - 1], "painted[sy - 1]");
+    expect(paintedSelected.includes(BG)).toBe(true);
+    expect(INV.test(paintedSelected)).toBe(false);
   });
 
   it("F2 budget: a flash whose seat is in JUST FINISHED (not NOW) moves nothing — motion is scoped to the NOW live-update region", () => {
     const { s: s0 } = primed();
     const jf = s0.contentTargets.find((t) => (t.action as { name?: string }).name === "dev50.guard"); // guard's close-out lives in JF
     expect(jf).toBeDefined();
-    const key = agentKey(jf!.action);
+    if (!jf) throw new Error("expected dev50.guard content target");
+    const key = agentKey(jf.action);
     const { v } = primed();
     const s = renderScreen(v.get(), snap, { ...OPTS, load: { inFlight: false, settled: true }, rowFlashes: [{ key, at: DEMO_NOW }] });
     // the seat's key matches, but only lane 0 (NOW) flashes → no CONTENT cell inverts
@@ -322,7 +330,7 @@ describe("PULSE view (5.2 Wave B — increment 5: live refresh-seam + motion bud
 
   it("F2 window: an EXPIRED flash (older than the 600ms window) does not invert", () => {
     const { v } = primed(1);
-    const driver = renderScreen(v.get(), snap, OPTS).contentTargets[0]!;
+    const driver = must(renderScreen(v.get(), snap, OPTS).contentTargets[0], "driver target");
     const key = agentKey(driver.action);
     const s = renderScreen(v.get(), snap, { ...OPTS, load: { inFlight: false, settled: true }, rowFlashes: [{ key, at: DEMO_NOW - 700 }] });
     expect(contentInverse(s)).toBe(false);
@@ -333,11 +341,11 @@ describe("PULSE view (5.2 Wave B — increment 5: live refresh-seam + motion bud
     process.env["OPENRIG_REDUCED_MOTION"] = "1";
     try {
       const { v } = primed(1);
-      const driver = renderScreen(v.get(), snap, OPTS).contentTargets[0]!;
+      const driver = must(renderScreen(v.get(), snap, OPTS).contentTargets[0], "driver target");
       const key = agentKey(driver.action);
       const s = renderScreen(v.get(), snap, { ...OPTS, load: { inFlight: false, settled: true }, rowFlashes: [{ key, at: DEMO_NOW }] });
       expect(contentInverse(s)).toBe(false); // no motion in the content pane
-      expect(s.lines[driver.y - 1]!).toContain("dev50.driver"); // state still shown, honestly
+      expect(must(s.lines[driver.y - 1], "driver line")).toContain("dev50.driver"); // state still shown, honestly
       expect(s.motionActive).toBe(false); // reduced kills the redraw loop
     } finally {
       if (prev === undefined) delete process.env["OPENRIG_REDUCED_MOTION"];
@@ -347,7 +355,7 @@ describe("PULSE view (5.2 Wave B — increment 5: live refresh-seam + motion bud
 
   it("F1: an active NOW flash sets motionActive (bounded-expiry redraw); a settled frame with no flash is calm", () => {
     const { v } = primed(1);
-    const driver = renderScreen(v.get(), snap, OPTS).contentTargets[0]!;
+    const driver = must(renderScreen(v.get(), snap, OPTS).contentTargets[0], "driver target");
     const key = agentKey(driver.action);
     const hot = renderScreen(v.get(), snap, { ...OPTS, load: { inFlight: false, settled: true }, rowFlashes: [{ key, at: DEMO_NOW }] });
     expect(hot.motionActive).toBe(true);
@@ -360,16 +368,17 @@ describe("PULSE view (5.2 Wave B — increment 5: live refresh-seam + motion bud
     const loading = renderScreen(v.get(), snap, { ...OPTS, load: { inFlight: true, settled: false } });
     const status = loading.lines[0];
     expect(status).toBeDefined();
-    expect(status!.toLowerCase()).toContain("loading");
+    if (status === undefined) throw new Error("expected status line");
+    expect(status.toLowerCase()).toContain("loading");
     expect(loading.motionActive).toBe(true);
     const settled = renderScreen(v.get(), snap, { ...OPTS, load: { inFlight: false, settled: true } });
-    const settledStatus = settled.lines.find((l) => l.startsWith("[t]"));
-    expect(settledStatus!.toLowerCase()).not.toContain("loading"); // empty-strip-is-calm
+    const settledStatus = must(settled.lines.find((l) => l.startsWith("[t]")), "settled status line");
+    expect(settledStatus.toLowerCase()).not.toContain("loading"); // empty-strip-is-calm
   });
 
   it("F3 reader-clock discipline: the footer 'updated Ns ago' + the PARKED idle age RE-DERIVE on the same snapshot as the reader clock advances (no cached staleness)", () => {
     const { v } = primed();
-    const foot = (nowMs: number) => renderScreen(v.get(), snap, { ...OPTS, nowMs }).lines.find((l) => l.includes("active ·") && l.includes("updated"))!;
+    const foot = (nowMs: number) => must(renderScreen(v.get(), snap, { ...OPTS, nowMs }).lines.find((l) => l.includes("active ·") && l.includes("updated")), "footer line");
     const t0 = foot(DEMO_NOW);
     const t1 = foot(DEMO_NOW + 90_000);
     expect(t0).not.toEqual(t1); // the "updated Ns ago" advanced — the derivation is live, not stamped once
@@ -391,7 +400,7 @@ describe("PULSE view (5.2 Wave B) — tab-strip active PULSE renders bold [P2]",
       if (styled[i] === "\x1b" && styled[i + 1] === "[") {
         const m = /^\[([0-9;]*)m/.exec(styled.slice(i + 1));
         if (m) {
-          for (const p of m[1]!.split(";").filter(Boolean).map(Number)) {
+          for (const p of must(m[1], "SGR params").split(";").filter(Boolean).map(Number)) {
             if (p === 1) bold = true;
             else if (p === 0 || p === 22) bold = false;
           }
@@ -409,8 +418,9 @@ describe("PULSE view (5.2 Wave B) — tab-strip active PULSE renders bold [P2]",
     const v = createViewState({ instanceId: "t", ...withSnap });
     v.dispatch({ type: "tab", tab: "pulse" });
     const styled = stylizeLines(renderScreen(v.get(), snap, { cols: 140, rows: 44, nowMs: DEMO_NOW, colorMode: "truecolor" }), createStyle("truecolor"));
-    const tabLine = styled.find((l) => l.includes("TABLE") && l.includes("OVERVIEW"))!;
+    const tabLine = styled.find((l) => l.includes("TABLE") && l.includes("OVERVIEW"));
     expect(tabLine).toBeDefined();
+    if (tabLine === undefined) throw new Error("expected tab line");
     // the trailing active "PULSE" is the bold token; "[ PULSE ]" is dim, not bold
     expect(boldText(tabLine)).toContain("PULSE");
   });

@@ -1585,6 +1585,15 @@ export const NO_NON_NULL_ASSERTION_FILES = [
   "packages/cli/test/workflow-follow.test.ts",
   "packages/cli/test/workflow-ux.test.ts",
   "packages/cli/test/workspaces-3ctl-start-under-load.test.ts",
+  // tui cohort 1/4 (workspaces-oi4t.23.56)
+  "packages/tui/test/socket-view-query.test.ts",
+  "packages/tui/test/hydrate.test.ts",
+  "packages/tui/test/founder-live-qa-correction.test.ts",
+  "packages/tui/test/topology-view.test.ts",
+  "packages/tui/test/pulse-view.test.ts",
+  "packages/tui/test/motion.test.ts",
+  "packages/tui/test/pulse-live.test.ts",
+  "packages/tui/test/content-selection-visible.test.ts",
 ];
 
 export default defineConfig(

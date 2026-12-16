@@ -8,6 +8,11 @@ import { stylizeLines } from "../src/stylize.js";
 import { createStyle } from "../src/theme.js";
 import type { FleetSnapshot, QueueRead } from "../src/types.js";
 
+function must<T>(v: T | null | undefined, label = "value"): T {
+  if (v == null) throw new Error(`expected ${label}`);
+  return v;
+}
+
 /** Extract the text rendered under an active BOLD SGR from a stylized line —
  * walks the SGR state (1=bold on, 0/22=bold off) so a "renders bold" claim is
  * asserted at the STYLIZED layer, not just the pre-stylize seg. */
@@ -19,7 +24,7 @@ function boldText(styled: string): string {
     if (styled[i] === "\x1b" && styled[i + 1] === "[") {
       const m = /^\[([0-9;]*)m/.exec(styled.slice(i + 1));
       if (m) {
-        const params = m[1]!.split(";").filter(Boolean).map(Number);
+        const params = must(m[1], "SGR params").split(";").filter(Boolean).map(Number);
         for (const p of params.length ? params : [0]) {
           if (p === 1) bold = true;
           else if (p === 0 || p === 22) bold = false;
@@ -49,7 +54,7 @@ function liveSnap(over: Partial<FleetSnapshot> = {}): FleetSnapshot {
 // The compact canonical id the daemon serves as node.logicalId (podNamespace.member).
 // For the simple fixture sessions here `dev50-guard@rig` → `dev50.guard`; a test that
 // cares about the exact compact form passes it explicitly.
-const compact = (session: string) => session.split("@")[0]!.replace(/-/g, ".");
+const compact = (session: string) => must(session.split("@")[0], "session prefix").replace(/-/g, ".");
 // A ps/activity row for one seat. `working`: the daemon serves activity "working" (true), "idle" (false) or none (null); NOW reads that word.
 const seat = (session: string, working: boolean | null, lastActivityAt: string | null, logicalId: string = compact(session)) =>
   ({ session, logicalId, activity: working === null ? null : working ? "working" : "idle", lastActivityAt });
@@ -86,8 +91,9 @@ describe("PULSE view increment 2 — Exceptions strip LIVE", () => {
     const model = buildPulseModel(snap, NOW);
     const needs = model.exceptions.find((s) => s.label === "NEEDS YOU");
     expect(needs).toBeDefined();
-    expect(needs!.rows.length).toBe(2);
-    const text = renderExceptionSection(needs!).map((l) => l.text).join("\n");
+    if (!needs) throw new Error("expected NEEDS YOU section");
+    expect(needs.rows.length).toBe(2);
+    const text = renderExceptionSection(needs).map((l) => l.text).join("\n");
     expect(text).toContain("▲ NEEDS YOU (2)");
     expect(text).toContain("0.5.0 cut packet ready · waiting on you");
     expect(text).toContain("22m");
@@ -100,7 +106,7 @@ describe("PULSE view increment 2 — Exceptions strip LIVE", () => {
       attention: [attn({ qitemId: "q1", summary: null, body: "please cut the 0.5.1 release now\nsecond line ignored" })],
     });
     const model = buildPulseModel(snap, NOW);
-    const needs = model.exceptions.find((s) => s.label === "NEEDS YOU")!;
+    const needs = must(model.exceptions.find((s) => s.label === "NEEDS YOU"), "NEEDS YOU section");
     const text = renderExceptionSection(needs).map((l) => l.text).join("\n");
     expect(text).toContain("please cut the 0.5.1 release now");
     expect(text).not.toContain("second line ignored");
@@ -111,7 +117,7 @@ describe("PULSE view increment 2 — Exceptions strip LIVE", () => {
       attention: [attn({ qitemId: "q1", summary: "push-go — 0.5.0 cut packet ready · waiting on you", claimedAt: ago(22 * MIN) })],
     });
     const model = buildPulseModel(snap, NOW);
-    const row = model.exceptions.find((s) => s.label === "NEEDS YOU")!.rows[0]!;
+    const row = must(must(model.exceptions.find((s) => s.label === "NEEDS YOU"), "NEEDS YOU section").rows[0], "first NEEDS YOU row");
     // model: the summary splits at the ' — ' boundary → subject (who/what) + claim
     // (detail, keeping the separator so the plain run reads naturally)
     expect(row.subject).toBe("push-go");
@@ -121,8 +127,9 @@ describe("PULSE view increment 2 — Exceptions strip LIVE", () => {
     v.dispatch({ type: "tab", tab: "pulse" });
     const screen = renderScreen(v.get(), snap, { cols: 140, rows: 44, nowMs: NOW, colorMode: "truecolor" });
     const styled = stylizeLines(screen, createStyle("truecolor"));
-    const needsLine = styled.find((l) => l.includes("push-go"))!;
+    const needsLine = styled.find((l) => l.includes("push-go"));
     expect(needsLine).toBeDefined();
+    if (needsLine === undefined) throw new Error("expected push-go line");
     expect(boldText(needsLine)).toContain("push-go"); // who/what subject is BOLD
     expect(boldText(needsLine)).not.toContain("0.5.0"); // detail is plain (NOT bold)
   });
@@ -131,7 +138,7 @@ describe("PULSE view increment 2 — Exceptions strip LIVE", () => {
     const snap = liveSnap({
       attention: [attn({ qitemId: "q1", summary: "0.5.0 cut packet ready · waiting on you", claimedAt: ago(22 * MIN) })],
     });
-    const row = buildPulseModel(snap, NOW).exceptions.find((s) => s.label === "NEEDS YOU")!.rows[0]!;
+    const row = must(must(buildPulseModel(snap, NOW).exceptions.find((s) => s.label === "NEEDS YOU"), "NEEDS YOU section").rows[0], "first NEEDS YOU row");
     expect(row.subject).toBe("0.5.0 cut packet ready · waiting on you"); // whole summary is the subject
     expect(row.claim).toBe(""); // no fabricated detail split
   });
@@ -166,8 +173,9 @@ describe("PULSE view increment 2 — Exceptions strip LIVE", () => {
     const model = buildPulseModel(snap, NOW);
     const blocked = model.exceptions.find((s) => s.label === "BLOCKED ON AGENTS");
     expect(blocked).toBeDefined();
-    expect(blocked!.rows.length).toBe(1);
-    const text = renderExceptionSection(blocked!).map((l) => l.text).join("\n");
+    if (!blocked) throw new Error("expected BLOCKED ON AGENTS section");
+    expect(blocked.rows.length).toBe(1);
+    const text = renderExceptionSection(blocked).map((l) => l.text).join("\n");
     expect(text).toContain("⧗ BLOCKED ON AGENTS (1)");
     expect(text).toContain("dev50-driver@openrig-build");
     // label==referent: the AGENT is named, the qitem POINTER is NOT rendered
@@ -195,7 +203,7 @@ describe("PULSE view increment 2 — Exceptions strip LIVE", () => {
       ],
     });
     const model = buildPulseModel(snap, NOW);
-    const blocked = model.exceptions.find((s) => s.label === "BLOCKED ON AGENTS")!;
+    const blocked = must(model.exceptions.find((s) => s.label === "BLOCKED ON AGENTS"), "BLOCKED ON AGENTS section");
     const text = renderExceptionSection(blocked).map((l) => l.text).join("\n");
     expect(text).toContain("blocked on gate:review"); // honest raw reference, not a fabricated agent
   });
@@ -212,8 +220,9 @@ describe("PULSE view increment 2 — Exceptions strip LIVE", () => {
     const model = buildPulseModel(snap, NOW);
     const parked = model.exceptions.find((s) => s.label === "PARKED WITH BATON");
     expect(parked).toBeDefined();
-    expect(parked!.rows.length).toBe(1);
-    const text = renderExceptionSection(parked!).map((l) => l.text).join("\n");
+    if (!parked) throw new Error("expected PARKED WITH BATON section");
+    expect(parked.rows.length).toBe(1);
+    const text = renderExceptionSection(parked).map((l) => l.text).join("\n");
     expect(text).toContain("◌ PARKED WITH BATON (1)");
     expect(text).toContain("dev50-guard@openrig-build");      // owner (baton holder) named
     expect(text).toContain("qitem 8f3a…");                     // qitem-short
@@ -266,7 +275,8 @@ describe("PULSE view increment 2 — Exceptions strip LIVE", () => {
     });
     const parked = buildPulseModel(snap, NOW).exceptions.find((s) => s.label === "PARKED WITH BATON");
     expect(parked).toBeDefined();
-    const text = renderExceptionSection(parked!).map((l) => l.text).join("\n");
+    if (!parked) throw new Error("expected PARKED WITH BATON section");
+    const text = renderExceptionSection(parked).map((l) => l.text).join("\n");
     expect(text).toContain("dev50-guard@openrig-build");
     expect(text).toContain("30m idle");
     expect(text).toContain("3 open obligations, none in progress");
@@ -280,14 +290,15 @@ describe("PULSE view increment 2 — Exceptions strip LIVE", () => {
     });
     const parked = buildPulseModel(snap, NOW).exceptions.find((s) => s.label === "PARKED WITH BATON");
     expect(parked).toBeDefined();
-    const text = renderExceptionSection(parked!).map((l) => l.text).join("\n");
+    if (!parked) throw new Error("expected PARKED WITH BATON section");
+    const text = renderExceptionSection(parked).map((l) => l.text).join("\n");
     expect(text).toContain("0 open obligations, 1 held without a working wake, none in progress");
   });
 
   it("egy6.7 F1: open obligations and held rows are both named, each with the daemon's count; no held rows adds no held words", () => {
     const render = (open: number, held: number): string => {
       const snap = liveSnap({ seatActivity: [seat("dev50-guard@openrig-build", false, ago(20 * MIN))], parkedSeats: [verdict("dev50-guard@openrig-build", true, open, held)] });
-      return renderExceptionSection(buildPulseModel(snap, NOW).exceptions.find((s) => s.label === "PARKED WITH BATON")!).map((l) => l.text).join("\n");
+      return renderExceptionSection(must(buildPulseModel(snap, NOW).exceptions.find((s) => s.label === "PARKED WITH BATON"), "PARKED WITH BATON section")).map((l) => l.text).join("\n");
     };
     expect(render(2, 3)).toContain("2 open obligations, 3 held without a working wake, none in progress");
     expect(render(1, 0)).toContain("1 open obligation, none in progress");
@@ -351,8 +362,9 @@ describe("PULSE view increment 2 — Exceptions strip LIVE", () => {
     // the L2 sidebar + boundary, never at the left edge
     const needsLine = body.split("\n").find((l) => l.includes("NEEDS YOU"));
     expect(needsLine).toBeDefined();
-    expect(needsLine!.startsWith("▲ NEEDS YOU")).toBe(false);
-    expect(needsLine![s.explorerWidth]).toBe("┃");
+    if (needsLine === undefined) throw new Error("expected NEEDS YOU line");
+    expect(needsLine.startsWith("▲ NEEDS YOU")).toBe(false);
+    expect(needsLine[s.explorerWidth]).toBe("┃");
   });
 
   it("REGRESSION: a non-pulse view (table) STILL renders the explorer sidebar", () => {
@@ -476,8 +488,9 @@ describe("PULSE view increment 3 — Lanes LIVE (NOW / JUST FINISHED / UP NEXT +
       seatActivity: [seat("dev50-guard@openrig-build", false, null)], // parked owner, but NO activity stamp
       parkedSeats: [verdict("dev50-guard@openrig-build", true)],
     });
-    const parked = buildPulseModel(snap, NOW).exceptions.find((s) => s.label === "PARKED WITH BATON")!;
+    const parked = buildPulseModel(snap, NOW).exceptions.find((s) => s.label === "PARKED WITH BATON");
     expect(parked).toBeDefined();
+    if (!parked) throw new Error("expected PARKED WITH BATON section");
     const text = renderExceptionSection(parked).map((l) => l.text).join("\n");
     expect(text).toContain("idle (age unknown)");
     expect(text).not.toContain("in-progress  idle"); // never the bare double-space form
@@ -503,8 +516,9 @@ describe("PULSE view increment 4 — compact-seat lane form + drill-in actions",
       seatActivity: [seat("dev50-driver@openrig-build", true, ago(1 * MIN), "dev50.driver")],
     });
     const now = buildPulseModel(snap, NOW).lanes[0];
-    expect(now.rows[0]!.label).toBe("dev50.driver  pulse incr-4 build"); // compact id + work
-    expect(now.rows[0]!.label).not.toContain("@openrig-build"); // full session NOT on the strip
+    const row0 = must(now.rows[0], "first NOW row");
+    expect(row0.label).toBe("dev50.driver  pulse incr-4 build"); // compact id + work
+    expect(row0.label).not.toContain("@openrig-build"); // full session NOT on the strip
   });
 
   it("compact form is LANES-ONLY: exception rows keep the FULL session", () => {
@@ -513,7 +527,7 @@ describe("PULSE view increment 4 — compact-seat lane form + drill-in actions",
       seatActivity: [seat("dev50-guard@openrig-build", false, ago(47 * MIN), "dev50.guard")],
       parkedSeats: [verdict("dev50-guard@openrig-build", true)],
     });
-    const parked = buildPulseModel(snap, NOW).exceptions.find((s) => s.label === "PARKED WITH BATON")!;
+    const parked = must(buildPulseModel(snap, NOW).exceptions.find((s) => s.label === "PARKED WITH BATON"), "PARKED WITH BATON section");
     const text = renderExceptionSection(parked).map((l) => l.text).join("\n");
     expect(text).toContain("dev50-guard@openrig-build"); // exceptions keep the FULL session
     expect(text).not.toContain("dev50.guard"); // and NOT the compact lane form
@@ -525,7 +539,7 @@ describe("PULSE view increment 4 — compact-seat lane form + drill-in actions",
       seatActivity: [seat("dev50-driver@openrig-build", true, ago(1 * MIN), "dev50.driver")],
     });
     const now = buildPulseModel(snap, NOW).lanes[0];
-    expect(now.rows[0]!.action).toEqual({ type: "drill", resource: "agent", name: "dev50.driver", target: { host: "vm-host", rig: "openrig-build", pod: "dev50" } });
+    expect(must(now.rows[0], "first NOW row").action).toEqual({ type: "drill", resource: "agent", name: "dev50.driver", target: { host: "vm-host", rig: "openrig-build", pod: "dev50" } });
   });
 
   it("a NOW seat ABSENT from the topology degrades to a `notice` revealing the full identity — never a dead key", () => {
@@ -533,8 +547,9 @@ describe("PULSE view increment 4 — compact-seat lane form + drill-in actions",
       seatActivity: [seat("ghost-seat@remote", true, ago(1 * MIN), "ghost.seat")],
     });
     const now = buildPulseModel(snap, NOW).lanes[0];
-    expect(now.rows[0]!.label).toBe("ghost.seat"); // bare compact (no in-progress work)
-    expect(now.rows[0]!.action).toEqual({ type: "notice", message: "ghost-seat@remote" });
+    const row0 = must(now.rows[0], "first NOW row");
+    expect(row0.label).toBe("ghost.seat"); // bare compact (no in-progress work)
+    expect(row0.action).toEqual({ type: "notice", message: "ghost-seat@remote" });
   });
 
   it("JUST FINISHED row drills to the seat that FINISHED it (destinationSession→agent)", () => {
@@ -542,14 +557,15 @@ describe("PULSE view increment 4 — compact-seat lane form + drill-in actions",
       recentlyFinished: [attn({ qitemId: "f1", state: "done", destinationSession: "dev50-guard@openrig-build", summary: "close-out", tsUpdated: "2026-08-06T11:44:00.000Z" })],
     });
     const jf = buildPulseModel(snap, NOW).lanes[1];
-    expect(jf.rows[0]!.action).toEqual({ type: "drill", resource: "agent", name: "dev50.guard", target: { host: "vm-host", rig: "openrig-build", pod: "dev50" } });
+    expect(must(jf.rows[0], "first JUST FINISHED row").action).toEqual({ type: "drill", resource: "agent", name: "dev50.guard", target: { host: "vm-host", rig: "openrig-build", pod: "dev50" } });
   });
 
   it("UP NEXT rows drill to the DESTINED seat; the '…' overflow marker carries NO action (not an entity → not selectable)", () => {
     const pend = Array.from({ length: 6 }, (_, i) => attn({ qitemId: `p${String(i)}`, state: "pending", destinationSession: "dev50-qa@openrig-build", summary: `item ${String(i)}`, claimedAt: null }));
     const un = buildPulseModel(liveSnap({ pending: pend }), NOW).lanes[2];
-    expect(un.rows[0]!.action).toEqual({ type: "drill", resource: "agent", name: "dev50.qa", target: { host: "vm-host", rig: "openrig-build", pod: "dev50" } });
-    expect(un.rows[4]!.label).toBe("…");
-    expect(un.rows[4]!.action).toBeUndefined();
+    expect(must(un.rows[0], "first UP NEXT row").action).toEqual({ type: "drill", resource: "agent", name: "dev50.qa", target: { host: "vm-host", rig: "openrig-build", pod: "dev50" } });
+    const row4 = must(un.rows[4], "overflow UP NEXT row");
+    expect(row4.label).toBe("…");
+    expect(row4.action).toBeUndefined();
   });
 });
