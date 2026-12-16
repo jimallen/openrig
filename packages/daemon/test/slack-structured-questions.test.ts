@@ -89,6 +89,22 @@ describe("structured human questions (#193)", () => {
       expect((db.prepare("SELECT count(*) AS n FROM queue_items").get() as { n: number }).n).toBe(0);
     });
 
+    it("rolls button answer back when setHumanAnswers persists and then throws (workspaces-39r49 L180)", async () => {
+      const created = await repo.create({ ...request, humanIntent: "decision", humanQuestions: questions });
+      const ports = sqliteQueuePorts(db);
+      const originalSet = ports.items.setHumanAnswers.bind(ports.items);
+      const writeSpy = vi.spyOn(ports.items, "setHumanAnswers").mockImplementation((id, answers) => {
+        originalSet(id, answers);
+        throw new Error("button answer write failed");
+      });
+      const subject = composeQueueRepositoryFromPorts(db, bus, ports, { loadHumanRegistry: () => registry });
+      expect(() => subject.recordHumanAnswer({ qitemId: created.qitemId, actorSession: human, questionId: "db", optionId: "pg" }))
+        .toThrow("button answer write failed");
+      expect(writeSpy).toHaveBeenCalledOnce();
+      expect(db.prepare("SELECT human_answers FROM queue_items WHERE qitem_id = ?").get(created.qitemId))
+        .toEqual({ human_answers: null });
+    });
+
     it("keeps creation metadata in the caller's outer transaction", () => {
       const ports = sqliteQueuePorts(db);
       const subject = composeQueueRepositoryFromPorts(db, bus, ports, { loadHumanRegistry: () => registry });
