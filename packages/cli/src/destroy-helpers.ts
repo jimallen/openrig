@@ -602,7 +602,7 @@ export function findOpenFileHoldersWithLsof(paths: string[], scope: "files" | "t
 }
 
 /** workspaces-s4jl: the daemon's ownership claim over the CLI's lazy SQLite binding: better-sqlite3 loads on the first claim, never at
- *  import (sqlite-binding.ts, node-runtime-gate.test.ts). */
+ *  import (sqlite-binding.ts, node-runtime-gate-census.test.ts). */
 /** workspaces-s4jl: destroy's claim never waits: a held lock means another OpenRig process owns the database now. */
 export function createClaimDatabaseWithoutWaiting(root: () => string): (dbPath: string) => DatabaseOwnership {
   const claim = createDatabaseOwnershipClaim(sqlite, root);

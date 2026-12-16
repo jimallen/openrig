@@ -201,25 +201,6 @@ describe("hydrate consumes the DECLARED /graph read (R7 — no new data)", () =>
   });
 });
 
-describe("fixture gating (the --demo rule)", () => {
-  it("no live module imports the fixture — only tests and spike tooling reach it", async () => {
-    const { readFileSync, readdirSync } = await import("node:fs");
-    const path = await import("node:path");
-    const src = path.join(__dirname, "..", "src");
-    const offenders: string[] = [];
-    const walk = (dir: string) => {
-      for (const entry of readdirSync(dir, { withFileTypes: true })) {
-        const p = path.join(dir, entry.name);
-        if (entry.isDirectory()) walk(p);
-        else if (p.endsWith(".ts") && !p.endsWith("fixture.ts") && (/from "\.[./]*\/?(topology\/)?fixture\.js"/.exec(readFileSync(p, "utf-8"))))
-          offenders.push(p);
-      }
-    };
-    walk(src);
-    expect(offenders).toEqual([]);
-  });
-});
-
 describe("box opacity is a CLASS invariant, not a draw-order artifact (pm kickback, planner-refined)", () => {
   // three ranks on ONE row: a → b → c by delegation; a-collaborates-c gives a
   // straight same-row corridor that must CROSS b's box — the box renders

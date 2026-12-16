@@ -78,7 +78,7 @@ describe("workspaces-3xap: the Startup screen is not the TUI being ready for a c
   it("census: no real-TUI row waits for the bare command line before it types", () => {
     const dir = new URL(".", import.meta.url);
     const files: RealTuiRowFile[] = readdirSync(dir)
-      .filter((name) => name.endsWith(".test.ts") && name !== "startup-is-not-ready.test.ts")
+      .filter((name) => name.endsWith(".test.ts") && name !== "startup-is-not-ready-census.test.ts")
       .map((name) => ({ name, text: readFileSync(new URL(name, dir), "utf8") }));
     const audit = auditRealTuiStartupWaits(files);
     expect(audit.realTuiRows.length, "positive control: the real-TUI rows read").toBeGreaterThanOrEqual(10);

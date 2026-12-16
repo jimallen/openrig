@@ -258,7 +258,11 @@ test("runUnitCheck executes stages in order, scrubs env on child calls, and rend
     },
     {
       cwd: "/fake/repo",
-      discoverCensuses: () => ["test/scoped-delete-census.test.ts", "test/fork-hexagonal-boundary.test.ts", "test/seat-restart-advice-census.test.ts", "test/wait-timeout-census.test.ts"],
+      discoverCensuses: () => ({
+        daemon: ["test/scoped-delete-census.test.ts", "test/fork-hexagonal-boundary.test.ts", "test/seat-restart-advice-census.test.ts", "test/wait-timeout-census.test.ts"],
+        cli: ["test/runtime-alias-census.test.ts"],
+        tui: ["test/opho-refusal-census.test.ts"],
+      }),
       env: {
         PATH: "/usr/bin",
         OPENRIG_SESSION_NAME: "leak",
@@ -285,6 +289,9 @@ test("runUnitCheck executes stages in order, scrubs env on child calls, and rend
     receipt.stages.find((s) => s.name === "daemon").files,
     ["test/scoped-delete-census.test.ts", "test/fork-hexagonal-boundary.test.ts", "test/seat-restart-advice-census.test.ts", "test/wait-timeout-census.test.ts"],
   );
+  // workspaces-xyps6: the cli and tui census members join each package's own run, after the files asked for.
+  assert.deepEqual(receipt.stages.find((s) => s.name === "cli").files, ["test/foo.test.ts", "test/runtime-alias-census.test.ts"]);
+  assert.deepEqual(receipt.stages.find((s) => s.name === "tui").files, ["test/bar.test.ts", "test/opho-refusal-census.test.ts"]);
 
   for (const call of calls) {
     assert.deepEqual(Object.keys(call.env), ["PATH"]);
@@ -469,12 +476,18 @@ test("live CLI smoke test emits valid JSON receipt pinned to real worktree HEAD"
 test("discoverCensuses takes every *census*, every *-wiring and fork-hexagonal-boundary test, and nothing else (workspaces-d0dsu)", () => {
   const root = mkdtempSync(join(tmpdir(), "unit-check-censuses-"));
   try {
-    const dir = join(root, "packages", "daemon", "test");
-    mkdirSync(dir, { recursive: true });
-    for (const name of ["a-census.test.ts", "b-wiring.test.ts", "fork-hexagonal-boundary.test.ts", "plain.test.ts", "c-census.ts", "wiring-notes.test.ts"]) {
-      writeFileSync(join(dir, name), "");
+    for (const pkg of ["daemon", "cli", "tui", "ui"]) {
+      const dir = join(root, "packages", pkg, "test");
+      mkdirSync(dir, { recursive: true });
+      for (const name of [`${pkg}-census.test.ts`, "b-wiring.test.ts", "plain.test.ts", "c-census.ts", "wiring-notes.test.ts"]) writeFileSync(join(dir, name), "");
     }
-    assert.deepEqual(discoverCensuses(root), ["test/a-census.test.ts", "test/b-wiring.test.ts", "test/fork-hexagonal-boundary.test.ts"]);
+    writeFileSync(join(root, "packages", "daemon", "test", "fork-hexagonal-boundary.test.ts"), "");
+    // workspaces-xyps6: daemon, cli and tui each give their members; ui is not in the set.
+    assert.deepEqual(discoverCensuses(root), {
+      daemon: ["test/b-wiring.test.ts", "test/daemon-census.test.ts", "test/fork-hexagonal-boundary.test.ts"],
+      cli: ["test/b-wiring.test.ts", "test/cli-census.test.ts"],
+      tui: ["test/b-wiring.test.ts", "test/tui-census.test.ts"],
+    });
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -482,8 +495,11 @@ test("discoverCensuses takes every *census*, every *-wiring and fork-hexagonal-b
 
 test("discoverCensuses on this tree includes the -wiring files and the renamed tree-wide censuses (workspaces-d0dsu)", () => {
   const found = discoverCensuses(REPO_ROOT);
-  assert.ok(found.length > 250, `population ${String(found.length)}`);
+  assert.ok(found.daemon.length > 250, `daemon population ${String(found.daemon.length)}`);
   for (const name of ["test/hc-test-isolation-census.test.ts", "test/hc-private-core-start-budget-census.test.ts", "test/test-port-claims-census.test.ts", "test/host-memory-watch-wiring.test.ts", "test/fork-hexagonal-boundary.test.ts"]) {
-    assert.ok(found.includes(name), name);
+    assert.ok(found.daemon.includes(name), name);
   }
+  // workspaces-xyps6: the cli and tui tree-wide censuses are in the set.
+  for (const name of ["test/runtime-alias-census.test.ts", "test/damaged-columns-conformance-census.test.ts", "test/up-request-body-census.test.ts"]) assert.ok(found.cli.includes(name), name);
+  for (const name of ["test/opho-refusal-census.test.ts", "test/startup-is-not-ready-census.test.ts"]) assert.ok(found.tui.includes(name), name);
 });

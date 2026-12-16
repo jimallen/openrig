@@ -31,7 +31,7 @@ afterAll(() => { for (const root of roots) fs.rmSync(root, { recursive: true, fo
 
 // workspaces-ikmp6: each probe() spawns `node --import tsx fixtures/runtime-probe-cwd.ts`. Under gate load
 // (g86, load 38.76), cold tsx compilation stretched 1.4-1.5 s rows 8.2x to 12,351 ms (:116) and 10,628 ms (:108)
-// against the 20 s spawnSync/vitest defaults. Match workspaces-wa9q (node-runtime-gate.test.ts: 60 s spawn + 15 s room).
+// against the 20 s spawnSync/vitest defaults. Match workspaces-wa9q (node-runtime-gate-census.test.ts: 60 s spawn + 15 s room).
 const PROBE_SPAWN_TIMEOUT_MS = 60_000;
 const PROBE_ROW_TIMEOUT_MS = PROBE_SPAWN_TIMEOUT_MS + 15_000;
 

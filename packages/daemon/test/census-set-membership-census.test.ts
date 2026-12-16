@@ -4,14 +4,15 @@
 //
 // Census (instrument: a text scan of every *.test.ts under packages/*/test and test/; candidates by helpers/census-candidates.ts:
 // a file that declares a census, or one that scans a tree, judged by what it does, verify-qa F1). Every candidate is in the
-// census set (scripts/unit-check.mjs isCensusSetMember, the one definition) or classified below with its reason. A daemon test
-// that scans a tree ordinary units edit (package src or test trees, every agent spec, every shipped skill) must be in the set;
+// census set (scripts/unit-check.mjs isCensusSetMember over CENSUS_PACKAGES, the one definition) or classified below with its reason.
+// A daemon, cli or tui test that scans a tree ordinary units edit (package src or test trees, every agent spec, every shipped skill)
+// must be in the set (workspaces-xyps6 widened the set from daemon to cli and tui);
 // a new candidate outside the set fails here until it is renamed in or classified. The population is printed on every run.
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { isCensusSetMember } from "../../../scripts/unit-check.mjs";
+import { CENSUS_PACKAGES, isCensusSetMember } from "../../../scripts/unit-check.mjs";
 import { declaresCensus, isCensusCandidate, scansATree } from "./helpers/census-candidates.js";
 
 const repoRoot = fileURLToPath(new URL("../../../", import.meta.url));
@@ -22,33 +23,16 @@ const repoRoot = fileURLToPath(new URL("../../../", import.meta.url));
  * - module-local: it declares a census of named files, one module or a fixture.
  * - feature-folder: it scans one feature's own repo folder (a fixtures, scenarios, plugin or policy folder), not a tree ordinary
  *   units edit, so it stays in its own suite.
- * - tree-wide-outside-daemon: it scans a tree but lives in the cli, tui or ui suite, outside the daemon-only set.
+ * - tree-wide-outside-set: it scans a tree but lives in a package the set does not cover (ui).
  * Classified by reading each file (evidence: .workspaces/build-arch2/evidence/d0dsu/classified-all.tsv).
  */
-type CensusClass = "not-a-repo-scan" | "module-local" | "feature-folder" | "tree-wide-outside-daemon";
+type CensusClass = "not-a-repo-scan" | "module-local" | "feature-folder" | "tree-wide-outside-set";
 const OUTSIDE_THE_SET: Readonly<Record<string, { readonly class: CensusClass; readonly why: string }>> = {
-  "packages/cli/test/bundle-formats.test.ts": { class: "tree-wide-outside-daemon", why: "readdirSync over docs/reference/schemas and its fixtures, each validated" },
-  "packages/cli/test/client-headers.test.ts": { class: "tree-wide-outside-daemon", why: "recursive readdirSync of packages/<pkg>/src for header guards" },
-  "packages/cli/test/damaged-columns-conformance.test.ts": { class: "tree-wide-outside-daemon", why: "recursive readdirSync over packages/{cli,tui,ui}/src for fallback copies" },
-  "packages/cli/test/default-host-literal-census.test.ts": { class: "tree-wide-outside-daemon", why: "git ls-files and a TypeScript parse over packages/cli/src; census-named, but outside the daemon-only set" },
-  "packages/cli/test/g2ss-response-classifier-census.test.ts": { class: "tree-wide-outside-daemon", why: "a TypeScript parse over the CLI's response classifiers; census-named, but outside the daemon-only set" },
-  "packages/cli/test/home-token-chokepoint.test.ts": { class: "tree-wide-outside-daemon", why: "git ls-files over packages/cli/src and packages/tui/src" },
-  "packages/cli/test/home-token-sites.test.ts": { class: "tree-wide-outside-daemon", why: "git ls-files over packages/*/src" },
-  "packages/cli/test/lifecycle-db-path.test.ts": { class: "tree-wide-outside-daemon", why: "recursive readdirSync over packages/cli/src checking no .prepare( calls" },
-  "packages/cli/test/node-runtime-gate.test.ts": { class: "tree-wide-outside-daemon", why: "recursive readdirSync of packages/cli/src checking better-sqlite3 imports" },
-  "packages/cli/test/ob79-health-refusal-callers.test.ts": { class: "tree-wide-outside-daemon", why: "recursive readdirSync over packages/cli/src" },
+  "packages/cli/test/bundle-formats.test.ts": { class: "feature-folder", why: "readdirSync over docs/reference/schemas and its fixtures: the bundle-format feature's own folder" },
   "packages/cli/test/package-working-directory.test.ts": { class: "not-a-repo-scan", why: "readdirSync of temp cache-probe folder for tsx- entries" },
-  "packages/cli/test/packaging-deps-mirror.test.ts": { class: "tree-wide-outside-daemon", why: "recursive readdirSync over packages/daemon/src and packages/cli/src from __dirname" },
-  "packages/cli/test/refusal-hint-verbs.test.ts": { class: "tree-wide-outside-daemon", why: "git ls-files over cli/tui src plus ts.createProgram over them" },
   "packages/cli/test/restore-packet.test.ts": { class: "not-a-repo-scan", why: "readdirSync of mkdtemp tmpRoot; createProgram is CLI not ts" },
-  "packages/cli/test/runtime-alias-census.test.ts": { class: "tree-wide-outside-daemon", why: "parses every packages/cli/src file (git ls-files) for runtime unions; census-named but in the cli suite" },
   "packages/cli/test/scope-commands.test.ts": { class: "not-a-repo-scan", why: "readdirSync of temp missionsRoot slices and proof folders" },
   "packages/cli/test/scope-slice-claims.test.ts": { class: "not-a-repo-scan", why: "readdirSync of mkdtemp mission slices folder" },
-  "packages/cli/test/self-host-identity-reads.test.ts": { class: "tree-wide-outside-daemon", why: "recursive readdirSync over packages/ (every package src)" },
-  "packages/cli/test/send.test.ts": { class: "tree-wide-outside-daemon", why: "recursive readdirSync over packages/*/src for sender-identity sites" },
-  "packages/cli/test/transcript-read-token.test.ts": { class: "tree-wide-outside-daemon", why: "git ls-files over packages/cli/src and packages/tui/src" },
-  "packages/cli/test/transport-client-budget.test.ts": { class: "tree-wide-outside-daemon", why: "recursive readdirSync over packages/cli/src" },
-  "packages/cli/test/up-request-body.test.ts": { class: "tree-wide-outside-daemon", why: "recursive readdirSync over packages/cli/src for /api/up sites" },
   "packages/cli/test/worktree-gc.test.ts": { class: "not-a-repo-scan", why: "recursive readdirSync snapshot of temp fixture root" },
   "packages/daemon/test/a3-createapp-handle-siblings.test.ts": { class: "module-local", why: "one file's throw sites (src/server.ts)" },
   "packages/daemon/test/a3-snapshot-consumers.test.ts": { class: "module-local", why: "the named call sites of one function, pinned by list" },
@@ -126,19 +110,16 @@ const OUTSIDE_THE_SET: Readonly<Record<string, { readonly class: CensusClass; re
   "packages/daemon/test/simulator-lifecycle.test.ts": { class: "not-a-repo-scan", why: "recursive readdirSync of temp claims and queue folders" },
   "packages/daemon/test/vas2-pre-migration-backup.test.ts": { class: "not-a-repo-scan", why: "readdirSync of temp DB backup folder" },
   "packages/tui/test/imsb-workflow-receipt-provenance.test.ts": { class: "module-local", why: "one module's imports (workflow-model.ts)" },
-  "packages/tui/test/opho-refusal-census.test.ts": { class: "tree-wide-outside-daemon", why: "walks packages/tui/src with a TypeScript parse; census-named, but outside the daemon-only set" },
   "packages/tui/test/opho-startup-shape-types.test.ts": { class: "not-a-repo-scan", why: "ts.createProgram on one named file, startup-lines.ts" },
   "packages/tui/test/socket-concurrency.test.ts": { class: "not-a-repo-scan", why: "readdirSync of mkdtemp socket root" },
-  "packages/tui/test/startup-is-not-ready.test.ts": { class: "tree-wide-outside-daemon", why: "readdirSync of packages/tui/test auditing every .test.ts file" },
-  "packages/tui/test/topology-view.test.ts": { class: "tree-wide-outside-daemon", why: "recursive readdirSync over packages/tui/src from __dirname (one test in a view suite)" },
   "packages/tui/test/tui-harness.test.ts": { class: "not-a-repo-scan", why: "readdirSync of process.cwd() before/after, compares listings only" },
   "packages/ui/test/bundle-no-seroval.test.ts": { class: "not-a-repo-scan", why: "walks a mkdtemp build output folder" },
-  "packages/ui/test/on-tone-ink-contrast.test.ts": { class: "tree-wide-outside-daemon", why: "recursive readdirSync over packages/ui/src from __dirname" },
-  "packages/ui/test/tone-text-ink-contrast.test.ts": { class: "tree-wide-outside-daemon", why: "recursive readdirSync over packages/ui/src from __dirname" },
-  "packages/ui/test/twin-a11y-report.test.ts": { class: "tree-wide-outside-daemon", why: "readdirSync(SRC, recursive) over packages/ui/src from __dirname" },
+  "packages/ui/test/on-tone-ink-contrast.test.ts": { class: "tree-wide-outside-set", why: "recursive readdirSync over packages/ui/src from __dirname" },
+  "packages/ui/test/tone-text-ink-contrast.test.ts": { class: "tree-wide-outside-set", why: "recursive readdirSync over packages/ui/src from __dirname" },
+  "packages/ui/test/twin-a11y-report.test.ts": { class: "tree-wide-outside-set", why: "readdirSync(SRC, recursive) over packages/ui/src from __dirname" },
   "packages/ui/test/twin-a11y-scan-cleanup.test.ts": { class: "not-a-repo-scan", why: "readdirSync of mkdtemp pid and tmp folders" },
-  "packages/ui/test/ui-fetch-no-token.test.ts": { class: "tree-wide-outside-daemon", why: "recursive readdirSync over packages/ui/src" },
-  "packages/ui/test/warning-ink-contrast.test.ts": { class: "tree-wide-outside-daemon", why: "recursive readdirSync over packages/ui/src from __dirname" },
+  "packages/ui/test/ui-fetch-no-token.test.ts": { class: "tree-wide-outside-set", why: "recursive readdirSync over packages/ui/src" },
+  "packages/ui/test/warning-ink-contrast.test.ts": { class: "tree-wide-outside-set", why: "recursive readdirSync over packages/ui/src from __dirname" },
 };
 
 function walk(dir: string): string[] {
@@ -152,7 +133,7 @@ describe("census: every census candidate is in the census set or classified with
   const population = roots.flatMap(walk).map((f) => relative(repoRoot, f).split("\\").join("/")).sort();
   const self = relative(repoRoot, fileURLToPath(import.meta.url)).split("\\").join("/");
   const candidates = population.filter((f) => f !== self && isCensusCandidate(readFileSync(join(repoRoot, f), "utf8")));
-  const inTheSet = (f: string): boolean => f.startsWith("packages/daemon/test/") && isCensusSetMember(basename(f));
+  const inTheSet = (f: string): boolean => CENSUS_PACKAGES.some((pkg) => f.startsWith(`packages/${pkg}/test/`)) && isCensusSetMember(basename(f));
   const outside = candidates.filter((f) => !inTheSet(f));
 
   it("positive control: the scan saw every test tree, and the population is printed", () => {
@@ -168,11 +149,24 @@ describe("census: every census candidate is in the census set or classified with
     expect(outside).toEqual(Object.keys(OUTSIDE_THE_SET).sort());
   });
 
-  it("no daemon test that scans a tree ordinary units edit is left outside the set", () => {
-    const daemonTreeWide = Object.entries(OUTSIDE_THE_SET)
-      .filter(([file, entry]) => file.startsWith("packages/daemon/") && entry.class === "tree-wide-outside-daemon")
+  it("no daemon, cli or tui test that scans a tree ordinary units edit is left outside the set", () => {
+    const covered = Object.entries(OUTSIDE_THE_SET)
+      .filter(([file, entry]) => CENSUS_PACKAGES.some((pkg) => file.startsWith(`packages/${pkg}/`)) && entry.class === "tree-wide-outside-set")
       .map(([file]) => file);
-    expect(daemonTreeWide).toEqual([]);
+    expect(covered).toEqual([]);
+  });
+
+  it("workspaces-xyps6: the cli and tui tree scans are in the set", () => {
+    for (const file of ["cli/test/runtime-alias-census", "cli/test/default-host-literal-census", "cli/test/g2ss-response-classifier-census",
+      "cli/test/damaged-columns-conformance-census", "cli/test/up-request-body-census", "cli/test/send-unknown-sender-census",
+      "cli/test/client-headers-census", "cli/test/home-token-chokepoint-census", "cli/test/home-token-sites-census", "cli/test/lifecycle-db-path-census",
+      "cli/test/node-runtime-gate-census", "cli/test/ob79-health-refusal-callers-census", "cli/test/refusal-hint-verbs-census",
+      "cli/test/self-host-identity-reads-census", "cli/test/transcript-read-token-census", "cli/test/transport-client-budget-census",
+      "cli/test/packaging-deps-mirror-census", "tui/test/opho-refusal-census", "tui/test/startup-is-not-ready-census",
+      "tui/test/topology-fixture-gating-census"].map((f) => `packages/${f}.test.ts`)) {
+      expect(population, file).toContain(file);
+      expect(inTheSet(file), file).toBe(true);
+    }
   });
 
   it("the daemon tree-wide scans that sat outside the set are in it now", () => {

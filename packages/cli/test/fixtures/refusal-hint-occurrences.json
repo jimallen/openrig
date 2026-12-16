@@ -5147,7 +5147,7 @@
       "line": 957,
       "site": "contextCommand:get",
       "verdict": "workspaces-h07j: context check passes the daemon response to throwIfGuidedRefusal (context.ts:233,958), caught by handleContextError -> handleContextGuidedError (context.ts:239-259), keeping what_to_do in human stderr and --json output",
-      "evidence": "packages/cli/src/commands/context.ts:224-259,957-958,996; packages/cli/test/refusal-hint-verbs.test.ts rig context check row",
+      "evidence": "packages/cli/src/commands/context.ts:224-259,957-958,996; packages/cli/test/refusal-hint-verbs-census.test.ts rig context check row",
       "classification": "hint kept"
     },
     {
@@ -6296,7 +6296,7 @@
       "line": 1198,
       "site": "seatCommand:runLifecycleVerb",
       "verdict": "workspaces-qfjq.3: set-env-passthrough calls runLifecycleVerb, which handles guided refusals via handleGuidedRefusal (seat.ts:1040) and non-guided errors via printSeatError -> printRefusalHint (seat.ts:538), keeping what_to_do in human and --json modes",
-      "evidence": "packages/cli/src/commands/seat.ts:534-538,992-1073,1198; packages/cli/test/refusal-hint-verbs.test.ts rig seat set-env-passthrough row",
+      "evidence": "packages/cli/src/commands/seat.ts:534-538,992-1073,1198; packages/cli/test/refusal-hint-verbs-census.test.ts rig seat set-env-passthrough row",
       "classification": "hint kept"
     },
     {
@@ -6304,7 +6304,7 @@
       "line": 1296,
       "site": "seatCommand:runLifecycleVerb",
       "verdict": "workspaces-q0ygw.5: set-code-mode calls runLifecycleVerb, which handles guided refusals via handleGuidedRefusal (seat.ts:1040) and non-guided errors via printSeatError -> printRefusalHint (seat.ts:538), keeping what_to_do in human and --json modes",
-      "evidence": "packages/cli/src/commands/seat.ts:534-538,992-1073,1296; packages/cli/test/refusal-hint-verbs.test.ts rig seat set-code-mode row",
+      "evidence": "packages/cli/src/commands/seat.ts:534-538,992-1073,1296; packages/cli/test/refusal-hint-verbs-census.test.ts rig seat set-code-mode row",
       "classification": "hint kept"
     },
     {

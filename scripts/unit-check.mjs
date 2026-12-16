@@ -11,21 +11,28 @@ import { fileURLToPath } from "node:url";
 const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
 export const REPO_ROOT = resolve(SCRIPT_DIR, "..");
 
-/** The census set (jims-team CULTURE, "Where the full suite runs"): every packages/daemon/test/*census*.test.ts, every
- *  *-wiring.test.ts and fork-hexagonal-boundary.test.ts. workspaces-d0dsu: the -wiring files were missing here. */
+/** The packages whose test trees hold census set members (workspaces-xyps6: cli and tui joined daemon). */
+export const CENSUS_PACKAGES = ["daemon", "cli", "tui"];
+
+/** The census set (jims-team CULTURE, "Where the full suite runs"): in packages/{daemon,cli,tui}/test, every *census*.test.ts,
+ *  every *-wiring.test.ts and fork-hexagonal-boundary.test.ts. workspaces-d0dsu: the -wiring files were missing here. */
 export function isCensusSetMember(name) {
   if (!name.endsWith(".test.ts")) return false;
   return name.includes("census") || name.endsWith("-wiring.test.ts") || name === "fork-hexagonal-boundary.test.ts";
 }
 
-/** Discover the daemon census set from the requested tree. */
+/** Discover the census set of the requested tree, per package, as test/<name> paths for that package's vitest run. */
 export function discoverCensuses(repoRoot) {
-  const dir = join(repoRoot, "packages", "daemon", "test");
-  const files = readdirSync(dir, { withFileTypes: true })
-    .filter((entry) => entry.isFile() || entry.isSymbolicLink());
-  const members = files.filter((entry) => isCensusSetMember(entry.name));
-  if (!members.some((entry) => entry.name.includes("census"))) throw new Error(`no daemon census tests found in ${dir}`);
-  return members.map((entry) => `test/${entry.name}`).sort();
+  const out = {};
+  for (const pkg of CENSUS_PACKAGES) {
+    const dir = join(repoRoot, "packages", pkg, "test");
+    const files = readdirSync(dir, { withFileTypes: true })
+      .filter((entry) => entry.isFile() || entry.isSymbolicLink());
+    const members = files.filter((entry) => isCensusSetMember(entry.name));
+    if (!members.some((entry) => entry.name.includes("census"))) throw new Error(`no ${pkg} census tests found in ${dir}`);
+    out[pkg] = members.map((entry) => `test/${entry.name}`).sort();
+  }
+  return out;
 }
 
 const ANSI_ESCAPE = new RegExp(`${String.fromCharCode(0x1b)}\\[[0-9;?]*[ -/]*[@-~]`, "g");
@@ -578,7 +585,10 @@ export async function runUnitCheck(rawOpts = {}, deps = {}) {
   const now = deps.now ?? (() => Date.now());
   const failures = [];
   if (opts.censuses) {
-    try { appendUnique(opts.daemon, (deps.discoverCensuses ?? discoverCensuses)(cwd)); }
+    try {
+      const found = (deps.discoverCensuses ?? discoverCensuses)(cwd);
+      for (const pkg of CENSUS_PACKAGES) appendUnique(opts[pkg], found[pkg] ?? []);
+    }
     catch (error) { failures.push(`census discovery failed: ${error instanceof Error ? error.message : String(error)}`); }
   }
   const ctx = { runCommand, cwd, env, now, failures };
@@ -691,7 +701,7 @@ function usageText() {
     "  --cli <file>...       Run cli vitest files (repeatable or comma-separated)",
     "  --tui <file>...       Run tui vitest files (repeatable or comma-separated)",
     "  --node <file>...      Run node --test files (repeatable or comma-separated)",
-    "  --censuses            Add daemon census tests and the hexagonal boundary test when present",
+    "  --censuses            Add the census set: *census*, *-wiring and fork-hexagonal-boundary tests of daemon, cli and tui",
     "  --json                Emit structured JSON receipt instead of markdown",
     "  -h, --help            Show this usage text",
   ].join("\n");

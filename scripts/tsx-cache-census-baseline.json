@@ -4,7 +4,7 @@
   "packages/cli/test/mcp-daemon-endpoint-native.test.ts:6d024ff96dda97ca495dd87d7880a22fcba62b7a003f3643c89594fbae11464f",
   "packages/cli/test/mcp-stdio-eof-native.test.ts:c64078c633dd36dbc535cbcde06d32f8e6ad402e8b05a07c35789f29351f49d4",
   "packages/cli/test/node-launchd-daemon.test.ts:1272c7ab39d28faa3bc5fd432c2fefc6cf2a0b0dd3c646965ab7a4e0de28cc89",
-  "packages/cli/test/node-runtime-gate.test.ts:079299c5b3856d88c49da68ebace88ccc10a6d6f8c3531d0aa5ced3392a36e67",
+  "packages/cli/test/node-runtime-gate-census.test.ts:079299c5b3856d88c49da68ebace88ccc10a6d6f8c3531d0aa5ced3392a36e67",
   "packages/cli/test/project-jev-native-input.test.ts:b66f636df4950804d0a1f4d6ed49c0e4420029fb71280aae129430ed3e9aa884",
   "packages/cli/test/roster.test.ts:9420df50de691bda3d920f053c96671ecdb3fcd6c965fcf236a5da9d28e072fa",
   "packages/cli/test/s4jl-destroy-ownership.test.ts:72d08687cea0b81b4c5642d462524dc88f989929db4aa16be6340ee528077400",
