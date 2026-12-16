@@ -153,8 +153,7 @@ export function liveSessions(seat: Seat): readonly SeatSession[] {
  *  live rows answers its newest, and `seatViolations` reports the breach. */
 export function currentOccupant(seat: Seat): SeatSession | null {
   const live = liveSessions(seat);
-  if (live.length > 0) return live[live.length - 1]!;
-  return seat.sessions.length > 0 ? seat.sessions[seat.sessions.length - 1]! : null;
+  return live.at(-1) ?? seat.sessions.at(-1) ?? null;
 }
 
 /** SEAT-INV-2 over one tmux session name: why a binding to it breaks the invariant, or null. A name no session row of the seat carries is

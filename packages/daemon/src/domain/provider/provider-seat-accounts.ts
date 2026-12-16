@@ -73,7 +73,7 @@ export function configuredSeatAccounts(input: SeatAccountsInput): SeatConfigured
         // An unreadable profile folder can't say either way: profileSaved is null, never "not saved".
         const folder = input.auth.profilesRead;
         const profileSaved = folder?.status === "unreadable" ? null : profiles.has(row.authProfile);
-        if (profileSaved === null) notes.push(`can't tell whether profile ${row.authProfile} is saved on this host: the profile folder couldn't be read (${folder!.code ?? "unknown"})`);
+        if (folder?.status === "unreadable") notes.push(`can't tell whether profile ${row.authProfile} is saved on this host: the profile folder couldn't be read (${folder.code ?? "unknown"})`);
         else if (!profileSaved) notes.push(`profile ${row.authProfile} is not saved on this host`);
         if (row.rig && row.rig !== seat.rigName) notes.push(`registry row names rig ${row.rig}; this seat is in rig ${seat.rigName}`);
         if (shared > 1) notes.push(`${String(shared)} seats share session name ${seat.seatSession}; the seat-keyed registry row cannot tell them apart`);
@@ -104,6 +104,7 @@ export function configuredSeatAccounts(input: SeatAccountsInput): SeatConfigured
 
     if (seat.runtime === "claude-code") {
       const differs = claudeDiffers.get(seat.seatSession);
+      const lastSampled = claudeSampled?.get(seat.seatSession);
       return {
         ...base,
         configured: seat.claudeConfigDir
@@ -115,10 +116,10 @@ export function configuredSeatAccounts(input: SeatAccountsInput): SeatConfigured
           ? { withheld: true, note: `observation withheld: ${String(shared)} seats share session name ${seat.seatSession}; status-line samples are keyed by session name and cannot be attributed to one seat` }
           : !claudeSampled
           ? { note: "status-line samples were not available to this read" }
-          : claudeSampled.has(seat.seatSession)
+          : lastSampled !== undefined
           ? {
               windowsSampled: true,
-              ...(claudeSampled.get(seat.seatSession) ? { lastSampledAt: claudeSampled.get(seat.seatSession)!.text } : {}),
+              ...(lastSampled ? { lastSampledAt: lastSampled.text } : {}),
               ...(differs?.size ? { differsFrom: [...differs].sort(), note: DIFFERS_NOTE } : {}),
             }
           : { windowsSampled: false },

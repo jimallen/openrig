@@ -64,10 +64,11 @@ export function planAnswer(toolInput: unknown): AnswerPlan {
     const labels = options.map((o) => (typeof (o as { label?: unknown })?.label === "string" ? (o as { label: string }).label : null));
     if (labels.some((l) => l === null)) return { kind: "held", reason: `"${question}" has an option with no label` };
     const recommended = (labels as string[]).filter((l) => RECOMMENDED.test(l));
-    if (recommended.length === 0) return { kind: "held", reason: `"${question}" has no (Recommended) option` };
+    const [picked] = recommended;
+    if (picked === undefined) return { kind: "held", reason: `"${question}" has no (Recommended) option` };
     if (recommended.length > 1) return { kind: "held", reason: `"${question}" has more than one (Recommended) option` };
-    answers[question] = recommended[0]!;
-    chosen.push({ question, chosen: recommended[0]! });
+    answers[question] = picked;
+    chosen.push({ question, chosen: picked });
   }
   return { kind: "answer", answers, chosen };
 }

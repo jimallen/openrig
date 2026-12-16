@@ -165,7 +165,7 @@ test("oi4t.23.60: no-confusing-void-expression is enabled at error on its positi
 
 test("oi4t.23.4: no-non-null-assertion is enabled at error on cohort files, off on JS, and detects a non-null assertion", async () => {
   const rule = "@typescript-eslint/no-non-null-assertion";
-  assert.ok(NO_NON_NULL_ASSERTION_FILES.length >= 276, "cohort positive scope must list at least the 120 enrolled files");
+  assert.ok(NO_NON_NULL_ASSERTION_FILES.length >= 306, "cohort positive scope must list at least the 120 enrolled files");
   const eslint = new ESLint({ cwd: ROOT });
   const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
   assert.ok(javascript.rules[rule] === undefined || OFF.has(severity(javascript.rules[rule])), `${rule} must stay off JavaScript`);
@@ -336,6 +336,41 @@ test("oi4t.23.4: no-non-null-assertion is enabled at error on cohort files, off 
   ];
   for (const relPath of slice_workspaces_oi4t_23_105_files) {
     assert.ok(NO_NON_NULL_ASSERTION_FILES.includes(relPath), `workspaces-oi4t.23.105 file missing from NO_NON_NULL_ASSERTION_FILES: ${relPath}`);
+  }
+  const slice_workspaces_oi4t_23_106_files = [
+    "packages/daemon/src/domain/idle-seat-alert-notice.ts",
+    "packages/daemon/src/domain/managed-blocks.ts",
+    "packages/daemon/src/domain/mission-control/mission-control-fleet-cli-capability.ts",
+    "packages/daemon/src/domain/model-divergence/population.ts",
+    "packages/daemon/src/domain/network/tailnet-address.ts",
+    "packages/daemon/src/domain/permission-drift.ts",
+    "packages/daemon/src/domain/plugin-discovery-service.ts",
+    "packages/daemon/src/domain/plugin-vendor-service.ts",
+    "packages/daemon/src/domain/pod-bundle-assembler.ts",
+    "packages/daemon/src/domain/policies/idle-gate-qitem.ts",
+    "packages/daemon/src/domain/policies/workflow-keepalive.ts",
+    "packages/daemon/src/domain/process-table-scan-gate.ts",
+    "packages/daemon/src/domain/provider/claude/claude-managed-launch.ts",
+    "packages/daemon/src/domain/provider/codex/codex-network-default.ts",
+    "packages/daemon/src/domain/provider/codex/codex-seat-socket-launch.ts",
+    "packages/daemon/src/domain/provider/host-usage-rollup.ts",
+    "packages/daemon/src/domain/provider/pi/pi-version-notice.ts",
+    "packages/daemon/src/domain/provider/provider-seat-accounts.ts",
+    "packages/daemon/src/domain/provider/provider-signals.ts",
+    "packages/daemon/src/domain/queue/queue-pickup.ts",
+    "packages/daemon/src/domain/rig-ref.ts",
+    "packages/daemon/src/domain/scope/scope-approve.ts",
+    "packages/daemon/src/domain/seat-attention-reconciler.ts",
+    "packages/daemon/src/domain/seat-messaging/far-seat.ts",
+    "packages/daemon/src/domain/seat-question-policy.ts",
+    "packages/daemon/src/domain/seat/seat.ts",
+    "packages/daemon/src/domain/simulator-lifecycle.ts",
+    "packages/daemon/src/domain/skill/skill-catalog-git-judge.ts",
+    "packages/daemon/src/domain/startup-role-delivery.ts",
+    "packages/daemon/src/domain/startup-submission-evidence.ts",
+  ];
+  for (const relPath of slice_workspaces_oi4t_23_106_files) {
+    assert.ok(NO_NON_NULL_ASSERTION_FILES.includes(relPath), `workspaces-oi4t.23.106 file missing from NO_NON_NULL_ASSERTION_FILES: ${relPath}`);
   }
   for (const relPath of NO_NON_NULL_ASSERTION_FILES) {
     const absPath = join(ROOT, relPath);

@@ -259,7 +259,8 @@ export function codexServerWritableRoots(args: readonly string[]): string[] | nu
   const prefix = "sandbox_workspace_write.writable_roots=";
   let value: string | undefined;
   for (let i = 0; i < args.length - 1; i += 1) {
-    if ((args[i] === "-c" || args[i] === "--config") && args[i + 1]!.startsWith(prefix)) value = args[i + 1]!.slice(prefix.length);
+    const next = args[i + 1];
+    if ((args[i] === "-c" || args[i] === "--config") && next !== undefined && next.startsWith(prefix)) value = next.slice(prefix.length);
   }
   if (value === undefined) return [];
   try {

@@ -12,8 +12,10 @@ export function classifyDeliveredRoleEvidence(results: readonly StartupDeliveryR
   const files = results.flatMap((result) => result.deliveredFiles ?? []);
   if (roles.length === 0 && files.length === 0) return { kind: "none" };
   if (roles.length > 1 || files.length > 1) return { kind: "ambiguous" };
-  if (roles.length !== 1 || files.length !== 1 || roles[0] !== files[0]!.absolutePath) return { kind: "incomplete" };
-  return { kind: "single", delivered: files[0]! };
+  const [role] = roles;
+  const [file] = files;
+  if (role === undefined || file === undefined || role !== file.absolutePath) return { kind: "incomplete" };
+  return { kind: "single", delivered: file };
 }
 
 /** Runtime adapters remain responsible for reading, delivering and reporting the bytes. */

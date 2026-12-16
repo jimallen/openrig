@@ -10,6 +10,8 @@ export function farSeatName(hostId: string, seat: string): string {
 
 export function parseFarSeat(seat: string): { hostId: string; seat: string } | null {
   const match = FAR_SEAT.exec(seat);
-  return match ? { hostId: match[1]!, seat: match[2]! } : null;
+  const hostId = match?.[1];
+  const targetSeat = match?.[2];
+  return hostId !== undefined && targetSeat !== undefined ? { hostId, seat: targetSeat } : null;
 }
 
