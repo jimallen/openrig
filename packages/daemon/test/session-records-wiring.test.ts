@@ -5,6 +5,7 @@ import ts from "typescript";
 import { describe, expect, it, vi } from "vitest";
 
 import { censusTimeout } from "./helpers/wait-timeout.js";
+import { must } from "./helpers/must.js";
 // workspaces-8or4: this census costs 51.8 s CPU run alone (85f6809fd, 2026-12-09, .workspaces/build-impl/evidence/8or4/table.md); its timeout is 10 x that (censusTimeout), not the 20 s default.
 vi.setConfig({ testTimeout: censusTimeout(51_800) });
 
@@ -79,7 +80,10 @@ function propertyValue(obj: ts.ObjectLiteralExpression, key: string): ts.Express
 /** The object literal argument that carries the property: the construction's first argument, or the `opts` (last) argument of createRestoreCheckService. */
 function optionsOf(site: Site): ts.ObjectLiteralExpression | null {
   const args = site.node.arguments ?? [];
-  for (let i = args.length - 1; i >= 0; i--) if (ts.isObjectLiteralExpression(args[i]!)) return args[i] as ts.ObjectLiteralExpression;
+  for (let i = args.length - 1; i >= 0; i--) {
+    const arg = must(args[i]);
+    if (ts.isObjectLiteralExpression(arg)) return arg;
+  }
   return null;
 }
 
@@ -94,7 +98,7 @@ interface PortCensus { holders: string[]; examined: number }
 function portCensus(program: ts.Program, srcRoot: string, allow: (rel: string, name: string) => boolean): PortCensus {
   const checker = program.getTypeChecker();
   const portSource = program.getSourceFiles().find((f) => nodePath.relative(srcRoot, f.fileName) === nodePath.join("domain", "session-records.ts"));
-  const portSymbol = portSource && checker.getSymbolAtLocation(portSource) && checker.getExportsOfModule(checker.getSymbolAtLocation(portSource)!).find((s) => s.name === "SessionRecords");
+  const portSymbol = portSource && checker.getSymbolAtLocation(portSource) && checker.getExportsOfModule(must(checker.getSymbolAtLocation(portSource))).find((s) => s.name === "SessionRecords");
   if (!portSymbol) throw new Error("the census cannot find SessionRecords in domain/session-records.ts");
   const portType = checker.getDeclaredTypeOfSymbol(portSymbol);
 
@@ -205,7 +209,7 @@ function portCensus(program: ts.Program, srcRoot: string, allow: (rel: string, n
 }
 
 const DAEMON_TSCONFIG = fileURLToPath(new URL("../tsconfig.json", import.meta.url));
-const daemonConfig = ts.getParsedCommandLineOfConfigFile(DAEMON_TSCONFIG, {}, { ...ts.sys, onUnRecoverableConfigFileDiagnostic: (d) => { throw new Error(ts.flattenDiagnosticMessageText(d.messageText, "\n")); } })!;
+const daemonConfig = must(ts.getParsedCommandLineOfConfigFile(DAEMON_TSCONFIG, {}, { ...ts.sys, onUnRecoverableConfigFileDiagnostic: (d) => { throw new Error(ts.flattenDiagnosticMessageText(d.messageText, "\n")); } }));
 const daemonProgram = ts.createProgram({ rootNames: daemonConfig.fileNames, options: { ...daemonConfig.options, noEmit: true } });
 const sentinelOnly = (rel: string, name: string): boolean => rel === nodePath.join("domain", "session-records.ts") && name === "UNAVAILABLE_SESSION_RECORDS";
 
@@ -217,7 +221,7 @@ function fixtureCensus(fixtures: Record<string, string>, allow: (rel: string, na
   const real = { fileExists: host.fileExists.bind(host), readFile: host.readFile.bind(host), getSourceFile: host.getSourceFile.bind(host) };
   host.fileExists = (f) => virtual.has(f) || real.fileExists(f);
   host.readFile = (f) => virtual.get(f) ?? real.readFile(f);
-  host.getSourceFile = (f, lang, onError, shouldCreate) => (virtual.has(f) ? ts.createSourceFile(f, virtual.get(f)!, lang, true) : real.getSourceFile(f, lang, onError, shouldCreate));
+  host.getSourceFile = (f, lang, onError, shouldCreate) => (virtual.has(f) ? ts.createSourceFile(f, must(virtual.get(f)), lang, true) : real.getSourceFile(f, lang, onError, shouldCreate));
   const program = ts.createProgram({ rootNames: [nodePath.join(SRC, "domain", "session-records.ts"), ...virtual.keys()], options, host });
   return portCensus(program, SRC, allow);
 }
@@ -321,9 +325,9 @@ describe("every production construction of an ownership reader hands it the sess
       expect(site.rel).toBe(callerFile);
       const options = optionsOf(site);
       expect(options, `${site.rel}:${String(site.line)} ${composer}(...) takes an options object`).not.toBeNull();
-      const value = propertyValue(options!, "sessionRecords");
+      const value = propertyValue(must(options), "sessionRecords");
       expect(value, `${site.rel}:${String(site.line)} ${composer}(..., { sessionRecords }) is given the property`).not.toBeNull();
-      expect(namesRecords(value!, site.source), `${site.rel}:${String(site.line)} sessionRecords is the real port, not undefined or null`).toBe(true);
+      expect(namesRecords(must(value), site.source), `${site.rel}:${String(site.line)} sessionRecords is the real port, not undefined or null`).toBe(true);
     }
     const builds = constructionsOf(name);
     expect(builds.map((s) => s.rel)).toEqual(["adapters/sqlite-lifecycle-b-composition.ts"]);
@@ -331,36 +335,36 @@ describe("every production construction of an ownership reader hands it the sess
     if (build === undefined) throw new Error(`missing ${name} construction`);
     const buildOptions = optionsOf(build);
     expect(buildOptions, `${build.rel}:${String(build.line)} new ${name}(...) takes an options object`).not.toBeNull();
-    expect(propertyValue(buildOptions!, "sessionRecords")?.getText(build.source)).toBe("deps.sessionRecords");
-    const service = files.find((f) => f.rel === serviceFile)!.source.getFullText();
+    expect(propertyValue(must(buildOptions), "sessionRecords")?.getText(build.source)).toBe("deps.sessionRecords");
+    const service = must(files.find((f) => f.rel === serviceFile)).source.getFullText();
     expect(service).toContain("this.sessionRecords = deps.sessionRecords");
   });
 
   it("the handover route passes session records through its edge composer to the service", () => {
     const calls = callsOf("composeSeatHandoverService");
     expect(calls.map((site) => site.rel)).toEqual(["routes/seat.ts"]);
-    const route = calls[0]!;
-    const value = propertyValue(optionsOf(route)!, "sessionRecords");
+    const route = must(calls[0]);
+    const value = propertyValue(must(optionsOf(route)), "sessionRecords");
     expect(value && namesRecords(value, route.source)).toBe(true);
     const builds = constructionsOf("SeatHandoverService");
     expect(builds.map((site) => site.rel)).toEqual(["adapters/sqlite-seat-services-composition.ts"]);
-    expect(builds[0]!.node.getText(builds[0]!.source)).toContain("...deps");
-    const service = files.find((f) => f.rel === "domain/seat-handover-service.ts")!.source.getFullText();
+    expect(must(builds[0]).node.getText(must(builds[0]).source)).toContain("...deps");
+    const service = must(files.find((f) => f.rel === "domain/seat-handover-service.ts")).source.getFullText();
     expect(service).toContain("this.sessionRecords = deps.sessionRecords");
   });
 
   it("the lifecycle route receives the startup-composed store containing session records", () => {
     const sites = constructionsOf("SeatLifecycleService");
     expect(sites.map((site) => site.rel)).toEqual(["routes/seat.ts"]);
-    const site = sites[0]!;
-    const store = propertyValue(optionsOf(site)!, "store");
+    const site = must(sites[0]);
+    const store = propertyValue(must(optionsOf(site)), "store");
     expect(store, "the lifecycle route supplies the checked store").not.toBeNull();
-    expect(store!.getText(site.source)).toContain("seatLifecycleStore");
-    const startup = files.find((file) => file.rel === "startup.ts")!.source.getFullText();
+    expect(must(store).getText(site.source)).toContain("seatLifecycleStore");
+    const startup = must(files.find((file) => file.rel === "startup.ts")).source.getFullText();
     expect(startup).toContain("sqliteSeatLifecycleStore(db, { composedRigRepo, sessionRecords, eventBus, seatWriter, activityStore: agentActivityStore })");
     const adapter = readFileSync(nodePath.resolve(import.meta.dirname, "../src/adapters/sqlite-seat-lifecycle-ports.ts"), "utf-8");
     expect(adapter).toContain("readonly rigRepo = deps.composedRigRepo.repository");
-    const lifecycle = files.find((file) => file.rel === "domain/seat-lifecycle-service.ts")!.source.getFullText();
+    const lifecycle = must(files.find((file) => file.rel === "domain/seat-lifecycle-service.ts")).source.getFullText();
     expect(lifecycle).toContain("deps.store.sessionRecords");
   });
 
@@ -368,9 +372,9 @@ describe("every production construction of an ownership reader hands it the sess
     const sites = callsOf("createRestoreCheckService");
     expect(sites.map((s) => s.rel).sort(), "positive control: both call sites found").toEqual(["routes/restore-check.ts", "routes/rigs.ts"]);
     for (const site of sites) {
-      const value = propertyValue(optionsOf(site)!, "sessionRecords");
+      const value = propertyValue(must(optionsOf(site)), "sessionRecords");
       expect(value, `${site.rel}:${String(site.line)} passes sessionRecords`).not.toBeNull();
-      expect(namesRecords(value!, site.source), `${site.rel}:${String(site.line)} sessionRecords is read from the app context`).toBe(true);
+      expect(namesRecords(must(value), site.source), `${site.rel}:${String(site.line)} sessionRecords is read from the app context`).toBe(true);
     }
   });
 
@@ -383,7 +387,7 @@ describe("every production construction of an ownership reader hands it the sess
     }
     const builds = constructionsOf("SeatInventoryService");
     expect(builds.map((site) => site.rel)).toEqual(["startup.ts"]);
-    expect(builds[0]!.node.getText(builds[0]!.source)).toContain("facts: seatInventoryFacts");
+    expect(must(builds[0]).node.getText(must(builds[0]).source)).toContain("facts: seatInventoryFacts");
     const factBuilds = constructionsOf("SqliteSeatInventoryFacts");
     expect(factBuilds.map((site) => site.rel).sort()).toEqual(["adapters/sqlite-restore-composition.ts", "startup.ts"]);
     for (const site of factBuilds) expect(site.node.getText(site.source)).toBe("new SqliteSeatInventoryFacts(db, new SqliteSeatReader(db))");
@@ -418,11 +422,11 @@ describe("every production construction of an ownership reader hands it the sess
     expect(restores.map((site) => site.rel)).toEqual(["adapters/sqlite-restore-composition.ts"]);
     const compose = callsOf("composeRestoreOrchestrator");
     expect(compose.map((site) => site.rel)).toEqual(["startup.ts"]);
-    const restoreOpts = optionsOf(compose[0]!);
-    expect(restoreOpts && propertyValue(restoreOpts, "seatInventoryFacts")?.getText(compose[0]!.source)).toBe("seatInventoryFacts");
-    const startup = files.find((file) => file.rel === "startup.ts")!.source.getFullText();
-    const server = files.find((file) => file.rel === "server.ts")!.source.getFullText();
-    const read = files.find((file) => file.rel === "routes/seat-inventory-of.ts")!.source.getFullText();
+    const restoreOpts = optionsOf(must(compose[0]));
+    expect(restoreOpts && propertyValue(restoreOpts, "seatInventoryFacts")?.getText(must(compose[0]).source)).toBe("seatInventoryFacts");
+    const startup = must(files.find((file) => file.rel === "startup.ts")).source.getFullText();
+    const server = must(files.find((file) => file.rel === "server.ts")).source.getFullText();
+    const read = must(files.find((file) => file.rel === "routes/seat-inventory-of.ts")).source.getFullText();
     expect(startup).toContain("const composedRigRepo = composeRigRepository(db)");
     expect(startup).toContain("const rigRepo = composedRigRepo.repository");
     expect(startup).toMatch(/const seatInventory = new SeatInventoryService\(/);
@@ -435,33 +439,32 @@ describe("every production construction of an ownership reader hands it the sess
     // seed.ts is the demo-database script: its own connection, one registry built for one binding write, nothing held at module level.
     const builds = constructionsOf("SqliteSessionRecords");
     expect(builds.map((s) => `${s.rel}`).sort()).toEqual(["adapters/sqlite-running-name-composition.ts", "seed.ts", "startup.ts"]);
-    const policyWriter = builds.find((s) => s.rel === "adapters/sqlite-running-name-composition.ts")!;
+    const policyWriter = must(builds.find((s) => s.rel === "adapters/sqlite-running-name-composition.ts"));
     expect(policyWriter.node.arguments?.map((a) => a.getText(policyWriter.source))).toEqual(["db"]);
     const compositions = constructionsOf("ComposedRigInstantiator");
     expect(compositions.map((site) => site.rel)).toEqual(["adapters/sqlite-running-name-composition.ts"]);
-    const options = optionsOf(compositions[0]!);
+    const options = optionsOf(must(compositions[0]));
     expect(options && propertyValue(options, "restorePolicyWriter")).toBe(policyWriter.node);
-    const built = builds.find((s) => s.rel === "startup.ts")!;
+    const built = must(builds.find((s) => s.rel === "startup.ts"));
     expect(built.node.arguments?.map((a) => a.getText(built.source))).toEqual(["db", "() => watchdogSlot.observer"]);
     const rigBuilds = constructionsOf("RigRepository").filter((site) => site.rel === "adapters/compose-rig-repository.ts");
     expect(rigBuilds).toHaveLength(1);
     // The edge composer binds the repository to its own records, created over the daemon db.
-    const records = rigBuilds[0]!.node.arguments?.[0];
-    expect(records?.getText(rigBuilds[0]!.source)).toBe("this.#connection");
+    const records = must(rigBuilds[0]).node.arguments?.[0];
+    expect(records?.getText(must(rigBuilds[0]).source)).toBe("this.#connection");
     const recordBuilds = constructionsOf("SqliteRigRepositoryRecords").filter((site) => site.rel === "adapters/compose-rig-repository.ts");
     expect(recordBuilds).toHaveLength(1);
-    expect(recordBuilds[0]!.node.arguments?.map((a) => a.getText(recordBuilds[0]!.source))).toEqual(["db"]);
-    expect(recordBuilds[0]!.source.getFullText()).toContain("this.#connection = new SqliteRigRepositoryRecords(db)");
-    expect(files.find((f) => f.rel === "startup.ts")!.source.getFullText()).toContain("const composedRigRepo = composeRigRepository(db)");
-    const startup = files.find((f) => f.rel === "startup.ts")!;
-    let appDeps: ts.ObjectLiteralExpression | null = null;
-    const visit = (n: ts.Node): void => {
-      if (ts.isVariableDeclaration(n) && n.type?.getText(startup.source) === "AppDeps" && n.initializer && ts.isObjectLiteralExpression(n.initializer)) appDeps = n.initializer;
-      ts.forEachChild(n, visit);
+    expect(must(recordBuilds[0]).node.arguments?.map((a) => a.getText(must(recordBuilds[0]).source))).toEqual(["db"]);
+    expect(must(recordBuilds[0]).source.getFullText()).toContain("this.#connection = new SqliteRigRepositoryRecords(db)");
+    expect(must(files.find((f) => f.rel === "startup.ts")).source.getFullText()).toContain("const composedRigRepo = composeRigRepository(db)");
+    const startup = must(files.find((f) => f.rel === "startup.ts"));
+    const findAppDeps = (n: ts.Node): ts.ObjectLiteralExpression | null => {
+      if (ts.isVariableDeclaration(n) && n.type?.getText(startup.source) === "AppDeps" && n.initializer && ts.isObjectLiteralExpression(n.initializer)) return n.initializer;
+      return ts.forEachChild(n, findAppDeps) ?? null;
     };
-    visit(startup.source);
+    const appDeps = findAppDeps(startup.source);
     expect(appDeps, "positive control: the AppDeps literal was found").not.toBeNull();
-    const value = propertyValue(appDeps!, "sessionRecords");
+    const value = propertyValue(must(appDeps), "sessionRecords");
     expect(value && namesRecords(value, startup.source), "AppDeps.sessionRecords is the built port").toBe(true);
   });
 });
@@ -472,30 +475,30 @@ describe("the same-connection guards over the port (transitional, until U12d; cr
     ["composeRigLifecycleService", "RigLifecycleService"],
     ["composeRigTeardownOrchestrator", "RigTeardownOrchestrator"],
   ])("adapters/sqlite-lifecycle-b-composition.ts: %s refuses a sessionRecords on another connection for %s", (composerName, cls) => {
-    const { source } = files.find((f) => f.rel === "adapters/sqlite-lifecycle-b-composition.ts")!;
-    const fn = source.statements.find((s): s is ts.FunctionDeclaration => ts.isFunctionDeclaration(s) && s.name?.text === composerName)!;
+    const { source } = must(files.find((f) => f.rel === "adapters/sqlite-lifecycle-b-composition.ts"));
+    const fn = must(source.statements.find((s): s is ts.FunctionDeclaration => ts.isFunctionDeclaration(s) && s.name?.text === composerName));
     expect(fn, `positive control: ${composerName} found in adapters/sqlite-lifecycle-b-composition.ts`).toBeDefined();
-    const guards = fn.body!.statements.filter((st): st is ts.IfStatement => ts.isIfStatement(st) && st.expression.getText(source).includes('sessionRecords'));
+    const guards = must(fn.body).statements.filter((st): st is ts.IfStatement => ts.isIfStatement(st) && st.expression.getText(source).includes('sessionRecords'));
     expect(guards, `${cls}: one guard over the session port`).toHaveLength(1);
-    const g = guards[0]!;
+    const g = must(guards[0]);
     expect(g.expression.getText(source)).toBe("deps.sessionRecords && !sqliteConnectionOf(deps.sessionRecords).sharesConnectionWith(deps.db)");
     expect(g.thenStatement.getText(source)).toContain(`${cls}: sessionRecords must share the same db handle`);
     expect(g.thenStatement.getText(source)).toContain("throw new Error");
   });
   it("handover's required session-records guard lives in its adapter factory", () => {
-    const { source } = files.find((f) => f.rel === "adapters/sqlite-seat-handover-persistence.ts")!;
+    const { source } = must(files.find((f) => f.rel === "adapters/sqlite-seat-handover-persistence.ts"));
     const text = source.getFullText();
     expect(text).toContain('if (!sqliteConnectionOf(deps.sessionRecords).sharesConnectionWith(db)) throw new Error("SeatHandoverService: sessionRecords must share the same db handle")');
-    const handover = files.find((f) => f.rel === "domain/seat-handover-service.ts")!.source.getFullText();
+    const handover = must(files.find((f) => f.rel === "domain/seat-handover-service.ts")).source.getFullText();
     expect(handover).toContain("= deps.persistence");
-    const composer = files.find((f) => f.rel === "adapters/sqlite-seat-services-composition.ts")!.source.getFullText();
+    const composer = must(files.find((f) => f.rel === "adapters/sqlite-seat-services-composition.ts")).source.getFullText();
     expect(composer).toContain("deps.seatHandoverPersistence({ ...deps, rigRepo: rig.repository })");
     expect(composer).toContain("rigRepo: rig.repository, statusService, planner, persistence");
   });
   it("the seat lifecycle's required session-records guard lives in its ports factory (workspaces-pocg.9.25b2)", () => {
-    const { source } = files.find((f) => f.rel === "adapters/sqlite-seat-lifecycle-ports.ts")!;
+    const { source } = must(files.find((f) => f.rel === "adapters/sqlite-seat-lifecycle-ports.ts"));
     expect(source.getFullText()).toContain('if (!sqliteConnectionOf(deps.sessionRecords).sharesConnectionWith(db)) throw new Error("SeatLifecycleService: sessionRecords must share the same db handle")');
-    const lifecycle = files.find((f) => f.rel === "domain/seat-lifecycle-service.ts")!.source.getFullText();
+    const lifecycle = must(files.find((f) => f.rel === "domain/seat-lifecycle-service.ts")).source.getFullText();
     expect(lifecycle).toContain("deps.store.sessionRecords");
   });
 });

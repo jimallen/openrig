@@ -8,6 +8,7 @@
 // compare / join / green) must be ABSENT from the composed output.
 
 import { describe, it, expect } from "vitest";
+import { must } from "./helpers/must.js";
 import {
   composeDelivered,
   composeLineage,
@@ -156,7 +157,7 @@ describe("FR-2 — pass-mapping + recorded verdicts", () => {
   it("one gate artifact absent -> the specific cell is missing", () => {
     const arts = fullGate().filter((a) => a.artifactType !== "rev1-r2");
     const r = composeSliceReview(baseInputs({ artifacts: arts }));
-    const cell = r.lineage.gateCells.find((c) => c.role === "rev1-r2")!;
+    const cell = must(r.lineage.gateCells.find((c) => c.role === "rev1-r2"));
     expect(cell.state).toBe("missing");
     expect(cell.recordedToken).toBeNull();
   });
@@ -164,7 +165,7 @@ describe("FR-2 — pass-mapping + recorded verdicts", () => {
   it("a NON-PASSING verdict keeps its verbatim token; approval stamps never recolor it", () => {
     const arts = fullGate({ "rev1-r2": "CONCERNING" });
     const r = composeSliceReview(baseInputs({ artifacts: arts, approval: { spec: null, delivery: DELIVERY_STAMP } }));
-    const cell = r.lineage.gateCells.find((c) => c.role === "rev1-r2")!;
+    const cell = must(r.lineage.gateCells.find((c) => c.role === "rev1-r2"));
     expect(cell.recordedToken).toBe("CONCERNING"); // verbatim — never collapsed to FAIL
     expect(cell.tone).toBe("fail"); // tone derived SEPARATELY
     expect(r.delivered.lock).not.toBeNull(); // the stamp renders...
@@ -176,25 +177,25 @@ describe("FR-2 — pass-mapping + recorded verdicts", () => {
     const early = artifact({ artifactType: "qa", verdict: "NOT-CLEAR", droppedAt: "2026-07-04T08:00:00.000Z", relPath: "proof/qa-1.md" });
     const later = artifact({ artifactType: "qa", verdict: "PASS", droppedAt: "2026-07-04T09:30:00.000Z", relPath: "proof/qa-2.md" });
     const cells = deriveGateCells([early, later, ...fullGate().filter((a) => a.artifactType !== "qa")], "cand1234");
-    expect(cells.find((c) => c.role === "qa")!.recordedToken).toBe("PASS");
+    expect(must(cells.find((c) => c.role === "qa")).recordedToken).toBe("PASS");
     // A later artifact for a DIFFERENT candidate does not supersede.
     const otherSha = artifact({ artifactType: "qa", verdict: "NOT-CLEAR", candidateSha: "other999", droppedAt: "2026-07-04T09:45:00.000Z", relPath: "proof/qa-3.md" });
     const cells2 = deriveGateCells([later, otherSha], "cand1234");
-    expect(cells2.find((c) => c.role === "qa")!.recordedToken).toBe("PASS");
+    expect(must(cells2.find((c) => c.role === "qa")).recordedToken).toBe("PASS");
   });
 
   it("a PROOF.md self-claimed PASS with zero gate artifacts raises confirm-faithful, never verified anything", () => {
     const r = composeSliceReview(baseInputs({ proofMd: "# Proof\n\nResult: PASS\n" }));
     const cf = r.needsYou.items.find((i) => i.leg === "confirm-faithful");
     expect(cf).toBeDefined();
-    expect(cf!.summary).toBe("confirm this proof is faithful");
+    expect(must(cf).summary).toBe("confirm this proof is faithful");
     expect(r.delivered.items.every((it) => it.verified === "missing")).toBe(true);
     // slice-04 REV6 (qitem-20260722114922): the confirm-faithful evidenceRef is a
     // SLICE-RELATIVE ref (EvidenceOpener joins the current slice-dir relPath, like
     // every other proof ref). It must be exactly "PROOF.md" — emitting the full
     // mission-relative "<mission>/slices/<slice>/PROOF.md" duplicates the slice path
     // in the opener and 404s. GENUINE RED until compose.ts emits slice-relative.
-    expect(cf!.evidenceRef).toBe("PROOF.md");
+    expect(must(cf).evidenceRef).toBe("PROOF.md");
   });
 
   it("incidental PASS words in a pending PROOF.md do not count as a self-claim", () => {
@@ -314,7 +315,7 @@ describe("FR-1 — verbatim intent, section media, idempotence", () => {
     const qa = artifact({ artifactType: "qa", verdict: "PASS", evidences: ["1"], selfCheck: "looked", mediaRefs: ["../../outside.png", "in-proof.png"] });
     const r = composeSliceReview(baseInputs({ artifacts: [qa] }));
     expect(r.defects.some((d) => d.includes("../../outside.png"))).toBe(true);
-    const item = r.delivered.items[0]!;
+    const item = must(r.delivered.items[0]);
     expect(item.proof).toEqual([{ kind: "image", src: "proof/in-proof.png", caption: "in-proof.png" }]);
   });
 });
@@ -367,7 +368,7 @@ describe("§3.1 DELIVERED — the redesigned join (planned ↔ curated proof ↔
     const qa = artifact({ artifactType: "qa", verdict: "PASS", evidences: ["1"], selfCheck: "watched it play", mediaRefs: ["playing.webm"] });
     const d = composeDelivered(promised, [qa]);
     expect(d.items[0]).toMatchObject({ verified: "verified", note: "Legacy recorded verification (item revision unbound). watched it play" });
-    expect(d.items[0]!.proof).toEqual([{ kind: "video", src: "proof/playing.webm", caption: "playing.webm" }]);
+    expect(must(d.items[0]).proof).toEqual([{ kind: "video", src: "proof/playing.webm", caption: "playing.webm" }]);
     expect(d.items[1]).toMatchObject({ verified: "missing" });
     expect(d.missingCount).toBe(1);
   });
@@ -375,7 +376,7 @@ describe("§3.1 DELIVERED — the redesigned join (planned ↔ curated proof ↔
   it("does not retain old PASS verification after the same candidate receives NOT-CLEAR", () => {
     const pass = artifact({ artifactType: "qa", verdict: "PASS", evidences: ["1"], selfCheck: "Observed the promised outcome", droppedAt: "2026-07-04T08:00:00Z" });
     const correction = artifact({ artifactType: "qa", verdict: "NOT-CLEAR", evidences: ["1"], selfCheck: "Outcome failed the comparison", droppedAt: "2026-07-04T09:00:00Z", relPath: "proof/correction.md" });
-    expect(composeDelivered(promised, [pass]).items[0]!.verified).toBe("verified");
+    expect(must(composeDelivered(promised, [pass]).items[0]).verified).toBe("verified");
     expect(composeDelivered(promised, [pass, correction]).items[0]).toMatchObject({ verified: "unverified", note: "Outcome failed the comparison" });
   });
 
@@ -386,30 +387,30 @@ describe("§3.1 DELIVERED — the redesigned join (planned ↔ curated proof ↔
     expect(composeDelivered(promised, [first, second]).items.map(i => i.verified)).toEqual(["verified", "verified"]);
     const corrected = composeDelivered(promised, [first, second, correction]).items;
     expect(corrected.map(i => i.verified)).toEqual(["verified", "unverified"]);
-    expect(corrected[0]!.note).toContain("First outcome");
-    expect(corrected[1]!.note).toBe("Second failed");
+    expect(must(corrected[0]).note).toContain("First outcome");
+    expect(must(corrected[1]).note).toBe("Second failed");
   });
 
   it("a covering artifact WITHOUT a recorded comparison leaves the item unverified — visible, not blocked", () => {
     const guardArt = artifact({ artifactType: "guard", verdict: "CLEAR", evidences: ["range probe 206"] });
     const d = composeDelivered(promised, [guardArt]);
-    expect(d.items[1]!.verified).toBe("unverified"); // non-QA artifact type can never verify
+    expect(must(d.items[1]).verified).toBe("unverified"); // non-QA artifact type can never verify
     const qaNoSelfCheck = artifact({ artifactType: "qa", verdict: "PASS", evidences: ["1"] });
-    expect(composeDelivered(promised, [qaNoSelfCheck]).items[0]!.verified).toBe("unverified");
+    expect(must(composeDelivered(promised, [qaNoSelfCheck]).items[0]).verified).toBe("unverified");
   });
 
   it("QA's why-kicked-back note surfaces while a NON-PASSING comparison stays unverified", () => {
     const kicked = artifact({ artifactType: "qa", verdict: "BLOCKING", evidences: ["1"], selfCheck: "mockup shows right drawer; build opens left — kicked back" });
     const d = composeDelivered(promised, [kicked]);
-    expect(d.items[0]!.verified).toBe("unverified");
-    expect(d.items[0]!.note).toContain("kicked back");
+    expect(must(d.items[0]).verified).toBe("unverified");
+    expect(must(d.items[0]).note).toContain("kicked back");
   });
 
   it("matches evidences refs by exact text as well as 1-based index", () => {
     const byText = artifact({ artifactType: "qa", verdict: "PASS", evidences: ["range probe 206"], selfCheck: "saw the 206" });
     const d = composeDelivered(promised, [byText]);
-    expect(d.items[1]!.verified).toBe("verified");
-    expect(d.items[0]!.verified).toBe("missing");
+    expect(must(d.items[1]).verified).toBe("verified");
+    expect(must(d.items[0]).verified).toBe("missing");
   });
 
   it("no contract declared -> zero items, zero missing (never trivially-sufficient, never an invented row)", () => {
@@ -438,24 +439,24 @@ describe("§3.1 DELIVERED — the redesigned join (planned ↔ curated proof ↔
       plannedRef: "mockups/drawer.png",
     });
     const d = composeDelivered(items, []);
-    expect(d.items[0]!.promised.plannedRef).toEqual({ kind: "image", src: "mockups/drawer.png", caption: "mockups/drawer.png" });
-    expect(d.items[1]!.promised.plannedRef).toBeUndefined();
+    expect(must(d.items[0]).promised.plannedRef).toEqual({ kind: "image", src: "mockups/drawer.png", caption: "mockups/drawer.png" });
+    expect(must(d.items[1]).promised.plannedRef).toBeUndefined();
   });
 
   it("curated proof set is deduped and ordered latest-artifact-first", () => {
     const older = artifact({ artifactType: "qa", verdict: "PASS", evidences: ["1"], selfCheck: "v1", mediaRefs: ["a.png", "b.png"], droppedAt: "2026-07-04T08:00:00.000Z", relPath: "proof/qa-1.md" });
     const newer = artifact({ artifactType: "qa", verdict: "PASS", evidences: ["1"], selfCheck: "v2 — the canonical set", mediaRefs: ["b.png", "c.png"], droppedAt: "2026-07-04T09:30:00.000Z", relPath: "proof/qa-2.md" });
     const d = composeDelivered(promised, [older, newer]);
-    expect(d.items[0]!.proof.map((p) => p.src)).toEqual(["proof/b.png", "proof/c.png", "proof/a.png"]);
-    expect(d.items[0]!.note).toBe("Legacy recorded verification (item revision unbound). v2 — the canonical set"); // latest recorded comparison wins the note
+    expect(must(d.items[0]).proof.map((p) => p.src)).toEqual(["proof/b.png", "proof/c.png", "proof/a.png"]);
+    expect(must(d.items[0]).note).toBe("Legacy recorded verification (item revision unbound). v2 — the canonical set"); // latest recorded comparison wins the note
   });
 
   it("feeds the ▲ insufficient-proof signal from the delivered.items MISSING count (§11 re-bind)", () => {
     const r = composeSliceReview(baseInputs()); // contract declared, nothing delivered
     const insufficient = r.needsYou.items.find((i) => i.derived?.kind === "insufficient-proof");
     expect(insufficient).toBeDefined();
-    expect(insufficient!.derived!.evidence).toContain("2 of 2");
-    expect(insufficient!.derived!.threshold).toBe("delivered.items MISSING count > 0");
+    expect(must(must(insufficient).derived).evidence).toContain("2 of 2");
+    expect(must(must(insufficient).derived).threshold).toBe("delivered.items MISSING count > 0");
   });
 
   it("proofDirPath is the drill-in door when proof/ exists, null when it does not", () => {
@@ -466,7 +467,7 @@ describe("§3.1 DELIVERED — the redesigned join (planned ↔ curated proof ↔
 
 describe("markdown structure + media extraction", () => {
   it("extracts sections, mini-reqs, proof contracts, and media refs", () => {
-    const prd = baseInputs().prd!;
+    const prd = must(baseInputs().prd);
     expect(extractMiniReqs(prd)).toContain("1. One surface.");
     expect(extractProofContract(prd).map((p) => p.text)).toEqual(["phone journey video", "range probe 206"]);
     expect(extractSection("## A\n\nbody a\n\n## B\n\nbody b", "B")).toBe("body b");
@@ -508,7 +509,7 @@ describe("FR-7 — mission composition (the ledger keeps recorded-verdict green)
     const greenMerged = entry("s1", {
       artifacts: fullGate(),
       git: { mainTip: "tip", mergeSha: "m1", mergeIsAncestorOfTip: true, candidateBehindTip: null },
-      prd: baseInputs().prd!.replace("## Proof contract\n\n- [ ] phone journey video\n- [ ] range probe 206\n", ""),
+      prd: must(baseInputs().prd).replace("## Proof contract\n\n- [ ] phone journey video\n- [ ] range probe 206\n", ""),
     });
     const m2 = composeMissionReview({ mission: { name: "m", id: null, title: "m" }, slices: [greenMerged], missionAttention: [], agents: [], nowIso: NOW });
     expect(greenMerged.review.needsYou.items).toHaveLength(0);
@@ -518,10 +519,10 @@ describe("FR-7 — mission composition (the ledger keeps recorded-verdict green)
   it("board cells re-bind to the collapsed contract: n/m from delivered items, stamps from the locks", () => {
     const building = entry("s1", { activeQitemPresent: true, artifacts: [artifact({ artifactType: "qa", verdict: null, evidences: ["1"], relPath: "proof/wip.md" })] });
     const m = composeMissionReview({ mission: { name: "m", id: null, title: "m" }, slices: [building], missionAttention: [], agents: [], nowIso: NOW });
-    expect(m.board[0]!.stageCell).toBe("1/2 proofs");
+    expect(must(m.board[0]).stageCell).toBe("1/2 proofs");
     const specStamped = entry("s2", { artifacts: [], approval: { spec: { by: "p", at: "2026-07-03T00:00:00.000Z", auditRowPresent: true }, delivery: null }, proofMd: null });
     const m2 = composeMissionReview({ mission: { name: "m", id: null, title: "m" }, slices: [specStamped], missionAttention: [], agents: [], nowIso: NOW });
-    expect(m2.board[0]!.stageCell).toBe("spec-approved 2026-07-03T00:00:00.000Z");
+    expect(must(m2.board[0]).stageCell).toBe("spec-approved 2026-07-03T00:00:00.000Z");
   });
 
   it("mission NEEDS YOU is a union of distinct identities — one item seen from N heights, never N items", () => {
@@ -723,7 +724,7 @@ describe("T-B1 — INTENT placeholder-only projects the honest degrade (micro-bu
     const r = composeSliceReview(baseInputs());
     expect(r.intent.text).toContain("The founder's exact words.");
     expect(r.intent.degrade).toBeNull();
-    const mixed = composeSliceReview(baseInputs({ readme: baseInputs().readme!.replace("The founder's exact words.", "[looks-bracketed] but authored words follow") }));
+    const mixed = composeSliceReview(baseInputs({ readme: must(baseInputs().readme).replace("The founder's exact words.", "[looks-bracketed] but authored words follow") }));
     expect(mixed.intent.text).toContain("[looks-bracketed] but authored words follow");
   });
 
@@ -789,7 +790,7 @@ describe("PM dogfood #1 — compose projects authored README sections over prist
     // pristine.prd = the real renderer output (file-scoped intent-stage fixture).
     const r = composeSliceReview(baseInputs({ readme: AUTHORED_README, prd: pristine.prd }));
     expect(r.plan.concise.text).not.toBeNull(); // RED pre-fix: no projection
-    expect(r.plan.concise.text!).toContain("first authored requirement");
+    expect(must(r.plan.concise.text)).toContain("first authored requirement");
     expect(r.delivered.items.map((i) => i.promised.text)).toEqual([
       "authored deliverable one — captured",
       "authored deliverable two — captured",
@@ -804,8 +805,8 @@ describe("PM dogfood #1 — compose projects authored README sections over prist
   it("PIN: authored PRD stays canonical even when the README sections are ALSO authored (differently)", () => {
     const r = composeSliceReview(baseInputs({ readme: AUTHORED_README })); // baseInputs' default prd is authored
     expect(r.plan.concise.text).not.toBeNull();
-    expect(r.plan.concise.text!).toContain("One surface.");
-    expect(r.plan.concise.text!).not.toContain("first authored requirement");
+    expect(must(r.plan.concise.text)).toContain("One surface.");
+    expect(must(r.plan.concise.text)).not.toContain("first authored requirement");
     expect(r.delivered.items.map((i) => i.promised.text)).toEqual([
       "phone journey video",
       "range probe 206",
@@ -847,14 +848,14 @@ describe("qitem-render-driver B — proof-contract continuation joins into one l
   it("RED: an indented continuation joins its checkbox into ONE item with a single-space join", () => {
     const items = extractProofContract(contract("- [ ] the drawer opens on the right\n      and stays open across a reload"));
     expect(items).toHaveLength(1);
-    expect(items[0]!.rawText).toBe("the drawer opens on the right and stays open across a reload");
-    expect(items[0]!.text).toBe("the drawer opens on the right and stays open across a reload");
+    expect(must(items[0]).rawText).toBe("the drawer opens on the right and stays open across a reload");
+    expect(must(items[0]).text).toBe("the drawer opens on the right and stays open across a reload");
   });
 
   it("RED: multiple continuation lines all join, each with exactly one space", () => {
     const items = extractProofContract(contract("- [ ] first fragment\n    second fragment\n      third fragment"));
     expect(items).toHaveLength(1);
-    expect(items[0]!.rawText).toBe("first fragment second fragment third fragment");
+    expect(must(items[0]).rawText).toBe("first fragment second fragment third fragment");
   });
 
   it("GREEN boundary: the NEXT checkbox terminates the previous item (no cross-item absorption)", () => {
@@ -865,7 +866,7 @@ describe("qitem-render-driver B — proof-contract continuation joins into one l
   it("GREEN boundary: a BLANK line terminates the item", () => {
     const items = extractProofContract(contract("- [ ] alpha promise\n\n      orphaned prose"));
     expect(items).toHaveLength(1);
-    expect(items[0]!.rawText).toBe("alpha promise");
+    expect(must(items[0]).rawText).toBe("alpha promise");
   });
 
   it("RED: eligibility is RELATIVE depth — with an INDENTED checkbox, a DEEPER-indented line joins", () => {
@@ -874,43 +875,43 @@ describe("qitem-render-driver B — proof-contract continuation joins into one l
     // whitespace" from true relative-depth semantics.
     const items = extractProofContract(contract("  - [ ] indented promise\n      deeper continuation"));
     expect(items).toHaveLength(1);
-    expect(items[0]!.rawText).toBe("indented promise deeper continuation");
+    expect(must(items[0]).rawText).toBe("indented promise deeper continuation");
   });
 
   it("GREEN boundary: with an INDENTED checkbox, SAME-indent prose does NOT join", () => {
     // Same 2-space indent as the checkbox => not strictly deeper => terminates.
     const items = extractProofContract(contract("  - [ ] indented promise\n  same-depth prose"));
     expect(items).toHaveLength(1);
-    expect(items[0]!.rawText).toBe("indented promise");
+    expect(must(items[0]).rawText).toBe("indented promise");
   });
 
   it("GREEN boundary: with an INDENTED checkbox, SHALLOWER prose does NOT join", () => {
     const items = extractProofContract(contract("    - [ ] deeply indented promise\n  shallower prose"));
     expect(items).toHaveLength(1);
-    expect(items[0]!.rawText).toBe("deeply indented promise");
+    expect(must(items[0]).rawText).toBe("deeply indented promise");
   });
 
   it("GREEN boundary: NON-indented (same/shallower) prose does NOT join", () => {
     const items = extractProofContract(contract("- [ ] alpha promise\nplain prose at column zero"));
     expect(items).toHaveLength(1);
-    expect(items[0]!.rawText).toBe("alpha promise");
+    expect(must(items[0]).rawText).toBe("alpha promise");
   });
 
   it("RED: checked state is carried per item AND its continuation joins", () => {
     const items = extractProofContract(contract("- [x] done promise\n      with a continuation\n- [ ] open promise"));
     expect(items).toHaveLength(2);
-    expect(items[0]!.rawText).toBe("done promise with a continuation");
-    expect(items[1]!.rawText).toBe("open promise");
+    expect(must(items[0]).rawText).toBe("done promise with a continuation");
+    expect(must(items[1]).rawText).toBe("open promise");
   });
 
   it("RED: plannedRef/text derive from rawText (image kept in rawText, stripped from text) WITH the continuation joined", () => {
     const items = extractProofContract(contract("- [ ] the panel renders ![planned](mockups/panel.png)\n      after a reload"));
     expect(items).toHaveLength(1);
-    expect(items[0]!.plannedRef).toBe("mockups/panel.png");
-    expect(items[0]!.rawText).toContain("![planned](mockups/panel.png)");
-    expect(items[0]!.rawText).toContain("after a reload");
-    expect(items[0]!.text).not.toContain("![planned]");
-    expect(items[0]!.text).toContain("after a reload");
+    expect(must(items[0]).plannedRef).toBe("mockups/panel.png");
+    expect(must(items[0]).rawText).toContain("![planned](mockups/panel.png)");
+    expect(must(items[0]).rawText).toContain("after a reload");
+    expect(must(items[0]).text).not.toContain("![planned]");
+    expect(must(items[0]).text).toContain("after a reload");
   });
 
   it("GREEN: malformed / missing / placeholder contracts stay honest", () => {

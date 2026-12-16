@@ -67,6 +67,7 @@ import {
 } from "./helpers/eval-paired-rig-driver.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import type { ClaudeAuthFacts } from "../src/domain/provider/claude-auth-status-reader.js";
+import { must } from "./helpers/must.js";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
@@ -102,7 +103,7 @@ function evalClaudeHomeFixture(tmp: string) {
 function fakeBootstrapTrust(rigSpec: string, workspaceDir: string): void {
   const m = /^\s*claude_config_dir:\s*"([^"]+)"/m.exec(rigSpec);
   if (!m) return;
-  const file = path.join(m[1]!, ".claude.json");
+  const file = path.join(must(m[1]), ".claude.json");
   const state = (existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {}) as { projects?: Record<string, unknown> };
   state.projects = { ...(state.projects ?? {}), [path.resolve(workspaceDir)]: { hasTrustDialogAccepted: true } };
   writeFileSync(file, JSON.stringify(state));
@@ -294,7 +295,7 @@ function sampleEdgRunDocument(opts: {
   });
   const validated = runFromDocument(rawDoc);
   expect(validated).not.toBeNull();
-  return runToDocument(validated!);
+  return runToDocument(must(validated));
 }
 
 describe("workspaces-w1ejh (U7f): live paired arm wiring, U6 skill ref, and v0.2 scratch rig spec", () => {
@@ -502,8 +503,8 @@ describe("workspaces-w1ejh (U7f): live paired arm wiring, U6 skill ref, and v0.2
         await out.dispose?.();
       }
 
-      const off = seen.find((s) => s.arm === "edg_off")!;
-      const on = seen.find((s) => s.arm === "edg_on")!;
+      const off = must(seen.find((s) => s.arm === "edg_off"));
+      const on = must(seen.find((s) => s.arm === "edg_on"));
       expect(off.skillMdExists).toBe(false);
       expect(on.skillMdExists).toBe(true);
       // workspaces-o0fxd: both arms run in the eval Claude home.
@@ -612,10 +613,10 @@ describe("workspaces-w1ejh (U7f): live paired arm wiring, U6 skill ref, and v0.2
         ).valid,
       ).toBe(true);
     }
-    expect(names[0]!.endsWith("-edg_off-r1")).toBe(true);
-    expect(names[1]!.endsWith("-edg_off-r2")).toBe(true);
-    expect(names[2]!.endsWith("-edg_on-r1")).toBe(true);
-    expect(names[3]!.endsWith("-edg_off-r10")).toBe(true);
+    expect(must(names[0]).endsWith("-edg_off-r1")).toBe(true);
+    expect(must(names[1]).endsWith("-edg_off-r2")).toBe(true);
+    expect(must(names[2]).endsWith("-edg_on-r1")).toBe(true);
+    expect(must(names[3]).endsWith("-edg_off-r10")).toBe(true);
 
     // Invalid model token (leading dash / whitespace) fails real validator inside buildPairedScratchRigYaml.
     expect(() =>
@@ -727,17 +728,17 @@ describe("workspaces-w1ejh (U7f): live paired arm wiring, U6 skill ref, and v0.2
         env: Readonly<Record<string, string | undefined>>,
         cwd: string,
       ) => {
-        const home = env["OPENRIG_HOME"]!;
+        const home = must(env["OPENRIG_HOME"]);
         const cmd = args[0];
         if (cmd === "up") {
-          const specPath = args[1]!;
+          const specPath = must(args[1]);
           const rawRig = readFileSync(specPath, "utf8");
           expect(validateRigSpecFromYaml(rawRig).valid).toBe(true);
           const rawAgent = readFileSync(path.join(path.dirname(specPath), "agent", "agent.yaml"), "utf8");
           expect(validateAgentSpecFromYaml(rawAgent).valid).toBe(true);
 
-          const runtime = /runtime:\s*"([^"]+)"/.exec(rawRig)![1]!;
-          const rigName = /name:\s*"([^"]+)"/.exec(rawRig)![1]!;
+          const runtime = must(must(/runtime:\s*"([^"]+)"/.exec(rawRig))[1]);
+          const rigName = must(must(/name:\s*"([^"]+)"/.exec(rawRig))[1]);
           fakeBootstrapTrust(rawRig, cwd);
           const includeEdgSkill = rawAgent.includes("skills/core/rig-graph");
           const skillMdPath = path.join(path.dirname(specPath), "agent", "skills", "core", "rig-graph", "SKILL.md");
@@ -777,7 +778,7 @@ describe("workspaces-w1ejh (U7f): live paired arm wiring, U6 skill ref, and v0.2
         }
         if (cmd === "ps") {
           // Drive the REAL psCommand from packages/cli/src/commands/ps.ts!
-          const st = activeByHome.get(home)!;
+          const st = must(activeByHome.get(home));
           // workspaces-q0ygw.1.8: before the send, the startup turn has ended (a Stop hook); after it, the task turn runs then ends.
           let activityState: "running" | "idle" = "idle";
           if (st.promptSent) {
@@ -818,7 +819,7 @@ describe("workspaces-w1ejh (U7f): live paired arm wiring, U6 skill ref, and v0.2
           // N2: must pass `--` after `--raw` before `<session> <prompt>`.
           expect(args[1]).toBe("--raw");
           expect(args[2]).toBe("--");
-          const st = activeByHome.get(home)!;
+          const st = must(activeByHome.get(home));
           expect(args[3]).toBe(st.sessionName);
           st.promptSent = true;
           // Fake runtime solves the task inside the arm's isolated workspace copy.
@@ -859,9 +860,9 @@ describe("workspaces-w1ejh (U7f): live paired arm wiring, U6 skill ref, and v0.2
           return { code: 0, stdout: "", stderr: "" };
         }
         if (cmd === "down") {
-          const st = activeByHome.get(home)!;
+          const st = must(activeByHome.get(home));
           expect(args[1]).toBe(st.rigId);
-          tornDownRigs.push(args[1]!);
+          tornDownRigs.push(must(args[1]));
           return { code: 0, stdout: "", stderr: "" };
         }
         return { code: 1, stdout: "", stderr: `unexpected rig cmd: ${cmd ?? "(missing)"}` };
@@ -869,11 +870,11 @@ describe("workspaces-w1ejh (U7f): live paired arm wiring, U6 skill ref, and v0.2
 
       const fakeNow = (): Date => {
         if (!currentKey) return new Date("2026-12-14T12:00:00.000Z");
-        const entry = armClocks[currentKey]!;
+        const entry = must(armClocks[currentKey]);
         // After `rig up` resets currentClockStep = 0, now() is called at:
         // 0 = startIso (before send), 1 = endIso (after final idle), 2 = wallClockMs.
         const seq = [entry.start, entry.end, entry.end];
-        const iso = seq[Math.min(currentClockStep++, seq.length - 1)]!;
+        const iso = must(seq[Math.min(currentClockStep++, seq.length - 1)]);
         return new Date(iso);
       };
 
@@ -929,7 +930,7 @@ describe("workspaces-w1ejh (U7f): live paired arm wiring, U6 skill ref, and v0.2
       expect(report.pairs).toHaveLength(3);
       expect(report.cells).toHaveLength(3);
 
-      const cc = report.cells.find((c) => c.runtime === "claude-code")!;
+      const cc = must(report.cells.find((c) => c.runtime === "claude-code"));
       expect(cc.verdict).toBe("promote_candidate");
       expect(cc.uncachedInputTokens.medianOff).toBe(8);
       expect(cc.uncachedInputTokens.medianOn).toBe(4);
@@ -940,7 +941,7 @@ describe("workspaces-w1ejh (U7f): live paired arm wiring, U6 skill ref, and v0.2
         totalGraphResumes: 1,
       });
 
-      const cx = report.cells.find((c) => c.runtime === "codex")!;
+      const cx = must(report.cells.find((c) => c.runtime === "codex"));
       expect(cx.verdict).toBe("promote_candidate");
       expect(cx.uncachedInputTokens.medianOff).toBe(9_304);
       expect(cx.uncachedInputTokens.medianOn).toBe(144);
@@ -951,7 +952,7 @@ describe("workspaces-w1ejh (U7f): live paired arm wiring, U6 skill ref, and v0.2
         totalGraphResumes: 1,
       });
 
-      const pi = report.cells.find((c) => c.runtime === "pi")!;
+      const pi = must(report.cells.find((c) => c.runtime === "pi"));
       expect(pi.verdict).toBe("promote_candidate");
       expect(pi.uncachedInputTokens.medianOff).toBe(6_853);
       expect(pi.uncachedInputTokens.medianOn).toBe(417);
@@ -985,7 +986,7 @@ describe("workspaces-w1ejh (U7f): live paired arm wiring, U6 skill ref, and v0.2
       const fakeOpenRigHome = path.join(tmp, "arm", "openrig-home");
       const env = buildPrivateArmDaemonEnv(fakeOpenRigHome, 42_000, { isolateUserHome: true });
       expect(env["HOME"]).toBe(path.join(tmp, "arm", "isolated-user-home"));
-      expect(env["HOME"]!.startsWith(fakeOpenRigHome + path.sep)).toBe(false);
+      expect(must(env["HOME"]).startsWith(fakeOpenRigHome + path.sep)).toBe(false);
       expect(env["OPENRIG_TEST_LISTENER"]).toBe("loopback");
 
       // Symlinked graph dir/run.json AND non-EDG JSON documents must be rejected by collectEdgGraphFacts (runFromDocument).
@@ -1138,7 +1139,7 @@ describe("workspaces-w1ejh (U7f): live paired arm wiring, U6 skill ref, and v0.2
               return { code: 1, stdout: "", stderr: "transport error" };
             }
             if (args[0] === "down") {
-              downCalledWith = args[1]!;
+              downCalledWith = must(args[1]);
               return { code: 0, stdout: "", stderr: "" };
             }
             return { code: 1, stdout: "", stderr: "unexpected" };
@@ -1222,7 +1223,7 @@ describe("workspaces-w1ejh (U7f): live paired arm wiring, U6 skill ref, and v0.2
         expect(res.code).toBe(0);
         const rows = JSON.parse(res.stdout) as { canonicalSessionName: string; agentActivity: { state: string } }[];
         expect(rows).toHaveLength(1);
-        expect(rows[0]!.agentActivity).toEqual({ state });
+        expect(must(rows[0]).agentActivity).toEqual({ state });
         expect(parseSeatSessionNameFromPs(res.stdout, rigName)).toBe(sessionName);
         expect(parseSeatActivityStateFromPs(res.stdout, sessionName)).toBe(state);
       }
@@ -1283,7 +1284,7 @@ describe("workspaces-w1ejh (U7f): live paired arm wiring, U6 skill ref, and v0.2
                 return { code: 0, stdout: "[]", stderr: "" };
               }
               if (!sent) return invokeRealPsCommand(args, makePsBacking("idle", "Stop"));
-              const state = turnStates[Math.min(turnIdx++, turnStates.length - 1)]!;
+              const state = must(turnStates[Math.min(turnIdx++, turnStates.length - 1)]);
               return invokeRealPsCommand(args, makePsBacking(state));
             }
             if (args[0] === "send") {
@@ -1328,9 +1329,9 @@ describe("workspaces-w1ejh (U7f): live paired arm wiring, U6 skill ref, and v0.2
       const realSend = await invokeRealSendCommand(["send", "--raw", "--", sessionName, dashPrompt]);
       expect(realSend.code).toBe(0);
       expect(realSend.calls).toHaveLength(1);
-      expect(realSend.calls[0]!.path).toBe("/api/transport/send");
-      expect(realSend.calls[0]!.body["session"]).toBe(sessionName);
-      expect(realSend.calls[0]!.body["text"]).toBe(dashPrompt);
+      expect(must(realSend.calls[0]).path).toBe("/api/transport/send");
+      expect(must(realSend.calls[0]).body["session"]).toBe(sessionName);
+      expect(must(realSend.calls[0]).body["text"]).toBe(dashPrompt);
     } finally {
       rmSync(tmp, { recursive: true, force: true });
     }
@@ -1513,14 +1514,14 @@ describe("workspaces-w1ejh (U7f): live paired arm wiring, U6 skill ref, and v0.2
       const activeByHome: Map<string, { rigName: string; sessionName: string; runtime: PairedEvalRuntime; workspaceDir: string; sent: boolean; pollsAfterSend: number }> = new Map();
 
       const fakeExecRig: LiveRigExecFn = (args, env) => {
-        const home = env["OPENRIG_HOME"]!;
+        const home = must(env["OPENRIG_HOME"]);
         const cmd = args[0];
         if (cmd === "up") {
-          const rigSpec = readFileSync(args[1]!, "utf8");
+          const rigSpec = readFileSync(must(args[1]), "utf8");
           rigUpSpecs.push(rigSpec);
-          const rigName = /^name:\s*"([^"]+)"/m.exec(rigSpec)![1]!;
-          const runtime = /^\s*runtime:\s*"([^"]+)"/m.exec(rigSpec)![1]! as PairedEvalRuntime;
-          const workspaceDir = /^\s*cwd:\s*"([^"]+)"/m.exec(rigSpec)![1]!;
+          const rigName = must(must(/^name:\s*"([^"]+)"/m.exec(rigSpec))[1]);
+          const runtime = must(must(/^\s*runtime:\s*"([^"]+)"/m.exec(rigSpec))[1]) as PairedEvalRuntime;
+          const workspaceDir = must(must(/^\s*cwd:\s*"([^"]+)"/m.exec(rigSpec))[1]);
           fakeBootstrapTrust(rigSpec, workspaceDir);
           const armId = rigName.includes("-edg_on-") ? "edg_on" : "edg_off";
           const sessionName = canonicalPairedSeatSessionName(rigName);
@@ -1537,7 +1538,7 @@ describe("workspaces-w1ejh (U7f): live paired arm wiring, U6 skill ref, and v0.2
           return Promise.resolve({ code: 0, stdout: JSON.stringify({ occupantGeneration: "gen-u7g" }), stderr: "" });
         }
         if (cmd === "ps") {
-          const st = activeByHome.get(home)!;
+          const st = must(activeByHome.get(home));
           if (!st.sent) {
             return Promise.resolve({
               code: 0,
@@ -1554,7 +1555,7 @@ describe("workspaces-w1ejh (U7f): live paired arm wiring, U6 skill ref, and v0.2
           });
         }
         if (cmd === "send") {
-          const st = activeByHome.get(home)!;
+          const st = must(activeByHome.get(home));
           st.sent = true;
           mkdirSync(path.join(st.workspaceDir, "artifacts"), { recursive: true });
           writeFileSync(path.join(st.workspaceDir, "artifacts", "done.txt"), "ok\n", "utf8");
@@ -1611,9 +1612,9 @@ describe("workspaces-w1ejh (U7f): live paired arm wiring, U6 skill ref, and v0.2
             sleep: () => Promise.resolve(),
             now: () => {
               if (!currentKey) return new Date("2026-12-14T12:00:00.000Z");
-              const clk = armClocks[currentKey]!;
+              const clk = must(armClocks[currentKey]);
               const seq = [clk.start, clk.end, clk.end];
-              const iso = seq[Math.min(currentClockStep++, seq.length - 1)]!;
+              const iso = must(seq[Math.min(currentClockStep++, seq.length - 1)]);
               return new Date(iso);
             },
             startDaemon(openrigHome, opts) {
@@ -1647,16 +1648,16 @@ describe("workspaces-w1ejh (U7f): live paired arm wiring, U6 skill ref, and v0.2
       expect(rigUpSpecs.every((y) => !y.includes('runtime: "codex"'))).toBe(true);
       expect(observedCodexSeatDirs).toEqual([]);
 
-      const report = res.report!;
+      const report = must(res.report);
       expect(report.excludedRuntimes).toEqual(["codex"]);
       expect(report.pairs).toHaveLength(2); // 1 claude-code pair + 1 pi pair; 0 codex pairs
-      const codexCell = report.cells.find((c) => c.runtime === "codex")!;
+      const codexCell = must(report.cells.find((c) => c.runtime === "codex"));
       expect(codexCell.excluded).toBe(true);
       expect(codexCell.verdict).toBe("not_run");
       expect(codexCell.validPairs).toBe(0);
       expect(codexCell.passRateOff).toBeNull();
       expect(codexCell.passRateOn).toBeNull();
-      const codexBudget = report.budgets.find((b) => b.runtime === "codex")!;
+      const codexBudget = must(report.budgets.find((b) => b.runtime === "codex"));
       expect(codexBudget.excluded).toBe(true);
       expect(codexBudget.measuredPhysicalTokens).toBeNull();
       expect(res.markdown).toContain("NOT RUN (excluded)");
@@ -2040,8 +2041,8 @@ describe("workspaces-w1ejh (U7f): live paired arm wiring, U6 skill ref, and v0.2
       });
       expect(piArmAttempts).toBe(1);
       expect(haltReport.pairs).toHaveLength(0);
-      expect(haltReport.budgets[0]!.stoppedByBudget).toBe(true);
-      expect(haltReport.budgets[0]!.unmeasuredColumnsEncountered).toBe(4);
+      expect(must(haltReport.budgets[0]).stoppedByBudget).toBe(true);
+      expect(must(haltReport.budgets[0]).unmeasuredColumnsEncountered).toBe(4);
       expect(haltReport.warnings).toContain("budget_unmeasured_halt:pi:ceiling=60000000");
     } finally {
       rmSync(tmp, { recursive: true, force: true });

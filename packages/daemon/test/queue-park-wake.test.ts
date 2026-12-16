@@ -27,6 +27,7 @@ import { SqliteWatchdogHistory as WatchdogHistoryLog } from "../src/adapters/sql
 import { WatchdogPolicyEngine } from "../src/domain/watchdog-policy-engine.js";
 import { SqliteWatchdogEvaluationUnitOfWork } from "../src/adapters/sqlite-watchdog-unit-of-work.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { must } from "./helpers/must.js";
 
 // S03 R25 RED-FIRST fixture: this is the contract shape migration 073 will ship.
 // Keeping the table local in the RED commit lets every behavior fail on its own
@@ -144,10 +145,10 @@ describe("S03 R25 — a park records its wake on the append-only transition", ()
     // the scheduler's first pass. The interval now starts at registration for
     // every explicit `--wake-after`, as it already did for provider-limit parks.
     expect(job?.lastEvaluationAt).toBe(job?.registeredAt);
-    const armedAt = Date.parse(job!.registeredAt!);
-    expect(isDue(job!, armedAt)).toBe(false);              // not due the instant it is armed
-    expect(isDue(job!, armedAt + 89_999)).toBe(false);     // nor one tick early
-    expect(isDue(job!, armedAt + 90_000)).toBe(true);      // due at the requested 90s
+    const armedAt = Date.parse(must(must(job).registeredAt));
+    expect(isDue(must(job), armedAt)).toBe(false);              // not due the instant it is armed
+    expect(isDue(must(job), armedAt + 89_999)).toBe(false);     // nor one tick early
+    expect(isDue(must(job), armedAt + 90_000)).toBe(true);      // due at the requested 90s
     // Unchanged and deliberately still asserted: this repair does not add an
     // expiry field to ordinary timer parks (no new per-wake bookkeeping).
     expect(repo.getParkWakeStatus(row.qitemId)).not.toHaveProperty("expiresAt");
@@ -170,13 +171,13 @@ describe("S03 R25 — a park records its wake on the append-only transition", ()
       blockedOn: "external:cooldown", transitionNote: "continuation: long", wakeAfterSeconds: 7200,
     });
 
-    const shortJob = jobs.getById((wakes(short.qitemId)[0] as { wake_ref: string }).wake_ref)!;
-    const longJob = jobs.getById((wakes(long.qitemId)[0] as { wake_ref: string }).wake_ref)!;
+    const shortJob = must(jobs.getById((wakes(short.qitemId)[0] as { wake_ref: string }).wake_ref));
+    const longJob = must(jobs.getById((wakes(long.qitemId)[0] as { wake_ref: string }).wake_ref));
     expect(shortJob.intervalSeconds).toBe(120);
     expect(longJob.intervalSeconds).toBe(7200);
 
-    const shortArmed = Date.parse(shortJob.registeredAt!);
-    const longArmed = Date.parse(longJob.registeredAt!);
+    const shortArmed = Date.parse(must(shortJob.registeredAt));
+    const longArmed = Date.parse(must(longJob.registeredAt));
 
     // Neither fires on the scheduler's first pass.
     expect(isDue(shortJob, shortArmed + 1_000)).toBe(false);
@@ -201,12 +202,12 @@ describe("S03 R25 — a park records its wake on the append-only transition", ()
       blockedOn: "external:cooldown", transitionNote: "continuation: one-shot", wakeAfterSeconds: 90,
     });
     const ref = (wakes(row.qitemId)[0] as { wake_ref: string }).wake_ref;
-    expect(jobs.getById(ref)!.state).toBe("active");
+    expect(must(jobs.getById(ref)).state).toBe("active");
 
     repo.recordWatchdogWakeAttempt(ref, "verified");
 
     // Ended by the fire itself, so the scheduler can never pick it up again.
-    expect(jobs.getById(ref)!.state).not.toBe("active");
+    expect(must(jobs.getById(ref)).state).not.toBe("active");
   });
 
   it("a failed park timer is still one-shot and its retry state is cleared", async () => {
@@ -238,7 +239,7 @@ describe("S03 R25 — a park records its wake on the append-only transition", ()
       blockedOn: "external:cooldown", transitionNote: "continuation: lifetime", wakeAfterSeconds: 7200,
     });
     const ref = (wakes(row.qitemId)[0] as { wake_ref: string }).wake_ref;
-    expect(jobs.getById(ref)!.state).toBe("active");
+    expect(must(jobs.getById(ref)).state).toBe("active");
 
     repo.update({
       qitemId: row.qitemId, actorSession: "worker@rig", state: "done",
@@ -247,7 +248,7 @@ describe("S03 R25 — a park records its wake on the append-only transition", ()
 
     // The timer is gone at the moment the park ended — long before its 2h due
     // time — so no clock advance can produce a wake for a closed row.
-    expect(jobs.getById(ref)!.state).not.toBe("active");
+    expect(must(jobs.getById(ref)).state).not.toBe("active");
     expect(() => { repo.recordWatchdogWakeAttempt(ref, "verified"); }).not.toThrow();
     expect(wakes(row.qitemId).some((w) => (w as { phase: string }).phase === "fired")).toBe(false);
   });
@@ -656,7 +657,7 @@ describe("S03 R25 — a park records its wake on the append-only transition", ()
       transitionNote: "owner resumed the row itself",
     });
 
-    expect(jobs.getById(ref)!.state).not.toBe("active");
+    expect(must(jobs.getById(ref)).state).not.toBe("active");
   });
 
   // --- OPR.0.5.8.1 S1b repair (review50-r2 NOT-CLEAR at 8dfe8a3a) ---
@@ -674,7 +675,7 @@ describe("S03 R25 — a park records its wake on the append-only transition", ()
       blockedOn: "external:cooldown", transitionNote: "continuation: parked", wakeAfterSeconds: seconds,
     });
     const ref = (wakes(row.qitemId).at(-1) as { wake_ref: string }).wake_ref;
-    expect(jobs.getById(ref)!.state).toBe("active");
+    expect(must(jobs.getById(ref)).state).toBe("active");
     return { row, ref };
   }
   const terminalReason = (ref: string) =>
@@ -690,8 +691,8 @@ describe("S03 R25 — a park records its wake on the append-only transition", ()
       qitemId: row.qitemId, fromSession: "worker@rig", toSession: "next@rig", nudge: false,
     });
 
-    expect(repo.getById(row.qitemId)!.state).toBe("handed-off");
-    expect(jobs.getById(ref)!.state).not.toBe("active");
+    expect(must(repo.getById(row.qitemId)).state).toBe("handed-off");
+    expect(must(jobs.getById(ref)).state).not.toBe("active");
     expect(terminalReason(ref)).toBe("park_ended:handed-off");
   });
 
@@ -702,7 +703,7 @@ describe("S03 R25 — a park records its wake on the append-only transition", ()
       qitemId: row.qitemId, fromSession: "worker@rig", toSession: "next@rig", nudge: false,
     });
 
-    expect(jobs.getById(ref)!.state).not.toBe("active");
+    expect(must(jobs.getById(ref)).state).not.toBe("active");
     expect(terminalReason(ref)).toBe("park_ended:done");
   });
 
@@ -719,7 +720,7 @@ describe("S03 R25 — a park records its wake on the append-only transition", ()
       terminalState: "handed-off",
     });
 
-    expect(jobs.getById(ref)!.state).not.toBe("active");
+    expect(must(jobs.getById(ref)).state).not.toBe("active");
     expect(terminalReason(ref)).toBe("park_ended:handed-off");
   });
 
@@ -730,8 +731,8 @@ describe("S03 R25 — a park records its wake on the append-only transition", ()
 
     repo.claim({ qitemId: row.qitemId, destinationSession: "worker@rig" });
 
-    expect(repo.getById(row.qitemId)!.state).toBe("in-progress");
-    expect(jobs.getById(ref)!.state).not.toBe("active");
+    expect(must(repo.getById(row.qitemId)).state).toBe("in-progress");
+    expect(must(jobs.getById(ref)).state).not.toBe("active");
     expect(terminalReason(ref)).toBe("park_ended:claimed");
   });
 
@@ -746,15 +747,15 @@ describe("S03 R25 — a park records its wake on the append-only transition", ()
       wakeAfterSeconds: 7200,
     });
     const ref = (wakes(row.qitemId).at(-1) as { wake_ref: string }).wake_ref;
-    expect(jobs.getById(ref)!.state).toBe("active");
+    expect(must(jobs.getById(ref)).state).toBe("active");
 
     repo.update({
       qitemId: blocker.qitemId, actorSession: "gate@rig", state: "done",
       closureReason: "no-follow-on", transitionNote: "blocker cleared",
     });
 
-    expect(repo.getById(row.qitemId)!.state).toBe("pending");   // auto-unparked
-    expect(jobs.getById(ref)!.state).not.toBe("active");
+    expect(must(repo.getById(row.qitemId)).state).toBe("pending");   // auto-unparked
+    expect(must(jobs.getById(ref)).state).not.toBe("active");
     expect(terminalReason(ref)).toBe("park_ended:auto-unparked");
   });
 
@@ -769,7 +770,7 @@ describe("S03 R25 — a park records its wake on the append-only transition", ()
       repo.update({ qitemId: row.qitemId, actorSession: owner, state: "blocked",
         blockedOn: blocker.qitemId, transitionNote: "wait for the gate with a timer",
         wakeAfterSeconds: 30, ...(repeating ? { wakeMaxSeconds: 120 } : {}) });
-      const ref = repo.getParkWakeStatus(row.qitemId)!.ref;
+      const ref = must(repo.getParkWakeStatus(row.qitemId)).ref;
       const attached = await item(owner);
       repo.update({
         qitemId: attached.qitemId, actorSession: owner, state: "blocked",
@@ -852,7 +853,7 @@ describe("S03 R25 — a park records its wake on the append-only transition", ()
     const row = await item(owner);
     repo.update({ qitemId: row.qitemId, actorSession: owner, state: "blocked",
       blockedOn: "external:first", transitionNote: "repeating timer park", wakeAfterSeconds: 30, wakeMaxSeconds: 120 });
-    const ref = repo.getParkWakeStatus(row.qitemId)!.ref;
+    const ref = must(repo.getParkWakeStatus(row.qitemId)).ref;
     const attached = await item(owner);
     repo.update({ qitemId: attached.qitemId, actorSession: owner, state: "blocked",
       blockedOn: "external:second", transitionNote: "shared park", wakeWatchdogId: ref });
@@ -886,7 +887,7 @@ describe("S03 R25 — a park records its wake on the append-only transition", ()
     repo.update({ qitemId: row.qitemId, actorSession: owner, state: "blocked",
       blockedOn: "external:first", transitionNote: "timer park", wakeAfterSeconds: 30,
       ...(repeating ? { wakeMaxSeconds: 120 } : {}) });
-    const ref = repo.getParkWakeStatus(row.qitemId)!.ref;
+    const ref = must(repo.getParkWakeStatus(row.qitemId)).ref;
     const attached = await item(owner);
     repo.update({ qitemId: attached.qitemId, actorSession: owner, state: "blocked",
       blockedOn: "external:second", transitionNote: "shared park", wakeWatchdogId: ref });
@@ -912,7 +913,7 @@ describe("S03 R25 — a park records its wake on the append-only transition", ()
       repo.update({ qitemId: row.qitemId, actorSession: owner, state: "blocked",
         blockedOn: "external:first", transitionNote: "timer park", wakeAfterSeconds: 30,
         ...(repeating ? { wakeMaxSeconds: 120 } : {}) });
-      const ref = repo.getParkWakeStatus(row.qitemId)!.ref;
+      const ref = must(repo.getParkWakeStatus(row.qitemId)).ref;
       const attached = await item(owner);
       repo.update({ qitemId: attached.qitemId, actorSession: owner, state: "blocked",
         blockedOn: "external:second", transitionNote: "shared park", wakeWatchdogId: ref });
@@ -944,7 +945,7 @@ describe("S03 R25 — a park records its wake on the append-only transition", ()
       qitemId: row.qitemId, fromSession: "worker@rig", toSession: "next@rig", nudge: false,
     });
 
-    expect(jobs.getById(job.jobId)!.state).toBe("active");
+    expect(must(jobs.getById(job.jobId)).state).toBe("active");
   });
 
   it("OPR.0.5.8.1 S1b — re-parking SUPERSEDES the old timer: exactly one live job", async () => {
@@ -957,25 +958,25 @@ describe("S03 R25 — a park records its wake on the append-only transition", ()
       blockedOn: "external:cooldown", transitionNote: "continuation: first park", wakeAfterSeconds: 90,
     });
     const first = (wakes(row.qitemId)[0] as { wake_ref: string }).wake_ref;
-    expect(jobs.getById(first)!.state).toBe("active");
+    expect(must(jobs.getById(first)).state).toBe("active");
 
     repo.update({
       qitemId: row.qitemId, actorSession: "worker@rig", state: "blocked",
       blockedOn: "external:cooldown", transitionNote: "continuation: re-park, longer", wakeAfterSeconds: 3600,
     });
-    const second = repo.getParkWakeStatus(row.qitemId)!.ref;
+    const second = must(repo.getParkWakeStatus(row.qitemId)).ref;
     expect(second).not.toBe(first);
 
     // exactly one live timer on this row
-    expect(jobs.getById(first)!.state).not.toBe("active");
+    expect(must(jobs.getById(first)).state).not.toBe("active");
     expect((db.prepare("SELECT terminal_reason FROM watchdog_jobs WHERE job_id = ?")
       .get(first) as { terminal_reason: string | null }).terminal_reason).toBe("park_superseded");
-    expect(jobs.getById(second)!.state).toBe("active");
+    expect(must(jobs.getById(second)).state).toBe("active");
 
     // and the survivor is measured from ITS OWN arming, at ITS OWN duration
-    const secondJob = jobs.getById(second)!;
+    const secondJob = must(jobs.getById(second));
     expect(secondJob.intervalSeconds).toBe(3600);
-    const armed = Date.parse(secondJob.registeredAt!);
+    const armed = Date.parse(must(secondJob.registeredAt));
     expect(isDue(secondJob, armed + 90_000)).toBe(false);      // not the old 90s
     expect(isDue(secondJob, armed + 3_599_999)).toBe(false);
     expect(isDue(secondJob, armed + 3_600_000)).toBe(true);
@@ -1000,7 +1001,7 @@ describe("S03 R25 — a park records its wake on the append-only transition", ()
       blockedOn: "external:cooldown", transitionNote: "re-park with a timer", wakeAfterSeconds: 90,
     });
 
-    expect(jobs.getById(job.jobId)!.state).toBe("active");   // still the operator's
+    expect(must(jobs.getById(job.jobId)).state).toBe("active");   // still the operator's
   });
 
   it("a superseded operator watchdog cannot write a fired receipt for the new park", async () => {
@@ -1014,7 +1015,7 @@ describe("S03 R25 — a park records its wake on the append-only transition", ()
       blockedOn: "external:first", transitionNote: "park on old watchdog", wakeWatchdogId: job.jobId });
     repo.update({ qitemId: row.qitemId, actorSession: "worker@rig", state: "blocked",
       blockedOn: "external:second", transitionNote: "new timer owns continuation", wakeAfterSeconds: 90 });
-    const current = repo.getParkWakeStatus(row.qitemId)!;
+    const current = must(repo.getParkWakeStatus(row.qitemId));
     const before = wakes(row.qitemId);
     repo.recordWatchdogWakeAttempt(job.jobId, "sent");
     expect(wakes(row.qitemId)).toEqual(before);
@@ -1031,7 +1032,7 @@ describe("S03 R25 — a park records its wake on the append-only transition", ()
     repo.update({ qitemId: original.qitemId, actorSession: owner, state: "blocked",
       blockedOn: "external:cooldown", transitionNote: "original wait",
       wakeAfterSeconds: 30, ...(repeating ? { wakeMaxSeconds: 120 } : {}) });
-    const jobId = repo.getParkWakeStatus(original.qitemId)!.ref;
+    const jobId = must(repo.getParkWakeStatus(original.qitemId)).ref;
     const attached = await item(owner);
     repo.update({ qitemId: attached.qitemId, actorSession: owner, state: "blocked",
       blockedOn: "external:cooldown", transitionNote: "attach shared watchdog",
@@ -1059,11 +1060,11 @@ describe("S03 R25 — a park records its wake on the append-only transition", ()
       expect(jobs.getByIdOrThrow(jobId)).toMatchObject({ state: "terminal", terminalReason: "park_timer_fired_once" });
     }
     expect(deliveries).toHaveLength(1);
-    expect(deliveries[0]!.targetSession).toBe(owner);
+    expect(must(deliveries[0]).targetSession).toBe(owner);
     for (const row of [original, attached]) {
       const receipts = wakes(row.qitemId).filter(w => w["phase"] === "fired" && w["wake_ref"] === jobId);
       expect(receipts).toHaveLength(1);
-      expect(receipts[0]!["wake_kind"]).toBe("watchdog");
+      expect(must(receipts[0])["wake_kind"]).toBe("watchdog");
       expect(repo.getById(row.qitemId)?.state).toBe("blocked");
     }
   });
@@ -1087,14 +1088,14 @@ describe("S03 R25 — a park records its wake on the append-only transition", ()
       blockedOn: "external:provider-limit:claude:local",
       transitionNote: "usage-limit park until stated reset", wakeAfterSeconds: 60,
     });
-    const ref = repo.getParkWakeStatus(blocker.qitemId)!.ref;
+    const ref = must(repo.getParkWakeStatus(blocker.qitemId)).ref;
 
     repo.recordWatchdogWakeAttempt(ref, "verified");
 
     const reason = (db.prepare("SELECT terminal_reason FROM watchdog_jobs WHERE job_id = ?")
       .get(ref) as { terminal_reason: string | null }).terminal_reason;
     expect(reason).toBe("usage_limit_expiry_fired");     // not park_timer_fired_once
-    expect(repo.getById(blocker.qitemId)!.state).toBe("done");  // its blocker resolution still runs
+    expect(must(repo.getById(blocker.qitemId)).state).toBe("done");  // its blocker resolution still runs
   });
 
   it("OPR.0.5.8.1 S1b — an operator's ATTACHED watchdog survives the park ending", async () => {
@@ -1121,7 +1122,7 @@ describe("S03 R25 — a park records its wake on the append-only transition", ()
       closureReason: "no-follow-on", transitionNote: "row closed while parked",
     });
 
-    expect(jobs.getById(job.jobId)!.state).toBe("active");   // still the operator's
+    expect(must(jobs.getById(job.jobId)).state).toBe("active");   // still the operator's
   });
 
   it("rolls the generated timer back when the park transaction aborts", async () => {
@@ -1243,7 +1244,7 @@ describe("S03 R25 — a park records its wake on the append-only transition", ()
       blocker.qitemId,
     ]);
     expect(queueEvents.every((r) => !r.inTransaction && r.visible === 1)).toBe(true);
-    expect(queueEvents[0]!.event.seq).toBeLessThan(queueEvents[1]!.event.seq);
+    expect(must(queueEvents[0]).event.seq).toBeLessThan(must(queueEvents[1]).event.seq);
     await vi.waitFor(() => { expect(sent).toHaveLength(1); });
   });
 
@@ -1346,7 +1347,7 @@ describe("S03 R25 — a park records its wake on the append-only transition", ()
       transitionNote: "usage-limit park until stated reset",
       wakeAfterSeconds: 60,
     });
-    const timer = repo.getParkWakeStatus(blocker.qitemId)!;
+    const timer = must(repo.getParkWakeStatus(blocker.qitemId));
 
     const dependents = await Promise.all([
       item("worker-1@rig"),
@@ -1407,9 +1408,9 @@ describe("S03 R25 — a park records its wake on the append-only transition", ()
       wakeAfterSeconds: 60,
     });
 
-    const timer = repo.getParkWakeStatus(blocker.qitemId)!;
-    const job = jobs.getById(timer.ref)!;
-    const registeredAt = Date.parse(job.registeredAt!);
+    const timer = must(repo.getParkWakeStatus(blocker.qitemId));
+    const job = must(jobs.getById(timer.ref));
+    const registeredAt = Date.parse(must(job.registeredAt));
     expect(job.lastEvaluationAt).toBe(job.registeredAt);
     expect(timer.expiresAt).toBe(new Date(registeredAt + 60_000).toISOString());
     expect(repo.listTransitions(blocker.qitemId).find((transition) => transition.wake)?.wake)

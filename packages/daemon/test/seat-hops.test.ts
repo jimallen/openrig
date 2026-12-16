@@ -34,6 +34,7 @@ import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { DeliveryGuardError } from "../src/domain/seat-delivery-guard.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { gateRecordAt } from "./helpers/gate-record.js";
+import { must } from "./helpers/must.js";
 
 const SEAT = "dev@r";
 const ID = messageId("m-1");
@@ -155,7 +156,7 @@ describe("the hops", () => {
   let now: number;
   let held: boolean;
   const endpoint = { socketPath: "/s" } as NativeEndpointRow;
-  const guard: HopGuard = { target: (name: string) => ({ nodeId: mintNodeId("n"), session: name, occupant: null, pane: null }), operation: (_n, fn, onHeld) => (held ? onHeld!({ nodeId: mintNodeId("n"), session: SEAT, occupant: null, pane: null }) : fn()), outsideLifecycle: (_name, fn) => fn(() => true) };
+  const guard: HopGuard = { target: (name: string) => ({ nodeId: mintNodeId("n"), session: name, occupant: null, pane: null }), operation: (_n, fn, onHeld) => (held ? must(onHeld)({ nodeId: mintNodeId("n"), session: SEAT, occupant: null, pane: null }) : fn()), outsideLifecycle: (_name, fn) => fn(() => true) };
   let foreground: { pid: number; name: string; argv: string[]; cwd: string } | null;
   // The fake answers only for the seat's own terminal, and says which it was asked for: a hop that reads another name finds out here (OF-285 review F3).
   let terminalsRead: string[];
@@ -200,7 +201,7 @@ describe("the hops", () => {
     calls = []; writes = []; terminalsRead = []; status = "idle"; screen = "❯ \n──────────────\n"; terminalState = "live"; eligible = true; written = "all"; now = T0; held = false;
     foreground = { pid: 1, name: "claude", argv: ["claude"], cwd: "/w" };
     store.accept({ messageClass: "content", id: ID, seat: SEAT, sender: "lead@r", body: "Do the thing" }, targetNode.noLocalNode());
-    store.claimAttempts([store.headOf(SEAT)!], 0);
+    store.claimAttempts([must(store.headOf(SEAT))], 0);
   });
 
   it("reports and records an absent terminal in the fixture client", async () => {
@@ -215,13 +216,13 @@ describe("the hops", () => {
     });
 
     it("is the gates' own shape, on its own last line, with the row's nonce, so the runner's gate and the relay's both read it", () => {
-      const marked = markedText(message, store)!;
+      const marked = must(markedText(message, store));
       expect(parseNativeMarkers(marked)).toEqual([{ id: "m-1", nonce: store.nonceOf(ID) }]);
       expect(splitMarkedBlock(marked)).toEqual({ text: "Do the thing", markers: [{ id: "m-1", nonce: store.nonceOf(ID) }] });
     });
     it("is the same on every attempt, because (id, nonce) is the gate's identity", () => {
       const first = store.nonceOf(ID);
-      store.claimAttempts([store.headOf(SEAT)!], 0);
+      store.claimAttempts([must(store.headOf(SEAT))], 0);
       expect(store.nonceOf(ID)).toBe(first);
       expect(first).toMatch(/^[a-f0-9]{32}$/);
     });
@@ -233,8 +234,8 @@ describe("the hops", () => {
     });
     it("one marker per id of a group", () => {
       store.accept({ messageClass: "content", id: messageId("m-2"), seat: "qa@r", sender: "l@r", body: "x" }, targetNode.noLocalNode());
-      store.claimAttempts([store.headOf("qa@r")!], 0);
-      expect(parseNativeMarkers(markedText({ ...message, ids: [ID, messageId("m-2")] }, store)!).map((m) => m.id)).toEqual(["m-1", "m-2"]);
+      store.claimAttempts([must(store.headOf("qa@r"))], 0);
+      expect(parseNativeMarkers(must(markedText({ ...message, ids: [ID, messageId("m-2")] }, store))).map((m) => m.id)).toEqual(["m-1", "m-2"]);
     });
   });
 
@@ -677,7 +678,7 @@ describe("the hops", () => {
         spooled.length = 0;
         refusal = "socket_missing";
         store.accept({ messageClass: "content", id: messageId("m-2"), seat: SEAT, sender: "lead@r", body: "x" }, targetNode.noLocalNode());
-        store.claimAttempts([store.headOf(SEAT)!], 0);
+        store.claimAttempts([must(store.headOf(SEAT))], 0);
         db.prepare("UPDATE outbox_entries SET native_nonce = 'abcdef0123456789abcdef0123456789' WHERE outbox_id = 'm-2'").run();
       });
 
@@ -686,7 +687,7 @@ describe("the hops", () => {
       });
       it("goes whole by socket", async () => {
         await expect(hop().attempt({ ...message, body: LONG })).resolves.toEqual({ kind: "sent" });
-        expect(writes[0]!.text).toContain(LONG);
+        expect(must(writes[0]).text).toContain(LONG);
         expect(calls).toEqual([]);
         expect(spooled).toEqual([]);
       });
@@ -727,8 +728,8 @@ describe("the hops", () => {
       it("a group over the limit goes whole by socket", async () => {
         const body = "a".repeat(PASTE_LIMIT);
         await expect(hop().attempt(group(body, "b"))).resolves.toEqual({ kind: "sent" });
-        expect(writes[0]!.text).toContain(`${body}\nb`);
-        expect(writes[0]!.text).toContain("[openrig-msg m-2:");
+        expect(must(writes[0]).text).toContain(`${body}\nb`);
+        expect(must(writes[0]).text).toContain("[openrig-msg m-2:");
         expect(calls).toEqual([]);
       });
       it("a group over the limit with no socket: its short first row pastes alone, body in the prompt", async () => {
@@ -778,7 +779,7 @@ describe("the hops", () => {
           expect(calls).toEqual([]);
           eligible = true;
           await vi.waitFor(() => { expect(store.outcomeOf(ID)).toBe("received"); });
-          expect(writes[0]!.text).toContain(LONG);
+          expect(must(writes[0]).text).toContain(LONG);
           expect(calls).toEqual([]);
         } finally { pump.stop(); }
       });
@@ -789,7 +790,7 @@ describe("the hops", () => {
         const pasted = () => calls.filter((c) => c.startsWith("paste:")).map((c) => c.slice("paste:".length));
         /** A part's text: its note on the first line, its marker on the last, its share of the body between. */
         const bodyOf = (text: string, skip = 1) => text.split("\n").slice(skip, -1).join("\n");
-        const nonce = () => store.nonceOf(ID)!;
+        const nonce = () => must(store.nonceOf(ID));
 
         it("under the wait it pauses; from the wait on it pastes part 1 of n under the part's own marker, and nothing is spooled", async () => {
           eligible = false;
@@ -801,12 +802,12 @@ describe("the hops", () => {
           expect(store.partsOf(ID)).toBeNull();
           now += 1;
           await expect(h.attempt({ ...message, body: BIG })).resolves.toEqual({ kind: "sent" });
-          const total = store.partsOf(ID)!;
+          const total = must(store.partsOf(ID));
           expect(total).toBeGreaterThanOrEqual(4);
           const [first] = pasted();
-          expect(first!.split("\n")[0]).toContain(`part 1 of ${String(total)}`);
-          expect(first!.split("\n").at(-1)).toBe(`[openrig-msg m-1.part1of${String(total)}:${nonce()}]`);
-          expect(BIG.startsWith(bodyOf(first!))).toBe(true);
+          expect(must(first).split("\n")[0]).toContain(`part 1 of ${String(total)}`);
+          expect(must(first).split("\n").at(-1)).toBe(`[openrig-msg m-1.part1of${String(total)}:${nonce()}]`);
+          expect(BIG.startsWith(bodyOf(must(first)))).toBe(true);
           expect(spooled).toEqual([]);
         });
         it("umcb: five-minute no-socket wait survives daemon restarts", async () => {
@@ -816,7 +817,7 @@ describe("the hops", () => {
           try {
             db = createDb(path); migrate(db, ALL_MIGRATIONS); store = new MessageStore(db);
             store.accept({ messageClass: "content", id: ID, seat: SEAT, sender: "lead@r", body: "Do the thing" }, targetNode.noLocalNode());
-            store.claimAttempts([store.headOf(SEAT)!], 0);
+            store.claimAttempts([must(store.headOf(SEAT))], 0);
             eligible = false;
             let h = hop();
             await expect(h.attempt({ ...message, body: BIG })).resolves.toMatchObject({ kind: "paused", reason: "long_no_socket" });
@@ -918,7 +919,7 @@ describe("the hops", () => {
           try {
             db = createDb(path); migrate(db, ALL_MIGRATIONS); store = new MessageStore(db);
             store.accept({ messageClass: "content", id: ID, seat: SEAT, sender: "lead@r", body: BIG }, targetNode.noLocalNode());
-            store.claimAttempts([store.headOf(SEAT)!], 0);
+            store.claimAttempts([must(store.headOf(SEAT))], 0);
             eligible = false;
             await hop().attempt({ ...message, body: BIG });
             now += LONG_INLINE_AFTER_MS;
@@ -947,7 +948,7 @@ describe("the hops", () => {
           eligible = false;
           const h = hop({ inlineAfterMs: 0 });
           await h.attempt({ ...message, body: BIG });
-          const total = store.partsOf(ID)!;
+          const total = must(store.partsOf(ID));
           for (let part = 2; part <= total; part += 1) await expect(h.attempt({ ...message, body: BIG, part })).resolves.toEqual({ kind: "sent" });
           const texts = pasted();
           expect(texts).toHaveLength(total);
@@ -965,7 +966,7 @@ describe("the hops", () => {
           const labelled = `${PREVIOUS_OCCUPANT_LABEL} ${HUGE}`;
           const h = hop({ inlineAfterMs: 0 });
           await h.attempt({ ...message, body: labelled });
-          const total = store.partsOf(ID)!;
+          const total = must(store.partsOf(ID));
           expect(total).toBeGreaterThanOrEqual(10);  // control: the part numbers reach two digits
           for (let part = 2; part <= total; part += 1) await expect(h.attempt({ ...message, body: labelled, part })).resolves.toEqual({ kind: "sent" });
           const texts = pasted();
@@ -979,20 +980,20 @@ describe("the hops", () => {
         it("once cut, a socket that comes back carries the next part, never the whole text, and so does a fresh hop (seam 1)", async () => {
           eligible = false;
           await hop({ inlineAfterMs: 0 }).attempt({ ...message, body: BIG });
-          const total = store.partsOf(ID)!;
-          const part2 = bodyOf(pasted()[0]!).length;  // part 1's share, to find part 2's
+          const total = must(store.partsOf(ID));
+          const part2 = bodyOf(must(pasted()[0])).length;  // part 1's share, to find part 2's
           eligible = true;
           await expect(hop().attempt({ ...message, body: BIG, part: 2 })).resolves.toEqual({ kind: "sent" });
           expect(writes).toHaveLength(1);
-          expect(writes[0]!.text.split("\n").at(-1)).toBe(`[openrig-msg m-1.part2of${String(total)}:${nonce()}]`);
-          expect(writes[0]!.text).not.toContain(BIG);
-          expect(BIG.slice(part2).startsWith(bodyOf(writes[0]!.text))).toBe(true);
-          expect(Buffer.byteLength(writes[0]!.text)).toBeLessThanOrEqual(PASTE_LIMIT);
+          expect(must(writes[0]).text.split("\n").at(-1)).toBe(`[openrig-msg m-1.part2of${String(total)}:${nonce()}]`);
+          expect(must(writes[0]).text).not.toContain(BIG);
+          expect(BIG.slice(part2).startsWith(bodyOf(must(writes[0]).text))).toBe(true);
+          expect(Buffer.byteLength(must(writes[0]).text)).toBeLessThanOrEqual(PASTE_LIMIT);
           expect(store.partsOf(ID)).toBe(total);
         });
         it("a socket the seat has takes the whole message at once: parts are only for no socket", async () => {
           await expect(hop({ inlineAfterMs: 0 }).attempt({ ...message, body: BIG })).resolves.toEqual({ kind: "sent" });
-          expect(writes[0]!.text).toContain(BIG);
+          expect(must(writes[0]).text).toContain(BIG);
           expect(store.partsOf(ID)).toBeNull();
         });
         it("a group whose first row is long: past the wait the first row goes alone, in parts", async () => {
@@ -1005,20 +1006,20 @@ describe("the hops", () => {
           eligible = false;
           const h = hop({ inlineAfterMs: 0 });
           await h.attempt({ ...message, body: BIG });
-          const total = store.partsOf(ID)!;
+          const total = must(store.partsOf(ID));
           const labelled = `${PREVIOUS_OCCUPANT_LABEL} ${BIG}`;
           for (let part = 2; part <= total; part += 1) await h.attempt({ ...message, body: labelled, part });
           const texts = pasted();
           expect(store.partsOf(ID)).toBe(total);
           texts.slice(1).forEach((text) => { expect(text.startsWith(`${PREVIOUS_OCCUPANT_LABEL}\n`)).toBe(true); });
           texts.forEach((text) => { expect(Buffer.byteLength(text)).toBeLessThanOrEqual(PASTE_LIMIT); });
-          expect([bodyOf(texts[0]!), ...texts.slice(1).map((text) => bodyOf(text, 2))].join("")).toBe(BIG);
+          expect([bodyOf(must(texts[0])), ...texts.slice(1).map((text) => bodyOf(text, 2))].join("")).toBe(BIG);
         });
         it("a blocked repeat of a part is cleared by that part's own text", async () => {
           eligible = false;
           const h = hop({ inlineAfterMs: 0 });
           await h.attempt({ ...message, body: BIG });
-          const first = pasted()[0]!;
+          const first = must(pasted()[0]);
           calls.length = 0;
           screen = `❯ ${first.replace(/\n/g, "\n  ")}\n──────────────\n`;
           await h.afterReceived({ ...message, body: BIG, part: 1 });
@@ -1028,14 +1029,14 @@ describe("the hops", () => {
           eligible = false;
           const h = hop({ inlineAfterMs: 0 });
           await h.attempt({ ...message, body: BIG });
-          const total = store.partsOf(ID)!;
+          const total = must(store.partsOf(ID));
           for (let part = 2; part <= total; part += 1) await h.attempt({ ...message, body: BIG, part });
           const texts = pasted();
           const showing = (text: string) => { calls.length = 0; screen = `❯ ${text.replace(/\n/g, "\n  ")}\n──────────────\n`; };
-          showing(texts[1]!);
+          showing(must(texts[1]));
           await h.afterReceived({ ...message, body: BIG, part: 2 });
           expect(calls).toEqual(["keys:C-c"]);
-          showing(texts[total - 1]!);
+          showing(must(texts[total - 1]));
           await h.afterReceived({ ...message, body: BIG });
           expect(calls).toEqual(["keys:C-c"]);
         });
@@ -1062,9 +1063,9 @@ describe("the hops", () => {
           try {
             await vi.waitFor(() => { expect(store.outcomeOf(ID)).toBe("received"); }, { timeout: 5_000 });
           } finally { pump.stop(); }
-          const total = store.partsOf(ID)!;
+          const total = must(store.partsOf(ID));
           const parts = pasted().filter((text) => text.includes("[openrig-msg m-1.part"));
-          expect(parts.map((text) => /\.part(\d+)of/.exec(text)![1])).toEqual(Array.from({ length: total }, (_, i) => String(i + 1)));
+          expect(parts.map((text) => must(/\.part(\d+)of/.exec(text))[1])).toEqual(Array.from({ length: total }, (_, i) => String(i + 1)));
           expect(parts.map((text) => bodyOf(text)).join("")).toBe(BIG);
           expect(writes).toEqual([]);
         });
@@ -1078,7 +1079,7 @@ describe("the hops", () => {
           expect(spooled).toEqual([LONG]);
           expect(calls[0]).not.toContain("yyy");
           calls.length = 0;
-          const staged = spooledNote(null, { id: "m-1", nonce: store.nonceOf(ID)! });
+          const staged = spooledNote(null, { id: "m-1", nonce: must(store.nonceOf(ID)) });
           screen = `❯ ${staged}\n  [openrig-msg m-1:${requiredNonce()}]\n──────────────\n`;
           await on().afterReceived({ ...message, body: LONG });  // a blocked repeat is cleared by what it was, not by the body
           expect(calls).toEqual(["keys:C-c"]);
@@ -1095,7 +1096,7 @@ describe("the hops", () => {
         });
         it("QA F5: a blocked repeat of a numbered part is cleared by that part's own note", async () => {
           store.markParts(ID, 3);
-          const nonce = store.nonceOf(ID)!;
+          const nonce = must(store.nonceOf(ID));
           const id = "m-1.part1of3";
           screen = `❯ ${spooledNote({ index: 1, total: 3 }, { id, nonce })}\n  [openrig-msg ${id}:${nonce}]\n──────────────\n`;
           await on().afterReceived({ ...message, body: LONG, part: 1 });
@@ -1172,7 +1173,7 @@ describe("the hops", () => {
       it("goes as a short paste with the message's own marker, and its text is in the spool before a byte", async () => {
         const body = "y".repeat(PASTE_LIMIT);
         await expect(hop().attempt({ ...message, body })).resolves.toEqual({ kind: "sent", delivery: { path: "hc" } });
-        const sent = calls[0]!.replace("paste:", "");
+        const sent = must(calls[0]).replace("paste:", "");
         expect(Buffer.byteLength(sent)).toBeLessThanOrEqual(PASTE_LIMIT);
         expect(sent).not.toContain("yyy");
         expect(promptMarkers(sent)).toEqual([{ id: "m-1", nonce: store.nonceOf(ID), spooled: true }]);
@@ -1200,8 +1201,8 @@ describe("the hops", () => {
         const [first, again] = calls.map((c) => c.replace("paste:", ""));
         expect(first).not.toContain("resent");
         expect(again).toContain("OpenRig: long message, resent: not confirmed on file. Its text comes");
-        expect(again!.replace(", resent: not confirmed on file", "")).toBe(first);
-        expect(promptMarkers(again!)).toEqual([{ id: "m-1", nonce: store.nonceOf(ID), spooled: true }]);
+        expect(must(again).replace(", resent: not confirmed on file", "")).toBe(first);
+        expect(promptMarkers(must(again))).toEqual([{ id: "m-1", nonce: store.nonceOf(ID), spooled: true }]);
       });
       it("OF-243 review F1: only a seat whose relay declared gate 3 or more is sent the label; a gate-2 relay does not read it, and would deliver the note with no text", async () => {
         expect(RESEND_LABEL_GATE_VERSION).toBe(3);
@@ -1209,7 +1210,7 @@ describe("the hops", () => {
         const sent = async (version: number | null) => {
           calls.length = 0;
           await hop({ ...spool, declaredVersion: () => version, resentOf: () => 2 }).attempt({ ...message, body });
-          return calls[0]!.replace("paste:", "");
+          return must(calls[0]).replace("paste:", "");
         };
         expect(await sent(2)).not.toContain("resent");
         expect(await sent(2)).toContain("OpenRig: long message. Its text comes");
@@ -1259,14 +1260,14 @@ describe("the hops", () => {
         const second = messageId("m-2");
         beforeEach(() => {
           store.accept({ messageClass: "content", id: second, seat: SEAT, sender: "lead@r", body: "second" }, targetNode.noLocalNode());
-          store.claimAttempts([{ ...store.headOf(SEAT)!, id: second, attempts: 0 }], T0 + 1);
+          store.claimAttempts([{ ...must(store.headOf(SEAT)), id: second, attempts: 0 }], T0 + 1);
         });
         const group = (first: string): SeatMessage => ({ ...message, ids: [ID, second], body: `${first}\nsecond`, bodies: [first, "second"] });
 
         it("past the limit goes a row at a time: the first row's short paste, marker and spool, and nothing of the second", async () => {
           const body = "y".repeat(PASTE_LIMIT);
           await expect(hop().attempt(group(body))).resolves.toEqual({ kind: "sent", carried: [ID], delivery: { path: "hc" } });
-          const sent = calls[0]!.replace("paste:", "");
+          const sent = must(calls[0]).replace("paste:", "");
           expect(promptMarkers(sent)).toEqual([{ id: "m-1", nonce: store.nonceOf(ID), spooled: true }]);
           expect(sent).not.toContain("second");
           expect(spooled).toEqual([{ id: "m-1", text: body, after: 0 }]);
@@ -1278,14 +1279,14 @@ describe("the hops", () => {
         });
         it("within the limit goes whole, one marker per row, and nothing is spooled", async () => {
           await hop().attempt(group("first"));
-          expect(promptMarkers(calls[0]!.replace("paste:", "")).map((m) => m.id)).toEqual(["m-1", "m-2"]);
+          expect(promptMarkers(must(calls[0]).replace("paste:", "")).map((m) => m.id)).toEqual(["m-1", "m-2"]);
           expect(calls[0]).toContain("second");
           expect(spooled).toEqual([]);
         });
         it("goes whole to a seat whose relay declared 1: a short paste there would lose the text", async () => {
           const body = "y".repeat(PASTE_LIMIT);
           await hop({ ...spool, declaredVersion: () => 1 }).attempt(group(body));
-          expect(promptMarkers(calls[0]!.replace("paste:", "")).map((m) => m.id)).toEqual(["m-1", "m-2"]);
+          expect(promptMarkers(must(calls[0]).replace("paste:", "")).map((m) => m.id)).toEqual(["m-1", "m-2"]);
           expect(spooled).toEqual([]);
         });
       });
@@ -1366,7 +1367,7 @@ describe("the hops", () => {
         held.add(`m-1:${requiredNonce()}`);
         await expect(pi().attempt(message)).resolves.toEqual({ kind: "paused", reason: "runner_held" });
         expect(calls).toEqual([]);
-        expect(asked).toEqual([{ seat: SEAT, marker: { id: "m-1", nonce: store.nonceOf(ID)! } }]);
+        expect(asked).toEqual([{ seat: SEAT, marker: { id: "m-1", nonce: must(store.nonceOf(ID)) } }]);
       });
       it("goes the moment the runner no longer holds it (Pi refused it, or a restart found no trace): that resend is the answer", async () => {
         held.add(`m-1:${requiredNonce()}`);
@@ -1387,7 +1388,7 @@ describe("the hops", () => {
       });
       it("a wake group goes while any of its ids is new to the runner, and waits only when every one is held", async () => {
         store.accept({ messageClass: "content", id: messageId("m-2"), seat: SEAT, sender: "lead@r", body: "x" }, targetNode.noLocalNode());
-        store.claimAttempts([store.headOf(SEAT)!], 0);
+        store.claimAttempts([must(store.headOf(SEAT))], 0);
         db.prepare("UPDATE outbox_entries SET native_nonce = 'abcdef0123456789abcdef0123456789' WHERE outbox_id = 'm-2'").run();
         const group: SeatMessage = { ...message, ids: [ID, messageId("m-2")], body: "a\nb", bodies: ["a", "b"] };
         held.add(`m-1:${requiredNonce()}`);
