@@ -186,6 +186,15 @@ describe("#141 shrink target members sharing a session name", () => {
     expect(killSession).toHaveBeenCalledExactlyOnceWith(SHARED);
   });
 
+  it("records the system as the actor when pod shrink reroutes work", async () => {
+    const work = await openWork();
+    const result = await lifecycle.shrinkPod(mintRigId(target.rigId), target.podId, { fallbackDestination: FALLBACK });
+    expect(result).toMatchObject({ ok: true, reroutedQitemIds: [work.qitemId] });
+    expect(queueRepo.listTransitions(work.qitemId).at(-1)).toMatchObject({
+      state: "pending", actorSession: "system:queue-fallback",
+    });
+  });
+
   it.each(["binding", "session row"])("an unarchived owner outside the target (by %s) still keeps its work out of the check", async (via) => {
     // The target members' bindings exist first, so a lookup that returned one of them before excluding it would miss this owner.
     const other = rigRepo.addNode(rigRepo.createRig("other-rig").id, mintLogicalId("dev.other"), { runtime: "claude-code" });
