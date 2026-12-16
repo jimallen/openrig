@@ -105,7 +105,7 @@ export function CardShell({ testId, kind, title, oneLiner, expanded, drillInHref
         <button
           type="button"
           data-testid={`${testId}-toggle`}
-          onClick={() => setOpen((o) => !o)}
+          onClick={() => { setOpen((o) => !o); }}
           className="flex-1 min-w-0 min-h-[80px] cursor-pointer py-4 pl-5 text-left"
           aria-expanded={open}
         >
@@ -159,7 +159,7 @@ export function CardShell({ testId, kind, title, oneLiner, expanded, drillInHref
                 data-testid={`${testId}-drill-in`}
                 href={drillInHref}
                 className="inline-flex items-center gap-1 min-h-[44px] border border-on-surface px-3 py-2 font-mono text-[10px] uppercase tracking-[0.12em] text-on-surface hover:bg-inverse-surface hover:text-background transition-colors"
-                onClick={(e) => e.stopPropagation()}
+                onClick={(e) => { e.stopPropagation(); }}
               >
                 {drillInLabel ?? "Open"} →
               </a>

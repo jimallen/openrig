@@ -40,7 +40,7 @@ afterEach(() => {
 describe("useWorkflowSse — Q5-P1 rig-unscoped primary feed", () => {
   it("subscribes to /api/workflow/sse with NO rigId scoping (unscoped by contract)", () => {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    renderHook(() => useWorkflowSse(), { wrapper: wrapperWith(qc) });
+    renderHook(() => { useWorkflowSse(); }, { wrapper: wrapperWith(qc) });
 
     expect(constructedUrls).toContain("/api/workflow/sse");
     // The named negative: no subscription carrying workflow kinds ever scopes by rig.
@@ -56,7 +56,7 @@ describe("useWorkflowSse — Q5-P1 rig-unscoped primary feed", () => {
   it("invalidates the ['workflow'] query family on a workflow.* event", async () => {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const invalidateSpy = vi.spyOn(qc, "invalidateQueries");
-    renderHook(() => useWorkflowSse(), { wrapper: wrapperWith(qc) });
+    renderHook(() => { useWorkflowSse(); }, { wrapper: wrapperWith(qc) });
 
     act(() => {
       for (const handler of messageHandlers) {
@@ -71,7 +71,7 @@ describe("useWorkflowSse — Q5-P1 rig-unscoped primary feed", () => {
   it("ignores non-JSON heartbeats (no invalidation)", async () => {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const invalidateSpy = vi.spyOn(qc, "invalidateQueries");
-    renderHook(() => useWorkflowSse(), { wrapper: wrapperWith(qc) });
+    renderHook(() => { useWorkflowSse(); }, { wrapper: wrapperWith(qc) });
 
     act(() => {
       for (const handler of messageHandlers) {

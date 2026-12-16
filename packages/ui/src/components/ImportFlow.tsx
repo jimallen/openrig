@@ -183,7 +183,7 @@ export function ImportFlow({ onBack }: ImportFlowProps = {}): JSX.Element {
           <Textarea
             data-testid="yaml-input"
             value={yaml}
-            onChange={(e) => setYaml(e.target.value)}
+            onChange={(e) => { setYaml(e.target.value); }}
             placeholder="Paste YAML rig spec here..."
             rows={14}
             className="font-mono text-body-sm mb-spacing-4"
@@ -194,7 +194,7 @@ export function ImportFlow({ onBack }: ImportFlowProps = {}): JSX.Element {
               data-testid="rig-root-input"
               type="text"
               value={rigRoot}
-              onChange={(e) => setRigRoot(e.target.value)}
+              onChange={(e) => { setRigRoot(e.target.value); }}
               placeholder="/path/to/rig/root"
               className="font-mono text-body-sm"
             />

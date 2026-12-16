@@ -164,7 +164,7 @@ function InstallRow({
             variant="tactical"
             size="sm"
             data-testid="expand-btn"
-            onClick={() => setExpanded(!expanded)}
+            onClick={() => { setExpanded(!expanded); }}
           >
             {expanded ? "COLLAPSE" : "EXPAND"}
           </Button>
@@ -173,7 +173,7 @@ function InstallRow({
               variant="tactical"
               size="sm"
               data-testid="rollback-btn"
-              onClick={() => onRollback(install.id)}
+              onClick={() => { onRollback(install.id); }}
             >
               ROLLBACK
             </Button>

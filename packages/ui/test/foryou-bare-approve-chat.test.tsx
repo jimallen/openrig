@@ -76,7 +76,7 @@ describe("VerbActions `bare` — write-path identity (JSX-only chrome skip)", ()
       ...(bare ? { bare: true } : {}),
     });
     fireEvent.click(view.getByTestId("mc-verb-approve"));
-    await waitFor(() => expect(raw).toHaveLength(1));
+    await waitFor(() => { expect(raw).toHaveLength(1); });
     const call = raw[0];
     if (!call) throw new Error("expected 1 action fetch call");
     cleanup();
@@ -148,7 +148,7 @@ describe("For-You quick actions — bare APPROVE + CHAT only (N-1, BR-12)", () =
     expect(view.queryByTestId("shared-progressive-terminal")).toBeNull();
 
     fireEvent.click(view.getByTestId("feed-card-chat-queue.enqueued-7"));
-    await waitFor(() => expect(view.getByTestId("shared-progressive-terminal")).toBeTruthy());
+    await waitFor(() => { expect(view.getByTestId("shared-progressive-terminal")).toBeTruthy(); });
 
     // Human-action cards chat with the SENDER (the owning agent).
     expect(terminalMounts).toHaveLength(1);
@@ -166,7 +166,7 @@ describe("For-You quick actions — bare APPROVE + CHAT only (N-1, BR-12)", () =
     const raw = stubActionFetch();
     const view = withQuery(<FeedCard card={actionCard()} />);
     fireEvent.click(view.getByTestId("mc-verb-approve"));
-    await waitFor(() => expect(raw).toHaveLength(1));
+    await waitFor(() => { expect(raw).toHaveLength(1); });
     const call = raw[0];
     if (!call) throw new Error("expected 1 action fetch call");
     const body = JSON.parse(call.body) as Record<string, unknown>;

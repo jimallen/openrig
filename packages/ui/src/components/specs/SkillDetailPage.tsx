@@ -233,7 +233,7 @@ function Breadcrumbs({
   const segments = path ? path.split("/") : [];
   return (
     <nav data-testid={testId} className="flex flex-wrap items-baseline gap-1 border-b border-outline-variant px-2 py-1 font-mono text-[10px] text-on-surface">
-      <button type="button" onClick={() => onNavigate("")} className="font-bold hover:underline">
+      <button type="button" onClick={() => { onNavigate(""); }} className="font-bold hover:underline">
         {skillName}
       </button>
       {segments.map((seg, idx) => {
@@ -241,7 +241,7 @@ function Breadcrumbs({
         return (
           <span key={accumulated}>
             <span className="mx-0.5 text-on-surface-variant">/</span>
-            <button type="button" onClick={() => onNavigate(accumulated)} className="hover:underline">
+            <button type="button" onClick={() => { onNavigate(accumulated); }} className="hover:underline">
               {seg}
             </button>
           </span>

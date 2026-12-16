@@ -124,7 +124,7 @@ function PodBranch({ rigId, podName, seats, activeRigId, activePodName, activeLo
       <div className="w-full flex items-center gap-1 px-2 py-0.5 hover:bg-surface-low text-left">
         <button
           type="button"
-          onClick={() => setOpen((o) => !o)}
+          onClick={() => { setOpen((o) => !o); }}
           aria-label={`${open ? "Collapse" : "Expand"} ${displayPodName(podName)}`}
           aria-expanded={open}
           className="flex h-4 w-4 items-center justify-center"
@@ -198,7 +198,7 @@ function RigBranch({ rigId, rigName, activeRigId, activePodName, activeLogicalId
       <div className="w-full flex items-center gap-1 px-2 py-1 hover:bg-surface-low text-left">
         <button
           type="button"
-          onClick={() => setOpen((o) => !o)}
+          onClick={() => { setOpen((o) => !o); }}
           aria-label={`${open ? "Collapse" : "Expand"} ${rigName}`}
           aria-expanded={open}
           className="flex h-4 w-4 items-center justify-center"
@@ -257,7 +257,7 @@ function ArchiveSection({ activeRigId, activePodName, activeLogicalId }: {
     <li data-testid="topology-archive-section">
       <button
         type="button"
-        onClick={() => setOpen((o) => !o)}
+        onClick={() => { setOpen((o) => !o); }}
         className="w-full flex items-center gap-1 px-2 py-1 hover:bg-surface-low text-left"
       >
         {open ? <ChevronDown className="h-3 w-3 text-on-surface-variant" /> : <ChevronRight className="h-3 w-3 text-on-surface-variant" />}

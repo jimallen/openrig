@@ -165,7 +165,7 @@ export function TimelineTab({
             type="button"
             data-testid="story-page-prev"
             disabled={safePage === 0}
-            onClick={() => setPage((current) => Math.max(0, current - 1))}
+            onClick={() => { setPage((current) => Math.max(0, current - 1)); }}
             className="border border-outline-variant px-2 py-1 disabled:opacity-40"
           >
             Newer
@@ -177,7 +177,7 @@ export function TimelineTab({
             type="button"
             data-testid="story-page-next"
             disabled={safePage >= totalPages - 1}
-            onClick={() => setPage((current) => Math.min(totalPages - 1, current + 1))}
+            onClick={() => { setPage((current) => Math.min(totalPages - 1, current + 1)); }}
             className="border border-outline-variant px-2 py-1 disabled:opacity-40"
           >
             Older
