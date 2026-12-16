@@ -6,7 +6,7 @@ import { qitemId } from "../src/domain/qitem-id.js";
 import type { HumanAnswers } from "../src/domain/human-questions.js";
 
 const opened: ReturnType<typeof createDb>[] = [];
-afterEach(() => opened.splice(0).forEach(db => db.close()));
+afterEach(() => { opened.splice(0).forEach(db => db.close()); });
 function fixture() {
   const db = createDb(); opened.push(db);
   db.exec(`CREATE TABLE queue_items (qitem_id TEXT, human_answers TEXT, marker TEXT);
@@ -33,14 +33,14 @@ describe("Queue human-answer writes", () => {
     expect(db.prepare("SELECT human_answers FROM queue_items WHERE qitem_id = ?").get("a")).toEqual({ human_answers: "{}" });
     const bad: HumanAnswers = { q: "answer" };
     Object.defineProperty(bad, "toJSON", { value: () => { throw new Error("encoding failed"); } });
-    expect(() => items.setHumanAnswers(qitemId("a"), bad)).toThrow("encoding failed");
+    expect(() => { items.setHumanAnswers(qitemId("a"), bad); }).toThrow("encoding failed");
     expect(db.prepare("SELECT human_answers FROM queue_items WHERE qitem_id = ?").get("a")).toEqual({ human_answers: "{}" });
   });
   it("propagates missing and malformed store errors", () => {
     const { db, items } = fixture(); db.exec("DROP TABLE queue_items");
-    expect(() => items.setHumanAnswers(qitemId("a"), { q: "a" })).toThrow();
+    expect(() => { items.setHumanAnswers(qitemId("a"), { q: "a" }); }).toThrow();
     db.exec("CREATE TABLE queue_items (qitem_id TEXT)");
-    expect(() => items.setHumanAnswers(qitemId("a"), { q: "a" })).toThrow();
+    expect(() => { items.setHumanAnswers(qitemId("a"), { q: "a" }); }).toThrow();
   });
   it("keeps the answer update SQL out of QueueRepository", () => {
     const source = readFileSync(new URL("../src/domain/queue-repository.ts", import.meta.url), "utf8");

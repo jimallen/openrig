@@ -14,16 +14,16 @@ import type { TmuxAdapter } from "../src/adapters/tmux.js";
 
 type Server = ReturnType<typeof serve>;
 const listen = (fetch: Hono["fetch"], options?: NodeListenerOptions) => new Promise<{ server: Server; port: number }>((resolve) => {
-  const server = serve({ fetch, port: 0, hostname: "127.0.0.1", ...options }, (info) => resolve({ server, port: info.port }));
+  const server = serve({ fetch, port: 0, hostname: "127.0.0.1", ...options }, (info) => { resolve({ server, port: info.port }); });
 });
-const close = (s: Server) => new Promise<void>((r) => s.close(() => r()));
+const close = (s: Server) => new Promise<void>((r) => s.close(() => { r(); }));
 
 /** Send raw request lines and return the status line. */
 function rawRequest(port: number, requestLine: string, headerLines: string[]): Promise<string> {
   return new Promise((resolve) => {
     const sock = net.connect(port, "127.0.0.1", () => sock.write(`${requestLine}\r\n${headerLines.join("\r\n")}\r\n\r\n`));
     let data = "";
-    const done = () => resolve(data.split("\r\n")[0] ?? "");
+    const done = () => { resolve(data.split("\r\n")[0] ?? ""); };
     sock.on("data", (d) => { data += d.toString("utf8"); if (data.includes("\r\n")) { sock.destroy(); } });
     sock.on("close", done);
     sock.on("error", done);

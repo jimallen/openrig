@@ -49,7 +49,7 @@ function memoryFiles(): TranscriptFiles & { ops: Op[]; files: Map<string, { body
   };
 }
 
-afterEach(() => clearAllTranscriptRotationsForTest());
+afterEach(() => { clearAllTranscriptRotationsForTest(); });
 
 describe("o9o.69: TranscriptStore through the TranscriptFiles port", () => {
   it("a boundary marker creates the rig folder 0700 and appends to a 0600 file, and nothing else", () => {
@@ -115,7 +115,7 @@ describe("o9o.69: transcript rotation through the TranscriptFiles port", () => {
     const files = memoryFiles();
     const host = { capturePaneContent: vi.fn(() => Promise.resolve("pane line\n")) };
     startTranscriptRotation(files, host, "seat@rig", "/transcripts/rig/seat@rig.log", { lines: 10, pollIntervalMs: 60_000 }, memoryLoopYield);
-    await vi.waitFor(() => expect(files.files.has("/transcripts/rig/seat@rig.log")).toBe(true));
+    await vi.waitFor(() => { expect(files.files.has("/transcripts/rig/seat@rig.log")).toBe(true); });
     stopTranscriptRotation("seat@rig");
     const tmp = `/transcripts/rig/seat@rig.log.tmp.${String(process.pid)}`;
     expect(files.ops).toEqual([
@@ -132,13 +132,13 @@ describe("o9o.69: transcript rotation through the TranscriptFiles port", () => {
     files.files.set(path, { body: Buffer.from("--- SESSION BOUNDARY: restore at t ---\nold\n", "utf-8"), mode: 0o600 });
     const host = { capturePaneContent: vi.fn(() => Promise.resolve("new\n")) };
     startTranscriptRotation(files, host, "seat@rig", path, { lines: 10, pollIntervalMs: 60_000 }, memoryLoopYield);
-    await vi.waitFor(() => expect(files.ops.some((o) => o.op === "rename")).toBe(true));
+    await vi.waitFor(() => { expect(files.ops.some((o) => o.op === "rename")).toBe(true); });
     stopTranscriptRotation("seat@rig");
     expect(files.readText(path)).toBe("--- SESSION BOUNDARY: restore at t ---\nnew\n");
 
     files.ops.length = 0;
     startTranscriptRotation(files, host, "seat@rig", path, { lines: 10, pollIntervalMs: 60_000 }, memoryLoopYield);
-    await vi.waitFor(() => expect(host.capturePaneContent).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => { expect(host.capturePaneContent).toHaveBeenCalledTimes(2); });
     await new Promise((r) => setImmediate(r));
     stopTranscriptRotation("seat@rig");
     expect(files.ops).toEqual([]);

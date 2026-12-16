@@ -99,21 +99,21 @@ describe("wcwk: question waits end when the daemon stops", () => {
     let started!: () => void; const accepted: Promise<void> = new Promise((r) => { started = r; });
     const heard: Promise<string> = new Promise((resolve, reject) => {
       const request = httpRequest({ host: "127.0.0.1", port: address.port, method: "POST", path: "/api/activity/question-wait" }, (response) => {
-        let body = ""; response.setEncoding("utf8"); response.on("data", (c: string) => { body += c; }); response.on("end", () => resolve(body));
+        let body = ""; response.setEncoding("utf8"); response.on("data", (c: string) => { body += c; }); response.on("end", () => { resolve(body); });
       });
-      request.on("error", reject); request.on("socket", () => started()); request.end("{}");
+      request.on("error", reject); request.on("socket", () => { started(); }); request.end("{}");
     });
     await accepted;
     await new Promise<void>((r) => setTimeout(r, 100));
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "wcwk-question-")); dirs.push(dir);
     const exit = vi.fn();
     const shutdown = createDaemonShutdown({
-      phases: [["seat-questions", () => svc.stop()], ["connections", () => closeHttpServer(server, 20)]],
+      phases: [["seat-questions", () => { svc.stop(); }], ["connections", () => closeHttpServer(server, 20)]],
       markClean: () => {}, exit, log: () => {}, receiptPath: path.join(dir, "result.json"), timeoutMs: 3_000,
     });
     try {
       shutdown("SIGTERM");
-      await vi.waitFor(() => expect(exit).toHaveBeenCalled(), { timeout: 5_000 });
+      await vi.waitFor(() => { expect(exit).toHaveBeenCalled(); }, { timeout: 5_000 });
       expect(JSON.parse(fs.readFileSync(path.join(dir, "result.json"), "utf8"))).toMatchObject({ outcome: "clean", phase: "complete", failures: [] });
       expect(exit).toHaveBeenCalledWith(0);
       expect(JSON.parse(await heard)).toEqual({ ok: true, action: "wait" });

@@ -56,7 +56,7 @@ function fixture() {
   });
   const recovery = (token: string | null = "fixture-token", channel = "C1") => {
     const r = new ChannelRecovery({ token, channel, stateDir: "/s", store, router, transport, now: () => now });
-    r.initialize(); closes.push(() => r.stop()); return r;
+    r.initialize(); closes.push(() => { r.stop(); }); return r;
   };
   return { db, repo, files, fsops, seen, receipts, dead, store, router, deps, queries, transport, recovery, history,
     time: (t: number) => { now = t; },
@@ -69,7 +69,7 @@ it.each([undefined, "thread_broadcast"])("recovers %s messages on connect, repea
   const sockets: WsLike[] = [];
   const h = startSocketInbound("fixture-app", f.router, { transport: f.transport, recovery, retryIntervalMs: 100,
     wsFactory: () => { const ws: WsLike = { send: vi.fn(), close: () => {}, onopen: null, onclose: null, onmessage: null, onerror: null }; sockets.push(ws); return ws; } });
-  closes.unshift(() => h.stop());
+  closes.unshift(() => { h.stop(); });
   for (let wake = 1; wake <= 4; wake++) {
     f.history.push(event(`${String(1000 + wake)}.000001`, { subtype, ...(subtype ? { thread_ts: "900.1" } : {}) })); f.settledThrough((1001 + wake) * 1000);
     await vi.advanceTimersByTimeAsync(wake === 1 ? 0 : 1000);
@@ -187,7 +187,7 @@ it("retains Retry-After across restart and reports missing scope and unavailable
 
 it("does not checkpoint an in-flight live collision, including its failed owner", async () => {
   const f = fixture(); const r = f.recovery(); let release!: () => void;
-  f.deps.files = { transfer: () => new Promise(resolve => { release = () => resolve({ stored: [], failed: [] }); }) };
+  f.deps.files = { transfer: () => new Promise(resolve => { release = () => { resolve({ stored: [], failed: [] }); }; }) };
   const ev = event("1001.000001", { files: [{}] }); f.history.push(ev); f.settledThrough(1_002_000);
   const live = f.router.route(ev); await r.run();
   expect(r.status().reason).toBe("landing-in-progress"); expect(r.status().coverage?.coveredThrough).toBe("1000.000000");
@@ -243,7 +243,7 @@ it.each([undefined, "thread_broadcast"])("honors %s cursor continuation and yiel
 it("fences a stopped worker during file I/O and never reseeds a corrupt or unreadable store", async () => {
   const f=fixture(); const r=f.recovery(); f.history.push(event("1001.1",{files:[{}]})); f.settledThrough(1_010_000);
   let release!:()=>void; let entered!:()=>void; const started: Promise<void>=new Promise(resolve=>{entered=resolve;});
-  f.deps.files={transfer:()=>new Promise(resolve=>{entered();release=()=>resolve({stored:[],failed:[]});})};
+  f.deps.files={transfer:()=>new Promise(resolve=>{entered();release=()=> { resolve({stored:[],failed:[]}); };})};
   const pass=r.run(); await started; r.stop(); release(); await pass;
   expect(f.repo.list({limit:100})).toHaveLength(0); expect(r.status().coverage?.coveredThrough).toBe("1000.000000");
   f.files.set("/s/coverage", "broken"); const bad=f.recovery(); expect(bad.status().state).toBe("unavailable"); expect(f.files.get("/s/coverage")).toBe("broken");

@@ -300,7 +300,7 @@ describe("QueueRepository", () => {
       expect(writer).toHaveBeenCalledWith(item.qitemId, "2026-01-01T00:00:00.000Z", "", null);
       expect(repo.getById(item.qitemId)).toMatchObject({ lastNudgeAttempt: "2026-01-01T00:00:00.000Z", lastNudgeWireResult: "" });
       writer.mockImplementation((...args) => { original(...args); throw new Error("nudge writer failed"); });
-      expect(() => db.transaction(() => repo.recordNudgeAttempt(item.qitemId, "changed"))()).toThrow("nudge writer failed");
+      expect(() => { db.transaction(() => { repo.recordNudgeAttempt(item.qitemId, "changed"); })(); }).toThrow("nudge writer failed");
       expect(repo.getById(item.qitemId)!.lastNudgeWireResult).toBe("");
     } finally { vi.useRealTimers(); }
   });
@@ -1150,7 +1150,7 @@ describe("QueueRepository", () => {
       });
       expect(sends).toHaveLength(1);
       expect(sends[0]!.session).toBe("carol@rig");
-      await vi.waitFor(() => expect(nudgingRepo.getById(result.created.qitemId)!.lastNudgeResult).toBe("verified"));
+      await vi.waitFor(() => { expect(nudgingRepo.getById(result.created.qitemId)!.lastNudgeResult).toBe("verified"); });
     });
 
     it("attachTransport() works after construction (post-hoc wiring path)", async () => {
@@ -1944,7 +1944,7 @@ describe("QueueRepository — S26 blocker-actuation unification (OPR.0.5.6.26)",
     const overdueAt = new Date(realNow).toISOString();
     const otherDb = createDb();
     try {
-      expect(() => assertSqliteQueuePortsShare(minDb, { ...minPorts, transitions: new SqliteQueueTransitions(otherDb) })).toThrow("queuePorts.transitions must share the repository's database connection");
+      expect(() => { assertSqliteQueuePortsShare(minDb, { ...minPorts, transitions: new SqliteQueueTransitions(otherDb) }); }).toThrow("queuePorts.transitions must share the repository's database connection");
     } finally {
       otherDb.close();
     }

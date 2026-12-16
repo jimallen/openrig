@@ -5,7 +5,7 @@ import { SqliteQueueItems } from "../src/adapters/sqlite-queue-items.js";
 import { qitemId } from "../src/domain/qitem-id.js";
 
 const opened: ReturnType<typeof createDb>[] = [];
-afterEach(() => opened.splice(0).forEach(db => db.close()));
+afterEach(() => { opened.splice(0).forEach(db => db.close()); });
 function fixture() {
   const db = createDb(); opened.push(db);
   db.exec(`CREATE TABLE queue_items (qitem_id TEXT, human_intent TEXT, human_detail TEXT, reply_to TEXT, human_questions TEXT);
@@ -33,9 +33,9 @@ describe("Queue creation human metadata writers", () => {
     expect(() => db.transaction(() => { items.setHumanIntent(qitemId("a"), "decision", "detail"); items.setReplyTo(qitemId("a"), qitemId("parent")); items.setHumanQuestions(qitemId("a"), questions); throw new Error("rollback"); })()).toThrow("rollback");
     expect(db.prepare("SELECT * FROM queue_items WHERE qitem_id = 'a'").get()).toEqual({ qitem_id: "a", human_intent: "old", human_detail: "old", reply_to: "old", human_questions: "old" });
     db.exec("DROP TABLE queue_items; CREATE TABLE queue_items (qitem_id TEXT)");
-    expect(() => items.setHumanIntent(qitemId("a"), null, null)).toThrow();
-    expect(() => items.setReplyTo(qitemId("a"), qitemId("parent"))).toThrow();
-    expect(() => items.setHumanQuestions(qitemId("a"), questions)).toThrow();
+    expect(() => { items.setHumanIntent(qitemId("a"), null, null); }).toThrow();
+    expect(() => { items.setReplyTo(qitemId("a"), qitemId("parent")); }).toThrow();
+    expect(() => { items.setHumanQuestions(qitemId("a"), questions); }).toThrow();
   });
   it("keeps these SQL writes out of QueueRepository", () => {
     const source = readFileSync(new URL("../src/domain/queue-repository.ts", import.meta.url), "utf8");

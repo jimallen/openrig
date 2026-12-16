@@ -5,7 +5,7 @@ import { SqliteQueueItems } from "../src/adapters/sqlite-queue-items.js";
 import { qitemId } from "../src/domain/qitem-id.js";
 
 const opened: ReturnType<typeof createDb>[] = [];
-afterEach(() => opened.splice(0).forEach(db => db.close()));
+afterEach(() => { opened.splice(0).forEach(db => db.close()); });
 function fixture() {
   const db = createDb(); opened.push(db);
   db.exec(`CREATE TABLE queue_items (qitem_id TEXT, summary TEXT, evidence_ref TEXT, minting_generation_uuid TEXT);
@@ -31,7 +31,7 @@ describe("Queue additive metadata writes", () => {
   });
   it("propagates absent and malformed storage errors", () => {
     const { db, items } = fixture(); db.exec("DROP TABLE queue_items");
-    const writes = [() => items.setSummary(qitemId("a"), "x"), () => items.setEvidenceRef(qitemId("a"), "x"), () => items.setMintingGeneration(qitemId("a"), () => "x")];
+    const writes = [() => { items.setSummary(qitemId("a"), "x"); }, () => { items.setEvidenceRef(qitemId("a"), "x"); }, () => { items.setMintingGeneration(qitemId("a"), () => "x"); }];
     for (const write of writes) expect(write).toThrow();
     db.exec("CREATE TABLE queue_items (qitem_id TEXT)");
     for (const write of writes) expect(write).toThrow();

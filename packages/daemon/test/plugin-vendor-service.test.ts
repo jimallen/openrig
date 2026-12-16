@@ -342,11 +342,10 @@ describe("PluginVendorService — vendoring (HG-2.3)", () => {
     });
 
     await svc.ensureVendored("openrig-core");
-    expect(() =>
-      svc.ensureSkillGlobally("openrig-core", "missing-seed", [
+    expect(() => { svc.ensureSkillGlobally("openrig-core", "missing-seed", [
         "/home/test/.claude/skills",
         "/home/test/.agents/skills",
-      ]),
+      ]); },
     ).toThrow(/missing-seed/);
   });
 
@@ -391,12 +390,12 @@ describe("PluginVendorService — vendoring (HG-2.3)", () => {
     svc.ensureSkillDirGlobally(RIGS, "rigs", "0.6.8", ["/home/test/.claude/skills"]);
     expect(fs._store.get(skill)).toBe("# rigs edited, same version");
 
-    expect(() => svc.ensureSkillDirGlobally(RIGS, "rigs", "unknown", ["/home/test/.claude/skills"])).toThrow(/invalid version 'unknown'/);
+    expect(() => { svc.ensureSkillDirGlobally(RIGS, "rigs", "unknown", ["/home/test/.claude/skills"]); }).toThrow(/invalid version 'unknown'/);
     expect(fs._store.get(marker)).toBe("0.6.8\n");
   });
 
   it("fails loudly when a skill folder to project is missing", () => {
-    expect(() => service(mockFs()).ensureSkillDirGlobally(RIGS, "rigs", "0.6.7", ["/home/test/.claude/skills"])).toThrow(/'rigs' is missing at/);
+    expect(() => { service(mockFs()).ensureSkillDirGlobally(RIGS, "rigs", "0.6.7", ["/home/test/.claude/skills"]); }).toThrow(/'rigs' is missing at/);
   });
 
   // workspaces-cr0: a marked target the owner deliberately forked (metadata.openrig vendoring_pattern:
@@ -494,7 +493,7 @@ describe("PluginVendorService — auto-fetch (HG-2.4 + HG-2.5)", () => {
 
   it("attemptAutoFetch tolerates 5s timeout silently (slow network)", async () => {
     const fs = mockFs(VENDORED_OPENRIG_CORE);
-    const httpClient = vi.fn().mockImplementation(() => new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), 100)));
+    const httpClient = vi.fn().mockImplementation(() => new Promise((_, reject) => setTimeout(() => { reject(new Error("timeout")); }, 100)));
     const svc = new PluginVendorService({
       vendoredAssetsDir: "/asset-root",
       userPluginsDir: "/home/test/.openrig/plugins",

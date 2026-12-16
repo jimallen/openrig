@@ -60,12 +60,12 @@ function makeRealAgyFsOps(): AgyAdapterFsOps {
   return {
     readFile: (p) => fs.readFileSync(p, "utf8"),
     readFileBytes: (p) => fs.readFileSync(p),
-    writeFile: (p, c) => fs.writeFileSync(p, c, "utf8"),
+    writeFile: (p, c) => { fs.writeFileSync(p, c, "utf8"); },
     exists: (p) => fs.existsSync(p),
     mkdirp: (p) => fs.mkdirSync(p, { recursive: true, mode: 0o700 }),
     readdir: (d) => fs.readdirSync(d),
     listFiles,
-    removeFile: (p) => fs.unlinkSync(p),
+    removeFile: (p) => { fs.unlinkSync(p); },
     removeEmptyDir: (p) => {
       try {
         fs.rmdirSync(p);
@@ -77,7 +77,7 @@ function makeRealAgyFsOps(): AgyAdapterFsOps {
     },
     realpath: (p) => fs.realpathSync(p),
     statMode: (p) => fs.statSync(p).mode,
-    chmod: (p, m) => fs.chmodSync(p, m),
+    chmod: (p, m) => { fs.chmodSync(p, m); },
     lstat,
     mkdir0700: (p) => {
       fs.mkdirSync(p, { mode: 0o700 });

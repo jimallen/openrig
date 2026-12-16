@@ -78,12 +78,12 @@ describe("committed-before-heard", () => {
     const log = new SqliteRigEventLog(db);
     const first = log.append(event("first"));
     const second = log.append(event("second"));
-    const run = () => db.transaction(() => {
+    const run = () => { db.transaction(() => {
       bus.notifySubscribers(second);
       bus.notifySubscribers(first);
       appendEventInTransaction(db, event("in-tx"));
       if (rollback) throw new Error("rollback");
-    })();
+    })(); };
     if (rollback) expect(run).toThrow("rollback"); else run();
     await Promise.resolve();
     expect(seen.map(x => [x.event.seq, x.inTransaction])).toEqual([
@@ -126,7 +126,7 @@ describe("committed-before-heard", () => {
     const log = new SqliteRigEventLog(db);
     log.append(event("one"));
     const second = log.append(event("two"));
-    const run = () => db.transaction(() => { bus.notifySubscribers(second); if (rollback) throw new Error("rollback"); })();
+    const run = () => { db.transaction(() => { bus.notifySubscribers(second); if (rollback) throw new Error("rollback"); })(); };
     if (rollback) expect(run).toThrow("rollback"); else run();
     await Promise.resolve();
     const watermarkBeforeNext = bus.getNotifyDrainStatus().watermark;
@@ -138,7 +138,7 @@ describe("committed-before-heard", () => {
   });
   it.each([false, true])("P13 delivers a queued row above the watermark exactly once (rollback=%s)", async rollback => {
     const prior = new SqliteRigEventLog(db).append(event("prior"));
-    const run = () => db.transaction(() => { bus.notifySubscribers(prior); if (rollback) throw new Error("rollback"); })();
+    const run = () => { db.transaction(() => { bus.notifySubscribers(prior); if (rollback) throw new Error("rollback"); })(); };
     if (rollback) expect(run).toThrow("rollback"); else run();
     await Promise.resolve();
     expect(seen.map(x => [x.event.seq, x.inTransaction])).toEqual([[1, false]]);

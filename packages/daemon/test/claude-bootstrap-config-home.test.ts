@@ -58,7 +58,7 @@ interface LaunchRecord {
 
 function fixture(selection: Selection, separateHomes: boolean, populated: boolean) {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(tmpdir(), "claude-bootstrap-")));
-  cleanup.push(() => fs.rmSync(root, { recursive: true, force: true }));
+  cleanup.push(() => { fs.rmSync(root, { recursive: true, force: true }); });
   const cwd = path.join(root, "seat's project");
   const home = path.join(root, "managed-home");
   const daemonHome = separateHomes ? path.join(root, "daemon-home") : home;
@@ -382,7 +382,7 @@ describe.skipIf(process.platform === "win32")("classic bootstrap when the daemon
     const f = fixture("alternate", false, true);
     fs.writeFileSync(f.statePath, text);
     const warn = vi.spyOn(console, "error").mockImplementation(() => {});
-    cleanup.push(() => warn.mockRestore());
+    cleanup.push(() => { warn.mockRestore(); });
     expect(await f.adapter.deliverStartup([], classicLaunch(f, { HOME: f.env["HOME"] }))).toEqual({ delivered: 0, failed: [], deliveredRoleFiles: [] });
     expect(fs.readFileSync(f.statePath, "utf8")).toBe(text);
     const homeFile = path.join(f.env["HOME"], ".claude.json");
@@ -395,7 +395,7 @@ describe.skipIf(process.platform === "win32")("classic bootstrap when the daemon
     const homeFile = path.join(f.env["HOME"], ".claude.json");
     fs.writeFileSync(homeFile, "[]"); fs.writeFileSync(f.statePath, "{broken");
     const warn = vi.spyOn(console, "error").mockImplementation(() => {});
-    cleanup.push(() => warn.mockRestore());
+    cleanup.push(() => { warn.mockRestore(); });
     await f.adapter.deliverStartup([], classicLaunch(f, { HOME: f.env["HOME"] }));
     expect(fs.readFileSync(homeFile, "utf8")).toBe("[]");
     expect(fs.readFileSync(f.statePath, "utf8")).toBe("{broken");

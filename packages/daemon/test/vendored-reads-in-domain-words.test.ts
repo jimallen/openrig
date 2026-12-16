@@ -60,7 +60,7 @@ describe("bundle create's declared-skill recovery reads the answers, never an er
     fs.writeFileSync(path.join(tmp, "rig.yaml"), ['version: "0.2"', "name: r", "pods:", "  - id: dev", "    label: dev", "    members:", "      - id: impl",
       '        agent_ref: "local:agents/impl"', "        profile: default", "        runtime: claude-code", "        cwd: .", "    edges: []", "edges: []"].join("\n"));
   });
-  afterEach(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  afterEach(() => { fs.rmSync(tmp, { recursive: true, force: true }); });
 
   const skillFile = () => path.join(persona, "skills", "greet", "SKILL.md");
   const assemble = (over: Partial<PodAssemblerFsOps>) => new PodBundleAssembler({ fsOps: { ...createNodePodAssemblerFsOps(undefined), ...over } })
@@ -119,12 +119,12 @@ describe("bundle create's declared-skill recovery reads the answers, never an er
 
 describe("node adapter: each errno mapped once, at the edge", () => {
   it.each([["ENOENT", "missing"], ["EACCES", "inaccessible"], ["EPERM", "inaccessible"], ["ELOOP", "unresolvable"], ["ENOTDIR", "unresolvable"]] as const)(
-    "%s is %s", async (code, reason) => expect((await answers()).vendoredUnavailableReasonOf(errno(code))).toBe(reason));
+    "%s is %s", async (code, reason) => { expect((await answers()).vendoredUnavailableReasonOf(errno(code))).toBe(reason); });
   it.each([
     ["an Error with no code", new Error("no code")],
     ["a non-Error carrying ENOENT", { code: "ENOENT" }],
     ["a non-Error carrying EACCES", { code: "EACCES" }],
-  ] as const)("%s is unresolvable", async (_label, err) => expect((await answers()).vendoredUnavailableReasonOf(err)).toBe("unresolvable"));
+  ] as const)("%s is unresolvable", async (_label, err) => { expect((await answers()).vendoredUnavailableReasonOf(err)).toBe("unresolvable"); });
 
   it("a path that resolves is real; one that fails carries its reason and the errno name for the message", async () => {
     const { vendoredRealPathOf } = await answers();
@@ -153,7 +153,7 @@ describe("node adapter: each errno mapped once, at the edge", () => {
   describe("on the real filesystem", () => {
     let dir: string;
     beforeEach(() => { dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "ca02-5-real-"))); });
-    afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
+    afterEach(() => { fs.rmSync(dir, { recursive: true, force: true }); });
 
     it("resolve: a file is real, a dangling link is missing, a path under a file is unresolvable (ENOTDIR)", () => {
       fs.writeFileSync(path.join(dir, "f"), "x");

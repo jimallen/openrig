@@ -190,7 +190,7 @@ function core() {
     restartChild: (sessionFile: string) => { restarts.push(sessionFile); },
   };
   const c = new RunnerCore(io, { sessionName: "fixture", launchId: "launch-1" }, { runtime: "pi" });
-  const feed = (o: Record<string, unknown>) => c.handlePiLine(JSON.stringify(o));
+  const feed = (o: Record<string, unknown>) => { c.handlePiLine(JSON.stringify(o)); };
   c.start();
   feed({ type: "response", id: "pi-runner-get-state", success: true, data: { sessionFile: "/s/session.jsonl", sessionId: "sid" } });
   /** One run: a user prompt, then the assistant messages given, then the run's end. */
@@ -303,7 +303,7 @@ describe("o9o.13: what a recovery leaves behind", () => {
       const io = { sendRpc: (c: Record<string, unknown>) => { rpc.push(c); }, mirrorLine: () => {}, mirrorAppend: () => {}, postActivity: () => {},
         writeSidecar: () => {}, now: () => "2026-11-16T21:00:00.000Z", restartChild: () => {} } as RunnerIo;
       const c = new RunnerCore(io, { sessionName: "s", launchId: "l" }, { runtime: "pi", gate: SeatGateStore.open(log) });
-      const feed = (o: Record<string, unknown>) => c.handlePiLine(JSON.stringify(o));
+      const feed = (o: Record<string, unknown>) => { c.handlePiLine(JSON.stringify(o)); };
       c.start();
       feed({ type: "response", id: "pi-runner-get-state", success: true, data: { sessionFile: session, sessionId: "x" } });
       c.handleUserBlock("lost in the old pipe\n[openrig-msg m1:0123456789abcdef]");
@@ -334,7 +334,7 @@ describe("o9o.13 (verify-qa review): messages held during a restart", () => {
     const io = { sendRpc: (c: Record<string, unknown>) => { rpc.push(c); }, mirrorLine: (l: string) => { lines.push(l); }, mirrorAppend: () => {}, postActivity: () => {},
       writeSidecar: () => {}, now: () => "2026-11-16T21:00:00.000Z", restartChild: () => {}, stopChild: () => { stopped++; } } as RunnerIo;
     const c = new RunnerCore(io, { sessionName: "s", launchId: "l" }, { runtime: "pi", gate: SeatGateStore.open(log) });
-    const feed = (o: Record<string, unknown>) => c.handlePiLine(JSON.stringify(o));
+    const feed = (o: Record<string, unknown>) => { c.handlePiLine(JSON.stringify(o)); };
     c.start();
     feed({ type: "response", id: "pi-runner-get-state", success: true, data: { sessionFile: session, sessionId: "x" } });
     feed({ type: "agent_start" });
@@ -343,7 +343,7 @@ describe("o9o.13 (verify-qa review): messages held during a restart", () => {
     feed({ type: "agent_settled" });
     c.childRestarted();
     const prompts = (text: string) => rpc.filter((r) => (r["type"] === "prompt" || r["type"] === "steer") && r["message"] === text).length;
-    return { dir, session, log, c, feed, lines, prompts, stopped: () => stopped, done: () => fs.rmSync(dir, { recursive: true, force: true }) };
+    return { dir, session, log, c, feed, lines, prompts, stopped: () => stopped, done: () => { fs.rmSync(dir, { recursive: true, force: true }); } };
   }
   const MARKED = "the held instruction\n[openrig-msg m1:0123456789abcdef]";
 

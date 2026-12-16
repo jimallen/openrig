@@ -484,7 +484,7 @@ it("reconciles a verified foreign successor after interrupted transport without 
     expect(local.repo.getById(source.qitemId)?.closureTarget).toBe(`${successor.qitemId}@remote`);
   } finally {
     server.closeAllConnections();
-    await new Promise<void>(resolve => server.close(() => resolve()));
+    await new Promise<void>(resolve => server.close(() => { resolve(); }));
     local?.db.close(); foreign.db.close();
   }
 });
@@ -493,7 +493,7 @@ it("reconciles a verified foreign successor after interrupted transport without 
 // the same atomic close+create record as a no-host handoff, with no forward, extra write or nudge.
 describe("cross-host handoff addressed to the receiving daemon's own host id", () => {
   let h: ReturnType<typeof makeHarness>;
-  beforeEach(() => setSelfHostId("host-self"));
+  beforeEach(() => { setSelfHostId("host-self"); });
   afterEach(() => {
     setSelfHostId(null);
     h?.db.close();
@@ -559,8 +559,8 @@ describe("cross-host handoff addressed to the receiving daemon's own host id", (
 describe("self-addressed handoff retried after a pre-upgrade self-forward", () => {
   const SELF_REGISTRY: HostRegistry = { hosts: [{ id: "self", transport: "http", url: "http://self.invalid" }] };
   const successorId = deriveCrossHostSuccessorId(mintQitemId("source"), "next@rig", "self");
-  beforeEach(() => setSelfHostId("self"));
-  afterEach(() => setSelfHostId(null));
+  beforeEach(() => { setSelfHostId("self"); });
+  afterEach(() => { setSelfHostId(null); });
 
   function fullHarness() {
     const db = createDb();

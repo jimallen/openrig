@@ -61,7 +61,7 @@ describe("replaceFile staging ownership", () => {
     vi.spyOn(fs, "mkdtempSync").mockImplementation(() => { throw stagingError; });
     vi.spyOn(fs, "copyFileSync").mockImplementation(() => { throw copyError; });
     const cleanup = vi.spyOn(fs, "rmSync");
-    expect(() => replaceFile(src, dest)).toThrow(copyError);
+    expect(() => { replaceFile(src, dest); }).toThrow(copyError);
     expect(cleanup).not.toHaveBeenCalled();
     expect(fs.readFileSync(dest, "utf8")).toBe("old complete bytes");
   });
@@ -72,7 +72,7 @@ describe("replaceFile staging ownership", () => {
     vi.spyOn(fs, "copyFileSync").mockImplementation((_src, tmp) => {
       fs.writeFileSync(tmp, "partial"); throw error;
     });
-    expect(() => replaceFile(src, dest)).toThrow(error);
+    expect(() => { replaceFile(src, dest); }).toThrow(error);
     expect(fs.readFileSync(dest, "utf8")).toBe("old complete bytes");
     expect(fs.readdirSync(root).sort()).toEqual(["destination", "source"]);
   });
@@ -86,7 +86,7 @@ describe("replaceFile staging ownership", () => {
       fs.symlinkSync(victim, tmp);
       copy(source, tmp, flags);
     });
-    expect(() => replaceFile(src, dest)).toThrow(/EEXIST/);
+    expect(() => { replaceFile(src, dest); }).toThrow(/EEXIST/);
     expect(fs.readFileSync(victim, "utf8")).toBe("unrelated good bytes");
     expect(fs.readFileSync(dest, "utf8")).toBe("old complete bytes");
     expect(fs.readdirSync(root).sort()).toEqual(["destination", "source", "unrelated"]);
@@ -97,7 +97,7 @@ describe("replaceFile staging ownership", () => {
     const error = new Error("original copy error");
     vi.spyOn(fs, "copyFileSync").mockImplementation(() => { throw error; });
     vi.spyOn(fs, "rmSync").mockImplementation(() => { throw new Error("cleanup error"); });
-    expect(() => replaceFile(src, dest)).toThrow(error);
+    expect(() => { replaceFile(src, dest); }).toThrow(error);
     expect(fs.readFileSync(dest, "utf8")).toBe("old complete bytes");
   });
 });

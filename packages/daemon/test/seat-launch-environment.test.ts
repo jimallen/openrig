@@ -28,12 +28,12 @@ const cleanup: (() => void | Promise<void>)[] = [];
 afterEach(async () => { vi.restoreAllMocks(); for (const f of cleanup.splice(0).reverse()) await f(); });
 function fixture() {
   const root = mkdtempSync(path.join(tmpdir(), "seat-env-"));
-  cleanup.push(() => rmSync(root, { recursive: true, force: true }));
+  cleanup.push(() => { rmSync(root, { recursive: true, force: true }); });
   const bin = path.join(root, "current bin's"); const userBin = path.join(root, "user-bin");
   for (const dir of [bin, userBin, path.join(root, "workspace"), path.join(root, "home")]) mkdirSync(dir);
   // `bash -ic` on Ubuntu prints a sudo hint on stdout unless HOME has .hushlogin; stdout is parsed as JSON below.
   writeFileSync(path.join(root, "home", ".hushlogin"), "");
-  const writeExe = (file: string, body: string) => writeFileSync(file, body, { mode: 0o700 });
+  const writeExe = (file: string, body: string) => { writeFileSync(file, body, { mode: 0o700 }); };
   writeExe(path.join(userBin, "rig"), "#!/bin/sh\necho wrong-rig\n");
   writeExe(path.join(userBin, "codex"), "#!/bin/sh\necho wrong-codex\n");
   writeExe(path.join(userBin, "user-tool"), "#!/bin/sh\necho user-tool-preserved\n");
@@ -64,7 +64,7 @@ function fixture() {
   async function serve() {
     const server = createServer((req, res) => { res.writeHead(req.headers.authorization === "Bearer synthetic-channel-secret" ? 200 : 401); res.end(JSON.stringify({ node: req.headers.authorization === "Bearer synthetic-channel-secret" ? "node-current" : "unauthorized" })); });
     await new Promise<void>(r => server.listen(0, "127.0.0.1", r));
-    cleanup.push(() => new Promise<void>((r, reject) => server.close(e => e ? reject(e) : r())));
+    cleanup.push(() => new Promise<void>((r, reject) => { server.close(e => { if (e) reject(e); else r(); }); }));
     const address = server.address();
     if (!address || typeof address === "string") throw new Error("expected a TCP listener");
     env.OPENRIG_URL = `http://127.0.0.1:${String(address.port)}`;

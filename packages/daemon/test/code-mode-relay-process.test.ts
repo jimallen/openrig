@@ -36,14 +36,14 @@ beforeEach(async () => {
       res.end(JSON.stringify({ ok: true }));
     });
   });
-  await new Promise<void>((r) => server.listen(0, "127.0.0.1", () => r()));
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", () => { r(); }));
   const address = server.address();
   if (!address || typeof address === "string") throw new Error("expected a TCP listener");
   baseUrl = `http://127.0.0.1:${String(address.port)}`;
 });
 
 afterEach(async () => {
-  await new Promise<void>((r) => server.close(() => r()));
+  await new Promise<void>((r) => server.close(() => { r(); }));
   rmSync(root, { recursive: true, force: true });
 });
 
@@ -57,7 +57,7 @@ async function runRelay(label: string, payload: Record<string, unknown>, prepare
   const child = spawn(process.execPath, [RELAY], { cwd: home, env, stdio: ["pipe", "pipe", "pipe"] });
   let stdout = "";
   child.stdout.on("data", (d: Buffer | string) => { stdout += typeof d === "string" ? d : d.toString("utf8"); });
-  const code = await new Promise<number | null>((r) => { child.on("close", (c) => r(c)); child.stdin.end(JSON.stringify(payload)); });
+  const code = await new Promise<number | null>((r) => { child.on("close", (c) => { r(c); }); child.stdin.end(JSON.stringify(payload)); });
   let seen = 0;
   try { seen = readdirSync(join(home, "state", "seat-gates", encodeURIComponent(SESSION), "seen")).length; } catch { /* no gate record */ }
   return { routes: [...arrivals], seen, stdout, code };

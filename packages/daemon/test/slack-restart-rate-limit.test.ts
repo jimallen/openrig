@@ -70,21 +70,21 @@ describe("restart inside the rate-limit wait", () => {
     });
 
     const wire1 = buildSlackGatewayWire({ bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles, credentialFiles: TMP_CREDENTIAL_FILES, env: {}, home, queueRepo: repo, registry: { loadHumanRegistry: () => registry, resolveSlackHandle }, transport: fetch1 });
-    stops.push(() => wire1.stop());
+    stops.push(() => { wire1.stop(); });
     const [alert] = await makeQueuePorts(repo, { loadHumanRegistry: () => registry }).listHumanAlerts({});
     expect(wire1.dispatcher.dispatch("post_message", request.destinationSession, alert)).toMatchObject({ ok: true });
-    await vi.waitFor(() => expect(wire1Posts, "the first post must hit the429 and enter its wait").toBe(1));
+    await vi.waitFor(() => { expect(wire1Posts, "the first post must hit the429 and enter its wait").toBe(1); });
 
     // The restart: stop run 1 mid-wait (the wire's stop must cancel the pending retry),
     // then build run 2 and start its services — replayPending re-enters the same decision.
     wire1.stop();
     const wire2 = buildSlackGatewayWire({ bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles, credentialFiles: TMP_CREDENTIAL_FILES, env: {}, home, queueRepo: repo, registry: { loadHumanRegistry: () => registry, resolveSlackHandle }, transport: fetch2 });
-    stops.push(() => wire2.stop());
+    stops.push(() => { wire2.stop(); });
     wire2.startServices?.();
 
     // The replay must land the decision — an ALERT row stays pending until a human
     // answers, so the delivery signal is a successful post, not a state change.
-    await vi.waitFor(() => expect(okPosts, "the replay's post succeeded").toBe(1), { timeout: 5_000 });
+    await vi.waitFor(() => { expect(okPosts, "the replay's post succeeded").toBe(1); }, { timeout: 5_000 });
     // Give the stale run 1 the full window its old timer would have fired in.
     await new Promise((r) => setTimeout(r, 1_300));
     expect(wire1Posts, "the stopped run must never fire its retry").toBe(1);

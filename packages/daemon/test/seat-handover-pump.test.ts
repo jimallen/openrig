@@ -202,7 +202,7 @@ describe("handover packets through the pump", () => {
   it("a record that lands as the wait ends is arrival, not a failure", async () => {
     const handOffAwait = vi.spyOn(PumpHandOff.prototype, "awaitReceived").mockImplementationOnce(async (id) => {
       seen.add(id);
-      await vi.waitFor(() => expect(store.outcomeOf(id)).toBe("received"));
+      await vi.waitFor(() => { expect(store.outcomeOf(id)).toBe("received"); });
       return "open";
     });
     onAttempt = () => ({ kind: "sent" });
@@ -216,7 +216,7 @@ describe("handover packets through the pump", () => {
     launching = () => { store.accept({ messageClass: "content", id: messageId("q1"), seat: SEAT, sender: "lead@seat-rig", body: "queued" }, targetNodeAtAdmission(new FarSeatDirectory(new DbSeatDirectory(db, new SqliteSessionRecords(db))), SEAT)); void pump.tick(); };
     const result = await service().run();
     expect(result.ok, JSON.stringify(result)).toBe(true);
-    await vi.waitFor(() => expect(attempts.map((a) => a.ids[0])).toContain("q1"));
+    await vi.waitFor(() => { expect(attempts.map((a) => a.ids[0])).toContain("q1"); });
     expect(attempts[0]!.lane).toBe(0);
     expect(attempts[1]!.ids[0]).toBe("q1");
   });
@@ -225,7 +225,7 @@ describe("handover packets through the pump", () => {
     launching = () => { store.accept({ messageClass: "content", id: messageId("q3"), seat: SEAT, sender: "lead@seat-rig", body: "queued" }, targetNodeAtAdmission(new FarSeatDirectory(new DbSeatDirectory(db, new SqliteSessionRecords(db))), SEAT)); void pump.tick(); };
     const result = await service(400, "rebuild").run();
     expect(result.ok, JSON.stringify(result)).toBe(true);
-    await vi.waitFor(() => expect(attempts.map((a) => a.ids[0])).toContain("q3"));
+    await vi.waitFor(() => { expect(attempts.map((a) => a.ids[0])).toContain("q3"); });
     expect(attempts[0]!.lane).toBe(0);
   });
 
@@ -233,7 +233,7 @@ describe("handover packets through the pump", () => {
     onAttempt = (message) => { if (message.lane === 2) seen.add(message.ids[0]); return { kind: "sent" }; };
     launching = () => { store.accept({ messageClass: "content", id: messageId("q2"), seat: SEAT, sender: "lead@seat-rig", body: "queued" }, targetNodeAtAdmission(new FarSeatDirectory(new DbSeatDirectory(db, new SqliteSessionRecords(db))), SEAT)); };
     expect((await service(60).run()).ok).toBe(false);
-    await vi.waitFor(() => expect(store.outcomeOf(messageId("q2"))).toBe("received"));
+    await vi.waitFor(() => { expect(store.outcomeOf(messageId("q2"))).toBe("received"); });
   });
 
   it("the wait stays under the pump's pause recheck, so no timer pass can type behind a cancelled packet", () => {

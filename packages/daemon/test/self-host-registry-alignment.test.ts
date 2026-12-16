@@ -21,13 +21,13 @@ import { resolveHost as cliResolve, validateHostRegistry as cliValidate } from "
 describe("51-09 incr2b: self-host id ↔ registry-id alignment", () => {
   it("a registry-valid self-id passes the alignment assert (boot proceeds)", () => {
     for (const good of ["mars-01", "vm-a.local", "host-ab12cd34", "jupiter_02"]) {
-      expect(() => assertSelfHostIdRegistryAligned(good), `'${good}' should pass`).not.toThrow();
+      expect(() => { assertSelfHostIdRegistryAligned(good); }, `'${good}' should pass`).not.toThrow();
     }
   });
 
   it("fail-closed: an invalid self-id (path-bearing / reserved / empty) throws loudly", () => {
     for (const bad of ["a/b", "../escape", ".hidden", "", "local", "kernel", "host"]) {
-      expect(() => assertSelfHostIdRegistryAligned(bad), `'${bad}' must fail-closed`).toThrow(
+      expect(() => { assertSelfHostIdRegistryAligned(bad); }, `'${bad}' must fail-closed`).toThrow(
         /registry-alignment|self-host id/,
       );
     }
@@ -52,7 +52,7 @@ describe("51-09 incr2b: self-host id ↔ registry-id alignment", () => {
     expect(r.minted).toBe(true);
     expect(r.hostId).not.toBe("my/host");
     expect(r.hostId).toMatch(/^host-/); // generated fallback
-    expect(() => assertSelfHostIdRegistryAligned(r.hostId)).not.toThrow(); // minted id is registry-valid
+    expect(() => { assertSelfHostIdRegistryAligned(r.hostId); }).not.toThrow(); // minted id is registry-valid
   });
 
   it("a registry-valid host.name seed is adopted verbatim (good path preserved)", () => {
@@ -63,7 +63,7 @@ describe("51-09 incr2b: self-host id ↔ registry-id alignment", () => {
       hostNameCandidate: "mars-01",
     });
     expect(r.hostId).toBe("mars-01");
-    expect(() => assertSelfHostIdRegistryAligned(r.hostId)).not.toThrow();
+    expect(() => { assertSelfHostIdRegistryAligned(r.hostId); }).not.toThrow();
   });
 
   it("keeps indexed validation errors and truncated host lists identical across the twins", () => {

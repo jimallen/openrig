@@ -112,7 +112,7 @@ describe("Claude team command permissions", () => {
     "npm test", "/opt/tools/npm test", "'/project/node_modules/.bin/vitest' run test/unit.test.ts",
     "/private/tmp/project/node_modules/.bin/jest test/unit.test.ts", "python3 -m pytest",
     "rig send worker 'literal rig down text'", "rig send worker 'multiline\nrig down example'",
-  ])("allows existing allowance spelling: %s", command => expect(decide(command, policy)).toBe("allow"));
+  ])("allows existing allowance spelling: %s", command => { expect(decide(command, policy)).toBe("allow"); });
 
   it.each([
     "/opt/tools/rig down example", "'/opt/my tools/rig' down example", "command rig down example",
@@ -133,7 +133,7 @@ describe("Claude team command permissions", () => {
     "PATH=/inert rig down example", "NODE_OPTIONS=--no-warnings rig down example", "./rig down example",
     "ls `pwd # x`; rig down example", "ls `pwd # x` && rig down example",
     "ls ${x:-a #b}; rig down example", "echo safe # $(rig down example)",
-  ])("retains lifecycle confirmation: %s", command => expect(decide(command, policy)).toBe("ask"));
+  ])("retains lifecycle confirmation: %s", command => { expect(decide(command, policy)).toBe("ask"); });
 
   it.each([
     "echo 'rig down example'", 'echo "rig down example"', "cat <<'EOF'\nrig down example\nEOF",
@@ -145,7 +145,7 @@ describe("Claude team command permissions", () => {
     "PATH=/inert rig status", "LD_PRELOAD=/inert rig status", "DYLD_INSERT_LIBRARIES=/inert rig status",
     "env NODE_OPTIONS=--no-warnings rig status", "BASH_ENV=/inert rig status", "ENV=/inert rig status", "./rig status",
     "cat <<'EOF' # <<OTHER\nrig down example\nEOF\nOTHER",
-  ])("leaves unrelated/data/complex forms to native checks: %s", command => expect(decide(command, policy)).toBeUndefined());
+  ])("leaves unrelated/data/complex forms to native checks: %s", command => { expect(decide(command, policy)).toBeUndefined(); });
 
   it("falls back to native lifecycle asks when the launch asset is absent", () => {
     vi.mocked(existsSync).mockReturnValueOnce(false);

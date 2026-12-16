@@ -185,7 +185,7 @@ describe("Slice-11 INBOUND transport — real runInboundLoop / open / message / 
     const handle = startSocketInbound("xapp-EXAMPLE-fake", router, {
       transport: openFetch,
       wsFactory: () => {
-        queueMicrotask(() => failing.ws.onerror!()); // refused: onerror, and never onclose
+        queueMicrotask(() => { failing.ws.onerror!(); }); // refused: onerror, and never onclose
         return failing.ws;
       },
       openTimeoutMs: 60_000, // far beyond the test: the error alone must end the attempt
@@ -319,7 +319,7 @@ describe("a throwing socket factory is logged and retried, never an unhandled re
         wsFactory: () => {
           calls++;
           if (calls === 1) throw new Error("factory threw (timer path)");
-          queueMicrotask(() => healthy.ws.onopen!());
+          queueMicrotask(() => { healthy.ws.onopen!(); });
           return healthy.ws;
         },
         inboundMaxConnects: 2,
@@ -347,9 +347,9 @@ describe("a throwing socket factory is logged and retried, never an unhandled re
         transport: openFetch,
         wsFactory: () => {
           calls++;
-          if (calls === 1) { queueMicrotask(() => first.ws.onopen!()); return first.ws; }
+          if (calls === 1) { queueMicrotask(() => { first.ws.onopen!(); }); return first.ws; }
           if (calls === 2) throw new Error("factory threw (replace path)");
-          queueMicrotask(() => second.ws.onopen!());
+          queueMicrotask(() => { second.ws.onopen!(); });
           return second.ws;
         },
         inboundMaxConnects: 3,

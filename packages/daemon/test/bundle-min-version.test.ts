@@ -40,7 +40,7 @@ describe("bundle minimum versions are enforced on every apply path", () => {
     fs.writeFileSync(path.join(stage, "README.md"), "offered team documentation\n");
     const integrity = computeIntegrity(stage, {
       readFile: p => fs.readFileSync(p, "utf8"), readFileBuffer: p => fs.readFileSync(p),
-      writeFile: (p, c) => fs.writeFileSync(p, c), exists: fs.existsSync, walkFiles: () => ["rig.yaml", "README.md"],
+      writeFile: (p, c) => { fs.writeFileSync(p, c); }, exists: fs.existsSync, walkFiles: () => ["rig.yaml", "README.md"],
     });
     fs.writeFileSync(path.join(stage, "bundle.yaml"), stringify({
       schema_version: 2, name, version: "1.0.0", created_at: "2026-10-01T00:00:00Z", rig_spec: "rig.yaml", agents: [], integrity,
@@ -129,7 +129,7 @@ describe("the bootstrap operation judges the daemon version it is handed", () =>
     fs.writeFileSync(path.join(stage, "README.md"), "offered team documentation\n");
     const integrity = computeIntegrity(stage, {
       readFile: p => fs.readFileSync(p, "utf8"), readFileBuffer: p => fs.readFileSync(p),
-      writeFile: (p, c) => fs.writeFileSync(p, c), exists: fs.existsSync, walkFiles: () => ["rig.yaml", "README.md"],
+      writeFile: (p, c) => { fs.writeFileSync(p, c); }, exists: fs.existsSync, walkFiles: () => ["rig.yaml", "README.md"],
     });
     fs.writeFileSync(path.join(stage, "bundle.yaml"), stringify({
       schema_version: 2, name, version: "1.0.0", created_at: "2026-10-01T00:00:00Z", rig_spec: "rig.yaml", agents: [], integrity,
@@ -188,7 +188,7 @@ describe("the body the CLI sends for a local bundle is judged for the CLI versio
       const stage = fs.mkdtempSync(path.join(root, "stage-"));
       fs.writeFileSync(path.join(stage, "rig.yaml"), stringify({ version: "0.2", name: "cli-shaped", pods: [{ id: "crew", label: "Crew", members: [{ id: "a", agent_ref: "builtin:terminal", profile: "none", runtime: "terminal", cwd: path.join(root, "work") }], edges: [] }] }));
       fs.writeFileSync(path.join(stage, "README.md"), "doc\n");
-      const integrity = computeIntegrity(stage, { readFile: p => fs.readFileSync(p, "utf8"), readFileBuffer: p => fs.readFileSync(p), writeFile: (p, c) => fs.writeFileSync(p, c), exists: fs.existsSync, walkFiles: () => ["rig.yaml", "README.md"] });
+      const integrity = computeIntegrity(stage, { readFile: p => fs.readFileSync(p, "utf8"), readFileBuffer: p => fs.readFileSync(p), writeFile: (p, c) => { fs.writeFileSync(p, c); }, exists: fs.existsSync, walkFiles: () => ["rig.yaml", "README.md"] });
       fs.writeFileSync(path.join(stage, "bundle.yaml"), stringify({ schema_version: 2, name: "cli-shaped", version: "1.0.0", created_at: "2026-10-01T00:00:00Z", rig_spec: "rig.yaml", agents: [], integrity, compatibility: { min_cli_version: "999.0.0" } }));
       const archive = path.join(root, "cli-shaped.rigbundle");
       await pack(stage, archive);

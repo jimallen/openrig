@@ -191,7 +191,7 @@ if (process.argv.includes('--help')) {
     const stdout = await new Promise<string>((resolve, reject) => {
       native.execFile("/bin/sh", ["-c", paneCommand], { encoding: "utf8", timeout: 3000,
         env: paneEnv },
-      (error, out) => error ? reject(error instanceof Error ? error : new Error(typeof error === "string" ? error : "execFile failed")) : resolve(out));
+      (error, out) => { if (error) reject(error instanceof Error ? error : new Error(typeof error === "string" ? error : "execFile failed")); else resolve(out); });
     });
     const launched = JSON.parse(stdout) as { env: Record<string, string | undefined>; args: string[]; cwd: string };
     const queried = JSON.parse(readFileSync(helpReceipt, "utf8")) as Record<string, string | undefined>;
@@ -261,7 +261,7 @@ if (process.argv.includes('--help')) {
   it.each(["timeout", "malformed", "missing"])("refuses %s support without fallback", async kind => {
     const f = fixture();
     if (kind === "missing") f.env["PATH"] = "/intentionally/missing";
-    else mockExecFileImpl((_f, _a, _o, done) => done(kind === "timeout" ? Error("timeout") : null, "no vocabulary"));
+    else mockExecFileImpl((_f, _a, _o, done) => { done(kind === "timeout" ? Error("timeout") : null, "no vocabulary"); });
     expect(await f.service.setPermissions(input)).toMatchObject({ ok: false }); expect(f.db.prepare("SELECT * FROM events").all()).toEqual([]);
   });
   it("retains floor/full_bypass/inherit and does not probe", async () => {
@@ -347,7 +347,7 @@ describe("S03 bound launch across existing paths", () => {
   it("rechecks later-generation support rather than reusing successful selection evidence", async () => {
     const f = fixture(); expect(await f.service.setPermissions(input)).toMatchObject({ ok: true });
     f.db.exec("INSERT INTO occupant_tenures VALUES ('node','generation-2',2)");
-    mockExecFileImpl((_f, _a, _o, done) => done(null, '--permission-mode <mode> (choices: "acceptEdits")'));
+    mockExecFileImpl((_f, _a, _o, done) => { done(null, '--permission-mode <mode> (choices: "acceptEdits")'); });
     expect(await f.adapter.launchHarness(f.binding, { name: mintSessionName("seat") })).toMatchObject({ ok: false });
     expect(execFile).toHaveBeenCalledTimes(2); expect(f.calls).toEqual([]);
     expect(f.db.prepare("SELECT mode FROM node_permission_selections").get()).toEqual({ mode: "auto" });

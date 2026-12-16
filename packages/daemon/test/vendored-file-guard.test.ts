@@ -25,7 +25,7 @@ describe("vendored-file-guard constants", () => {
 describe("isInsideRoot", () => {
   it.each([
     ["/r", "/r", true], ["/r", "/r/a/b", true], ["/r", "/r2", false], ["/r", "/rx/a", false], ["/r/a", "/r", false], ["/r", "/elsewhere", false],
-  ])("root %s target %s -> %s", (root, target, want) => expect(isInsideRoot(root, target)).toBe(want));
+  ])("root %s target %s -> %s", (root, target, want) => { expect(isInsideRoot(root, target)).toBe(want); });
 });
 
 describe("readContainedVendoredFile", () => {
@@ -85,12 +85,12 @@ describe("VendoredTreeBudget", () => {
   it("allows exactly the cap and refuses one byte over", () => {
     const b = new VendoredTreeBudget("folder", 10);
     b.take(4); b.take(6);
-    expect(() => b.take(1)).toThrow(VendoredFileRefused);
+    expect(() => { b.take(1); }).toThrow(VendoredFileRefused);
   });
   it("is cumulative across files", () => {
     const b = new VendoredTreeBudget("folder", 10);
     b.take(6);
-    expect(() => b.take(5)).toThrow(/folder holds more than 10 bytes/);
+    expect(() => { b.take(5); }).toThrow(/folder holds more than 10 bytes/);
   });
 });
 
@@ -104,7 +104,7 @@ describe("assembler seam over a real filesystem", () => {
     fs.writeFileSync(path.join(persona, "agent.yaml"), ["name: impl-agent", 'version: "1.0.0"', "resources:", "  skills: []", "profiles:", "  default:", "    uses:", "      skills: []"].join("\n"));
     fs.writeFileSync(path.join(tmp, "rig.yaml"), ['version: "0.2"', "name: r", "pods:", "  - id: dev", "    label: dev", "    members:", "      - id: impl", '        agent_ref: "local:agents/impl"', "        profile: default", "        runtime: claude-code", "        cwd: .", "    edges: []", "edges: []"].join("\n"));
   });
-  afterEach(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  afterEach(() => { fs.rmSync(tmp, { recursive: true, force: true }); });
 
   const walk = (dir: string, prefix = ""): string[] => fs.readdirSync(dir, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(path.join(dir, e.name), `${prefix}${e.name}/`) : [`${prefix}${e.name}`]);
   const fsOps = (withSeam: boolean) => stubOf<PodAssemblerFsOps>({

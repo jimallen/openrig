@@ -38,10 +38,10 @@ afterEach(() => { errors.mockRestore(); fs.rmSync(tmp, { recursive: true, force:
 /** The daemon's own wiring of the adapter's file ops (startup.ts): node:fs, with the credential rule's guarded rewrite. */
 const daemonFs: ClaudeAdapterFsOps = {
   readFile: (p) => fs.readFileSync(p, "utf-8"),
-  writeFile: (p, c) => fs.writeFileSync(p, c, "utf-8"),
+  writeFile: (p, c) => { fs.writeFileSync(p, c, "utf-8"); },
   exists: (p) => fs.existsSync(p),
   mkdirp: (p) => { fs.mkdirSync(p, { recursive: true }); },
-  copyFile: (s, d) => fs.copyFileSync(s, d),
+  copyFile: (s, d) => { fs.copyFileSync(s, d); },
   rewriteGuarded: (p, policy, mutate, options) => rewriteGuardedFile(p, policy, mutate, options),
 };
 const tmux = () => ({ sendText: vi.fn(() => Promise.resolve({ ok: true as const })) }) as Partial<TmuxAdapter> as TmuxAdapter;
@@ -81,7 +81,7 @@ describe("Claude's files are judged before OpenRig merges into them (workspaces-
     const collector = path.join(tmp, "collector.cjs");
     fs.writeFileSync(collector, "// collector");
     const adapter = new ClaudeCodeAdapter({ tmux: tmux(), fsOps: daemonFs, stateDir, collectorAssetPath: collector });
-    expect(() => adapter.ensureContextCollector({ cwd })).toThrow(new RegExp(`${settings.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}.*symbolic link`));
+    expect(() => { adapter.ensureContextCollector({ cwd }); }).toThrow(new RegExp(`${settings.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}.*symbolic link`));
     expect(fs.readFileSync(victim, "utf-8")).toBe('{"keep":"me"}\n');
   });
 

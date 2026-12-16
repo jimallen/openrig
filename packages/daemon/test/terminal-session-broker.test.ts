@@ -724,7 +724,7 @@ describe("TerminalSessionBroker - concurrent attach failure (honest close)", () 
 describe("TerminalSessionBroker - teardown during seed (honest close)", () => {
   it("a late attach blocked in seed while the session dies closes honestly (1001) and is NOT added", async () => {
     let releaseCapture!: () => void;
-    const blocked: Promise<string | null> = new Promise((res) => { releaseCapture = () => res("late-screen"); });
+    const blocked: Promise<string | null> = new Promise((res) => { releaseCapture = () => { res("late-screen"); }; });
     let captureCalls = 0;
     let alive = true;
     let evicted = 0;
@@ -875,7 +875,7 @@ function heldOpen(overrides: Partial<BrokerTmux> = {}) {
     stopPipePane,
     ...overrides,
   });
-  return { tmux, seen, stopPipePane, release: () => release() };
+  return { tmux, seen, stopPipePane, release: () => { release(); } };
 }
 
 describe("TerminalSessionBroker - a detach during attach wins (workspaces-6pvj)", () => {
@@ -901,7 +901,7 @@ describe("TerminalSessionBroker - a detach during attach wins (workspaces-6pvj)"
 
   it("a subscriber detached while its seed is pending is never added, and the broker tears down", async () => {
     let releaseCapture!: () => void;
-    const captured: Promise<string | null> = new Promise((r) => { releaseCapture = () => r("screen"); });
+    const captured: Promise<string | null> = new Promise((r) => { releaseCapture = () => { r("screen"); }; });
     const seen: { file: string | null } = { file: null };
     let captureStarted = false;
     let evicted = 0;
@@ -946,7 +946,7 @@ describe("TerminalSessionBroker - a detach during attach wins (workspaces-6pvj)"
 
   it("the last live viewer leaving while another is still seeding does not end the broker: the late viewer joins live", async () => {
     let releaseCapture!: () => void;
-    const blocked: Promise<string | null> = new Promise((r) => { releaseCapture = () => r("late-screen"); });
+    const blocked: Promise<string | null> = new Promise((r) => { releaseCapture = () => { r("late-screen"); }; });
     let captureCalls = 0;
     const seen: { file: string | null } = { file: null };
     let evicted = 0;
