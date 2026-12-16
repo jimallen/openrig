@@ -46,11 +46,12 @@ export interface PathJudgeIo {
 export type UntrustedRule = "location" | "owner" | "mode" | "inspect";
 
 /**
- * workspaces-zaev5: fixed macOS Homebrew prefix roots (never read from env or caller input).
- * Apple Silicon installs Homebrew at `/opt/homebrew` (a git work tree with 0775 admin-group dirs);
- * Intel macOS installs Homebrew's repo at `/usr/local/Homebrew`.
+ * workspaces-zaev5: fixed macOS Homebrew prefix root (never read from env or caller input).
+ * Apple Silicon installs Homebrew at `/opt/homebrew` (a git work tree with 0775 admin-group dirs).
+ * Intel macOS Homebrew (`/usr/local/Homebrew` + `/usr/local/Cellar`) is intentionally excluded so it fails closed
+ * rather than claiming untested Intel support.
  */
-export const DARWIN_HOMEBREW_PREFIXES = ["/opt/homebrew", "/usr/local/Homebrew"] as const;
+export const DARWIN_HOMEBREW_PREFIXES = ["/opt/homebrew"] as const;
 /** macOS `admin` group (sudo-capable, root-equivalent on Darwin). */
 export const DARWIN_ADMIN_GID = 80;
 

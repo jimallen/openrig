@@ -1,7 +1,7 @@
 // workspaces-zaev5 (lane=irreversible, verify-sec threat line):
-// Rule A: on darwin, MCP server binaries inside the verified link-free Homebrew prefix (`/opt/homebrew` or
-//   `/usr/local/Homebrew`, matched by dev:ino, never env/caller input) are not refused solely for the prefix
-//   root's own `.git` directory. Nested `.git` below and enclosing `.git` above remain refused.
+// Rule A: on darwin, MCP server binaries inside the verified link-free Apple Silicon Homebrew prefix
+//   (`/opt/homebrew`, matched by dev:ino, never env/caller input; Intel layout fails closed) are not refused
+//   solely for the prefix root's own `.git` directory. Nested `.git` below and enclosing `.git` above remain refused.
 // Rule B1: on darwin, for MCP server binaries only, `0775` (g+w, never o+w) components strictly inside the
 //   verified Homebrew prefix owned by this user or root with group `admin` (gid 80) are accepted.
 // Specs (`specFileTrustProblem`), skill catalogs (`unprotectedChainProblem`), and non-darwin hosts get NO exemption.
@@ -146,17 +146,29 @@ describe("workspaces-zaev5: darwin Homebrew MCP binary trust check (Rule A + Opt
     expect(mcpServerPlacementProblem({ command: "/opt/homebrew/bin/future-mcp" }, {}, { requireExecutable: false }, io)).toBeNull();
   });
 
-  it("positive control (darwin): accepts Intel macOS /usr/local/Homebrew prefix with .git and 0775 admin Cellar", () => {
+  it("refuses Intel macOS Homebrew layout (/usr/local/Homebrew and /usr/local/Cellar) — fails closed", () => {
     const io = virtualIo({
       "/": { kind: "dir", uid: 0, gid: 0, mode: 0o755 },
       "/usr": { kind: "dir", uid: 0, gid: 0, mode: 0o755 },
       "/usr/local": { kind: "dir", uid: 0, gid: 0, mode: 0o755 },
-      "/usr/local/Homebrew": { kind: "dir", uid: 0, gid: ADMIN_GID, mode: 0o755 },
-      "/usr/local/Homebrew/.git": { kind: "dir", uid: 0, gid: ADMIN_GID, mode: 0o755 },
-      "/usr/local/Homebrew/Cellar": { kind: "dir", uid: 0, gid: ADMIN_GID, mode: 0o775 },
-      "/usr/local/Homebrew/Cellar/tool": { kind: "file", uid: 0, gid: ADMIN_GID, mode: 0o755 },
+      "/usr/local/Homebrew": { kind: "dir", uid: ME, gid: ADMIN_GID, mode: 0o755 },
+      "/usr/local/Homebrew/.git": { kind: "dir", uid: ME, gid: ADMIN_GID, mode: 0o755 },
+      "/usr/local/Homebrew/Cellar": { kind: "dir", uid: ME, gid: ADMIN_GID, mode: 0o775 },
+      "/usr/local/Homebrew/Cellar/tool": { kind: "file", uid: ME, gid: ADMIN_GID, mode: 0o755 },
+      "/usr/local/bin": { kind: "dir", uid: ME, gid: ADMIN_GID, mode: 0o775 },
+      "/usr/local/bin/node": { kind: "symlink", uid: ME, gid: ADMIN_GID, mode: 0o755, target: "../Cellar/node/26.13.0/bin/node" },
+      "/usr/local/Cellar": { kind: "dir", uid: ME, gid: ADMIN_GID, mode: 0o775 },
+      "/usr/local/Cellar/node": { kind: "dir", uid: ME, gid: ADMIN_GID, mode: 0o755 },
+      "/usr/local/Cellar/node/26.13.0": { kind: "dir", uid: ME, gid: ADMIN_GID, mode: 0o755 },
+      "/usr/local/Cellar/node/26.13.0/bin": { kind: "dir", uid: ME, gid: ADMIN_GID, mode: 0o755 },
+      "/usr/local/Cellar/node/26.13.0/bin/node": { kind: "file", uid: ME, gid: ADMIN_GID, mode: 0o555 },
     }, { platform: "darwin" });
-    expect(mcpServerPlacementProblem({ command: "/usr/local/Homebrew/Cellar/tool" }, {}, { requireExecutable: true }, io)).toBeNull();
+    expect(mcpServerPlacementProblem({ command: "/usr/local/Homebrew/Cellar/tool" }, {}, { requireExecutable: true }, io))
+      .toContain("lies inside the git work tree /usr/local/Homebrew");
+    expect(mcpServerPlacementProblem({ command: "/usr/local/Cellar/node/26.13.0/bin/node" }, {}, { requireExecutable: true }, io))
+      .toContain("/usr/local/Cellar is writable by group or others");
+    expect(mcpServerPlacementProblem({ command: "/usr/local/bin/node" }, {}, { requireExecutable: true }, io))
+      .toContain("/usr/local/bin is writable by group or others");
   });
 
   it("positive control (live macOS host): real NODE_PATH_JUDGE_IO accepts Homebrew node on Apple Silicon macOS", () => {

@@ -226,10 +226,10 @@ export function untrustedPathProblem(
  * Where a declared server's executable may be: the trust judgement above, plus (with `requireExecutable`, at
  * the switch and every launch) an existing executable regular file. Spec preflight passes
  * `requireExecutable: false` and leaves a missing binary to a warning, since a declared server is off by default.
- * workspaces-zaev5: MCP server binaries on darwin may live inside a verified link-free Homebrew prefix
- * (`/opt/homebrew`, `/usr/local/Homebrew`): the prefix root's own `.git` is exempt (Rule A; nested `.git`
- * below or enclosing `.git` above remain refused) and `0775` `admin`-group (gid 80) components strictly
- * inside the prefix owned by this user or root without `o+w` are accepted (Rule B1).
+ * workspaces-zaev5: MCP server binaries on darwin may live inside the verified link-free Apple Silicon Homebrew
+ * prefix (`/opt/homebrew`; Intel macOS layout fails closed): the prefix root's own `.git` is exempt (Rule A;
+ * nested `.git` below or enclosing `.git` above remain refused) and `0775` `admin`-group (gid 80) components
+ * strictly inside the prefix owned by this user or root without `o+w` are accepted (Rule B1).
  */
 export function mcpServerPlacementProblem(
   server: Pick<CodexMcpServerDeclaration, "command">,
