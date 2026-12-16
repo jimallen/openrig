@@ -522,6 +522,11 @@ export const NO_CONFUSING_VOID_EXPRESSION_FILES = [
 /** Monotone positive scope for @typescript-eslint/no-non-null-assertion (workspaces-oi4t.23.4+):
  *  each cohort appends its files here until every typed file is covered and the rule moves into openrig/pattern-rules. */
 export const NO_NON_NULL_ASSERTION_FILES = [
+  "packages/daemon/test/bundle-routes.test.ts",
+  "packages/daemon/test/eval-paired.test.ts",
+  "packages/daemon/test/execution-view.test.ts",
+  "packages/daemon/test/liveness-identity-verify.test.ts",
+  "packages/daemon/test/queue-repository.test.ts",
   "packages/daemon/src/adapters/claude-resume.ts",
   "packages/daemon/src/adapters/seat-hops.ts",
   "packages/daemon/src/adapters/tmux.ts",

@@ -1,3 +1,4 @@
+import { requirePresent } from "./helpers/require-present.js";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
@@ -443,7 +444,7 @@ describe("Bundle API routes", () => {
 
     const events = db.prepare("SELECT type, payload FROM events WHERE type = 'bundle.created'").all() as { type: string; payload: string }[];
     expect(events).toHaveLength(1);
-    const payload = JSON.parse(events[0]!.payload) as { bundleName?: string };
+    const payload = JSON.parse(requirePresent(events[0]).payload) as { bundleName?: string };
     expect(payload.bundleName).toBe("evt-bundle");
   });
 
@@ -783,7 +784,7 @@ describe("Bundle API routes", () => {
     expect(installBody.stages).toBeDefined();
     const resolveStage = installBody.stages.find((s: { stage: string }) => s.stage === "resolve_spec");
     expect(resolveStage).toBeDefined();
-    expect(resolveStage!.detail.source).toBe("pod_bundle");
+    expect(requirePresent(resolveStage).detail.source).toBe("pod_bundle");
   });
 
   // T9-AS-T14: Inspect v2 bundle returns schemaVersion 2 and agents array
@@ -838,7 +839,7 @@ describe("Bundle API routes", () => {
     expect(body.manifest.schemaVersion).toBe(2);
     expect(Array.isArray(body.manifest.agents)).toBe(true);
     expect(body.manifest.agents.length).toBeGreaterThan(0);
-    expect(body.manifest.agents[0]!.name).toBe("impl-agent");
+    expect(requirePresent(body.manifest.agents[0]).name).toBe("impl-agent");
     expect(body.digestValid).toBe(true);
   });
 
@@ -1087,9 +1088,9 @@ describe("Bundle API routes", () => {
     expect(body.failures.length).toBeGreaterThan(0);
     const daemonFailure = body.failures.find((f: { reason: string }) => f.reason === "daemon_version_mismatch");
     expect(daemonFailure).toBeDefined();
-    expect(daemonFailure!.required).toBe("99.0.0");
-    expect(typeof daemonFailure!.actual).toBe("string");
-    expect(typeof daemonFailure!.description).toBe("string");
+    expect(requirePresent(daemonFailure).required).toBe("99.0.0");
+    expect(typeof requirePresent(daemonFailure).actual).toBe("string");
+    expect(typeof requirePresent(daemonFailure).description).toBe("string");
     expect(Array.isArray(body.resolutions)).toBe(true);
     expect(body.resolutions.length).toBeGreaterThanOrEqual(2);
   });
@@ -1205,8 +1206,8 @@ describe("Bundle API routes", () => {
     expect(body.error).toBe("Bundle compatibility check failed");
     const cliFailure = body.failures.find((f: { reason: string }) => f.reason === "cli_version_mismatch");
     expect(cliFailure).toBeDefined();
-    expect(cliFailure!.required).toBe("99.0.0");
-    expect(cliFailure!.actual).toBe("0.3.1");
+    expect(requirePresent(cliFailure).required).toBe("99.0.0");
+    expect(requirePresent(cliFailure).actual).toBe("0.3.1");
   });
 
   it("POST /api/bundles/install passes the compat check when bundle requires versions <= current", async () => {
@@ -1326,9 +1327,9 @@ describe("Bundle API routes", () => {
     expect(body.conflicts.length).toBeGreaterThan(0);
     const rigConflict = body.conflicts.find((c: { kind: string }) => c.kind === "rig_name_collision");
     expect(rigConflict).toBeDefined();
-    expect(rigConflict!.bundleRigName).toBe("test-rig");
-    expect(typeof rigConflict!.collisionWith.rigId).toBe("string");
-    expect(rigConflict!.collisionWith.rigName).toBe("test-rig");
+    expect(requirePresent(rigConflict).bundleRigName).toBe("test-rig");
+    expect(typeof requirePresent(rigConflict).collisionWith.rigId).toBe("string");
+    expect(requirePresent(rigConflict).collisionWith.rigName).toBe("test-rig");
     expect(Array.isArray(body.resolutions)).toBe(true);
     expect(body.resolutions.length).toBeGreaterThanOrEqual(2);
   });
@@ -1427,7 +1428,7 @@ describe("Bundle API routes", () => {
       expect(body.stages.some((s) => s.stage === "execute_external_installs")).toBe(false);
       const bundleInstall = (body as { bundleInstall?: { resolutions: string[] } }).bundleInstall;
       expect(bundleInstall?.resolutions).toBeDefined();
-      const resolutionsText = bundleInstall!.resolutions.join("\n");
+      const resolutionsText = requirePresent(bundleInstall).resolutions.join("\n");
       expect(resolutionsText).toContain("cannot replace a stopped team");
       expect(resolutionsText).toContain(`'rig archive ${rig.id}'`);
       expect(resolutionsText).not.toMatch(/replace the stopped team/i);
@@ -1730,7 +1731,7 @@ describe("Bundle API routes", () => {
       const combo = await app.request("/api/bundles/history?rig=alpha&since=2026-05-18T11:00:00Z");
       const comboBody = await jsonBody(combo);
       expect(comboBody.total).toBe(1);
-      expect(comboBody.records[0]!.installedAt).toBe("2026-05-18T12:00:00Z");
+      expect(requirePresent(comboBody.records[0]).installedAt).toBe("2026-05-18T12:00:00Z");
     } finally {
       if (origHome === undefined) delete process.env["OPENRIG_HOME"];
       else process.env["OPENRIG_HOME"] = origHome;
@@ -1814,7 +1815,7 @@ describe("Bundle API routes", () => {
       // record.bundlePath to a wrong path in routes/bundles.ts must fail
       // every apply-mode branch test.
       expect(body.total).toBe(1);
-      expect(body.records[0]!.bundlePath).toBe(bundlePath);
+      expect(requirePresent(body.records[0]).bundlePath).toBe(bundlePath);
       return body;
     } finally {
       setup.bootstrapOrchestrator.bootstrap = origBootstrap;
@@ -1839,9 +1840,9 @@ describe("Bundle API routes", () => {
         expectedOutcome: "success",
       });
       expect(body.total).toBe(1);
-      expect(body.records[0]!["outcome"]).toBe("success");
-      expect(body.records[0]!["targetRigId"]).toBe("01H000000000000000COMPL01");
-      expect(typeof body.records[0]!["daemonVersion"]).toBe("string");
+      expect(requirePresent(body.records[0])["outcome"]).toBe("success");
+      expect(requirePresent(body.records[0])["targetRigId"]).toBe("01H000000000000000COMPL01");
+      expect(typeof requirePresent(body.records[0])["daemonVersion"]).toBe("string");
     } finally {
       if (origHome === undefined) delete process.env["OPENRIG_HOME"];
       else process.env["OPENRIG_HOME"] = origHome;
@@ -1869,8 +1870,8 @@ describe("Bundle API routes", () => {
         expectedOutcome: "partial",
       });
       expect(body.total).toBe(1);
-      expect(body.records[0]!["outcome"]).toBe("partial");
-      expect(body.records[0]!["targetRigId"]).toBe("01H000000000000000PARTI01");
+      expect(requirePresent(body.records[0])["outcome"]).toBe("partial");
+      expect(requirePresent(body.records[0])["targetRigId"]).toBe("01H000000000000000PARTI01");
     } finally {
       if (origHome === undefined) delete process.env["OPENRIG_HOME"];
       else process.env["OPENRIG_HOME"] = origHome;
@@ -1894,7 +1895,7 @@ describe("Bundle API routes", () => {
         expectedOutcome: "failed",
       });
       expect(body.total).toBe(1);
-      expect(body.records[0]!["outcome"]).toBe("failed");
+      expect(requirePresent(body.records[0])["outcome"]).toBe("failed");
     } finally {
       if (origHome === undefined) delete process.env["OPENRIG_HOME"];
       else process.env["OPENRIG_HOME"] = origHome;
@@ -1913,7 +1914,7 @@ describe("Bundle API routes", () => {
         expectedOutcome: "failed",
       });
       expect(body.total).toBe(1);
-      expect(body.records[0]!["outcome"]).toBe("failed");
+      expect(requirePresent(body.records[0])["outcome"]).toBe("failed");
     } finally {
       if (origHome === undefined) delete process.env["OPENRIG_HOME"];
       else process.env["OPENRIG_HOME"] = origHome;
@@ -1945,7 +1946,7 @@ describe("Bundle API routes", () => {
       expect(res.status).toBe(500);
       const body = (await res.json()) as { runId?: string; status?: string };
       expect(body.runId, JSON.stringify(body)).toBeTypeOf("string");
-      expect(setup.bootstrapRepo.getRun(body.runId!)?.status).toBe("failed");
+      expect(setup.bootstrapRepo.getRun(requirePresent(body.runId))?.status).toBe("failed");
     } finally {
       setup.bootstrapOrchestrator.bootstrap = origBootstrap;
       if (origHome === undefined) delete process.env["OPENRIG_HOME"];
@@ -2019,7 +2020,7 @@ describe("Bundle API routes", () => {
         expect(body.skillsRouting).toBeDefined();
         expect(body.skillsRouting.routedCount).toBe(1);
         expect(body.skillsRouting.records).toHaveLength(1);
-        expect(body.skillsRouting.records[0]!.status).toBe("routed");
+        expect(requirePresent(body.skillsRouting.records[0]).status).toBe("routed");
         // Package-shaped legacy skill payload stays out of the managed catalog.
         const expectedTarget = path.join(auditHome, "packages", "test-pkg", "skills", "FOO.md");
         expect(fs.existsSync(expectedTarget)).toBe(true);
@@ -2096,7 +2097,7 @@ describe("Bundle API routes", () => {
         const body = await jsonBody(installRes);
         expect(body.skillsRouting).toBeDefined();
         expect(body.skillsRouting.routedCount).toBe(1);
-        expect(body.skillsRouting.records[0]!.status).toBe("routed");
+        expect(requirePresent(body.skillsRouting.records[0]).status).toBe("routed");
         const expectedTarget = path.join(auditHome, "packages", "test-pkg", "skills", "DUAL.md");
         expect(fs.existsSync(expectedTarget)).toBe(true);
         expect(fs.readFileSync(expectedTarget, "utf-8")).toBe("# dual-override skill body");
@@ -2169,8 +2170,8 @@ describe("Bundle API routes", () => {
         const body = await jsonBody(installRes);
         expect(body.pluginsRouting).toBeDefined();
         expect(body.pluginsRouting.routedCount).toBe(1);
-        expect(body.pluginsRouting.records[0]!.id).toBe("myplugin");
-        expect(body.pluginsRouting.records[0]!.status).toBe("routed");
+        expect(requirePresent(body.pluginsRouting.records[0]).id).toBe("myplugin");
+        expect(requirePresent(body.pluginsRouting.records[0]).status).toBe("routed");
         // Plugin directory landed at OPENRIG_HOME/plugins/myplugin
         const expectedPluginDir = path.join(auditHome, "plugins", "myplugin");
         expect(fs.existsSync(expectedPluginDir)).toBe(true);
@@ -2252,8 +2253,8 @@ describe("Bundle API routes", () => {
         const body = await jsonBody(installRes);
         expect(body.pluginsRouting).toBeDefined();
         expect(body.pluginsRouting.routedCount).toBe(1);
-        expect(body.pluginsRouting.records[0]!.id).toBe("dualplugin");
-        expect(body.pluginsRouting.records[0]!.status).toBe("routed");
+        expect(requirePresent(body.pluginsRouting.records[0]).id).toBe("dualplugin");
+        expect(requirePresent(body.pluginsRouting.records[0]).status).toBe("routed");
         const expectedPluginDir = path.join(auditHome, "plugins", "dualplugin");
         expect(fs.existsSync(expectedPluginDir)).toBe(true);
         expect(fs.existsSync(path.join(expectedPluginDir, "plugin.json"))).toBe(true);
@@ -2540,7 +2541,7 @@ describe("Bundle API routes", () => {
       // mapping individually proven, not just skills+plugins.
       expect(inspectBody.manifest.skills).toEqual(["skills/inspect-skill/SKILL.md"]);
       expect(inspectBody.manifest.plugins).toHaveLength(1);
-      expect(inspectBody.manifest.plugins[0]!.id).toBe("inspect-plugin");
+      expect(requirePresent(inspectBody.manifest.plugins[0]).id).toBe("inspect-plugin");
       expect(inspectBody.manifest.workflowSpecs).toEqual(["workflows/inspect-flow.yaml"]);
       expect(inspectBody.manifest.contextPacks).toEqual(["context-packs/inspect-pack/manifest.yaml"]);
       expect(inspectBody.manifest.agentImages).toEqual(["agent-images/inspect-image"]);
@@ -2758,7 +2759,7 @@ describe("Bundle API routes", () => {
         const body = await jsonBody(installRes);
         expect(body.workflowSpecsRouting).toBeDefined();
         expect(body.workflowSpecsRouting.routedCount).toBe(1);
-        expect(body.workflowSpecsRouting.records[0]!.status).toBe("routed");
+        expect(requirePresent(body.workflowSpecsRouting.records[0]).status).toBe("routed");
         // Router uses basename(): declared "packages/test-pkg/workflows/onboarding.yaml"
         // → lands at <specsRoot>/workflows/onboarding.yaml (top-level only).
         const expectedTarget = path.join(specsRoot, "workflows", "onboarding.yaml");
@@ -2801,7 +2802,7 @@ describe("Bundle API routes", () => {
           expect(cached.length).toBeGreaterThanOrEqual(1);
           const found = cached.find((r) => r.name === "bundle-routed-test");
           expect(found).toBeDefined();
-          expect(found!.version).toBe("1");
+          expect(requirePresent(found).version).toBe("1");
         } finally {
           scanDb.close();
         }
@@ -2885,7 +2886,7 @@ describe("Bundle API routes", () => {
         const body = await jsonBody(installRes);
         expect(body.workflowSpecsRouting).toBeDefined();
         expect(body.workflowSpecsRouting.routedCount).toBe(1);
-        expect(body.workflowSpecsRouting.records[0]!.status).toBe("routed");
+        expect(requirePresent(body.workflowSpecsRouting.records[0]).status).toBe("routed");
         // Router uses basename() → top-level under <specsRoot>/workflows
         const expectedTarget = path.join(specsRoot, "workflows", "dualflow.yaml");
         expect(fs.existsSync(expectedTarget)).toBe(true);
@@ -2970,8 +2971,8 @@ describe("Bundle API routes", () => {
         expect(body.workflowSpecsRouting.routedCount).toBe(1);
         expect(body.workflowSpecsRouting.rejectedCount).toBe(1);
         expect(body.workflowSpecsRouting.records).toHaveLength(2);
-        expect(body.workflowSpecsRouting.records[0]!.status).toBe("routed");
-        expect(body.workflowSpecsRouting.records[1]!.status).toBe("conflict");
+        expect(requirePresent(body.workflowSpecsRouting.records[0]).status).toBe("routed");
+        expect(requirePresent(body.workflowSpecsRouting.records[1]).status).toBe("conflict");
         // Confirm the first content survived (no silent overwrite by 2nd)
         const expectedTarget = path.join(specsRoot, "workflows", "shared.yaml");
         expect(fs.existsSync(expectedTarget)).toBe(true);
@@ -3065,7 +3066,7 @@ files:
         const body = await jsonBody(installRes);
         expect(body.contextPacksRouting).toBeDefined();
         expect(body.contextPacksRouting.routedCount).toBe(1);
-        expect(body.contextPacksRouting.records[0]!.status).toBe("routed");
+        expect(requirePresent(body.contextPacksRouting.records[0]).status).toBe("routed");
         // Router copies the PARENT DIR of manifest.yaml: declared
         // "packages/test-pkg/context-packs/intent/manifest.yaml" → parent
         // basename "intent" → target/intent/
@@ -3088,7 +3089,7 @@ files:
         const entries = consumer.list();
         const found = entries.find((e) => e.name === "bundle-routed-intent");
         expect(found).toBeDefined();
-        expect(found!.version).toBe("1");
+        expect(requirePresent(found).version).toBe("1");
       } finally {
         fs.rmSync(targetRoot, { recursive: true, force: true });
       }
@@ -3170,7 +3171,7 @@ files:
         const body = await jsonBody(installRes);
         expect(body.contextPacksRouting).toBeDefined();
         expect(body.contextPacksRouting.routedCount).toBe(1);
-        expect(body.contextPacksRouting.records[0]!.status).toBe("routed");
+        expect(requirePresent(body.contextPacksRouting.records[0]).status).toBe("routed");
         expect(fs.existsSync(path.join(auditHome, "context", "dualcontext", "manifest.yaml"))).toBe(true);
       } finally {
         fs.rmSync(targetRoot, { recursive: true, force: true });
@@ -3241,7 +3242,7 @@ files:
         // Truthful routedCount: 0 (manifest absent — consumer would skip)
         expect(body.contextPacksRouting.routedCount).toBe(0);
         expect(body.contextPacksRouting.rejectedCount).toBe(1);
-        expect(body.contextPacksRouting.records[0]!.status).toBe("missing");
+        expect(requirePresent(body.contextPacksRouting.records[0]).status).toBe("missing");
         // CRUCIAL: nothing landed at target
         expect(fs.existsSync(path.join(auditHome, "context", "nonexistent"))).toBe(false);
       } finally {
@@ -3328,7 +3329,7 @@ files: []
         const body = await jsonBody(installRes);
         expect(body.agentImagesRouting).toBeDefined();
         expect(body.agentImagesRouting.routedCount).toBe(1);
-        expect(body.agentImagesRouting.records[0]!.status).toBe("routed");
+        expect(requirePresent(body.agentImagesRouting.records[0]).status).toBe("routed");
         // Router copies WHOLE image dir: declared "packages/test-pkg/agent-
         // images/seat-a" → basename "seat-a" → target/seat-a/
         const expectedImageDir = path.join(auditHome, "agent-images", "seat-a");
@@ -3348,8 +3349,8 @@ files: []
         const entries = consumer.list();
         const found = entries.find((e) => e.name === "bundle-routed-seat-a");
         expect(found).toBeDefined();
-        expect(found!.version).toBe("1");
-        expect(found!.runtime).toBe("claude-code");
+        expect(requirePresent(found).version).toBe("1");
+        expect(requirePresent(found).runtime).toBe("claude-code");
       } finally {
         fs.rmSync(targetRoot, { recursive: true, force: true });
       }
@@ -3425,7 +3426,7 @@ files: []
         const body = await jsonBody(installRes);
         expect(body.agentImagesRouting).toBeDefined();
         expect(body.agentImagesRouting.routedCount).toBe(1);
-        expect(body.agentImagesRouting.records[0]!.status).toBe("routed");
+        expect(requirePresent(body.agentImagesRouting.records[0]).status).toBe("routed");
         expect(fs.existsSync(path.join(auditHome, "agent-images", "dualseat", "manifest.yaml"))).toBe(true);
       } finally {
         fs.rmSync(targetRoot, { recursive: true, force: true });
@@ -3488,7 +3489,7 @@ files: []
         expect(body.agentImagesRouting).toBeDefined();
         expect(body.agentImagesRouting.routedCount).toBe(0);
         expect(body.agentImagesRouting.rejectedCount).toBe(1);
-        expect(body.agentImagesRouting.records[0]!.status).toBe("missing");
+        expect(requirePresent(body.agentImagesRouting.records[0]).status).toBe("missing");
         expect(fs.existsSync(path.join(auditHome, "agent-images", "nonexistent"))).toBe(false);
       } finally {
         fs.rmSync(targetRoot, { recursive: true, force: true });

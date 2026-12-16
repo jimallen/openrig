@@ -1,3 +1,4 @@
+import { requirePresent } from "./helpers/require-present.js";
 import { storedTimeOf } from "../src/domain/time-values.js";
 const fixtureSeatDirectory = { fate: () => ({ kind: "gone" as const, reason: "fixture has no seat bindings" }) };
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
@@ -69,8 +70,8 @@ describe("QueueRepository", () => {
     if (path === "create") await expect(repo.create(input)).rejects.toThrow("create writer failed");
     else expect(() => db.transaction(() => repo.createWithinTransaction(input))()).toThrow("create writer failed");
     expect(writer).toHaveBeenCalledOnce();
-    expect(writer.mock.calls[0]![0]).toMatchObject({ id, source: "alice@rig", destination: "bob@rig", body: "work" });
-    expect(writer.mock.calls[0]![0]).not.toHaveProperty("hasTargetRepo");
+    expect(requirePresent(writer.mock.calls[0])[0]).toMatchObject({ id, source: "alice@rig", destination: "bob@rig", body: "work" });
+    expect(requirePresent(writer.mock.calls[0])[0]).not.toHaveProperty("hasTargetRepo");
     expect(db.prepare("SELECT count(*) AS n FROM queue_items WHERE qitem_id = ?").get(id)).toEqual({ n: 0 });
     expect(repo.transitionLog.listForQitem(id)).toHaveLength(0);
     expect(captured.filter((event) => "qitemId" in event && event.qitemId === id)).toHaveLength(0);
@@ -279,7 +280,7 @@ describe("QueueRepository", () => {
     const write = vi.spyOn(repo["items"], "updateStateAndClosure").mockImplementation((...args) => { original(...args); throw new Error("state writer failed"); });
     expect(() => repo.update({ qitemId: item.qitemId, actorSession: "bob@rig", state: "in-progress", ...(reopen ? { reopen: true, transitionNote: "resume" } : {}) })).toThrow("state writer failed");
     expect(write).toHaveBeenCalledWith(item.qitemId, expect.objectContaining({ state: "in-progress", reopen, blockedOn: null }));
-    expect(repo.getById(item.qitemId)!.state).toBe(reopen ? "canceled" : "pending");
+    expect(requirePresent(repo.getById(item.qitemId)).state).toBe(reopen ? "canceled" : "pending");
     expect(repo.transitionLog.listForQitem(item.qitemId)).toHaveLength(before);
   });
 
@@ -301,7 +302,7 @@ describe("QueueRepository", () => {
       expect(repo.getById(item.qitemId)).toMatchObject({ lastNudgeAttempt: "2026-01-01T00:00:00.000Z", lastNudgeWireResult: "" });
       writer.mockImplementation((...args) => { original(...args); throw new Error("nudge writer failed"); });
       expect(() => { db.transaction(() => { repo.recordNudgeAttempt(item.qitemId, "changed"); })(); }).toThrow("nudge writer failed");
-      expect(repo.getById(item.qitemId)!.lastNudgeWireResult).toBe("");
+      expect(requirePresent(repo.getById(item.qitemId)).lastNudgeWireResult).toBe("");
     } finally { vi.useRealTimers(); }
   });
 
@@ -387,7 +388,7 @@ describe("QueueRepository", () => {
     // 43k2.65: whoami's counts are the seat's own open work, per state, through the same port and rule countOpenFor uses.
     const perState: Record<string, number> = { pending: 11, "in-progress": 12, blocked: 13 };
     const source = vi.spyOn(ports.items, "countSource").mockReturnValue(14);
-    const open = vi.spyOn(ports.items, "countDestinationStates").mockImplementation((_session, states) => states.length === 1 ? perState[states[0]!] ?? 0 : 15);
+    const open = vi.spyOn(ports.items, "countDestinationStates").mockImplementation((_session, states) => states.length === 1 ? perState[requirePresent(states[0])] ?? 0 : 15);
     const subject = composeQueueRepositoryFromPorts(db, bus, ports);
     expect(subject.whoami("bob@r")).toMatchObject({ asDestination: { pending: 11, inProgress: 12, blocked: 13, recent: [] }, asSource: { total: 14 } });
     expect(open.mock.calls.map((call) => [call[0], call[1]])).toEqual([["bob@r", ["pending"]], ["bob@r", ["in-progress"]], ["bob@r", ["blocked"]]]);
@@ -480,7 +481,7 @@ describe("QueueRepository", () => {
     expect(captured.some((e) => e.type === "queue.created")).toBe(true);
     const transitions = repo.transitionLog.listForQitem(item.qitemId);
     expect(transitions).toHaveLength(1);
-    expect(transitions[0]!.state).toBe("pending");
+    expect(requirePresent(transitions[0]).state).toBe("pending");
   });
 
   // 0.5.1-54 DR-1 — surface create-path failed-nudge strands. last_nudge_result is written but never
@@ -501,7 +502,7 @@ describe("QueueRepository", () => {
     expect(ids, "(b) V1-only: a delivered row is NOT surfaced").not.toContain(delivered.qitemId);
     expect(ids, "(b) never-attempted (NULL) cold-park is NOT surfaced").not.toContain(neverAttempted.qitemId);
     // (c) the nudge-does-NOT-unwind invariant: DR-1 only READS — surfacing a strand must not mutate it.
-    const after = repo.getById(failed.qitemId)!;
+    const after = requirePresent(repo.getById(failed.qitemId));
     expect(after.state, "(c) surfacing does not unwind/close the durable row").toBe("pending");
     expect(after.lastNudgeResult, "(c) the failure record is untouched by the read").toContain("failed:");
   });
@@ -580,7 +581,7 @@ describe("QueueRepository", () => {
       for (const [recorded, expected] of results) {
         const item = await createRow();
         repo.recordNudgeAttempt(item.qitemId, recorded);
-        expect(repo.getById(item.qitemId)!.lastNudgeResult).toBe(recorded);
+        expect(requirePresent(repo.getById(item.qitemId)).lastNudgeResult).toBe(recorded);
         const claimed = repo.claim({ qitemId: item.qitemId, destinationSession: "bob@rig" });
         expect(claimed.lastNudgeResult).toBe(expected);
         expect(claimed.lastNudgeWireResult).toBe(recorded);
@@ -595,7 +596,7 @@ describe("QueueRepository", () => {
       const item = await createRow();
       repo.claim({ qitemId: item.qitemId, destinationSession: "bob@rig" });
       repo.recordNudgeAttempt(item.qitemId, "delivered-ack-pending");
-      const row = repo.getById(item.qitemId)!;
+      const row = requirePresent(repo.getById(item.qitemId));
       expect(row.lastNudgeResult).toBe("claimed");
       expect(row.lastNudgeWireResult).toBe("delivered-ack-pending");
     });
@@ -606,9 +607,9 @@ describe("QueueRepository", () => {
       repo.claim({ qitemId: item.qitemId, destinationSession: "bob@rig" });
       repo.recordNudgeAttempt(item.qitemId, "indeterminate:pane render unconfirmed");
       expect(storedResult(item.qitemId)).toBe("indeterminate:pane render unconfirmed");
-      expect(repo.getById(item.qitemId)!.lastNudgeResult).toBe("claimed");
+      expect(requirePresent(repo.getById(item.qitemId)).lastNudgeResult).toBe("claimed");
       repo.recordNudgeAttempt(item.qitemId, "failed:Session 'bob@rig' not found");
-      expect(repo.getById(item.qitemId)!.lastNudgeResult).toBe("failed:Session 'bob@rig' not found");
+      expect(requirePresent(repo.getById(item.qitemId)).lastNudgeResult).toBe("failed:Session 'bob@rig' not found");
     });
 
     it("unclaim returns the row to its wire result", async () => {
@@ -649,7 +650,7 @@ describe("QueueRepository", () => {
     });
     const updateEvents = captured.filter((e) => e.type === "queue.updated");
     expect(updateEvents).toHaveLength(1);
-    const evt = updateEvents[0]! as {
+    const evt = requirePresent(updateEvents[0]) as {
       qitemId: string;
       fromState: string;
       toState: string;
@@ -679,8 +680,8 @@ describe("QueueRepository", () => {
     });
     const evt = captured.find((e) => e.type === "queue.updated") as { fromState: string; toState: string } | undefined;
     expect(evt).toBeDefined();
-    expect(evt!.fromState).toBe("pending");
-    expect(evt!.toState).toBe("blocked");
+    expect(requirePresent(evt).fromState).toBe("pending");
+    expect(requirePresent(evt).toState).toBe("blocked");
   });
 
   // 0.5.1-53 Atom 1b(i) — clear-on-exit. ROOT CAUSE: the update SET writes
@@ -692,10 +693,10 @@ describe("QueueRepository", () => {
     const item = await repo.create({ sourceSession: "alice@rig", destinationSession: "bob@rig", body: "work" });
     // Park it on the blocker qitem.
     repo.update({ qitemId: item.qitemId, actorSession: "bob@rig", state: "blocked", blockedOn: blocker.qitemId });
-    expect(repo.getById(item.qitemId)!.blockedOn).toBe(blocker.qitemId);
+    expect(requirePresent(repo.getById(item.qitemId)).blockedOn).toBe(blocker.qitemId);
     // Exit blocked (unpark). RED at base: blocked_on still reads the blocker (COALESCE preserved it).
     repo.update({ qitemId: item.qitemId, actorSession: "bob@rig", state: "in-progress" });
-    expect(repo.getById(item.qitemId)!.blockedOn, "a non-blocked row must not carry a blocker").toBeNull();
+    expect(requirePresent(repo.getById(item.qitemId)).blockedOn, "a non-blocked row must not carry a blocker").toBeNull();
   });
 
   // 0.5.1-53 Atom 1b(ii) — validate-at-park. A park on a QITEM-reference blocker must name a real,
@@ -734,12 +735,12 @@ describe("QueueRepository", () => {
     const blocker = await repo.create({ sourceSession: "alice@rig", destinationSession: "bob@rig", body: "blocker" });
     const item = await repo.create({ sourceSession: "alice@rig", destinationSession: "bob@rig", body: "work" });
     repo.update({ qitemId: item.qitemId, actorSession: "bob@rig", state: "blocked", blockedOn: blocker.qitemId });
-    expect(repo.getById(item.qitemId)!.state).toBe("blocked");
+    expect(requirePresent(repo.getById(item.qitemId)).state).toBe("blocked");
     // Complete the blocker.
     repo.claim({ qitemId: blocker.qitemId, destinationSession: "bob@rig" });
     repo.update({ qitemId: blocker.qitemId, actorSession: "bob@rig", state: "done", closureReason: "no-follow-on" });
     // RED at 1b(ii): the blocked row stays blocked forever (completion never propagated).
-    const after = repo.getById(item.qitemId)!;
+    const after = requirePresent(repo.getById(item.qitemId));
     expect(after.state, "a row blocked on a now-terminal blocker must auto-unpark").toBe("pending");
     expect(after.blockedOn, "auto-unpark clears the (now-resolved) blocker").toBeNull();
   });
@@ -752,7 +753,7 @@ describe("QueueRepository", () => {
   it("Atom 1a: a well-formed typed non-qitem blocker (fold:) is accepted and legible", async () => {
     const item = await repo.create({ sourceSession: "alice@rig", destinationSession: "bob@rig", body: "gated work" });
     repo.update({ qitemId: item.qitemId, actorSession: "bob@rig", state: "blocked", blockedOn: "fold:one-home+attestation" });
-    const row = repo.getById(item.qitemId)!;
+    const row = requirePresent(repo.getById(item.qitemId));
     expect(row.state).toBe("blocked");
     expect(row.blockedOn, "the typed gate is legible on the row (compact-carried)").toBe("fold:one-home+attestation");
   });
@@ -781,7 +782,7 @@ describe("QueueRepository", () => {
       qitemId: item.qitemId, actorSession: "bob@rig", state: "canceled",
       closureReason: "superseded", closureTarget: successor.qitemId,
     });
-    const row = repo.getById(item.qitemId)!;
+    const row = requirePresent(repo.getById(item.qitemId));
     expect(row.state).toBe("canceled");
     expect(row.closureReason, "a superseded row records it (not null = distinguishable from abandoned)").toBe("superseded");
     expect(row.closureTarget).toBe(successor.qitemId);
@@ -791,7 +792,7 @@ describe("QueueRepository", () => {
     const item = await repo.create({ sourceSession: "alice@rig", destinationSession: "bob@rig", body: "abandon me" });
     repo.claim({ qitemId: item.qitemId, destinationSession: "bob@rig" });
     repo.update({ qitemId: item.qitemId, actorSession: "bob@rig", state: "canceled" });
-    expect(repo.getById(item.qitemId)!.closureReason, "abandoned = no supersession reason").toBeNull();
+    expect(requirePresent(repo.getById(item.qitemId)).closureReason, "abandoned = no supersession reason").toBeNull();
   });
 
   it("Atom 2a: superseded WITHOUT a successor target is refused loud (no silent no-op)", async () => {
@@ -805,7 +806,7 @@ describe("QueueRepository", () => {
       expect((err as QueueRepositoryError).code).toBe("missing_closure_target");
     }
     // the loud rejection must NOT have half-applied: the row stays as it was (in-progress), not canceled.
-    expect(repo.getById(item.qitemId)!.state, "a rejected close must not silently mutate the row").toBe("in-progress");
+    expect(requirePresent(repo.getById(item.qitemId)).state, "a rejected close must not silently mutate the row").toBe("in-progress");
   });
 
   // 0.5.1-53 Atom 2b — the supersession back-link. A cancel-and-replace must NOT produce an unlinked
@@ -819,10 +820,10 @@ describe("QueueRepository", () => {
     // supersede the original toward the successor (2a forward link).
     repo.claim({ qitemId: original.qitemId, destinationSession: "bob@rig" });
     repo.update({ qitemId: original.qitemId, actorSession: "bob@rig", state: "canceled", closureReason: "superseded", closureTarget: successor.qitemId });
-    const orig = repo.getById(original.qitemId)!;
+    const orig = requirePresent(repo.getById(original.qitemId));
     expect(orig.closureReason, "superseded, not abandoned").toBe("superseded");
     expect(orig.closureTarget, "original -> successor forward link").toBe(successor.qitemId);
-    expect(repo.getById(successor.qitemId)!.handedOffFrom, "successor -> original back link").toBe(original.qitemId);
+    expect(requirePresent(repo.getById(successor.qitemId)).handedOffFrom, "successor -> original back link").toBe(original.qitemId);
   });
 
   it("update state=done WITHOUT closure_reason rejected with missing_closure_reason", async () => {
@@ -1029,9 +1030,9 @@ describe("QueueRepository", () => {
         body: "ping me",
       });
       expect(sends).toHaveLength(1);
-      expect(sends[0]!.session).toBe("bob@rig");
-      expect(sends[0]!.text).toContain(item.qitemId);
-      const fresh = nudgingRepo.getById(item.qitemId)!;
+      expect(requirePresent(sends[0]).session).toBe("bob@rig");
+      expect(requirePresent(sends[0]).text).toContain(item.qitemId);
+      const fresh = requirePresent(nudgingRepo.getById(item.qitemId));
       expect(fresh.lastNudgeAttempt).not.toBeNull();
       expect(fresh.lastNudgeResult).toBe("verified");
     });
@@ -1050,7 +1051,7 @@ describe("QueueRepository", () => {
       });
       await nudgingRepo.create({ sourceSession: "alice@rig", destinationSession: "bob@rig", body: "ping" });
       expect(sends).toHaveLength(1);
-      const { text, opts } = sends[0]!;
+      const { text, opts } = requirePresent(sends[0]);
       expect(text).toContain("\nSent: "); // now stamped (was absent — the deferred HG-5 change lands here)
       expect(text).toContain(" · gen a1b2c3d4"); // the source seat's generation rides g's render
       expect(opts?.stampISO).toBeDefined(); // threaded so the transport's delivered-latency flag works
@@ -1083,7 +1084,7 @@ describe("QueueRepository", () => {
         nudge: false,
       });
       expect(sends).toHaveLength(0);
-      const fresh = nudgingRepo.getById(item.qitemId)!;
+      const fresh = requirePresent(nudgingRepo.getById(item.qitemId));
       expect(fresh.lastNudgeAttempt).toBeNull();
       expect(fresh.lastNudgeResult).toBeNull();
     });
@@ -1098,7 +1099,7 @@ describe("QueueRepository", () => {
         destinationSession: "bob@rig",
         body: "x",
       });
-      const fresh = nudgingRepo.getById(item.qitemId)!;
+      const fresh = requirePresent(nudgingRepo.getById(item.qitemId));
       expect(fresh.lastNudgeResult).toMatch(/^failed:/);
       // Item itself created normally — nudge failures don't unwind the create.
       expect(fresh.state).toBe("pending");
@@ -1119,7 +1120,7 @@ describe("QueueRepository", () => {
         destinationSession: "bob@rig",
         body: "delivered but ack window expired",
       });
-      const fresh = nudgingRepo.getById(item.qitemId)!;
+      const fresh = requirePresent(nudgingRepo.getById(item.qitemId));
       expect(fresh.lastNudgeResult).toBe("delivered-ack-pending");
       // Discriminator: the old wording must NOT appear anywhere on
       // the freshly-read row (proves the literal was renamed end-to-end,
@@ -1149,8 +1150,8 @@ describe("QueueRepository", () => {
         toSession: "carol@rig",
       });
       expect(sends).toHaveLength(1);
-      expect(sends[0]!.session).toBe("carol@rig");
-      await vi.waitFor(() => { expect(nudgingRepo.getById(result.created.qitemId)!.lastNudgeResult).toBe("verified"); });
+      expect(requirePresent(sends[0]).session).toBe("carol@rig");
+      await vi.waitFor(() => { expect(requirePresent(nudgingRepo.getById(result.created.qitemId)).lastNudgeResult).toBe("verified"); });
     });
 
     it("attachTransport() works after construction (post-hoc wiring path)", async () => {
@@ -1254,7 +1255,7 @@ describe("QueueRepository", () => {
       db.prepare("UPDATE queue_items SET ts_updated = ? WHERE qitem_id IN (?, ?)").run("2026-01-01T00:00:00.000Z", a.qitemId, b.qitemId);
       const expected = [a, b].sort((x, y) => Buffer.compare(Buffer.from(y.qitemId), Buffer.from(x.qitemId)));
       expect(repo.whoami("bob@r", { recentLimit: 0 }).asDestination.recent.map((item) => [item.qitemId, item.body]))
-        .toEqual([[expected[0]!.qitemId, expected[0]!.body]]);
+        .toEqual([[requirePresent(expected[0]).qitemId, requirePresent(expected[0]).body]]);
       expect(repo.whoami("bob@r", { recentLimit: 999 }).asDestination.recent.map((item) => item.qitemId))
         .toEqual(expected.map((item) => item.qitemId));
     });
@@ -1388,7 +1389,7 @@ describe("queue.* event payloads carry summary (OPR.0.4.4.19 FR-1)", () => {
     });
     const ev = eventOf("queue.created");
     expect(ev).toBeDefined();
-    expect(ev!["summary"]).toBe("Approve the 0.4.4 cut");
+    expect(requirePresent(ev)["summary"]).toBe("Approve the 0.4.4 cut");
   });
 
   it("every queue.* event carries summary: null when omitted — present, never absent", async () => {
@@ -1420,8 +1421,8 @@ describe("queue.* event payloads carry summary (OPR.0.4.4.19 FR-1)", () => {
     ]) {
       const ev = eventOf(type);
       expect(ev, `${type} emitted`).toBeDefined();
-      expect("summary" in ev!, `${type} payload has summary key`).toBe(true);
-      expect(ev!["summary"], `${type} summary is null`).toBeNull();
+      expect("summary" in requirePresent(ev), `${type} payload has summary key`).toBe(true);
+      expect(requirePresent(ev)["summary"], `${type} summary is null`).toBeNull();
     }
   });
 
@@ -1434,11 +1435,11 @@ describe("queue.* event payloads carry summary (OPR.0.4.4.19 FR-1)", () => {
       nudge: false,
     });
     repo.claim({ qitemId: item.qitemId, destinationSession: "bob@rig" });
-    expect(eventOf("queue.claimed")!["summary"]).toBe("Source summary.");
+    expect(requirePresent(eventOf("queue.claimed"))["summary"]).toBe("Source summary.");
     repo.unclaim(item.qitemId, "bob@rig", "requeue");
-    expect(eventOf("queue.unclaimed")!["summary"]).toBe("Source summary.");
+    expect(requirePresent(eventOf("queue.unclaimed"))["summary"]).toBe("Source summary.");
     repo.update({ qitemId: item.qitemId, actorSession: "bob@rig", state: "in-progress" });
-    expect(eventOf("queue.updated")!["summary"]).toBe("Source summary.");
+    expect(requirePresent(eventOf("queue.updated"))["summary"]).toBe("Source summary.");
     captured.length = 0;
     await repo.handoff({
       qitemId: item.qitemId,
@@ -1447,8 +1448,8 @@ describe("queue.* event payloads carry summary (OPR.0.4.4.19 FR-1)", () => {
       summary: "New owner summary.",
       nudge: false,
     });
-    expect(eventOf("queue.handed_off")!["summary"]).toBe("Source summary.");
-    expect(eventOf("queue.created")!["summary"]).toBe("New owner summary.");
+    expect(requirePresent(eventOf("queue.handed_off"))["summary"]).toBe("Source summary.");
+    expect(requirePresent(eventOf("queue.created"))["summary"]).toBe("New owner summary.");
   });
 
   it("legacy pre-044 schema (no summary column): events still carry summary key with null", async () => {
@@ -1542,7 +1543,7 @@ describe("queue_items.evidence_ref column (OPR.0.4.4.19 FR-5 storage)", () => {
     });
     const attention = repo.listAttention();
     expect(attention).toHaveLength(1);
-    expect(attention[0]!.evidenceRef).toBe("proof/PROOF.md");
+    expect(requirePresent(attention[0]).evidenceRef).toBe("proof/PROOF.md");
   });
 
   it("legacy pre-048 schema: evidenceRef input degrades silently; reads are null", async () => {
@@ -1609,12 +1610,12 @@ describe("QueueRepository — generation stamps (Class-B)", () => {
     genBySession.set("bob@rig", "gen-retired"); repo.claim({ qitemId: item.qitemId, destinationSession: "bob@rig" });
     const read = vi.spyOn(repo["items"], "claimsOfGeneration").mockReturnValue([]);
     expect(repo.releaseClaimsByGeneration("")).toBe(0); expect(read).not.toHaveBeenCalled();
-    expect(repo.releaseClaimsByGeneration("gen-retired")).toBe(0); expect(repo.getById(item.qitemId)!.state).toBe("in-progress");
+    expect(repo.releaseClaimsByGeneration("gen-retired")).toBe(0); expect(requirePresent(repo.getById(item.qitemId)).state).toBe("in-progress");
     read.mockImplementation(() => { throw new Error("generation read failed"); });
     expect(() => repo.releaseClaimsByGeneration("gen-retired")).toThrow("generation read failed");
-    expect(repo.getById(item.qitemId)!.state).toBe("in-progress");
+    expect(requirePresent(repo.getById(item.qitemId)).state).toBe("in-progress");
     read.mockReturnValue([item.qitemId]); expect(repo.releaseClaimsByGeneration("gen-retired")).toBe(1);
-    expect(repo.getById(item.qitemId)!.state).toBe("pending");
+    expect(requirePresent(repo.getById(item.qitemId)).state).toBe("pending");
     expect(repo.transitionLog.listForQitem(item.qitemId).some(t => (t.transitionNote ?? "").includes("claimant generation retired"))).toBe(true);
   });
 
@@ -1640,7 +1641,7 @@ describe("QueueRepository — generation stamps (Class-B)", () => {
 
     const released = repo.releaseClaimsByGeneration("gen-retired");
     expect(released).toBe(1);
-    const after = repo.getById(item.qitemId)!;
+    const after = requirePresent(repo.getById(item.qitemId));
     expect(after.state).toBe("pending"); // RELEASED, not dropped — the item survives
     expect(col(item.qitemId, "claimed_by_generation_uuid")).toBeNull();
     const notes = repo.transitionLog.listForQitem(item.qitemId).map((t) => t.transitionNote ?? "");
@@ -1652,7 +1653,7 @@ describe("QueueRepository — generation stamps (Class-B)", () => {
     genBySession.set("bob@rig", "gen-live"); // the successor claims under the SAME name, a new generation
     repo.claim({ qitemId: item.qitemId, destinationSession: "bob@rig" });
     expect(repo.releaseClaimsByGeneration("gen-retired")).toBe(0);
-    expect(repo.getById(item.qitemId)!.state).toBe("in-progress"); // untouched
+    expect(requirePresent(repo.getById(item.qitemId)).state).toBe("in-progress"); // untouched
   });
 
   it("an empty generation is a no-op (never a catch-all release)", async () => {
@@ -1660,14 +1661,14 @@ describe("QueueRepository — generation stamps (Class-B)", () => {
     genBySession.set("bob@rig", "gen-1");
     repo.claim({ qitemId: item.qitemId, destinationSession: "bob@rig" });
     expect(repo.releaseClaimsByGeneration("")).toBe(0);
-    expect(repo.getById(item.qitemId)!.state).toBe("in-progress");
+    expect(requirePresent(repo.getById(item.qitemId)).state).toBe("in-progress");
   });
 
   it("a PENDING (never-claimed) item is never released — claimed_by is NULL (UNKNOWN != retired)", async () => {
     const pending = await repo.create({ sourceSession: "alice@rig", destinationSession: "bob@rig", body: "y" });
     genBySession.set("bob@rig", "gen-retired");
     expect(repo.releaseClaimsByGeneration("gen-retired")).toBe(0);
-    expect(repo.getById(pending.qitemId)!.state).toBe("pending");
+    expect(requirePresent(repo.getById(pending.qitemId)).state).toBe("pending");
   });
 });
 
@@ -1746,7 +1747,7 @@ describe("QueueRepository — S26 blocker-actuation unification (OPR.0.5.6.26)",
     repo.update({ qitemId: waiter.qitemId, actorSession: "carol@rig", state: "blocked", blockedOn: blocker.qitemId });
     const blocked = vi.spyOn(repo["items"], "blockedWaitersOf").mockReturnValue([]);
     await repo.handoff({ qitemId: blocker.qitemId, fromSession: "bob@rig", toSession: "dave@rig", nudge: false });
-    expect(blocked).toHaveBeenCalledWith(blocker.qitemId); expect(repo.getById(waiter.qitemId)!.state).toBe("blocked");
+    expect(blocked).toHaveBeenCalledWith(blocker.qitemId); expect(requirePresent(repo.getById(waiter.qitemId)).state).toBe("blocked");
 
     const blocker2 = await repo.create({ sourceSession: "alice@rig", destinationSession: "bob@rig", body: "blocker2" });
     const waiter2 = await repo.create({ sourceSession: "alice@rig", destinationSession: "carol@rig", body: "waiter2" });
@@ -1754,27 +1755,27 @@ describe("QueueRepository — S26 blocker-actuation unification (OPR.0.5.6.26)",
     blocked.mockRestore();
     const successors = vi.spyOn(repo["items"], "handoffSuccessorIdsOf").mockReturnValue([]);
     await repo.handoff({ qitemId: blocker2.qitemId, fromSession: "bob@rig", toSession: "dave@rig", nudge: false });
-    expect(successors).toHaveBeenCalledWith(blocker2.qitemId, "dave@rig"); expect(repo.getById(waiter2.qitemId)!.state).toBe("pending");
+    expect(successors).toHaveBeenCalledWith(blocker2.qitemId, "dave@rig"); expect(requirePresent(repo.getById(waiter2.qitemId)).state).toBe("pending");
 
     const blocker3 = await repo.create({ sourceSession: "alice@rig", destinationSession: "bob@rig", body: "blocker3" });
     const failed = vi.spyOn(repo["items"], "blockedWaitersOf").mockImplementation(() => { throw new Error("blocker lookup failed"); });
     await expect(repo.handoff({ qitemId: blocker3.qitemId, fromSession: "bob@rig", toSession: "dave@rig", nudge: false })).rejects.toThrow("blocker lookup failed");
-    expect(failed).toHaveBeenCalled(); expect(repo.getById(blocker3.qitemId)!.state).toBe("pending");
+    expect(failed).toHaveBeenCalled(); expect(requirePresent(repo.getById(blocker3.qitemId)).state).toBe("pending");
   });
 
   it("S26 RED 1: a result returned to the waiting owner VIA THE HANDOFF VERB auto-unparks its attached rows", async () => {
     const blocker = await repo.create({ sourceSession: "alice@rig", destinationSession: "bob@rig", body: "blocker A" });
     const parked = await repo.create({ sourceSession: "alice@rig", destinationSession: "carol@rig", body: "work B" });
     repo.update({ qitemId: parked.qitemId, actorSession: "carol@rig", state: "blocked", blockedOn: blocker.qitemId });
-    expect(repo.getById(parked.qitemId)!.state).toBe("blocked");
+    expect(requirePresent(repo.getById(parked.qitemId)).state).toBe("blocked");
 
     // Close the blocker through the handoff verb (terminal state 'handed-off', clear successor).
     await repo.handoff({ qitemId: blocker.qitemId, fromSession: "bob@rig", toSession: "carol@rig", nudge: false });
-    expect(repo.getById(blocker.qitemId)!.state).toBe("handed-off");
+    expect(requirePresent(repo.getById(blocker.qitemId)).state).toBe("handed-off");
 
     // PINNED RED REASON (specimen-1 shape): at base the parked row stays blocked — the
     // handoff family never consults propagate-completion.
-    const after = repo.getById(parked.qitemId)!;
+    const after = requirePresent(repo.getById(parked.qitemId));
     expect(after.state, "a row blocked on a handed-off blocker must auto-unpark").toBe("pending");
     expect(after.blockedOn, "auto-unpark clears the resolved blocker").toBeNull();
 
@@ -1809,14 +1810,14 @@ describe("QueueRepository — S26 blocker-actuation unification (OPR.0.5.6.26)",
     const blocker = await repo.create({ sourceSession: "alice@rig", destinationSession: "bob@rig", body: "blocker A2" });
     const parked = await repo.create({ sourceSession: "alice@rig", destinationSession: "carol@rig", body: "work B2" });
     repo.update({ qitemId: parked.qitemId, actorSession: "carol@rig", state: "blocked", blockedOn: blocker.qitemId });
-    expect(repo.getById(parked.qitemId)!.state).toBe("blocked");
+    expect(requirePresent(repo.getById(parked.qitemId)).state).toBe("blocked");
 
     // Close the blocker through handoff-and-complete (terminal state 'done', same bypass family).
     await repo.handoffAndComplete({ qitemId: blocker.qitemId, fromSession: "bob@rig", toSession: "dave@rig", nudge: false });
-    expect(repo.getById(blocker.qitemId)!.state).toBe("done");
+    expect(requirePresent(repo.getById(blocker.qitemId)).state).toBe("done");
 
     // PINNED RED REASON (the derived prediction): at base the parked row stays blocked.
-    const after = repo.getById(parked.qitemId)!;
+    const after = requirePresent(repo.getById(parked.qitemId));
     expect(after.state, "a row blocked on a done-via-handoff-and-complete blocker must auto-unpark").toBe("pending");
     expect(after.blockedOn, "auto-unpark clears the resolved blocker").toBeNull();
 
@@ -1848,7 +1849,7 @@ describe("QueueRepository — S26 blocker-actuation unification (OPR.0.5.6.26)",
     const blocker = await repo.create({ sourceSession: "alice@rig", destinationSession: "bob@rig", body: "blocker A3" });
     const parked = await repo.create({ sourceSession: "alice@rig", destinationSession: "carol@rig", body: "work B3" });
     repo.update({ qitemId: parked.qitemId, actorSession: "carol@rig", state: "blocked", blockedOn: blocker.qitemId });
-    expect(repo.getById(parked.qitemId)!.state).toBe("blocked");
+    expect(requirePresent(repo.getById(parked.qitemId)).state).toBe("blocked");
 
     // Close the blocker through the cross-host terminal close (terminal state
     // 'handed-off'; host-qualified successor key rides closure_target per BR-1).
@@ -1860,11 +1861,11 @@ describe("QueueRepository — S26 blocker-actuation unification (OPR.0.5.6.26)",
       terminalState: "handed-off",
     });
     expect(first.absorbed).toBe(false);
-    expect(repo.getById(blocker.qitemId)!.state).toBe("handed-off");
+    expect(requirePresent(repo.getById(blocker.qitemId)).state).toBe("handed-off");
 
     // PINNED RED REASON (the B-1 class): at base the parked row stays blocked —
     // this path never consults propagate-completion.
-    const after = repo.getById(parked.qitemId)!;
+    const after = requirePresent(repo.getById(parked.qitemId));
     expect(after.state, "a row blocked on a cross-host-closed blocker must auto-unpark").toBe("pending");
     expect(after.blockedOn, "auto-unpark clears the resolved blocker").toBeNull();
 
@@ -1900,7 +1901,7 @@ describe("QueueRepository — S26 blocker-actuation unification (OPR.0.5.6.26)",
     });
     expect(redrive.absorbed, "the repeat is absorbed, never re-closed").toBe(true);
     expect(unparkNotes().length, "an absorbed redrive never double-actuates").toBe(1);
-    expect(repo.getById(parked.qitemId)!.state, "the unparked row is untouched by the redrive").toBe("pending");
+    expect(requirePresent(repo.getById(parked.qitemId)).state, "the unparked row is untouched by the redrive").toBe("pending");
   });
 
   it("recordClosureOverdue with minimal schema (no transitions table) dedups one event per claim across timestamp formats and exact json_extract match", () => {

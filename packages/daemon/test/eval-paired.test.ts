@@ -1,3 +1,4 @@
+import { requirePresent } from "./helpers/require-present.js";
 /**
  * workspaces-q0ygw.1.7.3 (U7c): Contract tests for paired EDG cost evaluation:
  *   1. Declarative schema validation (`kind: "paired"`).
@@ -107,7 +108,7 @@ describe("workspaces-q0ygw.1.7.3 (U7c): paired eval case schema validation", () 
     expect(notObj.ok).toBe(false);
     if (!notObj.ok) {
       expect(notObj.errors).toHaveLength(1);
-      expect(notObj.errors[0]!.code).toBe("PAIRED_NOT_OBJECT");
+      expect(requirePresent(notObj.errors[0]).code).toBe("PAIRED_NOT_OBJECT");
     }
 
     const bad = validatePairedEvalCase({
@@ -176,7 +177,7 @@ describe("workspaces-q0ygw.1.7.3 (U7c): paired eval case schema validation", () 
       const loaded = loadPairedEvalCasesFromDir(dir);
       expect(loaded.errors).toEqual([]);
       expect(loaded.cases).toHaveLength(1);
-      expect(loaded.cases[0]!.id).toBe("yaml-case-1");
+      expect(requirePresent(loaded.cases[0]).id).toBe("yaml-case-1");
 
       // F003: duplicate case id across files is rejected loudly.
       writeFileSync(
@@ -253,7 +254,7 @@ describe("workspaces-q0ygw.1.7.3 (U7c): pure domain paired runner, budget guard,
       "3:edg_on:true",
     ]);
     expect(report.cells).toHaveLength(1);
-    const cell = report.cells[0]!;
+    const cell = requirePresent(report.cells[0]);
     expect(cell.verdict).toBe("promote_candidate");
     expect(cell.regret).toBe(0);
     expect(cell.regretOk).toBe(true);
@@ -301,7 +302,7 @@ describe("workspaces-q0ygw.1.7.3 (U7c): pure domain paired runner, budget guard,
       pinnedModels: { "claude-code": "claude-opus-5-5" },
     });
 
-    const cell = report.cells[0]!;
+    const cell = requirePresent(report.cells[0]);
     expect(cell.verdict).toBe("regret_failed");
     expect(cell.regret).toBeCloseTo(0.5);
     expect(cell.regretOk).toBe(false);
@@ -310,7 +311,7 @@ describe("workspaces-q0ygw.1.7.3 (U7c): pure domain paired runner, budget guard,
     expect(cell.cacheWriteTokens.includedPairs).toBe(1);
     expect(cell.cacheWriteTokens.excludedPairs).toBe(1);
     expect(cell.cacheWriteTokens.medianPairedDiff).toBe(-1_000);
-    expect(report.budgets[0]!.unmeasuredColumnsEncountered).toBe(1);
+    expect(requirePresent(report.budgets[0]).unmeasuredColumnsEncountered).toBe(1);
   });
 
   it("refuses before spending a single token when projected total exceeds ceiling, and stops in-flight when measured tokens hit ceiling", async () => {
@@ -374,10 +375,10 @@ describe("workspaces-q0ygw.1.7.3 (U7c): pure domain paired runner, budget guard,
     });
     expect(driverCalls).toBe(2); // exactly 1 pair (2 arms)
     expect(partial.pairs).toHaveLength(1);
-    expect(partial.budgets[0]!.stoppedByBudget).toBe(true);
-    expect(partial.budgets[0]!.completedPairs).toBe(1);
-    expect(partial.budgets[0]!.plannedPairs).toBe(3);
-    expect(partial.budgets[0]!.measuredPhysicalTokens).toBe(50_000);
+    expect(requirePresent(partial.budgets[0]).stoppedByBudget).toBe(true);
+    expect(requirePresent(partial.budgets[0]).completedPairs).toBe(1);
+    expect(requirePresent(partial.budgets[0]).plannedPairs).toBe(3);
+    expect(requirePresent(partial.budgets[0]).measuredPhysicalTokens).toBe(50_000);
     expect(partial.warnings.some((w) => w.startsWith("budget_ceiling_reached:claude-code"))).toBe(true);
 
     // 2b. Zero ceiling stops BEFORE executing even the first arm.
@@ -390,7 +391,7 @@ describe("workspaces-q0ygw.1.7.3 (U7c): pure domain paired runner, budget guard,
       budget: { ceilingTokensByRuntime: { "claude-code": 0 } },
     });
     expect(driverCalls).toBe(0);
-    expect(zeroCeiling.budgets[0]!.stoppedByBudget).toBe(true);
+    expect(requirePresent(zeroCeiling.budgets[0]).stoppedByBudget).toBe(true);
     expect(zeroCeiling.pairs).toHaveLength(0);
 
     // 3. Missing pinned model refuses loudly before running.
@@ -428,7 +429,7 @@ describe("workspaces-q0ygw.1.7.3 (U7c): pure domain paired runner, budget guard,
       }),
       pinnedModels: { "claude-code": "claude-opus-5-5" },
     });
-    expect(mixedReport.cells[0]!.verdict).toBe("mixed_tradeoff");
+    expect(requirePresent(mixedReport.cells[0]).verdict).toBe("mixed_tradeoff");
 
     // F001b: proven capability regret (passOff=1/1, passOn=0/1) with an unmeasured column MUST still be regret_failed.
     const regretUnmeasured = await runPairedEvals({
@@ -443,7 +444,7 @@ describe("workspaces-q0ygw.1.7.3 (U7c): pure domain paired runner, budget guard,
       }),
       pinnedModels: { "claude-code": "claude-opus-5-5" },
     });
-    expect(regretUnmeasured.cells[0]!.verdict).toBe("regret_failed");
+    expect(requirePresent(regretUnmeasured.cells[0]).verdict).toBe("regret_failed");
 
     // F002: mismatched model marks arm errored (cannot promote) while still charging physical tokens to budget.
     const mismatchReport = await runPairedEvals({
@@ -458,15 +459,15 @@ describe("workspaces-q0ygw.1.7.3 (U7c): pure domain paired runner, budget guard,
       }),
       pinnedModels: { "claude-code": "claude-opus-5-5" },
     });
-    expect(mismatchReport.pairs[0]!.edgOn.error).toContain("model_pin_mismatch");
-    expect(mismatchReport.cells[0]!.validPairs).toBe(0);
-    expect(mismatchReport.cells[0]!.erroredPairs).toBe(1);
-    expect(mismatchReport.cells[0]!.regret).toBeNull();
-    expect(mismatchReport.cells[0]!.regretOk).toBe(false);
-    expect(mismatchReport.cells[0]!.verdict).toBe("insufficient_data");
-    expect(mismatchReport.cells[0]!.uncachedInputTokens.includedPairs).toBe(0);
-    expect(mismatchReport.cells[0]!.uncachedInputTokens.excludedPairs).toBe(1);
-    expect(mismatchReport.budgets[0]!.measuredPhysicalTokens).toBe(13_450);
+    expect(requirePresent(mismatchReport.pairs[0]).edgOn.error).toContain("model_pin_mismatch");
+    expect(requirePresent(mismatchReport.cells[0]).validPairs).toBe(0);
+    expect(requirePresent(mismatchReport.cells[0]).erroredPairs).toBe(1);
+    expect(requirePresent(mismatchReport.cells[0]).regret).toBeNull();
+    expect(requirePresent(mismatchReport.cells[0]).regretOk).toBe(false);
+    expect(requirePresent(mismatchReport.cells[0]).verdict).toBe("insufficient_data");
+    expect(requirePresent(mismatchReport.cells[0]).uncachedInputTokens.includedPairs).toBe(0);
+    expect(requirePresent(mismatchReport.cells[0]).uncachedInputTokens.excludedPairs).toBe(1);
+    expect(requirePresent(mismatchReport.budgets[0]).measuredPhysicalTokens).toBe(13_450);
 
     // r2 F001: errored edg_off in a 2-rep cell MUST NOT mask genuine edg_on regret on the valid pair.
     const c2 = samplePairedCase({ repetitions: 2 });
@@ -486,10 +487,10 @@ describe("workspaces-q0ygw.1.7.3 (U7c): pure domain paired runner, budget guard,
       }),
       pinnedModels: { "claude-code": "claude-opus-5-5" },
     });
-    expect(edgOffErrorBiased.cells[0]!.validPairs).toBe(1);
-    expect(edgOffErrorBiased.cells[0]!.erroredPairs).toBe(1);
-    expect(edgOffErrorBiased.cells[0]!.regret).toBe(1);
-    expect(edgOffErrorBiased.cells[0]!.verdict).toBe("regret_failed");
+    expect(requirePresent(edgOffErrorBiased.cells[0]).validPairs).toBe(1);
+    expect(requirePresent(edgOffErrorBiased.cells[0]).erroredPairs).toBe(1);
+    expect(requirePresent(edgOffErrorBiased.cells[0]).regret).toBe(1);
+    expect(requirePresent(edgOffErrorBiased.cells[0]).verdict).toBe("regret_failed");
 
     // r2 F002: runPairedEvals uses canonical trimmed id/name/taskKind from validatePairedEvalCase.
     const trimmedDriver = new FakePairedArmDriver({
@@ -505,11 +506,11 @@ describe("workspaces-q0ygw.1.7.3 (U7c): pure domain paired runner, budget guard,
       }),
       pinnedModels: { "claude-code": "claude-opus-5-5" },
     });
-    expect(trimmedDriver.executedOrder[0]!.caseId).toBe("trimmed-id");
-    expect(trimmedReport.pairs[0]!.caseId).toBe("trimmed-id");
-    expect(trimmedReport.cells[0]!.caseId).toBe("trimmed-id");
-    expect(trimmedReport.cells[0]!.caseName).toBe("Trimmed Name");
-    expect(trimmedReport.cells[0]!.taskKind).toBe("green_chain");
+    expect(requirePresent(trimmedDriver.executedOrder[0]).caseId).toBe("trimmed-id");
+    expect(requirePresent(trimmedReport.pairs[0]).caseId).toBe("trimmed-id");
+    expect(requirePresent(trimmedReport.cells[0]).caseId).toBe("trimmed-id");
+    expect(requirePresent(trimmedReport.cells[0]).caseName).toBe("Trimmed Name");
+    expect(requirePresent(trimmedReport.cells[0]).taskKind).toBe("green_chain");
 
     // F003: duplicate case id refused loudly by runPairedEvals; invalid repetition/arms refused by armOrderForRepetition.
     await expect(
@@ -545,8 +546,8 @@ describe("workspaces-q0ygw.1.7.3 (U7c): pure domain paired runner, budget guard,
       budget: { ceilingTokensByRuntime: { "claude-code": 1_000_000 } },
     });
     expect(throwingCalls).toBe(1); // halted immediately after arm 1 returned all-unmeasured
-    expect(halted.budgets[0]!.unmeasuredColumnsEncountered).toBe(4);
-    expect(halted.budgets[0]!.stoppedByBudget).toBe(true);
+    expect(requirePresent(halted.budgets[0]).unmeasuredColumnsEncountered).toBe(4);
+    expect(requirePresent(halted.budgets[0]).stoppedByBudget).toBe(true);
     expect(halted.warnings.some((w) => w.startsWith("budget_unmeasured_halt:claude-code"))).toBe(true);
   });
 
@@ -583,11 +584,11 @@ describe("workspaces-q0ygw.1.7.3 (U7c): pure domain paired runner, budget guard,
       ledger: throwLedger,
       pinnedModels: { "claude-code": "claude-opus-5-5" },
     });
-    expect(throwReport.pairs[0]!.edgOn.error).toContain("ledger_error");
-    expect(throwReport.cells[0]!.validPairs).toBe(0);
-    expect(throwReport.cells[0]!.erroredPairs).toBe(1);
-    expect(throwReport.cells[0]!.passOn).toBe(0);
-    expect(throwReport.cells[0]!.verdict).toBe("insufficient_data");
+    expect(requirePresent(throwReport.pairs[0]).edgOn.error).toContain("ledger_error");
+    expect(requirePresent(throwReport.cells[0]).validPairs).toBe(0);
+    expect(requirePresent(throwReport.cells[0]).erroredPairs).toBe(1);
+    expect(requirePresent(throwReport.cells[0]).passOn).toBe(0);
+    expect(requirePresent(throwReport.cells[0]).verdict).toBe("insufficient_data");
 
     // F1b: empty transcript (turns === 0, model === null) -> model_pin_unverified, validPairs === 0.
     const zeroTurnNullReport = await runPairedEvals({
@@ -599,10 +600,10 @@ describe("workspaces-q0ygw.1.7.3 (U7c): pure domain paired runner, budget guard,
       }),
       pinnedModels: { "claude-code": "claude-opus-5-5" },
     });
-    expect(zeroTurnNullReport.pairs[0]!.edgOn.error).toContain("model_pin_unverified");
-    expect(zeroTurnNullReport.cells[0]!.validPairs).toBe(0);
-    expect(zeroTurnNullReport.cells[0]!.erroredPairs).toBe(1);
-    expect(zeroTurnNullReport.cells[0]!.passOn).toBe(0);
+    expect(requirePresent(zeroTurnNullReport.pairs[0]).edgOn.error).toContain("model_pin_unverified");
+    expect(requirePresent(zeroTurnNullReport.cells[0]).validPairs).toBe(0);
+    expect(requirePresent(zeroTurnNullReport.cells[0]).erroredPairs).toBe(1);
+    expect(requirePresent(zeroTurnNullReport.cells[0]).passOn).toBe(0);
 
     // F1c: non-empty transcript with missing model (turns > 0, model === null) -> model_pin_unverified, validPairs === 0.
     const nonzeroTurnNullReport = await runPairedEvals({
@@ -614,10 +615,10 @@ describe("workspaces-q0ygw.1.7.3 (U7c): pure domain paired runner, budget guard,
       }),
       pinnedModels: { "claude-code": "claude-opus-5-5" },
     });
-    expect(nonzeroTurnNullReport.pairs[0]!.edgOn.error).toContain("model_pin_unverified");
-    expect(nonzeroTurnNullReport.cells[0]!.validPairs).toBe(0);
-    expect(nonzeroTurnNullReport.cells[0]!.erroredPairs).toBe(1);
-    expect(nonzeroTurnNullReport.cells[0]!.passOn).toBe(0);
+    expect(requirePresent(nonzeroTurnNullReport.pairs[0]).edgOn.error).toContain("model_pin_unverified");
+    expect(requirePresent(nonzeroTurnNullReport.cells[0]).validPairs).toBe(0);
+    expect(requirePresent(nonzeroTurnNullReport.cells[0]).erroredPairs).toBe(1);
+    expect(requirePresent(nonzeroTurnNullReport.cells[0]).passOn).toBe(0);
   });
 
   it("verify-qa F2 pins: halts BETWEEN arm 1 and arm 2 on ceiling overrun and on arm-1 all-unmeasured", async () => {
@@ -651,9 +652,9 @@ describe("workspaces-q0ygw.1.7.3 (U7c): pure domain paired runner, budget guard,
       budget: { ceilingTokensByRuntime: { "claude-code": 25_000 } },
     });
     expect(ceilingCalls).toBe(1);
-    expect(ceilingReport.budgets[0]!.measuredPhysicalTokens).toBe(30_000);
-    expect(ceilingReport.budgets[0]!.stoppedByBudget).toBe(true);
-    expect(ceilingReport.budgets[0]!.completedPairs).toBe(0);
+    expect(requirePresent(ceilingReport.budgets[0]).measuredPhysicalTokens).toBe(30_000);
+    expect(requirePresent(ceilingReport.budgets[0]).stoppedByBudget).toBe(true);
+    expect(requirePresent(ceilingReport.budgets[0]).completedPairs).toBe(0);
     expect(ceilingReport.warnings.some((w) => w.startsWith("budget_ceiling_reached:claude-code"))).toBe(true);
 
     // F2b: arm 1 returns all-unmeasured under a bounded ceiling -> arm 2 (500,000 tokens) MUST NOT run.
@@ -683,9 +684,9 @@ describe("workspaces-q0ygw.1.7.3 (U7c): pure domain paired runner, budget guard,
       budget: { ceilingTokensByRuntime: { "claude-code": 60_000_000 } },
     });
     expect(unmeasuredCalls).toBe(1);
-    expect(unmeasuredReport.budgets[0]!.measuredPhysicalTokens).toBe(0);
-    expect(unmeasuredReport.budgets[0]!.stoppedByBudget).toBe(true);
-    expect(unmeasuredReport.budgets[0]!.completedPairs).toBe(0);
+    expect(requirePresent(unmeasuredReport.budgets[0]).measuredPhysicalTokens).toBe(0);
+    expect(requirePresent(unmeasuredReport.budgets[0]).stoppedByBudget).toBe(true);
+    expect(requirePresent(unmeasuredReport.budgets[0]).completedPairs).toBe(0);
     expect(unmeasuredReport.warnings.some((w) => w.startsWith("budget_unmeasured_halt:claude-code"))).toBe(true);
 
     // workspaces-90d91 (U7h): ANY errored arm with 0 turns and 0 tokens (never ran) is converted to unmeasured
@@ -726,8 +727,8 @@ describe("workspaces-q0ygw.1.7.3 (U7c): pure domain paired runner, budget guard,
       budget: { ceilingTokensByRuntime: { "claude-code": 60_000_000 } },
     });
     expect(neverRanCalls).toBe(1);
-    expect(neverRanReport.budgets[0]!.stoppedByBudget).toBe(true);
-    expect(neverRanReport.budgets[0]!.unmeasuredColumnsEncountered).toBe(4);
+    expect(requirePresent(neverRanReport.budgets[0]).stoppedByBudget).toBe(true);
+    expect(requirePresent(neverRanReport.budgets[0]).unmeasuredColumnsEncountered).toBe(4);
     expect(neverRanReport.warnings.some((w) => w.includes("arm_never_ran_unmeasured"))).toBe(true);
     expect(neverRanReport.warnings).toContain("budget_unmeasured_halt:claude-code:ceiling=60000000");
 
@@ -766,8 +767,8 @@ describe("workspaces-q0ygw.1.7.3 (U7c): pure domain paired runner, budget guard,
       pinnedModels: { "claude-code": "claude-opus-5-5" },
       budget: { ceilingTokensByRuntime: { "claude-code": 60_000_000 } },
     });
-    expect(partialBilledReport.budgets[0]!.measuredPhysicalTokens).toBe(3_000);
-    expect(partialBilledReport.budgets[0]!.stoppedByBudget).toBe(false);
+    expect(requirePresent(partialBilledReport.budgets[0]).measuredPhysicalTokens).toBe(3_000);
+    expect(requirePresent(partialBilledReport.budgets[0]).stoppedByBudget).toBe(false);
     expect(partialBilledReport.warnings.some((w) => w.includes("arm_never_ran_unmeasured"))).toBe(false);
   });
 });
@@ -1091,20 +1092,20 @@ describe("workspaces-q0ygw.1.7.3 (U7c): end-to-end run-evals.mjs --paired --prov
     expect(report.pairs).toHaveLength(6); // 3 runtimes x 2 repetitions
     expect(report.cells).toHaveLength(3);
 
-    const ccCell = report.cells.find((c) => c.runtime === "claude-code")!;
+    const ccCell = requirePresent(report.cells.find((c) => c.runtime === "claude-code"));
     expect(ccCell.verdict).toBe("promote_candidate");
     expect(ccCell.uncachedInputTokens.medianOff).toBe(8);
     expect(ccCell.uncachedInputTokens.medianOn).toBe(4);
     expect(ccCell.turns.medianOff).toBe(3);
     expect(ccCell.turns.medianOn).toBe(1);
 
-    const cxCell = report.cells.find((c) => c.runtime === "codex")!;
+    const cxCell = requirePresent(report.cells.find((c) => c.runtime === "codex"));
     expect(cxCell.uncachedInputTokens.medianOff).toBe(9_304);
     expect(cxCell.uncachedInputTokens.medianOn).toBe(144);
     expect(cxCell.turns.medianOff).toBe(5);
     expect(cxCell.turns.medianOn).toBe(1);
 
-    const piCell = report.cells.find((c) => c.runtime === "pi")!;
+    const piCell = requirePresent(report.cells.find((c) => c.runtime === "pi"));
     expect(piCell.uncachedInputTokens.medianOff).toBe(6_853);
     expect(piCell.uncachedInputTokens.medianOn).toBe(417);
     expect(piCell.turns.medianOff).toBe(3);
@@ -1356,7 +1357,7 @@ describe("workspaces-crixw (U7g): --runtimes filter, NOT RUN reporting, and exit
       expect(report.pairs).toHaveLength(4); // 2 active runtimes x 2 reps; zero codex pairs
       expect(report.pairs.some((p) => p.runtime === "codex")).toBe(false);
 
-      const codexCell = report.cells.find((c) => c.runtime === "codex")!;
+      const codexCell = requirePresent(report.cells.find((c) => c.runtime === "codex"));
       expect(codexCell.excluded).toBe(true);
       expect(codexCell.verdict).toBe("not_run");
       expect(codexCell.totalPairs).toBe(0);
@@ -1373,21 +1374,21 @@ describe("workspaces-crixw (U7g): --runtimes filter, NOT RUN reporting, and exit
       expect(codexCell.cacheReadTokens.medianOff).toBeNull();
       expect(codexCell.cacheWriteTokens.medianOff).toBeNull();
 
-      const codexBudget = report.budgets.find((b) => b.runtime === "codex")!;
+      const codexBudget = requirePresent(report.budgets.find((b) => b.runtime === "codex"));
       expect(codexBudget.excluded).toBe(true);
       expect(codexBudget.measuredPhysicalTokens).toBeNull();
       expect(codexBudget.plannedPairs).toBe(0);
       expect(codexBudget.completedPairs).toBe(0);
       expect(codexBudget.stoppedByBudget).toBe(false);
 
-      const ccCell = report.cells.find((c) => c.runtime === "claude-code")!;
+      const ccCell = requirePresent(report.cells.find((c) => c.runtime === "claude-code"));
       expect(ccCell.excluded).toBe(false);
       expect(ccCell.verdict).toBe("promote_candidate");
-      const piCell = report.cells.find((c) => c.runtime === "pi")!;
+      const piCell = requirePresent(report.cells.find((c) => c.runtime === "pi"));
       expect(piCell.excluded).toBe(false);
       expect(piCell.verdict).toBe("promote_candidate");
-      expect(report.budgets.find((b) => b.runtime === "claude-code")!.excluded).toBe(false);
-      expect(report.budgets.find((b) => b.runtime === "pi")!.excluded).toBe(false);
+      expect(requirePresent(report.budgets.find((b) => b.runtime === "claude-code")).excluded).toBe(false);
+      expect(requirePresent(report.budgets.find((b) => b.runtime === "pi")).excluded).toBe(false);
 
       const md = readFileSync(outMd, "utf8");
       expect(md).toContain("Excluded Runtimes");
@@ -1400,7 +1401,7 @@ describe("workspaces-crixw (U7g): --runtimes filter, NOT RUN reporting, and exit
         cliDefaults,
       );
       expect(eqFiltered.exitCode, eqFiltered.message).toBe(0);
-      expect(eqFiltered.report!.excludedRuntimes).toEqual(["codex"]);
+      expect(requirePresent(eqFiltered.report).excludedRuntimes).toEqual(["codex"]);
 
       // 3. Refusals with exit 2 for unknown, empty, trailing-comma, missing-value, and duplicate --runtimes flags.
       const refusalCases: readonly (readonly string[])[] = [
