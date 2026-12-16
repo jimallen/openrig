@@ -107,7 +107,8 @@ function rollupClaude(input: HostUsageRollupInput): HostUsageRow | null {
   if (lane.length === 0) return null; // no claude deployment presence → no row
 
   const meterRows = lane.filter(
-    (s) => s.sourceClass === "provider_statusline" && typeof s.usedPercent === "number",
+    (s): s is ProviderSignal & { usedPercent: number } =>
+      s.sourceClass === "provider_statusline" && typeof s.usedPercent === "number",
   );
 
   const windows: HostUsageWindowFact[] = meterRows.map((s) => ({
@@ -172,9 +173,9 @@ function rollupClaude(input: HostUsageRollupInput): HostUsageRow | null {
     };
   }
 
-  const maxUsed = Math.max(...meterRows.map((s) => s.usedPercent!));
+  const maxUsed = Math.max(...meterRows.map((s) => s.usedPercent));
   if (maxUsed >= 100) {
-    const exhausted = meterRows.filter((s) => s.usedPercent! >= 100);
+    const exhausted = meterRows.filter((s) => s.usedPercent >= 100);
     // Every exhausted window must reset before the provider limit can lift.
     // Preserve source timestamps, compare instants (not lexical offsets), and
     // omit a lift time when any blocking window has no usable reset evidence.

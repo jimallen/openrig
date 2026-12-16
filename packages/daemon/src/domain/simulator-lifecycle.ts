@@ -400,13 +400,15 @@ export class SimulatorLifecycle {
     let seat: NodeRow | RemovedSeat;
     if (trigger.kind === "removal") {
       const removedOwners = trigger.removed.filter((s) => nameIsForSeat(device.name, s.logicalId));
-      if (removedOwners.length === 0) return { skip: "unattributed" };
+      const [removedOwner] = removedOwners;
+      if (removedOwner === undefined) return { skip: "unattributed" };
       if (owners.length > 0) return { skip: "ambiguous" };
-      seat = removedOwners[0]!;
+      seat = removedOwner;
     } else {
-      if (owners.length === 0) return { skip: "unattributed" };
+      const [owner] = owners;
+      if (owner === undefined) return { skip: "unattributed" };
       if (owners.length > 1) return { skip: "ambiguous" };
-      seat = owners[0]!;
+      seat = owner;
     }
     // From here the device IS attributed to `seat`; the skip says why it is still left alone.
     if (!device.isAvailable) return { skip: "unavailable", seat };

@@ -19,19 +19,27 @@ function composerRegion(pane: string | null, runtime: string | null = null) {
   const promptClass = composerPromptClassForRuntime(runtime);
   const lines = (pane ?? "").split("\n");
   const inputAt = findComposerInputLineIndex(lines, promptClass);
+  const inputLine = inputAt >= 0 ? lines[inputAt] : undefined;
   let end = -1;
   if (inputAt >= 0) {
+    if (inputLine === undefined) {
+      throw new Error(`composer input index ${String(inputAt)} out of bounds for ${String(lines.length)} lines`);
+    }
     // Prompt text can itself contain rules (the startup challenge does).
     for (let i = lines.length - 1; i > inputAt; i--) {
-      if (/^[─═-]{10,}$/.test(lines[i]!.trim())
+      const line = lines[i];
+      if (line === undefined) {
+        throw new Error(`composer line index ${String(i)} out of bounds for ${String(lines.length)} lines`);
+      }
+      if (/^[─═-]{10,}$/.test(line.trim())
         && isComposerFooter((lines.slice(i + 1).find((next) => next.trim()) ?? "").trim())) {
         end = i;
         break;
       }
     }
   }
-  const body = inputAt < 0 || end < 0 || composerPromptIsAmbiguous(lines, inputAt, promptClass)
-    || composerSelectionPrefixPattern(promptClass).test(lines[inputAt]!.trimStart())
+  const body = inputLine === undefined || end < 0 || composerPromptIsAmbiguous(lines, inputAt, promptClass)
+    || composerSelectionPrefixPattern(promptClass).test(inputLine.trimStart())
     ? null : normalize(lines.slice(inputAt, end).join("\n").trimStart().slice(1));
   return { body, markerLine: inputAt < 0 ? null : inputAt + 1,
     closingRuleLine: end < 0 ? null : end + 1, capturedLines: pane === null ? 0 : lines.length };

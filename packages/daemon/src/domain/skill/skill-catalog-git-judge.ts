@@ -51,8 +51,9 @@ function unprotectedTreeProblem(top: string, what: string, io: PathJudgeIo, tree
   const uid = io.uid();
   if (uid === undefined) return null;
   const pending = [top];
-  while (pending.length > 0) {
-    const p = pending.pop()!;
+  for (;;) {
+    const p = pending.pop();
+    if (p === undefined) break;
     let st: ReturnType<PathJudgeIo["lstat"]>;
     try { st = io.lstat(p); } catch { return `${what} ${top}: ${p} cannot be inspected`; }
     if (st.isSymbolicLink()) return `${what} ${top} is not protected: ${p} is a link, which git would follow out of the folder judged`;
@@ -97,8 +98,10 @@ export function catalogGitProblemWith(
     [dirs.commonDir, "the managed skill catalog's git common directory", nodePath.join(dirs.commonDir, "objects"), false],
   ];
   const judged: Set<string> = new Set();
-  while (queue.length > 0) {
-    const [dir, what, objects, written] = queue.shift()!;
+  for (;;) {
+    const entry = queue.shift();
+    if (entry === undefined) break;
+    const [dir, what, objects, written] = entry;
     let real: string;
     try { real = io.realpath(dir); } catch { return `${what} ${dir} cannot be resolved`; }
     const exempt = openrigHome !== undefined && insideRealHome(real, openrigHome, io);

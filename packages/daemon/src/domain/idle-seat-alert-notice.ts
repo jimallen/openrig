@@ -110,7 +110,14 @@ export class IdleSeatAlertNotifier {
   private ports(inventory: readonly NodeInventoryEntry[]): IdleSeatPorts {
     const entries: Map<string, NodeInventoryEntry> = new Map();
     let table: Promise<NativeProcessRow[]> | null = null;
-    const entry = (seat: IdleSeat): NodeInventoryEntry => entries.get(seat.sessionName)!;
+    const entryBySession = (sessionName: string): NodeInventoryEntry => {
+      const found = entries.get(sessionName);
+      if (!found) {
+        throw new Error(`[idle-seat-alert] inventory entry missing for session "${sessionName}"`);
+      }
+      return found;
+    };
+    const entry = (seat: IdleSeat): NodeInventoryEntry => entryBySession(seat.sessionName);
     return {
       listSeats: () => {
         const seats: IdleSeat[] = [];
@@ -141,7 +148,7 @@ export class IdleSeatAlertNotifier {
         }
       },
       orchestratorOf: (sessionName) => {
-        const cos = rigChiefOfStaff(this.deps.topology, entries.get(sessionName)!.rigId);
+        const cos = rigChiefOfStaff(this.deps.topology, entryBySession(sessionName).rigId);
         if (!cos.ok) { this.once(`no-cos|${sessionName}`, `[idle-seat-alert] no notice for ${sessionName} yet: no Chief of Staff (${cos.reason})`); return null; }
         if (cos.session === sessionName) { this.once(`is-cos|${sessionName}`, `[idle-seat-alert] no notice for ${sessionName}: it is the Chief of Staff`); return null; }
         return cos.session;

@@ -57,10 +57,12 @@ export class ProcessTableScanGate {
 
   private startWhatMay(): void {
     for (let i = 0; i < this.order.length && this.running.size < this.maxConcurrentScans;) {
-      const kind = this.order[i]!;
+      const kind = this.order[i];
+      if (kind === undefined) throw new Error("ProcessTableScanGate: missing queued scan kind");
       if (this.running.has(kind)) { i++; continue; }
       this.order.splice(i, 1);
-      const pending = this.next.get(kind)!;
+      const pending = this.next.get(kind);
+      if (!pending) throw new Error(`ProcessTableScanGate: missing pending scan for kind "${kind}"`);
       this.next.delete(kind);
       this.running.add(kind);
       let started: Promise<string>;

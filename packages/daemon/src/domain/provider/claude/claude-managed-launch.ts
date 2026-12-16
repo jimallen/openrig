@@ -68,17 +68,17 @@ export class ClaudeManagedLaunch {
     this.probe = probe;
   }
 
-  private target(nodeId: NodeId): ClaudeLaunchTargetSnapshot {
+  private target(nodeId: NodeId): ClaudeLaunchTargetSnapshot & { cwd: string } {
     const row = this.store.target(nodeId);
     if (!row || row.runtime !== "claude-code" || !row.cwd || !path.isAbsolute(row.cwd)) {
       throw new Error("Claude managed launch context is unresolved: an absolute seat cwd and Claude node are required.");
     }
-    return row;
+    return { ...row, cwd: row.cwd };
   }
 
   /** Bootstrap shares prepare's stored-node cwd when the binding omits it. */
   boundCwd(nodeId: NodeId): string {
-    return this.target(nodeId).cwd!;
+    return this.target(nodeId).cwd;
   }
 
   /** The seat's own Claude config home, or null when it runs on the daemon's own selection (or the node is unknown). */
@@ -135,7 +135,7 @@ export class ClaudeManagedLaunch {
   }> {
     const target = Object.freeze({ ...request });
     const before = this.target(target.nodeId);
-    const cwd = before.cwd!;
+    const cwd = before.cwd;
     if (target.session !== undefined && (!before.pane || !before.generation)) {
       throw new Error("Claude managed launch context is unresolved: a bound pane and current occupant are required.");
     }
