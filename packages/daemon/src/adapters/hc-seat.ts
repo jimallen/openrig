@@ -50,7 +50,11 @@ export function seatEnvironment(seat: Readonly<Record<string, string>> = {}, dae
   const inherited = withoutParentSessionEnv(daemon).env;
   const env: Record<string, string> = {};
   for (const [key, value] of Object.entries(inherited)) {
-    if (value !== undefined && !key.startsWith("HC_") && !HOST_ENV_KEYS.includes(key)
+    // workspaces-6n4e9: inherited process.env can carry names outside POSIX identifiers (e.g. npm 11's
+    // npm_package_bin_openrig-tui or bash exported functions BASH_FUNC_foo%%) that a login shell cannot
+    // reference and hc does not validate. Drop non-identifier inherited names rather than failing launch;
+    // caller-supplied `seat` entries merged below remain strictly validated and still throw.
+    if (value !== undefined && ENV_NAME.test(key) && !key.startsWith("HC_") && !HOST_ENV_KEYS.includes(key)
       && !OPERATOR_SECRET_ENV_NAMES.includes(key) && !remoteControlNames.includes(key)) env[key] = value;
   }
   // An empty value keeps a stale policy from pinning over config.json, as on tmux. Explicit seat settings win.

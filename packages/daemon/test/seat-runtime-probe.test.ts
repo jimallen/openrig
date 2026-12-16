@@ -90,4 +90,13 @@ describe("o9o.65: the preview names the Pi a seat will launch", () => {
     expect(warnings[0]).toMatch(/^Pi version unknown/);
     expect(warnings[0]).not.toContain("1.5.0");
   });
+
+  it("seatRuntimeProbe tolerates hyphenated names inherited in daemonEnv (workspaces-6n4e9)", async () => {
+    const { seatPi, seatPath, daemonEnv } = host();
+    const probe = seatRuntimeProbe({
+      seatPath: () => Promise.resolve(seatPath),
+      daemonEnv: { ...daemonEnv, "npm_package_bin_openrig-tui": "tui/dist/main.js" },
+    });
+    expect(await probe("pi")).toEqual({ path: seatPi, output: "pi 1.4.0\n" });
+  });
 });

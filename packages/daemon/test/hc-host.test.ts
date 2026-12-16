@@ -123,10 +123,32 @@ describe("seatEnvironment", () => {
   it("refuses a name hc would take silently, and never prints a value", () => {
     expect(() => seatEnvironment({ "A=B": "x" }, {})).toThrow(/invalid environment name/);
     expect(() => seatEnvironment({ "": "x" }, {})).toThrow(/invalid environment name/);
+    expect(() => seatEnvironment({ "npm_package_bin_openrig-tui": "x" }, {})).toThrow(/invalid environment name/);
     let message = "";
     try { seatEnvironment({ TOKEN: "sec\0ret" }, {}); } catch (e) { message = (e as Error).message; }
     expect(message).toContain("TOKEN");
     expect(message).not.toContain("sec");
+  });
+  it("drops non-identifier names inherited from the daemon without throwing (workspaces-6n4e9)", () => {
+    const inherited: NodeJS.ProcessEnv = {
+      "npm_package_bin_openrig-tui": "tui/dist/main.js",
+      "BASH_FUNC_foo%%": "() { :; }",
+      "A=B": "x",
+      "": "y",
+      "1BAD": "z",
+      KEEP: "k",
+    };
+    const { env, unset } = seatEnvironment({ SEAT_VAR: "s" }, inherited);
+    expect(env["KEEP"]).toBe("k");
+    expect(env["SEAT_VAR"]).toBe("s");
+    for (const bad of ["npm_package_bin_openrig-tui", "BASH_FUNC_foo%%", "A=B", "", "1BAD"]) {
+      expect(Object.hasOwn(env, bad), bad).toBe(false);
+      expect(unset).not.toContain(bad);
+    }
+    let nulMessage = "";
+    try { seatEnvironment({}, { VALID_KEY: "sec\0ret" }); } catch (e) { nulMessage = (e as Error).message; }
+    expect(nulMessage).toContain("VALID_KEY");
+    expect(nulMessage).not.toContain("sec");
   });
 });
 
@@ -190,5 +212,16 @@ describe("HcHost.createSession", () => {
     const client = new FakeClient(() => terminal("live"));
     await expect(new HcHost(client, { daemonEnv: {} }).createSession("s", "/w", { "A=B": "x" })).resolves.toMatchObject({ ok: false, code: "invalid_env" });
     expect(client.calls).toEqual([]);
+  });
+  it("launches when the daemon env holds a hyphenated npm 11 name, dropping it from terminal.run.env (workspaces-6n4e9)", async () => {
+    const client = new FakeClient(() => terminal("live"));
+    const host = new HcHost(client, { daemonEnv: { SHELL: "/bin/zsh", "npm_package_bin_openrig-tui": "tui/dist/main.js", KEEP: "ok" } });
+    await expect(host.createSession("qa@rig", "/w", seatEnv)).resolves.toEqual({ ok: true });
+    const runCall = client.calls.find(([m]) => m === "terminal.run");
+    expect(runCall).toBeDefined();
+    const params = runCall?.[1] as { argv: string[]; env: Record<string, string> } | undefined;
+    expect(params?.env["KEEP"]).toBe("ok");
+    expect(params?.env).not.toHaveProperty("npm_package_bin_openrig-tui");
+    expect(params?.argv.join(" ")).not.toContain("npm_package_bin_openrig-tui");
   });
 });

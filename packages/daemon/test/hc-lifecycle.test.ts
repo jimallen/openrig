@@ -284,6 +284,14 @@ describe("HcLifecycle.respawnPane, named by a pane id", () => {
     const deaf = new FakeClient((m) => (m === "terminal.get" ? term() : m === "terminal.kill" ? term({ state: "finished" }) : m === "terminal.list" ? new HcUnavailableError("down") : { address: "t9" }));
     await expect(new HcLifecycle(deaf, { daemonEnv }).respawnPane("t7")).resolves.toMatchObject({ ok: true, warnings: [expect.stringContaining("could not be listed")] });
   });
+  it("respawns when the daemon env holds a hyphenated npm 11 name, dropping it from terminal.run.env (workspaces-6n4e9)", async () => {
+    const client = answerer(term({ name: hcTerminalName("qa@rig") }));
+    const hyphenatedDaemon: NodeJS.ProcessEnv = { ...daemonEnv, "npm_package_bin_openrig-tui": "tui/dist/main.js", KEEP: "k" };
+    await expect(new HcLifecycle(client, { daemonEnv: hyphenatedDaemon }).respawnPane("t7", undefined, { env: { OPENRIG_NODE_ID: "n1" } })).resolves.toEqual({ ok: true });
+    const run = client.calls.find(([m]) => m === "terminal.run")?.[1] as { env: Record<string, string> } | undefined;
+    expect(run?.env["KEEP"]).toBe("k");
+    expect(run?.env).not.toHaveProperty("npm_package_bin_openrig-tui");
+  });
 });
 
 describe("HcLifecycle: every method reads a pane id the way it reads a seat name", () => {
@@ -513,5 +521,13 @@ describe("HcLifecycle.createProbeSession", () => {
   it("refuses a live terminal of that name atomically", async () => {
     const client = new FakeClient(() => new HcError("taken", "name_taken", -32000));
     await expect(new HcLifecycle(client, { daemonEnv }).createProbeSession("x")).resolves.toMatchObject({ ok: false, code: "duplicate_session" });
+  });
+  it("starts a probe when the daemon env holds a hyphenated npm 11 name (workspaces-6n4e9)", async () => {
+    const client = new FakeClient(() => term());
+    const hyphenatedDaemon: NodeJS.ProcessEnv = { ...daemonEnv, "npm_package_bin_openrig-tui": "tui/dist/main.js", KEEP: "k" };
+    await expect(new HcLifecycle(client, { daemonEnv: hyphenatedDaemon }).createProbeSession("rigged-refresh-6n4e9", "/work")).resolves.toEqual({ ok: true });
+    const run = client.calls[0]?.[1] as { env: Record<string, string> } | undefined;
+    expect(run?.env["KEEP"]).toBe("k");
+    expect(run?.env).not.toHaveProperty("npm_package_bin_openrig-tui");
   });
 });
