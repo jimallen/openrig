@@ -15,6 +15,6 @@ export function nodeInitializationFs(): InitializationFsOps {
       }
     },
     mkdirp: (path) => mkdirSync(path, { recursive: true }),
-    writeFile: (path, content) => writeFileSync(path, content, "utf8"),
+    writeFile: (path, content) => { writeFileSync(path, content, "utf8"); },
   };
 }

@@ -73,7 +73,7 @@ export function validateHealthPolicy(value: unknown): HealthPolicy {
     if (!Array.isArray(list) || list.some((x) => !(allowed as readonly unknown[]).includes(x)) || new Set(list).size !== list.length) throw new Error("Unknown or duplicate detector");
   }
   const t = object(p.thresholds, ["ceremonyTransitions", "ceremonyRatio", "reviewReturns", "redundantWakes"]);
-  Object.values(t).forEach((v) => number(v, 1, 100000));
+  Object.values(t).forEach((v) => { number(v, 1, 100000); });
   number(p.observationWindowSeconds, 60, 604800); number(p.freshnessSeconds, 1, 86400);
   const d = object(p.diagnosis, ["enabled", "owner", "detectors", "cooldownSeconds", "maxRepresentations"]);
   if (typeof d.enabled !== "boolean" || (d.owner !== null && (typeof d.owner !== "string" || !/^[^\s@]+@[^\s@]+$/.test(d.owner) || d.owner.endsWith("@external")))) throw new Error("Diagnosis owner must be an agent seat address");

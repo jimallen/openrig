@@ -26,7 +26,7 @@ export interface CwdAnchorDeps {
  */
 export function anchorDaemonCwd(
   env: NodeJS.ProcessEnv = process.env,
-  deps: CwdAnchorDeps = { cwd: () => process.cwd(), chdir: (d) => process.chdir(d), home: homedir },
+  deps: CwdAnchorDeps = { cwd: () => process.cwd(), chdir: (d) => { process.chdir(d); }, home: homedir },
 ): string {
   let launchCwd: string | null = null;
   try { launchCwd = deps.cwd(); } catch { /* already deleted: nothing relative can be honoured */ }

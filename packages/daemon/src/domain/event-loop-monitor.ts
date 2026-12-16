@@ -156,7 +156,7 @@ export class EventLoopMonitor {
     this.probe.start();
     this.lastTickAt = this.now();
     this.monotonicTick = this.monotonicClock.nowMs();
-    this.timer = setInterval(() => this.recordTick(), this.tickIntervalMs);
+    this.timer = setInterval(() => { this.recordTick(); }, this.tickIntervalMs);
     // A monitor tick must never keep the daemon alive on its own.
     this.timer.unref?.();
   }

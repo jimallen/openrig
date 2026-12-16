@@ -64,7 +64,7 @@ export function makeOwnedTemp(prefix: string): string {
 
 export interface OwnedTempRemoval { remove: (p: string) => void }
 
-const realRemoval: OwnedTempRemoval = { remove: (p) => fs.rmSync(p, { recursive: true, force: true }) };
+const realRemoval: OwnedTempRemoval = { remove: (p) => { fs.rmSync(p, { recursive: true, force: true }); } };
 
 /**
  * Deletes `dir` (recursively; a missing one is fine) only when this process made it with makeOwnedTemp, or it lies strictly inside

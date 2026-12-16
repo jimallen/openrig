@@ -33,7 +33,7 @@ export const nodeSeatLaunchEnvironmentFiles: SeatLaunchEnvironmentFiles = {
   mkdirp: (dirPath) => {
     mkdirSync(dirPath, { recursive: true });
   },
-  claimLink: (target, linkPath) => rigLinkClaimOf(() => symlinkSync(target, linkPath)),
+  claimLink: (target, linkPath) => rigLinkClaimOf(() => { symlinkSync(target, linkPath); }),
   readlink: (linkPath) => readlinkSync(linkPath),
   readdir: (dirPath) => readdirSync(dirPath),
 };

@@ -39,7 +39,7 @@ export function healthzAnswerOf(status: number, bodyText: string | null): Health
 /** Probe one daemon health response within one deadline; refusal guidance is decisive. */
 export async function probeHealthz(url: string, deps: ProbeDeps): Promise<HealthzProbe> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), deps.timeoutMs ?? 800);
+  const timer = setTimeout(() => { controller.abort(); }, deps.timeoutMs ?? 800);
   try {
     const res = await deps.requestHealth(url, controller.signal);
     return healthzAnswerOf(res.status, res.bodyText);

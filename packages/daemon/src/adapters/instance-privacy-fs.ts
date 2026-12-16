@@ -41,6 +41,6 @@ export function nodeInstancePrivacy(opts: { userHome?: string } = {}): InstanceP
       }
     },
     list: (dir) => readdirSync(dir),
-    chmod: (path, mode) => chmodSync(path, mode),
+    chmod: (path, mode) => { chmodSync(path, mode); },
   };
 }

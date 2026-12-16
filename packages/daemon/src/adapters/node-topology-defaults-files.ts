@@ -8,6 +8,6 @@ export const nodeTopologyDefaultsFsOps: TopologyDefaultsFsOps = {
   listFiles: (d) => fs.readdirSync(d, { withFileTypes: true }).filter((e) => e.isFile()).map((e) => e.name),
   listDirs: (d) => fs.readdirSync(d, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name),
   read: (p) => fs.readFileSync(p, "utf-8"),
-  write: (p, c) => fs.writeFileSync(p, c, "utf-8"),
+  write: (p, c) => { fs.writeFileSync(p, c, "utf-8"); },
   mkdirp: (d) => { fs.mkdirSync(d, { recursive: true }); },
 };

@@ -22,7 +22,7 @@ export function guardedReadOpsFrom(fs: NodeFsReadLike): GuardedReadOps {
       return { isFile: st.isFile(), nlink: st.nlink, uid: st.uid, mode: st.mode, size: st.size, dev: st.dev, ino: st.ino };
     },
     read: (fd, buf, offset, length) => fs.readSync(fd, buf, offset, length, null),
-    close: (fd) => fs.closeSync(fd),
+    close: (fd) => { fs.closeSync(fd); },
     pathIdentity: (path) => {
       const l = fs.lstatSync(path);
       return { dev: l.dev, ino: l.ino };

@@ -417,6 +417,6 @@ export function nativeSeatGate(store: HookSeenStore, processAlive: (pid: number)
       const read = store.read(seat, marker);
       return read.kind === "seen" ? { agentPid: read.record.agentPid, durable: read.record.durable } : null;
     },
-    markReceived: (seat: string, marker: SeatMarker): void => store.markReceived(seat, marker),
+    markReceived: (seat: string, marker: SeatMarker): void => { store.markReceived(seat, marker); },
   };
 }

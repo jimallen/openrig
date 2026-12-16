@@ -32,7 +32,7 @@ function scope(value: unknown): asserts value is HealthScope {
   const type = (value as HealthScope)?.type;
   const fields = { instance: ["instanceId"], rig: ["rigId"], seat: ["rigId", "seatId"], mission: ["projectId", "missionId"], slice: ["projectId", "missionId", "sliceId"] }[type];
   if (!fields) throw new Error("Unknown health scope");
-  const s = object(value, ["type", ...fields]); fields.forEach((f) => text(s[f]));
+  const s = object(value, ["type", ...fields]); fields.forEach((f) => { text(s[f]); });
 }
 export class HealthCheckpointSource implements HealthObservationSource {
   private readonly files: HealthCheckpointFiles;

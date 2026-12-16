@@ -509,7 +509,7 @@ export class TmuxAdapter implements LaunchLineObservation, SeatDelivery, PaneObs
         if (!pane || panes.length !== 1 || panes[0]?.id !== pane) throw new Error("Managed pane identity unavailable or changed; no input written.");
         // Revalidate registry/occupant after the asynchronous observation. Write
         // to the immutable pane ID, not a session name which could be recycled.
-        return guard.input(identity, () => write(pane, () => guard.checkInput(identity)));
+        return guard.input(identity, () => write(pane, () => { guard.checkInput(identity); }));
       });
     } catch (error) {
       return { ok: false, code: (error as { code?: string }).code ?? "guard_target_unknown", message: String((error as Error).message) };

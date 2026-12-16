@@ -779,7 +779,7 @@ export class PiRuntimeAdapter implements RuntimeAdapter {
       ? {
           exists: (p: string) => this.seatHomeOps().lstat(p) !== "missing",
           readFile: (p: string) => this.seatHomeOps().readFile(p),
-          mkdirp: (p: string) => this.seatHomeOps().mkdirp(p),
+          mkdirp: (p: string) => { this.seatHomeOps().mkdirp(p); },
           writeFile: (p: string, next: string) => {
             const wrote = writeSeatHomeAgentsAtomic(this.seatHomeOps(), p, next, this.stateRoot);
             if (!wrote.ok) throw new Error(wrote.error);

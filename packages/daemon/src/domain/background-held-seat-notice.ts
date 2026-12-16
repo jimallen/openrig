@@ -44,7 +44,7 @@ export class BackgroundHeldSeatNotifier {
 
   constructor(deps: BackgroundHeldSeatNoticeDeps) {
     this.deps = deps;
-    this.log = deps.log ?? ((line) => console.warn(line));
+    this.log = deps.log ?? ((line) => { console.warn(line); });
   }
 
   start(): void {

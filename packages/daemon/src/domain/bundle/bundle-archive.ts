@@ -178,7 +178,7 @@ export class BundleArchive {
       const fsOps: IntegrityFsOps = {
         readFile: (p) => reader.readText(p),
         readFileBuffer: (p) => Buffer.from(reader.readBytes(p)),
-        writeFile: (p, c) => writer.writeFile(p, c),
+        writeFile: (p, c) => { writer.writeFile(p, c); },
         exists: (p) => reader.exists(p),
         walkFiles: (dir) => [...reader.listFiles(dir)],
       };

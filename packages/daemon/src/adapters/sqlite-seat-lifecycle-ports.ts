@@ -46,14 +46,14 @@ export function sqliteSeatLifecycleStore(db: Database.Database, deps: {
           resolveHomeDirByPid: restartDeps.resolveHomeDirByPid,
         }),
       },
-      startupContext: { record: (input) => writeStartupContext(db, {
+      startupContext: { record: (input) => { writeStartupContext(db, {
         nodeId: input.nodeId,
         entries: input.entries,
         resolvedStartupFiles: input.resolvedStartupFiles,
         startupActions: input.startupActions,
         runtime: input.runtime,
         ...(input.provenance ? { provenance: input.provenance } : {}),
-      }) },
+      }); } },
     };
   }
   const store = new CheckedLifecycleStore();

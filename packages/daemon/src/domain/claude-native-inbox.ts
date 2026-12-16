@@ -290,7 +290,7 @@ export class ClaudeNativeInbox {
     // An entry older than the interval no longer throttles anything, so it is dropped: the map holds only seats looked at lately.
     for (const [node, at] of this.lastReprobeMs) if (nowMs - at >= (this.deps.reprobeIntervalMs ?? 30_000)) this.lastReprobeMs.delete(node);
     this.lastReprobeMs.set(endpoint.nodeId, nowMs);
-    const run = this.reprobe(endpoint).catch((err: unknown) => console.warn(`[native-inbox] re-probe of ${sessionName} failed: ${err instanceof Error ? err.message : String(err)}`))
+    const run = this.reprobe(endpoint).catch((err: unknown) => { console.warn(`[native-inbox] re-probe of ${sessionName} failed: ${err instanceof Error ? err.message : String(err)}`); })
       .finally(() => this.reprobing.delete(run));
     this.reprobing.add(run);
   }

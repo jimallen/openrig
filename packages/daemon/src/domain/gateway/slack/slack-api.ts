@@ -33,7 +33,7 @@ export type HttpResult =
 
 async function withTimeout<T>(timeoutMs: number, run: (signal: AbortSignal) => Promise<T>): Promise<T> {
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(new Error(`timeout after ${String(timeoutMs)}ms`)), timeoutMs);
+  const timer = setTimeout(() => { ctrl.abort(new Error(`timeout after ${String(timeoutMs)}ms`)); }, timeoutMs);
   try {
     return await run(ctrl.signal);
   } finally {

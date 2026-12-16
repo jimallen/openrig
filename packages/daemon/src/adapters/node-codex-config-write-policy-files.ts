@@ -60,7 +60,7 @@ export function startupCodexConfigWritePolicy(
   moduleDir: string,
   openrigHome: string,
   host: Pick<HostEnvironment, "homeDir" | "accountHomeDir">,
-  log: (line: string) => void = (line) => console.log(line),
+  log: (line: string) => void = (line) => { console.log(line); },
 ): CodexConfigWritePolicy {
   const codeRoot = path.resolve(moduleDir, "..");
   const facts: CodexConfigWritePolicyFacts = {

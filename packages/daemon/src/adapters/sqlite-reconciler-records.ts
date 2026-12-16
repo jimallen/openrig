@@ -138,7 +138,7 @@ export function composeReconciler(db: Database.Database, deps: ComposeReconciler
   }
   return new Reconciler({
     records,
-    broadcast: { notify: (event) => deps.eventBus.notifySubscribers(event) },
+    broadcast: { notify: (event) => { deps.eventBus.notifySubscribers(event); } },
     tmuxAdapter: deps.tmuxAdapter,
   });
 }

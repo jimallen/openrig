@@ -19,7 +19,7 @@ export class NodeContextPackShelf implements ContextPackShelf {
   private readonly writeFile: (path: string, data: string | Buffer) => void;
 
   constructor(opts: NodeContextPackShelfOptions = {}) {
-    this.writeFile = opts.writeFile ?? ((path, data) => writeFileSync(path, data));
+    this.writeFile = opts.writeFile ?? ((path, data) => { writeFileSync(path, data); });
   }
 
   rootPlace(rootPath: string): RootPlace {

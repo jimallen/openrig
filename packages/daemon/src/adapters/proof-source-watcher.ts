@@ -446,7 +446,7 @@ export function nodeSourceTreeWatcher(platform: NodeJS.Platform = process.platfo
         onChange(filename === null ? null : filename.toString());
       });
       watcher.on("error", onError);
-      return { close: () => watcher.close() };
+      return { close: () => { watcher.close(); } };
     },
     unwatched(dir, recursive) {
       if (platform !== "linux") return null;

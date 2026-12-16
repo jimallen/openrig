@@ -103,7 +103,7 @@ export type SqliteWakeLadderDeps = Omit<WakeLadderDeps, "storage"> & {
 };
 
 export async function composeRunWakeLadderTick(deps: SqliteWakeLadderDeps): Promise<WakeLadderTickResult> {
-  const log = deps.log ?? ((line: string) => console.error(line));
+  const log = deps.log ?? ((line: string) => { console.error(line); });
   try {
     if (!sqliteConnectionOf(deps.queueRepo.itemReads).sharesConnectionWith(deps.db)) {
       throw new Error("Wake ladder: Queue items must share the ladder database connection");

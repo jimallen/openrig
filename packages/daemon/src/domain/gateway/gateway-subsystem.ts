@@ -84,7 +84,7 @@ export function buildInProcessWire(opts: InProcessWireOpts): GatewayWire {
     stop: () => { /* no socket, no timer — nothing to tear down yet */ },
     // Restart no-loss: un-Acked decisions re-enter delivery — a NETWORK action, so it rides
     // startServices() (post-bind), never wire composition.
-    startServices: () => dispatcher.replayPending(),
+    startServices: () => { dispatcher.replayPending(); },
   };
 }
 

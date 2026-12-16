@@ -64,7 +64,7 @@ export function openRouterGenerationFetcher(
     const apiKey = key()?.trim();
     if (!apiKey || !fetchImpl) return { error: "network" };
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), timeoutMs);
+    const timeout = setTimeout(() => { controller.abort(); }, timeoutMs);
     try {
       const res = await fetchImpl(`${OPENROUTER_GENERATION_URL}?id=${encodeURIComponent(generationId)}`, {
         headers: { authorization: `Bearer ${apiKey}` }, signal: controller.signal, redirect: "error",

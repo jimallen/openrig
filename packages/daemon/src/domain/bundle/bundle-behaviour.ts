@@ -139,7 +139,7 @@ export function describeBundleBehaviour(input: DescribeBundleInput): BundleBehav
       if (fact.resolution !== "archive") return;
       const candidates = [...files].filter(([p]) => p === fact.pathOrRef || (p.startsWith(fact.pathOrRef + "/") && /hooks.*\.(json|ya?ml)$/.test(p)));
       const visit = (value: unknown, p: string, field: string) => {
-        if (Array.isArray(value)) { value.forEach((v, i) => visit(v, p, `${field}[${String(i)}]`)); return; }
+        if (Array.isArray(value)) { value.forEach((v, i) => { visit(v, p, `${field}[${String(i)}]`); }); return; }
         for (const [key, val] of Object.entries(object(value))) {
           const location = field ? `${field}.${key}` : key;
           if ((key === "command" || key === "script") && typeof val === "string") {

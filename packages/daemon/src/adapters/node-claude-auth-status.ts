@@ -42,7 +42,7 @@ function runAuthStatus({ file, env, cwd, timeoutMs, graceMs }: ClaudeAuthStatusR
     let timedOut = false;
     let settled = false;
     // Node reaps the child on its exit event; until then a killed child is a zombie that still has its pid.
-    const reaped: Promise<void> = new Promise((resolveReap) => child.once("exit", () => resolveReap()));
+    const reaped: Promise<void> = new Promise((resolveReap) => child.once("exit", () => { resolveReap(); }));
     child.stdout?.setEncoding("utf8");
     child.stdout?.on("data", (chunk: string) => {
       if (stdout.length < 1024 * 1024) stdout += chunk;
