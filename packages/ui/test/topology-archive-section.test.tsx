@@ -69,7 +69,8 @@ describe("TopologyTreeView Archive section (OPR.0.3.3.19)", () => {
   it("expanding the Archive section fetches archived-only and lists the archived rig", async () => {
     renderTree();
     const section = await screen.findByTestId("topology-archive-section");
-    const toggle = section.querySelector("button")!;
+    const toggle = section.querySelector("button");
+    if (!toggle) throw new Error("Expected toggle button inside topology-archive-section");
     fireEvent.click(toggle);
     await waitFor(() => expect(screen.getByTestId("topology-rig-r-arc")).toBeTruthy());
     expect(mockFetch).toHaveBeenCalledWith("/api/rigs/summary?archived=only");

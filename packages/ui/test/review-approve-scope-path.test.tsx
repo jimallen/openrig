@@ -91,8 +91,12 @@ function sliceReview(over: Partial<ComposedSliceReview> = {}): ComposedSliceRevi
 function lastApprovePath(): string {
   const approves = posted.filter((p) => p.url.includes("/api/scope/approve"));
   const last = approves[approves.length - 1];
-  expect(last, "no POST to /api/scope/approve captured").toBeTruthy();
-  return String((last!.body as { scopePath?: string }).scopePath);
+  if (!last) throw new Error("no POST to /api/scope/approve captured");
+  const body = last.body;
+  if (typeof body !== "object" || body === null || !("scopePath" in body)) {
+    throw new Error("Expected scopePath in approve request body");
+  }
+  return String(body["scopePath"]);
 }
 
 describe("slice-04 REV6 — nested Approve posts missions-root-relative scopePath", () => {

@@ -53,8 +53,8 @@ function installMock(opts: { emptySlices?: boolean } = {}) {
       return Promise.resolve(json(opts.emptySlices ? { slices: [], totalCount: 0, filter: "all" } : SLICES));
     }
     const mission = /\/api\/missions\/([^/?]+)/.exec(url);
-    if (mission) {
-      const id = decodeURIComponent(mission[1]!);
+    if (mission?.[1] !== undefined) {
+      const id = decodeURIComponent(mission[1]);
       return Promise.resolve(json({ missionId: id, missionPath: `/ws/missions/${id}`, slices: [], workflow_spec: null, topology: null }));
     }
     if (url.includes("/api/files/roots")) return Promise.resolve(json({ roots: [{ name: "work", path: "/ws" }] }));

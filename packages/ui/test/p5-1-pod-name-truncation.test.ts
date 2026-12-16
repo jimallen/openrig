@@ -55,8 +55,8 @@ describe("displayPodName P5.1-3 regression: human-readable pod names pass throug
       .replace(/^\s*\/\/[^\n]*\n/gm, "");
     // Locate displayPodName function body.
     const fnMatch = /export function displayPodName[\s\S]*?^}/m.exec(codeOnly);
-    expect(fnMatch).not.toBeNull();
-    const body = fnMatch![0];
+    if (!fnMatch) throw new Error("Expected displayPodName function in display-name.ts");
+    const body = fnMatch[0];
     expect(body).not.toMatch(/shortId\s*\(/);
   });
 });

@@ -157,7 +157,13 @@ describe("TopologyTableView large-N smoke (bug-fix slice topology-perf)", () => 
     // query for one rig that drops another (e.g. [0,1,1,2]) keeps nodeCalls at
     // length 4 but collapses the Set to 3 — RED on this line, not vacuously
     // green. (Falsification only covers the axis it perturbs — assert both.)
-    const rigIdxSet = new Set(nodeCalls.map((u) => NODES_RE.exec(u)![1]));
+    const rigIdxSet = new Set(
+      nodeCalls.map((u) => {
+        const match = NODES_RE.exec(u);
+        if (!match || match[1] === undefined) throw new Error(`Expected node URL match for ${u}`);
+        return match[1];
+      }),
+    );
     expect(nodeCalls).toHaveLength(RIG_COUNT);
     expect(rigIdxSet.size).toBe(RIG_COUNT);
     // No fetches to unexpected paths.

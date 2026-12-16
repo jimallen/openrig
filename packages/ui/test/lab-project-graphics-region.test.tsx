@@ -16,7 +16,8 @@ describe("the project graphics preview (lab) can be reached and scrolled from th
     const { container, getByRole } = render(<main><ProjectGraphicsPreview /></main>);
     const regions = [...container.querySelectorAll('[role="region"]')];
     expect(regions).toHaveLength(1);
-    const region = regions[0]!;
+    const region = regions[0];
+    if (!region) throw new Error("Expected single region");
     expect(region.getAttribute("tabindex")).toBe("0");
     const heading = getByRole("heading", { level: 1 });
     expect(region.getAttribute("aria-labelledby")).toBe(heading.id);

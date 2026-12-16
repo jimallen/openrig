@@ -94,8 +94,8 @@ describe("Explorer mobile drawer z-index layering (slice 26.B HG-8 OPT-B repair)
         // Discriminating layering invariant: pull the z-N class and
         // verify N > rail-tray-z. Without the repair this would be 20.
         const zMatch = /\bz-(\d+)\b/.exec(explorer.className);
-        expect(zMatch).toBeTruthy();
-        const explorerZ = Number(zMatch![1]);
+        if (!zMatch) throw new Error(`Expected z-N class on Explorer, got: ${explorer.className}`);
+        const explorerZ = Number(zMatch[1]);
         expect(explorerZ).toBeGreaterThan(MOBILE_RAIL_TRAY_Z);
         expect(explorerZ).toBe(EXPLORER_REPAIRED_OPAQUE_Z);
       });

@@ -62,7 +62,9 @@ async function oneClickApprove(hostId?: string) {
   });
   fireEvent.click(getByTestId("mc-verb-approve"));
   await waitFor(() => expect(actionCalls.length).toBe(1));
-  return actionCalls[0]!;
+  const call = actionCalls[0];
+  if (!call) throw new Error("Expected one action call");
+  return call;
 }
 
 describe("VerbActions — G15-CF6-1 hostId propagation (FR-4 UI leg)", () => {

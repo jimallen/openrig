@@ -332,8 +332,10 @@ describe("LiveNodeDetails (slice 25 Overview + Details)", () => {
     await waitFor(() => {
       expect(instances).toHaveLength(1);
     });
+    const ws = instances[0];
+    if (!ws) throw new Error("Expected single WebSocket instance");
 
-    instances[0]!.simulateMessage(JSON.stringify({
+    ws.simulateMessage(JSON.stringify({
       type: "agent.activity",
       sessionName: "dev-impl@test-rig",
       activity: { state: "running" },

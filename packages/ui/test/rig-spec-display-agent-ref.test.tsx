@@ -28,7 +28,9 @@ function selectionFor(agentRef: string): unknown {
   fireEvent.click(screen.getByTestId("tab-configuration"));
   fireEvent.click(screen.getByTestId("member-sub-spec-dev-impl"));
   expect(setSelection).toHaveBeenCalledTimes(1);
-  return setSelection.mock.calls[0]![0];
+  const firstCall = setSelection.mock.calls[0];
+  if (!firstCall) throw new Error("Expected setSelection call");
+  return firstCall[0];
 }
 
 describe("RigSpecDisplay: the member sub-spec trigger for each agent_ref scheme", () => {

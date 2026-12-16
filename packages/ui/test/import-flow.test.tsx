@@ -175,7 +175,8 @@ describe("ImportFlow", () => {
     // Find TRY AGAIN button
     const tryAgainBtns = screen.getAllByText(/TRY AGAIN/);
     const btn = tryAgainBtns.find((el) => el.closest("button"));
-    fireEvent.click(btn!);
+    if (!btn) throw new Error("Expected TRY AGAIN button");
+    fireEvent.click(btn);
 
     await waitFor(() => {
       expect(screen.getByTestId("yaml-input")).toBeDefined();
