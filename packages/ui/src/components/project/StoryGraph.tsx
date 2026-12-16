@@ -274,8 +274,11 @@ function StoryDetail({ node, forest }: { node: StoryNode; forest: StoryForest })
   const artifacts = extractArtifacts(node.body);
   const byId = useMemo(() => new Map(forest.nodes.map((n) => [n.qitemId, n])), [forest.nodes]);
   // Lineage chain: resolved ancestors (root->parent) -> self -> forward (handedOffTo / children).
-  const ancestors = node.chain.filter((id) => byId.has(id));
-  const children = forest.nodes.filter((n) => n.parentId === node.qitemId).map((n) => n.qitemId);
+  const ancestors = node.chain.flatMap((id) => {
+    const resolved = byId.get(id);
+    return resolved ? [resolved] : [];
+  });
+  const children = forest.nodes.filter((n) => n.parentId === node.qitemId);
 
   return (
     <div className="sg-detail" data-testid={`story-detail-${node.qitemId}`}>
@@ -284,15 +287,15 @@ function StoryDetail({ node, forest }: { node: StoryNode; forest: StoryForest })
         <div className="sg-bl">LINEAGE</div>
         <div className="sg-bc">
           <span className="sg-chain">
-            {ancestors.map((id) => (
-              <LineageRef key={id} node={byId.get(id)!} />
+            {ancestors.map((ancestor) => (
+              <LineageRef key={ancestor.qitemId} node={ancestor} />
             ))}
             {ancestors.length > 0 ? <span className="sg-carrow">→</span> : null}
             <span className="sg-cnode sg-self">◆ this</span>
-            {children.map((id) => (
-              <span key={id} style={{ display: "inline-flex", alignItems: "center", gap: 7 }}>
+            {children.map((child) => (
+              <span key={child.qitemId} style={{ display: "inline-flex", alignItems: "center", gap: 7 }}>
                 <span className="sg-carrow">→</span>
-                <LineageRef node={byId.get(id)!} />
+                <LineageRef node={child} />
               </span>
             ))}
           </span>

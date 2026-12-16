@@ -24,9 +24,11 @@ describe("Design System Compliance", () => {
     const config = readFileSync(resolve(__dirname, "../tailwind.config.ts"), "utf-8");
     const radiusMatch = /borderRadius:\s*\{([^}]+)\}/.exec(config);
     expect(radiusMatch).not.toBeNull();
+    const radiusBlock = radiusMatch?.[1];
+    if (radiusBlock === undefined) throw new Error("expected borderRadius block in tailwind.config.ts");
 
     // All radius values are 0px (except `full: "9999px"` for stamp circles)
-    const pairs = [...radiusMatch![1]!.matchAll(/(\w+):\s*"([^"]+)"/g)];
+    const pairs = [...radiusBlock.matchAll(/(\w+):\s*"([^"]+)"/g)];
     for (const [, key, value] of pairs) {
       if (key === "full") {
         expect(value).toBe("9999px");

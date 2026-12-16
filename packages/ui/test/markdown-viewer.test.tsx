@@ -151,8 +151,10 @@ describe("qitem-render-driver D2 — authored ordinals + continuation containmen
     const { container } = render(<MarkdownViewer content={"1. item\n    continued here"} hideFrontmatter hideRawToggle />);
     const items = Array.from(container.querySelectorAll("li"));
     expect(items, "the continuation must not open a second item").toHaveLength(1);
-    expect(items[0]!.textContent, "one li holds marker text AND its continuation").toContain("item");
-    expect(items[0]!.textContent, "one li holds marker text AND its continuation").toContain("continued here");
+    const [item] = items;
+    if (!item) throw new Error("expected 1 list item");
+    expect(item.textContent, "one li holds marker text AND its continuation").toContain("item");
+    expect(item.textContent, "one li holds marker text AND its continuation").toContain("continued here");
     const strayParagraph = Array.from(container.querySelectorAll("p")).some((p) => (p.textContent ?? "").includes("continued here"));
     expect(strayParagraph, "no sibling <p> may carry the continuation").toBe(false);
   });

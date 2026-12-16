@@ -62,7 +62,7 @@ describe("BundleInspector", () => {
     await waitFor(() => {
       const entries = screen.getAllByTestId("package-entry");
       expect(entries).toHaveLength(1);
-      expect(entries[0]!.textContent).toContain("review-kit");
+      expect(entries[0]?.textContent).toContain("review-kit");
     });
   });
 
@@ -108,8 +108,8 @@ describe("BundleInspector", () => {
       expect(screen.getByTestId("agent-list")).toBeTruthy();
       const entries = screen.getAllByTestId("agent-entry");
       expect(entries).toHaveLength(2);
-      expect(entries[0]!.textContent).toContain("impl-agent");
-      expect(entries[1]!.textContent).toContain("review-agent");
+      expect(entries[0]?.textContent).toContain("impl-agent");
+      expect(entries[1]?.textContent).toContain("review-agent");
       // Should NOT show package-list
       expect(screen.queryByTestId("package-list")).toBeNull();
       // Schema badge should show v2

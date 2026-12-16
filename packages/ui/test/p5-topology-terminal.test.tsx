@@ -96,9 +96,9 @@ function setupFetch(opts: {
     if (url.includes("/api/rigs/summary")) {
       return Promise.resolve(new Response(JSON.stringify(opts.rigs ?? [])));
     }
-    const m = /\/api\/rigs\/([^/]+)\/nodes/.exec(url);
-    if (m) {
-      const rigId = decodeURIComponent(m[1]!);
+    const rigIdParam = /\/api\/rigs\/([^/]+)\/nodes/.exec(url)?.[1];
+    if (rigIdParam !== undefined) {
+      const rigId = decodeURIComponent(rigIdParam);
       return Promise.resolve(new Response(JSON.stringify(opts.seatsByRig?.[rigId] ?? [])));
     }
     // SessionPreviewPane fetches /api/preview/session/:name etc.
@@ -296,8 +296,10 @@ describe("TerminalView card a11y (OPR.0.4.0.39 in-place click-to-live)", () => {
     const staticPlate = await findByTestId("terminal-grid-rig-1-alpha-static");
     expect(staticPlate.tagName).toBe("BUTTON");
     // workspaces-o9o.153: the plate is the button's container; the button is the empty overlay that fills it.
-    expect(staticPlate.parentElement!.className).toContain("bg-stone-950/85");
-    expect(staticPlate.parentElement!.className).toContain("backdrop-blur-sm");
+    const plate = staticPlate.parentElement;
+    if (!plate) throw new Error("expected staticPlate to have a parentElement");
+    expect(plate.className).toContain("bg-stone-950/85");
+    expect(plate.className).toContain("backdrop-blur-sm");
 
     // ...exactly ONE in-place static button + NO expand-out popover trigger.
     expect(container.querySelectorAll("button[data-testid$='-static']")).toHaveLength(1);

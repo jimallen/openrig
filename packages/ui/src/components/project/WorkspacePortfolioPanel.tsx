@@ -58,10 +58,10 @@ function briefSection(markdown: string, header: string): string | null {
   let collecting = false;
   const body: string[] = [];
   for (const line of lines) {
-    const h2 = /^##\s+(.+?)\s*$/.exec(line);
-    if (h2) {
+    const h2Header = /^##\s+(.+?)\s*$/.exec(line)?.[1];
+    if (h2Header !== undefined) {
       if (collecting) break; // next section ends the one we want
-      collecting = h2[1]!.trim().toLowerCase() === header.toLowerCase();
+      collecting = h2Header.trim().toLowerCase() === header.toLowerCase();
       continue;
     }
     if (collecting) body.push(line);
@@ -193,8 +193,12 @@ export function WorkspacePortfolioPanel(): JSX.Element {
     for (const slice of data.slices) {
       const row = projectSliceFromListEntry(slice);
       const key = row.missionId ?? row.railItem ?? "unsorted";
-      if (!buckets.has(key)) buckets.set(key, []);
-      buckets.get(key)!.push(row);
+      let bucket = buckets.get(key);
+      if (!bucket) {
+        bucket = [];
+        buckets.set(key, bucket);
+      }
+      bucket.push(row);
     }
     // VM-005: authored-wins precedence via the daemon's missions sidecar.
     const authored = data.missions ?? {};
