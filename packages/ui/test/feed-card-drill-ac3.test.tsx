@@ -9,18 +9,18 @@ import React from "react";
 vi.mock("@xterm/xterm", () => ({
   Terminal: class {
     open() { throw new Error("xterm unavailable in test"); }
-    write() {}
-    onData() {}
-    onResize() {}
-    dispose() {}
-    loadAddon() {}
+    write() { /* noop */ }
+    onData() { /* noop */ }
+    onResize() { /* noop */ }
+    dispose() { /* noop */ }
+    loadAddon() { /* noop */ }
     cols = 80;
     rows = 24;
   },
 }));
 
 vi.mock("@xterm/addon-fit", () => ({
-  FitAddon: class { fit() {} },
+  FitAddon: class { fit() { /* noop */ } },
 }));
 
 vi.mock("@xterm/xterm/css/xterm.css", () => ({}));

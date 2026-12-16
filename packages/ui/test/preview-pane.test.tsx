@@ -163,7 +163,7 @@ describe("PreviewStack (PL-018)", () => {
     });
     render(createTestRouter({ component: () => <PreviewStack />, path: "/" }));
     // No pins → stack is null → testId not rendered.
-    await waitFor(() => {}, { timeout: 50 }).catch(() => {});
+    await waitFor(() => { /* noop */ }, { timeout: 50 }).catch(() => { /* noop */ });
     expect(screen.queryByTestId("preview-stack")).toBeNull();
   });
 

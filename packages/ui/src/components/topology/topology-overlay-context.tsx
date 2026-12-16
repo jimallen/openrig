@@ -59,10 +59,10 @@ interface TopologyOverlayContextValue {
 
 const TopologyOverlayContext = createContext<TopologyOverlayContextValue>({
   mode: "opaque",
-  setMode: () => {},
+  setMode: () => { /* default context no-op */ },
   expandedRigs: new Map(),
-  setRigExpanded: () => {},
-  toggleRig: () => {},
+  setRigExpanded: () => { /* default context no-op */ },
+  toggleRig: () => { /* default context no-op */ },
 });
 
 /** Parse an active-rig identifier from the topology pathname. Used by

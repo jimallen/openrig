@@ -109,7 +109,7 @@ export function Explorer({
   open,
   desktopMode = "full",
   surface = "topology",
-  onDesktopToggle = () => {},
+  onDesktopToggle = () => { /* default no-op */ },
   overlayMode = "opaque",
 }: ExplorerProps): JSX.Element | null {
   useRigSummary();

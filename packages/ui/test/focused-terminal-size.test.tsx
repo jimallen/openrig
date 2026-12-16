@@ -22,7 +22,7 @@ class MockWS {
     instances.push(this);
     setTimeout(() => this.onopen?.(), 0);
   }
-  send() {}
+  send() { /* noop */ }
   close() { this.readyState = 3; }
   static OPEN = 1;
 }
@@ -42,10 +42,10 @@ const { MockTerminal, terminals } = vi.hoisted(() => {
     open(el: HTMLElement) { this.child = document.createElement("div"); el.appendChild(this.child); }
     write(data: string) { this.written.push(data); }
     resize(cols: number, rows: number) { this.resizes.push([cols, rows]); }
-    onData() {}
-    focus() {}
-    scrollToBottom() {}
-    attachCustomWheelEventHandler() {}
+    onData() { /* noop */ }
+    focus() { /* noop */ }
+    scrollToBottom() { /* noop */ }
+    attachCustomWheelEventHandler() { /* noop */ }
     dispose() { this.child?.remove(); this.child = null; }
   }
   return { MockTerminal, terminals };

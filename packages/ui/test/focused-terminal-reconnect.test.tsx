@@ -24,7 +24,7 @@ class MockWS {
     instances.push(this);
     setTimeout(() => { if (autoOpen) this.onopen?.(); }, 0);
   }
-  send() {}
+  send() { /* noop */ }
   close() { this.closeCalled = true; this.readyState = 3; }
   static OPEN = 1;
 }
@@ -44,28 +44,28 @@ vi.mock("@xterm/xterm", () => ({
       el.appendChild(this.child);
     }
     write(data: string) { terminalWrites.push(data); }
-    onData() {}
-    onResize() {}
+    onData() { /* noop */ }
+    onResize() { /* noop */ }
     // The real xterm Terminal exposes focus() + scrollToBottom(); FocusedTerminal
     // calls both (focus on open, scrollToBottom in the scroll-to-prompt path).
     // Stub them so the component's setup does not throw in the mock.
-    focus() {}
-    scrollToBottom() {}
+    focus() { /* noop */ }
+    scrollToBottom() { /* noop */ }
     // OPR.0.4.0.39: FocusedTerminal attaches a wheel handler for tmux scroll-back.
-    attachCustomWheelEventHandler() {}
+    attachCustomWheelEventHandler() { /* noop */ }
     dispose() {
       terminalDisposeCount++;
       this.child?.remove();
       this.child = null;
     }
-    loadAddon() {}
+    loadAddon() { /* noop */ }
     cols = 80;
     rows = 24;
   },
 }));
 
 vi.mock("@xterm/addon-fit", () => ({
-  FitAddon: class { fit() {} },
+  FitAddon: class { fit() { /* noop */ } },
 }));
 
 vi.mock("@xterm/xterm/css/xterm.css", () => ({}));

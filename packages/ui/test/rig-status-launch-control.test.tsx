@@ -149,7 +149,7 @@ describe("RigStatusControl — compact modal-launch button (no inline card)", ()
   // workspaces-o9o.113: the control's box was a hard-coded white, so in the dark theme its seat count and button read
   // light-on-light. It takes the theme's surface and text colours, in every state.
   it("the control's box follows the theme (surface token, never a hard-coded white), loading and loaded", async () => {
-    let answer: (value: unknown) => void = () => {};
+    let answer: (value: unknown) => void = () => { /* noop */ };
     mockFetch.mockImplementation((url: unknown) =>
       String(url).includes("/status") ? new Promise((resolve) => { answer = resolve; }) : jsonResponse({}));
     renderWithClient(<RigStatusControl rigId="r9" rigName="demo" />);
@@ -226,7 +226,7 @@ describe("RigStatusControl — compact modal-launch button (no inline card)", ()
   });
 
   it("control: a request still in flight shows 'Loading rig status…' and no error, then the control once it answers", async () => {
-    let answer: (value: unknown) => void = () => {};
+    let answer: (value: unknown) => void = () => { /* noop */ };
     mockFetch.mockImplementation((url: unknown) =>
       String(url).includes("/status") ? new Promise((resolve) => { answer = resolve; }) : jsonResponse({}));
     renderWithClient(<RigStatusControl rigId="r9" rigName="demo" />);
@@ -250,7 +250,7 @@ describe("LaunchRecoveryModal — plan-before-mutation + the LOCK + honesty", ()
       return jsonResponse({});
     });
 
-    renderWithClient(<LaunchRecoveryModal rigId="rig1" rigName="openrig-delivery" open onOpenChange={() => {}} />);
+    renderWithClient(<LaunchRecoveryModal rigId="rig1" rigName="openrig-delivery" open onOpenChange={() => { /* noop */ }} />);
 
     await waitFor(() => { expect(screen.getByTestId("launch-plan-table")).toBeTruthy(); });
 
@@ -289,7 +289,7 @@ describe("LaunchRecoveryModal — plan-before-mutation + the LOCK + honesty", ()
       const url = urlOf(rawUrl);
       return jsonResponse(url.includes("/launch-plan") ? plan : {});
     });
-    renderWithClient(<LaunchRecoveryModal rigId="rig1" rigName="openrig-delivery" open onOpenChange={() => {}} />);
+    renderWithClient(<LaunchRecoveryModal rigId="rig1" rigName="openrig-delivery" open onOpenChange={() => { /* noop */ }} />);
     await waitFor(() => { expect(screen.getByTestId("launch-plan-table")).toBeTruthy(); });
   }
 
@@ -361,7 +361,7 @@ describe("LaunchRecoveryModal — plan-before-mutation + the LOCK + honesty", ()
       if (url.includes("/launch-plan")) return jsonResponse({ ...ALL_FRESH_PLAN, restoreRefusal: REFUSAL });
       return jsonResponse({});
     });
-    renderWithClient(<LaunchRecoveryModal rigId="rig1" rigName="openrig-delivery" open onOpenChange={() => {}} />);
+    renderWithClient(<LaunchRecoveryModal rigId="rig1" rigName="openrig-delivery" open onOpenChange={() => { /* noop */ }} />);
     await waitFor(() => { expect(screen.getByTestId("launch-plan-table")).toBeTruthy(); });
     fireEvent.click(screen.getByTestId("launch-policy-fresh"));
     await waitFor(() => { expect(screen.getByTestId("launch-refused-banner")).toBeTruthy(); });
@@ -392,7 +392,7 @@ describe("LaunchRecoveryModal — plan-before-mutation + the LOCK + honesty", ()
       return jsonResponse({});
     });
 
-    renderWithClient(<LaunchRecoveryModal rigId="rig1" rigName="openrig-delivery" open onOpenChange={() => {}} />);
+    renderWithClient(<LaunchRecoveryModal rigId="rig1" rigName="openrig-delivery" open onOpenChange={() => { /* noop */ }} />);
     await waitFor(() => { expect(screen.getByTestId("launch-plan-table")).toBeTruthy(); });
 
     // Switch to the fresh policy (explicit, labeled identity-changing choice).

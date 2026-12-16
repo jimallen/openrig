@@ -310,7 +310,7 @@ describe("RigGraph", () => {
 
   it("loading state rendered when fetching", () => {
     // Never resolves — stays in loading
-    mockFetch.mockReturnValueOnce(new Promise(() => {}));
+    mockFetch.mockReturnValueOnce(new Promise(() => { /* noop */ }));
 
     render(<QueryWrapper><RigGraph rigId="rig-1" /></QueryWrapper>);
     expect(screen.getByTestId("graph-loading")).toBeDefined();
@@ -695,7 +695,7 @@ describe("Graph entrance animation", () => {
   });
 
   it("loading state shows skeleton", async () => {
-    mockFetch.mockReturnValue(new Promise(() => {}));
+    mockFetch.mockReturnValue(new Promise(() => { /* noop */ }));
     render(<QueryWrapper><RigGraph rigId="rig-1" /></QueryWrapper>);
 
     await waitFor(() => {

@@ -123,13 +123,13 @@ describe("OF-136 workflow instance rows", () => {
 
 describe("OF-136 the instance page", () => {
   it("ExceptionBanner on a damaged failed instance names the damage and offers no Resume", () => {
-    const view = render(<ExceptionBanner instance={DAMAGED} onResume={() => {}} resuming={false} resumeError={null} />);
+    const view = render(<ExceptionBanner instance={DAMAGED} onResume={() => { /* noop */ }} resuming={false} resumeError={null} />);
     expect(view.getByTestId("workflow-instance-damaged").textContent).toContain("current_frontier_json");
     expect(view.queryByTestId("workflow-resume")).toBeNull();
   });
 
   it("control: the same failed instance without the marker still offers Resume", () => {
-    const view = render(<ExceptionBanner instance={{ ...DAMAGED, unreadable: undefined }} onResume={() => {}} resuming={false} resumeError={null} />);
+    const view = render(<ExceptionBanner instance={{ ...DAMAGED, unreadable: undefined }} onResume={() => { /* noop */ }} resuming={false} resumeError={null} />);
     expect(view.getByTestId("workflow-resume")).toBeTruthy();
     expect(view.queryByTestId("workflow-instance-damaged")).toBeNull();
   });

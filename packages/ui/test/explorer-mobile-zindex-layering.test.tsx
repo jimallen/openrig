@@ -39,9 +39,9 @@ function renderExplorerAt(surface: ExplorerSurface, initialPath: string) {
           component: () => (
             <Explorer
               open={true}
-              onClose={() => {}}
+              onClose={() => { /* noop */ }}
               selection={null}
-              onSelect={() => {}}
+              onSelect={() => { /* noop */ }}
               desktopMode="full"
               surface={surface}
               overlayMode="opaque"
@@ -113,9 +113,9 @@ describe("Explorer mobile drawer z-index layering (slice 26.B HG-8 OPT-B repair)
               component: () => (
                 <Explorer
                   open={true}
-                  onClose={() => {}}
+                  onClose={() => { /* noop */ }}
                   selection={null}
-                  onSelect={() => {}}
+                  onSelect={() => { /* noop */ }}
                   desktopMode="full"
                   surface="topology"
                   overlayMode="overlay"
@@ -158,7 +158,7 @@ describe("Explorer landmark name (workspaces-tzq)", () => {
         createAppTestRouter({
           initialPath: "/path-for-test",
           routes: [{ path: "/path-for-test", component: () => (
-            <Explorer open={true} onClose={() => {}} selection={null} onSelect={() => {}} desktopMode="full" surface={surface} overlayMode={overlayMode} />
+            <Explorer open={true} onClose={() => { /* noop */ }} selection={null} onSelect={() => { /* noop */ }} desktopMode="full" surface={surface} overlayMode={overlayMode} />
           ) }],
         }),
       );

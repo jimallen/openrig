@@ -44,7 +44,7 @@ function renderFeedWithRouter(props: {
   const rootRoute = createRootRoute({
     component: () => (
       <QueryClientProvider client={queryClient}>
-        <ActivityFeed events={props.events} open={props.open} onClose={props.onClose ?? (() => {})} />
+        <ActivityFeed events={props.events} open={props.open} onClose={props.onClose ?? (() => { /* noop */ })} />
         <Outlet />
       </QueryClientProvider>
     ),
@@ -305,7 +305,7 @@ describe("Activity Feed", () => {
     function LiveFeedHarness() {
       const feed = useActivityFeed();
       return (
-        <ActivityFeed events={feed.events} open={true} onClose={() => {}} />
+        <ActivityFeed events={feed.events} open={true} onClose={() => { /* noop */ }} />
       );
     }
 

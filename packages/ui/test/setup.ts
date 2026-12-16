@@ -18,9 +18,9 @@ afterEach(() => {
 
 // Polyfill ResizeObserver for jsdom (required by React Flow)
 globalThis.ResizeObserver = class ResizeObserver {
-  observe() {}
-  unobserve() {}
-  disconnect() {}
+  observe() { /* noop */ }
+  unobserve() { /* noop */ }
+  disconnect() { /* noop */ }
 };
 
 class MemoryStorage implements Storage {
@@ -66,7 +66,7 @@ if (typeof window !== "undefined") {
   ensureStorage(window);
   Object.defineProperty(window, "scrollTo", {
     configurable: true,
-    value: () => {},
+    value: () => { /* noop */ },
   });
   if (typeof window.matchMedia !== "function") {
     Object.defineProperty(window, "matchMedia", {
@@ -75,10 +75,10 @@ if (typeof window !== "undefined") {
         matches: false,
         media: query,
         onchange: null,
-        addListener: () => {},
-        removeListener: () => {},
-        addEventListener: () => {},
-        removeEventListener: () => {},
+        addListener: () => { /* noop */ },
+        removeListener: () => { /* noop */ },
+        addEventListener: () => { /* noop */ },
+        removeEventListener: () => { /* noop */ },
         dispatchEvent: () => false,
       }),
     });
