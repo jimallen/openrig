@@ -107,7 +107,7 @@ export function createPlacementNameRestorer(app: AppPort, options: PlacementName
   restore.hasTab = async (id) => {
     let timer: NodeJS.Timeout | undefined;
     try {
-      const layout = await Promise.race([app.layout(), new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), options.timeoutMs ?? DEFAULT_TIMEOUT_MS); })]);
+      const layout = await Promise.race([app.layout(), new Promise<null>((resolve) => { timer = setTimeout(() => { resolve(null); }, options.timeoutMs ?? DEFAULT_TIMEOUT_MS); })]);
       return layout === null ? null : layout.spaces.some((space) => space.tabs.some((tab) => tab.id === id));
     } catch {
       return null;

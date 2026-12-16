@@ -135,7 +135,7 @@ export class HcLifecycle {
       if (current.labels[SEAT_LABEL] !== seat || current.name !== hcTerminalName(seat)) {
         throw new DeliveryGuardError("guard_target_changed", `${target}: the terminal is not the managed seat's; nothing was done.`);
       }
-      return guard.input(identity, () => act(() => guard.checkInput(identity)));
+      return guard.input(identity, () => act(() => { guard.checkInput(identity); }));
     });
   }
 

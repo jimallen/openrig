@@ -560,14 +560,14 @@ export async function ensureCodexSeatHome(
   }
   linked.push(...(await seedSeatPackages(seatFs, home, shared)));
   // Every launch, not only on creation: trust given after the home was made carries over too.
-  await syncSeatHookTrust(seatFs, home, opts.log ?? ((message) => console.log(message)), opts.configWritePolicy ?? unrestrictedCodexConfigWrites).catch(() => false);
+  await syncSeatHookTrust(seatFs, home, opts.log ?? ((message) => { console.log(message); }), opts.configWritePolicy ?? unrestrictedCodexConfigWrites).catch(() => false);
 
   // Profile fragments are COPIED (see module doc): per-seat canonical path,
   // per-seat identity edits stay seat-local.
   const copiedProfiles: string[] = [];
   const refusedProfiles: string[] = [];
   const warnings: string[] = [];
-  const log = opts.log ?? ((message: string) => console.log(message));
+  const log = opts.log ?? ((message: string) => { console.log(message); });
   const say = (message: string): void => { log(message); warnings.push(message); };
   if (seatOwnAuthCopy) say(`codex seat home ${home}: this seat has its own regular auth.json. If copied from the operator's login, it can become stale after that login refreshes; a local login-status check cannot prove the server accepts it. Ask the operator to run codex login in this seat's Codex home if refresh is refused.`);
 

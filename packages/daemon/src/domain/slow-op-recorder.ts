@@ -141,8 +141,8 @@ export class SlowOpRecorder implements SlowOperationInstrumentation {
     this.slowThresholdMs = options.slowThresholdMs ?? SLOW_OPERATION_THRESHOLD_MS;
     this.barrierTimeoutMs = options.barrierTimeoutMs ?? SLOW_OPERATION_BARRIER_TIMEOUT_MS;
     this.sink.setObserver?.({
-      onTerminated: (reason, site) => this.handleTerminalFailure(reason, site),
-      onWriteFailure: () => this.handleWriteFailure(),
+      onTerminated: (reason, site) => { this.handleTerminalFailure(reason, site); },
+      onWriteFailure: () => { this.handleWriteFailure(); },
     });
   }
 

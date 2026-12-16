@@ -11,7 +11,7 @@ export async function boundedHealthBody(response: Pick<Response, "body">, signal
   let size = 0;
   let onAbort: (() => void) | undefined;
   const aborted: Promise<never> = new Promise((_resolve, reject) => {
-    onAbort = () => reject(new Error("health body deadline exceeded"));
+    onAbort = () => { reject(new Error("health body deadline exceeded")); };
     if (signal.aborted) onAbort(); else signal.addEventListener("abort", onAbort, { once: true });
   });
   try {

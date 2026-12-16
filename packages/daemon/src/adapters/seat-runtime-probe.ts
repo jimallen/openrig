@@ -20,7 +20,10 @@ export type ProbeRun = (file: string, args: string[], env: Record<string, string
 export type SeatPathSource = () => Promise<string>;
 
 const run: ProbeRun = (file, args, env, timeoutMs) => new Promise((resolve, reject) => {
-  execFile(file, args, { env, timeout: timeoutMs, encoding: "utf8", maxBuffer: 1024 * 1024 }, (err, stdout) => (err ? reject(err instanceof Error ? err : new Error(err.message)) : resolve(stdout)));
+  execFile(file, args, { env, timeout: timeoutMs, encoding: "utf8", maxBuffer: 1024 * 1024 }, (err, stdout) => {
+    if (err) reject(err instanceof Error ? err : new Error(err.message));
+    else resolve(stdout);
+  });
 });
 
 function stringEnv(env: NodeJS.ProcessEnv): Record<string, string> {

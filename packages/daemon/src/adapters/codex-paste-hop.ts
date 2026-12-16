@@ -43,7 +43,7 @@ export class CodexPasteHop implements LastHop {
   /** The seat's screen, one snapshot per attempt (workspaces-12nr). */
   private readonly screen: ComposerScreen;
   constructor(client: Pick<HcClient, "call">, input: CodexPasteInput,
-    log: (line: string) => void = (line) => console.warn(line),
+    log: (line: string) => void = (line) => { console.warn(line); },
     screen: ComposerScreen = new HcComposerScreen(client)) {
     this.client = client;
     this.input = input;

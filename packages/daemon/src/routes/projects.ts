@@ -389,7 +389,7 @@ export function projectsRoutes(): Hono {
         stream.writeSSE(sse).catch(() => {});
       });
       try {
-        await new Promise<void>((resolve) => stream.onAbort(() => resolve()));
+        await new Promise<void>((resolve) => { stream.onAbort(() => { resolve(); }); });
       } finally {
         unsubscribe();
       }

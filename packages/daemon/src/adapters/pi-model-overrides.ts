@@ -73,8 +73,8 @@ export const realPiModelOverridesFs: PiModelOverridesFs = {
     }
     fs.closeSync(fd);
   },
-  rename: (a, b) => fs.renameSync(a, b),
-  unlink: (p) => fs.unlinkSync(p),
+  rename: (a, b) => { fs.renameSync(a, b); },
+  unlink: (p) => { fs.unlinkSync(p); },
 };
 
 export type ApplyPiModelOverridesResult =

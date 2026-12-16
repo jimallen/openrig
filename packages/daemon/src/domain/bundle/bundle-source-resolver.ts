@@ -143,7 +143,7 @@ export class LegacyBundleSourceResolver {
   }
 
   /** Remove a temp extraction directory this resolver made; any other path is refused (thrown), and nothing is deleted. */
-  cleanup(tempDir: string, remove: (p: string) => void = (p) => this.writer.removeTree(p)): void {
+  cleanup(tempDir: string, remove: (p: string) => void = (p) => { this.writer.removeTree(p); }): void {
     if (refuseUnlessMade(this.reader, this.made, tempDir) === "gone") { this.made.delete(tempDir); return; }
     try {
       remove(tempDir);
@@ -243,7 +243,7 @@ export class PodBundleSourceResolver {
   }
 
   /** Remove a temp extraction directory this resolver made; any other path is refused (thrown), and nothing is deleted. */
-  cleanup(tempDir: string, remove: (p: string) => void = (p) => this.writer.removeTree(p)): void {
+  cleanup(tempDir: string, remove: (p: string) => void = (p) => { this.writer.removeTree(p); }): void {
     if (refuseUnlessMade(this.reader, this.made, tempDir) === "gone") { this.made.delete(tempDir); return; }
     try {
       remove(tempDir);

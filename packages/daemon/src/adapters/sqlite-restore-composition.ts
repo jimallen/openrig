@@ -76,7 +76,7 @@ export function composeRestoreOrchestrator(deps: RestoreCompositionDeps): Compos
         ...(deps.activityStore ? { activityStore: deps.activityStore } : {}), seatHistory: deps.seatHistory });
       return startup.startNode(input);
     } },
-    startupContext: { record: (input) => writeStartupContext(db, input) },
+    startupContext: { record: (input) => { writeStartupContext(db, input); } },
     paneIdentity: { rebindAndVerify: (input) => rebindAndVerifyPaneIdentityOverSqlite({ ...input, rotationStore: new SqliteSeatRotationStore(db) }) },
     seatMcpSelection: { selection: (node) => readSeatMcpServers(db, node) },
     restoreSeatFacts: new SqliteSeatInventoryFacts(db, new SqliteSeatReader(db)),
@@ -84,7 +84,7 @@ export function composeRestoreOrchestrator(deps: RestoreCompositionDeps): Compos
     restoreFiles: {
       exists: (p) => nodeFs.existsSync(p),
       readFile: (p) => nodeFs.readFileSync(p, "utf-8"),
-      writeFile: (p, content) => nodeFs.writeFileSync(p, content, "utf-8"),
+      writeFile: (p, content) => { nodeFs.writeFileSync(p, content, "utf-8"); },
       mkdirp: (p) => nodeFs.mkdirSync(p, { recursive: true }),
       guardedRead: guardedReadOpsFrom(nodeFs),
       hygieneFiles: nodeGeneratedFileHygieneFiles,

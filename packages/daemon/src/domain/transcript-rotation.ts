@@ -113,7 +113,7 @@ async function activityHint(adapter: TranscriptHost, session: string, cadence: n
       : readAll().then((activity) => activity && { activity, sessions: null })))
       .catch(() => null).finally(() => { next.pending = false; });
     next.result = new Promise((resolve) => {
-      const deadline = setTimeout(() => resolve(null), ACTIVITY_HINT_DEADLINE_MS);
+      const deadline = setTimeout(() => { resolve(null); }, ACTIVITY_HINT_DEADLINE_MS);
       deadline.unref?.();
       void request.then((result) => { clearTimeout(deadline); resolve(result); });
     });
@@ -211,7 +211,7 @@ function flushCaptures(): void {
 
 /** One chained call, with a listing beside it. A session the batch left out reads per target. */
 async function captureBatch(adapter: TranscriptHost, lines: number, requests: CaptureRequest[]): Promise<void> {
-  const perTarget = (r: CaptureRequest) => Promise.resolve().then(() => adapter.capturePaneContent(r.sessionName, lines, JOINED)).then(r.resolve, () => r.resolve(null));
+  const perTarget = (r: CaptureRequest) => Promise.resolve().then(() => adapter.capturePaneContent(r.sessionName, lines, JOINED)).then(r.resolve, () => { r.resolve(null); });
   if (requests.length === 1) return void perTarget(requests[0]!);
   const panes = await Promise.resolve().then(() => adapter.capturePanesContent?.(requests.map((r) => r.sessionName), lines, undefined, JOINED) ?? null).catch(() => null);
   for (const r of requests) {

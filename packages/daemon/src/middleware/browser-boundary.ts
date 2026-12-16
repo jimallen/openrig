@@ -217,7 +217,7 @@ export function upgradeHostNeedsEarlyDecision(host: string | undefined | null): 
 
 export function browserBoundary(options: BrowserBoundaryOptions): MiddlewareHandler {
   const now = options.now ?? Date.now;
-  const warn = options.warn ?? ((line: string) => console.warn(line));
+  const warn = options.warn ?? ((line: string) => { console.warn(line); });
   const timeoutMs = options.discoveryTimeoutMs ?? 1500;
   const rediscoverAfterMs = options.rediscoverAfterMs ?? 10_000;
   const allowedHosts = parseAllowedHosts(options.allowedHosts);
@@ -237,7 +237,7 @@ export function browserBoundary(options: BrowserBoundaryOptions): MiddlewareHand
       try {
         const names = await Promise.race([
           source(),
-          new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error("timeout")), timeoutMs + 250); }),
+          new Promise<never>((_, reject) => { timer = setTimeout(() => { reject(new Error("timeout")); }, timeoutMs + 250); }),
         ]);
         // A completed lookup replaces the set; a failed one keeps the previous names.
         discovered = new Set(namesWithShortForm(names));

@@ -71,12 +71,12 @@ export class UnrepresentedSeatPromptNotifier {
 
   constructor(deps: UnrepresentedSeatNoticeDeps) {
     this.deps = deps;
-    this.log = deps.log ?? ((line) => console.warn(line));
+    this.log = deps.log ?? ((line) => { console.warn(line); });
   }
 
   start(): void {
     if (this.timer) return;
-    this.timer = setInterval(() => runTimerTask("unrepresented-seat", () => this.tick(), this.log), this.deps.intervalMs ?? UNREPRESENTED_SEAT_SWEEP_INTERVAL_MS);
+    this.timer = setInterval(() => { runTimerTask("unrepresented-seat", () => this.tick(), this.log); }, this.deps.intervalMs ?? UNREPRESENTED_SEAT_SWEEP_INTERVAL_MS);
     this.timer.unref?.();
   }
 

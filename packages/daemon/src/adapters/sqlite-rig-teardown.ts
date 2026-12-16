@@ -111,8 +111,8 @@ export class SqliteRigTeardownStorage implements RigTeardownStorage {
 export const nodeRigTeardownFiles: RigTeardownFiles = {
   exists: (path) => fs.existsSync(path),
   readFile: (path) => fs.readFileSync(path, "utf-8"),
-  writeFile: (path, content) => fs.writeFileSync(path, content, "utf-8"),
-  deleteFile: (path) => fs.unlinkSync(path),
+  writeFile: (path, content) => { fs.writeFileSync(path, content, "utf-8"); },
+  deleteFile: (path) => { fs.unlinkSync(path); },
   fileIdentity: (resolvedPath) => {
     try {
       const realPath = fs.realpathSync.native(resolvedPath);

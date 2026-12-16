@@ -112,13 +112,13 @@ export class SlowOpWorkerSink implements SlowOpSink {
       entry?.resolve?.();
     });
     // One terminal transition for every unrecoverable Worker-loss trigger.
-    this.worker.on("error", () => this.handleTerminalFailure("recorder_worker_failed"));
+    this.worker.on("error", () => { this.handleTerminalFailure("recorder_worker_failed"); });
     // An unexpected exit (any code — 0 included) while the sink is still
     // open is a loss; a normal close() sets `closed` first, so we skip it.
     this.worker.on("exit", () => {
       if (!this.closed) this.handleTerminalFailure("recorder_worker_exited");
     });
-    this.worker.on("messageerror", () => this.handleTerminalFailure("recorder_worker_message_error"));
+    this.worker.on("messageerror", () => { this.handleTerminalFailure("recorder_worker_message_error"); });
   }
 
   setObserver(observer: SlowOpSinkObserver): void {

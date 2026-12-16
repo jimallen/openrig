@@ -194,7 +194,7 @@ export class SeatIdentityReconciler {
     this.tmux = deps.tmux;
     this.host = deps.host;
     this.now = deps.now ?? (() => new Date());
-    this.log = deps.log ?? ((message: string) => console.error(message));
+    this.log = deps.log ?? ((message: string) => { console.error(message); });
     this.seatWriter = deps.seatWriter;
     this.listProcesses = deps.listProcesses ?? UNAVAILABLE_NATIVE_LISTER;
     this.lifecycleHeld = deps.lifecycleHeld;
@@ -687,7 +687,7 @@ export function reconcileSelfHostIdentity(
   store: SelfHostIdentityRecords,
   opts: { nowIso: Instant; hostNameCandidate?: string | null; log?: (message: string) => void },
 ): SelfHostReconcileResult {
-  const log = opts.log ?? ((message: string) => console.error(message));
+  const log = opts.log ?? ((message: string) => { console.error(message); });
   const candidate = normalizeCandidate(opts.hostNameCandidate);
   const existing = store.current();
 

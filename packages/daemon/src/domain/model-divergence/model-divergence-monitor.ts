@@ -128,13 +128,13 @@ export class ModelDivergenceMonitor {
 
   constructor(deps: ModelDivergenceMonitorDeps) {
     this.deps = deps;
-    this.warn = deps.warn ?? ((m) => console.warn(m));
+    this.warn = deps.warn ?? ((m) => { console.warn(m); });
   }
 
   startPolling(intervalMs: number): void {
     if (this.timer) return;
     this.timer = setInterval(() => {
-      void this.checkOnce().catch((err: unknown) => this.warn(`[model-divergence] check failed: ${err instanceof Error ? err.message : String(err)}`));
+      void this.checkOnce().catch((err: unknown) => { this.warn(`[model-divergence] check failed: ${err instanceof Error ? err.message : String(err)}`); });
     }, intervalMs);
     this.timer.unref?.();
   }

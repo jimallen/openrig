@@ -184,7 +184,7 @@ export async function runCodeModeMcpServer(argv: readonly string[] = process.arg
 
   await new Promise<void>((resolve) => {
     rl.on("close", () => {
-      void chain.finally(() => resolve());
+      void chain.finally(() => { resolve(); });
     });
   });
   return 0;

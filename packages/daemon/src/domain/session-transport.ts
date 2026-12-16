@@ -1550,7 +1550,7 @@ export class SessionTransport {
     this.waitClock = deps.waitClock ?? (() => Date.now());
     this.scheduleDeadline = deps.scheduleDeadline ?? ((ms, onExpire) => {
       const timer = setTimeout(onExpire, ms);
-      return () => clearTimeout(timer);
+      return () => { clearTimeout(timer); };
     });
     this.waitForIdlePollMs = deps.waitForIdlePollMs ?? 500;
     this.sendReadinessFreshnessMs = deps.sendReadinessFreshnessMs ?? SEND_READINESS_FRESHNESS_MS;
@@ -3284,7 +3284,7 @@ export class SessionTransport {
     try {
       return await Promise.race([
         observation,
-        new Promise<null>((resolve) => { cancel = this.scheduleDeadline(Math.max(0, remainingMs), () => resolve(null)); }),
+        new Promise<null>((resolve) => { cancel = this.scheduleDeadline(Math.max(0, remainingMs), () => { resolve(null); }); }),
       ]);
     } finally {
       cancel?.();

@@ -1106,7 +1106,7 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
   /** The seat-state writer's view of this adapter's file system: lstat and the guarded atomic rewrite. */
   private guardedStateFs(): GuardedStateFs {
     return {
-      mkdirp: (path) => this.fs.mkdirp(path),
+      mkdirp: (path) => { this.fs.mkdirp(path); },
       ...(this.fs.lstat ? { lstat: this.fs.lstat.bind(this.fs) } : {}),
       ...(this.fs.rewriteGuarded ? { rewriteGuarded: this.fs.rewriteGuarded.bind(this.fs) } : {}),
     };

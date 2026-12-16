@@ -153,7 +153,7 @@ export function createRunnerInput(
     Object.assign(editor, { line, cursor });
     editor.prompt(true);   // redraws the line: an echo, so the input row follows
   };
-  const clear = () => setLine("", 0);
+  const clear = () => { setLine("", 0); };
   const consume = (text: string) => {
     if (paste === null) {
       keys.write(text);
@@ -230,7 +230,7 @@ export function createRunnerInput(
   // stream's original writer when the guard wraps it; any other output (a test's) is written as before.
   const modeWrite = (text: string): void => { (rawWriterOf(output) ?? ((t: string) => { output.write(t); }))(text); };
   const wasRaw = input.isRaw;
-  const end = () => editor.close();
+  const end = () => { editor.close(); };
   input.setRawMode(true);
   modeWrite("\u001b[?2004h");
   const onData = (chunk: Buffer) => {

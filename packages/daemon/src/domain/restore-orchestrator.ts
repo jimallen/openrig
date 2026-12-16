@@ -1685,8 +1685,8 @@ export class RestoreOrchestrator {
         const baseRepairFs = {
           exists: (p: string) => this.restoreFiles.exists(p),
           readFile: (p: string) => this.restoreFiles.readFile(p),
-          writeFile: (p: string, content: string) => this.restoreFiles.writeFile(p, content),
-          mkdirp: (p: string) => this.restoreFiles.mkdirp(p),
+          writeFile: (p: string, content: string) => { this.restoreFiles.writeFile(p, content); },
+          mkdirp: (p: string) => { this.restoreFiles.mkdirp(p); },
         };
         const isSeatHomeTarget = seatHomePath !== null && guidance.targetPath === seatHomePath;
         if (isSeatHomeTarget && !this.seatHomeFs) {

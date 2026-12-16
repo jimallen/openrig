@@ -94,7 +94,7 @@ export class SeatLaunchRecords {
     if (!seat) return { ok: false, code: "seat_credential_revoke_failed", message: "The seat could not be identified for credential revocation; the respawn was refused." };
     const issued = this.credentials.issue(nodeId(seat));
     if (!issued.ok) return issued;
-    return { ok: true, env: issued.value ? { ...rest, [SEAT_CREDENTIAL_ENV]: issued.value } : rest, giveBack: () => issued.giveBack(), credentialMissing: issued.value === null };
+    return { ok: true, env: issued.value ? { ...rest, [SEAT_CREDENTIAL_ENV]: issued.value } : rest, giveBack: () => { issued.giveBack(); }, credentialMissing: issued.value === null };
   }
   remember(seat: string, record: SeatLaunchRecord): void { this.records.set(seat, record); }
   recall(seat: string): SeatLaunchRecord | undefined { return this.records.get(seat); }
