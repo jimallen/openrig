@@ -18,9 +18,10 @@ export class SqliteTranscriptSessions implements TranscriptSessions {
     const lookup = new SqliteSessionNameLookup(this.db);
     const rows = lookup.matches(sessionName);
     const missing = () => ({ error: `Session '${sessionName}' not found. Check session names with: rig ps --nodes`, status: 404 });
-    if (rows.length === 0) return missing();
+    const first = rows[0];
+    if (!first) return missing();
     if (sessionNameNodeIds(rows).length > 1) return { error: renderSessionNameAmbiguity(sessionName, rows, lookup.rigFacts(rows)), status: 409 };
-    const nodeId = rows[0]!.nodeId;
+    const nodeId = first.nodeId;
     const node = this.db.prepare("SELECT rig_id, runtime FROM nodes WHERE id = ?").get(nodeId) as { rig_id: RigId; runtime: string | null } | undefined;
     const rig = node ? this.rigs.getRig(node.rig_id) : null;
     return node && rig ? { rigName: rig.rig.name, nodeId, runtime: node.runtime } : missing();

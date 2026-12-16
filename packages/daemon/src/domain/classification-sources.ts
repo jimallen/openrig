@@ -49,7 +49,7 @@ export function classificationSources(
     if (size > 128 * 1024 || (sourceBytes += size) > 4 * 1024 * 1024) throw Error("scope source byte limit");
     const text = readBounded(source, Math.min(128 * 1024, 4 * 1024 * 1024 - sourceBytes + size));
     const front = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(text);
-    const parsedFront: unknown = front ? parse(front[1]!) : undefined;
+    const parsedFront: unknown = front?.[1] !== undefined ? parse(front[1]) : undefined;
     const id: unknown = parsedFront !== null && typeof parsedFront === "object" && !Array.isArray(parsedFront)
       ? (parsedFront as Record<string, unknown>)["id"]
       : undefined;

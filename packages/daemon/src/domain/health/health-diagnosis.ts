@@ -224,8 +224,10 @@ export class HealthDiagnosisService {
     const correctionEvidence = d["correction"] === undefined ? undefined : this.validateCorrection(d["correction"], diagnosis.finding);
     const progress = d["progress"] as CeremonyProgressAssessment | undefined;
     const correction = d["correction"] as HealthDisposition["correction"] | undefined;
+    const ceremony = diagnosis.finding.ceremony;
+    if (progress && !ceremony) throw new Error("health_progress_basis_changed_or_unavailable");
     const episodeCleared = progress && progress.missingFacts.length === 0 && (progress.conclusion === "false-positive" || (progress.conclusion === "established"
-      && (progress.boundedAuthority === true || diagnosis.finding.ceremony!.transitionIds.length / Math.max(progress.outcomes.length, 1) < this.deps.policy.read().policy.thresholds.ceremonyRatio)));
+      && (progress.boundedAuthority === true || (ceremony !== undefined && ceremony.transitionIds.length / Math.max(progress.outcomes.length, 1) < this.deps.policy.read().policy.thresholds.ceremonyRatio))));
     if (progress?.conclusion === "established" && !episodeCleared && ["false positive", "insufficient evidence", "resolved"].includes(verdict)) throw new Error("health_progress_contradicts_disposition");
     const disposition: HealthDisposition = {
       verdict,

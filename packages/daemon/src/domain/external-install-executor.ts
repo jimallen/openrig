@@ -70,8 +70,7 @@ export class ExternalInstallExecutor {
   async execute(bootstrapId: string, taggedActions: TaggedAction[], startSeq: number = 1): Promise<ExecutionSummary> {
     const results: ExecutionResult[] = [];
 
-    for (let i = 0; i < taggedActions.length; i++) {
-      const { action, approved } = taggedActions[i]!;
+    for (const [i, { action, approved }] of taggedActions.entries()) {
       const seq = startSeq + i;
       const actionId = ulid();
 
