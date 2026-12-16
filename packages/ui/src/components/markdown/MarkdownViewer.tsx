@@ -262,7 +262,7 @@ function stripFrontmatter(content: string): { frontmatter: Record<string, string
   }
   const rest = content.slice(content.indexOf("\n") + 1);
   const endMatch = /(^|\n)---(\n|$)/.exec(rest);
-  if (!endMatch || endMatch.index === undefined) return { frontmatter: null, body: content };
+  if (!endMatch) return { frontmatter: null, body: content };
   const fmText = rest.slice(0, endMatch.index);
   const body = rest.slice(endMatch.index + endMatch[0].length);
   const frontmatter: Record<string, string> = {};
@@ -367,25 +367,22 @@ function BlockRenderer({ block, assetBasePath }: { block: Block; assetBasePath?:
       </ListTag>
     );
   }
-  if (block.type === "table") {
-    return (
-      <div data-testid="md-table-wrapper" className="overflow-x-auto">
-        <table className="w-full border-collapse border border-outline-variant text-[10px]">
-          <thead className="bg-surface-low">
-            <tr>{block.headers.map((h, i) => <th key={i} className="border border-outline-variant px-2 py-1 text-left font-bold text-on-surface">{renderInline(h, assetBasePath)}</th>)}</tr>
-          </thead>
-          <tbody>
-            {block.rows.map((row, ri) => (
-              <tr key={ri} className={ri % 2 === 0 ? "bg-surface-lowest" : "bg-background"}>
-                {row.map((cell, ci) => <td key={ci} className="border border-outline-variant px-2 py-1 text-on-surface">{renderInline(cell, assetBasePath)}</td>)}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    );
-  }
-  return null;
+  return (
+    <div data-testid="md-table-wrapper" className="overflow-x-auto">
+      <table className="w-full border-collapse border border-outline-variant text-[10px]">
+        <thead className="bg-surface-low">
+          <tr>{block.headers.map((h, i) => <th key={i} className="border border-outline-variant px-2 py-1 text-left font-bold text-on-surface">{renderInline(h, assetBasePath)}</th>)}</tr>
+        </thead>
+        <tbody>
+          {block.rows.map((row, ri) => (
+            <tr key={ri} className={ri % 2 === 0 ? "bg-surface-lowest" : "bg-background"}>
+              {row.map((cell, ci) => <td key={ci} className="border border-outline-variant px-2 py-1 text-on-surface">{renderInline(cell, assetBasePath)}</td>)}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
 }
 
 // Light inline parser: handles `code`, **bold**, *italic*, [text](url), ![alt](url).

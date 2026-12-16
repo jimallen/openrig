@@ -17,7 +17,7 @@ import { EvidenceOpener, evidenceRefContained } from "../src/components/review/E
 // data.readPath. The opener is NOT changed; this only surfaces its output.
 vi.mock("../src/components/drawer-triggers/FileReferenceTrigger.js", () => ({
   FileReferenceTrigger: ({ data, testId, children }: { data: { readPath?: string; kind?: string }; testId?: string; children?: React.ReactNode }) => (
-    <span data-testid={testId} data-readpath={data?.readPath ?? ""} data-kind={data?.kind ?? ""}>{children}</span>
+    <span data-testid={testId} data-readpath={data.readPath ?? ""} data-kind={data.kind ?? ""}>{children}</span>
   ),
 }));
 

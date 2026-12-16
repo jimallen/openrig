@@ -64,10 +64,8 @@ describe("buildStorytellingFeedItems — production adapter", () => {
     expect(progressItems).toHaveLength(2);
     const firstProgress = must(progressItems[0], "progressItems[0]");
     expect(firstProgress.kind).toBe("progress");
-    if (firstProgress.kind === "progress") {
-      expect(firstProgress.source.missionId).toBe("release-0.3.1");
-      expect(firstProgress.source.nextStep).toMatch(/Open mission/);
-    }
+    expect(firstProgress.source.missionId).toBe("release-0.3.1");
+    expect(firstProgress.source.nextStep).toMatch(/Open mission/);
   });
 
   it("caps missions at 2 to keep the preview band tight", () => {
@@ -229,11 +227,9 @@ describe("buildStorytellingFeedItems — production adapter", () => {
     const concepts = items.filter((i) => i.kind === "concept");
     expect(concepts).toHaveLength(1);
     const firstConcept = must(concepts[0], "concepts[0]");
-    if (firstConcept.kind === "concept") {
-      expect(firstConcept.source.sliceId).toBe("concept-restore-packet");
-      expect(firstConcept.source.title).toBe("Restore packet primitive");
-      expect(firstConcept.source.oneLiner).toBe("First-class restore packet so seats survive compaction.");
-    }
+    expect(firstConcept.source.sliceId).toBe("concept-restore-packet");
+    expect(firstConcept.source.title).toBe("Restore packet primitive");
+    expect(firstConcept.source.oneLiner).toBe("First-class restore packet so seats survive compaction.");
   });
 
   it("HG-1: rawStatus='Candidate' (mixed case) still emits ConceptCard", () => {

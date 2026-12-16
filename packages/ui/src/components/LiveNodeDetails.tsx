@@ -370,7 +370,7 @@ function StatusSection({ data }: { data: NodeDetailData }) {
 // external callers in packages/ui/src/ at the time of removal.
 
 function RecentEventsSection({ data }: { data: NodeDetailData }) {
-  if (!data.recentEvents || data.recentEvents.length === 0) return null;
+  if (data.recentEvents.length === 0) return null;
   return (
     <section data-testid="live-node-recent-events" className={SECTION_CLASS}>
       <div className="font-mono text-[8px] uppercase tracking-wider text-on-surface-variant mb-2">
