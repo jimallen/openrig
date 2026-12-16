@@ -97,7 +97,7 @@ describe("BootstrapWizard", () => {
     fetchMock.mockResolvedValueOnce({ ok: true, json: () => Promise.resolve(PLAN_RESPONSE) });
     renderWizard();
 
-    await waitFor(() => expect(screen.getByTestId("spec-input")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("spec-input")).toBeTruthy(); });
 
     act(() => { fireEvent.change(screen.getByTestId("spec-input"), { target: { value: "/tmp/rig.yaml" } }); });
     act(() => { fireEvent.click(screen.getByTestId("plan-btn")); });
@@ -146,14 +146,14 @@ describe("BootstrapWizard", () => {
 
     renderWizard();
 
-    await waitFor(() => expect(screen.getByTestId("spec-input")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("spec-input")).toBeTruthy(); });
     act(() => { fireEvent.change(screen.getByTestId("spec-input"), { target: { value: "/tmp/rig.yaml" } }); });
     act(() => { fireEvent.click(screen.getByTestId("plan-btn")); });
 
-    await waitFor(() => expect(screen.getByTestId("apply-btn")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("apply-btn")).toBeTruthy(); });
     act(() => { fireEvent.click(screen.getByTestId("apply-btn")); });
 
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    await waitFor(() => { expect(fetchMock).toHaveBeenCalledTimes(2); });
 
     const applyCall = must(fetchMock.mock.calls[1], "second fetch call");
     const rawBody = applyCall[1]?.body;
@@ -168,10 +168,10 @@ describe("BootstrapWizard", () => {
       .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve(APPLY_RESPONSE) });
 
     renderWizard();
-    await waitFor(() => expect(screen.getByTestId("spec-input")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("spec-input")).toBeTruthy(); });
     act(() => { fireEvent.change(screen.getByTestId("spec-input"), { target: { value: "/tmp/rig.yaml" } }); });
     act(() => { fireEvent.click(screen.getByTestId("plan-btn")); });
-    await waitFor(() => expect(screen.getByTestId("apply-btn")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("apply-btn")).toBeTruthy(); });
     act(() => { fireEvent.click(screen.getByTestId("apply-btn")); });
 
     await waitFor(() => {
@@ -186,7 +186,7 @@ describe("BootstrapWizard", () => {
     fetchMock.mockRejectedValueOnce(new Error("network error"));
 
     renderWizard();
-    await waitFor(() => expect(screen.getByTestId("spec-input")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("spec-input")).toBeTruthy(); });
     act(() => { fireEvent.change(screen.getByTestId("spec-input"), { target: { value: "/tmp/rig.yaml" } }); });
     act(() => { fireEvent.click(screen.getByTestId("plan-btn")); });
 
@@ -225,7 +225,7 @@ describe("BootstrapWizard", () => {
     });
 
     renderWizard();
-    await waitFor(() => expect(screen.getByTestId("spec-input")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("spec-input")).toBeTruthy(); });
     act(() => { fireEvent.change(screen.getByTestId("spec-input"), { target: { value: "/tmp/bad-rig.yaml" } }); });
     act(() => { fireEvent.click(screen.getByTestId("plan-btn")); });
 
@@ -244,10 +244,10 @@ describe("BootstrapWizard", () => {
       .mockImplementationOnce(() => new Promise(() => {})); // Never resolves — stays in applying
 
     renderWizard();
-    await waitFor(() => expect(screen.getByTestId("spec-input")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("spec-input")).toBeTruthy(); });
     act(() => { fireEvent.change(screen.getByTestId("spec-input"), { target: { value: "/tmp/rig.yaml" } }); });
     act(() => { fireEvent.click(screen.getByTestId("plan-btn")); });
-    await waitFor(() => expect(screen.getByTestId("apply-btn")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("apply-btn")).toBeTruthy(); });
     act(() => { fireEvent.click(screen.getByTestId("apply-btn")); });
 
     await waitFor(() => {
@@ -276,7 +276,7 @@ describe("BootstrapWizard", () => {
     fetchMock.mockResolvedValueOnce({ ok: true, json: () => Promise.resolve(blockedPlan) });
 
     renderWizard();
-    await waitFor(() => expect(screen.getByTestId("spec-input")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("spec-input")).toBeTruthy(); });
     act(() => { fireEvent.change(screen.getByTestId("spec-input"), { target: { value: "/tmp/rig.yaml" } }); });
     act(() => { fireEvent.click(screen.getByTestId("plan-btn")); });
 
@@ -292,11 +292,11 @@ describe("BootstrapWizard", () => {
     fetchMock.mockResolvedValueOnce({ ok: true, json: () => Promise.resolve(PLAN_RESPONSE) });
 
     renderWizard();
-    await waitFor(() => expect(screen.getByTestId("spec-input")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("spec-input")).toBeTruthy(); });
     act(() => { fireEvent.change(screen.getByTestId("spec-input"), { target: { value: "/tmp/rig.yaml" } }); });
     act(() => { fireEvent.click(screen.getByTestId("plan-btn")); });
 
-    await waitFor(() => expect(screen.getByTestId("apply-btn")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("apply-btn")).toBeTruthy(); });
 
     // Uncheck the auto-selected action
     const checkboxes = screen.getAllByRole("checkbox");

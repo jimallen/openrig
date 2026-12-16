@@ -154,19 +154,19 @@ export function TerminalPreviewPopover({
       }
     };
     window.addEventListener(TERMINAL_PREVIEW_EVENT, handleOpen);
-    return () => window.removeEventListener(TERMINAL_PREVIEW_EVENT, handleOpen);
+    return () => { window.removeEventListener(TERMINAL_PREVIEW_EVENT, handleOpen); };
   }, [key, progressive]);
 
   useLayoutEffect(() => {
     if (!open || !popoverRef.current) return;
     updatePosition();
     const frame = window.requestAnimationFrame(updatePosition);
-    return () => window.cancelAnimationFrame(frame);
+    return () => { window.cancelAnimationFrame(frame); };
   }, [open, updatePosition]);
 
   useEffect(() => {
     if (!open) return undefined;
-    const handleViewportChange = () => updatePosition();
+    const handleViewportChange = () => { updatePosition(); };
     const observer = typeof ResizeObserver === "undefined" || !popoverRef.current
       ? null
       : new ResizeObserver(handleViewportChange);
@@ -198,7 +198,7 @@ export function TerminalPreviewPopover({
       setOpen(false);
     };
     document.addEventListener("pointerdown", handlePointerDown);
-    return () => document.removeEventListener("pointerdown", handlePointerDown);
+    return () => { document.removeEventListener("pointerdown", handlePointerDown); };
   }, [open]);
 
   if (!sessionName) return null;
@@ -240,8 +240,8 @@ export function TerminalPreviewPopover({
         popoverClassName,
       )}
       style={{ left: position.left, top: position.top }}
-      onClick={(event) => event.stopPropagation()}
-      onPointerDown={(event) => event.stopPropagation()}
+      onClick={(event) => { event.stopPropagation(); }}
+      onPointerDown={(event) => { event.stopPropagation(); }}
     >
       {/* OPR.0.4.0.39: the popover holds the full 90-col terminal width (~650px at
           fontSize 12 ui-monospace, the broker's canonical geometry) for BOTH the

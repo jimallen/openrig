@@ -143,7 +143,7 @@ test("oi4t.23.60: no-confusing-void-expression is enabled at error on its positi
   const ruleName = "@typescript-eslint/no-confusing-void-expression";
   const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
   assert.ok(javascript.rules[ruleName] === undefined || OFF.has(severity(javascript.rules[ruleName])), `${ruleName} must stay off JavaScript`);
-  assert.ok(NO_CONFUSING_VOID_EXPRESSION_FILES.length >= 416);
+  assert.ok(NO_CONFUSING_VOID_EXPRESSION_FILES.length >= 443);
   const voidCliC1S1Files = [
     "packages/cli/test/config-store-extended.test.ts",
     "packages/cli/test/b67f-connection-auth.test.ts",
@@ -423,6 +423,38 @@ test("oi4t.23.60: no-confusing-void-expression is enabled at error on its positi
   ];
   for (const relPath of voidTuiC1S2Files) {
     assert.ok(NO_CONFUSING_VOID_EXPRESSION_FILES.includes(relPath), `workspaces-oi4t.23.184 file missing from NO_CONFUSING_VOID_EXPRESSION_FILES: ${relPath}`);
+  }
+  const voidUiC1S1Files = [
+    "packages/ui/test/mh2-host-level.test.tsx",
+    "packages/ui/test/package-install-flow.test.tsx",
+    "packages/ui/test/import-flow.test.tsx",
+    "packages/ui/test/snapshot-panel.test.tsx",
+    "packages/ui/test/rig-status-launch-control.test.tsx",
+    "packages/ui/test/query-hooks.test.tsx",
+    "packages/ui/test/artifacts-navigator.test.tsx",
+    "packages/ui/test/bootstrap-wizard.test.tsx",
+    "packages/ui/test/rig-events.test.tsx",
+    "packages/ui/test/proof-tab.test.tsx",
+    "packages/ui/test/steering-tab.test.tsx",
+    "packages/ui/src/components/files/FilesWorkspace.tsx",
+    "packages/ui/test/settings-tab.test.tsx",
+    "packages/ui/test/workspace-portfolio.test.tsx",
+    "packages/ui/test/fleet-band.test.tsx",
+    "packages/ui/src/components/AppShell.tsx",
+    "packages/ui/src/components/specs/SpecsTreeView.tsx",
+    "packages/ui/src/components/system/ClaudeCompactionPolicyForm.tsx",
+    "packages/ui/test/claude-compaction-policy-form.test.tsx",
+    "packages/ui/test/fleet-page.test.tsx",
+    "packages/ui/test/preview-pane.test.tsx",
+    "packages/ui/src/components/PackageInstallFlow.tsx",
+    "packages/ui/src/components/RigNode.tsx",
+    "packages/ui/src/components/project/ScopePages.tsx",
+    "packages/ui/src/components/topology/TerminalPreviewPopover.tsx",
+    "packages/ui/test/bundle-install-flow.test.tsx",
+    "packages/ui/src/components/mission-control/views/AuditHistoryView.tsx",
+  ];
+  for (const relPath of voidUiC1S1Files) {
+    assert.ok(NO_CONFUSING_VOID_EXPRESSION_FILES.includes(relPath), `workspaces-oi4t.23.70 file missing from NO_CONFUSING_VOID_EXPRESSION_FILES: ${relPath}`);
   }
   for (const rel of NO_CONFUSING_VOID_EXPRESSION_FILES) {
     const cfg = await eslint.calculateConfigForFile(join(ROOT, rel));

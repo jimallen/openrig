@@ -143,7 +143,7 @@ function TabNav<T extends string>({
           aria-selected={active === t.id}
           data-testid={`project-tab-${t.id}`}
           data-active={active === t.id}
-          onClick={() => onSelect(t.id)}
+          onClick={() => { onSelect(t.id); }}
           className={cn(
             "px-3 py-2 font-mono text-[10px] uppercase tracking-[0.18em] border-b-2 -mb-px shrink-0",
             active === t.id
@@ -574,7 +574,7 @@ export function WorkspaceScopePage(): JSX.Element {
       hostChip={isRemote ? selectedHost : null}
       tabs={SHARED_TABS}
       active={active}
-      onSelect={(id) => setActive(id as SharedTab)}
+      onSelect={(id) => { setActive(id as SharedTab); }}
     >
       {active === "overview" ? (
         // OPR.0.4.1.24 — the workspace parent altitude lands on the cross-mission
@@ -667,7 +667,7 @@ export function MissionScopePage(): JSX.Element {
       hostChip={isRemote ? selectedHost : null}
       tabs={MISSION_TABS}
       active={active}
-      onSelect={(id) => setActive(id as SharedTab)}
+      onSelect={(id) => { setActive(id as SharedTab); }}
     >
       {active === "steering" ? <SteeringTab missionId={missionId} /> : null}
       {active === "review" ? (
@@ -1094,7 +1094,7 @@ export function SliceScopePage(): JSX.Element {
         title={sliceId}
         tabs={SLICE_TABS}
         active={active}
-        onSelect={(id) => setActive(id as SliceTab)}
+        onSelect={(id) => { setActive(id as SliceTab); }}
       >
         <EmptyState
           label="LOADING"
@@ -1113,7 +1113,7 @@ export function SliceScopePage(): JSX.Element {
         title={sliceId}
         tabs={SLICE_TABS}
         active={active}
-        onSelect={(id) => setActive(id as SliceTab)}
+        onSelect={(id) => { setActive(id as SliceTab); }}
       >
         <EmptyState
           label="SLICE NOT AVAILABLE"
@@ -1138,7 +1138,7 @@ export function SliceScopePage(): JSX.Element {
       title={detail.displayName || detail.name}
       tabs={SLICE_TABS}
       active={active}
-      onSelect={(id) => setActive(id as SliceTab)}
+      onSelect={(id) => { setActive(id as SliceTab); }}
     >
       {active === "review" ? (
         // guard-B1 round 2: the review COMPOSER reads LOCAL /api/review

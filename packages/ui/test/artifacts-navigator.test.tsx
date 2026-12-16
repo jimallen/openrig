@@ -120,17 +120,17 @@ describe("OPR.0.4.1.21 — Artifacts navigator", () => {
     mockFetch.mockReset();
     calls = [];
   });
-  afterEach(() => cleanup());
+  afterEach(() => { cleanup(); });
 
   it("AC-1: renders the folder tree (left) + the selected folder's file list (right)", async () => {
     mockFetch.mockImplementation(routeFiles());
     renderNav();
-    await waitFor(() => expect(screen.getByTestId("artifacts-navigator")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("artifacts-navigator")).toBeTruthy(); });
     expect(screen.getByTestId("artifacts-tree")).toBeTruthy();
     expect(screen.getByTestId("artifacts-file-list")).toBeTruthy();
     // Right pane lists the base folder's FILES (not its dirs); wait for the
     // base /list to resolve before asserting the lazily-rendered tree children.
-    await waitFor(() => expect(screen.getByTestId("artifacts-file-row-README.md")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("artifacts-file-row-README.md")).toBeTruthy(); });
     expect(screen.getByTestId("artifacts-file-row-PROGRESS.md")).toBeTruthy();
     // Tree root expands to show the base folder's subfolders.
     expect(screen.getByTestId("artifacts-tree-folder-missions/release-0.4.1/slices")).toBeTruthy();
@@ -139,7 +139,7 @@ describe("OPR.0.4.1.21 — Artifacts navigator", () => {
   it("AC-2: each file row shows a type badge (from extension), size, and mtime", async () => {
     mockFetch.mockImplementation(routeFiles());
     renderNav();
-    await waitFor(() => expect(screen.getByTestId("artifacts-file-row-README.md")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("artifacts-file-row-README.md")).toBeTruthy(); });
     expect(screen.getByTestId("artifacts-file-badge-README.md").textContent).toBe("MD");
     expect(screen.getByTestId("artifacts-file-size-README.md").textContent).toBe("4.0 KB");
     // mtime sourced from the /list entry (formatted in local time), not fabricated.
@@ -153,7 +153,7 @@ describe("OPR.0.4.1.21 — Artifacts navigator", () => {
   it("AC-3: lazy-load boundary — landing fetches only /roots + /list(base); NO file bodies, NO tree pre-walk", async () => {
     mockFetch.mockImplementation(routeFiles());
     renderNav();
-    await waitFor(() => expect(screen.getByTestId("artifacts-file-row-README.md")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("artifacts-file-row-README.md")).toBeTruthy(); });
 
     // /roots + /list(base) only.
     expect(calls.some((c) => c.includes("/api/files/roots"))).toBe(true);
@@ -168,11 +168,11 @@ describe("OPR.0.4.1.21 — Artifacts navigator", () => {
   it("AC-3 (expand is lazy): expanding a folder fetches /list for THAT folder only", async () => {
     mockFetch.mockImplementation(routeFiles());
     renderNav();
-    await waitFor(() => expect(screen.getByTestId("artifacts-tree-toggle-missions/release-0.4.1/slices")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("artifacts-tree-toggle-missions/release-0.4.1/slices")).toBeTruthy(); });
     expect(listedPaths()).not.toContain("missions/release-0.4.1/slices");
 
     fireEvent.click(screen.getByTestId("artifacts-tree-toggle-missions/release-0.4.1/slices"));
-    await waitFor(() => expect(listedPaths()).toContain("missions/release-0.4.1/slices"));
+    await waitFor(() => { expect(listedPaths()).toContain("missions/release-0.4.1/slices"); });
     // Still no file bodies, and the grandchild slice is not pre-walked.
     expect(calls.some((c) => c.includes("/api/files/read"))).toBe(false);
     expect(listedPaths()).not.toContain("missions/release-0.4.1/slices/15-workspace-ux");
@@ -181,7 +181,7 @@ describe("OPR.0.4.1.21 — Artifacts navigator", () => {
   it("AC-4: altitude scoping — a slice scopePath roots the tree at the slice dir, no sibling slices", async () => {
     mockFetch.mockImplementation(routeFiles());
     renderNav("/ws/missions/release-0.4.1/slices/15-workspace-ux", "15-workspace-ux");
-    await waitFor(() => expect(screen.getByTestId("artifacts-file-row-batch-1.change.diff")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("artifacts-file-row-batch-1.change.diff")).toBeTruthy(); });
     // Right pane lists the slice's files.
     expect(screen.getByTestId("artifacts-file-badge-batch-1.change.diff").textContent).toBe("DIFF");
     expect(screen.getByTestId("artifacts-file-badge-03-story-dag.intent.png").textContent).toBe("PNG");
@@ -195,7 +195,7 @@ describe("OPR.0.4.1.21 — Artifacts navigator", () => {
   it("AC-5: no allowlist root configured (503) renders a self-explanatory setup hint", async () => {
     mockFetch.mockImplementation(routeFiles({ rootsStatus: 503 }));
     renderNav();
-    await waitFor(() => expect(screen.getByTestId("artifacts-navigator-unavailable")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("artifacts-navigator-unavailable")).toBeTruthy(); });
     expect(screen.getByTestId("artifacts-navigator-unavailable").textContent).toMatch(/files root/i);
     // Read-only: never wrote.
     expect(calls.some((c) => c.includes("/api/files/write"))).toBe(false);
@@ -207,7 +207,7 @@ describe("OPR.0.4.1.21 — Artifacts navigator", () => {
   it("AC-5 (empty roots): a 200 roots:[] + hint (no allowlist) renders the setup hint, not 'no artifacts'", async () => {
     mockFetch.mockImplementation(routeFiles({ rootsEmpty: true }));
     renderNav();
-    await waitFor(() => expect(screen.getByTestId("artifacts-navigator-unavailable")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("artifacts-navigator-unavailable")).toBeTruthy(); });
     // The daemon's own hint is surfaced (the actionable setup instruction).
     expect(screen.getByTestId("artifacts-navigator-unavailable").textContent).toMatch(/OPENRIG_FILES_ALLOWLIST/);
     // NOT the misleading out-of-scope state.
@@ -255,15 +255,14 @@ describe("OPR.0.4.1.21 — Artifacts navigator", () => {
 
     const viewer = await screen.findByTestId("file-viewer");
     // reads the exact slice proof path under the work root — never the /asset escape.
-    await waitFor(() =>
-      expect(
+    await waitFor(() => { expect(
         calls.some(
           (c) =>
             c.includes("/api/files/read") &&
             c.includes("root=work") &&
             c.includes("15-workspace-ux%2Fproof%2Fguard.md"),
         ),
-      ).toBe(true),
+      ).toBe(true); },
     );
     expect(calls.some((c) => c.includes("/api/files/asset"))).toBe(false);
     // valid C1 header (five fields) + distinctive body render in the drawer.
@@ -276,7 +275,7 @@ describe("OPR.0.4.1.21 — Artifacts navigator", () => {
 
     // close in place — the opener + drilled folder remain; location/history unmoved.
     fireEvent.pointerDown(screen.getByTestId("shared-detail-drawer-outside"));
-    await waitFor(() => expect(screen.queryByTestId("file-viewer")).toBeNull());
+    await waitFor(() => { expect(screen.queryByTestId("file-viewer")).toBeNull(); });
     expect(screen.getByTestId("delivered-see-all-folder")).toBeTruthy();
     expect(screen.getByTestId("artifacts-file-open-guard.md")).toBeTruthy();
     expect(window.location.href).toBe(hrefBefore);
@@ -293,7 +292,7 @@ function DrawerHost({ children }: { children: ReactNode }) {
       {children}
       <SharedDetailDrawer
         selection={selection}
-        onClose={() => setSelection(null)}
+        onClose={() => { setSelection(null); }}
         events={[]}
       />
     </DrawerSelectionContext.Provider>
@@ -364,7 +363,7 @@ describe("Artifacts navigator — proof-file hit target (PM half-pass 5ee2eea4)"
     mockFetch.mockImplementation(routeFiles());
     calls = [];
   });
-  afterEach(() => cleanup());
+  afterEach(() => { cleanup(); });
 
   it("R-right (RED): clicking a REAL inert visible right-row child (the size cell, not artifacts-file-open) opens the file drawer with C1", async () => {
     renderProofNavInDrawer();

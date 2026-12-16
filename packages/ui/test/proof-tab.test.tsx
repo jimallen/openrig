@@ -128,11 +128,11 @@ describe("OPR.0.4.1.23 — PROOF tab", () => {
     mockFetch.mockImplementation(routeFiles);
     calls = [];
   });
-  afterEach(() => cleanup());
+  afterEach(() => { cleanup(); });
 
   it("AC-1: a populated slice renders the verdict badge, PROOF.md, and the proof/ gallery", async () => {
     renderRollup([row("16-brief", "OPR.0.4.1.16", "missions/m/slices/16-brief")]);
-    await waitFor(() => expect(screen.getByTestId("proof-verdict-OPR.0.4.1.16")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("proof-verdict-OPR.0.4.1.16")).toBeTruthy(); });
     expect(screen.getByTestId("proof-verdict-OPR.0.4.1.16").textContent).toBe("PASS");
     expect(screen.getByTestId("proof-slice-OPR.0.4.1.16")).toBeTruthy();
     expect(screen.getByTestId("proof-md-OPR.0.4.1.16")).toBeTruthy();
@@ -144,7 +144,7 @@ describe("OPR.0.4.1.23 — PROOF tab", () => {
 
   it("AC-2: a scaffolded-but-unpopulated slice (placeholder verdict + empty proof/) renders the empty-state", async () => {
     renderRollup([row("18-queue", "OPR.0.4.1.18", "missions/m/slices/18-queue")]);
-    await waitFor(() => expect(screen.getByTestId("proof-slice-empty-OPR.0.4.1.18")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("proof-slice-empty-OPR.0.4.1.18")).toBeTruthy(); });
     expect(screen.getByTestId("proof-empty-state-OPR.0.4.1.18").textContent).toMatch(/no proof yet|scaffolded|closeout/i);
     // a placeholder <pass|...> verdict is NOT a real verdict — no badge.
     expect(screen.queryByTestId("proof-verdict-OPR.0.4.1.18")).toBeNull();
@@ -155,14 +155,14 @@ describe("OPR.0.4.1.23 — PROOF tab", () => {
       row("17-steering", "OPR.0.4.1.17", "missions/m/slices/17-steering"),
       row("19-story", "OPR.0.4.1.19", "missions/m/slices/19-story"),
     ]);
-    await waitFor(() => expect(screen.getByTestId("proof-verdict-OPR.0.4.1.17")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("proof-verdict-OPR.0.4.1.17")).toBeTruthy(); });
     expect(screen.getByTestId("proof-verdict-OPR.0.4.1.17").textContent).toBe("PARTIAL");
     expect(screen.getByTestId("proof-verdict-OPR.0.4.1.19").textContent).toBe("FAIL");
   });
 
   it("AC-4: read-only — projects the location AS-IS, never POSTs /api/files/write", async () => {
     renderRollup([row("16-brief", "OPR.0.4.1.16", "missions/m/slices/16-brief")]);
-    await waitFor(() => expect(screen.getByTestId("proof-verdict-OPR.0.4.1.16")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("proof-verdict-OPR.0.4.1.16")).toBeTruthy(); });
     expect(calls.some((c) => c.includes("/api/files/write"))).toBe(false);
     // it reads the slice-root PROOF.md + the proof/ listing (the AS-IS projection).
     expect(calls.some((c) => c.includes("/api/files/read") && c.includes("16-brief%2FPROOF.md"))).toBe(true);
@@ -171,7 +171,7 @@ describe("OPR.0.4.1.23 — PROOF tab", () => {
 
   it("AC-7 (guard fcf1126f regression): INLINE PROOF.md images resolve under /api/files/asset (assetBasePath), not broken route-relative", async () => {
     const { container } = renderRollup([row("16-brief", "OPR.0.4.1.16", "missions/m/slices/16-brief")]);
-    await waitFor(() => expect(screen.getByTestId("proof-verdict-OPR.0.4.1.16")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("proof-verdict-OPR.0.4.1.16")).toBeTruthy(); });
     // the inline `![capture](proof/real-live-a.png)` inside the rendered PROOF.md
     const inline = container.querySelector<HTMLImageElement>('img[alt="capture"]');
     if (!inline) throw new Error('Expected inline img[alt="capture"]');
@@ -195,7 +195,7 @@ describe("OPR.0.4.1.23 — PROOF tab", () => {
         <SliceProofTab sliceId="OPR.0.4.1.16" title="brief" slicePath="/ws/missions/m/slices/16-brief" />
       </QueryClientProvider>,
     );
-    await waitFor(() => expect(screen.getByTestId("proof-verdict-OPR.0.4.1.16")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("proof-verdict-OPR.0.4.1.16")).toBeTruthy(); });
     expect(screen.getByTestId("proof-verdict-OPR.0.4.1.16").textContent).toBe("PASS");
   });
 });
@@ -219,7 +219,7 @@ function DrawerHost({ children }: { children: ReactNode }) {
       {children}
       <SharedDetailDrawer
         selection={selection}
-        onClose={() => setSelection(null)}
+        onClose={() => { setSelection(null); }}
         events={[]}
       />
     </DrawerSelectionContext.Provider>
@@ -247,7 +247,7 @@ describe("PROOF tab — proof file opens in the in-app drawer (founder fix e8db7
     mockFetch.mockImplementation(routeFiles);
     calls = [];
   });
-  afterEach(() => cleanup());
+  afterEach(() => { cleanup(); });
 
   it("FX-1 (RED): a markdown proof link is an in-app control, not a full-page raw-asset anchor", async () => {
     renderSliceInDrawer();
@@ -272,10 +272,9 @@ describe("PROOF tab — proof file opens in the in-app drawer (founder fix e8db7
 
     const viewer = await screen.findByTestId("file-viewer");
     // reads the canonical slice-relative proof path under the work root — the money assertion.
-    await waitFor(() =>
-      expect(
+    await waitFor(() => { expect(
         calls.some((c) => c.includes("/api/files/read") && c.includes("root=work") && c.includes(GUARD_READ)),
-      ).toBe(true),
+      ).toBe(true); },
     );
     expect(within(viewer).getByTestId("file-viewer-root-path").textContent).toContain(
       "missions/m/slices/20-drawer/proof/guard.md",
@@ -317,7 +316,7 @@ describe("PROOF tab — proof file opens in the in-app drawer (founder fix e8db7
     expect(window.history.length).toBe(historyBefore);
 
     fireEvent.pointerDown(screen.getByTestId("shared-detail-drawer-outside"));
-    await waitFor(() => expect(screen.queryByTestId("file-viewer")).toBeNull());
+    await waitFor(() => { expect(screen.queryByTestId("file-viewer")).toBeNull(); });
     // still on the same slice proof card, and the location/history never moved.
     expect(screen.getByTestId(`proof-slice-${DRAWER_SLICE.id}`)).toBeTruthy();
     expect(screen.getByTestId(`proof-files-${DRAWER_SLICE.id}`)).toBeTruthy();

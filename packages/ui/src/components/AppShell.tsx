@@ -381,7 +381,7 @@ function AppShellInner({ children }: AppShellProps) {
     };
     handleResize();
     window.addEventListener("resize", handleResize);
-    return () => window.removeEventListener("resize", handleResize);
+    return () => { window.removeEventListener("resize", handleResize); };
   }, []);
 
   // SC-3a — drawer content does NOT persist across reload (it's contextual).
@@ -481,7 +481,7 @@ function AppShellInner({ children }: AppShellProps) {
                   <button
                     type="button"
                     data-testid="mobile-menu-toggle"
-                    onClick={() => setExplorerOpen((open) => !open)}
+                    onClick={() => { setExplorerOpen((open) => !open); }}
                     aria-label="Toggle navigation"
                     className="flex flex-col gap-[3px] p-2 lg:hidden"
                   >
@@ -528,7 +528,7 @@ function AppShellInner({ children }: AppShellProps) {
                   {explorerOpen && (
                     <div
                       className="fixed inset-0 bg-black/20 z-20 lg:hidden"
-                      onClick={() => setExplorerOpen(false)}
+                      onClick={() => { setExplorerOpen(false); }}
                     />
                   )}
                   <div
@@ -542,7 +542,7 @@ function AppShellInner({ children }: AppShellProps) {
                     {/* Slice 20 mobile: mobile slide-over rail is
                         vertical (one item per row) — thumb-friendly stack
                         instead of the prior horizontal scroll. */}
-                    <Rail pathname={pathname} vertical onMobileClose={() => setExplorerOpen(false)} />
+                    <Rail pathname={pathname} vertical onMobileClose={() => { setExplorerOpen(false); }} />
                   </div>
                 </>
               )}
@@ -556,12 +556,12 @@ function AppShellInner({ children }: AppShellProps) {
               {explorerMounted && (
                 <Explorer
                   open={explorerOpen}
-                  onClose={() => setExplorerOpen(false)}
+                  onClose={() => { setExplorerOpen(false); }}
                   selection={selectionState}
                   onSelect={setSelection}
                   desktopMode={desktopExplorerOpen ? "full" : "hidden"}
                   surface={surface}
-                  onDesktopToggle={() => setDesktopExplorerOpen((open) => !open)}
+                  onDesktopToggle={() => { setDesktopExplorerOpen((open) => !open); }}
                   overlayMode={isTopologyOverlay ? "overlay" : "opaque"}
                 />
               )}
@@ -597,7 +597,7 @@ function AppShellInner({ children }: AppShellProps) {
               {/* Content drawer — default closed (selection===null returns null inside drawer). */}
               <SharedDetailDrawer
                 selection={selectionState}
-                onClose={() => setSelection(null)}
+                onClose={() => { setSelection(null); }}
                 events={events}
               />
 

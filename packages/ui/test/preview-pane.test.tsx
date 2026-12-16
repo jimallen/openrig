@@ -26,7 +26,7 @@ beforeEach(() => {
   previewPinStore.setMaxPins(4);
 });
 
-afterEach(() => cleanup());
+afterEach(() => { cleanup(); });
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -81,7 +81,7 @@ describe("PreviewPane (PL-018)", () => {
       path: "/",
     }));
 
-    await waitFor(() => expect(screen.getByTestId("t-pane")).toBeDefined());
+    await waitFor(() => { expect(screen.getByTestId("t-pane")).toBeDefined(); });
     await waitFor(() => {
       expect(screen.getByTestId("t-content").textContent).toContain("line A");
       expect(screen.getByTestId("t-content").textContent).toContain("line C");
@@ -102,7 +102,7 @@ describe("PreviewPane (PL-018)", () => {
       path: "/",
     }));
 
-    await waitFor(() => expect(screen.getByTestId("t-unavailable")).toBeDefined());
+    await waitFor(() => { expect(screen.getByTestId("t-unavailable")).toBeDefined(); });
     expect(screen.getByTestId("t-unavailable").textContent).toContain("rig capture missing");
   });
 
@@ -122,7 +122,7 @@ describe("PreviewPane (PL-018)", () => {
       path: "/",
     }));
 
-    await waitFor(() => expect(screen.getByTestId("t-unavailable")).toBeDefined());
+    await waitFor(() => { expect(screen.getByTestId("t-unavailable")).toBeDefined(); });
     expect(screen.getByTestId("t-unavailable").textContent).toContain("session_unbound");
     expect(screen.getByTestId("t-unavailable").textContent).toContain("rig up");
   });
@@ -142,14 +142,14 @@ describe("PreviewPane (PL-018)", () => {
       path: "/",
     }));
 
-    await waitFor(() => expect(screen.getByTestId("t-pin-toggle")).toBeDefined());
+    await waitFor(() => { expect(screen.getByTestId("t-pin-toggle")).toBeDefined(); });
     expect(previewPinStore.isPinned("r-1", "driver")).toBe(false);
 
     fireEvent.click(screen.getByTestId("t-pin-toggle"));
     expect(previewPinStore.isPinned("r-1", "driver")).toBe(true);
 
     // Re-click → unpin
-    await waitFor(() => expect(screen.getByTestId("t-pin-toggle").textContent).toBe("Unpin"));
+    await waitFor(() => { expect(screen.getByTestId("t-pin-toggle").textContent).toBe("Unpin"); });
     fireEvent.click(screen.getByTestId("t-pin-toggle"));
     expect(previewPinStore.isPinned("r-1", "driver")).toBe(false);
   });
@@ -182,7 +182,7 @@ describe("PreviewStack (PL-018)", () => {
     });
 
     render(createTestRouter({ component: () => <PreviewStack />, path: "/" }));
-    await waitFor(() => expect(screen.getByTestId("preview-stack")).toBeDefined());
+    await waitFor(() => { expect(screen.getByTestId("preview-stack")).toBeDefined(); });
     expect(screen.getByTestId("preview-stack").textContent).toContain("1 pinned");
   });
 });

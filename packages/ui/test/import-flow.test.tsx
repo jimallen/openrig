@@ -30,7 +30,7 @@ async function renderImportFlow() {
     path: "/import",
     initialPath: "/import",
   }));
-  await waitFor(() => expect(screen.getByTestId("import-flow")).toBeDefined());
+  await waitFor(() => { expect(screen.getByTestId("import-flow")).toBeDefined(); });
   return result;
 }
 
@@ -117,7 +117,7 @@ describe("ImportFlow", () => {
 
     fireEvent.change(screen.getByTestId("yaml-input"), { target: { value: VALID_YAML } });
     fireEvent.click(screen.getByTestId("validate-btn"));
-    await waitFor(() => expect(screen.getByTestId("preflight-btn")).toBeDefined());
+    await waitFor(() => { expect(screen.getByTestId("preflight-btn")).toBeDefined(); });
     fireEvent.click(screen.getByTestId("preflight-btn"));
 
     await waitFor(() => {
@@ -142,9 +142,9 @@ describe("ImportFlow", () => {
 
     fireEvent.change(screen.getByTestId("yaml-input"), { target: { value: VALID_YAML } });
     fireEvent.click(screen.getByTestId("validate-btn"));
-    await waitFor(() => expect(screen.getByTestId("preflight-btn")).toBeDefined());
+    await waitFor(() => { expect(screen.getByTestId("preflight-btn")).toBeDefined(); });
     fireEvent.click(screen.getByTestId("preflight-btn"));
-    await waitFor(() => expect(screen.getByTestId("instantiate-btn")).toBeDefined());
+    await waitFor(() => { expect(screen.getByTestId("instantiate-btn")).toBeDefined(); });
     fireEvent.click(screen.getByTestId("instantiate-btn"));
 
     await waitFor(() => {
@@ -170,7 +170,7 @@ describe("ImportFlow", () => {
     fireEvent.change(screen.getByTestId("yaml-input"), { target: { value: "bad" } });
     fireEvent.click(screen.getByTestId("validate-btn"));
 
-    await waitFor(() => expect(screen.getByTestId("import-errors")).toBeDefined());
+    await waitFor(() => { expect(screen.getByTestId("import-errors")).toBeDefined(); });
 
     // Find TRY AGAIN button
     const tryAgainBtns = screen.getAllByText(/TRY AGAIN/);
@@ -232,7 +232,7 @@ describe("ImportFlow", () => {
 
     fireEvent.change(screen.getByTestId("yaml-input"), { target: { value: VALID_YAML } });
     fireEvent.click(screen.getByTestId("validate-btn"));
-    await waitFor(() => expect(screen.getByTestId("preflight-btn")).toBeDefined());
+    await waitFor(() => { expect(screen.getByTestId("preflight-btn")).toBeDefined(); });
     fireEvent.click(screen.getByTestId("preflight-btn"));
 
     await waitFor(() => {
@@ -270,9 +270,9 @@ describe("ImportFlow", () => {
 
     fireEvent.change(screen.getByTestId("yaml-input"), { target: { value: VALID_YAML } });
     fireEvent.click(screen.getByTestId("validate-btn"));
-    await waitFor(() => expect(screen.getByTestId("preflight-btn")).toBeDefined());
+    await waitFor(() => { expect(screen.getByTestId("preflight-btn")).toBeDefined(); });
     fireEvent.click(screen.getByTestId("preflight-btn"));
-    await waitFor(() => expect(screen.getByTestId("instantiate-btn")).toBeDefined());
+    await waitFor(() => { expect(screen.getByTestId("instantiate-btn")).toBeDefined(); });
     fireEvent.click(screen.getByTestId("instantiate-btn"));
 
     await waitFor(() => {
@@ -290,7 +290,7 @@ describe("ImportFlow", () => {
 
     fireEvent.change(screen.getByTestId("yaml-input"), { target: { value: VALID_YAML } });
     fireEvent.click(screen.getByTestId("validate-btn"));
-    await waitFor(() => expect(screen.getByTestId("preflight-btn")).toBeDefined());
+    await waitFor(() => { expect(screen.getByTestId("preflight-btn")).toBeDefined(); });
     fireEvent.click(screen.getByTestId("preflight-btn"));
 
     await waitFor(() => {
@@ -308,7 +308,7 @@ describe("ImportFlow", () => {
 
     fireEvent.change(screen.getByTestId("yaml-input"), { target: { value: VALID_YAML } });
     fireEvent.click(screen.getByTestId("validate-btn"));
-    await waitFor(() => expect(screen.getByTestId("preflight-btn")).toBeDefined());
+    await waitFor(() => { expect(screen.getByTestId("preflight-btn")).toBeDefined(); });
     fireEvent.click(screen.getByTestId("preflight-btn"));
 
     await waitFor(() => {
@@ -356,7 +356,7 @@ describe("ImportFlow", () => {
 
     fireEvent.change(screen.getByTestId("yaml-input"), { target: { value: VALID_YAML } });
     fireEvent.click(screen.getByTestId("validate-btn"));
-    await waitFor(() => expect(screen.getByTestId("preflight-btn")).toBeDefined());
+    await waitFor(() => { expect(screen.getByTestId("preflight-btn")).toBeDefined(); });
     fireEvent.click(screen.getByTestId("preflight-btn"));
 
     await waitFor(() => {
@@ -381,7 +381,7 @@ describe("ImportFlow", () => {
 
     fireEvent.change(screen.getByTestId("yaml-input"), { target: { value: VALID_YAML } });
     fireEvent.click(screen.getByTestId("validate-btn"));
-    await waitFor(() => expect(screen.getByTestId("preflight-btn")).toBeDefined());
+    await waitFor(() => { expect(screen.getByTestId("preflight-btn")).toBeDefined(); });
     fireEvent.click(screen.getByTestId("preflight-btn"));
 
     await waitFor(() => {
@@ -404,9 +404,9 @@ describe("ImportFlow", () => {
 
     fireEvent.change(screen.getByTestId("yaml-input"), { target: { value: VALID_YAML } });
     fireEvent.click(screen.getByTestId("validate-btn"));
-    await waitFor(() => expect(screen.getByTestId("preflight-btn")).toBeDefined());
+    await waitFor(() => { expect(screen.getByTestId("preflight-btn")).toBeDefined(); });
     fireEvent.click(screen.getByTestId("preflight-btn"));
-    await waitFor(() => expect(screen.getByTestId("instantiate-btn")).toBeDefined());
+    await waitFor(() => { expect(screen.getByTestId("instantiate-btn")).toBeDefined(); });
     fireEvent.click(screen.getByTestId("instantiate-btn"));
 
     await waitFor(() => {
@@ -427,9 +427,9 @@ describe("ImportFlow", () => {
 
     fireEvent.change(screen.getByTestId("yaml-input"), { target: { value: VALID_YAML } });
     fireEvent.click(screen.getByTestId("validate-btn"));
-    await waitFor(() => expect(screen.getByTestId("preflight-btn")).toBeDefined());
+    await waitFor(() => { expect(screen.getByTestId("preflight-btn")).toBeDefined(); });
     fireEvent.click(screen.getByTestId("preflight-btn"));
-    await waitFor(() => expect(screen.getByTestId("instantiate-btn")).toBeDefined());
+    await waitFor(() => { expect(screen.getByTestId("instantiate-btn")).toBeDefined(); });
     fireEvent.click(screen.getByTestId("instantiate-btn"));
 
     await waitFor(() => {
@@ -447,7 +447,7 @@ describe("ImportFlow", () => {
 
     fireEvent.change(screen.getByTestId("yaml-input"), { target: { value: VALID_YAML } });
     fireEvent.click(screen.getByTestId("validate-btn"));
-    await waitFor(() => expect(screen.getByTestId("preflight-btn")).toBeDefined());
+    await waitFor(() => { expect(screen.getByTestId("preflight-btn")).toBeDefined(); });
     fireEvent.click(screen.getByTestId("preflight-btn"));
 
     await waitFor(() => {
