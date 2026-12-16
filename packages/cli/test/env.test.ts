@@ -7,6 +7,7 @@ import { envCommand } from "../src/commands/env.js";
 import { DaemonClient } from "../src/client.js";
 import { STATE_FILE, type LifecycleDeps } from "../src/daemon-lifecycle.js";
 import type { StatusDeps } from "../src/commands/status.js";
+import { must } from "./helpers/must.js";
 
 function mockLifecycleDeps(): LifecycleDeps {
   return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
@@ -124,7 +125,7 @@ describe("rig env", () => {
 
   it("env help explains managed-app usage", () => {
     const logs: string[] = [];
-    const cmd = makeCmd().commands.find((c) => c.name() === "env")!;
+    const cmd = must(makeCmd().commands.find((c) => c.name() === "env"), "env command");
     cmd.configureOutput({ writeOut: (str) => logs.push(str), writeErr: (str) => logs.push(str) });
     cmd.outputHelp();
     const help = logs.join("");

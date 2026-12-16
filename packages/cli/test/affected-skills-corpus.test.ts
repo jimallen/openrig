@@ -11,6 +11,7 @@ import { parse as parseYaml } from "yaml";
 
 import { computeAffectedSkills, type SkillIndexEntry } from "../src/release-surface/affected-skills.js";
 import type { SurfaceDiff } from "../src/release-surface/surface-diff.js";
+import { must } from "./helpers/must.js";
 
 function repoPath(rel: string): string {
   return fileURLToPath(new URL(`../${rel}`, import.meta.url));
@@ -57,7 +58,7 @@ describe("affected-skills AC-3b - v0.3.2 expected affected-skills fixture", () =
     const roots = new Set(["queue", "bundle", "workspace", "scope", "policy"]);
     for (const name of fixture.affected_skills) {
       const tokens = fixture.skills[name] ?? [];
-      const explained = tokens.some((t) => roots.has(t.replace(/^rig\s+/, "").split(/\s+/)[0]!));
+      const explained = tokens.some((t) => roots.has(must(t.replace(/^rig\s+/, "").split(/\s+/)[0], "token root")));
       expect(explained, `${name} should carry a v0.3.2-root token`).toBe(true);
     }
   });

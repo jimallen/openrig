@@ -5,6 +5,7 @@ import { DaemonClient } from "../src/client.js";
 import { runProgram } from "../src/cli-error.js";
 import { fetchProtectedDoctorHostRows } from "../src/commands/doctor.js";
 import { SEAT_CREDENTIAL_ENV } from "@openrig/daemon/seat-credential";
+import { must } from "./helpers/must.js";
 // workspaces-06u5 (Jim, 2026-12-03: "writes and reads need no token"): the home terminal token is gone; the credential these rows guard
 // is the seat's launch credential, the one credential DaemonClient adds. The refusal rule is unchanged.
 
@@ -25,7 +26,7 @@ it.each([true, false])("exposes the inspection reason in the CLI error (json=%s)
     const rc = await runProgram(program, ["node", "rig", ...(json ? ["--json"] : [])], { out: (s) => out.push(s), err: (s) => err.push(s), exit: () => {} });
     expect(rc).toBe(1); expect(requests).toBe(0);
     if (json) {
-      const parsed = JSON.parse(out[0]!) as { error: { code: string; reason: string } };
+      const parsed = JSON.parse(must(out[0], "json stdout")) as { error: { code: string; reason: string } };
       expect(parsed.error).toMatchObject({ code: "ERR_CREDENTIAL_OWNER_UNVERIFIED", reason: "inspection-timeout" });
     } else expect(err.join(" ")).toContain("inspection-timeout");
     expect([...out, ...err].join(" ")).not.toContain("synthetic-secret");

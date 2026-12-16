@@ -49,6 +49,7 @@ import { sessionName as mintSessionName } from "../../daemon/src/domain/session-
 import { SqliteRigEventLog } from "../../daemon/src/adapters/sqlite-rig-event-log.js";
 import { testOutboxPorts } from "../../daemon/test/helpers/outbox-ports.js";
 import { inventoryOver } from "../../daemon/test/helpers/seat-inventory.js";
+import { must } from "./helpers/must.js";
 
 afterEach(() => { vi.restoreAllMocks(); process.exitCode = undefined; });
 
@@ -128,7 +129,7 @@ it.each(["valid", "unknown path", "wrong token", "no token", "PID reused", "logi
     const reconciled = db.prepare("SELECT payload FROM events WHERE type = 'restore.outcome_reconciled'").all() as { payload: string }[];
     expect(reconciled).toHaveLength(mode === "valid" ? 1 : 0);
     if (mode === "valid") {
-      const event = JSON.parse(reconciled[0]!.payload) as Record<string, unknown>;
+      const event = JSON.parse(must(reconciled[0], "reconciled event").payload) as Record<string, unknown>;
       expect(event).toMatchObject({ attemptId: attempt.seq, to: "operator_recovered", evidence: { resumeTokenUsed: true, paneState: "usable" } });
       expect((await restore.reconcileNodeRuntimeTruth(rig.id, node.id)).ok).toBe(true);
       expect(db.prepare("SELECT * FROM events WHERE type = 'restore.outcome_reconciled'").all()).toHaveLength(1);

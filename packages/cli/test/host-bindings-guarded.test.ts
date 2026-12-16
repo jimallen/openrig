@@ -14,7 +14,7 @@ function tmpDir(): string {
   return d;
 }
 afterEach(() => {
-  while (dirs.length) rmSync(dirs.pop()!, { recursive: true, force: true });
+  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
 const fixedNow = () => new Date("2026-08-21T02:00:00.000Z");

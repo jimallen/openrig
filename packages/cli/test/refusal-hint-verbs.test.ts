@@ -1666,6 +1666,19 @@ describe("workspaces-yvkm: classify daemon callers and guard the existing call-s
     expect(sites.get(`${fixture}:wrappedCalls:${method}`)).toBe(1);
     expect(sites.has(`${fixture}:wrappedCalls:${method}#reference`)).toBe(false);
   });
+  it("counts a NonNullExpression-wrapped call once without inventing a reference", () => {
+    const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
+    const fixture = "packages/cli/test/fixtures/refusal-hint-reference.ts";
+    const text = [
+      "import { DaemonClient } from \"../../src/client.js\";",
+      "export function wrappedNonNull(client: DaemonClient) {",
+      "  return (client.getText as typeof client.getText | undefined)!(\"/nonnull\");",
+      "}",
+    ].join("\n");
+    const sites = daemonCalls(root, fixture, { file: fixture, text }).sites;
+    expect(sites.get(`${fixture}:wrappedNonNull:getText`)).toBe(1);
+    expect(sites.has(`${fixture}:wrappedNonNull:getText#reference`)).toBe(false);
+  });
   // Retain the historical route and wrapper census alongside the typed daemon-call census.
   const SENDS_TOKEN = /\b(homeFetch|transportBroadcastOptions)\b/;
   const CALLS_GUARDED = /\/api\/(ask|host-readiness|terminal\/open|transcripts|transport|messages|compaction|startup)\b|\/api\/hosts\/(add|pair)(?![-.\w])|\/api\/mission-control\/(action|notifications\/test)\b|\/api\/rig-mode\/bindings\b|\/(spec-source|reconcile|clear-attention|resume-token|generation-record)(?![-.\w])|\/nodes\/[^"'`\n]*\/preview\b/;

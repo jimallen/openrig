@@ -15,6 +15,7 @@ import { contextCommand } from "../src/commands/context.js";
 import { DaemonClient } from "../src/client.js";
 import { STATE_FILE, type LifecycleDeps } from "../src/daemon-lifecycle.js";
 import type { StatusDeps } from "../src/commands/status.js";
+import { must } from "./helpers/must.js";
 
 function mockLifecycleDeps(overrides?: Partial<LifecycleDeps>): LifecycleDeps {
   return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
@@ -368,7 +369,7 @@ files:
       await makeCmd().parseAsync(["node", "rig", "context", "list", "--json"]);
     });
     const parsed = JSON.parse(logs.join("")) as { name: string }[];
-    expect(parsed[0]!.name).toBe("smoke");
+    expect(must(parsed[0], "first context pack").name).toBe("smoke");
   });
 
   it("show resolves by name", async () => {

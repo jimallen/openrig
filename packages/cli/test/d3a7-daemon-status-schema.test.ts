@@ -38,6 +38,7 @@ function makeLifecycleDeps(
 ): LifecycleDeps {
   const state = { pid: 4242, host: "127.0.0.1", port: 18433, startedAt: "2026-12-06T00:00:00Z" };
   const hasState = opts?.hasState === true;
+  const processLiveness = opts?.processLiveness;
   return {
     fetchListenerHealth: () => Promise.reject(new Error("unexpected listener probe")),
     spawn: vi.fn(),
@@ -50,7 +51,7 @@ function makeLifecycleDeps(
     mkdirp: vi.fn(),
     openForAppend: vi.fn(() => 0),
     isProcessAlive: vi.fn(() => true),
-    ...(opts?.processLiveness ? { processLiveness: () => opts.processLiveness! } : {}),
+    ...(processLiveness !== undefined ? { processLiveness: () => processLiveness } : {}),
     sleep: () => Promise.resolve(),
   };
 }

@@ -3,6 +3,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { heartbeatCommand, analyzeHeartbeat } from "../src/commands/heartbeat.js";
+import { must } from "./helpers/must.js";
 
 const NOW = new Date("2026-04-24T12:00:00Z");
 
@@ -88,7 +89,7 @@ describe("rig heartbeat", () => {
     const file = writeQueue(root, "alpha", "dev", "impl", content);
     const cmd = heartbeatCommand({ sharedDocsRoot: root, now: () => NOW });
     const captured = await captureLogs(() => cmd.parseAsync(["node", "rig", "--rig", "alpha", "--json"]).then(() => {}));
-    const report = JSON.parse(captured.logs[0]!) as { summary: unknown; items: unknown[] };
+    const report = JSON.parse(must(captured.logs[0], "heartbeat json output")) as { summary: unknown; items: unknown[] };
     expect(report.summary).toMatchObject({ total: 1, unproven: 1 });
     expect(report.items[0]).toMatchObject({ id: "waiting", title: "Authored task", owner: "dev.impl", session: "dev-impl@alpha" });
     expect(readFileSync(file, "utf8")).toBe(content);

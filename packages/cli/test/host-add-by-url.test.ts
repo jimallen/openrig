@@ -10,6 +10,7 @@ import * as os from "node:os";
 import { Command } from "commander";
 import { hostCommand, type DoctorDeps } from "../src/commands/host.js";
 import { addHostEntry, loadHostRegistry } from "../src/host-registry.js";
+import { must } from "./helpers/must.js";
 
 describe("rig host: added by URL alone (workspaces-06u5 D4)", () => {
   let dir: string;
@@ -142,7 +143,7 @@ describe("rig host: added by URL alone (workspaces-06u5 D4)", () => {
     expect(json.exitCode).toBeUndefined();
     const rows = JSON.parse(json.out.join("")) as { id: string; selected: boolean; status: string }[];
     expect(rows).toHaveLength(1);
-    expect(rows[0]!.id).toBe("vps-a");
+    expect(must(rows[0], "host row").id).toBe("vps-a");
     expect(rows[0]).toHaveProperty("selected");
     expect(rows[0]).toHaveProperty("status");
     expect(rows[0]).not.toHaveProperty("bearer_env");
