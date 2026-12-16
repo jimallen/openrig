@@ -11,6 +11,10 @@ import {
 import { RigSpecDisplay } from "./RigSpecDisplay.js";
 import type { JSX } from "react";
 
+function edgeCount(edges: readonly unknown[] | null | undefined): number {
+  return Array.isArray(edges) ? edges.length : 0;
+}
+
 export function RigSpecReview(): JSX.Element {
   const navigate = useNavigate();
   const { selectedRigDraft, currentRigDraft } = useSpecsWorkspace();
@@ -79,7 +83,7 @@ export function RigSpecReview(): JSX.Element {
             <WorkflowSummaryCard
               label="Edges"
               value={reviewEdges.length + (review.format === "pod_aware"
-                ? reviewPods.reduce((sum, p) => sum + p.edges.length, 0)
+                ? reviewPods.reduce((sum, p) => sum + edgeCount(p.edges), 0)
                 : 0)}
               testId="rig-spec-summary-edges"
             />

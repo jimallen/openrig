@@ -369,15 +369,22 @@ function StatusSection({ data }: { data: NodeDetailData }) {
 // was redundant and dropped from the Overview tab. Grep confirmed no
 // external callers in packages/ui/src/ at the time of removal.
 
+function asRecentEvents(
+  events: NodeDetailData["recentEvents"] | null | undefined,
+): NodeDetailData["recentEvents"] {
+  return Array.isArray(events) ? events : [];
+}
+
 function RecentEventsSection({ data }: { data: NodeDetailData }) {
-  if (data.recentEvents.length === 0) return null;
+  const recentEvents = asRecentEvents(data.recentEvents);
+  if (recentEvents.length === 0) return null;
   return (
     <section data-testid="live-node-recent-events" className={SECTION_CLASS}>
       <div className="font-mono text-[8px] uppercase tracking-wider text-on-surface-variant mb-2">
         Recent Events
       </div>
       <div className="space-y-0.5">
-        {data.recentEvents.slice(0, 10).map((e, i) => (
+        {recentEvents.slice(0, 10).map((e, i) => (
           <div key={`${e.type}-${String(i)}`} className="font-mono text-[9px] flex justify-between gap-3">
             <span className="text-on-surface truncate">{e.type}</span>
             <span className="text-on-surface-variant ml-2 shrink-0">{e.createdAt}</span>

@@ -112,6 +112,10 @@ export function resolveScopePathToAllowlist(
  *  allowlist-root resolution. Returns the same shape as the slice-06
  *  useSliceTimelineMarkdown hook so callsites can swap between the two
  *  via a single mental model. */
+function nullableString(value: string | null | undefined): string | null {
+  return value ?? null;
+}
+
 export function useScopeMarkdown(
   absoluteScopePath: string | null,
   filename: string,
@@ -192,8 +196,8 @@ export function useScopeMarkdown(
     resolvedOut = resolved;
   } else {
     state = "content";
-    content = readQuery.data.content;
-    mtime = readQuery.data.mtime;
+    content = nullableString(readQuery.data.content);
+    mtime = nullableString(readQuery.data.mtime);
     resolvedOut = resolved;
   }
 
