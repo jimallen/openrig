@@ -85,6 +85,7 @@ import { waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
 import { validateScenario } from "./helpers/scenario-schema.js";
 import { defaultHostDaemon, runScenarioFile } from "./helpers/scenario-pipeline.js";
 import { RigBodySeatGuard } from "../src/adapters/rig-body-seat-guard.js";
+import { must } from "./helpers/must.js";
 
 const tempDirs: string[] = [];
 const cleanups: (() => Promise<void> | void)[] = [];
@@ -535,7 +536,7 @@ exit 0
     // Attempt 2: implement -> verify_gate (passes exit 0) -> routes to review (qa@openrig)
     const p2 = await httpJson<{ nextQitemId: string }>(
       d.app, "POST", "/api/workflow/project",
-      { instanceId, currentPacketId: show1.data.currentFrontier[0]!, exit: "handoff", actorSession: "impl@openrig", resultNote: "try 2" },
+      { instanceId, currentPacketId: must(show1.data.currentFrontier[0]), exit: "handoff", actorSession: "impl@openrig", resultNote: "try 2" },
       "impl@openrig",
     );
     expect(p2.status).toBe(200);
@@ -575,9 +576,9 @@ exit 0
       expect(snap.status).toBe(200);
       expect(snap.data.graph.status).toBe("completed");
       expect(snap.data.certificates).toHaveLength(1);
-      expect(snap.data.certificates[0]!.bypassedBoundary).toBe("daemon_workflow_step");
-      expect(snap.data.certificates[0]!.selectorKind).toBe("deterministic");
-      expect(snap.data.certificates[0]!.selectorTokens).toBe(0);
+      expect(must(snap.data.certificates[0]).bypassedBoundary).toBe("daemon_workflow_step");
+      expect(must(snap.data.certificates[0]).selectorKind).toBe("deterministic");
+      expect(must(snap.data.certificates[0]).selectorTokens).toBe(0);
     }
   });
 
@@ -804,7 +805,7 @@ exit 1
     // Hop 3: implement -> verify_gate (hop 4 > max_hops 3 -> terminates honestly as failed with max_hops_guard!)
     await httpJson(
       d.app, "POST", "/api/workflow/project",
-      { instanceId, currentPacketId: mid.data.currentFrontier[0]!, exit: "handoff", actorSession: "impl@openrig" },
+      { instanceId, currentPacketId: must(mid.data.currentFrontier[0]), exit: "handoff", actorSession: "impl@openrig" },
       "impl@openrig",
     );
     await d.executor.waitForIdle();
@@ -886,7 +887,7 @@ exit 1
 
     const qaItems = d.queueRepo.list({}).filter((q) => q.destinationSession === "qa@openrig");
     expect(qaItems).toHaveLength(1);
-    expect(qaItems[0]!.chainOfRecord).toEqual([rootItem.qitemId, watchedId]);
+    expect(must(qaItems[0]).chainOfRecord).toEqual([rootItem.qitemId, watchedId]);
     // Author seat (cos@openrig) received ZERO wakes — seat wakeup was bypassed deterministically!
     expect(d.sentWakes.filter((w) => w.destination === "cos@openrig")).toHaveLength(0);
 
@@ -897,9 +898,9 @@ exit 1
     expect(graphSnap.status).toBe(200);
     expect(graphSnap.data.graph.status).toBe("completed");
     expect(graphSnap.data.certificates).toHaveLength(1);
-    expect(graphSnap.data.certificates[0]!.bypassedBoundary).toBe("seat_wakeup");
-    expect(graphSnap.data.certificates[0]!.selectorKind).toBe("deterministic");
-    expect(graphSnap.data.certificates[0]!.selectorTokens).toBe(0);
+    expect(must(graphSnap.data.certificates[0]).bypassedBoundary).toBe("seat_wakeup");
+    expect(must(graphSnap.data.certificates[0]).selectorKind).toBe("deterministic");
+    expect(must(graphSnap.data.certificates[0]).selectorTokens).toBe(0);
 
     const summary = await httpJson<{ bypassesByBoundary: Record<string, number>; fallbackGraphs: number }>(
       d.app, "GET", "/api/graphs/summary",
@@ -1005,7 +1006,7 @@ exit 1
     originDaemon.sentWakes.length = 0;
 
     // 2. Origin polls far daemon over real HTTP while item is still pending -> stays active, 0 QA handoffs, 0 author wakes
-    await originDaemon.observer!.pollOnce();
+    await must(originDaemon.observer).pollOnce();
     expect(originDaemon.edgGraphStore.getGraph(graphId)?.status).toEqual({ kind: "active" });
     expect(originDaemon.queueRepo.list({}).filter((q) => q.destinationSession === "qa@openrig")).toHaveLength(0);
 
@@ -1020,11 +1021,11 @@ exit 1
     expect(farUpdate.status).toBe(200);
 
     // 4. Origin polls far daemon over real HTTP -> observes "done" -> fires local queue.handoff to qa@openrig!
-    await originDaemon.observer!.pollOnce();
+    await must(originDaemon.observer).pollOnce();
     const qaItems = originDaemon.queueRepo.list({}).filter((q) => q.destinationSession === "qa@openrig");
     expect(qaItems).toHaveLength(1);
-    expect(qaItems[0]!.chainOfRecord).toEqual([rootItem.qitemId, expectedFarQitemId]);
-    expect(qaItems[0]!.handedOffFrom).toBe(expectedFarQitemId);
+    expect(must(qaItems[0]).chainOfRecord).toEqual([rootItem.qitemId, expectedFarQitemId]);
+    expect(must(qaItems[0]).handedOffFrom).toBe(expectedFarQitemId);
 
     // Author seat (cos@openrig) received ZERO wakes and ZERO fallback items!
     expect(originDaemon.sentWakes.filter((w) => w.destination === "cos@openrig")).toHaveLength(0);
@@ -1038,9 +1039,9 @@ exit 1
     expect(graphSnap.status).toBe(200);
     expect(graphSnap.data.graph.status).toBe("completed");
     expect(graphSnap.data.certificates).toHaveLength(1);
-    expect(graphSnap.data.certificates[0]!.bypassedBoundary).toBe("seat_wakeup");
-    expect(graphSnap.data.certificates[0]!.selectorKind).toBe("deterministic");
-    expect(graphSnap.data.certificates[0]!.selectorTokens).toBe(0);
+    expect(must(graphSnap.data.certificates[0]).bypassedBoundary).toBe("seat_wakeup");
+    expect(must(graphSnap.data.certificates[0]).selectorKind).toBe("deterministic");
+    expect(must(graphSnap.data.certificates[0]).selectorTokens).toBe(0);
 
     const summary = await httpJson<{ bypassesByBoundary: Record<string, number>; fallbackGraphs: number }>(
       originDaemon.app,
@@ -1057,7 +1058,7 @@ exit 1
 
     // 5. Subsequent pollOnce after completion sends ZERO further HTTP requests to farDaemon!
     const pollsBefore = farRequests.length;
-    await originDaemon.observer!.pollOnce();
+    await must(originDaemon.observer).pollOnce();
     expect(farRequests.length).toBe(pollsBefore);
   });
 
@@ -1132,7 +1133,7 @@ exit 1
     originDaemon.sentWakes.length = 0;
 
     hangReads = true;
-    await originDaemon.observer!.pollOnce();
+    await must(originDaemon.observer).pollOnce();
     hangReads = false;
 
     const gTimeout = await httpJson<{ graph: { status: string }; certificates: unknown[] }>(
@@ -1148,8 +1149,8 @@ exit 1
       tag: "edg:continuation-fallback",
     });
     expect(timeoutFallbacks).toHaveLength(1);
-    expect(timeoutFallbacks[0]!.body).toContain("remote_timeout");
-    expect(timeoutFallbacks[0]!.body).toContain(`${expectedFarTimeoutId}@far-host`);
+    expect(must(timeoutFallbacks[0]).body).toContain("remote_timeout");
+    expect(must(timeoutFallbacks[0]).body).toContain(`${expectedFarTimeoutId}@far-host`);
     expect(originDaemon.sentWakes.some((w) => w.destination === "cos@openrig")).toBe(true);
 
     // Part B: Real TCP remote-unreachable fail-closed fallback (shut down far daemon completely!)
@@ -1173,7 +1174,7 @@ exit 1
 
     // Shut down far daemon TCP listener so subsequent poll hits ECONNREFUSED!
     await farHttp.close();
-    await originDaemon.observer!.pollOnce();
+    await must(originDaemon.observer).pollOnce();
 
     const gUnreach = await httpJson<{ graph: { status: string }; certificates: unknown[] }>(
       originDaemon.app,

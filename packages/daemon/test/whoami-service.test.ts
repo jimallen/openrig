@@ -28,6 +28,7 @@ import { parseInstant } from "../src/domain/time-values.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 import { nodeLoopYield } from "../src/adapters/node-loop-yield.js";
+import { must } from "./helpers/must.js";
 function setupDb(): Database.Database {
   return createFullTestDb();
 }
@@ -72,16 +73,16 @@ describe("WhoamiService", () => {
     const result = svc.resolve({ nodeId: nodeA.id });
 
     expect(result).not.toBeNull();
-    expect(result!.resolvedBy).toBe("node_id");
-    expect(result!.identity.logicalId).toBe("dev.impl");
-    expect(result!.identity.memberId).toBe("impl");
-    expect(result!.identity.memberLabel).toBe("Implementer");
-    expect(result!.identity.podNamespace).toBe("dev");
-    expect(result!.identity.sessionName).toBe("dev-impl@my-rig");
-    expect(result!.transcript.tailCommand).toBe("rig transcript dev-impl@my-rig --tail 100");
-    expect(result!.transcript.grepCommand).toBe("rig transcript dev-impl@my-rig --grep <pattern>");
-    expect(result!.identity.runtime).toBe("claude-code");
-    expect(result!.identity.rigName).toBe("my-rig");
+    expect(must(result).resolvedBy).toBe("node_id");
+    expect(must(result).identity.logicalId).toBe("dev.impl");
+    expect(must(result).identity.memberId).toBe("impl");
+    expect(must(result).identity.memberLabel).toBe("Implementer");
+    expect(must(result).identity.podNamespace).toBe("dev");
+    expect(must(result).identity.sessionName).toBe("dev-impl@my-rig");
+    expect(must(result).transcript.tailCommand).toBe("rig transcript dev-impl@my-rig --tail 100");
+    expect(must(result).transcript.grepCommand).toBe("rig transcript dev-impl@my-rig --grep <pattern>");
+    expect(must(result).identity.runtime).toBe("claude-code");
+    expect(must(result).identity.rigName).toBe("my-rig");
   });
 
   it("resolve by sessionName returns same result", () => {
@@ -89,8 +90,8 @@ describe("WhoamiService", () => {
     const result = svc.resolve({ sessionName: "dev-impl@my-rig" });
 
     expect(result).not.toBeNull();
-    expect(result!.resolvedBy).toBe("session_name");
-    expect(result!.identity.logicalId).toBe("dev.impl");
+    expect(must(result).resolvedBy).toBe("session_name");
+    expect(must(result).identity.logicalId).toBe("dev.impl");
   });
 
   it("edges classified correctly as outgoing/incoming relative to queried node", () => {
@@ -98,22 +99,22 @@ describe("WhoamiService", () => {
     const result = svc.resolve({ nodeId: nodeA.id });
 
     // nodeA delegates_to nodeB → outgoing from A's perspective
-    expect(result!.edges.outgoing).toHaveLength(1);
-    expect(result!.edges.outgoing[0]!.kind).toBe("delegates_to");
-    expect(result!.edges.outgoing[0]!.to.logicalId).toBe("dev.qa");
-    expect(result!.edges.incoming).toHaveLength(0);
+    expect(must(result).edges.outgoing).toHaveLength(1);
+    expect(must(must(result).edges.outgoing[0]).kind).toBe("delegates_to");
+    expect(must(must(result).edges.outgoing[0]).to.logicalId).toBe("dev.qa");
+    expect(must(result).edges.incoming).toHaveLength(0);
   });
 
   it("peers list excludes the queried node itself, uses current sessions", () => {
     const { nodeA } = seedRig();
     const result = svc.resolve({ nodeId: nodeA.id });
 
-    expect(result!.peers).toHaveLength(1);
-    expect(result!.peers[0]!.logicalId).toBe("dev.qa");
-    expect(result!.peers[0]!.sessionName).toBe("dev-qa@my-rig");
-    expect(result!.peers[0]!.podNamespace).toBe("dev");
+    expect(must(result).peers).toHaveLength(1);
+    expect(must(must(result).peers[0]).logicalId).toBe("dev.qa");
+    expect(must(must(result).peers[0]).sessionName).toBe("dev-qa@my-rig");
+    expect(must(must(result).peers[0]).podNamespace).toBe("dev");
     // Should NOT include self
-    expect(result!.peers.find((p) => p.logicalId === "dev.impl")).toBeUndefined();
+    expect(must(result).peers.find((p) => p.logicalId === "dev.impl")).toBeUndefined();
   });
 
   // OPR.99.0.6.1 — the peers[] roster contract, stated and asserted.
@@ -124,14 +125,14 @@ describe("WhoamiService", () => {
 
     const result = svc.resolve({ nodeId: nodeA.id });
 
-    const peerIds = result!.peers.map((p) => p.logicalId).sort();
+    const peerIds = must(result).peers.map((p) => p.logicalId).sort();
     expect(peerIds).toEqual(["dev.qa", "dev.unedged"]);
     // dev.unedged has no directional relationship to dev.impl - membership in
     // peers[] is roster-based, not edge-based.
-    expect(result!.edges.outgoing.find((e) => e.to.logicalId === "dev.unedged")).toBeUndefined();
-    expect(result!.edges.incoming.find((e) => e.from.logicalId === "dev.unedged")).toBeUndefined();
+    expect(must(result).edges.outgoing.find((e) => e.to.logicalId === "dev.unedged")).toBeUndefined();
+    expect(must(result).edges.incoming.find((e) => e.from.logicalId === "dev.unedged")).toBeUndefined();
     // Shape compat: the peer entry keys are unchanged (no rename/removal).
-    expect(Object.keys(result!.peers[0]!).sort()).toEqual(
+    expect(Object.keys(must(must(result).peers[0])).sort()).toEqual(
       ["logicalId", "memberId", "podId", "podNamespace", "reachable", "runtime", "sessionName"],
     );
   });
@@ -161,11 +162,11 @@ describe("WhoamiService", () => {
       const { rig, self } = seedSelfWithRig();
       seedPeer("dev.starting", rig.id, [{ name: "dev-starting@my-rig", status: "unknown" }]);
 
-      const result = svc.resolve({ nodeId: self.id })!;
+      const result = must(svc.resolve({ nodeId: self.id }));
 
       expect(result.commands.sendExamples).toEqual([]);
       expect(result.commands.captureExamples).toEqual([]);
-      const peer = result.peers.find((p) => p.logicalId === "dev.starting")!;
+      const peer = must(result.peers.find((p) => p.logicalId === "dev.starting"));
       expect(peer.sessionName).toBe("dev-starting@my-rig");
       expect(peer.reachable).toBe(false);
     });
@@ -174,21 +175,21 @@ describe("WhoamiService", () => {
       const { rig, self } = seedSelfWithRig();
       seedPeer("dev.gone", rig.id, [{ name: "dev-gone@my-rig", status: "exited" }]);
 
-      const result = svc.resolve({ nodeId: self.id })!;
+      const result = must(svc.resolve({ nodeId: self.id }));
 
       expect(result.commands.sendExamples).toEqual([]);
       expect(result.commands.captureExamples).toEqual([]);
-      expect(result.peers.find((p) => p.logicalId === "dev.gone")!.reachable).toBe(false);
+      expect(must(result.peers.find((p) => p.logicalId === "dev.gone")).reachable).toBe(false);
     });
 
     it("a peer whose binding still names a session that has exited is flagged and kept out of the command examples", () => {
       const { rig, self } = seedSelfWithRig();
       seedPeer("dev.stale", rig.id, [{ name: "dev-stale@my-rig", status: "exited" }], "dev-stale@my-rig");
 
-      const result = svc.resolve({ nodeId: self.id })!;
+      const result = must(svc.resolve({ nodeId: self.id }));
 
       expect(result.commands.sendExamples).toEqual([]);
-      expect(result.peers.find((p) => p.logicalId === "dev.stale")!.reachable).toBe(false);
+      expect(must(result.peers.find((p) => p.logicalId === "dev.stale")).reachable).toBe(false);
     });
 
     it("a running peer stays reachable and is the only one offered when others are not running", () => {
@@ -196,9 +197,9 @@ describe("WhoamiService", () => {
       seedPeer("dev.starting", rig.id, [{ name: "dev-starting@my-rig", status: "unknown" }]);
       seedPeer("dev.live", rig.id, [{ name: "dev-live@my-rig", status: "running" }], "dev-live@my-rig");
 
-      const result = svc.resolve({ nodeId: self.id })!;
+      const result = must(svc.resolve({ nodeId: self.id }));
 
-      expect(result.peers.find((p) => p.logicalId === "dev.live")!.reachable).toBe(true);
+      expect(must(result.peers.find((p) => p.logicalId === "dev.live")).reachable).toBe(true);
       expect(result.commands.sendExamples).toEqual(["rig send dev-live@my-rig 'message' --verify"]);
       expect(result.commands.captureExamples).toEqual(["rig capture dev-live@my-rig"]);
     });
@@ -207,9 +208,9 @@ describe("WhoamiService", () => {
       const { rig, self } = seedSelfWithRig();
       rigRepo.addNode(rig.id, mintLogicalId("dev.unlaunched"), { role: "worker", runtime: "claude-code", podId: "pod-dev" });
 
-      const result = svc.resolve({ nodeId: self.id })!;
+      const result = must(svc.resolve({ nodeId: self.id }));
 
-      const peer = result.peers.find((p) => p.logicalId === "dev.unlaunched")!;
+      const peer = must(result.peers.find((p) => p.logicalId === "dev.unlaunched"));
       expect(peer.sessionName).toBeNull();
       expect(peer.reachable).toBe(false);
     });
@@ -219,9 +220,9 @@ describe("WhoamiService", () => {
       const node = rigRepo.addNode(rig.id, mintLogicalId("dev.adopted"), { role: "worker", runtime: "claude-code", podId: "pod-dev" });
       seedSeatBinding(sessionRegistry, node.id, { tmuxSession: "dev-adopted@my-rig" });
 
-      const result = svc.resolve({ nodeId: self.id })!;
+      const result = must(svc.resolve({ nodeId: self.id }));
 
-      expect(result.peers.find((p) => p.logicalId === "dev.adopted")!.reachable).toBe(true);
+      expect(must(result.peers.find((p) => p.logicalId === "dev.adopted")).reachable).toBe(true);
       expect(result.commands.sendExamples).toEqual(["rig send dev-adopted@my-rig 'message' --verify"]);
     });
 
@@ -233,9 +234,9 @@ describe("WhoamiService", () => {
         { name: "dev-renamed-old@my-rig", status: "exited" },
       ], "dev-renamed@my-rig");
 
-      const result = svc.resolve({ nodeId: self.id })!;
+      const result = must(svc.resolve({ nodeId: self.id }));
 
-      const peer = result.peers.find((p) => p.logicalId === "dev.renamed")!;
+      const peer = must(result.peers.find((p) => p.logicalId === "dev.renamed"));
       expect(peer.sessionName).toBe("dev-renamed@my-rig");
       expect(peer.reachable).toBe(true);
     });
@@ -247,10 +248,10 @@ describe("WhoamiService", () => {
       const peer = seedPeer("dev.shared", rig.id, [{ name: "dev-shared@my-rig", status: "running" }], "dev-shared@my-rig");
       seedPeer("dev.other", rig.id, [{ name: "dev-shared@my-rig", status: "exited" }]);
 
-      const result = svc.resolve({ nodeId: self.id })!;
+      const result = must(svc.resolve({ nodeId: self.id }));
 
       expect(peer.id).not.toBe(self.id);
-      expect(result.peers.find((p) => p.logicalId === "dev.shared")!.reachable).toBe(true);
+      expect(must(result.peers.find((p) => p.logicalId === "dev.shared")).reachable).toBe(true);
     });
 
     describe("a running row whose tmux session is gone (killed out-of-band)", () => {
@@ -271,10 +272,10 @@ describe("WhoamiService", () => {
         seedPeer("dev.live", rig.id, [{ name: "dev-live@my-rig", status: "running" }], "dev-live@my-rig");
         new SeededSeatIdentityStore(db).upsert(verdict(dead.id, "dev-killed@my-rig", {}));
 
-        const result = svc.resolve({ nodeId: self.id })!;
+        const result = must(svc.resolve({ nodeId: self.id }));
 
-        expect(result.peers.find((p) => p.logicalId === "dev.killed")!.reachable).toBe(false);
-        expect(result.peers.find((p) => p.logicalId === "dev.live")!.reachable).toBe(true);
+        expect(must(result.peers.find((p) => p.logicalId === "dev.killed")).reachable).toBe(false);
+        expect(must(result.peers.find((p) => p.logicalId === "dev.live")).reachable).toBe(true);
         expect(result.commands.sendExamples).toEqual(["rig send dev-live@my-rig 'message' --verify"]);
       });
 
@@ -285,11 +286,11 @@ describe("WhoamiService", () => {
         seedPeer("dev.live", rig.id, [{ name: "dev-live@my-rig", status: "running" }], "dev-live@my-rig");
         new SeededSeatIdentityStore(db).upsert(verdict(dead.id, "dev-killed@my-rig", { evidence: { registeredPane: "t7", observedPid: null, observedCommand: null, matchedLayer: null } }));
 
-        const result = svc.resolve({ nodeId: self.id })!;
+        const result = must(svc.resolve({ nodeId: self.id }));
 
         expect(db.prepare("SELECT tmux_pane FROM bindings WHERE node_id = ?").get(dead.id)).toEqual({ tmux_pane: null });
-        expect(result.peers.find((p) => p.logicalId === "dev.killed")!.reachable).toBe(false);
-        expect(result.peers.find((p) => p.logicalId === "dev.live")!.reachable).toBe(true);
+        expect(must(result.peers.find((p) => p.logicalId === "dev.killed")).reachable).toBe(false);
+        expect(must(result.peers.find((p) => p.logicalId === "dev.live")).reachable).toBe(true);
       });
 
       it("stays reachable on verdicts that do not prove the session gone (verified, tmux_unavailable, mismatch)", () => {
@@ -304,9 +305,9 @@ describe("WhoamiService", () => {
           new SeededSeatIdentityStore(db).upsert(verdict(node.id, `dev-${name}@my-rig`, over));
         }
 
-        const result = svc.resolve({ nodeId: self.id })!;
+        const result = must(svc.resolve({ nodeId: self.id }));
 
-        for (const [name] of kinds) expect(result.peers.find((p) => p.logicalId === `dev.${name}`)!.reachable).toBe(true);
+        for (const [name] of kinds) expect(must(result.peers.find((p) => p.logicalId === `dev.${name}`)).reachable).toBe(true);
       });
 
       it("ignores a session_missing verdict recorded for a different session name than the one advertised", () => {
@@ -314,9 +315,9 @@ describe("WhoamiService", () => {
         const node = seedPeer("dev.relaunched", rig.id, [{ name: "dev-relaunched-2@my-rig", status: "running" }], "dev-relaunched-2@my-rig");
         new SeededSeatIdentityStore(db).upsert(verdict(node.id, "dev-relaunched-1@my-rig", {}));
 
-        const result = svc.resolve({ nodeId: self.id })!;
+        const result = must(svc.resolve({ nodeId: self.id }));
 
-        expect(result.peers.find((p) => p.logicalId === "dev.relaunched")!.reachable).toBe(true);
+        expect(must(result.peers.find((p) => p.logicalId === "dev.relaunched")).reachable).toBe(true);
       });
 
       it("a session_missing verdict for the newest row's session does not hide the peer when the binding advertises a different, running session", () => {
@@ -327,7 +328,7 @@ describe("WhoamiService", () => {
         ], "dev-split@my-rig");
         new SeededSeatIdentityStore(db).upsert(verdict(node.id, "dev-split-old@my-rig", {}));
 
-        const peer = svc.resolve({ nodeId: self.id })!.peers.find((p) => p.logicalId === "dev.split")!;
+        const peer = must(must(svc.resolve({ nodeId: self.id })).peers.find((p) => p.logicalId === "dev.split"));
 
         expect(peer.sessionName).toBe("dev-split@my-rig");
         expect(peer.reachable).toBe(true);
@@ -345,9 +346,9 @@ describe("WhoamiService", () => {
           new SeededSeatIdentityStore(db).upsert(verdict(node.id, `dev-${name}@my-rig`, over));
         }
 
-        const result = svc.resolve({ nodeId: self.id })!;
+        const result = must(svc.resolve({ nodeId: self.id }));
 
-        for (const [name] of kinds) expect(result.peers.find((p) => p.logicalId === `dev.${name}`)!.reachable).toBe(true);
+        for (const [name] of kinds) expect(must(result.peers.find((p) => p.logicalId === `dev.${name}`)).reachable).toBe(true);
       });
 
       it("a session_missing verdict older than the current session (killed, then relaunched under the same name) does not hide the peer", () => {
@@ -358,9 +359,9 @@ describe("WhoamiService", () => {
         ], "dev-relaunch@my-rig");
         new SeededSeatIdentityStore(db).upsert(verdict(node.id, "dev-relaunch@my-rig", { observedAt: parseInstant("2020-01-01T00:00:00.000Z") }));
 
-        const result = svc.resolve({ nodeId: self.id })!;
+        const result = must(svc.resolve({ nodeId: self.id }));
 
-        expect(result.peers.find((p) => p.logicalId === "dev.relaunch")!.reachable).toBe(true);
+        expect(must(result.peers.find((p) => p.logicalId === "dev.relaunch")).reachable).toBe(true);
         expect(result.commands.sendExamples).toContain("rig send dev-relaunch@my-rig 'message' --verify");
       });
 
@@ -372,13 +373,13 @@ describe("WhoamiService", () => {
           evidence: { registeredPane: "%1", observedPid: null, observedCommand: null, matchedLayer: null },
         }));
 
-        expect(svc.resolve({ nodeId: self.id })!.peers.find((p) => p.logicalId === "dev.repaned")!.reachable).toBe(true);
+        expect(must(must(svc.resolve({ nodeId: self.id })).peers.find((p) => p.logicalId === "dev.repaned")).reachable).toBe(true);
 
         // Control: the same verdict against the matching pane does hide it.
         new SeededSeatIdentityStore(db).upsert(verdict(node.id, "dev-repaned@my-rig", {
           evidence: { registeredPane: "%7", observedPid: null, observedCommand: null, matchedLayer: null },
         }));
-        expect(svc.resolve({ nodeId: self.id })!.peers.find((p) => p.logicalId === "dev.repaned")!.reachable).toBe(false);
+        expect(must(must(svc.resolve({ nodeId: self.id })).peers.find((p) => p.logicalId === "dev.repaned")).reachable).toBe(false);
       });
 
       it("a session_missing verdict observed before the seat's handover does not hide the peer", () => {
@@ -387,12 +388,12 @@ describe("WhoamiService", () => {
         db.prepare("UPDATE nodes SET handover_at = ? WHERE id = ?").run("2098-06-01T00:00:00.000Z", node.id);
         new SeededSeatIdentityStore(db).upsert(verdict(node.id, "dev-handed@my-rig", { observedAt: parseInstant("2098-01-01T00:00:00.000Z") }));
 
-        expect(svc.resolve({ nodeId: self.id })!.peers.find((p) => p.logicalId === "dev.handed")!.reachable).toBe(true);
+        expect(must(must(svc.resolve({ nodeId: self.id })).peers.find((p) => p.logicalId === "dev.handed")).reachable).toBe(true);
       });
 
       it("peersNote states that running-but-missing is judged from the reconciler's last verdict, not a live probe", () => {
         const { self } = seedSelfWithRig();
-        const note = svc.resolve({ nodeId: self.id })!.peersNote;
+        const note = must(svc.resolve({ nodeId: self.id })).peersNote;
         expect(note).toContain("reachable");
         expect(note).toContain("seat identity reconciler");
         expect(note).toContain("refreshed every ~5s, not a live tmux probe");
@@ -408,9 +409,9 @@ describe("WhoamiService", () => {
         { name: "dev-back@my-rig", status: "running" },
       ]);
 
-      const result = svc.resolve({ nodeId: self.id })!;
+      const result = must(svc.resolve({ nodeId: self.id }));
 
-      expect(result.peers.find((p) => p.logicalId === "dev.back")!.reachable).toBe(true);
+      expect(must(result.peers.find((p) => p.logicalId === "dev.back")).reachable).toBe(true);
     });
   });
 
@@ -418,17 +419,17 @@ describe("WhoamiService", () => {
     const { nodeA } = seedRig();
     const result = svc.resolve({ nodeId: nodeA.id });
 
-    expect(result!.peersNote).toContain("roster excluding self");
-    expect(result!.peersNote).toContain("edges");
-    expect(result!.peersNote).toContain("rig ps --nodes");
+    expect(must(result).peersNote).toContain("roster excluding self");
+    expect(must(result).peersNote).toContain("edges");
+    expect(must(result).peersNote).toContain("rig ps --nodes");
   });
 
   it("emits NO roster/podRoster field (advisor ruling: peers[] already IS the roster)", () => {
     const { nodeA } = seedRig();
     const result = svc.resolve({ nodeId: nodeA.id });
 
-    expect(Reflect.get(result!, "roster")).toBeUndefined();
-    expect(Reflect.get(result!, "podRoster")).toBeUndefined();
+    expect(Reflect.get(must(result), "roster")).toBeUndefined();
+    expect(Reflect.get(must(result), "podRoster")).toBeUndefined();
   });
 
   it("unknown nodeId returns null", () => {
@@ -467,9 +468,9 @@ describe("WhoamiService", () => {
 
       const result = svc.resolve({ sessionName: NAME });
 
-      expect(result!.identity.nodeId).toBe(live.node.id);
-      expect(result!.identity.rigId).toBe(live.rig.id);
-      expect(result!.identity.nodeId).not.toBe(archived.node.id);
+      expect(must(result).identity.nodeId).toBe(live.node.id);
+      expect(must(result).identity.rigId).toBe(live.rig.id);
+      expect(must(result).identity.nodeId).not.toBe(archived.node.id);
     });
 
     it("resolves to the live rig when the archived rig's session row is the newest", () => {
@@ -478,8 +479,8 @@ describe("WhoamiService", () => {
 
       const result = svc.resolve({ sessionName: NAME });
 
-      expect(result!.identity.nodeId).toBe(live.node.id);
-      expect(result!.identity.nodeId).not.toBe(archived.node.id);
+      expect(must(result).identity.nodeId).toBe(live.node.id);
+      expect(must(result).identity.nodeId).not.toBe(archived.node.id);
     });
 
     it("still reports ambiguity when two live rigs share the name alongside an archived one", () => {
@@ -495,7 +496,7 @@ describe("WhoamiService", () => {
 
       const result = svc.resolve({ sessionName: NAME });
 
-      expect(result!.identity.nodeId).toBe(archived.node.id);
+      expect(must(result).identity.nodeId).toBe(archived.node.id);
     });
 
     it("keeps reporting ambiguity when the only matches are in two archived rigs", () => {
@@ -519,7 +520,7 @@ describe("WhoamiService", () => {
 
       const result = svc.resolve({ sessionName: NAME });
 
-      expect(result!.identity.nodeId).toBe(archived.node.id);
+      expect(must(result).identity.nodeId).toBe(archived.node.id);
     });
 
     // Two nodes in one rig are ambiguous regardless of their session-row order.
@@ -552,8 +553,8 @@ describe("WhoamiService", () => {
     const result = svc.resolve({ nodeId: node.id });
 
     expect(result).not.toBeNull();
-    expect(result!.identity.attachmentType).toBe("external_cli");
-    expect(result!.identity.sessionName).toBe("orch1-lead@rigged-buildout");
+    expect(must(result).identity.attachmentType).toBe("external_cli");
+    expect(must(result).identity.sessionName).toBe("orch1-lead@rigged-buildout");
   });
 
   it("resolve returns null session and no transcript affordances for an unbound node", () => {
@@ -566,13 +567,13 @@ describe("WhoamiService", () => {
     const result = svc.resolve({ nodeId: node.id });
 
     expect(result).not.toBeNull();
-    expect(result!.identity.sessionName).toBeNull();
-    expect(result!.transcript.enabled).toBe(false);
-    expect(result!.transcript.path).toBeNull();
-    expect(result!.transcript.tailCommand).toBeNull();
-    expect(result!.transcript.grepCommand).toBeNull();
-    expect(result!.commands.sendExamples).toEqual([]);
-    expect(result!.commands.captureExamples).toEqual([]);
+    expect(must(result).identity.sessionName).toBeNull();
+    expect(must(result).transcript.enabled).toBe(false);
+    expect(must(result).transcript.path).toBeNull();
+    expect(must(result).transcript.tailCommand).toBeNull();
+    expect(must(result).transcript.grepCommand).toBeNull();
+    expect(must(result).commands.sendExamples).toEqual([]);
+    expect(must(result).commands.captureExamples).toEqual([]);
   });
 
   // --- PL-012 Token / Context Usage Surface v0: runtimeContext block ---
@@ -582,10 +583,11 @@ describe("WhoamiService", () => {
     db.prepare("UPDATE sessions SET resume_token = ? WHERE id = ?").run("claude-resume-abc", sessA.id);
     const result = svc.resolve({ nodeId: nodeA.id });
     expect(result).not.toBeNull();
-    expect(result!.runtimeContext).not.toBeNull();
-    expect(result!.runtimeContext?.runtime).toBe("claude-code");
-    if (result!.runtimeContext?.runtime === "claude-code") {
-      expect(result!.runtimeContext.resumeToken).toBe("claude-resume-abc");
+    const ctx = must(result).runtimeContext;
+    expect(ctx).not.toBeNull();
+    expect(ctx?.runtime).toBe("claude-code");
+    if (ctx?.runtime === "claude-code") {
+      expect(ctx.resumeToken).toBe("claude-resume-abc");
     }
   });
 
@@ -593,10 +595,11 @@ describe("WhoamiService", () => {
     const { nodeB } = seedRig();
     const result = svc.resolve({ nodeId: nodeB.id });
     expect(result).not.toBeNull();
-    expect(result!.runtimeContext?.runtime).toBe("codex");
-    if (result!.runtimeContext?.runtime === "codex") {
-      expect(result!.runtimeContext.threadId).toBeNull();
-      expect(result!.runtimeContext.conversationId).toBeNull();
+    const ctx = must(result).runtimeContext;
+    expect(ctx?.runtime).toBe("codex");
+    if (ctx?.runtime === "codex") {
+      expect(ctx.threadId).toBeNull();
+      expect(ctx.conversationId).toBeNull();
     }
   });
 
@@ -604,10 +607,11 @@ describe("WhoamiService", () => {
     const { nodeB, sessB } = seedRig();
     updateResumeToken(sessionRegistry, sessB.id, "codex_id", "019a-codex-thread");
     const result = svc.resolve({ nodeId: nodeB.id });
-    expect(result!.runtimeContext?.runtime).toBe("codex");
-    if (result!.runtimeContext?.runtime === "codex") {
-      expect(result!.runtimeContext.threadId).toBe("019a-codex-thread");
-      expect(result!.runtimeContext.conversationId).toBeNull();
+    const ctx = must(result).runtimeContext;
+    expect(ctx?.runtime).toBe("codex");
+    if (ctx?.runtime === "codex") {
+      expect(ctx.threadId).toBe("019a-codex-thread");
+      expect(ctx.conversationId).toBeNull();
     }
   });
 
@@ -615,15 +619,17 @@ describe("WhoamiService", () => {
     const { nodeB, sessB } = seedRig();
     sessionRegistry.recordResumeAttempt(sessB.id, "codex_id", "019a-attempted");
     const attempted = svc.resolve({ nodeId: nodeB.id });
-    expect(attempted!.runtimeContext?.runtime).toBe("codex");
-    if (attempted!.runtimeContext?.runtime === "codex") {
-      expect(attempted!.runtimeContext.threadId).toBeNull();
+    const attemptedCtx = must(attempted).runtimeContext;
+    expect(attemptedCtx?.runtime).toBe("codex");
+    if (attemptedCtx?.runtime === "codex") {
+      expect(attemptedCtx.threadId).toBeNull();
     }
 
     sessionRegistry.markResumeProbeResult(sessB.id, "not_resumable");
     const failed = svc.resolve({ nodeId: nodeB.id });
-    if (failed!.runtimeContext?.runtime === "codex") {
-      expect(failed!.runtimeContext.threadId).toBeNull();
+    const failedCtx = must(failed).runtimeContext;
+    if (failedCtx?.runtime === "codex") {
+      expect(failedCtx.threadId).toBeNull();
     }
   });
 
@@ -632,7 +638,7 @@ describe("WhoamiService", () => {
     const node = rigRepo.addNode(rig.id, mintLogicalId("tools.shell"), { role: "worker", runtime: "terminal", label: "Shell" });
     const result = svc.resolve({ nodeId: node.id });
     expect(result).not.toBeNull();
-    expect(result!.runtimeContext).toBeNull();
+    expect(must(result).runtimeContext).toBeNull();
   });
 
   it("PL-012: unknown runtime surfaces null runtimeContext (honest degradation)", () => {
@@ -640,7 +646,7 @@ describe("WhoamiService", () => {
     const node = rigRepo.addNode(rig.id, mintLogicalId("future.experimental"), { role: "worker", runtime: "future-runtime-xyz", label: "Future" });
     const result = svc.resolve({ nodeId: node.id });
     expect(result).not.toBeNull();
-    expect(result!.runtimeContext).toBeNull();
+    expect(must(result).runtimeContext).toBeNull();
   });
 
   // --- OPR.0.4.0.27 AC-4: compact skips the contextUsage/runtimeContext compute ---
@@ -662,8 +668,8 @@ describe("WhoamiService", () => {
     expect(result).not.toBeNull();
     // The look-above win: the per-call contextUsageStore lookup is never performed.
     expect(getForNode).not.toHaveBeenCalled();
-    expect(result!.contextUsage).toBeUndefined();
-    expect(result!.runtimeContext).toBeUndefined();
+    expect(must(result).contextUsage).toBeUndefined();
+    expect(must(result).runtimeContext).toBeUndefined();
   });
 
   it("AC-4 back-compat: full (no compact) performs the contextUsage lookup and builds runtimeContext", () => {
@@ -675,10 +681,10 @@ describe("WhoamiService", () => {
 
     expect(result).not.toBeNull();
     expect(getForNode).toHaveBeenCalledTimes(1);
-    expect(result!.contextUsage).toEqual(sampleContextUsage);
+    expect(must(result).contextUsage).toEqual(sampleContextUsage);
     // nodeA is claude-code -> runtimeContext is built (not skipped).
-    expect(result!.runtimeContext).not.toBeNull();
-    expect(result!.runtimeContext?.runtime).toBe("claude-code");
+    expect(must(result).runtimeContext).not.toBeNull();
+    expect(must(result).runtimeContext?.runtime).toBe("claude-code");
   });
 });
 

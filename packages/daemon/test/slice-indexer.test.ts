@@ -38,6 +38,7 @@ import { parseInstant, storedTimeOf } from "../src/domain/time-values.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { SliceIndexer, parseFrontmatter } from "../src/domain/slices/slice-indexer.js";
 import { nodeSliceIndexerFiles } from "../src/adapters/node-slice-indexer-files.js";
+import { must } from "./helpers/must.js";
 
 function makeTempDirs(): { slicesRoot: string; dogfoodRoot: string } {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), "slice-indexer-test-"));
@@ -223,8 +224,8 @@ describe("PL-slice-story-view-v0 SliceIndexer", () => {
         "PROGRESS.md": "---\ndoc: mission-control-progress\nstatus: phase-a-closed-locally-promoted\nrail-item: PL-005\n---\n# Progress\n",
       });
       const indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot, dogfoodEvidenceRoot: null });
-      const entry = indexer.list()[0]!;
-      const detail = indexer.get("mission-control-queue-observability-phase-a")!;
+      const entry = must(indexer.list()[0]);
+      const detail = must(indexer.get("mission-control-queue-observability-phase-a"));
 
       expect(entry.rawStatus).toBe("phase-a-closed-locally-promoted");
       expect(entry.status).toBe("done");
@@ -238,13 +239,13 @@ describe("PL-slice-story-view-v0 SliceIndexer", () => {
     it("pulls rail-item from frontmatter scalar", () => {
       writeSlice(slicesRoot, "x", { "IMPLEMENTATION-PRD.md": "---\nrail-item: PL-019\n---\n" });
       const indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot, dogfoodEvidenceRoot: null });
-      expect(indexer.list()[0]!.railItem).toBe("PL-019");
+      expect(must(indexer.list()[0]).railItem).toBe("PL-019");
     });
 
     it("strips bracket array notation that YAML parser left as string", () => {
       writeSlice(slicesRoot, "x", { "IMPLEMENTATION-PRD.md": "---\nrelated-rail-items: [PL-008]\n---\n" });
       const indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot, dogfoodEvidenceRoot: null });
-      expect(indexer.list()[0]!.railItem).toBe("PL-008");
+      expect(must(indexer.list()[0]).railItem).toBe("PL-008");
     });
   });
 
@@ -259,8 +260,8 @@ describe("PL-slice-story-view-v0 SliceIndexer", () => {
       });
       const indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot, dogfoodEvidenceRoot: null });
       const list = indexer.list();
-      expect(list[0]!.workflowSpec).toEqual({ name: "openrig-velocity", version: "1.0" });
-      const record = indexer.get("topo-slice")!;
+      expect(must(list[0]).workflowSpec).toEqual({ name: "openrig-velocity", version: "1.0" });
+      const record = must(indexer.get("topo-slice"));
       expect(record.workflowSpec).toEqual({ name: "openrig-velocity", version: "1.0" });
     });
 
@@ -270,8 +271,8 @@ describe("PL-slice-story-view-v0 SliceIndexer", () => {
       });
       const indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot, dogfoodEvidenceRoot: null });
       const list = indexer.list();
-      expect(list[0]!.workflowSpec).toBeNull();
-      expect(indexer.get("no-topo-slice")!.workflowSpec).toBeNull();
+      expect(must(list[0]).workflowSpec).toBeNull();
+      expect(must(indexer.get("no-topo-slice")).workflowSpec).toBeNull();
     });
 
     it("ignores malformed workflow_spec values that do not match <name>@<version>", () => {
@@ -279,7 +280,7 @@ describe("PL-slice-story-view-v0 SliceIndexer", () => {
         "README.md": "---\nstatus: active\nworkflow_spec: not-a-valid-spec-ref\n---\n",
       });
       const indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot, dogfoodEvidenceRoot: null });
-      expect(indexer.list()[0]!.workflowSpec).toBeNull();
+      expect(must(indexer.list()[0]).workflowSpec).toBeNull();
     });
   });
 
@@ -290,7 +291,7 @@ describe("PL-slice-story-view-v0 SliceIndexer", () => {
       insertQitem(db, { qitemId: "q-match-2", body: "Re: mission-control-phase-a Q&A" });
       insertQitem(db, { qitemId: "q-no-match", body: "Some other slice work" });
       const indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot, dogfoodEvidenceRoot: null });
-      const slice = indexer.get("mission-control-phase-a")!;
+      const slice = must(indexer.get("mission-control-phase-a"));
       expect(slice.qitemIds.sort()).toEqual(["q-match-1", "q-match-2"]);
     });
 
@@ -302,7 +303,7 @@ describe("PL-slice-story-view-v0 SliceIndexer", () => {
       insertQitem(db, { qitemId: "q-by-rail", body: "PL-019 follow-up" });
       insertQitem(db, { qitemId: "q-none", body: "something else" });
       const indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot, dogfoodEvidenceRoot: null });
-      const slice = indexer.get("topology-activity-indicators-v0")!;
+      const slice = must(indexer.get("topology-activity-indicators-v0"));
       expect(slice.qitemIds.sort()).toEqual(["q-by-name", "q-by-rail"]);
     });
 
@@ -327,7 +328,7 @@ describe("PL-slice-story-view-v0 SliceIndexer", () => {
       });
 
       const indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot: missionsRoot, dogfoodEvidenceRoot: null });
-      const slice = indexer.get("triage-product-ideas")!;
+      const slice = must(indexer.get("triage-product-ideas"));
       expect(slice.missionId).toBe("idea-ledger");
       expect(slice.railItem).toBe("idea-ledger");
       expect(slice.qitemIds.sort()).toEqual(["q-by-mission-body", "q-by-slice-tag"]);
@@ -377,7 +378,7 @@ describe("PL-slice-story-view-v0 SliceIndexer", () => {
         tags: [],
       });
       const indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot: missionsRoot, dogfoodEvidenceRoot: null });
-      const slice = indexer.get("fake-slice-17")!;
+      const slice = must(indexer.get("fake-slice-17"));
       expect(slice.qitemIds).toEqual(["q-typed-slice-tag"]);
       expect(slice.qitemIds).not.toContain("q-mission-tag-only");
       expect(slice.qitemIds).not.toContain("q-by-slice-name-body");
@@ -400,7 +401,7 @@ describe("PL-slice-story-view-v0 SliceIndexer", () => {
       });
 
       const indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot: missionsRoot, dogfoodEvidenceRoot: null });
-      const slice = indexer.get("fake-slice-default-rail")!;
+      const slice = must(indexer.get("fake-slice-default-rail"));
       expect(slice.railItem).toBe("release-fake-default-rail");
       expect(slice.qitemIds).toEqual(["q-default-rail-typed-slice-tag"]);
       expect(slice.qitemIds).not.toContain("q-default-rail-mission-tag-only");
@@ -418,7 +419,7 @@ describe("PL-slice-story-view-v0 SliceIndexer", () => {
       insertQitem(db, { qitemId: "q-legacy-by-mission", body: "advance the legacy-mission mission", tags: [] });
       insertQitem(db, { qitemId: "q-legacy-by-name", body: "legacy-slice work item", tags: [] });
       const indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot: missionsRoot, dogfoodEvidenceRoot: null });
-      const slice = indexer.get("legacy-slice")!;
+      const slice = must(indexer.get("legacy-slice"));
       // Both match: mission body via missionId substring, name body via sliceName substring.
       expect(slice.qitemIds.sort()).toEqual(["q-legacy-by-mission", "q-legacy-by-name"]);
     });
@@ -436,7 +437,7 @@ describe("PL-slice-story-view-v0 SliceIndexer", () => {
       for (let i = 0; i < 500; i++) insertQitem(db, { qitemId: `q-old-${String(i)}`, body: "tagged", tags: ["slice:fwx-slice"], tsCreated: "2026-01-01T10:00:00.000Z" });
       insertQitem(db, { qitemId: "q-new", body: "tagged", tags: ["slice:fwx-slice"], tsCreated: "2026-01-01 11:00:00" });
       const indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot: missionsRoot, dogfoodEvidenceRoot: null });
-      const ids = indexer.get("fwx-slice")!.qitemIds;
+      const ids = must(indexer.get("fwx-slice")).qitemIds;
       expect(ids).toHaveLength(500);
       expect(ids).toContain("q-new");
     });
@@ -446,7 +447,7 @@ describe("PL-slice-story-view-v0 SliceIndexer", () => {
       writeSlice(path.join(missionsRoot, "fwx-mission", "slices"), "fwx-slice", { "README.md": "---\nstatus: active\n---\n" });
       for (let i = 0; i < 500; i++) insertQitem(db, { qitemId: `q-readable-${String(i)}`, body: "tagged", tags: ["slice:fwx-slice"], tsCreated: "2026-01-01T10:00:00.000Z" });
       insertQitem(db, { qitemId: "q-damaged", body: "tagged", tags: ["slice:fwx-slice"], tsCreated: "not a time" });
-      const ids = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot: missionsRoot, dogfoodEvidenceRoot: null }).get("fwx-slice")!.qitemIds;
+      const ids = must(new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot: missionsRoot, dogfoodEvidenceRoot: null }).get("fwx-slice")).qitemIds;
       expect(ids).toHaveLength(500);
       expect(ids).not.toContain("q-damaged");
     });
@@ -459,7 +460,7 @@ describe("PL-slice-story-view-v0 SliceIndexer", () => {
       const items = new SqliteQueueItems(db);
       vi.spyOn(items, "sliceMemberCreatedTimes").mockReturnValue([{ qitemId: mintQitemId("q-a"), createdAt: storedTimeOf("2026-01-01T12:00:00Z") }, { qitemId: mintQitemId("q-z"), createdAt: storedTimeOf("2026-01-01T10:00:00Z") }]);
       const indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: items, slicesRoot: missionsRoot, dogfoodEvidenceRoot: null });
-      expect(indexer.get("fwx-slice")!.qitemIds).toEqual(["q-a", "q-z"]);
+      expect(must(indexer.get("fwx-slice")).qitemIds).toEqual(["q-a", "q-z"]);
     });
 
     it("uses injected latest update instant for slice activity", () => {
@@ -469,7 +470,7 @@ describe("PL-slice-story-view-v0 SliceIndexer", () => {
       const items = new SqliteQueueItems(db);
       vi.spyOn(items, "sliceMemberLatestUpdate").mockReturnValue(parseInstant("2099-01-01T12:00:00.000Z"));
       const indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: items, slicesRoot: missionsRoot, dogfoodEvidenceRoot: null });
-      expect(indexer.get("fwx-slice")!.lastActivityAt).toBe("2099-01-01T12:00:00.000Z");
+      expect(must(indexer.get("fwx-slice")).lastActivityAt).toBe("2099-01-01T12:00:00.000Z");
     });
 
     it("falls back to ID order and filesystem activity when member time reads fail", () => {
@@ -481,7 +482,7 @@ describe("PL-slice-story-view-v0 SliceIndexer", () => {
       vi.spyOn(items, "sliceMemberCreatedTimes").mockImplementation(() => { throw new Error("creation unavailable"); });
       vi.spyOn(items, "sliceMemberLatestUpdate").mockImplementation(() => { throw new Error("update unavailable"); });
       const indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: items, slicesRoot: missionsRoot, dogfoodEvidenceRoot: null });
-      const slice = indexer.get("fwx-slice")!;
+      const slice = must(indexer.get("fwx-slice"));
       expect(slice.qitemIds).toEqual(["q-z", "q-a"]); expect(slice.lastActivityAt).not.toBeNull();
     });
 
@@ -509,7 +510,7 @@ describe("PL-slice-story-view-v0 SliceIndexer", () => {
         tsCreated: "2026-05-11T11:00:00.000Z",
       });
       const indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot: missionsRoot, dogfoodEvidenceRoot: null });
-      const slice = indexer.get("fwx-slice")!;
+      const slice = must(indexer.get("fwx-slice"));
       // Strict order: newest first, oldest last. NOT alphabetic by id.
       expect(slice.qitemIds).toEqual(["q-newest", "q-middle", "q-oldest"]);
     });
@@ -519,7 +520,7 @@ describe("PL-slice-story-view-v0 SliceIndexer", () => {
       writeSlice(path.join(missionsRoot, "fwx-mission", "slices"), "fwx-slice", { "README.md": "---\nstatus: active\n---\n" });
       insertQitem(db, { qitemId: "q-earlier", body: "tagged", tags: ["slice:fwx-slice"], tsCreated: "2099-01-01T11:00:00.000Z", tsUpdated: "2099-01-01T11:00:00.000Z" });
       insertQitem(db, { qitemId: "q-later", body: "tagged", tags: ["slice:fwx-slice"], tsCreated: "2099-01-01 12:00:00", tsUpdated: "2099-01-01 12:00:00" });
-      const slice = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot: missionsRoot, dogfoodEvidenceRoot: null }).get("fwx-slice")!;
+      const slice = must(new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot: missionsRoot, dogfoodEvidenceRoot: null }).get("fwx-slice"));
       if (aspect === "members") expect(slice.qitemIds).toEqual(["q-later", "q-earlier"]);
       else expect(slice.lastActivityAt).toBe("2099-01-01T12:00:00.000Z");
     });
@@ -530,7 +531,7 @@ describe("PL-slice-story-view-v0 SliceIndexer", () => {
       migrate(bareDb, [coreSchema]);
       writeSlice(slicesRoot, "x", { "README.md": "---\nrail-item: PL-005\n---\n" });
       const indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(bareDb), slicesRoot, dogfoodEvidenceRoot: null });
-      expect(indexer.list()[0]!.qitemCount).toBe(0);
+      expect(must(indexer.list()[0]).qitemCount).toBe(0);
       bareDb.close();
     });
   });
@@ -544,13 +545,13 @@ describe("PL-slice-story-view-v0 SliceIndexer", () => {
       fs.mkdirSync(path.join(proofDir, "screenshots"));
       fs.writeFileSync(path.join(proofDir, "screenshots", "mc-active-work.png"), "fake-png");
       const indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot, dogfoodEvidenceRoot: dogfoodRoot });
-      const slice = indexer.get("mission-control-queue-observability-phase-a")!;
+      const slice = must(indexer.get("mission-control-queue-observability-phase-a"));
       expect(slice.proofPacket).not.toBeNull();
-      expect(slice.proofPacket!.dirName).toBe("pl005-phase-a-mission-control-queue-observability-20260504");
-      expect(slice.proofPacket!.markdownFiles).toContain("PL005-phase-a-headed-browser-dogfood.md");
-      expect(slice.proofPacket!.screenshots).toEqual(["screenshots/mc-active-work.png"]);
-      expect(slice.proofPacket!.videos).toEqual([]); // none captured (matches reality at dispatch time)
-      expect(slice.proofPacket!.traces).toEqual([]);
+      expect(must(slice.proofPacket).dirName).toBe("pl005-phase-a-mission-control-queue-observability-20260504");
+      expect(must(slice.proofPacket).markdownFiles).toContain("PL005-phase-a-headed-browser-dogfood.md");
+      expect(must(slice.proofPacket).screenshots).toEqual(["screenshots/mc-active-work.png"]);
+      expect(must(slice.proofPacket).videos).toEqual([]); // none captured (matches reality at dispatch time)
+      expect(must(slice.proofPacket).traces).toEqual([]);
     });
 
     it("strips trailing -v0 / -v1 suffix when matching proof packet directories", () => {
@@ -559,7 +560,7 @@ describe("PL-slice-story-view-v0 SliceIndexer", () => {
       fs.mkdirSync(proofDir);
       fs.writeFileSync(path.join(proofDir, "evidence.md"), "");
       const indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot, dogfoodEvidenceRoot: dogfoodRoot });
-      expect(indexer.get("topology-activity-indicators-v0")!.proofPacket?.dirName)
+      expect(must(indexer.get("topology-activity-indicators-v0")).proofPacket?.dirName)
         .toBe("pl019-topology-activity-indicators-20260504");
     });
 
@@ -573,7 +574,7 @@ describe("PL-slice-story-view-v0 SliceIndexer", () => {
       fs.utimesSync(oldDir, new Date("2026-01-01"), new Date("2026-01-01"));
       fs.utimesSync(newDir, new Date("2026-06-01"), new Date("2026-06-01"));
       const indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot, dogfoodEvidenceRoot: dogfoodRoot });
-      expect(indexer.get("x-slice")!.proofPacket?.dirName).toBe("x-slice-20260601");
+      expect(must(indexer.get("x-slice")).proofPacket?.dirName).toBe("x-slice-20260601");
     });
 
     it("classifies .mp4/.webm files as videos", () => {
@@ -584,7 +585,7 @@ describe("PL-slice-story-view-v0 SliceIndexer", () => {
       fs.writeFileSync(path.join(proofDir, "videos", "demo.mp4"), "fake");
       fs.writeFileSync(path.join(proofDir, "videos", "demo2.webm"), "fake");
       const indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot, dogfoodEvidenceRoot: dogfoodRoot });
-      expect(indexer.get("video-slice")!.proofPacket!.videos.sort()).toEqual([
+      expect(must(must(indexer.get("video-slice")).proofPacket).videos.sort()).toEqual([
         "videos/demo.mp4",
         "videos/demo2.webm",
       ]);
@@ -593,7 +594,7 @@ describe("PL-slice-story-view-v0 SliceIndexer", () => {
     it("returns null proofPacket when dogfoodRoot is unset", () => {
       writeSlice(slicesRoot, "x", { "README.md": "---\n---\n" });
       const indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot, dogfoodEvidenceRoot: null });
-      expect(indexer.get("x")!.proofPacket).toBeNull();
+      expect(must(indexer.get("x")).proofPacket).toBeNull();
     });
   });
 
@@ -623,8 +624,8 @@ describe("PL-slice-story-view-v0 SliceIndexer", () => {
       const indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot, dogfoodEvidenceRoot: null });
       const entries = indexer.list();
       expect(entries).toHaveLength(1);
-      expect(entries[0]!.description).toBe("First-class restore packet.");
-      expect(entries[0]!.rawStatus).toBe("candidate");
+      expect(must(entries[0]).description).toBe("First-class restore packet.");
+      expect(must(entries[0]).rawStatus).toBe("candidate");
     });
 
     it("summary: <text> is the fallback when description is absent", () => {
@@ -634,7 +635,7 @@ describe("PL-slice-story-view-v0 SliceIndexer", () => {
       const indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot, dogfoodEvidenceRoot: null });
       const entries = indexer.list();
       expect(entries).toHaveLength(1);
-      expect(entries[0]!.description).toBe("Falls back to summary.");
+      expect(must(entries[0]).description).toBe("Falls back to summary.");
     });
 
     it("description=null when both description and summary are absent", () => {
@@ -643,7 +644,7 @@ describe("PL-slice-story-view-v0 SliceIndexer", () => {
       });
       const indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot, dogfoodEvidenceRoot: null });
       const entries = indexer.list();
-      expect(entries[0]!.description).toBeNull();
+      expect(must(entries[0]).description).toBeNull();
     });
 
     it("empty/whitespace-only description value is normalized to null (graceful-empty input)", () => {
@@ -652,7 +653,7 @@ describe("PL-slice-story-view-v0 SliceIndexer", () => {
       });
       const indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot, dogfoodEvidenceRoot: null });
       const entries = indexer.list();
-      expect(entries[0]!.description).toBeNull();
+      expect(must(entries[0]).description).toBeNull();
     });
   });
 });
@@ -731,7 +732,7 @@ describe("qitem-ccf87c0d — mission-index load contract + membership pins", () 
       insertQitem(db, {
         qitemId: `q-typed-${String(i).padStart(2, "0")}`,
         body: `typed packet ${String(i)} ${filler}`,
-        tags: [`slice:${typedSlices[i]!}`],
+        tags: [`slice:${must(typedSlices[i])}`],
         tsCreated: `2026-07-01T00:${String(i).padStart(2, "0")}:00.000Z`,
       });
     }
@@ -753,7 +754,7 @@ describe("qitem-ccf87c0d — mission-index load contract + membership pins", () 
     const entries = indexer.list();
     expect(entries).toHaveLength(40);
     // Membership sanity inside the same rebuild: a typed slice carries its row.
-    const typed0 = entries.find((e) => e.name === typedSlices[0])!;
+    const typed0 = must(entries.find((e) => e.name === typedSlices[0]));
     expect(typed0.qitemCount).toBe(1);
     // The contract: constant scan count. Pre-fix this executes
     // 40 tier-1 LIKE iterations + 2 dedup'd fallback LIKEs for each of the
@@ -776,8 +777,8 @@ describe("qitem-ccf87c0d — mission-index load contract + membership pins", () 
     indexer.invalidate();
     const after = indexer.list();
     expect(after).toHaveLength(41);
-    expect(after.find((e) => e.name === "ld-fresh-folder")!.qitemCount).toBe(1);
-    expect(indexer.get("ld-fresh-folder")!.qitemIds).toEqual(["q-fresh-typed"]);
+    expect(must(after.find((e) => e.name === "ld-fresh-folder")).qitemCount).toBe(1);
+    expect(must(indexer.get("ld-fresh-folder")).qitemIds).toEqual(["q-fresh-typed"]);
   });
 
   it("PIN: cold direct get() BEFORE any list() resolves correct typed membership", () => {
@@ -785,22 +786,22 @@ describe("qitem-ccf87c0d — mission-index load contract + membership pins", () 
     const indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot: missionsRoot, dogfoodEvidenceRoot: null });
     // No list() call first — the detail path must build whatever index it
     // needs lazily.
-    const record = indexer.get(typedSlices[3]!)!;
+    const record = must(indexer.get(must(typedSlices[3])));
     expect(record.qitemIds).toEqual(["q-typed-03"]);
   });
 
   it("PIN: TTL expiry refreshes membership WITHOUT an explicit invalidate", async () => {
     const { typedSlices } = seedFixture();
     const indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot: missionsRoot, dogfoodEvidenceRoot: null, cacheTtlMs: 40 });
-    expect(indexer.get(typedSlices[0]!)!.qitemIds).toEqual(["q-typed-00"]);
+    expect(must(indexer.get(must(typedSlices[0]))).qitemIds).toEqual(["q-typed-00"]);
     insertQitem(db, {
       qitemId: "q-typed-00-later",
       body: "late dispatch",
-      tags: [`slice:${typedSlices[0]!}`],
+      tags: [`slice:${must(typedSlices[0])}`],
       tsCreated: "2026-07-03T00:00:00.000Z",
     });
     await new Promise((r) => setTimeout(r, 60));
-    expect(indexer.get(typedSlices[0]!)!.qitemIds).toEqual(["q-typed-00-later", "q-typed-00"]);
+    expect(must(indexer.get(must(typedSlices[0]))).qitemIds).toEqual(["q-typed-00-later", "q-typed-00"]);
   });
 
   it("PIN: overlapping zero-typed fallback terms credit ONE row to EVERY matching slice (no consuming-alternation loss)", () => {
@@ -814,8 +815,8 @@ describe("qitem-ccf87c0d — mission-index load contract + membership pins", () 
     writeSlice(flatRoot, "beta-gamma", { "README.md": "---\nstatus: active\n---\n" });
     insertQitem(db, { qitemId: "q-overlap", body: "work on alpha-beta-gamma today", tags: [] });
     const indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot: flatRoot, dogfoodEvidenceRoot: null });
-    expect(indexer.get("alpha-beta")!.qitemIds).toEqual(["q-overlap"]);
-    expect(indexer.get("beta-gamma")!.qitemIds).toEqual(["q-overlap"]);
+    expect(must(indexer.get("alpha-beta")).qitemIds).toEqual(["q-overlap"]);
+    expect(must(indexer.get("beta-gamma")).qitemIds).toEqual(["q-overlap"]);
   });
 
   it("PIN: SQL-LIKE ASCII case-insensitivity is preserved in the fallback tier", () => {
@@ -823,7 +824,7 @@ describe("qitem-ccf87c0d — mission-index load contract + membership pins", () 
     writeSlice(flatRoot, "case-probe", { "README.md": "---\nstatus: active\n---\n" });
     insertQitem(db, { qitemId: "q-upper", body: "Ref: CASE-PROBE follow-up", tags: [] });
     const indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot: flatRoot, dogfoodEvidenceRoot: null });
-    expect(indexer.get("case-probe")!.qitemIds).toEqual(["q-upper"]);
+    expect(must(indexer.get("case-probe")).qitemIds).toEqual(["q-upper"]);
   });
 
   it("PIN: SQL-LIKE wildcard semantics preserved — an underscore in a slice name matches any single body character (current behavior, byte-for-byte)", () => {
@@ -836,7 +837,7 @@ describe("qitem-ccf87c0d — mission-index load contract + membership pins", () 
     insertQitem(db, { qitemId: "q-wild-x", body: "see underXscore-slice notes", tags: [] });
     insertQitem(db, { qitemId: "q-wild-lit", body: "see under_score-slice notes", tags: [] });
     const indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot: flatRoot, dogfoodEvidenceRoot: null });
-    expect(indexer.get("under_score-slice")!.qitemIds.sort()).toEqual(["q-wild-lit", "q-wild-x"]);
+    expect(must(indexer.get("under_score-slice")).qitemIds.sort()).toEqual(["q-wild-lit", "q-wild-x"]);
   });
 
   it("PIN: tags-column-missing degradation — fallback still matches by body (tier-1 failure is caught)", () => {
@@ -853,7 +854,7 @@ describe("qitem-ccf87c0d — mission-index load contract + membership pins", () 
     const flatRoot = path.join(cleanup, "flat-notags");
     writeSlice(flatRoot, "notagcol-slice", { "README.md": "---\nstatus: active\n---\n" });
     const indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(bareDb), slicesRoot: flatRoot, dogfoodEvidenceRoot: null });
-    expect(indexer.get("notagcol-slice")!.qitemIds).toEqual(["q-no-tags-col"]);
+    expect(must(indexer.get("notagcol-slice")).qitemIds).toEqual(["q-no-tags-col"]);
     bareDb.close();
   });
 });
@@ -885,7 +886,7 @@ describe("qitem-ccf87c0d — LIKE byte-equivalence + fallback-order pins (guard 
     // Same æ byte, ASCII letters case-varied: LIKE matches.
     insertQitem(db, { qitemId: "q-ascii-fold", body: "ref GRAEY-æ-SLICE here", tags: [] });
     const indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot: flatRoot, dogfoodEvidenceRoot: null });
-    expect(indexer.get("graey-æ-slice")!.qitemIds).toEqual(["q-ascii-fold"]);
+    expect(must(indexer.get("graey-æ-slice")).qitemIds).toEqual(["q-ascii-fold"]);
   });
 
   it("uses injected absent membership shape without scanning real rows", () => {
@@ -893,7 +894,7 @@ describe("qitem-ccf87c0d — LIKE byte-equivalence + fallback-order pins (guard 
     insertQitem(db, { qitemId: "real", body: "shape-probe", tags: ["slice:shape-probe"] });
     const items = new SqliteQueueItems(db); vi.spyOn(items, "sliceMembershipShape").mockReturnValue({ tablePresent: false, tagsPresent: false });
     const indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, slicesRoot: flatRoot, dogfoodEvidenceRoot: null, queueItems: items });
-    expect(indexer.get("shape-probe")!.qitemIds).toEqual([]);
+    expect(must(indexer.get("shape-probe")).qitemIds).toEqual([]);
   });
 
   it("uses injected typed membership facts", () => {
@@ -901,7 +902,7 @@ describe("qitem-ccf87c0d — LIKE byte-equivalence + fallback-order pins (guard 
     const items = new SqliteQueueItems(db);
     vi.spyOn(items, "sliceTaggedMembership").mockReturnValue([{ qitemId: mintQitemId("injected"), tags: '["slice:typed-probe"]' }]);
     const indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, slicesRoot: flatRoot, dogfoodEvidenceRoot: null, queueItems: items });
-    expect(indexer.get("typed-probe")!.qitemIds).toEqual(["injected"]);
+    expect(must(indexer.get("typed-probe")).qitemIds).toEqual(["injected"]);
   });
 
   it("uses injected fallback facts and retries after a partial iterator failure", () => {
@@ -912,7 +913,7 @@ describe("qitem-ccf87c0d — LIKE byte-equivalence + fallback-order pins (guard 
     const indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, slicesRoot: flatRoot, dogfoodEvidenceRoot: null, queueItems: items });
     expect(() => indexer.get("fallback-probe")).toThrow("stream fault");
     stream.mockReturnValue([{ qitemId: mintQitemId("first"), body: "fallback-probe", tags: null }, { qitemId: mintQitemId("second"), body: "fallback-probe", tags: null }]);
-    expect(indexer.get("fallback-probe")!.qitemIds.sort()).toEqual(["first", "second"]);
+    expect(must(indexer.get("fallback-probe")).qitemIds.sort()).toEqual(["first", "second"]);
   });
 
   it("PIN: LIKE wildcards match across NEWLINE — an underscore in a slice name matches '\\n' in the body (dotAll-equivalent behavior required)", () => {
@@ -920,7 +921,7 @@ describe("qitem-ccf87c0d — LIKE byte-equivalence + fallback-order pins (guard 
     writeSlice(flatRoot, "nl_probe", { "README.md": "---\nstatus: active\n---\n" });
     insertQitem(db, { qitemId: "q-newline-wild", body: "prefix nl\nprobe suffix", tags: [] });
     const indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot: flatRoot, dogfoodEvidenceRoot: null });
-    expect(indexer.get("nl_probe")!.qitemIds).toEqual(["q-newline-wild"]);
+    expect(must(indexer.get("nl_probe")).qitemIds).toEqual(["q-newline-wild"]);
   });
 
   it("PIN: equal-ts fallback rows keep TERM-FIRST order ([sliceName, railItem]), not DB row order", () => {
@@ -938,7 +939,7 @@ describe("qitem-ccf87c0d — LIKE byte-equivalence + fallback-order pins (guard 
     insertQitem(db, { qitemId: "q-a-railitem", body: "TORD-RAIL work", tags: [], tsCreated: ts });
     insertQitem(db, { qitemId: "q-b-slicename", body: "term-order-slice work", tags: [], tsCreated: ts });
     const indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot: flatRoot, dogfoodEvidenceRoot: null });
-    expect(indexer.get("term-order-slice")!.qitemIds).toEqual(["q-b-slicename", "q-a-railitem"]);
+    expect(must(indexer.get("term-order-slice")).qitemIds).toEqual(["q-b-slicename", "q-a-railitem"]);
   });
 });
 
@@ -970,7 +971,7 @@ describe("qitem-ccf87c0d — LIKE '_' Unicode code-point parity (guard blocker p
     // Two-code-unit ASCII sequence must still NOT match a single '_':
     insertQitem(db, { qitemId: "q-two-chars", body: "see emojiXYprobe notes", tags: [] });
     const indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot: flatRoot, dogfoodEvidenceRoot: null });
-    expect(indexer.get("emoji_probe")!.qitemIds).toEqual(["q-astral"]);
+    expect(must(indexer.get("emoji_probe")).qitemIds).toEqual(["q-astral"]);
   });
 });
 
@@ -1003,7 +1004,7 @@ describe("qitem-18f3300d — NUL parity + cross-operation membership freshness (
     insertQitem(db, { qitemId: "q-after-nul", body: "prefix\u0000nul-term-slice suffix", tags: [] });
     insertQitem(db, { qitemId: "q-before-nul", body: "nul-term-slice mentioned\u0000trailing junk", tags: [] });
     const indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot: flatRoot, dogfoodEvidenceRoot: null });
-    expect(indexer.get("nul-term-slice")!.qitemIds).toEqual(["q-before-nul"]);
+    expect(must(indexer.get("nul-term-slice")).qitemIds).toEqual(["q-before-nul"]);
   });
 
   it("RED: NUL in the PATTERN side — rail-item 'RAIL\\u0000TAIL' binds %RAIL\\u0000TAIL%; SQLite truncates the PATTERN to %RAIL, LOSING the trailing wildcard: body ENDING in RAIL matches, RAIL mid-body does NOT", () => {
@@ -1020,7 +1021,7 @@ describe("qitem-18f3300d — NUL parity + cross-operation membership freshness (
     const indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot: flatRoot, dogfoodEvidenceRoot: null });
     // Parent: q-parent-match via truncated '%RAIL' (ends-with); q-mid-rail
     // excluded (the lost trailing wildcard matters).
-    expect(indexer.get("plain-slice")!.qitemIds).toEqual(["q-parent-match"]);
+    expect(must(indexer.get("plain-slice")).qitemIds).toEqual(["q-parent-match"]);
   });
 
   it("RED: cross-operation freshness (TYPED) — a typed qitem written for ALREADY-KNOWN B is visible on B's FIRST uncached get(), no invalidate/TTL", () => {
@@ -1032,9 +1033,9 @@ describe("qitem-18f3300d — NUL parity + cross-operation membership freshness (
     writeSlice(flatRoot, "fresh-a", { "README.md": "---\nstatus: active\n---\n" });
     writeSlice(flatRoot, "fresh-b-typed", { "README.md": "---\nstatus: active\n---\n" });
     const indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot: flatRoot, dogfoodEvidenceRoot: null });
-    expect(indexer.get("fresh-a")!.qitemIds).toEqual([]); // builds the index generation
+    expect(must(indexer.get("fresh-a")).qitemIds).toEqual([]); // builds the index generation
     insertQitem(db, { qitemId: "q-b-typed", body: "no name mention", tags: ["slice:fresh-b-typed"] });
-    expect(indexer.get("fresh-b-typed")!.qitemIds).toEqual(["q-b-typed"]);
+    expect(must(indexer.get("fresh-b-typed")).qitemIds).toEqual(["q-b-typed"]);
   });
 
   it("RED: cross-operation freshness (FALLBACK) — a body-mention qitem written for ALREADY-KNOWN C is visible on C's FIRST uncached get(), no invalidate/TTL", () => {
@@ -1045,9 +1046,9 @@ describe("qitem-18f3300d — NUL parity + cross-operation membership freshness (
     writeSlice(flatRoot, "fresh-a2", { "README.md": "---\nstatus: active\n---\n" });
     writeSlice(flatRoot, "fresh-c-fallback", { "README.md": "---\nstatus: active\n---\n" });
     const indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot: flatRoot, dogfoodEvidenceRoot: null });
-    expect(indexer.get("fresh-a2")!.qitemIds).toEqual([]); // builds the index generation
+    expect(must(indexer.get("fresh-a2")).qitemIds).toEqual([]); // builds the index generation
     insertQitem(db, { qitemId: "q-c-fallback", body: "fresh-c-fallback body mention", tags: [] });
-    expect(indexer.get("fresh-c-fallback")!.qitemIds).toEqual(["q-c-fallback"]);
+    expect(must(indexer.get("fresh-c-fallback")).qitemIds).toEqual(["q-c-fallback"]);
   });
 });
 
@@ -1127,13 +1128,13 @@ describe("qitem-ccf87c0d — withMembershipBatch scope API (RED: API missing)", 
     const indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot: root, dogfoodEvidenceRoot: null });
     const s = scoped(indexer);
     s.withMembershipBatch(() => {
-      expect(indexer.get("sc-00-topic")!.qitemIds).toEqual([]); // scope1 builds the generation
+      expect(must(indexer.get("sc-00-topic")).qitemIds).toEqual([]); // scope1 builds the generation
     });
     insertQitem(db, { qitemId: "q-scope-b", body: "no mention", tags: ["slice:sc-01-topic"] });
     s.withMembershipBatch(() => {
       // B was already known to scope1's batch — a stale-generation reuse
       // would serve []; the fresh scope2 open must see the new row.
-      expect(indexer.get("sc-01-topic")!.qitemIds).toEqual(["q-scope-b"]);
+      expect(must(indexer.get("sc-01-topic")).qitemIds).toEqual(["q-scope-b"]);
     });
   });
 
@@ -1153,7 +1154,7 @@ describe("qitem-ccf87c0d — withMembershipBatch scope API (RED: API missing)", 
     expect(scans()).toBeLessThanOrEqual(4);
     // After outermost exit the batch is gone: a later write is visible.
     insertQitem(db, { qitemId: "q-after-scope", body: "no mention", tags: ["slice:sc-03-topic"] });
-    expect(indexer.get("sc-03-topic")!.qitemIds).toEqual(["q-after-scope"]);
+    expect(must(indexer.get("sc-03-topic")).qitemIds).toEqual(["q-after-scope"]);
   });
 
   it("EXCEPTION inside a scope still clears at exit (finally): the next operation is fresh", () => {
@@ -1165,7 +1166,7 @@ describe("qitem-ccf87c0d — withMembershipBatch scope API (RED: API missing)", 
       throw new Error("boom");
     })).toThrow("boom");
     insertQitem(db, { qitemId: "q-post-throw", body: "no mention", tags: ["slice:sc-01-topic"] });
-    expect(indexer.get("sc-01-topic")!.qitemIds).toEqual(["q-post-throw"]);
+    expect(must(indexer.get("sc-01-topic")).qitemIds).toEqual(["q-post-throw"]);
   });
 });
 
@@ -1225,14 +1226,14 @@ describe("qitem-render-driver #3 — modern mission: mission-only rows must not 
   it("RED: a zero-typed slice in a modern mission does NOT absorb mission-only rows", () => {
     seedModernMission();
     const indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot: missionsRoot, dogfoodEvidenceRoot: null });
-    const target = indexer.get("02-placeholder")!;
+    const target = must(indexer.get("02-placeholder"));
     expect(target.qitemIds, "mission-only rows must not be credited to a zero-typed slice").toEqual([]);
   });
 
   it("RED (route-observable): the /api/slices qitemCount for that slice is 0, not the mission aggregate", () => {
     seedModernMission();
     const indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot: missionsRoot, dogfoodEvidenceRoot: null });
-    const entry = indexer.list().find((e) => e.name === "02-placeholder")!;
+    const entry = must(indexer.list().find((e) => e.name === "02-placeholder"));
     expect(entry.qitemCount, "the count the sidebar badge renders").toBe(0);
   });
 
@@ -1240,7 +1241,7 @@ describe("qitem-render-driver #3 — modern mission: mission-only rows must not 
     seedModernMission();
     insertQitem(db, { qitemId: "q-by-target-name", body: "work on 02-placeholder today", tags: [] });
     const indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot: missionsRoot, dogfoodEvidenceRoot: null });
-    expect(indexer.get("02-placeholder")!.qitemIds).toContain("q-by-target-name");
+    expect(must(indexer.get("02-placeholder")).qitemIds).toContain("q-by-target-name");
   });
 
   it("GREEN pin: an EXPLICIT authored rail-item still matches (explicit-rail legacy match preserved)", () => {
@@ -1250,13 +1251,13 @@ describe("qitem-render-driver #3 — modern mission: mission-only rows must not 
     insertQitem(db, { qitemId: "q-typed-y", body: "x", tags: ["slice:01-typed-sib"] });
     insertQitem(db, { qitemId: "q-by-explicit-rail", body: "PL-777 follow-up", tags: [] });
     const indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot: missionsRoot, dogfoodEvidenceRoot: null });
-    expect(indexer.get("02-railed")!.qitemIds).toContain("q-by-explicit-rail");
+    expect(must(indexer.get("02-railed")).qitemIds).toContain("q-by-explicit-rail");
   });
 
   it("GREEN pin: the typed sibling keeps its own typed membership unchanged", () => {
     seedModernMission();
     const indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot: missionsRoot, dogfoodEvidenceRoot: null });
-    expect(indexer.get("01-typed-sibling")!.qitemIds).toEqual(["q-typed-sibling"]);
+    expect(must(indexer.get("01-typed-sibling")).qitemIds).toEqual(["q-typed-sibling"]);
   });
 });
 
@@ -1380,7 +1381,7 @@ describe("qitem-18110994 — membership build integrity + scoping", () => {
     probe.state.faultOn = null;
     const record = indexer.get("01-target");
     expect(record, "a clean retry must succeed on the same indexer").toBeTruthy();
-    expect(record!.qitemIds.sort(), "complete membership, never the partial subset").toEqual(["q-a", "q-b"]);
+    expect(must(record).qitemIds.sort(), "complete membership, never the partial subset").toEqual(["q-a", "q-b"]);
   });
 
   it("R2 regression: with tags PRESENT, a typed-scan fault throws, runs NO fallback scan, and the same indexer rebuilds cleanly on retry", () => {
@@ -1402,7 +1403,7 @@ describe("qitem-18110994 — membership build integrity + scoping", () => {
     probe.state.faultOn = null;
     probe.reset();
     const record = indexer.get("01-target");
-    expect(record!.qitemIds.sort()).toEqual(["q-a", "q-b"]);
+    expect(must(record).qitemIds.sort()).toEqual(["q-a", "q-b"]);
   });
 
   it("R3 GREEN (typed cap): the 500th confirmed row is accepted, the 501st rejected, and false prefilter candidates ahead of them in scan order do not consume the cap", () => {
@@ -1430,7 +1431,7 @@ describe("qitem-18110994 — membership build integrity + scoping", () => {
       });
     }
     const indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot: missionsRoot, dogfoodEvidenceRoot: null });
-    const ids = indexer.get("01-capped")!.qitemIds;
+    const ids = must(indexer.get("01-capped")).qitemIds;
     expect(ids.length, "exactly the 500-confirmed cap").toBe(500);
     // Exact boundary: q-typed-0001 is the 500th confirmed in scan order and is
     // ACCEPTED; q-typed-0000 is the 501st and is REJECTED.
@@ -1453,7 +1454,7 @@ describe("qitem-18110994 — membership build integrity + scoping", () => {
       insertQitem(db, { qitemId: `q-alpha-${String(i).padStart(4, "0")}`, body: "touching 01-alpha here", tags: [] });
     }
     const indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot: missionsRoot, dogfoodEvidenceRoot: null });
-    const ids = indexer.get("01-alpha")!.qitemIds;
+    const ids = must(indexer.get("01-alpha")).qitemIds;
     expect(ids.length, "exactly the 500 per-term cap").toBe(500);
     // Exact boundary in rowid order: q-alpha-0499 is the 500th match (accepted);
     // q-alpha-0500 is the 501st (rejected).
@@ -1500,10 +1501,10 @@ describe("qitem-18110994 — membership build integrity + scoping", () => {
     insertQitem(db, { qitemId: "q-mission-only", body: "advance the modern-mission mission", tags: [] });
 
     const a = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot: missionsRoot, dogfoodEvidenceRoot: null });
-    const fullScope = a.withMembershipBatch(() => a.get("02-target")!.qitemIds);
+    const fullScope = a.withMembershipBatch(() => must(a.get("02-target")).qitemIds);
 
     const b = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot: missionsRoot, dogfoodEvidenceRoot: null });
-    const standalone = b.get("02-target")!.qitemIds;
+    const standalone = must(b.get("02-target")).qitemIds;
 
     expect(standalone, "narrowing reads must not move the eligibility verdict").toEqual(fullScope);
     expect(standalone.sort(), "own-name + explicit-rail retained; mission/default rail excluded")
