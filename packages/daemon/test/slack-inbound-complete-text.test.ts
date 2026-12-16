@@ -12,6 +12,7 @@ import { InboundRouter, type SlackEvent } from "../src/domain/gateway/slack/inbo
 import { makeQueuePorts } from "../src/domain/gateway/slack/queue-access.js";
 import { SeenStore, DeadLetterStore } from "../src/domain/gateway/slack/state-store.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { must } from "./helpers/must.js";
 
 it("keeps complete short and long human briefs durable while bounding summaries and deduplicating retries", async () => {
   const home = mkdtempSync(join(tmpdir(), "openrig-slack-complete-"));
@@ -29,7 +30,7 @@ it("keeps complete short and long human briefs durable while bounding summaries 
       const event = { type: "message", user: "U-FIXTURE", channel: "C-FIXTURE", text, ts: `1000.${String(index)}` };
       const result = await router.route(event);
       expect(result.disposition).toBe("accepted");
-      const row = repo.getById(result.qitemId!)!;
+      const row = must(repo.getById(must(result.qitemId)));
       expect(row.body).toBe(`${text}\n\n---\nSource: slack channel=C-FIXTURE user=U-FIXTURE ts=${event.ts}\nRouted by openrig slack-inbound. Default destination per config; re-route via queue as needed.`);
       expect(row.summary).toBe(`Founder via Slack: ${text.slice(0, 90)}`);
       expect(seen.load().has(`${event.channel}:${event.ts}`)).toBe(true);

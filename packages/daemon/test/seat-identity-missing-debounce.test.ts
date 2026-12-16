@@ -21,6 +21,7 @@ import { inventoryOver } from "./helpers/seat-inventory.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { must } from "./helpers/must.js";
 
 const databases: Database.Database[] = [];
 afterEach(() => { for (const db of databases.splice(0)) db.close(); });
@@ -64,7 +65,7 @@ describe("OF-205 (b): a missing session is recorded only when two polls in a row
   it("a crash: the first poll that finds the terminal gone records nothing new, the second records session_missing and seat.lost reports it", async () => {
     const f = fixture();
     await f.rec.reconcileAll();
-    const before = f.store.identityForNode(mintNodeId("n0"))!.verdict;
+    const before = must(f.store.identityForNode(mintNodeId("n0"))).verdict;
     expect(before).not.toBe("pane_missing");
     f.core.live = [];
     await f.rec.reconcileAll();
@@ -144,7 +145,7 @@ describe("OF-205 (b): a missing session is recorded only when two polls in a row
   it("a seat whose read throws starts the count again: a missed poll, a throw, then a missed poll is two first reads, not a pair", async () => {
     const f = fixture();
     await f.rec.reconcileAll();
-    const before = f.store.identityForNode(mintNodeId("n0"))!.verdict;
+    const before = must(f.store.identityForNode(mintNodeId("n0"))).verdict;
     f.core.live = [];
     await f.rec.reconcileAll();           // first read of the missing session
     f.core.live = [A]; f.core.getBoom = true;

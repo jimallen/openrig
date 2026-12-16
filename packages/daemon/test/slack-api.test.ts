@@ -8,6 +8,7 @@ import {
   type SlackTransport,
 } from "../src/domain/gateway/slack/slack-api.js";
 import { slackTransportFromFetch } from "../src/adapters/slack-http-transport.js";
+import { must } from "./helpers/must.js";
 
 // Fake Slack: routes by URL, returns real Response objects (headers + json).
 function fakeSlack(spec: {
@@ -22,7 +23,7 @@ function fakeSlack(spec: {
       const st = spec.webhookStatus ?? 200;
       return Promise.resolve(new Response(st === 200 ? "ok" : `err ${String(st)}`, { status: st }));
     }
-    const method = url.split("/api/")[1]!.split("?")[0]!; // S10 shape-fix: read methods carry query args
+    const method = must(must(url.split("/api/")[1]).split("?")[0]); // S10 shape-fix: read methods carry query args
     const m = spec.methods?.[method] ?? { status: 200, json: { ok: true } };
     const headers = new Headers({ "content-type": "application/json" });
     if (spec.scopesHeader !== undefined) headers.set("x-oauth-scopes", spec.scopesHeader);

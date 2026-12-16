@@ -23,6 +23,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { must } from "./helpers/must.js";
 
 function fakeTmux() {
   const alive: Map<string, boolean> = new Map();
@@ -101,7 +102,7 @@ describe("SeatLifecycleService.setEffort", () => {
       type: "node.effort_changed", rigId: rig.id, nodeId: node.id, logicalId: "dev.impl",
       from: null, to: "high", reason: "long refactor", operator: "orch-lead@eff-rig",
     }]);
-    expect(rigRepo.getRig(rig.id)!.nodes.find((n) => n.id === node.id)!.effortChoice).toBe("high");
+    expect(must(must(rigRepo.getRig(rig.id)).nodes.find((n) => n.id === node.id)).effortChoice).toBe("high");
   });
 
   it("reports the newest of multiple requested effort changes", async () => {

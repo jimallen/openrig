@@ -11,6 +11,7 @@ import { NOOP_DIAGNOSTIC_SINK, type DiagnosticSink } from "../src/domain/diagnos
 import type { SettingsFile } from "../src/domain/user-settings/settings-file.js";
 import { DEFAULT_SETTINGS, SettingsStore } from "../src/domain/user-settings/settings-store.js";
 import { NodeSettingsFile, openSettingsStore, STDERR_DIAGNOSTIC_SINK } from "../src/adapters/node-settings-file.js";
+import { must } from "./helpers/must.js";
 
 const SRC = fileURLToPath(new URL("../src/", import.meta.url));
 
@@ -103,9 +104,9 @@ describe("workspaces-6ul: SettingsStore reaches config.json only through its Set
     const { file, port } = memoryFile();
     const store = new SettingsStore(port, "/h", {}, NOOP_DIAGNOSTIC_SINK);
     store.set("queue.wake_retry_cap", "4");
-    expect(JSON.parse(file.content!)).toEqual({ queue: { wakeRetryCap: 4 } });
+    expect(JSON.parse(must(file.content))).toEqual({ queue: { wakeRetryCap: 4 } });
     store.reset("queue.wake_retry_cap");
-    expect(JSON.parse(file.content!)).toEqual({ queue: {} });
+    expect(JSON.parse(must(file.content))).toEqual({ queue: {} });
     store.reset();
     expect(file.content).toBeNull();
   });

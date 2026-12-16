@@ -14,9 +14,10 @@ import { SeatCredentials } from "../src/domain/seat-identity/seat-credentials.js
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { must } from "./helpers/must.js";
 
 const open: Database.Database[] = [];
-afterEach(() => { while (open.length) open.pop()!.close(); });
+afterEach(() => { while (open.length) must(open.pop()).close(); });
 
 function world() {
   const db = createDb(); migrate(db, ALL_MIGRATIONS); open.push(db); // all migrations: the full test DB leaves out 067, the provenance column
@@ -27,7 +28,7 @@ function world() {
   const records = new SqliteSessionRecords(db);
   const creds = new SeatCredentials({ store: new SqliteSeatCredentialStore(db), source: cryptoSeatCredentialSource, records });
   const launch = (seat: typeof me, name: string, generation: string) => {
-    const minted = creds.mint(seat, generation, "launch")!;
+    const minted = must(creds.mint(seat, generation, "launch"));
     records.registerSession(seat, mintSessionName(name), { reservedGeneration: generation });
     return minted.credential.reveal();
   };

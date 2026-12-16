@@ -12,6 +12,7 @@ import {
   reconcileSelfHostIdentity,
   assertNeverReservedHostId,
 } from "../src/domain/seat-identity-reconciler.js";
+import { must } from "./helpers/must.js";
 
 const RESERVED = ["local", "kernel", "host", "localhost"];
 
@@ -38,9 +39,9 @@ describe("51-09 incr1: durable self-host identity", () => {
     const db = createFullTestDb();
     const store = new SqliteSelfHostIdentityRecords(db);
     const first = reconcileSelfHostIdentity(store, { nowIso: parseInstant("2026-08-06T00:00:00.000Z"), hostNameCandidate: "mars-01" });
-    const rec1 = store.current()!;
+    const rec1 = must(store.current());
     const second = reconcileSelfHostIdentity(store, { nowIso: parseInstant("2026-08-06T01:00:00.000Z"), hostNameCandidate: "mars-01" });
-    const rec2 = store.current()!;
+    const rec2 = must(store.current());
     expect(second.minted).toBe(false);
     expect(second.hostId).toBe(first.hostId);
     expect(rec2.mintedAt).toEqual(rec1.mintedAt); // minted_at NEVER moves

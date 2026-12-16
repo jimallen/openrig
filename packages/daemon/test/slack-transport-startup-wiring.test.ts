@@ -12,6 +12,7 @@ import * as localAttachment from "../src/adapters/node-slack-local-attachment.js
 import { nodeSlackInboundFiles } from "../src/adapters/node-slack-inbound-files.js";
 import { parseInstant } from "../src/domain/time-values.js";
 import { SqliteThreadSeatMappings } from "../src/adapters/sqlite-thread-seat-mappings.js";
+import { must } from "./helpers/must.js";
 
 type DiagnosisDeps = ConstructorParameters<typeof import("../src/domain/health/health-diagnosis.js").HealthDiagnosisService>[0];
 
@@ -106,7 +107,7 @@ describe("workspaces-09u: the daemon's startup sites hand the domain the product
 
   it("health readiness: the diagnosis service's readiness check passes the adapter's transport to the domain", async () => {
     expect(diagnosis?.humanReadiness, "createDaemon builds a HealthDiagnosisService with a humanReadiness check").toBeTypeOf("function");
-    await diagnosis!.humanReadiness!("human@startup-wiring");
+    await must(must(diagnosis).humanReadiness)("human@startup-wiring");
     expect(seen.readinessTransports).toHaveLength(1);
     expect(seen.readinessTransports[0]).toBe(seen.sentinel);
   });

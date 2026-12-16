@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { parse as parseYaml } from "yaml";
 import { normalizeStartupBlock, validateStartupBlock } from "../src/domain/startup-validation.js";
+import { must } from "./helpers/must.js";
 
 const SPECS = fileURLToPath(new URL("../specs/", import.meta.url));
 const SELECTION_DRIVEN_ROLES = [
@@ -49,7 +50,7 @@ describe("Product-team startup respects SDLC selection", () => {
       appliesOn: ["fresh_start", "restore"],
       idempotent: true,
     });
-    expect(startup.actions[0]!.value).toContain("frontend-design");
-    expect(startup.actions[0]!.value).not.toMatch(/test-driven-development|the Skill tool/i);
+    expect(must(startup.actions[0]).value).toContain("frontend-design");
+    expect(must(startup.actions[0]).value).not.toMatch(/test-driven-development|the Skill tool/i);
   });
 });

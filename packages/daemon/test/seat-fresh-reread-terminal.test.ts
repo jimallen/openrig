@@ -47,6 +47,7 @@ import { inventoryOver } from "./helpers/seat-inventory.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
+import { must } from "./helpers/must.js";
 
 const KERNEL = (command: string) => `version: "0.2"
 name: kernel
@@ -151,7 +152,7 @@ describe("OF-71 a builtin:terminal seat starts fresh from its re-read spec", () 
     expect(outcome.ok, JSON.stringify(outcome)).toBe(true);
     if (!outcome.ok) throw new Error("first launch failed");
     sent = [];
-    return { rigId: outcome.result.rigId, nodeId: rigRepo.getRig(outcome.result.rigId)!.nodes[0]!.id, sessionName: "operator-human@kernel" };
+    return { rigId: outcome.result.rigId, nodeId: must(must(rigRepo.getRig(outcome.result.rigId)).nodes[0]).id, sessionName: "operator-human@kernel" };
   }
   const storedActions = (nodeId: string) => (db.prepare("SELECT startup_actions_json AS a FROM node_startup_context WHERE node_id = ?").get(nodeId) as { a: string }).a;
 

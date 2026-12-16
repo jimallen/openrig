@@ -10,6 +10,7 @@ import { buildRebuildPrimingChain } from "../src/domain/rebuild-priming-chain.js
 import type { RecapLayout, SeatRecapShelf } from "../src/domain/context-packs/seat-recap-ports.js";
 import { archiveName, listRecapChain, RECAP_FILENAME, resolveAuthoredRecapPointer, writeSeatRecap } from "../src/domain/context-packs/seat-recap-store.js";
 import { FakeRestorePendingMarkers, FakeSeatRecapShelf } from "./helpers/seat-recap-fakes.js";
+import { must } from "./helpers/must.js";
 
 const layoutAt = (stamp: string): RecapLayout => ({ currentName: "RECAP.md", chainDirName: "recap-superseded", archiveNameFor: (attempt) => archiveName(stamp, attempt) });
 
@@ -49,8 +50,8 @@ function fakeHarness(): Harness {
   return {
     shelf,
     seatDir,
-    readCurrent: () => shelf.files.get("/seat/RECAP.md")!,
-    readArchive: (name) => shelf.files.get(`/seat/recap-superseded/${name}`)!,
+    readCurrent: () => must(shelf.files.get("/seat/RECAP.md")),
+    readArchive: (name) => must(shelf.files.get(`/seat/recap-superseded/${name}`)),
     plantArchive: (name, text) => { shelf.files.set(`/seat/recap-superseded/${name}`, text); },
     leftovers: () => [...shelf.files.keys()].map((k) => k.slice("/seat/".length)).sort(),
     breakArchive: () => { shelf.failArchive = new Error("fixture archive failure"); },

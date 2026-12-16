@@ -16,12 +16,13 @@ import { nodeSlackConfigFiles, DEFAULT_CONFIG, configPathFor, saveConfig } from 
 import { addHumanFragment, projectionPath } from "../src/domain/gateway/human-registry.js";
 import { DEFAULT_HEALTH_POLICY } from "../src/domain/health/health-policy.js";
 import { channelStateDigest } from "../src/domain/gateway/channel-operations.js";
+import { must } from "./helpers/must.js";
 
 let home: string, store: SettingsStore;
 const credential = "fixture-private-bot-value";
 let external: ReturnType<typeof vi.fn>;
 const read = () => settingsBrowser(nodeConnectionAuditLog, nodeHumanRegistryFiles, nodeCredentialFileReader, nodeSlackConfigFiles, process.env, store, null, home, readNodeSettingsSourceFile);
-const entry = (key: string) => read().entries.find((e) => e.key === key)!;
+const entry = (key: string) => must(read().entries.find((e) => e.key === key));
 function snapshot(dir: string): Record<string, string> {
   return Object.fromEntries(readdirSync(dir, { withFileTypes: true }).flatMap((d): [string, string][] => {
     const file = join(dir, d.name);
@@ -158,7 +159,7 @@ describe("passive CONFIG read view", () => {
     const b = { id: "second", transport: "ssh", target: "second.example" };
     const file = join(home, "hosts.yaml");
     writeFileSync(file, stringify({ hosts: [a, b] }));
-    const key = read().entries.find((e) => e.group === "hosts" && e.value === "first.example")!.key;
+    const key = must(read().entries.find((e) => e.group === "hosts" && e.value === "first.example")).key;
     writeFileSync(file, stringify({ hosts: [b, a] }));
     expect(read().entries.find((e) => e.key === key)?.value).toBe("first.example");
   });

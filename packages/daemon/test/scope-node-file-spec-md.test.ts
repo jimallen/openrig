@@ -13,6 +13,7 @@ import path from "node:path";
 import { createNodeFileIo } from "../src/adapters/node-file-io.js";
 import { resolveNodeFile, resolveNotesFile, NOTES_FILE_PRECEDENCE, withSpecFirst, isNodeFile, resolveNodeFileVia } from "../src/domain/scope/node-file.js";
 import { projectSliceScope, type ScopeFsDeps } from "../src/domain/scope/scope-view-projection.js";
+import { must } from "./helpers/must.js";
 
 const SLICE_BODY = `---
 id: OPR.9.9.9.1
@@ -108,13 +109,13 @@ describe("scope view projection — SPEC.md-backed slices", () => {
     const dir = nodeDir("01-spec-backed", "SPEC.md");
     const projected = projectSliceScope(deps(), dir);
     expect(projected).not.toBeNull();
-    expect(projected!.id).toBe("OPR.9.9.9.1");
+    expect(must(projected).id).toBe("OPR.9.9.9.1");
   });
 
   it("still projects a README-only slice", () => {
     const dir = nodeDir("02-legacy", "README.md");
     const projected = projectSliceScope(deps(), dir);
     expect(projected).not.toBeNull();
-    expect(projected!.id).toBe("OPR.9.9.9.1");
+    expect(must(projected).id).toBe("OPR.9.9.9.1");
   });
 });

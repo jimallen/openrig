@@ -28,6 +28,7 @@ import { ReviewGatherer } from "../src/domain/review/gather.js";
 import { SqliteReviewRecords } from "../src/adapters/sqlite-review-records.js";
 import { SqliteMissionControlAuditSearch } from "../src/adapters/sqlite-mission-control-audit-search.js";
 import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
+import { must } from "./helpers/must.js";
 
 const NOW = "2026-07-11T12:00:00.000Z";
 
@@ -131,7 +132,7 @@ describe("scope-membership agreement (VM-003 + VM-004 class-killer)", () => {
   it("hasActiveQitem AGREES with the band (phase/band coherence pin)", () => {
     seedFixture();
     const { indexer, gatherer } = makeIndexerAndGatherer();
-    const rec = indexer.get("target")!;
+    const rec = must(indexer.get("target"));
     const active = (Object(gatherer) as { hasActiveQitem(n: string, s: unknown): boolean }).hasActiveQitem("target", rec);
     const band = gatherer.composeAgents("slice:target");
     expect(active).toBe(true);
@@ -264,7 +265,7 @@ describe("scope-membership B1/B2/P2 blocker regressions (fixback)", () => {
     insertQitem(db, { id: "q-body-legacy", dest: "leg@rig", tags: [], body: "advance the legacyonly rollout" });
     const { indexer, gatherer } = harness();
     // DISPLAY tier (queue-tab qitemIds): the legacy substring fallback keeps it.
-    const rec = indexer.get("legacyonly")!;
+    const rec = must(indexer.get("legacyonly"));
     expect(new Set(rec.qitemIds).has("q-body-legacy")).toBe(true);
     // SIGNAL tier: hasActiveQitem FALSE (leg 2 dropped) AND band empty -> AGREE.
     // Pass the indexed record as an OPTIONAL second arg so this is a REAL

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ComposeServicesAdapter } from "../src/adapters/compose-services-adapter.js";
 import { evaluateWaitTargets } from "../src/domain/services-readiness.js";
+import { must } from "./helpers/must.js";
 
 describe("Compose replica readiness", () => {
   it.each([
@@ -20,7 +21,7 @@ describe("Compose replica readiness", () => {
     const adapter = new ComposeServicesAdapter(() => Promise.resolve(output));
     const status = await adapter.status({ composeFile: "/owned/compose.yaml", projectName: "owned" });
     const result = await evaluateWaitTargets([{ service: "fixture", condition: "healthy" }], adapter, status.services);
-    expect(result[0]!.status).toBe(expected);
-    if (expected === "unhealthy" && healths.length === 0) expect(result[0]!.detail).toContain("not found");
+    expect(must(result[0]).status).toBe(expected);
+    if (expected === "unhealthy" && healths.length === 0) expect(must(result[0]).detail).toContain("not found");
   });
 });

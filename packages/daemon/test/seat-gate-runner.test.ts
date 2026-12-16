@@ -7,6 +7,7 @@ import path from "node:path";
 import { RunnerCore, type RunnerIo } from "../src/adapters/pi-runner.js";
 import type { PiRunnerState, RunnerRuntime } from "../src/adapters/pi-runner-protocol.js";
 import { gateLogRecord, seatGateLogPath, SeatGateStore } from "../src/adapters/seat-gate-store.js";
+import { must } from "./helpers/must.js";
 
 const NONCE = "0123456789abcdef";
 const M = { id: "m1", nonce: NONCE };
@@ -97,14 +98,14 @@ describe.each<RunnerRuntime>(["pi"])("the gate in RunnerCore, %s", (runtime) => 
   it("Pi's `handled` answer is the record: no message_start will come", () => {
     ready();
     core.handleUserBlock(marked("hello"));
-    core.handlePiLine(JSON.stringify({ type: "response", id: inputs()[0]!["id"], success: true, data: { disposition: "handled" } }));
+    core.handlePiLine(JSON.stringify({ type: "response", id: must(inputs()[0])["id"], success: true, data: { disposition: "handled" } }));
     expect(seen()).toBe(true);
   });
 
   it("`started` records nothing by itself", () => {
     ready();
     core.handleUserBlock(marked("hello"));
-    core.handlePiLine(JSON.stringify({ type: "response", id: inputs()[0]!["id"], success: true, data: { disposition: "started" } }));
+    core.handlePiLine(JSON.stringify({ type: "response", id: must(inputs()[0])["id"], success: true, data: { disposition: "started" } }));
     expect(seen()).toBe(false);
   });
 

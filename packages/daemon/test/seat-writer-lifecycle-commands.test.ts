@@ -17,6 +17,7 @@ import { seatId } from "../src/domain/seat/seat.js";
 import type { RigEvent } from "../src/domain/rig-event-types.js";
 import { parseInstant, type Instant } from "../src/domain/time-values.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { must } from "./helpers/must.js";
 
 const opened: Database.Database[] = [];
 afterEach(() => { for (const db of opened.splice(0)) if (db.open) db.close(); });
@@ -262,8 +263,8 @@ describe("recordFreshLaunch stores the instant it was handed, minted before BEGI
       skills: { seat: { rigId: w.rig.id, nodeId: w.node.id, logicalId: w.node.logicalId, sessionName: mintSessionName("dev-impl@cmd-rig") }, after: { kind: "unknown" } },
     });
     expect(nodeRow(w.raw, w.node.id)).toMatchObject({ occupant_lifecycle: "active", continuity_outcome: "fresh", handover_result: null, previous_occupant: "old@cmd-rig", handover_at: launchedAt });
-    expect(JSON.parse(events(w.raw)[0]!.payload) as Record<string, unknown>).toMatchObject({ type: "seat.fresh_launched", nativeSessionId: "native-1" });
-    expect(Object.keys(JSON.parse(events(w.raw)[0]!.payload) as Record<string, unknown>).slice(8, 11)).toEqual(["newGeneration", "nativeSessionId", "model"]);
+    expect(JSON.parse(must(events(w.raw)[0]).payload) as Record<string, unknown>).toMatchObject({ type: "seat.fresh_launched", nativeSessionId: "native-1" });
+    expect(Object.keys(JSON.parse(must(events(w.raw)[0]).payload) as Record<string, unknown>).slice(8, 11)).toEqual(["newGeneration", "nativeSessionId", "model"]);
     expect(out.launched.type).toBe("seat.fresh_launched");
   });
 });
