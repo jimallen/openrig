@@ -146,7 +146,7 @@ export class StartupController {
       this.changed(); return;
     }
     if ((key === "L" || key === "l" && s.page !== "kernel")) {
-      this.local = new LocalReadingController(this.deps.readLocal ?? (() => Promise.resolve({ error: "Local reader unavailable in this launcher" })), () => this.changed());
+      this.local = new LocalReadingController(this.deps.readLocal ?? (() => Promise.resolve({ error: "Local reader unavailable in this launcher" })), () => { this.changed(); });
       s.local = this.local.state; s.consent = undefined;
       if (s.page === "confirm") s.page = "seats";
       await this.local.load(); return;

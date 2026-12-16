@@ -94,7 +94,7 @@ describe("entry never takes navigation from the user", () => {
     }) });
     const startup = new StartupController({ client, home: "/fixture", probe: () => Promise.resolve('{"state":"up"}'), startDaemon: vi.fn(), onWork, onHelp, onChange: () => {} });
     const pending = startup.refresh();
-    await vi.waitFor(() => expect(release).toBeDefined());
+    await vi.waitFor(() => { expect(release).toBeDefined(); });
     await startup.key(key);
     const calls = onWork.mock.calls.length;
     release(); await pending;

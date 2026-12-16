@@ -112,7 +112,7 @@ export async function startDaemonAnswerServer(answers: ReadonlyMap<string, Daemo
     },
     close: () => {
       closed ??= new Promise<void>((resolve) => {
-        server.close(() => resolve());
+        server.close(() => { resolve(); });
         server.closeAllConnections();
       });
       return closed;

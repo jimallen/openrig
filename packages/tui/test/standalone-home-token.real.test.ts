@@ -38,7 +38,7 @@ it("a directly launched TUI reads from its daemon with no token, a leftover vari
   } finally {
     const isRunning = (): boolean => child.exitCode === null && child.signalCode === null;
     if (isRunning()) {
-      const exited: Promise<void> = new Promise((done) => child.once("exit", () => done()));
+      const exited: Promise<void> = new Promise((done) => child.once("exit", () => { done(); }));
       child.stdin.write("q");
       await Promise.race([exited, new Promise<void>((done) => setTimeout(done, 3000))]);
       if (isRunning()) {
@@ -47,7 +47,7 @@ it("a directly launched TUI reads from its daemon with no token, a leftover vari
       }
       if (isRunning()) { child.kill("SIGKILL"); await exited; }
     }
-    await new Promise<void>((done) => server.close(() => done()));
+    await new Promise<void>((done) => server.close(() => { done(); }));
     rmSync(root, { recursive: true, force: true });
   }
 }, 90000);

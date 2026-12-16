@@ -134,7 +134,7 @@ describe("required startup answers", () => {
       const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
       if (new URL(url).pathname === "/api/ps") {
         outstanding = init?.signal ?? undefined;
-        return new Promise<Response>(resolve => { finish = () => resolve(Response.json({})); });
+        return new Promise<Response>(resolve => { finish = () => { resolve(Response.json({})); }; });
       }
       return Promise.resolve(new Response("not json", { status: 200 }));
     } });

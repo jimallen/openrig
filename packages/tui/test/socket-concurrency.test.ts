@@ -25,7 +25,7 @@ async function line(child: ChildProcessWithoutNullStreams): Promise<string> {
 
 async function stop(child: ChildProcessWithoutNullStreams): Promise<void> {
   if (child.exitCode !== null || child.signalCode !== null) return;
-  const closed: Promise<void> = new Promise((resolve) => child.once("close", () => resolve()));
+  const closed: Promise<void> = new Promise((resolve) => child.once("close", () => { resolve(); }));
   child.kill("SIGKILL");
   await closed;
 }

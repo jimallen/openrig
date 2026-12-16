@@ -49,7 +49,7 @@ const RUNTIME_WORDS = /claude|codex|terminal|tty/i;
 function explorerRowsFor(view: ReturnType<typeof createViewState>, s: FleetSnapshot) {
   const screen = renderScreen(view.get(), s, { cols: 140, rows: 34 });
   const styled = stylizeLines(screen, createStyle("truecolor"));
-  styled.forEach((l, i) => expect(stripAnsi(l)).toBe(screen.lines[i])); // strip-invariant holds throughout
+  styled.forEach((l, i) => { expect(stripAnsi(l)).toBe(screen.lines[i]); }); // strip-invariant holds throughout
   return AGENTS.map((a) => {
     const idx = screen.lines.findIndex((l) => l.includes(a.name));
     expect(idx, `explorer row for ${a.name}`).toBeGreaterThan(0);

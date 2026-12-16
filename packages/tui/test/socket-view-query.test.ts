@@ -267,7 +267,7 @@ describe("the socket 'view' query (o9o.172)", () => {
       child.stderr.on("data", (d: Buffer) => { stderr += d.toString("utf8"); });
       // A TUI that starts instead keeps running: stop it after 10 s, so the row fails on the exit code rather than hanging.
       const stop = setTimeout(() => child.kill("SIGTERM"), 10_000);
-      const code = await new Promise<number | null>((resolve) => child.on("exit", (c) => resolve(c))).finally(() => clearTimeout(stop));
+      const code = await new Promise<number | null>((resolve) => child.on("exit", (c) => { resolve(c); })).finally(() => { clearTimeout(stop); });
       expect(code).toBe(1);
       expect(stderr).toContain(`the instance id is ${String(ID_LIMIT + 1)} bytes; the limit is ${String(ID_LIMIT)} bytes (UTF-8)`);
       expect(fs.existsSync(socketPath)).toBe(false);

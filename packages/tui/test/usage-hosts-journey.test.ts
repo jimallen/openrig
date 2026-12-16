@@ -46,7 +46,7 @@ function tuiOn(hub: UsageHost, opts: { gone?: () => boolean; hold?: () => boolea
     if (opts.gone?.() && u.pathname === "/api/provider/usage/hosts") return new Response("Not Found", { status: 404 });
     // A read that doesn't answer until its page is left (its signal aborts).
     if (opts.hold?.() && u.pathname === "/api/provider/usage/hosts") {
-      return new Promise<Response>((_resolve, reject) => init?.signal?.addEventListener("abort", () => reject(new Error("aborted")), { once: true }));
+      return new Promise<Response>((_resolve, reject) => init?.signal?.addEventListener("abort", () => { reject(new Error("aborted")); }, { once: true }));
     }
     return fetch(url, init);
   }) });

@@ -93,7 +93,7 @@ describe("System → Cost through the TUI", () => {
     const strings: string[] = [];
     const walk = (v: unknown, k = "") => {
       if (typeof v === "string" && ["kind", "source", "coverage", "reason", "note", "nativeSessionId", "piSessionId", "since", "asOf"].includes(k)) strings.push(localIfStamp(v, "Europe/London"));
-      else if (Array.isArray(v)) v.forEach((x) => walk(x, k));
+      else if (Array.isArray(v)) v.forEach((x) => { walk(x, k); });
       else if (v && typeof v === "object") for (const [kk, vv] of Object.entries(v)) walk(vv, kk);
     };
     walk(body);

@@ -26,7 +26,7 @@ describe("rig presence survives clipping, selection and lifecycle text", () => {
             const state = { ...view.get(), selection: selected ? index : 0, focusedPane: focused ? "explorer" as const : "content" as const };
             const screen = renderScreen(state, snap, { cols, rows, colorMode: "truecolor" });
             const painted = stylizeLines(screen, style);
-            painted.forEach((line, i) => expect(stripAnsi(line)).toBe(screen.lines[i]));
+            painted.forEach((line, i) => { expect(stripAnsi(line)).toBe(screen.lines[i]); });
             const y = must(screen.explorerRows.find(row => row.key === `rig:host/${name}`), "rig explorer row").y;
             const glyph = presence === null ? "?" : "▦";
             expect(painted[y - 1]).toContain(style.paint(presence === true ? "bright" : "dim", glyph,

@@ -45,7 +45,7 @@ const callers: [string, (client: DaemonClient) => Promise<unknown>][] = [
 ];
 
 describe("refusal guidance at every TUI shared transport caller", () => {
-  it("enumerates all 39 /api call sites", () => expect(callers).toHaveLength(39));
+  it("enumerates all 39 /api call sites", () => { expect(callers).toHaveLength(39); });
   it.each(callers)("%s preserves the refusal guidance", async (_name, call) => {
     const hint = "Connect this host to the private network before retrying.";
     const calls: string[] = [];

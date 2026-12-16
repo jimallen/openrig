@@ -71,7 +71,7 @@ describe("renderScreen daemon-down — in-shell split (explorer always present)"
 
   it("through stylize: strip-invariant holds + the RESTORE accent bg paints (split-pane path)", () => {
     const styled = stylizeLines(screen, createStyle("truecolor"));
-    styled.forEach((l, i) => expect(stripAnsi(l)).toBe(screen.lines[i]));
+    styled.forEach((l, i) => { expect(stripAnsi(l)).toBe(screen.lines[i]); });
     const restoreIdx = screen.lines.findIndex((l) => l.includes("RESTORE EVERYTHING"));
     expect(styled[restoreIdx]).toMatch(/48;2;/);
   });
