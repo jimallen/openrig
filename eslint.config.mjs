@@ -287,6 +287,11 @@ export const NO_NON_NULL_ASSERTION_FILES = [
   "packages/daemon/src/routes/mission-control.ts",
   "packages/daemon/src/routes/projects.ts",
   "packages/daemon/src/routes/proof.ts",
+  "packages/daemon/src/routes/seat.ts",
+  "packages/daemon/src/routes/transport.ts",
+  "packages/daemon/src/routes/up.ts",
+  "packages/daemon/src/routes/workspace.ts",
+  "packages/daemon/src/terminal/TerminalSessionBroker.ts",
 ];
 
 export default defineConfig(
