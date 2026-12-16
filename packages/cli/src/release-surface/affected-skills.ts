@@ -39,23 +39,32 @@ export function toSegments(token: string): string[] {
   return stripped.split(/\s+/).filter((segment) => segment.length > 0);
 }
 
+export interface SurfaceDiffLike {
+  added_commands?: readonly { name?: string; subcommands?: readonly string[] | null }[] | null;
+  added_flags?: readonly { command?: string; subcommands?: readonly string[] | null }[] | null;
+}
+
 /**
  * The section-3 changed-surface set: every command-path string a release touched,
  * expanded from the diff's bare-top-level + subcommand-list grammar. This is
  * the AC-3a target (validated against 13.1's shipped sample diff + fixture).
  */
-export function expandChangedSurface(diff: SurfaceDiff): Set<string> {
+export function expandChangedSurface(diff: SurfaceDiff | SurfaceDiffLike): Set<string> {
   const set: Set<string> = new Set();
-  for (const cmd of diff.added_commands) {
+  const addedCommands: readonly { name?: string; subcommands?: readonly string[] | null }[] | null | undefined = diff.added_commands;
+  for (const cmd of addedCommands ?? []) {
     if (cmd.name) set.add(cmd.name);
-    for (const sub of cmd.subcommands) {
-      if (sub) set.add(`${cmd.name} ${sub}`);
+    const subcommands: readonly string[] | null | undefined = cmd.subcommands;
+    for (const sub of subcommands ?? []) {
+      if (sub) set.add(`${cmd.name ?? ""} ${sub}`.trim());
     }
   }
-  for (const entry of diff.added_flags) {
+  const addedFlags: readonly { command?: string; subcommands?: readonly string[] | null }[] | null | undefined = diff.added_flags;
+  for (const entry of addedFlags ?? []) {
     if (entry.command) set.add(entry.command);
-    for (const sub of entry.subcommands ?? []) {
-      if (sub) set.add(`${entry.command} ${sub}`);
+    const subcommands: readonly string[] | null | undefined = entry.subcommands;
+    for (const sub of subcommands ?? []) {
+      if (sub) set.add(`${entry.command ?? ""} ${sub}`.trim());
     }
   }
   return set;
@@ -100,11 +109,14 @@ export interface SkillIndexEntry {
  * sorted, de-duplicated list of skill names - deterministic for a given
  * (diff, skills) pair (AC-4).
  */
-export function computeAffectedSkills(diff: SurfaceDiff, skills: SkillIndexEntry[]): string[] {
+export function computeAffectedSkills(
+  diff: SurfaceDiff | SurfaceDiffLike,
+  skills: readonly (Omit<SkillIndexEntry, "cliSurfacesReferenced"> & { cliSurfacesReferenced?: readonly string[] | null })[],
+): string[] {
   const changed = expandChangedSurface(diff);
   const affected: Set<string> = new Set();
   for (const skill of skills) {
-    const hit = skill.cliSurfacesReferenced.some((token) =>
+    const hit = (skill.cliSurfacesReferenced ?? []).some((token) =>
       skillTokenMatches(token, changed),
     );
     if (hit) affected.add(skill.name);

@@ -621,7 +621,7 @@ export function providerCommand(depsOverride?: StatusDeps): Command {
             refreshExit = Math.max(refreshExit, process.exitCode === 2 ? 2 : 1);
             continue;
           }
-          if (answer.data?.refresh?.outcome === "failed") refreshExit = Math.max(refreshExit, 1);
+          if (!answer.data || answer.data.refresh?.outcome === "failed") refreshExit = Math.max(refreshExit, 1);
         }
         process.exitCode = undefined;
       }

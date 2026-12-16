@@ -629,3 +629,53 @@ files:
     }
   });
 });
+
+describe("rig context get malformed HTTP 200 JSON null responses", () => {
+  it("fails non-zero with no stdout when resolve-address returns HTTP 200 + JSON null", async () => {
+    const nullServer = http.createServer((req, res) => {
+      const url = req.url ?? "";
+      if (url.startsWith("/api/context-packs/library/resolve-address")) {
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end("null");
+        return;
+      }
+      res.writeHead(404, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ error: "not_found" }));
+    });
+    await new Promise<void>((resolve) => nullServer.listen(0, "127.0.0.1", resolve));
+    const addr = nullServer.address();
+    if (!addr || typeof addr === "string") throw new Error("Expected numeric listen address");
+    const stdoutWrites: string[] = [];
+    const writeSpy = vi.spyOn(process.stdout, "write").mockImplementation((chunk) => {
+      stdoutWrites.push(typeof chunk === "string" ? chunk : Buffer.from(chunk).toString("utf8"));
+      return true;
+    });
+    try {
+      const makeCmd = () => {
+        const root = new Command("rig");
+        root.exitOverride();
+        root.addCommand(contextCommand(runningDeps(addr.port)));
+        return root;
+      };
+
+      const fragment = await captureLogs(async () => {
+        await makeCmd().parseAsync(["node", "rig", "context", "get", "packs/x#heading"]);
+      });
+      expect(fragment.exitCode).toBe(1);
+      expect(fragment.logs).toEqual([]);
+      expect(stdoutWrites.join("")).not.toContain("undefined");
+      expect(fragment.errLogs.join("\n")).toMatch(/malformed resolve-address response/i);
+
+      const wholeFile = await captureLogs(async () => {
+        await makeCmd().parseAsync(["node", "rig", "context", "get", "packs/x/file.md"]);
+      });
+      expect(wholeFile.exitCode).toBe(1);
+      expect(wholeFile.logs).toEqual([]);
+      expect(stdoutWrites.join("")).toBe("");
+      expect(wholeFile.errLogs.join("\n")).toMatch(/malformed resolve-address response/i);
+    } finally {
+      writeSpy.mockRestore();
+      await new Promise<void>((resolve) => { nullServer.close(() => { resolve(); }); });
+    }
+  });
+});

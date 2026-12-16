@@ -547,7 +547,12 @@ Examples:
           printResult(false, res.data, res.status);
           return;
         }
-        const rows = res.data?.specs ?? [];
+        if (!res.data) {
+          console.error(`Daemon returned empty workflow specs response (HTTP ${String(res.status)}).`);
+          process.exitCode = 1;
+          return;
+        }
+        const rows = res.data.specs ?? [];
         if (rows.length === 0) {
           console.log("No workflow specs registered.");
           return;
