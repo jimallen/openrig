@@ -16,6 +16,7 @@ import {
   type PathJudgeIo,
   type PathStat,
 } from "../src/domain/provider/codex/codex-mcp-servers.js";
+import { readResultOf } from "../src/adapters/node-file-io.js";
 import { verifiedDarwinHomebrewRootIds } from "../src/domain/path-trust.js";
 import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
 
@@ -98,10 +99,7 @@ function virtualIo(
     lstat,
     stat,
     realpath: (p) => resolveLink(p),
-    resolve: (p) => {
-      try { return { ok: true, value: resolveLink(p) }; }
-      catch (err) { return { ok: false, kind: "absent", code: (err as NodeJS.ErrnoException).code ?? "ENOENT" }; }
-    },
+    resolve: (p) => readResultOf(() => resolveLink(p)),
     uid: () => opts.uid ?? ME,
     tempRoots: () => ["/tmp", "/private/tmp", "/var/folders", "/private/var/folders"],
     exists: (p) => { try { stat(p); return true; } catch { return false; } },
