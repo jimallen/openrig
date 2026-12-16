@@ -32,8 +32,9 @@ function hcTargetName(target: string): string | null {
   let name = target.startsWith("=") ? target.slice(1) : target;
   const qualified = /^(.+):(\d+)(?:\.(\d+))?$/.exec(name);
   if (qualified) {
-    if (qualified[2] !== "0" || (qualified[3] ?? "0") !== "0") return null;
-    name = qualified[1]!;
+    const baseName = qualified[1];
+    if (baseName === undefined || qualified[2] !== "0" || (qualified[3] ?? "0") !== "0") return null;
+    name = baseName;
   } else if (name.endsWith(":")) {
     name = name.slice(0, -1);
   }
@@ -183,7 +184,7 @@ export class HcIdentity {
 
   async listSessions(): Promise<TmuxSession[]> {
     return (await this.listLive()).filter(isSeat).map((terminal): TmuxSession => ({
-      name: terminal.labels[SEAT_LABEL]!,
+      name: terminal.labels[SEAT_LABEL],
       windows: 1,
       created: String(Math.floor(terminal.created_ms / 1000)),
       attached: false,  // hc does not say whether a viewer is attached
@@ -323,7 +324,7 @@ export class HcIdentity {
       const activity: Map<string, number> = new Map();
       const targets: Map<string, string> = new Map();
       for (const terminal of (await this.listLive()).filter(isSeat)) {
-        const session = terminal.labels[SEAT_LABEL]!;
+        const session = terminal.labels[SEAT_LABEL];
         sessions.add(session);
         targets.set(session, terminal.address);
         const seconds = this.stamp(terminal);
@@ -404,6 +405,6 @@ export class HcIdentity {
   }
 }
 
-function isSeat(terminal: HcTerminal): boolean {
+function isSeat(terminal: HcTerminal): terminal is HcTerminal & { labels: Record<string, string> & Record<typeof SEAT_LABEL, string> } {
   return Boolean(terminal.labels[SEAT_LABEL]);
 }

@@ -45,6 +45,11 @@ function pathOf(target: string): string {
   try { return new URL(target, "http://request.invalid").pathname; } catch { return "?"; }
 }
 
+function mediaTypeOf(contentType: string): string {
+  const semi = contentType.indexOf(";");
+  return (semi === -1 ? contentType : contentType.slice(0, semi)).trim().toLowerCase();
+}
+
 function labelOf(request: unknown): RequestLabel {
   const { method, url } = (request ?? {}) as { method?: unknown; url?: unknown };
   // The path only: no query, no fragment, and for an absolute-form target (wcwk N1) no scheme, host or userinfo.
@@ -87,7 +92,7 @@ export function trackHttpServerResponses(server: {
         ? rawType.join(", ")
         : typeof rawType === "string" || typeof rawType === "number" ? String(rawType) : "";
       const result = writeHead(statusCode, ...args);
-      if (state.endLateStream && tracked.contentType.split(";")[0]!.trim().toLowerCase() === "text/event-stream") {
+      if (state.endLateStream && mediaTypeOf(tracked.contentType) === "text/event-stream") {
         // Let the handler finish its current synchronous writes before ending it.
         setImmediate(() => state.endLateStream?.(response));
       }
@@ -123,7 +128,7 @@ export function closeHttpServer(server: ServerShutdownHandle, graceMs: number = 
           try { socket.destroy(); } catch (error) { finish(error as Error); }
         };
         for (const { response, contentType: observedType } of state?.responses ?? []) {
-          const contentType = String(observedType ?? response.getHeader("content-type") ?? "").split(";")[0]!.trim().toLowerCase();
+          const contentType = mediaTypeOf(String(observedType ?? response.getHeader("content-type") ?? ""));
           if (contentType === "text/event-stream") response.end();
         }
         for (const { socket } of state?.upgrades ?? []) socket.destroy();
@@ -217,8 +222,9 @@ export function createDaemonShutdown(options: {
         phase = "lifecycle-stop";
         try { options.markClean(); } catch (error) { fail(error); }
       }
-      if (failures.length) phase = failures[0]!.phase;
-      finish(failures.length ? "failed" : "clean");
+      const firstFailure = failures[0];
+      if (firstFailure) phase = firstFailure.phase;
+      finish(firstFailure ? "failed" : "clean");
     })();
   };
 }

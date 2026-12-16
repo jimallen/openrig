@@ -191,17 +191,17 @@ export function applyPiModelOverrides(opts: {
   const changes: string[] = [];
   if (own(doc, "providers") && !isRec(doc["providers"])) return refuse(`${file}: "providers" is not an object; not merging model_overrides into it.`);
   const providers: Rec = isRec(doc["providers"]) ? doc["providers"] : {};
-  for (const provider of Object.keys(wanted)) {
+  for (const [provider, providerModels] of Object.entries(wanted)) {
     const where = (suffix: string) => `providers.${provider}.${suffix}`;
     if (own(providers, provider) && !isRec(providers[provider])) return refuse(`${file}: providers.${provider} is not an object; not merging model_overrides into it.`);
     const entry: Rec = isRec(providers[provider]) ? providers[provider] : {};
     if (own(entry, "modelOverrides") && !isRec(entry["modelOverrides"])) return refuse(`${file}: ${where("modelOverrides")} is not an object; not merging model_overrides into it.`);
     const overridesAt: Rec = isRec(entry["modelOverrides"]) ? entry["modelOverrides"] : {};
-    for (const model of Object.keys(wanted[provider]!)) {
+    for (const [model, modelOverride] of Object.entries(providerModels)) {
       const path = where(`modelOverrides.${model}.contextWindow`);
       if (own(overridesAt, model) && !isRec(overridesAt[model])) return refuse(`${file}: ${where(`modelOverrides.${model}`)} is not an object; not merging model_overrides into it.`);
       const modelEntry: Rec = isRec(overridesAt[model]) ? overridesAt[model] : {};
-      const want = wanted[provider]![model]!.contextWindow;
+      const want = modelOverride.contextWindow;
       const have = modelEntry["contextWindow"];
       if (own(modelEntry, "contextWindow") && have === want) continue;
       changes.push(`${path} ${String(typeof have === "number" ? have : "unset")} -> ${String(want)}`);

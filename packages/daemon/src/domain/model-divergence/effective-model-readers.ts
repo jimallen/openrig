@@ -54,8 +54,8 @@ export function readTailLines(path: string, files: EffectiveModelFileReader, tai
 export function readClaudeEffectiveModel(transcriptPath: string, files: EffectiveModelFileReader): string | null {
   const lines = readTailLines(transcriptPath, files);
   for (let i = lines.length - 1; i >= 0; i--) {
-    const line = lines[i]!;
-    if (!line.includes('"assistant"') || !line.includes('"model"')) continue;
+    const line = lines[i];
+    if (line === undefined || !line.includes('"assistant"') || !line.includes('"model"')) continue;
     try {
       const obj = JSON.parse(line) as { type?: unknown; message?: { role?: unknown; model?: unknown } };
       if (obj.message?.role === "assistant" && typeof obj.message.model === "string" && obj.message.model.length > 0 && obj.message.model !== "<synthetic>") {
@@ -70,7 +70,8 @@ export function readClaudeEffectiveModel(transcriptPath: string, files: Effectiv
 
 function newestCodexModel(lines: string[]): string | null {
   for (let i = lines.length - 1; i >= 0; i--) {
-    const line = lines[i]!;
+    const line = lines[i];
+    if (line === undefined) continue;
     // PRIMARY: turn_context.payload.model — preferred for DENSITY, not existence. (~~"old July-era
     // records carry NO collaboration_mode"~~ — WRONG, r1 measured 14/72 world_states carrying it in
     // the same July file; the truth is collaboration_mode is SPARSE WITHIN world_state, while
@@ -134,9 +135,11 @@ export function readCodexEffectiveModel(
       // STALE model read, the exact silence this detector exists to end; real world_state records
       // reach ~22KB). Sizing from the dropped fragment makes the overlap exact by construction.
       let droppedBytes = 0;
-      if (start > 0 && lines.length > 0) {
-        droppedBytes = Buffer.byteLength(lines[0]!, "utf-8");
-        lines.shift();
+      if (start > 0) {
+        const dropped = lines.shift();
+        if (dropped !== undefined) {
+          droppedBytes = Buffer.byteLength(dropped, "utf-8");
+        }
       }
       const model = newestCodexModel(lines);
       if (model !== null) return model;

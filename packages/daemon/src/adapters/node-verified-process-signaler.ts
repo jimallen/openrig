@@ -65,16 +65,21 @@ export function parseSinglePidPsRow(
   expectedPid: number,
 ): { readonly ok: true; readonly row: Omit<LiveSinglePidRow, "executablePath"> } | { readonly ok: false; readonly detail: string } {
   const lines = raw.split(/\r?\n/).map((l) => l.trim()).filter((l) => l.length > 0);
-  if (lines.length === 0) return { ok: false, detail: "empty_ps_output" };
+  const line = lines[0];
+  if (line === undefined) return { ok: false, detail: "empty_ps_output" };
   if (lines.length > 1) return { ok: false, detail: "multiple_rows_for_single_pid" };
-  const match = SINGLE_PID_ROW_RE.exec((lines[0]!));
-  if (!match) return { ok: false, detail: "malformed_single_pid_row" };
+  const match = SINGLE_PID_ROW_RE.exec(line);
+  const rawUcomm = match?.[4];
+  const rawStartedAt = match?.[5];
+  if (!match || rawUcomm === undefined || rawStartedAt === undefined) {
+    return { ok: false, detail: "malformed_single_pid_row" };
+  }
   const pid = Number(match[1]);
   const ppid = Number(match[2]);
   const rawUid = Number(match[3]);
   const uid = rawUid === 0 ? 0 : rawUid;
-  const ucomm = match[4]!.trim();
-  const startedAt = match[5]!.trim();
+  const ucomm = rawUcomm.trim();
+  const startedAt = rawStartedAt.trim();
   if (
     pid !== expectedPid
     || !Number.isSafeInteger(ppid) || ppid < 0

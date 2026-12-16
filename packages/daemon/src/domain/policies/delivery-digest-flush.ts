@@ -37,8 +37,8 @@ export interface RunDeliveryDigestFlushInput {
 
 export async function runDeliveryDigestFlush(input: RunDeliveryDigestFlushInput): Promise<{ dispatched: number; members: number }> {
   const reg = input.registry.loadHumanRegistry(input.home);
-  if (!reg.ok || !reg.entities || reg.entities.length === 0) return { dispatched: 0, members: 0 };
-  const human = reg.entities[0]!;
+  const human = reg.ok ? reg.entities?.[0] : undefined;
+  if (!human) return { dispatched: 0, members: 0 };
 
   // The selection already drops receipted episodes — receipts exist only after
   // a REAL post, so members remain flushable until transport truth.
@@ -75,11 +75,15 @@ export async function runDeliveryDigestFlush(input: RunDeliveryDigestFlushInput)
       members.push(item);
       continue;
     }
+    if (!item.destinationSession) {
+      throw new Error(`delivery-digest-flush: pending human alert ${item.qitemId} is missing destinationSession`);
+    }
     const id = createHash("sha256").update(input.window + "|" + (item.notificationKey ?? item.qitemId)).digest("hex").slice(0, 32);
-    const result = input.dispatch(OUTBOUND_OP, item.destinationSession!, { ...item, deliveryDigestPost: true }, { decisionId: `digest:complete:${id}` });
+    const result = input.dispatch(OUTBOUND_OP, item.destinationSession, { ...item, deliveryDigestPost: true }, { decisionId: `digest:complete:${id}` });
     if (result.ok) completeDispatched++;
   }
-  if (!members.length) return { dispatched: completeDispatched, members: selected.length };
+  const anchorMember = members[0];
+  if (!anchorMember) return { dispatched: completeDispatched, members: selected.length };
 
   const memberReceipts = members.map((m) => ({
     qitemId: m.qitemId,
@@ -96,7 +100,7 @@ export async function runDeliveryDigestFlush(input: RunDeliveryDigestFlushInput)
   const payload = {
     deliveryDigestPost: true,
     digestId,
-    qitemId: memberReceipts[0]!.qitemId, // anchor row for transport-failure ledger writes
+    qitemId: anchorMember.qitemId, // anchor row for transport-failure ledger writes
     destinationSession: human.address,
     summary: `Delivery digest (${input.window}) — ${String(members.length)} item(s)`,
     body: members.map((m) => `• ${m.summary ?? m.qitemId} [${m.qitemId}]`).join("\n"),
