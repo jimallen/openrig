@@ -4,6 +4,7 @@
 // For each way a seat ends -- the TUI exits (Ctrl+C), the app-server is killed, the terminal is killed -- the terminal finishes and
 // leaves no app-server process and no socket. Skipped, and reported NOT RUN by the never-skip reporter, where hc or codex is absent.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import WebSocket from "ws";
@@ -29,12 +30,26 @@ async function until<T>(read: () => T | Promise<T>, ok: (v: T) => boolean, what:
 
 /** Processes whose command line names this socket and `app-server` (the Codex launcher and the program it starts). */
 function appServers(sock: string): number[] {
-  return fs.readdirSync("/proc").filter((d) => /^\d+$/.test(d)).flatMap((d) => {
-    try {
-      const cmd = fs.readFileSync(`/proc/${d}/cmdline`, "utf8").split("\0").join(" ");
-      return cmd.includes("app-server") && cmd.includes(sock) && !cmd.includes("/bin/sh -c") ? [Number(d)] : [];
-    } catch { return []; }
+  if (fs.existsSync("/proc")) {
+    return fs.readdirSync("/proc").filter((d) => /^\d+$/.test(d)).flatMap((d) => {
+      try {
+        const cmd = fs.readFileSync(`/proc/${d}/cmdline`, "utf8").split("\0").join(" ");
+        return cmd.includes("app-server") && cmd.includes(sock) && !cmd.includes("/bin/sh -c") ? [Number(d)] : [];
+      } catch { return []; }
+    });
+  }
+  const out = execFileSync("/bin/ps", ["-axo", "pid=,command="], { encoding: "utf8" });
+  return out.split("\n").flatMap((line) => {
+    const m = /^\s*(\d+)\s+(.*)$/.exec(line);
+    if (!m || m[1] === undefined || m[2] === undefined) return [];
+    const cmd = m[2];
+    return cmd.includes("app-server") && cmd.includes(sock) && !cmd.includes("/bin/sh -c") ? [Number(m[1])] : [];
   });
+}
+
+function pidAlive(pid: number): boolean {
+  if (fs.existsSync("/proc")) return fs.existsSync(`/proc/${String(pid)}`);
+  try { process.kill(pid, 0); return true; } catch { return false; }
 }
 
 /** `initialize` over the seat's socket: what the remote TUI and OpenRig's own client say first. */
@@ -81,7 +96,7 @@ describe.skipIf(!findHc() || !codexBin)("a socket seat with real Codex in a priv
 
   async function expectEnded(seat: Awaited<ReturnType<typeof start>>) {
     await until(seat.state, (s) => s === "finished", "the terminal to finish");
-    await until(() => seat.servers.filter((pid) => fs.existsSync(`/proc/${String(pid)}`)), (p) => p.length === 0, "the app-server to be gone");
+    await until(() => seat.servers.filter((pid) => pidAlive(pid)), (p) => p.length === 0, "the app-server to be gone");
     expect(appServers(seat.sock)).toEqual([]);
     expect(fs.existsSync(seat.sock), "the socket is removed").toBe(false);
   }
@@ -90,7 +105,7 @@ describe.skipIf(!findHc() || !codexBin)("a socket seat with real Codex in a priv
     const seat = await start("tui-exit");
     const init = await initialize(seat.sock);
     expect(typeof init.userAgent, "initialize answers with Codex's user agent").toBe("string");
-    expect(init.codexHome, "the server runs with the seat's own home").toBe(path.dirname(path.dirname(seat.sock)));
+    expect(fs.realpathSync(String(init.codexHome)), "the server runs with the seat's own home").toBe(fs.realpathSync(path.dirname(path.dirname(seat.sock))));
     expect(await seat.state()).not.toBe("finished");
     await scratch.client().call("terminal.keys", { terminal: seat.address, keys: ["ctrl+c"] });
     await new Promise((r) => setTimeout(r, 500));
