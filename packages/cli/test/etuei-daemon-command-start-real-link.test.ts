@@ -4,7 +4,7 @@
 // `daemonStartRefusal` (seat-daemon-guard.ts), leaving the direct `daemon start` caller unpinned.
 // Needs Linux with a real `/run/user/<uid>` (conditional skip elsewhere, listed in test/never-skip-allowlist.json).
 import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
-import { tmpdir, userInfo } from "node:os";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { startDaemon } from "../src/daemon-lifecycle.js";
@@ -26,7 +26,7 @@ vi.mock("../src/system-preflight.js", () => ({
   quietPreflightExec: () => Promise.resolve(""),
 }));
 
-const hostRuntime = `/run/user/${String(userInfo().uid)}`;
+const hostRuntime = `/run/user/${String(typeof process.getuid === "function" ? process.getuid() : -1)}`;
 const hasHostRuntime = process.platform === "linux" && existsSync(hostRuntime);
 
 describe.skipIf(!hasHostRuntime)("etuei E5: rig daemon start resolves runtime dir through OS (Linux /run/user/<uid>)", () => {
