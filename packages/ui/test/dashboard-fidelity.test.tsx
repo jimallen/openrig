@@ -41,7 +41,7 @@ vi.mock("../src/hooks/useDaemonVersion.js", () => ({
 // field-environment wiring; the card has its own test).
 vi.mock("../src/hooks/useHosts.js", () => ({
   useHosts: () => ({ data: { ownName: "localhost", selected: "local", hosts: [] }, error: null }),
-  usePairHost: () => ({ mutateAsync: () => Promise.resolve({}), data: undefined, error: null, isPending: false, reset: () => {} }),
+  usePairHost: () => ({ mutateAsync: () => Promise.resolve({}), data: undefined, error: null, isPending: false, reset: () => { /* noop */ } }),
   usePairPoll: () => ({ data: undefined }),
 }));
 

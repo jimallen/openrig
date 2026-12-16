@@ -176,7 +176,7 @@ describe("PackageList", () => {
   // Test 4: Loading skeleton
   it("shows loading skeleton while fetching", async () => {
     // Never resolve fetch
-    fetchMock.mockReturnValue(new Promise(() => {}));
+    fetchMock.mockReturnValue(new Promise(() => { /* noop */ }));
     renderPackageList();
 
     await waitFor(() => {

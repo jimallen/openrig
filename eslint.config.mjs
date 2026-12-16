@@ -2078,6 +2078,24 @@ export const NO_EMPTY_FUNCTION_FILES = [
   "packages/ui/test/workflow-render-parity.test.tsx",
   "packages/ui/src/components/AppShell.tsx",
   "packages/ui/src/components/Explorer.tsx",
+  // ui cohort 1/1 slice 2/2 (workspaces-oi4t.23.202)
+  "packages/ui/src/components/review/SliceReviewTab.tsx",
+  "packages/ui/test/absent-values.test.tsx",
+  "packages/ui/test/bootstrap-wizard.test.tsx",
+  "packages/ui/test/dashboard-fidelity.test.tsx",
+  "packages/ui/test/drawer-landmarks.test.tsx",
+  "packages/ui/test/flagship-review-polish.test.tsx",
+  "packages/ui/test/helpers/mock-fetch.ts",
+  "packages/ui/test/import-flow.test.tsx",
+  "packages/ui/test/p5-slice-scope.test.tsx",
+  "packages/ui/test/package-list.test.tsx",
+  "packages/ui/test/query-hooks.test.tsx",
+  "packages/ui/test/review-approve-scope-path.test.tsx",
+  "packages/ui/test/review-intent-markdown.test.tsx",
+  "packages/ui/test/review-needs-you-slice-ref.test.tsx",
+  "packages/ui/test/snapshot-panel.test.tsx",
+  "packages/ui/test/storytelling-mark-complete.test.tsx",
+  "packages/ui/test/vellum-card.test.tsx",
 ];
 
 export default defineConfig(

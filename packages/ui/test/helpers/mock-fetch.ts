@@ -15,5 +15,5 @@ export function jsonResponse(body: unknown, init: ResponseInit = {}): Response {
 export function asFetch(
   fn: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>,
 ): typeof fetch {
-  return Object.assign(fn, { preconnect: () => {} });
+  return Object.assign(fn, { preconnect: () => { /* noop */ } });
 }

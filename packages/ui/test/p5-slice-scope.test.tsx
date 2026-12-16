@@ -154,7 +154,7 @@ function makeDetail(overrides: Partial<SliceDetail> = {}): SliceDetail {
 describe("SliceScopePage P5-2 tab content piping", () => {
   it("loading state renders EmptyState with slice id", async () => {
     // Don't resolve fetch — keep query in-flight.
-    mockFetch.mockImplementation(() => new Promise(() => {}));
+    mockFetch.mockImplementation(() => new Promise(() => { /* noop */ }));
     const { findByTestId } = renderSliceScope({ sliceId: "idea-ledger", detail: null });
     expect(await findByTestId("slice-scope-loading")).toBeTruthy();
   });

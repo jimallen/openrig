@@ -258,7 +258,7 @@ describe("TanStack Query hooks", () => {
   }
 
   it("U2 regression: usePsEntries + useRigSummary forward the AbortSignal to fetch and honor cancel", async () => {
-    mockFetch.mockImplementation(() => new Promise(() => {})); // never resolves -> queries stay pending
+    mockFetch.mockImplementation(() => new Promise(() => { /* noop */ })); // never resolves -> queries stay pending
     render(<Wrapper><PsSummaryHarness /></Wrapper>);
 
     await waitFor(() => {

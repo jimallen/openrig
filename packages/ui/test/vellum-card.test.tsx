@@ -109,7 +109,7 @@ describe("VellumCard (Phase 1 primitive)", () => {
 
   it("interactive (onClick) carries focus-visible classes", () => {
     const { container } = render(
-      <VellumCard onClick={() => {}} testId="vc-fv-click">x</VellumCard>,
+      <VellumCard onClick={() => { /* noop */ }} testId="vc-fv-click">x</VellumCard>,
     );
     const el = container.querySelector("[data-testid='vc-fv-click']");
     if (!(el instanceof HTMLElement)) throw new Error("Expected el to be a HTMLElement");

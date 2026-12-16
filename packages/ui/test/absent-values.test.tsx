@@ -38,7 +38,7 @@ describe("an absent value is named, never printed as null", () => {
   it("mission discovery, while the settings are still loading, says the workspace root is not read yet", async () => {
     vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL) => {
       const url = urlOf(input);
-      if (url.includes("/api/config")) return new Promise<Response>(() => {});
+      if (url.includes("/api/config")) return new Promise<Response>(() => { /* noop */ });
       if (url.includes("/api/hosts")) return json({ ownName: "localhost", selected: "local", hosts: [] });
       if (url.includes("/api/files/roots")) return json({ roots: [{ name: "workspace", path: "/w" }] });
       if (url.includes("/api/slices")) return json({ slices: [], totalCount: 0, filter: "all" });
