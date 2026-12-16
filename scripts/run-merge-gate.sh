@@ -23,9 +23,9 @@
 #
 # One stage at a time (workspaces-r5ix2): --stage runs exactly one of build, python-setup, lint,
 #   test-repo, suite-daemon, suite-daemon-1, suite-daemon-2, suite-cli, suite-tui, census or verify-head
-#   and exits with its code, writing the same <stage>.log and lines as the full gate. suite-daemon-1 and
-#   suite-daemon-2 are vitest shards 1/2 and 2/2 of the daemon suite (an override command gets the shard in
-#   MERGE_GATE_DAEMON_SHARD instead). suite-cli and suite-tui each take their half of --workers. census
+#   and exits with its code, writing the same <stage>.log and lines as the full gate; the lines also go to
+#   <stage>.out. suite-daemon-1 and suite-daemon-2 are vitest shards 1/2 and 2/2 of the daemon suite (an
+#   override command gets the shard in MERGE_GATE_DAEMON_SHARD instead). suite-cli and suite-tui each take their half of --workers. census
 #   reads every daemon log present (suite-daemon.log, suite-daemon-1.log, suite-daemon-2.log).
 #   verify-head needs --expect-head <sha> and fails unless HEAD is that sha with no status lines.
 #   Without --stage the gate is unchanged.
@@ -398,6 +398,9 @@ run_verify_head_stage() {
 cd "${W}" || exit 9
 
 if [[ -n "${STAGE}" ]]; then
+  # The stage's printed lines (exit line, counts, FAIL lines, the census "N  of N on disk" line) also go to
+  # <log-dir>/<stage>.out, so a graph run leaves them in the log dir as the full gate's output does.
+  {
   case "${STAGE}" in
     build)        run_setup_stage build "${BUILD_CMD}" ;;
     python-setup) run_setup_stage python-setup "${PYTHON_SETUP_CMD}" ;;
@@ -411,7 +414,9 @@ if [[ -n "${STAGE}" ]]; then
     verify-head)  run_verify_head_stage ;;
     *)            exit 2 ;;  # unreachable: the stage name was checked before any stage ran
   esac
+  } > "${D}/${STAGE}.out"
   rc_stage=$?
+  cat "${D}/${STAGE}.out"
   # <stage>.exit lets the chain runner (scripts/merge-gate-graph.mjs) see a stage's code without parsing receipts.
   printf '%s\n' "${rc_stage}" > "${D}/${STAGE}.exit"
   exit "${rc_stage}"

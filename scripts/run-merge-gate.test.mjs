@@ -683,6 +683,7 @@ test("workspaces-r5ix2: --stage runs exactly that stage, logs it as the full gat
       assert.match(result.stdout, new RegExp(`^${stage} exit=0  `, "m"));
       assert.match(readFileSync(join(logs, `${stage}.log`), "utf8"), new RegExp(`${stage}-output`));
       assert.equal(readFileSync(join(logs, `${stage}.exit`), "utf8"), "0\n");
+      assert.equal(readFileSync(join(logs, `${stage}.out`), "utf8"), result.stdout);
       for (const other of all) assert.equal(existsSync(join(root, `ran-${other}`)), other === stage, `${stage} ran ${other}`);
       rmSync(join(root, `ran-${stage}`));
     }
@@ -695,6 +696,7 @@ test("workspaces-r5ix2: --stage runs exactly that stage, logs it as the full gat
     assert.match(suite.stdout, /^suite-daemon exit=1 {2}/m);
     assert.match(suite.stdout, /^ +Tests {2}1 failed \(1\)$/m);
     assert.match(suite.stdout, /^FAIL {2}test\/x\.test\.ts > broke$/m);
+    assert.equal(readFileSync(join(root, "logs-suite", "suite-daemon.out"), "utf8"), suite.stdout);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -792,6 +794,7 @@ test("workspaces-r5ix2: --stage census reads both shard logs and fails unless ev
     assert.equal(both.status, 0, both.stdout + both.stderr);
     assert.match(both.stdout, new RegExp(`^census reads: ${join(logs, "suite-daemon-1.log")} ${join(logs, "suite-daemon-2.log")}$`, "m"));
     assert.match(both.stdout, /census files in the daemon run: 3 {2}of 3 on disk/);
+    assert.equal(readFileSync(join(logs, "census.out"), "utf8"), both.stdout); // the line stays in the log dir, not only in a receipt
     rmSync(join(logs, "suite-daemon-1.log"));
     const second = runStage(wt, logs, "census");
     assert.equal(second.status, 1, second.stdout + second.stderr);
