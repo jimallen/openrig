@@ -418,6 +418,91 @@ describe("h5yos.3 workflow producers and human-class sessions", () => {
       targetRig: "rig",
     }))).toBe("harness_pin_unsatisfied");
   });
+
+  it("serial resume of a failed gated step whose role resolves to an external human still refuses step_owner_is_human (L565 M1)", async () => {
+    const spec = `workflow:
+  id: l565-serial-gated
+  version: '1'
+  objective: serial resume gated human owner refusal
+  entry:
+    role: anyone
+  roles:
+    anyone:
+      preferred_targets:
+        - anyone@rig
+    next:
+      preferred_targets:
+        - next@rig
+  steps:
+    - id: act
+      actor_role: anyone
+      objective: build the change
+      allowed_exits:
+        - handoff
+    - id: signoff
+      actor_role: next
+      objective: get sign-off
+      gate:
+        target: ${KERNEL_HUMAN}
+        summary: "Sign off?"
+        evidence_ref: proof/PROOF.md
+      allowed_exits:
+        - done
+        - failed
+  invariants:
+    allowed_exits:
+      - handoff
+      - done
+      - failed
+`;
+    const inst = await runtime.instantiate({ specPath: specFile("l565-serial-gated.yaml", spec), rootObjective: "l565-m1", createdBySession: "ops@rig" });
+    const projected = await runtime.project({ instanceId: inst.instance.instanceId, currentPacketId: inst.entryQitemId, exit: "handoff", actorSession: "anyone@rig", resultNote: "built" });
+    await runtime.project({ instanceId: inst.instance.instanceId, currentPacketId: projected.nextQitemId!, exit: "failed", actorSession: "next@rig", resultNote: "broke" });
+    const row = db.prepare("SELECT spec_json FROM workflow_specs WHERE name = 'l565-serial-gated'").get() as { spec_json: string };
+    db.prepare("UPDATE workflow_specs SET spec_json = ?, roles_json = ? WHERE name = 'l565-serial-gated'").run(
+      row.spec_json.replace('"next@rig"', JSON.stringify(EXTERNAL)),
+      JSON.stringify({ anyone: { preferred_targets: ["anyone@rig"] }, next: { preferred_targets: [EXTERNAL] } }),
+    );
+    expect(await codeOf(() => runtime.resume({ instanceId: inst.instance.instanceId, actorSession: "ops@rig" }))).toBe("step_owner_is_human");
+    expect(rowsTo(EXTERNAL)).toBe(0);
+  });
+
+  it("failure-occurrence resume of a failed gated DAG step whose role resolves to an external human still refuses step_owner_is_human (L565 M2)", async () => {
+    const spec = `workflow:
+  id: l565-dag-gated
+  version: '1'
+  objective: dag resume gated human owner refusal
+  roles:
+    worker:
+      preferred_targets: ["worker@rig"]
+    reviewer:
+      preferred_targets: ["reviewer@rig"]
+  entry:
+    role: worker
+  steps:
+    - id: step-a
+      actor_role: worker
+      depends_on: []
+      gate:
+        target: ${KERNEL_HUMAN}
+        summary: "Sign off step A?"
+        evidence_ref: proof/PROOF.md
+      allowed_exits: [handoff, failed]
+    - id: step-b
+      actor_role: reviewer
+      depends_on: [step-a]
+      allowed_exits: [done]
+`;
+    const inst = await runtime.instantiate({ specPath: specFile("l565-dag-gated.yaml", spec), rootObjective: "l565-m2", createdBySession: "ops@rig" });
+    await runtime.project({ instanceId: inst.instance.instanceId, currentPacketId: inst.entryQitemId, exit: "failed", actorSession: "worker@rig", resultNote: "transient" });
+    const row = db.prepare("SELECT spec_json FROM workflow_specs WHERE name = 'l565-dag-gated'").get() as { spec_json: string };
+    db.prepare("UPDATE workflow_specs SET spec_json = ?, roles_json = ? WHERE name = 'l565-dag-gated'").run(
+      row.spec_json.replace('"worker@rig"', JSON.stringify(EXTERNAL)),
+      JSON.stringify({ worker: { preferred_targets: [EXTERNAL] }, reviewer: { preferred_targets: ["reviewer@rig"] } }),
+    );
+    expect(await codeOf(() => runtime.resume({ instanceId: inst.instance.instanceId, occurrenceId: inst.entryQitemId, decision: "retry-once", actorSession: "ops@rig" }))).toBe("step_owner_is_human");
+    expect(rowsTo(EXTERNAL)).toBe(0);
+  });
 });
 
 describe("h5yos.3 Mission Control route/handoff/hold to a human-class session", () => {
