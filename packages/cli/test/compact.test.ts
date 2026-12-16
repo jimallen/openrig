@@ -39,8 +39,9 @@ it('state and cancel reach the daemon, and the route answers a request with no t
  },homeAddresses:{tailnetAddress:null,recordedHost:'fixture',port:80}}); // the daemon this home records, http://fixture at :80 (workspaces-glpc)
  vi.spyOn(console,'log').mockImplementation(()=>{});vi.spyOn(console,'error').mockImplementation(()=>{});
  const command=()=>compactCommand({lifecycleDeps:stubLifecycleDeps,clientFactory:()=>client});
- await command().parseAsync(['node','rig','writer@demo','--state']);const stateExit=process.exitCode??0;process.exitCode=0;
- await command().parseAsync(['node','rig','writer@demo','--cancel']);const cancelExit=process.exitCode??0;
+ const readExitCode=()=>process.exitCode??0;
+ await command().parseAsync(['node','rig','writer@demo','--state']);const stateExit=readExitCode();process.exitCode=0;
+ await command().parseAsync(['node','rig','writer@demo','--cancel']);const cancelExit=readExitCode();
  const missing=await app.request(new Request('http://fixture/api/compaction/state?session=writer%40demo'));
  expect(missing.status).toBe(200);expect(cancelExit).toBe(0);expect(records[1]).toMatchObject({status:200});
  expect(stateExit).toBe(0);expect(records[0]).toMatchObject({path:'/api/compaction/state',status:200});

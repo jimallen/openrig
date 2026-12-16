@@ -282,7 +282,7 @@ The pre-0.5.8 complete array remains available with: rig watchdog list --all --f
         const res = await client.get<unknown>(`/api/watchdog/${encodeURIComponent(jobId)}/status`);
         if (printResult(opts.json ?? false, res.data, res.status)) return;
         // OF-136: history entries whose saved notes are damaged are served flagged; name them (stderr).
-        if (isDaemonResponseOk(res)) warnDamagedRows("watchdog history entry", damagedRowsIn((res.data as { recentHistory?: unknown })?.recentHistory));
+        if (isDaemonResponseOk(res)) warnDamagedRows("watchdog history entry", damagedRowsIn((res.data as { recentHistory?: unknown } | null | undefined)?.recentHistory));
 
       });
     });

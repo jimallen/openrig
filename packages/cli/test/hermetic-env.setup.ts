@@ -7,7 +7,7 @@ import { afterAll, vi } from "vitest";
 // Here, in every CLI test file, that whole-host scan throws and is counted, and the file fails at its end if any test reached it
 // (a caller that swallowed the throw is still caught). A test that means to read /proc passes its own root or its own pids.
 const LIVE_SCAN = Symbol.for("openrig.test.liveSeatProcessScans");
-interface ScanCounter { [LIVE_SCAN]?: string[] }
+type ScanCounter = Record<symbol, string[] | undefined>;
 vi.mock("../src/seat-process-environments.js", async (importActual) => {
   const actual = await importActual<typeof import("../src/seat-process-environments.js")>();
   return {

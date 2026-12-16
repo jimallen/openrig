@@ -106,7 +106,7 @@ async function runHc(hc: string, args: string[]): Promise<{ code: number; stdout
   return new Promise((resolve) => {
     execFile(hc, args, { encoding: "utf8", timeout: 10_000 }, (error, stdout) => {
       const code = error ? (typeof (error as { code?: unknown }).code === "number" ? (error as { code: number }).code : 1) : 0;
-      resolve({ code, stdout: String(stdout ?? "") });
+      resolve({ code, stdout: String(stdout) });
     });
   });
 }

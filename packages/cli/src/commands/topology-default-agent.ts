@@ -3,7 +3,7 @@ import type { DaemonClient } from "../client.js";
 import { formatHumanRefusal, isDaemonRefusal, isGuidedRedirect, printJsonRefusal, refusalHintLines } from "../daemon-refusal.js";
 
 interface AgentLibraryEntry {
-  kind: "agent";
+  kind: string;
   name: string;
   sourceType: string;
   sourcePath: string;

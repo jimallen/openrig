@@ -82,7 +82,7 @@ it.skipIf(process.platform === "win32")("writes content to a native FIFO without
   `, target], { stdio: ["ignore", "ignore", "pipe", "ipc"] });
   const messages: Promise<string> = new Promise((resolve, reject) => {
     reader.on("message", (message) => {
-      if (typeof message === "object" && message && "content" in message) resolve(String(message.content));
+      if (typeof message === "object" && "content" in message) resolve(String(message.content));
     });
     reader.on("error", reject);
     reader.once("exit", () => reject(new Error("FIFO reader exited without content")));

@@ -430,7 +430,7 @@ describe("PUBLIC bin ownership (guard finding 1 — the wrapper is the real fron
       let text = "";
       for (let i = 0; i < 20 && !/EXPLORER|mission control could not start|Usage: rig/.test(text); i++) {
         spawnSync("sleep", ["0.5"]);
-        text = (await core.client().call<{ text: string }>("terminal.read", { terminal: name, lines: 0 })).text ?? "";
+        text = (await core.client().call<{ text?: string }>("terminal.read", { terminal: name, lines: 0 })).text ?? "";
       }
       // Keep BOTH TTY streams on the child; the screen includes terminal error text.
       // Do not reinterpret an empty read or a finished terminal as a valid UI result.

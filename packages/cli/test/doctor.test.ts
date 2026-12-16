@@ -491,7 +491,7 @@ describe("rig doctor", () => {
     });
     const { portCheck, asyncChecks } = runDoctorChecks(deps);
     await portCheck;
-    await Promise.all(asyncChecks ?? []);
+    await Promise.all(asyncChecks);
     // checkPort must receive BOTH the configured port AND the configured host.
     expect(checkPortArgs).toContain(8999); // <-- RED: currently 7433
     expect(checkPortArgs).toContain("10.0.0.5"); // <-- RED: host is never passed to checkPort today

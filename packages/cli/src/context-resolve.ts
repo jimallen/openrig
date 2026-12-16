@@ -54,7 +54,7 @@ export function reportContextResolutionError(error: unknown, json: boolean): voi
 }
 
 export async function resolveContextRef(client: Pick<DaemonClient, "get">, ref: string): Promise<ResolvedContext> {
-  const res = await client.get<RefPiecesWire>(
+  const res = await client.get<RefPiecesWire | null | undefined>(
     `/api/context-packs/library/by-ref/pieces?ref=${encodeURIComponent(ref)}`,
   );
   if (refusalHintLine(res.data) !== null) {
@@ -70,15 +70,15 @@ export async function resolveContextRef(client: Pick<DaemonClient, "get">, ref: 
     throw new Error(`Daemon returned HTTP ${String(res.status)} resolving context ref '${ref}'.`);
   }
   // All-or-nothing: a missing/unreadable member aborts before any delivery.
-  const missing = res.data.missingFiles ?? [];
+  const missing = res.data?.missingFiles ?? [];
   if (missing.length > 0) {
     throw new Error(
       `Context pack '${ref}' has ${String(missing.length)} missing/unreadable member(s): ${missing.map((m) => m.path).join(", ")}. ` +
         `Fix the pack (or its files) and re-run — a delivery carries the whole context or none.`,
     );
   }
-  const text = res.data.text ?? "";
-  const bytes = typeof res.data.bytes === "number" ? res.data.bytes : Buffer.byteLength(text, "utf8");
+  const text = res.data?.text ?? "";
+  const bytes = typeof res.data?.bytes === "number" ? res.data.bytes : Buffer.byteLength(text, "utf8");
   return { ref, text, bytes };
 }
 

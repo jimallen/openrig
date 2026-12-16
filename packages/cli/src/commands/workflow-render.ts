@@ -218,8 +218,8 @@ export function renderTraceTree(
       if (packet.blockedOn) lines.push(`  │    ↳ blocked on: ${packet.blockedOn}`);
     }
   } else if (instance.currentStepId) {
-    const owner = ""; // frontier owner is a queue-side fact; the frontier packet ids are what the payload carries
-    lines.push(`  └─ ▸ ${fitCell(instance.currentStepId, 20)}${fitCell(owner || "(current)", 28)}${fitCell("open", 10)}frontier=[${(instance.currentFrontier ?? []).join(", ")}]`);
+    const owner = "(current)"; // frontier owner is a queue-side fact; the frontier packet ids are what the payload carries
+    lines.push(`  └─ ▸ ${fitCell(instance.currentStepId, 20)}${fitCell(owner, 28)}${fitCell("open", 10)}frontier=[${(instance.currentFrontier ?? []).join(", ")}]`);
   } else if (trail.length === 0) {
     lines.push(`  (no steps closed yet)`);
   }

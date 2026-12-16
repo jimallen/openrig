@@ -112,31 +112,36 @@ export function localRead(request: LocalRequest): LocalReading {
   }
   const { root: requestRoot, path: requestPath } = request;
   if (!requestRoot || typeof requestPath !== "string") throw new Error("root and path required");
-  if (request.op === "read") {
-    const resolved = userSafety.resolveFile(requestRoot, requestPath);
-    safety.resolveFile(requestRoot, requestPath);
-    refuseClaudeLoginName(requestRoot, requestPath, resolved);
-    return readAllowedFile(safety, io.reader, requestRoot, requestPath);
+  switch (request.op) {
+    case "read": {
+      const resolved = userSafety.resolveFile(requestRoot, requestPath);
+      safety.resolveFile(requestRoot, requestPath);
+      refuseClaudeLoginName(requestRoot, requestPath, resolved);
+      return readAllowedFile(safety, io.reader, requestRoot, requestPath);
+    }
+    case "list": {
+      userSafety.resolveDirectory(requestRoot, requestPath);
+      const directory = safety.resolveDirectory(requestRoot, requestPath);
+      // Browse one selected directory at a time; never scan the workspace at startup.
+      return { source: directory, readAt: new Date().toISOString(),
+        entries: fs.readdirSync(directory, { withFileTypes: true }).filter((e) => !e.name.startsWith("."))
+          .map((entry) => {
+            const relative = path.join(requestPath, entry.name);
+            try {
+              const resolved = userSafety.resolvePath(requestRoot, relative);
+              safety.resolvePath(requestRoot, relative);
+              refuseClaudeLoginName(requestRoot, relative, resolved);
+              const stat = fs.statSync(resolved);
+              return { label: entry.name, root: requestRoot, path: relative, source: resolved, kind: stat.isDirectory() ? "directory" : "file" };
+            } catch (error) {
+              return { label: entry.name, root: requestRoot, path: relative, source: path.join(directory, entry.name), kind: "file", error: error instanceof Error ? error.message : String(error) };
+            }
+          }).sort((a, b) => Number(b.kind === "directory") - Number(a.kind === "directory") || a.label.localeCompare(b.label)),
+      };
+    }
+    default:
+      throw new Error("Unknown local read operation");
   }
-  if (request.op !== "list") throw new Error("Unknown local read operation");
-  userSafety.resolveDirectory(requestRoot, requestPath);
-  const directory = safety.resolveDirectory(requestRoot, requestPath);
-  // Browse one selected directory at a time; never scan the workspace at startup.
-  return { source: directory, readAt: new Date().toISOString(),
-    entries: fs.readdirSync(directory, { withFileTypes: true }).filter((e) => !e.name.startsWith("."))
-      .map((entry) => {
-        const relative = path.join(requestPath, entry.name);
-        try {
-          const resolved = userSafety.resolvePath(requestRoot, relative);
-          safety.resolvePath(requestRoot, relative);
-          refuseClaudeLoginName(requestRoot, relative, resolved);
-          const stat = fs.statSync(resolved);
-          return { label: entry.name, root: requestRoot, path: relative, source: resolved, kind: stat.isDirectory() ? "directory" : "file" };
-        } catch (error) {
-          return { label: entry.name, root: requestRoot, path: relative, source: path.join(directory, entry.name), kind: "file", error: error instanceof Error ? error.message : String(error) };
-        }
-      }).sort((a, b) => Number(b.kind === "directory") - Number(a.kind === "directory") || a.label.localeCompare(b.label)),
-  };
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

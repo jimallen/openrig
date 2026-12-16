@@ -109,7 +109,7 @@ describe("Down CLI", () => {
           return;
         }
 
-        const rigId = lastBody?.["rigId"] as string;
+        const rigId = lastBody["rigId"] as string;
         res.writeHead(200, { "Content-Type": "application/json" });
         res.end(JSON.stringify({
           rigId, sessionsKilled: 2, snapshotId: null,

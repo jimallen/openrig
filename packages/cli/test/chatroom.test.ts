@@ -514,7 +514,8 @@ describe("Chatroom CLI", () => {
     });
 
     expect(exitCode).toBe(1);
-    if (command === "history" && options.some((option) => option === "--json")) {
+    const isJson = options.some((option) => option === "--json");
+    if (command === "history" && isJson) {
       expect(JSON.parse(logs.join(""))).toEqual(body);
     } else {
       expect(logs.join("\n")).toContain(body && "error" in body ? body.error : `Failed (HTTP ${String(status)})`);

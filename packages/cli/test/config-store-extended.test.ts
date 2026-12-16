@@ -202,10 +202,11 @@ describe("ConfigStore — extended namespaces (User Settings v0)", () => {
       process.exitCode = undefined;
       console.error = (m?: unknown) => { errs.push(String(m)); };
       console.log = () => {};
-      let exitAfter: typeof process.exitCode;
+      const readExitCode = (): string | number | null | undefined => process.exitCode;
+      let exitAfter: string | number | null | undefined;
       try {
         await cmd.parseAsync(["node", "rig", "config", "set", "simulators.claim_dirs", `${present},${missing}`]);
-        exitAfter = process.exitCode;
+        exitAfter = readExitCode();
       } finally {
         console.error = origErr;
         console.log = origLog;
