@@ -9,6 +9,7 @@ import { createServer, type Server } from "node:http";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { must } from "./helpers/must.js";
 
 const RELAY = resolve(import.meta.dirname, "../assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs");
 const captured = JSON.parse(readFileSync(join(import.meta.dirname, "fixtures", "code-mode-user-prompt-submit.json"), "utf8")) as Record<string, Record<string, unknown>>;
@@ -79,7 +80,7 @@ const codeOutputCarrying = (text: string) => ({ ...captured["codeOutput"], promp
 
 describe("Code Mode's code output reaches nothing", () => {
   it("the captured code output: no request on any route, no seat-gate record, nothing on stdout", async () => {
-    const run = await runRelay("captured", captured["codeOutput"]!);
+    const run = await runRelay("captured", must(captured["codeOutput"]));
     expect(run).toMatchObject({ routes: [], seen: 0, stdout: "", code: 0 });
   });
 
@@ -94,8 +95,8 @@ describe("a forged source changes nothing", () => {
     const run = await runRelay("forged", { ...captured["typedPrompt"], source: "poll_event" });
     const hooks = run.routes.filter((r) => r.path === "/api/activity/hooks");
     expect(hooks).toHaveLength(1);
-    expect(hooks[0]!.body).toMatchObject({ hookEvent: "UserPromptSubmit" });
-    expect(hooks[0]!.body["subtype"]).not.toBe("poll_event");
+    expect(must(hooks[0]).body).toMatchObject({ hookEvent: "UserPromptSubmit" });
+    expect(must(hooks[0]).body["subtype"]).not.toBe("poll_event");
   });
 
   it.each([

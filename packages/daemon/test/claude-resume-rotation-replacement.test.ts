@@ -57,6 +57,7 @@ import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 // #1077 maintainer review of 6266c2fa (pull/1080#issuecomment-6089024117): a recorded rotation
 // T1 -> T2 vouches only for the process whose first hook qualified it. After the rotation is
 // recorded, a different process started on T1 (a replacement), or a deeper Claude under the
@@ -134,7 +135,7 @@ describe("a recorded Claude resume rotation after the qualifying process", () =>
       const response = await hooks.request("/api/activity/hooks", { method: "POST",
         headers: { "content-type": "application/json", "x-openrig-activity-token": "fixture" },
         body: JSON.stringify({ eventFamily: "session_identity", hookEvent: "SessionStart", sessionName: name, nodeId: node.id,
-          runtime: "claude-code", generation: sessionRegistry.currentOccupantTenure(node.id)!.generationUuid,
+          runtime: "claude-code", generation: must(sessionRegistry.currentOccupantTenure(node.id)).generationUuid,
           source: "resume", resumeLaunch: launchMarker, resumeLaunchFirst: true, hookPid: 111, sessionId: rotated }) });
       expect(response.status).toBe(200);
       expect(await response.json()).toMatchObject({ tokenPersisted: true });
@@ -201,10 +202,10 @@ describe("a recorded Claude resume rotation after the qualifying process", () =>
     const restore = composeRestoreOrchestrator(withSeatEffortReads({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, composedRigRepo, sessionRecords: sessionRegistry.sessionRecords, eventBus, snapshotRepo, snapshotCapture,
       checkpointStore, nodeLauncher, tmuxAdapter: tmux, claudeResume: new ClaudeResumeAdapter(tmux, { listProcesses, maxWaitMs: 0, sleep: async () => {}, claudeManagedLaunch: managed }),
       codexResume: new CodexResumeAdapter(tmux), listProcesses })).orchestrator;
-    const up = await restore.restore(down.snapshotId!, { adapters: { "claude-code": adapter } });
+    const up = await restore.restore(must(down.snapshotId), { adapters: { "claude-code": adapter } });
     expect(up.ok).toBe(true);
     if (!up.ok) throw new Error(up.message);
-    expect(up.result.nodes[0]!.status).toBe("attention_required");
+    expect(must(up.result.nodes[0]).status).toBe("attention_required");
     if (hookTiming === "late-hook") {
       // The first post was lost and the claim removed: a later post counts as first.
       hooked = after === "replaced-before-hook";

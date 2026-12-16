@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { classifyResourceProjection, hashContent } from "../src/domain/conflict-detector.js";
+import { must } from "./helpers/must.js";
 
 // Content fixtures. source is the NEW content to project; targets vary.
 const files: Record<string, string> = {
@@ -8,7 +9,7 @@ const files: Record<string, string> = {
   tgt_operator: "OPERATOR-EDIT", // diverged from both last-write and source
   tgt_same: "SOURCE-NEW-v2", // == source → no_op
 };
-const fsOps = { exists: (p: string) => p in files, readFile: (p: string) => files[p]! };
+const fsOps = { exists: (p: string) => p in files, readFile: (p: string) => must(files[p]) };
 
 describe("classifyResourceProjection — P20 discrimination (manifest consult)", () => {
   it("target absent → safe_projection", () => {
@@ -16,11 +17,11 @@ describe("classifyResourceProjection — P20 discrimination (manifest consult)",
   });
 
   it("source == target → no_op (already current)", () => {
-    expect(classifyResourceProjection("src", "tgt_same", "skill", undefined, fsOps, () => hashContent(files["tgt_same"]!))).toBe("no_op");
+    expect(classifyResourceProjection("src", "tgt_same", "skill", undefined, fsOps, () => hashContent(must(files["tgt_same"])))).toBe("no_op");
   });
 
   it("STALE: target == last-projected (source advanced) → stale_overwrite (safe, silent)", () => {
-    const last = hashContent(files["tgt_stale"]!); // manifest says we wrote exactly this
+    const last = hashContent(must(files["tgt_stale"])); // manifest says we wrote exactly this
     expect(classifyResourceProjection("src", "tgt_stale", "skill", undefined, fsOps, () => last)).toBe("stale_overwrite");
   });
 

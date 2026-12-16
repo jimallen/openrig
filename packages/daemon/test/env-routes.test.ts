@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { Hono } from "hono";
 import { envRoutes } from "../src/routes/env.js";
+import { must } from "./helpers/must.js";
 
 function createApp(deps: {
   getServicesRecord: (rigId: string) => unknown;
@@ -75,11 +76,11 @@ describe("env routes", () => {
     expect(surfaces).toBeDefined();
     const urls = surfaces["urls"] as { name: string; url: string }[];
     expect(urls).toHaveLength(2);
-    expect(urls[0]!.name).toBe("Vault UI");
-    expect(urls[0]!.url).toBe("http://127.0.0.1:8200/ui");
+    expect(must(urls[0]).name).toBe("Vault UI");
+    expect(must(urls[0]).url).toBe("http://127.0.0.1:8200/ui");
     const commands = surfaces["commands"] as { name: string; command: string }[];
     expect(commands).toHaveLength(1);
-    expect(commands[0]!.name).toBe("Vault status");
+    expect(must(commands[0]).name).toBe("Vault status");
   });
 
   const SERVICE_RECORD = {

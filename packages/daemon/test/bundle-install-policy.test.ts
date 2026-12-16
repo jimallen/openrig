@@ -8,6 +8,7 @@ import {
 } from "../src/domain/bundle/bundle-install-policy.js";
 import type { BundleInstallContext } from "../src/domain/bundle/bundle-install-context.js";
 import { rigId } from "../src/domain/rig-id.js";
+import { must } from "./helpers/must.js";
 
 const context: BundleInstallContext = {
   offered: { name: "offered", version: "1", source: "archive" },
@@ -26,7 +27,7 @@ describe("bundle install entry policies", () => {
   it("detects only a running rig with the offered rig name", () => {
     expect(earlyBundleConflict("team", context)?.conflicts[0]?.collisionWith.rigId).toBe("existing");
     expect(earlyBundleConflict("other", context)).toBeNull();
-    expect(earlyBundleConflict("team", { ...context, existing: [{ ...context.existing[0]!, state: "stopped" }] })).toBeNull();
+    expect(earlyBundleConflict("team", { ...context, existing: [{ ...must(context.existing[0]), state: "stopped" }] })).toBeNull();
   });
 
   it.each([
@@ -45,7 +46,7 @@ describe("bundle install entry policies", () => {
   ] as const)("v1 pre-install policy=%s mode=%s refuses running=%s stopped=%s", (policy, mode, expectedRunning, expectedStopped) => {
     const stoppedContext: BundleInstallContext = {
       ...context,
-      existing: [{ ...context.existing[0]!, state: "stopped" }],
+      existing: [{ ...must(context.existing[0]), state: "stopped" }],
     };
     const mixedContext: BundleInstallContext = {
       ...context,
@@ -67,7 +68,7 @@ describe("bundle install entry policies", () => {
     expect(running.resolutions[1]).toContain("'rig archive existing'");
     expect(running.resolutions.join("\n")).not.toMatch(/replace the stopped team/i);
 
-    const stopped = legacyBundleInstallContext("team", { ...context, existing: [{ ...context.existing[0]!, state: "stopped" }] });
+    const stopped = legacyBundleInstallContext("team", { ...context, existing: [{ ...must(context.existing[0]), state: "stopped" }] });
     expect(stopped.resolutions[0]).toContain("'rig up --existing existing'");
     expect(stopped.resolutions[1]).toContain("'rig archive existing'");
     expect(stopped.resolutions[1]).not.toContain("rig down");

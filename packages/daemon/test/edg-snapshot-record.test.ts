@@ -8,6 +8,7 @@ import { InMemoryEdgGraphStore } from "../src/domain/edg/in-memory-edg-graph-sto
 import type { EdgGraphStore, StoredEdgGraph, StoredEdgExecution, StoredEdgCertificate } from "../src/domain/edg/edg-graph-store.js";
 import { applyEdgSnapshot } from "../src/domain/edg/edg-snapshot-record.js";
 import type { EdgGraphSnapshot } from "../src/domain/edg/edg-snapshot.js";
+import { must } from "./helpers/must.js";
 
 const graph: StoredEdgGraph = { graphId: "g", graphHash: "hash", scope: { kind: "in_seat" }, rigId: null, ownerSession: null, workflowInstanceId: null, rootQitemId: null, specJson: "{}", status: { kind: "active" }, codeMode: null, createdAt: timeTextOf("t1"), updatedAt: timeTextOf("t1") };
 const running: StoredEdgExecution = { executionId: "e", graphId: "g", nodeId: "n", attempt: 1, status: { kind: "running" }, exitCode: null, stdoutTail: null, stderrTail: null, spillPath: null, receiptHash: "r", startedAt: timeTextOf("t1"), finishedAt: null };
@@ -36,9 +37,9 @@ for (const [name, make] of [["SQLite", sqlite], ["memory", () => new InMemoryEdg
     it("rejects identity and terminal changes without writing later entries", () => {
       const s = make(); s.recordSnapshot(done);
       expect(s.recordSnapshot({ ...done, graph: { ...done.graph, graphHash: "other" } })).toEqual({ kind: "conflict", reason: "graph_identity" });
-      expect(s.recordSnapshot({ ...done, executions: [{ ...done.executions[0]!, nodeId: "other" }] }).kind).toBe("conflict");
+      expect(s.recordSnapshot({ ...done, executions: [{ ...must(done.executions[0]), nodeId: "other" }] }).kind).toBe("conflict");
       expect(s.recordSnapshot({ ...done, certificates: [{ ...cert, receiptHash: "other" }] }).kind).toBe("conflict");
-      expect(s.recordSnapshot({ ...done, executions: [{ ...done.executions[0]!, status: { kind: "failed" } }], certificates: [{ ...cert, certId: "new" }] }).kind).toBe("conflict");
+      expect(s.recordSnapshot({ ...done, executions: [{ ...must(done.executions[0]), status: { kind: "failed" } }], certificates: [{ ...cert, certId: "new" }] }).kind).toBe("conflict");
       expect(s.listCertificates("g")).toEqual([cert]); expect(s.getExecution("e")?.status.kind).toBe("ok");
     });
     it("requires a higher attempt to resume a terminal graph", () => {
@@ -115,7 +116,7 @@ for (const [name, make] of [["SQLite", sqlite], ["memory", () => new InMemoryEdg
   it(`${name} leaves graph, execution updates, inserts and certificates untouched for a stale snapshot`, () => {
     const s = make();
     const other = { ...running, executionId: "other", nodeId: "other" };
-    expect(s.recordSnapshot({ ...done, executions: [done.executions[0]!, other] }).kind).toBe("recorded");
+    expect(s.recordSnapshot({ ...done, executions: [must(done.executions[0]), other] }).kind).toBe("recorded");
     const before = { graph: s.getGraph("g"), executions: s.listExecutions("g"), certificates: s.listCertificates("g") };
     expect(s.recordSnapshot({ ...initial, executions: [running, { ...other, status: { kind: "ok" } }, { ...running, executionId: "new", attempt: 2 }], certificates: [cert, { ...cert, certId: "new-cert" }] }).kind).toBe("stale");
     expect({ graph: s.getGraph("g"), executions: s.listExecutions("g"), certificates: s.listCertificates("g") }).toEqual(before);

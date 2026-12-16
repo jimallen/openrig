@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { detectBundleConflicts, type DetectConflictsInput } from "../src/domain/bundle/bundle-conflict-detector.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { must } from "./helpers/must.js";
 
 // Item 3 / slice-05 Checkpoint 4.1: bundle-conflict-detector pure-function tests.
 // Discriminator pattern: any test that asserts a conflict was reported must
@@ -39,7 +40,7 @@ describe("bundle-conflict-detector — rig name collision", () => {
     const report = detectBundleConflicts(input);
     expect(report.hasConflicts).toBe(true);
     expect(report.conflicts).toHaveLength(1);
-    const c = report.conflicts[0]!;
+    const c = must(report.conflicts[0]);
     expect(c.kind).toBe("rig_name_collision");
     expect(c.bundleRigName).toBe("alpha");
     if (c.kind === "rig_name_collision") {
@@ -67,8 +68,8 @@ describe("bundle-conflict-detector — rig name collision", () => {
     };
     const report = detectBundleConflicts(input);
     expect(report.conflicts).toHaveLength(1);
-    if (report.conflicts[0]!.kind === "rig_name_collision") {
-      expect(report.conflicts[0]!.collisionWith.rigId).toBe("01H000000000000000000006");
+    if (must(report.conflicts[0]).kind === "rig_name_collision") {
+      expect(must(report.conflicts[0]).collisionWith.rigId).toBe("01H000000000000000000006");
     }
   });
 

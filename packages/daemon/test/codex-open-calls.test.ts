@@ -41,6 +41,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 const require = createRequire(import.meta.url);
 const relay = require("../assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs") as {
   buildOpenRigPayload: (provider: Record<string, unknown>, env: Record<string, string>, now?: () => Date) => Parameters<AgentActivityStore["recordHookEvent"]>[0] | null;
@@ -204,11 +205,11 @@ function codexSeat(runtime = "codex") {
   seedSeatBinding(sessionRegistry, node.id, { attachmentType: "tmux", tmuxSession: SEAT, tmuxPane: "%1" });
   const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus });
   const body = relay.buildOpenRigPayload({ hook_event_name: "UserPromptSubmit", prompt: "go" }, { OPENRIG_SESSION_NAME: SEAT, OPENRIG_RUNTIME: runtime }, () => new Date(T0));
-  expect(store.recordHookEvent(body!).ok).toBe(true);
-  const row = async (ms: number, codexOpenCalls?: SeatOpenCallsSource) => (await attachAgentActivity(
+  expect(store.recordHookEvent(must(body)).ok).toBe(true);
+  const row = async (ms: number, codexOpenCalls?: SeatOpenCallsSource) => must(must((await attachAgentActivity(
     [stubOf<Parameters<typeof attachAgentActivity>[0][number]>({ canonicalSessionName: mintSessionName(SEAT), runtime, attachmentType: "tmux", logicalId: mintLogicalId("cx1"), sessionStatus: "running" })],
     { host: fixedHostEnvironment(), tmuxAdapter: stubOf<TmuxAdapter>({}), activityStore: store, now: new Date(T0 + ms), ...(codexOpenCalls ? { codexOpenCalls } : {}) },
-  ))[0]!.seatPosture!;
+  ))[0]).seatPosture);
   return { db, rigRepo, sessionRegistry, eventBus, store, row };
 }
 

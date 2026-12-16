@@ -31,6 +31,7 @@ import type { PerHostStatusKind } from "../src/domain/hosts/fanout-contract.js";
 import type { HostRegistry } from "../src/domain/hosts/hosts-registry-reader.js";
 import type { ComposedFleet, ComposedRigAgents, NeedsYouItem } from "../src/domain/review/types.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
+import { must } from "./helpers/must.js";
 
 // TYPE-LEVEL PIN (§0.4): PerHostStatusKind stays the CLOSED 4-value enum.
 // A union GAIN breaks this literal (missing key); a union LOSS breaks it
@@ -112,7 +113,7 @@ function makeApp(opts: {
   app.use("*", async (c, next) => {
     if (gatherer) c.set("reviewGatherer", gatherer);
     c.set("hostRegistryExists", () => opts.registryExists ?? opts.registry !== undefined);
-    if (opts.registry) c.set("hostRegistryLoader", () => ({ ok: true, registry: opts.registry! }));
+    if (opts.registry) c.set("hostRegistryLoader", () => ({ ok: true, registry: must(opts.registry) }));
     await next();
   });
   app.route("/api/review", reviewRoutes());
@@ -149,7 +150,7 @@ describe("GET /api/review/fleet — route wiring + payload contract", () => {
       [LOCAL_HOST_ID, "ok"],
       ["vps-b", "unsupported-transport"],
     ]);
-    const b = fleet.hosts[1]!;
+    const b = must(fleet.hosts[1]);
     expect("needsYouCount" in b).toBe(false);
     expect("seatCount" in b).toBe(false);
     expect(fleet.rollup.unreachableCount).toBe(1);
@@ -162,7 +163,7 @@ describe("GET /api/review/fleet — route wiring + payload contract", () => {
     });
     const res = await app.request("/api/review/fleet");
     const fleet = (await res.json()) as ComposedFleet;
-    const a = fleet.hosts.find((h) => h.hostId === "vps-a")!;
+    const a = must(fleet.hosts.find((h) => h.hostId === "vps-a"));
     expect(a.status.status).toBe("unreachable");
     // The response body never carries header/token material. The browser-bound sentinel grep is VM leg 7. A remote's own
     // 401/403 classifying auth-failed is pinned in fleet-compose.test.ts.

@@ -27,6 +27,7 @@ import { seatId, type SeatId, type SeatIdentity } from "../src/domain/seat/seat.
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 /** A seat host that answers as hc does: one pane per terminal, whose id is the terminal's address. */
 class HcHostStandIn extends TmuxAdapter {
   private readonly panes: () => string[] | Error;
@@ -139,9 +140,9 @@ describe("SessionReconciler on an hc host writes the terminal address (B1)", () 
     const writer = new RecordingWriter(db, registry);
     await reconcilerWith(writer, new HcHostStandIn(() => new Error("core unreachable"))).reconcileSession({ ...SEAT_KEY(), rigId: mintRigId(rigId) });
     expect(writer.verdicts).toHaveLength(1);
-    expect(writer.verdicts[0]!.id).toEqual(seatId(mintRigId(rigId), mintLogicalId("dev.impl")));
-    expect(writer.verdicts[0]!.identity).toMatchObject({ verdict: "tmux_unavailable", reason: "tmux_unavailable", sessionName: SESSION });
-    expect(JSON.stringify(writer.verdicts[0]!.identity)).not.toContain(nodeId);
+    expect(must(writer.verdicts[0]).id).toEqual(seatId(mintRigId(rigId), mintLogicalId("dev.impl")));
+    expect(must(writer.verdicts[0]).identity).toMatchObject({ verdict: "tmux_unavailable", reason: "tmux_unavailable", sessionName: SESSION });
+    expect(JSON.stringify(must(writer.verdicts[0]).identity)).not.toContain(nodeId);
   });
 
   it("workspaces-pocg.10.5.2 (N1 control): a resolved pane hands the writer nothing", async () => {

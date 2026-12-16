@@ -13,6 +13,7 @@ import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
 import { nodeDotGitProbe } from "../src/adapters/node-codex-files.js";
+import { must } from "./helpers/must.js";
 
 // Issue #121: in a linked git worktree `<cwd>/.git` is a FILE ("gitdir: ..."), so passing it to Codex as
 // `--add-dir` breaks the Linux sandbox for every command. These tests use real temporary Git repositories
@@ -81,13 +82,13 @@ async function freshLaunchCommand(cwd: string): Promise<string> {
     tmux, fsOps, sleep: async () => {}, listProcesses: () => [], readThreadIdByPid: () => undefined, workspaceRepository: createNodeWorkspaceRepository(),
   });
   await adapter.launchHarness(binding(cwd), { name: mintSessionName("dev@issue121-rig") });
-  return sendText.mock.calls[0]![1];
+  return must(sendText.mock.calls[0])[1];
 }
 
 function addDirs(command: string): string[] {
   const out: string[] = [];
   const re = / --add-dir '((?:[^']|'"'"')*)'/g;
-  for (let m = re.exec(command); m; m = re.exec(command)) out.push(m[1]!.replace(/'"'"'/g, "'"));
+  for (let m = re.exec(command); m; m = re.exec(command)) out.push(must(m[1]).replace(/'"'"'/g, "'"));
   return out;
 }
 
@@ -129,7 +130,7 @@ describe("Codex fresh launch git add-dirs (issue #121)", () => {
     });
     await adapter.launchHarness(binding(root), { name: mintSessionName("dev@issue121-rig"), resumeToken: "thread-1" });
     expect(resolveGitAddDirs).not.toHaveBeenCalled();
-    expect(sendText.mock.calls[0]![1]).not.toContain("/should/not/appear");
+    expect(must(sendText.mock.calls[0])[1]).not.toContain("/should/not/appear");
   });
 });
 

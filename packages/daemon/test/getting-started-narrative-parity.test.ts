@@ -10,6 +10,7 @@ import {
   workspaceScaffoldDirs as daemonScaffoldDirs,
   workspaceScaffoldFiles as daemonScaffoldFiles,
 } from "../src/domain/workspace/default-workspace-scaffold.js";
+import { must } from "./helpers/must.js";
 
 describe("canonical project-workspace scaffold parity", () => {
   it("keeps the CLI and daemon layouts byte-identical", () => {
@@ -26,13 +27,13 @@ describe("canonical project-workspace scaffold parity", () => {
 
   it("emits valid project and catalog manifests without instance-owned sources", () => {
     const files = new Map(daemonScaffoldFiles().map((file) => [file.relPath, file.content]));
-    expect(parseYaml(files.get("project.yaml")!)).toMatchObject({
+    expect(parseYaml(must(files.get("project.yaml")))).toMatchObject({
       schema: "openrig.project/v0alpha1",
       kind: "project",
       install: { intent: "SPEC.md", context: [], skills: [] },
       missions: { root: "missions" },
     });
-    expect(parseYaml(files.get("workspace.yaml")!)).toEqual({
+    expect(parseYaml(must(files.get("workspace.yaml")))).toEqual({
       schema: "openrig.workspace/v0alpha1",
       projects: [{ id: "default", root: "." }],
     });
@@ -85,7 +86,7 @@ describe("canonical project-workspace scaffold parity", () => {
       expect(cliLine).not.toContain(retired);
       expect(skillSection).not.toContain(retired);
     }
-    for (const surface of [cliLine!, skillSection]) {
+    for (const surface of [must(cliLine), skillSection]) {
       expect(surface).toContain("additive");
       expect(surface).toContain("deprecated");
       expect(surface).toContain("preserves existing files");

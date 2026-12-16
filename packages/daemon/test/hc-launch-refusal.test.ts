@@ -13,6 +13,7 @@ import { HcLifecycle } from "../src/adapters/hc-lifecycle.js";
 import { explainLaunchUnavailable } from "../src/adapters/hc-launch-refusal.js";
 import type { HealthSourceCoverage } from "../src/domain/health/health-detectors.js";
 import { HcLaunchBlockedHealthSource } from "../src/domain/terminal/hc-launch-blocked-health.js";
+import { must } from "./helpers/must.js";
 
 const T0 = new Date("2031-03-04T05:00:00.000Z");
 const reasonOf = (row: HealthSourceCoverage | undefined): string => (row && "reason" in row ? row.reason : "");
@@ -158,7 +159,7 @@ class RefusingCore {
         }
       });
     });
-    await new Promise<void>((resolve) => this.server!.listen(this.socketPath, resolve));
+    await new Promise<void>((resolve) => must(this.server).listen(this.socketPath, resolve));
   }
   async close(): Promise<void> {
     for (const s of this.sockets.splice(0)) s.destroy();
@@ -180,9 +181,9 @@ describe("the daemon's `rig health` carries it", () => {
     process.env["OPENRIG_HC_NO_START_CORE"] = "1";
     const daemon = await createDaemon({ dbPath: join(dir, "openrig.sqlite") });
     try {
-      const rows = () => (daemon.deps.healthProjection!.list().coverage ?? []).filter((c) => c.source === "hc-launch-blocked");
+      const rows = () => (must(daemon.deps.healthProjection).list().coverage ?? []).filter((c) => c.source === "hc-launch-blocked");
       expect(rows()).toEqual([]);  // control: nothing refused yet, nothing shown
-      const result = await new HcHost(daemon.deps.hcTerminal!.client, { daemonEnv: {} }).createSession("qa@rig");
+      const result = await new HcHost(must(daemon.deps.hcTerminal).client, { daemonEnv: {} }).createSession("qa@rig");
       expect(result).toMatchObject({ ok: false });
       expect(rows()).toHaveLength(1);
       expect(rows()[0]).toMatchObject({ status: "notice", partial: false });

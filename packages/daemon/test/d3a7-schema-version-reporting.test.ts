@@ -16,9 +16,10 @@ import {
 } from "../src/domain/schema-version.js";
 import { createDaemon } from "../src/startup.js";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
+import { must } from "./helpers/must.js";
 
 const SORTED_MIGRATIONS = [...ALL_MIGRATIONS].sort((a, b) => a.name.localeCompare(b.name));
-const LATEST_MIGRATION = SORTED_MIGRATIONS[SORTED_MIGRATIONS.length - 1]!.name;
+const LATEST_MIGRATION = must(SORTED_MIGRATIONS[SORTED_MIGRATIONS.length - 1]).name;
 const TOTAL_MIGRATIONS = SORTED_MIGRATIONS.length;
 // The console spy sees the message before the daemon entrypoint timestamps its stream.
 const MIGRATION_LOG_RE = /^\[startup\] migration applied: (.+)$/;
@@ -29,7 +30,7 @@ function extractAppliedMigrationLogs(calls: readonly (readonly unknown[])[]): st
     const first = args[0];
     if (typeof first !== "string") continue;
     const match = MIGRATION_LOG_RE.exec(first);
-    if (match) names.push(match[1]!);
+    if (match) names.push(must(match[1]));
   }
   return names;
 }
@@ -181,7 +182,7 @@ describe("workspaces-d3a7: daemon reports applied schema version and logs migrat
     const cutCount = SORTED_MIGRATIONS.length - 3;
     const olderMigrations = SORTED_MIGRATIONS.slice(0, cutCount);
     const pendingMigrations = SORTED_MIGRATIONS.slice(cutCount);
-    const beforeLatest = olderMigrations[olderMigrations.length - 1]!.name;
+    const beforeLatest = must(olderMigrations[olderMigrations.length - 1]).name;
 
     // Seed an older private DB at N migrations and confirm before-state via the persistence port.
     const seededDb = createDb(dbPath);

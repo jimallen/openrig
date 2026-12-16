@@ -13,6 +13,7 @@ import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { HcLifecycle, PROBE_LABEL } from "../src/adapters/hc-lifecycle.js";
 import { HC, PrivateCore, until } from "./hc-private-core.js";
 import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
+import { must } from "./helpers/must.js";
 
 const SECRET = `sv-${String(process.pid)}-needle`;
 
@@ -131,7 +132,7 @@ describe.skipIf(!HC)("HcLifecycle against a private hc core", () => {
     expect(all.terminals.map((t) => t.address)).not.toContain(first);
     const live = await core.client.call<{ terminals: HcTerminal[] }>("terminal.list", { labels: { [SEAT_LABEL]: "prune@rig" } });
     expect(live.terminals).toHaveLength(1);
-    expect(await get("prune@rig")).toMatchObject({ state: "live", address: live.terminals[0]!.address });
+    expect(await get("prune@rig")).toMatchObject({ state: "live", address: must(live.terminals[0]).address });
     expect(await get("bystander@rig")).toMatchObject({ state: "finished" });
   });
 
@@ -254,9 +255,9 @@ describe.skipIf(!HC)("HcLifecycle against a private hc core", () => {
   it("signals a pid by number, with no shell, and names a pid that is gone", async () => {
     const child = spawn("sleep", ["120"], { stdio: "ignore" });
     const exited: Promise<string | null> = new Promise((resolve) => child.once("exit", (_code, signal) => { resolve(signal); }));
-    await expect(lifecycle.signalPid(child.pid!, "TERM")).resolves.toEqual({ ok: true });
+    await expect(lifecycle.signalPid(must(child.pid), "TERM")).resolves.toEqual({ ok: true });
     await expect(exited).resolves.toBe("SIGTERM");
-    await expect(lifecycle.signalPid(child.pid!, "TERM")).resolves.toMatchObject({ ok: false, code: "process_not_found" });
+    await expect(lifecycle.signalPid(must(child.pid), "TERM")).resolves.toMatchObject({ ok: false, code: "process_not_found" });
   });
 
   it("keeps a finished terminal readable, which is what remain-on-exit becomes", async () => {

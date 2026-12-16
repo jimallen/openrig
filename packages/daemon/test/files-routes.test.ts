@@ -24,6 +24,7 @@ import { join } from "node:path";
 import { filesRoutes } from "../src/routes/files.js";
 import { FileWriteService } from "../src/domain/files/file-write-service.js";
 import { PathSafety, type AllowlistRoot, NO_PROTECTED_PATHS } from "../src/domain/files/path-safety.js";
+import { must } from "./helpers/must.js";
 
 interface IdentityFixture { enforce: boolean; answer: SeatCredentialAnswer }
 
@@ -213,7 +214,7 @@ describe("UI Enhancement Pack v0 — /api/files routes", () => {
       const auditPath = join(tempDir, "audit.jsonl");
       const audit = readFileSync(auditPath, "utf-8").trim().split("\n");
       expect(audit).toHaveLength(1);
-      const row = JSON.parse(audit[0]!) as { actor: string; root: string; path: string; identity_provenance: string | null };
+      const row = JSON.parse(must(audit[0])) as { actor: string; root: string; path: string; identity_provenance: string | null };
       expect(row.actor).toBe("test@r");
       expect(row.root).toBe("workspace");
       expect(row.path).toBe("STEERING.md");
@@ -289,7 +290,7 @@ describe("UI Enhancement Pack v0 — /api/files routes", () => {
       });
       expect(res.status).toBe(200);
       const audit = readFileSync(join(tempDir, "audit.jsonl"), "utf-8").trim().split("\n");
-      const row = JSON.parse(audit[audit.length - 1]!) as { actor: string; identity_provenance: string | null };
+      const row = JSON.parse(must(audit[audit.length - 1])) as { actor: string; identity_provenance: string | null };
       expect(row.actor).toBe("cli@r");
       expect(row.identity_provenance).toBe("transport:v1");
     });
@@ -305,7 +306,7 @@ describe("UI Enhancement Pack v0 — /api/files routes", () => {
       });
       expect(res.status).toBe(200);
       const audit = readFileSync(join(tempDir, "audit.jsonl"), "utf-8").trim().split("\n");
-      const row = JSON.parse(audit[audit.length - 1]!) as { actor: string; identity_provenance: string | null };
+      const row = JSON.parse(must(audit[audit.length - 1])) as { actor: string; identity_provenance: string | null };
       expect(row.actor).toBe("cli@r"); // wire wins; mallory@r superseded
       expect(row.identity_provenance).toBe("transport:v1");
     });

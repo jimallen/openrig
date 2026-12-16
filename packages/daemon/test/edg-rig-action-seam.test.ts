@@ -32,6 +32,7 @@ import {
 } from "../src/domain/edg/ports.js";
 import { instantOf } from "../src/domain/time-values.js";
 import { FakeExecutor, FakeSeatGuard, FakeWorkingDirectory, MemoryStore, SequenceIds, SteppingClock } from "./helpers/edg-fakes.js";
+import { must } from "./helpers/must.js";
 
 const id = (text: string): StepId => text as StepId;
 const gid = (text: string): GraphId => text as GraphId;
@@ -505,7 +506,7 @@ describe("EDG P3a — INV-GUARD-FAIL-CLOSED (queue_exit_eq & acceptance_verdict_
     const res = validateContinuationGraph(rfcContinuationWire());
     expect(res.ok).toBe(true);
     if (!res.ok) return;
-    const step0 = res.spec.steps[0]!;
+    const step0 = must(res.spec.steps[0]);
     const resolved0 = resolveRigAction(step0.action, () => undefined);
     expect(resolved0).toEqual({
       ok: true,
@@ -641,7 +642,7 @@ describe("EDG P3a — INV-CCS-BOUNDARY, RigActionExecutor & EdgRunner", () => {
     });
     expect(checked.ok).toBe(true);
     if (!checked.ok) return;
-    const closeStep = checked.spec.steps[1]!;
+    const closeStep = must(checked.spec.steps[1]);
     const receipt: StepReceipt = {
       stepId: closeStep.id, attempt: 1, outcome: { kind: "action_completed" },
       stdoutTail: "", stderrTail: "", stdoutComplete: true, stderrComplete: true,
@@ -774,7 +775,7 @@ describe("EDG P3a — INV-CCS-BOUNDARY, RigActionExecutor & EdgRunner", () => {
     });
     const parsed = runFromDocument(phase1Json);
     expect(parsed).not.toBeNull();
-    expect(JSON.parse(runToDocument(parsed!))).toEqual(JSON.parse(phase1Json));
+    expect(JSON.parse(runToDocument(must(parsed)))).toEqual(JSON.parse(phase1Json));
 
     // Also accepts daemon_workflow_step and seat_wakeup, refuses unknown boundary.
     for (const boundary of ["daemon_workflow_step", "seat_wakeup"]) {
