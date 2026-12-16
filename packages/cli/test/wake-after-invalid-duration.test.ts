@@ -3,6 +3,7 @@
 // run, so the owner believed the row was parked with a wake when nothing was parked.
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { asDaemonClient } from "./helpers/mock-daemon-client.js";
+import { must } from "./helpers/must.js";
 import { Command, InvalidArgumentError } from "commander";
 import { createProgram } from "../src/index.js";
 import { runProgram } from "../src/cli-error.js";
@@ -91,7 +92,7 @@ describe("--wake-after: an invalid duration is refused loudly, before any daemon
     expect(exitCode).toBe(1);
     expect(err).toEqual([]);
     expect(out).toHaveLength(1);
-    expect(JSON.parse(out[0]!)).toEqual({ ok: false, error: {
+    expect(JSON.parse(must(out[0], "JSON stdout line"))).toEqual({ ok: false, error: {
       code: "commander.invalidArgument",
       message: `option '--wake-after <duration>' argument '7d' is invalid. ${FORMAT}; got '7d'`,
     } });

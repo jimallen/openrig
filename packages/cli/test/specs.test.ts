@@ -84,7 +84,7 @@ describe("Specs CLI", () => {
 
   it("specs help calls out managed apps in the library", () => {
     const logs: string[] = [];
-    const cmd = makeCmd().commands.find((c) => c.name() === "specs")!;
+    const cmd = must(makeCmd().commands.find((c) => c.name() === "specs"), "specs subcommand");
     cmd.configureOutput({ writeOut: (str) => logs.push(str), writeErr: (str) => logs.push(str) });
     cmd.outputHelp();
     const help = logs.join("");

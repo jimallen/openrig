@@ -3,6 +3,7 @@ import { Command } from "commander";
 import { upCommand } from "../src/commands/up.js";
 import { STATE_FILE, type LifecycleDeps } from "../src/daemon-lifecycle.js";
 import { asDaemonClient } from "./helpers/mock-daemon-client.js";
+import { must } from "./helpers/must.js";
 import { buildAttentionResponse } from "../../daemon/src/routes/up.js";
 import { rigId as mintRigId } from "../../daemon/src/domain/rig-id.js";
 
@@ -13,7 +14,7 @@ const attentionNodes = [
 function attentionBody() {
   const result = { rigId: mintRigId("first"), stages: [{ stage: "import_rig", status: "blocked",
     detail: { code: "attention_required", message: "2 members need attention.", attentionNodes } }] };
-  return { ...result, ...buildAttentionResponse(result)! };
+  return { ...result, ...must(buildAttentionResponse(result), "attention response") };
 }
 
 // Execute the actual command and daemon response builder; transport/lifecycle

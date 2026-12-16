@@ -9,6 +9,7 @@ import { reportRigHandleRefusal } from "../src/rig-handle.js";
 import { buildDefaultDoctorDeps, setupCommand, type SetupDeps } from "../src/commands/setup.js";
 import { HC_TESTED_VERSION } from "../src/tmux-health.js";
 import { GUIDED_REFUSAL, guidedRefusalDaemon } from "./helpers/guided-refusal-daemon.js";
+import { must } from "./helpers/must.js";
 
 interface Answer { status: number; body: unknown; headers?: Record<string, string> }
 
@@ -436,7 +437,8 @@ describe("workspaces-ob79.8: rig setup --json redirect policy and guided refusal
     if (!address || typeof address === "string") throw new Error("Expected loopback address");
     try {
       const doctorDeps = buildDefaultDoctorDeps(makePassingSetupDeps());
-      const res = await doctorDeps.fetch!(`http://127.0.0.1:${String(address.port)}/healthz`);
+      const doctorFetch = must(doctorDeps.fetch, "doctorDeps.fetch");
+      const res = await doctorFetch(`http://127.0.0.1:${String(address.port)}/healthz`);
       expect(res.status).toBe(307);
       expect(requests).toEqual(["GET /healthz"]);
     } finally {

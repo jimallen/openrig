@@ -121,8 +121,8 @@ describe("OPR.0.4.0.34 — rig ps current-rig default", () => {
     server = http.createServer((req, res) => {
       requestLog.push(req.url ?? "");
       const m = req.url?.match(/^\/api\/rigs\/([^/]+)\/nodes/);
-      if (m && req.method === "GET") {
-        const rigId = decodeURIComponent(m[1]!);
+      if (m?.[1] !== undefined && req.method === "GET") {
+        const rigId = decodeURIComponent(m[1]);
         res.writeHead(200, { "Content-Type": "application/json" });
         res.end(JSON.stringify(NODES_BY_RIG[rigId] ?? []));
       } else if (req.url?.startsWith("/api/ps") && req.method === "GET") {

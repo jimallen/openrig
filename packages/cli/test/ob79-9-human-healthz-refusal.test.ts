@@ -7,6 +7,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { GUIDED_REFUSAL, guidedRefusalDaemon } from "./helpers/guided-refusal-daemon.js";
+import { must } from "./helpers/must.js";
 
 const HINT_LINE = `what to do: ${GUIDED_REFUSAL.what_to_do}`;
 const SENTINEL_SEAT_CREDENTIAL = "ob79-9-sentinel-seat-credential-do-not-leak";
@@ -215,7 +216,7 @@ describe("workspaces-ob79.9: human-mode /healthz refusal parity across all 12 di
           child.once("close", (code) => { clearTimeout(timer); resolve(code); });
         });
         expect(observed.map((r) => `${r.method} ${r.url}`)).toEqual(["GET /healthz"]);
-        const healthReq = observed[0]!;
+        const healthReq = must(observed[0], "observed /healthz request");
         for (const headerName of FORBIDDEN_CREDENTIAL_HEADERS) {
           expect(healthReq.headers[headerName]).toBeUndefined();
         }
