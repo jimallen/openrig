@@ -20,6 +20,14 @@ const deps = () => ({
 });
 
 describe("checkCodexAuth reads config.toml under the rule (o9o.160)", () => {
+  it("reports that a local Codex login does not verify refresh acceptance", () => {
+    const calls: string[] = [];
+    const result = checkCodexAuth({ ...deps(), exec: (command) => { calls.push(command); return ""; } }, true);
+    expect(calls).toEqual(["codex login status"]);
+    expect(result.status).toBe("pass");
+    expect(result.message).toBe("Codex has local login material. `codex login status` does not verify that the server will accept a refresh token; saved or copied auth may be stale.");
+  });
+
   it("CONTROL: a config others may read but not change chooses the provider as before", () => {
     const p = path.join(home, "config.toml");
     fs.writeFileSync(p, CONFIG); fs.chmodSync(p, 0o644);
