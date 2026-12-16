@@ -977,6 +977,23 @@ export const NO_CONFUSING_VOID_EXPRESSION_FILES = [
   "packages/cli/test/send-file-process.test.ts",
   "packages/cli/test/send.test.ts",
   "packages/cli/test/slack-channel-map-cli.test.ts",
+  // cli cohort 2/2 slice 5/5 (workspaces-oi4t.23.179)
+  "packages/cli/test/slack-verify-transport.test.ts",
+  "packages/cli/test/snapshot-restore.test.ts",
+  "packages/cli/test/specs.test.ts",
+  "packages/cli/test/start-kernel-evidence.test.ts",
+  "packages/cli/test/sweep-c-config-boot-key-notice.test.ts",
+  "packages/cli/test/team-permission-parser.test.ts",
+  "packages/cli/test/terminal-open-budget.test.ts",
+  "packages/cli/test/transport-client-budget-census.test.ts",
+  "packages/cli/test/tui-commands-dump.test.ts",
+  "packages/cli/test/walk-profile.test.ts",
+  "packages/cli/test/whoami-bounded-peers.test.ts",
+  "packages/cli/test/workflow-acceptance-cli.test.ts",
+  "packages/cli/test/workflow-command-refusal-hint.test.ts",
+  "packages/cli/test/workflow-follow-refusal-hint.test.ts",
+  "packages/cli/test/workspaces-3ctl-start-under-load.test.ts",
+  "packages/cli/test/yrq3-daemon-kernel-refusal.test.ts",
 ];
 
 /** Monotone positive scope for @typescript-eslint/no-non-null-assertion (workspaces-oi4t.23.4+):

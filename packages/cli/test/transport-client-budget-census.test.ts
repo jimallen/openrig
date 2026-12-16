@@ -122,7 +122,7 @@ describe("rig broadcast against a daemon that takes longer than 5 s", () => {
       expect(process.exitCode).toBeUndefined();
     } finally {
       server.closeAllConnections();
-      await new Promise<void>((r) => server.close(() => r()));
+      await new Promise<void>((r) => server.close(() => { r(); }));
     }
   }, 30_000);
 });

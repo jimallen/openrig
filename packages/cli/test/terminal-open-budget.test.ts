@@ -90,7 +90,7 @@ describe("terminal open request budget", () => {
       process.exitCode = originalExit;
       log.mockRestore();
       if ("closeAllConnections" in httpServer) httpServer.closeAllConnections();
-      await new Promise<void>(resolve => httpServer.close(() => resolve()));
+      await new Promise<void>(resolve => httpServer.close(() => { resolve(); }));
     }
   }, 60_000);
 });

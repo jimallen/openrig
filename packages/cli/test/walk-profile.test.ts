@@ -93,7 +93,7 @@ async function runWalk(argv: string[], failTransportAt?: number, profileResponse
     exitCode = typeof process.exitCode === "number" ? process.exitCode : undefined;
     process.exitCode = undefined;
     console.log = origLog; console.error = origErr;
-    await new Promise<void>((r) => { server.close(() => r()); });
+    await new Promise<void>((r) => { server.close(() => { r(); }); });
   }
   return { logs, errLogs, exitCode, transportPayloads, profileRequestUrls };
 }

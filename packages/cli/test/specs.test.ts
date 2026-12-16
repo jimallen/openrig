@@ -232,7 +232,7 @@ describe("Specs CLI", () => {
         }
       }
     } finally {
-      await new Promise<void>(resolve => { previewServer.close(() => resolve()); });
+      await new Promise<void>(resolve => { previewServer.close(() => { resolve(); }); });
     }
   });
 

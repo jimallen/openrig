@@ -12,7 +12,7 @@ describe("rig tui commands — serialized registry projection (I2)", () => {
   let logs: string[];
   let logSpy: { mockRestore: () => void };
   beforeEach(() => { logs = []; logSpy = vi.spyOn(console, "log").mockImplementation((...a) => { logs.push(a.join(" ")); }); });
-  afterEach(() => logSpy.mockRestore());
+  afterEach(() => { logSpy.mockRestore(); });
 
   it("--json emits the registry entries verbatim (a planted entry appears with zero CLI edits)", async () => {
     const cmd = tuiCommand({ loadRegistry: () => Promise.resolve(PLANTED) });

@@ -362,7 +362,7 @@ describe("workspaces-3ctl — rig daemon start under load (launchd wait & startu
         }),
       fetchListenerHealth: () =>
         new Promise((resolve) => {
-          setTimeout(() => resolve({ ok: true }), 2_800);
+          setTimeout(() => { resolve({ ok: true }); }, 2_800);
         }),
     });
 
