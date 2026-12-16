@@ -66,8 +66,9 @@ export function attentionLines(state: ViewState, snap: FleetSnapshot, width: num
       if (d.item.unblocks) lines.push({ text: `Unblocks: ${d.item.unblocks}` });
       lines.push({ text: `Scope: ${d.item.scope}` }, { text: `Observed: ${d.item.at ? localTime(d.item.at, state.timeZone) : "unknown"}` });
       // workspaces-9z6: a delivered update's "Delivered:" line is its item's own time (composeHumanUpdates), shown in the local form
-      const delivered = d.item.at ? `Delivered: ${d.item.at}` : null;
-      lines.push(...d.lines.map(text => ({ text: text === delivered ? `Delivered: ${localTime(d.item.at!, state.timeZone)}` : text })));
+      const itemAt = d.item.at;
+      const delivered = itemAt ? `Delivered: ${itemAt}` : null;
+      lines.push(...d.lines.map(text => ({ text: itemAt && text === delivered ? `Delivered: ${localTime(itemAt, state.timeZone)}` : text })));
       for (const f of d.files) lines.push(listItem(f.label, { type: "attention-source", path: f.path }));
       lines.push({ text: `Source: ${d.item.source}` });
     }
