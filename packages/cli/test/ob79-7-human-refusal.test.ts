@@ -334,6 +334,7 @@ describe("workspaces-ob79.7: human-mode CLI commands refuse guided daemon answer
         );
         try {
           if (sleeper.pid === undefined) throw new Error("expected sleeper PID");
+          const sleeperPid = sleeper.pid;
           const stateRoot = join(daemon.home, ".openrig");
           mkdirSync(stateRoot, { recursive: true });
           const sentinel = join(stateRoot, "keep-me.txt");
@@ -361,7 +362,7 @@ describe("workspaces-ob79.7: human-mode CLI commands refuse guided daemon answer
           );
           expect(sleeper.exitCode).toBeNull();
           expect(sleeper.signalCode).toBeNull();
-          expect(() => process.kill(sleeper.pid!, 0)).not.toThrow();
+          expect(() => process.kill(sleeperPid, 0)).not.toThrow();
           expect(daemon.requests).toEqual(["GET /healthz"]);
           expect(result.exit).toBe(1);
           expect(result.stderr).toContain(HINT_LINE);

@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { attachSharedTui, resolveSharedTerminal } from "../src/shared-tui.js";
 import { mkHcTestRoot, hcServerUntilUp, overlayProcessEnv, privateCoreEnv } from "../../daemon/test/helpers/hc-scratch.js";
 import { PrivateCoreGuard } from "../../daemon/test/helpers/private-core-guard.js";
+import { must } from "./helpers/must.js";
 
 const HC = spawnSync("sh", ["-c", "command -v hc"], { encoding: "utf8" }).stdout.trim();
 
@@ -32,7 +33,7 @@ describe.skipIf(!HC)("shared kernel terminal against a private hc core", () => {
     overlay = overlayProcessEnv(env);
     const run = spawnSync(HC, ["run", "--bg", "--name", "kern", "--label", "openrig.seat=operator-human@kernel", "--json", "sh", "-c", "cat"], { env, encoding: "utf8" });
     expect(run.status).toBe(0);
-    address = (JSON.parse(run.stdout.trim().split("\n").pop()!) as { address: string }).address;
+    address = (JSON.parse(must(run.stdout.trim().split("\n").pop(), "hc run JSON output line")) as { address: string }).address;
     spawnSync(HC, ["run", "--bg", "--name", "other", "--label", "openrig.seat=someone@else", "sh", "-c", "cat"], { env });
   });
 

@@ -1,4 +1,5 @@
 import { fakeTransportProtection } from "./helpers/wire-daemon-client.js";
+import { must } from "./helpers/must.js";
 // workspaces-x29a (follow-up of workspaces-cmkn): the refusals cmkn's census did not reach. rig broadcast sends the terminal
 // token through send.ts's transportBroadcastOptions (it names no token helper itself), rig transcript calls a terminal-guarded
 // route, and every http --host verb renders a remote daemon's refusal through one helper, emitRemoteHttpFailure. Each row runs
@@ -67,7 +68,8 @@ async function run(parse: () => Promise<unknown>): Promise<{ stderr: string[]; s
 function expectHintUnder(stderr: string[], first: string): void {
   const at = stderr.map((line, i) => (line.startsWith(first) ? i : -1)).filter((i) => i >= 0);
   expect(at, `no single stderr line starts with ${first}; stderr: ${JSON.stringify(stderr)}`).toHaveLength(1);
-  expect(stderr[at[0]! + 1]).toBe(HINT);
+  const index = must(at[0], `stderr line index starting with ${first}`);
+  expect(stderr[index + 1]).toBe(HINT);
   expect(stderr.filter((line) => line === HINT)).toHaveLength(1);
 }
 

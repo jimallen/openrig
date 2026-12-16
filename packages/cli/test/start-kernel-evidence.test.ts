@@ -4,6 +4,7 @@ import { startCommand } from "../src/commands/start.js";
 import { DaemonClient } from "../src/client.js";
 import { STATE_FILE, type LifecycleDeps } from "../src/daemon-lifecycle.js";
 import { allowFetchTarget, resetFetchAllowlist } from "./fetch-guard.js";
+import { must } from "./helpers/must.js";
 
 // workspaces-2ngyr: keep the real waiter, DaemonClient.homeFetch(), and HTTP path, while driving the polling deadline
 // with a deterministic virtual clock (3 polls before deadline, 0 ms sleep) and a separate per-request abort bound so
@@ -49,7 +50,7 @@ async function run(
   activeRequestTimeoutMs = opts?.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
   const received: string[] = [];
   const server = http.createServer((request, response) => {
-    received.push(request.url!);
+    received.push(must(request.url, "request.url"));
     const kernel = request.url === "/api/kernel/status";
     if (kernel && opts?.hangKernel) return;
     const write = () => {

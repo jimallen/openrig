@@ -13,6 +13,7 @@ import path from "node:path";
 import { execFileSync, spawn } from "node:child_process";
 import { Command } from "commander";
 import { rigCommand } from "../src/commands/rig.js";
+import { must } from "./helpers/must.js";
 
 const MARKER = "AUDIT-CULTURE-MARKER";
 
@@ -54,9 +55,8 @@ describe("rig spec audit: the culture file is read through the culture-file guar
     const writer = spawn("sh", ["-c", 'while :; do printf "%s" "$1" > "$2"; done', "sh", `# fifo\n${MARKER} \`dev.gone\`\n`, fifo], { stdio: "ignore" });
     try {
       const r = await audit();
-      const f = r.findings.find((x) => x.kind === "culture_unreadable");
-      expect(f, JSON.stringify(r)).toBeDefined();
-      expect(f!.message).toMatch(/is not a regular file/);
+      const f = must(r.findings.find((x) => x.kind === "culture_unreadable"), `culture_unreadable finding in ${JSON.stringify(r)}`);
+      expect(f.message).toMatch(/is not a regular file/);
       expect(kinds(r)).not.toContain("stale_culture_seat_id");
     } finally { writer.kill("SIGKILL"); }
   }, 10000);

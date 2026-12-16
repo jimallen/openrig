@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { asDaemonClient } from "./helpers/mock-daemon-client.js";
 import { isolateHostFixtureEnv } from "./helpers/host-fixture-env.js";
+import { must } from "./helpers/must.js";
 
 interface RestoreCheckJson {
   verdict: string;
@@ -384,7 +385,7 @@ describe("rig restore-check", () => {
     const cmd = restoreCheckCommand(deps);
     await cmd.parseAsync(["node", "rig", "--rig", "r", "--fresh", "dev.impl", "dev.qa", "--startup-from", "stored", "--json"]);
 
-    const query = new URLSearchParams(requestedPaths[0]!.split("?")[1]);
+    const query = new URLSearchParams(must(requestedPaths[0], "first requested path").split("?")[1]);
     expect(query.get("fresh")).toBe("dev.impl,dev.qa");
     expect(query.get("startupFrom")).toBe("stored");
   });

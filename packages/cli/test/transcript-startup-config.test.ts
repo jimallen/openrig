@@ -8,6 +8,7 @@ import { daemonCommand } from "../src/commands/daemon.js";
 import { startCommand } from "../src/commands/start.js";
 import { upCommand } from "../src/commands/up.js";
 import { asLifecycleDeps } from "./helpers/mock-lifecycle-deps.js";
+import { must } from "./helpers/must.js";
 import type { StatusDeps } from "../src/commands/status.js";
 import { openSettingsStore } from "../../daemon/src/adapters/node-settings-file.js";
 import { createTranscriptRotationOptionsResolver } from "../../daemon/src/domain/transcript-rotation.js";
@@ -37,7 +38,7 @@ it.each(["daemon", "start", "up"])("%s startup leaves file settings live and pre
   const command = entry === "daemon" ? daemonCommand(deps.lifecycleDeps) : entry === "start" ? startCommand(deps) : upCommand(deps);
   await command.parseAsync(entry === "daemon" ? ["start"] : entry === "start" ? ["--all"] : ["fixture.yaml"], { from: "user" });
   expect(startDaemon).toHaveBeenCalledTimes(1);
-  const options = vi.mocked(startDaemon).mock.calls[0]![0];
+  const options = must(vi.mocked(startDaemon).mock.calls[0], "first startDaemon call")[0];
   const daemonEnv = buildDaemonEnv({}, { ...options, port: 7433, db: "fixture.sqlite" });
   expect(daemonEnv["OPENRIG_TRANSCRIPTS_LINES"]).toBeUndefined();
   expect(daemonEnv["OPENRIG_TRANSCRIPTS_POLL_INTERVAL_SECONDS"]).toBeUndefined();

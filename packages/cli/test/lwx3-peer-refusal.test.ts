@@ -4,6 +4,7 @@ import { DaemonClient } from "../src/client.js";
 import { Command } from "commander";
 import { runProgram } from "../src/cli-error.js";
 import { verifiedHomeFetch } from "../src/verified-home-fetch.js";
+import { must } from "./helpers/must.js";
 import { SEAT_CREDENTIAL_ENV, SEAT_CREDENTIAL_HEADER } from "@openrig/daemon/seat-credential";
 
 // workspaces-06u5 (Jim, 2026-12-03: "writes and reads need no token"): the home terminal token is gone; the credential these refusals
@@ -96,7 +97,7 @@ it.each([true, false])("reports the refusal through the CLI error path (json=%s)
     });
     expect(code).toBe(1);
     expect(requests).toBe(0);
-    const parsed = json ? JSON.parse(out[0]!) as { error: { code: string; message: string } } : null;
+    const parsed = json ? JSON.parse(must(out[0], "JSON stdout line")) as { error: { code: string; message: string } } : null;
     const message = parsed ? parsed.error.message : err.join(" ");
     if (parsed) expect(parsed.error.code).toBe("ERR_CREDENTIAL_OWNER_UNVERIFIED");
     else expect(err.join(" ")).toContain("ERR_CREDENTIAL_OWNER_UNVERIFIED");
