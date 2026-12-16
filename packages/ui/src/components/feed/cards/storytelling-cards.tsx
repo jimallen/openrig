@@ -664,7 +664,7 @@ export function buildStorytellingFeedItems(
   // preview budget.
   const approvals = (feedCards ?? []).filter((c) => c.kind === "approval");
   for (const card of approvals.slice(0, 2)) {
-    const payload = (card.source.payload ?? {});
+    const payload = card.source.payload;
     const fromPayload =
       (typeof payload.qitemId === "string" && payload.qitemId.length > 0)
         ? payload.qitemId
@@ -714,12 +714,13 @@ export function StorytellingFeed({
         // `kind: "concept"` for shaped backlog candidates
         // (rawStatus === "candidate"); the switch routes them to
         // ConceptCard. Other 4 kinds unchanged (HG-5).
-        if (item.kind === "shipped")  return <ShippedCard key={i}  source={item.source} />;
-        if (item.kind === "incident") return <IncidentCard key={i} source={item.source} />;
-        if (item.kind === "progress") return <ProgressCard key={i} source={item.source} onMarkComplete={onMarkMissionComplete} />;
-        if (item.kind === "approval") return <ApprovalCard key={i} source={item.source} />;
-        if (item.kind === "concept")  return <ConceptCard key={i}  source={item.source} />;
-        return null;
+        switch (item.kind) {
+          case "shipped":  return <ShippedCard key={i}  source={item.source} />;
+          case "incident": return <IncidentCard key={i} source={item.source} />;
+          case "progress": return <ProgressCard key={i} source={item.source} onMarkComplete={onMarkMissionComplete} />;
+          case "approval": return <ApprovalCard key={i} source={item.source} />;
+          case "concept":  return <ConceptCard key={i}  source={item.source} />;
+        }
       })}
     </div>
   );

@@ -174,7 +174,8 @@ function main(): void {
   const diff = spawnSync("git", ["-C", REPO_ROOT, "diff", "--", "packages/ui/twin", "packages/ui/src"], {
     encoding: "utf8",
   });
-  writeFileSync(paths.changeDiff, diff.stdout ?? "");
+  const diffStdout = typeof diff.stdout === "string" ? diff.stdout : "";
+  writeFileSync(paths.changeDiff, diffStdout);
 
   // 6. FR-6 proof-side (optional): capture the REAL shipped UI at --proof-url in the IDENTICAL format
   //    (same chrome mechanism, paired <surface>.proof.png) for side-by-side intent-vs-proof. Needs a
@@ -196,7 +197,7 @@ function main(): void {
       `  surface : ${args.surface} (route ${args.route})\n` +
       `  intent  : ${paths.intentPng}\n` +
       proofLine +
-      `  diff    : ${paths.changeDiff}${(diff.stdout ?? "").trim() ? "" : " (empty — no pending edit)"}\n` +
+      `  diff    : ${paths.changeDiff}${diffStdout.trim() ? "" : " (empty — no pending edit)"}\n` +
       `  html    : ${paths.intentHtml} (regenerable)\n` +
       `  D-1     : deterministic (two captures byte-identical)\n`,
   );

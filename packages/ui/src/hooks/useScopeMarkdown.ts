@@ -192,8 +192,8 @@ export function useScopeMarkdown(
     resolvedOut = resolved;
   } else {
     state = "content";
-    content = readQuery.data.content ?? null;
-    mtime = readQuery.data.mtime ?? null;
+    content = readQuery.data.content;
+    mtime = readQuery.data.mtime;
     resolvedOut = resolved;
   }
 

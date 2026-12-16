@@ -107,7 +107,7 @@ function asStringArray(v: unknown): string[] {
 }
 
 function qitemIdForCard(card: FeedCardModel): string | null {
-  const payload = (card.source.payload ?? {});
+  const payload = card.source.payload;
   return asString(payload.qitemId) ?? asString(payload.qitem_id) ?? null;
 }
 
@@ -155,7 +155,7 @@ function actionOutcomeMap(rows: AuditEntry[]): Map<string, FeedActionOutcome> {
 }
 
 function queueTags(card: FeedCardModel, item: QueueItemDetail | undefined): string[] {
-  const payload = (card.source.payload ?? {});
+  const payload = card.source.payload;
   return [
     ...asStringArray(payload.tags),
     ...(item?.tags ?? []),

@@ -13,8 +13,14 @@ export function usePrefersReducedMotion(): boolean {
     const mediaQuery = window.matchMedia(REDUCED_MOTION_QUERY);
     setPrefersReducedMotion(mediaQuery.matches);
     const onChange = () => setPrefersReducedMotion(mediaQuery.matches);
-    mediaQuery.addEventListener?.("change", onChange);
-    return () => mediaQuery.removeEventListener?.("change", onChange);
+    if (typeof mediaQuery.addEventListener === "function") {
+      mediaQuery.addEventListener("change", onChange);
+    }
+    return () => {
+      if (typeof mediaQuery.removeEventListener === "function") {
+        mediaQuery.removeEventListener("change", onChange);
+      }
+    };
   }, []);
 
   return prefersReducedMotion;

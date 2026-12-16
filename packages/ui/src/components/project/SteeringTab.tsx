@@ -39,7 +39,7 @@ function SteeringPanel() {
     body = (
       <EmptyState
         label="STEERING UNAVAILABLE"
-        description={(error)?.message ?? "Could not load /api/steering."}
+        description={error.message || "Could not load /api/steering."}
         variant="card"
         testId="steering-panel-error"
       />

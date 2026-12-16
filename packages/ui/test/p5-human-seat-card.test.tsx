@@ -75,7 +75,7 @@ describe("HumanSeatCard P5-8 VellumCard composition", () => {
       />,
     );
     const pills = Array.from(container.querySelectorAll("span")).filter((s) =>
-      ["approve", "deny"].includes(s.textContent?.trim() ?? ""),
+      ["approve", "deny"].includes(s.textContent.trim()),
     );
     expect(pills.length).toBe(2);
     // Each pill has the outline-variant border class (1px doctrine).

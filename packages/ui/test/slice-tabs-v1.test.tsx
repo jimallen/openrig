@@ -308,7 +308,7 @@ describe("PL-slice-story-view-v1 TopologyTab", () => {
     expect(screen.getByTestId("topology-tab").textContent).toContain("Workflow");
     expect(screen.getByTestId("topology-tab").textContent).not.toContain("Topology");
     // Read-only spec viz + reject->rework legend (a loop-back edge is present).
-    const panel = screen.getByTestId("topology-spec-graph").textContent?.toLowerCase() ?? "";
+    const panel = screen.getByTestId("topology-spec-graph").textContent.toLowerCase();
     expect(panel).toContain("read-only");
     expect(panel).toContain("reject");
     // Topology-grammar card: dark header carries the step ROLE; the state dot
