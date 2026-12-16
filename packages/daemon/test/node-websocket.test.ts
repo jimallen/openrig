@@ -50,4 +50,37 @@ describe("newNodeWebSocketOption", () => {
     expect(await opens(second.port)).toBe(true);
     expect((second.server.address() as AddressInfo).port).toBe(second.port);
   });
+
+  // workspaces-39r49 (L477, oi4t.1): HonoSocket.send forwards both (data, callback) and (data, options, callback) to ws.WebSocket.send.
+  it("HonoSocket.send forwards options and callback over a live WebSocket", async () => {
+    const callbacks: (Error | undefined)[] = [];
+    const app = new Hono();
+    app.get("/ws", upgradeWebSocket(() => ({
+      onOpen(_event, ws) {
+        const raw = ws.raw as WebSocket;
+        raw.send("callback-only", (err) => { callbacks.push(err); });
+        raw.send("as-binary", { binary: true }, (err) => { callbacks.push(err); });
+      },
+    })));
+    const listener = await listen(app);
+    const received = await new Promise<{ text: string; isBinary: boolean }[]>((resolve, reject) => {
+      const frames: { text: string; isBinary: boolean }[] = [];
+      const client = new WebSocket(`ws://127.0.0.1:${String(listener.port)}/ws`);
+      client.on("message", (data, isBinary) => {
+        const text = typeof data === "string" ? data : Buffer.isBuffer(data) ? data.toString("utf8") : Buffer.concat(Array.isArray(data) ? data : [Buffer.from(data)]).toString("utf8");
+        frames.push({ text, isBinary });
+        if (frames.length === 2) {
+          client.close();
+          resolve(frames);
+        }
+      });
+      client.on("error", reject);
+    });
+    expect(received).toEqual([
+      { text: "callback-only", isBinary: false },
+      { text: "as-binary", isBinary: true },
+    ]);
+    expect(callbacks).toHaveLength(2);
+    expect(callbacks.every((err) => err == null)).toBe(true);
+  });
 });
