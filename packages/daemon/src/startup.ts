@@ -287,6 +287,7 @@ import { StreamStore } from "./domain/stream-store.js";
 import { SqliteStreamItems } from "./adapters/sqlite-stream-items.js";
 import { SlowOpRecorder, type SlowOperationInstrumentation } from "./domain/slow-op-recorder.js";
 import { SlowOpWorkerSink } from "./adapters/slow-op-worker-sink.js";
+import { nodeMonotonicClock } from "./adapters/node-monotonic-clock.js";
 import { configureSyncSiteRecorder } from "./domain/sync-site-wrap.js";
 import { RequestPhaseObserver } from "./domain/request-phase-observer.js";
 import { isBlockerLive } from "./domain/queue-repository.js";
@@ -641,6 +642,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     ? undefined
     : new SlowOpRecorder({
         sink: new SlowOpWorkerSink({ logPath: slowOpLogPath }),
+        clock: nodeMonotonicClock,
       }));
   configureSyncSiteRecorder(slowOpRecorder);
   // Instrumentation wiring is observe-only: neither a throwing registration

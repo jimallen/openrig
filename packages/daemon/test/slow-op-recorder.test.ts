@@ -15,6 +15,8 @@ import {
   type SlowOpSyncBarrierOutcome,
 } from "../src/domain/slow-op-recorder.js";
 import { SlowOpWorkerSink } from "../src/adapters/slow-op-worker-sink.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
+import type { MonotonicClock } from "../src/domain/monotonic-clock.js";
 import { scanImports } from "./helpers/fork-hexagonal-boundary.js";
 import { waitBound, waitTimedOut, MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 
@@ -66,16 +68,25 @@ afterEach(() => {
 });
 
 describe("SlowOpRecorder locked instrumentation contract", () => {
-  it("the domain recorder names no worker_threads and no node:fs", () => {
+  it("the domain recorder names no worker_threads, no node:fs, and no node:perf_hooks", () => {
     const recorderPath = path.resolve(import.meta.dirname, "../src/domain/slow-op-recorder.ts");
     const source = fs.readFileSync(recorderPath, "utf8");
     const { edges, unresolved } = scanImports("src/domain/slow-op-recorder.ts", source);
     expect(unresolved).toEqual([]);
     expect(
-      edges.filter((e) => e.specifier === "node:worker_threads" || e.specifier === "worker_threads" || e.specifier === "node:fs" || e.specifier === "fs"),
+      edges.filter(
+        (e) =>
+          e.specifier === "node:worker_threads"
+          || e.specifier === "worker_threads"
+          || e.specifier === "node:fs"
+          || e.specifier === "fs"
+          || e.specifier === "node:perf_hooks"
+          || e.specifier === "perf_hooks",
+      ),
     ).toEqual([]);
     expect(source).not.toMatch(/require\(\s*["'](?:node:)?fs["']\s*\)/);
     expect(source).not.toMatch(/require\(\s*["'](?:node:)?worker_threads["']\s*\)/);
+    expect(source).not.toMatch(/require\(\s*["'](?:node:)?perf_hooks["']\s*\)/);
   });
 
   it("pins the absolute boundary, rotation, filename, and secret-safe record contract", async () => {
@@ -91,7 +102,7 @@ describe("SlowOpRecorder locked instrumentation contract", () => {
 
     const dir = tempDir();
     const logPath = path.join(dir, "slow-operations.jsonl");
-    const recorder = new mod.SlowOpRecorder({ sink: new SlowOpWorkerSink({ logPath }), barrierTimeoutMs: COLD_START_BOUND_MS });
+    const recorder = new mod.SlowOpRecorder({ sink: new SlowOpWorkerSink({ logPath }), clock: nodeMonotonicClock, barrierTimeoutMs: COLD_START_BOUND_MS });
     const secret = "OPENRIG_TEST_SECRET_DO_NOT_RECORD";
     process.env["OPENRIG_TEST_SECRET"] = secret;
     try {
@@ -125,7 +136,7 @@ describe("SlowOpRecorder locked instrumentation contract", () => {
 
     const dir = tempDir();
     const logPath = path.join(dir, "slow-operations.jsonl");
-    const recorder = new mod.SlowOpRecorder({ sink: new SlowOpWorkerSink({ logPath }), barrierTimeoutMs: COLD_START_BOUND_MS });
+    const recorder = new mod.SlowOpRecorder({ sink: new SlowOpWorkerSink({ logPath }), clock: nodeMonotonicClock, barrierTimeoutMs: COLD_START_BOUND_MS });
     const span = recorder.beginSyncSpan("test.sync.wedge");
     expect(span).toBeTruthy();
     const records = await readRecords(logPath);
@@ -136,6 +147,7 @@ describe("SlowOpRecorder locked instrumentation contract", () => {
 
     const degraded = new mod.SlowOpRecorder({
       sink: new SlowOpWorkerSink({ logPath: path.join(dir, "degraded.jsonl") }),
+      clock: nodeMonotonicClock,
       barrierTimeoutMs: 0,
     });
     try {
@@ -156,7 +168,7 @@ describe("SlowOpRecorder locked instrumentation contract", () => {
 
     // The log path is a directory, so the worker acknowledges the begin as FAILED ("begin_barrier_failed"); with the
     // default 250 ms bound a loaded machine timed the barrier out first ("begin_barrier_timeout") and the snapshot differed.
-    const recorder = new mod.SlowOpRecorder({ sink: new SlowOpWorkerSink({ logPath: tempDir() }), barrierTimeoutMs: COLD_START_BOUND_MS });
+    const recorder = new mod.SlowOpRecorder({ sink: new SlowOpWorkerSink({ logPath: tempDir() }), clock: nodeMonotonicClock, barrierTimeoutMs: COLD_START_BOUND_MS });
     recorder.setDegradedHandler(() => {
       throw new Error("stream sink failed");
     });
@@ -187,6 +199,7 @@ describe("SlowOpRecorder locked instrumentation contract", () => {
     fs.writeFileSync(logPath, "", { mode: 0o600 });
     const moduleUrl = pathToFileURL(path.resolve(import.meta.dirname, "../src/domain/slow-op-recorder.ts")).href;
     const sinkUrl = pathToFileURL(path.resolve(import.meta.dirname, "../src/adapters/slow-op-worker-sink.ts")).href;
+    const clockUrl = pathToFileURL(path.resolve(import.meta.dirname, "../src/adapters/node-monotonic-clock.ts")).href;
     const childSource = `
       import fs from "node:fs";
       import { syncBuiltinESMExports } from "node:module";
@@ -201,8 +214,10 @@ describe("SlowOpRecorder locked instrumentation contract", () => {
       syncBuiltinESMExports();
       const mod = await import(process.env.RECORDER_MODULE_URL);
       const sinkMod = await import(process.env.RECORDER_SINK_URL);
+      const clockMod = await import(process.env.RECORDER_CLOCK_URL);
       const recorder = new mod.SlowOpRecorder({
         sink: new sinkMod.SlowOpWorkerSink({ logPath: process.env.RECORDER_LOG_PATH }),
+        clock: clockMod.nodeMonotonicClock,
         barrierTimeoutMs: Number(process.env.RECORDER_BARRIER_MS),
       });
       recorder.runSync("test.sync.crash", () => {
@@ -216,6 +231,7 @@ describe("SlowOpRecorder locked instrumentation contract", () => {
         RECORDER_LOG_PATH: logPath,
         RECORDER_MODULE_URL: moduleUrl,
         RECORDER_SINK_URL: sinkUrl,
+        RECORDER_CLOCK_URL: clockUrl,
         RECORDER_BARRIER_MS: String(COLD_START_BOUND_MS),
       },
       stdio: ["ignore", "pipe", "pipe"],
@@ -269,6 +285,7 @@ describe("SlowOpRecorder locked instrumentation contract", () => {
         maxBytes: 512,
         rotationCount: 3,
       }),
+      clock: nodeMonotonicClock,
       slowThresholdMs: 250,
     });
     for (let i = 0; i < 30; i += 1) recorder.recordMeasurement(`test.measure.${String(i)}`, 300);
@@ -306,7 +323,7 @@ describe("SlowOpRecorder locked instrumentation contract", () => {
 
     const dir = tempDir();
     const sink = new SlowOpWorkerSink({ logPath: path.join(dir, "exit.jsonl") });
-    const recorder = new mod.SlowOpRecorder({ sink });
+    const recorder = new mod.SlowOpRecorder({ sink, clock: nodeMonotonicClock });
     let highUrgencyEmissions = 0;
     recorder.setDegradedHandler(() => { highUrgencyEmissions += 1; });
     const worker = Reflect.get(sink, "worker") as { postMessage: (m: unknown) => void; emit: (e: string, a: unknown) => boolean; terminate: () => Promise<number> };
@@ -337,7 +354,7 @@ describe("SlowOpRecorder locked instrumentation contract", () => {
 
     for (const trigger of ["error", "messageerror"] as const) {
       const sink = new SlowOpWorkerSink({ logPath: path.join(dir, `${trigger}.jsonl`) });
-      const recorder = new mod.SlowOpRecorder({ sink });
+      const recorder = new mod.SlowOpRecorder({ sink, clock: nodeMonotonicClock });
       const worker = Reflect.get(sink, "worker") as { postMessage: (m: unknown) => void; emit: (e: string, a: unknown) => boolean };
       worker.postMessage = () => {};
       const pending = recorder.flush();
@@ -354,7 +371,7 @@ describe("SlowOpRecorder locked instrumentation contract", () => {
     process.on("unhandledRejection", onUnhandled);
     try {
       const sink = new SlowOpWorkerSink({ logPath: path.join(dir, "syncpost.jsonl") });
-      const recorder = new mod.SlowOpRecorder({ sink });
+      const recorder = new mod.SlowOpRecorder({ sink, clock: nodeMonotonicClock });
       (Reflect.get(sink, "worker") as { postMessage: (m: unknown) => void }).postMessage = () => { throw new Error("posting to terminated worker"); };
       expect(() => recorder.recordMeasurement("test.syncpost", 300)).not.toThrow();
       await expect(recorder.flush()).rejects.toBeInstanceOf(mod.SlowOpRecorderTerminatedError);
@@ -371,7 +388,7 @@ describe("SlowOpRecorder locked instrumentation contract", () => {
     const mod = await loadRecorderModule();
     if (!mod) return;
     const sink = new SlowOpWorkerSink({ logPath: path.join(tempDir(), "realterm.jsonl") });
-    const recorder = new mod.SlowOpRecorder({ sink });
+    const recorder = new mod.SlowOpRecorder({ sink, clock: nodeMonotonicClock });
     await (Reflect.get(sink, "worker") as { terminate: () => Promise<number> }).terminate(); // real, unexpected (not via close())
     await new Promise((r) => setImmediate(r));   // let the 'exit' handler run
     expect(recorder.snapshot()).toMatchObject({ healthy: false });
@@ -387,7 +404,7 @@ describe("SlowOpRecorder locked instrumentation contract", () => {
   it("treats a normal close() as expected termination — no degradation, no high-urgency event", async () => {
     const mod = await loadRecorderModule();
     if (!mod) return;
-    const recorder = new mod.SlowOpRecorder({ sink: new SlowOpWorkerSink({ logPath: path.join(tempDir(), "normalclose.jsonl") }) });
+    const recorder = new mod.SlowOpRecorder({ sink: new SlowOpWorkerSink({ logPath: path.join(tempDir(), "normalclose.jsonl") }), clock: nodeMonotonicClock });
     let emissions = 0;
     recorder.setDegradedHandler(() => { emissions += 1; });
     recorder.recordMeasurement("test.normal", 300);
@@ -401,7 +418,7 @@ describe("SlowOpRecorder locked instrumentation contract", () => {
     expect(mod, "slow-op-recorder production module is missing").not.toBeNull();
     if (!mod) return;
 
-    const live = new mod.SlowOpRecorder({ sink: new SlowOpWorkerSink({ logPath: path.join(tempDir(), "alive.jsonl") }) });
+    const live = new mod.SlowOpRecorder({ sink: new SlowOpWorkerSink({ logPath: path.join(tempDir(), "alive.jsonl") }), clock: nodeMonotonicClock });
     const before = Date.now();
     const aliveAt = live.lastAliveAt();
     expect(aliveAt).toBeGreaterThanOrEqual(before);
@@ -410,7 +427,7 @@ describe("SlowOpRecorder locked instrumentation contract", () => {
     expect(live.lastAliveAt()).toBeNull();
 
     const lostSink = new SlowOpWorkerSink({ logPath: path.join(tempDir(), "lost.jsonl") });
-    const lost = new mod.SlowOpRecorder({ sink: lostSink });
+    const lost = new mod.SlowOpRecorder({ sink: lostSink, clock: nodeMonotonicClock });
     await (Reflect.get(lostSink, "worker") as { terminate: () => Promise<number> }).terminate();
     await new Promise((r) => setImmediate(r));
     expect(lost.lastAliveAt()).toBeNull();
@@ -418,7 +435,7 @@ describe("SlowOpRecorder locked instrumentation contract", () => {
 
     const notADir = path.join(tempDir(), "regular-file");
     fs.writeFileSync(notADir, "x");
-    const failed = new mod.SlowOpRecorder({ sink: new SlowOpWorkerSink({ logPath: path.join(notADir, "slow-operations.jsonl") }) });
+    const failed = new mod.SlowOpRecorder({ sink: new SlowOpWorkerSink({ logPath: path.join(notADir, "slow-operations.jsonl") }), clock: nodeMonotonicClock });
     failed.recordMeasurement("test.write.fail", 300);
     await expect(failed.flush()).rejects.toBeInstanceOf(mod.SlowOpRecorderWriteError);
     expect(failed.lastAliveAt()).toBeNull();
@@ -426,7 +443,7 @@ describe("SlowOpRecorder locked instrumentation contract", () => {
 
     // snapshot() health is a sticky latch, not liveness: a recorder that degraded once but has
     // acknowledged every write (nothing pending) is caught up, so it is alive.
-    const slow = new mod.SlowOpRecorder({ sink: new SlowOpWorkerSink({ logPath: path.join(tempDir(), "slow.jsonl") }) });
+    const slow = new mod.SlowOpRecorder({ sink: new SlowOpWorkerSink({ logPath: path.join(tempDir(), "slow.jsonl") }), clock: nodeMonotonicClock });
     const markDegraded: unknown = Reflect.get(slow, "markDegraded");
     if (typeof markDegraded !== "function") throw new Error("missing markDegraded");
     Reflect.apply(markDegraded, slow, ["begin_barrier_timeout", "test.site"]);
@@ -442,7 +459,7 @@ describe("SlowOpRecorder locked instrumentation contract", () => {
     if (!mod) return;
 
     const sink = new SlowOpWorkerSink({ logPath: path.join(tempDir(), "stuck.jsonl") });
-    const recorder = new mod.SlowOpRecorder({ sink });
+    const recorder = new mod.SlowOpRecorder({ sink, clock: nodeMonotonicClock });
     const posted: unknown[] = [];
     const worker = Reflect.get(sink, "worker") as { postMessage: (m: unknown) => void; emit: (e: string, a: unknown) => boolean; terminate: () => Promise<number> };
     // A Worker stuck in a syscall (a FIFO log path): it receives messages and never acknowledges one.
@@ -483,7 +500,7 @@ describe("SlowOpRecorder locked instrumentation contract", () => {
     const dir = tempDir();
     const notADir = path.join(dir, "regular-file");
     fs.writeFileSync(notADir, "x");
-    const recorder = new mod.SlowOpRecorder({ sink: new SlowOpWorkerSink({ logPath: path.join(notADir, "slow-operations.jsonl") }) });
+    const recorder = new mod.SlowOpRecorder({ sink: new SlowOpWorkerSink({ logPath: path.join(notADir, "slow-operations.jsonl") }), clock: nodeMonotonicClock });
     let emissions = 0;
     recorder.setDegradedHandler(() => { emissions += 1; });
     recorder.recordMeasurement("test.write.fail", 300);
@@ -511,7 +528,7 @@ describe("SlowOpRecorder locked instrumentation contract", () => {
     let recorder: SlowOpRecorder | undefined;
     try {
       process.chdir(startedIn);
-      recorder = new SlowOpRecorder({ sink: new SlowOpWorkerSink({ logPath: path.join("home-rel", "logs", "slow-operations.jsonl") }) });
+      recorder = new SlowOpRecorder({ sink: new SlowOpWorkerSink({ logPath: path.join("home-rel", "logs", "slow-operations.jsonl") }), clock: nodeMonotonicClock });
       process.chdir(otherCwd);
       recorder.recordDiagnostic({ phase: "event_loop_gap", gapMs: 500 });
       await recorder.close();
@@ -549,16 +566,40 @@ describe("SlowOpRecorder locked instrumentation contract", () => {
       close() { closed = true; return Promise.resolve(); },
     };
 
-    const recorder = new SlowOpRecorder({ sink: fakeSink, slowThresholdMs: 100 });
-    expect(recorder.runSync("mem.sync.ok", () => 123)).toBe(123);
+    let fakeNowMs = 1_000;
+    const fakeClock: MonotonicClock = { nowMs: () => fakeNowMs };
+
+    const recorder = new SlowOpRecorder({ sink: fakeSink, clock: fakeClock, slowThresholdMs: 100 });
+    expect(recorder.runSync("mem.sync.ok", () => { fakeNowMs += 37; return 123; })).toBe(123);
     expect(syncRecords).toHaveLength(1);
     expect(syncRecords[0]).toMatchObject({ phase: "begin", site: "mem.sync.ok" });
     expect(asyncRecords).toHaveLength(1);
-    expect(asyncRecords[0]).toMatchObject({ phase: "end", site: "mem.sync.ok", outcome: "ok" });
+    expect(asyncRecords[0]).toMatchObject({ phase: "end", site: "mem.sync.ok", durationMs: 37, outcome: "ok" });
+
+    // Backwards clock samples clamp durationMs to 0; runStage uses the same injected MonotonicClock.
+    expect(recorder.runSync("mem.sync.backwards", () => { fakeNowMs -= 15; return 456; })).toBe(456);
+    expect(asyncRecords.at(-1)).toMatchObject({ phase: "end", site: "mem.sync.backwards", durationMs: 0, outcome: "ok" });
+
+    expect(await recorder.runStage("mem.stage.fast", () => { fakeNowMs += 99; return Promise.resolve("fast"); })).toBe("fast");
+    expect(asyncRecords.some((r) => r["site"] === "mem.stage.fast")).toBe(false);
+
+    expect(await recorder.runStage("mem.stage.slow", () => { fakeNowMs += 100; return Promise.resolve("slow"); })).toBe("slow");
+    expect(asyncRecords.at(-1)).toMatchObject({ phase: "end", site: "mem.stage.slow", durationMs: 100, outcome: "ok" });
+
+    await expect(
+      recorder.runStage("mem.stage.throw", () => { fakeNowMs += 12; return Promise.reject(new Error("boom")); }),
+    ).rejects.toThrow("boom");
+    expect(asyncRecords.at(-1)).toMatchObject({ phase: "end", site: "mem.stage.throw", durationMs: 12, outcome: "failed" });
 
     recorder.recordRequest("GET /fast", 99);
     recorder.recordRequest("GET /slow", 100);
-    expect(asyncRecords.map((r) => r["site"])).toEqual(["mem.sync.ok", "request:GET /slow"]);
+    expect(asyncRecords.map((r) => r["site"])).toEqual([
+      "mem.sync.ok",
+      "mem.sync.backwards",
+      "mem.stage.slow",
+      "mem.stage.throw",
+      "request:GET /slow",
+    ]);
 
     expect(recorder.recordDiagnostic({ phase: "diag" })).toBe(true);
     expect(asyncRecords.at(-1)?.["coverage"]).toMatchObject({ maxBytes: 4096, rotationCount: 2, offered: 1, enqueued: 0 });
@@ -584,6 +625,7 @@ describe("SlowOpRecorder locked instrumentation contract", () => {
         flush: () => Promise.resolve(),
         close: () => Promise.resolve(),
       },
+      clock: fakeClock,
     });
     failedBarrierRecorder.beginSyncSpan("mem.sync.failed");
     expect(failedBarrierRecorder.snapshot()).toEqual({ healthy: false, reason: "begin_barrier_failed", site: "mem.sync.failed" });
@@ -596,6 +638,7 @@ describe("SlowOpRecorder locked instrumentation contract", () => {
         flush: () => Promise.resolve(),
         close: () => Promise.resolve(),
       },
+      clock: fakeClock,
     });
     terminatedBarrierRecorder.beginSyncSpan("mem.sync.terminated");
     expect(terminatedBarrierRecorder.snapshot()).toEqual({ healthy: false, reason: "recorder_post_failed", site: "mem.sync.terminated" });
@@ -608,7 +651,7 @@ describe("SlowOpRecorder locked instrumentation contract", () => {
     const logPath = path.join(dir, "coverage-sink.jsonl");
     const sink = new SlowOpWorkerSink({ logPath, maxBytes: 2048, rotationCount: 5 });
     // Even if a caller slips shadow options at runtime, the sink's real rotation settings win.
-    const opts = Object.assign({ sink }, { maxBytes: 999_999, rotationCount: 99 });
+    const opts = Object.assign({ sink, clock: nodeMonotonicClock }, { maxBytes: 999_999, rotationCount: 99 });
     const recorder = new SlowOpRecorder(opts);
     try {
       expect(recorder.recordDiagnostic({ phase: "sink_source_of_truth" })).toBe(true);
@@ -627,7 +670,7 @@ describe("SlowOpRecorder locked instrumentation contract", () => {
       flush: () => Promise.resolve(),
       close: () => Promise.resolve(),
     };
-    const fallbackRecorder = new SlowOpRecorder({ sink: minimalSink });
+    const fallbackRecorder = new SlowOpRecorder({ sink: minimalSink, clock: nodeMonotonicClock });
     expect(fallbackRecorder.recordDiagnostic({ phase: "default_bounds" })).toBe(true);
     expect(defaultRecords[0]?.["coverage"]).toMatchObject({ maxBytes: 1024 * 1024, rotationCount: 3 });
     await fallbackRecorder.close();

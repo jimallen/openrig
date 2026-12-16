@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { createDaemon } from "../src/startup.js";
 import { SlowOpRecorder } from "../src/domain/slow-op-recorder.js";
 import { SlowOpWorkerSink } from "../src/adapters/slow-op-worker-sink.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const COLD_START_BOUND_MS = 60_000;
@@ -48,7 +49,7 @@ async function createTestDaemon(
 describe("SlowOpRecorder through a hermetic daemon", () => {
   it("exposes a degraded recorder through /healthz and the observation stream", async () => {
     const dir = tempDir();
-    const degraded = new SlowOpRecorder({ sink: new SlowOpWorkerSink({ logPath: path.join(dir, "degraded.jsonl") }), barrierTimeoutMs: 0 });
+    const degraded = new SlowOpRecorder({ sink: new SlowOpWorkerSink({ logPath: path.join(dir, "degraded.jsonl") }), clock: nodeMonotonicClock, barrierTimeoutMs: 0 });
     const oldNoKernel = process.env["OPENRIG_NO_KERNEL"];
     process.env["OPENRIG_NO_KERNEL"] = "1";
     const daemon = await createTestDaemon({
@@ -79,7 +80,7 @@ describe("SlowOpRecorder through a hermetic daemon", () => {
   it("drives the real tmux command-v spawnSync site through a hermetic daemon", async () => {
     const dir = tempDir();
     const logPath = path.join(dir, "slow-operations.jsonl");
-    const recorder = new SlowOpRecorder({ sink: new SlowOpWorkerSink({ logPath }), barrierTimeoutMs: COLD_START_BOUND_MS });
+    const recorder = new SlowOpRecorder({ sink: new SlowOpWorkerSink({ logPath }), clock: nodeMonotonicClock, barrierTimeoutMs: COLD_START_BOUND_MS });
     const oldNoKernel = process.env["OPENRIG_NO_KERNEL"];
     process.env["OPENRIG_NO_KERNEL"] = "1";
     const daemon = await createTestDaemon({
