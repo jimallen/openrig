@@ -95,9 +95,13 @@ export function settingsEntryPoints(files: Record<string, string>): EntryPoint[]
   return entries;
 }
 
-const supplies = (arg: ts.Expression | undefined, property: string): boolean => !!arg && (!ts.isObjectLiteralExpression(arg)
+const isUndefinedExpr = (arg: ts.Expression): boolean =>
+  (ts.isIdentifier(arg) && arg.text === "undefined") || ts.isVoidExpression(arg);
+
+const supplies = (arg: ts.Expression | undefined, property: string): boolean => !!arg && !isUndefinedExpr(arg) && (!ts.isObjectLiteralExpression(arg)
   || arg.properties.some((p) => ts.isSpreadAssignment(p)
-    || ((ts.isPropertyAssignment(p) || ts.isShorthandPropertyAssignment(p)) && p.name.getText() === property)));
+    || (ts.isShorthandPropertyAssignment(p) && p.name.getText() === property)
+    || (ts.isPropertyAssignment(p) && p.name.getText() === property && !isUndefinedExpr(p.initializer))));
 
 /** Each site in `files` that builds or calls an entry point of `entries` without its settings, as "file:line name"; and how many
  *  sites were checked. */
@@ -111,7 +115,8 @@ export function missingSettings(files: Record<string, string>, entries: EntryPoi
       for (const e of entries) {
         if (e.kind !== kind || e.name !== name) continue;
         checked++;
-        const ok = e.property === undefined ? args.length > e.index : supplies(args[e.index], e.property);
+        const arg = args[e.index];
+        const ok = e.property === undefined ? (arg !== undefined && !isUndefinedExpr(arg)) : supplies(arg, e.property);
         if (!ok) missing.push(at(n, name));
       }
     };
@@ -198,6 +203,29 @@ describe("workspaces-6ul: every daemon site that builds a settings-reading domai
       "caller.ts": "resolveNewThing(\"x\");",
     };
     expect(missingSettings(files, settingsEntryPoints(files)).missing).toEqual(["caller.ts:1 resolveNewThing"]);
+  });
+
+  // workspaces-39r49 (L461, oi4t.11.3 M3): passing explicit undefined / void 0 for a defaulted SettingsReader is an omission, not a supplied reader.
+  it("flags an explicit undefined or void 0 passed for a defaulted SettingsReader", () => {
+    const files = {
+      "decl.ts": [
+        "interface Deps { settings?: SettingsReader }",
+        "export function resolveWithDefault(key: string, settings: SettingsReader = DEFAULT_SETTINGS) { return key; }",
+        "export function buildWithDeps(deps: Deps) { return deps; }",
+      ].join("\n"),
+      "caller.ts": [
+        "resolveWithDefault(\"x\", undefined);",
+        "resolveWithDefault(\"x\", void 0);",
+        "resolveWithDefault(\"x\", settings);",
+        "buildWithDeps({ settings: undefined });",
+        "buildWithDeps({ settings });",
+      ].join("\n"),
+    };
+    expect(missingSettings(files, settingsEntryPoints(files)).missing).toEqual([
+      "caller.ts:1 resolveWithDefault",
+      "caller.ts:2 resolveWithDefault",
+      "caller.ts:4 buildWithDeps",
+    ]);
   });
 
   it("no daemon source site omits the settings", () => {
