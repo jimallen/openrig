@@ -146,8 +146,8 @@ describe("PLAN 'full PRD →' door — emits a resolvable FileViewer target", ()
     scopeState.resolved = null;
     render(withQuery(<SliceReviewTab sliceName="s" slicePath="/abs/m/slices/s" />));
     const door = captured.find((d) => d["path"] === "m/slices/s/IMPLEMENTATION-PRD.md");
-    expect(door).toBeDefined();
-    expect(door!["readPath"]).toBeUndefined();
+    if (!door) throw new Error("Expected captured door for IMPLEMENTATION-PRD.md");
+    expect(door["readPath"]).toBeUndefined();
     expect(door).toMatchObject({ absolutePath: "/abs/m/slices/s/IMPLEMENTATION-PRD.md" });
     // The fetchable-target invariant: a root+readPath pair OR an absolutePath.
     for (const d of captured) {

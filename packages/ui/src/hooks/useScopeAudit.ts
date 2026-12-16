@@ -32,7 +32,8 @@ export function useScopeAudit(missionId: string | null): UseQueryResult<ScopeAud
   return useQuery<ScopeAuditResponse>({
     queryKey: ["scope-audit", missionId],
     queryFn: async () => {
-      const res = await fetch(`/api/scope/audit?mission=${encodeURIComponent(missionId!)}`);
+      if (!missionId) throw new Error("Missing mission id");
+      const res = await fetch(`/api/scope/audit?mission=${encodeURIComponent(missionId)}`);
       if (!res.ok) throw new Error(`scope audit failed: ${String(res.status)}`);
       return (await res.json()) as ScopeAuditResponse;
     },

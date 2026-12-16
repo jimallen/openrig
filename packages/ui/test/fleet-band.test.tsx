@@ -209,6 +209,8 @@ describe("FleetBand — inspection-only (guard binding note #1)", () => {
     expect(container.querySelectorAll("button")).toHaveLength(0);
     const anchors = container.querySelectorAll("a");
     expect(anchors).toHaveLength(1);
-    expect(anchors[0]!.getAttribute("href")).toBe("/fleet");
+    const anchor = anchors[0];
+    if (!anchor) throw new Error("Expected single anchor");
+    expect(anchor.getAttribute("href")).toBe("/fleet");
   });
 });

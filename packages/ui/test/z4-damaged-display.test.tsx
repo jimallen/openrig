@@ -157,7 +157,7 @@ describe("OF-159: the slice Overview marks a workflow binding whose saved fronti
   async function overview(workflowBinding: WorkflowBindingPayload) {
     const view = renderSliceScope({ sliceId: "idea-ledger", detail: makeDetail({ workflowBinding }) });
     await view.findByTestId("project-tab-nav");
-    fireEvent.click(view.container.querySelector("[data-testid='project-tab-overview']")!);
+    fireEvent.click(view.getByTestId("project-tab-overview"));
     await view.findByTestId("slice-overview-tab");
     return view;
   }

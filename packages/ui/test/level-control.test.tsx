@@ -31,8 +31,8 @@ function mockHighlights(posted: Record<string, string>) {
   mockFetch.mockImplementation((url: unknown, init?: RequestInit) => {
     if (typeof url !== "string") return Promise.resolve(new Response("{}", { status: 200 }));
     const postMatch = /\/api\/config\/(.+)/.exec(url);
-    if (postMatch && init?.method === "POST") {
-      posted[decodeURIComponent(postMatch[1]!)] = (init?.body as string) ?? "";
+    if (postMatch?.[1] !== undefined && init?.method === "POST") {
+      posted[decodeURIComponent(postMatch[1])] = typeof init.body === "string" ? init.body : "";
       return Promise.resolve(new Response(JSON.stringify({ ok: true, resolved: { value: true, source: "file", defaultValue: false } })));
     }
     if (url.endsWith("/api/config")) {

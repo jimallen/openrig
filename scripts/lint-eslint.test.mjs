@@ -165,7 +165,7 @@ test("oi4t.23.60: no-confusing-void-expression is enabled at error on its positi
 
 test("oi4t.23.4: no-non-null-assertion is enabled at error on cohort files, off on JS, and detects a non-null assertion", async () => {
   const rule = "@typescript-eslint/no-non-null-assertion";
-  assert.ok(NO_NON_NULL_ASSERTION_FILES.length >= 999, "cohort positive scope must list at least the 120 enrolled files");
+  assert.ok(NO_NON_NULL_ASSERTION_FILES.length >= 1029, "cohort positive scope must list at least the 120 enrolled files");
   const eslint = new ESLint({ cwd: ROOT });
   const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
   assert.ok(javascript.rules[rule] === undefined || OFF.has(severity(javascript.rules[rule])), `${rule} must stay off JavaScript`);
@@ -1214,6 +1214,41 @@ test("oi4t.23.4: no-non-null-assertion is enabled at error on cohort files, off 
   ];
   for (const relPath of slice_workspaces_oi4t_23_147_files) {
     assert.ok(NO_NON_NULL_ASSERTION_FILES.includes(relPath), `workspaces-oi4t.23.147 file missing from NO_NON_NULL_ASSERTION_FILES: ${relPath}`);
+  }
+  const slice_workspaces_oi4t_23_148_files = [
+    "packages/ui/src/hooks/useScopeAudit.ts",
+    "packages/ui/src/hooks/useSpecLibrary.ts",
+    "packages/ui/test/damaged-row-display.test.tsx",
+    "packages/ui/test/explorer-mobile-zindex-layering.test.tsx",
+    "packages/ui/test/file-link.test.tsx",
+    "packages/ui/test/fileviewer-resolvable-target.test.tsx",
+    "packages/ui/test/fleet-band.test.tsx",
+    "packages/ui/test/graph-layout.test.ts",
+    "packages/ui/test/host-config-card.test.tsx",
+    "packages/ui/test/import-flow.test.tsx",
+    "packages/ui/test/lab-project-graphics-region.test.tsx",
+    "packages/ui/test/level-control.test.tsx",
+    "packages/ui/test/live-node-details.test.tsx",
+    "packages/ui/test/owned-chrome-reaper.test.ts",
+    "packages/ui/test/p5-1-pod-name-truncation.test.ts",
+    "packages/ui/test/p5-ship-gate-bounce.test.tsx",
+    "packages/ui/test/review-approve-scope-path.test.tsx",
+    "packages/ui/test/rig-chat-panel.test.tsx",
+    "packages/ui/test/rig-spec-display-agent-ref.test.tsx",
+    "packages/ui/test/scopepages-progress-remote-gate.test.tsx",
+    "packages/ui/test/steeringtab-brief-state-copy.test.tsx",
+    "packages/ui/test/story-graph.test.tsx",
+    "packages/ui/test/terminal-styling-polish.test.tsx",
+    "packages/ui/test/topology-archive-section.test.tsx",
+    "packages/ui/test/topology-graph-collapse.test.ts",
+    "packages/ui/test/topology-perf-table-large-n.test.tsx",
+    "packages/ui/test/use-needs-input-seats.test.tsx",
+    "packages/ui/test/verb-actions-remote-host.test.tsx",
+    "packages/ui/test/workspace-portfolio.test.tsx",
+    "packages/ui/test/z4-damaged-display.test.tsx",
+  ];
+  for (const relPath of slice_workspaces_oi4t_23_148_files) {
+    assert.ok(NO_NON_NULL_ASSERTION_FILES.includes(relPath), `workspaces-oi4t.23.148 file missing from NO_NON_NULL_ASSERTION_FILES: ${relPath}`);
   }
   for (const relPath of NO_NON_NULL_ASSERTION_FILES) {
     const absPath = join(ROOT, relPath);

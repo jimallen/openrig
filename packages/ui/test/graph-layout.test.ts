@@ -6,8 +6,8 @@ type TestEdge = Parameters<typeof applyTreeLayout>[1][number];
 
 function getNode(nodes: TestNode[], id: string): TestNode {
   const node = nodes.find((candidate) => candidate.id === id);
-  expect(node, `expected node ${id} to exist`).toBeDefined();
-  return node!;
+  if (!node) throw new Error(`expected node ${id} to exist`);
+  return node;
 }
 
 function makeGroup(id: string): TestNode {
