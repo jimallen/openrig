@@ -96,11 +96,11 @@ export function ExceptionBanner({
     );
   }
   const gated = instance.status === "waiting" && instance.currentStepId != null;
-  const overdue = instance.deadline.state !== "healthy" && instance.deadline.evidence;
+  const overdueEvidence = instance.deadline.state !== "healthy" ? instance.deadline.evidence : null;
   const failed = instance.status === "failed";
-  if (!gated && !overdue && !failed) return null;
+  if (!gated && !overdueEvidence && !failed) return null;
 
-  const tone = failed || overdue ? "border-red-700/60 bg-red-700/5" : "border-amber-700/60 bg-amber-700/5";
+  const tone = failed || overdueEvidence ? "border-red-700/60 bg-red-700/5" : "border-amber-700/60 bg-amber-700/5";
   return (
     <div data-testid="workflow-exception-banner" className={cn("space-y-2 border px-3 py-2", tone)}>
       {failed ? (
@@ -109,15 +109,15 @@ export function ExceptionBanner({
           {instance.resumeCount > 0 ? ` · resumed ${String(instance.resumeCount)}× already` : ""}
         </p>
       ) : null}
-      {overdue ? (
+      {overdueEvidence ? (
         <p className="font-mono text-[11px] text-red-700">
-          ▲ {instance.deadline.state.toUpperCase()} — step {instance.deadline.evidence!.stepId ?? "(unbound)"} packet{" "}
-          {instance.deadline.evidence!.packetId} held by {instance.deadline.evidence!.ownerSession},{" "}
-          {Math.floor(instance.deadline.evidence!.overdueBySeconds / 60)}m past its{" "}
-          {instance.deadline.evidence!.anchor} anchor
+          ▲ {instance.deadline.state.toUpperCase()} — step {overdueEvidence.stepId ?? "(unbound)"} packet{" "}
+          {overdueEvidence.packetId} held by {overdueEvidence.ownerSession},{" "}
+          {Math.floor(overdueEvidence.overdueBySeconds / 60)}m past its{" "}
+          {overdueEvidence.anchor} anchor
         </p>
       ) : null}
-      {gated && !overdue && !failed ? (
+      {gated && !overdueEvidence && !failed ? (
         <p className="font-mono text-[11px] text-amber-800">
           ◐ WAITING at {instance.currentStepId} — the gate packet is parked pending sign-off; resolving the
           NEEDS-YOU item resumes the deterministic flow

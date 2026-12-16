@@ -137,8 +137,9 @@ export function layoutHybridRig(input: HybridRigLayoutInput): HybridRigLayoutRes
   for (const node of input.nodes) {
     if (isHybridPodNode(node)) continue;
     if (typeof node.parentId === "string" && podIds.has(node.parentId)) {
-      if (!membersByPod.has(node.parentId)) membersByPod.set(node.parentId, []);
-      membersByPod.get(node.parentId)!.push(node);
+      const list = membersByPod.get(node.parentId);
+      if (list) list.push(node);
+      else membersByPod.set(node.parentId, [node]);
       continue;
     }
     standaloneNodes.push(node);
@@ -294,12 +295,16 @@ export function layoutHybridOuterRigs(rigs: readonly HybridOuterRigInput[]): Hyb
   const items = rigs.map((rig) => ({ id: rig.rigId, width: rig.width, height: rig.height }));
   const lanes: string[][] = Array.from({ length: HYBRID_OUTER_LANE_COUNT }, () => []);
   rigs.forEach((rig, index) => {
-    lanes[index % lanes.length]!.push(rig.rigId);
+    lanes[index % lanes.length]?.push(rig.rigId);
   });
   const guideEdges: LayoutEdge[] = [];
   for (const lane of lanes) {
     for (let index = 0; index < lane.length - 1; index += 1) {
-      guideEdges.push({ source: lane[index]!, target: lane[index + 1]! });
+      const source = lane[index];
+      const target = lane[index + 1];
+      if (source !== undefined && target !== undefined) {
+        guideEdges.push({ source, target });
+      }
     }
   }
 
@@ -448,8 +453,10 @@ function resolveDagrePositions(
   }
   if (!degenerate && items.length > 1) {
     const values = [...positions.values()];
-    const first = values[0]!;
-    degenerate = values.every((p) => p.x === first.x && p.y === first.y);
+    const first = values[0];
+    if (first) {
+      degenerate = values.every((p) => p.x === first.x && p.y === first.y);
+    }
   }
   if (degenerate) {
     return deterministicFallbackPositions(items, rankdir, options);

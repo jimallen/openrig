@@ -107,7 +107,8 @@ function AgentSpecSection({ data }: { data: NodeDetailData }) {
       ? agentEntries.filter((entry) => entry.name === agentName)
       : [];
 
-  const entryId = matches.length === 1 ? matches[0]!.id : null;
+  const [onlyMatch] = matches;
+  const entryId = matches.length === 1 && onlyMatch ? onlyMatch.id : null;
   const { data: review, isLoading: reviewLoading } = useLibraryReview(entryId);
 
   return (
@@ -216,11 +217,13 @@ function ActionButtonsRow({ data }: { data: NodeDetailData }) {
       </div>
     );
   }
+  const attachCommand = data.tmuxAttachCommand;
+  const resumeCommand = data.resumeCommand;
   return (
     <div data-testid="live-node-actions" className="flex flex-wrap gap-2">
-      {data.tmuxAttachCommand && (
+      {attachCommand && (
         <button
-          onClick={() => { void handleCopy(data.tmuxAttachCommand!, "attach"); }}
+          onClick={() => { void handleCopy(attachCommand, "attach"); }}
           data-testid="detail-copy-attach"
           className="inline-flex min-h-11 items-center gap-1.5 px-3 py-2 border border-outline-variant bg-surface-lowest/30 font-mono text-[10px] uppercase tracking-wide text-on-surface hover:bg-surface-low/60"
         >
@@ -228,9 +231,9 @@ function ActionButtonsRow({ data }: { data: NodeDetailData }) {
           {copiedAction === "attach" ? "Copied" : "Copy tmux attach"}
         </button>
       )}
-      {data.resumeCommand && (
+      {resumeCommand && (
         <button
-          onClick={() => { void handleCopy(data.resumeCommand!, "resume"); }}
+          onClick={() => { void handleCopy(resumeCommand, "resume"); }}
           data-testid="detail-copy-resume"
           className="inline-flex min-h-11 items-center gap-1.5 px-3 py-2 border border-outline-variant bg-surface-lowest/30 font-mono text-[10px] uppercase tracking-wide text-on-surface hover:bg-surface-low/60"
         >
@@ -644,16 +647,17 @@ function TranscriptContent({ data }: { data: NodeDetailData }) {
     );
   }
 
+  const tailCommand = data.transcript.tailCommand;
   return (
     <div data-testid="live-transcript-section" className="space-y-4">
       <section data-testid="detail-transcript" className={SECTION_CLASS}>
         <div className="font-mono text-xs font-bold mb-2">Transcript</div>
         <div className="font-mono text-[10px] text-on-surface">{data.transcript.path ?? "enabled"}</div>
-        {data.transcript.tailCommand && (
+        {tailCommand && (
           <button
             type="button"
             onClick={() => { void (async () => {
-              const text = data.transcript.tailCommand!;
+              const text = tailCommand;
               setCopied(false);
               setCopyFailure(null);
               if (await copyText(text)) setCopied(true);

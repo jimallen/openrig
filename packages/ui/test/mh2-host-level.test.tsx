@@ -29,6 +29,11 @@ import { RigScopePage } from "../src/components/topology/ScopePages.js";
 import { TopologyTab } from "../src/components/slices/tabs/TopologyTab.js";
 import { LiveNodeDetails } from "../src/components/LiveNodeDetails.js";
 
+function must<T>(value: T | null | undefined, label = "value"): T {
+  if (value == null) throw new Error(`Expected ${label} to be defined`);
+  return value;
+}
+
 const mockFetch = vi.fn();
 globalThis.fetch = mockFetch;
 
@@ -141,13 +146,14 @@ describe("TopologyTreeView host level (FR-1)", () => {
     wireFetch({ hosts: HOSTS_TWO });
     renderWithRouter(() => <TopologyTreeView />);
     await waitFor(() => expect(screen.getByTestId("topology-host-vps-a")).toBeTruthy());
-    fireEvent.click(screen.getByTestId("topology-host-vps-a").querySelector("button")!);
+    fireEvent.click(must(screen.getByTestId("topology-host-vps-a").querySelector("button"), "vps-a button"));
     await waitFor(() => {
       const post = mockFetch.mock.calls.find(
         ([url, init]) => String(url) === "/api/config/host.selected" && (init as RequestInit)?.method === "POST",
       );
       expect(post).toBeTruthy();
-      expect(JSON.parse((post![1] as RequestInit).body as string)).toEqual({ value: "vps-a" });
+      if (!post) throw new Error("expected POST call");
+      expect(JSON.parse((post[1] as RequestInit).body as string)).toEqual({ value: "vps-a" });
     });
   });
 
@@ -298,9 +304,10 @@ describe("guard-B1 files gate — a remote selection issues ZERO /api/files/* re
     // composer must not fire local reads on the local-presumed default.
     wireFilesGateFetch("vps-a");
     const base = mockFetch.getMockImplementation() as ((url: string, init?: RequestInit) => Promise<Response>) | undefined;
+    if (!base) throw new Error("expected base mockFetch implementation");
     mockFetch.mockImplementation((url: string, init?: RequestInit) => {
       if (String(url) === "/api/hosts") return new Promise(() => {});
-      return base!(url, init);
+      return base(url, init);
     });
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
     const rootRoute = createRootRoute({ component: () => <Outlet /> });
@@ -327,7 +334,7 @@ describe("guard-B1 files gate — a remote selection issues ZERO /api/files/* re
     // fetch COUNT is what the control asserts).
     const wireMission = (selected: string) => {
       wireFilesGateFetch(selected);
-      const base = mockFetch.getMockImplementation()!;
+      const base = must(mockFetch.getMockImplementation(), "mockFetch implementation");
       mockFetch.mockImplementation((url: string, init?: RequestInit) => {
         const u = String(url);
         if (u.startsWith("/api/steering")) {
@@ -438,7 +445,7 @@ describe("guard-B1 files gate round 2 — mission landing + portfolio glance (re
     };
     const wire = (selected: string) => {
       wireMissionFetch(selected);
-      const base = mockFetch.getMockImplementation()!;
+      const base = must(mockFetch.getMockImplementation(), "mockFetch implementation");
       mockFetch.mockImplementation((url: string, init?: RequestInit) => {
         if (String(url).startsWith("/api/slices")) return Promise.resolve({ ok: true, json: () => Promise.resolve({ slices: [SLICE_ROW] }) });
         return Promise.resolve(base(url, init));
@@ -498,7 +505,8 @@ describe("SubscriptionToggleList HOSTS section (FR-5 — complete, don't rebuild
           String(url) === "/api/config/feed.subscriptions.vps-a.enabled" && (init as RequestInit)?.method === "POST",
       );
       expect(post).toBeTruthy();
-      expect(JSON.parse((post![1] as RequestInit).body as string)).toEqual({ value: "false" });
+      if (!post) throw new Error("expected POST call");
+      expect(JSON.parse((post[1] as RequestInit).body as string)).toEqual({ value: "false" });
     });
   });
 });

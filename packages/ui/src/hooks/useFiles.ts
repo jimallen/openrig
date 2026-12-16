@@ -76,7 +76,10 @@ async function fetchList(root: string, path: string): Promise<FilesListResponse>
 export function useFilesList(root: string | null, path: string | null): UseQueryResult<FilesListResponse, Error> {
   return useQuery({
     queryKey: ["files", "list", root, path],
-    queryFn: () => fetchList(root!, path ?? ""),
+    queryFn: () => {
+      if (!root) throw new Error("useFilesList requires root");
+      return fetchList(root, path ?? "");
+    },
     enabled: !!root,
     staleTime: 15_000,
     // V0.3.1 slice 17 walk-item 8 (Explorer auto-show): refetch on
@@ -146,7 +149,10 @@ async function fetchRead(root: string, path: string): Promise<FilesReadResponse>
 export function useFilesRead(root: string | null, path: string | null): UseQueryResult<FilesReadResponse, Error> {
   return useQuery({
     queryKey: ["files", "read", root, path],
-    queryFn: () => fetchRead(root!, path!),
+    queryFn: () => {
+      if (!root || !path) throw new Error("useFilesRead requires root and path");
+      return fetchRead(root, path);
+    },
     enabled: !!root && !!path,
     staleTime: 0, // always re-read for edit-mode mtime/contentHash freshness
   });
