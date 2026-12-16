@@ -272,7 +272,7 @@ export function launchCommand(depsOverride?: StatusDeps): Command {
           }
           body.plan = true;
         }
-        const res = await postLaunch<LaunchResponse>(client, `/api/rigs/${encodeURIComponent(rigId)}/nodes/launch-subset`, body, Boolean(opts.plan));
+        const res = await postLaunch<LaunchResponse | null | undefined>(client, `/api/rigs/${encodeURIComponent(rigId)}/nodes/launch-subset`, body, Boolean(opts.plan));
         if (reportGuidedRedirect(res, Boolean(opts.json))) return;
         if (opts.json && printJsonRefusal(res.data)) return;
         if (!opts.json && !isDaemonResponseError(res) && refusalHintLine(res.data) !== null) {
@@ -286,10 +286,11 @@ export function launchCommand(depsOverride?: StatusDeps): Command {
           console.error(notAPlanMessage());
           process.exitCode = 1;
         }
+        const data = res.data;
         const singleNodePlanModeMismatch = Boolean(
           isSingleNodePlan &&
-          res.data?.planOnly &&
-          res.data?.nonTargetEffects?.mode !== "unchanged"
+          data?.planOnly &&
+          data.nonTargetEffects?.mode !== "unchanged"
         );
         if (singleNodePlanModeMismatch) {
           console.error(SINGLE_SEAT_PLAN_MODE_ERROR);
@@ -307,47 +308,47 @@ export function launchCommand(depsOverride?: StatusDeps): Command {
           console.error(JSON.stringify(res.data, null, 2));
           return;
         }
-        if (opts.plan && res.data.planOnly) {
+        if (opts.plan && data?.planOnly) {
           console.log("Plan only; no changes made.");
-          printSnapshotSelection(res.data.snapshotSelection);
-          console.log(`Non-target effect: ${res.data.nonTargetEffects?.mode ?? "unavailable"}`);
-          for (const node of res.data.nonTargetEffects?.affected ?? []) {
+          printSnapshotSelection(data.snapshotSelection);
+          console.log(`Non-target effect: ${data.nonTargetEffects?.mode ?? "unavailable"}`);
+          for (const node of data.nonTargetEffects?.affected ?? []) {
             const affected = node as { logicalId?: string; reason?: string };
             console.log(`  ${affected.logicalId ?? "unknown"}: ${affected.reason ?? "unspecified"}`);
           }
           return;
         }
         // Hard failure (no per-seat result to render — e.g. rig_not_found): error + exit.
-        if (!res.data.launched && !res.data.held && !res.data.alreadyRunning) {
-          console.error(res.data.error ?? res.data.message ?? `Launch failed (HTTP ${String(res.status)})`);
-          printRefusalHint(res.data);
+        if (!data || (!data.launched && !data.held && !data.alreadyRunning)) {
+          console.error(data?.error ?? data?.message ?? `Launch failed (HTTP ${String(res.status)})`);
+          printRefusalHint(data);
           process.exitCode = 1;
           return;
         }
         // OPR.0.4.3.20 FR-7 — only actually-running restore outcomes are "Launched".
         // A seat that landed awaiting-decision / attention_required / failed is NOT
         // launched (no session running) — print it honestly + exit non-zero.
-        const launchedAll = res.data.launched ?? [];
-        printSnapshotSelection(res.data.snapshotSelection);
+        const launchedAll = data.launched ?? [];
+        printSnapshotSelection(data.snapshotSelection);
         const running = launchedAll.filter((n) => launchStatusIsRunning(n.status));
         const needsDecision = launchedAll.filter((n) => !launchStatusIsRunning(n.status));
-        const heldIds = (res.data.held ?? []).map((n) => `${n.logicalId} (${n.reason})`).join(", ");
+        const heldIds = (data.held ?? []).map((n) => `${n.logicalId} (${n.reason})`).join(", ");
         if (running.length) console.log(`Launched: ${running.map((n) => n.logicalId).join(", ")}`);
         if (heldIds) console.log(`Held: ${heldIds}`);
-        if (res.data.alreadyRunning?.length) console.log(`Already running: ${res.data.alreadyRunning.map((n) => n.logicalId).join(", ")}`);
+        if (data.alreadyRunning?.length) console.log(`Already running: ${data.alreadyRunning.map((n) => n.logicalId).join(", ")}`);
         // OPR.0.4.3.28 correction — proceed-with-warning: print non-blocking launch warnings (e.g.
         // liveness_probe_unknown) WITHOUT setting a non-zero exit.
-        for (const w of res.data.warnings ?? []) console.warn(`Warning: ${w}`);
+        for (const w of data.warnings ?? []) console.warn(`Warning: ${w}`);
         for (const n of needsDecision) {
           console.error(`  ${n.logicalId}: ${n.status}${n.error ? ` — ${n.error}` : ""}`);
         }
         if (needsDecision.length > 0) process.exitCode = 1;
-        if (res.data.failedTargets?.length) {
-          console.error(`Failed (liveness unknown): ${res.data.failedTargets.map((n) => n.logicalId).join(", ")}`);
+        if (data.failedTargets?.length) {
+          console.error(`Failed (liveness unknown): ${data.failedTargets.map((n) => n.logicalId).join(", ")}`);
           process.exitCode = 1;
         }
-        if ((res.data as Record<string, unknown>)["unmatchedIds"] && ((res.data as Record<string, unknown>)["unmatchedIds"] as string[]).length > 0) {
-          console.error(`Unmatched seats (not found): ${((res.data as Record<string, unknown>)["unmatchedIds"] as string[]).join(", ")}`);
+        if ((data as Record<string, unknown>)["unmatchedIds"] && ((data as Record<string, unknown>)["unmatchedIds"] as string[]).length > 0) {
+          console.error(`Unmatched seats (not found): ${((data as Record<string, unknown>)["unmatchedIds"] as string[]).join(", ")}`);
           process.exitCode = 1;
         }
         return;

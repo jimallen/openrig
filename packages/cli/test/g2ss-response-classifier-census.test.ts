@@ -76,8 +76,7 @@ function scanCommandAdapters(overlay?: { file: string; text: string }): {
     if (!rel.startsWith("packages/cli/src/commands/")) continue;
     commandFiles++;
 
-    let callsDaemonClient = false;
-    let usesSharedClassifier = false;
+    const state = { callsDaemonClient: false, usesSharedClassifier: false };
     const rawRangeHits: CensusViolation[] = [];
 
     const visit = (node: ts.Node): void => {
@@ -85,7 +84,7 @@ function scanCommandAdapters(overlay?: { file: string; text: string }): {
         if (node.moduleSpecifier.text.endsWith("/daemon-refusal.js") && node.importClause?.namedBindings && ts.isNamedImports(node.importClause.namedBindings)) {
           for (const el of node.importClause.namedBindings.elements) {
             const importedName = el.propertyName?.text ?? el.name.text;
-            if (CLASSIFIER_EXPORTS.has(importedName)) usesSharedClassifier = true;
+            if (CLASSIFIER_EXPORTS.has(importedName)) state.usesSharedClassifier = true;
           }
         }
       }
@@ -94,7 +93,7 @@ function scanCommandAdapters(overlay?: { file: string; text: string }): {
         if (/^(get|post|put|delete|getText|postText|postExpectText)$/.test(method)) {
           const recvType = checker.typeToString(checker.getTypeAtLocation(node.expression.expression));
           if (recvType.includes("DaemonClient") || recvType.includes("Pick<DaemonClient")) {
-            callsDaemonClient = true;
+            state.callsDaemonClient = true;
           }
         }
       }
@@ -130,9 +129,9 @@ function scanCommandAdapters(overlay?: { file: string; text: string }): {
     };
 
     visit(sf);
-    if (callsDaemonClient) daemonCallingFiles++;
+    if (state.callsDaemonClient) daemonCallingFiles++;
     violations.push(...rawRangeHits);
-    if (callsDaemonClient && !usesSharedClassifier) {
+    if (state.callsDaemonClient && !state.usesSharedClassifier) {
       violations.push({
         file: rel,
         line: 1,

@@ -1297,17 +1297,17 @@ describe("Send CLI", () => {
 
   // workspaces-45hp: over ssh the remote `rig send` is a single-seat local send there, so --urgent rides in its options, before the `--`.
   it.each([[["dev-impl@my-rig@vm-test"]], [["--host", "vm-test", "dev-impl@my-rig"]]])("45hp: send %j --urgent puts --urgent in the remote argv, before the end of options", async (target) => {
-    let captured: readonly string[] | null = null;
+    const capture: { argv: readonly string[] | null } = { argv: null };
     const deps: SendDeps = {
       ...runningDeps(port),
       hostRegistryLoader: () => ({ ok: true, registry: { hosts: [{ id: "vm-test", transport: "ssh", target: "vm.local" }] } }),
-      crossHostRun: (_host, argv) => { captured = argv; return Promise.resolve({ ok: true, failedStep: "none", stdout: "", stderr: "", remoteExitCode: 0 }); },
+      crossHostRun: (_host, argv) => { capture.argv = argv; return Promise.resolve({ ok: true, failedStep: "none", stdout: "", stderr: "", remoteExitCode: 0 }); },
     };
     const { exitCode } = await captureChannels(async () => {
       await makeCmd(deps).parseAsync(["node", "rig", "send", ...target, "stop now", "--urgent"]);
     });
     expect(exitCode).toBeFalsy();
-    const argv: readonly string[] = captured ?? [];
+    const argv: readonly string[] = capture.argv ?? [];
     expect(argv.indexOf("--urgent")).toBeGreaterThan(-1);
     expect(argv.indexOf("--urgent")).toBeLessThan(argv.indexOf("--"));
     expect(argv.slice(argv.indexOf("--") + 1)).toEqual(["dev-impl@my-rig", "stop now"]);
@@ -1669,7 +1669,7 @@ describe("Send CLI", () => {
         await makeCmd().parseAsync(["node", "rig", "send", "--to", "staged-session,consumed-session", "hello there", "--verify", "--json"]);
       });
       const envelope = JSON.parse(logs.find((l) => l.trim().startsWith("{")) ?? "{}") as Record<string, unknown>;
-      const results = (envelope["results"] as Record<string, unknown>[]) ?? [];
+      const results = (envelope["results"] as Record<string, unknown>[] | undefined) ?? [];
       const stagedRow = results.find((r) => r["sessionName"] === "staged-session");
       expect(stagedRow).toBeDefined();
       if (!stagedRow) throw new Error("expected staged-session row in results");

@@ -70,7 +70,7 @@ describe("setup conversation handoff output", () => {
         expect(process.exitCode).toBe(mode === "failed" ? 1 : undefined);
         if (json) {
           expect(logs).toHaveLength(1);
-          const result = JSON.parse(output) as SetupResult & { nextSteps: string[] };
+          const result = JSON.parse(output) as SetupResult & { nextSteps?: string[] };
           expect(result.ready).toBe(mode === "ready");
           expect(result.profile).toBe("core");
           expect(result.platform).toBe("darwin");

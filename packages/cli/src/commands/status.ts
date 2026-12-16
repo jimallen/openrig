@@ -99,7 +99,7 @@ export function statusCommand(depsOverride?: StatusDeps): Command {
       kernel_state?: string;
       error?: string;
       last_boot_failure?: { state: string; detail: string | null; at: string | null } | null;
-    }>("/api/kernel/status").catch(() => null);
+    } | null>("/api/kernel/status").catch(() => null);
     if (kernelRes && handleStatusGuidedRefusal(kernelRes)) return;
 
     const healthRes = await client.get<unknown>("/healthz").catch(() => null);

@@ -78,7 +78,7 @@ function collectRefSites(doc: Record<string, unknown>): [SpecRefSite, ...SpecRef
   }];
   const pods = Array.isArray(doc["pods"]) ? (doc["pods"] as Record<string, unknown>[]) : [];
   pods.forEach((pod, pi) => {
-    const members = Array.isArray(pod["members"]) ? (pod["members"] as Record<string, unknown>[]) : [];
+    const members = Array.isArray(pod["members"]) ? (pod["members"] as (Record<string, unknown> | null | undefined)[]) : [];
     members.forEach((member, mi) => {
       if (member && typeof member === "object" && Object.prototype.hasOwnProperty.call(member, "permission_policy")) {
         const id = [pod["id"], member["id"]].filter(Boolean).join(".");
@@ -284,7 +284,6 @@ function registerPermissionCommands(cmd: Command): void {
       const declaringDir = path.dirname(loaded.resolved);
       const sites = collectRefSites(loaded.doc);
       const rigRef = sites[0].ref;
-      let anyInvalid = false;
       const report = sites.map(({ site, ref }) => {
         // member > rig precedence on PRESENCE (a present member value overrides, even an invalid one —
         // it must surface as ITS OWN defect, never silently disappear behind the rig ref).
@@ -294,7 +293,6 @@ function registerPermissionCommands(cmd: Command): void {
         }
         const invalid = validatePermissionPolicyRef(effective, `${site}.permission_policy`);
         if (invalid) {
-          anyInvalid = true;
           return { site, ref: ref ?? null, effective, invalid };
         }
         const a = resolvePermissionPolicyAttachment(effective as string, declaringDir, readFileDep);
@@ -312,7 +310,7 @@ function registerPermissionCommands(cmd: Command): void {
         console.log(HONESTY_PIN);
       }
       // An invalid ref is a spec DEFECT (the daemon's own validation refuses it) — never exit 0.
-      if (anyInvalid) process.exitCode = 1;
+      if (report.some((r) => "invalid" in r && Boolean(r.invalid))) process.exitCode = 1;
     });
 
   cmd

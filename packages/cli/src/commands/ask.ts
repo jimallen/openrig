@@ -42,7 +42,7 @@ interface CliKnownTenure {
 
 type WakeResolution =
   | { resolved: true; token: string; runtime: Vendor; sessionId: number }
-  | { resolved: false; reason: string; known: CliKnownTenure[] };
+  | { resolved: false; reason: string; known?: CliKnownTenure[] };
 
 /** Parse a --wake seat target with an optional trailing @<generation>. A seat is
  *  `member@rig` (one @); `member@rig@2` means generation 2. Only a purely-numeric

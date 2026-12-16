@@ -153,10 +153,11 @@ async function runCliAlone(args: string[], inventory?: WorktreeSeatInventory): P
   console.log = (...v: unknown[]) => void stdoutLines.push(v.join(" "));
   console.error = (...v: unknown[]) => void stderrLines.push(v.join(" "));
   process.exitCode = undefined;
+  const readExitCode = () => process.exitCode;
   let exitCode: number;
   try {
     await program.parseAsync(["node", "rig", "worktree", "gc", ...args]);
-    exitCode = Number(process.exitCode ?? 0);
+    exitCode = Number(readExitCode() ?? 0);
   } catch (err) {
     exitCode = Number((err as { exitCode?: number }).exitCode ?? process.exitCode ?? 1);
   } finally {
@@ -313,7 +314,7 @@ describe("workspaces-re00: rig worktree gc --self (live seat sweeps its own merg
     vi.stubEnv("OPENRIG_HOME", home);
     vi.stubEnv("OPENRIG_NO_KERNEL", "1");
     const daemon = await createDaemon({ dbPath: ":memory:" });
-    let server!: ServerType;
+    let server: ServerType | undefined;
     try {
       const rig = daemon.deps.rigRepo.createRig("re00-rig");
       const nodeA = daemon.deps.rigRepo.addNode(rig.id, logicalId("build.a"), { cwd: f.repo });
@@ -375,7 +376,8 @@ describe("workspaces-re00: rig worktree gc --self (live seat sweeps its own merg
       expect(fs.existsSync(treeA)).toBe(false);
       expect(fs.existsSync(treeB)).toBe(true);
     } finally {
-      if (server) await new Promise<void>((resolve, reject) => server.close((err) => (err ? reject(err) : resolve())));
+      const activeServer = server;
+      if (activeServer) await new Promise<void>((resolve, reject) => activeServer.close((err) => (err ? reject(err) : resolve())));
       daemon.contextMonitor.stop();
       daemon.eventLoopMonitor.stop();
       daemon.deps.seatActivityService?.stop();

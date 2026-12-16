@@ -253,6 +253,7 @@ describe("M2 restore-packet CLI command shell + mutual-exclusion", () => {
         c.configureOutput({ writeOut: (s) => stdout.push(s), writeErr: (s) => stderr.push(s) });
       });
       program.addCommand(sub);
+      const readExitCode = () => process.exitCode;
       try {
         program.parse(["node", "rig", ...argv]);
       } catch (err) {
@@ -263,7 +264,8 @@ describe("M2 restore-packet CLI command shell + mutual-exclusion", () => {
         if (err instanceof Error && err.message) {
           stderr.push(err.message);
         }
-        if (process.exitCode === undefined || process.exitCode === 0) {
+        const currentExit = readExitCode();
+        if (currentExit === undefined || currentExit === 0) {
           process.exitCode = 2;
         }
       }
@@ -1797,13 +1799,14 @@ describe("M3 restore-packet read + validate", () => {
     console.log = (...args: unknown[]) => stdout.push(args.join(" "));
     console.error = (...args: unknown[]) => stderr.push(args.join(" "));
     process.exitCode = undefined;
+    const readExitCode = () => process.exitCode;
     try {
       const program = createProgram();
       program.exitOverride();
       try {
         await program.parseAsync(argv);
       } catch (err) {
-        if (err instanceof Error && process.exitCode === undefined) {
+        if (err instanceof Error && readExitCode() === undefined) {
           process.exitCode = 2;
         }
         if (err instanceof Error) stderr.push(err.message);

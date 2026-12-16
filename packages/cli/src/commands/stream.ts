@@ -87,7 +87,7 @@ async function consumeWatch(body: ReadableStream<Uint8Array>, json: boolean): Pr
   };
 
   try {
-    while (true) {
+    for (;;) {
       const { done, value } = await reader.read();
       if (done) break;
       buffer += decoder.decode(value, { stream: true });

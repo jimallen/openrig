@@ -75,7 +75,7 @@ export function dbCommand(deps?: DbCommandDeps): Command {
         client = new DaemonClient((deps?.getUrl ?? getDaemonUrl)(status));
       }
 
-      const res = await client.get<DryRunResponse>("/api/db/prune/dry-run");
+      const res = await client.get<DryRunResponse | null>("/api/db/prune/dry-run");
       if (opts.json && printJsonRefusal(res.data, {}, write, writeErr)) {
         const code = daemonResponseExitCode(res);
         process.exitCode = code === 0 ? 1 : code;

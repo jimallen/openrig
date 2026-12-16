@@ -137,8 +137,8 @@ export function terminalCommand(depsOverride?: TerminalDeps): Command {
           ...(opts.expectedPlan !== undefined ? { expectedPlan: opts.expectedPlan } : {}),
           ...(columns !== undefined && Number.isSafeInteger(columns) && columns > 0 ? { viewportColumns: columns } : {}),
         };
-        const res = await client.post<OpenViewResult>("/api/terminal/open", body, { timeoutMs: TERMINAL_OPEN_TIMEOUT_MS });
-        if (!Array.isArray(res.data?.opened)) {
+        const res = await client.post<OpenViewResult | null>("/api/terminal/open", body, { timeoutMs: TERMINAL_OPEN_TIMEOUT_MS });
+        if (!res.data || !Array.isArray(res.data.opened)) {
           printResult(opts.json ?? false, res.data, res.status);
           return;
         }

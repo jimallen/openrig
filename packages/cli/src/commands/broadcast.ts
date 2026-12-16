@@ -233,7 +233,7 @@ async function runCrossHostBroadcast(
  *  local route does, so per-target honesty prints identically. A partial
  *  fan-out sets a non-zero exit either way. */
 function renderBroadcastResults(data: Record<string, unknown>): void {
-  const results = (data["results"] as { sessionName: string; ok: boolean; error?: string }[]) ?? [];
+  const results = (data["results"] as { sessionName: string; ok: boolean; error?: string }[] | undefined) ?? [];
   for (const r of results) {
     if (r.ok) {
       console.log(`${r.sessionName}: sent`);

@@ -69,8 +69,8 @@ export const defaultWakeRunner: WakeRunner = (cmd, args, opts) =>
       const e = err as (NodeJS.ErrnoException & { killed?: boolean; signal?: string }) | null;
       const timedOut = !!(e && e.killed && e.signal === "SIGTERM");
       resolve({
-        stdout: stdout ?? "",
-        stderr: stderr ?? "",
+        stdout,
+        stderr,
         code: e ? (typeof e.code === "number" ? e.code : null) : 0,
         timedOut,
       });

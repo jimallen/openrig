@@ -286,7 +286,7 @@ refuses and lists them; name the rig instead.`);
         if (isDaemonResponseError(res)) {
           process.exitCode = 2;
         } else {
-          const r = res.data as TeardownResult;
+          const r = res.data as Partial<TeardownResult>;
           if (r.errors && r.errors.length > 0) process.exitCode = 2;
           else if (r.alreadyStopped && !r.deleted) process.exitCode = 1;
         }
@@ -295,7 +295,7 @@ refuses and lists them; name the rig instead.`);
 
       // HTTP error
       if (isDaemonResponseError(res) || refusalHintLine(res.data) !== null) {
-        const errMsg = (res.data as { error: string }).error ?? "unknown error";
+        const errMsg = (res.data as { error?: string }).error ?? "unknown error";
         console.error(`Down failed: ${errMsg} (HTTP ${String(res.status)}). Check rig ID with ${setOff("rig ps")}.`);
         printRefusalHint(res.data);
         process.exitCode = 2;

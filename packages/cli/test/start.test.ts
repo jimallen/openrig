@@ -122,7 +122,7 @@ describe("rig start (OPR.0.3.4.1)", () => {
           upBodies.push({ ...body, _rigIdRoute: rigUpMatch[1] });
           const handler = routes["/api/rigs/:id/up"] ?? routes["/api/up"];
           const data = handler ? handler(req, { ...body, _rigId: rigUpMatch[1] }) : {};
-          const httpStatus = (data as Record<string, unknown>)?.["_httpStatus"] as number | undefined;
+          const httpStatus = (data as Record<string, unknown> | null | undefined)?.["_httpStatus"] as number | undefined;
           res.writeHead(httpStatus ?? 200, { "Content-Type": "application/json" });
           const cleanData = { ...(data as Record<string, unknown>) };
           delete cleanData["_httpStatus"];
@@ -607,7 +607,7 @@ describe("rig start (OPR.0.3.4.1)", () => {
     const client = new DaemonClient(`http://127.0.0.1:${String(port)}`);
     const original = client.post.bind(client);
     client.post = async (path, body, opts) => {
-      if (/^\/api\/rigs\/[^/]+\/up$/.test(path) && (body as Record<string, unknown>)?.["plan"] !== true) {
+      if (/^\/api\/rigs\/[^/]+\/up$/.test(path) && (body as Record<string, unknown> | undefined)?.["plan"] !== true) {
         const error = new DaemonConnectionError("connection refused (ECONNREFUSED)", "ECONNREFUSED");
         error.provablyNotSent = true;
         throw error;
@@ -629,7 +629,7 @@ describe("rig start (OPR.0.3.4.1)", () => {
     const client = new DaemonClient(`http://127.0.0.1:${String(port)}`);
     const original = client.post.bind(client);
     client.post = async (path, body, opts) => {
-      if (/^\/api\/rigs\/[^/]+\/up$/.test(path) && (body as Record<string, unknown>)?.["plan"] !== true) {
+      if (/^\/api\/rigs\/[^/]+\/up$/.test(path) && (body as Record<string, unknown> | undefined)?.["plan"] !== true) {
         const error = new DaemonConnectionError("connection reset (ECONNRESET)", "ECONNRESET");
         error.writeOutcome = "unknown";
         throw error;
