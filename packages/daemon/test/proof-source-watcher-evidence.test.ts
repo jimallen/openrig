@@ -16,6 +16,7 @@ import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { eventsSchema } from "../src/db/migrations/003_events.js";
 import { MAX_LOAD_SCALE, waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
+import { inotifyWatchHeadroom, unlessWatching } from "./helpers/inotify-headroom.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const open: ProofSourceWatch[] = [];
@@ -71,12 +72,14 @@ describe.skipIf(process.platform !== "linux" || process.getuid?.() === 0)("o9o.3
     const h = host();
     const slice = path.join(h.missions, "trial", "slices", "01-alpha");
     const w = watch(h.missions);
-    expect(w.observation().state).toBe("watching");
+    const first = w.observation();
+    expect(first.state, unlessWatching(first)).toBe("watching");
     fs.rmSync(slice, { recursive: true, force: true });
     await new Promise((r) => setTimeout(r, 300));
     fs.mkdirSync(path.join(slice, "proof"), { recursive: true });
     await new Promise((r) => setTimeout(r, 300));
-    expect(nodeSourceTreeWatcher().unwatched(path.dirname(h.missions), true), "every directory holds a live watch").toEqual([]);
+    const gaps = nodeSourceTreeWatcher().unwatched(path.dirname(h.missions), true);
+    expect(gaps, `every directory holds a live watch${gaps?.length === 0 ? "" : `; ${inotifyWatchHeadroom()}`}`).toEqual([]);
     await expect.poll(() => w.observation().state, { timeout: 5000 }).toBe("watching");
   });
 
@@ -88,7 +91,7 @@ describe.skipIf(process.platform !== "linux" || process.getuid?.() === 0)("o9o.3
     const armed = waitBound(2_000);
     let gaps = adapter.unwatched(tree, true) ?? [];
     while (gaps.length > 0) {
-      if (armed.expired()) throw waitTimedOut("the watcher left paths unarmed", armed, JSON.stringify(gaps));
+      if (armed.expired()) throw waitTimedOut("the watcher left paths unarmed", armed, `${JSON.stringify(gaps)}; ${inotifyWatchHeadroom()}`);
       await new Promise((r) => setTimeout(r, 20));
       gaps = adapter.unwatched(tree, true) ?? [];
     }
@@ -97,7 +100,7 @@ describe.skipIf(process.platform !== "linux" || process.getuid?.() === 0)("o9o.3
   const seen = async (events: string[], mark: number): Promise<boolean> => {
     const reported = waitBound(1_000);
     while (events.length <= mark) {
-      if (reported.expired()) throw waitTimedOut("the watcher never reported the edit", reported, `${String(events.length)} events, mark ${String(mark)}`);
+      if (reported.expired()) throw waitTimedOut("the watcher never reported the edit", reported, `${String(events.length)} events, mark ${String(mark)}; ${inotifyWatchHeadroom()}`);
       await new Promise((r) => setTimeout(r, 10));
     }
     return events.length > mark;
@@ -188,16 +191,18 @@ describe.skipIf(process.platform !== "linux" || process.getuid?.() === 0)("o9o.3
     const w = watchProofSources(h.missions, () => {}, new EventBus(new SqliteRigEventLog(db)), { watcher: nodeSourceTreeWatcher("darwin") });
     open.push(w);
     const obs = w.observation();
-    expect(obs).toMatchObject({ state: "watching", verified: false });
+    expect(obs, unlessWatching(obs)).toMatchObject({ state: "watching", verified: false });
     expect(obs.cause).toMatch(/^no kernel evidence of the watch/);
-    expect(watch(h.missions).observation()).toMatchObject({ state: "watching", verified: true });
+    const verified = watch(h.missions).observation();
+    expect(verified, unlessWatching(verified)).toMatchObject({ state: "watching", verified: true });
     expect(watch(h.missions).observation()).not.toHaveProperty("cause");
   });
 
   it("positive control: a dangling symlink is gone, not unreadable, and the claim stays watching", () => {
     const h = host();
     fs.symlinkSync(path.join(h.root, "outside", "nothing-here.md"), path.join(h.workspace, "dangling.md"));
-    expect(watch(h.missions).observation().state).toBe("watching");
+    const dangling = watch(h.missions).observation();
+    expect(dangling.state, unlessWatching(dangling)).toBe("watching");
   });
 
   it("a /proc that cannot be read gives unavailable with its cause, and arming does not throw", () => {

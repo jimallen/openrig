@@ -6,6 +6,7 @@ import os from "node:os";
 import { expect, it } from "vitest";
 import { watchProofSources } from "../src/domain/proof/source-watch.js";
 import { nodeSourceTreeWatcher } from "../src/adapters/proof-source-watcher.js";
+import { unlessWatching, watchFailureContext } from "./helpers/inotify-headroom.js";
 import { readNodeSliceReadiness as readSliceReadiness, recordNodeJudgment as recordJudgment } from "../src/adapters/node-proof-fs.js";
 import type { EventBus } from "../src/domain/event-bus.js";
 
@@ -33,7 +34,7 @@ it("watches the owning project policy above a nested missions root", async () =>
   }), { watcher: nodeSourceTreeWatcher() });
   try {
     await new Promise(resolve => setTimeout(resolve, 250));
-    expect(events).toHaveLength(0);
+    expect(events, events.length === 0 ? undefined : watchFailureContext(watch.observation())).toHaveLength(0);
     const before = watch.observation().revision;
     fs.writeFileSync(projectFile, project.replace("judge@trial", "other-judge@trial"));
     expect(readSliceReadiness(slice).state).toBe("unknown");
@@ -51,6 +52,6 @@ it("retains the existing watch boundary for roots without project.yaml", () => {
   const missions = path.join(root, "missions");
   fs.mkdirSync(missions);
   const watch = watchProofSources(missions, () => {}, stubOf<EventBus>({ emit: () => stubOf<PersistedEvent>({}) }), { watcher: nodeSourceTreeWatcher() });
-  try { expect(watch.observation().state).toBe("watching"); }
+  try { const observed = watch.observation(); expect(observed.state, unlessWatching(observed)).toBe("watching"); }
   finally { watch.close(); fs.rmSync(root, { recursive: true, force: true }); }
 });
