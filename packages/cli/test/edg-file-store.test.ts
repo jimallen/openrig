@@ -64,7 +64,7 @@ describe("graph file store", () => {
     const { root, id } = fixture();
     const outside = mkdtempSync(join(tmpdir(), "edg-outside-")); roots.push(outside);
     symlinkSync(outside, join(root, "graphs"));
-    expect(() => new EdgFileStore(root).write(id, "run", "secret")).toThrow();
+    expect(() => { new EdgFileStore(root).write(id, "run", "secret"); }).toThrow();
     expect(existsSync(join(outside, id))).toBe(false);
   });
   it("refuses a symlinked lock database", () => {
@@ -109,7 +109,7 @@ describe("graph file store", () => {
     const outside = mkdtempSync(join(tmpdir(), "edg-outside-")); roots.push(outside);
     mkdirSync(join(root, "graphs"), { mode: 0o700 });
     symlinkSync(outside, join(root, "graphs", id));
-    expect(() => new EdgFileStore(root).write(id, "run", "secret")).toThrow();
+    expect(() => { new EdgFileStore(root).write(id, "run", "secret"); }).toThrow();
     expect(existsSync(join(outside, "run.json"))).toBe(false);
   });
   it("reads a whole replacement", () => {
@@ -122,7 +122,7 @@ describe("graph file store", () => {
     const store = new EdgFileStore(root);
     store.write(id, "run", "good");
     const failing = new EdgFileStore(root, () => { throw new Error("injected replacement failure"); });
-    expect(() => failing.write(id, "run", "torn")).toThrow("injected replacement failure");
+    expect(() => { failing.write(id, "run", "torn"); }).toThrow("injected replacement failure");
     expect(store.read(id, "run")).toBe("good");
   });
 
@@ -136,9 +136,9 @@ describe("graph file store", () => {
     const timer = setTimeout(() => child.kill("SIGKILL"), 12000);
     try {
       const ready = await new Promise<string>((resolve, reject) => {
-        child.stdout.once("data", (chunk: Buffer) => resolve(chunk.toString("utf8")));
+        child.stdout.once("data", (chunk: Buffer) => { resolve(chunk.toString("utf8")); });
         child.once("error", reject);
-        child.once("exit", () => reject(new Error("lock holder exited before becoming ready")));
+        child.once("exit", () => { reject(new Error("lock holder exited before becoming ready")); });
       });
       expect(ready).toContain("locked");
       const contender = new EdgFileStore(root);

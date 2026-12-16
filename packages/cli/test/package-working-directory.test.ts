@@ -53,11 +53,11 @@ exports:
     const installRepo = new InstallRepository(db);
     const fsOps = {
       readFile: (path: string) => readFileSync(path, "utf8"),
-      writeFile: (path: string, content: string) => writeFileSync(path, content),
+      writeFile: (path: string, content: string) => { writeFileSync(path, content); },
       exists: (path: string) => { try { readFileSync(path); return true; } catch { return false; } },
       mkdirp: (path: string) => { mkdirSync(path, { recursive: true }); },
-      copyFile: (from: string, to: string) => writeFileSync(to, readFileSync(from)),
-      deleteFile: (path: string) => rmSync(path),
+      copyFile: (from: string, to: string) => { writeFileSync(to, readFileSync(from)); },
+      deleteFile: (path: string) => { rmSync(path); },
     };
     const installEngine = new InstallEngine(installRepo, fsOps);
     const installVerifier = new InstallVerifier(installRepo, packageRepo, fsOps);
@@ -79,7 +79,7 @@ exports:
   });
 
   afterAll(async () => {
-    await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+    await new Promise<void>((resolve, reject) => server.close(error => { if (error) reject(error); else resolve(); }));
     db.close();
     rmSync(owned, { recursive: true, force: true });
   });

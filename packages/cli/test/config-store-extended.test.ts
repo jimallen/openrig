@@ -175,7 +175,7 @@ describe("ConfigStore — extended namespaces (User Settings v0)", () => {
     process.env["OPENRIG_RUNTIME_READINESS_TIMEOUT_SECONDS"] = "60";
     expect(store.resolveWithSource("runtime.readiness_timeout_seconds")).toMatchObject({ value: 60, source: "env" });
     for (const value of ["0", "601", "2.5", "45junk"]) {
-      expect(() => store.set("runtime.readiness_timeout_seconds", value)).toThrow(/integer in \[1, 600\]/);
+      expect(() => { store.set("runtime.readiness_timeout_seconds", value); }).toThrow(/integer in \[1, 600\]/);
     }
   });
 
@@ -184,7 +184,7 @@ describe("ConfigStore — extended namespaces (User Settings v0)", () => {
     expect(store.resolveWithSource("simulators.claim_dirs")).toMatchObject({ value: "", source: "default" });
     store.set("simulators.claim_dirs", "/p/.ui-run.lock.sim,/p/.ui-run.lock.queue");
     expect(store.resolve().simulators.claimDirs).toBe("/p/.ui-run.lock.sim,/p/.ui-run.lock.queue");
-    expect(() => store.set("simulators.claim_dirs", "/ok,not/absolute")).toThrow(/absolute directory path/);
+    expect(() => { store.set("simulators.claim_dirs", "/ok,not/absolute"); }).toThrow(/absolute directory path/);
     expect(store.resolve().simulators.claimDirs).toBe("/p/.ui-run.lock.sim,/p/.ui-run.lock.queue");
   });
 
@@ -235,9 +235,9 @@ describe("ConfigStore — extended namespaces (User Settings v0)", () => {
     expect(store.resolve().simulators.sizeCapGb).toBe(0);
     store.set("simulators.size_cap_gb", "35");
     expect(store.resolve().simulators.sizeCapGb).toBe(35);
-    expect(() => store.set("simulators.size_cap_gb", "ten")).toThrow(/simulators\.size_cap_gb.*expected a number/);
+    expect(() => { store.set("simulators.size_cap_gb", "ten"); }).toThrow(/simulators\.size_cap_gb.*expected a number/);
     for (const value of ["-1", "-20", "2.5", "5gb"]) {
-      expect(() => store.set("simulators.size_cap_gb", value), value).toThrow(/simulators\.size_cap_gb.*integer >= 0/);
+      expect(() => { store.set("simulators.size_cap_gb", value); }, value).toThrow(/simulators\.size_cap_gb.*integer >= 0/);
     }
     expect(store.resolve().simulators.sizeCapGb).toBe(35); // a refused value changes nothing
   });
@@ -260,14 +260,14 @@ describe("ConfigStore — extended namespaces (User Settings v0)", () => {
     store.set("health.context_pressure.warning_percent", "99");
     expect(store.resolve().health.contextPressure).toEqual({ warningPercent: 99, criticalPercent: 100 });
     expect(store.resolveWithSource("health.context_pressure.warning_percent").source).toBe("file");
-    expect(() => store.set("health.context_pressure.critical_percent", "97")).toThrow(/warning.*critical/i);
+    expect(() => { store.set("health.context_pressure.critical_percent", "97"); }).toThrow(/warning.*critical/i);
 
     for (const raw of ["0", "101", "95.5", "95junk"]) {
-      expect(() => store.set("health.context_pressure.warning_percent", raw)).toThrow(/integer/i);
+      expect(() => { store.set("health.context_pressure.warning_percent", raw); }).toThrow(/integer/i);
     }
 
     const persistedBeforeReset = readFileSync(configPath, "utf-8");
-    expect(() => store.reset("health.context_pressure.critical_percent")).toThrow(/warning.*critical/i);
+    expect(() => { store.reset("health.context_pressure.critical_percent"); }).toThrow(/warning.*critical/i);
     expect(readFileSync(configPath, "utf-8")).toBe(persistedBeforeReset);
     expect(JSON.parse(persistedBeforeReset)).toMatchObject({
       health: { contextPressure: { warningPercent: 99, criticalPercent: 100 } },
@@ -329,10 +329,10 @@ describe("ConfigStore — extended namespaces (User Settings v0)", () => {
     const store = new ConfigStore(configPath);
     // numeric-looking input reaches the key's own constraint; anything else is refused earlier, as a non-number
     for (const raw of ["3junk", "20.5", "-5"]) {
-      expect(() => store.set("idle_alert.minutes", raw), `must reject "${raw}"`).toThrow(/integer >= 0/i);
+      expect(() => { store.set("idle_alert.minutes", raw); }, `must reject "${raw}"`).toThrow(/integer >= 0/i);
     }
     for (const raw of ["", "twenty"]) {
-      expect(() => store.set("idle_alert.minutes", raw), `must reject "${raw}"`).toThrow(/Invalid value for idle_alert\.minutes/);
+      expect(() => { store.set("idle_alert.minutes", raw); }, `must reject "${raw}"`).toThrow(/Invalid value for idle_alert\.minutes/);
     }
     store.set("idle_alert.minutes", "0");
     expect(store.resolveWithSource("idle_alert.minutes")).toMatchObject({ value: 0, source: "file" });
@@ -352,7 +352,7 @@ describe("ConfigStore — extended namespaces (User Settings v0)", () => {
     expect(store.resolveWithSource("seat_tasks.command")).toMatchObject({ value: "", source: "default", defaultValue: "" });
     store.set("seat_tasks.command", '["/opt/seat-tasks"]');
     expect(store.resolve().seatTasks.command).toBe('["/opt/seat-tasks"]');
-    expect(() => store.set("seat_tasks.command", "/opt/seat-tasks --json")).toThrow(/Invalid value for seat_tasks\.command/);
+    expect(() => { store.set("seat_tasks.command", "/opt/seat-tasks --json"); }).toThrow(/Invalid value for seat_tasks\.command/);
     expect(store.resolve().seatTasks.command).toBe('["/opt/seat-tasks"]');
   });
 
@@ -363,10 +363,10 @@ describe("ConfigStore — extended namespaces (User Settings v0)", () => {
     const argv = '["/opt/bin/bash-guard","--rules=kill-narrow,rm-shared"]';
     store.set("runtime.agy.pre_tool_use_guard", argv);
     expect(store.resolve().runtime.agy.preToolUseGuard).toBe(argv);
-    expect(() => store.set("runtime.agy.pre_tool_use_guard", "/opt/bin/bash-guard --rules=kill-narrow")).toThrow(
+    expect(() => { store.set("runtime.agy.pre_tool_use_guard", "/opt/bin/bash-guard --rules=kill-narrow"); }).toThrow(
       /Invalid value for runtime\.agy\.pre_tool_use_guard/,
     );
-    expect(() => store.set("runtime.agy.pre_tool_use_guard", '["bash-guard"]')).toThrow(/absolute path/);
+    expect(() => { store.set("runtime.agy.pre_tool_use_guard", '["bash-guard"]'); }).toThrow(/absolute path/);
     expect(store.resolve().runtime.agy.preToolUseGuard).toBe(argv);
   });
 
@@ -376,7 +376,7 @@ describe("ConfigStore — extended namespaces (User Settings v0)", () => {
     expect(store.resolveWithSource("seat_tasks.prompt_minutes")).toMatchObject({ value: 0, source: "default", defaultValue: 0 });
     store.set("seat_tasks.prompt_minutes", "30");
     expect(store.resolve().seatTasks.promptMinutes).toBe(30);
-    expect(() => store.set("seat_tasks.prompt_minutes", "-1")).toThrow(/seat_tasks\.prompt_minutes/);
+    expect(() => { store.set("seat_tasks.prompt_minutes", "-1"); }).toThrow(/seat_tasks\.prompt_minutes/);
     expect(store.resolve().seatTasks.promptMinutes).toBe(30);
   });
 
@@ -388,7 +388,7 @@ describe("ConfigStore — extended namespaces (User Settings v0)", () => {
       "queue.stuck_sweep_unclaimed_age_minutes",
     ]) {
       for (const raw of ["3junk", "60.5"]) {
-        expect(() => store.set(key, raw), `${key} must reject ${raw}`)
+        expect(() => { store.set(key, raw); }, `${key} must reject ${raw}`)
           .toThrow(/positive integer/i);
       }
     }
@@ -396,8 +396,8 @@ describe("ConfigStore — extended namespaces (User Settings v0)", () => {
 
   it("W2c idle-gate-qitem cadence resolves env over file", () => {
     const store = new ConfigStore(configPath);
-    expect(() => store.set("policies.idle_gate_qitem.scan_interval_seconds", "120")).not.toThrow();
-    expect(() => store.set("policies.idle_gate_qitem.active_wake_interval_seconds", "1800")).not.toThrow();
+    expect(() => { store.set("policies.idle_gate_qitem.scan_interval_seconds", "120"); }).not.toThrow();
+    expect(() => { store.set("policies.idle_gate_qitem.active_wake_interval_seconds", "1800"); }).not.toThrow();
     expect(store.resolveWithSource("policies.idle_gate_qitem.scan_interval_seconds"))
       .toMatchObject({ value: 120, source: "file" });
     expect(store.resolveWithSource("policies.idle_gate_qitem.active_wake_interval_seconds"))
@@ -418,7 +418,7 @@ describe("ConfigStore — extended namespaces (User Settings v0)", () => {
       "policies.idle_gate_qitem.active_wake_interval_seconds",
     ]) {
       for (const raw of ["0", "-1", "1.5", "60abc"]) {
-        expect(() => store.set(key, raw), `${key} must reject ${raw}`)
+        expect(() => { store.set(key, raw); }, `${key} must reject ${raw}`)
           .toThrow(/positive integer/i);
       }
     }
@@ -446,20 +446,20 @@ describe("ConfigStore — extended namespaces (User Settings v0)", () => {
 
   it("rejects malformed snapshots.periodic.interval_seconds (60abc, 60.5)", () => {
     const store = new ConfigStore(configPath);
-    expect(() => store.set("snapshots.periodic.interval_seconds", "60abc")).toThrow(/expected an integer/);
-    expect(() => store.set("snapshots.periodic.interval_seconds", "60.5")).toThrow(/expected an integer/);
+    expect(() => { store.set("snapshots.periodic.interval_seconds", "60abc"); }).toThrow(/expected an integer/);
+    expect(() => { store.set("snapshots.periodic.interval_seconds", "60.5"); }).toThrow(/expected an integer/);
   });
 
   it("rejects malformed snapshots.periodic.retention_keep (1abc, 1.5)", () => {
     const store = new ConfigStore(configPath);
-    expect(() => store.set("snapshots.periodic.retention_keep", "1abc")).toThrow(/expected an integer/);
-    expect(() => store.set("snapshots.periodic.retention_keep", "1.5")).toThrow(/expected an integer/);
+    expect(() => { store.set("snapshots.periodic.retention_keep", "1abc"); }).toThrow(/expected an integer/);
+    expect(() => { store.set("snapshots.periodic.retention_keep", "1.5"); }).toThrow(/expected an integer/);
   });
 
   it("rejects out-of-range snapshots.periodic.interval_seconds=30 and retention_keep=0", () => {
     const store = new ConfigStore(configPath);
-    expect(() => store.set("snapshots.periodic.interval_seconds", "30")).toThrow(/must be >= 60/);
-    expect(() => store.set("snapshots.periodic.retention_keep", "0")).toThrow(/must be >= 1/);
+    expect(() => { store.set("snapshots.periodic.interval_seconds", "30"); }).toThrow(/must be >= 60/);
+    expect(() => { store.set("snapshots.periodic.retention_keep", "0"); }).toThrow(/must be >= 1/);
   });
 
   it("workspace.operator_seat_name roundtrip — default is unset for registry discovery; set → resolve reflects override", () => {
@@ -661,8 +661,8 @@ describe("ConfigStore — extended namespaces (User Settings v0)", () => {
 
   it("set rejects unknown keys with hint listing valid keys", () => {
     const store = new ConfigStore(configPath);
-    expect(() => store.set("workspace.bogus", "x")).toThrow(/Unknown config key/);
-    expect(() => store.set("workspace.bogus", "x")).toThrow(/workspace\.root/);
+    expect(() => { store.set("workspace.bogus", "x"); }).toThrow(/Unknown config key/);
+    expect(() => { store.set("workspace.bogus", "x"); }).toThrow(/workspace\.root/);
   });
 
   it("get rejects unknown keys", () => {
@@ -738,7 +738,7 @@ describe("ConfigStore — extended namespaces (User Settings v0)", () => {
 
   it("ui.preview.* keys reject non-numeric values", () => {
     const store = new ConfigStore(configPath);
-    expect(() => store.set("ui.preview.refresh_interval_seconds", "soon")).toThrow(/expected a number/);
+    expect(() => { store.set("ui.preview.refresh_interval_seconds", "soon"); }).toThrow(/expected a number/);
   });
 
   // Constraint gap (Slice 27 residue): daemon.port had no KEY_CONSTRAINTS
@@ -750,7 +750,7 @@ describe("ConfigStore — extended namespaces (User Settings v0)", () => {
   it("daemon.port refuses ports that cannot be bound; 0 and 65535 stay legal", () => {
     const store = new ConfigStore(configPath);
     for (const raw of ["-1", "65536", "99999"]) {
-      expect(() => store.set("daemon.port", raw), `daemon.port must reject ${raw}`)
+      expect(() => { store.set("daemon.port", raw); }, `daemon.port must reject ${raw}`)
         .toThrow(/integer in \[0, 65535\]/);
     }
     store.set("daemon.port", "0");
@@ -950,7 +950,7 @@ describe("ConfigStore — extended namespaces (User Settings v0)", () => {
     for (const value of accept) {
       it(`accepts ${JSON.stringify(value)}`, () => {
         const store = new ConfigStore(configPath);
-        expect(() => store.set("policies.claude_compaction.threshold_percent", value)).not.toThrow();
+        expect(() => { store.set("policies.claude_compaction.threshold_percent", value); }).not.toThrow();
         expect(store.get("policies.claude_compaction.threshold_percent")).toBe(Number(value));
       });
     }
@@ -958,7 +958,7 @@ describe("ConfigStore — extended namespaces (User Settings v0)", () => {
     for (const { raw, reason } of reject) {
       it(`rejects ${JSON.stringify(raw)}`, () => {
         const store = new ConfigStore(configPath);
-        expect(() => store.set("policies.claude_compaction.threshold_percent", raw)).toThrow(reason);
+        expect(() => { store.set("policies.claude_compaction.threshold_percent", raw); }).toThrow(reason);
       });
     }
   });

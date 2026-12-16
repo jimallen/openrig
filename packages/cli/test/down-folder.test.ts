@@ -36,19 +36,19 @@ beforeAll(async () => {
     const queryIdx = rawUrl.indexOf("?");
     const url = queryIdx === -1 ? rawUrl : rawUrl.slice(0, queryIdx);
     const reply = (status: number, data: unknown) => { res.writeHead(status, { "Content-Type": "application/json" }); res.end(JSON.stringify(data)); };
-    if (url === "/api/rigs/summary") return reply(200, rigs.map(({ id, name, archivedAt }) => ({ id, name, archivedAt: archivedAt ?? null })));
+    if (url === "/api/rigs/summary") { reply(200, rigs.map(({ id, name, archivedAt }) => ({ id, name, archivedAt: archivedAt ?? null }))); return; }
     const nodes = /^\/api\/rigs\/([^/]+)\/nodes$/.exec(url);
     const nodeRigId = nodes?.[1];
     if (nodeRigId !== undefined) {
       const rig = rigs.find((r) => r.id === decodeURIComponent(nodeRigId));
-      if (!rig || rig.seats === "unreadable") return reply(500, { error: "unreadable" });
+      if (!rig || rig.seats === "unreadable") { reply(500, { error: "unreadable" }); return; }
       if (rig.seats === "dropped") { req.socket.destroy(); return; } // the connection drops: the client's read throws
-      return reply(200, rig.seats.map((cwd, i) => ({ logicalId: `seat${String(i)}`, nodeKind: "agent", sessionStatus: "running", cwd })));
+      reply(200, rig.seats.map((cwd, i) => ({ logicalId: `seat${String(i)}`, nodeKind: "agent", sessionStatus: "running", cwd }))); return;
     }
     if (url === "/api/down" && req.method === "POST") {
       const parsed = JSON.parse(body) as Record<string, unknown>;
       downBodies.push(parsed);
-      return reply(200, { rigId: "x", sessionsKilled: 1, snapshotId: null, deleted: false, deleteBlocked: false, alreadyStopped: false, errors: [] });
+      reply(200, { rigId: "x", sessionsKilled: 1, snapshotId: null, deleted: false, deleteBlocked: false, alreadyStopped: false, errors: [] }); return;
     }
     reply(404, { error: "not found" });
   })(); });
@@ -59,7 +59,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await new Promise<void>((resolve) => server.close(() => resolve()));
+  await new Promise<void>((resolve) => server.close(() => { resolve(); }));
   fs.rmSync(root, { recursive: true, force: true });
 });
 

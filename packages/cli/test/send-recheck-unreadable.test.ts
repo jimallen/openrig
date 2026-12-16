@@ -40,36 +40,36 @@ describe("b36y: an unreadable post-submit recheck is unconfirmed, never submitte
           const seen = captures[session] = (captures[session] ?? 0) + 1;
           if (seen === 1 && session.startsWith("guided-initial-")) {
             const status = session.endsWith("403") ? 403 : 200;
-            return reply(status, { ok: true, sessionName: session, content: session.includes("clear") ? CLEARED_PANE : STAGED_PANE, error: "denied", what_to_do: GUIDED200_WHAT_TO_DO });
+            reply(status, { ok: true, sessionName: session, content: session.includes("clear") ? CLEARED_PANE : STAGED_PANE, error: "denied", what_to_do: GUIDED200_WHAT_TO_DO }); return;
           }
-          if (seen === 1 && session === "unguided-initial-503") return reply(503, { error: "capture unavailable" });
+          if (seen === 1 && session === "unguided-initial-503") { reply(503, { error: "capture unavailable" }); return; }
           // The first capture (the staged detector) always sees the text at the prompt; the recheck differs by seat.
-          if (seen === 1) return reply(200, { ok: true, sessionName: session, content: STAGED_PANE });
+          if (seen === 1) { reply(200, { ok: true, sessionName: session, content: STAGED_PANE }); return; }
           if (session === "refused-recheck") {
-            return reply(403, { error: "unauthorized", message: "capture refused", what_failed: "the pane capture",
-              why_it_matters: "the pane could not be read", what_to_do: FIXTURE_WHAT_TO_DO });
+            reply(403, { error: "unauthorized", message: "capture refused", what_failed: "the pane capture",
+              why_it_matters: "the pane could not be read", what_to_do: FIXTURE_WHAT_TO_DO }); return;
           }
-          if (session === "unreadable-recheck") return reply(500, { error: "capture failed: pane gone" });
+          if (session === "unreadable-recheck") { reply(500, { error: "capture failed: pane gone" }); return; }
           // workspaces-b36y review F1: a guided body is a refusal at any status, even one that also carries a cleared pane.
-          if (session === "guided200-recheck") return reply(200, { ok: true, sessionName: session, content: CLEARED_PANE, error: "unauthorized", what_to_do: GUIDED200_WHAT_TO_DO });
+          if (session === "guided200-recheck") { reply(200, { ok: true, sessionName: session, content: CLEARED_PANE, error: "unauthorized", what_to_do: GUIDED200_WHAT_TO_DO }); return; }
           // workspaces-b36y review N7: the Enter fired but the text is still at the prompt (a readable staged recheck).
-          if (session === "still-staged-recheck") return reply(200, { ok: true, sessionName: session, content: STAGED_PANE });
-          return reply(200, { ok: true, sessionName: session, content: CLEARED_PANE });
+          if (session === "still-staged-recheck") { reply(200, { ok: true, sessionName: session, content: STAGED_PANE }); return; }
+          reply(200, { ok: true, sessionName: session, content: CLEARED_PANE }); return;
         }
         if (req.method === "POST" && req.url === "/api/transport/send") {
           if (parsed["submitOnly"]) {
             submits.push(session);
             // workspaces-b36y review N7: the one guarded Enter is refused, so the text stays staged.
-            if (session === "refused-submit") return reply(409, { error: "fixture: submit refused" });
+            if (session === "refused-submit") { reply(409, { error: "fixture: submit refused" }); return; }
             // 43k2.54 F1: the daemon accepted the Enter but cannot say whether it landed (HTTP 202, ok false).
-            if (session === "unknown-submit") return reply(202, { ok: false, sessionName: session, reason: "delivery_outcome_unknown", error: "fixture: input may have landed" });
-            return reply(200, { ok: true, sessionName: session });
+            if (session === "unknown-submit") { reply(202, { ok: false, sessionName: session, reason: "delivery_outcome_unknown", error: "fixture: input may have landed" }); return; }
+            reply(200, { ok: true, sessionName: session }); return;
           }
-          return reply(200, { ok: true, sessionName: session, verified: true, outcome: "delivered" });
+          reply(200, { ok: true, sessionName: session, verified: true, outcome: "delivered" }); return;
         }
         if (req.method === "POST" && req.url === "/api/transport/broadcast") {
           const sessions = (parsed["sessions"] as string[] | undefined) ?? [];
-          return reply(200, { total: sessions.length, sent: sessions.length, failed: 0, results: sessions.map((s) => ({ ok: true, sessionName: s })) });
+          reply(200, { total: sessions.length, sent: sessions.length, failed: 0, results: sessions.map((s) => ({ ok: true, sessionName: s })) }); return;
         }
         reply(404, { error: `no fixture for ${req.method ?? ""} ${req.url ?? ""}` });
       });

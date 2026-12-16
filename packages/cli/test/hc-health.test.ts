@@ -161,7 +161,7 @@ describe("readHcHello over a socket", () => {
   });
   afterEach(async () => {
     for (const s of sockets) s.destroy();
-    await new Promise<void>((done) => (server ? server.close(() => done()) : done()));
+    await new Promise<void>((done) => { if (server) server.close(() => { done(); }); else done(); });
     rmSync(dir, { recursive: true, force: true });
   });
 
@@ -218,7 +218,7 @@ describe("readHcHello over a socket", () => {
       ["silent", () => {}, 150],
     ] as const) {
       const activeServer = server;
-      if (activeServer) { for (const s of sockets) s.destroy(); await new Promise<void>((done) => activeServer.close(() => done())); }
+      if (activeServer) { for (const s of sockets) s.destroy(); await new Promise<void>((done) => activeServer.close(() => { done(); })); }
       rmSync(sockPath, { force: true });
       await core(behave);
       const started = Date.now();
@@ -234,7 +234,7 @@ describe("readHcHello over a socket", () => {
     await core(() => {});
     for (const s of sockets) s.destroy();
     const activeServer = must(server, "core server");
-    await new Promise<void>((done) => activeServer.close(() => done()));
+    await new Promise<void>((done) => activeServer.close(() => { done(); }));
     server = null;
     // The listener is gone, so there is nothing to connect to.
     expect(await readHcHello(sockPath)).toMatchObject({ kind: "no_core" });
@@ -244,9 +244,9 @@ describe("readHcHello over a socket", () => {
     // A listener killed without cleaning up leaves its socket file: connecting is refused rather than not found.
     const child = spawn(process.execPath, ["-e", `require("node:net").createServer().listen(${JSON.stringify(sockPath)}, () => console.log("up"))`], { stdio: ["ignore", "pipe", "ignore"] });
     try {
-      await new Promise<void>((done) => child.stdout.once("data", () => done()));
+      await new Promise<void>((done) => child.stdout.once("data", () => { done(); }));
       child.kill("SIGKILL");
-      await new Promise<void>((done) => child.once("exit", () => done()));
+      await new Promise<void>((done) => child.once("exit", () => { done(); }));
       expect(await readHcHello(sockPath)).toMatchObject({ kind: "no_core", detail: expect.stringContaining("ECONNREFUSED") as string });
     } finally {
       child.kill("SIGKILL");

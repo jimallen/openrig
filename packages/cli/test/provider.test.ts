@@ -96,19 +96,19 @@ describe("rig provider CLI grammar (daemon-backed)", () => {
         seen.push({ url: req.url ?? "", method: req.method ?? "", body });
         const send = (code: number, obj: unknown) => { res.writeHead(code, { "Content-Type": "application/json" }); res.end(JSON.stringify(obj)); };
         const path = (req.url ?? "").split("?")[0];
-        if (path === "/api/provider/status") return send(200, FOUR_BLOCK);
+        if (path === "/api/provider/status") { send(200, FOUR_BLOCK); return; }
         if (path === "/api/provider/accounts") {
-          if ((req.url ?? "").includes("provider=bad")) return send(404, { error: "unknown provider: bad" });
-          return send(200, { accounts: FOUR_BLOCK.accounts });
+          if ((req.url ?? "").includes("provider=bad")) { send(404, { error: "unknown provider: bad" }); return; }
+          send(200, { accounts: FOUR_BLOCK.accounts }); return;
         }
-        if (path === "/api/provider/bindings") return send(200, { bindings: FOUR_BLOCK.bindings });
-        if (path === "/api/provider/signals") return send(200, { signals: FOUR_BLOCK.signals });
-        if (path === "/api/provider/precheck") return send(200, { safe: false, reasons: ["target_needs_reauth"] });
+        if (path === "/api/provider/bindings") { send(200, { bindings: FOUR_BLOCK.bindings }); return; }
+        if (path === "/api/provider/signals") { send(200, { signals: FOUR_BLOCK.signals }); return; }
+        if (path === "/api/provider/precheck") { send(200, { safe: false, reasons: ["target_needs_reauth"] }); return; }
         if (path === "/api/provider/switch") {
-          if (body.includes("bad")) return send(400, { error: "invalid target account" });
-          return send(200, { outcome: "succeeded" });
+          if (body.includes("bad")) { send(400, { error: "invalid target account" }); return; }
+          send(200, { outcome: "succeeded" }); return;
         }
-        return send(500, { error: "not found" });
+        send(500, { error: "not found" });
       })();
     });
     await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));

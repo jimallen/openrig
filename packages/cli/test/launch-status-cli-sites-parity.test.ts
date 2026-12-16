@@ -39,18 +39,18 @@ beforeAll(async () => {
       const body = raw ? (JSON.parse(raw) as Record<string, unknown>) : {};
       const url = req.url ?? "";
       const send = (data: unknown): void => { res.writeHead(200, { "Content-Type": "application/json" }); res.end(JSON.stringify(data)); };
-      if (req.method === "GET" && url === "/healthz") return send({ ok: true });
-      if (req.method === "GET" && url === "/api/kernel/status") return send({ kernel_state: "ready" });
-      if (req.method === "GET" && url.startsWith("/api/rigs/summary")) return send([{ id: "rig-1", name: "r", nodeCount: 1, lifecycleState: "recoverable" }]);
-      if (req.method === "GET" && /^\/api\/rigs\/[^/]+$/.test(url)) return send({ sessions: [{ lastSeenAt: "2026-06-14T12:00:00Z" }] });
-      if (req.method === "POST" && url === "/api/up") return send(upReply);
-      if (req.method === "POST" && /^\/api\/rigs\/[^/]+\/restore\/[^/]+$/.test(url)) return send(upReply);
+      if (req.method === "GET" && url === "/healthz") { send({ ok: true }); return; }
+      if (req.method === "GET" && url === "/api/kernel/status") { send({ kernel_state: "ready" }); return; }
+      if (req.method === "GET" && url.startsWith("/api/rigs/summary")) { send([{ id: "rig-1", name: "r", nodeCount: 1, lifecycleState: "recoverable" }]); return; }
+      if (req.method === "GET" && /^\/api\/rigs\/[^/]+$/.test(url)) { send({ sessions: [{ lastSeenAt: "2026-06-14T12:00:00Z" }] }); return; }
+      if (req.method === "POST" && url === "/api/up") { send(upReply); return; }
+      if (req.method === "POST" && /^\/api\/rigs\/[^/]+\/restore\/[^/]+$/.test(url)) { send(upReply); return; }
       if (req.method === "POST" && /^\/api\/rigs\/[^/]+\/up$/.test(url)) {
         if (body["plan"] === true) {
-          return send({ status: "plan", mode: "restore", rigId: "rig-1", rigName: "r", snapshot: { id: "snap-1", kind: "auto-pre-down", createdAt: "2026-06-14T11:00:00Z" },
-            wouldCaptureCurrentState: false, nodes: [{ logicalId: "dev.impl", intendedAction: "resume-original" }], mutated: false });
+          send({ status: "plan", mode: "restore", rigId: "rig-1", rigName: "r", snapshot: { id: "snap-1", kind: "auto-pre-down", createdAt: "2026-06-14T11:00:00Z" },
+            wouldCaptureCurrentState: false, nodes: [{ logicalId: "dev.impl", intendedAction: "resume-original" }], mutated: false }); return;
         }
-        return send(upReply);
+        send(upReply); return;
       }
       res.writeHead(404).end();
     });

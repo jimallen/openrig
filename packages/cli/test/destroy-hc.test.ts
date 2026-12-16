@@ -318,7 +318,7 @@ describe("hcCallOverSocket", () => {
   let server: Server | undefined;
   beforeEach(() => { dir = mkdtempSync(join(tmpdir(), "destroy-sock-")); });
   afterEach(async () => {
-    await new Promise<void>((resolve) => (server ? server.close(() => resolve()) : resolve()));
+    await new Promise<void>((resolve) => { if (server) server.close(() => { resolve(); }); else resolve(); });
     server = undefined;
     rmSync(dir, { recursive: true, force: true });
   });
@@ -350,7 +350,7 @@ describe("hcCallOverSocket", () => {
       seen.push({ method: req.method, params: req.params });
       write(req.method === "hello" ? hello(req.id) : { jsonrpc: "2.0", id: req.id, result: { address: "t1" } });
     });
-    await vi.waitFor(() => expect(server?.listening).toBe(true));
+    await vi.waitFor(() => { expect(server?.listening).toBe(true); });
     await expect(hcCallOverSocket(path)("terminal.get", { terminal: "x" })).resolves.toEqual({ address: "t1" });
     expect(seen).toEqual([
       { method: "hello", params: { generation: 1, framed: false } },
@@ -359,20 +359,20 @@ describe("hcCallOverSocket", () => {
   });
 
   it("reports a refusal with its kind", async () => {
-    const path = serve((req, write) => write(req.method === "hello" ? hello(req.id) : { jsonrpc: "2.0", id: req.id, error: { code: -32000, message: "not_found", data: { kind: "not_found" } } }));
-    await vi.waitFor(() => expect(server?.listening).toBe(true));
+    const path = serve((req, write) => { write(req.method === "hello" ? hello(req.id) : { jsonrpc: "2.0", id: req.id, error: { code: -32000, message: "not_found", data: { kind: "not_found" } } }); });
+    await vi.waitFor(() => { expect(server?.listening).toBe(true); });
     await expect(hcCallOverSocket(path)("terminal.get", {})).rejects.toMatchObject({ kind: "not_found" });
     await expect(hcCallOverSocket(path)("terminal.get", {})).rejects.toBeInstanceOf(HcDestroyRefusedError);
   });
 
   it("is unavailable when there is no socket, a foreign generation, or no reply", async () => {
     await expect(hcCallOverSocket(join(dir, "none.sock"))("terminal.get", {})).rejects.toBeInstanceOf(HcDestroyUnavailableError);
-    const wrong = serve((req, write) => write(hello(req.id, 2)));
-    await vi.waitFor(() => expect(server?.listening).toBe(true));
+    const wrong = serve((req, write) => { write(hello(req.id, 2)); });
+    await vi.waitFor(() => { expect(server?.listening).toBe(true); });
     await expect(hcCallOverSocket(wrong)("terminal.kill", { terminal: "t1" })).rejects.toBeInstanceOf(HcDestroyUnavailableError);
-    await new Promise<void>((resolve) => must(server, "hc socket server").close(() => resolve()));
+    await new Promise<void>((resolve) => must(server, "hc socket server").close(() => { resolve(); }));
     const silent = serve(() => {});
-    await vi.waitFor(() => expect(server?.listening).toBe(true));
+    await vi.waitFor(() => { expect(server?.listening).toBe(true); });
     await expect(hcCallOverSocket(silent, 150)("terminal.get", {})).rejects.toBeInstanceOf(HcDestroyUnavailableError);
   });
 
@@ -382,7 +382,7 @@ describe("hcCallOverSocket", () => {
       seen.push(req.method);
       write({ jsonrpc: "2.0", id: req.id, error: { code: -32000, message: "unsupported_generation", data: { kind: "unsupported_generation" } } });
     });
-    await vi.waitFor(() => expect(server?.listening).toBe(true));
+    await vi.waitFor(() => { expect(server?.listening).toBe(true); });
     await expect(hcCallOverSocket(path)("terminal.kill", { terminal: "t1" })).rejects.toBeInstanceOf(HcDestroyUnavailableError);
     expect(seen).toEqual(["hello"]);
   });
