@@ -70,7 +70,7 @@ export class NodeBundleFileReader implements BundleFileReader {
   readFileWithoutFollowing(path: string, maxBytes: number): FileWithoutFollowing {
     let fd: number | undefined;
     try {
-      fd = fs.openSync(path, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0));
+      fd = fs.openSync(path, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
       const stat = fs.fstatSync(fd);
       if (!stat.isFile()) return { kind: "refused", reason: "not-a-file" };
       if (stat.size > maxBytes) return { kind: "refused", reason: "too-large" };

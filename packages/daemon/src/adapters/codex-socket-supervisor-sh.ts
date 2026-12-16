@@ -40,7 +40,7 @@ function renderSupervisorSh(input: WrapperInput, plan: CodexSocketSupervisorPlan
     "stop_server() {",
     `  ${stopSignal[plan.shutdown.signal]} 2>/dev/null; i=0`,
     `  while kill -0 "$srv" 2>/dev/null && [ "$i" -lt ${String(plan.shutdown.graceChecks)} ]; do sleep ${String(plan.shutdown.intervalMs / 1000)}; i=$((i + 1)); done`,
-    `  kill -${plan.shutdown.finalSignal} "$srv" 2>/dev/null; ${plan.shutdown.reap ? 'wait "$srv" 2>/dev/null; ' : ""}rm -f -- "$sock"`,
+    `  kill -${plan.shutdown.finalSignal} "$srv" 2>/dev/null; wait "$srv" 2>/dev/null; rm -f -- "$sock"`,
     "}",
     `stop_seat() { [ -n "$watch" ] && kill "$watch" 2>/dev/null; ${terminalEnd[plan.terminalEnd]}; exit "$1"; }`,
     "trap 'stop_seat 129' HUP; trap 'stop_seat 130' INT; trap 'stop_seat 143' TERM",

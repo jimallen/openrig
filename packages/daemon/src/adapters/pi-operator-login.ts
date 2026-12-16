@@ -47,7 +47,10 @@ export const realPiOperatorLoginFs: PiOperatorLoginFs = {
   inspectCredential: (p, policy) => inspectCredentialFile(p, policy),
 };
 
-const errnoCode = (err: unknown): string => (err as NodeJS.ErrnoException)?.code ?? "error";
+const errnoCode = (err: unknown): string => {
+  const code = typeof err === "object" && err !== null ? (err as { code?: unknown }).code : undefined;
+  return typeof code === "string" ? code : "error";
+};
 
 function adaptOperatorLoginFs(io: PiOperatorLoginFs, tempSuffix?: () => string): PiOperatorLoginPort {
   const classifyStats = (st: fs.Stats) => {

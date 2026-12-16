@@ -70,7 +70,7 @@ export function readProcessTable(
       settled = true;
       clearTimeout(quiet);
       if (code === 0) resolve(Buffer.concat(chunks).toString("utf8"));
-      else reject(new Error(`ps ${args.join(" ")} ${typeof code === "number" ? `exited ${String(code)}` : typeof signal === "string" && signal ? `was killed (${signal})` : "ended without a reported exit status or signal"}${stderr.trim() ? `: ${stderr.trim()}` : ""}`));
+      else reject(new Error(`ps ${args.join(" ")} ${typeof code === "number" ? `exited ${String(code)}` : typeof signal === "string" ? `was killed (${signal})` : "ended without a reported exit status or signal"}${stderr.trim() ? `: ${stderr.trim()}` : ""}`));
     });
   });
 }

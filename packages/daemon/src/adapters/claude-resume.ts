@@ -335,7 +335,7 @@ export class ClaudeResumeAdapter implements ClaudeSeatResume {
     // a version/footer heuristic. Use it only with Claude's interactive prompt
     // visible, and after the untrusted screen classifiers have had their say.
     const mayBeWrappedComposer = finalProbe.status === "inconclusive"
-      || (finalProbe.status === "failed" && finalProbe.code === "returned_to_shell");
+      || finalProbe.code === "returned_to_shell";
     // workspaces-o9o.72: an unreadable process table leaves this proof unknown; it must not read as "not Claude".
     const table = watchProcessTable(this.options.listProcesses);
     if (/(^|\n)\s*❯/.test(finalContent) && mayBeWrappedComposer) {

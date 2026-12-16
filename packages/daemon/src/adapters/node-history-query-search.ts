@@ -11,7 +11,7 @@ export const nodeSearchExec: SearchExec = (cmd, args) => new Promise((resolve) =
       return;
     }
     const exitCode = err ? (err as { code?: number }).code ?? 1 : 0;
-    resolve({ stdout: stdout ?? "", exitCode: typeof exitCode === "number" ? exitCode : 1 });
+    resolve({ stdout, exitCode: typeof exitCode === "number" ? exitCode : 1 });
   });
 });
 

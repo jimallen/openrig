@@ -50,7 +50,7 @@ export async function carriedPlacement(client: HcClient, seat: string): Promise<
   }
   const labels: Record<string, string> = {};
   for (const key of CARRIED_PLACEMENT_LABELS) {
-    const value = previous.labels?.[key];
+    const value = previous.labels[key];
     if (value !== undefined) labels[key] = value;
   }
   return { labels, names: Object.keys(labels).length > 0 ? placementNamesOf(previous.labels) : null, warnings: [] };

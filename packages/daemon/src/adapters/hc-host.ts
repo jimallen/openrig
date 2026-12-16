@@ -54,7 +54,7 @@ export class HcHost {
       });
       this.options.launches?.remember(name, { ...(cwd != null ? { cwd } : {}), env: env ?? {}, ...(hints ? { hints } : {}) });
       // OF-281: the app drops a one-pane tab when its terminal ends and names the tab it makes again by position; give the names back. Best-effort, bounded.
-      if (this.options.placementNames && !placement.dropped && previous.names && typeof started?.address === "string") {
+      if (this.options.placementNames && !placement.dropped && previous.names && typeof started.address === "string") {
         try {
           warnings.push(...await this.options.placementNames(name, started.address, previous.names));
         } catch (err) {

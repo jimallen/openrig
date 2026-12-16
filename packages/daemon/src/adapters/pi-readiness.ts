@@ -37,7 +37,7 @@ function adaptReadFile(readFile: (file: string) => string): PiMetadataReader {
     try {
       return { kind: "read", content: readFile(file) };
     } catch (error) {
-      if ((error as NodeJS.ErrnoException)?.code === "ENOENT") return { kind: "absent" };
+      if (typeof error === "object" && error !== null && (error as NodeJS.ErrnoException).code === "ENOENT") return { kind: "absent" };
       return { kind: "unreadable" };
     }
   };

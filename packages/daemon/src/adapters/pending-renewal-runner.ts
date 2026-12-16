@@ -25,7 +25,7 @@ export class PendingRenewalRunner {
   start(): void {
     if (this.timer) return;
     this.timer = setInterval(() => { void this.tick().catch((error: unknown) => { console.warn("[pending-renewal]", error); }); }, 60_000);
-    this.timer.unref?.();
+    this.timer.unref();
   }
   stop(): void { if (this.timer) clearInterval(this.timer); this.timer = null; }
 }

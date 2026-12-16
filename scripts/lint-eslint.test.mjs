@@ -643,7 +643,7 @@ test("oi4t.23.88+: no-unnecessary-condition is enabled at error on cohort files,
   const ruleName = "@typescript-eslint/no-unnecessary-condition";
   const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
   assert.ok(javascript.rules[ruleName] === undefined || OFF.has(severity(javascript.rules[ruleName])), `${ruleName} must stay off JavaScript`);
-  assert.ok(NO_UNNECESSARY_CONDITION_FILES.length >= 338);
+  assert.ok(NO_UNNECESSARY_CONDITION_FILES.length >= 361);
   const slice_workspaces_oi4t_23_88_files = [
     "packages/cli/src/commands/workflow.ts",
     "packages/cli/src/commands/up.ts",
@@ -1051,6 +1051,34 @@ test("oi4t.23.88+: no-unnecessary-condition is enabled at error on cohort files,
   ];
   for (const relPath of slice_workspaces_oi4t_23_205_files) {
     assert.ok(NO_UNNECESSARY_CONDITION_FILES.includes(relPath), `workspaces-oi4t.23.205 file missing from NO_UNNECESSARY_CONDITION_FILES: ${relPath}`);
+  }
+  const slice_workspaces_oi4t_23_206_files = [
+    "packages/daemon/src/adapters/agy-runtime-adapter.ts",
+    "packages/daemon/src/adapters/bounded-probe-exec.ts",
+    "packages/daemon/src/adapters/claude-resume.ts",
+    "packages/daemon/src/adapters/codex-socket-supervisor-sh.ts",
+    "packages/daemon/src/adapters/hc-host.ts",
+    "packages/daemon/src/adapters/hc-launch-refusal.ts",
+    "packages/daemon/src/adapters/hc-lifecycle.ts",
+    "packages/daemon/src/adapters/hc-placement-carry.ts",
+    "packages/daemon/src/adapters/hc-viewer.ts",
+    "packages/daemon/src/adapters/healthz-response-body.ts",
+    "packages/daemon/src/adapters/node-bundle-files.ts",
+    "packages/daemon/src/adapters/node-context-usage-sources.ts",
+    "packages/daemon/src/adapters/node-history-query-search.ts",
+    "packages/daemon/src/adapters/node-process-table.ts",
+    "packages/daemon/src/adapters/node-workspace-repository.ts",
+    "packages/daemon/src/adapters/pending-renewal-runner.ts",
+    "packages/daemon/src/adapters/pi-model-error-loop.ts",
+    "packages/daemon/src/adapters/pi-operator-login.ts",
+    "packages/daemon/src/adapters/pi-readiness.ts",
+    "packages/daemon/src/routes/restore-check.ts",
+    "packages/daemon/src/routes/snapshots.ts",
+    "packages/daemon/src/routes/startup.ts",
+    "packages/daemon/src/routes/transport.ts",
+  ];
+  for (const relPath of slice_workspaces_oi4t_23_206_files) {
+    assert.ok(NO_UNNECESSARY_CONDITION_FILES.includes(relPath), `workspaces-oi4t.23.206 file missing from NO_UNNECESSARY_CONDITION_FILES: ${relPath}`);
   }
   for (const rel of NO_UNNECESSARY_CONDITION_FILES) {
     const cfg = await eslint.calculateConfigForFile(join(ROOT, rel));

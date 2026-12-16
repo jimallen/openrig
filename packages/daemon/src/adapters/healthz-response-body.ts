@@ -15,7 +15,7 @@ export async function boundedHealthBody(response: Pick<Response, "body">, signal
     if (signal.aborted) onAbort(); else signal.addEventListener("abort", onAbort, { once: true });
   });
   try {
-    while (true) {
+    for (;;) {
       const part = await Promise.race([reader.read(), aborted]);
       if (part.done) break;
       size += part.value.byteLength;

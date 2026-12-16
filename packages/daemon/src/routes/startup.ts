@@ -148,7 +148,9 @@ startupRoutes.get("/:rigId", async (c) => {
 function kernelSeatOf(c: Context, rig: RigWithRelations, node: SeatNode): KernelSeatLaunch {
   const root = c.get("kernelSpecRoot") ?? kernelRoot();
   const raw = RigSpecCodec.parse(readFileSync(root + kernelVariantOfRuntime(node.runtime ?? ""), "utf8"));
-  const resolved = resolveRigSpecForHost(raw as Record<string, unknown>, dep(c, "podInstantiator").resolveSpecHostSelector?.() ?? {});
+  const instantiator = dep(c, "podInstantiator");
+  const hostSelector = typeof instantiator.resolveSpecHostSelector === "function" ? instantiator.resolveSpecHostSelector() : {};
+  const resolved = resolveRigSpecForHost(raw as Record<string, unknown>, hostSelector);
   if (!resolved.ok) return { matches: false, code: resolved.error, reason: resolved.message };
   const spec = resolved.spec;
   const found = matchKernelSeat(node, spec.pods);

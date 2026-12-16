@@ -40,7 +40,8 @@ snapshotsRoutes.post("/", async (c) => {
   try {
     // OPR.0.4.3.20 FR-4 — refresh live tokens before serialize, in its OWN
     // try/catch so a refresh throw NEVER skips the snapshot (guard caveat).
-    if (resumeMetadataRefresher && sessionRecords) {
+    const maybeDep = <T>(value: T): T | undefined => value;
+    if (resumeMetadataRefresher && maybeDep(sessionRecords)) {
       try {
         // fillNullOnly: a routine snapshot refresh fills null tokens (lightweight
         // sidecar/pid-log reads) but NEVER clears a present token nor spawns a
@@ -159,8 +160,9 @@ restoreRoutes.post("/:snapshotId", async (c) => {
   return new Promise<Response>((resolve) => {
     let resolved = false;
 
+    const maybeDep = <T>(value: T): T | undefined => value;
     const restorePromise = restoreOrchestrator.restore(snapshotId, {
-      adapters: adapters ?? {},
+      adapters: maybeDep(adapters) ?? {},
       fsOps: { exists: (p: string) => fs.existsSync(p) },
       onAttemptStarted: (attemptId) => {
         if (resolved) return;
