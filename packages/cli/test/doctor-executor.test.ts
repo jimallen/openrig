@@ -18,10 +18,10 @@ vi.mock("node:net", async () => {
   const actual = await vi.importActual<typeof import("node:net")>("node:net");
   class Socket {
     handlers: Map<string, () => void> = new Map();
-    setTimeout() {}
+    setTimeout() { /* noop */ }
     on(event: string, fn: () => void) { this.handlers.set(event, fn); }
     connect() { this.handlers.get("error")?.(); }
-    destroy() {}
+    destroy() { /* noop */ }
   }
   return { ...actual, default: { ...actual, Socket } };
 });
@@ -32,7 +32,7 @@ beforeEach(() => {
   vi.stubEnv("CODEX_HOME", path.join(fixture.home, "codex"));
   vi.stubEnv("HC_SOCKET", path.join(fixture.home, "no-core.sock"));  // doctor reads the core's socket: point it at none
   vi.stubGlobal("fetch", vi.fn(() => Promise.resolve({ ok: false })));
-  vi.spyOn(console, "log").mockImplementation(() => {});
+  vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
   fixture.exec.mockReset().mockImplementation((command: string, options: { timeout?: number }) => {
     // Deterministic slow-success discriminator: a newly imposed deadline would
     // turn an otherwise successful existing hc probe into a failure.

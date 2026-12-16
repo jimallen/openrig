@@ -56,7 +56,7 @@ async function rejectionOf(promise: Promise<unknown>): Promise<Error> {
 }
 
 function neverFetch(): Promise<{ ok: boolean }> {
-  return new Promise(() => {});
+  return new Promise(() => { /* noop */ });
 }
 
 function startupHealth() {
@@ -397,7 +397,7 @@ describe("Daemon Lifecycle", () => {
     const deps = startableDeps();
     const cwd = process.cwd();
     const state = await startDaemon({ port: 8000, db: "db/data.sqlite", transcriptsPath: "logs/tx",
-      ...(supervised ? { superviseChild: () => {} } : {}) }, deps);
+      ...(supervised ? { superviseChild: () => { /* noop */ } } : {}) }, deps);
     expect(state).toMatchObject({ launchCwd: cwd, resolvedDb: path.resolve(cwd, "db/data.sqlite"), transcriptsRoot: path.resolve(cwd, "logs/tx") });
     expect(writtenState(deps)).toMatchObject({ launchCwd: cwd, resolvedDb: path.resolve(cwd, "db/data.sqlite"), transcriptsRoot: path.resolve(cwd, "logs/tx") });
   });
@@ -951,7 +951,7 @@ describe("Daemon Lifecycle", () => {
     const { Command } = await import("commander");
     const program = new Command();
     program.addCommand(daemonCommand(deps));
-    const output = vi.spyOn(console, "log").mockImplementation(() => {});
+    const output = vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
     try {
       await program.parseAsync(["node", "rig", "daemon", "logs"]);
       expect(output).toHaveBeenCalledWith(`${prefix}line\n`);

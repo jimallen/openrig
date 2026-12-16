@@ -94,8 +94,8 @@ describe("rig add / remove / shrink: request deadlines fit terminal lifecycle (w
     tmpDir = mkdtempSync(join(tmpdir(), "openrig-1ze8-cli-"));
     fragmentPath = join(tmpDir, "impl2.member.json");
     writeFileSync(fragmentPath, JSON.stringify({ id: "impl2", agent_ref: "local:agents/a", runtime: "stub", profile: "default" }));
-    vi.spyOn(console, "log").mockImplementation(() => {});
-    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
+    vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
     process.exitCode = undefined;
   });
 
@@ -252,7 +252,7 @@ describe("rig add / remove / shrink: request deadlines fit terminal lifecycle (w
 
   it.each<"stop" | "clean">(["stop", "clean"])("rig seat %s reports structured unknown outcome and rig seat status guidance on DaemonTimeoutError", async (verb) => {
     const { post, deps } = capturingClient();
-    const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+    const logSpy = vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
     const timeout = new DaemonTimeoutError("The OpenRig daemon at http://127.0.0.1:7433 did not respond in time: fixture");
     post.mockRejectedValueOnce(timeout);
     await seatCommand(deps).parseAsync(["node", "rig", verb, "build-impl2@probe", "--reason", "workspaces-1ze8", "--json"]);

@@ -42,7 +42,7 @@ it("records withholding when a home request with the seat credential redirects t
   const { data, targetCredential } = await redirectedTo({ error: "seat_credential_required" });
   expect(targetCredential).toBeUndefined();
   expect(data).toEqual({ error: "seat_credential_required", withheld_reason: "cross-origin-redirect" });
-  const diagnostic = vi.spyOn(console, "error").mockImplementation(() => {});
+  const diagnostic = vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
   try {
     printRefusalHint(data);
     expect(diagnostic).toHaveBeenCalledWith("The credential was not sent after a redirect to a different origin.");
@@ -67,8 +67,8 @@ it("reports a real cross-origin withheld credential response at HTTP 401 through
     }),
     clientFactory: () => asDaemonClient({ get: () => Promise.resolve({ status: 401, data }) }),
   };
-  const error = vi.spyOn(console, "error").mockImplementation(() => {});
-  const log = vi.spyOn(console, "log").mockImplementation(() => {});
+  const error = vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
+  const log = vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
   const previousExit = process.exitCode; process.exitCode = undefined;
   try {
     const program = new Command(); program.addCommand(contextCommand(deps));

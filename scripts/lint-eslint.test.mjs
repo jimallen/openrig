@@ -935,7 +935,7 @@ test("oi4t.23.79+: no-empty-function is enabled at error on cohort files, off on
   const ruleName = "@typescript-eslint/no-empty-function";
   const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
   assert.ok(javascript.rules[ruleName] === undefined || OFF.has(severity(javascript.rules[ruleName])), `${ruleName} must stay off JavaScript`);
-  assert.ok(NO_EMPTY_FUNCTION_FILES.length >= 30);
+  assert.ok(NO_EMPTY_FUNCTION_FILES.length >= 45);
   const emptyCliC1S1Files = [
     "packages/cli/test/home-daemon-paths.test.ts",
     "packages/cli/test/ob79-refusal-document.test.ts",
@@ -970,6 +970,26 @@ test("oi4t.23.79+: no-empty-function is enabled at error on cohort files, off on
   ];
   for (const relPath of emptyCliC1S1Files) {
     assert.ok(NO_EMPTY_FUNCTION_FILES.includes(relPath), `workspaces-oi4t.23.79 file missing from NO_EMPTY_FUNCTION_FILES: ${relPath}`);
+  }
+  const emptyCliC1S2Files = [
+    "packages/cli/test/queue-write-receipt.test.ts",
+    "packages/cli/test/restore-check.test.ts",
+    "packages/cli/test/roster.test.ts",
+    "packages/cli/test/setup.test.ts",
+    "packages/cli/test/write-outcome-unknown.test.ts",
+    "packages/cli/test/add-remove-timeout.test.ts",
+    "packages/cli/test/bootstrap-http-errors.test.ts",
+    "packages/cli/test/clkz-redirect-withheld.test.ts",
+    "packages/cli/test/command-status-evidence.test.ts",
+    "packages/cli/test/config.test.ts",
+    "packages/cli/test/daemon-lifecycle-event-loop.test.ts",
+    "packages/cli/test/daemon-lifecycle.test.ts",
+    "packages/cli/test/destroy-target-refusal.test.ts",
+    "packages/cli/test/doctor-executor.test.ts",
+    "packages/cli/src/daemon-lifecycle.ts",
+  ];
+  for (const relPath of emptyCliC1S2Files) {
+    assert.ok(NO_EMPTY_FUNCTION_FILES.includes(relPath), `workspaces-oi4t.23.197 file missing from NO_EMPTY_FUNCTION_FILES: ${relPath}`);
   }
   for (const rel of NO_EMPTY_FUNCTION_FILES) {
     const cfg = await eslint.calculateConfigForFile(join(ROOT, rel));

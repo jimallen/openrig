@@ -477,8 +477,8 @@ describe("rig setup", () => {
       configStore: stubConfigStore({ daemon: { port: 7444, host: "127.0.0.1" }, db: { path: "/tmp/openrig/openrig.sqlite" }, transcripts: { enabled: true, path: "/tmp/openrig/transcripts", lines: 1000, pollIntervalSeconds: 2 } }),
       platform: "darwin",
       readFile: () => null,
-      mkdirp: () => {},
-      checkWritable: () => {},
+      mkdirp: () => { /* noop */ },
+      checkWritable: () => { /* noop */ },
       fetch: () => { return Promise.reject(new Error("ECONNREFUSED")); },
       readHcHello: () => Promise.resolve({ kind: "no_core", detail: "fixture: no core" }),
     };
@@ -526,8 +526,8 @@ describe("rig setup", () => {
       configStore: stubConfigStore({ daemon: { port: 7444, host: "127.0.0.1" }, db: { path: "/tmp/openrig/openrig.sqlite" }, transcripts: { enabled: true, path: "/tmp/openrig/transcripts", lines: 1000, pollIntervalSeconds: 2 } }),
       platform: "darwin",
       readFile: () => null,
-      mkdirp: () => {},
-      checkWritable: () => {},
+      mkdirp: () => { /* noop */ },
+      checkWritable: () => { /* noop */ },
       fetch: () => { return Promise.reject(new Error("ECONNREFUSED")); },
     };
 

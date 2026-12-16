@@ -39,13 +39,13 @@ it("shows offline and conflicting observations honestly; duplicate aliases do no
 it("keeps valid rosters while exposing unreadable files and duplicate IDs", async () => {
   const p = folder(); writeFileSync(join(p, "broken.json"), "{"); writeFileSync(join(p, "duplicate.json"), JSON.stringify(authored));
   const read = readRosters(p); expect(read.rosters).toHaveLength(2); expect(read.warnings[0]).toContain("broken.json");
-  const logs = vi.spyOn(console, "log").mockImplementation(() => {}), io = vi.fn(() => Promise.resolve(inventory()));
+  const logs = vi.spyOn(console, "log").mockImplementation(() => { /* noop */ }), io = vi.fn(() => Promise.resolve(inventory()));
   await new Command().addCommand(rosterCommand({ folder: () => p, inventory: io })).parseAsync(["roster", "show", "production", "--json"], { from: "user" });
   expect((JSON.parse(String(requireDefined(logs.mock.calls[0], "console.log call")[0])) as { error: string }).error).toContain("Ambiguous"); expect(io).not.toHaveBeenCalled();
 });
 it("list is file-only; find retains distinct recommendations and reads fresh inventory", async () => {
   const p = folder(); writeFileSync(join(p, "operations.json"), JSON.stringify({ ...authored, id: "operations", purpose: "Operate hosts", members: [{ ...member, capabilities: ["host operations"], why: "Knows the machines" }] }));
-  const io = vi.fn(() => Promise.resolve(inventory())), logs = vi.spyOn(console, "log").mockImplementation(() => {});
+  const io = vi.fn(() => Promise.resolve(inventory())), logs = vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
   interface RosterJson {
     rosters?: { id: string }[];
     matches?: { why: string; live: Record<string, unknown> }[];
@@ -71,7 +71,7 @@ it("list is file-only; find retains distinct recommendations and reads fresh inv
 });
 it("preserves fan-out gaps in JSON and text, without claiming availability", async () => {
   const p = folder(), unavailable = { readAt: "now", nodes: [], sources: [{ scope: "registered-hosts", status: "partial", hosts: [{ hostId: "alias", status: "unreachable" }], warning: "one host unavailable" }] };
-  const logs = vi.spyOn(console, "log").mockImplementation(() => {}), errors = vi.spyOn(console, "error").mockImplementation(() => {});
+  const logs = vi.spyOn(console, "log").mockImplementation(() => { /* noop */ }), errors = vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
   await new Command().addCommand(rosterCommand({ folder: () => p, inventory: () => Promise.resolve(unavailable) })).parseAsync(["roster", "show", "production", "--json"], { from: "user" });
   const result = JSON.parse(String(requireDefined(logs.mock.calls[0], "console.log call")[0])) as { roster: { members: { live: { status: string } }[] }; observations: { sources: unknown } };
   expect(requireDefined(result.roster.members[0], "first roster member").live.status).toBe("unknown");

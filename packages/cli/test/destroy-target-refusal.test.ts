@@ -20,7 +20,7 @@ afterEach(() => { rmSync(scratch, { recursive: true, force: true }); });
 
 function deps(overrides: Partial<DestroyDeps> = {}): DestroyDeps {
   return {
-    stopDaemon: vi.fn(async () => {}),
+    stopDaemon: vi.fn(async () => { /* noop */ }),
     inspectListener: vi.fn(() => Promise.resolve({ kind: "unreachable" as const })),
     findListeningPid: vi.fn(() => null),
     killProcess: vi.fn(),
@@ -31,9 +31,9 @@ function deps(overrides: Partial<DestroyDeps> = {}): DestroyDeps {
     listManagedTmuxSessions: vi.fn(() => []),
     listManagedHcSeats: vi.fn(() => []),
     killHcSeat: vi.fn(() => Promise.resolve("killed" as const)),
-    sleep: vi.fn(async () => {}),
+    sleep: vi.fn(async () => { /* noop */ }),
     now: vi.fn(() => new Date("2026-11-19T12:00:00Z")),
-    claimDatabase: (dbPath: string) => ({ kind: "owned" as const, lockPath: `${dbPath}.owner`, release: () => {} }),
+    claimDatabase: (dbPath: string) => ({ kind: "owned" as const, lockPath: `${dbPath}.owner`, release: () => { /* noop */ } }),
     findOpenFileHolders: () => ({ kind: "found" as const, pids: [] }),
     homeDir: () => home,
     ...overrides,

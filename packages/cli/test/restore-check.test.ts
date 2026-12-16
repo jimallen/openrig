@@ -546,8 +546,8 @@ describe("rig restore-check", () => {
 
 describe("OPR.0.4.0.29 — --ready is compact + ready detail (not a no-op, not the firehose)", () => {
   beforeEach(() => {
-    vi.spyOn(console, "log").mockImplementation(() => {});
-    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
+    vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
     process.exitCode = undefined;
   });
 
@@ -582,7 +582,7 @@ describe("OPR.0.4.3.12 — fixture-home isolation guard", () => {
   beforeEach(() => {
     logs = [];
     vi.spyOn(console, "log").mockImplementation((...a) => logs.push(a.join(" ")));
-    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
     process.exitCode = undefined;
     // Isolate the target env: clear ambient OPENRIG_PORT/URL/etc so the
     // fixture's config.json is the resolved daemon target, then point HOME
@@ -667,7 +667,7 @@ describe("OPR.0.4.0.29 FR-8 — class breakdown render", () => {
   beforeEach(() => {
     logs = [];
     vi.spyOn(console, "log").mockImplementation((...a) => logs.push(a.join(" ")));
-    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
     process.exitCode = undefined;
   });
 
