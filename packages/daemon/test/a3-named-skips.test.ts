@@ -30,6 +30,7 @@ import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { SqliteMissionControlActionStore } from "../src/adapters/sqlite-mission-control-action-store.js";
 import { SqliteMissionControlAuditSearch } from "../src/adapters/sqlite-mission-control-audit-search.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { must } from "./helpers/must.js";
 
 const NOT_JSON = "{not json";
 const A = "a@rig";
@@ -117,7 +118,7 @@ describe("audit browse scope filters", () => {
     const result = browse.query({ scopeTier: "mission" });
 
     expect(result.unreadableAuditNotes).toHaveLength(20);
-    expect(result.unreadableAuditNotes![0]).toBe(ids[21]);
+    expect(must(result.unreadableAuditNotes)[0]).toBe(ids[21]);
     expect(result.unreadableAuditNotesMore).toBe(2);
   });
 
@@ -186,9 +187,9 @@ describe("queue list --tag", () => {
 
     expect(named()).toHaveLength(1);
     expect(named()[0]).toContain("and 2 more");
-    expect(named()[0]).toContain(ids[19]!);
-    expect(named()[0]).not.toContain(ids[20]!);
-    expect(named()[0]).not.toContain(ids[21]!);
+    expect(named()[0]).toContain(must(ids[19]));
+    expect(named()[0]).not.toContain(must(ids[20]));
+    expect(named()[0]).not.toContain(must(ids[21]));
   });
 
   it("names a row once per 10 minutes, not on every call; a new damaged row is named at once, and the old one again after 10 minutes", async () => {
@@ -289,9 +290,9 @@ describe("stream list hintTag", () => {
 
     expect(named()).toHaveLength(1);
     expect(named()[0]).toContain("and 2 more");
-    expect(named()[0]).toContain(ids[19]!);
-    expect(named()[0]).not.toContain(ids[20]!);
-    expect(named()[0]).not.toContain(ids[21]!);
+    expect(named()[0]).toContain(must(ids[19]));
+    expect(named()[0]).not.toContain(must(ids[20]));
+    expect(named()[0]).not.toContain(must(ids[21]));
   });
 
   it("names an item once per 10 minutes, not on every call", () => {

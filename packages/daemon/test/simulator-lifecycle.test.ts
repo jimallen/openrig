@@ -19,6 +19,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { nodeSimctlExec } from "../src/adapters/node-simctl.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { must } from "./helpers/must.js";
 
 const GB = BYTES_PER_GB;
 
@@ -213,9 +214,9 @@ describe("OF-208 SimulatorLifecycle", () => {
         { udid: U(3), name: "lw7t3-meal-timing-abc", state: "Shutdown", dataPathSize: 9 * GB }, // nobody's
       ]);
       const sim = make(fake);
-      const removed = sim.seatsForRemoval(rig.id, nodes["verify.qa"]!.id);
-      expect(removed).toEqual([{ rigId: rig.id, nodeId: nodes["verify.qa"]!.id, logicalId: "verify.qa" }]); // only the one seat
-      rigRepo.deleteNode(nodes["verify.qa"]!.id);
+      const removed = sim.seatsForRemoval(rig.id, must(nodes["verify.qa"]).id);
+      expect(removed).toEqual([{ rigId: rig.id, nodeId: must(nodes["verify.qa"]).id, logicalId: "verify.qa" }]); // only the one seat
+      rigRepo.deleteNode(must(nodes["verify.qa"]).id);
       const res = await sim.eraseForRemovedSeats(removed, "seat_removed");
       expect(res.status).toBe("ok");
       expect(fake.erased()).toEqual([U(1)]);
@@ -229,8 +230,8 @@ describe("OF-208 SimulatorLifecycle", () => {
         { udid: U(3), name: "qa-duo-273", state: "Shutdown", dataPathSize: 8 * GB },
       ]);
       const sim = make(fake);
-      const removed = sim.seatsForRemoval(rig.id, nodes["verify.qa"]!.id);
-      rigRepo.deleteNode(nodes["verify.qa"]!.id);
+      const removed = sim.seatsForRemoval(rig.id, must(nodes["verify.qa"]).id);
+      rigRepo.deleteNode(must(nodes["verify.qa"]).id);
       const res = await sim.eraseForRemovedSeats(removed, "seat_removed");
       expect(fake.erased()).toEqual([U(3)]);
       expect(res.outcomes.filter((o) => o.action === "skipped").map((o) => [o.udid, o.reason])).toEqual([
@@ -247,8 +248,8 @@ describe("OF-208 SimulatorLifecycle", () => {
         { udid: U(3), name: "qa-gone-runtime", state: "Shutdown", isAvailable: false, dataPathSize: 30 * GB },
       ]);
       const sim = make(fake);
-      const removed = sim.seatsForRemoval(rig.id, nodes["verify.qa"]!.id);
-      rigRepo.deleteNode(nodes["verify.qa"]!.id);
+      const removed = sim.seatsForRemoval(rig.id, must(nodes["verify.qa"]).id);
+      rigRepo.deleteNode(must(nodes["verify.qa"]).id);
       await sim.eraseForRemovedSeats(removed, "seat_removed");
       expect(fake.erased()).toEqual([]);
     });
@@ -258,8 +259,8 @@ describe("OF-208 SimulatorLifecycle", () => {
       seedRig("other-rig", ["review.qa"]);
       const fake = fakeSimctl([{ udid: U(1), name: "qa-duo-271", state: "Shutdown", dataPathSize: 8 * GB }]);
       const sim = make(fake);
-      const removed = sim.seatsForRemoval(a.rig.id, a.nodes["verify.qa"]!.id);
-      rigRepo.deleteNode(a.nodes["verify.qa"]!.id);
+      const removed = sim.seatsForRemoval(a.rig.id, must(a.nodes["verify.qa"]).id);
+      rigRepo.deleteNode(must(a.nodes["verify.qa"]).id);
       const res = await sim.eraseForRemovedSeats(removed, "seat_removed");
       expect(fake.erased()).toEqual([]);
       expect(res.outcomes[0]).toMatchObject({ action: "skipped", reason: "ambiguous" });
@@ -285,11 +286,11 @@ describe("OF-208 SimulatorLifecycle", () => {
       const { rig, nodes } = seedRig();
       const fake = fakeSimctl([{ udid: U(1), name: "qa-duo-271", state: "Shutdown", dataPathSize: 8 * GB }]);
       let lists = 0;
-      fake.state.onList = () => { if (++lists === 1) fake.state.devices[0]!.state = "Booted"; };
+      fake.state.onList = () => { if (++lists === 1) must(fake.state.devices[0]).state = "Booted"; };
       // The first list is rendered before onList runs, so it reads Shutdown; every later list reads Booted.
       const sim = make(fake);
-      const removed = sim.seatsForRemoval(rig.id, nodes["verify.qa"]!.id);
-      rigRepo.deleteNode(nodes["verify.qa"]!.id);
+      const removed = sim.seatsForRemoval(rig.id, must(nodes["verify.qa"]).id);
+      rigRepo.deleteNode(must(nodes["verify.qa"]).id);
       const res = await sim.eraseForRemovedSeats(removed, "seat_removed");
       expect(fake.erased()).toEqual([]);
       expect(res.outcomes[0]).toMatchObject({ action: "skipped", reason: "not_shut_down:Booted" });
@@ -364,7 +365,7 @@ describe("OF-208 SimulatorLifecycle", () => {
       vi.useFakeTimers();
       try {
         const sim = make(fakeSimctl([]), () => { throw new Error("config unreadable"); });
-        const timer = sim.startSweepTimer(1000)!;
+        const timer = must(sim.startSweepTimer(1000));
         await vi.advanceTimersByTimeAsync(2500); // boot tick + two interval ticks; an escaped throw fails the test
         clearInterval(timer);
         expect(log.filter((l) => l.includes("cap could not be read")).length).toBe(3);
@@ -412,7 +413,7 @@ describe("OF-208 SimulatorLifecycle", () => {
 
       vi.useFakeTimers();
       try {
-        const timer = make(fake, () => 20, "darwin").startSweepTimer(1000)!;
+        const timer = must(make(fake, () => 20, "darwin").startSweepTimer(1000));
         expect(timer).not.toBeNull();
         await vi.advanceTimersByTimeAsync(0);
         const boot = fake.calls.filter((c) => c[0] === "list").length;
@@ -649,8 +650,8 @@ describe("OF-208 SimulatorLifecycle", () => {
       fs.writeFileSync(path.join(queue, "1.sim"), UD(1));
       const fake = fakeSimctl([big(1, "qa-duo-271"), big(2, "qa-duo-272")]);
       const sim = make(fake, undefined, "darwin", dirs);
-      const removed = sim.seatsForRemoval(rig.id, nodes["verify.qa"]!.id);
-      rigRepo.deleteNode(nodes["verify.qa"]!.id);
+      const removed = sim.seatsForRemoval(rig.id, must(nodes["verify.qa"]).id);
+      rigRepo.deleteNode(must(nodes["verify.qa"]).id);
       const res = await sim.eraseForRemovedSeats(removed, "seat_removed");
       expect(fake.erased()).toEqual([UD(2)]);
       expect(res.outcomes.find((o) => o.udid === UD(1))).toMatchObject({ action: "skipped", reason: "claimed" });
@@ -710,7 +711,7 @@ describe("OF-208 SimulatorLifecycle", () => {
       // device ambiguous for ever, and with the kernel as sole owner it would erase a hand-made device.
       expect(res.outcomes.find((o) => o.udid === U(1))).toMatchObject({ action: "skipped", reason: "unattributed" });
       expect(fake.erased()).toEqual([U(2)]);
-      expect(events()[0]!.node_id).toBe(proj.nodes["build.worker"]!.id);
+      expect(must(events()[0]).node_id).toBe(must(proj.nodes["build.worker"]).id);
     });
 
     it("a device only a kernel seat could own is left alone, over the cap and shut down", async () => {
@@ -728,7 +729,7 @@ describe("OF-208 SimulatorLifecycle", () => {
       const k = seedRig("kernel", ["ops.worker"]);
       const sim = make(fakeSimctl([]));
       expect(sim.seatsForRemoval(k.rig.id)).toEqual([]);
-      expect(sim.seatsForRemoval(k.rig.id, k.nodes["ops.worker"]!.id)).toEqual([]);
+      expect(sim.seatsForRemoval(k.rig.id, must(k.nodes["ops.worker"]).id)).toEqual([]);
     });
 
     it("an archived rig's copy of a seat does not make the live seat's device ambiguous", async () => {
@@ -738,7 +739,7 @@ describe("OF-208 SimulatorLifecycle", () => {
       const fake = fakeSimctl([{ udid: U(1), name: "qa-duo-271", state: "Shutdown", dataPathSize: 30 * GB }]);
       await make(fake, () => 20).sweepOverCap();
       expect(fake.erased()).toEqual([U(1)]);
-      expect(events()[0]).toMatchObject({ rig_id: live.rig.id, node_id: live.nodes["verify.qa"]!.id });
+      expect(events()[0]).toMatchObject({ rig_id: live.rig.id, node_id: must(live.nodes["verify.qa"]).id });
     });
 
     it("a device only an archived rig's seat could own is left alone", async () => {
@@ -753,7 +754,7 @@ describe("OF-208 SimulatorLifecycle", () => {
 
     it("a stopped rig (no live session) takes part: its seat's over-cap device is erased", async () => {
       const r = seedRig("eztrack", ["verify.qa"]);
-      expect(db.prepare("SELECT COUNT(*) AS n FROM sessions WHERE node_id = ?").get(r.nodes["verify.qa"]!.id)).toEqual({ n: 0 });
+      expect(db.prepare("SELECT COUNT(*) AS n FROM sessions WHERE node_id = ?").get(must(r.nodes["verify.qa"]).id)).toEqual({ n: 0 });
       const fake = fakeSimctl([{ udid: U(1), name: "qa-duo-271", state: "Shutdown", dataPathSize: 30 * GB }]);
       await make(fake, () => 20).sweepOverCap();
       expect(fake.erased()).toEqual([U(1)]);
@@ -809,8 +810,8 @@ describe("OF-208 SimulatorLifecycle", () => {
       expect(res.outcomes.every((o) => o.reason === "ambiguous")).toBe(true);
       expect(res.outcomes).toHaveLength(8);
 
-      const removed = sim.seatsForRemoval(a.rig.id, a.nodes["verify.qa"]!.id);
-      rigRepo.deleteNode(a.nodes["verify.qa"]!.id);
+      const removed = sim.seatsForRemoval(a.rig.id, must(a.nodes["verify.qa"]).id);
+      rigRepo.deleteNode(must(a.nodes["verify.qa"]).id);
       await sim.eraseForRemovedSeats(removed, "seat_removed");
       expect(fake.erased()).toEqual([]); // ezhome's verify.qa could own it too
     });
@@ -857,8 +858,8 @@ describe("OF-208 SimulatorLifecycle", () => {
       await make(fake, () => 5).sweepOverCap();
       const ev = events();
       expect(ev).toHaveLength(1);
-      expect(ev[0]).toMatchObject({ rig_id: rig.id, node_id: nodes["verify.qa"]!.id });
-      expect(ev[0]!.p).toMatchObject({
+      expect(ev[0]).toMatchObject({ rig_id: rig.id, node_id: must(nodes["verify.qa"]).id });
+      expect(must(ev[0]).p).toMatchObject({
         type: "simulator.erased", seat: "verify.qa", udid: U(7), name: "qa-duo-271",
         sizeBytes: 8_375_889_920, reason: "over_size_cap", capBytes: 5 * GB,
       });
@@ -873,8 +874,8 @@ describe("OF-208 SimulatorLifecycle", () => {
       await sim.eraseForRemovedSeats(removed, "rig_deleted");
       const ev = events();
       expect(ev).toHaveLength(1);
-      expect(ev[0]!.p).toMatchObject({ udid: U(7), name: "qa-duo-271", sizeBytes: 123, reason: "rig_deleted" });
-      expect(ev[0]!.p).not.toHaveProperty("capBytes");
+      expect(must(ev[0]).p).toMatchObject({ udid: U(7), name: "qa-duo-271", sizeBytes: 123, reason: "rig_deleted" });
+      expect(must(ev[0]).p).not.toHaveProperty("capBytes");
     });
 
     it("writes no event for a device it skipped or failed to erase", async () => {
@@ -895,7 +896,7 @@ describe("OF-208 SimulatorLifecycle", () => {
       const sim = make(fake, () => 20);
       expect(await sim.sweepOverCap()).toEqual({ status: "unavailable", outcomes: [] });
       expect(log.some((l) => l.includes("simctl unavailable") && l.includes("ENOENT"))).toBe(true);
-      const removed = sim.seatsForRemoval(rig.id, nodes["verify.qa"]!.id);
+      const removed = sim.seatsForRemoval(rig.id, must(nodes["verify.qa"]).id);
       expect(await sim.eraseForRemovedSeats(removed, "seat_removed")).toEqual({ status: "unavailable", outcomes: [] });
       expect(fake.calls.every((c) => c[0] === "list")).toBe(true);
       expect(events()).toEqual([]);
@@ -942,10 +943,10 @@ describe("OF-208 SimulatorLifecycle", () => {
       ]);
       fake.state.listDelay = 5;
       const sim = make(fake);
-      const qa = sim.seatsForRemoval(rig.id, nodes["verify.qa"]!.id);
-      const impl = sim.seatsForRemoval(rig.id, nodes["build.impl"]!.id);
-      rigRepo.deleteNode(nodes["verify.qa"]!.id);
-      rigRepo.deleteNode(nodes["build.impl"]!.id);
+      const qa = sim.seatsForRemoval(rig.id, must(nodes["verify.qa"]).id);
+      const impl = sim.seatsForRemoval(rig.id, must(nodes["build.impl"]).id);
+      rigRepo.deleteNode(must(nodes["verify.qa"]).id);
+      rigRepo.deleteNode(must(nodes["build.impl"]).id);
       await Promise.all([sim.eraseForRemovedSeats(qa, "seat_removed"), sim.eraseForRemovedSeats(impl, "seat_removed")]);
       // each run is list, re-list, erase; serialised, the second starts after the first erased.
       expect(fake.calls.map((c) => c[0])).toEqual(["list", "list", "erase", "list", "list", "erase"]);

@@ -10,6 +10,7 @@ import type { ExpansionRequest } from "../src/domain/rig-expansion-service.js";
 import type { RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 import { existingRigRoot } from "./helpers/existing-rig-root.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { must } from "./helpers/must.js";
 
 describe("RigExpansionService", () => {
   let db: Database.Database;
@@ -55,12 +56,12 @@ describe("RigExpansionService", () => {
     expect(result.status).toBe("ok");
     expect(result.podNamespace).toBe("infra");
     expect(result.nodes).toHaveLength(1);
-    expect(result.nodes[0]!.logicalId).toBe("infra.server");
-    expect(result.nodes[0]!.status).toBe("launched");
+    expect(must(result.nodes[0]).logicalId).toBe("infra.server");
+    expect(must(result.nodes[0]).status).toBe("launched");
 
     // Verify in DB
     const updatedRig = setup.rigRepo.getRig(rig.id);
-    expect(updatedRig!.nodes.some((n) => n.logicalId === "infra.server")).toBe(true);
+    expect(must(updatedRig).nodes.some((n) => n.logicalId === "infra.server")).toBe(true);
   });
 
   it("refuses an expansion whose new seats form a launch cycle without storing topology", async () => {
@@ -214,7 +215,7 @@ describe("RigExpansionService", () => {
 
     // Verify edge in DB
     const updatedRig = setup.rigRepo.getRig(rig.id);
-    const edges = updatedRig!.edges;
+    const edges = must(updatedRig).edges;
     expect(edges.some((e) => e.kind === "delegates_to")).toBe(true);
   });
 
@@ -351,8 +352,8 @@ describe("RigExpansionService", () => {
 
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.nodes[0]!.status).toBe("launched");
-    expect(result.nodes[0]!.sessionName).toBeTruthy();
+    expect(must(result.nodes[0]).status).toBe("launched");
+    expect(must(result.nodes[0]).sessionName).toBeTruthy();
   });
 
   // T10: rig.expanded event emitted
@@ -362,7 +363,7 @@ describe("RigExpansionService", () => {
 
     const events = db.prepare("SELECT type, payload FROM events WHERE type = 'rig.expanded'").all() as { type: string; payload: string }[];
     expect(events).toHaveLength(1);
-    const payload = JSON.parse(events[0]!.payload) as { rigId: string; podNamespace: string; status: string };
+    const payload = JSON.parse(must(events[0]).payload) as { rigId: string; podNamespace: string; status: string };
     expect(payload.rigId).toBe(rig.id);
     expect(payload.podNamespace).toBe("infra");
     expect(payload.status).toBe("ok");
@@ -383,7 +384,7 @@ describe("RigExpansionService", () => {
 
     // Topology still exists despite all launches failing
     const updatedRig = setup.rigRepo.getRig(rig.id);
-    expect(updatedRig!.nodes.some((n) => n.logicalId === "infra.server")).toBe(true);
+    expect(must(updatedRig).nodes.some((n) => n.logicalId === "infra.server")).toBe(true);
   });
 
   it("returns partial when startup fails after sessions are launched", async () => {
@@ -427,7 +428,7 @@ describe("RigExpansionService", () => {
     expect(result.retryTargets).toEqual(["infra.server2"]);
 
     const sessions = setup.sessionRegistry.getSessionsForRig(rig.id);
-    const failedSession = sessions.find((session) => session.nodeId === result.nodes[1]!.nodeId);
+    const failedSession = sessions.find((session) => session.nodeId === must(result.nodes[1]).nodeId);
     expect(failedSession?.startupStatus).toBe("failed");
   });
 
@@ -456,8 +457,8 @@ describe("RigExpansionService", () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.status).toBe("failed");
-    expect(result.nodes[0]!.status).toBe("failed");
-    expect(result.nodes[0]!.error).toContain("Harness launch failed");
+    expect(must(result.nodes[0]).status).toBe("failed");
+    expect(must(result.nodes[0]).error).toContain("Harness launch failed");
     expect(result.retryTargets).toEqual(["infra.server"]);
 
     const sessions = setup.sessionRegistry.getSessionsForRig(rig.id);
@@ -503,8 +504,8 @@ describe("RigExpansionService", () => {
     expect(materializeSpy).toHaveBeenCalled();
     // OPR.0.3.3.24: expand passes a structured spec OBJECT (no synthetic YAML).
     // starterRef flows through as snake-case starter_ref on the member.
-    const specObject = materializeSpy.mock.calls[0]![0] as { pods: { members: Record<string, unknown>[] }[] };
-    const member = specObject.pods[0]!.members[0]!;
+    const specObject = must(materializeSpy.mock.calls[0])[0] as { pods: { members: Record<string, unknown>[] }[] };
+    const member = must(must(specObject.pods[0]).members[0]);
     expect(member["starter_ref"]).toBeDefined();
     expect((member["starter_ref"] as { name: string }).name).toBe("openrig-builder-base--claude-code");
 
@@ -516,8 +517,8 @@ describe("RigExpansionService", () => {
     const materializeSpy = vi.spyOn(setup.podInstantiator, "materializeStructured");
     await service.expand({ task: TEST_SEAT_TASK_ID, rigId: rig.id, pod: terminalPodFragment() });
 
-    const specObject = materializeSpy.mock.calls[0]![0] as { pods: { members: Record<string, unknown>[] }[] };
-    expect(specObject.pods[0]!.members[0]!["starter_ref"]).toBeUndefined();
+    const specObject = must(materializeSpy.mock.calls[0])[0] as { pods: { members: Record<string, unknown>[] }[] };
+    expect(must(must(specObject.pods[0]).members[0])["starter_ref"]).toBeUndefined();
     materializeSpy.mockRestore();
   });
 
@@ -548,8 +549,8 @@ describe("RigExpansionService", () => {
     await service.expand({ task: TEST_SEAT_TASK_ID, rigId: rig.id, pod: podWithPinnedImage });
 
     expect(materializeSpy).toHaveBeenCalled();
-    const specObject = materializeSpy.mock.calls[0]![0] as { pods: { members: Record<string, unknown>[] }[] };
-    const sessionSource = specObject.pods[0]!.members[0]!["session_source"] as { mode: string; ref: Record<string, unknown> };
+    const specObject = must(materializeSpy.mock.calls[0])[0] as { pods: { members: Record<string, unknown>[] }[] };
+    const sessionSource = must(must(specObject.pods[0]).members[0])["session_source"] as { mode: string; ref: Record<string, unknown> };
     expect(sessionSource).toBeDefined();
     expect(sessionSource.ref["value"]).toBe("builder-base");
     // The pin itself: the version selector survives the mapping.
@@ -580,8 +581,8 @@ describe("RigExpansionService", () => {
     };
     await service.expand({ task: TEST_SEAT_TASK_ID, rigId: rig.id, pod: podWithFork });
 
-    const specObject = materializeSpy.mock.calls[0]![0] as { pods: { members: Record<string, unknown>[] }[] };
-    const sessionSource = specObject.pods[0]!.members[0]!["session_source"];
+    const specObject = must(materializeSpy.mock.calls[0])[0] as { pods: { members: Record<string, unknown>[] }[] };
+    const sessionSource = must(must(specObject.pods[0]).members[0])["session_source"];
     expect(sessionSource).toEqual({ mode: "fork", ref: { kind: "native_id", value: "sess-abc" } });
     materializeSpy.mockRestore();
   });
@@ -604,12 +605,12 @@ describe("RigExpansionService", () => {
         edges: [],
       },
     });
-    const specObject = materializeSpy.mock.calls[0]![0] as { pods: { members: Record<string, unknown>[] }[] };
-    const [high, low, unset] = specObject.pods[0]!.members;
+    const specObject = must(materializeSpy.mock.calls[0])[0] as { pods: { members: Record<string, unknown>[] }[] };
+    const [high, low, unset] = must(specObject.pods[0]).members;
     // two distinct values: the carry is derived from the member, not a constant
-    expect(high!["effort"]).toBe("xhigh");
-    expect(low!["effort"]).toBe("low");
-    expect("effort" in unset!).toBe(false);
+    expect(must(high)["effort"]).toBe("xhigh");
+    expect(must(low)["effort"]).toBe("low");
+    expect("effort" in must(unset)).toBe(false);
     materializeSpy.mockRestore();
   });
   // Fragment->spec map in isolation: compaction_strategy / mechanic / startup ride the fragment
@@ -631,12 +632,12 @@ describe("RigExpansionService", () => {
         edges: [],
       },
     });
-    const specObject = materializeSpy.mock.calls[0]![0] as { pods: { members: Record<string, unknown>[] }[] };
-    const [a, b, c] = specObject.pods[0]!.members;
+    const specObject = must(materializeSpy.mock.calls[0])[0] as { pods: { members: Record<string, unknown>[] }[] };
+    const [a, b, c] = must(specObject.pods[0]).members;
     expect(a).toMatchObject({ compaction_strategy: "harness_native", mechanic: "m-a@r", startup });
     expect(b).toMatchObject({ compaction_strategy: "pod_continuity", mechanic: "m-b@r" });
-    expect("startup" in b!).toBe(false);
-    for (const k of ["compaction_strategy", "mechanic", "startup"]) expect(k in c!).toBe(false);
+    expect("startup" in must(b)).toBe(false);
+    for (const k of ["compaction_strategy", "mechanic", "startup"]) expect(k in must(c)).toBe(false);
     materializeSpy.mockRestore();
   });
 });

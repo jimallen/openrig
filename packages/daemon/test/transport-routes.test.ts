@@ -39,6 +39,7 @@ import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repositor
 import { stubOf } from "./helpers/tmux-stub.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 interface TransportJson {
   ok: boolean;
   sessionName: string;
@@ -190,10 +191,10 @@ describe("transport routes", () => {
     expect(res.status).toBe(200);
     const rows = outboxRows();
     expect(rows).toHaveLength(1); // exactly one, not zero, not two
-    expect(rows[0]!["sender_session"]).toBe("orch@my-rig"); // the DERIVED actor, never a body claim
-    expect(rows[0]!["destination_session"]).toBe("dev-impl@my-rig");
-    expect(rows[0]!["body"]).toBe("hello");
-    expect(rows[0]!["identity_provenance"]).toBe("transport:v1"); // era-stamp from the run, not hardcoded-lying
+    expect(must(rows[0])["sender_session"]).toBe("orch@my-rig"); // the DERIVED actor, never a body claim
+    expect(must(rows[0])["destination_session"]).toBe("dev-impl@my-rig");
+    expect(must(rows[0])["body"]).toBe("hello");
+    expect(must(rows[0])["identity_provenance"]).toBe("transport:v1"); // era-stamp from the run, not hardcoded-lying
   });
 
   // OF-74 — the single-send path recorded its outbox row but never settled it, so every derived
@@ -209,9 +210,9 @@ describe("transport routes", () => {
     expect(res.status).toBe(200);
     const rows = outboxRows();
     expect(rows).toHaveLength(1);
-    expect(rows[0]!["delivery_state"]).toBe("delivered"); // not left `pending`
-    expect(typeof rows[0]!["delivered_at"]).toBe("string");
-    expect(Number.isNaN(Date.parse(String(rows[0]!["delivered_at"])))).toBe(false);
+    expect(must(rows[0])["delivery_state"]).toBe("delivered"); // not left `pending`
+    expect(typeof must(rows[0])["delivered_at"]).toBe("string");
+    expect(Number.isNaN(Date.parse(String(must(rows[0])["delivered_at"])))).toBe(false);
   });
 
   // Native comms step 1: the settled row carries the path and the send's own render evidence, read from the same
@@ -230,11 +231,11 @@ describe("transport routes", () => {
     const body = (await res.json()) as { ok: boolean; verified?: boolean; outcome?: string; reason?: string };
     const rows = outboxRows();
     expect(rows).toHaveLength(1);
-    expect(rows[0]!["delivery_path"]).toBe("tmux");
-    expect(rows[0]!["ack_evidence"]).toBe(labelForTmuxSend(body).evidence);
+    expect(must(rows[0])["delivery_path"]).toBe("tmux");
+    expect(must(rows[0])["ack_evidence"]).toBe(labelForTmuxSend(body).evidence);
     // no `verify` requested: the result makes no render claim, so the label says only that the send landed
     expect(body.outcome).toBeUndefined();
-    expect(rows[0]!["ack_evidence"]).toBe("send_ok");
+    expect(must(rows[0])["ack_evidence"]).toBe("send_ok");
     // with verify, the mock pane never shows the text, so the transport reports an unconfirmed render, and the label follows it
     const verified = await appWithLabels.request("/api/transport/send", {
       method: "POST",
@@ -242,7 +243,7 @@ describe("transport routes", () => {
       body: JSON.stringify({ session: "dev-impl@my-rig", text: "label me too", verify: true }),
     });
     const vbody = (await verified.json()) as { outcome?: string };
-    expect([verified.status, vbody.outcome, outboxRows()[1]!["ack_evidence"]]).toEqual([200, "rendered-unconfirmed", "render_unconfirmed"]);
+    expect([verified.status, vbody.outcome, must(outboxRows()[1])["ack_evidence"]]).toEqual([200, "rendered-unconfirmed", "render_unconfirmed"]);
   });
 
   // workspaces-o9o.16: the CLI's direct cross-host send (verify, force, wait-for-idle, or a far daemon with no accept route) states its origin;
@@ -384,7 +385,7 @@ describe("transport routes", () => {
     expect(res.status).toBe(200);
     const rows = outboxRows();
     expect(rows).toHaveLength(1);
-    expect(rows[0]!["sender_session"]).toBe("orch@rig-a@origin-host"); // ORIGIN triple, not the relay
+    expect(must(rows[0])["sender_session"]).toBe("orch@rig-a@origin-host"); // ORIGIN triple, not the relay
   });
 
   it("#131 — a send stamped with THIS daemon's own host id records the bare local sender", async () => {
@@ -398,7 +399,7 @@ describe("transport routes", () => {
         body: JSON.stringify({ session: "dev-impl@my-rig", text: "loaded probe fell back" }),
       });
       expect(res.status).toBe(200);
-      expect(outboxRows()[0]!["sender_session"]).toBe("orch@my-rig");
+      expect(must(outboxRows()[0])["sender_session"]).toBe("orch@my-rig");
     } finally { setSelfHostId(prior); }
   });
 
@@ -416,8 +417,8 @@ describe("transport routes", () => {
     expect(res.status).toBe(200);
     const rows = outboxRows();
     expect(rows).toHaveLength(1);
-    expect(rows[0]!["sender_session"]).toBe("orch@my-rig");
-    expect(rows[0]!["sender_session"]).not.toContain("mallory");
+    expect(must(rows[0])["sender_session"]).toBe("orch@my-rig");
+    expect(must(rows[0])["sender_session"]).not.toContain("mallory");
   });
 
   // 5.1 RELEASE BLOCKER (L5 leg A3, reproduced at route level): 51-09 appended the
@@ -437,8 +438,8 @@ describe("transport routes", () => {
     expect(rows).toHaveLength(1);
     // provenance unchanged: the WIRE decides the actor and the body never does. If the
     // body PAIR leaked into the recorded sender, deleting the guard would be wrong.
-    expect(rows[0]!["sender_session"]).toBe("orch-main@rig-a@host-a16b0df1");
-    expect(rows[0]!["sender_session"]).not.toBe("orch-main@rig-a");
+    expect(must(rows[0])["sender_session"]).toBe("orch-main@rig-a@host-a16b0df1");
+    expect(must(rows[0])["sender_session"]).not.toBe("orch-main@rig-a");
   });
 
   it("L5 A3 — a body claim naming a DIFFERENT actor is SUPERSEDED, never trusted, and never refuses", async () => {
@@ -451,8 +452,8 @@ describe("transport routes", () => {
     expect(res.status).toBe(200);
     const rows = outboxRows();
     expect(rows).toHaveLength(1);
-    expect(rows[0]!["sender_session"]).toBe("orch@my-rig"); // wire wins
-    expect(rows[0]!["sender_session"]).not.toContain("mallory"); // body DISCARDED, not recorded
+    expect(must(rows[0])["sender_session"]).toBe("orch@my-rig"); // wire wins
+    expect(must(rows[0])["sender_session"]).not.toContain("mallory"); // body DISCARDED, not recorded
   });
 
   it("A3 — a header-LESS send (no derived actor) has its row too, marked as a non-seat shell sender (never unknown or a fabricated seat)", async () => {
@@ -465,9 +466,9 @@ describe("transport routes", () => {
     expect(res.status).toBe(200); // delivers (non-interactive send tolerates a null actor)
     const rows = outboxRows();
     expect(rows).toHaveLength(1);
-    expect(String(rows[0]!["sender_session"])).toMatch(/^shell:/);
-    expect(rows[0]!["sender_session"]).not.toBe("unknown");
-    expect(rows[0]!["identity_provenance"]).toBe("origin-unknown:v1");
+    expect(String(must(rows[0])["sender_session"])).toMatch(/^shell:/);
+    expect(must(rows[0])["sender_session"]).not.toBe("unknown");
+    expect(must(rows[0])["identity_provenance"]).toBe("origin-unknown:v1");
   });
 
   // ── A3b (P22 follow-on, planner-ruled IN scope) — the /broadcast fan-out auto-records N rows, ONE per
@@ -778,7 +779,7 @@ describe("transport routes", () => {
     expect(sendKeys).toHaveBeenCalledExactlyOnceWith("dev-qa@my-rig", ["Enter"], undefined, { blocked: "allow" });
     const rows = db.prepare("SELECT payload FROM events WHERE type = 'transport.prompt_override'").all() as { payload: string }[];
     expect(rows).toHaveLength(1);
-    expect(JSON.parse(rows[0]!.payload)).toMatchObject({ sessionName: "dev-qa@my-rig", overrideReason: "review prompt" });
+    expect(JSON.parse(must(rows[0]).payload)).toMatchObject({ sessionName: "dev-qa@my-rig", overrideReason: "review prompt" });
   });
 
   it("OF-148: POST /send with a paste-end sequence in the text returns 400 paste_terminator_in_text and sends nothing", async () => {
@@ -1090,8 +1091,8 @@ describe("transport routes", () => {
     expect(res.status).toBe(200);
     const body = (await res.json()) as TransportJson;
     expect(body.results).toHaveLength(1);
-    expect(body.results[0]!.ok).toBe(false);
-    expect(body.results[0]!.reason).toBe("transport_unavailable");
+    expect(must(body.results[0]).ok).toBe(false);
+    expect(must(body.results[0]).reason).toBe("transport_unavailable");
   });
 
   it("POST /capture for external_cli target returns 409 with honest transport guidance", async () => {
@@ -1224,7 +1225,7 @@ describe("transport routes", () => {
     expect(res.status).toBe(200);
     const body = (await res.json()) as TransportJson;
     expect(body.total).toBe(0);
-    expect(body.results[0]!.error).toContain("ghost@my-rig");
+    expect(must(body.results[0]).error).toContain("ghost@my-rig");
   });
 
   it("POST /broadcast list: one recipient failing does NOT abort the others (independence)", async () => {
@@ -1289,8 +1290,8 @@ describe("transport routes", () => {
     expect(body.sent).toBe(1);
     expect(body.failed).toBe(1);
 
-    const impl = body.results.find((r: { sessionName: string }) => r.sessionName === "dev-impl@my-rig")!;
-    const qa = body.results.find((r: { sessionName: string }) => r.sessionName === "dev-qa@my-rig")!;
+    const impl = must(body.results.find((r: { sessionName: string }) => r.sessionName === "dev-impl@my-rig"));
+    const qa = must(body.results.find((r: { sessionName: string }) => r.sessionName === "dev-qa@my-rig"));
     expect(impl).toMatchObject({ ok: true, sessionName: "dev-impl@my-rig" });
     expect(impl.warning).toContain("producer-link:");
     expect(impl.warning).toContain("sent anyway (telemetry is advisory)");
@@ -1345,7 +1346,7 @@ describe("transport routes", () => {
     expect(body.total).toBe(1);
     expect(body.sent).toBe(0);
     expect(body.failed).toBe(1);
-    expect(body.results[0]!.reason).toBe("transport_unavailable");
+    expect(must(body.results[0]).reason).toBe("transport_unavailable");
   });
 
   // ── P21 I4: the rendered From: + the override audit actor derive from the transport, never the body ──
@@ -1543,7 +1544,7 @@ describe("transport routes", () => {
       expect(res.status).toBe(200); // RED at pre-fix bytes: 401 unattributable_sender
       const rows = overrideAuditRows();
       expect(rows).toHaveLength(1);
-      expect(rows[0]!["actorSession"]).toBeNull();
+      expect(must(rows[0])["actorSession"]).toBeNull();
       const warningVal = ((await res.json()) as Record<string, unknown>)["warning"];
       expect(typeof warningVal === "string" ? warningVal : "").toMatch(/sign/i);
     });
@@ -1559,7 +1560,7 @@ describe("transport routes", () => {
       expect(res.status).toBe(200); // RED at pre-fix bytes: 401 unattributable_sender
       const rows = overrideAuditRows();
       expect(rows).toHaveLength(1);
-      expect(rows[0]!["actorSession"]).toBeNull();
+      expect(must(rows[0])["actorSession"]).toBeNull();
     });
 
     it("PROOF-4a: a plain unattributed send delivers BYTE-VERBATIM (no recipient-side marker) plus the response notice", async () => {
@@ -1571,7 +1572,7 @@ describe("transport routes", () => {
         body: JSON.stringify({ session: "dev-impl@my-rig", text: "exact bytes ✓ --- é" }),
       });
       expect(res.status).toBe(200);
-      expect(sentTexts[0]!.text).toBe("exact bytes ✓ --- é"); // raw sends are keystrokes, never mail
+      expect(must(sentTexts[0]).text).toBe("exact bytes ✓ --- é"); // raw sends are keystrokes, never mail
       const data = (await res.json()) as Record<string, unknown>;
       const warning = typeof data["warning"] === "string" ? data["warning"] : "";
       expect(warning).toMatch(/sign/i); // RED at pre-fix bytes: no notice
@@ -1587,7 +1588,7 @@ describe("transport routes", () => {
         body: JSON.stringify({ session: "dev-impl@my-rig", text: "hello" }),
       });
       expect(res.status).toBe(200);
-      expect(sentTexts[0]!.text).toBe("hello");
+      expect(must(sentTexts[0]).text).toBe("hello");
       const data = (await res.json()) as Record<string, unknown>;
       // Sender attribution does not establish the target's native identity.
       expect(data["warning"]).toContain("runtime: Claude runtime observation or older launch binding is unavailable; delivery proceeds without verified native identity.");

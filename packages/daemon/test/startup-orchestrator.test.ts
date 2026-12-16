@@ -68,6 +68,7 @@ import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 import { composeContextMonitor } from "../src/adapters/sqlite-context-monitor-composition.js";
 import { SqliteSeatStartupFacts } from "../src/adapters/sqlite-seat-startup-facts.js";
 import { testContextUsageStore } from "./helpers/context-usage-store.js";
+import { must } from "./helpers/must.js";
 // The pane is pid 100. A launcher shell (101) runs Claude (102) WITHOUT exec, so the pane's foreground name is a shell.
 const T0 = "Wed Oct 28 08:00:00 2026";
 const PANE_SHELL: NativeProcessRow = { pid: 100, ppid: 1, pgid: 100, tpgid: 101, executableName: "zsh", command: "-zsh", startedAt: T0 };
@@ -411,10 +412,10 @@ describe("StartupOrchestrator", () => {
     const result = await createOrchestrator().startNode(input);
     expect(result.ok, JSON.stringify(result)).toBe(true);
     expect(launchHarness).toHaveBeenCalledTimes(2);
-    const [resumeBinding, resumeOpts] = launchHarness.mock.calls[0]!;
+    const [resumeBinding, resumeOpts] = must(launchHarness.mock.calls[0]);
     expect(resumeOpts.resumeToken).toBe("conv-9");
     if (conversationInCodeMode) expect(resumeBinding.codeMode).toBe(true); else expect("codeMode" in resumeBinding).toBe(false);
-    const [freshBinding, freshOpts] = launchHarness.mock.calls[1]!;
+    const [freshBinding, freshOpts] = must(launchHarness.mock.calls[1]);
     expect(freshOpts.resumeToken).toBeUndefined();
     if (declared) expect(freshBinding.codeMode).toBe(true); else expect("codeMode" in freshBinding).toBe(false);
     // The launching row records what actually ran: the fresh launch, in the declaration.
@@ -430,7 +431,7 @@ describe("StartupOrchestrator", () => {
       binding: { ...makeBinding(), ...(!conversationInCodeMode ? { codeMode: true } : {}) } });
     const result = await createOrchestrator().startNode(input);
     expect(result.ok, JSON.stringify(result)).toBe(true);
-    const [forkBinding, forkOpts] = launchHarness.mock.calls[0]!;
+    const [forkBinding, forkOpts] = must(launchHarness.mock.calls[0]);
     expect(forkOpts.forkSource).toEqual({ kind: "native_id", value: "parent-7" });
     if (conversationInCodeMode) expect(forkBinding.codeMode).toBe(true); else expect("codeMode" in forkBinding).toBe(false);
     expect((db.prepare("SELECT code_mode FROM sessions WHERE id = ?").get(seed.sessionId) as { code_mode: number | null }).code_mode).toBe(conversationInCodeMode ? 1 : null);
@@ -442,7 +443,7 @@ describe("StartupOrchestrator", () => {
     const input = makeInput(seed, { adapter: mockAdapter({ launchHarness }), forkSource: { kind: "name", value: "some-session" },
       binding: { ...makeBinding(), codeMode: true } });
     expect((await createOrchestrator().startNode(input)).ok).toBe(true);
-    expect(launchHarness.mock.calls[0]![0].codeMode).toBe(true);
+    expect(must(launchHarness.mock.calls[0])[0].codeMode).toBe(true);
   });
 
   // workspaces-dnec, verify-qa2 F2: the launch's own token, refused because another live node's row holds it, used to leave the
@@ -775,7 +776,7 @@ describe("StartupOrchestrator", () => {
 
   it("binds a delayed launch observation to the generation that actually launched", async () => {
     const seed = seedSession();
-    const launchedGeneration = sessionRegistry.currentOccupantTenure(mintNodeId(seed.nodeId))!.generationUuid;
+    const launchedGeneration = must(sessionRegistry.currentOccupantTenure(mintNodeId(seed.nodeId))).generationUuid;
     let releaseLaunch!: () => void;
     const launchGate: Promise<void> = new Promise((resolve) => { releaseLaunch = resolve; });
     const adapter = mockAdapter({
@@ -799,7 +800,7 @@ describe("StartupOrchestrator", () => {
 
   it("never resurrects an invalidated generation when delayed readiness completes", async () => {
     const seed = seedSession();
-    const generation = sessionRegistry.currentOccupantTenure(mintNodeId(seed.nodeId))!.generationUuid;
+    const generation = must(sessionRegistry.currentOccupantTenure(mintNodeId(seed.nodeId))).generationUuid;
     let releaseReady!: () => void;
     const readyGate: Promise<void> = new Promise((resolve) => { releaseReady = resolve; });
     const adapter = mockAdapter({
@@ -936,11 +937,11 @@ describe("StartupOrchestrator", () => {
     const result = await createOrchestrator({ tmux: t }).startNode(makeInput(seed, { adapter, resolvedStartupFiles: files }));
     expect(result.startupStatus, "the real stub must reach ready through the real orchestrator").toBe("ready");
     expect(deliverSpy, "deliverStartup must run on BOTH sides of launch").toHaveBeenCalledTimes(2);
-    const pIdx = projectSpy.mock.invocationCallOrder[0]!;
-    const preDeliver = deliverSpy.mock.invocationCallOrder[0]!;
-    const lIdx = launchSpy.mock.invocationCallOrder[0]!;
-    const rIdx = readySpy.mock.invocationCallOrder[0]!;
-    const postDeliver = deliverSpy.mock.invocationCallOrder[1]!;
+    const pIdx = must(projectSpy.mock.invocationCallOrder[0]);
+    const preDeliver = must(deliverSpy.mock.invocationCallOrder[0]);
+    const lIdx = must(launchSpy.mock.invocationCallOrder[0]);
+    const rIdx = must(readySpy.mock.invocationCallOrder[0]);
+    const postDeliver = must(deliverSpy.mock.invocationCallOrder[1]);
     expect(pIdx).toBeLessThan(preDeliver);
     expect(preDeliver).toBeLessThan(lIdx);
     expect(lIdx).toBeLessThan(rIdx);
@@ -1039,7 +1040,7 @@ describe("StartupOrchestrator", () => {
     const sessions = sessionRegistry.getSessionsForRig(mintRigId(seed.rigId));
     const session = sessions.find((s) => s.id === seed.sessionId);
     expect(session).toBeDefined();
-    expect(session!.startupStatus).toBe("failed");
+    expect(must(session).startupStatus).toBe("failed");
   });
 
   it("a pending Claude resume that does not become ready reports a timeout, not a shell exit", async () => {
@@ -1240,7 +1241,7 @@ describe("StartupOrchestrator", () => {
     expect(preloadIdx).toBeLessThanOrEqual(roleIdx);
     // If bundled into a single input, the preload text must precede the role content.
     if (preloadIdx === roleIdx) {
-      const payload = inputs[preloadIdx]!;
+      const payload = must(inputs[preloadIdx]);
       expect(payload.indexOf("BEFORE you do anything else")).toBeLessThan(payload.indexOf("# Role: QA"));
     }
     // And the preload must not be re-sent as a duplicate separate turn.
@@ -1344,8 +1345,8 @@ describe("StartupOrchestrator", () => {
       const result = await createOrchestrator({ tmux: mockTmux({ sendText }) }).startNode(makeInput(seed, { startupActions: challengeAndIdentity() }));
       expect(result).toMatchObject({ ok: true, startupStatus: "ready" });
       expect(sendText.mock.calls.map((c) => c[1])).toHaveLength(2);
-      expect(sendText.mock.calls[0]![1]).toContain("startup orientation challenge");
-      expect(sendText.mock.calls[1]![1]).toBe(STARTUP_PROOF_INSTRUCTION_LINE);
+      expect(must(sendText.mock.calls[0])[1]).toContain("startup orientation challenge");
+      expect(must(sendText.mock.calls[1])[1]).toBe(STARTUP_PROOF_INSTRUCTION_LINE);
       expect(deriveOriented(new SqliteRigEventLog(db), mintNodeId(seed.nodeId))).toBe("missing");
     });
 
@@ -1584,9 +1585,9 @@ describe("StartupOrchestrator", () => {
     // Only "always.md" should be delivered, not "fresh.md"
     const deliverCalls = (adapter.deliverStartup as ReturnType<typeof vi.fn>).mock.calls;
     expect(deliverCalls).toHaveLength(1);
-    const deliveredFiles = deliverCalls[0]![0] as ResolvedStartupFile[];
+    const deliveredFiles = must(deliverCalls[0])[0] as ResolvedStartupFile[];
     expect(deliveredFiles).toHaveLength(1);
-    expect(deliveredFiles[0]!.path).toBe("always.md");
+    expect(must(deliveredFiles[0]).path).toBe("always.md");
   });
 
   it("records a startup attempt when the verified seat is already pending", async () => {
@@ -1725,8 +1726,8 @@ describe("StartupOrchestrator", () => {
 
     const sessions = sessionRegistry.getSessionsForRig(mintRigId(seed.rigId));
     const session = sessions.find((s) => s.id === seed.sessionId);
-    expect(session!.resumeToken).toBe("sess-xyz");
-    expect(session!.resumeType).toBe("claude_id");
+    expect(must(session).resumeToken).toBe("sess-xyz");
+    expect(must(session).resumeType).toBe("claude_id");
   });
 
   it("launchHarness does not persist empty resume token as restoreable state", async () => {
@@ -1739,8 +1740,8 @@ describe("StartupOrchestrator", () => {
 
     const sessions = sessionRegistry.getSessionsForRig(mintRigId(seed.rigId));
     const session = sessions.find((s) => s.id === seed.sessionId);
-    expect(session!.resumeToken).toBeNull();
-    expect(session!.resumeType).toBeNull();
+    expect(must(session).resumeToken).toBeNull();
+    expect(must(session).resumeType).toBeNull();
   });
 
   it("retries restore once as fresh when launchHarness reports resume recovery can safely fall back", async () => {
@@ -1767,20 +1768,20 @@ describe("StartupOrchestrator", () => {
       continuityOutcome: "fresh",
     });
     expect(launchHarness).toHaveBeenCalledTimes(2);
-    expect(launchHarness.mock.calls[0]![1]).toEqual({
+    expect(must(launchHarness.mock.calls[0])[1]).toEqual({
       name: "r01-impl",
       resumeToken: "stale-token",
     });
-    expect(launchHarness.mock.calls[1]![1]).toEqual({
+    expect(must(launchHarness.mock.calls[1])[1]).toEqual({
       name: "r01-impl",
       resumeToken: undefined,
     });
 
     const sessions = sessionRegistry.getSessionsForRig(mintRigId(seed.rigId));
     const session = sessions.find((s) => s.id === seed.sessionId);
-    expect(session!.resumeToken).toBe("fresh-token");
-    expect(session!.resumeType).toBe("codex_id");
-    expect(session!.startupStatus).toBe("ready");
+    expect(must(session).resumeToken).toBe("fresh-token");
+    expect(must(session).resumeType).toBe("codex_id");
+    expect(must(session).startupStatus).toBe("ready");
   });
 
   // workspaces-o9o.3: a launch's attention evidence leaves startNode as StartupResult.evidence, which restore copies into
@@ -1846,12 +1847,12 @@ describe("StartupOrchestrator", () => {
 
     const sessions = sessionRegistry.getSessionsForRig(mintRigId(seed.rigId));
     const session = sessions.find((s) => s.id === seed.sessionId);
-    expect(session!.startupStatus).toBe("attention_required");
-    expect(session!.resumeType).toBe("codex_id");
-    expect(session!.resumeToken).toBe("stale-token");
-    expect(session!.resumeProvenance).toBeNull();
-    expect(session!.resumeLastVerified).toBeNull();
-    expect(session!.resumeLastProbeStatus).toBeNull();
+    expect(must(session).startupStatus).toBe("attention_required");
+    expect(must(session).resumeType).toBe("codex_id");
+    expect(must(session).resumeToken).toBe("stale-token");
+    expect(must(session).resumeProvenance).toBeNull();
+    expect(must(session).resumeLastVerified).toBeNull();
+    expect(must(session).resumeLastProbeStatus).toBeNull();
   });
 
   it.each([
@@ -1877,7 +1878,7 @@ describe("StartupOrchestrator", () => {
 
     expect(result.ok).toBe(false);
     expect(result.startupStatus).toBe("attention_required");
-    const session = sessionRegistry.getSessionsForRig(mintRigId(seed.rigId)).find((s) => s.id === seed.sessionId)!;
+    const session = must(sessionRegistry.getSessionsForRig(mintRigId(seed.rigId)).find((s) => s.id === seed.sessionId));
     expect(session.resumeType).toBe("pi_session_file");
     expect(session.resumeToken).toBe("attempted-pi-token");
     expect(session.resumeProvenance).toBeNull();

@@ -7,6 +7,7 @@ import { PodBundleAssembler, type PodAssemblerFsOps } from "../src/domain/pod-bu
 import { validatePodBundleManifest, parsePodBundleManifest, serializePodBundleManifest, type PodBundleManifest } from "../src/domain/bundle/bundle-types.js";
 import { RigSpecCodec } from "../src/domain/rigspec-codec.js";
 import type { RigSpec } from "../src/domain/rigspec-types.js";
+import { must } from "./helpers/must.js";
 
 // -- Mock filesystem --
 
@@ -15,8 +16,8 @@ function mockFs(files: Record<string, string | Uint8Array>, modes: Record<string
   const writtenModes: Record<string, number> = {};
   const dirs: Set<string> = new Set();
   const read = (p: string): string | Uint8Array => {
-    if (p in files) return files[p]!;
-    if (p in written) return written[p]!;
+    if (p in files) return must(files[p]);
+    if (p in written) return must(written[p]);
     throw new Error(`File not found: ${p}`);
   };
 
@@ -107,8 +108,8 @@ describe("PodBundleAssembler", () => {
     });
 
     expect(result.manifest.agents).toHaveLength(1);
-    expect(result.manifest.agents[0]!.name).toBe("impl");
-    expect(result.manifest.agents[0]!.path).toBe("agents/impl");
+    expect(must(result.manifest.agents[0]).name).toBe("impl");
+    expect(must(result.manifest.agents[0]).path).toBe("agents/impl");
     expect(result.collectedFiles).toContain("rig.yaml");
   });
 
@@ -194,7 +195,7 @@ describe("PodBundleAssembler", () => {
 
     expect(result.manifest.agents).toHaveLength(0);
     const written = fs._written as Record<string, string>;
-    const rewrittenRig = written["/tmp/staging/rig.yaml"]!;
+    const rewrittenRig = must(written["/tmp/staging/rig.yaml"]);
     expect(rewrittenRig).toContain("agent_ref: builtin:terminal");
     expect(rewrittenRig).not.toContain("local:agents/");
   });
@@ -216,13 +217,13 @@ describe("PodBundleAssembler", () => {
       outputDir: "/tmp/staging", bundleName: "test", bundleVersion: "1.0",
     });
 
-    expect(result.manifest.agents[0]!.importEntries).toHaveLength(2);
-    const impA = result.manifest.agents[0]!.importEntries.find((ie) => ie.name === "lib-a");
-    const impB = result.manifest.agents[0]!.importEntries.find((ie) => ie.name === "lib-b");
+    expect(must(result.manifest.agents[0]).importEntries).toHaveLength(2);
+    const impA = must(result.manifest.agents[0]).importEntries.find((ie) => ie.name === "lib-a");
+    const impB = must(result.manifest.agents[0]).importEntries.find((ie) => ie.name === "lib-b");
     expect(impA).toBeDefined();
-    expect(impA!.originalRef).toBe("local:../lib-a");
+    expect(must(impA).originalRef).toBe("local:../lib-a");
     expect(impB).toBeDefined();
-    expect(impB!.originalRef).toBe("local:../lib-b");
+    expect(must(impB).originalRef).toBe("local:../lib-b");
   });
 
   // workspaces-o9o.52: a shipped: culture_file names the installing host's own OpenRig specs, so the bundle keeps the reference as written
@@ -433,7 +434,7 @@ describe("PodBundleAssembler", () => {
       });
       expect(result.collectedFiles).toContain("inside.md");
       const written = (fs as typeof fs & { _written: Record<string, Uint8Array> })._written;
-      expect(Buffer.from(written[`${root}/staging/inside.md`]!).toString()).toBe("# Local context");
+      expect(Buffer.from(must(written[`${root}/staging/inside.md`])).toString()).toBe("# Local context");
       expect(read).toHaveBeenCalledWith(nodePath.join(actualRoot, "context.md"));
       expect(mode).toHaveBeenCalledWith(nodePath.join(actualRoot, "context.md"));
     } finally {
@@ -463,11 +464,11 @@ describe("PodBundleAssembler", () => {
     });
 
     expect(result.manifest.agents).toHaveLength(1);
-    expect(result.manifest.agents[0]!.originalRef).toBe("path:/external/agents/impl");
+    expect(must(result.manifest.agents[0]).originalRef).toBe("path:/external/agents/impl");
 
     // Verify rewritten rig.yaml has local: ref, not path:
     const written = fs._written as Record<string, string>;
-    const rewrittenRig = written["/tmp/staging/rig.yaml"]!;
+    const rewrittenRig = must(written["/tmp/staging/rig.yaml"]);
     expect(rewrittenRig).toContain("local:agents/impl");
     expect(rewrittenRig).not.toContain("path:/external/agents/impl");
   });
@@ -588,7 +589,7 @@ describe("PodBundleAssembler", () => {
     const written = fs._written as Record<string, string>;
     const manifestYaml = written["/tmp/staging/bundle.yaml"];
     expect(manifestYaml).toBeDefined();
-    const parsed = parsePodBundleManifest(manifestYaml!);
+    const parsed = parsePodBundleManifest(must(manifestYaml));
     const validation = validatePodBundleManifest(parsed);
     expect(validation.valid).toBe(true);
   });
@@ -616,9 +617,9 @@ describe("PodBundleAssembler", () => {
     });
 
     const written = fs._written;
-    expect(Buffer.from(written["/tmp/staging/agents/impl/assets/logo.png"]!).equals(Buffer.from(binary))).toBe(true);
-    expect(Buffer.from(written["/tmp/staging/culture.md"]!).equals(Buffer.from(culture))).toBe(true);
-    expect(Buffer.from(written["/tmp/staging/startup/blob.bin"]!).equals(Buffer.from(startup))).toBe(true);
+    expect(Buffer.from(must(written["/tmp/staging/agents/impl/assets/logo.png"])).equals(Buffer.from(binary))).toBe(true);
+    expect(Buffer.from(must(written["/tmp/staging/culture.md"])).equals(Buffer.from(culture))).toBe(true);
+    expect(Buffer.from(must(written["/tmp/staging/startup/blob.bin"])).equals(Buffer.from(startup))).toBe(true);
   });
 
   it("integration: assembled bundle has correct manifest and files", () => {
@@ -650,7 +651,7 @@ describe("PodBundleAssembler", () => {
     // Verify written files exist
     const written = fs._written as Record<string, string>;
     expect(written["/tmp/staging/rig.yaml"]).toBeDefined();
-    expect(Buffer.from(written["/tmp/staging/culture.md"]!).toString("utf8")).toBe("# Culture doc");
+    expect(Buffer.from(must(written["/tmp/staging/culture.md"])).toString("utf8")).toBe("# Culture doc");
     expect(written["/tmp/staging/bundle.yaml"]).toBeDefined();
   });
 
@@ -692,7 +693,7 @@ describe("PodBundleAssembler", () => {
     });
 
     const written = fs._written as Record<string, string>;
-    const vendoredAgentYaml = written["/tmp/staging/agents/impl/agent.yaml"]!;
+    const vendoredAgentYaml = must(written["/tmp/staging/agents/impl/agent.yaml"]);
     expect(vendoredAgentYaml).toBeDefined();
     expect(vendoredAgentYaml).toContain("local:../lib");
     expect(vendoredAgentYaml).not.toContain("local:../lib-a"); // no stray rewrites
@@ -727,10 +728,10 @@ describe("PodBundleAssembler", () => {
     // Both agents should have shared-lib in their importEntries
     const agentA = result.manifest.agents.find((a) => a.name === "agent-a");
     const agentB = result.manifest.agents.find((a) => a.name === "agent-b");
-    expect(agentA!.importEntries).toHaveLength(1);
-    expect(agentA!.importEntries[0]!.name).toBe("shared-lib");
-    expect(agentB!.importEntries).toHaveLength(1);
-    expect(agentB!.importEntries[0]!.name).toBe("shared-lib");
+    expect(must(agentA).importEntries).toHaveLength(1);
+    expect(must(must(agentA).importEntries[0]).name).toBe("shared-lib");
+    expect(must(agentB).importEntries).toHaveLength(1);
+    expect(must(must(agentB).importEntries[0]).name).toBe("shared-lib");
   });
 
   // Deferred: full golden-path integration (assemble -> validate -> preflight -> instantiate)
@@ -908,11 +909,11 @@ describe("PodBundleManifest validation", () => {
     const m = parsed as Record<string, unknown>;
     const agents = m["agents"] as Record<string, unknown>[];
     expect(agents).toHaveLength(1);
-    expect(agents[0]!["name"]).toBe("impl");
-    expect(agents[0]!["hash"]).toBe("def456");
-    const imports = agents[0]!["import_entries"] as Record<string, unknown>[];
+    expect(must(agents[0])["name"]).toBe("impl");
+    expect(must(agents[0])["hash"]).toBe("def456");
+    const imports = must(agents[0])["import_entries"] as Record<string, unknown>[];
     expect(imports).toHaveLength(1);
-    expect(imports[0]!["name"]).toBe("lib");
+    expect(must(imports[0])["name"]).toBe("lib");
   });
 
   // Item 1 — provenance block (slice-05): backward-compat + presence + round-trip
@@ -1115,8 +1116,8 @@ describe("PodBundleManifest validation", () => {
     const m = parsed as Record<string, unknown>;
     const ps = m["plugins"] as Record<string, unknown>[];
     expect(ps).toHaveLength(1);
-    expect(ps[0]!["id"]).toBe("gstack");
-    expect((ps[0]!["source"] as Record<string, unknown>)["path"]).toBe("plugins/gstack");
+    expect(must(ps[0])["id"]).toBe("gstack");
+    expect((must(ps[0])["source"] as Record<string, unknown>)["path"]).toBe("plugins/gstack");
   });
 
   it("v2: round-trip preserves skills through serialize -> parse", () => {
@@ -1241,7 +1242,7 @@ describe("PodBundleManifest validation", () => {
     expect(m["skills"]).toEqual(["skills/co-test/SKILL.md"]);
     expect(m["workflow_specs"]).toEqual(["workflows/co-flow.yaml"]);
     const ps = m["plugins"] as Record<string, unknown>[];
-    expect(ps[0]!["id"]).toBe("co-plugin");
+    expect(must(ps[0])["id"]).toBe("co-plugin");
   });
 
   // -- Item 6 context_packs block tests for v2 (slice-05 Checkpoint 7.3f) --
@@ -1515,7 +1516,7 @@ describe("PodBundleSourceResolver", () => {
       expect(m["name"]).toBe("resolver-test");
       expect(m["agents"]).toHaveLength(1);
       const agents = m["agents"] as Record<string, unknown>[];
-      expect(agents[0]!["name"]).toBe("impl");
+      expect(must(agents[0])["name"]).toBe("impl");
 
       // Verify specPath exists
       const specPath = path.join(tmpDir, m["rig_spec"] as string);

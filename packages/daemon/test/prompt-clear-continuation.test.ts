@@ -21,6 +21,7 @@ import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { bindSqliteConnection } from "../src/adapters/sqlite-connection-identity.js";
+import { must } from "./helpers/must.js";
 
 const seat = "worker@fixture";
 const epoch = Date.parse("2026-01-01T00:00:00.000Z");
@@ -70,7 +71,7 @@ describe("original wake continuation after prompt clearing", () => {
     const policy = makeParkedOwnerConsumerPolicy({
       diagnoseRig: () => ({ seats: [{ sessionName: mintSessionName(seat), parked: true,
         activity: { value: "idle-at-prompt", needsInput: observed?.needsInput ?? { count: 0, reason: null } },
-        obligations: { items: [{ qitemId: id, state: repo.getById(id)!.state, summary: "work" }], held: [] },
+        obligations: { items: [{ qitemId: id, state: must(repo.getById(id)).state, summary: "work" }], held: [] },
       }] }),
       history: { listForJob: () => history, countForJob: () => history.length },
       rows: {
@@ -134,10 +135,10 @@ describe("original wake continuation after prompt clearing", () => {
 
   for (const kind of kinds) for (const mode of modes) it(`${kind}: ${mode}`, async () => {
     const f = await fixture(kind, mode !== "no-alert");
-    const { qitemId, body, state, destinationSession, claimedAt, handedOffFrom } = repo.getById(f.id)!;
+    const { qitemId, body, state, destinationSession, claimedAt, handedOffFrom } = must(repo.getById(f.id));
     if (mode === "manual-close-then-clear") {
       vi.setSystemTime(at(15));
-      repo.update({ qitemId: f.alert!.qitemId, actorSession: f.alert!.destinationSession, state: "done", closureReason: "no-follow-on" });
+      repo.update({ qitemId: must(f.alert).qitemId, actorSession: must(f.alert).destinationSession, state: "done", closureReason: "no-follow-on" });
     }
     f.observe(mode === "unknown" ? "unknown" : "clear", 20);
     for (const second of [20, 59, 60, 61, 120, 121, 180]) {
@@ -157,11 +158,11 @@ describe("original wake continuation after prompt clearing", () => {
     }
     expect(repo.getById(f.id)).toMatchObject({ qitemId, body, state, destinationSession, claimedAt, handedOffFrom });
     if (mode === "newer-clear") {
-      expect(repo.getById(f.alert!.qitemId)?.state).toBe("done");
-      expect(repo.listTransitions(f.alert!.qitemId)).toContainEqual(expect.objectContaining({ actorSession: f.alert!.sourceSession, transitionNote: retiredNote }));
+      expect(repo.getById(must(f.alert).qitemId)?.state).toBe("done");
+      expect(repo.listTransitions(must(f.alert).qitemId)).toContainEqual(expect.objectContaining({ actorSession: must(f.alert).sourceSession, transitionNote: retiredNote }));
       expect(repo.listTransitions(f.id).some(t => t.transitionNote?.includes("interactive prompt cleared"))).toBe(true);
     }
-    if (mode === "unknown") expect(repo.getById(f.alert!.qitemId)?.state).toBe("pending");
+    if (mode === "unknown") expect(repo.getById(must(f.alert).qitemId)?.state).toBe("pending");
     if (mode === "unknown" || mode === "manual-close-then-clear") expect(f.wakes).toEqual([]);
     else expect(f.wakes).toEqual(kind === "claimed-normal"
       ? [{ via: "policy", qitemId, second: 20 }]
@@ -186,7 +187,7 @@ describe("original wake continuation after prompt clearing", () => {
     read.mockImplementation(query => query.states ? [] : [{ qitemId: mintQitemId("injected-closed"), state: "done", tsCreated: { text: "bad", at: null } }]);
     f.observe("unknown", 20); await f.tick(20);
     expect(read).toHaveBeenCalled();
-    expect(repo.getById(f.alert!.qitemId)?.state).toBe("done");
+    expect(repo.getById(must(f.alert).qitemId)?.state).toBe("done");
   });
 
   it("uses injected damaged open prompt facts and keeps the prompt-pass failure boundary", async () => {
@@ -212,11 +213,11 @@ describe("original wake continuation after prompt clearing", () => {
     }
     const write = vi.fn(() => { throw new Error("prompt tag write failed"); });
     Reflect.set(repo, "itemWrites", { replaceWakeAggregateTags: write });
-    const before = repo.getById(f.alert!.qitemId)!.tags;
+    const before = must(repo.getById(must(f.alert).qitemId)).tags;
     const logs: string[] = [];
     const result = await runWakeLadderTick({ db, queueRepo: repo, now: at(20), readPromptState: () => "blocked", resolveOrchestrator: () => null, log: line => logs.push(line) });
     expect(result.outcome).not.toBe("failed");
-    expect(repo.getById(f.alert!.qitemId)?.tags).toEqual(before);
+    expect(repo.getById(must(f.alert).qitemId)?.tags).toEqual(before);
     expect(write).toHaveBeenCalled();
     expect(logs.some(line => line.includes("prompt refusal pass failed") && line.includes("prompt tag write failed"))).toBe(true);
   });
@@ -226,7 +227,7 @@ describe("original wake continuation after prompt clearing", () => {
     const read = vi.fn(() => []);
     overrideItemReads({ promptRefusalCandidates: read });
     f.observe("unknown", 20); await f.tick(20);
-    expect(repo.getById(f.alert!.qitemId)?.state).toBe("done");
+    expect(repo.getById(must(f.alert).qitemId)?.state).toBe("done");
     expect(read).toHaveBeenCalled();
     read.mockImplementation(() => { throw new Error("candidate read failed"); });
     const logs: string[] = [];
@@ -240,7 +241,7 @@ describe("original wake continuation after prompt clearing", () => {
     const read = vi.fn(() => true);
     overrideItemReads({ hasClosedPromptDisposition: read });
     f.observe("unknown", 20); await f.tick(20);
-    expect(repo.getById(f.alert!.qitemId)?.state).toBe("done");
+    expect(repo.getById(must(f.alert).qitemId)?.state).toBe("done");
     expect(read).toHaveBeenCalled();
     read.mockImplementation(() => { throw new Error("closed episode read failed"); });
     const logs: string[] = [];
@@ -254,7 +255,7 @@ describe("original wake continuation after prompt clearing", () => {
     const read = vi.fn(() => []);
     overrideItemReads({ openPromptAggregateIds: read });
     f.observe("clear", 20); await f.tick(20);
-    expect(repo.getById(f.alert!.qitemId)?.state).toBe("pending");
+    expect(repo.getById(must(f.alert).qitemId)?.state).toBe("pending");
     expect(read).toHaveBeenCalledWith("wake-prompt-refusal");
     read.mockImplementation(() => { throw new Error("prompt aggregate read failed"); });
     const logs: string[] = [];
@@ -299,7 +300,7 @@ describe("original wake continuation after prompt clearing", () => {
     const f = await fixture("pending-failed");
     const retired = vi.fn(() => false);
     overrideItemReads({ isRetiredPromptRecovery: retired });
-    const verifiedRow = { ...repo.getById(f.id)!, lastNudgeResult: "verified" };
+    const verifiedRow = { ...must(repo.getById(f.id)), lastNudgeResult: "verified" };
     const noRecovery: typeof repo.itemReads = Object.assign(Object.create(repo.itemReads) as typeof repo.itemReads, { recoveryCandidatesOf: () => [] });
     bindSqliteConnection(noRecovery, db);
     expect(queueRecoveryOwnsWake(db, repo.transitionLog, noRecovery, verifiedRow)).toBe(false);
@@ -308,12 +309,12 @@ describe("original wake continuation after prompt clearing", () => {
     expect(readWakeLadderBackstop(db, repo.transitionLog, repo.itemReads, sqliteQueuePorts(db).recoveryOwner, new SqliteSessionNameLookup(db), f.id, openSettingsStore())?.mechanism).toBe("queue-recovery:delegated");
     expect(retired).not.toHaveBeenCalled(); // open recoveries need no retirement lookup
     vi.setSystemTime(at(15));
-    repo.update({ qitemId: f.alert!.qitemId, actorSession: f.alert!.destinationSession, state: "done", closureReason: "no-follow-on" });
+    repo.update({ qitemId: must(f.alert).qitemId, actorSession: must(f.alert).destinationSession, state: "done", closureReason: "no-follow-on" });
     expect(queueRecoveryOwnsWake(db, repo.transitionLog, repo.itemReads, verifiedRow)).toBe(true);
     expect(readWakeLadderBackstop(db, repo.transitionLog, repo.itemReads, sqliteQueuePorts(db).recoveryOwner, new SqliteSessionNameLookup(db), f.id, openSettingsStore())?.mechanism).toBe("queue-recovery:resolved");
     retired.mockReturnValue(true);
     expect(queueRecoveryOwnsWake(db, repo.transitionLog, repo.itemReads, verifiedRow)).toBe(false);
-    expect(retired).toHaveBeenCalledWith(f.alert!.qitemId, "wake-prompt-refusal", retiredNote);
+    expect(retired).toHaveBeenCalledWith(must(f.alert).qitemId, "wake-prompt-refusal", retiredNote);
     expect(readWakeLadderBackstop(db, repo.transitionLog, repo.itemReads, sqliteQueuePorts(db).recoveryOwner, new SqliteSessionNameLookup(db), f.id, openSettingsStore())?.mechanism).toBe("queue-wake-ladder:retry");
     retired.mockImplementation(() => { throw new Error("retirement lookup failed"); });
     expect(() => queueRecoveryOwnsWake(db, repo.transitionLog, repo.itemReads, verifiedRow)).toThrow("retirement lookup failed");
@@ -328,12 +329,12 @@ describe("original wake continuation after prompt clearing", () => {
   it.each(["wrong-actor", "wrong-note", "missing-tag", "still-open"])("does not exempt a recovery with %s", async variant => {
     const f = await fixture("pending-failed");
     vi.setSystemTime(at(15));
-    repo.update({ qitemId: f.alert!.qitemId,
-      actorSession: variant === "wrong-actor" ? "other@fixture" : f.alert!.sourceSession,
+    repo.update({ qitemId: must(f.alert).qitemId,
+      actorSession: variant === "wrong-actor" ? "other@fixture" : must(f.alert).sourceSession,
       ...(variant === "still-open" ? {} : { state: "done" as const, closureReason: "no-follow-on" as const }),
       transitionNote: variant === "wrong-note" ? `${retiredNote} extra` : retiredNote });
     if (variant === "missing-tag") db.prepare("UPDATE queue_items SET tags = ? WHERE qitem_id = ?")
-      .run(JSON.stringify(f.alert!.tags!.filter(t => t !== "wake-prompt-refusal")), f.alert!.qitemId);
+      .run(JSON.stringify(must(must(f.alert).tags).filter(t => t !== "wake-prompt-refusal")), must(f.alert).qitemId);
     f.observe("unknown", 20);
     await f.tick(120);
     expect(f.wakes).toEqual([]);
@@ -347,8 +348,8 @@ describe("original wake continuation after prompt clearing", () => {
   // only: the damaged list reads as "no tags", it never throws, and the original ladder's retry stays visible.
   describe("a disposition whose tags are not a list of strings is read as having no tags (display only), never a throw", () => {
     function damageAlertTags(f: Awaited<ReturnType<typeof fixture>>) {
-      const asObject = Object.fromEntries(f.alert!.tags!.map((tag, index) => [`k${String(index)}`, tag]));
-      db.prepare("UPDATE queue_items SET tags = ? WHERE qitem_id = ?").run(JSON.stringify(asObject), f.alert!.qitemId);
+      const asObject = Object.fromEntries(must(must(f.alert).tags).map((tag, index) => [`k${String(index)}`, tag]));
+      db.prepare("UPDATE queue_items SET tags = ? WHERE qitem_id = ?").run(JSON.stringify(asObject), must(f.alert).qitemId);
     }
 
     it("prompt-alert guard: control, the intact disposition says the recovery owns the continuation", async () => {
@@ -427,12 +428,12 @@ describe("original wake continuation after prompt clearing", () => {
 
     it("a declared needs-input rung that never reported keeps the episode open", async () => {
       const f = await episode((report) => { report({ rung: "window-sampling", sourceId: "tmux:window-activity", observedAt: at(20).toISOString(), activity: "working" }); });
-      expect(repo.getById(f.alert!.qitemId)?.state).toBe("pending");
+      expect(repo.getById(must(f.alert).qitemId)?.state).toBe("pending");
     });
 
     it("working/idle-only evidence (self-report busy) keeps the episode open", async () => {
       const f = await episode((report) => { report({ rung: "self-report", sourceId: "claude:pid-json", observedAt: at(20).toISOString(), activity: "working" }); });
-      expect(repo.getById(f.alert!.qitemId)?.state).toBe("pending");
+      expect(repo.getById(must(f.alert).qitemId)?.state).toBe("pending");
     });
 
     it("an older explicit clear plus a newer busy/idle update keeps the episode open", async () => {
@@ -440,13 +441,13 @@ describe("original wake continuation after prompt clearing", () => {
         report(hookClear(-5));
         report({ rung: "self-report", sourceId: "claude:pid-json", observedAt: at(20).toISOString(), activity: "working" });
       });
-      expect(repo.getById(f.alert!.qitemId)?.state).toBe("pending");
+      expect(repo.getById(must(f.alert).qitemId)?.state).toBe("pending");
     });
 
     it("an explicit clear observed after the refusal retires the episode", async () => {
       const f = await episode((report) => { report(hookClear(20)); });
-      expect(repo.getById(f.alert!.qitemId)?.state).toBe("done");
-      expect(repo.listTransitions(f.alert!.qitemId)).toContainEqual(expect.objectContaining({ actorSession: f.alert!.sourceSession, transitionNote: retiredNote }));
+      expect(repo.getById(must(f.alert).qitemId)?.state).toBe("done");
+      expect(repo.listTransitions(must(f.alert).qitemId)).toContainEqual(expect.objectContaining({ actorSession: must(f.alert).sourceSession, transitionNote: retiredNote }));
     });
   });
 });

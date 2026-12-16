@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { routeContextPacks, type ContextPacksRouterFsOps, type RouteContextPacksInput } from "../src/domain/bundle/bundle-context-packs-router.js";
+import { must } from "./helpers/must.js";
 
 // Item 6 / slice-05 Checkpoint 7.3f step 2: bundle-context-packs-router
 // pure-function tests. Mirrors plugins router (dir-based) with the
@@ -73,8 +74,8 @@ describe("routeContextPacks", () => {
       fs,
     );
     expect(result.routedCount).toBe(1);
-    expect(result.records[0]!.status).toBe("routed");
-    expect(result.records[0]!.installedAt).toBe(`${TARGET}/intent`);
+    expect(must(result.records[0]).status).toBe("routed");
+    expect(must(result.records[0]).installedAt).toBe(`${TARGET}/intent`);
     expect(fs._copyCalls).toHaveLength(1);
     expect(fs._copyCalls[0]).toEqual({
       src: `${BUNDLE_ROOT}/context-packs/intent`,
@@ -103,9 +104,9 @@ describe("routeContextPacks", () => {
 
     expect(result.routedCount).toBe(0);
     expect(result.rejectedCount).toBe(1);
-    expect(result.records[0]!.status).toBe("lore_refused");
-    expect(result.records[0]!.detail).toMatch(/lore-class|taxonomy:\s*lore/i);
-    expect(result.records[0]!.detail).toMatch(/genericize|public home|re-home/i);
+    expect(must(result.records[0]).status).toBe("lore_refused");
+    expect(must(result.records[0]).detail).toMatch(/lore-class|taxonomy:\s*lore/i);
+    expect(must(result.records[0]).detail).toMatch(/genericize|public home|re-home/i);
     expect(fs._copyCalls).toHaveLength(0);
   });
 
@@ -127,9 +128,9 @@ describe("routeContextPacks", () => {
     );
 
     expect(result.routedCount).toBe(0);
-    expect(result.records[0]!.status).toBe("substance_refused");
-    expect(result.records[0]!.detail).toMatch(/internal-path/i);
-    expect(result.records[0]!.detail).toMatch(/genericize|public home|re-home/i);
+    expect(must(result.records[0]).status).toBe("substance_refused");
+    expect(must(result.records[0]).detail).toMatch(/internal-path/i);
+    expect(must(result.records[0]).detail).toMatch(/genericize|public home|re-home/i);
     expect(fs._copyCalls).toHaveLength(0);
   });
 
@@ -161,8 +162,8 @@ describe("routeContextPacks", () => {
       fs,
     );
     expect(result.routedCount).toBe(0);
-    expect(result.records[0]!.status).toBe("missing");
-    expect(result.records[0]!.detail).toContain("not present");
+    expect(must(result.records[0]).status).toBe("missing");
+    expect(must(result.records[0]).detail).toContain("not present");
     expect(fs._copyCalls).toHaveLength(0);
   });
 
@@ -173,8 +174,8 @@ describe("routeContextPacks", () => {
       makeInput({ declaredContextPacks: ["../escape/manifest.yaml"] }),
       fs,
     );
-    expect(result.records[0]!.status).toBe("unsafe");
-    expect(result.records[0]!.detail).toContain("escapes bundle workspace");
+    expect(must(result.records[0]).status).toBe("unsafe");
+    expect(must(result.records[0]).detail).toContain("escapes bundle workspace");
     expect(fs._copyCalls).toHaveLength(0);
   });
 
@@ -196,9 +197,9 @@ describe("routeContextPacks", () => {
     );
     expect(result.records).toHaveLength(2);
     expect(result.routedCount).toBe(0);
-    expect(result.records[0]!.status).toBe("not_manifest");
-    expect(result.records[0]!.detail).toContain("manifest.yaml");
-    expect(result.records[1]!.status).toBe("not_manifest");
+    expect(must(result.records[0]).status).toBe("not_manifest");
+    expect(must(result.records[0]).detail).toContain("manifest.yaml");
+    expect(must(result.records[1]).status).toBe("not_manifest");
     expect(fs._copyCalls).toHaveLength(0);
   });
 
@@ -221,14 +222,14 @@ describe("routeContextPacks", () => {
     expect(result.records).toHaveLength(2);
     expect(result.routedCount).toBe(1);
     expect(result.rejectedCount).toBe(1);
-    expect(result.records[0]!.status).toBe("routed");
-    expect(result.records[0]!.installedAt).toBe(`${TARGET}/intent`);
-    expect(result.records[1]!.status).toBe("conflict");
-    expect(result.records[1]!.detail).toContain("intent");
-    expect(result.records[1]!.detail).toContain("collides");
+    expect(must(result.records[0]).status).toBe("routed");
+    expect(must(result.records[0]).installedAt).toBe(`${TARGET}/intent`);
+    expect(must(result.records[1]).status).toBe("conflict");
+    expect(must(result.records[1]).detail).toContain("intent");
+    expect(must(result.records[1]).detail).toContain("collides");
     // Only the first copyDir fires.
     expect(fs._copyCalls).toHaveLength(1);
-    expect(fs._copyCalls[0]!.src).toBe(`${BUNDLE_ROOT}/a/intent`);
+    expect(must(fs._copyCalls[0]).src).toBe(`${BUNDLE_ROOT}/a/intent`);
   });
 
   // C8: pack source path exists but is a file not a directory — edge case
@@ -241,7 +242,7 @@ describe("routeContextPacks", () => {
       makeInput({ declaredContextPacks: ["oddpath/manifest.yaml"] }),
       fs,
     );
-    expect(result.records[0]!.status).toBe("not_directory");
+    expect(must(result.records[0]).status).toBe("not_directory");
     expect(fs._copyCalls).toHaveLength(0);
   });
 
@@ -276,12 +277,12 @@ describe("routeContextPacks", () => {
     expect(result.records).toHaveLength(6);
     expect(result.routedCount).toBe(2);
     expect(result.rejectedCount).toBe(4);
-    expect(result.records[0]!.status).toBe("routed");
-    expect(result.records[1]!.status).toBe("missing");
-    expect(result.records[2]!.status).toBe("unsafe");
-    expect(result.records[3]!.status).toBe("not_manifest");
-    expect(result.records[4]!.status).toBe("routed");
-    expect(result.records[5]!.status).toBe("conflict");
+    expect(must(result.records[0]).status).toBe("routed");
+    expect(must(result.records[1]).status).toBe("missing");
+    expect(must(result.records[2]).status).toBe("unsafe");
+    expect(must(result.records[3]).status).toBe("not_manifest");
+    expect(must(result.records[4]).status).toBe("routed");
+    expect(must(result.records[5]).status).toBe("conflict");
   });
 
   // C11 (degenerate-input / banked guard catch on d491eca9):
@@ -307,8 +308,8 @@ describe("routeContextPacks", () => {
     expect(result.records).toHaveLength(1);
     expect(result.routedCount).toBe(0);
     expect(result.rejectedCount).toBe(1);
-    expect(result.records[0]!.status).toBe("not_manifest");
-    expect(result.records[0]!.detail).toContain("directory");
+    expect(must(result.records[0]).status).toBe("not_manifest");
+    expect(must(result.records[0]).detail).toContain("directory");
     // CRUCIAL: no copyDir fires (consumer-invisible pack must not route)
     expect(fs._copyCalls).toHaveLength(0);
   });
@@ -332,8 +333,8 @@ describe("routeContextPacks", () => {
     expect(result.records).toHaveLength(1);
     expect(result.routedCount).toBe(0);
     expect(result.rejectedCount).toBe(1);
-    expect(result.records[0]!.status).toBe("missing");
-    expect(result.records[0]!.detail).toContain("not present");
+    expect(must(result.records[0]).status).toBe("missing");
+    expect(must(result.records[0]).detail).toContain("not present");
     // CRUCIAL: no copyDir fires (operator-invisible pack must not route)
     expect(fs._copyCalls).toHaveLength(0);
   });
