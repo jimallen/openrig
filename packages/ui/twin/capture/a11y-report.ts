@@ -297,7 +297,7 @@ export function renderMarkdown(
   const ok = records.filter((r) => r.ok);
   const failed = records.filter((r): r is Extract<ScanRecord, { ok: false }> => !r.ok);
   const rules = summarizeByRule(records);
-  const clean = ok.filter((r) => r.ok && r.violations.length === 0).length;
+  const clean = ok.filter((r) => r.violations.length === 0).length;
   const lines = [
     `# Twin accessibility scan (axe-core ${meta.axeVersion}, ${meta.ruleSet === "all" ? "every rule, off-by-default and experimental included" : "default rules"})`,
     "",

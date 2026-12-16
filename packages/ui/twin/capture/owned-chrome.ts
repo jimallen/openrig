@@ -65,7 +65,8 @@ export function profileProblem(profile: string, tmpRoot: string): string | null 
 
 /** This run's Chrome processes now, each with its start time, found by the exact profile flag. Never this process itself. */
 export function profileHolders(profile: string): ProcessIdentity[] {
-  const out = spawnSync("ps", ["-axo", "pid="], { encoding: "utf8" }).stdout ?? "";
+  const res = spawnSync("ps", ["-axo", "pid="], { encoding: "utf8" });
+  const out = typeof res.stdout === "string" ? res.stdout : "";
   const found: ProcessIdentity[] = [];
   for (const line of out.split("\n")) {
     const pid = Number(line.trim());

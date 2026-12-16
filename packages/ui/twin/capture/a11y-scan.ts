@@ -176,7 +176,7 @@ async function launch(chrome: string, noSandbox: boolean, timeoutMs: number, hel
   const proc = spawn(chrome, args, { stdio: ["ignore", "ignore", "pipe"] });
   held.proc = proc;
   held.chrome = { pid: proc.pid ?? 0, start: proc.pid ? startToken(proc.pid) : "" };
-  if (held.chrome.start) reaper.stdin?.write(`chrome ${String(held.chrome.pid)} ${held.chrome.start}\n`);
+  if (held.chrome.start) reaper.stdin.write(`chrome ${String(held.chrome.pid)} ${held.chrome.start}\n`);
   return withTimeout(new Promise<string>((resolve, reject) => {
     let buf = "";
     proc.stderr.on("data", (d: Buffer) => { buf += d.toString(); const m = /DevTools listening on (ws:\/\/\S+)/.exec(buf); if (m?.[1]) resolve(m[1]); });

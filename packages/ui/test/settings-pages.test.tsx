@@ -63,7 +63,7 @@ describe("PoliciesPage (Claude auto-compaction form)", () => {
     );
     const page = screen.getByTestId("settings-page-policies");
     // Intro paragraph mentions policy/policies + opt-in default-off framing
-    expect(page.textContent?.toLowerCase()).toMatch(/policy|policies/i);
+    expect(page.textContent.toLowerCase()).toMatch(/policy|policies/i);
     // No internal-release references in user-facing UI copy (per
     // velocity-guard 26.B carry-forward concern: slice-number tokens
     // are implementation detail; should not leak into product UI).
