@@ -54,6 +54,7 @@ import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 // `code_mode: true` as a member field: the same plumbing contract as remote_control (remote-control-plumb.test.ts).
 // It must survive every node-creation path, persist on the node (nodes.code_mode) and land on the launch binding, so that
 // fresh, resume, restore, fork and handover launches all set CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1 (workspaces-o9o.123). What the binding
@@ -82,14 +83,14 @@ describe("code_mode: schema validation + normalization", () => {
   it("accepts `true` on a claude-code member with its own claude_config_dir and normalizes it to codeMode: true", () => {
     const spec = rawSpec([rawMember("cos", { code_mode: true, ...OWN_HOME })]);
     expect(RigSpecSchema.validate(spec)).toMatchObject({ valid: true, errors: [] });
-    expect(RigSpecSchema.normalize(spec).pods[0]!.members[0]!.codeMode).toBe(true);
+    expect(must(must(RigSpecSchema.normalize(spec).pods[0]).members[0]).codeMode).toBe(true);
   });
 
   it("absent and `false` are legal and normalize to undefined (the launch settings are unchanged)", () => {
     for (const member of [rawMember("cos"), rawMember("cos", { code_mode: false })]) {
       const spec = rawSpec([member]);
       expect(RigSpecSchema.validate(spec).valid).toBe(true);
-      expect(RigSpecSchema.normalize(spec).pods[0]!.members[0]!.codeMode).toBeUndefined();
+      expect(must(must(RigSpecSchema.normalize(spec).pods[0]).members[0]).codeMode).toBeUndefined();
     }
   });
 
@@ -102,7 +103,7 @@ describe("code_mode: schema validation + normalization", () => {
   it.each(["codex", "pi", "agy"])("accepts `true` on cross-harness runtime %s without requiring claude_config_dir (workspaces-q0ygw.5)", (runtime) => {
     const spec = rawSpec([rawMember("cos", { runtime, code_mode: true })]);
     expect(RigSpecSchema.validate(spec)).toMatchObject({ valid: true, errors: [] });
-    expect(RigSpecSchema.normalize(spec).pods[0]!.members[0]!.codeMode).toBe(true);
+    expect(must(must(RigSpecSchema.normalize(spec).pods[0]).members[0]).codeMode).toBe(true);
   });
 
   it.each(["omp", "terminal"])("rejects `true` on unsupported runtime %s", (runtime) => {
@@ -140,7 +141,7 @@ describe("code_mode: schema validation + normalization", () => {
   it("round-trips through the codec: serialize emits `code_mode: true`; absent is not emitted", () => {
     const withFlag = RigSpecCodec.serialize(RigSpecSchema.normalize(rawSpec([rawMember("cos", { code_mode: true })])));
     expect(withFlag).toMatch(/^\s+code_mode: true$/m);
-    expect(RigSpecSchema.normalize(RigSpecCodec.parse(withFlag) as Record<string, unknown>).pods[0]!.members[0]!.codeMode).toBe(true);
+    expect(must(must(RigSpecSchema.normalize(RigSpecCodec.parse(withFlag) as Record<string, unknown>).pods[0]).members[0]).codeMode).toBe(true);
     const without = RigSpecCodec.serialize(RigSpecSchema.normalize(rawSpec([rawMember("cos")])));
     expect(without).not.toContain("code_mode");
   });
@@ -159,19 +160,19 @@ describe("code_mode: persistence on the node (rig repository) and export", () =>
     const off = rigRepo.addNode(rig.id, mintLogicalId("dev.off"), { runtime: "claude-code" });
     expect(db.prepare("SELECT logical_id, code_mode FROM nodes ORDER BY logical_id").all())
       .toEqual([{ logical_id: "dev.off", code_mode: null }, { logical_id: "dev.on", code_mode: 1 }]);
-    const nodes = rigRepo.getRig(rig.id)!.nodes;
-    expect(nodes.find((n) => n.id === on.id)!.codeMode).toBe(true);
+    const nodes = must(rigRepo.getRig(rig.id)).nodes;
+    expect(must(nodes.find((n) => n.id === on.id)).codeMode).toBe(true);
     // Snapshots serialize these Node objects: an undeclared seat must be byte-identical to before.
-    expect("codeMode" in nodes.find((n) => n.id === off.id)!).toBe(false);
+    expect("codeMode" in must(nodes.find((n) => n.id === off.id))).toBe(false);
   });
 
   it("setNodeCodeMode declares and withdraws", () => {
     const rig = rigRepo.createRig("r");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.x"), { runtime: "claude-code" });
     expect(composedRigRepo.connection.setNodeCodeMode(node.id, true)).toBe(true);
-    expect(rigRepo.getRig(rig.id)!.nodes[0]!.codeMode).toBe(true);
+    expect(must(must(rigRepo.getRig(rig.id)).nodes[0]).codeMode).toBe(true);
     expect(composedRigRepo.connection.setNodeCodeMode(node.id, false)).toBe(true);
-    expect("codeMode" in rigRepo.getRig(rig.id)!.nodes[0]!).toBe(false);
+    expect("codeMode" in must(must(rigRepo.getRig(rig.id)).nodes[0])).toBe(false);
   });
 
   it("the pod-aware exporter writes the declaration back into the exported member", () => {
@@ -182,8 +183,8 @@ describe("code_mode: persistence on the node (rig repository) and export", () =>
     const spec = new RigSpecExporter({ rigRepo, sessionRegistry: new SessionRegistry(new SqliteSessionRecords(db)), sessionRecords: new SqliteSessionRecords(db), podRepo: new SqlitePodRepository(db) }).exportRig(rig.id);
     if (!("pods" in spec)) throw new Error("expected the pod-aware export");
     const members = spec.pods.flatMap((p) => p.members);
-    expect(members.find((m) => m.id === "cos")!.codeMode).toBe(true);
-    expect(members.find((m) => m.id === "plain")!.codeMode).toBeUndefined();
+    expect(must(members.find((m) => m.id === "cos")).codeMode).toBe(true);
+    expect(must(members.find((m) => m.id === "plain")).codeMode).toBeUndefined();
   });
 });
 
@@ -216,13 +217,13 @@ describe("code_mode: plumbed across the node-creation paths and onto the launch 
   const column = (logicalId: string): number | null => {
     const row = db.prepare("SELECT code_mode FROM nodes WHERE logical_id = ?").get(logicalId) as { code_mode: number | null } | undefined;
     expect(row, `node ${logicalId} should exist`).toBeDefined();
-    return row!.code_mode;
+    return must(row).code_mode;
   };
   const launchedWith = (logicalId: string): NodeBinding => {
     const nodeId = (db.prepare("SELECT id FROM nodes WHERE logical_id = ?").get(logicalId) as { id: string }).id;
     const call = launchHarness.mock.calls.map((c) => c[0]).find((b) => b.nodeId === nodeId);
     expect(call, `launchHarness was called for ${logicalId}`).toBeDefined();
-    return call!;
+    return must(call);
   };
 
   it("initial pod materialize: spec -> nodes.code_mode", async () => {
@@ -291,8 +292,8 @@ describe("code_mode: plumbed across the node-creation paths and onto the launch 
     const rigId = (outcome as { ok: true; result: { rigId: string } }).result.rigId;
     const nodeId = (db.prepare("SELECT id FROM nodes WHERE logical_id = 'dev.cos'").get() as { id: string }).id;
     const edited = RigSpecSchema.normalize(rawSpec([rawMember("cos", after ? { code_mode: true, ...SEAT_HOME } : {})]));
-    const pod = edited.pods[0]!;
-    const launched = await setup.podInstantiator.launchBinding({ rigId: mintRigId(rigId), rigSpec: edited, rigRoot: RIG_ROOT, pod, member: pod.members[0]!, qualifiedId: mintLogicalId("dev.cos"), nodeId: mintNodeId(nodeId) });
+    const pod = must(edited.pods[0]);
+    const launched = await setup.podInstantiator.launchBinding({ rigId: mintRigId(rigId), rigSpec: edited, rigRoot: RIG_ROOT, pod, member: must(pod.members[0]), qualifiedId: mintLogicalId("dev.cos"), nodeId: mintNodeId(nodeId) });
     expect(launched.status, JSON.stringify(launched)).toBe("launched");
     expect(column("dev.cos")).toBe(after ? 1 : null);
     const binding = launchedWith("dev.cos");
@@ -357,7 +358,7 @@ describe("code_mode: legacy (non-pod) restore passes the persisted declaration t
     // (sessionName, resumeType, resumeToken, cwd, posture, model, permissionMode, nodeId, ...tail). Today's tail for this seat is
     // [effort=null, nonInterruptive=false, kernelAuthority=false, teamPermissionDefault=true]; code_mode adds slot 7 (and fills
     // slots 5 and 6 with the remote_control and ask_in_modal declarations); an undeclared seat keeps exactly today's call.
-    const tail = calls[0]!.slice(8);
+    const tail = must(calls[0]).slice(8);
     const expected = codeMode ? [null, false, false, true, false, askInModal, true] : [null, false, false, true];
     expect(tail).toEqual(expected);
   });
@@ -411,7 +412,7 @@ describe("finding 4: a restore resumes the conversation in the mode it was launc
     expect((await restore.restore(snapshot.id)).ok).toBe(true);
     expect(calls).toHaveLength(1);
     // Slot 15 of resume(...) is codeMode; an undeclared resume keeps today's four-slot tail.
-    const tail = calls[0]!.slice(8);
+    const tail = must(calls[0]).slice(8);
     expect(tail).toEqual(launchedInCodeMode ? [null, false, false, true, false, false, true] : [null, false, false, true]);
     // The restored session row records the conversation's mode, so the NEXT resume of it decides the same way.
     const newest = db.prepare("SELECT code_mode FROM sessions WHERE node_id = ? ORDER BY rowid DESC LIMIT 1").get(node.id) as { code_mode: number | null };
@@ -467,12 +468,12 @@ describe("finding 4: a restore resumes the conversation in the mode it was launc
     const nodeLauncher = composeNodeLauncher(composeRigRepository(db), { cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles, seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux, db });
     const restore = composeRestoreOrchestrator(withSeatEffortReads({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), startupSleep: () => Promise.resolve(), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, composedRigRepo, sessionRecords: sessionRegistry.sessionRecords, eventBus, snapshotRepo, snapshotCapture,
       checkpointStore, nodeLauncher, tmuxAdapter: tmux, claudeResume: new ClaudeResumeAdapter(tmux, { settleMs: 1 }), codexResume: new CodexResumeAdapter(tmux, { settleMs: 1 }) })).orchestrator;
-    const up = await restore.restore(down.snapshotId!, { adapters: { "claude-code": adapter } });
+    const up = await restore.restore(must(down.snapshotId), { adapters: { "claude-code": adapter } });
     if (!up.ok) throw new Error(up.message);
     const resumeCall = launchHarness.mock.calls.find((c) => c[1].resumeToken === "conv-1");
     expect(resumeCall, JSON.stringify(launchHarness.mock.calls.map((c) => c[1]))).toBeDefined();
-    if (launchedInCodeMode) expect(resumeCall![0].codeMode).toBe(true);
-    else expect("codeMode" in resumeCall![0]).toBe(false);
+    if (launchedInCodeMode) expect(must(resumeCall)[0].codeMode).toBe(true);
+    else expect("codeMode" in must(resumeCall)[0]).toBe(false);
     // The restored row records the conversation's mode, so its next resume decides the same way.
     const newest = db.prepare("SELECT code_mode FROM sessions WHERE node_id = ? ORDER BY rowid DESC LIMIT 1").get(node.id) as { code_mode: number | null };
     expect(newest.code_mode).toBe(launchedInCodeMode ? 1 : null);
@@ -533,11 +534,11 @@ describe("code_mode: the pod-aware restore's FRESH relaunch (no resume token) bi
     const restore = composeRestoreOrchestrator(withSeatEffortReads({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), startupSleep: () => Promise.resolve(), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, composedRigRepo, sessionRecords: sessionRegistry.sessionRecords, eventBus, snapshotRepo, snapshotCapture,
       checkpointStore, nodeLauncher, tmuxAdapter: tmux, claudeResume: new ClaudeResumeAdapter(tmux, { settleMs: 1 }), codexResume: new CodexResumeAdapter(tmux, { settleMs: 1 }) })).orchestrator;
     // `rig up --existing <rig> --fresh exec.cos`: the seat skips the resume attempt and is relaunched fresh (`fresh-primed`).
-    const up = await restore.restore(down.snapshotId!, { adapters: { "claude-code": adapter }, freshLogicalIds: [mintLogicalId("exec.cos")] });
+    const up = await restore.restore(must(down.snapshotId), { adapters: { "claude-code": adapter }, freshLogicalIds: [mintLogicalId("exec.cos")] });
     if (!up.ok) throw new Error(up.message);
     expect(up.result.nodes[0], JSON.stringify(up.result)).toMatchObject({ status: "fresh-primed" });
     expect(launchHarness).toHaveBeenCalledTimes(1);
-    const binding = launchHarness.mock.calls[0]![0];
+    const binding = must(launchHarness.mock.calls[0])[0];
     if (codeMode) expect(binding.codeMode).toBe(true);
     else expect("codeMode" in binding).toBe(false);
   });

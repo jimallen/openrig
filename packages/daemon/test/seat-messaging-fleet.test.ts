@@ -34,6 +34,7 @@ import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repositor
 import { stubOf } from "./helpers/tmux-stub.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 describe("the fleet, as the pump reads it", () => {
   let db: Database.Database;
   let rigs: RigRepository;
@@ -132,12 +133,12 @@ describe("the fleet, as the pump reads it", () => {
       for (let index = 0; index < 2; index += 1) {
         const head = store.headOf("dev@gone");
         expect(head).not.toBeNull();
-        expect(retired.settle(head!, null, { kind: "removed", reason: "the target node was replaced" })).toBe("settled");
+        expect(retired.settle(must(head), null, { kind: "removed", reason: "the target node was replaced" })).toBe("settled");
       }
       const rows = db.prepare("SELECT body FROM queue_items WHERE destination_session = ?").all("lead@ok") as { body: string }[];
       expect(rows).toHaveLength(1);
-      expect(rows[0]!.body).toContain("body m1");
-      expect(rows[0]!.body).toContain("body m2");
+      expect(must(rows[0]).body).toContain("body m1");
+      expect(must(rows[0]).body).toContain("body m2");
     });
 
     it("makes one queue item carrying the text, and a crash that repeats it finds the same item", async () => {
@@ -150,9 +151,9 @@ describe("the fleet, as the pump reads it", () => {
       expect(second).toEqual(first);
       const rows = db.prepare("SELECT destination_session, body FROM queue_items").all() as { destination_session: string; body: string }[];
       expect(rows).toHaveLength(1);
-      expect(rows[0]!.destination_session).toBe("lead@ok");
-      expect(rows[0]!.body).toContain("the text itself");
-      expect(rows[0]!.body).toContain("rig gone is archived");
+      expect(must(rows[0]).destination_session).toBe("lead@ok");
+      expect(must(rows[0]).body).toContain("the text itself");
+      expect(must(rows[0]).body).toContain("rig gone is archived");
     });
 
     it("no queue item is made for a sender with no queue", async () => {
@@ -212,10 +213,10 @@ describe("the fleet, as the pump reads it", () => {
       accept("old"); accept("new");
       age("old", MESSAGE_STUCK_AFTER_MS + 60_000);
       age("new", MESSAGE_STUCK_AFTER_MS + 30_000);
-      store.claimAttempts([store.headOf("dev@r")!], 1);
+      store.claimAttempts([must(store.headOf("dev@r"))], 1);
       store.recordHopPause(messageId("old"), "busy", 2);
-      store.claimAttempts([store.headOf("dev@r")!], 3);
-      store.claimAttempts([store.headOf("dev@r")!], 3);
+      store.claimAttempts([must(store.headOf("dev@r"))], 3);
+      store.claimAttempts([must(store.headOf("dev@r"))], 3);
       store.recordRefusal(messageId("old"), "no");
       const row = reasons();
       expect(row).toHaveLength(1);
@@ -225,7 +226,7 @@ describe("the fleet, as the pump reads it", () => {
     it("names a seat with no agent at once, and says trying alone will not help", () => {
       const store = new MessageStore(db);
       accept("a1");
-      store.claimAttempts([store.headOf("dev@r")!], 1);
+      store.claimAttempts([must(store.headOf("dev@r"))], 1);
       store.recordHopPause(messageId("a1"), "agent_absent", 2);
       const row = reasons();
       expect(row).toHaveLength(1);
@@ -236,21 +237,21 @@ describe("the fleet, as the pump reads it", () => {
     it("names a long message with no socket at once, and old rows with a reason this build does not know read as no reason", () => {
       const store = new MessageStore(db);
       accept("long1");
-      store.claimAttempts([store.headOf("dev@r")!], 1);
+      store.claimAttempts([must(store.headOf("dev@r"))], 1);
       store.recordHopPause(messageId("long1"), "long_no_socket", 2);
-      expect(store.headOf("dev@r")!.pauseReason).toBe("long_no_socket");
+      expect(must(store.headOf("dev@r")).pauseReason).toBe("long_no_socket");
       const row = reasons();
       expect(row).toHaveLength(1);
       expect(row[0]).toContain("too long to paste");
       expect(row[0]).toContain("long1");
       db.prepare("UPDATE outbox_entries SET message_pause_reason = 'from_the_future' WHERE outbox_id = 'long1'").run();
-      expect(store.headOf("dev@r")!.pauseReason).toBeNull();
+      expect(must(store.headOf("dev@r")).pauseReason).toBeNull();
     });
 
     it("a long message with no socket names why the socket refused it (workspaces-7w59 b)", () => {
       const store = new MessageStore(db);
       accept("long2");
-      store.claimAttempts([store.headOf("dev@r")!], 1);
+      store.claimAttempts([must(store.headOf("dev@r"))], 1);
       store.recordHopPause(messageId("long2"), "long_no_socket", 2);
       store.recordRefusal(messageId("long2"), "claude_pid_dead");
       const row = reasons();
@@ -265,7 +266,7 @@ describe("the fleet, as the pump reads it", () => {
     it("a refusal that means the registered Claude process is gone says the endpoint is lost and what brings it back (workspaces-7w59 d)", () => {
       const store = new MessageStore(db);
       accept("long3");
-      store.claimAttempts([store.headOf("dev@r")!], 1);
+      store.claimAttempts([must(store.headOf("dev@r"))], 1);
       store.recordHopPause(messageId("long3"), "long_no_socket", 2);
       store.recordRefusal(messageId("long3"), "claude_pid_dead");
       const lost = reasons();
@@ -282,8 +283,8 @@ describe("the fleet, as the pump reads it", () => {
     it("a cleared record of a caller's id with a part's shape reopens that row, not its namesake", () => {
       const store = new MessageStore(db);
       accept("q.part1of1");
-      store.claimAttempts([store.headOf("dev@r")!], 1);
-      const nonce = store.nonceOf(messageId("q.part1of1"))!;
+      store.claimAttempts([must(store.headOf("dev@r"))], 1);
+      const nonce = must(store.nonceOf(messageId("q.part1of1")));
       store.recordReceived(gateRecordAt(messageId("q.part1of1"), "1999-01-01T00:00:00.000Z", nonce), 2);
       expect(store.reopenCleared(messageId("q.part1of1"), nonce)).toBe(true);
       expect(store.outcomeOf(messageId("q.part1of1"))).toBe("open");
@@ -292,7 +293,7 @@ describe("the fleet, as the pump reads it", () => {
     it("a far seat with no gate is named at once", () => {
       const store = new MessageStore(db);
       accept("f1");
-      store.claimAttempts([store.headOf("dev@r")!], 1);
+      store.claimAttempts([must(store.headOf("dev@r"))], 1);
       store.recordHopPause(messageId("f1"), "far_not_gated", 2);
       expect(reasons()[0]).toContain("no gate on its host");
     });
@@ -300,8 +301,8 @@ describe("the fleet, as the pump reads it", () => {
     it("a cleared part reopens its whole message", () => {
       const store = new MessageStore(db);
       accept("p1");
-      store.claimAttempts([store.headOf("dev@r")!], 1);
-      const nonce = store.nonceOf(messageId("p1"))!;
+      store.claimAttempts([must(store.headOf("dev@r"))], 1);
+      const nonce = must(store.nonceOf(messageId("p1")));
       store.recordReceived(gateRecordAt(messageId("p1"), "1999-01-01T00:00:00.000Z", nonce), 2);
       expect(store.reopenCleared(messageId("p1.part2of3"), nonce)).toBe(true);
       expect(store.outcomeOf(messageId("p1"))).toBe("open");
@@ -310,10 +311,10 @@ describe("the fleet, as the pump reads it", () => {
     it("names a screen with no composer, and a stopped terminal, at once", () => {
       const store = new MessageStore(db);
       accept("s1");
-      store.claimAttempts([store.headOf("dev@r")!], 1);
+      store.claimAttempts([must(store.headOf("dev@r"))], 1);
       store.recordHopPause(messageId("s1"), "screen_unreadable", 2);
       expect(reasons()[0]).toContain("shows no composer");
-      store.claimAttempts([store.headOf("dev@r")!], 3);
+      store.claimAttempts([must(store.headOf("dev@r"))], 3);
       store.recordHopPause(messageId("s1"), "seat_stopped", 4);
       expect(reasons()[0]).toContain("its terminal is not running");
     });
@@ -321,9 +322,9 @@ describe("the fleet, as the pump reads it", () => {
     it("OF-214: a message the seat's runner holds through a long turn is named once it is old, and is not described as retried", () => {
       const store = new MessageStore(db);
       accept("h1");
-      store.claimAttempts([store.headOf("dev@r")!], 1);
+      store.claimAttempts([must(store.headOf("dev@r"))], 1);
       store.recordHopPause(messageId("h1"), "runner_held", 2);
-      expect(store.headOf("dev@r")!.pauseReason).toBe("runner_held");
+      expect(must(store.headOf("dev@r")).pauseReason).toBe("runner_held");
       age("h1", MESSAGE_STUCK_AFTER_MS - 60_000);
       expect(reasons()).toEqual([]);
       age("h1", MESSAGE_STUCK_AFTER_MS + 60_000);
@@ -342,7 +343,7 @@ describe("the fleet, as the pump reads it", () => {
     it("OF-214: the restart command is filled from the seat's rig id and logical id, quoted as the seat.lost advice quotes them", () => {
       const store = new MessageStore(db);
       accept("h2");
-      store.claimAttempts([store.headOf("dev@r")!], 1);
+      store.claimAttempts([must(store.headOf("dev@r"))], 1);
       store.recordHopPause(messageId("h2"), "runner_held", 2);
       age("h2", MESSAGE_STUCK_AFTER_MS + 60_000);
       const asked: string[] = [];
@@ -356,7 +357,7 @@ describe("the fleet, as the pump reads it", () => {
       const store = new MessageStore(db);
       const odd = "a b@r";
       accept("h3", odd);
-      store.claimAttempts([store.headOf(odd)!], 1);
+      store.claimAttempts([must(store.headOf(odd))], 1);
       store.recordHopPause(messageId("h3"), "runner_held", 2);
       age("h3", MESSAGE_STUCK_AFTER_MS + 60_000);
       const [row] = reasons();
@@ -367,7 +368,7 @@ describe("the fleet, as the pump reads it", () => {
     it("names a dialog at once: nothing moves until a person answers it", () => {
       const store = new MessageStore(db);
       accept("b1");
-      store.claimAttempts([store.headOf("dev@r")!], 1);
+      store.claimAttempts([must(store.headOf("dev@r"))], 1);
       store.recordHopPause(messageId("b1"), "blocked", 2);
       const row = reasons();
       expect(row).toHaveLength(1);
@@ -378,7 +379,7 @@ describe("the fleet, as the pump reads it", () => {
     it("names a draft at once: only a person can clear it, and they may not know a message waits behind it", () => {
       const store = new MessageStore(db);
       accept("d1");
-      store.claimAttempts([store.headOf("dev@r")!], 1);
+      store.claimAttempts([must(store.headOf("dev@r"))], 1);
       store.recordHopPause(messageId("d1"), "draft", 2);
       const row = reasons();
       expect(row).toHaveLength(1);

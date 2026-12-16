@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import { UNAVAILABLE_WORKSPACE_REPOSITORY, WorkspaceRepositoryUnavailableError } from "../src/domain/workspace-repository.js";
+import { must } from "./helpers/must.js";
 
 /**
  * workspaces-pocg.3 step 4b: the workspace repository (domain/workspace-repository.ts) is HANDED to every reader (startup.ts builds the node adapter and passes it down); no reader finds it
@@ -77,7 +78,7 @@ describe("no module-level workspace-repository state in src", () => {
   });
 
   it("the only module-level WorkspaceRepository value is the honest unavailable one", () => {
-    const port = files.find((f) => f.rel === "domain/workspace-repository.ts")!;
+    const port = must(files.find((f) => f.rel === "domain/workspace-repository.ts"));
     const values = port.source.statements.filter(ts.isVariableStatement).flatMap((s) => s.declarationList.declarations)
       .filter((d) => d.type?.getText(port.source) === "WorkspaceRepository").map((d) => d.name.getText(port.source));
     expect(values).toEqual(["UNAVAILABLE_WORKSPACE_REPOSITORY"]);
@@ -105,31 +106,31 @@ describe("every production construction of a workspace-repository reader hands i
   it("startup supplies the real repository to the node launcher composition", () => {
     const sites = sitesOf("composeNodeLauncher", "call");
     expect(sites.map((site) => site.rel)).toEqual(["startup.ts"]);
-    const options = optionsAt(sites[0]!, 1);
+    const options = optionsAt(must(sites[0]), 1);
     expect(options).not.toBeNull();
-    const value = propertyValue(options!, "workspaceRepository");
+    const value = propertyValue(must(options), "workspaceRepository");
     expect(value).not.toBeNull();
-    expect(namesValue(value!, sites[0]!.source, /^workspaceRepository$/)).toBe(true);
+    expect(namesValue(must(value), must(sites[0]).source, /^workspaceRepository$/)).toBe(true);
   });
   it("startup supplies the real repository to the bootstrap composition", () => {
     const sites = sitesOf("composeBootstrapOrchestrator", "call");
     expect(sites).toHaveLength(1);
-    expect(sites[0]!.rel).toBe("startup.ts");
-    const options = optionsAt(sites[0]!, 0);
+    expect(must(sites[0]).rel).toBe("startup.ts");
+    const options = optionsAt(must(sites[0]), 0);
     expect(options).not.toBeNull();
-    const value = propertyValue(options!, "workspaceRepository");
+    const value = propertyValue(must(options), "workspaceRepository");
     expect(value).not.toBeNull();
-    expect(namesValue(value!, sites[0]!.source, /^workspaceRepository$/)).toBe(true);
+    expect(namesValue(must(value), must(sites[0]).source, /^workspaceRepository$/)).toBe(true);
   });
   it("startup supplies the real repository to the workflow runtime composition (workspaces-pocg.9.52)", () => {
     const sites = sitesOf("composeWorkflowRuntime", "call");
     expect(sites).toHaveLength(1);
-    expect(sites[0]!.rel).toBe("startup.ts");
-    const options = optionsAt(sites[0]!, 0);
+    expect(must(sites[0]).rel).toBe("startup.ts");
+    const options = optionsAt(must(sites[0]), 0);
     expect(options).not.toBeNull();
-    const value = propertyValue(options!, "workspaceRepository");
+    const value = propertyValue(must(options), "workspaceRepository");
     expect(value).not.toBeNull();
-    expect(namesValue(value!, sites[0]!.source, /^workspaceRepository$/)).toBe(true);
+    expect(namesValue(must(value), must(sites[0]).source, /^workspaceRepository$/)).toBe(true);
   });
   it.each(TAKERS)("%s: %i construction(s) in src, each handing a real repository", (name, constructions, how) => {
     const sites = sitesOf(name, "new");
@@ -138,20 +139,20 @@ describe("every production construction of a workspace-repository reader hands i
       if ("prop" in how) {
         const options = optionsAt(site, 0);
         expect(options, `${site.rel}:${String(site.line)} new ${name}(...) takes an options object`).not.toBeNull();
-        const value = propertyValue(options!, how.prop);
+        const value = propertyValue(must(options), how.prop);
         expect(value, `${site.rel}:${String(site.line)} new ${name}({ ${how.prop} }) is given the property`).not.toBeNull();
-        expect(namesValue(value!, site.source, /orkspaceRepository|^repository$/i), `${site.rel}:${String(site.line)} ${how.prop} is a real repository, not undefined or null`).toBe(true);
+        expect(namesValue(must(value), site.source, /orkspaceRepository|^repository$/i), `${site.rel}:${String(site.line)} ${how.prop} is a real repository, not undefined or null`).toBe(true);
       } else {
         const arg = site.node.arguments?.[how.positional];
         expect(arg, `${site.rel}:${String(site.line)} new ${name}(...) has argument ${String(how.positional)}`).toBeDefined();
-        expect(namesValue(arg!, site.source, /orkspaceRepository/), `${site.rel}:${String(site.line)} argument ${String(how.positional)} is a real repository`).toBe(true);
+        expect(namesValue(must(arg), site.source, /orkspaceRepository/), `${site.rel}:${String(site.line)} argument ${String(how.positional)} is a real repository`).toBe(true);
       }
     }
   });
 
   it.each(TAKERS.filter(([, , , required]) => required))("%s requires it in its type: no question mark and no default, so omitting it does not compile", (name, _n, how) => {
     const dep = "prop" in how ? how.prop : "workspaceRepository";
-    const owner = files.find(({ source }) => source.statements.some((st) => ts.isClassDeclaration(st) && st.name?.text === name))!;
+    const owner = must(files.find(({ source }) => source.statements.some((st) => ts.isClassDeclaration(st) && st.name?.text === name)));
     const members: { questionToken?: ts.Node; initializer?: ts.Node }[] = [];
     const visit = (n: ts.Node): void => {
       if ((ts.isPropertySignature(n) || ts.isParameter(n) || ts.isPropertyDeclaration(n)) && n.name.getText(owner.source) === dep) members.push(n);
@@ -168,15 +169,15 @@ describe("every production construction of a workspace-repository reader hands i
   it("the execution view's deps are built with a real repository", () => {
     const sites = sitesOf("setExecutionDeps", "call").filter((s) => s.rel === "startup.ts");
     expect(sites).toHaveLength(1);
-    const options = optionsAt(sites[0]!, 0);
+    const options = optionsAt(must(sites[0]), 0);
     expect(options).not.toBeNull();
-    const value = propertyValue(options!, "repository");
+    const value = propertyValue(must(options), "repository");
     expect(value).not.toBeNull();
-    expect(namesValue(value!, sites[0]!.source, /^workspaceRepository$/)).toBe(true);
+    expect(namesValue(must(value), must(sites[0]).source, /^workspaceRepository$/)).toBe(true);
   });
 
   it("the app builds the one repository it hands every reader, once", () => {
-    const startup = files.find((f) => f.rel === "startup.ts")!;
+    const startup = must(files.find((f) => f.rel === "startup.ts"));
     const decls: string[] = [];
     const visit = (n: ts.Node): void => {
       if (ts.isVariableDeclaration(n) && n.name.getText(startup.source) === "workspaceRepository" && n.initializer?.getText(startup.source) === "createNodeWorkspaceRepository()") decls.push(n.getText(startup.source));
@@ -203,7 +204,7 @@ describe("every production call of a free reader hands a real repository", () =>
     for (const site of sites) {
       const arg = site.node.arguments?.[position];
       expect(arg, `${site.rel}:${String(site.line)} ${name}(...) has argument ${String(position)}`).toBeDefined();
-      expect(namesValue(arg!, site.source, /epository/i), `${site.rel}:${String(site.line)} ${name}(...) argument ${String(position)} is a real repository`).toBe(true);
+      expect(namesValue(must(arg), site.source, /epository/i), `${site.rel}:${String(site.line)} ${name}(...) argument ${String(position)} is a real repository`).toBe(true);
     }
   });
 
@@ -215,9 +216,9 @@ describe("every production call of a free reader hands a real repository", () =>
     for (const site of sites.filter((s) => !inMemory.includes(s))) {
       const options = optionsAt(site, 4);
       expect(options, `${site.rel}:${String(site.line)} passes an options object`).not.toBeNull();
-      const value = propertyValue(options!, "repository");
+      const value = propertyValue(must(options), "repository");
       expect(value, `${site.rel}:${String(site.line)} options name repository`).not.toBeNull();
-      expect(namesValue(value!, site.source, /epository/i), `${site.rel}:${String(site.line)} the repository is a real value`).toBe(true);
+      expect(namesValue(must(value), site.source, /epository/i), `${site.rel}:${String(site.line)} the repository is a real value`).toBe(true);
     }
   });
 
@@ -225,7 +226,7 @@ describe("every production call of a free reader hands a real repository", () =>
     let libraryObjects = 0;
     const bad: string[] = [];
     for (const rel of ["domain/workflow/workflow-projector.ts", "domain/workflow/workflow-runtime.ts"]) {
-      const { source } = files.find((f) => f.rel === rel)!;
+      const { source } = must(files.find((f) => f.rel === rel));
       const visit = (n: ts.Node): void => {
         if (ts.isObjectLiteralExpression(n)) {
           const library = propertyValue(n, "library");

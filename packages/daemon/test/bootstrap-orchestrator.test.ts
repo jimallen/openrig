@@ -59,6 +59,7 @@ import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repositor
 import { parseInstant } from "../src/domain/time-values.js";
 import { nodeRuntimeProbeExec } from "../src/adapters/node-runtime-probe-failure.js";
 import { nodeBootstrapSpecFile } from "../src/adapters/node-bootstrap-spec-file.js";
+import { must } from "./helpers/must.js";
 
 
 /** The seat host bootstrap verifies is hc: `hc --version` on the PATH and a core that answers `hello` (injected, so no
@@ -266,7 +267,7 @@ describe("BootstrapOrchestrator", () => {
     const result = await orch.bootstrap({ mode: "apply", sourceRef: writeSpec(SIMPLE_SPEC_YAML) });
     expect(result.status).toBe("completed");
     expect(verifyAll).toHaveBeenCalledTimes(1);
-    expect(verifyAll.mock.calls[0]![0]).toEqual(["hc", "claude-code"]);
+    expect(must(verifyAll.mock.calls[0])[0]).toEqual(["hc", "claude-code"]);
   });
 
   it.each([
@@ -348,7 +349,7 @@ describe("BootstrapOrchestrator", () => {
       fs.mkdirSync(project);
       const result = await orch.bootstrap({ mode: "apply", sourceRef: writeSpec(projectSpec()), cwdOverride: project });
       expect(result.status, JSON.stringify(result)).toBe("completed");
-      const [yaml, , launchOpts] = instantiate.mock.calls[0]!;
+      const [yaml, , launchOpts] = must(instantiate.mock.calls[0]);
       expect(launchOpts?.cwdOverride).toBeUndefined();
       expect(yaml).toContain("name: eztrack");
       expect(yaml).toContain(`cwd: ${path.join(project, ".workspaces", "dev-shell")}`);
@@ -367,8 +368,8 @@ describe("BootstrapOrchestrator", () => {
       expect(result.status).toBe("failed");
       expect(result.errors).toEqual([`This project already has a stopped rig named "asked". Resume it with 'rig up asked --existing'. Or start fresh (archives it): add '--on-existing fresh'.`]);
       // OF-287 nits: the command is set off, so a paste from it onward is exactly the command
-      expect(setOffCommands(result.errors[0]!).map(rigWords)).toEqual([["up", "asked", "--existing"]]);
-      expect(closesCleanly(result.errors[0]!, "rig up asked --existing")).toBe(true);
+      expect(setOffCommands(must(result.errors[0])).map(rigWords)).toEqual([["up", "asked", "--existing"]]);
+      expect(closesCleanly(must(result.errors[0]), "rig up asked --existing")).toBe(true);
       expect(result.stages.find((s) => s.stage === "resolve_spec")?.detail).toMatchObject({ code: "project_rig_exists", rigName: "asked" });
       expect(instantiate).not.toHaveBeenCalled();
       expect(fs.existsSync(path.join(project, ".workspaces"))).toBe(false);
@@ -388,8 +389,8 @@ describe("BootstrapOrchestrator", () => {
         expect(result.stages.find((s) => s.stage === "resolve_spec")?.detail).toMatchObject({ code: "project_rig_foreign", rigIds: [other.id] });
         expect(result.errors[0]).toContain(`rig archive ${other.id}`);
         // OF-287 nits: the command is set off and the sentence's full stop is not part of the id
-        expect(setOffCommands(result.errors[0]!).map(rigWords)).toEqual([["archive", other.id]]);
-        expect(closesCleanly(result.errors[0]!, `rig archive ${other.id}`)).toBe(true);
+        expect(setOffCommands(must(result.errors[0])).map(rigWords)).toEqual([["archive", other.id]]);
+        expect(closesCleanly(must(result.errors[0]), `rig archive ${other.id}`)).toBe(true);
       }
       expect(instantiate).not.toHaveBeenCalled();
       expect(fs.existsSync(path.join(project, ".workspaces"))).toBe(false);
@@ -522,7 +523,7 @@ describe("BootstrapOrchestrator", () => {
       const orch = buildOrchestrator({ podInstantiator: { db, instantiate } });
       await orch.bootstrap({ mode: "apply", sourceRef: writeSpec(projectSpec()), cwdOverride: project });
       expect(instantiate).toHaveBeenCalled();
-      expect(instantiate.mock.calls[0]![2]).not.toHaveProperty("replaceGoneGeneration");
+      expect(must(instantiate.mock.calls[0])[2]).not.toHaveProperty("replaceGoneGeneration");
     });
 
     it("plan mode warns that the launch will ask, and does not fail on it", async () => {
@@ -592,7 +593,7 @@ describe("BootstrapOrchestrator", () => {
       fs.mkdirSync(project);
       const result = await orch.bootstrap({ mode: "apply", sourceRef: writeSpec(projectSpec("")), cwdOverride: project });
       expect(result.status, JSON.stringify(result)).toBe("completed");
-      const [yaml, , launchOpts] = instantiate.mock.calls[0]!;
+      const [yaml, , launchOpts] = must(instantiate.mock.calls[0]);
       expect(launchOpts?.cwdOverride).toBe(project);
       expect(yaml).toContain("name: team");
       expect(fs.existsSync(path.join(project, ".workspaces"))).toBe(false);
@@ -858,7 +859,7 @@ edges: []
     const installs = db.prepare("SELECT * FROM package_installs WHERE bootstrap_id = ?")
       .all(result.runId) as { id: string; bootstrap_id: string }[];
     expect(installs.length).toBeGreaterThan(0);
-    expect(installs[0]!.bootstrap_id).toBe(result.runId);
+    expect(must(installs[0]).bootstrap_id).toBe(result.runId);
   });
 
   // T9: Bootstrap run status transitions
@@ -1110,7 +1111,7 @@ requirements:
     const importActions = db.prepare("SELECT * FROM bootstrap_actions WHERE bootstrap_id = ? AND action_kind = ?")
       .all(result.runId, "rig_import") as { subject_name: string; status: string }[];
     expect(importActions).toHaveLength(1);
-    expect(importActions[0]!.status).toBe("completed");
+    expect(must(importActions[0]).status).toBe("completed");
   });
 
   // T8: Partial external install failure continues
@@ -1167,7 +1168,7 @@ requirements:
     expect(actions.length).toBeGreaterThanOrEqual(2);
     // Seq should be strictly increasing
     for (let i = 1; i < actions.length; i++) {
-      expect(actions[i]!.seq).toBeGreaterThan(actions[i - 1]!.seq);
+      expect(must(actions[i]).seq).toBeGreaterThan(must(actions[i - 1]).seq);
     }
   });
 
@@ -1271,7 +1272,7 @@ requirements:
     expect(kinds).toContain("rig_import");
     // Seq strictly increasing
     for (let i = 1; i < actions.length; i++) {
-      expect(actions[i]!.seq).toBeGreaterThan(actions[i - 1]!.seq);
+      expect(must(actions[i]).seq).toBeGreaterThan(must(actions[i - 1]).seq);
     }
     // Runtime checks before external_install before rig_import
     const firstRuntime = actions.findIndex((a) => a.action_kind === "runtime_check");
@@ -1488,18 +1489,18 @@ requirements:
 
     const reqStage = result.stages.find((s) => s.stage === "probe_requirements");
     expect(reqStage).toBeDefined();
-    const detail = reqStage!.detail as { probed: number; results: { name: string; kind: string; status: string; detectedPath: string | null }[] };
+    const detail = must(reqStage).detail as { probed: number; results: { name: string; kind: string; status: string; detectedPath: string | null }[] };
     expect(detail.probed).toBe(2);
     expect(detail.results).toHaveLength(2);
 
     const gitResult = detail.results.find((r) => r.name === "git");
     expect(gitResult).toBeDefined();
-    expect(gitResult!.status).toBe("installed");
-    expect(gitResult!.detectedPath).toBeTruthy();
+    expect(must(gitResult).status).toBe("installed");
+    expect(must(gitResult).detectedPath).toBeTruthy();
 
     const missingResult = detail.results.find((r) => r.name === "missing-tool");
     expect(missingResult).toBeDefined();
-    expect(missingResult!.status).toBe("missing");
+    expect(must(missingResult).status).toBe("missing");
   });
 
   // T24: Package install failure skips rig import (R1-F4.3)
@@ -1731,10 +1732,10 @@ exports:
       expect(instantiateSpy).not.toHaveBeenCalled();
       expect(fs.readdirSync(targetRoot)).toEqual([]);
       expect(madeByThisRun).toHaveLength(1);
-      expect(fs.existsSync(madeByThisRun[0]!)).toBe(false);
+      expect(fs.existsSync(must(madeByThisRun[0]))).toBe(false);
       const importStage = result.stages.find((s) => s.stage === "import_rig" && s.status === "failed");
       expect(importStage).toBeDefined();
-      expect((importStage!.detail as { code?: string }).code).toBe(existingState === "running" ? "rig_name_running" : "preflight_failed");
+      expect((must(importStage).detail as { code?: string }).code).toBe(existingState === "running" ? "rig_name_running" : "preflight_failed");
       expect(result.bundleInstall?.existing).toHaveLength(1);
     },
   );
@@ -1868,7 +1869,7 @@ ${integrityYaml}
     expect(result.errors.some((e: string) => e.includes("Service-backed rigs cannot be launched from .rigbundle"))).toBe(true);
     const resolveStage = result.stages.find((s) => s.stage === "resolve_spec" && s.status === "failed");
     expect(resolveStage).toBeDefined();
-    expect((resolveStage!.detail as Record<string, unknown>)["code"]).toBe("services_unsupported");
+    expect((must(resolveStage).detail as Record<string, unknown>)["code"]).toBe("services_unsupported");
     // Must NOT have called instantiate
     expect(mockPodInstantiator.instantiate).not.toHaveBeenCalled();
     // Temp dir must be cleaned up even on rejection — only check dirs created during this test
@@ -2016,15 +2017,15 @@ edges: []
     expect(result.rigId).toBe("rig-mixed-1");
     const importStage = result.stages.find((s) => s.stage === "import_rig");
     expect(importStage).toBeDefined();
-    expect(importStage!.status).toBe("blocked");
-    const detail = importStage!.detail as { code: string; message: string; attentionNodes: { logicalId: string; sessionName: string; evidence?: string }[] };
+    expect(must(importStage).status).toBe("blocked");
+    const detail = must(importStage).detail as { code: string; message: string; attentionNodes: { logicalId: string; sessionName: string; evidence?: string }[] };
     expect(detail.code).toBe("attention_required");
     expect(detail.message).toMatch(/inspect/i);
     expect(detail.message).not.toMatch(/approve and resume|NOT failed/);
     expect(detail.attentionNodes.length).toBe(1);
-    expect(detail.attentionNodes[0]!.logicalId).toBe("dev.qa");
-    expect(detail.attentionNodes[0]!.sessionName).toBe("dev-qa@pod-mixed-rig");
-    expect(detail.attentionNodes[0]!.evidence).toBe("trust prompt visible");
+    expect(must(detail.attentionNodes[0]).logicalId).toBe("dev.qa");
+    expect(must(detail.attentionNodes[0]).sessionName).toBe("dev-qa@pod-mixed-rig");
+    expect(must(detail.attentionNodes[0]).evidence).toBe("trust prompt visible");
     const run = db.prepare("SELECT status, rig_id FROM bootstrap_runs WHERE id = ?")
       .get(result.runId) as { status: string; rig_id: string | null };
     expect(run).toEqual({ status: "partial", rig_id: "rig-mixed-1" });
@@ -2087,7 +2088,7 @@ edges: []
     const result = await orch.bootstrap({ mode: "apply", sourceRef: specPath, sourceKind: "rig_spec" });
     expect(result.status).toBe("completed");
     const importStage = result.stages.find((s) => s.stage === "import_rig");
-    expect(importStage!.status).toBe("ok");
+    expect(must(importStage).status).toBe("ok");
   });
 
   it("OPR.0.3.2.CT BLOCKER-1: all-attention_required outcome → status=partial, import_rig=blocked, rigId preserved", async () => {
@@ -2148,8 +2149,8 @@ edges: []
     expect(result.status).toBe("partial");
     expect(result.rigId).toBe("rig-all-attention-1");
     const importStage = result.stages.find((s) => s.stage === "import_rig");
-    expect(importStage!.status).toBe("blocked");
-    const detail = importStage!.detail as { code: string; attentionNodes: { logicalId: string }[] };
+    expect(must(importStage).status).toBe("blocked");
+    const detail = must(importStage).detail as { code: string; attentionNodes: { logicalId: string }[] };
     expect(detail.code).toBe("attention_required");
     expect(detail.attentionNodes.length).toBe(1);
   });

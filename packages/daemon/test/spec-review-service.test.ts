@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { SpecReviewService } from "../src/domain/spec-review-service.js";
+import { must } from "./helpers/must.js";
 
 const POD_AWARE_YAML = `
 version: "0.2"
@@ -130,12 +131,12 @@ describe("SpecReviewService", () => {
     if (result.format !== "pod_aware") throw new Error("wrong format");
 
     expect(result.pods).toHaveLength(2);
-    expect(result.pods[0]!.id).toBe("dev");
-    expect(result.pods[0]!.members).toHaveLength(2);
-    expect(result.pods[0]!.members[0]!.agentRef).toBe("local:agents/impl");
+    expect(must(result.pods[0]).id).toBe("dev");
+    expect(must(result.pods[0]).members).toHaveLength(2);
+    expect(must(must(result.pods[0]).members[0]).agentRef).toBe("local:agents/impl");
 
     expect(result.edges).toHaveLength(1);
-    expect(result.edges[0]!.from).toBe("orch.lead");
+    expect(must(result.edges[0]).from).toBe("orch.lead");
 
     // Graph
     expect(result.graph.nodes).toHaveLength(3);
@@ -143,7 +144,7 @@ describe("SpecReviewService", () => {
     // Graph nodes should have pod grouping
     const implNode = result.graph.nodes.find((n) => n.id === "dev.impl");
     expect(implNode).toBeDefined();
-    expect(implNode!.pod).toBe("dev");
+    expect(must(implNode).pod).toBe("dev");
   });
 
   it("reviewRigSpec legacy returns structured nodes/edges + graph", () => {
@@ -155,8 +156,8 @@ describe("SpecReviewService", () => {
     if (result.format !== "legacy") throw new Error("wrong format");
 
     expect(result.nodes).toHaveLength(2);
-    expect(result.nodes[0]!.id).toBe("worker-a");
-    expect(result.nodes[0]!.runtime).toBe("claude-code");
+    expect(must(result.nodes[0]).id).toBe("worker-a");
+    expect(must(result.nodes[0]).runtime).toBe("claude-code");
 
     expect(result.graph.nodes).toHaveLength(2);
     expect(result.graph.edges).toHaveLength(1);
@@ -175,7 +176,7 @@ describe("SpecReviewService", () => {
     expect(result.description).toBe("Implementation agent for TDD");
 
     expect(result.profiles).toHaveLength(2);
-    expect(result.profiles[0]!.name).toBe("default");
+    expect(must(result.profiles[0]).name).toBe("default");
 
     expect(result.resources.skills).toHaveLength(1);
     expect(result.resources.guidance).toHaveLength(1);
@@ -194,24 +195,24 @@ describe("SpecReviewService", () => {
     expect(result.format).toBe("pod_aware");
     const services = result.services;
     expect(services).toBeDefined();
-    expect(services!.kind).toBe("compose");
-    expect(services!.composeFile).toBe("my-compose.yaml");
-    expect(services!.projectName).toBe("test-project");
-    expect(services!.downPolicy).toBe("down");
+    expect(must(services).kind).toBe("compose");
+    expect(must(services).composeFile).toBe("my-compose.yaml");
+    expect(must(services).projectName).toBe("test-project");
+    expect(must(services).downPolicy).toBe("down");
 
-    const waitFor = services!.waitFor;
+    const waitFor = must(services).waitFor;
     expect(waitFor).toHaveLength(1);
-    expect(waitFor[0]!.url).toBe("http://127.0.0.1:8200/v1/sys/health");
+    expect(must(waitFor[0]).url).toBe("http://127.0.0.1:8200/v1/sys/health");
 
-    const surfaces = services!.surfaces;
+    const surfaces = must(services).surfaces;
     expect(surfaces).toBeDefined();
-    const urls = surfaces!.urls!;
+    const urls = must(must(surfaces).urls);
     expect(urls).toHaveLength(2);
-    expect(urls[0]!.name).toBe("Web UI");
-    expect(urls[0]!.url).toBe("http://127.0.0.1:8200/ui");
-    const commands = surfaces!.commands!;
+    expect(must(urls[0]).name).toBe("Web UI");
+    expect(must(urls[0]).url).toBe("http://127.0.0.1:8200/ui");
+    const commands = must(must(surfaces).commands);
     expect(commands).toHaveLength(1);
-    expect(commands[0]!.name).toBe("Status");
+    expect(must(commands[0]).name).toBe("Status");
   });
 
   it("reviewRigSpec preserves tcp and service+condition wait targets from real contract", () => {
@@ -243,19 +244,19 @@ edges: []
     const services = result.services;
     expect(services).toBeDefined();
 
-    const waitFor = services!.waitFor;
+    const waitFor = must(services).waitFor;
     expect(waitFor).toHaveLength(3);
 
     // url target
-    expect(waitFor[0]!.url).toBe("http://127.0.0.1:8080/health");
+    expect(must(waitFor[0]).url).toBe("http://127.0.0.1:8080/health");
 
     // tcp target — must be a string, not { host, port }
-    expect(waitFor[1]!.tcp).toBe("127.0.0.1:5432");
-    expect(typeof waitFor[1]!.tcp).toBe("string");
+    expect(must(waitFor[1]).tcp).toBe("127.0.0.1:5432");
+    expect(typeof must(waitFor[1]).tcp).toBe("string");
 
     // service + condition target
-    expect(waitFor[2]!.service).toBe("db");
-    expect(waitFor[2]!.condition).toBe("healthy");
+    expect(must(waitFor[2]).service).toBe("db");
+    expect(must(waitFor[2]).condition).toBe("healthy");
   });
 
   it("reviewRigSpec returns no services for non-service rigs", () => {

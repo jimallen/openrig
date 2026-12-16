@@ -15,6 +15,7 @@ import {
 import { readClaudeSelfReportEvidence, type ClaudeSelfReportRead } from "../src/adapters/claude-code-adapter.js";
 import { SeatActivityService } from "../src/domain/seat-activity-service.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { must } from "./helpers/must.js";
 
 // OPR.0.5.5.19 A5 — per-harness rung inventories + the Claude self-report rung (r3) +
 // the production wiring (sweep auto-declaration, self-report consultation, silent fall).
@@ -26,17 +27,17 @@ describe("S19 A5 — per-harness rung inventories (one data source)", () => {
     const rungs = new Map(CLAUDE_ACTIVITY_RUNG_INVENTORY.rungs.map((r) => [r.rung, r]));
     for (const rung of ["self-report", "lifecycle-hooks", "needs-input-chrome", "window-sampling"] as const) {
       expect(rungs.get(rung), rung).toBeDefined();
-      expect(rungs.get(rung)!.lifecycleCoverage).toBe("full");
-      expect(rungs.get(rung)!.initialTrust).toBe("authoritative");
+      expect(must(rungs.get(rung)).lifecycleCoverage).toBe("full");
+      expect(must(rungs.get(rung)).initialTrust).toBe("authoritative");
     }
   });
 
   it("codex: hooks enter at TRIAL (AM-2), sampling authoritative, and its hc status is an AUTHORITATIVE self-report (workspaces-oqvx)", () => {
     const rungs = new Map(CODEX_ACTIVITY_RUNG_INVENTORY.rungs.map((r) => [r.rung, r]));
-    expect(rungs.get("lifecycle-hooks")!.initialTrust).toBe("trial");
-    expect(rungs.get("window-sampling")!.initialTrust).toBe("authoritative");
+    expect(must(rungs.get("lifecycle-hooks")).initialTrust).toBe("trial");
+    expect(must(rungs.get("window-sampling")).initialTrust).toBe("authoritative");
     // No pid.json analog (verified on-box); the self-report is Codex's own OSC 7501 status, which only an hc terminal carries.
-    expect(rungs.get("self-report")!.initialTrust).toBe("authoritative");
+    expect(must(rungs.get("self-report")).initialTrust).toBe("authoritative");
   });
 
   it("runtime resolution: claude/codex map to their inventories, OpenRig-runner runtimes to the runner's, anything else the generic floor", () => {
@@ -70,12 +71,12 @@ describe("S19 A5 — readClaudeSelfReportEvidence: the pid.json rung, undocument
   });
   const readOf = (files: Record<string, string>, throwOnList = false): ClaudeSelfReportRead => ({
     listFiles: () => { if (throwOnList) throw new Error("ENOENT"); return Object.keys(files); },
-    readFile: (p) => { const f = p.split("/").pop()!; if (f in files) return files[f]!; throw new Error("ENOENT"); },
+    readFile: (p) => { const f = must(p.split("/").pop()); if (f in files) return must(files[f]); throw new Error("ENOENT"); },
   });
   const input = (read: ClaudeSelfReportRead) => ({ sessionsDir: "/cfg/sessions", sessionName: NAME, seatNodeId: SEAT, read });
 
   it("busy → working, SELF-DATED from statusUpdatedAt (evidence carries its own clock)", () => {
-    const ev = readClaudeSelfReportEvidence(input(readOf({ "123.json": record({}) })))!;
+    const ev = must(readClaudeSelfReportEvidence(input(readOf({ "123.json": record({}) }))));
     expect(ev.rung).toBe("self-report");
     expect(ev.activity).toBe("working");
     expect(ev.observedAt).toBe(new Date(1_787_787_000_000).toISOString());
@@ -83,22 +84,22 @@ describe("S19 A5 — readClaudeSelfReportEvidence: the pid.json rung, undocument
   });
 
   it("idle and shell both → idle-at-prompt (turn over; a background shell is not a working turn)", () => {
-    expect(readClaudeSelfReportEvidence(input(readOf({ "1.json": record({ status: "idle" }) })))!.activity).toBe("idle-at-prompt");
-    expect(readClaudeSelfReportEvidence(input(readOf({ "1.json": record({ status: "shell" }) })))!.activity).toBe("idle-at-prompt");
+    expect(must(readClaudeSelfReportEvidence(input(readOf({ "1.json": record({ status: "idle" }) })))).activity).toBe("idle-at-prompt");
+    expect(must(readClaudeSelfReportEvidence(input(readOf({ "1.json": record({ status: "shell" }) })))).activity).toBe("idle-at-prompt");
   });
 
   it("waiting → needs-input count+reason (Claude's dialog state — kept OUT of the activity enum)", () => {
-    const ev = readClaudeSelfReportEvidence(input(readOf({ "1.json": record({ status: "waiting" }) })))!;
+    const ev = must(readClaudeSelfReportEvidence(input(readOf({ "1.json": record({ status: "waiting" }) }))));
     expect(ev.activity).toBeUndefined();
-    expect(ev.needsInput!.count).toBe(1);
+    expect(must(ev.needsInput).count).toBe(1);
   });
 
   it("resolves by the seat's canonical NAME; other seats' files never match; the freshest record wins", () => {
-    const ev = readClaudeSelfReportEvidence(input(readOf({
+    const ev = must(readClaudeSelfReportEvidence(input(readOf({
       "1.json": record({ name: "someone-else@rig", status: "busy" }),
       "2.json": record({ status: "idle", statusUpdatedAt: 1_787_787_000_000 }),
       "3.json": record({ status: "busy", statusUpdatedAt: 1_787_787_999_000 }),
-    })))!;
+    }))));
     expect(ev.activity).toBe("working"); // 3.json is fresher than 2.json; 1.json is a different seat
   });
 
@@ -133,7 +134,7 @@ describe("S19 A5 — production wiring: the sweep auto-declares, consults self-r
     const { svc, db } = harness({ runtime: "claude-code", selfReport: "busy" });
     await svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(db));
     expect(svc.hasRungInventory(SEAT)).toBe(true);
-    const s = svc.getSeatState(SEAT)!;
+    const s = must(svc.getSeatState(SEAT));
     expect(s.activity).toBe("working");
     expect(s.decidedBy).toBe("self-report"); // pid.json above sampling (r3 over r1)
   });
@@ -141,7 +142,7 @@ describe("S19 A5 — production wiring: the sweep auto-declares, consults self-r
   it("reader null (unreadable file) → SILENT fall to sampling, no error, honest idle", async () => {
     const { svc, db } = harness({ runtime: "claude-code", selfReport: "null" });
     await svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(db));
-    const s = svc.getSeatState(SEAT)!;
+    const s = must(svc.getSeatState(SEAT));
     expect(s.activity).toBe("idle-at-prompt");
     expect(s.decidedBy).toBe("window-sampling");
   });
@@ -150,11 +151,11 @@ describe("S19 A5 — production wiring: the sweep auto-declares, consults self-r
     // "null" is what the codex reader answers with no hc terminal for the seat: the rung is declared, and silent.
     const { svc, db } = harness({ runtime: "codex", selfReport: "null" });
     await svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(db));
-    const s = svc.getSeatState(SEAT)!;
+    const s = must(svc.getSeatState(SEAT));
     expect(s.decidedBy).toBe("window-sampling");
-    const self = s.rungs.find((r) => r.rung === "self-report")!;
+    const self = must(s.rungs.find((r) => r.rung === "self-report"));
     expect(self.trust).toBe("authoritative");
     expect(self.lastEvidenceAt).toBeNull(); // declared, never answered: not guessed
-    expect(s.rungs.find((r) => r.rung === "lifecycle-hooks")!.trust).toBe("trial");
+    expect(must(s.rungs.find((r) => r.rung === "lifecycle-hooks")).trust).toBe("trial");
   });
 });

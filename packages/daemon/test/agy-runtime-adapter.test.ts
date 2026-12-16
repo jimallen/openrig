@@ -23,6 +23,7 @@ import type { ProjectionPlan } from "../src/domain/projection-planner.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { timeTextOf } from "../src/domain/time-values.js";
+import { must } from "./helpers/must.js";
 
 function makeTmux(overrides: Partial<AgyTmuxSurface> = {}): AgyTmuxSurface {
   return {
@@ -196,7 +197,7 @@ describe("agy-protocol", () => {
     expect(disabledMcp.ok).toBe(true);
     if (disabledMcp.ok) {
       expect(disabledMcp.content).not.toBeNull();
-      expect(JSON.parse(disabledMcp.content!)).toEqual({
+      expect(JSON.parse(must(disabledMcp.content))).toEqual({
         mcpServers: { personalGithub: { disabled: true } },
       });
     }
@@ -843,7 +844,7 @@ describe("AgyRuntimeAdapter", () => {
       readinessPollMs: 1,
     });
     const binding = makeBinding({ launchPosture: "full_bypass", effort: "high" });
-    const result = await adapter.launchHarness(binding, { name: binding.tmuxSession! });
+    const result = await adapter.launchHarness(binding, { name: must(binding.tmuxSession) });
 
     expect(result).toEqual({ ok: true });
     expect(sendShellCommand).toHaveBeenCalledTimes(1);
@@ -861,13 +862,13 @@ describe("AgyRuntimeAdapter", () => {
     expect(memFs.files.has("/state/agy/build-impl@openrig/workspace/.agents/hooks.json")).toBe(true);
 
     // Lean-seat manifests
-    const skillsManifest = JSON.parse(memFs.files.get("/state/agy/build-impl@openrig/workspace/.agents/skills.json")!) as { exclude: string[] };
+    const skillsManifest = JSON.parse(must(memFs.files.get("/state/agy/build-impl@openrig/workspace/.agents/skills.json"))) as { exclude: string[] };
     expect(skillsManifest.exclude).toEqual(["aws-bedrock"]);
-    const pluginsManifest = JSON.parse(memFs.files.get("/state/agy/build-impl@openrig/workspace/.agents/plugins.json")!) as { exclude: string[] };
+    const pluginsManifest = JSON.parse(must(memFs.files.get("/state/agy/build-impl@openrig/workspace/.agents/plugins.json"))) as { exclude: string[] };
     expect(pluginsManifest.exclude).toEqual(["personal-plugin"]);
-    const rulesManifest = JSON.parse(memFs.files.get("/state/agy/build-impl@openrig/workspace/.agents/rules.json")!) as { exclude: string[] };
+    const rulesManifest = JSON.parse(must(memFs.files.get("/state/agy/build-impl@openrig/workspace/.agents/rules.json"))) as { exclude: string[] };
     expect(rulesManifest.exclude).toEqual(["AGENTS.md", "GEMINI.md", "personal-rule.md"]);
-    const mcpDisabled = JSON.parse(memFs.files.get("/state/agy/build-impl@openrig/workspace/.agents/mcp_config.json")!) as { mcpServers: Record<string, { disabled: boolean }> };
+    const mcpDisabled = JSON.parse(must(memFs.files.get("/state/agy/build-impl@openrig/workspace/.agents/mcp_config.json"))) as { mcpServers: Record<string, { disabled: boolean }> };
     expect(mcpDisabled.mcpServers["personalSlack"]).toEqual({ disabled: true });
 
     const ready = await adapter.checkReady(binding);
@@ -991,7 +992,7 @@ describe("AgyRuntimeAdapter", () => {
       operatorGeminiConfigDir: "/home/op/.gemini/config",
     });
     const binding = makeBinding();
-    const res = await adapter.launchHarness(binding, { name: binding.tmuxSession! });
+    const res = await adapter.launchHarness(binding, { name: must(binding.tmuxSession) });
     expect(res.ok).toBe(false);
     if (!res.ok) expect(res.error).toContain("mcp_config.json");
     expect(sendShellCommand).not.toHaveBeenCalled();
@@ -1010,12 +1011,12 @@ describe("AgyRuntimeAdapter", () => {
       readinessPollMs: 1,
     });
     const binding = makeBinding({ launchPosture: undefined, teamPermissionDefault: true });
-    const res = await adapter.launchHarness(binding, { name: binding.tmuxSession! });
+    const res = await adapter.launchHarness(binding, { name: must(binding.tmuxSession) });
     expect(res.ok).toBe(true);
     const sentCmd = (sendShellCommand.mock.calls[0] as unknown[])[1] as string;
     expect(sentCmd).toContain("--mode accept-edits");
     expect(sentCmd).not.toContain("--dangerously-skip-permissions");
-    const settings = JSON.parse(memFs.files.get("/state/agy/build-impl@openrig/daemon/settings.json")!) as Record<string, unknown>;
+    const settings = JSON.parse(must(memFs.files.get("/state/agy/build-impl@openrig/daemon/settings.json"))) as Record<string, unknown>;
     expect(settings).toMatchObject({
       allowNonWorkspaceAccess: false,
       agentMode: "accept-edits",
@@ -1040,7 +1041,7 @@ describe("AgyRuntimeAdapter", () => {
         operatorGeminiConfigDir: "/home/op/.gemini/config",
       });
       const binding = makeBinding();
-      const res = await adapter.launchHarness(binding, { name: binding.tmuxSession! });
+      const res = await adapter.launchHarness(binding, { name: must(binding.tmuxSession) });
       expect(res.ok).toBe(false);
       if (!res.ok) expect(res.error).toContain("hooks.json");
       expect(sendShellCommand).not.toHaveBeenCalled();
@@ -1064,7 +1065,7 @@ describe("AgyRuntimeAdapter", () => {
     });
     const okRes = await okAdapter.launchHarness(makeBinding(), { name: mintSessionName("build-impl@openrig") });
     expect(okRes.ok).toBe(true);
-    const rules = JSON.parse(okFs.files.get("/state/agy/build-impl@openrig/workspace/.agents/rules.json")!) as { exclude: string[] };
+    const rules = JSON.parse(must(okFs.files.get("/state/agy/build-impl@openrig/workspace/.agents/rules.json"))) as { exclude: string[] };
     expect(rules.exclude).toContain("AGENTS.md");
   });
 
@@ -1412,7 +1413,7 @@ describe("AgyRuntimeAdapter", () => {
     });
     const binding = makeBinding();
     const res = await adapter.launchHarness(binding, {
-      name: binding.tmuxSession!,
+      name: must(binding.tmuxSession),
       resumeToken: "invalid token with spaces",
     });
     expect(res.ok).toBe(false);
@@ -1450,7 +1451,7 @@ describe("AgyRuntimeAdapter", () => {
       readinessPollMs: 1,
     });
     const binding = makeBinding();
-    const res = await adapter.launchHarness(binding, { name: binding.tmuxSession! });
+    const res = await adapter.launchHarness(binding, { name: must(binding.tmuxSession) });
     expect(res.ok).toBe(false);
   });
 
@@ -1540,7 +1541,7 @@ describe("AgyRuntimeAdapter", () => {
       readinessAttempts: 2, readinessPollMs: 1,
     });
     const binding = makeBinding();
-    const result = await adapter.launchHarness(binding, { name: binding.tmuxSession! });
+    const result = await adapter.launchHarness(binding, { name: must(binding.tmuxSession) });
     expect(result.ok).toBe(false);
     if (!result.ok) {
       expect(result.error).toContain("check=footer_unrecognised");
@@ -1561,7 +1562,7 @@ describe("AgyRuntimeAdapter", () => {
       readinessAttempts: 1, readinessPollMs: 1,
     });
     const binding = makeBinding();
-    const result = await adapter.launchHarness(binding, { name: binding.tmuxSession! });
+    const result = await adapter.launchHarness(binding, { name: must(binding.tmuxSession) });
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.error).toContain("check=process_unobserved");
   });
@@ -1583,7 +1584,7 @@ describe("AgyRuntimeAdapter", () => {
       readinessPollMs: 1,
     });
     const binding = makeBinding();
-    const result = await adapter.launchHarness(binding, { name: binding.tmuxSession! });
+    const result = await adapter.launchHarness(binding, { name: must(binding.tmuxSession) });
     expect(result.ok).toBe(false);
     if (!result.ok) {
       expect(result.recovery).toBe("attention_required");
@@ -1610,7 +1611,7 @@ describe("AgyRuntimeAdapter", () => {
     });
     const binding = makeBinding();
     expect(await adapter.checkReady(binding)).toEqual({ ready: true });
-    expect(await adapter.launchHarness(binding, { name: binding.tmuxSession! })).toEqual({ ok: true });
+    expect(await adapter.launchHarness(binding, { name: must(binding.tmuxSession) })).toEqual({ ok: true });
   });
 
   it.each([REAL_AGY_1525_FRESH_BOOT_PANE, fs.readFileSync(new URL("./fixtures/jv9ml-agy-1530-banner-tail.txt", import.meta.url), "utf8"), "Antigravity CLI 1.5.30\n>\n? for shortcuts   Gemini 4 Neon · high · AI Credits: 16752"])("reaches ready on agy 1.5.25 real capture via launchHarness while status.json remains pending (workspaces-i5xd): %s", async (pane) => {
@@ -1631,7 +1632,7 @@ describe("AgyRuntimeAdapter", () => {
       readinessPollMs: 1,
     });
     const binding = makeBinding({ tmuxSession: mintSessionName("build-impl2@openrig") });
-    const launchRes = await adapter.launchHarness(binding, { name: binding.tmuxSession! });
+    const launchRes = await adapter.launchHarness(binding, { name: must(binding.tmuxSession) });
     expect(launchRes).toEqual({ ok: true });
 
     // status.json was never updated by SessionStart (no turn started); readiness must not depend on it
@@ -1694,7 +1695,7 @@ describe("AgyResumeAdapter", () => {
     expect(sentCmd).toContain("--add-dir '/state/agy/build-impl@openrig/workspace'");
     expect(sentCmd).toContain("--mode accept-edits");
     expect(sentCmd).not.toContain("--dangerously-skip-permissions");
-    const settings = JSON.parse(memFs.files.get("/state/agy/build-impl@openrig/daemon/settings.json")!) as Record<string, unknown>;
+    const settings = JSON.parse(must(memFs.files.get("/state/agy/build-impl@openrig/daemon/settings.json"))) as Record<string, unknown>;
     expect(settings).toMatchObject({
       allowNonWorkspaceAccess: false,
       agentMode: "accept-edits",
@@ -1916,7 +1917,7 @@ describe("AgyResumeAdapter", () => {
         { operatorGeminiConfigDir: cfgDir, sleep: () => Promise.resolve(), pollMs: 1, maxWaitMs: 5 },
       ).resume(seat, "agy_id", token, "/work/repo");
       expect(resOk).toEqual({ ok: true });
-      const rules = JSON.parse(memOk.files.get("/state/agy/build-impl@openrig/workspace/.agents/rules.json")!) as { exclude: string[] };
+      const rules = JSON.parse(must(memOk.files.get("/state/agy/build-impl@openrig/workspace/.agents/rules.json"))) as { exclude: string[] };
       expect(rules.exclude).toContain("AGENTS.md");
     }
   });
@@ -2159,8 +2160,8 @@ describe("agy domain seams (resume capture, self-report, identity, verifier)", (
       sessionName: "s",
       nodeExecPath: "/usr/bin/node",
     })) as Record<string, Record<string, { type: string; command: string }[]>>;
-    expect(Object.keys(json["openrig-status"]!)).toEqual(["SessionStart", "PreInvocation", "PostInvocation", "Stop"]);
-    expect(json["openrig-status"]!["SessionStart"]![0]!.command).toContain("agy-status-hook.mjs");
-    expect(json["openrig-status"]!["SessionStart"]![0]!.command).toContain("--state-root '/state/agy'");
+    expect(Object.keys(must(json["openrig-status"]))).toEqual(["SessionStart", "PreInvocation", "PostInvocation", "Stop"]);
+    expect(must(must(must(json["openrig-status"])["SessionStart"])[0]).command).toContain("agy-status-hook.mjs");
+    expect(must(must(must(json["openrig-status"])["SessionStart"])[0]).command).toContain("--state-root '/state/agy'");
   });
 });
