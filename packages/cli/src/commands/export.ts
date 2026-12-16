@@ -32,7 +32,7 @@ export function exportCommand(depsOverride?: ExportDeps): Command {
   const getDeps = (): ExportDeps => depsOverride ?? {
     lifecycleDeps: realDeps(),
     clientFactory: (url: string) => new DaemonClient(url),
-    writeFile: (p, content) => writeTextAtomically(p, content, "export"),
+    writeFile: (p, content) => { writeTextAtomically(p, content, "export"); },
   };
 
   cmd

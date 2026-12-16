@@ -235,7 +235,7 @@ describe("workspaces-ob79.9: human-mode /healthz refusal parity across all 12 di
         expect(stderr).not.toContain(SENTINEL_TOKEN);
       }
     } finally {
-      await new Promise<void>((resolve, reject) => server.close((err) => (err ? reject(err) : resolve())));
+      await new Promise<void>((resolve, reject) => server.close((err) => { if (err) reject(err); else resolve(); }));
       await rm(home, { recursive: true, force: true });
     }
   }, 20_000);

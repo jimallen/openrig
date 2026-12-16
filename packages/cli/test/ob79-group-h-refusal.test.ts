@@ -377,7 +377,7 @@ describe("ob79.2 Wave H: env, gateway, health, plugin, provider --json guided re
           expect(result.stderr, label).not.toContain("no Claude usage refresh");
         }
       } finally {
-        await new Promise<void>((resolve, reject) => server.close((err) => (err ? reject(err) : resolve())));
+        await new Promise<void>((resolve, reject) => server.close((err) => { if (err) reject(err); else resolve(); }));
         await daemon.close();
       }
     },

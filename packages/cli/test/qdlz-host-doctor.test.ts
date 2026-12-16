@@ -33,7 +33,7 @@ it("host doctor reaches a loopback daemon without inspecting its owner", async (
   } finally {
     process.exitCode = priorExit;
     output.mockRestore(); ownership.mockRestore(); vi.unstubAllEnvs();
-    await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+    await new Promise<void>((resolve, reject) => server.close(error => { if (error) reject(error); else resolve(); }));
     rmSync(home, { recursive: true, force: true });
   }
 });

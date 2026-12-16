@@ -378,7 +378,7 @@ export class DaemonClient {
             }
             return (await res.json() as { selfHostId?: unknown }).selfHostId;
           })(),
-          new Promise<undefined>(resolve => { timer = setTimeout(() => resolve(undefined), Math.min(this.timeoutMs, 1000)); }),
+          new Promise<undefined>(resolve => { timer = setTimeout(() => { resolve(undefined); }, Math.min(this.timeoutMs, 1000)); }),
         ]);
         if (target === origin) return localHeaders;
       } catch { /* Unproved locality: carry the known origin, never the endpoint's identity. */ }

@@ -619,7 +619,7 @@ export async function defaultStdinReader(): Promise<string> {
     let data = "";
     process.stdin.setEncoding("utf8");
     process.stdin.on("data", (chunk: string) => { data += chunk; });
-    process.stdin.on("end", () => resolve(data));
+    process.stdin.on("end", () => { resolve(data); });
     process.stdin.on("error", reject);
     if (process.stdin.isTTY) {
       // No pipe is connected to stdin; resolve immediately to empty

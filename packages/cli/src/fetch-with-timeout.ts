@@ -21,7 +21,7 @@ export async function fetchWithTimeout(
   options: FetchWithTimeoutOptions,
 ): Promise<Response> {
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(new FetchTimeoutError(options.timeoutMessage)), options.timeoutMs);
+  const timeout = setTimeout(() => { controller.abort(new FetchTimeoutError(options.timeoutMessage)); }, options.timeoutMs);
   const externalSignal = init.signal;
 
   if (externalSignal) {

@@ -17,7 +17,7 @@ async function listen(handler: http.RequestListener): Promise<{ server: http.Ser
   return { server, url: `http://127.0.0.1:${String(address.port)}` };
 }
 async function close(server: http.Server): Promise<void> {
-  await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  await new Promise<void>((resolve, reject) => server.close((error) => { if (error) reject(error); else resolve(); }));
 }
 
 it.each([false, true])("sends the seat credential on loopback without ownership inspection; owned=%s", async (owned) => {

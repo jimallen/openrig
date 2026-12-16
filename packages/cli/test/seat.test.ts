@@ -445,7 +445,7 @@ describe("rig seat status", () => {
   it("launch waits for a ready response beyond the default five-second timeout", async () => {
     vi.useFakeTimers();
     const fetchImpl = vi.fn((_url: unknown, init?: RequestInit) => new Promise<Response>((resolve, reject) => {
-      const timer = setTimeout(() => resolve(Response.json(FRESH_LAUNCH_RESULT)), 6_000);
+      const timer = setTimeout(() => { resolve(Response.json(FRESH_LAUNCH_RESULT)); }, 6_000);
       const signal = must(init?.signal, "request abort signal");
       signal.addEventListener("abort", () => {
         clearTimeout(timer);
@@ -989,7 +989,7 @@ describe("seat request deadlines (#260)", () => {
 
   function slowClient(respondAfterMs: number | null, response: () => Response) {
     const fetchImpl = vi.fn((_url: unknown, init?: RequestInit) => new Promise<Response>((resolve, reject) => {
-      const timer = respondAfterMs === null ? undefined : setTimeout(() => resolve(response()), respondAfterMs);
+      const timer = respondAfterMs === null ? undefined : setTimeout(() => { resolve(response()); }, respondAfterMs);
       const signal = must(init?.signal, "request abort signal");
       signal.addEventListener("abort", () => {
         if (timer) clearTimeout(timer);

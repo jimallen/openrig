@@ -85,7 +85,7 @@ function createDaemonServer(
     server,
     requested,
     port: 0,
-    close: () => new Promise<void>((resolve) => server.close(() => resolve())),
+    close: () => new Promise<void>((resolve) => server.close(() => { resolve(); })),
     listen: () => new Promise<number>((resolve) => {
       server.listen(0, "127.0.0.1", () => {
         const addr = server.address();
@@ -502,7 +502,7 @@ describe("rig status", () => {
         server,
         requested: [],
         port: 0,
-        close: () => new Promise<void>((r) => server.close(() => r())),
+        close: () => new Promise<void>((r) => server.close(() => { r(); })),
         listen: () => new Promise<number>((r) => {
           server.listen(0, "127.0.0.1", () => {
             const addr = server.address();

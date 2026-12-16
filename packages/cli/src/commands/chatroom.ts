@@ -467,7 +467,7 @@ export function chatroomCommand(depsOverride?: StatusDeps, hcDeps: ChatroomHcDep
         if (remainingForRequest <= 0) break;
         // Keep the command's deadline through headers and body consumption.
         // The client's own request timeout still bounds an unresponsive daemon.
-        const timer = setTimeout(() => controller.abort(), Math.min(remainingForRequest, 2_147_483_647));
+        const timer = setTimeout(() => { controller.abort(); }, Math.min(remainingForRequest, 2_147_483_647));
         let res: DaemonResponse<{ sender?: string; body?: string }[]> | null = null;
         try {
           res = await client.get<{ sender?: string; body?: string }[]>(

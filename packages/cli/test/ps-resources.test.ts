@@ -83,7 +83,7 @@ async function remoteFixture(status: 200 | 401 | 403 | 404 | 429 | 500) {
   const server = serve({ fetch: app.fetch, port: 0, hostname: "127.0.0.1" });
   await new Promise<void>((resolve) => server.on("listening", resolve));
   const port = (server.address() as { port: number }).port;
-  close = () => new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+  close = () => new Promise<void>((resolve, reject) => server.close((error) => { if (error) reject(error); else resolve(); }));
   const command = new Command().addCommand(psCommand({
     clientFactory: (url) => new DaemonClient(url),
     lifecycleDeps: asLifecycleDeps({ exists: () => false, readFile: () => null }),

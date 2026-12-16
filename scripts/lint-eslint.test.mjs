@@ -143,7 +143,7 @@ test("oi4t.23.60: no-confusing-void-expression is enabled at error on its positi
   const ruleName = "@typescript-eslint/no-confusing-void-expression";
   const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
   assert.ok(javascript.rules[ruleName] === undefined || OFF.has(severity(javascript.rules[ruleName])), `${ruleName} must stay off JavaScript`);
-  assert.ok(NO_CONFUSING_VOID_EXPRESSION_FILES.length >= 254);
+  assert.ok(NO_CONFUSING_VOID_EXPRESSION_FILES.length >= 284);
   const voidCliC1S1Files = [
     "packages/cli/test/config-store-extended.test.ts",
     "packages/cli/test/b67f-connection-auth.test.ts",
@@ -231,6 +231,41 @@ test("oi4t.23.60: no-confusing-void-expression is enabled at error on its positi
   ];
   for (const relPath of voidCliC2S1Files) {
     assert.ok(NO_CONFUSING_VOID_EXPRESSION_FILES.includes(relPath), `workspaces-oi4t.23.69 file missing from NO_CONFUSING_VOID_EXPRESSION_FILES: ${relPath}`);
+  }
+  const voidCliC2S2Files = [
+    "packages/cli/test/g2ss-health-probes.test.ts",
+    "packages/cli/test/helpers/guided-refusal-daemon.ts",
+    "packages/cli/test/host-bindings.test.ts",
+    "packages/cli/test/import-running-name-render.test.ts",
+    "packages/cli/test/live-daemon-guard.test.ts",
+    "packages/cli/test/mission-composition.test.ts",
+    "packages/cli/test/n2rl-destroy-live-db.test.ts",
+    "packages/cli/test/ng4h-owner-retry.test.ts",
+    "packages/cli/test/ob79-9-human-healthz-refusal.test.ts",
+    "packages/cli/test/ob79-group-h-refusal.test.ts",
+    "packages/cli/test/ps-resources.test.ts",
+    "packages/cli/test/qdlz-host-doctor.test.ts",
+    "packages/cli/test/refusal-hint-verbs.test.ts",
+    "packages/cli/test/seat-credential-verified-fetch.test.ts",
+    "packages/cli/test/seat.test.ts",
+    "packages/cli/test/slack-cutover-cli.test.ts",
+    "packages/cli/test/status.test.ts",
+    "packages/cli/test/tui-timezone.test.ts",
+    "packages/cli/test/workflow-follow-connect-deadline.test.ts",
+    "packages/cli/test/worktree-sweep-adapters.test.ts",
+    "packages/cli/src/client.ts",
+    "packages/cli/src/commands/chatroom.ts",
+    "packages/cli/src/commands/context.ts",
+    "packages/cli/src/commands/doctor.ts",
+    "packages/cli/src/commands/export.ts",
+    "packages/cli/src/commands/queue.ts",
+    "packages/cli/src/commands/roster.ts",
+    "packages/cli/src/commands/workflow-follow.ts",
+    "packages/cli/src/cross-host-executor.ts",
+    "packages/cli/src/fetch-with-timeout.ts",
+  ];
+  for (const relPath of voidCliC2S2Files) {
+    assert.ok(NO_CONFUSING_VOID_EXPRESSION_FILES.includes(relPath), `workspaces-oi4t.23.176 file missing from NO_CONFUSING_VOID_EXPRESSION_FILES: ${relPath}`);
   }
   for (const rel of NO_CONFUSING_VOID_EXPRESSION_FILES) {
     const cfg = await eslint.calculateConfigForFile(join(ROOT, rel));
