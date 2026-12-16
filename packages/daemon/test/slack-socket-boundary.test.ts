@@ -8,6 +8,10 @@ it("keeps WebSocket construction outside the Slack inbound domain core", () => {
   expect(source).not.toContain("globalThis.WebSocket");
 });
 
+it("keeps bare WebSocket construction outside the Slack inbound domain core (L554 M2)", () => {
+  expect(source).not.toMatch(/\bnew\s+WebSocket\b/);
+});
+
 it("keeps the undici ping subscription outside the Slack inbound domain core", () => {
   expect(source).not.toContain("node:diagnostics_channel");
   expect(source).not.toContain("undici:websocket:ping");
