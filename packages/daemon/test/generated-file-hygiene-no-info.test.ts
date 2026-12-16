@@ -7,6 +7,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
+import { hermeticGitEnv } from "./helpers/hermetic-git-env.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CodexRuntimeAdapter } from "../src/adapters/codex-runtime-adapter.js";
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
@@ -24,7 +25,7 @@ const fsOps = {
   mkdirp: (p: string) => { fs.mkdirSync(p, { recursive: true }); },
   listFiles: walk, statMode: (p: string) => fs.statSync(p).mode, chmod: fs.chmodSync, copyFile: fs.copyFileSync,
 };
-const git = (cwd: string, ...args: string[]) => execFileSync("git", ["-C", cwd, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+const git = (cwd: string, ...args: string[]) => execFileSync("git", ["-C", cwd, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], env: hermeticGitEnv() });
 const PLUGIN_FILE = ".codex/plugins/openrig-core/.codex-plugin/plugin.json";
 
 describe("o9o.70: projection excludes generated plugin files in a repo whose git template has no info/exclude", () => {

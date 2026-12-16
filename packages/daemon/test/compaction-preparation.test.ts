@@ -11,6 +11,7 @@ import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import {afterEach, expect, it, vi} from 'vitest';
 import {Hono} from 'hono';
 import {execFileSync} from 'node:child_process';
+import { hermeticGitEnv } from './helpers/hermetic-git-env.js';
 import {compactionRoutes} from '../src/routes/compaction.js';
 import {mkdtempSync, mkdirSync, writeFileSync, renameSync, rmSync, readFileSync, symlinkSync, lstatSync, statSync, utimesSync, chmodSync, existsSync} from 'node:fs';
 import {tmpdir} from 'node:os';
@@ -357,7 +358,7 @@ it('preparation receipt: positive permission prompt before prep is an unsent ref
 });
 it('registered cwd: manual route selects a self-ignoring map inside the launch workspace',async()=>{
  const f=fixture();const cwd=join(f.home,'code repo');mkdirSync(cwd);
- execFileSync('git',['-c','init.templateDir=','init','--quiet',cwd]);
+ execFileSync('git',['-c','init.templateDir=','init','--quiet',cwd],{env:hermeticGitEnv()});
  f.onSleep(()=>{stageMap(f); return Promise.resolve(); });
  expect((await routeFixture(f,cwd)()).status).toBe(200);
  const a=f.e.getPreparationState(seat)!;
@@ -365,8 +366,8 @@ it('registered cwd: manual route selects a self-ignoring map inside the launch w
  expect(readFileSync(join(cwd,'.openrig','compaction','.gitignore'),'utf8')).toBe('*\n');
  expect(f.writes[0]).toContain(JSON.stringify(a.mapPath));expect(compacts(f)).toHaveLength(1);
  // The map and the ignore file itself stay out of an ordinary git add -A.
- execFileSync('git',['-C',cwd,'add','-A']);
- expect(execFileSync('git',['-C',cwd,'ls-files'],{encoding:'utf8'})).toBe('');
+ execFileSync('git',['-C',cwd,'add','-A'],{env:hermeticGitEnv()});
+ expect(execFileSync('git',['-C',cwd,'ls-files'],{encoding:'utf8',env:hermeticGitEnv()})).toBe('');
 });
 it('registered cwd: automatic monitor forwards the launch workspace and isolates sibling maps',async()=>{
  const f=fixture();const cwd=join(f.home,'code repo');mkdirSync(cwd);

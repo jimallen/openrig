@@ -5,6 +5,7 @@
 // marker post-checkout hook, a fixture HOME; no daemon, tmux, hc or provider.
 import Database from "better-sqlite3";
 import { execFileSync } from "node:child_process";
+import { hermeticGitEnv } from "./helpers/hermetic-git-env.js";
 import { chmodSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -30,7 +31,7 @@ function fixture() {
   const root = realpathSync(mkTemp(path.join(tmpdir(), "f286-launch-")));
   const cwd = path.join(root, "seat"), bin = path.join(root, "bin"), home = path.join(root, "home"), repo = path.join(root, "repo");
   for (const d of [cwd, bin, home]) mkdirSync(d);
-  const plain = { HOME: root, PATH: "/usr/bin:/bin" };
+  const plain = hermeticGitEnv({ HOME: root, PATH: "/usr/bin:/bin" });
   execFileSync(GIT, ["init", "-q", repo], { env: plain });
   execFileSync(GIT, ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.test", "commit", "-q", "--allow-empty", "-m", "i"], { env: plain });
   const marker = path.join(root, "hook-ran");

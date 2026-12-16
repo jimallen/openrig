@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { hermeticGitEnv } from "./helpers/hermetic-git-env.js";
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync, type Stats } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -20,17 +21,18 @@ describe("rig skill loadout", () => {
     project = join(root, "project");
     mkdirSync(catalog);
     mkdirSync(project);
-    execFileSync("git", ["-C", root, "init", "-q"]);
-    execFileSync("git", ["-C", root, "config", "user.email", "test@openrig.invalid"]);
-    execFileSync("git", ["-C", root, "config", "user.name", "OpenRig Test"]);
+    const gitEnv = hermeticGitEnv();
+    execFileSync("git", ["-C", root, "init", "-q"], { env: gitEnv });
+    execFileSync("git", ["-C", root, "config", "user.email", "test@openrig.invalid"], { env: gitEnv });
+    execFileSync("git", ["-C", root, "config", "user.name", "OpenRig Test"], { env: gitEnv });
     writeFileSync(join(catalog, "catalog.yaml"), "schema: openrig.skill-catalog/v1\nsystem: [system-skill]\n");
     for (const id of ["system-skill", "topology-skill", "project-skill"]) {
       mkdirSync(join(catalog, id));
       writeFileSync(join(catalog, id, "SKILL.md"), `---\nname: ${id}\ndescription: Use when testing ${id}.\n---\n\n# ${id}\n`);
     }
     writeFileSync(join(project, "project.yaml"), "install:\n  skills: [project-skill]\n");
-    execFileSync("git", ["-C", root, "add", "skills"]);
-    execFileSync("git", ["-C", root, "commit", "-qm", "catalog"]);
+    execFileSync("git", ["-C", root, "add", "skills"], { env: gitEnv });
+    execFileSync("git", ["-C", root, "commit", "-qm", "catalog"], { env: gitEnv });
     previousRoot = process.env["OPENRIG_SKILLS_ROOT"];
     process.env["OPENRIG_SKILLS_ROOT"] = catalog;
     logs = [];

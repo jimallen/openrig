@@ -5,6 +5,7 @@
 // (e) a source file swapped between its judgement and its read is refused, never staged;
 // F3: the ownership manifest's temp name swapped after the exclusive create is refused by the shared writer (workspaces-ct2).
 import { execFileSync } from "node:child_process";
+import { hermeticGitEnv } from "./helpers/hermetic-git-env.js";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -21,7 +22,7 @@ afterEach(() => {
 });
 
 function git(cwd: string, ...args: string[]): string {
-  return execFileSync("git", ["-C", cwd, ...args], { encoding: "utf8" }).trim();
+  return execFileSync("git", ["-C", cwd, ...args], { encoding: "utf8", env: hermeticGitEnv() }).trim();
 }
 
 /** A git fixture with catalog skills; `outside` holds what an attacker points links at, outside the project. */

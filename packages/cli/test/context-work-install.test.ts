@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { execFileSync } from "node:child_process";
+import { hermeticGitEnv } from "./helpers/hermetic-git-env.js";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
@@ -122,23 +123,24 @@ skills: [system-skill]
       mkdirSync(join(skillsRoot, id));
       writeFileSync(join(skillsRoot, id, "SKILL.md"), `---\nname: ${id}\ndescription: Use when testing ${id}.\n---\n\n# ${id}\n`);
     }
-    execFileSync("git", ["-C", root, "init", "-q"]);
-    execFileSync("git", ["-C", root, "config", "user.email", "test@openrig.invalid"]);
-    execFileSync("git", ["-C", root, "config", "user.name", "OpenRig Test"]);
-    execFileSync("git", ["-C", root, "add", "managed-skills"]);
-    execFileSync("git", ["-C", root, "commit", "-qm", "catalog fixture"]);
+    const gitEnv = hermeticGitEnv();
+    execFileSync("git", ["-C", root, "init", "-q"], { env: gitEnv });
+    execFileSync("git", ["-C", root, "config", "user.email", "test@openrig.invalid"], { env: gitEnv });
+    execFileSync("git", ["-C", root, "config", "user.name", "OpenRig Test"], { env: gitEnv });
+    execFileSync("git", ["-C", root, "add", "managed-skills"], { env: gitEnv });
+    execFileSync("git", ["-C", root, "commit", "-qm", "catalog fixture"], { env: gitEnv });
 
-    execFileSync("git", ["-C", alphaRoot, "init", "-q"]);
-    execFileSync("git", ["-C", alphaRoot, "config", "user.email", "test@openrig.invalid"]);
-    execFileSync("git", ["-C", alphaRoot, "config", "user.name", "OpenRig Test"]);
-    execFileSync("git", ["-C", alphaRoot, "add", "."]);
-    execFileSync("git", ["-C", alphaRoot, "commit", "-qm", "project fixture"]);
+    execFileSync("git", ["-C", alphaRoot, "init", "-q"], { env: gitEnv });
+    execFileSync("git", ["-C", alphaRoot, "config", "user.email", "test@openrig.invalid"], { env: gitEnv });
+    execFileSync("git", ["-C", alphaRoot, "config", "user.name", "OpenRig Test"], { env: gitEnv });
+    execFileSync("git", ["-C", alphaRoot, "add", "."], { env: gitEnv });
+    execFileSync("git", ["-C", alphaRoot, "commit", "-qm", "project fixture"], { env: gitEnv });
     writeFileSync(join(workingRoot, "README.md"), "# Agent working directory\n");
-    execFileSync("git", ["-C", workingRoot, "init", "-q"]);
-    execFileSync("git", ["-C", workingRoot, "config", "user.email", "test@openrig.invalid"]);
-    execFileSync("git", ["-C", workingRoot, "config", "user.name", "OpenRig Test"]);
-    execFileSync("git", ["-C", workingRoot, "add", "README.md"]);
-    execFileSync("git", ["-C", workingRoot, "commit", "-qm", "working directory fixture"]);
+    execFileSync("git", ["-C", workingRoot, "init", "-q"], { env: gitEnv });
+    execFileSync("git", ["-C", workingRoot, "config", "user.email", "test@openrig.invalid"], { env: gitEnv });
+    execFileSync("git", ["-C", workingRoot, "config", "user.name", "OpenRig Test"], { env: gitEnv });
+    execFileSync("git", ["-C", workingRoot, "add", "README.md"], { env: gitEnv });
+    execFileSync("git", ["-C", workingRoot, "commit", "-qm", "working directory fixture"], { env: gitEnv });
     savedWorkspaceRoot = process.env["OPENRIG_WORKSPACE_ROOT"];
     savedCatalogPath = process.env["OPENRIG_WORKSPACE_CATALOG_PATH"];
     savedSkillsRoot = process.env["OPENRIG_SKILLS_ROOT"];
@@ -496,14 +498,14 @@ ${worlds}`);
     expect(installed.skillProjection.receipts.every((receipt) => receipt.status === "current")).toBe(true);
     expect(readFileSync(join(workingRoot, runtime === "codex" ? ".agents" : ".claude", "skills", "project-skill", "SKILL.md"), "utf8"))
       .toBe(readFileSync(join(skillsRoot, "project-skill", "SKILL.md"), "utf8"));
-    expect(execFileSync("git", ["-C", alphaRoot, "status", "--short"], { encoding: "utf8" })).toBe("");
-    expect(execFileSync("git", ["-C", workingRoot, "status", "--short"], { encoding: "utf8" })).toBe("");
+    expect(execFileSync("git", ["-C", alphaRoot, "status", "--short"], { encoding: "utf8", env: hermeticGitEnv() })).toBe("");
+    expect(execFileSync("git", ["-C", workingRoot, "status", "--short"], { encoding: "utf8", env: hermeticGitEnv() })).toBe("");
 
     const second = await run();
     expect(second.exitCode).toBeUndefined();
     expect((JSON.parse(second.logs.join("")) as { skillProjection: unknown }).skillProjection).toMatchObject({ ok: true, applied: false });
-    expect(execFileSync("git", ["-C", alphaRoot, "status", "--short"], { encoding: "utf8" })).toBe("");
-    expect(execFileSync("git", ["-C", workingRoot, "status", "--short"], { encoding: "utf8" })).toBe("");
+    expect(execFileSync("git", ["-C", alphaRoot, "status", "--short"], { encoding: "utf8", env: hermeticGitEnv() })).toBe("");
+    expect(execFileSync("git", ["-C", workingRoot, "status", "--short"], { encoding: "utf8", env: hermeticGitEnv() })).toBe("");
   });
 
   it("projects the rest past a skill with uncommitted content, and exits 1 only when something selected it", async () => {
@@ -559,13 +561,14 @@ ${worlds}`);
   it("refuses work-install before projecting when a foreign ignore covers only skill entrypoints", async () => {
     mkdirSync(join(skillsRoot, "project-skill", "scripts"), { recursive: true });
     writeFileSync(join(skillsRoot, "project-skill", "scripts", "helper.txt"), "managed helper\n");
-    execFileSync("git", ["-C", root, "add", "managed-skills/project-skill/scripts/helper.txt"]);
-    execFileSync("git", ["-C", root, "commit", "-qm", "multi-file skill fixture"]);
+    const gitEnv = hermeticGitEnv();
+    execFileSync("git", ["-C", root, "add", "managed-skills/project-skill/scripts/helper.txt"], { env: gitEnv });
+    execFileSync("git", ["-C", root, "commit", "-qm", "multi-file skill fixture"], { env: gitEnv });
     const ignorePath = join(workingRoot, ".agents", "skills", ".gitignore");
     mkdirSync(join(ignorePath, ".."), { recursive: true });
     writeFileSync(ignorePath, "/*/SKILL.md\n");
-    execFileSync("git", ["-C", workingRoot, "add", ".agents/skills/.gitignore"]);
-    execFileSync("git", ["-C", workingRoot, "commit", "-qm", "foreign partial skill ignore"]);
+    execFileSync("git", ["-C", workingRoot, "add", ".agents/skills/.gitignore"], { env: gitEnv });
+    execFileSync("git", ["-C", workingRoot, "commit", "-qm", "foreign partial skill ignore"], { env: gitEnv });
 
     const run = () => captureLogs(async () => {
       await makeCommand().parseAsync([
@@ -594,7 +597,7 @@ ${worlds}`);
       errors: [{ code: "git_exclusion_failed" }],
     });
     expect(readFileSync(ignorePath, "utf8")).toBe("/*/SKILL.md\n");
-    expect(execFileSync("git", ["-C", workingRoot, "status", "--short", "--untracked-files=all"], { encoding: "utf8" })).toBe("");
+    expect(execFileSync("git", ["-C", workingRoot, "status", "--short", "--untracked-files=all"], { encoding: "utf8", env: hermeticGitEnv() })).toBe("");
     expect(() => readFileSync(join(workingRoot, ".agents", "skills", "project-skill", "SKILL.md"), "utf8")).toThrow();
     expect(() => readFileSync(join(workingRoot, ".openrig", "skill-loadouts", "codex.json"), "utf8")).toThrow();
   });

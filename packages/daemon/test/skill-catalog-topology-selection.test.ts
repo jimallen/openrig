@@ -2,6 +2,7 @@
 // ownership manifest records it and as this loadout would record it. Seats that share a cwd keep each other's skills, so
 // `recorded` is that ONE owner's row, never the folder's union, and the dry run writes nothing.
 import { execFileSync } from "node:child_process";
+import { hermeticGitEnv } from "./helpers/hermetic-git-env.js";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -26,7 +27,7 @@ function catalogWith(ids: string[]): { catalog: string; cwd: string } {
   }
   writeFileSync(join(catalog, "catalog.yaml"), "schema: openrig.skill-catalog/v1\nsystem: []\n");
   for (const args of [["init", "-q"], ["add", "."], ["-c", "user.name=T", "-c", "user.email=t@example.invalid", "commit", "-qm", "c"]]) {
-    execFileSync("git", ["-C", root, ...args]);
+    execFileSync("git", ["-C", root, ...args], { env: hermeticGitEnv() });
   }
   return { catalog, cwd };
 }

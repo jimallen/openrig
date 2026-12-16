@@ -25,6 +25,7 @@ import { nodeGuardedReadOps, nodeSpecSourceFiles } from "../src/adapters/node-gu
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { describe, it, expect, vi } from "vitest";
 import { execFileSync } from "node:child_process";
+import { hermeticGitEnv } from "./helpers/hermetic-git-env.js";
 import fs from "node:fs";
 import os from "node:os";
 import nodePath from "node:path";
@@ -371,11 +372,12 @@ profiles:
         nodePath.join(catalog, "topology-skill", "SKILL.md"),
         "---\nname: topology-skill\ndescription: Use when testing configured catalog launch resolution.\n---\n\n# Topology skill\n",
       );
-      execFileSync("git", ["-C", catalog, "init", "-q"]);
-      execFileSync("git", ["-C", catalog, "config", "user.email", "test@openrig.invalid"]);
-      execFileSync("git", ["-C", catalog, "config", "user.name", "OpenRig Test"]);
-      execFileSync("git", ["-C", catalog, "add", "."]);
-      execFileSync("git", ["-C", catalog, "commit", "-qm", "fixture"]);
+      const gitEnv = hermeticGitEnv();
+      execFileSync("git", ["-C", catalog, "init", "-q"], { env: gitEnv });
+      execFileSync("git", ["-C", catalog, "config", "user.email", "test@openrig.invalid"], { env: gitEnv });
+      execFileSync("git", ["-C", catalog, "config", "user.name", "OpenRig Test"], { env: gitEnv });
+      execFileSync("git", ["-C", catalog, "add", "."], { env: gitEnv });
+      execFileSync("git", ["-C", catalog, "commit", "-qm", "fixture"], { env: gitEnv });
 
       const skillReconciler = vi.fn<(input: SkillReconcileInput) => ReturnType<NonNullable<ConstructorParameters<typeof PodRigInstantiator>[0]["skillReconciler"]>>>(() => ({
         ok: true,
@@ -439,9 +441,10 @@ profiles:
       fs.writeFileSync(nodePath.join(catalog, "shared/SKILL.md"), skill("Catalog"));
       fs.writeFileSync(nodePath.join(installed, "agents/impl/skills/shared/SKILL.md"), skill("Bundle"));
       fs.writeFileSync(nodePath.join(installed, "agents/impl/agent.yaml"), 'name: impl\nversion: "1.0"\nresources:\n  skills:\n    - id: shared\n      path: skills/shared\nprofiles:\n  default:\n    uses:\n      skills: [shared]\n');
-      execFileSync("git", ["init", "-q", catalog]);
-      execFileSync("git", ["-C", catalog, "add", "."]);
-      execFileSync("git", ["-C", catalog, "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "catalog"]);
+      const gitEnv = hermeticGitEnv();
+      execFileSync("git", ["init", "-q", catalog], { env: gitEnv });
+      execFileSync("git", ["-C", catalog, "add", "."], { env: gitEnv });
+      execFileSync("git", ["-C", catalog, "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "catalog"], { env: gitEnv });
       const reconciler = vi.fn((input: SkillReconcileInput) => reconcileSkillLoadout({ ...input, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, fileOps: NODE_PROJECTION_FILE_OPS }));
       const fixture = setup(undefined, undefined, undefined, undefined, undefined, {
         fsOps: lexicalAgentFs({ readFile: (p: string) => fs.readFileSync(p, "utf8"), exists: fs.existsSync }),
@@ -525,7 +528,7 @@ profiles:
       // The project keeps its own ignore file where OpenRig would add its exclusions.
       fs.mkdirSync(nodePath.join(project, ".claude/skills"), { recursive: true });
       fs.writeFileSync(nodePath.join(project, ".claude/skills/.gitignore"), "*.tmp\n");
-      execFileSync("git", ["init", "-q", project]);
+      execFileSync("git", ["init", "-q", project], { env: hermeticGitEnv() });
       const reconciler = vi.fn((input: SkillReconcileInput) => reconcileSkillLoadout({ ...input, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, fileOps: NODE_PROJECTION_FILE_OPS }));
       const fixture = setup(undefined, undefined, undefined, undefined, undefined, {
         fsOps: lexicalAgentFs({ readFile: (p: string) => fs.readFileSync(p, "utf8"), exists: fs.existsSync }),

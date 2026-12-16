@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
+import { hermeticGitEnv } from "./helpers/hermetic-git-env.js";
 import { stringify } from "yaml";
 import { readWorkflowGuidance } from "../src/domain/workflow/workflow-guidance.js";
 import { nodeWorkflowGuidanceFiles } from "../src/adapters/node-workflow-guidance-files.js";
@@ -106,7 +107,7 @@ describe("selected workflow guidance",()=>{
     expect(full.teaching?.map(c=>c.id)).toEqual(["draft.choose"]);
   });
   it("resolves repository-root and installed context-library catalog addresses",()=>{
-    const f=fixture();execFileSync("git",["init",f.root],{stdio:"ignore"});
+    const f=fixture();execFileSync("git",["init",f.root],{stdio:"ignore",env:hermeticGitEnv()});
     f.write(f.mission,{sdlc:{catalog:{root:"repository",address:"method.md#components"}}});
     expect(readWorkflowGuidance(f.input).catalogPath).toBe(realpathSync(f.catalog));
     const pack=join(f.root,"packs/editorial");f.write(join(pack,"manifest.yaml"),{name:"Editorial",version:1,taxonomy:"world",files:[{path:"method.md",role:"teaching"}]});

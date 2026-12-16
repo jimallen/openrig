@@ -2,6 +2,7 @@
 // real temporary repositories. The domain's test-only fallback is the adapter's twin (the domain cannot import an adapter), so the
 // same contract runs against both: if either drifts, its rows fail.
 import { execFileSync } from "node:child_process";
+import { hermeticGitEnv } from "./helpers/hermetic-git-env.js";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -21,7 +22,7 @@ function scratch(): string {
   return root;
 }
 const git = (cwd: string, ...args: string[]): string =>
-  execFileSync("git", ["-c", "core.hooksPath=/dev/null", "-C", cwd, ...args], { encoding: "utf8" }).trim();
+  execFileSync("git", ["-c", "core.hooksPath=/dev/null", "-C", cwd, ...args], { encoding: "utf8", env: hermeticGitEnv() }).trim();
 
 /** The adapter, through the core (workspaces-jda9: the test-only fallback it was once compared with is gone). */
 const contracts: [string, (root: string) => ReturnType<typeof catalogGitDirs>][] = [

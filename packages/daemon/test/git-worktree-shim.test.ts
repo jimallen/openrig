@@ -10,6 +10,7 @@ import { promises as fs } from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { spawnSync } from "node:child_process";
+import { hermeticGitEnv } from "./helpers/hermetic-git-env.js";
 import { existsSync, readFileSync } from "node:fs";
 import { ensureGitWorktreeShim, refreshGitWorktreeShim, shimDir } from "../src/domain/git-worktree-shim.js";
 import { classifyWorktree, parseOwnerMarker, sweepRepo, validOwnerMarker } from "../src/domain/worktree-sweep.js";
@@ -78,7 +79,7 @@ async function prefGitDir(): Promise<string> {
 function runGit(args: string[], pathDirs: string[], cwd: string, extraEnv: Record<string, string> = {}) {
   const r = spawnSync("git", args, {
     cwd,
-    env: { ...process.env, PATH: pathDirs.join(path.delimiter), ...extraEnv },
+    env: hermeticGitEnv({ ...process.env, PATH: pathDirs.join(path.delimiter), ...extraEnv }),
     timeout: 5000,
   });
   return { status: r.status, signal: r.signal, stdout: r.stdout?.toString() ?? "", stderr: r.stderr?.toString() ?? "" };
@@ -210,13 +211,13 @@ describe("git-worktree-shim", () => {
     // real repo under tmp
     const repo = path.join(tmp, "repo");
     await fs.mkdir(repo);
-    const init = spawnSync("git", ["init", "-q", repo], { stdio: "ignore" });
+    const init = spawnSync("git", ["init", "-q", repo], { stdio: "ignore", env: hermeticGitEnv() });
     expect(init.status).toBe(0);
-    spawnSync("git", ["-C", repo, "config", "user.name", "test"], { stdio: "ignore" });
-    spawnSync("git", ["-C", repo, "config", "user.email", "t@e"], { stdio: "ignore" });
+    spawnSync("git", ["-C", repo, "config", "user.name", "test"], { stdio: "ignore", env: hermeticGitEnv() });
+    spawnSync("git", ["-C", repo, "config", "user.email", "t@e"], { stdio: "ignore", env: hermeticGitEnv() });
     await fs.writeFile(path.join(repo, "f.txt"), "x");
-    spawnSync("git", ["-C", repo, "add", "f.txt"], { stdio: "ignore" });
-    spawnSync("git", ["-C", repo, "commit", "-qm", "init"], { stdio: "ignore" });
+    spawnSync("git", ["-C", repo, "add", "f.txt"], { stdio: "ignore", env: hermeticGitEnv() });
+    spawnSync("git", ["-C", repo, "commit", "-qm", "init"], { stdio: "ignore", env: hermeticGitEnv() });
     // tests run with an isolated HOME, so no global excludes: ignore the scratch dir here
     await fs.mkdir(path.join(repo, ".git", "info"), { recursive: true }); // the git template may have no info/ (workspaces-o9o.70)
     await fs.appendFile(path.join(repo, ".git", "info", "exclude"), ".rig-worktrees/\n");
@@ -256,9 +257,9 @@ describe("git-worktree-shim", () => {
     const repo = path.join(tmp, "fork");
     await fs.mkdir(repo);
     const git = path.join(realGitDir(), "git");
-    expect(spawnSync(git, ["init", "-q", repo]).status).toBe(0);
-    expect(spawnSync(git, ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@e", "commit", "-q", "--allow-empty", "-m", "init"]).status).toBe(0);
-    const sha = spawnSync(git, ["-C", repo, "rev-parse", "HEAD"]).stdout.toString().trim();
+    expect(spawnSync(git, ["init", "-q", repo], { env: hermeticGitEnv() }).status).toBe(0);
+    expect(spawnSync(git, ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@e", "commit", "-q", "--allow-empty", "-m", "init"], { env: hermeticGitEnv() }).status).toBe(0);
+    const sha = spawnSync(git, ["-C", repo, "rev-parse", "HEAD"], { env: hermeticGitEnv() }).stdout.toString().trim();
     const realRepoDir = await fs.realpath(repo);
     const build = path.join(tmp, "rsi", "build", sha);
     const shim = await ensureGitWorktreeShim(tmp, nodeShimFiles);
@@ -269,7 +270,7 @@ describe("git-worktree-shim", () => {
     );
     expect(existsSync(build), "nothing at the path asked for").toBe(false);
     expect(existsSync(path.join(realRepoDir, ".rig-worktrees")), "nothing moved into .rig-worktrees either").toBe(false);
-    const list = spawnSync(git, ["-C", repo, "worktree", "list", "--porcelain"]).stdout.toString();
+    const list = spawnSync(git, ["-C", repo, "worktree", "list", "--porcelain"], { env: hermeticGitEnv() }).stdout.toString();
     expect(list.match(/^worktree /gm)?.length, list).toBe(1);
   });
 
@@ -283,8 +284,8 @@ describe("git-worktree-shim", () => {
     async function repoAt(dir: string, gitDir: string): Promise<string> {
       const git = path.join(gitDir, "git");
       await fs.mkdir(dir, { recursive: true });
-      expect(spawnSync(git, ["init", "-q", dir]).status).toBe(0);
-      expect(spawnSync(git, ["-C", dir, "-c", "user.name=t", "-c", "user.email=t@e", "commit", "-q", "--allow-empty", "-m", "init"]).status).toBe(0);
+      expect(spawnSync(git, ["init", "-q", dir], { env: hermeticGitEnv() }).status).toBe(0);
+      expect(spawnSync(git, ["-C", dir, "-c", "user.name=t", "-c", "user.email=t@e", "commit", "-q", "--allow-empty", "-m", "init"], { env: hermeticGitEnv() }).status).toBe(0);
       await fs.mkdir(path.join(dir, ".git", "info"), { recursive: true }); // the git template may have no info/ (workspaces-o9o.70)
       await fs.appendFile(path.join(dir, ".git", "info", "exclude"), ".rig-worktrees/\n");
       return fs.realpath(dir);
@@ -300,7 +301,7 @@ describe("git-worktree-shim", () => {
         expect(r.status, `${gitDir}: ${r.stderr}`).toBe(128);
         expect(r.stderr, gitDir).toBe("openrig git shim: refusing worktree add with option --det: spell the option in full\n");
         expect(existsSync(outside), `${gitDir}: nothing at the path asked for`).toBe(false);
-        const list = spawnSync(path.join(gitDir, "git"), ["-C", repo, "worktree", "list", "--porcelain"]).stdout.toString();
+        const list = spawnSync(path.join(gitDir, "git"), ["-C", repo, "worktree", "list", "--porcelain"], { env: hermeticGitEnv() }).stdout.toString();
         expect(list.match(/^worktree /gm)?.length, list).toBe(1);
       }
     });
@@ -393,7 +394,7 @@ describe("git-worktree-shim", () => {
             expect(r.stderr, `${gitDir} ${target}`).toBe(refusal(target, repo));
           }
           expect((await fs.readdir(out)).sort(), `${gitDir}: nothing is created through the symlink`).toEqual(before);
-          const list = spawnSync(path.join(gitDir, "git"), ["-C", repo, "worktree", "list", "--porcelain"]).stdout.toString();
+          const list = spawnSync(path.join(gitDir, "git"), ["-C", repo, "worktree", "list", "--porcelain"], { env: hermeticGitEnv() }).stdout.toString();
           expect(list.match(/^worktree /gm)?.length, list).toBe(1);
         }
       });
@@ -730,15 +731,15 @@ describe("git-worktree-shim", () => {
       const repo = path.join(tmp, "repo");
       await fs.mkdir(repo);
       const git = path.join(realGitDir(), "git");
-      expect(spawnSync(git, ["init", "-q", repo]).status).toBe(0);
-      expect(spawnSync(git, ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@e", "commit", "-q", "--allow-empty", "-m", "init"]).status).toBe(0);
+      expect(spawnSync(git, ["init", "-q", repo], { env: hermeticGitEnv() }).status).toBe(0);
+      expect(spawnSync(git, ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@e", "commit", "-q", "--allow-empty", "-m", "init"], { env: hermeticGitEnv() }).status).toBe(0);
       await fs.mkdir(path.join(repo, ".git", "info"), { recursive: true }); // the git template may have no info/ (workspaces-o9o.70)
       await fs.appendFile(path.join(repo, ".git", "info", "exclude"), ".rig-worktrees/\n");
       const shim = await ensureGitWorktreeShim(tmp, nodeShimFiles);
       const r = runGit(["worktree", "add", "-b", "feat", path.join(tmp, "outside-b")], [shim, realGitDir(), "/usr/bin", "/bin"], repo);
       expect(r.status, r.stderr).toBe(128);
       expect(r.stderr).toBe(refusal(path.join(tmp, "outside-b"), await fs.realpath(repo)));
-      expect(spawnSync(git, ["-C", repo, "branch", "--list", "feat"]).stdout.toString(), "no branch feat").toBe("");
+      expect(spawnSync(git, ["-C", repo, "branch", "--list", "feat"], { env: hermeticGitEnv() }).stdout.toString(), "no branch feat").toBe("");
       expect(existsSync(path.join(tmp, "outside-b"))).toBe(false);
       expect(existsSync(path.join(repo, ".rig-worktrees"))).toBe(false);
     });
@@ -750,8 +751,8 @@ describe("git-worktree-shim", () => {
       const repo = path.join(tmp, "repo");
       await fs.mkdir(repo);
       const git = path.join(realGitDir(), "git");
-      expect(spawnSync(git, ["init", "-q", repo]).status).toBe(0);
-      expect(spawnSync(git, ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@e", "commit", "-q", "--allow-empty", "-m", "init"]).status).toBe(0);
+      expect(spawnSync(git, ["init", "-q", repo], { env: hermeticGitEnv() }).status).toBe(0);
+      expect(spawnSync(git, ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@e", "commit", "-q", "--allow-empty", "-m", "init"], { env: hermeticGitEnv() }).status).toBe(0);
       await fs.mkdir(path.join(repo, ".git", "info"), { recursive: true }); // the git template may have no info/ (workspaces-o9o.70)
       await fs.appendFile(path.join(repo, ".git", "info", "exclude"), ".rig-worktrees/\n");
       const realRepoDir = await fs.realpath(repo);
@@ -793,8 +794,8 @@ describe("git-worktree-shim", () => {
       const repo = path.join(tmp, "rootlink");
       await fs.mkdir(repo);
       const git = path.join(realGitDir(), "git");
-      expect(spawnSync(git, ["init", "-q", repo]).status).toBe(0);
-      expect(spawnSync(git, ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@e", "commit", "-q", "--allow-empty", "-m", "init"]).status).toBe(0);
+      expect(spawnSync(git, ["init", "-q", repo], { env: hermeticGitEnv() }).status).toBe(0);
+      expect(spawnSync(git, ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@e", "commit", "-q", "--allow-empty", "-m", "init"], { env: hermeticGitEnv() }).status).toBe(0);
       const outside = path.join(tmp, "root-target");
       await fs.mkdir(outside);
       await fs.symlink(outside, path.join(repo, ".rig-worktrees"));
@@ -902,14 +903,14 @@ describe("git-worktree-shim", () => {
       const repo = path.join(tmp, "fresh");
       await fs.mkdir(repo);
       const git = path.join(realGitDir(), "git");
-      expect(spawnSync(git, ["init", "-q", repo]).status).toBe(0);
-      expect(spawnSync(git, ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@e", "commit", "-q", "--allow-empty", "-m", "init"]).status).toBe(0);
+      expect(spawnSync(git, ["init", "-q", repo], { env: hermeticGitEnv() }).status).toBe(0);
+      expect(spawnSync(git, ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@e", "commit", "-q", "--allow-empty", "-m", "init"], { env: hermeticGitEnv() }).status).toBe(0);
       const other = path.join(tmp, "other");
       await fs.mkdir(other);
       const shim = await ensureGitWorktreeShim(tmp, nodeShimFiles);
       const r = runGit(["worktree", "add", "-b", "dot", other + "/."], [shim, realGitDir(), "/usr/bin", "/bin"], repo);
       expect(r.status).toBe(128);
-      const list = spawnSync(git, ["-C", repo, "worktree", "list", "--porcelain"]).stdout.toString();
+      const list = spawnSync(git, ["-C", repo, "worktree", "list", "--porcelain"], { env: hermeticGitEnv() }).stdout.toString();
       expect(list.match(/^worktree /gm)?.length, list).toBe(1);
     });
 
@@ -1164,15 +1165,15 @@ describe("git-worktree-shim", () => {
       const repo = path.join(tmp, "repo");
       await fs.mkdir(repo);
       const git = path.join(realGitDir(), "git");
-      expect(spawnSync(git, ["init", "-q", repo]).status).toBe(0);
-      expect(spawnSync(git, ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@e", "commit", "-q", "--allow-empty", "-m", "init"]).status).toBe(0);
+      expect(spawnSync(git, ["init", "-q", repo], { env: hermeticGitEnv() }).status).toBe(0);
+      expect(spawnSync(git, ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@e", "commit", "-q", "--allow-empty", "-m", "init"], { env: hermeticGitEnv() }).status).toBe(0);
       await fs.mkdir(path.join(repo, ".git", "info"), { recursive: true }); // the git template may have no info/ (workspaces-o9o.70)
       await fs.appendFile(path.join(repo, ".git", "info", "exclude"), ".rig-worktrees/\n");
       const shim = await ensureGitWorktreeShim(tmp, nodeShimFiles);
       const r = runGit(["-C", repo, "worktree", "add", "-b", "feat", "../outside-c"], [shim, realGitDir(), "/usr/bin", "/bin"], tmp);
       expect(r.status, r.stderr).toBe(128);
       expect(r.stderr).toBe(refusal("../outside-c", await fs.realpath(repo)));
-      expect(spawnSync(git, ["-C", repo, "branch", "--list", "feat"]).stdout.toString(), "no branch feat").toBe("");
+      expect(spawnSync(git, ["-C", repo, "branch", "--list", "feat"], { env: hermeticGitEnv() }).stdout.toString(), "no branch feat").toBe("");
       expect(existsSync(path.join(tmp, "outside-c")), "the out-of-place target is not created").toBe(false);
       expect(existsSync(path.join(repo, ".rig-worktrees")), "nor moved into .rig-worktrees").toBe(false);
     });
@@ -1183,8 +1184,8 @@ describe("git-worktree-shim", () => {
     async function repoAt(dir: string, gitDir: string): Promise<void> {
       const git = path.join(gitDir, "git");
       await fs.mkdir(dir, { recursive: true });
-      expect(spawnSync(git, ["init", "-q", dir]).status).toBe(0);
-      expect(spawnSync(git, ["-C", dir, "-c", "user.name=t", "-c", "user.email=t@e", "commit", "-q", "--allow-empty", "-m", "init"]).status).toBe(0);
+      expect(spawnSync(git, ["init", "-q", dir], { env: hermeticGitEnv() }).status).toBe(0);
+      expect(spawnSync(git, ["-C", dir, "-c", "user.name=t", "-c", "user.email=t@e", "commit", "-q", "--allow-empty", "-m", "init"], { env: hermeticGitEnv() }).status).toBe(0);
       await fs.mkdir(path.join(dir, ".git", "info"), { recursive: true }); // the git template may have no info/ (workspaces-o9o.70)
       await fs.appendFile(path.join(dir, ".git", "info", "exclude"), ".rig-worktrees/\n");
     }
@@ -1276,15 +1277,15 @@ describe("worktree add records the seat that made the tree (workspaces-o2ic U1)"
   async function repoAt(dir: string, gitDir: string): Promise<string> {
     const git = path.join(gitDir, "git");
     await fs.mkdir(dir, { recursive: true });
-    expect(spawnSync(git, ["init", "-q", dir]).status).toBe(0);
-    expect(spawnSync(git, ["-C", dir, "-c", "user.name=t", "-c", "user.email=t@e", "commit", "-q", "--allow-empty", "-m", "init"]).status).toBe(0);
+    expect(spawnSync(git, ["init", "-q", dir], { env: hermeticGitEnv() }).status).toBe(0);
+    expect(spawnSync(git, ["-C", dir, "-c", "user.name=t", "-c", "user.email=t@e", "commit", "-q", "--allow-empty", "-m", "init"], { env: hermeticGitEnv() }).status).toBe(0);
     await fs.mkdir(path.join(dir, ".git", "info"), { recursive: true }); // the git template may have no info/ (workspaces-o9o.70)
     await fs.appendFile(path.join(dir, ".git", "info", "exclude"), ".rig-worktrees/\n");
     return fs.realpath(dir);
   }
   /** The tree's admin dir, from git itself. */
   const adminDir = (gitDir: string, tree: string) =>
-    spawnSync(path.join(gitDir, "git"), ["-C", tree, "rev-parse", "--absolute-git-dir"]).stdout.toString().replace(/\n$/, "");
+    spawnSync(path.join(gitDir, "git"), ["-C", tree, "rev-parse", "--absolute-git-dir"], { env: hermeticGitEnv() }).stdout.toString().replace(/\n$/, "");
   /** Every openrig-owner file under the repo's .git, wherever it landed. */
   async function markersUnder(repo: string): Promise<string[]> {
     const found: string[] = [];
@@ -1325,7 +1326,7 @@ describe("worktree add records the seat that made the tree (workspaces-o2ic U1)"
       expect(t, gitDir).toBeGreaterThanOrEqual(Math.floor(before / 1000) * 1000);
       expect(t, gitDir).toBeLessThanOrEqual(after);
       expect(lines[3], gitDir).toBe("");
-      const status = spawnSync(path.join(gitDir, "git"), ["-C", tree, "status", "--porcelain", "--ignored"]).stdout.toString();
+      const status = spawnSync(path.join(gitDir, "git"), ["-C", tree, "status", "--porcelain", "--ignored"], { env: hermeticGitEnv() }).stdout.toString();
       expect(status, `${gitDir}: the marker is not in the tree`).toBe("");
     }
   });
@@ -1494,7 +1495,7 @@ describe("worktree add records the seat that made the tree (workspaces-o2ic U1)"
       const tree = path.join(repo, ".rig-worktrees", "busy");
       await fs.mkdir(tree, { recursive: true });
       await fs.writeFile(path.join(tree, "keep"), "x"); // git refuses a path that exists and is not empty
-      const direct = spawnSync(path.join(gitDir, "git"), [...NOHOOKS, "worktree", "add", "--detach", tree], { cwd: repo });
+      const direct = spawnSync(path.join(gitDir, "git"), [...NOHOOKS, "worktree", "add", "--detach", tree], { cwd: repo, env: hermeticGitEnv() });
       expect(direct.status, gitDir).not.toBe(0);
       const r = runGit([...NOHOOKS, "worktree", "add", "--detach", tree], [shim, gitDir, "/usr/bin", "/bin"], repo, SEAT);
       expect(r.status, gitDir).toBe(direct.status);
@@ -1619,17 +1620,17 @@ describe("worktree add from a linked worktree: <repo> is the main working tree (
     const git = path.join(gitDir, "git");
     const main = path.join(tmp, `g6bt-${String(k)}`);
     await fs.mkdir(main, { recursive: true });
-    expect(spawnSync(git, ["init", "-q", main]).status).toBe(0);
-    expect(spawnSync(git, ["-C", main, "-c", "user.name=t", "-c", "user.email=t@e", "commit", "-q", "--allow-empty", "-m", "init"]).status).toBe(0);
+    expect(spawnSync(git, ["init", "-q", main], { env: hermeticGitEnv() }).status).toBe(0);
+    expect(spawnSync(git, ["-C", main, "-c", "user.name=t", "-c", "user.email=t@e", "commit", "-q", "--allow-empty", "-m", "init"], { env: hermeticGitEnv() }).status).toBe(0);
     await fs.mkdir(path.join(main, ".git", "info"), { recursive: true });
     await fs.appendFile(path.join(main, ".git", "info", "exclude"), ".rig-worktrees/\n");
     const realMain = await fs.realpath(main);
     const linked = path.join(realMain, ".rig-worktrees", "ui-baseline");
     // Made with real git directly, not through the shim: the rows test calls FROM it.
-    expect(spawnSync(git, [...NOHOOKS, "-C", realMain, "worktree", "add", "-q", "--detach", linked]).status).toBe(0);
+    expect(spawnSync(git, [...NOHOOKS, "-C", realMain, "worktree", "add", "-q", "--detach", linked], { env: hermeticGitEnv() }).status).toBe(0);
     // The main tree first, then the linked ones sorted: git versions list linked trees in different orders.
     const trees = () => {
-      const all = spawnSync(git, ["-C", realMain, "worktree", "list", "--porcelain"]).stdout.toString().match(/^worktree .*$/gm)?.map((l) => l.slice(9)) ?? [];
+      const all = spawnSync(git, ["-C", realMain, "worktree", "list", "--porcelain"], { env: hermeticGitEnv() }).stdout.toString().match(/^worktree .*$/gm)?.map((l) => l.slice(9)) ?? [];
       return [...all.slice(0, 1), ...all.slice(1).sort()];
     };
     return { git, main: realMain, linked, trees };
@@ -1777,12 +1778,12 @@ describe("worktree add from a linked worktree: <repo> is the main working tree (
       const git = path.join(gitDir, "git");
       const src = path.join(tmp, `g6bt-src-${String(k)}`);
       await fs.mkdir(src);
-      expect(spawnSync(git, ["init", "-q", src]).status).toBe(0);
-      expect(spawnSync(git, ["-C", src, "-c", "user.name=t", "-c", "user.email=t@e", "commit", "-q", "--allow-empty", "-m", "init"]).status).toBe(0);
+      expect(spawnSync(git, ["init", "-q", src], { env: hermeticGitEnv() }).status).toBe(0);
+      expect(spawnSync(git, ["-C", src, "-c", "user.name=t", "-c", "user.email=t@e", "commit", "-q", "--allow-empty", "-m", "init"], { env: hermeticGitEnv() }).status).toBe(0);
       const bare = path.join(tmp, `g6bt-bare-${String(k)}.git`);
-      expect(spawnSync(git, ["clone", "-q", "--bare", src, bare]).status).toBe(0);
+      expect(spawnSync(git, ["clone", "-q", "--bare", src, bare], { env: hermeticGitEnv() }).status).toBe(0);
       const wt = path.join(await fs.realpath(tmp), `g6bt-bare-wt-${String(k)}`);
-      expect(spawnSync(git, [...NOHOOKS, "-C", bare, "worktree", "add", "-q", "--detach", wt]).status).toBe(0);
+      expect(spawnSync(git, [...NOHOOKS, "-C", bare, "worktree", "add", "-q", "--detach", wt], { env: hermeticGitEnv() }).status).toBe(0);
       for (const target of [path.join(wt, ".rig-worktrees", "x"), path.join(tmp, `g6bt-bare-out-${String(k)}`)]) {
         const r = runGit([...NOHOOKS, "worktree", "add", "--detach", target], [shim, gitDir, "/usr/bin", "/bin"], wt);
         expect(r.status, `${gitDir} ${target}: ${r.stderr}`).toBe(128);

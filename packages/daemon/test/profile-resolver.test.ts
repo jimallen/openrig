@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { readResultOf } from "../src/adapters/node-file-io.js";
 import { execFileSync } from "node:child_process";
+import { hermeticGitEnv } from "./helpers/hermetic-git-env.js";
 import * as nodeFs from "node:fs";
 import * as nodeOs from "node:os";
 import * as nodePath from "node:path";
@@ -798,17 +799,17 @@ describe("managed catalog selection composition", () => {
       const project = join(root, "project");
       mkdirSync(catalog, { recursive: true });
       mkdirSync(project, { recursive: true });
-      execFileSync("git", ["-C", root, "init", "-q"]);
-      execFileSync("git", ["-C", root, "config", "user.email", "test@openrig.invalid"]);
-      execFileSync("git", ["-C", root, "config", "user.name", "OpenRig Test"]);
+      execFileSync("git", ["-C", root, "init", "-q"], { env: hermeticGitEnv() });
+      execFileSync("git", ["-C", root, "config", "user.email", "test@openrig.invalid"], { env: hermeticGitEnv() });
+      execFileSync("git", ["-C", root, "config", "user.name", "OpenRig Test"], { env: hermeticGitEnv() });
       writeFileSync(join(catalog, "catalog.yaml"), "schema: openrig.skill-catalog/v1\nsystem: [system-skill]\n");
       for (const id of ["system-skill", "topology-skill", "project-skill"]) {
         mkdirSync(join(catalog, id));
         writeFileSync(join(catalog, id, "SKILL.md"), `---\nname: ${id}\ndescription: Use when testing ${id}.\n---\n\n# ${id}\n`);
       }
       writeFileSync(join(project, "project.yaml"), "install:\n  skills: [project-skill]\n");
-      execFileSync("git", ["-C", root, "add", "."]);
-      execFileSync("git", ["-C", root, "commit", "-qm", "fixture"]);
+      execFileSync("git", ["-C", root, "add", "."], { env: hermeticGitEnv() });
+      execFileSync("git", ["-C", root, "commit", "-qm", "fixture"], { env: hermeticGitEnv() });
 
       const spec = makeSpec({
         resources: { skills: [], guidance: [], subagents: [], plugins: [], runtimeResources: [] },
@@ -846,11 +847,11 @@ describe("managed catalog selection composition", () => {
     try {
       const catalog = join(root, "skills");
       mkdirSync(join(catalog, "system-skill"), { recursive: true });
-      execFileSync("git", ["-C", root, "init", "-q"]);
+      execFileSync("git", ["-C", root, "init", "-q"], { env: hermeticGitEnv() });
       writeFileSync(join(catalog, "catalog.yaml"), "schema: openrig.skill-catalog/v1\nsystem: [system-skill]\n");
       writeFileSync(join(catalog, "system-skill", "SKILL.md"), "---\nname: system-skill\ndescription: Use when testing.\n---\n\n# s\n");
-      execFileSync("git", ["-C", root, "add", "."]);
-      execFileSync("git", ["-C", root, "-c", "user.name=T", "-c", "user.email=t@openrig.invalid", "commit", "-qm", "fixture"]);
+      execFileSync("git", ["-C", root, "add", "."], { env: hermeticGitEnv() });
+      execFileSync("git", ["-C", root, "-c", "user.name=T", "-c", "user.email=t@openrig.invalid", "commit", "-qm", "fixture"], { env: hermeticGitEnv() });
       const spec = makeSpec({
         resources: { skills: [], guidance: [], subagents: [], plugins: [], runtimeResources: [] },
         profiles: { default: { uses: { skills: [], guidance: [], subagents: [], plugins: [], runtimeResources: [] } } },
@@ -878,7 +879,7 @@ describe("managed catalog selection composition", () => {
       const staged = join(root, "staged-skills");
       mkdirSync(join(staged, "s1"), { recursive: true });
       writeFileSync(join(staged, "s1", "SKILL.md"), "---\nname: s1\ndescription: Use when testing.\n---\n\n# s1\n");
-      execFileSync("git", ["-C", root, "init", "-q"]);
+      execFileSync("git", ["-C", root, "init", "-q"], { env: hermeticGitEnv() });
       let raced = false;
       const realpath = (p: string): string => {
         if (p === catalog && !raced) {
@@ -907,11 +908,11 @@ describe("managed catalog selection composition", () => {
     try {
       const catalog = join(root, "skills");
       mkdirSync(join(catalog, "system-skill"), { recursive: true });
-      execFileSync("git", ["-C", root, "init", "-q"]);
+      execFileSync("git", ["-C", root, "init", "-q"], { env: hermeticGitEnv() });
       writeFileSync(join(catalog, "catalog.yaml"), "schema: openrig.skill-catalog/v1\nsystem: [system-skill]\n");
       writeFileSync(join(catalog, "system-skill", "SKILL.md"), "---\nname: system-skill\ndescription: Use when testing.\n---\n\n# s\n");
-      execFileSync("git", ["-C", root, "add", "."]);
-      execFileSync("git", ["-C", root, "-c", "user.name=T", "-c", "user.email=t@openrig.invalid", "commit", "-qm", "fixture"]);
+      execFileSync("git", ["-C", root, "add", "."], { env: hermeticGitEnv() });
+      execFileSync("git", ["-C", root, "-c", "user.name=T", "-c", "user.email=t@openrig.invalid", "commit", "-qm", "fixture"], { env: hermeticGitEnv() });
       // The real filesystem, shown as protected (yours, no group or other write) except the git directory, writable by its group.
       const me = process.getuid?.() ?? 0;
       const gitDir = join(root, ".git");
@@ -947,7 +948,7 @@ describe("managed catalog selection composition", () => {
     try {
       const catalog = join(root, "skills");
       mkdirSync(join(catalog, "injected-skill"), { recursive: true });
-      execFileSync("git", ["-C", root, "init", "-q"]);
+      execFileSync("git", ["-C", root, "init", "-q"], { env: hermeticGitEnv() });
       writeFileSync(join(catalog, "catalog.yaml"), "schema: openrig.skill-catalog/v1\nsystem: []\n");
       writeFileSync(join(catalog, "injected-skill", "SKILL.md"), "---\nname: injected-skill\ndescription: Use when testing.\n---\n\n# s\n");
       const me = process.getuid?.() ?? 0;
@@ -1024,14 +1025,14 @@ describe("managed catalog selection composition", () => {
       const local = join(root, "local-skill");
       mkdirSync(join(catalog, "shared"), { recursive: true });
       mkdirSync(local, { recursive: true });
-      execFileSync("git", ["-C", root, "init", "-q"]);
-      execFileSync("git", ["-C", root, "config", "user.email", "test@openrig.invalid"]);
-      execFileSync("git", ["-C", root, "config", "user.name", "OpenRig Test"]);
+      execFileSync("git", ["-C", root, "init", "-q"], { env: hermeticGitEnv() });
+      execFileSync("git", ["-C", root, "config", "user.email", "test@openrig.invalid"], { env: hermeticGitEnv() });
+      execFileSync("git", ["-C", root, "config", "user.name", "OpenRig Test"], { env: hermeticGitEnv() });
       writeFileSync(join(catalog, "catalog.yaml"), "schema: openrig.skill-catalog/v1\nsystem: []\n");
       writeFileSync(join(catalog, "shared", "SKILL.md"), "---\nname: shared\ndescription: Use when catalog content is needed.\n---\n\n# catalog\n");
       writeFileSync(join(local, "SKILL.md"), "---\nname: shared\ndescription: Use when local content is needed.\n---\n\n# local\n");
-      execFileSync("git", ["-C", root, "add", "."]);
-      execFileSync("git", ["-C", root, "commit", "-qm", "fixture"]);
+      execFileSync("git", ["-C", root, "add", "."], { env: hermeticGitEnv() });
+      execFileSync("git", ["-C", root, "commit", "-qm", "fixture"], { env: hermeticGitEnv() });
 
       const spec = makeSpec({
         resources: { skills: [{ id: "shared", path: local }], guidance: [], subagents: [], plugins: [], runtimeResources: [] },
@@ -1073,9 +1074,9 @@ describe("selected bundle identity boundaries", () => {
       writeFileSync(join(catalog, "catalog.yaml"), `schema: openrig.skill-catalog/v1\nsystem: [${catalogId}]\n`);
       writeFileSync(join(catalog, catalogId, "SKILL.md"), text(catalogId, "Catalog"));
       writeFileSync(join(local, "SKILL.md"), kind === "malformed" ? "Invalid skill" : text(kind === "wrong-name" ? "other" : "shared", kind === "same-bytes" ? "Catalog" : "Bundle"));
-      execFileSync("git", ["init", "-q", catalog]);
-      execFileSync("git", ["-C", catalog, "add", "."]);
-      execFileSync("git", ["-C", catalog, "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "catalog"]);
+      execFileSync("git", ["init", "-q", catalog], { env: hermeticGitEnv() });
+      execFileSync("git", ["-C", catalog, "add", "."], { env: hermeticGitEnv() });
+      execFileSync("git", ["-C", catalog, "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "catalog"], { env: hermeticGitEnv() });
       const resources = { skills: [{ id: "shared", path: local }], guidance: [], subagents: [], plugins: [], runtimeResources: [] };
       const imported = ["imported", "qualified", "qualified-sibling", "ambiguous"].includes(kind);
       const spec = makeSpec({ resources: imported || ["ambient", "bundle-discovered"].includes(kind) ? { ...resources, skills: [] } : resources,

@@ -16,6 +16,7 @@ import { setContextValue } from "./helpers/context.js";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { execFileSync } from "node:child_process";
+import { hermeticGitEnv } from "./helpers/hermetic-git-env.js";
 import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
@@ -112,7 +113,7 @@ async function readJson(res: Response): Promise<ReviewBody> {
 const NOW = "2026-07-04T12:00:00.000Z";
 
 function git(cwd: string, args: string[]): string {
-  return execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
+  return execFileSync("git", args, { cwd, encoding: "utf8", env: hermeticGitEnv() }).trim();
 }
 
 function makeLineageRepo(root: string): { repo: string; oldSha: string; newSha: string } {

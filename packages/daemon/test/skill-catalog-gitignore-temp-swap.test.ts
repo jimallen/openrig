@@ -2,6 +2,7 @@
 // in between (a symbolic link to an outside file) had the outside file's mode changed, and the rename then left the .gitignore a link
 // while apply reported ok. Real git fixtures and real files; only the swap itself is simulated, at the moment the temp file is created.
 import { execFileSync } from "node:child_process";
+import { hermeticGitEnv } from "./helpers/hermetic-git-env.js";
 import * as nodePath from "node:path";
 import * as os from "node:os";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -43,7 +44,7 @@ afterEach(() => {
 });
 
 function git(cwd: string, ...args: string[]): string {
-  return execFileSync("git", ["-C", cwd, ...args], { encoding: "utf8" }).trim();
+  return execFileSync("git", ["-C", cwd, ...args], { encoding: "utf8", env: hermeticGitEnv() }).trim();
 }
 
 function writeSkill(catalog: string, id: string): void {

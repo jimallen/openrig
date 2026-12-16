@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import { execFileSync } from "node:child_process";
+import { hermeticGitEnv } from "./helpers/hermetic-git-env.js";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
@@ -79,9 +80,9 @@ describe("bundle-local skills", () => {
     return dest;
   }
   function commitCatalog(catalog: string) {
-    execFileSync("git", ["init", "-q", catalog]);
-    execFileSync("git", ["-C", catalog, "add", "."]);
-    execFileSync("git", ["-C", catalog, "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "catalog"]);
+    execFileSync("git", ["init", "-q", catalog], { env: hermeticGitEnv() });
+    execFileSync("git", ["-C", catalog, "add", "."], { env: hermeticGitEnv() });
+    execFileSync("git", ["-C", catalog, "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "catalog"], { env: hermeticGitEnv() });
   }
   async function create() {
     const outputPath = path.join(root, "portable.rigbundle");
@@ -135,9 +136,9 @@ describe("bundle-local skills", () => {
     write("work/owned.txt", "User project stays intact\n");
     const catalog = path.join(root, "catalog");
     write("catalog/catalog.yaml", "schema: openrig.skill-catalog/v1\nsystem: []\n");
-    execFileSync("git", ["init", "-q", catalog]);
-    execFileSync("git", ["-C", catalog, "add", "."]);
-    execFileSync("git", ["-C", catalog, "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "catalog"]);
+    execFileSync("git", ["init", "-q", catalog], { env: hermeticGitEnv() });
+    execFileSync("git", ["-C", catalog, "add", "."], { env: hermeticGitEnv() });
+    execFileSync("git", ["-C", catalog, "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "catalog"], { env: hermeticGitEnv() });
     const catalogBefore = fs.readFileSync(path.join(catalog, "catalog.yaml"));
     const rig = RigSpecSchema.normalize(RigSpecCodec.parse(fs.readFileSync(path.join(installed, "rig.yaml"), "utf8")) as Record<string, unknown>);
     const resolved = resolveAgentRef("local:agents/worker", installed, fsOps);
@@ -174,7 +175,7 @@ describe("bundle-local skills", () => {
     }
     expect(fs.readFileSync(path.join(cwd, "owned.txt"), "utf8")).toBe("User project stays intact\n");
     expect(fs.readFileSync(path.join(catalog, "catalog.yaml"))).toEqual(catalogBefore);
-    expect(execFileSync("git", ["-C", catalog, "status", "--porcelain"], { encoding: "utf8" })).toBe("");
+    expect(execFileSync("git", ["-C", catalog, "status", "--porcelain"], { encoding: "utf8", env: hermeticGitEnv() })).toBe("");
   });
 
   it.each(["different-bytes", "different-mode", "same-bytes", "no-catalog"] as const)(
@@ -198,9 +199,10 @@ describe("bundle-local skills", () => {
         write("catalog/catalog.yaml", "schema: openrig.skill-catalog/v1\nsystem: [system-only]\n");
         write("catalog/system-only/SKILL.md", skill("system-only"));
         write("catalog/project-only/SKILL.md", skill("project-only"));
-        execFileSync("git", ["init", "-q", catalog]);
-        execFileSync("git", ["-C", catalog, "add", "."]);
-        execFileSync("git", ["-C", catalog, "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "catalog"]);
+        const gitEnv = hermeticGitEnv();
+        execFileSync("git", ["init", "-q", catalog], { env: gitEnv });
+        execFileSync("git", ["-C", catalog, "add", "."], { env: gitEnv });
+        execFileSync("git", ["-C", catalog, "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "catalog"], { env: gitEnv });
       }
       const catalogBefore = kind === "no-catalog" ? null : inspectSkillDirectory(NODE_CATALOG_TREE_READS, path.join(catalog, "portable"));
       const rig = RigSpecSchema.normalize(RigSpecCodec.parse(fs.readFileSync(path.join(installed, "rig.yaml"), "utf8")) as Record<string, unknown>);
@@ -253,7 +255,7 @@ describe("bundle-local skills", () => {
       }
       if (catalogBefore) {
         expect(inspectSkillDirectory(NODE_CATALOG_TREE_READS, path.join(catalog, "portable"))).toEqual(catalogBefore);
-        expect(execFileSync("git", ["-C", catalog, "status", "--porcelain"], { encoding: "utf8" })).toBe("");
+        expect(execFileSync("git", ["-C", catalog, "status", "--porcelain"], { encoding: "utf8", env: hermeticGitEnv() })).toBe("");
       } else expect(fs.existsSync(catalog)).toBe(false);
     },
   );

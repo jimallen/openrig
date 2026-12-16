@@ -15,6 +15,7 @@
  */
 
 import { execFileSync } from "node:child_process";
+import { hermeticGitEnv } from "./hermetic-git-env.js";
 import { chmodSync, copyFileSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -210,12 +211,13 @@ function provisionGuardedExecWorkspace(
     stagedWorkflowSpecs.set(relSpec, realpathSync(dst));
   }
 
-  execFileSync("git", ["init", "-q"], { cwd: repoDir, timeout: 5_000 });
-  execFileSync("git", ["config", "user.email", "scenario@openrig.local"], { cwd: repoDir, timeout: 5_000 });
-  execFileSync("git", ["config", "user.name", "OpenRig Scenario"], { cwd: repoDir, timeout: 5_000 });
+  const gitEnv = hermeticGitEnv();
+  execFileSync("git", ["init", "-q"], { cwd: repoDir, timeout: 5_000, env: gitEnv });
+  execFileSync("git", ["config", "user.email", "scenario@openrig.local"], { cwd: repoDir, timeout: 5_000, env: gitEnv });
+  execFileSync("git", ["config", "user.name", "OpenRig Scenario"], { cwd: repoDir, timeout: 5_000, env: gitEnv });
   if (cfg.specs.length > 0) {
-    execFileSync("git", ["add", "specs/workflows"], { cwd: repoDir, timeout: 5_000 });
-    execFileSync("git", ["commit", "-q", "-m", "scenario guarded_exec workflow specs"], { cwd: repoDir, timeout: 5_000 });
+    execFileSync("git", ["add", "specs/workflows"], { cwd: repoDir, timeout: 5_000, env: gitEnv });
+    execFileSync("git", ["commit", "-q", "-m", "scenario guarded_exec workflow specs"], { cwd: repoDir, timeout: 5_000, env: gitEnv });
   }
 
   const expandedAllowed = cfg.allowedCommands.map((prefix) => prefix.map(expandPlaceholders));

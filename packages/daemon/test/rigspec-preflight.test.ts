@@ -5,6 +5,7 @@ import nodePath from "node:path";
 import os from "node:os";
 import fs from "node:fs";
 import { execFileSync } from "node:child_process";
+import { hermeticGitEnv } from "./helpers/hermetic-git-env.js";
 import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
@@ -378,11 +379,12 @@ profiles:
         nodePath.join(catalog, "topology-skill", "SKILL.md"),
         "---\nname: topology-skill\ndescription: Use when testing selector-only preflight.\n---\n\n# Topology skill\n",
       );
-      execFileSync("git", ["-C", root, "init", "-q"]);
-      execFileSync("git", ["-C", root, "config", "user.email", "test@openrig.invalid"]);
-      execFileSync("git", ["-C", root, "config", "user.name", "OpenRig Test"]);
-      execFileSync("git", ["-C", root, "add", "."]);
-      execFileSync("git", ["-C", root, "commit", "-qm", "fixture"]);
+      const gitEnv = hermeticGitEnv();
+      execFileSync("git", ["-C", root, "init", "-q"], { env: gitEnv });
+      execFileSync("git", ["-C", root, "config", "user.email", "test@openrig.invalid"], { env: gitEnv });
+      execFileSync("git", ["-C", root, "config", "user.name", "OpenRig Test"], { env: gitEnv });
+      execFileSync("git", ["-C", root, "add", "."], { env: gitEnv });
+      execFileSync("git", ["-C", root, "commit", "-qm", "fixture"], { env: gitEnv });
 
       const rigSpecYaml = makeRigYaml({
         pods: [{

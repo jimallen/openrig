@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { hermeticGitEnv } from "./helpers/hermetic-git-env.js";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -381,7 +382,7 @@ async function seedPackFixture(home: string): Promise<void> {
   );
   await writeFile(join(packDir, "guide.md"), "Revision A\n");
   const git = (cwd: string, ...args: string[]) => {
-    execFileSync("git", ["-C", cwd, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+    execFileSync("git", ["-C", cwd, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], env: hermeticGitEnv() });
   };
   git(upstream, "init", "-b", "main");
   git(upstream, "add", ".");

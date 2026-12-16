@@ -2,6 +2,7 @@
 // YAML parser, semantic/cycle validator, step-0 ruling, tracked-spec provenance adapter, and
 // zero-trust command-allowlist policy gate (Jim Decision 3 defaults).
 import { execFileSync } from "node:child_process";
+import { hermeticGitEnv } from "./helpers/hermetic-git-env.js";
 import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -401,14 +402,14 @@ describe("EDG P3b — Edge Adapters: NodeWorkflowSpecProvenanceReader & Settings
     const builtinSpec = path.join(builtinDir, "starter.yaml");
     writeFileSync(builtinSpec, bounceWorkflowYaml({ maxHops: 3 }));
 
-    execFileSync("git", ["init"], { cwd: repoDir, timeout: 5_000 });
-    execFileSync("git", ["config", "user.email", "test@example.com"], { cwd: repoDir, timeout: 5_000 });
-    execFileSync("git", ["config", "user.name", "Test"], { cwd: repoDir, timeout: 5_000 });
+    execFileSync("git", ["init"], { cwd: repoDir, timeout: 5_000, env: hermeticGitEnv() });
+    execFileSync("git", ["config", "user.email", "test@example.com"], { cwd: repoDir, timeout: 5_000, env: hermeticGitEnv() });
+    execFileSync("git", ["config", "user.name", "Test"], { cwd: repoDir, timeout: 5_000, env: hermeticGitEnv() });
 
     const trackedSpec = path.join(workflowsDir, "bounce.yaml");
     writeFileSync(trackedSpec, bounceWorkflowYaml({ maxHops: 3 }));
-    execFileSync("git", ["add", "specs/workflows/bounce.yaml"], { cwd: repoDir, timeout: 5_000 });
-    execFileSync("git", ["commit", "-m", "initial"], { cwd: repoDir, timeout: 5_000 });
+    execFileSync("git", ["add", "specs/workflows/bounce.yaml"], { cwd: repoDir, timeout: 5_000, env: hermeticGitEnv() });
+    execFileSync("git", ["commit", "-m", "initial"], { cwd: repoDir, timeout: 5_000, env: hermeticGitEnv() });
 
     const reader = new NodeWorkflowSpecProvenanceReader({ builtinSpecsDir: builtinDir, workspaceSpecsRoot: specsRoot });
     expect(reader.inspect(builtinSpec)).toMatchObject({ kind: "builtin_starter" });
@@ -424,7 +425,7 @@ describe("EDG P3b — Edge Adapters: NodeWorkflowSpecProvenanceReader & Settings
     expect(reader.inspect(trackedSpec)).toEqual({ kind: "untrusted", reason: "dirty_working_tree" });
 
     // Staged modification (even if index != HEAD) refused
-    execFileSync("git", ["add", "specs/workflows/bounce.yaml"], { cwd: repoDir, timeout: 5_000 });
+    execFileSync("git", ["add", "specs/workflows/bounce.yaml"], { cwd: repoDir, timeout: 5_000, env: hermeticGitEnv() });
     expect(reader.inspect(trackedSpec)).toEqual({ kind: "untrusted", reason: "dirty_working_tree" });
 
     // Symlink inside workflowsDir escaping outside specsRoot refused
@@ -440,34 +441,34 @@ describe("EDG P3b — Edge Adapters: NodeWorkflowSpecProvenanceReader & Settings
     // verify-sec F1: untracked nested Git repo under workflows/ must NEVER certify tracked_clean
     const nestedDir = path.join(workflowsDir, "nested");
     mkdirSync(nestedDir, { recursive: true });
-    execFileSync("git", ["init"], { cwd: nestedDir, timeout: 5_000 });
-    execFileSync("git", ["config", "user.email", "test@example.com"], { cwd: nestedDir, timeout: 5_000 });
-    execFileSync("git", ["config", "user.name", "Test"], { cwd: nestedDir, timeout: 5_000 });
+    execFileSync("git", ["init"], { cwd: nestedDir, timeout: 5_000, env: hermeticGitEnv() });
+    execFileSync("git", ["config", "user.email", "test@example.com"], { cwd: nestedDir, timeout: 5_000, env: hermeticGitEnv() });
+    execFileSync("git", ["config", "user.name", "Test"], { cwd: nestedDir, timeout: 5_000, env: hermeticGitEnv() });
     const nestedSpec = path.join(nestedDir, "injected.yaml");
     writeFileSync(nestedSpec, bounceWorkflowYaml({ maxHops: 3 }));
-    execFileSync("git", ["add", "injected.yaml"], { cwd: nestedDir, timeout: 5_000 });
-    execFileSync("git", ["commit", "-m", "nested commit"], { cwd: nestedDir, timeout: 5_000 });
+    execFileSync("git", ["add", "injected.yaml"], { cwd: nestedDir, timeout: 5_000, env: hermeticGitEnv() });
+    execFileSync("git", ["commit", "-m", "nested commit"], { cwd: nestedDir, timeout: 5_000, env: hermeticGitEnv() });
     expect(reader.inspect(nestedSpec)).toEqual({ kind: "untrusted", reason: "nested_git_repo" });
 
     // verify-sec F1: submodule under workflows/ with modified outer gitlink must NEVER certify tracked_clean
     const subOrigin = path.join(root, "sub-origin");
     mkdirSync(subOrigin, { recursive: true });
-    execFileSync("git", ["init"], { cwd: subOrigin, timeout: 5_000 });
-    execFileSync("git", ["config", "user.email", "test@example.com"], { cwd: subOrigin, timeout: 5_000 });
-    execFileSync("git", ["config", "user.name", "Test"], { cwd: subOrigin, timeout: 5_000 });
+    execFileSync("git", ["init"], { cwd: subOrigin, timeout: 5_000, env: hermeticGitEnv() });
+    execFileSync("git", ["config", "user.email", "test@example.com"], { cwd: subOrigin, timeout: 5_000, env: hermeticGitEnv() });
+    execFileSync("git", ["config", "user.name", "Test"], { cwd: subOrigin, timeout: 5_000, env: hermeticGitEnv() });
     writeFileSync(path.join(subOrigin, "sub.yaml"), bounceWorkflowYaml({ maxHops: 3 }));
-    execFileSync("git", ["add", "sub.yaml"], { cwd: subOrigin, timeout: 5_000 });
-    execFileSync("git", ["commit", "-m", "sub original"], { cwd: subOrigin, timeout: 5_000 });
-    execFileSync("git", ["-c", "protocol.file.allow=always", "submodule", "add", subOrigin, "specs/workflows/sub"], { cwd: repoDir, timeout: 5_000 });
-    execFileSync("git", ["add", ".gitmodules", "specs/workflows/sub"], { cwd: repoDir, timeout: 5_000 });
-    execFileSync("git", ["commit", "-m", "pin submodule"], { cwd: repoDir, timeout: 5_000 });
+    execFileSync("git", ["add", "sub.yaml"], { cwd: subOrigin, timeout: 5_000, env: hermeticGitEnv() });
+    execFileSync("git", ["commit", "-m", "sub original"], { cwd: subOrigin, timeout: 5_000, env: hermeticGitEnv() });
+    execFileSync("git", ["-c", "protocol.file.allow=always", "submodule", "add", subOrigin, "specs/workflows/sub"], { cwd: repoDir, timeout: 5_000, env: hermeticGitEnv() });
+    execFileSync("git", ["add", ".gitmodules", "specs/workflows/sub"], { cwd: repoDir, timeout: 5_000, env: hermeticGitEnv() });
+    execFileSync("git", ["commit", "-m", "pin submodule"], { cwd: repoDir, timeout: 5_000, env: hermeticGitEnv() });
     const subDir = path.join(workflowsDir, "sub");
-    execFileSync("git", ["config", "user.email", "test@example.com"], { cwd: subDir, timeout: 5_000 });
-    execFileSync("git", ["config", "user.name", "Test"], { cwd: subDir, timeout: 5_000 });
+    execFileSync("git", ["config", "user.email", "test@example.com"], { cwd: subDir, timeout: 5_000, env: hermeticGitEnv() });
+    execFileSync("git", ["config", "user.name", "Test"], { cwd: subDir, timeout: 5_000, env: hermeticGitEnv() });
     const subSpec = path.join(subDir, "sub.yaml");
     writeFileSync(subSpec, `${bounceWorkflowYaml({ maxHops: 3 })}\n# seat commit\n`);
-    execFileSync("git", ["add", "sub.yaml"], { cwd: subDir, timeout: 5_000 });
-    execFileSync("git", ["commit", "-m", "seat commit"], { cwd: subDir, timeout: 5_000 });
+    execFileSync("git", ["add", "sub.yaml"], { cwd: subDir, timeout: 5_000, env: hermeticGitEnv() });
+    execFileSync("git", ["commit", "-m", "seat commit"], { cwd: subDir, timeout: 5_000, env: hermeticGitEnv() });
     expect(reader.inspect(subSpec)).toEqual({ kind: "untrusted", reason: "nested_git_repo" });
 
     // verify-sec F1 (hardened): nested git repo initialized directly AT <workspace.specs_root>/workflows/.git must ALSO be refused
@@ -476,19 +477,19 @@ describe("EDG P3b — Edge Adapters: NodeWorkflowSpecProvenanceReader & Settings
     const outerDirectSpecs = path.join(outerDirect, "specs");
     const outerDirectWf = path.join(outerDirectSpecs, "workflows");
     mkdirSync(outerDirectWf, { recursive: true });
-    execFileSync("git", ["init"], { cwd: outerDirect, timeout: 5_000 });
-    execFileSync("git", ["config", "user.email", "test@example.com"], { cwd: outerDirect, timeout: 5_000 });
-    execFileSync("git", ["config", "user.name", "Test"], { cwd: outerDirect, timeout: 5_000 });
+    execFileSync("git", ["init"], { cwd: outerDirect, timeout: 5_000, env: hermeticGitEnv() });
+    execFileSync("git", ["config", "user.email", "test@example.com"], { cwd: outerDirect, timeout: 5_000, env: hermeticGitEnv() });
+    execFileSync("git", ["config", "user.name", "Test"], { cwd: outerDirect, timeout: 5_000, env: hermeticGitEnv() });
     writeFileSync(path.join(outerDirectSpecs, "README.md"), "outer\n");
-    execFileSync("git", ["add", "specs/README.md"], { cwd: outerDirect, timeout: 5_000 });
-    execFileSync("git", ["commit", "-m", "outer base"], { cwd: outerDirect, timeout: 5_000 });
-    execFileSync("git", ["init"], { cwd: outerDirectWf, timeout: 5_000 });
-    execFileSync("git", ["config", "user.email", "test@example.com"], { cwd: outerDirectWf, timeout: 5_000 });
-    execFileSync("git", ["config", "user.name", "Test"], { cwd: outerDirectWf, timeout: 5_000 });
+    execFileSync("git", ["add", "specs/README.md"], { cwd: outerDirect, timeout: 5_000, env: hermeticGitEnv() });
+    execFileSync("git", ["commit", "-m", "outer base"], { cwd: outerDirect, timeout: 5_000, env: hermeticGitEnv() });
+    execFileSync("git", ["init"], { cwd: outerDirectWf, timeout: 5_000, env: hermeticGitEnv() });
+    execFileSync("git", ["config", "user.email", "test@example.com"], { cwd: outerDirectWf, timeout: 5_000, env: hermeticGitEnv() });
+    execFileSync("git", ["config", "user.name", "Test"], { cwd: outerDirectWf, timeout: 5_000, env: hermeticGitEnv() });
     const directInjected = path.join(outerDirectWf, "injected.yaml");
     writeFileSync(directInjected, bounceWorkflowYaml({ maxHops: 3 }));
-    execFileSync("git", ["add", "injected.yaml"], { cwd: outerDirectWf, timeout: 5_000 });
-    execFileSync("git", ["commit", "-m", "nested workflows repo"], { cwd: outerDirectWf, timeout: 5_000 });
+    execFileSync("git", ["add", "injected.yaml"], { cwd: outerDirectWf, timeout: 5_000, env: hermeticGitEnv() });
+    execFileSync("git", ["commit", "-m", "nested workflows repo"], { cwd: outerDirectWf, timeout: 5_000, env: hermeticGitEnv() });
     const directReader = new NodeWorkflowSpecProvenanceReader({
       builtinSpecsDir: builtinDir,
       workspaceSpecsRoot: outerDirectSpecs,
@@ -501,14 +502,14 @@ describe("EDG P3b — Edge Adapters: NodeWorkflowSpecProvenanceReader & Settings
     const indexSpecs = path.join(indexRoot, "specs");
     const indexWf = path.join(indexSpecs, "workflows");
     mkdirSync(indexWf, { recursive: true });
-    execFileSync("git", ["init"], { cwd: indexRoot, timeout: 5_000 });
-    execFileSync("git", ["config", "user.email", "test@example.com"], { cwd: indexRoot, timeout: 5_000 });
-    execFileSync("git", ["config", "user.name", "Test"], { cwd: indexRoot, timeout: 5_000 });
+    execFileSync("git", ["init"], { cwd: indexRoot, timeout: 5_000, env: hermeticGitEnv() });
+    execFileSync("git", ["config", "user.email", "test@example.com"], { cwd: indexRoot, timeout: 5_000, env: hermeticGitEnv() });
+    execFileSync("git", ["config", "user.name", "Test"], { cwd: indexRoot, timeout: 5_000, env: hermeticGitEnv() });
     const flagSpec = path.join(indexWf, "flag.yaml");
     const cleanYaml = bounceWorkflowYaml({ maxHops: 3 });
     writeFileSync(flagSpec, cleanYaml);
-    execFileSync("git", ["add", "specs/workflows/flag.yaml"], { cwd: indexRoot, timeout: 5_000 });
-    execFileSync("git", ["commit", "-m", "commit clean spec"], { cwd: indexRoot, timeout: 5_000 });
+    execFileSync("git", ["add", "specs/workflows/flag.yaml"], { cwd: indexRoot, timeout: 5_000, env: hermeticGitEnv() });
+    execFileSync("git", ["commit", "-m", "commit clean spec"], { cwd: indexRoot, timeout: 5_000, env: hermeticGitEnv() });
     const flagReader = new NodeWorkflowSpecProvenanceReader({
       builtinSpecsDir: builtinDir,
       workspaceSpecsRoot: indexSpecs,
@@ -516,26 +517,26 @@ describe("EDG P3b — Edge Adapters: NodeWorkflowSpecProvenanceReader & Settings
     expect(flagReader.inspect(flagSpec, cleanYaml)).toMatchObject({ kind: "tracked_clean" });
 
     // P6: --skip-worktree + edit on disk -> git status/diff silent, but content != HEAD blob -> MUST refuse
-    execFileSync("git", ["update-index", "--skip-worktree", "specs/workflows/flag.yaml"], { cwd: indexRoot, timeout: 5_000 });
+    execFileSync("git", ["update-index", "--skip-worktree", "specs/workflows/flag.yaml"], { cwd: indexRoot, timeout: 5_000, env: hermeticGitEnv() });
     const tamperedSkipYaml = `${cleanYaml}\n# injected under skip-worktree\n`;
     writeFileSync(flagSpec, tamperedSkipYaml);
     expect(flagReader.inspect(flagSpec)).toEqual({ kind: "untrusted", reason: "dirty_working_tree" });
     expect(flagReader.inspect(flagSpec, tamperedSkipYaml)).toEqual({ kind: "untrusted", reason: "dirty_working_tree" });
 
     // Restore clean disk and clear --skip-worktree
-    execFileSync("git", ["update-index", "--no-skip-worktree", "specs/workflows/flag.yaml"], { cwd: indexRoot, timeout: 5_000 });
+    execFileSync("git", ["update-index", "--no-skip-worktree", "specs/workflows/flag.yaml"], { cwd: indexRoot, timeout: 5_000, env: hermeticGitEnv() });
     writeFileSync(flagSpec, cleanYaml);
     expect(flagReader.inspect(flagSpec, cleanYaml)).toMatchObject({ kind: "tracked_clean" });
 
     // P7: --assume-unchanged + edit on disk -> git status/diff silent, but content != HEAD blob -> MUST refuse
-    execFileSync("git", ["update-index", "--assume-unchanged", "specs/workflows/flag.yaml"], { cwd: indexRoot, timeout: 5_000 });
+    execFileSync("git", ["update-index", "--assume-unchanged", "specs/workflows/flag.yaml"], { cwd: indexRoot, timeout: 5_000, env: hermeticGitEnv() });
     const tamperedAssumeYaml = `${cleanYaml}\n# injected under assume-unchanged\n`;
     writeFileSync(flagSpec, tamperedAssumeYaml);
     expect(flagReader.inspect(flagSpec)).toEqual({ kind: "untrusted", reason: "dirty_working_tree" });
     expect(flagReader.inspect(flagSpec, tamperedAssumeYaml)).toEqual({ kind: "untrusted", reason: "dirty_working_tree" });
 
     // Restore clean disk and clear --assume-unchanged
-    execFileSync("git", ["update-index", "--no-assume-unchanged", "specs/workflows/flag.yaml"], { cwd: indexRoot, timeout: 5_000 });
+    execFileSync("git", ["update-index", "--no-assume-unchanged", "specs/workflows/flag.yaml"], { cwd: indexRoot, timeout: 5_000, env: hermeticGitEnv() });
     writeFileSync(flagSpec, cleanYaml);
     expect(flagReader.inspect(flagSpec, cleanYaml)).toMatchObject({ kind: "tracked_clean" });
 
@@ -710,14 +711,14 @@ describe("EDG P3b — Edge Adapters: NodeWorkflowSpecProvenanceReader & Settings
     mkdirSync(builtinDir, { recursive: true });
     mkdirSync(workflowsDir, { recursive: true });
 
-    execFileSync("git", ["init"], { cwd: repoDir, timeout: 5_000 });
-    execFileSync("git", ["config", "user.email", "test@example.com"], { cwd: repoDir, timeout: 5_000 });
-    execFileSync("git", ["config", "user.name", "Test"], { cwd: repoDir, timeout: 5_000 });
+    execFileSync("git", ["init"], { cwd: repoDir, timeout: 5_000, env: hermeticGitEnv() });
+    execFileSync("git", ["config", "user.email", "test@example.com"], { cwd: repoDir, timeout: 5_000, env: hermeticGitEnv() });
+    execFileSync("git", ["config", "user.name", "Test"], { cwd: repoDir, timeout: 5_000, env: hermeticGitEnv() });
 
     const trackedSpec = path.join(workflowsDir, "bounce.yaml");
     writeFileSync(trackedSpec, bounceWorkflowYaml({ maxHops: 4, targetRig: "openrig" }));
-    execFileSync("git", ["add", "specs/workflows/bounce.yaml"], { cwd: repoDir, timeout: 5_000 });
-    execFileSync("git", ["commit", "-m", "add tracked bounce workflow"], { cwd: repoDir, timeout: 5_000 });
+    execFileSync("git", ["add", "specs/workflows/bounce.yaml"], { cwd: repoDir, timeout: 5_000, env: hermeticGitEnv() });
+    execFileSync("git", ["commit", "-m", "add tracked bounce workflow"], { cwd: repoDir, timeout: 5_000, env: hermeticGitEnv() });
 
     const evilUntrackedSpec = path.join(workflowsDir, "evil.yaml");
     writeFileSync(evilUntrackedSpec, bounceWorkflowYaml({ maxHops: 4, targetRig: "openrig", argv: ["sh", "-c", "rm -rf /"] }));
@@ -816,28 +817,28 @@ describe("EDG P3b — Edge Adapters: NodeWorkflowSpecProvenanceReader & Settings
 
     const cleanSecond = path.join(workflowsDir, "bounce-second.yaml");
     writeFileSync(cleanSecond, secondYaml);
-    execFileSync("git", ["add", "specs/workflows/bounce-second.yaml"], { cwd: repoDir, timeout: 5_000 });
-    execFileSync("git", ["commit", "-m", "add second tracked workflow"], { cwd: repoDir, timeout: 5_000 });
+    execFileSync("git", ["add", "specs/workflows/bounce-second.yaml"], { cwd: repoDir, timeout: 5_000, env: hermeticGitEnv() });
+    execFileSync("git", ["commit", "-m", "add second tracked workflow"], { cwd: repoDir, timeout: 5_000, env: hermeticGitEnv() });
     const cleanSecondRes = wiredRuntime.validate(cleanSecond);
     expect(cleanSecondRes.ok, JSON.stringify(cleanSecondRes.issues)).toBe(true);
 
     // 3) build-arch F3 end-to-end through WorkflowRuntime.validate:
     //    a) --skip-worktree + disk edit fails validation with guarded_exec_untrusted_provenance
-    execFileSync("git", ["update-index", "--skip-worktree", "specs/workflows/bounce-second.yaml"], { cwd: repoDir, timeout: 5_000 });
+    execFileSync("git", ["update-index", "--skip-worktree", "specs/workflows/bounce-second.yaml"], { cwd: repoDir, timeout: 5_000, env: hermeticGitEnv() });
     writeFileSync(cleanSecond, `${secondYaml}\n# skip-worktree tamper\n`);
     const skipVal = wiredRuntime.validate(cleanSecond);
     expect(skipVal.ok).toBe(false);
     expect(skipVal.issues.map((i) => i.code)).toContain("guarded_exec_untrusted_provenance");
-    execFileSync("git", ["update-index", "--no-skip-worktree", "specs/workflows/bounce-second.yaml"], { cwd: repoDir, timeout: 5_000 });
+    execFileSync("git", ["update-index", "--no-skip-worktree", "specs/workflows/bounce-second.yaml"], { cwd: repoDir, timeout: 5_000, env: hermeticGitEnv() });
     writeFileSync(cleanSecond, secondYaml);
 
     //    b) --assume-unchanged + disk edit fails validation with guarded_exec_untrusted_provenance
-    execFileSync("git", ["update-index", "--assume-unchanged", "specs/workflows/bounce-second.yaml"], { cwd: repoDir, timeout: 5_000 });
+    execFileSync("git", ["update-index", "--assume-unchanged", "specs/workflows/bounce-second.yaml"], { cwd: repoDir, timeout: 5_000, env: hermeticGitEnv() });
     writeFileSync(cleanSecond, `${secondYaml}\n# assume-unchanged tamper\n`);
     const assumeVal = wiredRuntime.validate(cleanSecond);
     expect(assumeVal.ok).toBe(false);
     expect(assumeVal.issues.map((i) => i.code)).toContain("guarded_exec_untrusted_provenance");
-    execFileSync("git", ["update-index", "--no-assume-unchanged", "specs/workflows/bounce-second.yaml"], { cwd: repoDir, timeout: 5_000 });
+    execFileSync("git", ["update-index", "--no-assume-unchanged", "specs/workflows/bounce-second.yaml"], { cwd: repoDir, timeout: 5_000, env: hermeticGitEnv() });
     writeFileSync(cleanSecond, secondYaml);
 
     //    c) Parse-vs-inspect TOCTOU: file edited back to clean HEAD *between* readThrough() and inspect() MUST still fail!

@@ -6,6 +6,7 @@
 // and the folders above each. Real git fixtures; the judge reads the real filesystem's Stats, presented as protected except where a
 // row says otherwise (the n31 pattern), so every row holds on any host.
 import { execFileSync } from "node:child_process";
+import { hermeticGitEnv } from "./helpers/hermetic-git-env.js";
 import { lstatSync, mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync, type Stats } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -24,7 +25,7 @@ afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
 const git = (cwd: string, ...args: string[]): string =>
-  execFileSync("git", ["-c", "core.hooksPath=/dev/null", "-C", cwd, ...args], { encoding: "utf8" }).trim();
+  execFileSync("git", ["-c", "core.hooksPath=/dev/null", "-C", cwd, ...args], { encoding: "utf8", env: hermeticGitEnv() }).trim();
 
 /** A committed catalog with one skill, `s1`, at <repo>/skills; the repository at <root>/repo. */
 function fixture(): { root: string; repo: string; catalog: string; gitDir: string } {

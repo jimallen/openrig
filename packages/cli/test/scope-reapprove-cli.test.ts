@@ -9,6 +9,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
+import { hermeticGitEnv } from "./helpers/hermetic-git-env.js";
 import { Command } from "commander";
 
 import { scopeCommand } from "../src/commands/scope.js";
@@ -25,7 +26,7 @@ function writeFile(p: string, content: string): void {
 function seedSubstrate(): { root: string; missionsRoot: string } {
   const root = mktemp();
   const missionsRoot = path.join(root, "internal-docs", "missions");
-  execFileSync("git", ["-C", root, "init", "-q"], { stdio: "ignore" });
+  execFileSync("git", ["-C", root, "init", "-q"], { stdio: "ignore", env: hermeticGitEnv() });
   fs.mkdirSync(missionsRoot, { recursive: true });
   writeFile(
     path.join(missionsRoot, "release-x", "README.md"),

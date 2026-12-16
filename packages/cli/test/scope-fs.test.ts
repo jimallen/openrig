@@ -6,6 +6,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
+import { hermeticGitEnv } from "./helpers/hermetic-git-env.js";
 
 import {
   configuredMissionsRoot,
@@ -540,10 +541,11 @@ describe("ensureMissionId", () => {
 // ---------------------------------------------------------------------
 
 function initRepo(root: string): void {
-  execFileSync("git", ["-C", root, "init", "-q"], { stdio: "ignore" });
-  execFileSync("git", ["-C", root, "config", "user.email", "test@example.com"], { stdio: "ignore" });
-  execFileSync("git", ["-C", root, "config", "user.name", "Tester"], { stdio: "ignore" });
-  execFileSync("git", ["-C", root, "commit", "--allow-empty", "-m", "init", "-q"], { stdio: "ignore" });
+  const env = hermeticGitEnv();
+  execFileSync("git", ["-C", root, "init", "-q"], { stdio: "ignore", env });
+  execFileSync("git", ["-C", root, "config", "user.email", "test@example.com"], { stdio: "ignore", env });
+  execFileSync("git", ["-C", root, "config", "user.name", "Tester"], { stdio: "ignore", env });
+  execFileSync("git", ["-C", root, "commit", "--allow-empty", "-m", "init", "-q"], { stdio: "ignore", env });
 }
 
 describe("moveSlice — literal directory names in the dirty-tree guard", () => {
@@ -577,8 +579,8 @@ describe("moveSlice — literal directory names in the dirty-tree guard", () => 
     const unrelated = path.join(root, "unrelated.txt");
     writeFile(readme, "---\nstatus: active\n---\n# Owned slice\n");
     writeFile(unrelated, "Owned unrelated baseline\n");
-    execFileSync("git", ["-C", root, "add", "."], { stdio: "ignore" });
-    execFileSync("git", ["-C", root, "commit", "-m", "seed", "-q"], { stdio: "ignore" });
+    execFileSync("git", ["-C", root, "add", "."], { stdio: "ignore", env: hermeticGitEnv() });
+    execFileSync("git", ["-C", root, "commit", "-m", "seed", "-q"], { stdio: "ignore", env: hermeticGitEnv() });
     fs.appendFileSync(dirty === "inside" ? readme : unrelated, "Owned uncommitted edit\n");
     const before = fs.readFileSync(readme);
     const unrelatedBefore = fs.readFileSync(unrelated);
@@ -616,8 +618,8 @@ describe("moveSlice — git mv preserves history (HG-5) + refuses dirty tree (HG
       path.join(missionsRoot, "release-0.3.2", "README.md"),
       "---\nid: OPR.0.3.2\n---\n# release\n",
     );
-    execFileSync("git", ["-C", root, "add", "."], { stdio: "ignore" });
-    execFileSync("git", ["-C", root, "commit", "-m", "seed", "-q"], { stdio: "ignore" });
+    execFileSync("git", ["-C", root, "add", "."], { stdio: "ignore", env: hermeticGitEnv() });
+    execFileSync("git", ["-C", root, "commit", "-m", "seed", "-q"], { stdio: "ignore", env: hermeticGitEnv() });
   });
   afterEach(() => { fs.rmSync(root, { recursive: true, force: true }); });
 
@@ -626,10 +628,10 @@ describe("moveSlice — git mv preserves history (HG-5) + refuses dirty tree (HG
     const dest = path.join(missionsRoot, "release-0.3.2", "slices", "01-foo");
     const result = moveSlice(src, dest);
     expect(result.usedGit).toBe(true);
-    execFileSync("git", ["-C", root, "commit", "-m", "ship", "-q"], { stdio: "ignore" });
+    execFileSync("git", ["-C", root, "commit", "-m", "ship", "-q"], { stdio: "ignore", env: hermeticGitEnv() });
     const log = execFileSync("git", [
       "-C", root, "log", "--follow", "--pretty=format:%s", "--", path.relative(root, path.join(dest, "README.md")),
-    ], { encoding: "utf8" });
+    ], { encoding: "utf8", env: hermeticGitEnv() });
     expect(log).toMatch(/seed/);
     expect(log).toMatch(/ship/);
   });
@@ -673,11 +675,11 @@ describe("moveSlice — git mv preserves history (HG-5) + refuses dirty tree (HG
     expect(result.usedGit).toBe(true);
     expect(result.repoRoot).toBe(fs.realpathSync(root)); // git returned the realpath
     // git mv staged a rename; history follows.
-    execFileSync("git", ["-C", root, "commit", "-m", "ship-via-symlink", "-q"], { stdio: "ignore" });
+    execFileSync("git", ["-C", root, "commit", "-m", "ship-via-symlink", "-q"], { stdio: "ignore", env: hermeticGitEnv() });
     const log = execFileSync("git", [
       "-C", root, "log", "--follow", "--pretty=format:%s", "--",
       "missions/release-0.3.2/slices/01-foo/README.md",
-    ], { encoding: "utf8" });
+    ], { encoding: "utf8", env: hermeticGitEnv() });
     expect(log).toMatch(/seed/);
     expect(log).toMatch(/ship-via-symlink/);
     fs.rmSync(linkParent, { recursive: true, force: true });

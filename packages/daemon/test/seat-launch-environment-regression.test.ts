@@ -4,6 +4,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readlinkSync, read
 import path from "node:path";
 import { tmpdir } from "node:os";
 import { execFile } from "node:child_process";
+import { hermeticGitEnv } from "./helpers/hermetic-git-env.js";
 import { promisify } from "node:util";
 import { SeatLaunchEnvironment, publicSeatEnvironment, seatGitHookOverride } from "../src/domain/seat-launch-environment.js";
 import { nodeSeatLaunchEnvironmentFiles } from "../src/adapters/node-seat-launch-environment-files.js";
@@ -353,7 +354,7 @@ it("J: only the bounded read carries a timeout to exec; a pane read without one 
 it("workspaces-f286: a script's git checkout under the seat launch environment runs no git hook (positive control: the same script outside it does)", async () => {
   const f = fixture();
   const git = "/usr/bin/git";
-  const plain = { HOME: f.root, PATH: "/usr/bin:/bin" };
+  const plain = hermeticGitEnv({ HOME: f.root, PATH: "/usr/bin:/bin" });
   const repo = path.join(f.root, "repo");
   await exec(git, ["init", "-q", repo], { env: plain });
   await exec(git, ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.test", "commit", "-q", "--allow-empty", "-m", "init"], { env: plain });
@@ -372,7 +373,7 @@ it("workspaces-f286: a script's git checkout under the seat launch environment r
 
 /** workspaces-f286 pins: a throwaway repo whose post-checkout hook appends to a marker, made under the fixture's own HOME. */
 async function hookRepo(f: ReturnType<typeof fixture>) {
-  const git = "/usr/bin/git", plain = { HOME: f.root, PATH: "/usr/bin:/bin" }, repo = path.join(f.root, "repo"), marker = path.join(f.root, "hook-ran");
+  const git = "/usr/bin/git", plain = hermeticGitEnv({ HOME: f.root, PATH: "/usr/bin:/bin" }), repo = path.join(f.root, "repo"), marker = path.join(f.root, "hook-ran");
   await exec(git, ["init", "-q", repo], { env: plain });
   await exec(git, ["-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.test", "commit", "-q", "--allow-empty", "-m", "init"], { env: plain });
   writeFileSync(path.join(repo, ".git", "hooks", "post-checkout"), `#!/bin/sh\nprintf ran >> ${shellQuote(marker)}\n`, { mode: 0o700 });

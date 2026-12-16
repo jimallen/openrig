@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { hermeticGitEnv } from "./helpers/hermetic-git-env.js";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -12,7 +13,7 @@ import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-re
  */
 let root: string;
 let repo: string;
-const sh = (dir: string, ...args: string[]) => execFileSync("git", ["-C", dir, "-c", "user.email=t@t", "-c", "user.name=t", ...args], { encoding: "utf8" }).trim();
+const sh = (dir: string, ...args: string[]) => execFileSync("git", ["-C", dir, "-c", "user.email=t@t", "-c", "user.name=t", ...args], { encoding: "utf8", env: hermeticGitEnv() }).trim();
 
 beforeEach(() => {
   root = fs.mkdtempSync(path.join(os.tmpdir(), "nwr-"));

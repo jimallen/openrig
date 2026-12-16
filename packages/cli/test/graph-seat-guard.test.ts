@@ -5,6 +5,7 @@
 // name unique to this run, each stopped by its own pid afterwards. A pkill pattern is written as `x[y]z` so it can never match
 // the command line that carries it.
 import { spawn, type ChildProcess } from "node:child_process";
+import { hermeticGitEnv } from "./helpers/hermetic-git-env.js";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -106,7 +107,7 @@ describe("workspaces-q0ygw.6: rig graph refuses exec nodes the seat guard would 
     const repo = join(w.dir, "repo");
     const marker = join(w.dir, "hook-ran");
     const git = (args: string[]): Promise<number | null> => new Promise((resolve) => {
-      const child = spawn("/usr/bin/git", ["-c", "core.hooksPath=/dev/null", ...args], { stdio: "ignore", env: { PATH: "/usr/bin:/bin", HOME: w.dir } });
+      const child = spawn("/usr/bin/git", ["-c", "core.hooksPath=/dev/null", ...args], { stdio: "ignore", env: hermeticGitEnv({ PATH: "/usr/bin:/bin", HOME: w.dir }) });
       child.once("exit", resolve);
     });
     expect(await git(["init", "-q", repo])).toBe(0);

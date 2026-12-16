@@ -2,6 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
+import { hermeticGitEnv } from "./helpers/hermetic-git-env.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CodexRuntimeAdapter } from "../src/adapters/codex-runtime-adapter.js";
 import { ClaudeCodeAdapter } from "../src/adapters/claude-code-adapter.js";
@@ -30,7 +31,7 @@ const fsOps = {
   mkdirp: (p: string) => { fs.mkdirSync(p, { recursive: true }); },
   listFiles: walk, statMode: (p: string) => fs.statSync(p).mode, chmod: fs.chmodSync, copyFile: fs.copyFileSync,
 };
-const git = (cwd: string, ...args: string[]) => execFileSync("git", ["-C", cwd, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+const git = (cwd: string, ...args: string[]) => execFileSync("git", ["-C", cwd, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], env: hermeticGitEnv() });
 
 function requiredPath(value: string | undefined): string {
   if (value === undefined) throw new Error("test requires PATH to locate Git");
@@ -378,7 +379,7 @@ catch(e) { process.stderr.write(e.stderr||''); process.exit(e.status||1); }
     write(".gitignore", "/node_modules/\n", target);
     const dependencies = path.join(target, "node_modules"); fs.mkdirSync(dependencies);
     for (let i = 0; i < 10000; i++) fs.writeFileSync(path.join(dependencies, `${String(i)}-${"x".repeat(210)}`), "");
-    const unbounded = execFileSync("git", ["-C", target, "ls-files", "--cached", "--others", "-t", "-z"], { maxBuffer: 4 * 1024 * 1024 });
+    const unbounded = execFileSync("git", ["-C", target, "ls-files", "--cached", "--others", "-t", "-z"], { maxBuffer: 4 * 1024 * 1024, env: hermeticGitEnv() });
     expect(unbounded.length).toBeGreaterThan(2 * 1024 * 1024);
     const tracked = write("AGENTS.md"); git(repo, "add", "AGENTS.md");
     const generated = write(".codex/plugins/openrig-core/payload.txt");

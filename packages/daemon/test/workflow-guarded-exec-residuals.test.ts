@@ -9,6 +9,7 @@
 //   - Q003: NodeEdgSpillPaths lstat-checks every ancestor segment under OPENRIG_HOME (edg, edg/runs,
 //     edg/runs/<safeGraph>) and refuses symlinks / non-directories while enforcing 0o700.
 import { execFileSync, spawn } from "node:child_process";
+import { hermeticGitEnv } from "./helpers/hermetic-git-env.js";
 import {
   chmodSync,
   constants as fsConstants,
@@ -191,13 +192,14 @@ function setupTrackedWorkspace(yamlText: string, filename = "bounce.yaml") {
   mkdirSync(openrigHome, { recursive: true });
   mkdirSync(builtinDir, { recursive: true });
   mkdirSync(workflowsDir, { recursive: true });
-  execFileSync("git", ["init", "-q"], { cwd: repoDir });
-  execFileSync("git", ["config", "user.email", "test@openrig.local"], { cwd: repoDir });
-  execFileSync("git", ["config", "user.name", "OpenRig Test"], { cwd: repoDir });
+  const gitEnv = hermeticGitEnv();
+  execFileSync("git", ["init", "-q"], { cwd: repoDir, env: gitEnv });
+  execFileSync("git", ["config", "user.email", "test@openrig.local"], { cwd: repoDir, env: gitEnv });
+  execFileSync("git", ["config", "user.name", "OpenRig Test"], { cwd: repoDir, env: gitEnv });
   const specPath = path.join(workflowsDir, filename);
   writeFileSync(specPath, yamlText, "utf8");
-  execFileSync("git", ["add", `specs/workflows/${filename}`], { cwd: repoDir });
-  execFileSync("git", ["commit", "-q", "-m", "add workflow spec"], { cwd: repoDir });
+  execFileSync("git", ["add", `specs/workflows/${filename}`], { cwd: repoDir, env: gitEnv });
+  execFileSync("git", ["commit", "-q", "-m", "add workflow spec"], { cwd: repoDir, env: gitEnv });
   return { root, openrigHome, builtinDir, repoDir, specsRoot, specPath };
 }
 

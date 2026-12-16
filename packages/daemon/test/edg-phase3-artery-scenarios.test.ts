@@ -10,6 +10,7 @@
 //               chain_of_record, seat_wakeup CCS, 0 author wakes, and fail-closed author wake on remote timeout/unreachable
 //   Scenario 6: 51-02 YAML conformance (all edg-*.yaml + all 20 existing scenarios pass validateScenario)
 import { execFileSync } from "node:child_process";
+import { hermeticGitEnv } from "./helpers/hermetic-git-env.js";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import * as http from "node:http";
 import type { Socket } from "node:net";
@@ -138,13 +139,14 @@ function initTrackedSpecRepo(yamlText: string, filename = "workflow.yaml") {
   mkdirSync(builtinDir, { recursive: true });
   mkdirSync(workflowsDir, { recursive: true });
 
-  execFileSync("git", ["init"], { cwd: repoDir, timeout: 5_000 });
-  execFileSync("git", ["config", "user.email", "edg-p3f@test.local"], { cwd: repoDir, timeout: 5_000 });
-  execFileSync("git", ["config", "user.name", "EDG P3f Test"], { cwd: repoDir, timeout: 5_000 });
+  const gitEnv = hermeticGitEnv();
+  execFileSync("git", ["init"], { cwd: repoDir, timeout: 5_000, env: gitEnv });
+  execFileSync("git", ["config", "user.email", "edg-p3f@test.local"], { cwd: repoDir, timeout: 5_000, env: gitEnv });
+  execFileSync("git", ["config", "user.name", "EDG P3f Test"], { cwd: repoDir, timeout: 5_000, env: gitEnv });
   const specPath = path.join(workflowsDir, filename);
   writeFileSync(specPath, yamlText);
-  execFileSync("git", ["add", `specs/workflows/${filename}`], { cwd: repoDir, timeout: 5_000 });
-  execFileSync("git", ["commit", "-m", "add tracked workflow spec"], { cwd: repoDir, timeout: 5_000 });
+  execFileSync("git", ["add", `specs/workflows/${filename}`], { cwd: repoDir, timeout: 5_000, env: gitEnv });
+  execFileSync("git", ["commit", "-m", "add tracked workflow spec"], { cwd: repoDir, timeout: 5_000, env: gitEnv });
   return { root, openrigHome, builtinDir, repoDir, specsRoot, specPath };
 }
 

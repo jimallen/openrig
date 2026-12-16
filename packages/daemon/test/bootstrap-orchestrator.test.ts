@@ -8,6 +8,7 @@ import { SqliteRuntimeVerifications } from "../src/adapters/sqlite-runtime-verif
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { getDaemonVersion } from "../src/adapters/node-daemon-version.js";
 import { execFileSync } from "node:child_process";
+import { hermeticGitEnv } from "./helpers/hermetic-git-env.js";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
@@ -702,11 +703,12 @@ profiles:
       path.join(catalog, "topology-skill", "SKILL.md"),
       "---\nname: topology-skill\ndescription: Use when testing bootstrap plan catalog resolution.\n---\n\n# Topology skill\n",
     );
-    execFileSync("git", ["-C", catalog, "init", "-q"]);
-    execFileSync("git", ["-C", catalog, "config", "user.email", "test@openrig.invalid"]);
-    execFileSync("git", ["-C", catalog, "config", "user.name", "OpenRig Test"]);
-    execFileSync("git", ["-C", catalog, "add", "."]);
-    execFileSync("git", ["-C", catalog, "commit", "-qm", "fixture"]);
+    const gitEnv = hermeticGitEnv();
+    execFileSync("git", ["-C", catalog, "init", "-q"], { env: gitEnv });
+    execFileSync("git", ["-C", catalog, "config", "user.email", "test@openrig.invalid"], { env: gitEnv });
+    execFileSync("git", ["-C", catalog, "config", "user.name", "OpenRig Test"], { env: gitEnv });
+    execFileSync("git", ["-C", catalog, "add", "."], { env: gitEnv });
+    execFileSync("git", ["-C", catalog, "commit", "-qm", "fixture"], { env: gitEnv });
 
     const specPath = writeSpec(`version: "0.2"
 name: selector-plan-rig

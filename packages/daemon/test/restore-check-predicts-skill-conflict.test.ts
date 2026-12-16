@@ -34,6 +34,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
+import { hermeticGitEnv } from "./helpers/hermetic-git-env.js";
 import type Database from "better-sqlite3";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
@@ -161,9 +162,10 @@ describe("OF-32 N6: restore-check and the plan predict the skill-conflict refusa
     fs.mkdirSync(path.join(catalog, "work-skill"), { recursive: true });
     fs.writeFileSync(path.join(catalog, "catalog.yaml"), "schema: openrig.skill-catalog/v1\nsystem: []\n");
     fs.writeFileSync(path.join(catalog, "work-skill", "SKILL.md"), SKILL("work-skill", "work"));
-    execFileSync("git", ["init", "-q", catalog]);
-    execFileSync("git", ["-C", catalog, "add", "."]);
-    execFileSync("git", ["-C", catalog, "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "catalog"]);
+    const gitEnv = hermeticGitEnv();
+    execFileSync("git", ["init", "-q", catalog], { env: gitEnv });
+    execFileSync("git", ["-C", catalog, "add", "."], { env: gitEnv });
+    execFileSync("git", ["-C", catalog, "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "catalog"], { env: gitEnv });
 
     db = createFullTestDb();
     composedRigRepo = composeRigRepository(db); rigRepo = composedRigRepo.repository;

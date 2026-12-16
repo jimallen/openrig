@@ -6,6 +6,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
+import { hermeticGitEnv } from "./helpers/hermetic-git-env.js";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { MAX_LOAD_SCALE, waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
 import { migrate } from "../src/db/migrate.js";
@@ -39,7 +40,7 @@ it("serves health and SQL views while the real execution route waits for Git", a
     const realGit = execFileSync("/bin/sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
     const repo = path.join(root, "repo");
     fs.mkdirSync(repo);
-    const git = (...args: string[]) => execFileSync(realGit, ["-C", repo, ...args], { encoding: "utf8" }).trim();
+    const git = (...args: string[]) => execFileSync(realGit, ["-C", repo, ...args], { encoding: "utf8", env: hermeticGitEnv() }).trim();
     git("init", "-q", "-b", "main");
     git("-c", "user.email=test@example.com", "-c", "user.name=Test", "commit", "--allow-empty", "-qm", "candidate");
     const candidate = git("rev-parse", "HEAD");

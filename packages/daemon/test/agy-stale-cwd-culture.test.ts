@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { execFileSync } from "node:child_process";
+import { hermeticGitEnv } from "./helpers/hermetic-git-env.js";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -691,7 +692,7 @@ describe("workspaces-g44p: agy seats read one current culture (no stale seat-fol
   it("F2: never edits or unlinks a git-tracked AGENTS.md (both with and without managed blocks) and fails closed when git status is unknown", () => {
     const repoDir = path.join(tmpRoot, "f2-git-repo");
     fs.mkdirSync(repoDir, { recursive: true });
-    const git = (...args: string[]) => execFileSync("git", ["-C", repoDir, ...args], { encoding: "utf-8" });
+    const git = (...args: string[]) => execFileSync("git", ["-C", repoDir, ...args], { encoding: "utf-8", env: hermeticGitEnv() });
     git("init");
     git("config", "user.email", "test@example.com");
     git("config", "user.name", "Test");
@@ -732,6 +733,7 @@ describe("workspaces-g44p: agy seats read one current culture (no stale seat-fol
     // Case 3: untracked seat-folder AGENTS.md inside the SAME git repo (excluded via .git/info/exclude) IS safely unlinked
     const excludedSeatDir = path.join(repoDir, ".workspaces", "build-impl3");
     fs.mkdirSync(excludedSeatDir, { recursive: true });
+    fs.mkdirSync(path.join(repoDir, ".git", "info"), { recursive: true });
     fs.appendFileSync(path.join(repoDir, ".git", "info", "exclude"), "\n.workspaces/\n", "utf-8");
     const excludedAgents = path.join(excludedSeatDir, "AGENTS.md");
     fs.writeFileSync(excludedAgents, blockTracked, "utf-8");

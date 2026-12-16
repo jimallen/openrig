@@ -26,6 +26,7 @@ import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { describe, it, expect, afterAll } from "vitest";
 import { execFileSync } from "node:child_process";
+import { hermeticGitEnv } from "./helpers/hermetic-git-env.js";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import nodePath from "node:path";
@@ -103,7 +104,7 @@ describe("S5 F4: set-model then a REAL managed successor runs the canonical mode
 
       const SEAT = "dev-impl@s5f4-rig";
       const cwd = fs.mkdtempSync(nodePath.join(os.tmpdir(), "s5f4-e2e-"));
-      execFileSync("sh", ["-c", `cd ${q(cwd)} && git init -q`], { env: cleanEnv });
+      execFileSync("sh", ["-c", `cd ${q(cwd)} && git init -q`], { env: hermeticGitEnv(cleanEnv) });
       // workspaces-o9o.46: the adapter's --add-dir is this instance's tree (<OPENRIG_HOME>/shared-docs), never the account's
       // ~/.openrig, which in a real-Codex run is the operator's real home.
       const queueRoot = nodePath.join(resolveSharedDocsRoot(), "rigs", "s5f4-rig", "state", "dev");

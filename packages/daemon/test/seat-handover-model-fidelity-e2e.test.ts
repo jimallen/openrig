@@ -6,6 +6,7 @@ import { seatPersistence } from "./helpers/seat-persistence.js";
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { describe, it, expect, afterAll } from "vitest";
 import { execFileSync } from "node:child_process";
+import { hermeticGitEnv } from "./helpers/hermetic-git-env.js";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import nodePath from "node:path";
@@ -102,7 +103,7 @@ describe("seat-handover model-fidelity money-proof (real codex, private hc core)
       const SEAT = "dev-impl@mf-rig";
       // A real cwd with a .git so the adapter's `--add-dir <cwd>/.git` is a real path.
       const cwd = fs.mkdtempSync(nodePath.join(os.tmpdir(), "mf-e2e-"));
-      execFileSync("sh", ["-c", `cd ${q(cwd)} && git init -q`], { env: cleanEnv });
+      execFileSync("sh", ["-c", `cd ${q(cwd)} && git init -q`], { env: hermeticGitEnv(cleanEnv) });
 
       // The codex adapter appends `--add-dir <queue-state-root>` derived from the seat name. If that
       // directory does not exist, codex silently degrades its -m to a fallback tier (a real quirk worth

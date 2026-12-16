@@ -19,6 +19,7 @@ import type { NodeBinding, ResolvedStartupFile } from "../src/domain/runtime-ada
 // pins in this file, and A1-A4 are pinned where they live (see the ledger below).
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { execFileSync } from "node:child_process";
+import { hermeticGitEnv } from "./helpers/hermetic-git-env.js";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -544,13 +545,13 @@ describe("workspaces-cit5 — the parked-owner consumer's diagnosis reads the re
     fs.writeFileSync(validSpecPath, makeSpecYaml("m7-valid", realSafeGate), "utf8");
     fs.writeFileSync(shellAliasSpecPath, makeSpecYaml("m7-shell-alias", shellAlias), "utf8");
 
-    const gitEnv = {
+    const gitEnv = hermeticGitEnv({
       ...process.env,
       GIT_AUTHOR_NAME: "Test",
       GIT_AUTHOR_EMAIL: "test@example.com",
       GIT_COMMITTER_NAME: "Test",
       GIT_COMMITTER_EMAIL: "test@example.com",
-    };
+    });
     execFileSync("git", ["init", "-q", "-b", "main"], { cwd: repoDir, env: gitEnv });
     execFileSync("git", ["add", "specs/workflows/m7-valid.yaml", "specs/workflows/m7-shell-alias.yaml"], { cwd: repoDir, env: gitEnv });
     execFileSync("git", ["commit", "-q", "--no-gpg-sign", "-m", "commit m7 guarded_exec specs"], { cwd: repoDir, env: gitEnv });

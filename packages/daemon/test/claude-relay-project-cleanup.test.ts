@@ -3,6 +3,7 @@ import path from "node:path";
 import os from "node:os";
 import http from "node:http";
 import { spawn, execFileSync } from "node:child_process";
+import { hermeticGitEnv } from "./helpers/hermetic-git-env.js";
 import { afterEach, expect, it } from "vitest";
 import { ClaudeCodeAdapter } from "../src/adapters/claude-code-adapter.js";
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
@@ -17,7 +18,7 @@ it.each(["-fd", "-fdx"])("keeps the configured real relay working after project 
   const stateDir = path.join(root, "instance O'Brien");
   const settingsPath = path.join(cwd, ".claude/settings.local.json");
   fs.mkdirSync(cwd);
-  const git = (...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8", timeout: 5000 });
+  const git = (...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8", timeout: 5000, env: hermeticGitEnv() });
   git("init", "-q");
   const asset = path.resolve(import.meta.dirname, "../assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs");
   const adapter = new ClaudeCodeAdapter({

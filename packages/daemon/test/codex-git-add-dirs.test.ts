@@ -1,5 +1,6 @@
 import { timeTextOf } from "../src/domain/time-values.js";
 import { execFileSync } from "node:child_process";
+import { hermeticGitEnv } from "./helpers/hermetic-git-env.js";
 import fs from "node:fs";
 import os from "node:os";
 import nodePath from "node:path";
@@ -19,7 +20,7 @@ import { nodeDotGitProbe } from "../src/adapters/node-codex-files.js";
 
 const git = (cwd: string, ...args: string[]) =>
   execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "init.defaultBranch=main", ...args], {
-    cwd, stdio: ["ignore", "pipe", "pipe"], encoding: "utf8",
+    cwd, stdio: ["ignore", "pipe", "pipe"], encoding: "utf8", env: hermeticGitEnv(),
   });
 
 let root: string;

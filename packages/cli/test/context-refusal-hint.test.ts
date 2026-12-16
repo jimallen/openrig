@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { Command } from "commander";
 import { execFileSync } from "node:child_process";
+import { hermeticGitEnv } from "./helpers/hermetic-git-env.js";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -114,7 +115,7 @@ describe.each([200, 403, 401, 302, 503])("context local operations retain sync r
     writeFileSync(join(source, "manifest.yaml"), "name: fixture\nversion: 1.0.0\ntaxonomy: world\nfiles: []\n");
     const oldRoot = process.env["OPENRIG_CONTEXT_ROOT"]; process.env["OPENRIG_CONTEXT_ROOT"] = root;
     if (action === "source update") {
-      const git = (...args: string[]) => execFileSync("git", ["-C", source, ...args], { stdio: "pipe" });
+      const git = (...args: string[]) => execFileSync("git", ["-C", source, ...args], { stdio: "pipe", env: hermeticGitEnv() });
       git("init", "-b", "main"); git("add", ".");
       git("-c", "user.name=Context Test", "-c", "user.email=context@example.invalid", "commit", "-m", "fixture");
       addGitContext(source, {}, root);

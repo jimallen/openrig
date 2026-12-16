@@ -4,6 +4,7 @@
 // confinement, env secret stripping, 0o600 O_NOFOLLOW spill files, timeout process-group kill, rollback atomicity,
 // BR-2 boot-sweep crash recovery (zero re-execution), and per-rig concurrency cap + shutdown drain.
 import { execFileSync } from "node:child_process";
+import { hermeticGitEnv } from "./helpers/hermetic-git-env.js";
 import { chmodSync, constants as fsConstants, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -166,14 +167,15 @@ function setupTrackedWorkspace(yamlText: string, filename = "bounce.yaml") {
   mkdirSync(workflowsDir, { recursive: true });
   mkdirSync(binDir, { recursive: true });
 
-  execFileSync("git", ["init"], { cwd: repoDir, timeout: 5_000 });
-  execFileSync("git", ["config", "user.email", "test@example.com"], { cwd: repoDir, timeout: 5_000 });
-  execFileSync("git", ["config", "user.name", "Test"], { cwd: repoDir, timeout: 5_000 });
+  const gitEnv = hermeticGitEnv();
+  execFileSync("git", ["init"], { cwd: repoDir, timeout: 5_000, env: gitEnv });
+  execFileSync("git", ["config", "user.email", "test@example.com"], { cwd: repoDir, timeout: 5_000, env: gitEnv });
+  execFileSync("git", ["config", "user.name", "Test"], { cwd: repoDir, timeout: 5_000, env: gitEnv });
 
   const specPath = path.join(workflowsDir, filename);
   writeFileSync(specPath, yamlText);
-  execFileSync("git", ["add", `specs/workflows/${filename}`], { cwd: repoDir, timeout: 5_000 });
-  execFileSync("git", ["commit", "-m", "add tracked workflow"], { cwd: repoDir, timeout: 5_000 });
+  execFileSync("git", ["add", `specs/workflows/${filename}`], { cwd: repoDir, timeout: 5_000, env: gitEnv });
+  execFileSync("git", ["commit", "-m", "add tracked workflow"], { cwd: repoDir, timeout: 5_000, env: gitEnv });
 
   return { root, openrigHome, builtinDir, repoDir, specsRoot, workflowsDir, binDir, specPath };
 }
@@ -596,7 +598,7 @@ exit 0
       createdBySession: "cos@openrig",
       targetRig: "openrig",
     });
-    execFileSync("git", ["update-index", "--skip-worktree", "specs/workflows/bounce.yaml"], { cwd: ws.repoDir, timeout: 5_000 });
+    execFileSync("git", ["update-index", "--skip-worktree", "specs/workflows/bounce.yaml"], { cwd: ws.repoDir, timeout: 5_000, env: hermeticGitEnv() });
     writeFileSync(ws.specPath, `${readFileSync(ws.specPath, "utf8")}\n# tampered mid-flight\n`);
     await h.runtime.project({
       instanceId: inst2.instance.instanceId,
@@ -609,9 +611,9 @@ exit 0
     expect(h.runtime.instanceStore.getByIdOrThrow(inst2.instance.instanceId).status).toBe("waiting");
 
     // Case C: clean git commit of edited spec after instantiate (provenance is tracked_clean, yet sourceHash pin MUST still refuse!)
-    execFileSync("git", ["update-index", "--no-skip-worktree", "specs/workflows/bounce.yaml"], { cwd: ws.repoDir, timeout: 5_000 });
-    execFileSync("git", ["add", "specs/workflows/bounce.yaml"], { cwd: ws.repoDir, timeout: 5_000 });
-    execFileSync("git", ["commit", "-m", "post-instantiate spec change"], { cwd: ws.repoDir, timeout: 5_000 });
+    execFileSync("git", ["update-index", "--no-skip-worktree", "specs/workflows/bounce.yaml"], { cwd: ws.repoDir, timeout: 5_000, env: hermeticGitEnv() });
+    execFileSync("git", ["add", "specs/workflows/bounce.yaml"], { cwd: ws.repoDir, timeout: 5_000, env: hermeticGitEnv() });
+    execFileSync("git", ["commit", "-m", "post-instantiate spec change"], { cwd: ws.repoDir, timeout: 5_000, env: hermeticGitEnv() });
     const inst3 = await h.runtime.instantiate({
       specPath: ws.specPath,
       rootObjective: "committed spec drift test",
@@ -620,8 +622,8 @@ exit 0
     });
     // Now commit another change AFTER inst3 instantiated so HEAD is clean again, yet bytes differ from inst3's specRow.sourceHash
     writeFileSync(ws.specPath, `${readFileSync(ws.specPath, "utf8")}\n# second clean commit after instantiate\n`);
-    execFileSync("git", ["add", "specs/workflows/bounce.yaml"], { cwd: ws.repoDir, timeout: 5_000 });
-    execFileSync("git", ["commit", "-m", "drift after instantiate"], { cwd: ws.repoDir, timeout: 5_000 });
+    execFileSync("git", ["add", "specs/workflows/bounce.yaml"], { cwd: ws.repoDir, timeout: 5_000, env: hermeticGitEnv() });
+    execFileSync("git", ["commit", "-m", "drift after instantiate"], { cwd: ws.repoDir, timeout: 5_000, env: hermeticGitEnv() });
     await h.runtime.project({
       instanceId: inst3.instance.instanceId,
       currentPacketId: inst3.entryQitemId,

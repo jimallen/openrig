@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { execFileSync } from "node:child_process";
+import { hermeticGitEnv } from "./helpers/hermetic-git-env.js";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
@@ -118,7 +119,7 @@ describe("prepareProjectRigWorkspaces", () => {
   beforeEach(() => { tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "project-rig-"))); });
   afterEach(() => { fs.rmSync(tmp, { recursive: true, force: true }); });
 
-  const git = (...args: string[]) => execFileSync("git", args, { cwd: tmp, encoding: "utf-8" });
+  const git = (...args: string[]) => execFileSync("git", args, { cwd: tmp, encoding: "utf-8", env: hermeticGitEnv() });
 
   it("fails when a folder cannot be created", () => {
     fs.writeFileSync(path.join(tmp, ".workspaces"), "a file, not a folder");
@@ -188,7 +189,7 @@ describe("the daemon-owned workspace of a project rig seat (OF-124)", () => {
   });
 
   it("recreates the missing folder (and .workspaces) and keeps it out of git status, creating nothing else", () => {
-    execFileSync("git", ["init", "-q"], { cwd: project });
+    execFileSync("git", ["init", "-q"], { cwd: project, env: hermeticGitEnv() });
     expect(recreateProjectRigWorkspace(createNodeWorkspaceRepository(), "my-project", mintLogicalId("dev.impl"), seatDir(), nodeProjectRigFiles)).toBe(true);
     expect(fs.statSync(seatDir()).isDirectory()).toBe(true);
     expect(fs.readdirSync(project).sort()).toEqual([".git", ".workspaces"]);

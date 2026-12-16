@@ -3,6 +3,7 @@
 // plain writeFileSync at a random name, then renamed into place. Real git fixtures and real files; only the planted link is simulated, at
 // the moment each name is about to be written.
 import { execFileSync } from "node:child_process";
+import { hermeticGitEnv } from "./helpers/hermetic-git-env.js";
 import * as nodePath from "node:path";
 import * as os from "node:os";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -58,7 +59,7 @@ afterEach(() => {
 });
 
 function git(cwd: string, ...args: string[]): string {
-  return execFileSync("git", ["-C", cwd, ...args], { encoding: "utf8" }).trim();
+  return execFileSync("git", ["-C", cwd, ...args], { encoding: "utf8", env: hermeticGitEnv() }).trim();
 }
 
 /** A git fixture with one catalog skill, the victim (an outside 0600 file of the user's), and the projection armed at `site` ("" unarmed). */

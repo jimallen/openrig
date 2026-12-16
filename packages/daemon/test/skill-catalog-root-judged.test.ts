@@ -4,6 +4,7 @@
 // OPENRIG_SKILLS_ROOT) was judged by nothing. Real git fixtures throughout. The first row uses the real judge on a real fixture under the
 // temp root; the rest present owners and modes on the fixture's real folders (the real Stats of each, with uid and mode set).
 import { execFileSync } from "node:child_process";
+import { hermeticGitEnv } from "./helpers/hermetic-git-env.js";
 import { lstatSync, mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync, type Stats } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -29,9 +30,10 @@ function fixture(catalogYaml = "schema: openrig.skill-catalog/v1\nsystem: []\n")
   mkdirSync(join(catalog, "s1"), { recursive: true });
   writeFileSync(join(catalog, "catalog.yaml"), catalogYaml);
   writeFileSync(join(catalog, "s1", "SKILL.md"), "---\nname: s1\ndescription: Use when testing s1.\n---\n\n# s1\n");
-  execFileSync("git", ["-C", root, "init", "-q"]);
-  execFileSync("git", ["-C", root, "add", "."]);
-  execFileSync("git", ["-C", root, "-c", "user.name=T", "-c", "user.email=t@openrig.invalid", "commit", "-qm", "fixture"]);
+  const gitEnv = hermeticGitEnv();
+  execFileSync("git", ["-C", root, "init", "-q"], { env: gitEnv });
+  execFileSync("git", ["-C", root, "add", "."], { env: gitEnv });
+  execFileSync("git", ["-C", root, "-c", "user.name=T", "-c", "user.email=t@openrig.invalid", "commit", "-qm", "fixture"], { env: gitEnv });
   return { root, catalog };
 }
 

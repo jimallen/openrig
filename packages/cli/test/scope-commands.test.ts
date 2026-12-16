@@ -8,6 +8,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { execFile, execFileSync } from "node:child_process";
+import { hermeticGitEnv } from "./helpers/hermetic-git-env.js";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { Command } from "commander";
@@ -87,9 +88,10 @@ function writeFile(p: string, content: string): void {
 function seedSubstrate(workspaceFolder = "internal-docs"): { root: string; missionsRoot: string } {
   const root = mktemp();
   const missionsRoot = path.join(root, workspaceFolder, "missions");
-  execFileSync("git", ["-C", root, "init", "-q"], { stdio: "ignore" });
-  execFileSync("git", ["-C", root, "config", "user.email", "t@e.com"], { stdio: "ignore" });
-  execFileSync("git", ["-C", root, "config", "user.name", "T"], { stdio: "ignore" });
+  const gitEnv = hermeticGitEnv();
+  execFileSync("git", ["-C", root, "init", "-q"], { stdio: "ignore", env: gitEnv });
+  execFileSync("git", ["-C", root, "config", "user.email", "t@e.com"], { stdio: "ignore", env: gitEnv });
+  execFileSync("git", ["-C", root, "config", "user.name", "T"], { stdio: "ignore", env: gitEnv });
   fs.mkdirSync(missionsRoot, { recursive: true });
   writeFile(
     path.join(missionsRoot, "release-0.3.2", "README.md"),
@@ -107,8 +109,8 @@ function seedSubstrate(workspaceFolder = "internal-docs"): { root: string; missi
     path.join(missionsRoot, "backlog", "slices", "01-debt-foo", "README.md"),
     "---\nid: OPR.99.0.1.1\nstatus: active\n---\n# debt\n",
   );
-  execFileSync("git", ["-C", root, "add", "."], { stdio: "ignore" });
-  execFileSync("git", ["-C", root, "commit", "-m", "seed", "-q"], { stdio: "ignore" });
+  execFileSync("git", ["-C", root, "add", "."], { stdio: "ignore", env: hermeticGitEnv() });
+  execFileSync("git", ["-C", root, "commit", "-m", "seed", "-q"], { stdio: "ignore", env: hermeticGitEnv() });
   return { root, missionsRoot };
 }
 
@@ -140,8 +142,8 @@ function readMissionComposition(missionsRoot: string, mission: string): Composit
 }
 
 function commitFixture(root: string): void {
-  execFileSync("git", ["-C", root, "add", "."], { stdio: "ignore" });
-  execFileSync("git", ["-C", root, "commit", "-m", "composition fixture", "-q"], { stdio: "ignore" });
+  execFileSync("git", ["-C", root, "add", "."], { stdio: "ignore", env: hermeticGitEnv() });
+  execFileSync("git", ["-C", root, "commit", "-m", "composition fixture", "-q"], { stdio: "ignore", env: hermeticGitEnv() });
 }
 
 interface CaptureResult {
@@ -447,8 +449,8 @@ describe("rig scope slice rollback snapshots", () => {
       ? path.join(env.missionsRoot, "backlog", "closed", "01-debt-foo")
       : path.join(env.missionsRoot, "release-0.3.2", "slices", "02-debt-foo");
     expect(fs.existsSync(destination)).toBe(false);
-    expect(execFileSync("git", ["-C", env.root, "status", "--porcelain"], { encoding: "utf8" })).toBe("");
-    expect(execFileSync("git", ["-C", env.root, "diff", "--cached", "--name-only"], { encoding: "utf8" })).toBe("");
+    expect(execFileSync("git", ["-C", env.root, "status", "--porcelain"], { encoding: "utf8", env: hermeticGitEnv() })).toBe("");
+    expect(execFileSync("git", ["-C", env.root, "diff", "--cached", "--name-only"], { encoding: "utf8", env: hermeticGitEnv() })).toBe("");
   });
 });
 
@@ -691,7 +693,7 @@ describe("rig scope slice moves in a dash-prefixed workspace", () => {
     const destination = operation === "close" ? payload.closed.path : payload[operation === "move" ? "moved" : "shipped"].to.path;
     expect(fs.existsSync(source)).toBe(false);
     expect(fs.existsSync(path.join(destination, "README.md"))).toBe(true);
-    const renames = execFileSync("git", ["-C", env.root, "diff", "--cached", "--name-status", "-M"], { encoding: "utf8" });
+    const renames = execFileSync("git", ["-C", env.root, "diff", "--cached", "--name-status", "-M"], { encoding: "utf8", env: hermeticGitEnv() });
     expect(renames).toContain(`R100\t${folder}/missions/backlog/slices/01-debt-foo/README.md\t`);
     const frontmatter = readFrontmatter(path.join(destination, "README.md"));
     expect(frontmatter["status"]).toBe(operation === "close" ? "closed-wontfix" : operation === "ship" ? "shipped-to-release-0.3.2" : "active");
@@ -711,7 +713,7 @@ describe("rig scope slice moves in a dash-prefixed workspace", () => {
       expect(result.stdout + result.stderr).toContain("EACCES");
       expect(fs.readFileSync(source, "utf8")).toBe(original);
       expect(fs.existsSync(path.join(env.missionsRoot, "backlog", "closed", "01-debt-foo"))).toBe(false);
-      expect(execFileSync("git", ["-C", env.root, "status", "--porcelain"], { encoding: "utf8" })).toBe("");
+      expect(execFileSync("git", ["-C", env.root, "status", "--porcelain"], { encoding: "utf8", env: hermeticGitEnv() })).toBe("");
     } finally {
       if (fs.existsSync(source)) fs.chmodSync(source, 0o644);
     }
@@ -1026,8 +1028,8 @@ describe("BLOCK 3 — ship/move persist target mission id into target README", (
       "# release-0.3.2\n\n(no id frontmatter yet)\n",
       "utf8",
     );
-    execFileSync("git", ["-C", env.root, "add", "."], { stdio: "ignore" });
-    execFileSync("git", ["-C", env.root, "commit", "-m", "strip-target-id", "-q"], { stdio: "ignore" });
+    execFileSync("git", ["-C", env.root, "add", "."], { stdio: "ignore", env: hermeticGitEnv() });
+    execFileSync("git", ["-C", env.root, "commit", "-m", "strip-target-id", "-q"], { stdio: "ignore", env: hermeticGitEnv() });
   });
   afterEach(() => { fs.rmSync(env.root, { recursive: true, force: true }); });
 
@@ -1066,8 +1068,8 @@ describe("BLOCK 3 — ship/move persist target mission id into target README", (
       "# untouched\n",
       "utf8",
     );
-    execFileSync("git", ["-C", env.root, "add", "."], { stdio: "ignore" });
-    execFileSync("git", ["-C", env.root, "commit", "-m", "seed-sibling", "-q"], { stdio: "ignore" });
+    execFileSync("git", ["-C", env.root, "add", "."], { stdio: "ignore", env: hermeticGitEnv() });
+    execFileSync("git", ["-C", env.root, "commit", "-m", "seed-sibling", "-q"], { stdio: "ignore", env: hermeticGitEnv() });
     const before = fs.readFileSync(path.join(env.missionsRoot, "untouched-mission", "README.md"), "utf8");
     await run([
       "slice", "ship", "01-debt-foo", "release-0.3.2",
@@ -1341,12 +1343,12 @@ describe("rig scope audit — no per-commit PROGRESS enforcement", () => {
     const sliceDir = path.join(substrate.missionsRoot, "release-0.3.2", "slices", "01-existing");
     // Baseline: give the slice a PROGRESS.md and commit it.
     writeFile(path.join(sliceDir, "PROGRESS.md"), "# Progress\n- baseline\n");
-    execFileSync("git", ["-C", substrate.root, "add", "."], { stdio: "ignore" });
-    execFileSync("git", ["-C", substrate.root, "commit", "-m", "baseline progress", "-q"], { stdio: "ignore" });
+    execFileSync("git", ["-C", substrate.root, "add", "."], { stdio: "ignore", env: hermeticGitEnv() });
+    execFileSync("git", ["-C", substrate.root, "commit", "-m", "baseline progress", "-q"], { stdio: "ignore", env: hermeticGitEnv() });
     // HEAD: change ONLY the slice README (no PROGRESS.md touch).
     fs.appendFileSync(path.join(sliceDir, "README.md"), "\nmore work here\n");
-    execFileSync("git", ["-C", substrate.root, "add", path.join(sliceDir, "README.md")], { stdio: "ignore" });
-    execFileSync("git", ["-C", substrate.root, "commit", "-m", "work without progress", "-q"], { stdio: "ignore" });
+    execFileSync("git", ["-C", substrate.root, "add", path.join(sliceDir, "README.md")], { stdio: "ignore", env: hermeticGitEnv() });
+    execFileSync("git", ["-C", substrate.root, "commit", "-m", "work without progress", "-q"], { stdio: "ignore", env: hermeticGitEnv() });
 
     const result = await run(["audit", "--mission", "release-0.3.2", "--json"], substrate.missionsRoot);
     const parsed = parseScopeJson(result.stdout);

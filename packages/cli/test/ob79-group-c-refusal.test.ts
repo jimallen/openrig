@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { hermeticGitEnv } from "./helpers/hermetic-git-env.js";
 import { mkdir, readdir, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -90,7 +91,7 @@ async function setupWorktreeRepo(home: string): Promise<void> {
   const git = (args: string[], cwd = repoDir) =>
     execFileSync("git", ["-c", "core.hooksPath=/dev/null", ...args], {
       cwd,
-      env: {
+      env: hermeticGitEnv({
         ...process.env,
         GIT_AUTHOR_NAME: "Test",
         GIT_AUTHOR_EMAIL: "test@example.com",
@@ -98,7 +99,7 @@ async function setupWorktreeRepo(home: string): Promise<void> {
         GIT_COMMITTER_NAME: "Test",
         GIT_COMMITTER_EMAIL: "test@example.com",
         GIT_COMMITTER_DATE: "2020-01-01T00:00:00Z",
-      },
+      }),
       encoding: "utf8",
       stdio: "pipe",
     }).trim();
