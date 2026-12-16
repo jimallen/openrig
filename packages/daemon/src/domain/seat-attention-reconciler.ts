@@ -84,7 +84,10 @@ export async function rebindAndVerifyPaneIdentity(input: {
     };
   }
 
-  const pane = panes[0]!;
+  const pane = panes[0];
+  if (pane === undefined) {
+    throw new Error(`tmux session '${input.sessionName}' reported 1 pane but pane entry was missing`);
+  }
   let pid: number | null;
   let command: string | null;
   try {
@@ -225,7 +228,10 @@ export async function rebindAndVerifyPaneIdentity(input: {
       detail: `tmux pane '${pane.id}' foreground command '${command ?? "unknown"}' contradicts runtime '${input.runtime ?? "unknown"}'`,
     };
   }
-  return { ok: true, pane: pane.id, pid: pid!, command };
+  if (pid === null) {
+    throw new Error(`verified pane identity for '${pane.id}' unexpectedly has no live pid`);
+  }
+  return { ok: true, pane: pane.id, pid, command };
 }
 
 export interface ClearAttentionResult {

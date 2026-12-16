@@ -148,7 +148,7 @@ export function makeWorkflowKeepalivePolicy(deps: WorkflowKeepaliveDeps): Policy
           qitemId: r.qitemId,
           state: r.state,
           destinationSession: r.destinationSession,
-          tsCreated: r.createdAt?.text ?? null!,
+          tsCreated: r.createdAt?.text ?? null,
           claimedAt: r.claimedAt?.text ?? null,
           closureRequiredAt: r.closureRequiredAt?.text ?? null,
         })),
@@ -169,8 +169,9 @@ export function makeWorkflowKeepalivePolicy(deps: WorkflowKeepaliveDeps): Policy
       ].filter(Boolean);
 
       const allSessions = Array.from(new Set([...resolvedFrontierOwners, ...additionalTargets]));
+      const firstSession = allSessions[0];
 
-      if (allSessions.length === 0) {
+      if (firstSession === undefined) {
         // POC line 113-118: skip with empty_frontier when nothing resolves.
         return { action: "skip", reason: "empty_frontier" };
       }
@@ -213,7 +214,7 @@ export function makeWorkflowKeepalivePolicy(deps: WorkflowKeepaliveDeps): Policy
       const hasReceipt = condition && deps.watchdogJobs.hasConditionReceipts();
       const receipt = hasReceipt ? deps.watchdogJobs.conditionReceiptOf(job.jobId) : null;
       if (condition && receipt === condition && !exceptionItemError) return { action: "skip", reason: "workflow_deadline_already_presented" };
-      const primary = stuck ? stuck.ownerSession : allSessions[0]!;
+      const primary = stuck ? stuck.ownerSession : firstSession;
       const others = stuck
         ? allSessions.filter((s) => s !== primary)
         : allSessions.slice(1);

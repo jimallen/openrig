@@ -420,9 +420,10 @@ export class ScopeApproveService {
 function parseFrontmatter(content: string): Record<string, unknown> {
   if (!content.startsWith("---")) return {};
   const match = /^---\s*\n([\s\S]*?)\n---/.exec(content);
-  if (!match) return {};
+  const raw = match?.[1];
+  if (raw === undefined) return {};
   try {
-    const parsed = YAML.parse(match[1]!) as unknown;
+    const parsed = YAML.parse(raw) as unknown;
     return parsed && typeof parsed === "object" ? (parsed as Record<string, unknown>) : {};
   } catch {
     return {};
@@ -489,11 +490,12 @@ function resolveExplicitPlanLockArtifacts(
  *  keeps $-metacharacters in values inert. */
 function writeFrontmatterFields(content: string, fields: Record<string, unknown>): string {
   const match = /^---\s*\n([\s\S]*?)\n---/.exec(content);
-  if (!match) {
+  const rawBlock = match?.[1];
+  if (!match || rawBlock === undefined) {
     const yaml = YAML.stringify(fields).trimEnd();
     return `---\n${yaml}\n---\n\n${content}`;
   }
-  let block = match[1]!;
+  let block = rawBlock;
   for (const [key, value] of Object.entries(fields)) {
     if (value === undefined) continue;
     const rendered = YAML.stringify({ [key]: value }).trimEnd();
