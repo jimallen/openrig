@@ -5,6 +5,7 @@ import type { TmuxAdapter, TmuxResult } from "../src/adapters/tmux.js";
 import { GUARD_FLAG } from "./helpers/claude-guard.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { stubOf } from "./helpers/tmux-stub.js";
+import { must } from "./helpers/must.js";
 
 const CLAUDE_FLOOR_EFFECT = {
   runtime: "claude-code",
@@ -122,14 +123,14 @@ describe("ClaudeResumeAdapter", () => {
       await adapter.resume(mintSessionName("r99-demo1-lead"), "claude_name", "my-session", "/repo");
 
       expect(sendText).toHaveBeenCalledOnce();
-      expect(sendText.mock.calls[0]![0]).toBe("r99-demo1-lead");
+      expect(must(sendText.mock.calls[0])[0]).toBe("r99-demo1-lead");
       // OPR.0.4.8.2: restore now carries the launch-posture floor (acceptEdits), same as fresh.
-      expect(sendText.mock.calls[0]![1]).toBe(`OPENRIG_RESUME_LAUNCH='my-session' CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1 claude --permission-mode acceptEdits ${GUARD_FLAG} --resume 'my-session'`);
+      expect(must(sendText.mock.calls[0])[1]).toBe(`OPENRIG_RESUME_LAUNCH='my-session' CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1 claude --permission-mode acceptEdits ${GUARD_FLAG} --resume 'my-session'`);
       expect(sendKeys).toHaveBeenCalledOnce();
-      expect(sendKeys.mock.calls[0]![0]).toBe("r99-demo1-lead");
-      expect(sendKeys.mock.calls[0]![1]).toEqual(["Enter"]);
+      expect(must(sendKeys.mock.calls[0])[0]).toBe("r99-demo1-lead");
+      expect(must(sendKeys.mock.calls[0])[1]).toEqual(["Enter"]);
       // sendText called before sendKeys
-      expect(sendText.mock.invocationCallOrder[0]).toBeLessThan(sendKeys.mock.invocationCallOrder[0]!);
+      expect(sendText.mock.invocationCallOrder[0]).toBeLessThan(must(sendKeys.mock.invocationCallOrder[0]));
     });
 
     it("0.5.2-07: a SPEC-pinned model emits --model on the legacy resume command", async () => {
@@ -139,7 +140,7 @@ describe("ClaudeResumeAdapter", () => {
 
       await adapter.resume(mintSessionName("r99-demo1-lead"), "claude_name", "my-session", "/repo", undefined, "gpt-5.4-cheap");
 
-      expect(sendText.mock.calls[0]![1]).toBe(
+      expect(must(sendText.mock.calls[0])[1]).toBe(
         `OPENRIG_RESUME_LAUNCH='my-session' CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1 claude --permission-mode acceptEdits ${GUARD_FLAG} --model 'gpt-5.4-cheap' --resume 'my-session'`
       );
     });
@@ -151,7 +152,7 @@ describe("ClaudeResumeAdapter", () => {
 
       await adapter.resume(mintSessionName("r99-demo1-lead"), "claude_name", "my-session", "/repo", undefined, "gpt-5.4-cheap", undefined, undefined, "high");
 
-      expect(sendText.mock.calls[0]![1]).toBe(
+      expect(must(sendText.mock.calls[0])[1]).toBe(
         `OPENRIG_RESUME_LAUNCH='my-session' CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1 claude --permission-mode acceptEdits ${GUARD_FLAG} --model 'gpt-5.4-cheap' --effort 'high' --resume 'my-session'`
       );
     });
@@ -191,7 +192,7 @@ describe("ClaudeResumeAdapter", () => {
 
       await adapter.resume(mintSessionName("r99-demo1-lead"), "claude_name", "tok; rm -rf /", "/repo");
 
-      expect(sendText.mock.calls[0]![1]).toBe(`OPENRIG_RESUME_LAUNCH='tok; rm -rf /' CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1 claude --permission-mode acceptEdits ${GUARD_FLAG} --resume 'tok; rm -rf /'`);
+      expect(must(sendText.mock.calls[0])[1]).toBe(`OPENRIG_RESUME_LAUNCH='tok; rm -rf /' CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1 claude --permission-mode acceptEdits ${GUARD_FLAG} --resume 'tok; rm -rf /'`);
     });
 
     // The Enter-failure -> C-c cleanup and the no-Enter-after-a-failed-paste rule belong to
@@ -365,9 +366,9 @@ describe("ClaudeResumeAdapter", () => {
       }
       // Explicitly: only the launch command + Enter were sent.
       expect(sendText).toHaveBeenCalledTimes(1);
-      expect(sendText.mock.calls[0]![1]).toContain(`claude --permission-mode acceptEdits ${GUARD_FLAG} --resume`);
+      expect(must(sendText.mock.calls[0])[1]).toContain(`claude --permission-mode acceptEdits ${GUARD_FLAG} --resume`);
       expect(sendKeys).toHaveBeenCalledTimes(1);
-      expect(sendKeys.mock.calls[0]![1]).toEqual(["Enter"]);
+      expect(must(sendKeys.mock.calls[0])[1]).toEqual(["Enter"]);
     });
 
     it("current resume-mode chooser returns attention immediately with no selection input", async () => {

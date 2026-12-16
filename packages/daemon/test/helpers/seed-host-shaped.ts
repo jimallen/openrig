@@ -51,6 +51,7 @@ import { seatIdentityVerdictsSchema } from "../../src/db/migrations/046_seat_ide
 import { eventsNodeTypeIndexSchema } from "../../src/db/migrations/047_events_node_type_index.js";      // idx_events_node_type_seq
 import { sessionsNodeIdIndexSchema } from "../../src/db/migrations/053_sessions_node_id_index.js";       // idx_sessions_node_created_id
 import { sessionStopIntentSchema } from "../../src/db/migrations/103_session_stop_intent.js";
+import { must } from "./must.js";
 
 // Vitest-free migrated in-memory DB — the same base migration list as
 // test-app.ts::createFullTestDb PLUS the shipped 047/053 hot-path indexes, and
@@ -153,10 +154,10 @@ export function seedHostShaped(db: Database.Database): HostShape {
     // nodes + one latest session each, with a deterministic mixed lifecycle
     const mkNodes = (rigIds: string[], perRig: number[]) => {
       rigIds.forEach((rid, ri) => {
-        for (let k = 0; k < perRig[ri]!; k++) {
+        for (let k = 0; k < must(perRig[ri]); k++) {
           const nid = `node-${rid}-${String(k)}`;
           insNode.run(nid, rid, `n${String(k)}`, "claude", BASE_TS);
-          nodeByRig.get(rid)!.push(nid);
+          must(nodeByRig.get(rid)).push(nid);
           allNodeIds.push(nid);
           const sname = `sess-${nid}`;
           sessionNameByNode.set(nid, sname);
@@ -179,13 +180,13 @@ export function seedHostShaped(db: Database.Database): HostShape {
       for (let c = 0; c < count; c++) {
         if (nodeScoped) {
           const nid = allNodeIds[ni % allNodeIds.length]; ni++;
-          const rid = nid!.startsWith("node-") ? nid!.slice(5).replace(/-\d+$/, "") : allRigIds[0];
-          insEvent.run(rid, nid, type, payloadFor(type, nid!, rid!, sessionNameByNode.get(nid!) ?? ""), BASE_TS);
+          const rid = must(nid).startsWith("node-") ? must(nid).slice(5).replace(/-\d+$/, "") : allRigIds[0];
+          insEvent.run(rid, nid, type, payloadFor(type, must(nid), must(rid), sessionNameByNode.get(must(nid)) ?? ""), BASE_TS);
         } else {
           const rid = allRigIds[ri % allRigIds.length]; ri++;
           // restore.* are rig-scoped but reference a node in payload for the outcome fold
-          const anchorNode = nodeByRig.get(rid!)?.[0] ?? allNodeIds[0];
-          insEvent.run(rid, null, type, payloadFor(type, anchorNode!, rid!, ""), BASE_TS);
+          const anchorNode = nodeByRig.get(must(rid))?.[0] ?? allNodeIds[0];
+          insEvent.run(rid, null, type, payloadFor(type, must(anchorNode), must(rid), ""), BASE_TS);
         }
       }
     }

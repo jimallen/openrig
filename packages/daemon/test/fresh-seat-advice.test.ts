@@ -9,6 +9,7 @@ import { forceStartupStatus } from "./helpers/force-startup-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
 import { stubOf } from "./helpers/tmux-stub.js";
+import { must } from "./helpers/must.js";
 
 const databases: ReturnType<typeof createFullTestDb>[] = [];
 afterEach(() => { for (const db of databases.splice(0)) db.close(); });
@@ -66,7 +67,7 @@ function advisedCommand(text: string): string | null {
 /** Execute an advised `rig seat launch '<ref>' --fresh --reason "<why>"` the way the CLI does: the ref is the first
  *  quoted word, and the CLI posts `{fresh, reason}` to `/api/seat/launch/<encoded ref>`. */
 async function executeAdvised(h: ReturnType<typeof fixture>, command: string) {
-  const ref = /rig seat launch '([^']+)' --fresh --reason "<why>"/.exec(command)![1]!;
+  const ref = must(must(/rig seat launch '([^']+)' --fresh --reason "<why>"/.exec(command))[1]);
   return h.post(`/api/seat/launch/${encodeURIComponent(ref)}`, { fresh: true, reason: "pinned advice executes" });
 }
 
@@ -83,8 +84,8 @@ describe("every fresh-start suggestion is a command that works in the state it i
     const h = fixture({ token: null, occupied: true });
     interface UpNode { nodeId: string; status: string; error?: string }
     const up = (await (await h.post(`/api/rigs/${h.rig.id}/up`)).json()) as { nodes: UpNode[] };
-    const held = up.nodes.find((n) => n.nodeId === h.node.id)!;
-    const sibling = up.nodes.find((n) => n.nodeId === h.peer!.id)!;
+    const held = must(up.nodes.find((n) => n.nodeId === h.node.id));
+    const sibling = must(up.nodes.find((n) => n.nodeId === must(h.peer).id));
     expect(held.status).toBe("awaiting-decision");
     // The state the operator was in: a sibling is live, so whole-rig restore (with or without --fresh) is refused.
     expect(sibling.status).toBe("fresh-primed");
@@ -93,9 +94,9 @@ describe("every fresh-start suggestion is a command that works in the state it i
     expect(((await retry.json()) as { code: string }).code).toBe("rig_not_stopped");
     // The message names the command that does work, and it does.
     expect(held.error).not.toMatch(/Re-run with --fresh/);
-    const command = advisedCommand(held.error!);
+    const command = advisedCommand(must(held.error));
     expect(command, held.error).toBe(`rig seat launch 'dev.worker@advice-rig' --fresh --reason "<why>"`);
-    const launched = await executeAdvised(h, command!);
+    const launched = await executeAdvised(h, must(command));
     expect(launched.status).toBe(200);
     expect(((await launched.json()) as { ok: boolean }).ok).toBe(true);
   });
@@ -105,13 +106,13 @@ describe("every fresh-start suggestion is a command that works in the state it i
     const result = await h.restoreOrchestrator.restore(h.snapshot.id, { adapters: {} });
     expect(result.ok).toBe(true);
     if (!result.ok) throw new Error("expected ok restore result");
-    const held = result.result.nodes.find((n) => n.logicalId === "dev.worker")!;
+    const held = must(result.result.nodes.find((n) => n.logicalId === "dev.worker"));
     expect(held.status).toBe("awaiting-decision");
     expect(held.error).toMatch(/no claude-code adapter available/);
     expect(held.error).not.toMatch(/Re-run with --fresh/);
-    const command = advisedCommand(held.error!);
+    const command = advisedCommand(must(held.error));
     expect(command, held.error).toBe(`rig seat launch 'dev.worker@advice-rig' --fresh --reason "<why>"`);
-    const launched = await executeAdvised(h, command!);
+    const launched = await executeAdvised(h, must(command));
     expect(launched.status).toBe(200);
   });
 

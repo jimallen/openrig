@@ -29,6 +29,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteWorkflowInstances } from "../src/adapters/sqlite-workflow-instances.js";
 import { createNodeFileIo } from "../src/adapters/node-file-io.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { must } from "./helpers/must.js";
 
 const cleanup: (() => void)[] = [];
 afterEach(() => { cleanup.splice(0).reverse().forEach(f => { f(); }); });
@@ -57,7 +58,7 @@ async function setup() {
   const admit = async () => {
     modes.setBinding("project", "demo", "delegated", { ...RECOMMENDED_MODE_DEFAULTS.delegated, scope: "project", expiry_or_stale_rule: "none", evidence_citation: "isolated explicit choice" });
     const p = policy.read().policy; policy.apply({ ...p, diagnosis: { ...p.diagnosis, enabled: true, owner: "owner@rig" } }, "owner@rig");
-    return (await service.evaluate("system:health", true)).actions.find(a => a.action === "create")!.qitemId;
+    return must((await service.evaluate("system:health", true)).actions.find(a => a.action === "create")).qitemId;
   };
   return { home, write, db, queue, sends, modes, posture, policy, projection, service, admit };
 }
@@ -67,7 +68,7 @@ it("reads selected project planning without inventing a mission or interrupting 
   const before = t.db.prepare("SELECT total_changes() n").get();
   expect(t.posture.resolve({ qitemId: "plan" })).toMatchObject({ posture: "human-led", grantsAuthority: false, context: { projectId: "demo", phase: { value: null, source: null } } });
   expect(t.posture.resolve({ qitemId: "plan" }).context?.missionId).toBeUndefined();
-  const finding = t.projection.records()[0]!;
+  const finding = must(t.projection.records()[0]);
   expect(finding.ceremony?.context).toContainEqual(expect.objectContaining({ path: join(t.home, "PREFLIGHT.md") + "#current", state: "available", selectedBy: join(t.home, "project.yaml") + "#install.context" }));
   expect(healthAuthority(nodeHealthEvidenceFiles(NO_PROTECTED_PATHS), t.home, new HealthCheckpointSource(nodeHealthCheckpointFiles(t.home), nodeHealthEvidenceFiles(NO_PROTECTED_PATHS), t.home, t.queue, t.policy), finding)).toContainEqual(expect.objectContaining({ content: "## Current\nNormal interactive planning is not pathology.\n" }));
   expect((await t.service.evaluate("owner@rig", false)).actions).toEqual([]);
@@ -81,24 +82,24 @@ it("reads selected project planning without inventing a mission or interrupting 
 
 it("refreshes current selected sources while preserving the original diagnosis, including list reads", async () => {
   const t = await setup(), id = await t.admit();
-  const original = t.queue.getById(id)!.body;
+  const original = must(t.queue.getById(id)).body;
   t.write("PREFLIGHT.md", "## Current\nRetire disproved reservations; publication remains separately authorized.\n");
   const before = t.db.prepare("SELECT total_changes() n").get();
-  for (const view of [t.service.show(id), t.service.list()[0]!]) {
+  for (const view of [t.service.show(id), must(t.service.list()[0])]) {
     expect(view.authority.some((a) => a.content?.includes("Retire disproved"))).toBe(true);
     expect(view.packet.authority.some((a) => a.content?.includes("Normal interactive"))).toBe(true);
     expect(view.authority).toContainEqual(expect.objectContaining({ path: "missing.md", state: "unavailable" }));
     expect(view.behavioralEffect).toBe("unobserved");
   }
   expect(t.db.prepare("SELECT total_changes() n").get()).toEqual(before);
-  expect(t.queue.getById(id)!.body).toBe(original);
+  expect(must(t.queue.getById(id)).body).toBe(original);
   await t.queue.create({ qitemId: mintQitemId("unlinked"), sourceSession: "owner@rig", destinationSession: "owner@rig", body: "Unlinked", nudge: false });
   expect(t.posture.resolve({ qitemId: "unlinked" }).posture).toBe("unknown");
   t.write("project.yaml", "metadata: {id: conflicting}\n");
   const conflictingAuthority = t.service.show(id).authority;
   expect(conflictingAuthority).toHaveLength(1);
   expect(conflictingAuthority[0]).toMatchObject({ path: "operatingPosture", state: "unavailable" });
-  expect(conflictingAuthority[0]!.reason).toContain("conflicting");
+  expect(must(conflictingAuthority[0]).reason).toContain("conflicting");
 });
 
 it("keeps correction, attribution and later effect separate without requiring a global outcome census", async () => {
@@ -120,9 +121,9 @@ it("keeps correction, attribution and later effect separate without requiring a 
   expect(typeof actionEvidence?.sha256).toBe("string");
   expect(view.behavioralEffect).toBe("unobserved");
   expect(view.finding.ceremony?.assessment).toBeUndefined();
-  expect(t.queue.getById(id)!.state).toBe("pending");
-  expect(t.queue.getById(mintQitemId("plan"))!.body).toBe("Independent planning");
-  expect((await t.service.evaluate("system:health", true)).actions[0]!.action).toBe("retained");
+  expect(must(t.queue.getById(id)).state).toBe("pending");
+  expect(must(t.queue.getById(mintQitemId("plan"))).body).toBe("Independent planning");
+  expect(must((await t.service.evaluate("system:health", true)).actions[0]).action).toBe("retained");
   expect(t.sends).toHaveLength(1);
   expect(() => t.service.dispose(id, "foreign@rig", taken)).toThrow("health_diagnosis_owner_required");
   expect(() => t.service.dispose(id, "owner@rig", { ...taken, correction: { ...taken.correction, effect: { state: "observed", summary: "Unsupported improvement", evidenceRefs: [] } } })).toThrow("require evidence");
@@ -137,7 +138,7 @@ it("refuses selected context escapes, aliases, ambiguous spans and oversized sel
   const oversized = healthSelectedContext(nodeHealthEvidenceFiles(NO_PROTECTED_PATHS), t.home);
   expect(oversized).toHaveLength(1);
   expect(oversized[0]).toMatchObject({ state: "unavailable" });
-  expect(oversized[0]!.reason).toContain("32");
+  expect(must(oversized[0]).reason).toContain("32");
 });
 
 it("reads only the selected profile and mission context refs, with manifest-relative provenance", async () => {

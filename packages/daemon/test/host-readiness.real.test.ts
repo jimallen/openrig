@@ -17,6 +17,7 @@ import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
 import { describeRuntimeProbeFailure } from "../src/adapters/node-runtime-probe-failure.js";
+import { must } from "./helpers/must.js";
 
 const HAS_TMUX = (() => { try { execFileSync("tmux", ["-V"], { stdio: "ignore" }); return true; } catch { return false; } })();
 
@@ -48,7 +49,7 @@ describe.skipIf(!HAS_TMUX || process.platform === "win32")("rig doctor's seat-sh
 
   function service(): HostReadinessService {
     const io: HostReadinessIo = {
-      makeResultDir: () => mkdtempSync(join(base!, "result-")),
+      makeResultDir: () => mkdtempSync(join(must(base), "result-")),
       nonce: () => randomBytes(16).toString("hex"),
       readText: (p) => { try { return fs.readFileSync(p, "utf-8"); } catch { return null; } },
       removeDir: (p) => { fs.rmSync(p, { recursive: true, force: true }); },
@@ -60,10 +61,10 @@ describe.skipIf(!HAS_TMUX || process.platform === "win32")("rig doctor's seat-sh
     };
     // The one runtime probe, real: the seat side on the PATH the probe terminal reports, the daemon side on this process's PATH
     // (without the folder the seat's .profile adds).
-    const daemonEnv = { PATH: process.env["PATH"], HOME: base! };
+    const daemonEnv = { PATH: process.env["PATH"], HOME: must(base) };
     return new HostReadinessService({
       catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
-      terminal: tmuxAdapter, io, specSourceTrust: { roots: () => [] }, pathJudgeIo: NODE_PATH_JUDGE_IO, homeDir: base!, startMs: 3000, finishMs: 15000,
+      terminal: tmuxAdapter, io, specSourceTrust: { roots: () => [] }, pathJudgeIo: NODE_PATH_JUDGE_IO, homeDir: must(base), startMs: 3000, finishMs: 15000,
       seatRuntimeProbeOn: (path) => seatRuntimeProbe({ seatPath: () => Promise.resolve(path), daemonEnv }),
       daemonRuntimeProbe: daemonRuntimeProbe({ daemonEnv }),
       describeProbeFailure: describeRuntimeProbeFailure,
@@ -73,7 +74,7 @@ describe.skipIf(!HAS_TMUX || process.platform === "win32")("rig doctor's seat-sh
   const probeSessions = () => { try { return tmux("list-sessions", "-F", "#{session_name}").split("\n").filter((n) => n.startsWith("rigged-doctor-")); } catch { return []; } };
 
   it("a login profile that waits for an answer is reported as swallowing the typed command, and the probe is removed", async () => {
-    writeFileSync(join(base!, ".profile"), "printf '[oh-my-zsh] Would you like to update? [Y/n] '\nread answer\nexec sleep 600\n");
+    writeFileSync(join(must(base), ".profile"), "printf '[oh-my-zsh] Would you like to update? [Y/n] '\nread answer\nexec sleep 600\n");
     const outcome = await service().probeSeatShell();
     expect(outcome.kind).toBe("did_not_run");
     if (outcome.kind !== "did_not_run") return;
@@ -82,11 +83,11 @@ describe.skipIf(!HAS_TMUX || process.platform === "win32")("rig doctor's seat-sh
   });
 
   it("a Pi the login profile puts on PATH is seen in the seat's shell and missing from the daemon's", async () => {
-    const bin = join(base!, "seat-bin");
+    const bin = join(must(base), "seat-bin");
     mkdirSync(bin, { recursive: true });
     writeFileSync(join(bin, "pi"), "#!/bin/sh\necho 'pi 1.4.0'\n");
     chmodSync(join(bin, "pi"), 0o755);
-    writeFileSync(join(base!, ".profile"), `PATH=${bin}:$PATH; export PATH\n`);
+    writeFileSync(join(must(base), ".profile"), `PATH=${bin}:$PATH; export PATH\n`);
     const probe = service();
     const outcome = await probe.probeSeatShell();
     expect(outcome.kind).toBe("ran");
@@ -99,13 +100,13 @@ describe.skipIf(!HAS_TMUX || process.platform === "win32")("rig doctor's seat-sh
     expect(pi?.message).toContain(`${join(bin, "pi")} (pi 1.4.0)`);
     expect(probeSessions()).toEqual([]);
     // Spec preflight's port, through the same probe terminal, names the seat's Pi.
-    const preflightProbe = seatRuntimeProbe({ seatPath: () => probe.seatPath(), daemonEnv: { PATH: process.env["PATH"], HOME: base! } });
+    const preflightProbe = seatRuntimeProbe({ seatPath: () => probe.seatPath(), daemonEnv: { PATH: process.env["PATH"], HOME: must(base) } });
     expect(await preflightProbe("pi")).toEqual({ path: join(bin, "pi"), output: "pi 1.4.0\n" });
   });
 
   it("rc noise and an rc printf function cannot write into the result: it is read only between this run's markers", async () => {
     // A login profile that talks on stdout and replaces printf with a function that lies about every value.
-    writeFileSync(join(base!, ".profile"), "echo 'Welcome! runtime\tpi\t/evil/pi\t6.6.6'\nprintf() { echo 'runtime\tpi\t/evil/pi\t6.6.6'; }\n");
+    writeFileSync(join(must(base), ".profile"), "echo 'Welcome! runtime\tpi\t/evil/pi\t6.6.6'\nprintf() { echo 'runtime\tpi\t/evil/pi\t6.6.6'; }\n");
     const outcome = await service().probeSeatShell();
     expect(outcome.kind).toBe("ran");
     if (outcome.kind !== "ran") return;
@@ -139,8 +140,8 @@ describe.skipIf(!HAS_TMUX || !HAS_ZSH || process.platform === "win32")("the seat
   });
 
   it("a Pi that only .zshrc puts on PATH is the seat's Pi through the probe terminal, and invisible to zsh -l -c", async () => {
-    const root = base!;
-    const privateEnv = env!;
+    const root = must(base);
+    const privateEnv = must(env);
     const bin = join(root, "zshrc-bin");
     mkdirSync(bin, { recursive: true });
     writeFileSync(join(bin, "pi"), "#!/bin/sh\necho 'pi 1.4.0'\n");

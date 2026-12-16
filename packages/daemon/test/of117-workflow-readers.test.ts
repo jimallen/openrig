@@ -37,6 +37,7 @@ import { workflowStores } from "./helpers/workflow-stores.js";
 import { instanceStoreOf } from "./helpers/workflow-stores.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { testHostRegistryPath } from "./helpers/host-environment.js";
+import { must } from "./helpers/must.js";
 
 const NOT_JSON = "{not json";
 const SPEC = `workflow:
@@ -103,11 +104,11 @@ describe("workflow instances", () => {
     expect(() => runtime.instanceStore.listAll()).toThrow(UnreadableRowError);
 
     const listed = runtime.listInstancesWithDeadline();
-    const flagged = listed.find((row) => row.instanceId === bad.instanceId)!;
+    const flagged = must(listed.find((row) => row.instanceId === bad.instanceId));
     expect(flagged.unreadable).toEqual([column]);
     expect(flagged.unknowns.join(" ")).toContain(`Saved ${column} of instance ${bad.instanceId} is not readable JSON`);
     expect(flagged.frontierPackets).toEqual([]);
-    const intact = listed.find((row) => row.instanceId === good.instanceId)!;
+    const intact = must(listed.find((row) => row.instanceId === good.instanceId));
     expect("unreadable" in intact).toBe(false);
     expect(intact.currentFrontier).toEqual(good.currentFrontier);
     // The status filter goes through the same read.
@@ -118,7 +119,7 @@ describe("workflow instances", () => {
     const row = await instance("plain");
     setColumn(row.instanceId, "last_continuation_decision_json", null);
     setColumn(row.instanceId, "lifecycle_binding_json", null);
-    expect("unreadable" in runtime.instanceStore.getById(row.instanceId)!).toBe(false);
+    expect("unreadable" in must(runtime.instanceStore.getById(row.instanceId))).toBe(false);
   });
 
   it("the boot sweep names a damaged in-flight instance, does not sweep it, and sweeps the instance beside it", async () => {
@@ -177,18 +178,18 @@ describe("workflow routes", () => {
     const res = await app().request("/api/workflow/list");
     expect(res.status).toBe(200);
     const rows = await res.json() as { instanceId: string; unreadable?: string[] }[];
-    expect(rows.find((row) => row.instanceId === bad.instanceId)!.unreadable).toEqual(["current_frontier_json"]);
-    expect("unreadable" in rows.find((row) => row.instanceId === good.instanceId)!).toBe(false);
+    expect(must(rows.find((row) => row.instanceId === bad.instanceId)).unreadable).toEqual(["current_frontier_json"]);
+    expect("unreadable" in must(rows.find((row) => row.instanceId === good.instanceId))).toBe(false);
   });
 
   it("GET /specs serves 200 with the damaged spec flagged", async () => {
     await instance("seed");
-    const spec = runtime.specCache.listAll()[0]!;
+    const spec = must(runtime.specCache.listAll()[0]);
     db.prepare("UPDATE workflow_specs SET spec_json = ? WHERE spec_id = ?").run(NOT_JSON, spec.specId);
     const res = await app().request("/api/workflow/specs");
     expect(res.status).toBe(200);
     const body = await res.json() as { specs: { name: string; unreadable?: string[] }[] };
-    expect(body.specs.find((row) => row.name === spec.name)!.unreadable).toEqual(["spec_json"]);
+    expect(must(body.specs.find((row) => row.name === spec.name)).unreadable).toEqual(["spec_json"]);
   });
 
   it("GET /<instance> of the damaged instance is 422 saved_row_unreadable naming the row, not a 500", async () => {
@@ -203,7 +204,7 @@ describe("workflow routes", () => {
 describe("workflow spec cache", () => {
   async function cached() {
     await instance("seed the spec cache");
-    return runtime.specCache.listAll()[0]!;
+    return must(runtime.specCache.listAll()[0]);
   }
 
   it.each([["spec_json"], ["roles_json"], ["steps_json"]])("%s damaged: the listing flags the spec, a by-name read refuses (a projection never runs on a spec whose guards are unknown)", async (column) => {
@@ -213,7 +214,7 @@ describe("workflow spec cache", () => {
     db.prepare(`UPDATE workflow_specs SET ${column} = ?${clearFull} WHERE spec_id = ?`).run(NOT_JSON, spec.specId);
     const listed = runtime.specCache.listAll();
     expect(listed).toHaveLength(1);
-    expect(listed[0]!.unreadable).toEqual([column]);
+    expect(must(listed[0]).unreadable).toEqual([column]);
     let caught: unknown;
     try { runtime.specCache.getByNameVersion(spec.name, spec.version); } catch (err) { caught = err; }
     expect(caught).toBeInstanceOf(UnreadableRowError);
@@ -223,6 +224,6 @@ describe("workflow spec cache", () => {
   it("control: an intact cached spec reads and lists with no flag", async () => {
     const spec = await cached();
     expect("unreadable" in spec).toBe(false);
-    expect(runtime.specCache.getByNameVersion(spec.name, spec.version)!.spec.steps.map((step) => step.id)).toEqual(["work"]);
+    expect(must(runtime.specCache.getByNameVersion(spec.name, spec.version)).spec.steps.map((step) => step.id)).toEqual(["work"]);
   });
 });

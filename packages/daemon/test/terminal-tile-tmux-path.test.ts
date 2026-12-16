@@ -11,6 +11,7 @@ import { describe, expect, it } from "vitest";
 import { composeView, type ViewMemberInput } from "../src/domain/terminal/view-composer.js";
 import { TerminalService, type TerminalServiceDeps } from "../src/domain/terminal/terminal-service.js";
 import type { ComposedView, OpenViewResult, TerminalProvider } from "../src/domain/terminal/terminal-provider.js";
+import { must } from "./helpers/must.js";
 
 /** The hc terminal name of a seat, restated here (`s-` + the first 24 hex digits of sha-256 of the canonical name) so the pin does not import the recipe it pins. */
 const hcName = (seat: string): string => `s-${createHash("sha256").update(seat).digest("hex").slice(0, 24)}`;
@@ -32,12 +33,12 @@ describe("#707 local tiles run the hc the daemon resolves", () => {
       for (const readOnly of [false, true]) {
         const bare = composeView("v", [local("seat'a", readOnly)], { paneCommands: hcViewPaneCommands, resolveHost: () => null });
         // The reported failure: `sh: hc: command not found`, exit 127.
-        expect(spawnSync("/bin/sh", ["-c", bare.opened[0]!.paneCommand], { env }).status).toBe(127);
+        expect(spawnSync("/bin/sh", ["-c", must(bare.opened[0]).paneCommand], { env }).status).toBe(127);
 
         const resolved = composeView("v", [local("seat'a", readOnly)], { paneCommands: hcViewPaneCommands, resolveHost: () => null, localHc: hc });
-        execFileSync("/bin/sh", ["-c", resolved.opened[0]!.paneCommand], { env });
+        execFileSync("/bin/sh", ["-c", must(resolved.opened[0]).paneCommand], { env });
         expect(readFileSync(argsFile, "utf8").trimEnd().split("\n")).toEqual(["attach", ...(readOnly ? ["--observe"] : []), "--", hcName("seat'a")]);
-        expect(resolved.opened[0]!.readOnly).toBe(readOnly);
+        expect(must(resolved.opened[0]).readOnly).toBe(readOnly);
       }
     } finally {
       rmSync(root, { recursive: true, force: true });
@@ -48,7 +49,7 @@ describe("#707 local tiles run the hc the daemon resolves", () => {
     const remote: ViewMemberInput = { seat: "r", label: "r", tmuxSession: "t", host: "edge", readOnly: true, alive: true };
     const resolveHost = () => ({ id: "edge", transport: "ssh" as const, target: "fixture" });
     const withPath = composeView("v", [remote], { paneCommands: hcViewPaneCommands, resolveHost, localHc: "/opt/homebrew/bin/hc" });
-    expect(withPath.opened[0]!.paneCommand).toBe(`'/opt/homebrew/bin/hc' attach --observe -- 'edge/${hcName("t")}'`);
+    expect(must(withPath.opened[0]).paneCommand).toBe(`'/opt/homebrew/bin/hc' attach --observe -- 'edge/${hcName("t")}'`);
   });
 
   it("without a resolved path the composed view uses the bare hc token", () => {
@@ -61,7 +62,7 @@ describe("#707 local tiles run the hc the daemon resolves", () => {
   it("composes a bare hc path without an override", () => {
     const members = [local("a")];
     const plain = composeView("v", members, { paneCommands: hcViewPaneCommands, resolveHost: () => null });
-    expect(plain.opened[0]!.paneCommand).toBe(`hc attach -- '${hcName("a")}'`);
+    expect(must(plain.opened[0]).paneCommand).toBe(`hc attach -- '${hcName("a")}'`);
   });
 });
 
@@ -110,14 +111,14 @@ describe("#707 the service passes the resolved hc to the composer", () => {
     const { svc, herdr } = service(resolver);
     const res = await svc.openView({ view: "rig:r" });
     expect(res.ok).toBe(true);
-    expect(herdr.last!.opened[0]!.paneCommand).toBe(expected);
+    expect(must(must(herdr.last).opened[0]).paneCommand).toBe(expected);
   });
 
   it("uses the bare hc command when no resolver is configured", async () => {
     const { svc, herdr } = service();
     const res = await svc.openView({ view: "rig:r" });
     expect(res.ok).toBe(true);
-    expect(herdr.last!.opened[0]!.paneCommand).toBe(`hc attach -- '${hcName("a@r")}'`);
+    expect(must(must(herdr.last).opened[0]).paneCommand).toBe(`hc attach -- '${hcName("a@r")}'`);
   });
 
   it("resolves once, so the preview's plan still matches the open", async () => {
@@ -128,7 +129,7 @@ describe("#707 the service passes the resolved hc to the composer", () => {
     expect(res.code).toBeUndefined();
     expect(res.ok).toBe(true);
     expect(herdr.last).not.toBeNull();
-    expect(herdr.last!.opened[0]!.paneCommand).toBe(`'/usr/local/bin/hc' attach -- '${hcName("a@r")}'`);
+    expect(must(must(herdr.last).opened[0]).paneCommand).toBe(`'/usr/local/bin/hc' attach -- '${hcName("a@r")}'`);
     expect(calls).toBe(1);
   });
 });

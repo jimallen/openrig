@@ -11,6 +11,7 @@ import {
 } from "../src/domain/seat-messaging/codex-composer.js";
 import { messageId } from "../src/domain/seat-messaging/ports.js";
 import type { SeatMessage } from "../src/domain/seat-messaging/ports.js";
+import { must } from "./helpers/must.js";
 
 const FOOTER = "  gpt-6.1-terra medium · ~/Work/openrig";
 const MARKER = "[openrig-msg m-1:0123456789abcdef0123]";
@@ -27,12 +28,12 @@ const snap = (text: string, cursor: ComposerSnapshot["cursor"] = "unavailable"):
 
 describe("readComposer over a snapshot", () => {
   it.each(Object.keys(SCREENS))("%s: with no cursor, the snapshot reads exactly as the text did", (name) => {
-    const text = SCREENS[name]!;
+    const text = must(SCREENS[name]);
     expect(readComposer(snap(text))).toEqual(readCodexComposer(text));
   });
 
   it("the decisions are the text rules' own: paste, enter_only, draft, unreadable", () => {
-    const decide = (name: string) => decideStagedAttempt(readComposer(snap(SCREENS[name]!)), BODY);
+    const decide = (name: string) => decideStagedAttempt(readComposer(snap(must(SCREENS[name]))), BODY);
     expect(["empty", "bare", "staged", "draft", "continuation", "none"].map(decide))
       .toEqual(["paste", "paste", "enter_only", "draft", "unreadable", "unreadable"]);
   });
@@ -54,7 +55,7 @@ describe("HcComposerScreen", () => {
 
   it("one terminal.read of the screen and 200 lines of history, cursor unavailable", async () => {
     const c = client(() => Promise.resolve({ text: SCREENS["staged"], complete: true, how: "history", why: null }));
-    await expect(new HcComposerScreen(c.impl).read("dev@rig")).resolves.toEqual({ kind: "read", snapshot: snap(SCREENS["staged"]!) });
+    await expect(new HcComposerScreen(c.impl).read("dev@rig")).resolves.toEqual({ kind: "read", snapshot: snap(must(SCREENS["staged"])) });
     expect(c.calls).toEqual([{ method: "terminal.read", params: { terminal: hcTerminalName("dev@rig"), lines: 200 } }]);
   });
 
@@ -67,7 +68,7 @@ describe("HcComposerScreen", () => {
   it("hc's cursor reaches the snapshot as it was read, with the text", async () => {
     const c = client(() => Promise.resolve({ text: SCREENS["empty"], complete: true, how: "history", cursor: { line: 3, col: 26, visible: false } }));
     await expect(new HcComposerScreen(c.impl).read("dev@rig"))
-      .resolves.toEqual({ kind: "read", snapshot: snap(SCREENS["empty"]!, { line: 3, col: 26, visible: false }) });
+      .resolves.toEqual({ kind: "read", snapshot: snap(must(SCREENS["empty"]), { line: 3, col: 26, visible: false }) });
   });
 
   it.each([
@@ -115,9 +116,9 @@ describe("CodexPasteHop takes the composer from its ComposerScreen", () => {
   };
 
   it("an empty snapshot is pasted, a staged one gets Enter only, a draft holds", async () => {
-    await expect(run({ kind: "read", snapshot: snap(SCREENS["empty"]!) })).resolves.toEqual({ result: { kind: "sent" }, typed: [`paste:${BODY}`] });
-    await expect(run({ kind: "read", snapshot: snap(SCREENS["staged"]!) })).resolves.toEqual({ result: { kind: "sent" }, typed: ["keys:Enter"] });
-    await expect(run({ kind: "read", snapshot: snap(SCREENS["draft"]!) })).resolves.toEqual({ result: { kind: "paused", reason: "draft" }, typed: [] });
+    await expect(run({ kind: "read", snapshot: snap(must(SCREENS["empty"])) })).resolves.toEqual({ result: { kind: "sent" }, typed: [`paste:${BODY}`] });
+    await expect(run({ kind: "read", snapshot: snap(must(SCREENS["staged"])) })).resolves.toEqual({ result: { kind: "sent" }, typed: ["keys:Enter"] });
+    await expect(run({ kind: "read", snapshot: snap(must(SCREENS["draft"])) })).resolves.toEqual({ result: { kind: "paused", reason: "draft" }, typed: [] });
   });
 
   it("an unavailable screen pauses as a stopped seat, and nothing is typed", async () => {
@@ -125,11 +126,11 @@ describe("CodexPasteHop takes the composer from its ComposerScreen", () => {
   });
 
   it("the cursor decides through the hop: at the text's start pasted; after a placeholder-like draft held; on the footer unreadable", async () => {
-    await expect(run({ kind: "read", snapshot: snap(SCREENS["empty"]!, { line: 0, col: 2, visible: true }) }))
+    await expect(run({ kind: "read", snapshot: snap(must(SCREENS["empty"]), { line: 0, col: 2, visible: true }) }))
       .resolves.toEqual({ result: { kind: "sent" }, typed: [`paste:${BODY}`] });
-    await expect(run({ kind: "read", snapshot: snap(SCREENS["empty"]!, { line: 0, col: 26, visible: true }) }))
+    await expect(run({ kind: "read", snapshot: snap(must(SCREENS["empty"]), { line: 0, col: 26, visible: true }) }))
       .resolves.toEqual({ result: { kind: "paused", reason: "draft" }, typed: [] });
-    await expect(run({ kind: "read", snapshot: snap(SCREENS["empty"]!, { line: 2, col: 3, visible: true }) }))
+    await expect(run({ kind: "read", snapshot: snap(must(SCREENS["empty"]), { line: 2, col: 3, visible: true }) }))
       .resolves.toEqual({ result: { kind: "paused", reason: "screen_unreadable" }, typed: [] });
   });
 });

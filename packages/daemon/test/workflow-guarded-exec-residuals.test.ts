@@ -67,6 +67,7 @@ import { inventoryOver } from "./helpers/seat-inventory.js";
 import { workflowStores } from "./helpers/workflow-stores.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import { RigBodySeatGuard } from "../src/adapters/rig-body-seat-guard.js";
+import { must } from "./helpers/must.js";
 
 const tempDirs: string[] = [];
 const openedDbs: ReturnType<typeof createDb>[] = [];
@@ -480,7 +481,7 @@ kill -9 $$
       exit: "handoff",
       actorSession: "impl@openrig",
     });
-    const gatePacketId = p1.nextQitemId!;
+    const gatePacketId = must(p1.nextQitemId);
     await h.executor.waitForIdle();
 
     // Packet MUST NOT remain stranded in-progress; workflow must have bounced via default_exit ("failed" -> implement)!
@@ -494,8 +495,8 @@ kill -9 $$
     expect(h.errors).toHaveLength(1);
     const graphs = h.edgGraphStore.listGraphs().filter((g) => g.workflowInstanceId === inst.instance.instanceId);
     expect(graphs).toHaveLength(1);
-    expect(graphs[0]!.status.kind).toBe("aborted_fallback");
-    const execs = h.edgGraphStore.listExecutions(graphs[0]!.graphId);
+    expect(must(graphs[0]).status.kind).toBe("aborted_fallback");
+    const execs = h.edgGraphStore.listExecutions(must(graphs[0]).graphId);
     expect(execs[0]?.stderrTail).toContain("guarded_exec_runtime_error");
   });
 
@@ -533,7 +534,7 @@ kill -9 $$
       exit: "handoff",
       actorSession: "impl@openrig",
     });
-    const gatePacketId = p1.nextQitemId!;
+    const gatePacketId = must(p1.nextQitemId);
     await h.executor.waitForIdle();
 
     const gatePacket = h.queueRepo.getById(gatePacketId);
@@ -584,7 +585,7 @@ kill -9 $$
       exit: "handoff",
       actorSession: "impl@openrig",
     });
-    const gatePacketId = p1.nextQitemId!;
+    const gatePacketId = must(p1.nextQitemId);
     await h.executor.waitForIdle();
 
     const gatePacket = h.queueRepo.getById(gatePacketId);
@@ -638,7 +639,7 @@ kill -9 $$
     });
     await h.executor.waitForIdle();
 
-    const gatePacketId = p1.nextQitemId!;
+    const gatePacketId = must(p1.nextQitemId);
     const gatePacket = h.queueRepo.getById(gatePacketId);
     expect(gatePacket?.state).toBe("done");
     const notes = h.queueRepo.listTransitions(gatePacketId).map((t) => t.transitionNote ?? "").join("\n");
@@ -740,7 +741,7 @@ kill -9 $$
       exit: "handoff",
       actorSession: "impl@openrig",
     });
-    const gatePacketId = p1.nextQitemId!;
+    const gatePacketId = must(p1.nextQitemId);
     await h.executor.waitForIdle();
 
     const gatePacket = h.queueRepo.getById(gatePacketId);
@@ -988,7 +989,7 @@ exit 0
       exit: "handoff",
       actorSession: "impl@openrig",
     });
-    const gatePacketId = p1.nextQitemId!;
+    const gatePacketId = must(p1.nextQitemId);
     await h.executor.waitForIdle();
 
     const gatePacket = h.queueRepo.getById(gatePacketId);
@@ -1017,7 +1018,7 @@ describe("workspaces-q0ygw.7: guarded_exec steps pass the seat guard", () => {
     });
     const inst = await h.runtime.instantiate({ specPath: ws.specPath, rootObjective: id, createdBySession: "cos@openrig", targetRig: "openrig" });
     const p1 = await h.runtime.project({ instanceId: inst.instance.instanceId, currentPacketId: inst.entryQitemId, exit: "handoff", actorSession: "impl@openrig" });
-    const gatePacketId = p1.nextQitemId!;
+    const gatePacketId = must(p1.nextQitemId);
     await h.executor.waitForIdle();
     const notes = h.queueRepo.listTransitions(gatePacketId).map((t) => t.transitionNote ?? "").join("\n");
     return { h, inst, gatePacketId, notes, step: h.runtime.instanceStore.getByIdOrThrow(inst.instance.instanceId).currentStepId };
@@ -1067,11 +1068,11 @@ describe("workspaces-q0ygw.7: guarded_exec steps pass the seat guard", () => {
     symlinkSync(existsSync("/usr/bin/sleep") ? "/usr/bin/sleep" : "/bin/sleep", copy);
     const target = spawn("/bin/sh", ["-c", 'exec "$0" 300', copy], { stdio: "ignore" });
     await new Promise<void>((resolve, reject) => { target.once("spawn", () => { resolve(); }); target.once("error", reject); });
-    pidsToReap.push(target.pid!);
+    pidsToReap.push(must(target.pid));
     const r = await runGateStep(["/usr/bin/killall", tag], [{ argv_prefix: ["/usr/bin/killall"], allow_extra_args: true }], "q07-killall");
     await new Promise((resolve) => setTimeout(resolve, 300));
     expect(r.notes).toContain("seat_guard_refused");
-    expect(isPidAlive(target.pid!)).toBe(true);
+    expect(isPidAlive(must(target.pid))).toBe(true);
   });
 
   it("fails closed when the seat guard cannot be loaded: an allowlisted harmless step is refused", async () => {
@@ -1111,7 +1112,7 @@ describe("workspaces-vqugr: guarded_exec steps pass the operator's configured Pr
     const inst = await h.runtime.instantiate({ specPath: ws.specPath, rootObjective: id, createdBySession: "cos@openrig", targetRig: "openrig" });
     const p1 = await h.runtime.project({ instanceId: inst.instance.instanceId, currentPacketId: inst.entryQitemId, exit: "handoff", actorSession: "impl@openrig" });
     await h.executor.waitForIdle();
-    const notes = h.queueRepo.listTransitions(p1.nextQitemId!).map((t) => t.transitionNote ?? "").join("\n");
+    const notes = h.queueRepo.listTransitions(must(p1.nextQitemId)).map((t) => t.transitionNote ?? "").join("\n");
     return { ws, notes, step: h.runtime.instanceStore.getByIdOrThrow(inst.instance.instanceId).currentStepId };
   }
 

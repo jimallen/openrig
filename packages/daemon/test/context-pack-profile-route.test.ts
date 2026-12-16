@@ -18,6 +18,7 @@ import { ContextPackLibraryService } from "../src/domain/context-packs/context-p
 import { contextPacksRoutes } from "../src/routes/context-packs.js";
 import { nodeContextPackShelf } from "./helpers/context-pack-shelves.js";
 import type { ProfileSourceShelf } from "../src/domain/context-packs/profile-source-ports.js";
+import { must } from "./helpers/must.js";
 
 /** The route's context, typed, so the test sets it without cast escapes. */
 interface ProfileRouteEnv { Variables: { contextPackLibrary: ContextPackLibraryService; profileSourceShelf: ProfileSourceShelf; libraryProfileSource: ProfileSourceShelf } }
@@ -88,10 +89,10 @@ describe("GET /library/by-ref/profile — situation-composed delivery (Atom 4b)"
     expect(res.status).toBe(200);
     const body = await res.json() as { pieces: { atomId: string; sourceKind: string; text: string }[] };
     expect(body.pieces.map((p) => p.atomId)).toEqual(["welcome", "recap"]);
-    const recap = body.pieces.find((p) => p.atomId === "recap")!;
+    const recap = must(body.pieces.find((p) => p.atomId === "recap"));
     expect(recap.sourceKind).toBe("seat");
     expect(recap.text).toContain("we chose X because Y");
-    expect(body.pieces.find((p) => p.atomId === "welcome")!.sourceKind).toBe("library");
+    expect(must(body.pieces.find((p) => p.atomId === "welcome")).sourceKind).toBe("library");
   });
 
   it("every piece carries its sha256 so profile and walk are hash-exact-comparable (Test-A door gate)", async () => {
@@ -125,7 +126,7 @@ describe("GET /library/by-ref/profile — situation-composed delivery (Atom 4b)"
     const body = await res.json() as { pieces: unknown[]; budget?: { overageTokens: number; dropCandidates: unknown[] } };
     expect(body.pieces).toHaveLength(2);
     expect(body.budget).toBeDefined();
-    expect(body.budget!.overageTokens).toBeGreaterThan(0);
+    expect(must(body.budget).overageTokens).toBeGreaterThan(0);
   });
 
   it("r1 RIDER 1: every piece carries BYTE provenance — a symlinked read is reported, labels never lie about where bytes came from", async () => {
@@ -149,13 +150,13 @@ describe("GET /library/by-ref/profile — situation-composed delivery (Atom 4b)"
       pieces: { atomId: string; provenance: { nominalPath: string; realPath: string; escapesRoot: boolean } }[];
       provenanceWarnings: string[];
     };
-    const recap = body.pieces.find((p) => p.atomId === "recap")!;
+    const recap = must(body.pieces.find((p) => p.atomId === "recap"));
     expect(recap.provenance.realPath).toBe(outsideReal);
     expect(recap.provenance.escapesRoot).toBe(true);
     expect(body.provenanceWarnings.some((w) => w.includes("recap"))).toBe(true);
     // The honest piece stays quiet: no warning names 'welcome', and its real
     // path sits inside the pack.
-    const welcome = body.pieces.find((p) => p.atomId === "welcome")!;
+    const welcome = must(body.pieces.find((p) => p.atomId === "welcome"));
     expect(welcome.provenance.escapesRoot).toBe(false);
     expect(body.provenanceWarnings.some((w) => w.includes("welcome"))).toBe(false);
   });
@@ -176,7 +177,7 @@ describe("GET /library/by-ref/profile — situation-composed delivery (Atom 4b)"
     const granted = await app.request(url("situation=handover&runtime=claude&rig=r1&seat=s1"));
     expect(granted.status).toBe(200);
     const body = await granted.json() as { pieces: { atomId: string; provenance: { realPath: string } }[] };
-    expect(body.pieces.find((p) => p.atomId === "recap")!.provenance.realPath).toContain(join("rigs", "r1", "seats", "s1"));
+    expect(must(body.pieces.find((p) => p.atomId === "recap")).provenance.realPath).toContain(join("rigs", "r1", "seats", "s1"));
   });
 
   it("r1 F1 (round 3): a file NAMED '..hidden-notes.md' inside its root is NOT flagged — segment comparison, never prefix-matching a path string", async () => {
@@ -195,7 +196,7 @@ describe("GET /library/by-ref/profile — situation-composed delivery (Atom 4b)"
       pieces: { atomId: string; provenance: { escapesRoot: boolean } }[];
       provenanceWarnings: string[];
     };
-    expect(body.pieces.find((p) => p.atomId === "recap")!.provenance.escapesRoot).toBe(false);
+    expect(must(body.pieces.find((p) => p.atomId === "recap")).provenance.escapesRoot).toBe(false);
     expect(body.provenanceWarnings).toEqual([]);
   });
 
@@ -240,7 +241,7 @@ describe("GET /library/by-ref/profile — situation-composed delivery (Atom 4b)"
       const granted = await app.request(url("situation=handover&runtime=claude&rig=r1&seat=s1&mission=release-x"));
       expect(granted.status).toBe(200);
       const body = await granted.json() as { pieces: { atomId: string; sourceKind: string; text: string }[] };
-      const watch = body.pieces.find((p) => p.atomId === "watch")!;
+      const watch = must(body.pieces.find((p) => p.atomId === "watch"));
       expect(watch.sourceKind).toBe("mission");
       expect(watch.text).toContain("W-99 lives here");
       // No mission param: the mission-homed atom fails loud, never a thinner walk.
@@ -676,7 +677,7 @@ describe("synthetic world graph — the seat RECAP composes through the real rou
     expect(body.pieces.map((p) => p.atomId)).toEqual([
       "world-from-primitives", "permission-self-sleep", "what-this-is-for", "ontology", "harness-power-use", "a-competent-turn", "recap",
     ]);
-    const recap = body.pieces.find((p) => p.atomId === "recap")!;
+    const recap = must(body.pieces.find((p) => p.atomId === "recap"));
     expect(recap.sourceKind).toBe("seat");
     expect(recap.text).toContain("sentinel-recap-7fce914a8");
   });
@@ -689,7 +690,7 @@ describe("synthetic world graph — the seat RECAP composes through the real rou
     expect(body.pieces.map((p) => p.atomId)).toEqual([
       "ontology", "what-you-can-do", "reference-material", "a-competent-turn", "recap",
     ]);
-    expect(body.pieces.find((p) => p.atomId === "recap")!.sourceKind).toBe("seat");
+    expect(must(body.pieces.find((p) => p.atomId === "recap")).sourceKind).toBe("seat");
   });
 
   it("a MISSING seat RECAP fails LOUD with a named error — never a silently thinner handover", async () => {

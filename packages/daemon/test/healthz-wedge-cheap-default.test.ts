@@ -10,6 +10,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { probeSessionFromHasSession } from "./helpers/probe-from-has-session.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { stubOf } from "./helpers/tmux-stub.js";
+import { must } from "./helpers/must.js";
 
 /**
  * OPR.0.4.3 healthz-wedge amplification fix — proof that attachAgentActivity is
@@ -54,10 +55,10 @@ describe("OPR.0.4.3 healthz-wedge — attachAgentActivity cheap default", () => 
     });
 
     expect(counter.captures).toBe(0); // THE cure: no per-node tmux capture on the hot path
-    expect(out[0]!.agentActivity!.state).toBe("unknown");
-    expect(out[0]!.agentActivity!.reason).toBe("no_runtime_hook");
-    expect(out[0]!.agentActivity!.evidenceSource).toBe("session_registry");
-    expect(out[0]!.agentActivity!.fallback).toBe(true);
+    expect(must(must(out[0]).agentActivity).state).toBe("unknown");
+    expect(must(must(out[0]).agentActivity).reason).toBe("no_runtime_hook");
+    expect(must(must(out[0]).agentActivity).evidenceSource).toBe("session_registry");
+    expect(must(must(out[0]).agentActivity).fallback).toBe(true);
   });
 
   it("captureFallback:true: a hook-less seat runs the per-node tmux capture (opt-in freshness via ?full/?refresh)", async () => {
@@ -93,7 +94,7 @@ describe("OPR.0.4.3 healthz-wedge — attachAgentActivity cheap default", () => 
     });
 
     expect(counter.captures).toBe(0);
-    expect(cheap[0]!.agentActivity).toEqual(hook);
-    expect(full[0]!.agentActivity).toEqual(hook);
+    expect(must(cheap[0]).agentActivity).toEqual(hook);
+    expect(must(full[0]).agentActivity).toEqual(hook);
   });
 });

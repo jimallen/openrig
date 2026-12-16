@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { describeBundleBehaviour } from "../src/domain/bundle/bundle-behaviour.js";
+import { must } from "./helpers/must.js";
 
 const manifest = { schema_version: 2, rig_spec: "rig.yaml", integrity: { files: { "rig.yaml": "a".repeat(64) } } };
 const generator = { openrigVersion: "0.6.6", commit: "1234567" };
@@ -23,7 +24,7 @@ describe("archive-only bundle behaviour", () => {
     expect(view.team).toMatchObject([{ seat: "build.worker", runtime: "claude-code", cwd: "." }]);
     expect(view.posture).toHaveLength(1);
     expect(view.posture[0]).toMatchObject({ basis: "explicit", nativeEffect: "unknown" });
-    expect(view.posture[0]!.selection).toContain("full_bypass");
+    expect(must(view.posture[0]).selection).toContain("full_bypass");
     expect(view.toldFiles).toEqual(expect.arrayContaining([expect.objectContaining({ pathOrRef: "agents/worker/brief.md", delivery: "send_text" })]));
     expect(view.alsoRuns).toEqual(expect.arrayContaining([
       expect.objectContaining({ pathOrRef: "openrig-home:plugins/core", resolution: "host_at_launch" }),
@@ -36,7 +37,7 @@ describe("archive-only bundle behaviour", () => {
 
   it("keeps startup action references tied to their agent and profile sources", () => {
     const files = fixture();
-    const agent = files.get("agents/worker/agent.yaml")!;
+    const agent = must(files.get("agents/worker/agent.yaml"));
     files.set("agents/worker/agent.yaml", agent
       .replace("  default:\n    uses:", "  default:\n    startup:\n      actions:\n      - {type: send_text, value: profile-message, idempotent: true}\n    uses:")
       .replace("startup:\n  files:", "startup:\n  actions:\n  - {type: send_text, value: agent-message, idempotent: true}\n  files:"));
@@ -75,7 +76,7 @@ describe("archive-only bundle behaviour", () => {
   }
   function policyFixture(runtime: string, policy?: string) {
     const files = fixture(runtime);
-    files.set("rig.yaml", files.get("rig.yaml")!.replace("permission_policy: builtin:yolo\n", policy ? `permission_policy: ${policy}\n` : ""));
+    files.set("rig.yaml", must(files.get("rig.yaml")).replace("permission_policy: builtin:yolo\n", policy ? `permission_policy: ${policy}\n` : ""));
     const frontmatter = "policy_schema_version: 1\nname: custom\nsource: custom\ndescription: Declared policy.\n";
     files.set("config.md", `---\n${frontmatter}surface: config\ndefault_posture: ask\nallow: []\nask: []\ndeny: []\ndestructive_class: []\n---\n`);
     files.set("floor.md", `---\n${frontmatter}surface: flag\nlaunch_posture: floor\n---\n`);
@@ -112,7 +113,7 @@ describe("archive-only bundle behaviour", () => {
 
   it.each([undefined, "floor.md", "config.md", "builtin:yolo", "builtin:auto", "auto.md"])("does not infer prompts from a host Codex profile with %s", policy => {
     const files = policyFixture("codex", policy);
-    files.set("rig.yaml", files.get("rig.yaml")!.replace("    runtime: codex\n", "    runtime: codex\n    codex_config_profile: host-profile\n"));
+    files.set("rig.yaml", must(files.get("rig.yaml")).replace("    runtime: codex\n", "    runtime: codex\n    codex_config_profile: host-profile\n"));
     const view = inspect(files);
     expect(view.state).toBe("generated");
     if (view.state !== "generated") throw new Error(view.reason);
@@ -133,7 +134,7 @@ describe("archive-only bundle behaviour", () => {
 
   it("never reads host paths and keeps missing selected files explicit", () => {
     const files = fixture();
-    files.set("agents/worker/agent.yaml", files.get("agents/worker/agent.yaml")!.replace("path: brief.md", "path: /private/host-context.md"));
+    files.set("agents/worker/agent.yaml", must(files.get("agents/worker/agent.yaml")).replace("path: brief.md", "path: /private/host-context.md"));
     const get = files.get.bind(files);
     files.get = (path) => { if (path.startsWith("/") || path.startsWith("../")) throw new Error("outside archive read"); return get(path); };
     const view = inspect(files);
@@ -145,7 +146,7 @@ describe("archive-only bundle behaviour", () => {
 
   it("uses declared imports without selecting unrelated resources", () => {
     const files = fixture();
-    files.set("agents/worker/agent.yaml", files.get("agents/worker/agent.yaml")!.replace("name: worker", "imports: [{ref: 'local:../shared'}]\nname: worker").replace("guidance: [role]", "guidance: [shared:other]"));
+    files.set("agents/worker/agent.yaml", must(files.get("agents/worker/agent.yaml")).replace("name: worker", "imports: [{ref: 'local:../shared'}]\nname: worker").replace("guidance: [role]", "guidance: [shared:other]"));
     files.set("agents/shared/agent.yaml", "name: shared\nversion: '1'\nresources:\n  guidance:\n  - {id: other, path: other.md, target: AGENTS.md, merge: managed_block}\nprofiles: {default: {uses: {}}}\n");
     files.set("agents/shared/other.md", "Selected import.");
     const view = inspect(files);
@@ -162,7 +163,7 @@ describe("archive-only bundle behaviour", () => {
 
   it("distinguishes host Codex config merges from seat-local extension files", () => {
     const files = fixture("codex");
-    files.set("agents/worker/agent.yaml", files.get("agents/worker/agent.yaml")!.replace("runtime: claude-code, type: hooks", "runtime: codex, type: codex_config_fragment"));
+    files.set("agents/worker/agent.yaml", must(files.get("agents/worker/agent.yaml")).replace("runtime: claude-code, type: hooks", "runtime: codex, type: codex_config_fragment"));
     const view = inspect(files);
     expect(view.state === "generated" && view.writes).toEqual(expect.arrayContaining([
       expect.objectContaining({ destinationBase: "codex_home", path: "config.toml", operation: "merge managed configuration fragment" }),
@@ -172,7 +173,7 @@ describe("archive-only bundle behaviour", () => {
 
   it("lists service commands and version requirements without probing either", () => {
     const files = fixture();
-    files.set("rig.yaml", files.get("rig.yaml")! + "services:\n  kind: compose\n  compose_file: compose.yaml\n  checkpoints:\n  - id: db\n    export_command: ./export-db.sh\n");
+    files.set("rig.yaml", must(files.get("rig.yaml")) + "services:\n  kind: compose\n  compose_file: compose.yaml\n  checkpoints:\n  - id: db\n    export_command: ./export-db.sh\n");
     files.set("compose.yaml", "services: {}\n");
     const view = inspect(files, { manifest: { ...manifest, compatibility: { min_cli_version: "0.6.6" } } });
     expect(view.state === "generated" && view.alsoRuns).toEqual(expect.arrayContaining([
@@ -187,7 +188,7 @@ describe("archive-only bundle behaviour", () => {
   it("does not invent a runtime when an external AgentSpec supplies its defaults", () => {
     const files = new Map([["rig.yaml", "name: demo\nversion: '1'\npods:\n- id: team\n  members:\n  - {id: worker, agent_ref: 'catalog:unavailable', profile: default, cwd: .}\n"]]);
     expect(inspect(files).state).toBe("not_generated");
-    files.set("rig.yaml", files.get("rig.yaml")!.replace("catalog:unavailable", "builtin:terminal"));
+    files.set("rig.yaml", must(files.get("rig.yaml")).replace("catalog:unavailable", "builtin:terminal"));
     const terminal = inspect(files);
     expect(terminal.state === "generated" && terminal.team[0]?.runtime).toBe("terminal");
   });
@@ -212,7 +213,7 @@ describe("archive-only bundle behaviour", () => {
 it.each([true, false])("reports authored non-interruptive default %s separately from availability", declared => {
   for (const runtime of ["claude-code", "codex", "pi"]) {
     const files = fixture(runtime);
-    files.set("rig.yaml", files.get("rig.yaml")! + `\nnon_interruptive: ${String(declared)}\n`);
+    files.set("rig.yaml", must(files.get("rig.yaml")) + `\nnon_interruptive: ${String(declared)}\n`);
     const view = inspect(files);
     expect(view.state).toBe("generated");
     if (view.state !== "generated") throw new Error(view.reason);

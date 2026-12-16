@@ -8,6 +8,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { composeQueueRepository, type ComposedQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { must } from "./helpers/must.js";
 
 // DEFECT qitem-20260827065907-b9ae334c (S1-class, desk-verified live, 3 specimens): the
 // queue NUDGE path fell through to tmux resolution for @external human destinations and
@@ -56,10 +57,10 @@ describe("external-nudge accounting (gateway-owned, never tmux)", () => {
       summary: "Founder alert: plain-language decision ask",
       evidenceRef: "shared-docs/rigs/v-openrig-build/state/evidence-a.md",
     });
-    await vi.waitFor(() => { expect(repo.getById(item.qitemId)!.lastNudgeResult).not.toBeNull(); });
+    await vi.waitFor(() => { expect(must(repo.getById(item.qitemId)).lastNudgeResult).not.toBeNull(); });
     // (a) tmux was NOT consulted — the row itself is the gateway's input:
     expect(sends).toHaveLength(0);
-    const fresh = repo.getById(item.qitemId)!;
+    const fresh = must(repo.getById(item.qitemId));
     // (b) honest wording: names the owning subsystem AND that tmux was not consulted,
     // and never claims positive tmux evidence for an address class tmux can never hold.
     expect(fresh.lastNudgeResult).toMatch(/^gateway-owned/);
@@ -77,7 +78,7 @@ describe("external-nudge accounting (gateway-owned, never tmux)", () => {
       summary: "Founder message: delivered on the phone",
       evidenceRef: "shared-docs/rigs/v-openrig-build/state/evidence-b.md",
     });
-    await vi.waitFor(() => { expect(repo.getById(item.qitemId)!.lastNudgeResult).not.toBeNull(); });
+    await vi.waitFor(() => { expect(must(repo.getById(item.qitemId)).lastNudgeResult).not.toBeNull(); });
     const undelivered = repo.findUndelivered({});
     expect(undelivered.map((u) => u.qitemId)).not.toContain(item.qitemId);
   });
@@ -99,9 +100,9 @@ describe("external-nudge accounting (gateway-owned, never tmux)", () => {
     });
     await repo.drainPendingWakeIntents();
     expect(sends.filter((s) => s.session === FOUNDER)).toHaveLength(0);
-    const successor = repo
+    const successor = must(repo
       .list({ destinationSession: FOUNDER, limit: 10 })
-      .find((r) => r.handedOffFrom === item.qitemId)!;
+      .find((r) => r.handedOffFrom === item.qitemId));
     expect(successor).toBeDefined();
     expect(successor.lastNudgeResult ?? "").toMatch(/^gateway-owned/);
   });
@@ -112,10 +113,10 @@ describe("external-nudge accounting (gateway-owned, never tmux)", () => {
       destinationSession: "bob@rig",
       body: "ping",
     });
-    await vi.waitFor(() => { expect(repo.getById(item.qitemId)!.lastNudgeResult).toBe("verified"); });
+    await vi.waitFor(() => { expect(must(repo.getById(item.qitemId)).lastNudgeResult).toBe("verified"); });
     expect(sends).toHaveLength(1);
-    expect(sends[0]!.session).toBe("bob@rig");
-    expect(repo.getById(item.qitemId)!.lastNudgeResult).toBe("verified");
+    expect(must(sends[0]).session).toBe("bob@rig");
+    expect(must(repo.getById(item.qitemId)).lastNudgeResult).toBe("verified");
   });
 
   it("CONTROL: a human-CLASS seat with a REAL pane (human-*@kernel) keeps tmux transport — only the virtual @external domain is gateway-owned", async () => {
@@ -126,9 +127,9 @@ describe("external-nudge accounting (gateway-owned, never tmux)", () => {
       summary: "Operator ping in plain language",
       evidenceRef: "shared-docs/rigs/v-openrig-build/state/evidence-d.md",
     });
-    await vi.waitFor(() => { expect(repo.getById(item.qitemId)!.lastNudgeResult).toBe("verified"); });
+    await vi.waitFor(() => { expect(must(repo.getById(item.qitemId)).lastNudgeResult).toBe("verified"); });
     expect(sends).toHaveLength(1);
-    expect(sends[0]!.session).toBe("human-operator@kernel");
-    expect(repo.getById(item.qitemId)!.lastNudgeResult).toBe("verified");
+    expect(must(sends[0]).session).toBe("human-operator@kernel");
+    expect(must(repo.getById(item.qitemId)).lastNudgeResult).toBe("verified");
   });
 });

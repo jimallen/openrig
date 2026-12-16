@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { SeenStore, DeadLetterStore, type StateFsOps } from "../src/domain/gateway/slack/state-store.js";
+import { must } from "./helpers/must.js";
 
 // In-memory FS fake — models append/write/read + a fixed clock, no real disk.
 function memFs(): StateFsOps & { files: Map<string, string> } {
@@ -13,7 +14,7 @@ function memFs(): StateFsOps & { files: Map<string, string> } {
         e.code = "ENOENT";
         throw e;
       }
-      return files.get(p)!;
+      return must(files.get(p));
     },
     appendFileSync(p: string, d: string) {
       files.set(p, (files.get(p) ?? "") + d);
@@ -54,7 +55,7 @@ describe("Slice-11 SeenStore — durable delivery-dedup (item 2)", () => {
     s.mark("qitem-1", "posted"); // crash-window duplicate re-delivery, byte-identical
     expect(s.load().size).toBe(1);
     // both lines are byte-identical (same id, same fixed clock, same status)
-    const lines = fsx.files.get("/s/seen.jsonl")!.trim().split("\n");
+    const lines = must(fsx.files.get("/s/seen.jsonl")).trim().split("\n");
     expect(lines.length).toBe(2);
     expect(lines[0]).toBe(lines[1]);
   });
@@ -71,7 +72,7 @@ describe("Slice-11 SeenStore — durable delivery-dedup (item 2)", () => {
     expect(s.seed(["a", "b", "c"])).toBe(3);
     const set = s.load();
     expect(set.has("a") && set.has("b") && set.has("c")).toBe(true);
-    expect(fsx.files.get("/s/seen.jsonl")!.includes('"status":"seeded"')).toBe(true);
+    expect(must(fsx.files.get("/s/seen.jsonl")).includes('"status":"seeded"')).toBe(true);
   });
 });
 
@@ -81,8 +82,8 @@ describe("Slice-11 DeadLetterStore — inbound never-drop, interruption-safe (it
     new DeadLetterStore("/s/dead.jsonl", fsx, clock).append({ ts: "1.1" }, 1);
     const all = new DeadLetterStore("/s/dead.jsonl", fsx, clock).readAll();
     expect(all).toHaveLength(1);
-    expect(all[0]!.attempts).toBe(1);
-    expect((all[0]!.ev as { ts: string }).ts).toBe("1.1");
+    expect(must(all[0]).attempts).toBe(1);
+    expect((must(all[0]).ev as { ts: string }).ts).toBe("1.1");
   });
 
   it("B2: readAll() is NON-destructive — a crash after read but before replaceAll loses nothing", () => {
@@ -105,11 +106,11 @@ describe("Slice-11 DeadLetterStore — inbound never-drop, interruption-safe (it
     d.append({ ts: "b" }, 1);
     const all = d.readAll();
     // pretend "a" landed, "b" still failing → keep only b with attempts+1
-    d.replaceAll([{ ev: all[1]!.ev, at: all[1]!.at, attempts: all[1]!.attempts + 1 }]);
+    d.replaceAll([{ ev: must(all[1]).ev, at: must(all[1]).at, attempts: must(all[1]).attempts + 1 }]);
     const remaining = d.readAll();
     expect(remaining).toHaveLength(1);
-    expect((remaining[0]!.ev).ts).toBe("b");
-    expect(remaining[0]!.attempts).toBe(2);
+    expect((must(remaining[0]).ev).ts).toBe("b");
+    expect(must(remaining[0]).attempts).toBe(2);
     expect(fsx.files.has("/s/dead.jsonl.tmp")).toBe(false); // temp renamed away, no litter
   });
 
@@ -124,7 +125,7 @@ describe("Slice-11 DeadLetterStore — inbound never-drop, interruption-safe (it
     }
     const final = d.readAll();
     expect(final).toHaveLength(1);
-    expect(final[0]!.attempts).toBe(6); // 1 initial + 5 retries, attempt-counted
+    expect(must(final[0]).attempts).toBe(6); // 1 initial + 5 retries, attempt-counted
   });
 
   it("readAll()/replaceAll() on a missing file are safe (no crash)", () => {

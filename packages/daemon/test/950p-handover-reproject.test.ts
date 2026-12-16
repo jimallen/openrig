@@ -39,6 +39,7 @@ import { FIXTURE_SPEC_SOURCE_TRUST, PERMISSIVE_JUDGE_IO } from "./helpers/spec-s
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import { logicalId } from "../src/domain/logical-id.js";
+import { must } from "./helpers/must.js";
 
 const tempDirs: string[] = [];
 
@@ -330,12 +331,12 @@ describe("workspaces-950p: rig handover re-projects CLAUDE.md identically to lau
         // Update CULTURE.md + rig.yaml agent_ref + node.agentRef (matching rig seat apply-spec).
         fs.writeFileSync(f.culturePath, "# CULTURE-V2-MARKER\nUpdated team culture.\n");
         fs.writeFileSync(f.specPath, RIG_YAML("local:agents/cos-v2"));
-        const rig = f.rigRepo.getRig(up.result.rigId)!;
-        const node = rig.nodes.find((n) => n.logicalId === logicalId("exec.cos"))!;
+        const rig = must(f.rigRepo.getRig(up.result.rigId));
+        const node = must(rig.nodes.find((n) => n.logicalId === logicalId("exec.cos")));
         f.db.prepare("UPDATE nodes SET agent_ref = ? WHERE id = ?").run("local:agents/cos-v2", node.id);
 
         const sourceArg = sourceMode === "fork"
-          ? `fork:${f.sessionRecords.latestSessionOf(node.id)!.sessionName}`
+          ? `fork:${must(f.sessionRecords.latestSessionOf(node.id)).sessionName}`
           : sourceMode;
         const res = await f.app.request("/api/seat/handover/exec-cos@proj-rig", {
           method: "POST",
@@ -385,8 +386,8 @@ describe("workspaces-950p: rig handover re-projects CLAUDE.md identically to lau
         if (!up.ok) throw new Error("expected instantiate ok");
         fs.writeFileSync(f.culturePath, "# CULTURE-PARITY-V2\nUpdated team culture.\n");
         fs.writeFileSync(f.specPath, RIG_YAML("local:agents/cos-v2"));
-        const rig = f.rigRepo.getRig(up.result.rigId)!;
-        const node = rig.nodes.find((n) => n.logicalId === logicalId("exec.cos"))!;
+        const rig = must(f.rigRepo.getRig(up.result.rigId));
+        const node = must(rig.nodes.find((n) => n.logicalId === logicalId("exec.cos")));
         f.db.prepare("UPDATE nodes SET agent_ref = ? WHERE id = ?").run("local:agents/cos-v2", node.id);
       }
 

@@ -24,6 +24,7 @@ import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js"
 import { waitBound, waitTimedOut, MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { must } from "./helpers/must.js";
 
 async function until<T>(read: () => Promise<T>, ok: (v: T) => boolean, what: string, ms = 20_000): Promise<T> {
   const bound = waitBound(ms);
@@ -82,7 +83,7 @@ if (argv[0] === "ls") {
         labels: { [SEAT_LABEL]: seat }, cwd: scratch.root, no_parent: true, no_notify: true, outlive_parent: true,
       });
     }
-    const rows: LiveSeatRow[] = SEATS.map((seat) => ({ canonicalSessionName: mintSessionName(seat), attachmentType: "hc", tmuxSession: mintSessionName(seat), rigName: "w37", logicalId: mintLogicalId(seat.split("@")[0]!) }));
+    const rows: LiveSeatRow[] = SEATS.map((seat) => ({ canonicalSessionName: mintSessionName(seat), attachmentType: "hc", tmuxSession: mintSessionName(seat), rigName: "w37", logicalId: mintLogicalId(must(seat.split("@")[0])) }));
     const host = new HcHost(scratch.client());
     const deps: TerminalServiceDeps = {
       resolveProvider: (name) => (name === "herdr" ? new HerdrAppProvider(createHerdrAppCli(path.join(dir, "herdr-app")), hcViewPaneCommands) : null),
@@ -107,22 +108,22 @@ if (argv[0] === "ls") {
     expect([...result.opened].sort()).toEqual([...SEATS].sort());
     const calls = log().map((c) => c.argv);
     expect(calls.map((a) => a.slice(0, a[0] === "do" ? 2 : 1).join(" "))).toEqual(["ls", "do space.new", "ls", "do pane.split", "do pane.split"]);
-    const sent = calls.filter((a) => a[0] === "do").map((a) => ({ command: a[1]!, args: JSON.parse(a[2]!) as { name?: string; argv: string[] } }));
-    expect(sent[0]!.args.name, "the composer names a rig view rig:<rig>; the space is never that name itself (rig-here closes a second rig:<rig>)").toBe("view:rig:w37");
+    const sent = calls.filter((a) => a[0] === "do").map((a) => ({ command: must(a[1]), args: JSON.parse(must(a[2])) as { name?: string; argv: string[] } }));
+    expect(must(sent[0]).args.name, "the composer names a rig view rig:<rig>; the space is never that name itself (rig-here closes a second rig:<rig>)").toBe("view:rig:w37");
     // every pane runs `<this scratch's hc> attach -- '<hashed terminal name>'` through sh -c, and nothing else
     for (const [i, s] of sent.entries()) {
       expect(s.args.argv.slice(0, 2)).toEqual(["sh", "-c"]);
       expect(s.args.argv[2], `pane ${String(i)}`).toMatch(new RegExp(`^'${scratch.hcBin.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}' attach -- 's-[0-9a-f]{24}'$`));
     }
-    expect(sent.map((s) => /'(s-[0-9a-f]{24})'$/.exec((s.args.argv[2]!))![1]).sort()).toEqual(SEATS.map(hcTerminalName).sort());
+    expect(sent.map((s) => must(/'(s-[0-9a-f]{24})'$/.exec((must(s.args.argv[2]))))[1]).sort()).toEqual(SEATS.map(hcTerminalName).sort());
   });
 
   it("the argv handed to the app, run in a pane as the app would, attaches to the seat and shows its screen; closing the viewer leaves the seat running", async () => {
-    const sent = log().map((c) => c.argv).filter((a) => a[0] === "do" && a[1] === "space.new").map((a) => (JSON.parse(a[2]!) as { argv: string[] }).argv);
+    const sent = log().map((c) => c.argv).filter((a) => a[0] === "do" && a[1] === "space.new").map((a) => (JSON.parse(must(a[2])) as { argv: string[] }).argv);
     expect(sent.length).toBeGreaterThan(0);
-    const argv = sent[0]!;
+    const argv = must(sent[0]);
     await scratch.client().call("terminal.run", { argv, name: "viewer1", cwd: scratch.root, no_parent: true, no_notify: true, outlive_parent: true });
-    const lead = SEATS.find((s) => argv[2]!.includes(hcTerminalName(s)))!;
+    const lead = must(SEATS.find((s) => must(argv[2]).includes(hcTerminalName(s))));
     const shown = await until(() => screen("viewer1"), (t) => t.includes(`MARK-${lead}`), "the viewer to show the seat's screen");
     expect(shown).toContain(`MARK-${lead}`);
     await scratch.client().call("terminal.kill", { terminal: "viewer1" });

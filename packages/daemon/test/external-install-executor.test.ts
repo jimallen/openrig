@@ -7,6 +7,7 @@ import { sqliteExternalInstallJournal } from "../src/adapters/sqlite-external-in
 import type { ExternalInstallAction } from "../src/domain/external-install-planner.js";
 import type { ExecFn } from "../src/adapters/tmux.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
+import { must } from "./helpers/must.js";
 
 
 function makeAction(overrides: Partial<ExternalInstallAction> & { requirementName: string }): ExternalInstallAction {
@@ -51,7 +52,7 @@ describe("ExternalInstallExecutor", () => {
 
     expect(exec).toHaveBeenCalledWith("brew install 'ripgrep'");
     expect(summary.completed).toHaveLength(1);
-    expect(summary.completed[0]!.requirementName).toBe("ripgrep");
+    expect(must(summary.completed[0]).requirementName).toBe("ripgrep");
   });
 
   // T2: Success journaled with stdout, status='completed', durationMs > 0
@@ -65,7 +66,7 @@ describe("ExternalInstallExecutor", () => {
     ]);
 
     expect(summary.completed).toHaveLength(1);
-    const result = summary.completed[0]!;
+    const result = must(summary.completed[0]);
     expect(result.stdout).toBe("ok");
     expect(result.durationMs).toBeGreaterThanOrEqual(0);
   });
@@ -81,7 +82,7 @@ describe("ExternalInstallExecutor", () => {
     ]);
 
     expect(summary.failed).toHaveLength(1);
-    expect(summary.failed[0]!.errorMessage).toContain("package not found");
+    expect(must(summary.failed[0]).errorMessage).toContain("package not found");
   });
 
   // T4: manual_only in approved list still skipped (defense in depth)
@@ -96,7 +97,7 @@ describe("ExternalInstallExecutor", () => {
 
     expect(exec).not.toHaveBeenCalled();
     expect(summary.skipped).toHaveLength(1);
-    expect(summary.skipped[0]!.status).toBe("skipped");
+    expect(must(summary.skipped[0]).status).toBe("skipped");
   });
 
   // T5: Multiple actions in sequence (verify exec call order)
@@ -132,8 +133,8 @@ describe("ExternalInstallExecutor", () => {
 
     expect(summary.failed).toHaveLength(1);
     expect(summary.completed).toHaveLength(1);
-    expect(summary.failed[0]!.requirementName).toBe("fail-pkg");
-    expect(summary.completed[0]!.requirementName).toBe("ok-pkg");
+    expect(must(summary.failed[0]).requirementName).toBe("fail-pkg");
+    expect(must(summary.completed[0]).requirementName).toBe("ok-pkg");
   });
 
   // T7: bootstrap_actions row mapping: all fields verified
@@ -209,9 +210,9 @@ describe("ExternalInstallExecutor", () => {
     const rows = db.prepare("SELECT * FROM bootstrap_actions WHERE bootstrap_id = ? ORDER BY seq")
       .all("bs-1") as { subject_name: string; status: string }[];
     expect(rows).toHaveLength(2);
-    expect(rows[0]!.subject_name).toBe("unapproved-pkg");
-    expect(rows[0]!.status).toBe("skipped");
-    expect(rows[1]!.subject_name).toBe("approved-pkg");
-    expect(rows[1]!.status).toBe("completed");
+    expect(must(rows[0]).subject_name).toBe("unapproved-pkg");
+    expect(must(rows[0]).status).toBe("skipped");
+    expect(must(rows[1]).subject_name).toBe("approved-pkg");
+    expect(must(rows[1]).status).toBe("completed");
   });
 });

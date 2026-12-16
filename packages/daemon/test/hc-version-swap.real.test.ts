@@ -19,6 +19,7 @@ import { HcCoreRefusalHealthSource } from "../src/domain/terminal/hc-core-refusa
 import { HcUntestedVersionHealthSource } from "../src/domain/terminal/hc-untested-version-health.js";
 import { until } from "./hc-private-core.js";
 import { assertPrivateHcEnv, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js";
+import { must } from "./helpers/must.js";
 
 const BINS = process.env["OPENRIG_TEST_HC_VERSION_BINS"];
 const bin = (version: string): string => join(BINS ?? "", `bin-${version}`, "herdr-core");
@@ -82,17 +83,17 @@ describe.skipIf(!haveAll || !linux)("a real core swapped for another release und
     const seat = await begin("0.1.15");
     const untested = new HcUntestedVersionHealthSource(() => coreVersion);
     const refusal = new HcCoreRefusalHealthSource(() => client.refusedBecause);
-    expect(watch!.state()).toBe("streaming");
+    expect(must(watch).state()).toBe("streaming");
     expect(lastVersion()).toBe("0.1.15");
     expect(untested.coverage()).toHaveLength(1);              // 0.1.15 is accepted, not tested
-    const coreId = watch!.pinnedCoreId();
+    const coreId = must(watch).pinnedCoreId();
     expect(coreId).toBeTruthy();
 
     swapTo("0.1.16");
     await until(() => lastVersion(), (v) => v === "0.1.16", "the watch to reconnect to the 0.1.16 core");
-    expect(watch!.state()).toBe("streaming");
-    expect(watch!.pinnedCoreId()).toBe(coreId);               // the same core, not a swapped one
-    expect(watch!.view().terminals.get(seat.address)).toMatchObject({ state: "live", pid: seat.pid });
+    expect(must(watch).state()).toBe("streaming");
+    expect(must(watch).pinnedCoreId()).toBe(coreId);               // the same core, not a swapped one
+    expect(must(watch).view().terminals.get(seat.address)).toMatchObject({ state: "live", pid: seat.pid });
     expect(client.refusedBecause).toBeNull();
     expect(refusal.coverage()).toEqual([]);
     expect(untested.coverage()).toEqual([]);                  // 0.1.16 is the tested version
@@ -101,9 +102,9 @@ describe.skipIf(!haveAll || !linux)("a real core swapped for another release und
     swapTo("0.1.15");
     await until(() => connected().length, (n) => n >= 3, "the watch to reconnect to the 0.1.15 core");
     expect(lastVersion()).toBe("0.1.15");
-    expect(watch!.state()).toBe("streaming");
-    expect(watch!.pinnedCoreId()).toBe(coreId);
-    expect(watch!.view().terminals.get(seat.address)).toMatchObject({ state: "live", pid: seat.pid });
+    expect(must(watch).state()).toBe("streaming");
+    expect(must(watch).pinnedCoreId()).toBe(coreId);
+    expect(must(watch).view().terminals.get(seat.address)).toMatchObject({ state: "live", pid: seat.pid });
     expect(client.refusedBecause).toBeNull();
     expect(untested.coverage()).toHaveLength(1);
     expect(notices.filter((n) => n.kind === "refused")).toEqual([]);
@@ -113,11 +114,11 @@ describe.skipIf(!haveAll || !linux)("a real core swapped for another release und
     const seat = await begin("0.1.16");
     const untested = new HcUntestedVersionHealthSource(() => coreVersion);
     const refusal = new HcCoreRefusalHealthSource(() => client.refusedBecause);
-    expect(watch!.state()).toBe("streaming");
+    expect(must(watch).state()).toBe("streaming");
     expect(refusal.coverage()).toEqual([]);
 
     swapTo("0.1.14");
-    await until(() => watch!.state(), (s) => s === "refused", "the watch to refuse the 0.1.14 core");
+    await until(() => must(watch).state(), (s) => s === "refused", "the watch to refuse the 0.1.14 core");
     expect(notices.filter((n) => n.kind === "refused")).toHaveLength(1);
     expect(notices.find((n) => n.kind === "refused")).toMatchObject({ refusal: { kind: "unsupported_version" } });
     const rows = refusal.coverage();

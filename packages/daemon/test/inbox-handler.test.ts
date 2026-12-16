@@ -16,6 +16,7 @@ import { timeTextOf } from "../src/domain/time-values.js";
 import type { PersistedEvent } from "../src/domain/rig-event-types.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { must } from "./helpers/must.js";
 
 describe("InboxHandler", () => {
   let db: Database.Database;
@@ -96,7 +97,7 @@ describe("InboxHandler", () => {
     expect(result.entry.state).toBe("absorbed");
     expect(result.entry.absorbedQitemId).toBe(result.qitemId);
 
-    const qitem = queueRepo.getById(result.qitemId)!;
+    const qitem = must(queueRepo.getById(result.qitemId));
     expect(qitem.body).toBe("review this");
     expect(qitem.priority).toBe("urgent");
     expect(qitem.sourceSession).toBe("alice@rig");
@@ -153,7 +154,7 @@ describe("InboxHandler", () => {
 
     const pending = inbox.listPending("bob@rig");
     expect(pending).toHaveLength(1);
-    expect(pending[0]!.body).toBe("1");
+    expect(must(pending[0]).body).toBe("1");
   });
 });
 
@@ -198,7 +199,7 @@ describe("InboxHandler human-route metadata (workspaces-h5yos.4)", () => {
         urgency: "urgent",
       });
       const result = await inbox.absorb(entry.inboxId, destination);
-      const qitem = queueRepo.getById(result.qitemId)!;
+      const qitem = must(queueRepo.getById(result.qitemId));
       expect(qitem.destinationSession).toBe(destination);
       expect(qitem.summary).toBe("Inbox from dev-impl@rig: First line of request second line with details");
       expect(qitem.evidenceRef).toBe(`inbox:${entry.inboxId}`);
@@ -213,9 +214,9 @@ describe("InboxHandler human-route metadata (workspaces-h5yos.4)", () => {
       body: longBody,
     });
     const longAbsorbed = await inbox.absorb(longEntry.inboxId, "founder@external");
-    const longQitem = queueRepo.getById(longAbsorbed.qitemId)!;
+    const longQitem = must(queueRepo.getById(longAbsorbed.qitemId));
     expect(longQitem.summary).toMatch(/^Inbox from dev-impl@rig: Review x+…$/);
-    expect(longQitem.summary!.length).toBeLessThanOrEqual(140);
+    expect(must(longQitem.summary).length).toBeLessThanOrEqual(140);
     expect(longQitem.evidenceRef).toBe(`inbox:${longEntry.inboxId}`);
 
     const blankEntry = inbox.drop({
@@ -224,7 +225,7 @@ describe("InboxHandler human-route metadata (workspaces-h5yos.4)", () => {
       body: "   \n\t  ",
     });
     const blankAbsorbed = await inbox.absorb(blankEntry.inboxId, "founder@external");
-    const blankQitem = queueRepo.getById(blankAbsorbed.qitemId)!;
+    const blankQitem = must(queueRepo.getById(blankAbsorbed.qitemId));
     expect(blankQitem.summary).toBe("Inbox from dev-impl@rig (empty message)");
     expect(blankQitem.summary).not.toContain(blankEntry.inboxId);
     expect(blankQitem.evidenceRef).toBe(`inbox:${blankEntry.inboxId}`);
@@ -264,18 +265,18 @@ describe("InboxHandler human-route metadata (workspaces-h5yos.4)", () => {
     insertLegacy.run(paddedId, "founder@external", "alice@rig", "Legacy check");
 
     const newlineAbsorbed = await inbox.absorb(newlineId, "founder@external");
-    const newlineQitem = queueRepo.getById(newlineAbsorbed.qitemId)!;
+    const newlineQitem = must(queueRepo.getById(newlineAbsorbed.qitemId));
     expect(newlineQitem.sourceSession).toBe("alice@rig");
     expect(newlineQitem.summary).toBe("Inbox from alice@rig (empty message)");
     expect(newlineQitem.summary).not.toContain("\n");
     expect(newlineQitem.summary).not.toContain("bob@rig");
     expect(newlineQitem.evidenceRef).toBe(`inbox:${newlineId}`);
-    expect(inbox.getById(newlineQitem.evidenceRef!.slice("inbox:".length))?.inboxId).toBe(newlineId);
+    expect(inbox.getById(must(newlineQitem.evidenceRef).slice("inbox:".length))?.inboxId).toBe(newlineId);
 
     const paddedAbsorbed = await inbox.absorb(paddedId, "founder@external");
-    const paddedQitem = queueRepo.getById(paddedAbsorbed.qitemId)!;
+    const paddedQitem = must(queueRepo.getById(paddedAbsorbed.qitemId));
     expect(paddedQitem.evidenceRef).toBe(`inbox:${paddedId}`);
-    expect(inbox.getById(paddedQitem.evidenceRef!.slice("inbox:".length))?.inboxId).toBe(paddedId);
+    expect(inbox.getById(must(paddedQitem.evidenceRef).slice("inbox:".length))?.inboxId).toBe(paddedId);
   });
 
   it("still refuses unregistered @external targets and rolls back the inbox entry to pending", async () => {

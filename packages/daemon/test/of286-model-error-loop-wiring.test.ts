@@ -14,6 +14,7 @@ import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { OPENRIG_HOME } from "../src/openrig-compat.js";
 
 import { censusTimeout } from "./helpers/wait-timeout.js";
+import { must } from "./helpers/must.js";
 // workspaces-8or4: this census costs 8.8 s CPU run alone (85f6809fd, 2026-12-09, .workspaces/build-impl/evidence/8or4/table.md); its timeout is 10 x that (censusTimeout), not the 20 s default.
 vi.setConfig({ testTimeout: censusTimeout(8_800) });
 
@@ -55,22 +56,22 @@ describe("OF-286 a daemon built over a database with a looping Pi seat", () => {
       // The boot reconciler found no terminals and detached the sessions; they are recorded running again, as on a live host.
       daemon.db.prepare("UPDATE sessions SET status = 'running'").run();
       // rig health
-      const found = daemon.deps.healthProjection!.list().records.filter((r) => r.detector === "seat.model-error-loop");
-      expect(found.map((r) => (r.scope as { seatId: string }).seatId).sort()).toEqual([seats[0]!.node]);
-      expect(found[0]!.summary).toContain("(pi)");
+      const found = must(daemon.deps.healthProjection).list().records.filter((r) => r.detector === "seat.model-error-loop");
+      expect(found.map((r) => (r.scope as { seatId: string }).seatId).sort()).toEqual([must(seats[0]).node]);
+      expect(must(found[0]).summary).toContain("(pi)");
       // rig ps: the rig's ATTN count
-      const entry = daemon.deps.psProjectionService.getEntries().find((e) => e.name === "wired")!;
+      const entry = must(daemon.deps.psProjectionService.getEntries().find((e) => e.name === "wired"));
       expect(entry.attentionCount).toBe(1);
       // rig ps --nodes: the flag on the node
       const res = await daemon.app.request(`/api/rigs/${RIG}/nodes`);
       expect(res.status).toBe(200);
       const nodes = await res.json() as { logicalId: string; modelErrorLoop?: { total: number; line: string }; agentActivity?: { state: string } }[];
-      expect(nodes.find((n) => n.logicalId === "verify.qa")!.modelErrorLoop).toMatchObject({ total: 7 });
-      expect(nodes.find((n) => n.logicalId === "verify.qa")!.modelErrorLoop!.line).toContain("looping on model errors: 7 failed requests");
-      expect(nodes.find((n) => n.logicalId === "verify.sec")!.modelErrorLoop).toBeUndefined();
-      expect(nodes.find((n) => n.logicalId === "exec.cos")!.modelErrorLoop).toBeUndefined();
+      expect(must(nodes.find((n) => n.logicalId === "verify.qa")).modelErrorLoop).toMatchObject({ total: 7 });
+      expect(must(must(nodes.find((n) => n.logicalId === "verify.qa")).modelErrorLoop).line).toContain("looping on model errors: 7 failed requests");
+      expect(must(nodes.find((n) => n.logicalId === "verify.sec")).modelErrorLoop).toBeUndefined();
+      expect(must(nodes.find((n) => n.logicalId === "exec.cos")).modelErrorLoop).toBeUndefined();
       // the Chief of Staff is told, once per looping seat
-      const notifier = daemon.deps.seatModelErrorLoopNotifier!;
+      const notifier = must(daemon.deps.seatModelErrorLoopNotifier);
       expect(notifier).toBeDefined();
       await notifier.tick();
       await notifier.tick();

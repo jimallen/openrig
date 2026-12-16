@@ -26,6 +26,7 @@ import { SeenStore } from "../src/domain/gateway/slack/state-store.js";
 import type { ChannelMapEntry } from "../src/domain/gateway/slack/channel-map.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { must } from "./helpers/must.js";
 
 const human = "human-founder@external";
 const registry = { ok: true as const, entities: [{ entityId: "human-founder", class: "human" as const, displayName: "Founder", address: human, connectorBindings: [{ kind: "slack" as const, connectorRef: "primary", secretsRef: "env:SLACK_BOT_TOKEN", role: "primary" as const, handle: "UFOUNDER" }], prefs: { deliveryClass: "A" as const } }] };
@@ -98,7 +99,7 @@ describe("#192 channel map through the real Slack wire", () => {
     expect(wire.dispatcher.dispatch("post_message", human, alert)).toMatchObject({ ok: true });
     await vi.waitFor(() => { expect(posts.length).toBeGreaterThan(before); });
     await vi.waitFor(() => { expect(repo.getById(mintQitemId(qitemId))?.deliveryOutcome).toBe("posted"); });
-    return posts.at(-1)!;
+    return must(posts.at(-1));
   }
   // Another notification episode of an already-posted item (what a later owner notification on
   // the same row dispatches): same payload, a new notification key.
@@ -107,7 +108,7 @@ describe("#192 channel map through the real Slack wire", () => {
     const alert = { ...(alerts.get(qitemId) as object), notificationKey: `${qitemId}:${episode}` };
     expect(wire.dispatcher.dispatch("post_message", human, alert)).toMatchObject({ ok: true });
     await vi.waitFor(() => { expect(posts.length).toBeGreaterThan(before); });
-    return posts.at(-1)!;
+    return must(posts.at(-1));
   }
   const ask = (sourceSession: string, extra: Record<string, unknown> = {}) =>
     repo.create({ sourceSession, destinationSession: human, summary: "Merge it?", evidenceRef: "packages/daemon/test/slack-channel-map-wire.test.ts", body: "Approve or hold?", nudge: false, ...extra });
@@ -190,13 +191,13 @@ describe("#192 channel map through the real Slack wire", () => {
   // and recorded; every retry or replay of that post reuses it with its thread. A remap applies to
   // posts whose first attempt comes after it.
   async function retainFailedPost(qitemId: string, mode: "failed" | "landed"): Promise<Record<string, unknown>> {
-    const alert = (await makeQueuePorts(repo, { loadHumanRegistry: () => registry }).listHumanAlerts({})).find((q) => q.qitemId === qitemId)!;
+    const alert = must((await makeQueuePorts(repo, { loadHumanRegistry: () => registry }).listHumanAlerts({})).find((q) => q.qitemId === qitemId));
     nextPost = mode;
     const before = posts.length;
     expect(wire.dispatcher.dispatch("post_message", human, alert)).toMatchObject({ ok: true });
     await vi.waitFor(() => { expect(posts.length).toBeGreaterThan(before); });
     await vi.waitFor(() => { expect(repo.getById(mintQitemId(qitemId))?.deliveryOutcome).toBe("transport-failed"); });
-    return posts.at(-1)!;
+    return must(posts.at(-1));
   }
 
   it("R2: a retained reply-to retry after a remap posts to the ORIGINAL channel with its root, and reconciles there", async () => {
@@ -304,13 +305,13 @@ describe("#192 channel map through the real Slack wire", () => {
   it("a supplemental part retried after a remap follows its primary into the original channel and thread", async () => {
     rewire(MAP);
     const pr = await ask("pr@my-rig", { humanDetail: "Longer detail for the thread." });
-    const alert = (await makeQueuePorts(repo, { loadHumanRegistry: () => registry }).listHumanAlerts({})).find((q) => q.qitemId === pr.qitemId)!;
+    const alert = must((await makeQueuePorts(repo, { loadHumanRegistry: () => registry }).listHumanAlerts({})).find((q) => q.qitemId === pr.qitemId));
     const before = posts.length;
     expect(wire.dispatcher.dispatch("post_message", human, alert)).toMatchObject({ ok: true });
     await vi.waitFor(() => { expect(posts.length).toBeGreaterThan(before); }); // primary posted as root
     nextPost = "failed"; // ...but the supplemental part fails
     await vi.waitFor(() => { expect(posts.length).toBeGreaterThan(before + 1); });
-    const primary = posts[before]!;
+    const primary = must(posts[before]);
     expect(primary).toMatchObject({ channel: "C0EXAMPLE2" });
     const primaryTs = `${String(before + 1)}.1`;
     const afterFail = posts.length;
@@ -352,7 +353,7 @@ describe("#192 channel map through the real Slack wire", () => {
   it("first map added: a supplemental part retried after the map is added follows its primary in the default channel", async () => {
     rewire(undefined);
     const pr = await ask("pr@my-rig", { humanDetail: "Longer detail for the thread." });
-    const alert = (await makeQueuePorts(repo, { loadHumanRegistry: () => registry }).listHumanAlerts({})).find((q) => q.qitemId === pr.qitemId)!;
+    const alert = must((await makeQueuePorts(repo, { loadHumanRegistry: () => registry }).listHumanAlerts({})).find((q) => q.qitemId === pr.qitemId));
     const before = posts.length;
     expect(wire.dispatcher.dispatch("post_message", human, alert)).toMatchObject({ ok: true });
     await vi.waitFor(() => { expect(posts.length).toBeGreaterThan(before); });
@@ -432,7 +433,7 @@ describe("#192 channel map through the real Slack wire", () => {
       expect(map.partOf(`${String(n)}.1`, "C0DEFAULT")).toBeNull();
     }
     const stamps = repo.transitionLog.listForQitem(pr.qitemId).map((t) => t.transitionNote ?? "").map(parsePostedStamp).filter(Boolean);
-    expect(stamps.every((st) => st!.channel === "C0EXAMPLE2")).toBe(true);
+    expect(stamps.every((st) => must(st).channel === "C0EXAMPLE2")).toBe(true);
   });
 
   it("an aggregate digest has no seat and posts to the default channel", async () => {
@@ -468,11 +469,11 @@ describe("#192 channel map through the real Slack wire", () => {
   it("inbound is unchanged: top-level messages in any channel land at inboundDestination; a reply in a mapped channel's thread reaches its seat", async () => {
     rewire(MAP, true);
     await vi.waitFor(() => { expect(sockets).toHaveLength(1); });
-    sockets[0]!.onopen?.();
+    must(sockets[0]).onopen?.();
     const pr = await ask("pr@my-rig");
     await deliver(pr.qitemId); // root 1.1 in C0EXAMPLE2
     const send = async (channel: string, ts: string, thread_ts?: string) => {
-      sockets[0]!.onmessage?.({ data: JSON.stringify({ envelope_id: `e-${ts}`, type: "events_api", payload: { event: { type: "message", user: "UFOUNDER", text: "hello", ts, channel, ...(thread_ts ? { thread_ts } : {}) } } }) });
+      must(sockets[0]).onmessage?.({ data: JSON.stringify({ envelope_id: `e-${ts}`, type: "events_api", payload: { event: { type: "message", user: "UFOUNDER", text: "hello", ts, channel, ...(thread_ts ? { thread_ts } : {}) } } }) });
       await new Promise((r) => setTimeout(r, 50));
     };
     const inbound = () => repo.list({ limit: 100 }).filter((q) => q.tags?.includes("inbound"));
@@ -495,7 +496,7 @@ describe("#192 channel map through the real Slack wire", () => {
     for (const channel of ["C0DEFAULT", "C0EXAMPLE1", "C0EXAMPLE2"]) seen.mark(`${channel}:1000.000001`, "landed");
     rewire(MAP, true);
     await vi.waitFor(() => { expect(sockets).toHaveLength(1); });
-    sockets[0]!.onopen?.();
+    must(sockets[0]).onopen?.();
     await vi.waitFor(() => { expect(historyChannels).toContain("C0DEFAULT"); }, { timeout: 15_000 });
     expect(new Set(historyChannels)).toEqual(new Set(["C0DEFAULT"]));
     const status = wire.status?.() as { recovery: { channel: string; channels?: unknown } };

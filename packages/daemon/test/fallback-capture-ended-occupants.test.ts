@@ -18,6 +18,7 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
+import { must } from "./helpers/must.js";
 
 type Row = "running" | "detached" | "exited" | "exited*" | "superseded";
 
@@ -46,15 +47,15 @@ describe("seats whose occupant of record has ended: every reader of the current 
     });
     if (fresh !== null) {
       db.prepare("INSERT INTO events (rig_id, type, payload) VALUES (?, 'seat.fresh_launched', ?)").run(rig.id, JSON.stringify({
-        nodeId: node.id, sessionId: made[fresh]!.id, newGeneration: sessionRegistry.currentOccupantTenure(node.id)!.generationUuid,
+        nodeId: node.id, sessionId: must(made[fresh]).id, newGeneration: must(sessionRegistry.currentOccupantTenure(node.id)).generationUuid,
       }));
     }
     return { rig, node, made };
   }
 
   const planOf = (rigId: string) => {
-    const rig = setup.rigRepo.getRig(mintRigId(rigId))!;
-    return buildRestorePlanPreview(rig, null, previewSessionRows(new SqliteSessionRecords(db), rig, null), undefined, Date.now(), readFreshOccupantRelations(new SqliteSessionRecords(db), new SqliteRigEventLog(db), mintRigId(rigId))).nodes.find((n) => n.logicalId === "seat")!;
+    const rig = must(setup.rigRepo.getRig(mintRigId(rigId)));
+    return must(buildRestorePlanPreview(rig, null, previewSessionRows(new SqliteSessionRecords(db), rig, null), undefined, Date.now(), readFreshOccupantRelations(new SqliteSessionRecords(db), new SqliteRigEventLog(db), mintRigId(rigId))).nodes.find((n) => n.logicalId === "seat"));
   };
 
   // Shapes whose occupant of record ended: no live occupant, history holds a token.
@@ -84,26 +85,26 @@ describe("seats whose occupant of record has ended: every reader of the current 
 
     it("the eligibility gate does not refuse the rig for that seat (it has no startup context and no live token, and needs neither)", () => {
       const { rig } = seed("elig", rows, fresh);
-      expect(assessRehydrateState(new SqliteRehydrateSnapshotFacts(db), new SqliteRigEventLog(db), setup.rigRepo.getRig(rig.id)!, new SqliteSessionRecords(db))).toEqual({ ok: true, blockers: [] });
+      expect(assessRehydrateState(new SqliteRehydrateSnapshotFacts(db), new SqliteRigEventLog(db), must(setup.rigRepo.getRig(rig.id)), new SqliteSessionRecords(db))).toEqual({ ok: true, blockers: [] });
     });
   });
 
   it("control: a seat with no token anywhere in its history IS still refused by the eligibility gate (the decision is derived, not constant)", () => {
     const { rig, node } = seed("notoken", ["exited*"], null);
     db.prepare("UPDATE sessions SET resume_token = NULL, resume_type = NULL WHERE node_id = ?").run(node.id);
-    expect(assessRehydrateState(new SqliteRehydrateSnapshotFacts(db), new SqliteRigEventLog(db), setup.rigRepo.getRig(rig.id)!, new SqliteSessionRecords(db)).blockers).toEqual(["node seat has runtime claude-code but no startup context or resume token"]);
+    expect(assessRehydrateState(new SqliteRehydrateSnapshotFacts(db), new SqliteRigEventLog(db), must(setup.rigRepo.getRig(rig.id)), new SqliteSessionRecords(db)).blockers).toEqual(["node seat has runtime claude-code but no startup context or resume token"]);
   });
 
   it("a later deliberate stop makes a tokenless detached predecessor absent for eligibility", () => {
     const { rig, made } = seed("stop-after-detach", ["detached", "exited*"], null);
-    db.prepare("UPDATE sessions SET resume_token = NULL, resume_type = NULL WHERE id = ?").run(made[0]!.id);
-    expect(assessRehydrateState(new SqliteRehydrateSnapshotFacts(db), new SqliteRigEventLog(db), setup.rigRepo.getRig(rig.id)!, new SqliteSessionRecords(db))).toEqual({ ok: true, blockers: [] });
+    db.prepare("UPDATE sessions SET resume_token = NULL, resume_type = NULL WHERE id = ?").run(must(made[0]).id);
+    expect(assessRehydrateState(new SqliteRehydrateSnapshotFacts(db), new SqliteRigEventLog(db), must(setup.rigRepo.getRig(rig.id)), new SqliteSessionRecords(db))).toEqual({ ok: true, blockers: [] });
   });
 
   it("control: a seat whose last live row is detached keeps its occupant in the plan, and is not waived by the eligibility gate's new rule", () => {
     const { rig, made } = seed("detached", ["superseded", "detached"], 1);
-    expect(planOf(rig.id).occupantSessionId).toBe(made[1]!.id);
-    expect(assessRehydrateState(new SqliteRehydrateSnapshotFacts(db), new SqliteRigEventLog(db), setup.rigRepo.getRig(rig.id)!, new SqliteSessionRecords(db))).toEqual({ ok: true, blockers: [] });
+    expect(planOf(rig.id).occupantSessionId).toBe(must(made[1]).id);
+    expect(assessRehydrateState(new SqliteRehydrateSnapshotFacts(db), new SqliteRigEventLog(db), must(setup.rigRepo.getRig(rig.id)), new SqliteSessionRecords(db))).toEqual({ ok: true, blockers: [] });
   });
 
   it("a fresh record naming a row the seat does not hold is still loud: the capture is ambiguous with no candidates, and the plan says so (the rule is not over-widened)", () => {

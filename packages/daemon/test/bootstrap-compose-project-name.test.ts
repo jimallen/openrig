@@ -20,6 +20,7 @@ import { SqliteRuntimeVerifications } from "../src/adapters/sqlite-runtime-verif
 import { RuntimeVerifier } from "../src/domain/runtime-verifier.js";
 import { nodeRuntimeProbeExec } from "../src/adapters/node-runtime-probe-failure.js";
 import { nodeBootstrapSpecFile } from "../src/adapters/node-bootstrap-spec-file.js";
+import { must } from "./helpers/must.js";
 
 type PrelaunchHook = (rigId: string, replacedRigIds?: readonly string[]) => Promise<{ ok: boolean; code?: string; message?: string }>;
 type ServiceHookFn = (
@@ -85,12 +86,12 @@ ${scenario === "explicit" ? "  project_name: requested-project\n" : ""}pods:
 edges: []
 `;
       const hook = await getBuildServicePrelaunchHook(orchestrator)(yaml, process.cwd(), [], []);
-      const result = await hook!(current.id, replaced);
+      const result = await must(hook)(current.id, replaced);
       expect(result.ok).toBe(scenario !== "failure" && scenario !== "ambiguous");
       if (scenario === "ambiguous") {
         expect(result.code).toBe("compose_project_conflict");
         for (const id of replaced) {
-          expect(result.message).toContain(`${id}: ${rigRepo.getServicesRecord(id)!.projectName}`);
+          expect(result.message).toContain(`${id}: ${must(rigRepo.getServicesRecord(id)).projectName}`);
         }
         expect(result.message).toContain("Set services.project_name in the rig spec YAML");
         expect(result.message).toContain("re-run the same command");
@@ -99,7 +100,7 @@ edges: []
         expect(rigRepo.getServicesRecord(current.id)).toBeNull();
       } else {
         const expected = scenario === "explicit" ? "requested-project" : "legacy-project";
-        expect(rigRepo.getServicesRecord(current.id)!.projectName).toBe(expected);
+        expect(must(rigRepo.getServicesRecord(current.id)).projectName).toBe(expected);
         expect(commands.some(cmd => cmd.includes(`-p '${expected}'`) && cmd.includes("up -d"))).toBe(true);
         expect(commands.some(cmd => cmd.includes("down"))).toBe(false);
         if (scenario === "success") {
@@ -139,15 +140,15 @@ edges: []
       }
       if (scenario === "unarchived") {
         expect(await orchestrator.teardown(first.id)).toEqual({ ok: true, kept: `kept project shared: still used by rig first (${second.id})` });
-        expect(rigRepo.getServicesRecord(first.id)!.latestReceiptJson).toBe("{}");
+        expect(must(rigRepo.getServicesRecord(first.id)).latestReceiptJson).toBe("{}");
         expect(commands).toEqual([]);
         expect(await orchestrator.teardown(second.id)).toEqual({ ok: true });
-        expect(rigRepo.getServicesRecord(second.id)!.latestReceiptJson).toBeNull();
+        expect(must(rigRepo.getServicesRecord(second.id)).latestReceiptJson).toBeNull();
         expect(commands).toHaveLength(1);
       } else {
         for (const rig of [first, second]) {
           expect(await orchestrator.teardown(rig.id)).toEqual({ ok: true });
-          expect(rigRepo.getServicesRecord(rig.id)!.latestReceiptJson).toBeNull();
+          expect(must(rigRepo.getServicesRecord(rig.id)).latestReceiptJson).toBeNull();
         }
         expect(commands).toHaveLength(2);
       }
@@ -192,16 +193,16 @@ edges: []
       const first = rigRepo.createRig("demo-rig");
       const second = rigRepo.createRig("demo-rig-2");
       for (const rig of [first, second]) {
-        expect(await hook!(rig.id)).toMatchObject({ ok: true });
-        const stored = rigRepo.getServicesRecord(rig.id)!;
+        expect(await must(hook)(rig.id)).toMatchObject({ ok: true });
+        const stored = must(rigRepo.getServicesRecord(rig.id));
         const expected = explicit ?? deriveComposeProjectName(rig.id);
         expect(stored.projectName).toBe(expected);
         expect((JSON.parse(stored.specJson) as { projectName?: string }).projectName).toBe(expected);
         expect(boot).toHaveBeenCalledWith(rig.id);
       }
       if (!explicit) {
-        expect(rigRepo.getServicesRecord(first.id)!.projectName)
-          .not.toBe(rigRepo.getServicesRecord(second.id)!.projectName);
+        expect(must(rigRepo.getServicesRecord(first.id)).projectName)
+          .not.toBe(must(rigRepo.getServicesRecord(second.id)).projectName);
       }
     } finally {
       db.close();

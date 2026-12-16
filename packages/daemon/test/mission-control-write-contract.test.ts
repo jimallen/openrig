@@ -20,6 +20,7 @@ import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { SqliteMissionControlActionStore } from "../src/adapters/sqlite-mission-control-action-store.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteMissionControlWriteStore } from "../src/adapters/sqlite-mission-control-write-store.js";
+import { must } from "./helpers/must.js";
 
 describe("MissionControlWriteContract (PL-005 Phase A; atomic 7-verb)", () => {
   let db: Database.Database;
@@ -128,7 +129,7 @@ describe("MissionControlWriteContract (PL-005 Phase A; atomic 7-verb)", () => {
     expect(closed?.state).toBe("handed-off");
     expect(closed?.closureReason).toBe("handed_off_to");
     expect(closed?.handedOffTo).toBe("next@r");
-    const created = queueRepo.getById(result.createdQitemId!);
+    const created = queueRepo.getById(must(result.createdQitemId));
     expect(created?.destinationSession).toBe("next@r");
     expect(created?.state).toBe("pending");
   });
@@ -143,7 +144,7 @@ describe("MissionControlWriteContract (PL-005 Phase A; atomic 7-verb)", () => {
       notify: false,
     });
     expect(result.createdQitemId).not.toBeNull();
-    const created = queueRepo.getById(result.createdQitemId!);
+    const created = queueRepo.getById(must(result.createdQitemId));
     expect(created?.tags).toContain("mission-control:route");
   });
 
@@ -321,7 +322,7 @@ describe("resolve verb (OPR.0.4.4.19 FR-7)", () => {
       decision,
     });
 
-    const item = queueRepo.getById(mintQitemId(qitemId))!;
+    const item = must(queueRepo.getById(mintQitemId(qitemId)));
     // Rail 4: back to the parked owner; no ownership change, no closure.
     expect(item.state).toBe("in-progress");
     expect(item.destinationSession).toBe("driver@rig");
@@ -330,7 +331,7 @@ describe("resolve verb (OPR.0.4.4.19 FR-7)", () => {
     const transitions = queueRepo.transitionLog.listForQitem(mintQitemId(qitemId));
     const resolveTransition = transitions.find((t) => t.transitionNote === decision);
     expect(resolveTransition).toBeDefined();
-    expect(resolveTransition!.actorSession).toBe("human-review@kernel");
+    expect(must(resolveTransition).actorSession).toBe("human-review@kernel");
     // Audit row (append-only) records the resolve.
     const audits = actionLog.listForQitem(mintQitemId(qitemId));
     expect(audits.some((a) => a.actionVerb === "resolve" && a.reason === decision)).toBe(true);
@@ -339,8 +340,8 @@ describe("resolve verb (OPR.0.4.4.19 FR-7)", () => {
     expect(events.some((e) => e.type === "mission_control.action_executed")).toBe(true);
     // Owner nudge carries the decision text.
     expect(sentNudges).toHaveLength(1);
-    expect(sentNudges[0]!.session).toBe("driver@rig");
-    expect(sentNudges[0]!.text).toContain(decision);
+    expect(must(sentNudges[0]).session).toBe("driver@rig");
+    expect(must(sentNudges[0]).text).toContain(decision);
     expect(result.createdQitemId).toBeNull(); // never a new potato
   });
 
@@ -388,9 +389,9 @@ describe("resolve verb (OPR.0.4.4.19 FR-7)", () => {
     const result = await writeContract.act({
       verb: "resolve", qitemId: mintQitemId(qitemId), actorSession: "human@kernel", decision: "commit anyway",
     });
-    expect(queueRepo.getById(mintQitemId(qitemId))!.state).toBe("in-progress");
+    expect(must(queueRepo.getById(mintQitemId(qitemId))).state).toBe("in-progress");
     // Nudge outcome recorded via the existing last_nudge_* mechanics.
-    expect(queueRepo.getById(mintQitemId(qitemId))!.lastNudgeResult).toMatch(/^failed:/);
+    expect(must(queueRepo.getById(mintQitemId(qitemId))).lastNudgeResult).toMatch(/^failed:/);
     expect(result.notifyAttempted).toBe(true);
   });
 
@@ -400,7 +401,7 @@ describe("resolve verb (OPR.0.4.4.19 FR-7)", () => {
     const result = await writeContract.act({
       verb: "resolve", qitemId: mintQitemId(qitemId), actorSession: "human@kernel", decision: "commit anyway",
     });
-    const row = queueRepo.getById(mintQitemId(qitemId))!;
+    const row = must(queueRepo.getById(mintQitemId(qitemId)));
     expect(row.state).toBe("in-progress");
     // The throw may have followed a landed paste, so it is not retried as a failure: presented as "claimed".
     expect(row.lastNudgeResult).toBe("claimed");
@@ -410,7 +411,7 @@ describe("resolve verb (OPR.0.4.4.19 FR-7)", () => {
   it("the write contract has NO closure mapping for resolve: closure_reason stays null after resolve", async () => {
     const qitemId = await parkedQitem();
     await writeContract.act({ verb: "resolve", qitemId: mintQitemId(qitemId), actorSession: "human@kernel", decision: "d" });
-    const item = queueRepo.getById(mintQitemId(qitemId))!;
+    const item = must(queueRepo.getById(mintQitemId(qitemId)));
     expect(item.state).toBe("in-progress");
     expect(item.closureReason).toBeNull();
     expect(item.closureTarget).toBeNull();
