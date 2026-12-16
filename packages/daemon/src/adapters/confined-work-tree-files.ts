@@ -1,13 +1,15 @@
 // workspaces-q0ygw.9b: the adapter behind the WorkTreeFiles port. Directories are walked with Phase 1's walker, which refuses a
 // symlinked component; files are opened through the C4 opener (O_NOFOLLOW|O_NONBLOCK, regular files only, the descriptor proved
 // inside the workspace root). The workspace secret-file denylist applies here as well as in the domain (C2), and no path inside
-// any `.git` is ever reached through this port.
+// any `.git` is ever reached through this port. Every directory is read through a held descriptor (held-directory.ts), so a
+// directory swapped for a link while a verb runs is never followed (workspaces-q0ygw.9b F1).
 import fs from "node:fs";
 import path from "node:path";
 import { GitReadError } from "../domain/code-mode-exec/git-read/git-objects.js";
 import { hasEdgeWhiteSpaceComponent } from "../domain/code-mode-exec/git-read/repository-files.js";
 import { isWorkTreePath, type WorkTreeEntry, type WorkTreeFiles, type WorkTreeKind, type WorkTreePath, type WorkTreeStat } from "../domain/code-mode-exec/git-read/work-tree-files.js";
 import { openWorkspaceFileC4, walkSafePathUnderRoot } from "./code-mode-executor.js";
+import { withHeldDirectory } from "./held-directory.js";
 
 export interface ConfinedWorkTreeFilesOptions {
   readonly platform?: NodeJS.Platform | undefined;
@@ -33,7 +35,10 @@ function translate(error: unknown, rel: string): never {
   if (error instanceof GitReadError) throw error;
   const code = errorCode(error);
   const message = error instanceof Error ? error.message : String(error);
-  if (code === "ELOOP" || /^(symlink_race_detected|fd_verification_failed|fd_deleted_mismatch|secret_path_denied|not_regular_file|invalid_path|outside_workspace)/.test(message)) {
+  if (message.startsWith("held_directory_unsupported")) {
+    throw new GitReadError("git_repo_unsupported", `work-tree path ${rel} cannot be read here: ${message.slice(message.indexOf(":") + 2)}`);
+  }
+  if (code === "ELOOP" || /^(directory_moved|symlink_race_detected|fd_verification_failed|fd_deleted_mismatch|secret_path_denied|not_regular_file|invalid_path|outside_workspace)/.test(message)) {
     throw new GitReadError("git_repo_denied", `work-tree path ${rel} was refused: ${message.split(":")[0] ?? "denied"}`);
   }
   throw new GitReadError("git_read_failed", `work-tree path ${rel} could not be read (${code || "error"})`);
@@ -64,29 +69,29 @@ export class ConfinedWorkTreeFiles implements WorkTreeFiles {
     return rel;
   }
 
-  /** The entry's absolute path, its parent walked without following any link; null when the parent is absent or a link. */
-  private entryPath(rel: WorkTreePath): string | null {
-    const slash = rel.lastIndexOf("/");
-    let parent: string;
+  /**
+   * Run `use` on the directory `relDir` reached through a held descriptor; null when it, or a directory above it, is absent, not a
+   * directory, or a link (git reads that as absent). Errors raised by `use` that mean "absent" also give null.
+   */
+  private viaDirectory<T>(relDir: string, rel: string, use: (via: string) => T): T | null {
     try {
-      parent = walkSafePathUnderRoot(this.root, slash === -1 ? "" : rel.slice(0, slash), true);
+      const dir = walkSafePathUnderRoot(this.root, relDir, true);
+      return withHeldDirectory(dir, this.opts, use);
     } catch (error) {
       if (isAbsent(error)) return null;
       return translate(error, rel);
     }
-    return path.join(parent, slash === -1 ? rel : rel.slice(slash + 1));
+  }
+
+  private static split(rel: WorkTreePath): { readonly parent: string; readonly name: string } {
+    const slash = rel.lastIndexOf("/");
+    return slash === -1 ? { parent: "", name: rel } : { parent: rel.slice(0, slash), name: rel.slice(slash + 1) };
   }
 
   stat(rel: WorkTreePath): WorkTreeStat | null {
-    const target = this.entryPath(this.checked(rel));
-    if (target === null) return null;
-    let st: fs.BigIntStats;
-    try {
-      st = fs.lstatSync(target, { bigint: true });
-    } catch (error) {
-      if (isAbsent(error)) return null;
-      return translate(error, rel);
-    }
+    const { parent, name } = ConfinedWorkTreeFiles.split(this.checked(rel));
+    const st = this.viaDirectory(parent, rel, (via) => fs.lstatSync(path.join(via, name), { bigint: true }));
+    if (st === null) return null;
     return {
       kind: kindOf(st),
       size: Number(st.size & UINT32),
@@ -127,40 +132,24 @@ export class ConfinedWorkTreeFiles implements WorkTreeFiles {
   }
 
   readLink(rel: WorkTreePath): Buffer | null {
-    const target = this.entryPath(this.checked(rel));
-    if (target === null) return null;
-    try {
-      if (!fs.lstatSync(target).isSymbolicLink()) return null;
-      return fs.readlinkSync(target, { encoding: "buffer" });
-    } catch (error) {
-      if (isAbsent(error) || errorCode(error) === "EINVAL") return null;
-      return translate(error, rel);
-    }
+    const { parent, name } = ConfinedWorkTreeFiles.split(this.checked(rel));
+    return this.viaDirectory(parent, rel, (via) => {
+      const entry = path.join(via, name);
+      if (!fs.lstatSync(entry).isSymbolicLink()) return null;
+      try {
+        return fs.readlinkSync(entry, { encoding: "buffer" });
+      } catch (error) {
+        if (errorCode(error) === "EINVAL") return null;
+        throw error;
+      }
+    });
   }
 
-  /**
-   * A directory's entries. The walk refuses a symlinked component, and the directory's real path is checked after the read, so a
-   * directory swapped mid-call is refused. Names only: every file is still opened through the C4 opener.
-   */
+  /** A directory's entries, read through a held descriptor. Names only: every file is still opened through the C4 opener. */
   listDir(rel: WorkTreePath, maxEntries: number): readonly WorkTreeEntry[] | null {
     if (rel !== "") this.checked(rel);
-    let dir: string;
-    let entries: fs.Dirent[];
-    try {
-      dir = walkSafePathUnderRoot(this.root, rel, true);
-      if (!fs.lstatSync(dir).isDirectory()) return null;
-      entries = fs.readdirSync(dir, { withFileTypes: true });
-    } catch (error) {
-      if (isAbsent(error)) return null;
-      return translate(error, rel);
-    }
-    let after: string | null;
-    try {
-      after = fs.realpathSync(dir);
-    } catch {
-      after = null;
-    }
-    if (after !== dir) throw new GitReadError("git_repo_denied", `work-tree directory ${rel} moved during the read`);
+    const entries = this.viaDirectory(rel, rel, (via) => fs.readdirSync(via, { withFileTypes: true }));
+    if (entries === null) return null;
     if (entries.length > maxEntries) throw new GitReadError("git_budget_exceeded", `work-tree directory ${rel} has more than ${String(maxEntries)} entries`);
     return entries.map((entry) => ({ name: entry.name, kind: kindOf(entry) })).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
   }
