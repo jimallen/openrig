@@ -105,6 +105,7 @@ describe("9rjou: the daemon answers the peer proof for the credentials it minted
     for (const body of [{}, { key: nameOf(d.live) }, { key: nameOf(d.live), nonce: "zz" }, { key: "short", nonce: fresh() }, [1]]) {
       const reply = await ask(d.url, body);
       expect(reply.status, JSON.stringify(body)).toBe(400);
+      expect(reply.json, JSON.stringify(body)).toEqual({ error: "peer-proof-malformed" });
     }
     const inProcess = await d.app.request(PROOF_PATH, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ key: nameOf(d.live), nonce: fresh() }) });
     expect(inProcess.status).toBe(400);

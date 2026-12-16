@@ -20,8 +20,8 @@ import { setOff } from "../domain/active-occupant.js";
 import { isLoopbackAddress } from "../domain/network/loopback-address.js";
 import { carriesGuidance } from "../domain/refusal-guidance.js";
 import { SEAT_CREDENTIAL_HEADER, SeatCredential } from "../domain/seat-identity/seat-credential.js";
+import { PEER_PROOF_PATH, decodePeerProofHttpResponse } from "./peer-proof-http.js";
 import {
-  PEER_PROOF_PATH,
   PeerProofKey,
   PeerProofNonce,
   peerProofRequest,
@@ -488,7 +488,7 @@ function requestPeerProof(proof: ProofConnection, url: URL, socket: Socket, key:
     response.once("end", () => {
       let parsed: unknown;
       try { parsed = JSON.parse(Buffer.concat(chunks).toString("utf8")); } catch { parsed = null; }
-      settle(peerProofVerdict({ status: response.statusCode ?? 0, body: parsed }, key, nonce, ends));
+      settle(peerProofVerdict(decodePeerProofHttpResponse(response.statusCode ?? 0, parsed), key, nonce, ends));
     });
   });
   request.setTimeout(PEER_PROOF_TIMEOUT_MS, () => { request.destroy(); settle({ kind: "failed" }); });

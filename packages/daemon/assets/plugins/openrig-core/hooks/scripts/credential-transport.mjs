@@ -337,10 +337,25 @@ const SeatCredential = class _SeatCredential {
   }
 };
 
-// packages/daemon/src/domain/seat-identity/peer-proof.ts
-import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+// packages/daemon/src/adapters/peer-proof-http.ts
 const PEER_PROOF_PATH = "/api/peer-proof";
 const PEER_PROOF_UNKNOWN_KEY = "peer-proof-unknown-key";
+function isRecord(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function decodePeerProofHttpResponse(status, body) {
+  if (status === 404) return { kind: "route-absent" };
+  if (status === 403 && isRecord(body) && body["error"] === PEER_PROOF_UNKNOWN_KEY) {
+    return { kind: "unknown-credential" };
+  }
+  if (status === 200 && isRecord(body)) {
+    return { kind: "answered", proof: body["proof"] };
+  }
+  return { kind: "rejected" };
+}
+
+// packages/daemon/src/domain/seat-identity/peer-proof.ts
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 const PEER_PROOF_LABEL = "openrig-peer-proof/1";
 const NONCE_BYTES = 32;
 const HEX_256 = /^[0-9a-f]{64}$/;
@@ -404,14 +419,11 @@ server=${end(ends.server)}`;
 function peerProofRequest(key, nonce) {
   return { key: key.name(), nonce: nonce.hex };
 }
-function peerProofVerdict(reply, key, nonce, ends) {
-  if (reply.status === 404) return { kind: "route-absent" };
-  if (reply.status === 403 && isRecord(reply.body) && reply.body["error"] === PEER_PROOF_UNKNOWN_KEY) return { kind: "unknown-credential" };
-  if (reply.status !== 200 || !isRecord(reply.body)) return { kind: "failed" };
-  return key.accepts(nonce, ends, reply.body["proof"]) ? { kind: "proven" } : { kind: "failed" };
-}
-function isRecord(value) {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
+function peerProofVerdict(response, key, nonce, ends) {
+  if (response.kind === "route-absent") return { kind: "route-absent" };
+  if (response.kind === "unknown-credential") return { kind: "unknown-credential" };
+  if (response.kind !== "answered") return { kind: "failed" };
+  return key.accepts(nonce, ends, response.proof) ? { kind: "proven" } : { kind: "failed" };
 }
 
 // packages/daemon/src/adapters/verified-credential-fetch.ts
@@ -820,7 +832,7 @@ function requestPeerProof(proof, url, socket, key, done) {
       } catch {
         parsed = null;
       }
-      settle(peerProofVerdict({ status: response.statusCode ?? 0, body: parsed }, key, nonce, ends));
+      settle(peerProofVerdict(decodePeerProofHttpResponse(response.statusCode ?? 0, parsed), key, nonce, ends));
     });
   });
   request.setTimeout(PEER_PROOF_TIMEOUT_MS, () => {

@@ -23,7 +23,7 @@ import type { FileIo } from "./domain/files/files-ports.js";
 import { SEAT_CREDENTIAL_HEADER } from "./domain/seat-identity/seat-credential.js";
 import { peerTrustGateMiddleware } from "./middleware/peer-trust-gate.js";
 import { peerProofRoutes } from "./routes/peer-proof.js";
-import { PEER_PROOF_PATH } from "./domain/seat-identity/peer-proof.js";
+import { PEER_PROOF_PATH } from "./adapters/peer-proof-http.js";
 import { healthDiagnosisRoutes } from "./routes/health-diagnosis.js";
 import { hostReadinessRoutes } from "./routes/host-readiness.js";
 import type { HealthDiagnosisService } from "./domain/health/health-diagnosis.js";

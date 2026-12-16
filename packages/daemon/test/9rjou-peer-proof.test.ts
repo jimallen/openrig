@@ -25,7 +25,7 @@ const answer = (key: Buffer, nonce: string, socket: Socket, tweakClientPort = 0)
     { address: plain(socket.localAddress), port: socket.localPort ?? 0 })).digest("hex");
 
 interface Seen { path: string | undefined; socket: Socket; credential: boolean; body: string }
-type ProofMode = "right" | "wrong-key" | "replay" | "relay" | "unknown-key" | "absent" | "close-after-proof";
+type ProofMode = "right" | "wrong-key" | "replay" | "relay" | "unknown-key" | "forbidden-other" | "server-error" | "absent" | "close-after-proof";
 
 const servers: http.Server[] = [];
 afterEach(async () => {
@@ -43,6 +43,8 @@ async function daemon(mode: ProofMode, key: Buffer = keyOf(CREDENTIAL)): Promise
       seen.push({ path: req.url, socket: req.socket, credential: req.headers[HEADER] !== undefined, body });
       if (req.url !== PROOF_PATH) { res.end("{}"); return; }
       if (mode === "absent") { res.writeHead(404); res.end("{}"); return; }
+      if (mode === "forbidden-other") { res.writeHead(403, { "content-type": "application/json" }); res.end('{"error":"other-error"}'); return; }
+      if (mode === "server-error") { res.writeHead(500, { "content-type": "application/json" }); res.end("{}"); return; }
       const asked = JSON.parse(body) as { key?: string; nonce?: string };
       if (mode === "unknown-key" || asked.key !== nameOf(key)) { res.writeHead(403, { "content-type": "application/json" }); res.end('{"error":"peer-proof-unknown-key"}'); return; }
       const nonce = asked.nonce ?? "";
@@ -91,7 +93,7 @@ describe("9rjou: the peer proves it is the daemon that minted the credential, on
     });
   }
 
-  for (const mode of ["wrong-key", "replay", "relay", "unknown-key"] as const) {
+  for (const mode of ["wrong-key", "replay", "relay", "unknown-key", "forbidden-other", "server-error"] as const) {
     it(`${mode}: the credential is never sent, the socket owner is not consulted, and the refusal names the failed proof`, async () => {
       const d = await daemon(mode);
       const owner = ownership(true); // even a peer whose socket reads as ours is refused once it fails the proof

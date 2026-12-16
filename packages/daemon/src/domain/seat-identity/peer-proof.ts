@@ -1,5 +1,6 @@
-// workspaces-9rjou (ue6n option B; Jim 2026-12-15 "Build it as proposed"): the peer proof, the seat-identity context's rule for "the peer on
-// this connection is the daemon that minted this seat's credential".
+// workspaces-9rjou (ue6n option B; Jim 2026-12-15 "Build it as proposed") & workspaces-43k2.70 (F702):
+// the peer proof, the seat-identity context's transport-neutral rule for "the peer on this connection is the
+// daemon that minted this seat's credential".
 //
 // Before a seat credential is sent, the client asks the peer, on the same connection, to answer a fresh nonce: HMAC-SHA256 under
 // K = sha256(credential), over the nonce and both ends of the connection as each side sees them. The daemon already stores exactly that
@@ -7,13 +8,12 @@
 // The request names K by sha256(K), which does not give K. Binding the connection's ends defeats a relay: a listener that forwards the
 // challenge to the real daemon gets an answer for its own connection, not the client's. A fresh nonce per request defeats replay.
 // Out of scope (kzjz threat line): root and code running as the daemon's own user, which can read the seat's environment.
+//
+// Transport framing (HTTP route path, HTTP status codes, wire JSON error codes) belongs strictly in the HTTP boundary
+// (adapters/peer-proof-http.ts, routes/peer-proof.ts, adapters/verified-credential-fetch.ts).
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import type { SeatCredential } from "./seat-credential.js";
 
-/** The daemon route that answers the proof. A peer that answers 404 here has no proof route (an older daemon, or not a daemon). */
-export const PEER_PROOF_PATH = "/api/peer-proof";
-/** The daemon's error code for a key name that matches no live credential it minted. */
-export const PEER_PROOF_UNKNOWN_KEY = "peer-proof-unknown-key";
 const PEER_PROOF_LABEL = "openrig-peer-proof/1";
 const NONCE_BYTES = 32;
 const HEX_256 = /^[0-9a-f]{64}$/;
@@ -100,43 +100,65 @@ function proofMessage(nonce: PeerProofNonce, ends: ConnectionEnds): string {
   return `${PEER_PROOF_LABEL}\nnonce=${nonce.hex}\nclient=${end(ends.client)}\nserver=${end(ends.server)}`;
 }
 
-/** The proof request's body. */
-export function peerProofRequest(key: PeerProofKey, nonce: PeerProofNonce): { key: string; nonce: string } {
+/** The challenge payload sent by a seat to prove the peer minted its credential. */
+export function peerProofRequest(key: PeerProofKey, nonce: PeerProofNonce): { readonly key: string; readonly nonce: string } {
   return { key: key.name(), nonce: nonce.hex };
 }
+
+/** Transport-neutral challenge fields decoded at the inbound boundary. */
+export interface PeerProofChallengeInput {
+  readonly key?: unknown;
+  readonly nonce?: unknown;
+}
+
+/** Transport-neutral peer reply decoded by the client adapter before domain verification. */
+export type PeerProofResponse =
+  /** The peer does not expose the peer-proof capability (e.g., an older daemon). */
+  | { readonly kind: "route-absent" }
+  /** The peer explicitly reported that it does not hold a live credential for this key. */
+  | { readonly kind: "unknown-credential" }
+  /** The peer returned a candidate proof answer to verify against the challenge. */
+  | { readonly kind: "answered"; readonly proof: unknown }
+  /** The peer rejected the request or answered in an unexpected shape. */
+  | { readonly kind: "rejected" };
 
 /** What the client concludes from the peer's reply to the proof request. */
 export type PeerProofVerdict =
   | { readonly kind: "proven" }
-  /** 404: the peer has no proof route. The one-release fallback decides (the socket-owner check). */
+  /** The peer has no proof capability. The one-release fallback decides (the socket-owner check). */
   | { readonly kind: "route-absent" }
   /** The peer does not know this credential: another OpenRig instance, or a revoked credential. */
   | { readonly kind: "unknown-credential" }
-  /** Any other reply: a wrong answer, a replayed or relayed answer, an unreadable body, any other status. */
+  /** Any other reply: a wrong answer, a replayed or relayed answer, an unreadable body, or any unexpected rejection. */
   | { readonly kind: "failed" };
 
-export function peerProofVerdict(reply: { status: number; body: unknown }, key: PeerProofKey, nonce: PeerProofNonce, ends: ConnectionEnds): PeerProofVerdict {
-  if (reply.status === 404) return { kind: "route-absent" };
-  if (reply.status === 403 && isRecord(reply.body) && reply.body["error"] === PEER_PROOF_UNKNOWN_KEY) return { kind: "unknown-credential" };
-  if (reply.status !== 200 || !isRecord(reply.body)) return { kind: "failed" };
-  return key.accepts(nonce, ends, reply.body["proof"]) ? { kind: "proven" } : { kind: "failed" };
+export function peerProofVerdict(response: PeerProofResponse, key: PeerProofKey, nonce: PeerProofNonce, ends: ConnectionEnds): PeerProofVerdict {
+  if (response.kind === "route-absent") return { kind: "route-absent" };
+  if (response.kind === "unknown-credential") return { kind: "unknown-credential" };
+  if (response.kind !== "answered") return { kind: "failed" };
+  return key.accepts(nonce, ends, response.proof) ? { kind: "proven" } : { kind: "failed" };
 }
 
-/** The daemon side: the reply to a proof request, given the live keys it holds and the connection the request arrived on. */
-export type PeerProofReply =
-  | { readonly status: 200; readonly body: { readonly proof: string } }
-  | { readonly status: 400; readonly body: { readonly error: "peer-proof-malformed" | "peer-proof-no-connection" } }
-  | { readonly status: 403; readonly body: { readonly error: typeof PEER_PROOF_UNKNOWN_KEY } };
+/** The daemon side's domain outcome for a peer-proof challenge. */
+export type PeerProofAnswerOutcome =
+  | { readonly kind: "proven"; readonly proof: string }
+  | { readonly kind: "no-connection" }
+  | { readonly kind: "malformed" }
+  | { readonly kind: "unknown-credential" };
 
-export function answerPeerProof(request: unknown, ends: ConnectionEnds | null, keyNamed: (name: string) => PeerProofKey | null): PeerProofReply {
-  if (ends === null) return { status: 400, body: { error: "peer-proof-no-connection" } };
-  if (!isRecord(request)) return { status: 400, body: { error: "peer-proof-malformed" } };
-  const nonce = PeerProofNonce.parse(request["nonce"]);
-  const name = request["key"];
-  if (!nonce || typeof name !== "string" || !HEX_256.test(name)) return { status: 400, body: { error: "peer-proof-malformed" } };
+export function answerPeerProof(
+  challenge: PeerProofChallengeInput | null,
+  ends: ConnectionEnds | null,
+  keyNamed: (name: string) => PeerProofKey | null,
+): PeerProofAnswerOutcome {
+  if (ends === null) return { kind: "no-connection" };
+  if (challenge === null) return { kind: "malformed" };
+  const nonce = PeerProofNonce.parse(challenge.nonce);
+  const name = challenge.key;
+  if (!nonce || typeof name !== "string" || !HEX_256.test(name)) return { kind: "malformed" };
   const key = keyNamed(name);
-  if (!key) return { status: 403, body: { error: PEER_PROOF_UNKNOWN_KEY } };
-  return { status: 200, body: { proof: key.answer(nonce, ends) } };
+  if (!key) return { kind: "unknown-credential" };
+  return { kind: "proven", proof: key.answer(nonce, ends) };
 }
 
 /** Find, among the stored digests of live credentials, the key with this public name. */
@@ -146,8 +168,4 @@ export function keyNamedAmong(digests: readonly string[], name: string): PeerPro
     if (key && key.name() === name) return key;
   }
   return null;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
