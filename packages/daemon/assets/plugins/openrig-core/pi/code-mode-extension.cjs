@@ -2,7 +2,7 @@
 
 // workspaces-q0ygw.5: Pi extension registering the read-only `openrig_code_exec` tool when a Pi seat runs in Code Mode.
 // Loaded AFTER `pi/rig-body-guard.cjs` (which enforces the shared Acorn 8.19.0 AST guard on `tool_call` as defence in depth).
-// Executes scripts through the host NodeCodeModeExecutor (Acorn AST guard + Node --permission worker + C3-C5 host bridge).
+// Executes scripts through the host NodeCodeModeExecutor (Acorn AST guard + Node --permission worker + C2-C5 host bridge).
 //
 // Zero external dependencies; Node 22.0-22.2 compatible (`loadLocal` fallback); zero eval/Function identifiers.
 
@@ -29,7 +29,7 @@ const TOOL_DEFINITION = {
   label: "OpenRig Code Mode (read-only)",
   description:
     "Run a short read-only JavaScript snippet inside a confined OpenRig workspace sandbox with async `ws` helpers " +
-    "(`ws.readText`, `ws.listFiles`, `ws.grep`, `ws.rigRead`) to inspect multiple files and rig state in one turn.",
+    "(`ws.readText`, `ws.listFiles`, `ws.grep`, `ws.gitRead`, `ws.rigRead`) to inspect multiple files and git/rig state in one turn.",
   parameters: {
     type: "object",
     properties: {

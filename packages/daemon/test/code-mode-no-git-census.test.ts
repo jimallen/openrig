@@ -28,9 +28,18 @@ describe("workspaces-q0ygw.5 positional no-git & child_process census (verify-se
     expect(report.codeModePopulation).toContain("assets/plugins/openrig-core/hooks/scripts/code-mode-worker.cjs");
     expect(report.codeModePopulation).toContain("assets/plugins/openrig-core/pi/code-mode-extension.cjs");
 
-    // q0ygw.9b relaxes the gitRead name pin: the name may appear only in the declared files (the exposure tightens this to
-    // equality). Every child_process, spawn-site, GIT_* and "git"-literal check below is unchanged.
-    expect(report.gitReadReferencesAcrossDaemon.filter((rel) => !DECLARED_GIT_READ_REFERENCE_FILES.includes(rel))).toEqual([]);
+    // q0ygw.9b: ws.gitRead is exposed, served in-process. The reader is inside the population, so the child_process,
+    // spawn-site, GIT_* and "git"-literal checks below bind it; the name appears in exactly the declared files.
+    for (const reader of [
+      "src/adapters/confined-repository-files.ts",
+      "src/adapters/confined-work-tree-files.ts",
+      "src/domain/code-mode-exec/git-read/verbs.ts",
+      "src/domain/code-mode-exec/git-read/work-tree.ts",
+      "src/domain/code-mode-exec/git-read/object-store.ts",
+    ]) {
+      expect(report.codeModePopulation).toContain(reader);
+    }
+    expect(report.gitReadReferencesAcrossDaemon).toEqual([...DECLARED_GIT_READ_REFERENCE_FILES]);
     expect(report.gitBinaryReferencesAcrossDaemon).toEqual([]);
     expect(report.gitEnvOrLiteralViolations).toEqual([]);
     expect(report.childProcessImportFiles).toEqual([...DECLARED_CODE_MODE_CHILD_PROCESS_FILES]);

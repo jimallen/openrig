@@ -1,5 +1,5 @@
 // workspaces-q0ygw.5: Host-side adapter implementing `CodeModeExecutorPort`.
-// Enforces all 4 trust-boundary layers & CoS conditions C3-C5 (git reading is deferred to a dedicated follow-on unit):
+// Enforces all 4 trust-boundary layers & CoS conditions C2-C5:
 //   - Layer 1: Shared vendored Acorn 8.19.0 AST guard (`rig-body-guard.cjs:checkCodeModeExec`) BEFORE spawning a worker.
 //   - Layer 2 (C3): Short-lived detached worker under Node `--permission` (`--allow-fs-read` scoped strictly to
 //     workerScriptReal only; zero workspace fs-read, zero write/child/worker/addons) + `--disallow-code-generation-from-strings`,
@@ -7,7 +7,9 @@
 //   - Layer 3 (C4): Symlink-race-safe workspace file reader (O_RDONLY|O_NOFOLLOW|O_NONBLOCK + fstat regular file + Linux readlink /proc/self/fd/<fd>
 //     never opening it / POSIX dev+ino match + parent realpath + domain secret denylist).
 //   - Layer 4 (C5): Host IPC bridge serving `ws.rigRead` (closed verb+flag allowlist + --json + secret token redaction + 64 KiB cap).
-//     Phase 1 ships without git reading (deferred to a dedicated follow-on design+build unit).
+//   - Layer 4 (q0ygw.9b): Host IPC bridge serving `ws.gitRead` through the in-process confined reader
+//     (`runConfinedGitRead`): no git process and no child_process on that path; the reader opens only the workspace's
+//     own `.git` and work tree through the C4 opener, a secret path is invisible (C2), and every unread form fails closed.
 import fs from "node:fs";
 import path from "node:path";
 import { spawn, type ChildProcess } from "node:child_process";
@@ -31,6 +33,8 @@ import {
   type CodeModeExecResult,
   type CodeModeExecutorPort,
 } from "../domain/code-mode-exec/ports.js";
+import { GitReadError } from "../domain/code-mode-exec/git-read/git-objects.js";
+import { GIT_READ_LIMITS, runConfinedGitRead } from "./confined-repository-files.js";
 
 const requireCjs = createRequire(import.meta.url);
 const O_NOFOLLOW = typeof fs.constants.O_NOFOLLOW === "number" ? fs.constants.O_NOFOLLOW : 0;
@@ -628,6 +632,21 @@ export class NodeCodeModeExecutor implements CodeModeExecutorPort {
         if (typeof pattern !== "string") throw new Error("grep requires a string pattern");
         if (relDir !== undefined && typeof relDir !== "string") throw new Error("grep relDir must be a string");
         return grepWorkspaceFilesC4(workspaceRootReal, pattern, relDir ?? ".", c4Opts);
+      }
+      case "gitRead": {
+        const args = payload["args"];
+        if (!Array.isArray(args) || !args.every((arg): arg is string => typeof arg === "string")) {
+          throw new Error("gitRead requires an array of string arguments");
+        }
+        let result: { readonly stdout: string; readonly exitCode: number };
+        try {
+          result = runConfinedGitRead(workspaceRootReal, args, { ...c4Opts, limits: { timeoutMs: Math.max(1, Math.min(remainingMs, GIT_READ_LIMITS.timeoutMs)) } });
+        } catch (error) {
+          if (error instanceof GitReadError) throw new Error(`${error.code}: ${error.message}`, { cause: error });
+          throw error;
+        }
+        const capped = truncateUtf8Output(result.stdout, CODE_MODE_LIMITS.maxGitOutputBytes);
+        return { exitCode: result.exitCode, stdout: capped.text, stderr: "", truncated: capped.truncated };
       }
       case "rigRead": {
         const args = payload["args"];
