@@ -8,6 +8,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
+import { must } from "./helpers/must.js";
 
 describe("Context Usage Projection", () => {
   let db: Database.Database;
@@ -118,8 +119,8 @@ describe("Context Usage Projection", () => {
     expect(res.status).toBe(200);
     const body = (await res.json()) as { contextUsage?: { availability: string; usedPercentage: number } };
     expect(body.contextUsage).toBeDefined();
-    expect(body.contextUsage!.availability).toBe("known");
-    expect(body.contextUsage!.usedPercentage).toBe(67);
+    expect(must(body.contextUsage).availability).toBe("known");
+    expect(must(body.contextUsage).usedPercentage).toBe(67);
   });
 
   // T6: Unsupported runtime returns unknown honestly
@@ -132,7 +133,7 @@ describe("Context Usage Projection", () => {
     expect(res.status).toBe(200);
     const body = (await res.json()) as { contextUsage?: { availability: string } };
     expect(body.contextUsage).toBeDefined();
-    expect(body.contextUsage!.availability).toBe("unknown");
+    expect(must(body.contextUsage).availability).toBe("unknown");
   });
 
   // T7: Node detail route returns context data
@@ -146,6 +147,6 @@ describe("Context Usage Projection", () => {
     expect(res.status).toBe(200);
     const body = (await res.json()) as { contextUsage?: { availability: string } };
     expect(body.contextUsage).toBeDefined();
-    expect(body.contextUsage!.availability).toBe("known");
+    expect(must(body.contextUsage).availability).toBe("known");
   });
 });

@@ -15,6 +15,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { SqliteAppliedLaunchObservations } from "../src/adapters/sqlite-applied-launch-observations.js";
 import { sqliteConnectionOf } from "../src/adapters/sqlite-connection-identity.js";
 import { createFullTestDb } from "./helpers/test-app.js";
+import { must } from "./helpers/must.js";
 
 
 it("applied launch observation domain owns no SQLite handle or SQL", () => {
@@ -64,7 +65,7 @@ for (const kind of ["memory", "sqlite"] as const) {
       const seat = nodeId("node-1");
       const registry = new SessionRegistry(new SqliteSessionRecords(db));
       registry.registerSession(seat, sessionName("dev-impl@r1"));
-      const first = registry.currentOccupantTenure(seat)!.generationUuid;
+      const first = must(registry.currentOccupantTenure(seat)).generationUuid;
       const memory = new MemoryLaunchObservations();
       memory.known.add(first);
       memory.current.set(seat, first);
@@ -77,7 +78,7 @@ for (const kind of ["memory", "sqlite"] as const) {
       expect(observations.recordGeneration(first, observeClaudePermission("--dangerously-skip-permissions"))).toBe(true);
       expect(observations.readCurrent(seat)).toMatchObject({ generationUuid: first, value: "bypassPermissions" });
       registry.mintOccupantTenure(seat, "handover");
-      const second = registry.currentOccupantTenure(seat)!.generationUuid;
+      const second = must(registry.currentOccupantTenure(seat)).generationUuid;
       memory.known.add(second);
       memory.current.set(seat, second);
       expect(observations.readCurrent(seat)).toBeNull();
@@ -99,7 +100,7 @@ it("rolls back the invalidation marker if deleting the old observation fails", (
     const seat = nodeId("node-1");
     const registry = new SessionRegistry(new SqliteSessionRecords(db));
     registry.registerSession(seat, sessionName("dev-impl@r1"));
-    const generation = registry.currentOccupantTenure(seat)!.generationUuid;
+    const generation = must(registry.currentOccupantTenure(seat)).generationUuid;
     const store = new SqliteAppliedLaunchObservations(db);
     expect(store.recordGeneration(generation, observeClaudePermission("--permission-mode acceptEdits"))).toBe(true);
     db.exec("CREATE TRIGGER reject_observation_delete BEFORE DELETE ON applied_launch_observations BEGIN SELECT RAISE(ABORT, 'delete rejected'); END");
@@ -119,7 +120,7 @@ it("does not return an invalidated current generation even if a stale observatio
     const seat = nodeId("node-1");
     const registry = new SessionRegistry(new SqliteSessionRecords(db));
     registry.registerSession(seat, sessionName("dev-impl@r1"));
-    const generation = registry.currentOccupantTenure(seat)!.generationUuid;
+    const generation = must(registry.currentOccupantTenure(seat)).generationUuid;
     const store = new SqliteAppliedLaunchObservations(db);
     expect(store.invalidateGeneration(generation)).toBe(true);
     db.prepare("INSERT INTO applied_launch_observations (generation_uuid, runtime, axis, observation_state, value) VALUES (?, ?, ?, ?, ?)")

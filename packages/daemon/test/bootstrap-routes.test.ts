@@ -7,6 +7,7 @@ import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { createTestApp } from "./helpers/test-app.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
+import { must } from "./helpers/must.js";
 
 
 const SIMPLE_SPEC_YAML = `
@@ -175,7 +176,7 @@ describe("Bootstrap API routes", () => {
 
     const events = getEvents(db).filter((e) => e.type === "bootstrap.planned");
     expect(events.length).toBe(1);
-    const payload = JSON.parse(events[0]!.payload) as { runId: string; sourceRef: string };
+    const payload = JSON.parse(must(events[0]).payload) as { runId: string; sourceRef: string };
     expect(payload.runId).toBeTruthy();
     expect(payload.sourceRef).toBe(specPath);
   });
@@ -193,7 +194,7 @@ describe("Bootstrap API routes", () => {
     const events = getEvents(db);
     const startedEvents = events.filter((e) => e.type === "bootstrap.started");
     expect(startedEvents.length).toBe(1);
-    const payload = JSON.parse(startedEvents[0]!.payload) as { runId: string };
+    const payload = JSON.parse(must(startedEvents[0]).payload) as { runId: string };
     expect(payload.runId).toBeTruthy();
 
     // Should also have a completion/failure event
@@ -246,7 +247,7 @@ describe("Bootstrap API routes", () => {
     // Verify by checking the started event has the runId
     const startedEvents = getEvents(db).filter((e) => e.type === "bootstrap.started");
     expect(startedEvents.length).toBe(1);
-    const startedPayload = JSON.parse(startedEvents[0]!.payload) as { runId: string };
+    const startedPayload = JSON.parse(must(startedEvents[0]).payload) as { runId: string };
     expect(startedPayload.runId).toBe(body.runId);
   });
 
@@ -263,7 +264,7 @@ describe("Bootstrap API routes", () => {
 
     const events = getEvents(db).filter((e) => e.type === "bootstrap.partial");
     expect(events.length).toBe(1);
-    const payload = JSON.parse(events[0]!.payload) as { completed: number; failed: number };
+    const payload = JSON.parse(must(events[0]).payload) as { completed: number; failed: number };
     expect(payload.completed).toBe(3);
     expect(payload.failed).toBe(1);
   });

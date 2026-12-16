@@ -58,6 +58,7 @@ import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 // #1077 through a real down/up: teardown, NodeLauncher, RestoreOrchestrator, the Claude adapter and
 // the HTTP hook and clear-attention routes, with native observations as fixtures. Claude's
 // SessionStart can land before the launch writes T1, while restore waits for readiness, or after
@@ -129,7 +130,7 @@ describe("managed Claude full down/up", () => {
         const response = await hooks.request("/api/activity/hooks", { method: "POST",
           headers: { "content-type": "application/json", "x-openrig-activity-token": "fixture" },
           body: JSON.stringify({ eventFamily: "session_identity", hookEvent: "SessionStart", sessionName: name, nodeId: node.id,
-            runtime: "claude-code", generation: sessionRegistry.currentOccupantTenure(node.id)!.generationUuid,
+            runtime: "claude-code", generation: must(sessionRegistry.currentOccupantTenure(node.id)).generationUuid,
             source: timing.startsWith("clear") ? "clear" : "resume", resumeLaunch: launchMarker, resumeLaunchFirst: true, hookPid: 111, sessionId: rotated }) });
         expect(response.status).toBe(200);
         expect(await response.json()).toMatchObject({ tokenPersisted: true });
@@ -174,7 +175,7 @@ describe("managed Claude full down/up", () => {
       const down = await new RigTeardownOrchestrator({ platform: process.platform, sessionRecords: new SqliteSessionRecords(db), storage: new SqliteRigTeardownStorage(db), files: nodeRigTeardownFiles, rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo), eventBus, snapshotCapture, tmuxAdapter: tmux }).teardown(rig.id);
       expect(down.errors).toEqual([]);
       expect(down.sessionsKilled).toBe(1);
-      expect(snapshotRepo.getSnapshot(down.snapshotId!)?.kind).toBe("auto-pre-down");
+      expect(snapshotRepo.getSnapshot(must(down.snapshotId))?.kind).toBe("auto-pre-down");
       expect(sessionRegistry.getBindingForNode(node.id)).toBeNull();
       const adapter = new ClaudeCodeAdapter({ tmux, listProcesses, sleep: async () => {},
         claudeManagedLaunch: stubOf<ClaudeManagedLaunch>({ prepare: () => Promise.resolve({ command: (args: readonly string[], env: Record<string, string> = {}) => [...Object.entries(env).map(([k, v]) => `${k}=${v}`), "claude", ...args].join(" "), assertCurrent: () => {}, configDir: "/fixture", executable: mode === "native" ? "/fixture/.local/share/claude/versions/2.1.285" : "/opt/claude.exe" }) }),
@@ -186,7 +187,7 @@ describe("managed Claude full down/up", () => {
         checkpointStore, nodeLauncher, tmuxAdapter: tmux, claudeResume: new ClaudeResumeAdapter(tmux, { listProcesses, maxWaitMs: 0, sleep: async () => {},
           claudeManagedLaunch: stubOf<ClaudeManagedLaunch>({ prepare: () => Promise.resolve({ command: (args: readonly string[], env: Record<string, string> = {}) => [...Object.entries(env).map(([k, v]) => `${k}=${v}`), "claude", ...args].join(" "), assertCurrent: () => {}, configDir: "/fixture", executable: "/opt/claude.exe" }) }) }),
         codexResume: new CodexResumeAdapter(tmux), listProcesses })).orchestrator;
-      const up = await restore.restore(down.snapshotId!, { adapters: { "claude-code": adapter } });
+      const up = await restore.restore(must(down.snapshotId), { adapters: { "claude-code": adapter } });
       expect(up.ok).toBe(true);
       if (!up.ok) throw new Error(up.message);
       settling = false;
@@ -209,7 +210,7 @@ describe("managed Claude full down/up", () => {
       const sent = await transport.send(name, "isolated QA restore message");
       const resumed = timing.startsWith("resume");
       const kept = scenario === "legacy-keep";
-      expect(up.result.nodes[0]!.status).toBe(resumed && !delayed ? "resumed" : "attention_required");
+      expect(must(up.result.nodes[0]).status).toBe(resumed && !delayed ? "resumed" : "attention_required");
       expect(row()).toMatchObject(kept
         ? { resume_token: token, resume_rotated_from: null }
         : { resume_token: rotated, resume_provenance: "hook", resume_rotated_from: resumed ? token : null });

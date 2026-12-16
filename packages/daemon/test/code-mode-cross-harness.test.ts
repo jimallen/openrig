@@ -39,6 +39,7 @@ import { buildPiTuiChildPlan } from "../src/adapters/pi-tui-launch.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { must } from "./helpers/must.js";
 
 // ws.gitRead runs on Linux (/proc/self/fd) and macOS (SHA-256-verified darwin held-directory native module, workspaces-xhgb1),
 // and refuses everywhere else (or on darwin when the verified module is unavailable).
@@ -150,13 +151,13 @@ describe("workspaces-q0ygw.5: Cross-Harness Code Mode (read-only V1, C1-C6)", ()
       registerPiGuard({ on: (ev, fn) => { handlers[ev] = fn; } });
       expect(Object.keys(handlers)).toEqual(["tool_call"]);
 
-      const blocked = await handlers["tool_call"]!({
+      const blocked = await must(handlers["tool_call"])({
         toolName: "openrig_code_exec",
         input: { code: "return process.env;" },
       });
       expect(blocked?.block).toBe(true);
 
-      const allowed = await handlers["tool_call"]!({
+      const allowed = await must(handlers["tool_call"])({
         toolName: "openrig_code_exec",
         input: { code: "const files = await ws.listFiles('.'); return files.length;" },
       });
@@ -711,9 +712,9 @@ describe("workspaces-q0ygw.5: Cross-Harness Code Mode (read-only V1, C1-C6)", ()
       let registered: { name: string; execute: (...args: unknown[]) => Promise<{ content: { text: string }[]; isError: boolean }> } | undefined;
       registerExt({ registerTool: (t) => { registered = t; } });
       expect(registered?.name).toBe("openrig_code_exec");
-      const out = await registered!.execute("call-1", { code: "return (await ws.readText('lib/app.ts')).includes('42');" }, undefined, undefined, { cwd: workspaceDir });
+      const out = await must(registered).execute("call-1", { code: "return (await ws.readText('lib/app.ts')).includes('42');" }, undefined, undefined, { cwd: workspaceDir });
       expect(out.isError).toBe(false);
-      expect(JSON.parse(out.content[0]!.text)).toMatchObject({ ok: true, value: true });
+      expect(JSON.parse(must(out.content[0]).text)).toMatchObject({ ok: true, value: true });
     });
 
     it("projects Code Mode cleanly across Codex, Agy, and Pi (and stays byte-identical when off)", () => {

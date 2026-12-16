@@ -26,6 +26,7 @@ import {
 import { instanceCredentialPaths } from "../src/domain/instance-credential-paths.js";
 import { FilePathSafetyError, PathSafety } from "../src/domain/files/path-safety.js";
 import { createNodeFileIo } from "../src/adapters/node-file-io.js";
+import { must } from "./helpers/must.js";
 
 const tempDirs: string[] = [];
 
@@ -162,7 +163,7 @@ describe("workspaces-vas2: automatic pre-migration DB backup on daemon start (pr
     const dir = makeTempDir("vas2-private-");
     const dbPath = path.join(dir, "openrig.sqlite");
     const priorMigrations = ALL_MIGRATIONS.slice(0, -1);
-    const pendingMigration = ALL_MIGRATIONS[ALL_MIGRATIONS.length - 1]!;
+    const pendingMigration = must(ALL_MIGRATIONS[ALL_MIGRATIONS.length - 1]);
 
     // Seed an existing private DB at schema N-1 with a real WAL write.
     const seedDb = createDb(dbPath);
@@ -187,7 +188,7 @@ describe("workspaces-vas2: automatic pre-migration DB backup on daemon start (pr
 
       const files = fs.readdirSync(backupDir);
       expect(files).toHaveLength(1);
-      const backupPath = path.join(backupDir, files[0]!);
+      const backupPath = path.join(backupDir, must(files[0]));
       expect(fs.statSync(backupPath).mode & 0o777).toBe(0o600);
       if (first.preMigrationBackup.status === "created") {
         expect(first.preMigrationBackup.backupPath).toBe(backupPath);
@@ -289,7 +290,7 @@ describe("workspaces-vas2: automatic pre-migration DB backup on daemon start (pr
             dbPath,
             appliedCount: i + 1,
             pendingNames: [`10${String(i)}_step.sql`],
-            now: new Date(timestamps[i]!),
+            now: new Date(must(timestamps[i])),
             keep,
           },
           port,
@@ -316,7 +317,7 @@ describe("workspaces-vas2: automatic pre-migration DB backup on daemon start (pr
     const dir = makeTempDir("vas2-failclosed-");
     const dbPath = path.join(dir, "openrig.sqlite");
     const priorMigrations = ALL_MIGRATIONS.slice(0, -1);
-    const pendingMigration = ALL_MIGRATIONS[ALL_MIGRATIONS.length - 1]!;
+    const pendingMigration = must(ALL_MIGRATIONS[ALL_MIGRATIONS.length - 1]);
 
     const seedDb = createDb(dbPath);
     migrate(seedDb, priorMigrations);
@@ -498,7 +499,7 @@ describe("workspaces-vas2: automatic pre-migration DB backup on daemon start (pr
             dbPath,
             appliedCount: i + 1,
             pendingNames: [`10${String(i)}_step.sql`],
-            now: new Date(realTimestamps[i]!),
+            now: new Date(must(realTimestamps[i])),
             keep: 5,
           },
           port,

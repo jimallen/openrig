@@ -9,6 +9,7 @@ import {
   type DaemonSeatInventorySnapshot, type GcInventory, type GcListedTree, type GcPolicy, type GcTreeFacts, type SelfSeatIdentity, type WorktreeGcPorts,
 } from "../src/domain/worktree/worktree-gc.js";
 import type { WorktreeRemovalFacts } from "../src/domain/worktree/worktree-removal.js";
+import { must } from "./helpers/must.js";
 
 const MAIN = "/w/repo";
 const RIG = "/w/repo/.rig-worktrees";
@@ -51,7 +52,7 @@ function ports(inv: GcInventory | { error: string }, reads: Record<string, GcTre
       const seq = reads[t.registeredPath];
       if (!seq) return Promise.reject(new Error(`unexpected read of ${t.registeredPath}`));
       const n = calls.read.filter((x) => x === t.registeredPath).length;
-      return Promise.resolve(seq[Math.min(n, seq.length) - 1]!);
+      return Promise.resolve(must(seq[Math.min(n, seq.length) - 1]));
     } },
     remover: { remove: (t) => {
       calls.remove.push(t.registeredPath);
@@ -251,8 +252,8 @@ describe("workspaces-2kk9 U3: the owner filter", () => {
       [`${RIG}/locked-out`, "kept", ["owner-unreadable"]],
       [`${RIG}/unread`, "kept", ["owner-unreadable"]],
     ]);
-    expect(r.worktrees[0]!.reasons[0]!.detail).toContain(`whether ${SEAT} owns it is unknown: EACCES: permission denied`);
-    expect(r.worktrees[1]!.reasons[0]!.detail).toContain("the inventory read no owner marker");
+    expect(must(must(r.worktrees[0]).reasons[0]).detail).toContain(`whether ${SEAT} owns it is unknown: EACCES: permission denied`);
+    expect(must(must(r.worktrees[1]).reasons[0]).detail).toContain("the inventory read no owner marker");
     expect(calls).toMatchObject({ read: [], remove: [] });
   });
 

@@ -188,6 +188,7 @@ describe("A/B. every tmux the test tree starts passes -f /dev/null (workspaces-4
     const ctor = "new Tmux" + "Adapter(";
     expect(isRealAdapterTest(ctor + '(cmd) => new Promise((r) => execFile("/bin/sh", ["-c", cmd], { env, encoding: "utf8" }, r)));')).toBe(true);
     expect(isRealAdapterTest(ctor + "x, y, (argv) => execFile(argv[0]!, argv.slice(1), { env: e }, cb));")).toBe(true);
+    expect(isRealAdapterTest(ctor + "x, y, (argv) => execFile(must(argv[0]), argv.slice(1), { env: e }, cb));")).toBe(true);
     expect(isRealAdapterTest(ctor + "async (cmd) => { calls.push(cmd); return \"\"; });")).toBe(false);
   });
 

@@ -15,6 +15,7 @@ import { clearAllTranscriptRotationsForTest, startTranscriptRotation, type Trans
 import { redactTranscriptContent } from "../src/domain/transcript-redaction.js";
 import { nodeTranscriptFiles } from "../src/adapters/node-transcript-files.js";
 import { nodeLoopYield } from "../src/adapters/node-loop-yield.js";
+import { must } from "./helpers/must.js";
 
 const HAS_TMUX = (() => { try { execFileSync("tmux", ["-V"], { stdio: "ignore" }); return true; } catch { return false; } })();
 
@@ -45,7 +46,7 @@ describe.skipIf(!HAS_TMUX || process.platform === "win32")("transcript rotation 
       () => Promise.reject(new Error("shell path unused")),
       undefined,
       (argv) => new Promise((resolve, reject) => {
-        execFile(argv[0]!, argv.slice(1), { env: privateEnv, encoding: "utf8" }, (error, stdout, stderr) => { if (error) reject(new Error(`${stderr}${error.message}`)); else resolve(stdout); });
+        execFile(must(argv[0]), argv.slice(1), { env: privateEnv, encoding: "utf8" }, (error, stdout, stderr) => { if (error) reject(new Error(`${stderr}${error.message}`)); else resolve(stdout); });
       }),
     );
     const script = join(root, "print.sh");
@@ -71,8 +72,8 @@ describe.skipIf(!HAS_TMUX || process.platform === "win32")("transcript rotation 
   });
 
   const rotateAndRead = async (host: TranscriptHost, sessions: string[]): Promise<string[]> => {
-    const files = sessions.map((s) => join(base!, `${s}.log`));
-    sessions.forEach((s, i) => { startTranscriptRotation(nodeTranscriptFiles(), host, s, files[i]!, { lines: 50, pollIntervalMs: 60_000 }, nodeLoopYield); });
+    const files = sessions.map((s) => join(must(base), `${s}.log`));
+    sessions.forEach((s, i) => { startTranscriptRotation(nodeTranscriptFiles(), host, s, must(files[i]), { lines: 50, pollIntervalMs: 60_000 }, nodeLoopYield); });
     for (let i = 0; i < 100 && !files.every((f) => existsSync(f)); i++) await new Promise((r) => setTimeout(r, 50));
     return files.map((f) => readFileSync(f, "utf8"));
   };
@@ -87,7 +88,7 @@ describe.skipIf(!HAS_TMUX || process.platform === "win32")("transcript rotation 
 
   it("one session (its own read inside the batch path)", async () => {
     const [content] = await rotateAndRead(adapter, ["o9o28-one"]);
-    expectJoinedAndRedacted(content!);
+    expectJoinedAndRedacted(must(content));
   });
 
   it("two sessions in one tick (the batched chain)", async () => {
@@ -100,6 +101,6 @@ describe.skipIf(!HAS_TMUX || process.platform === "win32")("transcript rotation 
   it("a host that cannot batch (per-target reads only)", async () => {
     const host: TranscriptHost = { capturePaneContent: (...a) => adapter.capturePaneContent(...a) };
     const [content] = await rotateAndRead(host, ["o9o28-plain"]);
-    expectJoinedAndRedacted(content!);
+    expectJoinedAndRedacted(must(content));
   });
 });

@@ -26,7 +26,7 @@ export const REAL_ADAPTER_TESTS: Readonly<Record<string, number>> = {
 /** Whether a test file's text constructs a TmuxAdapter whose exec runs real processes with an env: `/bin/sh -c <command>` or the
  *  adapter's argv path `execFile(argv[0], argv.slice(1))`. */
 export const isRealAdapterTest = (text: string): boolean =>
-  text.includes('new TmuxAdapter(') && /execFile\(("\/bin\/sh", \["-c", cmd\]|argv\[0\]!, argv\.slice\(1\)), \{ env/.test(text);
+  text.includes('new TmuxAdapter(') && /execFile\(("\/bin\/sh", \["-c", cmd\]|(?:argv\[0\]!|must\(argv\[0\]\)), argv\.slice\(1\)), \{ env/.test(text);
 
 /** The variables that decide which config a starting tmux server reads and which server a client reaches. */
 export const TMUX_PRIVATE_VARS = ["HOME", "XDG_CONFIG_HOME", "TMUX_TMPDIR"] as const;

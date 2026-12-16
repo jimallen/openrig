@@ -9,6 +9,7 @@ import { connectionOwnership } from "../src/adapters/connection-ownership.js";
 import { isTransientOwnershipReason, type WithheldReason } from "../src/domain/connection-ownership.js";
 import { PeerUidUnverifiedError, verifiedLocalFetch } from "../src/adapters/verified-credential-fetch.js";
 import { SEAT_CREDENTIAL_HEADER } from "../src/domain/seat-identity/seat-credential.js";
+import { must } from "./helpers/must.js";
 
 const SEAT_CRED = "synthetic-d1og-seat-credential";
 const HEADER = "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n";
@@ -40,7 +41,7 @@ async function startPrivateListener(): Promise<{ port: number; received: (string
 
 function procHexIPv4(ip: string, port: number): string {
   const octets = ip.split(".").map((part) => Number(part));
-  const addr = [octets[3]!, octets[2]!, octets[1]!, octets[0]!].map((b) => b.toString(16).padStart(2, "0").toUpperCase()).join("");
+  const addr = [must(octets[3]), must(octets[2]), must(octets[1]), must(octets[0])].map((b) => b.toString(16).padStart(2, "0").toUpperCase()).join("");
   return `${addr}:${port.toString(16).padStart(4, "0").toUpperCase()}`;
 }
 

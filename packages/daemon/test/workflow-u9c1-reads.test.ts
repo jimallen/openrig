@@ -34,6 +34,7 @@ import { SqliteMissionControlAuditSearch } from "../src/adapters/sqlite-mission-
 import type { SliceIndexer } from "../src/domain/slices/slice-indexer.js";
 import type { NewWorkflowInstance } from "../src/domain/workflow/workflow-instances.js";
 import { createNodeFileIo } from "../src/adapters/node-file-io.js";
+import { must } from "./helpers/must.js";
 
 const AT = new Date("2026-11-24T10:00:00.000Z");
 const BINDING = { identity: { mission: "m", project: "p" }, revisionHistory: [{ operationKey: "op-1", note: "one" }] };
@@ -76,12 +77,12 @@ describe("U9c-1: the instance reads, on the full schema", () => {
       port.insert(instance("w", AT, bound("k-w"), { initialFrontier: ["q-1" as QitemId] }));
       db.prepare("UPDATE workflow_instances SET current_frontier_json = ? WHERE instance_id = 'w'").run(text);
       // marked, not refused: base read these as an empty list and the view still served the row; only unparseable text refuses
-      expect(port.findById("w")!.currentFrontier, name).toEqual([]);
-      const marked = port.findById("w", "mark")!;
+      expect(must(port.findById("w")).currentFrontier, name).toEqual([]);
+      const marked = must(port.findById("w", "mark"));
       expect(marked.currentFrontier, name).toEqual([]);
       expect(marked.unreadable, name).toEqual(["current_frontier_json"]);
       // the call execution-view makes: the list is a list, so the view's .map cannot throw
-      const listed = port.listLifecycleBound().find((i) => i.instanceId === "w")!;
+      const listed = must(port.listLifecycleBound().find((i) => i.instanceId === "w"));
       expect(Array.isArray(listed.currentFrontier), name).toBe(true);
       expect(listed.currentFrontier.map((id) => id), name).toEqual([]);
       db.prepare("DELETE FROM workflow_instances WHERE instance_id = 'w'").run();
@@ -91,14 +92,14 @@ describe("U9c-1: the instance reads, on the full schema", () => {
   it("empty frontier text is marked damaged like a wrong shape, and unparseable text still refuses", () => {
     port.insert(instance("e", AT, bound("k-e"), { initialFrontier: ["q-1" as QitemId] }));
     db.prepare("UPDATE workflow_instances SET current_frontier_json = '' WHERE instance_id = 'e'").run();
-    expect(port.findById("e")!.unreadable).toEqual(["current_frontier_json"]);
+    expect(must(port.findById("e")).unreadable).toEqual(["current_frontier_json"]);
     db.prepare("UPDATE workflow_instances SET current_frontier_json = '[oops' WHERE instance_id = 'e'").run();
     expect(() => port.findById("e")).toThrow(UnreadableRowError);
   });
 
   it("a frontier of strings still reads as the list", () => {
     port.insert(instance("ok", AT, null, { initialFrontier: ["q-1" as QitemId, "q-2" as QitemId] }));
-    expect(port.findById("ok")!.currentFrontier).toEqual(["q-1", "q-2"]);
+    expect(must(port.findById("ok")).currentFrontier).toEqual(["q-1", "q-2"]);
   });
 
   it("findRevisionReceipt finds the receipt by key and reads a damaged binding as holding none; findDamagedBindingNamingOperation names it (op-1 never matches op-10)", () => {

@@ -5,6 +5,7 @@ import { spawn } from "node:child_process";
 import { afterEach, describe, it, expect, vi } from "vitest";
 import { codexNetworkDefaultReader } from "../src/domain/provider/codex/codex-network-default.js";
 import { createNodeCodexAppServer } from "../src/adapters/node-codex-app-server.js";
+import { must } from "./helpers/must.js";
 
 function requiredPath(): string {
   const value = process.env["PATH"];
@@ -79,7 +80,7 @@ interface FakeSeen {
 }
 
 const cleanups: (() => void)[] = [];
-afterEach(() => { vi.unstubAllEnvs(); while (cleanups.length) cleanups.pop()!(); });
+afterEach(() => { vi.unstubAllEnvs(); while (cleanups.length) must(cleanups.pop())(); });
 
 function fakeCodex(mode: Record<string, unknown>) {
   const root = fs.mkdtempSync(nodePath.join(os.tmpdir(), "or275-"));
@@ -128,8 +129,8 @@ describe("#275 codexNetworkDefaultReader (fake codex)", () => {
     expect({ HOME: seen.HOME, CODEX_HOME: seen.CODEX_HOME, PATH: seen.PATH }).toEqual({ HOME: f.home, CODEX_HOME: f.codexHome, PATH: f.launchPath });
     const received = f.read<{ id?: number; method: string; params: Record<string, unknown> }[]>("received.json");
     expect(received.map((m) => m.method)).toEqual(["initialize", "initialized", "config/read", "configRequirements/read"]);
-    expect(received[0]!.params).toMatchObject({ capabilities: { experimentalApi: true } });
-    expect(received[2]!.params).toEqual({ includeLayers: true, cwd: f.cwd });
+    expect(must(received[0]).params).toMatchObject({ capabilities: { experimentalApi: true } });
+    expect(must(received[2]).params).toEqual({ includeLayers: true, cwd: f.cwd });
     await expectGone(seen.pid, "the reader");
   });
 
@@ -163,7 +164,7 @@ describe("#275 codexNetworkDefaultReader (fake codex)", () => {
     const result = await codexNetworkDefaultReader(createNodeCodexAppServer(), { launchPath: f.launchPath, deadlineMs: ANSWER_DEADLINE_MS, graceMs: 200 })(f.cwd);
     expect(result.apply).toBe(true); // it answered; cleanup is separate from the decision
     await expectGone(f.read<FakeSeen>("seen.json").pid, "the reader");
-    expect(alive(unrelated.pid!)).toBe(true);
+    expect(alive(must(unrelated.pid))).toBe(true);
   });
 
   it("cleanup reaches the reader's own descendants after it exits", async () => {

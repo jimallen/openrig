@@ -17,6 +17,7 @@ import { SqliteWatchdogJobs as WatchdogJobsRepository } from "../src/adapters/sq
 import { openSettingsStore } from "../src/adapters/node-settings-file.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { must } from "./helpers/must.js";
 
 describe("waiting face names the next action the existing ladder can actually take", () => {
   let db: Database.Database, queue: ComposedQueueRepository, sends: string[];
@@ -49,7 +50,7 @@ describe("waiting face names the next action the existing ladder can actually ta
     expect(queue["getByIdOrThrow"](id).lastNudgeResult).not.toBeNull();
     return id;
   }
-  const view = (id: string) => queue["getByIdOrThrow"](mintQitemId(id)).waiting!;
+  const view = (id: string) => must(queue["getByIdOrThrow"](mintQitemId(id)).waiting);
   const tick = () => runWakeLadderTick({ settings: openSettingsStore(), db, queueRepo: queue, ...(suspendOverride ? { wakeSuspendOverride: suspendOverride } : {}), now: new Date(), resolveOrchestrator: () => null, log: () => {} });
 
   it.each([
@@ -357,9 +358,9 @@ describe("waiting face names the next action the existing ladder can actually ta
     // Identical prose from an author remains testimony; no keyword classifier.
     queue.update({ qitemId: id, actorSession: "owner@rig", transitionNote: "delivery-termination: author investigated the actual outcome" });
     const authored = sqliteQueuePorts(db).transitions.lastMeaningfulOf(id);
-    expect(authored!.id).toBeGreaterThan(before!.id);
+    expect(must(authored).id).toBeGreaterThan(must(before).id);
     queue.update({ qitemId: id, actorSession, state: "blocked", blockedOn: "operator decision" });
-    expect(sqliteQueuePorts(db).transitions.lastMeaningfulOf(id)!.id).toBeGreaterThan(authored!.id);
+    expect(must(sqliteQueuePorts(db).transitions.lastMeaningfulOf(id)).id).toBeGreaterThan(must(authored).id);
   });
 
   // ── #344: a guard-refused wake must keep the unclaimed baton's retry path ──

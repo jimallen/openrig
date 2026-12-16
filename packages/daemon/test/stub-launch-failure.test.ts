@@ -11,6 +11,7 @@ import { mockTmuxAdapter } from "./helpers/test-app.js";
 import { MAX_LOAD_SCALE, waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
+import { must } from "./helpers/must.js";
 
 // workspaces-o9o.29: a stub seat can be held short of ready, so the launch-failure paths o9o.3 reports (a readiness
 // timeout, a runner that exits before ready) can be exercised end to end. The runner used to write its ready sidecar
@@ -178,13 +179,13 @@ describe("o9o.29: the real stub runner held short of ready, or exiting before re
     child = execFile("node", ["--import", "tsx", RUNNER, "--session-name", "dev@rig", "--cwd", dir, "--launch-id", "launch-9", "--posture", "floor"], { env });
     child.stdout?.on("data", (d) => { out += String(d); });
     child.stderr?.on("data", (d) => { out += String(d); });
-    const exit: Promise<number | null> = new Promise((done) => child!.on("exit", (code) => { done(code); }));
+    const exit: Promise<number | null> = new Promise((done) => must(child).on("exit", (code) => { done(code); }));
     return { out: () => out, exit };
   }
 
   const sidecar = (): { ready?: boolean; launchId?: string; exited?: { code?: number } } | null =>
-    existsSync(stubSeatSidecarPath(dir!))
-      ? (JSON.parse(readFileSync(stubSeatSidecarPath(dir!), "utf8")) as { ready?: boolean; launchId?: string; exited?: { code?: number } })
+    existsSync(stubSeatSidecarPath(must(dir)))
+      ? (JSON.parse(readFileSync(stubSeatSidecarPath(must(dir)), "utf8")) as { ready?: boolean; launchId?: string; exited?: { code?: number } })
       : null;
   const until = async (cond: () => boolean, ms: number, what: string, out: () => string) => {
     const bound = waitBound(ms);
@@ -201,8 +202,8 @@ describe("o9o.29: the real stub runner held short of ready, or exiting before re
     await new Promise((r) => setTimeout(r, 1500));
     expect(sidecar()?.ready ?? false).toBe(false);
     expect(run.out()).not.toContain("[stub-runner] READY");
-    expect(child!.exitCode).toBeNull();
-    child!.kill("SIGTERM");
+    expect(must(child).exitCode).toBeNull();
+    must(child).kill("SIGTERM");
     expect(await run.exit).toBe(0);
     expect(sidecar()).toMatchObject({ ready: false, launchId: "launch-9", exited: { code: 0 } });
   }, 30_000 * MAX_LOAD_SCALE);

@@ -12,6 +12,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { findQueueRecovery, recoveryTag } from "../src/domain/queue/queue-recovery.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
+import { must } from "./helpers/must.js";
 
 const LINKS = "queue_recovery_links";
 const UNREADABLE_INDEX = "idx_queue_items_unreadable_tags";
@@ -60,7 +61,7 @@ describe("workspaces-epw2: recovery lookups by recovered qitem (migration 150)",
     expect(seen.length).toBeGreaterThan(0);
     const readable = seen.find((sql) => !sql.includes("NOT json_valid"));
     expect(readable).toBeDefined();
-    const detail = plan(readable!, recoveryTag(mintQitemId("source")));
+    const detail = plan(must(readable), recoveryTag(mintQitemId("source")));
     expect(detail).toMatch(new RegExp(`SEARCH \\w* ?(${LINKS}|l) USING (PRIMARY KEY|INDEX)`));
     expect(detail).not.toMatch(/SCAN/);
   });
@@ -70,7 +71,7 @@ describe("workspaces-epw2: recovery lookups by recovered qitem (migration 150)",
     const seen = preparedDuring((sql) => sql.includes("NOT json_valid(tags)") && sql.includes("SELECT qitem_id, state, ts_updated"),
       () => findQueueRecovery(sqliteQueuePorts(db).items, sqliteQueuePorts(db).transitions, mintQitemId("source")));
     expect(seen.length).toBeGreaterThan(0);
-    expect(plan(seen[0]!, recoveryTag(mintQitemId("source")))).toContain(UNREADABLE_INDEX);
+    expect(plan(must(seen[0]), recoveryTag(mintQitemId("source")))).toContain(UNREADABLE_INDEX);
   });
 
   it("chooses the same candidates as the pre-150 statements across encodings, states, times, edits and deletes", () => {
@@ -87,8 +88,8 @@ describe("workspaces-epw2: recovery lookups by recovered qitem (migration 150)",
     ];
     const states = ["pending", "in-progress", "blocked", "done", "canceled"];
     const tagsFor = (i: number): string | null => {
-      const tags = Array.from({ length: 1 + Math.floor(rnd() * 3) }, () => (rnd() < 0.7 ? recoveryTag(mintQitemId(ids[Math.floor(rnd() * ids.length)]!)) : `stuck-sweep:k:${String(i)}`));
-      return encodings[Math.floor(rnd() * encodings.length)]!(tags);
+      const tags = Array.from({ length: 1 + Math.floor(rnd() * 3) }, () => (rnd() < 0.7 ? recoveryTag(mintQitemId(must(ids[Math.floor(rnd() * ids.length)]))) : `stuck-sweep:k:${String(i)}`));
+      return must(encodings[Math.floor(rnd() * encodings.length)])(tags);
     };
     for (let i = 0; i < 600; i++) row(`r-${String(i)}`, states[Math.floor(rnd() * states.length)], tagsFor(i), `2026-10-0${String(1 + Math.floor(rnd() * 8))}T00:00:00.000Z`);
     for (let i = 0; i < 150; i++) db.prepare("UPDATE queue_items SET tags = ? WHERE qitem_id = ?").run(tagsFor(1000 + i), `r-${String(Math.floor(rnd() * 600))}`);

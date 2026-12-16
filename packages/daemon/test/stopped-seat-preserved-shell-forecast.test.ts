@@ -9,6 +9,7 @@ import { updateResumeToken } from "./helpers/update-resume-token.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 
 import { clearSeatBinding, seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 const databases: ReturnType<typeof createFullTestDb>[] = [];
 afterEach(() => { for (const db of databases.splice(0)) db.close(); });
 
@@ -59,7 +60,7 @@ describe("stopped-seat preserved-shell forecast",()=>{
   it.each(["history-token","no-token"])("preserved-shell advice agrees with the pinned snapshot apply: %s",async mode=>{
     const h=fixture(mode==="no-token"?{token:null}:{});
     const name="dev-worker@stopped-review";
-    const session=h.sessionRegistry.getSessionsForRig(h.rig.id).find(s=>s.nodeId===h.node.id)!;
+    const session=must(h.sessionRegistry.getSessionsForRig(h.rig.id).find(s=>s.nodeId===h.node.id));
     // The chosen snapshot was taken while stopped. A later launch now left a preserved shell.
     forceSessionStatus(h.sessionRegistry, session.id,"running");
     seedSeatBinding(h.sessionRegistry, h.node.id, {tmuxSession:name,tmuxPane:"%fixture"});
@@ -71,15 +72,15 @@ describe("stopped-seat preserved-shell forecast",()=>{
     const adviceResponse=await h.post(endpoint,body);
     const advice=(await adviceResponse.json()) as {launched:{status:string;error:string}[]};
     expect(adviceResponse.status).toBe(409);
-    expect(advice.launched[0]!.status).toBe("attention_required");
-    expect(advice.launched[0]!.error).toMatch(/Session alive, agent not running/);
+    expect(must(advice.launched[0]).status).toBe("attention_required");
+    expect(must(advice.launched[0]).error).toMatch(/Session alive, agent not running/);
     expect(createSessionSpy).not.toHaveBeenCalled();
     // Emulate a successful stop's durable state, retaining the selected snapshot.
     forceSessionStatus(h.sessionRegistry, session.id,"exited");clearSeatBinding(h.sessionRegistry, h.node.id);h.live.delete(name);
     getPaneCommandSpy.mockResolvedValue("claude");
     const applied=(await (await h.post(endpoint,body)).json()) as {launched:{status:string}[]};
-    const promised=advice.launched[0]!.error.includes("start a fresh conversation")?"fresh-primed":"awaiting-decision";
-    expect(applied.launched[0]!.status,"advice must forecast the same pinned snapshot").toBe(promised);
+    const promised=must(advice.launched[0]).error.includes("start a fresh conversation")?"fresh-primed":"awaiting-decision";
+    expect(must(applied.launched[0]).status,"advice must forecast the same pinned snapshot").toBe(promised);
   });
   // In a rig whose other seats started, `rig up --existing --fresh` is refused (rig_not_stopped), so the
   // held seat's own fresh start is `rig seat launch <seat> --fresh`.

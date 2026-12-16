@@ -27,6 +27,7 @@ import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { describe, expect, it, vi } from "vitest";
+import { must } from "./helpers/must.js";
 
 // workspaces-8or4: many tests, so not 10 x the file CPU (101.2 s alone, table.md): its default-timeout tests (the cli/tui/ui scans) took 56 s at worst at load ~83 (census.json, 85f6809fd); the three tests that set 300_000 themselves keep it. Two and a half to three times that wall, no stacking on the explicit ones.
 vi.setConfig({ testTimeout: 150_000 });
@@ -118,7 +119,7 @@ const madeByWaitBound = (checker: ts.TypeChecker) => {
     if (!symbol || seen.has(symbol)) return false;
     seen.add(symbol);
     const d = constDeclaration(symbol);
-    return d !== undefined && onlyRead(symbol, d, new Set()) && made(d.initializer!, seen);
+    return d !== undefined && onlyRead(symbol, d, new Set()) && made(must(d.initializer), seen);
   };
   return (e: ts.Expression): boolean => made(e, new Set());
 };
@@ -203,7 +204,7 @@ function rowProgram(files: Record<string, string>): { program: ts.Program; names
     noEmit: true,
   };
   const host = ts.createCompilerHost(options);
-  host.getSourceFile = (fileName, target) => (fileName in all ? ts.createSourceFile(fileName, all[fileName]!, target, true) : undefined);
+  host.getSourceFile = (fileName, target) => (fileName in all ? ts.createSourceFile(fileName, must(all[fileName]), target, true) : undefined);
   host.fileExists = (fileName) => fileName in all;
   host.readFile = (fileName) => all[fileName];
   host.directoryExists = (dir) => Object.keys(all).some((f) => f.startsWith(`${dir.replace(/\/$/, "")}/`));
@@ -621,12 +622,12 @@ describe("workspaces-o9o.179: no daemon test wait gives up without its evidence"
     const host = ts.createCompilerHost(options);
     const read = host.getSourceFile.bind(host);
     host.getSourceFile = (fileName, target, ...rest) =>
-      (fileName in virtual ? ts.createSourceFile(fileName, virtual[fileName]!, target, true) : read(fileName, target, ...rest));
+      (fileName in virtual ? ts.createSourceFile(fileName, must(virtual[fileName]), target, true) : read(fileName, target, ...rest));
     const fileExists = host.fileExists.bind(host);
     host.fileExists = (fileName) => fileName in virtual || fileExists(fileName);
     const program = ts.createProgram([join(TEST_DIR, "helpers", "wait-timeout.ts"), fakePath, constructPath, shadowPath], options, host);
     const errors = (path: string) => program.getSemanticDiagnostics(program.getSourceFile(path)).map((d) => ({
-      line: d.file!.getLineAndCharacterOfPosition(d.start!).line + 1, code: d.code,
+      line: must(d.file).getLineAndCharacterOfPosition(must(d.start)).line + 1, code: d.code,
       message: ts.flattenDiagnosticMessageText(d.messageText, "\n").split("\n")[0],
     }));
     // TS2741 on `const fake: WaitBound`: the private brand, which only a WaitBound that waitBound() made carries, is missing.
