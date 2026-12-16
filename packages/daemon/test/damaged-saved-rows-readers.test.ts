@@ -50,6 +50,7 @@ import { SqliteMissionControlAuditSearch } from "../src/adapters/sqlite-mission-
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { instanceStoreOf, trailLogOf } from "./helpers/workflow-stores.js";
 import { SqliteWorkflowInstances } from "../src/adapters/sqlite-workflow-instances.js";
+import { must } from "./helpers/must.js";
 
 const NOT_JSON = "{not json";
 
@@ -90,8 +91,8 @@ describe("OF-51 snapshots: one damaged snapshot is never a 500 for the rig's oth
     expect(listed.map((s) => s.unreadable)).toEqual([undefined, "its saved data is not JSON", undefined]);
     // The flagged row keeps the fields the CLI and the UI list by; its data is null, not a guess.
     expect(listed[1]).toMatchObject({ id: damaged.id, rigId: rig.id, kind: "auto-pre-down", createdAt: "2026-01-01 00:00:02", data: null });
-    expect(Object.keys(listed[1]!), "the served time keeps its position (workspaces-pocg.15)").toEqual(["id", "rigId", "kind", "status", "createdAt", "data", "unreadable"]);
-    expect(typeof listed[1]!.status).toBe("string");
+    expect(Object.keys(must(listed[1])), "the served time keeps its position (workspaces-pocg.15)").toEqual(["id", "rigId", "kind", "status", "createdAt", "data", "unreadable"]);
+    expect(typeof must(listed[1]).status).toBe("string");
   });
 
   it("GET /api/rigs/:id/snapshots/:id of the damaged one is 422 snapshot_unreadable, not a 500; a readable one is 200", async () => {
@@ -150,12 +151,12 @@ describe("OF-51 snapshots: one damaged snapshot is never a 500 for the rig's oth
     const { rig, first, damaged, last } = seedRigWithSnapshots();
     // Make the damaged one the newest of all.
     db.prepare("UPDATE snapshots SET created_at = '2026-01-01 00:00:09' WHERE id = ?").run(damaged.id);
-    expect(setup.snapshotRepo.getLatestSnapshot(rig.id)!.id).toBe(last.id);
+    expect(must(setup.snapshotRepo.getLatestSnapshot(rig.id)).id).toBe(last.id);
     // The only auto-pre-down snapshot is the damaged one: no readable one exists.
     expect(setup.snapshotRepo.findLatestAutoPreDown(rig.id)).toBeNull();
     // Control: with a readable auto-pre-down older than the damaged one, that one is named.
     db.prepare("UPDATE snapshots SET kind = 'auto-pre-down' WHERE id = ?").run(first.id);
-    expect(setup.snapshotRepo.findLatestAutoPreDown(rig.id)!.id).toBe(first.id);
+    expect(must(setup.snapshotRepo.findLatestAutoPreDown(rig.id)).id).toBe(first.id);
   });
 });
 
@@ -264,14 +265,14 @@ describe("OF-51 stores read for display or audit: a damaged JSON column reads as
     db.prepare("UPDATE checkpoints SET key_artifacts = ? WHERE id = ?").run(NOT_JSON, damaged.id);
     const listed = setup.checkpointStore.getCheckpointsForNode(node.id);
     expect(listed.map((c) => [c.summary, c.keyArtifacts, c.keyArtifactsUnreadable])).toEqual([["one", ["a.md"], undefined], ["two", [], true]]);
-    expect(setup.checkpointStore.getCheckpointsForRig(rig.id)[node.id]!.summary).toBe("two");
+    expect(must(setup.checkpointStore.getCheckpointsForRig(rig.id)[node.id]).summary).toBe("two");
     // The snapshot a rig-down capture writes keeps the flag and says so.
     const { snapshot, warnings } = captureSkippingUnreadable(setup.snapshotCapture, rig.id, "auto-pre-down");
     expect(warnings.join("\n")).toContain("holds dev.impl's newest checkpoint with an empty key-artifact list");
     expect(snapshot.data.checkpoints[node.id]).toMatchObject({ summary: "two", keyArtifacts: [], keyArtifactsUnreadable: true });
     // Controls: a literal JSON null and a null column are the real "none": no flag, no warning.
     db.prepare("UPDATE checkpoints SET key_artifacts = 'null' WHERE id = ?").run(damaged.id);
-    expect(setup.checkpointStore.getCheckpointsForNode(node.id)[1]!.keyArtifactsUnreadable).toBeUndefined();
+    expect(must(setup.checkpointStore.getCheckpointsForNode(node.id)[1]).keyArtifactsUnreadable).toBeUndefined();
     db.prepare("UPDATE checkpoints SET key_artifacts = NULL WHERE id = ?").run(damaged.id);
     expect(captureSkippingUnreadable(setup.snapshotCapture, rig.id, "auto-pre-down").warnings).toEqual([]);
   });
@@ -309,7 +310,7 @@ describe("OF-51 stores read for display or audit: a damaged JSON column reads as
       db.pragma("foreign_keys = OFF"); // the trail's prior qitem is not what this reads
       const trail = trailLogOf(db);
       const bad = trail.record(stubOf<Parameters<ReturnType<typeof trailLogOf>["record"]>[0]>({ instanceId: inst.instanceId, stepId: "s", stepRole: "r", closureReason: "done", closedAt: parseInstant("2026-05-04T03:01:00.000Z"), actorSession: "a@r", priorQitemId: mintQitemId("q"), closureEvidence: { ok: true } }));
-      expect(trail.listForInstance(inst.instanceId)[0]!.closureEvidence, "control: readable").toEqual({ ok: true });
+      expect(must(trail.listForInstance(inst.instanceId)[0]).closureEvidence, "control: readable").toEqual({ ok: true });
       db.prepare("UPDATE workflow_step_trails SET closure_evidence_json = ? WHERE trail_id = ?").run(NOT_JSON, bad.trailId);
       expect(() => trail.listForInstance(inst.instanceId)).toThrow(UnreadableRowError);
     });

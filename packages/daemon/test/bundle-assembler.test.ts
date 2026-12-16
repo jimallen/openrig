@@ -7,6 +7,7 @@ import { LegacyBundleAssembler as BundleAssembler, type AssemblerFsOps } from ".
 // TODO: AS-T12 — migrate to pod-aware bundle types
 import { parseLegacyBundleManifest as parseBundleManifest, validateLegacyBundleManifest as validateBundleManifest, normalizeLegacyBundleManifest as normalizeBundleManifest, type BundleProvenance, type BundleCompatibility } from "../src/domain/bundle/bundle-types.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { must } from "./helpers/must.js";
 
 const VALID_SPEC = `
 schema_version: 1
@@ -118,8 +119,8 @@ describe("BundleAssembler", () => {
     });
 
     expect(manifest.packages).toHaveLength(1);
-    expect(manifest.packages[0]!.name).toBe("kit");
-    expect(manifest.packages[0]!.path).toBe("packages/kit");
+    expect(must(manifest.packages[0]).name).toBe("kit");
+    expect(must(manifest.packages[0]).path).toBe("packages/kit");
   });
 
   // T5: Original source refs preserved
@@ -134,7 +135,7 @@ describe("BundleAssembler", () => {
       packages: [{ name: "pkg", version: "1.0", sourcePath: pkgDir, originalSource: "github:acme/pkg@v2", manifestHash: "h" }],
     });
 
-    expect(manifest.packages[0]!.originalSource).toBe("github:acme/pkg@v2");
+    expect(must(manifest.packages[0]).originalSource).toBe("github:acme/pkg@v2");
   });
 
   // T6: Missing package directory -> throws
@@ -229,10 +230,10 @@ describe("BundleAssembler", () => {
     });
 
     expect(manifest.packages).toHaveLength(1);
-    expect(manifest.packages[0]!.name).toBe("shared");
+    expect(must(manifest.packages[0]).name).toBe("shared");
     // Both original sources preserved in memory
-    expect(manifest.packages[0]!.originalSources).toEqual(["local:./a", "local:./b"]);
-    expect(manifest.packages[0]!.originalSource).toBe("local:./a");
+    expect(must(manifest.packages[0]).originalSources).toEqual(["local:./a", "local:./b"]);
+    expect(must(manifest.packages[0]).originalSource).toBe("local:./a");
 
     // Round-trip: verify on-disk bundle.yaml preserves both sources
     const diskYaml = fs.readFileSync(path.join(outputDir, "bundle.yaml"), "utf-8");
@@ -240,7 +241,7 @@ describe("BundleAssembler", () => {
     const validation = validateBundleManifest(parsed, { requireIntegrity: false });
     expect(validation.valid).toBe(true);
     const normalized = normalizeBundleManifest(parsed);
-    expect(normalized.packages[0]!.originalSources).toEqual(["local:./a", "local:./b"]);
+    expect(must(normalized.packages[0]).originalSources).toEqual(["local:./a", "local:./b"]);
   });
 
   // Item 1 — provenance capture (slice-05 Checkpoint 2 part 2)

@@ -24,6 +24,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import type { SeatMcpSelection } from "../src/domain/provider/codex/codex-mcp-servers.js";
 import { mcpTrustFixture } from "./helpers/mcp-trust-fixture.js";
 import { createHash } from "node:crypto";
+import { must } from "./helpers/must.js";
 
 const exec = promisify(execFile), roots: string[] = [];
 const emptyFs = (home: string): CodexAdapterFsOps => ({ homedir: home, readFile: () => { throw new Error("not found"); }, writeFile: () => {}, exists: () => false, mkdirp: () => {} });
@@ -97,7 +98,7 @@ function fixture(opts: { longHome?: boolean | undefined } = {}) {
       resolveGitAddDirs: gitDirs(["/repo/.git"]), ...quietDeps, ...(extra.codexHome ? { codexHome: extra.codexHome } : {}),
       ...(extra.prepareTeamWorkspace ? { prepareTeamWorkspace: extra.prepareTeamWorkspace } : {}),
       ...(socket ? { codexSocket: { enabled: () => socket.on, files: new NodeCodexSeatSocketFiles(instance) } } : {}),
-      ...(extra.mcp ? { readSeatMcpServers: () => extra.mcp!, mcpTrustIo: MCP_TRUST.io } : {}),
+      ...(extra.mcp ? { readSeatMcpServers: () => must(extra.mcp), mcpTrustIo: MCP_TRUST.io } : {}),
     });
     await adapter.launchHarness(binding(cwd, extra.binding),
       { name: mintSessionName(SEAT), ...(kind === "resume" ? { resumeToken: "old" } : kind === "fork" ? { forkSource: { kind: "native_id" as const, value: "parent" } } : {}) });
@@ -161,7 +162,7 @@ describe("transport.codex_socket on, under hc: the wrapper runs the seat's app-s
     const f = fixture();
     const rows = await f.run(await f.launch("resume", { on: true }, { binding: { launchPosture: "full_bypass" } }));
     expect(rows).toHaveLength(2);
-    const server = rows[0]!, tui = rows[1]!;
+    const server = must(rows[0]), tui = must(rows[1]);
     expect(server.argv).toEqual(expect.arrayContaining(['sandbox_mode="danger-full-access"', 'approval_policy="never"']));
     expect(parseToml(fs.readFileSync(f.profileFile, "utf8"))).toMatchObject({ sandbox_mode: "danger-full-access", approval_policy: "never" });
     expect(tui.argv.filter((w) => REFUSED_ON_REMOTE.includes(w))).toEqual([]);
@@ -179,7 +180,7 @@ describe("workspaces-3akt: a socket seat's switched-on MCP servers go to its app
     const [server, tui] = rows as [typeof rows[0], typeof rows[0]];
     expect(server.argv.slice(-3)).toEqual(["app-server", "--listen", `unix://${f.socket}`]);
     expect(mcpWords(server.argv)).toEqual([`mcp_servers.akt={command=${JSON.stringify(AKT)},args=[],enabled_tools=["akt_ping"]}`]);
-    expect(server.argv[server.argv.indexOf(mcpWords(server.argv)[0]!) - 1]).toBe("-c");
+    expect(server.argv[server.argv.indexOf(must(mcpWords(server.argv)[0])) - 1]).toBe("-c");
     expect(mcpWords(tui.argv)).toEqual([]);
     // The seat profile the TUI loads names no server either: the override is a launch word, never written to a file.
     expect(fs.readFileSync(f.profileFile, "utf8")).not.toContain("mcp_servers");
@@ -190,7 +191,7 @@ describe("workspaces-3akt: a socket seat's switched-on MCP servers go to its app
     const f = fixture();
     const rows = await f.run(await f.launch("resume", { on: true }, { mcp: AKT_ON }), { FAKE_SERVER_FAILS: "1" });
     expect(rows.map((r) => r.argv.includes("app-server") ? "server" : r.argv.includes("--remote") ? "remote" : "paste")).toEqual(["server", "paste"]);
-    expect(mcpWords(rows[1]!.argv)).toHaveLength(1);
+    expect(mcpWords(must(rows[1]).argv)).toHaveLength(1);
   });
 
   // Measured on the same probe (bead note 04:10Z): a remote TUI's -m and model_reasoning_effort reach the thread (turn_context), so they stay
@@ -437,7 +438,7 @@ describe("the seat folders are this user's own (defining test 2: another owner)"
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const rows = await f.run(await f.launch("resume", { on: true }));
     expect(rows).toHaveLength(2);
-    expect(rows[1]!.argv.slice(rows[1]!.argv.indexOf("--remote"))).toEqual(["--remote", `unix://${f.socket}`, "resume", "old"]);
+    expect(must(rows[1]).argv.slice(must(rows[1]).argv.indexOf("--remote"))).toEqual(["--remote", `unix://${f.socket}`, "resume", "old"]);
     expect(fs.lstatSync(f.seatHome).mode & 0o777).toBe(0o700);
     expect(warn.mock.calls.some(([m]) => String(m).includes('seat_home_unsafe'))).toBe(false);
   });

@@ -38,6 +38,7 @@ import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { must } from "./helpers/must.js";
 
 const seat = "writer@test-rig", node = "test-node";
 const input = { sessionName: seat, runtime: "claude-code", usedPercentage: 90 };
@@ -130,7 +131,7 @@ function fixture(kind: "legacy" | "fresh" | "adopt" = "legacy", primaryMiss = fa
     onSleep: (fn: () => Promise<void>) => { onSleep = fn; } };
 }
 
-function publish(f: ReturnType<typeof fixture>, attempt = f.enforcer.getPreparationState(seat)!) {
+function publish(f: ReturnType<typeof fixture>, attempt = must(f.enforcer.getPreparationState(seat))) {
   mkdirSync(dirname(attempt.mapPath), { recursive: true });
   writeFileSync(attempt.mapPath + ".tmp", `# Restore map\nCurrent work and next action.\n${attempt.marker}\n`);
   renameSync(attempt.mapPath + ".tmp", attempt.mapPath);
@@ -151,8 +152,8 @@ it("missing generation fails at the public route before preparation and names ex
   expect(result.body.error).toContain(`rig reconcile-session ${shellQuote(seat)} --no-launch`);
   expect(result.body.error).toContain(`explicitly retry \`rig compact ${shellQuote(seat)}\``);
   // OF-288: both commands are set off, so the "," and "." after them are not pasted with them.
-  expect(setOffCommands(result.body.error!).map(rigWords)).toEqual([["reconcile-session", seat, "--no-launch"], ["compact", seat]]);
-  for (const command of setOffCommands(result.body.error!)) expect(closesCleanly(result.body.error!, command)).toBe(true);
+  expect(setOffCommands(must(result.body.error)).map(rigWords)).toEqual([["reconcile-session", seat, "--no-launch"], ["compact", seat]]);
+  for (const command of setOffCommands(must(result.body.error))) expect(closesCleanly(must(result.body.error), command)).toBe(true);
   const current = await f.req(state);
   expect(current.body.preparation).toMatchObject({ status: "stopped", occupantGeneration: null,
     reason: "occupant_generation_unavailable" });
@@ -167,7 +168,7 @@ it("missing generation disarms automatic preparation; public reconcile requires 
   const result = await f.enforcer.maybeAutoCompact(input);
   expect("reason" in result ? result.reason : undefined).toBe("occupant_generation_unavailable");
   expect(result.triggered).toBe(false);
-  const stopped = f.enforcer.getPreparationState(seat)!;
+  const stopped = must(f.enforcer.getPreparationState(seat));
   expect(stopped.status).toBe("stopped");
   expect((await f.req(state)).body.guidance).toContain("--no-launch");
   // Same API called by `rig reconcile-session <seat> --no-launch`, with no hidden
@@ -184,7 +185,7 @@ it("missing generation disarms automatic preparation; public reconcile requires 
   expect(f.keys).toEqual([]);
   f.onSleep(() => { publish(f); return Promise.resolve(); });
   expect(await f.req(trigger, { session: seat })).toMatchObject({ status: 200, body: { stage: "compact-sent" } });
-  const next = f.enforcer.getPreparationState(seat)!;
+  const next = must(f.enforcer.getPreparationState(seat));
   expect(next.attemptId).not.toBe(stopped.attemptId);
   expect(next.mapPath).not.toBe(stopped.mapPath);
   expect(next.occupantGeneration).toBe(generation);
@@ -222,7 +223,7 @@ it("skip-map cannot take over an active attempt or revive cancellation", async (
   vi.spyOn(f.transport, "waitUntilIdle").mockImplementationOnce(() => new Promise(resolve => { release = resolve; }));
   const pending = f.req(trigger, { session: seat, skipMap: true });
   await vi.waitFor(() => { expect(release).toBeTypeOf("function"); });
-  const first = f.enforcer.getPreparationState(seat)!;
+  const first = must(f.enforcer.getPreparationState(seat));
   expect((await f.req(trigger, { session: seat, skipMap: true })).body.reason).toBe("already_in_progress");
   await f.req("/api/compaction/cancel", { session: seat });
   release({ ok: true, activity: { state: "idle", reason: "fixture", evidenceSource: "runtime_hook", sampledAt: instantOf(new Date(f.clock())), evidence: null }, waitedMs: 0, attempts: 1 });

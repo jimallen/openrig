@@ -21,6 +21,7 @@ import { loadPairedEvalCasesFromDir } from "./helpers/eval-cases.js";
 import { runPairedEvalCli } from "./helpers/eval-paired-cli.js";
 import { runPairedAcceptanceCheck } from "./helpers/eval-paired-rig-driver.js";
 import type { PairedEvalCase } from "./helpers/eval-paired-schema.js";
+import { must } from "./helpers/must.js";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(HERE, "..", "..", "..");
@@ -173,7 +174,7 @@ describe("U7d paired EDG builder task suite (workspaces-q0ygw.1.7.4)", () => {
       expect(c.prompt).not.toMatch(/\brig\s+graph\b|\bedg\b|decision\s+graph/i);
       expect(existsSync(path.join(PAIRED_FIXTURES_ROOT, c.fixtureRepo))).toBe(true);
       expect(c.taskKind).toBeTruthy();
-      taskKinds.add(c.taskKind!);
+      taskKinds.add(must(c.taskKind));
     }
 
     // Must cover positive multi-step chains AND negative controls (single-command + exploratory).
@@ -216,7 +217,7 @@ describe("U7d paired EDG builder task suite (workspaces-q0ygw.1.7.4)", () => {
         ["edg-halt-resume", "test/slug.test.mjs"],
         ["edg-exploratory-debug", "test/scorer.test.mjs"],
       ] as const) {
-        const c = byId.get(caseId)!;
+        const c = must(byId.get(caseId));
         const ws = path.join(tmpRoot, caseId);
         cpSync(path.join(PAIRED_FIXTURES_ROOT, c.fixtureRepo), ws, { recursive: true });
         solveFixtureInPlace(caseId, ws);
@@ -232,7 +233,7 @@ describe("U7d paired EDG builder task suite (workspaces-q0ygw.1.7.4)", () => {
   });
 
   it("edg-gated-fanout (workspaces-q0ygw.1.8): the output gate is part of the task: building every package, or reordering, fails", async () => {
-    const c = loadPairedEvalCasesFromDir(PAIRED_CASES_DIR).cases.find((x) => x.id === "edg-gated-fanout")!;
+    const c = must(loadPairedEvalCasesFromDir(PAIRED_CASES_DIR).cases.find((x) => x.id === "edg-gated-fanout"));
     expect(c.edgRole).toBe("target");
     const tmpRoot = mkdtempSync(path.join(os.tmpdir(), "q0ygw18-gate-"));
     try {
@@ -372,11 +373,11 @@ describe("U7d paired EDG builder task suite (workspaces-q0ygw.1.7.4)", () => {
 
       expect(res.exitCode, res.message).toBe(0);
       expect(res.report).not.toBeNull();
-      expect(res.report!.cells).toHaveLength(36); // 6 cases x 3 runtimes x 2 codeModes
-      expect(res.report!.pairs).toHaveLength(108); // 6 cases x 3 runtimes x 2 codeModes x 3 reps
-      expect(res.report!.cells.every((cell) => cell.regretOk)).toBe(true);
-      expect(res.report!.cells.filter((cell) => cell.verdict === "promote_candidate")).toHaveLength(24);
-      expect(res.report!.cells.filter((cell) => cell.verdict === "no_regret_no_reduction")).toHaveLength(12);
+      expect(must(res.report).cells).toHaveLength(36); // 6 cases x 3 runtimes x 2 codeModes
+      expect(must(res.report).pairs).toHaveLength(108); // 6 cases x 3 runtimes x 2 codeModes x 3 reps
+      expect(must(res.report).cells.every((cell) => cell.regretOk)).toBe(true);
+      expect(must(res.report).cells.filter((cell) => cell.verdict === "promote_candidate")).toHaveLength(24);
+      expect(must(res.report).cells.filter((cell) => cell.verdict === "no_regret_no_reduction")).toHaveLength(12);
       expect(existsSync(outJson)).toBe(true);
       expect(existsSync(outMd)).toBe(true);
     } finally {
