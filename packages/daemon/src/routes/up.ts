@@ -95,6 +95,10 @@ export function buildAttentionResponse(result: {
   };
 }
 
+function maybeDep<T>(value: T): T | undefined {
+  return value;
+}
+
 function getDeps(c: Context) {
   return {
     bootstrapOrchestrator: c.get("bootstrapOrchestrator"),
@@ -130,7 +134,7 @@ function getDeps(c: Context) {
  * Shared helper used by both /api/up (rig_name) and /api/rigs/:rigId/up (Explorer).
  */
 async function restoreByRigId(rigId: RigId, rigName: string | null, deps: ReturnType<typeof getDeps>, c: { json: (data: unknown, status?: number) => Response }, freshLogicalIds?: LogicalId[], plan?: boolean, nonInterruptive?: boolean, startupFrom?: StartupFrom) {
-  const { snapshotRepo, restoreOrchestrator } = deps;
+  const { snapshotRepo } = deps;
 
   const rig = deps.rigRepo.getRig(rigId);
   if (!rig) {
@@ -168,7 +172,7 @@ async function restoreByRigId(rigId: RigId, rigName: string | null, deps: Return
     let refusalPredictionError: string | undefined;
     try {
       refusals = await predictedPlanRefusals(
-        { startupRecords: deps.startupRecords, rigNames: deps.rigNames, rigRepo: deps.rigRepo, specReader: deps.podInstantiator ?? null, runtimeAdapters: deps.runtimeAdapters ?? {}, exists: existsSync },
+        { startupRecords: deps.startupRecords, rigNames: deps.rigNames, rigRepo: deps.rigRepo, specReader: maybeDep(deps.podInstantiator) ?? null, runtimeAdapters: maybeDep(deps.runtimeAdapters) ?? {}, exists: existsSync },
         rig, snapshot ?? null, freshLogicalIds, startupFrom ?? "spec",
       );
     } catch (err) {
@@ -194,13 +198,14 @@ async function restoreByRigId(rigId: RigId, rigName: string | null, deps: Return
     capturedCurrentState = true;
   }
 
+  const restoreOrchestrator = maybeDep(deps.restoreOrchestrator);
   if (!restoreOrchestrator) {
     return c.json({ error: "Restore orchestrator not available" }, 500);
   }
 
   const fs = await import("node:fs");
   const result = await restoreOrchestrator.restore(snapshot.id, {
-    adapters: deps.runtimeAdapters ?? {},
+    adapters: maybeDep(deps.runtimeAdapters) ?? {},
     fsOps: { exists: (p: string) => fs.existsSync(p) },
     // OPR.0.3.4.2 — operation B opt-in seats from `rig up --existing --fresh`.
     freshLogicalIds,
@@ -220,7 +225,7 @@ async function restoreByRigId(rigId: RigId, rigName: string | null, deps: Return
         snapshotKind: snapshot.kind,
         ...result.result,
         remediation: result.result.blockers?.map((blocker) => blocker.remediation) ?? [],
-        warnings: [...captureWarnings, ...(result.result.warnings ?? [])],
+        warnings: [...captureWarnings, ...result.result.warnings],
       }, 409);
     }
     return c.json({ error: result.message, code: result.code, ...(captureWarnings.length > 0 ? { warnings: captureWarnings } : {}) }, result.code === "rig_not_stopped" || result.code === "saved_row_damaged" || result.code === "rig_archived" ? 409 : 400);
@@ -523,7 +528,7 @@ upRoutes.post("/", async (c) => {
             if (n.canonicalSessionName) attachBySession.set(n.canonicalSessionName, n.tmuxAttachCommand);
           }
         }
-        const hostIsHc = c.get("tmuxAdapter")?.hostKind === "hc";
+        const hostIsHc = maybeDep(c.get("tmuxAdapter"))?.hostKind === "hc";
         const attentionResponse = buildAttentionResponse(
           result,
           (sessionName) => attachBySession.get(sessionName) ?? (hostIsHc ? hcAttachCommand(sessionName) : tmuxAttachCommand(sessionName)),

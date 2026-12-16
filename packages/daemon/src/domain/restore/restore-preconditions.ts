@@ -50,9 +50,10 @@ export function validatePreRestore(
   const nodes = Array.isArray(data.nodes) ? data.nodes : null;
   const sessions = Array.isArray(data.sessions) ? data.sessions : null;
   const edges = Array.isArray(data.edges) ? data.edges : null;
-  const checkpoints = data.checkpoints && typeof data.checkpoints === "object" ? data.checkpoints : null;
+  const rawData = data as Partial<SnapshotData>;
+  const checkpoints = rawData.checkpoints && typeof rawData.checkpoints === "object" ? rawData.checkpoints : null;
 
-  if (!data.rig || typeof data.rig.id !== "string") {
+  if (!rawData.rig || typeof rawData.rig.id !== "string") {
     add({
       code: "invalid_snapshot_data",
       severity: "critical",
@@ -123,7 +124,7 @@ export function validatePreRestore(
     const outcome = decideSeatLaunchOutcome({
       data, snapshotNodeId: node.id, logicalId: node.logicalId,
       freshRequested: opts.freshLogicalIds?.includes(node.logicalId) ?? false,
-      ...(gateInputs ?? { live: { runtime: snapshotCtx?.runtime ?? null }, continuityStatus: null, rigName: data.rig?.name ?? "" }),
+      ...(gateInputs ?? { live: { runtime: snapshotCtx?.runtime ?? null }, continuityStatus: null, rigName: data.rig.name }),
     });
     const startsNothing = outcome.kind === "stop" || outcome.kind === "skip_restoring";
     if (outcome.kind === "resume") {

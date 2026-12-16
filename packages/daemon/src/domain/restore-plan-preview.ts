@@ -177,20 +177,20 @@ export function previewSessionRows(records: Pick<import("./session-records.js").
 }
 
 function previewSnapshotRows(snapshot: Snapshot): PreviewSessionRow[] {
-  return (snapshot.data.sessions ?? []).map((s) => ({
+  return snapshot.data.sessions.map((s) => ({
       nodeId: s.nodeId,
-      restorePolicy: s.restorePolicy ?? null,
+      restorePolicy: s.restorePolicy,
       resumeType: s.resumeType ?? null,
       resumeToken: s.resumeToken ?? null,
       // OPR.0.4.3.20 FR-6 — degrade to null for snapshots serialized pre-45.
       resumeProvenance: s.resumeProvenance ?? null,
       resumeLastVerified: s.resumeLastVerified ?? null,
       resumeLastProbeStatus: s.resumeLastProbeStatus ?? null,
-      startupStatus: s.startupStatus ?? null,
+      startupStatus: s.startupStatus,
       startupCompletedAt: s.startupCompletedAt ?? null,
       freshStart: s.freshStart === true,
       id: s.id,
-      status: s.status ?? null,
+      status: s.status,
     }));
  }
 
@@ -334,7 +334,7 @@ export function buildRestorePlanPreview(
     };
   };
   const nodes: RestorePlanPreviewNode[] = rig.nodes.map((node) => {
-    const savedNode = snapshot?.data.nodes?.find(saved => saved.logicalId === node.logicalId);
+    const savedNode = snapshot?.data.nodes.find(saved => saved.logicalId === node.logicalId);
     const savedNodeId = savedNode?.id ?? node.id;
     const forecasted = forecast({
       logicalId: node.logicalId, snapshotNodeId: savedNodeId, live: { runtime: node.runtime ?? null },

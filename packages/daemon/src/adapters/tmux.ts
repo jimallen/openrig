@@ -1185,8 +1185,8 @@ export class TmuxAdapter implements LaunchLineObservation, SeatDelivery, PaneObs
           return classifyWriteError(err);
         }
       }
-      let attempted = false;
-      const result = await this.respawnPaneUnchecked(pane, command, fresh?.value ? { ...opts, env: { ...(opts?.env ?? {}), [SEAT_CREDENTIAL_ENV]: fresh.value } } : opts, () => { attempted = true; });
+      const respawnState = { attempted: false };
+      const result = await this.respawnPaneUnchecked(pane, command, fresh?.value ? { ...opts, env: { ...(opts?.env ?? {}), [SEAT_CREDENTIAL_ENV]: fresh.value } } : opts, () => { respawnState.attempted = true; });
       if (result.ok) {
         this.noteDirectRespawn(pane);
         // A daemon restart loses the earlier session->pane cache; bind the new screen-only boundary to the session too.
@@ -1195,7 +1195,7 @@ export class TmuxAdapter implements LaunchLineObservation, SeatDelivery, PaneObs
         if (sessionName) this.screenOnlyLaunches.add(sessionName);
       }
       // tmux explicitly refuses a still-active pane; any other failure after dispatch may have started the successor.
-      const predecessorKept = !result.ok && (!attempted || result.message.includes("still active"));
+      const predecessorKept = !result.ok && (!respawnState.attempted || result.message.includes("still active"));
       if (predecessorKept) fresh?.giveBack();
       if (predecessorKept && removeOldCredential) await this.restoreSessionEnv(exact, [SEAT_CREDENTIAL_ENV], before);
       if (result.ok && removeOldCredential) return { ok: true, warnings: [...(result.warnings ?? []), "The seat respawned without a credential; acting requests may be refused while credential enforcement is enabled."] };
@@ -1659,7 +1659,7 @@ export class TmuxAdapter implements LaunchLineObservation, SeatDelivery, PaneObs
       : this.run(["tmux", "list-sessions", "-F", "#{session_name}"], "tmux list-sessions -F '#{session_name}'")
         .then((output) => new Set(output.split(/\r?\n/).filter(Boolean)), () => null);
     const out: Map<string, PaneCapture> = new Map();
-    let unlisted = false;
+    const captureState = { unlisted: false };
     /** Capture one chunk with a single chained tmux call into `out`; on failure, retry it without the unlisted targets
      *  or split it in half. */
     const captureChunk = async (chunk: string[]): Promise<void> => {
@@ -1682,7 +1682,7 @@ export class TmuxAdapter implements LaunchLineObservation, SeatDelivery, PaneObs
         if (!live) {
           // A failed listing doesn't show the server is gone; the chain's own error does.
           const cause = tmuxReportedError(err);
-          if (isNoServerError(cause) || isTmuxTransportAbsentError(cause)) unlisted = true;
+          if (isNoServerError(cause) || isTmuxTransportAbsentError(cause)) captureState.unlisted = true;
           return;
         }
         // The listing answered, so the server was up: the targets it lacks are dropped first.
@@ -1735,8 +1735,8 @@ export class TmuxAdapter implements LaunchLineObservation, SeatDelivery, PaneObs
       });
     };
     const unique = [...new Set(targets)];
-    for (let i = 0; i < unique.length && !unlisted; i += CAPTURE_BATCH) await captureChunk(unique.slice(i, i + CAPTURE_BATCH));
-    return unlisted && out.size === 0 ? null : out;
+    for (let i = 0; i < unique.length && !captureState.unlisted; i += CAPTURE_BATCH) await captureChunk(unique.slice(i, i + CAPTURE_BATCH));
+    return captureState.unlisted && out.size === 0 ? null : out;
   }
 
   async capturePaneContent(paneId: string, lines: number = 20, opts?: { escapeSequences?: boolean; joinWrappedLines?: boolean }): Promise<string | null> {

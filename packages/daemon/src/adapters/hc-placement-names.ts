@@ -53,26 +53,27 @@ export async function restorePlacementNames(app: AppPort, address: string, names
   const intervalMs = options.intervalMs ?? DEFAULT_INTERVAL_MS;
   let timer: NodeJS.Timeout | undefined;
   /** Set when the deadline has answered: a step still running then must not touch the app any more. */
-  let expired = false;
+  const deadlineState = { expired: false };
+  const isExpired = (): boolean => deadlineState.expired;
   const deadline: Promise<PlacementNameOutcome> = new Promise((resolve) => {
-    timer = setTimeout(() => { expired = true; resolve({ kind: "failed", reason: `timed out after ${String(timeoutMs)} ms` }); }, timeoutMs);
+    timer = setTimeout(() => { deadlineState.expired = true; resolve({ kind: "failed", reason: `timed out after ${String(timeoutMs)} ms` }); }, timeoutMs);
   });
   const work = (async (): Promise<PlacementNameOutcome> => {
     try {
       const startedAt = Date.now();
       for (;;) {
         const shown = locate(await app.layout(), address);
-        if (expired) return { kind: "failed", reason: "expired" };
+        if (isExpired()) return { kind: "failed", reason: "expired" };
         if (shown) {
           const renamed: string[] = [];
           const { space, tab } = shown;
           if (space.tabs.length === 1 && tab.terminals.length === 1 && space.name !== names.space) {
-            if (expired) return { kind: "failed", reason: "expired" };
+            if (isExpired()) return { kind: "failed", reason: "expired" };
             await app.renameSpace(space.id, names.space);
             renamed.push("space");
           }
           if (AUTOMATIC_TAB_NAME.test(tab.name) && tab.name !== names.tab) {
-            if (expired) return { kind: "failed", reason: "expired" };
+            if (isExpired()) return { kind: "failed", reason: "expired" };
             await app.renameTab(tab.id, names.tab);
             renamed.push("tab");
           }

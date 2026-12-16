@@ -298,12 +298,12 @@ rigspecImportRoutes.post("/preflight", async (c) => {
       rigRoot,
       cwdOverride,
       fsOps,
-      skillsRoot: podInstantiator.resolveSkillsRoot?.(),
-      ...podInstantiator.catalogJudge?.(),
-      hostSelector: podInstantiator.resolveSpecHostSelector?.(),
+      skillsRoot: podInstantiator.resolveSkillsRoot(),
+      ...podInstantiator.catalogJudge(),
+      hostSelector: podInstantiator.resolveSpecHostSelector(),
       probeExec: nodeRuntimeProbeExec(exec),
       ...(includeFootprints ? { includeFootprints: true } : {}),
-      probeSeatRuntime: podInstantiator["deps"]?.probeSeatRuntime,
+      probeSeatRuntime: podInstantiator["deps"].probeSeatRuntime,
     });
     return c.json(result);
   }

@@ -563,12 +563,12 @@ export class SeatHandoverService {
     };
     // workspaces-21u5: set once the retiree's process is gone. From then on the caller may be gone too (a seat handing itself over runs
     // `rig handover` as a child of that process), so every exit that does not commit is recorded on the seat, not only answered.
-    let replacementStarted = false;
+    const handoverProgress = { replacementStarted: false };
     // workspaces-21u5 F2: the handover is committed once the seat's tenure carries this handover's generation (the commit's own write).
     // A committed handover stays committed: a step after the commit that fails is logged, never recorded as a failure of the handover.
     // A tenure that cannot be read records nothing either, because a failure written over a committed handover would undo it on the seat.
     const failureMayBeRecorded = (): boolean => {
-      if (!replacementStarted) return false;
+      if (!handoverProgress.replacementStarted) return false;
       try {
         return this.sessionRecords.currentTenureOf(node.id)?.generationUuid !== occupantGeneration;
       } catch (error) {
@@ -672,7 +672,7 @@ export class SeatHandoverService {
           // resolved id — it carries the incumbent context from its first byte.
           ...(forkSource ? { forkSource } : {}),
           onReplacementStarted: () => {
-            replacementStarted = true;
+            handoverProgress.replacementStarted = true;
             if (predecessorGeneration) this.facts.invalidateLaunchObservation(predecessorGeneration);
           },
         });
@@ -771,8 +771,8 @@ export class SeatHandoverService {
           // A fork whose own conversation id wasn't captured at launch commits with no resume token and
           // says so: its exact resumability isn't established until the id is recorded.
           sourceOutcome = forkOwnId
-            ? { mode: "fork", forkedFrom: parsed.source.ref ?? latestSession.sessionName, forkId: "captured" }
-            : { mode: "fork", forkedFrom: parsed.source.ref ?? latestSession.sessionName, forkId: "pending",
+            ? { mode: "fork", forkedFrom: parsed.source.ref, forkId: "captured" }
+            : { mode: "fork", forkedFrom: parsed.source.ref, forkId: "pending",
                 limit: "The fork's own conversation id wasn't captured at launch, so no resume token is recorded for this seat. It may stay unrecorded (for example when the process has logged more than one conversation); `rig ps --nodes --json` shows whether one has been. Until it is, exact resumption of this conversation isn't established, and a restore of the seat can't resume it; what restore does instead follows the seat's restore policy." };
         }
         if (parsed.source.mode === "rebuild") {
@@ -860,7 +860,7 @@ export class SeatHandoverService {
       if (failureMayBeRecorded()) {
         await this.recordFailureAfterReplacement({ status: statusResult.status, node, sessionName: latestSession.sessionName, reason, operator },
           { code: "handover_failed", message });
-      } else if (replacementStarted) {
+      } else if (handoverProgress.replacementStarted) {
         console.error(`[openrig] handover of ${statusResult.status.seat_ref}: a step after its commit failed (${message}); the handover stays committed.`);
       }
       throw error;
@@ -1312,9 +1312,7 @@ export class SeatHandoverService {
     if (this.seatStartupSource && this.startupRecords && this.rigNames) {
       const existsOpt = this.claudeHomeRead
         ? { exists: this.claudeHomeRead.exists }
-        : this.rebuildArtifactExists
-          ? { exists: this.rebuildArtifactExists }
-          : {};
+        : { exists: this.rebuildArtifactExists };
       const sharedDeps = {
         startupRecords: this.startupRecords,
         rigNames: this.rigNames,
@@ -1426,7 +1424,7 @@ export class SeatHandoverService {
       } };
     }
     if (source.mode !== "fork") return { ok: true, status: statusResult, node, latestSession, forkSource: null };
-    const forkRef = source.ref ?? latestSession.sessionName;
+    const forkRef = source.ref;
     const discovery = this.facts.discoverResumeToken(forkRef);
     if (!discovery.ok) {
       return { ok: false, refusal: {
@@ -1444,7 +1442,7 @@ export class SeatHandoverService {
         guidance: "Retry after the source session has a native conversation id, or use --source fresh.",
       } };
     }
-    if (node.runtime && discovery.result.runtime && node.runtime !== discovery.result.runtime) {
+    if (node.runtime && node.runtime !== discovery.result.runtime) {
       return { ok: false, refusal: {
         ok: false,
         code: "runtime_mismatch",

@@ -643,7 +643,7 @@ test("oi4t.23.88+: no-unnecessary-condition is enabled at error on cohort files,
   const ruleName = "@typescript-eslint/no-unnecessary-condition";
   const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
   assert.ok(javascript.rules[ruleName] === undefined || OFF.has(severity(javascript.rules[ruleName])), `${ruleName} must stay off JavaScript`);
-  assert.ok(NO_UNNECESSARY_CONDITION_FILES.length >= 248);
+  assert.ok(NO_UNNECESSARY_CONDITION_FILES.length >= 278);
   const slice_workspaces_oi4t_23_88_files = [
     "packages/cli/src/commands/workflow.ts",
     "packages/cli/src/commands/up.ts",
@@ -946,6 +946,41 @@ test("oi4t.23.88+: no-unnecessary-condition is enabled at error on cohort files,
   ];
   for (const relPath of slice_workspaces_oi4t_23_83_files) {
     assert.ok(NO_UNNECESSARY_CONDITION_FILES.includes(relPath), `workspaces-oi4t.23.83 file missing from NO_UNNECESSARY_CONDITION_FILES: ${relPath}`);
+  }
+  const slice_workspaces_oi4t_23_84_files = [
+    "packages/daemon/src/adapters/claude-code-adapter.ts",
+    "packages/daemon/src/adapters/hc-core-watch.ts",
+    "packages/daemon/src/adapters/hc-placement-names.ts",
+    "packages/daemon/src/adapters/node-edg-process-executor.ts",
+    "packages/daemon/src/adapters/seat-hops.ts",
+    "packages/daemon/src/adapters/sqlite-edg-continuation-composition.ts",
+    "packages/daemon/src/adapters/sqlite-queue-items.ts",
+    "packages/daemon/src/adapters/tmux.ts",
+    "packages/daemon/src/daemon-shutdown.ts",
+    "packages/daemon/src/domain/agent-manifest.ts",
+    "packages/daemon/src/domain/bundle/bundle-types.ts",
+    "packages/daemon/src/domain/claude-compaction-enforcer.ts",
+    "packages/daemon/src/domain/edg/edg-validator.ts",
+    "packages/daemon/src/domain/gateway/operator-delivery-engine.ts",
+    "packages/daemon/src/domain/health/health-diagnosis.ts",
+    "packages/daemon/src/domain/health/health-passive-ceremony.ts",
+    "packages/daemon/src/domain/restore-plan-preview.ts",
+    "packages/daemon/src/domain/restore/restore-preconditions.ts",
+    "packages/daemon/src/domain/review/gather.ts",
+    "packages/daemon/src/domain/rig-expansion-service.ts",
+    "packages/daemon/src/domain/seat-attention-reconciler.ts",
+    "packages/daemon/src/domain/seat-handover-service.ts",
+    "packages/daemon/src/domain/spec-live-conformance.ts",
+    "packages/daemon/src/domain/workflow/workflow-runtime.ts",
+    "packages/daemon/src/domain/workflow/workflow-validator.ts",
+    "packages/daemon/src/routes/activity.ts",
+    "packages/daemon/src/routes/rigspec.ts",
+    "packages/daemon/src/routes/seat.ts",
+    "packages/daemon/src/routes/up.ts",
+    "packages/daemon/src/terminal/HcStreamSession.ts",
+  ];
+  for (const relPath of slice_workspaces_oi4t_23_84_files) {
+    assert.ok(NO_UNNECESSARY_CONDITION_FILES.includes(relPath), `workspaces-oi4t.23.84 file missing from NO_UNNECESSARY_CONDITION_FILES: ${relPath}`);
   }
   for (const rel of NO_UNNECESSARY_CONDITION_FILES) {
     const cfg = await eslint.calculateConfigForFile(join(ROOT, rel));

@@ -171,7 +171,7 @@ export function createDaemonShutdown(options: {
   return (signal) => {
     if (started) return;
     started = true;
-    let finished = false;
+    const shutdownState = { finished: false };
     let phase = "starting";
     const startedAt = new Date().toISOString();
     const failures: DaemonShutdownReceipt["failures"] = [];
@@ -183,8 +183,8 @@ export function createDaemonShutdown(options: {
       log(`[shutdown] ${phase} failed: ${String(error)}`);
     };
     const finish = (outcome: DaemonShutdownReceipt["outcome"]) => {
-      if (finished) return;
-      finished = true;
+      if (shutdownState.finished) return;
+      shutdownState.finished = true;
       clearTimeout(timer);
       let code = outcome === "clean" ? 0 : 1;
       const receipt: DaemonShutdownReceipt = {
@@ -211,13 +211,14 @@ export function createDaemonShutdown(options: {
       finish("timed-out");
     }, timeoutMs);
     log(`OpenRig daemon received ${signal}; shutting down (budget ${String(timeoutMs)}ms)`);
+    const isFinished = (): boolean => shutdownState.finished;
     void (async () => {
       for (const [name, run] of options.phases) {
-        if (finished) return;
+        if (isFinished()) return;
         phase = name;
-        try { await run(); } catch (error) { if (!finished) fail(error); }
+        try { await run(); } catch (error) { if (!isFinished()) fail(error); }
       }
-      if (finished) return;
+      if (isFinished()) return;
       if (failures.length === 0) {
         phase = "lifecycle-stop";
         try { options.markClean(); } catch (error) { fail(error); }

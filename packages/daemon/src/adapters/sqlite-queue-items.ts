@@ -99,7 +99,7 @@ function queueListRecord(row: QueueItemRow, projection: "full" | "compact"): Que
     lastHeartbeat: time(row.last_heartbeat), resolution: row.resolution, targetRepo: row.target_repo ?? null,
   };
   if (projection === "compact") return { ...facts, projection };
-  return { ...facts, projection, body: row.body ?? "", evidenceRef: row.evidence_ref ?? null, humanDetail: row.human_detail ?? null,
+  return { ...facts, projection, body: row.body, evidenceRef: row.evidence_ref ?? null, humanDetail: row.human_detail ?? null,
     chainOfRecord: row.chain_of_record ?? null, replyTo: row.reply_to == null ? null : mintQitemId(row.reply_to),
     humanQuestions: row.human_questions ?? null, humanAnswers: row.human_answers ?? null };
 }
@@ -447,7 +447,7 @@ export class SqliteQueueItems implements QueueItems {
     const rows = this.db.prepare(`SELECT qitem_id, destination_session, state, ts_created, claimed_at, closure_required_at
       FROM queue_items WHERE qitem_id IN (${placeholders})`).all(...ids) as { qitem_id: string; destination_session: string; state: string; ts_created: string; claimed_at: string | null; closure_required_at: string | null }[];
     return rows.map(r => ({ qitemId: mintQitemId(r.qitem_id), destinationSession: r.destination_session, state: r.state,
-      createdAt: r.ts_created == null ? null : storedTimeOf(r.ts_created), claimedAt: r.claimed_at == null ? null : storedTimeOf(r.claimed_at),
+      createdAt: storedTimeOf(r.ts_created), claimedAt: r.claimed_at == null ? null : storedTimeOf(r.claimed_at),
       closureRequiredAt: r.closure_required_at == null ? null : storedTimeOf(r.closure_required_at) }));
   }
 
@@ -720,7 +720,7 @@ export class SqliteQueueItems implements QueueItems {
     const row = this.db.prepare(`SELECT qitem_id, state, destination_session, ts_created, claimed_at, closure_required_at
       FROM queue_items WHERE qitem_id = ?`).get(id) as { qitem_id: string; state: string; destination_session: string; ts_created: string; claimed_at: string | null; closure_required_at: string | null } | undefined;
     return row ? { qitemId: mintQitemId(row.qitem_id), state: row.state, destinationSession: row.destination_session,
-      createdAt: row.ts_created == null ? null : storedTimeOf(row.ts_created), claimedAt: row.claimed_at == null ? null : storedTimeOf(row.claimed_at),
+      createdAt: storedTimeOf(row.ts_created), claimedAt: row.claimed_at == null ? null : storedTimeOf(row.claimed_at),
       closureRequiredAt: row.closure_required_at == null ? null : storedTimeOf(row.closure_required_at) } : null;
   }
 
@@ -729,7 +729,7 @@ export class SqliteQueueItems implements QueueItems {
       WHERE state IN ('pending','in-progress','blocked') AND tags LIKE ? AND tags LIKE ? ORDER BY rowid`)
       .all(`%"instance:${instanceId}"%`, `%"workflow-exception"%`) as { qitem_id: string; destination_session: string; tier: string | null; ts_created: string; summary: string | null }[];
     return rows.map(row => ({ qitemId: mintQitemId(row.qitem_id), destinationSession: row.destination_session,
-      tier: row.tier, createdAt: row.ts_created == null ? null : storedTimeOf(row.ts_created), summary: row.summary }));
+      tier: row.tier, createdAt: storedTimeOf(row.ts_created), summary: row.summary }));
   }
 
   activeIdsForDestinations(sessionNames: readonly string[], ownedNodeIds?: readonly NodeId[]): QitemId[] {

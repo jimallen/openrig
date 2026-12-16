@@ -33,9 +33,9 @@ export function buildDeferralFirePayload(row: QueueItem, notificationKey: string
     qitemId: row.qitemId,
     notificationKey,
     summary: row.summary ?? null,
-    body: row.body ?? null,
-    destinationSession: row.destinationSession ?? null,
-    sourceSession: row.sourceSession ?? null,
+    body: row.body,
+    destinationSession: row.destinationSession,
+    sourceSession: row.sourceSession,
     ownerNotificationLevel: "ALERT",
     ownerNotificationKind: "human-required",
     tags: [...new Set([...(row.tags ?? []), "escalation"])],
@@ -108,9 +108,9 @@ export function makeOperatorDeliveryEngine(deps: {
           qitemId: row.qitemId,
           notificationKey,
           summary: row.summary ?? `wake-ladder escalation: ${row.qitemId}`,
-          body: row.body ?? null,
+          body: row.body,
           destinationSession: human.address,
-          sourceSession: row.sourceSession ?? null,
+          sourceSession: row.sourceSession,
           ownerNotificationLevel: "ALERT",
           ownerNotificationKind: "human-required",
           tags: [...new Set([...(row.tags ?? []), "escalation"])],
@@ -124,7 +124,7 @@ export function makeOperatorDeliveryEngine(deps: {
           throw error;
         }
         if (!res.ok) {
-          return Promise.resolve({ decision: `dispatch-refused:${res.error ?? "unknown"}`, resolved: false, dispatched: false, notificationKey });
+          return Promise.resolve({ decision: `dispatch-refused:${res.error}`, resolved: false, dispatched: false, notificationKey });
         }
         return Promise.resolve({ decision: describeDecision(decision), resolved: false, dispatched: true, notificationKey, decisionId: res.decisionId });
       } catch (error) {

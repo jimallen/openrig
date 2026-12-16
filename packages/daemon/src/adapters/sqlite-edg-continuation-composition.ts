@@ -351,7 +351,7 @@ class SqliteEdgContinuationCommitter implements EdgContinuationCommitter<QueueIt
     detail: string,
   ): boolean {
     let postCommitEvents: PersistedEvent[] = [];
-    let postCommitWakeOutboxId: string | null = null;
+    const postCommitWake: { outboxId: string | null } = { outboxId: null };
 
     const aborted = this.db.transaction((): boolean => {
       const graph = this.edgGraphStore.getGraph(graphId);
@@ -360,12 +360,12 @@ class SqliteEdgContinuationCommitter implements EdgContinuationCommitter<QueueIt
       const fb = this.stageFallbackWakeInTxn(graphId, buildFallbackWakePlan(graph, reason, detail), nowText);
       if (!fb.committed) return false;
       postCommitEvents = fb.events;
-      postCommitWakeOutboxId = fb.wakeOutboxId;
+      postCommitWake.outboxId = fb.wakeOutboxId;
       return true;
     })();
 
-    if (postCommitEvents.length > 0 || postCommitWakeOutboxId !== null) {
-      this.queueRepo.publishCommittedEventsAndWake(postCommitEvents, postCommitWakeOutboxId);
+    if (postCommitEvents.length > 0 || postCommitWake.outboxId !== null) {
+      this.queueRepo.publishCommittedEventsAndWake(postCommitEvents, postCommitWake.outboxId);
     }
     return aborted;
   }
@@ -475,7 +475,7 @@ class SqliteEdgContinuationCommitter implements EdgContinuationCommitter<QueueIt
     remoteContext?: RemoteObservedReceiptContext,
   ): EvaluateAndClaimOutcome {
     let postCommitEvents: PersistedEvent[] = [];
-    let postCommitWakeOutboxId: string | null = null;
+    const postCommitWake: { outboxId: string | null } = { outboxId: null };
 
     const outcome = this.db.transaction((): EvaluateAndClaimOutcome => {
       const graph = this.edgGraphStore.getGraph(graphId);
@@ -507,7 +507,7 @@ class SqliteEdgContinuationCommitter implements EdgContinuationCommitter<QueueIt
         const fb = this.stageFallbackWakeInTxn(graphId, wakePlan, nowText);
         if (!fb.committed) return { kind: "noop" };
         postCommitEvents = fb.events;
-        postCommitWakeOutboxId = fb.wakeOutboxId;
+        postCommitWake.outboxId = fb.wakeOutboxId;
         return { kind: "fallback_committed", graphId, reason: decision.reason };
       }
 
@@ -533,7 +533,7 @@ class SqliteEdgContinuationCommitter implements EdgContinuationCommitter<QueueIt
         );
         const fb = this.stageFallbackWakeInTxn(graphId, buildFallbackWakePlan(graph, reason, fullDetail), nowText);
         postCommitEvents = fb.events;
-        postCommitWakeOutboxId = fb.wakeOutboxId;
+        postCommitWake.outboxId = fb.wakeOutboxId;
         return { kind: "fallback_committed", graphId, reason };
       };
 
@@ -603,7 +603,7 @@ class SqliteEdgContinuationCommitter implements EdgContinuationCommitter<QueueIt
           return commitSyncFailure(execResult.detail);
         }
         postCommitEvents = execResult.value.events;
-        postCommitWakeOutboxId = execResult.value.wakeOutboxId;
+        postCommitWake.outboxId = execResult.value.wakeOutboxId;
         return commitSyncSuccess(execResult.value.successorQitemId);
       }
 
@@ -644,8 +644,8 @@ class SqliteEdgContinuationCommitter implements EdgContinuationCommitter<QueueIt
       };
     })();
 
-    if (postCommitEvents.length > 0 || postCommitWakeOutboxId !== null) {
-      this.queueRepo.publishCommittedEventsAndWake(postCommitEvents, postCommitWakeOutboxId);
+    if (postCommitEvents.length > 0 || postCommitWake.outboxId !== null) {
+      this.queueRepo.publishCommittedEventsAndWake(postCommitEvents, postCommitWake.outboxId);
     }
     return outcome;
   }
@@ -659,7 +659,7 @@ class SqliteEdgContinuationCommitter implements EdgContinuationCommitter<QueueIt
     ) => InterruptedClaimRecoveryPlan | null,
   ): boolean {
     let postCommitEvents: PersistedEvent[] = [];
-    let postCommitWakeOutboxId: string | null = null;
+    const postCommitWake: { outboxId: string | null } = { outboxId: null };
 
     const recovered = this.db.transaction((): boolean => {
       const graph = this.edgGraphStore.getGraph(graphId);
@@ -674,12 +674,12 @@ class SqliteEdgContinuationCommitter implements EdgContinuationCommitter<QueueIt
       const fb = this.stageFallbackWakeInTxn(graphId, plan.fallbackWakePlan, nowText);
       if (!fb.committed) return false;
       postCommitEvents = fb.events;
-      postCommitWakeOutboxId = fb.wakeOutboxId;
+      postCommitWake.outboxId = fb.wakeOutboxId;
       return true;
     })();
 
-    if (postCommitEvents.length > 0 || postCommitWakeOutboxId !== null) {
-      this.queueRepo.publishCommittedEventsAndWake(postCommitEvents, postCommitWakeOutboxId);
+    if (postCommitEvents.length > 0 || postCommitWake.outboxId !== null) {
+      this.queueRepo.publishCommittedEventsAndWake(postCommitEvents, postCommitWake.outboxId);
     }
     return recovered;
   }
@@ -826,17 +826,17 @@ class SqliteEdgContinuationCommitter implements EdgContinuationCommitter<QueueIt
     const { claim, failedExecution, fallbackWakePlan, finishedAt } = input;
     const finishedText = timeTextOf(finishedAt);
     let postCommitEvents: PersistedEvent[] = [];
-    let postCommitWakeOutboxId: string | null = null;
+    const postCommitWake: { outboxId: string | null } = { outboxId: null };
 
     this.db.transaction(() => {
       this.edgGraphStore.updateExecution(failedExecution);
       const fb = this.stageFallbackWakeInTxn(claim.graphId, fallbackWakePlan, finishedText);
       postCommitEvents = fb.events;
-      postCommitWakeOutboxId = fb.wakeOutboxId;
+      postCommitWake.outboxId = fb.wakeOutboxId;
     })();
 
-    if (postCommitEvents.length > 0 || postCommitWakeOutboxId !== null) {
-      this.queueRepo.publishCommittedEventsAndWake(postCommitEvents, postCommitWakeOutboxId);
+    if (postCommitEvents.length > 0 || postCommitWake.outboxId !== null) {
+      this.queueRepo.publishCommittedEventsAndWake(postCommitEvents, postCommitWake.outboxId);
     }
   }
 }

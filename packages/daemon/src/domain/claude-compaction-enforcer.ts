@@ -572,7 +572,7 @@ export class ClaudeCompactionEnforcer {
         else this.releaseContentLane(sessionName);
       }));
     }, this.stageContentHoldLapseMs);
-    hold.lapse.unref?.();
+    hold.lapse.unref();
   }
 
   private async pendingStageIsOpen(sessionName: string, pump: MessageHandOff): Promise<boolean> {
@@ -903,8 +903,8 @@ export class ClaudeCompactionEnforcer {
     if (attempt.status === "sending") {
       await this.deliverPreparation(input, attempt, usedPercentage);
       const current = this.pendingPreCompactPrep.get(input.sessionName);
-      if (current === attempt && current?.status === "waiting" && current.delivery === "pending") return { triggered: false, reason: "preparation_pending" };
-      return current === attempt && current?.status === "waiting" && current.delivery === "delivered"
+      if (current === attempt && current.status === "waiting" && current.delivery === "pending") return { triggered: false, reason: "preparation_pending" };
+      return current === attempt && current.status === "waiting" && current.delivery === "delivered"
         ? { triggered: true } : { triggered: false, reason: "send_failed" };
     }
     if (attempt.delivery === "pending" || !this.mapReady(attempt)) return { triggered: false, reason: "preparation_pending" };
@@ -969,12 +969,13 @@ export class ClaudeCompactionEnforcer {
     this.setManualStage(input.sessionName, "preparing", undefined, opts.operatorInitiated === true);
     await this.deliverPreparation(input, attempt, usedPercentage);
     await this.awaitPumpedPreparation(input.sessionName, attempt, deadlineAt);
-    while (attempt.status === "waiting" && !opts.skipMap && !this.mapReady(attempt)) {
+    const readAttemptStatus = () => attempt.status;
+    while (readAttemptStatus() === "waiting" && !opts.skipMap && !this.mapReady(attempt)) {
       this.reconcilePreparations();
-      if (attempt.status !== "waiting") break;
+      if (readAttemptStatus() !== "waiting") break;
       await this.sleep(Math.min(250, Math.max(1, deadlineAt - this.now())));
     }
-    if (attempt.status !== "waiting") return failed(attempt.reason ?? "preparation_incomplete");
+    if (readAttemptStatus() !== "waiting") return failed(attempt.reason ?? "preparation_incomplete");
     // Same transport idle classifier (including its UNKNOWN behavior), outside the input lease.
     const remaining = deadlineAt - this.now();
     if (remaining <= 0) {
@@ -984,7 +985,7 @@ export class ClaudeCompactionEnforcer {
     try { idle = await this.sessionTransport.waitUntilIdle(input.sessionName, remaining, attempt.controller.signal); }
     catch { idle = { ok: false, reason: "transport_unavailable" }; }
     this.reconcilePreparations();
-    if (!idle.ok || attempt.status !== "waiting") {
+    if (!idle.ok || readAttemptStatus() !== "waiting") {
       const reason = attempt.reason ?? (!idle.ok ? idle.reason : "preparation_incomplete");
       return failed(reason);
     }

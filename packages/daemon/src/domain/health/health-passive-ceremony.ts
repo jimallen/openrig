@@ -100,8 +100,8 @@ export class PassiveCeremonySource implements HealthObservationSource {
     const explicit = new Set(this.checkpoints?.entries().map((x) => x.checkpoint.lineageQitemId) ?? []);
     const observations: HealthDetectorObservation[] = [];
     const contexts: Map<string, PassiveCeremony["context"]> = new Map();
-    for (const [lineageId, root] of roots) {
-      if (!root || explicit.has(lineageId) || !selectedFamilies.has(lineageId)) continue;
+    for (const lineageId of roots.keys()) {
+      if (explicit.has(lineageId) || !selectedFamilies.has(lineageId)) continue;
       // Discovery already covered every touched qitem in this exact window.
       // Its parent joins give the complete family without rescanning dormant work.
       const ids = [...(members.get(lineageId) ?? [])];
@@ -116,7 +116,7 @@ export class PassiveCeremonySource implements HealthObservationSource {
       const rows = [...new Set(transitions.map((t) => t.qitemId))]
         .map((id) => get(id))
         .filter((row): row is Member => row !== null);
-      const tags = rows.flatMap((r) => r.tags ?? []);
+      const tags = rows.flatMap((r) => r.tags);
       let missionId = one(tagged(tags, "mission:"));
       // Normal work linkage is explicit tags. Untagged work has no invented mission.
       const resolved = this.posture?.reader.resolve({ qitemId: lineageId });
@@ -135,7 +135,7 @@ export class PassiveCeremonySource implements HealthObservationSource {
       } else {
         if (!missionId || !/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(missionId)) continue;
         const project = readHealthArtifact(this.files, workspace, "project.yaml", 65536, true);
-        const projectId = project.content ? (parseYaml(project.content) as { metadata?: { id?: unknown } })?.metadata?.id : undefined;
+        const projectId = project.content ? (parseYaml(project.content) as { metadata?: { id?: unknown } } | null | undefined)?.metadata?.id : undefined;
         if (typeof projectId !== "string" || !projectId) continue;
         const sliceId = one(slices);
         scope = sliceId ? { type: "slice", projectId, missionId, sliceId } : { type: "mission", projectId, missionId };
@@ -269,7 +269,7 @@ export class PassiveCeremonySource implements HealthObservationSource {
         const dir = relative(this.files.realPath(workspace), dirname(member.path));
         const spec = readHealthArtifact(this.files, workspace, join(dir, "SPEC.md"), 65536, true);
         const fm = spec.content?.match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/)?.[1];
-        if (!fm || (parseYaml(fm) as { id?: string })?.id !== scope.sliceId) continue;
+        if (!fm || (parseYaml(fm) as { id?: string } | null | undefined)?.id !== scope.sliceId) continue;
         ["SPEC.md", "slice.yaml", "PROGRESS.md", "PROOF.md"].forEach((name) => { add(join(dir, name), "slice authority / selected SDLC / progress / proof"); });
         const entries = this.files.proofEntries(join(workspace, dir, "proof"));
         if (entries !== null) {
