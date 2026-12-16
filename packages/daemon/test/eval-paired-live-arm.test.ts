@@ -318,8 +318,10 @@ describe("workspaces-w1ejh (U7f): live paired arm wiring, U6 skill ref, and v0.2
           if (args[0] === "up") return Promise.resolve({ code: 0, stdout: JSON.stringify({ status: "completed", rigId }), stderr: "" });
           if (args[0] === "whoami") return Promise.resolve({ code: 0, stdout: "{}", stderr: "" });
           if (args[0] === "ps") {
-            const state = sent ? states[Math.min(turnPolls++, states.length - 1)] : "idle";
-            return Promise.resolve({ code: 0, stdout: JSON.stringify([{ rigName, canonicalSessionName: sessionName, agentActivity: { state } }]), stderr: "" });
+            // Before the prompt: the startup turn has ended (a fresh Stop hook), the positive signal q0ygw.1.8 waits for; a bare
+            // structural idle would never let the prompt go. After it: the task turn's states, which this row is about.
+            const agentActivity = sent ? { state: states[Math.min(turnPolls++, states.length - 1)] } : { state: "idle", rawEvent: "Stop" };
+            return Promise.resolve({ code: 0, stdout: JSON.stringify([{ rigName, canonicalSessionName: sessionName, agentActivity }]), stderr: "" });
           }
           if (args[0] === "send") sent = true;
           return Promise.resolve({ code: 0, stdout: "", stderr: "" });
