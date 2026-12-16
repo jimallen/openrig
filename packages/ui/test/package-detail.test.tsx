@@ -386,7 +386,7 @@ describe("PackageDetail", () => {
     // Return a never-resolving promise so the mutation stays pending
     fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
       if (init?.method === "POST" && typeof url === "string" && url.includes("/rollback")) {
-        return new Promise(() => {}); // Never resolves
+        return new Promise(() => { /* noop */ }); // Never resolves
       }
       if (typeof url === "string" && url.includes("/installs")) {
         return { ok: true, status: 200, json: () => Promise.resolve(appliedOnly) };
@@ -425,7 +425,7 @@ describe("PackageDetail", () => {
     ];
     fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
       if (init?.method === "POST" && typeof url === "string" && url.includes("/rollback")) {
-        return new Promise(() => {}); // Never resolves — stays pending
+        return new Promise(() => { /* noop */ }); // Never resolves — stays pending
       }
       if (typeof url === "string" && url.includes("/installs")) {
         return { ok: true, status: 200, json: () => Promise.resolve(appliedOnly) };

@@ -935,7 +935,7 @@ test("oi4t.23.79+: no-empty-function is enabled at error on cohort files, off on
   const ruleName = "@typescript-eslint/no-empty-function";
   const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
   assert.ok(javascript.rules[ruleName] === undefined || OFF.has(severity(javascript.rules[ruleName])), `${ruleName} must stay off JavaScript`);
-  assert.ok(NO_EMPTY_FUNCTION_FILES.length >= 220);
+  assert.ok(NO_EMPTY_FUNCTION_FILES.length >= 250);
   const emptyCliC1S1Files = [
     "packages/cli/test/home-daemon-paths.test.ts",
     "packages/cli/test/ob79-refusal-document.test.ts",
@@ -1200,6 +1200,41 @@ test("oi4t.23.79+: no-empty-function is enabled at error on cohort files, off on
   ];
   for (const relPath of emptyTuiC1S2Files) {
     assert.ok(NO_EMPTY_FUNCTION_FILES.includes(relPath), `workspaces-oi4t.23.203 file missing from NO_EMPTY_FUNCTION_FILES: ${relPath}`);
+  }
+  const emptyUiC1S1Files = [
+    "packages/ui/src/components/SpecsWorkspace.tsx",
+    "packages/ui/test/daemon-health-terminal.test.tsx",
+    "packages/ui/test/focused-terminal-reconnect.test.tsx",
+    "packages/ui/test/setup.ts",
+    "packages/ui/test/focused-terminal-initial-text.test.tsx",
+    "packages/ui/test/explorer-mobile-zindex-layering.test.tsx",
+    "packages/ui/test/feed-card-drill-ac3.test.tsx",
+    "packages/ui/test/rig-status-launch-control.test.tsx",
+    "packages/ui/test/drawer-primitives.test.tsx",
+    "packages/ui/test/focused-terminal-size.test.tsx",
+    "packages/ui/test/theme.test.tsx",
+    "packages/ui/test/topology-view-mode-tabs-trailing.test.tsx",
+    "packages/ui/test/undo-toast.test.tsx",
+    "packages/ui/src/components/topology/topology-overlay-context.tsx",
+    "packages/ui/test/system-panel-daemon-health.test.tsx",
+    "packages/ui/src/components/lab/CardPreviewsLab.tsx",
+    "packages/ui/test/activity-feed.test.tsx",
+    "packages/ui/test/damaged-row-display.test.tsx",
+    "packages/ui/test/error-boundary.test.tsx",
+    "packages/ui/test/feed-card-dismiss.test.tsx",
+    "packages/ui/test/mh2-host-level.test.tsx",
+    "packages/ui/test/nested-interactive.test.tsx",
+    "packages/ui/test/of146-unreadable-display.test.tsx",
+    "packages/ui/test/package-detail.test.tsx",
+    "packages/ui/test/preview-pane.test.tsx",
+    "packages/ui/test/rig-graph.test.tsx",
+    "packages/ui/test/storytelling-cards.test.tsx",
+    "packages/ui/test/workflow-render-parity.test.tsx",
+    "packages/ui/src/components/AppShell.tsx",
+    "packages/ui/src/components/Explorer.tsx",
+  ];
+  for (const relPath of emptyUiC1S1Files) {
+    assert.ok(NO_EMPTY_FUNCTION_FILES.includes(relPath), `workspaces-oi4t.23.81 file missing from NO_EMPTY_FUNCTION_FILES: ${relPath}`);
   }
   for (const rel of NO_EMPTY_FUNCTION_FILES) {
     const cfg = await eslint.calculateConfigForFile(join(ROOT, rel));

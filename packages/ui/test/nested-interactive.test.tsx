@@ -91,7 +91,7 @@ describe("no interactive control nested in another (workspaces-o9o.152)", () => 
 
   it("a card's toggle is a button beside its inline actions, not around them", () => {
     const { container, getByTestId } = render(
-      <ApprovalCard source={{ qitemId: "q1", title: "Approve?", oneLiner: "one", onApprove: () => {}, onDeny: () => {}, drillInHref: "/queue/q1" }} />,
+      <ApprovalCard source={{ qitemId: "q1", title: "Approve?", oneLiner: "one", onApprove: () => { /* noop */ }, onDeny: () => { /* noop */ }, drillInHref: "/queue/q1" }} />,
     );
     const toggle = getByTestId("feed-card-approval-q1-toggle");
     expect(toggle.tagName).toBe("BUTTON");

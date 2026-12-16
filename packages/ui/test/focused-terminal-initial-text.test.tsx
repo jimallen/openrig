@@ -37,14 +37,14 @@ vi.mock("@xterm/xterm", () => ({
       this.child = document.createElement("div");
       el.appendChild(this.child);
     }
-    write() {}
-    onData() {}
-    onResize() {}
-    focus() {}
-    scrollToBottom() {}
-    attachCustomWheelEventHandler() {}
+    write() { /* noop */ }
+    onData() { /* noop */ }
+    onResize() { /* noop */ }
+    focus() { /* noop */ }
+    scrollToBottom() { /* noop */ }
+    attachCustomWheelEventHandler() { /* noop */ }
     dispose() { this.child?.remove(); this.child = null; }
-    loadAddon() {}
+    loadAddon() { /* noop */ }
     cols = 90;
     rows = 27;
   },

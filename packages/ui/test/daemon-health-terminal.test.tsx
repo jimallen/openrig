@@ -22,7 +22,7 @@ class MockWS {
     instances.push(this);
     setTimeout(() => this.onopen?.(), 0);
   }
-  send() {}
+  send() { /* noop */ }
   close() { this.closeCalled = true; this.readyState = 3; }
   static OPEN = 1;
 }
@@ -37,14 +37,14 @@ vi.mock("@xterm/xterm", () => ({
       this.child.className = "xterm";
       el.appendChild(this.child);
     }
-    write() {}
-    onData() {}
-    onResize() {}
-    focus() {}
-    scrollToBottom() {}
-    attachCustomWheelEventHandler() {}
+    write() { /* noop */ }
+    onData() { /* noop */ }
+    onResize() { /* noop */ }
+    focus() { /* noop */ }
+    scrollToBottom() { /* noop */ }
+    attachCustomWheelEventHandler() { /* noop */ }
     dispose() { this.child?.remove(); this.child = null; }
-    loadAddon() {}
+    loadAddon() { /* noop */ }
     cols = 80;
     rows = 24;
   },

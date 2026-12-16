@@ -40,7 +40,7 @@ describe("SystemPanel daemon health verdict", () => {
     });
     const { SystemPanel } = await import("../src/components/SystemPanel.js");
     const { getByTestId } = withQueryClient(
-      <SystemPanel onClose={() => {}} events={[]} initialTab="status" />,
+      <SystemPanel onClose={() => { /* noop */ }} events={[]} initialTab="status" />,
     );
 
     await waitFor(() => {
@@ -62,7 +62,7 @@ describe("SystemPanel daemon health verdict", () => {
     });
     const { SystemPanel } = await import("../src/components/SystemPanel.js");
     const { getByTestId, queryByTestId } = withQueryClient(
-      <SystemPanel onClose={() => {}} events={[]} initialTab="status" />,
+      <SystemPanel onClose={() => { /* noop */ }} events={[]} initialTab="status" />,
     );
 
     await waitFor(() => {
@@ -76,7 +76,7 @@ describe("SystemPanel daemon health verdict", () => {
     mockHealth({ status: "ok" });
     const { SystemPanel } = await import("../src/components/SystemPanel.js");
     const { getByTestId, queryByTestId } = withQueryClient(
-      <SystemPanel onClose={() => {}} events={[]} initialTab="status" />,
+      <SystemPanel onClose={() => { /* noop */ }} events={[]} initialTab="status" />,
     );
 
     await waitFor(() => {

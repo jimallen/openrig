@@ -23,13 +23,13 @@ const row = (over: Partial<Row> = {}): Row => ({
 
 describe("OF-146 CompactStatusRow shows a damaged qitem", () => {
   it("names the unreadable columns, marks the row and offers no ACT; a readable row is unchanged", () => {
-    const { rerender } = render(<CompactStatusRow row={row({ unreadable: ["tags"] })} onAction={() => {}} />);
+    const { rerender } = render(<CompactStatusRow row={row({ unreadable: ["tags"] })} onAction={() => { /* noop */ }} />);
     const damaged = screen.getByTestId("mc-status-row");
     expect(damaged.getAttribute("data-damaged")).toBe("true");
     expect(screen.getByTestId("mc-damaged-note").textContent).toBe("▲ DAMAGED · tags unreadable · do not act on it");
     expect(screen.queryByTestId("mc-row-action")).toBeNull();
 
-    rerender(<CompactStatusRow row={row()} onAction={() => {}} />);
+    rerender(<CompactStatusRow row={row()} onAction={() => { /* noop */ }} />);
     expect(screen.getByTestId("mc-status-row").hasAttribute("data-damaged")).toBe(false);
     expect(screen.queryByTestId("mc-damaged-note")).toBeNull();
     expect(screen.getByTestId("mc-row-action")).toBeTruthy();

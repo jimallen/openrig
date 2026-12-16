@@ -200,7 +200,7 @@ describe("WF-4 render-parity — the ExceptionBanner (overdue disclosed vs faile
   it("the OVERDUE banner (S2, production-unreachable) renders the SAME banner element a live overdue instance would", () => {
     const overdue = inst({ status: "active", deadline: { state: "overdue-unclaimed", evidence: EVIDENCE } });
     const { getByTestId } = render(
-      <ExceptionBanner instance={overdue} onResume={() => {}} resuming={false} resumeError={null} />,
+      <ExceptionBanner instance={overdue} onResume={() => { /* noop */ }} resuming={false} resumeError={null} />,
     );
     const banner = getByTestId("workflow-exception-banner");
     expect(banner.textContent).toContain("OVERDUE-UNCLAIMED");
@@ -210,7 +210,7 @@ describe("WF-4 render-parity — the ExceptionBanner (overdue disclosed vs faile
   it("the FAILED banner (live) renders + wires Resume (route-from-web omitted)", () => {
     const failed = inst({ status: "failed", currentStepId: null, deadline: { state: "healthy", evidence: null } });
     const { getByTestId, queryByTestId } = render(
-      <ExceptionBanner instance={failed} onResume={() => {}} resuming={false} resumeError={null} />,
+      <ExceptionBanner instance={failed} onResume={() => { /* noop */ }} resuming={false} resumeError={null} />,
     );
     expect(getByTestId("workflow-exception-banner").textContent).toContain("FAILED");
     expect(getByTestId("workflow-resume")).toBeTruthy();

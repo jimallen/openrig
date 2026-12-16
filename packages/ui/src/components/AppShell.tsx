@@ -69,7 +69,7 @@ interface DrawerSelectionContextValue {
 
 export const DrawerSelectionContext: Context<DrawerSelectionContextValue> = createContext<DrawerSelectionContextValue>({
   selection: null,
-  setSelection: () => {},
+  setSelection: () => { /* default context no-op */ },
 });
 
 export function useDrawerSelection(): DrawerSelectionContextValue {

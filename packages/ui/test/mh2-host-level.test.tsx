@@ -306,7 +306,7 @@ describe("guard-B1 files gate — a remote selection issues ZERO /api/files/* re
     const base = mockFetch.getMockImplementation() as ((url: string, init?: RequestInit) => Promise<Response>) | undefined;
     if (!base) throw new Error("expected base mockFetch implementation");
     mockFetch.mockImplementation((url: string, init?: RequestInit) => {
-      if (String(url) === "/api/hosts") return new Promise(() => {});
+      if (String(url) === "/api/hosts") return new Promise(() => { /* noop */ });
       return base(url, init);
     });
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
@@ -792,7 +792,7 @@ describe("rev1-r2 B1/B2 — remote action gates (topology table / terminal grid 
     mockFetch.mockImplementation(async (url: string, init?: RequestInit) => {
       if (init?.method === "POST") return { ok: true, json: () => Promise.resolve({ ok: true }) };
       const u = String(url);
-      if (u.startsWith("/api/hosts")) return new Promise(() => {}); // never resolves — selection stays UNKNOWN
+      if (u.startsWith("/api/hosts")) return new Promise(() => { /* noop */ }); // never resolves — selection stays UNKNOWN
       if (u.startsWith("/api/rigs/summary")) return { ok: true, json: () => Promise.resolve(RIG_SUMMARY) };
       if (u.includes("/status")) return { ok: true, json: () => Promise.resolve(RIG_STATUS) };
       if (u.includes("/graph")) return { ok: true, json: () => Promise.resolve({ nodes: [], edges: [] }) };
