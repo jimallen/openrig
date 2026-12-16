@@ -25,6 +25,7 @@ import { NodeFileReader } from "../src/adapters/node-file-io.js";
 import { nodeHealthEvidenceFiles } from "../src/adapters/node-health-files.js";
 import { createNodeProfileSourceShelf } from "../src/adapters/node-profile-source-shelf.js";
 import { stubOf } from "./helpers/tmux-stub.js";
+import { must } from "./helpers/must.js";
 
 // Compile-time type pins: bare `string` must NOT be assignable to any of these 4 port time surfaces,
 // and each must resolve to `Instant` (or `Instant | undefined`).
@@ -166,7 +167,7 @@ describe("pocg.27 8a: PathFacts.mtime, FileSnapshot.mtime, SliceProofPacket.mtim
       const shelf = createNodeProfileSourceShelf();
       const mod = shelf.modifiedAt(file);
       expect(mod).toBeDefined();
-      expect(parseInstant(mod!)).toBe(mod);
+      expect(parseInstant(must(mod))).toBe(mod);
       expect(shelf.modifiedAt(join(dir, "missing.md"))).toBeUndefined();
     } finally {
       rmSync(dir, { recursive: true, force: true });
@@ -184,7 +185,7 @@ describe("pocg.27 8a: PathFacts.mtime, FileSnapshot.mtime, SliceProofPacket.mtim
     const validMs = Date.UTC(2026, 11, 7, 12, 0, 0, 500);
     const valid = createLibraryProfileSource(makeShelf(validMs)).modifiedAt("/pack/a.md");
     expect(valid).toBe("2026-12-07T12:00:00.500Z");
-    expect(parseInstant(valid!)).toBe(valid);
+    expect(parseInstant(must(valid))).toBe(valid);
 
     for (const bad of [null, Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, 1e20, -1e20]) {
       expect(createLibraryProfileSource(makeShelf(bad)).modifiedAt("/pack/bad.md")).toBeUndefined();
@@ -202,7 +203,7 @@ describe("pocg.27 8a: PathFacts.mtime, FileSnapshot.mtime, SliceProofPacket.mtim
     const record = withMixed.get("alpha");
     expect(record?.proofPacket?.dirName).toBe("alpha-good");
     expect(record?.proofPacket?.mtime).toBe("2026-12-05T15:30:00.250Z");
-    expect(parseInstant(record!.proofPacket!.mtime)).toBe(record!.proofPacket!.mtime);
+    expect(parseInstant(must(must(record).proofPacket).mtime)).toBe(must(must(record).proofPacket).mtime);
     expect(record?.lastActivityAt).toBe("2026-12-05T15:30:00.250Z");
 
     const onlyBad = makeIndexer([

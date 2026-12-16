@@ -19,6 +19,7 @@ import {
   type InflightItem,
 } from "../src/domain/gateway/human-registry.js";
 import { DispatchBuffer } from "../src/domain/gateway/dispatch-buffer.js";
+import { must } from "./helpers/must.js";
 
 // OPR.0.5.5.12 — fragment lifecycle beyond add: list / show / set / remove.
 // RED-first: these pins are written against the seeded registry and fail while the
@@ -82,7 +83,7 @@ describe("gateway human lifecycle (S12, amended A1: single-human surface): list 
     if (!res.ok) return;
     expect(res.humans.map((h) => h.entityId)).toEqual(["mike"]);
     expect(res.advisory).toBeUndefined();
-    const mike = res.humans[0]!;
+    const mike = must(res.humans[0]);
     expect(mike.deliveryClass).toBe("B");
     expect(mike.away).toBe(false); // default applied, surfaced as the effective value
     expect(mike.bindings.count).toBe(1);
@@ -108,7 +109,7 @@ describe("gateway human lifecycle (S12, amended A1: single-human surface): list 
     expect(res.ok).toBe(true);
     if (!res.ok) return;
     expect(res.humans.map((h) => h.entityId)).toEqual(["ana", "mike"]); // honest, sorted display
-    const ana = res.humans[0]!;
+    const ana = must(res.humans[0]);
     expect(ana.deliveryClass).toBe("A");
     expect(ana.away).toBe(true);
     expect(ana.bindings.count).toBe(2);
@@ -157,7 +158,7 @@ describe("gateway human lifecycle (S12, amended A1: single-human surface): list 
     const loaded = loadHumanRegistry(home, nodeHumanRegistryFiles);
     expect(loaded.ok).toBe(true); // load-time drift pin passes => projection is regenerator-authored
     if (loaded.ok) {
-      const mike = loaded.entities.find((e) => e.entityId === "mike")!;
+      const mike = must(loaded.entities.find((e) => e.entityId === "mike"));
       expect(mike.prefs.deliveryClass).toBe("D");
     }
     // The on-disk projection byte-matches a fresh regeneration — no hand-shaped write.
@@ -203,7 +204,7 @@ describe("gateway human lifecycle (S12, amended A1: single-human surface): list 
     const res = setHumanField("mike", "binding.0", "slack:main:vault://slack/mike:primary:handle=U0MIKE", home, nodeHumanRegistryFiles);
     expect(res.ok).toBe(true);
     const listed = listHumans(home, nodeHumanRegistryFiles);
-    if (listed.ok) expect(listed.humans.find((h) => h.entityId === "mike")!.bindings.inboundResolvable).toBe(true);
+    if (listed.ok) expect(must(listed.humans.find((h) => h.entityId === "mike")).bindings.inboundResolvable).toBe(true);
   });
 
   it("set binding.<n> with a malformed spec fails loud with the spec shape and leaves both files byte-unchanged", () => {
@@ -275,7 +276,7 @@ describe("gateway human lifecycle (S12, amended A1: single-human surface): list 
     if (!res.ok) return;
     expect(existsSync(res.archivedPath)).toBe(true);
     expect(res.orphanRecordPath).toBeDefined();
-    const orphans = JSON.parse(readFileSync(res.orphanRecordPath!, "utf8")) as { entityId: string; orphaned: InflightItem[] };
+    const orphans = JSON.parse(readFileSync(must(res.orphanRecordPath), "utf8")) as { entityId: string; orphaned: InflightItem[] };
     expect(orphans.entityId).toBe("mike");
     // Reconciliation: the recorded set IS the before set — no open item simply vanished.
     expect(orphans.orphaned.map((i) => i.id).sort()).toEqual(before);
@@ -293,7 +294,7 @@ describe("gateway human lifecycle (S12, amended A1: single-human surface): list 
     const res = removeHumanFragment("mike", { force: true, inflight }, home, nodeHumanRegistryFiles);
     expect(res.ok).toBe(true);
     if (!res.ok) return;
-    const orphans = JSON.parse(readFileSync(res.orphanRecordPath!, "utf8")) as { orphaned: InflightItem[] };
+    const orphans = JSON.parse(readFileSync(must(res.orphanRecordPath), "utf8")) as { orphaned: InflightItem[] };
     expect(orphans.orphaned).toHaveLength(501);
     expect(orphans.orphaned.some((i) => i.id === "qitem-load-500")).toBe(true);
   });

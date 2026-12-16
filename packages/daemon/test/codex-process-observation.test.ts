@@ -4,6 +4,7 @@ import path from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 import { listNativeProcessesBestEffort } from "../src/domain/native-process-lineage.js";
 import { createNodeProcessTable } from "../src/adapters/node-process-table.js";
+import { must } from "./helpers/must.js";
 
 let scratch: string | undefined;
 afterEach(() => {
@@ -49,10 +50,10 @@ it("reads this test process with the installed ps columns, without starting a pr
   const rows = await listNativeProcessesBestEffort(createNodeProcessTable());
   const self = rows.find((r) => r.pid === process.pid);
   expect(self).toBeDefined();
-  expect(self!.ppid).toBe(process.ppid);
-  expect(self!.pgid).toBeGreaterThan(0);
-  expect(Number.isInteger(self!.tpgid)).toBe(true);
-  expect(self!.executableName).toBeTruthy();
-  expect(self!.command).toBeTruthy();
-  expect(self!.startedAt).toMatch(/\d{2}:\d{2}:\d{2}.*\d{4}/);
+  expect(must(self).ppid).toBe(process.ppid);
+  expect(must(self).pgid).toBeGreaterThan(0);
+  expect(Number.isInteger(must(self).tpgid)).toBe(true);
+  expect(must(self).executableName).toBeTruthy();
+  expect(must(self).command).toBeTruthy();
+  expect(must(self).startedAt).toMatch(/\d{2}:\d{2}:\d{2}.*\d{4}/);
 });

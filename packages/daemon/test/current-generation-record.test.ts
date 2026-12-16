@@ -15,6 +15,7 @@ import {
   type ProcessRow,
 } from "../src/domain/model-divergence/current-generation-record.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { must } from "./helpers/must.js";
 
 describe("resolveIdentityVerifiedClaudeRecord — canonical occupant identity", () => {
   const canonicalId = "f16594c5-179a-4be7-bf5e-fd759b2b87a3";
@@ -225,11 +226,11 @@ describe("resolveIdentityVerifiedCodexThread / resolveIdentityVerifiedCodexRecor
     ["a binding with no pane", { binding: { tmuxSession: seat, tmuxPane: null } }],
     ["a binding for another session", { binding: { tmuxSession: mintSessionName("other@r"), tmuxPane: "%7" } }],
     ["no identity", { identity: null }],
-    ["an identity that is not verified", { identity: { ...input.identity!, verdict: "mismatch" } }],
-    ["an identity for another session", { identity: { ...input.identity!, sessionName: "other@r" } }],
-    ["an identity for another pane", { identity: { ...input.identity!, evidence: { registeredPane: "%8", observedPid: 10 } } }],
-    ["an identity observed before the occupant booted", { identity: { ...input.identity!, observedAt: "2026-12-14T02:59:00.000Z" } }],
-    ["an identity with an unreadable observation time", { identity: { ...input.identity!, observedAt: "not a time" } }],
+    ["an identity that is not verified", { identity: { ...must(input.identity), verdict: "mismatch" } }],
+    ["an identity for another session", { identity: { ...must(input.identity), sessionName: "other@r" } }],
+    ["an identity for another pane", { identity: { ...must(input.identity), evidence: { registeredPane: "%8", observedPid: 10 } } }],
+    ["an identity observed before the occupant booted", { identity: { ...must(input.identity), observedAt: "2026-12-14T02:59:00.000Z" } }],
+    ["an identity with an unreadable observation time", { identity: { ...must(input.identity), observedAt: "not a time" } }],
   ] as const)("refuses %s, and never reads the pane", async (_label, change) => {
     const getPanePid = vi.fn(() => Promise.resolve(10));
     expect(await resolveIdentityVerifiedCodexThread({ ...input, ...change }, { ...deps, getPanePid }, now)).toEqual({ ok: false, reason: UNVERIFIED });
@@ -237,7 +238,7 @@ describe("resolveIdentityVerifiedCodexThread / resolveIdentityVerifiedCodexRecor
   });
 
   it("an identity observed exactly at boot is accepted (the bound is inclusive)", async () => {
-    const atBoot = { ...input, identity: { ...input.identity!, observedAt: "2026-12-14T03:00:00.000Z" } };
+    const atBoot = { ...input, identity: { ...must(input.identity), observedAt: "2026-12-14T03:00:00.000Z" } };
     expect(await resolveIdentityVerifiedCodexThread(atBoot, deps, now)).toEqual({ ok: true, id: "thread-live-123" });
   });
 

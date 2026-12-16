@@ -22,6 +22,7 @@ import { SqlitePiUsage } from "../src/adapters/sqlite-pi-usage.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteUsageSamples } from "../src/adapters/sqlite-usage-samples.js";
 import { setContextValue } from "./helpers/context.js";
+import { must } from "./helpers/must.js";
 
 const TOKEN = "hook-token";
 const SESSION = mintSessionName("devpi-a@rig");
@@ -287,7 +288,7 @@ describe("K4: the request's OpenRouter charge beside its Pi estimate", () => {
   it("R2-F1: an extension seen once taints the runner process: later entries stay unavailable even after its files are gone", async () => {
     const seen: PiCredentialEvidence["extensions"][] = ["none", "present", "none", "none"]; // launch, refresh 1, 2, 3
     let i = 0;
-    const p = pipeline({ extensions: () => seen[Math.min(i++, seen.length - 1)]! });
+    const p = pipeline({ extensions: () => must(seen[Math.min(i++, seen.length - 1)]) });
     await p.refresh([turn("a1", 2, { cost: 0.01, responseId: "gen-x-1" })]);
     await p.refresh([turn("a1", 2, { cost: 0.01, responseId: "gen-x-1" }), turn("a2", 3, { cost: 0.01, responseId: "gen-x-2" })]);
     await p.refresh([turn("a1", 2, { cost: 0.01, responseId: "gen-x-1" }), turn("a2", 3, { cost: 0.01, responseId: "gen-x-2" }),
@@ -342,7 +343,7 @@ describe("K4: the request's OpenRouter charge beside its Pi estimate", () => {
         if (content === undefined) throw new Error(`missing file contents: ${f}`);
         return `id:${String(content.length)}`;
       }, listDir: () => [],
-      readFile: (f: string) => { if (!(f in files)) throw Object.assign(new Error("missing"), { code: "ENOENT" }); return files[f]!; } };
+      readFile: (f: string) => { if (!(f in files)) throw Object.assign(new Error("missing"), { code: "ENOENT" }); return must(files[f]); } };
     for (const entry of [{}, { models: [{ id: "x/y", name: "Y" }] }, { modelOverrides: { "x/y": { contextWindow: 9 } } }]) {
       files["/agent/models.json"] = JSON.stringify({ providers: { openrouter: entry } });
       expect(piCredentialEvidence(base)).toMatchObject({ source: MANAGED, modelsOpenRouterEntry: "none" });
@@ -600,7 +601,7 @@ describe("contract pieces", () => {
         return `id:${String(content.length)}`;
       },
       listDir: (d: string) => dirs[d] ?? [],
-      readFile: (f: string) => { if (!(f in files)) throw Object.assign(new Error("missing"), { code: "ENOENT" }); return files[f]!; } };
+      readFile: (f: string) => { if (!(f in files)) throw Object.assign(new Error("missing"), { code: "ENOENT" }); return must(files[f]); } };
     const clean = piCredentialEvidence(base);
     expect(clean).toMatchObject({ at: 5, source: MANAGED, extensions: "none" });
     dirs["/agent/extensions"] = ["proxy.ts"];
@@ -639,9 +640,9 @@ describe("contract pieces", () => {
     });
     const reply = await openRouterGenerationFetcher(() => " sk-or-fixture ", fake)("gen-1-a");
     expect(reply).toMatchObject({ status: 200, body: { data: { id: "gen-1-a" } } });
-    expect(seen[0]!.url).toBe("https://openrouter.ai/api/v1/generation?id=gen-1-a");
-    expect(seen[0]!.init.headers).toEqual({ authorization: "Bearer sk-or-fixture" });
-    expect(seen[0]!.init.redirect).toBe("error"); // a redirect never carries the key anywhere
+    expect(must(seen[0]).url).toBe("https://openrouter.ai/api/v1/generation?id=gen-1-a");
+    expect(must(seen[0]).init.headers).toEqual({ authorization: "Bearer sk-or-fixture" });
+    expect(must(seen[0]).init.redirect).toBe("error"); // a redirect never carries the key anywhere
     expect(await openRouterGenerationFetcher(() => undefined, fake)("gen-1-a")).toEqual({ error: "network" });
     const hang = asFetch((_u, init) => new Promise((_r, reject) => init?.signal?.addEventListener("abort", () => { reject(new Error("aborted")); })));
     expect(await openRouterGenerationFetcher(() => "k", hang, 20)("gen-1-a")).toEqual({ error: "timeout" });

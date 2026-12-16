@@ -44,6 +44,7 @@ import { stubOf } from "./helpers/tmux-stub.js";
 import type { ModelDivergenceMonitor } from "../src/domain/model-divergence/model-divergence-monitor.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 // The monitor's dependency bag is what startup.ts hands the constructor; capture it, run the real class.
 type CapturedMonitorDeps = ConstructorParameters<typeof ModelDivergenceMonitor>[0];
 const captured = vi.hoisted(() => ({ deps: null as null | CapturedMonitorDeps }));
@@ -139,15 +140,15 @@ describe("startup wiring of the live-first helpers (OF-22 S1/S2)", () => {
 
   it("the model-divergence monitor's oversight probe names the seat only while the live-first row is running", () => {
     expect(captured.deps, "startup must construct the model-divergence monitor").not.toBeNull();
-    expect(captured.deps!.resolveOversightSeat()).toBeNull(); // no such seat yet
+    expect(must(captured.deps).resolveOversightSeat()).toBeNull(); // no such seat yet
     seatRows("watch-lead@oversight", "oversight", "watch.lead", "running");
-    expect(captured.deps!.resolveOversightSeat()).toBe("watch-lead@oversight");
+    expect(must(captured.deps).resolveOversightSeat()).toBe("watch-lead@oversight");
     // The live seat stops; the archived predecessor's row is still 'running' and must not vouch for it.
     db.prepare(
       "UPDATE sessions SET status = 'exited' WHERE session_name = 'watch-lead@oversight' AND node_id IN (SELECT n.id FROM nodes n JOIN rigs r ON r.id = n.rig_id WHERE r.archived_at IS NULL)",
     ).run();
     expect(db.prepare("SELECT COUNT(*) AS n FROM sessions WHERE session_name = 'watch-lead@oversight' AND status = 'running'").get()).toEqual({ n: 1 });
-    expect(captured.deps!.resolveOversightSeat()).toBeNull();
+    expect(must(captured.deps).resolveOversightSeat()).toBeNull();
   });
 
   it("U12c-6b-1: the effective-model read for a Claude seat joins the binding the session records hold (a recorded binding reaches the identity check, none stops at the binding)", async () => {
@@ -159,9 +160,9 @@ describe("startup wiring of the live-first helpers (OF-22 S1/S2)", () => {
     const session = registry.registerSession(node.id, name);
     forceSessionStatus(registry, session.id, "running");
     const seat = { nodeId: node.id, rigId: rig.id, rigName: "bindread", runtime: "claude-code", pinnedModel: "claude-fable-5", sessionName: name, generation: "gen-1" };
-    const noBinding = await captured.deps!.readEffectiveModel(seat);
+    const noBinding = await must(captured.deps).readEffectiveModel(seat);
     seedSeatBinding(registry, node.id, { tmuxSession: name, tmuxPane: "%9", attachmentType: "tmux" });
-    const bound = await captured.deps!.readEffectiveModel(seat);
+    const bound = await must(captured.deps).readEffectiveModel(seat);
     const reasonOf = (read: { ok: true; model: string } | { ok: false; reason: string }): string => (read.ok ? "" : read.reason);
     expect(reasonOf(noBinding)).toContain("no canonical tmux pane binding");
     expect(reasonOf(bound)).toContain("no verified pane identity");
@@ -169,7 +170,7 @@ describe("startup wiring of the live-first helpers (OF-22 S1/S2)", () => {
 
   it("the classifier lease's liveness check is the live-first helper, not the permissive default", () => {
     seatRows("classifier@lease", "lease", "classifier", "exited");
-    const manager = deps.classifierLeaseManager!;
+    const manager = must(deps.classifierLeaseManager);
     manager.acquire("classifier@lease");
     // Alive-by-default (no check attached) would answer null; a stale running archived row must not vouch either.
     const expired = manager.evaluateDeadness();

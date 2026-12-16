@@ -10,6 +10,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { must } from "./helpers/must.js";
 
 // Production resolver for the seat-handover boot recap (the permanent claude-runtime leg of
 // scrollback preservation): given the departing seat's
@@ -188,9 +189,9 @@ describe("makePredecessorRecapResolver", () => {
     const out = resolve({ nodeId: mintNodeId("n"), runtime: "claude-code", sessionName: mintSessionName("s") });
     if (!("recap" in out)) throw new Error("expected recap");
     expect(out.recap[0]).toEqual({ role: "user", content: "short" });
-    expect(out.recap[1]!.content).toHaveLength(100 + "… [truncated; full text in the predecessor record]".length);
-    expect(out.recap[1]!.content.startsWith("x".repeat(100))).toBe(true);
-    expect(out.recap[1]!.content).toContain("[truncated; full text in the predecessor record]");
+    expect(must(out.recap[1]).content).toHaveLength(100 + "… [truncated; full text in the predecessor record]".length);
+    expect(must(out.recap[1]).content.startsWith("x".repeat(100))).toBe(true);
+    expect(must(out.recap[1]).content).toContain("[truncated; full text in the predecessor record]");
   });
 
   it("caps per-exchange content at 500 chars by default (a pasted-file exchange must not flood the successor pane)", () => {
@@ -203,9 +204,9 @@ describe("makePredecessorRecapResolver", () => {
 
     const out = resolve({ nodeId: mintNodeId("n"), runtime: "claude-code", sessionName: mintSessionName("s") });
     if (!("recap" in out)) throw new Error("expected recap");
-    expect(out.recap[0]!.content.startsWith("y".repeat(500))).toBe(true);
-    expect(out.recap[0]!.content).toContain("[truncated; full text in the predecessor record]");
-    expect(out.recap[0]!.content.length).toBeLessThan(600);
+    expect(must(out.recap[0]).content.startsWith("y".repeat(500))).toBe(true);
+    expect(must(out.recap[0]).content).toContain("[truncated; full text in the predecessor record]");
+    expect(must(out.recap[0]).content.length).toBeLessThan(600);
   });
 
   it("a record with zero exchanges resolves to a NAMED unavailable citing the path (no fabrication)", () => {

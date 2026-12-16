@@ -27,6 +27,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 import { instantOf, parseInstant, storedInstantOf } from "../src/domain/time-values.js";
+import { must } from "./helpers/must.js";
 
 // OF-278. An unanswered AskUserQuestion takes its "(Recommended)" answer after the rig's wait; every answer taken is logged and told;
 // a question with no safe answer is held. Dates are far from the wall clock on purpose.
@@ -134,10 +135,10 @@ describe("SeatQuestionService", () => {
       waitedMs: 15 * MIN, waitConfiguredMs: 15 * MIN, questions: [{ question: "Which target?", chosen: "Staging (Recommended)" }],
     });
     expect(told).toHaveLength(1);
-    expect(told[0]!.body).toContain("dev-impl@qrig");
-    expect(told[0]!.body).toContain("Which target? -> Staging (Recommended)");
-    expect(told[0]!.body).toContain(new Date(T0 + 15 * MIN).toISOString());
-    expect(told[0]!.body).toContain('rig send dev-impl@qrig "<answer>"');
+    expect(must(told[0]).body).toContain("dev-impl@qrig");
+    expect(must(told[0]).body).toContain("Which target? -> Staging (Recommended)");
+    expect(must(told[0]).body).toContain(new Date(T0 + 15 * MIN).toISOString());
+    expect(must(told[0]).body).toContain('rig send dev-impl@qrig "<answer>"');
   });
 
   it("counts the wait from the rig's own setting, not the default", async () => {
@@ -531,8 +532,8 @@ describe("the note to the human, over the real queue", () => {
   it("files one item from daemon@kernel to human@kernel, with the body as told", async () => {
     await queueTeller(queue)(note);
     expect(queue.getById(mintQitemId(note.qitemId))).toMatchObject({ sourceSession: "daemon@kernel", destinationSession: "human@kernel", body: note.body, summary: note.summary, state: "pending" });
-    expect(queue.getById(mintQitemId(note.qitemId))!.tags).toContain("seat-question:auto-answered");
-    expect(queue.getById(mintQitemId(note.qitemId))!.evidenceRef).toContain(note.qitemId);
+    expect(must(queue.getById(mintQitemId(note.qitemId))).tags).toContain("seat-question:auto-answered");
+    expect(must(queue.getById(mintQitemId(note.qitemId))).evidenceRef).toContain(note.qitemId);
   });
   it("filing the same note again is the same item, not a second", async () => {
     await queueTeller(queue)(note); await queueTeller(queue)(note);

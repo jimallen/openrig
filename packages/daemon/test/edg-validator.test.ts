@@ -2,6 +2,7 @@
 // (.workspaces/handoffs/workspaces-q0ygw.1.md section 1) is refused by name on its own counterexample, and a valid graph is accepted.
 import { describe, expect, it } from "vitest";
 import { validateGraph, type EdgRefusalCode, type GraphSpec } from "../src/domain/edg/ports.js";
+import { must } from "./helpers/must.js";
 
 /** The RFC 4.2 example, the shape a seat submits (snake_case wire form). */
 function example(): Record<string, unknown> {
@@ -45,10 +46,10 @@ describe("EDG validateGraph", () => {
     expect(spec.steps.map((s) => s.id)).toEqual(["build", "lint", "test", "handoff"]);
     expect(spec.limits).toEqual({ maxNodes: 12, maxWallMs: 600_000, defaultTimeoutMs: 120_000, maxOutputBytes: 8_192 });
     expect(spec.conflictPolicy).toBe("fail_closed");
-    expect(spec.steps[0]!.guard).toEqual({ op: "always" });
-    expect(spec.steps[1]!.guard).toEqual({ op: "all_deps_exit_code", eq: 0 });  // the default for a step with deps
-    expect(spec.steps[1]!.parallelSafe).toBe(true);
-    expect(spec.steps[0]!.timeoutMs).toBe(120_000);
+    expect(must(spec.steps[0]).guard).toEqual({ op: "always" });
+    expect(must(spec.steps[1]).guard).toEqual({ op: "all_deps_exit_code", eq: 0 });  // the default for a step with deps
+    expect(must(spec.steps[1]).parallelSafe).toBe(true);
+    expect(must(spec.steps[0]).timeoutMs).toBe(120_000);
     expect(spec.graphHash).toMatch(/^[0-9a-f]{64}$/);
   });
 
@@ -64,14 +65,14 @@ describe("EDG validateGraph", () => {
 
   it("Q1 (Jim): any program is accepted as argv[0], however unusual its name", () => {
     for (const program of ["npm", "/usr/bin/env", "./scripts/x.sh", "rig", "$HOME", "a b", "--weird"]) {
-      const step = accepted(withNode(0, { argv: [program] })).steps[0]!;
+      const step = must(accepted(withNode(0, { argv: [program] })).steps[0]);
       expect(step.kind === "exec" ? step.argv : [], program).toEqual([program]);
     }
   });
 
   it("INV-LITERAL-CLOSURE: argv bytes are kept exactly, no substitution", () => {
     const words = ["sh", "-c", "echo $HOME; rm -rf *", "${X}", "`id`"];
-    const step = accepted(withNode(0, { argv: words })).steps[0]!;
+    const step = must(accepted(withNode(0, { argv: words })).steps[0]);
     expect(step.kind === "exec" ? step.argv : []).toEqual(words);
   });
 

@@ -24,6 +24,7 @@ import { peerTrustGateMiddleware } from "../src/middleware/peer-trust-gate.js";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
 import { describeRuntimeProbeFailure } from "../src/adapters/node-runtime-probe-failure.js";
+import { must } from "./helpers/must.js";
 const noGuardedRead = (): never => { throw new Error("this judgement reads no guarded file"); };
 const NO_GUARDED_READ: GuardedReadOps = { realpath: noGuardedRead, openNoFollow: noGuardedRead, fstat: noGuardedRead, read: noGuardedRead, close: noGuardedRead, pathIdentity: noGuardedRead };
 
@@ -42,8 +43,8 @@ describe("runtime paths: the program a seat's shell finds against the daemon's",
     const rows = judgeRuntimePaths(sights({}), sights({ pi: { found: "/home/u/.local/bin/pi", version: "1.5.0" } }), new Set(["pi"]), SEAT_PATH);
     expect(rows.map((r) => r.name)).toEqual(["seat_runtime_pi"]);
     expect(rows[0]).toMatchObject({ status: "fail" });
-    expect(rows[0]!.message).toContain("/home/u/.local/bin/pi (1.5.0)");
-    expect(rows[0]!.fix).toContain("/home/u/.local/bin");
+    expect(must(rows[0]).message).toContain("/home/u/.local/bin/pi (1.5.0)");
+    expect(must(rows[0]).fix).toContain("/home/u/.local/bin");
   });
 
   it("only warns about that when no spec says the runtime is used", () => {
@@ -111,7 +112,7 @@ describe("the probe script and what it writes", () => {
   const framed = (body: string, nonce = N) => `noise before\nOPENRIG-DOCTOR-BEGIN ${nonce}\n${body}OPENRIG-DOCTOR-END ${nonce}\nruntime\tpi\t/after/pi\t9\n`;
 
   it("reads every runtime line inside the frame, and a runtime with no line as not found", () => {
-    const parsed = parseShellFacts(framed("shell\t/bin/zsh\npath\t/a:/b\nruntime\tpi\t/a/pi\tpi 1.4.0\nruntime\tclaude\t\t\nnoise\n"), N)!;
+    const parsed = must(parseShellFacts(framed("shell\t/bin/zsh\npath\t/a:/b\nruntime\tpi\t/a/pi\tpi 1.4.0\nruntime\tclaude\t\t\nnoise\n"), N));
     expect(parsed.shell).toBe("/bin/zsh");
     expect(parsed.path).toBe("/a:/b");
     expect(parsed.runtimes.find((r) => r.runtime === "pi")).toEqual({ runtime: "pi", found: "/a/pi", version: "pi 1.4.0" });
@@ -123,7 +124,7 @@ describe("the probe script and what it writes", () => {
     expect(parseShellFacts(framed("runtime\tpi\t/a/pi\t1\n", "f".repeat(32)), N)).toBeNull();
     expect(parseShellFacts(`OPENRIG-DOCTOR-BEGIN ${N}\nruntime\tpi\t/a/pi\t1\n`, N)).toBeNull();
     expect(parseShellFacts(`OPENRIG-DOCTOR-END ${N}\nOPENRIG-DOCTOR-BEGIN ${N}\n`, N)).toBeNull();
-    expect(parseShellFacts(framed("runtime\tpi\t/a/pi\t1\n"), N)!.runtimes.find((r) => r.runtime === "pi")!.found).toBe("/a/pi");
+    expect(must(must(parseShellFacts(framed("runtime\tpi\t/a/pi\t1\n"), N)).runtimes.find((r) => r.runtime === "pi")).found).toBe("/a/pi");
   });
 
   it("refuses a nonce that is not lowercase hex, so it cannot break the script's quoting", () => {
@@ -333,7 +334,7 @@ describe("the probe service", () => {
     expect(io.redacted).toEqual(["[Y/n] SECRET"]);
     expect(terminal.killed).toHaveLength(1);
     expect(io.removed).toEqual(["/r/1"]);
-    expect(terminal.sent[0]!.options).toEqual({ sourceInPane: true });
+    expect(must(terminal.sent[0]).options).toEqual({ sourceInPane: true });
   });
 
   it("reports what the shell saw when it ran, and compares it with the daemon's own run", async () => {
