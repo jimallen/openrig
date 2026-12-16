@@ -1,4 +1,5 @@
 import { nodeRequirementsProbe } from "../../src/adapters/node-requirements-probe.js";
+import { nodeLoopYield } from "../../src/adapters/node-loop-yield.js";
 import { SqliteStartupContextWriter } from "../../src/adapters/sqlite-startup-context.js";
 import { SqliteSessionReconcilerStorage } from "../../src/adapters/sqlite-session-reconciler-storage.js";
 import { SqliteSeatRotationStore } from "../../src/adapters/sqlite-seat-attention-reconciler.js";
@@ -465,7 +466,7 @@ export function createTestApp(
   const queueRepo = composeQueueRepository(db, eventBus, { sourceWorkspaces: sourceWorkspacesFromRigs(rigRepo) });
   const tmux = opts?.tmux ?? mockTmuxAdapter();
   // Default root: resolves through OPENRIG_HOME to the hermetic per-run test home (test/hermetic-env.setup.ts).
-  const transcriptStore = new TranscriptStore({ files: nodeTranscriptFiles(), transcriptsRoot: createNodeHostEnvironment(() => "tmux").statePath("transcripts") }); // the folder the daemon itself names when no operator path is set
+  const transcriptStore = new TranscriptStore({ files: nodeTranscriptFiles(), loopYield: nodeLoopYield, transcriptsRoot: createNodeHostEnvironment(() => "tmux").statePath("transcripts") }); // the folder the daemon itself names when no operator path is set
   const nodeLauncher = composeNodeLauncher(composeRigRepository(db), { seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations, credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux, host: launchHostOf(tmux), db });
   const snapshotRepo = new SqliteSnapshotRepository(db);
   const checkpointStore = new SqliteCheckpointStore(db);

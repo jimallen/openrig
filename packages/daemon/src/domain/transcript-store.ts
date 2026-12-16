@@ -1,5 +1,6 @@
 import { redactTranscriptContent } from "./transcript-redaction.js";
 import { requireTranscriptFiles, type TranscriptFiles, type TranscriptReader } from "./transcript-files.js";
+import type { LoopYield } from "./loop-yield.js";
 import { join, dirname, relative, isAbsolute, sep } from "node:path";
 import { StringDecoder } from "node:string_decoder";
 import { getLastCaptureAt, DEFAULT_TRANSCRIPT_STALE_AFTER_MS } from "./transcript-rotation.js";
@@ -15,6 +16,8 @@ export interface TranscriptStoreOpts {
   staleAfterMs?: number;
   /** The daemon's settings (transcript lines and poll interval for rotation); DEFAULT_SETTINGS when absent (workspaces-6ul). */
   settings?: SettingsReader;
+  /** Outbound event-loop yield port for batched transcript rotation (`src/adapters/node-loop-yield.ts` in the daemon; workspaces-4irw9). */
+  loopYield?: LoopYield;
 }
 
 export type TranscriptIngestState = "live" | "degraded" | "unavailable";
@@ -211,6 +214,8 @@ export class TranscriptStore {
   /** The port this store reads and writes through; transcript rotation writes through the same one. */
   readonly files: TranscriptFiles;
   readonly settings: SettingsReader;
+  /** Optional event-loop yield port forwarded to batched transcript rotation. */
+  readonly loopYield: LoopYield | undefined;
 
   constructor(opts: TranscriptStoreOpts) {
     this.files = requireTranscriptFiles(opts?.files, "TranscriptStore");
@@ -218,6 +223,7 @@ export class TranscriptStore {
     this._enabled = opts.enabled ?? true;
     this.staleAfterMs = opts.staleAfterMs ?? DEFAULT_TRANSCRIPT_STALE_AFTER_MS;
     this.settings = opts.settings ?? DEFAULT_SETTINGS;
+    this.loopYield = opts.loopYield;
   }
 
   get enabled(): boolean {

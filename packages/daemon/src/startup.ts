@@ -290,6 +290,7 @@ import { SlowOpRecorder, type SlowOperationInstrumentation } from "./domain/slow
 import { SlowOpWorkerSink } from "./adapters/slow-op-worker-sink.js";
 import { nodeMonotonicClock } from "./adapters/node-monotonic-clock.js";
 import { createNodeEventLoopProbe } from "./adapters/node-event-loop-probe.js";
+import { nodeLoopYield } from "./adapters/node-loop-yield.js";
 import { configureSyncSiteRecorder } from "./domain/sync-site-wrap.js";
 import { RequestPhaseObserver } from "./domain/request-phase-observer.js";
 import { isBlockerLive } from "./domain/queue-repository.js";
@@ -894,6 +895,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const transcriptStore = new TranscriptStore({
     settings: daemonSettings,
     files: nodeTranscriptFiles(),
+    loopYield: nodeLoopYield,
     enabled: transcriptsEnabled,
     transcriptsRoot,
   });
