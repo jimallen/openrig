@@ -29,6 +29,12 @@ interface ProbeOutput {
 const roots: string[] = [];
 afterAll(() => { for (const root of roots) fs.rmSync(root, { recursive: true, force: true }); });
 
+// workspaces-ikmp6: each probe() spawns `node --import tsx fixtures/runtime-probe-cwd.ts`. Under gate load
+// (g86, load 38.76), cold tsx compilation stretched 1.4-1.5 s rows 8.2x to 12,351 ms (:116) and 10,628 ms (:108)
+// against the 20 s spawnSync/vitest defaults. Match workspaces-wa9q (node-runtime-gate.test.ts: 60 s spawn + 15 s room).
+const PROBE_SPAWN_TIMEOUT_MS = 60_000;
+const PROBE_ROW_TIMEOUT_MS = PROBE_SPAWN_TIMEOUT_MS + 15_000;
+
 function probe(mode: string, runtime = "pi") {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "runtime-probe-"));
   roots.push(root);
@@ -47,7 +53,7 @@ function probe(mode: string, runtime = "pi") {
     "--import", createRequire(import.meta.url).resolve("tsx"),
     path.join(import.meta.dirname, "fixtures/runtime-probe-cwd.ts"), root, mode, runtime,
   ], {
-    cwd: root, encoding: "utf8", timeout: 20_000,
+    cwd: root, encoding: "utf8", timeout: PROBE_SPAWN_TIMEOUT_MS,
     env: { PATH: process.env["PATH"], HOME: path.join(root, "home"), OPENRIG_HOME: path.join(root, "openrig"),
       CODEX_HOME: path.join(root, "codex"), TMPDIR: path.join(root, "tmp") },
   });
@@ -103,7 +109,7 @@ describe("runtime version preflight cwd", () => {
     expect(result.bootstrap).toMatchObject({ status: 200, result: { status: "planned", errors: [] } });
     expect(fs.realpathSync(result.nonVersion)).toBe(fs.realpathSync(result.work));
     expect(result.generic).toBe(result.nonVersion);
-  });
+  }, PROBE_ROW_TIMEOUT_MS);
 
   it.skipIf(process.platform === "win32").each(["pi"])("survives a deleted daemon cwd for %s through all preflight paths", (runtime) => {
     const result = probe("deleted", runtime);
@@ -111,7 +117,7 @@ describe("runtime version preflight cwd", () => {
     expect(result.route).toMatchObject({ ready: true, errors: [] });
     expect(result.legacy).toMatchObject({ ready: true, errors: [] });
     expect(result.bootstrap).toMatchObject({ status: 200, result: { status: "planned", errors: [] } });
-  });
+  }, PROBE_ROW_TIMEOUT_MS);
 
   it.skipIf(process.platform === "win32").each(["pi"])("keeps relative PATH lookup in a healthy cwd for %s", (runtime) => {
     const result = probe("relative", runtime);
@@ -120,7 +126,7 @@ describe("runtime version preflight cwd", () => {
     expect(result.route).toMatchObject({ ready: true, errors: [] });
     expect(result.legacy).toMatchObject({ ready: true, errors: [] });
     expect(result.bootstrap).toMatchObject({ status: 200, result: { status: "planned", errors: [] } });
-  });
+  }, PROBE_ROW_TIMEOUT_MS);
 
   it.skipIf(process.platform === "win32").each(["pi"])("does not trust a cached cwd after deletion for %s", (runtime) => {
     const result = probe("deleted-cached", runtime);
@@ -128,7 +134,7 @@ describe("runtime version preflight cwd", () => {
     expect(result.route).toMatchObject({ ready: true, errors: [] });
     expect(result.legacy).toMatchObject({ ready: true, errors: [] });
     expect(result.bootstrap).toMatchObject({ status: 200, result: { status: "planned", errors: [] } });
-  });
+  }, PROBE_ROW_TIMEOUT_MS);
 
   it.skipIf(process.platform === "win32")("lets the pane resolve Pi when the daemon cannot find it", () => {
     const result = probe("missing");
@@ -139,7 +145,7 @@ describe("runtime version preflight cwd", () => {
       expect(value.warnings.join("\n")).toContain("pane's shell");
     }
     expect(result.bootstrap).toMatchObject({ status: 200, result: { status: "planned", errors: [] } });
-  });
+  }, PROBE_ROW_TIMEOUT_MS);
 
   it.skipIf(process.platform === "win32")("refuses retired omp runtime during preflight", () => {
     const result = probe("missing", "omp");
@@ -147,7 +153,7 @@ describe("runtime version preflight cwd", () => {
       expect(value.ready).toBe(false);
     }
     expect(result.bootstrap).toMatchObject({ status: 400, result: { status: "failed" } });
-  });
+  }, PROBE_ROW_TIMEOUT_MS);
 
   it("distinguishes cwd lookup failure without echoing arbitrary process output", async () => {
     const failure = Object.assign(new Error("private-output"), {
