@@ -74,7 +74,8 @@ export const COMPOSER_PROMPT_LINE_PATTERN: RegExp = promptPattern(COMPOSER_PROMP
 export function findComposerInputLineIndex(lines: string[], promptClass: string = COMPOSER_PROMPT_CLASS): number {
   const pattern = promptPattern(promptClass, "");
   for (let i = lines.length - 1; i >= 0; i--) {
-    if (pattern.test(lines[i]!.trimStart())) return i;
+    const line = lines[i];
+    if (line !== undefined && pattern.test(line.trimStart())) return i;
   }
   return -1;
 }
@@ -93,7 +94,11 @@ export function stripComposerPromptGlyph(line: string, promptClass: string = COM
 export function composerGlyphKindsInBlock(lines: string[], inputIndex: number): Set<string> {
   const kinds: Set<string> = new Set();
   for (let i = inputIndex; i >= 0; i--) {
-    const first = lines[i]!.trimStart()[0];
+    const line = lines[i];
+    if (line === undefined) {
+      throw new Error(`Composer line index ${String(i)} out of range (length ${String(lines.length)})`);
+    }
+    const first = line.trimStart()[0];
     if (first !== undefined && (COMPOSER_PROMPT_CHARS as readonly string[]).includes(first)) kinds.add(first);
   }
   return kinds;

@@ -57,7 +57,9 @@ export class SqliteDiscoveryRepository implements DiscoveryRepository {
         data.runtimeHint, data.confidence, data.evidenceJson ?? null, data.configJson ?? null,
         existing.id,
       );
-      return this.getDiscoveredSession(existing.id)!;
+      const updated = this.getDiscoveredSession(existing.id);
+      if (!updated) throw new Error(`Discovered session missing after update: ${existing.id}`);
+      return updated;
     }
 
     const id = ulid();
@@ -69,7 +71,9 @@ export class SqliteDiscoveryRepository implements DiscoveryRepository {
       pid, data.cwd ?? null, data.activeCommand ?? null,
       data.runtimeHint, data.confidence, data.evidenceJson ?? null, data.configJson ?? null,
     );
-    return this.getDiscoveredSession(id)!;
+    const created = this.getDiscoveredSession(id);
+    if (!created) throw new Error(`Discovered session missing after insert: ${id}`);
+    return created;
   }
 
   markVanished(ids: string[]): void {

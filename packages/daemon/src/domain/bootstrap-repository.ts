@@ -73,7 +73,9 @@ export class BootstrapRepository {
   createRun(sourceKind: string, sourceRef: string): BootstrapRun {
     const id = ulid();
     this.records.insertRun(id, sourceKind, sourceRef);
-    return this.getRun(id)!;
+    const run = this.getRun(id);
+    if (!run) throw new Error(`Bootstrap run missing after insert: ${id}`);
+    return run;
   }
 
   getRun(id: string): BootstrapRun | null {
@@ -96,7 +98,9 @@ export class BootstrapRepository {
   ): BootstrapAction {
     const id = ulid();
     this.records.insertAction(id, bootstrapId, seq, actionKind, subjectType, subjectName, status, opts);
-    return this.getAction(id)!;
+    const action = this.getAction(id);
+    if (!action) throw new Error(`Bootstrap action missing after insert: ${id}`);
+    return action;
   }
 
   getRunActions(bootstrapId: string): BootstrapAction[] {

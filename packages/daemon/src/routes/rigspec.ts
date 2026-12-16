@@ -35,7 +35,9 @@ function getDeps(c: Context) {
 
 // GET /api/rigs/:rigId/spec -> YAML
 export function handleExportYaml(c: Context): Response {
-  const rigId = mintRigId(c.req.param("rigId")!);
+  const rawRigId = c.req.param("rigId");
+  if (!rawRigId) return c.json({ error: "Missing rigId parameter" }, 400);
+  const rigId = mintRigId(rawRigId);
   const { exporter } = getDeps(c);
 
   try {
@@ -62,7 +64,9 @@ export function handleExportYaml(c: Context): Response {
 
 // GET /api/rigs/:rigId/spec.json -> JSON
 export function handleExportJson(c: Context): Response {
-  const rigId = mintRigId(c.req.param("rigId")!);
+  const rawRigId = c.req.param("rigId");
+  if (!rawRigId) return c.json({ error: "Missing rigId parameter" }, 400);
+  const rigId = mintRigId(rawRigId);
   const { exporter } = getDeps(c);
 
   try {
@@ -175,7 +179,10 @@ rigspecImportRoutes.post("/workspace", async (c) => {
     return c.json({ ok: false, code: "validation_failed", errors: validation.errors }, 400);
   }
 
-  const normalizedWorkspace = RigSpecSchema.normalizeWorkspace(workspace)!;
+  const normalizedWorkspace = RigSpecSchema.normalizeWorkspace(workspace);
+  if (!normalizedWorkspace) {
+    throw new Error("Validated workspace could not be normalized");
+  }
   if (!rigRepo.getRig(targetRigId)) {
     return c.json({ ok: false, code: "target_rig_not_found", error: `Rig not found: ${targetRigId}` }, 404);
   }

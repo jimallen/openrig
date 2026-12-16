@@ -3,7 +3,9 @@ import type { ClassifierOccupant, ClassifierOccupants } from "./classification-p
 /** A session has one current running classifier occupant only when its tenure is unambiguous. */
 export function classifierOccupant(occupants: ClassifierOccupants, session: string): ClassifierOccupant | null {
   const rows = occupants.candidatesFor(session);
-  return rows.length === 1 && rows[0]!.generation ? rows[0]! : null;
+  if (rows.length !== 1) return null;
+  const occupant = rows[0];
+  return occupant?.generation ? occupant : null;
 }
 
 export class ClassifierOccupantChanged extends Error {

@@ -78,7 +78,8 @@ export interface PiTuiRunnerArgs {
 export function parsePiTuiRunnerArgs(argv: string[]): PiTuiRunnerArgs {
   const args: Partial<PiTuiRunnerArgs> = {};
   for (let i = 0; i < argv.length; i++) {
-    const flag = argv[i]!;
+    const flag = argv[i];
+    if (flag === undefined) throw new Error(`missing argument at index ${String(i)}`);
     const next = (): string => {
       const value = argv[++i];
       if (value === undefined) throw new Error(`${flag} requires a value`);
@@ -510,8 +511,9 @@ export async function syncPiTuiUsageFacts(opts: {
   let raw: string;
   try { raw = fs.readFileSync(opts.sessionFile, "utf8"); } catch { return 0; }
   const lines = raw.split("\n").filter((l) => l.trim().length > 0);
-  if (lines.length === 0) return 0;
-  const header = parsePiSessionHeader(lines[0]!);
+  const firstLine = lines[0];
+  if (firstLine === undefined) return 0;
+  const header = parsePiSessionHeader(firstLine);
   const boundary: PiSessionBoundary | null = header ? { createdAt: header.createdAt, parentSession: header.parentSession } : null;
   const entries: unknown[] = [];
   let unparseableLines = 0;
