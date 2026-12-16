@@ -3,6 +3,7 @@ import nodePath from "node:path";
 import realFs from "node:fs";
 import os from "node:os";
 import { routeSkills, type SkillsRouterFsOps, type RouteSkillsInput } from "../src/domain/bundle/bundle-skills-router.js";
+import { must } from "./helpers/must.js";
 
 // Item 6 / slice-05 Checkpoint 7.2: bundle-skills-router pure-function tests.
 
@@ -53,8 +54,8 @@ describe("routeSkills", () => {
     const result = routeSkills(makeInput({ declaredSkills: ["skills/foo/SKILL.md"] }), fs);
     expect(result.routedCount).toBe(1);
     expect(result.rejectedCount).toBe(0);
-    expect(result.records[0]!.status).toBe("routed");
-    expect(result.records[0]!.installedAt).toBe(`${TARGET}/foo/SKILL.md`);
+    expect(must(result.records[0]).status).toBe("routed");
+    expect(must(result.records[0]).installedAt).toBe(`${TARGET}/foo/SKILL.md`);
     expect(fs._written.get(`${TARGET}/foo/SKILL.md`)).toBe("# foo skill body");
   });
 
@@ -84,8 +85,8 @@ describe("routeSkills", () => {
     );
     expect(result.routedCount).toBe(0);
     expect(result.rejectedCount).toBe(1);
-    expect(result.records[0]!.status).toBe("missing");
-    expect(result.records[0]!.detail).toContain("not present");
+    expect(must(result.records[0]).status).toBe("missing");
+    expect(must(result.records[0]).detail).toContain("not present");
   });
 
   // R5: unsafe path escaping bundle workspace is rejected
@@ -97,8 +98,8 @@ describe("routeSkills", () => {
     );
     expect(result.routedCount).toBe(0);
     expect(result.rejectedCount).toBe(1);
-    expect(result.records[0]!.status).toBe("unsafe");
-    expect(result.records[0]!.detail).toContain("escapes bundle workspace");
+    expect(must(result.records[0]).status).toBe("unsafe");
+    expect(must(result.records[0]).detail).toContain("escapes bundle workspace");
   });
 
   // R6: mixed list — routed + missing + unsafe in one call
@@ -113,9 +114,9 @@ describe("routeSkills", () => {
     expect(result.records).toHaveLength(3);
     expect(result.routedCount).toBe(1);
     expect(result.rejectedCount).toBe(2);
-    expect(result.records[0]!.status).toBe("routed");
-    expect(result.records[1]!.status).toBe("missing");
-    expect(result.records[2]!.status).toBe("unsafe");
+    expect(must(result.records[0]).status).toBe("routed");
+    expect(must(result.records[1]).status).toBe("missing");
+    expect(must(result.records[2]).status).toBe("unsafe");
   });
 
   // R7-B1: target-side path containment (B1 repair on
@@ -138,8 +139,8 @@ describe("routeSkills", () => {
     );
     expect(result.routedCount).toBe(0);
     expect(result.rejectedCount).toBe(1);
-    expect(result.records[0]!.status).toBe("unsafe");
-    expect(result.records[0]!.detail).toContain("escapes target skills library");
+    expect(must(result.records[0]).status).toBe("unsafe");
+    expect(must(result.records[0]).detail).toContain("escapes target skills library");
     // Crucially: no write happened outside target.
     expect(fs._written.has(`${TARGET}/../outside/SKILL.md`)).toBe(false);
     expect(fs._written.has(nodePath.resolve(`${TARGET}/../outside/SKILL.md`))).toBe(false);
@@ -155,7 +156,7 @@ describe("routeSkills", () => {
       fs,
     );
     expect(result.routedCount).toBe(1);
-    expect(result.records[0]!.installedAt).toBe(`${TARGET}/custom/path/X.md`);
+    expect(must(result.records[0]).installedAt).toBe(`${TARGET}/custom/path/X.md`);
   });
 
   it("can keep package-shaped bundle payloads outside the managed catalog without changing source lookup", () => {
@@ -170,7 +171,7 @@ describe("routeSkills", () => {
     }), fs);
 
     expect(result).toMatchObject({ routedCount: 1, rejectedCount: 0 });
-    expect(result.records[0]!.installedAt).toBe(`${packageRoot}/test-pkg/skills/DUAL.md`);
+    expect(must(result.records[0]).installedAt).toBe(`${packageRoot}/test-pkg/skills/DUAL.md`);
     expect(fs._written.get(`${packageRoot}/test-pkg/skills/DUAL.md`)).toBe("dual");
   });
 });
@@ -189,7 +190,7 @@ describe("routeSkills copies bytes through the real filesystem", () => {
         { exists: realFs.existsSync, mkdirp: (p) => realFs.mkdirSync(p, { recursive: true }), copyFile: realFs.copyFileSync },
       );
       expect(result.routedCount).toBe(1);
-      const installedAt = result.records[0]!.installedAt!;
+      const installedAt = must(must(result.records[0]).installedAt);
       expect(realFs.readFileSync(installedAt).equals(bytes)).toBe(true);
     } finally {
       realFs.rmSync(root, { recursive: true, force: true });

@@ -8,6 +8,7 @@ import { migrate } from "../src/db/migrate.js";
 import { rigServicesSchema } from "../src/db/migrations/020_rig_services.js";
 import type { RigServicesRecordInput } from "../src/domain/rig-repository.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { must } from "./helpers/must.js";
 
 const VALID_RIG_WITH_SERVICES = {
   version: "0.2",
@@ -75,14 +76,14 @@ describe("RigSpec services contract", () => {
     const normalized = RigSpecSchema.normalize(structuredClone(VALID_RIG_WITH_SERVICES));
 
     expect(normalized.services).toBeDefined();
-    expect(normalized.services!.kind).toBe("compose");
-    expect(normalized.services!.composeFile).toBe("./compose.yaml");
-    expect(normalized.services!.projectName).toBe("services-rig");
-    expect(normalized.services!.downPolicy).toBe("down");
-    expect(normalized.services!.waitFor).toHaveLength(3);
-    expect(normalized.services!.waitFor![2]!.tcp).toBe("127.0.0.1:5432");
-    expect(normalized.services!.surfaces!.urls![0]!.name).toBe("app");
-    expect(normalized.services!.checkpoints![0]!.id).toBe("vault");
+    expect(must(normalized.services).kind).toBe("compose");
+    expect(must(normalized.services).composeFile).toBe("./compose.yaml");
+    expect(must(normalized.services).projectName).toBe("services-rig");
+    expect(must(normalized.services).downPolicy).toBe("down");
+    expect(must(normalized.services).waitFor).toHaveLength(3);
+    expect(must(must(must(normalized.services).waitFor)[2]).tcp).toBe("127.0.0.1:5432");
+    expect(must(must(must(must(normalized.services).surfaces).urls)[0]).name).toBe("app");
+    expect(must(must(must(normalized.services).checkpoints)[0]).id).toBe("vault");
   });
 
   it("defaults project_name deterministically from the rig name when omitted", () => {
@@ -94,7 +95,7 @@ describe("RigSpec services contract", () => {
     expect(validated.valid).toBe(true);
 
     const normalized = RigSpecSchema.normalize(rig);
-    expect(normalized.services!.projectName).toBe("demo-rig-v1");
+    expect(must(normalized.services).projectName).toBe("demo-rig-v1");
   });
 
   it("rejects invalid explicit project_name values", () => {

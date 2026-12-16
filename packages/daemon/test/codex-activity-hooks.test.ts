@@ -8,6 +8,7 @@ import { describe, it, expect, vi } from "vitest";
 import { CodexRuntimeAdapter, type CodexAdapterFsOps } from "../src/adapters/codex-runtime-adapter.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { stubOf } from "./helpers/tmux-stub.js";
+import { must } from "./helpers/must.js";
 
 const RELAY = "/daemon/assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs";
 const CONFIG = "/home/test/.codex/config.toml";
@@ -16,7 +17,7 @@ const EVENTS = ["SessionStart", "UserPromptSubmit", "Stop", "PermissionRequest"]
 function mockCodexFs(files?: Record<string, string>): CodexAdapterFsOps & { _store: Record<string, string> } {
   const store: Record<string, string> = { ...files };
   return {
-    readFile: (p: string) => { if (p in store) return store[p]!; throw new Error(`Not found: ${p}`); },
+    readFile: (p: string) => { if (p in store) return must(store[p]); throw new Error(`Not found: ${p}`); },
     writeFile: (p: string, c: string) => { store[p] = c; },
     exists: (p: string) => p in store,
     mkdirp: () => {},
@@ -68,7 +69,7 @@ describe("OPR.0.4.1.10 FR-A — Codex config-layer activity hooks", () => {
   it("pins [features].hooks = true using the canonical key (not the deprecated codex_hooks alias)", () => {
     const fs = mockCodexFs({ [RELAY]: "// relay" });
     makeAdapter(fs).ensureCodexActivityHooks();
-    const cfg = fs._store[CONFIG]!;
+    const cfg = must(fs._store[CONFIG]);
     expect(cfg).toContain("[features]");
     expect(cfg).toMatch(/^\s*hooks = true\s*$/m);
     expect(cfg).not.toContain("codex_hooks");
@@ -78,9 +79,9 @@ describe("OPR.0.4.1.10 FR-A — Codex config-layer activity hooks", () => {
     const fs = mockCodexFs({ [RELAY]: "// relay" });
     const adapter = makeAdapter(fs);
     adapter.ensureCodexActivityHooks();
-    const first = fs._store[CONFIG]!;
+    const first = must(fs._store[CONFIG]);
     adapter.ensureCodexActivityHooks();
-    const second = fs._store[CONFIG]!;
+    const second = must(fs._store[CONFIG]);
     expect(second).toBe(first);
     expect(second.match(/\[\[hooks\.PermissionRequest\]\]/g)?.length).toBe(1);
   });
@@ -91,7 +92,7 @@ describe("OPR.0.4.1.10 FR-A — Codex config-layer activity hooks", () => {
       [CONFIG]: '[projects."/some/project"]\ntrust_level = "trusted"\n',
     });
     makeAdapter(fs).ensureCodexActivityHooks();
-    const cfg = fs._store[CONFIG]!;
+    const cfg = must(fs._store[CONFIG]);
     expect(cfg).toContain('[projects."/some/project"]');
     expect(cfg).toContain('trust_level = "trusted"');
     expect(cfg).toContain("[[hooks.PermissionRequest]]");
@@ -101,7 +102,7 @@ describe("OPR.0.4.1.10 FR-A — Codex config-layer activity hooks", () => {
     const fs = mockCodexFs({ [RELAY]: "// relay", "/new/relay.cjs": "// relay2" });
     makeAdapter(fs, RELAY).ensureCodexActivityHooks();
     makeAdapter(fs, "/new/relay.cjs").ensureCodexActivityHooks();
-    const cfg = fs._store[CONFIG]!;
+    const cfg = must(fs._store[CONFIG]);
     expect(cfg).toContain(`command = 'node "/new/relay.cjs"'`);
     expect(cfg).not.toContain(`command = 'node "${RELAY}"'`);
     expect(cfg.match(/# BEGIN OPENRIG MANAGED ACTIVITY HOOKS/g)?.length).toBe(1);
@@ -115,9 +116,9 @@ describe("OPR.0.4.1.10 FR-A — Codex config-layer activity hooks", () => {
     });
     const adapter = makeAdapter(fs, dollarRelay);
     adapter.ensureCodexActivityHooks();
-    const first = fs._store[CONFIG]!;
+    const first = must(fs._store[CONFIG]);
     adapter.ensureCodexActivityHooks();
-    const second = fs._store[CONFIG]!;
+    const second = must(fs._store[CONFIG]);
     expect(second).toBe(first);
     expect(second.split(`command = 'node "${dollarRelay}"'`).length - 1).toBe(EVENTS.length);
     expect(second.match(/# BEGIN OPENRIG MANAGED ACTIVITY HOOKS/g)?.length).toBe(1);
@@ -157,7 +158,7 @@ describe("OPR.0.4.1.10 B2 — comment-tolerant [features] header match", () => {
       [CONFIG]: '[features] # user comment\nmodel_reasoning_summary = true\n\n[projects."/x"]\ntrust_level = "trusted"\n',
     });
     makeAdapter(fs).ensureCodexActivityHooks();
-    const cfg = fs._store[CONFIG]!;
+    const cfg = must(fs._store[CONFIG]);
     expect(realFeaturesHeaders(cfg).length).toBe(1); // no duplicate table -> strict-config valid
     expect(cfg).toContain("[features] # user comment"); // original header preserved
     expect(cfg).toContain("model_reasoning_summary = true");
@@ -170,7 +171,7 @@ describe("OPR.0.4.1.10 B2 — comment-tolerant [features] header match", () => {
       [CONFIG]: '# [features]\n# operator notes\n\n[projects."/x"]\ntrust_level = "trusted"\n',
     });
     makeAdapter(fs).ensureCodexActivityHooks();
-    const cfg = fs._store[CONFIG]!;
+    const cfg = must(fs._store[CONFIG]);
     expect(realFeaturesHeaders(cfg).length).toBe(1); // a real [features] was appended
     expect(cfg).toContain("# [features]"); // the commented line left untouched
     expect(cfg).toMatch(/^\s*hooks = true\s*$/m);
@@ -187,7 +188,7 @@ const normFeaturesHeaders = (cfg: string) =>
     if (t.startsWith("#")) return false;
     const m = /^\[([^[\]]*)\]\s*(#.*)?$/.exec(t);
     if (!m) return false;
-    let k = m[1]!.trim();
+    let k = must(m[1]).trim();
     if (k.length >= 2 && ((k.startsWith('"') && k.endsWith('"')) || (k.startsWith("'") && k.endsWith("'")))) k = k.slice(1, -1);
     return k === "features";
   }).length;
@@ -197,7 +198,7 @@ describe("OPR.0.4.1.10 B2 — robust [features] header across all valid TOML spe
     it(`does not duplicate the features table for spelling: ${header}`, () => {
       const fs = mockCodexFs({ [RELAY]: "// relay", [CONFIG]: `${header}\nhooks = false\n\n[projects."/x"]\ntrust_level = "trusted"\n` });
       makeAdapter(fs).ensureCodexActivityHooks();
-      const cfg = fs._store[CONFIG]!;
+      const cfg = must(fs._store[CONFIG]);
       expect(normFeaturesHeaders(cfg)).toBe(1); // exactly one features table -> strict-config valid
       expect(cfg).toContain(header); // original header spelling preserved
     });
@@ -206,7 +207,7 @@ describe("OPR.0.4.1.10 B2 — robust [features] header across all valid TOML spe
   it("a fully-commented '# [features]' is NOT a section (one real features appended)", () => {
     const fs = mockCodexFs({ [RELAY]: "// relay", [CONFIG]: '# [features]\n\n[projects."/x"]\ntrust_level = "trusted"\n' });
     makeAdapter(fs).ensureCodexActivityHooks();
-    const cfg = fs._store[CONFIG]!;
+    const cfg = must(fs._store[CONFIG]);
     expect(normFeaturesHeaders(cfg)).toBe(1);
     expect(cfg).toContain("# [features]");
   });
@@ -220,9 +221,9 @@ describe("OPR.0.4.1.10 B3 — durable disable via removeCodexActivityHooks", () 
     });
     const adapter = makeAdapter(fs);
     adapter.ensureCodexActivityHooks();
-    expect(fs._store[CONFIG]!).toContain("# BEGIN OPENRIG MANAGED ACTIVITY HOOKS");
+    expect(must(fs._store[CONFIG])).toContain("# BEGIN OPENRIG MANAGED ACTIVITY HOOKS");
     adapter.removeCodexActivityHooks();
-    const cfg = fs._store[CONFIG]!;
+    const cfg = must(fs._store[CONFIG]);
     expect(cfg).not.toContain("# BEGIN OPENRIG MANAGED ACTIVITY HOOKS");
     expect(cfg).not.toContain("# END OPENRIG MANAGED ACTIVITY HOOKS");
     expect(cfg).not.toContain(`command = 'node "${RELAY}"'`); // managed hooks removed

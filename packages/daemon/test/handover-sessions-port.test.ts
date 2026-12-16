@@ -18,6 +18,7 @@ import { updateResumeToken } from "./helpers/update-resume-token.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 import { supersedeSeatSessions } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 const SRC = new URL("../src/domain/", import.meta.url).pathname;
 /** SQL that names the sessions table as a source or a target: bare, schema-qualified (main., temp.), or quoted as SQLite takes an
  *  identifier ("…", `…`, […], '…'), with the quote escaped or not, as it reads inside a TypeScript string (workspaces-e366). */
@@ -124,14 +125,14 @@ describe("workspaces-fcw: the handover's sessions questions are SessionRegistry'
       const elsewhere = f.reg.registerSession(f.other.id, mintSessionName("dev-other@port"));
       forceSessionStatus(f.reg, elsewhere.id, "running");
       f.stale(elsewhere.id);
-      const before = { superseded: f.row(ids["superseded"]!), detached: f.row(ids["detached"]!), exited: f.row(ids["exited"]!), elsewhere: f.row(elsewhere.id) };
+      const before = { superseded: f.row(must(ids["superseded"])), detached: f.row(must(ids["detached"])), exited: f.row(must(ids["exited"])), elsewhere: f.row(elsewhere.id) };
 
       expect(supersedeSeatSessions(f.reg, f.node.id)).toEqual([ids["running"], ids["unknown"]]);
-      for (const id of [ids["running"]!, ids["unknown"]!]) {
+      for (const id of [must(ids["running"]), must(ids["unknown"])]) {
         expect(f.row(id).status).toBe("superseded");
         expect(f.row(id).last_seen_at).not.toBe("2000-01-01 00:00:00");
       }
-      expect({ superseded: f.row(ids["superseded"]!), detached: f.row(ids["detached"]!), exited: f.row(ids["exited"]!), elsewhere: f.row(elsewhere.id) })
+      expect({ superseded: f.row(must(ids["superseded"])), detached: f.row(must(ids["detached"])), exited: f.row(must(ids["exited"])), elsewhere: f.row(elsewhere.id) })
         .toEqual(before);
     } finally { f.db.close(); }
   });
@@ -148,10 +149,10 @@ describe("workspaces-fcw: the handover's sessions questions are SessionRegistry'
         f.stale(s.id);
         ids[status] = s.id;
       }
-      const before = { stopped: f.row(ids["stopped"]!), failed: f.row(ids["failed"]!), bogus: f.row(ids["bogus"]!) };
+      const before = { stopped: f.row(must(ids["stopped"])), failed: f.row(must(ids["failed"])), bogus: f.row(must(ids["bogus"])) };
       expect(supersedeSeatSessions(f.reg, f.node.id)).toEqual([ids["idle"], ids["running"], ids["unknown"]].sort());
-      for (const word of ["running", "idle", "unknown"]) expect(f.row(ids[word]!).status, word).toBe("superseded");
-      expect({ stopped: f.row(ids["stopped"]!), failed: f.row(ids["failed"]!), bogus: f.row(ids["bogus"]!) }).toEqual(before);
+      for (const word of ["running", "idle", "unknown"]) expect(f.row(must(ids[word])).status, word).toBe("superseded");
+      expect({ stopped: f.row(must(ids["stopped"])), failed: f.row(must(ids["failed"])), bogus: f.row(must(ids["bogus"])) }).toEqual(before);
     } finally { f.db.close(); }
   });
 

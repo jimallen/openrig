@@ -4,6 +4,7 @@ import type Database from "better-sqlite3";
 import type { EventBus } from "../src/domain/event-bus.js";
 import { composeQueueRepository, type ComposedQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { stubOf } from "./helpers/tmux-stub.js";
+import { must } from "./helpers/must.js";
 
 function createTestDb(): Database.Database {
   const db = createDb();
@@ -105,8 +106,8 @@ describe("OPR.0.4.0.28 — queue list compact + scope-default", () => {
 
     const allItems = repo.list({ limit: 100 });
     expect(allItems.length).toBe(5);
-    expect(allItems[0]!.body.length).toBeGreaterThan(0);
-    expect(allItems[0]!.chainOfRecord).toBeDefined();
+    expect(must(allItems[0]).body.length).toBeGreaterThan(0);
+    expect(must(allItems[0]).chainOfRecord).toBeDefined();
   });
 
   it("AC-3: caller-scoped default surfaces caller items even when older than fleet LIMIT", () => {
@@ -184,7 +185,7 @@ describe("OPR.0.4.0.28 — queue list compact + scope-default", () => {
 
     const compact = repo.list({ compact: true });
     expect(compact.length).toBe(1);
-    const item = compact[0]!;
+    const item = must(compact[0]);
     expect(item.qitemId).toBe("q-1");
     expect(item.state).toBeDefined();
     expect(item.sourceSession).toBeDefined();
@@ -215,8 +216,8 @@ describe("OPR.0.4.0.28 — queue list compact + scope-default", () => {
       evidenceRef: null,
     });
 
-    const compact = repo.list({ compact: true })[0]!;
-    const full = repo.list({})[0]!;
+    const compact = must(repo.list({ compact: true })[0]);
+    const full = must(repo.list({})[0]);
 
     expect(compact.fieldsElided).toEqual(["body", "evidenceRef", "humanDetail", "waiting", "chainOfRecord", "replyTo", "humanQuestions", "humanAnswers"]);
     expect(compact).not.toHaveProperty("body");
@@ -246,7 +247,7 @@ describe("OPR.0.4.0.28 — queue list compact + scope-default", () => {
       state: "pending",
     });
     expect(scopedPending.length).toBe(1);
-    expect(scopedPending[0]!.qitemId).toBe("q-pending");
+    expect(must(scopedPending[0]).qitemId).toBe("q-pending");
   });
 
   it("active-first ordering: pending/in-progress before done items", () => {
@@ -264,8 +265,8 @@ describe("OPR.0.4.0.28 — queue list compact + scope-default", () => {
     });
 
     const items = repo.list({ asSession: "b@rig" });
-    expect(items[0]!.qitemId).toBe("q-pending-new");
-    expect(items[1]!.qitemId).toBe("q-done-old");
+    expect(must(items[0]).qitemId).toBe("q-pending-new");
+    expect(must(items[1]).qitemId).toBe("q-done-old");
   });
 
   it("daemon API back-compat: no new params = full unscoped (today's behavior)", () => {
@@ -277,11 +278,11 @@ describe("OPR.0.4.0.28 — queue list compact + scope-default", () => {
 
     const items = repo.list({});
     expect(items.length).toBe(1);
-    expect(items[0]!.body).toBe("Full body preserved");
-    expect(items[0]!.summary).toBeNull();
-    expect(items[0]!.evidenceRef).toBeNull();
-    expect(items[0]!.fieldsElided).toBeUndefined();
-    expect(items[0]!.chainOfRecord).toBeDefined();
+    expect(must(items[0]).body).toBe("Full body preserved");
+    expect(must(items[0]).summary).toBeNull();
+    expect(must(items[0]).evidenceRef).toBeNull();
+    expect(must(items[0]).fieldsElided).toBeUndefined();
+    expect(must(items[0]).chainOfRecord).toBeDefined();
   });
 });
 
@@ -323,12 +324,12 @@ describe("Slice 15 — findOverdue rig-scoped + bounded + compact (finding 2)", 
 
   it("compact keeps the summary and leaves elided fields out, as the list does; full retains the body", () => {
     seedOverdue("q1", "rig-a", { body: "SECRET-LONG-BODY-CONTENT" });
-    const compact = repo.findOverdue({ now: NOW, compact: true })[0]!;
+    const compact = must(repo.findOverdue({ now: NOW, compact: true })[0]);
     expect(compact.summary).toBe("sum");
     expect(compact).not.toHaveProperty("body");
     expect(compact).not.toHaveProperty("evidenceRef");
     expect(compact.fieldsElided).toEqual(["body", "evidenceRef", "humanDetail", "waiting", "chainOfRecord", "replyTo", "humanQuestions", "humanAnswers"]);
-    const full = repo.findOverdue({ now: NOW })[0]!;
+    const full = must(repo.findOverdue({ now: NOW })[0]);
     expect(full.body).toContain("SECRET-LONG-BODY-CONTENT");
   });
 });

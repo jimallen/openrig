@@ -12,6 +12,7 @@ import { MultiRigLauncher } from "../src/domain/topology/multi-rig-launcher.js";
 import type { MultiRigLauncherDeps } from "../src/domain/topology/multi-rig-launcher.js";
 import type { TopologyManifest } from "../src/domain/topology/topology-manifest.js";
 import type { HostRegistry } from "../src/domain/hosts/hosts-registry-reader.js";
+import { must } from "./helpers/must.js";
 
 const REGISTRY: HostRegistry = {
   hosts: [
@@ -148,7 +149,7 @@ describe("MultiRigLauncher — honest partial + stop-on-failure (FR-5, arch ruli
     );
     const result = await launcher.launch(manifest([{ source: "a" }, { source: "b" }]));
     expect(result.entries[0]).toMatchObject({ status: "failed", error: "leaf exploded" });
-    expect(result.entries[1]!.status).toBe("skipped");
+    expect(must(result.entries[1]).status).toBe("skipped");
   });
 
   it("host field is uniform on EVERY entry: literal 'local' or the placed host id", async () => {
@@ -206,9 +207,9 @@ describe("MultiRigLauncher — route-side lock discipline per local entry (guard
     );
     const result = await launcher.launch(manifest([{ source: "contested" }, { source: "b" }]));
     expect(result.ok).toBe(false);
-    expect(result.entries[0]!.status).toBe("failed");
-    expect(result.entries[0]!.error).toMatch(/Already in progress for this source/);
-    expect(result.entries[1]!.status).toBe("skipped");
+    expect(must(result.entries[0]).status).toBe("failed");
+    expect(must(result.entries[0]).error).toMatch(/Already in progress for this source/);
+    expect(must(result.entries[1]).status).toBe("skipped");
     expect(trace.locks).toEqual(["acquire:contested"]); // never released, never leaked
     expect(trace.calls).toEqual([]); // the leaf was never invoked
   });
@@ -221,7 +222,7 @@ describe("MultiRigLauncher — route-side lock discipline per local entry (guard
     const result = await launcher.launch(manifest([{ source: "./a.yaml" }]));
     expect(trace.locks).toEqual(["acquire:/manifest/dir/a.yaml", "release:/manifest/dir/a.yaml"]);
     expect(trace.calls).toEqual(["local:/manifest/dir/a.yaml"]); // same string, no drift
-    expect(result.entries[0]!.rigRef).toBe("./a.yaml"); // display keeps the portable manifest form
+    expect(must(result.entries[0]).rigRef).toBe("./a.yaml"); // display keeps the portable manifest form
   });
 
   it("F1: same-file alias entries CONFLICT under concurrency — the resolved key is the lock domain", async () => {
@@ -250,8 +251,8 @@ describe("MultiRigLauncher — route-side lock discipline per local entry (guard
     releaseFirst();
     const result = await run;
     expect(result.ok).toBe(false);
-    expect(result.entries[1]!.status).toBe("failed");
-    expect(result.entries[1]!.error).toMatch(/Already in progress for this source/);
+    expect(must(result.entries[1]).status).toBe("failed");
+    expect(must(result.entries[1]).error).toMatch(/Already in progress for this source/);
     expect(held.size).toBe(0); // no lock leak either way
   });
 
@@ -273,18 +274,18 @@ describe("MultiRigLauncher — pre-launch placement validation (FR-1/FR-4)", () 
     );
     expect(result.ok).toBe(false);
     expect(trace.calls).toEqual([]); // nothing launched — validation precedes the walk
-    expect(result.entries[1]!.status).toBe("failed");
-    expect(result.entries[1]!.error).toContain("unknown host id 'nope'");
-    expect(result.entries[0]!.status).toBe("skipped");
-    expect(result.entries[2]!.status).toBe("skipped");
+    expect(must(result.entries[1]).status).toBe("failed");
+    expect(must(result.entries[1]).error).toContain("unknown host id 'nope'");
+    expect(must(result.entries[0]).status).toBe("skipped");
+    expect(must(result.entries[2]).status).toBe("skipped");
   });
 
   it("ssh-transport placement fails with the cannot-carry-remote-up fix message, before any launch", async () => {
     const trace: Trace = { calls: [], locks: [] };
     const launcher = new MultiRigLauncher(deps({}, trace));
     const result = await launcher.launch(manifest([{ source: "a", host: "ssh-only" }]));
-    expect(result.entries[0]!.status).toBe("failed");
-    expect(result.entries[0]!.error).toContain("cannot carry remote rig-up");
+    expect(must(result.entries[0]).status).toBe("failed");
+    expect(must(result.entries[0]).error).toContain("cannot carry remote rig-up");
     expect(trace.calls).toEqual([]);
   });
 
@@ -294,9 +295,9 @@ describe("MultiRigLauncher — pre-launch placement validation (FR-1/FR-4)", () 
       deps({ loadRegistry: () => ({ ok: false, error: "host registry not found at /x/hosts.yaml. Create it..." }) }, trace),
     );
     const result = await launcher.launch(manifest([{ source: "a", host: "vps-b" }, { source: "b" }]));
-    expect(result.entries[0]!.status).toBe("failed");
-    expect(result.entries[0]!.error).toContain("host registry not found");
-    expect(result.entries[1]!.status).toBe("skipped");
+    expect(must(result.entries[0]).status).toBe("failed");
+    expect(must(result.entries[0]).error).toContain("host registry not found");
+    expect(must(result.entries[1]).status).toBe("skipped");
     expect(trace.calls).toEqual([]);
   });
 

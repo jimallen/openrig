@@ -25,6 +25,7 @@ import { sqliteQueuePorts, composeQueueRepository, type ComposedQueueRepository 
 import { EventBus } from "../src/domain/event-bus.js";
 import { openSettingsStore } from "../src/adapters/node-settings-file.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { must } from "./helpers/must.js";
 
 
 interface PickupShape {
@@ -72,7 +73,7 @@ describe("S04 pickup receipts — derived, visible, threshold-honest", () => {
 
   it("UNCLAIMED: a never-claimed row reads pickup.state=unclaimed on the getById projection", async () => {
     const row = await mkRow();
-    const item = repo.getById(row.qitemId)!;
+    const item = must(repo.getById(row.qitemId));
     expect(pickupOf(item)?.state).toBe("unclaimed");
   });
 
@@ -81,7 +82,7 @@ describe("S04 pickup receipts — derived, visible, threshold-honest", () => {
     repo.claim({ qitemId: row.qitemId, destinationSession: "worker@r" });
     repo.update({ qitemId: row.qitemId, actorSession: "worker@r", transitionNote: "starting on the seam" });
     ageClaim(row.qitemId, 60); // well past any sane threshold — motion already proved pickup
-    const item = repo.getById(row.qitemId)!;
+    const item = must(repo.getById(row.qitemId));
     expect(pickupOf(item)?.state).toBe("working");
   });
 
@@ -90,14 +91,14 @@ describe("S04 pickup receipts — derived, visible, threshold-honest", () => {
     repo.claim({ qitemId: row.qitemId, destinationSession: "worker@r" });
     ageClaim(row.qitemId, 60);
     db.prepare("UPDATE queue_items SET last_heartbeat = ? WHERE qitem_id = ?").run(new Date().toISOString(), row.qitemId);
-    const item = repo.getById(row.qitemId)!;
+    const item = must(repo.getById(row.qitemId));
     expect(pickupOf(item)?.state).toBe("working");
   });
 
   it("NEGATIVE CONTROL (threshold honesty): a fresh claim with no motion yet reads WORKING inside the threshold — never prematurely stalled", async () => {
     const row = await mkRow();
     repo.claim({ qitemId: row.qitemId, destinationSession: "worker@r" });
-    const item = repo.getById(row.qitemId)!;
+    const item = must(repo.getById(row.qitemId));
     expect(pickupOf(item)?.state).toBe("working");
   });
 
@@ -118,7 +119,7 @@ describe("S04 pickup receipts — derived, visible, threshold-honest", () => {
     const row = await mkRow();
     repo.claim({ qitemId: row.qitemId, destinationSession: "worker@r" });
     ageClaim(row.qitemId, 60); // default threshold is far below 60min
-    const item = repo.getById(row.qitemId)!;
+    const item = must(repo.getById(row.qitemId));
     const p = pickupOf(item);
     expect(p?.state).toBe("stalled-after-claim");
     expect(p?.evidence).toMatch(/no meaningful queue change/i); // "claimed N min ago…"
@@ -131,7 +132,7 @@ describe("S04 pickup receipts — derived, visible, threshold-honest", () => {
     repo.claim({ qitemId: row.qitemId, destinationSession: "worker@r" });
     repo.update({ qitemId: row.qitemId, actorSession: "worker@r", state: "blocked", blockedOn: blocker.qitemId, transitionNote: "parked on blocker" });
     ageClaim(row.qitemId, 60);
-    const item = repo.getById(row.qitemId)!;
+    const item = must(repo.getById(row.qitemId));
     expect(pickupOf(item)?.state).toBe("parked");
   });
 
@@ -144,7 +145,7 @@ describe("S04 pickup receipts — derived, visible, threshold-honest", () => {
     ageClaim(row.qitemId, 60);
     db.prepare("UPDATE queue_transitions SET ts = ? WHERE qitem_id = ? AND state = 'done'")
       .run(new Date(Date.now() - 60 * 60_000).toISOString(), row.qitemId);
-    const item = repo.getById(row.qitemId)!;
+    const item = must(repo.getById(row.qitemId));
     expect(item.state).toBe("done");
     expect(pickupOf(item)?.state).toBe("terminal");
   });
@@ -165,23 +166,23 @@ describe("S04 pickup receipts — derived, visible, threshold-honest", () => {
     // A terminal row never feeds the S02 sweep as a stalled-claim finding.
     const done = await mkRow();
     repo.update({ qitemId: done.qitemId, actorSession: "daemon@kernel", state: "done", closureReason: "no-follow-on", transitionNote: "closed" });
-    expect(mod.stalledPickupFinding(repo.getById(done.qitemId)!)).toBeNull();
+    expect(mod.stalledPickupFinding(must(repo.getById(done.qitemId)))).toBeNull();
   });
 
   it("THRESHOLD from CONFIG, observed by EFFECT: raising the threshold flips a stalled row back to working", async () => {
     const row = await mkRow();
     repo.claim({ qitemId: row.qitemId, destinationSession: "worker@r" });
     ageClaim(row.qitemId, 60);
-    expect(pickupOf(repo.getById(row.qitemId)!)?.state).toBe("stalled-after-claim");
+    expect(pickupOf(must(repo.getById(row.qitemId)))?.state).toBe("stalled-after-claim");
     process.env["OPENRIG_QUEUE_PICKUP_STALL_THRESHOLD_MINUTES"] = "120"; // fresh-read config surface: no restart needed
-    expect(pickupOf(repo.getById(row.qitemId)!)?.state).toBe("working");
+    expect(pickupOf(must(repo.getById(row.qitemId)))?.state).toBe("working");
   });
 
   it("LIST projection carries pickup too (the row face answers park-vs-strand in one read)", async () => {
     const row = await mkRow();
     repo.claim({ qitemId: row.qitemId, destinationSession: "worker@r" });
     ageClaim(row.qitemId, 60);
-    const listed = repo.list({ destinationSession: "worker@r" }).find((i) => i.qitemId === row.qitemId)!;
+    const listed = must(repo.list({ destinationSession: "worker@r" }).find((i) => i.qitemId === row.qitemId));
     expect(pickupOf(listed)?.state).toBe("stalled-after-claim");
   });
 
@@ -217,7 +218,7 @@ describe("S04 pickup receipts — derived, visible, threshold-honest", () => {
     const row = await mkRow();
     repo.claim({ qitemId: row.qitemId, destinationSession: "worker@r" });
     ageClaim(row.qitemId, 60);
-    const finding = mod.stalledPickupFinding(repo.getById(row.qitemId)!);
+    const finding = mod.stalledPickupFinding(must(repo.getById(row.qitemId)));
     expect(finding?.kind).toBe("stalled-after-claim");
     expect(finding?.target).toBe("worker@r"); // the claimant first; S02 owns the escalation chain
     expect(finding?.qitemId).toBe(row.qitemId);
@@ -225,7 +226,7 @@ describe("S04 pickup receipts — derived, visible, threshold-honest", () => {
     // and a WORKING row produces no finding:
     const fresh = await mkRow();
     repo.claim({ qitemId: fresh.qitemId, destinationSession: "worker@r" });
-    expect(mod.stalledPickupFinding(repo.getById(fresh.qitemId)!)).toBeNull();
+    expect(mod.stalledPickupFinding(must(repo.getById(fresh.qitemId)))).toBeNull();
   });
 
   it("VIEW LENS 'pickup': claimed rows with derived state + named stalled evidence, queryable", async () => {
@@ -236,8 +237,8 @@ describe("S04 pickup receipts — derived, visible, threshold-honest", () => {
     const result = projector.show("pickup");
     const mine = result.rows.find((r) => r["qitem_id"] === row.qitemId);
     expect(mine, "the pickup lens must list the claimed row").toBeDefined();
-    expect(String(mine!["pickup_state"])).toBe("stalled-after-claim");
-    expect(String(mine!["pickup_evidence"])).toMatch(/no meaningful queue change/i);
+    expect(String(must(mine)["pickup_state"])).toBe("stalled-after-claim");
+    expect(String(must(mine)["pickup_evidence"])).toMatch(/no meaningful queue change/i);
   });
 
   // workspaces-b5qy: the pickup lens reads the transition history through the QueueTransitions port. A store without the log serves the rows (an
@@ -266,7 +267,7 @@ describe("S04 pickup receipts — derived, visible, threshold-honest", () => {
     ageClaim(row.qitemId, 60);
     sqliteQueuePorts(db).transitions.append({ qitemId: row.qitemId, state: "in-progress", actorSession: "worker@r", transitionNote: "progress after the claim" });
     const projector = composeViewProjector(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, { settings: openSettingsStore() });
-    const mine = projector.show("pickup").rows.find((r) => r["qitem_id"] === row.qitemId)!;
+    const mine = must(projector.show("pickup").rows.find((r) => r["qitem_id"] === row.qitemId));
     expect(mine["post_claim_motion"]).toBe(1);
   });
 

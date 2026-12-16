@@ -19,6 +19,7 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { must } from "./helpers/must.js";
 
 const RUNTIMES = [
   { runtime: "claude-code", resumeType: "claude_id", parent: "0f6cf1cc-9c4e-4f7e-9d38-1c1f80f9e001", own: "0f6cf1cc-9c4e-4f7e-9d38-1c1f80f9e002" },
@@ -64,8 +65,8 @@ describe("workspaces-sl1: the resume-id write is decided once, for every runtime
         const f = handedOver(runtime, resumeType, parent, true);
         try {
           expect(await f.post(runtime, parent, SUCCESSOR_GEN)).toEqual({ status: 200, tokenPersisted: false });
-          expect(f.rows().find((r) => r.id === f.successorId)!.resume_token).toBeNull();
-          expect(f.rows().find((r) => r.id === f.retireeId)!.resume_token, "the parent's own row keeps its id").toBe(parent);
+          expect(must(f.rows().find((r) => r.id === f.successorId)).resume_token).toBeNull();
+          expect(must(f.rows().find((r) => r.id === f.retireeId)).resume_token, "the parent's own row keeps its id").toBe(parent);
         } finally { f.db.close(); }
       });
 
@@ -73,7 +74,7 @@ describe("workspaces-sl1: the resume-id write is decided once, for every runtime
         const f = handedOver(runtime, resumeType, parent, true);
         try {
           expect((await f.post(runtime, parent)).tokenPersisted).toBe(false);
-          expect(f.rows().find((r) => r.id === f.successorId)!.resume_token).toBeNull();
+          expect(must(f.rows().find((r) => r.id === f.successorId)).resume_token).toBeNull();
         } finally { f.db.close(); }
       });
 
@@ -81,7 +82,7 @@ describe("workspaces-sl1: the resume-id write is decided once, for every runtime
         const f = handedOver(runtime, resumeType, parent, true);
         try {
           expect(await f.post(runtime, own, SUCCESSOR_GEN)).toEqual({ status: 200, tokenPersisted: true });
-          expect(f.rows().find((r) => r.id === f.successorId)!.resume_token).toBe(own);
+          expect(must(f.rows().find((r) => r.id === f.successorId)).resume_token).toBe(own);
         } finally { f.db.close(); }
       });
 
@@ -98,7 +99,7 @@ describe("workspaces-sl1: the resume-id write is decided once, for every runtime
         const f = handedOver(runtime, resumeType, parent, false);
         try {
           expect((await f.post(runtime, own, SUCCESSOR_GEN)).tokenPersisted).toBe(true);
-          expect(f.rows().find((r) => r.id === f.successorId)!.resume_token).toBe(own);
+          expect(must(f.rows().find((r) => r.id === f.successorId)).resume_token).toBe(own);
         } finally { f.db.close(); }
       });
 
@@ -106,7 +107,7 @@ describe("workspaces-sl1: the resume-id write is decided once, for every runtime
         const f = handedOver(runtime, resumeType, parent, false);
         try {
           expect((await f.post(runtime, own)).tokenPersisted).toBe(true);
-          expect(f.rows().find((r) => r.id === f.successorId)!.resume_token).toBe(own);
+          expect(must(f.rows().find((r) => r.id === f.successorId)).resume_token).toBe(own);
         } finally { f.db.close(); }
       });
 
@@ -177,8 +178,8 @@ describe("workspaces-sl1: the resume-id write is decided once, for every runtime
         try {
           f.db.exec("ALTER TABLE nodes DROP COLUMN continuity_outcome");
           expect(await f.post(runtime, parent, SUCCESSOR_GEN)).toEqual({ status: 200, tokenPersisted: false });
-          expect(f.rows().find((r) => r.id === f.successorId)!.resume_token).toBeNull();
-          expect(f.rows().find((r) => r.id === f.retireeId)!.resume_token).toBe(parent);
+          expect(must(f.rows().find((r) => r.id === f.successorId)).resume_token).toBeNull();
+          expect(must(f.rows().find((r) => r.id === f.retireeId)).resume_token).toBe(parent);
         } finally { f.db.close(); }
       });
 
@@ -187,7 +188,7 @@ describe("workspaces-sl1: the resume-id write is decided once, for every runtime
         try {
           f.db.exec("ALTER TABLE nodes DROP COLUMN continuity_outcome");
           expect(await f.post(runtime, own, SUCCESSOR_GEN)).toEqual({ status: 200, tokenPersisted: true });
-          expect(f.rows().find((r) => r.id === f.successorId)!.resume_token).toBe(own);
+          expect(must(f.rows().find((r) => r.id === f.successorId)).resume_token).toBe(own);
         } finally { f.db.close(); }
       });
 
@@ -200,7 +201,7 @@ describe("workspaces-sl1: the resume-id write is decided once, for every runtime
           await f.post(runtime, own, SUCCESSOR_GEN);
           expect(spy.mock.results).toEqual([{ type: "return", value: false }]);
           spy.mockRestore();
-          expect(f.rows().find((r) => r.id === f.successorId)!.resume_token).toBe(own);
+          expect(must(f.rows().find((r) => r.id === f.successorId)).resume_token).toBe(own);
         } finally { f.db.close(); }
       });
 
@@ -209,7 +210,7 @@ describe("workspaces-sl1: the resume-id write is decided once, for every runtime
         const spy = vi.spyOn(SqliteSessionRecords.prototype, "isForkClaimingHeldToken").mockImplementation(() => { throw new Error("fork-state read failed"); });
         try {
           expect(await f.post(runtime, parent, SUCCESSOR_GEN)).toEqual({ status: 200, tokenPersisted: false });
-          expect(f.rows().find((r) => r.id === f.successorId)!.resume_token).toBeNull();
+          expect(must(f.rows().find((r) => r.id === f.successorId)).resume_token).toBeNull();
         } finally { spy.mockRestore(); f.db.close(); }
       });
 
@@ -219,7 +220,7 @@ describe("workspaces-sl1: the resume-id write is decided once, for every runtime
         const held = vi.spyOn(SqliteSessionRecords.prototype, "isTokenHeldByAnotherRow").mockImplementation(() => { throw new Error("sessions read failed"); });
         try {
           expect(await f.post(runtime, own, SUCCESSOR_GEN)).toEqual({ status: 200, tokenPersisted: false });
-          expect(f.rows().find((r) => r.id === f.successorId)!.resume_token).toBeNull();
+          expect(must(f.rows().find((r) => r.id === f.successorId)).resume_token).toBeNull();
         } finally { fork.mockRestore(); held.mockRestore(); f.db.close(); }
       });
 
@@ -251,15 +252,15 @@ describe("a hook naming the launch in flight (the route's LaunchStanding view)",
     const f = handedOver("codex", "codex_id", "parent-id", false);
     try {
       const nodeId = (f.db.prepare("SELECT node_id AS n FROM sessions WHERE id = ?").get(f.successorId) as { n: string }).n as NodeId;
-      const gen = f.launches.reserve(nodeId)!;
+      const gen = must(f.launches.reserve(nodeId));
       expect(gen).toBeTruthy();
       expect(await f.post("codex", "held-id", gen)).toEqual({ status: 200, tokenPersisted: false });
-      expect(f.rows().find((r) => r.id === f.successorId)!.resume_token, "written nowhere yet").toBeNull();
+      expect(must(f.rows().find((r) => r.id === f.successorId)).resume_token, "written nowhere yet").toBeNull();
       // The registration that consumes the launch mints the tenure for that generation and then applies the held identity onto its row.
       const registered = f.reg.registerSession(nodeId, mintSessionName(SEAT), "handover", gen);
       forceSessionStatus(f.reg, registered.id, "running");
       expect(f.launches.applyHeld(nodeId, registered.id, gen)).toBe(true);
-      expect(f.rows().find((r) => r.id === registered.id)!.resume_token, "the held identity lands at registration").toBe("held-id");
+      expect(must(f.rows().find((r) => r.id === registered.id)).resume_token, "the held identity lands at registration").toBe("held-id");
     } finally { f.db.close(); }
   });
 });

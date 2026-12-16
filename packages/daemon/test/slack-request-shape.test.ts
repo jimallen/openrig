@@ -18,6 +18,7 @@ import {
   completeUploadExternal,
   type SlackTransport,
 } from "../src/domain/gateway/slack/slack-api.js";
+import { must } from "./helpers/must.js";
 
 interface Captured { url: string; method: string; headers: Record<string, string>; body: string | undefined }
 
@@ -33,7 +34,7 @@ function shapeEnforcingSlack(): { transport: SlackTransport; calls: Captured[] }
       const headers = Object.fromEntries(Object.entries((init?.headers ?? {}) as Record<string, string>).map(([k, v]) => [k.toLowerCase(), v]));
       const body = init?.body === undefined ? undefined : typeof init.body === "string" ? init.body : "";
       calls.push({ url, method, headers, body });
-      const apiMethod = url.replace("https://slack.com/api/", "").split("?")[0]!;
+      const apiMethod = must(url.replace("https://slack.com/api/", "").split("?")[0]);
       const isRead = READ_METHODS.includes(apiMethod);
       const jsonHeaders = { "content-type": "application/json" };
       if (isRead && (method !== "GET" || body !== undefined)) {
@@ -59,7 +60,7 @@ describe("request shape — READ methods use GET + URL query (the supported live
     const r = await verifyChannelMembership("xox" + "b-EXAMPLE-fake", "C-MEMBER", transport);
     expect(r.ok, "the supported shape must not false-fail").toBe(true);
     expect(r.isMember).toBe(true);
-    const c = calls[0]!;
+    const c = must(calls[0]);
     expect(c.method).toBe("GET");
     expect(c.url).toContain("https://slack.com/api/conversations.info?");
     expect(new URL(c.url).searchParams.get("channel")).toBe("C-MEMBER");
@@ -86,8 +87,8 @@ describe("request shape — READ methods use GET + URL query (the supported live
       expect(c.method).toBe("GET");
       expect(c.body).toBeUndefined();
     }
-    expect(calls[1]!.url).toContain("conversations.replies?");
-    expect(new URL(calls[1]!.url).searchParams.get("ts")).toBe("1724.1");
+    expect(must(calls[1]).url).toContain("conversations.replies?");
+    expect(new URL(must(calls[1]).url).searchParams.get("ts")).toBe("1724.1");
   });
 });
 
@@ -97,16 +98,16 @@ describe("request shape — the JSON-POST family is UNDISTURBED", () => {
     const g = await getGrantedScopes("xox" + "b-EXAMPLE-fake", transport);
     expect(g.ok).toBe(true);
     expect(g.granted).toContain("chat:write");
-    expect(calls[0]!.method).toBe("POST");
-    expect(calls[0]!.headers["content-type"]).toContain("application/json");
+    expect(must(calls[0]).method).toBe("POST");
+    expect(must(calls[0]).headers["content-type"]).toContain("application/json");
   });
 
   it("chat.postMessage stays a JSON POST with the body intact", async () => {
     const { transport, calls } = shapeEnforcingSlack();
     const r = await postChatMessage("xox" + "b-EXAMPLE-fake", { channel: "C-MEMBER", text: "t" }, transport);
     expect(r.ok).toBe(true);
-    expect(calls[0]!.method).toBe("POST");
-    expect((JSON.parse(calls[0]!.body ?? "{}") as { channel?: string }).channel).toBe("C-MEMBER");
+    expect(must(calls[0]).method).toBe("POST");
+    expect((JSON.parse(must(calls[0]).body ?? "{}") as { channel?: string }).channel).toBe("C-MEMBER");
   });
 });
 
@@ -129,18 +130,18 @@ describe("external-upload methods are form-encoded POSTs (files.getUploadURLExte
   it("getUploadURLExternal: POST, url-encoded filename and length, bearer token", async () => {
     const { transport, calls } = capture();
     expect(await getUploadURLExternal("xoxb-T", "clip.mp4", 4096, transport)).toEqual({ ok: true, uploadUrl: "https://files.slack.invalid/u", fileId: "F1" });
-    expect(calls[0]!.method).toBe("POST");
-    expect(calls[0]!.url).toBe("https://slack.com/api/files.getUploadURLExternal");
-    expect(calls[0]!.headers["content-type"]).toBe("application/x-www-form-urlencoded; charset=utf-8");
-    expect(calls[0]!.headers["authorization"]).toBe("Bearer xoxb-T");
-    expect(calls[0]!.body).toBe("filename=clip.mp4&length=4096");
+    expect(must(calls[0]).method).toBe("POST");
+    expect(must(calls[0]).url).toBe("https://slack.com/api/files.getUploadURLExternal");
+    expect(must(calls[0]).headers["content-type"]).toBe("application/x-www-form-urlencoded; charset=utf-8");
+    expect(must(calls[0]).headers["authorization"]).toBe("Bearer xoxb-T");
+    expect(must(calls[0]).body).toBe("filename=clip.mp4&length=4096");
   });
 
   it("completeUploadExternal: url-encoded, files as a JSON string, channel and thread", async () => {
     const { transport, calls } = capture();
     const files = [{ id: "F1", title: "proof" }];
     expect((await completeUploadExternal("xoxb-T", { files, channelId: "C1", threadTs: "1.2", initialComment: "see" }, transport)).ok).toBe(true);
-    expect(calls[0]!.headers["content-type"]).toBe("application/x-www-form-urlencoded; charset=utf-8");
-    expect(Object.fromEntries(new URLSearchParams(calls[0]!.body))).toEqual({ files: JSON.stringify(files), channel_id: "C1", thread_ts: "1.2", initial_comment: "see" });
+    expect(must(calls[0]).headers["content-type"]).toBe("application/x-www-form-urlencoded; charset=utf-8");
+    expect(Object.fromEntries(new URLSearchParams(must(calls[0]).body))).toEqual({ files: JSON.stringify(files), channel_id: "C1", thread_ts: "1.2", initial_comment: "see" });
   });
 });

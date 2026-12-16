@@ -48,6 +48,7 @@ import { sessionName } from "../src/domain/session-name.js";
 import { timeTextOf } from "../src/domain/time-values.js";
 import { mockTmuxAdapter } from "./helpers/test-app.js";
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
+import { must } from "./helpers/must.js";
 
 const PACKAGE_DIR = fileURLToPath(new URL("..", import.meta.url));
 const BRIDGE_PATH = nodePath.join(PACKAGE_DIR, "assets", "plugins", "openrig-core", "pi", "openrig-tui-bridge.mjs");
@@ -157,8 +158,8 @@ describe("HarnessTax U7b — Opt-in Full Interactive Pi TUI wrapper (security, s
       mod.default(fakePi);
 
       const ctx = { sessionManager: { getSessionFile: () => sessionFile, getSessionId: () => "sess-1" } };
-      await handlers.get("session_start")!({}, ctx);
-      const started = parsePiRunnerState(fs.readFileSync(sidecarPath, "utf8"))!;
+      await must(handlers.get("session_start"))({}, ctx);
+      const started = must(parsePiRunnerState(fs.readFileSync(sidecarPath, "utf8")));
       expect(started.ready).toBe(true);
       expect(started.busy).toBe(false);
       expect(started.launchId).toBe("tui-launch-42");
@@ -170,38 +171,38 @@ describe("HarnessTax U7b — Opt-in Full Interactive Pi TUI wrapper (security, s
       // Seat gate: marked `rig send` input is admitted (markers stripped, intent fsync'd)
       const marker = { id: "msg-42", nonce: "0123456789abcdef" };
       const markedText = `Please review PR 7\n[openrig-msg ${marker.id}:${marker.nonce}]`;
-      const firstInput = handlers.get("input")!({ text: markedText }, ctx);
+      const firstInput = must(handlers.get("input"))({ text: markedText }, ctx);
       expect(firstInput).toEqual({ action: "transform", text: "Please review PR 7" });
       expect(gateLogInFlight(fs.readFileSync(gateLog, "utf8"), marker)).toBe(true);
 
       // Seat gate: duplicate resend while in-flight is dropped!
-      const dupInFlight = handlers.get("input")!({ text: markedText }, ctx);
+      const dupInFlight = must(handlers.get("input"))({ text: markedText }, ctx);
       expect(dupInFlight).toEqual({ action: "handled" });
 
       // Seat gate: user message_start settles `seen` in seat-gate.log
-      handlers.get("message_start")!({ message: { role: "user", content: "Please review PR 7" } }, ctx);
+      must(handlers.get("message_start"))({ message: { role: "user", content: "Please review PR 7" } }, ctx);
       expect(gateLogInFlight(fs.readFileSync(gateLog, "utf8"), marker)).toBe(false);
       expect(gateLogRecord(fs.readFileSync(gateLog, "utf8"), marker)).not.toBeNull();
 
       // Seat gate: duplicate resend after `seen` is also dropped!
-      const dupAfterSeen = handlers.get("input")!({ text: markedText }, ctx);
+      const dupAfterSeen = must(handlers.get("input"))({ text: markedText }, ctx);
       expect(dupAfterSeen).toEqual({ action: "handled" });
 
-      await handlers.get("agent_start")!({}, ctx);
+      await must(handlers.get("agent_start"))({}, ctx);
       expect(parsePiRunnerState(fs.readFileSync(sidecarPath, "utf8"))?.busy).toBe(true);
 
-      await handlers.get("message_end")!({ message: { role: "assistant", stopReason: "error", errorMessage: "400 Bad Request: policy violation" } }, ctx);
-      await handlers.get("agent_end")!({}, ctx);
-      const afterErr = parsePiRunnerState(fs.readFileSync(sidecarPath, "utf8"))!;
+      await must(handlers.get("message_end"))({ message: { role: "assistant", stopReason: "error", errorMessage: "400 Bad Request: policy violation" } }, ctx);
+      await must(handlers.get("agent_end"))({}, ctx);
+      const afterErr = must(parsePiRunnerState(fs.readFileSync(sidecarPath, "utf8")));
       expect(afterErr.busy).toBe(false);
       expect(afterErr.seatGate).toBe(SEAT_GATE_VERSION);
       expect(afterErr.modelErrorLoop?.reason).toBe("provider-rejected");
 
-      await handlers.get("message_end")!({ message: { role: "assistant", stopReason: "stop", content: [{ type: "text", text: "ok" }] } }, ctx);
+      await must(handlers.get("message_end"))({ message: { role: "assistant", stopReason: "stop", content: [{ type: "text", text: "ok" }] } }, ctx);
       expect(parsePiRunnerState(fs.readFileSync(sidecarPath, "utf8"))?.modelErrorLoop).toBeUndefined();
 
-      await handlers.get("session_shutdown")!({}, ctx);
-      const afterShutdown = parsePiRunnerState(fs.readFileSync(sidecarPath, "utf8"))!;
+      await must(handlers.get("session_shutdown"))({}, ctx);
+      const afterShutdown = must(parsePiRunnerState(fs.readFileSync(sidecarPath, "utf8")));
       expect(afterShutdown.ready).toBe(false);
       expect(afterShutdown.seatGate).toBe(SEAT_GATE_VERSION);
       expect(afterShutdown.exited?.code).toBe(0);
@@ -632,7 +633,7 @@ describe("HarnessTax U7b — Opt-in Full Interactive Pi TUI wrapper (security, s
     const tmux = mockTmuxAdapter();
     tmux.sendShellCommand = vi.fn((_sess: string, cmd: string) => {
       commands.push(cmd);
-      const pending = parsePiRunnerState(fs.readFileSync(paths.runnerStatePath, "utf8"))!;
+      const pending = must(parsePiRunnerState(fs.readFileSync(paths.runnerStatePath, "utf8")));
       fs.writeFileSync(paths.runnerStatePath, JSON.stringify({
         ready: true,
         busy: false,
@@ -688,7 +689,7 @@ describe("HarnessTax U7b — Opt-in Full Interactive Pi TUI wrapper (security, s
       const tmux = mockTmuxAdapter();
       tmux.sendShellCommand = vi.fn((_sess: string, cmd: string) => {
         commands.push(cmd);
-        const pending = parsePiRunnerState(fs.readFileSync(paths.runnerStatePath, "utf8"))!;
+        const pending = must(parsePiRunnerState(fs.readFileSync(paths.runnerStatePath, "utf8")));
         expect(pending.seatGate).toBe(SEAT_GATE_VERSION);
         fs.writeFileSync(paths.runnerStatePath, JSON.stringify({
           ready: true,

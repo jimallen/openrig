@@ -61,6 +61,7 @@ import { workflowStores } from "./helpers/workflow-stores.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { SqliteWorkflowInstances } from "../src/adapters/sqlite-workflow-instances.js";
 import { testHostRegistryPath } from "./helpers/host-environment.js";
+import { must } from "./helpers/must.js";
 
 const SPEC = `workflow:
   id: fr3-arming
@@ -157,12 +158,12 @@ describe("FR-3: keepalive auto-arm in-txn + disarm", () => {
     });
     const job = findArmedKeepaliveJob(watchdogRepo, inst.instance.instanceId);
     expect(job).not.toBeNull();
-    expect(job!.policy).toBe("workflow-keepalive");
-    expect(job!.state).toBe("active");
-    expect(job!.targetSession).toBe("worker@rig");
-    expect(job!.intervalSeconds).toBe(WORKFLOW_KEEPALIVE_AUTO_INTERVAL_SECONDS);
-    expect(job!.specYaml).toContain(`workflow_instance_id: ${inst.instance.instanceId}`);
-    expect(job!.specYaml).toContain("deadline_gated: true");
+    expect(must(job).policy).toBe("workflow-keepalive");
+    expect(must(job).state).toBe("active");
+    expect(must(job).targetSession).toBe("worker@rig");
+    expect(must(job).intervalSeconds).toBe(WORKFLOW_KEEPALIVE_AUTO_INTERVAL_SECONDS);
+    expect(must(job).specYaml).toContain(`workflow_instance_id: ${inst.instance.instanceId}`);
+    expect(must(job).specYaml).toContain("deadline_gated: true");
     expect(watchdogRepo.listActive()).toHaveLength(1);
   });
 
@@ -187,7 +188,7 @@ describe("FR-3: keepalive auto-arm in-txn + disarm", () => {
 
     await runtime.project({
       instanceId: inst.instance.instanceId,
-      currentPacketId: projected.nextQitemId!,
+      currentPacketId: must(projected.nextQitemId),
       exit: "done",
       actorSession: "next@rig",
     });
@@ -196,8 +197,8 @@ describe("FR-3: keepalive auto-arm in-txn + disarm", () => {
       .listAll()
       .filter((j) => j.specYaml.includes(inst.instance.instanceId));
     expect(all).toHaveLength(1);
-    expect(all[0]!.state).toBe("terminal");
-    expect(all[0]!.terminalReason).toBe("workflow_completed");
+    expect(must(all[0]).state).toBe("terminal");
+    expect(must(all[0]).terminalReason).toBe("workflow_completed");
   });
 
   it("failed exit disarms with workflow_failed; a handoff onto a pre-WF-1 instance (no job) heals by arming", async () => {
@@ -207,7 +208,7 @@ describe("FR-3: keepalive auto-arm in-txn + disarm", () => {
       createdBySession: "ops@rig",
     });
     // Simulate a pre-WF-1 instance: kill the auto-armed job out-of-band.
-    const armed = findArmedKeepaliveJob(watchdogRepo, inst.instance.instanceId)!;
+    const armed = must(findArmedKeepaliveJob(watchdogRepo, inst.instance.instanceId));
     watchdogRepo.markTerminal(armed.jobId, "simulated_pre_wf1_state");
     expect(findArmedKeepaliveJob(watchdogRepo, inst.instance.instanceId)).toBeNull();
 
@@ -220,18 +221,18 @@ describe("FR-3: keepalive auto-arm in-txn + disarm", () => {
     // Healed: a fresh active job exists again.
     const healed = findArmedKeepaliveJob(watchdogRepo, inst.instance.instanceId);
     expect(healed).not.toBeNull();
-    expect(healed!.targetSession).toBe("next@rig");
+    expect(must(healed).targetSession).toBe("next@rig");
 
     await runtime.project({
       instanceId: inst.instance.instanceId,
-      currentPacketId: projected.nextQitemId!,
+      currentPacketId: must(projected.nextQitemId),
       exit: "failed",
       actorSession: "next@rig",
     });
     expect(findArmedKeepaliveJob(watchdogRepo, inst.instance.instanceId)).toBeNull();
-    const terminalJob = watchdogRepo
+    const terminalJob = must(watchdogRepo
       .listAll()
-      .find((j) => j.jobId === healed!.jobId)!;
+      .find((j) => j.jobId === must(healed).jobId));
     expect(terminalJob.terminalReason).toBe("workflow_failed");
   });
 
@@ -258,7 +259,7 @@ describe("FR-3: keepalive auto-arm in-txn + disarm", () => {
       createdBySession: "ops@rig",
     });
     // Make this look like a pre-WF-1 instance so the handoff would arm.
-    const armed = findArmedKeepaliveJob(watchdogRepo, inst.instance.instanceId)!;
+    const armed = must(findArmedKeepaliveJob(watchdogRepo, inst.instance.instanceId));
     watchdogRepo.markTerminal(armed.jobId, "simulated_pre_wf1_state");
 
     vi.spyOn(runtime.trailLog, "record").mockImplementation(() => {

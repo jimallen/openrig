@@ -38,6 +38,7 @@ import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repositor
 import { stubOf } from "./helpers/tmux-stub.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 const SEAT = "dev@rig";
 
 interface Row { delivery_path?: string | null; delivered_at: string | null; ack_evidence: string | null; outbox_id: string; delivery_state: string; message_state: string | null; attempts: number; body: string; class: string | null; lane: number | null; message_id: string | null }
@@ -84,15 +85,15 @@ describe("a seat message's row", () => {
       await transport().send(SEAT, "hello", { actorSession: "a@rig", deliveryId: "m1" });
       expect(atWrite).toHaveLength(1);
       expect(atWrite[0]).toHaveLength(1);
-      expect(atWrite[0]![0]).toMatchObject({ outbox_id: "m1", delivery_state: "sending", message_state: "attempting", attempts: 1, body: "hello", class: "content", lane: 2, message_id: "m1" });
+      expect(must(atWrite[0])[0]).toMatchObject({ outbox_id: "m1", delivery_state: "sending", message_state: "attempting", attempts: 1, body: "hello", class: "content", lane: 2, message_id: "m1" });
       const node = db.prepare("SELECT id FROM nodes WHERE logical_id = 'dev'").get() as { id: string };
-      expect(atWrite[0]![0]).toMatchObject({ target_node_id: node.id, target_node_recorded: 1 });
+      expect(must(atWrite[0])[0]).toMatchObject({ target_node_id: node.id, target_node_recorded: 1 });
     });
 
     it("a send with no id gets a minted one, and its attribution is the row's", async () => {
       await transport().send(SEAT, "hello");
-      expect(atWrite[0]![0]!.outbox_id).toMatch(/^seat-msg-[0-9a-f-]{36}$/);
-      expect(outbox.getById(atWrite[0]![0]!.outbox_id)?.senderSession).toMatch(/^shell:/);
+      expect(must(must(atWrite[0])[0]).outbox_id).toMatch(/^seat-msg-[0-9a-f-]{36}$/);
+      expect(outbox.getById(must(must(atWrite[0])[0]).outbox_id)?.senderSession).toMatch(/^shell:/);
     });
 
     it("an independently supplied foreign ledger factory cannot divert the row before typing", async () => {
@@ -198,7 +199,7 @@ describe("a seat message's row", () => {
       const t = transport();
       await t.send(SEAT, "hello", { deliveryId: "settled" });
       db.prepare("UPDATE outbox_entries SET delivered_at='2000-01-01T00:00:00.000Z' WHERE outbox_id='settled'").run();
-      const before = rows()[0]!;
+      const before = must(rows()[0]);
       sendTextResult = { ok: false, code: "send_failed", message: "no" };
       await t.send(SEAT, "hello", { deliveryId: "settled" });
       expect(rows()[0]).toMatchObject({ delivery_state: before.delivery_state, delivered_at: before.delivered_at,
@@ -213,7 +214,7 @@ describe("a seat message's row", () => {
       await t.send(SEAT, "hello", { deliveryId: "m1" });
       expect(rows()).toHaveLength(1);
       expect(rows()[0]).toMatchObject({ delivery_state: "delivered", attempts: 2, message_state: null });
-      expect(atWrite[1]![0]).toMatchObject({ delivery_state: "sending", message_state: "attempting", attempts: 2 });
+      expect(must(atWrite[1])[0]).toMatchObject({ delivery_state: "sending", message_state: "attempting", attempts: 2 });
     });
 
     it.each([
@@ -243,13 +244,13 @@ describe("a seat message's row", () => {
       outbox.record({ messageClass: "content", outboxId: "wake-intent-q1", senderSession: "a@rig", destinationSession: SEAT, body: "wake" }, targetNodeAtAdmission(testOutboxPorts(db).seatDirectory, SEAT));
       const deliveryCustody = outbox.claimDelivery(["wake-intent-q1"], "wake");
       expect(deliveryCustody).not.toBeNull();
-      await transport().send(SEAT, "wake", { committedOutboxIds: ["wake-intent-q1"], deliveryCustody: deliveryCustody!, actorSession: "a@rig" });
+      await transport().send(SEAT, "wake", { committedOutboxIds: ["wake-intent-q1"], deliveryCustody: must(deliveryCustody), actorSession: "a@rig" });
       expect(rows()[0]).toMatchObject({ delivery_state: "sending", attempts: 1, message_state: null });
     });
 
     it("a Command through the transport keeps no message state, and its class", async () => {
       await transport().send(SEAT, "/compact", { deliveryId: "c1", messageClass: "command", keepRowOpenOnRefusal: true });
-      expect(atWrite[0]![0]).toMatchObject({ class: "command", message_state: null, lane: null, attempts: 1 });
+      expect(must(atWrite[0])[0]).toMatchObject({ class: "command", message_state: null, lane: null, attempts: 1 });
     });
   });
 
@@ -269,7 +270,7 @@ describe("a seat message's row", () => {
 
     it("that wrote nothing leaves the row open for the tmux attempt, never in a claim nobody owns", async () => {
       await fallingBack(transport()).send(SEAT, "hello", { deliveryId: "m1", actorSession: "a@rig" });
-      expect(atWrite[0]![0]).toMatchObject({ delivery_state: "sending", message_state: "attempting" });
+      expect(must(atWrite[0])[0]).toMatchObject({ delivery_state: "sending", message_state: "attempting" });
       expect(rows()[0]).toMatchObject({ delivery_state: "delivered", message_state: null });
     });
 
@@ -325,7 +326,7 @@ describe("a seat message's row", () => {
       expect(retry.status).toBe(202);
       expect(await retry.json()).toMatchObject({ ok: false, reason: "delivery_outcome_unknown" });
       expect(rows()).toHaveLength(1);
-      expect(rows()[0]!.attempts).toBe(1);
+      expect(must(rows()[0]).attempts).toBe(1);
       expect(atWrite).toHaveLength(1);
       expect((await post(hono, "/send", { session: SEAT, text: "changed", deliveryId: "job-1" })).status).toBe(409);
     });
@@ -339,7 +340,7 @@ describe("a seat message's row", () => {
       expect(await retry.json()).toMatchObject({ results: [expect.objectContaining({ ok: false, reason: "delivery_outcome_unknown" })] });
       expect(rows().map((r) => [r.outbox_id, r.attempts])).toEqual([["fan-1:dev_40rig", 1]]);
       expect(atWrite).toHaveLength(1);
-      expect(rows()[0]!.body).not.toContain("Sent:");
+      expect(must(rows()[0]).body).not.toContain("Sent:");
     });
   });
 
@@ -373,7 +374,7 @@ describe("a seat message's row", () => {
       const store = new MessageStore(db);
       outbox.retain({ messageClass: "content", outboxId: "h", senderSession: "lead@rig", destinationSession: SEAT, body: "held" }, { nodeId: mintNodeId("n"), session: SEAT, occupant: "g1", pane: null });
       expect(store.adoptHeld(messageId("h"), parseInstant("1970-01-01T00:00:00.000Z"), "g1")).toBe(true);
-      store.claimAttempts([store.headOf(SEAT)!], 5_000);
+      store.claimAttempts([must(store.headOf(SEAT))], 5_000);
       store.recordSocketWrite(messageId("h"), 1);
       db.exec(`BEGIN; ${SEAT_MESSAGE_STATE_ROLLBACK_SQL} ${SEAT_MESSAGE_ROLLBACK_SQL} COMMIT;`);
       expect(outbox.heldForNode(mintNodeId("n")).items.map((e) => e.outboxId)).toEqual(["h"]);  // what the old build lists
@@ -386,7 +387,7 @@ describe("a seat message's row", () => {
     it("an open row's schedule and pause do not outlive the rollback; a closed row's record does", () => {
       const store = new MessageStore(db);
       store.accept({ messageClass: "content", id: messageId("o"), seat: SEAT, sender: "lead@rig", body: "x" }, targetNodeAtAdmission(testOutboxPorts(db).seatDirectory, SEAT));
-      store.claimAttempts([store.headOf(SEAT)!], 5_000);
+      store.claimAttempts([must(store.headOf(SEAT))], 5_000);
       store.recordHopPause(messageId("o"), "busy", 9_000);
       store.accept({ messageClass: "content", id: messageId("r"), seat: SEAT, sender: "lead@rig", body: "y" }, targetNodeAtAdmission(testOutboxPorts(db).seatDirectory, SEAT));
       store.recordReceived(gateRecordAt(messageId("r"), "1970-01-01T00:00:00.000Z"), 1);

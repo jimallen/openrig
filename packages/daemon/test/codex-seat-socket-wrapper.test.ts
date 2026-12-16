@@ -14,6 +14,7 @@ import { codexSocketSeatCommand, codexSocketWrapperScript } from "../src/adapter
 import { codexSocketRestartCauseIo } from "../src/adapters/codex-seat-socket-files.js";
 import { shellQuote } from "../src/domain/shell-quote.js";
 import { hostLoad, loadScale, MAX_LOAD_SCALE, waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
+import { must } from "./helpers/must.js";
 
 // Every time bound here stretches with the measured load (at most MAX_LOAD_SCALE): under load the wrapper's 100 socket polls and the
 // fake's node start-ups run slower, and a fixed bound failed under a mutation battery. A real hang still fails within 4x.
@@ -92,10 +93,10 @@ function fixture(opts: { cwdMissing?: boolean; restart?: boolean } = {}) {
     // Its own process group, as a pane job is: the server watcher ends the group, and only this one.
     const child = spawn("/bin/sh", ["-c", command], { detached: true, stdio: ["ignore", "ignore", "pipe"],
       env: { PATH: process.env["PATH"] ?? "/usr/bin:/bin", FAKE_RECORD: record, CODEX_HOME: "/not/the/seat", ...env } });
-    group = child.pid!;
+    group = must(child.pid);
     let stderr = "";
     child.stderr.on("data", (b: Buffer) => { stderr += b.toString(); });
-    const timer = setTimeout(() => { try { process.kill(-child.pid!, "SIGKILL"); } catch { /* gone */ } reject(waitTimedOut("the wrapper did not end", bound)); }, bound.ms);
+    const timer = setTimeout(() => { try { process.kill(-must(child.pid), "SIGKILL"); } catch { /* gone */ } reject(waitTimedOut("the wrapper did not end", bound)); }, bound.ms);
     child.on("exit", (code, signal) => { clearTimeout(timer); resolve({ code, signal, stderr, ms: Date.now() - started }); });
   });
   // Only newline-ended lines are records: the fake may have created the file and not yet written its line (u978v).
@@ -135,7 +136,7 @@ describe("codex socket seat wrapper (real /bin/sh, fake Codex)", { timeout: TEST
     expect(out.code).toBe(5);
     const rows = f.records();
     expect(rows.map((r) => r.who)).toEqual(["server", "tui"]);
-    expect(rows[1]!.argv).toEqual(["--no-daemon", "-s", "workspace-write", "resume", "T1"]);
+    expect(must(rows[1]).argv).toEqual(["--no-daemon", "-s", "workspace-write", "resume", "T1"]);
     expect(out.stderr).toContain("did not start; launching without it");
   });
 
@@ -144,7 +145,7 @@ describe("codex socket seat wrapper (real /bin/sh, fake Codex)", { timeout: TEST
     const out = await f.run({ FAKE_SERVER: "hang" });
     expect(out.code).toBe(0);
     expect(f.records().map((r) => r.who)).toEqual(["server", "server-term", "tui"]);
-    expect(f.records()[2]!.argv).toEqual(["--no-daemon", "-s", "workspace-write", "resume", "T1"]);
+    expect(must(f.records()[2]).argv).toEqual(["--no-daemon", "-s", "workspace-write", "resume", "T1"]);
     expect(out.ms).toBeGreaterThanOrEqual(9000);
   });
 
@@ -154,7 +155,7 @@ describe("codex socket seat wrapper (real /bin/sh, fake Codex)", { timeout: TEST
     expect(out.code).toBe(4);
     const rows = f.records();
     expect(rows.map((r) => r.who)).toEqual(["tui"]);
-    expect(rows[0]!.argv).toEqual(["--no-daemon", "-s", "workspace-write", "resume", "T1"]);
+    expect(must(rows[0]).argv).toEqual(["--no-daemon", "-s", "workspace-write", "resume", "T1"]);
   });
 
   // workspaces-kox5 review F1 (verify-qa2; CoS ruling: a restarted conversation never lands on paste silently): a restart's wrapper has
@@ -217,8 +218,8 @@ describe("codex socket seat wrapper (real /bin/sh, fake Codex)", { timeout: TEST
     await until(() => f.records().some((r) => r.who === "server"), "the server to start", 10000);
     writeFileSync(path.join(f.seatHome, "run", "restart-attempt"), "next-attempt\n");
     writeFileSync(causeFile(f.seatHome), "next-attempt cwd_failed\n");
-    const server = f.records().find((r) => r.who === "server")!;
-    process.kill(server.pid!, "SIGTERM");
+    const server = must(f.records().find((r) => r.who === "server"));
+    process.kill(must(server.pid), "SIGTERM");
     expect((await done).code).toBe(69);
     expect(readFileSync(causeFile(f.seatHome), "utf8")).toBe("next-attempt cwd_failed\n");
   });
@@ -236,11 +237,11 @@ describe("codex socket seat wrapper (real /bin/sh, fake Codex)", { timeout: TEST
     const f = fixture();
     const done = f.run({ FAKE_TUI: "wait" });
     await until(() => f.records().some((r) => r.who === "tui"), "the TUI to start", 10000);
-    const server = f.records().find((r) => r.who === "server")!;
+    const server = must(f.records().find((r) => r.who === "server"));
     process.kill(-f.group(), "SIGHUP");
     await done;
     // The outer sh (the pane's shell) dies on the SIGHUP at once; the wrapper's trap then stops the server within its grace.
-    await until(() => !alive(server.pid!), "the seat's app-server is gone", 6000);
+    await until(() => !alive(must(server.pid)), "the seat's app-server is gone", 6000);
     await until(() => !existsSync(f.sock), "the socket is removed", 1000);
   });
 
@@ -249,9 +250,9 @@ describe("codex socket seat wrapper (real /bin/sh, fake Codex)", { timeout: TEST
     const r = await f.run({ FAKE_SERVER_TERM: "linger" });
     expect(r.code).toBe(0);
     expect(r.ms, "stopped within the grace, not left to drain").toBeLessThan(scaled(9000));
-    const server = f.records().find((x) => x.who === "server")!;
+    const server = must(f.records().find((x) => x.who === "server"));
     expect(f.records().some((x) => x.who === "server-term"), "asked to stop first").toBe(true);
-    expect(alive(server.pid!), "the seat's app-server is gone").toBe(false);
+    expect(alive(must(server.pid)), "the seat's app-server is gone").toBe(false);
     expect(existsSync(f.sock)).toBe(false);
   });
 
@@ -259,11 +260,11 @@ describe("codex socket seat wrapper (real /bin/sh, fake Codex)", { timeout: TEST
     const f = fixture();
     const done = f.run({ FAKE_TUI: "wait", FAKE_SERVER_TERM: "linger" });
     await until(() => f.records().some((r) => r.who === "tui"), "the TUI to start", 10000);
-    const server = f.records().find((r) => r.who === "server")!;
+    const server = must(f.records().find((r) => r.who === "server"));
     process.kill(-f.group(), "SIGHUP");
     await done;
     // Within the 3 s grace plus margin: SIGTERM is not enough for this server, so this needs the SIGKILL.
-    await until(() => !alive(server.pid!), "the seat's app-server is gone, killed after its grace", 6000);
+    await until(() => !alive(must(server.pid)), "the seat's app-server is gone, killed after its grace", 6000);
     await until(() => !existsSync(f.sock), "the socket is removed", 1000);
     expect(f.records().some((r) => r.who === "server-term"), "asked to stop first").toBe(true);
   });
@@ -273,8 +274,8 @@ describe("codex socket seat wrapper (real /bin/sh, fake Codex)", { timeout: TEST
     // The watcher's `kill -TERM 0` also ends the outer sh (the pane's shell, no trap) at once, so its exit does not mean the TUI has
     // handled the TERM: wait for the TUI itself (a 300 ms shutdown makes that race certain, not load-dependent; evidence hfdb3/w-race).
     const out = await f.run({ FAKE_SERVER: "die", FAKE_TUI: "wait", FAKE_TUI_TERM_MS: "300" });
-    const tui = f.records().find((r) => r.who === "tui")!;
-    await until(() => !alive(tui.pid!), "the TUI to end", 6000);
+    const tui = must(f.records().find((r) => r.who === "tui"));
+    await until(() => !alive(must(tui.pid)), "the TUI to end", 6000);
     const rows = f.records().map((r) => r.who);
     expect(rows.slice(0, 2)).toEqual(["server", "tui"]);
     expect(rows).toContain("tui-term");

@@ -11,6 +11,7 @@ import {
   estimateTokensFromBytes,
 } from "../src/domain/context-packs/context-pack-library-service.js";
 import { nodeContextPackShelf } from "./helpers/context-pack-shelves.js";
+import { must } from "./helpers/must.js";
 
 function writePack(root: string, name: string, manifest: string, files: Record<string, string>) {
   const dir = join(root, name);
@@ -57,15 +58,15 @@ files:
     expect(result.errors).toEqual([]);
     const entries = lib.list();
     expect(entries).toHaveLength(1);
-    const entry = entries[0]!;
+    const entry = must(entries[0]);
     expect(entry.id).toBe(contextPackId("smoke")); // id = context-pack:<ref>
     expect(entry.name).toBe("smoke");
     expect(entry.kind).toBe("context-pack");
     expect(entry.purpose).toBe("Smoke pack");
     expect(entry.files).toHaveLength(1);
-    expect(entry.files[0]!.bytes).toBeGreaterThan(0);
-    expect(entry.files[0]!.estimatedTokens).toBeGreaterThan(0);
-    expect(entry.derivedEstimatedTokens).toBe(entry.files[0]!.estimatedTokens);
+    expect(must(entry.files[0]).bytes).toBeGreaterThan(0);
+    expect(must(entry.files[0]).estimatedTokens).toBeGreaterThan(0);
+    expect(entry.derivedEstimatedTokens).toBe(must(entry.files[0]).estimatedTokens);
   });
 
   it("surfaces missing files with bytes=null instead of refusing the entry", () => {
@@ -83,10 +84,10 @@ files:
       roots: [{ path: userRoot, sourceType: "user_file" }],
     });
     lib.scan();
-    const entry = lib.getByRef("missing")!;
+    const entry = must(lib.getByRef("missing"));
     expect(entry).toBeDefined();
-    const present = entry.files.find((f) => f.path === "present.md")!;
-    const absent = entry.files.find((f) => f.path === "absent.md")!;
+    const present = must(entry.files.find((f) => f.path === "present.md"));
+    const absent = must(entry.files.find((f) => f.path === "absent.md"));
     expect(present.bytes).toBeGreaterThan(0);
     expect(absent.bytes).toBeNull();
     expect(absent.estimatedTokens).toBeNull();
@@ -110,7 +111,7 @@ files:
       ],
     });
     lib.scan();
-    const entry = lib.getByRef("collision")!;
+    const entry = must(lib.getByRef("collision"));
     expect(entry.sourceType).toBe("workspace");
     expect(entry.sourcePath).toContain("/workspace/");
   });
@@ -139,9 +140,9 @@ files:
     const b = lib.getByRef("packs/b");
     expect(a, "packs/a resolves").not.toBeNull();
     expect(b, "packs/b resolves").not.toBeNull();
-    expect(a!.id).toBe("context-pack:packs/a");
-    expect(b!.id).toBe("context-pack:packs/b");
-    expect(a!.id).not.toBe(b!.id); // legacy name:version collapsed both to context-pack:dup:1
+    expect(must(a).id).toBe("context-pack:packs/a");
+    expect(must(b).id).toBe("context-pack:packs/b");
+    expect(must(a).id).not.toBe(must(b).id); // legacy name:version collapsed both to context-pack:dup:1
   });
 
   it("captures parse errors instead of throwing them out of scan", () => {
@@ -152,7 +153,7 @@ files:
     const result = lib.scan();
     expect(result.count).toBe(0);
     expect(result.errors).toHaveLength(1);
-    expect(result.errors[0]!.error).toContain("manifest_parse_error");
+    expect(must(result.errors[0]).error).toContain("manifest_parse_error");
   });
 
   it("ignores directories without manifest.yaml", () => {
@@ -190,7 +191,7 @@ files:
     lib.scan();
     const list = lib.list();
     expect(list).toHaveLength(1);
-    expect(list[0]!.version).toBe("2");
+    expect(must(list[0]).version).toBe("2");
   });
 
   it("resolveFileWithinPack rejects path-traversal attempts", () => {
@@ -206,7 +207,7 @@ files:
       roots: [{ path: userRoot, sourceType: "user_file" }],
     });
     lib.scan();
-    const entry = lib.getByRef("guard")!;
+    const entry = must(lib.getByRef("guard"));
     expect(() => lib.resolveFileWithinPack(entry, "../etc/passwd")).toThrow(/inside the pack/);
     expect(() => lib.resolveFileWithinPack(entry, "/abs")).toThrow(/inside the pack/);
   });

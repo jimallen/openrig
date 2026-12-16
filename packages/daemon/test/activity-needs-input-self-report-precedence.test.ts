@@ -18,6 +18,7 @@ import { hcTerminalName } from "../src/adapters/hc-seat.js";
 import { evidenceFromHookActivity } from "../src/domain/hook-activity-evidence.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { must } from "./helpers/must.js";
 
 const SEAT = "node-codex-hc-bode";
 const NAME = "build-impl@openrig";
@@ -77,7 +78,7 @@ function harness() {
       seatNodeId: mintNodeId(SEAT), sessionName: mintSessionName(NAME), runtime: "codex", seq: ++hookSeq,
       activity: { state: hookState, reason, evidenceSource: "runtime_hook", sampledAt: at, eventAt: at, evidence: null },
     });
-    svc.reportEvidence(evd!);
+    svc.reportEvidence(must(evd));
   };
   const status = async (s: string) => {
     state.view = viewOf(terminal(s, clock.now));
@@ -92,7 +93,7 @@ function harness() {
       hook("running");
     }
   };
-  const hooksTrust = () => svc.getSeatState(mintNodeId(SEAT))!.rungs.find((r) => r.rung === "lifecycle-hooks")?.trust;
+  const hooksTrust = () => must(svc.getSeatState(mintNodeId(SEAT))).rungs.find((r) => r.rung === "lifecycle-hooks")?.trust;
   return { svc, clock, state, hook, status, promoteHooks, hooksTrust, db };
 }
 
@@ -113,13 +114,13 @@ describe("workspaces-bode: self-report decides needs-input while it is live, abo
     h.clock.now += 1_000;
     h.hook("needs_input", "permission prompt"); // Codex's PermissionRequest hook
     await h.status("blocked");
-    let s = h.svc.getSeatState(mintNodeId(SEAT))!;
+    let s = must(h.svc.getSeatState(mintNodeId(SEAT)));
     expect(s.needsInput.count).toBe(1);
 
     // Approved: the tool call runs. Codex posts no hook here (no per-tool hooks); its own status says working.
     h.clock.now += 2_000;
     await h.status("working");
-    s = h.svc.getSeatState(mintNodeId(SEAT))!;
+    s = must(h.svc.getSeatState(mintNodeId(SEAT)));
     expect(s.needsInput, "the approval was observed to clear").toEqual({ count: 0, reason: null });
     expect(s.needsInputEvidence?.rung).toBe("self-report");
     expect(s.activity).toBe("working");
@@ -127,7 +128,7 @@ describe("workspaces-bode: self-report decides needs-input while it is live, abo
     // Still clear twenty seconds into the call, past the hooks' window, with no Stop yet.
     h.clock.now += 20_000;
     await h.status("working");
-    expect(h.svc.getSeatState(mintNodeId(SEAT))!.needsInput.count).toBe(0);
+    expect(must(h.svc.getSeatState(mintNodeId(SEAT))).needsInput.count).toBe(0);
   });
 
   it("RED: while Codex's own status still reads blocked, needs-input is self-report's answer even after a hook said running", async () => {
@@ -136,7 +137,7 @@ describe("workspaces-bode: self-report decides needs-input while it is live, abo
     h.clock.now += 1_000;
     await h.status("blocked");
     h.hook("running"); // a hook that says nothing about the dialog that Codex reports owns input
-    const s = h.svc.getSeatState(mintNodeId(SEAT))!;
+    const s = must(h.svc.getSeatState(mintNodeId(SEAT)));
     expect(s.needsInput).toEqual({ count: 1, reason: "permission dialog owns input" });
     expect(s.needsInputEvidence?.rung).toBe("self-report");
   });
@@ -150,7 +151,7 @@ describe("workspaces-bode: self-report decides needs-input while it is live, abo
     h.clock.now += 2_000;
     await h.status("done");
     h.hook("idle");
-    const s = h.svc.getSeatState(mintNodeId(SEAT))!;
+    const s = must(h.svc.getSeatState(mintNodeId(SEAT)));
     expect(s.needsInput.count).toBe(0);
     expect(s.activity).toBe("idle-at-prompt");
   });
@@ -160,10 +161,10 @@ describe("workspaces-bode: self-report decides needs-input while it is live, abo
     await h.status("working");
     h.hook("needs_input", "permission prompt");
     await h.status("blocked");
-    expect(h.svc.getSeatState(mintNodeId(SEAT))!.needsInput.count).toBe(1);
+    expect(must(h.svc.getSeatState(mintNodeId(SEAT))).needsInput.count).toBe(1);
     h.clock.now += 2_000;
     await h.status("working");
-    const s = h.svc.getSeatState(mintNodeId(SEAT))!;
+    const s = must(h.svc.getSeatState(mintNodeId(SEAT)));
     expect(s.needsInput.count).toBe(0);
     expect(s.needsInputEvidence?.rung).toBe("self-report");
   });
@@ -194,7 +195,7 @@ describe("workspaces-bode: the rule across rungs (declared inventories, evidence
     const { svc, ev } = claudeHarness();
     svc.reportEvidence(ev({ rung: "lifecycle-hooks", sourceId: "claude-code:hooks", needsInput: { count: 1, reason: "permission prompt" } }));
     svc.reportEvidence(ev({ rung: "self-report", sourceId: "claude:pid-json", activity: "working" }));
-    const s = svc.getSeatState(mintNodeId(CLAUDE_SEAT))!;
+    const s = must(svc.getSeatState(mintNodeId(CLAUDE_SEAT)));
     expect(s.needsInput).toEqual({ count: 1, reason: "permission prompt" });
     expect(s.needsInputEvidence?.rung).toBe("lifecycle-hooks");
   });
@@ -203,7 +204,7 @@ describe("workspaces-bode: the rule across rungs (declared inventories, evidence
     const { svc, ev } = claudeHarness();
     svc.reportEvidence(ev({ rung: "self-report", sourceId: "claude:pid-json", needsInput: { count: 1, reason: "dialog owns input" } }));
     svc.reportEvidence(ev({ rung: "lifecycle-hooks", sourceId: "claude-code:hooks", activity: "working", needsInput: { count: 0, reason: null } }));
-    const s = svc.getSeatState(mintNodeId(CLAUDE_SEAT))!;
+    const s = must(svc.getSeatState(mintNodeId(CLAUDE_SEAT)));
     expect(s.needsInput).toEqual({ count: 1, reason: "dialog owns input" });
     expect(s.needsInputEvidence?.rung).toBe("self-report");
   });
@@ -212,7 +213,7 @@ describe("workspaces-bode: the rule across rungs (declared inventories, evidence
     const { svc, ev } = claudeHarness(RUNNER_HOOKS_ACTIVITY_RUNG_INVENTORY); // hooks + sampling, no self-report rung
     svc.reportEvidence(ev({ rung: "lifecycle-hooks", sourceId: "runner:hooks", needsInput: { count: 1, reason: "permission prompt" } }));
     svc.reportEvidence(ev({ rung: "self-report", sourceId: "runner:sidecar", activity: "working", needsInput: { count: 0, reason: null } }));
-    const s = svc.getSeatState(mintNodeId(CLAUDE_SEAT))!;
+    const s = must(svc.getSeatState(mintNodeId(CLAUDE_SEAT)));
     expect(s.needsInput.count).toBe(1);
     expect(s.needsInputEvidence?.rung).toBe("lifecycle-hooks");
   });
@@ -221,7 +222,7 @@ describe("workspaces-bode: the rule across rungs (declared inventories, evidence
     const { svc, ev } = claudeHarness();
     svc.reportEvidence(ev({ rung: "self-report", sourceId: "claude:pid-json", activity: "working", needsInput: { count: 0, reason: null } }));
     svc.reportEvidence(ev({ rung: "needs-input-chrome", sourceId: "claude:chrome", needsInput: { count: 1, reason: "chrome dialog" } }));
-    const s = svc.getSeatState(mintNodeId(CLAUDE_SEAT))!;
+    const s = must(svc.getSeatState(mintNodeId(CLAUDE_SEAT)));
     expect(s.needsInput).toEqual({ count: 1, reason: "chrome dialog" });
     expect(s.needsInputEvidence?.rung).toBe("needs-input-chrome");
   });
@@ -230,10 +231,10 @@ describe("workspaces-bode: the rule across rungs (declared inventories, evidence
     const { svc, clock, ev } = claudeHarness();
     svc.reportEvidence(ev({ rung: "lifecycle-hooks", sourceId: "claude-code:hooks", needsInput: { count: 1, reason: "permission prompt" } }));
     svc.reportEvidence(ev({ rung: "self-report", sourceId: "claude:pid-json", activity: "working", needsInput: { count: 0, reason: null }, staleAfterMs: 5_000 }));
-    expect(svc.getSeatState(mintNodeId(CLAUDE_SEAT))!.needsInputEvidence?.rung, "live: self-report decides").toBe("self-report");
+    expect(must(svc.getSeatState(mintNodeId(CLAUDE_SEAT))).needsInputEvidence?.rung, "live: self-report decides").toBe("self-report");
     clock.now += 6_000;
     svc.reportEvidence(ev({ rung: "lifecycle-hooks", sourceId: "claude-code:hooks", needsInput: { count: 1, reason: "permission prompt" } }));
-    const s = svc.getSeatState(mintNodeId(CLAUDE_SEAT))!;
+    const s = must(svc.getSeatState(mintNodeId(CLAUDE_SEAT)));
     expect(s.needsInput.count).toBe(1);
     expect(s.needsInputEvidence?.rung).toBe("lifecycle-hooks");
   });

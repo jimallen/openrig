@@ -5,6 +5,7 @@ import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import type { ExpansionRequest } from "../src/domain/rig-expansion-service.js";
 import { expectCode } from "./helpers/expect-code.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { must } from "./helpers/must.js";
 
 // OPR.0.3.3.24 Chunk 2 — add_member converge op.
 // Focused daemon coverage for PodRigInstantiator.addMemberToPod: the happy path
@@ -63,10 +64,10 @@ describe("PodRigInstantiator.addMemberToPod", () => {
     expect(result.result.node.sessionName).toBeTruthy();
 
     // The new node is in the live rig, under the SAME existing pod.
-    const updatedRig = setup.rigRepo.getRig(rig.id)!;
+    const updatedRig = must(setup.rigRepo.getRig(rig.id));
     const newNode = updatedRig.nodes.find((n) => n.logicalId === "infra.server2");
     expect(newNode).toBeDefined();
-    expect(newNode!.podId).toBe(result.result.podId);
+    expect(must(newNode).podId).toBe(result.result.podId);
   });
 
   function podRowsForRig(rigId: string) {
@@ -77,7 +78,7 @@ describe("PodRigInstantiator.addMemberToPod", () => {
     const rig = await seedRigWithPod();
     const podsBefore = podRowsForRig(rig.id);
     expect(podsBefore).toHaveLength(1);
-    const existingPodId = podsBefore[0]!.id;
+    const existingPodId = must(podsBefore[0]).id;
 
     const result = await setup.podInstantiator.addMemberToPod(rig.id, "infra", terminalMember("server2"), ".", { admit: admitAnyTask });
     expect(result.ok).toBe(true);
@@ -87,8 +88,8 @@ describe("PodRigInstantiator.addMemberToPod", () => {
     const podsAfter = podRowsForRig(rig.id);
     expect(podsAfter).toHaveLength(1);
     expect(result.result.podId).toBe(existingPodId);
-    const newNode = setup.rigRepo.getRig(rig.id)!.nodes.find((n) => n.logicalId === "infra.server2");
-    expect(newNode!.podId).toBe(existingPodId);
+    const newNode = must(setup.rigRepo.getRig(rig.id)).nodes.find((n) => n.logicalId === "infra.server2");
+    expect(must(newNode).podId).toBe(existingPodId);
 
     // Exactly one new node.added event for the added member.
     const added = db.prepare("SELECT payload FROM events WHERE type = 'node.added'").all() as { payload: string }[];
@@ -98,7 +99,7 @@ describe("PodRigInstantiator.addMemberToPod", () => {
 
   it("identity-migration-free: a pod-mate is untouched before/after (AC-2)", async () => {
     const rig = await seedRigWithPod();
-    const mateBefore = setup.rigRepo.getRig(rig.id)!.nodes.find((n) => n.logicalId === "infra.server")!;
+    const mateBefore = must(must(setup.rigRepo.getRig(rig.id)).nodes.find((n) => n.logicalId === "infra.server"));
     const mateNodeIdBefore = mateBefore.id;
     const matePodIdBefore = mateBefore.podId;
     const mateSessionBefore = setup.sessionRegistry.getSessionsForRig(rig.id).find((s) => s.nodeId === mateNodeIdBefore);
@@ -107,7 +108,7 @@ describe("PodRigInstantiator.addMemberToPod", () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
 
-    const mateAfter = setup.rigRepo.getRig(rig.id)!.nodes.find((n) => n.logicalId === "infra.server")!;
+    const mateAfter = must(must(setup.rigRepo.getRig(rig.id)).nodes.find((n) => n.logicalId === "infra.server"));
     // The existing seat's identity is unchanged: same node id, same logical id,
     // same pod. The new node is a DISTINCT fresh node id.
     expect(mateAfter.id).toBe(mateNodeIdBefore);
@@ -229,9 +230,9 @@ describe("PodRigInstantiator.addMemberToPod", () => {
     expect(result.result.edges).toEqual([{ from: "infra.server2", to: "infra.server", kind: "delegates_to" }]);
 
     // Persisted as a real graph edge between the two node ids.
-    const nodes = setup.rigRepo.getRig(rig.id)!.nodes;
-    const newId = nodes.find((n) => n.logicalId === "infra.server2")!.id;
-    const mateId = nodes.find((n) => n.logicalId === "infra.server")!.id;
+    const nodes = must(setup.rigRepo.getRig(rig.id)).nodes;
+    const newId = must(nodes.find((n) => n.logicalId === "infra.server2")).id;
+    const mateId = must(nodes.find((n) => n.logicalId === "infra.server")).id;
     const rows = edgeRows(rig.id);
     expect(rows).toContainEqual({ source_id: newId, target_id: mateId, kind: "delegates_to" });
   });
@@ -247,7 +248,7 @@ describe("PodRigInstantiator.addMemberToPod", () => {
     expect(result.message).toContain("infra.ghost");
 
     // Fail-fast: no orphan node, no edge.
-    expect(setup.rigRepo.getRig(rig.id)!.nodes.some((n) => n.logicalId === "infra.server2")).toBe(false);
+    expect(must(setup.rigRepo.getRig(rig.id)).nodes.some((n) => n.logicalId === "infra.server2")).toBe(false);
     expect(edgeRows(rig.id)).toHaveLength(0);
   });
 
@@ -260,7 +261,7 @@ describe("PodRigInstantiator.addMemberToPod", () => {
     if (result.ok) return;
     expect(result.code).toBe("validation_failed");
     // No orphan node from a rejected declaration.
-    expect(setup.rigRepo.getRig(rig.id)!.nodes.some((n) => n.logicalId === "infra.server2")).toBe(false);
+    expect(must(setup.rigRepo.getRig(rig.id)).nodes.some((n) => n.logicalId === "infra.server2")).toBe(false);
   });
 
   it("rejects an edge kind outside the canonical set (validation_failed, shared VALID_EDGE_KINDS)", async () => {
@@ -284,6 +285,6 @@ describe("PodRigInstantiator.addMemberToPod", () => {
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(result.code).toBe("validation_failed");
-    expect(setup.rigRepo.getRig(rig.id)!.nodes.some((n) => n.logicalId === "infra.server2")).toBe(false);
+    expect(must(setup.rigRepo.getRig(rig.id)).nodes.some((n) => n.logicalId === "infra.server2")).toBe(false);
   });
 });

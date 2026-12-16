@@ -25,6 +25,7 @@ import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 import { clearSeatBinding, seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 // OF-69: launch refuses a seat folder that does not exist, so the fixture seats get a real one.
 const INERT_DIR = existingRigRoot("inert");
 
@@ -77,29 +78,29 @@ async function fixture() {
     sessions: db.prepare("SELECT * FROM sessions ORDER BY id").all(),
     tenures: db.prepare("SELECT * FROM occupant_tenures ORDER BY id").all(),
   });
-  const oldBinding = sessionRegistry.getBindingForNode(nodes["old"]!.id);
-  const siblingBinding = sessionRegistry.getBindingForNode(nodes["sibling"]!.id);
+  const oldBinding = sessionRegistry.getBindingForNode(must(nodes["old"]).id);
+  const siblingBinding = sessionRegistry.getBindingForNode(must(nodes["sibling"]).id);
   const oldSessions = sessionRegistry.getSessionsForRig(rig.id);
   // Restore clears ONLY the selected node's binding before NodeLauncher. The
   // other detached binding still owns its historical %0 value.
-  await guard.lifecycle([nodes["worker"]!.id], async () => {
-    clearSeatBinding(sessionRegistry, nodes["worker"]!.id);
-    guard.rebindLifecycle(nodes["worker"]!.id);
+  await guard.lifecycle([must(nodes["worker"]).id], async () => {
+    clearSeatBinding(sessionRegistry, must(nodes["worker"]).id);
+    guard.rebindLifecycle(must(nodes["worker"]).id);
     expect(await composeNodeLauncher(composeRigRepository(db), { cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles, host: fixedHostEnvironment(), ...deps, launchGenerations: testLaunchGenerations(db), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, db }).launchNode(rig.id, mintLogicalId("worker"), {
       cwd: INERT_DIR, sessionName: mintSessionName("worker@fixture"),
     })).toMatchObject({ ok: true, binding: { tmuxPane: "%0" } });
   });
-  expect(sessionRegistry.getBindingForNode(nodes["old"]!.id)).toEqual(oldBinding);
-  expect(sessionRegistry.getBindingForNode(nodes["sibling"]!.id)).toEqual(siblingBinding);
+  expect(sessionRegistry.getBindingForNode(must(nodes["old"]).id)).toEqual(oldBinding);
+  expect(sessionRegistry.getBindingForNode(must(nodes["sibling"]).id)).toEqual(siblingBinding);
   // Other seats' rows are untouched. The launched seat's own parked row is superseded by the launch (SEAT-INV-3, workspaces-5rq6), as restore's
   // clearStaleState supersedes it before NodeLauncher in production.
   const after = sessionRegistry.getSessionsForRig(rig.id);
   for (const session of oldSessions) {
-    if (session.nodeId === nodes["worker"]!.id) expect(after.find((row) => row.id === session.id)?.status).toBe("superseded");
+    if (session.nodeId === must(nodes["worker"]).id) expect(after.find((row) => row.id === session.id)?.status).toBe("superseded");
     else expect(after).toContainEqual(session);
   }
-  expect(oldSessions.filter((session) => session.nodeId === nodes["worker"]!.id).length).toBeGreaterThan(0);
-  expect(oldSessions.filter((session) => session.nodeId !== nodes["worker"]!.id).length).toBeGreaterThan(0);
+  expect(oldSessions.filter((session) => session.nodeId === must(nodes["worker"]).id).length).toBeGreaterThan(0);
+  expect(oldSessions.filter((session) => session.nodeId !== must(nodes["worker"]).id).length).toBeGreaterThan(0);
   expect(guard.maybeTarget("%0")).toBeNull();
   commands.length = 0;
   return { db, nodes, sessionRegistry, guard, tmux, commands, files, panes, hooks, retained };
@@ -109,7 +110,7 @@ describe("shell launch after cold pane reuse (#141)", () => {
   it.each([false, true])("preserves the named lifecycle target through paste and Enter (callback=%s)", async callback => {
     const f = await fixture(), before = f.retained();
     let checks = 0;
-    const result = await f.guard.lifecycle([f.nodes["worker"]!.id], () =>
+    const result = await f.guard.lifecycle([must(f.nodes["worker"]).id], () =>
       f.tmux.sendShellCommand("worker@fixture", "codex resume 'retained-thread'", callback ? () => { checks++; } : undefined));
     expect(result).toEqual({ ok: true });
     const pastes = f.commands.filter(c => c.includes("paste-buffer"));
@@ -121,7 +122,7 @@ describe("shell launch after cold pane reuse (#141)", () => {
 
   it("also preserves a node-id selector and leaves an unrelated sibling usable", async () => {
     const f = await fixture(), before = f.retained();
-    expect(await f.tmux.sendShellCommand(f.nodes["worker"]!.id, "inert launch")).toEqual({ ok: true });
+    expect(await f.tmux.sendShellCommand(must(f.nodes["worker"]).id, "inert launch")).toEqual({ ok: true });
     expect(await f.tmux.sendShellCommand("sibling@fixture", "inert launch")).toEqual({ ok: true });
     expect(f.commands.filter(c => c.includes("send-keys"))).toEqual([
       "tmux send-keys -t '%0' 'Enter'", "tmux send-keys -t '%2' 'Enter'",
@@ -131,7 +132,7 @@ describe("shell launch after cold pane reuse (#141)", () => {
 
   it.each(["detached", "running"])("still refuses a bare pane shared with a %s record", async status => {
     const f = await fixture(), before = f.retained();
-    f.db.prepare("UPDATE sessions SET status=? WHERE node_id=?").run(status, f.nodes["old"]!.id);
+    f.db.prepare("UPDATE sessions SET status=? WHERE node_id=?").run(status, must(f.nodes["old"]).id);
     expect(await f.tmux.sendShellCommand("%0", "must not send")).toMatchObject({ ok: false, code: "guard_target_unknown" });
     expect(f.commands).toEqual([]); expect(f.files.size).toBe(0);
     expect(f.retained().bindings).toEqual(before.bindings);
@@ -148,14 +149,14 @@ describe("shell launch after cold pane reuse (#141)", () => {
 
   it("still refuses a session name bound to two nodes", async () => {
     const f = await fixture();
-    seedSeatBinding(f.sessionRegistry, f.nodes["sibling"]!.id, { tmuxSession: "worker@fixture" });
+    seedSeatBinding(f.sessionRegistry, must(f.nodes["sibling"]).id, { tmuxSession: "worker@fixture" });
     expect(await f.tmux.sendShellCommand("worker@fixture", "must not send")).toMatchObject({ ok: false, code: "guard_target_unknown" });
     expect(f.commands).toEqual([]); expect(f.files.size).toBe(0);
   });
 
   it("does not bypass an enabled guard on the named target", async () => {
     const f = await fixture();
-    await f.guard.set(f.nodes["worker"]!.id, true, "fixture", "draft");
+    await f.guard.set(must(f.nodes["worker"]).id, true, "fixture", "draft");
     expect(await f.tmux.sendShellCommand("worker@fixture", "must not send")).toMatchObject({ ok: false, code: "typing_guard_enabled" });
     expect(f.commands).toEqual([]); expect(f.files.size).toBe(0);
     expect(await f.tmux.sendShellCommand("sibling@fixture", "inert launch")).toEqual({ ok: true });
@@ -166,7 +167,7 @@ describe("shell launch after cold pane reuse (#141)", () => {
   ]))("fences an occupant replacement during $boundary preparation (source=$sourceInPane)", async ({ boundary, sourceInPane }) => {
     const f = await fixture();
     const replace = () => f.db.prepare(`INSERT INTO occupant_tenures(id,node_id,generation_ordinal,generation_uuid,kind)
-      VALUES ('replacement',?,100,'replacement','adopt')`).run(f.nodes["worker"]!.id);
+      VALUES ('replacement',?,100,'replacement','adopt')`).run(must(f.nodes["worker"]).id);
     let writes = 0;
     f.hooks.write = () => { writes++; if ((boundary === "script" && writes === 1) || (boundary === "payload" && writes === 2)) replace(); };
     f.hooks.exec = command => { if ((boundary === "load" && command.includes("load-buffer")) || (boundary === "paste" && command.includes("paste-buffer"))) replace(); };

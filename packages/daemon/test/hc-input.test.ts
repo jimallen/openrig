@@ -8,6 +8,7 @@ import { DeliveryGuardError } from "../src/domain/seat-delivery-guard.js";
 import { nodeId } from "../src/domain/node-id.js";
 import type { TmuxFileOps } from "../src/adapters/tmux.js";
 import { terminalLaunchMarker } from "../src/adapters/terminal-launch-marker.js";
+import { must } from "./helpers/must.js";
 
 /** workspaces-sgoa: a typed shell line leads with exactly one space (a startup still reading the terminal eats it instead of
  *  the launch's first character); the rest is the line these rows pin. */
@@ -63,7 +64,7 @@ function fakeAttach(paint: string | string[] | null, options: { detach?: HcAttac
       if (options.streamEveryMs) {
         const timer = setInterval(() => { if (seen.written.length > 0) clearInterval(timer); else handlers.onData(Buffer.from(".")); }, options.streamEveryMs);
       }
-      if (options.endAfterPaint) setTimeout(() => { handlers.onEnd(options.endAfterPaint!); }, 0);
+      if (options.endAfterPaint) setTimeout(() => { handlers.onEnd(must(options.endAfterPaint)); }, 0);
       return {
         terminal: terminal(), observe: false,
         write: (data) => { seen.events.push("write"); seen.written.push(typeof data === "string" ? Buffer.from(data) : data); },
@@ -399,7 +400,7 @@ describe("HcInput.submitText", () => {
   it("takes a deadline of its own over the default", async () => {
     const { client, calls } = fakeClient({ "terminal.send": sent });
     await new HcInput(client, fakeAttach(null).opener, { deliveryTimeoutMs: 777 }).submitText(SEAT, "hi", { timeoutMs: 55 });
-    expect(calls[0]!.timeoutMs).toBe(55);
+    expect(must(calls[0]).timeoutMs).toBe(55);
   });
 
   it("passes force, if and wait through, and lets the wait's own timeout extend the call's deadline", async () => {
@@ -502,7 +503,7 @@ describe("HcInput.sendShellCommand", () => {
   it("replaces the staging shell with the command for execInScript", async () => {
     const f = files();
     await new HcInput(fakeClient({ "terminal.send": { turn: 0 } }).client, fakeAttach(null).opener, { fileOps: f.ops }).sendShellCommand(SEAT, "pi run", undefined, { execInScript: true });
-    expect(f.written[0]!.content).toBe(`/bin/rm -f -- '${PATH}'\nexec pi run\n`);
+    expect(must(f.written[0]).content).toBe(`/bin/rm -f -- '${PATH}'\nexec pi run\n`);
   });
 
   it("types a short, widget-safe, single-line command as it stands for stageIfLong, and stages every other", async () => {
@@ -514,7 +515,7 @@ describe("HcInput.sendShellCommand", () => {
       const { client, calls } = fakeClient({ "terminal.send": { turn: 0 } });
       await new HcInput(client, fakeAttach(null).opener, { fileOps: f.ops }).sendShellCommand(SEAT, command, undefined, { stageIfLong: true });
       expect({ command: command.slice(0, 20), staged: f.written.length > 0 }).toEqual({ command: command.slice(0, 20), staged });
-      expect(typed(calls.at(-1)!.params["text"])).toBe(staged ? `/bin/sh ${PATH}` : command);
+      expect(typed(must(calls.at(-1)).params["text"])).toBe(staged ? `/bin/sh ${PATH}` : command);
     }
   });
 
@@ -526,14 +527,14 @@ describe("HcInput.sendShellCommand", () => {
       { path: `${PATH}.cmd`, content: `/bin/rm -f -- '${PATH}.cmd'\nclaude --resume\n`, mode: 0o600, flag: "wx" },
       { path: PATH, content: `/bin/rm -f -- '${PATH}'\n( . '${PATH}.cmd' )\n`, mode: 0o600, flag: "wx" },
     ]);
-    expect(typed(calls.at(-1)!.params["text"])).toBe(`. ${PATH}`);
+    expect(typed(must(calls.at(-1)).params["text"])).toBe(`. ${PATH}`);
   });
 
   it.each(["fish", "nu", "claude", ""])("runs the script with /bin/sh for sourceInPane when the pane's program is %j", async (name) => {
     const f = files();
     const { client, calls } = fakeClient({ "terminal.get": name ? shell(name) : terminal(), "terminal.send": { turn: 0 } });
     await new HcInput(client, fakeAttach(null).opener, { fileOps: f.ops }).sendShellCommand(SEAT, "x", undefined, { sourceInPane: true });
-    expect(typed(calls.at(-1)!.params["text"])).toBe(`/bin/sh ${PATH}`);
+    expect(typed(must(calls.at(-1)).params["text"])).toBe(`/bin/sh ${PATH}`);
     expect(f.written).toHaveLength(1);
   });
 
@@ -543,7 +544,7 @@ describe("HcInput.sendShellCommand", () => {
       const f = files();
       const { client, calls } = fakeClient({ "terminal.send": { turn: 0 } });
       await expect(new HcInput(client, fakeAttach(null).opener, { fileOps: f.ops }).sendShellCommand(SEAT, "echo SECRET-VALUE", undefined, { asTerminalProgram: true })).resolves.toEqual({ ok: true });
-      expect(typed(calls.at(-1)!.params["text"])).toBe(`exec /bin/sh ${PATH}`);
+      expect(typed(must(calls.at(-1)).params["text"])).toBe(`exec /bin/sh ${PATH}`);
       expect(f.written).toEqual([{ path: PATH, content: `${BOUNDARY}/bin/rm -f -- '${PATH}'\necho SECRET-VALUE\n`, mode: 0o600, flag: "wx" }]);
       expect(JSON.stringify(calls)).not.toContain("SECRET-VALUE");
     });
@@ -553,7 +554,7 @@ describe("HcInput.sendShellCommand", () => {
       const input = new HcInput(fakeClient({ "terminal.send": { turn: 0 } }).client, fakeAttach(null).opener, { fileOps: f.ops });
       expect(await input.sendShellCommand(SEAT, "codex resume x", undefined,
         { asTerminalProgram: true, preserveVisibleScreen: true })).toEqual({ ok: true });
-      expect(f.written[0]!.content).toBe(`printf '%s\\n' '${terminalLaunchMarker(PATH)}'\n/bin/rm -f -- '${PATH}'\ncodex resume x\n`);
+      expect(must(f.written[0]).content).toBe(`printf '%s\\n' '${terminalLaunchMarker(PATH)}'\n/bin/rm -f -- '${PATH}'\ncodex resume x\n`);
       expect(input.launchScreenReset(SEAT)).toBe(false);
       expect(input.launchMarker(SEAT)).toBe(terminalLaunchMarker(PATH));
     });
@@ -566,7 +567,7 @@ describe("HcInput.sendShellCommand", () => {
         const f = files();
         const { client, calls } = fakeClient({ "terminal.send": { turn: 0 } });
         await new HcInput(client, fakeAttach(null).opener, { fileOps: f.ops }).sendShellCommand(SEAT, "pi --continue", undefined, { asTerminalProgram: true, ...options });
-        expect({ options, text: typed(calls.at(-1)!.params["text"]), script: f.written[0]?.content ?? null }).toEqual({ options, text, script: content });
+        expect({ options, text: typed(must(calls.at(-1)).params["text"]), script: f.written[0]?.content ?? null }).toEqual({ options, text, script: content });
       }
     });
 
@@ -574,7 +575,7 @@ describe("HcInput.sendShellCommand", () => {
       for (const [options, exec] of [[{ execInScript: true }, true], [{}, false]] as const) {
         const f = files();
         await new HcInput(fakeClient({ "terminal.send": { turn: 0 } }).client, fakeAttach(null).opener, { fileOps: f.ops }).sendShellCommand(SEAT, "cd /w && env -i claude", undefined, { asTerminalProgram: true, ...options });
-        expect(f.written[0]!.content).toBe(`${BOUNDARY}/bin/rm -f -- '${PATH}'\n${exec ? "exec " : ""}cd /w && env -i claude\n`);
+        expect(must(f.written[0]).content).toBe(`${BOUNDARY}/bin/rm -f -- '${PATH}'\n${exec ? "exec " : ""}cd /w && env -i claude\n`);
       }
     });
 
@@ -586,16 +587,16 @@ describe("HcInput.sendShellCommand", () => {
         { path: `${PATH}.cmd`, content: `/bin/rm -f -- '${PATH}.cmd'\nclaude --resume\n`, mode: 0o600, flag: "wx" },
         { path: PATH, content: `${BOUNDARY}/bin/rm -f -- '${PATH}'\n( . '${PATH}.cmd' )\nexit\n`, mode: 0o600, flag: "wx" },
       ]);
-      expect(typed(calls.at(-1)!.params["text"])).toBe(`. ${PATH}`);
+      expect(typed(must(calls.at(-1)).params["text"])).toBe(`. ${PATH}`);
     });
 
     it.each(["fish", "nu", "claude", ""])("replaces a pane shell that cannot source the launch (%j) with /bin/sh, so nothing is left above the agent there either", async (name) => {
       const f = files();
       const { client, calls } = fakeClient({ "terminal.get": name ? shell(name) : terminal(), "terminal.send": { turn: 0 } });
       await new HcInput(client, fakeAttach(null).opener, { fileOps: f.ops }).sendShellCommand(SEAT, "x", undefined, { sourceInPane: true, asTerminalProgram: true });
-      expect(typed(calls.at(-1)!.params["text"])).toBe(`exec /bin/sh ${PATH}`);
+      expect(typed(must(calls.at(-1)).params["text"])).toBe(`exec /bin/sh ${PATH}`);
       expect(f.written).toHaveLength(1);
-      expect(f.written[0]!.content).toBe(`${BOUNDARY}/bin/rm -f -- '${PATH}'\nx\n`);
+      expect(must(f.written[0]).content).toBe(`${BOUNDARY}/bin/rm -f -- '${PATH}'\nx\n`);
     });
 
     it("refuses a runtime launch when its script path is too long, rather than losing its boundary", async () => {
@@ -623,7 +624,7 @@ describe("HcInput.sendShellCommand", () => {
       const input = new HcInput(client, fakeAttach(null).opener, { fileOps: f.ops });
       expect(await input.sendShellCommand(SEAT, "node runner --x", undefined,
         { stageIfLong: true, execInScript: true, asTerminalProgram: true })).toEqual({ ok: true });
-      expect(typed(calls.at(-1)!.params["text"])).toBe(`exec /bin/sh ${short}`);
+      expect(typed(must(calls.at(-1)).params["text"])).toBe(`exec /bin/sh ${short}`);
       expect(f.written).toEqual([{ path: short,
         content: `printf '\\033[?1000l\\033[?1002l\\033[?1003l\\033[?1006l\\033[?1049l\\033[H\\033[2J%s\\n' '${terminalLaunchMarker(short)}'\n/bin/rm -f -- '${short}'\nexec node runner --x\n`,
         mode: 0o600, flag: "wx" }]);
@@ -635,7 +636,7 @@ describe("HcInput.sendShellCommand", () => {
       const f = files();
       const { client, calls } = fakeClient({ "terminal.send": { turn: 0 } });
       await new HcInput(client, fakeAttach(null).opener, { fileOps: f.ops }).sendShellCommand(SEAT, "pi --continue", undefined, { stageIfLong: true, execInScript: true });
-      expect(typed(calls.at(-1)!.params["text"])).toBe("pi --continue");
+      expect(typed(must(calls.at(-1)).params["text"])).toBe("pi --continue");
     });
   });
 
