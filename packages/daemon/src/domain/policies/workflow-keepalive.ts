@@ -161,11 +161,13 @@ export function makeWorkflowKeepalivePolicy(deps: WorkflowKeepaliveDeps): Policy
       }
 
       // Combine with explicit additional targets.
+      const optionalField = <T>(value: T): T | undefined => value;
+      const targetSession = optionalField(job.target)?.session;
       const additionalTargets: string[] = [
         instance.createdBySession,
         ...((context.observer_sessions ?? [])),
         ...(context.observer_session ? [context.observer_session] : []),
-        ...(job.target.session ? [job.target.session] : []),
+        ...(targetSession ? [targetSession] : []),
       ].filter(Boolean);
 
       const allSessions = Array.from(new Set([...resolvedFrontierOwners, ...additionalTargets]));

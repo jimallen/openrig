@@ -48,9 +48,11 @@ export async function carriedPlacement(client: HcClient, seat: string): Promise<
     // of any other kind (a bug, not a core answer) is not mistaken for "no placement".
     throw err;
   }
+  const optionalField = <T>(value: T): T | undefined => value;
+  const previousLabels = optionalField(previous.labels);
   const labels: Record<string, string> = {};
   for (const key of CARRIED_PLACEMENT_LABELS) {
-    const value = previous.labels[key];
+    const value = previousLabels?.[key];
     if (value !== undefined) labels[key] = value;
   }
   return { labels, names: Object.keys(labels).length > 0 ? placementNamesOf(previous.labels) : null, warnings: [] };

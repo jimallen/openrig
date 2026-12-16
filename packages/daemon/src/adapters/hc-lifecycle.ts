@@ -259,9 +259,11 @@ export class HcLifecycle {
     if (fresh.credentialMissing) warnings.push("The seat respawned without a credential; acting requests may be refused while credential enforcement is enabled.");
     // OF-281: the app drops a one-pane tab when its terminal ends (8 ms after the kill is already too late) and names the tab it makes again by position.
     const names = this.options.placementNames ? placementNamesOf(before.labels) : null;
-    if (this.options.placementNames && !placement.dropped && names && typeof started.address === "string" && (before.labels[SPACE_LABEL] !== undefined || before.labels[TAB_LABEL] !== undefined)) {
+    const optionalField = <T>(value: T): T | undefined => value;
+    const startedAddress = optionalField(started)?.address;
+    if (this.options.placementNames && !placement.dropped && names && typeof startedAddress === "string" && (before.labels[SPACE_LABEL] !== undefined || before.labels[TAB_LABEL] !== undefined)) {
       try {
-        warnings.push(...await this.options.placementNames(seat, started.address, names));
+        warnings.push(...await this.options.placementNames(seat, startedAddress, names));
       } catch (err) {
         warnings.push(`${seat}: its Herdr space and tab names were not restored (${err instanceof Error ? err.message : String(err)})`);
       }
