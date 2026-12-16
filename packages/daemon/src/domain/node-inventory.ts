@@ -711,7 +711,7 @@ function readSavedStartupColumns(row: SeatStartupContext):
     ok: true,
     files: lists[0] as { path: string; deliveryHint: string; required: boolean }[],
     actions: lists[1] as { type: string; value: string }[],
-    projectionEntries: lists[2]!,
+    projectionEntries: lists[2] ?? [],
   };
 }
 
@@ -763,13 +763,13 @@ function detailOf(
 
   // Installed resources: override (from async adapter call) > projection fallback
   let installedResources: NodeDetailEntry["installedResources"];
+  const adapter = opts?.adapters?.[entry.runtime ?? ""];
   if (opts?.installedResourcesOverride) {
     installedResources = opts.installedResourcesOverride;
-  } else if (opts?.adapters?.[entry.runtime ?? ""] && binding) {
+  } else if (adapter && binding) {
     // Adapter is available — caller should have pre-resolved via listInstalled (async).
     // If caller passed adapters but not override, try sync call for test compatibility.
     try {
-      const adapter = opts.adapters[entry.runtime ?? ""]!;
       const nodeBinding = { ...binding, cwd: entry.cwd ?? "." };
       const resources = adapter.listInstalled(nodeBinding) as unknown;
       // Handle both sync (test mocks) and Promise (real adapters)
@@ -1171,14 +1171,14 @@ export async function attachAgentActivity(
   const attachOne = async (entry: NodeInventoryEntry): Promise<NodeInventoryEntry> => {
     // A cached hook, pane sample or motion cannot revive a confirmed absent
     // session. Preserve the identity observation's provenance without probing.
-    if (identityVerdictConfirmsSessionMissing(entry.identityVerdict)) {
+    if (entry.identityVerdict && identityVerdictConfirmsSessionMissing(entry.identityVerdict)) {
       return {
         ...entry,
         agentActivity: {
           state: "unknown",
           reason: "session_missing",
           evidenceSource: "tmux_session",
-          sampledAt: entry.identityVerdict!.observedAt,
+          sampledAt: entry.identityVerdict.observedAt,
           evidence: entry.canonicalSessionName,
         },
       };
@@ -1249,16 +1249,16 @@ export async function attachAgentActivity(
      * signal improving. Silence therefore leaves the prior verdict exactly as it was.
      */
     const withMotion = (activity: AgentActivity): AgentActivity => {
-      if (!motionRunning) return activity;
+      if (!motion || !motionRunning) return activity;
       if (activity.state !== "idle" && activity.state !== "unknown") return activity;
       return {
         state: "running",
         reason: "window_activity_motion",
         evidenceSource: "terminal_activity",
-        sampledAt: activityTimeOf(motion!.lastObservedAt),
+        sampledAt: activityTimeOf(motion.lastObservedAt),
         // The RAW `#{window_activity}` timestamp that earned the verdict — a reader can age it
         // against their own clock and see for themselves why this seat reads running.
-        evidence: motion!.lastActivityAt ?? null,
+        evidence: motion.lastActivityAt ?? null,
         runtime: entry.runtime ?? null,
       };
     };
@@ -1279,13 +1279,14 @@ export async function attachAgentActivity(
       ? (deps.backgroundJobActivity ?? deps.structuralActivity)?.getStructuralActivity(entry.canonicalSessionName)
       : null;
     const withBackgroundJob = (activity: AgentActivity): AgentActivity => {
+      if (!jobObservation) return activity;
       const jobs = backgroundJobsLiftingIdle(activity.state === "idle", jobObservation);
       if (!jobs) return activity;
       return {
         state: "running",
         reason: "background_job",
         evidenceSource: "pane_heuristic",
-        sampledAt: activityTimeOf(jobObservation!.observedAt),
+        sampledAt: activityTimeOf(jobObservation.observedAt),
         evidence: jobs.evidence,
         runtime: entry.runtime ?? null,
       };

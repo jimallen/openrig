@@ -45,7 +45,7 @@ export class RigSpecExporter {
     const isPodAware = rig.nodes.some((n) => n.podId != null) || (this.podRepo?.getPodsForRig(rigId).length ?? 0) > 0;
 
     if (isPodAware && this.podRepo) {
-      return this.exportPodAware(rigId, rig);
+      return this.exportPodAware(rigId, rig, this.podRepo);
     }
 
     return this.exportLegacy(rigId, rig);
@@ -63,9 +63,7 @@ export class RigSpecExporter {
       const nodeSessions = sessions
         .filter((s) => s.nodeId === node.id)
         .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
-      const latestSession = nodeSessions.length > 0
-        ? nodeSessions[nodeSessions.length - 1]!
-        : null;
+      const latestSession = nodeSessions.at(-1) ?? null;
 
       const restorePolicy = latestSession?.restorePolicy
         ?? node.restorePolicy
@@ -113,16 +111,14 @@ export class RigSpecExporter {
     };
   }
 
-  private exportPodAware(rigId: RigId, rig: import("./types.js").RigWithRelations): RigSpec {
-    const pods = this.podRepo!.getPodsForRig(rigId);
+  private exportPodAware(rigId: RigId, rig: import("./types.js").RigWithRelations, podRepo: PodRepository): RigSpec {
+    const pods = podRepo.getPodsForRig(rigId);
     const sessions = this.sessionRecords.sessionsOfRig(rigId);
 
     // Build maps for lookups
     // logicalId is "podSpecId.memberLocalId" — extract both parts
-    const idToLogical = new Map(rig.nodes.map((n) => [n.id, n.logicalId]));
     const idToMemberLocal = new Map(rig.nodes.map((n) => [n.id, n.logicalId.includes(".") ? n.logicalId.split(".").slice(1).join(".") : n.logicalId]));
     const idToNode = new Map(rig.nodes.map((n) => [n.id, n]));
-    const nodeIdToPodId = new Map(rig.nodes.map((n) => [n.id, n.podId]));
 
     // Group nodes by podId
     const nodesByPod: Map<string, typeof rig.nodes> = new Map();
@@ -139,14 +135,14 @@ export class RigSpecExporter {
       const nodeSessions = sessions
         .filter((s) => s.nodeId === nodeId)
         .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
-      const latest = nodeSessions.length > 0 ? nodeSessions[nodeSessions.length - 1]! : null;
+      const latest = nodeSessions.at(-1) ?? null;
       return latest?.restorePolicy ?? idToNode.get(nodeId)?.restorePolicy ?? undefined;
     };
 
     // Build pod specs
     const podSpecs: RigSpecPod[] = pods.map((pod) => {
       const podNodes = nodesByPod.get(pod.id) ?? [];
-      const memberNodeIds = new Set(podNodes.map((n) => n.id));
+      const memberLocalById = new Map(podNodes.map((n) => [n.id, idToMemberLocal.get(n.id) ?? n.logicalId]));
 
       const members: RigSpecPodMember[] = podNodes.map((node) => {
         if (!node.runtime) {
@@ -196,13 +192,11 @@ export class RigSpecExporter {
       });
 
       // Pod-local edges: both endpoints are in this pod
-      const podEdges: RigSpecPodEdge[] = rig.edges
-        .filter((e) => memberNodeIds.has(e.sourceId) && memberNodeIds.has(e.targetId))
-        .map((e) => ({
-          kind: e.kind,
-          from: idToMemberLocal.get(e.sourceId)!,
-          to: idToMemberLocal.get(e.targetId)!,
-        }));
+      const podEdges: RigSpecPodEdge[] = rig.edges.flatMap((e) => {
+        const from = memberLocalById.get(e.sourceId);
+        const to = memberLocalById.get(e.targetId);
+        return from !== undefined && to !== undefined ? [{ kind: e.kind, from, to }] : [];
+      });
 
       // Derive pod spec id from the first member's logicalId prefix (e.g., "dev" from "dev.impl")
       const podSpecId = pod.namespace;
@@ -226,17 +220,12 @@ export class RigSpecExporter {
 
     // Cross-pod edges: endpoints in different pods
     // logicalId is already "podSpecId.memberLocalId" — use directly as qualified ref
-    const crossPodEdges: RigSpecCrossPodEdge[] = rig.edges
-      .filter((e) => {
-        const srcPod = nodeIdToPodId.get(e.sourceId);
-        const tgtPod = nodeIdToPodId.get(e.targetId);
-        return srcPod && tgtPod && srcPod !== tgtPod;
-      })
-      .map((e) => ({
-        kind: e.kind,
-        from: idToLogical.get(e.sourceId)!,
-        to: idToLogical.get(e.targetId)!,
-      }));
+    const crossPodEdges: RigSpecCrossPodEdge[] = rig.edges.flatMap((e) => {
+      const srcNode = idToNode.get(e.sourceId);
+      const tgtNode = idToNode.get(e.targetId);
+      if (!srcNode?.podId || !tgtNode?.podId || srcNode.podId === tgtNode.podId) return [];
+      return [{ kind: e.kind, from: srcNode.logicalId, to: tgtNode.logicalId }];
+    });
 
     // OPR.0.4.8.3 Seam B: rig-level permission_policy is a RIG-ROW field (not derivable
     // from the spec re-emit) — explicit repository read, emitted only when set.
@@ -252,12 +241,14 @@ export class RigSpecExporter {
       ...(piManagedBlockDestination ? { pi: piManagedBlockDestination } : {}),
     };
 
+    const questionAutoAnswerMinutes = this.rigRepo.getRigQuestionAutoAnswerMinutes(rigId);
+
     return {
       version: "0.2",
       name: rig.rig.name,
       ...(rigPermissionPolicy ? { permissionPolicy: rigPermissionPolicy } : {}),
       ...(this.rigRepo.getRigNonInterruptive(rigId) ? { nonInterruptive: true } : {}),
-      ...(this.rigRepo.getRigQuestionAutoAnswerMinutes(rigId) !== null ? { questionPolicy: { autoAnswerAfter: this.rigRepo.getRigQuestionAutoAnswerMinutes(rigId)! } } : {}),
+      ...(questionAutoAnswerMinutes !== null ? { questionPolicy: { autoAnswerAfter: questionAutoAnswerMinutes } } : {}),
       ...(Object.keys(managedBlocks).length > 0 ? { managedBlocks } : {}),
       ...(workspace ? { workspace } : {}),
       pods: podSpecs,

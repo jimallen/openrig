@@ -131,7 +131,7 @@ function keyOfNote(note: string): string | null {
     if (!note.startsWith(prefix)) continue;
     const rest = note.slice(prefix.length).trim();
     const m = /^([^;()]+?)(?:;|\s*\(|$)/.exec(rest);
-    return m ? m[1]!.trim() : null;
+    return m?.[1]?.trim() ?? null;
   }
   return null;
 }
@@ -162,7 +162,9 @@ function rowEpisode(transitions: RowTransitionView[], idsHash: string, seat: str
   let reserves = 0;
   // listTransitions returns oldest-first; walk newest-first.
   for (let i = transitions.length - 1; i >= 0; i--) {
-    const note = transitions[i]!.transitionNote ?? "";
+    const t = transitions[i];
+    if (!t) continue;
+    const note = t.transitionNote ?? "";
     const key = keyOfNote(note);
     if (!key) continue;
     if (note.startsWith(CLOSE_PREFIX)) closed.add(key);
@@ -175,7 +177,7 @@ function rowEpisode(transitions: RowTransitionView[], idsHash: string, seat: str
       // set hash, and a new occupant keeps the seat's session name.
       if (!key.startsWith(`${seat}|`)) continue;
       const reserveGeneration = generationOfNote(note);
-      if (lastKey === null) { lastKey = key; lastGeneration = reserveGeneration; lastReserve = { ts: transitions[i]!.ts, transitionId: transitions[i]!.transitionId }; }
+      if (lastKey === null) { lastKey = key; lastGeneration = reserveGeneration; lastReserve = { ts: t.ts, transitionId: t.transitionId }; }
       // Another known occupant's open episode isn't this one's. An unknown generation still dedupes.
       const otherOccupant = generation !== null && reserveGeneration !== null && reserveGeneration !== generation;
       if (openKey === null && !closed.has(key) && !otherOccupant) openKey = key;
@@ -221,7 +223,9 @@ function openKeysOnRow(transitions: RowTransitionView[]): string[] {
   const closed: Set<string> = new Set();
   const open: string[] = [];
   for (let i = transitions.length - 1; i >= 0; i--) {
-    const note = transitions[i]!.transitionNote ?? "";
+    const t = transitions[i];
+    if (!t) continue;
+    const note = t.transitionNote ?? "";
     const key = keyOfNote(note);
     if (!key) continue;
     if (note.startsWith(CLOSE_PREFIX)) closed.add(key);
@@ -262,8 +266,12 @@ export function makeParkedOwnerConsumerPolicy(deps: ParkedOwnerConsumerDeps): Po
         const key = typeof n["episodeKey"] === "string" ? (n["episodeKey"]) : null;
         const primary = typeof n["primaryRow"] === "string" ? mintQitemId(n["primaryRow"]) : null;
         if (!key || !primary) continue;
-        if (!rowTransitions.has(primary)) rowTransitions.set(primary, deps.rows.listTransitions(primary));
-        const alreadyRecorded = rowTransitions.get(primary)!.some((t) => {
+        let transitions = rowTransitions.get(primary);
+        if (!transitions) {
+          transitions = deps.rows.listTransitions(primary);
+          rowTransitions.set(primary, transitions);
+        }
+        const alreadyRecorded = transitions.some((t) => {
           const note = t.transitionNote ?? "";
           return (note.startsWith(REFUSED_PREFIX) || note.startsWith(FAILED_PREFIX) || note.startsWith(DELIVERED_PREFIX)) && keyOfNote(note) === key;
         });
@@ -338,13 +346,13 @@ export function makeParkedOwnerConsumerPolicy(deps: ParkedOwnerConsumerDeps): Po
         // an obligation closed after diagnosis must not be named or woken.
         const fresh = new Set(deps.rows.listOpenIds(seat.sessionName));
         const namedIds = ids.filter((id) => fresh.has(id) && !deps.rows.recoveryOwnsWake?.(id));
-        if (namedIds.length === 0) {
+        const primaryRow = namedIds[0];
+        if (primaryRow === undefined) {
           skipped.push({ seat: seat.sessionName, why: ids.some(id => fresh.has(id)) ? "recovery-already-owns-wake" : "obligation-closed-between-derive-and-wake" });
           continue;
         }
 
         const idsHash = idsHashOf(namedIds);
-        const primaryRow = namedIds[0]!;
         const generation = deps.occupantGeneration?.(seat.sessionName) ?? null;
         const ep = rowEpisode(deps.rows.listTransitions(primaryRow), idsHash, seat.sessionName, generation);
         if (ep.openKey !== null) {

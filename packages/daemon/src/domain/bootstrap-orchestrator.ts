@@ -891,7 +891,10 @@ export class BootstrapOrchestrator {
     specSourcePath?: string,
   ): Promise<BootstrapResult> {
     const { mode } = opts;
-    const podInstantiator = this.deps.podInstantiator!;
+    const podInstantiator = this.deps.podInstantiator;
+    if (!podInstantiator) {
+      throw new Error("BootstrapOrchestrator: podInstantiator is required for pod-aware specs");
+    }
     const rigRoot = specDir;
 
     // A project rig runs inside the --cwd project: named after it, one folder per member.
@@ -923,17 +926,19 @@ export class BootstrapOrchestrator {
             .filter((node) => !node.cwd || !(real(node.cwd) + nodePath.sep).startsWith(ownRoot))
             .map((node) => ({ rigId: rig.id, cwd: node.cwd ?? "no folder recorded" }));
         });
-        if (foreign.length > 0) {
-          const msg = `A stopped rig named "${projectRig.rigName}" belongs to another folder (${foreign[0]!.cwd}), not to ${projectRig.projectRoot}; this launch will not resume or replace it. `
-            + `Rename this project folder, or archive that rig first with ${setOff(`rig archive ${shellWord(foreign[0]!.rigId)}`)}.`;
+        const [firstForeign] = foreign;
+        if (firstForeign) {
+          const msg = `A stopped rig named "${projectRig.rigName}" belongs to another folder (${firstForeign.cwd}), not to ${projectRig.projectRoot}; this launch will not resume or replace it. `
+            + `Rename this project folder, or archive that rig first with ${setOff(`rig archive ${shellWord(firstForeign.rigId)}`)}.`;
           stages.push({ stage: "resolve_spec", status: "failed", detail: { code: "project_rig_foreign", rigName: projectRig.rigName, rigIds: [...new Set(foreign.map((f) => f.rigId))], error: msg } });
           return { runId: run.id, status: "failed", stages, errors: [msg], warnings };
         }
         if (mode === "plan") {
           warnings.push(`A stopped rig named "${projectRig.rigName}" exists for this project; the launch will ask whether to resume it or start fresh.`);
         } else if (opts.onExisting !== "fresh") {
+          const singleExisting = existing.length === 1 ? existing[0] : undefined;
           const msg = `This project already has a stopped rig named "${projectRig.rigName}". `
-            + `Resume it with ${setOff(`rig up ${shellWord(existing.length === 1 ? rigAdviceHandle(repo, existing[0]!.id, projectRig.rigName) : projectRig.rigName)} --existing`)}. `
+            + `Resume it with ${setOff(`rig up ${shellWord(singleExisting ? rigAdviceHandle(repo, singleExisting.id, projectRig.rigName) : projectRig.rigName)} --existing`)}. `
             + `Or start fresh (archives it): add ${setOff("--on-existing fresh")}.`;
           stages.push({ stage: "resolve_spec", status: "failed", detail: { code: "project_rig_exists", rigName: projectRig.rigName, rigIds: existing.map((rig) => rig.id), error: msg } });
           return { runId: run.id, status: "failed", stages, errors: [msg], warnings };
@@ -1148,7 +1153,7 @@ export class BootstrapOrchestrator {
       status: finalStatus,
       stages,
       rigId: result.rigId,
-      errors: result.nodes.filter((n) => n.error).map((n) => n.error!),
+      errors: result.nodes.flatMap((n) => (n.error ? [n.error] : [])),
       warnings,
     });
   }

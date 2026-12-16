@@ -377,10 +377,10 @@ function parseAtoms(raw: unknown, files: ContextPackManifestFile[], sourcePath: 
   }
 
   // Cross-atom edges, after all ids are known.
-  for (let i = 0; i < atoms.length; i++) {
-    for (const req of atoms[i]!.requires ?? []) {
+  for (const [i, atom] of atoms.entries()) {
+    for (const req of atom.requires ?? []) {
       if (!seenIds.has(req)) {
-        throw atomError(sourcePath, i, `atom '${atoms[i]!.id}' requires '${req}', which no atom declares`);
+        throw atomError(sourcePath, i, `atom '${atom.id}' requires '${req}', which no atom declares`);
       }
     }
   }
@@ -398,14 +398,16 @@ function parseAtoms(raw: unknown, files: ContextPackManifestFile[], sourcePath: 
     const stack: { id: string; next: number }[] = [{ id: root.id, next: 0 }];
     state.set(root.id, "visiting");
     while (stack.length > 0) {
-      const frame = stack[stack.length - 1]!;
-      const reqs = byId.get(frame.id)!.requires ?? [];
-      if (frame.next >= reqs.length) {
+      const frame = stack[stack.length - 1];
+      if (frame === undefined) break;
+      const reqs = byId.get(frame.id)?.requires ?? [];
+      const req = reqs[frame.next];
+      if (req === undefined) {
         state.set(frame.id, "done");
         stack.pop();
         continue;
       }
-      const req = reqs[frame.next++]!;
+      frame.next++;
       const s = state.get(req);
       if (s === "done") continue;
       if (s === "visiting") {

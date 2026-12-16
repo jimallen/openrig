@@ -183,8 +183,9 @@ function parseArgvArray(raw: unknown, label: string): readonly string[] {
     }
     out.push(word);
   }
-  if (!isAllowedGuardedExecutable(out[0]!)) {
-    throw new Error(`${label}[0] ("${out[0]!}") is forbidden as a guarded_exec executable (shells, interpreters, relative paths, and globs are refused)`);
+  const executable = out[0];
+  if (executable === undefined || !isAllowedGuardedExecutable(executable)) {
+    throw new Error(`${label}[0] ("${executable ?? ""}") is forbidden as a guarded_exec executable (shells, interpreters, relative paths, and globs are refused)`);
   }
   return out;
 }
@@ -278,7 +279,7 @@ function matchesForbiddenFlag(arg: string, forbidden: string): boolean {
     arg.startsWith("-") &&
     !arg.startsWith("--") &&
     arg.length > 2 &&
-    arg.slice(1).includes(forbidden[1]!)
+    arg.slice(1).includes(forbidden.slice(1))
   ) {
     return true;
   }
@@ -293,8 +294,7 @@ export function matchesAllowedCommand(argv: readonly string[], rule: GuardedExec
     if (argv[i] !== rule.argvPrefix[i]) return false;
   }
   if (rule.allowExtraArgs && rule.forbidFlags.length > 0) {
-    for (let i = rule.argvPrefix.length; i < argv.length; i += 1) {
-      const arg = argv[i]!;
+    for (const arg of argv.slice(rule.argvPrefix.length)) {
       if (rule.forbidFlags.some((flag) => matchesForbiddenFlag(arg, flag))) return false;
     }
   }
@@ -341,25 +341,26 @@ export function evaluateGuardedExecPolicy(input: {
       reason: `guarded_exec refused because workflow spec provenance is untrusted (${provenance.reason}); only shipped built-in starters or clean git-tracked specs under <workspace.specs_root>/workflows are allowed.`,
     };
   }
-  if (argv.length === 0 || argv.some((w) => typeof w !== "string" || w.length === 0 || w.includes("\0"))) {
+  const executable = argv[0];
+  if (executable === undefined || argv.some((w) => typeof w !== "string" || w.length === 0 || w.includes("\0"))) {
     return {
       allowed: false,
       code: "forbidden_executable",
       reason: "guarded_exec argv must be a non-empty array of NUL-free strings.",
     };
   }
-  if (!isAllowedGuardedExecutable(argv[0]!)) {
+  if (!isAllowedGuardedExecutable(executable)) {
     return {
       allowed: false,
       code: "forbidden_executable",
-      reason: `guarded_exec executable "${argv[0]!}" is forbidden (shells, interpreters, relative paths, and globs are refused).`,
+      reason: `guarded_exec executable "${executable}" is forbidden (shells, interpreters, relative paths, and globs are refused).`,
     };
   }
   if (typeof resolvedExecutablePath !== "string" || resolvedExecutablePath.length === 0) {
     return {
       allowed: false,
       code: "unresolved_executable",
-      reason: `guarded_exec executable "${argv[0]!}" could not be resolved to a verified OS realpath (fail-closed; symlinks to shells/interpreters cannot be ruled out without realpath resolution).`,
+      reason: `guarded_exec executable "${executable}" could not be resolved to a verified OS realpath (fail-closed; symlinks to shells/interpreters cannot be ruled out without realpath resolution).`,
     };
   }
   if (!isAbsoluteExecutablePath(resolvedExecutablePath) || !isAllowedGuardedExecutable(resolvedExecutablePath)) {
@@ -371,10 +372,12 @@ export function evaluateGuardedExecPolicy(input: {
   }
   const resolvedArgv = [resolvedExecutablePath, ...argv.slice(1)];
   const matched = policy.allowedCommands.some((rule) => {
+    const ruleExecutable = rule.argvPrefix[0];
+    if (ruleExecutable === undefined) return false;
     if (!matchesAllowedCommand(argv, rule)) return false;
     // If the allowlist entry pins an absolute path, require the OS-resolved realpath to match the allowlist entry as well
     // so an allowlisted absolute symlink cannot redirect to a different binary.
-    if (isAbsoluteExecutablePath(rule.argvPrefix[0]!)) {
+    if (isAbsoluteExecutablePath(ruleExecutable)) {
       return matchesAllowedCommand(resolvedArgv, rule);
     }
     return true;

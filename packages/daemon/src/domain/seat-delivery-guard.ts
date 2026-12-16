@@ -365,9 +365,9 @@ export function selectGuardTarget(rows: GuardTargetCandidate[], name: string, re
   };
   // A node-key lookup can join several live session rows for the same seat. They are one target only when every
   // candidate has the same seat identity; preserve ambiguity refusals for any differing target.
-  if (rows.length > 1 && rows.every((row) => row.nodeId === name)) {
-    const first = rows[0]!;
-    if (rows.every((row) => row.session === first.session && row.occupant === first.occupant && row.pane === first.pane)) return strip(first);
+  const firstRow = rows[0];
+  if (firstRow && rows.length > 1 && rows.every((row) => row.nodeId === name)) {
+    if (rows.every((row) => row.session === firstRow.session && row.occupant === firstRow.occupant && row.pane === firstRow.pane)) return strip(firstRow);
   }
   // Node, pane and logical-id lookups retain their existing direct-key rules.
   const direct = rows.some((row) => row.nodeId === name || row.pane === name || row.logicalId === name);
@@ -380,8 +380,12 @@ export function selectGuardTarget(rows: GuardTargetCandidate[], name: string, re
   }
   const originalRows = direct ? rows.filter((row) => row.nodeId === name || row.pane === name || row.logicalId === name || row.session === name) : rows;
   const unarchived = originalRows.filter((row) => row.archivedAt === null);
-  if (unarchived.length === 0) return originalRows.length === 1 ? strip(originalRows[0]!) : null;
-  if (unarchived.length === 1) return strip(unarchived[0]!);
+  const [singleUnarchived] = unarchived;
+  if (!singleUnarchived) {
+    const [singleOriginal] = originalRows;
+    return originalRows.length === 1 && singleOriginal ? strip(singleOriginal) : null;
+  }
+  if (unarchived.length === 1) return strip(singleUnarchived);
   const boundBySession = unarchived.filter((r) => r.session === name);
   const boundByPane = unarchived.filter((r) => r.pane === name);
   // Same-rig duplicates stay refused (#141). Cross-rig history stacking — pane
@@ -393,7 +397,8 @@ export function selectGuardTarget(rows: GuardTargetCandidate[], name: string, re
     if (rigsForSet.size === 1) return null;
     const live = set.filter((r) => r.liveSessionId !== null);
     const distinctLiveRigs = new Set(live.map((r) => r.rigId));
-    if (distinctLiveRigs.size === 1) return strip(live[0]!);
+    const [firstLive] = live;
+    if (distinctLiveRigs.size === 1 && firstLive) return strip(firstLive);
     if (distinctLiveRigs.size > 1) return null;
   }
   // nothing live disambiguates: exactly one match is still required (#174).
