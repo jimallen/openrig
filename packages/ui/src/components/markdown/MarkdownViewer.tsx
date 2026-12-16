@@ -55,7 +55,7 @@ export function MarkdownViewer({ content, assetBasePath, hideFrontmatter = false
             type="button"
             data-testid="markdown-viewer-mode-rendered"
             data-active={mode === "rendered"}
-            onClick={() => setMode("rendered")}
+            onClick={() => { setMode("rendered"); }}
             className={`border px-2 py-0.5 font-mono text-[9px] uppercase tracking-[0.10em] ${
               mode === "rendered"
                 ? "border-on-surface bg-inverse-surface text-background"
@@ -68,7 +68,7 @@ export function MarkdownViewer({ content, assetBasePath, hideFrontmatter = false
             type="button"
             data-testid="markdown-viewer-mode-raw"
             data-active={mode === "raw"}
-            onClick={() => setMode("raw")}
+            onClick={() => { setMode("raw"); }}
             className={`border px-2 py-0.5 font-mono text-[9px] uppercase tracking-[0.10em] ${
               mode === "raw"
                 ? "border-on-surface bg-inverse-surface text-background"

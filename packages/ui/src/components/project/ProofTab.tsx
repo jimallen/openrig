@@ -201,7 +201,7 @@ function ProofSliceCard({
               const url = fileAssetUrl(resolved.rootName, `${proofRel}/${img.name}`);
               return (
                 <figure key={img.name} data-testid={`proof-thumb-${img.name}`} className="border border-outline-variant bg-surface-lowest/40">
-                  <button type="button" onClick={() => setPreview(url)} className="block w-full" aria-label={`Open ${img.name}`}>
+                  <button type="button" onClick={() => { setPreview(url); }} className="block w-full" aria-label={`Open ${img.name}`}>
                     <img src={url} alt={img.name} loading="lazy" className="block h-[150px] w-full object-cover object-top" />
                   </button>
                   <figcaption className="truncate border-t border-outline-variant px-2 py-1 font-mono text-[8px] uppercase tracking-[0.08em] text-on-surface-variant">
@@ -245,7 +245,7 @@ function ProofSliceCard({
         </ul>
       ) : null}
 
-      <Lightbox src={preview} alt={preview ? "proof capture" : ""} onClose={() => setPreview(null)} />
+      <Lightbox src={preview} alt={preview ? "proof capture" : ""} onClose={() => { setPreview(null); }} />
     </section>
   );
 }

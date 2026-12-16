@@ -65,11 +65,11 @@ describe("no interactive control nested in another (workspaces-o9o.152)", () => 
   it("the topology tree: the selected host, an expanded rig and an expanded pod keep toggle and link side by side", async () => {
     const { container } = renderWithRouter(() => <TopologyTreeView />);
     // Expanded through each row's first button, which every revision of the tree has, so the nesting is judged first.
-    await waitFor(() => expect(screen.getByTestId("topology-rig-rig_a")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("topology-rig-rig_a")).toBeTruthy(); });
     const rigButton = screen.getByTestId("topology-rig-rig_a").querySelector("button");
     if (!rigButton) throw new Error("Expected toggle button on topology-rig-rig_a");
     fireEvent.click(rigButton);
-    await waitFor(() => expect(screen.getByTestId("topology-pod-rig_a-lead")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("topology-pod-rig_a-lead")).toBeTruthy(); });
     const podButton = screen.getByTestId("topology-pod-rig_a-lead").querySelector("button");
     if (!podButton) throw new Error("Expected toggle button on topology-pod-rig_a-lead");
     fireEvent.click(podButton);
@@ -83,7 +83,7 @@ describe("no interactive control nested in another (workspaces-o9o.152)", () => 
 
   it("the project tree's workspace row keeps its toggle and its open link side by side", async () => {
     const { container } = renderWithRouter(() => <ProjectTreeView />);
-    await waitFor(() => expect(screen.getByTestId("project-workspace-toggle")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("project-workspace-toggle")).toBeTruthy(); });
     const toggle = screen.getByTestId("project-workspace-toggle");
     expect(toggle.contains(screen.getByTestId("project-workspace-link"))).toBe(false);
     expect(nestedInteractive(container)).toEqual([]);

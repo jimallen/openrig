@@ -120,13 +120,12 @@ function isViewableArtifact(path: string): boolean {
 export function StoryGraph({ forest }: { forest: StoryForest }): JSX.Element {
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
 
-  const toggle = (id: string) =>
-    setExpanded((prev) => {
+  const toggle = (id: string) => { setExpanded((prev) => {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id);
       else next.add(id);
       return next;
-    });
+    }); };
 
   // Row layout (top -> bottom = most-recent -> origin). Each row owns a topline
   // (54px) plus, when expanded, a detail panel. Heights drive the gutter SVG so
@@ -233,7 +232,7 @@ export function StoryGraph({ forest }: { forest: StoryForest }): JSX.Element {
                   <button
                     type="button"
                     className="sg-topline"
-                    onClick={() => toggle(node.qitemId)}
+                    onClick={() => { toggle(node.qitemId); }}
                     aria-expanded={isExpanded}
                     data-testid={`story-row-${node.qitemId}`}
                   >

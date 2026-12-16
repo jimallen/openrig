@@ -31,7 +31,7 @@ import type { NeedsYouBand, NeedsYouItem } from "../src/hooks/useReview.js";
 import type { WorkflowInstanceWithDeadline } from "../src/hooks/useWorkflow.js";
 import type { EvidenceContext } from "../src/components/review/EvidenceOpener.js";
 
-afterEach(() => cleanup());
+afterEach(() => { cleanup(); });
 
 const item = (over: Partial<NeedsYouItem>): NeedsYouItem => ({
   source: "agent",
@@ -138,7 +138,7 @@ describe("WF-4 render-parity — the NEEDS-YOU deep-link across ALL FOUR kinds",
     const { getByTestId } = renderAccordion({ items: FOUR_KINDS, provenance: "test" });
     // TanStack Router resolves the route asynchronously; await the band before
     // querying rows (OPR.0.4.6.WF4 leg-8 test-only fix; pattern: discovery-overlay).
-    await waitFor(() => expect(getByTestId("needs-you-band")).toBeTruthy());
+    await waitFor(() => { expect(getByTestId("needs-you-band")).toBeTruthy(); });
     for (const row of FOUR_KINDS) {
       fireEvent.click(getByTestId(`needs-you-row-${row.identity}`));
       const link = getByTestId(`needs-you-workflow-link-${row.identity}`);
@@ -155,7 +155,7 @@ describe("WF-4 render-parity — the NEEDS-YOU deep-link across ALL FOUR kinds",
 
   it("a non-workflow row renders NO deep-link (omit-when-absent render-parity)", async () => {
     const { getByTestId, queryByTestId } = renderAccordion({ items: [item({ identity: "plain" })], provenance: "test" });
-    await waitFor(() => expect(getByTestId("needs-you-row-plain")).toBeTruthy());
+    await waitFor(() => { expect(getByTestId("needs-you-row-plain")).toBeTruthy(); });
     fireEvent.click(getByTestId("needs-you-row-plain"));
     expect(queryByTestId("needs-you-workflow-link-plain")).toBeNull();
   });

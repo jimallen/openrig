@@ -102,7 +102,7 @@ describe("useSliceTimelineMarkdown — production wire calls /api/files/read wit
       { wrapper: makeWrapper() },
     );
 
-    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    await waitFor(() => { expect(result.current.isLoading).toBe(false); });
     expect(result.current.content).toContain("kind: incident-timeline");
     expect(result.current.resolved).toEqual({
       rootName: "workspace",
@@ -136,7 +136,7 @@ describe("useSliceTimelineMarkdown — production wire calls /api/files/read wit
       { wrapper: makeWrapper() },
     );
 
-    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    await waitFor(() => { expect(result.current.isLoading).toBe(false); });
     expect(result.current.unavailable).toBe(true);
     expect(result.current.content).toBeNull();
     expect(result.current.resolved).toBeNull();
@@ -162,7 +162,7 @@ describe("useSliceTimelineMarkdown — production wire calls /api/files/read wit
       () => useSliceTimelineMarkdown("/Users/example/.openrig/shared-docs/internal-docs/slices/some-slice"),
       { wrapper: makeWrapper() },
     );
-    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    await waitFor(() => { expect(result.current.isLoading).toBe(false); });
     expect(result.current.unavailable).toBe(true);
     expect(result.current.content).toBeNull();
   });

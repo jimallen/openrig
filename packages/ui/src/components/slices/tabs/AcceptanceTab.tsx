@@ -70,7 +70,7 @@ export function AcceptanceTab({ acceptance }: { acceptance: SliceDetail["accepta
                 type="button"
                 data-testid={`acceptance-filter-${f}`}
                 data-active={filter === f}
-                onClick={() => setFilter(f)}
+                onClick={() => { setFilter(f); }}
                 className={`border px-2 py-1 font-mono text-[9px] uppercase tracking-[0.10em] ${
                   filter === f
                     ? "border-on-surface bg-inverse-surface text-background"
@@ -198,7 +198,7 @@ function AcceptanceRow({ item, idx }: { item: AcceptanceItem; idx: number }) {
     >
       <button
         type="button"
-        onClick={() => setExpanded((v) => !v)}
+        onClick={() => { setExpanded((v) => !v); }}
         data-testid={`acceptance-item-${String(idx)}-toggle`}
         className="flex w-full items-start gap-2 py-1.5 text-left hover:bg-background"
       >

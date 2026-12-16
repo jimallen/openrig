@@ -75,7 +75,7 @@ describe("VerbActions — optimistic outcome (demo-bug fix #1)", () => {
     fireEvent.click(getByTestId("mc-verb-approve"));
     fireEvent.click(getByTestId("mc-verb-submit"));
 
-    await waitFor(() => expect(onOptimisticOutcome).toHaveBeenCalledTimes(1));
+    await waitFor(() => { expect(onOptimisticOutcome).toHaveBeenCalledTimes(1); });
     const outcome = onOptimisticOutcome.mock.calls[0]?.[0];
     if (!outcome) throw new Error("Expected onOptimisticOutcome call argument");
     expect(outcome.verb).toBe("approve");
@@ -131,7 +131,7 @@ describe("VerbActions — optimistic outcome (demo-bug fix #1)", () => {
     fireEvent.change(input, { target: { value: "orch-lead@rig" } });
     fireEvent.click(getByTestId("mc-verb-submit"));
 
-    await waitFor(() => expect(onOptimisticOutcome).toHaveBeenCalledTimes(1));
+    await waitFor(() => { expect(onOptimisticOutcome).toHaveBeenCalledTimes(1); });
     const outcome = onOptimisticOutcome.mock.calls[0]?.[0];
     if (!outcome) throw new Error("Expected onOptimisticOutcome call argument");
     expect(outcome.verb).toBe("route");
@@ -147,7 +147,7 @@ describe("VerbActions — optimistic outcome (demo-bug fix #1)", () => {
     });
     fireEvent.click(getByTestId("mc-verb-approve"));
     fireEvent.click(getByTestId("mc-verb-submit"));
-    await waitFor(() => expect(onOptimisticOutcome).toHaveBeenCalled());
+    await waitFor(() => { expect(onOptimisticOutcome).toHaveBeenCalled(); });
     // After success, the verb-detail panel (Cancel/Confirm row) is gone.
     expect(queryByTestId("mc-verb-submit")).toBeNull();
     expect(queryByTestId("mc-verb-error")).toBeNull();

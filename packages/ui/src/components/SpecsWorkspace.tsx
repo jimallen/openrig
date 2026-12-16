@@ -311,11 +311,11 @@ export function SpecsWorkspaceProvider({ children }: { children: ReactNode }): J
     saveRigDraft,
     rememberRigDraft,
     selectRigDraft,
-    clearSelectedRigDraft: () => setSelectedRigDraftId(null),
+    clearSelectedRigDraft: () => { setSelectedRigDraftId(null); },
     saveAgentDraft,
     rememberAgentDraft,
     selectAgentDraft,
-    clearSelectedAgentDraft: () => setSelectedAgentDraftId(null),
+    clearSelectedAgentDraft: () => { setSelectedAgentDraftId(null); },
     setBootstrapSourceRef: setBootstrapSourceRefState,
   }), [
     pathname,

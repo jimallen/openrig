@@ -153,7 +153,7 @@ function ProofPacketSection({ sliceName, packet }: { sliceName: string; packet: 
                   <button
                     type="button"
                     data-testid={`tests-packet-screenshot-open-${rel}`}
-                    onClick={() => setSelectedScreenshot(rel)}
+                    onClick={() => { setSelectedScreenshot(rel); }}
                     className="block w-full text-left"
                   >
                     <img
@@ -176,7 +176,7 @@ function ProofPacketSection({ sliceName, packet }: { sliceName: string; packet: 
         <ProofImageViewer
           sliceName={sliceName}
           relPath={selectedScreenshot}
-          onClose={() => setSelectedScreenshot(null)}
+          onClose={() => { setSelectedScreenshot(null); }}
           testId="tests-screenshot-viewer"
           imageTestId="tests-screenshot-viewer-image"
           closeTestId="tests-screenshot-viewer-close"

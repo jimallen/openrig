@@ -151,7 +151,7 @@ function LibraryRigReviewContent({ review }: { review: LibraryRigReview }) {
                     const copied = await copyText(text);
                     if (!copied) { setSetupCopyFailure({ text }); return; }
                     setSetupPromptCopied(true);
-                    window.setTimeout(() => setSetupPromptCopied(false), 2000);
+                    window.setTimeout(() => { setSetupPromptCopied(false); }, 2000);
                   })()}
                 >
                   {setupPromptCopied ? "Copied" : "Copy Setup Prompt"}
@@ -596,7 +596,7 @@ function AgentImageReviewBody({
     const ok = await copyText(preview.starterSnippet);
     if (ok) {
       setSnippetCopied(true);
-      window.setTimeout(() => setSnippetCopied(false), 2000);
+      window.setTimeout(() => { setSnippetCopied(false); }, 2000);
     } else setSnippetCopyFailure({ text: preview.starterSnippet });
   };
 

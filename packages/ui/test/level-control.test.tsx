@@ -11,7 +11,7 @@ const mockFetch = vi.fn();
 globalThis.fetch = mockFetch;
 
 beforeEach(() => mockFetch.mockReset());
-afterEach(() => cleanup());
+afterEach(() => { cleanup(); });
 
 function settingsResponse(values: Partial<Record<string, string | boolean>>) {
   return {
@@ -77,7 +77,7 @@ describe("LevelControl (OPR.0.4.1.27 Unit 3)", () => {
     mockHighlights({});
     const { findByTestId } = withQC(<LevelControl />);
     const readout = await findByTestId("level-control-readout");
-    await waitFor(() => expect(readout.textContent).toMatch(/highlights/i));
+    await waitFor(() => { expect(readout.textContent).toMatch(/highlights/i); });
   });
 
   it("clicking a level calls setLevel → POSTs the changed keys (needs-you turns 3 off)", async () => {
@@ -85,7 +85,7 @@ describe("LevelControl (OPR.0.4.1.27 Unit 3)", () => {
     mockHighlights(posted);
     const { findByTestId } = withQC(<LevelControl />);
     const needsYou = await findByTestId("level-control-option-needs-you");
-    await waitFor(() => expect((needsYou as HTMLButtonElement).disabled).toBe(false));
+    await waitFor(() => { expect((needsYou as HTMLButtonElement).disabled).toBe(false); });
     fireEvent.click(needsYou);
     await waitFor(() => {
       expect(posted["feed.subscriptions.approvals"]).toContain("false");
