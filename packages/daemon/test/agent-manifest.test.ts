@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { parseAgentSpec, validateAgentSpec, normalizeAgentSpec } from "../src/domain/agent-manifest.js";
+import { must } from "./helpers/must.js";
 
 const VALID_SPEC = `
 version: "0.2"
@@ -87,18 +88,18 @@ describe("AgentSpec manifest parser + validator", () => {
     expect(spec.name).toBe("implementer");
     expect(spec.version).toBe("0.2");
     expect(spec.imports).toHaveLength(1);
-    expect(spec.imports[0]!.ref).toBe("local:agents/acme-standards");
+    expect(must(spec.imports[0]).ref).toBe("local:agents/acme-standards");
     expect(spec.startup.files).toHaveLength(2);
     // Defaults applied
-    expect(spec.startup.files[0]!.deliveryHint).toBe("auto");
-    expect(spec.startup.files[1]!.deliveryHint).toBe("auto"); // defaulted
-    expect(spec.startup.files[0]!.required).toBe(true);
-    expect(spec.startup.files[0]!.appliesOn).toEqual(["fresh_start", "restore"]); // defaulted
+    expect(must(spec.startup.files[0]).deliveryHint).toBe("auto");
+    expect(must(spec.startup.files[1]).deliveryHint).toBe("auto"); // defaulted
+    expect(must(spec.startup.files[0]).required).toBe(true);
+    expect(must(spec.startup.files[0]).appliesOn).toEqual(["fresh_start", "restore"]); // defaulted
     expect(spec.resources.skills).toHaveLength(1);
     expect(spec.resources.runtimeResources).toHaveLength(1);
     expect(spec.profiles["tdd"]).toBeDefined();
-    expect(spec.profiles["tdd"]!.uses.skills).toContain("deep-pr-review");
-    expect(spec.profiles["tdd"]!.uses.skills).toContain("acme-standards:repo-rules");
+    expect(must(spec.profiles["tdd"]).uses.skills).toContain("deep-pr-review");
+    expect(must(spec.profiles["tdd"]).uses.skills).toContain("acme-standards:repo-rules");
     expect(spec.defaults?.lifecycle?.executionMode).toBe("interactive_resident");
   });
 
@@ -552,50 +553,50 @@ ${activityBlock}
     it("accepts a valid integer override (snake_case yaml form)", () => {
       const raw = parseAgentSpec(baseSpec(`    activity:\n      silence_window_seconds: 7`));
       const spec = normalizeAgentSpec(raw);
-      expect(spec.profiles["default"]!.activity?.silenceWindowSeconds).toBe(7);
+      expect(must(spec.profiles["default"]).activity?.silenceWindowSeconds).toBe(7);
     });
 
     it("accepts a valid integer override (camelCase form)", () => {
       const raw = parseAgentSpec(baseSpec(`    activity:\n      silenceWindowSeconds: 12`));
       const spec = normalizeAgentSpec(raw);
-      expect(spec.profiles["default"]!.activity?.silenceWindowSeconds).toBe(12);
+      expect(must(spec.profiles["default"]).activity?.silenceWindowSeconds).toBe(12);
     });
 
     it("accepts boundary values 1 and 3600", () => {
       const lo = normalizeAgentSpec(parseAgentSpec(baseSpec(`    activity:\n      silence_window_seconds: 1`)));
-      expect(lo.profiles["default"]!.activity?.silenceWindowSeconds).toBe(1);
+      expect(must(lo.profiles["default"]).activity?.silenceWindowSeconds).toBe(1);
       const hi = normalizeAgentSpec(parseAgentSpec(baseSpec(`    activity:\n      silence_window_seconds: 3600`)));
-      expect(hi.profiles["default"]!.activity?.silenceWindowSeconds).toBe(3600);
+      expect(must(hi.profiles["default"]).activity?.silenceWindowSeconds).toBe(3600);
     });
 
     it("drops out-of-range values (0, 3601, -1) so the launcher default applies", () => {
       const zero = normalizeAgentSpec(parseAgentSpec(baseSpec(`    activity:\n      silence_window_seconds: 0`)));
-      expect(zero.profiles["default"]!.activity).toBeUndefined();
+      expect(must(zero.profiles["default"]).activity).toBeUndefined();
       const tooBig = normalizeAgentSpec(parseAgentSpec(baseSpec(`    activity:\n      silence_window_seconds: 3601`)));
-      expect(tooBig.profiles["default"]!.activity).toBeUndefined();
+      expect(must(tooBig.profiles["default"]).activity).toBeUndefined();
       const negative = normalizeAgentSpec(parseAgentSpec(baseSpec(`    activity:\n      silence_window_seconds: -1`)));
-      expect(negative.profiles["default"]!.activity).toBeUndefined();
+      expect(must(negative.profiles["default"]).activity).toBeUndefined();
     });
 
     it("drops non-integer values (3.5, NaN, Infinity)", () => {
       const fractional = normalizeAgentSpec(parseAgentSpec(baseSpec(`    activity:\n      silence_window_seconds: 3.5`)));
-      expect(fractional.profiles["default"]!.activity).toBeUndefined();
+      expect(must(fractional.profiles["default"]).activity).toBeUndefined();
       const nan = normalizeAgentSpec(parseAgentSpec(baseSpec(`    activity:\n      silence_window_seconds: .nan`)));
-      expect(nan.profiles["default"]!.activity).toBeUndefined();
+      expect(must(nan.profiles["default"]).activity).toBeUndefined();
       const inf = normalizeAgentSpec(parseAgentSpec(baseSpec(`    activity:\n      silence_window_seconds: .inf`)));
-      expect(inf.profiles["default"]!.activity).toBeUndefined();
+      expect(must(inf.profiles["default"]).activity).toBeUndefined();
     });
 
     it("drops non-numeric values ('seven', null) — typesafe at the parser boundary", () => {
       const stringy = normalizeAgentSpec(parseAgentSpec(baseSpec(`    activity:\n      silence_window_seconds: "seven"`)));
-      expect(stringy.profiles["default"]!.activity).toBeUndefined();
+      expect(must(stringy.profiles["default"]).activity).toBeUndefined();
       const empty = normalizeAgentSpec(parseAgentSpec(baseSpec(`    activity: {}`)));
-      expect(empty.profiles["default"]!.activity).toBeUndefined();
+      expect(must(empty.profiles["default"]).activity).toBeUndefined();
     });
 
     it("absent activity block → spec.profiles.default.activity is undefined (launcher default applies)", () => {
       const raw = normalizeAgentSpec(parseAgentSpec(baseSpec(``)));
-      expect(raw.profiles["default"]!.activity).toBeUndefined();
+      expect(must(raw.profiles["default"]).activity).toBeUndefined();
     });
   });
 });
@@ -631,7 +632,7 @@ profiles:
     expect(result.valid).toBe(true);
     expect((result.advisories ?? []).join(" ")).toMatch(/harness_native.*deprecated.*default-compaction/);
     const spec = normalizeAgentSpec(raw);
-    expect(spec.defaults!.lifecycle!.compactionStrategy).toBe("default-compaction");
+    expect(must(must(spec.defaults).lifecycle).compactionStrategy).toBe("default-compaction");
   });
 
   it("pod_continuity: deprecated alias — validates WITH advisory, normalizes to handover (RED at base: no advisory, old spelling normalized)", () => {
@@ -640,7 +641,7 @@ profiles:
     expect(result.valid).toBe(true);
     expect((result.advisories ?? []).join(" ")).toMatch(/pod_continuity.*deprecated.*handover/);
     const spec = normalizeAgentSpec(raw);
-    expect(spec.defaults!.lifecycle!.compactionStrategy).toBe("handover");
+    expect(must(must(spec.defaults).lifecycle).compactionStrategy).toBe("handover");
   });
 
   it("custom_prompt rejection is byte-identical to the shipped teaching error (regression floor — green at base)", () => {
@@ -665,7 +666,7 @@ profiles:
   default: {}
 `);
     const spec = normalizeAgentSpec(raw);
-    expect(spec.defaults!.lifecycle!.compactionStrategy).toBe("default-compaction");
+    expect(must(must(spec.defaults).lifecycle).compactionStrategy).toBe("default-compaction");
   });
 });
 
@@ -710,7 +711,7 @@ profiles:
     const result = validateAgentSpec(raw);
     expect(result.valid).toBe(true);
     expect(result.advisories).toBeDefined();
-    expect(result.advisories!.join(" ")).toMatch(/defaults\.effort.*non-string.*42.*ignored/);
+    expect(must(result.advisories).join(" ")).toMatch(/defaults\.effort.*non-string.*42.*ignored/);
   });
 
   it("defaults.effort: empty string produces advisory", () => {
@@ -726,7 +727,7 @@ profiles:
     const result = validateAgentSpec(raw);
     expect(result.valid).toBe(true);
     expect(result.advisories).toBeDefined();
-    expect(result.advisories!.join(" ")).toMatch(/defaults\.effort.*non-string.*ignored/);
+    expect(must(result.advisories).join(" ")).toMatch(/defaults\.effort.*non-string.*ignored/);
   });
 
   it("defaults.effort: valid string value produces no advisory", () => {
@@ -758,7 +759,7 @@ profiles:
     const result = validateAgentSpec(raw);
     expect(result.valid).toBe(true);
     expect(result.advisories).toBeDefined();
-    expect(result.advisories!.join(" ")).toMatch(/profiles\.heavy\.preferences\.effort.*non-string.*ignored/);
+    expect(must(result.advisories).join(" ")).toMatch(/profiles\.heavy\.preferences\.effort.*non-string.*ignored/);
   });
 
   it("profiles.<name>.preferences.effort: valid string value produces no advisory", () => {

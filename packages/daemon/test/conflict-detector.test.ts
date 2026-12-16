@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 import { detectConflicts, type GuidanceConflictMeta } from "../src/domain/conflict-detector.js";
 import { InstallPlanner, type InstallPlanEntry } from "../src/domain/install-planner.js";
 import { PackageResolver, type FsOps } from "../src/domain/bundle/package-resolver.js";
+import { must } from "./helpers/must.js";
 
 function mockFs(files: Record<string, string>): FsOps {
   return {
@@ -64,7 +65,7 @@ describe("ConflictDetector", () => {
     const result = resolveAndPlan(BASIC_MANIFEST, {});
     const skill = result.actionable.find((e) => e.exportType === "skill");
     expect(skill).toBeDefined();
-    expect(skill!.classification).toBe("safe_projection");
+    expect(must(skill).classification).toBe("safe_projection");
     expect(result.noOps).toHaveLength(0);
   });
 
@@ -75,9 +76,9 @@ describe("ConflictDetector", () => {
     });
     const conflict = result.conflicts.find((e) => e.exportName === "foo/SKILL.md");
     expect(conflict).toBeDefined();
-    expect(conflict!.conflict!.existingHash).toBeDefined();
-    expect(conflict!.conflict!.sourceHash).toBeDefined();
-    expect(conflict!.conflict!.existingHash).not.toBe(conflict!.conflict!.sourceHash);
+    expect(must(must(conflict).conflict).existingHash).toBeDefined();
+    expect(must(must(conflict).conflict).sourceHash).toBeDefined();
+    expect(must(must(conflict).conflict).existingHash).not.toBe(must(must(conflict).conflict).sourceHash);
   });
 
   // Test 3: Existing skill, same content -> no-op
@@ -86,7 +87,7 @@ describe("ConflictDetector", () => {
       "/repo/.agents/skills/foo/SKILL.md": SKILL_CONTENT,
     });
     expect(result.noOps).toHaveLength(1);
-    expect(result.noOps[0]!.exportName).toBe("foo/SKILL.md");
+    expect(must(result.noOps[0]).exportName).toBe("foo/SKILL.md");
     expect(result.conflicts).toHaveLength(0);
   });
 
@@ -95,7 +96,7 @@ describe("ConflictDetector", () => {
     const result = resolveAndPlan(BASIC_MANIFEST, {});
     const guidance = result.actionable.find((e) => e.exportType === "guidance");
     expect(guidance).toBeDefined();
-    expect(guidance!.classification).toBe("safe_projection");
+    expect(must(guidance).classification).toBe("safe_projection");
   });
 
   // Test 5: Existing guidance, no managed block -> managed_merge, hasExistingBlock=false
@@ -148,7 +149,7 @@ exports:
 
     const hook = result.deferred.find((e) => e.exportType === "hook");
     expect(hook).toBeDefined();
-    expect(hook!.deferred).toBe(true);
+    expect(must(hook).deferred).toBe(true);
   });
 
   // Test 8: MCP -> deferred passthrough
@@ -179,7 +180,7 @@ exports:
 
     const mcp = result.deferred.find((e) => e.exportType === "mcp");
     expect(mcp).toBeDefined();
-    expect(mcp!.deferred).toBe(true);
+    expect(must(mcp).deferred).toBe(true);
   });
 
   // Test 9: Requirement -> external_install, deferred passthrough
@@ -211,7 +212,7 @@ requirements:
 
     const req = result.deferred.find((e) => e.exportType === "requirement");
     expect(req).toBeDefined();
-    expect(req!.classification).toBe("external_install");
+    expect(must(req).classification).toBe("external_install");
   });
 
   // Test 10: Multiple conflicts reported together
@@ -266,7 +267,7 @@ exports:
     });
     const agentNoOp = result.noOps.find((e) => e.exportType === "agent");
     expect(agentNoOp).toBeDefined();
-    expect(agentNoOp!.exportName).toBe("reviewer");
+    expect(must(agentNoOp).exportName).toBe("reviewer");
   });
 
   // Test 13: Existing agent, different content -> conflict
@@ -276,8 +277,8 @@ exports:
     });
     const conflict = result.conflicts.find((e) => e.exportType === "agent");
     expect(conflict).toBeDefined();
-    expect(conflict!.conflict!.existingHash).toBeDefined();
-    expect(conflict!.conflict!.sourceHash).toBeDefined();
+    expect(must(must(conflict).conflict).existingHash).toBeDefined();
+    expect(must(must(conflict).conflict).sourceHash).toBeDefined();
   });
 
   // Test 14: Agent target paths are YAML files
@@ -285,8 +286,8 @@ exports:
     const result = resolveAndPlan(BASIC_MANIFEST, {});
     const agent = result.entries.find((e) => e.exportType === "agent");
     expect(agent).toBeDefined();
-    expect(agent!.targetPath).toMatch(/\.yaml$/);
-    expect(agent!.targetPath).toContain("reviewer.yaml");
+    expect(must(agent).targetPath).toMatch(/\.yaml$/);
+    expect(must(agent).targetPath).toContain("reviewer.yaml");
   });
 
   // Test 15: Requirement entry has sourcePath undefined
@@ -317,11 +318,11 @@ requirements:
 
     const reqEntry = plan.entries.find((e) => e.exportType === "requirement");
     expect(reqEntry).toBeDefined();
-    expect(reqEntry!.sourcePath).toBeUndefined();
+    expect(must(reqEntry).sourcePath).toBeUndefined();
 
     const result = detectConflicts(plan, plannerFs);
     const refinedReq = result.deferred.find((e) => e.exportType === "requirement");
     expect(refinedReq).toBeDefined();
-    expect(refinedReq!.sourcePath).toBeUndefined();
+    expect(must(refinedReq).sourcePath).toBeUndefined();
   });
 });

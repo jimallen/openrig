@@ -42,6 +42,7 @@ import { rmSync } from "node:fs";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { must } from "./helpers/must.js";
 
 interface SendCall {
   session: string;
@@ -136,7 +137,7 @@ describe("W1 MF2 — the atomic seam is mandatory and single-DB", () => {
       repo.handoff({ qitemId: source.qitemId, fromSession: "driver@rig", toSession: "reviewer@rig", body: "y" }),
     ).rejects.toThrow(/intent store|outbox|unavailable/i);
     // the close rolled back — source stays open
-    expect(repo.getById(source.qitemId)!.state).toBe("pending");
+    expect(must(repo.getById(source.qitemId)).state).toBe("pending");
     db.close();
   });
 
@@ -185,7 +186,7 @@ describe("W1 transactional closure — W1-a: the durable intent row joins the te
     const intents = h.outbox.listForSender("driver@rig");
     const wake = intents.find((e) => e.destinationSession === "reviewer@rig");
     expect(wake).toBeTruthy();
-    expect(wake!.auditPointer).toBe(created.qitemId);
+    expect(must(wake).auditPointer).toBe(created.qitemId);
   });
 
   it("handoffAndComplete also stages the durable wake intent (symmetric)", async () => {
@@ -236,7 +237,7 @@ describe("W1 transactional closure — W1-a: the durable intent row joins the te
 
     // Source did NOT close.
     const reloaded = h.repo.getById(source.qitemId);
-    expect(reloaded!.state).toBe("pending");
+    expect(must(reloaded).state).toBe("pending");
     // No successor was created (only the original item exists for the seat).
     const successors = h.db
       .prepare("SELECT COUNT(*) AS n FROM queue_items WHERE handed_off_from = ?")
@@ -291,9 +292,9 @@ describe("W1 transactional closure — W1-b: the drain, with indeterminate-outco
     h.outcome.mode = "verified";
     const { created } = await doHandoff();
     const row = h.outbox.getById(`wake-intent-${created.qitemId}`);
-    expect(row!.deliveryState).toBe("delivered");
-    expect(row!.messageClass).toBe("nudge");
-    expect(row!.messageState).toBeNull(); // the drain owns a wake row, so it carries no message state
+    expect(must(row).deliveryState).toBe("delivered");
+    expect(must(row).messageClass).toBe("nudge");
+    expect(must(row).messageState).toBeNull(); // the drain owns a wake row, so it carries no message state
     expect(h.calls).toHaveLength(1);
   });
 
@@ -303,7 +304,7 @@ describe("W1 transactional closure — W1-b: the drain, with indeterminate-outco
     h.outcome.mode = "unverified";
     const { created } = await doHandoff();
     const row = h.outbox.getById(`wake-intent-${created.qitemId}`);
-    expect(row!.deliveryState).toBe("indeterminate");
+    expect(must(row).deliveryState).toBe("indeterminate");
   });
 
   it("a HARD delivery failure records FAILED and the item stays CLOSED (close is not conditional on delivery)", async () => {
@@ -314,7 +315,7 @@ describe("W1 transactional closure — W1-b: the drain, with indeterminate-outco
     // Q1 residue: a live-daemon transient failure lands in a VISIBLE state, not
     // lingering `pending` (a periodic retry is the named follow-on, out of scope).
     const row = h.outbox.getById(`wake-intent-${created.qitemId}`);
-    expect(row!.deliveryState).toBe("failed");
+    expect(must(row).deliveryState).toBe("failed");
   });
 
   it("demo1 — a crash-orphaned intent from a REAL handoff drains idempotently: drain twice, delivered ONCE", async () => {
@@ -327,7 +328,7 @@ describe("W1 transactional closure — W1-b: the drain, with indeterminate-outco
       qitemId: source.qitemId, fromSession: "driver@rig", toSession: "reviewer@rig", body: "y",
     });
     // committed but PENDING, and never sent — the crash window.
-    expect(g.outbox.getById(`wake-intent-${created.qitemId}`)!.deliveryState).toBe("pending");
+    expect(must(g.outbox.getById(`wake-intent-${created.qitemId}`)).deliveryState).toBe("pending");
     expect(g.calls).toHaveLength(0);
 
     g.attachTransport();
@@ -335,7 +336,7 @@ describe("W1 transactional closure — W1-b: the drain, with indeterminate-outco
     const first = await g.repo.drainPendingWakeIntents();
     expect(first.delivered).toBe(1);
     expect(g.calls).toHaveLength(1);
-    expect(g.outbox.getById(`wake-intent-${created.qitemId}`)!.deliveryState).toBe("delivered");
+    expect(must(g.outbox.getById(`wake-intent-${created.qitemId}`)).deliveryState).toBe("delivered");
 
     // Second drain finds nothing pending — the compare-and-set makes it a no-op.
     const second = await g.repo.drainPendingWakeIntents();
@@ -382,7 +383,7 @@ describe("W1 transactional closure — W1-c: the seam guard (a terminal close ca
 
     // The guard fired INSIDE the transaction, so the close rolled back — the
     // source is still open. An executed-but-unwoken close was made UNWRITABLE.
-    expect(h.repo.getById(source.qitemId)!.state).toBe("pending");
+    expect(must(h.repo.getById(source.qitemId)).state).toBe("pending");
   });
 
   it("nudge:false does NOT trip the guard (no wake intended ⇒ no intent required)", async () => {
@@ -435,38 +436,38 @@ describe("W1 MF6 — timeout classifies as indeterminate; retry policy is honest
   it("a send the transport reports as not confirmed (ok:false, delivery_outcome_unknown) records INDETERMINATE, not failed", async () => {
     h.outcome.mode = "timeout";
     const { created } = await doHandoff();
-    expect(h.outbox.getById(`wake-intent-${created.qitemId}`)!.deliveryState).toBe("indeterminate");
+    expect(must(h.outbox.getById(`wake-intent-${created.qitemId}`)).deliveryState).toBe("indeterminate");
   });
 
   it("a THROWN timeout (ETIMEDOUT) records INDETERMINATE", async () => {
     h.outcome.mode = "throw-timeout";
     const { created } = await doHandoff();
-    expect(h.outbox.getById(`wake-intent-${created.qitemId}`)!.deliveryState).toBe("indeterminate");
+    expect(must(h.outbox.getById(`wake-intent-${created.qitemId}`)).deliveryState).toBe("indeterminate");
   });
 
   it("any THROWN error records INDETERMINATE, whatever its message says: a throw can come after the paste (43k2.54)", async () => {
     h.outcome.mode = "throw";
     const { created } = await doHandoff();
-    expect(h.outbox.getById(`wake-intent-${created.qitemId}`)!.deliveryState).toBe("indeterminate");
+    expect(must(h.outbox.getById(`wake-intent-${created.qitemId}`)).deliveryState).toBe("indeterminate");
   });
 
   it("a genuine hard failure (unreachable) still records FAILED", async () => {
     h.outcome.mode = "notok";
     const { created } = await doHandoff();
-    expect(h.outbox.getById(`wake-intent-${created.qitemId}`)!.deliveryState).toBe("failed");
+    expect(must(h.outbox.getById(`wake-intent-${created.qitemId}`)).deliveryState).toBe("failed");
   });
 
   it("retry policy is honest: a FAILED intent is NOT re-drained by the recovery sweep", async () => {
     h.outcome.mode = "notok";
     const { created } = await doHandoff();
-    expect(h.outbox.getById(`wake-intent-${created.qitemId}`)!.deliveryState).toBe("failed");
+    expect(must(h.outbox.getById(`wake-intent-${created.qitemId}`)).deliveryState).toBe("failed");
     h.calls.length = 0;
     h.outcome.mode = "verified";
     const tally = await h.repo.drainPendingWakeIntents();
     // recovery drains only `pending` — a terminal `failed` is left visible, not resent.
     expect(tally).toEqual({ delivered: 0, indeterminate: 0, failed: 0, retained: 0 });
     expect(h.calls).toHaveLength(0);
-    expect(h.outbox.getById(`wake-intent-${created.qitemId}`)!.deliveryState).toBe("failed");
+    expect(must(h.outbox.getById(`wake-intent-${created.qitemId}`)).deliveryState).toBe("failed");
   });
 });
 
@@ -492,7 +493,7 @@ describe("W1 MF3 — overlapping drains send the external wake exactly once", ()
     ]);
     expect(g.calls).toHaveLength(1); // the external wake happened exactly ONCE
     expect(ta.delivered + tb.delivered).toBe(1); // per-drain tallies sum to one, not two
-    expect(g.outbox.getById(`wake-intent-${created.qitemId}`)!.deliveryState).toBe("delivered");
+    expect(must(g.outbox.getById(`wake-intent-${created.qitemId}`)).deliveryState).toBe("delivered");
     g.db.close();
   });
 });
@@ -517,8 +518,8 @@ describe("W1 MF4 — the intent freezes its emitting generation/envelope", () =>
       qitemId: source.qitemId, fromSession: "driver@rig", toSession: "reviewer@rig", body: "y",
     });
     const intent = outbox.getById(`wake-intent-${created.qitemId}`);
-    expect(intent!.body).toContain("gen 11111111"); // frozen at stage
-    await vi.waitFor(() => { expect(outbox.getById(intent!.outboxId)?.deliveryState).toBe("delivered"); });
+    expect(must(intent).body).toContain("gen 11111111"); // frozen at stage
+    await vi.waitFor(() => { expect(outbox.getById(must(intent).outboxId)?.deliveryState).toBe("delivered"); });
     db.close();
   });
 
@@ -543,8 +544,8 @@ describe("W1 MF4 — the intent freezes its emitting generation/envelope", () =>
     outcome.mode = "verified";
     await repo.drainPendingWakeIntents();
     expect(calls).toHaveLength(1);
-    expect(calls[0]!.text).toBe(FROZEN); // verbatim
-    expect(calls[0]!.text).not.toContain("22222222"); // did NOT re-resolve to the current occupant
+    expect(must(calls[0]).text).toBe(FROZEN); // verbatim
+    expect(must(calls[0]).text).not.toContain("22222222"); // did NOT re-resolve to the current occupant
     db.close();
   });
 });
@@ -565,13 +566,13 @@ describe("W1 — the drain never sends a wake for a nonexistent qitem", () => {
     const store = new MessageStore(h.db);
     store.accept({ messageClass: "content", id: messageId("retired-content"), seat: "reviewer@rig", sender: "lead@rig", body: "content" }, target);
     const handler = new ComposedRetiredTargetHandler(store, { receiptOf: () => ({ kind: "absent" }) }, returns, h.repo);
-    expect(handler.settle(store.headOf("reviewer@rig")!, null, { kind: "removed", reason: "replaced" })).toBe("settled");
+    expect(handler.settle(must(store.headOf("reviewer@rig")), null, { kind: "removed", reason: "replaced" })).toBe("settled");
     expect(h.db.prepare("SELECT count(*) AS n FROM queue_items WHERE destination_session = 'lead@rig'").get()).toEqual({ n: 0 });
     await h.repo.drainPendingWakeIntents();
     expect(h.outbox.getById(wake)).toMatchObject({ deliveryState: "failed", ackEvidence: "superseded" });
     const returned = h.db.prepare("SELECT body FROM queue_items WHERE destination_session = 'lead@rig'").all() as { body: string }[];
     expect(returned).toHaveLength(1);
-    expect(returned[0]!.body).toContain("retired-content:\ncontent");
+    expect(must(returned[0]).body).toContain("retired-content:\ncontent");
     await new Promise<void>((resolve) => setImmediate(resolve));
     h.db.close();
   });
@@ -734,7 +735,7 @@ describe("W1 — the drain never sends a wake for a nonexistent qitem", () => {
     const tally = await h.repo.drainPendingWakeIntents();
     expect(h.calls).toHaveLength(0); // never sent as a real wake
     expect(tally.failed).toBe(1);
-    expect(h.outbox.getById("wake-intent-ghost")!.deliveryState).toBe("failed");
+    expect(must(h.outbox.getById("wake-intent-ghost")).deliveryState).toBe("failed");
     await new Promise<void>((resolve) => setImmediate(resolve));
     h.db.close();
   });
@@ -753,7 +754,7 @@ describe("W1 re-seal BLOCKING 1 — abandoned `sending` claims reconcile to inde
     const intentId = `wake-intent-${created.qitemId}`;
     // Simulate the crash window: claim (pending->sending), then die before finalize.
     g.outbox.claimForDelivery(intentId);
-    expect(g.outbox.getById(intentId)!.deliveryState).toBe("sending");
+    expect(must(g.outbox.getById(intentId)).deliveryState).toBe("sending");
 
     // Reopen: a fresh repo on the SAME db runs the startup recovery sweep.
     const reopened = composeQueueRepository(g.db, new EventBus(new SqliteRigEventLog(g.db)), { validateRig: () => true });
@@ -766,7 +767,7 @@ describe("W1 re-seal BLOCKING 1 — abandoned `sending` claims reconcile to inde
     expect(reconciled).toBe(1);
     expect(g.calls).toHaveLength(0); // NEVER re-sent
     expect(tally.delivered).toBe(0); // reconciled to indeterminate ⇒ nothing pending to deliver
-    expect(g.outbox.getById(intentId)!.deliveryState).toBe("indeterminate");
+    expect(must(g.outbox.getById(intentId)).deliveryState).toBe("indeterminate");
     g.db.close();
   });
 });
@@ -788,7 +789,7 @@ describe("W1 — the executable drain selector is exact-case", () => {
     const tally = await h.repo.drainPendingWakeIntents();
     expect(h.calls).toHaveLength(0); // the variant was never selected/sent
     expect(tally.delivered).toBe(0);
-    expect(h.outbox.getById(variantId)!.deliveryState).toBe("pending"); // untouched
+    expect(must(h.outbox.getById(variantId)).deliveryState).toBe("pending"); // untouched
     h.db.close();
   });
 });
@@ -813,7 +814,7 @@ describe("W1 re-seal #3 — real file-backed close/reopen crash boundary", () =>
       const { created } = await repo1.handoff({ qitemId: source.qitemId, fromSession: "driver@rig", toSession: "reviewer@rig", body: "y" });
       const intentId = `wake-intent-${created.qitemId}`;
       outbox1.claimForDelivery(intentId); // claim, then die before finalize
-      expect(outbox1.getById(intentId)!.deliveryState).toBe("sending");
+      expect(must(outbox1.getById(intentId)).deliveryState).toBe("sending");
       db1.close(); // the crash: connection gone; row persisted on disk as `sending`
 
       // --- process 2: reopen the SAME db file with FRESH objects, then recover ---
@@ -823,13 +824,13 @@ describe("W1 re-seal #3 — real file-backed close/reopen crash boundary", () =>
       const repo2 = composeQueueRepository(db2, new EventBus(new SqliteRigEventLog(db2)), { validateRig: () => true });
       repo2.attachOutbox(outbox2, testOutboxPorts(db2).seatDirectory);
       repo2.attachTransport(transport);
-      expect(outbox2.getById(intentId)!.deliveryState).toBe("sending"); // survived the reopen
+      expect(must(outbox2.getById(intentId)).deliveryState).toBe("sending"); // survived the reopen
 
       const reconciled = repo2.reconcileAbandonedWakeIntents();
       const tally = await repo2.drainPendingWakeIntents();
 
       expect(reconciled).toBe(1);
-      expect(outbox2.getById(intentId)!.deliveryState).toBe("indeterminate");
+      expect(must(outbox2.getById(intentId)).deliveryState).toBe("indeterminate");
       expect(calls).toHaveLength(0); // NEVER re-sent across the restart
       expect(tally).toEqual({ delivered: 0, indeterminate: 0, failed: 0, retained: 0 }); // no re-drive
       db2.close();

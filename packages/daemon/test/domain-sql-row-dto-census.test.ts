@@ -28,6 +28,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { timeTextOf } from "../src/domain/time-values.js";
 import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
+import { must } from "./helpers/must.js";
 
 const DAEMON_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const DOMAIN_DIR = join(DAEMON_ROOT, "src", "domain");
@@ -296,14 +297,14 @@ describe("workspaces-pocg.31: domain SQL-column snake_case row DTO census", () =
         n: 1,
         damaged: 0,
       });
-      expect(typeof groups[0]!.firstId).toBe("number");
-      expect(typeof groups[0]!.lastId).toBe("number");
-      expect(typeof groups[0]!.firstSeen).toBe("string");
-      expect(typeof groups[0]!.lastSeen).toBe("string");
-      expect("first_id" in groups[0]!).toBe(false);
-      expect("last_id" in groups[0]!).toBe(false);
-      expect("first_seen" in groups[0]!).toBe(false);
-      expect("last_seen" in groups[0]!).toBe(false);
+      expect(typeof must(groups[0]).firstId).toBe("number");
+      expect(typeof must(groups[0]).lastId).toBe("number");
+      expect(typeof must(groups[0]).firstSeen).toBe("string");
+      expect(typeof must(groups[0]).lastSeen).toBe("string");
+      expect("first_id" in must(groups[0])).toBe(false);
+      expect("last_id" in must(groups[0])).toBe(false);
+      expect("first_seen" in must(groups[0])).toBe(false);
+      expect("last_seen" in must(groups[0])).toBe(false);
     } finally {
       db.close();
     }
@@ -389,7 +390,7 @@ describe("workspaces-pocg.31: domain SQL-column snake_case row DTO census", () =
         { sessionName: sessA, runtime: "claude-code" },
         { sessionName: sessB, runtime: "codex" },
       ]);
-      expect("session_name" in tmuxSeats[0]!).toBe(false);
+      expect("session_name" in must(tmuxSeats[0])).toBe(false);
     } finally {
       db.close();
     }
@@ -443,18 +444,18 @@ describe("workspaces-pocg.31: domain SQL-column snake_case row DTO census", () =
       const records = new SqliteSessionRecords(db);
       const byName = records.sessionByName(sessA);
       expect(byName).toEqual({ id: "sess-r3-a2", nodeId: nodeA, sessionName: sessA, rigId: rig });
-      expect("node_id" in byName!).toBe(false);
-      expect("session_name" in byName!).toBe(false);
-      expect("rig_id" in byName!).toBe(false);
+      expect("node_id" in must(byName)).toBe(false);
+      expect("session_name" in must(byName)).toBe(false);
+      expect("rig_id" in must(byName)).toBe(false);
 
       const owner = records.ownerOtherThan(sessA, nodeB);
       expect(owner).toEqual({ nodeId: nodeA, logicalId: logA, rigName: "rig-r3", rigId: rig });
-      expect("node_id" in owner!).toBe(false);
-      expect("logical_id" in owner!).toBe(false);
+      expect("node_id" in must(owner)).toBe(false);
+      expect("logical_id" in must(owner)).toBe(false);
 
       const latest = records.latestSessionOf(nodeA);
       expect(latest).toEqual({ id: "sess-r3-a2", sessionName: sessA, status: "running", origin: "launched" });
-      expect("session_name" in latest!).toBe(false);
+      expect("session_name" in must(latest)).toBe(false);
 
       expect(records.sessionsOfSeat(nodeA, "id")).toEqual([
         { id: "sess-r3-a1", sessionName: sessOld, status: "running", origin: "launched" },
@@ -485,8 +486,8 @@ describe("workspaces-pocg.31: domain SQL-column snake_case row DTO census", () =
         bindingUpdatedAt: "2026-12-08T00:00:00Z",
         generationUuid: "gen-r3-a",
       });
-      expect("node_id" in candidates[0]!).toBe(false);
-      expect("session_name" in candidates[0]!).toBe(false);
+      expect("node_id" in must(candidates[0])).toBe(false);
+      expect("session_name" in must(candidates[0])).toBe(false);
 
       const startupRow = startupFacts.latestSessionNamed(sessA);
       expect(startupRow).toEqual({
@@ -501,8 +502,8 @@ describe("workspaces-pocg.31: domain SQL-column snake_case row DTO census", () =
         status: "running",
         latestErrorPayload: '{"error":"boom"}',
       });
-      expect("node_id" in startupRow!).toBe(false);
-      expect("latest_error_payload" in startupRow!).toBe(false);
+      expect("node_id" in must(startupRow)).toBe(false);
+      expect("latest_error_payload" in must(startupRow)).toBe(false);
 
       const endpoints = new SqliteNativeEndpoints(db);
       endpoints.upsert({
@@ -532,9 +533,9 @@ describe("workspaces-pocg.31: domain SQL-column snake_case row DTO census", () =
         nameEnvelope: true,
         registration: { text: "2026-12-08T00:00:05.000Z", at: "2026-12-08T00:00:05.000Z" },
       });
-      expect("node_id" in snap!).toBe(false);
-      expect("socket_path" in snap!).toBe(false);
-      expect("name_envelope" in snap!).toBe(false);
+      expect("node_id" in must(snap)).toBe(false);
+      expect("socket_path" in must(snap)).toBe(false);
+      expect("name_envelope" in must(snap)).toBe(false);
     } finally {
       db.close();
     }
@@ -578,9 +579,9 @@ describe("workspaces-pocg.31: domain SQL-column snake_case row DTO census", () =
         createdAt: "2026-12-08T01:00:00.000Z",
         appliedAt: "2026-12-08T01:02:00.000Z",
       });
-      expect("source_kind" in run!).toBe(false);
-      expect("rig_id" in run!).toBe(false);
-      expect("created_at" in run!).toBe(false);
+      expect("source_kind" in must(run)).toBe(false);
+      expect("rig_id" in must(run)).toBe(false);
+      expect("created_at" in must(run)).toBe(false);
       expect(bootRecords.listRuns()).toEqual([run]);
 
       const action = bootRecords.findAction("act-r4");
@@ -597,9 +598,9 @@ describe("workspaces-pocg.31: domain SQL-column snake_case row DTO census", () =
         detailJson: '{"ok":true}',
         createdAt: "2026-12-08T01:01:00.000Z",
       });
-      expect("bootstrap_id" in action!).toBe(false);
-      expect("action_kind" in action!).toBe(false);
-      expect("detail_json" in action!).toBe(false);
+      expect("bootstrap_id" in must(action)).toBe(false);
+      expect("action_kind" in must(action)).toBe(false);
+      expect("detail_json" in must(action)).toBe(false);
       expect(bootRecords.listRunActions("boot-r4")).toEqual([action]);
 
       const psFacts = new SqlitePsProjectionFacts(db);
@@ -614,9 +615,9 @@ describe("workspaces-pocg.31: domain SQL-column snake_case row DTO census", () =
           autoPeriodicCount: 1,
         },
       ]);
-      expect("rig_id" in summaries[0]!).toBe(false);
-      expect("node_count" in summaries[0]!).toBe(false);
-      expect("auto_periodic_count" in summaries[0]!).toBe(false);
+      expect("rig_id" in must(summaries[0])).toBe(false);
+      expect("node_count" in must(summaries[0])).toBe(false);
+      expect("auto_periodic_count" in must(summaries[0])).toBe(false);
     } finally {
       db.close();
     }

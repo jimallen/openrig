@@ -40,6 +40,7 @@ import { stubOf } from "./helpers/tmux-stub.js";
 import { composeRunWakeLadderTick as runWakeLadderTick } from "../src/adapters/sqlite-wake-ladder-composition.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { must } from "./helpers/must.js";
 
 // The engine is imported dynamically so each section carries its own RED
 // receipt ("engine module absent") instead of one collection-time failure.
@@ -174,7 +175,7 @@ describe("OPR.0.5.6.1 §1 — the full class matrix, one receipt per cell (AM-F2
     it(`CELL ${cell.pref}×${cell.availability}×${cell.mode} → ${cell.outcome}${cell.deferMinutes ? ` deferred ${String(cell.deferMinutes)}m` : ""}${cell.termination ? " +termination" : ""} [${cell.cite}]`, async () => {
       const mod = await engine();
       expect(mod, "the delivery rules engine module must exist (RED at base: absent)").not.toBeNull();
-      const decision = mod!.decideDelivery({
+      const decision = must(mod).decideDelivery({
         // Fixture correction (visible, W2 finding 1-3): LEVEL IS NOT A MATRIX
         // AXIS — the ruled matrix is pref x availability x mode. Cells run at
         // ALERT (the human-required traffic the engine actually routes); the
@@ -205,7 +206,7 @@ describe("OPR.0.5.6.1 §1 — the full class matrix, one receipt per cell (AM-F2
   it("LOG: a RECORD-level message (below the posts dial) decides log — durable only, never posted", async () => {
     const mod = await engine();
     expect(mod).not.toBeNull();
-    const decision = mod!.decideDelivery({
+    const decision = must(mod).decideDelivery({
       level: "RECORD",
       escalation: false,
       human: { entityId: "human-founder", deliveryClass: "A", availability: "available" },
@@ -218,7 +219,7 @@ describe("OPR.0.5.6.1 §1 — the full class matrix, one receipt per cell (AM-F2
   it("DIAL DEMOTION: an interrupt-class decision below the interrupts dial demotes to notify (the S14 semantic preserved through the engine)", async () => {
     const mod = await engine();
     expect(mod).not.toBeNull();
-    const decision = mod!.decideDelivery({
+    const decision = must(mod).decideDelivery({
       level: "NOTICE",
       escalation: true,
       human: { entityId: "human-founder", deliveryClass: "A", availability: "available" },
@@ -259,9 +260,9 @@ describe("OPR.0.5.6.1 §2 — availability is a validated prefs key; legacy away
   it("legacy away:true reads as availability=away when availability is absent (whole-field-absent inference only)", async () => {
     const mod = await engine();
     expect(mod).not.toBeNull();
-    expect(mod!.resolveAvailability({ away: true })).toBe("away");
-    expect(mod!.resolveAvailability({})).toBe("available");
-    expect(mod!.resolveAvailability({ availability: "focus" })).toBe("focus");
+    expect(must(mod).resolveAvailability({ away: true })).toBe("away");
+    expect(must(mod).resolveAvailability({})).toBe("available");
+    expect(must(mod).resolveAvailability({ availability: "focus" })).toBe("focus");
   });
 
   it("availability + conflicting legacy away is refused at validation (two spellings of one truth)", () => {
@@ -355,15 +356,15 @@ describe("OPR.0.5.6.1 §3 — the gateway consults the engine before dispatch", 
     const wire = wireWith({ deliveryClass: "B", availability: "off" }, posts);
     try {
       wire.startServices?.();
-      expect(wire.dispatcher.dispatch(OUTBOUND_OP, alert!.destinationSession!, alert)).toMatchObject({ ok: true });
+      expect(wire.dispatcher.dispatch(OUTBOUND_OP, must(must(alert).destinationSession), alert)).toMatchObject({ ok: true });
       await new Promise((resolve) => setTimeout(resolve, 30));
       expect(posts.length, "off never suppresses the post (F-8)").toBe(1);
       expect(JSON.stringify(posts[0]), "off is respected: no mention, ever (F-7)").not.toContain("<@UFOUNDER>");
       const termination = repo.listTransitions(row.qitemId).filter((t) => t.transitionNote?.startsWith("delivery-termination:"));
       expect(termination.length, "the termination row records who/availability/no-fallback-available").toBe(1);
-      expect(termination[0]!.transitionNote).toContain("who=human-founder");
-      expect(termination[0]!.transitionNote).toContain("availability=off");
-      expect(termination[0]!.transitionNote).toContain("no-fallback-available");
+      expect(must(termination[0]).transitionNote).toContain("who=human-founder");
+      expect(must(termination[0]).transitionNote).toContain("availability=off");
+      expect(must(termination[0]).transitionNote).toContain("no-fallback-available");
     } finally {
       wire.stop();
     }
@@ -379,7 +380,7 @@ describe("OPR.0.5.6.1 §3 — the gateway consults the engine before dispatch", 
     const wire = wireWith({ deliveryClass: "B", availability: "focus" }, posts);
     try {
       wire.startServices?.();
-      wire.dispatcher.dispatch(OUTBOUND_OP, alert!.destinationSession!, alert);
+      wire.dispatcher.dispatch(OUTBOUND_OP, must(must(alert).destinationSession), alert);
       await new Promise((resolve) => setTimeout(resolve, 30));
       expect(posts.length).toBe(1);
       expect(JSON.stringify(posts[0])).not.toContain("<@UFOUNDER>");
@@ -399,7 +400,7 @@ describe("OPR.0.5.6.1 §3 — the gateway consults the engine before dispatch", 
     const wire = wireWith({ deliveryClass: "C", availability: "available" }, posts);
     try {
       wire.startServices?.();
-      wire.dispatcher.dispatch(OUTBOUND_OP, alert!.destinationSession!, alert);
+      wire.dispatcher.dispatch(OUTBOUND_OP, must(must(alert).destinationSession), alert);
       await new Promise((resolve) => setTimeout(resolve, 30));
       expect(posts.length, "digest-class rows accumulate; the flush posts, never the sweep").toBe(0);
     } finally {
@@ -535,7 +536,7 @@ describe("OPR.0.5.6.1 §4 — the C/D digest flush (v3: transport truth first, r
     const registry = registryWith({ deliveryClass: "C", availability: "available" });
     const alerts = await makeQueuePorts(repo, { loadHumanRegistry: () => registry }).listHumanAlerts({ minimumLevel: "NOTICE" });
     expect(alerts).toHaveLength(1);
-    const alert = alerts[0]!;
+    const alert = must(alerts[0]);
     recordDigestDecision(alert.qitemId, alert.notificationKey ?? alert.qitemId, "4h");
     const input = {
       digestMemberships: { pendingNotificationKeys: (): readonly string[] => { throw new Error("unavailable"); } },
@@ -551,7 +552,7 @@ describe("OPR.0.5.6.1 §4 — the C/D digest flush (v3: transport truth first, r
     const alerts = await makeQueuePorts(repo, { loadHumanRegistry: () => registry }).listHumanAlerts({ minimumLevel: "NOTICE" });
     expect(alerts).toHaveLength(2);
     for (const alert of alerts) recordDigestDecision(alert.qitemId, alert.notificationKey ?? alert.qitemId, window);
-    const protectedKey = alerts[0]!.notificationKey ?? alerts[0]!.qitemId;
+    const protectedKey = must(alerts[0]).notificationKey ?? must(alerts[0]).qitemId;
     const sent: unknown[] = [];
     const policy = makeDeliveryDigestFlushPolicy({
       digestMemberships: { pendingNotificationKeys: () => [protectedKey] }, queueRepo: repo,
@@ -569,7 +570,7 @@ describe("OPR.0.5.6.1 §4 — the C/D digest flush (v3: transport truth first, r
     const registry = registryWith({ deliveryClass: "C", availability: "available" });
     const alerts = await makeQueuePorts(repo, { loadHumanRegistry: () => registry }).listHumanAlerts({ minimumLevel: "NOTICE" });
     expect(alerts).toHaveLength(2);
-    const first = alerts[0]!;
+    const first = must(alerts[0]);
     for (const alert of alerts) recordDigestDecision(alert.qitemId, alert.notificationKey ?? alert.qitemId, "4h");
     const protectedKey = first.notificationKey ?? first.qitemId;
     const dispatched: unknown[] = [];
@@ -602,7 +603,7 @@ describe("OPR.0.5.6.1 §4 — the C/D digest flush (v3: transport truth first, r
     const wire = digestWire(posts);
     try {
       wire.startServices?.();
-      const first = await flushViaWire(mod!, wire);
+      const first = await flushViaWire(must(mod), wire);
       expect(first.members).toBe(3);
       await new Promise((resolve) => setTimeout(resolve, 40));
       expect(posts.length, "one complete root per request through the real transport").toBe(3);
@@ -613,10 +614,10 @@ describe("OPR.0.5.6.1 §4 — the C/D digest flush (v3: transport truth first, r
       for (const { qid, key } of keys) {
         const receipts = repo.listTransitions(mintQitemId(qid)).filter((t) => t.transitionNote?.startsWith("slack-owner-notification-posted "));
         expect(receipts.length, `receipt on ${qid}`).toBe(1);
-        expect(receipts[0]!.transitionNote).toContain(`notification_key=${key}`);
-        expect(receipts[0]!.transitionNote).toContain("message_ts=");
+        expect(must(receipts[0]).transitionNote).toContain(`notification_key=${key}`);
+        expect(must(receipts[0]).transitionNote).toContain("message_ts=");
       }
-      const second = await flushViaWire(mod!, wire);
+      const second = await flushViaWire(must(mod), wire);
       await new Promise((resolve) => setTimeout(resolve, 30));
       expect(second.members, "exactly-once: nothing left to flush").toBe(0);
       expect(posts.length).toBe(3);
@@ -674,7 +675,7 @@ describe("OPR.0.5.6.1 §4 — the C/D digest flush (v3: transport truth first, r
     const failing = digestWire(posts, { failFetch: true });
     try {
       failing.startServices?.();
-      const first = await flushViaWire(mod!, failing);
+      const first = await flushViaWire(must(mod), failing);
       expect(first.members).toBe(2);
       await new Promise((resolve) => setTimeout(resolve, 40));
       expect(posts.length, "transport failed: nothing posted").toBe(0);
@@ -695,10 +696,10 @@ describe("OPR.0.5.6.1 §4 — the C/D digest flush (v3: transport truth first, r
       for (const { qid, key } of keys) {
         const receipts = repo.listTransitions(mintQitemId(qid)).filter((t) => t.transitionNote?.startsWith("slack-owner-notification-posted "));
         expect(receipts.length, `receipt on ${qid} after redrive`).toBe(1);
-        expect(receipts[0]!.transitionNote).toContain(`notification_key=${key}`);
+        expect(must(receipts[0]).transitionNote).toContain(`notification_key=${key}`);
       }
       // and the flush now finds nothing — exactly once end to end
-      const after = await flushViaWire(mod!, healthy);
+      const after = await flushViaWire(must(mod), healthy);
       expect(after.members).toBe(0);
       await new Promise((resolve) => setTimeout(resolve, 30));
       expect(posts.length).toBe(2);
@@ -722,18 +723,18 @@ describe("OPR.0.5.6.1 §4 — the C/D digest flush (v3: transport truth first, r
     const failing = digestWire(posts, { failFetch: true });
     try {
       failing.startServices?.();
-      const first = await flushViaWire(mod!, failing);
+      const first = await flushViaWire(must(mod), failing);
       expect(first.members).toBe(2);
       await new Promise((resolve) => setTimeout(resolve, 40));
       // C arrives while A+B are pending receiptless
       const [cRowCreated] = await nParks(1);
-      trackedC = cRowCreated!;
+      trackedC = must(cRowCreated);
       for (const alert of await ports.listHumanAlerts({ minimumLevel: "NOTICE" })) {
         if (alert.qitemId === trackedC.qitemId) {
           recordDigestDecision(alert.qitemId, alert.notificationKey ?? alert.qitemId, "4h");
         }
       }
-      const second = await flushViaWire(mod!, failing);
+      const second = await flushViaWire(must(mod), failing);
       await new Promise((resolve) => setTimeout(resolve, 40));
       // pending decisions must be member-exclusive: no key in more than one
       const pending = new DispatchBuffer(home, nodeDispatchBufferFiles).pending().filter((d) => d.decisionId.startsWith("digest:"));
@@ -955,7 +956,7 @@ describe("OPR.0.5.6.1 §7 — one vocabulary, no seen, no third timer engine", (
   it("ONE OUTCOME TUPLE at one definition site; the engine consumes S14 stamps and mints no transport literals (AM-F4)", async () => {
     const mod = await engine();
     expect(mod).not.toBeNull();
-    expect(mod!.DELIVERY_OUTCOMES).toEqual(["interrupt", "notify", "digest", "log"]);
+    expect(must(mod).DELIVERY_OUTCOMES).toEqual(["interrupt", "notify", "digest", "log"]);
     const raw = readFileSync(join(SRC_ROOT, "domain", "gateway", "delivery-rules-engine.ts"), "utf8");
     const source = stripComments(raw);
     // consumes, never mints: the S14 receipt literals may be REFERENCED via the
@@ -1064,7 +1065,7 @@ describe("OPR.0.5.6.1 §8 — the production composition is live (R2 B-1/B-2/B-3
       // R1 B-3: the receipt carries the EPISODE key, never the bare qitemId fallback
       const receipts = repo.listTransitions(row.qitemId).filter((t) => t.transitionNote?.startsWith("slack-owner-notification-posted "));
       expect(receipts.length).toBe(1);
-      expect(receipts[0]!.transitionNote).toContain(`notification_key=${row.qitemId}:test-episode`);
+      expect(must(receipts[0]).transitionNote).toContain(`notification_key=${row.qitemId}:test-episode`);
     } finally {
       wire.stop();
     }

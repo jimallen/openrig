@@ -11,6 +11,7 @@ import {
   type TerminalSubscriber,
 } from "../src/terminal/TerminalSessionBroker.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { must } from "./helpers/must.js";
 
 // ---- test doubles -----------------------------------------------------------
 
@@ -100,7 +101,7 @@ describe("TerminalSessionBroker", () => {
     await broker.attach(a);
     await broker.attach(b);
 
-    const path = broker.pipeOutputPath!;
+    const path = must(broker.pipeOutputPath);
     expect(path).toBeTruthy();
     fs.appendFileSync(path, "hello-world");
 
@@ -162,7 +163,7 @@ describe("TerminalSessionBroker", () => {
     expect(broker.subscriberCount).toBe(1);
     expect(stopPipePane).not.toHaveBeenCalled();
 
-    fs.appendFileSync(broker.pipeOutputPath!, "still-live");
+    fs.appendFileSync(must(broker.pipeOutputPath), "still-live");
     await vi.waitFor(() => {
       expect(b.received.join("")).toContain("still-live");
     }, { timeout: DELIVERY_WAIT_MS });
@@ -174,7 +175,7 @@ describe("TerminalSessionBroker", () => {
     const broker = new TerminalSessionBroker(mintSessionName("dev@rig"), makeTmux({ stopPipePane }), { pollMs: 10 });
     const a = makeSub();
     await broker.attach(a);
-    const path = broker.pipeOutputPath!;
+    const path = must(broker.pipeOutputPath);
     expect(fs.existsSync(path)).toBe(true);
 
     broker.detach(a);
@@ -242,7 +243,7 @@ describe("TerminalSessionBroker", () => {
     await broker.attach(a);
 
     expect(a.received[0]).toBe(screenSnapshotEscape("line one\nline two", { x: 3, y: 1, height: 40 }));
-    expect(a.received[0]!.startsWith("\x1b[2J")).toBe(true);
+    expect(must(a.received[0]).startsWith("\x1b[2J")).toBe(true);
   });
 
   it("test 8b: EACH subscriber gets its own seed (2nd subscriber seeded too, no shared pipe)", async () => {
@@ -266,7 +267,7 @@ describe("TerminalSessionBroker", () => {
     await broker.attach(a);
 
     expect(capturePaneScreen).toHaveBeenCalledWith("dev@rig");
-    const seed = a.received[0]!;
+    const seed = must(a.received[0]);
     expect(seed).toContain("\x1b[1;1Hr1");
     expect(seed).toContain("\x1b[3;1Hr3");
     expect(seed.endsWith(cursorPositionEscape(1, 2))).toBe(true);
@@ -318,7 +319,7 @@ describe("the tmux broker's output file is private (workspaces-rxn)", () => {
     const { seen, tmux } = capture();
     const broker = track(new TerminalSessionBroker(mintSessionName("dev@rig"), tmux));
     await broker.attach(makeSub());
-    const file = seen.file!;
+    const file = must(seen.file);
     expect(file).toBeTruthy();
     const dir = nodePath.dirname(file);
     expect(dir).not.toBe(os.tmpdir());
@@ -365,16 +366,16 @@ describe("the tmux broker's output file is private (workspaces-rxn)", () => {
     const broker = track(new TerminalSessionBroker(mintSessionName("dev@rig"), tmux));
     await broker.attach(makeSub()).catch(() => undefined);
     expect(seen.file).toBeTruthy();
-    expect(fs.existsSync(seen.file!)).toBe(false);
-    expect(nodePath.dirname(seen.file!)).not.toBe(os.tmpdir());
-    expect(fs.existsSync(nodePath.dirname(seen.file!))).toBe(false);
+    expect(fs.existsSync(must(seen.file))).toBe(false);
+    expect(nodePath.dirname(must(seen.file))).not.toBe(os.tmpdir());
+    expect(fs.existsSync(nodePath.dirname(must(seen.file)))).toBe(false);
   });
 
   it("teardown removes the output file and its private directory", async () => {
     const { seen, tmux } = capture();
     const broker = new TerminalSessionBroker(mintSessionName("dev@rig"), tmux);
     await broker.attach(makeSub());
-    const file = seen.file!;
+    const file = must(seen.file);
     broker.dispose();
     expect(fs.existsSync(file)).toBe(false);
     expect(nodePath.dirname(file)).not.toBe(os.tmpdir());
@@ -385,7 +386,7 @@ describe("the tmux broker's output file is private (workspaces-rxn)", () => {
 describe("TerminalBrokerRegistry", () => {
   it.each(["probe", "pipe"])("evicts a rejected %s attach, cleans resources, and permits retry", async (stage) => {
     let fail = true;
-    let outputPath: string | null = null;
+    const captured: { outputPath: string | null } = { outputPath: null };
     const fault = new Error("attach unavailable");
     const reg = new TerminalBrokerRegistry(makeTmux({
       hasSession: (name) => {
@@ -394,7 +395,7 @@ describe("TerminalBrokerRegistry", () => {
       },
       startPipePane: (name, file) => {
         if (name === "failed@rig") {
-          outputPath = file;
+          captured.outputPath = file;
           if (fail && stage === "pipe") return Promise.reject(fault);
         }
         return Promise.resolve({ ok: true });
@@ -402,7 +403,7 @@ describe("TerminalBrokerRegistry", () => {
     }));
     const healthy = track(await reg.attach(mintSessionName("healthy@rig"), makeSub()));
     const first = reg.attach(mintSessionName("failed@rig"), makeSub());
-    const failed = track(reg.get(mintSessionName("failed@rig"))!);
+    const failed = track(must(reg.get(mintSessionName("failed@rig"))));
     const attempts = await Promise.allSettled([first, reg.attach(mintSessionName("failed@rig"), makeSub())]);
     expect(attempts).toEqual([
       { status: "rejected", reason: fault },
@@ -411,8 +412,8 @@ describe("TerminalBrokerRegistry", () => {
     expect(failed.subscriberCount).toBe(0);
     expect(failed.pipeOutputPath).toBeNull();
     if (stage === "pipe") {
-      expect(outputPath).toBeTruthy();
-      expect(fs.existsSync(outputPath!)).toBe(false);
+      expect(captured.outputPath).toBeTruthy();
+      expect(fs.existsSync(must(captured.outputPath))).toBe(false);
     }
     expect(reg.get(mintSessionName("failed@rig"))).toBeUndefined();
     expect(reg.size).toBe(1);
@@ -488,7 +489,7 @@ describe("TerminalSessionBroker - lifecycle hardening", () => {
     await broker.attach(bad);
     expect(broker.subscriberCount).toBe(2);
 
-    fs.appendFileSync(broker.pipeOutputPath!, "ISOLATION-DATA");
+    fs.appendFileSync(must(broker.pipeOutputPath), "ISOLATION-DATA");
     await vi.waitFor(() => {
       expect(good.received.join("")).toContain("ISOLATION-DATA");
       expect(broker.subscriberCount).toBe(1); // the throwing subscriber was detached
@@ -508,7 +509,7 @@ describe("TerminalSessionBroker - lifecycle hardening", () => {
       });
       const bad: FakeSub = { received: [], closed: [], send: () => { throw new Error("dead socket"); }, close: () => {} };
       await broker.attach(bad);
-      fs.appendFileSync(broker.pipeOutputPath!, "TAIL-DATA");
+      fs.appendFileSync(must(broker.pipeOutputPath), "TAIL-DATA");
       await vi.waitFor(() => {
         expect(broker.subscriberCount).toBe(0);
         expect(warn.mock.calls.map((c) => String(c[0]))).toContain("[terminal-broker] teardown of dev@rig failed: evict-boom");
@@ -525,7 +526,7 @@ describe("TerminalSessionBroker - lifecycle hardening", () => {
     const broker = new TerminalSessionBroker(mintSessionName("dev@rig"), makeTmux(), { pollMs: 10 });
     const a = makeSub();
     await broker.attach(a);
-    const path = broker.pipeOutputPath!;
+    const path = must(broker.pipeOutputPath);
     fs.appendFileSync(path, "real accumulated terminal output bytes");
     expect(fs.statSync(path).size).toBeGreaterThan(0);
 
@@ -579,7 +580,7 @@ describe("TerminalSessionBroker - shared history ring (AC-5)", () => {
     const a = makeSub();
     await broker.attach(a);
 
-    fs.appendFileSync(broker.pipeOutputPath!, "HISTORY-A-SAW-THEN-SCROLLED-OFF");
+    fs.appendFileSync(must(broker.pipeOutputPath), "HISTORY-A-SAW-THEN-SCROLLED-OFF");
     await vi.waitFor(() => {
       expect(a.received.join("")).toContain("HISTORY-A-SAW-THEN-SCROLLED-OFF");
     }, { timeout: DELIVERY_WAIT_MS });
@@ -602,7 +603,7 @@ describe("TerminalSessionBroker - shared history ring (AC-5)", () => {
     await broker.attach(a);
 
     fs.appendFileSync(
-      broker.pipeOutputPath!,
+      must(broker.pipeOutputPath),
       "\x1b[2J\x1b[12;1HSTALE TUI PROMPT\x1b[13;1Hoverpainted status",
     );
     await vi.waitFor(() => {
@@ -628,7 +629,7 @@ describe("TerminalSessionBroker - shared history ring (AC-5)", () => {
     }), { pollMs: 1_500 }));
     const a = makeSub();
     await broker.attach(a);
-    fs.appendFileSync(broker.pipeOutputPath!, "\x1b[2J\x1b[12;1HSTALE TUI PROMPT\x1b[13;1Hoverpainted status");
+    fs.appendFileSync(must(broker.pipeOutputPath), "\x1b[2J\x1b[12;1HSTALE TUI PROMPT\x1b[13;1Hoverpainted status");
     await vi.waitFor(() => {
       expect(a.received.join("")).toContain("STALE TUI PROMPT");
     }, { timeout: DELIVERY_WAIT_MS });
@@ -640,7 +641,7 @@ describe("TerminalSessionBroker - shared history ring (AC-5)", () => {
   it("the history ring is bounded under sustained output", async () => {
     const broker = track(new TerminalSessionBroker(mintSessionName("dev@rig"), makeTmux(), { pollMs: 5, maxHistoryBytes: 2048 }));
     await broker.attach(makeSub());
-    const path = broker.pipeOutputPath!;
+    const path = must(broker.pipeOutputPath);
     for (let i = 0; i < 20; i++) {
       fs.appendFileSync(path, "Y".repeat(300)); // 300-byte chunks, each < the 2048 cap
       await new Promise((r) => setTimeout(r, 8));
@@ -653,7 +654,7 @@ describe("TerminalSessionBroker - shared history ring (AC-5)", () => {
     const broker = new TerminalSessionBroker(mintSessionName("dev@rig"), makeTmux(), { pollMs: 10 });
     const a = makeSub();
     await broker.attach(a);
-    fs.appendFileSync(broker.pipeOutputPath!, "transient history");
+    fs.appendFileSync(must(broker.pipeOutputPath), "transient history");
     await vi.waitFor(() => { expect(broker.historyByteLength).toBeGreaterThan(0); }, { timeout: DELIVERY_WAIT_MS });
 
     broker.detach(a);
@@ -790,7 +791,7 @@ describe("TerminalSessionBroker - per-subscriber scroll-back (OPR.0.4.0.39)", ()
     // so the window is L195..L197 (NOT the older top of the capture, NOT the live tail).
     expect(capturePaneContent).toHaveBeenCalledWith("dev@rig", 6);
     expect(a.received.length).toBe(aBefore + 1);
-    const painted = a.received[a.received.length - 1]!;
+    const painted = must(a.received[a.received.length - 1]);
     expect(painted.startsWith("\x1b[2J")).toBe(true);
     expect(painted).toContain("\x1b[1;1HL195");
     expect(painted).toContain("\x1b[2;1HL196");
@@ -813,7 +814,7 @@ describe("TerminalSessionBroker - per-subscriber scroll-back (OPR.0.4.0.39)", ()
     await broker.scroll(a, 2); // a is now viewing a static history window
     const aAfterScroll = a.received.length;
 
-    fs.appendFileSync(broker.pipeOutputPath!, "LIVE-AFTER-SCROLL");
+    fs.appendFileSync(must(broker.pipeOutputPath), "LIVE-AFTER-SCROLL");
     await vi.waitFor(() => {
       expect(b.received.join("")).toContain("LIVE-AFTER-SCROLL");
     }, { timeout: DELIVERY_WAIT_MS });
@@ -840,10 +841,10 @@ describe("TerminalSessionBroker - per-subscriber scroll-back (OPR.0.4.0.39)", ()
 
     expect(capturePaneScreen).toHaveBeenCalledWith("dev@rig");
     expect(a.received.length).toBe(beforeReturn + 1);
-    expect(a.received[a.received.length - 1]!).toContain("LIVE SCREEN");
+    expect(must(a.received[a.received.length - 1])).toContain("LIVE SCREEN");
 
     // ...and it rejoins the live fanout (no longer skipped).
-    fs.appendFileSync(broker.pipeOutputPath!, "BACK-TO-LIVE-STREAM");
+    fs.appendFileSync(must(broker.pipeOutputPath), "BACK-TO-LIVE-STREAM");
     await vi.waitFor(() => {
       expect(a.received.join("")).toContain("BACK-TO-LIVE-STREAM");
     }, { timeout: DELIVERY_WAIT_MS });
@@ -895,8 +896,8 @@ describe("TerminalSessionBroker - a detach during attach wins (workspaces-6pvj)"
     expect(capturePaneScreen).not.toHaveBeenCalled(); // a viewer that is gone is not seeded
     expect(stopPipePane).toHaveBeenCalledOnce();
     expect(broker.pipeOutputPath).toBeNull();
-    expect(fs.existsSync(seen.file!)).toBe(false);
-    expect(fs.existsSync(nodePath.dirname(seen.file!))).toBe(false);
+    expect(fs.existsSync(must(seen.file))).toBe(false);
+    expect(fs.existsSync(nodePath.dirname(must(seen.file)))).toBe(false);
   });
 
   it("a subscriber detached while its seed is pending is never added, and the broker tears down", async () => {
@@ -917,7 +918,7 @@ describe("TerminalSessionBroker - a detach during attach wins (workspaces-6pvj)"
     await attaching;
     await vi.waitFor(() => { expect(evicted).toBe(1); }, { timeout: DELIVERY_WAIT_MS });
     expect(broker.subscriberCount).toBe(0);
-    expect(fs.existsSync(nodePath.dirname(seen.file!))).toBe(false);
+    expect(fs.existsSync(nodePath.dirname(must(seen.file)))).toBe(false);
   });
 
   it("co-waiters: one of two attaches detached mid-open leaves only the other live, and its later detach tears down", async () => {
@@ -934,14 +935,14 @@ describe("TerminalSessionBroker - a detach during attach wins (workspaces-6pvj)"
     await Promise.all([attachingGone, attachingStays]);
     expect(broker.subscriberCount).toBe(1);
     expect(stays.closed).toEqual([]);
-    expect(fs.existsSync(seen.file!)).toBe(true); // the live viewer keeps the pipe
-    fs.appendFileSync(seen.file!, "after-open");
+    expect(fs.existsSync(must(seen.file))).toBe(true); // the live viewer keeps the pipe
+    fs.appendFileSync(must(seen.file), "after-open");
     await vi.waitFor(() => { expect(stays.received.join("")).toContain("after-open"); }, { timeout: DELIVERY_WAIT_MS });
     expect(gone.received.join("")).not.toContain("after-open");
     expect(evicted).toBe(0);
     broker.detach(stays);
     await vi.waitFor(() => { expect(evicted).toBe(1); }, { timeout: DELIVERY_WAIT_MS });
-    expect(fs.existsSync(nodePath.dirname(seen.file!))).toBe(false);
+    expect(fs.existsSync(nodePath.dirname(must(seen.file)))).toBe(false);
   });
 
   it("the last live viewer leaving while another is still seeding does not end the broker: the late viewer joins live", async () => {
@@ -965,7 +966,7 @@ describe("TerminalSessionBroker - a detach during attach wins (workspaces-6pvj)"
     expect(late.closed).toEqual([]);
     expect(broker.subscriberCount).toBe(1);
     expect(evicted).toBe(0);
-    fs.appendFileSync(seen.file!, "still-live");
+    fs.appendFileSync(must(seen.file), "still-live");
     await vi.waitFor(() => { expect(late.received.join("")).toContain("still-live"); }, { timeout: DELIVERY_WAIT_MS });
   });
 
@@ -975,7 +976,7 @@ describe("TerminalSessionBroker - a detach during attach wins (workspaces-6pvj)"
     const sub = makeSub();
     const attaching = reg.attach(mintSessionName("dev@rig"), sub);
     await vi.waitFor(() => { expect(seen.file).toBeTruthy(); }, { timeout: DELIVERY_WAIT_MS });
-    reg.get(mintSessionName("dev@rig"))!.detach(sub);
+    must(reg.get(mintSessionName("dev@rig"))).detach(sub);
     release();
     const broker = await attaching;
     track(broker);

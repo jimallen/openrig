@@ -22,6 +22,7 @@ import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import type { ClaudeManagedLaunch } from "../src/domain/provider/claude/claude-managed-launch.js";
 import { stubOf } from "./helpers/tmux-stub.js";
+import { must } from "./helpers/must.js";
 
 const TEAM = JSON.stringify({ permissions: { allow: ["Bash(rig:*)"], deny: ["Bash(chmod:*)"] }, hooks: { PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "team-hook", timeout: 5 }] }] } });
 interface SettingsJson { permissions?: unknown; hooks: { PreToolUse: unknown[] }; [key: string]: unknown }
@@ -36,24 +37,24 @@ describe("withRigBodyGuard", () => {
   it("the guard group is a blocking Bash and REPL (Code Mode, o9o.131) PreToolUse hook on the shipped rig-body-guard.cjs", () => {
     expect(GUARD_GROUP.matcher).toBe("Bash|REPL");
     // OF-253: an inline sh wrapper; the interpreter is the daemon's own node by absolute path (OF-250 F-1), never a bare `node`; the watchdog is 3 s, under the 5 s hook timeout.
-    expect(GUARD_GROUP.hooks[0]!.command.startsWith("/bin/sh -c '")).toBe(true);
-    expect(GUARD_GROUP.hooks[0]!.command.endsWith(` sh '${process.execPath}' '${GUARD_SCRIPT}' 3`)).toBe(true);
-    expect(GUARD_GROUP.hooks[0]!.timeout).toBe(5);
+    expect(must(GUARD_GROUP.hooks[0]).command.startsWith("/bin/sh -c '")).toBe(true);
+    expect(must(GUARD_GROUP.hooks[0]).command.endsWith(` sh '${process.execPath}' '${GUARD_SCRIPT}' 3`)).toBe(true);
+    expect(must(GUARD_GROUP.hooks[0]).timeout).toBe(5);
     // Jim (OF-251 round 2): onFailure "block" as a second layer, so a wrapper that cannot start refuses the Bash call instead of letting it run (measured on real Claude).
-    expect(GUARD_GROUP.hooks[0]!.onFailure).toBe("block");
-    expect(claudeRigBodyGuardGroup(GUARD_SCRIPT).hooks[0]!.onFailure).toBe("block");
+    expect(must(GUARD_GROUP.hooks[0]).onFailure).toBe("block");
+    expect(must(claudeRigBodyGuardGroup(GUARD_SCRIPT).hooks[0]).onFailure).toBe("block");
     expect(GUARD_SCRIPT.endsWith("/assets/plugins/openrig-core/hooks/scripts/rig-body-guard.cjs")).toBe(true);
   });
   it("one --settings in: the guard is appended as a SECOND PreToolUse group; permissions and the first hook are untouched", () => {
     const out = withRigBodyGuard(["--settings", TEAM]);
     expect(out.filter((a) => a === "--settings")).toHaveLength(1);
-    const merged = parseSettings(out[1]!);
+    const merged = parseSettings(must(out[1]));
     expect(merged.permissions).toEqual(parseSettings(TEAM).permissions);
     expect(merged.hooks.PreToolUse).toEqual([parseSettings(TEAM).hooks.PreToolUse[0], GUARD_GROUP]);
   });
   it("a --settings with hooks for another event keeps them and adds PreToolUse", () => {
     const out = withRigBodyGuard(["--settings", JSON.stringify({ hooks: { Stop: [{ hooks: [] }] }, crossSessionInbound: "accept" })]);
-    expect(JSON.parse(out[1]!)).toEqual({ hooks: { Stop: [{ hooks: [] }], PreToolUse: [GUARD_GROUP] }, crossSessionInbound: "accept" });
+    expect(JSON.parse(must(out[1]))).toEqual({ hooks: { Stop: [{ hooks: [] }], PreToolUse: [GUARD_GROUP] }, crossSessionInbound: "accept" });
   });
   it("is idempotent (the guard is not added twice)", () => {
     const once = withRigBodyGuard(["--settings", TEAM]);
@@ -78,8 +79,8 @@ describe("withRigBodyGuard", () => {
     expect(out.slice(0, 1)).toEqual(["--x"]);
     expect(out[2]).toBe("--y");
     expect(out).toHaveLength(3);
-    expect(out[1]!.startsWith("--settings=")).toBe(true);
-    expect(parseSettings(out[1]!.slice("--settings=".length)).hooks.PreToolUse).toEqual([parseSettings(TEAM).hooks.PreToolUse[0], GUARD_GROUP]);
+    expect(must(out[1]).startsWith("--settings=")).toBe(true);
+    expect(parseSettings(must(out[1]).slice("--settings=".length)).hooks.PreToolUse).toEqual([parseSettings(TEAM).hooks.PreToolUse[0], GUARD_GROUP]);
     expect(withRigBodyGuard(out)).toEqual(out);
   });
   it("the equals form counts toward exactly one, in every pairing", () => {
@@ -96,11 +97,11 @@ describe("withRigBodyGuard", () => {
   });
   it("malformed group entries are kept, not crashed on or dropped", () => {
     const out = withRigBodyGuard(["--settings", JSON.stringify({ hooks: { PreToolUse: [null, { matcher: "X", hooks: "s" }] } })]);
-    expect(parseSettings(out[1]!).hooks.PreToolUse).toEqual([null, { matcher: "X", hooks: "s" }, GUARD_GROUP]);
+    expect(parseSettings(must(out[1])).hooks.PreToolUse).toEqual([null, { matcher: "X", hooks: "s" }, GUARD_GROUP]);
   });
   it("a custom script path is used", () => {
-    const firstGroup = parseSettings(withRigBodyGuard([], "/x/y z.cjs")[1]!).hooks.PreToolUse[0] as { hooks: { command: string }[] };
-    expect(firstGroup.hooks[0]!.command.endsWith(` sh '${process.execPath}' '/x/y z.cjs' 3`)).toBe(true);
+    const firstGroup = parseSettings(must(withRigBodyGuard([], "/x/y z.cjs")[1])).hooks.PreToolUse[0] as { hooks: { command: string }[] };
+    expect(must(firstGroup.hooks[0]).command.endsWith(` sh '${process.execPath}' '/x/y z.cjs' 3`)).toBe(true);
   });
   it("the refusal names a missing script and is null when it is there", () => {
     expect(claudeRigBodyGuardRefusal(GUARD_SCRIPT)).toBeNull();
@@ -127,7 +128,7 @@ describe("OF-253: the hook command runs the guard through an inline sh wrapper t
   afterAll(() => { rmSync(dir, { recursive: true, force: true }); });
   const hook = (command: string, options: { script?: string; node?: string; watchdog?: number; raw?: string; env?: Record<string, string>; shell?: string; cwd?: string } = {}) => {
     const g = claudeRigBodyGuardGroup(options.script ?? GUARD_SCRIPT, { ...(options.node ? { nodePath: options.node } : {}), watchdogSeconds: options.watchdog ?? 3 });
-    const line = options.shell ? g.hooks[0]!.command.replace(/^\/bin\/sh /, `${options.shell} `) : g.hooks[0]!.command;
+    const line = options.shell ? must(g.hooks[0]).command.replace(/^\/bin\/sh /, `${options.shell} `) : must(g.hooks[0]).command;
     const t0 = Date.now();
     const r = spawnSync("/bin/sh", ["-c", line], { input: options.raw ?? event(command), encoding: "utf8", timeout: 60_000, ...(options.env ? { env: options.env } : {}), ...(options.cwd ? { cwd: options.cwd } : {}) });
     return { status: r.status, stdout: r.stdout, stderr: r.stderr, ms: Date.now() - t0 };
@@ -304,7 +305,7 @@ describe("OF-253: the hook command runs the guard through an inline sh wrapper t
     expect(r.stdout).toBe("not json\n");
   });
   it("the hook command names /bin/sh by absolute path, so a PATH without sh cannot skip the wrapper", () => {
-    expect(claudeRigBodyGuardGroup(GUARD_SCRIPT).hooks[0]!.command.startsWith("/bin/sh -c ")).toBe(true);
+    expect(must(claudeRigBodyGuardGroup(GUARD_SCRIPT).hooks[0]).command.startsWith("/bin/sh -c ")).toBe(true);
   });
   it("degraded check reads through quotes and backslashes in the name, and through JSON escapes (OF-251 re-review F-1, F-5)", () => {
     const options = { script: "/nonexistent/rig-body-guard.cjs" };
@@ -415,12 +416,12 @@ describe("composition order with the native-inbox key", () => {
     const b = withNativeInboxSettings(withRigBodyGuard(team));
     expect(a.filter((x) => x === "--settings")).toHaveLength(1);
     expect(b.filter((x) => x === "--settings")).toHaveLength(1);
-    expect(JSON.parse(a[1]!)).toEqual(JSON.parse(b[1]!));
-    expect(parseSettings(a[1]!)).toMatchObject({ crossSessionInbound: "accept", permissions: expect.any(Object) as unknown });
-    expect(parseSettings(a[1]!).hooks.PreToolUse).toHaveLength(2);
+    expect(JSON.parse(must(a[1]))).toEqual(JSON.parse(must(b[1])));
+    expect(parseSettings(must(a[1]))).toMatchObject({ crossSessionInbound: "accept", permissions: expect.any(Object) as unknown });
+    expect(parseSettings(must(a[1])).hooks.PreToolUse).toHaveLength(2);
   });
   it("with no other settings, both orders agree too", () => {
-    expect(JSON.parse(withRigBodyGuard(withNativeInboxSettings([]))[1]!)).toEqual(JSON.parse(withNativeInboxSettings(withRigBodyGuard([]))[1]!));
+    expect(JSON.parse(must(withRigBodyGuard(withNativeInboxSettings([]))[1]))).toEqual(JSON.parse(must(withNativeInboxSettings(withRigBodyGuard([]))[1])));
   });
   it("production order is fixed (native inbox, then the guard), so the bytes are deterministic", () => {
     const args = operationalLaunchArgs("claude-code", { nativeInbox: true });
@@ -458,18 +459,18 @@ const opts = (kind: (typeof KINDS)[number]) => ({ name: mintSessionName("dev@tes
 
 /** The settings JSON values of every `--settings` token in a classic command string. */
 function classicSettings(cmd: string): string[] {
-  return [...cmd.matchAll(/(?:^| )'--settings' '((?:[^']|'"'"')*)'/g)].map((m) => m[1]!.replace(/'"'"'/g, "'"));
+  return [...cmd.matchAll(/(?:^| )'--settings' '((?:[^']|'"'"')*)'/g)].map((m) => must(m[1]).replace(/'"'"'/g, "'"));
 }
 function expectGuardMerged(settingsJsons: string[], variant?: Variant) {
   expect(settingsJsons, "exactly one --settings per command string").toHaveLength(1);
-  const s = parseSettings(settingsJsons[0]!);
+  const s = parseSettings(must(settingsJsons[0]));
   const groups = s.hooks.PreToolUse as { hooks: { command: string }[] }[];
   expect(groups.filter((g) => g.hooks.some((h) => h.command.includes("rig-body-guard.cjs"))), "the guard group is present once").toHaveLength(1);
   expect(groups[groups.length - 1]).toEqual(GUARD_GROUP);
   if (variant?.expectsKey) expect(s[variant.expectsKey], `${variant.name}: the launch's own setting survives`).toBeDefined();
   if (variant?.name === "team default" || variant?.name === "kernel authority") {
     expect(groups, "the team/kernel permission hook is still first").toHaveLength(2);
-    expect(groups[0]!.hooks[0]!.command).toContain("claude-team-permissions.cjs");
+    expect(must(must(groups[0]).hooks[0]).command).toContain("claude-team-permissions.cjs");
   }
 }
 
@@ -481,7 +482,7 @@ describe("every managed Claude launch carries the guard in exactly one --setting
       const sendTextSpy = vi.spyOn(tmux, "sendText");
       const adapter = new ClaudeCodeAdapter({ tmux, fsOps, sleep: async () => {}, sessionIdFactory: () => "sid", nativeInboxEnabled: () => v.nativeInbox, listProcesses: () => Promise.resolve([]) });
       await adapter.launchHarness(binding(v.binding), opts(kind));
-      const sent = sendShellSpy.mock.calls[0]?.[1] ?? sendTextSpy.mock.calls[0]![1];
+      const sent = sendShellSpy.mock.calls[0]?.[1] ?? must(sendTextSpy.mock.calls[0])[1];
       expectGuardMerged(classicSettings(sent), v);
     });
     it(`managed ${kind} / ${v.name}`, async () => {
@@ -491,8 +492,8 @@ describe("every managed Claude launch carries the guard in exactly one --setting
       const adapter = new ClaudeCodeAdapter({ tmux, fsOps, sleep: async () => {}, sessionIdFactory: () => "sid", nativeInboxEnabled: () => v.nativeInbox, listProcesses: () => Promise.resolve([]),
         claudeManagedLaunch: managed });
       await adapter.launchHarness(binding({ ...v.binding, permissionMode: "auto" }), opts(kind));
-      const args = command.mock.calls[0]![0] as string[];
-      expectGuardMerged(args.flatMap((a, i) => (a === "--settings" ? [args[i + 1]!] : [])), { ...v, ...(v.binding.teamPermissionDefault || v.binding.nonInterruptive ? { name: "managed explicit native mode", expectsKey: v.nativeInbox ? "crossSessionInbound" : undefined } : {}) }); // an explicit native permission mode replaces the team default and the non-interruptive setting: the guard still rides alone
+      const args = must(command.mock.calls[0])[0] as string[];
+      expectGuardMerged(args.flatMap((a, i) => (a === "--settings" ? [must(args[i + 1])] : [])), { ...v, ...(v.binding.teamPermissionDefault || v.binding.nonInterruptive ? { name: "managed explicit native mode", expectsKey: v.nativeInbox ? "crossSessionInbound" : undefined } : {}) }); // an explicit native permission mode replaces the team default and the non-interruptive setting: the guard still rides alone
     });
   }
   for (const v of VARIANTS.filter((x) => !x.binding.launchPosture)) {
@@ -503,7 +504,7 @@ describe("every managed Claude launch carries the guard in exactly one --setting
       await new ClaudeResumeAdapter(tmux, { nativeInboxEnabled: () => v.nativeInbox, sleep: async () => {}, maxWaitMs: 1, listProcesses: () => Promise.resolve([]) })
         .resume(mintSessionName("dev@test"), "claude_id", "tok", existingRigRoot("of250-work"), undefined, null, undefined, undefined, undefined, undefined,
           v.binding.kernelAuthority, v.binding.teamPermissionDefault, v.binding.remoteControl);
-      const sent = sendShellSpy.mock.calls[0]?.[1] ?? sendTextSpy.mock.calls[0]![1];
+      const sent = sendShellSpy.mock.calls[0]?.[1] ?? must(sendTextSpy.mock.calls[0])[1];
       expectGuardMerged(classicSettings(sent), v);
     });
     it(`restore (managed) / ${v.name}`, async () => {
@@ -513,8 +514,8 @@ describe("every managed Claude launch carries the guard in exactly one --setting
       await new ClaudeResumeAdapter(tmux, { nativeInboxEnabled: () => v.nativeInbox, sleep: async () => {}, maxWaitMs: 1, listProcesses: () => Promise.resolve([]), claudeManagedLaunch: managed })
         .resume(mintSessionName("dev@test"), "claude_id", "tok", existingRigRoot("of250-work"), undefined, null, "auto", mintNodeId("n"), undefined, undefined,
           v.binding.kernelAuthority, v.binding.teamPermissionDefault, v.binding.remoteControl);
-      const args = command.mock.calls[0]![0] as string[];
-      expectGuardMerged(args.flatMap((a, i) => (a === "--settings" ? [args[i + 1]!] : [])), { ...v, ...(v.binding.teamPermissionDefault ? { name: "managed explicit native mode" } : {}), expectsKey: v.nativeInbox ? "crossSessionInbound" : undefined });
+      const args = must(command.mock.calls[0])[0] as string[];
+      expectGuardMerged(args.flatMap((a, i) => (a === "--settings" ? [must(args[i + 1])] : [])), { ...v, ...(v.binding.teamPermissionDefault ? { name: "managed explicit native mode" } : {}), expectsKey: v.nativeInbox ? "crossSessionInbound" : undefined });
     });
   }
 });
