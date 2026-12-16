@@ -914,4 +914,35 @@ describe("workspaces-48op owner presence through the worktree parser", () => {
     expect(fs.existsSync(goneTree)).toBe(false);
     expect(fs.existsSync(goneMarker)).toBe(false);
   });
+
+  it("keeps an unmerged tree with patch-check-failed when git cherry fails (workspaces-39r49 L223)", async () => {
+    const f = makeFixture();
+    const tree = f.add("cherry-fails");
+    f.commit(tree, "unmerged.txt");
+    f.age(tree);
+    const realGit = execFileSync("which", ["git"], { encoding: "utf8" }).trim();
+    const binDir = path.join(f.root, "fake-bin");
+    fs.mkdirSync(binDir);
+    const gitShim = path.join(binDir, "git");
+    fs.writeFileSync(
+      gitShim,
+      `#!/bin/sh\nif [ "$1" = "cherry" ]; then\n  echo "fatal: simulated cherry failure" >&2\n  exit 128\nfi\nexec "${realGit}" "$@"\n`,
+      { mode: 0o755 },
+    );
+    const originalPath = process.env["PATH"];
+    process.env["PATH"] = `${binDir}${path.delimiter}${originalPath ?? ""}`;
+    const inventory: WorktreeSeatInventory = {
+      read: () => Promise.resolve({ ok: true, value: { sessions: [], nodeIds: [] } }),
+    };
+    try {
+      const dry = await run(["gc", "--merged", "--older-than", "24h", "--dry-run"], f.repo, inventory);
+      const v = verdictOf(dry, tree);
+      expect(v?.outcome).toBe("kept");
+      expect(codes(v)).toEqual(["not-merged", "patch-check-failed"]);
+      expect(fs.existsSync(tree)).toBe(true);
+    } finally {
+      if (originalPath === undefined) delete process.env["PATH"];
+      else process.env["PATH"] = originalPath;
+    }
+  });
 });
