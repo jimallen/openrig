@@ -556,6 +556,19 @@ missions:
     }
   });
 
+  // workspaces-39r49 L618 (M30b): settings resolution for workspace.slices_root runs before the slice_required refusal, so a removed context setting fails closed (500) before returning 400.
+  it("resolves workspace.slices_root before the slice_required refusal when a removed context setting is present", async () => {
+    const savedRemoved = process.env["OPENRIG_CONTEXT_PACKS_ROOT"];
+    try {
+      process.env["OPENRIG_CONTEXT_PACKS_ROOT"] = "/removed-context-packs-root";
+      const res = await app.request(url("situation=fresh&runtime=codex&mission=release-x"));
+      expect(res.status).toBe(500);
+    } finally {
+      if (savedRemoved === undefined) delete process.env["OPENRIG_CONTEXT_PACKS_ROOT"];
+      else process.env["OPENRIG_CONTEXT_PACKS_ROOT"] = savedRemoved;
+    }
+  });
+
   it("bad inputs are NAMED 4xx errors: unknown situation, a pack without atoms, an unknown ref", async () => {
     const badSituation = await app.request(url("situation=someday&runtime=claude"));
     expect(badSituation.status).toBe(400);
