@@ -375,9 +375,19 @@ function tree(dir: string): SourceText[] {
     .map((p) => ({ path: relative(SRC, join(SRC, dir, p)), text: readFileSync(join(SRC, dir, p), "utf8") }));
 }
 
+function adapterTree(): SourceText[] {
+  return tree("adapters");
+}
+
 describe("the domain errno census over the live tree", () => {
+  it("keeps the positive-control population entirely within adapters", () => {
+    const adapters = adapterTree();
+    expect(adapters.length).toBeGreaterThan(0);
+    expect(adapters.every((source) => source.path.startsWith("adapters/"))).toBe(true);
+  });
+
   it("positive control: the same census finds the node adapters' errno mappings", () => {
-    const adapters = tree("adapters");
+    const adapters = adapterTree();
     expect(adapters.length).toBeGreaterThan(0);
     const reads = errnoReads(adapters);
     expect(reads.some((r) => r.kind === "errno-literal" && r.text === "\"ENOENT\"")).toBe(true);
