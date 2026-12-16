@@ -44,7 +44,7 @@ test("the Vitest setup keeps inherited Git routing inside the fixture", () => {
     writeFileSync(join(root, "vitest.config.mjs"), `export default { test: { globals: true, setupFiles: [${JSON.stringify(setup)}], include: ["synthetic.test.mjs"] } };\n`);
     const env = Object.fromEntries(Object.entries(hermeticGitEnv()).filter(([key]) => !key.startsWith("OPENRIG_") && !key.startsWith("RIGGED_") && !key.startsWith("HC_") && key !== "NODE_TEST_CONTEXT"));
     Object.assign(env, { HOME: root, XDG_CONFIG_HOME: root, GIT_DIR: join(sentinel, ".git"), GIT_WORK_TREE: join(root, "misdirected") });
-    const result = spawnSync(resolve("node_modules/.bin/vitest"), ["run", "--config", join(root, "vitest.config.mjs"), "--maxWorkers", "1"], { cwd: root, env, encoding: "utf8", timeout: 60000 });
+    const result = spawnSync(process.execPath, [resolve("node_modules/.bin/vitest"), "run", "--config", join(root, "vitest.config.mjs"), "--maxWorkers", "1"], { cwd: root, env, encoding: "utf8", timeout: 60000 });
     assert.equal(result.status, 0, result.stdout + result.stderr);
     assert.deepEqual(readFileSync(config), before, "another repository's config changed");
     assert.equal(existsSync(join(target, ".git")), true, "fixture repository was not created");
