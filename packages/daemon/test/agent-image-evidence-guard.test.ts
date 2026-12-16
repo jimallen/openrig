@@ -15,6 +15,7 @@ import { tmpdir } from "node:os";
 import { evaluateProtection } from "../src/domain/agent-images/evidence-guard.js";
 import type { AgentImageEntry } from "../src/domain/agent-images/agent-image-types.js";
 import { nodeSpecLibrary } from "./helpers/agent-image-shelves.js";
+import { must } from "./helpers/must.js";
 
 function makeImage(opts: {
   name: string;
@@ -70,8 +71,8 @@ describe("evaluateProtection (PL-016 Item 6)", () => {
       images: [makeImage({ name: "pinned", pinned: true })],
       specRoots: [],
     });
-    expect(result[0]!.protected).toBe(true);
-    expect(result[0]!.reasons).toContain("pinned");
+    expect(must(result[0]).protected).toBe(true);
+    expect(must(result[0]).reasons).toContain("pinned");
   });
 
   it("protects images referenced by an agent.yaml", () => {
@@ -89,8 +90,8 @@ session_source:
       images: [makeImage({ name: "critical-image" }), makeImage({ name: "evictable" })],
       specRoots: [specRoot],
     });
-    const critical = result.find((r) => r.imageName === "critical-image")!;
-    const evictable = result.find((r) => r.imageName === "evictable")!;
+    const critical = must(result.find((r) => r.imageName === "critical-image"));
+    const evictable = must(result.find((r) => r.imageName === "evictable"));
     expect(critical.protected).toBe(true);
     expect(critical.reasons).toContain("referenced_by_agent_spec");
     expect(evictable.protected).toBe(false);
@@ -114,8 +115,8 @@ pods:
       images: [makeImage({ name: "rig-referenced" })],
       specRoots: [specRoot],
     });
-    expect(result[0]!.protected).toBe(true);
-    expect(result[0]!.reasons).toContain("referenced_by_rig_spec");
+    expect(must(result[0]).protected).toBe(true);
+    expect(must(result[0]).reasons).toContain("referenced_by_rig_spec");
   });
 
   it("transitively protects lineage descendants of protected images", () => {
@@ -128,9 +129,9 @@ pods:
       ],
       specRoots: [],
     });
-    const child = result.find((r) => r.imageName === "child")!;
-    const grand = result.find((r) => r.imageName === "grandchild")!;
-    const unrelated = result.find((r) => r.imageName === "unrelated")!;
+    const child = must(result.find((r) => r.imageName === "child"));
+    const grand = must(result.find((r) => r.imageName === "grandchild"));
+    const unrelated = must(result.find((r) => r.imageName === "unrelated"));
     expect(child.protected).toBe(true);
     expect(child.reasons).toContain("lineage_descendant_of_protected");
     expect(grand.protected).toBe(true);
@@ -142,7 +143,7 @@ pods:
       images: [makeImage({ name: "x" })],
       specRoots: ["/nonexistent/path"],
     });
-    expect(result[0]!.protected).toBe(false);
+    expect(must(result[0]).protected).toBe(false);
   });
 
   it("ignores YAML that doesn't reference agent_image", () => {
@@ -158,7 +159,7 @@ pods:
       images: [makeImage({ name: "x" })],
       specRoots: [specRoot],
     });
-    expect(result[0]!.protected).toBe(false);
+    expect(must(result[0]).protected).toBe(false);
   });
 
   it("evictable image surfaces no reasons + empty references", () => {
@@ -166,7 +167,7 @@ pods:
       images: [makeImage({ name: "lonely" })],
       specRoots: [specRoot],
     });
-    expect(result[0]!.reasons).toEqual([]);
-    expect(result[0]!.references).toEqual([]);
+    expect(must(result[0]).reasons).toEqual([]);
+    expect(must(result[0]).references).toEqual([]);
   });
 });

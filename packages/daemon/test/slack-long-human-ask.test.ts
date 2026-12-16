@@ -27,6 +27,7 @@ import type { OutboundDecision } from "../src/domain/gateway/protocol.js";
 import type { SlackTransport } from "../src/domain/gateway/slack/slack-api.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { must } from "./helpers/must.js";
 
 const registry = { ok: true as const, entities: [{ entityId: "human-founder", class: "human" as const, displayName: "Founder", address: "human-founder@external", connectorBindings: [{ kind: "slack" as const, connectorRef: "primary", secretsRef: "env:SLACK_BOT_TOKEN", role: "primary" as const, handle: "UFOUNDER" }], prefs: { deliveryClass: "A" as const } }] };
 const request = { sourceSession: "author@rig", destinationSession: "human-founder@external", summary: "Approve the rollout plan?", evidenceRef: "/private/retained-proof.md", nudge: false };
@@ -74,7 +75,7 @@ describe("long human asks (#897)", () => {
     expect(await deliver(decision("long", { body: longBody, humanQuestions: questions }))).toEqual({ ok: true });
 
     expect(posts.length).toBeGreaterThan(3);
-    expect(posts[0]!.thread_ts).toBeUndefined();
+    expect(must(posts[0]).thread_ts).toBeUndefined();
     for (const p of posts.slice(1)) expect(p.thread_ts).toBe("1.1");
     for (const p of posts) {
       expect(p.text.length).toBeLessThanOrEqual(SLACK_TEXT_CAP);
@@ -82,13 +83,13 @@ describe("long human asks (#897)", () => {
       expect(p.text).not.toContain("�");
     }
     // The options stay on the primary; each reply is numbered.
-    expect(posts[0]!.blocks.some((b) => b.type === "actions")).toBe(true);
+    expect(must(posts[0]).blocks.some((b) => b.type === "actions")).toBe(true);
     expect(posts.slice(1).some((p) => p.blocks.some((b) => b.type === "actions"))).toBe(false);
     posts.slice(1).forEach((p, i) => { expect(p.text).toContain(`Continued (${String(i + 2)} of ${String(posts.length)})`); });
     // Joined back, the parts are the whole brief.
-    const bodies = posts.map((p) => unescape(p.blocks[1]!.text!.text));
-    expect(bodies[0]!.endsWith(NOTE)).toBe(true);
-    expect([bodies[0]!.slice(0, -NOTE.length), ...bodies.slice(1)].join("")).toBe(longBody);
+    const bodies = posts.map((p) => unescape(must(must(p.blocks[1]).text).text));
+    expect(must(bodies[0]).endsWith(NOTE)).toBe(true);
+    expect([must(bodies[0]).slice(0, -NOTE.length), ...bodies.slice(1)].join("")).toBe(longBody);
     expect(onPosted).toHaveBeenCalledOnce();
   });
 
@@ -97,8 +98,8 @@ describe("long human asks (#897)", () => {
     const deliver = subsystemSlackDeliver({ ...stores("short"), botToken: "synthetic", channel: "C", sourceLabel: "fixture", transport: recorder(posts) });
     expect(await deliver(decision("short", { body: "Why: restores status. Approve or hold?" }))).toEqual({ ok: true });
     expect(posts).toHaveLength(1);
-    expect(posts[0]!.thread_ts).toBeUndefined();
-    expect(posts[0]!.text).not.toContain("follows in this thread");
+    expect(must(posts[0]).thread_ts).toBeUndefined();
+    expect(must(posts[0]).text).not.toContain("follows in this thread");
   });
 
   it("splits a long supplemental detail the same way after the brief", async () => {
@@ -108,9 +109,9 @@ describe("long human asks (#897)", () => {
     expect(await deliver(decision("detail", { body: "Approve or hold?", humanDetail: detail }))).toEqual({ ok: true });
     expect(posts.length).toBeGreaterThan(2);
     // The brief fits, so the primary keeps the usual note.
-    expect(unescape(posts[0]!.blocks[1]!.text!.text)).toBe("Approve or hold?\n\nSupplemental detail follows in this thread.");
-    expect(posts[1]!.text).toContain(`Supplemental detail (1 of ${String(posts.length - 1)})`);
-    const pieces = posts.slice(1).map((p) => unescape(p.blocks[1]!.text!.text)).join("");
+    expect(unescape(must(must(must(posts[0]).blocks[1]).text).text)).toBe("Approve or hold?\n\nSupplemental detail follows in this thread.");
+    expect(must(posts[1]).text).toContain(`Supplemental detail (1 of ${String(posts.length - 1)})`);
+    const pieces = posts.slice(1).map((p) => unescape(must(must(p.blocks[1]).text).text)).join("");
     expect(pieces).toBe(detail.trimEnd());
   });
 
@@ -128,7 +129,7 @@ describe("long human asks (#897)", () => {
     const opts = { ...stores("resume"), botToken: "synthetic", channel: "C", sourceLabel: "fixture", transport };
     expect((await subsystemSlackDeliver(opts)(decision("resume", { body: longBody }))).ok).toBe(false);
     expect(await subsystemSlackDeliver(opts)(decision("resume", { body: longBody }))).toEqual({ ok: true });
-    const markers = posted.map((p) => /\(or-mark:[^)]+\)/.exec(p.text)![0]);
+    const markers = posted.map((p) => must(/\(or-mark:[^)]+\)/.exec(p.text))[0]);
     expect(new Set(markers).size).toBe(markers.length);
     expect(posted.length).toBe(calls - 1);
   });
@@ -152,9 +153,9 @@ describe("long human asks (#897)", () => {
     mention = "U0123456789";
     expect(await subsystemSlackDeliver(opts)(ask)).toEqual({ ok: true });
     // Joined back in posting order, the parts are the whole brief: nothing lost, nothing repeated.
-    const bodies = posted.map((p) => unescape(p.blocks[1]!.text!.text));
-    expect(bodies[0]!.endsWith(NOTE)).toBe(true);
-    expect([bodies[0]!.slice(0, -NOTE.length), ...bodies.slice(1)].join("")).toBe(longBody);
+    const bodies = posted.map((p) => unescape(must(must(p.blocks[1]).text).text));
+    expect(must(bodies[0]).endsWith(NOTE)).toBe(true);
+    expect([must(bodies[0]).slice(0, -NOTE.length), ...bodies.slice(1)].join("")).toBe(longBody);
   });
 
   // A long subject makes the complete-fallback budget decide whether a brief fits in one message.
@@ -196,8 +197,8 @@ describe("long human asks (#897)", () => {
     mention = after;
     expect(await subsystemSlackDeliver(opts)(ask)).toEqual({ ok: true });
     // Joined back in posting order, what posted is the whole brief once, as one message or as a split.
-    const bodies = posted.map((p) => unescape(p.blocks[1]!.text!.text));
-    const first = bodies[0]!.endsWith(NOTE) ? bodies[0]!.slice(0, -NOTE.length) : bodies[0]!;
+    const bodies = posted.map((p) => unescape(must(must(p.blocks[1]).text).text));
+    const first = must(bodies[0]).endsWith(NOTE) ? must(bodies[0]).slice(0, -NOTE.length) : must(bodies[0]);
     expect([first, ...bodies.slice(1)].join("")).toBe(body);
   });
 
@@ -221,8 +222,8 @@ describe("long human asks (#897)", () => {
     mention = "U0123456789";
     expect(await subsystemSlackDeliver(opts)(ask)).toEqual({ ok: true });
     expect(posted).toHaveLength(1);
-    expect(posted[0]!.text).not.toContain("<@U0123456789>");
-    expect(unescape(posted[0]!.blocks[1]!.text!.text)).toBe(body);
+    expect(must(posted[0]).text).not.toContain("<@U0123456789>");
+    expect(unescape(must(must(must(posted[0]).blocks[1]).text).text)).toBe(body);
   });
 
   /** An ask from no seat, which is signed with the configured sender label, at the longest brief that fits
@@ -256,10 +257,10 @@ describe("long human asks (#897)", () => {
     expect((await subsystemSlackDeliver({ ...base, sourceLabel: "fixture" })(ask(body))).ok).toBe(false);
     // The label grows by more than ten characters before the retry.
     expect(await subsystemSlackDeliver({ ...base, sourceLabel: "fixture-0123456789" })(ask(body))).toEqual({ ok: true });
-    const bodies = posted.map((p) => unescape(p.blocks[1]!.text!.text));
+    const bodies = posted.map((p) => unescape(must(must(p.blocks[1]).text).text));
     expect(bodies.length).toBeGreaterThan(1);
-    expect(bodies[0]!.endsWith(NOTE)).toBe(true);
-    expect([bodies[0]!.slice(0, -NOTE.length), ...bodies.slice(1)].join("")).toBe(body);
+    expect(must(bodies[0]).endsWith(NOTE)).toBe(true);
+    expect([must(bodies[0]).slice(0, -NOTE.length), ...bodies.slice(1)].join("")).toBe(body);
   });
 
   it("acknowledges a one-message ask already in Slack, rather than refusing or repeating it", async () => {
@@ -458,10 +459,10 @@ describe("long human asks (#897)", () => {
     expect(posted).toHaveLength(1);
     expect(await subsystemSlackDeliver({ ...base, sourceLabel: "fixture-0123456789" })(ask)).toEqual({ ok: true });
     // Joined back in posting order, the parts are the whole brief: nothing lost, nothing repeated.
-    const bodies = posted.map((p) => unescape(p.blocks[1]!.text!.text));
+    const bodies = posted.map((p) => unescape(must(must(p.blocks[1]).text).text));
     expect(bodies).toHaveLength(2);
-    expect(bodies[0]!.endsWith(NOTE)).toBe(true);
-    expect([bodies[0]!.slice(0, -NOTE.length), ...bodies.slice(1)].join("")).toBe(brief);
+    expect(must(bodies[0]).endsWith(NOTE)).toBe(true);
+    expect([must(bodies[0]).slice(0, -NOTE.length), ...bodies.slice(1)].join("")).toBe(brief);
   });
 
   it("redacts secrets before cutting, so no part carries a piece of one", async () => {
@@ -486,7 +487,7 @@ describe("long human asks (#897)", () => {
     expect(await deliver(decision("huge", { body: huge }))).toMatchObject({ ok: false, class: "human-message-unrenderable" });
     expect(fetchTransport).not.toHaveBeenCalled();
     expect(failed).toHaveBeenCalledOnce();
-    expect(failed.mock.calls[0]![2]).toMatch(/Slack messages \(maximum 20\)/);
+    expect(must(failed.mock.calls[0])[2]).toMatch(/Slack messages \(maximum 20\)/);
   });
 
   it("cuts on a boundary and never inside a surrogate pair or an escape", () => {
@@ -519,7 +520,7 @@ describe("long human asks (#897)", () => {
       await vi.waitFor(() => { expect(repo.getById(mintQitemId(`${item.qitemId}-undeliverable`))).toBeTruthy(); });
       wire.dispatcher.dispatch("post_message", request.destinationSession, alert);
       await new Promise((r) => setTimeout(r, 50));
-      const notice = repo.getById(mintQitemId(`${item.qitemId}-undeliverable`))!;
+      const notice = must(repo.getById(mintQitemId(`${item.qitemId}-undeliverable`)));
       expect(notice).toMatchObject({ sourceSession: "author@rig", destinationSession: "author@rig", state: "pending" });
       expect(notice.body).toContain(item.qitemId);
       expect(notice.body).toMatch(/maximum 20/);
@@ -541,13 +542,13 @@ describe("long human asks (#897)", () => {
       tags: ["workflow", "gate"],
       humanDetail: "Please sign off by Friday; the signed plan is retained at /srv/rig/plan.md.",
     }))).toEqual({ ok: true });
-    const primary = posts[0]!;
-    const detail = posts.find((p) => p.text.includes("Supplemental detail"))!;
+    const primary = must(posts[0]);
+    const detail = must(posts.find((p) => p.text.includes("Supplemental detail")));
     // The primary renders the gate's question (plus its local-path Evidence line), never the packet.
     expect(primary.text).toContain("*Approve the plan at https://example.invalid/plan.md*");
     expect(JSON.stringify(primary.blocks)).not.toContain("Workflow instance:");
     // The supplemental thread reply keeps its full body — the gate check must not eat it.
     expect(detail.thread_ts).toBeTruthy();
-    expect(unescape(detail.blocks[1]!.text!.text)).toContain("Please sign off by Friday");
+    expect(unescape(must(must(detail.blocks[1]).text).text)).toContain("Please sign off by Friday");
   });
 });

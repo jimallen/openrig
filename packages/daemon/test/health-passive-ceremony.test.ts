@@ -21,6 +21,7 @@ import type { CeremonyProgressAssessment } from "../src/domain/health/health-pro
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { instantOf } from "../src/domain/time-values.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { must } from "./helpers/must.js";
 
 const cleanup: (() => void)[] = [];
 afterEach(() => { vi.useRealTimers(); cleanup.splice(0).reverse().forEach((f) => { f(); }); });
@@ -67,7 +68,7 @@ async function setup(count = 30) {
   const send = vi.fn(() => Promise.resolve({ ok: true, verified: true })); queue.attachTransport({ send });
   const p = policy.read().policy;
   policy.apply({ ...p, diagnosis: { ...p.diagnosis, enabled: true, owner: "owner@rig", cooldownSeconds: 60 } }, "operator@rig");
-  const assessment = (conclusion: CeremonyProgressAssessment["conclusion"] = "established"): CeremonyProgressAssessment => ({ basis: projection.list().records[0]!.ceremony!.basis,
+  const assessment = (conclusion: CeremonyProgressAssessment["conclusion"] = "established"): CeremonyProgressAssessment => ({ basis: must(must(projection.list().records[0]).ceremony).basis,
     conclusion, outcomes: conclusion === "established" ? [{ id: "one-public-outcome", observedAt: "2026-09-05T12:00:20.000Z", evidenceRefs: [proof] }] : [],
     boundedAuthority: conclusion === "indeterminate" ? null : false, boundary: "One whole-outcome evaluation; all correction candidates belong to it", evidenceRefs: [proof, join(slice, "SPEC.md")], missingFacts: conclusion === "indeterminate" ? ["No complete product-outcome census for the exact interval"] : [] });
   const dispose = (id: string, progress: CeremonyProgressAssessment, actor = "owner@rig") => service.dispose(mintQitemId(id), actor, { verdict: progress.conclusion === "indeterminate" ? "insufficient evidence" : progress.conclusion === "false-positive" ? "false positive" : "established pathology",
@@ -80,7 +81,7 @@ it("only lists regular Markdown proof entries as ceremony evidence", async () =>
   writeFileSync(join(directory, "notes.txt"), "not proof");
   mkdirSync(join(directory, "folder.md"));
   symlinkSync(t.proof, join(directory, "alias.md"));
-  const paths = t.source.read()[0]!.ceremony!.context.filter((entry) => entry.role === "proof artifact to inspect, not accepted-outcome count").map((entry) => entry.path);
+  const paths = must(must(t.source.read()[0]).ceremony).context.filter((entry) => entry.role === "proof artifact to inspect, not accepted-outcome count").map((entry) => entry.path);
   expect(paths).toHaveLength(1);
   expect(paths[0]).toMatch(/outcome\.md$/);
 });
@@ -88,34 +89,34 @@ it("only lists regular Markdown proof entries as ceremony evidence", async () =>
 it("automatically admits suspicion without a checkpoint or denominator; owner judgment confirms the same canonical episode", async () => {
   const t = await setup();
   const before = t.db.prepare("SELECT total_changes() AS n").get(); const bytes = readFileSync(t.proof);
-  const first = t.projection.list().records[0]!;
+  const first = must(t.projection.list().records[0]);
   expect(first).toMatchObject({ status: "indeterminate", severity: "info", ceremony: { stage: "needs-diagnosis" } });
   expect(Array.isArray(first?.ceremony?.transitionIds)).toBe(true);
   expect(first.explanation).toContain("no ratio is computed"); expect(first.explanation).not.toContain("30.0:1");
-  expect(first.ceremony!.context.some((r) => r.path.endsWith("mission.yaml") && r.state === "available")).toBe(true);
+  expect(must(first.ceremony).context.some((r) => r.path.endsWith("mission.yaml") && r.state === "available")).toBe(true);
   expect(t.db.prepare("SELECT total_changes() AS n").get()).toEqual(before);
   await Promise.all([t.service.evaluate("system:health", true), t.service.evaluate("system:health", true)]);
-  const occurrence = t.service.list()[0]!;
+  const occurrence = must(t.service.list()[0]);
   expect(t.service.list()).toHaveLength(1); expect(t.send).toHaveBeenCalledTimes(1);
   expect(occurrence.packet.instructions).toContain("not the whole story");
   expect(occurrence.packet.instructions).toContain("No separate checkpoint");
   expect(occurrence.authority).toContainEqual(expect.objectContaining({ level: "slice", state: "available" }));
   t.dispose(occurrence.row.qitemId, t.assessment());
-  const confirmed = t.projection.get(first.id)!;
+  const confirmed = must(t.projection.get(first.id));
   expect(confirmed).toMatchObject({ status: "active", severity: "warning", ceremony: { stage: "confirmed", assessment: { actor: "owner@rig", identityProvenance: "transport:v1" } } });
   expect(confirmed.explanation).toContain("30.0:1");
   expect(t.service.show(occurrence.row.qitemId).finding).toEqual(confirmed);
-  expect(t.service.list()[0]!.finding).toEqual(confirmed);
+  expect(must(t.service.list()[0]).finding).toEqual(confirmed);
   for (let i = 0; i < 5; i++) await t.service.evaluate("system:health", true);
   expect(t.service.list()).toHaveLength(1); expect(t.send).toHaveBeenCalledTimes(1);
-  expect(readFileSync(t.proof)).toEqual(bytes); expect(t.queue.getById(mintQitemId("root"))!.state).toBe("pending");
+  expect(readFileSync(t.proof)).toEqual(bytes); expect(must(t.queue.getById(mintQitemId("root"))).state).toBe("pending");
 });
 
 it("keeps proportionate/high-consequence assessment quiet and unknown progress honestly indeterminate", async () => {
-  const t = await setup(); const id = (await t.service.evaluate("system:health", true)).actions[0]!.qitemId;
+  const t = await setup(); const id = must((await t.service.evaluate("system:health", true)).actions[0]).qitemId;
   t.dispose(id, t.assessment("indeterminate"));
   expect(t.projection.list().records[0]).toMatchObject({ status: "indeterminate", ceremony: { stage: "indeterminate" } });
-  expect(t.projection.list().records[0]!.explanation).not.toContain("30.0:1");
+  expect(must(t.projection.list().records[0]).explanation).not.toContain("30.0:1");
   t.dispose(id, { ...t.assessment(), boundedAuthority: true, boundary: "One consequence-bound operation with a bounded effect and explicit stop conditions" });
   expect(t.projection.list().records).toEqual([]);
   expect(t.projection.list({ status: "cleared" }).records[0]?.ceremony?.stage).toBe("cleared");
@@ -125,33 +126,33 @@ it("keeps proportionate/high-consequence assessment quiet and unknown progress h
 it("small activity never mints a diagnosis; false positive does not invent a denominator", async () => {
   const small = await setup(12); expect(small.projection.list().records).toEqual([]);
   expect((await small.service.evaluate("system:health", true)).actions).toEqual([]);
-  const t = await setup(); const id = (await t.service.evaluate("system:health", true)).actions[0]!.qitemId;
+  const t = await setup(); const id = must((await t.service.evaluate("system:health", true)).actions[0]).qitemId;
   t.dispose(id, t.assessment("false-positive"));
-  const clear = t.projection.list({ status: "cleared" }).records[0]!;
+  const clear = must(t.projection.list({ status: "cleared" }).records[0]);
   expect(clear.ceremony?.stage).toBe("cleared"); expect(clear.explanation).toContain("no ratio is computed");
 });
 
 it("rejects stale basis, wrong custody, missing refs, duplicate outcomes and invented timestamps", async () => {
-  const t = await setup(); const id = (await t.service.evaluate("system:health", true)).actions[0]!.qitemId;
+  const t = await setup(); const id = must((await t.service.evaluate("system:health", true)).actions[0]).qitemId;
   const a = t.assessment();
   expect(() => t.dispose(id, a, "peer@rig")).toThrow("owner_required");
   expect(() => t.dispose(id, { ...a, evidenceRefs: ["missing.md"] })).toThrow("evidence_unavailable");
   expect(() => t.dispose(id, { ...a, outcomes: [...a.outcomes, ...a.outcomes] })).toThrow("unique");
-  expect(() => t.dispose(id, { ...a, outcomes: [{ ...a.outcomes[0]!, observedAt: "2026-01-01T00:00:00Z" }] })).toThrow("inside");
+  expect(() => t.dispose(id, { ...a, outcomes: [{ ...must(a.outcomes[0]), observedAt: "2026-01-01T00:00:00Z" }] })).toThrow("inside");
   writeFileSync(t.proof, "Changed accepted outcome evidence");
   expect(() => t.dispose(id, a)).toThrow("basis_changed");
   t.dispose(id, t.assessment());
   writeFileSync(t.proof, "Evidence changed again");
   expect(t.projection.list().records[0]?.ceremony?.stage).toBe("indeterminate");
-  expect(t.projection.list().records[0]!.explanation).not.toContain("30.0:1");
+  expect(must(t.projection.list().records[0]).explanation).not.toContain("30.0:1");
 });
 
 it("retains uncertainty and the episode boundary when a false-positive assessment names missing facts", async () => {
   const t = await setup(); const p = t.policy.read().policy;
   t.policy.apply({ ...p, human: { address: "operator@external", conditions: ["confirmed ceremony"] } }, "operator@rig");
   t.setReady(true);
-  const first = t.projection.list().records[0]!;
-  const id = (await t.service.evaluate("system:health", true)).actions[0]!.qitemId;
+  const first = must(t.projection.list().records[0]);
+  const id = must((await t.service.evaluate("system:health", true)).actions[0]).qitemId;
   const missingFacts = ["A complete product-outcome census for the observed interval"];
   t.dispose(id, { ...t.assessment("false-positive"), missingFacts });
   expect(t.projection.get(first.id)).toMatchObject({ status: "indeterminate", ceremony: { stage: "indeterminate", assessment: { result: { missingFacts } } } });
@@ -174,23 +175,23 @@ it("retains uncertainty and the episode boundary when a false-positive assessmen
 
 it("neither recursive diagnosis traffic nor prose closures become product progress; old source cannot wake", async () => {
   const t = await setup(); await t.service.evaluate("system:health", true);
-  const id = t.service.list()[0]!.row.qitemId;
+  const id = must(t.service.list()[0]).row.qitemId;
   for (let i = 0; i < 25; i++) t.queue.update({ qitemId: id, actorSession: "owner@rig", transitionNote: "progress claimed, product shipped" });
   expect(t.projection.list().records).toHaveLength(1);
-  expect(t.projection.list().records[0]!.ceremony!.transitionIds).toHaveLength(30);
+  expect(must(must(t.projection.list().records[0]).ceremony).transitionIds).toHaveLength(30);
   t.time("2026-09-05T13:00:00Z");
-  expect(t.projection.list().records[0]!.freshness.state).toBe("stale");
+  expect(must(t.projection.list().records[0]).freshness.state).toBe("stale");
   expect((await t.service.evaluate("system:health", true)).actions.every((a) => a.action !== "create" && a.action !== "represent")).toBe(true);
 });
 
 
 it("a later qualifying interval after a cleared assessment gets a new episode; repeated reads keep both identities", async () => {
-  const t = await setup(); const id = (await t.service.evaluate("system:health", true)).actions[0]!.qitemId;
-  const first = t.projection.list().records[0]!;
+  const t = await setup(); const id = must((await t.service.evaluate("system:health", true)).actions[0]).qitemId;
+  const first = must(t.projection.list().records[0]);
   t.dispose(id, t.assessment("false-positive"));
   for (let i = 0; i < 20; i++) t.db.prepare("INSERT INTO queue_transitions(qitem_id,ts,state,actor_session) VALUES(?,?,?,?)").run("root", `2026-09-05T12:02:${String(i).padStart(2, "0")}.000Z`, "pending", "builder@rig");
   t.time("2026-09-05T12:02:30.000Z");
-  const next = t.projection.list().records[0]!;
+  const next = must(t.projection.list().records[0]);
   expect(next.id).not.toBe(first.id); expect(next.ceremony?.transitionIds).toHaveLength(20);
   expect(t.projection.get(first.id)?.status).toBe("cleared");
   expect(t.projection.get(next.id)).toEqual(next);
@@ -213,18 +214,18 @@ it("workspaces-pocg.9.10 F1: a first transition stored in SQLite's UTC spelling 
   t.db.prepare("UPDATE queue_transitions SET ts = ? WHERE transition_id = (SELECT MIN(transition_id) FROM queue_transitions WHERE qitem_id = 'root')").run("2026-09-05 12:00:00");
   // A window that opens between 10:00Z and 12:00Z: the unzoned text reads as 12:00Z under UTC and 10:00Z under Berlin.
   t.time(new Date(Date.parse("2026-09-05T11:00:40.000Z") + t.policy.read().policy.observationWindowSeconds * 1000).toISOString());
-  const seen = underZones(() => { const r = t.source.read()[0]!; return { at: r.episodeStartedAt, facts: r.kind === "coordination-lineage" ? (r.ceremony?.missingFacts ?? []) : [] }; });
+  const seen = underZones(() => { const r = must(t.source.read()[0]); return { at: r.episodeStartedAt, facts: r.kind === "coordination-lineage" ? (r.ceremony?.missingFacts ?? []) : [] }; });
   expect(seen.UTC.at).toBe("2026-09-05T12:00:00.000Z");
   expect(seen["Europe/Berlin"]).toEqual(seen.UTC);
   expect(seen.UTC.facts).not.toContain("lineage begins before retained observation window; full interval unavailable");
 });
 
 it("workspaces-pocg.9.10 F1: a resumed episode whose first transition is stored in SQLite's UTC spelling starts at one canonical moment in every zone", async () => {
-  const t = await setup(); const id = (await t.service.evaluate("system:health", true)).actions[0]!.qitemId;
+  const t = await setup(); const id = must((await t.service.evaluate("system:health", true)).actions[0]).qitemId;
   t.dispose(id, t.assessment("false-positive"));
   for (let i = 0; i < 20; i++) t.db.prepare("INSERT INTO queue_transitions(qitem_id,ts,state,actor_session) VALUES(?,?,?,?)").run("root", i === 0 ? "2026-09-05 12:02:00" : `2026-09-05T12:02:${String(i).padStart(2, "0")}.000Z`, "pending", "builder@rig");
   t.time("2026-09-05T12:02:30.000Z");
-  const resumed = () => t.source.read().find((r) => r.episodeKey?.includes(":"))!.episodeStartedAt;
+  const resumed = () => must(t.source.read().find((r) => r.episodeKey?.includes(":"))).episodeStartedAt;
   const seen = underZones(resumed);
   expect(seen.UTC).toBe("2026-09-05T12:02:00.000Z");
   expect(seen["Europe/Berlin"]).toBe(seen.UTC);
@@ -237,7 +238,7 @@ it("workspaces-pocg.9.10 F1: a first transition whose stored text is no time mak
 });
 
 it("workspaces-pocg.9.10 F1: a resumed segment whose first transition is in the window with a stored text that is no Instant makes the episode start unavailable in every zone", async () => {
-  const t = await setup(); const id = (await t.service.evaluate("system:health", true)).actions[0]!.qitemId;
+  const t = await setup(); const id = must((await t.service.evaluate("system:health", true)).actions[0]).qitemId;
   t.dispose(id, t.assessment("false-positive"));
   const windowStartMs = Date.parse("2026-09-05T12:00:30.000Z");
   const windowEnd = instantOf(new Date(windowStartMs + t.policy.read().policy.observationWindowSeconds * 1000));
@@ -253,7 +254,7 @@ it("workspaces-pocg.9.10 F1: a resumed segment whose first transition is in the 
 });
 
 const LAST_TRANSITION = "(SELECT MAX(transition_id) FROM queue_transitions WHERE qitem_id = 'root')";
-const latestOf = (t: Awaited<ReturnType<typeof setup>>) => t.source.read()[0]!.lastObservedAt;
+const latestOf = (t: Awaited<ReturnType<typeof setup>>) => must(t.source.read()[0]).lastObservedAt;
 
 it("workspaces-b7px R3: a latest transition stored in SQLite's UTC spelling is the observation's last moment, as canonical ISO, in every zone", async () => {
   const t = await setup();
@@ -282,7 +283,7 @@ it("workspaces-b7px R2: a transition whose stored text is no moment is not the l
   const t = await setup();
   t.db.prepare(`UPDATE queue_transitions SET ts = ? WHERE transition_id = ${LAST_TRANSITION}`).run("2026-09-05T12:00:29.000");  // no zone designator: the port's Instant is null
   const seen = underZones(() => {
-    const r = t.source.read()[0]!;
+    const r = must(t.source.read()[0]);
     return { last: r.lastObservedAt, observed: r.source.evidence.map((e) => e.observedAt) };
   });
   expect(seen.UTC.last, "the latest valid moment, 12:00:28").toBe("2026-09-05T12:00:28.000Z");
@@ -305,7 +306,7 @@ it("3gvk/laqq: an equal-endpoint receipt in ISO-Z without milliseconds is kept, 
   const t = await setup();
   t.db.prepare("INSERT INTO workflow_instances(instance_id,workflow_name,workflow_version,created_by_session,created_at) VALUES('run','journey','1','owner@rig','2026-09-05T12:00:00.000Z')").run();
   t.db.prepare("INSERT INTO workflow_step_trails(trail_id,instance_id,step_id,step_role,closed_at,closure_reason,actor_session,prior_qitem_id) VALUES('trail','run','accept','evaluator','2026-09-05T12:00:30Z','done','owner@rig','root')").run();
-  expect(t.source.read()[0]!.ceremony!.workflowReceipts.map(r => r.trailId)).toContain("trail");
+  expect(must(must(t.source.read()[0]).ceremony).workflowReceipts.map(r => r.trailId)).toContain("trail");
   expect(latestOf(t)).toBe("2026-09-05T12:00:30.000Z");
 });
 
@@ -314,7 +315,7 @@ it("workspaces-b7px R8: a workflow receipt whose stored time is no moment is nev
   t.db.prepare("INSERT INTO workflow_instances(instance_id,workflow_name,workflow_version,created_by_session,created_at) VALUES('run','journey','1','owner@rig','2026-09-05T12:00:00Z')").run();
   // No zone designator: it passes the receipt query's lexical bounds, and as text it would sort after 12:00:29.000Z.
   t.db.prepare("INSERT INTO workflow_step_trails(trail_id,instance_id,step_id,step_role,closed_at,closure_reason,actor_session,prior_qitem_id) VALUES('trail','run','accept','evaluator','2026-09-05T12:00:29.900','done','owner@rig','root')").run();
-  const listed = t.source.read()[0]!.ceremony!.workflowReceipts;
+  const listed = must(must(t.source.read()[0]).ceremony).workflowReceipts;
   expect(listed.map((r) => r.at), "positive control: the receipt is in the observation").toEqual(["2026-09-05T12:00:29.900"]);
   const seen = underZones(() => latestOf(t));
   expect(seen.UTC).toBe("2026-09-05T12:00:29.000Z");
@@ -324,7 +325,7 @@ it("workspaces-b7px R8: a workflow receipt whose stored time is no moment is nev
 it("workspaces-b7px R1: every queue-transition evidence item observedAt is canonical ISO for rows stored in either spelling, in every zone", async () => {
   const t = await setup();
   t.db.prepare(`UPDATE queue_transitions SET ts = ? WHERE transition_id = ${LAST_TRANSITION}`).run("2026-09-05 12:00:29");
-  const seen = underZones(() => t.source.read()[0]!.source.evidence.map((e) => e.observedAt));
+  const seen = underZones(() => must(t.source.read()[0]).source.evidence.map((e) => e.observedAt));
   expect(seen.UTC).toContain("2026-09-05T12:00:29.000Z");
   expect(seen.UTC.every((o) => typeof o === "string" && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(o))).toBe(true);
   expect(seen["Europe/Berlin"]).toEqual(seen.UTC);
@@ -333,7 +334,7 @@ it("workspaces-b7px R1: every queue-transition evidence item observedAt is canon
 it("workspaces-b7px R6: the projected interval never ends before it starts, and both ends read the same in every zone, when the episode's last transition is in SQLite's UTC spelling", async () => {
   const t = await setup();
   t.db.prepare(`UPDATE queue_transitions SET ts = ? WHERE transition_id = ${LAST_TRANSITION}`).run("2026-09-05 12:00:29");
-  const seen = underZones(() => { const r = t.projection.list().records[0]!; return { startedAt: r.startedAt, lastObservedAt: r.lastObservedAt }; });
+  const seen = underZones(() => { const r = must(t.projection.list().records[0]); return { startedAt: r.startedAt, lastObservedAt: r.lastObservedAt }; });
   expect(seen.UTC).toEqual({ startedAt: "2026-09-05T12:00:00.000Z", lastObservedAt: "2026-09-05T12:00:29.000Z" });
   expect(seen["Europe/Berlin"]).toEqual(seen.UTC);
 });
@@ -341,7 +342,7 @@ it("workspaces-b7px R6: the projected interval never ends before it starts, and 
 it("workspaces-b7px R5: the source freshness is measured from the same moment the observation reports as its last", async () => {
   const t = await setup();
   t.db.prepare(`UPDATE queue_transitions SET ts = ? WHERE transition_id = ${LAST_TRANSITION}`).run("2026-09-05 12:00:29");
-  const seen = underZones(() => { const r = t.source.read()[0]!; return { last: r.lastObservedAt, newest: r.source.freshness.newestSourceAt }; });
+  const seen = underZones(() => { const r = must(t.source.read()[0]); return { last: r.lastObservedAt, newest: r.source.freshness.newestSourceAt }; });
   expect(seen.UTC).toEqual({ last: "2026-09-05T12:00:29.000Z", newest: "2026-09-05T12:00:29.000Z" });
   expect(seen["Europe/Berlin"]).toEqual(seen.UTC);
 });
@@ -350,7 +351,7 @@ it("confirmed policy sends one human request; suspicion, uncertainty, unavailabl
   const t = await setup(); const p = t.policy.read().policy;
   t.policy.apply({ ...p, human: { address: "operator@external", conditions: ["confirmed ceremony"] } }, "operator@rig");
   await t.service.evaluate("system:health", true);
-  const id = t.service.list()[0]!.row.qitemId;
+  const id = must(t.service.list()[0]).row.qitemId;
   await expect(t.service.notify(id, "owner@rig")).rejects.toThrow("confirmed_active");
   expect(t.readiness).not.toHaveBeenCalled(); expect(t.queue.list({ tag: "health-human" })).toHaveLength(0);
   t.dispose(id, t.assessment("indeterminate"));
@@ -375,16 +376,16 @@ it("confirmed policy sends one human request; suspicion, uncertainty, unavailabl
   const key = `${human.qitemId}:${String(notification.transitionId)}`;
   t.queue.update({ qitemId: human.qitemId, actorSession: "connector@fixture", transitionNote: `slack-owner-notification-transport-failed notification_key=${key} error=fixture-offline` });
   expect(t.service.show(id).humanDelivery?.outcome).toBe("transport-failed");
-  expect(t.projection.list().records[0]!.ceremony!.transitionIds).toHaveLength(30);
+  expect(must(must(t.projection.list().records[0]).ceremony).transitionIds).toHaveLength(30);
 });
 
 
 it("keeps distinct same-time family identities and refuses a changed transition basis", async () => {
   const t = await setup();
-  const first = t.projection.list().records[0]!;
-  const id = (await t.service.evaluate("system:health", true)).actions[0]!.qitemId;
+  const first = must(t.projection.list().records[0]);
+  const id = must((await t.service.evaluate("system:health", true)).actions[0]).qitemId;
   const assessment = t.assessment();
-  t.db.prepare("UPDATE queue_transitions SET actor_session = 'corrected@rig' WHERE transition_id = ?").run(first.ceremony!.transitionIds[0]);
+  t.db.prepare("UPDATE queue_transitions SET actor_session = 'corrected@rig' WHERE transition_id = ?").run(must(first.ceremony).transitionIds[0]);
   expect(() => t.dispose(id, assessment)).toThrow("basis_changed");
   t.db.prepare("INSERT INTO queue_items(qitem_id,ts_created,ts_updated,source_session,destination_session,state,tags,body) VALUES('independent','2026-09-05T12:00:00.000Z','2026-09-05T12:00:00.000Z','a@rig','b@rig','pending',?, 'same scope, distinct outcome')").run(JSON.stringify(["mission:mission", "slice:slice-1"]));
   for (let i = 0; i < 20; i++) t.db.prepare("INSERT INTO queue_transitions(qitem_id,ts,state,actor_session) VALUES('independent',?,'pending','a@rig')").run(`2026-09-05T12:00:${String(i).padStart(2, "0")}.000Z`);
@@ -396,7 +397,7 @@ it("keeps distinct same-time family identities and refuses a changed transition 
 it("cannot turn a clipped interval into a complete census or confirmation", async () => {
   const t = await setup();
   t.db.prepare("UPDATE queue_transitions SET ts = '2026-09-01T00:00:00.000Z' WHERE transition_id = 1").run();
-  const record = t.projection.list().records[0]!;
+  const record = must(t.projection.list().records[0]);
   expect(record.status).toBe("indeterminate"); expect(record.ceremony?.stage).toBe("indeterminate");
   expect(record.explanation).toContain("before retained observation window");
   expect((await t.service.evaluate("system:health", true)).actions).toEqual([]);
@@ -408,7 +409,7 @@ it("includes the typed workflow acceptance join after the queue closure without 
   t.db.prepare("INSERT INTO workflow_instances(instance_id,workflow_name,workflow_version,created_by_session,created_at) VALUES('run','journey','1','owner@rig','2026-09-05T12:00:00Z')").run();
   const acceptance = { acceptance: { candidate: "exact-candidate", verdict: "CLEAR", evidence_ref: t.proof } };
   t.db.prepare("INSERT INTO workflow_step_trails(trail_id,instance_id,step_id,step_role,closed_at,closure_reason,closure_evidence_json,actor_session,prior_qitem_id) VALUES('trail','run','accept','evaluator','2026-09-05T12:00:29.500Z','done',?,'owner@rig','root')").run(JSON.stringify(acceptance));
-  const finding = t.projection.list().records[0]!;
+  const finding = must(t.projection.list().records[0]);
   expect(finding.ceremony?.workflowReceipts).toEqual([{ trailId: "trail", instanceId: "run", stepId: "accept", qitemId: "root", closureReason: "done", actor: "owner@rig", at: "2026-09-05T12:00:29.500Z", evidence: acceptance }]);
   expect(finding.ceremony?.stage).toBe("needs-diagnosis"); expect(finding.explanation).toContain("no ratio is computed");
   expect(finding.lastObservedAt).toBe("2026-09-05T12:00:29.500Z");
@@ -431,7 +432,7 @@ it("past the family limit evaluates exactly the busiest families and reports the
   // the 198 and the lowest-ID tie, and omits the other two ties.
   addFamilies(t, [...Array<number>(198).fill(22), 21, 21, 21]);
   const read = vi.spyOn(t.queue.transitionLog, "listForQitemWindow");
-  const lineages = t.projection.records().map((r) => r.ceremony!.lineageId).sort();
+  const lineages = t.projection.records().map((r) => must(r.ceremony).lineageId).sort();
   expect(lineages).toHaveLength(200);
   expect(lineages).toContain("root"); expect(lineages).toContain("family-198");
   expect(lineages).not.toContain("family-199"); expect(lineages).not.toContain("family-200");
@@ -439,13 +440,13 @@ it("past the family limit evaluates exactly the busiest families and reports the
   expect(new Set(read.mock.calls.map((c) => c[0]))).toEqual(new Set(lineages));
   expect(t.projection.list({ limit: 200 })).toMatchObject({ total: 200, coverage: [{ source: "passive-ceremony", unit: "handoff families",
     limit: 200, total: 202, evaluated: 200, omitted: 2, partial: true, order: "most queue transitions in the observation window, then lineage ID" }] });
-  expect(t.projection.records().map((r) => r.ceremony!.lineageId).sort()).toEqual(lineages);
+  expect(t.projection.records().map((r) => must(r.ceremony).lineageId).sort()).toEqual(lineages);
 });
 
 it("at the family limit evaluates every family as before and reports complete coverage", async () => {
   const t = await setup();
   addFamilies(t, [...Array<number>(197).fill(22), 3, 2]);
-  expect(t.projection.records().map((r) => r.ceremony!.lineageId)).toHaveLength(198);
+  expect(t.projection.records().map((r) => must(r.ceremony).lineageId)).toHaveLength(198);
   expect(t.projection.list({ limit: 200 }).coverage).toEqual([expect.objectContaining({ total: 200, evaluated: 200, omitted: 0, partial: false })]);
 });
 
@@ -618,9 +619,9 @@ it("QA boundary probe: seconds-only episode and endpoint receipt retain complete
   t.db.prepare("UPDATE queue_transitions SET ts = ? WHERE transition_id = (SELECT min(transition_id) FROM queue_transitions WHERE qitem_id='root')").run("2026-09-05T12:00:00Z");
   t.db.prepare("INSERT INTO workflow_instances(instance_id,workflow_name,workflow_version,created_by_session,created_at) VALUES('run','journey','1','owner@rig','2026-09-05T12:00:00Z')").run();
   t.db.prepare("INSERT INTO workflow_step_trails(trail_id,instance_id,step_id,step_role,closed_at,closure_reason,actor_session,prior_qitem_id) VALUES('trail','run','accept','evaluator','2026-09-05T12:00:30.000Z','done','owner@rig','root')").run();
-  expect(t.source.read()[0]!.ceremony!.workflowReceipts.map(r => r.trailId), "positive control: canonical endpoint receipt").toEqual(["trail"]);
+  expect(must(must(t.source.read()[0]).ceremony).workflowReceipts.map(r => r.trailId), "positive control: canonical endpoint receipt").toEqual(["trail"]);
   t.db.prepare("UPDATE workflow_step_trails SET closed_at = ? WHERE trail_id = 'trail'").run("2026-09-05T12:00:30Z");
-  expect(t.source.read()[0]!.ceremony!.workflowReceipts.map(r => r.trailId), "same instant without milliseconds remains visible").toEqual(["trail"]);
+  expect(must(must(t.source.read()[0]).ceremony).workflowReceipts.map(r => r.trailId), "same instant without milliseconds remains visible").toEqual(["trail"]);
 });
 
 it("receipt window uses inclusive instants for both endpoints and excludes moments outside it", async () => {
@@ -631,7 +632,7 @@ it("receipt window uses inclusive instants for both endpoints and excludes momen
   add.run("end", "2026-09-05T12:00:30Z");
   add.run("before", "2026-09-05T11:59:59Z");
   add.run("after", "2026-09-05T12:00:31Z");
-  expect(t.source.read()[0]!.ceremony!.workflowReceipts.map((r) => r.trailId)).toEqual(["end", "start"]);
+  expect(must(must(t.source.read()[0]).ceremony).workflowReceipts.map((r) => r.trailId)).toEqual(["end", "start"]);
 });
 
 it("the receipt limit counts only rows inside the exact window", async () => {
@@ -640,7 +641,7 @@ it("the receipt limit counts only rows inside the exact window", async () => {
   const add = t.db.prepare("INSERT INTO workflow_step_trails(trail_id,instance_id,step_id,step_role,prior_qitem_id,closure_reason,actor_session,closed_at) VALUES(?,'run','accept','evaluator','root','done','owner@rig',?)");
   for (let i = 0; i < 201; i++) add.run(`a-before-${String(i)}`, "2026-09-05T11:59:59Z");
   add.run("z-inside", "2026-09-05T12:00:30Z");
-  expect(t.source.read()[0]!.ceremony!.workflowReceipts.map((r) => r.trailId)).toEqual(["z-inside"]);
+  expect(must(must(t.source.read()[0]).ceremony).workflowReceipts.map((r) => r.trailId)).toEqual(["z-inside"]);
 });
 
 it("receipt bounds retain an endpoint on the last four-digit UTC year", async () => {
@@ -650,7 +651,7 @@ it("receipt bounds retain an endpoint on the last four-digit UTC year", async ()
   // No adapter is mocked: the transition-window queries and the receipt query share storedDayCeiling's clamp past 9999-12-31 (workspaces-laqq).
   t.db.prepare("INSERT INTO workflow_instances(instance_id,workflow_name,workflow_version,created_by_session,created_at) VALUES('run','journey','1','owner@rig','9999-12-31T23:59:00.000Z')").run();
   t.db.prepare("INSERT INTO workflow_step_trails(trail_id,instance_id,step_id,step_role,prior_qitem_id,closure_reason,actor_session,closed_at) VALUES('last','run','accept','evaluator','root','done','owner@rig','9999-12-31T23:59:30Z')").run();
-  expect(t.source.read()[0]!.ceremony!.workflowReceipts.map((r) => r.trailId)).toEqual(["last"]);
+  expect(must(must(t.source.read()[0]).ceremony).workflowReceipts.map((r) => r.trailId)).toEqual(["last"]);
 });
 
 it("a SQLite-form receipt inside the window is retained, and SQLite-form receipts outside it are not (workspaces-epyn)", async () => {
@@ -662,5 +663,5 @@ it("a SQLite-form receipt inside the window is retained, and SQLite-form receipt
   add.run("sqlite-inside", "2026-09-05 12:00:15");
   add.run("sqlite-before", "2026-09-05 11:59:59");
   add.run("sqlite-after", "2026-09-05 12:00:31");
-  expect(t.source.read()[0]!.ceremony!.workflowReceipts.map((r) => r.trailId)).toEqual(["sqlite-inside"]);
+  expect(must(must(t.source.read()[0]).ceremony).workflowReceipts.map((r) => r.trailId)).toEqual(["sqlite-inside"]);
 });

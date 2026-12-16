@@ -17,6 +17,7 @@ import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { must } from "./helpers/must.js";
 
 function hasControl(s: string): boolean {
   for (let i = 0; i < s.length; i += 1) {
@@ -80,11 +81,11 @@ describe("queue nudge envelope (queue-repository: wrapNudgeEnvelope, both constr
     try {
       await h.repo.create({ sourceSession: "lead\u0003@rig", destinationSession: "dev\u001b@rig", body: "work" });
       await vi.waitFor(() => { expect(h.calls).toHaveLength(1); });
-      const head = header(h.calls[0]!.text);
+      const head = header(must(h.calls[0]).text);
       expect(head).toContain("From: lead@rig");
       expect(head).toContain("To: dev@rig");
       expect(hasControl(head)).toBe(false);
-      expect(hasControl(h.calls[0]!.text)).toBe(false);
+      expect(hasControl(must(h.calls[0]).text)).toBe(false);
     } finally { await settle(); h.db.close(); }
   });
 
@@ -95,7 +96,7 @@ describe("queue nudge envelope (queue-repository: wrapNudgeEnvelope, both constr
       const decision = "decide\u0003 yes\u001b[1m\tnow\r";
       await h.repo.maybeNudge(row.qitemId, "dev\u001b@rig", undefined, "lead\u0003@rig", decision);
       expect(h.calls).toHaveLength(1);
-      const text = h.calls[0]!.text;
+      const text = must(h.calls[0]).text;
       expect(header(text)).toContain("From: lead@rig");
       expect(header(text)).toContain("To: dev@rig");
       expect(hasControl(header(text))).toBe(false);

@@ -17,6 +17,7 @@ import { Hono } from "hono";
 import { proofRoutes } from "../src/routes/proof.js";
 import type { JudgeInput } from "../src/domain/proof/judgments.js";
 import { MAX_LOAD_SCALE, waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
+import { must } from "./helpers/must.js";
 
 const fixtures: string[] = [];
 afterEach(() => { for (const p of fixtures.splice(0)) fs.rmSync(p, { recursive: true, force: true }); });
@@ -35,7 +36,7 @@ function fixture() {
   }
   const alpha = join(mission, "slices", "01-alpha"), beta = join(mission, "slices", "02-beta");
   function input(scope = "trial/slices/01-alpha", verdict: JudgeInput["verdict"] = "accept"): JudgeInput {
-    const item = readSliceReadiness(join(missions, scope)).items[0]!;
+    const item = must(readSliceReadiness(join(missions, scope)).items[0]);
     return { scope, item: item.id, verdict, reason: `Independent ${verdict} judgment`, evidence: ["proof/evidence.md"], expectedRevision: item.revision, expectedPrevious: item.judgment?.id ?? null };
   }
   const judge = (v = input(), actor = "judge@trial") => recordJudgment(missions, v, actor, "transport:v1");
@@ -57,8 +58,8 @@ describe("attributed proof judgments and derived readiness", () => {
       items: { id: string; revision: string }[];
       preparedEvidence: { ref: string }[];
     };
-    const item = prepared.items[0]!;
-    expect(prepared.preparedEvidence[0]!.ref).toBe("work/initiatives/trial/slices/01-alpha/proof/evidence.md");
+    const item = must(prepared.items[0]);
+    expect(must(prepared.preparedEvidence[0]).ref).toBe("work/initiatives/trial/slices/01-alpha/proof/evidence.md");
     const input = { scope: "trial/slices/01-alpha", item: item.id, verdict: "accept", reason: "Prepared observed outcome", evidence: ["proof/evidence.md"], expectedEvidence: prepared.preparedEvidence, expectedRevision: item.revision, expectedPrevious: null };
     const post = () => app.request("/api/proof/judge", { method: "POST", headers: { "Content-Type": "application/json", "X-OpenRig-Session": "judge@trial" }, body: JSON.stringify(input) });
     const evidence = join(alpha, "proof", "evidence.md"), original = fs.readFileSync(evidence);
@@ -75,16 +76,16 @@ describe("attributed proof judgments and derived readiness", () => {
     const f = fixture();
     const files = [join(f.root, "project.yaml"), join(f.mission, "mission.yaml"), join(f.alpha, "SPEC.md"), join(f.beta, "SPEC.md")];
     const before = files.map(p => fs.readFileSync(p, "utf8"));
-    expect(readSliceReadiness(f.alpha).items[0]!.state).toBe("pending"); // checked/done is not accepted
+    expect(must(readSliceReadiness(f.alpha).items[0]).state).toBe("pending"); // checked/done is not accepted
     const a = f.judge();
     expect(a.readiness.items[0]).toMatchObject({ state: "accepted", judgment: { actor: "judge@trial", verdict: "accept" } });
-    expect(readMissionReadiness(f.mission).slices[1]!.eligible).toBe(true);
+    expect(must(readMissionReadiness(f.mission).slices[1]).eligible).toBe(true);
     const b = f.judge(f.input("trial/slices/02-beta"));
     expect(readProjectReadiness(f.missions).state).toBe("ready");
     const correction = f.judge(f.input(undefined, "reject"));
     expect(correction.judgment.previous).toBe(a.judgment.id);
-    expect(readSliceReadiness(f.alpha).items[0]!.state).toBe("rejected");
-    expect(readMissionReadiness(f.mission).slices[1]!.eligible).toBe(false);
+    expect(must(readSliceReadiness(f.alpha).items[0]).state).toBe("rejected");
+    expect(must(readMissionReadiness(f.mission).slices[1]).eligible).toBe(false);
     expect(readProjectReadiness(f.missions).state).toBe("not-ready");
     expect(readSliceReadiness(f.beta).revision).toBe(b.readiness.revision);
     expect(files.map(p => fs.readFileSync(p, "utf8"))).toEqual(before);
@@ -106,21 +107,21 @@ describe("attributed proof judgments and derived readiness", () => {
     expect(() => f.judge(competing)).toThrow("Item or correction changed");
     const replay = f.judge(request);
     expect(replay.judgment.id).toBe(first.judgment.id);
-    expect(replay.readiness.items[0]!.judgment!.id).toBe(rejected.judgment.id);
-    expect(replay.readiness.items[0]!.state).toBe("rejected");
+    expect(must(must(replay.readiness.items[0]).judgment).id).toBe(rejected.judgment.id);
+    expect(must(replay.readiness.items[0]).state).toBe("rejected");
     expect(() => f.judge({ ...f.input(), operationId: rejected.judgment.operationId })).toThrow("different contents");
   });
   it("withdraws without the lost evidence, invalidates item/policy changes, and allows deliberate reaffirmation", () => {
     const f = fixture(), first = f.judge();
     fs.unlinkSync(join(f.alpha, "proof/evidence.md"));
-    expect(readSliceReadiness(f.alpha).items[0]!.state).toBe("unknown");
+    expect(must(readSliceReadiness(f.alpha).items[0]).state).toBe("unknown");
     const withdrawn = f.judge({ ...f.input(undefined, "withdraw"), evidence: undefined });
-    expect(withdrawn.readiness.items[0]!.state).toBe("withdrawn");
+    expect(must(withdrawn.readiness.items[0]).state).toBe("withdrawn");
     f.write(join(f.alpha, "proof/evidence.md"), "Observed outcome for 01-alpha.\n");
     const restored = f.judge({ ...f.input(), replace: true });
     expect(restored.judgment.id).not.toBe(first.judgment.id);
     const spec = join(f.alpha, "SPEC.md"); f.write(spec, fs.readFileSync(spec, "utf8").replace("Prove 01-alpha.", "A materially different promise."));
-    expect(readSliceReadiness(f.alpha).items[0]!.state).toBe("pending");
+    expect(must(readSliceReadiness(f.alpha).items[0]).state).toBe("pending");
     expect(readSliceReadiness(f.alpha).state).not.toBe("ready");
   });
   it("rebuilds from retained receipts, ignores incomplete unpublished temp bytes, and fails visibly on damaged receipts", () => {
@@ -159,7 +160,7 @@ describe("attributed proof judgments and derived readiness", () => {
       items: { judgment?: { actor: string } }[];
     };
     expect(read.revision).toBe(receipt.readiness.revision);
-    expect(read.items[0]!.judgment!.actor).toBe("judge@trial");
+    expect(must(must(read.items[0]).judgment).actor).toBe("judge@trial");
   });
 });
 
@@ -170,7 +171,7 @@ describe("retained authority negative controls", () => {
     const history = join(f.mission, "publication-receipt.md"); f.write(history, "Published historical cut, unchanged.\n");
     const sibling = readSliceReadiness(f.beta);
     f.write(join(f.alpha, "slice.yaml"), { proofPolicy: { judges: ["new-judge@trial"] } });
-    expect(readSliceReadiness(f.alpha).items[0]!.state).toBe("unknown");
+    expect(must(readSliceReadiness(f.alpha).items[0]).state).toBe("unknown");
     expect(readSliceReadiness(f.beta).revision).toBe(sibling.revision);
     expect(() => f.judge()).toThrow("not a judge");
     const doc = YAML.parse(fs.readFileSync(join(f.mission, "mission.yaml"), "utf8")) as {
@@ -181,7 +182,7 @@ describe("retained authority negative controls", () => {
     f.write(join(f.mission, "slices/03-new/SPEC.md"), "## Proof contract\n- [x] New outcome.\n");
     f.write(join(f.mission, "mission.yaml"), doc);
     const current = readMissionReadiness(f.mission);
-    expect(current.slices.find(s => s.scope === "03-new")!.readiness.items[0]!.state).toBe("pending");
+    expect(must(must(current.slices.find(s => s.scope === "03-new")).readiness.items[0]).state).toBe("pending");
     expect(current.state).not.toBe("ready");
     expect(fs.readFileSync(history, "utf8")).toBe("Published historical cut, unchanged.\n");
     f.write(join(f.alpha, "slice.yaml"), { proofPolicy: { judges: "malformed" } });
@@ -196,7 +197,7 @@ describe("retained authority negative controls", () => {
     f.write(join(f.mission, "slices/03-new/slice.yaml"), { execution: { depends_on: ["02-beta"] } });
     f.write(join(f.mission, "slices/03-new/SPEC.md"), "## Proof contract\n- [ ] New outcome.\n");
     f.write(join(f.mission, "mission.yaml"), doc);
-    expect(readMissionReadiness(f.mission).slices.find(s => s.scope === "03-new")!.eligible).toBe(false);
+    expect(must(readMissionReadiness(f.mission).slices.find(s => s.scope === "03-new")).eligible).toBe(false);
     f.write(join(f.beta, "slice.yaml"), { execution: { depends_on: ["01-alpha", "03-new"] } });
     const cycle = readMissionReadiness(f.mission);
     expect(cycle.state).toBe("unknown"); expect(cycle.issues.join()).toContain("Cycle");
@@ -226,8 +227,8 @@ describe("retained authority negative controls", () => {
     f.write(spec, "## Proof contract\n- [ ] First promise. <!-- proof-item: stable -->\n");
     const first = f.judge();
     f.write(spec, "## Proof contract\n- [ ] Changed promise. <!-- proof-item: stable -->\n");
-    const item = readSliceReadiness(f.alpha).items[0]!;
-    expect(item.id).toBe("stable"); expect(item.state).toBe("unknown"); expect(item.judgment!.id).toBe(first.judgment.id);
+    const item = must(readSliceReadiness(f.alpha).items[0]);
+    expect(item.id).toBe("stable"); expect(item.state).toBe("unknown"); expect(must(item.judgment).id).toBe(first.judgment.id);
     expect(f.judge().judgment.previous).toBe(first.judgment.id);
   });
   it("refuses escaped scope/evidence paths before publishing a receipt", () => {
@@ -243,7 +244,7 @@ describe("retained authority negative controls", () => {
     f.write(join(f.beta, "SPEC.md"), fs.readFileSync(join(f.alpha, "SPEC.md"), "utf8"));
     f.judge();
     f.write(join(f.beta, "proof/judgments/00000001.md"), fs.readFileSync(join(f.alpha, "proof/judgments/00000001.md"), "utf8"));
-    expect(readSliceReadiness(f.beta).items[0]!.state).toBe("unknown");
+    expect(must(readSliceReadiness(f.beta).items[0]).state).toBe("unknown");
   });
   /**
    * Verifies that mission readiness resolves composition slices when metadata is omitted (#72),
@@ -291,7 +292,7 @@ describe("retained authority negative controls", () => {
         if (events.length === 0) fs.writeFileSync(manifest, fs.readFileSync(manifest));
       }
       expect(events).toHaveLength(1);
-      expect(events[0]!.type).toBe("proof.sources_changed");
+      expect(must(events[0]).type).toBe("proof.sources_changed");
       expect(invalidated).toBe(1);
       expect(readSliceReadiness(f.alpha).revision).toBe(sliceRevision);
       const changed = watch.observation().revision;
@@ -319,9 +320,9 @@ describe("retained authority negative controls", () => {
       const armed = watch.observation();
       expect(armed.state, armed.cause).toBe("watching");
       const file = join(f.alpha, "proof/evidence.md"); fs.writeFileSync(file, fs.readFileSync(file));
-      fileChanged!(); vi.advanceTimersByTime(1_000); expect(events).toEqual([]);
+      must(fileChanged)(); vi.advanceTimersByTime(1_000); expect(events).toEqual([]);
       fs.writeFileSync(file, "Measured outcome changed.\n");
-      fileChanged!(); vi.advanceTimersByTime(1_000);
+      must(fileChanged)(); vi.advanceTimersByTime(1_000);
       const changed = watch.observation();
       expect(changed.state).toBe("watching"); expect(changed.revision).not.toBe(armed.revision);
       expect(events).toEqual([{ type: "proof.sources_changed", scope: f.missions, revision: changed.revision }]); expect(invalidated).toBe(1);
@@ -416,35 +417,35 @@ describe("real process publication and recovery", { timeout: REAL_PROCESS_TEST_M
     try {
       for (let attempt = 0; attempt < 3; attempt++) {
         expect((await request(child)).error).toBe("EIO");
-        expect(readSliceReadiness(f.alpha).items[0]!.state).toBe("pending");
+        expect(must(readSliceReadiness(f.alpha).items[0]).state).toBe("pending");
         expect(fs.readdirSync(home)).toEqual([]);
       }
     } finally { await kill(child); }
     const retry = f.judge(input);
-    expect(retry.readiness.items[0]!.state).toBe("accepted");
+    expect(must(retry.readiness.items[0]).state).toBe("accepted");
     expect(f.judge(input).judgment.id).toBe(retry.judgment.id);
     expect(fs.readdirSync(home)).toEqual(["00000001.md"]);
     const correction = f.input(undefined, "reject"), failingCorrection = await worker(f, correction, phase);
     try {
       expect((await request(failingCorrection)).error).toBe("EIO");
-      expect(readSliceReadiness(f.alpha).items[0]!.judgment!.id).toBe(retry.judgment.id);
+      expect(must(must(readSliceReadiness(f.alpha).items[0]).judgment).id).toBe(retry.judgment.id);
       expect(fs.readdirSync(home)).toEqual(["00000001.md"]);
     } finally { await kill(failingCorrection); }
-    expect(f.judge(correction).readiness.items[0]!.state).toBe("rejected");
+    expect(must(f.judge(correction).readiness.items[0]).state).toBe("rejected");
     expect(fs.readdirSync(home)).toEqual(["00000001.md", "00000002.md"]);
   });
   it("publishes one concurrent correction and replays duplicate acceptance safely", async () => {
     const f = fixture(), first = f.judge(), [a, b] = await workerPair(f, f.input(undefined, "reject"), f.input(undefined, "withdraw"));
     try {
-      const replies = await Promise.all([request(a), request(b)]), winner = replies.find(r => r.result)!.result!;
-      expect(replies.find(r => r.error)!.error).toBe("revision_conflict");
+      const replies = await Promise.all([request(a), request(b)]), winner = must(must(replies.find(r => r.result)).result);
+      expect(must(replies.find(r => r.error)).error).toBe("revision_conflict");
       expect(winner.judgment.previous).toBe(first.judgment.id);
-      expect(readSliceReadiness(f.alpha).items[0]!.judgment!.id).toBe(winner.judgment.id);
+      expect(must(must(readSliceReadiness(f.alpha).items[0]).judgment).id).toBe(winner.judgment.id);
       const input = { ...f.input(), replace: true }, [c, d] = await workerPair(f, input, input);
       try {
-        const duplicates = await Promise.all([request(c), request(d)]), receipt = duplicates.find(r => r.result)!.result!.judgment;
+        const duplicates = await Promise.all([request(c), request(d)]), receipt = must(must(duplicates.find(r => r.result)).result).judgment;
         expect(f.judge(input).judgment.id).toBe(receipt.id);
-        expect(readSliceReadiness(f.alpha).items[0]!.state).toBe("accepted");
+        expect(must(readSliceReadiness(f.alpha).items[0]).state).toBe("accepted");
         for (const reply of duplicates) if (reply.result) expect(reply.result.judgment.id).toBe(receipt.id); else expect(reply.error).toBe("revision_conflict");
       } finally { await kill(c); await kill(d); }
     } finally { await kill(a); await kill(b); }
@@ -457,20 +458,20 @@ describe("real process publication and recovery", { timeout: REAL_PROCESS_TEST_M
       const intervening = f.judge(f.input(undefined, "withdraw"));
       const reply = once(child, "message"); child.kill("SIGCONT");
       expect(((await reply)[0] as WorkerReply).error).toBe("revision_conflict");
-      expect(readSliceReadiness(f.alpha).items[0]!.judgment!.id).toBe(intervening.judgment.id);
-      expect(readSliceReadiness(f.alpha).items[0]!.state).toBe("withdrawn");
+      expect(must(must(readSliceReadiness(f.alpha).items[0]).judgment).id).toBe(intervening.judgment.id);
+      expect(must(readSliceReadiness(f.alpha).items[0]).state).toBe("withdrawn");
     } finally { await kill(child); }
   });
   for (const crash of ["before", "after"] as const) it(`recovers SIGKILL ${crash} immutable publication in a fresh process`, async () => {
     const f = fixture(), input = f.input(), child = await worker(f, input, crash);
     expect(await request(child)).toEqual({ stopped: crash }); await kill(child);
     const prior = readSliceReadiness(f.alpha);
-    expect(prior.items[0]!.state).toBe(crash === "before" ? "pending" : "accepted");
+    expect(must(prior.items[0]).state).toBe(crash === "before" ? "pending" : "accepted");
     const restarted = await worker(f, input);
     try {
       const reply = await request(restarted);
-      expect(reply.result!.replayed).toBe(crash === "after"); expect(reply.result!.readiness.items[0]!.state).toBe("accepted");
-      if (crash === "after") expect(reply.result!.readiness.revision).toBe(prior.revision);
+      expect(must(reply.result).replayed).toBe(crash === "after"); expect(must(must(reply.result).readiness.items[0]).state).toBe("accepted");
+      if (crash === "after") expect(must(reply.result).readiness.revision).toBe(prior.revision);
     } finally { await kill(restarted); }
   });
 });
@@ -482,18 +483,18 @@ describe("selected proof identity across readers", () => {
     const rows = ["- [ ] Repeated outcome. <!-- proof-item: a -->", "- [ ] Repeated outcome. <!-- proof-item: b -->"];
     f.write(join(f.alpha, "SPEC.md"), "## Proof contract\n" + rows.join("\n") + "\n");
     const act = (id: string, verdict: "accept" | "reject") => {
-      const item = readSliceReadiness(f.alpha).items.find(i => i.id === id)!;
+      const item = must(readSliceReadiness(f.alpha).items.find(i => i.id === id));
       return f.judge({ ...f.input(), item: id, expectedRevision: item.revision, expectedPrevious: item.judgment?.id ?? null, verdict, reason: `${id} ${verdict}` });
     };
     const view = () => composeDelivered(extractProofContract(fs.readFileSync(join(f.alpha, "SPEC.md"), "utf8")), [], readSliceReadiness(f.alpha)).items;
     act("a", "accept");
     expect(view().map(i => i.verified)).toEqual(["verified", "missing"]);
-    expect(view()[1]!.note).not.toContain("a accept");
+    expect(must(view()[1]).note).not.toContain("a accept");
     act("b", "accept");
     expect(view().map(i => i.verified)).toEqual(["verified", "verified"]);
     act("a", "reject");
     expect(view().map(i => i.verified)).toEqual(["unverified", "verified"]);
-    expect(view()[1]!.note).toContain("b accept");
+    expect(must(view()[1]).note).toContain("b accept");
     f.write(join(f.alpha, "SPEC.md"), "## Proof contract\n" + rows.reverse().join("\n") + "\n");
     expect(view().map(i => i.verified)).toEqual(["verified", "unverified"]);
   });

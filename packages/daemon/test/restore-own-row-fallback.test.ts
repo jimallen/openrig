@@ -29,6 +29,7 @@ import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
+import { must } from "./helpers/must.js";
 
 type Outcome = "ok" | "seat-refused" | "pre-restore-refused" | "failed-after-launch" | "restore-ended" | "awaiting" | "attention";
 
@@ -89,7 +90,7 @@ describe("a seat's own saved startup context that restore cannot use (OF-36)", (
       ...(opts.listed ? { freshLogicalIds: [mintLogicalId(SEAT)] } : {}),
       ...(opts.startupFrom ? { startupFrom: opts.startupFrom } : {}),
     });
-    const pre = result.checks.find((c) => c.check === "rig.team.restore-preconditions")!;
+    const pre = must(result.checks.find((c) => c.check === "rig.team.restore-preconditions"));
     return { status: pre.status, evidence: pre.evidence, remediation: pre.remediation };
   }
 
@@ -104,13 +105,13 @@ describe("a seat's own saved startup context that restore cannot use (OF-36)", (
         const blockers = (out.code === "pre_restore_validation_failed" ? out.result.blockers : undefined) ?? [];
         return { outcome: out.code === "restore_error" ? "restore-ended" : "pre-restore-refused", text: blockers.map((b) => b.message).join("; ") || (out.message ?? ""), warnings: [] };
       }
-      const node = out.result.nodes.find((n) => n.logicalId === SEAT)!;
+      const node = must(out.result.nodes.find((n) => n.logicalId === SEAT));
       const warnings = out.result.warnings;
       if (node.status === "awaiting-decision") return { outcome: "awaiting", text: node.error ?? "", warnings };
       if (node.status === "attention_required") return { outcome: "attention", text: node.error ?? "", warnings };
       if (node.status !== "failed") return { outcome: "ok", text: "", warnings };
       const refused = /^Fresh start refused: (.*) No session was started\.$/s.exec(node.error ?? "");
-      return refused ? { outcome: "seat-refused", text: refused[1]!, warnings } : { outcome: "failed-after-launch", text: node.error ?? "", warnings };
+      return refused ? { outcome: "seat-refused", text: must(refused[1]), warnings } : { outcome: "failed-after-launch", text: node.error ?? "", warnings };
     } catch (err) {
       return { outcome: "restore-ended", text: (err as Error).message, warnings: [] };
     }
@@ -139,7 +140,7 @@ describe("a seat's own saved startup context that restore cannot use (OF-36)", (
 
       expect(restore.outcome, restore.text).toBe("ok");
       expectAgreement(check, restore);
-      expect(h.delivered.at(-1)!.map((f) => f.absolutePath)).toEqual(copyOf(s1).resolvedStartupFiles.map((f) => f.absolutePath));
+      expect(must(h.delivered.at(-1)).map((f) => f.absolutePath)).toEqual(copyOf(s1).resolvedStartupFiles.map((f) => f.absolutePath));
       expect(restore.warnings.join("\n")).toContain(`replays the copy of its startup files saved in snapshot ${s1}`);
       expect(check.evidence).toContain(`replays the copy of its startup files saved in snapshot ${s1}`);
       expect(readStoredStartupContext(new SqliteSeatStartupRecords(h.db), mintNodeId(seat.nodeId), ".").ok, "the seat's own row is readable again").toBe(true);
@@ -160,7 +161,7 @@ describe("a seat's own saved startup context that restore cannot use (OF-36)", (
 
       expect(restore.outcome, restore.text).toBe("ok");
       expectAgreement(check, restore);
-      expect(h.delivered.at(-1)!.map((f) => f.absolutePath)).toEqual(copyOf(s1).resolvedStartupFiles.map((f) => f.absolutePath));
+      expect(must(h.delivered.at(-1)).map((f) => f.absolutePath)).toEqual(copyOf(s1).resolvedStartupFiles.map((f) => f.absolutePath));
       expect(restore.warnings.join("\n")).toContain(`replays the copy of its startup files saved in snapshot ${s1}`);
       expect(readStoredStartupContext(new SqliteSeatStartupRecords(h.db), mintNodeId(seat.nodeId), ".").ok, "the seat's own row is readable again").toBe(true);
       expect((h.db.prepare("SELECT runtime FROM node_startup_context WHERE node_id = ?").get(seat.nodeId) as { runtime: string }).runtime).toBe("claude-code");
@@ -180,7 +181,7 @@ describe("a seat's own saved startup context that restore cannot use (OF-36)", (
 
       expect(restore.outcome, restore.text).toBe("ok");
       expectAgreement(check, restore);
-      expect(h.delivered.at(-1)!.map((f) => f.absolutePath)).toEqual(copyOf(s1).resolvedStartupFiles.map((f) => f.absolutePath));
+      expect(must(h.delivered.at(-1)).map((f) => f.absolutePath)).toEqual(copyOf(s1).resolvedStartupFiles.map((f) => f.absolutePath));
       expect(readStoredStartupContext(new SqliteSeatStartupRecords(h.db), mintNodeId(seat.nodeId), ".").ok, "the seat's own row is readable again").toBe(true);
     });
 
@@ -194,7 +195,7 @@ describe("a seat's own saved startup context that restore cannot use (OF-36)", (
       // The only snapshot's copy is broken too (as `rig down` copies a broken row).
       const row = h.db.prepare("SELECT data FROM snapshots WHERE id = ?").get(s1) as { data: string };
       const data = JSON.parse(row.data) as SnapshotContextBlob;
-      for (const key of Object.keys(data.nodeStartupContext ?? {})) data.nodeStartupContext![key]!.resolvedStartupFiles = {};
+      for (const key of Object.keys(data.nodeStartupContext ?? {})) must(must(data.nodeStartupContext)[key]).resolvedStartupFiles = {};
       h.db.prepare("UPDATE snapshots SET data = ? WHERE id = ?").run(JSON.stringify(data), s1);
       setCol(seat.nodeId, col, value);
 
@@ -218,7 +219,7 @@ describe("a seat's own saved startup context that restore cannot use (OF-36)", (
     const s1 = await h.down(seat.rigId);
     const row = h.db.prepare("SELECT data FROM snapshots WHERE id = ?").get(s1) as { data: string };
     const data = JSON.parse(row.data) as SnapshotContextBlob;
-    for (const key of Object.keys(data.nodeStartupContext ?? {})) data.nodeStartupContext![key]!.resolvedStartupFiles = {};
+    for (const key of Object.keys(data.nodeStartupContext ?? {})) must(must(data.nodeStartupContext)[key]).resolvedStartupFiles = {};
     h.db.prepare("UPDATE snapshots SET data = ? WHERE id = ?").run(JSON.stringify(data), s1);
     setCol(seat.nodeId, "resolved_files_json", "{}");
 
@@ -239,7 +240,7 @@ describe("a seat's own saved startup context that restore cannot use (OF-36)", (
     const s1 = await h.down(seat.rigId);
     const row = h.db.prepare("SELECT data FROM snapshots WHERE id = ?").get(s1) as { data: string };
     const data = JSON.parse(row.data) as SnapshotContextBlob;
-    for (const key of Object.keys(data.nodeStartupContext ?? {})) data.nodeStartupContext![key]!.resolvedStartupFiles = {};
+    for (const key of Object.keys(data.nodeStartupContext ?? {})) must(must(data.nodeStartupContext)[key]).resolvedStartupFiles = {};
     h.db.prepare("UPDATE snapshots SET data = ? WHERE id = ?").run(JSON.stringify(data), s1);
     setCol(seat.nodeId, "resolved_files_json", "{}");
     // No trusted root: the recorded source is refused.
@@ -279,7 +280,7 @@ describe("a seat's own saved startup context that restore cannot use (OF-36)", (
     expectAgreement(check, restore);
     expect(restore.warnings.join("\n")).toContain(`it has no saved startup context of its own, and this snapshot's copy cannot be used: projection entries, resolved files, and startup actions must be arrays and runtime must be non-empty. This fresh start replays the copy of its startup files saved in snapshot ${s1}`);
     expect(check.evidence).toContain(`replays the copy of its startup files saved in snapshot ${s1}`);
-    expect(h.delivered.at(-1)!.map((f) => f.absolutePath)).toEqual(copyOf(s1).resolvedStartupFiles.map((f) => f.absolutePath));
+    expect(must(h.delivered.at(-1)).map((f) => f.absolutePath)).toEqual(copyOf(s1).resolvedStartupFiles.map((f) => f.absolutePath));
   });
 
   // A newer snapshot copy that names another runtime is not usable for the seat: the search passes it over.
@@ -295,7 +296,7 @@ describe("a seat's own saved startup context that restore cannot use (OF-36)", (
 
     expect(restore.outcome, restore.text).toBe("ok");
     expect(restore.warnings.join("\n")).toContain(`replays the copy of its startup files saved in snapshot ${s1}`);
-    expect(h.delivered.at(-1)!.map((f) => f.absolutePath)).toEqual(copyOf(s1).resolvedStartupFiles.map((f) => f.absolutePath));
+    expect(must(h.delivered.at(-1)).map((f) => f.absolutePath)).toEqual(copyOf(s1).resolvedStartupFiles.map((f) => f.absolutePath));
   });
 
   // --- a seat listed with --fresh on a rig that records no spec (OF-41) ---------------------------------------------
@@ -312,7 +313,7 @@ describe("a seat's own saved startup context that restore cannot use (OF-36)", (
 
       expect(restore.outcome, restore.text).toBe("ok");
       expectAgreement(check, restore);
-      expect(h.delivered.at(-1)!.map((f) => f.absolutePath)).toEqual(copyOf(s1).resolvedStartupFiles.map((f) => f.absolutePath));
+      expect(must(h.delivered.at(-1)).map((f) => f.absolutePath)).toEqual(copyOf(s1).resolvedStartupFiles.map((f) => f.absolutePath));
       // S1 and S2 name the same files when only the projection or actions broke: the snapshot named is what tells them apart.
       expect(restore.warnings.join("\n")).toContain(`replays the copy of its startup files saved in snapshot ${s1}`);
       expect(readStoredStartupContext(new SqliteSeatStartupRecords(h.db), mintNodeId(seat.nodeId), ".").ok, "the seat's own row is readable again").toBe(true);
@@ -345,7 +346,7 @@ describe("a seat's own saved startup context that restore cannot use (OF-36)", (
       const restore = await runRestore(s1, { listed: true });
       expect(restore.outcome, restore.text).toBe("ok");
       expectAgreement(check, restore);
-      expect(h.delivered.at(-1)!.map((f) => f.absolutePath)).toEqual(copyOf(s1).resolvedStartupFiles.map((f) => f.absolutePath));
+      expect(must(h.delivered.at(-1)).map((f) => f.absolutePath)).toEqual(copyOf(s1).resolvedStartupFiles.map((f) => f.absolutePath));
       expect(readStoredStartupContext(new SqliteSeatStartupRecords(h.db), mintNodeId(seat.nodeId), ".").ok, "the seat's own row is readable again").toBe(true);
 
       const s2 = await h.down(seat.rigId);
@@ -381,7 +382,7 @@ describe("a seat's own saved startup context that restore cannot use (OF-36)", (
     const ok = await runRestore(s2, { listed: true, startupFrom: `snapshot:${s1}` });
     expect(ok.outcome, ok.text).toBe("ok");
     expectAgreement(okCheck, ok);
-    expect(h.delivered.at(-1)!.map((f) => f.absolutePath)).toEqual(copyOf(s1).resolvedStartupFiles.map((f) => f.absolutePath));
+    expect(must(h.delivered.at(-1)).map((f) => f.absolutePath)).toEqual(copyOf(s1).resolvedStartupFiles.map((f) => f.absolutePath));
   });
 
   // Battery Q2e survived without this row: with no own row, pre-validation must not check the restored snapshot's copy
@@ -393,8 +394,8 @@ describe("a seat's own saved startup context that restore cannot use (OF-36)", (
     const s2 = await h.down(seat.rigId);
     const data = JSON.parse((h.db.prepare("SELECT data FROM snapshots WHERE id = ?").get(s2) as { data: string }).data) as SnapshotContextBlob;
     for (const key of Object.keys(data.nodeStartupContext ?? {})) {
-      const files = data.nodeStartupContext![key]!.resolvedStartupFiles as Record<string, unknown>[];
-      data.nodeStartupContext![key]!.resolvedStartupFiles = files.map((f) => ({ ...f, absolutePath: path.join(h.root, "gone", "role.md") }));
+      const files = must(must(data.nodeStartupContext)[key]).resolvedStartupFiles as Record<string, unknown>[];
+      must(must(data.nodeStartupContext)[key]).resolvedStartupFiles = files.map((f) => ({ ...f, absolutePath: path.join(h.root, "gone", "role.md") }));
     }
     h.db.prepare("UPDATE snapshots SET data = ? WHERE id = ?").run(JSON.stringify(data), s2);
     h.db.prepare("DELETE FROM node_startup_context WHERE node_id = ?").run(seat.nodeId);
@@ -402,7 +403,7 @@ describe("a seat's own saved startup context that restore cannot use (OF-36)", (
     const restore = await runRestore(s2, { listed: true, startupFrom: `snapshot:${s1}` });
 
     expect(restore.outcome, restore.text).toBe("ok");
-    expect(h.delivered.at(-1)!.map((f) => f.absolutePath)).toEqual(copyOf(s1).resolvedStartupFiles.map((f) => f.absolutePath));
+    expect(must(h.delivered.at(-1)).map((f) => f.absolutePath)).toEqual(copyOf(s1).resolvedStartupFiles.map((f) => f.absolutePath));
   });
 
   it("Q2 the accepted spellings of --startup-from", () => {
@@ -415,7 +416,7 @@ describe("a seat's own saved startup context that restore cannot use (OF-36)", (
   const breakOnlyCopy = (snapshotId: string) => {
     const row = h.db.prepare("SELECT data FROM snapshots WHERE id = ?").get(snapshotId) as { data: string };
     const data = JSON.parse(row.data) as SnapshotContextBlob;
-    for (const key of Object.keys(data.nodeStartupContext ?? {})) data.nodeStartupContext![key]!.resolvedStartupFiles = {};
+    for (const key of Object.keys(data.nodeStartupContext ?? {})) must(must(data.nodeStartupContext)[key]).resolvedStartupFiles = {};
     h.db.prepare("UPDATE snapshots SET data = ? WHERE id = ?").run(JSON.stringify(data), snapshotId);
   };
   it.each([...SHAPES, ...NOT_JSON, ...RUNTIME].map(([name, col, value]) => [name, col, value] as const))(
@@ -427,10 +428,10 @@ describe("a seat's own saved startup context that restore cannot use (OF-36)", (
       setCol(seat.nodeId, col, value);
 
       const launched = await launchSeat(seat.rigId);
-      const node = launched.ok ? launched.launched![0]! : null;
+      const node = launched.ok ? must(must(launched.launched)[0]) : null;
       expect(node?.status, JSON.stringify(launched)).toBe("fresh-primed");
       expect(node?.startupSource).toMatchObject({ kind: "snapshot", reason: "saved_context_unreadable" });
-      expect(h.delivered.at(-1)!.map((f) => f.absolutePath)).toEqual(copyOf(s1).resolvedStartupFiles.map((f) => f.absolutePath));
+      expect(must(h.delivered.at(-1)).map((f) => f.absolutePath)).toEqual(copyOf(s1).resolvedStartupFiles.map((f) => f.absolutePath));
       expect(readStoredStartupContext(new SqliteSeatStartupRecords(h.db), mintNodeId(seat.nodeId), ".").ok, "the seat's own row is readable again").toBe(true);
 
       // Again with no snapshot holding a readable copy: the seat is refused before its launch and nothing is started.
@@ -441,7 +442,7 @@ describe("a seat's own saved startup context that restore cannot use (OF-36)", (
       breakOnlyCopy(s2);
       for (const pre of h.db.prepare("SELECT id FROM snapshots WHERE kind = 'pre_restore'").all() as { id: string }[]) breakOnlyCopy(pre.id);
       const refused = await launchSeat(seat.rigId);
-      const refusedNode = refused.ok ? refused.launched![0]! : null;
+      const refusedNode = refused.ok ? must(must(refused.launched)[0]) : null;
       expect(refusedNode?.status, JSON.stringify(refused)).toBe("failed");
       expect(refusedNode?.error).toMatch(/^Fresh start refused: dev\.impl: no snapshot of this rig holds a readable copy of its startup files, and its saved startup context cannot be used: /);
       expect(refusedNode?.error).toContain("There is no spec to re-read for this seat");

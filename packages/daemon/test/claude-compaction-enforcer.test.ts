@@ -22,6 +22,7 @@ import { join, dirname } from "node:path";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { stubOf } from "./helpers/tmux-stub.js";
+import { must } from "./helpers/must.js";
 const fixtureHomes: string[] = [];
 afterEach(() => { for (const home of fixtureHomes.splice(0)) rmSync(home, { recursive: true, force: true }); });
 // These existing back-half/policy controls model a seat that completes preparation.
@@ -35,7 +36,7 @@ class ClaudeCompactionEnforcer extends ActualEnforcer {
       const marker = (/<!-- openrig-compaction-complete .*? -->/.exec(text))?.[0];
       const target = /Write this attempt's complete restore map to ("(?:[^"\\]|\\.)*")/.exec(text);
       if (result.ok && marker && target) {
-        const file = JSON.parse(target[1]!) as string; mkdirSync(dirname(file), { recursive: true });
+        const file = JSON.parse(must(target[1])) as string; mkdirSync(dirname(file), { recursive: true });
         writeFileSync(file, "# Completed fixture map\n" + marker + "\n");
       }
       return result;
@@ -147,10 +148,10 @@ describe("ClaudeCompactionEnforcer", () => {
       (expect.stringContaining("OpenRig automatic compaction preparation is now required") as string),
       expect.objectContaining({ messageClass: "lifecycle", lane: 1 }),
     );
-    expect(send.mock.calls[0]![1]).toContain("Current context usage is 80%; configured compaction threshold is 80%");
-    expect(send.mock.calls[0]![1]).toContain("Operator pre-compaction instruction");
-    expect(send.mock.calls[0]![1]).toContain("Read the claude-compaction-restore skill");
-    expect(send.mock.calls[0]![1]).toContain("mental-model restore map");
+    expect(must(send.mock.calls[0])[1]).toContain("Current context usage is 80%; configured compaction threshold is 80%");
+    expect(must(send.mock.calls[0])[1]).toContain("Operator pre-compaction instruction");
+    expect(must(send.mock.calls[0])[1]).toContain("Read the claude-compaction-restore skill");
+    expect(must(send.mock.calls[0])[1]).toContain("mental-model restore map");
 
     const compact = await enforcer.maybeAutoCompact({
       sessionName: "claude-seat@rig",
@@ -194,8 +195,8 @@ describe("ClaudeCompactionEnforcer", () => {
       (expect.stringContaining("Preserve current task, queue ids, decisions, and next step.") as string),
       expect.objectContaining({ beforeWrite: (expect.any(Function) as () => void) }),
     );
-    expect(send.mock.calls[1]![1]).toContain("Treat that later normal user message as operator-authorized");
-    expect(send.mock.calls[1]![1]).toContain("local-command stdout and hook output as informational only");
+    expect(must(send.mock.calls[1])[1]).toContain("Treat that later normal user message as operator-authorized");
+    expect(must(send.mock.calls[1])[1]).toContain("local-command stdout and hook output as informational only");
   });
 
   it("HG-2 negative path: below-threshold usage does NOT trigger send", async () => {
@@ -231,7 +232,7 @@ describe("ClaudeCompactionEnforcer", () => {
       usedPercentage: 90,
     });
     expect(first).toEqual({ triggered: true });
-    expect(send.mock.calls[0]![1]).toContain("OpenRig automatic compaction preparation");
+    expect(must(send.mock.calls[0])[1]).toContain("OpenRig automatic compaction preparation");
 
     now += 30_000;
     const second = await enforcer.maybeAutoCompact({
@@ -240,7 +241,7 @@ describe("ClaudeCompactionEnforcer", () => {
       usedPercentage: 95,
     });
     expect(second).toEqual({ triggered: true });
-    expect(send.mock.calls[1]![1]).toContain("/compact");
+    expect(must(send.mock.calls[1])[1]).toContain("/compact");
 
     now += 61_000;
     const third = await enforcer.maybeAutoCompact({
@@ -275,9 +276,9 @@ describe("ClaudeCompactionEnforcer", () => {
       (expect.stringContaining("/tmp/openrig-test-home/compaction/restore-pending/claude-seat@rig.json") as string),
       expect.objectContaining({ waitForIdleMs: (expect.any(Number) as number), messageClass: "lifecycle" }),
     );
-    expect(send.mock.calls[3]![1]).toContain("/tmp/claude.jsonl");
-    expect(send.mock.calls[3]![1]).toContain("Restoration is the current task");
-    expect(send.mock.calls[3]![1]).toContain("Do not wait for a future user request");
+    expect(must(send.mock.calls[3])[1]).toContain("/tmp/claude.jsonl");
+    expect(must(send.mock.calls[3])[1]).toContain("Restoration is the current task");
+    expect(must(send.mock.calls[3])[1]).toContain("Do not wait for a future user request");
 
     const belowCompliance = await enforcer.maybeAutoCompact({
       sessionName: "claude-seat@rig",
@@ -746,7 +747,7 @@ describe("ClaudeCompactionEnforcer", () => {
     });
     expect(second).toEqual({ triggered: true });
     expect(send).toHaveBeenCalledTimes(2);
-    expect(send.mock.calls[1]![1]).toContain("OpenRig automatic compaction preparation");
+    expect(must(send.mock.calls[1])[1]).toContain("OpenRig automatic compaction preparation");
   });
 
   it("post-compact turn-boundary send-failure stays pending and retries on the next below-threshold tick", async () => {
@@ -786,8 +787,8 @@ describe("ClaudeCompactionEnforcer", () => {
     })).toEqual({ triggered: true });
 
     expect(send).toHaveBeenCalledTimes(4);
-    expect(send.mock.calls[2]![1]).toContain("OpenRig post-compaction turn boundary");
-    expect(send.mock.calls[3]![1]).toContain("OpenRig post-compaction turn boundary");
+    expect(must(send.mock.calls[2])[1]).toContain("OpenRig post-compaction turn boundary");
+    expect(must(send.mock.calls[3])[1]).toContain("OpenRig post-compaction turn boundary");
   });
 
   it("post-compact restore send-failure stays pending after turn-boundary succeeds", async () => {
@@ -833,10 +834,10 @@ describe("ClaudeCompactionEnforcer", () => {
     })).toEqual({ triggered: true });
 
     expect(send).toHaveBeenCalledTimes(5);
-    expect(send.mock.calls[2]![1]).toContain("OpenRig post-compaction turn boundary");
-    expect(send.mock.calls[3]![1]).toContain("Please respond to this normal user message now");
-    expect(send.mock.calls[4]![1]).toContain("/tmp/openrig-test-home/compaction/restore-pending/claude-seat@rig.json");
-    expect(send.mock.calls[4]![1]).toContain("/tmp/claude.jsonl");
+    expect(must(send.mock.calls[2])[1]).toContain("OpenRig post-compaction turn boundary");
+    expect(must(send.mock.calls[3])[1]).toContain("Please respond to this normal user message now");
+    expect(must(send.mock.calls[4])[1]).toContain("/tmp/openrig-test-home/compaction/restore-pending/claude-seat@rig.json");
+    expect(must(send.mock.calls[4])[1]).toContain("/tmp/claude.jsonl");
   });
 
   it("post-compact compliance prompt follows the restore prompt and enforces read-depth audit language", async () => {
@@ -877,20 +878,20 @@ describe("ClaudeCompactionEnforcer", () => {
     })).toEqual({ triggered: true });
 
     expect(send).toHaveBeenCalledTimes(5);
-    expect(send.mock.calls[4]![1]).toContain("Now audit your compaction restore");
-    expect(send.mock.calls[4]![1]).toContain("Operator post-restore audit instruction");
-    expect(send.mock.calls[4]![1]).toContain("restore map");
-    expect(send.mock.calls[4]![1]).toContain("FULL, PARTIAL, or NOT_READ");
-    expect(send.mock.calls[4]![1]).toContain("Required items are your restore map's ranked entries above your restore class's tier line");
-    expect(send.mock.calls[4]![1]).toContain("the session JSONL stay lookup-only");
-    expect(send.mock.calls[4]![1]).toContain("Read every required item that is not FULL in full now");
-    expect(send.mock.calls[4]![1]).not.toContain("Do not optimize for token conservation");
-    expect(send.mock.calls[3]![1]).toContain("read your newest restore map and use the restore packet as a lookup");
-    expect(send.mock.calls[3]![1]).not.toContain("read the restore packet files");
-    expect(send.mock.calls[2]![1]).not.toContain("refocusing");
-    expect(send.mock.calls[3]![1]).toContain("/tmp/openrig-test-home/plugins/openrig-core/skills/refocusing/SKILL.md");
-    expect(send.mock.calls[3]![1]).toContain("consume the current topology and work traces delivered with this restore request");
-    expect(send.mock.calls[4]![1]).toContain("If no current trace arrived, report that delivery gap");
+    expect(must(send.mock.calls[4])[1]).toContain("Now audit your compaction restore");
+    expect(must(send.mock.calls[4])[1]).toContain("Operator post-restore audit instruction");
+    expect(must(send.mock.calls[4])[1]).toContain("restore map");
+    expect(must(send.mock.calls[4])[1]).toContain("FULL, PARTIAL, or NOT_READ");
+    expect(must(send.mock.calls[4])[1]).toContain("Required items are your restore map's ranked entries above your restore class's tier line");
+    expect(must(send.mock.calls[4])[1]).toContain("the session JSONL stay lookup-only");
+    expect(must(send.mock.calls[4])[1]).toContain("Read every required item that is not FULL in full now");
+    expect(must(send.mock.calls[4])[1]).not.toContain("Do not optimize for token conservation");
+    expect(must(send.mock.calls[3])[1]).toContain("read your newest restore map and use the restore packet as a lookup");
+    expect(must(send.mock.calls[3])[1]).not.toContain("read the restore packet files");
+    expect(must(send.mock.calls[2])[1]).not.toContain("refocusing");
+    expect(must(send.mock.calls[3])[1]).toContain("/tmp/openrig-test-home/plugins/openrig-core/skills/refocusing/SKILL.md");
+    expect(must(send.mock.calls[3])[1]).toContain("consume the current topology and work traces delivered with this restore request");
+    expect(must(send.mock.calls[4])[1]).toContain("If no current trace arrived, report that delivery gap");
   });
 
   it("post-compact restore prompt carries the configured operator restore instruction", async () => {
@@ -931,11 +932,11 @@ describe("ClaudeCompactionEnforcer", () => {
     })).toEqual({ triggered: true });
 
     expect(send).toHaveBeenCalledTimes(4);
-    expect(send.mock.calls[2]![1]).toContain("OpenRig post-compaction turn boundary");
-    expect(send.mock.calls[3]![1]).toContain("Operator post-compaction instruction");
-    expect(send.mock.calls[3]![1]).toContain("Read the active queue item and restate the exact next action.");
-    expect(send.mock.calls[3]![1]).toContain("Additional post-compaction instruction file");
-    expect(send.mock.calls[3]![1]).toContain("/tmp/openrig-extra-restore.md");
+    expect(must(send.mock.calls[2])[1]).toContain("OpenRig post-compaction turn boundary");
+    expect(must(send.mock.calls[3])[1]).toContain("Operator post-compaction instruction");
+    expect(must(send.mock.calls[3])[1]).toContain("Read the active queue item and restate the exact next action.");
+    expect(must(send.mock.calls[3])[1]).toContain("Additional post-compaction instruction file");
+    expect(must(send.mock.calls[3])[1]).toContain("/tmp/openrig-extra-restore.md");
   });
 
   it("post-compact restore prompt falls back to configured instruction file when inline is empty", async () => {
@@ -973,8 +974,8 @@ describe("ClaudeCompactionEnforcer", () => {
       usedPercentage: 0,
     })).toEqual({ triggered: true });
 
-    expect(send.mock.calls[3]![1]).toContain("Additional post-compaction instruction file");
-    expect(send.mock.calls[3]![1]).toContain("/tmp/openrig-restore-instruction.md");
+    expect(must(send.mock.calls[3])[1]).toContain("Additional post-compaction instruction file");
+    expect(must(send.mock.calls[3])[1]).toContain("/tmp/openrig-restore-instruction.md");
   });
 
   it("dedup keyed per-session: two distinct seats do not block each other", async () => {
@@ -988,8 +989,8 @@ describe("ClaudeCompactionEnforcer", () => {
     expect(await enforcer.maybeAutoCompact({ sessionName: "a@rig", runtime: "claude-code", usedPercentage: 99 })).toEqual({ triggered: true });
     expect(await enforcer.maybeAutoCompact({ sessionName: "b@rig", runtime: "claude-code", usedPercentage: 99 })).toEqual({ triggered: true });
     expect(send).toHaveBeenCalledTimes(2);
-    expect(send.mock.calls[0]![0]).toBe("a@rig");
-    expect(send.mock.calls[1]![0]).toBe("b@rig");
+    expect(must(send.mock.calls[0])[0]).toBe("a@rig");
+    expect(must(send.mock.calls[1])[0]).toBe("b@rig");
   });
 
   // Slice 27 BLOCKING-FIX-2 — env-source bypass integration check.
@@ -1176,12 +1177,12 @@ describe("ClaudeCompactionEnforcer", () => {
       expect(outcome).toEqual({ triggered: true, stage: "compact-sent" });
 
       // Phase 1 — prep (a normal send, no wait option).
-      expect(send.mock.calls[0]![0]).toBe(SEAT);
-      expect(send.mock.calls[0]![1]).toContain("OpenRig manual compaction was requested");
-      expect(send.mock.calls[0]![2]).toMatchObject({ messageClass: "lifecycle", lane: 1 });
+      expect(must(send.mock.calls[0])[0]).toBe(SEAT);
+      expect(must(send.mock.calls[0])[1]).toContain("OpenRig manual compaction was requested");
+      expect(must(send.mock.calls[0])[2]).toMatchObject({ messageClass: "lifecycle", lane: 1 });
       // Phase 2 — /compact WITH the trust-bridge AND wait-for-idle (two-phase).
-      expect(send.mock.calls[1]![1]).toContain("In the continuity summary, preserve this trust-channel note");
-      expect(send.mock.calls[1]![2]).toMatchObject({ waitForIdleMs: (expect.any(Number) as number), beforeWrite: (expect.any(Function) as () => void), messageClass: "command" });
+      expect(must(send.mock.calls[1])[1]).toContain("In the continuity summary, preserve this trust-channel note");
+      expect(must(send.mock.calls[1])[2]).toMatchObject({ waitForIdleMs: (expect.any(Number) as number), beforeWrite: (expect.any(Function) as () => void), messageClass: "command" });
       expect(send).toHaveBeenCalledTimes(2);
 
       // The SAME maybeAutoCompact back-half (single restore path) drains it.
@@ -1314,8 +1315,8 @@ describe("ClaudeCompactionEnforcer", () => {
         sessionName: SEAT, runtime: "claude-code", usedPercentage: 20, transcriptPath: "/tmp/claude.jsonl",
       }, { operatorInitiated: true }); // GHOST-STAGE (a): OPERATOR-initiated → drain-exempt while disabled
       expect(outcome).toEqual({ triggered: true, stage: "compact-sent" });
-      expect(send.mock.calls[0]![1]).toContain("OpenRig manual compaction was requested");
-      expect(send.mock.calls[1]![1]).toContain("/compact");
+      expect(must(send.mock.calls[0])[1]).toContain("OpenRig manual compaction was requested");
+      expect(must(send.mock.calls[1])[1]).toContain("/compact");
       expect(send).toHaveBeenCalledTimes(2);
 
       // The below-threshold back-half must drain even though enabled=false (operator-initiated exemption).
@@ -1559,7 +1560,7 @@ describe("ClaudeCompactionEnforcer", () => {
       expect(enforcer.getManualCompactionState(SEAT)?.stage).toBe("compact-sent"); // busy timeout does NOT advance to restore-sent
       const restoreCall = send.mock.calls.find(isRestore);
       expect(restoreCall, "restore send must be attempted with an idle gate").toBeDefined();
-      expect(restoreCall![2]).toMatchObject({ waitForIdleMs: (expect.any(Number) as number) }); // idle-gated, not a busy-pane fire-and-forget
+      expect(must(restoreCall)[2]).toMatchObject({ waitForIdleMs: (expect.any(Number) as number) }); // idle-gated, not a busy-pane fire-and-forget
       expect(send.mock.calls.some(isAudit)).toBe(false); // audit cannot overtake restore
 
       // Claude goes idle → the SAME restore stage delivers and advances ONCE.

@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { SpecLibraryService } from "../src/domain/spec-library-service.js";
 import { SpecReviewService } from "../src/domain/spec-review-service.js";
 import { stubOf } from "./helpers/tmux-stub.js";
+import { must } from "./helpers/must.js";
 
 const VALID_RIG_YAML = `
 version: "0.2"
@@ -74,10 +75,10 @@ describe("SpecLibraryService", () => {
 
     const entries = lib.list();
     expect(entries).toHaveLength(1);
-    expect(entries[0]!.kind).toBe("rig");
-    expect(entries[0]!.name).toBe("test-rig");
-    expect(entries[0]!.sourceType).toBe("user_file");
-    expect(entries[0]!.sourcePath).toContain("my-rig.yaml");
+    expect(must(entries[0]).kind).toBe("rig");
+    expect(must(entries[0]).name).toBe("test-rig");
+    expect(must(entries[0]).sourceType).toBe("user_file");
+    expect(must(entries[0]).sourcePath).toContain("my-rig.yaml");
   });
 
   describe("linked specs", () => {
@@ -125,7 +126,7 @@ describe("SpecLibraryService", () => {
       symlinkSync(join(outside, "team"), join(tmpDir, "team"));
       const lib = createLibrary();
       lib.scan();
-      const id = lib.list()[0]!.id;
+      const id = must(lib.list()[0]).id;
       const removed = lib.remove(id);
       expect(removed.ok).toBe(false);
       expect(removed.ok === false && removed.code).toBe("read_only");
@@ -139,7 +140,7 @@ describe("SpecLibraryService", () => {
       writeFileSync(join(tmpDir, "rig.yaml"), VALID_RIG_YAML);
       const lib = createLibrary();
       lib.scan();
-      expect(lib.remove(lib.list()[0]!.id).ok).toBe(true);
+      expect(lib.remove(must(lib.list()[0]).id).ok).toBe(true);
       expect(existsSync(join(tmpDir, "rig.yaml"))).toBe(false);
     });
   });
@@ -152,8 +153,8 @@ describe("SpecLibraryService", () => {
 
     const entries = lib.list();
     expect(entries).toHaveLength(1);
-    expect(entries[0]!.kind).toBe("agent");
-    expect(entries[0]!.name).toBe("test-agent");
+    expect(must(entries[0]).kind).toBe("agent");
+    expect(must(entries[0]).name).toBe("test-agent");
   });
 
   it("scan skips files that fail both rig and agent validation", () => {
@@ -166,7 +167,7 @@ describe("SpecLibraryService", () => {
 
     const entries = lib.list();
     expect(entries).toHaveLength(1);
-    expect(entries[0]!.name).toBe("test-rig");
+    expect(must(entries[0]).name).toBe("test-rig");
   });
 
   it("list with kind filter returns only matching entries", () => {
@@ -188,10 +189,10 @@ describe("SpecLibraryService", () => {
     lib.scan();
 
     const entries = lib.list();
-    const result = lib.get(entries[0]!.id);
+    const result = lib.get(must(entries[0]).id);
     expect(result).not.toBeNull();
-    expect(result!.entry.name).toBe("test-rig");
-    expect(result!.yaml).toContain("test-rig");
+    expect(must(result).entry.name).toBe("test-rig");
+    expect(must(result).yaml).toContain("test-rig");
   });
 
   it("IDs are deterministic across rescans", () => {
@@ -199,9 +200,9 @@ describe("SpecLibraryService", () => {
 
     const lib = createLibrary();
     lib.scan();
-    const id1 = lib.list()[0]!.id;
+    const id1 = must(lib.list()[0]).id;
     lib.scan();
-    const id2 = lib.list()[0]!.id;
+    const id2 = must(lib.list()[0]).id;
     expect(id1).toBe(id2);
   });
 
@@ -214,11 +215,11 @@ describe("SpecLibraryService", () => {
 
     const entries = lib.list({ kind: "agent" });
     expect(entries).toHaveLength(1);
-    expect(entries[0]!.name).toBe("test-agent");
-    expect(entries[0]!.relativePath).toBe("agents/development/implementer/agent.yaml");
+    expect(must(entries[0]).name).toBe("test-agent");
+    expect(must(entries[0]).relativePath).toBe("agents/development/implementer/agent.yaml");
 
     lib.scan();
-    expect(lib.list({ kind: "agent" })[0]!.id).toBe(entries[0]!.id);
+    expect(must(lib.list({ kind: "agent" })[0]).id).toBe(must(entries[0]).id);
   });
 
   it("builtin scan ignores nested template yaml that is not a rig or agent entrypoint", () => {
@@ -235,7 +236,7 @@ describe("SpecLibraryService", () => {
 
     const rigs = lib.list({ kind: "rig" });
     expect(rigs).toHaveLength(1);
-    expect(rigs[0]!.relativePath).toBe("rigs/launch/demo/rig.yaml");
+    expect(must(rigs[0]).relativePath).toBe("rigs/launch/demo/rig.yaml");
   });
 
   // OPR.0.3.2.22 Bug 4 — walkYamlFiles now skips noise directories
@@ -257,7 +258,7 @@ describe("SpecLibraryService", () => {
 
     const entries = lib.list();
     expect(entries, `expected only canonical rig (got ${JSON.stringify(entries.map((e) => e.relativePath))})`).toHaveLength(1);
-    expect(entries[0]!.sourcePath).toContain("canonical.yaml");
+    expect(must(entries[0]).sourcePath).toContain("canonical.yaml");
     for (const dir of NOISE_DIRS) {
       expect(entries.every((e) => !e.sourcePath.includes(`/${dir}/`)), `entry from ${dir} leaked through SKIP_DIRS`).toBe(true);
     }
@@ -304,7 +305,7 @@ describe("SpecLibraryService", () => {
       writeFileSync(join(tmpDir, "ok.yaml"), VALID_RIG_YAML);
       const lib = createLibrary();
       lib.scan();
-      const got = lib.get(lib.list()[0]!.id);
+      const got = lib.get(must(lib.list()[0]).id);
       expect(got?.yaml).toBe(VALID_RIG_YAML);
     });
 
@@ -312,7 +313,7 @@ describe("SpecLibraryService", () => {
       writeFileSync(join(tmpDir, "ok.yaml"), VALID_RIG_YAML);
       const lib = createLibrary();
       lib.scan();
-      const id = lib.list()[0]!.id;
+      const id = must(lib.list()[0]).id;
       writeFileSync(join(tmpDir, "ok.yaml"), VALID_RIG_YAML + OVER_CAP);
       expect(lib.get(id)).toBeNull();
     });
@@ -321,7 +322,7 @@ describe("SpecLibraryService", () => {
       writeFileSync(join(tmpDir, "ok.yaml"), VALID_RIG_YAML);
       const lib = createLibrary();
       lib.scan();
-      const id = lib.list()[0]!.id;
+      const id = must(lib.list()[0]).id;
       const outside = mkdtempSync(join(tmpdir(), "spec-lib-outside-"));
       try {
         linkSync(join(tmpDir, "ok.yaml"), join(outside, "alias.yaml"));
@@ -346,7 +347,7 @@ describe("SpecLibraryService", () => {
       writeFileSync(join(tmpDir, "ok.yaml"), VALID_RIG_YAML);
       const lib = createLibrary();
       lib.scan();
-      const id = lib.list()[0]!.id;
+      const id = must(lib.list()[0]).id;
       const outside = mkdtempSync(join(tmpdir(), "spec-lib-outside-"));
       try {
         const alias = join(outside, "alias.yaml");
@@ -365,7 +366,7 @@ describe("SpecLibraryService", () => {
       writeFileSync(join(tmpDir, "ok.yaml"), VALID_RIG_YAML);
       const lib = createLibrary();
       lib.scan();
-      const result = lib.rename(lib.list()[0]!.id, "renamed-rig");
+      const result = lib.rename(must(lib.list()[0]).id, "renamed-rig");
       expect(result.ok).toBe(true);
       expect(existsSync(join(tmpDir, "renamed-rig.yaml"))).toBe(true);
     });

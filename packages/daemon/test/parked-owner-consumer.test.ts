@@ -43,6 +43,7 @@ import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { must } from "./helpers/must.js";
 
 const RIG = "test-rig";
 const SEAT = `dev-planner@${RIG}`;
@@ -224,7 +225,7 @@ describe("parked-owner-consumer policy — unit contract (OPR.0.5.6.24)", () => 
 
   it("B1 terminal-race guard: a reserve refused by a terminal row skips with the same reason", async () => {
     const store = new RowStore();
-    store.terminal.add(ROW_IDS[0]!);
+    store.terminal.add(must(ROW_IDS[0]));
     store.openIds = () => ROW_IDS; // still listed by the reader, terminal at append
     const policy = makeParkedOwnerConsumerPolicy(makeDeps([parkedSeat()], store));
     const result = await policy.evaluate(makeJob());
@@ -260,7 +261,7 @@ describe("parked-owner-consumer policy — unit contract (OPR.0.5.6.24)", () => 
     expect(String((closing as { reason?: unknown }).reason)).toMatch(/episode[-_]ended/);
     expect(store.appended.some((a) => a.note.startsWith(CLOSE_PREFIX))).toBe(true);
     // the seat changes what it holds, then re-parks: new ordinal
-    store.record(ROW_IDS[0]!, SEAT, "in-progress", "progress note");
+    store.record(must(ROW_IDS[0]), SEAT, "in-progress", "progress note");
     const sent2 = await makeParkedOwnerConsumerPolicy(makeDeps([parkedSeat()], store)).evaluate(makeJob());
     expect(sent2.action).toBe("send");
     expect(String(sent2.notes?.["episodeKey"])).toBe(key1.replace(/#1$/, "#2"));
@@ -314,7 +315,7 @@ describe("parked-owner-consumer policy — unit contract (OPR.0.5.6.24)", () => 
       const { store, wake, resume } = harness();
       await wake();
       await resume();
-      store.record(ROW_IDS[1]!, SEAT2, "in-progress", "relay from another seat");
+      store.record(must(ROW_IDS[1]), SEAT2, "in-progress", "relay from another seat");
       expect(skippedWhy(await wake())).toEqual(["unchanged-since-last-wake"]);
     });
 
@@ -322,7 +323,7 @@ describe("parked-owner-consumer policy — unit contract (OPR.0.5.6.24)", () => 
       const { store, wake, resume } = harness();
       await wake();
       await resume();
-      store.record(ROW_IDS[2]!, SEAT, "in-progress", "progress note");
+      store.record(must(ROW_IDS[2]), SEAT, "in-progress", "progress note");
       const second = await wake();
       expect(second.action).toBe("send");
       expect(String(second.notes?.["episodeKey"])).toMatch(/#2$/);
@@ -334,8 +335,8 @@ describe("parked-owner-consumer policy — unit contract (OPR.0.5.6.24)", () => 
       const { store, wake, resume } = harness();
       const first = await wake();
       const primary = String(first.notes?.["primaryRow"]);
-      const reserveTs = store.transitions.get(primary)!.find((t) => t.transitionNote?.startsWith(RESERVE_PREFIX))!.ts;
-      store.record(ROW_IDS[1]!, SEAT, "in-progress", "progress note", reserveTs);
+      const reserveTs = must(must(store.transitions.get(primary)).find((t) => t.transitionNote?.startsWith(RESERVE_PREFIX))).ts;
+      store.record(must(ROW_IDS[1]), SEAT, "in-progress", "progress note", reserveTs);
       await resume();
       expect((await wake()).action).toBe("send");
     });
@@ -344,7 +345,7 @@ describe("parked-owner-consumer policy — unit contract (OPR.0.5.6.24)", () => 
       const { store, wake, resume } = harness();
       await wake();
       await resume();
-      store.record(ROW_IDS[0]!, "queue@system", "pending", "auto-unparked");
+      store.record(must(ROW_IDS[0]), "queue@system", "pending", "auto-unparked");
       const second = await wake();
       expect(second.action).toBe("send");
       expect(String(second.notes?.["episodeKey"])).toMatch(/#2$/);
@@ -433,7 +434,7 @@ describe("parked-owner-consumer policy — unit contract (OPR.0.5.6.24)", () => 
       const { store, wake, resume } = harness();
       await wake();
       await resume();
-      store.transitions.get(ROW_IDS[0]!)!.push({ ts: "2026-10-11T23:59:59.000Z", transitionNote: "legacy note" });
+      must(store.transitions.get(must(ROW_IDS[0]))).push({ ts: "2026-10-11T23:59:59.000Z", transitionNote: "legacy note" });
       expect((await wake()).action).toBe("send");
     });
 
@@ -447,14 +448,14 @@ describe("parked-owner-consumer policy — unit contract (OPR.0.5.6.24)", () => 
         const { store, wake, resume } = harness();
         await wake();
         await resume();
-        store.transitions.get(ROW_IDS[0]!)!.push({ ts: "2026-10-11 05:00:00", transitionNote: "progress note", actorSession: SEAT, state: "in-progress" });
+        must(store.transitions.get(must(ROW_IDS[0]))).push({ ts: "2026-10-11 05:00:00", transitionNote: "progress note", actorSession: SEAT, state: "in-progress" });
         expect((await wake()).action).toBe("send");
       });
     it("BDAH no-ms: workspaces-hxz2 S21: the seat's own note after the reserve, with no transition id and stored as ISO-Z seconds, re-arms a wake", async () => {
         const { store, wake, resume } = harness();
         await wake();
         await resume();
-        store.transitions.get(ROW_IDS[0]!)!.push({ ts: "2026-10-11T05:00:00Z", transitionNote: "progress note", actorSession: SEAT, state: "in-progress" });
+        must(store.transitions.get(must(ROW_IDS[0]))).push({ ts: "2026-10-11T05:00:00Z", transitionNote: "progress note", actorSession: SEAT, state: "in-progress" });
         expect((await wake()).action).toBe("send");
       });
 
@@ -462,13 +463,13 @@ describe("parked-owner-consumer policy — unit contract (OPR.0.5.6.24)", () => 
         const { store, wake, resume } = harness();
         await wake();
         await resume();
-        store.transitions.get(ROW_IDS[0]!)!.push({ ts: "2026-10-11T05:00:00.000Z", transitionNote: "progress note", actorSession: SEAT, state: "in-progress" });
+        must(store.transitions.get(must(ROW_IDS[0]))).push({ ts: "2026-10-11T05:00:00.000Z", transitionNote: "progress note", actorSession: SEAT, state: "in-progress" });
         expect((await wake()).action).toBe("send");
       });
 
       it("workspaces-hxz2 S21 control: another seat's note before the reserve, with no transition id and stored as SQLite text, is not a change", async () => {
         const { store, wake, resume } = harness();
-        store.transitions.get(ROW_IDS[0]!)!.push({ ts: "2026-10-10 23:00:00", transitionNote: "relay", actorSession: SEAT2, state: "in-progress" });
+        must(store.transitions.get(must(ROW_IDS[0]))).push({ ts: "2026-10-10 23:00:00", transitionNote: "relay", actorSession: SEAT2, state: "in-progress" });
         await wake();
         await resume();
         expect(skippedWhy(await wake())).toEqual(["unchanged-since-last-wake"]);
@@ -476,14 +477,14 @@ describe("parked-owner-consumer policy — unit contract (OPR.0.5.6.24)", () => 
 
       it("workspaces-hxz2 S21: the seat's own note an hour before the reserve, with no transition id and stored as SQLite text, is not a change", async () => {
         const { store, wake, resume } = harness();
-        store.transitions.get(ROW_IDS[0]!)!.push({ ts: "2026-10-10 23:00:00", transitionNote: "progress note", actorSession: SEAT, state: "in-progress" });
+        must(store.transitions.get(must(ROW_IDS[0]))).push({ ts: "2026-10-10 23:00:00", transitionNote: "progress note", actorSession: SEAT, state: "in-progress" });
         await wake();
         await resume();
         expect(skippedWhy(await wake())).toEqual(["unchanged-since-last-wake"]);
       });
       it("BDAH no-ms: workspaces-hxz2 S21: the seat's own note an hour before the reserve, with no transition id and stored as ISO-Z seconds, is not a change", async () => {
         const { store, wake, resume } = harness();
-        store.transitions.get(ROW_IDS[0]!)!.push({ ts: "2026-10-10T23:00:00Z", transitionNote: "progress note", actorSession: SEAT, state: "in-progress" });
+        must(store.transitions.get(must(ROW_IDS[0]))).push({ ts: "2026-10-10T23:00:00Z", transitionNote: "progress note", actorSession: SEAT, state: "in-progress" });
         await wake();
         await resume();
         const result = await wake();
@@ -494,10 +495,10 @@ describe("parked-owner-consumer policy — unit contract (OPR.0.5.6.24)", () => 
 
     it("a state with no baseline state before the reserve counts as a change", async () => {
       const { store, wake, resume } = harness();
-      store.transitions.set(ROW_IDS[1]!, [{ ts: "2026-10-10T23:59:59.000Z", transitionNote: "created" }]);
+      store.transitions.set(must(ROW_IDS[1]), [{ ts: "2026-10-10T23:59:59.000Z", transitionNote: "created" }]);
       await wake();
       await resume();
-      store.record(ROW_IDS[1]!, SEAT2, "pending", "state change by another seat");
+      store.record(must(ROW_IDS[1]), SEAT2, "pending", "state change by another seat");
       expect((await wake()).action).toBe("send");
     });
   });

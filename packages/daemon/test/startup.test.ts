@@ -41,6 +41,7 @@ import type { TerminalServiceDeps } from "../src/domain/terminal/terminal-servic
 import { codexSeatHomePath } from "../src/domain/provider/codex/codex-seat-home.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 /** A tmux exec fake that answers new-session with a pane id and keeps what every `source-file` script said at the
  *  moment tmux was told to read it (the daemon removes the file afterwards). Credentials reach a launched seat
  *  through that script, never through the new-session command line (OF-46). */
@@ -134,12 +135,13 @@ describe("createDaemon startup composition", () => {
       const otherPod = pods.createPod(lookalike.id, "dev", "Dev");
       repo.addNode(selected.id, mintLogicalId("dev.selected"), { podId: selectedPod.id });
       repo.addNode(lookalike.id, mintLogicalId("dev.other"), { podId: otherPod.id });
-      const terminal = daemon.deps.terminalService!;
+      const terminal = must(daemon.deps.terminalService);
       const ports = Reflect.get(terminal, "deps") as TerminalServiceDeps;
       const rows = view === "rig" ? await ports.listRigSeats(selected.id) : await ports.listPodSeats(selected.id, "dev");
       expect(rows?.map((row) => row.logicalId)).toEqual(["dev.selected"]);
       if (view === "rig") {
-        const batch = await ports.listRigSeatsBatch!([selected.id]);
+        if (!ports.listRigSeatsBatch) throw new Error("Expected listRigSeatsBatch");
+        const batch = await ports.listRigSeatsBatch([selected.id]);
         expect(batch.get(selected.id)?.map((row) => row.logicalId)).toEqual(["dev.selected"]);
       }
       repo.createRig("duplicate");
@@ -147,7 +149,8 @@ describe("createDaemon startup composition", () => {
       const ambiguous = view === "rig" ? await ports.listRigSeats("duplicate") : await ports.listPodSeats("duplicate", "dev");
       expect(ambiguous).toBeNull();
       if (view === "rig") {
-        const batch = await ports.listRigSeatsBatch!(["duplicate"]);
+        if (!ports.listRigSeatsBatch) throw new Error("Expected listRigSeatsBatch");
+        const batch = await ports.listRigSeatsBatch(["duplicate"]);
         expect(batch.has("duplicate")).toBe(false);
       }
     } finally { daemon.db.close(); }
@@ -175,7 +178,7 @@ describe("createDaemon startup composition", () => {
     const { db, deps } = await createDaemon({ tmuxExec });
     try {
       expect(deps.runtimeAdapters, "AppDeps.runtimeAdapters exposed").toBeDefined();
-      expect(deps.runtimeAdapters!["stub"], "production runtimeAdapters registry must register the stub adapter").toBeDefined();
+      expect(must(deps.runtimeAdapters)["stub"], "production runtimeAdapters registry must register the stub adapter").toBeDefined();
     } finally {
       db.close();
     }
@@ -203,7 +206,7 @@ describe("createDaemon startup composition", () => {
     const copy = vi.spyOn(fs, "copyFileSync");
     const rename = vi.spyOn(fs, "renameSync");
     try {
-      const adapter = deps.runtimeAdapters!["claude-code"] as ClaudeCodeAdapter;
+      const adapter = must(deps.runtimeAdapters)["claude-code"] as ClaudeCodeAdapter;
       adapter.ensureContextCollector({ cwd });
       adapter.ensureContextCollector({ cwd });
       const dest = path.join(cwd, ".openrig/context-collector.cjs");
@@ -215,7 +218,7 @@ describe("createDaemon startup composition", () => {
       expect(rename.mock.calls.filter((call) => call[1] !== dest).map((call) => call[1])).toEqual([settings, settings]);
       expect(copy).toHaveBeenCalledTimes(2);
       expect(copy.mock.calls.every(call => call[1] !== dest && call[2] === fs.constants.COPYFILE_EXCL)).toBe(true);
-      expect(fs.readFileSync(dest, "utf8")).toBe(fs.readFileSync(copy.mock.calls[0]![0], "utf8"));
+      expect(fs.readFileSync(dest, "utf8")).toBe(fs.readFileSync(must(copy.mock.calls[0])[0], "utf8"));
     } finally {
       copy.mockRestore(); rename.mockRestore(); db.close(); fs.rmSync(cwd, { recursive: true, force: true });
     }
@@ -233,9 +236,9 @@ describe("createDaemon startup composition", () => {
     try {
       expect(queuePort).toHaveBeenCalledOnce();
       expect(deps.occupantInvalidator, "AppDeps.occupantInvalidator must be constructed + injected").toBeDefined();
-      expect(typeof deps.occupantInvalidator!.invalidateRetiringOccupant).toBe("function");
-      expect(invalidatorPorts.sqliteConnectionForOccupantInvalidator(deps.occupantInvalidator!).sharesConnectionWith(db)).toBe(true);
-      expect(invalidatorPorts.sqliteConnectionForOccupantInvalidator(deps.occupantInvalidator!).sharesConnectionWith({})).toBe(false);
+      expect(typeof must(deps.occupantInvalidator).invalidateRetiringOccupant).toBe("function");
+      expect(invalidatorPorts.sqliteConnectionForOccupantInvalidator(must(deps.occupantInvalidator)).sharesConnectionWith(db)).toBe(true);
+      expect(invalidatorPorts.sqliteConnectionForOccupantInvalidator(must(deps.occupantInvalidator)).sharesConnectionWith({})).toBe(false);
     } finally {
       queuePort.mockRestore();
       db.close();
@@ -283,7 +286,7 @@ describe("createDaemon startup composition", () => {
       expect(stub, "production instantiator adapters map (startup.ts:710) must register the stub adapter").toBeDefined();
 
       // Observe the NAMED lifecycle method on the REAL production adapter (spy calls through).
-      const projectSpy = vi.spyOn(stub!, "project");
+      const projectSpy = vi.spyOn(must(stub), "project");
 
       const specYaml = RigSpecCodec.serialize({
         version: "0.2",
@@ -415,7 +418,7 @@ describe("createDaemon startup composition", () => {
       expect(generation).toBeTruthy();
       daemon.db.prepare("INSERT INTO seat_native_endpoints (node_id, session_name, generation, transcript_path, registered_at) VALUES (?, ?, ?, ?, ?)").run(claude.id, claudeName, generation, record, "2031-02-03T00:00:00.000Z");
       const readClaude = async () => {
-        const res = await daemon!.app.request(`/api/rigs/${rig.id}/nodes`);
+        const res = await must(daemon).app.request(`/api/rigs/${rig.id}/nodes`);
         return (await res.json() as { logicalId: string; conversationSize: unknown }[]).find(entry => entry.logicalId === "dev.claude")?.conversationSize;
       };
       expect(await readClaude()).toEqual({ state: "known", bytes: 5 });
@@ -492,7 +495,7 @@ describe("createDaemon startup composition", () => {
 
     const { db, deps } = await createDaemon({ tmuxExec });
 
-    const canonical = await deps.queueRepo!.create({
+    const canonical = await must(deps.queueRepo).create({
       sourceSession: "dev-qa@implementation-pair",
       destinationSession: "human-operator@kernel",
       body: "human gate smoke",
@@ -501,7 +504,7 @@ describe("createDaemon startup composition", () => {
       evidenceRef: "proof/test-evidence.md",
       nudge: false,
     });
-    const generic = await deps.queueRepo!.create({
+    const generic = await must(deps.queueRepo).create({
       sourceSession: "dev-qa@implementation-pair",
       destinationSession: "human@host",
       body: "human host smoke",
@@ -514,7 +517,7 @@ describe("createDaemon startup composition", () => {
     expect(canonical.destinationSession).toBe("human-operator@kernel");
     expect(generic.destinationSession).toBe("human@host");
     await expect(
-      deps.queueRepo!.create({
+      must(deps.queueRepo).create({
         sourceSession: "dev-qa@implementation-pair",
         destinationSession: "driver@phantom-rig",
         body: "must still reject phantom rigs",
@@ -570,7 +573,7 @@ describe("createDaemon startup composition", () => {
       const membershipReads = vi.spyOn(db, "prepare");
       for (const destination of ["product-ba@membership-target", "product-stopped@membership-target",
         "product-member.dot@membership-target", "flat@membership-target", "adopted-alias@membership-target"]) {
-        expect(deps.queueRepo!.destinationAdvisory(destination)).toBeNull();
+        expect(must(deps.queueRepo).destinationAdvisory(destination)).toBeNull();
       }
       const membershipSql = membershipReads.mock.calls.map(([query]) => query).join("\n");
       membershipReads.mockRestore();
@@ -590,9 +593,9 @@ describe("createDaemon startup composition", () => {
       type QitemIdArg = Parameters<NonNullable<typeof deps.queueRepo>["getById"]>[0];
       const dottedResult = (await dottedResponse.json()) as { qitemId: QitemIdArg; destinationSession: string; advisories: QueueAdvisory[] };
       expect(dottedResult.destinationSession).toBe(dotted);
-      expect(dottedResult.advisories[0]!.availableDestinations).toContain("product-ba@membership-target");
-      expect(dottedResult.advisories[0]!.message).toContain("matches no session address");
-      expect(deps.queueRepo!.getById(dottedResult.qitemId)?.destinationSession).toBe(dotted);
+      expect(must(dottedResult.advisories[0]).availableDestinations).toContain("product-ba@membership-target");
+      expect(must(dottedResult.advisories[0]).message).toContain("matches no session address");
+      expect(must(deps.queueRepo).getById(dottedResult.qitemId)?.destinationSession).toBe(dotted);
       const dottedAlias = deps.rigRepo.addNode(target.id, mintLogicalId("pod.adopted-dot"));
       deps.sessionRegistry.registerSession(dottedAlias.id, mintSessionName("adopted.dot@membership-target"));
       const aliasResponse = await create("adopted.dot@membership-target");
@@ -604,10 +607,10 @@ describe("createDaemon startup composition", () => {
       const accepted = (await response.json()) as { qitemId: QitemIdArg; destinationSession: string; advisories: QueueAdvisory[] };
       expect(accepted.destinationSession).toBe(typo);
       expect(accepted.advisories[0]).toMatchObject({ code: "unmatched_destination_seat", destinationSession: typo });
-      expect(accepted.advisories[0]!.availableDestinations).toContain("product-ba@membership-target");
-      expect(accepted.advisories[0]!.message).toContain("does not guarantee pickup or delivery");
-      expect(deps.queueRepo!.getById(accepted.qitemId)?.destinationSession).toBe(typo);
-      const transactional = db.transaction(() => deps.queueRepo!.createWithinTransaction({
+      expect(must(accepted.advisories[0]).availableDestinations).toContain("product-ba@membership-target");
+      expect(must(accepted.advisories[0]).message).toContain("does not guarantee pickup or delivery");
+      expect(must(deps.queueRepo).getById(accepted.qitemId)?.destinationSession).toBe(typo);
+      const transactional = db.transaction(() => must(deps.queueRepo).createWithinTransaction({
         sourceSession: sender, destinationSession: typo,
         body: "transaction membership fixture", nudge: false,
       }))();
@@ -622,8 +625,8 @@ describe("createDaemon startup composition", () => {
         expect(accepted.status).toBe(201);
         const result = (await accepted.json()) as { created: { qitemId: QitemIdArg; destinationSession: string }; advisories: QueueAdvisory[] };
         expect(result.created.destinationSession).toBe(typo);
-        expect(result.advisories[0]!.code).toBe("unmatched_destination_seat");
-        expect(deps.queueRepo!.getById(result.created.qitemId)?.destinationSession).toBe(typo);
+        expect(must(result.advisories[0]).code).toBe("unmatched_destination_seat");
+        expect(must(deps.queueRepo).getById(result.created.qitemId)?.destinationSession).toBe(typo);
         expect((row() as { state: string }).state).toBe(verb === "handoff" ? "handed-off" : "done");
       }
     } finally {
@@ -751,7 +754,7 @@ describe("createDaemon startup composition", () => {
       expect(result.deps.sessionEnv).toMatchObject({ HOME: daemonHome, CODEX_HOME: codexHome });
       const adapter = result.deps.runtimeAdapters?.["codex"];
       expect(adapter).toBeDefined();
-      await adapter!.deliverStartup([], {
+      await must(adapter).deliverStartup([], {
         id: "gap7-binding", nodeId: mintNodeId("gap7-node"), tmuxSession: mintSessionName("gap7-session"),
         tmuxWindow: null, tmuxPane: null,
         updatedAt: timeTextOf(""), cwd: workspace,
@@ -788,7 +791,7 @@ describe("createDaemon startup composition", () => {
       result = await createDaemon({
         tmuxExec: () => Promise.resolve(""),
       });
-      await result.deps.runtimeAdapters!["codex"]!.deliverStartup([], {
+      await must(must(result.deps.runtimeAdapters)["codex"]).deliverStartup([], {
         id: "of183-binding", nodeId: mintNodeId("of183-node"), tmuxSession: mintSessionName("of183-session"),
         tmuxWindow: null, tmuxPane: null,
         updatedAt: timeTextOf(""), cwd: workspace,
@@ -1020,7 +1023,7 @@ describe("createDaemon startup composition", () => {
     // After createDaemon returns, session should be detached
     const sessions = db.prepare("SELECT status FROM sessions").all() as { status: string }[];
     expect(sessions).toHaveLength(1);
-    expect(sessions[0]!.status).toBe("detached");
+    expect(must(sessions[0]).status).toBe("detached");
 
     // Event row should exist
     const events = db.prepare("SELECT type FROM events WHERE type = 'session.detached'").all();
@@ -1049,8 +1052,8 @@ describe("createDaemon startup composition", () => {
     // Both sessions should be detached
     const sessions = db.prepare("SELECT status FROM sessions ORDER BY session_name").all() as { status: string }[];
     expect(sessions).toHaveLength(2);
-    expect(sessions[0]!.status).toBe("detached");
-    expect(sessions[1]!.status).toBe("detached");
+    expect(must(sessions[0]).status).toBe("detached");
+    expect(must(sessions[1]).status).toBe("detached");
 
     // Both events should exist
     const events = db.prepare("SELECT type FROM events WHERE type = 'session.detached'").all();
@@ -1143,7 +1146,7 @@ describe("createDaemon startup composition", () => {
         const match = /^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z) \[startup\] (.+)$/.exec(line);
         expect(match).not.toBeNull();
         expect(Number.isFinite(Date.parse(match?.[1] ?? ""))).toBe(true);
-        return match![2];
+        return must(match)[2];
       });
       expect(phases).toEqual(expect.arrayContaining(["create begin", "reconcile begin", "reconcile end", "transcript resume complete", "context pack assembly", "files context assembly", "spec roots assembly", "runtime map assembly", "watchdog assembly", "context monitor assembly", "app creation begin", "create complete"]));
       expect(phases.indexOf("reconcile begin")).toBeLessThan(phases.indexOf("reconcile end"));
@@ -1205,7 +1208,7 @@ describe("createDaemon startup composition", () => {
 
   it("isolates a throwing degradation callback body (streamStore.emit) from later work", async () => {
     const tmuxExec: ExecFn = () => Promise.resolve("");
-    const originalEmit = Object.getOwnPropertyDescriptor(StreamStore.prototype, "emit")!.value as typeof StreamStore.prototype.emit;
+    const originalEmit = must(Object.getOwnPropertyDescriptor(StreamStore.prototype, "emit")).value as typeof StreamStore.prototype.emit;
     const spy = vi
       .spyOn(StreamStore.prototype, "emit")
       .mockImplementation(function (this: StreamStore, item: Parameters<StreamStore["emit"]>[0]) {
@@ -1229,7 +1232,7 @@ describe("createDaemon startup composition", () => {
       expect(captured).toBeTypeOf("function");
       // A later degradation fires the supplied callback; a throwing emit inside
       // its body must be swallowed, never escaping into wrapped work.
-      expect(() => { captured!({ reason: "recorder_worker_failed", site: "recorder.worker" }); }).not.toThrow();
+      expect(() => { must(captured)({ reason: "recorder_worker_failed", site: "recorder.worker" }); }).not.toThrow();
       eventLoopMonitor.stop();
       db.close();
     } finally {

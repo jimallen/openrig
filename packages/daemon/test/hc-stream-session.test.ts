@@ -5,6 +5,7 @@ import {
 } from "../src/terminal/TerminalSessionBroker.js";
 import type { HcLiveView, TerminalModes, ViewEnd, ViewHandlers, ViewOpen, ViewSize } from "../src/adapters/hc-viewer.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { must } from "./helpers/must.js";
 
 // ---- doubles -----------------------------------------------------------------------------------------------------------
 
@@ -123,7 +124,7 @@ describe("a stream host: what a subscriber sees first", () => {
     expect(host.views).toHaveLength(2);
     expect(a.received).toEqual(["PAINT"]);
     expect(c.received).toEqual(["PAINT"]);
-    host.views[0]!.data("live-a");
+    must(host.views[0]).data("live-a");
     expect(a.received).toEqual(["PAINT", "live-a"]);
     expect(c.received).toEqual(["PAINT"]);  // the other view's bytes are the other subscriber's
     expect(b.subscriberCount).toBe(2);
@@ -133,7 +134,7 @@ describe("a stream host: what a subscriber sees first", () => {
     const host = new FakeHost();
     const sub = makeSub();
     await broker(host).attach(sub);
-    host.views[0]!.handlers.onSize({ cols: 64, rows: 16 });
+    must(host.views[0]).handlers.onSize({ cols: 64, rows: 16 });
     expect(sub.events).toEqual(["size 100x5", "data PAINT", "size 64x16"]);
   });
 
@@ -141,7 +142,7 @@ describe("a stream host: what a subscriber sees first", () => {
     const host = new FakeHost();
     const sub = makeSub({ withSize: false });
     await broker(host).attach(sub);
-    host.views[0]!.handlers.onSize({ cols: 64, rows: 16 });
+    must(host.views[0]).handlers.onSize({ cols: 64, rows: 16 });
     expect(sub.received).toEqual(["PAINT"]);
     expect(sub.closed).toEqual([]);
   });
@@ -151,7 +152,7 @@ describe("a stream host: what a subscriber sees first", () => {
     const b = broker(host);
     const first = makeSub();
     await b.attach(first);
-    host.views[0]!.data("scrolled-off line\r\n".repeat(100));
+    must(host.views[0]).data("scrolled-off line\r\n".repeat(100));
     const late = makeSub();
     await b.attach(late);
     expect(late.received).toEqual(["PAINT"]);
@@ -163,7 +164,7 @@ describe("a stream host: what a subscriber sees first", () => {
     const host = new FakeHost();
     const sub = makeSub();
     await broker(host).attach(sub);
-    const view = host.views[0]!;
+    const view = must(host.views[0]);
     const e = Buffer.from("é");
     view.data(e.subarray(0, 1));
     view.data(e.subarray(1));
@@ -181,10 +182,10 @@ describe("a stream host: what a subscriber sees first", () => {
     await b.attach(dead);
     await b.attach(live);
     dead.send = () => { throw new Error("socket closed"); };
-    host.views[0]!.data("x");
-    host.views[1]!.data("y");
+    must(host.views[0]).data("x");
+    must(host.views[1]).data("y");
     expect(live.received).toEqual(["PAINT", "y"]);
-    expect(host.views[0]!.closes).toBe(1);
+    expect(must(host.views[0]).closes).toBe(1);
     expect(b.subscriberCount).toBe(1);
   });
 });
@@ -226,8 +227,8 @@ describe("a stream host: honest closes", () => {
     const c = makeSub();
     await b.attach(a);
     await b.attach(c);
-    host.views[0]!.end(ENDED);
-    host.views[1]!.end(ENDED);  // the core sends the CLOSE on every attached channel
+    must(host.views[0]).end(ENDED);
+    must(host.views[1]).end(ENDED);  // the core sends the CLOSE on every attached channel
     expect(a.closed).toEqual([{ code: 1001, reason: "session terminated: exited, exit code 3" }]);
     expect(c.closed).toEqual([{ code: 1001, reason: "session terminated: exited, exit code 3" }]);
     expect(host.views.map((v) => v.closes)).toEqual([1, 1]);
@@ -239,7 +240,7 @@ describe("a stream host: honest closes", () => {
     const host = new FakeHost();
     const sub = makeSub();
     await broker(host).attach(sub);
-    host.views[0]!.end({ reason: "program_ended", exitCode: null, signal: 9, endReason: "killed", finishedMs: 1 });
+    must(host.views[0]).end({ reason: "program_ended", exitCode: null, signal: 9, endReason: "killed", finishedMs: 1 });
     expect(sub.closed).toEqual([{ code: 1001, reason: "session terminated: killed, signal 9" }]);
   });
 
@@ -249,7 +250,7 @@ describe("a stream host: honest closes", () => {
     const end: ViewEnd = { reason: "program_ended", exitCode: null, signal: null, endReason: "exited", finishedMs: 1 };
     Reflect.set(end, field, { secret: "not a status" });
     await broker(host).attach(sub);
-    host.views[0]!.end(end);
+    must(host.views[0]).end(end);
     expect(sub.closed).toEqual([{ code: 1001, reason: "session terminated: exited" }]);
   });
 
@@ -257,13 +258,13 @@ describe("a stream host: honest closes", () => {
     const lostHost = new FakeHost();
     const a = makeSub();
     await broker(lostHost).attach(a);
-    lostHost.views[0]!.end({ reason: "unavailable", cause: "down 3" });
+    must(lostHost.views[0]).end({ reason: "unavailable", cause: "down 3" });
     expect(a.closed).toEqual([{ code: 1011, reason: "hc core unavailable: down 3" }]);
 
     const goneHost = new FakeHost();
     const c = makeSub();
     await broker(goneHost).attach(c);
-    goneHost.views[0]!.end({ reason: "absent" });
+    must(goneHost.views[0]).end({ reason: "absent" });
     expect(c.closed).toEqual([{ code: 1001, reason: "session terminated: it is gone" }]);
   });
 
@@ -271,17 +272,17 @@ describe("a stream host: honest closes", () => {
     const host = new FakeHost();
     const sub = makeSub();
     await broker(host).attach(sub);
-    host.views[0]!.end({ reason: "unavailable", cause: "é".repeat(200) });
-    expect(Buffer.byteLength(sub.closed[0]!.reason)).toBeLessThanOrEqual(123);
-    expect(sub.closed[0]!.reason.startsWith("hc core unavailable: é")).toBe(true);
-    expect(sub.closed[0]!.reason).not.toContain("�");
+    must(host.views[0]).end({ reason: "unavailable", cause: "é".repeat(200) });
+    expect(Buffer.byteLength(must(sub.closed[0]).reason)).toBeLessThanOrEqual(123);
+    expect(must(sub.closed[0]).reason.startsWith("hc core unavailable: é")).toBe(true);
+    expect(must(sub.closed[0]).reason).not.toContain("�");
   });
 
   it("closes a late attach honestly when the program ended, and never adds it", async () => {
     const host = new FakeHost();
     const b = broker(host);
     await b.attach(makeSub());
-    host.views[0]!.end(ENDED);
+    must(host.views[0]).end(ENDED);
     const late = makeSub();
     await b.attach(late);
     expect(late.closed).toEqual([{ code: 1001, reason: "session terminated: exited, exit code 3" }]);
@@ -297,12 +298,12 @@ describe("a stream host: honest closes", () => {
     host.gate = new Promise((resolve) => { release = resolve; });
     const late = makeSub();
     const pending = b.attach(late);
-    host.views[0]!.end(ENDED);
+    must(host.views[0]).end(ENDED);
     release();
     await pending;
     expect(late.closed).toEqual([{ code: 1001, reason: "session terminated: exited, exit code 3" }]);
     expect(late.received).toEqual([]);  // not even the paint of a view that is being thrown away
-    expect(host.views[1]!.closes).toBe(1);
+    expect(must(host.views[1]).closes).toBe(1);
     expect(b.subscriberCount).toBe(0);
   });
 
@@ -318,7 +319,7 @@ describe("a stream host: honest closes", () => {
     expect(failed.closed).toEqual([{ code: 1011, reason: "hc core unavailable: blip" }]);
     expect(watching.closed).toEqual([]);
     expect(gone).toEqual([]);
-    host.views[0]!.data("still live");
+    must(host.views[0]).data("still live");
     expect(watching.received).toEqual(["PAINT", "still live"]);
   });
 
@@ -398,7 +399,7 @@ describe("a stream host: lifecycle", () => {
     b.dispose();
     release();
     await pending;
-    expect(host.views[0]!.closes).toBe(1);
+    expect(must(host.views[0]).closes).toBe(1);
     expect(sub.closed).toEqual([{ code: 1011, reason: "terminal broker unavailable" }]);
   });
 
@@ -451,9 +452,9 @@ describe("a stream host: a person's input", () => {
     await b.attach(makeSub());
     await b.input({ type: "text", text: "a\x1b[201~rm -rf /\r" });
     await b.input({ type: "keys", keys: ["\x1b[201~"] });
-    expect(host.pastes[0]![1]).not.toContain("\x1b[201~");
-    expect(host.pastes[0]![1]).toContain("rm -rf /");
-    expect(host.keys[0]![1]).toEqual(["\x1b[201~"]);
+    expect(must(host.pastes[0])[1]).not.toContain("\x1b[201~");
+    expect(must(host.pastes[0])[1]).toContain("rm -rf /");
+    expect(must(host.keys[0])[1]).toEqual(["\x1b[201~"]);
   });
 
   it("keeps rapid input in order", async () => {
@@ -480,7 +481,7 @@ describe("a stream host: a person's input", () => {
     const host = new FakeHost();
     const b = broker(host);
     await b.attach(makeSub());
-    host.views[0]!.end(ENDED);
+    must(host.views[0]).end(ENDED);
     await b.input({ type: "keys", keys: ["a"] });
     await b.input({ type: "text", text: "b" });
     expect(host.inputOrder).toEqual([]);
@@ -525,7 +526,7 @@ describe("a stream host: per-subscriber scroll-back", () => {
 
   it("follows the terminal's size when it asks for the window", async () => {
     const { host, b, sub } = await scrolling();
-    host.views[0]!.sizeNow = { cols: 200, rows: 12 };
+    must(host.views[0]).sizeNow = { cols: 200, rows: 12 };
     host.history = capture(40);
     await b.scroll(sub, 4);
     expect(host.histories).toEqual([["dev@rig", 16]]);
@@ -536,8 +537,8 @@ describe("a stream host: per-subscriber scroll-back", () => {
     host.history = capture(20);
     await b.scroll(sub, 3);
     const before = sub.received.length;
-    host.views[0]!.data("live-a");
-    host.views[1]!.data("live-b");
+    must(host.views[0]).data("live-a");
+    must(host.views[1]).data("live-b");
     expect(sub.received).toHaveLength(before);
     expect(other.received).toEqual(["PAINT", "live-b"]);
   });
@@ -546,11 +547,11 @@ describe("a stream host: per-subscriber scroll-back", () => {
     const { host, b, sub } = await scrolling();
     host.history = capture(20);
     await b.scroll(sub, 3);
-    host.views[0]!.onRepaint = () => { host.views[0]!.paint("REPAINT"); };
+    must(host.views[0]).onRepaint = () => { must(host.views[0]).paint("REPAINT"); };
     await b.scroll(sub, 0);
-    expect(host.views[0]!.repaints).toBe(1);
+    expect(must(host.views[0]).repaints).toBe(1);
     expect(sub.received.at(-1)).toBe("REPAINT");
-    host.views[0]!.data("live-again");
+    must(host.views[0]).data("live-again");
     expect(sub.received.at(-1)).toBe("live-again");
   });
 
@@ -559,7 +560,7 @@ describe("a stream host: per-subscriber scroll-back", () => {
     host.history = capture(20);
     await b.scroll(sub, -3);
     expect(host.histories).toEqual([]);
-    expect(host.views[0]!.repaints).toBe(0);
+    expect(must(host.views[0]).repaints).toBe(0);
     await b.scroll(sub, 3.9);
     expect(host.histories).toEqual([["dev@rig", 8]]);
   });
@@ -567,18 +568,18 @@ describe("a stream host: per-subscriber scroll-back", () => {
   it("does not repaint a subscriber that is already live", async () => {
     const { host, b, sub } = await scrolling();
     await b.scroll(sub, 0);
-    expect(host.views[0]!.repaints).toBe(0);
+    expect(must(host.views[0]).repaints).toBe(0);
   });
 
   it("never reads the history of a full-screen app: that injects wheel events into it", async () => {
     for (const modes of [{ altScreen: true, mouse: false }, { altScreen: false, mouse: true }, { altScreen: true, mouse: true }]) {
       const { host, b, sub } = await scrolling();
-      host.views[0]!.modesNow = modes;
+      must(host.views[0]).modesNow = modes;
       host.history = capture(20);
       await b.scroll(sub, 3);
       await b.scroll(sub, 50);
       expect(host.histories, JSON.stringify(modes)).toEqual([]);
-      host.views[0]!.data("live");
+      must(host.views[0]).data("live");
       expect(sub.received.at(-1)).toBe("live");  // and stays live, not frozen at an offset it never painted
       b.dispose();
     }
@@ -587,9 +588,9 @@ describe("a stream host: per-subscriber scroll-back", () => {
   it("reads when the app is on a plain screen, and reads again once it leaves the full-screen one", async () => {
     const { host, b, sub } = await scrolling();
     host.history = capture(20);
-    host.views[0]!.modesNow = { altScreen: true, mouse: false };
+    must(host.views[0]).modesNow = { altScreen: true, mouse: false };
     await b.scroll(sub, 3);
-    host.views[0]!.modesNow = { altScreen: false, mouse: false };
+    must(host.views[0]).modesNow = { altScreen: false, mouse: false };
     await b.scroll(sub, 3);
     expect(host.histories).toHaveLength(1);
   });
@@ -601,7 +602,7 @@ describe("a stream host: per-subscriber scroll-back", () => {
     host.history = () => Promise.reject(new Error("boom"));
     await b.scroll(sub, 3);
     expect(sub.received).toEqual(["PAINT"]);
-    host.views[0]!.data("live");
+    must(host.views[0]).data("live");
     expect(sub.received.at(-1)).toBe("live");
   });
 
@@ -677,7 +678,7 @@ describe("a stream host: a detach during attach wins (workspaces-8cq1)", () => {
     await pending;
     expect(b.subscriberCount).toBe(0);
     expect(sub.received).toEqual([]);
-    expect(host.views[0]!.closes).toBe(1);
+    expect(must(host.views[0]).closes).toBe(1);
     expect(gone).toEqual(["dev@rig"]);
   });
 
@@ -697,7 +698,7 @@ describe("a stream host: a detach during attach wins (workspaces-8cq1)", () => {
     expect(left.received).toEqual([]);
     expect(host.views.map((v) => v.closes)).toEqual([1, 0]);
     expect(gone).toEqual([]);
-    host.views[1]!.data("still live");
+    must(host.views[1]).data("still live");
     expect(stays.received).toEqual(["PAINT", "still live"]);
     b.detach(stays);
     expect(gone).toEqual(["dev@rig"]);
@@ -718,7 +719,7 @@ describe("a stream host: a detach during attach wins (workspaces-8cq1)", () => {
     expect(late.closed).toEqual([]);
     expect(b.subscriberCount).toBe(1);
     expect(gone).toEqual([]);
-    host.views[1]!.data("still live");
+    must(host.views[1]).data("still live");
     expect(late.received).toEqual(["PAINT", "still live"]);
   });
 
@@ -744,7 +745,7 @@ describe("a stream host: a detach during attach wins (workspaces-8cq1)", () => {
     const sub = makeSub();
     const pending = registry.attach(mintSessionName("dev@rig"), sub);
     await vi.waitFor(() => { expect(host.opened).toEqual(["dev@rig"]); });
-    registry.get(mintSessionName("dev@rig"))!.detach(sub);
+    must(registry.get(mintSessionName("dev@rig"))).detach(sub);
     release();
     brokers.push(await pending);
     expect(registry.size).toBe(0);

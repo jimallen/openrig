@@ -39,6 +39,7 @@ import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { mockShellCommand } from "./helpers/shell-command-mock.js";
 import { stubOf } from "./helpers/tmux-stub.js";
+import { must } from "./helpers/must.js";
 
 const tempDirs: string[] = [];
 
@@ -214,7 +215,7 @@ function extractSettingsJsonFromCommand(cmd: string): Record<string, unknown>[] 
   const results: Record<string, unknown>[] = [];
   const re = /(?:'--settings'|--settings) '((?:[^']|'"'"')*)'/g;
   for (const match of cmd.matchAll(re)) {
-    const raw = match[1]!.split(`'"'"'`).join("'");
+    const raw = must(match[1]).split(`'"'"'`).join("'");
     results.push(JSON.parse(raw) as Record<string, unknown>);
   }
   return results;
@@ -224,7 +225,7 @@ function extractPluginDirsFromCommand(cmd: string): string[] {
   const results: string[] = [];
   const re = /(?:'--plugin-dir'|--plugin-dir) '((?:[^']|'"'"')*)'/g;
   for (const match of cmd.matchAll(re)) {
-    results.push(match[1]!.split(`'"'"'`).join("'"));
+    results.push(must(match[1]).split(`'"'"'`).join("'"));
   }
   return results;
 }
@@ -389,11 +390,11 @@ describe("workspaces-pszz: pure domain model (claude-lsp-wrapper)", () => {
       resolvedServersByPlugin,
     });
     expect(plan).not.toBeNull();
-    expect(plan!.wrappedPluginIds).toEqual(["a-lsp@mkt1", "a-lsp@mkt2", "b-lsp@mkt1"]);
-    expect(Object.keys(plan!.lspServers)).toEqual(["a-lsp@mkt1:shared", "a-lsp@mkt2:shared", "b-lsp:shared"]);
-    expect(plan!.lspServers["a-lsp@mkt1:shared"]!.workspaceFolder).toBe("/repo");
-    expect(plan!.lspServers["a-lsp@mkt2:shared"]!.workspaceFolder).toBe("/repo");
-    expect(plan!.lspServers["b-lsp:shared"]!.workspaceFolder).toBe("/repo");
+    expect(must(plan).wrappedPluginIds).toEqual(["a-lsp@mkt1", "a-lsp@mkt2", "b-lsp@mkt1"]);
+    expect(Object.keys(must(plan).lspServers)).toEqual(["a-lsp@mkt1:shared", "a-lsp@mkt2:shared", "b-lsp:shared"]);
+    expect(must(must(plan).lspServers["a-lsp@mkt1:shared"]).workspaceFolder).toBe("/repo");
+    expect(must(must(plan).lspServers["a-lsp@mkt2:shared"]).workspaceFolder).toBe("/repo");
+    expect(must(must(plan).lspServers["b-lsp:shared"]).workspaceFolder).toBe("/repo");
   });
 });
 
@@ -556,7 +557,7 @@ describe("workspaces-pszz: adapter edge cases (symlink safety, fallback resoluti
     const base = ["--settings", JSON.stringify({ permissions: { allow: ["Read"] }, enabledPlugins: { "other@m": true } })];
     const merged = withDisabledPluginsSettings(base, ["swift-lsp@m"]);
     expect(merged.filter((a) => a === "--settings")).toHaveLength(1);
-    const parsed = JSON.parse(merged[1]!) as Record<string, unknown>;
+    const parsed = JSON.parse(must(merged[1])) as Record<string, unknown>;
     expect(parsed).toEqual({
       permissions: { allow: ["Read"] },
       enabledPlugins: { "other@m": true, "swift-lsp@m": false },
@@ -621,12 +622,12 @@ describe("workspaces-pszz: adapter edge cases (symlink safety, fallback resoluti
     if (!result.ok) throw new Error("expected ok");
 
     // Only pure swift-lsp is wrapped and disabled; both mixed plugins stay enabled and unwrapped.
-    const settingsList = extractSettingsJsonFromCommand(sent[0]!);
+    const settingsList = extractSettingsJsonFromCommand(must(sent[0]));
     expect(settingsList).toHaveLength(1);
-    expect(settingsList[0]!["enabledPlugins"]).toEqual({
+    expect(must(settingsList[0])["enabledPlugins"]).toEqual({
       "swift-lsp@claude-plugins-official": false,
     });
-    const wrapperDir = extractPluginDirsFromCommand(sent[0]!)[0]!;
+    const wrapperDir = must(extractPluginDirsFromCommand(must(sent[0]))[0]);
     const lspJson = JSON.parse(fs.readFileSync(nodePath.join(wrapperDir, ".lsp.json"), "utf-8")) as Record<string, unknown>;
     expect(Object.keys(lspJson)).toEqual(["sourcekit-lsp"]);
 
@@ -743,12 +744,12 @@ describe("workspaces-pszz: ClaudeCodeAdapter seat LSP wrapper (all 6 launch site
 
       expect(result.ok).toBe(true);
       expect(sent).toHaveLength(1);
-      const cmd = sent[0]!;
+      const cmd = must(sent[0]);
 
       // Exactly one --plugin-dir pointing inside lspWrapperRoot
       const pluginDirs = extractPluginDirsFromCommand(cmd);
       expect(pluginDirs).toHaveLength(1);
-      const wrapperDir = pluginDirs[0]!;
+      const wrapperDir = must(pluginDirs[0]);
       expect(wrapperDir.startsWith(fx.lspWrapperRoot + nodePath.sep)).toBe(true);
 
       // Generated plugin.json + .lsp.json with literal workspaceFolder = repoDir
@@ -771,11 +772,11 @@ describe("workspaces-pszz: ClaudeCodeAdapter seat LSP wrapper (all 6 launch site
       // Exactly ONE --settings JSON, disabling ONLY the wrapped plugin ID
       const settingsList = extractSettingsJsonFromCommand(cmd);
       expect(settingsList).toHaveLength(1);
-      expect(settingsList[0]!["enabledPlugins"]).toEqual({
+      expect(must(settingsList[0])["enabledPlugins"]).toEqual({
         "swift-lsp@claude-plugins-official": false,
       });
       // Rig-body guard hook is still preserved in the same --settings JSON
-      expect(settingsList[0]!["hooks"]).toBeDefined();
+      expect(must(settingsList[0])["hooks"]).toBeDefined();
 
       // Never wrote to claudeConfigDir or marketplace
       expect(written.length).toBeGreaterThan(0);
@@ -814,15 +815,15 @@ describe("workspaces-pszz: ClaudeCodeAdapter seat LSP wrapper (all 6 launch site
 
       expect(result.ok).toBe(true);
       expect(recordedArgvs).toHaveLength(1);
-      const argv = recordedArgvs[0]!;
+      const argv = must(recordedArgvs[0]);
       const pluginIdx = argv.indexOf("--plugin-dir");
       expect(pluginIdx).toBeGreaterThan(-1);
-      expect(argv[pluginIdx + 1]!.startsWith(fx.lspWrapperRoot + nodePath.sep)).toBe(true);
+      expect(must(argv[pluginIdx + 1]).startsWith(fx.lspWrapperRoot + nodePath.sep)).toBe(true);
 
       // Exactly one --settings flag in argv
       const settingsIndices = argv.flatMap((v, idx) => (v === "--settings" ? [idx] : []));
       expect(settingsIndices).toHaveLength(1);
-      const settings = JSON.parse(argv[settingsIndices[0]! + 1]!) as Record<string, unknown>;
+      const settings = JSON.parse(must(argv[must(settingsIndices[0]) + 1])) as Record<string, unknown>;
       expect(settings["enabledPlugins"]).toEqual({ "swift-lsp@claude-plugins-official": false });
     },
   );
@@ -844,10 +845,10 @@ describe("workspaces-pszz: ClaudeCodeAdapter seat LSP wrapper (all 6 launch site
       name: mintSessionName("operator@eztrack"),
     });
     expect(result.ok).toBe(true);
-    expect(extractPluginDirsFromCommand(sent[0]!)).toEqual([]);
-    const settingsList = extractSettingsJsonFromCommand(sent[0]!);
+    expect(extractPluginDirsFromCommand(must(sent[0]))).toEqual([]);
+    const settingsList = extractSettingsJsonFromCommand(must(sent[0]));
     expect(settingsList).toHaveLength(1);
-    expect(settingsList[0]!["enabledPlugins"]).toBeUndefined();
+    expect(must(settingsList[0])["enabledPlugins"]).toBeUndefined();
     expect(written).toEqual([]);
   });
 
@@ -870,10 +871,10 @@ describe("workspaces-pszz: ClaudeCodeAdapter seat LSP wrapper (all 6 launch site
       name: mintSessionName("build-impl@eztrack"),
     });
     expect(result.ok).toBe(true);
-    expect(extractPluginDirsFromCommand(sent[0]!)).toEqual([]);
-    const settingsList = extractSettingsJsonFromCommand(sent[0]!);
+    expect(extractPluginDirsFromCommand(must(sent[0]))).toEqual([]);
+    const settingsList = extractSettingsJsonFromCommand(must(sent[0]));
     expect(settingsList).toHaveLength(1);
-    expect(settingsList[0]!["enabledPlugins"]).toBeUndefined();
+    expect(must(settingsList[0])["enabledPlugins"]).toBeUndefined();
     expect(written).toEqual([]);
   });
 
@@ -941,11 +942,11 @@ describe("workspaces-pszz: ClaudeResumeAdapter seat LSP wrapper (classic and man
       fx.seatCwd,
     );
     expect(result.ok).toBe(true);
-    const cmd = sent[0]!;
+    const cmd = must(sent[0]);
     expect(extractPluginDirsFromCommand(cmd)).toHaveLength(1);
     const settingsList = extractSettingsJsonFromCommand(cmd);
     expect(settingsList).toHaveLength(1);
-    expect(settingsList[0]!["enabledPlugins"]).toEqual({ "swift-lsp@claude-plugins-official": false });
+    expect(must(settingsList[0])["enabledPlugins"]).toEqual({ "swift-lsp@claude-plugins-official": false });
   });
 
   it("managed resume passes --plugin-dir and disables only wrapped plugins in the ONE --settings JSON", async () => {
@@ -977,11 +978,11 @@ describe("workspaces-pszz: ClaudeResumeAdapter seat LSP wrapper (classic and man
     );
     expect(result.ok).toBe(true);
     expect(recordedArgvs).toHaveLength(1);
-    const argv = recordedArgvs[0]!;
+    const argv = must(recordedArgvs[0]);
     expect(argv).toContain("--plugin-dir");
     const settingsIndices = argv.flatMap((v, idx) => (v === "--settings" ? [idx] : []));
     expect(settingsIndices).toHaveLength(1);
-    const parsedSettings = JSON.parse(argv[settingsIndices[0]! + 1]!) as Record<string, unknown>;
+    const parsedSettings = JSON.parse(must(argv[must(settingsIndices[0]) + 1])) as Record<string, unknown>;
     expect(parsedSettings["enabledPlugins"]).toEqual({
       "swift-lsp@claude-plugins-official": false,
     });
@@ -1010,11 +1011,11 @@ describe("workspaces-pszz: ClaudeResumeAdapter seat LSP wrapper (classic and man
 
     const nonSeat = await adapter.resume(mintSessionName("op@eztrack"), "claude_id", "tok-1", fx.repoDir);
     expect(nonSeat.ok).toBe(true);
-    expect(extractPluginDirsFromCommand(sent[0]!)).toEqual([]);
+    expect(extractPluginDirsFromCommand(must(sent[0]))).toEqual([]);
 
     const failOpen = await adapter.resume(mintSessionName("build-impl@eztrack"), "claude_id", "tok-2", fx.seatCwd);
     expect(failOpen.ok).toBe(true);
-    expect(extractPluginDirsFromCommand(sent[1]!)).toEqual([]);
+    expect(extractPluginDirsFromCommand(must(sent[1]))).toEqual([]);
     if (!failOpen.ok) throw new Error("expected ok");
     expect(failOpen.warnings?.some((w) => /lsp wrapper/i.test(w))).toBe(true);
     expect(warnSpy).toHaveBeenCalledWith(expect.stringMatching(/lsp wrapper/i));
@@ -1037,7 +1038,7 @@ describe("workspaces-pszz: ClaudeResumeAdapter seat LSP wrapper (classic and man
     const mkt = JSON.parse(
       fs.readFileSync(nodePath.join(fx.marketplaceDir, ".claude-plugin", "marketplace.json"), "utf-8"),
     ) as { plugins: { name: string; lspServers?: Record<string, { command: string; args?: string[]; workspaceFolder?: string }> }[] };
-    const baseServer = mkt.plugins.find((p) => p.name === "swift-lsp")!.lspServers!["sourcekit-lsp"]!;
+    const baseServer = must(must(must(mkt.plugins.find((p) => p.name === "swift-lsp")).lspServers)["sourcekit-lsp"]);
     const baseObserved = runFakeLspInitialize(baseServer, fx.seatCwd);
     expect(baseObserved.cwd).toBe(fx.seatCwd);
     expect(baseObserved.rootUri).toBe(pathToFileURL(fx.seatCwd).href);
@@ -1058,13 +1059,13 @@ describe("workspaces-pszz: ClaudeResumeAdapter seat LSP wrapper (classic and man
       name: mintSessionName("build-impl@eztrack"),
     });
     expect(result.ok).toBe(true);
-    const pluginDir = extractPluginDirsFromCommand(sent[0]!)[0]!;
+    const pluginDir = must(extractPluginDirsFromCommand(must(sent[0]))[0]);
     expect(pluginDir).toBeTruthy();
 
     const lspConfig = JSON.parse(
       fs.readFileSync(nodePath.join(pluginDir, ".lsp.json"), "utf-8"),
     ) as Record<string, { command: string; args?: string[]; workspaceFolder?: string }>;
-    const tipObserved = runFakeLspInitialize(lspConfig["sourcekit-lsp"]!, fx.seatCwd);
+    const tipObserved = runFakeLspInitialize(must(lspConfig["sourcekit-lsp"]), fx.seatCwd);
     expect(tipObserved.cwd).toBe(fx.repoDir);
     expect(tipObserved.rootUri).toBe(pathToFileURL(fx.repoDir).href);
   });

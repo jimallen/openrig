@@ -19,6 +19,7 @@ import type { HostEnvironment } from "../src/domain/host-environment.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { must } from "./helpers/must.js";
 
 const root = existingRigRoot("first-start");
 
@@ -56,17 +57,17 @@ async function failedAdd(memberOverrides?: Record<string, unknown>, podInstantia
   const tmux = mockTmuxAdapter();
   const setup = createTestApp(db, {
     tmux, adapters: { pi: adapter, "claude-code": adapter }, podInstantiatorHost,
-    podInstantiatorFsOps: { exists: path => path in files, readFile: path => { if (!(path in files)) throw new Error(`Missing ${path}`); return files[path]!; } },
+    podInstantiatorFsOps: { exists: path => path in files, readFile: path => { if (!(path in files)) throw new Error(`Missing ${path}`); return must(files[path]); } },
   });
   const rig = setup.rigRepo.createRig("first-start");
   const seeded = await setup.rigExpansionService.expand({ task: TEST_SEAT_TASK_ID, rigId: rig.id, pod: { id: "dev", label: "Dev", members: [{ id: "sibling", agentRef: "builtin:terminal", profile: "none", runtime: "terminal", cwd: root }], edges: [] } });
   expect(seeded.ok).toBe(true);
   const added = await setup.podInstantiator.addMemberToPod(rig.id, "dev", effectiveMember, root, { admit: admitAnyTask });
   expect(added).toMatchObject({ ok: true, result: { node: { status: "failed", logicalId: "dev.pi" } } });
-  const node = setup.rigRepo.getRig(rig.id)!.nodes.find(n => n.logicalId === "dev.pi")!;
+  const node = must(must(setup.rigRepo.getRig(rig.id)).nodes.find(n => n.logicalId === "dev.pi"));
   expect(db.prepare("SELECT * FROM node_startup_context WHERE node_id = ?").get(node.id)).toBeUndefined();
   expect(mockOf(adapter, "launchHarness")).not.toHaveBeenCalled();
-  const firstSession = setup.sessionRegistry.getSessionsForRig(rig.id).find(s => s.nodeId === node.id)!;
+  const firstSession = must(setup.sessionRegistry.getSessionsForRig(rig.id).find(s => s.nodeId === node.id));
   const failure = db.prepare("SELECT * FROM events WHERE node_id = ? AND type = 'node.startup_failed'").get(node.id);
   expect(firstSession.resumeToken).toBeNull();
   setup.snapshotCapture.captureSnapshot(rig.id, "manual");
@@ -128,8 +129,8 @@ describe("explicit first-start retry after projection failure", () => {
     new SqliteRigRepositoryRecords(f.db).setNodeEffortChoice(f.node.id, "high");
     const res = await f.request({ ...f.effectiveMember });
     expect(res.status, JSON.stringify(await res.clone().json())).toBe(201);
-    expect(vi.mocked(mockOf(f.adapter, "launchHarness")).mock.calls[0]![0]).toMatchObject({ effort: "high" });
-    const node = f.rigRepo.getRig(f.rig.id)!.nodes.find(n => n.id === f.node.id)!;
+    expect(must(vi.mocked(mockOf(f.adapter, "launchHarness")).mock.calls[0])[0]).toMatchObject({ effort: "high" });
+    const node = must(must(f.rigRepo.getRig(f.rig.id)).nodes.find(n => n.id === f.node.id));
     expect(node).toMatchObject({ effort: "medium", effortChoice: "high" });
   });
 
@@ -137,7 +138,7 @@ describe("explicit first-start retry after projection failure", () => {
     const f = await failedAdd({ effort: "medium" });
     const res = await f.request();
     expect(res.status).toBe(201);
-    expect(vi.mocked(mockOf(f.adapter, "launchHarness")).mock.calls[0]![0]).toMatchObject({ effort: "medium" });
+    expect(must(vi.mocked(mockOf(f.adapter, "launchHarness")).mock.calls[0])[0]).toMatchObject({ effort: "medium" });
   });
 
   it("the materialized-seat launch (launchBinding, used by the kernel first start) sends the saved choice too", async () => {
@@ -149,7 +150,7 @@ describe("explicit first-start retry after projection failure", () => {
     const rigSpec = stubOf<LaunchInput["rigSpec"]>({ version: "0.2", name: "first-start", pods: [pod], edges: [] });
     const result = await f.podInstantiator.launchBinding({ rigId: f.rig.id, rigSpec, rigRoot: root, pod, member, qualifiedId: mintLogicalId("dev.pi"), nodeId: f.node.id });
     expect(result.status, JSON.stringify(result)).toBe("launched");
-    expect(vi.mocked(mockOf(f.adapter, "launchHarness")).mock.calls.at(-1)![0]).toMatchObject({ effort: "low" });
+    expect(must(vi.mocked(mockOf(f.adapter, "launchHarness")).mock.calls.at(-1))[0]).toMatchObject({ effort: "low" });
   });
 
   // workspaces-43k2.19: an archived rig runs nothing. Both member-launch doors refuse a seat of one, asked of the domain rule.
@@ -176,23 +177,23 @@ describe("explicit first-start retry after projection failure", () => {
 
   it("reprojects and delivers required startup on the same node without touching its sibling or history", async () => {
     const f = await failedAdd();
-    const before = f.rigRepo.getRig(f.rig.id)!;
-    const sibling = before.nodes.find(n => n.logicalId === "dev.sibling")!;
+    const before = must(f.rigRepo.getRig(f.rig.id));
+    const sibling = must(before.nodes.find(n => n.logicalId === "dev.sibling"));
     const siblingSessions = f.sessionRegistry.getSessionsForRig(f.rig.id).filter(s => s.nodeId === sibling.id);
     const res = await f.request();
     const body = await jsonBody(res);
     expect({ status: res.status, body }, JSON.stringify(body)).toMatchObject({ status: 201, body: { ok: true, nodeId: f.node.id, status: "launched" } });
-    const after = f.rigRepo.getRig(f.rig.id)!;
+    const after = must(f.rigRepo.getRig(f.rig.id));
     expect(after.nodes.map(n => n.id)).toEqual(before.nodes.map(n => n.id));
     expect(after.nodes.find(n => n.id === sibling.id)).toEqual(sibling);
     expect(f.sessionRegistry.getSessionsForRig(f.rig.id).filter(s => s.nodeId === sibling.id)).toEqual(siblingSessions);
     expect(f.db.prepare("SELECT * FROM events WHERE node_id = ? AND type = 'node.startup_failed'").get(f.node.id)).toEqual(f.failure);
     expect(f.sessionRegistry.getSessionsForRig(f.rig.id).find(s => s.id === f.firstSession.id)?.startupStatus).toBe("failed");
     expect(mockOf(f.adapter, "launchHarness")).toHaveBeenCalledTimes(1);
-    expect(vi.mocked(mockOf(f.adapter, "launchHarness")).mock.calls[0]![1]?.resumeToken).toBeUndefined();
-    const projected = vi.mocked(mockOf(f.adapter, "project")).mock.calls.at(-1)![0].entries;
+    expect(must(vi.mocked(mockOf(f.adapter, "launchHarness")).mock.calls[0])[1]?.resumeToken).toBeUndefined();
+    const projected = must(vi.mocked(mockOf(f.adapter, "project")).mock.calls.at(-1))[0].entries;
     expect(projected.filter(e => e.category === "skill").map(e => e.effectiveId).sort()).toEqual([...skillIds].sort());
-    expect(vi.mocked(mockOf(f.adapter, "project")).mock.invocationCallOrder.at(-1)!).toBeLessThan(vi.mocked(mockOf(f.adapter, "launchHarness")).mock.invocationCallOrder[0]!);
+    expect(must(vi.mocked(mockOf(f.adapter, "project")).mock.invocationCallOrder.at(-1))).toBeLessThan(must(vi.mocked(mockOf(f.adapter, "launchHarness")).mock.invocationCallOrder[0]));
     const context = f.db.prepare("SELECT * FROM node_startup_context WHERE node_id = ?").get(f.node.id) as { projection_entries_json: string; resolved_files_json: string };
     expect((JSON.parse(context.projection_entries_json) as { category: string }[]).filter((e) => e.category === "skill")).toHaveLength(4);
     expect(JSON.parse(context.resolved_files_json)).toEqual(expect.arrayContaining([expect.objectContaining({ path: expect.stringContaining("role.md") as string, required: true, deliveryHint: "send_text" })]));
@@ -209,15 +210,15 @@ describe("explicit first-start retry after projection failure", () => {
 
   it("reprojects and delivers required startup on the same node when member declares effort", async () => {
     const f = await failedAdd({ effort: "high" });
-    const before = f.rigRepo.getRig(f.rig.id)!;
-    const nodeBefore = before.nodes.find(n => n.id === f.node.id)!;
+    const before = must(f.rigRepo.getRig(f.rig.id));
+    const nodeBefore = must(before.nodes.find(n => n.id === f.node.id));
     expect(nodeBefore.effort).toBe("high");
 
     const res = await f.request();
     const body = await jsonBody(res);
     expect({ status: res.status, body }, JSON.stringify(body)).toMatchObject({ status: 201, body: { ok: true, nodeId: f.node.id, status: "launched" } });
-    const after = f.rigRepo.getRig(f.rig.id)!;
-    const nodeAfter = after.nodes.find(n => n.id === f.node.id)!;
+    const after = must(f.rigRepo.getRig(f.rig.id));
+    const nodeAfter = must(after.nodes.find(n => n.id === f.node.id));
     expect(nodeAfter.effort).toBe("high");
     expect(mockOf(f.adapter, "launchHarness")).toHaveBeenCalledTimes(1);
     expect(mockOf(f.adapter, "deliverStartup")).toHaveBeenCalled();
@@ -231,13 +232,13 @@ describe("explicit first-start retry after projection failure", () => {
 
     it("a first-start-failed remote seat keeps the declaration on the node and relaunches with it on the binding", async () => {
       const f = await failedAdd(rcMember);
-      expect(f.rigRepo.getRig(f.rig.id)!.nodes.find(n => n.id === f.node.id)!.remoteControl).toBe(true);
+      expect(must(must(f.rigRepo.getRig(f.rig.id)).nodes.find(n => n.id === f.node.id)).remoteControl).toBe(true);
       const res = await f.request();
       const body = await jsonBody(res);
       expect({ status: res.status, body }, JSON.stringify(body)).toMatchObject({ status: 201, body: { ok: true, status: "launched" } });
       expect(mockOf(f.adapter, "launchHarness")).toHaveBeenCalledTimes(1);
-      expect(vi.mocked(mockOf(f.adapter, "launchHarness")).mock.calls[0]![0]).toMatchObject({ nodeId: f.node.id, remoteControl: true });
-      expect(f.rigRepo.getRig(f.rig.id)!.nodes.find(n => n.id === f.node.id)!.remoteControl).toBe(true);
+      expect(must(vi.mocked(mockOf(f.adapter, "launchHarness")).mock.calls[0])[0]).toMatchObject({ nodeId: f.node.id, remoteControl: true });
+      expect(must(must(f.rigRepo.getRig(f.rig.id)).nodes.find(n => n.id === f.node.id)).remoteControl).toBe(true);
     });
 
     it.each([

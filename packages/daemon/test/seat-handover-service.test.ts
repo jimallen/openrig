@@ -66,6 +66,7 @@ import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repositor
 import { SqliteSeatHandoverFacts } from "../src/adapters/sqlite-seat-handover-facts.js";
 
 import { clearSeatBinding, seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 describe("SeatHandoverService", () => {
   let db: Database.Database;
   let rigRepo: RigRepository;
@@ -223,7 +224,7 @@ describe("SeatHandoverService", () => {
     });
     if (opts?.id && opts.id !== discovered.id) {
       db.prepare("UPDATE discovered_sessions SET id = ? WHERE id = ?").run(opts.id, discovered.id);
-      return discoveryRepo.getDiscoveredSession(opts.id)!;
+      return must(discoveryRepo.getDiscoveredSession(opts.id));
     }
     return discovered;
   }
@@ -355,7 +356,7 @@ describe("SeatHandoverService", () => {
       listPanes.mockResolvedValueOnce(paneOf("t5")).mockResolvedValue(paneOf("t6"));
       const result = await newService(hcTmux()).handover({ seatRef: "dev-impl@seat-rig", reason: "hc", source: "fresh", operator: "orch-lead@seat-rig" });
       expect(result.ok, JSON.stringify(result)).toBe(true);
-      expect(respawnPane.mock.calls[0]![0]).toBe("t5");
+      expect(must(respawnPane.mock.calls[0])[0]).toBe("t5");
       expect(db.prepare("SELECT attachment_type, tmux_session, tmux_pane, terminal_address FROM bindings WHERE node_id = ?").get(node.id)).toEqual({
         attachment_type: "hc", tmux_session: "dev-impl@seat-rig", tmux_pane: null, terminal_address: "t6",
       });
@@ -476,7 +477,7 @@ describe("SeatHandoverService", () => {
     // seat's session has a native id) is refused while the lease is held, and the same fork goes ahead with --despite lease.
     it("a fork handover is judged the same way", async () => {
       const { sessionId } = seedSeat({ runtime: "codex" });
-      updateResumeToken(sessionRegistry, sessionId!, "codex_id", "native-abc", "scrape");
+      updateResumeToken(sessionRegistry, must(sessionId), "codex_id", "native-abc", "scrape");
       await heldLease();
       const refused = await handover(newService(tmux(), boundInvalidator(), () => null, { replacementChecks: port() }), { source: "fork:dev-impl@seat-rig" });
       expect(refused).toMatchObject({ ok: false, code: "relaunch_check_held" });
@@ -750,7 +751,7 @@ describe("SeatHandoverService", () => {
     const result = await service.handover({ seatRef: "dev-impl@kernel", reason: "context-wall",
       source: "fresh", operator: "operator@kernel" });
     expect(result.ok).toBe(true);
-    expect(launchHarness.mock.calls[0]![0]).toMatchObject({ kernelAuthority: true, launchPosture: "full_bypass" });
+    expect(must(launchHarness.mock.calls[0])[0]).toMatchObject({ kernelAuthority: true, launchPosture: "full_bypass" });
   });
 
   it("keeps dry-run side-effect free", async () => {
@@ -779,7 +780,7 @@ describe("SeatHandoverService", () => {
   ])("keeps dry-run mutation-free across %s (AC-1)", async (_label, source) => {
     const { sessionId } = seedSeat();
     // OF-142: a fork plan is foreseen only when the fork has a native id to carry, as the real handover requires.
-    updateResumeToken(sessionRegistry, sessionId!, "codex_id", "native-abc", "scrape");
+    updateResumeToken(sessionRegistry, must(sessionId), "codex_id", "native-abc", "scrape");
     const before = durableRows();
 
     const result = await service.handover({
@@ -811,7 +812,7 @@ describe("SeatHandoverService", () => {
       });
       expect(result.ok).toBe(true);
       expect(launchHarness).toHaveBeenCalledTimes(1);
-      const successorBinding = launchHarness.mock.calls[0]![0] as { launchPosture?: string; teamPermissionDefault?: boolean };
+      const successorBinding = must(launchHarness.mock.calls[0])[0] as { launchPosture?: string; teamPermissionDefault?: boolean };
       // locked absence contract: the continuity edge binds the minimum floor explicitly —
       // ambient YOLO must not widen an attachment-less successor.
       expect(successorBinding.launchPosture).toBe("floor");
@@ -821,7 +822,7 @@ describe("SeatHandoverService", () => {
 
   it("persists the successor's applied effect only after the handover generation is minted", async () => {
     const { node } = seedSeat({ runtime: "codex" });
-    const predecessor = sessionRegistry.currentOccupantTenure(node.id)!;
+    const predecessor = must(sessionRegistry.currentOccupantTenure(node.id));
     const result = await service.handover({
       seatRef: "dev-impl@seat-rig",
       reason: "context-wall",
@@ -829,7 +830,7 @@ describe("SeatHandoverService", () => {
       operator: "orch-lead@seat-rig",
     });
     expect(result.ok).toBe(true);
-    const successor = sessionRegistry.currentOccupantTenure(node.id)!;
+    const successor = must(sessionRegistry.currentOccupantTenure(node.id));
     expect(successor.generationUuid).not.toBe(predecessor.generationUuid);
     expect(new SqliteAppliedLaunchObservations(db).readCurrent(node.id)).toMatchObject({
       generationUuid: successor.generationUuid,
@@ -853,7 +854,7 @@ describe("SeatHandoverService", () => {
     });
     expect(result.ok).toBe(true);
     expect(launchHarness).toHaveBeenCalledTimes(1);
-    const successorBinding = launchHarness.mock.calls[0]![0] as { model?: string };
+    const successorBinding = must(launchHarness.mock.calls[0])[0] as { model?: string };
     expect(successorBinding.model).toBe("gpt-5.4-cheap");
   });
 
@@ -873,7 +874,7 @@ describe("SeatHandoverService", () => {
     });
     expect(result.ok).toBe(true);
     expect(launchHarness).toHaveBeenCalledTimes(1);
-    const successorBinding = launchHarness.mock.calls[0]![0] as { codexConfigProfile?: string };
+    const successorBinding = must(launchHarness.mock.calls[0])[0] as { codexConfigProfile?: string };
     expect(successorBinding.codexConfigProfile).toBe("prod-sandboxed");
   });
 
@@ -904,12 +905,12 @@ describe("SeatHandoverService", () => {
     expect(createSession).not.toHaveBeenCalled();
     expect(listPanes).toHaveBeenCalledWith("dev-impl@seat-rig");
     expect(respawnPane).toHaveBeenCalledTimes(1);
-    const [paneTarget, command, opts] = respawnPane.mock.calls[0]!;
+    const [paneTarget, command, opts] = must(respawnPane.mock.calls[0]);
     expect(paneTarget).toBe("%9"); // the departing pane resolved from listPanes
     // KI-14: EXPLICIT blank shell (undefined would re-run the pane's baked-in creation command).
     expect(command).toBe("/bin/zsh");
     expect(opts).toMatchObject({ cwd: "/project" });
-    expect(opts!.env).toMatchObject({
+    expect(must(opts).env).toMatchObject({
       OPENRIG_NODE_ID: node.id,
       OPENRIG_SESSION_NAME: "dev-impl@seat-rig",
       OPENRIG_RUNTIME: "codex",
@@ -918,7 +919,7 @@ describe("SeatHandoverService", () => {
 
     // The departing pane is resolved BEFORE the in-place respawn; the discovery candidate carries it on
     // the PRESERVED name (commit rebinds to it).
-    expect(listPanes.mock.invocationCallOrder[0]!).toBeLessThan(respawnPane.mock.invocationCallOrder[0]!);
+    expect(must(listPanes.mock.invocationCallOrder[0])).toBeLessThan(must(respawnPane.mock.invocationCallOrder[0]));
     expect(result.result.discovery.tmuxPane).toBe("%9");
     const successorRow = db.prepare("SELECT tmux_pane FROM discovered_sessions WHERE tmux_session = ?").get("dev-impl@seat-rig") as { tmux_pane: string };
     expect(successorRow.tmux_pane).toBe("%9");
@@ -926,12 +927,12 @@ describe("SeatHandoverService", () => {
     // Driver note 3: the restore packet (boot recap) is delivered to the successor in the PRESERVED
     // pane BEFORE the continuity-verify presence probe (never verify an un-restored seat).
     expect(sendText).toHaveBeenCalledTimes(1);
-    const [target, packet] = sendText.mock.calls[0]!;
+    const [target, packet] = must(sendText.mock.calls[0]);
     expect(target).toBe("dev-impl@seat-rig");
     expect(packet).toContain("OpenRig seat handover");
     expect(packet).toContain("predecessor screen tail");
     expect(sendKeys).toHaveBeenCalledWith("dev-impl@seat-rig", ["Enter"]);
-    expect(sendText.mock.invocationCallOrder[0]!).toBeLessThan(hasSession.mock.invocationCallOrder[0]!);
+    expect(must(sendText.mock.invocationCallOrder[0])).toBeLessThan(must(hasSession.mock.invocationCallOrder[0]));
 
     // B1: the successor was launched into a LIVE agent (launchHarness +
     // readiness) BEFORE commit — not a bare shell that only received text.
@@ -951,7 +952,7 @@ describe("SeatHandoverService", () => {
     ).get(node.id, "dev-impl@seat-rig") as Record<string, string | null>;
     expect(newSession).toMatchObject({ resume_type: "codex_id", resume_token: "codex-launch-tok", resume_provenance: "scrape" });
     expect(sessionRegistry.currentOccupantTenure(node.id)?.generationUuid)
-      .toBe(opts!.env!["OPENRIG_OCCUPANT_GENERATION"]);
+      .toBe(must(must(opts).env)["OPENRIG_OCCUPANT_GENERATION"]);
   });
 
   it("KI-14 (5.3 wave-1): a fresh handover commit stamps continuity_outcome='fresh' — NEVER NULL, which lets a STALE restore_outcome impersonate the new occupant's continuity", async () => {
@@ -1035,20 +1036,20 @@ describe("SeatHandoverService", () => {
       const svc = newService(undefined, undefined, undefined, { seatCredentials: creds });
       const result = await svc.handover({ seatRef: "dev-impl@seat-rig", reason: "8en0", source: "fresh", operator: "orch-lead@seat-rig" });
       expect(result.ok).toBe(true);
-      const env = (respawnPane.mock.calls[0]![2] as { env: Record<string, string> }).env;
+      const env = (must(respawnPane.mock.calls[0])[2] as { env: Record<string, string> }).env;
       expect(env[SEAT_CREDENTIAL_ENV]).toMatch(/^orseat1_/);
       expect(creds.resolve(env[SEAT_CREDENTIAL_ENV])).toMatchObject({ kind: "seat", seat: node.id, generation: env["OPENRIG_OCCUPANT_GENERATION"] });
-      expect(creds.resolve(predecessor!.credential.reveal())).toEqual({ kind: "stale" });
+      expect(creds.resolve(must(predecessor).credential.reveal())).toEqual({ kind: "stale" });
     });
 
     it("a failed commit gives the successor's credential back and leaves the predecessor's acting", async () => {
       const { node } = seedSeat({ runtime: "codex" });
       const creds = credentials();
-      const predecessor = creds.mintForCurrent(node.id)!;
+      const predecessor = must(creds.mintForCurrent(node.id));
       db.exec("CREATE TEMP TRIGGER fail_handover_event BEFORE INSERT ON events WHEN NEW.type = 'seat.handover_completed' BEGIN SELECT RAISE(FAIL, 'injected commit failure'); END");
       const svc = newService(undefined, undefined, undefined, { seatCredentials: creds });
       expect(await svc.handover({ seatRef: "dev-impl@seat-rig", reason: "8en0-fail", source: "fresh" })).toMatchObject({ ok: false, code: "handover_commit_failed" });
-      const env = (respawnPane.mock.calls[0]![2] as { env: Record<string, string> }).env;
+      const env = (must(respawnPane.mock.calls[0])[2] as { env: Record<string, string> }).env;
       expect(creds.resolve(env[SEAT_CREDENTIAL_ENV])).toEqual({ kind: "unknown" });
       expect(creds.resolve(predecessor.credential.reveal())).toMatchObject({ kind: "seat", seat: node.id });
     });
@@ -1065,10 +1066,10 @@ describe("SeatHandoverService", () => {
     });
 
     expect(result).toMatchObject({ ok: false, code: "handover_commit_failed" });
-    const env = (respawnPane.mock.calls[0]![2] as { env: Record<string, string> }).env;
+    const env = (must(respawnPane.mock.calls[0])[2] as { env: Record<string, string> }).env;
     const reserved = env["OPENRIG_OCCUPANT_GENERATION"];
     expect(reserved).toMatch(/^[0-9a-f-]{36}$/i);
-    expect(sessionRegistry.isOccupantGenerationRegistered(node.id, reserved!)).toBe(false);
+    expect(sessionRegistry.isOccupantGenerationRegistered(node.id, must(reserved))).toBe(false);
 
     const store = new AgentActivityStore({
       sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)),
@@ -1187,7 +1188,7 @@ describe("SeatHandoverService", () => {
       });
       const result = await service.handover({ seatRef: "dev-impl@seat-rig", reason: "context-wall", source: "fresh" });
       expect(result.ok).toBe(true);
-      expect((respawnPane.mock.calls[0]![2] as { env: Record<string, string> }).env["PATH"]).toBe(`${home}/rig-bin:/usr/bin:/bin`);
+      expect((must(respawnPane.mock.calls[0])[2] as { env: Record<string, string> }).env["PATH"]).toBe(`${home}/rig-bin:/usr/bin:/bin`);
     } finally { rmSync(home, { recursive: true, force: true }); }
   });
 
@@ -1209,7 +1210,7 @@ describe("SeatHandoverService", () => {
 
     expect(result.ok).toBe(true);
     expect(declareOccupantSwap).toHaveBeenCalledTimes(1);
-    const [seatNodeId, generation] = declareOccupantSwap.mock.calls[0]! as [string, string];
+    const [seatNodeId, generation] = must(declareOccupantSwap.mock.calls[0]) as [string, string];
     expect(seatNodeId).toBe(node.id); // seat-keyed: the durable node id, never the session name
     expect(typeof generation).toBe("string");
     expect(generation.length).toBeGreaterThan(0);
@@ -1242,7 +1243,7 @@ describe("SeatHandoverService", () => {
 
     expect(result.ok).toBe(true);
     expect(resolvePredecessorRecap).toHaveBeenCalledTimes(1);
-    const [target, packet] = sendText.mock.calls[0]!;
+    const [target, packet] = must(sendText.mock.calls[0]);
     expect(target).toBe("dev-impl@seat-rig");
     expect(packet).toContain("Predecessor recap (replayed from record, not the live terminal)");
     expect(packet).toContain("user: finish the atom");
@@ -1259,7 +1260,7 @@ describe("SeatHandoverService", () => {
     resolvePredecessorRecap.mockReturnValue({ recap: [{ role: "user", content: `recap ${evil}` }], recordPath: "/home/.claude/projects/x/abc.jsonl" });
     const result = await service.handover({ seatRef: "dev-impl@seat-rig", reason: `context-wall${evil}`, source: "fresh" });
     expect(result.ok).toBe(true);
-    const [, packet] = sendText.mock.calls[0]!;
+    const [, packet] = must(sendText.mock.calls[0]);
     expect(Array.from(packet).some((ch) => { const c = ch.charCodeAt(0); return c <= 0x08 || (c >= 0x0b && c <= 0x1f) || (c >= 0x7f && c <= 0x9f); })).toBe(false);
     expect(packet).toContain("Reason: context-wall[201~touch /tmp/owned201~");
     expect(packet).toContain("screen [201~touch /tmp/owned201~\tkept\nsecond line");
@@ -1273,7 +1274,7 @@ describe("SeatHandoverService", () => {
     const result = await service.handover({ seatRef: "dev-impl@seat-rig", reason: "context-wall", source: "fresh" });
 
     expect(result.ok).toBe(true);
-    const [, packet] = sendText.mock.calls[0]!;
+    const [, packet] = must(sendText.mock.calls[0]);
     expect(packet).not.toContain("Predecessor recap (replayed from record");
     expect(packet).toContain("--- Predecessor recap unavailable: no resume token recorded for the departing codex session ---");
     // the base packet still delivers the captured predecessor terminal.
@@ -1323,8 +1324,8 @@ describe("SeatHandoverService", () => {
     const result = await service.handover({ seatRef: "dev-impl@seat-rig", reason: "context-wall", source: "fresh" });
 
     expect(result.ok).toBe(true);
-    const resolveOrder = resolvePredecessorRecap.mock.invocationCallOrder[0]!;
-    const launchOrder = launchHarness.mock.invocationCallOrder[0]!;
+    const resolveOrder = must(resolvePredecessorRecap.mock.invocationCallOrder[0]);
+    const launchOrder = must(launchHarness.mock.invocationCallOrder[0]);
     expect(resolveOrder).toBeLessThan(launchOrder);
   });
 
@@ -1351,7 +1352,7 @@ describe("SeatHandoverService", () => {
 
   it("B3: still returns a dry-run PLAN for fork/rebuild (planning is not blocked)", async () => {
     const { sessionId } = seedSeat({ runtime: "codex" });
-    updateResumeToken(sessionRegistry, sessionId!, "codex_id", "native-abc", "scrape"); // OF-142: a fork the real handover would run
+    updateResumeToken(sessionRegistry, must(sessionId), "codex_id", "native-abc", "scrape"); // OF-142: a fork the real handover would run
     const before = durableRows();
 
     const result = await service.handover({ seatRef: "dev-impl@seat-rig", reason: "context-wall", source: "fork:dev-impl@seat-rig", dryRun: true });
@@ -1394,7 +1395,7 @@ describe("SeatHandoverService", () => {
     expect(newSession).toMatchObject({ resume_type: "codex_id", resume_token: "codex-discovered-tok", resume_provenance: "adoption" });
     const captureEvent = db.prepare("SELECT payload FROM events WHERE type = 'session.resume_token_captured' ORDER BY seq DESC LIMIT 1").get() as { payload: string } | undefined;
     expect(captureEvent).toBeTruthy();
-    const payload: unknown = JSON.parse(captureEvent!.payload);
+    const payload: unknown = JSON.parse(must(captureEvent).payload);
     expect(payload).toMatchObject({ outcome: "captured", provenance: "adoption", redacted: true });
     expect(JSON.stringify(payload)).not.toContain("codex-discovered-tok");
   });
@@ -1489,9 +1490,9 @@ describe("SeatHandoverService", () => {
     const afterRows = JSON.parse(durableRows()) as Record<string, unknown> & { events: { type: string; payload: string }[]; nodes: Record<string, unknown>[] };
     // workspaces-21u5: the retiree was terminated before the respawn failed, so the failure is written on the seat; on tmux the binding stays.
     expect(afterRows.events.map(event => event.type)).toEqual(["seat.handover_started", "seat.handover_failed"]);
-    expect(JSON.parse(afterRows.events[1]!.payload)).toMatchObject({ code: "successor_create_failed", terminalAddress: null });
+    expect(JSON.parse(must(afterRows.events[1]).payload)).toMatchObject({ code: "successor_create_failed", terminalAddress: null });
     expect(afterRows.nodes.find((row) => row["id"] === node.id)).toMatchObject({ handover_result: "failed" });
-    const unchangedNodes = afterRows.nodes.map((row) => row["id"] === node.id ? { ...row, handover_result: beforeRows.nodes.find((b) => b["id"] === node.id)!["handover_result"], handover_at: beforeRows.nodes.find((b) => b["id"] === node.id)!["handover_at"] } : row);
+    const unchangedNodes = afterRows.nodes.map((row) => row["id"] === node.id ? { ...row, handover_result: must(beforeRows.nodes.find((b) => b["id"] === node.id))["handover_result"], handover_at: must(beforeRows.nodes.find((b) => b["id"] === node.id))["handover_at"] } : row);
     expect({ ...afterRows, events: beforeRows.events, nodes: unchangedNodes }).toEqual(beforeRows);
   });
 
@@ -1508,7 +1509,7 @@ describe("SeatHandoverService", () => {
 
     const rows = JSON.parse(durableRows()) as { events: { type: string; payload: string }[]; nodes: Record<string, unknown>[] };
     expect(rows.events.map(event => event.type)).toEqual(["seat.handover_started", "seat.handover_failed"]);
-    expect(JSON.parse(rows.events[1]!.payload)).toMatchObject({ code: "handover_failed", message: "injected recap failure" });
+    expect(JSON.parse(must(rows.events[1]).payload)).toMatchObject({ code: "handover_failed", message: "injected recap failure" });
     expect(rows.nodes.find((row) => row["id"] === node.id)).toMatchObject({ handover_result: "failed" });
     // tmux: the respawn keeps the pane, so the binding is unchanged.
     expect(sessionRegistry.getBindingForNode(node.id)?.tmuxSession).toBe("dev-impl@seat-rig");
@@ -1645,7 +1646,7 @@ describe("SeatHandoverService", () => {
 
     it.each([undefined, "fresh", "rebuild", "fork:dev-impl@seat-rig"])("source %s: refused with the real handover's code, wording and guidance, and nothing is touched", async (source) => {
       const { sessionId } = seedSeat();
-      updateResumeToken(sessionRegistry, sessionId!, "codex_id", "native-abc", "scrape"); // a fork the real handover gets as far as the folder with
+      updateResumeToken(sessionRegistry, must(sessionId), "codex_id", "native-abc", "scrape"); // a fork the real handover gets as far as the folder with
       const gone = newService(tmux(), boundInvalidator(), () => ({ kind: "missing" }));
       const before = durableRows();
 
@@ -1721,7 +1722,7 @@ describe("SeatHandoverService", () => {
   it("preserves predecessor posture truth when handover fails before physical replacement", async () => {
     const { node } = seedSeat();
     const store = new SqliteAppliedLaunchObservations(db);
-    const generation = sessionRegistry.currentOccupantTenure(node.id)!.generationUuid;
+    const generation = must(sessionRegistry.currentOccupantTenure(node.id)).generationUuid;
     store.recordGeneration(generation, observeCodexSandbox(" -s workspace-write"));
     listPanes.mockRejectedValue(new Error("socket unavailable"));
 
@@ -1734,7 +1735,7 @@ describe("SeatHandoverService", () => {
     async (failure) => {
       const { node } = seedSeat();
       const store = new SqliteAppliedLaunchObservations(db);
-      const generation = sessionRegistry.currentOccupantTenure(node.id)!.generationUuid;
+      const generation = must(sessionRegistry.currentOccupantTenure(node.id)).generationUuid;
       store.recordGeneration(generation, observeCodexSandbox(" -s workspace-write"));
       if (failure === "launch") launchHarness.mockResolvedValue({ ok: false, error: "provider refused" });
       if (failure === "readiness") checkReady.mockResolvedValue({ ready: false, reason: "not interactive" });
@@ -1749,7 +1750,7 @@ describe("SeatHandoverService", () => {
   it("invalidates predecessor posture at physical cutover before successor readiness", async () => {
     const { node } = seedSeat();
     const store = new SqliteAppliedLaunchObservations(db);
-    const generation = sessionRegistry.currentOccupantTenure(node.id)!.generationUuid;
+    const generation = must(sessionRegistry.currentOccupantTenure(node.id)).generationUuid;
     store.recordGeneration(generation, observeCodexSandbox(" -s workspace-write"));
     let releaseReady!: () => void;
     const readyGate: Promise<void> = new Promise((resolve) => { releaseReady = resolve; });
@@ -1769,7 +1770,7 @@ describe("SeatHandoverService", () => {
   it("invalidates predecessor posture before a failed respawn when sole-pane exit removes the tmux server", async () => {
     const { node } = seedSeat();
     const store = new SqliteAppliedLaunchObservations(db);
-    const generation = sessionRegistry.currentOccupantTenure(node.id)!.generationUuid;
+    const generation = must(sessionRegistry.currentOccupantTenure(node.id)).generationUuid;
     store.recordGeneration(generation, observeCodexSandbox(" -s workspace-write"));
 
     const adapter = new TmuxAdapter(() => {
@@ -2116,7 +2117,7 @@ describe("SeatHandoverService", () => {
     });
     expect(result.ok).toBe(true);
     expect(launchHarness).toHaveBeenCalledTimes(1);
-    const successorBinding = launchHarness.mock.calls[0]![0] as { effort?: string };
+    const successorBinding = must(launchHarness.mock.calls[0])[0] as { effort?: string };
     expect(successorBinding.effort).toBe("high");
   });
 
@@ -2131,11 +2132,11 @@ describe("SeatHandoverService", () => {
     });
     expect(result.ok).toBe(true);
     expect(launchHarness).toHaveBeenCalledTimes(1);
-    const successorBinding = Object(launchHarness.mock.calls[0]![0]) as Record<string, unknown>;
+    const successorBinding = Object(must(launchHarness.mock.calls[0])[0]) as Record<string, unknown>;
     if (remoteControl) expect(successorBinding["remoteControl"]).toBe(true);
     else expect("remoteControl" in successorBinding).toBe(false);
     // The respawn is what makes the successor's terminal, so the hint for the launch wrapper travels on it too.
-    expect((respawnPane.mock.calls[0]![2] as Record<string, unknown>)["remoteControl"]).toBe(remoteControl ? true : undefined);
+    expect((must(respawnPane.mock.calls[0])[2] as Record<string, unknown>)["remoteControl"]).toBe(remoteControl ? true : undefined);
   });
 
   it.each([[true], [false]])("a seat's handover carries its Chrome declaration (%s) through the persisted lookup to its successor", async (chrome) => {
@@ -2144,7 +2145,7 @@ describe("SeatHandoverService", () => {
     const result = await service.handover({ seatRef: "dev-impl@seat-rig", reason: "context-wall", source: "fresh", operator: "orch-lead@seat-rig" });
     expect(result.ok, JSON.stringify(result)).toBe(true);
     expect(launchHarness).toHaveBeenCalledTimes(1);
-    const binding = Object(launchHarness.mock.calls[0]![0]) as Record<string, unknown>;
+    const binding = Object(must(launchHarness.mock.calls[0])[0]) as Record<string, unknown>;
     if (chrome) expect(binding["chrome"]).toBe(true);
     else expect("chrome" in binding).toBe(false);
   });
@@ -2154,7 +2155,7 @@ describe("SeatHandoverService", () => {
     const result = await service.handover({ seatRef: "dev-impl@seat-rig", reason: "context-wall", source: "fresh", operator: "orch-lead@seat-rig" });
     expect(result.ok).toBe(true);
     expect(launchHarness).toHaveBeenCalledTimes(1);
-    const successorBinding = Object(launchHarness.mock.calls[0]![0]) as Record<string, unknown>;
+    const successorBinding = Object(must(launchHarness.mock.calls[0])[0]) as Record<string, unknown>;
     if (codeMode) expect(successorBinding["codeMode"]).toBe(true);
     else expect("codeMode" in successorBinding).toBe(false);
   });
@@ -2167,12 +2168,12 @@ describe("SeatHandoverService", () => {
 
   it.each([[true], [false]])("finding 4: a FORK successor runs in the forked conversation's mode (launched %s), not the seat's flipped declaration", async (launchedInCodeMode) => {
     const { node, sessionId } = seedSeat({ runtime: "codex", codeMode: launchedInCodeMode });
-    updateResumeToken(sessionRegistry, sessionId!, "codex_id", "native-abc", "scrape");
+    updateResumeToken(sessionRegistry, must(sessionId), "codex_id", "native-abc", "scrape");
     new SqliteRigRepositoryRecords(db).setNodeCodeMode(node.id, !launchedInCodeMode); // what rig seat apply-spec does when the spec flips code_mode
     const result = await service.handover({ seatRef: "dev-impl@seat-rig", reason: "context-wall", source: "fork:dev-impl@seat-rig", operator: "orch-lead@seat-rig" });
     expect(result.ok, JSON.stringify(result)).toBe(true);
     expect(launchHarness).toHaveBeenCalledTimes(1);
-    const successorBinding = Object(launchHarness.mock.calls[0]![0]) as Record<string, unknown>;
+    const successorBinding = Object(must(launchHarness.mock.calls[0])[0]) as Record<string, unknown>;
     if (launchedInCodeMode) expect(successorBinding["codeMode"]).toBe(true);
     else expect("codeMode" in successorBinding).toBe(false);
     expect(successorRowCodeMode(node.id)).toBe(launchedInCodeMode ? 1 : null);
@@ -2180,11 +2181,11 @@ describe("SeatHandoverService", () => {
 
   it.each([[true], [false]])("finding 4: a FRESH successor takes the seat's current declaration (%s), whatever the old conversation ran in", async (declaredNow) => {
     const { node, sessionId } = seedSeat({ runtime: "codex", codeMode: !declaredNow });
-    updateResumeToken(sessionRegistry, sessionId!, "codex_id", "native-abc", "scrape");
+    updateResumeToken(sessionRegistry, must(sessionId), "codex_id", "native-abc", "scrape");
     new SqliteRigRepositoryRecords(db).setNodeCodeMode(node.id, declaredNow);
     const result = await service.handover({ seatRef: "dev-impl@seat-rig", reason: "context-wall", source: "fresh", operator: "orch-lead@seat-rig" });
     expect(result.ok, JSON.stringify(result)).toBe(true);
-    const successorBinding = Object(launchHarness.mock.calls[0]![0]) as Record<string, unknown>;
+    const successorBinding = Object(must(launchHarness.mock.calls[0])[0]) as Record<string, unknown>;
     if (declaredNow) expect(successorBinding["codeMode"]).toBe(true);
     else expect("codeMode" in successorBinding).toBe(false);
     expect(successorRowCodeMode(node.id)).toBe(declaredNow ? 1 : null);
@@ -2195,7 +2196,7 @@ describe("SeatHandoverService", () => {
     const result = await service.handover({ seatRef: "dev-impl@seat-rig", reason: "context-wall", source: "fresh", operator: "orch-lead@seat-rig" });
     expect(result.ok).toBe(true);
     expect(launchHarness).toHaveBeenCalledTimes(1);
-    const successorBinding = Object(launchHarness.mock.calls[0]![0]) as Record<string, unknown>;
+    const successorBinding = Object(must(launchHarness.mock.calls[0])[0]) as Record<string, unknown>;
     if (askInModal) expect(successorBinding["askInModal"]).toBe(true);
     else expect("askInModal" in successorBinding).toBe(false);
   });
@@ -2206,12 +2207,12 @@ describe("SeatHandoverService", () => {
     if (ownHome) rigRepo.setNodeClaudeConfigDir(node.id, home);
     const result = await service.handover({ seatRef: "dev-impl@seat-rig", reason: "context-wall", source: "fresh", operator: "orch-lead@seat-rig" });
     expect(result.ok).toBe(true);
-    const env = (respawnPane.mock.calls[0]![2] as { env: Record<string, string> }).env;
+    const env = (must(respawnPane.mock.calls[0])[2] as { env: Record<string, string> }).env;
     if (ownHome) expect(env["CLAUDE_CONFIG_DIR"]).toBe(home);
     else expect(env).not.toHaveProperty("CLAUDE_CONFIG_DIR");
     // Cleared (or never set): the respawn removes any value the session still holds from an earlier occupant. workspaces-8en0: this service has no
     // seat credentials, so the successor carries none and the retiree's is unset too.
-    expect((respawnPane.mock.calls[0]![2] as { unsetEnv?: string[] }).unsetEnv).toEqual(ownHome ? ["OPENRIG_SEAT_CREDENTIAL"] : ["CLAUDE_CONFIG_DIR", "OPENRIG_SEAT_CREDENTIAL"]);
+    expect((must(respawnPane.mock.calls[0])[2] as { unsetEnv?: string[] }).unsetEnv).toEqual(ownHome ? ["OPENRIG_SEAT_CREDENTIAL"] : ["CLAUDE_CONFIG_DIR", "OPENRIG_SEAT_CREDENTIAL"]);
   });
 
   it("OPR.0.7.0.7: a seat's saved effort choice wins over its authored effort at handover (the shared resolver)", async () => {
@@ -2219,6 +2220,6 @@ describe("SeatHandoverService", () => {
     new SqliteRigRepositoryRecords(db).setNodeEffortChoice(node.id, "high");
     const result = await service.handover({ seatRef: "dev-impl@seat-rig", reason: "context-wall", source: "fresh", operator: "orch-lead@seat-rig" });
     expect(result.ok).toBe(true);
-    expect((launchHarness.mock.calls[0]![0] as { effort?: string }).effort).toBe("high");
+    expect((must(launchHarness.mock.calls[0])[0] as { effort?: string }).effort).toBe("high");
   });
 });

@@ -36,6 +36,7 @@ import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repositor
 import type { SettingsStore } from "../src/domain/user-settings/settings-store.js";
 import type { ContextUsageStore } from "../src/domain/context-usage-store.js";
 import { stubOf } from "./helpers/tmux-stub.js";
+import { must } from "./helpers/must.js";
 const seat='writer@demo', input={sessionName:seat,runtime:'claude-code',usedPercentage:90};
 const homes:string[]=[];
 afterEach(()=>{vi.restoreAllMocks();for(const h of homes.splice(0))rmSync(h,{recursive:true,force:true});});
@@ -64,7 +65,7 @@ function fixture(manualPrepWaitMs=1000, recordedPane?: string){
  return{e,transport,tmux:tmuxObj,guard,settings,onSleep:(fn:()=>Promise<void>)=>{onSleep=fn;},writes,keys,policy,home,clock:()=>clock,advance:(ms:number)=>{clock+=ms;},generation:(g:string)=>{generation=g;},activity:(s:string)=>{activity=s;}};
 }
 function stageMap(f:ReturnType<typeof fixture>,suffix=''){
- const a=f.e.getPreparationState(seat)!;mkdirSync(dirname(a.mapPath),{recursive:true});
+ const a=must(f.e.getPreparationState(seat));mkdirSync(dirname(a.mapPath),{recursive:true});
  writeFileSync(a.mapPath+'.tmp',`# Restore map\nCurrent work and next step.\n${a.marker}${suffix}\n`);
 }
 const compacts=(f:ReturnType<typeof fixture>)=>f.writes.filter(t=>t.startsWith('/compact'));
@@ -82,8 +83,8 @@ it('polls wait after delivered prep, ordinary real transport still circulates, e
 });
 it('ignores old maps and incomplete or wrong-attempt final and temp files',async()=>{
  const f=fixture();writeFileSync(join(f.home,'RESTORE-MAP-old.md'),'old');await f.e.maybeAutoCompact(input);
- const a=f.e.getPreparationState(seat)!;mkdirSync(dirname(a.mapPath),{recursive:true});
- for(const text of ['partial',a.marker.replace(a.attemptId,'wrong-attempt'),a.marker.replace(a.occupantGeneration!,'wrong-occupant')]){
+ const a=must(f.e.getPreparationState(seat));mkdirSync(dirname(a.mapPath),{recursive:true});
+ for(const text of ['partial',a.marker.replace(a.attemptId,'wrong-attempt'),a.marker.replace(must(a.occupantGeneration),'wrong-occupant')]){
   writeFileSync(a.mapPath,text);writeFileSync(a.mapPath+'.tmp',text);await f.e.maybeAutoCompact(input);expect(compacts(f)).toHaveLength(0);
  }
  writeFileSync(a.mapPath+'.tmp',`# map\n${a.marker}\n`);await f.e.maybeAutoCompact(input);expect(compacts(f)).toHaveLength(1);
@@ -99,11 +100,11 @@ for(const end of ['expiry','cancel','disable','replacement'])it(`${end} disarms;
  f.e.reconcilePreparations();stageMap(f);f.policy.enabled=true;
  await f.e.maybeAutoCompact(input);await f.e.maybeAutoCompact(input);
  expect(compacts(f)).toHaveLength(0);expect(f.writes).toHaveLength(1);expect(f.e.getPreparationState(seat)?.status).toBe('stopped');
- expect(existsSync(f.e.getPreparationState(seat)!.mapPath)).toBe(false);
+ expect(existsSync(must(f.e.getPreparationState(seat)).mapPath)).toBe(false);
 });
 it('deadline begins when prep delivery returns, not before its await',async()=>{
- const f=fixture();const original=f.tmux.sendKeys.getMockImplementation()!;f.tmux.sendKeys.mockImplementationOnce(async(...args)=>{f.advance(60000);return original(...args);});
- await f.e.maybeAutoCompact(input);const a=f.e.getPreparationState(seat)!;expect(a.deadlineAt).toBe(f.clock()+AUTO_PREP_WAIT_MS_DEFAULT);
+ const f=fixture();const original=must(f.tmux.sendKeys.getMockImplementation());f.tmux.sendKeys.mockImplementationOnce(async(...args)=>{f.advance(60000);return original(...args);});
+ await f.e.maybeAutoCompact(input);const a=must(f.e.getPreparationState(seat));expect(a.deadlineAt).toBe(f.clock()+AUTO_PREP_WAIT_MS_DEFAULT);
 });
 it('late successful prep transport completion cannot revive cancellation',async()=>{
  const f=fixture();let release!:()=>void;f.tmux.sendText.mockImplementationOnce(async()=>{await new Promise<void>(r=>release=r);return{ok:true};});
@@ -115,8 +116,8 @@ it('unanswered manual preparation expires within its original budget and is not 
  stageMap(f);await f.e.maybeAutoCompact(input);expect(compacts(f)).toHaveLength(0);
 });
 it('explicit retry has a fresh attempt; one-use skip bypasses map only',async()=>{
- const f=fixture();await f.e.triggerManualCompact(input,{operatorInitiated:true});const old=f.e.getPreparationState(seat)!.attemptId;
- const r=await f.e.triggerManualCompact(input,{operatorInitiated:true,skipMap:true});expect(r.triggered).toBe(true);expect(f.e.getPreparationState(seat)!.attemptId).not.toBe(old);expect(compacts(f)).toHaveLength(1);
+ const f=fixture();await f.e.triggerManualCompact(input,{operatorInitiated:true});const old=must(f.e.getPreparationState(seat)).attemptId;
+ const r=await f.e.triggerManualCompact(input,{operatorInitiated:true,skipMap:true});expect(r.triggered).toBe(true);expect(must(f.e.getPreparationState(seat)).attemptId).not.toBe(old);expect(compacts(f)).toHaveLength(1);
 });
 it('skip-map still respects a positive permission prompt',async()=>{
  const f=fixture();f.activity('needs_input');const r=await f.e.triggerManualCompact(input,{operatorInitiated:true,skipMap:true});expect(r.triggered).toBe(false);expect(compacts(f)).toHaveLength(0);
@@ -139,7 +140,7 @@ it('definite prep preflight failures retry boundedly; transport uncertainty neve
 });
 it('cancel between compact paste and Enter prevents execution and later replay',async()=>{
  const f=fixture();await f.e.maybeAutoCompact(input);stageMap(f);
- const original=f.tmux.sendText.getMockImplementation()!;f.tmux.sendText.mockImplementationOnce(async(...args)=>{const r=await original(...args);f.e.cancelPreparation(seat);return r;});
+ const original=must(f.tmux.sendText.getMockImplementation());f.tmux.sendText.mockImplementationOnce(async(...args)=>{const r=await original(...args);f.e.cancelPreparation(seat);return r;});
  const enters=f.keys.length;await f.e.maybeAutoCompact(input);await f.e.maybeAutoCompact(input);expect(f.keys).toHaveLength(enters);expect(compacts(f)).toHaveLength(1);
 });
 it('existing context poll reconciles expiry even with no fresh usage',async()=>{
@@ -148,7 +149,7 @@ it('existing context poll reconciles expiry even with no fresh usage',async()=>{
 });
 
 for(const mapBeforeRise of [true,false])it(`threshold dip retains the same attempt and deadline (map before rise: ${String(mapBeforeRise)})`,async()=>{
- const f=fixture();await f.e.maybeAutoCompact(input);const original=f.e.getPreparationState(seat)!;
+ const f=fixture();await f.e.maybeAutoCompact(input);const original=must(f.e.getPreparationState(seat));
  f.advance(1000);await f.e.maybeAutoCompact({...input,usedPercentage:20});
  expect(f.e.getPreparationState(seat)).toMatchObject({attemptId:original.attemptId,deadlineAt:original.deadlineAt,status:'waiting'});
  if(mapBeforeRise)stageMap(f);
@@ -182,19 +183,19 @@ for(const boundary of ['writeFile','load-buffer','key-list'])it(`actual tmux ada
 });
 
 it('late completion of cancelled manual request cannot overwrite an explicit retry',async()=>{
- const f=fixture();const original=f.tmux.sendKeys.getMockImplementation()!;
+ const f=fixture();const original=must(f.tmux.sendKeys.getMockImplementation());
  f.tmux.sendKeys.mockImplementationOnce(async(...args)=>{stageMap(f);return original(...args);});
  let release!:(value:Awaited<ReturnType<typeof f.transport.waitUntilIdle>>)=>void;
  vi.spyOn(f.transport,'waitUntilIdle').mockImplementationOnce(()=>new Promise(r=>{release=r;}));
  const old=f.e.triggerManualCompact(input,{operatorInitiated:true});
  await vi.waitFor(()=> { expect(release).toBeTypeOf('function'); });
- const oldId=f.e.getPreparationState(seat)!.attemptId;
+ const oldId=must(f.e.getPreparationState(seat)).attemptId;
  f.e.cancelPreparation(seat);
  expect((await f.e.triggerManualCompact(input,{operatorInitiated:true,skipMap:true})).triggered).toBe(true);
  release(stubOf<Awaited<ReturnType<typeof f.transport.waitUntilIdle>>>({ok:true}));const oldResult=await old;expect(oldResult.triggered).toBe(false);
  if(!oldResult.triggered)expect(oldResult.preparation).toMatchObject({attemptId:oldId,delivery:'delivered'});
  expect(f.e.getPreparationState(seat)).toMatchObject({status:'compact-sent'});
- expect(f.e.getPreparationState(seat)!.attemptId).not.toBe(oldId);
+ expect(must(f.e.getPreparationState(seat)).attemptId).not.toBe(oldId);
  expect(f.e.getManualCompactionState(seat)?.stage).toBe('compact-sent');
 });
 
@@ -251,11 +252,11 @@ it('manual preparation names the request and its existing UTC deadline, includin
  const f=fixture(120_000);
  // Policy resolution consumes part of the already-started manual budget.
  vi.spyOn(f.settings,'resolveClaudeCompactionPolicy').mockImplementationOnce(()=>{f.advance(250);return f.policy;});
- const keys=f.tmux.sendKeys.getMockImplementation()!;
+ const keys=must(f.tmux.sendKeys.getMockImplementation());
  f.tmux.sendKeys.mockImplementationOnce(async(...args)=>{f.advance(10_000);return keys(...args);});
  f.onSleep(()=>{stageMap(f); return Promise.resolve(); });
  expect((await f.e.triggerManualCompact({...input,usedPercentage:4},{operatorInitiated:true})).triggered).toBe(true);
- const prompt=f.writes[0]!;
+ const prompt=must(f.writes[0]);
  expect(prompt).toContain('OpenRig manual compaction was requested');
  expect(prompt).not.toMatch(/automatic/i);
  expect(prompt).not.toContain('configured compaction threshold');
@@ -269,10 +270,10 @@ it('manual preparation names the request and its existing UTC deadline, includin
 });
 
 it('automatic preparation gives the post-delivery ceiling without a fabricated pre-send deadline',async()=>{
- const f=fixture();const keys=f.tmux.sendKeys.getMockImplementation()!;
+ const f=fixture();const keys=must(f.tmux.sendKeys.getMockImplementation());
  f.tmux.sendKeys.mockImplementationOnce(async(...args)=>{f.advance(60_000);return keys(...args);});
  await f.e.maybeAutoCompact(input);
- const prompt=f.writes[0]!;
+ const prompt=must(f.writes[0]);
  expect(prompt).toContain('OpenRig automatic compaction preparation is now required');
  expect(prompt).toContain('Current context usage is 90%; configured compaction threshold is 80%');
  expect(prompt).toContain('25-minute ceiling starts after preparation delivery returns');
@@ -282,7 +283,7 @@ it('automatic preparation gives the post-delivery ceiling without a fabricated p
  expect(prompt).toContain('ordinary file-edit tool');
  expect(prompt).toContain('OpenRig will atomically publish');
  expect(prompt).not.toContain('then atomically rename it');
- expect(prompt).toContain(f.e.getPreparationState(seat)!.marker);
+ expect(prompt).toContain(must(f.e.getPreparationState(seat)).marker);
 });
 
 for(const expiry of ['missing map','idle after completed map'])it(`route reports incomplete preparation on ${expiry} expiry`,async()=>{
@@ -340,7 +341,7 @@ it('preparation receipt: later permission refusal discloses the delivered prep a
  const f=fixture();f.onSleep(()=>{stageMap(f);f.activity('needs_input'); return Promise.resolve(); });
  const res=await routeFixture(f)();const body=(await res.json()) as {reason?:string;error?:string;preparation?:{attemptId?:string;delivery?:string}};
  expect(res.status).toBe(409);expect(body.reason).toBe('target_needs_input');
- expect(body.preparation).toMatchObject({attemptId:f.e.getPreparationState(seat)!.attemptId,delivery:'delivered'});
+ expect(body.preparation).toMatchObject({attemptId:must(f.e.getPreparationState(seat)).attemptId,delivery:'delivered'});
  expect(body.error).toContain('Preparation was sent');expect(body.error).not.toContain('could not be sent');
  expect(body.error).toContain('disarmed');expect(compacts(f)).toHaveLength(0);expect(f.writes).toHaveLength(1);
 });
@@ -361,7 +362,7 @@ it('registered cwd: manual route selects a self-ignoring map inside the launch w
  execFileSync('git',['-c','init.templateDir=','init','--quiet',cwd],{env:hermeticGitEnv()});
  f.onSleep(()=>{stageMap(f); return Promise.resolve(); });
  expect((await routeFixture(f,cwd)()).status).toBe(200);
- const a=f.e.getPreparationState(seat)!;
+ const a=must(f.e.getPreparationState(seat));
  expect(a.mapPath).toBe(join(cwd,'.openrig','compaction','preparation',seat,a.attemptId,'RESTORE-MAP.md'));
  expect(readFileSync(join(cwd,'.openrig','compaction','.gitignore'),'utf8')).toBe('*\n');
  expect(f.writes[0]).toContain(JSON.stringify(a.mapPath));expect(compacts(f)).toHaveLength(1);
@@ -376,16 +377,16 @@ it('registered cwd: automatic monitor forwards the launch workspace and isolates
  const candidate: EligibleSession={nodeId:mintNodeId('node-one'),rigId:mintRigId('rig-one'),logicalId:mintLogicalId('seat-one'),sessionId:'session-one',sessionName:mintSessionName(seat),runtime:'claude-code',resumeToken:null,cwd,startupStatus:'ready',status:'running',startupCompletedAt:null,bindingId:null,bindingAttachmentType:'tmux',bindingSession:null,bindingPane:null,bindingWindow:null,bindingUpdatedAt:null,generationUuid:null,startupEventSeq:null};
  const monitor=new ContextMonitor({ runImmediateTransaction: (fn) => { fn(); } },store, new InMemorySeats(), new SqliteRigEventLog(createDb()), { contextPollingCandidates: () => [candidate], latestSessionNamed: () => undefined },undefined,f.e);
  await monitor.pollOnce();
- const a=f.e.getPreparationState(seat)!;
+ const a=must(f.e.getPreparationState(seat));
  expect(a.mapPath).toBe(join(cwd,'.openrig','compaction','preparation',seat,a.attemptId,'RESTORE-MAP.md'));
  await f.e.maybeAutoCompact({...input,sessionName:'sibling@demo',cwd});
- const b=f.e.getPreparationState('sibling@demo')!;
+ const b=must(f.e.getPreparationState('sibling@demo'));
  expect(b.mapPath).not.toBe(a.mapPath);expect(compacts(f)).toHaveLength(0);
 });
 it('registered cwd: absent, relative or unwritable cwd preserves the legacy map location',async()=>{
  for(const cwd of [undefined,'relative',join('/dev/null','unwritable')]){
   const f=fixture();await f.e.maybeAutoCompact({...input,cwd});
-  expect(f.e.getPreparationState(seat)!.mapPath).toBe(join(f.home,'compaction','preparation',seat,f.e.getPreparationState(seat)!.attemptId,'RESTORE-MAP.md'));
+  expect(must(f.e.getPreparationState(seat)).mapPath).toBe(join(f.home,'compaction','preparation',seat,must(f.e.getPreparationState(seat)).attemptId,'RESTORE-MAP.md'));
   expect(f.writes).toHaveLength(1);
  }
 });
@@ -418,7 +419,7 @@ for(const kind of ['regular','symlink'])it(`workspace setup: preserves an existi
  await f.e.maybeAutoCompact({...input,cwd});
  expect(readFileSync(ignore,'utf8')).toBe(original);
  if(kind==='symlink'){expect(lstatSync(ignore).isSymbolicLink()).toBe(true);expect(readFileSync(outside,'utf8')).toBe(original);}
- const a=f.e.getPreparationState(seat)!;
+ const a=must(f.e.getPreparationState(seat));
  expect(a.mapPath).toBe(join(f.home,'compaction','preparation',seat,a.attemptId,'RESTORE-MAP.md'));
  expect(f.writes[0]).toContain(JSON.stringify(a.mapPath));
 });
@@ -427,7 +428,7 @@ it('workspace setup: reuses an owned equivalent regular ignore without rewriting
  const ignore=join(root,'.gitignore');writeFileSync(ignore,'*\n');utimesSync(ignore,100,100);
  const before=statSync(ignore);
  await f.e.maybeAutoCompact({...input,cwd});
- const after=statSync(ignore),a=f.e.getPreparationState(seat)!;
+ const after=statSync(ignore),a=must(f.e.getPreparationState(seat));
  expect(after.ino).toBe(before.ino);expect(after.mtimeMs).toBe(before.mtimeMs);expect(readFileSync(ignore,'utf8')).toBe('*\n');
  expect(a.mapPath).toBe(join(root,'preparation',seat,a.attemptId,'RESTORE-MAP.md'));
 });
@@ -435,14 +436,14 @@ it('workspace setup: a preparation file preserves its bytes and selects the home
  const f=fixture(),cwd=join(f.home,'repo'),root=join(cwd,'.openrig','compaction');mkdirSync(root,{recursive:true});
  const blocker=join(root,'preparation');writeFileSync(blocker,'keep descendant');
  await f.e.maybeAutoCompact({...input,cwd});
- const a=f.e.getPreparationState(seat)!;
+ const a=must(f.e.getPreparationState(seat));
  expect(a.mapPath).toBe(join(f.home,'compaction','preparation',seat,a.attemptId,'RESTORE-MAP.md'));
  expect(readFileSync(blocker,'utf8')).toBe('keep descendant');expect(f.writes[0]).toContain(JSON.stringify(a.mapPath));
 });
 it('workspace setup: publishes only after creating the actual attempt parent',async()=>{
  const f=fixture(),cwd=join(f.home,'repo');mkdirSync(cwd);
  await f.e.maybeAutoCompact({...input,cwd});
- const a=f.e.getPreparationState(seat)!;
+ const a=must(f.e.getPreparationState(seat));
  expect(statSync(dirname(a.mapPath)).isDirectory()).toBe(true);
  expect(a.mapPath).toBe(join(cwd,'.openrig','compaction','preparation',seat,a.attemptId,'RESTORE-MAP.md'));
  stageMap(f);await f.e.maybeAutoCompact({...input,cwd});expect(compacts(f)).toHaveLength(1);
@@ -450,18 +451,18 @@ it('workspace setup: publishes only after creating the actual attempt parent',as
 it.skipIf(process.getuid?.()===0)('workspace setup: an unwritable descendant selects the home fallback',async()=>{
  const f=fixture(),cwd=join(f.home,'repo'),parent=join(cwd,'.openrig','compaction','preparation');mkdirSync(parent,{recursive:true});chmodSync(parent,0o500);
  try{
-  await f.e.maybeAutoCompact({...input,cwd});const a=f.e.getPreparationState(seat)!;
+  await f.e.maybeAutoCompact({...input,cwd});const a=must(f.e.getPreparationState(seat));
   expect(a.mapPath).toBe(join(f.home,'compaction','preparation',seat,a.attemptId,'RESTORE-MAP.md'));
  }finally{chmodSync(parent,0o700);}
 });
 
 for(const mode of ['automatic','manual'])it(`${mode}: daemon publishes the complete temp bytes before compact input`,async()=>{
  const f=fixture();let completed='';let inode=0;
- const finish=()=>{stageMap(f);const a=f.e.getPreparationState(seat)!;completed=readFileSync(a.mapPath+'.tmp','utf8');inode=statSync(a.mapPath+'.tmp').ino;expect(existsSync(a.mapPath)).toBe(false);};
- const send=f.tmux.sendText.getMockImplementation()!;
+ const finish=()=>{stageMap(f);const a=must(f.e.getPreparationState(seat));completed=readFileSync(a.mapPath+'.tmp','utf8');inode=statSync(a.mapPath+'.tmp').ino;expect(existsSync(a.mapPath)).toBe(false);};
+ const send=must(f.tmux.sendText.getMockImplementation());
  f.tmux.sendText.mockImplementation(async(...args)=>{
   if(args[1].startsWith('/compact')){
-   const a=f.e.getPreparationState(seat)!;
+   const a=must(f.e.getPreparationState(seat));
    expect(readFileSync(a.mapPath,'utf8')).toBe(completed);
    expect(statSync(a.mapPath).ino).toBe(inode);expect(existsSync(a.mapPath+'.tmp')).toBe(false);
   }
@@ -473,7 +474,7 @@ for(const mode of ['automatic','manual'])it(`${mode}: daemon publishes the compl
 });
 it('an already complete final map remains compatible and is not overwritten by temp bytes',async()=>{
  const f=fixture();await f.e.maybeAutoCompact(input);stageMap(f);
- const a=f.e.getPreparationState(seat)!;renameSync(a.mapPath+'.tmp',a.mapPath);
+ const a=must(f.e.getPreparationState(seat));renameSync(a.mapPath+'.tmp',a.mapPath);
  const original=readFileSync(a.mapPath,'utf8'),inode=statSync(a.mapPath).ino;
  writeFileSync(a.mapPath+'.tmp',`different map\n${a.marker}\n`);
  await f.e.maybeAutoCompact(input);
@@ -481,7 +482,7 @@ it('an already complete final map remains compatible and is not overwritten by t
 });
 it('failed publication retains the temp map and sends no compact',async()=>{
  const f=fixture();await f.e.maybeAutoCompact(input);stageMap(f);
- const a=f.e.getPreparationState(seat)!;mkdirSync(a.mapPath);
+ const a=must(f.e.getPreparationState(seat));mkdirSync(a.mapPath);
  await f.e.maybeAutoCompact(input);await f.e.maybeAutoCompact(input);
  expect(compacts(f)).toHaveLength(0);expect(readFileSync(a.mapPath+'.tmp','utf8')).toContain(a.marker);
 });
@@ -496,11 +497,11 @@ for(const end of ['expiry','cancel','disable','replacement'])it(`manual ${end} d
  });
  expect(await f.e.triggerManualCompact(input,{operatorInitiated:true})).toMatchObject({triggered:false,reason:{expiry:'preparation_incomplete',cancel:'preparation_cancelled',disable:'disabled',replacement:'stale_generation'}[end]});
  expect(idle).toHaveBeenCalledTimes(1);
- expect(compacts(f)).toHaveLength(0);expect(existsSync(f.e.getPreparationState(seat)!.mapPath)).toBe(false);
+ expect(compacts(f)).toHaveLength(0);expect(existsSync(must(f.e.getPreparationState(seat)).mapPath)).toBe(false);
 });
 it('legacy fallback parent is created before asking the seat to edit its temp file',async()=>{
  const f=fixture();await f.e.maybeAutoCompact(input);
- const a=f.e.getPreparationState(seat)!;
+ const a=must(f.e.getPreparationState(seat));
  expect(statSync(dirname(a.mapPath)).isDirectory()).toBe(true);
  writeFileSync(a.mapPath+'.tmp',`# legacy map\n${a.marker}\n`);
  await f.e.maybeAutoCompact(input);expect(compacts(f)).toHaveLength(1);

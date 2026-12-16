@@ -27,6 +27,7 @@ import { MESSAGE_STUCK_AFTER_MS, SeatMessagingHealthSource } from "../src/domain
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { gateRecordAt } from "./helpers/gate-record.js";
+import { must } from "./helpers/must.js";
 
 const T0 = 7_000_000;  // 1970: far from wall clock on purpose
 const MIN = 60_000;
@@ -96,7 +97,7 @@ function seedLegacyNativeWrite(db: Database.Database, outbox: OutboxHandler, id:
   const custody = outbox.claimDelivery([id]);
   expect(custody).not.toBeNull();
   db.prepare("UPDATE outbox_entries SET attempts = ?, message_pump_owned = ? WHERE outbox_id = ?").run(before.attempts, before.message_pump_owned, id);
-  expect(outbox.claimNative(id, "nonce", new Date(T0).toISOString(), null, custody!)).toBe(true);
+  expect(outbox.claimNative(id, "nonce", new Date(T0).toISOString(), null, must(custody))).toBe(true);
 }
 
 describe("the message pump", () => {
@@ -168,7 +169,7 @@ describe("the message pump", () => {
     });
     it.each(["native", "fallback", "hc"] as const)("keeps %s settlement unattributed after a returned pump claim", (path) => {
       accept("returned-claim");
-      expect(store.claimAttempts([store.headOf(SEAT)!], T0 + MIN)).not.toBeNull();
+      expect(store.claimAttempts([must(store.headOf(SEAT))], T0 + MIN)).not.toBeNull();
       store.releaseClaim(messageId("returned-claim"));
       const outbox = new OutboxHandler(db);
       expect(outbox.getById("returned-claim")).toMatchObject({ messageState: "attempting", attempts: 0 });
@@ -197,7 +198,7 @@ describe("the message pump", () => {
     });
     it("retains the operational label and retry safety of a multiply attempted cancelled row", () => {
       accept("cancel-overlap");
-      expect(store.claimAttempts([store.headOf(SEAT)!], T0 + MIN)).not.toBeNull();
+      expect(store.claimAttempts([must(store.headOf(SEAT))], T0 + MIN)).not.toBeNull();
       const outbox = new OutboxHandler(db);
       expect(outbox.claimDelivery(["cancel-overlap"])).toBeNull();
       expect(store.cancel(messageId("cancel-overlap"), "cancelled", instantOf(new Date(T0)))).toBe(true);
@@ -235,10 +236,10 @@ describe("the message pump", () => {
     });
     it("leaves native settlement unattributed after two pump claims", () => {
       accept("overlap-native");
-      const head = store.headOf(SEAT)!;
+      const head = must(store.headOf(SEAT));
       expect(store.claimAttempts([head], T0 + MIN)).not.toBeNull();
       const outbox = new OutboxHandler(db);
-      expect(store.claimAttempts([store.headOf(SEAT)!], T0 + 2 * MIN)).not.toBeNull();
+      expect(store.claimAttempts([must(store.headOf(SEAT))], T0 + 2 * MIN)).not.toBeNull();
       seedLegacyNativeWrite(db, outbox, "overlap-native");
       expect(outbox.completeNativeWrite("overlap-native")).toBe(true);
       expect(outbox.isNativePending("overlap-native")).toBe(true);
@@ -254,10 +255,10 @@ describe("the message pump", () => {
 
     it("keeps retry decisions for a multi-attempt pump-owned failure", () => {
       accept("overlap-refused");
-      const head = store.headOf(SEAT)!;
+      const head = must(store.headOf(SEAT));
       expect(store.claimAttempts([head], T0 + MIN)).not.toBeNull();
       const outbox = new OutboxHandler(db);
-      expect(store.claimAttempts([store.headOf(SEAT)!], T0 + 2 * MIN)).not.toBeNull();
+      expect(store.claimAttempts([must(store.headOf(SEAT))], T0 + 2 * MIN)).not.toBeNull();
       const row = outbox.markFailed("overlap-refused", { path: "tmux", evidence: "send_failed" });
       expect(row).toMatchObject({ deliveryState: "failed", deliveryPath: "tmux", attempts: 2 });
       expect(sameIdRetryIsUnsafe(row)).toBe(false);
@@ -265,9 +266,9 @@ describe("the message pump", () => {
 
     it("keeps hc sweep operational before settling a multiply attempted row without attribution", () => {
       accept("overlap-hc");
-      expect(store.claimAttempts([store.headOf(SEAT)!], T0 + MIN)).not.toBeNull();
+      expect(store.claimAttempts([must(store.headOf(SEAT))], T0 + MIN)).not.toBeNull();
       const outbox = new OutboxHandler(db);
-      expect(store.claimAttempts([store.headOf(SEAT)!], T0 + 2 * MIN)).not.toBeNull();
+      expect(store.claimAttempts([must(store.headOf(SEAT))], T0 + 2 * MIN)).not.toBeNull();
       const pending = outbox.markIndeterminate("overlap-hc", { path: "hc", evidence: "outcome_unknown" });
       expect(pending).toMatchObject({ deliveryState: "indeterminate", deliveryPath: "hc" });
       expect(sameIdRetryIsUnsafe(pending)).toBe(true);
@@ -279,9 +280,9 @@ describe("the message pump", () => {
 
     it("preserves native fallback custody but not an ambiguous final path", () => {
       accept("overlap-fallback");
-      expect(store.claimAttempts([store.headOf(SEAT)!], T0 + MIN)).not.toBeNull();
+      expect(store.claimAttempts([must(store.headOf(SEAT))], T0 + MIN)).not.toBeNull();
       const outbox = new OutboxHandler(db);
-      expect(store.claimAttempts([store.headOf(SEAT)!], T0 + 2 * MIN)).not.toBeNull();
+      expect(store.claimAttempts([must(store.headOf(SEAT))], T0 + 2 * MIN)).not.toBeNull();
       seedLegacyNativeWrite(db, outbox, "overlap-fallback");
       expect(outbox.completeNativeWrite("overlap-fallback")).toBe(true);
       expect(outbox.settleNative("overlap-fallback", "failed", { path: "native", evidence: "native_unconfirmed" })).toBe(true);
@@ -294,7 +295,7 @@ describe("the message pump", () => {
 
     it("does not trust an unproven legacy path without a recorded write", () => {
       accept("legacy-label");
-      const head = store.headOf(SEAT)!;
+      const head = must(store.headOf(SEAT));
       expect(store.claimAttempts([head], T0 + MIN)).not.toBeNull();
       db.prepare("UPDATE outbox_entries SET delivery_path = 'hc' WHERE outbox_id = ?").run("legacy-label");
       const nonce = store.nonceOf(messageId("legacy-label"));
@@ -304,7 +305,7 @@ describe("the message pump", () => {
 
     it("keeps path unknown when a receipt lands before the write record", () => {
       accept("receipt-first");
-      const head = store.headOf(SEAT)!;
+      const head = must(store.headOf(SEAT));
       expect(store.claimAttempts([head], T0 + MIN)).not.toBeNull();
       const nonce = store.nonceOf(messageId("receipt-first"));
       expect(store.recordReceived(gateRecordAt(messageId("receipt-first"), "1970-01-01T02:00:00.000Z", nonce), 3)).toBe(true);
@@ -326,7 +327,7 @@ describe("the message pump", () => {
       w.hop.result = { kind: "sent", delivery: { path: "native" } };
       await pump.tick();
       expect(new OutboxHandler(db).getById("in-flight-retry")?.deliveryPath).toBeNull();
-      const head = store.headOf(SEAT)!;
+      const head = must(store.headOf(SEAT));
       expect(store.claimAttempts([head], T0 + MIN)).not.toBeNull();
       expect(new OutboxHandler(db).getById("in-flight-retry")).toMatchObject({ deliveryPath: null, ackDetail: null });
       const nonce = store.nonceOf(messageId("in-flight-retry"));
@@ -348,7 +349,7 @@ describe("the message pump", () => {
 
     it("keeps path unknown after a given-back claim", async () => {
       accept("given-back");
-      expect(store.claimAttempts([store.headOf(SEAT)!], T0 + MIN)).not.toBeNull();
+      expect(store.claimAttempts([must(store.headOf(SEAT))], T0 + MIN)).not.toBeNull();
       store.releaseClaim(messageId("given-back"));
       expect(store.headOf(SEAT)).toMatchObject({ state: "attempting", attempts: 0 });
       w.hop.result = { kind: "sent", delivery: { path: "native" } };
@@ -400,7 +401,7 @@ describe("the message pump", () => {
       expect(w.hop.calls.map((c) => [c.ids, c.seat, c.body, c.messageClass, c.lane])).toEqual([[["m1"], SEAT, "body of m1", "content", 2]]);
       expect(row(db, "m1")).toMatchObject({ message_state: "attempting", attempts: 1, delivery_state: "pending" });
 
-      const nonce = store.nonceOf(messageId("m1"))!;
+      const nonce = must(store.nonceOf(messageId("m1")));
       w.gate.record(messageId("m1"), nonce);
       await pump.tick();
       expect(row(db, "m1")).toMatchObject({ message_state: "received", delivery_state: "delivered", ack_evidence: "gate_seen", message_gate_version: 3, gate_nonce: nonce });
@@ -688,16 +689,16 @@ describe("the message pump", () => {
       db.prepare("UPDATE outbox_entries SET destination_session = 'other@r' WHERE outbox_id = 'w2'").run();
       w.now += ATTEMPT_BACKOFF_MS[0];
       await pump.tick();
-      expect(w.hop.calls[1]!.ids).toEqual(["w1"]);
+      expect(must(w.hop.calls[1]).ids).toEqual(["w1"]);
     });
 
     it("a claim is every row's or none's: a row another pass took leaves the rest unclaimed", async () => {
       wake("w1"); wake("w2");
       handOff.adoptClaimed(["w1", "w2"]);
-      const rows = store.groupOf(store.headOf(SEAT)!);
+      const rows = store.groupOf(must(store.headOf(SEAT)));
       expect(rows).toHaveLength(2);
       await settle();
-      expect(store.claimAttempts([{ ...rows[0]!, attempts: 1 }, rows[1]!], T0 + MIN)).toBeNull();
+      expect(store.claimAttempts([{ ...must(rows[0]), attempts: 1 }, must(rows[1])], T0 + MIN)).toBeNull();
       expect([row(db, "w1")["attempts"], row(db, "w2")["attempts"]]).toEqual([1, 1]);
     });
 
@@ -706,7 +707,7 @@ describe("the message pump", () => {
       db.prepare("UPDATE outbox_entries SET occupant_generation = 'g2' WHERE outbox_id = 'w2'").run();
       w.now += ATTEMPT_BACKOFF_MS[0];
       await pump.tick();
-      expect(w.hop.calls[1]!.ids).toEqual(["w1"]);
+      expect(must(w.hop.calls[1]).ids).toEqual(["w1"]);
     });
 
     it("every row of a group sent to a previous occupant carries the label", async () => {
@@ -714,7 +715,7 @@ describe("the message pump", () => {
       db.prepare("UPDATE outbox_entries SET message_previous_occupant = 'g0'").run();
       w.now += ATTEMPT_BACKOFF_MS[0];
       await pump.tick();
-      expect(w.hop.calls[1]!.body).toBe(`${PREVIOUS_OCCUPANT_LABEL} wake w1\n${PREVIOUS_OCCUPANT_LABEL} wake w2`);
+      expect(must(w.hop.calls[1]).body).toBe(`${PREVIOUS_OCCUPANT_LABEL} wake w1\n${PREVIOUS_OCCUPANT_LABEL} wake w2`);
     });
 
     it("after a repeat, the tidy sees the text the seat was sent, whole", async () => {
@@ -726,8 +727,8 @@ describe("the message pump", () => {
       w.gate.record(messageId("w1"));
       w.gate.record(messageId("w2"));
       await pump.tick();
-      expect(tidied[0]!.ids).toEqual(["w1", "w2"]);
-      expect(tidied[0]!.body).toBe("wake w1\nwake w2");
+      expect(must(tidied[0]).ids).toEqual(["w1", "w2"]);
+      expect(must(tidied[0]).body).toBe("wake w1\nwake w2");
     });
   });
 
@@ -983,7 +984,7 @@ describe("the message pump", () => {
 
     it("opens the row again under its id, nonce and body, in the seat's order, and the pump resends it", async () => {
       await received("m1");
-      const nonce = store.nonceOf(messageId("m1"))!;
+      const nonce = must(store.nonceOf(messageId("m1")));
       accept("m2");
       await pump.tick();
       w.gate.seen.delete("m1");
@@ -997,7 +998,7 @@ describe("the message pump", () => {
     it("the same goes for a row the old ack path delivered", () => {
       const outbox = new OutboxHandler(db);
       outbox.record({ messageClass: "content", outboxId: "n1", senderSession: "a@r", destinationSession: SEAT, body: "x" }, targetNode.noLocalNode());
-      outbox.claimNative("n1", "a".repeat(32), "1970-01-01T00:00:00.000Z", null, outbox.claimDelivery(["n1"], "wake")!);
+      outbox.claimNative("n1", "a".repeat(32), "1970-01-01T00:00:00.000Z", null, must(outbox.claimDelivery(["n1"], "wake")));
       outbox.ackNative("n1", "a".repeat(32), SEAT);
       expect(store.reopenCleared(messageId("n1"), "a".repeat(32))).toBe(true);
       expect(row(db, "n1")).toMatchObject({ message_state: "attempting", delivery_state: "pending" });
@@ -1209,7 +1210,7 @@ describe("the message pump", () => {
       w.holds.set("n1", "lifted");
       await pump.tick();
       expect(w.hop.calls.map((c) => c.ids[0])).toEqual(["m2", "h1"]);
-      expect(w.hop.calls[1]!.body).toBe("held h1");
+      expect(must(w.hop.calls[1]).body).toBe("held h1");
       expect(row(db, "h1")).toMatchObject({ delivery_state: "retained", message_state: "attempting" });
       expect(row(db, "m3")["attempts"]).toBe(0);
 
@@ -1254,7 +1255,7 @@ describe("the message pump", () => {
       hold("h1");
       w.holds.set("n1", "lifted");
       await pump.tick();
-      expect(w.hop.calls[0]!.body).toBe("held h1");
+      expect(must(w.hop.calls[0]).body).toBe("held h1");
     });
 
     it("held lifecycle text stays bound: it goes back to its sender, never to the new occupant", async () => {
@@ -1481,7 +1482,7 @@ describe("the message store", () => {
 
   it("a stale claim loses: one claim per attempt, even across two pumps on one database", () => {
     store.accept(input, targetNode.noLocalNode());
-    const seenByBoth = store.headOf("dev@r")!;
+    const seenByBoth = must(store.headOf("dev@r"));
     expect(store.claimAttempts([seenByBoth], 1)).not.toBeNull();
     expect(store.claimAttempts([seenByBoth], 1)).toBeNull();
   });
@@ -1496,7 +1497,7 @@ describe("the message store", () => {
 
   it("a gate that stays unreadable never brings the backoff forward", () => {
     store.accept(input, targetNode.noLocalNode());
-    const claimed = store.headOf("dev@r")!;
+    const claimed = must(store.headOf("dev@r"));
     store.claimAttempts([claimed], 900_000);
     store.recordGateUnavailable(input.id, 100);
     expect(store.headOf("dev@r")).toMatchObject({ nextAttemptAtMs: 900_000, pauseReason: "gate_unavailable" });
@@ -1534,7 +1535,7 @@ describe("the S4 review's pump rows", () => {
     w.gate.record(messageId("w1"));
     w.hop.result = { kind: "sent", carried: [messageId("w2")] };
     await pump.tick();  // no clock move: not one minute of a backoff is owed
-    expect(w.hop.calls.at(-1)!.ids[0]).toBe("w2");
+    expect(must(w.hop.calls.at(-1)).ids[0]).toBe("w2");
   });
 
   it("a group carried whole charges every row", async () => {
@@ -1557,7 +1558,7 @@ describe("the S4 review's pump rows", () => {
     w.gate.record(partId(messageId("L1"), 1, 3), store.nonceOf(messageId("L1")));
     w.now += 1000; await pump.tick();
     expect(tidied).toEqual([1]);
-    expect(w.hop.calls.at(-1)!.part).toBe(2);
+    expect(must(w.hop.calls.at(-1)).part).toBe(2);
   });
 
   it("a part that took one attempt needs no tidying", async () => {
@@ -1629,7 +1630,7 @@ describe("the S4 review's pump rows", () => {
     recordParts(w, store, 2, 2);
     w.now += 1000; await pump.tick();
     expect(row(db, "L1")).toMatchObject({ message_state: "received", message_parts_done: 2 });
-    expect(store.reopenCleared(partId(messageId("L1"), 2, 2), store.nonceOf(messageId("L1"))!)).toBe(true);
+    expect(store.reopenCleared(partId(messageId("L1"), 2, 2), must(store.nonceOf(messageId("L1"))))).toBe(true);
     expect(row(db, "L1")).toMatchObject({ message_state: "attempting", message_parts: 2, message_parts_done: 0 });
   });
 
@@ -1688,7 +1689,7 @@ describe("the S4 review's pump rows", () => {
     await pump.tick();
     w.now += PUMP_PAUSE_RECHECK_MS + 1; await pump.tick();
     expect(w.hop.calls).toHaveLength(1);
-    w.now += ATTEMPT_BACKOFF_MS.at(-1)!; await pump.tick();
+    w.now += must(ATTEMPT_BACKOFF_MS.at(-1)); await pump.tick();
     expect(w.hop.calls).toHaveLength(2);
   });
 });
