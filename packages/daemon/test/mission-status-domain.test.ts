@@ -67,7 +67,7 @@ describe("workspaces-pocg.32.1: completeMission writes complete to the one owner
     const { completeMission } = await domain();
     const store = memoryStore({ [`${M}/mission.yaml`]: "metadata: [unclosed\n", [`${M}/SPEC.md`]: "---\nstatus: active\n---\n" });
     // The caller (POST .../complete answers 500 with the message) is told it is the manifest's YAML, not an internal symptom.
-    expect(() => completeMission(store, M)).toThrow(expect.objectContaining({ name: "YAMLParseError" }));
+    expect(() => { completeMission(store, M); }).toThrow(expect.objectContaining({ name: "YAMLParseError" }));
     expect(store.writes).toEqual([]);
   });
 

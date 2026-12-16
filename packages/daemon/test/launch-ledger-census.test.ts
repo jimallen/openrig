@@ -192,7 +192,7 @@ describe("wiring: one LaunchGenerations instance", () => {
           out.push({ file, cls: expr.name.text, moduleScope: !inFunction });
         }
       }
-      ts.forEachChild(n, (c) => visit(c, here));
+      ts.forEachChild(n, (c) => { visit(c, here); });
     };
     visit(sf, false);
     return out;

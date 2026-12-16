@@ -12,7 +12,7 @@ import { storedTimeOf } from "../src/domain/time-values.js";
 import type { PolicyJob } from "../src/domain/policies/types.js";
 
 const opened: ReturnType<typeof createDb>[] = [];
-afterEach(() => opened.splice(0).forEach(db => db.close()));
+afterEach(() => { opened.splice(0).forEach(db => db.close()); });
 function fixture() { const db = createDb(); opened.push(db); return { db, items: new SqliteQueueItems(db), transitions: new SqliteQueueTransitions(db) }; }
 function queueSchema(db: ReturnType<typeof createDb>) { db.exec("CREATE TABLE queue_items (qitem_id TEXT, destination_session TEXT, state TEXT, tags TEXT, tier TEXT, ts_created TEXT, blocked_on TEXT, claimed_at TEXT)"); }
 function transitionSchema(db: ReturnType<typeof createDb>) { db.exec("CREATE TABLE queue_transitions (transition_id INTEGER, qitem_id TEXT, transition_note TEXT)"); }

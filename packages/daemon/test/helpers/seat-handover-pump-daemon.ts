@@ -19,7 +19,7 @@ if (!db || !dir || !seat || !seatCommand) throw new Error("HPD_DB, HPD_DIR, HPD_
 const queued = process.env["HPD_QUEUED_DURING_LAUNCH"];
 const firstBackoffMs = Number(process.env["HPD_BACKOFF_MS"] ?? 120_000);
 
-const note = (line: string) => appendFileSync(join(dir, "hop.log"), `${line}\n`);
+const note = (line: string) => { appendFileSync(join(dir, "hop.log"), `${line}\n`); };
 const client = new HcClient();
 
 const gate: SeatGate = {

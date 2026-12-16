@@ -36,7 +36,7 @@ const queued = process.env["SPD_QUEUED_DURING_LAUNCH"];
 const newOccupant = process.env["SPD_NEW_OCCUPANT_DURING_LAUNCH"] === "1";
 const waitMs = Number(process.env["SPD_WAIT_MS"] ?? 20_000);
 
-const note = (line: string) => appendFileSync(join(dir, "hop.log"), `${line}\n`);
+const note = (line: string) => { appendFileSync(join(dir, "hop.log"), `${line}\n`); };
 const client = new HcClient();
 
 const gate: SeatGate = {

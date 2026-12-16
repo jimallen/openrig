@@ -201,7 +201,7 @@ export async function spawnDaemonEntrypoint(opts: SpawnDaemonEntrypointOptions):
       stdio: ["ignore", "pipe", "pipe"],
     });
     USER_HOMES.set(child, env["HOME"]!);
-    child.once("exit", () => fs.rmSync(env["HOME"]!, { recursive: true, force: true }));
+    child.once("exit", () => { fs.rmSync(env["HOME"]!, { recursive: true, force: true }); });
     let stderr = "";
     let stdout = "";
     child.stderr.setEncoding("utf8");

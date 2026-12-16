@@ -17,7 +17,7 @@ describe.skipIf(!HC)("OF-241: lifecycle leases, end to end on a real daemon and 
     expect(Object.keys(core.env).filter((k) => k.startsWith("HC_") && k !== "HC_SESSION")).toEqual([]);
     core.start();
   });
-  afterAll(() => core.stop());
+  afterAll(() => { core.stop(); });
 
   const run = (op: string) => runLifecycleOp(core, op);
 

@@ -180,7 +180,7 @@ describe("LinuxProcStartClock keeps its boot instant per boot", () => {
 describe("FileBootInstantStore", () => {
   let dir: string;
   const fresh = () => { dir = fs.mkdtempSync(path.join(os.tmpdir(), "of230-boot-")); return path.join(dir, "state", "boot-instant.json"); };
-  afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
+  afterEach(() => { fs.rmSync(dir, { recursive: true, force: true }); });
 
   it("keeps the instant for its boot id across store instances and reads none for another boot id", async () => {
     const file = fresh();

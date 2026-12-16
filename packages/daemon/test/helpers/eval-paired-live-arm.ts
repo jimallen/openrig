@@ -316,7 +316,7 @@ export function defaultStartPrivateHcCore(makeCore: () => Pick<PrivateCore, "env
     session,
     socketPath,
     env: core.env,
-    cleanup: () => core.stop(),
+    cleanup: () => { core.stop(); },
   };
 }
 

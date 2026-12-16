@@ -95,7 +95,7 @@ function scanQueueItemDestinationNodeWriters(sourceText: string): {
       }
       if (ts.isTemplateExpression(node)) return;
     }
-    ts.forEachChild(node, (child) => walk(child, currentMethod));
+    ts.forEachChild(node, (child) => { walk(child, currentMethod); });
   }
 
   walk(sf);

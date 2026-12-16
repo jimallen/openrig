@@ -518,7 +518,7 @@ export function tmuxCall(args: string[], env: NodeJS.ProcessEnv, timeoutMs: numb
     client.stdout?.on("data", (d: Buffer) => { stdout += d.toString(); });
     client.stderr?.on("data", (d: Buffer) => { stderr += d.toString(); });
     client.once("error", (error) => { stderr += error.message; finish(null, null); });
-    client.once("exit", (code, signal) => { setTimeout(() => finish(code, signal), 50); });
+    client.once("exit", (code, signal) => { setTimeout(() => { finish(code, signal); }, 50); });
   });
 }
 

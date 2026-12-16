@@ -38,7 +38,7 @@ describe("D5 p1 — an ambient TMUX attachment refuses BEFORE any side effect", 
     const h = detectAmbientTmuxHazard({ TMUX: "/private/tmp/tmux-501/default,12345,0" });
     expect(h).not.toBeNull();
     expect(h!.name).toBe("TMUX");
-    expect(() => assertNoAmbientTmux({ TMUX: "/tmp/x,1,0" })).toThrow(AmbientTmuxHazardError);
+    expect(() => { assertNoAmbientTmux({ TMUX: "/tmp/x,1,0" }); }).toThrow(AmbientTmuxHazardError);
     expect(detectAmbientTmuxHazard(cleanBase())).toBeNull();
     expect(detectAmbientTmuxHazard({ TMUX: "" })).toBeNull(); // exported-but-empty is absent
   });

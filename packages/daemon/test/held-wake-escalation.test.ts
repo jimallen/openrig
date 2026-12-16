@@ -106,7 +106,7 @@ async function refuseAndClimb(f: ReturnType<typeof fixture>, oracleAlone?: "unkn
     history: { listForJob: () => history, countForJob: () => history.length },
     rows: { listTransitions: (id) => repo.listTransitions(id).map((t) => ({ ...t, ts: t.tsText })),
       appendNote: (id, note) => { repo.update({ qitemId: id, actorSession: "watchdog@system", transitionNote: note }); return { ok: true }; },
-      recordNudgeResult: (id, result) => repo.recordNudgeAttempt(id, result), listOpenIds: () => [row.qitemId],
+      recordNudgeResult: (id, result) => { repo.recordNudgeAttempt(id, result); }, listOpenIds: () => [row.qitemId],
       recoveryOwnsWake: (id) => queueRecoveryOwnsWake(f.db, sqliteQueuePorts(f.db).transitions, sqliteQueuePorts(f.db).items, repo.getById(id)),
     },
   });

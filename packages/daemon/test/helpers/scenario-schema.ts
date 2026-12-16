@@ -202,7 +202,7 @@ export function validateScenario(
   if (!Array.isArray(doc["steps"])) {
     push("STEPS_MISSING", "steps: a non-empty ordered list of step objects is required", "steps");
   } else {
-    doc["steps"].forEach((step, i) => validateStep(step, i, topologyKind, push));
+    doc["steps"].forEach((step, i) => { validateStep(step, i, topologyKind, push); });
     validateEnvStepCrossRequirements(
       isPlainObject(doc["env"]) ? doc["env"] : undefined,
       doc["steps"],

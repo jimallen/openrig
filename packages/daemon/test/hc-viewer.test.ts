@@ -67,7 +67,7 @@ class FakeOpener implements HcAttachOpener {
     this.attachments.push(fake);
     for (const chunk of plan.early ?? []) fake.push(chunk);
     if (plan.openMs) await new Promise((resolve) => setTimeout(resolve, plan.openMs));
-    for (const { ms, chunk } of plan.after ?? []) setTimeout(() => fake.push(chunk), ms);
+    for (const { ms, chunk } of plan.after ?? []) setTimeout(() => { fake.push(chunk); }, ms);
     return {
       terminal: fake.terminal,
       observe: params.observe ?? false,

@@ -19,7 +19,7 @@ const parsedBackoff = backoff ? Number(backoff) : Number.NaN;
 const backoffMs = Number.isFinite(parsedBackoff) && parsedBackoff > 0 ? [parsedBackoff] : [300, 300, 300];
 let hopAttempts = 0;
 
-const note = (line: string) => appendFileSync(join(dir, "hop.log"), `${line}\n`);
+const note = (line: string) => { appendFileSync(join(dir, "hop.log"), `${line}\n`); };
 const client = new HcClient();
 
 const gate: SeatGate = {

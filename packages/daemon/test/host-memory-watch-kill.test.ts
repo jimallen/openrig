@@ -966,7 +966,7 @@ describe("isolated real-process proof (dummy Node trees only; never touches real
     });
     const pids = await new Promise<{ siblingPid: number; parentPid: number; childPid: number }>((resolve, reject) => {
       let out = "";
-      const timer = setTimeout(() => reject(new Error("dummy launcher timed out")), 5_000);
+      const timer = setTimeout(() => { reject(new Error("dummy launcher timed out")); }, 5_000);
       launcher.stdout.on("data", (chunk: Buffer) => {
         out += chunk.toString("utf8");
         const nl = out.indexOf("\n");

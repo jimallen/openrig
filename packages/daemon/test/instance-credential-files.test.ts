@@ -62,7 +62,7 @@ describe("workspaces-lxf5 R5: the instance's credential files are refused under 
     symlinkSync(join(home, "terminal-token"), join(workspace, "token-link"));
     writeFileSync(join(workspace, "notes.md"), "# notes\n");
   });
-  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+  afterEach(() => { rmSync(dir, { recursive: true, force: true }); });
 
   const io = () => createNodeFileIo();
   const safetyOver = (roots: AllowlistRoot[]) => new PathSafety(roots, io().reader, instanceCredentialPaths(home, { legacyRiggedHome: join(dir, "legacy-rigged"), dbPath: null, transcriptsRoots: [] }));

@@ -103,7 +103,7 @@ export function createShellPasteRaceHarness(tag: string) {
     writeFileSync(join(env["HOME"]!, ".bash_profile"), rc);
   }, 30_000);
 
-  afterAll(() => core.stop());
+  afterAll(() => { core.stop(); });
 
   /** A seat as production makes it, with the stub agent running in it for 0.3 s: the age at which the finding measured the core's hold. */
   async function seat(shape: Shape = "runner", shell: string = SHELLS[0]!, repaint = false): Promise<Trial> {

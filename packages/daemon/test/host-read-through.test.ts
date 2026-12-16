@@ -326,7 +326,7 @@ describe("remoteRawRequest — the transport leg's own discipline", () => {
   it("deadline is required + armed: a hanging origin yields a structured timeout, never a hang", async () => {
     const hangingFetch = ((_: RequestInfo | URL, init?: RequestInit) =>
       new Promise<Response>((_resolve, reject) => {
-        init?.signal?.addEventListener("abort", () => reject(new Error("aborted")), { once: true });
+        init?.signal?.addEventListener("abort", () => { reject(new Error("aborted")); }, { once: true });
       })) as typeof fetch;
     const res = await remoteRawRequest(HOST, "/api/ps", {
       timeoutMs: 25,

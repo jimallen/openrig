@@ -31,7 +31,7 @@ export function hostCodexWithTrustedHook(prefix: string): HostCodexFixture {
     `[[hooks.Stop]]\n\n[[hooks.Stop.hooks]]\ntype = "command"\ncommand = "/opt/stop-probe"\ntimeout = 9\n\n`
       + `[hooks.state.${JSON.stringify(`${config}:stop:0:0`)}]\ntrusted_hash = ${JSON.stringify(STOP_HASH)}\n`,
   );
-  return { root, hostHome, codexHome, config, scratchOpenrigHome: path.join(root, "scratch", ".openrig"), cleanup: () => fs.rmSync(root, { recursive: true, force: true }) };
+  return { root, hostHome, codexHome, config, scratchOpenrigHome: path.join(root, "scratch", ".openrig"), cleanup: () => { fs.rmSync(root, { recursive: true, force: true }); } };
 }
 
 /** A checkout/dev build on its own OPENRIG_HOME that shares the real HOME: the measured incident. */

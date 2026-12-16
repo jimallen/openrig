@@ -14,7 +14,7 @@ if (!db || !dir) throw new Error("MPD_DB and MPD_DIR are required");
 const backoffMs = process.env["MPD_BACKOFF_MS"] === undefined ? 300 : Number(process.env["MPD_BACKOFF_MS"]);
 
 const hang = () => new Promise<never>(() => undefined);
-const note = (line: string) => appendFileSync(join(dir, "hop.log"), `${line}\n`);
+const note = (line: string) => { appendFileSync(join(dir, "hop.log"), `${line}\n`); };
 const client = new HcClient();
 
 const gate: SeatGate = {

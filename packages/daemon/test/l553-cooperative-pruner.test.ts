@@ -23,7 +23,7 @@ it("lets another event-loop turn run before a private lock sweep finishes", asyn
     let checked = 0;
     const hook = { beforeOpen: () => { checked += 1; } };
     const prune = createCooperativeLockPruner(() => Database, () => root, hook);
-    const otherTurn: Promise<number> = new Promise((resolve) => setImmediate(() => resolve(checked)));
+    const otherTurn: Promise<number> = new Promise((resolve) => setImmediate(() => { resolve(checked); }));
     const result = prune({ held: [], graceMs: 0 });
     const beforeFinished = await otherTurn;
     const report = await result;

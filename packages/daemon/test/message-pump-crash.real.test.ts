@@ -78,7 +78,7 @@ describe.skipIf(!HC)("the pump across a daemon crash, on a private core", () => 
     core.start();
   });
   afterEach(() => { for (const child of children) if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL"); children = []; });
-  afterAll(() => core.stop());
+  afterAll(() => { core.stop(); });
 
   interface Fixture { dir: string; db: string; seat: string; nodeId: string; lead: string; read(id: string): Record<string, unknown>; seatLog(): string[]; hopLog(): string[]; accept(id: string): void }
 

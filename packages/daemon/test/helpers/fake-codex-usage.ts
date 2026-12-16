@@ -65,7 +65,7 @@ export function makeFakeCodex(): FakeCodex {
   return {
     binDir,
     codexHome,
-    setPlan: (plan) => fs.writeFileSync(path.join(codexHome, "fake-usage.json"), JSON.stringify(plan)),
+    setPlan: (plan) => { fs.writeFileSync(path.join(codexHome, "fake-usage.json"), JSON.stringify(plan)); },
     spawns: () => {
       try {
         return fs.readFileSync(path.join(codexHome, "spawns.log"), "utf8").split("\n").filter(Boolean).length;

@@ -859,7 +859,7 @@ describe("the message pump", () => {
     });
 
     it("a prefix has one owner", () => {
-      expect(() => obligations.register("wake-", () => null)).toThrow(/already/);
+      expect(() => { obligations.register("wake-", () => null); }).toThrow(/already/);
     });
   });
 

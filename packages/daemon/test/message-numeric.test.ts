@@ -26,7 +26,7 @@ it.each([Buffer.from([1]), 9007199254740991n])("does not claim or increment an i
     outbox.record({ messageClass: "content", outboxId: "numeric-test", senderSession: "lead@rig", destinationSession: "dev@rig", body: "test" }, targetNode.noLocalNode());
     db.prepare("UPDATE outbox_entries SET attempts = ? WHERE outbox_id = 'numeric-test'").run(bad);
     expect(() => outbox.claimDelivery(["numeric-test"])).toThrow("stored_numeric_unavailable");
-    expect(() => outbox.countAttempt("numeric-test")).toThrow("stored_numeric_unavailable");
+    expect(() => { outbox.countAttempt("numeric-test"); }).toThrow("stored_numeric_unavailable");
     expect(db.prepare("SELECT delivery_state FROM outbox_entries WHERE outbox_id = 'numeric-test'").get()).toEqual({ delivery_state: "pending" });
   } finally { db.close(); }
 });

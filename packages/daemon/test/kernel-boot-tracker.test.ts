@@ -438,7 +438,7 @@ describe("KernelBootTracker — recovery after a boot failure (#1042)", () => {
   describe("after a degraded boot", () => {
     async function degradedTracker(rigId: string, nodes: FakeNode[], sessions: FakeSession[]) {
       let finish!: () => void;
-      const boot: Promise<BootstrapResult> = new Promise((resolve) => { finish = () => resolve({ runId: "t", status: "completed", stages: [], errors: [], warnings: [] }); });
+      const boot: Promise<BootstrapResult> = new Promise((resolve) => { finish = () => { resolve({ runId: "t", status: "completed", stages: [], errors: [], warnings: [] }); }; });
       const tracker = new KernelBootTracker({
         eventBus: makeEventBus().bus,
         sessionRecords: makeSessionRecords({ [rigId]: sessions }),
