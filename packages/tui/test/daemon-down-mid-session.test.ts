@@ -59,7 +59,13 @@ function harness() {
   const daemon = fixture();
   let clock = T0;
   let snap: FleetSnapshot | undefined;
-  const view = createViewState({ instanceId: "tui-2d1", getSnapshot: () => snap! });
+  const view = createViewState({
+    instanceId: "tui-2d1",
+    getSnapshot: () => {
+      if (!snap) throw new Error("Expected initialized snapshot");
+      return snap;
+    },
+  });
   const selectedRig = () => view.get().drill.find((part) => part.kind === "rig")?.name ?? null;
   const live = createLiveRefresh({
     target: TARGET,
@@ -72,7 +78,11 @@ function harness() {
   const rigNames = () => live.snapshot().hosts.flatMap((host) => host.rigs.map((rig) => rig.name)).sort();
   const hostNames = () => live.snapshot().hosts.map((host) => host.name);
   const screen = () => renderScreen(view.get(), live.snapshot(), { cols: 120, rows: 40, nowMs: clock, load: live.load() });
-  const header = () => screen().lines[0]!;
+  const header = () => {
+    const line = screen().lines[0];
+    if (line === undefined) throw new Error("Expected header line");
+    return line;
+  };
   const openRig = (name: string) => view.dispatch({ type: "drill", resource: "rig", name, target: { host: "host-66bc0b44" } });
   return { daemon, view, live, refresh, rigNames, hostNames, screen, header, openRig, advance: (ms: number) => { clock += ms; } };
 }

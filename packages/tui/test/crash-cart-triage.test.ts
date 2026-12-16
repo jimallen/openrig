@@ -22,8 +22,10 @@ describe("buildTriageModel — flatten per-seat failing checks; green omitted", 
       "dev-driver@r:claude.picker:red",
       "dev-qa@r:codex.auth:yellow",
     ]);
-    expect(rows[0]!.need).toBe("run claude --resume and pick a session");
-    expect(rows[0]!.remediationSafe).toBe(false);
+    const first = rows[0];
+    if (!first) throw new Error("Expected first triage row");
+    expect(first.need).toBe("run claude --resume and pick a session");
+    expect(first.remediationSafe).toBe(false);
   });
 
   it("returns [] when every seat is green (all restored clean)", () => {

@@ -42,7 +42,8 @@ describe("activity stream header deadline", () => {
     try {
       const response = await client.openFleetEvents(null);
       expect(response).not.toBeNull();
-      reader = response!.body!.getReader();
+      if (!response?.body) throw new Error("Expected SSE response body");
+      reader = response.body.getReader();
       expect(new TextDecoder().decode((await reader.read()).value)).toContain(": connected");
       await delay(5_500);
       expect(closed).toBe(false);

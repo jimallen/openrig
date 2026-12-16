@@ -78,7 +78,11 @@ async function viewed(drill: ViewState["drill"], cols = 160, expanded: string[] 
 const host = { kind: "host", name: "fixture" } as const;
 const rig = { kind: "rig", name: RIG } as const;
 const pane = (l: string) => l.split("┃").at(-1) ?? "";
-const short = (id: string) => id.split(".")[1]!;
+const short = (id: string) => {
+  const part = id.split(".")[1];
+  if (part === undefined) throw new Error(`Expected dotted seat id: ${id}`);
+  return part;
+};
 
 describe("a held seat reads held, with the graph's ◐ (workspaces-0xml)", () => {
   it("the rig table: a held seat reads ◐ held; a failed or blocked launch, a stop on purpose and a missing session keep theirs", async () => {
@@ -99,7 +103,9 @@ describe("a held seat reads held, with the graph's ◐ (workspaces-0xml)", () =>
         startupStatus: node.startupStatus as GraphNodeData["startupStatus"], contextUsedPercentage: null, heldReason: node.heldReason,
         ...("storedStartupStatus" in node ? { storedStartupStatus: node.storedStartupStatus as GraphNodeData["storedStartupStatus"] } : {}) };
       const graph = statusGlyph({ ...data, seatStatus: served(node).seatStatus as GraphNodeData["seatStatus"] }).glyph;
-      const table = SEATS.find(([id]) => id === node.logicalId)![2];
+      const seat = SEATS.find(([id]) => id === node.logicalId);
+      if (!seat) throw new Error(`Expected seat entry for ${node.logicalId}`);
+      const table = seat[2];
       // the graph has no "?" (its honest-unknown is ○)
       expect(graph, node.logicalId).toBe(table === "?" ? "○" : table);
     }
