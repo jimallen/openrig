@@ -299,6 +299,7 @@ describe("the rule: which targets a domain file may not import", () => {
       "async_hooks", "node:async_hooks", "dns", "node:dns", "dns/promises", "node:dns/promises", "tls", "node:tls",
       "dgram", "node:dgram", "cluster", "node:cluster", "vm", "node:vm", "v8", "node:v8", "inspector", "node:inspector",
       "readline", "node:readline", "tty", "node:tty", "process", "node:process", "module", "node:module", "timers", "node:timers",
+      "perf_hooks", "node:perf_hooks", "timers/promises", "node:timers/promises",
     ]) {
       expect(classifyEdge("src/domain/a.ts", spec)?.rule, spec).toBe("domain-imports-infrastructure");
       expect(isForbiddenInfrastructureSpecifier(spec), spec).toBe(true);
@@ -307,10 +308,14 @@ describe("the rule: which targets a domain file may not import", () => {
     expect(classifyEdge("src/domain/a.ts", "node:future_builtin")?.rule).toBe("domain-imports-infrastructure");
     expect(classifyEdge("src/domain/a.ts", "fs")?.target).toBe("node:fs");
     expect(classifyEdge("src/domain/a.ts", "async_hooks")?.target).toBe("node:async_hooks");
+    expect(classifyEdge("src/domain/a.ts", "perf_hooks")?.target).toBe("node:perf_hooks");
+    expect(classifyEdge("src/domain/a.ts", "timers/promises")?.target).toBe("node:timers/promises");
     expect(INFRASTRUCTURE_MODULES.has("node:async_hooks")).toBe(true);
+    expect(INFRASTRUCTURE_MODULES.has("node:perf_hooks")).toBe(true);
+    expect(INFRASTRUCTURE_MODULES.has("node:timers/promises")).toBe(true);
     expect([...ALLOWED_DOMAIN_NODE_BUILTINS].sort()).toEqual([
-      "node:buffer", "node:crypto", "node:path", "node:path/posix", "node:perf_hooks",
-      "node:string_decoder", "node:timers/promises", "node:url", "node:util",
+      "node:buffer", "node:crypto", "node:path", "node:path/posix",
+      "node:string_decoder", "node:url", "node:util",
     ]);
     for (const spec of ["./types.js", "../lib/pane-envelope.js", "node:path", "path", "node:crypto", "crypto", "yaml", "ulid", "../adapters-like/x.js"]) {
       expect(classifyEdge("src/domain/a.ts", spec), spec).toBeNull();
@@ -333,17 +338,21 @@ describe("the rule: which targets a domain file may not import", () => {
     console.log(`[j8q5z] domain Node builtin population across ${String(scan.files.length)} files: ${summary}`);
     expect([...byModule.keys()].every((m) => ALLOWED_DOMAIN_NODE_BUILTINS.has(m))).toBe(true);
 
-    // Prove the allowlist is closed: adding node:http or bare async_hooks to a domain file fails the census.
+    // Prove the allowlist is closed: adding node:http, bare async_hooks, node:perf_hooks, or node:timers/promises fails the census.
     const root = mkdtempSync(path.join(tmpdir(), "j8q5z-closed-allowlist-"));
     try {
       const domain = path.join(root, "src/domain");
       mkdirSync(domain, { recursive: true });
       writeFileSync(path.join(domain, "probe-http.ts"), 'import http from "node:http";\nexport const x = http;\n');
       writeFileSync(path.join(domain, "probe-async.ts"), 'import { AsyncLocalStorage } from "async_hooks";\nexport const y = AsyncLocalStorage;\n');
+      writeFileSync(path.join(domain, "probe-perf.ts"), 'import { performance } from "node:perf_hooks";\nexport const z = performance;\n');
+      writeFileSync(path.join(domain, "probe-timers.ts"), 'import { setImmediate } from "node:timers/promises";\nexport const w = setImmediate;\n');
       const probed = scanDomain(root);
       expect(probed.violations.map(violationKey)).toEqual([
         "src/domain/probe-async.ts node:async_hooks value",
         "src/domain/probe-http.ts node:http value",
+        "src/domain/probe-perf.ts node:perf_hooks value",
+        "src/domain/probe-timers.ts node:timers/promises value",
       ]);
     } finally {
       rmSync(root, { recursive: true, force: true });
