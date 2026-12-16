@@ -90,6 +90,7 @@ import { updateResumeToken } from "./helpers/update-resume-token.js";
 import { processStart } from "./helpers/process-start-stamp.js";
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 import { nodeLoopYield } from "../src/adapters/node-loop-yield.js";
+import { must } from "./helpers/must.js";
 // OF-69: launch refuses a seat folder that does not exist, so the fixture seats get a real one.
 const WORK_DIR = existingRigRoot("work");
 
@@ -286,13 +287,13 @@ describe("RestoreOrchestrator", () => {
       { sourceLogical: "orchestrator", targetLogical: "worker-b", kind: "delegates_to" },
     ];
     for (const e of edges) {
-      rigRepo.addEdge(rig.id, mintNodeId(nodeMap[e.sourceLogical]!), mintNodeId(nodeMap[e.targetLogical]!), e.kind);
+      rigRepo.addEdge(rig.id, mintNodeId(must(nodeMap[e.sourceLogical])), mintNodeId(must(nodeMap[e.targetLogical])), e.kind);
     }
 
     // Add session with resume metadata if requested
     if (opts?.resumeType) {
       for (const n of nodes) {
-        const sess = sessionRegistry.registerSession(mintNodeId(nodeMap[n.logicalId]!), mintSessionName(`r99-${n.logicalId}`));
+        const sess = sessionRegistry.registerSession(mintNodeId(must(nodeMap[n.logicalId])), mintSessionName(`r99-${n.logicalId}`));
         db.prepare("UPDATE sessions SET resume_type = ?, resume_token = ?, restore_policy = ? WHERE id = ?")
           .run(opts.resumeType, opts.resumeToken && opts.tokenPerSeat ? seatToken(opts.resumeToken, n.logicalId) : opts.resumeToken ?? null,
             opts.restorePolicy ?? "resume_if_possible", sess.id);
@@ -304,11 +305,11 @@ describe("RestoreOrchestrator", () => {
     }
 
     if (opts?.withBinding) {
-      seedSeatBinding(sessionRegistry, mintNodeId(nodeMap[opts.withBinding]!), { tmuxSession: `r99-${opts.withBinding}` });
+      seedSeatBinding(sessionRegistry, mintNodeId(must(nodeMap[opts.withBinding])), { tmuxSession: `r99-${opts.withBinding}` });
     }
 
     if (opts?.withCheckpoint) {
-      checkpointStore.createCheckpoint(mintNodeId(nodeMap[opts.withCheckpoint]!), {
+      checkpointStore.createCheckpoint(mintNodeId(must(nodeMap[opts.withCheckpoint])), {
         summary: "Was working on feature X",
         keyArtifacts: ["src/feature.ts"],
       });
@@ -377,8 +378,8 @@ describe("RestoreOrchestrator", () => {
       resumeType: "claude_id",
       resumeToken: "saved-thread",
     });
-    const node = snap.data.nodes[0]!;
-    const firstSession = snap.data.sessions[0]!;
+    const node = must(snap.data.nodes[0]);
+    const firstSession = must(snap.data.sessions[0]);
     const ambiguous = updateSnapshotData(snap, (data) => {
       data.sessions.push({
         ...firstSession,
@@ -414,7 +415,7 @@ describe("RestoreOrchestrator", () => {
         resumeType: opts.resumeToken === null ? undefined : "claude_id",
         resumeToken: opts.resumeToken === null ? undefined : (opts.resumeToken ?? "earlier-thread"),
       });
-      const node = snap.data.nodes[0]!;
+      const node = must(snap.data.nodes[0]);
       return updateSnapshotData(snap, (data) => {
         data.sessions = data.sessions.map((session) => ({
           ...session, status: "exited", ...(opts.restorePolicy ? { restorePolicy: opts.restorePolicy } : {}),
@@ -431,7 +432,7 @@ describe("RestoreOrchestrator", () => {
       expect(result.result.nodes).toEqual([
         expect.objectContaining({ logicalId: "worker", status: "awaiting-decision", error: expect.stringContaining("rig seat launch 'worker@r99' --fresh --reason") as string }),
       ]);
-      expect(result.result.nodes[0]!.error).toContain("no running occupant when this snapshot was taken");
+      expect(must(result.result.nodes[0]).error).toContain("no running occupant when this snapshot was taken");
       expect(mockOf(tmux, "createSession")).not.toHaveBeenCalled();
       expect(mockOf(tmux, "sendText")).not.toHaveBeenCalled();
     });
@@ -443,23 +444,23 @@ describe("RestoreOrchestrator", () => {
       ["non-resume policy", { restorePolicy: "relaunch_fresh" }, undefined, "fresh"],
     ] as const)("restoring continuity with %s preserves the absent-seat decision", async (_label, history, freshLogicalIds, status) => {
       const original = absentSeat(history);
-      const node = original.data.nodes[0]!;
+      const node = must(original.data.nodes[0]);
       db.prepare("INSERT INTO pods (id, rig_id, label) VALUES (?, ?, ?)").run("restoring-pod", original.rigId, "Dev");
       db.prepare("UPDATE nodes SET pod_id = ? WHERE id = ?").run("restoring-pod", node.id);
-      const snap = updateSnapshotData(original, (data) => { data.nodes[0]!.podId = "restoring-pod"; });
+      const snap = updateSnapshotData(original, (data) => { must(data.nodes[0]).podId = "restoring-pod"; });
       db.prepare("INSERT INTO continuity_state (pod_id, node_id, status) VALUES (?, ?, ?)").run("restoring-pod", node.id, "restoring");
       db.prepare("UPDATE sessions SET status = ? WHERE node_id = ?").run("exited", node.id);
       const sessionsBefore = db.prepare("SELECT * FROM sessions ORDER BY id").all();
       const continuityBefore = db.prepare("SELECT * FROM continuity_state").all();
       const tmux = mockTmux();
       if (status === "awaiting-decision") {
-        const forecast = buildRestorePlanPreview(rigRepo.getRig(snap.rigId)!, snap, snap.data.sessions);
-        expect(forecast.nodes[0]!.intendedAction).toBe("awaiting-decision");
+        const forecast = buildRestorePlanPreview(must(rigRepo.getRig(snap.rigId)), snap, snap.data.sessions);
+        expect(must(forecast.nodes[0]).intendedAction).toBe("awaiting-decision");
       }
       const result = await createOrchestrator({ tmux }).restore(snap.id, { freshLogicalIds: freshLogicalIds ? freshLogicalIds.map((id) => mintLogicalId(id)) : undefined });
       expect(result.ok).toBe(true);
       if (!result.ok) return;
-      expect(result.result.nodes[0]!.status).toBe(status);
+      expect(must(result.result.nodes[0]).status).toBe(status);
       expect(mockOf(tmux, "createSession")).not.toHaveBeenCalled();
       expect(mockOf(tmux, "sendText")).not.toHaveBeenCalled();
       expect(db.prepare("SELECT * FROM sessions ORDER BY id").all()).toEqual(sessionsBefore);
@@ -473,13 +474,13 @@ describe("RestoreOrchestrator", () => {
       ["a seat with no token and no --fresh (nothing was chosen)", { resumeToken: null }, undefined, 0],
     ] as const)("OF-30: marks the launched session as a deliberate fresh start only for %s", async (_label, history, fresh, marked) => {
       const snap = absentSeat(history);
-      const node = snap.data.nodes[0]!;
+      const node = must(snap.data.nodes[0]);
       const before = new Set((db.prepare("SELECT id FROM sessions WHERE node_id = ?").all(node.id) as { id: string }[]).map((r) => r.id));
       const result = await createOrchestrator({ tmux: mockTmux() }).restore(snap.id, { freshLogicalIds: fresh ? fresh.map((id) => mintLogicalId(id)) : undefined });
       expect(result.ok).toBe(true);
       const created = (db.prepare("SELECT id, fresh_start FROM sessions WHERE node_id = ?").all(node.id) as { id: string; fresh_start: number }[]).filter((r) => !before.has(r.id));
       expect(created).toHaveLength(1);
-      expect(created[0]!.fresh_start).toBe(marked);
+      expect(must(created[0]).fresh_start).toBe(marked);
     });
 
     it("OF-196: every seat named in --fresh and started fresh-primed rolls up fully_restored; a seat nobody named stays partial", async () => {
@@ -492,8 +493,8 @@ describe("RestoreOrchestrator", () => {
       const unnamed = await createOrchestrator({ tmux: mockTmux() }).restore(absentSeat({ restorePolicy: "relaunch_fresh" }).id, { freshLogicalIds: [mintLogicalId("someone-else")] });
       expect(unnamed.ok).toBe(true);
       if (!unnamed.ok) return;
-      expect(unnamed.result.nodes[0]!.status).toBe("fresh-primed");
-      expect(unnamed.result.nodes[0]!.requestedFresh).toBeUndefined();
+      expect(must(unnamed.result.nodes[0]).status).toBe("fresh-primed");
+      expect(must(unnamed.result.nodes[0]).requestedFresh).toBeUndefined();
       expect(unnamed.result.rigResult).toBe("partially_restored");
     });
 
@@ -502,7 +503,7 @@ describe("RestoreOrchestrator", () => {
       const result = await createOrchestrator({ tmux }).restore(absentSeat().id, { freshLogicalIds: [mintLogicalId("worker")] });
       expect(result.ok).toBe(true);
       if (!result.ok) return;
-      expect(result.result.nodes[0]!.status).not.toBe("awaiting-decision");
+      expect(must(result.result.nodes[0]).status).not.toBe("awaiting-decision");
       expect(mockOf(tmux, "createSession")).toHaveBeenCalled();
     });
 
@@ -514,7 +515,7 @@ describe("RestoreOrchestrator", () => {
       const result = await createOrchestrator({ tmux }).restore(absentSeat(opts).id);
       expect(result.ok).toBe(true);
       if (!result.ok) return;
-      expect(result.result.nodes[0]!.status).not.toBe("awaiting-decision");
+      expect(must(result.result.nodes[0]).status).not.toBe("awaiting-decision");
       expect(mockOf(tmux, "createSession")).toHaveBeenCalled();
     });
   });
@@ -529,11 +530,11 @@ describe("RestoreOrchestrator", () => {
       nodes: [{ logicalId: "worker", role: "worker", runtime: "claude-code" }],
       edges: [], resumeType, resumeToken: "saved-thread",
     });
-    const node = original.data.nodes[0]!;
+    const node = must(original.data.nodes[0]);
     const snap = updateSnapshotData(original, (data) => {
       data.nodeStartupContext = { [node.id]: { runtime: startupRuntime, projectionEntries: [], resolvedStartupFiles: [], startupActions: [] } };
     });
-    forceSessionStatus(sessionRegistry, snap.data.sessions[0]!.id, "exited");
+    forceSessionStatus(sessionRegistry, must(snap.data.sessions[0]).id, "exited");
     db.prepare("UPDATE nodes SET runtime = ? WHERE id = ?").run(liveRuntime, node.id);
     const sessionsBefore = db.prepare("SELECT * FROM sessions ORDER BY id").all();
     const tmux = mockTmux();
@@ -541,11 +542,11 @@ describe("RestoreOrchestrator", () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(mockOf(tmux, "createSession")).not.toHaveBeenCalled();
-    expect(result.result.nodes[0]!.status).toBe("awaiting-decision");
-    const forecast = buildRestorePlanPreview(rigRepo.getRig(snap.rigId)!, snap, snap.data.sessions, fresh ? [mintLogicalId("worker")] : undefined);
-    expect(forecast.nodes[0]!.intendedAction).toBe("awaiting-decision");
-    expect(forecast.nodes[0]!.reason).toBe(result.result.nodes[0]!.error);
-    expect(result.result.nodes[0]!.error).toBe("No session was started for this seat. Restore a snapshot whose saved startup runtime matches the seat's current runtime.");
+    expect(must(result.result.nodes[0]).status).toBe("awaiting-decision");
+    const forecast = buildRestorePlanPreview(must(rigRepo.getRig(snap.rigId)), snap, snap.data.sessions, fresh ? [mintLogicalId("worker")] : undefined);
+    expect(must(forecast.nodes[0]).intendedAction).toBe("awaiting-decision");
+    expect(must(forecast.nodes[0]).reason).toBe(must(result.result.nodes[0]).error);
+    expect(must(result.result.nodes[0]).error).toBe("No session was started for this seat. Restore a snapshot whose saved startup runtime matches the seat's current runtime.");
     expect(mockOf(tmux, "sendText")).not.toHaveBeenCalled();
     expect(db.prepare("SELECT * FROM sessions ORDER BY id").all()).toEqual(sessionsBefore);
   });
@@ -594,7 +595,7 @@ describe("RestoreOrchestrator", () => {
 
   it.each([[false, false], [true, false], [false, true], [true, true]])("preview agrees after removing/regrowing a seat, fresh=%s legacy=%s", async (fresh, legacy) => {
     const original = seedRigAndSnapshot({ nodes: [{ logicalId: "worker", role: "worker", runtime: "claude-code" }], edges: [], resumeType: "claude_id", resumeToken: "saved-thread" });
-    const saved = original.data.nodes[0]!;
+    const saved = must(original.data.nodes[0]);
     const snap = updateSnapshotData(original, data => {
       data.nodeStartupContext = { [saved.id]: { runtime: "claude-code", projectionEntries: [], resolvedStartupFiles: [], startupActions: [] } };
       if (legacy) { delete data.activeOccupantsByNode; delete data.activeSessionIdByNode; }
@@ -602,14 +603,14 @@ describe("RestoreOrchestrator", () => {
     rigRepo.deleteNode(saved.id);
     const current = rigRepo.addNode(snap.rigId, mintLogicalId("worker"), { role: "worker", runtime: "codex" });
     expect(current.id).not.toBe(saved.id);
-    const forecast = buildRestorePlanPreview(rigRepo.getRig(snap.rigId)!, snap, snap.data.sessions, fresh ? [mintLogicalId("worker")] : undefined);
+    const forecast = buildRestorePlanPreview(must(rigRepo.getRig(snap.rigId)), snap, snap.data.sessions, fresh ? [mintLogicalId("worker")] : undefined);
     const tmux = mockTmux();
     const result = await createOrchestrator({ tmux }).restore(snap.id, { freshLogicalIds: fresh ? [mintLogicalId("worker")] : undefined });
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.result.nodes[0]!.status).toBe("awaiting-decision");
-    expect(forecast.nodes[0]!.intendedAction).toBe("awaiting-decision");
-    expect(forecast.nodes[0]!.reason).toBe(result.result.nodes[0]!.error);
+    expect(must(result.result.nodes[0]).status).toBe("awaiting-decision");
+    expect(must(forecast.nodes[0]).intendedAction).toBe("awaiting-decision");
+    expect(must(forecast.nodes[0]).reason).toBe(must(result.result.nodes[0]).error);
     expect(mockOf(tmux, "createSession")).not.toHaveBeenCalled();
   });
 
@@ -771,7 +772,7 @@ describe("RestoreOrchestrator", () => {
       const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: testCase.runtime, cwd: WORK_DIR });
       const sessionName = `r${String(index + 1).padStart(2, "0")}-resume`;
       sessionRegistry.registerSession(node.id, mintSessionName(sessionName));
-      const generation = sessionRegistry.currentOccupantTenure(node.id)!.generationUuid;
+      const generation = must(sessionRegistry.currentOccupantTenure(node.id)).generationUuid;
       let releaseResume!: () => void;
       const resumeGate: Promise<void> = new Promise((resolve) => { releaseResume = resolve; });
       const resume = vi.fn(async () => {
@@ -1089,8 +1090,9 @@ describe("RestoreOrchestrator", () => {
       await vi.advanceTimersByTimeAsync(1);
       expect(result, "restore() is still hung 2000 ms after a never-answering has-session").toBeDefined();
       await pending;
-      expect(result!.ok).toBe(false);
-      if (!result!.ok) expect(result!.code).toBe("rig_not_stopped");
+      const settled = must(result);
+      expect(settled.ok).toBe(false);
+      if (!settled.ok) expect(settled.code).toBe("rig_not_stopped");
     } finally {
       vi.useRealTimers();
     }
@@ -1210,7 +1212,7 @@ describe("RestoreOrchestrator", () => {
       expect(result, "restore() still waiting after one deadline: it kept probing further seats").toBeDefined();
       await pending;
       expect(calls).toHaveLength(1);
-      expect(result!.ok).toBe(false);
+      expect(must(result).ok).toBe(false);
     } finally {
       vi.useRealTimers();
     }
@@ -1278,12 +1280,12 @@ describe("RestoreOrchestrator", () => {
 
     if (result.ok) {
       // Verify the pre_restore snapshot captured original running state
-      const preSnap = snapshotRepo.getSnapshot(result.result.preRestoreSnapshotId!);
+      const preSnap = snapshotRepo.getSnapshot(must(result.result.preRestoreSnapshotId));
       expect(preSnap).toBeDefined();
-      const preSnapSessions = preSnap!.data.sessions ?? [];
+      const preSnapSessions = must(preSnap).data.sessions ?? [];
       const workerSession = preSnapSessions.find((s: { sessionName: string }) => s.sessionName === "worker@snap-order-rig");
       expect(workerSession).toBeDefined();
-      expect(workerSession!.status).toBe("running"); // NOT detached
+      expect(must(workerSession).status).toBe("running"); // NOT detached
     }
   });
 
@@ -1405,7 +1407,7 @@ describe("RestoreOrchestrator", () => {
       // The failed node should be reported as failed, not absent
       const qaResult = result.result.nodes.find((n) => n.logicalId === "dev.qa");
       expect(qaResult).toBeDefined();
-      expect(qaResult!.status).toBe("failed");
+      expect(must(qaResult).status).toBe("failed");
     }
   });
 
@@ -1482,9 +1484,9 @@ describe("RestoreOrchestrator", () => {
     if (result.ok) {
       // New binding should exist with launched session name
       const rig = rigRepo.getRig(snap.data.rig.id);
-      const worker = rig!.nodes.find((n) => n.logicalId === "worker");
-      expect(worker!.binding).not.toBeNull();
-      expect(worker!.binding!.tmuxSession).toBe("r99-worker");
+      const worker = must(rig).nodes.find((n) => n.logicalId === "worker");
+      expect(must(worker).binding).not.toBeNull();
+      expect(must(must(worker).binding).tmuxSession).toBe("r99-worker");
 
       // Old sessions should be superseded
       const superseded = db.prepare("SELECT status FROM sessions WHERE status = 'superseded'").all();
@@ -1500,12 +1502,12 @@ describe("RestoreOrchestrator", () => {
     });
 
     // Add externalSessionName to the binding before snapshot
-    const nodeId = snap.data.nodes[0]!.id;
+    const nodeId = must(snap.data.nodes[0]).id;
     seedSeatBinding(sessionRegistry, nodeId, { externalSessionName: mintSessionName("surface-42") });
 
     // Capture the exact prior binding state
     const priorBinding = sessionRegistry.getBindingForNode(nodeId);
-    expect(priorBinding!.externalSessionName).toBe("surface-42");
+    expect(must(priorBinding).externalSessionName).toBe("surface-42");
 
     // Add a session with known status
     const sess = sessionRegistry.registerSession(nodeId, mintSessionName("r99-worker"));
@@ -1521,18 +1523,18 @@ describe("RestoreOrchestrator", () => {
     expect(result.ok).toBe(true);
     if (result.ok) {
       const failedNode = result.result.nodes.find((n) => n.logicalId === "worker");
-      expect(failedNode!.status).toBe("failed");
+      expect(must(failedNode).status).toBe("failed");
 
       // Full prior binding restored including externalSessionName
       const restoredBinding = sessionRegistry.getBindingForNode(nodeId);
       expect(restoredBinding).not.toBeNull();
-      expect(restoredBinding!.externalSessionName).toBe("surface-42");
-      expect(restoredBinding!.tmuxSession).toBe(priorBinding!.tmuxSession);
+      expect(must(restoredBinding).externalSessionName).toBe("surface-42");
+      expect(must(restoredBinding).tmuxSession).toBe(must(priorBinding).tmuxSession);
 
       // Session status restored to exact prior value
       const sessions = sessionRegistry.getSessionsForRig(snap.data.rig.id);
       const originalSess = sessions.find((s) => s.id === sess.id);
-      expect(originalSess!.status).toBe("detached");
+      expect(must(originalSess).status).toBe("detached");
     }
   });
 
@@ -1544,7 +1546,7 @@ describe("RestoreOrchestrator", () => {
       withBinding: "worker",
     });
 
-    const nodeId = snap.data.nodes[0]!.id;
+    const nodeId = must(snap.data.nodes[0]).id;
     seedSeatBinding(sessionRegistry, nodeId, { externalSessionName: mintSessionName("surface-99") });
     const sess = sessionRegistry.registerSession(nodeId, mintSessionName("r99-worker"));
     forceSessionStatus(sessionRegistry, sess.id, "idle");
@@ -1575,17 +1577,17 @@ describe("RestoreOrchestrator", () => {
     // If it returns restore_error, that's also acceptable.
     if (result.ok) {
       const failedNode = result.result.nodes.find((n) => n.logicalId === "worker");
-      expect(failedNode!.status).toBe("failed");
+      expect(must(failedNode).status).toBe("failed");
 
       // Prior binding restored
       const restoredBinding = sessionRegistry.getBindingForNode(nodeId);
       expect(restoredBinding).not.toBeNull();
-      expect(restoredBinding!.externalSessionName).toBe("surface-99");
+      expect(must(restoredBinding).externalSessionName).toBe("surface-99");
 
       // Session restored to exact prior status
       const sessions = db.prepare("SELECT id, status FROM sessions WHERE id = ?").get(sess.id) as { status: string } | undefined;
       expect(sessions).toBeDefined();
-      expect(sessions!.status).toBe("idle");
+      expect(must(sessions).status).toBe("idle");
 
       // killSession should have been called (NodeLauncher cleanup)
       expect(mockOf(tmux, "killSession")).toHaveBeenCalled();
@@ -1608,7 +1610,7 @@ describe("RestoreOrchestrator", () => {
 
     expect(result.ok).toBe(true);
     if (result.ok) {
-      const nodeId = snap.data.nodes[0]!.id;
+      const nodeId = must(snap.data.nodes[0]).id;
       const binding = sessionRegistry.getBindingForNode(nodeId);
       expect(binding).toBeNull(); // No invented binding
     }
@@ -1628,16 +1630,16 @@ describe("RestoreOrchestrator", () => {
 
     if (result.ok) {
       // Pre-restore snapshot should contain original binding + session state
-      const preSnap = snapshotRepo.getSnapshot(result.result.preRestoreSnapshotId!);
+      const preSnap = snapshotRepo.getSnapshot(must(result.result.preRestoreSnapshotId));
       expect(preSnap).not.toBeNull();
-      expect(preSnap!.kind).toBe("pre_restore");
+      expect(must(preSnap).kind).toBe("pre_restore");
 
-      const orchNode = preSnap!.data.nodes.find((n) => n.logicalId === "orchestrator");
-      expect(orchNode!.binding).not.toBeNull();
-      expect(orchNode!.binding!.tmuxSession).toBe("r99-orchestrator");
+      const orchNode = must(preSnap).data.nodes.find((n) => n.logicalId === "orchestrator");
+      expect(must(orchNode).binding).not.toBeNull();
+      expect(must(must(orchNode).binding).tmuxSession).toBe("r99-orchestrator");
 
       // Pre-restore sessions should show original status (not superseded)
-      const preSessions = preSnap!.data.sessions;
+      const preSessions = must(preSnap).data.sessions;
       for (const s of preSessions) {
         expect(s.status).not.toBe("superseded");
       }
@@ -1686,10 +1688,10 @@ describe("RestoreOrchestrator", () => {
 
     expect(result.ok).toBe(true);
     if (result.ok) {
-      expect(result.result.nodes[0]!.status).toBe("resumed");
-      expect(sessionRegistry.getBindingForNode(result.result.nodes[0]!.nodeId)?.tmuxPane).toBe("%1");
+      expect(must(result.result.nodes[0]).status).toBe("resumed");
+      expect(sessionRegistry.getBindingForNode(must(result.result.nodes[0]).nodeId)?.tmuxPane).toBe("%1");
       const verdict = db.prepare("SELECT verdict, registered_pane FROM seat_identity_verdicts WHERE node_id = ?")
-        .get(result.result.nodes[0]!.nodeId) as { verdict: string; registered_pane: string };
+        .get(must(result.result.nodes[0]).nodeId) as { verdict: string; registered_pane: string };
       expect(verdict).toEqual({ verdict: "verified", registered_pane: "%1" });
     }
   });
@@ -1713,8 +1715,8 @@ describe("RestoreOrchestrator", () => {
     }
     expect(nodes?.[0]?.status).toBe("resumed");
     expect(db.prepare("SELECT resume_token, resume_provenance FROM sessions ORDER BY id DESC LIMIT 1").get()).toEqual({ resume_token: "saved-claude", resume_provenance: mode === "existing-hook" ? "hook" : "scrape" });
-    const nodeId = nodes![0]!.nodeId;
-    const name = sessionRegistry.getBindingForNode(nodeId)!.tmuxSession!;
+    const nodeId = must(must(nodes)[0]).nodeId;
+    const name = must(must(sessionRegistry.getBindingForNode(nodeId)).tmuxSession);
     const verdict = () => db.prepare("SELECT verdict, registered_pane, observed_pid FROM seat_identity_verdicts WHERE node_id = ?").get(nodeId);
     expect(verdict()).toEqual({ verdict: "verified", registered_pane: "%1", observed_pid: 1236 });
     tmux.listSessions = vi.fn(() => Promise.resolve([stubOf<Awaited<ReturnType<TmuxAdapter["listSessions"]>>[number]>({ name })]));
@@ -1739,11 +1741,11 @@ describe("RestoreOrchestrator", () => {
       if (failure === "process-error") return Promise.reject(new Error("fixture unavailable"));
       const rows = managedClaudeRows(failure === "wrong-token" ? "wrong" : "saved-claude");
       if (failure === "bare") rows.pop();
-      if (failure === "background") rows[2]!.pgid = 9000;
-      if (failure === "unrelated") rows[2]!.ppid = 9000;
+      if (failure === "background") must(rows[2]).pgid = 9000;
+      if (failure === "unrelated") must(rows[2]).ppid = 9000;
       // The launch's own record of its process (#1077) takes the first two samples; the A3 proof follows.
-      if (failure === "unstable" && calls > 3) rows[2]!.startedAt = "Sat Jan  1 12:01:00 2000";
-      if (failure === "missing-metadata") rows[2]!.startedAt = "";
+      if (failure === "unstable" && calls > 3) must(rows[2]).startedAt = "Sat Jan  1 12:01:00 2000";
+      if (failure === "missing-metadata") must(rows[2]).startedAt = "";
       if (failure === "pane-changed" && calls > 2) tmux.listPanes = vi.fn(() => Promise.resolve([{ id: "%other", index: 0, cwd: "/", width: 80, height: 24, active: true }]));
       return Promise.resolve(rows);
     };
@@ -1753,7 +1755,7 @@ describe("RestoreOrchestrator", () => {
     if (!result.ok) return;
     expect(result.result.nodes[0]?.status).toBe("attention_required");
     // An unreadable process table is unknown, never a mismatch (workspaces-o9o.67); attention is still retained.
-    expect(db.prepare("SELECT verdict FROM seat_identity_verdicts WHERE node_id = ?").get(result.result.nodes[0]!.nodeId))
+    expect(db.prepare("SELECT verdict FROM seat_identity_verdicts WHERE node_id = ?").get(must(result.result.nodes[0]).nodeId))
       .toEqual({ verdict: failure === "process-error" ? "process_table_unavailable" : "mismatch" });
     expect(mockOf(tmux, "sendKeys")).not.toHaveBeenCalled();
   });
@@ -1779,14 +1781,14 @@ describe("RestoreOrchestrator", () => {
     const nodes = "result" in result ? result.result?.nodes : ("launched" in result ? result.launched : undefined);
     if (mode === "conflicting-hook") {
       expect(nodes?.[0]?.status).toBe("attention_required");
-      expect(db.prepare("SELECT verdict, reason FROM seat_identity_verdicts WHERE node_id = ?").get(nodes![0]!.nodeId)).toEqual({ verdict: "mismatch", reason: "process_identity_mismatch" });
+      expect(db.prepare("SELECT verdict, reason FROM seat_identity_verdicts WHERE node_id = ?").get(must(must(nodes)[0]).nodeId)).toEqual({ verdict: "mismatch", reason: "process_identity_mismatch" });
       expect(db.prepare("SELECT resume_token, resume_provenance FROM sessions ORDER BY id DESC LIMIT 1").get()).toEqual({ resume_token: "other-thread", resume_provenance: "hook" });
       return;
     }
     expect(nodes?.[0]?.status).toBe("resumed");
     if (mode === "existing-hook") expect(db.prepare("SELECT resume_provenance FROM sessions ORDER BY id DESC LIMIT 1").get()).toEqual({ resume_provenance: "hook" });
-    const nodeId = nodes![0]!.nodeId;
-    const name = sessionRegistry.getBindingForNode(nodeId)!.tmuxSession!;
+    const nodeId = must(must(nodes)[0]).nodeId;
+    const name = must(must(sessionRegistry.getBindingForNode(nodeId)).tmuxSession);
     tmux.listSessions = vi.fn(() => Promise.resolve([stubOf<Awaited<ReturnType<TmuxAdapter["listSessions"]>>[number]>({ name })]));
     await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), host: fixedHostEnvironment(), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux, listProcesses }).reconcileAll();
     expect(db.prepare("SELECT verdict, observed_pid FROM seat_identity_verdicts WHERE node_id = ?").get(nodeId)).toEqual({ verdict: "verified", observed_pid: 3004 });
@@ -1813,9 +1815,9 @@ describe("RestoreOrchestrator", () => {
 
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.result.nodes[0]!.status).toBe("resumed");
+    expect(must(result.result.nodes[0]).status).toBe("resumed");
     expect(db.prepare("SELECT verdict, observed_pid, observed_command, matched_layer FROM seat_identity_verdicts WHERE node_id = ?")
-      .get(result.result.nodes[0]!.nodeId)).toEqual({
+      .get(must(result.result.nodes[0]).nodeId)).toEqual({
         verdict: "verified",
         observed_pid: 54776,
         observed_command: codexCommand,
@@ -1869,7 +1871,7 @@ describe("RestoreOrchestrator", () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     const latest = db.prepare("SELECT resume_token, resume_type FROM sessions WHERE node_id = ? AND status = 'running' ORDER BY id DESC LIMIT 1")
-      .get(result.result.nodes[0]!.nodeId) as { resume_token: string | null; resume_type: string | null };
+      .get(must(result.result.nodes[0]).nodeId) as { resume_token: string | null; resume_type: string | null };
     expect(latest.resume_token).toBe(stored ? resumeToken : null);
     // The filled token is recorded under the codex type, never the claude one (a wrong type is typed into the pane as the wrong resume line).
     if (stored) expect(latest.resume_type).toBe("codex_id");
@@ -1900,10 +1902,10 @@ describe("RestoreOrchestrator", () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(refuse).toHaveBeenCalled();
-    expect(result.result.nodes[0]!.status).toBe("attention_required");
-    expect(result.result.nodes[0]!.error).toContain("could not be retained");
+    expect(must(result.result.nodes[0]).status).toBe("attention_required");
+    expect(must(result.result.nodes[0]).error).toContain("could not be retained");
     const latest = db.prepare("SELECT resume_token FROM sessions WHERE node_id = ? AND status = 'running' ORDER BY id DESC LIMIT 1")
-      .get(result.result.nodes[0]!.nodeId) as { resume_token: string | null };
+      .get(must(result.result.nodes[0]).nodeId) as { resume_token: string | null };
     expect(latest.resume_token).toBeNull();
   });
 
@@ -1929,9 +1931,9 @@ describe("RestoreOrchestrator", () => {
 
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.result.nodes[0]!.status).toBe("resumed");
+    expect(must(result.result.nodes[0]).status).toBe("resumed");
     expect(db.prepare("SELECT verdict, observed_pid, observed_command, matched_layer FROM seat_identity_verdicts WHERE node_id = ?")
-      .get(result.result.nodes[0]!.nodeId)).toEqual({
+      .get(must(result.result.nodes[0]).nodeId)).toEqual({
         verdict: "verified",
         observed_pid: 54776,
         observed_command: codexCommand,
@@ -1960,9 +1962,9 @@ describe("RestoreOrchestrator", () => {
 
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.result.nodes[0]!.status).toBe("attention_required");
+    expect(must(result.result.nodes[0]).status).toBe("attention_required");
     expect(db.prepare("SELECT verdict, reason, observed_pid, observed_command FROM seat_identity_verdicts WHERE node_id = ?")
-      .get(result.result.nodes[0]!.nodeId)).toEqual({
+      .get(must(result.result.nodes[0]).nodeId)).toEqual({
         verdict: "mismatch",
         reason: "process_identity_ambiguous",
         observed_pid: 1234,
@@ -1990,9 +1992,9 @@ describe("RestoreOrchestrator", () => {
 
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.result.nodes[0]!.status).toBe("attention_required");
+    expect(must(result.result.nodes[0]).status).toBe("attention_required");
     expect(db.prepare("SELECT verdict, reason, observed_pid, observed_command FROM seat_identity_verdicts WHERE node_id = ?")
-      .get(result.result.nodes[0]!.nodeId)).toEqual({
+      .get(must(result.result.nodes[0]).nodeId)).toEqual({
         verdict: "mismatch",
         reason: "process_identity_ambiguous",
         observed_pid: 1234,
@@ -2013,11 +2015,11 @@ describe("RestoreOrchestrator", () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.result.rigResult).toBe("partially_restored");
-    expect(result.result.nodes[0]!.status).toBe("attention_required");
-    expect(result.result.nodes[0]!.error).toContain("no attachable pane");
-    expect(result.result.nodes[0]!.error).toContain("no replacement was started");
+    expect(must(result.result.nodes[0]).status).toBe("attention_required");
+    expect(must(result.result.nodes[0]).error).toContain("no attachable pane");
+    expect(must(result.result.nodes[0]).error).toContain("no replacement was started");
     expect(db.prepare("SELECT verdict, reason FROM seat_identity_verdicts WHERE node_id = ?")
-      .get(result.result.nodes[0]!.nodeId)).toEqual({ verdict: "pane_missing", reason: "session_missing" });
+      .get(must(result.result.nodes[0]).nodeId)).toEqual({ verdict: "pane_missing", reason: "session_missing" });
   });
 
   it.each([null, "node"])(
@@ -2035,10 +2037,10 @@ describe("RestoreOrchestrator", () => {
       expect(result.ok).toBe(true);
       if (!result.ok) return;
       expect(result.result.rigResult).toBe("partially_restored");
-      expect(result.result.nodes[0]!.status).toBe("attention_required");
-      expect(result.result.nodes[0]!.error).toContain("does not positively identify runtime 'claude-code'");
+      expect(must(result.result.nodes[0]).status).toBe("attention_required");
+      expect(must(result.result.nodes[0]).error).toContain("does not positively identify runtime 'claude-code'");
       expect(db.prepare("SELECT verdict, reason FROM seat_identity_verdicts WHERE node_id = ?")
-        .get(result.result.nodes[0]!.nodeId)).toEqual({ verdict: "mismatch", reason: "process_identity_ambiguous" });
+        .get(must(result.result.nodes[0]).nodeId)).toEqual({ verdict: "mismatch", reason: "process_identity_ambiguous" });
     },
   );
 
@@ -2055,10 +2057,10 @@ describe("RestoreOrchestrator", () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.result.rigResult).toBe("partially_restored");
-    expect(result.result.nodes[0]!.status).toBe("attention_required");
-    expect(result.result.nodes[0]!.error).toContain("contradicts runtime 'claude-code'");
+    expect(must(result.result.nodes[0]).status).toBe("attention_required");
+    expect(must(result.result.nodes[0]).error).toContain("contradicts runtime 'claude-code'");
     expect(db.prepare("SELECT verdict, reason FROM seat_identity_verdicts WHERE node_id = ?")
-      .get(result.result.nodes[0]!.nodeId)).toEqual({ verdict: "mismatch", reason: "process_identity_mismatch" });
+      .get(must(result.result.nodes[0]).nodeId)).toEqual({ verdict: "mismatch", reason: "process_identity_mismatch" });
   });
 
   it("resume fails -> fallback to checkpoint file delivery", async () => {
@@ -2076,7 +2078,7 @@ describe("RestoreOrchestrator", () => {
 
     expect(result.ok).toBe(true);
     // NS-T04: resume failure is now FAILED loudly, no silent fallback to checkpoint
-    if (result.ok) expect(result.result.nodes[0]!.status).toBe("awaiting-decision");
+    if (result.ok) expect(must(result.result.nodes[0]).status).toBe("awaiting-decision");
     fs.rmSync(tmpDir, { recursive: true });
   });
 
@@ -2085,7 +2087,7 @@ describe("RestoreOrchestrator", () => {
       nodes: [{ logicalId: "worker", role: "worker", runtime: "claude-code" }],
       edges: [], resumeType: "claude_id", resumeToken: "retained-history", withBinding: "worker",
     });
-    const nodeId = snap.data.nodes[0]!.id;
+    const nodeId = must(snap.data.nodes[0]).id;
     const readState = () => ({
       binding: sessionRegistry.getBindingForNode(nodeId),
       sessions: db.prepare("SELECT id, status, resume_type, resume_token FROM sessions WHERE node_id=? ORDER BY id").all(nodeId),
@@ -2137,7 +2139,7 @@ describe("RestoreOrchestrator", () => {
     const result = await orch.restore(snap.id);
 
     expect(result.ok).toBe(true);
-    if (result.ok) expect(result.result.nodes[0]!.status).toBe("awaiting-decision");
+    if (result.ok) expect(must(result.result.nodes[0]).status).toBe("awaiting-decision");
   });
 
   it("restore_policy=relaunch_fresh -> resume NOT attempted", async () => {
@@ -2171,7 +2173,7 @@ describe("RestoreOrchestrator", () => {
 
     expect(mockOf(claude, "resume")).not.toHaveBeenCalled();
     expect(result.ok).toBe(true);
-    if (result.ok) expect(result.result.nodes[0]!.status).toBe("rebuilt");
+    if (result.ok) expect(must(result.result.nodes[0]).status).toBe("rebuilt");
     fs.rmSync(tmpDir, { recursive: true });
   });
 
@@ -2205,7 +2207,7 @@ describe("RestoreOrchestrator", () => {
 
     expect(result.ok).toBe(true);
     if (result.ok) {
-      expect(result.result.nodes[0]!.status).toBe("rebuilt");
+      expect(must(result.result.nodes[0]).status).toBe("rebuilt");
       // Verify exact file path and content
       const filePath = path.join(tmpDir, ".rigged-checkpoint.md");
       expect(fs.existsSync(filePath)).toBe(true);
@@ -2334,7 +2336,7 @@ describe("RestoreOrchestrator", () => {
     const result = await orch.restore(snap.id, { freshLogicalIds: [mintLogicalId("worker")] });
 
     expect(result.ok).toBe(true);
-    if (result.ok) expect(result.result.nodes[0]!.status).toBe("fresh-primed");
+    if (result.ok) expect(must(result.result.nodes[0]).status).toBe("fresh-primed");
   });
 
   it("node launch fails -> status 'failed', remaining nodes processed", async () => {
@@ -2371,7 +2373,7 @@ describe("RestoreOrchestrator", () => {
 
     expect(result.ok).toBe(true);
     if (result.ok) {
-      expect(result.result.nodes[0]!.status).toBe("failed");
+      expect(must(result.result.nodes[0]).status).toBe("failed");
     }
   });
 
@@ -2385,7 +2387,7 @@ describe("RestoreOrchestrator", () => {
 
     const events = db.prepare("SELECT payload FROM events WHERE type = 'restore.started'").all() as { payload: string }[];
     expect(events).toHaveLength(1);
-    const payload = JSON.parse(events[0]!.payload) as { rigId: string; snapshotId: string };
+    const payload = JSON.parse(must(events[0]).payload) as { rigId: string; snapshotId: string };
     expect(payload.rigId).toBe(snap.data.rig.id);
     expect(payload.snapshotId).toBe(snap.id);
   });
@@ -2404,7 +2406,7 @@ describe("RestoreOrchestrator", () => {
     // DB event
     const events = db.prepare("SELECT payload FROM events WHERE type = 'restore.completed'").all() as { payload: string }[];
     expect(events).toHaveLength(1);
-    const payload = JSON.parse(events[0]!.payload) as { rigId: string; snapshotId: string; result: { rigResult: unknown; nodes: unknown[] } };
+    const payload = JSON.parse(must(events[0]).payload) as { rigId: string; snapshotId: string; result: { rigResult: unknown; nodes: unknown[] } };
     expect(payload.rigId).toBe(snap.data.rig.id);
     expect(payload.snapshotId).toBe(snap.id);
     expect(payload.result).toBeDefined();
@@ -2423,8 +2425,8 @@ describe("RestoreOrchestrator", () => {
       // Match the returned RestoreResult
       expect(result.ok).toBe(true);
       if (result.ok) {
-        expect(completedEvent.result.nodes[0]!.status).toBe(result.result.nodes[0]!.status);
-        expect(completedEvent.result.nodes[0]!.logicalId).toBe(result.result.nodes[0]!.logicalId);
+        expect(must(completedEvent.result.nodes[0]).status).toBe(must(result.result.nodes[0]).status);
+        expect(must(completedEvent.result.nodes[0]).logicalId).toBe(must(result.result.nodes[0]).logicalId);
       }
     }
   });
@@ -2439,9 +2441,9 @@ describe("RestoreOrchestrator", () => {
 
     expect(result.ok).toBe(true);
     if (result.ok) {
-      const preSnap = snapshotRepo.getSnapshot(result.result.preRestoreSnapshotId!);
+      const preSnap = snapshotRepo.getSnapshot(must(result.result.preRestoreSnapshotId));
       expect(preSnap).not.toBeNull();
-      expect(preSnap!.kind).toBe("pre_restore");
+      expect(must(preSnap).kind).toBe("pre_restore");
     }
   });
 
@@ -2571,14 +2573,14 @@ describe("RestoreOrchestrator", () => {
       { pid: 3003, ppid: 3002, pgid: 3002, tpgid: 3002, executableName: "node", command: `node /opt/bin/codex resume ${token}`, startedAt },
       { pid: 3004, ppid: 3003, pgid: 3002, tpgid: 3002, executableName: "codex", command: `/opt/native/codex -s workspace-write -m fixture-model resume --add-dir /tmp/state ${token}`, startedAt },
     ];
-    if (mode === "wrong token") rows[3]!.command = "/opt/native/codex resume other";
-    if (mode === "wrong runtime") rows[3]!.command = "/opt/native/claude --resume " + token;
-    if (mode === "wrong executable") rows[3]!.executableName = "printf";
-    if (mode === "background native") rows[3]!.pgid = 999;
-    if (mode === "missing ancestry") rows[3]!.ppid = 999;
-    if (mode === "missing start time") rows[3]!.startedAt = "";
-    if (mode === "multiple natives") rows.push({ ...rows[3]!, pid: 3005 });
-    if (mode === "duplicate PID") rows.push({ ...rows[3]! });
+    if (mode === "wrong token") must(rows[3]).command = "/opt/native/codex resume other";
+    if (mode === "wrong runtime") must(rows[3]).command = "/opt/native/claude --resume " + token;
+    if (mode === "wrong executable") must(rows[3]).executableName = "printf";
+    if (mode === "background native") must(rows[3]).pgid = 999;
+    if (mode === "missing ancestry") must(rows[3]).ppid = 999;
+    if (mode === "missing start time") must(rows[3]).startedAt = "";
+    if (mode === "multiple natives") rows.push({ ...must(rows[3]), pid: 3005 });
+    if (mode === "duplicate PID") rows.push({ ...must(rows[3]) });
     let samples = 0;
     const listProcesses = () => {
       samples++;
@@ -2662,8 +2664,8 @@ describe("RestoreOrchestrator", () => {
       const lostOwnership = /-(exited|foreign|replacement)$/.test(mode);
       const startupWrites = vi.spyOn(sessionRecords, "transitionStartup");
       const rows = managedClaudeRows(mode === "wrong-token" ? "different-session" : token);
-      rows[2]!.command = `/fixture/.local/share/claude/versions/2.1.287 --dangerously-skip-permissions --resume ${mode === "wrong-token" ? "different-session" : token} --name dev-owner@headerless`;
-      rows[2]!.executableName = mode === "foreign-process" ? "printf" : "2.1.287";
+      must(rows[2]).command = `/fixture/.local/share/claude/versions/2.1.287 --dangerously-skip-permissions --resume ${mode === "wrong-token" ? "different-session" : token} --name dev-owner@headerless`;
+      must(rows[2]).executableName = mode === "foreign-process" ? "printf" : "2.1.287";
       const listProcesses = vi.fn(() => {
         samples++;
         const observed = mode.startsWith("join-native-loss") && joinSessionId ? rows.slice(0, 2) : rows;
@@ -2701,7 +2703,7 @@ describe("RestoreOrchestrator", () => {
             const latest = db.prepare("SELECT id FROM sessions WHERE node_id = ? ORDER BY id DESC LIMIT 1").get(node.id) as { id: string };
             updateResumeToken(sessionRegistry, latest.id, mode === "hook-wrong-type" ? "codex_id" : "claude_id", protectedToken, protectedSource);
             protectedIdentity = db.prepare(identitySql).get(latest.id);
-            const binding = sessionRegistry.getBindingForNode(node.id)!;
+            const binding = must(sessionRegistry.getBindingForNode(node.id));
             protectedBinding = { id: binding.id, pane: binding.tmuxPane, session: binding.tmuxSession,
               generation: sessionRegistry.currentOccupantTenure(node.id)?.generationUuid };
           }
@@ -2716,24 +2718,24 @@ describe("RestoreOrchestrator", () => {
       const result = await createOrchestrator({ tmux, listProcesses }).restore(snap.id, { adapters: { "claude-code": adapter } });
       expect(result.ok).toBe(true);
       if (!result.ok) return;
-      const outcome = result.result.nodes[0]!;
+      const outcome = must(result.result.nodes[0]);
       const latest = db.prepare("SELECT id, resume_token AS resumeToken, startup_status AS startupStatus FROM sessions WHERE node_id = ? ORDER BY id DESC LIMIT 1").get(node.id) as { id: string; resumeToken: string | null; startupStatus: string };
       if (protectedSource) {
         expect(protectedIdentity).toBeDefined();
         expect(db.prepare(identitySql).get(latest.id)).toEqual(protectedIdentity);
-        const binding = sessionRegistry.getBindingForNode(node.id)!;
+        const binding = must(sessionRegistry.getBindingForNode(node.id));
         expect({ id: binding.id, pane: binding.tmuxPane, session: binding.tmuxSession,
           generation: sessionRegistry.currentOccupantTenure(node.id)?.generationUuid }).toEqual(protectedBinding);
       }
       if (mode.startsWith("join-")) {
         expect(joinSessionId).toBeDefined();
         expect(outcome.status).toBe("attention_required");
-        expect(db.prepare(identitySql).get(joinSessionId!)).toEqual(joinIdentity);
+        expect(db.prepare(identitySql).get(must(joinSessionId))).toEqual(joinIdentity);
         if (lostOwnership) {
           expect(startupWrites).not.toHaveBeenCalled();
           expect(db.prepare(sessionsSql).all()).toEqual(untouchedSessions);
         } else {
-          expect(db.prepare("SELECT startup_status FROM sessions WHERE id = ?").get(joinSessionId!)).toEqual({ startup_status: "attention_required" });
+          expect(db.prepare("SELECT startup_status FROM sessions WHERE id = ?").get(must(joinSessionId))).toEqual({ startup_status: "attention_required" });
           expect(startupWrites).toHaveBeenCalledExactlyOnceWith(joinSessionId, "attention_required");
         }
       } else if (mode === "requested-codex-type") {
@@ -2820,7 +2822,7 @@ describe("RestoreOrchestrator", () => {
       // Old claude.resume should NOT have been called
       expect(claudeResumeSpy).not.toHaveBeenCalled();
       // Node should be "resumed"
-      expect(result.result.nodes[0]!.status).toBe("resumed");
+      expect(must(result.result.nodes[0]).status).toBe("resumed");
     }
   });
 
@@ -2868,9 +2870,9 @@ describe("RestoreOrchestrator", () => {
 
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.result.nodes[0]!.status).toBe(resumable ? "resumed" : "fresh-primed");
+    expect(must(result.result.nodes[0]).status).toBe(resumable ? "resumed" : "fresh-primed");
     expect(launchSpy).toHaveBeenCalledTimes(1);
-    expect((launchSpy.mock.calls[0]![0] as { effort?: string }).effort).toBe(expected);
+    expect((must(launchSpy.mock.calls[0])[0] as { effort?: string }).effort).toBe(expected);
     expect(result.result.warnings.some((w) => w.includes("Effort:"))).toBe(warns);
   });
 
@@ -2904,7 +2906,7 @@ describe("RestoreOrchestrator", () => {
     if (!result.ok) return;
     const spy = vi.mocked(mockOf(runtime === "codex" ? codex : claude, "resume"));
     expect(spy).toHaveBeenCalledTimes(1);
-    expect(spy.mock.calls[0]![effortIndex]).toBe(expected);
+    expect(must(spy.mock.calls[0])[effortIndex]).toBe(expected);
     expect(vi.mocked(mockOf(runtime === "codex" ? claude : codex, "resume"))).not.toHaveBeenCalled();
   });
 
@@ -2941,7 +2943,7 @@ describe("RestoreOrchestrator", () => {
     expect(result.result.nodes).toEqual([expect.objectContaining({ nodeId: newNode.id, logicalId: "dev.impl", status: "resumed" })]);
     // The restored seat is bound, on the NEW node id.
     expect(sessionRegistry.getBindingForNode(newNode.id)).not.toBeNull();
-    expect(sessionRegistry.getBindingForNode(newNode.id)!.nodeId).toBe(newNode.id);
+    expect(must(sessionRegistry.getBindingForNode(newNode.id)).nodeId).toBe(newNode.id);
     expect(db.prepare("SELECT COUNT(*) AS n FROM bindings WHERE node_id = ?").get(oldNode.id)).toEqual({ n: 0 });
     // The new seat's running session is the one the restore launched.
     expect(db.prepare("SELECT COUNT(*) AS n FROM sessions WHERE node_id = ? AND status = 'running'").get(newNode.id)).toEqual({ n: 1 });
@@ -2950,10 +2952,10 @@ describe("RestoreOrchestrator", () => {
     const spy = vi.mocked(mockOf(claude, "resume"));
     expect(spy).toHaveBeenCalledTimes(1);
     // The regrown seat's latest choice (xhigh) beats the snapshot's authored value (medium).
-    expect(spy.mock.calls[0]![8]).toBe("xhigh");
+    expect(must(spy.mock.calls[0])[8]).toBe("xhigh");
     // The resume is keyed to the LIVE seat (argument 7 is the node id), with the live seat's posture (argument 4).
-    expect(spy.mock.calls[0]![7]).toBe(newNode.id);
-    expect(spy.mock.calls[0]![4]).toBe("full_bypass");
+    expect(must(spy.mock.calls[0])[7]).toBe(newNode.id);
+    expect(must(spy.mock.calls[0])[4]).toBe("full_bypass");
   });
 
   // The other half of the same rule: a seat removed and NOT grown back has no live node to write to. Restore does not
@@ -3244,7 +3246,7 @@ describe("RestoreOrchestrator", () => {
     // The startup events are the new seat's, and the harness was launched with the new seat's posture.
     expect(db.prepare("SELECT COUNT(*) AS n FROM events WHERE node_id = ? AND type = 'node.startup_ready'").get(newNode.id)).toEqual({ n: 1 });
     expect(launchSpy).toHaveBeenCalledTimes(1);
-    expect((launchSpy.mock.calls[0]![0] as { launchPosture?: string }).launchPosture).toBe("full_bypass");
+    expect((must(launchSpy.mock.calls[0])[0] as { launchPosture?: string }).launchPosture).toBe("full_bypass");
   });
 
   it("pod-aware: a regrown seat whose live continuity state is 'restoring' is skipped, not launched over", async () => {
@@ -3304,7 +3306,7 @@ describe("RestoreOrchestrator", () => {
     if (!result.ok) return;
     const spy = vi.mocked(runtime === "codex" ? mockOf(codex, "resume") : mockOf(claude, "resume"));
     expect(spy).toHaveBeenCalledTimes(1);
-    expect(spy.mock.calls[0]![argIndex]).toBe(expected);
+    expect(must(spy.mock.calls[0])[argIndex]).toBe(expected);
     // The other runtime's adapter is not the one that resumed it.
     expect(vi.mocked(runtime === "codex" ? mockOf(claude, "resume") : mockOf(codex, "resume"))).not.toHaveBeenCalled();
   });
@@ -3371,7 +3373,7 @@ describe("RestoreOrchestrator", () => {
 
     expect(result.ok ? null : `${result.code}: ${result.message}`).toBeNull();
     if (!result.ok) return;
-    const node = result.result.nodes[0]!;
+    const node = must(result.result.nodes[0]);
     expect(node.status).toBe("awaiting-decision");
     expect(node.error?.includes(LIVE_CWD) && node.error.includes(SNAPSHOT_CWD)).toBe(mentioned);
     expect(node.error?.includes("belongs to the directory it was made in")).toBe(mentioned);
@@ -3385,7 +3387,7 @@ describe("RestoreOrchestrator", () => {
 
     expect(result.ok ? null : `${result.code}: ${result.message}`).toBeNull();
     expect(mockOf(claude, "resume")).toHaveBeenCalledTimes(1);
-    expect(vi.mocked(mockOf(claude, "resume")).mock.calls[0]![5] ?? null).toBeNull();
+    expect(must(vi.mocked(mockOf(claude, "resume")).mock.calls[0])[5] ?? null).toBeNull();
   });
 
   it.each([
@@ -3402,7 +3404,7 @@ describe("RestoreOrchestrator", () => {
     if (!result.ok) return;
     expect(mockOf(claude, "resume")).toHaveBeenCalledTimes(1);
     // attemptResume: a declared remote_control is the 13th argument (the five-slot tail); an undeclared seat keeps the shorter call.
-    expect(vi.mocked(mockOf(claude, "resume")).mock.calls[0]![12]).toBe(expected);
+    expect(must(vi.mocked(mockOf(claude, "resume")).mock.calls[0])[12]).toBe(expected);
   });
 
   it.each([[false, true], [true, false]])("a regrown seat uses live Chrome, not snapshot Chrome (snapshot=%s live=%s)", async (snapshotChrome, liveChrome) => {
@@ -3411,7 +3413,7 @@ describe("RestoreOrchestrator", () => {
     const result = await createOrchestrator({ claude, listProcesses: nativeLineage("claude-code", "resume-token-123") }).restore(snap.id);
     expect(result.ok ? null : `${result.code}: ${result.message}`).toBeNull();
     expect(mockOf(claude, "resume")).toHaveBeenCalledTimes(1);
-    expect(vi.mocked(mockOf(claude, "resume")).mock.calls[0]![15]).toBe(liveChrome ? true : undefined);
+    expect(must(vi.mocked(mockOf(claude, "resume")).mock.calls[0])[15]).toBe(liveChrome ? true : undefined);
   });
 
   it.each([true, false])("a pod-aware fresh restore passes the live seat's Chrome setting to startup (%s)", async (chrome) => {
@@ -3422,7 +3424,7 @@ describe("RestoreOrchestrator", () => {
       const result = await createOrchestrator().restore(snap.id, { adapters: { "claude-code": stubAdapter }, freshLogicalIds: [mintLogicalId("dev.impl")] });
       expect(result.ok, JSON.stringify(result)).toBe(true);
       expect(start).toHaveBeenCalledOnce();
-      expect(start.mock.calls[0]![0].binding.chrome).toBe(chrome ? true : undefined);
+      expect(must(start.mock.calls[0])[0].binding.chrome).toBe(chrome ? true : undefined);
     } finally { start.mockRestore(); }
   });
 
@@ -3438,8 +3440,8 @@ describe("RestoreOrchestrator", () => {
       expect(result.ok, JSON.stringify(result)).toBe(true);
       if (!result.ok) return;
       expect(result.result.nodes[0]).toMatchObject({ status: "fresh-primed" });
-      expect(result.result.nodes[0]!.paneTail).toBeUndefined();
-      expect("paneTail" in result.result.nodes[0]!).toBe(false);
+      expect(must(result.result.nodes[0]).paneTail).toBeUndefined();
+      expect("paneTail" in must(result.result.nodes[0])).toBe(false);
     } finally { start.mockRestore(); }
   });
 
@@ -3463,7 +3465,7 @@ describe("RestoreOrchestrator", () => {
 
       expect(result.ok ? null : `${result.code}: ${result.message}`).toBeNull();
       expect(mockOf(tmux, "createSession")).toHaveBeenCalledTimes(1);
-      expect(vi.mocked(mockOf(tmux, "createSession")).mock.calls[0]![1]).toBe(expected());
+      expect(must(vi.mocked(mockOf(tmux, "createSession")).mock.calls[0])[1]).toBe(expected());
     });
 
     it.each(CASES)("pod-aware harness binding: %s", async (_label, liveCwd, expected) => {
@@ -3481,7 +3483,7 @@ describe("RestoreOrchestrator", () => {
 
       expect(result.ok ? null : `${result.code}: ${result.message}`).toBeNull();
       expect(mockOf(adapter, "launchHarness")).toHaveBeenCalledTimes(1);
-      expect((vi.mocked(mockOf(adapter, "launchHarness")).mock.calls[0]![0] as { cwd?: string }).cwd).toBe(expected());
+      expect((must(vi.mocked(mockOf(adapter, "launchHarness")).mock.calls[0])[0] as { cwd?: string }).cwd).toBe(expected());
     });
 
     it.each(CASES)("checkpoint delivery: %s", async (_label, liveCwd) => {
@@ -3512,7 +3514,7 @@ describe("RestoreOrchestrator", () => {
 
       expect(result.ok ? null : `${result.code}: ${result.message}`).toBeNull();
       if (!result.ok) return;
-      const node = result.result.nodes[0]!;
+      const node = must(result.result.nodes[0]);
       expect(node.status).toBe("awaiting-decision");
       expect(node.error?.includes("belongs to the directory it was made in")).toBe(false);
     });
@@ -3563,7 +3565,7 @@ describe("RestoreOrchestrator", () => {
     const missingFile = { runtime: "claude-code", projectionEntries: [], startupActions: [], resolvedStartupFiles: [{ path: "role.md", ownerRoot: "/gone", absolutePath: "/gone/role.md", required: true }] };
     function twoSeats() {
       const snap = seedRigAndSnapshot({ nodes: [{ logicalId: "stopped", role: "worker", runtime: "claude-code" }, { logicalId: "other", role: "worker", runtime: "claude-code" }], edges: [] });
-      const stoppedId = snap.data.nodes.find((n) => n.logicalId === "stopped")!.id;
+      const stoppedId = must(snap.data.nodes.find((n) => n.logicalId === "stopped")).id;
       const withFile = updateSnapshotData(snap, (data) => { data.nodeStartupContext = { ...(data.nodeStartupContext ?? {}), [stoppedId]: missingFile }; });
       return { snap: withFile, stoppedId };
     }
@@ -3630,7 +3632,7 @@ describe("RestoreOrchestrator", () => {
       expect(outcome).toEqual({ kind: "resumed" });
       expect(resume).toHaveBeenCalledTimes(1);
       expect(launchOverride).toHaveBeenCalledTimes(1);
-      expect(launchOverride.mock.calls[0]![1]).toBe(expected);
+      expect(must(launchOverride.mock.calls[0])[1]).toBe(expected);
     } finally {
       launchOverride.mockRestore();
     }
@@ -3775,7 +3777,7 @@ describe("RestoreOrchestrator", () => {
     expect(plan).toMatchObject({ ok: true, planOnly: true });
     if (!plan.ok) return;
     expect(plan.targetNodes).toEqual([{ nodeId: newNode.id, logicalId: "dev.impl" }]);
-    expect(plan.targetNodes![0]!.nodeId).not.toBe(oldNode.id);
+    expect(must(must(plan.targetNodes)[0]).nodeId).not.toBe(oldNode.id);
   });
 
   // The restore receipt (`rig restore status`) and the node inventory join the attempt's roster with the result's
@@ -3979,7 +3981,7 @@ describe("RestoreOrchestrator", () => {
     if (!result.ok) return;
     const spy = vi.mocked(mockOf(claude, "resume"));
     expect(spy).toHaveBeenCalledTimes(1);
-    expect(spy.mock.calls[0]!.slice(8)).toEqual(tail);
+    expect(must(spy.mock.calls[0]).slice(8)).toEqual(tail);
   });
 
   it("pod-aware chooser attention preserves the attempted native token for no-input reconciliation", async () => {
@@ -4072,7 +4074,7 @@ describe("RestoreOrchestrator", () => {
     const result = await createOrchestrator().restore(snap.id, { adapters: { "stub": adapter } });
     expect(result.ok, "restore of a runtime: stub node must succeed via the real adapter").toBe(true);
     expect(launchSpy, "resume must dispatch through the stub adapter's launchHarness").toHaveBeenCalled();
-    if (result.ok) expect(result.result.nodes[0]!.status).toBe("resumed");
+    if (result.ok) expect(must(result.result.nodes[0]).status).toBe("resumed");
   });
 
   it("pod-aware resume failure -> status 'failed' with startup error", async () => {
@@ -4103,8 +4105,8 @@ describe("RestoreOrchestrator", () => {
 
     expect(result.ok).toBe(true);
     if (result.ok) {
-      expect(result.result.nodes[0]!.status).toBe("failed");
-      expect(result.result.nodes[0]!.error).toContain("Claude resume failed");
+      expect(must(result.result.nodes[0]).status).toBe("failed");
+      expect(must(result.result.nodes[0]).error).toContain("Claude resume failed");
     }
   });
 
@@ -4166,8 +4168,8 @@ describe("RestoreOrchestrator", () => {
 
     expect(result.ok).toBe(true);
     if (result.ok) {
-      expect(result.result.nodes[0]!.status).toBe("awaiting-decision");
-      expect(result.result.nodes[0]!.error).toContain("no token available");
+      expect(must(result.result.nodes[0]).status).toBe("awaiting-decision");
+      expect(must(result.result.nodes[0]).error).toContain("no token available");
       expect(launchHarness).not.toHaveBeenCalled();
     }
   });
@@ -4187,8 +4189,8 @@ describe("RestoreOrchestrator", () => {
 
     expect(result.ok).toBe(true);
     if (result.ok) {
-      expect(result.result.nodes[0]!.status).toBe("awaiting-decision");
-      expect(result.result.nodes[0]!.error).toContain("no token available");
+      expect(must(result.result.nodes[0]).status).toBe("awaiting-decision");
+      expect(must(result.result.nodes[0]).error).toContain("no token available");
     }
   });
 
@@ -4220,8 +4222,8 @@ describe("RestoreOrchestrator", () => {
     expect(result.ok).toBe(true);
     if (result.ok) {
       const nodeResult = result.result.nodes.find((n) => n.nodeId === node.id);
-      expect(nodeResult!.status).toBe("awaiting-decision");
-      expect(nodeResult!.error).toContain("no token available");
+      expect(must(nodeResult).status).toBe("awaiting-decision");
+      expect(must(nodeResult).error).toContain("no token available");
       expect(mockAdapter.launchHarness).not.toHaveBeenCalled();
     }
   });
@@ -4256,11 +4258,11 @@ describe("RestoreOrchestrator", () => {
     expect(result.ok).toBe(true);
     if (result.ok) {
       const nodeResult = result.result.nodes.find((n) => n.nodeId === node.id);
-      expect(nodeResult!.status).toBe("awaiting-decision");
-      expect(nodeResult!.error).toContain("Original session unresumable");
-      expect(nodeResult!.error).toContain("The blank session was rolled back; no session is running");
+      expect(must(nodeResult).status).toBe("awaiting-decision");
+      expect(must(nodeResult).error).toContain("Original session unresumable");
+      expect(must(nodeResult).error).toContain("The blank session was rolled back; no session is running");
       expect(launchHarness).toHaveBeenCalledTimes(1);
-      expect(launchHarness.mock.calls[0]![1].resumeToken).toBe("stale-claude-token");
+      expect(must(launchHarness.mock.calls[0])[1].resumeToken).toBe("stale-claude-token");
 
       // Rollback assertions: launched session superseded, prior binding restored, no running session
       const launchedSessions = db.prepare("SELECT id, status FROM sessions WHERE node_id = ? ORDER BY created_at DESC").all(node.id) as { id: string; status: string }[];
@@ -4300,8 +4302,8 @@ describe("RestoreOrchestrator", () => {
     expect(result.ok).toBe(true);
     if (result.ok) {
       const nodeResult = result.result.nodes.find((n) => n.nodeId === node.id);
-      expect(nodeResult!.status).toBe("awaiting-decision");
-      expect(nodeResult!.error).toContain("no token available");
+      expect(must(nodeResult).status).toBe("awaiting-decision");
+      expect(must(nodeResult).error).toContain("no token available");
       expect(mockAdapter.launchHarness).not.toHaveBeenCalled();
     }
   });
@@ -4336,10 +4338,10 @@ describe("RestoreOrchestrator", () => {
     expect(result.ok).toBe(true);
     if (result.ok) {
       const nodeResult = result.result.nodes.find((n) => n.nodeId === node.id);
-      expect(nodeResult!.status).toBe("awaiting-decision");
-      expect(nodeResult!.error).toContain("Original session unresumable");
+      expect(must(nodeResult).status).toBe("awaiting-decision");
+      expect(must(nodeResult).error).toContain("Original session unresumable");
       expect(launchHarness).toHaveBeenCalledTimes(1);
-      expect(launchHarness.mock.calls[0]![1].resumeToken).toBe("stale-codex-token");
+      expect(must(launchHarness.mock.calls[0])[1].resumeToken).toBe("stale-codex-token");
     }
   });
 
@@ -4373,11 +4375,11 @@ describe("RestoreOrchestrator", () => {
     expect(result.ok).toBe(true);
     if (result.ok) {
       const nodeResult = result.result.nodes.find((n) => n.nodeId === node.id);
-      expect(nodeResult!.status).toBe("awaiting-decision");
-      expect(nodeResult!.error).toContain("Original session unresumable");
+      expect(must(nodeResult).status).toBe("awaiting-decision");
+      expect(must(nodeResult).error).toContain("Original session unresumable");
       expect(result.result.warnings).not.toContain("Node dev.impl: resume was unavailable; launched fresh instead.");
       expect(launchHarness).toHaveBeenCalledTimes(1);
-      expect(launchHarness.mock.calls[0]![1].resumeToken).toBe("stable-codex-token");
+      expect(must(launchHarness.mock.calls[0])[1].resumeToken).toBe("stable-codex-token");
     }
   });
 
@@ -4417,8 +4419,8 @@ describe("RestoreOrchestrator", () => {
       expect(result.ok).toBe(true);
       if (result.ok) {
         const nodeResult = result.result.nodes.find((n) => n.nodeId === node.id);
-        expect(nodeResult!.status).toBe("awaiting-decision");
-        expect(nodeResult!.error).toContain("Original session unresumable");
+        expect(must(nodeResult).status).toBe("awaiting-decision");
+        expect(must(nodeResult).error).toContain("Original session unresumable");
         expect(launchHarness).toHaveBeenCalledTimes(1);
       }
     } finally {
@@ -4454,8 +4456,8 @@ describe("RestoreOrchestrator", () => {
       const nodeResult = result.result.nodes.find((n) => n.nodeId === node.id);
       // FR-7 Gap 1: a pod-aware seat that HAD a session but no captured token must
       // stop-and-ask (zero session started), never silently fresh-prime / identity-replace.
-      expect(nodeResult!.status).toBe("awaiting-decision");
-      expect(nodeResult!.error).toContain("--fresh");
+      expect(must(nodeResult).status).toBe("awaiting-decision");
+      expect(must(nodeResult).error).toContain("--fresh");
       // No fresh harness was launched — the stop is pre-launch.
       expect(mockAdapter.launchHarness).not.toHaveBeenCalled();
     }
@@ -4481,9 +4483,9 @@ describe("RestoreOrchestrator", () => {
     expect(result.ok).toBe(true);
     if (result.ok) {
       const nodeResult = result.result.nodes.find((n) => n.nodeId === node.id);
-      expect(nodeResult!.status).toBe("awaiting-decision");
-      expect(nodeResult!.status).not.toBe("fresh-primed");
-      expect(nodeResult!.error).toContain("--fresh");
+      expect(must(nodeResult).status).toBe("awaiting-decision");
+      expect(must(nodeResult).status).not.toBe("fresh-primed");
+      expect(must(nodeResult).error).toContain("--fresh");
     }
   });
 
@@ -4511,7 +4513,7 @@ describe("RestoreOrchestrator", () => {
     if (result.ok) {
       const nodeResult = result.result.nodes.find((n) => n.nodeId === node.id);
       // --fresh is the ONLY deliberate fresh-prime — it bypasses the FR-7 stop-and-ask.
-      expect(nodeResult!.status).toBe("fresh-primed");
+      expect(must(nodeResult).status).toBe("fresh-primed");
     }
   });
 
@@ -4593,9 +4595,9 @@ describe("RestoreOrchestrator", () => {
     expect(result.ok).toBe(true);
     if (result.ok) {
       const nodeResult = result.result.nodes.find((n) => n.nodeId === node.id);
-      expect(nodeResult!.status).toBe("attention_required");
-      expect(nodeResult!.error).toContain("Restore startup requires attention");
-      expect(nodeResult!.error).toContain("Codex reached an update flow");
+      expect(must(nodeResult).status).toBe("attention_required");
+      expect(must(nodeResult).error).toContain("Restore startup requires attention");
+      expect(must(nodeResult).error).toContain("Codex reached an update flow");
       // Single attention_required node → partially_restored (NOT failed)
       // per restore-orchestrator.ts:65-67 mixed-status aggregation.
       expect(result.result.rigResult).toBe("partially_restored");
@@ -4657,7 +4659,7 @@ describe("RestoreOrchestrator", () => {
     expect(result.ok).toBe(true);
     if (result.ok) {
       const nodeResult = result.result.nodes.find((n) => n.nodeId === node.id);
-      expect(nodeResult!.status).toBe("fresh-primed");
+      expect(must(nodeResult).status).toBe("fresh-primed");
       expect(mockOf(tmux, "sendText")).toHaveBeenCalledWith("infra-ui@test-rig", "npm run dev");
     }
   });
@@ -4698,7 +4700,7 @@ describe("RestoreOrchestrator", () => {
       // Check that at least one transcript file has a boundary marker with the snapshot ID
       const transcriptFiles = fs.readdirSync(rigDir).filter((f) => f.endsWith(".log"));
       expect(transcriptFiles.length).toBeGreaterThan(0);
-      const firstContent = fs.readFileSync(path.join(rigDir, transcriptFiles[0]!), "utf-8");
+      const firstContent = fs.readFileSync(path.join(rigDir, must(transcriptFiles[0])), "utf-8");
       expect(firstContent).toContain("--- SESSION BOUNDARY:");
       expect(firstContent).toContain(`restore attempt from snapshot ${snap.id}`);
     }
@@ -4730,8 +4732,8 @@ describe("RestoreOrchestrator", () => {
     for (const call of createSessionSpy.mock.calls) {
       const env = call[2];
       expect(env).toBeDefined();
-      expect(env!["OPENRIG_NODE_ID"]).toBeTruthy();
-      expect(env!["OPENRIG_SESSION_NAME"]).toBeTruthy();
+      expect(must(env)["OPENRIG_NODE_ID"]).toBeTruthy();
+      expect(must(env)["OPENRIG_SESSION_NAME"]).toBeTruthy();
     }
   });
 
@@ -4784,7 +4786,7 @@ describe("RestoreOrchestrator", () => {
     const node = result.result.nodes.find((n) => n.logicalId === "agent-a");
     expect(node).toBeDefined();
     // OPR.0.3.4.2: missing-token stop-and-ask is awaiting-decision (zero session), never silent fresh
-    expect(node!.status).toBe("awaiting-decision");
+    expect(must(node).status).toBe("awaiting-decision");
   });
 
   it("D2: legacy node with resume attempted but unavailable returns failed, not fresh", async () => {
@@ -4805,7 +4807,7 @@ describe("RestoreOrchestrator", () => {
     const node = result.result.nodes.find((n) => n.logicalId === "agent-a");
     expect(node).toBeDefined();
     // OPR.0.3.4.2: resume concluded failed -> rolled back to zero sessions, awaiting-decision (never silent fresh)
-    expect(node!.status).toBe("awaiting-decision");
+    expect(must(node).status).toBe("awaiting-decision");
   });
 
   // --- Epic 3 D3: rig-level restore result vocabulary ---
@@ -4917,7 +4919,7 @@ describe("RestoreOrchestrator", () => {
       resumeType: "none",
       edges: [],
     });
-    const node = snap.data.nodes[0]!;
+    const node = must(snap.data.nodes[0]);
     const missingPath = "/tmp/openrig-missing-required-startup.md";
     const snapshot = updateSnapshotData(snap, (data) => {
       data.nodeStartupContext[node.id] = {
@@ -4964,7 +4966,7 @@ describe("RestoreOrchestrator", () => {
       nodes: [{ logicalId: "agent-a", role: "worker", runtime: "claude-code" }],
       edges: [],
     });
-    const node = snap.data.nodes[0]!;
+    const node = must(snap.data.nodes[0]);
     const missingSource = "/tmp/openrig-missing-agent-root";
     const missingEntry = "/tmp/openrig-missing-agent-root/skills/review/SKILL.md";
     const snapshot = updateSnapshotData(snap, (data) => {
@@ -5004,7 +5006,7 @@ describe("RestoreOrchestrator", () => {
       resumeType: "claude_name",
       resumeToken: "tok",
     });
-    const node = snap.data.nodes[0]!;
+    const node = must(snap.data.nodes[0]);
     const missingEntry = "/tmp/openrig-stale-skill-05.md";
     const snapshot = updateSnapshotData(snap, (data) => {
       data.nodeStartupContext[node.id] = {
@@ -5034,7 +5036,7 @@ describe("RestoreOrchestrator", () => {
     if (!result.ok) return;
     const nodeResult = result.result.nodes.find((n) => n.logicalId === "worker");
     // The session RESUMED (native continuity outranks projection staleness).
-    expect(nodeResult!.status).toBe("resumed");
+    expect(must(nodeResult).status).toBe("resumed");
     // Projection drift is flagged, never silently swallowed.
     expect(result.result.warnings.some((w) => w.includes("projection_drift"))).toBe(true);
     expect(result.result.warnings.some((w) => w.includes("stale-skill") || w.includes(missingEntry))).toBe(true);
@@ -5047,7 +5049,7 @@ describe("RestoreOrchestrator", () => {
       resumeType: "claude_name",
       resumeToken: "tok",
     });
-    const node = snap.data.nodes[0]!;
+    const node = must(snap.data.nodes[0]);
     const missingPath = "/tmp/openrig-missing-required-startup-05.md";
     const snapshot = updateSnapshotData(snap, (data) => {
       data.nodeStartupContext[node.id] = {
@@ -5103,7 +5105,7 @@ describe("RestoreOrchestrator", () => {
   it.each(["full", "subset"])("a startup failure's pane tail is in the %s restore response and stripped from the persisted event (workspaces-o9o.3)", async mode => {
     const snap = seedRigAndSnapshot({ nodes: [{ logicalId: "agent-a", role: "worker", runtime: "claude-code" }], resumeType: "none", restorePolicy: "relaunch_fresh", edges: [] });
     const snapshot = updateSnapshotData(snap, data => {
-      data.nodeStartupContext[data.nodes[0]!.id] = { projectionEntries: [], resolvedStartupFiles: [], startupActions: [], runtime: "claude-code" };
+      data.nodeStartupContext[must(data.nodes[0]).id] = { projectionEntries: [], resolvedStartupFiles: [], startupActions: [], runtime: "claude-code" };
     });
     const { StartupOrchestrator } = await import("../src/domain/startup-orchestrator.js");
     const tail = "PANE-TAIL-SENTINEL [oh-my-zsh] Would you like to update? [Y/n]";
@@ -5122,8 +5124,8 @@ describe("RestoreOrchestrator", () => {
       const eventType = mode === "full" ? "restore.completed" : "restore.subset_completed";
       const rows = db.prepare("SELECT payload FROM events WHERE type = ? ORDER BY seq DESC LIMIT 1").all(eventType) as { payload: string }[];
       expect(rows).toHaveLength(1);
-      expect(rows[0]!.payload).not.toContain("PANE-TAIL-SENTINEL");
-      expect(rows[0]!.payload).not.toContain("paneTail");
+      expect(must(rows[0]).payload).not.toContain("PANE-TAIL-SENTINEL");
+      expect(must(rows[0]).payload).not.toContain("paneTail");
     } finally { start.mockRestore(); }
   });
 
@@ -5342,7 +5344,7 @@ describe("RestoreOrchestrator", () => {
   it.each(["full", "subset"])("#729: persists startup warnings in the original %s restore receipt", async mode => {
     const snap = seedRigAndSnapshot({ nodes: [{ logicalId: "agent-a", role: "worker", runtime: "claude-code" }], resumeType: "none", restorePolicy: "relaunch_fresh", edges: [] });
     const snapshot = updateSnapshotData(snap, data => {
-      data.nodeStartupContext[data.nodes[0]!.id] = { projectionEntries: [], resolvedStartupFiles: [], startupActions: [], runtime: "claude-code" };
+      data.nodeStartupContext[must(data.nodes[0]).id] = { projectionEntries: [], resolvedStartupFiles: [], startupActions: [], runtime: "claude-code" };
     });
     const { StartupOrchestrator } = await import("../src/domain/startup-orchestrator.js");
     const warnings = ["Existing projection warning", "Startup submission unverified in agent-a@test-rig: capture unavailable."];
@@ -5358,7 +5360,7 @@ describe("RestoreOrchestrator", () => {
       const eventType = mode === "full" ? "restore.completed" : "restore.subset_completed";
       const rows = db.prepare("SELECT payload FROM events WHERE type = ? ORDER BY seq DESC LIMIT 1").all(eventType) as { payload: string }[];
       expect(rows).toHaveLength(1);
-      expect((JSON.parse(rows[0]!.payload) as { result: { warnings: string[] } }).result.warnings).toEqual(expect.arrayContaining(warnings));
+      expect((JSON.parse(must(rows[0]).payload) as { result: { warnings: string[] } }).result.warnings).toEqual(expect.arrayContaining(warnings));
       expect(result.ok).toBe(true);
     } finally { start.mockRestore(); }
   });
@@ -5369,7 +5371,7 @@ describe("RestoreOrchestrator", () => {
       resumeType: "none",
       edges: [],
     });
-    const node = snap.data.nodes[0]!;
+    const node = must(snap.data.nodes[0]);
     const missingPath = "/tmp/openrig-missing-optional-startup.md";
     const snapshot = updateSnapshotData(snap, (data) => {
       data.nodeStartupContext[node.id] = {
@@ -5484,7 +5486,7 @@ describe("RestoreOrchestrator", () => {
       });
       // Force a pre-restore validation failure: a seat with a checkpoint and NO cwd anywhere (the live node's, with the
       // snapshot's as its fallback, OF-128 L7) has nowhere to receive it (checkpoint_missing_node_cwd).
-      expect(snap.data.nodes[0]!.cwd ?? null).toBeNull();
+      expect(must(snap.data.nodes[0]).cwd ?? null).toBeNull();
 
       let invoked = false;
       const outcome = await orch.restore(snap.id, {
@@ -5727,7 +5729,7 @@ describe("RestoreOrchestrator", () => {
       it("with the first event damaged the second reconcile refuses by name and appends no duplicate (it used to append a second event)", async () => {
         const { orchestrator, seeded } = await reconcileOnce();
         const [first] = reconciledEvents();
-        db.prepare("UPDATE events SET payload = ? WHERE seq = ?").run("{not json", first!.seq);
+        db.prepare("UPDATE events SET payload = ? WHERE seq = ?").run("{not json", must(first).seq);
         const result = await orchestrator.reconcileNodeRuntimeTruth(seeded.rig.id, seeded.nodeId);
         expect(result).toMatchObject({ ok: false, code: "prior_reconciliation_unreadable" });
         expect(reconciledEvents()).toHaveLength(1);
@@ -5746,12 +5748,12 @@ describe("RestoreOrchestrator", () => {
       const listProcesses = () => {
         const rows = managedClaudeRows("tok-abc-123");
         if (failure === "background") {
-          rows[2]!.pgid = 9000;
-          rows.push({ ...rows[2]!, pid: 1237, pgid: 1235, command: "claude --resume another-session" });
+          must(rows[2]).pgid = 9000;
+          rows.push({ ...must(rows[2]), pid: 1237, pgid: 1235, command: "claude --resume another-session" });
         }
-        if (failure === "ambiguous") rows.push({ ...rows[2]!, pid: 1237 });
-        if (failure === "argv-lookalike") rows[2]!.command = "claude --model --resume tok-abc-123";
-        if (failure === "missing-metadata") rows[2]!.startedAt = "";
+        if (failure === "ambiguous") rows.push({ ...must(rows[2]), pid: 1237 });
+        if (failure === "argv-lookalike") must(rows[2]).command = "claude --model --resume tok-abc-123";
+        if (failure === "missing-metadata") must(rows[2]).startedAt = "";
         return Promise.resolve(rows);
       };
 
@@ -5836,8 +5838,8 @@ describe("RestoreOrchestrator", () => {
         "SELECT payload FROM events WHERE rig_id = ? AND type = 'restore.completed'"
       ).all(seeded.rig.id) as { payload: string }[];
       expect(completed).toHaveLength(1);
-      const parsed = JSON.parse(completed[0]!.payload) as { result: { nodes: { status: string }[] } };
-      expect(parsed.result.nodes[0]!.status).toBe("failed");
+      const parsed = JSON.parse(must(completed[0]).payload) as { result: { nodes: { status: string }[] } };
+      expect(must(parsed.result.nodes[0]).status).toBe("failed");
     });
 
     it("no-op, and it says the host did not answer, when the seat host is unreachable (OF-177: not 'not currently alive')", async () => {
@@ -6044,7 +6046,7 @@ describe("RestoreOrchestrator", () => {
 
       expect(result.ok).toBe(true);
       if (!result.ok) return;
-      const node = result.result.nodes[0]!;
+      const node = must(result.result.nodes[0]);
       expect(node.status).toBe("awaiting-decision");
       // The advice is the per-seat launch (whole-rig `rig up --fresh` is refused while a sibling is live).
       expect(node.error).toMatch(/rig seat launch 'worker@[^']+' --fresh --reason "<why>"/);
@@ -6071,7 +6073,7 @@ describe("RestoreOrchestrator", () => {
 
       expect(result.ok).toBe(true);
       if (!result.ok) return;
-      const node = result.result.nodes[0]!;
+      const node = must(result.result.nodes[0]);
       expect(node.status).toBe("awaiting-decision");
       expect(node.error).toContain("rolled back");
       // The session was PRESENT mid-flow (launch happened: createSession called)
@@ -6080,8 +6082,8 @@ describe("RestoreOrchestrator", () => {
       expect(vi.mocked(mockOf(tmux, "createSession"))).toHaveBeenCalled();
       expect(vi.mocked(mockOf(tmux, "killSession"))).toHaveBeenCalled();
       // No session row left running for the node.
-      const rig = rigRepo.listRigs()[0]!;
-      const nodeRow = rigRepo.getRig(rig.id)!.nodes[0]!;
+      const rig = must(rigRepo.listRigs()[0]);
+      const nodeRow = must(must(rigRepo.getRig(rig.id)).nodes[0]);
       const running = db.prepare("SELECT COUNT(*) as c FROM sessions WHERE node_id = ? AND status = 'running'").get(nodeRow.id) as { c: number };
       expect(running.c).toBe(0);
       // Prior binding restored (the pre-restore tmux session name).
@@ -6100,7 +6102,7 @@ describe("RestoreOrchestrator", () => {
         resumeToken: "tok",
         // deliberately NO withBinding — the node has no prior binding
       });
-      const nodeId = snap.data.nodes[0]!.id;
+      const nodeId = must(snap.data.nodes[0]).id;
       expect(sessionRegistry.getBindingForNode(nodeId)).toBeNull();
       const tmux = mockTmux();
       const claude = mockClaudeResume({ ok: false as const, code: "resume_failed", message: "err" });
@@ -6110,7 +6112,7 @@ describe("RestoreOrchestrator", () => {
 
       expect(result.ok).toBe(true);
       if (!result.ok) return;
-      const node = result.result.nodes[0]!;
+      const node = must(result.result.nodes[0]);
       expect(node.status).toBe("awaiting-decision");
       // Launched mid-flow, killed at terminal.
       expect(vi.mocked(mockOf(tmux, "createSession"))).toHaveBeenCalled();
@@ -6134,7 +6136,7 @@ describe("RestoreOrchestrator", () => {
         resumeToken: "tok",
         withBinding: "worker", // prior binding: tmuxSession only, externalSessionName null
       });
-      const nodeId = snap.data.nodes[0]!.id;
+      const nodeId = must(snap.data.nodes[0]).id;
       const tmux = mockTmux();
       const claude = stubOf<ClaudeResumeAdapter>({
         canResume: vi.fn((type: string | null) => type === "claude_name" || type === "claude_id"),
@@ -6151,7 +6153,7 @@ describe("RestoreOrchestrator", () => {
 
       expect(result.ok).toBe(true);
       if (!result.ok) return;
-      expect(result.result.nodes[0]!.status).toBe("awaiting-decision");
+      expect(must(result.result.nodes[0]).status).toBe("awaiting-decision");
       const binding = sessionRegistry.getBindingForNode(nodeId);
       // Prior binding restored exactly: tmuxSession back, null field stays null.
       expect(binding?.tmuxSession).toBe("r99-worker");
@@ -6175,7 +6177,7 @@ describe("RestoreOrchestrator", () => {
       const result = await orch.restore(snap.id);
       expect(result.ok).toBe(true);
       if (!result.ok) return;
-      expect(result.result.nodes[0]!.status).toBe("resumed");
+      expect(must(result.result.nodes[0]).status).toBe("resumed");
       expect(vi.mocked(mockOf(tmux, "killSession"))).not.toHaveBeenCalled();
     });
 
@@ -6193,7 +6195,7 @@ describe("RestoreOrchestrator", () => {
       const result = await orch.restore(snap.id);
       expect(result.ok).toBe(true);
       if (!result.ok) return;
-      const node = result.result.nodes[0]!;
+      const node = must(result.result.nodes[0]);
       expect(node.status).toBe("attention_required");
       expect(node.status).not.toBe("awaiting-decision");
       // The LIVE parked session is never killed.
@@ -6214,7 +6216,7 @@ describe("RestoreOrchestrator", () => {
 
       expect(result.ok).toBe(true);
       if (!result.ok) return;
-      expect(result.result.nodes[0]!.status).toBe("fresh-primed");
+      expect(must(result.result.nodes[0]).status).toBe("fresh-primed");
       expect(vi.mocked(mockOf(tmux, "createSession"))).toHaveBeenCalled();
     });
 
@@ -6232,7 +6234,7 @@ describe("RestoreOrchestrator", () => {
       const result = await orch.restore(snap.id, { freshLogicalIds: [mintLogicalId("worker")] });
       expect(result.ok).toBe(true);
       if (!result.ok) return;
-      expect(result.result.nodes[0]!.status).toBe("fresh-primed");
+      expect(must(result.result.nodes[0]).status).toBe("fresh-primed");
       // The resume path was deliberately skipped.
       expect(vi.mocked(mockOf(claude, "resume"))).not.toHaveBeenCalled();
     });
@@ -6331,7 +6333,7 @@ describe("RestoreOrchestrator", () => {
 
       expect(result.ok).toBe(true);
       if (!result.ok) return;
-      const node = result.result.nodes[0]!;
+      const node = must(result.result.nodes[0]);
       expect(node.status).toBe("attention_required");
       const sendKeysCalls = vi.mocked(mockOf(tmux, "sendKeys")).mock.calls;
       const sendTextCalls = vi.mocked(mockOf(tmux, "sendText")).mock.calls;
@@ -6382,7 +6384,7 @@ describe("RestoreOrchestrator", () => {
 
       expect(result.ok).toBe(true);
       if (!result.ok) return;
-      expect(result.result.nodes[0]!.status).toBe("resumed");
+      expect(must(result.result.nodes[0]).status).toBe("resumed");
       const allSent = vi.mocked(mockOf(tmux, "sendText")).mock.calls.map((c) => String(c[1] ?? ""));
       expect(allSent.every((s) => !s.includes("OpenRig session identity:"))).toBe(true);
       expect((db.prepare("SELECT startup_actions_json FROM node_startup_context WHERE node_id=?").get(node.id) as {startup_actions_json:string}).startup_actions_json).toContain("guard03-test-identity");
@@ -6628,7 +6630,7 @@ describe("RestoreOrchestrator", () => {
       });
       expect(result.ok).toBe(true);
       if (!result.ok) return;
-      const seat = result.result.nodes.find((n) => n.logicalId === "dev.impl")!;
+      const seat = must(result.result.nodes.find((n) => n.logicalId === "dev.impl"));
       expect(seat.status).toBe("failed");
       expect(seat.error).toContain(`Required startup file is missing for dev.impl: ${runningCulture}`);
       expect(seat.error).toContain("No session was started");
@@ -6694,7 +6696,7 @@ describe("RestoreOrchestrator", () => {
         ...culture, absolutePath: `${RUNNING_SPECS}/rigs/launch/first-project/CULTURE.md`,
         ownerRoot: `${RUNNING_SPECS}/rigs/launch/first-project`,
       }]);
-      expect(fs.readFileSync(delivered[0]!.absolutePath, "utf8")).toContain("ask dev-check for an independent check");
+      expect(fs.readFileSync(must(delivered[0]).absolutePath, "utf8")).toContain("ask dev-check for an independent check");
     });
 
     it("same-native resume: replay stays contained (no startup files delivered), stored built-ins notwithstanding", async () => {
@@ -6723,8 +6725,8 @@ describe("RestoreOrchestrator", () => {
         edges: [],
         withBinding: "seat-a",
       });
-      const aId = snap.data.nodes.find((n) => n.logicalId === "seat-a")!.id;
-      const bId = snap.data.nodes.find((n) => n.logicalId === "seat-b")!.id;
+      const aId = must(snap.data.nodes.find((n) => n.logicalId === "seat-a")).id;
+      const bId = must(snap.data.nodes.find((n) => n.logicalId === "seat-b")).id;
       // Seat A's prior state: a surface on its binding and an idle (not running) session row.
       seedSeatBinding(sessionRegistry, aId, { externalSessionName: mintSessionName("surface-prior-a") });
       const priorSession = sessionRegistry.registerSession(aId, mintSessionName("r99-seat-a-prior"));
@@ -6756,8 +6758,8 @@ describe("RestoreOrchestrator", () => {
 
       expect(result.ok ? null : `${result.code}: ${result.message}`).toBeNull();
       if (!result.ok) return;
-      const a = result.result.nodes.find((n) => n.logicalId === "seat-a")!;
-      const b = result.result.nodes.find((n) => n.logicalId === "seat-b")!;
+      const a = must(result.result.nodes.find((n) => n.logicalId === "seat-a"));
+      const b = must(result.result.nodes.find((n) => n.logicalId === "seat-b"));
       expect(a).toMatchObject({ nodeId: aId, status: "failed", error: expect.stringContaining("launcher exploded on A") as string });
       expect(b.nodeId).toBe(bId);
       expect(b.status).not.toBe("failed");
@@ -6799,12 +6801,12 @@ describe("RestoreOrchestrator", () => {
 
       expect(result.ok ? null : `${result.code}: ${result.message}`).toBeNull();
       if (!result.ok) return;
-      const a = result.result.nodes.find((n) => n.logicalId === "seat-a")!;
+      const a = must(result.result.nodes.find((n) => n.logicalId === "seat-a"));
       expect(a.nodeId).toBe(aId);
       expect(a.status).toBe("failed");
       expect(a.error).toContain("launcher exploded on A");
       expect(a.error).toContain("compensation exploded on A");
-      const b = result.result.nodes.find((n) => n.logicalId === "seat-b")!;
+      const b = must(result.result.nodes.find((n) => n.logicalId === "seat-b"));
       expect(b.nodeId).toBe(bId);
       expect(b.status).not.toBe("failed");
       expect(result.result.rigResult).toBe("partially_restored");
@@ -6835,8 +6837,8 @@ describe("RestoreOrchestrator", () => {
 
       expect(result.ok ? null : `${restoreDetail(result.code)}: ${restoreDetail(result.message)}`).toBeNull();
       if (!result.ok) return;
-      const a = result.launched!.find((n) => n.logicalId === "seat-a")!;
-      const b = result.launched!.find((n) => n.logicalId === "seat-b")!;
+      const a = must(must(result.launched).find((n) => n.logicalId === "seat-a"));
+      const b = must(must(result.launched).find((n) => n.logicalId === "seat-b"));
       expect(a).toMatchObject({ nodeId: aId, status: "failed", error: expect.stringContaining("launcher exploded on A") as string });
       expect(b.nodeId).toBe(bId);
       expect(b.status).not.toBe("failed");
@@ -6882,7 +6884,7 @@ describe("RestoreOrchestrator", () => {
 
       expect(result.ok ? null : `${result.code}: ${result.message}`).toBeNull();
       if (!result.ok) return;
-      const a = result.result.nodes.find((n) => n.logicalId === "seat-a")!;
+      const a = must(result.result.nodes.find((n) => n.logicalId === "seat-a"));
       expect(a).toMatchObject({ nodeId: aId, status: "failed", error: expect.stringContaining("finishLaunchBinding exploded on A") as string });
       expect(a.error).toContain("the launched session was left in place");
       expect(result.result.nodes.find((n) => n.logicalId === "seat-b")?.nodeId).toBe(bId);
@@ -6928,7 +6930,7 @@ describe("RestoreOrchestrator", () => {
 
       expect(result.ok ? null : `${result.code}: ${result.message}`).toBeNull();
       if (!result.ok) return;
-      const a = result.result.nodes.find((n) => n.logicalId === "seat-a")!;
+      const a = must(result.result.nodes.find((n) => n.logicalId === "seat-a"));
       expect(a.status).toBe("failed");
       expect(a.error).toContain("first status write exploded");
       expect(db.prepare("SELECT status FROM sessions WHERE id = ?").get(second.id)).toEqual({ status: "detached" });
@@ -6976,8 +6978,8 @@ describe("RestoreOrchestrator", () => {
 
       expect(result.ok ? null : `${result.code}: ${result.message}`).toBeNull();
       if (!result.ok) return;
-      const a = result.result.nodes.find((n) => n.logicalId === "seat-a")!;
-      const b = result.result.nodes.find((n) => n.logicalId === "seat-b")!;
+      const a = must(result.result.nodes.find((n) => n.logicalId === "seat-a"));
+      const b = must(result.result.nodes.find((n) => n.logicalId === "seat-b"));
       expect(a.status).not.toBe("failed");
       expect(sessionRegistry.getSessionsForRig(snap.rigId).some((s) => s.nodeId === aId && s.status === "running")).toBe(true);
       expect(b).toMatchObject({ nodeId: bId, status: "failed", error: expect.stringContaining("launcher exploded on B") as string });
@@ -7000,7 +7002,7 @@ describe("RestoreOrchestrator", () => {
 
       expect(result.ok ? null : `${result.code}: ${result.message}`).toBeNull();
       if (!result.ok) return;
-      const a = result.result.nodes.find((n) => n.logicalId === "seat-a")!;
+      const a = must(result.result.nodes.find((n) => n.logicalId === "seat-a"));
       expect(a).toMatchObject({ nodeId: aId, status: "failed", error: expect.stringContaining("launcher exploded on A") as string });
       expect(a.error).not.toContain("left in place");
       expect(sessionRegistry.getBindingForNode(aId)?.externalSessionName).toBe("surface-prior-a");
@@ -7021,7 +7023,7 @@ describe("RestoreOrchestrator", () => {
 
       expect(result.ok ? null : `${result.code}: ${result.message}`).toBeNull();
       if (!result.ok) return;
-      const a = result.result.nodes.find((n) => n.logicalId === "seat-a")!;
+      const a = must(result.result.nodes.find((n) => n.logicalId === "seat-a"));
       expect(a).toMatchObject({ nodeId: aId, status: "failed", error: expect.stringContaining("post-launch exploded on A") as string });
       expect(a.error).toContain("the launched session was left in place");
       // The launched binding stands; the prior surface was not written back over it.
@@ -7051,7 +7053,7 @@ describe("RestoreOrchestrator", () => {
 
       expect(result.ok ? null : `${result.code}: ${result.message}`).toBeNull();
       if (!result.ok) return;
-      const a = result.result.nodes.find((n) => n.logicalId === "seat-a")!;
+      const a = must(result.result.nodes.find((n) => n.logicalId === "seat-a"));
       expect(a).toMatchObject({ nodeId: aId, status: "failed", error: expect.stringContaining("rollback exploded on A") as string });
       expect(a.error).not.toContain("left in place");
       expect(a.error).toContain("no session was launched");
@@ -7080,7 +7082,7 @@ describe("RestoreOrchestrator", () => {
       expect(result.ok ? null : `${result.code}: ${result.message}`).toBeNull();
       if (!result.ok) return;
       expect(result.result.nodes).toEqual([expect.objectContaining({ nodeId: newNode.id, status: "failed", error: expect.stringContaining("launcher exploded on regrown seat") as string })]);
-      expect(result.result.nodes[0]!.nodeId).not.toBe(oldNode.id);
+      expect(must(result.result.nodes[0]).nodeId).not.toBe(oldNode.id);
     });
   });
   // Deliver, labelled (review of 84a26669, F1): a restore that resumes the saved conversation launches the same agent again. The launch mints a new

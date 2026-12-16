@@ -28,6 +28,7 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { parseInstant, storedTimeOf, timeTextOf, type Instant } from "../src/domain/time-values.js";
+import { must } from "./helpers/must.js";
 
 interface ReplayCorpus {
   cases: {
@@ -389,12 +390,13 @@ describe("deterministic health detectors", () => {
       startedAt: "2026-09-03T10:00:00Z",
       endedAt: "2026-09-03T11:00:00Z",
     });
-    const critical = evaluateHealthDetectors([{
+    const activeFirst = must(active[0]);
+    const critical = must(evaluateHealthDetectors([{
       ...base,
       source: criticalSource,
       lastObservedAt: "2026-09-03T10:40:00Z",
-    }])[0]!;
-    expect(critical).toMatchObject({ id: active[0]!.id, status: "active", severity: "critical" });
+    }])[0]);
+    expect(critical).toMatchObject({ id: activeFirst.id, status: "active", severity: "critical" });
 
     const clearedEvidence = adaptContextUsageEvidence(mintNodeId("seat-a"), {
       availability: "known", reason: null, source: "codex_token_count_jsonl",
@@ -423,14 +425,14 @@ describe("deterministic health detectors", () => {
       startedAt: "2026-09-03T10:00:00Z",
       endedAt: "2026-09-03T11:00:00Z",
     });
-    const restarted = evaluateHealthDetectors([{
+    const restarted = must(evaluateHealthDetectors([{
       ...base,
       source: restartedSource,
       lastObservedAt: "2026-09-03T10:55:00Z",
-    }])[0]!;
+    }])[0]);
     expect(restarted).toMatchObject({ status: "active", startedAt: "2026-09-03T10:55:00Z" });
     expect(restarted).toMatchObject({ severity: "warning" });
-    expect(restarted.id).not.toBe(active[0]!.id);
+    expect(restarted.id).not.toBe(activeFirst.id);
 
     const staleSource = boundedSource({
       evidence: [freshPressure],
@@ -446,49 +448,56 @@ describe("deterministic health detectors", () => {
     const controls = new Map(corpus.cases.ordinaryControls.map((item) => [item.id, item]));
     const mission = { type: "mission", projectId: "openrig", missionId: "ordinary-controls" } as const;
     const seat = { type: "seat", rigId: mintRigId("rig-a"), seatId: "seat-a" } as const;
-    const queue = controls.get("single-proportional-review")!;
+    const queue = must(controls.get("single-proportional-review"));
+    const queueStartedAt = must(must(queue.events[0]).observedAt);
+    const queueEndedAt = must(must(queue.events.at(-1)).observedAt);
     const queueEvidenceItems = queue.events.map((event) => queueEvidence({
       sourceOrder: event.sourceOrder,
       transitionId: event.sourceOrder + 1,
-      observedAt: event.observedAt!,
+      observedAt: must(event.observedAt),
       state: event.state,
     }));
     const queueSource = boundedSource({
       evidence: queueEvidenceItems,
-      startedAt: queue.events[0]!.observedAt!,
-      endedAt: queue.events.at(-1)!.observedAt!,
+      startedAt: queueStartedAt,
+      endedAt: queueEndedAt,
     });
-    const productive = controls.get("productive-volume")!;
+    const productive = must(controls.get("productive-volume"));
+    const productiveStartedAt = must(must(productive.events[0]).observedAt);
+    const productiveEndedAt = must(must(productive.events.at(-1)).observedAt);
     const productiveEvidence = productive.events.map((event) => adaptWorkGraphEvidence({
       sourceOrder: event.sourceOrder,
-      observedAt: event.observedAt!,
+      observedAt: must(event.observedAt),
       nodeType: "mission",
       nodeId: "ordinary-controls",
       missionId: "ordinary-controls",
-      stage: event.candidate!,
+      stage: must(event.candidate),
     }));
     const productiveSource = boundedSource({
       evidence: productiveEvidence,
-      startedAt: productive.events[0]!.observedAt!,
-      endedAt: productive.events.at(-1)!.observedAt!,
+      startedAt: productiveStartedAt,
+      endedAt: productiveEndedAt,
     });
-    const recovery = controls.get("one-recovery-wake")!;
+    const recovery = must(controls.get("one-recovery-wake"));
+    const recoveryStartedAt = must(must(recovery.events[0]).observedAt);
+    const recoveryEndedAt = must(must(recovery.events.at(-1)).observedAt);
     const wakeEvidence = adaptWatchdogHistoryEvidence({
       historyId: "ordinary-wake",
       jobId: "ordinary-wake",
-      evaluatedAt: storedTimeOf(recovery.events[0]!.observedAt!),
+      evaluatedAt: storedTimeOf(recoveryStartedAt),
       outcome: "sent",
       deliveryStatus: "delivered",
     }, 0);
     const wakeSource = boundedSource({
       evidence: [wakeEvidence],
-      startedAt: recovery.events[0]!.observedAt!,
-      endedAt: recovery.events.at(-1)!.observedAt!,
+      startedAt: recoveryStartedAt,
+      endedAt: recoveryEndedAt,
     });
-    const stale = controls.get("stale-context")!.events[0]!;
+    const stale = must(must(controls.get("stale-context")).events[0]);
+    const staleObservedAt = must(stale.observedAt);
     const staleEvidence = adaptContextUsageEvidence(mintNodeId("seat-a"), {
       availability: "known", reason: null, source: "codex_token_count_jsonl",
-      usedPercentage: stale.usedPercentage!, remainingPercentage: 18, contextWindowSize: 250_000,
+      usedPercentage: must(stale.usedPercentage), remainingPercentage: 18, contextWindowSize: 250_000,
       totalInputTokens: null, totalOutputTokens: null, currentUsage: null, transcriptPath: null,
       sessionId: "session-a", sessionName: "seat-a@rig-a", sampledAt: stale.observedAt, fresh: false,
     }, 0);
@@ -502,25 +511,25 @@ describe("deterministic health detectors", () => {
     const records = evaluateHealthDetectors([
       {
         kind: "coordination-lineage", scope: mission,
-        episodeStartedAt: queue.events[0]!.observedAt!, lastObservedAt: queue.events.at(-1)!.observedAt!,
+        episodeStartedAt: queueStartedAt, lastObservedAt: queueEndedAt,
         source: queueSource, lineageId: mintQitemId("ordinary-review"), coordinationTransitions: queue.events.length,
         productStateChanges: 1, boundedAuthority: false, reviewReturns: 1, candidateChanges: 1, newRiskClasses: 0,
       },
       {
         kind: "coordination-lineage", scope: mission,
-        episodeStartedAt: productive.events[0]!.observedAt!, lastObservedAt: productive.events.at(-1)!.observedAt!,
+        episodeStartedAt: productiveStartedAt, lastObservedAt: productiveEndedAt,
         source: productiveSource, lineageId: mintQitemId("productive-volume"), coordinationTransitions: productive.events.length,
         productStateChanges: new Set(productive.events.map((event) => event.candidate)).size,
         boundedAuthority: false, reviewReturns: 0, candidateChanges: 2, newRiskClasses: 0,
       },
       {
         kind: "wake-lineage", scope: mission,
-        episodeStartedAt: recovery.events[0]!.observedAt!, lastObservedAt: recovery.events.at(-1)!.observedAt!,
+        episodeStartedAt: recoveryStartedAt, lastObservedAt: recoveryEndedAt,
         source: wakeSource, lineageId: mintQitemId("ordinary-wake"), wakeCount: 1, rescueWakeCount: 1, existingNextAction: true,
       },
       {
         kind: "context-pressure", scope: seat,
-        episodeStartedAt: stale.observedAt!, lastObservedAt: stale.observedAt!, source: staleSource,
+        episodeStartedAt: staleObservedAt, lastObservedAt: staleObservedAt, source: staleSource,
         sourceName: "codex_token_count_jsonl", continuity: "unavailable",
       },
     ]);
@@ -528,7 +537,7 @@ describe("deterministic health detectors", () => {
     expect(records).toHaveLength(1);
     expect(records[0]).toMatchObject({ detector: "context.pressure", status: "indeterminate" });
 
-    const unavailable = controls.get("unavailable-context")!.events[0]!;
+    const unavailable = must(must(controls.get("unavailable-context")).events[0]);
     const unavailableEvidence = adaptContextUsageEvidence(mintNodeId("seat-a"), {
       availability: "unknown", reason: "no_data", source: null,
       usedPercentage: null, remainingPercentage: null, contextWindowSize: null,
@@ -550,7 +559,7 @@ describe("deterministic health detectors", () => {
   it("deduplicates one continuing episode and returns deterministic bytes across input order", () => {
     const observations = staleConductorObservations();
     const refreshed = {
-      ...observations[0]!,
+      ...must(observations[0]),
       lastObservedAt: "2026-09-04T04:51:31.138Z",
     };
     const first = evaluateHealthDetectors([...observations, refreshed]);
@@ -642,7 +651,7 @@ describe("daemon health projection route", () => {
         startedAt: sampleAt(0),
       });
 
-      const first = body.records[0]!;
+      const first = must(body.records[0]);
       writeUsage(97, 10);
       const continuing = (await (await setup.app.request(
         `/api/health?scope_type=seat&scope_id=${node.id}`,
@@ -691,7 +700,7 @@ describe("daemon health projection route", () => {
         `/api/health?scope_type=seat&scope_id=${node.id}`,
       )).json()) as typeof body;
       expect(restarted.records[0]).toMatchObject({ status: "active", severity: "warning" });
-      expect(restarted.records[0]!.id).not.toBe(first.id);
+      expect(must(restarted.records[0]).id).not.toBe(first.id);
       expect((await setup.app.request("/api/health/missing")).status).toBe(404);
       expect((await setup.app.request("/api/health", { method: "POST" })).status).toBe(404);
       expect((await setup.app.request("/api/health?limit=0")).status).toBe(400);
@@ -732,7 +741,7 @@ describe("daemon health projection route", () => {
         .run(node.id, session.id, session.sessionName, iso(10), iso(10));
       const body = (await (await setup.app.request(`/api/health?scope_type=seat&scope_id=${node.id}`)).json()) as { records: { startedAt: string }[] };
       expect(body.records).toHaveLength(1);
-      expect(body.records[0]!.startedAt).toBe(firstText);
+      expect(must(body.records[0]).startedAt).toBe(firstText);
     } finally {
       db.close();
     }
@@ -750,7 +759,7 @@ describe("daemon health projection route", () => {
     expect(reads).toBe(1);
     expect(listed.records).toHaveLength(2);
     expect(listed).toMatchObject({ total: 3, limit: 2, truncated: true });
-    service.get(listed.records[0]!.id);
+    service.get(must(listed.records[0]).id);
     expect(reads).toBe(2);
   });
 });

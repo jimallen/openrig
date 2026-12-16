@@ -318,6 +318,8 @@ export const NO_NON_NULL_ASSERTION_FILES = [
   "packages/daemon/src/domain/rigspec-instantiator.ts",
   "packages/daemon/src/domain/session-transport.ts",
   "packages/daemon/src/domain/usage-series.ts",
+  "packages/daemon/test/health-detectors.test.ts",
+  "packages/daemon/test/restore-orchestrator.test.ts",
 ];
 
 export default defineConfig(
