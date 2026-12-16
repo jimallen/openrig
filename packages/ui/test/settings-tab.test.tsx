@@ -12,7 +12,7 @@ beforeEach(() => {
   mockFetch.mockReset();
 });
 
-afterEach(() => cleanup());
+afterEach(() => { cleanup(); });
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -46,7 +46,7 @@ describe("SettingsTab — User Settings v0", () => {
     mockFetch.mockResolvedValue(jsonResponse(makeSettingsResponse()));
     render(createTestRouter({ component: () => <SettingsTab />, path: "/" }));
 
-    await waitFor(() => expect(screen.getByTestId("settings-tab")).toBeDefined());
+    await waitFor(() => { expect(screen.getByTestId("settings-tab")).toBeDefined(); });
     expect(screen.getByTestId("setting-workspace.root")).toBeDefined();
     expect(screen.getByTestId("setting-workspace.slices_root")).toBeDefined();
     expect(screen.getByTestId("setting-workspace.steering_path")).toBeDefined();
@@ -72,7 +72,7 @@ describe("SettingsTab — User Settings v0", () => {
     mockFetch.mockResolvedValue(jsonResponse(response));
     render(createTestRouter({ component: () => <SettingsTab />, path: "/" }));
 
-    await waitFor(() => expect(screen.getByTestId("settings-tab")).toBeDefined());
+    await waitFor(() => { expect(screen.getByTestId("settings-tab")).toBeDefined(); });
     for (const key of ["workspace.catalog_path", "daemon.host"]) {
       const row = screen.getByTestId(`setting-${key}`);
       expect(row.textContent, key).toContain("Not reported by this daemon");
@@ -95,7 +95,7 @@ describe("SettingsTab — User Settings v0", () => {
     });
 
     render(createTestRouter({ component: () => <SettingsTab />, path: "/" }));
-    await waitFor(() => expect(screen.getByTestId("setting-workspace.slices_root")).toBeDefined());
+    await waitFor(() => { expect(screen.getByTestId("setting-workspace.slices_root")).toBeDefined(); });
 
     fireEvent.click(screen.getByTestId("setting-workspace.slices_root-edit"));
     const input = screen.getByTestId<HTMLInputElement>("setting-workspace.slices_root-input");
@@ -114,7 +114,7 @@ describe("SettingsTab — User Settings v0", () => {
   it("Reset button is hidden for default-source rows; visible for non-default", async () => {
     mockFetch.mockResolvedValue(jsonResponse(makeSettingsResponse()));
     render(createTestRouter({ component: () => <SettingsTab />, path: "/" }));
-    await waitFor(() => expect(screen.getByTestId("setting-workspace.root")).toBeDefined());
+    await waitFor(() => { expect(screen.getByTestId("setting-workspace.root")).toBeDefined(); });
 
     // workspace.root is source=default → no reset
     expect(screen.queryByTestId("setting-workspace.root-reset")).toBeNull();
@@ -145,17 +145,17 @@ describe("SettingsTab — User Settings v0", () => {
     });
 
     render(createTestRouter({ component: () => <SettingsTab />, path: "/" }));
-    await waitFor(() => expect(screen.getByTestId("settings-init-workspace")).toBeDefined());
+    await waitFor(() => { expect(screen.getByTestId("settings-init-workspace")).toBeDefined(); });
     fireEvent.click(screen.getByTestId("settings-init-workspace"));
 
-    await waitFor(() => expect(initCalled).toBe(true));
-    await waitFor(() => expect(screen.getByTestId("settings-init-result")).toBeDefined());
+    await waitFor(() => { expect(initCalled).toBe(true); });
+    await waitFor(() => { expect(screen.getByTestId("settings-init-result")).toBeDefined(); });
     expect(screen.getByTestId("settings-init-result").textContent).toContain("created 4 subdir");
   });
 
   it("renders a friendly error when the daemon route 503s", async () => {
     mockFetch.mockResolvedValue(jsonResponse({ error: "settings_unavailable" }, 503));
     render(createTestRouter({ component: () => <SettingsTab />, path: "/" }));
-    await waitFor(() => expect(screen.getByTestId("settings-error")).toBeDefined());
+    await waitFor(() => { expect(screen.getByTestId("settings-error")).toBeDefined(); });
   });
 });

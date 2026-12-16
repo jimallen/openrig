@@ -118,7 +118,7 @@ describe("FleetBand — the FS-1 fetch gate + no-fleet behavior (rev1 note #3, e
     const urls = stubFetch(HOSTS_EMPTY, fleetFixture());
     const { container } = renderBand();
     // Let the hosts query settle, then hold: no band, no fleet request.
-    await waitFor(() => expect(urls.some((u) => u.includes("/api/hosts"))).toBe(true));
+    await waitFor(() => { expect(urls.some((u) => u.includes("/api/hosts"))).toBe(true); });
     expect(container.querySelector('[data-testid="fleet-band"]')).toBeNull();
     expect(urls.some((u) => u.includes("/api/review/fleet"))).toBe(false);
   });
@@ -126,7 +126,7 @@ describe("FleetBand — the FS-1 fetch gate + no-fleet behavior (rev1 note #3, e
   it("a registered remote host enables the ONE shared fleet read and renders the band", async () => {
     const urls = stubFetch(HOSTS_ONE_REMOTE, fleetFixture());
     const { getByTestId } = renderBand();
-    await waitFor(() => expect(getByTestId("fleet-band")).toBeTruthy());
+    await waitFor(() => { expect(getByTestId("fleet-band")).toBeTruthy(); });
     expect(urls.some((u) => u.includes("/api/review/fleet"))).toBe(true);
   });
 });
@@ -135,7 +135,7 @@ describe("FleetBand — rollup + worst line (the LOCKED band twin's anatomy)", (
   it("renders the DAEMON rollup + the first ▲ as the worst line (host-chipped) + OPEN FLEET → to the route", async () => {
     stubFetch(HOSTS_ONE_REMOTE, fleetFixture());
     const { getByTestId } = renderBand();
-    await waitFor(() => expect(getByTestId("fleet-band")).toBeTruthy());
+    await waitFor(() => { expect(getByTestId("fleet-band")).toBeTruthy(); });
     expect(getByTestId("fleet-band-rollup").textContent).toContain("● 1");
     expect(getByTestId("fleet-band-rollup").textContent).toContain("▲ 1");
     expect(getByTestId("fleet-band-rollup").textContent).toContain("2 hosts");
@@ -154,7 +154,7 @@ describe("FleetBand — rollup + worst line (the LOCKED band twin's anatomy)", (
       }),
     );
     const { getByTestId } = renderBand();
-    await waitFor(() => expect(getByTestId("fleet-band")).toBeTruthy());
+    await waitFor(() => { expect(getByTestId("fleet-band")).toBeTruthy(); });
     expect(getByTestId("fleet-band").textContent).toContain("quiet");
   });
 
@@ -166,7 +166,7 @@ describe("FleetBand — rollup + worst line (the LOCKED band twin's anatomy)", (
       }),
     );
     const { getByTestId } = renderBand();
-    await waitFor(() => expect(getByTestId("fleet-band")).toBeTruthy());
+    await waitFor(() => { expect(getByTestId("fleet-band")).toBeTruthy(); });
     expect(getByTestId("fleet-band-rollup").textContent).toContain("1 unreachable");
   });
 });
@@ -187,7 +187,7 @@ describe("FleetBand — guard B1 regression: an unreadable registry is NEVER hid
     const { getByTestId } = renderBand();
     // The fetch-gate must OPEN on hosts failure (the daemon composer is the
     // SSOT), and the honest ambient line must render.
-    await waitFor(() => expect(getByTestId("fleet-band")).toBeTruthy());
+    await waitFor(() => { expect(getByTestId("fleet-band")).toBeTruthy(); });
     expect(urls.some((u) => u.includes("/api/review/fleet"))).toBe(true);
     expect(getByTestId("fleet-band").textContent).toContain("host registry unreadable — local-only glance");
   });
@@ -195,7 +195,7 @@ describe("FleetBand — guard B1 regression: an unreadable registry is NEVER hid
   it("a KNOWN-empty registry (hosts 200 with zero rows) stays fetch-gated — the FS-1 discipline is preserved", async () => {
     const urls = stubFetch(HOSTS_EMPTY, fleetFixture());
     const { container } = renderBand();
-    await waitFor(() => expect(urls.some((u) => u.includes("/api/hosts"))).toBe(true));
+    await waitFor(() => { expect(urls.some((u) => u.includes("/api/hosts"))).toBe(true); });
     expect(container.querySelector('[data-testid="fleet-band"]')).toBeNull();
     expect(urls.some((u) => u.includes("/api/review/fleet"))).toBe(false);
   });
@@ -205,7 +205,7 @@ describe("FleetBand — inspection-only (guard binding note #1)", () => {
   it("renders no mutation affordance: the only interactive element is the OPEN FLEET navigation anchor", async () => {
     stubFetch(HOSTS_ONE_REMOTE, fleetFixture());
     const { getByTestId, container } = renderBand();
-    await waitFor(() => expect(getByTestId("fleet-band")).toBeTruthy());
+    await waitFor(() => { expect(getByTestId("fleet-band")).toBeTruthy(); });
     expect(container.querySelectorAll("button")).toHaveLength(0);
     const anchors = container.querySelectorAll("a");
     expect(anchors).toHaveLength(1);

@@ -185,10 +185,8 @@ export function SpecsTreeView(): JSX.Element {
     plugins: false,
   });
   const [expandedSkills, setExpandedSkills] = useState<Record<string, boolean>>({});
-  const toggle = (id: string) =>
-    setExpanded((prev) => ({ ...prev, [id]: !prev[id] }));
-  const toggleSkill = (id: string) =>
-    setExpandedSkills((prev) => ({ ...prev, [id]: !prev[id] }));
+  const toggle = (id: string) => { setExpanded((prev) => ({ ...prev, [id]: !prev[id] })); };
+  const toggleSkill = (id: string) => { setExpandedSkills((prev) => ({ ...prev, [id]: !prev[id] })); };
 
   const sections = useMemo<SectionDef[]>(() => {
     const rigSpecs = library.filter((entry) => entry.kind === "rig" && !entry.hasServices).map(specEntry);
@@ -288,9 +286,9 @@ export function SpecsTreeView(): JSX.Element {
                 key={def.id}
                 def={def}
                 expanded={!!expanded[def.id]}
-                onToggle={() => toggle(def.id)}
+                onToggle={() => { toggle(def.id); }}
                 navigateTo={navigateTo}
-                onNavigate={navigateTo ? () => setExpanded((prev) => ({ ...prev, [def.id]: true })) : undefined}
+                onNavigate={navigateTo ? () => { setExpanded((prev) => ({ ...prev, [def.id]: true })); } : undefined}
               />
             );
           }
@@ -304,7 +302,7 @@ export function SpecsTreeView(): JSX.Element {
               <div className="w-full flex items-center gap-1 px-2 py-1 hover:bg-surface-low text-left">
                 <button
                   type="button"
-                  onClick={() => toggle("skills")}
+                  onClick={() => { toggle("skills"); }}
                   data-testid="specs-section-toggle-skills"
                   aria-label={`${skillsExpanded ? "Collapse" : "Expand"} Skills`}
                   className="inline-flex h-4 w-4 shrink-0 items-center justify-center text-on-surface-variant hover:text-on-surface"
@@ -314,7 +312,7 @@ export function SpecsTreeView(): JSX.Element {
                 <Link
                   to="/specs/skills"
                   data-testid="specs-section-link-skills"
-                  onClick={() => setExpanded((prev) => ({ ...prev, skills: true }))}
+                  onClick={() => { setExpanded((prev) => ({ ...prev, skills: true })); }}
                   className="font-mono text-[11px] uppercase tracking-wide text-on-surface flex-1 hover:underline"
                 >
                   Skills
@@ -410,7 +408,7 @@ function SkillsTree({ skills, loading, activeSkillId, expandedCategories, onTogg
           <li key={category} data-testid={`skills-category-${category}`}>
             <button
               type="button"
-              onClick={() => onToggleCategory(categoryKey)}
+              onClick={() => { onToggleCategory(categoryKey); }}
               data-testid={`skills-category-toggle-${category}`}
               className="w-full flex items-center gap-1 px-2 py-0.5 hover:bg-surface-low text-left"
             >

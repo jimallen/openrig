@@ -83,9 +83,9 @@ export function RigNode({ data }: { data: RigNodeData }): JSX.Element {
   useEffect(() => {
     if (prevStatusRef.current !== data.startupStatus && prevStatusRef.current !== null) {
       setStatusChanged(true);
-      const timer = setTimeout(() => setStatusChanged(false), 600);
+      const timer = setTimeout(() => { setStatusChanged(false); }, 600);
       prevStatusRef.current = data.startupStatus;
-      return () => clearTimeout(timer);
+      return () => { clearTimeout(timer); };
     }
     prevStatusRef.current = data.startupStatus;
     return undefined;
@@ -274,8 +274,8 @@ export function RigNode({ data }: { data: RigNodeData }): JSX.Element {
             data-testid="package-badge"
             title={data.packageRefs.join(", ")}
             className="font-mono text-[8px] text-on-surface-variant"
-            onClick={(e) => e.stopPropagation()}
-            onKeyDown={(e) => e.stopPropagation()}
+            onClick={(e) => { e.stopPropagation(); }}
+            onKeyDown={(e) => { e.stopPropagation(); }}
           >
             PKG {data.packageRefs.length}
           </div>
@@ -299,8 +299,8 @@ export function RigNode({ data }: { data: RigNodeData }): JSX.Element {
           <div
             data-testid="node-toolbar"
             className="absolute right-2 top-8 z-20 flex flex-wrap justify-end gap-1 opacity-0 transition-opacity group-hover:!opacity-100 group-hover:opacity-100 group-focus-within:!opacity-100 group-focus-within:opacity-100"
-            onClick={(e) => e.stopPropagation()}
-            onKeyDown={(e) => e.stopPropagation()}
+            onClick={(e) => { e.stopPropagation(); }}
+            onKeyDown={(e) => { e.stopPropagation(); }}
           >
             {data.rigId && terminalSessionName && (
               <TerminalPreviewPopover
