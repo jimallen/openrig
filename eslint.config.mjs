@@ -1259,6 +1259,16 @@ export const NO_UNNECESSARY_CONDITION_FILES = [
   "packages/cli/test/front-door.test.ts",
   "packages/cli/test/hermetic-env.setup.ts",
   "packages/cli/test/mcp-server.test.ts",
+  // cli cohort 1/2 slice 4/4 (workspaces-oi4t.23.217)
+  "packages/cli/test/ob79-health-refusal-callers.test.ts",
+  "packages/cli/test/queue-update-metadata-reject-cli.test.ts",
+  "packages/cli/test/restore.test.ts",
+  "packages/cli/test/scope-approve-workspace.test.ts",
+  "packages/cli/test/scope-audit-shadowed-node.test.ts",
+  "packages/cli/test/scope-progress.test.ts",
+  "packages/cli/test/up.test.ts",
+  "packages/cli/test/vgjv-stalled-daemon-diagnosis.test.ts",
+  "packages/cli/test/whoami-hc-identity.real.test.ts",
 ];
 
 export default defineConfig(

@@ -64,7 +64,7 @@ describe("Restore CLI (L3)", () => {
   beforeAll(async () => {
     server = http.createServer((req, res) => {
       lastRoutePath = req.url ?? null;
-      if (req.url?.startsWith("/api/rigs/") && req.url?.includes("/restore/") && (req.method === "POST" || req.method === "GET")) {
+      if (req.url?.startsWith("/api/rigs/") && req.url.includes("/restore/") && (req.method === "POST" || req.method === "GET")) {
         res.writeHead(routeResponse.status, { "Content-Type": "application/json" });
         res.end(JSON.stringify(routeResponse.body));
         return;

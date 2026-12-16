@@ -31,7 +31,7 @@ import { SqliteRigEventLog } from "../../daemon/src/adapters/sqlite-rig-event-lo
 import { asLifecycleDeps } from "./helpers/mock-lifecycle-deps.js";
 import type { QueueDeps } from "../src/commands/queue.js";
 
-let db: Database.Database;
+let db: Database.Database | undefined;
 let bus: EventBus;
 let repo: ComposedQueueRepository;
 // The public read of a row the test just wrote (QueueRepository.getByIdOrThrow is private; this is the same lookup).
@@ -106,8 +106,9 @@ async function runCli(args: string[]): Promise<{ out: string; exit: number | und
   return { out: out.join("\n"), exit };
 }
 
-const txnCount = (id: string) => (db.prepare("SELECT count(*) c FROM queue_transitions WHERE qitem_id = ?").get(id) as { c: number }).c;
-const eventCount = () => (db.prepare("SELECT count(*) c FROM events").get() as { c: number }).c;
+const requireDb = (): Database.Database => must(db, "test db");
+const txnCount = (id: string) => (requireDb().prepare("SELECT count(*) c FROM queue_transitions WHERE qitem_id = ?").get(id) as { c: number }).c;
+const eventCount = () => (requireDb().prepare("SELECT count(*) c FROM events").get() as { c: number }).c;
 
 describe("51-06 D2 — real CLI->loopback HTTP->queueRoutes/QueueRepository acceptance", () => {
   let id: string;
@@ -138,7 +139,7 @@ describe("51-06 D2 — real CLI->loopback HTTP->queueRoutes/QueueRepository acce
   });
 
   it.each([false, true])("a blank --summary is applied without it and reported as not stored (json=%s)", async (json) => {
-    db.prepare("UPDATE queue_items SET summary = ? WHERE qitem_id = ?").run("Original subject", id);
+    requireDb().prepare("UPDATE queue_items SET summary = ? WHERE qitem_id = ?").run("Original subject", id);
     const { out, exit } = await runCli(["update", id, "--state", "in-progress", "--summary", " ", ...(json ? ["--json"] : [])]);
     expect(exit).toBeFalsy();
     expect(getItem(id)).toMatchObject({ state: "in-progress", summary: "Original subject" });

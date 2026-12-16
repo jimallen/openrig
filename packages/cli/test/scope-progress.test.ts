@@ -54,7 +54,7 @@ async function run(args: string[], workspace: string): Promise<CaptureResult> {
   try {
     await program.parseAsync(["node", "rig", "scope", ...args, "--workspace", path.dirname(workspace)]);
   } catch (err) {
-    const msg = (err as Error).message ?? "";
+    const msg = (err as { message?: string }).message ?? "";
     if (!msg.startsWith("__EXIT__")) stderrBuf.push(msg + "\n");
   } finally {
     process.stdout.write = origWrite;
