@@ -1062,7 +1062,7 @@ function unconfirmedLines(effect: Extract<EffectCheck, { state: "staged" }>, hea
 /** The machine outcome for an unresolved staged effect: unknown after an unreadable recheck, otherwise not consumed. */
 function unresolvedOutcome(effect: EffectCheck | undefined): "submit-unconfirmed" | "staged-not-consumed" | "capture-unconfirmed" | "capture-refused" {
   if (effect && !effect.checked) return hasEffectGuidance(effect) ? "capture-refused" : "capture-unconfirmed";
-  return effect && effect.checked && effect.state === "staged" && (effect.remedy === "submitted-unconfirmed" || effect.remedy === "submit-unanswered")
+  return effect && effect.state === "staged" && (effect.remedy === "submitted-unconfirmed" || effect.remedy === "submit-unanswered")
     ? "submit-unconfirmed" : "staged-not-consumed";
 }
 
@@ -1282,12 +1282,12 @@ async function sendThroughLocalDaemon(
   opts: { id?: string; urgent?: boolean; json?: boolean },
   deps: SendDeps,
 ): Promise<{ kind: "done" } | { kind: "direct"; reason?: string; binding?: "far_unbound" }> {
-  let res: { status: number; data: Record<string, unknown> };
+  let res: { status: number; data: Record<string, unknown> | null | undefined };
   try {
     const localTarget = await resolveLocalDaemonTarget(deps);
     if (reportLocalHealthRefusal(localTarget, opts.json)) return { kind: "done" };
     const client = deps.clientFactory(localTarget.url);
-    res = await retryUnsentStall(() => client.post<Record<string, unknown>>("/api/messages/send-far", {
+    res = await retryUnsentStall(() => client.post<Record<string, unknown> | null | undefined>("/api/messages/send-far", {
       host: host.id, session, text, ...(opts.id !== undefined ? { deliveryId: opts.id } : {}), ...(opts.urgent ? { urgent: true } : {}),
     }, transportRequestOptions(undefined)));
   } catch (err) {
@@ -1399,10 +1399,12 @@ async function runHttpHostSend(
   // S4h: a plain send goes through this host's daemon, whose pump owns the hop. `verify`, `force`, `wait-for-idle` and raw text ask for what only
   // today's path can do, and they keep it.
   const plain = !raw && !opts.verify && !opts.force && waitForIdleMs === undefined;
-  const local = plain ? await sendThroughLocalDaemon(host, session, outboundText, opts, deps) : { kind: "direct" as const };
+  const local: { kind: "done" } | { kind: "direct"; reason?: string; binding?: "far_unbound" } = plain
+    ? await sendThroughLocalDaemon(host, session, outboundText, opts, deps)
+    : { kind: "direct" };
   if (local.kind === "done") return;
-  const atMostOnce = local.kind === "direct" ? local.reason : undefined;
-  const binding = local.kind === "direct" ? local.binding : undefined;
+  const atMostOnce = local.reason;
+  const binding = local.binding;
 
   // workspaces-o9o.16: enveloped text states its origin as the far daemon's accept takes it (this host's own id, and the seat or `unknown`), so
   // the far end names this host and says whether a reply works from there. A far daemon that predates the field ignores it.
@@ -1580,9 +1582,25 @@ async function runFanOutSend(params: {
     body.envelopeSender = senderSession ?? SENDER_FALLBACK;
   }
 
-  let res: { status: number; data: Record<string, unknown> };
+  interface BroadcastResultRow {
+    sessionName: string;
+    ok: boolean;
+    error?: string;
+    outcome?: string;
+    reason?: string;
+    promptInteraction?: unknown;
+  }
+  interface BroadcastPayload extends Record<string, unknown> {
+    results?: BroadcastResultRow[];
+    sent?: number;
+    total?: number;
+    failed?: number;
+    warning?: string;
+    error?: string;
+  }
+  let res: { status: number; data: BroadcastPayload };
   try {
-    res = await retryUnsentStall(() => client.post<Record<string, unknown>>("/api/transport/broadcast", body, transportBroadcastOptions(toList?.length)));
+    res = await retryUnsentStall(() => client.post<BroadcastPayload>("/api/transport/broadcast", body, transportBroadcastOptions(toList?.length)));
   } catch (err) {
     if (err instanceof DaemonConnectionError) {
       // 1b45cf21 — same helper as single-seat, so the remediation is
@@ -1645,7 +1663,7 @@ async function runFanOutSend(params: {
     console.log(JSON.stringify(effects
       ? { ...res.data, ok: isDaemonResponseOk(res) && encodedResults.every((r) => r.ok), results: encodedResults, sent: encodedSent, failed: encodedResults.filter(r => !r.ok).length, retained: encodedResults.filter(r => r.outcome === "retained").length, effectChecks: effects }
       : res.data));
-    const withheldEffect = (effects ?? []).find((e) => "withheldReason" in e.effect && e.effect.withheldReason !== undefined)?.effect;
+    const withheldEffect = (effects ?? []).find((e) => (!e.effect.checked || e.effect.state === "staged") && e.effect.withheldReason !== undefined)?.effect;
     emitEffectWithheldHint(withheldEffect);
     if (isDaemonResponseError(res) || rawResults.some((r) => !r.ok)) process.exitCode = 1;
     if (unresolvedCount > 0) process.exitCode = 1;
@@ -1653,7 +1671,7 @@ async function runFanOutSend(params: {
   }
 
   if (isDaemonResponseError(res)) {
-    const error = res.data["error"] as string | undefined;
+    const error = res.data.error;
     console.error(error ?? `Send failed (HTTP ${String(res.status)})`);
     printRefusalHint(res.data);
     process.exitCode = isDaemonServerError(res) ? 2 : 1;
@@ -1661,7 +1679,7 @@ async function runFanOutSend(params: {
   }
 
   const data = res.data;
-  const results = (data["results"] as { sessionName: string; ok: boolean; error?: string; outcome?: string; reason?: string }[]) ?? [];
+  const results = data.results ?? [];
   // Round-2 F1 (desk-binding): ONE verdict line per recipient. A
   // staged-unresolved recipient gets its staged verdict INSTEAD of "sent" —
   // the false delivery claim is suppressed entirely, not qualified.
@@ -1700,18 +1718,18 @@ async function runFanOutSend(params: {
     }
   }
   // The delivered count never includes a staged-unresolved recipient.
-  const deliveredCount = Math.max(0, ((data["sent"] as number) ?? 0) - unresolvedCount);
+  const deliveredCount = Math.max(0, (data.sent ?? 0) - unresolvedCount);
   const unconfirmedCount = (effects ?? []).filter((e) => effectUnresolved(e.effect) && unresolvedOutcome(e.effect) !== "staged-not-consumed").length;
   const notConsumedCount = unresolvedCount - unconfirmedCount;
-  console.log(`${String(deliveredCount)}/${String((data["total"] as number | undefined) ?? 0)} delivered${notConsumedCount > 0 ? `, ${String(notConsumedCount)} staged-not-consumed` : ""}${unconfirmedCount > 0 ? `, ${String(unconfirmedCount)} unconfirmed` : ""}`);
+  console.log(`${String(deliveredCount)}/${String(data.total ?? 0)} delivered${notConsumedCount > 0 ? `, ${String(notConsumedCount)} staged-not-consumed` : ""}${unconfirmedCount > 0 ? `, ${String(unconfirmedCount)} unconfirmed` : ""}`);
   // S2 (OPR.0.5.4.3): surface additive advisories (e.g. the unknown-sender
   // sign-it notice) — an env-less operator must see it, not "sent" lines alone.
-  const fanoutAdvisory = data["warning"] as string | undefined;
+  const fanoutAdvisory = data.warning;
   if (fanoutAdvisory) {
     console.log(`Advisory: ${fanoutAdvisory}`);
   }
   if (unresolvedCount > 0) process.exitCode = 1;
-  if ((data["failed"] as number) > 0 || results.some((r) => !r.ok)) {
+  if ((data.failed ?? 0) > 0 || results.some((r) => !r.ok)) {
     process.exitCode = 1;
   }
 }

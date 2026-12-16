@@ -31,8 +31,24 @@ function handleBootstrapGuidedRefusal(response: { status: number; data: unknown 
   return false;
 }
 
-function logStageDetailErrors(data: Record<string, unknown>) {
-  const stages = (data["stages"] as { stage: string; status: string; detail?: unknown }[]) ?? [];
+interface BootstrapStage {
+  stage: string;
+  status: string;
+  detail?: unknown;
+}
+
+interface BootstrapPayload extends Record<string, unknown> {
+  status?: string;
+  stages?: BootstrapStage[];
+  actionKeys?: string[];
+  errors?: string[];
+  error?: string;
+  rigId?: string;
+  warnings?: string[];
+}
+
+function logStageDetailErrors(data: BootstrapPayload) {
+  const stages = data.stages ?? [];
   for (const stage of stages) {
     if (stage.status !== "failed" && stage.status !== "blocked") continue;
     if (!stage.detail || typeof stage.detail !== "object") continue;
@@ -88,8 +104,11 @@ export function bootstrapCommand(depsOverride?: StatusDeps): Command {
             reportBootstrapLibraryRefusal({ status: resolveErr.status, data: resolveErr.payload }, Boolean(opts.json));
             return;
           }
-          if ((resolveErr as Error).message?.includes("ambiguous")) {
-            console.error((resolveErr as Error).message);
+          const resolveMessage = resolveErr instanceof Error
+            ? resolveErr.message
+            : (typeof resolveErr === "object" && resolveErr !== null && "message" in resolveErr && typeof resolveErr.message === "string" ? resolveErr.message : undefined);
+          if (resolveMessage?.includes("ambiguous")) {
+            console.error(resolveMessage);
             process.exitCode = 1;
             return;
           }
@@ -112,7 +131,7 @@ export function bootstrapCommand(depsOverride?: StatusDeps): Command {
 
       if (opts.plan) {
         // Plan mode
-        const res = await client.post<Record<string, unknown>>(bundleRequest ? "/api/bundles/install" : "/api/bootstrap/plan", bundleRequest ?? {
+        const res = await client.post<BootstrapPayload>(bundleRequest ? "/api/bundles/install" : "/api/bootstrap/plan", bundleRequest ?? {
           sourceRef,
           cwdOverride: opts.cwd ? nodePath.resolve(opts.cwd) : undefined,
         }, bundleRequest ? { timeoutMs: LONG_RUNNING_BOOTSTRAP_TIMEOUT_MS } : undefined);
@@ -121,21 +140,21 @@ export function bootstrapCommand(depsOverride?: StatusDeps): Command {
         if (opts.json) {
           console.log(JSON.stringify(res.data));
         } else if (res.status === 200) {
-          const stages = (res.data["stages"] as { stage: string; status: string }[]) ?? [];
+          const stages = res.data.stages ?? [];
           console.log("BOOTSTRAP PLAN");
           for (const s of stages) {
             console.log(`  ${s.stage}: ${s.status}`);
           }
-          const actionKeys = (res.data["actionKeys"] as string[]) ?? [];
+          const actionKeys = res.data.actionKeys ?? [];
           if (actionKeys.length > 0) {
             console.log(`\n  ${String(actionKeys.length)} action(s) pending approval`);
           }
         } else {
-          const stages = (res.data["stages"] as { stage: string; status: string }[]) ?? [];
+          const stages = res.data.stages ?? [];
           for (const s of stages) {
             console.log(`  ${s.stage}: ${s.status}`);
           }
-          const errors = (res.data["errors"] as string[]) ?? [];
+          const errors = res.data.errors ?? [];
           if (errors.length > 0) {
             for (const e of errors) {
               console.error(`  ERROR: ${e}`);
@@ -152,7 +171,7 @@ export function bootstrapCommand(depsOverride?: StatusDeps): Command {
       }
 
       // Apply mode
-      const res = await client.post<Record<string, unknown>>(bundleRequest ? "/api/bundles/install" : "/api/bootstrap/apply", bundleRequest ?? {
+      const res = await client.post<BootstrapPayload>(bundleRequest ? "/api/bundles/install" : "/api/bootstrap/apply", bundleRequest ?? {
         sourceRef,
         cwdOverride: opts.cwd ? nodePath.resolve(opts.cwd) : undefined,
         autoApprove: opts.yes ?? false,
@@ -162,16 +181,16 @@ export function bootstrapCommand(depsOverride?: StatusDeps): Command {
       if (opts.json) {
         console.log(JSON.stringify(res.data));
       } else {
-        const status = res.data["status"] as string;
-        const stages = (res.data["stages"] as { stage: string; status: string }[]) ?? [];
+        const status = res.data.status;
+        const stages = res.data.stages ?? [];
         for (const s of stages) {
           console.log(`  ${s.stage}: ${s.status}`);
         }
-        const rigId = res.data["rigId"] as string | undefined;
+        const rigId = res.data.rigId;
         if (rigId) console.log(`\nRig: ${rigId}`);
-        console.log(`Status: ${status}`);
+        console.log(`Status: ${String(status)}`);
 
-        const errors = (res.data["errors"] as string[]) ?? [];
+        const errors = res.data.errors ?? [];
         if (errors.length > 0) {
           for (const e of errors) {
             console.error(`  ERROR: ${e}`);
@@ -184,10 +203,10 @@ export function bootstrapCommand(depsOverride?: StatusDeps): Command {
         if (bundleRequest) {
           for (const line of bundleRoutingSummary(res.data)) console.log(line);
         }
-        for (const warning of (res.data["warnings"] as string[] | undefined) ?? []) console.log(`Warning: ${warning}`);
+        for (const warning of res.data.warnings ?? []) console.log(`Warning: ${warning}`);
       }
 
-      const resultStatus = (res.data["status"] as string) ?? "";
+      const resultStatus = res.data.status ?? "";
       if (res.status === 409) {
         process.exitCode = 1; // blocked
       } else if (isDaemonResponseError(res)) {

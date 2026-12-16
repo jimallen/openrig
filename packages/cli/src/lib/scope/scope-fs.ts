@@ -149,14 +149,14 @@ function updateMappedFrontmatter(
     if (flow) rendered = rendered.slice(1, -1).trim();
     const existing = mapping?.items.find((pair) => YAML.isScalar(pair.key) && pair.key.value === key);
     if (existing && YAML.isScalar(existing.key)) {
-      const start = existing.srcToken?.start.find((token) => token.type === "explicit-key-ind")?.offset ?? existing.key.range?.[0];
-      const end = YAML.isNode(existing.value) ? existing.value.range?.[1] : undefined;
-      if (start === undefined || end === undefined) refuseFrontmatterUpdate(absPath);
+      const start = existing.srcToken?.start.find((token) => token.type === "explicit-key-ind")?.offset ?? existing.key.range[0];
+      const end = YAML.isNode(existing.value) ? existing.value.range[1] : undefined;
+      if (end === undefined) refuseFrontmatterUpdate(absPath);
       const ending = block.slice(start, end).endsWith("\n") ? newline : "";
       block = block.slice(0, start) + rendered + ending + block.slice(end);
-    } else if (flow && mapping) {
-      const closing = mapping.range?.[1];
-      if (closing === undefined || block[closing - 1] !== "}") refuseFrontmatterUpdate(absPath);
+    } else if (flow) {
+      const closing = mapping.range[1];
+      if (block[closing - 1] !== "}") refuseFrontmatterUpdate(absPath);
       const token = mapping.srcToken;
       const last = token?.type === "flow-collection" ? token.items.at(-1) : undefined;
       const trailingComma = last?.key === undefined && last?.start.some((entry) => entry.type === "comma");
@@ -309,8 +309,7 @@ export function listMissions(missionsRoot: string): MissionInfo[] {
     if (!entry.isDirectory()) continue;
     const absPath = path.join(missionsRoot, entry.name);
     const readmePath = resolveNodeFile(absPath);
-    const hasReadme = readmePath !== null;
-    if (!hasReadme) continue;
+    if (readmePath === null) continue;
     const frontmatter = readFrontmatter(readmePath);
     const slicesDir = path.join(absPath, "slices");
     const closedDir = path.join(absPath, "closed");
@@ -320,7 +319,7 @@ export function listMissions(missionsRoot: string): MissionInfo[] {
     out.push({
       name: entry.name,
       absPath,
-      readmePath: hasReadme ? readmePath : null,
+      readmePath,
       frontmatter,
       id,
       activeSliceCount,

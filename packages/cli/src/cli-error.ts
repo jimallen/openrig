@@ -59,19 +59,23 @@ interface CommanderLikeError {
   message?: string;
 }
 
+function isCommanderLikeError(err: unknown): err is CommanderLikeError {
+  return typeof err === "object" && err !== null;
+}
+
 /** Commander's non-error terminations (help/version) — exit cleanly, no error object. */
 export function isCleanCommanderExit(err: unknown): boolean {
-  const e = err as CommanderLikeError;
+  if (!isCommanderLikeError(err)) return false;
   return (
-    e?.code === "commander.helpDisplayed" ||
-    e?.code === "commander.version" ||
-    e?.code === "commander.help" ||
-    (typeof e?.exitCode === "number" && e.exitCode === 0)
+    err.code === "commander.helpDisplayed" ||
+    err.code === "commander.version" ||
+    err.code === "commander.help" ||
+    (typeof err.exitCode === "number" && err.exitCode === 0)
   );
 }
 
 export function formatCliError(err: unknown): { ok: false; error: { code: string; message: string; reason?: string; source?: string } } {
-  const e = err as CommanderLikeError;
+  const e = isCommanderLikeError(err) ? err : undefined;
   const message = redactHostUrlInText((e?.message ?? String(err)).replace(/^error:\s*/i, "").trim(), "");
   return { ok: false, error: { code: e?.code ?? "cli_error", message, ...(err instanceof PeerUidUnverifiedError ? { reason: err.reason, ...(err.source ? { source: err.source } : {}) } : {}) } };
 }
@@ -177,9 +181,9 @@ export async function runProgram(program: Command, argv: string[], io: RunProgra
   // `--json` failure emits ONLY the JSON error object (below). Non-JSON keeps the
   // familiar stderr text. Applied to the whole command tree. `commanderWrote` records whether
   // Commander itself wrote an error, so the catch below can tell what is still unprinted.
-  let commanderWrote = false;
+  const outputState = { commanderWrote: false };
   const suppressErr = (cmd: Command) => {
-    cmd.configureOutput({ writeErr: (str: string) => { commanderWrote = true; if (!json) err(str.replace(/\n$/, "")); } });
+    cmd.configureOutput({ writeErr: (str: string) => { outputState.commanderWrote = true; if (!json) err(str.replace(/\n$/, "")); } });
     for (const sub of cmd.commands) suppressErr(sub);
   };
   suppressErr(program);
@@ -196,10 +200,10 @@ export async function runProgram(program: Command, argv: string[], io: RunProgra
       exit(1);
       return 1;
     }
-    const code = (e as CommanderLikeError)?.exitCode ?? 1;
+    const code = (isCommanderLikeError(e) ? e.exitCode : undefined) ?? 1;
     if (json) {
       out(JSON.stringify(formatCliError(e)));
-    } else if (!commanderWrote) {
+    } else if (!outputState.commanderWrote) {
       // Commander writes the errors it raises through configureOutput.writeErr above. Anything it
       // did not write (a plain Error from an option parser, or any error an action throws, even a
       // CommanderError such as InvalidArgumentError) reaches here unprinted; say it, so a human run

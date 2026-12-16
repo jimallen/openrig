@@ -31,8 +31,8 @@ import type { StatusDeps } from "./status.js";
 import { setOff, shellWord } from "@openrig/daemon/command-text";
 
 interface RefPiecesWire {
-  ref: string;
-  pieces: { path: string; content: string }[];
+  ref?: string;
+  pieces?: { path: string; content: string }[];
   missingFiles?: { path: string; role?: string }[];
   error?: string;
   message?: string;
@@ -314,7 +314,7 @@ initial record is explicitly reported as unverified delivery.`)
           // exactly the staged-text state and takes the single-Enter retry path.
           let sendOutcome: "ok" | "staged-suspect" | { hardError: string } ;
           try {
-            const res = await client.post<Record<string, unknown>>("/api/transport/send", {
+            const res = await client.post<Record<string, unknown> | null | undefined>("/api/transport/send", {
               session: seat,
               text: piece.content,
               deliveryId: randomUUID(),
@@ -371,7 +371,7 @@ initial record is explicitly reported as unverified delivery.`)
                   throw new GuidedWalkRefusalError(rec.status, recPayload, piecePartial(i));
                 }
                 if (rec.status !== 200) throw new Error(`Generation record became unavailable: ${String(rec.data.message ?? rec.data.error ?? rec.status)}. Consumption is unverified.`);
-                if (rec.status === 200 && typeof rec.data.generationId === "string") {
+                if (typeof rec.data.generationId === "string") {
                   if (rec.data.generationId !== preGen) return "generation-rolled";
                   if ((rec.data.totalBytes ?? -1) < preLen) return "generation-rolled";
                   if (analyzeWalkSuffix(rec.data.suffix ?? "", piece.content, { serverMatched: rec.data.pieceMatching === true }).consumed) return "consumed";
@@ -389,7 +389,7 @@ initial record is explicitly reported as unverified delivery.`)
             if (verdict === "timeout") {
               // Not consumed in the window. Staged? — one capture decides; staged takes EXACTLY ONE
               // submit retry (a guarded bare Enter), then one more verification window, then loud.
-              const cap = await client.post<Record<string, unknown>>("/api/transport/capture", { session: seat, lines: 50 });
+              const cap = await client.post<Record<string, unknown> | null | undefined>("/api/transport/capture", { session: seat, lines: 50 });
               if (handleWalkGuidedRefusal(cap, Boolean(opts.json), piecePartial(i))) return;
               const pane = (cap.data?.["content"] as string | undefined) ?? "";
               // Staged evidence: the piece's own head (short pastes render inline, truncated) OR
@@ -400,7 +400,7 @@ initial record is explicitly reported as unverified delivery.`)
                 /\[Pasted text #\d+ \+\d+ lines\]/.test(pane)
               );
               if (stagedEvidence) {
-                const enter = await client.post<Record<string, unknown>>("/api/transport/send", {
+                const enter = await client.post<Record<string, unknown> | null | undefined>("/api/transport/send", {
                   session: seat,
                   submitOnly: true,
                   expectedStagedText: piece.content, // FULL bytes — the transport checks the rendered literal residual for contiguous containment
@@ -434,7 +434,7 @@ initial record is explicitly reported as unverified delivery.`)
                 failPiece(i, piece.label, `generation record became unavailable while waiting for turn closure: ${String(rec.data.message ?? rec.data.error ?? rec.status)}.`);
                 return;
               }
-              if (rec.status === 200 && typeof rec.data.generationId === "string") {
+              if (typeof rec.data.generationId === "string") {
                 if (rec.data.generationId !== preGen || (rec.data.totalBytes ?? -1) < preLen) {
                   failPiece(i, piece.label, "the seat's generation rolled while waiting for its turn to close.");
                   return;
@@ -499,7 +499,7 @@ initial record is explicitly reported as unverified delivery.`)
       pieces?: { atomId: string; address: string; text: string }[];
       warnings?: string[];
       message?: string; error?: string;
-    }>(`/api/context-packs/library/by-ref/profile?${params.toString()}`);
+    } | null | undefined>(`/api/context-packs/library/by-ref/profile?${params.toString()}`);
     const profilePayload = decodeRefusalPayload(res.data);
     if (isGuidedRedirect(res) || refusalHintLine(profilePayload) !== null) {
       throw new GuidedWalkRefusalError(res.status, profilePayload);
@@ -508,8 +508,8 @@ initial record is explicitly reported as unverified delivery.`)
       throw new Error(res.data?.message ?? res.data?.error ?? `Daemon returned HTTP ${String(res.status)} composing the profile.`);
     }
     // A skipped piece (a post-compaction compose with no seat recap) is reported, never silent.
-    for (const w of res.data.warnings ?? []) console.error(`WARNING ${w}`);
-    const profilePieces = res.data.pieces ?? [];
+    for (const w of res.data?.warnings ?? []) console.error(`WARNING ${w}`);
+    const profilePieces = res.data?.pieces ?? [];
     return {
       // NO-COPY: content is the SERVED text, byte-for-byte; the label carries
       // the identity so aborts name the atom.
@@ -520,7 +520,7 @@ initial record is explicitly reported as unverified delivery.`)
 
   async function resolveRefPieces(deps: WalkDeps, ref: string): Promise<WalkPiece[]> {
     const client = await getClient(deps);
-    const res = await client.get<RefPiecesWire>(`/api/context-packs/library/by-ref/pieces?ref=${encodeURIComponent(ref)}`);
+    const res = await client.get<RefPiecesWire | null | undefined>(`/api/context-packs/library/by-ref/pieces?ref=${encodeURIComponent(ref)}`);
     const piecesPayload = decodeRefusalPayload(res.data);
     if (isGuidedRedirect(res) || refusalHintLine(piecesPayload) !== null) {
       throw new GuidedWalkRefusalError(res.status, piecesPayload);
@@ -538,13 +538,13 @@ initial record is explicitly reported as unverified delivery.`)
     // known up-front (reported here before the first send), so — exactly like a
     // missing local --through file — it aborts the walk BEFORE any send. No
     // partial walk; the operator fixes the pack and re-runs.
-    const missing = res.data.missingFiles ?? [];
+    const missing = res.data?.missingFiles ?? [];
     if (missing.length > 0) {
       throw new Error(
         `Context pack '${ref}' has ${String(missing.length)} missing/unreadable member(s): ${missing.map((m) => m.path).join(", ")}. ` +
           `A walk delivers every member or none — fix the pack (or its files) and re-run. Nothing was sent.`,
       );
     }
-    return (res.data.pieces ?? []).map((p) => ({ label: `${ref}:${p.path}`, content: p.content }));
+    return (res.data?.pieces ?? []).map((p) => ({ label: `${ref}:${p.path}`, content: p.content }));
   }
 }

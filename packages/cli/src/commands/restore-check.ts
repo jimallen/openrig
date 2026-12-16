@@ -184,9 +184,9 @@ interface RestoreCheckResult {
   verdict: "restorable" | "restorable_with_caveats" | "not_restorable" | "unknown";
   readiness: ReadinessAssertion;
   continuity: ContinuityAssertion;
-  rigs: RigRestoreRollup[];
-  hostInfra: HostInfraAssertion;
-  recovery: RecoveryPlan;
+  rigs?: RigRestoreRollup[];
+  hostInfra?: HostInfraAssertion;
+  recovery?: RecoveryPlan;
   counts: { red: number; yellow: number; green: number };
   // OPR.0.4.0.29 FR-8 — ready-confidence breakdown by the 5 real-enum classes.
   classCounts?: {
@@ -435,16 +435,18 @@ function printHuman(result: RestoreCheckResult): void {
   if (result.hostInfra) {
     console.log(`Host bootstrap/autostart: ${result.hostInfra.status} — ${result.hostInfra.evidence}`);
   }
-  console.log(`RECOVERY: ${result.recovery.status.replace(/_/g, " ").toUpperCase()}`);
-  console.log(result.recovery.summary);
-  for (const action of result.recovery.actions) {
-    console.log(`  Action: ${action.command}`);
-  }
-  for (const issue of result.recovery.blocked) {
-    console.log(`  Blocked: ${issue.reason}`);
-  }
-  for (const issue of result.recovery.unknown) {
-    console.log(`  Unknown: ${issue.reason}`);
+  if (result.recovery) {
+    console.log(`RECOVERY: ${result.recovery.status.replace(/_/g, " ").toUpperCase()}`);
+    console.log(result.recovery.summary);
+    for (const action of result.recovery.actions) {
+      console.log(`  Action: ${action.command}`);
+    }
+    for (const issue of result.recovery.blocked) {
+      console.log(`  Blocked: ${issue.reason}`);
+    }
+    for (const issue of result.recovery.unknown) {
+      console.log(`  Unknown: ${issue.reason}`);
+    }
   }
   if (result.rigs && result.rigs.length > 0) {
     console.log();

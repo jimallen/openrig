@@ -34,6 +34,19 @@ import { describeRestoreStartupSource, type RestoreStartupSourceReport } from ".
 import { formatThreePart, type ThreePartRejection } from "./workflow-errors.js";
 import { setOff, shellPath, shellWord } from "@openrig/daemon/command-text";
 
+interface UpStagePayload {
+  stage: string;
+  status: string;
+  detail?: { rigName?: string };
+}
+
+interface UpResponsePayload extends Record<string, unknown> {
+  stages?: UpStagePayload[];
+  errors?: string[];
+  warnings?: string[];
+  blockers?: RestoreBlocker[];
+}
+
 const LONG_RUNNING_UP_TIMEOUT_MS = 120_000;
 
 /** OPR.0.3.4.2 — default interactive [y/N] prompt for the awaiting-decision
@@ -527,8 +540,11 @@ release rather than from the repository.
             return;
           }
           // Ambiguity within library — surface it
-          if ((resolveErr as Error).message?.includes("ambiguous")) {
-            console.error((resolveErr as Error).message);
+          const resolveMessage = resolveErr instanceof Error
+            ? resolveErr.message
+            : (typeof resolveErr === "object" && resolveErr !== null && "message" in resolveErr && typeof resolveErr.message === "string" ? resolveErr.message : undefined);
+          if (resolveMessage?.includes("ambiguous")) {
+            console.error(resolveMessage);
             process.exitCode = 1;
             return;
           }
@@ -587,7 +603,7 @@ release rather than from the repository.
           // Short timeout: a healthy daemon answers /api/info in <100ms; if
           // it doesn't, fall through to the daemon's own preflight error
           // rather than adding a multi-second stall to every rig up.
-          const infoRes = await client.get<{ installRoot?: string }>("/api/info", { timeoutMs: 2000 });
+          const infoRes = await client.get<{ installRoot?: string } | null | undefined>("/api/info", { timeoutMs: 2000 });
           if (isDaemonRefusal(infoRes)) {
             infoRefusal = infoRes.data;
             printRefusalHint(infoRes.data);
@@ -703,9 +719,9 @@ release rather than from the repository.
         process.exitCode = 1;
         return;
       }
-      let res: { status: number; data: Record<string, unknown> };
+      let res: { status: number; data: UpResponsePayload };
       try {
-        res = await client.post<Record<string, unknown>>("/api/up", buildUpBody({
+        res = await client.post<UpResponsePayload>("/api/up", buildUpBody({
           sourceRef,
           plan: opts.plan ?? false,
           autoApprove: opts.yes ?? false, nonInterruptive: opts.nonInterruptive,
@@ -722,10 +738,10 @@ release rather than from the repository.
         // A project rig whose project already has a stopped rig: resume it or start fresh,
         // as chosen by --on-existing or asked on a terminal, then run that choice.
         if (res.status === 409 && res.data["code"] === "project_rig_exists") {
-          const stage = ((res.data["stages"] as { stage: string; detail?: { rigName?: string } }[]) ?? [])
+          const stage = (res.data.stages ?? [])
             .find((st) => st.stage === "resolve_spec");
           const rigName = stage?.detail?.rigName;
-          const explanation = ((res.data["errors"] as string[]) ?? [])[0] ?? "This project already has a stopped rig.";
+          const explanation = (res.data.errors ?? [])[0] ?? "This project already has a stopped rig.";
           const interactive = !opts.json && (Boolean(process.stdin.isTTY && process.stdout.isTTY) || Boolean(deps.promptProjectRigChoice));
           let choice: "resume" | "fresh" | null = opts.onExisting === "resume" ? "resume" : null;
           if (!choice && interactive && rigName) {
@@ -745,7 +761,7 @@ release rather than from the repository.
           if (choice === "resume") {
             if (!opts.json) console.log(`Resuming rig "${rigName}"...`);
             sourceRef = rigName;
-            res = await client.post<Record<string, unknown>>("/api/up", buildUpBody({
+            res = await client.post<UpResponsePayload>("/api/up", buildUpBody({
               sourceRef: rigName,
               plan: false,
               autoApprove: opts.yes ?? false, nonInterruptive: opts.nonInterruptive,
@@ -753,7 +769,7 @@ release rather than from the repository.
             }, opts), { timeoutMs: LONG_RUNNING_UP_TIMEOUT_MS });
           } else {
             if (!opts.json) console.log(`Archiving the stopped rig "${rigName}" and starting fresh...`);
-            res = await client.post<Record<string, unknown>>("/api/up", buildUpBody({
+            res = await client.post<UpResponsePayload>("/api/up", buildUpBody({
               sourceRef,
               plan: false,
               autoApprove: opts.yes ?? false, nonInterruptive: opts.nonInterruptive,
@@ -831,17 +847,17 @@ release rather than from the repository.
         } else if (code === "cycle_error") {
           console.error("Cycle detected in rig topology. Check edge definitions for circular dependencies.");
         } else if (code === "validation_failed") {
-          const errors = (res.data["errors"] as string[]) ?? [];
+          const errors = res.data.errors ?? [];
           console.error(`Rig spec validation failed:\n${errors.map((e) => `  ${e}`).join("\n")}\nFix: update your rig spec and retry.`);
         } else if (code === "project_rig" || code === "project_rig_foreign") {
-          for (const e of (res.data["errors"] as string[]) ?? []) console.error(e);
+          for (const e of res.data.errors ?? []) console.error(e);
         } else if (code === "preflight_failed") {
-          const errors = (res.data["errors"] as string[]) ?? [];
+          const errors = res.data.errors ?? [];
           console.error(`Preflight check failed:\n${errors.map((e) => `  ${e}`).join("\n")}\nFix: resolve the issues above and retry.`);
         } else if (code === "pre_restore_validation_failed") {
           printRestoreNotAttempted(res.data);
         } else if (code === "invalid_topology_manifest") {
-          const errors = (res.data["errors"] as string[]) ?? [];
+          const errors = res.data.errors ?? [];
           console.error(`Topology manifest invalid:\n${errors.map((e) => `  ${e}`).join("\n")}\nFix: the manifest key set is CLOSED — rigs[]{source, host?} plus optional concurrency.`);
         } else if (code === "ambiguous_name") {
           console.error(typeof res.data["error"] === "string" ? res.data["error"] : "More than one rig has this name.");
@@ -864,8 +880,8 @@ release rather than from the repository.
         printRefusalHint(res.data);
         // File disposition and generation recovery matter on every failure,
         // including validation and preflight refusals after materialization.
-        for (const warning of (res.data["warnings"] as string[]) ?? []) console.error(`  warning: ${warning}`);
-        const stages = (res.data["stages"] as { stage: string; status: string }[]) ?? [];
+        for (const warning of res.data.warnings ?? []) console.error(`  warning: ${warning}`);
+        const stages = res.data.stages ?? [];
         for (const s of stages) {
           console.log(`  ${s.stage}: ${s.status}`);
         }
@@ -888,7 +904,7 @@ release rather than from the repository.
         } else if (res.data["wouldCaptureCurrentState"] === true) {
           console.log(`Snapshot: none usable — apply would first capture current DB state as an auto-rehydrate snapshot.`);
         }
-        const planNodes = (res.data["nodes"] as { logicalId: string; intendedAction: string; reattach?: { sessionName: string }; reason?: string; tokenState?: string; provenance?: string | null; lastVerified?: string | null; freshRequired?: boolean; runtimePrompt?: string; wouldRefuse?: string; warning?: string }[]) ?? [];
+        const planNodes = (res.data["nodes"] as { logicalId: string; intendedAction: string; reattach?: { sessionName: string }; reason?: string; tokenState?: string; provenance?: string | null; lastVerified?: string | null; freshRequired?: boolean; runtimePrompt?: string; wouldRefuse?: string; warning?: string }[] | undefined) ?? [];
         for (const n of planNodes) {
           // OF-163: a seat apply would reattach (its adopted session left running by rig down) is named as such.
           console.log(`  ${n.logicalId}: ${n.reattach ? "reattach" : n.intendedAction}${n.reason ? ` — ${n.reason}` : ""}`);
@@ -930,7 +946,7 @@ release rather than from the repository.
         }
         console.log(`Rig "${rigName ?? rigId}" restored (ID: ${rigId})`);
         if (rigResult) console.log(`Result: ${rigResult}`);
-        const nodes = (res.data["nodes"] as { logicalId: string; status: string; error?: string; requestedFresh?: boolean; guidanceGaps?: string[]; startupSource?: RestoreStartupSourceReport; reattached?: { sessionName: string }; paneTail?: string }[]) ?? [];
+        const nodes = (res.data["nodes"] as { logicalId: string; status: string; error?: string; requestedFresh?: boolean; guidanceGaps?: string[]; startupSource?: RestoreStartupSourceReport; reattached?: { sessionName: string }; paneTail?: string }[] | undefined) ?? [];
         for (const n of nodes) {
           // OPR.0.3.4.2 — the five-term vocabulary renders distinctly; the
           // awaiting-decision reason is part of the line (not a dead end).
@@ -951,7 +967,7 @@ release rather than from the repository.
           // workspaces-o9o.3: a seat that never became ready shows its pane's last lines (the daemon never stores them).
           if (n.paneTail) console.log(`    pane: ${n.paneTail}`);
         }
-        const warnings = (res.data["warnings"] as string[]) ?? [];
+        const warnings = res.data.warnings ?? [];
         for (const w of warnings) {
           console.error(`  warning: ${w}`);
         }
@@ -1017,7 +1033,7 @@ release rather than from the repository.
         }
       } else {
         // Fresh boot handoff
-        const stages = (res.data["stages"] as { stage: string; status: string }[]) ?? [];
+        const stages = res.data.stages ?? [];
         for (const s of stages) {
           console.log(`  ${s.stage}: ${s.status}`);
         }
@@ -1033,7 +1049,7 @@ release rather than from the repository.
         for (const line of startupAttentionSummary(res.data)) console.log(line);
 
         // Surface warnings (e.g. transcript attach failures)
-        const warnings = (res.data["warnings"] as string[]) ?? [];
+        const warnings = res.data.warnings ?? [];
         for (const w of warnings) {
           console.error(`  warning: ${w}`);
         }

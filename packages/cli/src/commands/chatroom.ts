@@ -39,7 +39,7 @@ export const realHcDeps: ChatroomHcDeps = {
   runHc(args) {
     // No shell: the rig name only ever travels as one argv element.
     const r = spawnSync("hc", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
-    return { status: r.status, stdout: r.stdout ?? "", stderr: r.stderr ?? "", spawnError: r.error?.message };
+    return { status: r.status, stdout: r.stdout || "", stderr: r.stderr || "", spawnError: r.error?.message };
   },
   selfArgv: () => [process.execPath, process.argv[1] ?? "rig"],
 };
@@ -73,6 +73,13 @@ interface RigSummary {
   id: string;
   name: string;
   nodeCount: number;
+}
+
+function responseErrorMessage(data: unknown, status: number): unknown {
+  if (typeof data === "object" && data !== null && "error" in data && data.error !== undefined && data.error !== null) {
+    return data.error;
+  }
+  return `Failed (HTTP ${String(status)})`;
 }
 
 function handleChatroomGuidedRefusal(res: { status: number; data: unknown }, json: boolean): boolean {
@@ -214,7 +221,7 @@ export function chatroomCommand(depsOverride?: StatusDeps, hcDeps: ChatroomHcDep
       }
 
       if (isDaemonResponseError(res)) {
-        console.error((res.data as { error?: string })?.error ?? `Failed (HTTP ${String(res.status)})`);
+        console.error(responseErrorMessage(res.data, res.status));
         process.exitCode = 1;
         return;
       }
@@ -325,7 +332,7 @@ export function chatroomCommand(depsOverride?: StatusDeps, hcDeps: ChatroomHcDep
         const decoder = new TextDecoder();
         let buffer = "";
 
-        while (true) {
+        for (;;) {
           const chunk = await reader.read();
           if (chunk.done) break;
           const bytes: unknown = chunk.value;
@@ -448,7 +455,7 @@ export function chatroomCommand(depsOverride?: StatusDeps, hcDeps: ChatroomHcDep
       const start = Date.now();
       // The message of the last poll, when it failed transiently; null once a poll succeeds.
       let lastPollError: string | null = null;
-      while (true) {
+      for (;;) {
         // Check timeout BEFORE polling
         if (Date.now() - start >= timeoutMs) break;
 
@@ -481,7 +488,7 @@ export function chatroomCommand(depsOverride?: StatusDeps, hcDeps: ChatroomHcDep
 
         if (res && handleChatroomGuidedRefusal(res, Boolean(opts.json))) return;
         if (res && isDaemonResponseError(res)) {
-          console.error((res.data as { error?: string })?.error ?? `Failed (HTTP ${String(res.status)})`);
+          console.error(responseErrorMessage(res.data, res.status));
           process.exitCode = 1;
           return;
         }

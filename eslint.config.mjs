@@ -1164,6 +1164,41 @@ export const NO_NON_NULL_ASSERTION_FILES = [
   "packages/ui/twin/fixtures-coverage.ts",
 ];
 
+/** Monotone positive scope for @typescript-eslint/no-unnecessary-condition (workspaces-oi4t.23.88+). */
+export const NO_UNNECESSARY_CONDITION_FILES = [
+  // cli cohort 1/2 slice 1/4 (workspaces-oi4t.23.88)
+  "packages/cli/src/commands/workflow.ts",
+  "packages/cli/src/commands/up.ts",
+  "packages/cli/src/commands/walk.ts",
+  "packages/cli/test/refusal-hint-verbs.test.ts",
+  "packages/cli/src/commands/context.ts",
+  "packages/cli/src/commands/workflow-follow.ts",
+  "packages/cli/src/commands/bootstrap.ts",
+  "packages/cli/src/commands/ps.ts",
+  "packages/cli/src/cli-error.ts",
+  "packages/cli/src/commands/host.ts",
+  "packages/cli/src/commands/send.ts",
+  "packages/cli/src/lib/scope/scope-fs.ts",
+  "packages/cli/src/commands/chatroom.ts",
+  "packages/cli/src/commands/gateway.ts",
+  "packages/cli/src/commands/queue.ts",
+  "packages/cli/src/commands/whoami.ts",
+  "packages/cli/src/release-surface/affected-skills.ts",
+  "packages/cli/src/commands/agent-image.ts",
+  "packages/cli/src/commands/bundle.ts",
+  "packages/cli/src/commands/provider.ts",
+  "packages/cli/src/commands/restore-check.ts",
+  "packages/cli/src/commands/specs.ts",
+  "packages/cli/src/commands/start.ts",
+  "packages/cli/src/mcp-server.ts",
+  "packages/cli/test/worktree-gc.test.ts",
+  "packages/cli/src/commands/env.ts",
+  "packages/cli/src/commands/plugin.ts",
+  "packages/cli/src/commands/project-worker.ts",
+  "packages/cli/src/commands/restore-packet.ts",
+  "packages/cli/src/commands/rig.ts",
+];
+
 export default defineConfig(
   {
     name: "openrig/ignores",
@@ -1290,6 +1325,13 @@ export default defineConfig(
     files: NO_CONFUSING_VOID_EXPRESSION_FILES,
     rules: {
       "@typescript-eslint/no-confusing-void-expression": "error",
+    },
+  },
+  {
+    name: "openrig/no-unnecessary-condition",
+    files: NO_UNNECESSARY_CONDITION_FILES,
+    rules: {
+      "@typescript-eslint/no-unnecessary-condition": "error",
     },
   },
 );

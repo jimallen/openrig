@@ -176,14 +176,16 @@ export function rigCommand(depsOverride?: RigDeps): Command {
         // the culture whose pod exists but whose full seat id is not a current seat.
         const knownPods: Set<string> = new Set();
         const knownSeats: Set<string> = new Set();
-        const pods = Array.isArray(spec["pods"]) ? (spec["pods"] as Record<string, unknown>[]) : [];
+        const pods = Array.isArray(spec["pods"]) ? (spec["pods"] as (Record<string, unknown> | null | undefined)[]) : [];
         for (const pod of pods) {
-          const podId = typeof pod?.["id"] === "string" ? pod["id"] : null;
+          if (!pod) continue;
+          const podId = typeof pod["id"] === "string" ? pod["id"] : null;
           if (!podId) continue;
           knownPods.add(podId);
-          const members = Array.isArray(pod["members"]) ? (pod["members"] as Record<string, unknown>[]) : [];
+          const members = Array.isArray(pod["members"]) ? (pod["members"] as (Record<string, unknown> | null | undefined)[]) : [];
           for (const m of members) {
-            const mid = typeof m?.["id"] === "string" ? m["id"] : null;
+            if (!m) continue;
+            const mid = typeof m["id"] === "string" ? m["id"] : null;
             if (mid) knownSeats.add(`${podId}.${mid}`);
           }
         }
@@ -321,7 +323,7 @@ export function rigCommand(depsOverride?: RigDeps): Command {
         const name = nameMatch?.[1]?.replace(/^["']|["']$/g, "").trim() ?? "unknown";
         console.log(`Rig spec valid: ${name}`);
       } else {
-        if (data.errors && data.errors.length > 0) {
+        if (data.errors.length > 0) {
           console.error(`Rig spec invalid:\n${data.errors.map((e) => `  ${e}`).join("\n")}\nFix: update ${filePath} and re-validate.`);
         }
         process.exitCode = 1;

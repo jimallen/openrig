@@ -66,7 +66,7 @@ interface ContextPackEntryWire {
   version: string;
   purpose: string | null;
   /** OPR.0.5.6.10 — pack-level classification from the daemon's ATOM_TAXONOMIES enum. */
-  taxonomy: string;
+  taxonomy?: string;
   sourceType: "builtin" | "user_file" | "workspace";
   sourcePath: string;
   relativePath: string;
@@ -273,16 +273,16 @@ async function resolvePack(client: DaemonClient, nameOrRef: string): Promise<Con
     );
   }
   if (nameOrRef.includes("/")) {
-    const res = await client.get<ContextPackEntryWire & { error?: string; message?: string }>(
+    const res = await client.get<(ContextPackEntryWire & { error?: string; message?: string }) | null | undefined>(
       `/api/context-packs/library/by-ref?ref=${encodeURIComponent(nameOrRef)}`,
     );
     throwIfGuidedRefusal(res);
-    if (res.status === 200) return res.data;
+    if (res.status === 200 && res.data) return res.data;
     if (res.status === 404) throw new Error(`Context pack '${nameOrRef}' not found in library. Run 'rig context list' to see what's available.`);
     if (res.status === 400) throw new Error(res.data?.message ?? `Unsafe context pack ref '${nameOrRef}'.`);
     throw new Error(`Daemon returned HTTP ${String(res.status)} for /api/context-packs/library/by-ref`);
   }
-  const res = await client.get<ContextPackEntryWire[]>("/api/context-packs/library");
+  const res = await client.get<ContextPackEntryWire[] | null | undefined>("/api/context-packs/library");
   throwIfGuidedRefusal(res);
   if (res.status !== 200) throw new Error(`Daemon returned HTTP ${String(res.status)} for /api/context-packs/library`);
   const entries = res.data ?? [];
@@ -595,7 +595,7 @@ Examples:
     .action(async (opts: { json?: boolean }) => {
       try {
         const client = await getClient();
-        const res = await client.get<ContextPackEntryWire[]>("/api/context-packs/library");
+        const res = await client.get<ContextPackEntryWire[] | null | undefined>("/api/context-packs/library");
         throwIfGuidedRefusal(res);
         if (res.status !== 200) throw new Error(`Daemon returned HTTP ${String(res.status)}`);
         const entries = res.data ?? [];
@@ -698,7 +698,7 @@ Examples:
         // pack ref or a whole-file address, so exact-pack lookup wins and only
         // its 404 falls through to the same resolver.
         if (nameOrRef.includes("#")) {
-          const res = await client.get<{ text?: string; message?: string; error?: string }>(
+          const res = await client.get<{ text?: string; message?: string; error?: string } | null | undefined>(
             `/api/context-packs/library/resolve-address?address=${encodeURIComponent(nameOrRef)}`,
           );
           throwIfGuidedRefusal(res);
@@ -706,17 +706,17 @@ Examples:
             throw new Error(res.data?.message ?? res.data?.error ?? `Daemon returned HTTP ${String(res.status)} for resolve-address`);
           }
           if (opts.json) console.log(JSON.stringify(res.data, null, 2));
-          else console.log(res.data.text);
+          else console.log(res.data?.text);
           return;
         }
         let entry: ContextPackEntryWire;
         if (nameOrRef.includes("/")) {
-          const exact = await client.get<ContextPackEntryWire & { error?: string; message?: string }>(
+          const exact = await client.get<(ContextPackEntryWire & { error?: string; message?: string }) | null | undefined>(
             `/api/context-packs/library/by-ref?ref=${encodeURIComponent(nameOrRef)}`,
           );
           throwIfGuidedRefusal(exact);
           if (exact.status === 404) {
-            const res = await client.get<{ text?: string; message?: string; error?: string }>(
+            const res = await client.get<{ text?: string; message?: string; error?: string } | null | undefined>(
               `/api/context-packs/library/resolve-address?address=${encodeURIComponent(nameOrRef)}`,
             );
             throwIfGuidedRefusal(res);
@@ -724,11 +724,11 @@ Examples:
               throw new Error(res.data?.message ?? res.data?.error ?? `Daemon returned HTTP ${String(res.status)} for resolve-address`);
             }
             if (opts.json) console.log(JSON.stringify(res.data, null, 2));
-            else process.stdout.write(res.data.text ?? "");
+            else process.stdout.write(res.data?.text ?? "");
             return;
           }
           if (exact.status === 400) throw new Error(exact.data?.message ?? `Unsafe context pack ref '${nameOrRef}'.`);
-          if (exact.status !== 200) throw new Error(`Daemon returned HTTP ${String(exact.status)} for /api/context-packs/library/by-ref`);
+          if (exact.status !== 200 || !exact.data) throw new Error(`Daemon returned HTTP ${String(exact.status)} for /api/context-packs/library/by-ref`);
           entry = exact.data;
         } else {
           entry = await resolvePack(client, nameOrRef);
@@ -811,12 +811,12 @@ Examples:
           provenanceWarnings?: string[];
           message?: string;
           error?: string;
-        }>(`/api/context-packs/library/by-ref/profile?${params.toString()}`);
+        } | null | undefined>(`/api/context-packs/library/by-ref/profile?${params.toString()}`);
         throwIfGuidedRefusal(res);
         if (res.status !== 200) {
           throw new Error(res.data?.message ?? res.data?.error ?? `Daemon returned HTTP ${String(res.status)} for by-ref/profile`);
         }
-        const profile = res.data;
+        const profile = res.data ?? {};
         if (opts.json) {
           console.log(JSON.stringify(profile, null, 2));
           return;
@@ -1169,7 +1169,7 @@ Examples:
           count?: number;
           error?: string;
           message?: string;
-        }>(`/api/context-packs/library/by-ref?ref=${encodeURIComponent(ref)}`);
+        } | null | undefined>(`/api/context-packs/library/by-ref?ref=${encodeURIComponent(ref)}`);
         throwIfGuidedRefusal(res);
         if (res.status !== 200) {
           throw new Error(res.data?.message ?? res.data?.error ?? `Daemon returned HTTP ${String(res.status)}`);
@@ -1178,7 +1178,7 @@ Examples:
           console.log(JSON.stringify(res.data, null, 2));
           return;
         }
-        console.log(`Removed context pack '${res.data.ref ?? "unknown"}'.${typeof res.data.count === "number" ? ` Library now has ${String(res.data.count)} context pack(s).` : ""}`);
+        console.log(`Removed context pack '${res.data?.ref ?? "unknown"}'.${typeof res.data?.count === "number" ? ` Library now has ${String(res.data.count)} context pack(s).` : ""}`);
       } catch (err) {
         handleContextError(err, opts.json);
       }

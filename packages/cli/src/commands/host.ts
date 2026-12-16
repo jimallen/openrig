@@ -557,7 +557,7 @@ export function hostCommand(doctorDepsOverride?: DoctorDeps): Command {
         const loaded = existsSync(registryPath) ? loadHostRegistry(registryPath) : null;
         if (!loaded || !loaded.ok) {
           console.error(
-            loaded && !loaded.ok
+            loaded
               ? loaded.error
               : `cannot select '${id}': no hosts registered (no registry at ${registryPath}). Add one first: rig host add --id <id> --transport <ssh|http> ...`,
           );
@@ -577,9 +577,9 @@ export function hostCommand(doctorDepsOverride?: DoctorDeps): Command {
       // client — arch FR-1 ruling). Daemon-down surfaces the existing
       // structured connection error (trade named in the PRD).
       const client = new DaemonClient();
-      let res: { status: number; data: { ok?: boolean; error?: string } };
+      let res: { status: number; data: { ok?: boolean; error?: string } | null | undefined };
       try {
-        res = await client.post<{ ok?: boolean; error?: string }>(
+        res = await client.post<{ ok?: boolean; error?: string } | null | undefined>(
           `/api/config/${encodeURIComponent("host.selected")}`,
           { value: id },
         );
@@ -630,9 +630,9 @@ export function hostCommand(doctorDepsOverride?: DoctorDeps): Command {
         return;
       }
       const client = new DaemonClient();
-      let res: { status: number; data: { ok?: boolean; error?: string } };
+      let res: { status: number; data: { ok?: boolean; error?: string } | null | undefined };
       try {
-        res = await client.post<{ ok?: boolean; error?: string }>(
+        res = await client.post<{ ok?: boolean; error?: string } | null | undefined>(
           `/api/config/${encodeURIComponent("host.name")}`,
           { value: trimmed },
         );
@@ -787,15 +787,15 @@ export function hostCommand(doctorDepsOverride?: DoctorDeps): Command {
         return;
       }
 
-      let healthRefusal: Record<string, unknown> | null = null;
-      const rows = await doctorLegs(resolved.host, deps, (body) => { healthRefusal = body; });
-      if (opts.json && healthRefusal !== null && printJsonRefusal(healthRefusal, { rows })) return;
+      const refusalState: { body: Record<string, unknown> | null } = { body: null };
+      const rows = await doctorLegs(resolved.host, deps, (body) => { refusalState.body = body; });
+      if (opts.json && refusalState.body !== null && printJsonRefusal(refusalState.body, { rows })) return;
       if (opts.posture) {
         rows.push(...await postureCheck(resolved.host, deps, { publicAddr: opts.publicAddr }));
       }
       renderRows(rows, opts.json);
-      if (!opts.json && healthRefusal !== null) {
-        printRefusalHint(healthRefusal);
+      if (!opts.json && refusalState.body !== null) {
+        printRefusalHint(refusalState.body);
         process.exitCode = 1;
         return;
       }

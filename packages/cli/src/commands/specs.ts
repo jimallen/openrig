@@ -204,7 +204,7 @@ export async function resolveLibrarySpec(
   nameOrId: string,
   opts?: { kind?: LibraryEntry["kind"] },
 ): Promise<LibraryEntry> {
-  const res = await client.get<LibraryEntry[]>(opts?.kind ? `/api/specs/library?kind=${opts.kind}` : "/api/specs/library");
+  const res = await client.get<LibraryEntry[] | null | undefined>(opts?.kind ? `/api/specs/library?kind=${opts.kind}` : "/api/specs/library");
   const payload = decodeRefusalPayload(res.data);
   if (isGuidedRedirect(res) || isDaemonRefusal({ status: res.status, data: payload })) {
     throw new GuidedLibrarySpecRefusalError(res.status, payload);
@@ -288,7 +288,7 @@ Examples:
       try {
         const client = await getClient();
         const url = opts.kind ? `/api/specs/library?kind=${opts.kind}` : "/api/specs/library";
-        const res = await client.get<LibraryEntry[]>(url);
+        const res = await client.get<LibraryEntry[] | null | undefined>(url);
         if (handleSpecsGuidedRefusal(res, Boolean(opts.json))) return;
         if (res.status !== 200) throw new Error(`Daemon returned HTTP ${String(res.status)}`);
         const entries = res.data ?? [];
@@ -431,7 +431,7 @@ Examples:
         const name = (res.data["name"] as string | undefined) ?? source.installName;
 
         // Sync and find the new entry
-        const syncRes = await client.post<LibraryEntry[]>("/api/specs/library/sync");
+        const syncRes = await client.post<LibraryEntry[] | null | undefined>("/api/specs/library/sync");
         if (handleSpecsGuidedRefusal(syncRes, Boolean(opts.json), { name, kind, path: dest })) return;
         const entries = syncRes.data ?? [];
         const newEntry = entries.find((e) => (
@@ -463,7 +463,7 @@ Examples:
     .action(async (opts: { json?: boolean }) => {
       try {
         const client = await getClient();
-        const res = await client.post<LibraryEntry[]>("/api/specs/library/sync");
+        const res = await client.post<LibraryEntry[] | null | undefined>("/api/specs/library/sync");
         if (handleSpecsGuidedRefusal(res, Boolean(opts.json))) return;
         const entries = res.data ?? [];
 
