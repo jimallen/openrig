@@ -104,9 +104,11 @@ export function resolveActiveOccupantRow<T extends OccupantCandidateRow>(
     // "never ran" (none) and legacy inference may run — a single row, else
     // the uniquely-running row, else ambiguity.
     if (rows.length === 0) return { kind: "none" };
-    if (rows.length === 1) return { kind: "resolved", session: inheritResumeIdentityBehindFailedLaunches(rows[0]!, rows) };
+    const [onlyRow] = rows;
+    if (rows.length === 1 && onlyRow !== undefined) return { kind: "resolved", session: inheritResumeIdentityBehindFailedLaunches(onlyRow, rows) };
     const running = rows.filter((s) => s.status === "running");
-    if (running.length === 1) return { kind: "resolved", session: inheritResumeIdentityBehindFailedLaunches(running[0]!, rows) };
+    const [onlyRunning] = running;
+    if (running.length === 1 && onlyRunning !== undefined) return { kind: "resolved", session: inheritResumeIdentityBehindFailedLaunches(onlyRunning, rows) };
     return { kind: "ambiguous", candidateIds: rows.map((r) => r.id), detail: "no explicit active relation (pre-convention snapshot) and no uniquely-running row" };
   }
   // Map PRESENT: it is the authority even with zero session rows — a null,
@@ -254,7 +256,8 @@ export function deriveActiveSessionIdByNode(
   const relation: Record<string, string | null> = {};
   for (const nodeId of nodeIds) {
     const running = sessions.filter((s) => s.nodeId === nodeId && s.status === "running");
-    relation[nodeId] = running.length === 1 ? running[0]!.id : null;
+    const [onlyRunning] = running;
+    relation[nodeId] = running.length === 1 && onlyRunning !== undefined ? onlyRunning.id : null;
   }
   return relation;
 }
@@ -267,10 +270,11 @@ export function deriveActiveOccupantsByNode(
   const relation: Record<string, SnapshotOccupantState> = {};
   for (const nodeId of nodeIds) {
     const running = sessions.filter((session) => session.nodeId === nodeId && session.status === "running");
+    const [onlyRunning] = running;
     relation[nodeId] = running.length === 0
       ? { kind: "absent" }
-      : running.length === 1
-        ? { kind: "resolved", sessionId: running[0]!.id }
+      : running.length === 1 && onlyRunning !== undefined
+        ? { kind: "resolved", sessionId: onlyRunning.id }
         : { kind: "ambiguous", candidateIds: running.map((session) => session.id) };
   }
   return relation;

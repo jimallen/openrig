@@ -217,7 +217,8 @@ export function classifyWorktree(tree: WorktreeFacts, repo: SweepRepo, live: Liv
 export function escapeSweepField(value: string, max: number = SWEEP_FIELD_MAX): string {
   let out = "";
   for (const ch of value) {
-    const cp = ch.codePointAt(0)!;
+    const cp = ch.codePointAt(0);
+    if (cp === undefined) throw new Error("unreachable: codePointAt(0) returned undefined for iterated character");
     if (cp < 0x20 || cp === 0x7f || (cp >= 0x80 && cp < 0xa0) || cp === 0x7c) out += `\\x${cp.toString(16).padStart(2, "0")}`;
     else if ((cp >= 0x202a && cp <= 0x202e) || (cp >= 0x2066 && cp <= 0x2069) || cp === 0x200e || cp === 0x200f) out += `\\u{${cp.toString(16)}}`;
     else out += ch;
@@ -363,7 +364,8 @@ export function renderSweep(report: SweepReport, trigger: string, at: string, re
 
   const globCounts: Map<string, number> = new Map();
   for (const r of excludedRows) {
-    const g = r.excludedByGlob!;
+    const g = r.excludedByGlob;
+    if (g === undefined) throw new Error("excluded row is missing excludedByGlob");
     globCounts.set(g, (globCounts.get(g) ?? 0) + 1);
   }
   const sortedGlobs = [...globCounts.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
@@ -422,14 +424,13 @@ const SWEEP_TRUNCATION_RE = /^… and \d+ more row\(s\) not shown \(cap \d+\)\.$
 export function extractSweepNoticeKey(body: string): { rigName: string; fingerprint: string } | null {
   const lines = body.split("\n");
   const header = SWEEP_HEADER_RE.exec(lines[0] ?? "");
-  if (!header) return null;
-  const rigName = header[1]!;
+  const rigName = header?.[1];
+  if (rigName === undefined) return null;
   const fingerprintLines: string[] = [];
 
   const rowsIdx = lines.indexOf(SWEEP_ROWS_HEADER);
   if (rowsIdx >= 0) {
-    for (let i = rowsIdx + 1; i < lines.length; i++) {
-      const line = lines[i]!;
+    for (const line of lines.slice(rowsIdx + 1)) {
       if (line === "") break;
       if (SWEEP_TRUNCATION_RE.test(line)) return null;
       if (line.startsWith("  ")) continue;
@@ -441,8 +442,7 @@ export function extractSweepNoticeKey(body: string): { rigName: string; fingerpr
 
   const errorsIdx = lines.indexOf(SWEEP_ERRORS_HEADER);
   if (errorsIdx >= 0) {
-    for (let i = errorsIdx + 1; i < lines.length; i++) {
-      const line = lines[i]!;
+    for (const line of lines.slice(errorsIdx + 1)) {
       if (line === "") break;
       if (line.startsWith("- ")) fingerprintLines.push(`error: ${line.slice(2)}`);
     }

@@ -114,7 +114,10 @@ export function unknownLevelWarning(runtime: NativeRuntime, level: string | null
 export function emittedEffortFromArgv(runtime: NativeRuntime, argv: string[]): { flag: "present"; value: string } | { flag: "none" } {
   let found: string | null = null;
   for (let index = 1; index < argv.length; index += 1) {
-    const arg = argv[index]!;
+    const arg = argv[index];
+    if (arg === undefined) {
+      throw new Error(`Missing argv entry at index ${String(index)}`);
+    }
     if (runtime === "claude-code") {
       if (arg === "--effort") { found = argv[index + 1] ?? null; index += 1; }
       else if (arg.startsWith("--effort=")) found = arg.slice("--effort=".length);
@@ -123,7 +126,13 @@ export function emittedEffortFromArgv(runtime: NativeRuntime, argv: string[]): {
       if (arg === "-c" || arg === "--config") { config = argv[index + 1]; index += 1; }
       else if (arg.startsWith("--config=")) config = arg.slice("--config=".length);
       const match = config?.match(/^model_reasoning_effort\s*=\s*(.*)$/);
-      if (match) found = match[1]!.trim().replace(/^"(.*)"$/, "$1").replace(/^'(.*)'$/, "$1");
+      if (match) {
+        const rawValue = match[1];
+        if (rawValue === undefined) {
+          throw new Error("Expected capture group for model_reasoning_effort value");
+        }
+        found = rawValue.trim().replace(/^"(.*)"$/, "$1").replace(/^'(.*)'$/, "$1");
+      }
     }
   }
   return found ? { flag: "present", value: found } : { flag: "none" };
@@ -173,7 +182,11 @@ export function readNativeEffort(
     try { return JSON.parse(line) as Record<string, unknown>; } catch { return null; }
   };
   for (let index = lines.length - 1; index >= 0; index -= 1) {
-    const line = lines[index]!.trim();
+    const rawLine = lines[index];
+    if (rawLine === undefined) {
+      throw new Error(`Missing transcript line at index ${String(index)}`);
+    }
+    const line = rawLine.trim();
     if (!line.includes("ffort")) continue;
     const entry = parse(line);
     if (!entry) continue;
@@ -208,12 +221,13 @@ function codexTurnOutcome(after: string[], turnId: unknown, level: string, parse
   for (const line of after) {
     if (!line.includes("task_complete") && !line.includes("turn_aborted")) continue;
     const payload = parse(line.trim())?.["payload"] as Record<string, unknown> | undefined;
-    const type = payload?.["type"];
-    if ((type !== "task_complete" && type !== "turn_aborted") || (typeof turnId === "string" && payload!["turn_id"] !== turnId)) continue;
+    if (!payload) continue;
+    const type = payload["type"];
+    if ((type !== "task_complete" && type !== "turn_aborted") || (typeof turnId === "string" && payload["turn_id"] !== turnId)) continue;
     if (type === "turn_aborted") {
       return { outcome: "interrupted", detail: "The turn was interrupted; it isn't known whether this level was taken." };
     }
-    const error = payload!["error"] as { message?: unknown; codex_error_info?: unknown } | null | undefined;
+    const error = payload["error"] as { message?: unknown; codex_error_info?: unknown } | null | undefined;
     if (error) {
       const message = typeof error.message === "string" ? error.message : JSON.stringify(error);
       if (namesRejectedLevel(message, level)) return { outcome: "rejected", detail: `The service rejected the request: ${message.slice(0, 400)}` };

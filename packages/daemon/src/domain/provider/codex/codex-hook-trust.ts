@@ -174,15 +174,15 @@ export function codexActivityHookTrustRecords(content: string, keySource: string
   const begin = content.indexOf(OPENRIG_ACTIVITY_HOOKS_BEGIN);
   const end = content.indexOf(OPENRIG_ACTIVITY_HOOKS_END, begin);
   if (begin === -1 || end === -1) return [];
-  const literal = /^command = '([^']*)'$/m.exec(content.slice(begin, end));
-  if (!literal) return [];
+  const command = /^command = '([^']*)'$/m.exec(content.slice(begin, end))?.[1];
+  if (command === undefined) return [];
   const records: { key: string; hash: string }[] = [];
   for (const event of OPENRIG_ACTIVITY_HOOK_EVENTS) {
     // Positional: a user's own hook for the same event ahead of our block shifts our group.
     // Writing 0:0 then would overwrite the user's trust for THEIR hook and leave ours untrusted.
     const groupIndex = codexManagedHookGroupIndex(content, event);
     if (groupIndex === null) continue;
-    records.push(computeCodexHookTrust(event, { keySource, command: literal[1]!, timeoutSec: 5, groupIndex }));
+    records.push(computeCodexHookTrust(event, { keySource, command, timeoutSec: 5, groupIndex }));
   }
   return records;
 }
@@ -230,7 +230,8 @@ export function findTomlTable(lines: readonly string[], header: string): { heade
   if (headerIndex === -1) return null;
   let end = lines.length;
   for (let i = headerIndex + 1; i < lines.length; i++) {
-    if (atDocumentLevel[i] && lines[i]!.trim().startsWith("[")) { end = i; break; }
+    const line = lines[i];
+    if (atDocumentLevel[i] && line !== undefined && line.trim().startsWith("[")) { end = i; break; }
   }
   return { headerIndex, end };
 }
@@ -303,7 +304,7 @@ export function lineStartsAtDocumentLevel(content: string): boolean[] {
   let depth = 0;
   let i = 0;
   while (i < content.length) {
-    const ch = content[i]!;
+    const ch = content.charAt(i);
     if (multiline) {
       // A multiline BASIC string honours backslash escapes, so `\"""` is an
       // escaped quote followed by two more — NOT the closing delimiter. A
@@ -320,7 +321,7 @@ export function lineStartsAtDocumentLevel(content: string): boolean[] {
         // TOML allows one or two quote characters of the same kind directly before the closing
         // delimiter (`'''a''''` holds `a'`). Taking only three left the extras to open a phantom
         // single-line string and every later line read as nested (OF-42 N10 review B1).
-        const quote = multiline[0]!;
+        const quote = multiline === '"""' ? '"' : "'";
         i += 3;
         for (let extra = 0; extra < 2 && content[i] === quote; extra++) i += 1;
         multiline = null;

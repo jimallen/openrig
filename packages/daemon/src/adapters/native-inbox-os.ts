@@ -62,7 +62,11 @@ export const nativeInboxListerOf = (table: ProcessTable) => async (): Promise<Pr
   const out: ProcessRow[] = [];
   for (const line of stdout.split("\n")) {
     const m = /^\s*(\d+)\s+(\d+)\s(.*)$/.exec(line);
-    if (m) out.push({ pid: Number(m[1]), ppid: Number(m[2]), args: m[3]! });
+    if (m) {
+      const args = m[3];
+      if (args === undefined) throw new Error("unreachable: process argv regex match missing args group");
+      out.push({ pid: Number(m[1]), ppid: Number(m[2]), args });
+    }
   }
   return out;
 };
@@ -87,7 +91,9 @@ export function parseForegroundGroup(ps: string, pgid: number): { name: string; 
   for (const line of ps.split("\n")) {
     const m = /^\s*(\d+)\s+(-?\d+)\s+(.*)$/.exec(line);
     if (!m || Number(m[1]) !== pgid || Number(m[2]) !== pgid) continue;
-    const [name = "", argv0 = ""] = m[3]!.trim().split(/\s+/);
+    const rest = m[3];
+    if (rest === undefined) throw new Error("unreachable: foreground group regex match missing command group");
+    const [name = "", argv0 = ""] = rest.trim().split(/\s+/);
     out.push({ name, argv0: argv0 === "" ? name : argv0 });
   }
   return out;
@@ -246,15 +252,20 @@ export function transcriptRunningVersion(transcriptPath: string | null, since: D
     if (st.size > length) lines.shift(); // the first line of a tail is cut
     const versions: Set<string> = new Set();
     for (let i = lines.length - 1; i >= 0; i--) {
+      const line = lines[i];
+      if (line === undefined) throw new Error("unreachable: transcript line index out of bounds");
       let record: { version?: unknown; timestamp?: unknown };
-      try { record = JSON.parse(lines[i]!) as typeof record; } catch { continue; }
+      try { record = JSON.parse(line) as typeof record; } catch { continue; }
       if (typeof record.version !== "string" || !/^\d+\.\d+\.\d+$/.test(record.version) || typeof record.timestamp !== "string") continue;
       const at = Date.parse(record.timestamp);
       if (!Number.isFinite(at)) continue;
       if (at < since.getTime()) break; // records are in time order: nothing of this process further up
       versions.add(record.version);
     }
-    return versions.size === 1 ? [...versions][0]! : null;
+    if (versions.size !== 1) return null;
+    const [only] = versions;
+    if (only === undefined) throw new Error("unreachable: single-element version set yielded undefined");
+    return only;
   } catch {
     return null;
   } finally {

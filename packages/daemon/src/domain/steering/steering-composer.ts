@@ -227,10 +227,19 @@ export class SteeringComposer {
     let done = 0;
     const lines = content.split("\n");
     for (let i = 0; i < lines.length; i++) {
-      const m = /^\s*(?:[-*]\s+)?\[([ xX])\]\s+(.+)$/.exec((lines[i]!));
+      const line = lines[i];
+      if (line === undefined) {
+        throw new Error(`Missing roadmap line at index ${String(i)}`);
+      }
+      const m = /^\s*(?:[-*]\s+)?\[([ xX])\]\s+(.+)$/.exec(line);
       if (!m) continue;
-      const isDone = m[1]!.toLowerCase() === "x";
-      const text = m[2]!.trim();
+      const mark = m[1];
+      const rawText = m[2];
+      if (mark === undefined || rawText === undefined) {
+        throw new Error(`Checkbox match at roadmap line ${String(i + 1)} missing capture groups`);
+      }
+      const isDone = mark.toLowerCase() === "x";
+      const text = rawText.trim();
       total++;
       if (isDone) done++;
       const railCode = matchRailItemCode(text);
@@ -279,7 +288,15 @@ export class SteeringComposer {
     for (const file of result.files) {
       // Derive laneId from "mode-N/PROGRESS.md" or fallback to relPath.
       const m = /^(mode-\d+)\/PROGRESS\.md$/.exec(file.relPath);
-      const laneId = m ? m[1]! : file.relPath.replace(/\/?PROGRESS\.md$/i, "") || file.relPath;
+      let laneId: string;
+      if (m) {
+        if (m[1] === undefined) {
+          throw new Error(`Lane regex match for "${file.relPath}" missing capture group`);
+        }
+        laneId = m[1];
+      } else {
+        laneId = file.relPath.replace(/\/?PROGRESS\.md$/i, "") || file.relPath;
+      }
       lanes.push(this.composeLaneFromFile(laneId, file));
     }
     lanes.sort((a, b) => a.laneId.localeCompare(b.laneId));
@@ -350,5 +367,9 @@ const RAIL_CODE_REGEX = /\b(PL-\d{2,4})\b/;
 
 export function matchRailItemCode(text: string): string | null {
   const m = RAIL_CODE_REGEX.exec(text);
-  return m ? m[1]! : null;
+  if (!m) return null;
+  if (m[1] === undefined) {
+    throw new Error(`Rail code regex match for "${text}" missing capture group`);
+  }
+  return m[1];
 }

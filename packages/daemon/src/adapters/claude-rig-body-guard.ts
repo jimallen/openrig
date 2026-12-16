@@ -181,10 +181,12 @@ export function withRigBodyGuard(args: string[], scriptPath: string = claudeRigB
   args.forEach((a, i) => { if (a === SETTINGS_FLAG || a.startsWith(SETTINGS_EQ)) flagAt.push(i); });
   if (flagAt.length > 1) throw new Error("a Claude launch carries more than one --settings; they do not merge");
   const group = claudeRigBodyGuardGroup(scriptPath);
-  if (flagAt.length === 0) return [...args, SETTINGS_FLAG, JSON.stringify({ hooks: { PreToolUse: [group] } })];
-  const at = flagAt[0]!;
-  const equalsForm = args[at]!.startsWith(SETTINGS_EQ);
-  const raw = equalsForm ? args[at]!.slice(SETTINGS_EQ.length) : args[at + 1];
+  const at = flagAt[0];
+  if (at === undefined) return [...args, SETTINGS_FLAG, JSON.stringify({ hooks: { PreToolUse: [group] } })];
+  const flagArg = args[at];
+  if (flagArg === undefined) throw new Error("unreachable: matched --settings index is out of bounds");
+  const equalsForm = flagArg.startsWith(SETTINGS_EQ);
+  const raw = equalsForm ? flagArg.slice(SETTINGS_EQ.length) : args[at + 1];
   if (raw === undefined) throw new Error("the --settings of a Claude launch has no value; not launching Claude without the rig-body guard");
   let parsed: unknown;
   try { parsed = JSON.parse(raw); } catch (error) {
@@ -198,7 +200,9 @@ export function withRigBodyGuard(args: string[], scriptPath: string = claudeRigB
   const rawPre = hooks["PreToolUse"];
   if (rawPre !== undefined && !Array.isArray(rawPre)) throw new Error("the --settings hooks.PreToolUse of a Claude launch is not an array; not replacing it, not launching Claude without the rig-body guard");
   const existing = (rawPre ?? []) as HookGroup[];
-  const already = existing.some((g) => !!g && typeof g === "object" && Array.isArray(g.hooks) && g.hooks.some((h) => !!h && h.command === group.hooks[0]!.command));
+  const guardCommand = group.hooks[0]?.command;
+  if (guardCommand === undefined) throw new Error("unreachable: rig-body guard group has no hook command");
+  const already = existing.some((g) => !!g && typeof g === "object" && Array.isArray(g.hooks) && g.hooks.some((h) => !!h && h.command === guardCommand));
   hooks["PreToolUse"] = already ? existing : [...existing, group];
   const json = JSON.stringify({ ...settings, hooks });
   return equalsForm ? [...args.slice(0, at), `${SETTINGS_EQ}${json}`, ...args.slice(at + 1)] : [...args.slice(0, at + 1), json, ...args.slice(at + 2)];

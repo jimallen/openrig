@@ -162,7 +162,7 @@ test("oi4t.23.60: no-confusing-void-expression is enabled at error on its positi
 
 test("oi4t.23.4+: no-non-null-assertion is enabled at error on cohort files, off on JS, and detects a non-null assertion", async () => {
   const rule = "@typescript-eslint/no-non-null-assertion";
-  assert.ok(NO_NON_NULL_ASSERTION_FILES.length >= 71, "cohort positive scope must list at least the 71 enrolled no-non-null-assertion files");
+  assert.ok(NO_NON_NULL_ASSERTION_FILES.length >= 97, "cohort positive scope must list at least the 97 enrolled no-non-null-assertion files");
   const cohort2Files = [
     "packages/daemon/src/adapters/agy-protocol.ts",
     "packages/daemon/src/adapters/claude-code-adapter.ts",
@@ -229,6 +229,37 @@ test("oi4t.23.4+: no-non-null-assertion is enabled at error on cohort files, off
   ];
   for (const relPath of cohort3Slice1Files) {
     assert.ok(NO_NON_NULL_ASSERTION_FILES.includes(relPath), `oi4t.23.6 file missing from NO_NON_NULL_ASSERTION_FILES: ${relPath}`);
+  }
+  const cohort3Slice2Files = [
+    "packages/daemon/src/adapters/agy-runtime-adapter.ts",
+    "packages/daemon/src/adapters/claude-ask-in-modal-guard.ts",
+    "packages/daemon/src/adapters/claude-lsp-wrapper.ts",
+    "packages/daemon/src/adapters/claude-rig-body-guard.ts",
+    "packages/daemon/src/adapters/native-inbox-os.ts",
+    "packages/daemon/src/adapters/pi-runner.ts",
+    "packages/daemon/src/domain/active-occupant.ts",
+    "packages/daemon/src/domain/claude-native-inbox.ts",
+    "packages/daemon/src/domain/gateway/slack/slack-subsystem.ts",
+    "packages/daemon/src/domain/model-divergence/current-generation-record.ts",
+    "packages/daemon/src/domain/proof/judgments.ts",
+    "packages/daemon/src/domain/provider/codex/codex-hook-trust.ts",
+    "packages/daemon/src/domain/review/compose.ts",
+    "packages/daemon/src/domain/review/gather.ts",
+    "packages/daemon/src/domain/scope/dot-id.ts",
+    "packages/daemon/src/domain/scope/logical-checkbox.ts",
+    "packages/daemon/src/domain/seat-effort.ts",
+    "packages/daemon/src/domain/seat-messaging/message-pump.ts",
+    "packages/daemon/src/domain/seat-messaging/reply-path.ts",
+    "packages/daemon/src/domain/skill/skill-audit.ts",
+    "packages/daemon/src/domain/steering/steering-composer.ts",
+    "packages/daemon/src/domain/stream-classification-worker.ts",
+    "packages/daemon/src/domain/topology/multi-rig-launcher.ts",
+    "packages/daemon/src/domain/workflow/edg-workflow-executor.ts",
+    "packages/daemon/src/domain/worktree-sweep.ts",
+    "packages/daemon/src/routes/snapshots.ts",
+  ];
+  for (const relPath of cohort3Slice2Files) {
+    assert.ok(NO_NON_NULL_ASSERTION_FILES.includes(relPath), `oi4t.23.104 file missing from NO_NON_NULL_ASSERTION_FILES: ${relPath}`);
   }
   const eslint = new ESLint({ cwd: ROOT });
   const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));

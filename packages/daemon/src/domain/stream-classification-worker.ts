@@ -245,13 +245,17 @@ export class StreamClassificationWorker {
   }
 
   private leasePeriod(): number {
-    return Math.max(1, Math.floor((Date.parse(this.lease!.expiresAt) - Date.parse(this.lease!.lastHeartbeat)) / 3));
+    const lease = this.lease;
+    if (!lease) throw new Error("active lease required to compute lease period");
+    return Math.max(1, Math.floor((Date.parse(lease.expiresAt) - Date.parse(lease.lastHeartbeat)) / 3));
   }
   private async maintainLease(): Promise<void> {
+    const lease = this.lease;
+    if (!lease) throw new Error("active lease required to maintain lease");
     const o = this.options;
-    await o.leases.requireActiveHolder(o.session, this.lease!.leaseId);
+    await o.leases.requireActiveHolder(o.session, lease.leaseId);
     if (this.now().getTime() >= this.heartbeatAt) {
-      this.lease = await o.leases.heartbeat(this.lease!.leaseId, o.session);
+      this.lease = await o.leases.heartbeat(lease.leaseId, o.session);
       this.heartbeatAt = Date.parse(this.lease.lastHeartbeat) + this.leasePeriod();
     }
   }
