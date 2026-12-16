@@ -97,7 +97,9 @@ export class ModelErrorLoopState {
       return true;
     }
     if (this.failures.length < MODEL_ERROR_LOOP_THRESHOLD) return false;
-    this.loop = { count: this.failures.length, total: this.failures.length, since: new Date(this.failures[0]!).toISOString(), lastAt: nowIso, lastError };
+    const firstFailureMs = this.failures[0];
+    if (firstFailureMs === undefined) throw new Error("ModelErrorLoopState.fail: expected at least one remembered failure");
+    this.loop = { count: this.failures.length, total: this.failures.length, since: new Date(firstFailureMs).toISOString(), lastAt: nowIso, lastError };
     return true;
   }
 
