@@ -570,3 +570,67 @@ test("a changed wheel lock requires explicit setup and failed refresh preserves 
   result = run(["--setup"]);
   assert.equal(result.status, 0, result.stdout + result.stderr);
 });
+function staleProbeFixture(t, { createVenv = true } = {}) {
+  const root = mkdtempSync(join(tmpdir(), "python-stale-probe-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  mkdirSync(join(root, "scripts"));
+  mkdirSync(join(root, ".cache"), { recursive: true });
+  if (createVenv) mkdirSync(join(root, ".cache/python-lint/bin"), { recursive: true });
+  for (const name of ["python-lint-env.mjs", "run-python-lint.mjs"]) copyFileSync(resolve("scripts", name), join(root, "scripts", name));
+  copyFileSync(resolve("pyproject.toml"), join(root, "pyproject.toml"));
+  cpSync(join(toolsRoot, ".cache/python-lint-wheels"), join(root, ".cache/python-lint-wheels"), { recursive: true });
+  return {
+    root,
+    python: join(root, ".cache/python-lint/bin/python"),
+    run: (args = [], extraEnv = {}) => spawnSync(process.execPath, [join(root, "scripts/run-python-lint.mjs"), ...args], {
+      cwd: root, env: { ...process.env, ...extraEnv }, encoding: "utf8", timeout: 30_000,
+    }),
+  };
+}
+
+test("Python lint refuses an existing non-CPython interpreter", (t) => {
+  const f = staleProbeFixture(t);
+  writeFileSync(f.python, "#!/bin/sh\nprintf 'pypy 3.12\\n'\n", { mode: 0o755 });
+  const result = f.run();
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /Python lint environment uses unsupported Python/);
+});
+
+test("Python lint refuses a venv interpreter that cannot be executed", (t) => {
+  const f = staleProbeFixture(t);
+  writeFileSync(f.python, "not an executable format\n", { mode: 0o755 });
+  const result = f.run(["--setup"]);
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /Cannot inspect \.cache\/python-lint/);
+});
+
+test("Python lint times out when a venv interpreter never answers", (t) => {
+  const f = staleProbeFixture(t);
+  const node = `'${process.execPath.replaceAll("'", "'\\''")}'`;
+  writeFileSync(f.python, `#!/bin/sh\ncase "$*" in *sys.version_info*) exec ${node} -e 'setTimeout(() => console.log("cpython 3.12"), 12000)' ;; esac\nexit 0\n`, { mode: 0o755 });
+  const result = f.run(["--setup"]);
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /Cannot inspect \.cache\/python-lint/);
+});
+
+test("Python lint's rebuild refuses a symlink after the JS check", (t) => {
+  const f = staleProbeFixture(t, { createVenv: false });
+  const link = join(f.root, ".cache/python-lint");
+  const external = join(f.root, "external");
+  mkdirSync(join(external, "bin"), { recursive: true });
+  writeFileSync(join(external, "sentinel"), "keep");
+  writeFileSync(join(external, "bin/python"), "#!/bin/sh\nprintf 'cpython 3.15\\n'\n", { mode: 0o755 });
+  symlinkSync(external, link);
+  const preload = join(f.root, "hide-link.cjs");
+  writeFileSync(preload, `const fs = require('node:fs');
+const original = fs.lstatSync;
+fs.lstatSync = function (p, ...args) {
+  if (String(p) === process.env.TEST_HIDDEN_LINK) return { isSymbolicLink: () => false };
+  return original.call(this, p, ...args);
+};
+require('node:module').syncBuiltinESMExports();\n`);
+  const result = f.run(["--setup"], { NODE_OPTIONS: `--require=${preload}`, TEST_HIDDEN_LINK: link });
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /Refusing to rebuild a symlinked \.cache\/python-lint environment/);
+  assert.equal(readFileSync(join(external, "sentinel"), "utf8"), "keep");
+});
