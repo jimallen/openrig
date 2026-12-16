@@ -22,6 +22,7 @@ import { installTrustedScenario, prepareTrustedHermeticEnv } from "./helpers/tru
 import { runRig, spawnScenarioDaemon, type RigResult, type ScenarioDaemon } from "./helpers/scenario-daemon.js";
 import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js";
 import { herdrAppDirsOn, pathWithoutHerdrApp } from "./helpers/path-without-herdr-app.js";
+import { must } from "./helpers/must.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const rigBin = resolve(here, "../../cli/dist/bin-wrapper.js");
@@ -34,11 +35,11 @@ const which = (name: string, pathEnv: string): string =>
 
 function useHost(fakeApp: boolean) {
   const ctx: { core?: HcScratch; scaffold?: HermeticScaffold; daemon?: ScenarioDaemon; appDir?: string } = {};
-  const rig = (args: string[]): Promise<RigResult> => runRig(args, ctx.daemon!.readEnv, rigBin, 120_000);
+  const rig = (args: string[]): Promise<RigResult> => runRig(args, must(ctx.daemon).readEnv, rigBin, 120_000);
   const terminals = async (): Promise<string[]> =>
-    (await ctx.core!.client().call<{ terminals: HcTerminal[] }>("terminal.list", {})).terminals.map((t) => t.name ?? t.address).sort();
+    (await must(ctx.core).client().call<{ terminals: HcTerminal[] }>("terminal.list", {})).terminals.map((t) => t.name ?? t.address).sort();
   const appCalls = (): string[][] => {
-    const file = join(ctx.appDir!, "calls.log");
+    const file = join(must(ctx.appDir), "calls.log");
     return existsSync(file) ? readFileSync(file, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l) as string[]) : [];
   };
   beforeAll(async () => {
@@ -51,7 +52,7 @@ function useHost(fakeApp: boolean) {
     expect(herdrAppDirsOn(ctx.scaffold.env["PATH"]), "positive control: no herdr-app on the daemon's PATH").toEqual([]);
     // What hiding the app must not take with it: the programs beside it. Same files as the host's own PATH finds.
     expect(realpathSync(which("node", ctx.scaffold.env["PATH"])), "node still resolves").toBe(realpathSync(which("node", process.env["PATH"] ?? "")));
-    expect(realpathSync(which("hc", ctx.scaffold.env["PATH"])), "hc still resolves").toBe(realpathSync(findHc()!));
+    expect(realpathSync(which("hc", ctx.scaffold.env["PATH"])), "hc still resolves").toBe(realpathSync(must(findHc())));
     Object.assign(ctx.scaffold.env, { HC_SESSION: ctx.core.session, XDG_RUNTIME_DIR: ctx.core.env["XDG_RUNTIME_DIR"], HC_SOCKET: ctx.core.socketPath });
     if (fakeApp) {
       ctx.appDir = join(ctx.scaffold.root, "fake-app");

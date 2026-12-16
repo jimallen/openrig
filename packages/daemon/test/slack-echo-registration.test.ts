@@ -22,6 +22,7 @@ import { resolveSlackHandle } from "../src/domain/gateway/human-registry.js";
 import { DEFAULT_CONFIG, saveConfig } from "../src/adapters/node-slack-config-files.js";
 import type { WsLike } from "../src/domain/gateway/slack/socket-inbound.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { must } from "./helpers/must.js";
 
 const registry = { ok: true as const, entities: [{ entityId: "human-founder", class: "human" as const, displayName: "Founder", address: "human-founder@external", connectorBindings: [{ kind: "slack" as const, connectorRef: "primary", secretsRef: "env:SLACK_BOT_TOKEN", role: "primary" as const, handle: "UFOUNDER" }], prefs: { deliveryClass: "A" as const } }] };
 const request = { sourceSession: "author@rig", destinationSession: "human-founder@external", evidenceRef: "packages/daemon/test/slack-echo-registration.test.ts", summary: "Release ready", body: "The release is ready. No action needed.", nudge: false };
@@ -62,7 +63,7 @@ describe("echo registration for every post", () => {
     stops.push(() => { wire.stop(); });
     wire.startServices?.();
     await vi.waitFor(() => { expect(sockets).toHaveLength(1); });
-    sockets[0]!.onopen!();
+    must(must(sockets[0]).onopen)();
     const inbound = () => Reflect.get(wire.status?.() ?? {}, "inbound") as { delivery?: string };
     expect(inbound().delivery).toBe("unknown");
 
@@ -72,7 +73,7 @@ describe("echo registration for every post", () => {
     expect(posts, "a primary and one supplemental part").toBe(2);
 
     // Only the supplemental part (ts 2.000001, in the primary's thread) comes back.
-    sockets[0]!.onmessage!({ data: JSON.stringify({ envelope_id: "e-2", type: "events_api", payload: { event: { type: "message", bot_id: "B1", text: "ours", ts: "2.000001", thread_ts: "1.000001", channel: "C-TEST" } } }) });
+    must(must(sockets[0]).onmessage)({ data: JSON.stringify({ envelope_id: "e-2", type: "events_api", payload: { event: { type: "message", bot_id: "B1", text: "ours", ts: "2.000001", thread_ts: "1.000001", channel: "C-TEST" } } }) });
     expect(inbound().delivery).toBe("delivering");
   });
 });

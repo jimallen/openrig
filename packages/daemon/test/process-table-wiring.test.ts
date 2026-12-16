@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { fingerprintFiles, walkTsFiles } from "./helpers/census-program-cache.js";
 import { censusTimeout } from "./helpers/wait-timeout.js";
+import { must } from "./helpers/must.js";
 // workspaces-8or4: this census costs 19.6 s CPU run alone (85f6809fd, 2026-12-09, .workspaces/build-impl/evidence/8or4/table.md); its timeout is 10 x that (censusTimeout), not the 20 s default.
 vi.setConfig({ testTimeout: censusTimeout(19_600) });
 
@@ -92,7 +93,7 @@ describe("no module-level process-table state in src", () => {
   });
 
   it("the only module-level ProcessTable value is the honest unavailable one", () => {
-    const table = snapshotOf().files.find((f) => f.rel === "domain/process-table.ts")!;
+    const table = must(snapshotOf().files.find((f) => f.rel === "domain/process-table.ts"));
     const exported = table.source.statements.filter(ts.isVariableStatement).flatMap((s) => s.declarationList.declarations)
       .filter((d) => d.type?.getText(table.source) === "ProcessTable").map((d) => d.name.getText(table.source));
     expect(exported).toEqual(["UNAVAILABLE_PROCESS_TABLE"]);
@@ -144,7 +145,7 @@ describe("every production construction of a process-table reader names its depe
 });
 
 describe("the app context carries the process-table readers the routes use", () => {
-  const text = (rel: string) => snapshotOf().files.find((f) => f.rel === rel)!.source.getFullText();
+  const text = (rel: string) => must(snapshotOf().files.find((f) => f.rel === rel)).source.getFullText();
 
   it("startup builds the app's deps with the lister, the home resolver and the generation readers", () => {
     expect(text("startup.ts")).toMatch(/const deps: AppDeps = \{\s*hostEnvironment,\s*listProcesses: nativeListProcesses, resolveHomeDirByPid: resolveHomeByPid, generationCensus, generationThreadIds,/);
@@ -157,7 +158,7 @@ describe("the app context carries the process-table readers the routes use", () 
   it("restore's liveness gate and the restore check's probe both read an agent seat's program through a lister", () => {
     const probe = sitesOf("classifySessionLiveness", "call").filter((s) => s.rel === "adapters/restore-check-composition.ts");
     expect(probe).toHaveLength(1);
-    expect(probe[0]!.args).toContain("...(opts.listProcesses ? { listProcesses: opts.listProcesses } : {})");
+    expect(must(probe[0]).args).toContain("...(opts.listProcesses ? { listProcesses: opts.listProcesses } : {})");
     const gate = sitesOf("classifySessionLiveness", "call").filter((s) => s.rel === "domain/restore-orchestrator.ts");
     expect(gate).toHaveLength(1);
     expect(text("domain/restore-orchestrator.ts")).toContain("return { runtimeOfSession: (sessionName: string) => this.sessionRecords.runtimeOfSessionName(sessionName), ...(this.listProcesses ? { listProcesses: this.listProcesses } : {})");
@@ -175,7 +176,7 @@ describe("one process table, so one scan gate, per host (workspaces-dd32)", () =
       const sites = sitesOf(name, "call");
       expect(sites.map((s) => `${s.rel}(${s.args})`), `${name}: positive control, the parse found its production call`).toEqual(["startup.ts(processTable)"]);
     }
-    const startup = snapshotOf().files.find((f) => f.rel === "startup.ts")!.source.getFullText();
+    const startup = must(snapshotOf().files.find((f) => f.rel === "startup.ts")).source.getFullText();
     expect(startup).toContain("const processTable = createNodeProcessTable();");
   });
 });

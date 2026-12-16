@@ -12,6 +12,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { must } from "./helpers/must.js";
 
 describe("explicit role orientation", () => {
   it("keeps the explicit role marker when a stored startup context is replayed", () => {
@@ -76,7 +77,7 @@ describe("queue whoami role binding", () => {
     expect(JSON.stringify(answer)).not.toContain("b.md");
     expect(JSON.stringify(answer)).not.toContain("setup.md");
     expect(JSON.stringify(answer)).not.toContain("role bytes");
-    expect((await role("b@roles")).files[0]!.path).toBe("b.md");
+    expect(must((await role("b@roles")).files[0]).path).toBe("b.md");
   });
   it("distinguishes no record, unmarked old record, missing role, and multiple explicit roles", async () => {
     expect((await role()).state).toBe("no-record");
@@ -102,8 +103,8 @@ describe("queue whoami role binding", () => {
     expect(result.note).toContain("record write");
     expect(result.note).toContain("not");
     expect(result.files[0]).toMatchObject({ ownerRoot, absolutePath: ownerRoot + "/" + path });
-    expect(result.files[0]!.resolvedPath).toContain("/packages/daemon/specs/rigs/launch/kernel/agents/advisor/lead/guidance/role.md");
-    expect(result.files[0]!.resolvedPath).not.toContain("/old/");
+    expect(must(result.files[0]).resolvedPath).toContain("/packages/daemon/specs/rigs/launch/kernel/agents/advisor/lead/guidance/role.md");
+    expect(must(result.files[0]).resolvedPath).not.toContain("/old/");
     const stored = f.db.prepare("SELECT resolved_files_json FROM node_startup_context WHERE node_id=?").get(a) as { resolved_files_json: string };
     expect((JSON.parse(stored.resolved_files_json) as { ownerRoot?: string }[])[0]?.ownerRoot).toBe(ownerRoot);
   });
@@ -114,7 +115,7 @@ describe("queue whoami role binding", () => {
     writeFileSync(absolutePath, "development role");
     const original = { path: "guidance/role.md", absolutePath, ownerRoot, orientation: "role" };
     record(a, [original]);
-    expect((await role()).files[0]!.resolvedPath).toBe(original.absolutePath);
+    expect(must((await role()).files[0]).resolvedPath).toBe(original.absolutePath);
   });
   it("keeps absent identity and unavailable storage unknown without changing queue success", async () => {
     expect((await role("absent@roles")).state).toBe("unknown");

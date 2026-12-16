@@ -13,9 +13,10 @@ import { HerdrAppCommandError, HerdrAppUnavailableError } from "../src/domain/te
 import { rigSpaceId } from "../src/adapters/hc-placement.js";
 import { SEAT_LABEL, hcTerminalName } from "../src/adapters/hc-seat.js";
 import type { AppLayout, AppPort } from "../src/domain/terminal/herdr-app-port.js";
+import { must } from "./helpers/must.js";
 
 const seat = (session: string, rig = "openrig"): PlacementSeat => {
-  const member = session.split("@")[0]!;
+  const member = must(session.split("@")[0]);
   return { rigName: rig, logicalId: logicalId(member.replace("-", ".")), sessionName: session };
 };
 const impl = seat("build-impl@openrig");
@@ -95,13 +96,13 @@ describe("seatPlacementReader (workspaces-rang)", () => {
       app: { read: () => Promise.reject(new Error("app exploded")) },
       terminals: { addresses: () => Promise.resolve(terminals({ "build-impl@openrig": "t8v" })) },
     });
-    expect((await reader.read())[0]!.placement).toEqual({ state: "unknown", reason: "the app: app exploded" });
+    expect(must((await reader.read())[0]).placement).toEqual({ state: "unknown", reason: "the app: app exploded" });
     const reader2 = seatPlacementReader({
       seats: () => [impl],
       app: { read: () => Promise.resolve(shown({})) },
       terminals: { addresses: () => Promise.reject(new Error("core exploded")) },
     });
-    expect((await reader2.read())[0]!.placement).toEqual({ state: "unknown", reason: "the terminal core: core exploded" });
+    expect(must((await reader2.read())[0]).placement).toEqual({ state: "unknown", reason: "the terminal core: core exploded" });
   });
 });
 
@@ -160,7 +161,7 @@ describe("herdrAppSeatView (workspaces-rang)", () => {
           app: cli({ code: 0, stdout: entry(terminals), stderr: "" }).view,
           terminals: { addresses: () => Promise.resolve(terminals0({ "build-impl@openrig": "t8v" })) },
         });
-        expect((await reader.read())[0]!.placement.state, JSON.stringify(terminals)).toBe("unknown");
+        expect(must((await reader.read())[0]).placement.state, JSON.stringify(terminals)).toBe("unknown");
       }
     });
 

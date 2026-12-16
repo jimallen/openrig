@@ -10,6 +10,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { must } from "./helpers/must.js";
 
 const require = createRequire(import.meta.url);
 
@@ -121,10 +122,10 @@ describe("activity-relay session identity", () => {
       env,
     );
     expect(payload).not.toBeNull();
-    expect(payload!.eventFamily).toBe("session_identity");
-    expect(payload!.sessionId).toBe("thread-abc-123");
-    expect(payload!.sessionName).toBe("dev-worker@test-rig");
-    expect(payload!.runtime).toBe("codex");
+    expect(must(payload).eventFamily).toBe("session_identity");
+    expect(must(payload).sessionId).toBe("thread-abc-123");
+    expect(must(payload).sessionName).toBe("dev-worker@test-rig");
+    expect(must(payload).runtime).toBe("codex");
   });
 
   it("buildSessionIdentityPayload returns null for non-SessionStart", () => {

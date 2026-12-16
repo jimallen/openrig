@@ -6,6 +6,7 @@ import { SqliteSeatReader } from "../src/adapters/sqlite-seat-reader.js";
 import { rigId } from "../src/domain/rig-id.js";
 import { nodeId } from "../src/domain/node-id.js";
 import { logicalId } from "../src/domain/logical-id.js";
+import { must } from "./helpers/must.js";
 
 // workspaces-pocg.15 (slice: SeatIdentityVerdict.observedAt). The producers mint a verdict's observation time off their clock (an Instant);
 // the two sqlite adapters that read verdicts back carry the stored text verbatim (TimeText). Whatever the row holds, a read keeps the verdict
@@ -43,8 +44,8 @@ describe("SeatIdentityVerdict.observedAt keeps the stored text (workspaces-pocg.
       seedRunningSeat(db);
       storeVerdict(db, stored);
       const [entry] = inventoryOver(db).ofRig(rigId("rig-1"));
-      expect(JSON.stringify(entry!.identityVerdict)).toBe(servedVerdict(stored));
-      expect(entry!.lifecycleState).toBe("attention_required");
+      expect(JSON.stringify(must(entry).identityVerdict)).toBe(servedVerdict(stored));
+      expect(must(entry).lifecycleState).toBe("attention_required");
     } finally { db.close(); }
   });
 
@@ -74,8 +75,8 @@ describe("SeatIdentityVerdict.observedAt keeps the stored text (workspaces-pocg.
       storeVerdict(db, "not a time");
       expect(new SqliteSeatReader(db).identityForNode(nodeId("n1"))?.verdict).toBe("mismatch");
       const [entry] = inventoryOver(db).ofRig(rigId("rig-1"));
-      expect(entry!.identityVerdict).toBeNull();
-      expect(entry!.lifecycleState).toBe("running");
+      expect(must(entry).identityVerdict).toBeNull();
+      expect(must(entry).lifecycleState).toBe("running");
     } finally { db.close(); }
   });
 });

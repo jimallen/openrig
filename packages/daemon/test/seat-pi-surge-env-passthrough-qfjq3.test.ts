@@ -14,6 +14,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { allowedSeatEnvPassthroughNames, checkSeatEnvPassthroughAllowed, diffRetainedPiEnvPassthrough, validateSeatEnvPassthroughNames } from "../src/domain/seat/seat-spec-apply.js";
 import { PI_ENV_PASSTHROUGH_MAX } from "../src/domain/runner-vocabulary.js";
+import { must } from "./helpers/must.js";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -441,11 +442,11 @@ describe("workspaces-qfjq.3: Pi surge env_passthrough inheritance and runtime-sw
         ] },
       ],
     };
-    expect(allowedSeatEnvPassthroughNames(mockSpec, mockSpec.pods[0]!.members[0]!)).toEqual({
+    expect(allowedSeatEnvPassthroughNames(mockSpec, must(must(mockSpec.pods[0]).members[0]))).toEqual({
       scope: "member",
       names: ["TYPESAFE_API_KEY"],
     });
-    expect(allowedSeatEnvPassthroughNames(mockSpec, mockSpec.pods[1]!.members[0]!)).toEqual({
+    expect(allowedSeatEnvPassthroughNames(mockSpec, must(must(mockSpec.pods[1]).members[0]))).toEqual({
       scope: "rig_pi_union",
       names: ["CUSTOM_ONLY", "TYPESAFE_API_KEY"],
     });

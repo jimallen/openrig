@@ -9,6 +9,7 @@ import { SlowOpRecorder } from "../src/domain/slow-op-recorder.js";
 import { SlowOpWorkerSink } from "../src/adapters/slow-op-worker-sink.js";
 import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { must } from "./helpers/must.js";
 
 const COLD_START_BOUND_MS = 60_000;
 const tempDirs: string[] = [];
@@ -64,10 +65,10 @@ describe("SlowOpRecorder through a hermetic daemon", () => {
         status: "ok",
         slowOperations: { healthy: false, reason: "begin_barrier_timeout" },
       });
-      const observations = daemon.deps.streamStore!.list();
+      const observations = must(daemon.deps.streamStore).list();
       expect(observations).toHaveLength(1);
-      expect(observations[0]!.body).toContain("begin_barrier_timeout");
-      expect(observations[0]!.body).toContain("test.sync.degraded");
+      expect(must(observations[0]).body).toContain("begin_barrier_timeout");
+      expect(must(observations[0]).body).toContain("test.sync.degraded");
     } finally {
       daemon.eventLoopMonitor.stop();
       daemon.db.close();
@@ -90,7 +91,7 @@ describe("SlowOpRecorder through a hermetic daemon", () => {
       tmuxOptionPlatform: "linux",
     });
     try {
-      await daemon.deps.tmuxOptionDefaults!.applyToFreshSession(mintSessionName("instrumentation-control"));
+      await must(daemon.deps.tmuxOptionDefaults).applyToFreshSession(mintSessionName("instrumentation-control"));
       await recorder.flush();
       const records = await readRecords(logPath);
       expect(records.some((r) => r["site"] === "tmux_options.command_v" && r["phase"] === "end")).toBe(true);

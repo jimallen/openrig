@@ -8,6 +8,7 @@ import { forceStartupStatus } from "./helpers/force-startup-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
 import { stubOf } from "./helpers/tmux-stub.js";
+import { must } from "./helpers/must.js";
 
 const databases: ReturnType<typeof createFullTestDb>[] = [];
 afterEach(() => { for (const db of databases.splice(0)) db.close(); });
@@ -69,7 +70,7 @@ describe("stopped-seat restore contract", () => {
     const result = await h.post(`/api/rigs/${h.rig.id}/nodes/launch-subset`, { seats: ["dev.worker"] });
     expect(result.status).toBe(409);
     const body = (await result.json()) as { launched: { error: string }[] };
-    const error = body.launched[0]!.error;
+    const error = must(body.launched[0]).error;
     expect(error).toContain("rig seat launch 'dev.worker@stopped-review' --fresh --reason \"<why>\"");
     expect(error).toContain("The recorded token has not been verified");
     expect(error).not.toContain("restore the original session manually");
@@ -86,7 +87,7 @@ describe("stopped-seat restore contract", () => {
     const response = await h.post(`/api/rigs/${h.rig.id}/nodes/launch-subset`, { seats: ["dev.worker"] });
     expect(response.status).toBe(409);
     const result = (await response.json()) as { launched: { error: string }[] };
-    const selector = /rig seat launch '([^']+)' --fresh/.exec(result.launched[0]!.error)![1]!;
+    const selector = must(must(/rig seat launch '([^']+)' --fresh/.exec(must(result.launched[0]).error))[1]);
     // This verb shares the fresh-launch seat resolver without starting a provider.
     const selected = await h.post(`/api/seat/set-model/${encodeURIComponent(selector)}`, {
       model: "claude-fable-5", reason: "check suggested seat reference",

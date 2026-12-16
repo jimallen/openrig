@@ -13,13 +13,14 @@
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import ts from "typescript";
+import { must } from "./helpers/must.js";
 
 const SRC = path.resolve(__dirname, "../src");
 
 /** file -> the Node property names it reads, by repo-relative path. */
 function nodeRowReaders(): Map<string, Set<string>> {
   const configPath = path.resolve(SRC, "../tsconfig.json");
-  const config = ts.getParsedCommandLineOfConfigFile(configPath, {}, { ...ts.sys, onUnRecoverableConfigFileDiagnostic: (d) => { throw new Error(ts.flattenDiagnosticMessageText(d.messageText, "\n")); } })!;
+  const config = must(ts.getParsedCommandLineOfConfigFile(configPath, {}, { ...ts.sys, onUnRecoverableConfigFileDiagnostic: (d) => { throw new Error(ts.flattenDiagnosticMessageText(d.messageText, "\n")); } }));
   const program = ts.createProgram({ rootNames: config.fileNames, options: config.options });
   const checker = program.getTypeChecker();
   const out: Map<string, Set<string>> = new Map();
@@ -29,9 +30,9 @@ function nodeRowReaders(): Map<string, Set<string>> {
       if (ts.isPropertyAccessExpression(n) && (n.name.text === "sessionSource" || n.name.text === "packageRefs")) {
         const decl = checker.getSymbolAtLocation(n.name)?.declarations?.[0];
         const owner = decl && ts.isPropertySignature(decl) && ts.isInterfaceDeclaration(decl.parent) ? decl.parent.name.text : null;
-        if (owner === "Node" && decl!.getSourceFile().fileName === path.join(SRC, "domain/types.ts")) {
+        if (owner === "Node" && must(decl).getSourceFile().fileName === path.join(SRC, "domain/types.ts")) {
           const rel = path.relative(SRC, file.fileName);
-          (out.get(rel) ?? out.set(rel, new Set()).get(rel)!).add(n.name.text);
+          (out.get(rel) ?? must(out.set(rel, new Set()).get(rel))).add(n.name.text);
         }
       }
       ts.forEachChild(n, visit);
@@ -56,7 +57,7 @@ describe("OF-56: every reader of a seat's saved sessionSource / packageRefs hono
     expect([...readers.keys()].sort(), "a new reader of Node.sessionSource / Node.packageRefs: honour the marker, then list it here").toEqual(Object.keys(READERS).sort());
     const { readFileSync } = await import("node:fs");
     for (const [file, props] of readers) {
-      const expected = READERS[file]!;
+      const expected = must(READERS[file]);
       expect([...props].sort(), file).toEqual([...expected.reads].sort());
       const text = readFileSync(path.join(SRC, file), "utf8");
       for (const prop of props) {

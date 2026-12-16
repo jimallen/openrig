@@ -8,6 +8,7 @@ import { runRig, spawnScenarioDaemon, type ScenarioDaemon } from "./helpers/scen
 import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js";
 import { hcTerminalName } from "../src/adapters/hc-host.js";
 import type { HcTerminal } from "../src/adapters/hc-client.js";
+import { must } from "./helpers/must.js";
 
 // Real CLI/daemon/SQLite/a private hc core with two scripted agents. These journeys exercise
 // ordinary user commands; they do not model a provider prompt or input consumption.
@@ -26,7 +27,7 @@ describe.runIf(findHc() !== null)("stub CLI journeys", () => {
   const recipient = "work-worker@rig-beta";
 
   async function cli<T = unknown>(args: string[]): Promise<T> {
-    const result = await runRig(args, { ...daemon!.readEnv, OPENRIG_SESSION_NAME: sender }, rigBin);
+    const result = await runRig(args, { ...must(daemon).readEnv, OPENRIG_SESSION_NAME: sender }, rigBin);
     expect(result.code, JSON.stringify({ args, ...result })).toBe(0);
     return JSON.parse(result.stdout) as T;
   }
@@ -67,7 +68,7 @@ describe.runIf(findHc() !== null)("stub CLI journeys", () => {
     // line, so the verified send could not find its envelope; Linux holds more, unmeasured here). The startup hint and the
     // first row's envelope already queue about 680 bytes, so the wide token is only just wider than the terminal (cols + 6 = 206
     // bytes at 200 columns; about 214 fit on macOS), not hundreds of bytes longer.
-    const terminal = wrapped ? await core!.client().call<HcTerminal>("terminal.get", { terminal: hcTerminalName(recipient) }) : undefined;
+    const terminal = wrapped ? await must(core).client().call<HcTerminal>("terminal.get", { terminal: hcTerminalName(recipient) }) : undefined;
     const marker = `verified-send-${randomUUID()}` + (terminal ? "-" + "x".repeat(terminal.cols - 50) + " tail" : "");
     if (terminal) expect(marker.length, "the token is wider than the terminal, so the line really wraps").toBeGreaterThan(terminal.cols);
     const receipt = await cli<{ verified: boolean }>(["send", recipient, marker, "--verify", "--json"]);
@@ -85,7 +86,7 @@ describe.runIf(findHc() !== null)("stub CLI journeys", () => {
     for (const [rig, seat] of [["rig-alpha", sender], ["rig-beta", recipient]] as const) {
       const nodes = await cli<{ canonicalSessionName: string; sessionStatus: string }[]>(["ps", "--nodes", "--rig", rig, "--json"]);
       expect(nodes.map((n) => n.canonicalSessionName)).toEqual([seat]);
-      expect(nodes[0]!.sessionStatus).toBe("running");
+      expect(must(nodes[0]).sessionStatus).toBe("running");
     }
     const current = await cli<{ entries: { canonicalSessionName: string }[]; scope: { rig: string; rigsOnHost: number } }>(["ps", "--nodes", "--json"]);
     expect(current.entries.map((n) => n.canonicalSessionName)).toEqual([sender]);
@@ -103,7 +104,7 @@ describe.runIf(findHc() !== null)("stub CLI journeys", () => {
     await cli(["stream", "emit", "--source", recipient, "--body", "unrelated-stream-control", "--json"]);
     const read = () => cli(["stream", "list", "--tag", tag, "--json"]);
     expect(await read()).toEqual([item]);
-    await daemon!.restart();
+    await must(daemon).restart();
     expect(await read()).toEqual([item]);
     expect(await cli(emit)).toEqual(item);
     expect(await read()).toEqual([item]);
