@@ -215,4 +215,17 @@ describe("the domain state machine alone, with an in-memory clock", () => {
     expect(w.st.runSettled()).toBe(false);
     expect(w.st.current).toBeNull();
   });
+
+  // workspaces-39r49 L582 (D10): an empty turn ending after an earlier aborted 4xx turn has hadErrors=false and must not raise provider-rejected.
+  it("an empty turn after a settled provider 4xx turn does not raise provider-rejected", () => {
+    const w = state();
+    w.st.turnStarted();
+    expect(w.st.assistantMessageEnded("error", "400 Bad Request")).toBe(false);
+    expect(w.st.runSettled()).toBe(false);
+    expect(w.st.current).toBeNull();
+    w.at(1);
+    w.st.turnStarted();
+    expect(w.st.runEnded()).toBe(false);
+    expect(w.st.current).toBeNull();
+  });
 });
