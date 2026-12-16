@@ -107,8 +107,7 @@ skills: []
  *   managedEmptyDirectories?: unknown;
  *   systemWorld?: ManifestSystemWorld | null;
  *   libraryPlan?: unknown;
- *   library?: { copiedRoots?: CopiedRootRecord[] } & Record<string, unknown>;
- *   [key: string]: unknown;
+ *   library?: { copiedRoots?: CopiedRootRecord[] };
  * }} MigrationManifest
  * @typedef {{
  *   sessionName: string;
@@ -866,18 +865,33 @@ function loadManifest(preimage, home, phase) {
   }
   const rawStateDirs = raw["stateDirectories"];
   /** @type {StateDirectoryRecord[] | undefined} */
-  const stateDirectories = Array.isArray(rawStateDirs) && rawStateDirs.every((dir) => isStateDirectoryRecord(dir))
-    ? rawStateDirs
-    : undefined;
+  let stateDirectories;
+  if (rawStateDirs !== undefined) {
+    if (!Array.isArray(rawStateDirs) || !rawStateDirs.every((dir) => isStateDirectoryRecord(dir))) {
+      emit({ schema: SCHEMA, phase, ok: false, issues: [issue(
+        "preimage_manifest_mismatch",
+        manifestPath,
+        "use the exact preimage emitted by this home's apply-state receipt",
+      )] }, 1);
+    }
+    stateDirectories = rawStateDirs;
+  }
   const rawLibrary = raw["library"];
-  /** @type {({ copiedRoots?: CopiedRootRecord[] } & Record<string, unknown>) | undefined} */
+  /** @type {{ copiedRoots?: CopiedRootRecord[] } | undefined} */
   let library;
-  if (isRecord(rawLibrary)) {
+  if (rawLibrary !== undefined && rawLibrary !== null) {
+    if (!isRecord(rawLibrary)) {
+      emit({ schema: SCHEMA, phase, ok: false, issues: [issue(
+        "preimage_manifest_mismatch",
+        manifestPath,
+        "use the exact preimage emitted by this home's apply-state receipt",
+      )] }, 1);
+    }
     const rawCopied = rawLibrary["copiedRoots"];
     if (rawCopied === undefined) {
-      library = { ...rawLibrary };
+      library = {};
     } else if (Array.isArray(rawCopied) && rawCopied.every((item) => isCopiedRootRecord(item))) {
-      library = { ...rawLibrary, copiedRoots: rawCopied };
+      library = { copiedRoots: rawCopied };
     } else {
       emit({ schema: SCHEMA, phase, ok: false, issues: [issue(
         "preimage_manifest_mismatch",
@@ -886,15 +900,21 @@ function loadManifest(preimage, home, phase) {
       )] }, 1);
     }
   }
-  return {
-    ...raw,
+  /** @type {MigrationManifest} */
+  const manifest = {
     schema: SCHEMA,
     home,
     files: rawFiles,
-    ...(stateDirectories !== undefined ? { stateDirectories } : {}),
-    ...(rawSystemWorld !== undefined ? { systemWorld: rawSystemWorld } : {}),
-    ...(library !== undefined ? { library } : {}),
   };
+  if (raw["status"] !== undefined) manifest.status = raw["status"];
+  if (raw["createdAt"] !== undefined) manifest.createdAt = raw["createdAt"];
+  if (raw["appliedAt"] !== undefined) manifest.appliedAt = raw["appliedAt"];
+  if (stateDirectories !== undefined) manifest.stateDirectories = stateDirectories;
+  if (raw["managedEmptyDirectories"] !== undefined) manifest.managedEmptyDirectories = raw["managedEmptyDirectories"];
+  if (rawSystemWorld !== undefined) manifest.systemWorld = rawSystemWorld;
+  if (raw["libraryPlan"] !== undefined) manifest.libraryPlan = raw["libraryPlan"];
+  if (library !== undefined) manifest.library = library;
+  return manifest;
 }
 
 /**

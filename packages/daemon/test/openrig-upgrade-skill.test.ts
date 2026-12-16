@@ -1727,4 +1727,55 @@ ${seam}`));
       ]));
     }
   });
+
+  it("rejects malformed stateDirectories and non-record library before any rollback mutation (workspaces-oi4t.23.506 F1)", () => {
+    const cases: {
+      label: string;
+      mutate: (manifest: Record<string, unknown>, victimDir: string) => void;
+    }[] = [
+      {
+        label: "stateDirectories entry missing existed",
+        mutate: (m, victimDir) => { m["stateDirectories"] = [{ path: victimDir }]; },
+      },
+      {
+        label: "non-array stateDirectories",
+        mutate: (m) => { m["stateDirectories"] = "bad"; },
+      },
+      {
+        label: "non-record library",
+        mutate: (m) => { m["library"] = "bad"; },
+      },
+    ];
+    for (const testCase of cases) {
+      const root = temporaryRoot();
+      const fixture = seedLegacyTelemetry(root);
+      const fakeRig = writeRigInventory(root, [{
+        runtime: "claude-code",
+        sessionStatus: "running",
+        canonicalSessionName: fixture.sessionName,
+        cwd: fixture.cwd,
+      }]);
+      const env = { OPENRIG_RIG_BIN: fakeRig };
+      const preimage = path.join(fixture.home, "backups", "before");
+      runJson(helper, ["--home", fixture.home, "--apply-state", "--preimage", preimage], env);
+      const victimDir = path.join(root, "existing-empty-victim");
+      fs.mkdirSync(victimDir, { recursive: true });
+      const appliedSettings = fs.readFileSync(fixture.settingsPath, "utf8");
+      const systemWorldPath = path.join(fixture.home, "context", "system", "system-world.yaml");
+      const systemWorldExistedBefore = fs.existsSync(systemWorldPath);
+      const manifestPath = path.join(preimage, "manifest.json");
+      const manifest = readJsonFile<Record<string, unknown>>(manifestPath);
+      testCase.mutate(manifest, victimDir);
+      fs.writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
+
+      const result = runJsonResult(helper, ["--home", fixture.home, "--rollback", preimage], env);
+      expect(result.status, testCase.label).toBe(1);
+      expect(result.body.issues, testCase.label).toEqual(expect.arrayContaining([
+        expect.objectContaining({ code: "preimage_manifest_mismatch" }),
+      ]));
+      expect(fs.existsSync(victimDir), `${testCase.label}: victimDir preserved`).toBe(true);
+      expect(fs.readFileSync(fixture.settingsPath, "utf8"), `${testCase.label}: settings unmutated`).toBe(appliedSettings);
+      expect(fs.existsSync(systemWorldPath), `${testCase.label}: systemWorld unmutated`).toBe(systemWorldExistedBefore);
+    }
+  });
 });
