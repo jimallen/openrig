@@ -12,8 +12,15 @@ export interface RepositoryFiles {
   readGitRange(rel: GitRelPath, offset: number, length: number): Buffer;
   /** The file's size, or null when it does not exist. */
   gitFileSize(rel: GitRelPath): number | null;
+  /** The file's modification time, or null when it does not exist (9b: git's racy-entry check compares it with each index entry). */
+  gitFileMtime(rel: GitRelPath): FileTime | null;
   /** The names in a directory, or null when it does not exist or is not a directory. At most `maxEntries`, else git_budget_exceeded. */
   listGitDir(rel: GitRelPath, maxEntries: number): readonly string[] | null;
+}
+
+export interface FileTime {
+  readonly sec: number;
+  readonly nsec: number;
 }
 
 /** Per-call limits. `now` is the caller's clock (milliseconds), so the domain reads no ambient time. */

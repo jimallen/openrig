@@ -9,6 +9,8 @@ import { resolveRev, resolveRevPath } from "./revs.js";
 import { quotePath, renderNumstat, renderPatch, renderStat, type PatchContext } from "./patch.js";
 import { diffTrees, type TreeChange } from "./tree-diff.js";
 import { childPath, withoutSecretPaths } from "./visible-paths.js";
+import type { WorkTreeFiles } from "./work-tree-files.js";
+import { WorkTree } from "./work-tree.js";
 
 export interface GitReadResult {
   readonly stdout: string;
@@ -19,6 +21,8 @@ export interface GitReadContext {
   readonly repo: Repository;
   /** The work tree as the caller names it (printed by rev-parse --show-toplevel). */
   readonly workTree: string;
+  /** 9b: the work tree's files, or null where there is none to compare (the work-tree verbs then refuse). */
+  readonly workTreeFiles: WorkTreeFiles | null;
 }
 
 const MAX_ARGS = 64;
@@ -252,22 +256,22 @@ function changesOf(repo: Repository, id: ObjectId): TreeChange[] | null {
   return withoutSecretPaths(diffTrees(repo, parent ? repo.commit(parent).tree : null, commit.tree));
 }
 
-function patchContext(repo: Repository): PatchContext {
-  return { repo, abbreviate: (id) => short(repo, id), abbrevLength: abbrevLength(repo) };
+function patchContext(repo: Repository, extra: Partial<Pick<PatchContext, "content" | "contextLines">> = {}): PatchContext {
+  return { repo, abbreviate: (id) => short(repo, id), abbrevLength: abbrevLength(repo), ...extra };
 }
 
-function renderChanges(repo: Repository, changes: readonly TreeChange[], output: DiffOutput): string {
+function renderChanges(repo: Repository, changes: readonly TreeChange[], output: DiffOutput, extra: Partial<Pick<PatchContext, "content" | "contextLines">> = {}): string {
   switch (output) {
     case "name-only":
       return changes.map((change) => `${quotePath(change.path)}\n`).join("");
     case "name-status":
       return changes.map((change) => `${change.status}\t${quotePath(change.path)}\n`).join("");
     case "patch":
-      return renderPatch(patchContext(repo), changes);
+      return renderPatch(patchContext(repo, extra), changes);
     case "numstat":
-      return renderNumstat(patchContext(repo), changes);
+      return renderNumstat(patchContext(repo, extra), changes);
     case "stat":
-      return renderStat(patchContext(repo), changes);
+      return renderStat(patchContext(repo, extra), changes);
     case "none":
       return "";
   }
@@ -434,13 +438,184 @@ function showObject(repo: Repository, id: ObjectId, named: string, opts: ShowOpt
 // ls-files
 // ---------------------------------------------------------------------------
 
-/** `ls-files [-c|--cached]`: every index entry's path, as git lists it (one line per entry, so a conflict lists each stage). */
+/**
+ * `ls-files [-c|--cached]`: every index entry's path, as git lists it (one line per entry, so a conflict lists each stage).
+ * 9b: `-m` lists the tracked paths the work tree changes; `-o --exclude-standard` lists every untracked, not ignored file.
+ */
 function lsFiles(ctx: GitReadContext, args: Args): GitReadResult {
-  args.flag("-c", "--cached");
-  if (args.flag("-m", "--modified", "-o", "--others")) refuse("ls-files: -m and -o read the work tree, which is not available yet");
+  const cached = args.flag("-c", "--cached");
+  const modified = args.flag("-m", "--modified");
+  const others = args.flag("-o", "--others");
+  const excludeStandard = args.flag("--exclude-standard");
   if (args.positionals().length > 0) refuse("ls-files: pathspecs are not read; list everything and filter");
+  if ([cached, modified, others].filter(Boolean).length > 1) refuse("ls-files: one of -c, -m and -o at a time");
+  if (excludeStandard && !others) refuse("ls-files: --exclude-standard goes with -o");
+  if (others) {
+    if (!excludeStandard) refuse("ls-files: -o is read only with --exclude-standard (ignored files are not listed)");
+    const tree = openWorkTree(ctx, "ls-files");
+    return { stdout: tree.untracked("files").map((path) => `${quotePath(path)}\n`).join(""), exitCode: 0 };
+  }
+  if (modified) {
+    const tree = openWorkTree(ctx, "ls-files");
+    if (tree.unmerged().length > 0) refuse("ls-files: -m with unmerged paths is not read");
+    return { stdout: tree.unstaged().map((change) => `${quotePath(change.path)}\n`).join(""), exitCode: 0 };
+  }
   const index = ctx.repo.index();
   return { stdout: withoutSecretPaths(index?.entries ?? []).map((entry) => `${quotePath(entry.path)}\n`).join(""), exitCode: 0 };
+}
+
+// ---------------------------------------------------------------------------
+// the work-tree verbs (9b): status, diff
+// ---------------------------------------------------------------------------
+
+function openWorkTree(ctx: GitReadContext, verb: string): WorkTree {
+  if (ctx.workTreeFiles === null || ctx.repo.config.bare) refuse(`${verb}: there is no work tree to compare`);
+  return WorkTree.open(ctx.repo, ctx.workTreeFiles);
+}
+
+/** The tree HEAD names, or null on an unborn branch. */
+function headTree(repo: Repository): ObjectId | null {
+  const head = repo.refs.head();
+  if (head.id === null) return null;
+  return repo.commit(repo.peelToCommit(head.id)).tree;
+}
+
+/** status's path quoting: git's C quoting, and a path with a space is quoted too (QUOTE_PATH_QUOTE_SP). */
+function statusPath(path: string): string {
+  const quoted = quotePath(path);
+  return quoted === path && path.includes(" ") ? `"${path}"` : quoted;
+}
+
+/** The tracking ref an upstream maps to through the remote's fetch refspecs (or the merge ref itself for remote "."). */
+function trackingRef(repo: Repository, remote: string, merge: string): string {
+  if (remote === ".") return merge;
+  for (const spec of repo.config.workTree.fetchSpecs.get(remote) ?? []) {
+    const [src, dst] = spec.replace(/^\+/, "").split(":");
+    if (src === undefined || dst === undefined) continue;
+    if (!src.includes("*")) {
+      if (src === merge) return dst;
+      continue;
+    }
+    const [srcHead, srcTail] = src.split("*");
+    const [dstHead, dstTail] = dst.split("*");
+    if (srcHead === undefined || srcTail === undefined || dstHead === undefined || dstTail === undefined) continue;
+    if (merge.startsWith(srcHead) && merge.endsWith(srcTail) && merge.length >= srcHead.length + srcTail.length) {
+      return `${dstHead}${merge.slice(srcHead.length, merge.length - srcTail.length)}${dstTail}`;
+    }
+  }
+  return refuse(`status: the upstream ${merge} of remote ${remote} matches none of its fetch refspecs`);
+}
+
+function shortRefName(name: string): string {
+  for (const prefix of ["refs/heads/", "refs/remotes/", "refs/tags/"]) if (name.startsWith(prefix)) return name.slice(prefix.length);
+  return name.startsWith("refs/") ? name.slice(5) : name;
+}
+
+/** status -b's `## ...` line, as git's short format words it. */
+function branchLine(repo: Repository): string {
+  const head = repo.refs.head();
+  if (head.kind === "detached") return "## HEAD (no branch)\n";
+  const name = head.target.startsWith("refs/heads/") ? head.target.slice(11) : head.target;
+  if (head.id === null) return `## No commits yet on ${name}\n`;
+  const upstream = repo.config.workTree.upstreams.get(name);
+  if (upstream === undefined) return `## ${name}\n`;
+  if (repo.config.workTree.aheadBehindSet) refuse("status: -b with status.aheadBehind set is not read");
+  const tracking = trackingRef(repo, upstream.remote, upstream.merge);
+  const trackingId = repo.refs.resolve(tracking);
+  const shown = `## ${name}...${shortRefName(tracking)}`;
+  if (trackingId === null) return `${shown} [gone]\n`;
+  const local = repo.peelToCommit(head.id);
+  const remote = repo.peelToCommit(trackingId);
+  const count = (include: ObjectId, exclude: ObjectId): number => [...walk(repo, { include: [include], exclude: [exclude], firstParent: false, since: null })].length;
+  const ahead = count(local, remote);
+  const behind = count(remote, local);
+  const parts = [ahead > 0 ? `ahead ${String(ahead)}` : "", behind > 0 ? `behind ${String(behind)}` : ""].filter((part) => part !== "");
+  return parts.length === 0 ? `${shown}\n` : `${shown} [${parts.join(", ")}]\n`;
+}
+
+type UntrackedMode = "no" | "normal";
+
+function untrackedMode(repo: Repository, args: Args): UntrackedMode {
+  const asked = args.matching(/^(-u|--untracked-files)(=?.*)?$/);
+  const configured = repo.config.workTree.showUntrackedFiles;
+  let mode = configured === null ? "normal" : configured === "false" ? "no" : configured === "true" ? "normal" : configured;
+  for (const arg of asked) {
+    const value = arg.replace(/^(-u|--untracked-files)=?/, "");
+    mode = value === "" ? "all" : value;
+  }
+  if (mode === "no" || mode === "normal") return mode;
+  if (mode === "all") return refuse("status: -uall is not in the read-only set (untracked directories are listed as dir/)");
+  return refuse(`status: untracked mode ${mode} is not read`);
+}
+
+function status(ctx: GitReadContext, args: Args): GitReadResult {
+  const { repo } = ctx;
+  const porcelain = args.matching(/^--porcelain(=v1)?$/).length > 0;
+  const shortFormat = args.flag("-s", "--short");
+  if (porcelain === shortFormat) refuse("status: one of --porcelain (v1) and -s; the long format is not read");
+  const branchFlag = args.flag("-b", "--branch");
+  const untracked = untrackedMode(repo, args);
+  if (args.positionals().length > 0) refuse("status: pathspecs are not read; filter the output");
+  if (shortFormat && repo.config.workTree.colorAlways) refuse("status: -s with color.status or color.ui = always is not read");
+  const tree = openWorkTree(ctx, "status");
+  const rows: Map<string, { x: string; y: string }> = new Map();
+  const row = (path: string): { x: string; y: string } => {
+    const found = rows.get(path) ?? { x: " ", y: " " };
+    rows.set(path, found);
+    return found;
+  };
+  for (const change of tree.staged(headTree(repo))) row(change.path).x = change.status;
+  for (const change of tree.unstaged()) row(change.path).y = change.status;
+  const lines: { path: string; text: string }[] = [...rows].map(([path, { x, y }]) => ({ path, text: `${x}${y} ${statusPath(path)}\n` }));
+  for (const { path, code } of tree.unmerged()) lines.push({ path, text: `${code} ${statusPath(path)}\n` });
+  lines.sort((a, b) => Buffer.compare(Buffer.from(a.path, "utf8"), Buffer.from(b.path, "utf8")));
+  const showBranch = branchFlag || (shortFormat && repo.config.workTree.statusBranch);
+  let out = showBranch ? branchLine(repo) : "";
+  out += lines.map((line) => line.text).join("");
+  if (untracked === "normal") out += tree.untracked("collapse").map((path) => `?? ${statusPath(path)}\n`).join("");
+  return { stdout: out, exitCode: 0 };
+}
+
+function contextLines(args: Args): number | undefined {
+  let lines: number | undefined;
+  for (const arg of args.matching(/^-U\d+$/)) lines = Number(arg.slice(2));
+  const unified = args.value("--unified");
+  if (unified !== null) {
+    if (!/^\d+$/.test(unified)) refuse("diff: --unified takes a number");
+    lines = Number(unified);
+  }
+  if (args.matching(/^-U/).length > 0) refuse("diff: -U takes a number");
+  return lines;
+}
+
+/**
+ * `diff` (the index against the work tree), `diff --cached [<rev>]` (a tree against the index), `diff <rev>` (a tree against the
+ * work tree), and `diff <rev> <rev>` / `<rev>..<rev>` (two trees). Renames are not detected (D4: git's --no-renames).
+ */
+function diff(ctx: GitReadContext, args: Args): GitReadResult {
+  const { repo } = ctx;
+  const cached = args.flag("--cached", "--staged");
+  args.flag("--no-renames");
+  const context = contextLines(args);
+  const output = diffOutputFlags(args, "diff") ?? "patch";
+  const revs = args.positionals();
+  if (revs.some((rev) => rev.includes("..."))) refuse("diff: symmetric ranges (...) are not read");
+  const treeOf = (rev: string): ObjectId => repo.peelToTree(resolveRev(repo, rev));
+  const range = revs.length === 1 ? (revs[0] ?? "").indexOf("..") : -1;
+  if (revs.length === 2 || range !== -1) {
+    if (cached) refuse("diff: --cached compares a tree with the index; name one revision");
+    const [from, to] = revs.length === 2 ? [revs[0] ?? "", revs[1] ?? ""] : [(revs[0] ?? "").slice(0, range) || "HEAD", (revs[0] ?? "").slice(range + 2) || "HEAD"];
+    const changes = withoutSecretPaths(diffTrees(repo, treeOf(from), treeOf(to)));
+    return { stdout: renderChanges(repo, changes, output, { contextLines: context }), exitCode: 0 };
+  }
+  if (revs.length > 2) refuse("diff: at most two revisions");
+  const tree = openWorkTree(ctx, "diff");
+  if (tree.unmerged().length > 0) refuse("diff: the index has unmerged paths, which git words in a form not read here; compare two revisions instead");
+  const rev = revs[0];
+  let changes: TreeChange[];
+  if (cached) changes = tree.staged(rev === undefined ? headTree(repo) : treeOf(rev));
+  else changes = rev === undefined ? tree.unstaged() : tree.againstTree(treeOf(rev));
+  return { stdout: renderChanges(repo, changes, output, { content: (id) => tree.content(id), contextLines: context }), exitCode: 0 };
 }
 
 // ---------------------------------------------------------------------------
@@ -449,7 +624,6 @@ function lsFiles(ctx: GitReadContext, args: Args): GitReadResult {
 
 /** Verbs a caller may know from git that the reader deliberately does not offer. */
 const DROPPED_VERBS: ReadonlySet<string> = new Set(["grep"]);
-const NINE_B_VERBS: ReadonlySet<string> = new Set(["status", "diff"]);
 
 export function runGitRead(ctx: GitReadContext, argv: readonly string[]): GitReadResult {
   const args = new Args(argv);
@@ -466,9 +640,12 @@ export function runGitRead(ctx: GitReadContext, argv: readonly string[]): GitRea
       return show(ctx, args);
     case "ls-files":
       return lsFiles(ctx, args);
+    case "status":
+      return status(ctx, args);
+    case "diff":
+      return diff(ctx, args);
     default:
       if (DROPPED_VERBS.has(args.verb)) refuse(`${args.verb} is not in the read-only set; use ws.grep`);
-      if (NINE_B_VERBS.has(args.verb)) refuse(`${args.verb} is not available yet`);
       return refuse(`git ${args.verb} is not in the read-only set`);
   }
 }

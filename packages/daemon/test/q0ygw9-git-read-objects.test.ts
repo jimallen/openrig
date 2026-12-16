@@ -172,6 +172,7 @@ function countingFiles(inner: RepositoryFiles): { files: RepositoryFiles; bytes:
       return out;
     },
     gitFileSize: (rel) => inner.gitFileSize(rel),
+    gitFileMtime: (rel) => inner.gitFileMtime(rel),
     listGitDir: (rel, maxEntries) => inner.listGitDir(rel, maxEntries),
   };
   return { files, bytes, wholeReads };
@@ -258,6 +259,9 @@ describe("q0ygw.9a A13: RefStore symref depth cap and loop refusal (L716)", () =
       gitFileSize(rel) {
         const content = refFiles[rel];
         return content === undefined ? null : Buffer.byteLength(content, "utf8");
+      },
+      gitFileMtime() {
+        return null;
       },
       listGitDir() {
         return null;

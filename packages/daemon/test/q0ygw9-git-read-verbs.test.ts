@@ -204,7 +204,7 @@ function lineDiff(expected: string, actual: string): string {
 
 function reader(repo: FixtureRepo): (argv: readonly string[]) => { stdout: string; exitCode: number } {
   const repository = Repository.open(dirRepositoryFiles(repo.gitDir), testBudget());
-  return (argv) => runGitRead({ repo: repository, workTree: repo.root }, argv);
+  return (argv) => runGitRead({ repo: repository, workTree: repo.root, workTreeFiles: null }, argv);
 }
 
 describe("q0ygw.9a kept verbs match git", () => {
