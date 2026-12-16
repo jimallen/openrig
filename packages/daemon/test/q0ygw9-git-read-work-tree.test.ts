@@ -488,6 +488,27 @@ describe("q0ygw.9b confinement and secrets", () => {
     }
   });
 
+  it("a tracked path with a component that starts or ends in white space is refused, never stat'ed as the trimmed path", () => {
+    for (const dirName of ["dir ", " dir", "dir\u00a0", "dir\u3000"]) {
+      const repo = makeFixtureRepo();
+      try {
+        repo.write(`${dirName}/x.txt`, "spaced\n");
+        repo.write("dir/x.txt", "plain\n");
+        repo.commit("one", 1_700_000_000);
+        repo.write("dir/x.txt", "plain, changed\n");
+        expect(oracle(repo, ["diff", "--name-only"]).stdout, "git's answer").toBe("dir/x.txt\n");
+        for (const argv of [["diff", "--name-only"], ["ls-files", "-m"]]) {
+          const opened: string[] = [];
+          const result = refusal(reader(repo, opened), argv);
+          expect(`${result.code} ${JSON.stringify(dirName)} ${argv.join(" ")}`).toBe(`git_repo_unsupported ${JSON.stringify(dirName)} ${argv.join(" ")}`);
+          expect(opened.filter((line) => line.startsWith("read "))).toEqual([]);
+        }
+      } finally {
+        repo.cleanup();
+      }
+    }
+  });
+
   it("C2: a secret path is invisible to status, diff and ls-files, tracked or untracked, and its bytes are never read", () => {
     const repo = makeFixtureRepo();
     try {
