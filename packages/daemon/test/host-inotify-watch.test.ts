@@ -1,6 +1,6 @@
 // workspaces-rpg53: the host inotify watch check (domain, /proc reader, alert ledger, service). Fakes and temp trees only.
 import { mkdirSync, mkdtempSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir, userInfo } from "node:os";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { fileHostInotifyAlertLedger, HOST_INOTIFY_ALERT_STATE_FILE, HOST_MEMORY_WATCH_DIR } from "../src/adapters/file-host-memory-watch-log.js";
@@ -21,6 +21,8 @@ import type { AttributionContext, HostMemoryNotice, ProcessMemoryRow } from "../
 import { rigId } from "../src/domain/rig-id.js";
 
 const dirs: string[] = [];
+/** This process's uid (process.getuid, not the OS account record: the hc-test-isolation census keeps account reads in trusted-scaffold.ts). */
+const OWN_UID = typeof process.getuid === "function" ? process.getuid() : -1;
 afterEach(() => { for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true }); });
 function temp(prefix: string): string {
   const d = mkdtempSync(path.join(tmpdir(), prefix));
@@ -135,14 +137,14 @@ describe("createNodeInotifyWatchReader (fake /proc)", () => {
     const root = fakeProc("524288");
     proc(root, 100, { "3": { target: "anon_inode:inotify", info: watchLines(3) }, "4": { target: "anon_inode:inotify", info: watchLines(2) }, "5": { target: "pipe:[1]", info: watchLines(9) } });
     proc(root, 200, { "3": { target: "socket:[2]" } });
-    const obs = await createNodeInotifyWatchReader({ platform: "linux", procRoot: root, uid: userInfo().uid }).read();
+    const obs = await createNodeInotifyWatchReader({ platform: "linux", procRoot: root, uid: OWN_UID }).read();
     expect(obs).toEqual({ kind: "ok", maxUserWatches: 524288, holders: [{ pid: 100, watches: 5 }], unreadableProcesses: 0 });
   });
 
   it("skips processes of another uid", async () => {
     const root = fakeProc("100");
     proc(root, 100, { "3": { target: "anon_inode:inotify", info: watchLines(3) } });
-    expect(await createNodeInotifyWatchReader({ platform: "linux", procRoot: root, uid: userInfo().uid + 1 }).read())
+    expect(await createNodeInotifyWatchReader({ platform: "linux", procRoot: root, uid: OWN_UID + 1 }).read())
       .toEqual({ kind: "ok", maxUserWatches: 100, holders: [], unreadableProcesses: 0 });
   });
 
