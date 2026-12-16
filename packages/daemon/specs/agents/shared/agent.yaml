@@ -4,28 +4,63 @@ description: Shared builtin OpenRig resources for packaged starter agents
 
 resources:
   skills:
+    # Core OpenRig skills
+    - id: agent-starters
+      path: skills/core/agent-starters
+    - id: agent-startup-and-context-ingestion
+      path: skills/core/agent-startup-and-context-ingestion
+    - id: cross-host-rig-commands
+      path: skills/core/cross-host-rig-commands
+    - id: human-in-the-loop
+      path: skills/core/human-in-the-loop
+    - id: messaging-the-human
+      path: skills/core/messaging-the-human
+    - id: openrig-architect
+      path: skills/core/openrig-architect
+    - id: openrig-herdr
+      path: skills/core/openrig-herdr
+    - id: openrig-skills
+      path: skills/core/openrig-skills
+    - id: openrig-software-factory
+      path: skills/core/openrig-software-factory
+    - id: openrig-upgrade
+      path: skills/core/openrig-upgrade
+    - id: rig-bundles-and-shareable-artifacts
+      path: skills/core/rig-bundles-and-shareable-artifacts
+    - id: rig-graph
+      path: skills/core/rig-graph
+    - id: rig-lifecycle
+      path: skills/core/rig-lifecycle
+    - id: session-source-fork
+      path: skills/core/session-source-fork
+    - id: specification-system
+      path: skills/core/specification-system
+    - id: topology-mutation-and-seat-management
+      path: skills/core/topology-mutation-and-seat-management
+    - id: watchdog
+      path: skills/core/watchdog
+    # Process skills
     - id: agent-browser
       path: skills/process/agent-browser
+    - id: context-engineering
+      path: skills/process/context-engineering
     - id: dogfood
       path: skills/process/dogfood
     - id: frontend-design
       path: skills/process/frontend-design
-    - id: openrig-architect
-      path: skills/core/openrig-architect
-    - id: rig-lifecycle
-      path: skills/core/rig-lifecycle
-    - id: openrig-upgrade
-      path: skills/core/openrig-upgrade
-    - id: test-driven-development
-      path: skills/process/test-driven-development
     - id: systematic-debugging
       path: skills/process/systematic-debugging
+    - id: test-driven-development
+      path: skills/process/test-driven-development
     - id: verification-before-completion
       path: skills/process/verification-before-completion
-    - id: orchestration-team
-      path: skills/pods/orchestration-team
+    # Pod handbooks
     - id: development-team
       path: skills/pods/development-team
+    - id: orchestration-team
+      path: skills/pods/orchestration-team
+    - id: oversight-team
+      path: skills/pods/oversight-team
     - id: review-team
       path: skills/pods/review-team
     # PM skills

@@ -14,7 +14,7 @@
 // instead of failing daemon-start at boot.
 
 import { describe, it, expect } from "vitest";
-import { readFileSync, existsSync } from "node:fs";
+import { readFileSync, existsSync, readdirSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { parse as parseYaml } from "yaml";
 import { validateRigSpecFromYaml } from "../src/domain/spec-validation-service.js";
@@ -111,6 +111,52 @@ describe("kernel agents — profile.uses references resolve against shared pool"
     if (missing.length > 0) {
       throw new Error(
         `Packaged shared resource pool declares skills with no on-disk SKILL.md:\n  - ${missing.join("\n  - ")}`,
+      );
+    }
+  });
+
+  // workspaces-18rxs: reverse direction (disk -> shared/agent.yaml). Every packaged
+  // skill directory under specs/agents/shared/skills/<category>/<name>/SKILL.md must be
+  // registered in shared/agent.yaml's resources.skills (registering makes it selectable
+  // via uses.skills without auto-loading it onto seats).
+  it("every packaged skill directory under shared/skills is registered in shared/agent.yaml (workspaces-18rxs)", () => {
+    const sharedDir = dirname(SHARED_AGENT_YAML);
+    const skillsRoot = join(sharedDir, "skills");
+    const doc = parseYaml(readFileSync(SHARED_AGENT_YAML, "utf-8")) as {
+      resources?: { skills?: { id: string; path: string }[] };
+    };
+    const declared = doc.resources?.skills ?? [];
+    const byPath: Map<string, string> = new Map();
+    const seenIds: Set<string> = new Set();
+    for (const entry of declared) {
+      expect(seenIds.has(entry.id), `duplicate skill id in shared/agent.yaml: ${entry.id}`).toBe(false);
+      seenIds.add(entry.id);
+      expect(byPath.has(entry.path), `duplicate skill path in shared/agent.yaml: ${entry.path}`).toBe(false);
+      byPath.set(entry.path, entry.id);
+    }
+
+    const onDisk: { id: string; path: string }[] = [];
+    for (const cat of readdirSync(skillsRoot, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+      if (!cat.isDirectory()) continue;
+      const catDir = join(skillsRoot, cat.name);
+      for (const skill of readdirSync(catDir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+        if (!skill.isDirectory()) continue;
+        if (!existsSync(join(catDir, skill.name, "SKILL.md"))) continue;
+        onDisk.push({ id: skill.name, path: `skills/${cat.name}/${skill.name}` });
+      }
+    }
+    expect(onDisk.length).toBeGreaterThanOrEqual(35);
+
+    const unregistered: string[] = [];
+    for (const skill of onDisk) {
+      const declaredId = byPath.get(skill.path);
+      if (declaredId !== skill.id) {
+        unregistered.push(`${skill.id} -> ${skill.path} (registered as: ${declaredId ?? "<missing>"})`);
+      }
+    }
+    if (unregistered.length > 0) {
+      throw new Error(
+        `Packaged shared/skills directories missing from shared/agent.yaml (${String(unregistered.length)} of ${String(onDisk.length)}):\n  - ${unregistered.join("\n  - ")}`,
       );
     }
   });
