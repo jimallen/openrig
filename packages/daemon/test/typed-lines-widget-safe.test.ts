@@ -11,6 +11,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
 import { stubOf } from "./helpers/tmux-stub.js";
+import { must } from "./helpers/must.js";
 
 // Every command line OpenRig types into a pane shell is TYPED: a keystroke-rewriting line-editor
 // widget (zsh-autopair inserts the closer for each opener) sees it. A launch whose typed line is
@@ -45,18 +46,18 @@ function harness(paneShell: string | ((typedSoFar: string[], scriptFor: (line: s
   function typed(): string[] { return commands.flatMap(command => {
     const m = /load-buffer -b '[^']*' '([^']*)'/.exec(command);
     if (!m) return [];
-    const line = writes.find(w => w.path === m[1])!.content;
+    const line = must(writes.find(w => w.path === m[1])).content;
     if (!/^ \S/.test(line)) throw new Error(`a typed line must lead with exactly one space: ${JSON.stringify(line)}`);
     return [line.slice(1)];
   }); }
   const sendKeysArgs = (): string[] => commands.flatMap(command => {
     const m = /send-keys -t '[^']*' (.*)$/.exec(command);
-    return m ? [m[1]!] : [];
+    return m ? [must(m[1])] : [];
   });
   function scriptFor(typedLine: string): string {
-    const path = typedLine.split(" ").at(-1)!;
+    const path = must(typedLine.split(" ").at(-1));
     // A sourced script holds the command in a second file the subshell sources.
-    return (writes.find(w => w.path === `${path}.cmd`) ?? writes.find(w => w.path === path)!).content;
+    return (writes.find(w => w.path === `${path}.cmd`) ?? must(writes.find(w => w.path === path))).content;
   }
   return { tmux, typed, sendKeysArgs, scriptFor, commands };
 }
@@ -86,7 +87,7 @@ describe("typed command lines are safe from keystroke-rewriting widgets (OF-65)"
       expect(Buffer.byteLength(piCommand)).toBeLessThanOrEqual(512);
       expect(await h.tmux.sendShellCommand("seat@rig", piCommand, undefined, { stageIfLong: true, execInScript: true })).toEqual({ ok: true });
       expectOnlySafeTyping(h);
-      expect(h.scriptFor(h.typed()[0]!)).toContain(`exec ${piCommand}\n`);
+      expect(h.scriptFor(must(h.typed()[0]))).toContain(`exec ${piCommand}\n`);
     });
 
     it.each(WIDGET_CHARS)("stages a short command holding only %s", async char => {
@@ -129,7 +130,7 @@ describe("typed command lines are safe from keystroke-rewriting widgets (OF-65)"
       const h = harness();
       await adapter(h).launchHarness(binding(), opts);
       expectOnlySafeTyping(h, /^\. \/tmp\/of65-\d+\.txt$/);
-      expect(h.scriptFor(h.typed()[0]!)).toContain("claude ");
+      expect(h.scriptFor(must(h.typed()[0]))).toContain("claude ");
     });
   });
 
@@ -138,7 +139,7 @@ describe("typed command lines are safe from keystroke-rewriting widgets (OF-65)"
       const h = harness();
       await new ClaudeResumeAdapter(h.tmux, { sleep: async () => {} }).resume(mintSessionName("seat@rig"), "claude_id", "tok'en (1)", "/work").catch(() => undefined);
       expectOnlySafeTyping(h, /^\. \/tmp\/of65-\d+\.txt$/);
-      expect(h.scriptFor(h.typed()[0]!)).toContain("--resume 'tok'\"'\"'en (1)'");
+      expect(h.scriptFor(must(h.typed()[0]))).toContain("--resume 'tok'\"'\"'en (1)'");
     });
   });
 
@@ -152,7 +153,7 @@ describe("typed command lines are safe from keystroke-rewriting widgets (OF-65)"
       await stub.launchHarness(binding({ cwd: "/work [x]" }), { name: mintSessionName("seat") });
       expectOnlySafeTyping(h, /^\/bin\/sh \/tmp\/of65-\d+\.txt$/);
       // The staged script replaces its shell with the runner, as the Pi runner's does.
-      expect(h.scriptFor(h.typed()[0]!)).toContain("exec node '/opt/rig/stub (runner).js'");
+      expect(h.scriptFor(must(h.typed()[0]))).toContain("exec node '/opt/rig/stub (runner).js'");
     });
   });
 

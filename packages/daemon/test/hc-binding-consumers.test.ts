@@ -53,6 +53,7 @@ import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repositor
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 import { nodeLoopYield } from "../src/adapters/node-loop-yield.js";
+import { must } from "./helpers/must.js";
 const databases: Database.Database[] = [];
 const dirs: string[] = [];
 afterEach(() => {
@@ -148,7 +149,7 @@ describe("session registry and rig repository carry terminal_address", () => {
       .toEqual({ attachment_type: "hc", terminal_address: "t12", tmux_pane: null });
 
     // The repository's own mapper reads the same column.
-    const bound = rigRepo.getRig(node.rigId)!.nodes.find((n) => n.id === node.id)!.binding;
+    const bound = must(must(rigRepo.getRig(node.rigId)).nodes.find((n) => n.id === node.id)).binding;
     expect(bound).toMatchObject({ attachmentType: "hc", terminalAddress: "t12" });
   });
 
@@ -205,23 +206,23 @@ describe("viewers: an hc seat is tiled and attached by its hc terminal name", ()
 
   it("composeView attaches a local seat to hcTerminalName(seat), not to the canonical name hc refuses", () => {
     const v = composeView("v", [member({})], NO_HOSTS);
-    expect(v.opened[0]!.paneCommand).toBe(`hc attach -- '${hcName(SEAT)}'`);
-    expect(v.opened[0]!.paneCommand).not.toContain("@");
+    expect(must(v.opened[0]).paneCommand).toBe(`hc attach -- '${hcName(SEAT)}'`);
+    expect(must(v.opened[0]).paneCommand).not.toContain("@");
   });
 
   it("composeView attaches a read-only seat as an observer of hcTerminalName(seat)", () => {
     const v = composeView("v", [member({ readOnly: true })], NO_HOSTS);
-    expect(v.opened[0]!.paneCommand).toBe(`hc attach --observe -- '${hcName(SEAT)}'`);
+    expect(must(v.opened[0]).paneCommand).toBe(`hc attach --observe -- '${hcName(SEAT)}'`);
   });
 
   it("composeView attaches a seat on an ssh host through that host's hc machine, by hcTerminalName(seat)", () => {
     const v = composeView("v", [member({ host: "vm1" })], { paneCommands: hcViewPaneCommands, resolveHost: () => ({ id: "vm1", transport: "ssh", target: "x" }) });
-    expect(v.opened[0]!.paneCommand).toBe(`hc attach -- 'vm1/${hcName(SEAT)}'`);
+    expect(must(v.opened[0]).paneCommand).toBe(`hc attach -- 'vm1/${hcName(SEAT)}'`);
   });
 
   it("the terminal name derives from the session name the host knows (tmuxSession), the same name the liveness probe is asked about", () => {
     const v = composeView("v", [{ seat: "label-only", label: "x", tmuxSession: "real@rig", host: null, readOnly: false, alive: true }], NO_HOSTS);
-    expect(v.opened[0]!.paneCommand).toBe(`hc attach -- '${hcName("real@rig")}'`);
+    expect(must(v.opened[0]).paneCommand).toBe(`hc attach -- '${hcName("real@rig")}'`);
   });
 });
 
@@ -363,7 +364,7 @@ describe("shadow capture labels an observation with the seat's registered pane",
     const hc = seedSeat(db, { logicalId: "dev.hc", sessionName: "hc@rig", attachmentType: "hc", terminalAddress: "t7" });
     const tm = seedSeat(db, { logicalId: "dev.tm", sessionName: "tm@rig", attachmentType: "tmux", tmuxPane: "%2" });
     const capture = new ShadowCapture({ destination: "/nonexistent/shadow", maxRecords: 1, maxBytes: 1024, capacity: 4, maxQueuedBytes: 1024, maxObservationBytes: 1024 }, openPrivateShadowWriter);
-    const label = inventoryCaptureOptions(new SqliteSessionRecords(db), capture).observationBinding!;
+    const label = must(inventoryCaptureOptions(new SqliteSessionRecords(db), capture).observationBinding);
     // Only the two fields the labeller reads are set; the rest of an inventory entry is not its business.
     const entry = (nodeId: string, canonicalSessionName: string) => ({ nodeId, canonicalSessionName }) as NodeInventoryEntry;
 

@@ -21,6 +21,7 @@ import { InboxHandler } from "../src/domain/inbox-handler.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { queueRoutes } from "../src/routes/queue.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { must } from "./helpers/must.js";
 
 // workspaces-4lga: the message-body list routes return a body only to the seat the list is about.
 // threat: in scope a seat's own CLI or a cooperative peer reading another seat's message bodies through /api/queue outbox and
@@ -89,17 +90,17 @@ describe("workspaces-4lga: message-body list routes check the reader", () => {
     const { status, rows } = await read(path, OWNER);
     expect(status).toBe(200);
     expect(rows).toHaveLength(1);
-    expect(rows[0]!["body"]).toBe(SECRET);
-    expect(Object.keys(rows[0]!)).not.toContain("bodyWithheld");
+    expect(must(rows[0])["body"]).toBe(SECRET);
+    expect(Object.keys(must(rows[0]))).not.toContain("bodyWithheld");
   });
 
   it.each(routes)("$name withholds the body from another seat but still lists the row", async ({ path }) => {
     const { status, text, rows } = await read(path, OTHER);
     expect(status).toBe(200);
     expect(rows).toHaveLength(1);
-    expect(Object.keys(rows[0]!)).not.toContain("body");
+    expect(Object.keys(must(rows[0]))).not.toContain("body");
     expect(text).not.toContain(SECRET);
-    expect(rows[0]!["bodyWithheld"]).toEqual({ shownOnlyTo: OWNER }); // never a silent blank: the row says whose bodies these are
+    expect(must(rows[0])["bodyWithheld"]).toEqual({ shownOnlyTo: OWNER }); // never a silent blank: the row says whose bodies these are
   });
 
   it.each(routes)("$name withholds the body from a seat of the same rig and from the operator seat", async ({ path }) => {
@@ -107,9 +108,9 @@ describe("workspaces-4lga: message-body list routes check the reader", () => {
       const { status, text, rows } = await read(path, caller);
       expect(status).toBe(200);
       expect(rows).toHaveLength(1);
-      expect(Object.keys(rows[0]!)).not.toContain("body");
+      expect(Object.keys(must(rows[0]))).not.toContain("body");
       expect(text).not.toContain(SECRET);
-      expect(rows[0]!["bodyWithheld"]).toEqual({ shownOnlyTo: OWNER });
+      expect(must(rows[0])["bodyWithheld"]).toEqual({ shownOnlyTo: OWNER });
     }
   });
 
@@ -117,8 +118,8 @@ describe("workspaces-4lga: message-body list routes check the reader", () => {
     const { status, text, rows } = await read(path, null);
     expect(status).toBe(200);
     expect(rows).toHaveLength(1);
-    expect(Object.keys(rows[0]!)).not.toContain("body");
+    expect(Object.keys(must(rows[0]))).not.toContain("body");
     expect(text).not.toContain(SECRET);
-    expect(rows[0]!["bodyWithheld"]).toEqual({ shownOnlyTo: OWNER }); // never a silent blank: the row says whose bodies these are
+    expect(must(rows[0])["bodyWithheld"]).toEqual({ shownOnlyTo: OWNER }); // never a silent blank: the row says whose bodies these are
   });
 });

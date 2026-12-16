@@ -16,6 +16,7 @@ import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { timeTextOf } from "../src/domain/time-values.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
+import { must } from "./helpers/must.js";
 
 const kernel = path.resolve(import.meta.dirname, "../specs/rigs/launch/kernel");
 const cwd = "/fixture/shared";
@@ -25,9 +26,9 @@ const rig = RigSpecSchema.normalize(parse(readFile(path.join(kernel, "rig.yaml")
 
 function configFor(id: string, sharedRole = false) {
   const [podId, memberId] = id.split(".");
-  const pod = rig.pods.find(p => p.id === podId)!;
-  const member = pod.members.find(m => m.id === memberId)!;
-  const source = path.join(kernel, "agents", podId!, memberId!);
+  const pod = must(rig.pods.find(p => p.id === podId));
+  const member = must(pod.members.find(m => m.id === memberId));
+  const source = path.join(kernel, "agents", must(podId), must(memberId));
   const fsOps = { exists: fs.existsSync, readFile(p: string) {
     const text = readFile(p);
     if (!sharedRole || p !== path.join(source, "agent.yaml")) return text;
@@ -99,9 +100,9 @@ describe("kernel per-seat role orientation", () => {
     for (const order of [["operator.agent", "queue.worker"], ["queue.worker", "operator.agent"]]) {
       const m = memory();
       for (const id of order) await project(id, true, m);
-      const text = m.files.get(path.join(cwd, "AGENTS.md"))!;
-      expect(text).toContain(readFile(path.join(configFor(order[1]!).source, "guidance/role.md")));
-      expect(text).not.toContain(readFile(path.join(configFor(order[0]!).source, "guidance/role.md")));
+      const text = must(m.files.get(path.join(cwd, "AGENTS.md")));
+      expect(text).toContain(readFile(path.join(configFor(must(order[1])).source, "guidance/role.md")));
+      expect(text).not.toContain(readFile(path.join(configFor(must(order[0])).source, "guidance/role.md")));
     }
   });
   it.each(["OpenRig", "RIGGED", "user-only"])("preserves %s files byte-for-byte in both adapters, with no cleanup", async marker => {
@@ -125,7 +126,7 @@ describe("kernel hard rules (no guessing; questions as queue items)", () => {
       const candidates = path.isAbsolute(f.path) ? [f.path] : [path.join(kernel, f.path), path.join(source, f.path)];
       const hit = candidates.find(c => fs.existsSync(c));
       expect(hit, `startup file ${f.path} resolves`).toBeTruthy();
-      return { path: f.path, text: readFile(hit!) };
+      return { path: f.path, text: readFile(must(hit)) };
     });
     const culture = texts.find(t => t.path.endsWith("CULTURE.md"));
     expect(culture?.text).toContain("## No guessing (hard rule)");

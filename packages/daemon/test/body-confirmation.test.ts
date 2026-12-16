@@ -13,6 +13,7 @@ import { hookSeatGate } from "../src/adapters/hook-seat-gate.js";
 import { HookSeenStore, reconcileSeen, seatGateFolder, seatGateRoot } from "../src/adapters/hook-seen-store.js";
 import { spooledNote } from "../src/adapters/seat-gate-marker.js";
 import { messageId } from "../src/domain/seat-messaging/ports.js";
+import { must } from "./helpers/must.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const RELAY = resolve(here, "../assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs");
@@ -42,8 +43,8 @@ describe("OF-229: a long message's gate record names its text", () => {
     expect(record).toHaveLength(1);
     const parsed = JSON.parse(ran.stdout) as { hookSpecificOutput: { additionalContext: string } };
     expect(parsed.hookSpecificOutput.additionalContext).toBe(BODY);
-    expect(record[0]!.bodySha256).toBe(sha(BODY));
-    expect(record[0]!.bodySha256).not.toBe(createHash("sha256").update(BODY, "latin1").digest("hex"));  // not another encoding
+    expect(must(record[0]).bodySha256).toBe(sha(BODY));
+    expect(must(record[0]).bodySha256).not.toBe(createHash("sha256").update(BODY, "latin1").digest("hex"));  // not another encoding
   });
 });
 
@@ -55,25 +56,25 @@ describe("OF-229: what Codex was given as context", () => {
   it("the hash of each developer message's text, and nothing else: a user prompt or another role with the same text is not the hook's context", () => {
     const file = path.join(dir, "r.jsonl");
     fs.writeFileSync(file, [developerLine(BODY), userLine("only a user said this"), developerLine("an assistant said this", "assistant"), JSON.stringify({ type: "event_msg", payload: { type: "message", role: "developer", content: [{ type: "input_text", text: "wrong record type" }] } })].join("\n") + "\n");
-    expect([...codexRolloutBodies(file)!]).toEqual([sha(BODY)]);
+    expect([...must(codexRolloutBodies(file))]).toEqual([sha(BODY)]);
   });
   it("only an input_text part is context: the same text in any other part type is not", () => {
     const file = path.join(dir, "r.jsonl");
     const part = (type: string) => JSON.stringify({ type: "response_item", payload: { type: "message", role: "developer", content: [{ type, text: BODY }] } });
     fs.writeFileSync(file, `${part("output_text")}\n${part("refusal")}\n`);
-    expect(codexRolloutBodies(file)!.size).toBe(0);
+    expect(must(codexRolloutBodies(file)).size).toBe(0);
     fs.appendFileSync(file, `${part("input_text")}\n`);
-    expect([...codexRolloutBodies(file)!]).toEqual([sha(BODY)]);
+    expect([...must(codexRolloutBodies(file))]).toEqual([sha(BODY)]);
   });
   it("a user record that happens to carry the word developer in another field is still a user record", () => {
     const file = path.join(dir, "r.jsonl");
     fs.writeFileSync(file, `${JSON.stringify({ type: "response_item", payload: { type: "message", role: "user", phase: "developer", content: [{ type: "input_text", text: "user text" }] } })}\n`);
-    expect(codexRolloutBodies(file)!.size).toBe(0);
+    expect(must(codexRolloutBodies(file)).size).toBe(0);
   });
   it("a torn last line is not context yet, a file that is not there is empty, one that cannot be read is unknown", () => {
     const file = path.join(dir, "r.jsonl");
     fs.writeFileSync(file, `${developerLine("whole")}\n${developerLine("torn").slice(0, 40)}`);
-    expect([...codexRolloutBodies(file)!]).toEqual([sha("whole")]);
+    expect([...must(codexRolloutBodies(file))]).toEqual([sha("whole")]);
     expect(codexRolloutBodies(path.join(dir, "missing.jsonl"))?.size).toBe(0);
     expect(codexRolloutBodies(dir)).toBeNull();  // a directory: EISDIR, not ENOENT
   });

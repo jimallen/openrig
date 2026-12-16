@@ -47,6 +47,7 @@ import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { SqliteMissionControlAuditSearch } from "../src/adapters/sqlite-mission-control-audit-search.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
+import { must } from "./helpers/must.js";
 
 interface ReviewAgentRow {
   sessionName: string;
@@ -271,7 +272,7 @@ describe("GET /api/review/*", () => {
       verified: "verified",
       note: "Legacy recorded verification (item revision unbound). watched it against the mockup",
     });
-    expect(body.delivered.items[0]!.proof).toEqual([
+    expect(must(body.delivered.items[0]).proof).toEqual([
       { kind: "image", src: "proof/phone-journey.png", caption: "phone-journey.png" },
     ]);
     expect(body.delivered.proofDirPath).toBe("release-t/slices/20-green/proof");
@@ -287,7 +288,7 @@ describe("GET /api/review/*", () => {
     const res = await app.request("/api/review/slice/21-claimed");
     const body = await readJson(res);
     expect(body.needsYou.items.some((i: { leg: string }) => i.leg === "confirm-faithful")).toBe(true);
-    expect(body.delivered.items[0]!.verified).toBe("missing"); // a self-claim never verifies a deliverable
+    expect(must(body.delivered.items[0]).verified).toBe("missing"); // a self-claim never verifies a deliverable
   });
 
   it("locks bind to the staged-approval stamps + the pinned audit shape; a rowless stamp renders UNVERIFIED", async () => {
@@ -549,9 +550,9 @@ describe("GET /api/review/rig (OPR.0.4.4.22)", () => {
     const sessions = body.agents.rows.map((r: { sessionName: string }) => r.sessionName);
     expect(sessions).toContain("driver@r");
     const driverRow = body.agents.rows.find((r) => r.sessionName === "driver@r");
-    expect(driverRow!.doing).toBe("building the follow-mode half");
+    expect(must(driverRow).doing).toBe("building the follow-mode half");
     // No activity relay in this fixture -> honest unknown, never guessed.
-    expect(driverRow!.stateGlyph).toBe("unknown");
+    expect(must(driverRow).stateGlyph).toBe("unknown");
     // The park lands in NEEDS YOU.
     expect(body.needsYou.items.some((i: { summary: string }) => i.summary === "waiting on your call")).toBe(true);
     const parkedRow = body.agents.rows.find((r: { sessionName: string }) => r.sessionName === "planner@r");
@@ -593,8 +594,8 @@ describe("GET /api/review/rig (OPR.0.4.4.22)", () => {
     const body = await readJson(res);
     const row = body.agents.rows.find((r) => r.sessionName === "qa1@r");
     expect(row).toBeDefined();
-    expect(row!.doing).toBe("no tracked work item");
-    expect(row!.holdsCount).toBe(0);
+    expect(must(row).doing).toBe("no tracked work item");
+    expect(must(row).holdsCount).toBe(0);
   });
 
   it("non-human overdue in-progress slice work appears as a derived NEEDS YOU exception and the health count", async () => {
@@ -655,7 +656,7 @@ describe("GET /api/review/rig (OPR.0.4.4.22)", () => {
     const b = await readJson(await activityApp.request("/api/review/rig"));
     const row = a.agents.rows.find((r) => r.sessionName === "driver@r");
     expect(row).toMatchObject({ stateGlyph: "idle", runtime: "codex" });
-    expect(row!.exception).toMatchObject({ kind: "stuck", evidence: "idle 47m >= 30m default · holds 1" });
+    expect(must(row).exception).toMatchObject({ kind: "stuck", evidence: "idle 47m >= 30m default · holds 1" });
     expect(JSON.stringify(a)).toBe(JSON.stringify(b));
   });
 
@@ -754,7 +755,7 @@ describe("qitem-ccf87c0d — composeMission MEMBERSHIP-scan load contract", () =
     const gatherer = new ReviewGatherer({ files: nodeReviewFiles, queueTransitions: new SqliteQueueTransitions(db), queueItems: new SqliteQueueItems(db), repository: createNodeWorkspaceRepository(), records: new SqliteReviewRecords(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer, gitRepoPath: null, now: () => NOW });
     const composed = gatherer.composeMission("load-mission");
     expect(composed).toBeTruthy();
-    expect(composed!.ledger).toHaveLength(40); // semantic: every slice composed
+    expect(must(composed).ledger).toHaveLength(40); // semantic: every slice composed
     // Pre-fix on 75245ed6: 2 (cold list batch) + 40x2 (one batch per
     // uncached gatherSlice get) = 82 membership scans. Contract: constant.
     expect(scans()).toBeLessThanOrEqual(4);

@@ -38,6 +38,7 @@ import { WorkflowSpecCache } from "../src/domain/workflow/workflow-spec-cache.js
 import { projectRecentTransitions, type RecentQueueTransitionFact } from "../src/domain/queue-transition-log.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { parseInstant } from "../src/domain/time-values.js";
+import { must } from "./helpers/must.js";
 
 const dbs: Database.Database[] = [];
 const dirs: string[] = [];
@@ -89,7 +90,7 @@ describe("workspaces-ztzw: daemon view models carry identityProvenance", () => {
       ["act-relayed", "relay:v1"],
       ["act-null", undefined],
     ]);
-    expect("identityProvenance" in oldest[2]!).toBe(false);
+    expect("identityProvenance" in must(oldest[2])).toBe(false);
 
     const newest = search.actionsOnQitemsNewestFirst(["q-ztzw"]);
     expect(newest.map((r) => [r.actionId, r.identityProvenance])).toEqual([
@@ -106,7 +107,7 @@ describe("workspaces-ztzw: daemon view models carry identityProvenance", () => {
     ).run();
     const legacyRows = new SqliteMissionControlAuditSearch(legacy).actionsOnQitemsOldestFirst(["q-old"]);
     expect(legacyRows).toHaveLength(1);
-    expect("identityProvenance" in legacyRows[0]!).toBe(false);
+    expect("identityProvenance" in must(legacyRows[0])).toBe(false);
   });
 
   it("SqliteQueueTransitions.listForStory carries relay:v1 and transport:v1 and omits NULL; degrades cleanly on pre-067 DB", () => {
@@ -128,7 +129,7 @@ describe("workspaces-ztzw: daemon view models carry identityProvenance", () => {
       ["peer-op@peer-rig@sparky", "relay:v1"],
       ["legacy@rig-a", undefined],
     ]);
-    expect("identityProvenance" in story[2]!).toBe(false);
+    expect("identityProvenance" in must(story[2])).toBe(false);
 
     const legacy = preProvenanceDb();
     legacy.pragma("foreign_keys = OFF");
@@ -138,7 +139,7 @@ describe("workspaces-ztzw: daemon view models carry identityProvenance", () => {
     ).run(q);
     const legacyStory = new SqliteQueueTransitions(legacy).listForStory([q]);
     expect(legacyStory).toHaveLength(1);
-    expect("identityProvenance" in legacyStory[0]!).toBe(false);
+    expect("identityProvenance" in must(legacyStory[0])).toBe(false);
   });
 
   it("SliceDetailProjector carries identityProvenance onto decisions.rows and story.events (both mission_control.* and transition.*)", () => {
@@ -180,7 +181,7 @@ describe("workspaces-ztzw: daemon view models carry identityProvenance", () => {
       indexer,
       workflowSpecCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles),
     });
-    const detail = projector.project(indexer.get("ztzw-slice")!);
+    const detail = projector.project(must(indexer.get("ztzw-slice")));
 
     expect(detail.decisions.rows.map((r) => [r.actionId, r.actor, r.identityProvenance])).toEqual([
       ["act-2", "peer-op@peer-rig@sparky", "relay:v1"],
@@ -239,7 +240,7 @@ describe("workspaces-ztzw: daemon view models carry identityProvenance", () => {
     expect(projected?.identityProvenance).toBe("relay:v1");
 
     const [withoutProv] = projectRecentTransitions([{ ...pureFact, identityProvenance: null }], new Set(["rig-a"]));
-    expect("identityProvenance" in withoutProv!).toBe(false);
+    expect("identityProvenance" in must(withoutProv)).toBe(false);
 
     const legacy = preProvenanceDb();
     legacy.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig-a')`).run();
@@ -254,7 +255,7 @@ describe("workspaces-ztzw: daemon view models carry identityProvenance", () => {
     ).run();
     const legacyRecent = new SqliteQueueTransitions(legacy).listRecent({ kind: "rig", rig: "rig-a" }, 20);
     expect(legacyRecent).toHaveLength(1);
-    expect("identityProvenance" in legacyRecent[0]!).toBe(false);
+    expect("identityProvenance" in must(legacyRecent[0])).toBe(false);
   });
 
   it("relayed Mission Control approve/handoff/resolve stamp relay:v1 onto their queue transitions (not only the audit row)", async () => {
@@ -313,7 +314,7 @@ describe("workspaces-ztzw: daemon view models carry identityProvenance", () => {
     expect(handoffResult.createdQitemId).not.toBeNull();
     const sourceHandoffRow = transitions.listForQitem(handoffItem.qitemId).find((t) => t.state === "handed-off");
     expect(sourceHandoffRow?.identityProvenance).toBe("relay:v1");
-    const successorCreatedRow = transitions.listForQitem(handoffResult.createdQitemId!).find((t) => t.state === "pending");
+    const successorCreatedRow = transitions.listForQitem(must(handoffResult.createdQitemId)).find((t) => t.state === "pending");
     expect(successorCreatedRow?.identityProvenance).toBe("relay:v1");
 
     // 3. Relayed resolve on leg-1 parked item -> 'in-progress' unpark transition carries relay:v1

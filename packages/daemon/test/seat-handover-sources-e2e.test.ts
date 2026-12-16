@@ -39,6 +39,7 @@ import { updateResumeToken } from "./helpers/update-resume-token.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 // OPR.0.5.5.5 — end-to-end money proof for the two NEW executable handover
 // sources against a PRIVATE hc core (helpers/hc-scratch.ts: own HOME, HC_SESSION and
 // XDG paths, a verified stop at the end; skips when hc is unavailable).
@@ -119,7 +120,7 @@ describe("seat-handover source execution e2e (private hc core)", () => {
           // Render the RECEIVED fork source into the real terminal — the pin below
           // reads it back from capture, proving the id crossed the whole path.
           const stamp = opts?.forkSource ? `FORKED_FROM_${opts.forkSource.value ?? "undefined"}` : "NO_FORK_SOURCE";
-          await typeLine(binding.tmuxSession!, `printf '\\n=== SUCCESSOR ${stamp} ===\\n'; stty -echo 2>/dev/null; cat`);
+          await typeLine(must(binding.tmuxSession), `printf '\\n=== SUCCESSOR ${stamp} ===\\n'; stty -echo 2>/dev/null; cat`);
           await sleep(150);
           return { ok: true, resumeToken: "post-fork-tok", resumeType: "codex_id" as const };
         },
@@ -178,7 +179,7 @@ describe("seat-handover source execution e2e (private hc core)", () => {
         runtime: "codex",
         async launchHarness(binding, opts) {
           const stamp = opts?.forkSource || opts?.resumeToken ? "UNEXPECTED_NON_FRESH" : "FRESH_REBUILD_TARGET";
-          await typeLine(binding.tmuxSession!, `printf '\\n=== SUCCESSOR ${stamp} ===\\n'; stty -echo 2>/dev/null; cat`);
+          await typeLine(must(binding.tmuxSession), `printf '\\n=== SUCCESSOR ${stamp} ===\\n'; stty -echo 2>/dev/null; cat`);
           await sleep(150);
           return { ok: true };
         },
@@ -229,7 +230,7 @@ describe("seat-handover source execution e2e (private hc core)", () => {
     const db = createDb(); db.pragma("foreign_keys = ON"); migrate(db, ALL_MIGRATIONS);
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db)), sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
     const discoveryRepo = new SqliteDiscoveryRepository(db), eventBus = new EventBus(new SqliteRigEventLog(db));
-    const rig = rigRepo.createRig(seat.split("@")[1]!);
+    const rig = rigRepo.createRig(must(seat.split("@")[1]));
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex", cwd: "/tmp" });
     const session = sessionRegistry.registerSession(node.id, mintSessionName(seat));
     forceSessionStatus(sessionRegistry, session.id, "running");
@@ -249,7 +250,7 @@ describe("seat-handover source execution e2e (private hc core)", () => {
       runtime: "codex",
       async launchHarness(binding, launchOpts) {
         forkSources.push(launchOpts?.forkSource);
-        await typeLine(binding.tmuxSession!, "printf '\\n=== FORK RUNNING, ID NOT YET CAPTURED ===\\n'; stty -echo 2>/dev/null; cat");
+        await typeLine(must(binding.tmuxSession), "printf '\\n=== FORK RUNNING, ID NOT YET CAPTURED ===\\n'; stty -echo 2>/dev/null; cat");
         await sleep(150);
         // The adapter's capture missed: success carries no resumeToken (launch.ok) or the launch failed.
         return launch.ok ? { ok: true, ...(launch.token ? { resumeToken: launch.token, resumeType: "codex_id" as const } : {}) } : { ok: false, error: launch.error ?? "launch failed" };
@@ -279,7 +280,7 @@ describe("seat-handover source execution e2e (private hc core)", () => {
       expect((w.result.result.sourceOutcome as { limit?: string }).limit).toContain("rig ps --nodes --json");
       const [old, current] = w.rows();
       expect(old).toMatchObject({ id: w.session.id, status: "superseded", resume_token: "parent-thread-0001" });
-      expect(current!.status).not.toBe("superseded");
+      expect(must(current).status).not.toBe("superseded");
       expect(current, "the parent's token is never copied onto the fork").toMatchObject({ resume_token: null, resume_type: null });
       const generationAfter = w.sessionRegistry.currentOccupantTenure(w.node.id)?.generationUuid ?? null;
       expect(generationAfter).not.toBeNull();
@@ -290,14 +291,14 @@ describe("seat-handover source execution e2e (private hc core)", () => {
       expect(w.forkSources[0], "the handover asks for a pending id on a miss").toMatchObject({ kind: "native_id", value: "parent-thread-0001", pendingIdAllowed: true });
 
       // The existing late capture (snapshot refresh, fill-null) on the fork's terminal.
-      const shellPid = live.pid!;
+      const shellPid = must(live.pid);
       let nativeAnswer: string | undefined;
       const refresher = new ResumeMetadataRefresher({ workingDirectory: () => process.cwd(), claudeConfigDir: undefined, host: fixedHostEnvironment(),
         sessionRecords: w.sessionRegistry.sessionRecords, tmuxAdapter: adapter(),
         listProcesses: () => [{ pid: 999_001, ppid: shellPid, command: "codex fork parent-thread-0001" }],
         readCodexThreadIdByPid: () => nativeAnswer, sleep: async () => {},
       });
-      const refresh = () => refresher.refresh([{ sessionId: current!.id, sessionName: mintSessionName(SEAT), runtime: "codex", resumeType: null, resumeToken: null }], { fillNullOnly: true });
+      const refresh = () => refresher.refresh([{ sessionId: must(current).id, sessionName: mintSessionName(SEAT), runtime: "codex", resumeType: null, resumeToken: null }], { fillNullOnly: true });
       nativeAnswer = undefined;
       await refresh();
       expect(w.rows()[1], "never resolved: stays pending").toMatchObject({ resume_token: null });
@@ -359,7 +360,7 @@ describe("seat-handover source execution e2e (private hc core)", () => {
         expect(w.result.ok, JSON.stringify(w.result)).toBe(true);
         if (!w.result.ok || !("result" in w.result)) throw new Error("expected handover mutation result");
         expect(w.result.result.sourceOutcome, answer).toMatchObject({ mode: "fork", forkedFrom: forkFrom.seat, forkId });
-        const current = w.rows().find((row) => row.id !== w.session.id)!;
+        const current = must(w.rows().find((row) => row.id !== w.session.id));
         expect(current, answer).toMatchObject({ resume_token: recorded });
         w.db.close();
       }

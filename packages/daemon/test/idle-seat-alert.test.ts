@@ -24,6 +24,7 @@ import type { AgentActivity } from "../src/domain/agent-activity.js";
 import { activityTimeOf, timeTextOf } from "../src/domain/time-values.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { must } from "./helpers/must.js";
 
 type Runtime = "claude-code" | "pi";
 const T0 = Date.parse("2026-11-22T10:00:00.000Z");
@@ -292,12 +293,12 @@ function world(seats: { seat: IdleSeat; history: AgentActivity[]; work?: number;
   const byName = new Map(seats.map((s) => [s.seat.sessionName, s]));
   const ports: IdleSeatPorts = {
     listSeats: () => seats.map((s) => s.seat),
-    activityHistory: (seat) => { calls.activityHistory.push(seat.sessionName); return byName.get(seat.sessionName)!.history; },
-    ownedWorkCount: (name) => { calls.ownedWorkCount.push(name); return byName.get(name)!.work ?? 0; },
-    liveState: (seat) => { calls.liveState.push(seat.sessionName); return byName.get(seat.sessionName)!.live ?? "unknown"; },
+    activityHistory: (seat) => { calls.activityHistory.push(seat.sessionName); return must(byName.get(seat.sessionName)).history; },
+    ownedWorkCount: (name) => { calls.ownedWorkCount.push(name); return must(byName.get(name)).work ?? 0; },
+    liveState: (seat) => { calls.liveState.push(seat.sessionName); return must(byName.get(seat.sessionName)).live ?? "unknown"; },
     // answered asynchronously, as the process table read is: the sweep must wait for it
-    backgroundJobs: async (seat) => { calls.backgroundJobs.push(seat.sessionName); await Promise.resolve(); const j = byName.get(seat.sessionName)!.jobs; return j === undefined ? 0 : j; },
-    orchestratorOf: (name) => { calls.orchestratorOf.push(name); const o = byName.get(name)!.orchestrator; return o === undefined ? "exec-cos@openrig" : o; },
+    backgroundJobs: async (seat) => { calls.backgroundJobs.push(seat.sessionName); await Promise.resolve(); const j = must(byName.get(seat.sessionName)).jobs; return j === undefined ? 0 : j; },
+    orchestratorOf: (name) => { calls.orchestratorOf.push(name); const o = must(byName.get(name)).orchestrator; return o === undefined ? "exec-cos@openrig" : o; },
     alertRaised: (id) => raisedIds.has(id),
     raise: (alert) => { raised.push(alert); raisedIds.add(alert.alertId); return Promise.resolve(); },
   };
@@ -352,7 +353,7 @@ describe("sweepIdleSeats", () => {
     const w = world([{ seat: seatOf("pi", "verify.qa"), history: history(pi("Stop", "agent_end", at(0))), jobs: null }]);
     const result = await sweepIdleSeats(w.ports, CONFIG, NOW);
     expect(result.raised).toHaveLength(1);
-    expect(w.raised[0]!.body).toContain("Background jobs: not observed for this seat");
+    expect(must(w.raised[0]).body).toContain("Background jobs: not observed for this seat");
   });
 
   it("reads the live state only for a seat that passed the cheap checks", async () => {
@@ -385,11 +386,11 @@ describe("sweepIdleSeats", () => {
   it("the seat's next spell is a new alert", async () => {
     const w = world([{ seat: seatOf("claude-code", "build.impl4"), history: history(claude("Stop", null, at(0))) }]);
     await sweepIdleSeats(w.ports, CONFIG, NOW);
-    w.byName.get(mintSessionName("build-impl4@openrig"))!.history = history(claude("Stop", null, at(0)), claude("UserPromptSubmit", null, at(61)), claude("Stop", null, at(70)));
+    must(w.byName.get(mintSessionName("build-impl4@openrig"))).history = history(claude("Stop", null, at(0)), claude("UserPromptSubmit", null, at(61)), claude("Stop", null, at(70)));
     const later = await sweepIdleSeats(w.ports, CONFIG, new Date(at(100)));
     expect(later.raised).toHaveLength(1);
     expect(w.raised).toHaveLength(2);
-    expect(w.raised[1]!.idleSince).toBe(at(70));
+    expect(must(w.raised[1]).idleSince).toBe(at(70));
   });
 
   it("does nothing, and reads no port, until it is configured", async () => {

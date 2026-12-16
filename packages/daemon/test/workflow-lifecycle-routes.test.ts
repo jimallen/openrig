@@ -29,6 +29,7 @@ import { workflowStores } from "./helpers/workflow-stores.js";
 import { SqliteWorkflowInstances } from "../src/adapters/sqlite-workflow-instances.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { testHostRegistryPath } from "./helpers/host-environment.js";
+import { must } from "./helpers/must.js";
 
 const PARALLEL_SPEC = `workflow:
   id: route-parallel
@@ -97,7 +98,7 @@ describe("S06 lifecycle HTTP surface", () => {
     const branches = runtime.inspect(created.instance.instanceId).frontier;
     for (const branch of branches.slice(0, count)) await runtime.project({
       instanceId: created.instance.instanceId, currentPacketId: branch.packetId,
-      exit: "failed", actorSession: branch.ownerSession! });
+      exit: "failed", actorSession: must(branch.ownerSession) });
     return { instanceId: created.instance.instanceId, occurrences: branches.slice(0, count).map(branch => branch.packetId) };
   }
 
@@ -171,8 +172,8 @@ describe("S06 lifecycle HTTP surface", () => {
     const view = await buildExecutionView({ repository: createNodeWorkspaceRepository(), sessions: new SqliteExecutionViewSessions(db), files: nodeExecutionViewFiles, watchdogJobs: sqliteQueuePorts(db).watchdogJobs, queueItems: items,
       queueWakes: sqliteQueuePorts(db).wakes, queueTransitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db),
       specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles), slicesRoot: () => join(root, "missions"), rigsRoot: () => join(root, "rigs") }, { mission: "release-1.0.0" });
-    const instance = (view["lifecycle_instances"] as { frontier_packets: Record<string, unknown>[] }[])[0]!;
-    const packet = instance.frontier_packets[0]!;
+    const instance = must((view["lifecycle_instances"] as { frontier_packets: Record<string, unknown>[] }[])[0]);
+    const packet = must(instance.frontier_packets[0]);
     if (which === "packet") expect(packet["owner"]).toBe("injected@rig");
     else expect(packet["blocker"]).toEqual({ qitem_id: "injected-blocker", destination_session: "blocker@rig", state: "pending", summary: "injected", evidence_ref: "proof" });
   });
@@ -300,8 +301,8 @@ describe("S06 lifecycle HTTP surface", () => {
     expect(await ambiguousRoute.json()).toMatchObject({ error: "frontier_packet_required", candidates: expect.any(Array) as unknown[] });
     expect(counts()).toEqual(beforeAmbiguousRoute);
 
-    const left = shown.frontierPackets.find((packet) => packet.stepId === "left")!;
-    const right = shown.frontierPackets.find((packet) => packet.stepId === "right")!;
+    const left = must(shown.frontierPackets.find((packet) => packet.stepId === "left"));
+    const right = must(shown.frontierPackets.find((packet) => packet.stepId === "right"));
     const routed = await app.request(`/api/workflow/${created.instance.instanceId}/route`, {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -312,7 +313,7 @@ describe("S06 lifecycle HTTP surface", () => {
     for (const packetId of [routedBody.newPacketId, right.packetId]) {
       const current = await app.request(`/api/workflow/${created.instance.instanceId}`);
       expect(current.status).toBe(200);
-      const packet = (await current.json() as { frontierPackets: { packetId: string; ownerSession: string }[] }).frontierPackets.find((item) => item.packetId === packetId)!;
+      const packet = must((await current.json() as { frontierPackets: { packetId: string; ownerSession: string }[] }).frontierPackets.find((item) => item.packetId === packetId));
       const projected = await app.request("/api/workflow/project", {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -336,13 +337,13 @@ describe("S06 lifecycle HTTP surface", () => {
     const resumed = await app.request(`/api/workflow/${created.instance.instanceId}/resume`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ actorSession: "orch@rig", occurrenceId: failed.failureOccurrences[0]!.occurrenceId, decision: "retry left" }),
+      body: JSON.stringify({ actorSession: "orch@rig", occurrenceId: must(failed.failureOccurrences[0]).occurrenceId, decision: "retry left" }),
     });
     expect(resumed.status).toBe(200);
     const replayConflict = await app.request(`/api/workflow/${created.instance.instanceId}/resume`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ actorSession: "orch@rig", occurrenceId: failed.failureOccurrences[0]!.occurrenceId, decision: "different retry" }),
+      body: JSON.stringify({ actorSession: "orch@rig", occurrenceId: must(failed.failureOccurrences[0]).occurrenceId, decision: "different retry" }),
     });
     expect(replayConflict.status).toBe(409);
     expect(await replayConflict.json()).toMatchObject({ error: "failure_occurrence_replay_conflict" });

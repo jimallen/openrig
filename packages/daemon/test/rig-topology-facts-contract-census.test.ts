@@ -28,6 +28,7 @@ import { nodeId as mintNodeId, type NodeId } from "../src/domain/node-id.js";
 import { rigId as mintRigId, type RigId } from "../src/domain/rig-id.js";
 import { sessionName as mintSessionName, type SessionName } from "../src/domain/session-name.js";
 import type { QueueCreateInput } from "../src/domain/queue-repository.js";
+import { must } from "./helpers/must.js";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const DOMAIN_DIR = path.resolve(HERE, "../src/domain");
@@ -61,7 +62,7 @@ function scanSourceForTopologyDbAndSqlPrepare(
       && node.expression.name.text === "prepare"
       && node.arguments.length >= 1
     ) {
-      const arg = node.arguments[0]!;
+      const arg = must(node.arguments[0]);
       const text = ts.isStringLiteral(arg) || ts.isNoSubstitutionTemplateLiteral(arg) ? arg.text : "";
       if (sqlStart.test(text)) {
         const line = sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
@@ -155,7 +156,7 @@ class InMemoryRigTopologyFacts implements RigTopologyFacts {
       if (a.createdAt !== b.createdAt) return a.createdAt < b.createdAt ? 1 : -1;
       return a.id < b.id ? 1 : a.id > b.id ? -1 : 0;
     });
-    return sorted[0]!.sessionName;
+    return must(sorted[0]).sessionName;
   }
 }
 
@@ -363,12 +364,12 @@ describe("pure domain tests over in-memory RigTopologyFacts (zero SQLite)", () =
       tags: ["simulator-erased", "rig:eztrack", "reason:over_size_cap"],
       nudge: false,
     });
-    expect(filed[0]!.body).toContain("of rig eztrack");
+    expect(must(filed[0]).body).toContain("of rig eztrack");
 
     // Second call triggers fallback to notice.rigId when rig name disappears between calls.
     await notify({ ...notice, at: "2026-12-07T01:16:00.000Z" });
     expect(filed).toHaveLength(2);
-    expect(filed[1]!.tags).toEqual(["simulator-erased", `rig:${rigId}`, "reason:over_size_cap"]);
+    expect(must(filed[1]).tags).toEqual(["simulator-erased", `rig:${rigId}`, "reason:over_size_cap"]);
   });
 });
 
@@ -427,19 +428,19 @@ describe.each<[string, () => ContractHarness]>([
 
     const topoA = h.port.readRigTopology(rigA);
     expect(topoA).not.toBeNull();
-    expect(topoA!.nodes.map((n) => n.logicalId)).toEqual(["build.impl", "exec.cos", "verify.qa"]);
-    expect(topoA!.nodes[1]).toEqual({
+    expect(must(topoA).nodes.map((n) => n.logicalId)).toEqual(["build.impl", "exec.cos", "verify.qa"]);
+    expect(must(topoA).nodes[1]).toEqual({
       id: cosA,
       logicalId: mintLogicalId("exec.cos"),
       role: null,
       agentRef: "local:../../agents/chief-of-staff",
     });
     // Non-delegates_to edge in rigA and delegates_to edge in rigB are both excluded.
-    expect(topoA!.delegatesToEdges).toEqual([{ sourceId: cosA, targetId: implA }]);
+    expect(must(topoA).delegatesToEdges).toEqual([{ sourceId: cosA, targetId: implA }]);
 
     const topoB = h.port.readRigTopology(rigB);
     expect(topoB).not.toBeNull();
-    expect(topoB!.delegatesToEdges).toEqual([{ sourceId: extB1, targetId: extB2 }]);
+    expect(must(topoB).delegatesToEdges).toEqual([{ sourceId: extB1, targetId: extB2 }]);
   });
 
   it("latestSessionNameOfNode orders by created_at DESC, breaking identical-timestamp ties by id DESC, and returns null when absent", () => {

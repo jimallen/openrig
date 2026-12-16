@@ -16,6 +16,7 @@ import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { targetNode } from "../src/domain/seat-messaging/target-node.js";
+import { must } from "./helpers/must.js";
 
 const dbs: Database.Database[] = [];
 afterEach(() => { for (const db of dbs.splice(0)) db.close(); });
@@ -104,12 +105,12 @@ describe("the prompt", () => {
     const f = make({ over: { rigNameOf: () => "ez\u001b[201~\u0007\u009b2Jtrack\u0000" } });
     await f.notifier.onRestoreCompleted({ seq: 7, rigId: mintRigId("rig-1"), result: result([node("node-a", "resumed")]) });
     expect(f.sent).toHaveLength(1);
-    const hasControl = Array.from(f.sent[0]!.text).some((ch) => {
+    const hasControl = Array.from(must(f.sent[0]).text).some((ch) => {
       const code = ch.charCodeAt(0);
       return code <= 0x08 || code === 0x0b || code === 0x0c || (code >= 0x0e && code <= 0x1f) || (code >= 0x7f && code <= 0x9f);
     });
     expect(hasControl).toBe(false);
-    expect(f.sent[0]!.text).toContain("rig ez[201~2Jtrack was restored");
+    expect(must(f.sent[0]).text).toContain("rig ez[201~2Jtrack was restored");
   });
 
   it("goes out after the first delay, with an idle wait, as restore@system", async () => {
@@ -117,14 +118,14 @@ describe("the prompt", () => {
     await f.notifier.onRestoreCompleted({ seq: 7, rigId: mintRigId("rig-1"), result: result([node("node-a", "resumed")]) });
     expect(f.sleeps[0]).toBe(20_000);
     expect(f.sent[0]).toMatchObject({ waitForIdleMs: 60_000, actorSession: "restore@system" });
-    expect(f.sent[0]!.text).toBe(postRestartText({ rigName: "rig1", restartedAt: SEAT_START }));
+    expect(must(f.sent[0]).text).toBe(postRestartText({ rigName: "rig1", restartedAt: SEAT_START }));
   });
 
   it("OF-184: 'restarted at' is the seat's session start, not the handling time (the clock is 20 s past T0 when it is sent)", async () => {
     const f = make({ startedAt: { "node-a": "2026-10-30T17:58:12.000Z" } });
     await f.notifier.onRestoreCompleted({ seq: 7, rigId: mintRigId("rig-1"), result: result([node("node-a", "resumed")]) });
-    expect(f.sent[0]!.text).toContain("restarted at 2026-10-30T17:58:12.000Z");
-    expect(f.sent[0]!.text).not.toContain(new Date(T0 + 20_000).toISOString());
+    expect(must(f.sent[0]).text).toContain("restarted at 2026-10-30T17:58:12.000Z");
+    expect(must(f.sent[0]).text).not.toContain(new Date(T0 + 20_000).toISOString());
   });
 });
 
@@ -306,7 +307,7 @@ describe("idempotent per restore; an off switch", () => {
     const ev = { seq: 12, rigId: mintRigId("rig-1"), result: result([node("node-a", "resumed")]) };
     const [a, b] = await Promise.all([f.notifier.onRestoreCompleted(ev), f.notifier.onRestoreCompleted(ev)]);
     expect(f.sent).toHaveLength(1);
-    expect([a[0]!.outcome, b[0]!.outcome].sort()).toEqual(["already_sent", "delivered"]);
+    expect([must(a[0]).outcome, must(b[0]).outcome].sort()).toEqual(["already_sent", "delivered"]);
   });
 
   it("a later restore of the same seat is a new prompt", async () => {
@@ -349,7 +350,7 @@ describe("OF-192: a crash between the tmux send and the outbox record resends th
     expect(boot).toEqual([{ nodeId: "node-a", sessionName: mintSessionName("dev-a@rig1"), outcome: "delivered", attempts: 1 }]);
     expect(f.sent.map((s) => s.deliveryId)).toEqual(["post-restart-77-node-a", "post-restart-77-node-a"]); // the duplicate
     const third = await f.notifier.onRestoreCompleted(ev);
-    expect(third[0]!.outcome).toBe("already_sent");
+    expect(must(third[0]).outcome).toBe("already_sent");
     expect(f.sent).toHaveLength(2);
   });
 });

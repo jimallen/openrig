@@ -42,6 +42,7 @@ import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repositor
 
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 describe("agent pane activity classifier", () => {
   it("classifies active Working pane as agent_active", () => {
     const result = classifyPaneActivity("Working on task...\n⠋ Processing files\nesc to interrupt");
@@ -1347,7 +1348,7 @@ describe("SessionTransport", () => {
   function scriptedPanes(script: (string | typeof UNREADABLE)[]) {
     let i = 0;
     return () => {
-      const step = script[Math.min(i++, script.length - 1)]!;
+      const step = must(script[Math.min(i++, script.length - 1)]);
       if (step === UNREADABLE) return Promise.reject(new Error("capture failed"));
       return Promise.resolve(step);
     };
@@ -1488,8 +1489,8 @@ describe("SessionTransport", () => {
     const wall = performance.now() - t0;
     const controlWall = await control;
     expect(result).toMatchObject({ ok: false, reason: "target_activity_unknown", sent: false });
-    expect(result.waitedMs!).toBeGreaterThanOrEqual(waitMs);
-    expect(result.attempts!).toBeGreaterThanOrEqual(2);
+    expect(must(result.waitedMs)).toBeGreaterThanOrEqual(waitMs);
+    expect(must(result.attempts)).toBeGreaterThanOrEqual(2);
     expect(wall - controlWall).toBeLessThan(250);
     expect(sendTextSpy).not.toHaveBeenCalled();
   });
@@ -1528,7 +1529,7 @@ describe("SessionTransport", () => {
         capturePaneContent: () => {
           const n = captures++;
           if (n > 0) t += cost;
-          const step = script[Math.min(n, script.length - 1)]!;
+          const step = must(script[Math.min(n, script.length - 1)]);
           if (step === UNREADABLE) return Promise.reject(new Error("controlled unreadable pane"));
           return Promise.resolve(step);
         },
@@ -2476,7 +2477,7 @@ describe("SessionTransport", () => {
     expect(result.ok).toBe(true);
     if (result.ok) {
       expect(result.sessions.length).toBe(1);
-      expect(result.sessions[0]!.sessionName).toBe("dev-impl@my-rig");
+      expect(must(result.sessions[0]).sessionName).toBe("dev-impl@my-rig");
     }
   });
 
@@ -2517,7 +2518,7 @@ describe("SessionTransport", () => {
     expect(result.ok).toBe(true);
     if (result.ok) {
       expect(result.sessions.length).toBe(1);
-      expect(result.sessions[0]!.sessionName).toBe("dev-impl@multi-rig");
+      expect(must(result.sessions[0]).sessionName).toBe("dev-impl@multi-rig");
     }
   });
 
@@ -2684,7 +2685,7 @@ describe("SessionTransport", () => {
     const transport = createTransport(tmux, { now: () => new Date("2026-08-06T17:42:39Z") });
     await transport.send("dev-impl@my-rig", H_ENVELOPE, { stampISO: "2026-08-06T17:42:09Z" });
     expect(sendTextSpy).toHaveBeenCalledTimes(1);
-    expect(sendTextSpy.mock.calls[0]![1]).toContain("Sent: 08-06 17:42Z · delivered +30s");
+    expect(must(sendTextSpy.mock.calls[0])[1]).toContain("Sent: 08-06 17:42Z · delivered +30s");
   });
 
   it("(h) send() adds no delivered segment for a sub-threshold (3s) gap", async () => {
@@ -2693,7 +2694,7 @@ describe("SessionTransport", () => {
     const tmux = mockTmux({ sendText: sendTextSpy });
     const transport = createTransport(tmux, { now: () => new Date("2026-08-06T17:42:12Z") });
     await transport.send("dev-impl@my-rig", H_ENVELOPE, { stampISO: "2026-08-06T17:42:09Z" });
-    expect(sendTextSpy.mock.calls[0]![1]).not.toContain(" · delivered ");
+    expect(must(sendTextSpy.mock.calls[0])[1]).not.toContain(" · delivered ");
   });
 
   // ── #1084: --wait-for-idle must not hold the seat's serial lease ──

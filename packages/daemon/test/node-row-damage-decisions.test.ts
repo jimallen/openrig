@@ -19,6 +19,7 @@ import { existingRigRoot } from "./helpers/existing-rig-root.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
+import { must } from "./helpers/must.js";
 
 const closers: (() => void)[] = [];
 afterEach(() => { for (const close of closers.splice(0)) close(); });
@@ -56,14 +57,14 @@ async function failedAdd() {
   const tmux = mockTmuxAdapter();
   const setup = createTestApp(db, {
     tmux, adapters: { pi: adapter, "claude-code": adapter },
-    podInstantiatorFsOps: { exists: path => path in files, readFile: path => { if (!(path in files)) throw new Error(`Missing ${path}`); return files[path]!; } },
+    podInstantiatorFsOps: { exists: path => path in files, readFile: path => { if (!(path in files)) throw new Error(`Missing ${path}`); return must(files[path]); } },
   });
   const rig = setup.rigRepo.createRig("first-start");
   const seeded = await setup.rigExpansionService.expand({ task: TEST_SEAT_TASK_ID, rigId: rig.id, pod: { id: "dev", label: "Dev", members: [{ id: "sibling", agentRef: "builtin:terminal", profile: "none", runtime: "terminal", cwd: root }], edges: [] } });
   expect(seeded.ok).toBe(true);
   const added = await setup.podInstantiator.addMemberToPod(rig.id, "dev", member, root, { admit: admitAnyTask });
   expect(added).toMatchObject({ ok: true, result: { node: { status: "failed", logicalId: "dev.pi" } } });
-  const node = setup.rigRepo.getRig(rig.id)!.nodes.find(n => n.logicalId === "dev.pi")!;
+  const node = must(must(setup.rigRepo.getRig(rig.id)).nodes.find(n => n.logicalId === "dev.pi"));
   const lifecycle = new SeatLifecycleService(testLifecycleDeps({ ...seatPersistence(db), ...testSeatStartupPorts(db), host: fixedHostEnvironment(), ...setup, sessionRecords: new SqliteSessionRecords(db), inventory: inventoryOver(db), tmuxAdapter: tmux }));
   tmux.probeSession = vi.fn(() => Promise.resolve({ state: "absent" as const }));
   const clean = await lifecycle.cleanSeat({ seatRef: "dev-pi@first-start", reason: "Projection failed before native launch; shell has exited" });
@@ -119,8 +120,8 @@ function seedRig() {
   const rig = setup.rigRepo.createRig("r");
   const node = setup.rigRepo.addNode(rig.id, mintLogicalId("infra.server"), { runtime: "terminal" });
   const setColumn = (column: "package_refs" | "session_source_json", text: string | null) =>
-    db!.prepare(`UPDATE nodes SET ${column} = ? WHERE id = ?`).run(text, node.id);
-  const readNode = () => setup.rigRepo.getRig(rig.id)!.nodes[0]!;
+    must(db).prepare(`UPDATE nodes SET ${column} = ? WHERE id = ?`).run(text, node.id);
+  const readNode = () => must(must(setup.rigRepo.getRig(rig.id)).nodes[0]);
   return { ...setup, rig, node, setColumn, readNode };
 }
 
@@ -198,7 +199,7 @@ describe("OF-45 snapshot capture: a damaged saved column is never persisted as a
       packageRefs: [], packageRefsUnreadable: "package_refs is not a list of strings",
     });
     // The persisted copy carries the marker too, not only the returned object.
-    const stored = f.snapshotRepo.getSnapshot(snapshot.id)!;
+    const stored = must(f.snapshotRepo.getSnapshot(snapshot.id));
     expect(stored.data.nodes[0]).toMatchObject({ sessionSourceUnreadable: "session_source_json is not JSON" });
   });
 
@@ -208,7 +209,7 @@ describe("OF-45 snapshot capture: a damaged saved column is never persisted as a
     f.setColumn("package_refs", "null");
     const { snapshot, warnings } = captureSkippingUnreadable(f.snapshotCapture, f.rig.id, "auto-pre-down");
     expect(warnings).toEqual([]);
-    expect("sessionSourceUnreadable" in snapshot.data.nodes[0]!).toBe(false);
+    expect("sessionSourceUnreadable" in must(snapshot.data.nodes[0])).toBe(false);
   });
 });
 

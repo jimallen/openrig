@@ -25,6 +25,7 @@ import { parseSessionName, isHumanSeatSessionRef } from "../src/domain/session-n
 import { setSelfHostId } from "../src/domain/hosts/fanout-contract.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { must } from "./helpers/must.js";
 
 function setup(): { repo: QueueRepository; db: Database.Database } {
   const db = createDb();
@@ -62,10 +63,10 @@ describe("51-09 incr 4b — destination-host teaching refusal (injected topology
     const err = await refusalFrom(() => s.repo.create({ sourceSession: "orch@known-rig", destinationSession: "orch@unknown@vps-b", body: "hi", priority: "routine" }));
     expect(err.code).toBe("unknown_destination_rig"); // C1: same code
     expect(err.meta).toBeTruthy();
-    expect(err.meta!["destinationSplit"]).toEqual({ member: "orch", rig: "unknown", host: "vps-b" });
-    expect(String(err.meta!["hint"])).toContain("--host vps-b");
-    expect(String(err.meta!["hint"])).toContain("orch@unknown"); // resend bare
-    expect(err.meta!["selfHost"]).toBe(false);
+    expect(must(err.meta)["destinationSplit"]).toEqual({ member: "orch", rig: "unknown", host: "vps-b" });
+    expect(String(must(err.meta)["hint"])).toContain("--host vps-b");
+    expect(String(must(err.meta)["hint"])).toContain("orch@unknown"); // resend bare
+    expect(must(err.meta)["selfHost"]).toBe(false);
   });
 
   it("RED2 (C4): a SELF-suffixed destination gets the SAME refusal with the SELF case named — NO auto-strip / route-home", async () => {
@@ -73,10 +74,10 @@ describe("51-09 incr 4b — destination-host teaching refusal (injected topology
     setSelfHostId("host-self");
     const err = await refusalFrom(() => s.repo.create({ sourceSession: "orch@known-rig", destinationSession: "orch@known-rig@host-self", body: "hi", priority: "routine" }));
     expect(err.code).toBe("unknown_destination_rig"); // refused, NOT routed home
-    expect(err.meta!["selfHost"]).toBe(true);
-    expect(String(err.meta!["hint"])).toMatch(/THIS host/i);
-    expect(String(err.meta!["hint"])).toContain("orch@known-rig"); // resend bare
-    expect(err.meta!["destinationSplit"]).toEqual({ member: "orch", rig: "known-rig", host: "host-self" });
+    expect(must(err.meta)["selfHost"]).toBe(true);
+    expect(String(must(err.meta)["hint"])).toMatch(/THIS host/i);
+    expect(String(must(err.meta)["hint"])).toContain("orch@known-rig"); // resend bare
+    expect(must(err.meta)["destinationSplit"]).toEqual({ member: "orch", rig: "known-rig", host: "host-self" });
   });
 
   it("RED3 (C1 additive): a plain 2-part unknown rig refuses UNCHANGED — no teaching fields", async () => {

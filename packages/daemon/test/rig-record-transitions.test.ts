@@ -18,6 +18,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 describe("rig record transitions (workspaces-pocg.8 F3 characterization)", () => {
   let db: ReturnType<typeof createFullTestDb>;
   let order: string[];
@@ -75,8 +76,8 @@ describe("rig record transitions (workspaces-pocg.8 F3 characterization)", () =>
       const rows = eventRows("rig.deleted");
       expect(rows).toHaveLength(1);
       expect(rows[0]).toMatchObject({ rig_id: rig.id, type: "rig.deleted" });
-      expect(JSON.parse(rows[0]!.payload)).toEqual({ type: "rig.deleted", rigId: rig.id });
-      expect(notified).toEqual([{ type: "rig.deleted", rigId: rig.id, seq: rows[0]!.seq, createdAt: rows[0]!.created_at }]);
+      expect(JSON.parse(must(rows[0]).payload)).toEqual({ type: "rig.deleted", rigId: rig.id });
+      expect(notified).toEqual([{ type: "rig.deleted", rigId: rig.id, seq: must(rows[0]).seq, createdAt: must(rows[0]).created_at }]);
     });
 
     it("is one transaction: when the event cannot be written the rig stays, nothing is notified and no simulator is erased", async () => {
@@ -94,7 +95,7 @@ describe("rig record transitions (workspaces-pocg.8 F3 characterization)", () =>
   describe("the delete route under the seat delivery guard", () => {
     it("runs the whole delete as the guard's lifecycle for the rig's seats, and answers 204", async () => {
       const rig = seededRig("guarded");
-      const nodeIds = setup.rigRepo.getRig(rig.id)!.nodes.map((node) => node.id).sort();
+      const nodeIds = must(setup.rigRepo.getRig(rig.id)).nodes.map((node) => node.id).sort();
       const guard = composeSeatDeliveryGuard(db, (name) => resolveGuardTarget(db, name));
       setup.tmuxAdapter.deliveryGuard = guard;
       const leased: string[][] = [];
@@ -172,7 +173,7 @@ describe("rig record transitions (workspaces-pocg.8 F3 characterization)", () =>
       expect(await show(await archive(rig.id))).toEqual({ status: 200, body: { ok: true, rigId: rig.id, archived: true } });
       expect(order).toEqual(["reconcile", "notify:rig.archived:rig-present"]);
       expect(eventRows("rig.archived")).toHaveLength(1);
-      expect(notified).toEqual([{ type: "rig.archived", rigId: rig.id, seq: eventRows("rig.archived")[0]!.seq, createdAt: eventRows("rig.archived")[0]!.created_at }]);
+      expect(notified).toEqual([{ type: "rig.archived", rigId: rig.id, seq: must(eventRows("rig.archived")[0]).seq, createdAt: must(eventRows("rig.archived")[0]).created_at }]);
       expect(setup.rigRepo.getRigSummaries({ archivedOnly: true }).map((r) => r.id)).toContain(rig.id);
       order.length = 0;
       expect(await show(await archive(rig.id))).toEqual({ status: 200, body: { ok: true, rigId: rig.id, archived: false } });
@@ -242,7 +243,7 @@ describe("rig record transitions (workspaces-pocg.8 F3 characterization)", () =>
       const notified = watch(rig.id);
       expect(await show(await post("unarchive", rig.id))).toEqual({ status: 200, body: { ok: true, rigId: rig.id, unarchived: true } });
       expect(eventRows("rig.unarchived")).toHaveLength(1);
-      expect(notified).toEqual([{ type: "rig.unarchived", rigId: rig.id, seq: eventRows("rig.unarchived")[0]!.seq, createdAt: eventRows("rig.unarchived")[0]!.created_at }]);
+      expect(notified).toEqual([{ type: "rig.unarchived", rigId: rig.id, seq: must(eventRows("rig.unarchived")[0]).seq, createdAt: must(eventRows("rig.unarchived")[0]).created_at }]);
       expect(setup.rigRepo.getRigSummaries({ archivedOnly: true })).toEqual([]);
       expect(await show(await post("unarchive", rig.id))).toEqual({ status: 200, body: { ok: true, rigId: rig.id, unarchived: false } });
       expect(eventRows("rig.unarchived")).toHaveLength(1);

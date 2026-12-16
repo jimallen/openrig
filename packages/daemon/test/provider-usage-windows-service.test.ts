@@ -21,6 +21,7 @@ import { createNodeCodexAppServer } from "../src/adapters/node-codex-app-server.
 import { nodeRunClaudeAuthStatus } from "../src/adapters/node-claude-auth-status.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { setContextValue } from "./helpers/context.js";
+import { must } from "./helpers/must.js";
 
 function requiredPath(): string {
   const value = process.env["PATH"];
@@ -107,7 +108,7 @@ describe("usage windows: switch on", () => {
     expect(res.status).toBe(200);
     const body = await res.json() as { refresh: unknown; usage: { windows: { level: string; durationMins: number }[] }[] };
     expect(body.refresh).toEqual({ at: ASOF, outcome: "ok", coalesced: false });
-    expect(body.usage[0]!.windows.find((w) => w.durationMins === 10080)!.level).toBe("exhausted");
+    expect(must(must(body.usage[0]).windows.find((w) => w.durationMins === 10080)).level).toBe("exhausted");
     expect(fake.spawns()).toBe(1);
     const status = await (await app(svc).request("/api/provider/status")).json() as { usage: unknown };
     expect(status.usage).toEqual(body.usage);
@@ -126,10 +127,10 @@ describe("usage windows: switch on", () => {
 
   it("saved rig auth profiles: the rows say they weren't read, only when profiles exist", async () => {
     const { svc, fake } = setup({ enabled: true });
-    expect((await svc.getReadModel()).usage![0]).not.toHaveProperty("savedProfiles");
+    expect(must((await svc.getReadModel()).usage)[0]).not.toHaveProperty("savedProfiles");
     fs.mkdirSync(path.join(fake.codexHome, "auth-profiles"));
     for (const name of ["work", "personal"]) fs.writeFileSync(path.join(fake.codexHome, "auth-profiles", `${name}.json`), "{}");
-    const usage = (await svc.getReadModel()).usage!;
+    const usage = must((await svc.getReadModel()).usage);
     expect(usage.every((row) => JSON.stringify(row.savedProfiles) === JSON.stringify({
       names: ["personal", "work"],
       note: "saved rig auth profiles: not read (usage unknown); this reading is only the login active in the daemon's CODEX_HOME",
@@ -187,12 +188,12 @@ describe("usage windows with the Claude reader alongside Codex", () => {
 
   it("reads start nothing; rows are Codex's then Claude's; Claude's windows show before any refresh, its identity not read yet", async () => {
     const { svc, fake, fakeClaude } = await both();
-    const usage = (await svc.getReadModel()).usage!;
+    const usage = must((await svc.getReadModel()).usage);
     expect(usage.map((r) => [r.provider, r.identity === null ? null : (r.identity as { source: string }).source, r.source.kind, r.windows.length]))
       .toEqual([["codex", null, "codex_app_server", 0], ["claude", "unresolved", "claude_statusline_samples", 2]]);
     expect([fake.spawns(), fakeClaude.authCalls(), fakeClaude.otherStarts().length]).toEqual([0, 0, 0]);
     const none = await both(true, false);
-    expect((await none.svc.getReadModel()).usage!.at(-1)).toMatchObject({ provider: "claude", identity: null, unavailableReason: "no Claude seat has reported status-line rate limits yet" });
+    expect(must((await none.svc.getReadModel()).usage).at(-1)).toMatchObject({ provider: "claude", identity: null, unavailableReason: "no Claude seat has reported status-line rate limits yet" });
   });
 
   it("a Claude refresh reads only Claude, answers with Claude's rows only, and the status carries them", async () => {
@@ -205,7 +206,7 @@ describe("usage windows with the Claude reader alongside Codex", () => {
       ["claude", "org-1", ["five_hour:ok", "weekly:nearing"]],
     ]);
     expect(fake.spawns()).toBe(0);
-    const status = (await svc.getReadModel()).usage!;
+    const status = must((await svc.getReadModel()).usage);
     expect(status.map((r) => r.provider)).toEqual(["codex", "claude"]);
   }, 30_000);
 
@@ -224,7 +225,7 @@ describe("usage windows with the Claude reader alongside Codex", () => {
     const on = await both();
     fs.mkdirSync(path.join(on.fake.codexHome, "auth-profiles"));
     fs.writeFileSync(path.join(on.fake.codexHome, "auth-profiles", "work.json"), "{}");
-    const usage = (await on.svc.getReadModel()).usage!;
+    const usage = must((await on.svc.getReadModel()).usage);
     expect(usage.map((r) => [r.provider, r.savedProfiles?.names ?? null])).toEqual([["codex", ["work"]], ["claude", null]]);
   });
 

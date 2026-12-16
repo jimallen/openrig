@@ -45,6 +45,7 @@ import { stubOf } from "./helpers/tmux-stub.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 const DAEMON_SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../src");
 
 class RecordingSeatWriter extends SqliteSeatWriter {
@@ -213,14 +214,14 @@ describe("NodeLauncher guards on SEAT-INV-1 and writes bindings through SeatWrit
       expect(refused.code).toBe("already_bound");
     }
     expect(tmux.created).toEqual([]);
-    expect(seatViolations(reader.seat(seatId(rig.id, logical))!)).toEqual([]);
+    expect(seatViolations(must(reader.seat(seatId(rig.id, logical))))).toEqual([]);
 
     // Once the occupant is closed (exited), launchNode succeeds and binds via SeatWriter.
     forceSessionStatus(sessionRegistry, live.id, "exited");
     const launched = await launcher.launchNode(rig.id, logical);
     expect(launched.ok).toBe(true);
     expect(seatWriter.boundSeats).toEqual([seatId(rig.id, logical)]);
-    expect(seatViolations(reader.seat(seatId(rig.id, logical))!)).toEqual([]);
+    expect(seatViolations(must(reader.seat(seatId(rig.id, logical))))).toEqual([]);
   });
 
   it("SEAT-INV-2: NodeLauncher writes tmux and hc bindings through SeatWriter and rolls back atomically when bindTo refuses", async () => {
@@ -299,7 +300,7 @@ describe("NodeLauncher guards on SEAT-INV-1 and writes bindings through SeatWrit
     forceSessionStatus(sessionRegistry, runningRow.id, "running");
     seedSeatBinding(sessionRegistry, node.id, { tmuxSession: mintSessionName("seat-a@inv3-rig"), tmuxPane: "%4" });
 
-    const beforeSeat = reader.seat(seatId(rig.id, logical))!;
+    const beforeSeat = must(reader.seat(seatId(rig.id, logical)));
     const plannedSupersede = planFreshLaunch(beforeSeat).supersede;
     expect(plannedSupersede).toEqual([detachedRow.id, runningRow.id]);
 
@@ -347,7 +348,7 @@ describe("NodeLauncher guards on SEAT-INV-1 and writes bindings through SeatWrit
     expect(seatWriter.detachedSeats).toContainEqual(seatId(rig.id, logical));
     expect(seatWriter.supersededSeats).toContainEqual({ id: seatId(rig.id, logical), clearBinding: true });
 
-    const after = reader.seat(seatId(rig.id, logical))!;
+    const after = must(reader.seat(seatId(rig.id, logical)));
     const statusOf = (id: string) => after.sessions.find((s) => s.sessionId === id)?.status;
     expect(statusOf(exitedRow.id)).toBe("exited");
     expect(statusOf(detachedRow.id)).toBe("superseded");
@@ -428,7 +429,7 @@ describe("NodeLauncher guards on SEAT-INV-1 and writes bindings through SeatWrit
       },
     });
 
-    const after = reader.seat(seatId(rig.id, logical))!;
+    const after = must(reader.seat(seatId(rig.id, logical)));
     expect(after.sessions.find((s) => s.sessionId === priorSession.id)?.status).toBe("idle");
     expect(after.binding?.externalSessionName).toBe("surface-prior-a");
     expect(after.binding?.tmuxPane).toBe("%7");
@@ -499,10 +500,10 @@ describe("NodeLauncher guards on SEAT-INV-1 and writes bindings through SeatWrit
     if (!res.ok) return;
     expect(res.result.nodes[0]?.status).toBe("awaiting-decision");
 
-    const seat = reader.seat(seatId(rig.id, logical))!;
+    const seat = must(reader.seat(seatId(rig.id, logical)));
     expect(seat.sessions).toHaveLength(1);
-    const launchedId = seat.sessions[0]!.sessionId;
-    expect(seat.sessions[0]!.status).toBe("superseded");
+    const launchedId = must(seat.sessions[0]).sessionId;
+    expect(must(seat.sessions[0]).status).toBe("superseded");
     expect(seatWriter.supersededCurrentSeats).toContainEqual(seatId(rig.id, logical));
     expect(seatWriter.replacedBindings).toContainEqual({
       id: seatId(rig.id, logical),

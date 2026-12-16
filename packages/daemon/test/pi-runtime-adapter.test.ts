@@ -19,6 +19,7 @@ import {
 } from "../src/adapters/pi-runner-protocol.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { stubOf } from "./helpers/tmux-stub.js";
+import { must } from "./helpers/must.js";
 
 const STATE_ROOT = "/openrig-home/state/pi";
 const RUNNER = "/daemon-dist/adapters/pi-runner.js";
@@ -57,7 +58,7 @@ function mockTmux(overrides?: {
 function launchIdFrom(cmd: string): string {
   const m = /--launch-id '([^']+)'/.exec(cmd);
   if (!m) throw new Error("typed command carries no --launch-id");
-  return m[1]!;
+  return must(m[1]);
 }
 
 /** In-memory fs. `files` maps absolute path -> content. */
@@ -68,10 +69,10 @@ function memFs(files: Record<string, string> = {}): PiAdapterFsOps & { files: Re
     dirs,
     readFile: (p) => {
       if (!(p in files)) throw new Error(`ENOENT: ${p}`);
-      return files[p]!;
+      return must(files[p]);
     },
-    readFileBytes: (p) => { if (!(p in files)) throw new Error(`ENOENT: ${p}`); return Buffer.from(files[p]!); },
-    readPersonaRole: (p) => { if (!(p in files)) throw new Error(`ENOENT: ${p}`); const raw = Buffer.from(files[p]!); return { content: raw.toString("utf8"), raw, realPath: p }; },
+    readFileBytes: (p) => { if (!(p in files)) throw new Error(`ENOENT: ${p}`); return Buffer.from(must(files[p])); },
+    readPersonaRole: (p) => { if (!(p in files)) throw new Error(`ENOENT: ${p}`); const raw = Buffer.from(must(files[p])); return { content: raw.toString("utf8"), raw, realPath: p }; },
     writeFile: (p, c) => { files[p] = c; },
     exists: (p) => p in files || dirs.has(p),
     mkdirp: (p) => { dirs.add(p); },
@@ -688,7 +689,7 @@ describe("launch-attempt scoping — stale artifacts never count", () => {
     const sendShellCommand = vi.fn((_t: string, text: string) => {
       // Pre-launch reset must already have replaced the stale record with a
       // pending one stamped for THIS attempt.
-      const pending: unknown = JSON.parse(fs.files[statePath]!);
+      const pending: unknown = JSON.parse(must(fs.files[statePath]));
       expect(pending).toMatchObject({ ready: false, launchId: launchIdFrom(text) });
       // Then the "runner" reports ready for THIS attempt with the NEW file.
       fs.files[statePath] = readyState(NEW_FILE, launchIdFrom(text));
@@ -809,7 +810,7 @@ describe("durable catch-up cursor survives launch-attempt resets", () => {
   });
 
   it("buildPendingRunnerState carries ONLY the cursor forward (everything else reset)", () => {
-    const prior = parsePiRunnerState(priorWithCursor)!;
+    const prior = must(parsePiRunnerState(priorWithCursor));
     const pending = buildPendingRunnerState("launch-2", "t2", prior);
     // workspaces-d7l: the gate is the launch's own declaration (this package's runner always carries it), not carried from the prior record.
     expect(pending).toEqual({ ready: false, launchId: "launch-2", lastEntryId: "entry-42", updatedAt: "t2", seatGate: 1 });
@@ -819,7 +820,7 @@ describe("durable catch-up cursor survives launch-attempt resets", () => {
   it("adapter resume pre-write preserves lastEntryId through the pending reset", async () => {
     const fs = memFs({ [SESSION_FILE]: "jsonl", [statePath]: priorWithCursor });
     const sendShellCommand = vi.fn((_t: string, text: string) => {
-      const pending: unknown = JSON.parse(fs.files[statePath]!);
+      const pending: unknown = JSON.parse(must(fs.files[statePath]));
       expect(pending).toMatchObject({ ready: false, launchId: launchIdFrom(text), lastEntryId: "entry-42" });
       fs.files[statePath] = readyState(SESSION_FILE, launchIdFrom(text));
       return Promise.resolve({ ok: true as const });
@@ -836,7 +837,7 @@ describe("durable catch-up cursor survives launch-attempt resets", () => {
   it("PiResumeAdapter pre-write preserves lastEntryId through the pending reset", async () => {
     const fs = memFs({ [SESSION_FILE]: "jsonl", [statePath]: priorWithCursor });
     const sendShellCommand = vi.fn((_t: string, text: string) => {
-      const pending: unknown = JSON.parse(fs.files[statePath]!);
+      const pending: unknown = JSON.parse(must(fs.files[statePath]));
       expect(pending).toMatchObject({ ready: false, launchId: launchIdFrom(text), lastEntryId: "entry-42" });
       fs.files[statePath] = readyState(SESSION_FILE, launchIdFrom(text));
       return Promise.resolve({ ok: true as const });

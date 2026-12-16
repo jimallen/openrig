@@ -38,6 +38,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 import { stubOf } from "./helpers/tmux-stub.js";
+import { must } from "./helpers/must.js";
 
 const fakeTmux = () => stubOf<TmuxAdapter>({ probeSession: () => Promise.resolve({ state: "absent" as const }) });
 
@@ -75,7 +76,7 @@ describe("rig seat set-mcp: one seat instance, from the rig's recorded spec", ()
       argFiles?: { arg: string; realPath: string; sha256: string }[];
     };
   }
-  const readMcpColumn = (nodeId: string): StoredMcpMap => JSON.parse(column(nodeId)!) as StoredMcpMap;
+  const readMcpColumn = (nodeId: string): StoredMcpMap => JSON.parse(must(column(nodeId))) as StoredMcpMap;
   const events = () => (db.prepare("SELECT payload FROM events WHERE type = 'node.mcp_server_changed' ORDER BY seq").all() as { payload: string }[]).map((r) => JSON.parse(r.payload) as Record<string, unknown>);
 
   beforeEach(() => {
@@ -106,7 +107,7 @@ describe("rig seat set-mcp: one seat instance, from the rig's recorded spec", ()
 
     if (!result.ok) throw new Error(result.message);
     expect(result).toMatchObject({ server: "lsp", from: "off", to: "on", changed: true, declaredIn: specPath, switchedOn: ["lsp"] });
-    const stored = JSON.parse(column(eztrack.node.id)!) as Record<string, { declaration: unknown; specDir: string; declaredIn: string }>;
+    const stored = JSON.parse(must(column(eztrack.node.id))) as Record<string, { declaration: unknown; specDir: string; declaredIn: string }>;
     expect(Object.keys(stored)).toEqual(["lsp"]);
     expect(stored["lsp"]).toMatchObject({
       declaration: { command: mcpls, args: ["--workspace-trust", "untrusted"], enabled_tools: ["get_definition", "get_hover"], startup_timeout_sec: 30 },
@@ -255,7 +256,7 @@ describe("rig seat set-mcp: one seat instance, from the rig's recorded spec", ()
     const adapter = new CodexRuntimeAdapter({ tmux, fsOps, listProcesses: () => [], sleep: () => Promise.resolve(), resolveGitAddDirs: () => Promise.resolve([]),
       verifyProfilePreflight: (n) => Promise.resolve({ ok: true, profile: n }), readSeatMcpServers: (id: string) => readSeatMcpServers(db, mintNodeId(id)), mcpTrustIo: TRUST });
     const binding: NodeBinding = { id: `b-${s.node.id}`, nodeId: s.node.id, tmuxSession: mintSessionName(s.ref), tmuxWindow: null, tmuxPane: null,
-      updatedAt: timeTextOf(""), cwd: s.node.cwd!, launchPosture: posture };
+      updatedAt: timeTextOf(""), cwd: must(s.node.cwd), launchPosture: posture };
     const result = await adapter.launchHarness(binding, { name: mintSessionName(s.ref) }) as { ok: boolean; error?: string };
     return { ...result, commands };
   }
@@ -645,7 +646,7 @@ describe("rig seat set-mcp: one seat instance, from the rig's recorded spec", ()
       const s = seat("eztrack");
       await on(s);
       const stored = readMcpColumn(s.node.id);
-      delete stored.lsp!.argFiles;
+      delete must(stored.lsp).argFiles;
       db.prepare("UPDATE nodes SET seat_mcp_servers = ? WHERE id = ?").run(JSON.stringify(stored), s.node.id);
       const r = await launchFresh(s);
       expect(r.ok).toBe(false);
@@ -755,7 +756,7 @@ describe("rig seat set-mcp: one seat instance, from the rig's recorded spec", ()
         withArgs([...args]);
         const s = seat(name);
         await on(s);
-        const pins = readMcpColumn(s.node.id).lsp!.argFiles!;
+        const pins = must(must(readMcpColumn(s.node.id).lsp).argFiles);
         expect(pins.map((p) => p.realPath)).toEqual([cfg]);
       }
     });
@@ -816,7 +817,7 @@ describe("rig seat set-mcp: one seat instance, from the rig's recorded spec", ()
       verifyProfilePreflight: (n) => Promise.resolve({ ok: true, profile: n }), readSeatMcpServers: (id: string) => readSeatMcpServers(db, mintNodeId(id)), mcpTrustIo: TRUST });
     for (const s of [eztrack, openrig]) {
       const binding: NodeBinding = { id: `b-${s.node.id}`, nodeId: s.node.id, tmuxSession: mintSessionName(s.ref), tmuxWindow: null, tmuxPane: null,
-        updatedAt: timeTextOf(""), cwd: s.node.cwd!, launchPosture: "full_bypass", codexConfigProfile: "rig-yolo" };
+        updatedAt: timeTextOf(""), cwd: must(s.node.cwd), launchPosture: "full_bypass", codexConfigProfile: "rig-yolo" };
       await adapter.launchHarness(binding, { name: mintSessionName(s.ref), resumeToken: "thread-1" });
     }
     expect(commands).toHaveLength(2);
@@ -824,7 +825,7 @@ describe("rig seat set-mcp: one seat instance, from the rig's recorded spec", ()
     expect(commands[0]).not.toContain(" -p ");
     expect(commands[1]).not.toContain("mcp_servers");
     // Apart from the override, the two commands differ only by rig name (seat, queue dir).
-    expect(commands[1]).toBe(commands[0]!.replace(/ -c 'mcp_servers\.lsp=[^']*'/, "").replaceAll("eztrack", "openrig"));
+    expect(commands[1]).toBe(must(commands[0]).replace(/ -c 'mcp_servers\.lsp=[^']*'/, "").replaceAll("eztrack", "openrig"));
   });
 });
 

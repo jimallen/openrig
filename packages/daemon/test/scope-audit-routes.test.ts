@@ -16,6 +16,7 @@ import { nodeSliceIndexerFiles } from "../src/adapters/node-slice-indexer-files.
 import { scopeAuditRoutes } from "../src/routes/scope-audit.js";
 import { isPathInsideRoot } from "../src/domain/cwd-resolution.js";
 import { setContextValue } from "./helpers/context.js";
+import { must } from "./helpers/must.js";
 
 function buildApp(indexer: SliceIndexer): Hono {
   const app = new Hono();
@@ -229,11 +230,11 @@ describe("GET /api/scope/audit", () => {
 
     const m = body.mission.findings.find((f) => f.kind === "shadowed_node_file");
     expect(m).toBeDefined();
-    expect(m!.severity).toBe("low");
-    expect(m!.message).toContain("SPEC.md");
-    const sl = body.slices.find((s) => s.name === "01-both")!.findings.find((f) => f.kind === "shadowed_node_file");
+    expect(must(m).severity).toBe("low");
+    expect(must(m).message).toContain("SPEC.md");
+    const sl = must(body.slices.find((s) => s.name === "01-both")).findings.find((f) => f.kind === "shadowed_node_file");
     expect(sl).toBeDefined();
-    expect(sl!.severity).toBe("low");
+    expect(must(sl).severity).toBe("low");
   });
 
   it("says nothing about a node that has only ONE authored file", async () => {
@@ -261,8 +262,8 @@ describe("GET /api/scope/audit", () => {
     expect(body.ok).toBe(false);
     const bare = body.slices.find((s) => s.name === "02-bare");
     expect(bare).toBeDefined();
-    expect(bare!.findings.some((f) => f.kind === "missing_id")).toBe(true);
-    expect(bare!.findings.some((f) => f.kind === "missing_progress")).toBe(true);
+    expect(must(bare).findings.some((f) => f.kind === "missing_id")).toBe(true);
+    expect(must(bare).findings.some((f) => f.kind === "missing_progress")).toBe(true);
   });
 
   it("orphan_progress: slice with PROGRESS.md but no README.md", async () => {
@@ -280,8 +281,8 @@ describe("GET /api/scope/audit", () => {
     expect(body.ok).toBe(false);
     const orphan = body.slices.find((s) => s.name === "03-orphan");
     expect(orphan).toBeDefined();
-    expect(orphan!.railStatus).toBe("malformed");
-    expect(orphan!.findings.some((f) => f.kind === "orphan_progress")).toBe(true);
+    expect(must(orphan).railStatus).toBe("malformed");
+    expect(must(orphan).findings.some((f) => f.kind === "orphan_progress")).toBe(true);
   });
 
   it("clean mission with valid slice returns ok:true", async () => {

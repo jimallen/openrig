@@ -62,6 +62,7 @@ import { inventoryOver } from "./helpers/seat-inventory.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
+import { must } from "./helpers/must.js";
 
 const RIG = (runtime: string) => `version: "0.2"
 name: team
@@ -271,7 +272,7 @@ describe.each([["claude-code", ".claude"], ["codex", ".agents"]] as const)("work
     const outcome = await inst.instantiate(fs.readFileSync(realSpec, "utf-8"), path.dirname(realSpec), { cwdOverride: workdir, specSourcePath: linkSpec });
     expect(outcome.ok, JSON.stringify(outcome)).toBe(true);
     if (!outcome.ok) throw new Error("launch failed");
-    const node = rigRepo.getRig(outcome.result.rigId)!.nodes[0]!;
+    const node = must(must(rigRepo.getRig(outcome.result.rigId)).nodes[0]);
     expect(onDisk()).toEqual(["alpha", "gamma"]);
     expect(appliedReconciles()).toBe(1);
     return { rigId: outcome.result.rigId, nodeId: node.id };
@@ -351,7 +352,7 @@ describe.each([["claude-code", ".claude"], ["codex", ".agents"]] as const)("work
     retarget("bbbbbbb");
     const before = tree(workdir);
 
-    const outcome = await restore.restore(down.snapshotId!, {
+    const outcome = await restore.restore(must(down.snapshotId), {
       adapters: { [runtime]: adapter }, fsOps: { exists: (p: string) => fs.existsSync(p) }, freshLogicalIds: [mintLogicalId("dev.impl")], startupFrom: "stored",
     });
 
@@ -422,7 +423,7 @@ describe.each([["claude-code", ".claude"], ["codex", ".agents"]] as const)("work
     expect(status().skills_drift).not.toBeNull();
     const down = await new RigTeardownOrchestrator({ platform: process.platform, sessionRecords: new SqliteSessionRecords(db), storage: new SqliteRigTeardownStorage(db), files: nodeRigTeardownFiles, rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo), tmuxAdapter: tmux, snapshotCapture, eventBus: new EventBus(new SqliteRigEventLog(db)) }).teardown(seat.rigId);
 
-    const outcome = await restore.restore(down.snapshotId!, {
+    const outcome = await restore.restore(must(down.snapshotId), {
       adapters: { [runtime]: adapter }, fsOps: { exists: (p: string) => fs.existsSync(p) }, freshLogicalIds: [mintLogicalId("dev.impl")],
     });
 
@@ -595,14 +596,14 @@ edges: []
     expect(launched.ok, JSON.stringify(launched)).toBe(true);
     if (!launched.ok) return;
     const rigId = launched.result.rigId;
-    const nodeOf = (logicalId: string) => rigRepo.getRig(rigId)!.nodes.find((n) => n.logicalId === logicalId)!.id;
+    const nodeOf = (logicalId: string) => must(must(rigRepo.getRig(rigId)).nodes.find((n) => n.logicalId === logicalId)).id;
     const nodes = { impl: nodeOf("dev.impl"), qa: nodeOf("dev.qa") };
     const down = await new RigTeardownOrchestrator({ platform: process.platform, sessionRecords: new SqliteSessionRecords(db), storage: new SqliteRigTeardownStorage(db), files: nodeRigTeardownFiles, rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo), tmuxAdapter: tmux, snapshotCapture, eventBus: new EventBus(new SqliteRigEventLog(db)) }).teardown(rigId);
     expect(down.snapshotId, JSON.stringify(down)).toBeTruthy();
     fs.unlinkSync(current);
     fs.symlinkSync(path.join(root, "releases", "bbbbbbb"), current);
 
-    const outcome = await restore.restore(down.snapshotId!, {
+    const outcome = await restore.restore(must(down.snapshotId), {
       adapters: { "claude-code": adapter }, fsOps: { exists: (p: string) => fs.existsSync(p) }, freshLogicalIds: [mintLogicalId("dev.impl"), mintLogicalId("dev.qa")], startupFrom: "stored",
     });
 
@@ -614,7 +615,7 @@ edges: []
       ["dev.qa", nodes.qa, [], ["epsilon"]],
     ]);
     // restore.completed lands after both drift events, and neither seat's drift is lost to it.
-    const completedSeq = rows.filter((r) => r.type === "restore.completed").at(-1)!.seq;
+    const completedSeq = must(rows.filter((r) => r.type === "restore.completed").at(-1)).seq;
     expect(rows.filter((r) => r.type === "seat.skills_drift_observed").every((r) => r.seq < completedSeq)).toBe(true);
     const statusOf = (seat: string) => {
       const result = new SeatStatusService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new SqliteAppliedLaunchObservations(db), eventLog: new SqliteRigEventLog(db), rigRepo, inventory: inventoryOver(db) }).getStatus(seat);

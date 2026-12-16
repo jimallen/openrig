@@ -25,6 +25,7 @@ import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 import { workflowStores } from "./helpers/workflow-stores.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { testHostRegistryPath } from "./helpers/host-environment.js";
+import { must } from "./helpers/must.js";
 
 const spec = (version: string) => `workflow:
   id: wf-keep
@@ -136,19 +137,19 @@ describe("workflow spec file removal keeps versions pinned by unfinished work (#
   // version and steps but kept its stored spec: that row is the only copy of the pinned version.
   it("delete keeps a pinned version the previous diagnostic writer blanked, with its spec ID and stored spec", async () => {
     const { inst, v1 } = await activeOnV1();
-    const storedSpec = () => (db.prepare("SELECT spec_json FROM workflow_specs WHERE spec_id = ?").get(v1!.specId) as { spec_json: string } | undefined)?.spec_json;
+    const storedSpec = () => (db.prepare("SELECT spec_json FROM workflow_specs WHERE spec_id = ?").get(must(v1).specId) as { spec_json: string } | undefined)?.spec_json;
     const storedBefore = storedSpec();
     expect(storedBefore).toBeTruthy();
     db.prepare(
       `UPDATE workflow_specs SET status = 'error', error_message = 'old parse error', name = 'flow.yaml', version = '',
          purpose = NULL, target_rig = NULL, roles_json = '{}', steps_json = '[]', coordination_terminal_turn_rule = 'hot_potato'
        WHERE spec_id = ?`,
-    ).run(v1!.specId);
+    ).run(must(v1).specId);
 
     unlinkSync(file);
     scan();
     expect(storedSpec()).toBe(storedBefore);
-    expect(cache.getByIdOrThrow(v1!.specId).spec.version).toBe("1");
+    expect(cache.getByIdOrThrow(must(v1).specId).spec.version).toBe("1");
     expect(library()).toEqual([]);
     expect(removedEvents()).toEqual(["2"]);
 
@@ -160,13 +161,13 @@ describe("workflow spec file removal keeps versions pinned by unfinished work (#
 
   it("a retained blanked version's file returning malformed is recorded per file and the scan goes on", async () => {
     const { v1 } = await activeOnV1();
-    const storedSpec = () => (db.prepare("SELECT spec_json FROM workflow_specs WHERE spec_id = ?").get(v1!.specId) as { spec_json: string } | undefined)?.spec_json;
+    const storedSpec = () => (db.prepare("SELECT spec_json FROM workflow_specs WHERE spec_id = ?").get(must(v1).specId) as { spec_json: string } | undefined)?.spec_json;
     const storedBefore = storedSpec();
     db.prepare(
       `UPDATE workflow_specs SET status = 'error', error_message = 'old parse error', name = 'flow.yaml', version = '',
          purpose = NULL, target_rig = NULL, roles_json = '{}', steps_json = '[]', coordination_terminal_turn_rule = 'hot_potato'
        WHERE spec_id = ?`,
-    ).run(v1!.specId);
+    ).run(must(v1).specId);
     unlinkSync(file);
     scan();
 
@@ -177,10 +178,10 @@ describe("workflow spec file removal keeps versions pinned by unfinished work (#
     expect(result).toMatchObject({ errors: 1, valid: 1 });
 
     expect(storedSpec()).toBe(storedBefore);
-    expect((db.prepare("SELECT status FROM workflow_specs WHERE spec_id = ?").get(v1!.specId) as { status: string }).status).toBe("retained");
+    expect((db.prepare("SELECT status FROM workflow_specs WHERE spec_id = ?").get(must(v1).specId) as { status: string }).status).toBe("retained");
     const diagnostics = db.prepare("SELECT spec_id, name FROM workflow_specs WHERE source_path = ? AND status = 'error'").all(file) as { spec_id: string; name: string }[];
     expect(diagnostics).toHaveLength(1);
-    expect(diagnostics[0]!.spec_id).not.toBe(v1!.specId);
+    expect(must(diagnostics[0]).spec_id).not.toBe(must(v1).specId);
     expect(cache.getByNameVersion("wf-other", "1")).not.toBeNull();
   });
 

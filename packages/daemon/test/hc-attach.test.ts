@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { HcError, HcUnavailableError, HC_GENERATION, type HcTerminal } from "../src/adapters/hc-client.js";
 import { FrameDecoder, HcAttach, MAX_DATA_FRAME, encodeFrame, type HcAttachEnd } from "../src/adapters/hc-attach.js";
+import { must } from "./helpers/must.js";
 
 /** The frame layout, restated here rather than imported from the module it pins: [channel u32 LE][kind u8][len u32 LE]. */
 function frame(channel: number, kind: number, payload: Buffer | string = ""): Buffer {
@@ -113,7 +114,7 @@ describe("HcAttach", () => {
   it("grants credit for every byte of every frame it receives", async () => {
     const core = await fakeCore({ attach: (wire, id) => wire.socket.write(Buffer.concat([attachedReply(id), frame(7, 0, "12345"), frame(7, 0, "ab")])) });
     await new HcAttach(core.path).open({ terminal: "t1", cols: 1, rows: 1 }, { onData: () => {}, onEnd: () => {} });
-    await expect.poll(() => core.wires[0]!.frames.filter((f) => f.kind === 1).map((f) => [f.channel, f.payload.readUInt32LE(0)])).toEqual([[7, 5], [7, 2]]);
+    await expect.poll(() => must(core.wires[0]).frames.filter((f) => f.kind === 1).map((f) => [f.channel, f.payload.readUInt32LE(0)])).toEqual([[7, 5], [7, 2]]);
   });
 
   it("asks for framed mode at the generation this build speaks, before anything else", async () => {
@@ -189,13 +190,13 @@ describe("HcAttach", () => {
 
     it("reads a CLOSE with a payload as the program's end, carrying its exit code, signal and reason", async () => {
       const { core, ends } = await opened();
-      core.wires[0]!.socket.write(frame(7, 2, JSON.stringify({ exit_code: 3, finished_ms: 99, reason: "exited", signal: null })));
+      must(core.wires[0]).socket.write(frame(7, 2, JSON.stringify({ exit_code: 3, finished_ms: 99, reason: "exited", signal: null })));
       await expect.poll(() => ends).toEqual([{ reason: "program_ended", exitCode: 3, signal: null, endReason: "exited", finishedMs: 99 }]);
     });
 
     it("reads an EOF with no CLOSE as the core being lost", async () => {
       const { core, ends } = await opened();
-      core.wires[0]!.socket.destroy();
+      must(core.wires[0]).socket.destroy();
       await expect.poll(() => ends).toEqual([{ reason: "core_lost" }]);
     });
 
@@ -220,16 +221,16 @@ describe("HcAttach", () => {
         return { core: c, a: att };
       })();
       a.write(Buffer.alloc(40_000, 0x61));
-      await expect.poll(() => core.wires[0]!.frames.filter((f) => f.kind === 0).map((f) => f.payload.length)).toEqual([16_384, 16_384, 7_232]);
+      await expect.poll(() => must(core.wires[0]).frames.filter((f) => f.kind === 0).map((f) => f.payload.length)).toEqual([16_384, 16_384, 7_232]);
       expect(MAX_DATA_FRAME).toBe(16_384);
-      expect(core.wires[0]!.frames.every((f) => f.channel === 7)).toBe(true);
+      expect(must(core.wires[0]).frames.every((f) => f.channel === 7)).toBe(true);
     });
 
     it("sends a resize as u16 LE columns then rows", async () => {
       const c = await fakeCore({ attach: (wire, id) => wire.socket.write(attachedReply(id)) });
       const a = await new HcAttach(c.path).open({ terminal: "t1", cols: 100, rows: 30 }, { onData: () => {}, onEnd: () => {} });
       a.resize(0x0102, 0x0304);
-      await expect.poll(() => c.wires[0]!.frames.filter((f) => f.kind === 3).map((f) => f.payload.toString("hex"))).toEqual(["02010403"]);
+      await expect.poll(() => must(c.wires[0]).frames.filter((f) => f.kind === 3).map((f) => f.payload.toString("hex"))).toEqual(["02010403"]);
     });
 
     it("throws on an observer instead of dropping the bytes silently", async () => {
@@ -237,14 +238,14 @@ describe("HcAttach", () => {
       const a = await new HcAttach(c.path).open({ terminal: "t1", cols: 100, rows: 30, observe: true }, { onData: () => {}, onEnd: () => {} });
       expect(() => { a.write("x"); }).toThrow(/observer/);
       expect(() => { a.resize(1, 1); }).toThrow(/observer/);
-      expect(c.wires[0]!.frames.filter((f) => f.kind === 0 || f.kind === 3)).toEqual([]);
+      expect(must(c.wires[0]).frames.filter((f) => f.kind === 0 || f.kind === 3)).toEqual([]);
     });
 
     it("refuses to write after the stream ended", async () => {
       const c = await fakeCore({ attach: (wire, id) => wire.socket.write(attachedReply(id)) });
       const ends: HcAttachEnd[] = [];
       const a = await new HcAttach(c.path).open({ terminal: "t1", cols: 100, rows: 30 }, { onData: () => {}, onEnd: (e) => ends.push(e) });
-      c.wires[0]!.socket.write(frame(7, 2, "{}"));
+      must(c.wires[0]).socket.write(frame(7, 2, "{}"));
       await expect.poll(() => ends.length).toBe(1);
       expect(() => { a.write("x"); }).toThrow(HcUnavailableError);
     });
