@@ -16,7 +16,7 @@ beforeEach(() => {
   vi.stubEnv("OPENRIG_HOME", home); vi.stubEnv("OPENRIG_DB", dbPath);
   vi.stubEnv("RIGGED_DB", ""); vi.stubEnv("OPENRIG_URL", "http://forwarded-endpoint:7433");
   vi.stubEnv("RIGGED_URL", ""); vi.stubEnv("OPENRIG_SESSION_NAME", "rig-admin@ops");
-  vi.spyOn(console, "error").mockImplementation(() => {});
+  vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
 });
 afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); rmSync(home, {recursive: true, force: true}); });
 function seed(id: string, file = dbPath) {

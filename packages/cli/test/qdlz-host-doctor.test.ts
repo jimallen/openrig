@@ -17,7 +17,7 @@ it("host doctor reaches a loopback daemon without inspecting its owner", async (
   if (!address || typeof address === "string") throw new Error("expected TCP listener");
   vi.stubEnv("OPENRIG_HOME", home);
   vi.stubEnv("QDLZ_TOKEN", "synthetic-token"); // workspaces-06u5: a token in the environment is never sent
-  const output = vi.spyOn(console, "log").mockImplementation(() => {});
+  const output = vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
   const ownership = vi.spyOn(localConnectionOwnership, "ownedByCurrentUser").mockReturnValue(false);
   const priorExit = process.exitCode;
   const run = () => { const program = new Command(); program.exitOverride(); program.addCommand(hostCommand()); return program.parseAsync(["node", "rig", "host", "doctor", "peer", "--json"]); };

@@ -398,7 +398,7 @@ describe("node-launchd-daemon.ts /healthz waitForDaemon probe (verified home pat
     };
     writeFileSync(join(home, "launchd-supervisor.json"), JSON.stringify(jobConfig), { mode: 0o600 });
     const origPlatform = Object.getOwnPropertyDescriptor(process, "platform");
-    const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const errSpy = vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
     launchctlHandler.current = (args) => {
       if (Array.isArray(args) && args[0] === "kickstart") {
         writeFileSync(

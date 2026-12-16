@@ -130,7 +130,7 @@ describe("rig fork", () => {
   }
 
   it.each([false, true])("fork preserves daemon refusal guidance (json=%s)", async json => {
-    const { logs, stdout, stderr, exitCode } = await captureLogs(() => makeCmd().parseAsync(["node", "rig", "fork", "dev-impl@src", "--rig", "dst-rig", "--pod", "dev", "--member", "refused", ...(json ? ["--json"] : [])]).then(() => {}));
+    const { logs, stdout, stderr, exitCode } = await captureLogs(() => makeCmd().parseAsync(["node", "rig", "fork", "dev-impl@src", "--rig", "dst-rig", "--pod", "dev", "--member", "refused", ...(json ? ["--json"] : [])]).then(() => { /* noop */ }));
     if (json) { expect(JSON.parse(stdout.join("\n"))).toMatchObject({ ok: false, what_to_do: "Connect to the trusted tailnet first" }); expect(stderr.join("\n")).toContain("Connect to the trusted tailnet first"); }
     else expect(logs.join("\n")).toContain("Connect to the trusted tailnet first");
     expect(exitCode).toBe(1);

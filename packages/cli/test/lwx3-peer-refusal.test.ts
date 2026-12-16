@@ -93,7 +93,7 @@ it.each([true, false])("reports the refusal through the CLI error path (json=%s)
     const program = new Command().option("--json").action(async () => { await client.post("/send", {}); });
     const out: string[] = [], err: string[] = [];
     const code = await runProgram(program, ["node", "rig", ...(json ? ["--json"] : [])], {
-      out: (line) => out.push(line), err: (line) => err.push(line), exit: () => {},
+      out: (line) => out.push(line), err: (line) => err.push(line), exit: () => { /* noop */ },
     });
     expect(code).toBe(1);
     expect(requests).toBe(0);

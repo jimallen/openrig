@@ -354,7 +354,7 @@ describe("rig queue CLI", () => {
         ],
       },
     });
-    deps.deliveryVerify = { timeoutMs: 50, intervalMs: 0, sleep: async () => {} };
+    deps.deliveryVerify = { timeoutMs: 50, intervalMs: 0, sleep: async () => { /* noop */ } };
     const program = createProgram({ queueDeps: deps });
     program.exitOverride();
     await program.parseAsync([

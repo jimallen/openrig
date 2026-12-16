@@ -83,7 +83,7 @@ describe("previously repaired command gates", () => {
 
   it.each([200, 302])("workspace-only retains unguided status %s behavior", async (status) => {
     const client = asDaemonClient({ postText: () => Promise.resolve({ status, data: { rigId: "fixture", changed: false } }) });
-    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const log = vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
     const old = process.exitCode; process.exitCode = undefined;
     try {
       const program = new Command(); program.addCommand(importCommand({ lifecycleDeps, clientFactory: () => client, readFile: () => "name: fixture\npods: []\n" }));

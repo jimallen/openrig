@@ -15,7 +15,7 @@ it.each(["UTC", "America/New_York"])("orders zone-less UTC proof notes consisten
     "- 2026-04-24T08:00:00Z - in-progress",
     "- 2026-04-24T09:00:00 - in-progress; proof: updated `old.md`",
     "- 2026-04-24T11:30:00Z - in-progress; proof: updated `recent.md`"].join("\n"));
-  const log = vi.spyOn(console, "log").mockImplementation(() => {});
+  const log = vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
   try {
     await heartbeatCommand({ sharedDocsRoot: root, now: () => new Date("2026-04-24T12:00:00Z") })
       .parseAsync(["node", "rig", "--json"]);

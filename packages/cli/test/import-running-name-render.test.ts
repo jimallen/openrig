@@ -94,7 +94,7 @@ describe("rig import rendering — rig_name_running teaching refusal (S5b r2)", 
       };
       const args = ["node", "rig", "import", specPath, mode];
       prog.addCommand(importCommand(deps));
-      await prog.parseAsync(args).catch(() => {});
+      await prog.parseAsync(args).catch(() => { /* noop */ });
     } finally {
       vi.restoreAllMocks();
     }

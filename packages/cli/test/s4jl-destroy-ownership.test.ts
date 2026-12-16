@@ -105,7 +105,7 @@ db.prepare("SELECT 1").get(); process.stdout.write("ready\\n"); ${forceCollect ?
 function deps(overrides: Partial<DestroyDeps> = {}): DestroyDeps {
   return {
     stopDaemon: vi.fn(() => Promise.resolve()), inspectListener: vi.fn(() => Promise.resolve({ kind: "unreachable" as const })),
-    findListeningPid: () => null, killProcess: () => {}, exists: existsSync,
+    findListeningPid: () => null, killProcess: () => { /* noop */ }, exists: existsSync,
     renamePath: renameSync, removePath: (p) => { rmSync(p, { recursive: true, force: true }); },
     mkdirp: (p) => { mkdirSync(p, { recursive: true }); }, listManagedTmuxSessions: () => [],
     listManagedHcSeats: () => ["seat-a@demo"], killHcSeat: vi.fn(() => Promise.resolve("killed" as const)), sleep: () => Promise.resolve(),

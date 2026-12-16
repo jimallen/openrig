@@ -10,7 +10,7 @@ import { hostCommand } from "../src/commands/host.js";
 it("host list reports a live IPv6 endpoint reachable through its native TCP probe", async () => {
   const home = mkdtempSync(join(tmpdir(), "openrig-host-ipv6-"));
   const server = createServer((socket) => socket.end());
-  const output = vi.spyOn(console, "log").mockImplementation(() => {});
+  const output = vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
   vi.stubEnv("OPENRIG_HOME", home);
   try {
     server.listen(0, "::1");
