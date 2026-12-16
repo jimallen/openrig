@@ -1,6 +1,6 @@
 import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { HcUnavailableError, coreRuntimeLocationRefusal } from "../src/adapters/hc-client.js";
 import { connectHcCore, startCoreWithCli } from "../src/adapters/hc-core-watch.js";
@@ -118,7 +118,8 @@ describe("the daemon's own core start (connectHcCore, no injected startCore) is 
 // pair, two homes in one runtime dir. The account is injected, so the rows do not depend on who runs the suite.
 describe("the host's runtime dir with a state dir that is not the account's (second plan read, S2b)", () => {
   const account = { uid: 1000, home: "/home/u" };
-  const refused = (env: NodeJS.ProcessEnv, platform: NodeJS.Platform = "linux") => coreRuntimeLocationRefusal(env, platform, account);
+  // The written path, resolved by path rules only: this block judges the rule itself, on any host (the OS-resolved forms: 39r49/etuei pins).
+  const refused = (env: NodeJS.ProcessEnv, platform: NodeJS.Platform = "linux") => coreRuntimeLocationRefusal(env, (p) => resolve(p), platform, account);
   it("passes the production shape: the account's HOME, the manager's runtime dir (Sparky's unit)", () => {
     expect(refused({ HOME: "/home/u", XDG_RUNTIME_DIR: "/run/user/1000" })).toBeNull();
   });
@@ -172,7 +173,7 @@ describe("the host's runtime dir with a state dir that is not the account's (sec
     expect(refused({ HOME: "/scratch/home", XDG_RUNTIME_DIR: "/run/user/1000" }, "darwin")).toBeNull();
   });
   it("without an account to compare with, judges nothing more (the named-location rule stands)", () => {
-    expect(coreRuntimeLocationRefusal({ HOME: "/scratch/home", XDG_RUNTIME_DIR: "/run/user/1000" }, "linux", null)).toBeNull();
+    expect(coreRuntimeLocationRefusal({ HOME: "/scratch/home", XDG_RUNTIME_DIR: "/run/user/1000" }, (p) => resolve(p), "linux", null)).toBeNull();
   });
   it("stops startCoreWithCli before hc runs", async () => {
     const err = await startCoreWithCli({ env: { PATH, HOME: "/scratch/home", XDG_RUNTIME_DIR: "/run/user/1000" }, hcPath: fakeHc, platform: "linux", account })().then(() => null, (e: unknown) => e);

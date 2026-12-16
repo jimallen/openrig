@@ -5,6 +5,7 @@ import { createConnection, type Socket } from "node:net";
 import { delimiter, isAbsolute, join } from "node:path";
 import { HC_GENERATION, HcClient, coreRuntimeLocationRefusal, type CoreAccount, HcError, HcOutcomeUnknownError, HcUnavailableError, notThisInstanceCore, readThisInstanceCore, setHcHelloCheck, type HcHello, type HcTerminal, type ThisInstanceCore } from "./hc-client.js";
 import { OPERATOR_SECRET_ENV_NAMES } from "./hc-seat.js";
+import { osResolvedPath } from "./os-resolved-path.js";
 import { judgeHcVersion, type HcVersionJudgement } from "./hc-version.js";
 import { HERDR_CORE_TERMINAL_ENV_KEYS } from "../domain/parent-session-env.js";
 import { hcGenerationMismatch } from "../domain/terminal/hc-protocol.js";
@@ -110,13 +111,15 @@ export async function probeCore(socketPath: string, options: { helloTimeoutMs?: 
  *  closing that terminal would end the core and every seat with it.
  */
 export function startCoreWithCli(options: { env?: NodeJS.ProcessEnv; hcPath?: string; timeoutMs?: number; platform?: NodeJS.Platform; account?: CoreAccount | null;
-  systemdRun?: string | null; log?: (line: string) => void } = {}): () => Promise<void> {
+  systemdRun?: string | null; log?: (line: string) => void;
+  /** How a runtime dir or socket path is resolved before it is judged (workspaces-etuei); the OS's, unless a test injects one. */
+  realPath?: (path: string) => string } = {}): () => Promise<void> {
   const log = options.log ?? ((line: string) => { console.warn(line); });
   let skipLogged = false;
   return async () => {
     const inherited = { ...(options.env ?? process.env) };
     // Never start a core that names no runtime location of its own: it would take the host's (see coreRuntimeLocationRefusal).
-    const refusal = coreRuntimeLocationRefusal(inherited, options.platform, options.account);
+    const refusal = coreRuntimeLocationRefusal(inherited, options.realPath ?? osResolvedPath, options.platform, options.account);
     if (refusal) throw new HcUnavailableError(refusal);
     const env = Object.fromEntries(Object.entries(inherited).filter(([name]) =>
       !OPERATOR_SECRET_ENV_NAMES.includes(name) && !HERDR_CORE_TERMINAL_ENV_KEYS.some((key) => key === name)));

@@ -1,4 +1,5 @@
 import { coreRuntimeLocationRefusal } from "@openrig/daemon/hc";
+import { osResolvedPath } from "@openrig/daemon/os-resolved-path";
 
 /**
  * A seat does not control the daemon. The `rig daemon` verbs stop, start and restart, run from inside a seat, can end the host's terminals
@@ -46,5 +47,5 @@ export function seatDaemonControlRefusal(verb: string, env: NodeJS.ProcessEnv = 
  *  not judged on the location. */
 export function daemonStartRefusal(env: NodeJS.ProcessEnv = process.env): string | null {
   return seatDaemonControlRefusal("start", env)
-    ?? (env["OPENRIG_HC_NO_START_CORE"] === "1" ? null : coreRuntimeLocationRefusal(env));
+    ?? (env["OPENRIG_HC_NO_START_CORE"] === "1" ? null : coreRuntimeLocationRefusal(env, osResolvedPath));
 }

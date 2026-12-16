@@ -12,6 +12,7 @@ import { createNodeLaunchdStartRoute, LAUNCHD_JOB_FILE, readLaunchdDaemonJob, re
 import { DAEMON_START_PENDING_EXIT_CODE, DaemonStartupPendingError, parseLaunchdDaemonJob } from "../launchd-daemon-route.js";
 import { renderLaunchdDaemonPlist } from "../launchd-daemon-template.js";
 import { coreRuntimeLocationRefusal } from "@openrig/daemon/hc";
+import { osResolvedPath } from "@openrig/daemon/os-resolved-path";
 import { seatDaemonControlRefusal, seatIdentityNames } from "../seat-daemon-guard.js";
 import { DaemonClient, formatDaemonHostForUrl, homeDaemonAddresses, homeDaemonClientUrl } from "../client.js";
 import { GuidedHealthRefusalError, printHumanHealthRefusal, printJsonRefusal, printRefusalHint } from "../daemon-refusal.js";
@@ -245,7 +246,7 @@ export function daemonCommand(depsOverride?: LifecycleDeps): Command {
       try {
         // The daemon starts the hc core when none runs, and a core with no named runtime location takes the host's. Refuse here, with the
         // cause, rather than start a daemon that then cannot (the daemon's own start refuses too: hc-core-watch.ts startCoreWithCli).
-        const noLocation = process.env["OPENRIG_HC_NO_START_CORE"] === "1" ? null : coreRuntimeLocationRefusal(process.env);
+        const noLocation = process.env["OPENRIG_HC_NO_START_CORE"] === "1" ? null : coreRuntimeLocationRefusal(process.env, osResolvedPath);
         if (noLocation !== null) {
           console.error(noLocation);
           process.exitCode = 1;

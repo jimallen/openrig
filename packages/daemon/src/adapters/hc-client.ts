@@ -187,9 +187,14 @@ export function currentAccount(): CoreAccount | null {
  *  scratch cores' shape, and the production unit (account HOME, the manager's runtime dir) both pass. OPENRIG_HOME is not judged here: it
  *  does not key the registry. A second instance with its own OPENRIG_HOME and the account's HOME or runtime dir would join the account's
  *  core; the daemon refuses that at start (privateInstanceOnAccountCoreRefusal, workspaces-4t07) unless OPENRIG_SHARE_ACCOUNT_CORE=1.
- *  Never makes `resolveHcSocket` fall back to `/run/user/<uid>`: a scratch daemon would then talk to the host's core. */
-export function coreRuntimeLocationRefusal(env: NodeJS.ProcessEnv, platform: NodeJS.Platform = process.platform, account: CoreAccount | null = currentAccount()): string | null {
-  if (env["HC_SOCKET"] || env["XDG_RUNTIME_DIR"]) return hostRuntimeWithOtherState(env, platform, account);
+ *  Never makes `resolveHcSocket` fall back to `/run/user/<uid>`: a scratch daemon would then talk to the host's core.
+ *  The runtime dir and the socket are judged as written and as the OS resolves them (workspaces-etuei: `/var/run/user/<uid>` is
+ *  `/run/user/<uid>` where /var/run links to /run): `realPath` is the caller's resolver (the daemon and the CLI pass osResolvedPath,
+ *  which resolves the nearest existing ancestor); a runtime dir or socket it cannot resolve is refused, since it cannot be told apart
+ *  from the host's. */
+export function coreRuntimeLocationRefusal(env: NodeJS.ProcessEnv, realPath: (path: string) => string, platform: NodeJS.Platform = process.platform,
+  account: CoreAccount | null = currentAccount()): string | null {
+  if (env["HC_SOCKET"] || env["XDG_RUNTIME_DIR"]) return hostRuntimeWithOtherState(env, platform, account, realPath);
   if (platform === "linux") {
     return "refusing to start an hc core: neither XDG_RUNTIME_DIR nor HC_SOCKET is set, so hc would use the host's runtime dir (/run/user/<uid>) "
       + "and could take over, or end the programs of, a core that is not this instance's. Set XDG_RUNTIME_DIR to this instance's runtime dir (or HC_SOCKET to its socket) and start again.";
@@ -199,13 +204,32 @@ export function coreRuntimeLocationRefusal(env: NodeJS.ProcessEnv, platform: Nod
     + "its state dir and could take over a core that is not this instance's. Set HOME (or XDG_STATE_HOME, or HC_SOCKET) to this instance's and start again.";
 }
 
-function hostRuntimeWithOtherState(env: NodeJS.ProcessEnv, platform: NodeJS.Platform, account: CoreAccount | null): string | null {
+function hostRuntimeWithOtherState(env: NodeJS.ProcessEnv, platform: NodeJS.Platform, account: CoreAccount | null,
+  realPath: (path: string) => string): string | null {
   if (platform !== "linux" || account === null) return null;
   const hostRuntime = `/run/user/${String(account.uid)}`;
-  // Paths, not text: `/run/user//1000`, `/run/user/1000/.` and `/run/user/1000/../1000` are the host's runtime dir too (review of 6f813a07, F2).
-  const runtime = env["XDG_RUNTIME_DIR"] ? resolve(env["XDG_RUNTIME_DIR"]) : "";
-  const socket = env["HC_SOCKET"] ? resolve(env["HC_SOCKET"]) : "";
-  if (runtime !== hostRuntime && !socket.startsWith(`${hostRuntime}/`)) return null;
+  // Paths, not text: `/run/user//1000`, `/run/user/1000/.` and `/run/user/1000/../1000` are the host's runtime dir too (review of 6f813a07, F2),
+  // and so is any spelling the OS resolves to it, such as /var/run/user/1000 (workspaces-etuei). Each named location is judged as written and as
+  // resolved, against the host's dir as written and as resolved.
+  const hostForms = new Set([hostRuntime]);
+  try { hostForms.add(realPath(hostRuntime)); } catch { /* the host's dir may be absent on this machine: its written form still counts */ }
+  const named: { kind: string; path: string }[] = [];
+  if (env["XDG_RUNTIME_DIR"]) named.push({ kind: "runtime dir", path: env["XDG_RUNTIME_DIR"] });
+  if (env["HC_SOCKET"]) named.push({ kind: "socket", path: env["HC_SOCKET"] });
+  let inHost = false;
+  for (const { kind, path } of named) {
+    let resolved: string;
+    try { resolved = realPath(path); } catch {
+      return `refusing to start an hc core: its ${kind} ${path} cannot be resolved by the operating system, so it cannot be told apart from the host's `
+        + `runtime dir (${hostRuntime}). Give this instance an XDG_RUNTIME_DIR (or HC_SOCKET) the operating system can resolve, and start again.`;
+    }
+    const forms = [resolve(path), resolved];
+    const hit = kind === "runtime dir"
+      ? forms.some((form) => hostForms.has(form))
+      : forms.some((form) => [...hostForms].some((host) => form.startsWith(`${host}/`)));
+    if (hit) inHost = true;
+  }
+  if (!inHost) return null;
   const accountState = resolve(account.home, ".local", "state");
   const state = resolve(env["XDG_STATE_HOME"] || join(env["HOME"] || account.home, ".local", "state"));
   if (state === accountState) return null;
