@@ -590,7 +590,7 @@ export function hostCommand(doctorDepsOverride?: DoctorDeps): Command {
         // reply (UNKNOWN), and names this exact re-read.
         if (err instanceof DaemonConnectionError) {
           err.recheck = "rig config get host.selected --show-source";
-          renderDaemonTransportError(err, { out: (l) => console.log(l), err: (l) => console.error(l), json: Boolean(opts.json) });
+          renderDaemonTransportError(err, { out: (l) => { console.log(l); }, err: (l) => { console.error(l); }, json: Boolean(opts.json) });
           process.exitCode = 1;
           return;
         }
@@ -640,7 +640,7 @@ export function hostCommand(doctorDepsOverride?: DoctorDeps): Command {
         // workspaces-o9o.169: as select, with this key's re-read.
         if (err instanceof DaemonConnectionError) {
           err.recheck = "rig config get host.name --show-source";
-          renderDaemonTransportError(err, { out: (l) => console.log(l), err: (l) => console.error(l), json: Boolean(opts.json) });
+          renderDaemonTransportError(err, { out: (l) => { console.log(l); }, err: (l) => { console.error(l); }, json: Boolean(opts.json) });
           process.exitCode = 1;
           return;
         }

@@ -32,7 +32,7 @@ it("loopback accepts the optional seat credential without a uid check", async ()
     await client.get("/healthz");
     expect(credential).toBe(SEAT);
   } finally {
-    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+    await new Promise<void>((resolve, reject) => server.close((error) => { if (error) reject(error); else resolve(); }));
   }
 });
 
@@ -67,7 +67,7 @@ it("loopback client sends without inspecting the connected socket", async () => 
     expect(writes.mock.contexts.some((stream) => stream instanceof Socket && stream.remotePort === address.port)).toBe(true);
   } finally {
     writes.mockRestore();
-    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+    await new Promise<void>((resolve, reject) => server.close((error) => { if (error) reject(error); else resolve(); }));
   }
 });
 
@@ -179,7 +179,7 @@ it("verifies ownership of a live loopback TCP peer through the host OS inspector
   } finally {
     client.destroy();
     accepted?.destroy();
-    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+    await new Promise<void>((resolve, reject) => server.close((error) => { if (error) reject(error); else resolve(); }));
   }
 });
 
@@ -199,7 +199,7 @@ it("sends to a real loopback peer with the optional seat credential", async () =
     await client.get("/healthz");
     expect(credential).toBe(SEAT);
   } finally {
-    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+    await new Promise<void>((resolve, reject) => server.close((error) => { if (error) reject(error); else resolve(); }));
   }
 });
 
@@ -234,7 +234,7 @@ it("does not write an already-cancelled loopback request", async () => {
     await expect(client.get("/healthz", { signal: controller.signal })).rejects.toThrow();
     expect(requests).toBe(0);
   } finally {
-    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+    await new Promise<void>((resolve, reject) => server.close((error) => { if (error) reject(error); else resolve(); }));
   }
 });
 
@@ -259,7 +259,7 @@ it("doctor reaches loopback without inspecting ownership, and sends no token (wo
     expect(seen).toEqual([undefined, undefined]);
     expect(inspected).not.toHaveBeenCalled();
   } finally {
-    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+    await new Promise<void>((resolve, reject) => server.close((error) => { if (error) reject(error); else resolve(); }));
   }
 });
 
@@ -282,7 +282,7 @@ it("follows same-origin loopback redirects without ownership checks", async () =
     expect(checks).toBe(0);
     expect(seen).toEqual([{ path: "/first", auth: "Bearer synthetic-b67f" }, { path: "/second", auth: "Bearer synthetic-b67f" }]);
   } finally {
-    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+    await new Promise<void>((resolve, reject) => server.close((error) => { if (error) reject(error); else resolve(); }));
   }
 });
 
@@ -306,8 +306,8 @@ it("does not forward the home token across a redirect to another origin", async 
     expect(await response.text()).toBe("ok");
     expect(received).toEqual({ authorization: undefined, cookie: undefined, proxyAuthorization: undefined });
   } finally {
-    await Promise.all([new Promise<void>((resolve, reject) => source.close((error) => error ? reject(error) : resolve())),
-      new Promise<void>((resolve, reject) => destination.close((error) => error ? reject(error) : resolve()))]);
+    await Promise.all([new Promise<void>((resolve, reject) => source.close((error) => { if (error) reject(error); else resolve(); })),
+      new Promise<void>((resolve, reject) => destination.close((error) => { if (error) reject(error); else resolve(); }))]);
   }
 });
 
@@ -338,7 +338,7 @@ it("preserves fetch redirect method rules for 302 and 307", async () => {
       { path: "/307", method: "POST", body: "payload" }, { path: "/done", method: "POST", body: "payload" },
     ]);
   } finally {
-    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+    await new Promise<void>((resolve, reject) => server.close((error) => { if (error) reject(error); else resolve(); }));
   }
 });
 
@@ -355,7 +355,7 @@ it("checks credentials carried by a Request object", async () => {
     expect(await response.text()).toBe("ok");
     expect(received).toBe("Bearer synthetic-b67f");
   } finally {
-    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+    await new Promise<void>((resolve, reject) => server.close((error) => { if (error) reject(error); else resolve(); }));
   }
 });
 
@@ -374,6 +374,6 @@ it("honors manual and error redirect modes", async () => {
     await expect(guarded(url, { headers, redirect: "error" })).rejects.toThrow();
     expect(requests).toBe(2);
   } finally {
-    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+    await new Promise<void>((resolve, reject) => server.close((error) => { if (error) reject(error); else resolve(); }));
   }
 });

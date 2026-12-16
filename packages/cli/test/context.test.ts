@@ -139,19 +139,19 @@ describe("rig context CLI (PL-014)", () => {
             res.writeHead(status, { "Content-Type": "application/json" });
             res.end(JSON.stringify(payload));
           };
-          if (!ref) return json(400, { error: "ref_required" });
+          if (!ref) { json(400, { error: "ref_required" }); return; }
           const unsafe = ref.split("/").some((segment) => segment.length === 0 || segment === "." || segment === "..");
-          if (unsafe) return json(400, { error: "unsafe_ref", message: `unsafe pack ref '${ref}'` });
-          if (ref !== FIXTURE_PACK.relativePath) return json(404, { error: "pack_not_found", message: `Context pack '${ref}' not found in library` });
+          if (unsafe) { json(400, { error: "unsafe_ref", message: `unsafe pack ref '${ref}'` }); return; }
+          if (ref !== FIXTURE_PACK.relativePath) { json(404, { error: "pack_not_found", message: `Context pack '${ref}' not found in library` }); return; }
           if (parsedUrl.pathname === "/api/context-packs/library/by-ref/preview" && req.method === "GET") {
-            return json(200, FIXTURE_PREVIEW);
+            json(200, FIXTURE_PREVIEW); return;
           }
-          if (parsedUrl.pathname === "/api/context-packs/library/by-ref" && req.method === "GET") return json(200, FIXTURE_PACK);
+          if (parsedUrl.pathname === "/api/context-packs/library/by-ref" && req.method === "GET") { json(200, FIXTURE_PACK); return; }
           if (req.method === "DELETE") {
             deleteLog.push(ref);
-            return json(200, { removed: true, ref, removedPath: FIXTURE_PACK.sourcePath, count: 0 });
+            json(200, { removed: true, ref, removedPath: FIXTURE_PACK.sourcePath, count: 0 }); return;
           }
-          return json(405, { error: "method_not_allowed" });
+          json(405, { error: "method_not_allowed" }); return;
         }
         res.writeHead(404);
         res.end();
@@ -509,7 +509,7 @@ files:
         res.end("not found");
       }
     });
-    await new Promise<void>((r) => srv.listen(0, "127.0.0.1", () => r()));
+    await new Promise<void>((r) => srv.listen(0, "127.0.0.1", () => { r(); }));
     const port2 = (srv.address() as { port: number }).port;
     return { baseUrl: `http://127.0.0.1:${String(port2)}/`, close: () => srv.close() };
   }

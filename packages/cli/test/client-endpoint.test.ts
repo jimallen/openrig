@@ -18,8 +18,8 @@ describe("default client endpoint selection", () => {
   const servers: http.Server[] = [];
   const fallback = "http://configured.invalid:28123";
   const state = (port = 27451, extra = {}) => ({ pid: process.pid, port, host: "127.0.0.1", ...extra });
-  const writeState = (value: unknown, target = home) => fs.writeFileSync(path.join(target, "daemon.json"), JSON.stringify(value));
-  const configure = (target = home) => fs.writeFileSync(path.join(target, "config.json"), JSON.stringify({ daemon: { host: "configured.invalid", port: 28123 } }));
+  const writeState = (value: unknown, target = home) => { fs.writeFileSync(path.join(target, "daemon.json"), JSON.stringify(value)); };
+  const configure = (target = home) => { fs.writeFileSync(path.join(target, "config.json"), JSON.stringify({ daemon: { host: "configured.invalid", port: 28123 } })); };
 
   beforeEach(() => {
     root = fs.mkdtempSync(path.join(os.tmpdir(), "client-endpoint-"));
@@ -33,7 +33,7 @@ describe("default client endpoint selection", () => {
   afterEach(async () => {
     for (const server of servers.splice(0)) {
       server.closeAllConnections();
-      await new Promise<void>((resolve, reject) => server.close(e => e ? reject(e) : resolve()));
+      await new Promise<void>((resolve, reject) => server.close(e => { if (e) reject(e); else resolve(); }));
     }
     vi.restoreAllMocks();
     resetFetchAllowlist();
@@ -57,7 +57,7 @@ describe("default client endpoint selection", () => {
     const client = new DaemonClient("http://alice:synthetic-secret@remote.invalid:7433", {
       timeoutMs: 20,
       fetchImpl: (_url, init) => new Promise<Response>((_resolve, reject) => {
-        init?.signal?.addEventListener("abort", () => reject(new DOMException("request aborted", "AbortError")), { once: true });
+        init?.signal?.addEventListener("abort", () => { reject(new DOMException("request aborted", "AbortError")); }, { once: true });
       }),
     });
     client.remoteTarget = true;
@@ -226,7 +226,7 @@ describe("default client endpoint selection", () => {
     // S1: the recorded daemon stops while the configured other daemon remains up.
     const stopped = must(servers.shift(), "first server");
     stopped.closeAllConnections();
-    await new Promise<void>((resolve, reject) => stopped.close(e => e ? reject(e) : resolve()));
+    await new Promise<void>((resolve, reject) => stopped.close(e => { if (e) reject(e); else resolve(); }));
     vi.stubEnv("OPENRIG_HOME", home);
     vi.spyOn(process, "kill").mockImplementation(() => { throw Object.assign(new Error("gone"), { code: "ESRCH" }); });
     const staleClient = new DaemonClient();

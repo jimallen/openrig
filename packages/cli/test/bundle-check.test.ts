@@ -28,7 +28,7 @@ describe("advisory bundle check", () => {
     root = fs.mkdtempSync(path.join(os.tmpdir(), "bundle-check-test-"));
     fs.writeFileSync(path.join(root, "rig.yaml"), SPEC); fs.writeFileSync(path.join(root, "README.md"), "# Test team\n");
   });
-  afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
+  afterEach(() => { fs.rmSync(root, { recursive: true, force: true }); });
 
   it("checks mechanical rules while leaving prose and arbitrary secrets explicitly unverified", async () => {
     const result = await checkBundleFolder(root);
@@ -39,12 +39,12 @@ describe("advisory bundle check", () => {
   });
 
   it.each([
-    ["pod_aware_rig", () => fs.writeFileSync(path.join(root, "rig.yaml"), "not: a rig\n")],
-    ["readme_in_docs", () => fs.rmSync(path.join(root, "README.md"))],
-    ["portable_agents", () => fs.writeFileSync(path.join(root, "rig.yaml"), SPEC.replace("builtin:terminal", "path:/outside/agent").replace("runtime: terminal", "runtime: codex").replace("profile: none", "profile: default"))],
-    ["minimum_versions", () => fs.writeFileSync(path.join(root, "bundle.yaml"), "compatibility:\n  min_cli_version: false\n")],
-    ["configurations", () => fs.writeFileSync(path.join(root, "configurations.yaml"), "schema: wrong\n")],
-    ["credential_paths", () => fs.writeFileSync(path.join(root, ".env"), "FAKE_TEST_ONLY=placeholder\n")],
+    ["pod_aware_rig", () => { fs.writeFileSync(path.join(root, "rig.yaml"), "not: a rig\n"); }],
+    ["readme_in_docs", () => { fs.rmSync(path.join(root, "README.md")); }],
+    ["portable_agents", () => { fs.writeFileSync(path.join(root, "rig.yaml"), SPEC.replace("builtin:terminal", "path:/outside/agent").replace("runtime: terminal", "runtime: codex").replace("profile: none", "profile: default")); }],
+    ["minimum_versions", () => { fs.writeFileSync(path.join(root, "bundle.yaml"), "compatibility:\n  min_cli_version: false\n"); }],
+    ["configurations", () => { fs.writeFileSync(path.join(root, "configurations.yaml"), "schema: wrong\n"); }],
+    ["credential_paths", () => { fs.writeFileSync(path.join(root, ".env"), "FAKE_TEST_ONLY=placeholder\n"); }],
   ] as const)("reports a broken %s rule", async (rule, breakRule) => {
     breakRule();
     expect((await checkBundleFolder(root)).checks).toEqual(expect.arrayContaining([expect.objectContaining({ ruleId: rule, status: "finding" })]));

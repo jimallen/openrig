@@ -49,7 +49,7 @@ describe("rig config and the daemon's settings store agree on every key (workspa
     const path = join(dir, "config.json");
     const before = JSON.stringify({ health: { contextPressure: { warningPercent: warning, criticalPercent: critical } } });
     writeFileSync(path, before);
-    expect(() => action === "set" ? cli.set(key, "50") : cli.reset(key)).toThrow(`Invalid context-pressure policy: ${malformed} is not a number`);
+    expect(() => { if (action === "set") cli.set(key, "50"); else cli.reset(key); }).toThrow(`Invalid context-pressure policy: ${malformed} is not a number`);
     expect(readFileSync(path, "utf8")).toBe(before);
   });
 
@@ -70,8 +70,8 @@ describe("rig config and the daemon's settings store agree on every key (workspa
     daemon.set("health.context_pressure.critical_percent", "100");
     daemon.set("health.context_pressure.warning_percent", "99");
     const expected = "Invalid context-pressure policy: warning (99) must be less than critical (97)";
-    expect(() => cli.set("health.context_pressure.critical_percent", "97")).toThrow(expected);
-    expect(() => daemon.set("health.context_pressure.critical_percent", "97")).toThrow(expected);
+    expect(() => { cli.set("health.context_pressure.critical_percent", "97"); }).toThrow(expected);
+    expect(() => { daemon.set("health.context_pressure.critical_percent", "97"); }).toThrow(expected);
   });
 
   it("the resolved default of every key is the same value in both stores", () => {
@@ -155,8 +155,8 @@ describe("rig config and the daemon's settings store agree on every key (workspa
     for (const key of SETTINGS_VALID_KEYS) {
       for (const input of INPUTS) {
         const run = (set: () => void, get: () => unknown): string => { try { set(); return `ok:${JSON.stringify(get())}`; } catch (e) { return `err:${(e as Error).message}`; } };
-        const a = run(() => cli.set(key, input), () => cli.get(key));
-        const b = run(() => daemon.set(key, input), () => daemon.resolveOne(key).value);
+        const a = run(() => { cli.set(key, input); }, () => cli.get(key));
+        const b = run(() => { daemon.set(key, input); }, () => daemon.resolveOne(key).value);
         judged++;
         if (a !== b) diffs.push(`${key} <- ${JSON.stringify(input)}: cli=${a} daemon=${b}`);
       }

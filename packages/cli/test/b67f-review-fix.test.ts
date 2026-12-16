@@ -38,7 +38,7 @@ it("checks a non-loopback-classified home host before sending its seat credentia
     await protectedFetch(`${url}/protected-probe`, { headers: { [SEAT_CREDENTIAL_HEADER]: "synthetic-b67f-seat" } });
     expect(seen).toEqual([undefined, "synthetic-b67f-seat", undefined, "synthetic-b67f-seat"]);
   } finally {
-    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+    await new Promise<void>((resolve, reject) => server.close((error) => { if (error) reject(error); else resolve(); }));
   }
 });
 
@@ -88,7 +88,7 @@ it("rechecks a same-origin redirect for a non-loopback-classified home host", as
     expect(checks).toBe(2);
     expect(seen).toEqual([{ path: "/redirect-probe", credential: undefined }, { path: "/redirect-final", credential: undefined }]);
   } finally {
-    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+    await new Promise<void>((resolve, reject) => server.close((error) => { if (error) reject(error); else resolve(); }));
   }
 });
 
@@ -104,6 +104,6 @@ it("does not use a supplied protector with global fetch unless ownership is also
     expect((await client.get("/protected-probe")).status).toBe(200);
     expect(protector).not.toHaveBeenCalled();
   } finally {
-    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+    await new Promise<void>((resolve, reject) => server.close((error) => { if (error) reject(error); else resolve(); }));
   }
 });

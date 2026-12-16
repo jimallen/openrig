@@ -21,7 +21,7 @@ vi.mock("node:fs", async (original) => {
       actual.writeFileSync(args[0], "partial YAML");
       throw Object.assign(new Error("no space left"), { code: "ENOSPC" });
     }
-    return actual.writeFileSync(...args);
+    actual.writeFileSync(...args);
   };
   // The mode each file is created with (openSync's third argument), recorded while a row inspects staging.
   const openSync = (...args: Parameters<typeof fs.openSync>) => {
@@ -37,7 +37,7 @@ it("preserves an existing export and removes staging after a partial failed writ
   const target = join(dir, "rig.yaml");
   fs.writeFileSync(target, "name: original\n");
   failure.active = true;
-  expect(() => writeTextAtomically(target, "name: replacement\n", "export")).toThrow(/no space left/);
+  expect(() => { writeTextAtomically(target, "name: replacement\n", "export"); }).toThrow(/no space left/);
   expect(fs.readFileSync(target, "utf8")).toBe("name: original\n");
   expect(fs.readdirSync(dir)).toEqual(["rig.yaml"]);
 });
@@ -85,14 +85,14 @@ it.skipIf(process.platform === "win32")("writes content to a native FIFO without
       if (typeof message === "object" && "content" in message) resolve(String(message.content));
     });
     reader.on("error", reject);
-    reader.once("exit", () => reject(new Error("FIFO reader exited without content")));
+    reader.once("exit", () => { reject(new Error("FIFO reader exited without content")); });
   });
   const timeout = setTimeout(() => reader.kill(), 5000);
   try {
     await new Promise<void>((resolve, reject) => {
-      reader.once("message", () => resolve());
+      reader.once("message", () => { resolve(); });
       reader.once("error", reject);
-      reader.once("exit", () => reject(new Error("FIFO reader exited before opening")));
+      reader.once("exit", () => { reject(new Error("FIFO reader exited before opening")); });
     });
     writeTextAtomically(target, content, "export");
     expect(await messages).toBe(content);
@@ -127,7 +127,7 @@ it("uses the default export writer to preserve the saved spec after a partial wr
     resetFetchAllowlist();
     if (previousState) fs.writeFileSync(STATE_FILE, previousState);
     else fs.unlinkSync(STATE_FILE);
-    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+    await new Promise<void>((resolve, reject) => server.close((error) => { if (error) reject(error); else resolve(); }));
   }
 });
 // A NEW file gets the mode the OS gives a 0666 create (0o666 & ~umask without an ACL); the shared test setup pins 022, so

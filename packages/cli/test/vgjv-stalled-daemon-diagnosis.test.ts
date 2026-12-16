@@ -81,7 +81,7 @@ async function startServer(
     healthzHeaders: [],
     close: async () => {
       for (const s of openSockets) s.destroy();
-      await new Promise<void>((resolve, reject) => server.close((err) => (err ? reject(err) : resolve())));
+      await new Promise<void>((resolve, reject) => server.close((err) => { if (err) reject(err); else resolve(); }));
     },
   };
   const server = http.createServer((req, res) => {
@@ -758,7 +758,7 @@ describe("workspaces-vgjv: stalled daemon diagnosis on credential ownership refu
         console.error = origErr;
         process.exitCode = origCode;
         for (const s of openSockets) s.destroy();
-        await new Promise<void>((resolve, reject) => srv.close((e) => (e ? reject(e) : resolve())));
+        await new Promise<void>((resolve, reject) => srv.close((e) => { if (e) reject(e); else resolve(); }));
       }
     }
 
@@ -817,7 +817,7 @@ describe("workspaces-vgjv: stalled daemon diagnosis on credential ownership refu
         console.error = origErr;
         process.exitCode = origCode;
         for (const s of openSockets) s.destroy();
-        await new Promise<void>((resolve, reject) => srv.close((e) => (e ? reject(e) : resolve())));
+        await new Promise<void>((resolve, reject) => srv.close((e) => { if (e) reject(e); else resolve(); }));
       }
     }
 

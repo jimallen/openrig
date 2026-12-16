@@ -90,7 +90,7 @@ function createMockDaemon(captured: CapturedCall[]) {
   });
   return {
     server,
-    close: () => new Promise<void>((r) => server.close(() => r())),
+    close: () => new Promise<void>((r) => server.close(() => { r(); })),
     listen: () => new Promise<number>((r) => {
       server.listen(0, "127.0.0.1", () => {
         const addr = server.address();
@@ -166,12 +166,12 @@ describe("rig agent-image pin/unpin — a refused id prints the daemon's reason"
         res.writeHead(status, { "Content-Type": "application/json" });
         res.end(JSON.stringify(body));
       };
-      if (url.pathname === "/healthz") return json(200, { status: "ok" });
+      if (url.pathname === "/healthz") { json(200, { status: "ok" }); return; }
       if (req.method === "GET" && url.pathname === `/api/agent-images/library/${encodeURIComponent(SHARED)}`) {
-        return json(200, { id: SHARED, name: "shared", version: "1" });
+        json(200, { id: SHARED, name: "shared", version: "1" }); return;
       }
       if (req.method === "POST" && (url.pathname.endsWith("/pin") || url.pathname.endsWith("/unpin"))) {
-        return json(409, { error: "image_ambiguous", message: REASON });
+        json(409, { error: "image_ambiguous", message: REASON }); return;
       }
       res.writeHead(404);
       res.end();
@@ -183,7 +183,7 @@ describe("rig agent-image pin/unpin — a refused id prints the daemon's reason"
       });
     });
   });
-  afterAll(async () => { await new Promise<void>((r) => server.close(() => r())); });
+  afterAll(async () => { await new Promise<void>((r) => server.close(() => { r(); })); });
 
   for (const verb of ["pin", "unpin"]) {
     it(`${verb} prints the refusal message and exits 1`, async () => {
@@ -227,16 +227,16 @@ describe("rig agent-image — an id two library roots hold (workspaces-p646)", (
         res.writeHead(status, { "Content-Type": "application/json" });
         res.end(JSON.stringify(body));
       };
-      if (url.pathname === "/healthz") return json(200, { status: "ok" });
+      if (url.pathname === "/healthz") { json(200, { status: "ok" }); return; }
       requests.push(`${req.method ?? ""} ${url.pathname}${url.search}`);
-      if (req.method === "GET" && url.pathname === "/api/agent-images/library") return json(200, [copy("/u"), copy("/w")]);
-      if (req.method === "POST" && url.pathname === "/api/agent-images/prune") return json(200, { dryRun: false, forced: true, deleted: [], protected: [],
-        errors: [{ imageId: SHARED, error: "image_ambiguous", message: `agent image '${SHARED}' is held by 2 library roots (/u, /w); nothing was changed.`, details: { roots: ["/u", "/w"] } }] });
+      if (req.method === "GET" && url.pathname === "/api/agent-images/library") { json(200, [copy("/u"), copy("/w")]); return; }
+      if (req.method === "POST" && url.pathname === "/api/agent-images/prune") { json(200, { dryRun: false, forced: true, deleted: [], protected: [],
+        errors: [{ imageId: SHARED, error: "image_ambiguous", message: `agent image '${SHARED}' is held by 2 library roots (/u, /w); nothing was changed.`, details: { roots: ["/u", "/w"] } }] }); return; }
       const root = url.searchParams.get("root");
-      if (root === null) return json(409, { error: "image_ambiguous", message: `agent image '${SHARED}' is held by 2 library roots (/u, /w); nothing was changed.` });
-      if (url.pathname.endsWith("/preview")) return json(200, { ...copy(root), starterSnippet: "snippet" });
-      if (req.method === "GET") return json(200, copy(root));
-      return json(200, { ok: true, id: SHARED });
+      if (root === null) { json(409, { error: "image_ambiguous", message: `agent image '${SHARED}' is held by 2 library roots (/u, /w); nothing was changed.` }); return; }
+      if (url.pathname.endsWith("/preview")) { json(200, { ...copy(root), starterSnippet: "snippet" }); return; }
+      if (req.method === "GET") { json(200, copy(root)); return; }
+      json(200, { ok: true, id: SHARED });
     });
     port = await new Promise<number>((r) => {
       server.listen(0, "127.0.0.1", () => {
@@ -245,7 +245,7 @@ describe("rig agent-image — an id two library roots hold (workspaces-p646)", (
       });
     });
   });
-  afterAll(async () => { await new Promise<void>((r) => server.close(() => r())); });
+  afterAll(async () => { await new Promise<void>((r) => server.close(() => { r(); })); });
 
   async function run(args: string[]): Promise<{ exitCode: typeof process.exitCode; errors: string[]; logs: string[] }> {
     requests.length = 0;

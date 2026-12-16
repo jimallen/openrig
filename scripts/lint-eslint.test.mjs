@@ -146,7 +146,42 @@ test("oi4t.23.60: no-confusing-void-expression is enabled at error on its positi
   const ruleName = "@typescript-eslint/no-confusing-void-expression";
   const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
   assert.ok(javascript.rules[ruleName] === undefined || OFF.has(severity(javascript.rules[ruleName])), `${ruleName} must stay off JavaScript`);
-  assert.ok(NO_CONFUSING_VOID_EXPRESSION_FILES.length >= 780);
+  assert.ok(NO_CONFUSING_VOID_EXPRESSION_FILES.length >= 810);
+  const slice_workspaces_oi4t_23_68_files = [
+    "packages/cli/test/config-store-extended.test.ts",
+    "packages/cli/test/b67f-connection-auth.test.ts",
+    "packages/cli/test/agent-image.test.ts",
+    "packages/cli/test/send-recheck-unreadable.test.ts",
+    "packages/cli/test/config-atomic-write.test.ts",
+    "packages/cli/test/destroy-hc.test.ts",
+    "packages/cli/test/worktree-gc.test.ts",
+    "packages/cli/test/provider.test.ts",
+    "packages/cli/test/context.test.ts",
+    "packages/cli/test/launch-status-cli-sites-parity.test.ts",
+    "packages/cli/test/atomic-text-write.test.ts",
+    "packages/cli/test/bundle-check.test.ts",
+    "packages/cli/test/client-endpoint.test.ts",
+    "packages/cli/test/host-registry-http.test.ts",
+    "packages/cli/test/s4jl-destroy-ownership.test.ts",
+    "packages/cli/src/commands/auth.ts",
+    "packages/cli/test/b67f-review-fix.test.ts",
+    "packages/cli/test/config-daemon-values-parity.test.ts",
+    "packages/cli/test/hc-health.test.ts",
+    "packages/cli/test/http-fetch.test.ts",
+    "packages/cli/test/lwx3-peer-refusal.test.ts",
+    "packages/cli/test/ob79-12-healthz-redirect.test.ts",
+    "packages/cli/test/vgjv-stalled-daemon-diagnosis.test.ts",
+    "packages/cli/test/xow7-operator-owner.test.ts",
+    "packages/cli/test/daemon-lifecycle.test.ts",
+    "packages/cli/test/down-folder.test.ts",
+    "packages/cli/test/edg-file-store.test.ts",
+    "packages/cli/test/package-working-directory.test.ts",
+    "packages/cli/src/commands/daemon.ts",
+    "packages/cli/src/commands/host.ts",
+  ];
+  for (const relPath of slice_workspaces_oi4t_23_68_files) {
+    assert.ok(NO_CONFUSING_VOID_EXPRESSION_FILES.includes(relPath), `workspaces-oi4t.23.68 file missing from NO_CONFUSING_VOID_EXPRESSION_FILES: ${relPath}`);
+  }
   for (const rel of NO_CONFUSING_VOID_EXPRESSION_FILES) {
     const cfg = await eslint.calculateConfigForFile(join(ROOT, rel));
     assert.equal(severity(cfg.rules[ruleName]), 2, `${ruleName} must be enabled at error on ${rel}`);

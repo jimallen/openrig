@@ -683,7 +683,7 @@ describe("Daemon Lifecycle", () => {
       expect(deps.writeFile).not.toHaveBeenCalled();
       expect(listener.listening).toBe(true);
     } finally {
-      await new Promise<void>((resolve, reject) => listener.close((error) => error ? reject(error) : resolve()));
+      await new Promise<void>((resolve, reject) => listener.close((error) => { if (error) reject(error); else resolve(); }));
     }
   });
 
@@ -697,7 +697,7 @@ describe("Daemon Lifecycle", () => {
       listener.once("error", reject);
       listener.listen(port, "127.0.0.1", resolve);
     });
-    await new Promise<void>((resolve) => listener.close(() => resolve()));
+    await new Promise<void>((resolve) => listener.close(() => { resolve(); }));
     expect(await isPortOccupied("203.0.113.1", port)).toBe(false); // EADDRNOTAVAIL
     expect(await isPortOccupied("127.0.0.1", -1)).toBe(false); // synchronous bind error
   });
@@ -2174,7 +2174,7 @@ describe("daemonNotRunningError / printDaemonNotRunning (AC-4 shared honest erro
       const deps = mockDeps({
         exists: vi.fn(() => false), // no daemon.json -> stateless branch
         // /healthz ANSWERS 200, but after 400ms — past the 250ms probe, within a sane budget.
-        fetch: vi.fn(() => new Promise<{ ok: boolean }>((resolve) => setTimeout(() => resolve({ ok: true }), 400))),
+        fetch: vi.fn(() => new Promise<{ ok: boolean }>((resolve) => setTimeout(() => { resolve({ ok: true }); }, 400))),
       });
       const statusPromise = getDaemonStatus(deps);
       await vi.runAllTimersAsync();
@@ -2211,7 +2211,7 @@ describe("daemonNotRunningError / printDaemonNotRunning (AC-4 shared honest erro
     vi.useFakeTimers();
     try {
       const deps = mockDeps({
-        fetch: vi.fn(() => new Promise<{ ok: boolean }>((resolve) => setTimeout(() => resolve({ ok: true }), 400))), // answers > 250ms probe
+        fetch: vi.fn(() => new Promise<{ ok: boolean }>((resolve) => setTimeout(() => { resolve({ ok: true }); }, 400))), // answers > 250ms probe
       });
       const statusPromise = getDaemonStatus(deps);
       await vi.runAllTimersAsync();

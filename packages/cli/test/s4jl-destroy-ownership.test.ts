@@ -80,8 +80,8 @@ setInterval(() => {}, 1 << 30);`;
   let stderr = "";
   child.stderr.on("data", (chunk) => { stderr += String(chunk); });
   const outcome: Promise<{ kind: string; at: number }> = new Promise((resolve, reject) => {
-    child.stdout.once("data", (chunk) => resolve(JSON.parse(String(chunk).trim()) as { kind: string; at: number }));
-    child.once("exit", (code) => reject(new Error(`daemon-like child exited (${code !== null ? String(code) : "null"}) before answering: ${stderr}`)));
+    child.stdout.once("data", (chunk) => { resolve(JSON.parse(String(chunk).trim()) as { kind: string; at: number }); });
+    child.once("exit", (code) => { reject(new Error(`daemon-like child exited (${code !== null ? String(code) : "null"}) before answering: ${stderr}`)); });
   });
   return { child, outcome };
 }
@@ -106,7 +106,7 @@ function deps(overrides: Partial<DestroyDeps> = {}): DestroyDeps {
   return {
     stopDaemon: vi.fn(() => Promise.resolve()), inspectListener: vi.fn(() => Promise.resolve({ kind: "unreachable" as const })),
     findListeningPid: () => null, killProcess: () => {}, exists: existsSync,
-    renamePath: renameSync, removePath: (p) => rmSync(p, { recursive: true, force: true }),
+    renamePath: renameSync, removePath: (p) => { rmSync(p, { recursive: true, force: true }); },
     mkdirp: (p) => { mkdirSync(p, { recursive: true }); }, listManagedTmuxSessions: () => [],
     listManagedHcSeats: () => ["seat-a@demo"], killHcSeat: vi.fn(() => Promise.resolve("killed" as const)), sleep: () => Promise.resolve(),
     now: () => new Date("2031-05-06T07:08:09Z"),
@@ -139,8 +139,8 @@ describe("workspaces-s4jl: a daemon that starts while destroy moves its database
         movedAt = Date.now();
       };
       const d = deps({
-        renamePath: (from, to) => startDaemonThen(() => renameSync(from, to)),
-        removePath: (path) => startDaemonThen(() => rmSync(path, { recursive: true, force: true })),
+        renamePath: (from, to) => { startDaemonThen(() => { renameSync(from, to); }); },
+        removePath: (path) => { startDaemonThen(() => { rmSync(path, { recursive: true, force: true }); }); },
       });
       const result = await executeDestroy(plan("state", backup, l, d), d);
       const destroyedAt = Date.now();

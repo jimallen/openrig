@@ -35,7 +35,7 @@ it("explains when peer ownership cannot be proved before a write", async () => {
     expect(error.message).toMatch(/could not verify.*daemon/i);
     expect(seen).toEqual([]);
   } finally {
-    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+    await new Promise<void>((resolve, reject) => server.close((error) => { if (error) reject(error); else resolve(); }));
   }
 });
 
@@ -73,7 +73,7 @@ it("reports that an earlier redirect reached a server when the next peer cannot 
     expect(clientError).toMatchObject({ causeCode: "ERR_CREDENTIAL_REDIRECT_UNKNOWN", writeOutcome: "unknown" });
     expect(requests).toBe(2);
   } finally {
-    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+    await new Promise<void>((resolve, reject) => server.close((error) => { if (error) reject(error); else resolve(); }));
   }
 });
 
@@ -110,6 +110,6 @@ it.each([true, false])("reports the refusal through the CLI error path (json=%s)
     expect(message).toContain("credential and request were not sent");
     expect(message).toContain("Check the daemon's ownership");
   } finally {
-    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+    await new Promise<void>((resolve, reject) => server.close((error) => { if (error) reject(error); else resolve(); }));
   }
 });
