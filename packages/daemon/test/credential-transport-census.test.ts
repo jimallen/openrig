@@ -39,10 +39,10 @@ it("declares the hook transport from the canonical daemon surface", async () => 
   expect(await readFile(declaration, "utf8")).toBe('export * from "../../../../../src/credential-transport-surface.js";\n');
 });
 
-function consumerDiagnostics(consumer: string, canonicalOverride?: string): number[] {
+function consumerDiagnostics(consumers: string[], canonicalOverride?: string): number[][] {
   const root = resolve(import.meta.dirname, "../../..");
   const hookDirectory = resolve(root, "packages/daemon/assets/plugins/openrig-core/hooks/scripts");
-  const consumerPath = resolve(hookDirectory, "credential-consumer-probe.mts");
+  const consumerPaths = consumers.map((_, index) => resolve(hookDirectory, `credential-consumer-probe-${String(index)}.mts`));
   const canonicalPath = resolve(root, "packages/daemon/src/credential-transport-surface.ts");
   const options: ts.CompilerOptions = {
     allowJs: true, checkJs: false, noEmit: true, strict: true, skipLibCheck: true,
@@ -52,25 +52,30 @@ function consumerDiagnostics(consumer: string, canonicalOverride?: string): numb
   const host = ts.createCompilerHost(options);
   const readSource = host.getSourceFile.bind(host);
   host.getSourceFile = (name, language, onError, fresh) => {
-    if (name === consumerPath) return ts.createSourceFile(name, consumer, language);
+    const index = consumerPaths.indexOf(name);
+    const consumer = consumers[index];
+    if (consumer !== undefined) return ts.createSourceFile(name, consumer, language);
     if (name === canonicalPath && canonicalOverride !== undefined) return ts.createSourceFile(name, canonicalOverride, language);
     return readSource(name, language, onError, fresh);
   };
-  const program = ts.createProgram([consumerPath], options, host);
-  return ts.getPreEmitDiagnostics(program).filter((d) => d.file?.fileName === consumerPath).map((d) => d.code);
+  const program = ts.createProgram(consumerPaths, options, host);
+  const diagnostics = ts.getPreEmitDiagnostics(program);
+  return consumerPaths.map((path) => diagnostics.filter((d) => d.file?.fileName === path).map((d) => d.code));
 }
 
 it("type-checks valid hook consumers and rejects invalid arguments", () => {
   const prefix = 'import { safeCredentialFetch } from "./credential-transport.mjs";\n';
-  expect(consumerDiagnostics(`${prefix}safeCredentialFetch();\n`)).toEqual([]);
-  expect(consumerDiagnostics(`${prefix}safeCredentialFetch(123);\n`)).toContain(2345);
+  const diagnostics = consumerDiagnostics([`${prefix}safeCredentialFetch();\n`, `${prefix}safeCredentialFetch(123);\n`]);
+  expect(diagnostics[0]).toEqual([]);
+  expect(diagnostics[1]).toContain(2345);
 });
 
 it("derives hook consumer types from changes to the canonical surface", () => {
   const prefix = 'import { safeCredentialFetch } from "./credential-transport.mjs";\n';
   const changedSource = "export function safeCredentialFetch(value: number): void {}\n";
-  expect(consumerDiagnostics(`${prefix}safeCredentialFetch(123);\n`, changedSource)).toEqual([]);
-  expect(consumerDiagnostics(`${prefix}safeCredentialFetch();\n`, changedSource)).toContain(2554);
+  const diagnostics = consumerDiagnostics([`${prefix}safeCredentialFetch(123);\n`, `${prefix}safeCredentialFetch();\n`], changedSource);
+  expect(diagnostics[0]).toEqual([]);
+  expect(diagnostics[1]).toContain(2554);
 });
 
 function withTransportFixture(run: (temp: string, asset: string, declaration: string) => void): void {
