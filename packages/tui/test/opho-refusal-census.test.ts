@@ -4,11 +4,11 @@ import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { expect, it } from "vitest";
 
-it("classifies all nine daemon transport boundaries and has no outside direct fetch", () => {
+it("classifies all ten daemon transport boundaries and has no outside direct fetch", () => {
   const root = join(dirname(fileURLToPath(import.meta.url)), "../src");
   const clientPath = join(root, "daemon-client.ts");
   const client = ts.createSourceFile(clientPath, readFileSync(clientPath, "utf8"), ts.ScriptTarget.Latest, true);
-  const expected = ["openFleetEvents", "get", "post", "configBrowser", "readFile", "providerStatus", "usageAcrossHosts", "usageCost", "startupRequest"];
+  const expected = ["openFleetEvents", "get", "post", "configBrowser", "readFile", "providerStatus", "usageAcrossHosts", "usageCost", "graphsSummary", "startupRequest"];
   const counts: Map<string, { fetch: number; classify: number }> = new Map();
   const visit = (node: ts.Node): void => {
     if (ts.isMethodDeclaration(node) && node.name && expected.includes(node.name.getText(client))) {
@@ -16,7 +16,7 @@ it("classifies all nine daemon transport boundaries and has no outside direct fe
       const scan = (child: ts.Node): void => {
         if (ts.isCallExpression(child)) {
           const name = child.expression.getText(client);
-          if (name === "this.fetchImpl" || name === "fetchImpl") count.fetch++;
+          if (name === "this.fetchImpl" || name === "this.optionalFetchImpl" || name === "fetchImpl") count.fetch++;
           if (name === "this.checkRefusal") count.classify++;
         }
         ts.forEachChild(child, scan);

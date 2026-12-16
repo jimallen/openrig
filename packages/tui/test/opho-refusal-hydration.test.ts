@@ -35,6 +35,7 @@ describe("refusal guidance at hydration and display boundaries", () => {
     { section: "config", target: "/api/gateway/connections" },
     { section: "connections", target: "/api/gateway/slack/manifest" },
     { section: "topology", target: "/api/queue/qitem-blocker" },
+    { section: "cost", target: "/api/graphs/summary" },
   ] as const)("preserves $target guidance through $section hydration", async ({ section, target }) => {
     const calls: string[] = [];
     const client = new DaemonClient({ baseUrl: "http://127.0.0.1:17433", fetchImpl: (url) => {
@@ -42,6 +43,7 @@ describe("refusal guidance at hydration and display boundaries", () => {
       calls.push(request.pathname);
       if (request.pathname === target) return Promise.resolve(new Response(JSON.stringify({ error: "outside_tailnet", what_to_do: hint }), { status: 403 }));
       if (request.pathname === "/api/config") return Promise.resolve(Response.json({ readOnly: true, entries: [], sources: [], exclusions: [] }));
+      if (request.pathname === "/api/telemetry/usage/cost") return Promise.resolve(Response.json({ seats: [], note: "" }));
       if (request.pathname === "/api/queue/list" && request.searchParams.get("state") === "blocked") return Promise.resolve(Response.json([{
         qitemId: "qitem-waiter", blockedOn: "qitem-blocker", state: "blocked", destinationSession: "worker@rig",
         handedOffTo: null, tier: null, tags: null, summary: "Waiting", claimedAt: null, tsUpdated: "2026-09-11T00:00:00Z",

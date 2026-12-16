@@ -7737,6 +7737,14 @@
     },
     {
       "file": "packages/tui/src/hydrate.ts",
+      "line": 483,
+      "site": "hydrateSnapshot:graphsSummary",
+      "verdict": "records returned EDG summary status; client controls guidance retention",
+      "evidence": "packages/tui/src/hydrate.ts:483 and enclosing branch",
+      "classification": "not applicable"
+    },
+    {
+      "file": "packages/tui/src/hydrate.ts",
       "line": 486,
       "site": "hydrateSnapshot:providerStatus",
       "verdict": "records returned provider error; client controls guidance retention",
@@ -8925,6 +8933,16 @@
     },
     {
       "file": "packages/tui/src/daemon-client.ts",
+      "line": 462,
+      "site": "graphsSummary:fetch#stored",
+      "verdict": "Calls this.checkRefusal on the response body so guided refusals stop the ambient TUI session or initiating action and preserve what_to_do guidance.",
+      "evidence": "packages/tui/src/daemon-client.ts:462-467 and checkRefusal",
+      "classification": "hint kept",
+      "status": "resolved",
+      "resolution": "workspaces-8fw0g: graphsSummary calls this.checkRefusal so guided refusals stop the ambient TUI session or the initiating action and preserve the guidance."
+    },
+    {
+      "file": "packages/tui/src/daemon-client.ts",
       "line": 471,
       "site": "startupRequest:fetch#stored",
       "verdict": "Passes the full response body to StartupRequestError; downstream rendering remains open.",
@@ -9023,6 +9041,14 @@
       "site": "usageCost:checkRefusal",
       "verdict": "Reports an already detected refusal; this call does not discard a daemon response.",
       "evidence": "packages/tui/src/daemon-client.ts:383",
+      "classification": "not applicable"
+    },
+    {
+      "file": "packages/tui/src/daemon-client.ts",
+      "line": 467,
+      "site": "graphsSummary:checkRefusal",
+      "verdict": "Reports an already detected refusal; this call does not discard a daemon response.",
+      "evidence": "packages/tui/src/daemon-client.ts:467",
       "classification": "not applicable"
     },
     {

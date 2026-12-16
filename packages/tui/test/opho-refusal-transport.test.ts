@@ -12,6 +12,7 @@ const cases: [string, (client: DaemonClient) => Promise<unknown>][] = [
   ["provider status", client => client.providerStatus()],
   ["usage across hosts", client => client.usageAcrossHosts()],
   ["usage cost", client => client.usageCost()],
+  ["graphs summary", client => client.graphsSummary()],
 ];
 
 describe("daemon refusal guidance", () => {
