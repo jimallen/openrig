@@ -248,7 +248,7 @@ describe("rig seat status", () => {
     const output = await captureLogs(() => command.parseAsync(["node", "rig", "seat", "revoke-credential", "dev-impl@seat-rig", "--json"]).then(() => {}));
     expect(paths).toEqual(["/api/seat/dev-impl%40seat-rig/credential/revoke"]);
     expect(bodies).toEqual([{}]);
-    expect(JSON.parse(output.logs[0]!)).toMatchObject({ ok: true, revoked: 1 });
+    expect(JSON.parse(must(output.logs[0], "JSON log output"))).toMatchObject({ ok: true, revoked: 1 });
   });
   afterEach(() => {
     vi.useRealTimers();
@@ -406,8 +406,8 @@ describe("rig seat status", () => {
 
     await captureLogs(async () => {
       const command = makeCommand(deps);
-      const seat = command.commands.find((candidate) => candidate.name() === "seat")!;
-      seat.commands.find((candidate) => candidate.name() === "launch")!.exitOverride();
+      const seat = must(command.commands.find((candidate) => candidate.name() === "seat"), "seat subcommand");
+      must(seat.commands.find((candidate) => candidate.name() === "launch"), "launch subcommand").exitOverride();
       try {
         await command.parseAsync([
           "node", "rig", "seat", "launch", "dev-impl@seat-rig",
@@ -446,9 +446,10 @@ describe("rig seat status", () => {
     vi.useFakeTimers();
     const fetchImpl = vi.fn((_url: unknown, init?: RequestInit) => new Promise<Response>((resolve, reject) => {
       const timer = setTimeout(() => resolve(Response.json(FRESH_LAUNCH_RESULT)), 6_000);
-      init!.signal!.addEventListener("abort", () => {
+      const signal = must(init?.signal, "request abort signal");
+      signal.addEventListener("abort", () => {
         clearTimeout(timer);
-        const reason: unknown = init!.signal!.reason;
+        const reason: unknown = signal.reason;
         reject(reason instanceof Error ? reason : new Error(String(reason)));
       }, { once: true });
     }));
@@ -471,8 +472,9 @@ describe("rig seat status", () => {
   it.each([false, true].flatMap(json => [false, true].map(plan => ({ json, plan }))))("launch reports an unknown outcome without retrying on timeout (%j)", async ({ json, plan }) => {
     vi.useFakeTimers();
     const fetchImpl = vi.fn((_url: unknown, init?: RequestInit) => new Promise<Response>((_resolve, reject) => {
-      init!.signal!.addEventListener("abort", () => {
-        const reason: unknown = init!.signal!.reason;
+      const signal = must(init?.signal, "request abort signal");
+      signal.addEventListener("abort", () => {
+        const reason: unknown = signal.reason;
         reject(reason instanceof Error ? reason : new Error(String(reason)));
       }, { once: true });
     }));
@@ -506,8 +508,9 @@ describe("rig seat status", () => {
   it.each([false, true])("default-path continue reports an unknown outcome without retrying on timeout (json=%s)", async json => {
     vi.useFakeTimers();
     const fetchImpl = vi.fn((_url: unknown, init?: RequestInit) => new Promise<Response>((_resolve, reject) => {
-      init!.signal!.addEventListener("abort", () => {
-        const reason: unknown = init!.signal!.reason;
+      const signal = must(init?.signal, "request abort signal");
+      signal.addEventListener("abort", () => {
+        const reason: unknown = signal.reason;
         reject(reason instanceof Error ? reason : new Error(String(reason)));
       }, { once: true });
     }));
@@ -832,11 +835,10 @@ describe("rig seat status", () => {
 
   it("`rig seat handover` help describes the mutation and documents --dry-run for planning", () => {
     const seatCmd = seatCommand();
-    const handoverSubcmd = seatCmd.commands.find((c) => c.name() === "handover");
-    expect(handoverSubcmd).toBeDefined();
-    expect(handoverSubcmd!.description()).toContain("Hand a seat to a successor");
-    expect(handoverSubcmd!.description()).toContain("--dry-run");
-    expect(handoverSubcmd!.description()).not.toBe("Plan a safe two-phase seat handover");
+    const handoverSubcmd = must(seatCmd.commands.find((c) => c.name() === "handover"), "handover subcommand");
+    expect(handoverSubcmd.description()).toContain("Hand a seat to a successor");
+    expect(handoverSubcmd.description()).toContain("--dry-run");
+    expect(handoverSubcmd.description()).not.toBe("Plan a safe two-phase seat handover");
   });
 });
 
@@ -988,9 +990,10 @@ describe("seat request deadlines (#260)", () => {
   function slowClient(respondAfterMs: number | null, response: () => Response) {
     const fetchImpl = vi.fn((_url: unknown, init?: RequestInit) => new Promise<Response>((resolve, reject) => {
       const timer = respondAfterMs === null ? undefined : setTimeout(() => resolve(response()), respondAfterMs);
-      init!.signal!.addEventListener("abort", () => {
+      const signal = must(init?.signal, "request abort signal");
+      signal.addEventListener("abort", () => {
         if (timer) clearTimeout(timer);
-        const reason: unknown = init!.signal!.reason;
+        const reason: unknown = signal.reason;
         reject(reason instanceof Error ? reason : new Error(String(reason)));
       }, { once: true });
     }));
@@ -1060,9 +1063,10 @@ describe("seat request deadlines (#260)", () => {
         expect(text).toContain("handover outcome is unknown");
         expect(text).toContain("rig seat status dev-impl@seat-rig");
         // OF-288: the status command is set off, so the full stop after it is not pasted with it.
-        const guidance = output.errors.find((l) => l.includes("rig seat status"))!;
-        expect(setOffCommands(guidance).map(rigWords)).toEqual([["seat", "status", "dev-impl@seat-rig"]]);
-        expect(closesCleanly(guidance, setOffCommands(guidance)[0]!)).toBe(true);
+        const guidance = must(output.errors.find((l) => l.includes("rig seat status")), "guidance line");
+        const commands = setOffCommands(guidance);
+        expect(commands.map(rigWords)).toEqual([["seat", "status", "dev-impl@seat-rig"]]);
+        expect(closesCleanly(guidance, must(commands[0], "first set-off command"))).toBe(true);
       }
       expect(text).toContain("may still be working");
       expect(text).not.toMatch(/cancel|handover failed|safe to retry/i);

@@ -545,6 +545,16 @@ export const NO_NON_NULL_ASSERTION_FILES = [
   "packages/daemon/src/domain/model-error-loop-state.ts",
   "packages/daemon/src/domain/native-inbox-settlement.ts",
   "packages/daemon/src/domain/network/remote-write-policy.ts",
+  // cli cohort 1/6 (workspaces-oi4t.23.48)
+  "packages/cli/test/queue.test.ts",
+  "packages/cli/test/cross-host-http.test.ts",
+  "packages/cli/test/bundle.test.ts",
+  "packages/cli/test/ps-compact.test.ts",
+  "packages/cli/test/worktree-sweep.test.ts",
+  "packages/cli/test/ps.test.ts",
+  "packages/cli/test/start.test.ts",
+  "packages/cli/test/seat.test.ts",
+  "packages/cli/test/harnesstax-declared-configurations.test.ts",
 ];
 
 export default defineConfig(

@@ -162,7 +162,7 @@ test("oi4t.23.60: no-confusing-void-expression is enabled at error on its positi
 
 test("oi4t.23.4+: no-non-null-assertion is enabled at error on cohort files, off on JS, and detects a non-null assertion", async () => {
   const rule = "@typescript-eslint/no-non-null-assertion";
-  assert.ok(NO_NON_NULL_ASSERTION_FILES.length >= 320, "cohort positive scope must list at least the 320 enrolled no-non-null-assertion files");
+  assert.ok(NO_NON_NULL_ASSERTION_FILES.length >= 329, "cohort positive scope must list at least the 329 enrolled no-non-null-assertion files");
   const cohort2Files = [
     "packages/daemon/src/adapters/agy-protocol.ts",
     "packages/daemon/src/adapters/claude-code-adapter.ts",
@@ -528,6 +528,20 @@ test("oi4t.23.4+: no-non-null-assertion is enabled at error on cohort files, off
   ];
   for (const relPath of cohort4Slice6Files) {
     assert.ok(NO_NON_NULL_ASSERTION_FILES.includes(relPath), `oi4t.23.109 file missing from NO_NON_NULL_ASSERTION_FILES: ${relPath}`);
+  }
+  const cliCohort1Files = [
+    "packages/cli/test/queue.test.ts",
+    "packages/cli/test/cross-host-http.test.ts",
+    "packages/cli/test/bundle.test.ts",
+    "packages/cli/test/ps-compact.test.ts",
+    "packages/cli/test/worktree-sweep.test.ts",
+    "packages/cli/test/ps.test.ts",
+    "packages/cli/test/start.test.ts",
+    "packages/cli/test/seat.test.ts",
+    "packages/cli/test/harnesstax-declared-configurations.test.ts",
+  ];
+  for (const relPath of cliCohort1Files) {
+    assert.ok(NO_NON_NULL_ASSERTION_FILES.includes(relPath), `oi4t.23.48 file missing from NO_NON_NULL_ASSERTION_FILES: ${relPath}`);
   }
   const eslint = new ESLint({ cwd: ROOT });
   const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));

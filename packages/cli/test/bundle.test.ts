@@ -1,5 +1,6 @@
 import os from "node:os";
 import { stubChildProcess } from "./helpers/stub-child-process.js";
+import { must } from "./helpers/must.js";
 import fs from "node:fs";
 import { describe, it, expect, vi, beforeAll, afterAll } from "vitest";
 import http from "node:http";
@@ -219,7 +220,7 @@ describe("Bundle CLI", () => {
     const { logs } = await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "bundle", "create", "/tmp/drifted.yaml", "-o", "/tmp/d.rigbundle", "--allow-drift", "--json"]);
     });
-    const parsed = JSON.parse(logs.find((l) => l.trim().startsWith("{"))!) as { warning: string; archiveHash: string };
+    const parsed = JSON.parse(must(logs.find((l) => l.trim().startsWith("{")), "JSON log line")) as { warning: string; archiveHash: string };
     expect(parsed.warning).toContain("live rig has 2/3");
     expect(parsed.archiveHash).toBe("abc123");
   });
@@ -238,14 +239,14 @@ describe("Bundle CLI", () => {
     await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "bundle", "create", "/tmp/drifted.yaml", "-o", "/tmp/d.rigbundle", "--allow-drift"]);
     });
-    expect(capturedCreateBodies[0]!["allowDrift"]).toBe(true);
+    expect(must(capturedCreateBodies[0], "captured create body")["allowDrift"]).toBe(true);
 
     // Absent by default — an override must be asked for, never defaulted on.
     capturedCreateBodies = [];
     await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "bundle", "create", "/tmp/rig.yaml", "-o", "/tmp/t.rigbundle"]);
     });
-    expect(capturedCreateBodies[0]!["allowDrift"]).toBeUndefined();
+    expect(must(capturedCreateBodies[0], "captured create body")["allowDrift"]).toBeUndefined();
   });
 
   it("bundle create uses --bundle-version without colliding with the CLI version flag", async () => {
@@ -313,7 +314,7 @@ describe("Bundle CLI", () => {
       await makeCmd().parseAsync(["node", "rig", "bundle", "install", "/tmp/blocked.rigbundle", "--json"]);
     });
     expect(stdout).toHaveLength(1);
-    expect((JSON.parse(stdout[0]!) as { error: string }).error).toBe("blocked");
+    expect((JSON.parse(must(stdout[0], "stdout[0]")) as { error: string }).error).toBe("blocked");
     expect(exitCode).toBe(1);
   });
 
@@ -397,7 +398,7 @@ describe("Bundle CLI", () => {
     await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "bundle", "create", nodePath.join(dir, "rig.yaml"), "-o", nodePath.join(dir, "out.rigbundle"), "--preset", "all-pi"]);
     });
-    const body = capturedCreateBodies.at(-1)!;
+    const body = must(capturedCreateBodies.at(-1), "captured create body");
     expect(body["configuration"]).toEqual({ id: "build.lead=pi", preset: "all-pi" });
     expect(String(body["specPath"])).toContain("rig-configuration-");
     expect(body["bundleName"]).toBe("r");
@@ -448,7 +449,7 @@ describe("Bundle CLI", () => {
     await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "bundle", "install", "/tmp/test.rigbundle", "--plan"]);
     });
-    const body = capturedInstallBodies.at(-1)!;
+    const body = must(capturedInstallBodies.at(-1), "captured install body");
     expect(body["plan"]).toBe(true);
     expect(body["targetRoot"]).toBeUndefined();
     expect(body["bundlePath"]).toBe("/tmp/test.rigbundle");
@@ -464,9 +465,9 @@ describe("Bundle CLI", () => {
         "--rig-root", "/my/project",
       ]);
     });
-    const createBody = capturedCreateBodies[capturedCreateBodies.length - 1];
+    const createBody = must(capturedCreateBodies[capturedCreateBodies.length - 1], "captured create body");
     expect(createBody).toBeTruthy();
-    expect(createBody!["rigRoot"]).toMatch(/\/my\/project/);
+    expect(createBody["rigRoot"]).toMatch(/\/my\/project/);
   });
 
   // Item 1 / slice-05: --notes flag is captured into provenance in the request body
@@ -479,11 +480,11 @@ describe("Bundle CLI", () => {
         "--notes", "checkpoint-2-part-3 fixture",
       ]);
     });
-    const createBody = capturedCreateBodies[capturedCreateBodies.length - 1];
+    const createBody = must(capturedCreateBodies[capturedCreateBodies.length - 1], "captured create body");
     expect(createBody).toBeTruthy();
-    const provenance = createBody!["provenance"] as Record<string, unknown> | undefined;
+    const provenance = must(createBody["provenance"] as Record<string, unknown> | undefined, "provenance");
     expect(provenance).toBeTruthy();
-    expect(provenance!["notes"]).toBe("checkpoint-2-part-3 fixture");
+    expect(provenance["notes"]).toBe("checkpoint-2-part-3 fixture");
   });
 
   // Item 1 / slice-05: provenance auto-includes hostname + cliVersion at invoke time
@@ -495,17 +496,17 @@ describe("Bundle CLI", () => {
         "-o", "/tmp/test.rigbundle",
       ]);
     });
-    const createBody = capturedCreateBodies[capturedCreateBodies.length - 1];
+    const createBody = must(capturedCreateBodies[capturedCreateBodies.length - 1], "captured create body");
     expect(createBody).toBeTruthy();
-    const provenance = createBody!["provenance"] as Record<string, unknown> | undefined;
+    const provenance = must(createBody["provenance"] as Record<string, unknown> | undefined, "provenance");
     expect(provenance).toBeTruthy();
     // hostname and cliVersion auto-populate (real os.hostname() + CLI package.json read)
-    expect(typeof provenance!["sourceHost"]).toBe("string");
-    expect((provenance!["sourceHost"] as string).length).toBeGreaterThan(0);
-    expect(typeof provenance!["cliVersion"]).toBe("string");
-    expect((provenance!["cliVersion"] as string).length).toBeGreaterThan(0);
+    expect(typeof provenance["sourceHost"]).toBe("string");
+    expect((provenance["sourceHost"] as string).length).toBeGreaterThan(0);
+    expect(typeof provenance["cliVersion"]).toBe("string");
+    expect((provenance["cliVersion"] as string).length).toBeGreaterThan(0);
     // notes is undefined when --notes not passed (no empty string sent)
-    expect(provenance!["notes"]).toBeUndefined();
+    expect(provenance["notes"]).toBeUndefined();
   });
 
   // Item 2 / slice-05: --min-daemon-version + --min-cli-version flags wire into request body compatibility
@@ -519,12 +520,12 @@ describe("Bundle CLI", () => {
         "--min-cli-version", "0.3.2",
       ]);
     });
-    const createBody = capturedCreateBodies[capturedCreateBodies.length - 1];
+    const createBody = must(capturedCreateBodies[capturedCreateBodies.length - 1], "captured create body");
     expect(createBody).toBeTruthy();
-    const compatibility = createBody!["compatibility"] as Record<string, unknown> | undefined;
+    const compatibility = must(createBody["compatibility"] as Record<string, unknown> | undefined, "compatibility");
     expect(compatibility).toBeTruthy();
-    expect(compatibility!["minDaemonVersion"]).toBe("0.3.2");
-    expect(compatibility!["minCliVersion"]).toBe("0.3.2");
+    expect(compatibility["minDaemonVersion"]).toBe("0.3.2");
+    expect(compatibility["minCliVersion"]).toBe("0.3.2");
   });
 
   // Item 2 / slice-05: --min-daemon-version alone (partial) still wires
@@ -537,12 +538,12 @@ describe("Bundle CLI", () => {
         "--min-daemon-version", "0.3.2",
       ]);
     });
-    const createBody = capturedCreateBodies[capturedCreateBodies.length - 1];
+    const createBody = must(capturedCreateBodies[capturedCreateBodies.length - 1], "captured create body");
     expect(createBody).toBeTruthy();
-    const compatibility = createBody!["compatibility"] as Record<string, unknown> | undefined;
+    const compatibility = must(createBody["compatibility"] as Record<string, unknown> | undefined, "compatibility");
     expect(compatibility).toBeTruthy();
-    expect(compatibility!["minDaemonVersion"]).toBe("0.3.2");
-    expect(compatibility!["minCliVersion"]).toBeUndefined();
+    expect(compatibility["minDaemonVersion"]).toBe("0.3.2");
+    expect(compatibility["minCliVersion"]).toBeUndefined();
   });
 
   // Item 2 / slice-05 Checkpoint 3.3: bundle install --skip-version-check wires through
@@ -555,12 +556,12 @@ describe("Bundle CLI", () => {
         "--skip-version-check",
       ]);
     });
-    const installBody = capturedInstallBodies[capturedInstallBodies.length - 1];
+    const installBody = must(capturedInstallBodies[capturedInstallBodies.length - 1], "captured install body");
     expect(installBody).toBeTruthy();
-    expect(installBody!["skipVersionCheck"]).toBe(true);
+    expect(installBody["skipVersionCheck"]).toBe(true);
     // cliVersion auto-included (read at call time via getCliVersion)
-    expect(typeof installBody!["cliVersion"]).toBe("string");
-    expect((installBody!["cliVersion"] as string).length).toBeGreaterThan(0);
+    expect(typeof installBody["cliVersion"]).toBe("string");
+    expect((installBody["cliVersion"] as string).length).toBeGreaterThan(0);
   });
 
   it("bundle install without --skip-version-check sets skipVersionCheck=false and still sends cliVersion", async () => {
@@ -571,10 +572,10 @@ describe("Bundle CLI", () => {
         "--yes", "--target", "/tmp/target",
       ]);
     });
-    const installBody = capturedInstallBodies[capturedInstallBodies.length - 1];
+    const installBody = must(capturedInstallBodies[capturedInstallBodies.length - 1], "captured install body");
     expect(installBody).toBeTruthy();
-    expect(installBody!["skipVersionCheck"]).toBe(false);
-    expect(typeof installBody!["cliVersion"]).toBe("string");
+    expect(installBody["skipVersionCheck"]).toBe(false);
+    expect(typeof installBody["cliVersion"]).toBe("string");
   });
 
   // Item 3 / slice-05 Checkpoint 4.2: --force flag wires through to request body
@@ -587,9 +588,9 @@ describe("Bundle CLI", () => {
         "--force",
       ]);
     });
-    const installBody = capturedInstallBodies[capturedInstallBodies.length - 1];
+    const installBody = must(capturedInstallBodies[capturedInstallBodies.length - 1], "captured install body");
     expect(installBody).toBeTruthy();
-    expect(installBody!["force"]).toBe(true);
+    expect(installBody["force"]).toBe(true);
   });
 
   it("bundle install without --force sets force=false in request body (operator-explicit opt-in only)", async () => {
@@ -600,9 +601,9 @@ describe("Bundle CLI", () => {
         "--yes", "--target", "/tmp/target",
       ]);
     });
-    const installBody = capturedInstallBodies[capturedInstallBodies.length - 1];
+    const installBody = must(capturedInstallBodies[capturedInstallBodies.length - 1], "captured install body");
     expect(installBody).toBeTruthy();
-    expect(installBody!["force"]).toBe(false);
+    expect(installBody["force"]).toBe(false);
   });
 
   // Item 4 / slice-05 Checkpoint 5.2: rig bundle history subcommand
@@ -632,7 +633,7 @@ describe("Bundle CLI", () => {
     });
     const parsed = JSON.parse(logs.join("")) as { records: { targetRigName: string }[] };
     expect(parsed.records).toHaveLength(1);
-    expect(parsed.records[0]!.targetRigName).toBe("alpha");
+    expect(must(parsed.records[0], "parsed.records[0]").targetRigName).toBe("alpha");
   });
 
   // Item 2 / slice-05: no flags → compatibility omitted (no empty object sent)
@@ -644,9 +645,9 @@ describe("Bundle CLI", () => {
         "-o", "/tmp/test.rigbundle",
       ]);
     });
-    const createBody = capturedCreateBodies[capturedCreateBodies.length - 1];
+    const createBody = must(capturedCreateBodies[capturedCreateBodies.length - 1], "captured create body");
     expect(createBody).toBeTruthy();
-    expect(createBody!["compatibility"]).toBeUndefined();
+    expect(createBody["compatibility"]).toBeUndefined();
   });
 
   // Item 1 / slice-05: authorSession populates when OPENRIG_SESSION_NAME env is set
@@ -665,10 +666,10 @@ describe("Bundle CLI", () => {
       if (origEnv === undefined) delete process.env["OPENRIG_SESSION_NAME"];
       else process.env["OPENRIG_SESSION_NAME"] = origEnv;
     }
-    const createBody = capturedCreateBodies[capturedCreateBodies.length - 1];
+    const createBody = must(capturedCreateBodies[capturedCreateBodies.length - 1], "captured create body");
     expect(createBody).toBeTruthy();
-    const provenance = createBody!["provenance"] as Record<string, unknown> | undefined;
+    const provenance = must(createBody["provenance"] as Record<string, unknown> | undefined, "provenance");
     expect(provenance).toBeTruthy();
-    expect(provenance!["authorSession"]).toBe("velocity-driver@openrig-velocity");
+    expect(provenance["authorSession"]).toBe("velocity-driver@openrig-velocity");
   });
 });

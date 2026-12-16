@@ -1,6 +1,7 @@
 import { fakeTransportProtection } from "./helpers/wire-daemon-client.js";
 import { asDaemonClient } from "./helpers/mock-daemon-client.js";
 import { asLifecycleDeps } from "./helpers/mock-lifecycle-deps.js";
+import { must } from "./helpers/must.js";
 // OPR.0.4.6.MH4 C4 — the http transport branch + §4 target-sugar/precedence
 // matrix for the four cross-host coordination verbs. Everything runs through
 // the shipped depsOverride injection (mock clientFactory + hostRegistryLoader
@@ -205,7 +206,7 @@ describe("send --host (http branch)", () => {
 
     expect(sshRunnerNeverCalled).not.toHaveBeenCalled();
     expect(h.calls.length).toBe(1);
-    const call = h.calls[0]!;
+    const call = must(h.calls[0], "first recorded call");
     expect(call.url).toBe("http://vps-b:7433");
     expect(call.method).toBe("POST");
     expect(call.path).toBe("/api/transport/send");
@@ -224,7 +225,7 @@ describe("send --host (http branch)", () => {
     vi.stubEnv("OPENRIG_WORKSPACE_OPERATOR_SEAT_NAME", "operator-jim@kernel");
     const h = mockClient(() => ({ status: 200, data: { ok: true } }));
     await sendCommand(httpDeps(h)).parseAsync(["--host", "vps-b", "dev-impl@my-rig", "hello"], { from: "user" });
-    const body = h.calls[0]!.body as Record<string, unknown>;
+    const body = must(h.calls[0], "first recorded call").body as Record<string, unknown>;
     expect(String(body["text"])).toContain("From: operator-jim@kernel");
     expect(String(body["text"])).not.toContain("<unknown sender>");
     expect(body["actorSession"]).toBeNull();
@@ -234,7 +235,7 @@ describe("send --host (http branch)", () => {
     vi.stubEnv("OPENRIG_WORKSPACE_OPERATOR_SEAT_NAME", "operator-jim@kernel");  // OPENRIG_SESSION_NAME is relay@my-rig (beforeEach)
     const h = mockClient(() => ({ status: 200, data: { ok: true } }));
     await sendCommand(httpDeps(h)).parseAsync(["--host", "vps-b", "dev-impl@my-rig", "hello"], { from: "user" });
-    const body = h.calls[0]!.body as Record<string, unknown>;
+    const body = must(h.calls[0], "first recorded call").body as Record<string, unknown>;
     expect(String(body["text"])).toContain("From: relay@my-rig");
     expect(String(body["text"])).not.toContain("operator-jim@kernel");
     expect(body["actorSession"]).toBe("relay@my-rig");
@@ -259,7 +260,7 @@ describe("send --host (http branch)", () => {
       vi.stubEnv("OPENRIG_WORKSPACE_OPERATOR_SEAT_NAME", "openrig-23");
       const h = mockClient(() => ({ status: 200, data: { ok: true } }));
       await sendCommand(withSelf(h)).parseAsync(["--host", "vps-b", "dev-impl@my-rig", "hello"], { from: "user" });
-      const body = h.calls.find((c) => c.path === "/api/transport/send")!.body as Record<string, unknown>;
+      const body = must(h.calls.find((c) => c.path === "/api/transport/send"), "send call").body as Record<string, unknown>;
       expect(body["origin"]).toEqual({ host: "origin-host", sender: "unknown" });
       expect(String(body["text"])).toContain("From: openrig-23");
     });
@@ -267,7 +268,7 @@ describe("send --host (http branch)", () => {
     it("a seat: origin names the seat on this host, the triple its From line carries", async () => {
       const h = mockClient(() => ({ status: 200, data: { ok: true } }));  // OPENRIG_SESSION_NAME is relay@my-rig (beforeEach)
       await sendCommand(withSelf(h)).parseAsync(["--host", "vps-b", "dev-impl@my-rig", "hello"], { from: "user" });
-      const body = h.calls.find((c) => c.path === "/api/transport/send")!.body as Record<string, unknown>;
+      const body = must(h.calls.find((c) => c.path === "/api/transport/send"), "send call").body as Record<string, unknown>;
       expect(body["origin"]).toEqual({ host: "origin-host", sender: "relay@my-rig@origin-host" });
       expect(String(body["text"])).toContain("From: relay@my-rig@origin-host");
     });
@@ -275,11 +276,11 @@ describe("send --host (http branch)", () => {
     it("raw text, or no id for this host, states no origin: the far end then shows the text as written", async () => {
       const raw = mockClient(() => ({ status: 200, data: {} }));
       await sendCommand(withSelf(raw)).parseAsync(["--host", "vps-b", "dev-impl@my-rig", "/compact", "--raw"], { from: "user" });
-      expect(raw.calls.find((c) => c.path === "/api/transport/send")!.body).not.toHaveProperty("origin");
+      expect(must(raw.calls.find((c) => c.path === "/api/transport/send"), "raw send call").body).not.toHaveProperty("origin");
       vi.stubEnv("OPENRIG_DB", join(home, "absent.sqlite"));
       const noSelf = mockClient(() => ({ status: 200, data: { ok: true } }));
       await sendCommand(httpDeps(noSelf)).parseAsync(["--host", "vps-b", "dev-impl@my-rig", "hello"], { from: "user" });
-      expect(noSelf.calls.find((c) => c.path === "/api/transport/send")!.body).not.toHaveProperty("origin");
+      expect(must(noSelf.calls.find((c) => c.path === "/api/transport/send"), "no-self send call").body).not.toHaveProperty("origin");
     });
   });
 
@@ -303,7 +304,7 @@ describe("send --host (http branch)", () => {
     const h = mockClient(() => ({ status: 200, data: {} }));
     const cmd = sendCommand(httpDeps(h));
     await cmd.parseAsync(["--host", "vps-b", "dev-impl@my-rig", "/compact", "--raw"], { from: "user" });
-    const body = h.calls[0]!.body as Record<string, unknown>;
+    const body = must(h.calls[0], "first recorded call").body as Record<string, unknown>;
     expect(body["text"]).toBe("/compact");
   });
 
@@ -312,7 +313,7 @@ describe("send --host (http branch)", () => {
     const cmd = sendCommand(httpDeps(h));
     await cmd.parseAsync(["--host", "anon-b", "dev-impl@my-rig", "hello"], { from: "user" });
     expect(h.calls.length).toBe(1);
-    const headers = h.calls[0]!.options?.headers ?? {};
+    const headers = must(h.calls[0], "first recorded call").options?.headers ?? {};
     expect("Authorization" in headers).toBe(false);
     expect(captured.stdoutLines).toContain("Sent to dev-impl@my-rig");
     expect(process.exitCode).toBeUndefined();
@@ -323,8 +324,9 @@ describe("send --host (http branch)", () => {
     const cmd = sendCommand(httpDeps(h));
     await cmd.parseAsync(["dev-impl@my-rig@vps-b", "hello"], { from: "user" });
     expect(h.calls.length).toBe(1);
-    expect((h.calls[0]!.body as Record<string, unknown>)["session"]).toBe("dev-impl@my-rig");
-    expect(h.calls[0]!.url).toBe("http://vps-b:7433");
+    const call = must(h.calls[0], "first recorded call");
+    expect((call.body as Record<string, unknown>)["session"]).toBe("dev-impl@my-rig");
+    expect(call.url).toBe("http://vps-b:7433");
   });
 
   it("--host conflict with a DIFFERENT sugar host: structured error, zero remote calls", async () => {
@@ -342,7 +344,7 @@ describe("send --host (http branch)", () => {
     const cmd = sendCommand(httpDeps(h));
     await cmd.parseAsync(["dev-impl@my-rig", "hello"], { from: "user" });
     expect(h.calls.length).toBe(1);
-    expect(h.calls[0]!.url).toBe("http://vps-b:7433");
+    expect(must(h.calls[0], "first recorded call").url).toBe("http://vps-b:7433");
   });
 
   it("explicit --host beats the persisted selection", async () => {
@@ -350,7 +352,7 @@ describe("send --host (http branch)", () => {
     const h = mockClient(() => ({ status: 200, data: {} }));
     const cmd = sendCommand(httpDeps(h));
     await cmd.parseAsync(["--host", "vps-c", "dev-impl@my-rig", "hello"], { from: "user" });
-    expect(h.calls[0]!.url).toBe("http://vps-c:7433");
+    expect(must(h.calls[0], "first recorded call").url).toBe("http://vps-c:7433");
   });
 
   it("sugar beats the persisted selection", async () => {
@@ -358,7 +360,7 @@ describe("send --host (http branch)", () => {
     const h = mockClient(() => ({ status: 200, data: {} }));
     const cmd = sendCommand(httpDeps(h));
     await cmd.parseAsync(["dev-impl@my-rig@vps-b", "hello"], { from: "user" });
-    expect(h.calls[0]!.url).toBe("http://vps-b:7433");
+    expect(must(h.calls[0], "first recorded call").url).toBe("http://vps-b:7433");
   });
 
   it("--verify prints the REMOTE verdict verbatim (remote-authoritative, never locally synthesized)", async () => {
@@ -367,7 +369,7 @@ describe("send --host (http branch)", () => {
     await cmd.parseAsync(["--host", "vps-b", "dev-impl@my-rig", "hello", "--verify"], { from: "user" });
     expect(captured.stdoutLines).toContain("Verified: yes");
     expect(captured.stdoutLines).toContain("Delivery: delivered (message landed; render confirmed)");
-    expect((h.calls[0]!.body as Record<string, unknown>)["verify"]).toBe(true);
+    expect((must(h.calls[0], "first recorded call").body as Record<string, unknown>)["verify"]).toBe(true);
   });
 
   it("--verify with no remote verdict field prints Verified: no (no local invention)", async () => {
@@ -411,15 +413,16 @@ describe("send --host (http branch)", () => {
     const h = mockClient(() => ({ status: 200, data: {} }));
     const cmd = sendCommand(httpDeps(h));
     await cmd.parseAsync(["--host", "vps-b", "dev-impl@my-rig", "hello", "--wait-for-idle", "30"], { from: "user" });
-    expect(h.calls[0]!.options?.timeoutMs).toBe(30_000 + 45_000);
-    expect((h.calls[0]!.body as Record<string, unknown>)["waitForIdleMs"]).toBe(30_000);
+    const call = must(h.calls[0], "first recorded call");
+    expect(call.options?.timeoutMs).toBe(30_000 + 45_000);
+    expect((call.body as Record<string, unknown>)["waitForIdleMs"]).toBe(30_000);
   });
 
   it("a cross-host send waits 45 s (past the daemon's own 30 s bound), not the 5 s read default or the old 30 s (hc-w45)", async () => {
     const h = mockClient(() => ({ status: 200, data: {} }));
     const cmd = sendCommand(httpDeps(h));
     await cmd.parseAsync(["--host", "vps-b", "dev-impl@my-rig", "hello"], { from: "user" });
-    expect(h.calls[0]!.options?.timeoutMs).toBe(45_000);
+    expect(must(h.calls[0], "first recorded call").options?.timeoutMs).toBe(45_000);
   });
 
   it("a remote that delivers after more than 5 s reports the send, not a failure", { timeout: 20_000 }, async () => {
@@ -471,9 +474,10 @@ describe("send --host (http branch)", () => {
     expect(err).toContain("Delivery UNCONFIRMED — the remote daemon may have received and delivered the message.");
     expect(err).toContain("Check the target before any resend: 'rig capture dev-impl@my-rig --host vps-b'. A resend without checking risks a duplicate.");
     // OF-288: the check command is set off, so the full stop after it is not pasted with it.
-    const checkLine = captured.stderrLines.find((l) => l.includes("Check the target before any resend"))!;
-    expect(setOffCommands(checkLine).map(rigWords)).toEqual([["capture", "dev-impl@my-rig", "--host", "vps-b"]]);
-    expect(closesCleanly(checkLine, setOffCommands(checkLine)[0]!)).toBe(true);
+    const checkLine = must(captured.stderrLines.find((l) => l.includes("Check the target before any resend")), "check-first stderr line");
+    const commands = setOffCommands(checkLine);
+    expect(commands.map(rigWords)).toEqual([["capture", "dev-impl@my-rig", "--host", "vps-b"]]);
+    expect(closesCleanly(checkLine, must(commands[0], "first set-off command"))).toBe(true);
     expect(err).not.toContain("remote-daemon-unreachable");
     expect(captured.stdoutLines).not.toContain("Sent to dev-impl@my-rig");
     expect(process.exitCode).toBe(1);
@@ -483,7 +487,7 @@ describe("send --host (http branch)", () => {
     const h = mockClient(() => new DaemonTimeoutError("The OpenRig daemon at http://vps-b:7433 did not respond in time"));
     const cmd = sendCommand(httpDeps(h));
     await cmd.parseAsync(["--host", "vps-b", "dev-impl@my-rig", "hello", "--json"], { from: "user" });
-    const parsed = JSON.parse(captured.stdoutLines[0]!) as { result: Record<string, unknown>; error: { fact: string; consequence: string; action: string } };
+    const parsed = JSON.parse(must(captured.stdoutLines[0], "stdoutLines[0]")) as { result: Record<string, unknown>; error: { fact: string; consequence: string; action: string } };
     expect(parsed.result).toMatchObject({ ok: false, failedStep: "remote-outcome-unknown", outcomeUnknown: true });
     expect(parsed.error.fact).toContain("did not respond in time");
     expect(parsed.error.consequence).toContain("Delivery UNCONFIRMED");
@@ -495,7 +499,7 @@ describe("send --host (http branch)", () => {
     const h = mockClient(() => new DaemonConnectionError(`Cannot connect to the OpenRig daemon at http://vps-b:7433: fetch failed (${code})`, code));
     const cmd = sendCommand(httpDeps(h));
     await cmd.parseAsync(["--host", "vps-b", "dev-impl@my-rig", "hello", "--json"], { from: "user" });
-    const parsed = JSON.parse(captured.stdoutLines[0]!) as { result: Record<string, unknown>; error: { action: string } };
+    const parsed = JSON.parse(must(captured.stdoutLines[0], "stdoutLines[0]")) as { result: Record<string, unknown>; error: { action: string } };
     expect(parsed.result).toMatchObject({ ok: false, failedStep: "remote-outcome-unknown", outcomeUnknown: true });
     expect(parsed.error.action).toContain("Check the target before any resend");
     expect(process.exitCode).toBe(1);
@@ -505,7 +509,7 @@ describe("send --host (http branch)", () => {
     const h = mockClient(() => new DaemonConnectionError(`Cannot connect to the OpenRig daemon at http://vps-b:7433: fetch failed (${code})`, code));
     const cmd = sendCommand(httpDeps(h));
     await cmd.parseAsync(["--host", "vps-b", "dev-impl@my-rig", "hello", "--json"], { from: "user" });
-    const parsed = JSON.parse(captured.stdoutLines[0]!) as { result: { failedStep: string; outcomeUnknown?: boolean }; error?: unknown };
+    const parsed = JSON.parse(must(captured.stdoutLines[0], "stdoutLines[0]")) as { result: { failedStep: string; outcomeUnknown?: boolean }; error?: unknown };
     expect(parsed.result.failedStep).toBe("remote-daemon-unreachable");
     expect(parsed.result.outcomeUnknown).toBeUndefined();
     expect(parsed.error).toBeUndefined();
@@ -536,7 +540,7 @@ describe("send --host (http branch)", () => {
     const h = mockClient(() => ({ status: 200, data: { verified: true } }));
     const cmd = sendCommand(httpDeps(h));
     await cmd.parseAsync(["--host", "vps-b", "dev-impl@my-rig", "hello", "--json"], { from: "user" });
-    const parsed = JSON.parse(captured.stdoutLines[0]!) as { cross_host: unknown; result: { ok: boolean; data: { verified: boolean } } };
+    const parsed = JSON.parse(must(captured.stdoutLines[0], "stdoutLines[0]")) as { cross_host: unknown; result: { ok: boolean; data: { verified: boolean } } };
     expect(parsed.cross_host).toEqual({ host: "vps-b", target: "http://vps-b:7433", transport: "http" });
     expect(parsed.result.ok).toBe(true);
     expect(parsed.result.data.verified).toBe(true);
@@ -553,7 +557,7 @@ describe("capture --host (http branch)", () => {
     const cmd = captureCommand(httpDeps(h));
     await cmd.parseAsync(["--host", "vps-b", "dev-impl@my-rig", "--lines", "50"], { from: "user" });
     expect(sshRunnerNeverCalled).not.toHaveBeenCalled();
-    const call = h.calls[0]!;
+    const call = must(h.calls[0], "first recorded call");
     expect(call.path).toBe("/api/transport/capture");
     expect(call.body).toEqual({ lines: 50, session: "dev-impl@my-rig" });
     expect(captured.stdoutLines).toContain("[via host=vps-b (http://vps-b:7433)]");
@@ -565,7 +569,7 @@ describe("capture --host (http branch)", () => {
     const cmd = captureCommand(httpDeps(h));
     await cmd.parseAsync(["--host", "anon-b", "dev-impl@my-rig"], { from: "user" });
     expect(h.calls.length).toBe(1);
-    const headers = h.calls[0]!.options?.headers ?? {};
+    const headers = must(h.calls[0], "first recorded call").options?.headers ?? {};
     expect("Authorization" in headers).toBe(false);
     expect(captured.stdoutLines).toContain("pane content here");
   });
@@ -580,7 +584,7 @@ describe("capture --host (http branch)", () => {
     }));
     const cmd = captureCommand(httpDeps(h));
     await cmd.parseAsync(["--host", "vps-b", "--rig", "r"], { from: "user" });
-    expect((h.calls[0]!.body as Record<string, unknown>)["rig"]).toBe("r");
+    expect((must(h.calls[0], "first recorded call").body as Record<string, unknown>)["rig"]).toBe("r");
     expect(captured.stdoutLines).toContain("--- a@r ---");
     expect(captured.stdoutLines).toContain("aaa");
     expect(captured.stdoutLines.join("\n")).toContain("no pane");
@@ -590,7 +594,7 @@ describe("capture --host (http branch)", () => {
     const h = mockClient(() => ({ status: 200, data: { content: "x" } }));
     const cmd = captureCommand(httpDeps(h));
     await cmd.parseAsync(["dev-impl@my-rig@vps-b"], { from: "user" });
-    expect((h.calls[0]!.body as Record<string, unknown>)["session"]).toBe("dev-impl@my-rig");
+    expect((must(h.calls[0], "first recorded call").body as Record<string, unknown>)["session"]).toBe("dev-impl@my-rig");
   });
 
   it("ssh host still takes the ssh shell-out (branch selection)", async () => {
@@ -611,13 +615,13 @@ describe("capture --host (http branch)", () => {
     const pane = Array.from({ length: 26 }, (_, i) => `row${String(i + 1)}`).join("\n") + "\n";
     const h = mockClient(() => ({ status: 200, data: { ok: true, sessionName: "dev-impl@my-rig", content: pane, lines: 5 } }));
     await captureCommand(httpDeps(h)).parseAsync(["--host", "vps-b", "dev-impl@my-rig", "--lines", "5"], { from: "user" });
-    expect(h.calls[0]!.body).toEqual({ lines: 5, session: "dev-impl@my-rig" });
+    expect(must(h.calls[0], "first recorded call").body).toEqual({ lines: 5, session: "dev-impl@my-rig" });
     expect(captured.stdoutLines).toContain("row22\nrow23\nrow24\nrow25\nrow26\n");
     expect(captured.stderrLines).toContain("[rig capture: dev-impl@my-rig: 21 earlier lines not shown; last 5 shown; activity unknown: rig ps --nodes]");
 
     captured.stdoutLines.length = 0;
     await captureCommand(httpDeps(h)).parseAsync(["--host", "vps-b", "dev-impl@my-rig", "--lines", "5", "--json"], { from: "user" });
-    const parsed = JSON.parse(captured.stdoutLines[0]!) as { result: { data: Record<string, unknown> } };
+    const parsed = JSON.parse(must(captured.stdoutLines[0], "stdoutLines[0]")) as { result: { data: Record<string, unknown> } };
     expect(parsed.result.data).toMatchObject({ lines: 5, requestedLines: 5, omittedLines: 21 });
   });
 });
@@ -656,7 +660,7 @@ describe("transcript --host (net-new, CLI-direct GET)", () => {
     const h = mockClient(transcriptRemote);
     const cmd = transcriptCommand(httpDeps(h));
     await cmd.parseAsync(["--host", "vps-b", "dev-impl@my-rig", "--tail", "100"], { from: "user" });
-    const call = h.calls[0]!;
+    const call = must(h.calls[0], "first recorded call");
     expect(call.method).toBe("GET");
     expect(call.path).toBe("/api/transcripts/dev-impl%40my-rig/tail?lines=100");
     expect(captured.stdoutLines).toContain("[via host=vps-b (http://vps-b:7433)]");
@@ -668,7 +672,7 @@ describe("transcript --host (net-new, CLI-direct GET)", () => {
     const h = mockClient(transcriptRemote);
     const cmd = transcriptCommand(httpDeps(h));
     await cmd.parseAsync(["dev-impl@my-rig@vps-b", "--grep", "hit"], { from: "user" });
-    expect(h.calls[0]!.path).toBe("/api/transcripts/dev-impl%40my-rig/grep?pattern=hit");
+    expect(must(h.calls[0], "first recorded call").path).toBe("/api/transcripts/dev-impl%40my-rig/grep?pattern=hit");
     expect(captured.stdoutLines).toContain("hit one");
     expect(captured.stdoutLines).toContain("hit two");
   });
@@ -699,7 +703,7 @@ describe("transcript --host (net-new, CLI-direct GET)", () => {
     const cmd = transcriptCommand(httpDeps(h));
     await cmd.parseAsync(["dev-impl@my-rig", "--tail", "10"], { from: "user" });
     expect(h.calls.length).toBe(1);
-    expect(h.calls[0]!.url).toBe("http://vps-b:7433");
+    expect(must(h.calls[0], "first recorded call").url).toBe("http://vps-b:7433");
   });
 
   // workspaces-06u5: no bearer is sent, so a refusal is the remote's own (a 403 outside_tailnet, or an old daemon's 401).
@@ -707,7 +711,7 @@ describe("transcript --host (net-new, CLI-direct GET)", () => {
     const h = mockClient(() => ({ status, data: { error: status === 403 ? "outside_tailnet" : "unauthorized" } }));
     await transcriptCommand(httpDeps(h)).parseAsync(["--host", "anon-b", "dev-impl@my-rig", "--tail", "5"], { from: "user" });
     expect(h.calls).toHaveLength(1);
-    expect(h.calls[0]!.options?.headers?.["Authorization"]).toBeUndefined();
+    expect(must(h.calls[0], "first recorded call").options?.headers?.["Authorization"]).toBeUndefined();
     expect(captured.stderrLines.join("\n")).toContain(`HTTP ${String(status)}`);
     expect(process.exitCode).toBe(1);
   });
@@ -728,7 +732,7 @@ describe("broadcast --host (net-new, CLI-direct POST)", () => {
     }));
     const cmd = broadcastCommand(httpDeps(h));
     await cmd.parseAsync(["--host", "vps-b", "--rig", "remote-rig", "coordinate"], { from: "user" });
-    const call = h.calls[0]!;
+    const call = must(h.calls[0], "first recorded call");
     expect(call.path).toBe("/api/transport/broadcast");
     // P21 fix (203078d7) + P18: the cross-host broadcast CARRIES the enveloped-fan-out marker (it was dropped
     // → the remote rendered raw while the local path wrapped). Its PRESENCE is the signal; its VALUE is the
@@ -765,7 +769,7 @@ describe("broadcast --host (net-new, CLI-direct POST)", () => {
     const cmd = broadcastCommand(httpDeps(h));
     await cmd.parseAsync(["--host", "vps-b", "msg"], { from: "user" });
     // a fan-out the client cannot count (the remote resolves the rig): 32 seats in four waves of eight, each up to the 30 s bound, plus the 15 s margin
-    expect(h.calls[0]!.options?.timeoutMs).toBe(4 * 30_000 + 15_000);
+    expect(must(h.calls[0], "first recorded call").options?.timeoutMs).toBe(4 * 30_000 + 15_000);
   });
 
   it("the text positional is NEVER sugar-parsed: a message containing a@b@vps-b broadcasts locally intact when no host is set", async () => {
@@ -793,7 +797,7 @@ describe("broadcast --host (net-new, CLI-direct POST)", () => {
     const cmd = broadcastCommand(httpDeps(h));
     await cmd.parseAsync(["--rig", "r", "msg"], { from: "user" });
     expect(h.calls.length).toBe(1);
-    expect(h.calls[0]!.url).toBe("http://vps-b:7433");
+    expect(must(h.calls[0], "first recorded call").url).toBe("http://vps-b:7433");
   });
 
   // A4 PIN 1 — THE MONEY PIN (the receipt's exact failure). A broadcast relayed over HTTP stamps the
