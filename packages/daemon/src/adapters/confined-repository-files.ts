@@ -10,6 +10,7 @@ import { hasEdgeWhiteSpaceComponent, isDeniedRepositoryPath, isGitRelPath, type 
 import { runGitRead, type GitReadResult } from "../domain/code-mode-exec/git-read/verbs.js";
 import { openWorkspaceFileC4, walkSafePathUnderRoot } from "./code-mode-executor.js";
 import { ConfinedWorkTreeFiles } from "./confined-work-tree-files.js";
+import { withHeldDirectory } from "./held-directory.js";
 
 export interface ConfinedRepositoryFilesOptions {
   readonly platform?: NodeJS.Platform | undefined;
@@ -21,7 +22,10 @@ function translate(error: unknown, rel: string): never {
   if (error instanceof GitReadError) throw error;
   const code = typeof error === "object" && error !== null && "code" in error ? String(error.code) : "";
   const message = error instanceof Error ? error.message : String(error);
-  if (code === "ELOOP" || /^(symlink_denied|symlink_race_detected|fd_verification_failed|fd_deleted_mismatch|secret_path_denied|not_regular_file|invalid_path|outside_workspace)/.test(message)) {
+  if (message.startsWith("held_directory_unsupported")) {
+    throw new GitReadError("git_repo_unsupported", `repository path ${rel} cannot be read here: ${message.slice(message.indexOf(":") + 2)}`);
+  }
+  if (code === "ELOOP" || /^(directory_moved|symlink_denied|symlink_race_detected|fd_verification_failed|fd_deleted_mismatch|secret_path_denied|not_regular_file|invalid_path|outside_workspace)/.test(message)) {
     throw new GitReadError("git_repo_denied", `repository file ${rel} was refused: ${message.split(":")[0] ?? "denied"}`);
   }
   throw new GitReadError("git_read_failed", `repository file ${rel} could not be read (${code || "error"})`);
@@ -118,35 +122,20 @@ export class ConfinedRepositoryFiles implements RepositoryFiles {
   }
 
   /**
-   * Names in a repository directory. The walk refuses symlinked components before the read, and the directory's real path is
-   * checked after it, so a directory swapped mid-call is refused. A directory exposes names only; every file is still opened
-   * through the C4 opener.
+   * Names in a repository directory, read through a held descriptor (held-directory.ts), so a directory swapped for a link while
+   * the read runs is never followed (workspaces-q0ygw.9b F1). Names only: every file is still opened through the C4 opener.
    */
   listGitDir(rel: GitRelPath, maxEntries: number): readonly string[] | null {
     const workspaceRel = this.relOf(rel);
-    let dir: string;
+    let names: string[] | null;
     try {
-      dir = walkSafePathUnderRoot(this.root, workspaceRel, false, isDeniedRepositoryPath);
-      const stat = fs.lstatSync(dir);
-      if (!stat.isDirectory()) return null;
+      const dir = walkSafePathUnderRoot(this.root, workspaceRel, false, isDeniedRepositoryPath);
+      names = withHeldDirectory(dir, this.opts, (via) => fs.readdirSync(via));
     } catch (error) {
       if (isMissing(error)) return null;
       return translate(error, rel);
     }
-    let names: string[];
-    try {
-      names = fs.readdirSync(dir);
-    } catch (error) {
-      if (isMissing(error)) return null;
-      return translate(error, rel);
-    }
-    let after: string | null;
-    try {
-      after = fs.realpathSync(dir);
-    } catch {
-      after = null;
-    }
-    if (after !== dir) throw new GitReadError("git_repo_denied", `repository directory ${rel} moved during the read`);
+    if (names === null) return null;
     if (names.length > maxEntries) throw new GitReadError("git_budget_exceeded", `repository directory ${rel} has more than ${String(maxEntries)} entries`);
     return names.sort();
   }
