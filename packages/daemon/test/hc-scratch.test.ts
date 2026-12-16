@@ -236,8 +236,8 @@ describe.skipIf(!HC)("hc scratch against a real private core", () => {
     if (process.platform !== "darwin") return;  // Linux allows 107 (hc 0.1.15): there the guard is stricter than hc, which is the safe side
     // The env the guard refuses at 51, given to the real hc by hand: hc's own refusal, so the guard matches hc and is not merely stricter.
     const root = join(baseOfLength(51), "hcs-abcdef");
-    const env = { PATH, HOME: `${root}/h`, HC_SESSION: "sabcdef", XDG_CONFIG_HOME: `${root}/c`, XDG_DATA_HOME: `${root}/d`, XDG_STATE_HOME: `${root}/s`, XDG_RUNTIME_DIR: `${root}/r` };
-    for (const d of ["h", "c", "d", "s", "r"]) mkdirSync(join(root, d), { recursive: true, mode: 0o700 });
+    const env = { PATH, HOME: `${root}/h`, HC_SESSION: "sabcdef", XDG_CONFIG_HOME: `${root}/c`, XDG_DATA_HOME: `${root}/d`, XDG_STATE_HOME: `${root}/s`, XDG_RUNTIME_DIR: `${root}/r`, TMUX_TMPDIR: `${root}/t` };
+    for (const d of ["h", "c", "d", "s", "r", "t"]) mkdirSync(join(root, d), { recursive: true, mode: 0o700 });
     expect(assertPrivateHcEnv(env, root)).toBeUndefined();
     const out = spawnSync(HC!, ["server", "start"], { env, encoding: "utf8", timeout: 30_000 });
     if (out.status === 0) spawnSync(HC!, ["server", "stop"], { env, encoding: "utf8", timeout: 30_000 });
