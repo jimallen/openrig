@@ -7,6 +7,7 @@ import { parseManifest } from "../../daemon/src/domain/context-packs/manifest-pa
 import { createNodeContextPackShelf } from "../../daemon/src/adapters/node-context-pack-shelf.js";
 import { ContextPackLibraryService } from "../../daemon/src/domain/context-packs/context-pack-library-service.js";
 import { stubOf } from "../../daemon/test/helpers/tmux-stub.js";
+import { must } from "./helpers/must.js";
 
 describe("install and serving agree on context-pack text assets", () => {
   let root: string;
@@ -47,11 +48,11 @@ describe("context file dots are names unless a whole segment traverses", () => {
       const manifestPath = join(packDir, "manifest.yaml");
       writeFileSync(manifestPath, raw);
       expect(() => validateContextPackManifestForInstall(manifestPath)).not.toThrow();
-      expect(parseManifest(raw, manifestPath).files[0]!.path).toBe(relativePath);
+      expect(must(parseManifest(raw, manifestPath).files[0], "manifest file").path).toBe(relativePath);
       const service = new ContextPackLibraryService({ shelf: createNodeContextPackShelf(), roots: [{ path: libraryRoot, sourceType: "user_file" }] });
       expect(service.scan()).toEqual({ count: 1, errors: [] });
-      const entry = service.getByRef("pack")!;
-      expect(entry.files[0]!.bytes).toBe(Buffer.byteLength(text));
+      const entry = must(service.getByRef("pack"), "pack entry");
+      expect(must(entry.files[0], "entry file").bytes).toBe(Buffer.byteLength(text));
       expect(readFileSync(service.resolveFileWithinPack(entry, relativePath), "utf8")).toBe(text);
     } finally { rmSync(libraryRoot, { recursive: true, force: true }); }
   });

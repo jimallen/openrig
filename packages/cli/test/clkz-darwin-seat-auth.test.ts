@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
+import { must } from "./helpers/must.js";
 
 const spawn = vi.hoisted(() => vi.fn());
 vi.mock("node:child_process", async (importOriginal) => ({
@@ -10,7 +11,7 @@ const tuple = { local: { address: "127.0.0.1", port: 40000 }, peer: { address: "
 // Real macOS `/usr/sbin/lsof -nP -iTCP@127.0.0.1:7433 -sTCP:ESTABLISHED -Fpun` shape:
 // lsof always emits `f<fd>` file-descriptor headers before every `n` socket line.
 const output = "p10\nu1000\nf20\nn127.0.0.1:7433->127.0.0.1:40000\np11\nu1000\nf3\nn127.0.0.1:40000->127.0.0.1:7433\n";
-const realPlatform = Object.getOwnPropertyDescriptor(process, "platform")!;
+const realPlatform = must(Object.getOwnPropertyDescriptor(process, "platform"), "process.platform descriptor");
 afterEach(() => {
   Object.defineProperty(process, "platform", realPlatform);
   vi.unstubAllEnvs();
@@ -38,7 +39,7 @@ it("can prove an owned peer when a seat PATH cannot resolve lsof but the macOS s
   Object.defineProperty(process, "platform", { ...realPlatform, value: "darwin" });
   vi.stubEnv("PATH", "/seat-without-lsof");
   spawn.mockImplementation((command: string) => command === "/usr/sbin/lsof"
-    ? { status: 0, stdout: output.replaceAll("u1000", `u${String(process.getuid!())}`), stderr: "" }
+    ? { status: 0, stdout: output.replaceAll("u1000", `u${String(must(process.getuid, "process.getuid")())}`), stderr: "" }
     : { status: null, stdout: "", stderr: "", error: Object.assign(new Error("missing"), { code: "ENOENT" }) });
   const { localConnectionOwnership } = await import("../src/adapters/connection-ownership.js");
   expect(localConnectionOwnership.ownedByCurrentUser(tuple)).toBe(true);
@@ -49,7 +50,7 @@ it("never falls back to a PATH executable when the macOS system lsof is missing"
   Object.defineProperty(process, "platform", { ...realPlatform, value: "darwin" });
   spawn.mockImplementation((command: string) => command === "/usr/sbin/lsof"
     ? { status: null, stdout: "", stderr: "", error: Object.assign(new Error("missing"), { code: "ENOENT" }) }
-    : { status: 0, stdout: output.replaceAll("u1000", `u${String(process.getuid!())}`), stderr: "" });
+    : { status: 0, stdout: output.replaceAll("u1000", `u${String(must(process.getuid, "process.getuid")())}`), stderr: "" });
   const { localConnectionOwnership } = await import("../src/adapters/connection-ownership.js");
   expect(localConnectionOwnership.ownedByCurrentUser(tuple)).toBe(false);
   expect(spawn.mock.calls.map((call: unknown[]) => call[0])).toEqual(["/usr/sbin/lsof"]);

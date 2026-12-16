@@ -59,11 +59,20 @@ export function compactTransitions(log: Row[], shown: number = TRANSITIONS_SHOWN
   if (log.length <= shown) return { transitions: log, earlier: 0 };
   let disposition = -1;
   for (let i = log.length - 1; i >= 0; i -= 1) {
+    const entry = log[i];
+    if (entry === undefined) throw new Error(`missing transition at index ${String(i)}`);
     const previous = i > 0 ? log[i - 1] : undefined;
-    if (!previous || log[i]!["state"] !== previous["state"] || !isEmpty(log[i]!["closureReason"])) { disposition = i; break; }
+    if (!previous || entry["state"] !== previous["state"] || !isEmpty(entry["closureReason"])) { disposition = i; break; }
   }
   const tailStart = log.length - shown;
-  const kept = disposition >= 0 && disposition < tailStart ? [log[disposition]!, ...log.slice(tailStart + 1)] : log.slice(tailStart);
+  let kept: Row[];
+  if (disposition >= 0 && disposition < tailStart) {
+    const dispositionEntry = log[disposition];
+    if (dispositionEntry === undefined) throw new Error(`missing disposition transition at index ${String(disposition)}`);
+    kept = [dispositionEntry, ...log.slice(tailStart + 1)];
+  } else {
+    kept = log.slice(tailStart);
+  }
   return { transitions: kept, earlier: log.length - kept.length };
 }
 

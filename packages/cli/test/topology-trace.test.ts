@@ -4,6 +4,7 @@
 import { describe, it, expect } from "vitest";
 import { join } from "node:path";
 import { traceTopologyChain, type TraceFs } from "../src/lib/topology-trace.js";
+import { must } from "./helpers/must.js";
 
 const ROOT = "/inst/topology";
 const LEGACY = "/inst/shared-docs/rigs";
@@ -65,7 +66,7 @@ describe("traceTopologyChain", () => {
       topologyRoot: ROOT, name: "LEARNED.md", rig: "product-team", seat: "orch1-lead",
       legacyRigsRoot: LEGACY, fs: fsOf(files),
     });
-    const seat = result.levels.find((l) => l.altitude === "seat")!;
+    const seat = must(result.levels.find((l) => l.altitude === "seat"), "seat level");
     expect(seat.source).toBe("legacy");
     expect(seat.content).toBe("legacy seat content");
     expect(seat.resolvedPath).toBe(join(LEGACY, "product-team", "seats", "orch1-lead", "LEARNED.md"));
@@ -86,7 +87,7 @@ describe("traceTopologyChain", () => {
       topologyRoot: ROOT, name: "LEARNED.md", rig: "product-team",
       legacyRigsRoot: LEGACY, fs: fsOf(files),
     });
-    const rig = result.levels.find((l) => l.altitude === "rig")!;
+    const rig = must(result.levels.find((l) => l.altitude === "rig"), "rig level");
     expect(rig).toMatchObject({ source: "topology.root", content: "canonical", resolvedPath: canonical });
   });
 
@@ -160,6 +161,6 @@ describe("traceTopologyChain", () => {
       topologyRoot: ROOT, name: "LEARNED.md", rig: "product-team",
       legacyRigsRoot: LEGACY, fs: fsOf(files),
     });
-    expect(result.levels.find((l) => l.altitude === "instance")!.source).toBe("absent");
+    expect(must(result.levels.find((l) => l.altitude === "instance"), "instance level").source).toBe("absent");
   });
 });

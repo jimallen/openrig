@@ -10,6 +10,7 @@ import {
   type SpawnFn,
 } from "../src/cross-host-executor.js";
 import type { HostEntry } from "../src/host-registry.js";
+import { must } from "./helpers/must.js";
 
 // ---------------------------------------------------------------------------
 // Mock spawn helpers
@@ -346,8 +347,8 @@ describe("D13 — remote rig resolution + loud 127", () => {
     const capture: { command?: string; args?: readonly string[] } = {};
     const spawn = mockSpawnFor({ exitCode: 0, capture });
     await d13Run(HOST, ["rig", "ps", "--json"], { spawn });
-    const full = [capture.command!, ...capture.args!];
-    const remote = full[full.length - 1]!;
+    const full = [must(capture.command, "capture.command"), ...must(capture.args, "capture.args")];
+    const remote = must(full[full.length - 1], "remote command");
     expect(full.slice(-2)[0]).toBe("vm-test.local");
     expect(remote).toMatch(/^sh -lc /); // login-shell bootstrap present
     expect(remote).toContain("rig"); // the command rides inside it

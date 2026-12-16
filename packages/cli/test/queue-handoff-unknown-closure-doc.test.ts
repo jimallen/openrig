@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { describe, it, expect } from "vitest";
 import type { Command } from "commander";
 import { createProgram } from "../src/index.js";
+import { must } from "./helpers/must.js";
 
 // workspaces-o9o.166: the daemon commits a closing write (handoff, handoff-and-complete, update to a terminal state) in one
 // transaction, but the seat cannot always tell whether it committed: a timeout or an unreadable reply prints "UNKNOWN", and a
@@ -20,7 +21,7 @@ function section(markdown: string, heading: string): string {
   if (start < 0) return "";
   const rest = markdown.slice(start + heading.length + 1);
   // Ends at the next heading of the same or a higher level.
-  const level = /^#+/.exec(heading)![0].length;
+  const level = must(/^#+/.exec(heading), "heading hash prefix")[0].length;
   const next = rest.search(new RegExp(`^#{1,${String(level)}} `, "m"));
   return next < 0 ? rest : rest.slice(0, next);
 }
@@ -28,10 +29,10 @@ function section(markdown: string, heading: string): string {
 function commandsIn(markdown: string): string[] {
   const commands: string[] = [];
   for (const block of markdown.matchAll(/```bash\n([\s\S]*?)```/g)) {
-    const joined = block[1]!.replace(/\\\n\s*/g, " ");
+    const joined = must(block[1], "bash block body").replace(/\\\n\s*/g, " ");
     for (const line of joined.split("\n")) if (line.trim().startsWith("rig ")) commands.push(line.trim());
   }
-  for (const inline of markdown.matchAll(/`(rig [^`]+)`/g)) commands.push(inline[1]!);
+  for (const inline of markdown.matchAll(/`(rig [^`]+)`/g)) commands.push(must(inline[1], "inline rig command"));
   return commands;
 }
 

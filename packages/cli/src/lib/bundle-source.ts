@@ -59,17 +59,18 @@ export function selectGitHubBundleSource(input: string, refs: string): BundleSou
   const named: Map<string, string> = new Map();
   for (const line of refs.split("\n")) {
     const [sha, name] = line.split(/\s+/);
-    if (!/^[a-f0-9]{40}$/.test(sha ?? "") || !name) continue;
+    if (!sha || !/^[a-f0-9]{40}$/.test(sha) || !name) continue;
     // A peeled annotated tag names the commit, not its tag object.
-    named.set(name, sha!);
+    named.set(name, sha);
   }
   let requestedRef = "HEAD";
   let resolvedCommit = named.get("HEAD");
   let folderParts: string[] = [];
-  if (refAndFolder.length) {
+  const firstPart = refAndFolder[0];
+  if (firstPart !== undefined) {
     resolvedCommit = undefined;
-    if (/^[a-fA-F0-9]{40}$/.test(refAndFolder[0]!)) {
-      requestedRef = refAndFolder[0]!;
+    if (/^[a-fA-F0-9]{40}$/.test(firstPart)) {
+      requestedRef = firstPart;
       resolvedCommit = requestedRef.toLowerCase();
       folderParts = refAndFolder.slice(1);
     } else {

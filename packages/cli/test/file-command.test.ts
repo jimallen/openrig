@@ -7,6 +7,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { fileCommand } from "../src/commands/file.js";
 import type { FileCopyResult } from "../src/lib/file-transfer.js";
 import type { SshHostEntry } from "../src/host-registry.js";
+import { must } from "./helpers/must.js";
 
 const VPS: SshHostEntry = { id: "vps-a", transport: "ssh", target: "vps-a.tail.net", user: "openrig" };
 const registryLoader = () => ({ ok: true as const, registry: { hosts: [VPS] } });
@@ -65,14 +66,14 @@ describe("rig file copy — rejection surfaces (spawn NEVER invoked)", () => {
 
   it("denied location + charset violations reject before any transfer; JSON mode carries {ok:false, code}", async () => {
     await runCopy(["--json", "~/.ssh/id_ed25519", "vps-a:/tmp/k"]);
-    const payload = JSON.parse(logs[0]!) as Record<string, unknown>;
+    const payload = JSON.parse(must(logs[0], "first json log")) as Record<string, unknown>;
     expect(payload["ok"]).toBe(false);
     expect(payload["code"]).toBe("denied_path");
     expect(process.exitCode).toBe(1);
 
     logs = [];
     const { runs } = await runCopy(["--json", "./a.md", "vps-a:/srv/a b.md"]);
-    const payload2 = JSON.parse(logs[0]!) as Record<string, unknown>;
+    const payload2 = JSON.parse(must(logs[0], "second json log")) as Record<string, unknown>;
     expect(payload2["code"]).toBe("denied_path");
     expect(String(payload2["error"])).toContain("a space");
     expect(runs).toHaveLength(0);
@@ -106,7 +107,7 @@ describe("rig file copy — success + dry-run rendering", () => {
 
   it("JSON success exposes the closed builder's argv (transparency; '--' pin visible)", async () => {
     await runCopy(["--json", "./a.md", "vps-a:/srv/a.md"]);
-    const payload = JSON.parse(logs[0]!) as { ok: boolean; rsyncArgv: string[]; src: string; dst: string };
+    const payload = JSON.parse(must(logs[0], "success json log")) as { ok: boolean; rsyncArgv: string[]; src: string; dst: string };
     expect(payload.ok).toBe(true);
     expect(payload.dst).toBe("vps-a:/srv/a.md");
     expect(payload.rsyncArgv.indexOf("--")).toBe(payload.rsyncArgv.length - 3);

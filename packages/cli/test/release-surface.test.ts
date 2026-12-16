@@ -18,6 +18,7 @@ import {
   SurfaceParserError,
   type SurfaceDiff,
 } from "../src/release-surface/surface-diff.js";
+import { must } from "./helpers/must.js";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 function repoPath(rel: string): string {
@@ -128,10 +129,9 @@ describe.skipIf(skipTagTests)("release-surface parser - v0.3.1..v0.3.2 worked ex
   });
 
   it("surfaces the new queue create flags", () => {
-    const queueCreate = diff.added_flags.find((e) => e.command === "queue create");
-    expect(queueCreate).toBeDefined();
+    const queueCreate = must(diff.added_flags.find((e) => e.command === "queue create"), "queue create added_flags");
     for (const f of ["--body-file", "--mission", "--slice"]) {
-      expect(queueCreate!.flags ?? []).toContain(f);
+      expect(queueCreate.flags ?? []).toContain(f);
     }
   });
 
@@ -147,13 +147,12 @@ describe.skipIf(skipTagTests)("release-surface parser - v0.3.1..v0.3.2 worked ex
 
     const outByCmd = new Map(diff.added_flags.map((e) => [e.command, e]));
     for (const fe of fixture.added_flags) {
-      const out = outByCmd.get(fe.command);
-      expect(out, `fixture command "${fe.command}" missing from parser output`).toBeDefined();
+      const out = must(outByCmd.get(fe.command), `fixture command "${fe.command}" missing from parser output`);
       for (const f of fe.flags ?? []) {
-        expect(out!.flags ?? [], `fixture flag ${fe.command} ${f} missing`).toContain(f);
+        expect(out.flags ?? [], `fixture flag ${fe.command} ${f} missing`).toContain(f);
       }
       for (const s of fe.subcommands ?? []) {
-        expect(out!.subcommands ?? [], `fixture subcommand ${fe.command} ${s} missing`).toContain(s);
+        expect(out.subcommands ?? [], `fixture subcommand ${fe.command} ${s} missing`).toContain(s);
       }
     }
 

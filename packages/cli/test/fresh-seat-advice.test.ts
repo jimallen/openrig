@@ -3,6 +3,7 @@ import { freshSeatLaunchCommand } from "../src/fresh-seat-advice.js";
 import { shellWords } from "./helpers/advised-command.js";
 import { launchAcceptedFreshSeats, printFreshSeatNotes } from "../src/fresh-seat-accept.js";
 import { asDaemonClient } from "./helpers/mock-daemon-client.js";
+import { must } from "./helpers/must.js";
 
 // The CLI builder is a hand-kept twin of the daemon's `freshSeatLaunchCommand` (domain/active-occupant.ts); these are the
 // same expectations as the daemon's builder row, so drift between the two fails here.
@@ -37,7 +38,7 @@ describe("launchAcceptedFreshSeats", () => {
     const outcomes = await launchAcceptedFreshSeats(client, ["a.one", "b.two", "c.three"], "r", "why", 1000);
     expect(calls).toEqual(["/api/seat/launch/a.one%40r", "/api/seat/launch/b.two%40r", "/api/seat/launch/c.three%40r"]);
     expect(outcomes.map((o) => [o.logicalId, o.ok])).toEqual([["a.one", true], ["b.two", false], ["c.three", true]]);
-    expect(outcomes[1]!.message).toBe("socket hang up");
+    expect(must(outcomes[1], "second outcome").message).toBe("socket hang up");
   });
 
   // OF-32 (N4): the accept path in rig up / rig start shows the daemon's warning and its refusal guidance.
@@ -70,7 +71,7 @@ describe("launchAcceptedFreshSeats", () => {
     const printed: string[] = [];
     const original = console.error;
     console.error = (...args: unknown[]) => { printed.push(args.join(" ")); };
-    try { printFreshSeatNotes(outcomes[0]!, "  "); } finally { console.error = original; }
+    try { printFreshSeatNotes(must(outcomes[0], "first outcome"), "  "); } finally { console.error = original; }
     expect(printed.join("\n")).toContain("Legacy guidance.");
     expect(printed.join("\n")).toContain("Peer trust guidance.");
   });
@@ -83,7 +84,7 @@ describe("launchAcceptedFreshSeats", () => {
     const printed: string[] = [];
     const original = console.error;
     console.error = (...args: unknown[]) => { printed.push(args.join(" ")); };
-    try { printFreshSeatNotes(outcome!, "  "); } finally { console.error = original; }
+    try { printFreshSeatNotes(must(outcome, "outcome"), "  "); } finally { console.error = original; }
     expect(printed).toEqual([`  a.one pane: ${tail}`]);
   });
 });

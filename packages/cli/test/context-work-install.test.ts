@@ -8,6 +8,7 @@ import { Command } from "commander";
 import { contextCommand } from "../src/commands/context.js";
 import { applyExitOverride } from "../src/cli-error.js";
 import { UNJUDGED_CATALOG_ROOT } from "./helpers/catalog-root-trust.js";
+import { must } from "./helpers/must.js";
 
 async function captureLogs(fn: () => Promise<void>): Promise<{ logs: string[]; errLogs: string[]; exitCode: number | undefined }> {
   const logs: string[] = [];
@@ -526,7 +527,7 @@ ${worlds}`);
     expect(unselected.exitCode).toBeUndefined();
     const quiet = JSON.parse(unselected.logs.join("")) as Output;
     expect(quiet.skillLoadout.skipped).toMatchObject([{ id: "topology-skill", selectedBy: [] }]);
-    expect(quiet.skillLoadout.skipped[0]!.message).toMatch(/^catalog_skill_skipped: 'topology-skill' /);
+    expect(must(quiet.skillLoadout.skipped[0], "skipped skill").message).toMatch(/^catalog_skill_skipped: 'topology-skill' /);
 
     const selected = await run("--topology", "topology-skill");
     expect(selected.exitCode).toBe(1);
@@ -540,7 +541,8 @@ ${worlds}`);
 
   it.each(["unknown-runtime", ""])("rejects explicit runtime %j before project lookup or projection", async (runtime) => {
     const command = makeCommand();
-    const workInstall = command.commands[0]!.commands.find((cmd) => cmd.name() === "work-install")!;
+    const contextCmd = must(command.commands[0], "context command");
+    const workInstall = must(contextCmd.commands.find((cmd) => cmd.name() === "work-install"), "work-install command");
     workInstall.configureOutput({ writeErr: () => {} });
     let rejected: unknown;
     try {

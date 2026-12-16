@@ -3,6 +3,7 @@ import { Command } from "commander";
 import { attachSharedTui, resolveSharedTerminal, sharedTuiTarget } from "../src/shared-tui.js";
 import { tuiCommand } from "../src/commands/tui.js";
 import { probeFrontDoor } from "../src/front-door.js";
+import { must } from "./helpers/must.js";
 
 function client(rigs: unknown, nodes: unknown, status = 200) {
   return { get: vi.fn((path: string): Promise<{ status: number; data: unknown }> => Promise.resolve({ status, data: path === "/api/ps" ? rigs : nodes })) };
@@ -72,7 +73,8 @@ describe("shared kernel TUI", () => {
     const text = lines.join("\n");
     expect(text).toContain("Ctrl-\\ detaches");
     expect(text).not.toContain("Ctrl-b");
-    expect(cli.commands[0]!.options.find((o) => o.long === "--shared")!.description).toContain("detach with Ctrl-\\");
+    const tuiCmd = must(cli.commands[0], "tui command");
+    expect(must(tuiCmd.options.find((o) => o.long === "--shared"), "--shared option").description).toContain("detach with Ctrl-\\");
   });
   it("a piped shared request never attaches or resolves a target", async () => {
     const sharedTarget = vi.fn();
@@ -90,7 +92,7 @@ describe("shared kernel TUI", () => {
       const list = vi.fn<(args: string[]) => Promise<{ code: number; stdout: string }>>(() => Promise.resolve(listing("t7")));
       const attach = vi.fn<(args: string[]) => Promise<number>>(() => Promise.resolve(0));
       expect(await attachSharedTui("operator-human@kernel", { list, attach })).toBe(0);
-      expect(list.mock.calls[0]![0]).toEqual(["ls", "--json", "--label", "openrig.seat=operator-human@kernel"]);
+      expect(must(list.mock.calls[0], "list call")[0]).toEqual(["ls", "--json", "--label", "openrig.seat=operator-human@kernel"]);
       expect(attach.mock.calls).toEqual([[["attach", "--", "t7"]]]);
     });
 

@@ -4,6 +4,7 @@
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, expect, it, vi } from "vitest";
+import { must } from "./helpers/must.js";
 
 const constructed: { baseUrl: string | undefined; homeAddresses: unknown }[] = [];
 vi.mock("../src/client.js", async (importOriginal) => {
@@ -28,11 +29,12 @@ it("workspaces-8m9u: the owned-start probe hands the reported listener to the ch
   const port = (srv.address() as AddressInfo).port;
   try {
     const { realDeps } = await import("../src/commands/daemon.js");
-    const res = await realDeps().fetchOwnedStartup!(`http://127.0.0.1:${String(port)}/healthz`);
+    const res = await must(realDeps().fetchOwnedStartup, "fetchOwnedStartup")(`http://127.0.0.1:${String(port)}/healthz`);
     expect(res.ok).toBe(true);
     expect(seen).toEqual([undefined]);
     expect(constructed).toHaveLength(1);
-    expect(constructed[0]!.baseUrl).toBe(`http://127.0.0.1:${String(port)}`);
-    expect(constructed[0]!.homeAddresses).toMatchObject({ recordedHost: "127.0.0.1", port });
+    const first = must(constructed[0], "first constructed DaemonClient");
+    expect(first.baseUrl).toBe(`http://127.0.0.1:${String(port)}`);
+    expect(first.homeAddresses).toMatchObject({ recordedHost: "127.0.0.1", port });
   } finally { srv.closeAllConnections(); await new Promise<void>((resolve) => srv.close(() => resolve())); }
 });

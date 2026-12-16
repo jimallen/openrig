@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi, type MockInstance } from "vitest";
 import { createServer, type Server } from "node:http";
 import { createProgram } from "../src/index.js";
+import { must } from "./helpers/must.js";
 
 // OPR.0.5.5.19 A7 — `rig parked [seat]` verb wiring. RED at base: no command answers
 // "are we parked?" at all. The diagnosis itself is pinned daemon-side; these pins cover
@@ -10,8 +11,9 @@ function stubParkedDaemon(payload: unknown, status = 200): Promise<{ server: Ser
   const urls: string[] = [];
   return new Promise((resolve) => {
     const server = createServer((req, res) => {
-      const u = new URL(req.url!, "http://x");
-      urls.push(req.url!);
+      const reqUrl = must(req.url, "request url");
+      const u = new URL(reqUrl, "http://x");
+      urls.push(reqUrl);
       if (!u.pathname.endsWith("/api/activity/parked")) { res.writeHead(404); res.end("{}"); return; }
       res.writeHead(status, { "content-type": "application/json" });
       res.end(JSON.stringify(payload));
@@ -107,7 +109,7 @@ describe("rig parked (S19 A7)", () => {
       const p = createProgram();
       p.exitOverride();
       await p.parseAsync(["node", "rig", "parked", "node-1", "--json"]);
-      const out = JSON.parse(logSpy.mock.calls.at(-1)![0] as string) as { seat: typeof SEAT_DIAG };
+      const out = JSON.parse(String(must(logSpy.mock.calls.at(-1), "last console.log call")[0])) as { seat: typeof SEAT_DIAG };
       expect(out.seat.confidence).toEqual({ activity: "high", obligations: "complete" });
       expect(out.seat.obligations.scope).toContain("destination=");
     } finally {

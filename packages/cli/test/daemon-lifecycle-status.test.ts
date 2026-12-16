@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describeLifecycle, readDaemonLifecycle } from "../src/daemon-lifecycle-status.js";
+import { must } from "./helpers/must.js";
 
 describe("describeLifecycle — P7 atom 4 render classification", () => {
   it("no lifecycle record → unknown (pre-P7 daemon or never booted)", () => {
@@ -47,11 +48,10 @@ describe("readDaemonLifecycle — crash-surviving SQLite read (real db)", () => 
     );
     db.close();
 
-    const rec = readDaemonLifecycle(dbPath);
-    expect(rec).not.toBeNull();
-    expect(rec!.bootEpoch).toBe("ep");
-    expect(rec!.lastHeartbeatAt).toBe("2026-08-07T00:05:00.000Z");
-    expect(rec!.stoppedAt).toBeNull();
+    const rec = must(readDaemonLifecycle(dbPath), "daemon lifecycle record");
+    expect(rec.bootEpoch).toBe("ep");
+    expect(rec.lastHeartbeatAt).toBe("2026-08-07T00:05:00.000Z");
+    expect(rec.stoppedAt).toBeNull();
     // and the money classification
     expect(describeLifecycle(rec).kind).toBe("no-clean-shutdown");
   });

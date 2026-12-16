@@ -23,6 +23,7 @@ import {
   updateFrontmatter,
 } from "../src/lib/scope/scope-fs.js";
 import { ScopeCliError } from "../src/lib/scope/types.js";
+import { must } from "./helpers/must.js";
 
 function mktemp(): string {
   return mkTemp(path.join(os.tmpdir(), "rig-scope-test-"));
@@ -294,7 +295,7 @@ describe("listMissions + listSlices + nextSliceNN", () => {
     const missions = listMissions(missionsRoot);
     // no-readme/ has no README.md and must NOT appear (HG-8 / PRD §2.1).
     expect(missions.map((m) => m.name)).toEqual(["release-0.3.2"]);
-    const r = missions.find((m) => m.name === "release-0.3.2")!;
+    const r = must(missions.find((m) => m.name === "release-0.3.2"), "release-0.3.2 mission");
     expect(r.activeSliceCount).toBe(2);
     expect(r.closedSliceCount).toBe(1);
     expect(r.id).toBe("OPR.0.3.2");
@@ -344,7 +345,7 @@ describe("listMissions + listSlices + nextSliceNN", () => {
     const mission = findMission(missionsRoot, "release-0.3.2");
     expect(listSlices(mission, "active").map((s) => s.name).sort()).toEqual(expected);
     expect(mission.activeSliceCount).toBe(expected.length);
-    expect(listMissions(missionsRoot).find((m) => m.name === "release-0.3.2")!.activeSliceCount).toBe(expected.length);
+    expect(must(listMissions(missionsRoot).find((m) => m.name === "release-0.3.2"), "release-0.3.2 mission").activeSliceCount).toBe(expected.length);
     // closed/ is a different bucket and keeps counting every directory
     expect(mission.closedSliceCount).toBe(1);
   });
@@ -355,7 +356,7 @@ describe("listMissions + listSlices + nextSliceNN", () => {
     fs.mkdirSync(path.join(base, ".nn-02"), { recursive: true });
     fs.mkdirSync(path.join(base, "notes"), { recursive: true });
     expect(findMission(missionsRoot, "release-0.3.2").activeSliceCount).toBe(2);
-    expect(listMissions(missionsRoot).find((m) => m.name === "release-0.3.2")!.activeSliceCount).toBe(2);
+    expect(must(listMissions(missionsRoot).find((m) => m.name === "release-0.3.2"), "release-0.3.2 mission").activeSliceCount).toBe(2);
   });
 
   it("nextSliceNN skips numbers already used in slices/ AND closed/ (HG-3)", () => {

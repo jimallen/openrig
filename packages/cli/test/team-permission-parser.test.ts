@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import type { Command } from "commander";
 import { createProgram } from "../src/index.js";
 import { TEAM_CLAUDE_ALLOW, TEAM_CLAUDE_ASK } from "../../daemon/src/domain/permission-policy/ports.js";
+import { must } from "./helpers/must.js";
 
 const { decide } = createRequire(import.meta.url)(fileURLToPath(new URL("../../daemon/assets/claude-team-permissions.cjs", import.meta.url))) as {
   decide: (command: string, policy: { allow: readonly string[]; ask: readonly string[] }) => unknown;
@@ -35,8 +36,9 @@ async function parse(command: string) {
     for (const child of cmd.commands) configure(child);
   };
   configure(program);
-  program.commands.find(cmd => cmd.name() === "down")!.action(() => { calls.push("down"); });
-  program.commands.find(cmd => cmd.name() === "seat")!.commands.find(cmd => cmd.name() === "stop")!
+  must(program.commands.find(cmd => cmd.name() === "down"), "down command").action(() => { calls.push("down"); });
+  const seatCmd = must(program.commands.find(cmd => cmd.name() === "seat"), "seat command");
+  must(seatCmd.commands.find(cmd => cmd.name() === "stop"), "seat stop command")
     .action(() => { calls.push("seat stop"); });
   try { await program.parseAsync(JSON.parse(shell.stdout) as string[], { from: "user" }); }
   catch (e) { error = (e as { code?: string }).code; }
