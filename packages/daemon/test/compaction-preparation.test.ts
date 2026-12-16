@@ -107,7 +107,7 @@ it('deadline begins when prep delivery returns, not before its await',async()=>{
 });
 it('late successful prep transport completion cannot revive cancellation',async()=>{
  const f=fixture();let release!:()=>void;f.tmux.sendText.mockImplementationOnce(async()=>{await new Promise<void>(r=>release=r);return{ok:true};});
- const pending=f.e.maybeAutoCompact(input);await vi.waitFor(()=>expect(release).toBeTypeOf('function'));
+ const pending=f.e.maybeAutoCompact(input);await vi.waitFor(()=> { expect(release).toBeTypeOf('function'); });
  f.e.cancelPreparation(seat);release();await pending;stageMap(f);await f.e.maybeAutoCompact(input);expect(compacts(f)).toHaveLength(0);expect(f.e.getPreparationState(seat)?.status).toBe('stopped');
 });
 it('unanswered manual preparation expires within its original budget and is not latent',async()=>{
@@ -187,7 +187,7 @@ it('late completion of cancelled manual request cannot overwrite an explicit ret
  let release!:(value:Awaited<ReturnType<typeof f.transport.waitUntilIdle>>)=>void;
  vi.spyOn(f.transport,'waitUntilIdle').mockImplementationOnce(()=>new Promise(r=>{release=r;}));
  const old=f.e.triggerManualCompact(input,{operatorInitiated:true});
- await vi.waitFor(()=>expect(release).toBeTypeOf('function'));
+ await vi.waitFor(()=> { expect(release).toBeTypeOf('function'); });
  const oldId=f.e.getPreparationState(seat)!.attemptId;
  f.e.cancelPreparation(seat);
  expect((await f.e.triggerManualCompact(input,{operatorInitiated:true,skipMap:true})).triggered).toBe(true);

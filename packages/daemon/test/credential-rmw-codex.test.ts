@@ -42,14 +42,14 @@ afterEach(() => { warn.mockRestore(); fs.rmSync(tmp, { recursive: true, force: t
 /** The daemon's own wiring of the adapter's file ops (startup.ts): node:fs, with the credential rule's guarded rewrite. */
 const daemonFs: CodexAdapterFsOps = {
   readFile: (p) => fs.readFileSync(p, "utf-8"),
-  writeFile: (p, c) => fs.writeFileSync(p, c, "utf-8"),
+  writeFile: (p, c) => { fs.writeFileSync(p, c, "utf-8"); },
   exists: (p) => fs.existsSync(p),
   mkdirp: (p) => { fs.mkdirSync(p, { recursive: true }); },
   rewriteGuarded: (p, policy, mutate, options) => rewriteGuardedFile(p, policy, mutate, options),
 };
 const tmux = () => ({ sendText: vi.fn(() => Promise.resolve({ ok: true as const })) }) as Partial<TmuxAdapter> as TmuxAdapter;
 const adapter = () => new CodexRuntimeAdapter({ tmux: tmux(), fsOps: daemonFs, activityRelayPath: relay, codexHome, configWritePolicy: unrestrictedCodexConfigWrites });
-const trust = (a: CodexRuntimeAdapter, cwd: string) => a.ensureManagedBootstrap({ cwd });
+const trust = (a: CodexRuntimeAdapter, cwd: string) => { a.ensureManagedBootstrap({ cwd }); };
 const binding = (cwd: string): NodeBinding => ({ id: "b1", nodeId: mintNodeId("n1"), tmuxSession: mintSessionName("r01-dev"), tmuxWindow: null, tmuxPane: null, updatedAt: timeTextOf(""), cwd });
 const ORIGINAL = 'model = "gpt-test"\n\n[features]\nhooks = true\n';
 

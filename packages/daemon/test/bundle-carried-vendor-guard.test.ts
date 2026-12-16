@@ -179,8 +179,8 @@ describe("bundle create: carried project and context pack use the guarded reader
   });
 
   it.each([
-    ["a symlink to an OUTSIDE file", (p: string) => fs.symlinkSync(path.join(outside, "secret.txt"), path.join(p, "leak.txt"))],
-    ["a symlink to an OUTSIDE directory", (p: string) => fs.symlinkSync(outside, path.join(p, "leakdir"))],
+    ["a symlink to an OUTSIDE file", (p: string) => { fs.symlinkSync(path.join(outside, "secret.txt"), path.join(p, "leak.txt")); }],
+    ["a symlink to an OUTSIDE directory", (p: string) => { fs.symlinkSync(outside, path.join(p, "leakdir")); }],
   ])("%s is refused (400) and no outside bytes are bundled", (_name, make) => {
     fs.writeFileSync(path.join(outside, "secret.txt"), MARKER);
     make(proj);

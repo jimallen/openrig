@@ -1211,7 +1211,7 @@ describe("ClaudeCompactionEnforcer", () => {
         const { transport, send } = makeSessionTransport();
         // Hold the FIRST send (prep) open so the first trigger is suspended mid-sequence (stage=preparing).
         let releasePrep!: () => void;
-        send.mockImplementationOnce(() => new Promise((resolve) => { releasePrep = () => resolve({ ok: true }); }));
+        send.mockImplementationOnce(() => new Promise((resolve) => { releasePrep = () => { resolve({ ok: true }); }; }));
         const enforcer = new ClaudeCompactionEnforcer(settings, transport, { openrigHome: HOME });
 
         // Start (do NOT await) — runs synchronously up to the held prep send: stage=preparing, send #1 fired.
@@ -1232,7 +1232,7 @@ describe("ClaudeCompactionEnforcer", () => {
         const settings = makeSettingsStore(POLICY_ENABLED_AT_80);
         const { transport, send } = makeSessionTransport();
         let releasePrep!: () => void;
-        send.mockImplementationOnce(() => new Promise((resolve) => { releasePrep = () => resolve({ ok: true }); }));
+        send.mockImplementationOnce(() => new Promise((resolve) => { releasePrep = () => { resolve({ ok: true }); }; }));
         const enforcer = new ClaudeCompactionEnforcer(settings, transport, { openrigHome: HOME });
 
         // First call suspended mid-prep → stage=preparing, send #1 fired.

@@ -83,7 +83,7 @@ afterEach(() => { vi.unstubAllEnvs(); while (cleanups.length) cleanups.pop()!();
 
 function fakeCodex(mode: Record<string, unknown>) {
   const root = fs.mkdtempSync(nodePath.join(os.tmpdir(), "or275-"));
-  cleanups.push(() => fs.rmSync(root, { recursive: true, force: true }));
+  cleanups.push(() => { fs.rmSync(root, { recursive: true, force: true }); });
   const bin = nodePath.join(root, "bin");
   const cwd = nodePath.join(root, "seat dir");
   const home = nodePath.join(root, "home");
@@ -179,7 +179,7 @@ describe("#275 codexNetworkDefaultReader (fake codex)", () => {
     expect(await codexNetworkDefaultReader(createNodeCodexAppServer(), { launchPath: f.launchPath, deadlineMs: ANSWER_DEADLINE_MS })(f.cwd))
       .toMatchObject({ apply: false, reason: "codex app-server exited before answering" });
     const empty = fs.mkdtempSync(nodePath.join(os.tmpdir(), "or275-empty-"));
-    cleanups.push(() => fs.rmSync(empty, { recursive: true, force: true }));
+    cleanups.push(() => { fs.rmSync(empty, { recursive: true, force: true }); });
     const missing = await codexNetworkDefaultReader(createNodeCodexAppServer(), { launchPath: empty })(f.cwd);
     expect(missing).toMatchObject({ apply: false });
     expect(missing.apply === false && missing.reason).toMatch(/could not start/);

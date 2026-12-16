@@ -468,7 +468,7 @@ describe("OF-212: a failed endpoint is probed again, and a replaced binary is vo
     st.resolves = PATH_A;
     f.clock.t += 31_000;
     await f.inbox.eligibility(SEAT);                       // the re-probe starts and waits inside --version
-    await vi.waitFor(() => expect(st.release).not.toBeNull());
+    await vi.waitFor(() => { expect(st.release).not.toBeNull(); });
     st.probe = { ...good, literal: false };                // meanwhile the seat re-registers on a binary without the inject format
     expect((await register(f, { execPath: null }))?.probeResult).toBe("fail:inject_format_absent");
     if (!st.release) throw new Error("Expected st.release");
@@ -1142,7 +1142,7 @@ describe("sweep: the deadline rule (R3)", () => {
   it("refuses, at construction, an event log that writes through another connection than the inbox's own", () => {
     const other = createDb();
     const f = make();
-    expect(() => assertNativeInboxConnections(f.db, { sessionNames: new SqliteSessionNameLookup(f.db), eventLog: new SqliteRigEventLog(other), outbox: f.outbox })).toThrow(/same database connection/);
+    expect(() => { assertNativeInboxConnections(f.db, { sessionNames: new SqliteSessionNameLookup(f.db), eventLog: new SqliteRigEventLog(other), outbox: f.outbox }); }).toThrow(/same database connection/);
     other.close();
   });
 });

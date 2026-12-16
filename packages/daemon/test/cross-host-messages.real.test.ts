@@ -74,7 +74,7 @@ describe.skipIf(!HC || !gitHasOldBuild)("a message across two real daemons", () 
     expect(readFileSync(join(oldPackage, "src/server.ts"), "utf8")).not.toContain("messaging");
   });
   afterEach(() => { for (const c of children) if (c.exitCode === null && c.signalCode === null) c.kill("SIGKILL"); children = []; });
-  afterAll(() => core.stop());
+  afterAll(() => { core.stop(); });
 
   /** One daemon's folder: its database, its OPENRIG_HOME, its port. The port is the OS's choice of a free loopback port (release 4's
    *  combined suite: a port from a fixed `22100 + pid % 500` range was already taken, and the restarted daemon died on EADDRINUSE). */
@@ -90,7 +90,7 @@ describe.skipIf(!HC || !gitHasOldBuild)("a message across two real daemons", () 
       read: (id: string) => withDb((c) => c.prepare("SELECT * FROM outbox_entries WHERE outbox_id = ?").get(id) as Record<string, unknown> | undefined),
       count: () => withDb((c) => (c.prepare("SELECT count(*) AS n FROM outbox_entries").get() as { n: number }).n),
       lines: (f: string) => readFileSync(join(dir, f), "utf8").split("\n").filter(Boolean),
-      registry: (entries: { id: string; url: string }[]) => writeFileSync(join(home, "hosts.yaml"), `hosts:\n${entries.map((e) => `  - id: ${e.id}\n    transport: http\n    url: ${e.url}\n`).join("")}`),
+      registry: (entries: { id: string; url: string }[]) => { writeFileSync(join(home, "hosts.yaml"), `hosts:\n${entries.map((e) => `  - id: ${e.id}\n    transport: http\n    url: ${e.url}\n`).join("")}`); },
     };
   }
   type Host = ReturnType<typeof host>;

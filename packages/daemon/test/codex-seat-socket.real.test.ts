@@ -57,7 +57,7 @@ function initialize(sock: string): Promise<{ userAgent?: unknown; codexHome?: un
   return new Promise((resolve, reject) => {
     const ws = new WebSocket(`ws+unix://${sock}:/`);
     const timer = setTimeout(() => { ws.terminate(); reject(new Error("initialize timed out")); }, 15_000);
-    ws.on("open", () => ws.send(JSON.stringify({ id: 1, method: "initialize", params: { clientInfo: { name: "hfdb3-test", version: "1" }, capabilities: {} } })));
+    ws.on("open", () => { ws.send(JSON.stringify({ id: 1, method: "initialize", params: { clientInfo: { name: "hfdb3-test", version: "1" }, capabilities: {} } })); });
     ws.on("message", (raw: Buffer) => {
       const m = JSON.parse(raw.toString()) as { id?: number; result?: { userAgent?: unknown; codexHome?: unknown }; error?: unknown };
       if (m.id === 1) { clearTimeout(timer); ws.close(); if (m.error || !m.result) reject(new Error(JSON.stringify(m.error ?? m))); else resolve(m.result); }
@@ -69,7 +69,7 @@ function initialize(sock: string): Promise<{ userAgent?: unknown; codexHome?: un
 describe.skipIf(!findHc() || !codexBin)("a socket seat with real Codex in a private hc core", () => {
   let scratch: HcScratch;
   beforeAll(() => { scratch = startHcScratch(); }, 60_000);
-  afterAll(() => scratch?.cleanup());
+  afterAll(() => { scratch?.cleanup(); });
 
   async function start(label: string) {
     const root = fs.mkdtempSync(path.join(scratch.root, `s-${label}-`));

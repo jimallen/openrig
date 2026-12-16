@@ -25,7 +25,10 @@ describe.skipIf(!HAS_TMUX || process.platform === "win32")("a respawned pane and
     expect(Buffer.byteLength(socket), socket).toBeLessThanOrEqual(103);
     env = privateTmuxEnv(base);
     adapter = new TmuxAdapter((cmd) => new Promise((resolve, reject) => {
-      execFile("/bin/sh", ["-c", cmd], { env, encoding: "utf8" }, (error, stdout, stderr) => (error ? reject(new Error(`${stderr}${error.message}`)) : resolve(stdout)));
+      execFile("/bin/sh", ["-c", cmd], { env, encoding: "utf8" }, (error, stdout, stderr) => {
+        if (error) reject(new Error(`${stderr}${error.message}`));
+        else resolve(stdout);
+      });
     }));
   });
   afterAll(() => {

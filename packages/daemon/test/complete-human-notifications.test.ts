@@ -154,10 +154,10 @@ describe("complete human notifications", () => {
     saveConfig({ ...DEFAULT_CONFIG, enabled: true, channel: "C-TEST", secretsEnvFile: secrets, minimumLevelThatInterrupts: "NOTICE" }, home);
     const posts: Record<string, unknown>[] = [];
     const wire = buildSlackGatewayWire({ bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles, credentialFiles: TMP_CREDENTIAL_FILES, env: {}, home, queueRepo: repo, registry: { loadHumanRegistry: () => registry, resolveSlackHandle }, transport: slackTransportFromFetch((_url, init) => { posts.push(JSON.parse(typeof init?.body === "string" ? init.body : "{}") as Record<string, unknown>); return Promise.resolve(reply({ ok: true, ts: `${String(posts.length)}.1` })); }) });
-    stops.push(() => wire.stop()); wire.startServices?.();
+    stops.push(() => { wire.stop(); }); wire.startServices?.();
     const [alert] = await makeQueuePorts(repo, { loadHumanRegistry: () => registry }).listHumanAlerts({});
     expect(wire.dispatcher.dispatch("post_message", request.destinationSession, alert)).toMatchObject({ ok: true });
-    await vi.waitFor(() => expect(repo.getById(item.qitemId)?.state).toBe("done"));
+    await vi.waitFor(() => { expect(repo.getById(item.qitemId)?.state).toBe("done"); });
     expect(posts).toHaveLength(2); expect(JSON.stringify(posts)).not.toContain("<@UFOUNDER>");
     expect(posts[1]?.["thread_ts"]).toBe(posts[0] ? "1.1" : "missing");
     const history = repo.listDeliveredHumanUpdates({ limit: 1 });

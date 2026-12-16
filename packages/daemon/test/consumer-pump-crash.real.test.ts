@@ -78,7 +78,7 @@ describe.skipIf(!HC)("S4b and S4c through a real daemon, on a private core", () 
     core.start();
   });
   afterEach(() => { for (const child of children) if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL"); children = []; });
-  afterAll(() => core.stop());
+  afterAll(() => { core.stop(); });
 
   async function fixture() {
     const dir = mkdtempSync(join(core.root, "w-"));
@@ -109,7 +109,7 @@ describe.skipIf(!HC)("S4b and S4c through a real daemon, on a private core", () 
       dir, db, seat, rigId: rig.id, nodeId: node.id, generation, on, seatLog: () => lines("seat.log"), hopLog: () => lines("hop.log"),
       rows: () => on((h) => h.prepare("SELECT * FROM outbox_entries ORDER BY rowid").all() as Record<string, unknown>[]),
       /** A new occupant of the seat: a later launch, as `rig seat launch --fresh` registers one. */
-      relaunch: () => on((h) => { const s = new SessionRegistry(new SqliteSessionRecords(h)); forceSessionStatus(s, s.registerSession(node.id, mintSessionName(seat)).id, "running"); }),
+      relaunch: () => { on((h) => { const s = new SessionRegistry(new SqliteSessionRecords(h)); forceSessionStatus(s, s.registerSession(node.id, mintSessionName(seat)).id, "running"); }); },
       job: (input: { targetGenerationUuid?: string | null } = {}) => on((h) => new WatchdogJobsRepository(h).register({ policy: "periodic-reminder", specYaml: JSON.stringify({ target: { session: seat }, message: "stand by" }), targetSession: seat, intervalSeconds: 60, registeredBySession: "test@rig", ...input }).jobId),
     };
   }

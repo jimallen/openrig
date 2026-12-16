@@ -191,8 +191,8 @@ function makeTrackedFsOps(
     },
     exists: (p: string) => fs.existsSync(p),
     mkdirp: (p: string) => fs.mkdirSync(p, { recursive: true }),
-    copyFile: (src: string, dest: string) => fs.copyFileSync(src, dest),
-    chmod: (p: string, mode: number) => fs.chmodSync(p, mode),
+    copyFile: (src: string, dest: string) => { fs.copyFileSync(src, dest); },
+    chmod: (p: string, mode: number) => { fs.chmodSync(p, mode); },
     lstat: (p: string): ClaudeLspLstatKind => {
       try {
         const st = fs.lstatSync(p);

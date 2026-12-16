@@ -9,8 +9,8 @@ describe.skipIf(!HC)("dw2z private fresh and handover persona", () => {
     expect(instance.env["HOME"]?.startsWith(`${instance.root}/`)).toBe(true);
     instance.start();
   };
-  beforeAll(() => startPrivate(core));
-  afterAll(() => core.stop());
+  beforeAll(() => { startPrivate(core); });
+  afterAll(() => { core.stop(); });
   it("reports the delivered persona after fresh launch and fresh-source handover", async () => {
     const r = await runLifecycleOp(core, "persona", { LOD_POLLS: "0" });
     expect(r.events.filter(e => e.kind === "child-error")).toEqual([]);

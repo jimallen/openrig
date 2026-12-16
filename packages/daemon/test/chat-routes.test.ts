@@ -190,7 +190,7 @@ describe("chat routes", () => {
       await reader.cancel();
       reader.releaseLock();
       writes.mockRestore();
-      await vi.waitFor(() => expect(eventBus.subscriberCount).toBe(before));
+      await vi.waitFor(() => { expect(eventBus.subscriberCount).toBe(before); });
     }
   });
 
@@ -200,7 +200,7 @@ describe("chat routes", () => {
     const res = await app.request(`/api/rigs/${rigId}/chat/watch`);
     expect(eventBus.subscriberCount).toBe(before + 1);
     await res.body?.cancel();
-    await vi.waitFor(() => expect(eventBus.subscriberCount).toBe(before), { timeout: 1000 });
+    await vi.waitFor(() => { expect(eventBus.subscriberCount).toBe(before); }, { timeout: 1000 });
   });
 
   it("history returns same-day rows after an ISO UTC cutoff", async () => {

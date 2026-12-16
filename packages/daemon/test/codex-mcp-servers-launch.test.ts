@@ -26,7 +26,7 @@ import { stubOf } from "./helpers/tmux-stub.js";
 
 // Fixtures stay under the test temp root; TRUST anchors the trust rule there (see mcp-trust-fixture.ts).
 const { dir: scratch, io: TRUST } = mcpTrustFixture("launch");
-afterAll(() => rmSync(scratch, { recursive: true, force: true }));
+afterAll(() => { rmSync(scratch, { recursive: true, force: true }); });
 const MCPLS = join(scratch, "opt", "mcpls");
 // Explicit modes: the placement rule refuses group-writable directories, and a umask of 002 (Ubuntu's default with
 // user-private groups, as on Sparky) would otherwise make the fixtures themselves unsafe.
@@ -428,7 +428,7 @@ describe("codexConfigLayerFiles / codexConfigServerNames read names only", () =>
   // NOT in the account's home: the layer walk climbs every ancestor of the seat cwd, and from the real home
   // it would read the operator's own ~/.codex/config.toml. Nothing here needs the trust rule's acceptance.
   const layers = realpathSync(mkdtempSync(join(tmpdir(), "mcp-layers-")));
-  afterAll(() => rmSync(layers, { recursive: true, force: true }));
+  afterAll(() => { rmSync(layers, { recursive: true, force: true }); });
   it("finds a same-named server in the shared file, a profile and a project .codex layer above the seat", async () => {
     const { codexConfigLayerFiles, codexConfigServerNames } = await import("../src/domain/provider/codex/codex-mcp-servers.js");
     execFileSync("/bin/mkdir", ["-p", join(layers, "home"), join(layers, "proj", ".codex"), join(layers, "proj", "seat")]);

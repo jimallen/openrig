@@ -166,7 +166,7 @@ describe("the real runner, against stub lsof and ps on its search path", () => {
     try {
       const result = await Promise.race([
         darwinLsofCwds(io)(),
-        new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), 4500); }),
+        new Promise<null>((resolve) => { timer = setTimeout(() => { resolve(null); }, 4500); }),
       ]);
       watchdogFired = result === null;
       expect(result?.ok).toBe(false);
@@ -198,7 +198,7 @@ describe("the real runner, against stub lsof and ps on its search path", () => {
     try {
       const result = await Promise.race([
         darwinLsofCwds({ platform: "darwin", uid: 501, run: systemCommandRunner(dir, 500) })(),
-        new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), 4500); }),
+        new Promise<null>((resolve) => { timer = setTimeout(() => { resolve(null); }, 4500); }),
       ]);
       watchdogFired = result === null;
       expect(result?.ok).toBe(false);

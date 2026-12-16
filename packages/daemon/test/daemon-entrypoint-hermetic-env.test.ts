@@ -41,7 +41,7 @@ afterEach(async () => {
   for (const d of daemons.splice(0)) killIfRunning(d.child);
   restoreEnv?.();
   restoreEnv = null;
-  await Promise.all(servers.splice(0).map((s) => new Promise<void>((r) => s.close(() => r()))));
+  await Promise.all(servers.splice(0).map((s) => new Promise<void>((r) => s.close(() => { r(); }))));
   for (const d of tempDirs.splice(0)) fs.rmSync(d, { recursive: true, force: true });
 });
 
@@ -58,7 +58,7 @@ async function fakeCore(socketPath: string): Promise<{ connections: () => number
   let n = 0;
   const server = net.createServer((sock) => { n += 1; sock.on("error", () => {}); sock.destroy(); });
   servers.push(server);
-  await new Promise<void>((resolve, reject) => { server.once("error", reject); server.listen(socketPath, () => resolve()); });
+  await new Promise<void>((resolve, reject) => { server.once("error", reject); server.listen(socketPath, () => { resolve(); }); });
   return { connections: () => n };
 }
 

@@ -33,12 +33,12 @@ describe("isSafePackRef — path-like multi-segment ref validation (per-segment)
   ]) {
     it(`rejects unsafe ref ${JSON.stringify(bad)}`, () => {
       expect(isSafePackRef(bad)).toBe(false);
-      expect(() => assertSafePackRef(bad)).toThrow();
+      expect(() => { assertSafePackRef(bad); }).toThrow();
     });
   }
 
   it("assertSafePackRef is a no-op (no throw) for a valid ref", () => {
-    expect(() => assertSafePackRef("packs/compaction-restore")).not.toThrow();
+    expect(() => { assertSafePackRef("packs/compaction-restore"); }).not.toThrow();
   });
 });
 

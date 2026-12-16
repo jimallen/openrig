@@ -43,9 +43,9 @@ processMocks.execFile.mockImplementation((file: string, args: string[], _options
   // macOS reads executable witnesses through osascript (pids follow the script argument).
   if (file === "/usr/bin/osascript") {
     const pids = args.slice(args.indexOf("-e") + 2).map(Number);
-    return callback(null, { stdout: JSON.stringify(pids.map((pid) => [pid, witnesses.get(pid) ?? null])), stderr: "" });
+    callback(null, { stdout: JSON.stringify(pids.map((pid) => [pid, witnesses.get(pid) ?? null])), stderr: "" }); return;
   }
-  if (file !== "ps") return callback(new Error(`unexpected spawn: ${file}`), { stdout: "", stderr: "" });
+  if (file !== "ps") { callback(new Error(`unexpected spawn: ${file}`), { stdout: "", stderr: "" }); return; }
   callback(null, { stdout: psTable(args), stderr: "" });
 });
 function psTable(args: string[]): string {

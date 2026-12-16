@@ -73,7 +73,7 @@ describe("bundle create: files copied out of author folders go through the vendo
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ specPath: path.join(tmpDir, "rig.yaml"), bundleName: "vg", bundleVersion: "0.1.0", outputPath: output() }),
   });
-  const noArtifact = () => expect(fs.existsSync(output())).toBe(false);
+  const noArtifact = () => { expect(fs.existsSync(output())).toBe(false); };
   const refused = async (pattern: RegExp) => {
     const res = await create();
     const body = await res.json() as { error?: string };
@@ -239,7 +239,7 @@ describe("bundle create: files copied out of author folders go through the vendo
 
   // ---- author bundle.yaml trees (consumeAuthorBundleYaml) ----
 
-  const authorBundle = (lines: string[]) => fs.writeFileSync(path.join(tmpDir, "bundle.yaml"), lines.join("\n"));
+  const authorBundle = (lines: string[]) => { fs.writeFileSync(path.join(tmpDir, "bundle.yaml"), lines.join("\n")); };
 
   it("a declared skill directory holding a symlink to a FIFO is refused, not read (writer attached)", async () => {
     fs.mkdirSync(path.join(tmpDir, "skills", "s"), { recursive: true });

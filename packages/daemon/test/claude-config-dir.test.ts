@@ -52,7 +52,7 @@ const cleanup: (() => void)[] = [];
 afterEach(() => { for (const f of cleanup.splice(0).reverse()) f(); });
 function scratch(prefix: string): string {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(tmpdir(), prefix)));
-  cleanup.push(() => fs.rmSync(root, { recursive: true, force: true }));
+  cleanup.push(() => { fs.rmSync(root, { recursive: true, force: true }); });
   return root;
 }
 
@@ -314,7 +314,7 @@ console.log(JSON.stringify({ CLAUDE_CONFIG_DIR: process.env.CLAUDE_CONFIG_DIR ??
     const managed = composeClaudeManagedLaunch(db, env, {}, () => [], createNodeCliProbe());
     const fsOps: ClaudeAdapterFsOps = {
       homedir: home, exists: fs.existsSync, mkdirp: p => { fs.mkdirSync(p, { recursive: true }); },
-      readFile: p => fs.readFileSync(p, "utf8"), writeFile: (p, t) => fs.writeFileSync(p, t),
+      readFile: p => fs.readFileSync(p, "utf8"), writeFile: (p, t) => { fs.writeFileSync(p, t); },
       copyFile: fs.copyFileSync, readdir: p => fs.readdirSync(p),
       // Bootstrap and Code Mode use the guarded atomic rewrite, as wired by startup.ts.
       lstat: p => { try { const st = fs.lstatSync(p); return st.isSymbolicLink() ? "symlink" : st.isFile() ? "file" : st.isDirectory() ? "directory" : "other"; } catch { return null; } },

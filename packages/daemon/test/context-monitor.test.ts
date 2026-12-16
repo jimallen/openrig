@@ -217,11 +217,11 @@ describe("ContextMonitor", () => {
   // then the next tick sends /compact, leaving the post-compact turn boundary pending.
   async function compactFreshSeat(sessionName: string, now: number) {
     const send = installRealCompactionEnforcer();
-    const writeUsage = (percentage: number, sampledAt: number) => writeSidecar(sessionName, {
+    const writeUsage = (percentage: number, sampledAt: number) => { writeSidecar(sessionName, {
       ...VALID_SIDECAR,
       sampled_at: new Date(sampledAt).toISOString(),
       context_window: { ...VALID_SIDECAR.context_window, used_percentage: percentage, remaining_percentage: 100 - percentage },
-    });
+    }); };
     writeUsage(80, now);
     await monitor.pollOnce();
     expect(send).toHaveBeenCalledTimes(1);
@@ -654,7 +654,7 @@ describe("ContextMonitor", () => {
     );
 
     const timerTick = monitor.pollOnce();
-    await vi.waitFor(() => expect(maybeAutoCompact).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => { expect(maybeAutoCompact).toHaveBeenCalledTimes(1); });
     const refreshRequest = monitor.pollOnce();
     release();
     await Promise.all([timerTick, refreshRequest]);

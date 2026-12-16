@@ -44,7 +44,7 @@ const SEAT = "dev-impl@rig";
 
 // workspaces-3akt: one switched-on Codex MCP server, its executable in a fixture folder the trust rule accepts (mcp-trust-fixture.ts).
 const MCP_TRUST = mcpTrustFixture("socket-launch");
-afterAll(() => fs.rmSync(MCP_TRUST.dir, { recursive: true, force: true }));
+afterAll(() => { fs.rmSync(MCP_TRUST.dir, { recursive: true, force: true }); });
 const AKT = path.join(MCP_TRUST.dir, "akt");
 fs.writeFileSync(AKT, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
 const AKT_ON: SeatMcpSelection = { ok: true, servers: [{ name: "akt", specDir: path.join(MCP_TRUST.dir, "spec"),
@@ -88,7 +88,7 @@ function fixture(opts: { longHome?: boolean | undefined } = {}) {
   const env = { PATH: `${bin}:${path.dirname(process.execPath)}:/usr/bin:/bin`, HOME: home, OPENRIG_HOME: instance };
   const ids: Record<string, string> = { OPENRIG_NODE_ID: "node", OPENRIG_SESSION_NAME: SEAT, OPENRIG_RUNTIME: "codex", OPENRIG_OCCUPANT_GENERATION: "g" };
   const tmux = () => seatTmux("hc", ids);
-  const fsOps = { homedir: home, readFile: (p: string) => fs.readFileSync(p, "utf8"), writeFile: (p: string, c: string) => fs.writeFileSync(p, c), exists: fs.existsSync, mkdirp: (p: string) => { fs.mkdirSync(p, { recursive: true }); } };
+  const fsOps = { homedir: home, readFile: (p: string) => fs.readFileSync(p, "utf8"), writeFile: (p: string, c: string) => { fs.writeFileSync(p, c); }, exists: fs.existsSync, mkdirp: (p: string) => { fs.mkdirSync(p, { recursive: true }); } };
 
   async function launch(kind: "fresh" | "resume" | "fork", socket: { on: boolean } | null, extra: { codexHome?: string; binding?: Partial<NodeBinding>; prepareTeamWorkspace?: PrepareCodexTeamWorkspace; mcp?: SeatMcpSelection } = {}) {
     const { tmux: t, sent } = tmux();

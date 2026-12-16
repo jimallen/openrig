@@ -197,8 +197,8 @@ function makeLaunchFixture(managedMode = false) {
       fs.writeFileSync(p, c, "utf8");
     },
     mkdirp: (p) => fs.mkdirSync(p, { recursive: true }),
-    copyFile: (src, dest) => fs.copyFileSync(src, dest),
-    chmod: (p, mode) => fs.chmodSync(p, mode),
+    copyFile: (src, dest) => { fs.copyFileSync(src, dest); },
+    chmod: (p, mode) => { fs.chmodSync(p, mode); },
     lstat: (p): ClaudeLspLstatKind => {
       try {
         const st = fs.lstatSync(p);

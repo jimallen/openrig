@@ -101,10 +101,10 @@ function mockTmux(): TmuxAdapter {
 function realFs(home: string): ClaudeAdapterFsOps {
   return {
     readFile: (p) => fs.readFileSync(p, "utf-8"),
-    writeFile: (p, c) => fs.writeFileSync(p, c),
+    writeFile: (p, c) => { fs.writeFileSync(p, c); },
     exists: (p) => fs.existsSync(p),
     mkdirp: (p) => fs.mkdirSync(p, { recursive: true }),
-    copyFile: (s, d) => fs.copyFileSync(s, d),
+    copyFile: (s, d) => { fs.copyFileSync(s, d); },
     listFiles: (dir) => (fs.existsSync(dir) && fs.statSync(dir).isDirectory() ? fs.readdirSync(dir) : []),
     homedir: home,
   };

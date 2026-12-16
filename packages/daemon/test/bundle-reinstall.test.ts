@@ -68,7 +68,7 @@ describe("bundle reinstall through both public routes", () => {
     fs.writeFileSync(path.join(stage, "README.md"), "offered team documentation\n");
     const integrity = computeIntegrity(stage, {
       readFile: p => fs.readFileSync(p, "utf8"), readFileBuffer: p => fs.readFileSync(p),
-      writeFile: (p, c) => fs.writeFileSync(p, c), exists: fs.existsSync, walkFiles: () => ["rig.yaml", "README.md"],
+      writeFile: (p, c) => { fs.writeFileSync(p, c); }, exists: fs.existsSync, walkFiles: () => ["rig.yaml", "README.md"],
     });
     fs.writeFileSync(path.join(stage, "bundle.yaml"), stringify({ schema_version: 2, name: manifestName, version, created_at: "2026-10-01T00:00:00Z", rig_spec: "rig.yaml", agents: [], integrity }));
     const archive = path.join(root, `${manifestName}-${version}.rigbundle`);
@@ -827,7 +827,7 @@ describe("bundle reinstall through both public routes", () => {
     const copy = fs.cpSync;
     vi.spyOn(fs, "cpSync").mockImplementation((from, to, options) => {
       if (String(from).endsWith("/b")) throw new Error("fixture backup unavailable");
-      return copy(from, to, options);
+      copy(from, to, options);
     });
     expect(() => materializePodBundle(source, target, true)).toThrow(/Originals were kept; partial backup/);
     for (const name of ["a", "b"]) expect(fs.readFileSync(path.join(target, name), "utf8")).toBe("local");

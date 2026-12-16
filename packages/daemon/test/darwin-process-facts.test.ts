@@ -459,7 +459,7 @@ async function spawnReadyChild(
     { cwd: opts.cwd, env: opts.env, stdio: ["ignore", "pipe", "ignore"] },
   );
   await new Promise<void>((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error("spawned child did not signal ready")), 5_000);
+    const timer = setTimeout(() => { reject(new Error("spawned child did not signal ready")); }, 5_000);
     child.stdout?.once("data", () => {
       clearTimeout(timer);
       resolve();
@@ -479,7 +479,7 @@ async function spawnReadyChild(
 async function stopChild(child: ChildProcess): Promise<void> {
   if (child.exitCode !== null || child.signalCode !== null) return;
   await new Promise<void>((resolve) => {
-    child.once("exit", () => resolve());
+    child.once("exit", () => { resolve(); });
     child.kill("SIGKILL");
   });
 }
