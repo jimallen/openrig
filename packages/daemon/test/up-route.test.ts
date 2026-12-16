@@ -1,3 +1,4 @@
+import { requirePresent } from "./helpers/require-present.js";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
@@ -164,7 +165,7 @@ describe("Up API route", () => {
     expect(body.code).toBe("no_snapshot");
     // OF-288: the start-fresh command is set off.
     expect(setOffCommands(body.error)).toEqual(["rig up <spec-path>"]);
-    expect(closesCleanly(body.error, setOffCommands(body.error)[0]!)).toBe(true);
+    expect(closesCleanly(body.error, requirePresent(setOffCommands(body.error)[0]))).toBe(true);
   });
 
   // OF-150: this row once pinned the opposite (#513 kept the old fallback to an archived rig). The CLI has refused an
@@ -350,7 +351,7 @@ describe("Up API route", () => {
     const body = await jsonBody(res);
     expect(body.status).toBe("restored");
     expect(body.rigResult).toBe("partially_restored");
-    expect(body.nodes[0]!.status).toBe("fresh-primed");
+    expect(requirePresent(body.nodes[0]).status).toBe("fresh-primed");
   });
 
   // OF-32 stage 3: `rig up <rig> --existing --startup-from stored` reaches the restore as its startupFrom.
@@ -371,7 +372,7 @@ describe("Up API route", () => {
 
     expect(res.status).toBe(200);
     expect(restoreSpy).toHaveBeenCalledTimes(1);
-    expect((restoreSpy.mock.calls[0]![1] as { startupFrom?: string }).startupFrom).toBe(received);
+    expect((requirePresent(restoreSpy.mock.calls[0])[1] as { startupFrom?: string }).startupFrom).toBe(received);
   });
 
   it.each([
@@ -406,7 +407,7 @@ describe("Up API route", () => {
     forceSessionStatus(sessionRegistry, session.id, "running");
     updateResumeToken(sessionRegistry, session.id, "claude_name", "fresh-native-session", "hook");
     db.prepare("INSERT INTO events (rig_id, type, payload) VALUES (?, 'seat.fresh_launched', ?)").run(rig.id, JSON.stringify({
-      nodeId: node.id, sessionId: session.id, newGeneration: sessionRegistry.currentOccupantTenure(node.id)!.generationUuid,
+      nodeId: node.id, sessionId: session.id, newGeneration: requirePresent(sessionRegistry.currentOccupantTenure(node.id)).generationUuid,
     }));
     const down = await app.request("/api/down", {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ rigId: rig.id, force: true }),
@@ -414,7 +415,7 @@ describe("Up API route", () => {
     expect(down.status).toBe(200);
     const { snapshotId, errors } = await jsonBody(down);
     expect(errors).toEqual([]);
-    expect(sessionRegistry.getSessionsForRig(rig.id)[0]!.status).toBe("exited");
+    expect(requirePresent(sessionRegistry.getSessionsForRig(rig.id)[0]).status).toBe("exited");
     const beforePlan = db.prepare("SELECT total_changes() AS count").get();
     const restoreSpy = vi.spyOn(restoreOrchestrator, "restore");
     const up = (plan: boolean) => app.request(entryPoint === "cli" ? "/api/up" : `/api/rigs/${rig.id}/up`, {
@@ -466,7 +467,7 @@ describe("Up API route", () => {
     const snap = snapshotCapture.captureSnapshot(rig.id, "auto-pre-down");
     forceSessionStatus(sessionRegistry, session.id, "exited");
     const data = JSON.parse(JSON.stringify(snap.data)) as { nodes: { id: string }[]; nodeStartupContext: Record<string, unknown> };
-    const node = data.nodes[0]!;
+    const node = requirePresent(data.nodes[0]);
     const missingPath = `/tmp/openrig-slice7-up-missing-${String(Date.now())}.md`;
     data.nodeStartupContext[node.id] = {
       projectionEntries: [],
@@ -494,7 +495,7 @@ describe("Up API route", () => {
     expect(body.status).toBe("not_attempted");
     expect(body.code).toBe("pre_restore_validation_failed");
     expect(body.rigResult).toBe("not_attempted");
-    expect(body.blockers[0]!.path).toBe(missingPath);
+    expect(requirePresent(body.blockers[0]).path).toBe(missingPath);
     expect(rigRepo.getRigNonInterruptive(rig.id)).toBe(false);
   });
 
@@ -752,7 +753,7 @@ describe("Up API route", () => {
       });
 
       expect(res.status).toBe(200);
-      const seat = (await jsonBody(res)).nodes[0]!;
+      const seat = requirePresent((await jsonBody(res)).nodes[0]);
       expect(seat.reattach).toBeUndefined();
       expect(seat.wouldRefuse ?? "").not.toContain("adopted");
       expect(seat.reason ?? "").not.toContain("adopted");
@@ -784,8 +785,8 @@ describe("Up API route", () => {
       expect(body.mutated).toBe(false);
       // Useful preview: per-seat intended action, derived from resume state.
       expect(body.nodes).toHaveLength(1);
-      expect(body.nodes[0]!.logicalId).toBe("worker");
-      expect(body.nodes[0]!.intendedAction).toBe("resume-original");
+      expect(requirePresent(body.nodes[0]).logicalId).toBe("worker");
+      expect(requirePresent(body.nodes[0]).intendedAction).toBe("resume-original");
       expect(body.snapshot).not.toBeNull();
       expect(body.wouldCaptureCurrentState).toBe(false);
       // THE gate: no restore mutation of any kind.
@@ -812,8 +813,8 @@ describe("Up API route", () => {
 
       expect(res.status).toBe(200);
       const body = await jsonBody(res);
-      expect(body.nodes[0]!.intendedAction).toBe("awaiting-decision");
-      expect(body.nodes[0]!.reason).toContain("no usable native resume identity");
+      expect(requirePresent(body.nodes[0]).intendedAction).toBe("awaiting-decision");
+      expect(requirePresent(body.nodes[0]).reason).toContain("no usable native resume identity");
     });
 
     it("plan:true + freshLogicalIds previews fresh-primed for the listed RESUMABLE seat (operation-B honesty), zero mutation", async () => {
@@ -841,9 +842,9 @@ describe("Up API route", () => {
       expect(res.status).toBe(200);
       const body = await jsonBody(res);
       expect(body.status).toBe("plan");
-      expect(body.nodes[0]!.logicalId).toBe("worker");
-      expect(body.nodes[0]!.intendedAction).toBe("fresh-primed");
-      expect(body.nodes[0]!.reason).toContain("--fresh");
+      expect(requirePresent(body.nodes[0]).logicalId).toBe("worker");
+      expect(requirePresent(body.nodes[0]).intendedAction).toBe("fresh-primed");
+      expect(requirePresent(body.nodes[0]).reason).toContain("--fresh");
       expect(restoreSpy).not.toHaveBeenCalled();
       expect(snapshotOf(db, "sessions")).toEqual(sessionsBefore);
       expect(snapshotOf(db, "snapshots")).toEqual(snapshotsBefore);
@@ -1074,14 +1075,14 @@ edges: []
       // (startup-orchestrator.ts:293-301 SQLite write).
       const rig = setup2.rigRepo.getRig(body.rigId);
       expect(rig).not.toBeNull();
-      const dbNode = rig!.nodes.find((n) => n.logicalId === "dev.impl");
+      const dbNode = requirePresent(rig).nodes.find((n) => n.logicalId === "dev.impl");
       expect(dbNode).toBeDefined();
 
       const row = db2
         .prepare("SELECT resolved_files_json FROM node_startup_context WHERE node_id = ?")
-        .get(dbNode!.id) as { resolved_files_json: string } | undefined;
+        .get(requirePresent(dbNode).id) as { resolved_files_json: string } | undefined;
       expect(row, "expected node_startup_context row to exist after route apply").toBeDefined();
-      const persisted = JSON.parse(row!.resolved_files_json) as {
+      const persisted = JSON.parse(requirePresent(row).resolved_files_json) as {
         path: string;
         ownerRoot: string;
         appliesOn: string[];
@@ -1089,10 +1090,10 @@ edges: []
       }[];
       expect(persisted.length).toBeGreaterThan(0);
       // STARTER layer at index 0 — registry-rooted, fresh_start, guidance_merge.
-      expect(persisted[0]!.ownerRoot).toBe(registryDir);
-      expect(persisted[0]!.path).toBe("route-fixture.yaml");
-      expect(persisted[0]!.appliesOn).toEqual(["fresh_start"]);
-      expect(persisted[0]!.deliveryHint).toBe("guidance_merge");
+      expect(requirePresent(persisted[0]).ownerRoot).toBe(registryDir);
+      expect(requirePresent(persisted[0]).path).toBe("route-fixture.yaml");
+      expect(requirePresent(persisted[0]).appliesOn).toEqual(["fresh_start"]);
+      expect(requirePresent(persisted[0]).deliveryHint).toBe("guidance_merge");
     });
 
     it("end-to-end negative: credential-bearing registry entry → launch fails with clear error and NO startup_context row", async () => {
@@ -1262,16 +1263,16 @@ edges: []
       };
       const r = buildAttentionResponse(result);
       expect(r).not.toBeNull();
-      expect(r!.error.fact).toMatch(/requires attention/i);
-      expect(r!.error.consequence).toMatch(/rig-conveyor-1/);
-      expect(r!.error.consequence).toMatch(/rig ps/);
-      expect(r!.error.consequence).toMatch(/attention_required/);
-      expect(r!.error.action).toContain("tmux attach -t \\=dev-impl@conveyor");
-      expect(r!.error.action).not.toMatch(/rig setup --cwd/);
+      expect(requirePresent(r).error.fact).toMatch(/requires attention/i);
+      expect(requirePresent(r).error.consequence).toMatch(/rig-conveyor-1/);
+      expect(requirePresent(r).error.consequence).toMatch(/rig ps/);
+      expect(requirePresent(r).error.consequence).toMatch(/attention_required/);
+      expect(requirePresent(r).error.action).toContain("tmux attach -t \\=dev-impl@conveyor");
+      expect(requirePresent(r).error.action).not.toMatch(/rig setup --cwd/);
       // Singular phrasing for a 1-node case
-      expect(r!.error.action).toMatch(/^Inspect the affected session/);
-      expect(r!.attentionNodes).toHaveLength(1);
-      expect(r!.attentionNodes[0]!.logicalId).toBe("dev.impl");
+      expect(requirePresent(r).error.action).toMatch(/^Inspect the affected session/);
+      expect(requirePresent(r).attentionNodes).toHaveLength(1);
+      expect(requirePresent(requirePresent(r).attentionNodes[0]).logicalId).toBe("dev.impl");
     });
 
     it("HG-4: multi-node action message uses plural phrasing + lists multiple tmux attach hints", () => {
@@ -1296,12 +1297,12 @@ edges: []
       const r = buildAttentionResponse(result);
       expect(r).not.toBeNull();
       // Plural phrasing
-      expect(r!.error.action).toMatch(/^Inspect each affected session/);
+      expect(requirePresent(r).error.action).toMatch(/^Inspect each affected session/);
       // First 3 hints listed
-      expect(r!.error.action).toContain("tmux attach -t \\=dev-impl@conveyor");
-      expect(r!.error.action).toContain("tmux attach -t \\=dev-qa@conveyor");
-      expect(r!.error.action).toContain("tmux attach -t \\=dev-review@conveyor");
-      expect(r!.attentionNodes).toHaveLength(3);
+      expect(requirePresent(r).error.action).toContain("tmux attach -t \\=dev-impl@conveyor");
+      expect(requirePresent(r).error.action).toContain("tmux attach -t \\=dev-qa@conveyor");
+      expect(requirePresent(r).error.action).toContain("tmux attach -t \\=dev-review@conveyor");
+      expect(requirePresent(r).attentionNodes).toHaveLength(3);
     });
 
     it("HG-4: the attach hint comes from the caller's resolver, so an hc seat is not told to use tmux", () => {
@@ -1321,12 +1322,12 @@ edges: []
         }],
       };
       const r = buildAttentionResponse(result, (name) => (name === "dev-a@hc-rig" ? "hc attach -- s-aaaa" : null));
-      expect(r!.error.action).toContain("hc attach -- s-aaaa");
-      expect(r!.error.action).not.toMatch(/tmux/);
+      expect(requirePresent(r).error.action).toContain("hc attach -- s-aaaa");
+      expect(requirePresent(r).error.action).not.toMatch(/tmux/);
       // A seat the resolver cannot name gets no invented hint; with none left the advice falls back to `rig ps`.
       const none = buildAttentionResponse(result, () => null);
-      expect(none!.error.action).toContain("see `rig ps`");
-      expect(none!.error.action).not.toMatch(/tmux/);
+      expect(requirePresent(none).error.action).toContain("see `rig ps`");
+      expect(requirePresent(none).error.action).not.toMatch(/tmux/);
     });
 
     it("HG-4: multi-node action message points to attentionNodes when attach hints are abbreviated", () => {
@@ -1351,13 +1352,13 @@ edges: []
       };
       const r = buildAttentionResponse(result);
       expect(r).not.toBeNull();
-      expect(r!.error.action).toMatch(/^Inspect each affected session listed in attentionNodes/);
-      expect(r!.error.action).toContain("tmux attach -t \\=intake-lead@conveyor");
-      expect(r!.error.action).toContain("tmux attach -t \\=plan-planner@conveyor");
-      expect(r!.error.action).toContain("tmux attach -t \\=build-builder@conveyor");
-      expect(r!.error.action).toContain("plus 1 more listed in attentionNodes");
-      expect(r!.error.action).not.toContain("review-reviewer@conveyor");
-      expect(r!.attentionNodes).toHaveLength(4);
+      expect(requirePresent(r).error.action).toMatch(/^Inspect each affected session listed in attentionNodes/);
+      expect(requirePresent(r).error.action).toContain("tmux attach -t \\=intake-lead@conveyor");
+      expect(requirePresent(r).error.action).toContain("tmux attach -t \\=plan-planner@conveyor");
+      expect(requirePresent(r).error.action).toContain("tmux attach -t \\=build-builder@conveyor");
+      expect(requirePresent(r).error.action).toContain("plus 1 more listed in attentionNodes");
+      expect(requirePresent(r).error.action).not.toContain("review-reviewer@conveyor");
+      expect(requirePresent(r).attentionNodes).toHaveLength(4);
     });
 
     it("HG-4: when no sessionName is present on any node, action falls back to 'see rig ps' (defense)", () => {
@@ -1378,7 +1379,7 @@ edges: []
         ],
       };
       const r = buildAttentionResponse(result);
-      expect(r!.error.action).toContain("see `rig ps`");
+      expect(requirePresent(r).error.action).toContain("see `rig ps`");
     });
 
     it("HG-4: result without rigId still produces a valid response (defense)", () => {
@@ -1399,7 +1400,7 @@ edges: []
       };
       const r = buildAttentionResponse(result);
       expect(r).not.toBeNull();
-      expect(r!.error.consequence).toContain("(rigId unavailable)");
+      expect(requirePresent(r).error.consequence).toContain("(rigId unavailable)");
     });
   });
 
@@ -1445,7 +1446,7 @@ edges: []
           expect(res.status).toBe(409);
           expect((await jsonBody(res)).code).toBe("project_rig_exists");
           expect(seen).toHaveLength(1);
-          expect(seen[0]!.onExisting).toBe(expected);
+          expect(requirePresent(seen[0]).onExisting).toBe(expected);
         } finally {
           freshDb.close();
           db = stubOf<Database.Database>({ close: () => db });
@@ -1562,7 +1563,7 @@ edges: []
         // attentionNodes array carried through to operator
         expect(body.attentionNodes).toBeInstanceOf(Array);
         expect(body.attentionNodes).toHaveLength(1);
-        expect(body.attentionNodes[0]!.logicalId).toBe("dev.impl");
+        expect(requirePresent(body.attentionNodes[0]).logicalId).toBe("dev.impl");
         // workspaces-o9o.89: the 409 body keeps the stage detail's pane tails (the CLI prints them from there),
         // and the tail is not copied into the error triple or the attention nodes.
         const importStage = body.stages.find((s) => s.stage === "import_rig");
@@ -1693,8 +1694,8 @@ edges:
       // path was already handling).
       const importRigStage = (body.stages ?? []).find((s) => s.stage === "import_rig");
       expect(importRigStage, `expected import_rig stage in body.stages, got ${JSON.stringify(body.stages)}`).toBeDefined();
-      expect(importRigStage!.status).toBe("failed");
-      expect(importRigStage!.detail?.code).toBe("cycle_error");
+      expect(requirePresent(importRigStage).status).toBe("failed");
+      expect(requirePresent(importRigStage).detail?.code).toBe("cycle_error");
     });
   });
 });

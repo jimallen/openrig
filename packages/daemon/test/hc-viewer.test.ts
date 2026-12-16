@@ -1,3 +1,4 @@
+import { requirePresent } from "./helpers/require-present.js";
 import { afterEach, describe, expect, it } from "vitest";
 import { mkdtempSync, rmSync } from "node:fs";
 import { createServer, type Server, type Socket } from "node:net";
@@ -282,12 +283,12 @@ describe("CoreSizeSource", () => {
     const { seen, handlers: h } = handlers();
     const watch = await new CoreSizeSource(core.path).watch("t1", h);
     const [socket] = [...core.sockets];
-    event(socket!, "size", { cols: 100, rows: 30 });
-    event(socket!, "title", { title: "x" });
-    event(socket!, "restarted", { cols: 5, rows: 5 });  // another event that happens to carry a size
-    event(socket!, "size", { cols: 64, rows: 16 }, "t2");  // and another terminal's: the subscription names one, but the line is checked too
-    event(socket!, "size", { cols: 64, rows: 16 });
-    socket!.write(`${JSON.stringify({ jsonrpc: "2.0", method: "heartbeat", params: { seq: 9 } })}\n`);
+    event(requirePresent(socket), "size", { cols: 100, rows: 30 });
+    event(requirePresent(socket), "title", { title: "x" });
+    event(requirePresent(socket), "restarted", { cols: 5, rows: 5 });  // another event that happens to carry a size
+    event(requirePresent(socket), "size", { cols: 64, rows: 16 }, "t2");  // and another terminal's: the subscription names one, but the line is checked too
+    event(requirePresent(socket), "size", { cols: 64, rows: 16 });
+    requirePresent(socket).write(`${JSON.stringify({ jsonrpc: "2.0", method: "heartbeat", params: { seq: 9 } })}\n`);
     await expect.poll(() => seen).toEqual([{ cols: 90, rows: 27 }, { cols: 100, rows: 30 }, { cols: 64, rows: 16 }]);
     watch.close();
   });
@@ -297,11 +298,11 @@ describe("CoreSizeSource", () => {
     const { seen, handlers: h } = handlers();
     const watch = await new CoreSizeSource(core.path).watch("t1", h);
     const [socket] = [...core.sockets];
-    event(socket!, "size", { cols: 0, rows: 30 });
-    event(socket!, "size", { cols: "100", rows: 30 });
-    event(socket!, "size", { cols: 100 });
-    event(socket!, "size", "oops");
-    event(socket!, "size", { cols: 101, rows: 31 });
+    event(requirePresent(socket), "size", { cols: 0, rows: 30 });
+    event(requirePresent(socket), "size", { cols: "100", rows: 30 });
+    event(requirePresent(socket), "size", { cols: 100 });
+    event(requirePresent(socket), "size", "oops");
+    event(requirePresent(socket), "size", { cols: 101, rows: 31 });
     await expect.poll(() => seen.at(-1)).toEqual({ cols: 101, rows: 31 });
     expect(seen).toEqual([{ cols: 90, rows: 27 }, { cols: 101, rows: 31 }]);
     watch.close();
@@ -311,7 +312,7 @@ describe("CoreSizeSource", () => {
     const core = await fakeCore(standard);
     const first = handlers();
     await new CoreSizeSource(core.path).watch("t1", first.handlers);
-    [...core.sockets][0]!.destroy();
+    requirePresent([...core.sockets][0]).destroy();
     await expect.poll(() => first.lost).toEqual(["the core closed the connection"]);
 
     const second = handlers();
@@ -337,7 +338,7 @@ describe("CoreSizeSource", () => {
     const [socket] = [...core.sockets];
     for (let i = 0; i < 4; i++) {
       await new Promise((resolve) => setTimeout(resolve, 60));
-      event(socket!, "title", { title: String(i) });
+      event(requirePresent(socket), "title", { title: String(i) });
     }
     expect(lost).toEqual([]);
     watch.close();
@@ -372,8 +373,8 @@ describe("HcViewer.view", () => {
     expect(opened.ok).toBe(true);
     expect(opener.asked).toHaveLength(1);
     expect(opener.asked[0]).toMatchObject({ observe: true });
-    expect(opener.asked[0]!.terminal).toMatch(/^s-[0-9a-f]{24}$/);  // the seat's hc name, not the canonical name
-    expect(opener.asked[0]!.history ?? 0).toBe(0);
+    expect(requirePresent(opener.asked[0]).terminal).toMatch(/^s-[0-9a-f]{24}$/);  // the seat's hc name, not the canonical name
+    expect(requirePresent(opener.asked[0]).history ?? 0).toBe(0);
     expect(opener.asked[0]).not.toMatchObject({ cols: 90, rows: 27 });
   });
 
@@ -430,7 +431,7 @@ describe("HcViewer.view", () => {
       expect(await viewer.view("%3", recorder().handlers)).toEqual({ ok: false, end: { reason: "absent" } });
       expect(opener.asked).toHaveLength(0);
       await viewer.view("=dev@rig:0.0", recorder().handlers);
-      expect(opener.asked[0]!.terminal).toBe(hcTerminalName("dev@rig"));
+      expect(requirePresent(opener.asked[0]).terminal).toBe(hcTerminalName("dev@rig"));
     });
   });
 
@@ -449,10 +450,10 @@ describe("HcViewer.view", () => {
     if (!opened.ok) throw new Error("not open");
     expect(sizes.watches.map((w) => w.terminal)).toEqual(["t1"]);  // the address the attach answered with
     const [watch] = sizes.live;
-    watch!.handlers.size({ cols: 200, rows: 120 });  // the snapshot repeats what the attach said
-    watch!.handlers.size({ cols: 100, rows: 30 });
-    watch!.handlers.size({ cols: 100, rows: 30 });
-    watch!.handlers.size({ cols: 64, rows: 16 });
+    requirePresent(watch).handlers.size({ cols: 200, rows: 120 });  // the snapshot repeats what the attach said
+    requirePresent(watch).handlers.size({ cols: 100, rows: 30 });
+    requirePresent(watch).handlers.size({ cols: 100, rows: 30 });
+    requirePresent(watch).handlers.size({ cols: 64, rows: 16 });
     expect(log.sizes).toEqual([{ cols: 200, rows: 120 }, { cols: 100, rows: 30 }, { cols: 64, rows: 16 }]);
     expect(opened.view.size()).toEqual({ cols: 64, rows: 16 });
   });
@@ -472,8 +473,8 @@ describe("HcViewer.view", () => {
     const { log, handlers } = recorder();
     const opened = await viewer.view("dev@rig", handlers);
     if (!opened.ok) throw new Error("not open");
-    opener.attachments[0]!.push("\x1b[?1049h");
-    opener.attachments[0]!.push("\x1b[?1000hhello");
+    requirePresent(opener.attachments[0]).push("\x1b[?1049h");
+    requirePresent(opener.attachments[0]).push("\x1b[?1000hhello");
     expect(log.data).toEqual(["\x1b[?1049h", "\x1b[?1000hhello"]);
     expect(opened.view.modes()).toEqual({ altScreen: true, mouse: true });
   });
@@ -482,8 +483,8 @@ describe("HcViewer.view", () => {
     const { opener, viewer } = rig();
     const seen: string[] = [];
     await viewer.view("dev@rig", { onPaint: () => { throw new Error("x"); }, onSize: () => { throw new Error("x"); }, onData: (b) => { seen.push(b.toString()); throw new Error("x"); }, onEnd: () => {} });
-    opener.attachments[0]!.push("a");
-    opener.attachments[0]!.push("b");
+    requirePresent(opener.attachments[0]).push("a");
+    requirePresent(opener.attachments[0]).push("b");
     expect(seen).toEqual(["a", "b"]);
   });
 
@@ -528,7 +529,7 @@ describe("HcViewer.view", () => {
       await viewer.view("dev@rig", handlers);
       await tick();
       expect(sizes.live).toHaveLength(1);
-      opener.attachments[0]!.end({ reason: "program_ended", exitCode: 3, signal: null, endReason: "exited", finishedMs: 99 });
+      requirePresent(opener.attachments[0]).end({ reason: "program_ended", exitCode: 3, signal: null, endReason: "exited", finishedMs: 99 });
       expect(log.ends).toEqual([{ reason: "program_ended", exitCode: 3, signal: null, endReason: "exited", finishedMs: 99 }]);
       expect(sizes.live).toHaveLength(0);  // the size line is closed with the view
       expect(opener.attachments).toHaveLength(1);  // and nothing attaches again
@@ -541,10 +542,10 @@ describe("HcViewer.view", () => {
       if (!opened.ok) throw new Error("not open");
       await tick();
       await opened.view.close();
-      expect(opener.attachments[0]!.detaches).toBe(1);
+      expect(requirePresent(opener.attachments[0]).detaches).toBe(1);
       expect(sizes.live).toHaveLength(0);
-      opener.attachments[0]!.push("late");
-      opener.attachments[0]!.end({ reason: "detached" });
+      requirePresent(opener.attachments[0]).push("late");
+      requirePresent(opener.attachments[0]).end({ reason: "detached" });
       expect(log.data).toEqual([]);
       expect(log.ends).toEqual([]);
       expect(await opened.view.repaint()).toBe(false);
@@ -558,13 +559,13 @@ describe("HcViewer.view", () => {
       const { log, handlers } = recorder();
       await viewer.view("dev@rig", handlers);
       await tick();
-      opener.attachments[0]!.push("before");
-      opener.attachments[0]!.end({ reason: "core_lost" });
+      requirePresent(opener.attachments[0]).push("before");
+      requirePresent(opener.attachments[0]).end({ reason: "core_lost" });
       await expect.poll(() => opener.attachments.length).toBe(2);
-      opener.attachments[1]!.push("AFTER");
+      requirePresent(opener.attachments[1]).push("AFTER");
       expect(log.events).toEqual(["paint", "size 100x30", "data before", "paint", "data AFTER"]);
       expect(log.ends).toEqual([]);
-      expect(sizes.watches[0]!.closed).toBe(true);  // the old line closed
+      expect(requirePresent(sizes.watches[0]).closed).toBe(true);  // the old line closed
       await expect.poll(() => sizes.live.length).toBe(1);
     });
 
@@ -573,7 +574,7 @@ describe("HcViewer.view", () => {
       const { log, handlers } = recorder();
       await viewer.view("dev@rig", handlers);
       opener.queue.push({ terminal: { cols: 77, rows: 22 } });
-      opener.attachments[0]!.end({ reason: "core_lost" });
+      requirePresent(opener.attachments[0]).end({ reason: "core_lost" });
       await expect.poll(() => log.sizes.length).toBe(2);
       expect(log.sizes).toEqual([{ cols: 200, rows: 120 }, { cols: 77, rows: 22 }]);
     });
@@ -583,7 +584,7 @@ describe("HcViewer.view", () => {
       const { log, handlers } = recorder();
       await viewer.view("dev@rig", handlers);
       for (let i = 0; i < 4; i++) opener.queue.push({ reject: new HcUnavailableError(`down ${String(i)}`) });
-      opener.attachments[0]!.end({ reason: "core_lost" });
+      requirePresent(opener.attachments[0]).end({ reason: "core_lost" });
       await expect.poll(() => log.ends).toEqual([{ reason: "unavailable", cause: "down 3" }]);
       expect(slept).toEqual([10, 20, 30]);
       expect(opener.asked).toHaveLength(5);
@@ -601,7 +602,7 @@ describe("HcViewer.view", () => {
       const opened = await viewer.view("dev@rig", handlers);
       if (!opened.ok) throw new Error("not open");
       opener.queue.push({ reject: new HcError("nf", "not_found", -32000) });
-      opener.attachments[0]!.end({ reason: "core_lost" });
+      requirePresent(opener.attachments[0]).end({ reason: "core_lost" });
       await expect.poll(() => attempts).toBe(2);
       await opened.view.close();
       release();
@@ -614,7 +615,7 @@ describe("HcViewer.view", () => {
       const { log, handlers } = recorder();
       await viewer.view("dev@rig", handlers);
       opener.queue.push({ reject: new HcUnavailableError("down") }, { reject: new HcUnavailableError("down") });
-      opener.attachments[0]!.end({ reason: "core_lost" });
+      requirePresent(opener.attachments[0]).end({ reason: "core_lost" });
       await expect.poll(() => opener.attachments.length).toBe(2);
       expect(slept).toEqual([10, 20]);
       expect(log.ends).toEqual([]);
@@ -625,14 +626,14 @@ describe("HcViewer.view", () => {
       const goneLog = recorder();
       await gone.viewer.view("dev@rig", goneLog.handlers);
       gone.opener.queue.push({ reject: new HcError("nf", "not_found", -32000) });
-      gone.opener.attachments[0]!.end({ reason: "core_lost" });
+      requirePresent(gone.opener.attachments[0]).end({ reason: "core_lost" });
       await expect.poll(() => goneLog.log.ends).toEqual([{ reason: "absent" }]);
 
       const lost = rig({ client: new FakeHc({ "terminal.get": seatGet({ state: "finished", reason: "holder_lost", exit_code: null, finished_ms: 5 }) }) });
       const lostLog = recorder();
       await lost.viewer.view("dev@rig", lostLog.handlers);
       lost.opener.queue.push({ reject: new HcError("fin", "finished", -32000) });
-      lost.opener.attachments[0]!.end({ reason: "core_lost" });
+      requirePresent(lost.opener.attachments[0]).end({ reason: "core_lost" });
       await expect.poll(() => lostLog.log.ends).toEqual([{ reason: "program_ended", exitCode: null, signal: null, endReason: "holder_lost", finishedMs: 5 }]);
     });
 
@@ -640,10 +641,10 @@ describe("HcViewer.view", () => {
       const { opener, viewer } = rig();
       const { log, handlers } = recorder();
       await viewer.view("dev@rig", handlers);
-      opener.attachments[0]!.end({ reason: "core_lost" });
+      requirePresent(opener.attachments[0]).end({ reason: "core_lost" });
       await expect.poll(() => opener.attachments.length).toBe(2);
-      opener.attachments[0]!.push("STALE");
-      opener.attachments[0]!.end({ reason: "program_ended", exitCode: 1, signal: null, endReason: "exited", finishedMs: 1 });
+      requirePresent(opener.attachments[0]).push("STALE");
+      requirePresent(opener.attachments[0]).end({ reason: "program_ended", exitCode: 1, signal: null, endReason: "exited", finishedMs: 1 });
       expect(log.data).toEqual([]);
       expect(log.ends).toEqual([]);
     });
@@ -655,7 +656,7 @@ describe("HcViewer.view", () => {
       const { log, handlers } = recorder();
       await viewer.view("dev@rig", handlers);
       await tick();
-      sizes.live[0]!.handlers.lost("no heartbeat");
+      requirePresent(sizes.live[0]).handlers.lost("no heartbeat");
       await expect.poll(() => opener.attachments.length).toBe(2);
       expect(log.events.filter((e) => e === "paint")).toHaveLength(2);
     });
@@ -673,8 +674,8 @@ describe("HcViewer.view", () => {
       const { opener, sizes, viewer } = rig();
       await viewer.view("dev@rig", recorder().handlers);
       await tick();
-      const old = sizes.live[0]!;
-      opener.attachments[0]!.end({ reason: "core_lost" });
+      const old = requirePresent(sizes.live[0]);
+      requirePresent(opener.attachments[0]).end({ reason: "core_lost" });
       await expect.poll(() => opener.attachments.length).toBe(2);
       old.handlers.lost("late");
       await tick();
@@ -689,19 +690,19 @@ describe("HcViewer.view", () => {
       const opened = await viewer.view("dev@rig", handlers);
       if (!opened.ok) throw new Error("not open");
       await tick();
-      opener.attachments[0]!.push("live");
+      requirePresent(opener.attachments[0]).push("live");
       opener.fallback = { early: [bytes("FRESH")] };
       expect(await opened.view.repaint()).toBe(true);
-      opener.attachments[0]!.push("stale");
+      requirePresent(opener.attachments[0]).push("stale");
       expect(log.events).toEqual(["paint", "size 200x120", "data live", "paint", "data FRESH"]);
-      expect(opener.attachments[0]!.detaches).toBe(1);
+      expect(requirePresent(opener.attachments[0]).detaches).toBe(1);
     });
 
     it("tracks the modes of the new paint, not the old one", async () => {
       const { opener, viewer } = rig();
       const opened = await viewer.view("dev@rig", recorder().handlers);
       if (!opened.ok) throw new Error("not open");
-      opener.attachments[0]!.push("\x1b[?1049h\x1b[?1000h");
+      requirePresent(opener.attachments[0]).push("\x1b[?1049h\x1b[?1000h");
       expect(opened.view.modes()).toEqual({ altScreen: true, mouse: true });
       opener.fallback = { early: [bytes("\x1b[?1049h")] };  // no soft reset in it: the old attach's mouse mode must not carry over
       await opened.view.repaint();
@@ -738,7 +739,7 @@ describe("the tmux adapter's viewer methods", () => {
     opener.fallback = { terminal: { cols: 90, rows: 27 }, early: [bytes("\x1b[!p\x1b[H\x1b[2Jtext\x1b[12;20H\x1b]2;title\x07")] };
     expect(await viewer.getPaneCursorPosition("dev@rig")).toEqual({ x: 19, y: 11, width: 90, height: 27 });
     expect(opener.asked[0]).toMatchObject({ observe: true });
-    expect(opener.attachments[0]!.detaches).toBe(1);
+    expect(requirePresent(opener.attachments[0]).detaches).toBe(1);
   });
 
   describe("the first-paint clock starts when the attach has OPENED, not before the handshake (workspaces-jd09)", () => {
@@ -842,7 +843,7 @@ describe("a person's typing", () => {
     expect(await viewer.pressKeys("dev@rig", ["Up", "Enter"])).toEqual({ ok: true });
     expect(await viewer.pasteText("dev@rig", "hello")).toEqual({ ok: true });
     expect(calls).toEqual([["keys", "dev@rig", ["Up", "Enter"]], ["paste", "dev@rig", "hello"]]);
-    expect(await viewer.humanInput!("dev@rig", () => Promise.resolve(7))).toBe(7);
+    expect(await requirePresent(viewer.humanInput).call(viewer, "dev@rig", () => Promise.resolve(7))).toBe(7);
   });
 
   it("refuses, saying so, when the viewer was built without a way to type", async () => {
