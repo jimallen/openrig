@@ -570,7 +570,7 @@ describe("snapshot hydration over the §4.A reads (Phase 2)", () => {
       { session: "dev-impl@myrig", parked: true, reason: "idle-at-prompt with 2 open obligation(s)", openCount: 2, unhealthyHeldCount: 1 },
       { session: "dev-qa@myrig", parked: "indeterminate", reason: "activity unknown", openCount: 0, unhealthyHeldCount: 0 },
     ]);
-    expect(snap.seatActivity.some((s) => s.session == null)).toBe(false); // infra seat (no session) excluded
+    expect(snap.seatActivity.some((s) => !s.session)).toBe(false); // infra seat (no session) excluded
 
     // in-progress read carried into the snapshot for the PARKED join
     expect(snap.inProgress.map((q) => q.qitemId)).toEqual(["qitem-p1"]);
@@ -1034,7 +1034,7 @@ describe("a blocked launch offers no run ▸, and its detail says where the daem
     const view = createViewState({ instanceId: "t", getSnapshot: () => snap });
     view.dispatch({ type: "drill", resource: "rig", name: "myrig" });
     const screen = renderScreen(view.get(), snap, { cols: 140, rows: 34 });
-    const runRows = new Set(screen.hitMap.filter((hit) => hit.action?.type === "act" && "act" in hit.action && hit.action.act === "run").map((hit) => hit.y));
+    const runRows = new Set(screen.hitMap.filter((hit) => hit.action.type === "act" && "act" in hit.action && hit.action.act === "run").map((hit) => hit.y));
     for (const [seat, offersRun] of [["launch", false], ["held", false], ["halted", true]] as const) {
       const index = screen.lines.findIndex((line) => new RegExp(`\\b${seat}\\s`).test(line));
       expect(index, seat).toBeGreaterThan(-1);

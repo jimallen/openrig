@@ -23,11 +23,13 @@ interface ServedNode {
 
 describe.skipIf(!canRunTuiHarness())("the seat detail reads an idle seat as idle (workspaces-dcz8)", () => {
   let h: TuiHarness;
+  let stopHarness: (() => Promise<void>) | undefined;
   beforeAll(async () => {
     h = await startTuiHarness({ cols: 160, rows: 50, topology: FIXTURE });
+    stopHarness = () => h.stop();
     await h.waitForScreen(/scn-baton/, WAIT_MS, "the fixture rig in the Explorer");
   }, ROW_MS);
-  afterAll(async () => { await h?.stop(); }, ROW_MS);
+  afterAll(async () => { await stopHarness?.(); }, ROW_MS);
 
   async function servedWorker(): Promise<ServedNode | undefined> {
     const rigs = (await (await fetch(`${h.daemon.baseUrl}/api/rigs`)).json()) as { id: string; name: string }[];

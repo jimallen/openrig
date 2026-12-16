@@ -1272,6 +1272,32 @@ export const NO_UNNECESSARY_CONDITION_FILES = [
   // cli cohort 2/2 slice 1/1 (workspaces-oi4t.23.89)
   "packages/cli/test/workflow-acceptance-cli.test.ts",
   "packages/cli/test/yrq3-rig-handle-refusal.test.ts",
+  // tui cohort 1/1 slice 1/1 (workspaces-oi4t.23.91)
+  "packages/tui/src/execution/execution-model.ts",
+  "packages/tui/test/daemon-answers-real.test.ts",
+  "packages/tui/src/hydrate.ts",
+  "packages/tui/src/render.ts",
+  "packages/tui/src/daemon-client.ts",
+  "packages/tui/test/s08-rig-terminal-link.test.ts",
+  "packages/tui/test/standalone-home-token.real.test.ts",
+  "packages/tui/src/live-events.ts",
+  "packages/tui/src/main.ts",
+  "packages/tui/test/slack-print-link.test.ts",
+  "packages/tui/test/activity-stream-deadline.test.ts",
+  "packages/tui/test/daemon-client.test.ts",
+  "packages/tui/test/hydrate.test.ts",
+  "packages/tui/src/refresh.ts",
+  "packages/tui/src/startup.ts",
+  "packages/tui/src/state.ts",
+  "packages/tui/test/footer-stream-real.test.ts",
+  "packages/tui/test/ob79-refusal-document.test.ts",
+  "packages/tui/test/open-window.test.ts",
+  "packages/tui/test/opho-refusal-census.test.ts",
+  "packages/tui/test/opho-refusal-process.test.ts",
+  "packages/tui/test/read-errors-words-real.test.ts",
+  "packages/tui/test/seat-detail-activity-words-real.test.ts",
+  "packages/tui/test/seat-detail-stub-runner-alive.test.ts",
+  "packages/tui/test/tui-harness.test.ts",
 ];
 
 export default defineConfig(

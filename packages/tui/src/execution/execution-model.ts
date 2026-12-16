@@ -61,6 +61,10 @@ function record(value: unknown): Record<string, unknown> {
     : {};
 }
 
+function list<T>(value: T[] | null | undefined): T[] {
+  return Array.isArray(value) ? value : [];
+}
+
 function rawStr(value: unknown): string {
   if (typeof value === "string" || typeof value === "number" || typeof value === "boolean" || typeof value === "bigint" || value === null || value === undefined) {
     return String(value);
@@ -189,11 +193,11 @@ function sliceName(scope: SliceScopeSnap | null, dir: string): string {
 
 function sliceFacts(execution: ExecutionViewSnap, scopes: readonly MissionScopesSnap[] | undefined): SliceFacts[] {
   const missionScopes = scopes?.find((item) => item.mission === execution.mission);
-  const seq = execution.q2_sequencing ?? [];
+  const seq = list(execution.q2_sequencing);
   const care = execution.q3_care ?? [];
-  const lanes = execution.q1_lanes ?? [];
-  const parks = execution.q5_park ?? [];
-  return (execution.q4_ladder ?? []).map((ladder, index) => {
+  const lanes = list(execution.q1_lanes);
+  const parks = list(execution.q5_park);
+  return list(execution.q4_ladder).map((ladder, index) => {
     const id = str(ladder["slice_id"] ?? ladder["dir"]);
     const dir = str(ladder["dir"], id);
     const cells = Object.fromEntries(RUNGS.map((rung) => [rung, rungCell(ladder, rung)])) as Record<Rung, RungCell>;
@@ -418,7 +422,7 @@ function warningLines(mark: string, body: string, width: number): ContentLine[] 
 }
 
 function unreadSourceLines(execution: ExecutionViewSnap, width: number): ContentLine[] {
-  const queueDb = record(execution.sources?.["queue_db"]);
+  const queueDb = record(record(execution.sources)["queue_db"]);
   const lines: ContentLine[] = [];
   for (const [field, label] of UNREAD_SOURCE_FIELDS) {
     const reason = queueDb[field];
@@ -461,7 +465,7 @@ function collectIndeterminate(execution: ExecutionViewSnap, slices: SliceFacts[]
     const first = RUNGS.find((rung) => slice.cells[rung].state === "undetermined");
     if (first) add(RUNG_WORD[first], slice.id, slice.cells[first].basis);
   }
-  for (const lane of execution.q1_lanes ?? []) {
+  for (const lane of list(execution.q1_lanes)) {
     const activity = record(lane["activity"]);
     if (activity["activity"] === INDETERMINATE) add("activity", str(lane["slice"] ?? lane["qitem_id"], "lane"), activity["basis"]);
   }
@@ -470,7 +474,7 @@ function collectIndeterminate(execution: ExecutionViewSnap, slices: SliceFacts[]
 
 function evidenceDetail(execution: ExecutionViewSnap, slices: SliceFacts[], width: number, timeZone = hostTimeZone()): ContentLine[] {
   const attributed = slices.filter(slice => slice.readiness?.configured);
-  const gitBasis = str(record(execution.sources?.["git"])["basis"], "(no git source cell)");
+  const gitBasis = str(record(record(execution.sources)["git"])["basis"], "(no git source cell)");
   const lines: ContentLine[] = [
     { text: `${execution.mission} · ${attributed.length ? "proof provenance" : "evidence gap"} · derived ${displayTime(execution.derived_at, timeZone) || "?"}` },
     { text: "" },
@@ -504,7 +508,7 @@ function overviewLines(execution: ExecutionViewSnap, scopes: readonly MissionSco
   const slices = sliceFacts(execution, scopes);
   const live = slices.filter(slice => stateWord(slice) === "working").length;
   const problems = slices.filter(slice => problemText(slice)).length;
-  const build = shortSha(record(execution.sources?.["build_info"])["commit"]);
+  const build = shortSha(record(record(execution.sources)["build_info"])["commit"]);
   const active = slices.filter(slice => slice.work.length || problemText(slice));
   const needsHuman = slices.filter(slice => problemText(slice)?.startsWith("needs input"));
   const attributed = slices.some(slice => slice.readiness?.configured);
@@ -800,8 +804,8 @@ function sliceDetail(
 }
 
 function laneDetail(execution: ExecutionViewSnap, key: string): ContentLine[] | null {
-  const lane = (execution.q1_lanes ?? []).find((item) => laneKey(item) === key);
-  const park = (execution.q5_park ?? []).find((item) => `lane:${str(item["qitem_id"])}` === key || `park:${str(item["qitem_id"])}` === key);
+  const lane = list(execution.q1_lanes).find((item) => laneKey(item) === key);
+  const park = list(execution.q5_park).find((item) => `lane:${str(item["qitem_id"])}` === key || `park:${str(item["qitem_id"])}` === key);
   if (!lane && !park) return null;
   const activity = record(lane?.["activity"]);
   const needs = record(activity["needs_input"]);
@@ -851,7 +855,7 @@ function laneDetail(execution: ExecutionViewSnap, key: string): ContentLine[] | 
 
 function sourcesDetail(execution: ExecutionViewSnap, timeZone = hostTimeZone(), width = 96): ContentLine[] {
   const lines: ContentLine[] = [{ text: `sources behind ${execution.mission} · derived ${displayTime(execution.derived_at, timeZone) || "?"}` }];
-  for (const [name, raw] of Object.entries(execution.sources ?? {})) {
+  for (const [name, raw] of Object.entries(record(execution.sources))) {
     const cell = record(raw);
     lines.push({ text: "" });
     lines.push(sectionRule(name));

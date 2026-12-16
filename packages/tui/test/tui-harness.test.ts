@@ -36,14 +36,16 @@ const environOf = (pid: number): Record<string, string> => Object.fromEntries(
 
 describe.skipIf(!canRunTuiHarness() || !HAS_PROC)("the TUI harness, against a fixture rig (workspaces-caj)", () => {
   let h: TuiHarness;
+  let stopHarness: (() => Promise<void>) | undefined;
   /** What the test's own working directory held before the harness started (row f). */
   let cwdBefore: string[] = [];
   beforeAll(async () => {
     cwdBefore = readdirSync(process.cwd()).sort();
     h = await startTuiHarness({ cols: 120, rows: 36, topology: FIXTURE });
+    stopHarness = () => h.stop();
     await h.waitForScreen(/EXPLORER/, SCREEN_WAIT_MS, "the TUI's first screen");
   }, ROW_MS);
-  afterAll(async () => { await h?.stop(); }, ROW_MS);
+  afterAll(async () => { await stopHarness?.(); }, ROW_MS);
 
   it("(a) the TUI runs with exactly the launcher's environment, every path in it private, and no display, session bus or other server", () => {
     const pid = h.pid();

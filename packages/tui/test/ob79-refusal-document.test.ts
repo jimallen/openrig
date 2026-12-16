@@ -293,6 +293,7 @@ describe("workspaces-ob79.3: openTerminalInWindow follows the ob79 refusal docum
 
 describe.skipIf(!canRunTuiHarness())("workspaces-ob79.3: real-TUI row through startTuiHarness on 2xx guided-refusal document", () => {
   let h: TuiHarness;
+  let stopHarness: (() => Promise<void>) | undefined;
   let end: HcAttachEnd;
   const hint = "OB79 connect this host before continuing.";
   beforeAll(async () => {
@@ -304,9 +305,10 @@ describe.skipIf(!canRunTuiHarness())("workspaces-ob79.3: real-TUI row through st
         [HEALTHZ]: { status: 200, body: JSON.stringify({ ok: false, error: "outside_tailnet", what_to_do: hint }) },
       },
     });
+    stopHarness = () => h.stop();
     end = await h.waitForEnd(SCREEN_WAIT_MS);
   }, ROW_MS);
-  afterAll(async () => { await h?.stop(); }, ROW_MS);
+  afterAll(async () => { await stopHarness?.(); }, ROW_MS);
 
   it("restores the terminal, reports the 2xx guided-refusal hint once, and exits 1", () => {
     if (!h.answers) throw new Error("expected daemon answer server on harness");

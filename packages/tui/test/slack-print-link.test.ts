@@ -49,7 +49,7 @@ function pressEnterOnPrintLink(snap: FleetSnapshot, size: { cols: number; rows: 
   key("right");
   for (let steps = 0; steps < 400; steps++) {
     const sc = draw();
-    const ix = sc.contentTargets.findIndex((t) => t.action?.type === "print-for-copy");
+    const ix = sc.contentTargets.findIndex((t) => t.action.type === "print-for-copy");
     if (ix >= 0) {
       for (let z = 0; z < 12 && v.get().contentSelection !== ix; z++) key(v.get().contentSelection > ix ? "up" : "down");
       if (v.get().contentSelection === ix) return resolve("enter");
@@ -81,7 +81,7 @@ describe("Print link to copy — real key path to the action", () => {
   it("not offered when Slack is configured, or when token state is unknown", () => {
     for (const tokens of ["resolved", "unavailable"] as const) {
       const sc = renderScreen((() => { const v = createViewState({ instanceId: "f", getSnapshot: () => snapshot(tokens) }); v.dispatch(parseCommand("connections")); return v.get(); })(), snapshot(tokens), { cols: 100, rows: 30 });
-      expect(sc.contentTargets.some((t) => t.action?.type === "print-for-copy")).toBe(false);
+      expect(sc.contentTargets.some((t) => t.action.type === "print-for-copy")).toBe(false);
     }
   });
 
@@ -90,7 +90,7 @@ describe("Print link to copy — real key path to the action", () => {
     const v = createViewState({ instanceId: "f", getSnapshot: () => snap });
     v.dispatch(parseCommand("connections"));
     const sc = renderScreen(v.get(), snap, { cols: 100, rows: 60 });
-    expect(sc.contentTargets.some((t) => t.action?.type === "print-for-copy")).toBe(false);
+    expect(sc.contentTargets.some((t) => t.action.type === "print-for-copy")).toBe(false);
     expect(sc.lines.join("\n")).toContain("rig slack manifest --url");
   });
 

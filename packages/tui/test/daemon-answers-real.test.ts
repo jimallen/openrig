@@ -65,6 +65,7 @@ describe("workspaces-2avb: the answer server answers listed routes itself and fo
   let upstreamUrl = "";
   const seen: string[] = [];
   let server: DaemonAnswerServer;
+  let stopServer: (() => Promise<void>) | undefined;
   beforeAll(async () => {
     upstream = createServer((req, res) => {
       seen.push(`${req.method ?? "?"} ${req.url ?? "?"} host=${req.headers.host ?? "none"} forwarded=${String(req.headers["x-forwarded-for"] ?? "none")}`);
@@ -74,9 +75,10 @@ describe("workspaces-2avb: the answer server answers listed routes itself and fo
     await new Promise<void>((resolve) => upstream.listen(0, "127.0.0.1", resolve));
     upstreamUrl = `http://127.0.0.1:${String((upstream.address() as AddressInfo).port)}`;
     server = await startDaemonAnswerServer(checkDaemonAnswers({ [RIG_LIST]: MALFORMED_RIG_LIST, [HEALTHZ]: "no-answer" }), upstreamUrl);
+    stopServer = () => server.close();
   });
   afterAll(async () => {
-    await server?.close();
+    await stopServer?.();
     await new Promise<void>((resolve) => upstream.close(() => resolve()));
   });
 
@@ -148,12 +150,14 @@ async function diagnostics(h: TuiHarness): Promise<string> {
 
 describe.skipIf(!canRunTuiHarness())("workspaces-2avb: a malformed 200 for the startup rig list, in the real TUI", () => {
   let h: TuiHarness;
+  let stopHarness: (() => Promise<void>) | undefined;
   let end: HcAttachEnd;
   beforeAll(async () => {
     h = await startTuiHarness({ cols: 120, rows: 36, daemonAnswers: { [RIG_LIST]: MALFORMED_RIG_LIST } });
+    stopHarness = () => h.stop();
     end = await h.waitForEnd(SCREEN_WAIT_MS);
   }, ROW_MS);
-  afterAll(async () => { await h?.stop(); }, ROW_MS);
+  afterAll(async () => { await stopHarness?.(); }, ROW_MS);
 
   it("the TUI talks to the answer server, not the private daemon, and got the malformed answer", () => {
     expect(h.answers, "the harness started the answer server").not.toBeNull();
@@ -171,11 +175,13 @@ describe.skipIf(!canRunTuiHarness())("workspaces-2avb: a malformed 200 for the s
 
 describe.skipIf(!canRunTuiHarness())("workspaces-2avb: the recovery probe is answered", () => {
   let h: TuiHarness;
+  let stopHarness: (() => Promise<void>) | undefined;
   beforeAll(async () => {
     h = await startTuiHarness({ cols: 120, rows: 36, daemonAnswers: { [RIG_LIST]: "no-answer" } });
+    stopHarness = () => h.stop();
     await h.waitForScreen(/no answer.*GET \/api\/rigs\/summary/, SCREEN_WAIT_MS, "the recovery page after the rig-list connection closes");
   }, ROW_MS);
-  afterAll(async () => { await h?.stop(); }, ROW_MS);
+  afterAll(async () => { await stopHarness?.(); }, ROW_MS);
   it("with /healthz forwarded, the crash cart's probe is answered", async () => {
     expect(await diagnostics(h)).toContain("Crash cart: the daemon answered its recovery probe.");
   }, SCREEN_WAIT_MS * MAX_LOAD_SCALE);
@@ -183,11 +189,13 @@ describe.skipIf(!canRunTuiHarness())("workspaces-2avb: the recovery probe is ans
 
 describe.skipIf(!canRunTuiHarness())("workspaces-2avb: \"no-answer\" for /healthz reaches the TUI's crash-cart CLI child", () => {
   let h: TuiHarness;
+  let stopHarness: (() => Promise<void>) | undefined;
   beforeAll(async () => {
     h = await startTuiHarness({ cols: 120, rows: 36, daemonAnswers: { [RIG_LIST]: "no-answer", [HEALTHZ]: "no-answer" } });
+    stopHarness = () => h.stop();
     await h.waitForScreen(/no answer.*GET \/api\/rigs\/summary/, SCREEN_WAIT_MS, "the recovery page after the rig-list connection closes");
   }, ROW_MS);
-  afterAll(async () => { await h?.stop(); }, ROW_MS);
+  afterAll(async () => { await stopHarness?.(); }, ROW_MS);
 
   it("the child's probe went to the answer server (its URL is in the probe's evidence) and timed out there", async () => {
     const details = await diagnostics(h);
@@ -203,6 +211,7 @@ describe.skipIf(!canRunTuiHarness())("workspaces-2avb: \"no-answer\" for /health
 
 describe.skipIf(!canRunTuiHarness())("workspaces-y8cd: guided recovery probe in the real TUI", () => {
   let h: TuiHarness;
+  let stopHarness: (() => Promise<void>) | undefined;
   let end: HcAttachEnd;
   const hint = "Connect this host before retrying recovery.";
   beforeAll(async () => {
@@ -210,9 +219,10 @@ describe.skipIf(!canRunTuiHarness())("workspaces-y8cd: guided recovery probe in 
       [RIG_LIST]: "no-answer",
       [HEALTHZ]: { status: 403, body: JSON.stringify({ error: "outside_tailnet", what_to_do: hint }) },
     } });
+    stopHarness = () => h.stop();
     end = await h.waitForEnd(SCREEN_WAIT_MS);
   }, ROW_MS);
-  afterAll(async () => { await h?.stop(); }, ROW_MS);
+  afterAll(async () => { await stopHarness?.(); }, ROW_MS);
   it("restores the terminal, reports the hint once, and exits 1", () => {
     const answers = must(h.answers, "h.answers");
     expect(answers.served(RIG_LIST)).toBeGreaterThan(0);
@@ -227,17 +237,19 @@ describe.skipIf(!canRunTuiHarness())("workspaces-y8cd: guided recovery probe in 
 
 describe.skipIf(!canRunTuiHarness())("workspaces-m0xj: a guided action refusal blocks further requests", () => {
   let h: TuiHarness;
+  let stopHarness: (() => Promise<void>) | undefined;
   const hint = "Connect before another attempt.";
   beforeAll(async () => {
     h = await startTuiHarness({ cols: 120, rows: 36, daemonAnswers: {
       [RIG_LIST]: "no-answer", [HEALTHZ]: { status: 200, body: "{}" },
     } });
+    stopHarness = () => h.stop();
     await h.waitForScreen(/no answer.*GET \/api\/rigs\/summary/, SCREEN_WAIT_MS, "the recovery page after the rig-list connection closes");
     must(h.answers, "h.answers").setAnswer(HEALTHZ, { status: 403, body: JSON.stringify({ error: "outside_tailnet", what_to_do: hint }) });
     h.keys("r");
     await h.waitForScreen(/Connect before another attempt\./, SCREEN_WAIT_MS, "the action refusal hint");
   }, ROW_MS);
-  afterAll(async () => { await h?.stop(); }, ROW_MS);
+  afterAll(async () => { await stopHarness?.(); }, ROW_MS);
   it("keeps the hint open and makes zero requests after r, s and Enter", async () => {
     const answers = must(h.answers, "h.answers");
     const before = answers.total();
@@ -254,11 +266,13 @@ describe.skipIf(!canRunTuiHarness())("workspaces-m0xj: a guided action refusal b
 
 describe.skipIf(!canRunTuiHarness())("workspaces-m0xj: a guided refusal stops an already-live refresh", () => {
   let h: TuiHarness;
+  let stopHarness: (() => Promise<void>) | undefined;
   const hint = "Connect before continuing.";
   beforeAll(async () => {
     h = await startTuiHarness({ cols: 120, rows: 36, daemonAnswers: {
       [RIG_LIST]: { status: 200, body: "[]" }, [HEALTHZ]: { status: 200, body: "{}" },
     } });
+    stopHarness = () => h.stop();
     await h.waitForScreen(PAST_STARTUP, SCREEN_WAIT_MS, "the live TUI before opening startup");
     const answers = must(h.answers, "h.answers");
     expect(answers.served(RIG_LIST)).toBeGreaterThan(0);
@@ -266,7 +280,7 @@ describe.skipIf(!canRunTuiHarness())("workspaces-m0xj: a guided refusal stops an
     const settled = waitBound(15_000);
     let last = answers.total();
     let unchangedSince = Date.now();
-    while (true) {
+    for (;;) {
       if (settled.expired()) throw waitTimedOut("initial live hydration did not settle", settled, String(last));
       const liveIsSettled = await liveSettled(h);
       const current = answers.total();
@@ -279,7 +293,7 @@ describe.skipIf(!canRunTuiHarness())("workspaces-m0xj: a guided refusal stops an
     h.keys("shift+s");
     await h.waitForScreen(/Connect before continuing\./, SCREEN_WAIT_MS, "the guided action refusal");
   }, ROW_MS);
-  afterAll(async () => { await h?.stop(); }, ROW_MS);
+  afterAll(async () => { await stopHarness?.(); }, ROW_MS);
   it("leaves the hint visible without requests or redraws through the quiet refresh window", async () => {
     const answers = must(h.answers, "h.answers");
     const before = answers.total();

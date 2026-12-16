@@ -165,7 +165,7 @@ test("oi4t.23.88+: no-unnecessary-condition is enabled at error on cohort files,
   const ruleName = "@typescript-eslint/no-unnecessary-condition";
   const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
   assert.ok(javascript.rules[ruleName] === undefined || OFF.has(severity(javascript.rules[ruleName])), `${ruleName} must stay off JavaScript`);
-  assert.ok(NO_UNNECESSARY_CONDITION_FILES.length >= 101);
+  assert.ok(NO_UNNECESSARY_CONDITION_FILES.length >= 126);
   const cliCohort1Slice1Files = [
     "packages/cli/src/commands/workflow.ts",
     "packages/cli/src/commands/up.ts",
@@ -291,6 +291,36 @@ test("oi4t.23.88+: no-unnecessary-condition is enabled at error on cohort files,
   ];
   for (const relPath of cliCohort2Slice1Files) {
     assert.ok(NO_UNNECESSARY_CONDITION_FILES.includes(relPath), `workspaces-oi4t.23.89 file missing from NO_UNNECESSARY_CONDITION_FILES: ${relPath}`);
+  }
+  const tuiCohort1Slice1Files = [
+    "packages/tui/src/execution/execution-model.ts",
+    "packages/tui/test/daemon-answers-real.test.ts",
+    "packages/tui/src/hydrate.ts",
+    "packages/tui/src/render.ts",
+    "packages/tui/src/daemon-client.ts",
+    "packages/tui/test/s08-rig-terminal-link.test.ts",
+    "packages/tui/test/standalone-home-token.real.test.ts",
+    "packages/tui/src/live-events.ts",
+    "packages/tui/src/main.ts",
+    "packages/tui/test/slack-print-link.test.ts",
+    "packages/tui/test/activity-stream-deadline.test.ts",
+    "packages/tui/test/daemon-client.test.ts",
+    "packages/tui/test/hydrate.test.ts",
+    "packages/tui/src/refresh.ts",
+    "packages/tui/src/startup.ts",
+    "packages/tui/src/state.ts",
+    "packages/tui/test/footer-stream-real.test.ts",
+    "packages/tui/test/ob79-refusal-document.test.ts",
+    "packages/tui/test/open-window.test.ts",
+    "packages/tui/test/opho-refusal-census.test.ts",
+    "packages/tui/test/opho-refusal-process.test.ts",
+    "packages/tui/test/read-errors-words-real.test.ts",
+    "packages/tui/test/seat-detail-activity-words-real.test.ts",
+    "packages/tui/test/seat-detail-stub-runner-alive.test.ts",
+    "packages/tui/test/tui-harness.test.ts",
+  ];
+  for (const relPath of tuiCohort1Slice1Files) {
+    assert.ok(NO_UNNECESSARY_CONDITION_FILES.includes(relPath), `workspaces-oi4t.23.91 file missing from NO_UNNECESSARY_CONDITION_FILES: ${relPath}`);
   }
   for (const rel of NO_UNNECESSARY_CONDITION_FILES) {
     const cfg = await eslint.calculateConfigForFile(join(ROOT, rel));

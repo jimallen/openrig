@@ -11,6 +11,7 @@ function delay(ms: number): Promise<void> { return new Promise(resolve => setTim
 describe("activity stream header deadline", () => {
   it("rejects a reachable endpoint that never returns response headers", async () => {
     let closed = false;
+    const isClosed = (): boolean => closed;
     const server = createServer((_req, res) => { res.on("close", () => { closed = true; }); });
     await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
     const address = server.address() as { port: number };
@@ -21,8 +22,8 @@ describe("activity stream header deadline", () => {
         client.openFleetEvents(null),
         new Promise<string>(resolve => { guard = setTimeout(() => resolve("headers still pending"), 6_500); }),
       ])).rejects.toMatchObject({ name: "AbortError" });
-      for (let i = 0; i < 20 && !closed; i++) await delay(10);
-      expect(closed).toBe(true);
+      for (let i = 0; i < 20 && !isClosed(); i++) await delay(10);
+      expect(isClosed()).toBe(true);
     } finally { if (guard) clearTimeout(guard); server.closeAllConnections(); server.close(); }
   }, 10_000);
 
@@ -75,6 +76,7 @@ describe("temporary activity stream opening failures", () => {
     const client = new DaemonClient({ baseUrl: `http://127.0.0.1:${String(address.port)}` });
     const statuses: string[] = [];
     let received = false;
+    const isReceived = (): boolean => received;
     const sub = subscribeEventStream({ translate: notice,
       open: () => client.openFleetEvents(null),
       reconnectDelayMs: 20,
@@ -83,7 +85,7 @@ describe("temporary activity stream opening failures", () => {
     });
     try {
       const bound = waitBound(6_500);
-      while (!received) {
+      while (!isReceived()) {
         if (bound.expired()) throw waitTimedOut(`the reconnected stream delivered no event (calls ${String(calls)}, statuses ${statuses.join(",")})`, bound);
         await delay(10);
       }

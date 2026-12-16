@@ -33,7 +33,7 @@ describe("TUI desktop terminal action", () => {
     const view = createViewState({ instanceId: "fixture", getSnapshot: () => snap });
     view.dispatch(parseCommand("rig openrig-build"));
     const action = renderScreen(view.get(), snap, { cols: 140, rows: 42 }).hitMap
-      .map(hit => hit.action).find(a => a?.type === "act" && a.act === "open-terminal" && a.view.startsWith(`${kind}:`));
+      .map(hit => hit.action).find(a => a.type === "act" && a.act === "open-terminal" && a.view.startsWith(`${kind}:`));
     if (action?.type !== "act" || action.act !== "open-terminal") throw new Error("direct terminal action missing");
     expect(view.get().section).not.toBe("terminals");
     const f = child({ ...opened, ok: false, opened: [], code: "herdr_unavailable",

@@ -11,11 +11,12 @@
 export function singleFlight(task: () => Promise<void>): () => Promise<void> {
   let active: Promise<void> | null = null;
   let dirty = false;
+  const isDirty = (): boolean => dirty;
   const run = async (): Promise<void> => {
     do {
       dirty = false;
       await task(); // rejection propagates to every awaiting caller; finally releases the guard
-    } while (dirty);
+    } while (isDirty());
   };
   return () => {
     if (active) {
