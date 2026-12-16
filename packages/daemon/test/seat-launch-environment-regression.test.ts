@@ -437,3 +437,14 @@ it("workspaces-39r49 L408: a throwing pane read leaves shell null and keeps the 
     `[seat launch] Environment correction unavailable for seat@rig (pane_read_failed); using the previous launch command.${gitNotOff("none")}`,
   );
 });
+
+it("workspaces-39r49 L409: Codex fallback on a non-POSIX pane carries the git hook override via env with no hooks-not-off note", async () => {
+  const f = fixture();
+  f.tmux.getPaneCommand.mockResolvedValue("nu");
+  const fallback = await f.launch.command("seat@rig", "codex --no-daemon", { codexCwd: f.root });
+  expect(fallback).toBe(`env PATH=${shellQuote(f.env.PATH)} ${GIT_OFF} codex --no-daemon`);
+  expect(f.warn).toHaveBeenCalledTimes(1);
+  expect(String(f.warn.mock.calls[0]![0])).toBe(
+    "[seat launch] Environment correction unavailable for seat@rig (non_posix_pane); using the previous launch command.",
+  );
+});
