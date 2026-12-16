@@ -8,6 +8,7 @@ import { PI_RUNNER_READY_MARKER } from "../src/adapters/pi-runner-protocol.js";
 import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js";
 import { seedPiFixtureCredential } from "./helpers/pi-fixture-credential.js";
 import { waitBound, waitTimedOut, MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
+import { must } from "./helpers/must.js";
 
 const PACKAGE_DIR = fileURLToPath(new URL("..", import.meta.url));
 const RUNNERS = fileURLToPath(new URL("../src/adapters/", import.meta.url));
@@ -105,7 +106,7 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
       await start(name, rpcLog);
       await keys(name, ["a", "b", "c", "d", "left", "left", "backspace", "x", "enter"]);
       await until(() => Promise.resolve(fs.readFileSync(rpcLog, "utf8")), (t) => t.includes("prompt"), "the edited line to reach pi");
-      expect((JSON.parse(fs.readFileSync(rpcLog, "utf8").trim().split("\n")[0]!) as { message: string }).message).toBe("axcd");
+      expect((JSON.parse(must(fs.readFileSync(rpcLog, "utf8").trim().split("\n")[0])) as { message: string }).message).toBe("axcd");
     }, 120_000);
   }
 });

@@ -23,6 +23,7 @@ import { SqliteRigDirectory } from "../src/adapters/sqlite-rig-directory.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { stubOf } from "./helpers/tmux-stub.js";
+import { must } from "./helpers/must.js";
 
 const SEAT = "dev.impl";
 
@@ -42,7 +43,7 @@ describe("restoring a rig whose only seat was removed (OF-128 N6)", () => {
       tmuxAdapter: stubOf<TmuxAdapter>({ killSession: vi.fn(() => Promise.resolve({ ok: true as const })), hasSession: vi.fn(() => Promise.resolve(true)) }),
     });
     expect(await lifecycle.removeNode(mintRigId(seat.rigId), SEAT)).toMatchObject({ ok: true });
-    expect(h.rigRepo.getRig(mintRigId(seat.rigId))!.nodes, "the population: the rig has no seat left").toHaveLength(0);
+    expect(must(h.rigRepo.getRig(mintRigId(seat.rigId))).nodes, "the population: the rig has no seat left").toHaveLength(0);
 
     const out = await h.restore.restore(snapshotId, { adapters: { "claude-code": h.adapter }, fsOps: stubOf<NonNullable<NonNullable<Parameters<RestoreHarness["restore"]["restore"]>[1]>["fsOps"]>>({ exists }) });
 

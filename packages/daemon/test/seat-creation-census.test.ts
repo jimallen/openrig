@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
+import { must } from "./helpers/must.js";
 
 // workspaces-gy8r PR-B census (Jim, 2026-11-30: "a seat cannot exist unless it is represented in a task").
 // threat: in scope ordinary daemon code that creates a node on a path the add_member gate does not cover, without anyone choosing that;
@@ -67,7 +68,7 @@ function tsFiles(dir: string): string[] {
 
 function holderOf(lines: string[], index: number): string {
   for (let i = index; i >= 0; i--) {
-    const m = HOLDER.exec(lines[i]!);
+    const m = HOLDER.exec(must(lines[i]));
     const name = m?.[1] ?? m?.[2];
     if (name && !KEYWORDS.has(name)) return name;
   }

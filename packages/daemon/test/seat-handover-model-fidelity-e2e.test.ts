@@ -36,6 +36,7 @@ import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 // 0.5.2-07 — THE MONEY PROOF (the EFFECT leg, PM gate). Boot a codex seat PINNED to a CHEAP model,
 // HAND IT OVER through the REAL SeatHandoverService + the REAL CodexRuntimeAdapter, then read the
 // SUCCESSOR'S EFFECTIVE model off its live TUI. The seat runs on the SPEC model (gpt-5.1-codex-mini),
@@ -116,7 +117,7 @@ describe("seat-handover model-fidelity money-proof (real codex, private hc core)
 
       expect(await host.createSession(SEAT, cwd), "the seat's terminal is created").toEqual({ ok: true });
       await sleep(200);
-      const pane = (await host.listPanes(SEAT))[0]!.id;
+      const pane = must((await host.listPanes(SEAT))[0]).id;
 
       const db = createDb(); db.pragma("foreign_keys = ON"); migrate(db, ALL_MIGRATIONS);
       const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db)), sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));

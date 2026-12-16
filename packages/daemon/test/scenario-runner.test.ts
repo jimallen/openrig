@@ -7,6 +7,7 @@ import {
 } from "./helpers/scenario-runner.js";
 import type { RunRecord } from "./helpers/scenario-run-record.js";
 import { UnboundActionError } from "./helpers/scenario-real-deps.js";
+import { must } from "./helpers/must.js";
 
 // Slice 51-02 — the runner CORE (dumb executor). Parse+validate happens upstream;
 // this runs a validated scenario's steps in order: actions via the injected
@@ -84,7 +85,7 @@ describe("runValidatedScenario", () => {
     expect(r.observation).toEqual({ surface: "queue", value: { state: "pending" } });
     // stopped before `down`
     expect(deps.runActionMock.mock.calls.map((c) => c[0])).toEqual(["up"]);
-    const rec = deps.records.at(-1)!;
+    const rec = must(deps.records.at(-1));
     expect(rec.verdict).toBe("FAIL");
     expect(rec.failedStep).toBe(1);
     expect(rec.diff).toContain("pending");

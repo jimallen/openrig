@@ -40,6 +40,7 @@ import { UNAVAILABLE_SESSION_RECORDS, type ClaimedSession, type SessionRecords }
 import type { PersistedEvent } from "../src/domain/rig-event-types.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { mockTmuxAdapter } from "./helpers/test-app.js";
+import { must } from "./helpers/must.js";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SRC_DIR = path.resolve(HERE, "../src");
@@ -652,7 +653,7 @@ describe("workspaces-pocg.9 (S28, U12d): createSqliteInPlaceRestartStore.persist
     const persisted = store.persistEvent(restartEvent);
     expect(heard).toEqual([]);
     expect(persisted).not.toBeNull();
-    const persistedEvent = persisted!;
+    const persistedEvent = must(persisted);
     expect(persistedEvent.seq).toBeGreaterThan(0);
     expect(persistedEvent.createdAt).toBeTruthy();
     const row = db.prepare("SELECT type, rig_id, node_id, created_at FROM events WHERE seq = ?").get(persistedEvent.seq);

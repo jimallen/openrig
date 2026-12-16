@@ -5,6 +5,7 @@ import { SqliteSeatCredentialStore, cryptoSeatCredentialSource } from "../src/ad
 import { SeatCredentials } from "../src/domain/seat-identity/seat-credentials.js";
 import { logicalId } from "../src/domain/logical-id.js";
 import { sessionName } from "../src/domain/session-name.js";
+import { must } from "./helpers/must.js";
 
 describe("operator credential revocation", () => {
   const db = createFullTestDb();
@@ -18,7 +19,7 @@ describe("operator credential revocation", () => {
     const rig = rigRepo.createRig("revocation-rig");
     const seat = rigRepo.addNode(rig.id, logicalId("dev.impl"));
     records.registerSession(seat.id, sessionName("dev-impl@revocation-rig"), { reservedGeneration: "g" });
-    const credential = credentials.mint(seat.id, "g", "launch")!;
+    const credential = must(credentials.mint(seat.id, "g", "launch"));
     const path = "/api/seat/dev-impl%40revocation-rig/credential/revoke";
     // workspaces-06u5: the terminal bearer is gone; an outside peer is what is refused now.
     const outside = { incoming: { socket: { remoteAddress: "192.168.1.20", localAddress: "100.64.7.8" } }, outgoing: {} };

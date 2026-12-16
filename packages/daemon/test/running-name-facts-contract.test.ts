@@ -4,6 +4,7 @@ import { SqliteRunningNameFacts } from "../src/adapters/sqlite-running-name-fact
 import type { RunningNameFacts, RunningSessionFact } from "../src/domain/running-name-guard.js";
 import { rigId } from "../src/domain/rig-id.js";
 import { nodeId } from "../src/domain/node-id.js";
+import { must } from "./helpers/must.js";
 
 const rigA = rigId("rig-a");
 const rigB = rigId("rig-b");
@@ -35,7 +36,7 @@ class FakeRunningNameFacts implements RunningNameFacts {
   runningSessions(rig: typeof rigA): RunningSessionFact[] {
     this.check(); return sessions.filter(s => rigOf.get(s.nodeId) === rig && s.status === "running").map(s => ({
       id: s.id, nodeId: s.nodeId,
-      newestId: sessions.filter(t => t.nodeId === s.nodeId).map(t => t.id).sort(sqliteOrder).at(-1)!,
+      newestId: must(sessions.filter(t => t.nodeId === s.nodeId).map(t => t.id).sort(sqliteOrder).at(-1)),
     }));
   }
   sessionNames(rig: typeof rigA): string[] {

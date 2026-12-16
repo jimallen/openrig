@@ -15,6 +15,7 @@ import { PI_RUNNER_READY_MARKER } from "../src/adapters/pi-runner-protocol.js";
 import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js";
 import { seedPiFixtureCredential } from "./helpers/pi-fixture-credential.js";
 import { waitBound, waitTimedOut, MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
+import { must } from "./helpers/must.js";
 
 const PACKAGE_DIR = fileURLToPath(new URL("..", import.meta.url));
 const RUNNERS = fileURLToPath(new URL("../src/adapters/", import.meta.url));
@@ -136,7 +137,7 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
     await until(() => screen("ot-pane"), (t) => t.includes(PI_RUNNER_READY_MARKER), "the READY marker");
     const detected = () => {
       const parsed = JSON.parse(scratch.run(["ls", "--json"]).stdout) as { terminals: { name: string; agent: string }[] };
-      return Promise.resolve(parsed.terminals.find((t) => t.name === "ot-pane")!.agent);
+      return Promise.resolve(must(parsed.terminals.find((t) => t.name === "ot-pane")).agent);
     };
     // The symptom (reopened): the header read "pi-runner", the detected program, whatever the title was.
     expect(await until(detected, (a) => a !== "sh", "the first status record", 10_000)).toBe("verify-qa.eztrack");

@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import { PassThrough } from "node:stream";
 import { createRunnerInput, resolveActivityEndpoint, type RunnerInputOptions } from "../src/adapters/runner-pane-io.js";
 import * as piRunner from "../src/adapters/pi-runner.js";
+import { must } from "./helpers/must.js";
 
 const START = "\u001b[200~";
 const END = "\u001b[201~";
@@ -36,7 +37,7 @@ describe("runner-pane-io: createRunnerInput options (fixture L0)", () => {
     // A streamed reply sits on the row the cursor is on. The editor's refresh (CHA 1, then ED 0) lands on that row and erases it.
     // The hook runs before the first byte of the paste is handled, so the row is ended first and the refresh finds a fresh row.
     const holder: { out?: PassThrough } = {};
-    const t = terminal({ ...FIXTURE, onInterrupt: () => undefined, beforeInput: () => { holder.out!.write("<row-break>"); } });
+    const t = terminal({ ...FIXTURE, onInterrupt: () => undefined, beforeInput: () => { must(holder.out).write("<row-break>"); } });
     holder.out = t.output;
     try {
       t.input.write(START + "pasted" + END);

@@ -61,6 +61,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 import { nodeRuntimeProbeExec } from "../src/adapters/node-runtime-probe-failure.js";
 import { nodeBootstrapSpecFile } from "../src/adapters/node-bootstrap-spec-file.js";
+import { must } from "./helpers/must.js";
 
 const POD_SPEC = `version: "0.2"
 name: team
@@ -265,7 +266,7 @@ describe("OF-32 POST /api/up forwards the operator's spelling to bootstrap", () 
           body: JSON.stringify({ sourceRef: realSpec, ...extra }),
         });
         expect(seen).toHaveLength(1);
-        expect(seen[0]!.specSourceRef).toBe(expected);
+        expect(must(seen[0]).specSourceRef).toBe(expected);
       } finally { db.close(); }
     });
 });

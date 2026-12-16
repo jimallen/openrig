@@ -17,6 +17,7 @@ import { prepareHermeticEnv, type HermeticScaffold } from "./helpers/hermetic-en
 import { runRig, spawnScenarioDaemon, type ScenarioDaemon } from "./helpers/scenario-daemon.js";
 import { findHc } from "./helpers/hc-scratch.js";
 import { herdrAppDirsOn, pathWithoutHerdrApp } from "./helpers/path-without-herdr-app.js";
+import { must } from "./helpers/must.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const RIG_BIN = resolve(HERE, "../../cli/dist/bin-wrapper.js");
@@ -53,7 +54,7 @@ describe("pathWithoutHerdrApp hides herdr-app and nothing else", () => {
     const filtered = pathWithoutHerdrApp([system, "", "relative/bin", later].join(delimiter), shims);
     const entries = filtered.split(delimiter);
     expect(entries).toHaveLength(2);
-    expect(entries[0]!.startsWith(`${shims}/`), "the system folder is replaced in place by a copy").toBe(true);
+    expect(must(entries[0]).startsWith(`${shims}/`), "the system folder is replaced in place by a copy").toBe(true);
     expect(entries[1]).toBe(later);
     expect(herdrAppDirsOn(filtered)).toEqual([]);
     expect(which("herdr-app", filtered)).toBe("");

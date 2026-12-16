@@ -12,9 +12,10 @@ import { composeRigRepository } from "../src/adapters/compose-rig-repository.js"
 import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import type { NodeId } from "../src/domain/node-id.js";
+import { must } from "./helpers/must.js";
 
 const open: Database.Database[] = [];
-afterEach(() => { while (open.length) open.pop()!.close(); });
+afterEach(() => { while (open.length) must(open.pop()).close(); });
 
 function world() {
   const db = createDb();

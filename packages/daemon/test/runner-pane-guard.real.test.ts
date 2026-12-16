@@ -9,6 +9,7 @@ import { HcAttach } from "../src/adapters/hc-attach.js";
 import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js";
 import { seedPiFixtureCredential } from "./helpers/pi-fixture-credential.js";
 import { waitBound, waitTimedOut, MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
+import { must } from "./helpers/must.js";
 
 const PACKAGE_DIR = fileURLToPath(new URL("..", import.meta.url));
 const RUNNERS = fileURLToPath(new URL("../src/adapters/", import.meta.url));
@@ -183,7 +184,7 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
     await watch.stop();
     const commands = fs.readFileSync(rpcLog, "utf8").trim().split("\n").map((l) => JSON.parse(l) as { type: string; message?: string });
     expect(commands.map((c) => c.type), "no /abort ran, and nothing was split into lines").toEqual(["prompt", "prompt"]);
-    expect(commands[1]!.message).toBe(F7_MULTI);
+    expect(must(commands[1]).message).toBe(F7_MULTI);
     expect(await screen("w46f7pi")).not.toContain(`${ESC}[?2004`);
   }, 120_000);
 
