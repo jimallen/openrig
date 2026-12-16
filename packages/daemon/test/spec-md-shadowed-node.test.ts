@@ -31,6 +31,7 @@ import { SqliteMissionControlAuditSearch } from "../src/adapters/sqlite-mission-
 import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 import { SqliteWorkflowInstances } from "../src/adapters/sqlite-workflow-instances.js";
 import { SqliteWorkflowStepTrails } from "../src/adapters/sqlite-workflow-step-trails.js";
+import { must } from "./helpers/must.js";
 
 let root: string;
 let db: Database.Database;
@@ -60,8 +61,8 @@ describe("repair 1 — the selected node file is not overwritten by the shadowed
       "README.md": "---\nslice: 01-conflict\ntitle: from-README-STALE\nstatus: shipped\n---\n\n# t\n",
     });
     const got = indexer().get("01-conflict");
-    expect(got!.displayName).toBe("from-SPEC");
-    expect(got!.rawStatus).toBe("spec");
+    expect(must(got).displayName).toBe("from-SPEC");
+    expect(must(got).rawStatus).toBe("spec");
   });
 
   it("still lets PROGRESS.md override as the lifecycle cursor", () => {
@@ -69,7 +70,7 @@ describe("repair 1 — the selected node file is not overwritten by the shadowed
       "SPEC.md": "---\nslice: 02-progress\nstatus: spec\n---\n\n# t\n",
       "PROGRESS.md": "---\nstatus: shipped\n---\n\n# p\n",
     });
-    expect(indexer().get("02-progress")!.rawStatus).toBe("shipped");
+    expect(must(indexer().get("02-progress")).rawStatus).toBe("shipped");
   });
 
   it("keeps IMPLEMENTATION-PRD.md beneath the node file, exactly as it sat beneath README.md", () => {
@@ -77,12 +78,12 @@ describe("repair 1 — the selected node file is not overwritten by the shadowed
       "IMPLEMENTATION-PRD.md": "---\nslice: 03-prd\ntitle: from-PRD\n---\n\n# t\n",
       "SPEC.md": "---\nslice: 03-prd\ntitle: from-SPEC\n---\n\n# t\n",
     });
-    expect(indexer().get("03-prd")!.displayName).toBe("from-SPEC");
+    expect(must(indexer().get("03-prd")).displayName).toBe("from-SPEC");
   });
 
   it("leaves README-only slices exactly as they were", () => {
     slice("04-legacy", { "README.md": "---\nslice: 04-legacy\ntitle: legacy\nstatus: spec\n---\n\n# t\n" });
-    expect(indexer().get("04-legacy")!.displayName).toBe("legacy");
+    expect(must(indexer().get("04-legacy")).displayName).toBe("legacy");
   });
 });
 
@@ -93,7 +94,7 @@ describe("repair 2 — the shadowed node file is not scanned a second time", () 
     const record = idx.get(name);
     expect(record, `slice ${name} must index`).toBeTruthy();
     const projector = new SliceDetailProjector({ reviewFiles: nodeReviewFiles, rigs: new SqliteSliceDetailRigs(db), items: sqliteQueuePorts(db).items, transitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), workflowStepTrails: new SqliteWorkflowStepTrails(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer: idx, workflowSpecCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles) });
-    return projector.project(record!).acceptance;
+    return projector.project(must(record)).acceptance;
   }
 
   // POLLUTION, not duplication, is the observable form. Identical rows collapse under the existing

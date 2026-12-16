@@ -56,6 +56,7 @@ import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 const cleanEnv: NodeJS.ProcessEnv = { ...process.env };
 delete cleanEnv["TMUX"];
@@ -112,7 +113,7 @@ describe("S5 F4: set-model then a REAL managed successor runs the canonical mode
 
       expect(await realTmux.createSession(SEAT, cwd), "the seat's terminal is created").toEqual({ ok: true });
       await sleep(200);
-      const pane = (await realTmux.listPanes(SEAT))[0]!.id;
+      const pane = must((await realTmux.listPanes(SEAT))[0]).id;
 
       const db = createDb(); db.pragma("foreign_keys = ON"); migrate(db, ALL_MIGRATIONS);
       const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db)), sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));

@@ -23,6 +23,7 @@ import { buildSlackGatewayWire } from "./helpers/slack-gateway-files.js";
 import { buildProductionPackage } from "./helpers/eval-ref-resolution.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { nodeContextPackShelf } from "./helpers/context-pack-shelves.js";
+import { must } from "./helpers/must.js";
 
 const REPO_ROOT = resolve(import.meta.dirname, "../../..");
 const PLUGIN_ROOT = join(REPO_ROOT, "packages/daemon/assets/plugins/openrig-core");
@@ -66,7 +67,7 @@ function indexSection(markdown: string): string {
 }
 
 function namedRows(markdown: string): string[] {
-  return [...markdown.matchAll(/^- \*\*([^*]+)\*\*/gm)].map((match) => match[1]!);
+  return [...markdown.matchAll(/^- \*\*([^*]+)\*\*/gm)].map((match) => must(match[1]));
 }
 
 function membershipSelector(markdown: string): string | null {
@@ -161,7 +162,7 @@ describe("S22 OpenRig skill router coverage", () => {
 
     const pluginBytes = readFileSync(join(PLUGIN_ROOT, "skills/openrig-skills/SKILL.md"), "utf8");
     const specBytes = readFileSync(join(SPEC_ROOT, "core/openrig-skills/SKILL.md"), "utf8");
-    const servedBytes = readFileSync(join(full!.sourcePath, "SKILL.md"), "utf8");
+    const servedBytes = readFileSync(join(must(full).sourcePath, "SKILL.md"), "utf8");
     expect(specBytes).toBe(pluginBytes);
     expect(servedBytes).toBe(pluginBytes);
   });
@@ -171,7 +172,7 @@ describe("S22 OpenRig skill router coverage", () => {
     const library = builtinLibrary();
     const teaching = library.getByRef("skills/core/messaging-the-human");
     expect(teaching).not.toBeNull();
-    const taught = readFileSync(join(teaching!.sourcePath, "SKILL.md"), "utf8");
+    const taught = readFileSync(join(must(teaching).sourcePath, "SKILL.md"), "utf8");
     expect(taught).toContain("rig gateway human list --json");
     expect(taught).toContain("rig gateway human show <entityId> --json");
     expect(taught).toContain("rig queue create --destination <entityId>@external");
@@ -194,7 +195,7 @@ describe("S22 OpenRig skill router coverage", () => {
         body: "a founder decision is required",
         nudge: false,
       });
-      const registeredHuman = registry.entities[0]!;
+      const registeredHuman = must(registry.entities[0]);
       const taughtBlocker = `${registeredHuman.entityId}@host`;
       repo.update({
         qitemId: row.qitemId,
@@ -234,7 +235,7 @@ describe("S22 OpenRig skill router coverage", () => {
       });
       try {
         wire.startServices?.();
-        expect(wire.dispatcher.dispatch(OUTBOUND_OP, alert!.destinationSession!, alert)).toMatchObject({ ok: true });
+        expect(wire.dispatcher.dispatch(OUTBOUND_OP, must(must(alert).destinationSession), alert)).toMatchObject({ ok: true });
         await new Promise((resolveWait) => setTimeout(resolveWait, 30));
         expect(posts).toHaveLength(1);
         const posted = JSON.stringify(posts[0]);

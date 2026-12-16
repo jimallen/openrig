@@ -18,6 +18,7 @@ import { rigsRoutes } from "../src/routes/rigs.js";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { must } from "./helpers/must.js";
 
 function setContextValue(c: { set(key: string, value: unknown): void }, key: string, value: unknown) { c.set(key, value); }
 
@@ -93,7 +94,7 @@ it("places a real private SQLite lock wait inside the root query span", async ()
   const phases: { phase: string; at: number }[] = [];
   expect(repo.listRigs(undefined, phase => phases.push({ phase, at: performance.now() }))[0]?.name).toBe("fixture");
   expect(phases.map(p => p.phase)).toEqual(["begin", "end"]);
-  expect(phases[1]!.at - phases[0]!.at).toBeGreaterThan(75);
+  expect(must(phases[1]).at - must(phases[0]).at).toBeGreaterThan(75);
   expect(repo.listRigs(undefined, () => { throw Error("observer"); })[0]?.name).toBe("fixture");
   handle.close(); // The original query error survives a throwing diagnostic callback.
   expect(() => repo.listRigs(undefined, () => { throw Error("observer"); })).toThrow();
@@ -118,7 +119,7 @@ it("observes an abort during the body separately from headers and keeps the orig
   app.get("/api/rigs", observeInventoryHandler, () => new Response(new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode("[")); } }), { status: 202 }));
   const url = await listen(app, observer); const abort = new AbortController();
   const response = await fetch(url + "/api/rigs", { signal: abort.signal, headers: { [header]: token } });
-  expect(response.status).toBe(202); const reader = response.body!.getReader(); await reader.read(); abort.abort();
+  expect(response.status).toBe(202); const reader = must(response.body).getReader(); await reader.read(); abort.abort();
   await expect(reader.read()).rejects.toThrow();
   await vi.waitFor(() => { expect(records.find(r => r["phase"] === "response_close")).toMatchObject({ status: 202, headersSent: true, writableFinished: false }); });
 });
@@ -139,7 +140,7 @@ it("isolates observer exceptions from gate, handler and query outcomes", async (
 it("the Node edge reads Node's request and response into the observer's own words, and reports their events as lifecycle callbacks", () => {
   const req = Object.assign(new EventEmitter(), { method: "GET", url: "/api/rigs", rawHeaders: [header, token, "Host", "x"] });
   const res = Object.assign(new EventEmitter(), { statusCode: 202, headersSent: false, writableFinished: true });
-  const arrival = arrivalOfNodeRequest(req, res)!;
+  const arrival = must(arrivalOfNodeRequest(req, res));
   expect(arrival.method).toBe("GET"); expect(arrival.url).toBe("/api/rigs"); expect(arrival.handle).not.toBe(req);
   expect(requestPhaseHandleFor(req)).toBe(arrival.handle);
   expect(arrival.headers).toEqual([[header, token]]);
@@ -156,7 +157,7 @@ it("the Node edge's unsubscribe removes every listener it added, before any even
   const req = Object.assign(new EventEmitter(), { method: "GET", url: "/api/rigs", rawHeaders: [header, token] });
   const res = Object.assign(new EventEmitter(), { statusCode: 200, headersSent: false, writableFinished: false });
   const seen: string[] = [];
-  const stop = arrivalOfNodeRequest(req, res)!.watch({ abandoned: () => seen.push("a"), responseCompleted: () => seen.push("c"), responseEnded: () => seen.push("e") });
+  const stop = must(arrivalOfNodeRequest(req, res)).watch({ abandoned: () => seen.push("a"), responseCompleted: () => seen.push("c"), responseEnded: () => seen.push("e") });
   expect([res.listenerCount("finish"), res.listenerCount("close"), req.listenerCount("aborted")]).toEqual([1, 1, 1]);
   stop();
   expect([res.listenerCount("finish"), res.listenerCount("close"), req.listenerCount("aborted")]).toEqual([0, 0, 0]);
@@ -170,7 +171,7 @@ it("keeps duplicate diagnostic headers, filters other headers, and gives each re
     "Authorization", "Bearer private", header, token, "Cookie", "private", header.toLowerCase(), token,
   ] });
   const first = request(), second = request();
-  const a = arrivalOfNodeRequest(first, res)!, b = arrivalOfNodeRequest(second, res)!;
+  const a = must(arrivalOfNodeRequest(first, res)), b = must(arrivalOfNodeRequest(second, res));
   expect(a.headers).toEqual([[header, token], [header.toLowerCase(), token]]);
   expect(a.handle).not.toBe(first);
   expect(a.handle).not.toBe(b.handle);

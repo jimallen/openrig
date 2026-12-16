@@ -6,6 +6,7 @@ import { expect, it } from "vitest";
 import { sqliteStartupReadPorts } from "../src/adapters/sqlite-startup-read-ports.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { createFullTestDb } from "./helpers/test-app.js";
+import { must } from "./helpers/must.js";
 
 it("accounts for each production startup reader constructor and composition-root call", () => {
   const root = path.resolve(import.meta.dirname, "../../..");
@@ -49,24 +50,24 @@ it("builds rig repository, snapshot capture and both startup-reader paths on the
     const visited: Set<string> = new Set();
     while (expression !== "db" && aliases.has(expression) && !ambiguous.has(expression) && !visited.has(expression)) {
       visited.add(expression);
-      expression = aliases.get(expression)!;
+      expression = must(aliases.get(expression));
     }
     return expression;
   };
   const visit = (node: ts.Node): void => {
     if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "composeRigRepository") {
-      found["RigRepository"]!.push(connection(node.arguments[0]?.getText(source) ?? "missing"));
+      must(found["RigRepository"]).push(connection(node.arguments[0]?.getText(source) ?? "missing"));
     }
     if (ts.isNewExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "SqliteSeatRehydrateCapture") {
       const arg = node.arguments?.[0];
       const db = arg && ts.isObjectLiteralExpression(arg) ? arg.properties.find((p) => p.name?.getText(source) === "db") : undefined;
-      found["SqliteSeatRehydrateCapture"]!.push(connection(db && ts.isShorthandPropertyAssignment(db) ? db.name.text : db && ts.isPropertyAssignment(db) ? db.initializer.getText(source) : "missing"));
+      must(found["SqliteSeatRehydrateCapture"]).push(connection(db && ts.isShorthandPropertyAssignment(db) ? db.name.text : db && ts.isPropertyAssignment(db) ? db.initializer.getText(source) : "missing"));
     }
-    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "sqliteStartupReadPorts") found["sqliteStartupReadPorts"]!.push(connection(node.arguments[0]?.getText(source) ?? "missing"));
+    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "sqliteStartupReadPorts") must(found["sqliteStartupReadPorts"]).push(connection(node.arguments[0]?.getText(source) ?? "missing"));
     if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "composeRestoreOrchestrator") {
       const arg = node.arguments[0];
       const db = arg && ts.isObjectLiteralExpression(arg) ? arg.properties.find((p) => p.name?.getText(source) === "db") : undefined;
-      found["composeRestoreOrchestrator"]!.push(connection(db && ts.isShorthandPropertyAssignment(db) ? db.name.text : db && ts.isPropertyAssignment(db) ? db.initializer.getText(source) : "missing"));
+      must(found["composeRestoreOrchestrator"]).push(connection(db && ts.isShorthandPropertyAssignment(db) ? db.name.text : db && ts.isPropertyAssignment(db) ? db.initializer.getText(source) : "missing"));
     }
     ts.forEachChild(node, visit);
   };

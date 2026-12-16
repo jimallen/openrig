@@ -12,10 +12,11 @@ import { createNodeCliProbe } from "../src/adapters/node-cli-probe.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { buildPiChildEnv } from "../src/adapters/pi-runner-protocol.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { must } from "./helpers/must.js";
 
 const CRED = `orseat1_${"c".repeat(43)}`;
 const cleanup: (() => void)[] = [];
-afterEach(() => { while (cleanup.length) cleanup.pop()!(); });
+afterEach(() => { while (cleanup.length) must(cleanup.pop())(); });
 
 describe("workspaces-8en0: Claude's managed launch (env -i) forwards the seat credential by reference", () => {
   function fixture() {

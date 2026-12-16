@@ -26,6 +26,7 @@ import { PERMISSIVE_JUDGE_IO } from "./helpers/spec-source-trust.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { must } from "./helpers/must.js";
 
 // ---------------------------------------------------------------------------------------------------------------- fake reader
 
@@ -56,13 +57,13 @@ class FakeReader implements GuardedReadOps {
     return fd;
   }
   fstat(fd: number): OpenedFileFacts & FileIdentity {
-    const f = this.files.get(this.fds.get(fd)!.path)!;
+    const f = must(this.files.get(must(this.fds.get(fd)).path));
     const bytes = Buffer.byteLength(f.content);
     return { isFile: f.isFile ?? true, nlink: f.nlink ?? 1, uid: 1000, mode: f.mode ?? 0o100644, size: f.size ?? bytes, ...(f.identity ?? { dev: 1, ino: 7 }) };
   }
   read(fd: number, buf: Uint8Array, offset: number, length: number): number {
-    const h = this.fds.get(fd)!;
-    const data = Buffer.from(this.files.get(h.path)!.content + (this.growth.get(h.path) ?? ""));
+    const h = must(this.fds.get(fd));
+    const data = Buffer.from(must(this.files.get(h.path)).content + (this.growth.get(h.path) ?? ""));
     const n = Math.min(length, data.length - h.pos);
     if (n <= 0) return 0;
     data.copy(buf, offset, h.pos, h.pos + n);
@@ -154,10 +155,10 @@ describe("workspaces-yx6: checkGuardedFileWith, the shared guarded file reader, 
     const moved = checkGuardedFileWith(r, SMALL, "t", "/typed", { afterRead: () => { r.links.set("/typed", "/real/b"); } });
     expect(moved).toMatchObject({ ok: false, reason: "changed" });
     r.links.set("/typed", "/real/a");
-    const swapped = checkGuardedFileWith(r, SMALL, "t", "/typed", { afterRead: () => { r.files.get("/real/a")!.identity = { dev: 1, ino: 99 }; } });
+    const swapped = checkGuardedFileWith(r, SMALL, "t", "/typed", { afterRead: () => { must(r.files.get("/real/a")).identity = { dev: 1, ino: 99 }; } });
     expect(swapped).toMatchObject({ ok: false, reason: "changed" });
-    r.files.get("/real/a")!.identity = { dev: 1, ino: 7 };
-    const otherDevice = checkGuardedFileWith(r, SMALL, "t", "/typed", { afterRead: () => { r.files.get("/real/a")!.identity = { dev: 2, ino: 7 }; } });
+    must(r.files.get("/real/a")).identity = { dev: 1, ino: 7 };
+    const otherDevice = checkGuardedFileWith(r, SMALL, "t", "/typed", { afterRead: () => { must(r.files.get("/real/a")).identity = { dev: 2, ino: 7 }; } });
     expect(otherDevice).toMatchObject({ ok: false, reason: "changed" });
   });
 

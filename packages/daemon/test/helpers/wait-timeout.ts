@@ -11,6 +11,7 @@
 //   - the time a test spends before its wait starts, and several waits in one test adding up: the check is per wait.
 import os from "node:os";
 import { TestRunner } from "vitest";
+import { must } from "./must.js";
 
 /** The machine's 1-minute load average and core count at one moment. */
 export interface LoadReading { load1: number; cores: number }
@@ -110,7 +111,7 @@ class WaitBound {
    * The first value observed is the baseline and re-arms nothing. A wait that never calls this keeps its scaled bound from the start, exactly as before.
    */
   observe(value: unknown): void {
-    const p = progress.get(this)!;
+    const p = must(progress.get(this));
     const key = typeof value === "string" ? value : (JSON.stringify(value) ?? String(value));
     if (p.lastValue === undefined) { p.lastValue = key; return; }
     if (key !== p.lastValue) {
@@ -121,14 +122,14 @@ class WaitBound {
   }
 
   /** How many changes of the observed value the wait has seen (0: it has no progress signal, or none was made). */
-  changes(): number { return progress.get(this)!.changes; }
+  changes(): number { return must(progress.get(this)).changes; }
 
   /** When the wait last saw its value change (its start when it has not). */
-  lastChangeAt(): number { return progress.get(this)!.lastChangeAt; }
+  lastChangeAt(): number { return must(progress.get(this)).lastChangeAt; }
 
   /** Which rule ended the wait, once expired(): "ceiling" (progress too slow to finish by the absolute ceiling), "stall" (progress had been seen, then none for a whole window), or "clamp" (no progress signal: the load-scaled bound). */
   rule(): "ceiling" | "stall" | "clamp" {
-    const changes = progress.get(this)!.changes;
+    const changes = must(progress.get(this)).changes;
     if (this.#now() >= this.ceiling && changes > 0) return "ceiling";
     return changes > 0 ? "stall" : "clamp";
   }
@@ -137,7 +138,7 @@ class WaitBound {
    *  fired at `now > deadline` fires no later; verify-qa, part 3 round 1). */
   expired(): boolean {
     const now = this.#now();
-    const p = progress.get(this)!;
+    const p = must(progress.get(this));
     if (now >= this.ceiling) return true;
     if (now < p.lastChangeAt + p.windowMs) return false;
     // The window looks over. The load may have risen since the scale was taken: read it again, invert the 60 s EWMA lag
@@ -210,7 +211,7 @@ export function waitTimedOut(
   const progressEvidence = bound.changes() > 0
     ? `; ${bound.rule()} rule: ${String(bound.changes())} change(s) of the observed value, the last ${String(now - bound.lastChangeAt())} ms before the end, absolute ceiling ${String(bound.ceiling - bound.startedAt)} ms after the start`
     : "";
-  const windowMs = progress.get(bound)!.windowMs;
+  const windowMs = must(progress.get(bound)).windowMs;
   const effective = windowMs > bound.ms
     ? `; effective bound ${String(bound.baseMs)} ms x ${(windowMs / bound.baseMs).toFixed(2)} = ${String(windowMs)} ms`
     : "";

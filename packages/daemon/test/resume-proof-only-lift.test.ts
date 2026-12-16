@@ -10,9 +10,10 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import * as resumeProof from "../src/domain/resume-proof.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { must } from "./helpers/must.js";
 
 const open: Database.Database[] = [];
-afterEach(() => { while (open.length) open.pop()!.close(); });
+afterEach(() => { while (open.length) must(open.pop()).close(); });
 
 function unprovenSeat() {
   const db = createFullTestDb();

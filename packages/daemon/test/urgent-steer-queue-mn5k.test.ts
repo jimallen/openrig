@@ -16,6 +16,7 @@ import { runProgram } from "../../cli/src/cli-error.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import type { LifecycleDeps } from "../../cli/src/daemon-lifecycle.js";
+import { must } from "./helpers/must.js";
 
 // workspaces-mn5k: `rig queue create|handoff|handoff-and-complete --steer` stages the wake as an urgent seat message. The CLI, the
 // Hono queue routes, the repository and the SQLite outbox are the real ones; only the pane wake is a stub.
@@ -110,14 +111,14 @@ describe("mn5k: rig queue --steer wakes the destination with an urgent message",
   it("Q1: create --steer stages the wake as urgent", async () => {
     const r = await h.run(["create", "--destination", "reader@fixture", "--body", "look now", "--summary", "s", "--id", "qitem-steer", "--steer"]);
     expect(r.code).toBe(0);
-    expect(h.posted[0]!.body["steer"]).toBe(true);
+    expect(must(h.posted[0]).body["steer"]).toBe(true);
     expect(h.wakeRow("qitem-steer")).toEqual({ urgency: "urgent", class: "nudge" });
   });
 
   it("Q2: create without --steer stages a routine wake, and the request names no steer", async () => {
     const r = await h.run(["create", "--destination", "reader@fixture", "--body", "later", "--summary", "s", "--id", "qitem-plain"]);
     expect(r.code).toBe(0);
-    expect("steer" in h.posted[0]!.body).toBe(false);
+    expect("steer" in must(h.posted[0]).body).toBe(false);
     expect(h.wakeRow("qitem-plain")).toEqual({ urgency: "routine", class: "nudge" });
   });
 
@@ -133,16 +134,16 @@ describe("mn5k: rig queue --steer wakes the destination with an urgent message",
     await h.seedSource();
     const r = await h.run([verb, "qitem-source", "--to", "reader@fixture", "--summary", "s", "--steer"]);
     expect(r.code).toBe(0);
-    expect(h.posted[0]!.body["steer"]).toBe(true);
-    expect(h.wakeRow(h.successorOf("qitem-source")!)).toEqual({ urgency: "urgent", class: "nudge" });
+    expect(must(h.posted[0]).body["steer"]).toBe(true);
+    expect(h.wakeRow(must(h.successorOf("qitem-source")))).toEqual({ urgency: "urgent", class: "nudge" });
   });
 
   it.each(["handoff", "handoff-and-complete"])("Q5: %s without --steer stages a routine wake", async (verb) => {
     await h.seedSource();
     const r = await h.run([verb, "qitem-source", "--to", "reader@fixture", "--summary", "s"]);
     expect(r.code).toBe(0);
-    expect("steer" in h.posted[0]!.body).toBe(false);
-    expect(h.wakeRow(h.successorOf("qitem-source")!)).toEqual({ urgency: "routine", class: "nudge" });
+    expect("steer" in must(h.posted[0]).body).toBe(false);
+    expect(h.wakeRow(must(h.successorOf("qitem-source")))).toEqual({ urgency: "routine", class: "nudge" });
   });
 
   it("Q6: steer with nudge:false is refused on every verb, and nothing is written", async () => {

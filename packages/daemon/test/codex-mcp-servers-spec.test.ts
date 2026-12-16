@@ -18,6 +18,7 @@ import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
+import { must } from "./helpers/must.js";
 
 const TOOLS = ["get_definition", "get_references", "get_hover"];
 function server(extra: Record<string, unknown> = {}): Record<string, unknown> {
@@ -36,7 +37,7 @@ describe("mcp_servers: the declaration a codex member may carry", () => {
   it("accepts a stdio server with a command, args, enabled_tools and timeouts, and normalizes it", () => {
     const raw = spec({ mcp_servers: { lsp: server() } });
     expect(PodRigSpecSchema.validate(raw)).toMatchObject({ valid: true, errors: [] });
-    const member = PodRigSpecSchema.normalize(raw).pods[0]!.members[0]!;
+    const member = must(must(PodRigSpecSchema.normalize(raw).pods[0]).members[0]);
     expect(member.mcpServers).toEqual({ lsp: { command: "/opt/mcpls/bin/mcpls", args: ["--workspace-trust", "untrusted"], enabledTools: TOOLS, startupTimeoutSec: 30, toolTimeoutSec: 60 } });
   });
 
@@ -80,8 +81,8 @@ describe("mcp_servers: the declaration a codex member may carry", () => {
   it("round-trips through the codec, so a re-serialized spec (bundles, drafts) keeps the declaration", () => {
     const typed = PodRigSpecSchema.normalize(spec({ mcp_servers: { lsp: server() } }));
     const again = PodRigSpecSchema.normalize(RigSpecCodec.parse(RigSpecCodec.serialize(typed)) as Record<string, unknown>);
-    expect(again.pods[0]!.members[0]!.mcpServers).toEqual(typed.pods[0]!.members[0]!.mcpServers);
-    expect(again.pods[0]!.members[0]!.mcpServers).toBeDefined();
+    expect(must(must(again.pods[0]).members[0]).mcpServers).toEqual(must(must(typed.pods[0]).members[0]).mcpServers);
+    expect(must(must(again.pods[0]).members[0]).mcpServers).toBeDefined();
   });
 });
 
@@ -197,7 +198,7 @@ describe("mcp_servers: hardening (security review N5)", () => {
   });
   it("normalize keeps a __proto__ key as an own entry instead of setting a prototype", () => {
     const raw = JSON.parse(`{"__proto__":${JSON.stringify(server())}}`) as Record<string, unknown>;
-    expect(Object.keys(normalizeMcpServers(raw)!)).toEqual(["__proto__"]);
+    expect(Object.keys(must(normalizeMcpServers(raw)))).toEqual(["__proto__"]);
   });
 
   it.each([[0, false], [5e-324, false], [0.5, false], [1, true], [3600, true], [3601, false]])("startup and tool timeouts of %s seconds: accepted=%s", (v, ok) => {

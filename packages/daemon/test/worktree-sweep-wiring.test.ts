@@ -12,6 +12,7 @@ import { logicalId } from "../src/domain/logical-id.js";
 import { escapeSweepField } from "../src/domain/worktree-sweep.js";
 import { createDaemon } from "../src/startup.js";
 import { MAX_LOAD_SCALE, waitBound, waitTimedOut, censusTimeout } from "./helpers/wait-timeout.js";
+import { must } from "./helpers/must.js";
 
 // workspaces-8or4: this census costs 10.0 s CPU run alone (85f6809fd, 2026-12-09, .workspaces/build-impl/evidence/8or4/table.md); its timeout is 10 x that (censusTimeout), not the 20 s default.
 vi.setConfig({ testTimeout: censusTimeout(10_000) });
@@ -62,8 +63,8 @@ describe("worktree sweep wiring (startup.ts)", () => {
       child = spawn(process.execPath, ["-e", "process.stdout.write(require('node:fs').readFileSync('/proc/self/comm', 'utf8')); setTimeout(() => {}, 60000)", "--", "--token=fixture-not-a-secret"], { cwd: tree, stdio: ["ignore", "pipe", "ignore"] });
       const childPid = requiredFixturePid(child.pid, "fixture child did not start");
       let childCommand = "";
-      child.stdout!.setEncoding("utf8");
-      child.stdout!.on("data", (text: string) => { childCommand += text; });
+      must(child.stdout).setEncoding("utf8");
+      must(child.stdout).on("data", (text: string) => { childCommand += text; });
       // workspaces-ikmp6: waitBound uses 1.00x below load 20; spawning `node -e` hit 2,456 ms (81.9% of 3,000 ms)
       // in g87 at load 13.92. 10,000 ms base gives 4x low-load headroom (<= 40 s at 4x vs 80 s row ceiling).
       const ready = waitBound(10_000);
@@ -74,12 +75,12 @@ describe("worktree sweep wiring (startup.ts)", () => {
       childCommand = childCommand.trim();
       expect(childCommand).not.toBe("");
       expect(readFileSync(`/proc/${String(childPid)}/cmdline`, "utf8")).toContain("fixture-not-a-secret");
-      const result = await deps.rigLifecycleService!.removeNode(rig.id, node.id);
+      const result = await must(deps.rigLifecycleService).removeNode(rig.id, node.id);
       expect(result.ok).toBe(true);
       if (!result.ok) throw new Error(result.error);
       expect(result.warnings?.join("\n")).toContain(`pid ${String(childPid)} parent ${String(process.pid)}`);
       expect(result.warnings?.join("\n")).toContain(`stop: kill ${String(childPid)}`);
-      const swept = await deps.worktreeSweep!.sweepAndFile(rig.id, "private test");
+      const swept = await must(deps.worktreeSweep).sweepAndFile(rig.id, "private test");
       expect(swept.rendered?.body).toContain(`pid ${String(childPid)} parent ${String(process.pid)}`);
       expect(swept.rendered?.body).toContain(`cwd ${escapeSweepField(tree)}`);
       expect(swept.rendered?.body).toContain(`command ${escapeSweepField(childCommand)};`);
@@ -89,7 +90,7 @@ describe("worktree sweep wiring (startup.ts)", () => {
     } finally {
       if (child && child.exitCode === null) {
         child.kill("SIGTERM");
-        await new Promise<void>((resolve) => child!.once("exit", () => { resolve(); }));
+        await new Promise<void>((resolve) => must(child).once("exit", () => { resolve(); }));
       }
       daemon?.eventLoopMonitor.stop();
       daemon?.contextMonitor.stop();
@@ -111,7 +112,7 @@ describe("worktree sweep wiring (startup.ts)", () => {
 
       daemon = await createDaemon({ dbPath: ":memory:" });
       const { deps } = daemon;
-      const sweep = deps.worktreeSweep!;
+      const sweep = must(deps.worktreeSweep);
       expect(sweep).toBeDefined();
       const rig = deps.rigRepo.createRig("o2ic-wire");
       const node = deps.rigRepo.addNode(rig.id, logicalId("build.impl"), { cwd: path.join(repoDir, ".workspaces", "build-impl") });
@@ -120,15 +121,15 @@ describe("worktree sweep wiring (startup.ts)", () => {
       expect(out).toMatchObject({ filed: true });
       const queue = deps.queueRepo;
       expect(queue).toBeDefined();
-      const items = queue!.list().filter((q) => q.sourceSession === "daemon@kernel" && (q.tags ?? []).includes("worktree-sweep"));
+      const items = must(queue).list().filter((q) => q.sourceSession === "daemon@kernel" && (q.tags ?? []).includes("worktree-sweep"));
       expect(items).toHaveLength(1);
-      expect(items[0]!.destinationSession).toBe("human@kernel");
-      if (items[0]!.body.includes("the process table could not be read")) {
-        expect(items[0]!.body).toContain(`${escapeSweepField(tree)} | unknown | UNREADABLE |`);
+      expect(must(items[0]).destinationSession).toBe("human@kernel");
+      if (must(items[0]).body.includes("the process table could not be read")) {
+        expect(must(items[0]).body).toContain(`${escapeSweepField(tree)} | unknown | UNREADABLE |`);
       } else {
-        expect(items[0]!.body).toContain(`${escapeSweepField(tree)} | unknown | DIRTY | 1 changed or untracked path(s) | ${noTarget(repoDir)}`);
+        expect(must(items[0]).body).toContain(`${escapeSweepField(tree)} | unknown | DIRTY | 1 changed or untracked path(s) | ${noTarget(repoDir)}`);
       }
-      expect(items[0]!.body).toContain("Sent to human@kernel: the rig has no Chief of Staff");
+      expect(must(items[0]).body).toContain("Sent to human@kernel: the rig has no Chief of Staff");
       // The same leftovers again: nothing new is filed.
       expect(await sweep.sweepAndFile(rig.id, "a test")).toMatchObject({ filed: false, reason: "same as the last notice" });
 
@@ -169,14 +170,14 @@ describe("worktree sweep wiring (startup.ts)", () => {
 
       daemon = await createDaemon({ dbPath: ":memory:" });
       const { deps } = daemon;
-      const sweep = deps.worktreeSweep!;
+      const sweep = must(deps.worktreeSweep);
       const rig = deps.rigRepo.createRig("2kk9-only");
       const node = deps.rigRepo.addNode(rig.id, logicalId("dev.only"), { cwd: seatCwd });
       deps.rigRepo.addNode(rig.id, logicalId("dev.other"), { cwd: path.join(other, ".workspaces", "seat") });
       const request = vi.spyOn(sweep, "request").mockImplementation(() => undefined);
       sweep.start();
       try {
-        const result = await deps.rigLifecycleService!.removeNode(rig.id, node.id);
+        const result = await must(deps.rigLifecycleService).removeNode(rig.id, node.id);
         expect(result.ok).toBe(true);
         expect(request.mock.calls.filter((c) => c[1] === "seat removed")).toEqual([[rig.id, "seat removed", [seatCwd]]]);
       } finally {
@@ -184,7 +185,7 @@ describe("worktree sweep wiring (startup.ts)", () => {
       }
       const carried = await sweep.sweepAndFile(rig.id, "seat removed", [seatCwd]);
       expect(carried.rendered?.body).toContain(`${escapeSweepField(tree)} | unknown |`);
-      const without = await deps.worktreeSweep!.report({ rigId: rig.id, rigName: "2kk9-only", seatCwds: [path.join(other, ".workspaces", "seat")] });
+      const without = await must(deps.worktreeSweep).report({ rigId: rig.id, rigName: "2kk9-only", seatCwds: [path.join(other, ".workspaces", "seat")] });
       expect(without.repos.map((r) => r.repo.mainWorktree)).toEqual([other]);
     } finally {
       daemon?.eventLoopMonitor.stop();
@@ -218,11 +219,11 @@ describe("worktree sweep wiring (startup.ts)", () => {
       const { deps } = daemon;
       const rig = deps.rigRepo.createRig("o2ic-rsi");
       deps.rigRepo.addNode(rig.id, logicalId("verify.ops"), { cwd: path.join(repoDir, ".workspaces", "verify-ops") });
-      const out = await deps.worktreeSweep!.sweepAndFile(rig.id, "a test");
+      const out = await must(deps.worktreeSweep).sweepAndFile(rig.id, "a test");
       expect(out.filed).toBe(true);
       // Pin the formatter's default cap as well as using it for the dynamic path.
       expect(escapeSweepField("x".repeat(241))).toBe(`${"x".repeat(239)}…`);
-      const rows = out.rendered!.body.split("\n").filter((l) => l.includes(" | unknown | OUTSIDE |"));
+      const rows = must(out.rendered).body.split("\n").filter((l) => l.includes(" | unknown | OUTSIDE |"));
       expect(rows).toEqual([`${escapeSweepField(build)} | unknown | OUTSIDE | registered outside .rig-worktrees; the sweep never removes it | ${noTarget(repoDir)}`]);
       expect(git(repoDir, "worktree", "list", "--porcelain")).toBe(before);
       expect(git(build, "status", "--porcelain", "--ignored").split("\n").filter(Boolean).sort()).toEqual(["!! dist/", "!! node_modules/"]);

@@ -31,6 +31,7 @@ import { productionVendoredReadDeps } from "../src/adapters/node-guarded-file-re
 import { bundleRoutes } from "../src/routes/bundles.js";
 import { consumeAuthorBundleYaml, type AuthorBundleHooks } from "../src/domain/bundle/author-bundle-vendoring.js";
 import type { VendoredTreeDeps } from "../src/domain/vendored-file-guard.js";
+import { must } from "./helpers/must.js";
 
 const consume = (sourceRoot: string, staging: string, hooks?: AuthorBundleHooks) =>
   consumeAuthorBundleYaml(sourceRoot, staging, productionVendoredReadDeps, bundleIo, hooks);
@@ -95,7 +96,7 @@ describe("bundle create: author bundle.yaml trees are written from the guarded b
     // ETIMEDOUT is the regression: the route blocked.
     expect(r.error, `child did not finish: ${r.error?.message ?? "undefined"} ${String(r.stderr)}`).toBeUndefined();
     expect(r.status, String(r.stderr)).toBe(0);
-    return JSON.parse(String(r.stdout).trim().split("\n").pop()!) as { status: number; body: string };
+    return JSON.parse(must(String(r.stdout).trim().split("\n").pop())) as { status: number; body: string };
   };
 
   // ---- the swap window between the guarded pass and the write ----
@@ -172,7 +173,7 @@ describe("bundle create: author bundle.yaml trees are written from the guarded b
       { encoding: "utf-8", timeout: 25000, killSignal: "SIGKILL", cwd: path.join(import.meta.dirname, "..") });
     expect(r.error, `child did not finish: ${r.error?.message ?? "undefined"} ${String(r.stderr)}`).toBeUndefined();
     expect(r.status, r.stderr).toBe(0);
-    const out = JSON.parse(r.stdout.trim().split("\n").pop()!) as { helper: string; fired: boolean; linked: boolean };
+    const out = JSON.parse(must(r.stdout.trim().split("\n").pop())) as { helper: string; fired: boolean; linked: boolean };
     expect(out.fired, "the swap hook ran in the child").toBe(true);
     expect(out.linked, "the source helper.txt is now a symlink").toBe(true);
     expect(out.helper).toBe("help\n");
@@ -354,7 +355,7 @@ describe("bundle create: author bundle.yaml trees are written from the guarded b
         for (const f of files.keys()) {
           if (f.startsWith(prefix)) {
             const rest = f.slice(prefix.length);
-            const seg = rest.split("/")[0]!;
+            const seg = must(rest.split("/")[0]);
             if (!seen.has(seg)) seen.set(seg, rest.includes("/") ? "directory" : "file");
           }
         }

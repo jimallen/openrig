@@ -3,6 +3,7 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { must } from "./helpers/must.js";
 
 function requiredPath(): string {
   const value = process.env["PATH"];
@@ -101,7 +102,7 @@ describe("refocus continuation", () => {
     f.run("PostCompact");
     for (let i = 0; i < 3; i++) f.run("UserPromptSubmit", "continue", false);
     expect(f.calls()).toHaveLength(2);
-    expect((/--id (\S+)/.exec((f.calls()[0]!)))?.[1]).not.toBe((/--id (\S+)/.exec((f.calls()[1]!)))?.[1]);
+    expect((/--id (\S+)/.exec((must(f.calls()[0]))))?.[1]).not.toBe((/--id (\S+)/.exec((must(f.calls()[1]))))?.[1]);
   });
 
   it("retries an unconfirmed stream write under the same id and isolates occupants", () => {
@@ -110,7 +111,7 @@ describe("refocus continuation", () => {
     for (let i = 0; i < 3; i++) f.run("UserPromptSubmit", "continue", false, { STREAM_EXIT: "1" });
     f.run("UserPromptSubmit", "continue", false);
     expect(f.calls()).toHaveLength(2);
-    expect((/--id (\S+)/.exec((f.calls()[0]!)))?.[1]).toBe((/--id (\S+)/.exec((f.calls()[1]!)))?.[1]);
+    expect((/--id (\S+)/.exec((must(f.calls()[0]))))?.[1]).toBe((/--id (\S+)/.exec((must(f.calls()[1]))))?.[1]);
     f.run("PostCompact", "continue", true, {}, "other-occupant");
     f.run("UserPromptSubmit", "continue", false, {}, "other-occupant");
     expect(f.calls()).toHaveLength(2);

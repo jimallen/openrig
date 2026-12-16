@@ -39,6 +39,7 @@ import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 import { workflowStores } from "./helpers/workflow-stores.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { testHostRegistryPath } from "./helpers/host-environment.js";
+import { must } from "./helpers/must.js";
 
 const SPEC = `workflow:
   id: fr1-three-step
@@ -151,8 +152,8 @@ describe("WorkflowRuntime facade + FR-1 KEEP-fence pins (OPR.0.4.6.WF1)", () => 
     expect(inspected.instance.instanceId).toBe(inst.instance.instanceId);
     expect(inspected.instance.currentStepId).toBe("review");
     expect(inspected.trail).toHaveLength(1);
-    expect(inspected.trail[0]!.stepId).toBe("produce");
-    expect(inspected.trail[0]!.nextQitemId).toBe(projected.nextQitemId);
+    expect(must(inspected.trail[0]).stepId).toBe("produce");
+    expect(must(inspected.trail[0]).nextQitemId).toBe(projected.nextQitemId);
   });
 
   // ── (a) atomicity pin: mid-transaction failure → ZERO partial state ─
@@ -304,7 +305,7 @@ describe("WorkflowRuntime facade + FR-1 KEEP-fence pins (OPR.0.4.6.WF1)", () => 
       });
     }
 
-    const first = decisions[0]!;
+    const first = must(decisions[0]);
     expect(first.nextStepId).toBe("review");
     expect(first.nextOwnerSession).toBe("reviewer@rig");
     for (const d of decisions) {

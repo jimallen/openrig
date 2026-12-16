@@ -23,6 +23,7 @@ import {
   type WorktreeFacts,
 } from "../src/domain/worktree-sweep.js";
 import { WorktreeSweepService, type SweepNotice, type SweepRig, type WorktreeSweepPorts } from "../src/domain/worktree-sweep-service.js";
+import { must } from "./helpers/must.js";
 
 const GIT_ENV = { GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_SYSTEM: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
 
@@ -105,17 +106,17 @@ describe("workspaces-weaq: worktree sweep branch exclusion globs", () => {
       expect(withoutConfig.rendered?.summary).toBe("weaq: worktree sweep after seat launch: 2 to look at (dirty 2), 0 held by a live seat");
       expect(withoutConfig.rendered?.body.split("\n")[1]).toBe("2 worktree(s) need a look; 0 held by a live seat are not listed.");
 
-      const repoWithout = (await inv.repoOf(repoDir))!;
+      const repoWithout = must(await inv.repoOf(repoDir));
       const listingWithout = await inv.list(repoWithout);
       const assessReleaseWithout = await assessSweepRemoval(
         repoWithout,
-        listingWithout.trees.find((t) => t.path === releaseTree)!,
+        must(listingWithout.trees.find((t) => t.path === releaseTree)),
         listingWithout,
         procs,
       );
       const assessFeatureWithout = await assessSweepRemoval(
         repoWithout,
-        listingWithout.trees.find((t) => t.path === featureTree)!,
+        must(listingWithout.trees.find((t) => t.path === featureTree)),
         listingWithout,
         procs,
       );
@@ -136,23 +137,23 @@ describe("workspaces-weaq: worktree sweep branch exclusion globs", () => {
         "1 worktree(s) need a look; 0 held by a live seat and 1 excluded by branch glob (release-*: 1) are not listed.",
       );
       // Closed-notice dedup still recovers the same fingerprint from the rendered body.
-      expect(extractSweepNoticeKey(withConfig.rendered!.body)).toEqual({
+      expect(extractSweepNoticeKey(must(withConfig.rendered).body)).toEqual({
         rigName: "weaq",
-        fingerprint: withConfig.rendered!.fingerprint,
+        fingerprint: must(withConfig.rendered).fingerprint,
       });
 
       // 3. Removal safety decisions are identical with and without exclusion config.
-      const repoWith = (await inv.repoOf(repoDir))!;
+      const repoWith = must(await inv.repoOf(repoDir));
       const listingWith = await inv.list(repoWith);
       const assessReleaseWith = await assessSweepRemoval(
         repoWith,
-        listingWith.trees.find((t) => t.path === releaseTree)!,
+        must(listingWith.trees.find((t) => t.path === releaseTree)),
         listingWith,
         procs,
       );
       const assessFeatureWith = await assessSweepRemoval(
         repoWith,
-        listingWith.trees.find((t) => t.path === featureTree)!,
+        must(listingWith.trees.find((t) => t.path === featureTree)),
         listingWith,
         procs,
       );
@@ -174,7 +175,7 @@ describe("workspaces-weaq: worktree sweep branch exclusion globs", () => {
         "2026-12-09T08:00:00.000Z",
         "footer",
       );
-      const repoAfterUnset = (await inv.repoOf(repoDir))!;
+      const repoAfterUnset = must(await inv.repoOf(repoDir));
       const directAfterUnset = renderSweep(
         { rigName: "weaq", repos: [sweepRepo(repoAfterUnset, listingWithout, emptySeats, procs)], errors: [] },
         "seat launch",
@@ -326,8 +327,8 @@ describe("workspaces-weaq: worktree sweep branch exclusion globs", () => {
       git(repoDir, "config", "--local", "--add", SWEEP_EXCLUDE_BRANCH_CONFIG_KEY, "main");
       git(repoDir, "config", "--local", "--add", SWEEP_EXCLUDE_BRANCH_CONFIG_KEY, "release-*");
       const inv = nodeWorktreeInventory();
-      const fromMain = (await inv.repoOf(repoDir))!;
-      const fromLinked = (await inv.repoOf(wt))!;
+      const fromMain = must(await inv.repoOf(repoDir));
+      const fromLinked = must(await inv.repoOf(wt));
       expect(fromMain.sweepExcludeBranches).toEqual(["release-*", "main"]);
       expect(fromLinked.sweepExcludeBranches).toEqual(["release-*", "main"]);
       expect(fromMain.sweepExcludeBranchError).toBeUndefined();

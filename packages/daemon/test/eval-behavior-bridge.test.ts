@@ -15,6 +15,7 @@ import { compileAtomProbesToEvalCases } from "../src/domain/context-packs/probe-
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { must } from "./helpers/must.js";
 
 const MANIFEST = `
 name: world-install
@@ -64,7 +65,7 @@ describe("behavior category — the schema admits slice-05's case kind (mini-req
 describe("probe key-gate reconciliation (the dispositioned Atom-2 note)", () => {
   it("expectedPatterns and rubric are LEGAL probe keys; patterns must compile; unknown probe keys reject loud", () => {
     const m = parseManifest(MANIFEST, "m.yaml");
-    const probe = m.atoms![0]!.probe!;
+    const probe = must(must(must(m.atoms)[0]).probe);
     expect(probe.expectedPatterns).toEqual(["rig context (get|profile)"]);
     expect(probe.rubric).toContain("names the verb family");
     expect(() => parseManifest(MANIFEST.replace("expectedPatterns: ['rig context (get|profile)']", "expectedPatterns: ['(unclosed']"), "m.yaml"))
@@ -80,7 +81,7 @@ describe("compileAtomProbesToEvalCases — atoms feed the ONE harness as data, n
     const { cases, skipped } = compileAtomProbesToEvalCases(m, "packs/world");
     expect(cases).toHaveLength(1); // no-probe atom absent entirely
     expect(skipped).toEqual([]);
-    const c = cases[0]! as Record<string, unknown>;
+    const c = must(cases[0]) as Record<string, unknown>;
     expect(c["category"]).toBe("behavior");
     expect(c["id"]).toBe("packs/world/affordance-width");
     expect(c["prompt"]).toBe("What can I do here?");
@@ -100,8 +101,8 @@ describe("compileAtomProbesToEvalCases — atoms feed the ONE harness as data, n
     const { cases, skipped } = compileAtomProbesToEvalCases(m, "packs/world");
     expect(cases).toEqual([]);
     expect(skipped).toHaveLength(1);
-    expect(skipped[0]!.atomId).toBe("affordance-width");
-    expect(skipped[0]!.reason).toMatch(/expectedPatterns/);
+    expect(must(skipped[0]).atomId).toBe("affordance-width");
+    expect(must(skipped[0]).reason).toMatch(/expectedPatterns/);
   });
 });
 

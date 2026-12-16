@@ -12,6 +12,7 @@ import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { stubOf } from "./helpers/tmux-stub.js";
+import { must } from "./helpers/must.js";
 
 interface SidecarJson {
   context_window: { used_percentage: number; context_window_size: number };
@@ -285,7 +286,7 @@ describe("ClaudeCodeAdapter Context Collector Provisioning", () => {
 
     const settingsPath = "/project/.claude/settings.local.json";
     expect(written[settingsPath]).toBeDefined();
-    const settings = JSON.parse(written[settingsPath]!) as SettingsJson;
+    const settings = JSON.parse(must(written[settingsPath])) as SettingsJson;
     expect(settings.statusLine).toBeDefined();
     expect(settings.statusLine.type).toBe("command");
     expect(settings.statusLine.command).toContain("context-collector.cjs");
@@ -455,7 +456,7 @@ describe("ClaudeCodeAdapter Context Collector Provisioning", () => {
 
     adapter.ensureContextCollector(stubOf<NodeBinding>({ cwd: "/project", tmuxSession: mintSessionName("dev-impl@test") }));
 
-    const settings = JSON.parse(written["/project/.claude/settings.local.json"]!) as SettingsJson;
+    const settings = JSON.parse(must(written["/project/.claude/settings.local.json"])) as SettingsJson;
     expect(settings.statusLine.type).toBe("command");
     expect(settings.statusLine.command).toContain(join(tmpDir, "state", "context-usage"));
     expect(settings.statusLine.command).toContain(join(tmpDir, "state", "provider-usage"));
@@ -540,7 +541,7 @@ describe("ClaudeCodeAdapter Context Collector Provisioning", () => {
     await adapter.deliverStartup([], makeBinding("dev-impl@test"));
     await adapter.deliverStartup([], makeBinding("dev-impl@test"));
 
-    const settings = JSON.parse(written["/project/.claude/settings.local.json"]!) as SettingsJson;
+    const settings = JSON.parse(must(written["/project/.claude/settings.local.json"])) as SettingsJson;
     expect(settings.statusLine.type).toBe("command");
     expect(settings.permissions).toBeUndefined();
     expect(settings.enabledMcpjsonServers).toBeUndefined();
@@ -603,8 +604,8 @@ describe("ClaudeCodeAdapter Context Collector Provisioning", () => {
 
     const statePath = "/home/tester/.claude.json";
     expect(written[statePath]).toBeDefined();
-    const state = JSON.parse(written[statePath]!) as ClaudeStateJson;
-    expect(state.projects["/project"]!.hasTrustDialogAccepted).toBe(true);
+    const state = JSON.parse(must(written[statePath])) as ClaudeStateJson;
+    expect(must(state.projects["/project"]).hasTrustDialogAccepted).toBe(true);
   });
 
   it("deliverStartup marks Claude onboarding complete for fresh managed sessions", async () => {
@@ -619,7 +620,7 @@ describe("ClaudeCodeAdapter Context Collector Provisioning", () => {
 
     const statePath = "/home/tester/.claude.json";
     expect(written[statePath]).toBeDefined();
-    const state = JSON.parse(written[statePath]!) as ClaudeStateJson;
+    const state = JSON.parse(must(written[statePath])) as ClaudeStateJson;
     expect(state.hasCompletedOnboarding).toBe(true);
   });
 });
@@ -656,7 +657,7 @@ describe("provisioned collector command shell paths", () => {
     const usage = JSON.parse(readFileSync(join(state, "state", "provider-usage", "dev-impl@test.json"), "utf8")) as UsageCacheJson;
     expect(context.context_window.used_percentage).toBe(67);
     expect(context.occupant_generation).toBe("fixture-generation");
-    expect(usage.rateLimits.five_hour!.usedPercent).toBe(42);
+    expect(must(usage.rateLimits.five_hour).usedPercent).toBe(42);
   });
   it("refreshes an owned quoted command when the state directory changes", () => {
     const cwd = join(root, "O'Brien project");

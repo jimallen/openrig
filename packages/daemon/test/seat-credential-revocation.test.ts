@@ -22,9 +22,10 @@ import type { NodeId } from "../src/domain/node-id.js";
 import {
   decideRevocations, isLiveCredential, respawnGiveBackRestores, revocationApplies, rigArchiveRevocations, type StoredCredentialRevocation,
 } from "../src/domain/seat-identity/seat-credential-revocation.js";
+import { must } from "./helpers/must.js";
 
 const open: Database.Database[] = [];
-afterEach(() => { while (open.length) open.pop()!.close(); });
+afterEach(() => { while (open.length) must(open.pop()).close(); });
 
 function countingSource(): SeatCredentialSource {
   let n = 0;
@@ -47,7 +48,7 @@ function world() {
   const rigRecords = new SqliteRigRecords(db, composed);
   /** A seat with a registered launch credential, so it resolves to the seat while live. */
   const launched = (seat: NodeId, name: string) => {
-    const minted = creds.mint(seat, `gen-${name}`, "launch")!;
+    const minted = must(creds.mint(seat, `gen-${name}`, "launch"));
     records.registerSession(seat, mintSessionName(`${name}@rig-r`), { reservedGeneration: `gen-${name}` });
     return minted;
   };

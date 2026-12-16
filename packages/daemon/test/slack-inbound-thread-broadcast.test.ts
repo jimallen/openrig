@@ -8,6 +8,7 @@ import { SeenStore, DeadLetterStore } from "../src/domain/gateway/slack/state-st
 import { makeThreadRouteResolver } from "../src/domain/gateway/slack/thread-routing.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
+import { must } from "./helpers/must.js";
 
 function memFs() {
   const files: Map<string, string> = new Map();
@@ -77,8 +78,8 @@ describe("#899 thread_broadcast replies", () => {
     expect(result.status).toBe("accepted");
     expect(logs.some((m) => m.includes("ignored non-ingestible"))).toBe(false);
     expect(h.rows).toHaveLength(1);
-    expect(h.rows[0]!.destination).toBe("asker@rig");
-    expect(h.rows[0]!.body).toContain("Yes!");
+    expect(must(h.rows[0]).destination).toBe("asker@rig");
+    expect(must(h.rows[0]).body).toContain("Yes!");
 
     const plain = harness({ "400.0": "asker@rig" });
     await deliver(plain, broadcast({ subtype: undefined }));

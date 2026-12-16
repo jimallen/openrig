@@ -32,6 +32,7 @@ import { inventoryOver } from "./helpers/seat-inventory.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { must } from "./helpers/must.js";
 
 const STATE_ROOT = "/openrig-home/state/pi";
 const SESSION = "verify-ops@eztrack";
@@ -51,14 +52,14 @@ describe("a spec change reaches an existing Pi seat's launch only through apply-
     `version: "0.2"\nname: jims-team\npods:\n  - id: verify\n    label: Verify\n    members:\n      - id: ops\n        runtime: pi\n        agent_ref: local:agents/ops\n        profile: default\n        cwd: .\n${extra}`); };
   function memFs(files: Record<string, string> = {}): PiAdapterFsOps & { files: Record<string, string> } {
     const dirs: Set<string> = new Set();
-    return { files, readFile: (p) => { if (!(p in files)) throw new Error(`ENOENT: ${p}`); return files[p]!; },
+    return { files, readFile: (p) => { if (!(p in files)) throw new Error(`ENOENT: ${p}`); return must(files[p]); },
       writeFile: (p, c) => { files[p] = c; }, exists: (p) => p in files || dirs.has(p), mkdirp: (p) => { dirs.add(p); }, listFiles: () => [] };
   }
   function tmuxTyping(fs: ReturnType<typeof memFs>, typed: string[]): TmuxAdapter {
     const tmux = new TmuxAdapter(() => Promise.reject(new Error("no tmux in this test")));
     vi.spyOn(tmux, "sendShellCommand").mockImplementation((_t, text) => {
       typed.push(text);
-      const launchId = /--launch-id '([^']+)'/.exec(text)![1];
+      const launchId = must(/--launch-id '([^']+)'/.exec(text))[1];
       fs.files[piSeatPaths(STATE_ROOT, SESSION).runnerStatePath] = JSON.stringify({ ready: true, launchId, sessionFile: SESSION_FILE, sessionId: "s", updatedAt: "2026-10-31T10:00:00Z" });
       return Promise.resolve({ ok: true });
     });
@@ -71,7 +72,7 @@ describe("a spec change reaches an existing Pi seat's launch only through apply-
     const adapter = new PiRuntimeAdapter({ tmux: tmuxTyping(fs, typed), fsOps: fs, stateRoot: STATE_ROOT, runnerEntryPath: "/r.js", sleep: async () => {},
       ...piRetainedFieldLookups(db, rigRepo), operatorLoginDirFor: () => OPERATOR_DIR });
     expect((await adapter.launchHarness(binding(), { name: mintSessionName(SESSION) })).ok).toBe(true);
-    return typed[0]!;
+    return must(typed[0]);
   }
   /** What a resume or restore types for this seat. */
   async function resumeCommand(): Promise<string> {
@@ -79,7 +80,7 @@ describe("a spec change reaches an existing Pi seat's launch only through apply-
     const adapter = new PiResumeAdapter(tmuxTyping(fs, typed), fs, { stateRoot: STATE_ROOT, runnerEntryPath: "/r.js" },
       { pollMs: 1, maxWaitMs: 5, sleep: async () => {}, ...piRetainedFieldLookups(db, rigRepo), operatorLoginDirFor: () => OPERATOR_DIR });
     await adapter.resume(mintSessionName(SESSION), "pi_session_file", SESSION_FILE, "/work");
-    return typed[0]!;
+    return must(typed[0]);
   }
   const apply = async () => { const r = await service.applySpec({ seatRef: SESSION, yes: true, actor: "jim@host", reason: "test" }); expect(applyTmuxCalls).toEqual([]); return r; };
 

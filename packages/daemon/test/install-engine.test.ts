@@ -22,6 +22,7 @@ import type { InstallPlanEntry } from "../src/domain/install-planner.js";
 import type { RefinedInstallPlan } from "../src/domain/conflict-detector.js";
 import type { PolicyResult } from "../src/domain/install-policy.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
+import { must } from "./helpers/must.js";
 
 
 function realFs(): EngineFsOps {
@@ -154,8 +155,8 @@ describe("InstallEngine", () => {
     const engine = new InstallEngine(installRepo, realFs());
     const result = engine.apply(makePolicy([entry]), makePlan([entry]), pkg.id, repoRoot);
 
-    expect(result.applied[0]!.afterHash).toBeDefined();
-    expect(result.applied[0]!.afterHash!.length).toBe(64); // SHA-256
+    expect(must(result.applied[0]).afterHash).toBeDefined();
+    expect(must(must(result.applied[0]).afterHash).length).toBe(64); // SHA-256
   });
 
   // Test 4: Install status = applied
@@ -169,8 +170,8 @@ describe("InstallEngine", () => {
     const result = engine.apply(makePolicy([entry]), makePlan([entry]), pkg.id, repoRoot);
 
     const install = installRepo.getInstall(result.installId);
-    expect(install!.status).toBe("applied");
-    expect(install!.appliedAt).toBeDefined();
+    expect(must(install).status).toBe("applied");
+    expect(must(install).appliedAt).toBeDefined();
   });
 
   // Test 5: Existing guidance: block inserted without clobbering
@@ -246,9 +247,9 @@ describe("InstallEngine", () => {
     const engine = new InstallEngine(installRepo, realFs());
     const result = engine.apply(makePolicy([entry]), makePlan([entry]), pkg.id, repoRoot);
 
-    expect(result.applied[0]!.backupPath).toBeDefined();
-    expect(fs.existsSync(result.applied[0]!.backupPath!)).toBe(true);
-    expect(fs.readFileSync(result.applied[0]!.backupPath!, "utf-8")).toBe("Original content");
+    expect(must(result.applied[0]).backupPath).toBeDefined();
+    expect(fs.existsSync(must(must(result.applied[0]).backupPath))).toBe(true);
+    expect(fs.readFileSync(must(must(result.applied[0]).backupPath), "utf-8")).toBe("Original content");
   });
 
   // Test 8: Rollback restores from backup
@@ -300,8 +301,8 @@ describe("InstallEngine", () => {
     engine.rollback(installResult.installId);
 
     const install = installRepo.getInstall(installResult.installId);
-    expect(install!.status).toBe("rolled_back");
-    expect(install!.rolledBackAt).toBeDefined();
+    expect(must(install).status).toBe("rolled_back");
+    expect(must(install).rolledBackAt).toBeDefined();
   });
 
   it("refuses a second direct rollback before changing the journal", () => {
@@ -358,7 +359,7 @@ describe("InstallEngine", () => {
 
     // Install should be marked failed
     const installs = installRepo.listInstalls(pkg.id);
-    expect(installs[0]!.status).toBe("failed");
+    expect(must(installs[0]).status).toBe("failed");
   });
 
   // Test 12: Journal entries track hashes
@@ -373,9 +374,9 @@ describe("InstallEngine", () => {
     const engine = new InstallEngine(installRepo, realFs());
     const result = engine.apply(makePolicy([entry]), makePlan([entry]), pkg.id, repoRoot);
 
-    expect(result.applied[0]!.beforeHash).toBeDefined();
-    expect(result.applied[0]!.afterHash).toBeDefined();
-    expect(result.applied[0]!.beforeHash).not.toBe(result.applied[0]!.afterHash);
+    expect(must(result.applied[0]).beforeHash).toBeDefined();
+    expect(must(result.applied[0]).afterHash).toBeDefined();
+    expect(must(result.applied[0]).beforeHash).not.toBe(must(result.applied[0]).afterHash);
   });
 
   // Test 13: Nonexistent target directory created
@@ -403,8 +404,8 @@ describe("InstallEngine", () => {
 
     const installs = installRepo.listInstalls(pkg.id);
     expect(installs).toHaveLength(1);
-    expect(installs[0]!.status).toBe("applied");
-    expect(installs[0]!.packageId).toBe(pkg.id);
+    expect(must(installs[0]).status).toBe("applied");
+    expect(must(installs[0]).packageId).toBe(pkg.id);
   });
 
   // Test 15: Two skills with same filename backed up to distinct paths
@@ -426,9 +427,9 @@ describe("InstallEngine", () => {
     const result = engine.apply(makePolicy([e1, e2]), makePlan([e1, e2]), pkg.id, repoRoot);
 
     // Both backups exist and have distinct paths
-    expect(result.applied[0]!.backupPath).not.toBe(result.applied[1]!.backupPath);
-    expect(fs.readFileSync(result.applied[0]!.backupPath!, "utf-8")).toBe("Foo original");
-    expect(fs.readFileSync(result.applied[1]!.backupPath!, "utf-8")).toBe("Bar original");
+    expect(must(result.applied[0]).backupPath).not.toBe(must(result.applied[1]).backupPath);
+    expect(fs.readFileSync(must(must(result.applied[0]).backupPath), "utf-8")).toBe("Foo original");
+    expect(fs.readFileSync(must(must(result.applied[1]).backupPath), "utf-8")).toBe("Bar original");
   });
 
   // Test 16: Rollback appends journal rows
@@ -446,7 +447,7 @@ describe("InstallEngine", () => {
     const journal = installRepo.getJournalEntries(installResult.installId);
     const rollbackEntries = journal.filter((j) => j.action === "rollback");
     expect(rollbackEntries.length).toBeGreaterThanOrEqual(1);
-    expect(rollbackEntries[0]!.status).toBe("rolled_back");
+    expect(must(rollbackEntries[0]).status).toBe("rolled_back");
   });
 
   // Test 17: Journal ordering deterministic by seq
@@ -465,10 +466,10 @@ describe("InstallEngine", () => {
     const journal = installRepo.getJournalEntries(result.installId);
     const applyEntries = journal.filter((j) => j.action !== "rollback");
     // seq should be 1, 2 in insertion order
-    expect(applyEntries[0]!.seq).toBe(1);
-    expect(applyEntries[1]!.seq).toBe(2);
+    expect(must(applyEntries[0]).seq).toBe(1);
+    expect(must(applyEntries[1]).seq).toBe(2);
     // Verify unique constraint: same install, different seq
-    expect(applyEntries[0]!.seq).not.toBe(applyEntries[1]!.seq);
+    expect(must(applyEntries[0]).seq).not.toBe(must(applyEntries[1]).seq);
   });
 
   // Test 18: Upgrade path — 009 -> 010 backfills seq
@@ -498,9 +499,9 @@ describe("InstallEngine", () => {
     // Verify seq backfilled
     const rows = upgradeDb.prepare("SELECT id, seq FROM install_journal WHERE install_id = ? ORDER BY seq").all("i1") as { id: string; seq: number }[];
     expect(rows).toHaveLength(3);
-    expect(rows[0]!.seq).toBe(1);
-    expect(rows[1]!.seq).toBe(2);
-    expect(rows[2]!.seq).toBe(3);
+    expect(must(rows[0]).seq).toBe(1);
+    expect(must(rows[1]).seq).toBe(2);
+    expect(must(rows[2]).seq).toBe(3);
 
     // Verify unique constraint
     expect(() => {
@@ -534,9 +535,9 @@ describe("InstallEngine", () => {
     // Journal should have 0 applied entries
     const installs = installRepo.listInstalls(pkg.id);
     expect(installs).toHaveLength(1);
-    expect(installs[0]!.status).toBe("failed");
+    expect(must(installs[0]).status).toBe("failed");
 
-    const journal = installRepo.getJournalEntries(installs[0]!.id);
+    const journal = installRepo.getJournalEntries(must(installs[0]).id);
     const applyEntries = journal.filter((j) => j.action !== "rollback");
     expect(applyEntries).toHaveLength(0);
   });

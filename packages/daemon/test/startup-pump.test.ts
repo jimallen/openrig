@@ -49,6 +49,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 const SEAT = "dev-impl@seat-rig";
 const contents: Record<string, string> = { "/one.txt": "first file", "/two.txt": "second file" };
 const file = (absolutePath: string): ResolvedStartupFile => ({ path: absolutePath.slice(1), absolutePath, deliveryHint: "send_text", required: true, appliesOn: ["fresh_start", "restore"] } as ResolvedStartupFile);
@@ -90,7 +91,7 @@ describe("startup text through the pump", () => {
     sessionId = sessions.registerSession(node.id, mintSessionName(SEAT)).id;
     forceSessionStatus(sessions, sessionId, "running");
     seedSeatBinding(sessions, node.id, { tmuxSession: SEAT, tmuxPane: "%0" });
-    tenure = sessions.currentOccupantTenure(node.id)!.generationUuid;
+    tenure = must(sessions.currentOccupantTenure(node.id)).generationUuid;
     store = new MessageStore(db);
     guard = composeSeatDeliveryGuard(db, (target) => resolveGuardTarget(db, target));
     seen = new Set();
@@ -134,7 +135,7 @@ describe("startup text through the pump", () => {
   });
 
   function adapter(runtime = "codex"): RuntimeAdapter {
-    return Object.assign(new StubRuntimeAdapter({ workspaceRepository: createNodeWorkspaceRepository(), tmux, runtime, fsOps: stubOf<NonNullable<ConstructorParameters<typeof StubRuntimeAdapter>[0]["fsOps"]>>({ readFile: (p: string) => contents[p]!, writeFile: () => undefined, exists: () => true, mkdirp: () => undefined }) }), {
+    return Object.assign(new StubRuntimeAdapter({ workspaceRepository: createNodeWorkspaceRepository(), tmux, runtime, fsOps: stubOf<NonNullable<ConstructorParameters<typeof StubRuntimeAdapter>[0]["fsOps"]>>({ readFile: (p: string) => must(contents[p]), writeFile: () => undefined, exists: () => true, mkdirp: () => undefined }) }), {
       project: () => Promise.resolve({ projected: [], skipped: [], failed: [] }),
       launchHarness: () => { launching(); return Promise.resolve({ ok: true as const }); },
       checkReady: () => Promise.resolve({ ready: true }),
@@ -276,7 +277,7 @@ describe("startup text through the pump", () => {
     expect(result).toMatchObject({ ok: false, startupStatus: "failed" });
     expect(attempts).toEqual([]);
     expect(rows()).toMatchObject([{ message_state: "undeliverable", occupant_generation: tenure }]);
-    expect(String(rows()[0]!["message_closed_reason"])).toContain(`occupant ${tenure}`);
+    expect(String(must(rows()[0])["message_closed_reason"])).toContain(`occupant ${tenure}`);
   });
 
   it("a seat that was busy gets its text from a pass under this startup's lease, once the pause is over", async () => {
@@ -329,7 +330,7 @@ describe("startup text through the pump", () => {
       // Late on purpose: a look that finds nothing yet spends no Enter.
       onAttempt = (message) => { setTimeout(() => { staged = marked(message); }, 700); return { kind: "sent" }; };
       capture.mockImplementation(() => Promise.resolve((staged ? composerWith(staged) : "")));
-      sendKeys.mockImplementation(() => { staged = null; seen.add(attempts[0]!.ids[0]); return Promise.resolve({ ok: true }); });
+      sendKeys.mockImplementation(() => { staged = null; seen.add(must(attempts[0]).ids[0]); return Promise.resolve({ ok: true }); });
       const result = await orchestrator(2_500).startNode(claude());
       expect(result.ok, JSON.stringify(result)).toBe(true);
       expect(sendKeys).toHaveBeenCalledTimes(1);
@@ -345,7 +346,7 @@ describe("startup text through the pump", () => {
         let staged: string | null = null;
         onAttempt = (message) => { setTimeout(() => { staged = marked(message); }, 700); return { kind: "sent" }; };
         capture.mockImplementation(() => Promise.resolve((staged ? composerWith(staged) : "")));
-        sendKeys.mockImplementation(() => { staged = null; seen.add(attempts[0]!.ids[0]); return Promise.resolve({ ok: true }); });
+        sendKeys.mockImplementation(() => { staged = null; seen.add(must(attempts[0]).ids[0]); return Promise.resolve({ ok: true }); });
         const result = await orchestrator(2_500).startNode(claude({ resolvedStartupFiles: [file("/long.txt")] }));
         expect(result.ok, JSON.stringify(result)).toBe(true);
         expect(sendKeys).toHaveBeenCalledTimes(1);
@@ -369,7 +370,7 @@ describe("startup text through the pump", () => {
       });
       it("never records on a note: the hand-off has no short form to find", () => {
         store.accept({ messageClass: "content", id: messageId("x"), seat: SEAT, sender: "startup@system", body: "b" }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), SEAT));
-        store.claimAttempts([store.headOf(SEAT)!], 0);
+        store.claimAttempts([must(store.headOf(SEAT))], 0);
         store.markParts(messageId("x"), 1);
         const nonce = store.nonceOf(messageId("x"));
         if (nonce === null) throw new Error("fixture message has no nonce");

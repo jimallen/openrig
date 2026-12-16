@@ -6,6 +6,7 @@ import {
   type LiveSeats, type ProcessCwds, type SweepRepo, type WorktreeFacts,
 } from "../src/domain/worktree-sweep.js";
 import { within } from "../src/domain/worktree/worktree-removal.js";
+import { must } from "./helpers/must.js";
 
 const repo: SweepRepo = { commonDir: "/r/.git", mainWorktree: "/r", mergeTarget: "origin/main" };
 const none: LiveSeats = { sessions: new Set(), nodeIds: new Set() };
@@ -142,7 +143,7 @@ describe("worktree sweep core: the notice is data-safe and capped", () => {
     const evil = "/r/.rig-worktrees/a\x1b]0;pwned\x07'; rm -rf ~ #";
     const report = { rigName: "openrig", errors: [], repos: [sweepRepo(repo, { trees: [tree({ path: evil, ownerMarker: null })], rigWorktreeEntries: [] }, none, noProcs)] };
     const { body } = renderSweep(report, "daemon start", "2026-11-25T20:00:00.000Z", "footer");
-    const raw = Array.from(body).filter((ch) => { const cp = ch.codePointAt(0)!; return (cp < 0x20 && cp !== 0x0a) || cp === 0x7f; });
+    const raw = Array.from(body).filter((ch) => { const cp = must(ch.codePointAt(0)); return (cp < 0x20 && cp !== 0x0a) || cp === 0x7f; });
     expect(raw).toEqual([]);
     expect(body).toContain("a\\x1b]0;pwned\\x07");
     expect(shellQuote("a'b")).toBe(`'a'\\''b'`);
@@ -202,9 +203,9 @@ describe("worktree sweep core: the notice is data-safe and capped", () => {
       ["STRAY", "ls -la /r/.rig-worktrees/s"],
     ]);
     expect(rows.some((r) => /\b(remove|prune|--apply|rm)\b/.test(r.command))).toBe(false);
-    expect(sweepRepo({ commonDir: "/a b/.git", mainWorktree: "/a b", mergeTarget: "up stream/x" }, { trees: [tree({ path: "/a b/.rig-worktrees/t" })], rigWorktreeEntries: [] }, none, noProcs).rows[0]!.command)
+    expect(must(sweepRepo({ commonDir: "/a b/.git", mainWorktree: "/a b", mergeTarget: "up stream/x" }, { trees: [tree({ path: "/a b/.rig-worktrees/t" })], rigWorktreeEntries: [] }, none, noProcs).rows[0]).command)
       .toBe("rig worktree gc --repo '/a b' --merged --older-than 24h --into 'up stream/x' --dry-run");
-    expect(rows[5]!.owner).toBe("build-impl@openrig, node 01M8NX6AYH5V8XB1ZQJ356XVAN, since 2026-11-25T10:00:00Z");
+    expect(must(rows[5]).owner).toBe("build-impl@openrig, node 01M8NX6AYH5V8XB1ZQJ356XVAN, since 2026-11-25T10:00:00Z");
   });
 
   // verify-qa F3: gc with no --into in a repo with no origin/HEAD exits 1 ("cannot determine the merge target"), so no command is printed there.

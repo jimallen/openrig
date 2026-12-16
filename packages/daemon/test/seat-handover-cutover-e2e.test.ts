@@ -33,6 +33,7 @@ import type { RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 // P14 — the committed money-proof e2e for the seat-handover CUTOVER (r1's LOW-optional). Drives the REAL handover
 // (createSuccessor → terminateRetiree → respawn → commit) against a PRIVATE hc core, proving the retiree's process is DEAD,
 // its history stays READABLE, and the successor boots under the SAME seat name, on BOTH the graceful and forced retiree-exit
@@ -92,7 +93,7 @@ describe("seat-handover cutover money-proof (private hc core, both retiree-exit 
         const marker = stubOf<RuntimeAdapter>({
           runtime: "codex",
           async launchHarness(binding) {
-            await typeLine(binding.tmuxSession!, "printf '\\n=== SUCCESSOR v2 in the SAME seat ===\\n'; stty -echo 2>/dev/null; cat");
+            await typeLine(must(binding.tmuxSession), "printf '\\n=== SUCCESSOR v2 in the SAME seat ===\\n'; stty -echo 2>/dev/null; cat");
             await sleep(150);
             return { ok: true, resumeToken: "tok", resumeType: "codex_id" };
           },

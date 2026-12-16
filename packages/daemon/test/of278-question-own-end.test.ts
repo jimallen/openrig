@@ -32,6 +32,7 @@ import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { must } from "./helpers/must.js";
 
 const require = createRequire(import.meta.url);
 const relay = require("../assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs") as {
@@ -319,8 +320,8 @@ describe("the question digest: the relay's and the daemon's are one function (wo
     expect(relay.questionKeyOf(shuffled)).toBe(relay.questionKeyOf(plain));
     expect(relay.questionKeyOf(shuffled)).toBe(questionKeyOf(plain));
     // Order inside a list is the question's own (which option is first): it still tells questions apart.
-    const swapped = { questions: [{ ...plain.questions[0]!, options: [{ label: "B", description: "b" }, ...plain.questions[0]!.options] }] };
-    const other = { questions: [{ ...plain.questions[0]!, options: [...plain.questions[0]!.options, { label: "B", description: "b" }] }] };
+    const swapped = { questions: [{ ...must(plain.questions[0]), options: [{ label: "B", description: "b" }, ...must(plain.questions[0]).options] }] };
+    const other = { questions: [{ ...must(plain.questions[0]), options: [...must(plain.questions[0]).options, { label: "B", description: "b" }] }] };
     expect(questionKeyOf(swapped)).not.toBe(questionKeyOf(other));
   });
   it("ignores the answers an end adds, and tells different questions apart", () => {

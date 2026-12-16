@@ -21,6 +21,7 @@ import type { SeatInventory } from "../src/domain/node-inventory.js";
 import type { NodeId } from "../src/domain/node-id.js";
 import { mockTmuxAdapter } from "./helpers/test-app.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { must } from "./helpers/must.js";
 
 describe("a seat recreated between the inventory listing and the resolve", () => {
   let db: Database.Database;
@@ -43,7 +44,7 @@ describe("a seat recreated between the inventory listing and the resolve", () =>
       const listed = inner.ofRig(rigId);
       if (!done) {
         done = true;
-        const old = listed.find((e) => e.logicalId === "dev.impl")!;
+        const old = must(listed.find((e) => e.logicalId === "dev.impl"));
         rigRepo.deleteNode(old.nodeId);
         onRecreated(rigRepo.addNode(rigId, mintLogicalId("dev.impl"), { runtime: "claude-code", cwd: "/project" }).id);
       }
@@ -56,16 +57,17 @@ describe("a seat recreated between the inventory listing and the resolve", () =>
   it("acts on the recreated seat's new row; the listed (dead) id is never written", async () => {
     const rig = rigRepo.createRig("race-rig");
     const old = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code", cwd: "/project" });
-    let fresh: NodeId | null = null;
-    const service = serviceOver(recreatingInventory((id) => { fresh = id; }));
+    const captured: { fresh: NodeId | null } = { fresh: null };
+    const service = serviceOver(recreatingInventory((id) => { captured.fresh = id; }));
 
     const result = await service.setEffort({ seatRef: "dev.impl@race-rig", effort: "high", reason: "race" });
 
-    expect(fresh, "the listing recreated the seat").not.toBeNull();
+    expect(captured.fresh, "the listing recreated the seat").not.toBeNull();
+    const fresh = must(captured.fresh);
     expect(fresh).not.toBe(old.id);
     expect(effortChoiceOf(old.id), "the old row is gone").toBeUndefined();
     expect(result).toMatchObject({ ok: true });
-    expect(effortChoiceOf(fresh!), "the choice is on the live seat's row").toBe("high");
+    expect(effortChoiceOf(fresh), "the choice is on the live seat's row").toBe("high");
   });
 
   it("control: with no recreation the seat's own row takes the choice", async () => {

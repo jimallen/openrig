@@ -41,6 +41,7 @@ import { HostMemoryWatchService, type TimerHandle } from "../src/domain/host-mem
 import { formatPsLstart } from "../src/domain/process-start-clock.js";
 import { ProcessTableTooLargeError, ProcessTableUnavailableError, type ProcessTable } from "../src/domain/process-table.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { must } from "./helpers/must.js";
 
 const GiB = 1024 * 1024 * 1024;
 const NOW_MS = Date.parse("2026-12-06T22:00:00Z");
@@ -154,7 +155,7 @@ describe("parseMemoryWatchProcessTable (fail-closed, argv-free)", () => {
     expect(partial.ok).toBe(true);
     if (partial.ok) {
       expect(partial.rows.map((r) => r.pid)).toEqual([100, 200]);
-      expect(Object.is(partial.rows[0]!.uid, 0)).toBe(true);
+      expect(Object.is(must(partial.rows[0]).uid, 0)).toBe(true);
       expect(partial.skippedRows).toBe(2);
       expect(partial.skippedReasons).toEqual(["malformed_row_at_line_3", "invalid_fields_at_line_4"]);
       expect(JSON.stringify(partial)).not.toContain("secret-token-xyz");
@@ -403,7 +404,7 @@ describe("node host memory & memory-held adapters", () => {
     ]);
     const sample = selfHeld.get(process.pid);
     expect(sample).toBeDefined();
-    expect(sample!.memoryHeldBytes).toBeGreaterThan(0);
+    expect(must(sample).memoryHeldBytes).toBeGreaterThan(0);
   });
 });
 
@@ -586,10 +587,10 @@ describe("attribution ladder, orphan/runaway detection, and alert routing", () =
     const out = await service.runOnce("hourly");
     expect(out.ran).toBe(true);
     expect(filed.map((n) => n.destinationSession)).toEqual([HOST_MEMORY_WATCH_HUMAN]);
-    expect(filed[0]!.tags).toEqual(["host-memory-watch", "swap_high"]);
-    expect(filed[0]!.body).toContain("pid=66905 ppid=1 comm=krunkit");
-    expect(filed[0]!.body).toContain("owner=unowned");
-    expect(filed[0]!.body).not.toContain("exec-cos@dobby-backend");
+    expect(must(filed[0]).tags).toEqual(["host-memory-watch", "swap_high"]);
+    expect(must(filed[0]).body).toContain("pid=66905 ppid=1 comm=krunkit");
+    expect(must(filed[0]).body).toContain("owner=unowned");
+    expect(must(filed[0]).body).not.toContain("exec-cos@dobby-backend");
   });
 
   it("enforces strict ppid===1 (O1: ppid 0 and ppid 2 are NOT orphans) + >10m boundary and >16 GiB (with metric)", () => {
@@ -719,8 +720,8 @@ describe("attribution ladder, orphan/runaway detection, and alert routing", () =
       chiefOfStaff: () => ({ ok: true, session: "exec-cos@eztrack", basis: "agent_ref" }),
     });
     expect(breached.alerts.map((a) => a.kind)).toEqual(["swap_high", "free_low"]);
-    expect(breached.alerts[0]!.recipients).toEqual(["build-impl2@eztrack", "exec-cos@eztrack"]);
-    expect(breached.alerts[0]!.body).toContain("158.00 GiB(phys_footprint)");
+    expect(must(breached.alerts[0]).recipients).toEqual(["build-impl2@eztrack", "exec-cos@eztrack"]);
+    expect(must(breached.alerts[0]).body).toContain("158.00 GiB(phys_footprint)");
 
     // Steady pressure 1 hour later: deduplicated (no spam)
     const steady = planHostMemoryAlerts({
@@ -768,7 +769,7 @@ describe("attribution ladder, orphan/runaway detection, and alert routing", () =
       previousState: EMPTY_HOST_MEMORY_ALERT_STATE,
       chiefOfStaff: () => ({ ok: false, reason: "no_rig" }),
     });
-    expect(unownedAlert.alerts[0]!.recipients).toEqual([HOST_MEMORY_WATCH_HUMAN]);
+    expect(must(unownedAlert.alerts[0]).recipients).toEqual([HOST_MEMORY_WATCH_HUMAN]);
   });
 });
 
@@ -813,8 +814,8 @@ describe("HostMemoryWatchService lifecycle, fail-closed, single-flight, and log 
     expect(out.report.orphans).toEqual([]);
     expect(logged).toHaveLength(1);
     expect(filed).toHaveLength(1);
-    expect(filed[0]!.destinationSession).toBe(HOST_MEMORY_WATCH_HUMAN);
-    expect(filed[0]!.tags).toEqual(["host-memory-watch", "probe_unavailable"]);
+    expect(must(filed[0]).destinationSession).toBe(HOST_MEMORY_WATCH_HUMAN);
+    expect(must(filed[0]).tags).toEqual(["host-memory-watch", "probe_unavailable"]);
   });
 
   it("never leaks argv secrets into watch.jsonl or alert body, skips overlapping runs, and cancels timers on stop()", async () => {
@@ -982,7 +983,7 @@ describe("HostMemoryWatchService lifecycle, fail-closed, single-flight, and log 
     });
     await freeService.runOnce("hourly");
     expect(freeFiled).toHaveLength(1);
-    expect(freeFiled[0]!.tags).toEqual(["host-memory-watch", "free_low"]);
+    expect(must(freeFiled[0]).tags).toEqual(["host-memory-watch", "free_low"]);
     expect(freeState.freeLow.active).toBe(true);
     nowMs += 60 * 60_000;
     await freeService.runOnce("hourly");
@@ -1032,7 +1033,7 @@ describe("HostMemoryWatchService lifecycle, fail-closed, single-flight, and log 
     nowMs += 60 * 60_000;
     await retryService.runOnce("hourly");
     expect(retryFiled).toHaveLength(1);
-    expect(retryFiled[0]!.tags).toEqual(["host-memory-watch", "swap_high"]);
+    expect(must(retryFiled[0]).tags).toEqual(["host-memory-watch", "swap_high"]);
     expect(retryState.swapHigh.active).toBe(true);
   });
 
@@ -1071,7 +1072,7 @@ describe("HostMemoryWatchService lifecycle, fail-closed, single-flight, and log 
     const r1 = await service.runOnce("load");
     expect(r1.ran).toBe(true);
     expect(filed).toHaveLength(1);
-    expect(filed[0]!.tags).toEqual(["host-memory-watch", "probe_unavailable"]);
+    expect(must(filed[0]).tags).toEqual(["host-memory-watch", "probe_unavailable"]);
     expect(logs.some((l) => l.includes("non-fatal") && l.includes("ENOSPC"))).toBe(true);
 
     // Sweep 2 (1h later, same error): watch still runs and D3 deduplicates probe_unavailable.

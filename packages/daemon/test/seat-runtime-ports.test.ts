@@ -27,6 +27,7 @@ import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repositor
 import { conversationId } from "../src/domain/seat-messaging/codex-seat-server.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 describe("the seats the pump serves", () => {
   let db: Database.Database;
   let home: string;
@@ -111,7 +112,7 @@ describe("the seats the pump serves", () => {
     const paste = vi.fn(() => Promise.resolve({ ok: true as const }));
     ports = new RuntimeSeatPorts({ ...portsDeps, rows, client, guard: { ...portsDeps.guard, target: (session) => ({ nodeId: mintNodeId("n"), session, occupant: "generation-1", pane: null }) },
       input: { submitText: paste, sendKeys: paste }, codexSocket: socket, rolloutOf: () => rollout });
-    expect(await ports.hopFor(name)!.attempt({ ids: [messageId("m1")], seat: name, body: "hello", messageClass: "content", lane: 2 }, testPumpCustody([messageId("m1")]))).toEqual({ kind: "sent", delivery: { path: "native" } });
+    expect(await must(ports.hopFor(name)).attempt({ ids: [messageId("m1")], seat: name, body: "hello", messageClass: "content", lane: 2 }, testPumpCustody([messageId("m1")]))).toEqual({ kind: "sent", delivery: { path: "native" } });
     expect(enqueue).toHaveBeenCalledOnce();
     expect(paste).not.toHaveBeenCalled();
   });
@@ -145,7 +146,7 @@ describe("the seats the pump serves", () => {
     const codex = seat("codex").name; declareHook(codex);
     const pi = seat("pi").name; sidecar(roots().pi, pi, { seatGate: 1 });
     writeFileSync(join(piSeatPaths(roots().pi, pi).seatRoot, "seat-gate.log"), "");
-    for (const name of [claude, codex, pi]) await expect(ports.gateFor(name)!.lookup(name, messageId("m1")), name).resolves.toEqual({ kind: "not_seen" });
+    for (const name of [claude, codex, pi]) await expect(must(ports.gateFor(name)).lookup(name, messageId("m1")), name).resolves.toEqual({ kind: "not_seen" });
   });
 
   it("fixture, terminal and stub seats are never gated, whatever files say", () => {

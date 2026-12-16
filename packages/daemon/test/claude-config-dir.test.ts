@@ -44,6 +44,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { must } from "./helpers/must.js";
 
 /** A test double that implements only what the code under test calls. */
 function partial<T>(implemented: Partial<T>): T { return implemented as T; }
@@ -121,9 +122,9 @@ describe("the claude_config_dir member field", () => {
     expect(RigSpecSchema.validate(spec({ claude_config_dir: "~/.claude-cel" })).valid).toBe(true);
     expect(RigSpecSchema.validate(spec({ runtime: "stub", claude_config_dir: "/x" })).valid).toBe(true);
     const normalized = RigSpecSchema.normalize(spec({ claude_config_dir: "~/.claude-cel" }));
-    expect(normalized.pods[0]!.members[0]!.claudeConfigDir).toBe("~/.claude-cel");
+    expect(must(must(normalized.pods[0]).members[0]).claudeConfigDir).toBe("~/.claude-cel");
     expect(RigSpecCodec.serialize(normalized)).toContain("claude_config_dir: ~/.claude-cel");
-    expect(RigSpecSchema.normalize(spec({})).pods[0]!.members[0]!.claudeConfigDir).toBeUndefined();
+    expect(must(must(RigSpecSchema.normalize(spec({})).pods[0]).members[0]).claudeConfigDir).toBeUndefined();
   });
 
   it.each([
@@ -146,7 +147,7 @@ describe("persistence and the fresh launch env", () => {
   it("stores the home on the node, reads it back, and clears it to absent", () => {
     const rig = rigRepo.createRig("r");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code", claudeConfigDir: "/h/cel" });
-    const nodeOf = (id: string) => rigRepo.getRig(rig.id)!.nodes.find(n => n.id === id)!;
+    const nodeOf = (id: string) => must(must(rigRepo.getRig(rig.id)).nodes.find(n => n.id === id));
     expect(node.claudeConfigDir).toBe("/h/cel");
     expect(nodeOf(node.id).claudeConfigDir).toBe("/h/cel");
     expect(rigRepo.getNodeClaudeConfigDir(node.id)).toBe("/h/cel");

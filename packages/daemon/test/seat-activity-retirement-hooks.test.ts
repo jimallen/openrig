@@ -24,6 +24,7 @@ import { setContextValue } from "./helpers/context.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 import { clearSeatBinding, seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 // hc has no window-activity clock (design-hc-cutover §3 gap 4; HcAdapter wires none), which is a product call not made here. The
 // first row's subject is the sweep's reading of the core's real membership, so it passes a clock of its own: the seat last moved in
 // 2023, far from wall clock, hence idle at every sweep, as the injected reader clock made it before.
@@ -58,7 +59,7 @@ function fixture(
     await next();
   });
   app.route("/api/activity", activityRoutes);
-  const generation = sessions.currentOccupantTenure(node.id)!.generationUuid;
+  const generation = must(sessions.currentOccupantTenure(node.id)).generationUuid;
   async function hook(input: { sessionName?: string | undefined; nodeId?: string; hookEvent?: string; subtype?: string; generation?: string | undefined } = {}) {
     const count = db.prepare("SELECT COUNT(*) AS n FROM events WHERE type = 'agent.activity'").get() as { n: number };
     const response = await app.request("/api/activity/hooks", { method: "POST",
@@ -90,7 +91,7 @@ describe("retired hook evidence through the real HTTP route", () => {
     expect(await host.createSession(successor, "/tmp"), "the successor got a terminal").toEqual({ ok: true });
     const next = f.sessions.registerSession(f.node.id, mintSessionName(successor));
     forceSessionStatus(f.sessions, next.id, "running");
-    const generation = f.sessions.currentOccupantTenure(f.node.id)!.generationUuid;
+    const generation = must(f.sessions.currentOccupantTenure(f.node.id)).generationUuid;
     await f.hook({ sessionName: successor, nodeId: f.node.id, subtype: "permission_prompt", generation });
     expect(f.store.getLatestForNode({ nodeId: f.node.id })).toMatchObject({ state: "needs_input", reason: "permission_prompt" });
     expect(f.oracle.getSeatStateBySession(successor)?.needsInput).toEqual({ count: 1, reason: "permission_prompt" });
@@ -105,11 +106,11 @@ describe("retired hook evidence through the real HTTP route", () => {
   it("a delayed hook remains recorded but cannot restore an exited seat's oracle", async () => {
     const f = fixture();
     await f.hook();
-    expect(f.oracle.getSeatState(f.node.id)!.activity).toBe("idle-at-prompt");
+    expect(must(f.oracle.getSeatState(f.node.id)).activity).toBe("idle-at-prompt");
     forceSessionStatus(f.sessions, f.session.id, "exited");
     await f.oracle.pollAllRunningTmuxSeats(testSeatInventoryFacts(f.db));
     await f.hook();
-    expect(f.oracle.getSeatState(f.node.id)!.activity).toBe("unknown");
+    expect(must(f.oracle.getSeatState(f.node.id)).activity).toBe("unknown");
     expect(f.oracle.getSeatStateBySession(f.session.sessionName)).toBeNull();
   });
 
@@ -120,10 +121,10 @@ describe("retired hook evidence through the real HTTP route", () => {
     forceSessionStatus(f.sessions, successor.id, "running");
     await f.oracle.pollAllRunningTmuxSeats(testSeatInventoryFacts(f.db));
     await f.hook({ sessionName: successor.sessionName, nodeId: f.node.id, hookEvent: "UserPromptSubmit",
-      generation: f.sessions.currentOccupantTenure(f.node.id)!.generationUuid });
-    expect(f.oracle.getSeatStateBySession(successor.sessionName)!.activity).toBe("working");
+      generation: must(f.sessions.currentOccupantTenure(f.node.id)).generationUuid });
+    expect(must(f.oracle.getSeatStateBySession(successor.sessionName)).activity).toBe("working");
     await f.hook(withNodeId ? { nodeId: f.node.id } : {});
-    expect(f.oracle.getSeatState(f.node.id)!.activity).toBe("working");
+    expect(must(f.oracle.getSeatState(f.node.id)).activity).toBe("working");
     expect(f.oracle.getSeatStateBySession(f.session.sessionName)).toBeNull();
   });
 
@@ -131,7 +132,7 @@ describe("retired hook evidence through the real HTTP route", () => {
     const f = fixture();
     expect(f.oracle.getSeatState(f.node.id)).toBeNull();
     await f.hook({ sessionName: undefined, nodeId: f.node.id });
-    expect(f.oracle.getSeatStateBySession(f.session.sessionName)!.activity).toBe("idle-at-prompt");
+    expect(must(f.oracle.getSeatStateBySession(f.session.sessionName)).activity).toBe("idle-at-prompt");
     expect(f.oracle.hasRungInventory(f.node.id)).toBe(true);
   });
 
@@ -140,7 +141,7 @@ describe("retired hook evidence through the real HTTP route", () => {
     seedSeatBinding(f.sessions, f.node.id, { attachmentType: "external_cli" });
     await f.hook();
     await f.oracle.pollAllRunningTmuxSeats(testSeatInventoryFacts(f.db));
-    expect(f.oracle.getSeatStateBySession(f.session.sessionName)!.activity).toBe("idle-at-prompt");
+    expect(must(f.oracle.getSeatStateBySession(f.session.sessionName)).activity).toBe("idle-at-prompt");
   });
 
   it("a delayed registered generation cannot overwrite a same-name successor's current oracle", async () => {
@@ -148,21 +149,21 @@ describe("retired hook evidence through the real HTTP route", () => {
     forceSessionStatus(f.sessions, f.session.id, "exited");
     await f.oracle.pollAllRunningTmuxSeats(testSeatInventoryFacts(f.db));
     const successor = f.sessions.registerSession(f.node.id, f.session.sessionName, "handover");
-    const currentGeneration = f.sessions.currentOccupantTenure(f.node.id)!.generationUuid;
+    const currentGeneration = must(f.sessions.currentOccupantTenure(f.node.id)).generationUuid;
     expect(currentGeneration).not.toBe(f.generation);
     forceSessionStatus(f.sessions, successor.id, "running");
     await f.oracle.pollAllRunningTmuxSeats(testSeatInventoryFacts(f.db));
     await f.hook({ hookEvent: "UserPromptSubmit", generation: currentGeneration });
-    expect(f.oracle.getSeatState(f.node.id)!.activity).toBe("working");
+    expect(must(f.oracle.getSeatState(f.node.id)).activity).toBe("working");
     await f.hook({ generation: f.generation });
-    expect(f.store.getLatestForNode({ nodeId: f.node.id })!.reason).toBe("generation_mismatch");
-    expect(f.oracle.getSeatState(f.node.id)!.activity).toBe("working");
+    expect(must(f.store.getLatestForNode({ nodeId: f.node.id })).reason).toBe("generation_mismatch");
+    expect(must(f.oracle.getSeatState(f.node.id)).activity).toBe("working");
   });
 
   it("a live legacy hook without a carried generation retains its existing oracle behavior", async () => {
     const f = fixture(); await f.hook({ generation: undefined });
-    expect(f.store.getLatestForNode({ nodeId: f.node.id })!.generationProvenance).toBe("unresolved");
-    expect(f.oracle.getSeatState(f.node.id)!.activity).toBe("idle-at-prompt");
+    expect(must(f.store.getLatestForNode({ nodeId: f.node.id })).generationProvenance).toBe("unresolved");
+    expect(must(f.oracle.getSeatState(f.node.id)).activity).toBe("idle-at-prompt");
   });
 
   it("direct evidence cannot resurrect retirement or rebind a successor; undeclared first evidence remains supported", () => {
@@ -171,14 +172,14 @@ describe("retired hook evidence through the real HTTP route", () => {
       seatNodeId: f.node.id, sessionName, sourceId: "tmux:window-activity", rung: "window-sampling", seq,
       observedAt: new Date().toISOString(), activity }); };
     report(f.session.sessionName, 1, "idle-at-prompt");
-    expect(f.oracle.getSeatState(f.node.id)!.activity).toBe("idle-at-prompt");
+    expect(must(f.oracle.getSeatState(f.node.id)).activity).toBe("idle-at-prompt");
     f.oracle.forgetSeat(f.session.sessionName);
     report(f.session.sessionName, 2, "working");
-    expect(f.oracle.getSeatState(f.node.id)!.activity).toBe("unknown");
+    expect(must(f.oracle.getSeatState(f.node.id)).activity).toBe("unknown");
     const successor = "dev-b@retirement-hooks";
     f.oracle.declareRungInventory({ seatNodeId: f.node.id, sessionName: mintSessionName(successor) }, runtimeRungInventory(null));
     report(successor, 1, "working"); report(f.session.sessionName, 3, "idle-at-prompt");
-    expect(f.oracle.getSeatStateBySession(successor)!.activity).toBe("working");
+    expect(must(f.oracle.getSeatStateBySession(successor)).activity).toBe("working");
     expect(f.oracle.getSeatStateBySession(f.session.sessionName)).toBeNull();
   });
 });

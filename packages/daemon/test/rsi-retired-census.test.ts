@@ -14,6 +14,7 @@ import {
 import { HealthProjectionService } from "../src/domain/health/health-detectors.js";
 import { HumanInboxWaitingHealthSource } from "../src/domain/health/human-inbox-waiting-health.js";
 import { qitemId } from "../src/domain/qitem-id.js";
+import { must } from "./helpers/must.js";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "../../..");
 
@@ -67,7 +68,7 @@ describe("RSI retirement census (workspaces-oxsk)", () => {
       fs.mkdirSync(healthDir, { recursive: true });
       const persisted = {
         ...DEFAULT_HEALTH_POLICY,
-        disabledDetectors: ["rsi.context-high-water", "seat.lost", RETIRED_RSI_DETECTORS[0]!],
+        disabledDetectors: ["rsi.context-high-water", "seat.lost", must(RETIRED_RSI_DETECTORS[0])],
       };
       fs.writeFileSync(path.join(healthDir, "policy.json"), JSON.stringify(persisted, null, 2));
 

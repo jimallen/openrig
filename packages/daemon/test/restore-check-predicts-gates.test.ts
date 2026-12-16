@@ -37,6 +37,7 @@ import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
 import { SqliteRigDirectory } from "../src/adapters/sqlite-rig-directory.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
+import { must } from "./helpers/must.js";
 
 type Status = "ok" | "awaiting-decision" | "failed" | "restore-ended";
 
@@ -65,7 +66,7 @@ describe("restore-check and restore agree on the gates restore runs before a sea
   async function runCheck(listed: boolean, opts: { probe?: boolean } = {}) {
     const service = createRestoreCheckService(h.rigRepo, new SqliteSessionRecords(h.db), inventoryOver(h.db), h.snapshotRepo, new SqliteRigEventLog(h.db), opts.probe ? h.tmux : undefined, { ...testSeatStartupPorts(h.db), runtimeAdapters: { "claude-code": h.adapter }, specReader: h.inst, sessionRecords: new SqliteSessionRecords(h.db) });
     const result = await service.checkWithLiveness(stubOf<Parameters<typeof service.checkWithLiveness>[0]>({ rig: "team", noQueue: true, noHooks: true, ...(listed ? { freshLogicalIds: [mintLogicalId(SEAT)] } : {}) }));
-    const pre = result.checks.find((c) => c.check === "rig.team.restore-preconditions")!;
+    const pre = must(result.checks.find((c) => c.check === "rig.team.restore-preconditions"));
     return { status: pre.status, evidence: pre.evidence, recovery: result.recovery, verdict: result.verdict, checks: result.checks };
   }
 
@@ -73,7 +74,7 @@ describe("restore-check and restore agree on the gates restore runs before a sea
     try {
       const out = await h.restore.restore(snapshotId, { adapters: { "claude-code": h.adapter }, fsOps: stubOf<NonNullable<NonNullable<Parameters<RestoreHarness["restore"]["restore"]>[1]>["fsOps"]>>({ exists }), ...(listed ? { freshLogicalIds: [mintLogicalId(SEAT)] } : {}) });
       if (!out.ok) return { status: "restore-ended", error: null, warnings: [] };
-      const node = out.result.nodes.find((n) => n.logicalId === SEAT)!;
+      const node = must(out.result.nodes.find((n) => n.logicalId === SEAT));
       const stopped = node.status === "awaiting-decision" || node.status === "failed";
       return { status: stopped ? (node.status as Status) : "ok", error: node.error ?? null, warnings: out.result.warnings ?? [] };
     } catch {
@@ -94,7 +95,7 @@ describe("restore-check and restore agree on the gates restore runs before a sea
     says?: string;
   }
   const CHANGE_RUNTIME = (snapshotId: string) => { editSnapshot(snapshotId, (data) => {
-    for (const key of Object.keys(data.nodeStartupContext)) data.nodeStartupContext[key]!.runtime = "codex";
+    for (const key of Object.keys(data.nodeStartupContext)) must(data.nodeStartupContext[key]).runtime = "codex";
   }); };
   /** The seat's own saved startup file names a required file that is gone: pre-restore validation refuses the restore. */
   const GONE_OWN_FILE = (nodeId: string) => {
@@ -112,8 +113,8 @@ describe("restore-check and restore agree on the gates restore runs before a sea
   const CONTINUITY = (nodeId: string, status: string) => h.db.prepare("INSERT OR REPLACE INTO continuity_state (pod_id, node_id, status) VALUES (?, ?, ?)").run(podOf(nodeId), nodeId, status);
   /** Two live occupant candidates, as capture writes it (deriveActiveOccupantsByNode): which saved session is the seat's cannot be told. */
   const AMBIGUOUS_OCCUPANT = (snapshotId: string) => { editSnapshot(snapshotId, (data) => {
-    const node = data.nodes.find((candidate) => candidate.logicalId === SEAT)!;
-    const first = data.sessions.find((session) => session.nodeId === node.id)!;
+    const node = must(data.nodes.find((candidate) => candidate.logicalId === SEAT));
+    const first = must(data.sessions.find((session) => session.nodeId === node.id));
     data.sessions.push({ ...first, id: "01ZZZZZZZZOF40AMBIGUOUS02", sessionName: "dev-impl-second@team" });
     data.activeOccupantsByNode = { ...(data.activeOccupantsByNode ?? {}), [node.id]: { kind: "ambiguous", candidateIds: [first.id, "01ZZZZZZZZOF40AMBIGUOUS02"] } };
   }); };
@@ -277,14 +278,14 @@ describe("restore-check and restore agree on the gates restore runs before a sea
       await downRig((s) => DROP_TOKEN(s.nodeId));
       const check = await runCheck(false);
       expect(check.recovery.status).toBe("blocked");
-      expect(check.recovery.blocked[0]!.reason).toContain("Original session unresumable");
+      expect(must(check.recovery.blocked[0]).reason).toContain("Original session unresumable");
     });
 
     it("control: a stopped rig with a validation blocker is blocked", async () => {
       await downRig((s) => { policyFresh(s.nodeId); GONE_OWN_FILE(s.nodeId); });
       const check = await runCheck(false);
       expect(check.recovery.status).toBe("blocked");
-      expect(check.recovery.blocked[0]!.reason).toContain("/nonexistent/of40/role.md");
+      expect(must(check.recovery.blocked[0]).reason).toContain("/nonexistent/of40/role.md");
     });
   });
 });

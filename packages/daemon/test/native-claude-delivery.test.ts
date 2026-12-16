@@ -23,6 +23,7 @@ import { updateResumeToken } from "./helpers/update-resume-token.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 const token = "00000000-0000-4000-8000-000000000197";
 const startedAt = "Thu Oct  1 11:00:00 2026";
 const autoScreen = "Restored conversation\n─────────\n❯\u00a0\n─────────\n  ⏵⏵ auto mode on (shift+tab to cycle) · ← for agents\n";
@@ -81,20 +82,20 @@ it.each(modes)("selector and ordinary transport: %s", async (mode) => {
       "effort-equals": "--effort=high",
       "unknown-value-flag": "--unrecognised-flag high",
     };
-    if (extraFlag[mode]) rows[2]!.command += ` ${extraFlag[mode]}`;
+    if (extraFlag[mode]) must(rows[2]).command += ` ${extraFlag[mode]}`;
     // The shell still owns the terminal; these children are in background groups.
     if (mode === "bare-shell-helper" || mode === "bare-shell-job") {
       rows.push({ pid: 103, ppid: 100, pgid: 103, tpgid: 100,
         executableName: mode === "bare-shell-helper" ? "gitstatusd" : "sleep",
         command: mode === "bare-shell-helper" ? "/fixture/gitstatusd" : "sleep 600", startedAt });
     }
-    if (mode === "ambiguous-process") rows.push({ ...rows[2]!, pid: 103 });
+    if (mode === "ambiguous-process") rows.push({ ...must(rows[2]), pid: 103 });
     // A launcher shim spawns (not execs) the real binary: one chain of three claude processes.
     if (mode.startsWith("launcher-shim")) {
       rows.push(
-        { ...rows[2]!, pid: 104, ppid: 102,
+        { ...must(rows[2]), pid: 104, ppid: 102,
           command: `/shim/bin/claude --permission-mode auto --session-id ${["launcher-shim-mixed-token", "launcher-shim-shims-differ"].includes(mode) ? "different" : token} --name ${name}` },
-        { ...rows[2]!, pid: 105, ppid: mode === "launcher-shim-siblings" ? 102 : 104, command: `/shim/claude ${shimChild[mode] ?? "--settings /shim/settings.json"} --permission-mode auto` },
+        { ...must(rows[2]), pid: 105, ppid: mode === "launcher-shim-siblings" ? 102 : 104, command: `/shim/claude ${shimChild[mode] ?? "--settings /shim/settings.json"} --permission-mode auto` },
       );
     }
     let reads = 0;

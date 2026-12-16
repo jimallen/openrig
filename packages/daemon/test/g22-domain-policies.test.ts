@@ -56,6 +56,7 @@ import {
   type HcEvidence,
   type HcPendingSend,
 } from "../src/domain/terminal/hc-delivery-outcome.js";
+import { must } from "./helpers/must.js";
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {
@@ -308,12 +309,12 @@ describe("workspaces-6oe5x F516: outbox ackNative and retiring-occupant handover
     });
 
     expect(plan.carries).toHaveLength(1);
-    expect(plan.carries[0]!.accept.id).toBe("m-keep.relaunch-gen2");
-    expect(plan.carries[0]!.accept.messageClass).toBe("nudge");
-    expect(plan.carries[0]!.accept.auditPointer).toBe("qitem-1");
-    expect(plan.carries[0]!.accept.body).toContain("m-keep");
-    expect(plan.carries[0]!.accept.body).toContain("hello");
-    expect(plan.carries[0]!.originalId).toBe("m-keep");
+    expect(must(plan.carries[0]).accept.id).toBe("m-keep.relaunch-gen2");
+    expect(must(plan.carries[0]).accept.messageClass).toBe("nudge");
+    expect(must(plan.carries[0]).accept.auditPointer).toBe("qitem-1");
+    expect(must(plan.carries[0]).accept.body).toContain("m-keep");
+    expect(must(plan.carries[0]).accept.body).toContain("hello");
+    expect(must(plan.carries[0]).originalId).toBe("m-keep");
     expect(plan.reissueIds).toEqual(["o-content", "o-nudge"]);
   });
 });

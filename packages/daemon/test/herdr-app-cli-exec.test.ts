@@ -7,6 +7,7 @@ import path from "node:path";
 import { createHerdrAppCli } from "../src/adapters/herdr-app-cli.js";
 import { HerdrAppCommandError, HerdrAppUnavailableError } from "../src/domain/terminal/herdr-app-provider.js";
 import { mkTemp } from "./helpers/temp-roots.js";
+import { must } from "./helpers/must.js";
 
 const BOUND_MS = 300;
 const LAYOUT = JSON.stringify({ spaces: [{ id: "sp1", name: "rig:acme", tabs: [{ id: "tb1", name: "dev", terminals: [{ terminal: "t1", pane: "p1" }] }] }] });
@@ -59,7 +60,7 @@ describe.runIf(process.platform === "linux")("the herdr-app CLI adapter's proces
     expect((err as Error).message).toBe(`herdr-app ls did not answer within ${String(BOUND_MS)} ms`);
     expect(elapsed).toBeLessThan(BOUND_MS + 2000);
     expect(pid).not.toBeNull();
-    expect(await gone(pid!, 2000)).toBe(true);
+    expect(await gone(must(pid), 2000)).toBe(true);
   });
 
   it("answers an app that exited 0 while a descendant holds its output, and ends that descendant", async () => {
@@ -67,9 +68,9 @@ describe.runIf(process.platform === "linux")("the herdr-app CLI adapter's proces
     const layout = await createHerdrAppCli(app.bin, undefined, BOUND_MS).layout();
     const pid = app.childPid();
     if (pid !== null) started.push(pid);
-    expect(layout.spaces[0]!.tabs[0]!.terminals).toEqual([{ terminal: "t1", pane: "p1" }]);
+    expect(must(must(layout.spaces[0]).tabs[0]).terminals).toEqual([{ terminal: "t1", pane: "p1" }]);
     expect(pid).not.toBeNull();
-    expect(await gone(pid!, 2000)).toBe(true);
+    expect(await gone(must(pid), 2000)).toBe(true);
   });
 
   it("ends an app that writes more than the cap and names the overflow", async () => {

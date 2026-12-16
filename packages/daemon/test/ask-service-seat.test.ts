@@ -5,6 +5,7 @@ import type { PsEntry } from "../src/domain/ps-projection.js";
 import type { Rig } from "../src/domain/types.js";
 import type { SearchResult, SeatSearchResult, SessionSearchResult } from "../src/domain/history-query.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { must } from "./helpers/must.js";
 
 function makeDeps(seatResult: SeatSearchResult) {
   return {
@@ -65,9 +66,9 @@ describe("AskService — seat-scoped (L1)", () => {
     expect(deps.historyQuery.searchSeat).toHaveBeenCalledWith("my-rig", "dev-planner@my-rig", "deployment?");
     expect(deps.historyQuery.search).not.toHaveBeenCalled(); // seat path, not the whole-rig grep
     expect(result.seat).toBeDefined();
-    expect(result.seat!.name).toBe("dev-planner@my-rig");
-    expect(result.seat!.generations).toBe(2);
-    expect(result.seat!.hits.map((h) => h.generation).sort()).toEqual([1, 2]);
+    expect(must(result.seat).name).toBe("dev-planner@my-rig");
+    expect(must(result.seat).generations).toBe(2);
+    expect(must(result.seat).hits.map((h) => h.generation).sort()).toEqual([1, 2]);
     expect(result.insufficient).toBe(false);
     expect(result.evidence.backend).toBe("read");
   });
@@ -84,7 +85,7 @@ describe("AskService — seat-scoped (L1)", () => {
     const svc = new AskService(deps);
     const result = await svc.ask("my-rig", "deployment?", { seat: "dev-guard@my-rig" });
 
-    expect(result.seat!.degraded!.reason).toBe("boundary_only");
+    expect(must(must(result.seat).degraded).reason).toBe("boundary_only");
     expect(result.guidance).toContain("boundary");
     expect(result.insufficient).toBe(true);
   });

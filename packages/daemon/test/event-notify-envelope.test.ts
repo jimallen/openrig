@@ -6,6 +6,7 @@ import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import type { PersistedEvent, RigEvent } from "../src/domain/rig-event-types.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { appendEventInTransaction, SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { must } from "./helpers/must.js";
 
 describe("EventBus committed-before-heard, watermark drain, and poison isolation invariants", () => {
   let db: Database.Database;
@@ -53,10 +54,10 @@ describe("EventBus committed-before-heard, watermark drain, and poison isolation
     for (const token of committed) bus.notifySubscribers(token);
 
     expect(received.map((event) => event.seq)).toEqual([
-      received[0]!.seq,
-      received[1]!.seq,
+      must(received[0]).seq,
+      must(received[1]).seq,
     ]);
-    expect(received[0]!.seq).toBeLessThan(received[1]!.seq);
+    expect(must(received[0]).seq).toBeLessThan(must(received[1]).seq);
     expect(received.map((event) => event.type)).toEqual(["view.changed", "view.changed"]);
   });
 
@@ -123,7 +124,7 @@ describe("EventBus committed-before-heard, watermark drain, and poison isolation
 
     const poison = db.prepare<[], { payload: string }>("SELECT payload FROM events WHERE type = 'event.delivery_poisoned'").get();
     expect(poison).toBeDefined();
-    expect(JSON.parse(poison!.payload)).toMatchObject({
+    expect(JSON.parse(must(poison).payload)).toMatchObject({
       type: "event.delivery_poisoned",
       poisonedSeq: malformedSeq,
       payloadSha: status.lastPoison?.payloadSha,

@@ -35,6 +35,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 const START = "\u001b[200~";
 const END = "\u001b[201~";
 const NOW = Date.UTC(2026, 9, 27, 10, 0, 0); // far from wall clock
@@ -173,7 +174,7 @@ describe("OF-148 Pi/OMP runner: the sidecar carries pasteOpen only while a paste
     const { c, sidecars, ready } = core(runtime, clock);
     c.start();
     ready();
-    expect("pasteOpen" in sidecars.at(-1)!).toBe(false); // closed is the absence of the key, as an older runner writes it
+    expect("pasteOpen" in must(sidecars.at(-1))).toBe(false); // closed is the absence of the key, as an older runner writes it
     const before = sidecars.length;
     clock.t = NOW + 10_000;
     c.setPasteOpen(true);
@@ -186,7 +187,7 @@ describe("OF-148 Pi/OMP runner: the sidecar carries pasteOpen only while a paste
     c.setPasteOpen(false);
     expect(sidecars.length).toBe(before + 3);
     expect(sidecars.at(-1)).toMatchObject({ ready: true, aliveAt: iso(NOW + 80_000) });
-    expect("pasteOpen" in sidecars.at(-1)!).toBe(false);
+    expect("pasteOpen" in must(sidecars.at(-1))).toBe(false);
   });
 
   it("the sidecar with pasteOpen still carries what an older daemon reads (ready, busy, aliveAt, updatedAt) and parses", () => {
@@ -195,7 +196,7 @@ describe("OF-148 Pi/OMP runner: the sidecar carries pasteOpen only while a paste
     c.start();
     ready();
     c.setPasteOpen(true);
-    const written = sidecars.at(-1)!;
+    const written = must(sidecars.at(-1));
     expect(written).toMatchObject({ ready: true, busy: false, updatedAt: iso(NOW), aliveAt: iso(NOW), launchId: "l1" });
     expect(parsePiRunnerState(JSON.stringify(written))).toMatchObject({ ready: true, pasteOpen: true });
   });
@@ -218,7 +219,7 @@ describe("OF-148 Pi/OMP runner: the sidecar carries pasteOpen only while a paste
     ready();
     c.setPasteOpen(true);
     c.handlePiExit(1);
-    const last = sidecars.at(-1)!;
+    const last = must(sidecars.at(-1));
     expect(last.exited).toMatchObject({ code: 1 });
     expect("pasteOpen" in last).toBe(false);
     c.setPasteOpen(true);

@@ -27,6 +27,7 @@ import { ensureCodexSeatHome } from "../src/domain/provider/codex/codex-seat-hom
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { must } from "./helpers/must.js";
 
 const sha = (s: string | Buffer) => createHash("sha256").update(s).digest("hex");
 
@@ -503,8 +504,8 @@ describe("OF-183 census of Codex config.toml writers (instrument: a text scan of
     // plain write for an in-memory fixture), and it is the only place either write happens.
     const methodOf = (i: number): string => {
       let start = i;
-      while (start > 0 && !/^ {2}(private |async )?[A-Za-z]+\(.*\{$/.test(text[start]!)) start--;
-      return text[start]!;
+      while (start > 0 && !/^ {2}(private |async )?[A-Za-z]+\(.*\{$/.test(must(text[start]))) start--;
+      return must(text[start]);
     };
     const writes = text.flatMap((line, i) => (/this\.fs\.(writeFile|rewriteGuarded)\(configPath/.test(line) ? [i] : []));
     expect(writes.length).toBe(2);
@@ -513,7 +514,7 @@ describe("OF-183 census of Codex config.toml writers (instrument: a text scan of
     expect(sites.length).toBe(6); // feature flag, hooks, hook trust, remove, fragment, workspace trust
     for (const i of sites) {
       let start = i;
-      while (start > 0 && !/^ {2}(private |async )?[A-Za-z]+\(.*\{$/.test(text[start]!)) start--;
+      while (start > 0 && !/^ {2}(private |async )?[A-Za-z]+\(.*\{$/.test(must(text[start]))) start--;
       const body = text.slice(start, i).join("\n");
       expect(body, `writer at line ${String(i + 1)}`).toMatch(/mayChangeConfig\(configPath\)|configWritePolicy\.decide\(configPath\)/);
     }

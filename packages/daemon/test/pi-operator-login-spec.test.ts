@@ -37,6 +37,7 @@ import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { must } from "./helpers/must.js";
 
 const dbs: Database.Database[] = [];
 afterEach(() => { for (const db of dbs.splice(0)) db.close(); });
@@ -50,13 +51,13 @@ describe("the spec member field", () => {
 
   it("a pi member declaring the link is valid and reaches the normalised member as true", () => {
     expect(PodRigSpecSchema.validate(spec({ pi: { link_operator_models: true } })).errors).toEqual([]);
-    expect(PodRigSpecSchema.normalize(spec({ pi: { link_operator_models: true } })).pods[0]!.members[0]!.piLinkOperatorModels).toBe(true);
+    expect(must(must(PodRigSpecSchema.normalize(spec({ pi: { link_operator_models: true } })).pods[0]).members[0]).piLinkOperatorModels).toBe(true);
   });
 
   it("controls: absent, `false` and an empty mapping all normalise to no declaration", () => {
     for (const member of [{}, { pi: { link_operator_models: false } }, { pi: {} }]) {
       expect(PodRigSpecSchema.validate(spec(member)).errors).toEqual([]);
-      expect(PodRigSpecSchema.normalize(spec(member)).pods[0]!.members[0]!.piLinkOperatorModels).toBeUndefined();
+      expect(must(must(PodRigSpecSchema.normalize(spec(member)).pods[0]).members[0]).piLinkOperatorModels).toBeUndefined();
     }
   });
 
@@ -68,7 +69,7 @@ describe("the spec member field", () => {
 
   it("control: model_overrides with the link set to false is not a conflict; the override path stays on", () => {
     expect(errors({ pi: { link_operator_models: false }, model_overrides: LUNA })).toBe("");
-    expect(PodRigSpecSchema.normalize(spec({ pi: { link_operator_models: false }, model_overrides: LUNA })).pods[0]!.members[0]!.modelOverrides).toEqual(LUNA);
+    expect(must(must(PodRigSpecSchema.normalize(spec({ pi: { link_operator_models: false }, model_overrides: LUNA })).pods[0]).members[0]).modelOverrides).toEqual(LUNA);
   });
 
   it.each([
@@ -153,14 +154,14 @@ describe("both launch paths pass the host setting and the seat's declaration to 
   const DIR = "/home/me/.pi/agent";
   function memFs(files: Record<string, string> = {}): PiAdapterFsOps & { files: Record<string, string> } {
     const dirs: Set<string> = new Set();
-    return { files, readFile: (p) => { if (!(p in files)) throw new Error(`ENOENT: ${p}`); return files[p]!; },
+    return { files, readFile: (p) => { if (!(p in files)) throw new Error(`ENOENT: ${p}`); return must(files[p]); },
       writeFile: (p, c) => { files[p] = c; }, exists: (p) => p in files || dirs.has(p), mkdirp: (p) => { dirs.add(p); }, listFiles: () => [] };
   }
   function tmuxTyping(fs: ReturnType<typeof memFs>, typed: string[]): TmuxAdapter {
     const tmux = new TmuxAdapter(() => Promise.reject(new Error("no tmux in this test")));
     vi.spyOn(tmux, "sendShellCommand").mockImplementation((_t, text) => {
       typed.push(text);
-      const launchId = /--launch-id '([^']+)'/.exec(text)![1];
+      const launchId = must(/--launch-id '([^']+)'/.exec(text))[1];
       fs.files[piSeatPaths(STATE_ROOT, SESSION).runnerStatePath] = JSON.stringify({ ready: true, launchId, sessionFile: SESSION_FILE, sessionId: "s", updatedAt: "2026-11-08T10:00:00Z" });
       return Promise.resolve({ ok: true });
     });
@@ -236,7 +237,7 @@ describe("instantiating a spec stores the declaration on the node, on both creat
   const stored = (logicalId: string) => {
     const row = db.prepare<[string], { id: string }>("SELECT id FROM nodes WHERE logical_id = ?").get(logicalId);
     expect(row, `node ${logicalId} should exist`).toBeDefined();
-    return new RigRepository(new SqliteRigRepositoryRecords(db)).getNodeLinkOperatorModels(mintNodeId(row!.id));
+    return new RigRepository(new SqliteRigRepositoryRecords(db)).getNodeLinkOperatorModels(mintNodeId(must(row).id));
   };
   it("materialize (createMemberNode)", async () => {
     const outcome = await setup.podInstantiator.materializeStructured(rawSpec([rawMember("arch", { pi: { link_operator_models: true } }), rawMember("sec")]), RIG_ROOT);

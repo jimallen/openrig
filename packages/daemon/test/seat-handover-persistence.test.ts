@@ -19,6 +19,7 @@ import { composeSeatHandoverService } from "../src/adapters/sqlite-seat-services
 import { NativePermissionStore } from "../src/domain/native-permission-store.js";
 import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
 import { SqliteAppliedLaunchObservations } from "../src/adapters/sqlite-applied-launch-observations.js";
+import { must } from "./helpers/must.js";
 
 function partial<T>(members: Partial<T>): T { return members as T; }
 
@@ -59,7 +60,7 @@ describe("handover persistence connection", () => {
       const participant = occupantInvalidatorQueue(queue);
       expect(participant.releaseClaimsByGeneration("retiring-generation")).toBe(3);
       expect(release).toHaveBeenCalledWith("retiring-generation");
-      expect(participant.currentParkTimerIds!()).toEqual(["park-timer"]);
+      expect(must(participant.currentParkTimerIds?.())).toEqual(["park-timer"]);
       expect(timers).toHaveBeenCalledOnce();
     } finally { db.close(); }
   });

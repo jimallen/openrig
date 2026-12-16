@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { seatCredentialMaySendTo, type HomeDaemonAddresses } from "../src/domain/seat-identity/seat-credential-destination.js";
 import { isTailnetAddress, tailnetAddressAmong } from "../src/domain/network/tailnet-address.js";
 import { findTailscaleIpInInterfaces } from "../src/middleware/peer-trust-gate.js";
+import { must } from "./helpers/must.js";
 
 const none: HomeDaemonAddresses = { tailnetAddress: null, recordedHost: null, port: null };
 
@@ -99,7 +100,7 @@ describe("the tailnet rule, one copy: the middleware delegates to the domain", (
     ];
     expect(tailnetAddressAmong(addrs)).toBe("100.64.7.8");
     expect(tailnetAddressAmong(addrs.slice(0, 3))).toBeNull();
-    const asInterfaces = { lo: [{ ...addrs[0]!, family: "IPv4" as const, netmask: "255.0.0.0", mac: "00:00:00:00:00:00", cidr: null }],
+    const asInterfaces = { lo: [{ ...must(addrs[0]), family: "IPv4" as const, netmask: "255.0.0.0", mac: "00:00:00:00:00:00", cidr: null }],
       tailscale0: addrs.slice(1).map((a) => ({ ...a, family: "IPv4" as const, netmask: "255.255.255.255", mac: "00:00:00:00:00:00", cidr: null })) };
     expect(findTailscaleIpInInterfaces(asInterfaces)).toBe("100.64.7.8");
   });

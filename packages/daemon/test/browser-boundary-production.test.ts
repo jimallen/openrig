@@ -11,6 +11,7 @@ import type { NodeListenerOptions } from "../src/adapters/node-websocket.js";
 import { createFullTestDb, createTestApp, mockTmuxAdapter, mockTmuxAdapterMembers } from "./helpers/test-app.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
+import { must } from "./helpers/must.js";
 
 type Server = ReturnType<typeof serve>;
 const listen = (fetch: Hono["fetch"], options?: NodeListenerOptions) => new Promise<{ server: Server; port: number }>((resolve) => {
@@ -53,7 +54,7 @@ describe("F1: production createAppWithWebSocket + registered terminal route, raw
       withWebSocket: true,
       appDeps: { webUiEnabled: true, browserBoundaryObserver: (d) => decisions.push(d.code ?? d.outcome) },
     });
-    ({ server, port } = await listen(built.app.fetch, built.listenerOptions!()));
+    ({ server, port } = await listen(built.app.fetch, must(built.listenerOptions)()));
   });
   afterAll(async () => { await close(server); db.close(); });
 
@@ -156,7 +157,7 @@ describe("o9o.125: the production terminal WebSocket on @hono/node-server 2", ()
       tmux: tmux(), withWebSocket: true,
       appDeps: { webUiEnabled: true, browserBoundaryObserver: (d) => seen.push(d.code ?? d.outcome) },
     });
-    const { server, port } = await listen(app.app.fetch, app.listenerOptions!());
+    const { server, port } = await listen(app.app.fetch, must(app.listenerOptions)());
     built.push({ server, port, db });
     return port;
   }
@@ -213,6 +214,6 @@ describe("F2: refusal log content on an actual listener", () => {
     expect(lines[0]).not.toContain("\u001b");
     expect(lines[0]).toContain("/api/a?b");
     expect(lines[0]).not.toContain("SECRET");
-    expect(lines[1]!.length).toBeLessThan(400);
+    expect(must(lines[1]).length).toBeLessThan(400);
   });
 });

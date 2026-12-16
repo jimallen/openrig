@@ -19,6 +19,7 @@ import { MessageObligations } from "../src/domain/seat-messaging/pump-ports.js";
 import type { MessageHandOff } from "../src/domain/seat-messaging/hand-off.js";
 import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
+import { must } from "./helpers/must.js";
 
 function readPumpedNudgeAtTypeText(): string | null {
   const full = fileURLToPath(new URL("../src/domain/outbox-handler.ts", import.meta.url));
@@ -97,12 +98,12 @@ describe("workspaces-pocg.27 Slice 8d: PumpedNudge.at uses StoredTime", () => {
 
     const rows = outbox.pumpedNudgesFor("q-8d");
     expect(rows).toHaveLength(3);
-    expect(rows[0]!.at).toEqual(storedTimeOf("2026-12-07T12:00:00.000Z"));
-    expect(rows[0]!.at.at).toBe("2026-12-07T12:00:00.000Z");
-    expect(rows[1]!.at).toEqual(storedTimeOf("2026-12-07 12:05:00"));
-    expect(rows[1]!.at.at).toBe("2026-12-07T12:05:00.000Z");
-    expect(rows[1]!.at.text).toBe("2026-12-07 12:05:00");
-    expect(rows[2]!.at).toEqual({ at: null, text: "not-a-timestamp" });
+    expect(must(rows[0]).at).toEqual(storedTimeOf("2026-12-07T12:00:00.000Z"));
+    expect(must(rows[0]).at.at).toBe("2026-12-07T12:00:00.000Z");
+    expect(must(rows[1]).at).toEqual(storedTimeOf("2026-12-07 12:05:00"));
+    expect(must(rows[1]).at.at).toBe("2026-12-07T12:05:00.000Z");
+    expect(must(rows[1]).at.text).toBe("2026-12-07 12:05:00");
+    expect(must(rows[2]).at).toEqual({ at: null, text: "not-a-timestamp" });
   });
 
   it("QueueRepository.pumpedWake reads PumpedNudge.at.at (UTC Instant), not local-timezone Date.parse(text)", () => {

@@ -39,6 +39,7 @@ import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 
 const RIG = "demo";
 const WORKER_LOGICAL = "worker";
@@ -395,10 +396,10 @@ describe("workspaces-ldf4.3 — block silent auto-wakes, watchdogs, and ps/parke
     expect(rigParked.seats[0]?.obligations.openCount).toBe(3);
     expect(rigParked.seats[0]?.obligations.heldCount).toBe(1);
     // N1: diagnoseSeatParked strips internal destinationTarget on BOTH items and held so GET /api/activity/parked JSON stays unchanged.
-    for (const item of rigParked.seats[0]!.obligations.items) {
+    for (const item of must(rigParked.seats[0]).obligations.items) {
       expect("destinationTarget" in item).toBe(false);
     }
-    for (const held of rigParked.seats[0]!.obligations.held) {
+    for (const held of must(rigParked.seats[0]).obligations.held) {
       expect("destinationTarget" in held).toBe(false);
     }
 
@@ -521,16 +522,16 @@ describe("workspaces-ldf4.3 — block silent auto-wakes, watchdogs, and ps/parke
 
     const senderFinding = sweep.findings.find((f) => f.qitemId === fromSender.qitemId);
     expect(senderFinding).toBeDefined();
-    const senderRow = queueRepo.getById(senderFinding!.findingQitemId);
+    const senderRow = queueRepo.getById(must(senderFinding).findingQitemId);
     expect(senderRow?.destinationSession).toBe("sender@demo");
     expect(senderRow?.tags).toContain(STUCK_SWEEP_PRIOR_SEAT_TAG);
 
     const selfFinding = sweep.findings.find((f) => f.qitemId === selfItem.qitemId);
     expect(selfFinding).toBeDefined();
-    const selfRow = queueRepo.getById(selfFinding!.findingQitemId);
+    const selfRow = queueRepo.getById(must(selfFinding).findingQitemId);
     expect(selfRow?.destinationSession).toBe(STUCK_SWEEP_ORPHAN_SINK);
     expect(selfRow?.destinationSession).not.toBe(WORKER_SEAT);
-    expect(queueRepo.destinationTargetOf(selfFinding!.findingQitemId)).toEqual({ kind: "noLocalNode" });
+    expect(queueRepo.destinationTargetOf(must(selfFinding).findingQitemId)).toEqual({ kind: "noLocalNode" });
     expect(selfRow?.tags).toContain(STUCK_SWEEP_PRIOR_SEAT_TAG);
 
     // Flush microtasks and confirm 0 wakes were sent to the replacement worker@demo or orphan sink
@@ -548,13 +549,13 @@ describe("workspaces-ldf4.3 — block silent auto-wakes, watchdogs, and ps/parke
     });
     const selfFinding2 = sweep2.findings.find((f) => f.qitemId === selfItem.qitemId);
     expect(selfFinding2).toBeDefined();
-    expect(selfFinding2?.findingQitemId).toBe(selfFinding!.findingQitemId);
+    expect(selfFinding2?.findingQitemId).toBe(must(selfFinding).findingQitemId);
     expect(selfFinding2?.action).toBe("refreshed");
     const sinkFindings = queueRepo.list({
       destinationSession: STUCK_SWEEP_ORPHAN_SINK,
       state: ["pending", "in-progress", "blocked"],
     });
-    expect(sinkFindings.map((r) => r.qitemId)).toEqual([selfFinding!.findingQitemId]);
+    expect(sinkFindings.map((r) => r.qitemId)).toEqual([must(selfFinding).findingQitemId]);
     await new Promise<void>((resolve) => setTimeout(resolve, 20));
     expect(sentWakes.filter((w) => w.session === WORKER_SEAT || w.session === STUCK_SWEEP_ORPHAN_SINK)).toEqual([]);
 

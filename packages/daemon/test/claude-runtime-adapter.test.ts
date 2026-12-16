@@ -17,6 +17,7 @@ import { GUARD_FLAG } from "./helpers/claude-guard.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { stubOf } from "./helpers/tmux-stub.js";
+import { must } from "./helpers/must.js";
 
 function spyOf<T extends object, K extends keyof T>(
   obj: T,
@@ -44,9 +45,9 @@ function mockTmux(): TmuxAdapter & { _sendText: ReturnType<typeof vi.fn> } {
 function mockFs(files?: Record<string, string>): ClaudeAdapterFsOps & { _store: Record<string, string> } {
   const store: Record<string, string> = { ...files };
   return {
-    readFile: (p: string) => { if (p in store) return store[p]!; throw new Error(`Not found: ${p}`); },
-    readFileBytes: (p: string) => { if (p in store) return Buffer.from(store[p]!); throw new Error(`Not found: ${p}`); },
-    readPersonaRole: (p: string) => { if (!(p in store)) throw new Error(`Not found: ${p}`); const raw = Buffer.from(store[p]!); return { content: raw.toString("utf8"), raw, realPath: p }; },
+    readFile: (p: string) => { if (p in store) return must(store[p]); throw new Error(`Not found: ${p}`); },
+    readFileBytes: (p: string) => { if (p in store) return Buffer.from(must(store[p])); throw new Error(`Not found: ${p}`); },
+    readPersonaRole: (p: string) => { if (!(p in store)) throw new Error(`Not found: ${p}`); const raw = Buffer.from(must(store[p])); return { content: raw.toString("utf8"), raw, realPath: p }; },
     writeFile: (p: string, c: string) => { store[p] = c; },
     exists: (p: string) => p in store,
     mkdirp: () => {},
@@ -424,7 +425,7 @@ describe("Claude Code runtime adapter", () => {
     await adapter.deliverStartup([file], makeBinding());
 
     const store = fs._store;
-    const content = store["/project/CLAUDE.md"]!;
+    const content = must(store["/project/CLAUDE.md"]);
     expect(content).toContain("BEGIN OpenRig MANAGED BLOCK: openrig-start.md");
     expect(content).not.toContain("BEGIN OpenRig MANAGED BLOCK: using-openrig.md");
     expect(content).toContain("New guidance");
@@ -615,7 +616,7 @@ describe("Claude Code runtime adapter", () => {
 
     expect(result).toEqual({ projected: ["claude-settings"], skipped: [], failed: [] });
     const store = fs._store;
-    const settings = JSON.parse(store["/project/.claude/settings.local.json"]!) as {
+    const settings = JSON.parse(must(store["/project/.claude/settings.local.json"])) as {
       customSetting: boolean;
       permissions: { defaultMode: string; allow: string[]; ask: string[] };
       enabledMcpjsonServers: string[];
@@ -658,10 +659,10 @@ describe("Claude Code runtime adapter", () => {
 
     expect(result).toEqual({ projected: ["claude-mcp"], skipped: [], failed: [] });
     const store = fs._store;
-    const mcp = JSON.parse(store["/project/.mcp.json"]!) as { mcpServers: Record<string, { url: string }> };
+    const mcp = JSON.parse(must(store["/project/.mcp.json"])) as { mcpServers: Record<string, { url: string }> };
     expect(Object.keys(mcp.mcpServers)).toEqual(["existing", "context7"]);
-    expect(mcp.mcpServers["existing"]!.url).toBe("https://example.com/mcp");
-    expect(mcp.mcpServers["context7"]!.url).toBe("https://mcp.context7.com/mcp");
+    expect(must(mcp.mcpServers["existing"]).url).toBe("https://example.com/mcp");
+    expect(must(mcp.mcpServers["context7"]).url).toBe("https://mcp.context7.com/mcp");
   });
 
   it("fails projection honestly for malformed Claude runtime settings fragments", async () => {
@@ -683,8 +684,8 @@ describe("Claude Code runtime adapter", () => {
 
     expect(result.projected).toEqual([]);
     expect(result.failed).toHaveLength(1);
-    expect(result.failed[0]!.effectiveId).toBe("claude-settings");
-    expect(result.failed[0]!.error).toContain("must be a JSON object");
+    expect(must(result.failed[0]).effectiveId).toBe("claude-settings");
+    expect(must(result.failed[0]).error).toContain("must be a JSON object");
   });
 
   // NS-T04: launchHarness tests

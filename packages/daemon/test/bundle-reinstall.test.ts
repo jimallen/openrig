@@ -17,6 +17,7 @@ import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { instantOf } from "../src/domain/time-values.js";
 import type { RigId } from "../src/domain/rig-id.js";
+import { must } from "./helpers/must.js";
 
 interface InstallResponseBody {
   runId?: string;
@@ -287,7 +288,7 @@ describe("bundle reinstall through both public routes", () => {
     const archive = await bundle("workshop", "2.0.0");
     const result = await install("/api/up", archive);
     expect(contextOf).toHaveBeenCalledOnce();
-    expect(contextOf.mock.calls[0]!.slice(0, 2)).toEqual(["workshop", { name: "workshop", version: "2.0.0", source: archive }]);
+    expect(must(contextOf.mock.calls[0]).slice(0, 2)).toEqual(["workshop", { name: "workshop", version: "2.0.0", source: archive }]);
     expect(result.status, JSON.stringify(result.body)).toBe(409);
     expect(result.body).toMatchObject({ code: "rig_name_running", bundleInstall: { existing: [portRig] } });
     expect(fs.existsSync(result.target)).toBe(false);
@@ -301,7 +302,7 @@ describe("bundle reinstall through both public routes", () => {
     const archive = await bundle("workshop-rig", "2.0.0", "none", 1, "workshop-pack");
     const result = await install("/api/up", archive);
     expect(contextOf).toHaveBeenCalledOnce();
-    expect(contextOf.mock.calls[0]!.slice(0, 2)).toEqual(["workshop-rig", { name: "workshop-pack", version: "2.0.0", source: archive }]);
+    expect(must(contextOf.mock.calls[0]).slice(0, 2)).toEqual(["workshop-rig", { name: "workshop-pack", version: "2.0.0", source: archive }]);
     expect(result.status, JSON.stringify(result.body)).toBe(409);
     expect(result.body).toMatchObject({ code: "rig_name_running", bundleInstall: { existing: [portRig] } });
     expect(fs.existsSync(result.target)).toBe(false);
@@ -322,7 +323,7 @@ describe("bundle reinstall through both public routes", () => {
     fs.writeFileSync(path.join(target, "unrelated.txt"), "leave me here");
     const result = await install(route, await bundle(name, "99.0.0"), target);
     expect(result.status).toBe(201);
-    expect(result.body.bundleInstall.existing[0]!.state).toBe("stopped");
+    expect(must(result.body.bundleInstall.existing[0]).state).toBe("stopped");
     expect(setup.rigRepo.getRigInstallRoot(previous.id)).toBeNull();
     expect(setup.rigRepo.getRigInstallRoot(result.body.rigId)).toBe(fs.realpathSync(target));
     expect(result.body.warnings.join("\n")).toContain(`rig unarchive ${previous.id}`);
@@ -332,7 +333,7 @@ describe("bundle reinstall through both public routes", () => {
     expect(fs.readFileSync(path.join(target, "README.md"), "utf8")).toBe("offered team documentation\n");
     expect(fs.readFileSync(path.join(target, "unrelated.txt"), "utf8")).toBe("leave me here");
     const backups = fs.readdirSync(path.join(root, "home", "bundle-backups"));
-    const backup = path.join(root, "home", "bundle-backups", backups[0]!);
+    const backup = path.join(root, "home", "bundle-backups", must(backups[0]));
     expect(fs.readFileSync(path.join(backup, "files", "README.md"), "utf8")).toBe("my local edits\n");
     expect(result.body.warnings.join("\n")).toContain(backup);
     expect(result.body.warnings.join("\n")).not.toMatch(/Cancel this install|Retry this install|Use the existing team/);
@@ -349,7 +350,7 @@ describe("bundle reinstall through both public routes", () => {
     expect(setup.rigRepo.findUnarchivedRigsByName("workshop").map(rig => rig.id)).not.toContain(previous.id);
     expect(fs.readFileSync(path.join(target, "README.md"), "utf8")).toBe("offered team documentation\n");
     const backups = fs.readdirSync(path.join(root, "home", "bundle-backups"));
-    expect(fs.readFileSync(path.join(root, "home", "bundle-backups", backups[0]!, "files", "README.md"), "utf8")).toBe("my local edits\n");
+    expect(fs.readFileSync(path.join(root, "home", "bundle-backups", must(backups[0]), "files", "README.md"), "utf8")).toBe("my local edits\n");
   });
 
   it("a stopped team's folder named for another bundle still conflicts", async () => {
@@ -508,7 +509,7 @@ describe("bundle reinstall through both public routes", () => {
     expect(response.status, JSON.stringify(body)).toBe(201);
     expect(fs.readFileSync(path.join(target, "README.md"), "utf8")).toBe("offered team documentation\n");
     const backups = fs.readdirSync(path.join(root, "home", "bundle-backups"));
-    expect(fs.readFileSync(path.join(root, "home", "bundle-backups", backups[0]!, "files", "README.md"), "utf8")).toBe("my local edits\n");
+    expect(fs.readFileSync(path.join(root, "home", "bundle-backups", must(backups[0]), "files", "README.md"), "utf8")).toBe("my local edits\n");
     expect(setup.rigRepo.findUnarchivedRigsByName("workshop").map(r => r.id)).not.toContain(rig.id);
     expect(setup.rigRepo.findUnarchivedRigsByName("workshop")).toHaveLength(1);
   });
@@ -555,7 +556,7 @@ describe("bundle reinstall through both public routes", () => {
     expect(result.status, JSON.stringify(result.body)).toBe(201);
     expect(fs.readFileSync(path.join(a, "README.md"), "utf8")).toBe("offered team documentation\n");
     const backups = fs.readdirSync(path.join(root, "home", "bundle-backups"));
-    expect(fs.readFileSync(path.join(root, "home", "bundle-backups", backups[0]!, "files", "README.md"), "utf8")).toBe("my local edits\n");
+    expect(fs.readFileSync(path.join(root, "home", "bundle-backups", must(backups[0]), "files", "README.md"), "utf8")).toBe("my local edits\n");
     expect(fs.existsSync(b)).toBe(false);
     expect(setup.rigRepo.getRigInstallRoot(result.body.rigId)).toBe(fs.realpathSync(a));
     expect(setup.rigRepo.findUnarchivedRigsByName("workshop").map(r => r.id)).toEqual([result.body.rigId]);
@@ -620,7 +621,7 @@ describe("bundle reinstall through both public routes", () => {
     const words = shellArgv(command.replace("rig up <bundle> ", ""));
     expect(words.slice(0, 1)).toEqual(["--target"]);
     expect(words.slice(2)).toEqual(["--on-existing", "fresh"]);
-    return words[1]!;
+    return must(words[1]);
   };
 
   it("F4: crashed in 'folder a' (a space), reinstall aimed there: the printed command, pasted into a shell, targets that one folder and replaces it", async () => {
@@ -629,7 +630,7 @@ describe("bundle reinstall through both public routes", () => {
     const archivePath = await bundle("workshop", "2.0.0");
     const plan = await install("/api/up", archivePath, a, true);
     expect(plan.status).toBe(200);
-    const line = plan.body.bundleInstall.resolutions.find((r) => r.includes("rig up <bundle> --target"))!;
+    const line = must(plan.body.bundleInstall.resolutions.find((r) => r.includes("rig up <bundle> --target")));
     const command = commandIn(line, "rig up <bundle>", FRESH_END);
     const target = targetOf(command);
     expect(target).toBe(fs.realpathSync(a));
@@ -652,7 +653,7 @@ describe("bundle reinstall through both public routes", () => {
     // the refusal text carries the same commands, set off so that a quote inside one cannot end it early
     const refused = await install("/api/up", archivePath, b);
     for (const command of commands) expect(refused.body.errors[0]).toContain(command.includes("'") ? `\`${command}\`` : `'${command}'`);
-    const result = await fresh(archivePath, targetOf(commands[1]!));
+    const result = await fresh(archivePath, targetOf(must(commands[1])));
     expect(result.status, JSON.stringify(result.body)).toBe(201);
     expect(fs.readFileSync(path.join(b, "README.md"), "utf8")).toBe("offered team documentation\n");
     expect(fs.readFileSync(path.join(a, "README.md"), "utf8")).toBe("my local edits\n");
@@ -753,7 +754,7 @@ describe("bundle reinstall through both public routes", () => {
     const result = await install("/api/up", await bundle("workshop", "1.0.0", failure === "validation" ? "missing-profile" : "none"), target);
     expect(result.status).toBeGreaterThanOrEqual(400);
     const backups = fs.readdirSync(path.join(root, "home", "bundle-backups"));
-    const backup = path.join(root, "home", "bundle-backups", backups[0]!);
+    const backup = path.join(root, "home", "bundle-backups", must(backups[0]));
     expect(result.body.warnings.join("\n")).toContain(backup);
     expect(result.body.warnings.join("\n")).toContain("Bundle files are installed");
     expect(fs.readFileSync(path.join(backup, "files", "README.md"), "utf8")).toBe("original edits");
@@ -784,7 +785,7 @@ describe("bundle reinstall through both public routes", () => {
     const result = await install(route, await bundle("workshop", "2.0.0"), target, false, project);
     expect(result.status).toBe(201);
     expect(fs.readFileSync(path.join(target, "README.md"), "utf8")).toBe("offered team documentation\n");
-    const backup = path.join(root, "home", "bundle-backups", fs.readdirSync(path.join(root, "home", "bundle-backups"))[0]!);
+    const backup = path.join(root, "home", "bundle-backups", must(fs.readdirSync(path.join(root, "home", "bundle-backups"))[0]));
     expect(fs.readFileSync(path.join(backup, "files", "README.md"), "utf8")).toBe("edited installed documentation");
     expect(result.body.warnings.join("\n")).toContain(backup);
     expect(fs.readFileSync(path.join(project, "README.md"), "utf8")).toBe("my project");
@@ -842,7 +843,7 @@ describe("bundle reinstall through both public routes", () => {
     const result = materializePodBundle(source, target, true);
     expect(result.ok).toBe(true);
     if (!result.ok) throw new Error("expected materialization");
-    expect(fs.readlinkSync(path.join(result.backupPath!, "files", "file"))).toBe(external);
+    expect(fs.readlinkSync(path.join(must(result.backupPath), "files", "file"))).toBe(external);
     expect(fs.readFileSync(external, "utf8")).toBe("external edits");
     expect(fs.readFileSync(path.join(target, "file"), "utf8")).toBe("offered");
   });
@@ -858,7 +859,7 @@ describe("bundle reinstall through both public routes", () => {
     expect(result.ok).toBe(true);
     if (!result.ok) throw new Error("expected materialization");
     expect(fs.readFileSync(path.join(target, "home", "state"), "utf8")).toBe("instance state");
-    expect(fs.readFileSync(path.join(result.backupPath!, "files", "data"), "utf8")).toBe("local edits");
+    expect(fs.readFileSync(path.join(must(result.backupPath), "files", "data"), "utf8")).toBe("local edits");
     expect(fs.readFileSync(path.join(target, "data"), "utf8")).toBe("offered");
   });
 });

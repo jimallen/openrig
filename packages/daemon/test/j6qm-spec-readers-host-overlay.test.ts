@@ -31,6 +31,7 @@ import { createDaemon } from "../src/startup.js";
 import { getSelfHostId, setSelfHostId } from "../src/domain/hosts/fanout-contract.js";
 import { RigSpecCodec } from "../src/domain/rigspec-codec.js";
 import { nodeRuntimeProbeExec } from "../src/adapters/node-runtime-probe-failure.js";
+import { must } from "./helpers/must.js";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -413,14 +414,14 @@ ${extraHostsYaml}`,
     const opNode = materializedRig.nodes.find((n) => n.logicalId === "operator.agent");
     expect(opNode?.runtime).toBe("pi");
     expect(opNode?.model).toBe("gemini-app/gemini-neon");
-    expect(stuApp.rigRepo.getNodeEnvPassthrough(opNode!.id)).toEqual(["OPENAI_API_KEY"]);
+    expect(stuApp.rigRepo.getNodeEnvPassthrough(must(opNode).id)).toEqual(["OPENAI_API_KEY"]);
 
     // readSeatStartupFromSpec on stu: Pi node matches hosts.stu -> kind: "spec" (no startup_source_changed!).
     stuApp.rigRepo.setRigSpecSource(materializedRig.rig.id, specPath);
     const piAdapter = readyAdapter("pi");
     const stuStartup = await stuApp.podInstantiator.readSeatStartupFromSpec({
       rigId: materializedRig.rig.id,
-      nodeId: opNode!.id,
+      nodeId: must(opNode).id,
       adapter: piAdapter,
       sessionName: "operator-agent@kernel",
     });
@@ -430,7 +431,7 @@ ${extraHostsYaml}`,
     const sparkyApp = makeApp(() => ({ hostName: "localhost", selfHostId: "host-e7df0828" }));
     const sparkyStartup = await sparkyApp.podInstantiator.readSeatStartupFromSpec({
       rigId: materializedRig.rig.id,
-      nodeId: opNode!.id,
+      nodeId: must(opNode).id,
       adapter: piAdapter,
       sessionName: "operator-agent@kernel",
     });
@@ -443,7 +444,7 @@ ${extraHostsYaml}`,
     const ambigApp = makeApp(() => ({ hostName: "stu", selfHostId: "sparky" }));
     const ambigStartup = await ambigApp.podInstantiator.readSeatStartupFromSpec({
       rigId: materializedRig.rig.id,
-      nodeId: opNode!.id,
+      nodeId: must(opNode).id,
       adapter: piAdapter,
       sessionName: "operator-agent@kernel",
     });
@@ -974,7 +975,7 @@ hosts:
     expect(unmatched.ok).toBe(true);
     if (unmatched.ok) {
       expect(unmatched.matchedHost).toBeNull();
-      expect(unmatched.spec.pods[0]!.members[0]!.runtime).toBe("agy");
+      expect(must(must(unmatched.spec.pods[0]).members[0]).runtime).toBe("agy");
     }
 
     // 2. Through HTTP /api/rigs/:id/spec-source, an unreadable/malformed config.json fails loudly (never silently returns base).

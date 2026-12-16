@@ -30,6 +30,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 /** The provisioner ContextMonitor takes as its third parameter: the slots the spies below fill. */
 type ContextProvisioner = NonNullable<ConstructorParameters<typeof ContextMonitor>[5]>;
 
@@ -187,7 +188,7 @@ describe("ContextMonitor", () => {
       const marker = (/<!-- openrig-compaction-complete .*? -->/.exec(text))?.[0];
       const target = /Write this attempt's complete restore map to ("(?:[^"\\]|\\.)*")/.exec(text);
       if (marker && target) {
-        const file = JSON.parse(target[1]!) as string; mkdirSync(dirname(file), { recursive: true });
+        const file = JSON.parse(must(target[1])) as string; mkdirSync(dirname(file), { recursive: true });
         writeFileSync(file, "# Completed fixture map\n" + marker + "\n");
       }
       return Promise.resolve({ ok: true, sessionName: _session });
@@ -457,8 +458,8 @@ describe("ContextMonitor", () => {
     await monitor.pollOnce();
 
     // No new nodes or sessions should have been created
-    const rig = rigRepo.getRig(rigRepo.listRigs()[0]!.id);
-    expect(rig!.nodes).toHaveLength(1); // Only the one we seeded
+    const rig = rigRepo.getRig(must(rigRepo.listRigs()[0]).id);
+    expect(must(rig).nodes).toHaveLength(1); // Only the one we seeded
   });
 
   // T9: Claimed/adopted Claude tmux sessions are polled
@@ -486,7 +487,7 @@ describe("ContextMonitor", () => {
 
   it.each(["before", "during", "delivering", "other occupant"])("default-path consent protects pending context (%s)", async timing => {
     const { rig, node, sessionName } = seedClaudeNode();
-    const session = sessionRegistry.getSessionsForRig(rig.id)[0]!;
+    const session = must(sessionRegistry.getSessionsForRig(rig.id)[0]);
     db.prepare("UPDATE sessions SET startup_status='attention_required' WHERE id=?").run(session.id);
     const events = new EventBus(new SqliteRigEventLog(db));
     const pending = () => events.emit({ type: "node.startup_failed", rigId: rig.id, nodeId: node.id,
@@ -511,7 +512,7 @@ describe("ContextMonitor", () => {
   // inside the monitor's transaction and the seat stayed as it was; the seat must still not be promoted to ready.
   it.each(["attention_required", "failed"])("a damaged newest startup event keeps a %s seat from being marked ready on a live prompt", async startup => {
     const { rig, node } = seedClaudeNode();
-    const session = sessionRegistry.getSessionsForRig(rig.id)[0]!;
+    const session = must(sessionRegistry.getSessionsForRig(rig.id)[0]);
     db.prepare("UPDATE sessions SET startup_status=? WHERE id=?").run(startup, session.id);
     db.prepare("INSERT INTO events (rig_id, node_id, type, payload) VALUES (?, ?, 'node.startup_failed', ?)").run(rig.id, node.id, "{not json");
     checkReadySpy.mockResolvedValue({ ready: true });

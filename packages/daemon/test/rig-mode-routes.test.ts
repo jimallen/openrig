@@ -30,6 +30,7 @@ import { rigModeRoutes } from "../src/routes/rig-mode.js";
 import type { OperatorContextMode, OperatorContextModeRecord } from "../src/domain/rig-mode/rig-mode-types.js";
 import { SqliteRigModeBindingStore } from "../src/adapters/sqlite-rig-mode-binding-store.js";
 import { objectOf, objectsOf } from "./helpers/json-values.js";
+import { must } from "./helpers/must.js";
 
 function makeRecord(overrides?: Partial<OperatorContextModeRecord>): OperatorContextModeRecord {
   return {
@@ -247,11 +248,11 @@ describe("rig-mode HTTP routes — slice 09", () => {
     const { app, store } = buildApp(db);
     store.setBinding("rig", "rig-a", "focus", makeRecord({ scope: "rig" }));
     db.prepare("UPDATE operator_context_mode_bindings SET set_at = ? WHERE id = 'rig:rig-a'").run("2026-05-04 01:00:00");
-    const keys = Object.keys(store.getBinding("rig", "rig-a")!);
+    const keys = Object.keys(must(store.getBinding("rig", "rig-a")));
     const listed = objectsOf(objectOf(await (await app.request("/api/rig-mode/bindings")).json(), "list")["bindings"], "bindings")[0];
     const one = objectOf(objectOf(await (await app.request("/api/rig-mode/bindings/rig/rig-a")).json(), "one")["binding"], "binding");
     const effective = objectOf(objectOf(await (await app.request("/api/rig-mode/effective?rig=rig-a")).json(), "effective")["effective"], "effective");
-    for (const served of [listed!, one, objectOf(effective["binding"], "effective binding")]) {
+    for (const served of [must(listed), one, objectOf(effective["binding"], "effective binding")]) {
       expect(served["setAt"]).toBe("2026-05-04 01:00:00");
       expect(Object.keys(served)).toEqual(keys);
     }
@@ -317,7 +318,7 @@ describe("rig-mode HTTP routes — slice 09", () => {
     it("PUT /bindings/global_host/unexpected → 400 qualifier_forbidden; the global-host row does NOT mutate", async () => {
       const { app, store } = buildApp(db);
       store.setBinding("global_host", null, "sleep", makeRecord({ scope: "global_host" }));
-      const before = store.getBinding("global_host", null)!;
+      const before = must(store.getBinding("global_host", null));
       const res = await app.request("/api/rig-mode/bindings/global_host/unexpected", {
         method: "PUT",
         headers: { "content-type": "application/json" },
@@ -326,7 +327,7 @@ describe("rig-mode HTTP routes — slice 09", () => {
       expect(res.status).toBe(400);
       const body = (await res.json()) as { error: string };
       expect(body.error).toBe("qualifier_forbidden");
-      const after = store.getBinding("global_host", null)!;
+      const after = must(store.getBinding("global_host", null));
       expect(after.mode).toBe("sleep");
       expect(after.setAt.text).toBe(before.setAt.text);
     });

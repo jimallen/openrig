@@ -4,6 +4,7 @@
 // ends the excuse while the launch is still inside its own timeout. The env variable overrides any config file, so the rows do not read the machine's config.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createDaemon } from "../src/startup.js";
+import { must } from "./helpers/must.js";
 
 describe("startup wires the reconciler's excuse ceiling to the readiness window in force", () => {
   afterEach(() => { vi.unstubAllEnvs(); });
@@ -15,8 +16,8 @@ describe("startup wires the reconciler's excuse ceiling to the readiness window 
     vi.stubEnv("OPENRIG_RUNTIME_READINESS_TIMEOUT_SECONDS", seconds);
     const { deps, db } = await createDaemon({ dbPath: ":memory:", tmuxExec: () => Promise.resolve("") });
     try {
-      expect(deps.seatIdentityReconciler!.excuseCeilingMs(1)).toBe(expected);
-      expect(deps.seatIdentityReconciler!.excuseCeilingMs(3), "three seats held").toBe(600_000 + 3 * (expected - 600_000));
+      expect(must(deps.seatIdentityReconciler).excuseCeilingMs(1)).toBe(expected);
+      expect(must(deps.seatIdentityReconciler).excuseCeilingMs(3), "three seats held").toBe(600_000 + 3 * (expected - 600_000));
     } finally {
       db.close();
     }

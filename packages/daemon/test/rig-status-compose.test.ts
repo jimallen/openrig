@@ -4,6 +4,7 @@ import type { RestorePlanPreview, RestorePlanPreviewNode } from "../src/domain/r
 import type { RecoveryPlan } from "../src/domain/restore-check-service.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { must } from "./helpers/must.js";
 
 function planNode(over: Omit<Partial<RestorePlanPreviewNode>, "logicalId"> & { logicalId: string }): RestorePlanPreviewNode {
   return {
@@ -59,8 +60,8 @@ describe("composeRigStatus — pure fold of per-seat truths (the LOCK)", () => {
     // Aggregate is blocked BECAUSE seats are blocked.
     expect(out.status).toBe("blocked");
     // The 2 resumable seats stay resume-original in the per-seat table (no global-fresh flip).
-    const a = out.perSeat.find((s) => s.logicalId === "a")!;
-    const b = out.perSeat.find((s) => s.logicalId === "b")!;
+    const a = must(out.perSeat.find((s) => s.logicalId === "a"));
+    const b = must(out.perSeat.find((s) => s.logicalId === "b"));
     expect(a.intendedAction).toBe("resume-original");
     expect(b.intendedAction).toBe("resume-original");
     expect(a.blocked).toBe(false);
@@ -123,8 +124,8 @@ describe("composeRigStatus — pure fold of per-seat truths (the LOCK)", () => {
       ]),
     });
     expect(out.status).toBe("blocked");
-    expect(out.perSeat.find((s) => s.logicalId === "a")!.intendedAction).toBe("resume-original");
-    expect(out.perSeat.find((s) => s.logicalId === "b")!.intendedAction).toBe("awaiting-decision");
+    expect(must(out.perSeat.find((s) => s.logicalId === "a")).intendedAction).toBe("resume-original");
+    expect(must(out.perSeat.find((s) => s.logicalId === "b")).intendedAction).toBe("awaiting-decision");
   });
 
   it("stale-but-present token is DISTINCT from missing (FR-6) and is not itself a blocker", () => {
@@ -134,7 +135,7 @@ describe("composeRigStatus — pure fold of per-seat truths (the LOCK)", () => {
       nodes: [seat("a", "recoverable")],
       plan: plan([planNode({ logicalId: "a", intendedAction: "resume-original", tokenState: "stale" })]),
     });
-    const a = out.perSeat[0]!;
+    const a = must(out.perSeat[0]);
     expect(a.tokenState).toBe("stale");
     expect(a.tokenState).not.toBe("missing");
     expect(a.blocked).toBe(false); // stale is visible, not a blocker

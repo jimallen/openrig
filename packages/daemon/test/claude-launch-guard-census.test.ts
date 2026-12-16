@@ -18,6 +18,7 @@ import nodePath from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
+import { must } from "./helpers/must.js";
 
 const SRC = fileURLToPath(new URL("../src/", import.meta.url));
 
@@ -109,7 +110,7 @@ function sitesInText(rel: string, text: string, treeNames: Names = new Set()): S
     }
     if (ts.isCallExpression(n) && SPAWNERS.test(n.expression.getText(sf)) && spawnedClaude(n.arguments[0], names)) {
       // a Bun.spawn-style array carries its own arguments; the others take them as the second argument
-      const first = n.arguments[0]!;
+      const first = must(n.arguments[0]);
       const argText = isArrayStartingClaude(first, names) || ts.isObjectLiteralExpression(first) ? first.getText(sf) : n.arguments[1]?.getText(sf) ?? "";
       out.push({ file: rel, line, kind: "spawn", text: n.getText(sf).slice(0, 80), covered: usesOperational(argText) });
     }
@@ -126,7 +127,7 @@ function sitesInText(rel: string, text: string, treeNames: Names = new Set()): S
       if (CLAUDE_START.test(whole.replace(/\$\{[^}]*\}/g, (m) => (m.startsWith("${") && /^\$\{[a-zA-Z]*(permissionMode|posture)[a-zA-Z]*\}$/.test(m) ? m : "")) ) || whole.includes('claude ${permissionMode}')) {
         // the identifiers interpolated right after `claude `: permissionMode must come from operationalLaunchArg
         const viaVar = /claude \$\{(\w+)\}/.exec(whole);
-        const covered = !!viaVar && usesOperational(inits.get(viaVar[1]!) ?? "");
+        const covered = !!viaVar && usesOperational(inits.get(must(viaVar[1])) ?? "");
         out.push({ file: rel, line, kind: "classic", text: whole.slice(0, 80), covered });
       }
     }
@@ -182,7 +183,7 @@ describe("OF-250 census: every Claude launch command is built through operationa
 
   it("the non-launch uses are listed, each with a stated reason", () => {
     const outside = [...new Set(all.filter((s) => s.file in NOT_A_LAUNCH).map((s) => s.file))].sort();
-    for (const f of outside) expect(NOT_A_LAUNCH[f]!.length).toBeGreaterThan(20);
+    for (const f of outside) expect(must(NOT_A_LAUNCH[f]).length).toBeGreaterThan(20);
     expect(Object.keys(NOT_A_LAUNCH).sort()).toEqual(expect.arrayContaining(outside));
     // The two the OF-250 brief named stay listed whether or not this instrument's shape-match reaches them.
     expect(Object.keys(NOT_A_LAUNCH)).toEqual(expect.arrayContaining(["domain/native-resume-probe.ts", "domain/node-inventory.ts"]));
@@ -211,13 +212,13 @@ describe("OF-250 census: every Claude launch command is built through operationa
       for (const call of [`spawn("claude", ["--resume", t])`, `cp.spawnSync('claude', args)`, `execFile("claude", ["--resume", t], cb)`, `execFileSync("/opt/homebrew/bin/claude", a)`, `child_process.execSync("claude")`, `fork("claude", [])`]) {
         const sites = find(`const r = ${call};`);
         expect(sites.map((s) => s.kind), call).toEqual(["spawn"]);
-        expect(sites[0]!.covered, call).toBe(false);
+        expect(must(sites[0]).covered, call).toBe(false);
       }
     });
     it("a [\"claude\", ...].join(\" \") command line is found, uncovered", () => {
       const sites = find(`const cmd = ["claude", "--resume", token].join(" ");`);
       expect(sites.map((s) => s.kind)).toEqual(["join"]);
-      expect(sites[0]!.covered).toBe(false);
+      expect(must(sites[0]).covered).toBe(false);
     });
     it("a spawn or join built from operationalLaunchArgs counts as covered", () => {
       expect(find(`spawn("claude", operationalLaunchArgs(choice, [x]))`).map((s) => s.covered)).toEqual([true]);

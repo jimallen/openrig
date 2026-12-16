@@ -35,6 +35,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 const SEAT = "dev-impl@my-rig";
 const PENDING: HcPendingSend = { version: 1, seat: SEAT, address: "t4", token: null, sendStartedAtMs: 4_100_000_000_000, preTurn: 3, preStatus: "idle", preReported: true, commandLed: false, preScreen: null, pasteEchoes: false };
 
@@ -106,7 +107,7 @@ describe("SessionTransport.send to an hc seat", () => {
     expect(result).toMatchObject({ ok: true, path: "hc" });
     expect(hc.deliver).toHaveBeenCalledTimes(1);
     // An agent seat's message carries its delivery token (the exactly-once evidence); see the token tests below.
-    const [deliveredSeat, deliveredText, deliveredOpts] = hc.deliver.mock.calls[0]!;
+    const [deliveredSeat, deliveredText, deliveredOpts] = must(hc.deliver.mock.calls[0]);
     expect(deliveredSeat).toBe(SEAT);
     expect(deliveredText).toMatch(/^hello\n\[openrig delivery [0-9a-f]{12}\]$/);
     expect(deliveredOpts?.token).toMatch(/^[0-9a-f]{12}$/);
@@ -271,14 +272,14 @@ describe("SessionTransport.send to an hc seat", () => {
       expect(result).toMatchObject({ ok: false, path: "hc" });
       expect(rows()).toHaveLength(1);
       expect(rows()[0]).toMatchObject({ senderSession: "compaction@system", destinationSession: SEAT, body: "restore prompt", deliveryState: "indeterminate", deliveryPath: "hc", ackEvidence: evidence });
-      expect(JSON.parse(rows()[0]!.ackDetail!)).toEqual(PENDING);
+      expect(JSON.parse(must(must(rows()[0]).ackDetail))).toEqual(PENDING);
     });
 
     it("a caller with no identity is recorded as non-seat shell attribution, not skipped (the enforcer's stage sends carry none)", async () => {
       bindAs("hc");
       await transport(mockTmux().tmux, hcDelivery(waiting)).send(SEAT, "audit prompt");
       expect(rows()).toHaveLength(1);
-      expect(rows()[0]!.senderSession).toMatch(/^shell:/);
+      expect(must(rows()[0]).senderSession).toMatch(/^shell:/);
       expect(db.prepare("SELECT identity_provenance AS p FROM outbox_entries").get()).toEqual({ p: "origin-unknown:v1" });
     });
 
@@ -300,7 +301,7 @@ describe("SessionTransport.send to an hc seat", () => {
       bindAs("hc");
       const outbox = new OutboxHandler(db);
       outbox.record({ messageClass: "content", outboxId: "wake-intent-q1", senderSession: "planner@my-rig", destinationSession: SEAT, body: "wake", identityProvenance: "transport:v1" }, targetNodeAtAdmission(testOutboxPorts(db).seatDirectory, SEAT));
-      const deliveryCustody = outbox.claimDelivery(["wake-intent-q1"], "wake")!;
+      const deliveryCustody = must(outbox.claimDelivery(["wake-intent-q1"], "wake"));
       const hc = hcDelivery(waiting);
       await transport(mockTmux().tmux, hc).send(SEAT, "wake", { deliveryId: "wake-intent-q1", deliveryCustody, actorSession: "planner@my-rig" });
       expect(hc.deliver.mock.calls.length).toBeGreaterThan(0);
@@ -312,7 +313,7 @@ describe("SessionTransport.send to an hc seat", () => {
       bindAs("hc");
       const outbox = new OutboxHandler(db);
       outbox.record({ messageClass: "content", outboxId: "wake-intent-q2", senderSession: "planner@my-rig", destinationSession: SEAT, body: "wake", identityProvenance: "transport:v1" }, targetNodeAtAdmission(testOutboxPorts(db).seatDirectory, SEAT));
-      const deliveryCustody = outbox.claimDelivery(["wake-intent-q2"], "wake")!;
+      const deliveryCustody = must(outbox.claimDelivery(["wake-intent-q2"], "wake"));
       const hc = hcDelivery(waiting);
       await transport(mockTmux().tmux, hc).send(SEAT, "wake", { committedOutboxIds: ["wake-intent-q2"], deliveryCustody, actorSession: "planner@my-rig" });
       expect(hc.deliver.mock.calls.length).toBeGreaterThan(0);

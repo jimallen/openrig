@@ -35,6 +35,7 @@ import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { nodeSpecLibrary } from "./helpers/agent-image-shelves.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { must } from "./helpers/must.js";
 
 function rigWith(member: Partial<RigSpecPodMember> & { id: string }): RigSpec {
   return {
@@ -64,7 +65,7 @@ function roundTripMember(member: Partial<RigSpecPodMember> & { id: string }): { 
   const validation = RigSpecSchema.validate(parsed);
   expect(validation.errors, `round-trip must stay schema-valid: ${validation.errors?.join("; ")}`).toEqual([]);
   const normalized = RigSpecSchema.normalize(parsed as Record<string, unknown>);
-  return { yaml, member: normalized.pods[0]!.members[0]! };
+  return { yaml, member: must(must(normalized.pods[0]).members[0]) };
 }
 
 describe("OPR.0.5.6.23 member (a) — codec round-trip preserves every optional sessionSource field", () => {
@@ -86,7 +87,7 @@ describe("OPR.0.5.6.23 member (a) — codec round-trip preserves every optional 
       const { yaml, member } = roundTripMember({ id: "impl", sessionSource: input });
       expect(member.sessionSource, `arm ${input.mode}`).toEqual(input);
       const parsed = RigSpecCodec.parse(yaml) as { pods: { members: Record<string, unknown>[] }[] };
-      const rawRef = (parsed.pods[0]!.members[0]!["session_source"] as { ref: Record<string, unknown> }).ref;
+      const rawRef = (must(must(parsed.pods[0]).members[0])["session_source"] as { ref: Record<string, unknown> }).ref;
       expect(Object.keys(rawRef).sort(), `arm ${input.mode}: no ref key may silently vanish`)
         .toEqual(Object.keys(input.ref).sort());
     }
@@ -203,7 +204,7 @@ describe("OPR.0.5.6.23 member (b) — fork-ingress memberFragment forwards every
     });
     expect(res.status).toBe(201);
     expect(addMember).toHaveBeenCalledTimes(1);
-    const fragment = addMember.mock.calls[0]![2];
+    const fragment = must(addMember.mock.calls[0])[2];
     // base RED: the fragment forwards only runtime/agent_ref/profile/cwd/
     // codex_config_profile/permission_policy — these four are dropped.
     expect(fragment["model"]).toBe("claude-opus-5");

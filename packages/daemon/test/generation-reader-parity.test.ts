@@ -15,6 +15,7 @@ import { logicalId } from "../src/domain/logical-id.js";
 import { sessionName } from "../src/domain/session-name.js";
 import type { NodeId } from "../src/domain/node-id.js";
 import type { RigId } from "../src/domain/rig-id.js";
+import { must } from "./helpers/must.js";
 
 describe("generation reader parity across capture, rehydrate and restore-check", () => {
   it("matches the base query with older and foreign generations excluded", () => {
@@ -24,9 +25,9 @@ describe("generation reader parity across capture, rehydrate and restore-check",
       const rig = setup.rigRepo.createRig("parity-rig");
       const node = setup.rigRepo.addNode(rig.id, logicalId("seat"), { runtime: "claude-code" });
       const old = setup.sessionRegistry.registerSession(node.id, sessionName("seat@parity-rig"));
-      const oldGeneration = setup.sessionRegistry.currentOccupantTenure(node.id)!.generationUuid;
+      const oldGeneration = must(setup.sessionRegistry.currentOccupantTenure(node.id)).generationUuid;
       const current = setup.sessionRegistry.registerSession(node.id, sessionName("seat@parity-rig"));
-      const currentGeneration = setup.sessionRegistry.currentOccupantTenure(node.id)!.generationUuid;
+      const currentGeneration = must(setup.sessionRegistry.currentOccupantTenure(node.id)).generationUuid;
       setup.sessionRegistry.markDetached(old.id);
       setup.sessionRegistry.markDetached(current.id);
       const foreign = setup.rigRepo.createRig("foreign-rig");
@@ -51,7 +52,7 @@ describe("generation reader parity across capture, rehydrate and restore-check",
       const next = capture(port).captureSnapshot(rig.id, "auto-rehydrate");
       expect(next.data.activeOccupantsByNode).toEqual(prior.data.activeOccupantsByNode);
       expect(next.data.activeOccupantsByNode?.[node.id]).toEqual({ kind: "resolved", sessionId: current.id });
-      const live = setup.rigRepo.getRig(rig.id)!;
+      const live = must(setup.rigRepo.getRig(rig.id));
       const events = new SqliteRigEventLog(db);
       expect(matchesSnapshotOccupants(new SqliteRehydrateSnapshotFacts(db), events, live, prior, port)).toBe(matchesSnapshotOccupants(new SqliteRehydrateSnapshotFacts(db), events, live, prior, legacy));
       expect(assessRehydrateState(new SqliteRehydrateSnapshotFacts(db), events, live, port)).toEqual(assessRehydrateState(new SqliteRehydrateSnapshotFacts(db), events, live, legacy));

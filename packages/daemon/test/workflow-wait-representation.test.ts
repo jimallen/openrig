@@ -21,6 +21,7 @@ import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 import { workflowStores } from "./helpers/workflow-stores.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { testHostRegistryPath } from "./helpers/host-environment.js";
+import { must } from "./helpers/must.js";
 
 const AUTHORED_WAIT_SPEC = readFileSync(
   new URL("./fixtures/workflow-authored-wait.yaml", import.meta.url),
@@ -80,8 +81,8 @@ describe("workflow authored waiting re-presentation", () => {
 
     const wake = queueRepo.getParkWakeStatus(created.entryQitemId);
     expect(wake).toMatchObject({ kind: "timer", live: true });
-    const timer = watchdogRepo.getById(wake!.ref)!;
-    const timerMessage = parseWatchdogSpec(timer.specYaml).message!;
+    const timer = must(watchdogRepo.getById(must(wake).ref));
+    const timerMessage = must(parseWatchdogSpec(timer.specYaml).message);
     expect(timer.intervalSeconds).toBe(60);
     expect(timerMessage).toContain(created.entryQitemId);
     expect(timerMessage).toContain(entryCommand);
@@ -123,20 +124,20 @@ describe("workflow authored waiting re-presentation", () => {
       exit: "handoff",
       actorSession: "worker@rig",
     });
-    const nextCommand = commandFor(created.instance.instanceId, handoff.nextQitemId!, "next@rig");
-    const nextBody = queueRepo["getByIdOrThrow"](handoff.nextQitemId!).body;
+    const nextCommand = commandFor(created.instance.instanceId, must(handoff.nextQitemId), "next@rig");
+    const nextBody = queueRepo["getByIdOrThrow"](must(handoff.nextQitemId)).body;
     expect(nextBody).toContain(`Continuation: ${nextCommand}`);
     expect(nextBody).toContain("shortcut, not the whole story");
 
     await reconstructed.project({
       instanceId: created.instance.instanceId,
-      currentPacketId: handoff.nextQitemId!,
+      currentPacketId: must(handoff.nextQitemId),
       exit: "waiting",
       actorSession: "next@rig",
       blockedOn: "external:ordinary-wait",
     });
-    expect(queueRepo["getByIdOrThrow"](handoff.nextQitemId!).state).toBe("blocked");
-    expect(queueRepo.getParkWakeStatus(handoff.nextQitemId!)).toBeNull();
+    expect(queueRepo["getByIdOrThrow"](must(handoff.nextQitemId)).state).toBe("blocked");
+    expect(queueRepo.getParkWakeStatus(must(handoff.nextQitemId))).toBeNull();
   });
 
   it("refreshes the exact continuation command when a frontier packet is rerouted or redriven", async () => {

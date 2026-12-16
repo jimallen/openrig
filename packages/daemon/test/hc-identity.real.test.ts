@@ -5,6 +5,7 @@ import { HcHost, hcTerminalName, SEAT_LABEL } from "../src/adapters/hc-host.js";
 import { HcIdentity, sessionEnvLabels } from "../src/adapters/hc-identity.js";
 import { HC, PrivateCore, waitUntil } from "./helpers/hc-private-core.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { must } from "./helpers/must.js";
 
 /** The process's name as the OS reports it: `comm` on Linux (the bare name); on macOS `comm` is the full path, so its `ucomm` (the process name). */
 const comm = (pid: number) => spawnSync("ps", ["-p", String(pid), "-o", process.platform === "darwin" ? "ucomm=" : "comm="], { encoding: "utf8" }).stdout.trim();
@@ -26,7 +27,7 @@ describe.skipIf(!HC)("HcIdentity against a private hc core", () => {
     await expect(host.createSession("dev@rig", core.root)).resolves.toEqual({ ok: true });
     await core.client.call("terminal.run", { argv: ["sleep", "600"], name: "plain", no_parent: true, no_notify: true, outlive_parent: true });
     const shell = await waitUntil(async () => (await get("qa@rig")).foreground, (fg) => !!fg && fg.name === comm(fg.pid), "qa@rig shell");
-    shellName = shell!.name;
+    shellName = must(shell).name;
     expect(["sh", "bash"], "the seat's shell is /bin/sh").toContain(shellName);
   }, 30_000);
 
@@ -54,7 +55,7 @@ describe.skipIf(!HC)("HcIdentity against a private hc core", () => {
     const pid = await identity.getPanePid("qa@rig");
     expect(pid).toBe(terminal.pid);
     expect(await identity.getPanePid(terminal.address)).toBe(pid);
-    expect(comm(pid!)).toBe(shellName);
+    expect(comm(must(pid))).toBe(shellName);
     await expect(identity.getPaneCommand("qa@rig")).resolves.toBe(shellName);
   });
 
@@ -100,9 +101,9 @@ describe.skipIf(!HC)("HcIdentity against a private hc core", () => {
 
   it("names the seats in the snapshot, with their terminals, and no activity without a clock", async () => {
     const snapshot = await identity.readSessionWindowSnapshot();
-    expect([...snapshot!.sessions].sort()).toEqual(["dev@rig", "qa@rig"]);
-    expect(snapshot!.targets.get("qa@rig")).toBe((await get("qa@rig")).address);
-    expect(snapshot!.activity.size).toBe(0);
+    expect([...must(snapshot).sessions].sort()).toEqual(["dev@rig", "qa@rig"]);
+    expect(must(snapshot).targets.get("qa@rig")).toBe((await get("qa@rig")).address);
+    expect(must(snapshot).activity.size).toBe(0);
   });
 
   it("takes a seat's activity from the clock it is given: status_ms, once a program reports", async () => {
@@ -111,9 +112,9 @@ describe.skipIf(!HC)("HcIdentity against a private hc core", () => {
     const statusSeconds = (t: HcTerminal) => ("status_ms" in t && typeof t.status_ms === "number" ? t.status_ms / 1000 : null);
     const clocked = new HcIdentity(core.client, { activity: statusSeconds });
     await expect.poll(async () => (await clocked.readAllSessionWindowActivity())?.has("rep@rig")).toBe(true);
-    const activity = (await clocked.readAllSessionWindowActivity())!;
+    const activity = must(await clocked.readAllSessionWindowActivity());
     expect(activity.size).toBe(1);
-    expect(Math.abs(activity.get("rep@rig")! - Date.now() / 1000)).toBeLessThan(60);
+    expect(Math.abs(must(activity.get("rep@rig")) - Date.now() / 1000)).toBeLessThan(60);
   });
 
   it("reads a seat killed as dead, with no pid and no command, and gone from the listing", async () => {

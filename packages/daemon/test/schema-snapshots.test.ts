@@ -4,6 +4,7 @@ import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { coreSchema } from "../src/db/migrations/001_core_schema.js";
 import { snapshotsSchema } from "../src/db/migrations/004_snapshots.js";
+import { must } from "./helpers/must.js";
 
 describe("004_snapshots", () => {
   let db: Database.Database;
@@ -83,7 +84,7 @@ describe("004_snapshots", () => {
       .prepare("SELECT id FROM snapshots WHERE rig_id = ? AND kind = ?")
       .all("rig-1", "pre_restore") as { id: string }[];
     expect(preRestoreSnaps).toHaveLength(1);
-    expect(preRestoreSnaps[0]!.id).toBe("snap-2");
+    expect(must(preRestoreSnaps[0]).id).toBe("snap-2");
   });
 
   it("query ordered by created_at (most recent last)", () => {

@@ -7,6 +7,7 @@ import { hermeticGitEnv } from "./helpers/hermetic-git-env.js";
 import { afterEach, expect, it } from "vitest";
 import { ClaudeCodeAdapter } from "../src/adapters/claude-code-adapter.js";
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
+import { must } from "./helpers/must.js";
 
 const roots: string[] = [];
 afterEach(() => { for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true }); });
@@ -42,7 +43,7 @@ it.each(["-fd", "-fdx"])("keeps the configured real relay working after project 
   expect(projection.projected).toContain("activity");
   const settings = fs.readFileSync(settingsPath, "utf8");
   const parsed = JSON.parse(settings) as { hooks: { Stop: { hooks: { command: string }[] }[] } };
-  const command = parsed.hooks.Stop[0]!.hooks[0]!.command;
+  const command = must(must(parsed.hooks.Stop[0]).hooks[0]).command;
   // The contract is a still-configured hook. Explicitly protect settings, rather than
   // assuming Claude automatically ignores them or claiming to test its settings cache.
   if (flag === "-fd") {

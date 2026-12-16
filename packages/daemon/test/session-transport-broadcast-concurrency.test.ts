@@ -28,6 +28,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 const seat = (i: number) => `s${String(i).padStart(2, "0")}@bc-rig`;
 
 describe("SessionTransport.broadcast", () => {
@@ -122,8 +123,8 @@ describe("SessionTransport.broadcast", () => {
     await transport.broadcast({ sessions: sessions(3) }, "body", { envelopeSender: "boss@bc-rig", deliveryId: "D1" });
     expect(seen).toHaveLength(3);
     expect(new Set(seen.map((c) => c.text)).size, "one envelope for the fan-out (the scale line names every recipient)").toBe(1);
-    expect(seen[0]!.text).toContain("From: boss@bc-rig");
-    for (const name of sessions(3)) expect(seen[0]!.text).toContain(name);
+    expect(must(seen[0]).text).toContain("From: boss@bc-rig");
+    for (const name of sessions(3)) expect(must(seen[0]).text).toContain(name);
     // workspaces-d7l: the seat's `@` is not in the alphabet a gate marker carries, so the seat is encoded into the id (`markableIdPart`).
     for (const call of seen) expect(call.deliveryId).toBe(`D1:${call.name.replace("@", "_40")}`);
   });

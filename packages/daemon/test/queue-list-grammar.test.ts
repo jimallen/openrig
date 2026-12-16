@@ -4,6 +4,7 @@ import type Database from "better-sqlite3";
 import type { EventBus } from "../src/domain/event-bus.js";
 import { composeQueueRepository, type ComposedQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { stubOf } from "./helpers/tmux-stub.js";
+import { must } from "./helpers/must.js";
 
 function createTestDb(): Database.Database {
   const db = createDb();
@@ -150,8 +151,8 @@ describe("OPR.0.4.0.32 — queue list grammar revision", () => {
   it("AC-3: compact excludes body and chainOfRecord", () => {
     seed(db, "q-1", { source: "a@rig", destination: "b@rig", body: "Big body here" });
     const compact = repo.list({ compact: true });
-    expect(compact[0]!).not.toHaveProperty("body");
-    expect(compact[0]!).not.toHaveProperty("chainOfRecord");
+    expect(must(compact[0])).not.toHaveProperty("body");
+    expect(must(compact[0])).not.toHaveProperty("chainOfRecord");
   });
 
   // -- AC-4: axes compose --
@@ -183,8 +184,8 @@ describe("OPR.0.4.0.32 — queue list grammar revision", () => {
   it("AC-5: no new params = full unscoped list (back-compat)", () => {
     seed(db, "q-1", { source: "a@rig", destination: "b@rig", state: "done", body: "Full body" });
     const items = repo.list({});
-    expect(items[0]!.body).toBe("Full body");
-    expect(items[0]!.chainOfRecord).toBeDefined();
+    expect(must(items[0]).body).toBe("Full body");
+    expect(must(items[0]).chainOfRecord).toBeDefined();
   });
 
   // -- asSession (--mine) still works --

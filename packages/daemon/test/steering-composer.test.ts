@@ -24,6 +24,7 @@ import {
   steeringOptsFromEnv,
   steeringOptsFromSettings,
 } from "../src/domain/steering/steering-composer.js";
+import { must } from "./helpers/must.js";
 
 describe("Operator Surface Reconciliation v0 — matchRailItemCode", () => {
   it("extracts PL-XXX codes from arbitrary text", () => {
@@ -116,9 +117,9 @@ describe("Operator Surface Reconciliation v0 — SteeringComposer", () => {
     const composer = new SteeringComposer({ reader: createNodeFileIo().reader, workspaceRoot });
     const out = composer.compose();
     expect(out.priorityStack).not.toBeNull();
-    expect(out.priorityStack!.content).toBe("# Priority\n- Do X\n- Avoid Y\n");
-    expect(out.priorityStack!.byteCount).toBeGreaterThan(0);
-    expect(out.priorityStack!.mtime).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+    expect(must(out.priorityStack).content).toBe("# Priority\n- Do X\n- Avoid Y\n");
+    expect(must(out.priorityStack).byteCount).toBeGreaterThan(0);
+    expect(must(out.priorityStack).mtime).toMatch(/^\d{4}-\d{2}-\d{2}T/);
   });
 
   it("priority stack null + unavailable diagnostic when STEERING.md absent", () => {
@@ -135,16 +136,16 @@ describe("Operator Surface Reconciliation v0 — SteeringComposer", () => {
     const composer = new SteeringComposer({ reader: createNodeFileIo().reader, workspaceRoot });
     const out = composer.compose();
     expect(out.roadmapRail).not.toBeNull();
-    const items = out.roadmapRail!.items;
+    const items = must(out.roadmapRail).items;
     expect(items).toHaveLength(4);
     expect(items[0]?.railItemCode).toBe("PL-005");
     expect(items[0]?.done).toBe(true);
     expect(items[2]?.railItemCode).toBe("PL-022");
     expect(items[2]?.isNextUnchecked).toBe(true);
     expect(items[3]?.isNextUnchecked).toBe(false);
-    expect(out.roadmapRail!.counts.done).toBe(2);
-    expect(out.roadmapRail!.counts.total).toBe(4);
-    expect(out.roadmapRail!.counts.nextUncheckedLine).toBe(items[2]?.line);
+    expect(must(out.roadmapRail).counts.done).toBe(2);
+    expect(must(out.roadmapRail).counts.total).toBe(4);
+    expect(must(out.roadmapRail).counts.nextUncheckedLine).toBe(items[2]?.line);
   });
 
   it("lane rails group by mode-N; top-N prefers non-done; next-pull marks first non-done non-blocked", () => {
@@ -157,14 +158,14 @@ describe("Operator Surface Reconciliation v0 — SteeringComposer", () => {
     const composer = new SteeringComposer({ reader: createNodeFileIo().reader, workspaceRoot, topNPerLane: 3 });
     const out = composer.compose();
     expect(out.laneRails).toHaveLength(2);
-    const mode2 = out.laneRails.find((l) => l.laneId === "mode-2")!;
+    const mode2 = must(out.laneRails.find((l) => l.laneId === "mode-2"));
     expect(mode2.healthBadges).toEqual({ active: 2, blocked: 1, done: 1, total: 4 });
     expect(mode2.nextPullLine).not.toBeNull();
     const nextPullItem = mode2.topItems.find((i) => i.isNextPull);
     expect(nextPullItem?.text).toBe("gamma next");
     // Top-3 prefers non-done — beta (blocked) and gamma+delta (active) come before alpha (done).
     expect(mode2.topItems.map((i) => i.text)).toEqual(["beta blocked", "gamma next", "delta later"]);
-    const mode3 = out.laneRails.find((l) => l.laneId === "mode-3")!;
+    const mode3 = must(out.laneRails.find((l) => l.laneId === "mode-3"));
     expect(mode3.nextPullLine).toBeNull();
   });
 

@@ -32,6 +32,7 @@ import { SqliteWorkflowInstances } from "../src/adapters/sqlite-workflow-instanc
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { testHostRegistryPath } from "./helpers/host-environment.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { must } from "./helpers/must.js";
 /** The send QueueRepository takes in its transport option: the slot `terminal` below fills. */
 type TransportSend = NonNullable<NonNullable<ConstructorParameters<typeof QueueRepository>[2]>["transport"]>["send"];
 
@@ -40,7 +41,7 @@ type TransportSend = NonNullable<NonNullable<ConstructorParameters<typeof QueueR
 vi.mock("../src/adapters/node-settings-file.js", async importOriginal => {
   const actual = await importOriginal<typeof import("../src/adapters/node-settings-file.js")>();
   return { ...actual,
-    openSettingsStore: (configPath?: string) => actual.openSettingsStore(configPath ?? join(process.env["OPENRIG_HOME"]!, "config.json")) };
+    openSettingsStore: (configPath?: string) => actual.openSettingsStore(configPath ?? join(must(process.env["OPENRIG_HOME"]), "config.json")) };
 });
 
 const human = (name: string): HumanFragment => ({ entityId: name, class: "human", displayName: name,
@@ -97,8 +98,8 @@ describe.each(["serial", "dependency"])("workflow registered-human selection at 
     terminal.mockClear();
     await fail(first);
     expect(exceptions()[0]).toMatchObject({ destination_session: "decision-owner@external", tier: "human-gate" });
-    expect(exceptions()[0]!["evidence_ref"]).toBe(`rig workflow trace ${first.instance.instanceId}`);
-    expect(exceptions()[0]!["last_nudge_result"]).toMatch(/^gateway-owned:/);
+    expect(must(exceptions()[0])["evidence_ref"]).toBe(`rig workflow trace ${first.instance.instanceId}`);
+    expect(must(exceptions()[0])["last_nudge_result"]).toMatch(/^gateway-owned:/);
     expect(terminal).not.toHaveBeenCalled();
     const second = await start();
     db.prepare("UPDATE queue_items SET ts_created = '2020-01-01T00:00:00.000Z' WHERE qitem_id = ?").run(second.entryQitemId);
@@ -106,10 +107,10 @@ describe.each(["serial", "dependency"])("workflow registered-human selection at 
     const ensure = composeEnsureStuckExceptionItem({ db, workflowInstances: new SqliteWorkflowInstances(db), queueRepo: queue, humanFallbackSeat,
       resolveRoute: (n, v, c, r) => runtime.resolveExceptionRouteFor(n, v, c, r) });
     const result = await ensure({ workflowName: second.instance.workflowName, workflowVersion: second.instance.workflowVersion,
-      createdBySession: "ops@rig", verdict: runtime.inspect(second.instance.instanceId).frontier[0]!.deadline });
+      createdBySession: "ops@rig", verdict: must(runtime.inspect(second.instance.instanceId).frontier[0]).deadline });
     expect(result.outcome).toBe("created");
-    expect(queue.getById(result.qitemId!)?.destinationSession).toBe("decision-owner@external");
-    expect(queue.getById(result.qitemId!)?.lastNudgeResult).toMatch(/^gateway-owned:/);
+    expect(queue.getById(must(result.qitemId))?.destinationSession).toBe("decision-owner@external");
+    expect(queue.getById(must(result.qitemId))?.lastNudgeResult).toMatch(/^gateway-owned:/);
     expect(terminal).not.toHaveBeenCalled();
   });
 
@@ -131,7 +132,7 @@ describe.each(["serial", "dependency"])("workflow registered-human selection at 
     const app = new Hono();
     app.use("*", async (c, next) => { setContextValue(c, "workflowRuntime", runtime); setContextValue(c, "eventBus", bus); await next(); });
     app.route("/workflow", workflowRoutes());
-    const inspected = runtime.exceptionReadiness(i.instance.instanceId)!;
+    const inspected = must(runtime.exceptionReadiness(i.instance.instanceId));
     expect(inspected.selection.state).toBe("missing");
     expect(inspected.routes.map(route => route.state)).toEqual([state, state]);
     const response = await app.request("/workflow/project", { method: "POST", headers: { "content-type": "application/json" },
@@ -236,7 +237,7 @@ describe.each(["serial", "dependency"])("workflow registered-human selection at 
           if (faultExpected) expect(await response.json()).toMatchObject({ error: "internal_error", message: readFault.message });
         } else {
           const pending = ensure({ workflowName: i.instance.workflowName, workflowVersion: i.instance.workflowVersion,
-            createdBySession: "ops@rig", verdict: runtime.inspect(i.instance.instanceId).frontier[0]!.deadline });
+            createdBySession: "ops@rig", verdict: must(runtime.inspect(i.instance.instanceId).frontier[0]).deadline });
           if (faultExpected) await expect(pending).rejects.toBe(readFault);
           else expect((await pending).outcome).toBe("created");
         }
@@ -281,7 +282,7 @@ describe.each(["serial", "dependency"])("workflow registered-human selection at 
   it("distinguishes an intentional human policy from an unselected ordinary owner and checks authored target identity", async () => {
     add("owner-one");
     const missing = await start();
-    const r = runtime.exceptionReadiness(missing.instance.instanceId)!;
+    const r = must(runtime.exceptionReadiness(missing.instance.instanceId));
     expect(r.selection).toMatchObject({ state: "missing", role: null, source: specPath + "#workflow.exception_routing.orchestrator_role" });
     expect(r.nextAction).toContain(`A defined entry/ordinary role does not select exception ownership. Select the intended declared role at ${specPath}#workflow.exception_routing.orchestrator_role.`);
     expect(r.routes[0]).toMatchObject({ position: "fallback", roleResolution: "missing-selection", destinationSession: "owner-one@external" });

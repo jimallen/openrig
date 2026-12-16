@@ -11,6 +11,7 @@ import type {
 } from "../src/domain/classification-ports.js";
 import type { PersistedEvent, RigEvent } from "../src/domain/rig-event-types.js";
 import { mintEvidenceEpoch, storedTimeOf, type Instant } from "../src/domain/time-values.js";
+import { must } from "./helpers/must.js";
 
 const T0 = Date.parse("2026-11-23T10:00:00.000Z");
 const iso = (ms: number): string => new Date(ms).toISOString();
@@ -86,7 +87,7 @@ class FakeAttempts implements ClassificationAttempts {
         createdAt: storedTimeOf(a.at), updatedAt: storedTimeOf(a.at),
       }) };
     }
-    const cur = this.byId(decision.attemptId)!;
+    const cur = must(this.byId(decision.attemptId));
     if (decision.kind === "exhaust") {
       this.store({ ...cur, status: "exhausted", retryAfter: null, updatedAt: storedTimeOf(decision.at), reason: cur.reason ?? decision.reasonIfNone });
       return { kind: "exhausted", attemptId: decision.attemptId };
@@ -101,7 +102,7 @@ class FakeAttempts implements ClassificationAttempts {
     this.decides += 1;
     const decision = decide({ activeLease: this.leases.findActive(), attempt: this.byId(attemptId) });
     if (decision.kind === "refuse") return { kind: "refused", error: decision.error };
-    const cur = this.byId(attemptId)!;
+    const cur = must(this.byId(attemptId));
     return { kind: "finished", attempt: this.store({ ...cur, status: decision.status, reason: decision.reason, retryAfter: decision.retryAfter, updatedAt: storedTimeOf(decision.at) }) };
   }
   eligible(query: EligibleQuery): EligiblePage | { kind: "unknown_cursor" } {
@@ -287,7 +288,7 @@ describe("ClassificationAttemptLedger decides over the facts its store reads", (
     expect(code(() => begin(w, lease.leaseId))).toBe("attempt_not_due");
     w.tick(1_000);
     expect(begin(w, lease.leaseId).attemptCount).toBe(2);
-    const b = w.attemptsStore.getById(a.attemptId)!;
+    const b = must(w.attemptsStore.getById(a.attemptId));
     w.ledger.abstain({ attemptId: b.attemptId, executionId: b.executionId, leaseId: lease.leaseId, classifierSession: "c@rig", reason: "below threshold" });
     expect(code(() => begin(w, lease.leaseId))).toBe("attempt_terminal");
   });

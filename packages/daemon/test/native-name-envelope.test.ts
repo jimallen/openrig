@@ -9,13 +9,14 @@ import { join } from "node:path";
 import { nameEnvelope, mayHoldClosingTag, NAME_ENVELOPE_PARSER_LITERAL, NAME_ENVELOPE_TAG } from "../src/domain/native-name-envelope.js";
 import { fileIncludes, probeClaudeBinary } from "../src/adapters/native-inbox-os.js";
 import { parseNativeMarkers, nativeMarker, INJECT_FORMAT_LITERAL } from "../src/domain/claude-native-inbox.js";
+import { must } from "./helpers/must.js";
 
 const SENDER = "build-ux@eztrack";
 const PARSER = new RegExp(`^<${NAME_ENVELOPE_TAG}(?: from-name="([^"<>\\n\\r]+)")?>\\n([\\s\\S]*)\\n</${NAME_ENVELOPE_TAG}>$`);
 
 function parse(content: string): { name: string | undefined; body: string } | null {
   const m = PARSER.exec(content);
-  return m ? { name: m[1], body: m[2]! } : null;
+  return m ? { name: m[1], body: must(m[2]) } : null;
 }
 
 describe("nameEnvelope: the exact shape claude 2.1.314 builds", () => {
@@ -35,8 +36,8 @@ describe("nameEnvelope: the exact shape claude 2.1.314 builds", () => {
   ])("%s: enveloped, parsed back to the same name and body, markers intact", (_label, body) => {
     const env = nameEnvelope(SENDER, body);
     expect(env).not.toBeNull();
-    expect(parse(env!)).toEqual({ name: SENDER, body });
-    expect(parseNativeMarkers(env!)).toEqual(parseNativeMarkers(body));
+    expect(parse(must(env))).toEqual({ name: SENDER, body });
+    expect(parseNativeMarkers(must(env))).toEqual(parseNativeMarkers(body));
   });
 });
 
@@ -78,7 +79,7 @@ describe("nameEnvelope: only a name the normalisation leaves unchanged", () => {
 
   it("control: seat and daemon identities are enveloped", () => {
     for (const name of ["build-ux@eztrack", "watchdog@system", "daemon@kernel", "dev.impl@rig_1", `${"a".repeat(56)}@eztrack`]) {
-      expect(parse(nameEnvelope(name, "x")!)?.name).toBe(name);
+      expect(parse(must(nameEnvelope(name, "x")))?.name).toBe(name);
     }
   });
 });

@@ -11,6 +11,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
+import { must } from "./helpers/must.js";
 
 const PACKAGE_DIR = fileURLToPath(new URL("..", import.meta.url));
 const RUNNER = path.join(PACKAGE_DIR, "src", "adapters", "pi-runner.ts");
@@ -56,7 +57,7 @@ async function seatExtensions(): Promise<string[]> {
   expect(exited, "the runner started the fake pi and ended").toBe(0);
   expect(fs.readdirSync(root).filter((entry) => entry.startsWith("tsx-")), "extension discovery leaves the shared cache alone").toEqual([]);
   const argv = JSON.parse(fs.readFileSync(argvFile, "utf8")) as string[];
-  return argv.flatMap((arg, i) => (arg === "--extension" && argv[i + 1] ? [argv[i + 1]!] : []));
+  return argv.flatMap((arg, i) => (arg === "--extension" && argv[i + 1] ? [must(argv[i + 1])] : []));
 }
 
 it("discovers runner extensions without populating the shared TypeScript cache", async () => {
@@ -77,21 +78,21 @@ async function piTurn(sdkRoot: string, extensions: string[]): Promise<TurnResult
   child.stderr.on("data", (d) => { out += String(d); });
   const exited = await new Promise<number | null>((resolve) => { child.on("exit", (code) => { resolve(code); }); setTimeout(() => { child.kill("SIGKILL"); resolve(null); }, 60_000); });
   expect(exited, out).toBe(0);
-  return JSON.parse(out.trim().split("\n").at(-1)!) as TurnResult;
+  return JSON.parse(must(out.trim().split("\n").at(-1))) as TurnResult;
 }
 
 describe.skipIf(PI_SDK_ROOT === null)("a Pi seat whose bash command is killed by its timeout reads that the work may still complete (workspaces-tafm; NOT RUN without an installed Pi)", () => {
   it("the real runner's extensions, loaded into a real Pi turn, add the note to the timed-out result; the handed-off work completes after it", async () => {
     const extensions = await seatExtensions();
-    const turn = await piTurn(PI_SDK_ROOT!, extensions);
+    const turn = await piTurn(must(PI_SDK_ROOT), extensions);
     // Pi's own behaviour, the defect's mechanism: killed at 1 s, step 1 done, the handed-off job finishes after the tool returned.
     expect(turn.results).toHaveLength(1);
-    expect(turn.results[0]!.isError).toBe(true);
-    expect(turn.results[0]!.text).toContain("did-step1");
-    expect(turn.results[0]!.text).toContain("Command timed out after 1 seconds");
+    expect(must(turn.results[0]).isError).toBe(true);
+    expect(must(turn.results[0]).text).toContain("did-step1");
+    expect(must(turn.results[0]).text).toContain("Command timed out after 1 seconds");
     expect([turn.step1, turn.handedOffWhenTheToolReturned, turn.handedOffLater]).toEqual([true, false, true]);
     // What a seat's extensions add: the model is told the work may still complete, and to check before saying it did not run.
-    expect(turn.results[0]!.text).toContain("OpenRig: if the shell had started, it was killed at that point, not the work it started.");
-    expect(turn.results[0]!.text).toContain("before reporting the action as not run");
+    expect(must(turn.results[0]).text).toContain("OpenRig: if the shell had started, it was killed at that point, not the work it started.");
+    expect(must(turn.results[0]).text).toContain("before reporting the action as not run");
   }, 200_000);
 });

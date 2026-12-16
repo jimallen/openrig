@@ -27,6 +27,7 @@ import {
 import { buildPairedScratchRigName, RigPairedArmDriver, type LiveArmRunContext } from "./helpers/eval-paired-rig-driver.js";
 import { runPairedEvals, type PairedArmDriver, type PairedArmExecutionRequest } from "./helpers/eval-paired-runner.js";
 import type { PairedEvalCase, PairedEvalRuntime } from "./helpers/eval-paired-schema.js";
+import { must } from "./helpers/must.js";
 
 const LOGIN: ClaudeAuthFacts = { loggedIn: true, authMethod: "claude.ai", email: null, orgId: null, orgName: null, subscriptionType: null };
 const loggedIn = (): Promise<UsageReadOutcome<ClaudeAuthAnswer>> => Promise.resolve({ ok: true, observedAt: "2026-12-15T00:00:00.000Z", auth: LOGIN });
@@ -275,8 +276,8 @@ describe("workspaces-o0fxd: RigPairedArmDriver preflight and the claude arm", ()
     const out = await driver.executeArm(claudeRequest());
     await out.dispose?.();
     expect(contexts).toHaveLength(1);
-    expect(contexts[0]!.claudeHome).toEqual({ evalHome, operatorHome, accountHome });
-    expect(contexts[0]!.rigYaml).toContain(`        claude_config_dir: ${JSON.stringify(evalHome)}\n`);
+    expect(must(contexts[0]).claudeHome).toEqual({ evalHome, operatorHome, accountHome });
+    expect(must(contexts[0]).rigYaml).toContain(`        claude_config_dir: ${JSON.stringify(evalHome)}\n`);
   });
 
   it("reads OPENRIG_EVAL_CLAUDE_HOME from the runner's environment when no explicit home is given", async () => {
@@ -378,7 +379,7 @@ describe("workspaces-o0fxd: RigPairedArmDriver preflight and the claude arm", ()
     const { driver, logins } = driverWith({ seedHome: false });
     const error = await driver.preflight(["claude-code"]).then(() => null, (e: unknown) => (e instanceof Error ? e.message : String(e)));
     expect(error).toMatch(/eval_claude_home_first_run_incomplete/);
-    const named = ["theme", "skipDangerousModePermissionPrompt", "hasCompletedOnboarding"].filter((k) => error!.includes(`does not set ${k}`));
+    const named = ["theme", "skipDangerousModePermissionPrompt", "hasCompletedOnboarding"].filter((k) => must(error).includes(`does not set ${k}`));
     expect(named).toEqual([key]);
     expect(logins).toEqual([]);
   });

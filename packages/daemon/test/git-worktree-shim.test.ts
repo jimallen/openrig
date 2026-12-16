@@ -31,6 +31,7 @@ import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 import { stubOf } from "./helpers/tmux-stub.js";
+import { must } from "./helpers/must.js";
 
 let tmp: string;
 
@@ -171,7 +172,7 @@ describe("git-worktree-shim", () => {
       try {
         await expect(refreshGitWorktreeShim(tmp, nodeShimFiles)).rejects.toThrow(/EXDEV: simulated/);
         expect(rename).toHaveBeenCalledOnce();
-        expect(path.dirname(String(rename.mock.calls[0]![0]))).toBe(dir);
+        expect(path.dirname(String(must(rename.mock.calls[0])[0]))).toBe(dir);
       } finally {
         rename.mockRestore();
       }
@@ -1257,7 +1258,7 @@ describe("git-worktree-shim", () => {
     expect(r2.ok).toBe(true);
 
     for (const c of captured) {
-      expect(c.env!["PATH"]!.startsWith(shimDir(openrigHome) + ":")).toBe(true);
+      expect(must(must(c.env)["PATH"]).startsWith(shimDir(openrigHome) + ":")).toBe(true);
     }
     db.close();
     await fs.rm(fakeOs, { recursive: true, force: true });
@@ -1411,7 +1412,7 @@ describe("worktree add records the seat that made the tree (workspaces-o2ic U1)"
     const shim = await ensureGitWorktreeShim(tmp, nodeShimFiles);
     const QA_SEAT = { OPENRIG_SESSION_NAME: "verify-qa@openrig", OPENRIG_NODE_ID: "01M8NX6AYH5V8XB1ZQJ356XVAN" };
     const LEGACY_SEAT = { OPENRIG_SESSION_NAME: "verify-sec@openrig", OPENRIG_NODE_ID: "01M8NVC0FP5Y2G0PZY4K5JV0S0" };
-    const gitDir = realGits()[0]!;
+    const gitDir = must(realGits()[0]);
     const repo = await repoAt(path.join(tmp, "sweep-0400-0600"), gitDir);
     const pathDirs = [shim, gitDir, "/usr/bin", "/bin"];
 
@@ -1431,10 +1432,10 @@ describe("worktree add records the seat that made the tree (workspaces-o2ic U1)"
     const inventory = nodeWorktreeInventory();
     const sweepRepoInfo = await inventory.repoOf(repo);
     expect(sweepRepoInfo).not.toBeNull();
-    const listing = await inventory.list(sweepRepoInfo!);
+    const listing = await inventory.list(must(sweepRepoInfo));
 
     const liveSweep = sweepRepo(
-      sweepRepoInfo!,
+      must(sweepRepoInfo),
       listing,
       {
         sessions: new Set([QA_SEAT.OPENRIG_SESSION_NAME, LEGACY_SEAT.OPENRIG_SESSION_NAME]),
@@ -1450,7 +1451,7 @@ describe("worktree add records the seat that made the tree (workspaces-o2ic U1)"
     expect(row600Live?.owner).toContain(LEGACY_SEAT.OPENRIG_SESSION_NAME);
 
     const stoppedSweep = sweepRepo(
-      sweepRepoInfo!,
+      must(sweepRepoInfo),
       listing,
       { sessions: new Set(), nodeIds: new Set() },
       { ok: true, cwds: [] },

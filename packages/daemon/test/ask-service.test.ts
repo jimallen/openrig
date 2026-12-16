@@ -13,6 +13,7 @@ import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { must } from "./helpers/must.js";
 
 function makeHistoryQuery(overrides?: Partial<AskDeps["historyQuery"]>): AskDeps["historyQuery"] {
   return {
@@ -73,8 +74,8 @@ describe("AskService", () => {
 
     expect(result.question).toBe("what about deployment?");
     expect(result.rig).toBeDefined();
-    expect(result.rig!.name).toBe("my-rig");
-    expect(result.rig!.status).toBe("running");
+    expect(must(result.rig).name).toBe("my-rig");
+    expect(must(result.rig).status).toBe("running");
     expect(result.evidence.excerpts).toEqual(["deployment started", "deployment finished"]);
     expect(result.evidence.backend).toBe("rg");
     expect(result.insufficient).toBe(false);
@@ -156,8 +157,8 @@ describe("AskService", () => {
     const result = await svc.ask("my-rig", "what about deployment?");
 
     expect(result.evidence.chatExcerpts).toBeDefined();
-    expect(result.evidence.chatExcerpts!.length).toBe(1);
-    expect(result.evidence.chatExcerpts![0]).toContain("[alice] deployment started in chat");
+    expect(must(result.evidence.chatExcerpts).length).toBe(1);
+    expect(must(result.evidence.chatExcerpts)[0]).toContain("[alice] deployment started in chat");
     // When chat has evidence, insufficient should be false even if transcript has results
     expect(result.insufficient).toBe(false);
   });
@@ -179,7 +180,7 @@ describe("AskService", () => {
     const result = await svc.ask("my-rig", "what about deployment?");
 
     expect(result.insufficient).toBe(false);
-    expect(result.evidence.chatExcerpts!.length).toBe(1);
+    expect(must(result.evidence.chatExcerpts).length).toBe(1);
   });
 
   it("handles no transcript directory", async () => {

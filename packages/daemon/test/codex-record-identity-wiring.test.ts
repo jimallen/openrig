@@ -29,6 +29,7 @@ import { parseSqliteUtcMs } from "../src/domain/sqlite-time.js";
 import { instantOf } from "../src/domain/time-values.js";
 import { restoreDaemonFixtureEnvironment } from "./helpers/restore-daemon-fixture-env.js";
 import { waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
+import { must } from "./helpers/must.js";
 
 const THREAD = "019b0000-0000-7000-8000-0000f412wire";
 const MODEL = "gpt-f412-wired";
@@ -54,7 +55,7 @@ async function codexChildOf(parent: number): Promise<number> {
       if (!match) continue;
       const childPid = Number(match[1]);
       const ppid = Number(match[2]);
-      const argv0 = match[3]!.trim().split(/\s+/)[0] ?? "";
+      const argv0 = must(match[3]).trim().split(/\s+/)[0] ?? "";
       if (ppid === parent && path.basename(argv0) === "codex") return childPid;
     }
     await new Promise((resolve) => setTimeout(resolve, 50));
@@ -70,7 +71,7 @@ function killCodexChild(parent: number | undefined, child: number | undefined): 
     const out = execFileSync("ps", ["-o", "ppid=,command=", "-p", String(child)], { encoding: "utf8", timeout: 5_000, killSignal: "SIGKILL" }).trim();
     const match = /^(\d+)\s+(.+)$/.exec(out);
     if (!match) return;
-    const argv0 = match[2]!.trim().split(/\s+/)[0] ?? "";
+    const argv0 = must(match[2]).trim().split(/\s+/)[0] ?? "";
     if (Number(match[1]) === parent && path.basename(argv0) === "codex") process.kill(child, "SIGKILL");
   } catch { /* already gone */ }
 }
@@ -139,12 +140,12 @@ function readEffectiveModel(seat: CodexSeat): Promise<EffectiveModelRead> {
 function codexSeat(name: string, paneId: string): { seat: CodexSeat; bootAtMs: number } {
   const rigs = new RigRepository(new SqliteRigRepositoryRecords(db));
   const sessions = new SessionRegistry(new SqliteSessionRecords(db));
-  const rig = rigs.createRig(name.split("@")[1]!);
+  const rig = rigs.createRig(must(name.split("@")[1]));
   const node = rigs.addNode(rig.id, mintLogicalId("dev.cx"), { runtime: "codex", model: "gpt-pinned" });
   const session = sessions.registerSession(node.id, mintSessionName(name));
   forceSessionStatus(sessions, session.id, "running");
   seedSeatBinding(sessions, node.id, { tmuxSession: name, tmuxPane: paneId });
-  const tenure = sessions.currentOccupantTenure(node.id)!;
+  const tenure = must(sessions.currentOccupantTenure(node.id));
   return { seat: { nodeId: node.id, sessionName: name, runtime: "codex", generation: tenure.generationUuid }, bootAtMs: parseSqliteUtcMs(tenure.bootAt.text) };
 }
 
@@ -153,7 +154,7 @@ describe("F412: the startup Codex record reader holds the record-identity guard"
     const { seat, bootAtMs } = codexSeat("dev-cx@f412-verified", "%41");
     new SeededSeatIdentityStore(db).upsert({
       nodeId: seat.nodeId, verdict: "verified", evidenceSource: "pane_process", reason: null,
-      evidence: { registeredPane: "%41", observedPid: pane.pid!, observedCommand: "codex", matchedLayer: 1 },
+      evidence: { registeredPane: "%41", observedPid: must(pane.pid), observedCommand: "codex", matchedLayer: 1 },
       sessionName: seat.sessionName, observedAt: instantOf(new Date(bootAtMs + 60_000)),
     });
     expect(await readEffectiveModel(seat)).toEqual({ ok: true, model: MODEL });
@@ -169,7 +170,7 @@ describe("F412: the startup Codex record reader holds the record-identity guard"
     const { seat, bootAtMs } = codexSeat("dev-cx@f412-stale", "%43");
     new SeededSeatIdentityStore(db).upsert({
       nodeId: seat.nodeId, verdict: "verified", evidenceSource: "pane_process", reason: null,
-      evidence: { registeredPane: "%43", observedPid: pane.pid!, observedCommand: "codex", matchedLayer: 1 },
+      evidence: { registeredPane: "%43", observedPid: must(pane.pid), observedCommand: "codex", matchedLayer: 1 },
       sessionName: seat.sessionName, observedAt: instantOf(new Date(bootAtMs - 60_000)),
     });
     expect((await readEffectiveModel(seat)).ok).toBe(false);

@@ -61,6 +61,7 @@ import { inventoryOver } from "./helpers/seat-inventory.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
+import { must } from "./helpers/must.js";
 
 const blockFs = {
   exists: (p: string) => fs.existsSync(p),
@@ -261,7 +262,7 @@ describe("OF-99: startup files are recorded under the agent_ref path as typed", 
     });
     expect(outcome.ok, JSON.stringify(outcome)).toBe(true);
     if (!outcome.ok) throw new Error("launch failed");
-    const node = rigRepo.getRig(outcome.result.rigId)!.nodes[0]!;
+    const node = must(must(rigRepo.getRig(outcome.result.rigId)).nodes[0]);
     delivered = [];
     roleTexts = [];
     return { rigId: outcome.result.rigId, nodeId: node.id, sessionName: "dev-impl@team" };
@@ -276,7 +277,7 @@ describe("OF-99: startup files are recorded under the agent_ref path as typed", 
     expect(result.snapshotId, JSON.stringify(result)).toBeTruthy();
     delivered = [];
     roleTexts = [];
-    return result.snapshotId!;
+    return must(result.snapshotId);
   };
   const restoreFrom = (snapshotId: string, opts: { fresh?: boolean; startupFrom?: StartupFrom } = {}) => restore.restore(snapshotId, {
     adapters: { "claude-code": adapter },
@@ -287,14 +288,14 @@ describe("OF-99: startup files are recorded under the agent_ref path as typed", 
   const seatResult = (outcome: Awaited<ReturnType<RestoreOrchestrator["restore"]>>) => {
     expect(outcome.ok, JSON.stringify(outcome)).toBe(true);
     if (!outcome.ok) throw new Error("restore refused");
-    return outcome.result.nodes.find((n) => n.logicalId === "dev.impl")!;
+    return must(outcome.result.nodes.find((n) => n.logicalId === "dev.impl"));
   };
 
   const expectRoleFrom = (version: string) => { expect(roleTexts).toEqual([`# role ${version}`]); };
 
   it("the stored startup context names the persona's role.md under the path as typed (through the link), not a release dir", async () => {
     const seat = await launchRig();
-    const role = storedFiles(seat.nodeId).find((f) => f.path === "guidance/role.md")!;
+    const role = must(storedFiles(seat.nodeId).find((f) => f.path === "guidance/role.md"));
     expect(role.absolutePath).toBe(path.join(current, "agents", "impl", "guidance", "role.md"));
     expect(role.ownerRoot).toBe(path.join(current, "agents", "impl"));
     const entries = JSON.parse((db.prepare("SELECT projection_entries_json AS j FROM node_startup_context WHERE node_id = ?").get(seat.nodeId) as { j: string }).j) as { category: string; sourcePath: string; absolutePath: string }[];
@@ -363,7 +364,7 @@ describe("OF-99: startup files are recorded under the agent_ref path as typed", 
   it("a seat whose agent_ref is shipped: gets the version and hash of the release it is given after a retarget", async () => {
     fs.writeFileSync(linkSpec, RIG("shipped:agents/impl"));
     const seat = await launchRig();
-    expect(storedFiles(seat.nodeId).find((f) => f.path === "guidance/role.md")!.ownerRoot).toBe(path.join(current, "agents", "impl"));
+    expect(must(storedFiles(seat.nodeId).find((f) => f.path === "guidance/role.md")).ownerRoot).toBe(path.join(current, "agents", "impl"));
     expect(nodeVersion(seat.nodeId)).toBe("1.0.0");
     retarget("bbbbbbb");
 
@@ -378,7 +379,7 @@ describe("OF-99: startup files are recorded under the agent_ref path as typed", 
   it("workspaces-o9o.53: a seat whose agent_ref is agents-release: gets the version and hash of the release current names after a retarget", async () => {
     fs.writeFileSync(linkSpec, RIG("agents-release:agents/impl"));
     const seat = await launchRig();
-    expect(storedFiles(seat.nodeId).find((f) => f.path === "guidance/role.md")!.ownerRoot).toBe(path.join(current, "agents", "impl"));
+    expect(must(storedFiles(seat.nodeId).find((f) => f.path === "guidance/role.md")).ownerRoot).toBe(path.join(current, "agents", "impl"));
     expect(nodeVersion(seat.nodeId)).toBe("1.0.0");
     retarget("bbbbbbb");
 
@@ -444,7 +445,7 @@ describe("OF-99: startup files are recorded under the agent_ref path as typed", 
   it("CONTROL: a path with no symlink in it is stored and replayed exactly as typed", async () => {
     fs.writeFileSync(linkSpec, RIG(`path:${path.join(root, "releases", "bbbbbbb", "agents", "impl")}`));
     const seat = await launchRig();
-    const role = storedFiles(seat.nodeId).find((f) => f.path === "guidance/role.md")!;
+    const role = must(storedFiles(seat.nodeId).find((f) => f.path === "guidance/role.md"));
     expect(role.absolutePath).toBe(path.join(root, "releases", "bbbbbbb", "agents", "impl", "guidance", "role.md"));
     retarget("ccccccc");
     const fresh = await service.launchFresh({ seatRef: seat.sessionName, fresh: true, stop: true, reason: "control" });

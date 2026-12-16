@@ -10,6 +10,7 @@ import {
 import type { MonotonicClock } from "../src/domain/monotonic-clock.js";
 import { EventLoopMonitor } from "../src/domain/event-loop-monitor.js";
 import { scanImports } from "./helpers/fork-hexagonal-boundary.js";
+import { must } from "./helpers/must.js";
 
 const token = "11111111-1111-4111-8111-111111111111";
 const header = "X-OpenRig-Diagnostic-Attempt";
@@ -62,12 +63,12 @@ it("bounds concurrent traces, expires observation only, distinguishes duplicate 
   expect(new Set(records.filter(r => r["phase"] === "node_arrival").map(r => r["serverRequestId"])).size).toBe(128);
   mono += 60_001; wall = "2000-01-01T00:00:00Z"; observer.tick(mono, 100);
   expect(records.filter(r => r["phase"] === "trace_expired")).toHaveLength(128);
-  expect(arrivals[0]!.watching(), "an expired trace stops watching its request").toBe(0);
+  expect(must(arrivals[0]).watching(), "an expired trace stops watching its request").toBe(0);
   expect(records.at(-1)).toMatchObject({ expired: 128, rejected: 1, elapsedMs: 60_001, requestElapsedMs: 60_001 });
   expect(records.find(r => r["phase"] === "event_loop_gap")).toMatchObject({ gapMs: 60_001, utc: wall });
   expect(records.filter(r => r["requestElapsedMs"] !== undefined).every(r => typeof r["requestElapsedMs"] === "number" && r["requestElapsedMs"] >= 0)).toBe(true);
   mono += 25;
-  observer.observeArrival(arrivals[128]!.request);
+  observer.observeArrival(must(arrivals[128]).request);
   expect(records.filter(r => r["phase"] === "node_arrival")).toHaveLength(129);
   expect(records.at(-1)).toMatchObject({
     phase: "node_arrival",
@@ -76,7 +77,7 @@ it("bounds concurrent traces, expires observation only, distinguishes duplicate 
     loop: { sampledAtMs: 60_001, lastTickAgeMs: 25, windowStartMs: 0, maxGapMs: 60_001, samples: 1 },
   });
   mono += 15;
-  arrivals[128]!.complete(); arrivals[128]!.end();
+  must(arrivals[128]).complete(); must(arrivals[128]).end();
   expect(records.find(r => r["phase"] === "response_finish")).toMatchObject({ requestElapsedMs: 15, elapsedMs: 60_041 });
   expect(JSON.stringify(records)).not.toContain("private-marker");
   observer.close(); expect(records.at(-1)).toMatchObject({ phase: "stopped", incompleteActive: 0 });
@@ -102,8 +103,8 @@ it("begin answers undefined for a request the edge did not admit, and the admitt
   observer.observeArrival(a.request);
   const observation = observer.begin(a.request.handle);
   expect(observation).toBeDefined();
-  observation!.enter(); observation!.handlerEnter(); observation!.query("begin"); observation!.query("end", true);
-  observation!.handlerExit({ status: 200, failed: false }); observation!.exit({ status: 200, failed: false });
+  must(observation).enter(); must(observation).handlerEnter(); must(observation).query("begin"); must(observation).query("end", true);
+  must(observation).handlerExit({ status: 200, failed: false }); must(observation).exit({ status: 200, failed: false });
   a.complete(); a.end();
   expect(records.filter(r => r["attemptId"] === token).map(r => r["phase"])).toEqual(["node_arrival", "hono_enter", "handler_enter", "sql_begin", "sql_end", "handler_exit", "hono_exit", "response_finish", "response_close"]);
   expect(records.find(r => r["phase"] === "sql_end")).toMatchObject({ failed: true });
@@ -126,7 +127,7 @@ it("a response that ended before the framework exited retires the trace at exit:
   const { records, sink } = recorder(); const observer = new RequestPhaseObserver(sink, fixedClock());
   const a = arrival();
   observer.observeArrival(a.request);
-  const observation = observer.begin(a.request.handle)!;
+  const observation = must(observer.begin(a.request.handle));
   observation.enter(); a.end(); observation.exit({ status: 200, failed: false });
   const before = records.length;
   observation.handlerExit({ status: 200, failed: false });

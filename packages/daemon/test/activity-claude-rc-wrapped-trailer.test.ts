@@ -32,6 +32,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { stubOf } from "./helpers/tmux-stub.js";
+import { must } from "./helpers/must.js";
 
 const fixture = (name: string) => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), "utf8");
 const COS_TAIL = fixture("of35-exec-cos-pane-tail.txt");
@@ -48,7 +49,7 @@ const COS_EMPTY_NO_JOB = COS_EMPTY.replace("on · 1 shell", "on");
 describe("OF-35 the captures themselves (fixture sanity: positive controls for the rows below)", () => {
   it("exec.cos tail really has the wrapped `/rc` as its LAST line, below a chip footer, over a typed draft", () => {
     const nonBlank = lines(COS_TAIL).filter((l) => l.trim().length > 0);
-    expect(nonBlank.at(-1)!.trim()).toBe("/rc");
+    expect(must(nonBlank.at(-1)).trim()).toBe("/rc");
     expect(nonBlank.at(-2)).toContain("⏵⏵ bypass permissions on · 1 shell");
     expect(nonBlank.at(-2)).toContain("✔ Update installed · Restart to apply");
     expect(nonBlank.at(-3)).toMatch(/^─+$/);
@@ -272,7 +273,7 @@ function harness(pane: string) {
       now: new Date(state.clock),
     });
     const db = stubOf<Database.Database>({ prepare: Object(() => stubOf<Database.Statement>({ all: () => [] })) as Database.Database["prepare"] });
-    return attachTerminalActivityAndWork(withA, { assignedWork: () => inventoryOver(db).assignedWorkBySession(), seatActivity, structuralActivity: structural })[0]!;
+    return must(attachTerminalActivityAndWork(withA, { assignedWork: () => inventoryOver(db).assignedWorkBySession(), seatActivity, structuralActivity: structural })[0]);
   };
   // The 07:37Z idle hook, reported when it happened; the clock then runs to 07:52Z.
   const reportIdleHookThenAge = async () => {
@@ -306,7 +307,7 @@ describe("OF-35 the exec.cos scenario through both enrichers: stale idle hook + 
     await h.reportIdleHookThenAge();
     await h.structural.pollSeat(mintSessionName(SESSION));
     const e = await h.enrich(STALE_IDLE_HOOK);
-    expect(e.agentActivity!.state).toBe("running");
+    expect(must(e.agentActivity).state).toBe("running");
     expect(e.activityState).toMatchObject({ display: "working" });
   });
 
@@ -360,12 +361,12 @@ describe("OF-35 decision: unknown + a job chip stays unknown (the FP-b/FP-c shap
   it("hook-less seat: agentActivity stays unknown, not running", async () => {
     const h = harness(STALE_FOOTER_WITH_SPLASH);
     await h.structural.pollSeat(mintSessionName(SESSION));
-    expect((await h.enrich(null)).agentActivity!.state).toBe("unknown");
+    expect(must((await h.enrich(null)).agentActivity).state).toBe("unknown");
   });
 
   it("seat with a stale hook: agentActivity stays unknown, not running", async () => {
     const h = harness(STALE_FOOTER_WITH_SPLASH);
     await h.structural.pollSeat(mintSessionName(SESSION));
-    expect((await h.enrich(STALE_IDLE_HOOK)).agentActivity!.state).toBe("unknown");
+    expect(must((await h.enrich(STALE_IDLE_HOOK)).agentActivity).state).toBe("unknown");
   });
 });

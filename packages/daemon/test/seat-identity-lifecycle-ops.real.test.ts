@@ -49,6 +49,7 @@ import { inventoryOver } from "./helpers/seat-inventory.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 /** The real hc adapter, except that once killSession has really ended a terminal it runs `afterKill` before returning. */
 class GapAdapter extends HcAdapter {
   afterKill: ((name: string) => Promise<void>) | null = null;
@@ -91,7 +92,7 @@ describe.skipIf(!findHc())("OF-235: no seat.lost while a real lifecycle operatio
       const node = rigRepo.addNode(rig.id, mintLogicalId(member), { runtime: "terminal", podId: pod.id });
       const session = sessionRegistry.registerSession(node.id, mintSessionName(name));
       forceSessionStatus(sessionRegistry, session.id, "running");
-      seedSeatBinding(sessionRegistry, node.id, { attachmentType: "hc", tmuxSession: name, terminalAddress: pane!.id });   // an hc seat's binding: the terminal's address, no tmux pane
+      seedSeatBinding(sessionRegistry, node.id, { attachmentType: "hc", tmuxSession: name, terminalAddress: must(pane).id });   // an hc seat's binding: the terminal's address, no tmux pane
       seats.push({ member, name, nodeId: node.id, sessionId: session.id });
     }
     // The reconciler's timer is created outside every operation: its polls run in the context taken here, not in the operation's (where `ownsLifecycle` would pass for `lifecycleHeld`).
@@ -140,7 +141,7 @@ describe.skipIf(!findHc())("OF-235: no seat.lost while a real lifecycle operatio
   it("removeNode (RigLifecycleService): the node's terminal ends and the polls inside stay quiet", async () => {
     const l = await lab();
     try {
-      const result = await l.lifecycle.removeNode(l.rig.id, l.seats[0]!.nodeId);
+      const result = await l.lifecycle.removeNode(l.rig.id, must(l.seats[0]).nodeId);
       expect(result.ok, JSON.stringify(result)).toBe(true);
       expectQuiet(l, 1);
     } finally { l.db.close(); }
@@ -149,7 +150,7 @@ describe.skipIf(!findHc())("OF-235: no seat.lost while a real lifecycle operatio
   it("rig seat stop (SeatLifecycleService.stopSeat): the seat's terminal ends and the polls inside stay quiet", async () => {
     const l = await lab();
     try {
-      const result = await l.seatService.stopSeat({ seatRef: l.seats[0]!.name, reason: "OF-235 row" });
+      const result = await l.seatService.stopSeat({ seatRef: must(l.seats[0]).name, reason: "OF-235 row" });
       expect(result.ok, JSON.stringify(result)).toBe(true);
       expectQuiet(l, 1);
     } finally { l.db.close(); }
@@ -158,9 +159,9 @@ describe.skipIf(!findHc())("OF-235: no seat.lost while a real lifecycle operatio
   it("control: the other seat of the rig is untouched by a stop and still reads alive", async () => {
     const l = await lab();
     try {
-      await l.seatService.stopSeat({ seatRef: l.seats[0]!.name, reason: "OF-235 row" });
+      await l.seatService.stopSeat({ seatRef: must(l.seats[0]).name, reason: "OF-235 row" });
       await l.rec.reconcileAll(); await l.rec.reconcileAll();
-      expect(l.store.identityForNode(mintNodeId(l.seats[1]!.nodeId))?.reason).not.toBe("session_missing");
+      expect(l.store.identityForNode(mintNodeId(must(l.seats[1]).nodeId))?.reason).not.toBe("session_missing");
     } finally { l.db.close(); }
   }, 60_000);
 });

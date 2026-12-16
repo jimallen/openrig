@@ -20,6 +20,7 @@ import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { must } from "./helpers/must.js";
 
 const dbs: Database.Database[] = [];
 afterEach(() => { for (const db of dbs.splice(0)) db.close(); });
@@ -115,14 +116,14 @@ describe("OutboxHandler: settling with a label", () => {
     const outbox = new OutboxHandler(db);
     const id = record(outbox);
     db.prepare("UPDATE outbox_entries SET ack_evidence = 'telepathy', delivery_path = 'pigeon' WHERE outbox_id = ?").run(id);
-    const entry = outbox.getById(id)!;
+    const entry = must(outbox.getById(id));
     expect(entry.deliveryState).toBe("pending");
     expect([entry.deliveryPath, entry.ackEvidence]).toEqual([null, null]);
     expect(entry.unreadable).toEqual(["delivery_path", "ack_evidence"]);
     // control: a row with valid labels is not flagged
     const ok = record(outbox);
     outbox.markDelivered(ok, { path: "tmux", evidence: "send_ok" });
-    expect(outbox.getById(ok)!.unreadable).toBeUndefined();
+    expect(must(outbox.getById(ok)).unreadable).toBeUndefined();
   });
 
   // OF-179 F1/F2: a hold is labelled where the row moves; retire keeps that label; markIndeterminate takes one.
@@ -135,10 +136,10 @@ describe("OutboxHandler: settling with a label", () => {
     outbox.retain({ messageClass: "content", outboxId: id, senderSession: "a@r", destinationSession: "b@r", body: "w" }, binding, true);
     // the drain's finalize finds the row no longer `sending` (the typing guard moved it) and changes nothing
     outbox.finalizeDelivery(id, "retained", { path: "tmux", evidence: "send_ok" });
-    expect(outbox.getById(id)!.deliveryState).toBe("retained");
+    expect(must(outbox.getById(id)).deliveryState).toBe("retained");
     expect(labelOf(db, id)).toEqual({ delivery_path: "tmux", ack_evidence: "retained", ack_detail: null });
     outbox.retire(id, binding.nodeId, "operator@r", "no longer needed");
-    expect(outbox.getById(id)!.deliveryState).toBe("retired");
+    expect(must(outbox.getById(id)).deliveryState).toBe("retired");
     expect(labelOf(db, id)).toEqual({ delivery_path: "tmux", ack_evidence: "retained", ack_detail: null });
   });
 
@@ -210,11 +211,11 @@ describe("the wake drain labels each intent by what its send returned", () => {
     // no transport yet: the handoff stages the wake intent and leaves it pending (the drain's input)
     const source = await h.repo.create({ nudge: false, sourceSession: "planner@rig", destinationSession: "driver@rig", body: "x" });
     await h.repo.handoff({ qitemId: source.qitemId, fromSession: "driver@rig", toSession: "reviewer@rig", body: "y" });
-    const intent = h.outbox.listForSender("driver@rig").find((e) => e.outboxId.startsWith(WAKE_INTENT_PREFIX))!;
+    const intent = must(h.outbox.listForSender("driver@rig").find((e) => e.outboxId.startsWith(WAKE_INTENT_PREFIX)));
     expect(intent.deliveryState).toBe("pending"); // positive control: the drain has something to settle
     h.attach();
     await h.repo.drainPendingWakeIntents();
-    return { state: h.outbox.getById(intent.outboxId)!.deliveryState, label: labelOf(h.db, intent.outboxId) };
+    return { state: must(h.outbox.getById(intent.outboxId)).deliveryState, label: labelOf(h.db, intent.outboxId) };
   }
 
   it.each([
@@ -246,11 +247,11 @@ describe("the wake drain labels the destinations that are not sent through tmux"
     const sent: string[] = [];
     const source = await repo.create({ nudge: false, sourceSession: "planner@rig", destinationSession: "driver@rig", body: "x" });
     await repo.handoff({ qitemId: source.qitemId, fromSession: "driver@rig", toSession: "reviewer@rig", body: "y" });
-    const intent = outbox.listForSender("driver@rig").find((e) => e.outboxId.startsWith(WAKE_INTENT_PREFIX))!;
+    const intent = must(outbox.listForSender("driver@rig").find((e) => e.outboxId.startsWith(WAKE_INTENT_PREFIX)));
     vi.spyOn(repo, "classifyDestinationOf").mockReturnValue(classify);
     repo.attachTransport({ send(session: string) { sent.push(session); return Promise.resolve({ ok: true, verified: true }); } });
     await repo.drainPendingWakeIntents();
-    return { state: outbox.getById(intent.outboxId)!.deliveryState, label: labelOf(db, intent.outboxId), sent };
+    return { state: must(outbox.getById(intent.outboxId)).deliveryState, label: labelOf(db, intent.outboxId), sent };
   }
 
   it("gateway-routable → indeterminate, gateway / gateway_owned, nothing typed", async () => {
@@ -278,11 +279,11 @@ describe("the wake drain labels the destinations that are not sent through tmux"
     const sent: string[] = [];
     const source = await repo.create({ nudge: false, sourceSession: "planner@rig", destinationSession: "driver@rig", body: "x" });
     const { created } = await repo.handoff({ qitemId: source.qitemId, fromSession: "driver@rig", toSession: "reviewer@rig", body: "y" });
-    const intent = outbox.listForSender("driver@rig").find((e) => e.outboxId.startsWith(WAKE_INTENT_PREFIX))!;
+    const intent = must(outbox.listForSender("driver@rig").find((e) => e.outboxId.startsWith(WAKE_INTENT_PREFIX)));
     const realGetById = repo.getById.bind(repo);
     vi.spyOn(repo, "getById").mockImplementation((id: string) => (id === created.qitemId ? null : realGetById(mintQitemId(id))));
     repo.attachTransport({ send(session: string) { sent.push(session); return Promise.resolve({ ok: true, verified: true }); } });
     await repo.drainPendingWakeIntents();
-    expect([outbox.getById(intent.outboxId)!.deliveryState, labelOf(db, intent.outboxId), sent]).toEqual(["failed", { delivery_path: "none", ack_evidence: "no_qitem", ack_detail: null }, []]);
+    expect([must(outbox.getById(intent.outboxId)).deliveryState, labelOf(db, intent.outboxId), sent]).toEqual(["failed", { delivery_path: "none", ack_evidence: "no_qitem", ack_detail: null }, []]);
   });
 });

@@ -54,6 +54,7 @@ import { updateResumeToken } from "./helpers/update-resume-token.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 import type { ProjectionPlan } from "../src/domain/projection-planner.js";
 import { stubOf } from "./helpers/tmux-stub.js";
+import { must } from "./helpers/must.js";
 
 // Legacy unit seams below isolate argument/store behavior. Production context
 // resolution and race controls live in s03-bound-launch.test.ts.
@@ -92,7 +93,7 @@ describe("S03 future native permission selections (offline; no native effect cla
     const repo = new RigRepository(new SqliteRigRepositoryRecords(db)); const rig = repo.createRig("upgrade");
     const node = repo.addNode(rig.id, mintLogicalId("owner"), { runtime: "codex", cwd: "/inert" });
     const registry = new SessionRegistry(new SqliteSessionRecords(db)); registry.registerSession(node.id, mintSessionName("owner@upgrade"));
-    const generation = registry.currentOccupantTenure(node.id)!.generationUuid;
+    const generation = must(registry.currentOccupantTenure(node.id)).generationUuid;
     db.prepare("INSERT INTO applied_launch_observations(generation_uuid,runtime,axis,observation_state,value) VALUES (?, 'codex','sandbox','observed','workspace-write')").run(generation);
     const before = lineage(db); const prior = db.prepare("SELECT * FROM applied_launch_observations").get();
     migrate(db, ALL_MIGRATIONS); migrate(db, ALL_MIGRATIONS);
@@ -107,7 +108,7 @@ describe("S03 future native permission selections (offline; no native effect cla
     expect(lineage(f.db)).toBe(before); expect(f.store.read(f.sibling.id)).toBeNull();
     const events = f.db.prepare("SELECT payload FROM events WHERE type='node.permissions_changed'").all() as { payload: string }[];
     expect(events).toHaveLength(1);
-    expect(JSON.parse(events[0]!.payload)).toMatchObject({ nodeId: f.node.id, actor: input("").actor, reason: input("").reason, source: "seat_selection", effect: "future_launches_only" });
+    expect(JSON.parse(must(events[0]).payload)).toMatchObject({ nodeId: f.node.id, actor: input("").actor, reason: input("").reason, source: "seat_selection", effect: "future_launches_only" });
     expect(await f.service.setPermissions(input("full_bypass"))).toMatchObject({ ok: true, changed: false });
     expect(f.db.prepare("SELECT COUNT(*) n FROM events WHERE type='node.permissions_changed'").get()).toEqual({ n: 1 });
     expect(await f.service.setPermissions(input("inherit"))).toMatchObject({ ok: true, changed: true, to: null });
@@ -124,8 +125,8 @@ describe("S03 future native permission selections (offline; no native effect cla
     expect(JSON.stringify(second)).toContain(`"updatedAt":"${held}"`);
     const events = f.db.prepare("SELECT payload FROM events WHERE type='node.permissions_changed' ORDER BY seq").all() as { payload: string }[];
     expect(events).toHaveLength(2);
-    expect((JSON.parse(events[1]!.payload) as { from: { updatedAt: unknown } }).from.updatedAt).toBe(held);
-    expect(events[1]!.payload).toContain(`"updatedAt":"${held}"`);
+    expect((JSON.parse(must(events[1]).payload) as { from: { updatedAt: unknown } }).from.updatedAt).toBe(held);
+    expect(must(events[1]).payload).toContain(`"updatedAt":"${held}"`);
   });
   it("rolls back the selection if the audit append fails", async () => {
     const f = fixture(); // pocg.9.25b2: the audit append now runs in the seat writer's transaction; the failure is injected there, at the events table.
@@ -149,7 +150,7 @@ describe("S03 future native permission selections (offline; no native effect cla
     expect(() => store.apply(binding(f.node.id), "claude-code")).toThrow(/runtime changed/);
   });
   it("keeps desired choice separate from generation-bound launch arguments and native effect", async () => {
-    const f = fixture(); const tenure = f.registry.currentOccupantTenure(f.node.id)!;
+    const f = fixture(); const tenure = must(f.registry.currentOccupantTenure(f.node.id));
     const observations = new SqliteAppliedLaunchObservations(f.db);
     expect(observations.recordGeneration(tenure.generationUuid, observeCodexSandbox("-s danger-full-access -a never"))).toBe(true);
     await f.service.setPermissions(input("floor"));
@@ -264,9 +265,9 @@ describe("the native permission store is handed in on the handle the domain used
     };
     visit(source);
     expect(restores, "exactly one restore composition is built").toHaveLength(1);
-    expect(restores[0]!.getText(source)).toContain(STORE_ON_DB);
+    expect(must(restores[0]).getText(source)).toContain(STORE_ON_DB);
     expect(startups).toHaveLength(1);
-    expect(startups[0]!.getText(source)).toContain(STORE_ON_DB);
+    expect(must(startups[0]).getText(source)).toContain(STORE_ON_DB);
   });
 
   it("a restore hands its own store to the StartupOrchestrator it builds", () => {

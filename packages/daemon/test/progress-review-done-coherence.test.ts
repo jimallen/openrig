@@ -95,6 +95,7 @@ import { SqliteMissionControlAuditSearch } from "../src/adapters/sqlite-mission-
 import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 import { SqliteWorkflowInstances } from "../src/adapters/sqlite-workflow-instances.js";
 import { SqliteWorkflowStepTrails } from "../src/adapters/sqlite-workflow-step-trails.js";
+import { must } from "./helpers/must.js";
 
 // BASE-COMPAT (the VM-005 §D-bis lesson, honored by construction): every
 // static import above exists at base 704ddb58, so this file LOADS at base and
@@ -158,7 +159,7 @@ describe("VM-006 — Progress↔Review done coherence (union in buildAcceptance)
   function acceptanceOf() {
     const slice = indexer.get(SLICE);
     expect(slice, `slice ${SLICE} must index`).toBeTruthy();
-    return projector.project(slice!).acceptance;
+    return projector.project(must(slice)).acceptance;
   }
 
   /** The six frozen contract obligations keyed the way the join keys them —
@@ -182,7 +183,7 @@ describe("VM-006 — Progress↔Review done coherence (union in buildAcceptance)
     const gatherer = new ReviewGatherer({ files: nodeReviewFiles, queueTransitions: new SqliteQueueTransitions(db), queueItems: new SqliteQueueItems(db), repository: createNodeWorkspaceRepository(), records: new SqliteReviewRecords(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer, gitRepoPath: null, now: () => "2026-07-11T00:00:00.000Z" });
     const composed = gatherer.composeSlice(SLICE);
     expect(composed).toBeTruthy();
-    return composed!.delivered.items.filter((i) => i.verified === "verified").length;
+    return must(composed).delivered.items.filter((i) => i.verified === "verified").length;
   }
 
   /** Replace the six frozen contract rows — in BOTH carriers (the PRD is
@@ -229,7 +230,7 @@ describe("VM-006 — Progress↔Review done coherence (union in buildAcceptance)
     const gatherer = new ReviewGatherer({ files: nodeReviewFiles, queueTransitions: new SqliteQueueTransitions(db), queueItems: new SqliteQueueItems(db), repository: createNodeWorkspaceRepository(), records: new SqliteReviewRecords(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer, gitRepoPath: null, now: () => "2026-07-11T00:00:00.000Z" });
     const composed = gatherer.composeSlice(SLICE);
     expect(composed).toBeTruthy();
-    const verified = composed!.delivered.items.filter((i) => i.verified === "verified");
+    const verified = must(composed).delivered.items.filter((i) => i.verified === "verified");
     expect(verified).toHaveLength(6);
     expect(lifted.length).toBe(verified.length);
   });
@@ -244,8 +245,8 @@ describe("VM-006 — Progress↔Review done coherence (union in buildAcceptance)
     const a = acceptanceOf();
     const row1 = a.items.find((i) => i.text.includes("1. Shared card label"));
     expect(row1).toBeTruthy();
-    expect(row1!.done).toBe(true);
-    expect(row1!.doneVia).toBe("checkbox");
+    expect(must(row1).done).toBe(true);
+    expect(must(row1).doneVia).toBe("checkbox");
     // The other five contract rows honestly stay undone (no artifacts).
     expect(a.doneItems).toBe(8);
     expect(a.totalItems).toBe(13);
@@ -259,8 +260,8 @@ describe("VM-006 — Progress↔Review done coherence (union in buildAcceptance)
     const lines = readFileSync(fileOf("PROGRESS.md"), "utf8").split("\n");
     const expected: { text: string; line: number; done: boolean }[] = [];
     for (let i = 0; i < lines.length; i++) {
-      const m = /^\s*-?\s*\[(\s|x|X)\]\s+(.+)$/.exec((lines[i]!));
-      if (m) expected.push({ text: m[2]!.trim(), line: i + 1, done: m[1]!.toLowerCase() === "x" });
+      const m = /^\s*-?\s*\[(\s|x|X)\]\s+(.+)$/.exec((must(lines[i])));
+      if (m) expected.push({ text: must(m[2]).trim(), line: i + 1, done: must(m[1]).toLowerCase() === "x" });
     }
     expect(expected).toHaveLength(7);
 
@@ -292,14 +293,14 @@ describe("VM-006 — Progress↔Review done coherence (union in buildAcceptance)
     const gatherer = new ReviewGatherer({ files: nodeReviewFiles, queueTransitions: new SqliteQueueTransitions(db), queueItems: new SqliteQueueItems(db), repository: createNodeWorkspaceRepository(), records: new SqliteReviewRecords(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer, gitRepoPath: null, now: () => "2026-07-11T00:00:00.000Z" });
     const composed = gatherer.composeSlice(SLICE);
     expect(composed).toBeTruthy();
-    const items = composed!.delivered.items;
+    const items = must(composed).delivered.items;
     expect(items).toHaveLength(6);
     for (const item of items) expect(item.verified).toBe("verified");
     // The artifact set: exactly the one .md drop feeds every deliverable's
     // QA note (mirror semantics: .md filter, sort, mtime→ISO,
     // try/catch-skip — one implementation, provably still feeding Review).
-    expect(items[0]!.note).toContain("Inspected the committed diff");
-    expect(composed!.delivered.proofDirPath).toContain(`${SLICE}/proof`);
+    expect(must(items[0]).note).toContain("Inspected the committed diff");
+    expect(must(composed).delivered.proofDirPath).toContain(`${SLICE}/proof`);
   });
 
   // --- V7 · PIN C image-ref join, BOTH directions ---
@@ -318,8 +319,8 @@ describe("VM-006 — Progress↔Review done coherence (union in buildAcceptance)
     const a = acceptanceOf();
     const row6 = a.items.find((i) => i.text.includes("6. Long-name truncation"));
     expect(row6).toBeTruthy();
-    expect(row6!.done).toBe(true);
-    expect(row6!.doneVia).toBe("qa-verdict");
+    expect(must(row6).done).toBe(true);
+    expect(must(row6).doneVia).toBe("qa-verdict");
     expect(a.doneItems).toBe(13);
   });
 
@@ -330,8 +331,8 @@ describe("VM-006 — Progress↔Review done coherence (union in buildAcceptance)
     const a = acceptanceOf();
     const extra = a.items.find((i) => i.text.includes("Extra gallery polish pass"));
     expect(extra).toBeTruthy();
-    expect(extra!.done).toBe(false);
-    expect(extra!.doneVia).toBeUndefined();
+    expect(must(extra).done).toBe(false);
+    expect(must(extra).doneVia).toBeUndefined();
     expect(a.totalItems).toBe(14);
     expect(a.doneItems).toBe(13);
   });
@@ -433,25 +434,25 @@ describe("VM-006 — Progress↔Review done coherence (union in buildAcceptance)
     const promised = extractProofContract(readFileSync(fileOf("IMPLEMENTATION-PRD.md"), "utf8"));
     const row6 = promised.find((p) => p.text.includes("6. Long-name truncation"));
     expect(row6, "contract row 6 must extract").toBeTruthy();
-    expect(row6!.text).not.toContain("![shot]"); // stripped carrier
+    expect(must(row6).text).not.toContain("![shot]"); // stripped carrier
     // A NON-contract follow-up row authored with exactly those stripped bytes.
-    editFile("README.md", (c) => `${c}\n## Follow-ups\n\n- [ ] ${row6!.text}\n`);
+    editFile("README.md", (c) => `${c}\n## Follow-ups\n\n- [ ] ${must(row6).text}\n`);
 
     const a = acceptanceOf();
     // Two distinct acceptance rows exist: the image-bearing contract row and
     // the plain follow-up. They differ RAW, so the dedup keeps both.
-    const plain = a.items.filter((i) => i.text === row6!.text);
+    const plain = a.items.filter((i) => i.text === must(row6).text);
     expect(plain, "the plain follow-up row survives dedup").toHaveLength(1);
     const contractRow = a.items.find((i) => i.text.includes("6. Long-name truncation") && i.text.includes("![shot]"));
     expect(contractRow, "the image-bearing contract row survives dedup").toBeTruthy();
 
     // THE DEFECT: the predecessor lifts the plain row because both collapse to
     // one stripped key. It is not an obligation and must never be lifted.
-    expect(plain[0]!.done).toBe(false);
-    expect(plain[0]!.doneVia).toBeUndefined();
+    expect(must(plain[0]).done).toBe(false);
+    expect(must(plain[0]).doneVia).toBeUndefined();
     // ...while the genuine contract row still lifts (no under-count).
-    expect(contractRow!.done).toBe(true);
-    expect(contractRow!.doneVia).toBe("qa-verdict");
+    expect(must(contractRow).done).toBe(true);
+    expect(must(contractRow).doneVia).toBe("qa-verdict");
 
     // INV: the lift can never outrun Review's verified count.
     const lifted = a.items.filter((i) => i.doneVia === "qa-verdict").length;
@@ -475,10 +476,10 @@ describe("VM-006 — Progress↔Review done coherence (union in buildAcceptance)
     // lifts and the unverified one honestly stays ACTIVE. The predecessor's
     // stripped key made them one obligation and lifted BOTH — reporting work
     // as QA-verified that QA never verified.
-    expect(first!.done).toBe(true);
-    expect(first!.doneVia).toBe("qa-verdict");
-    expect(second!.done).toBe(false);
-    expect(second!.doneVia).toBeUndefined();
+    expect(must(first).done).toBe(true);
+    expect(must(first).doneVia).toBe("qa-verdict");
+    expect(must(second).done).toBe(false);
+    expect(must(second).doneVia).toBeUndefined();
 
     // INV: exactly one lift, and Review verifies exactly one.
     const lifted = a.items.filter((i) => i.doneVia === "qa-verdict").length;
@@ -499,8 +500,8 @@ describe("VM-006 — Progress↔Review done coherence (union in buildAcceptance)
     expect(rows).toHaveLength(1);
     // ...but the key still reaches TWO obligations, so the association is not
     // 1:1 and the lift is refused.
-    expect(rows[0]!.done).toBe(false);
-    expect(rows[0]!.doneVia).toBeUndefined();
+    expect(must(rows[0]).done).toBe(false);
+    expect(must(rows[0]).doneVia).toBeUndefined();
 
     const lifted = a.items.filter((i) => i.doneVia === "qa-verdict").length;
     expect(lifted).toBe(0);
@@ -594,10 +595,10 @@ describe("VM-006 — Progress↔Review done coherence (union in buildAcceptance)
     // Locate the EXACT obligation by its authored head, then require the join.
     const row = a.items.find((i) => i.text.includes("Shared card label"));
     expect(row, "the shared-card-label obligation must be present").toBeTruthy();
-    expect(row!.text, "the continued obligation must carry its joined continuation").toContain(CONT);
+    expect(must(row).text, "the continued obligation must carry its joined continuation").toContain(CONT);
     // ...and that same row must still be lifted by the QA verdict.
-    expect(row!.done, "the continued obligation must still be lifted").toBe(true);
-    expect(row!.doneVia, "lifted by the recorded QA verdict, not a checkbox tick").toBe("qa-verdict");
+    expect(must(row).done, "the continued obligation must still be lifted").toBe(true);
+    expect(must(row).doneVia, "lifted by the recorded QA verdict, not a checkbox tick").toBe("qa-verdict");
     // Global ceiling retained (pm FR-2 invariant 2).
     expect(a.items.filter((i) => i.doneVia === "qa-verdict").length).toBeLessThanOrEqual(reviewVerifiedCount());
   });

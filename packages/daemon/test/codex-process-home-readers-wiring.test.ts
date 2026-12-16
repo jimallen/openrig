@@ -30,6 +30,7 @@ import { restoreDaemonFixtureEnvironment } from "./helpers/restore-daemon-fixtur
 import { waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
 import { codexSeatHomePath } from "../src/domain/provider/ports.js";
 import { OPENRIG_HOME } from "../src/openrig-compat.js";
+import { must } from "./helpers/must.js";
 
 const THREAD = "019b0000-0000-7000-8000-00068ownhome";
 const MODEL = "gpt-68-own-home";
@@ -56,7 +57,7 @@ async function codexChildOf(parent: number): Promise<number> {
       if (!match) continue;
       const childPid = Number(match[1]);
       const ppid = Number(match[2]);
-      const argv0 = match[3]!.trim().split(/\s+/)[0] ?? "";
+      const argv0 = must(match[3]).trim().split(/\s+/)[0] ?? "";
       if (ppid === parent && path.basename(argv0) === "codex") return childPid;
     }
     await new Promise((resolve) => setTimeout(resolve, 50));
@@ -72,7 +73,7 @@ function killCodexChild(parent: number | undefined, child: number | undefined): 
     const out = execFileSync("ps", ["-o", "ppid=,command=", "-p", String(child)], { encoding: "utf8", timeout: 5_000, killSignal: "SIGKILL" }).trim();
     const match = /^(\d+)\s+(.+)$/.exec(out);
     if (!match) return;
-    const argv0 = match[2]!.trim().split(/\s+/)[0] ?? "";
+    const argv0 = must(match[2]).trim().split(/\s+/)[0] ?? "";
     if (Number(match[1]) === parent && path.basename(argv0) === "codex") process.kill(child, "SIGKILL");
   } catch { /* already gone */ }
 }
@@ -149,12 +150,12 @@ function readEffectiveModel(seat: CodexSeat): Promise<EffectiveModelRead> {
 function codexSeat(name: string, paneId: string): { seat: CodexSeat; bootAtMs: number } {
   const rigs = new RigRepository(new SqliteRigRepositoryRecords(db));
   const sessions = new SessionRegistry(new SqliteSessionRecords(db));
-  const rig = rigs.createRig(name.split("@")[1]!);
+  const rig = rigs.createRig(must(name.split("@")[1]));
   const node = rigs.addNode(rig.id, mintLogicalId("dev.cx"), { runtime: "codex", model: "gpt-pinned" });
   const session = sessions.registerSession(node.id, mintSessionName(name));
   forceSessionStatus(sessions, session.id, "running");
   seedSeatBinding(sessions, node.id, { tmuxSession: name, tmuxPane: paneId });
-  const tenure = sessions.currentOccupantTenure(node.id)!;
+  const tenure = must(sessions.currentOccupantTenure(node.id));
   return { seat: { nodeId: node.id, sessionName: name, runtime: "codex", generation: tenure.generationUuid }, bootAtMs: parseSqliteUtcMs(tenure.bootAt.text) };
 }
 
@@ -163,7 +164,7 @@ describe("43k2.68: the monitor and the resume refresher read a Codex seat's thre
     const { seat, bootAtMs } = codexSeat(SEAT, "%68");
     new SeededSeatIdentityStore(db).upsert({
       nodeId: seat.nodeId, verdict: "verified", evidenceSource: "pane_process", reason: null,
-      evidence: { registeredPane: "%68", observedPid: pane.pid!, observedCommand: "codex", matchedLayer: 1 },
+      evidence: { registeredPane: "%68", observedPid: must(pane.pid), observedCommand: "codex", matchedLayer: 1 },
       sessionName: seat.sessionName, observedAt: instantOf(new Date(bootAtMs + 60_000)),
     });
     expect(await readEffectiveModel(seat)).toEqual({ ok: true, model: MODEL });

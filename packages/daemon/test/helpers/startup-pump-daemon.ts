@@ -29,6 +29,7 @@ import { createNodeWorkspaceRepository } from "../../src/adapters/node-workspace
 import { testOutboxPorts } from "./outbox-ports.js";
 import { SqliteSeatWriter } from "../../src/adapters/sqlite-seat-writer.js";
 import { gateRecordAt } from "./gate-record.js";
+import { must } from "./must.js";
 
 const { SPD_DB: db, SPD_DIR: dir, SPD_SEAT: seat, SPD_SEAT_COMMAND: seatCommand, SPD_NODE: nodeId, SPD_RIG: rigId, SPD_SESSION: sessionId } = process.env;
 if (!db || !dir || !seat || !seatCommand || !nodeId || !rigId || !sessionId) throw new Error("SPD_DB, SPD_DIR, SPD_SEAT, SPD_SEAT_COMMAND, SPD_NODE, SPD_RIG and SPD_SESSION are required");
@@ -50,7 +51,7 @@ const gate: SeatGate = {
 const tmuxRef: { current?: TmuxAdapter } = {};
 const hop: LastHop = {
   attempt(message) {
-    return guarded(tmuxRef.current!.deliveryGuard!, message.seat, async () => {
+    return guarded(must(must(tmuxRef.current).deliveryGuard), message.seat, async () => {
       const id = message.ids[0];
       note(`claimed ${id}`);
       await client.call("terminal.send", { terminal: hcTerminalName(message.seat), text: `[openrig-msg id=${id}] ${message.body.replace(/\s+/g, " ")}\r` }, { timeoutMs: 8_000 });
@@ -73,11 +74,11 @@ const fsOps: StubAdapterFsOps = { readFile: (path) => readFileSync(path, "utf8")
 const adapter = Object.assign(new StubRuntimeAdapter({ workspaceRepository: createNodeWorkspaceRepository(), tmux, fsOps }), {
   async launchHarness(binding: NodeBinding) {
     if (queued) {
-      const sent = await daemon.deps.sessionTransport!.send(seat, "queued text", { deliveryId: queued, actorSession: "lead@system" });
+      const sent = await must(daemon.deps.sessionTransport).send(seat, "queued text", { deliveryId: queued, actorSession: "lead@system" });
       note(`queued ${String(sent.reason)}`);
       await new Promise((resolve) => setTimeout(resolve, 600));  // long enough for timer passes to reach the hop if nothing holds it
     }
-    const typed = await tmux.sendShellCommand(binding.tmuxSession!, seatCommand);
+    const typed = await tmux.sendShellCommand(must(binding.tmuxSession), seatCommand);
     return typed.ok ? { ok: true as const } : { ok: false as const, error: typed.message };
   },
   checkReady() {

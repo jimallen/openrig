@@ -11,6 +11,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { must } from "./helpers/must.js";
 
 const FILES = [
   "claude-code-mode-launch", "claude-remote-control-launch", "claude-resume-rotation-restore", "claude-full-restore", "code-mode-plumb",
@@ -26,7 +27,7 @@ function constructions(text: string): string[] {
     const start = i;
     let quote = "";
     for (; i < text.length && depth > 0; i++) {
-      const c = text[i]!;
+      const c = must(text[i]);
       if (quote) { if (c === "\\") i++; else if (c === quote) quote = ""; continue; }
       if (c === '"' || c === "'" || c === "`") quote = c;
       else if (c === "(") depth++;

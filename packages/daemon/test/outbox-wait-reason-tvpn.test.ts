@@ -16,6 +16,7 @@ import { targetNode } from "../src/domain/seat-messaging/target-node.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { instantOf } from "../src/domain/time-values.js";
 import { createTestApp } from "./helpers/test-app.js";
+import { must } from "./helpers/must.js";
 
 /**
  * workspaces-tvpn (from workspaces-6p1w): a cross-host outbox row waiting behind an earlier head row
@@ -94,7 +95,7 @@ describe("workspaces-tvpn: sender outbox and seat queued rows surface why they w
     store.accept({ messageClass: "content", id: secondId, seat: FAR_SEAT, sender: SENDER_OPS, body: "02:36 notice" }, REMOTE_TARGET);
     store.accept({ messageClass: "content", id: thirdId, seat: FAR_SEAT, sender: SENDER_OPS, body: "09:14 notice" }, REMOTE_TARGET);
 
-    expect(store.claimAttempts([store.headOf(FAR_SEAT)!], Date.parse("2026-12-04T00:44:20Z"))).not.toBeNull();
+    expect(store.claimAttempts([must(store.headOf(FAR_SEAT))], Date.parse("2026-12-04T00:44:20Z"))).not.toBeNull();
     store.recordSent(headId);
     store.recordGateUnavailable(headId, Date.parse("2026-12-04T00:44:30Z"), "far_held");
 
@@ -273,14 +274,14 @@ describe("workspaces-tvpn: sender outbox and seat queued rows surface why they w
     expect(deriveMessageWaitReason({ id: h1, isOpen: true, pauseReason: null, head: { id: h1, pauseReason: null } })).toBeNull();
     const paused = deriveMessageWaitReason({ id: h1, isOpen: true, pauseReason: "far_held", head: { id: h1, pauseReason: "far_held" } });
     expect(paused).toEqual({ kind: "paused", reason: "far_held" });
-    expect(formatMessageWaitReason(paused!)).toBe("far_held");
+    expect(formatMessageWaitReason(must(paused))).toBe("far_held");
 
     const behindPaused = deriveMessageWaitReason({ id: m2, isOpen: true, pauseReason: null, head: { id: h1, pauseReason: "far_held" } });
     expect(behindPaused).toEqual({ kind: "behind_head", headId: h1, headPauseReason: "far_held" });
-    expect(formatMessageWaitReason(behindPaused!)).toBe("behind seat-msg-1 (far_held)");
+    expect(formatMessageWaitReason(must(behindPaused))).toBe("behind seat-msg-1 (far_held)");
 
     const behindActive = deriveMessageWaitReason({ id: m2, isOpen: true, pauseReason: null, head: { id: h1, pauseReason: null } });
     expect(behindActive).toEqual({ kind: "behind_head", headId: h1, headPauseReason: null });
-    expect(formatMessageWaitReason(behindActive!)).toBe("behind seat-msg-1");
+    expect(formatMessageWaitReason(must(behindActive))).toBe("behind seat-msg-1");
   });
 });

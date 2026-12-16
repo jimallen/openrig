@@ -6,6 +6,7 @@ import type { EventBus } from "../src/domain/event-bus.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { must } from "./helpers/must.js";
 
 // OPR.0.5.5.19 AM-R18 — the push substrate: the oracle EMITS arbitrated state changes
 // onto the event bus. Change-notification only — the payload carries identity + seq,
@@ -42,8 +43,8 @@ describe("S19 AM-R18 — the oracle emits arbitrated state changes", () => {
     const calls = emit.mock.calls.map((c) => c[0] as { type: string; seatNodeId?: string; seq?: number });
     const changed = calls.filter((e) => e.type === "seat.activity_changed");
     expect(changed).toHaveLength(1);
-    expect(changed[0]!.seatNodeId).toBe(SEAT);
-    expect(changed[0]!.seq).toBe(1);
+    expect(must(changed[0]).seatNodeId).toBe(SEAT);
+    expect(must(changed[0]).seq).toBe(1);
   });
 
   it("a NON-transition (same state re-reported) emits nothing — pushes fire on change only", () => {

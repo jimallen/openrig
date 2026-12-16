@@ -15,6 +15,7 @@ import { linuxProcCwds } from "../src/adapters/linux-proc-cwds.js";
 import { nodeWorktreeInventory } from "../src/adapters/node-worktree-inventory.js";
 import { pathPlacement, removalKeepReasons, surelyWithin, within, type WorktreeRemovalFacts } from "../src/domain/worktree/worktree-removal.js";
 import { classifyWorktree, sweepRepo, type ProcessCwds, type SweepRepo, type WorktreeFacts } from "../src/domain/worktree-sweep.js";
+import { must } from "./helpers/must.js";
 
 const REPO: SweepRepo = { commonDir: "/repo/.git", mainWorktree: "/repo", mergeTarget: "origin/main" };
 const TREE = "/repo/.rig-worktrees/unit-a";
@@ -156,18 +157,18 @@ describe.skipIf(process.platform !== "linux")("workspaces-j98a: a repo reached t
       const viaLink = path.join(link, ".rig-worktrees", "unit-a", "..cache");
 
       child.proc = spawn("sleep", ["60"], { cwd: viaLink, stdio: "ignore" });
-      await new Promise<void>((resolve, reject) => { child.proc!.once("spawn", () => { resolve(); }); child.proc!.once("error", reject); });
+      await new Promise<void>((resolve, reject) => { must(child.proc).once("spawn", () => { resolve(); }); must(child.proc).once("error", reject); });
 
       const inventory = nodeWorktreeInventory();
       const repo = await inventory.repoOf(link);
       expect(repo).not.toBeNull();
-      expect(repo!.mainWorktree).toBe(main);
-      const listing = await inventory.list(repo!);
+      expect(must(repo).mainWorktree).toBe(main);
+      const listing = await inventory.list(must(repo));
       expect(listing.trees.map((t) => t.path)).toEqual([tree]);
       const processes = await linuxProcCwds()();
       expect(processes.cwds?.includes(path.join(tree, "..cache"))).toBe(true);
-      expect(processes.processes?.some((p) => p.pid === child.proc!.pid && p.cwd === path.join(tree, "..cache"))).toBe(true);
-      const row = sweepRepo(repo!, listing, NOBODY_LIVE, processes).rows.find((r) => r.path === tree);
+      expect(processes.processes?.some((p) => p.pid === must(child.proc).pid && p.cwd === path.join(tree, "..cache"))).toBe(true);
+      const row = sweepRepo(must(repo), listing, NOBODY_LIVE, processes).rows.find((r) => r.path === tree);
       expect(row?.cls).toBe("LIVE");
       const cwds = processes.cwds ?? [];
       expect(removalKeepReasons({ ...removalFacts(realpathSync(path.join(link, ".rig-worktrees", "unit-a")), cwds), mainRealPath: main }, POLICY).map((r) => r.code)).toContain("in-use");

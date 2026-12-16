@@ -26,6 +26,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
+import { must } from "./helpers/must.js";
 
 const VALID_YAML = `workflow:
   id: folder-test
@@ -289,7 +290,7 @@ describe("scanWorkflowSpecFolder (slice 11)", () => {
       .prepare(`SELECT type, payload FROM events WHERE type = 'workflow_spec.removed'`)
       .all() as { type: string; payload: string }[];
     expect(events).toHaveLength(1);
-    const payload = JSON.parse(events[0]!.payload) as { type: string; sourcePath: string; reason: string };
+    const payload = JSON.parse(must(events[0]).payload) as { type: string; sourcePath: string; reason: string };
     expect(payload.type).toBe("workflow_spec.removed");
     expect(payload.sourcePath).toBe(removedFilePath);
     expect(payload.reason).toBe("file_disappeared");
@@ -421,7 +422,7 @@ describe("scanWorkflowSpecFolder: parse error and repair with several cached ver
     const [original] = rowsForFile();
     scanAfterWriting(BROKEN);
     scanAfterWriting(versioned("1"));
-    expect(rowsForFile()).toEqual([{ spec_id: original!.spec_id, version: "1", status: "valid" }]);
+    expect(rowsForFile()).toEqual([{ spec_id: must(original).spec_id, version: "1", status: "valid" }]);
   });
 
   it("skips a file restored to its cached bytes on the scan after the repair", () => {
@@ -473,7 +474,7 @@ describe("scanWorkflowSpecFolder: an older version damaged by the previous diagn
   it("keeps the damaged row, its spec ID and its full stored spec through a repair", () => {
     scanAfterWriting(v1);
     scanAfterWriting(v2);
-    const original = cache.getByNameVersion("folder-test", "1")!;
+    const original = must(cache.getByNameVersion("folder-test", "1"));
     const storedSpec = () => (db.prepare("SELECT spec_json FROM workflow_specs WHERE spec_id = ?").get(original.specId) as { spec_json: string } | undefined)?.spec_json;
     const storedBefore = storedSpec();
     expect(storedBefore).toBeTruthy();

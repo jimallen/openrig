@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { OperatorDeliveryEngine } from "../src/domain/gateway/operator-delivery-engine.js";
+import { must } from "./helpers/must.js";
 
 const seen = vi.hoisted(() => ({ engine: undefined as OperatorDeliveryEngine | undefined }));
 vi.mock("../src/domain/gateway/operator-delivery-engine.js", async (importOriginal) => {
@@ -52,9 +53,9 @@ describe("index wake ladder delivery config", () => {
     try {
       expect(seen.engine).toBeDefined();
       expect(sqliteConnectionOf(queueRepo.sessionNames).sharesConnectionWith(db)).toBe(true);
-      await scheduler!.runTickNow();
+      await must(scheduler).runTickNow();
       const row = await queueRepo.create({ sourceSession: "seat@rig", destinationSession: "receiver@rig", summary: "seam", body: "test", nudge: false });
-      expect(await seen.engine!.dispatchEscalation(row, "fixture")).toMatchObject({ dispatched: true });
+      expect(await must(seen.engine).dispatchEscalation(row, "fixture")).toMatchObject({ dispatched: true });
       expect(read).toHaveBeenCalledWith(join(home, "slack-connector.json"));
       expect(config.loadConfig(home).channel).toBe("C-CONFIGURED");
       expect(dispatch).toHaveBeenCalledOnce();

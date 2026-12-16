@@ -25,6 +25,7 @@ import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import type { Instant } from "../src/domain/time-values.js";
 import { setContextValue } from "./helpers/context.js";
+import { must } from "./helpers/must.js";
 
 const cleanup: (() => void)[] = [];
 afterEach(() => { vi.useRealTimers(); cleanup.splice(0).reverse().forEach((f) => { f(); }); });
@@ -73,10 +74,10 @@ it("previews without writes, then persists one non-exhaustive occurrence across 
   await Promise.all([t.service.evaluate("actor@rig", true), t.service.evaluate("actor@rig", true)]);
   const rows = t.queue.list({ destinationSession: "owner@rig", limit: 1000 });
   expect(rows).toHaveLength(1);
-  expect(rows[0]!.body).toContain("not the whole story");
-  expect(rows[0]!.body).toContain("your own contribution");
-  expect(rows[0]!.body).toContain(t.projection.list().records[0]!.id);
-  expect(t.service.show(rows[0]!.qitemId).disposition).toBeNull();
+  expect(must(rows[0]).body).toContain("not the whole story");
+  expect(must(rows[0]).body).toContain("your own contribution");
+  expect(must(rows[0]).body).toContain(must(t.projection.list().records[0]).id);
+  expect(t.service.show(must(rows[0]).qitemId).disposition).toBeNull();
 });
 
 it("ignores a canceled topical Markdown receipt in the census and scheduled evaluation without changing it", async () => {
@@ -103,7 +104,7 @@ it("ignores a canceled topical Markdown receipt in the census and scheduled eval
   t.service.start();
   try { await vi.advanceTimersByTimeAsync(60000); } finally { await t.service.stop(); }
   expect(t.service.status().lastEvaluation?.error).toBeNull();
-  const id = `qitem-health-diagnosis-${t.projection.list().records[0]!.id}`;
+  const id = `qitem-health-diagnosis-${must(t.projection.list().records[0]).id}`;
   expect(t.service.list().map((o) => o.row.qitemId)).toEqual([id]);
   await t.service.evaluate("actor@rig", true);
   expect(t.service.list().map((o) => o.row.qitemId)).toEqual([id]);
@@ -114,8 +115,8 @@ it("ignores a canceled topical Markdown receipt in the census and scheduled eval
 it.each(["markdown", "null", "schema", "finding-id", "authority", "presentedAt"])("refuses corrupt owned occurrence state (%s) instead of hiding or certifying it", async (defect) => {
   const t = setup(); const p = t.policy.read().policy;
   t.policy.apply({ ...p, diagnosis: { ...p.diagnosis, enabled: true, owner: "owner@rig" } }, "actor@rig");
-  const id = (await t.service.evaluate("actor@rig", true)).actions[0]!.qitemId;
-  const packet = JSON.parse(t.queue.getById(id)!.body) as { schema?: string; finding: { id?: string }; authority?: unknown; presentedAt?: string };
+  const id = must((await t.service.evaluate("actor@rig", true)).actions[0]).qitemId;
+  const packet = JSON.parse(must(t.queue.getById(id)).body) as { schema?: string; finding: { id?: string }; authority?: unknown; presentedAt?: string };
   if (defect === "schema") packet.schema = "unrelated/v1";
   if (defect === "finding-id") packet.finding.id = "health-other";
   if (defect === "authority") delete packet.authority;
@@ -134,11 +135,11 @@ it("preserves honest dispositions and never edits the source work or manufacture
   const p = t.policy.read().policy;
   t.policy.apply({ ...p, diagnosis: { ...p.diagnosis, enabled: true, owner: "owner@rig" } }, "actor@rig");
   const result = await t.service.evaluate("actor@rig", true);
-  const id = result.actions[0]!.qitemId;
-  const before = t.queue.getById(id)!;
+  const id = must(result.actions[0]).qitemId;
+  const before = must(t.queue.getById(id));
   t.service.dispose(id, "owner@rig", { verdict: "insufficient evidence", causalStart: null, steering: "Inspect product checkpoints", uncertainty: "Admission authority unavailable", evidenceRefs: ["project/SPEC.md"] });
   expect(t.service.show(id).disposition?.verdict).toBe("insufficient evidence");
-  expect(t.queue.getById(id)!.state).toBe(before.state);
+  expect(must(t.queue.getById(id)).state).toBe(before.state);
   t.observation.boundedAuthority = true;
   expect((await t.service.evaluate("actor@rig", true)).actions).toHaveLength(0);
   expect(t.service.show(id).disposition?.verdict).toBe("insufficient evidence");
@@ -153,12 +154,12 @@ it("re-presents the same occurrence once after cooldown, survives service restar
   t.tick("2026-09-05T21:01:01Z");
   const service = new HealthDiagnosisService({ queue: t.queue, projection: t.projection, policy: t.policy, now: () => "2026-09-05T21:01:01Z", authority: () => [] });
   const again = await service.evaluate("actor@rig", true);
-  expect(again.actions[0]).toMatchObject({ action: "represent", qitemId: first.actions[0]!.qitemId });
+  expect(again.actions[0]).toMatchObject({ action: "represent", qitemId: must(first.actions[0]).qitemId });
   t.tick("2026-09-05T22:00:00Z");
-  expect((await t.service.evaluate("actor@rig", true)).actions[0]!.action).toBe("retained");
+  expect(must((await t.service.evaluate("actor@rig", true)).actions[0]).action).toBe("retained");
   expect(t.queue.list({ limit: 100 })).toHaveLength(1);
   expect(send).toHaveBeenCalledTimes(2);
-  expect(t.queue.getById(first.actions[0]!.qitemId)!.lastNudgeResult).toBe("delivered-ack-pending");
+  expect(must(t.queue.getById(must(first.actions[0]).qitemId)).lastNudgeResult).toBe("delivered-ack-pending");
 });
 
 it("policy changes are versioned and audited, invalid or replayed changes write nothing", () => {
@@ -169,7 +170,7 @@ it("policy changes are versioned and audited, invalid or replayed changes write 
   expect(t.projection.list().records).toHaveLength(0);
   const files = readdirSync(join(t.home, "health", "policy-history"));
   expect(files).toHaveLength(1);
-  expect(readFileSync(join(t.home, "health", "policy-history", files[0]!), "utf8")).toContain("editor@rig");
+  expect(readFileSync(join(t.home, "health", "policy-history", must(files[0])), "utf8")).toContain("editor@rig");
   t.policy.apply(next, "editor@rig");
   expect(() => t.policy.apply({ ...next, diagnosis: { ...next.diagnosis, cooldownSeconds: 0 } }, "editor@rig")).toThrow();
   expect(readdirSync(join(t.home, "health", "policy-history"))).toEqual(files);
@@ -225,7 +226,7 @@ it("a checkpoint stores its audit record and a replay writes no new record", asy
   const history = join(t.home, "health", "checkpoints", "history");
   const files = readdirSync(history);
   expect(files).toHaveLength(1);
-  expect(JSON.parse(readFileSync(join(history, files[0]!), "utf8"))).toMatchObject({ previous: null, current: stored });
+  expect(JSON.parse(readFileSync(join(history, must(files[0])), "utf8"))).toMatchObject({ previous: null, current: stored });
   expect(t.source.submit(t.cp, "actor@rig")).toEqual(stored);
   expect(readdirSync(history)).toEqual(files);
 });
@@ -243,7 +244,7 @@ it("drives synthetic checkpoint ingestion, clear and recurrence without a wake s
   const t = await checkpointSetup(); const p = t.policy.read().policy;
   t.policy.apply({ ...p, diagnosis: { ...p.diagnosis, enabled: true, owner: "owner@rig", cooldownSeconds: 60 } }, "actor@rig");
   t.source.submit(t.cp, "author@rig");
-  const first = t.projection.list().records[0]!;
+  const first = must(t.projection.list().records[0]);
   expect(first.status).toBe("active");
   expect(first.explanation).toContain("52 coordination transitions for 1 product-state change");
   const changes = t.db.prepare("SELECT total_changes() AS n").get();
@@ -253,7 +254,7 @@ it("drives synthetic checkpoint ingestion, clear and recurrence without a wake s
   expect(t.service.list()).toHaveLength(1);
   t.time("2026-09-04T04:52:00Z");
   t.source.submit({ ...t.cp, observedAt: "2026-09-04T04:52:00Z" }, "author@rig");
-  expect(t.projection.list().records[0]!.id).toBe(first.id);
+  expect(must(t.projection.list().records[0]).id).toBe(first.id);
   t.time("2026-09-04T04:53:00Z");
   t.source.submit({ ...t.cp, observedAt: "2026-09-04T04:53:00Z", boundedAuthority: { applies: true, evidenceRef: t.cp.boundedAuthority.evidenceRef } }, "author@rig");
   expect(t.projection.get(first.id)?.status).toBe("cleared");
@@ -263,7 +264,7 @@ it("drives synthetic checkpoint ingestion, clear and recurrence without a wake s
   expect(t.queue.listTransitions(mintQitemId(`qitem-health-diagnosis-${first.id}`))).toHaveLength(transitions);
   t.time("2026-09-04T04:54:00Z");
   t.source.submit({ ...t.cp, observedAt: "2026-09-04T04:54:00Z" }, "author@rig");
-  expect(t.projection.list().records[0]!.id).not.toBe(first.id);
+  expect(must(t.projection.list().records[0]).id).not.toBe(first.id);
   await t.service.evaluate("actor@rig", true);
   expect(t.service.list()).toHaveLength(2);
 });
@@ -273,9 +274,9 @@ it("rejects partial/mixed-lineage censuses; unknown authority and stale evidence
   expect(() => t.source.submit({ ...t.cp, transitionIds: t.cp.transitionIds.slice(1) }, "author@rig")).toThrow("census");
   expect(t.source.entries()).toHaveLength(0);
   t.source.submit({ ...t.cp, boundedAuthority: { applies: null, evidenceRef: "unavailable" } }, "author@rig");
-  expect(t.projection.list().records[0]!.status).toBe("indeterminate");
+  expect(must(t.projection.list().records[0]).status).toBe("indeterminate");
   t.time("2026-09-04T06:00:00Z");
-  expect(t.projection.list().records[0]!.status).toBe("indeterminate");
+  expect(must(t.projection.list().records[0]).status).toBe("indeterminate");
   expect((await t.service.evaluate("actor@rig", true)).actions).toHaveLength(0);
 });
 
@@ -295,7 +296,7 @@ it("serves the real routes with no GET writes and rejects incomplete disposition
   for (const path of ["/api/health", "/api/health-diagnosis/policy", "/api/health-diagnosis/checkpoints", "/api/health-diagnosis"]) expect((await app.request(path)).status).toBe(200);
   expect(t.db.prepare("SELECT total_changes() AS n").get()).toEqual(before);
   const result = (await (await post("evaluate", { apply: true })).json()) as { actions: { qitemId: string }[] };
-  const id = result.actions[0]!.qitemId;
+  const id = must(result.actions[0]).qitemId;
   expect((await post(`${id}/disposition`, { value: { verdict: "resolved" } })).status).toBe(400);
   expect((await post(`${id}/notify`, {})).status).toBe(400);
   expect(t.service.list()).toHaveLength(1);
@@ -322,13 +323,13 @@ it("a hundred context episodes remain low-priority and opt-in admission is still
   expect(projection.list({ status: "cleared" }).total).toBe(100);
   await service.evaluate("actor@rig", true);
   expect(service.list()).toHaveLength(1);
-  expect(service.list()[0]!.finding.status).toBe("cleared");
+  expect(must(service.list()[0]).finding.status).toBe("cleared");
 });
 
 it("human escalation requires both an admitted agent disposition and ready delivery, with one durable request", async () => {
   const t = setup(); const p = t.policy.read().policy;
   t.policy.apply({ ...p, diagnosis: { ...p.diagnosis, enabled: true, owner: "owner@rig" }, human: { address: "operator@external", conditions: ["established pathology"] } }, "actor@rig");
-  const id = (await t.service.evaluate("actor@rig", true)).actions[0]!.qitemId;
+  const id = must((await t.service.evaluate("actor@rig", true)).actions[0]).qitemId;
   let ready = false;
   const readiness = vi.fn(() => Promise.resolve({ ready, reason: "fixture readiness" }));
   const service = new HealthDiagnosisService({ queue: t.queue, projection: t.projection, policy: t.policy, authority: () => [], humanReadiness: readiness });
@@ -370,12 +371,12 @@ it("automatically evaluates enabled policy, never sends a human notification, an
 it("policy threshold changes immediately reevaluate the structured source with the displayed version", async () => {
   const t = await checkpointSetup(); const p = t.policy.read().policy;
   t.source.submit(t.cp, "author@rig");
-  const id = t.projection.list().records[0]!.id;
+  const id = must(t.projection.list().records[0]).id;
   t.policy.apply({ ...p, thresholds: { ...p.thresholds, ceremonyRatio: 100 } }, "actor@rig");
   expect(t.projection.list().records).toHaveLength(0);
   expect(t.projection.get(id)?.status).toBe("cleared");
   t.policy.apply(p, "actor@rig");
-  expect(t.projection.list().records[0]!.policyVersion).toBe(t.policy.read().version);
+  expect(must(t.projection.list().records[0]).policyVersion).toBe(t.policy.read().version);
 });
 
 
@@ -384,7 +385,7 @@ it("requires occurrence custody before disposition or human effects and retains 
   t.policy.apply({ ...p, freshnessSeconds: 86400, diagnosis: { ...p.diagnosis, enabled: true, owner: "owner@rig", cooldownSeconds: 60 }, human: { address: "operator@external", conditions: ["established pathology"] } }, "actor@rig");
   const readiness = vi.fn(() => Promise.resolve({ ready: true, reason: "fixture" }));
   const service = new HealthDiagnosisService({ queue: t.queue, projection: t.projection, policy: t.policy, now: () => "2026-09-05T21:01:01Z", authority: () => [], humanReadiness: readiness });
-  const id = (await t.service.evaluate("actor@rig", true)).actions[0]!.qitemId;
+  const id = must((await t.service.evaluate("actor@rig", true)).actions[0]).qitemId;
   const app = new Hono(); app.use("*", async (c, next) => { setContextValue(c, "healthDiagnosis", service); await next(); });
   app.route("/api/health-diagnosis", healthDiagnosisRoutes());
   const disposition = { verdict: "established pathology", causalStart: null, steering: "Inspect", uncertainty: "Fixture", evidenceRefs: ["fixture"] };
@@ -395,7 +396,7 @@ it("requires occurrence custody before disposition or human effects and retains 
   expect(readiness).not.toHaveBeenCalled();
   expect(t.db.prepare("SELECT total_changes() AS n").get()).toEqual(before);
   expect(service.show(id).disposition).toBeNull();
-  expect((await service.evaluate("system:health", true)).actions[0]!.action).toBe("represent");
+  expect(must((await service.evaluate("system:health", true)).actions[0]).action).toBe("represent");
   expect((await post("disposition", "owner@rig")).status).toBe(200);
   expect(t.queue.listTransitions(id).at(-1)).toMatchObject({ actorSession: "owner@rig", identityProvenance: "transport:v1" });
   const unchanged = t.db.prepare("SELECT total_changes() AS n").get();
@@ -404,7 +405,7 @@ it("requires occurrence custody before disposition or human effects and retains 
   expect(t.db.prepare("SELECT total_changes() AS n").get()).toEqual(unchanged);
   expect((await post("notify", "owner@rig")).status).toBe(200);
   expect(readiness).toHaveBeenCalledTimes(1);
-  const human = t.queue.list({ tag: "health-human" })[0]!;
+  const human = must(t.queue.list({ tag: "health-human" })[0]);
   expect(t.queue.listTransitions(human.qitemId)[0]).toMatchObject({ actorSession: "owner@rig", identityProvenance: "transport:v1" });
 });
 
@@ -415,10 +416,10 @@ it("keeps unresolved checkpoint evidence indeterminate and never admits a diagno
     t.policy.apply({ ...p, diagnosis: { ...p.diagnosis, enabled: true, owner: "owner@rig" } }, "actor@rig");
     if (field === "census") cp.productCensusRef = "missing-census.md";
     if (field === "authority") cp.boundedAuthority.evidenceRef = "missing-authority.md";
-    if (field === "outcome") cp.productOutcomes[0]!.evidenceRef = "missing-outcome.md";
+    if (field === "outcome") must(cp.productOutcomes[0]).evidenceRef = "missing-outcome.md";
     t.source.submit(cp, "author@rig");
-    expect(t.source.entries()[0]!.checkpoint).toEqual(cp);
-    expect(t.projection.list().records[0]!.status).toBe("indeterminate");
+    expect(must(t.source.entries()[0]).checkpoint).toEqual(cp);
+    expect(must(t.projection.list().records[0]).status).toBe("indeterminate");
     expect((await t.service.evaluate("actor@rig", true)).actions).toHaveLength(0);
     expect(t.service.list()).toHaveLength(0);
   }
@@ -434,7 +435,7 @@ it("embeds only canonical authority files with contained real paths", async () =
   const mission = join(workspace, "missions", "release-0.5.9"); mkdirSync(mission, { recursive: true });
   symlinkSync(outside, join(mission, "SPEC.md"));
   t.source.submit({ ...t.cp, authorityPaths: { project: [outside, arbitrary, spec], mission: [join(mission, "SPEC.md")], slice: [] } }, "author@rig");
-  const record = t.projection.list().records[0]!;
+  const record = must(t.projection.list().records[0]);
   const authority = healthAuthority(nodeHealthEvidenceFiles(NO_PROTECTED_PATHS), workspace, t.source, record);
   expect(authority.find((a) => a.path === spec)).toMatchObject({ state: "available", content: "# Project authority" });
   for (const path of [outside, arbitrary, join(workspace, "project.yaml"), join(mission, "SPEC.md")]) {
@@ -449,14 +450,14 @@ it("rechecks evidence availability after submission and refuses empty, non-file 
   const t = await checkpointSetup(); const p = t.policy.read().policy;
   t.policy.apply({ ...p, diagnosis: { ...p.diagnosis, enabled: true, owner: "owner@rig" } }, "actor@rig");
   t.source.submit(t.cp, "author@rig");
-  expect(t.projection.list().records[0]!.status).toBe("active");
+  expect(must(t.projection.list().records[0]).status).toBe("active");
   const evidence = t.cp.productCensusRef;
   for (const state of ["empty", "directory", "symlink", "missing"]) {
     rmSync(evidence, { force: true, recursive: true });
     if (state === "empty") writeFileSync(evidence, "");
     if (state === "directory") mkdirSync(evidence);
     if (state === "symlink") { const outside = join(t.home, "outside-evidence.md"); writeFileSync(outside, "Unapproved evidence"); symlinkSync(outside, evidence); }
-    expect(t.projection.list().records[0]!.status).toBe("indeterminate");
+    expect(must(t.projection.list().records[0]).status).toBe("indeterminate");
     expect((await t.service.evaluate("actor@rig", true)).actions).toHaveLength(0);
     expect(t.service.list()).toHaveLength(0);
   }
@@ -478,13 +479,13 @@ it("binds authority categories and slice IDs to the finding scope", async () => 
   const cp = { ...t.cp, scope: { type: "slice" as const, projectId: "project", missionId: "current", sliceId: "OPR.9" },
     authorityPaths: { project: [project, mission], mission: [mission, otherMission, spec], slice: [spec, yaml, mission, otherMission, sibling, missingId, malformed] } };
   t.source.submit(cp, "author@rig");
-  const finding = t.projection.list().records[0]!;
+  const finding = must(t.projection.list().records[0]);
   const results = healthAuthority(nodeHealthEvidenceFiles(NO_PROTECTED_PATHS), workspace, t.source, finding);
   expect(results.find((a) => a.path === otherMission)).toMatchObject({ state: "unavailable" });
   // Scope category stays observable when a path is submitted at two different levels.
   const entry = (level: string, path: string) => results.find((a) => (a as { level?: string }).level === level && a.path === path);
-  for (const [level, path] of [["project", project], ["mission", mission], ["mission", missionYaml], ["slice", spec], ["slice", yaml]]) expect(entry(level!, path!)).toMatchObject({ state: "available" });
-  for (const [level, path] of [["project", mission], ["mission", spec], ["mission", otherMission], ["slice", mission], ["slice", otherMission], ["slice", sibling], ["slice", missingId], ["slice", malformed]]) expect(entry(level!, path!)).toMatchObject({ state: "unavailable" });
+  for (const [level, path] of [["project", project], ["mission", mission], ["mission", missionYaml], ["slice", spec], ["slice", yaml]]) expect(entry(must(level), must(path))).toMatchObject({ state: "available" });
+  for (const [level, path] of [["project", mission], ["mission", spec], ["mission", otherMission], ["slice", mission], ["slice", otherMission], ["slice", sibling], ["slice", missingId], ["slice", malformed]]) expect(entry(must(level), must(path))).toMatchObject({ state: "unavailable" });
   for (const marker of ["Unrelated mission marker", "Sibling marker", "declared ID marker", "Malformed marker"]) expect(JSON.stringify(results)).not.toContain(marker);
   write(spec, "---\nid: OPR.8\nmission: current\n---\n# Changed identity marker");
   const changed = healthAuthority(nodeHealthEvidenceFiles(NO_PROTECTED_PATHS), workspace, t.source, finding);

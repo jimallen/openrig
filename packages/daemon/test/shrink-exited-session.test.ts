@@ -25,6 +25,7 @@ import { SqliteRigDirectory } from "../src/adapters/sqlite-rig-directory.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 describe.skipIf(!findHc())("shrink a pod holding an already-exited seat, on a private hc core", () => {
   let scratch: HcScratch;
   beforeAll(() => { scratch = startHcScratch(); vi.stubEnv("SHELL", "/bin/sh"); }, 60_000);
@@ -52,10 +53,10 @@ describe.skipIf(!findHc())("shrink a pod holding an already-exited seat, on a pr
         const node = rigRepo.addNode(rig.id, mintLogicalId(member), { runtime: "terminal", ...(member === "sibling" ? {} : { podId: pod.id }) });
         const session = sessionRegistry.registerSession(node.id, mintSessionName(name));
         forceSessionStatus(sessionRegistry, session.id, "running");
-        seedSeatBinding(sessionRegistry, node.id, { tmuxSession: name, tmuxPane: pane!.id });
+        seedSeatBinding(sessionRegistry, node.id, { tmuxSession: name, tmuxPane: must(pane).id });
         seats.set(member, { node, session, name });
       }
-      const stopped = seats.get("b")!;
+      const stopped = must(seats.get("b"));
       expect(await seeder.killSession(stopped.name)).toEqual({ ok: true });
       forceSessionStatus(sessionRegistry, stopped.session.id, "exited");
 
@@ -66,10 +67,10 @@ describe.skipIf(!findHc())("shrink a pod holding an already-exited seat, on a pr
       expect(result.sessionsKilled).toBe(2);
       expect(podRepo.getPod(pod.id)).toBeNull();
       expect((db.prepare("SELECT COUNT(*) AS n FROM nodes WHERE pod_id = ?").get(pod.id) as { n: number }).n).toBe(0);
-      const sibling = seats.get("sibling")!;
+      const sibling = must(seats.get("sibling"));
       expect((await hc.probeSession(sibling.name)).state).toBe("present");
-      for (const member of ["a", "c"]) expect((await hc.probeSession(seats.get(member)!.name)).state, member).toBe("absent");
-      expect(sessionRegistry.getBindingForNode(mintNodeId(sibling.node.id))?.tmuxPane).toBe((await hc.listPanes(sibling.name))[0]!.id);
+      for (const member of ["a", "c"]) expect((await hc.probeSession(must(seats.get(member)).name)).state, member).toBe("absent");
+      expect(sessionRegistry.getBindingForNode(mintNodeId(sibling.node.id))?.tmuxPane).toBe(must((await hc.listPanes(sibling.name))[0]).id);
       expect(podRepo.createPod(rig.id, "crew", "Replacement"), "the removed namespace can be reused").toBeTruthy();
 
       // A conservative refusal control: a core that cannot be reached does not authorize removal. (tmux also had present,

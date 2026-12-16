@@ -23,6 +23,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
 import { stubOf } from "./helpers/tmux-stub.js";
+import { must } from "./helpers/must.js";
 
 // Fixtures stay under the test temp root; TRUST anchors the trust rule there (see mcp-trust-fixture.ts).
 const { dir: scratch, io: TRUST } = mcpTrustFixture("launch");
@@ -73,7 +74,7 @@ type Kind = typeof kinds[number];
 const cwd = "/seat-dir";
 
 function fixture(kind: Kind, selection: SeatMcpSelection | undefined, opts: { posture?: "floor" | "full_bypass"; profile?: string; nodeId?: string; names?: Map<string, string>; noIo?: boolean } = {}) {
-  const names = opts.names ? () => ({ ok: true as const, names: opts.names! }) : undefined;
+  const names = opts.names ? () => ({ ok: true as const, names: must(opts.names) }) : undefined;
   const tmux = mockTmux();
   const nodeId = opts.nodeId ?? "n1";
   const reader = selection ? vi.fn((id: string) => (id === "n1" ? selection : { ok: true as const, servers: [] })) : undefined;
@@ -120,7 +121,7 @@ describe("every Codex launch path renders the seat's switched-on server once, an
       // A fork in this fake pane cannot capture its new thread id, so only fresh/resume/restore report ok.
       if (kind !== "fork") expect(result.ok).toBe(true);
       expect(on.commands()).toHaveLength(1);
-      const cmd = on.commands()[0]!;
+      const cmd = must(on.commands()[0]);
       expect(cmd.split(EXPECTED)).toHaveLength(2);
       expect(cmd.match(/mcp_servers\./g)).toHaveLength(1);
       expect(cmd.replace(EXPECTED, "")).toBe(baseline.commands()[0]);
@@ -142,7 +143,7 @@ describe("every Codex launch path renders the seat's switched-on server once, an
     it(`${kind}: under full_bypass with a named profile, the override rides beside -s/-a and no -p is passed`, async () => {
       const on = fixture(kind, ON, { posture: "full_bypass", profile: "rig-yolo" });
       await on.run();
-      const cmd = on.commands()[0]!;
+      const cmd = must(on.commands()[0]);
       expect(cmd).toContain(" -s danger-full-access -a never");
       expect(cmd).toContain(EXPECTED);
       expect(processArgv(cmd)).not.toContain("-p");
@@ -157,10 +158,10 @@ describe("quoting and argv fidelity", () => {
     const hostile = [`it's`, `"q"`, `$(touch${"${IFS}"}${pwned})`, "`touch${IFS}" + pwned + "`", "back\\slash", "$HOME", "ü-ñ", "a=b,c]{}"];
     const on = fixture("fresh", { ok: true, servers: [pilot({ args: hostile })] });
     expect((await on.run()).ok).toBe(true);
-    const argv = shellArgv(on.commands()[0]!);
+    const argv = shellArgv(must(on.commands()[0]));
     const values = argv.filter((a) => a.startsWith("mcp_servers."));
     expect(values).toHaveLength(1);
-    const value = values[0]!;
+    const value = must(values[0]);
     expect(argv[argv.indexOf(value) - 1]).toBe("-c");
     const table = (parseToml(`v = ${value.slice("mcp_servers.lsp=".length)}`) as { v: Record<string, unknown> }).v;
     expect(table).toEqual({ command: MCPLS, args: hostile, startup_timeout_sec: 30, tool_timeout_sec: 60, enabled_tools: ["get_definition", "get_hover"] });
@@ -170,7 +171,7 @@ describe("quoting and argv fidelity", () => {
   it("the running process line still proves the resumed conversation (the override stays one ps token)", async () => {
     const on = fixture("resume", ON);
     await on.run();
-    const argv = shellArgv(on.commands()[0]!);
+    const argv = shellArgv(must(on.commands()[0]));
     expect(argv.filter((a) => a.startsWith("mcp_servers.lsp={"))).toHaveLength(1);
     // ps flattens argv with spaces; identity proof re-splits that line.
     expect(codexCommandResumeToken(["/usr/local/bin/codex", ...argv].join(" "))).toBe("thread-7");

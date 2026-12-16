@@ -13,6 +13,7 @@ import { extractSweepNoticeKey, renderSweep, SWEEP_ROWS_MAX, sweepRepo, type Pro
 import { WorktreeSweepService, type SweepNotice, type SweepRig, type WorktreeSweepPorts } from "../src/domain/worktree-sweep-service.js";
 import { OPENRIG_HOME } from "../src/openrig-compat.js";
 import { createDaemon } from "../src/startup.js";
+import { must } from "./helpers/must.js";
 
 const GIT_ENV = { GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_SYSTEM: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
 
@@ -130,7 +131,7 @@ describe("workspaces-dl9r: dot-prefixed non-worktree dirs and closed-unchanged s
     expect(filed).toHaveLength(1);
 
     // 2. CoS closes the notice unchanged; ledger is then cleared / overwritten by a transient clear sweep.
-    closedBodiesByRecipient.set("exec-cos@eztrack", [filed[0]!.body]);
+    closedBodiesByRecipient.set("exec-cos@eztrack", [must(filed[0]).body]);
     ledger.delete(rigA);
 
     // 3. Next seat launch sees the exact same row set -> must NOT re-file.
@@ -212,7 +213,7 @@ describe("workspaces-dl9r: dot-prefixed non-worktree dirs and closed-unchanged s
         role: "chief-of-staff",
       });
 
-      const first = await deps.worktreeSweep!.sweepAndFile(rig.id, "daemon start");
+      const first = await must(deps.worktreeSweep).sweepAndFile(rig.id, "daemon start");
       expect(first.filed).toBe(true);
       expect(first.rendered?.body).not.toContain(".ui-run.lock.1001");
       expect(first.rendered?.body).not.toContain(".ui-run.lock.1002");
@@ -220,44 +221,44 @@ describe("workspaces-dl9r: dot-prefixed non-worktree dirs and closed-unchanged s
       expect(first.rendered?.body).toContain("| STRAY |");
       expect(existsSync(ledgerPath)).toBe(true);
 
-      const itemsAfterFirst = deps.queueRepo!.list({ tag: "worktree-sweep" });
+      const itemsAfterFirst = must(deps.queueRepo).list({ tag: "worktree-sweep" });
       expect(itemsAfterFirst).toHaveLength(1);
-      expect(itemsAfterFirst[0]!.state).toBe("pending");
+      expect(must(itemsAfterFirst[0]).state).toBe("pending");
 
       // D7 pin: while the notice is still `pending` (not `done`/`canceled`), clearing the ledger does NOT suppress filing.
       unlinkSync(ledgerPath);
-      const whilePending = await deps.worktreeSweep!.sweepAndFile(rig.id, "seat launch");
+      const whilePending = await must(deps.worktreeSweep).sweepAndFile(rig.id, "seat launch");
       expect(whilePending.filed).toBe(true);
-      const itemsAfterPending = deps.queueRepo!.list({ tag: "worktree-sweep" });
+      const itemsAfterPending = must(deps.queueRepo).list({ tag: "worktree-sweep" });
       expect(itemsAfterPending).toHaveLength(2);
       expect(existsSync(ledgerPath)).toBe(true);
 
       // CoS closes the notice unchanged (`done`).
-      const qitemId = itemsAfterPending[0]!.qitemId;
-      deps.queueRepo!.update({ qitemId, state: "done", closureReason: "no-follow-on", actorSession: itemsAfterPending[0]!.destinationSession });
+      const qitemId = must(itemsAfterPending[0]).qitemId;
+      must(deps.queueRepo).update({ qitemId, state: "done", closureReason: "no-follow-on", actorSession: must(itemsAfterPending[0]).destinationSession });
 
       // Simulate ledger loss / intermediate overwrite (e.g. daemon restart or transient clear sweep).
       unlinkSync(ledgerPath);
 
       // Next seat launch with unchanged rows must NOT re-file.
-      const afterDone = await deps.worktreeSweep!.sweepAndFile(rig.id, "seat launch");
+      const afterDone = await must(deps.worktreeSweep).sweepAndFile(rig.id, "seat launch");
       expect(afterDone.filed).toBe(false);
-      expect(deps.queueRepo!.list({ tag: "worktree-sweep" })).toHaveLength(2);
+      expect(must(deps.queueRepo).list({ tag: "worktree-sweep" })).toHaveLength(2);
 
       // Change the listed (path + class) set so a new notice files, then close it as `canceled` -> also suppresses on next sweep.
       const keptTree2 = path.join(repoDir, ".rig-worktrees", "kept-tree-2");
       git(repoDir, "worktree", "add", "-q", "--detach", keptTree2);
       writeFileSync(path.join(keptTree2, "note2.txt"), "second tree");
-      const changed = await deps.worktreeSweep!.sweepAndFile(rig.id, "seat launch");
+      const changed = await must(deps.worktreeSweep).sweepAndFile(rig.id, "seat launch");
       expect(changed.filed).toBe(true);
-      const itemsAfterChange = deps.queueRepo!.list({ tag: "worktree-sweep" });
+      const itemsAfterChange = must(deps.queueRepo).list({ tag: "worktree-sweep" });
       expect(itemsAfterChange).toHaveLength(3);
-      const newest = itemsAfterChange.find((i) => i.state === "pending" && i.qitemId !== itemsAfterPending[1]!.qitemId)!;
-      deps.queueRepo!.update({ qitemId: newest.qitemId, state: "canceled", actorSession: newest.destinationSession });
+      const newest = must(itemsAfterChange.find((i) => i.state === "pending" && i.qitemId !== must(itemsAfterPending[1]).qitemId));
+      must(deps.queueRepo).update({ qitemId: newest.qitemId, state: "canceled", actorSession: newest.destinationSession });
       unlinkSync(ledgerPath);
-      const afterCanceled = await deps.worktreeSweep!.sweepAndFile(rig.id, "seat launch");
+      const afterCanceled = await must(deps.worktreeSweep).sweepAndFile(rig.id, "seat launch");
       expect(afterCanceled.filed).toBe(false);
-      expect(deps.queueRepo!.list({ tag: "worktree-sweep" })).toHaveLength(3);
+      expect(must(deps.queueRepo).list({ tag: "worktree-sweep" })).toHaveLength(3);
     } finally {
       if (ledgerPath && existsSync(ledgerPath)) unlinkSync(ledgerPath);
       rmSync(root, { recursive: true, force: true });

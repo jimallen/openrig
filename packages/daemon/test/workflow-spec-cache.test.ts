@@ -10,6 +10,7 @@ import { workflowSpecsSchema } from "../src/db/migrations/033_workflow_specs.js"
 import { WorkflowSpecCache, WorkflowSpecError, parseWorkflowSpec } from "../src/domain/workflow/workflow-spec-cache.js";
 import { nodeLifecycleFiles } from "../src/adapters/node-lifecycle-files.js";
 import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
+import { must } from "./helpers/must.js";
 
 const SAMPLE_SPEC = `workflow:
   id: test-three-step
@@ -210,7 +211,7 @@ describe("WorkflowSpecCache (PL-004 Phase D)", () => {
 
     const remaining = cache.listAll();
     expect(remaining).toHaveLength(1);
-    expect(remaining[0]!.sourcePath).toBe(fixtures[0]!.path);
+    expect(must(remaining[0]).sourcePath).toBe(must(fixtures[0]).path);
   });
 
   it("pruneNoiseDirRows returns 0 when there are no noise rows", () => {
@@ -250,6 +251,6 @@ describe("WorkflowSpecCache (PL-004 Phase D)", () => {
 
     const remaining = cache.listAll();
     expect(remaining).toHaveLength(1);
-    expect(remaining[0]!.sourcePath).toBe(builtinPath);
+    expect(must(remaining[0]).sourcePath).toBe(builtinPath);
   });
 });

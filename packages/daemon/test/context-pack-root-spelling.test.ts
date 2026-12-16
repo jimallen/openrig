@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ContextPackLibraryService } from "../src/domain/context-packs/context-pack-library-service.js";
 import { NodeContextPackShelf } from "../src/adapters/node-context-pack-shelf.js";
+import { must } from "./helpers/must.js";
 
 let scratch: string;
 beforeEach(() => { scratch = mkdtempSync(join(tmpdir(), "context-pack-root-spelling-")); });
@@ -48,9 +49,9 @@ describe("a context-pack root that names two folders is refused, so rm cannot re
     const scan = svc.scan();
     expect(scan.count).toBe(0);
     expect(scan.errors).toHaveLength(1);
-    expect(scan.errors[0]!.source).toBe(spelled);
-    expect(scan.errors[0]!.error).toContain(lexical);
-    expect(scan.errors[0]!.error).toContain(physical);
+    expect(must(scan.errors[0]).source).toBe(spelled);
+    expect(must(scan.errors[0]).error).toContain(lexical);
+    expect(must(scan.errors[0]).error).toContain(physical);
     expect(svc.list()).toEqual([]);
   });
 
@@ -71,10 +72,10 @@ describe("a context-pack root that names two folders is refused, so rm cannot re
     const scan = new ContextPackLibraryService({ roots: [{ path: spelled, sourceType: "user_file" }], shelf }).scan();
     expect(scan.count).toBe(0);
     expect(scan.errors).toHaveLength(1);
-    expect(scan.errors[0]!.source).toBe(spelled);
+    expect(must(scan.errors[0]).source).toBe(spelled);
     // Said once, with the resolver's reason and the OS error, not the resolver's sentence nested inside the scan's (ijg2 N1).
-    expect(scan.errors[0]!.error.match(/cannot be resolved/g)).toHaveLength(1);
-    expect(scan.errors[0]!.error).toContain("(dangling-symlink: ENOENT");
+    expect(must(scan.errors[0]).error.match(/cannot be resolved/g)).toHaveLength(1);
+    expect(must(scan.errors[0]).error).toContain("(dangling-symlink: ENOENT");
   });
 
   it("control: a plain symlinked root still scans and removes the pack it shows", () => {

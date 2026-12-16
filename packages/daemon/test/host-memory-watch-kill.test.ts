@@ -36,6 +36,7 @@ import { HostMemoryWatchService } from "../src/domain/host-memory-watch-service.
 import { formatPsLstart, withTrueStartTimes } from "../src/domain/process-start-clock.js";
 import { ProcessTableUnavailableError } from "../src/domain/process-table.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { must } from "./helpers/must.js";
 
 const GiB = 1024 * 1024 * 1024;
 const NOW_MS = Date.parse("2026-12-06T22:00:00Z");
@@ -160,7 +161,7 @@ describe("planHostMemoryKills: narrow rules (a) & (b), verified witness, and fai
       rootPid: 2001,
       targetExecutable: "swiftpm-testing-helper",
     });
-    expect(res.plans[0]!.targets.map((t) => t.pid)).toEqual([2001, 2002]);
+    expect(must(res.plans[0]).targets.map((t) => t.pid)).toEqual([2001, 2002]);
     expect(res.refusals).toEqual([
       expect.objectContaining({ rootPid: 2005, reason: "executable_unverified" }),
     ]);
@@ -388,11 +389,11 @@ describe("planHostMemoryKills: narrow rules (a) & (b), verified witness, and fai
     });
     expect(lineageRes.protectedPids.has(6201)).toBe(true);
     expect(lineageRes.protectedPids.has(6403)).toBe(true);
-    expect(classifyNeverKill(lineageRows[1]!, lineageRes.protectedPids, SELF_UID)).toEqual({
+    expect(classifyNeverKill(must(lineageRows[1]), lineageRes.protectedPids, SELF_UID)).toEqual({
       protected: true,
       reason: "daemon_or_ancestor_or_live_seat",
     });
-    expect(classifyNeverKill(lineageRows[5]!, lineageRes.protectedPids, SELF_UID)).toEqual({
+    expect(classifyNeverKill(must(lineageRows[5]), lineageRes.protectedPids, SELF_UID)).toEqual({
       protected: false,
     });
     expect(lineageRes.plans.map((p) => p.rootPid)).toEqual([6203, 6301]);
@@ -632,11 +633,11 @@ describe("VerifiedProcessSignaler: start-time re-check, PID-reuse abort, and pha
       chiefOfStaff: () => ({ ok: false, reason: "no_rig" }),
     });
     expect(onlyRefused).toHaveLength(1);
-    expect(onlyRefused[0]!.kind).toBe("kill_refused");
-    expect(onlyRefused[0]!.summary).toContain("nothing signaled");
-    expect(onlyRefused[0]!.summary).toContain("signaled=0, refused_identity_changed=1");
-    expect(onlyRefused[0]!.summary).not.toMatch(/\bkilled\b/i);
-    expect(onlyRefused[0]!.body).not.toMatch(/\bkilled\b/i);
+    expect(must(onlyRefused[0]).kind).toBe("kill_refused");
+    expect(must(onlyRefused[0]).summary).toContain("nothing signaled");
+    expect(must(onlyRefused[0]).summary).toContain("signaled=0, refused_identity_changed=1");
+    expect(must(onlyRefused[0]).summary).not.toMatch(/\bkilled\b/i);
+    expect(must(onlyRefused[0]).body).not.toMatch(/\bkilled\b/i);
 
     // 2. Only already_exited -> "nothing signaled", NEVER says "killed"
     const onlyExited = planHostMemoryKillAlerts({
@@ -649,9 +650,9 @@ describe("VerifiedProcessSignaler: start-time re-check, PID-reuse abort, and pha
       refusals: [],
       chiefOfStaff: () => ({ ok: false, reason: "no_rig" }),
     });
-    expect(onlyExited[0]!.summary).toContain("nothing signaled");
-    expect(onlyExited[0]!.summary).toContain("signaled=0, already_exited=1");
-    expect(onlyExited[0]!.summary).not.toMatch(/\bkilled\b/i);
+    expect(must(onlyExited[0]).summary).toContain("nothing signaled");
+    expect(must(onlyExited[0]).summary).toContain("signaled=0, already_exited=1");
+    expect(must(onlyExited[0]).summary).not.toMatch(/\bkilled\b/i);
 
     // 3. Partly killed (1 signaled, 1 refused_identity_changed)
     const partlyKilled = planHostMemoryKillAlerts({
@@ -666,9 +667,9 @@ describe("VerifiedProcessSignaler: start-time re-check, PID-reuse abort, and pha
       refusals: [],
       chiefOfStaff: () => ({ ok: false, reason: "no_rig" }),
     });
-    expect(partlyKilled[0]!.kind).toBe("kill");
-    expect(partlyKilled[0]!.summary).toContain("partly killed");
-    expect(partlyKilled[0]!.summary).toContain("signaled=1, refused_identity_changed=1");
+    expect(must(partlyKilled[0]).kind).toBe("kill");
+    expect(must(partlyKilled[0]).summary).toContain("partly killed");
+    expect(must(partlyKilled[0]).summary).toContain("signaled=1, refused_identity_changed=1");
 
     // 4. All targeted PIDs signaled -> "killed" with exact count
     const allKilled = planHostMemoryKillAlerts({
@@ -683,9 +684,9 @@ describe("VerifiedProcessSignaler: start-time re-check, PID-reuse abort, and pha
       refusals: [],
       chiefOfStaff: () => ({ ok: false, reason: "no_rig" }),
     });
-    expect(allKilled[0]!.kind).toBe("kill");
-    expect(allKilled[0]!.summary).toContain("killed swift-build pid=9101");
-    expect(allKilled[0]!.summary).toContain("signaled=2");
+    expect(must(allKilled[0]).kind).toBe("kill");
+    expect(must(allKilled[0]).summary).toContain("killed swift-build pid=9101");
+    expect(must(allKilled[0]).summary).toContain("signaled=2");
 
     // 5. All three plan-time refusal kinds alert (executable_unverified, disabled_by_env, never_kill_in_subtree)
     const allThreeRefusals: KillRefusalRecord[] = [
@@ -738,9 +739,9 @@ describe("VerifiedProcessSignaler: start-time re-check, PID-reuse abort, and pha
     });
     expect(refusalAlerts).toHaveLength(3);
     expect(refusalAlerts.every((a) => a.kind === "kill_refused")).toBe(true);
-    expect(refusalAlerts[0]!.summary).toContain("executable_unverified");
-    expect(refusalAlerts[1]!.summary).toContain("disabled_by_env");
-    expect(refusalAlerts[2]!.summary).toContain("never_kill_simulator");
+    expect(must(refusalAlerts[0]).summary).toContain("executable_unverified");
+    expect(must(refusalAlerts[1]).summary).toContain("disabled_by_env");
+    expect(must(refusalAlerts[2]).summary).toContain("never_kill_simulator");
 
     // 6. Standing refusal dedup + I6 (grace loop drops identity_changed PID without calling SIGKILL) in HostMemoryWatchService
     let fakeNow = NOW_MS;
@@ -794,7 +795,7 @@ describe("VerifiedProcessSignaler: start-time re-check, PID-reuse abort, and pha
     // Standing disabled_by_env: alerts on sweep 1, suppressed 1h later, re-alerts after 6h reminder interval
     await makeSvc(false).runOnce("load");
     expect(filed).toHaveLength(1);
-    expect(filed[0]!.summary).toContain("disabled_by_env");
+    expect(must(filed[0]).summary).toContain("disabled_by_env");
 
     fakeNow += 60 * 60_000;
     await makeSvc(false).runOnce("hourly");
@@ -915,9 +916,9 @@ describe("VerifiedProcessSignaler: start-time re-check, PID-reuse abort, and pha
       { pid: 8001, signal: "SIGKILL" },
     ]);
     expect(filed.map((f) => f.destinationSession)).toEqual(["build-impl2@eztrack", "exec-cos@eztrack"]);
-    expect(filed[0]!.body).toContain("phys_footprint");
-    expect(filed[0]!.body).toContain("208.00 GiB");
-    expect(filed[0]!.body).not.toContain("DO_NOT_LEAK_KILL");
+    expect(must(filed[0]).body).toContain("phys_footprint");
+    expect(must(filed[0]).body).toContain("208.00 GiB");
+    expect(must(filed[0]).body).not.toContain("DO_NOT_LEAK_KILL");
     expect(JSON.stringify(logged)).not.toContain("DO_NOT_LEAK_KILL");
 
     // Unowned kill alert falls back to human@kernel
@@ -930,7 +931,7 @@ describe("VerifiedProcessSignaler: start-time re-check, PID-reuse abort, and pha
       refusals: [],
       chiefOfStaff: () => ({ ok: false, reason: "no_rig" }),
     });
-    expect(unownedAlerts[0]!.recipients).toEqual([HOST_MEMORY_WATCH_HUMAN]);
+    expect(must(unownedAlerts[0]).recipients).toEqual([HOST_MEMORY_WATCH_HUMAN]);
   });
 });
 
@@ -985,7 +986,7 @@ describe("isolated real-process proof (dummy Node trees only; never touches real
         });
         const parsed = parseSinglePidPsRow(raw, pid);
         if (!parsed.ok) throw new Error(`could not read dummy pid ${String(pid)}: ${parsed.detail}`);
-        const adjusted = (await withTrueStartTimes([{ ...parsed.row }]))[0]!;
+        const adjusted = must((await withTrueStartTimes([{ ...parsed.row }]))[0]);
         const exe = readlinkSync(`/proc/${String(pid)}/exe`);
         return {
           pid: adjusted.pid,
@@ -1246,7 +1247,7 @@ describe("isolated real-process proof (dummy Node trees only; never touches real
     if (caseA.out.ran) {
       expect(caseA.out.report.processTable).toMatchObject({ ok: true, totalRows: 2, skippedRows: 0 });
       expect(caseA.out.report.top5Rss.map((r) => r.pid)).toEqual([8001, 130]);
-      expect(caseA.out.report.top5Rss[0]!.owner).toMatchObject({ rigName: "eztrack", seat: "build-impl2@eztrack" });
+      expect(must(caseA.out.report.top5Rss[0]).owner).toMatchObject({ rigName: "eztrack", seat: "build-impl2@eztrack" });
       expect(caseA.signaled).toEqual(["8001:SIGTERM"]);
       expect(caseA.logs.some((line) => line.includes("skipped="))).toBe(false);
     }
@@ -1269,7 +1270,7 @@ describe("isolated real-process proof (dummy Node trees only; never touches real
         killsSuspendedReason: "partial_process_table",
       });
       expect(caseB.out.report.top5Rss.map((r) => r.pid)).toEqual([8001]);
-      expect(caseB.out.report.top5Rss[0]!.owner).toMatchObject({ rigName: "eztrack", seat: "build-impl2@eztrack" });
+      expect(must(caseB.out.report.top5Rss[0]).owner).toMatchObject({ rigName: "eztrack", seat: "build-impl2@eztrack" });
       expect(caseB.out.report.orphans).toHaveLength(1);
       expect(caseB.out.report.runawayHelpers).toHaveLength(1);
       // Swap alert STILL routes to owning rig CoS + seat instead of falling back to unowned/probe_unavailable!

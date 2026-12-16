@@ -11,6 +11,7 @@ import { pathToFileURL } from "node:url";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { mkTemp } from "./helpers/temp-roots.js";
 import { waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
+import { must } from "./helpers/must.js";
 
 // Only this file and its child processes share these claims: another suite's sweeper must not remove a staged dead claim.
 const previousTmp = process.env["TMPDIR"];
@@ -80,10 +81,10 @@ function otherProcess(body: string, opts: { keepAlive?: boolean } = {}): Promise
     let out = "";
     child.stdout.on("data", (c: Buffer | string) => {
       out += typeof c === "string" ? c : c.toString("utf8");
-      if (opts.keepAlive && out.includes("\n")) done({ out: out.trim(), pid: child.pid!, code: null, exited, stop });
+      if (opts.keepAlive && out.includes("\n")) done({ out: out.trim(), pid: must(child.pid), code: null, exited, stop });
     });
     child.on("error", fail);
-    child.on("close", (exit) => { done({ out: out.trim(), pid: child.pid!, code: exit, exited, stop }); });
+    child.on("close", (exit) => { done({ out: out.trim(), pid: must(child.pid), code: exit, exited, stop }); });
   });
 }
 
@@ -138,7 +139,7 @@ describe("workspaces-o9o.81: a test port is claimed, not probed and released", (
       expect(children).toHaveLength(2);
       const winners = children.filter((c) => JSON.parse(c.out) === true);
       expect(winners).toHaveLength(1);
-      expect(readFileSync(file, "utf8").trim()).toBe(String(winners[0]!.pid));
+      expect(readFileSync(file, "utf8").trim()).toBe(String(must(winners[0]).pid));
     } finally {
       for (const c of children) c.stop();
       rmSync(file, { force: true }); // private fixture directory; the claim is one we staged
@@ -181,7 +182,7 @@ describe("workspaces-o9o.81: a test port is claimed, not probed and released", (
         timerSet.mockRestore();
       }
       const offers = [blocked, spare];
-      const got = await claimTestPort({ probe: () => Promise.resolve(offers.shift()!), attempts: 2 });
+      const got = await claimTestPort({ probe: () => Promise.resolve(must(offers.shift())), attempts: 2 });
       try { expect(got).toBe(spare); } finally { releasePort(got); }
       expect(readFileSync(gate, "utf8")).toBe(String(holder.pid));
     } finally { holder.stop(); rmSync(gate, { force: true }); }
@@ -341,7 +342,7 @@ export function probeThenRelease(source: string): number[] {
     if (line.includes('.close(')) { hits.push(i + 1); return; }   // closed in the listen callback itself
     let handedOn = false;
     for (let j = i + 1; j < Math.min(lines.length, i + 30); j += 1) {
-      const next = lines[j]!;
+      const next = must(lines[j]);
       if (next.includes('.close(')) { if (SAME_BLOCK_CLOSE.test(next)) hits.push(i + 1); return; }
       if (HANDOFF.test(next)) { handedOn = true; continue; }
       if (handedOn) continue;                       // the rest of the child call, up to the close
@@ -380,7 +381,7 @@ describe("census: no probe-then-release site outside helpers/test-ports-core.mjs
   it("every early-closed listen(0) server, and every fixed-port server, is the helper's own probe", () => {
     const sites = files.flatMap((f) => {
       const lines = readFileSync(join(REPO, f), "utf8").split("\n");
-      return probeThenRelease(lines.join("\n")).map((n) => ({ f, n, text: lines[n - 1]! }));
+      return probeThenRelease(lines.join("\n")).map((n) => ({ f, n, text: must(lines[n - 1]) }));
     });
     const listening = files.filter((f) => LISTEN0.test(readFileSync(join(REPO, f), "utf8"))).length;
     expect(files.length, "files read").toBeGreaterThan(1000);

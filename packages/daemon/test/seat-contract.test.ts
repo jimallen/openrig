@@ -21,6 +21,7 @@ import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { createFullTestDb, migrationsForFullTestDb } from "./helpers/test-app.js";
 import { parseInstant } from "../src/domain/time-values.js";
+import { must } from "./helpers/must.js";
 
 const RIG = rigId("RIG1");
 const OTHER_RIG = rigId("RIG2");
@@ -124,7 +125,7 @@ describe.each([["in-memory fake", fakeHarness], ["SQLite ACL", sqliteHarness]] a
     it("reconstitutes the seat: identity, runtime, the full history oldest first, the binding", () => {
       const binding = { tmuxSession: "dev-impl@r1", tmuxWindow: "0", tmuxPane: "%3" };
       h.seed(seatOf(DEV, [session(1, "superseded"), session(2, "running", { startupStatus: "ready" })], binding));
-      const seat = h.reader.seat(DEV)!;
+      const seat = must(h.reader.seat(DEV));
       expect(seat.id).toEqual(DEV);
       expect(seat.runtime).toBe("claude-code");
       expect(seat.sessions.map((s) => [s.status, s.startupStatus])).toEqual([["superseded", "pending"], ["running", "ready"]]);
@@ -277,7 +278,7 @@ describe.each([["in-memory fake", fakeHarness], ["SQLite ACL", sqliteHarness]] a
       expect(out.kind).toBe("launched");
       if (out.kind !== "launched") return;
       expect(out.superseded).toEqual([session(2, "detached").sessionId, session(3, "running").sessionId]);
-      const seat = h.reader.seat(DEV)!;
+      const seat = must(h.reader.seat(DEV));
       expect(seat.sessions.map((s) => s.status)).toEqual(["exited", "superseded", "superseded", "superseded", "unknown"]);
       expect(seat.sessions.at(-1)).toMatchObject({ sessionId: out.sessionId, startupStatus: "pending", stoppedOnPurpose: false });
       expect(seatViolations(seat)).toEqual([]);
@@ -289,30 +290,30 @@ describe.each([["in-memory fake", fakeHarness], ["SQLite ACL", sqliteHarness]] a
       expect(h.writer.launchFreshSession(QA, NAME)).toEqual({ kind: "no-seat" });
       const bad = h.writer.launchFreshSession(DEV, sessionName("not a valid name!"));
       expect(bad.kind).toBe("refused");
-      expect(h.reader.seat(DEV)!.sessions.map((s) => s.status)).toEqual(["running"]);
+      expect(must(h.reader.seat(DEV)).sessions.map((s) => s.status)).toEqual(["running"]);
     });
 
     it("SEAT-INV-4: a stop on purpose ends the occupant and records the intent; an observed exit does not", () => {
       h.seed(seatOf(DEV, [session(1, "running")])); h.seed(seatOf(QA, [session(11, "running")]));
       expect(h.writer.recordStop(DEV, "on-purpose")).toEqual({ kind: "done" });
       expect(h.writer.recordStop(QA, "observed")).toEqual({ kind: "done" });
-      expect(h.reader.seat(DEV)!.sessions[0]).toMatchObject({ status: "exited", stoppedOnPurpose: true });
-      expect(h.reader.seat(QA)!.sessions[0]).toMatchObject({ status: "exited", stoppedOnPurpose: false });
+      expect(must(h.reader.seat(DEV)).sessions[0]).toMatchObject({ status: "exited", stoppedOnPurpose: true });
+      expect(must(h.reader.seat(QA)).sessions[0]).toMatchObject({ status: "exited", stoppedOnPurpose: false });
     });
 
     it("SEAT-INV-4: a stop on purpose after an observed exit records the intent; on a replaced (superseded) row it is a no-op", () => {
       h.seed(seatOf(DEV, [session(1, "exited")])); h.seed(seatOf(QA, [session(11, "superseded")]));
       expect(h.writer.recordStop(DEV, "on-purpose")).toEqual({ kind: "done" });
-      expect(h.reader.seat(DEV)!.sessions[0]!.stoppedOnPurpose).toBe(true);
+      expect(must(must(h.reader.seat(DEV)).sessions[0]).stoppedOnPurpose).toBe(true);
       expect(h.writer.recordStop(QA, "on-purpose")).toEqual({ kind: "noop" });
-      expect(h.reader.seat(QA)!.sessions[0]).toMatchObject({ status: "superseded", stoppedOnPurpose: false });
+      expect(must(h.reader.seat(QA)).sessions[0]).toMatchObject({ status: "superseded", stoppedOnPurpose: false });
     });
 
     it("SEAT-INV-4: retiring a stopped row clears the intent, so no state breaks the invariant", () => {
       h.seed(seatOf(DEV, [session(1, "exited", { stoppedOnPurpose: true })]));
       expect(h.writer.supersedeCurrent(DEV)).toEqual({ kind: "done" });
-      expect(seatViolations(h.reader.seat(DEV)!)).toEqual([]);
-      expect(h.reader.seat(DEV)!.sessions[0]).toMatchObject({ status: "superseded", stoppedOnPurpose: false });
+      expect(seatViolations(must(h.reader.seat(DEV)))).toEqual([]);
+      expect(must(h.reader.seat(DEV)).sessions[0]).toMatchObject({ status: "superseded", stoppedOnPurpose: false });
     });
 
     it("a move on a seat with no session is refused; on an unknown seat it is no-seat", () => {
@@ -328,7 +329,7 @@ describe.each([["in-memory fake", fakeHarness], ["SQLite ACL", sqliteHarness]] a
     it("SEAT-INV-4: a fresh launch over a parked row that wrongly carries the stop mark clears it, so no state breaks the invariant", () => {
       h.seed(seatOf(DEV, [session(1, "detached", { stoppedOnPurpose: true })]));
       expect(h.writer.launchFreshSession(DEV, NAME).kind).toBe("launched");
-      expect(h.reader.seat(DEV)!.sessions[0]).toMatchObject({ status: "superseded", stoppedOnPurpose: false });
+      expect(must(h.reader.seat(DEV)).sessions[0]).toMatchObject({ status: "superseded", stoppedOnPurpose: false });
     });
 
     it("supersedeCurrent retires the occupant; again it is a no-op", () => {
@@ -340,25 +341,25 @@ describe.each([["in-memory fake", fakeHarness], ["SQLite ACL", sqliteHarness]] a
     it("SEAT-INV-5: startup status moves only along its table: pending -> ready is written, the same word is a no-op, ready -> failed is refused", () => {
       h.seed(seatOf(DEV, [session(1, "running")]));
       expect(h.writer.markStartup(DEV, "ready")).toEqual({ kind: "done" });
-      expect(h.reader.seat(DEV)!.sessions[0]!.startupStatus).toBe("ready");
+      expect(must(must(h.reader.seat(DEV)).sessions[0]).startupStatus).toBe("ready");
       expect(h.writer.markStartup(DEV, "ready")).toEqual({ kind: "noop" });
       expect(h.writer.markStartup(DEV, "failed").kind).toBe("refused");
-      expect(h.reader.seat(DEV)!.sessions[0]!.startupStatus).toBe("ready");
+      expect(must(must(h.reader.seat(DEV)).sessions[0]).startupStatus).toBe("ready");
     });
 
     it("SEAT-INV-5: a startup move is written as asked: pending -> attention_required, then back to ready", () => {
       h.seed(seatOf(DEV, [session(1, "running")]));
       expect(h.writer.markStartup(DEV, "attention_required")).toEqual({ kind: "done" });
-      expect(h.reader.seat(DEV)!.sessions[0]!.startupStatus).toBe("attention_required");
+      expect(must(must(h.reader.seat(DEV)).sessions[0]).startupStatus).toBe("attention_required");
       expect(h.writer.markStartup(DEV, "ready")).toEqual({ kind: "done" });
-      expect(h.reader.seat(DEV)!.sessions[0]!.startupStatus).toBe("ready");
+      expect(must(must(h.reader.seat(DEV)).sessions[0]).startupStatus).toBe("ready");
     });
 
     it("SEAT-INV-2: a binding onto a parked session is refused while another row is the live current occupant", () => {
       const parked = sessionName("parked@r1");
       h.seed(seatOf(DEV, [session(1, "detached", { sessionName: parked }), session(2, "running")]));
       expect(h.writer.bindTo(DEV, { tmuxSession: parked, tmuxWindow: null, tmuxPane: null }).kind).toBe("refused");
-      expect(h.reader.seat(DEV)!.binding).toBeNull();
+      expect(must(h.reader.seat(DEV)).binding).toBeNull();
       expect(h.writer.bindTo(DEV, { tmuxSession: NAME, tmuxWindow: null, tmuxPane: null })).toEqual({ kind: "done" });
     });
 
@@ -366,7 +367,7 @@ describe.each([["in-memory fake", fakeHarness], ["SQLite ACL", sqliteHarness]] a
       const first = sessionName("live-first@r1");
       h.seed(seatOf(DEV, [session(1, "running", { sessionName: first }), session(2, "idle")]));
       expect(h.writer.bindTo(DEV, { tmuxSession: first, tmuxWindow: null, tmuxPane: null }).kind).toBe("refused");
-      expect(h.reader.seat(DEV)!.binding).toBeNull();
+      expect(must(h.reader.seat(DEV)).binding).toBeNull();
       expect(h.writer.bindTo(DEV, { tmuxSession: NAME, tmuxWindow: null, tmuxPane: null })).toEqual({ kind: "done" });
     });
 
@@ -382,12 +383,12 @@ describe.each([["in-memory fake", fakeHarness], ["SQLite ACL", sqliteHarness]] a
       h.seed(seatOf(DEV, [session(1, "superseded", { sessionName: old }), session(2, "running")]));
       expect(h.writer.bindTo(DEV, { tmuxSession: NAME, tmuxWindow: "0", tmuxPane: null })).toEqual({ kind: "done" });
       expect(h.writer.bindTo(DEV, { tmuxSession: null, tmuxWindow: null, tmuxPane: "%9" })).toEqual({ kind: "done" });
-      expect(h.reader.seat(DEV)!.binding).toEqual({ attachmentKind: "tmux", tmuxSession: NAME, tmuxWindow: "0", tmuxPane: "%9", terminalAddress: null, externalSessionName: null });
+      expect(must(h.reader.seat(DEV)).binding).toEqual({ attachmentKind: "tmux", tmuxSession: NAME, tmuxWindow: "0", tmuxPane: "%9", terminalAddress: null, externalSessionName: null });
       // A null field keeps the stored one (verify-screen N1): re-binding the session with no pane or window leaves the stored pane and window alone.
       expect(h.writer.bindTo(DEV, { tmuxSession: NAME, tmuxWindow: null, tmuxPane: null })).toEqual({ kind: "done" });
-      expect(h.reader.seat(DEV)!.binding).toEqual({ attachmentKind: "tmux", tmuxSession: NAME, tmuxWindow: "0", tmuxPane: "%9", terminalAddress: null, externalSessionName: null });
+      expect(must(h.reader.seat(DEV)).binding).toEqual({ attachmentKind: "tmux", tmuxSession: NAME, tmuxWindow: "0", tmuxPane: "%9", terminalAddress: null, externalSessionName: null });
       expect(h.writer.bindTo(DEV, { tmuxSession: old, tmuxWindow: null, tmuxPane: null }).kind).toBe("refused");
-      expect(h.reader.seat(DEV)!.binding?.tmuxSession).toBe(NAME);
+      expect(must(h.reader.seat(DEV)).binding?.tmuxSession).toBe(NAME);
     });
 
     // workspaces-pocg.10.5: the identity observation writes, behind the writer (the store they replace had no port).
@@ -468,10 +469,10 @@ describe("the SQLite read ACL reads a seat at one moment", () => {
         return statement;
       });
       const racing = reading;
-      const seat = new SqliteSeatReader(racing).seat(DEV)!;
+      const seat = must(new SqliteSeatReader(racing).seat(DEV));
       expect(fired).toBe(true);
       expect(seat.sessions.map((s) => s.sessionName)).toEqual(["old-session@r1"]);
-      expect(new SqliteSeatReader(reading).seat(DEV)!.sessions.map((s) => s.sessionName)).toEqual(["new-session@r1"]);
+      expect(must(new SqliteSeatReader(reading).seat(DEV)).sessions.map((s) => s.sessionName)).toEqual(["new-session@r1"]);
     } finally { reading.close(); writing.close(); for (const name of fs.readdirSync(dir)) fs.unlinkSync(path.join(dir, name)); fs.rmdirSync(dir); }
   });
 });
@@ -541,7 +542,7 @@ describe("the SQLite read ACL refuses a corrupt stored word instead of minting a
     try {
       db.prepare("INSERT INTO rigs (id, name) VALUES (?, ?)").run(RIG, "r1");
       db.prepare("INSERT INTO nodes (id, rig_id, logical_id, runtime) VALUES ('N1', ?, 'dev.impl', 'claude')").run(RIG);
-      expect(new SqliteSeatReader(db).seat(DEV)!.runtime).toBeNull();
+      expect(must(new SqliteSeatReader(db).seat(DEV)).runtime).toBeNull();
     } finally { db.close(); }
   });
 });

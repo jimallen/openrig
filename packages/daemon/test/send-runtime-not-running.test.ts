@@ -48,6 +48,7 @@ import { updateResumeToken } from "./helpers/update-resume-token.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 import { clearSeatBinding, seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 function tmuxWithPane(db: Database.Database, getPaneCommand: () => Promise<string | null>) {
   const sendText = vi.fn(() => Promise.resolve({ ok: true as const }));
   const sendKeys = vi.fn(() => Promise.resolve({ ok: true as const }));
@@ -81,7 +82,7 @@ describe("#142 transport refuses to type into a bare shell where an agent runtim
 
   function seat(runtime: string, name: string) {
     const rig = rigRepo.createRig("my-rig");
-    const node = rigRepo.addNode(rig.id, mintLogicalId(name.split("@")[0]!.replace("-", ".")), { role: "worker", runtime });
+    const node = rigRepo.addNode(rig.id, mintLogicalId(must(name.split("@")[0]).replace("-", ".")), { role: "worker", runtime });
     const session = sessionRegistry.registerSession(node.id, mintSessionName(name));
     forceSessionStatus(sessionRegistry, session.id, "running");
     seedSeatBinding(sessionRegistry, node.id, { tmuxSession: name });
@@ -180,8 +181,8 @@ describe("#142 transport refuses to type into a bare shell where an agent runtim
   function launcherProcesses(): NativeProcessRow[] {
     const [shell, sh] = wrapperProcesses();
     const link = (pid: number, ppid: number, command: string): NativeProcessRow =>
-      ({ ...sh!, pid, ppid, executableName: "codex", command });
-    return [shell!, sh!,
+      ({ ...must(sh), pid, ppid, executableName: "codex", command });
+    return [must(shell), must(sh),
       link(1199, 1196, "codex --no-daemon -s workspace-write -c check_for_update_on_startup=false"),
       link(1203, 1199, "codex --no-daemon -s workspace-write"),
       link(1205, 1203, "codex -c model_provider=local")];
@@ -198,7 +199,7 @@ describe("#142 transport refuses to type into a bare shell where an agent runtim
   });
 
   it("#1079 two Codex processes on different branches still refuse", async () => {
-    const siblings = [...launcherProcesses(), { ...launcherProcesses()[4]!, pid: 1206 }];
+    const siblings = [...launcherProcesses(), { ...must(launcherProcesses()[4]), pid: 1206 }];
     const { transport, sendText, sendKeys } = wrappedSeat(vi.fn(() => Promise.resolve(siblings)));
     expect(await watchdogSend(transport, "dev-check@my-rig")).toMatchObject({ ok: false, sent: false, reason: "target_runtime_unverified" });
     expect(sendText).not.toHaveBeenCalled();
@@ -251,7 +252,7 @@ describe("#142 transport refuses to type into a bare shell where an agent runtim
 
   it.each(["fresh", "resume", "versioned process title", "queue nudge"])("#197 wrapped Claude receives %s", async kind => {
     const rows = claudeProcesses(kind === "resume" ? `--resume ${nativeToken}` : `--session-id ${nativeToken}`);
-    if (kind === "versioned process title") rows.at(-1)!.command = rows.at(-1)!.command.replace("/opt/bin/claude", "claude (2.1.284)");
+    if (kind === "versioned process title") must(rows.at(-1)).command = must(rows.at(-1)).command.replace("/opt/bin/claude", "claude (2.1.284)");
     const { transport, sendText, sendKeys, listProcesses } = wrappedClaude(vi.fn(() => Promise.resolve(rows)));
     const result = await transport.send("dev-check@my-rig", "existing review", {
       verify: true, ...(kind === "queue nudge" ? { actorSession: "dev-owner@my-rig", auditPointer: "existing-review", deliveryId: "nudge-claude" } : {}),
@@ -279,7 +280,7 @@ describe("#142 transport refuses to type into a bare shell where an agent runtim
     ...unproved,
     ["wrong Claude identity", rows => rows.map(r => r.pid === 1205 ? { ...r, command: "/opt/bin/claude --session-id other" } : r)],
     ["argv label without native executable", rows => rows.map(r => r.pid === 1205 ? { ...r, executableName: "echo" } : r)],
-    ["ambiguous native children", rows => [...rows, { ...rows.at(-1)!, pid: 1206 }]],
+    ["ambiguous native children", rows => [...rows, { ...must(rows.at(-1)), pid: 1206 }]],
     ["fork with only parent identity", () => claudeProcesses(`--resume ${nativeToken} --fork-session`)],
     ["conflicting identity arguments", () => claudeProcesses(`--resume other --session-id ${nativeToken}`)],
     ["identity flag only in name value", () => claudeProcesses(`--name --session-id ${nativeToken}`)],
@@ -338,8 +339,8 @@ describe("#142 transport refuses to type into a bare shell where an agent runtim
     repo.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
     const source = await repo.create({ sourceSession: "orch@my-rig", destinationSession: "dev-owner@my-rig", body: "review", nudge: false });
     const { created } = await repo.handoff({ qitemId: source.qitemId, fromSession: "dev-owner@my-rig", toSession: "dev-check@my-rig" });
-    await vi.waitFor(() => { expect(repo.getById(created.qitemId)!.lastNudgeAttempt).not.toBeNull(); });
-    const stored = repo.getById(created.qitemId)!;
+    await vi.waitFor(() => { expect(must(repo.getById(created.qitemId)).lastNudgeAttempt).not.toBeNull(); });
+    const stored = must(repo.getById(created.qitemId));
     expect(stored.lastNudgeAttempt).not.toBeNull();
     if (identity !== "different-runtime") {
       expect(stored.lastNudgeResult).toBe("delivered-ack-pending");

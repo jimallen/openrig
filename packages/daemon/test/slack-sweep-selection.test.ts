@@ -16,6 +16,7 @@ import { SeenStore } from "../src/domain/gateway/slack/state-store.js";
 import { DispatchBuffer } from "../src/domain/gateway/dispatch-buffer.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { must } from "./helpers/must.js";
 
 const registry = { ok: true as const, entities: [{ entityId: "human-owner", class: "human" as const,
   displayName: "Owner", address: "human-owner@external", connectorBindings: [], prefs: { deliveryClass: "A" as const } }] };
@@ -130,7 +131,7 @@ describe("Slack sweep selection", () => {
   it.each(["missing", "inactive"])("never returns a %s survivor", async (mode) => {
     row("changed"); notify("changed");
     const get = repo.getById.bind(repo);
-    vi.spyOn(repo, "getById").mockImplementation(id => mode === "missing" ? null : { ...get(id)!, state: "done" });
+    vi.spyOn(repo, "getById").mockImplementation(id => mode === "missing" ? null : { ...must(get(id)), state: "done" });
     expect(await ports().listHumanAlerts({})).toEqual([]);
   });
 
@@ -193,7 +194,7 @@ describe("Slack sweep selection", () => {
     expect((await new SlackOutboundDriver({ bufferFiles: nodeDispatchBufferFiles, home, queue: ports(), seen, filter: {}, dispatch }).sweepOnce()).dispatched).toEqual(["gate"]);
     const payload = dispatch.mock.calls[0]?.[2] as import("../src/domain/gateway/slack/outbound-driver.js").OutboundPostPayload;
     expect(payload).toMatchObject({ state: "blocked", tags: ["workflow", "gate", "workflow:mission"], summary: "summary gate" });
-    const m = buildOutboundMessage(payload, { sourceLabel: "vm", evidenceLink: payload.evidenceRef! });
+    const m = buildOutboundMessage(payload, { sourceLabel: "vm", evidenceLink: must(payload.evidenceRef) });
     expect(m.text).toContain("*summary gate*");
     expect(m.text).not.toContain("Workflow instance:");
     expect(m.text).not.toContain("Continuation:");

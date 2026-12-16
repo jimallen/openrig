@@ -10,6 +10,7 @@ import { HcHost, hcTerminalName } from "../../src/adapters/hc-host.js";
 import { HcInput, type HcShellCommandOptions } from "../../src/adapters/hc-input.js";
 import { PrivateCore } from "../hc-private-core.js";
 import { waitBound, waitTimedOut, MAX_LOAD_SCALE } from "./wait-timeout.js";
+import { must } from "./must.js";
 
 export const SHELLS = ["/bin/zsh", "/bin/bash"].filter((candidate) => existsSync(candidate));
 export const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -86,7 +87,7 @@ export function createShellPasteRaceHarness(tag: string) {
   /** The host for a pane shell: the login shell a seat's terminal starts with. */
   const hostFor = (shell: string): HcHost => {
     if (!hosts.has(shell)) hosts.set(shell, new HcHost(client, { daemonEnv: { PATH: process.env["PATH"], HOME: env["HOME"], SHELL: shell } }));
-    return hosts.get(shell)!;
+    return must(hosts.get(shell));
   };
 
   beforeAll(() => {
@@ -99,14 +100,14 @@ export function createShellPasteRaceHarness(tag: string) {
     // no startup file in its HOME runs zsh-newuser-install on Linux, an interactive menu that swallows the typed launch line (measured on Sparky,
     // zsh 5.9), so every seat's HOME has one; a seat's real HOME does.
     const rc = `stubagent() { python3 -I ${stubPath} "$@"; }\n`;
-    writeFileSync(join(env["HOME"]!, ".zshrc"), rc);
-    writeFileSync(join(env["HOME"]!, ".bash_profile"), rc);
+    writeFileSync(join(must(env["HOME"]), ".zshrc"), rc);
+    writeFileSync(join(must(env["HOME"]), ".bash_profile"), rc);
   }, 30_000);
 
   afterAll(() => { core.stop(); });
 
   /** A seat as production makes it, with the stub agent running in it for 0.3 s: the age at which the finding measured the core's hold. */
-  async function seat(shape: Shape = "runner", shell: string = SHELLS[0]!, repaint = false): Promise<Trial> {
+  async function seat(shape: Shape = "runner", shell: string = must(SHELLS[0]), repaint = false): Promise<Trial> {
     const id = ++n;
     const seatName = `sp${String(id)}@race`;
     const address = hcTerminalName(seatName);
@@ -134,7 +135,7 @@ export function createShellPasteRaceHarness(tag: string) {
   const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 
   /** Send the message and kill the agent `killAfterMs` after the call began (null: leave it alive). Returns what ran. */
-  async function race(killAfterMs: number | null, shape: Shape = "runner", shell: string = SHELLS[0]!, repaint = false): Promise<Outcome> {
+  async function race(killAfterMs: number | null, shape: Shape = "runner", shell: string = must(SHELLS[0]), repaint = false): Promise<Outcome> {
     const t = await seat(shape, shell, repaint);
     try {
       const sending = input.submitText(t.seat, t.body).then((r) => (r.ok ? "accepted" : r.code), (e: unknown) => `threw ${(e as Error).message}`);
@@ -174,7 +175,7 @@ export function createShellPasteRaceHarness(tag: string) {
       // one was a canary on the runner shape: the shell above the dead agent ran the message. This row was `it.fails` until the launch stopped leaving
       // a shell above the agent.
       it("OF-200 sweep: killing the agent while its message is in flight must not run the message in a shell", async () => {
-      const hits = await sweep(shape === "runner" ? [0, 100, 200, 300] : [0, 150, 300], shape, SHELLS[0]!);
+      const hits = await sweep(shape === "runner" ? [0, 100, 200, 300] : [0, 150, 300], shape, must(SHELLS[0]));
       expect(hits, `kill offsets (ms) at which the login shell ran the message (${SHAPES[shape].why})`).toEqual([]);
     }, 120_000 * MAX_LOAD_SCALE);
 

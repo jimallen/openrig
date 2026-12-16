@@ -21,6 +21,7 @@ import { answeringAttachment, type NameAttachment } from "../../src/domain/seat/
 import type {
   MarkStartupOptions, OccupantRegistration, ReconcileClaimedSeatInput, SeatLaunchOutcome, SeatRegisterOutcome, SeatReconcileOutcome, SeatSupersedeOutcome, SeatWriteOutcome, SeatWriter,
 } from "../../src/domain/seat/seat-writer.js";
+import { must } from "./must.js";
 
 type MutableSession = { -readonly [K in keyof SeatSession]: SeatSession[K] };
 
@@ -126,7 +127,7 @@ export class InMemorySeats implements SeatReader, SeatWriter {
   seatsOfRig(rig: RigId): readonly Seat[] {
     return [...this.seats.values()]
       .filter((h) => h.seat.id.rig === rig)
-      .map((h) => this.snapshot(h.seat.id)!)
+      .map((h) => must(this.snapshot(h.seat.id)))
       .sort((a, b) => (a.id.logicalId < b.id.logicalId ? -1 : a.id.logicalId > b.id.logicalId ? 1 : 0));
   }
 
@@ -247,7 +248,7 @@ export class InMemorySeats implements SeatReader, SeatWriter {
     if (planned.verdict.kind === "refused") return { kind: "refused", reason: planned.verdict.reason };
     let changed = false;
     if (planned.verdict.kind !== "noop") {
-      this.write(held.sessions.find((s) => s.sessionId === planned.sessionId)!, "detached", false);
+      this.write(must(held.sessions.find((s) => s.sessionId === planned.sessionId)), "detached", false);
       changed = true;
     }
     if (opts?.clearBinding === true && held.binding !== null) {
@@ -342,7 +343,7 @@ export class InMemorySeats implements SeatReader, SeatWriter {
     if (!held || !seat) return { kind: "no-seat" };
     const planned = planSessionRowWrite(seat, sessionId);
     if (planned.kind === "refused") return planned;
-    return apply(held.sessions.find((s) => s.sessionId === sessionId)!);
+    return apply(must(held.sessions.find((s) => s.sessionId === sessionId)));
   }
 
   private move(id: SeatId, plan: (seat: Seat) => SeatMovePlan, apply: (s: MutableSession) => void): SeatWriteOutcome {
@@ -353,7 +354,7 @@ export class InMemorySeats implements SeatReader, SeatWriter {
     if (planned.kind === "no-occupant") return { kind: "refused", reason: "the seat has no session" };
     if (planned.verdict.kind === "refused") return { kind: "refused", reason: planned.verdict.reason };
     if (planned.verdict.kind === "noop") return { kind: "noop" };
-    apply(held.sessions.find((s) => s.sessionId === planned.sessionId)!);
+    apply(must(held.sessions.find((s) => s.sessionId === planned.sessionId)));
     return { kind: "done" };
   }
 }

@@ -34,6 +34,7 @@ import { SqliteMissionControlActionStore } from "../src/adapters/sqlite-mission-
 import { bindSqliteConnection } from "../src/adapters/sqlite-connection-identity.js";
 import { SqliteMissionControlWriteStore } from "../src/adapters/sqlite-mission-control-write-store.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { must } from "./helpers/must.js";
 
 const DAEMON = resolve(import.meta.dirname, "..");
 
@@ -576,8 +577,8 @@ describe("workspaces-pocg.18: the write contract over the adapter", () => {
       expect(handoff.createdQitemId).not.toBeNull();
       expect(seen.map((s) => s.type)).toEqual(["queue.updated", "queue.created", "mission_control.action_executed"]);
       expect(seen.every((s) => !s.inTransaction && s.rowVisible === 1 && s.actionsVisible === 1)).toBe(true);
-      expect(seen[0]!.seq).toBeLessThan(seen[1]!.seq);
-      expect(seen[1]!.seq).toBeLessThan(seen[2]!.seq);
+      expect(must(seen[0]).seq).toBeLessThan(must(seen[1]).seq);
+      expect(must(seen[1]).seq).toBeLessThan(must(seen[2]).seq);
 
       const annotateTarget = await pending();
       seen.length = 0;
@@ -601,7 +602,7 @@ describe("workspaces-pocg.18: the write contract over the adapter", () => {
       });
       expect(seen.map((s) => s.type)).toEqual(["queue.updated", "mission_control.action_executed"]);
       expect(seen.every((s) => !s.inTransaction && s.rowVisible === 1 && s.actionsVisible === 3)).toBe(true);
-      expect(seen[0]!.seq).toBeLessThan(seen[1]!.seq);
+      expect(must(seen[0]).seq).toBeLessThan(must(seen[1]).seq);
     });
 
     it("INVARIANT (atomic rollback with 0 notifications): inner trigger abort on applyClosure, applyAnnotation, and applyResolution emits 0 notifications and leaves DB byte-identical", async () => {

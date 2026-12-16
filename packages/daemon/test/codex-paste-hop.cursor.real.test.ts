@@ -15,6 +15,7 @@ import { hcHopInput } from "../src/adapters/seat-hops.js";
 import { messageId, type SeatMessage } from "../src/domain/seat-messaging/ports.js";
 import { HC, PrivateCore, waitUntil } from "./helpers/hc-private-core.js";
 import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
+import { must } from "./helpers/must.js";
 
 /** Does the hc on PATH report a cursor in terminal.read? Asked of a throwaway private core: its own schema (rpc.discover) says. */
 async function coreReportsCursor(): Promise<boolean> {
@@ -34,7 +35,7 @@ const RELAY = fileURLToPath(new URL("../assets/plugins/openrig-core/hooks/script
 const PLACEHOLDER = "Ask Codex to do anything";
 const marker = (id: string) => `[openrig-msg ${id}:0123456789abcdef0123]`;
 /** The prompt text of a rollout record the stub wrote. */
-const promptText = (record: string) => (JSON.parse(record) as { payload: { content: { text: string }[] } }).payload.content[0]!.text;
+const promptText = (record: string) => must((JSON.parse(record) as { payload: { content: { text: string }[] } }).payload.content[0]).text;
 
 describe.skipIf(!CURSOR)("the Codex hop reads the cursor on a real core (a core that reports one)", () => {
   const core = new PrivateCore();
@@ -87,7 +88,7 @@ describe.skipIf(!CURSOR)("the Codex hop reads the cursor on a real core (a core 
     const body = `one\n${marker("b")}`;
     await expect(attempt(s.name, "b", body)).resolves.toEqual({ kind: "sent" });
     await waitUntil(() => Promise.resolve(s.prompts().length), (n) => n === 1, "one rollout record");
-    expect(promptText(s.prompts()[0]!)).toBe(body);
+    expect(promptText(must(s.prompts()[0]))).toBe(body);
   }, 40_000 * MAX_LOAD_SCALE);
 
   it("a staged copy with a blank line, cursor after its marker, gets Enter only: one prompt", async () => {
@@ -97,6 +98,6 @@ describe.skipIf(!CURSOR)("the Codex hop reads the cursor on a real core (a core 
     await waitUntil(() => read(s.name), (r) => r.text.includes(marker("c")) && r.cursor !== undefined, "staged");
     await expect(attempt(s.name, "c", body)).resolves.toEqual({ kind: "sent" });
     await waitUntil(() => Promise.resolve(s.prompts().length), (n) => n === 1, "one rollout record");
-    expect(promptText(s.prompts()[0]!)).toBe(body);
+    expect(promptText(must(s.prompts()[0]))).toBe(body);
   }, 40_000 * MAX_LOAD_SCALE);
 });

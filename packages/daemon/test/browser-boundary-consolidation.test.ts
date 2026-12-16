@@ -7,6 +7,7 @@ import type Database from "better-sqlite3";
 import { createFullTestDb, createTestApp, mockTmuxAdapterMembers } from "./helpers/test-app.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
+import { must } from "./helpers/must.js";
 
 describe("one browser boundary on the production API and terminal routes", () => {
   let db: Database.Database;
@@ -30,7 +31,7 @@ describe("one browser boundary on the production API and terminal routes", () =>
     });
     app = built.app;
     await new Promise<void>((resolve) => {
-      server = serve({ fetch: app.fetch, port: 0, hostname: "127.0.0.1", ...built.listenerOptions!() }, (info) => { port = info.port; resolve(); });
+      server = serve({ fetch: app.fetch, port: 0, hostname: "127.0.0.1", ...must(built.listenerOptions)() }, (info) => { port = info.port; resolve(); });
     });
   });
   afterAll(async () => {
@@ -47,8 +48,8 @@ describe("one browser boundary on the production API and terminal routes", () =>
           "Sec-WebSocket-Key": Buffer.from("fixture-key-1234").toString("base64"), ...headers,
         },
       });
-      req.on("response", (response) => { response.resume(); response.on("end", () => { resolve(response.statusCode!); }); });
-      req.on("upgrade", (response, socket) => { socket.destroy(); resolve(response.statusCode!); });
+      req.on("response", (response) => { response.resume(); response.on("end", () => { resolve(must(response.statusCode)); }); });
+      req.on("upgrade", (response, socket) => { socket.destroy(); resolve(must(response.statusCode)); });
       req.on("error", reject);
       req.setTimeout(3000, () => req.destroy(new Error("fixture upgrade timeout")));
       req.end();

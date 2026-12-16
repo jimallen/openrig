@@ -14,6 +14,7 @@ import { installJournalSchema } from "../src/db/migrations/009_install_journal.j
 import { journalSeqSchema } from "../src/db/migrations/010_journal_seq.js";
 import { bootstrapSchema } from "../src/db/migrations/011_bootstrap.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
+import { must } from "./helpers/must.js";
 
 const PRE_DISCOVERY_MIGRATIONS = [
   coreSchema, bindingsSessionsSchema, eventsSchema, snapshotsSchema,
@@ -69,8 +70,8 @@ describe("DS-T00: Discovery schema", () => {
     const rows = db.prepare("SELECT * FROM discovered_sessions WHERE status = ?")
       .all("active") as { id: string; runtime_hint: string }[];
     expect(rows).toHaveLength(1);
-    expect(rows[0]!.id).toBe("ds-1");
-    expect(rows[0]!.runtime_hint).toBe("claude-code");
+    expect(must(rows[0]).id).toBe("ds-1");
+    expect(must(rows[0]).runtime_hint).toBe("claude-code");
   });
 
   // T3: Unique constraint on tmux_session+pane
@@ -91,7 +92,7 @@ describe("DS-T00: Discovery schema", () => {
     const cols = db.pragma("table_info(sessions)") as { name: string; dflt_value: string | null }[];
     const originCol = cols.find((c) => c.name === "origin");
     expect(originCol).toBeDefined();
-    expect(originCol!.dflt_value).toBe("'launched'");
+    expect(must(originCol).dflt_value).toBe("'launched'");
   });
 
   // T5: Pre-existing sessions get origin='launched' via staged migration
@@ -141,8 +142,8 @@ describe("DS-T00: Discovery schema", () => {
     const rows = db.prepare("SELECT * FROM discovered_sessions WHERE tmux_session = ? AND tmux_pane = ?")
       .all("sess", "%0") as { id: string; last_seen_at: string }[];
     expect(rows).toHaveLength(1);
-    expect(rows[0]!.id).toBe("ds-2");
-    expect(rows[0]!.last_seen_at).toBe("2026-03-26 11:00:00");
+    expect(must(rows[0]).id).toBe("ds-2");
+    expect(must(rows[0]).last_seen_at).toBe("2026-03-26 11:00:00");
   });
 
   // T8: Status transitions

@@ -34,6 +34,7 @@ import { nodeId } from "../src/domain/node-id.js";
 import { rigId } from "../src/domain/rig-id.js";
 import { ClassifierOccupantChanged } from "../src/domain/classifier-occupant.js";
 import type { ClassifierOccupants } from "../src/domain/classification-ports.js";
+import { must } from "./helpers/must.js";
 
 /**
  * 0.6.0 S02 P1 — classification persistence and lease correctness.
@@ -269,7 +270,7 @@ describe("S02 P1 classification persistence and lease correctness", () => {
       const a = begin();
       const failed = fail(a);
       expect(failed.status).toBe("error");
-      expect(Date.parse(failed.retryAfter!)).toBe(clock + DEFAULT_BASE_BACKOFF_MS);
+      expect(Date.parse(must(failed.retryAfter))).toBe(clock + DEFAULT_BASE_BACKOFF_MS);
       expect(ledger.eligible(V).items).toHaveLength(0);
       expect(code(begin)).toBe("attempt_not_due");
       clock += DEFAULT_BASE_BACKOFF_MS;
@@ -279,7 +280,7 @@ describe("S02 P1 classification persistence and lease correctness", () => {
       expect(b.attemptCount).toBe(2);
       expect(b.executionId).not.toBe(a.executionId);
       const second = fail(b);
-      expect(Date.parse(second.retryAfter!)).toBe(clock + 2 * DEFAULT_BASE_BACKOFF_MS);
+      expect(Date.parse(must(second.retryAfter))).toBe(clock + 2 * DEFAULT_BASE_BACKOFF_MS);
       clock += 2 * DEFAULT_BASE_BACKOFF_MS;
       leaseId = leases.acquire("occ@rig").leaseId;
       const c = begin();
@@ -547,9 +548,9 @@ describe("S02 P1 classification persistence and lease correctness", () => {
   describe("eligible pages", () => {
     it("pages more than 50 items completely, in stream order, excluding archived and classified", () => {
       const ids = seed(57);
-      stream.archive(ids[3]!);
+      stream.archive(must(ids[3]));
       const { leaseId } = leases.acquire("occ@rig");
-      classifier.classify({ streamItemId: ids[10]!, classifierSession: "occ@rig", leaseId });
+      classifier.classify({ streamItemId: must(ids[10]), classifierSession: "occ@rig", leaseId });
       const seen: string[] = [];
       let after: string | undefined;
       let pages = 0;
@@ -604,7 +605,7 @@ describe("S02 P1 migration 086 on a populated base database (upgrade + reopen)",
     const bus = new EventBus(new SqliteRigEventLog(reopened));
     const leases = new ClassifierLeaseManager(leasesOn(reopened, bus), bus);
     const classifier = new ProjectClassifier(classificationsOn(reopened, bus), bus, leases);
-    const old = classifier.getByStreamItemId("old-1")!;
+    const old = must(classifier.getByStreamItemId("old-1"));
     expect(old).toMatchObject({
       classificationType: "idea", area: null, scopeRef: null, duplicateOfStreamItemId: null,
       needsHuman: null, leaseId: null, classifierVersion: null, taxonomyVersion: null, candidateSetVersion: null,

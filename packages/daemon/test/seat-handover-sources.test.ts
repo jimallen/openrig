@@ -38,6 +38,7 @@ import { createNodeRestorePendingMarkerSource, createNodeSeatRecapShelf } from "
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 const nodePorts = { shelf: createNodeSeatRecapShelf(), markers: createNodeRestorePendingMarkerSource() };
 
 // OPR.0.5.5.5 (05-handover-sources-real) — fork/rebuild handover sources EXECUTE
@@ -194,7 +195,7 @@ describe("SeatHandoverService source execution (OPR.0.5.5.5)", () => {
     // the parent's token.
     const successor = sessionRegistry.getBindingForNode(node.id);
     expect(successor?.tmuxSession).toBe("dev-impl@seat-rig");
-    const generation = sessionRegistry.currentOccupantTenure(node.id)!.generationUuid;
+    const generation = must(sessionRegistry.currentOccupantTenure(node.id)).generationUuid;
     expect(new SqliteAppliedLaunchObservations(db).readCurrent(node.id)).toMatchObject({ generationUuid: generation, value: "workspace-write" });
   });
 
@@ -309,7 +310,7 @@ describe("SeatHandoverService source execution (OPR.0.5.5.5)", () => {
     artifactExists.mockImplementation((path: string) => !String(path).includes("LEARNED"));
     const result = await service.handover({ seatRef: "dev-impl@seat-rig", reason: `degraded${evil}`, source: "rebuild" });
     expect(result).toMatchObject({ ok: true });
-    const delivered = String(sendText.mock.calls[0]![1]);
+    const delivered = String(must(sendText.mock.calls[0])[1]);
     expect(delivered).toContain("Seat rebuild handover");
     expect(delivered).not.toMatch(new RegExp(`[${String.fromCharCode(0)}-${String.fromCharCode(8)}${String.fromCharCode(0x0b)}-${String.fromCharCode(0x1f)}${String.fromCharCode(0x7f)}-${String.fromCharCode(0x9f)}]`));
     expect(delivered).toContain("(reason: degraded[201~touch /tmp/owned201~");

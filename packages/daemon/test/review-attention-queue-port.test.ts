@@ -10,6 +10,9 @@ import { SqliteMissionControlAuditSearch } from "../src/adapters/sqlite-mission-
 import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
 import { qitemId } from "../src/domain/qitem-id.js";
 import { storedTimeOf } from "../src/domain/time-values.js";
+import type { SliceIndexer } from "../src/domain/slices/slice-indexer.js";
+import { stubOf } from "./helpers/tmux-stub.js";
+const unusedIndexer = stubOf<SliceIndexer>({});
 
 const opened: ReturnType<typeof createDb>[] = [];
 afterEach(() => { opened.splice(0).forEach(db => db.close()); });
@@ -58,7 +61,7 @@ describe("review attention Queue reads", () => {
     const a = { qitemId: qitemId("injected"), createdAt: storedTimeOf("2026-01-01T10:00:00Z"), updatedAt: storedTimeOf("2026-01-01T10:00:00Z"), destinationSession: "human@host", state: "in-progress", priority: "normal", tier: null, tags: '["slice:alpha","workflow:w","instance:i"]', summary: "injected summary", blockedOn: null, closureRequiredAt: storedTimeOf("2026-01-01T11:00:00Z"), evidenceRef: "proof" };
     const attention = vi.spyOn(items, "reviewAttentionCandidates").mockReturnValue([a]);
     const overdue = vi.spyOn(items, "reviewOverdueCandidates").mockReturnValue([a]);
-    const g = new ReviewGatherer({ files: nodeReviewFiles, records: new SqliteReviewRecords(db), queueTransitions: new SqliteQueueTransitions(db), queueItems: items, indexer: null!, actionQuestions: new SqliteMissionControlAuditSearch(db), repository: createNodeWorkspaceRepository() });
+    const g = new ReviewGatherer({ files: nodeReviewFiles, records: new SqliteReviewRecords(db), queueTransitions: new SqliteQueueTransitions(db), queueItems: items, indexer: unusedIndexer, actionQuestions: new SqliteMissionControlAuditSearch(db), repository: createNodeWorkspaceRepository() });
     expect(g["attentionForTag"]("slice:alpha")).toMatchObject([{ qitemId: "injected", summary: "injected summary", workflow: { instanceId: "i", workflowName: "w" } }]);
     expect(g["attentionForTag"]("slice:beta")).toEqual([]);
     expect(g["attentionAll"]()).toMatchObject([{ qitemId: "injected", evidenceRef: "proof" }]);
@@ -92,7 +95,7 @@ describe("review attention Queue reads", () => {
     const bareExternal = { ...baseRow, qitemId: qitemId("malformed-bare"), destinationSession: "@external" };
     const spacedExternal = { ...baseRow, qitemId: qitemId("malformed-space"), destinationSession: "bad space@external" };
     vi.spyOn(items, "reviewAttentionCandidates").mockReturnValue([validExternal, bareExternal, spacedExternal]);
-    const g = new ReviewGatherer({ files: nodeReviewFiles, records: new SqliteReviewRecords(db), queueTransitions: new SqliteQueueTransitions(db), queueItems: items, indexer: null!, actionQuestions: new SqliteMissionControlAuditSearch(db), repository: createNodeWorkspaceRepository() });
+    const g = new ReviewGatherer({ files: nodeReviewFiles, records: new SqliteReviewRecords(db), queueTransitions: new SqliteQueueTransitions(db), queueItems: items, indexer: unusedIndexer, actionQuestions: new SqliteMissionControlAuditSearch(db), repository: createNodeWorkspaceRepository() });
     const result = g["attentionForTag"]("slice:alpha");
     expect(result.map((entry) => entry.qitemId)).toEqual(["valid-ext"]);
   });

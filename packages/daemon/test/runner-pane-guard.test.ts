@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPaneFilter, filterPaneText, guardPaneStream, installPaneGuard, paneGuard, rawWriterOf } from "../src/adapters/runner-pane-guard.js";
 import { createRunnerInput } from "../src/adapters/runner-pane-io.js";
 import fs from "node:fs";
+import { must } from "./helpers/must.js";
 
 const ESC = "\u001b";
 const FORGED = `${ESC}]7501;state=blocked:app=evil${ESC}\\`;
@@ -17,7 +18,7 @@ function introducersOpened(output: string): string[] {
   const found: string[] = [];
   for (let i = 0; i < output.length; i++) {
     const c = output.charCodeAt(i);
-    const ch = output[i]!;
+    const ch = must(output[i]);
     if (c === 0x18 || c === 0x1a) { state = "ground"; continue; }                 // CAN, SUB cancel
     if (c === 0x1b) { state = "escape"; continue; }                               // ESC restarts from any state
     if (state === "ground") {

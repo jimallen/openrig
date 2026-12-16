@@ -5,6 +5,7 @@ import { SeatActivityService } from "../src/domain/seat-activity-service.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { setContextValue } from "./helpers/context.js";
+import { must } from "./helpers/must.js";
 
 // OPR.0.5.5.19 A7 — the /api/activity/parked surface: read-only join of the oracle and
 // the queue's obligation face, with the honest 503/404 refusals.
@@ -58,7 +59,7 @@ describe("S19 A7 — GET /api/activity/parked", () => {
     const body = await res.json() as { ok: boolean; rig: { parked: boolean; seats: { parked: boolean }[] } };
     expect(body.ok).toBe(true);
     expect(body.rig.parked).toBe(true);
-    expect(body.rig.seats[0]!.parked).toBe(true);
+    expect(must(body.rig.seats[0]).parked).toBe(true);
   });
 
   it("seat-level resolves node id OR session name; an unknown seat teaches with the known set", async () => {

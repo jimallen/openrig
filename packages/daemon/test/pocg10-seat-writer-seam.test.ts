@@ -32,6 +32,7 @@ import { parseInstant } from "../src/domain/time-values.js";
 import type { RigEvent } from "../src/domain/rig-event-types.js";
 import { InMemorySeats } from "./helpers/in-memory-seats.js";
 import { createFullTestDb } from "./helpers/test-app.js";
+import { must } from "./helpers/must.js";
 
 const RIG = rigId("RIG-F019");
 const DEV = seatId(RIG, logicalId("dev.impl"));
@@ -363,11 +364,11 @@ describe.each([
     const out = h.writer.supersedeForFreshLaunch(DEV, { clearBinding: true });
     expect(out).toEqual({
       kind: "done",
-      superseded: [rows[1]!.sessionId, rows[2]!.sessionId, rows[3]!.sessionId],
+      superseded: [must(rows[1]).sessionId, must(rows[2]).sessionId, must(rows[3]).sessionId],
     });
-    const after = h.reader.seat(DEV)!;
+    const after = must(h.reader.seat(DEV));
     expect(after.sessions.map((s) => s.status)).toEqual(["exited", "superseded", "superseded", "superseded", "superseded"]);
-    expect(after.sessions[0]!.stoppedOnPurpose).toBe(true);
+    expect(must(after.sessions[0]).stoppedOnPurpose).toBe(true);
     expect(after.binding).toBeNull();
     expect(seatViolations(after)).toEqual([]);
 
@@ -387,7 +388,7 @@ describe.each([
       identityVerdict: UNRESOLVED_VERDICT,
     });
     expect(refused.kind).toBe("refused");
-    const unchanged = h.reader.seat(DEV)!;
+    const unchanged = must(h.reader.seat(DEV));
     expect(unchanged.sessions.map((s) => s.status)).toEqual(["exited", "detached", "running"]);
     expect(unchanged.binding).toBeNull();
     expect(h.reader.identityOfRig(RIG).get(DEV.logicalId)).toBeUndefined();
@@ -408,8 +409,8 @@ describe.each([
     });
     expect(out.kind).toBe("reconciled");
     if (out.kind !== "reconciled") return;
-    expect(out.superseded).toEqual([rows[1]!.sessionId, rows[2]!.sessionId]);
-    const after = h.reader.seat(DEV)!;
+    expect(out.superseded).toEqual([must(rows[1]).sessionId, must(rows[2]).sessionId]);
+    const after = must(h.reader.seat(DEV));
     expect(after.sessions.map((s) => [s.status, s.startupStatus])).toEqual([
       ["exited", "pending"],
       ["superseded", "pending"],

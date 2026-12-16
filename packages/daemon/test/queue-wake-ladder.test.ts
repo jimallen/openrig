@@ -55,6 +55,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { createNodeCodexAppServer } from "../src/adapters/node-codex-app-server.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { testHostRegistryPath } from "./helpers/host-environment.js";
+import { must } from "./helpers/must.js";
 
 function requiredPath(): string {
   const value = process.env["PATH"];
@@ -291,10 +292,10 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
       if (input.transitionNote?.startsWith("wake-escalation members added:")) throw new Error("member transition failed");
       return original(input);
     });
-    const before = repo.getById(aggregate.qitemId)!.tags;
+    const before = must(repo.getById(aggregate.qitemId)).tags;
     try {
       expect(await tick({ retryCap: 0 })).toMatchObject({ outcome: "failed", error: "member transition failed" });
-      expect(repo.getById(aggregate.qitemId)!.tags).toEqual(before);
+      expect(must(repo.getById(aggregate.qitemId)).tags).toEqual(before);
     } finally { append.mockRestore(); }
   });
 
@@ -359,9 +360,9 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
     expect(rungs[0]).toMatch(/wake failed 3 times over \d+ min/i); // the reason, named
     const escRows = await escalationRowsFor("worker@r");
     expect(escRows).toHaveLength(1);
-    expect(escRows[0]!.destinationSession).toBe("orch@r");
-    expect(escRows[0]!.evidenceRef).toBeNull();
-    expect(escRows[0]!.body).toContain(baton.qitemId);
+    expect(must(escRows[0]).destinationSession).toBe("orch@r");
+    expect(must(escRows[0]).evidenceRef).toBeNull();
+    expect(must(escRows[0]).body).toContain(baton.qitemId);
     const after = (db.prepare("SELECT COUNT(*) AS n FROM queue_items").get() as { n: number }).n;
     expect(after).toBe(before + 1); // exactly the one aggregate row — the baton is never duplicated
   });
@@ -377,7 +378,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
     const view = projector.show("escalations");
     const escRows = await escalationRowsFor("worker@r");
     expect(escRows).toHaveLength(1);
-    expect(view.rows.map((r) => r["qitem_id"])).toContain(escRows[0]!.qitemId);
+    expect(view.rows.map((r) => r["qitem_id"])).toContain(must(escRows[0]).qitemId);
   });
 
   // ── G3: F1 — UNCONFIRMED NEVER RETRIES, YET NEVER PARKS ──────────────────────
@@ -545,12 +546,12 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
     await tick();
     const escRows = await escalationRowsFor("worker@r");
     expect(escRows).toHaveLength(1); // five separate escalations is the RED
-    for (const b of batons) expect(escRows[0]!.body).toContain(b.qitemId);
+    for (const b of batons) expect(must(escRows[0]).body).toContain(b.qitemId);
     await tick(); // re-detection refreshes the aggregate
     expect(await escalationRowsFor("worker@r")).toHaveLength(1);
     const refreshNotes = db
       .prepare("SELECT transition_note FROM queue_transitions WHERE qitem_id = ?")
-      .all(escRows[0]!.qitemId) as { transition_note: string | null }[];
+      .all(must(escRows[0]).qitemId) as { transition_note: string | null }[];
     expect(refreshNotes.some((n) => /refresh/i.test(n.transition_note ?? ""))).toBe(false);
   });
 
@@ -568,8 +569,8 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
     expect(result.outcome).not.toBe("failed");
     const rows = await escalationRowsFor("worker@r");
     expect(rows).toHaveLength(1);
-    expect(rows[0]!.destinationSession).toBe("person@external");
-    expect(rows[0]!.evidenceRef).toContain(baton.qitemId);
+    expect(must(rows[0]).destinationSession).toBe("person@external");
+    expect(must(rows[0]).evidenceRef).toContain(baton.qitemId);
   });
 
   it("keeps multi-member human escalation evidence bounded and names all members in the body", async () => {
@@ -587,9 +588,9 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
     expect((await tick({ retryCap: 0, resolveOrchestrator: () => "person@external" })).outcome).not.toBe("failed");
     const rows = await escalationRowsFor("worker@r");
     expect(rows).toHaveLength(1);
-    expect(rows[0]!.evidenceRef).toMatch(/4 more member item/);
-    expect(batons.some((baton) => rows[0]!.evidenceRef?.includes(baton.qitemId))).toBe(true);
-    for (const baton of batons) expect(rows[0]!.body).toContain(baton.qitemId);
+    expect(must(rows[0]).evidenceRef).toMatch(/4 more member item/);
+    expect(batons.some((baton) => must(rows[0]).evidenceRef?.includes(baton.qitemId))).toBe(true);
+    for (const baton of batons) expect(must(rows[0]).body).toContain(baton.qitemId);
   });
 
   it("DESTINATION RATE-BOUND: wake attempts across all ladders to one destination stay within the per-window bound", async () => {
@@ -724,7 +725,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
     expect(markersOf(baton.qitemId, LADDER_EXHAUSTED_PREFIX)).toHaveLength(1);
     const escRows = await escalationRowsFor("worker@r");
     expect(escRows).toHaveLength(1);
-    expect(escRows[0]!.state).toBe("pending");
+    expect(must(escRows[0]).state).toBe("pending");
     ageMarkers(baton.qitemId, 30);
     await tick({ resolveOrchestrator: () => null, deliveryEngine: recordingEngine(posted), humanRung: "explicit-only", loadHumanRegistry: founderRegistry });
     expect(posted).toEqual([]); // exhausted: never posts later either
@@ -926,12 +927,12 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
     const blockers = repo.list({ limit: 500 }).filter((row) => row.tags?.includes(USAGE_LIMIT_BLOCKER_TAG));
     expect(blockers).toHaveLength(1);
     expect(batons.map((row) => repo.getById(row.qitemId)?.state)).toEqual(["blocked", "blocked", "blocked"]);
-    expect(new Set(batons.map((row) => repo.getById(row.qitemId)?.blockedOn))).toEqual(new Set([blockers[0]!.qitemId]));
+    expect(new Set(batons.map((row) => repo.getById(row.qitemId)?.blockedOn))).toEqual(new Set([must(blockers[0]).qitemId]));
     expect((db.prepare("SELECT COUNT(*) AS n FROM watchdog_jobs WHERE state = 'active'").get() as { n: number }).n).toBe(1);
     for (const baton of batons) {
       expect(repo.getParkWakeStatus(baton.qitemId)).toMatchObject({
         kind: "blocker",
-        ref: blockers[0]!.qitemId,
+        ref: must(blockers[0]).qitemId,
         live: true,
         expiresAt: reset,
       });
@@ -972,7 +973,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
     expect(result.actions.filter((action) => action.action === "park-usage-limit")).toHaveLength(2);
     const blockers = repo.list({ limit: 500 }).filter((row) => row.tags?.includes(USAGE_LIMIT_BLOCKER_TAG));
     expect(blockers).toHaveLength(1);
-    expect(new Set(batons.map((row) => repo.getById(row.qitemId)?.blockedOn))).toEqual(new Set([blockers[0]!.qitemId]));
+    expect(new Set(batons.map((row) => repo.getById(row.qitemId)?.blockedOn))).toEqual(new Set([must(blockers[0]).qitemId]));
   });
 
   // Review F2 (OF-117): the tick used to end for EVERY seat when one baton, aggregate or recovery row had damaged tags
@@ -1022,7 +1023,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
       expect(result.error).toBeUndefined();
       expect(calls).toEqual([{ qitemId: good.qitemId, target: "good-dest@r" }]);
       expect(lines).toContain(skippedLine(member.qitemId));
-      expect(repo.getById(aggregate.qitemId)!.state).toBe("pending");
+      expect(must(repo.getById(aggregate.qitemId)).state).toBe("pending");
     });
 
     // Review F2b: a recovery row that exists but cannot be read is NOT an absent recovery. An open prompt-refusal recovery owns
@@ -1158,7 +1159,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
     const timerId = blockerId ? repo.getParkWakeStatus(mintQitemId(blockerId))?.ref : undefined;
     expect(timerId).toBeTruthy();
 
-    repo.recordWatchdogWakeAttempt(timerId!, "failed:synthetic timer target");
+    repo.recordWatchdogWakeAttempt(must(timerId), "failed:synthetic timer target");
     await repo.drainPendingWakeIntents();
     expect(repo.getById(baton.qitemId)).toMatchObject({
       state: "pending",
@@ -1224,7 +1225,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
     const escRows = await escalationRowsFor("worker-b2@r");
     expect(escRows).toHaveLength(1);
     // The parent's CURRENT canonical session binding — never a synthesized logical_id@rig.
-    expect(escRows[0]!.destinationSession).toBe("orch-lead@r");
+    expect(must(escRows[0]).destinationSession).toBe("orch-lead@r");
     const rungs = markersOf(row.qitemId, LADDER_RUNG_PREFIX);
     expect(rungs.some((r) => r.includes('orchestrator -> orch-lead@r'))).toBe(true);
   });
@@ -1251,10 +1252,10 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
     // ...and the escalation OBJECT exists: an open row, visible on both floor surfaces.
     const escRows = await escalationRowsFor("worker-c3@r");
     expect(escRows).toHaveLength(1);
-    expect(escRows[0]!.state).toBe("pending");
-    expect(escRows[0]!.destinationSession).not.toBe("worker-c3@r"); // never INTO the dead seat
+    expect(must(escRows[0]).state).toBe("pending");
+    expect(must(escRows[0]).destinationSession).not.toBe("worker-c3@r"); // never INTO the dead seat
     const view = composeViewProjector(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items).show("escalations");
-    expect(view.rows.map((r) => r["qitem_id"])).toContain(escRows[0]!.qitemId);
+    expect(view.rows.map((r) => r["qitem_id"])).toContain(must(escRows[0]).qitemId);
     expect(status.snapshot().escalationsOpen).toBeGreaterThanOrEqual(1);
   });
 
@@ -1281,7 +1282,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
     const escRows = await escalationRowsFor("worker-c4@r");
     expect(escRows).toHaveLength(1);
     expect(baton.sourceSession).toBe("relay@r");  // fixture control: the unset-setting fallback is this row's source
-    expect(escRows[0]!.destinationSession).toBe(floor ?? baton.sourceSession);
+    expect(must(escRows[0]).destinationSession).toBe(floor ?? baton.sourceSession);
   });
 
   // 43k2.65 (battery M4 survivor): a settings read that throws (a malformed config.json, measured to throw at 72e781896) leaves the
@@ -1306,7 +1307,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
     await tick({ resolveOrchestrator: undefined, settings });
     const escRows = await escalationRowsFor("worker-c5@r");
     expect(escRows).toHaveLength(1);
-    expect(escRows[0]!.destinationSession).toBe(baton.sourceSession);
+    expect(must(escRows[0]).destinationSession).toBe(baton.sourceSession);
   });
 
   // ── Config surface ───────────────────────────────────────────────────────────

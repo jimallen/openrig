@@ -20,6 +20,7 @@ import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
+import { must } from "./helpers/must.js";
 
 const specs = resolve(import.meta.dirname, "../specs");
 const fsOps = lexicalAgentFs({ readFile: (p: string) => readFileSync(p, "utf8"), exists: existsSync });
@@ -50,14 +51,14 @@ describe("built-in team names and resource resolution", () => {
       lib.scan();
       const matches = lib.list({ kind: "rig" }).filter((entry) => entry.name === name);
       expect(matches).toHaveLength(1);
-      const found = lib.get(matches[0]!.id)!;
+      const found = must(lib.get(must(matches[0]).id));
       const root = dirname(found.entry.sourcePath);
       const result = validateRigSpecFromYaml(found.yaml);
       expect(result.valid, result.errors.join("\n")).toBe(true);
       if (!result.valid) throw new Error("invalid starter");
       const spec = RigSpecSchema.normalize(RigSpecCodec.parse(found.yaml) as Record<string, unknown>);
       expect(spec.pods.flatMap((pod) => pod.members.map((member) => [`${pod.id}.${member.id}`, member.runtime]))).toEqual(seats);
-      if (name === "starter") expect(spec.pods[0]!.edges).toEqual([{ kind: "delegates_to", from: "build", to: "review" }]);
+      if (name === "starter") expect(must(spec.pods[0]).edges).toEqual([{ kind: "delegates_to", from: "build", to: "review" }]);
       const cwd = existingRigRoot("builtin-team-repository"); // the launch folder must exist (OF-63)
       const preflight = await rigPreflight({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, rigSpecYaml: found.yaml, rigRoot: root, cwdOverride: cwd, fsOps });
       expect(preflight.errors).toEqual([]);

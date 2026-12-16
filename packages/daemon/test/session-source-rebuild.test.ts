@@ -39,6 +39,7 @@ import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { must } from "./helpers/must.js";
 
 // ============================================================================
 // Fixtures
@@ -71,7 +72,7 @@ function baseValidSpec(): Record<string, unknown> {
 function withMember(spec: Record<string, unknown>, override: Record<string, unknown>): Record<string, unknown> {
   const next = JSON.parse(JSON.stringify(spec)) as Record<string, unknown>;
   const pods = next["pods"] as Record<string, unknown>[];
-  const members = pods[0]!["members"] as Record<string, unknown>[];
+  const members = must(pods[0])["members"] as Record<string, unknown>[];
   members[0] = { ...members[0], ...override };
   return next;
 }
@@ -219,8 +220,8 @@ describe("session_source rebuild — codec roundtrip", () => {
     expect(validation.valid).toBe(true);
 
     const normalized = RigSpecSchema.normalize(parsed as Record<string, unknown>);
-    const member = normalized.pods[0]!.members[0]!;
-    expect(member.sessionSource).toEqual(seed.pods[0]!.members[0]!.sessionSource);
+    const member = must(must(normalized.pods[0]).members[0]);
+    expect(member.sessionSource).toEqual(must(must(seed.pods[0]).members[0]).sessionSource);
   });
 });
 
@@ -387,7 +388,7 @@ describe("StartupOrchestrator rebuild integration", () => {
     await orch.startNode(makeInput(s, { adapter, rebuildArtifacts: makeRebuildArtifacts() }));
 
     expect(launchSpy).toHaveBeenCalledTimes(1);
-    const opts = launchSpy.mock.calls[0]![1];
+    const opts = must(launchSpy.mock.calls[0])[1];
     expect(opts.resumeToken).toBeUndefined();
     expect(opts.forkSource).toBeUndefined();
   });

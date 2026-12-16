@@ -18,6 +18,7 @@ import { createTestApp } from "./helpers/test-app.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { objectsOf } from "./helpers/json-values.js";
 import { stubOf } from "./helpers/tmux-stub.js";
+import { must } from "./helpers/must.js";
 
 /**
  * workspaces-o9o.9: since d0303ca8 `rig send` tells a sender "N queued (seat busy)", but nothing listed those rows: `rig seat held-messages`
@@ -61,7 +62,7 @@ function seed(f: Fixture): void {
   f.store.accept({ messageClass: "content", id: messageId("c1"), seat: "worker@test", sender: "lead@test", body: "first content message" }, targetNodeAtAdmission(new DbSeatDirectory(f.db, new SqliteSessionRecords(f.db)), "worker@test"));
   f.store.accept({ messageClass: "content", id: messageId("c2"), seat: "worker@test", sender: "qa@test", body: `token ${SECRET} inside` }, targetNodeAtAdmission(new DbSeatDirectory(f.db, new SqliteSessionRecords(f.db)), "worker@test"));
   // c1 (the head while it is the oldest open row) has had one attempt claimed: it is attempting.
-  expect(f.store.claimAttempts([f.store.headOf("worker@test")!], Date.parse("2031-03-04T10:00:00Z"))).not.toBeNull();
+  expect(f.store.claimAttempts([must(f.store.headOf("worker@test"))], Date.parse("2031-03-04T10:00:00Z"))).not.toBeNull();
   // Open, startup lane, accepted after c1/c2: the pump takes it first (lowest lane), so the list shows it first.
   f.store.accept({ id: messageId("s1"), seat: "worker@test", sender: "daemon@test", body: "startup packet", messageClass: "lifecycle" }, targetNodeAtAdmission(new DbSeatDirectory(f.db, new SqliteSessionRecords(f.db)), "worker@test"));
   // Settled: received. Not open.
@@ -185,7 +186,7 @@ describe("GET /api/seat/queued/:seat lists the rows `rig send` calls queued", ()
     expect(res.body["total"]).toBe(3);
     expect(items[1]).toMatchObject({ id: "c1", sender: "lead@test", state: "attempting", attempts: 1 });
     expect(items[2]).toMatchObject({ id: "c2", sender: "qa@test", state: "accepted", attempts: 0 });
-    expect(typeof items[1]!["recordedAt"]).toBe("string");
+    expect(typeof must(items[1])["recordedAt"]).toBe("string");
     f.db.close();
   });
 
@@ -193,7 +194,7 @@ describe("GET /api/seat/queued/:seat lists the rows `rig send` calls queued", ()
     const f = fixture(); seed(f);
     f.db.prepare("UPDATE outbox_entries SET ts_dispatched = ?, next_attempt_at = ? WHERE outbox_id = 'c1'").run("2026-05-04 01:00:00", "2026-05-04 01:05:00");
     const res = await f.get("/api/seat/queued/worker%40test");
-    const c1 = objectsOf(res.body["items"], "items").find((i) => i["id"] === "c1")!;
+    const c1 = must(objectsOf(res.body["items"], "items").find((i) => i["id"] === "c1"));
     expect([c1["recordedAt"], c1["nextAttemptAt"]]).toEqual(["2026-05-04 01:00:00", "2026-05-04 01:05:00"]);
     expect(Object.keys(c1)).toEqual(["id", "sender", "recordedAt", "state", "attempts", "lane", "pauseReason", "lastRefusal", "nextAttemptAt", "previousOccupant", "redeliveryOf", "preview", "bodyBytes", "endpointLost", "waitReason"]);
     expect(c1["waitReason"]).toEqual({ kind: "behind_head", headId: "s1", headPauseReason: null });
@@ -229,7 +230,7 @@ describe("GET /api/seat/queued/:seat lists the rows `rig send` calls queued", ()
     expect(res.status).toBe(200);
     const text = JSON.stringify(res.body);
     expect(text).not.toContain(SECRET);
-    const c2 = (res.body["items"] as Record<string, unknown>[]).find((i) => i["id"] === "c2")!;
+    const c2 = must((res.body["items"] as Record<string, unknown>[]).find((i) => i["id"] === "c2"));
     expect(c2["preview"]).toBe("token [REDACTED] inside");
     f.db.close();
   });
@@ -255,7 +256,7 @@ describe("GET /api/seat/queued/:seat lists the rows `rig send` calls queued", ()
     expect(body.indexOf(SECRET) + SECRET.length).toBeGreaterThan(QUEUED_PREVIEW_CHARS);
     f.store.accept({ messageClass: "content", id: messageId("long1"), seat: "worker@test", sender: "lead@test", body }, targetNodeAtAdmission(new DbSeatDirectory(f.db, new SqliteSessionRecords(f.db)), "worker@test"));
     const res = await f.get("/api/seat/queued/worker%40test");
-    const item = (res.body["items"] as Record<string, unknown>[])[0]!;
+    const item = must((res.body["items"] as Record<string, unknown>[])[0]);
     expect(item["preview"]).toBe(`${lead}[REDACTE…`); // 119 characters and the ellipsis: the cut lands inside the redaction marker, never inside the secret
     expect(JSON.stringify(res.body)).not.toMatch(/sk-Q|QQQQ|zzzz/);
     expect(item["bodyBytes"]).toBe(Buffer.byteLength(body, "utf8"));
@@ -275,7 +276,7 @@ describe("GET /api/seat/queued/:seat lists the rows `rig send` calls queued", ()
     f.store.accept({ messageClass: "content", id: messageId("c9"), seat: "worker@test", sender: "lead@test", body: "y" }, targetNodeAtAdmission(new DbSeatDirectory(f.db, new SqliteSessionRecords(f.db)), "worker@test"));
     const items = (await f.get("/api/seat/queued/worker%40test")).body["items"] as Record<string, unknown>[];
     expect(items.map((i) => [i["id"], i["redeliveryOf"]])).toEqual([["cos-6045.relaunch-abcd1234", "cos-6045"], ["cos-7000.relaunch-unknown", "cos-7000"], ["plain.relaunch-toolongtag", null], ["c9", null]]);
-    expect(items[0]!["preview"]).toMatch(/^\[OpenRig re-delivery: /);
+    expect(must(items[0])["preview"]).toMatch(/^\[OpenRig re-delivery: /);
     f.db.close();
   });
 
@@ -357,7 +358,7 @@ describe("a relaunch's re-delivery row written by o9o.7's own writer", () => {
     const items = res.body["items"] as Record<string, unknown>[];
     expect(items.map((i) => [i["id"], i["redeliveryOf"], i["preview"]])).toEqual([["cos-6045.relaunch-abcd1234", "cos-6045", "taken by the old occupant, token [REDACTED] inside"]]);
     // The size is the carry row's own body (label and original), the one that will be delivered.
-    expect(items[0]!["bodyBytes"]).toBe(Buffer.byteLength(`${redeliveryLabel("cos-6045", gateAt)}\n${original}`, "utf8"));
+    expect(must(items[0])["bodyBytes"]).toBe(Buffer.byteLength(`${redeliveryLabel("cos-6045", gateAt)}\n${original}`, "utf8"));
     expect(JSON.stringify(res.body)).not.toMatch(/sk-Q|QQQQ|zzzz/);
     f.db.close();
   });

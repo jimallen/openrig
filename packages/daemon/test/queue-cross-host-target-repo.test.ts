@@ -26,6 +26,7 @@ import { queueRoutes } from "../src/routes/queue.js";
 import type { HostRegistry } from "../src/domain/hosts/hosts-registry-reader.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { must } from "./helpers/must.js";
 
 const REGISTRY: HostRegistry = {
   hosts: [{ id: "vps-b", transport: "http", url: "http://vps-b:7433" }],
@@ -116,7 +117,7 @@ describe("MH-3 guard fixback — PL-007 target_repo validates BEFORE any cross-h
     expect(res.status).toBe(400);
     expect((await res.json()) as { error: string }).toMatchObject({ error: "unknown_target_repo" });
     expect(h.forwards()).toBe(0);
-    const source = h.repo.getById(mintQitemId("qitem-src"))!;
+    const source = must(h.repo.getById(mintQitemId("qitem-src")));
     expect(source.state).toBe("pending");
     expect(source.closureTarget).toBeNull();
   });
@@ -130,7 +131,7 @@ describe("MH-3 guard fixback — PL-007 target_repo validates BEFORE any cross-h
     });
     expect(res.status).toBe(400);
     expect(h.forwards()).toBe(0);
-    expect(h.repo.getById(mintQitemId("qitem-src2"))!.state).toBe("pending");
+    expect(must(h.repo.getById(mintQitemId("qitem-src2"))).state).toBe("pending");
   });
 
   it("cross-host HANDOFF with a valid explicit targetRepo: validated, forwarded, source closed", async () => {
@@ -142,7 +143,7 @@ describe("MH-3 guard fixback — PL-007 target_repo validates BEFORE any cross-h
     });
     expect(res.status).toBe(201);
     expect(h.forwards()).toBe(1);
-    expect(h.repo.getById(mintQitemId("qitem-src3"))!.state).toBe("handed-off");
+    expect(must(h.repo.getById(mintQitemId("qitem-src3"))).state).toBe("handed-off");
   });
 
   it("INHERITED source.targetRepo (no explicit override) is NOT re-validated on cross-host handoff (already accepted on the source row)", async () => {
@@ -158,7 +159,7 @@ describe("MH-3 guard fixback — PL-007 target_repo validates BEFORE any cross-h
     // inherited value rides the forwarded body.
     expect(res.status).toBe(201);
     expect(h.forwards()).toBe(1);
-    expect(h.repo.getById(mintQitemId("qitem-src4"))!.state).toBe("handed-off");
+    expect(must(h.repo.getById(mintQitemId("qitem-src4"))).state).toBe("handed-off");
   });
 
   it("LOCAL create/handoff validation ordering unchanged (invalid explicit targetRepo still 400s locally)", async () => {

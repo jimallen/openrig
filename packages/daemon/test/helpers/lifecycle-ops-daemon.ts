@@ -36,6 +36,7 @@ import { gateRecordAt } from "./gate-record.js";
 import { SqliteRigRepositoryRecords } from "../../src/adapters/sqlite-rig-repository-records.js";
 
 import { seedSeatBinding } from "./test-seat-binding.js";
+import { must } from "./must.js";
 const { LOD_OP: op, LOD_DB: dbPath, LOD_DIR: dir } = process.env;
 if (!op || !dbPath || !dir) throw new Error("LOD_OP, LOD_DB and LOD_DIR are required");
 const POLLS = Number(process.env["LOD_POLLS"] ?? 4);
@@ -59,7 +60,7 @@ const tmuxRef: { current?: TmuxAdapter } = {};
 const hop: LastHop = {
   attempt(message) {
     if (op === "persona") note({ kind: "persona-packet-observation", id: message.ids[0], containsRole: message.body.includes("private test persona") });
-    return tmuxRef.current!.deliveryGuard!.operation<LastHopResult>(message.seat, async () => {
+    return must(must(tmuxRef.current).deliveryGuard).operation<LastHopResult>(message.seat, async () => {
       const id = message.ids[0];
       await client.call("terminal.send", { terminal: hcTerminalName(message.seat), text: `[openrig-msg id=${id}] ${message.body.replace(/\s+/g, " ")}\r` }, { timeoutMs: 8_000 });
       // The seat is a stub that does not run an agent: it records the id the way a gate would.
@@ -74,8 +75,8 @@ const daemon = await createDaemon({ dbPath, seatMessagingPorts: { gateFor: () =>
 const tmux = daemon.deps.tmuxAdapter;
 tmuxRef.current = tmux;
 const db = daemon.db;
-const guard = tmux.deliveryGuard!;
-const reconciler = daemon.deps.seatIdentityReconciler!;
+const guard = must(tmux.deliveryGuard);
+const reconciler = must(daemon.deps.seatIdentityReconciler);
 const verdicts = new SqliteSeatReader(db);
 const rigs = new RigRepository(new SqliteRigRepositoryRecords(db));
 const sessions = new SessionRegistry(new SqliteSessionRecords(db));
@@ -116,7 +117,7 @@ const patchedCall = async (method: string, params?: Record<string, unknown>, opt
   }
   const labelsOfRun = method === "terminal.run" ? (params?.["labels"] as Labels | undefined) : undefined;
   const runSeat = labelsOfRun?.["openrig.seat"];
-  const runNode = runSeat ? ((params!["env"] as Record<string, string> | undefined)?.["OPENRIG_NODE_ID"] ?? nodeOfLabels(labelsOfRun)) : null;
+  const runNode = runSeat ? ((must(params)["env"] as Record<string, string> | undefined)?.["OPENRIG_NODE_ID"] ?? nodeOfLabels(labelsOfRun)) : null;
   // The seat's terminal is about to be made: it is absent now (killed, ended, or never made), and the seat's row may already say running. Poll in that gap.
   if (runSeat) { note({ kind: "terminal.run-begin", seat: runSeat, heldBeforeRun: held(runNode) }); await pollInGap("pre-run", runSeat); }
   const result = await originalCall(method, params, options);
@@ -144,12 +145,12 @@ const adapter = Object.assign(new StubRuntimeAdapter({ workspaceRepository: crea
   async launchHarness(binding: NodeBinding) {
     if (op === "persona") note({ kind: "persona-harness-launch" });
     if (failLaunch) return { ok: false as const, error: "OF-241: the stub harness refuses to start" };
-    const typed = await tmux.sendShellCommand(binding.tmuxSession!, SEAT_COMMAND);
+    const typed = await tmux.sendShellCommand(must(binding.tmuxSession), SEAT_COMMAND);
     return typed.ok ? { ok: true as const } : { ok: false as const, error: typed.message };
   },
   checkReady() { if (op === "persona") note({ kind: "persona-harness-ready" }); return Promise.resolve({ ready: true }); },
 });
-daemon.deps.runtimeAdapters!["stub"] = adapter;
+must(daemon.deps.runtimeAdapters)["stub"] = adapter;
 
 /** A running seat of runtime stub with a live terminal, bound the way an hc launch binds it. */
 async function seedSeat(rigName: string, logical: string, seat: string, runtime: "stub" | "codex" = "stub") {
@@ -160,7 +161,7 @@ async function seedSeat(rigName: string, logical: string, seat: string, runtime:
   forceStartupStatus(sessions, session.id, "ready", "2026-11-01T12:00:00Z");
   await client.call("terminal.run", { argv: ["/bin/sh", "-c", SEAT_COMMAND], name: hcTerminalName(seat), labels: { "openrig.seat": seat }, no_parent: true, no_notify: true, outlive_parent: true, cwd: dir });
   const [pane] = await tmux.listPanes(seat);
-  seedSeatBinding(sessions, node.id, { attachmentType: "hc", tmuxSession: seat, terminalAddress: pane!.id });
+  seedSeatBinding(sessions, node.id, { attachmentType: "hc", tmuxSession: seat, terminalAddress: must(pane).id });
   sessions.mintOccupantTenure(node.id, "fresh");
   db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, '[]', '[]', '[]', ?)").run(node.id, runtime);
   return { rig, node, session };
@@ -173,7 +174,7 @@ async function seedSibling(rigId: string, logical: string, seat: string) {
   forceStartupStatus(sessions, session.id, "ready", "2026-11-01T12:00:00Z");
   await client.call("terminal.run", { argv: ["/bin/sh", "-c", SEAT_COMMAND], name: hcTerminalName(seat), labels: { "openrig.seat": seat }, no_parent: true, no_notify: true, outlive_parent: true, cwd: dir });
   const [pane] = await tmux.listPanes(seat);
-  seedSeatBinding(sessions, node.id, { attachmentType: "hc", tmuxSession: seat, terminalAddress: pane!.id });
+  seedSeatBinding(sessions, node.id, { attachmentType: "hc", tmuxSession: seat, terminalAddress: must(pane).id });
   sessions.mintOccupantTenure(node.id, "fresh");
   db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, '[]', '[]', '[]', 'stub')").run(node.id);
   return { node, session };
@@ -200,8 +201,8 @@ try {
       writeFileSync(join(release, "agents", "impl", "agent.yaml"), 'name: impl\nversion: "1.0"\nprofiles:\n  default:\n    uses:\n      skills: []\nstartup:\n  files: []\n  actions: []\n');
       writeFileSync(join(release, "rig.yaml"), 'version: "0.2"\nname: i7u4-private\npods:\n  - id: dev\n    label: Dev\n    members:\n      - id: impl\n        runtime: codex\n        agent_ref: local:agents/impl\n        profile: default\n        cwd: .\n    edges: []\nedges: []\n');
     }
-    mkdirSync(join(process.env["OPENRIG_HOME"]!, "context", "system"), { recursive: true });
-    writeFileSync(join(process.env["OPENRIG_HOME"]!, "context", "system", "system-world.yaml"), DEFAULT_SYSTEM_WORLD_MANIFEST);
+    mkdirSync(join(must(process.env["OPENRIG_HOME"]), "context", "system"), { recursive: true });
+    writeFileSync(join(must(process.env["OPENRIG_HOME"]), "context", "system", "system-world.yaml"), DEFAULT_SYSTEM_WORLD_MANIFEST);
     symlinkSync(newRelease, join(root, "current"));
     rigs.setRigSpecSource(seeded.rig.id, join(root, "current", "rig.yaml"));
     rigs.setNodeIdentityRefs(seeded.node.id, { agentRef: `path:${join(oldRelease, "agents", "impl")}`, profile: "old" });
@@ -211,7 +212,7 @@ try {
     const dryIdentity = rigs.getRig(seeded.rig.id)?.nodes.find(n => n.id === seeded.node.id);
     const apply = await post(`/api/seat/apply-spec/${encodeURIComponent(seatName)}`, { yes: true, operator: "operator@private", reason: "adopt spec" });
     const after = await plan();
-    const detail = await daemon.deps.podInstantiator.readSeatStartupFromSpec({ rigId: seeded.rig.id, nodeId: seeded.node.id, adapter: daemon.deps.runtimeAdapters!["codex"]!, sessionName: seatName });
+    const detail = await daemon.deps.podInstantiator.readSeatStartupFromSpec({ rigId: seeded.rig.id, nodeId: seeded.node.id, adapter: must(must(daemon.deps.runtimeAdapters)["codex"]), sessionName: seatName });
     note({ kind: "i7u4-proof", before, dry, dryIdentity, apply, after, detail, identity: rigs.getRig(seeded.rig.id)?.nodes.find(n => n.id === seeded.node.id), audit: db.prepare("SELECT payload FROM events WHERE type = 'node.spec_fields_applied'").all() });
     result = apply;
   } else if (op === "renewal") {
@@ -220,26 +221,26 @@ try {
     controlNode = seeded.node.id;
     const chief = rigs.addNode(seeded.rig.id, mintLogicalId("chief"), { role: "chief-of-staff", runtime: "stub", cwd: dir });
     sessions.registerSession(chief.id, mintSessionName("chief@lod-renewal"));
-    daemon.deps.runtimeAdapters!["codex"] = adapter;
-    const generation = sessions.currentOccupantTenure(seeded.node.id)!.generationUuid;
-    const activity = daemon.deps.agentActivityStore!;
+    must(daemon.deps.runtimeAdapters)["codex"] = adapter;
+    const generation = must(sessions.currentOccupantTenure(seeded.node.id)).generationUuid;
+    const activity = must(daemon.deps.agentActivityStore);
     const started = activity.recordHookEvent({ nodeId: seeded.node.id, runtime: "codex", hookEvent: "UserPromptSubmit", generation });
     note({ kind: "renewal-started", ok: started.ok });
     const before = await client.call<{ address: string }>("terminal.get", { terminal: hcTerminalName(seatName) });
     const request = await post(`/api/seat/handover/${encodeURIComponent(seatName)}`, { reason: "private renewal proof", ...(process.env["LOD_RENEWAL_DEFAULT"] === "1" ? {} : { source: "fresh" }), whenIdle: true, operator: "lead@lod-renewal" });
-    await daemon.deps.pendingRenewalRunner!.tick();
+    await must(daemon.deps.pendingRenewalRunner).tick();
     const working = await client.call<{ address: string }>("terminal.get", { terminal: hcTerminalName(seatName) });
-    note({ kind: "renewal-working", request: request.status, unchanged: before.address === working.address, rows: daemon.deps.pendingRenewals!.list(seatName) });
+    note({ kind: "renewal-working", request: request.status, unchanged: before.address === working.address, rows: must(daemon.deps.pendingRenewals).list(seatName) });
     const ended = activity.recordHookEvent({ nodeId: seeded.node.id, runtime: "codex", hookEvent: "Stop", generation });
     note({ kind: "renewal-ended", ok: ended.ok });
-    await daemon.deps.pendingRenewalRunner!.tick();
+    await must(daemon.deps.pendingRenewalRunner).tick();
     const first = await client.call<{ address: string }>("terminal.get", { terminal: hcTerminalName(seatName) });
-    note({ kind: "renewal-first-idle", unchanged: before.address === first.address, rows: daemon.deps.pendingRenewals!.list(seatName) });
-    await daemon.deps.pendingRenewalRunner!.tick();
+    note({ kind: "renewal-first-idle", unchanged: before.address === first.address, rows: must(daemon.deps.pendingRenewals).list(seatName) });
+    await must(daemon.deps.pendingRenewalRunner).tick();
     const after = await client.call<{ address: string }>("terminal.get", { terminal: hcTerminalName(seatName) });
-    await daemon.deps.pendingRenewalRunner!.tick();
+    await must(daemon.deps.pendingRenewalRunner).tick();
     const afterAgain = await client.call<{ address: string }>("terminal.get", { terminal: hcTerminalName(seatName) });
-    note({ kind: "renewal-after", replaced: before.address !== after.address, once: after.address === afterAgain.address, rows: daemon.deps.pendingRenewals!.list(seatName) });
+    note({ kind: "renewal-after", replaced: before.address !== after.address, once: after.address === afterAgain.address, rows: must(daemon.deps.pendingRenewals).list(seatName) });
     result = request;
   } else if (op === "persona") {
     seatName = "dev-impl@dw2z-private";
@@ -257,7 +258,7 @@ try {
     let successorPhase = false;
     Object.defineProperty(adapter, "deliverStartup", { configurable: true, value: async (files: typeof file[], _binding: unknown, sendText?: (text: string, startupFile: typeof file) => Promise<void>) => {
       if (successorPhase && files.length) note({ kind: "persona-successor-delivery-attempt", paths: files.map((entry) => entry.path) });
-      if (successorPhase && personaMode === "failed" && files.length) return { delivered: 0, failed: [{ path: files[0]!.path, error: "private fixture failure" }], deliveredRoleFiles: [] };
+      if (successorPhase && personaMode === "failed" && files.length) return { delivered: 0, failed: [{ path: must(files[0]).path, error: "private fixture failure" }], deliveredRoleFiles: [] };
       const deliveredFiles = [];
       for (const entry of files) {
         const { raw: bytes, realPath } = readPersonaRoleBytes(entry.absolutePath);
@@ -359,8 +360,8 @@ try {
     writeFileSync(join(dir, "agents", "impl", "agent.yaml"), 'name: impl\nversion: "1.0.0"\nresources:\n  skills: []\nprofiles:\n  default:\n    uses:\n      skills: []\n');
     const yaml = RigSpecCodec.serialize({ version: "0.2", name: "lod-inst", pods: [{ id: "dev", label: "Dev", members: [{ id: "impl", agentRef: "local:agents/impl", profile: "default", runtime: "stub", cwd: dir }], edges: [] }], edges: [] });
     // A launched member resolves the System World; a fresh OPENRIG_HOME has none.
-    mkdirSync(join(process.env["OPENRIG_HOME"]!, "context", "system"), { recursive: true });
-    writeFileSync(join(process.env["OPENRIG_HOME"]!, "context", "system", "system-world.yaml"), DEFAULT_SYSTEM_WORLD_MANIFEST);
+    mkdirSync(join(must(process.env["OPENRIG_HOME"]), "context", "system"), { recursive: true });
+    writeFileSync(join(must(process.env["OPENRIG_HOME"]), "context", "system", "system-world.yaml"), DEFAULT_SYSTEM_WORLD_MANIFEST);
     failLaunch = true;
     const instantiated = await daemon.deps.podInstantiator.instantiate(yaml, dir);
     failLaunch = false;

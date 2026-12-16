@@ -3,6 +3,7 @@ import { createDaemon } from "../src/startup.js";
 import { SqliteDaemonLifecycle } from "../src/adapters/sqlite-daemon-lifecycle.js";
 
 import { censusTimeout } from "./helpers/wait-timeout.js";
+import { must } from "./helpers/must.js";
 // workspaces-8or4: this census costs 8.3 s CPU run alone (85f6809fd, 2026-12-09, .workspaces/build-impl/evidence/8or4/table.md); its timeout is 10 x that (censusTimeout), not the 20 s default.
 vi.setConfig({ testTimeout: censusTimeout(8_300) });
 
@@ -14,8 +15,8 @@ describe("P7 wiring pin — startup recordBoot ran at boot", () => {
     const { db } = await createDaemon({ dbPath: ":memory:" });
     const rec = new SqliteDaemonLifecycle(db).get();
     expect(rec).not.toBeNull();
-    expect(rec!.bootEpoch).toBeTruthy();
-    expect(rec!.startedAt).toBeTruthy();
-    expect(rec!.stoppedAt).toBeNull(); // a fresh boot has no clean-shutdown mark yet
+    expect(must(rec).bootEpoch).toBeTruthy();
+    expect(must(rec).startedAt).toBeTruthy();
+    expect(must(rec).stoppedAt).toBeNull(); // a fresh boot has no clean-shutdown mark yet
   });
 });

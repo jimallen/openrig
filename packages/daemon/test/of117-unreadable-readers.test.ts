@@ -48,6 +48,7 @@ import { SqliteMissionControlActionStore } from "../src/adapters/sqlite-mission-
 import { SqliteMissionControlAuditSearch } from "../src/adapters/sqlite-mission-control-audit-search.js";
 import { setContextValue } from "./helpers/context.js";
 import { stubOf } from "./helpers/tmux-stub.js";
+import { must } from "./helpers/must.js";
 
 const NOT_JSON = "{not json";
 const A = "a@rig";
@@ -102,10 +103,10 @@ describe("queue items: one damaged saved column names its row; the rows beside i
     expect(res.status).toBe(200);
     const rows = await res.json() as { qitemId: string; unreadable?: string[]; tags: unknown }[];
     const byId = new Map(rows.map((r) => [r.qitemId, r]));
-    expect(byId.get(bad.qitemId)!.unreadable).toEqual([column]);
-    expect(byId.get(bad.qitemId)![CAMEL[column] as "tags"]).toBeNull();
+    expect(must(byId.get(bad.qitemId)).unreadable).toEqual([column]);
+    expect(must(byId.get(bad.qitemId))[CAMEL[column] as "tags"]).toBeNull();
     expect(byId.get(good.qitemId), "the readable row is served").toBeDefined();
-    expect("unreadable" in byId.get(good.qitemId)!, "and carries no flag").toBe(false);
+    expect("unreadable" in must(byId.get(good.qitemId)), "and carries no flag").toBe(false);
   });
 
   it("compact listings carry the flag too", async () => {
@@ -113,7 +114,7 @@ describe("queue items: one damaged saved column names its row; the rows beside i
     damage(bad.qitemId, "tags", NOT_JSON);
     const res = await queueApp.request("/api/queue/list?compact=1");
     const rows = await res.json() as { qitemId: string; unreadable?: string[] }[];
-    expect(rows.find((r) => r.qitemId === bad.qitemId)!.unreadable).toEqual(["tags"]);
+    expect(must(rows.find((r) => r.qitemId === bad.qitemId)).unreadable).toEqual(["tags"]);
   });
 
   it.each([
@@ -123,20 +124,20 @@ describe("queue items: one damaged saved column names its row; the rows beside i
   ])("%s is damage too, not a list of strings", async (_name, column, text) => {
     const bad = await item("bad");
     damage(bad.qitemId, column, text);
-    expect(repo.list({}).find((r) => r.qitemId === bad.qitemId)!.unreadable).toEqual([column]);
+    expect(must(repo.list({}).find((r) => r.qitemId === bad.qitemId)).unreadable).toEqual([column]);
   });
 
   it("several damaged columns of one row are all named, in the order read", async () => {
     const bad = await item("bad");
     damage(bad.qitemId, "human_answers", NOT_JSON);
     damage(bad.qitemId, "tags", NOT_JSON);
-    expect(repo.list({}).find((r) => r.qitemId === bad.qitemId)!.unreadable).toEqual(["tags", "human_answers"]);
+    expect(must(repo.list({}).find((r) => r.qitemId === bad.qitemId)).unreadable).toEqual(["tags", "human_answers"]);
   });
 
   it.each([["NULL", null], ["JSON null", "null"], ["empty list", "[]"]])("control: tags %s is 'none recorded': no flag", async (_name, text) => {
     const row = await item("row");
     damage(row.qitemId, "tags", text);
-    const listed = repo.list({}).find((r) => r.qitemId === row.qitemId)!;
+    const listed = must(repo.list({}).find((r) => r.qitemId === row.qitemId));
     expect("unreadable" in listed).toBe(false);
     expect(repo.getById(row.qitemId)).not.toBeNull();
   });
@@ -188,7 +189,7 @@ describe("queue items: one damaged saved column names its row; the rows beside i
     const bad = await item("bad");
     damage(bad.qitemId, "tags", NOT_JSON);
     const recent = repo.whoami(B, {}).asDestination.recent;
-    expect(recent.find((r) => r.qitemId === bad.qitemId)!.unreadable).toEqual(["tags"]);
+    expect(must(recent.find((r) => r.qitemId === bad.qitemId)).unreadable).toEqual(["tags"]);
   });
 
   it("listDeliveredHumanUpdates (GET /human-updates) marks a damaged delivered update and serves the readable one", async () => {
@@ -204,15 +205,15 @@ describe("queue items: one damaged saved column names its row; the rows beside i
     const res = await queueApp.request("/api/queue/human-updates");
     expect(res.status).toBe(200);
     const body = await res.json() as { items: { qitemId: string; unreadable?: string[] }[] };
-    expect(body.items.find((r) => r.qitemId === bad.qitemId)!.unreadable).toEqual(["tags"]);
-    expect("unreadable" in body.items.find((r) => r.qitemId === good.qitemId)!).toBe(false);
+    expect(must(body.items.find((r) => r.qitemId === bad.qitemId)).unreadable).toEqual(["tags"]);
+    expect("unreadable" in must(body.items.find((r) => r.qitemId === good.qitemId))).toBe(false);
   });
 
   it("listAttention (the For You lenses) marks the row", async () => {
     const bad = await item("bad");
     db.prepare("UPDATE queue_items SET destination_session = 'human@kernel' WHERE qitem_id = ?").run(bad.qitemId);
     damage(bad.qitemId, "tags", NOT_JSON);
-    expect(repo.listAttention({}).find((r) => r.qitemId === bad.qitemId)!.unreadable).toEqual(["tags"]);
+    expect(must(repo.listAttention({}).find((r) => r.qitemId === bad.qitemId)).unreadable).toEqual(["tags"]);
   });
 
   describe("overdue and undelivered listings", () => {
@@ -230,8 +231,8 @@ describe("queue items: one damaged saved column names its row; the rows beside i
       const res = await queueApp.request("/api/queue/overdue");
       expect(res.status).toBe(200);
       const rows = await res.json() as { qitemId: string; unreadable?: string[] }[];
-      expect(rows.find((r) => r.qitemId === bad.qitemId)!.unreadable).toEqual(["tags"]);
-      expect("unreadable" in rows.find((r) => r.qitemId === good.qitemId)!).toBe(false);
+      expect(must(rows.find((r) => r.qitemId === bad.qitemId)).unreadable).toEqual(["tags"]);
+      expect("unreadable" in must(rows.find((r) => r.qitemId === good.qitemId))).toBe(false);
       expect(() => repo.findOverdue()).toThrow(UnreadableRowError);
     });
 
@@ -243,7 +244,7 @@ describe("queue items: one damaged saved column names its row; the rows beside i
       const res = await queueApp.request("/api/queue/undelivered");
       expect(res.status).toBe(200);
       const rows = await res.json() as { qitemId: string; unreadable?: string[] }[];
-      expect(rows.find((r) => r.qitemId === bad.qitemId)!.unreadable).toEqual(["tags"]);
+      expect(must(rows.find((r) => r.qitemId === bad.qitemId)).unreadable).toEqual(["tags"]);
       expect(rows.some((r) => r.qitemId === good.qitemId)).toBe(true);
       expect(() => repo.findUndelivered()).toThrow(UnreadableRowError);
     });
@@ -343,7 +344,7 @@ describe("queue items: one damaged saved column names its row; the rows beside i
       it("an open finding about a row that has become unreadable stays open (it is not closed as 'no longer detected')", async () => {
         const stuck = await overdue();
         const first = await sweep();
-        const findingId = (first.result.findings.find((f) => f.qitemId === stuck.qitemId))!.findingQitemId;
+        const findingId = must(first.result.findings.find((f) => f.qitemId === stuck.qitemId)).findingQitemId;
         expect(db.prepare("SELECT state FROM queue_items WHERE qitem_id = ?").get(findingId)).toEqual({ state: "pending" });
         damage(stuck.qitemId, "tags", NOT_JSON);
         const second = await sweep();
@@ -367,7 +368,7 @@ describe("queue items: one damaged saved column names its row; the rows beside i
         const second = await sweep();
         expect(second.lines).toContain(skipped(stuck.qitemId));
         expect(second.result.findings.filter((f) => f.action === "closed")).toEqual([]);
-        expect(db.prepare("SELECT state FROM queue_items WHERE qitem_id = ?").get(found!.findingQitemId)).toEqual({ state: "pending" });
+        expect(db.prepare("SELECT state FROM queue_items WHERE qitem_id = ?").get(must(found).findingQitemId)).toEqual({ state: "pending" });
       });
 
       it("the same for an unclaimed-obligation finding (the by-id unclaimed loop is the only reader of that row)", async () => {
@@ -380,7 +381,7 @@ describe("queue items: one damaged saved column names its row; the rows beside i
         const second = await sweep();
         expect(second.lines).toContain(skipped(stuck.qitemId));
         expect(second.result.findings.filter((f) => f.action === "closed")).toEqual([]);
-        expect(db.prepare("SELECT state FROM queue_items WHERE qitem_id = ?").get(found!.findingQitemId)).toEqual({ state: "pending" });
+        expect(db.prepare("SELECT state FROM queue_items WHERE qitem_id = ?").get(must(found).findingQitemId)).toEqual({ state: "pending" });
       });
 
       it("a finding row whose tags are valid JSON of the wrong shape is skipped by name; it does not end the tick", async () => {
@@ -424,7 +425,7 @@ describe("inbox: a damaged entry is flagged in the listings and refuses to be ab
     for (const read of [() => inbox.listPending(B), () => inbox.listForDestination(B)]) {
       const rows = read();
       expect(rows.find((r) => r.inboxId === bad.inboxId)).toMatchObject({ unreadable: ["tags"], tags: null });
-      expect("unreadable" in rows.find((r) => r.inboxId === good.inboxId)!).toBe(false);
+      expect("unreadable" in must(rows.find((r) => r.inboxId === good.inboxId))).toBe(false);
     }
     expect((await queueApp.request(`/api/queue/inbox/pending?destinationSession=${B}`)).status).toBe(200);
     expect((await queueApp.request(`/api/queue/inbox/list?destinationSession=${B}`)).status).toBe(200);
@@ -451,7 +452,7 @@ describe("outbox: a damaged entry is flagged, held-message listings name the dam
     db.prepare("UPDATE outbox_entries SET tags = ? WHERE outbox_id = 'ob-bad'").run(NOT_JSON);
     const rows = outbox.listForSender(A);
     expect(rows.find((r) => r.outboxId === "ob-bad")).toMatchObject({ unreadable: ["tags"], tags: null });
-    expect("unreadable" in rows.find((r) => r.outboxId === "ob-good")!).toBe(false);
+    expect("unreadable" in must(rows.find((r) => r.outboxId === "ob-good"))).toBe(false);
     expect(() => outbox.getById("ob-bad")).toThrow(UnreadableRowError);
   });
 
@@ -488,7 +489,7 @@ describe("outbox: a damaged entry is flagged, held-message listings name the dam
     const held = outbox.heldForNode(mintNodeId("n1"));
     expect(held.items.map((r) => r.outboxId).sort()).toEqual(["held-bad-tags", "held-intact"]);
     expect(held.items.find((r) => r.outboxId === "held-bad-tags")).toMatchObject({ unreadable: ["tags"], tags: null });
-    expect("unreadable" in held.items.find((r) => r.outboxId === "held-intact")!).toBe(false);
+    expect("unreadable" in must(held.items.find((r) => r.outboxId === "held-intact"))).toBe(false);
   });
 
   it("drainPendingWakeIntents delivers the readable intent, leaves the damaged one pending and names it (it used to end the drain)", async () => {
@@ -501,7 +502,7 @@ describe("outbox: a damaged entry is flagged, held-message listings name the dam
     const secondSource = await drainRepo.create({ nudge: false, sourceSession: "planner@rig", destinationSession: "driver@rig", body: "x2" });
     const second = (await drainRepo.handoff({ qitemId: secondSource.qitemId, fromSession: "driver@rig", toSession: "other@rig", body: "y2" })).created;
     // Both intents committed and pending (no transport yet: the crash window).
-    expect(outbox.getById(`wake-intent-${first.qitemId}`)!.deliveryState).toBe("pending");
+    expect(must(outbox.getById(`wake-intent-${first.qitemId}`)).deliveryState).toBe("pending");
     db.prepare("UPDATE outbox_entries SET tags = ? WHERE outbox_id = ?").run(NOT_JSON, `wake-intent-${first.qitemId}`);
     drainRepo.attachTransport(transport);
     const errors = vi.spyOn(console, "error").mockImplementation(() => {});
@@ -510,7 +511,7 @@ describe("outbox: a damaged entry is flagged, held-message listings name the dam
     expect(tally).toMatchObject({ delivered: 1, unreadable: [`wake-intent-${first.qitemId}`] });
     expect(sent).toEqual(["other@rig"]);
     expect((db.prepare("SELECT delivery_state FROM outbox_entries WHERE outbox_id = ?").get(`wake-intent-${first.qitemId}`) as { delivery_state: string }).delivery_state).toBe("pending");
-    expect(outbox.getById(`wake-intent-${second.qitemId}`)!.deliveryState).toBe("delivered");
+    expect(must(outbox.getById(`wake-intent-${second.qitemId}`)).deliveryState).toBe("delivered");
     // Control: once the row is repaired the same drain delivers it, and the tally has no unreadable key.
     db.prepare("UPDATE outbox_entries SET tags = NULL WHERE outbox_id = ?").run(`wake-intent-${first.qitemId}`);
     const repaired = await drainRepo.drainPendingWakeIntents();
@@ -562,7 +563,7 @@ describe("watchdog history: the status route serves a damaged entry flagged; the
     expect(res.status).toBe(200);
     const body = await res.json() as { recentHistory: { historyId: string; evaluationNotes: unknown; unreadable?: string[] }[] };
     expect(body.recentHistory.find((h) => h.historyId === bad.historyId)).toMatchObject({ evaluationNotes: null, unreadable: ["evaluation_notes"] });
-    const intact = body.recentHistory.find((h) => h.historyId === good.historyId)!;
+    const intact = must(body.recentHistory.find((h) => h.historyId === good.historyId));
     expect(intact.evaluationNotes).toEqual({ deliveryReason: "fixture" });
     expect("unreadable" in intact).toBe(false);
   });

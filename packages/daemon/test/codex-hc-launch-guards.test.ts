@@ -11,6 +11,7 @@ import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { must } from "./helpers/must.js";
 
 // Design section 15, wired (security review F3): under the hc host the Codex version floor and the --no-daemon requirement
 // refuse a launch on every Codex path; under tmux the same probes change nothing. Every process seam is fake.
@@ -50,8 +51,8 @@ const runningWithFlag = { addDirs: [], daemonOptOut: true, networkOverride: fals
 interface Probes { version?: CodexVersionCheck; support?: CodexDaemonSupport; running?: typeof runningWithFlag }
 async function run(path: Path, hostKind: "tmux" | "hc", probes: Probes) {
   const tmux = mockTmux(hostKind);
-  const detectVersion = vi.fn<CodexVersionDetector>(() => Promise.resolve(probes.version!));
-  const detectDaemonSupport = vi.fn<CodexDaemonSupportDetector>(() => Promise.resolve(probes.support!));
+  const detectVersion = vi.fn<CodexVersionDetector>(() => Promise.resolve(must(probes.version)));
+  const detectDaemonSupport = vi.fn<CodexDaemonSupportDetector>(() => Promise.resolve(must(probes.support)));
   const wired = {
     ...(probes.version ? { detectVersion } : {}),
     ...(probes.support ? { detectDaemonSupport } : {}),
@@ -168,7 +169,7 @@ describe("startup", () => {
   it("wires the version probe into both Codex launch adapters", () => {
     const source = fs.readFileSync(new URL("../src/startup.ts", import.meta.url), "utf8");
     for (const marker of ["new CodexResumeAdapter(", "new CodexRuntimeAdapter("]) {
-      expect(source.split("\n").find((line) => line.includes(marker))!, marker).toContain("detectVersion: codexVersionProbe(");
+      expect(must(source.split("\n").find((line) => line.includes(marker))), marker).toContain("detectVersion: codexVersionProbe(");
     }
   });
 });

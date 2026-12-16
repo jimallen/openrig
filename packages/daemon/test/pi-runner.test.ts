@@ -14,6 +14,7 @@ import {
 import { PI_RUNNER_READY_MARKER, PI_RUNNER_EXIT_MARKER, type PiRunnerState } from "../src/adapters/pi-runner-protocol.js";
 import { extractPiUsageFacts } from "../src/domain/provider/pi/pi-usage-facts.js";
 import { openRouterChargeTarget } from "../src/domain/openrouter-charge.js";
+import { must } from "./helpers/must.js";
 
 const SESSION = "devpi-a@some-rig";
 const SESSION_FILE = "/state/pi/devpi-a@some-rig/sessions/2026_0197.jsonl";
@@ -234,9 +235,9 @@ describe("RunnerCore identity + sidecar", () => {
   it("get_state response → READY marker + sidecar + session_identity POST with sessionFile", () => {
     const { lines, activity, sidecars } = readyCore();
     expect(lines.some((l) => l.startsWith(PI_RUNNER_READY_MARKER))).toBe(true);
-    const sidecar = sidecars.at(-1)!;
+    const sidecar = must(sidecars.at(-1));
     expect(sidecar).toMatchObject({ ready: true, launchId: "launch-77", sessionFile: SESSION_FILE, sessionId: "0197a2f0" });
-    const identity = activity.find((a) => a["eventFamily"] === "session_identity")!;
+    const identity = must(activity.find((a) => a["eventFamily"] === "session_identity"));
     expect(identity).toMatchObject({
       runtime: "pi", sessionName: SESSION, sessionId: "0197a2f0", sessionFile: SESSION_FILE,
     });
@@ -253,7 +254,7 @@ describe("RunnerCore identity + sidecar", () => {
     const { core, lines, sidecars, activity } = readyCore();
     core.handlePiExit(1);
     expect(lines.some((l) => l.startsWith(PI_RUNNER_EXIT_MARKER))).toBe(true);
-    expect(sidecars.at(-1)!.exited).toEqual({ code: 1, at: "2026-07-06T10:00:00Z" });
+    expect(must(sidecars.at(-1)).exited).toEqual({ code: 1, at: "2026-07-06T10:00:00Z" });
     expect(activity.at(-1)).toMatchObject({ hookEvent: "Stop", subtype: "pi_exited" });
   });
 
@@ -270,7 +271,7 @@ describe("RunnerCore identity + sidecar", () => {
     lines.length = 0;
     core.handlePiLine(blob);
     expect(lines).toHaveLength(1);
-    expect(lines[0]!.length).toBeLessThanOrEqual(300);
+    expect(must(lines[0]).length).toBeLessThanOrEqual(300);
     expect(lines[0]).toContain(`${String(blob.length)} chars`);
     expect(lines[0]).toContain("HEADxxx");
     expect(lines[0]).toContain("xxxTAIL");
@@ -316,7 +317,7 @@ describe("Pi's message diagnostics in the error notice", () => {
   const failure = (diagnostics: unknown) => ({ type: "message_end", message: { role: "assistant", stopReason: "error", errorMessage: "terminated", diagnostics, content: [] } });
 
   it("names the diagnostic, its error and its scalar details (the transport fallback), and never the stack", () => {
-    const notice = mapPiEvent(failure([fallback])).errorNotice!;
+    const notice = must(mapPiEvent(failure([fallback])).errorNotice);
     expect(notice.startsWith("[pi-runner] ERROR terminated")).toBe(true);
     expect(notice).toContain("provider_transport_failure");
     expect(notice).toContain("WebSocket error");
@@ -329,7 +330,7 @@ describe("Pi's message diagnostics in the error notice", () => {
 
   it("is bounded and sanitized, and absent or malformed diagnostics leave the notice as it was", () => {
     const hostile = { type: "x\u001b[2J\r\ny", error: { message: "m".repeat(20) }, details: { nested: { no: 1 }, list: [1], k: "v".repeat(2000) } };
-    const notice = mapPiEvent(failure([hostile, hostile, hostile])).errorNotice!;
+    const notice = must(mapPiEvent(failure([hostile, hostile, hostile])).errorNotice);
     expect(notice).not.toMatch(new RegExp(`[${String.fromCharCode(0)}-${String.fromCharCode(0x1f)}]`));
     expect(notice.length).toBeLessThanOrEqual(800);
     expect(notice).not.toContain("nested");
@@ -474,7 +475,7 @@ const PI13_TURN_WITH_THINKING = 11; // the one real turn whose content was [thin
 /** Pi 1.3.0 assistant message (openai-codex-responses). `rawStopReason`, `durationMs` and `thinkingLevel` are
  *  1.3.0 fields the 0.87.1 fixture above does not have. */
 const pi13Assistant = (i: number) => {
-  const [input, output, cacheRead, reasoning, totalTokens, total, stopReason, durationMs] = PI13_TURNS[i]!;
+  const [input, output, cacheRead, reasoning, totalTokens, total, stopReason, durationMs] = must(PI13_TURNS[i]);
   const call = { type: "toolCall", id: `call_fixture_${String(i)}|fc_fixture_${String(i)}`, name: "bash", arguments: { command: "<scrubbed command>", timeout: 20 } };
   const content = stopReason === "stop" ? [{ type: "text", text: "<scrubbed reply>" }]
     : i === PI13_TURN_WITH_THINKING ? [{ type: "thinking", thinking: "<scrubbed>", thinkingSignature: "<scrubbed>" }, call] : [call];
@@ -491,7 +492,7 @@ const PI13_ENTRIES: Record<string, unknown>[] = (() => {
   const entries: Record<string, unknown>[] = [];
   const add = (message: Record<string, unknown>) => {
     const n = entries.length;
-    entries.push({ type: "message", id: `f1300${String(n).padStart(3, "0")}`, parentId: n === 0 ? null : entries[n - 1]!["id"],
+    entries.push({ type: "message", id: `f1300${String(n).padStart(3, "0")}`, parentId: n === 0 ? null : must(entries[n - 1])["id"],
       timestamp: new Date(Date.UTC(2026, 9, 23, 15, 17, 53) + n * 1000).toISOString(), message });
   };
   add({ role: "system", content: "", sections: { preamble: "<scrubbed>", cwd: "<scrubbed>" },
@@ -535,7 +536,7 @@ describe("Pi 1.3.0 persisted transcript (real session shapes, scrubbed)", () => 
     const { facts } = extractPiUsageFacts(PI13_ENTRIES, { createdAt: "2026-10-23T15:17:52.828Z", parentSession: null });
     for (const f of facts) expect(openRouterChargeTarget(f)).toEqual({ notCovered: "not an OpenRouter request" });
     // Control: relabel the provider and the api branch decides, so the answer above is not only the provider test.
-    expect(openRouterChargeTarget({ ...facts[0]!, provider: "openrouter" }))
+    expect(openRouterChargeTarget({ ...must(facts[0]), provider: "openrouter" }))
       .toEqual({ notCovered: "Pi's openai-codex-responses API: its response id isn't a documented OpenRouter generation id" });
   });
 
@@ -643,7 +644,7 @@ describe("Pi 1.3.0 RPC stdout transcript through RunnerCore (one tool turn, one 
     // The custom entry_appended and the extension_ui_request UUID left it unset.
     expect(r.sidecars.every(s => s.lastEntryId === undefined)).toBe(true);
     r.core.handlePiLine(JSON.stringify(refreshReply(["f13e0001", "f13e0002", "f13e0003", "f13e0004"])));
-    expect(r.sidecars.at(-1)!.lastEntryId).toBe("f13e0004");
+    expect(must(r.sidecars.at(-1)).lastEntryId).toBe("f13e0004");
   });
 
   it("a restart after an entry_appended that no get_entries batch has returned still catches that entry up (F1)", () => {
@@ -651,7 +652,7 @@ describe("Pi 1.3.0 RPC stdout transcript through RunnerCore (one tool turn, one 
     const a = run([{ type: "agent_end", messages: [], willRetry: false }]);
     a.core.handlePiLine(JSON.stringify(refreshReply(["a0"])));
     a.core.handlePiLine(JSON.stringify({ type: "entry_appended", entry: { ...PI13_CUSTOM_ENTRY, id: "w1" } }));
-    const cursor = a.sidecars.at(-1)!.lastEntryId;
+    const cursor = must(a.sidecars.at(-1)).lastEntryId;
     expect(cursor).toBe("a0");
     // Runner B resumes from A's sidecar cursor: it asks Pi for everything AFTER a0, which includes w1.
     const b = fakeIo();
@@ -664,7 +665,7 @@ describe("Pi 1.3.0 RPC stdout transcript through RunnerCore (one tool turn, one 
       { type: "extension_ui_request", id: "11111111-2222-4333-8444-555555555555", method: "notify", message: "<scrubbed>" },
       { type: "bash_execution_update", id: "cmd-not-an-entry", delta: "<scrubbed>" },
       { type: "agent_start", entryId: "not-from-pi" }]);
-    expect(r.sidecars.at(-1)!.lastEntryId).toBe("a0");
+    expect(must(r.sidecars.at(-1)).lastEntryId).toBe("a0");
   });
 
   it("the transcript triggers no unhandled-event marker, and each named quiet event is known by name", () => {
@@ -864,7 +865,7 @@ describe("RunnerCore terminal assistant failures", () => {
   it("strips terminal controls, flattens newlines and bounds error notices", () => {
     const { core, lines } = readyCore();
     core.handlePiLine(JSON.stringify(failure("\u001b[2J\u001b]0;title\u0007bad\r\nrequest\u0000\u202e" + "x".repeat(1000))));
-    const notice = errors(lines)[0]!;
+    const notice = must(errors(lines)[0]);
     expect(notice).toContain("bad request");
     expect(notice).not.toMatch(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u);
     expect(notice).not.toContain("title");
@@ -934,7 +935,7 @@ describe("prepareRunnerSidecar — the cursor survives the runner's own reset", 
   function memFsOps(files: Record<string, string>) {
     return {
       files,
-      readFile: (p: string) => { if (!(p in files)) throw new Error("ENOENT"); return files[p]!; },
+      readFile: (p: string) => { if (!(p in files)) throw new Error("ENOENT"); return must(files[p]); },
       writeFile: (p: string, c: string) => { files[p] = c; },
       exists: (p: string) => p in files,
     };
@@ -946,21 +947,21 @@ describe("prepareRunnerSidecar — the cursor survives the runner's own reset", 
     const fs = memFsOps({ [PATH]: prior });
     const { catchUpSince } = prepareRunnerSidecar(fs, PATH, "launch-9", true, () => "t2");
     expect(catchUpSince).toBe("entry-42");
-    expect(JSON.parse(fs.files[PATH]!)).toEqual({ ready: false, launchId: "launch-9", lastEntryId: "entry-42", updatedAt: "t2", seatGate: 1 });
+    expect(JSON.parse(must(fs.files[PATH]))).toEqual({ ready: false, launchId: "launch-9", lastEntryId: "entry-42", updatedAt: "t2", seatGate: 1 });
   });
 
   it("fresh/fork (not resuming) returns no catch-up but still preserves the record's cursor", () => {
     const fs = memFsOps({ [PATH]: prior });
     const { catchUpSince } = prepareRunnerSidecar(fs, PATH, "launch-9", false, () => "t2");
     expect(catchUpSince).toBeUndefined();
-    expect((JSON.parse(fs.files[PATH]!) as { lastEntryId?: string }).lastEntryId).toBe("entry-42");
+    expect((JSON.parse(must(fs.files[PATH])) as { lastEntryId?: string }).lastEntryId).toBe("entry-42");
   });
 
   it("absent/unreadable prior sidecar -> pending without cursor, no catch-up", () => {
     const fs = memFsOps({});
     const { catchUpSince } = prepareRunnerSidecar(fs, PATH, "launch-9", true, () => "t2");
     expect(catchUpSince).toBeUndefined();
-    expect(JSON.parse(fs.files[PATH]!)).toEqual({ ready: false, launchId: "launch-9", updatedAt: "t2", seatGate: 1 });
+    expect(JSON.parse(must(fs.files[PATH]))).toEqual({ ready: false, launchId: "launch-9", updatedAt: "t2", seatGate: 1 });
   });
 
   it("COMPOSED (the guard's red-green case): prior cursor -> prepare -> RunnerCore.start sends get_entries since", () => {
@@ -1011,7 +1012,7 @@ describe("cursor refresh via get_entries (QA RED, qitem-20260707020922)", () => 
       type: "response", id: "pi-runner-catch-up",
       entries: [{ id: "e2" }, { id: "e3" }],
     }));
-    expect(f.sidecars.at(-1)!.lastEntryId).toBe("e3");
+    expect(must(f.sidecars.at(-1)).lastEntryId).toBe("e3");
   });
 
   it("an empty/id-less entries response leaves the cursor untouched (never regresses)", () => {
@@ -1023,6 +1024,6 @@ describe("cursor refresh via get_entries (QA RED, qitem-20260707020922)", () => 
       type: "response", id: "pi-runner-get-state",
       data: { sessionFile: SESSION_FILE, sessionId: "x" },
     }));
-    expect(f.sidecars.at(-1)!.lastEntryId).toBe("e5");
+    expect(must(f.sidecars.at(-1)).lastEntryId).toBe("e5");
   });
 });

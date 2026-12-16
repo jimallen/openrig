@@ -11,6 +11,7 @@ import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
+import { must } from "./helpers/must.js";
 
 const DAEMON_SRC_DIR = fileURLToPath(new URL("../src", import.meta.url));
 const SYNC_CHILD_APIS = new Set(["execFileSync", "spawnSync", "execSync"]);
@@ -85,7 +86,7 @@ function collectChildProcessBindings(sf: ts.SourceFile): {
     const callee = cur.expression;
     const isImport = callee.kind === ts.SyntaxKind.ImportKeyword;
     const isRequire = ts.isIdentifier(callee) && callee.text === "require";
-    return (isImport || isRequire) && isChildProcessModuleLiteral(cur.arguments[0]!);
+    return (isImport || isRequire) && isChildProcessModuleLiteral(must(cur.arguments[0]));
   };
 
   const visit = (node: ts.Node): void => {
@@ -306,12 +307,12 @@ function classifyTimeoutValue(
 
 function resolveOptionsArgument(api: string, call: ts.CallExpression): ts.Expression | null {
   if (api === "execSync") {
-    return call.arguments.length >= 2 ? call.arguments[1]! : null;
+    return call.arguments.length >= 2 ? must(call.arguments[1]) : null;
   }
   // execFileSync / spawnSync: (file, options?) or (file, args, options?)
-  if (call.arguments.length >= 3) return call.arguments[2]!;
+  if (call.arguments.length >= 3) return must(call.arguments[2]);
   if (call.arguments.length === 2) {
-    const second = unwrapExpr(call.arguments[1]!);
+    const second = unwrapExpr(must(call.arguments[1]));
     if (ts.isArrayLiteralExpression(second)) return null;
     if (ts.isObjectLiteralExpression(second)) return second;
     // Two-arg call where arg 1 is a non-object identifier (e.g. `args`): options omitted.
@@ -363,7 +364,7 @@ function inspectSourceText(
           ts.isCallExpression(awaited) &&
           awaited.expression.kind === ts.SyntaxKind.ImportKeyword &&
           awaited.arguments.length >= 1 &&
-          isChildProcessModuleLiteral(awaited.arguments[0]!)
+          isChildProcessModuleLiteral(must(awaited.arguments[0]))
         ) {
           return inner.name.text;
         }
@@ -373,7 +374,7 @@ function inspectSourceText(
         ts.isIdentifier(target.expression) &&
         target.expression.text === "require" &&
         target.arguments.length >= 1 &&
-        isChildProcessModuleLiteral(target.arguments[0]!)
+        isChildProcessModuleLiteral(must(target.arguments[0]))
       ) {
         return inner.name.text;
       }

@@ -34,6 +34,7 @@ import { instantOf } from "../src/domain/time-values.js";
 import { setContextValue } from "./helpers/context.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 const databases: ReturnType<typeof createFullTestDb>[] = [];
 afterEach(() => { for (const db of databases.splice(0)) db.close(); });
 function fixture(kind: 'subset' | 'full' | 'startup' | 'identity', explicit: string | null = null) {
@@ -59,7 +60,7 @@ function fixture(kind: 'subset' | 'full' | 'startup' | 'identity', explicit: str
   app.use('*',async(c,next)=>{setContextValue(c,'seatAttentionReconciler',clear);setContextValue(c,'terminalBearerToken',null);await next();});
   app.route('/api/sessions',sessionAdminRoutes);
   const inventory=()=>{
-    const i=inventoryOver(db).ofRig(rig.id)[0]!;
+    const i=must(inventoryOver(db).ofRig(rig.id)[0]);
     return {startupStatus:i.startupStatus,sessionStatus:i.sessionStatus,restoreOutcome:i.restoreOutcome,continuityOutcome:i.continuityOutcome,lifecycleState:i.lifecycleState,occupantLifecycle:i.occupantLifecycle};
   };
   const post=async(reason?:string)=>{
@@ -91,7 +92,7 @@ describe('bounded truthful-attention specimen projection',()=>{
     f.sendVerify.mockResolvedValue({ok:true, verified:true});
     expect((await f.post()).status).toBe(200);
     expect(f.inventory()).toMatchObject({restoreOutcome:'operator_recovered',continuityOutcome:null,lifecycleState:'running'});
-    expect(f.events()[0]!.payload.evidence).toMatchObject({source:'clear_attention_evidence',runtimeCwdVerified:false});
+    expect(must(f.events()[0]).payload.evidence).toMatchObject({source:'clear_attention_evidence',runtimeCwdVerified:false});
   });
   it.each(['full','identity'] as const)('%s class is not bypassed by reason',async kind=>{
     const f=fixture(kind),before=f.inventory(),result=await f.post('operator reports this seat is working');
@@ -121,8 +122,8 @@ describe('restore proof binding in the inventory batch', () => {
     f.bus.emit(stubOf<Parameters<EventBus["emit"]>[0]>({type:'restore.outcome_reconciled',rigId:f.rig.id,nodeId:f.node.id,attemptId,from:'attention_required',to:'operator_recovered',evidence:proof,...overrides}));
   }
   function both(f: ReturnType<typeof fixture>) {
-    const local = inventoryOver(f.db).ofRig(f.rig.id)[0]!;
-    const fleet = inventoryOver(f.db).ofRigs(new Set([f.rig.id])).get(f.rig.id)![0]!;
+    const local = must(inventoryOver(f.db).ofRig(f.rig.id)[0]);
+    const fleet = must(must(inventoryOver(f.db).ofRigs(new Set([f.rig.id])).get(f.rig.id))[0]);
     expect(fleet).toEqual(local);
     return local;
   }

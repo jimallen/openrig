@@ -65,6 +65,7 @@ import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 const TOKEN = "tok-lead";
 
 function mockTmux(opts: { noPane?: boolean | undefined } = {}): TmuxAdapter {
@@ -237,7 +238,7 @@ describe("a seat's guidance across rig down then rig up --existing (exact resume
         { pid: 1235, ppid: 1234, command: runtime === "codex" ? `codex resume ${TOKEN}` : `claude --resume ${TOKEN}` },
       ]),
     })).orchestrator;
-    const up = await restore.restore(down.snapshotId!, { adapters: { [runtime]: stubOf<RuntimeAdapter>(adapter) } });
+    const up = await restore.restore(must(down.snapshotId), { adapters: { [runtime]: stubOf<RuntimeAdapter>(adapter) } });
     expect(up.ok).toBe(true);
     if (!up.ok) throw new Error("restore did not run");
     expect(fileAtHarnessStart, "the native harness was started exactly once").toHaveLength(1);
@@ -276,7 +277,7 @@ describe("a seat's guidance across rig down then rig up --existing (exact resume
   // name is the normal outcome. The warning stays for a seat whose binding is gone without a stop (restore-orchestrator.test.ts).
   it.each([false, true])("OF-138: after a plain rig down the FR-5 derived-name fallback is not warned about (pod-aware: %s)", async (podAware) => {
     const { rigId, guidanceFile } = launchedSeat({ podAware });
-    const nodeId = rigRepo.getRig(mintRigId(rigId))!.nodes[0]!.id;
+    const nodeId = must(must(rigRepo.getRig(mintRigId(rigId))).nodes[0]).id;
     seedSeatBinding(sessionRegistry, nodeId, { tmuxSession: podAware ? "orch-lead@poc" : "r01-lead" }); // a launched seat is bound
     expect(sessionRegistry.getBindingForNode(nodeId)?.tmuxSession).toBeTruthy();
     const { result } = await downThenUpExisting(rigId, guidanceFile, {
@@ -345,7 +346,7 @@ describe("a seat's guidance across rig down then rig up --existing (exact resume
     const { rigId, guidanceFile } = launchedSeat();
     const { adapter } = await downThenUpExisting(rigId, guidanceFile);
     expect(adapter.project).toHaveBeenCalledTimes(1);
-    const entries = (adapter.project.mock.calls[0]![0] as { entries: { category: string; effectiveId: string }[] }).entries;
+    const entries = (must(adapter.project.mock.calls[0])[0] as { entries: { category: string; effectiveId: string }[] }).entries;
     expect(entries.map((e) => [e.category, e.effectiveId])).toEqual([["runtime_resource", "activity-hooks"]]);
   });
 

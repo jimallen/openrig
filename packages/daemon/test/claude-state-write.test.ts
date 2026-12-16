@@ -5,6 +5,7 @@ import * as os from "node:os";
 import path from "node:path";
 import { writeGuardedClaudeState, type GuardedStateFs } from "../src/adapters/claude-state-write.js";
 import { rewriteGuardedFile } from "../src/adapters/guarded-rewrite.js";
+import { must } from "./helpers/must.js";
 
 // workspaces-o9o.176: the one symlink-safe write both the onboarding/trust bootstrap and the Code Mode answer go through (verify-sec2).
 // Real files and real links: it never writes through a linked file or a linked guard directory, refuses a file system that cannot check,
@@ -86,7 +87,7 @@ describe("writeGuardedClaudeState", () => {
     const sp = path.join(dir(), ".claude.json");
     fs.writeFileSync(sp, JSON.stringify({ original: true }));
     const ops = realFs();
-    const rewrite = ops.rewriteGuarded!.bind(ops);
+    const rewrite = must(ops.rewriteGuarded?.bind(ops));
     ops.rewriteGuarded = (p, policy, mutate) => {
       fs.writeFileSync(sp, JSON.stringify({ original: true, concurrent: "preserved" }));
       return rewrite(p, policy, mutate);
@@ -113,7 +114,7 @@ describe("writeGuardedClaudeState", () => {
     fs.writeFileSync(sp, "{}");
     fs.writeFileSync(target, JSON.stringify({ theirs: true }));
     const ops = realFs();
-    const rewrite = ops.rewriteGuarded!.bind(ops);
+    const rewrite = must(ops.rewriteGuarded?.bind(ops));
     ops.rewriteGuarded = (p, policy, mutate) => {
       fs.renameSync(sp, path.join(d, "original.json"));
       fs.symlinkSync(target, sp);

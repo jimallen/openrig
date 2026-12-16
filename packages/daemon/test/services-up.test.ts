@@ -10,6 +10,7 @@ import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { must } from "./helpers/must.js";
 
 function mockExec(responses?: Record<string, string | Error>): ExecFn {
   return (cmd: string) => {
@@ -127,7 +128,7 @@ pods:
     // Service boot stage should appear and succeed
     const serviceStage = result.stages.find((s) => s.stage === "service_boot");
     expect(serviceStage).toBeDefined();
-    expect(serviceStage!.status).toBe("ok");
+    expect(must(serviceStage).status).toBe("ok");
   });
 
   it("service boot failure blocks agent launch with honest error", async () => {
@@ -197,7 +198,7 @@ pods:
     // sessions launched" guarantee follows transitively from "no rig".
     const orphans = rigRepo.findRigsByName("failing-services-rig");
     expect(orphans, `expected no orphan rig records after service_boot_failed, found ${JSON.stringify(orphans)}`).toHaveLength(0);
-    expect(serviceStage!.status).toBe("failed");
+    expect(must(serviceStage).status).toBe("failed");
   });
 
   // OPR.0.3.2.22 Bug 2 follow-up (guard BLOCKING on a29c7883) — when

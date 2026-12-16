@@ -16,6 +16,7 @@ import type { ActivityEvidence } from "../src/domain/activity-taxonomy.js";
 import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js";
 import { waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
 import { nodeId as mintNodeId, type NodeId } from "../src/domain/node-id.js";
+import { must } from "./helpers/must.js";
 
 const SEAT = "dev-codex@oqvx";
 
@@ -77,22 +78,22 @@ setInterval(() => {
 
     const now = () => Date.now();
     const idle = await until(() => read(SEAT, mintNodeId("node-1"), now()), (e) => e?.activity === "idle-at-prompt", "idle from the view");
-    expect(idle!.sourceId).toBe("codex:hc-status");
+    expect(must(idle).sourceId).toBe("codex:hc-status");
 
     setState("working");
     const working = await until(() => read(SEAT, mintNodeId("node-1"), now()), (e) => e?.activity === "working" && e.needsInput?.count === 0, "working");
-    expect(Date.parse(working!.observedAt)).toBeGreaterThan(Date.parse(idle!.observedAt));
+    expect(Date.parse(must(working).observedAt)).toBeGreaterThan(Date.parse(must(idle).observedAt));
 
     setState("blocked");
     const blocked = await until(() => read(SEAT, mintNodeId("node-1"), now()), (e) => e?.needsInput?.count === 1, "blocked as needing input");
-    expect(blocked!.needsInput!.reason).toMatch(/dialog owns input$/); // the record above names no kind
+    expect(must(must(blocked).needsInput).reason).toMatch(/dialog owns input$/); // the record above names no kind
 
     setState("done");
     await until(() => read(SEAT, mintNodeId("node-1"), now()), (e) => e?.activity === "idle-at-prompt" && e.needsInput?.count === 0, "done as idle");
 
     setState("exit");
     const gone = await until(() => read(SEAT, mintNodeId("node-1"), now()), (e) => e?.activity === "unknown", "the finished terminal as unknown");
-    expect(gone!.needsInput).toEqual({ count: 0, reason: null });
+    expect(must(gone).needsInput).toEqual({ count: 0, reason: null });
 
     // Another seat bound to this same terminal is not answered by it: the terminal's label names SEAT.
     expect(read("someone-else@oqvx", mintNodeId("node-2"), now())).toBeNull();

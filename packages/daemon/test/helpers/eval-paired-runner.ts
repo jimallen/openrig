@@ -44,6 +44,7 @@ import {
   type PairedEvalCase,
   type PairedEvalRuntime,
 } from "./eval-paired-schema.js";
+import { must } from "./must.js";
 
 export interface PairedArmExecutionRequest {
   readonly caseId: string;
@@ -233,7 +234,7 @@ export function assertPairedBudgetPreflight(
       violations.push({
         runtime,
         plannedRuns,
-        projectedTokensPerRun: perRun!,
+        projectedTokensPerRun: must(perRun),
         projectedTotalTokens: projectedTokens,
         ceilingTokens,
       });
@@ -332,7 +333,10 @@ export async function runPairedEvals(options: RunPairedEvalsOptions): Promise<Pa
   }
 
   const supportsCodeModeForRuntime = driver.supportsCodeMode
-    ? (rt: PairedEvalRuntime): boolean => driver.supportsCodeMode!(rt)
+    ? (rt: PairedEvalRuntime): boolean => {
+        if (!driver.supportsCodeMode) throw new Error("Expected driver.supportsCodeMode");
+        return driver.supportsCodeMode(rt);
+      }
     : undefined;
   const unsupportedCodeModeRuntimes: PairedEvalRuntime[] = [];
   if (supportsCodeModeForRuntime) {
@@ -507,7 +511,7 @@ export async function runPairedEvals(options: RunPairedEvalsOptions): Promise<Pa
     const caseCodeModes = evalCase.codeModes ?? [false];
     for (const runtime of evalCase.runtimes) {
       if (!activeRuntimes.has(runtime)) continue;
-      const pinnedModel = pinnedModels[runtime]!.trim();
+      const pinnedModel = must(pinnedModels[runtime]).trim();
       const ceiling = preflight.get(runtime)?.ceilingTokens ?? null;
 
       for (const codeMode of caseCodeModes) {
@@ -552,7 +556,7 @@ export async function runPairedEvals(options: RunPairedEvalsOptions): Promise<Pa
             edgOn,
           };
           allPairs.push(pairOutcome);
-          pairsByCellKey.get(cellKey)!.push(pairOutcome);
+          must(pairsByCellKey.get(cellKey)).push(pairOutcome);
           completedPairsByRuntime.set(runtime, (completedPairsByRuntime.get(runtime) ?? 0) + 1);
 
           checkBudgetHaltAfterArm(runtime, ceiling, secondOutcome);
@@ -596,7 +600,7 @@ export async function runPairedEvals(options: RunPairedEvalsOptions): Promise<Pa
               edgRole: evalCase.edgRole ?? null,
               runtime,
               codeMode,
-              pinnedModel: pinnedModels[runtime]!.trim(),
+              pinnedModel: must(pinnedModels[runtime]).trim(),
             },
             cellPairs,
           ),
@@ -625,7 +629,7 @@ export async function runPairedEvals(options: RunPairedEvalsOptions): Promise<Pa
     }
     budgets.push({
       runtime,
-      pinnedModel: pinnedModels[runtime]!.trim(),
+      pinnedModel: must(pinnedModels[runtime]).trim(),
       ceilingTokens: pf.ceilingTokens,
       projectedTokens: pf.projectedTokens,
       measuredPhysicalTokens: spentByRuntime.get(runtime) ?? 0,

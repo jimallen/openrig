@@ -20,6 +20,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 const NOW = () => new Date("2026-11-25T09:00:00.000Z");
 const DONE: SeatWriteOutcome = { kind: "done" };
 
@@ -69,8 +70,8 @@ describe("rebindAndVerifyPaneIdentity writes through the SeatWriter port", () =>
     const result = await f.run();
     expect(result.ok).toBe(false);
     expect(f.verdicts).toHaveLength(1);
-    expect(f.verdicts[0]!.id).toEqual(seatId(f.rigId, mintLogicalId("dev.worker")));
-    expect(f.verdicts[0]!.verdict).toMatchObject({ evidenceSource: "tmux_session", sessionName: "worker@port-rig", observedAt: "2026-11-25T09:00:00.000Z" });
+    expect(must(f.verdicts[0]).id).toEqual(seatId(f.rigId, mintLogicalId("dev.worker")));
+    expect(must(f.verdicts[0]).verdict).toMatchObject({ evidenceSource: "tmux_session", sessionName: "worker@port-rig", observedAt: "2026-11-25T09:00:00.000Z" });
     expect(f.bindings).toEqual([]);
     expect(new SqliteSeatReader(f.db).identityForNode(f.node.id)).toBeNull();
   });
@@ -79,11 +80,11 @@ describe("rebindAndVerifyPaneIdentity writes through the SeatWriter port", () =>
     const f = fixture(["%7"]);
     await f.run();
     expect(f.bindings).toHaveLength(1);
-    expect(f.bindings[0]!.id).toEqual(seatId(f.rigId, mintLogicalId("dev.worker")));
-    expect(Object.keys(f.bindings[0]!.binding)).not.toContain("nodeId");
+    expect(must(f.bindings[0]).id).toEqual(seatId(f.rigId, mintLogicalId("dev.worker")));
+    expect(Object.keys(must(f.bindings[0]).binding)).not.toContain("nodeId");
     expect(JSON.stringify(f.bindings)).not.toContain(f.node.id);
     expect(f.verdicts.length).toBeGreaterThanOrEqual(1);
-    const last = f.verdicts[f.verdicts.length - 1]!;
+    const last = must(f.verdicts[f.verdicts.length - 1]);
     expect(last.id).toEqual(seatId(f.rigId, mintLogicalId("dev.worker")));
     for (const v of f.verdicts) expect(Object.keys(v.verdict)).not.toContain("nodeId");
     expect(JSON.stringify(f.verdicts)).not.toContain(f.node.id);

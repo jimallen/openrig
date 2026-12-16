@@ -27,6 +27,7 @@ import { findQueueRecovery, recoveryTag } from "../src/domain/queue/queue-recove
 import { qitemId as toQitemId } from "../src/domain/qitem-id.js";
 import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { testHostRegistryPath } from "./helpers/host-environment.js";
+import { must } from "./helpers/must.js";
 
 const NOW = "2026-11-26T12:00:00.000Z"; // mid-day UTC: every stored time below is on the same UTC day
 
@@ -57,7 +58,7 @@ describe("workspaces-8vpk: queue decisions read the stored time's Instant", () =
     repo.claim({ qitemId: row.qitemId, destinationSession: "worker@r" });
     db.prepare("UPDATE queue_items SET claimed_at = ?, closure_required_at = ? WHERE qitem_id = ?").run(claimedAt, closureRequiredAt, row.qitemId);
     db.prepare("UPDATE queue_transitions SET ts = ? WHERE qitem_id = ?").run("2026-11-26T10:00:00.000Z", row.qitemId);
-    return repo.getById(row.qitemId)!;
+    return must(repo.getById(row.qitemId));
   }
   const overdueNotes = (qitemId: string): number =>
     (db.prepare("SELECT COUNT(*) AS n FROM queue_transitions WHERE qitem_id = ? AND transition_note = 'closure-overdue'").get(qitemId) as { n: number }).n;
@@ -312,7 +313,7 @@ describe("workspaces-8vpk: queue decisions read the stored time's Instant", () =
         tags: [WAKE_ESCALATION_TAG, `recovery-for:${member}`] });
       db.prepare("UPDATE queue_items SET ts_created = ? WHERE qitem_id = ?").run(createdAt, agg.qitemId);
       await tick();
-      return repo.getById(agg.qitemId)!.state;
+      return must(repo.getById(agg.qitemId)).state;
     }
 
     it("S11: a member claimed after its aggregate was created, the claim stored as SQLite text, retires the aggregate", async () => {
@@ -358,7 +359,7 @@ describe("workspaces-8vpk: queue decisions read the stored time's Instant", () =
         .run(opts.created, opts.result, opts.attempt, created.qitemId);
       return created.qitemId;
     }
-    const dueAt = (id: string): number => Date.parse(readWakeLadderBackstop(db, repo.transitionLog, sqliteQueuePorts(db).items, sqliteQueuePorts(db).recoveryOwner, new SqliteSessionNameLookup(db), toQitemId(id))!.dueAt!);
+    const dueAt = (id: string): number => Date.parse(must(must(readWakeLadderBackstop(db, repo.transitionLog, sqliteQueuePorts(db).items, sqliteQueuePorts(db).recoveryOwner, new SqliteSessionNameLookup(db), toQitemId(id))).dueAt));
 
     it("S12: the next retry of a failed wake is one interval after its last attempt, stored as SQLite text", async () => {
       const last = ago(2);

@@ -8,6 +8,7 @@ import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { must } from "./helpers/must.js";
 
 function countSessions(db: Database.Database): number {
   return (db.prepare("SELECT COUNT(*) as c FROM sessions").get() as { c: number }).c;
@@ -131,7 +132,7 @@ describe("OPR.0.4.3.22 — rig-status + launch-plan routes", () => {
     };
     expect(body.mutated).toBe(false);
     const dev = body.nodes.find((n) => n.logicalId === "dev");
-    expect(dev!.intendedAction).toBe("fresh-primed");
+    expect(must(dev).intendedAction).toBe("fresh-primed");
     expect(countSessions(db)).toBe(before);
   });
 });

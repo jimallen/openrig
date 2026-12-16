@@ -53,6 +53,7 @@ import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { must } from "./helpers/must.js";
 
 type AdapterClass = new (options: ConstructorParameters<typeof PiRuntimeAdapter>[0]) => PiRuntimeAdapter;
 const T0 = Date.UTC(2026, 9, 27, 10, 0, 0); // far from wall clock, so a wall-clock reading shows
@@ -163,7 +164,7 @@ describe.each(["pi"] as const)("OF-286 the %s runner flags 3 failed model reques
   it("keeps the flag when the runtime gives up, and says when", () => {
     const r = runner(runtime);
     r.at(0, ...s.cut()); r.at(2, ...s.cut()); r.at(4, ...s.cut());
-    expect(r.loop()!.gaveUpAt).toBeUndefined();
+    expect(must(r.loop()).gaveUpAt).toBeUndefined();
     r.at(6, ...s.giveUp());
     expect(r.loop()).toMatchObject({ count: 4, total: 4, gaveUpAt: iso(T0 + 6 * MIN), since: iso(T0) });
   });
@@ -172,16 +173,16 @@ describe.each(["pi"] as const)("OF-286 the %s runner flags 3 failed model reques
     const r = runner(runtime);
     r.at(0, ...s.cut()); r.at(2, ...s.cut()); r.at(4, ...s.cut());
     expect(r.loop()).toBeDefined();
-    expect(r.loop()!.gaveUpAt).toBeUndefined();
+    expect(must(r.loop()).gaveUpAt).toBeUndefined();
   });
 
   it("a failure after giving up drops that mark (the seat is trying again)", () => {
     const r = runner(runtime);
     r.at(0, ...s.cut()); r.at(2, ...s.cut()); r.at(4, ...s.giveUp());
-    expect(r.loop()!.gaveUpAt).toBeDefined();
+    expect(must(r.loop()).gaveUpAt).toBeDefined();
     r.at(20, ...s.cut());
     expect(r.loop()).toMatchObject({ total: 4, count: 1 });
-    expect(r.loop()!.gaveUpAt).toBeUndefined();
+    expect(must(r.loop()).gaveUpAt).toBeUndefined();
   });
 
   it("is not cleared by answers, by a retry that got through, or by the quiet that follows", () => {
@@ -197,18 +198,18 @@ describe.each(["pi"] as const)("OF-286 the %s runner flags 3 failed model reques
     r.at(0, ...s.cut()); r.at(2, ...s.cut()); r.at(4, ...s.cut());
     r.at(6, ...s.done); // the same turn: a model error happened in it
     expect(r.loop()).toMatchObject({ total: 3 });
-    expect(r.loop()!.gaveUpAt).toBeUndefined(); // the answer after the failures means the runtime did not give up
+    expect(must(r.loop()).gaveUpAt).toBeUndefined(); // the answer after the failures means the runtime did not give up
   });
 
   it("gaveUpAt does not outlive the flag: after a clean turn a new flag has none", () => {
     const r = runner(runtime);
     r.at(0, ...s.cut()); r.at(2, ...s.cut()); r.at(4, ...s.giveUp());
-    expect(r.loop()!.gaveUpAt).toBeDefined();
+    expect(must(r.loop()).gaveUpAt).toBeDefined();
     r.at(6, ...s.done); // the next prompt, answered, with no error
     expect(r.loop()).toBeUndefined();
     r.at(7, ...s.cut()); r.at(8, ...s.cut()); r.at(9, ...s.cut());
     expect(r.loop()).toMatchObject({ total: 3, since: iso(T0 + 7 * MIN) });
-    expect(r.loop()!.gaveUpAt).toBeUndefined();
+    expect(must(r.loop()).gaveUpAt).toBeUndefined();
   });
 
   it("is cleared by the next turn that completes with no model error, and the count starts again from nothing", () => {
@@ -216,7 +217,7 @@ describe.each(["pi"] as const)("OF-286 the %s runner flags 3 failed model reques
     r.at(0, ...s.cut()); r.at(2, ...s.cut()); r.at(4, ...s.cut()); r.at(6, ...s.done);
     r.at(8, ...s.done); // a new turn, answered, no error in it, while the three failures are still inside the window
     expect(r.loop()).toBeUndefined();
-    expect(r.sidecars.at(-1)!.modelErrorLoop).toBeUndefined();
+    expect(must(r.sidecars.at(-1)).modelErrorLoop).toBeUndefined();
     r.at(9, ...s.cut()); r.at(10, ...s.cut());
     expect(r.loop()).toBeUndefined(); // 2 since the clean turn, not 5: the earlier failures went with the flag
     r.at(11, ...s.cut());
@@ -242,8 +243,8 @@ describe.each(["pi"] as const)("OF-286 the %s runner flags 3 failed model reques
   it("strips terminal controls from the error text and bounds it", () => {
     const r = runner(runtime);
     r.at(0, ...s.cut()); r.at(1, ...s.cut()); r.at(2, ...s.cut("\u001b[2Jbad\r\nrequest\u0000" + "x".repeat(1000)));
-    expect(r.loop()!.lastError).toMatch(/^bad request x+$/);
-    expect(r.loop()!.lastError.length).toBeLessThanOrEqual(200);
+    expect(must(r.loop()).lastError).toMatch(/^bad request x+$/);
+    expect(must(r.loop()).lastError.length).toBeLessThanOrEqual(200);
   });
 
   it("a periodic sidecar write while the flag lasts carries it", () => {
@@ -252,7 +253,7 @@ describe.each(["pi"] as const)("OF-286 the %s runner flags 3 failed model reques
     r.sidecars.length = 0;
     r.core.tickAlive();
     expect(r.sidecars).toHaveLength(1);
-    expect(r.sidecars[0]!.modelErrorLoop).toMatchObject({ total: 3 });
+    expect(must(r.sidecars[0]).modelErrorLoop).toMatchObject({ total: 3 });
   });
 });
 
@@ -405,9 +406,9 @@ describe("OF-286 a provider-rejected flag says what is wrong and what clears it"
     const policy = { version: "t", policy: { ...DEFAULT_HEALTH_POLICY }, contextPressure: { warningPercent: 95, criticalPercent: 99 } };
     const found = new HealthProjectionService([source], () => policy).records();
     expect(found).toHaveLength(1);
-    expect(found[0]!.summary).toContain("the provider is rejecting this conversation's history");
-    expect(found[0]!.explanation).toContain("rig seat launch verify-sec@eztrack --fresh --stop");
-    expect(found[0]!.explanation).not.toContain("not the first remedy");
+    expect(must(found[0]).summary).toContain("the provider is rejecting this conversation's history");
+    expect(must(found[0]).explanation).toContain("rig seat launch verify-sec@eztrack --fresh --stop");
+    expect(must(found[0]).explanation).not.toContain("not the first remedy");
   });
 
   it("the adapter carries the reason from a live sidecar and drops one it does not know", () => {
@@ -429,7 +430,7 @@ describe("OF-286 a Pi run aborted during the retry backoff", () => {
     r.at(0, ...piCut()); r.at(2, ...piCut()); r.at(4, ...piCut());
     r.at(5, { type: "auto_retry_end", success: false, finalError: "aborted" }, { type: "agent_settled", aborted: true });
     expect(r.loop()).toBeDefined();
-    expect(r.loop()!.gaveUpAt).toBeUndefined(); // aborted by an operator, not given up
+    expect(must(r.loop()).gaveUpAt).toBeUndefined(); // aborted by an operator, not given up
     r.at(30, ...piDone);
     expect(r.loop()).toBeUndefined();
   });
@@ -514,12 +515,12 @@ describe("OF-286 SeatModelErrorLoopHealthSource: one finding per looping seat", 
     expect(found).toHaveLength(1);
     expect(found[0]).toMatchObject({ detector: "seat.model-error-loop", category: "process", status: "active", severity: "warning",
       scope: { type: "seat", rigId: "rig-1", seatId: "node-1" }, startedAt: loop.since, lastObservedAt: loop.lastAt });
-    expect(found[0]!.summary).toContain("verify.qa@eztrack");
-    expect(found[0]!.summary).toContain("11 failed model requests");
-    expect(found[0]!.summary).toContain("terminated");
-    expect(found[0]!.summary).toContain(loop.since);
-    expect(found[0]!.suggestedInspection).toContain("rig capture verify-qa@eztrack");
-    expect(found[0]!.threshold).toBe("3 failed model requests within 15 minutes, whatever succeeded in between, 2 turns in a row that end on a model error, however far apart, or one turn that ends on a non-retryable provider 4xx; kept when the runtime gives up; cleared when a turn completes with no model error");
+    expect(must(found[0]).summary).toContain("verify.qa@eztrack");
+    expect(must(found[0]).summary).toContain("11 failed model requests");
+    expect(must(found[0]).summary).toContain("terminated");
+    expect(must(found[0]).summary).toContain(loop.since);
+    expect(must(found[0]).suggestedInspection).toContain("rig capture verify-qa@eztrack");
+    expect(must(found[0]).threshold).toBe("3 failed model requests within 15 minutes, whatever succeeded in between, 2 turns in a row that end on a model error, however far apart, or one turn that ends on a non-retryable provider 4xx; kept when the runtime gives up; cleared when a turn completes with no model error");
   });
   it("a flag whose last failure is old is still an active finding: the flag is read from a live sidecar, so its freshness is the read's, not the failure's", () => {
     const old = { ...loop, lastAt: iso(NOW.getTime() - 2 * 3_600_000), since: iso(NOW.getTime() - 3 * 3_600_000) };
@@ -528,10 +529,10 @@ describe("OF-286 SeatModelErrorLoopHealthSource: one finding per looping seat", 
     expect(found[0]).toMatchObject({ status: "active", lastObservedAt: old.lastAt });
   });
   it("says when the runtime gave up", () => {
-    const gave = records([seat()], { "verify-qa@eztrack": { ...loop, gaveUpAt: iso(NOW.getTime() - 50_000) } })[0]!;
+    const gave = must(records([seat()], { "verify-qa@eztrack": { ...loop, gaveUpAt: iso(NOW.getTime() - 50_000) } })[0]);
     expect(gave.summary).toContain("gave up");
     expect(gave.explanation).toContain("idle with its task undone");
-    expect(records([seat()], { "verify-qa@eztrack": loop })[0]!.summary).not.toContain("gave up");
+    expect(must(records([seat()], { "verify-qa@eztrack": loop })[0]).summary).not.toContain("gave up");
   });
   it("says nothing for a seat with no flag, so it clears when the runner drops the field", () => {
     expect(records([seat()], { "verify-qa@eztrack": loop })).toHaveLength(1);
@@ -547,7 +548,7 @@ describe("OF-286 SeatModelErrorLoopHealthSource: one finding per looping seat", 
   it("one looping seat among healthy ones yields one finding for that seat", () => {
     const found = records([seat(), seat({ nodeId: mintNodeId("node-2"), logicalId: mintLogicalId("verify.sec"), canonicalSessionName: mintSessionName("verify-sec@eztrack") })], { "verify-sec@eztrack": loop });
     expect(found).toHaveLength(1);
-    expect(found[0]!.scope).toMatchObject({ seatId: "node-2" });
+    expect(must(found[0]).scope).toMatchObject({ seatId: "node-2" });
   });
   it("a policy can disable the detector, which is a known detector id", () => {
     expect(HEALTH_DETECTORS).toContain("seat.model-error-loop");
@@ -581,8 +582,8 @@ describe("OF-286 rig ps marks the seat and changes nothing else about it", () =>
   it("ATTN counts flagged Pi seats once each, and a seat with no flag not at all", () => {
     const { db } = world();
     const ps = new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db), agentActivity: store(db, { "verify-qa@eztrack": flag(), "verify-sec@eztrack": flag() }) });
-    expect(ps.getEntries().find((e) => e.name === "eztrack")!.attentionCount).toBe(2);
-    expect(new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db), agentActivity: store(db, {}) }).getEntries().find((e) => e.name === "eztrack")!.attentionCount).toBe(0);
+    expect(must(ps.getEntries().find((e) => e.name === "eztrack")).attentionCount).toBe(2);
+    expect(must(new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db), agentActivity: store(db, {}) }).getEntries().find((e) => e.name === "eztrack")).attentionCount).toBe(0);
     db.close();
   });
 
@@ -591,13 +592,13 @@ describe("OF-286 rig ps marks the seat and changes nothing else about it", () =>
     const activityStore = store(db, { "verify-qa@eztrack": flag({ gaveUpAt: iso(T0 + 101 * MIN) }) });
     const base = inventoryOver(db).ofRig(rig.id);
     const attached = await attachAgentActivity(base, { host: fixedHostEnvironment(), tmuxAdapter: {} as TmuxAdapter, activityStore, now: NOW });
-    const qa = attached.find((e) => e.logicalId === "verify.qa")!;
+    const qa = must(attached.find((e) => e.logicalId === "verify.qa"));
     expect(qa.modelErrorLoop).toEqual(describeModelErrorLoop(flag({ gaveUpAt: iso(T0 + 101 * MIN) }), NOW.getTime()));
-    expect(qa.modelErrorLoop!.line).toBe('looping on model errors: 11 failed requests since 11:00Z (60m), last "terminated" 20m ago; the runtime gave up at 11:41Z');
-    expect(attached.find((e) => e.logicalId === "verify.sec")!.modelErrorLoop).toBeUndefined();
+    expect(must(qa.modelErrorLoop).line).toBe('looping on model errors: 11 failed requests since 11:00Z (60m), last "terminated" 20m ago; the runtime gave up at 11:41Z');
+    expect(must(attached.find((e) => e.logicalId === "verify.sec")).modelErrorLoop).toBeUndefined();
     const plain = await attachAgentActivity(base, { host: fixedHostEnvironment(), tmuxAdapter: {} as TmuxAdapter, activityStore: store(db, {}), now: NOW });
     for (const key of ["agentActivity", "lifecycleState", "startupStatus", "sessionStatus", "latestError", "heldReason"] as const) {
-      expect(qa[key], key).toEqual(plain.find((e) => e.logicalId === "verify.qa")![key]);
+      expect(qa[key], key).toEqual(must(plain.find((e) => e.logicalId === "verify.qa"))[key]);
     }
     db.close();
   });
@@ -606,7 +607,7 @@ describe("OF-286 rig ps marks the seat and changes nothing else about it", () =>
     const { db } = world();
     db.prepare("UPDATE sessions SET status = 'exited' WHERE session_name = 'verify-qa@eztrack'").run();
     const ps = new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db), agentActivity: store(db, { "verify-qa@eztrack": flag() }) });
-    expect(ps.getEntries().find((e) => e.name === "eztrack")!.attentionCount).toBe(0);
+    expect(must(ps.getEntries().find((e) => e.name === "eztrack")).attentionCount).toBe(0);
     db.close();
   });
 
@@ -636,7 +637,7 @@ describe("OF-286 rig ps marks the seat and changes nothing else about it", () =>
 
   it("seatNeedsAttention counts the flag as attention and nothing else about the seat changes", () => {
     const { db, rig } = world();
-    const qa = inventoryOver(db).ofRig(rig.id).find((e) => e.logicalId === "verify.qa")!;
+    const qa = must(inventoryOver(db).ofRig(rig.id).find((e) => e.logicalId === "verify.qa"));
     expect(seatNeedsAttention(qa, null, null)).toBe(false);
     expect(seatNeedsAttention(qa, null, null, { ...flag(), line: "looping on model errors" })).toBe(true);
     db.close();
@@ -705,12 +706,12 @@ describe("OF-286 the Chief of Staff is told every time a seat starts looping, an
     const got = rows(w.db);
     expect(got).toHaveLength(1);
     expect(got[0]).toMatchObject({ qitem_id: modelLoopNoticeId("looping", QA, iso(T0 + 100 * MIN)), source_session: "daemon@kernel" });
-    expect(got[0]!.body).toContain("verify.qa@eztrack");
-    expect(w.created[0]!.summary).toContain("verify.qa@eztrack");
-    expect(got[0]!.body).toContain("4 failed model requests");
-    expect(got[0]!.body).toContain("terminated");
-    expect(got[0]!.body).toContain("rig capture verify-qa@eztrack");
-    expect(w.created[0]!.nudge).not.toBe(false);
+    expect(must(got[0]).body).toContain("verify.qa@eztrack");
+    expect(must(w.created[0]).summary).toContain("verify.qa@eztrack");
+    expect(must(got[0]).body).toContain("4 failed model requests");
+    expect(must(got[0]).body).toContain("terminated");
+    expect(must(got[0]).body).toContain("rig capture verify-qa@eztrack");
+    expect(must(w.created[0]).nudge).not.toBe(false);
   });
 
   it("shell-quotes the seat's session in the command it gives", async () => {
@@ -744,8 +745,8 @@ describe("OF-286 the Chief of Staff is told every time a seat starts looping, an
     expect(got).toHaveLength(2);
     expect(got.map((r) => r.qitem_id)).toEqual([modelLoopNoticeId("looping", QA, iso(T0 + 100 * MIN)), modelLoopNoticeId("recovered", QA, iso(T0 + 100 * MIN))]);
     expect(new Set(got.map((r) => r.qitem_id)).size).toBe(2);
-    expect(got[1]!.body).toContain("no longer flagged");
-    expect(w.created[1]!.nudge).toBe(false);
+    expect(must(got[1]).body).toContain("no longer flagged");
+    expect(must(w.created[1]).nudge).toBe(false);
   });
 
   it("every episode is announced, however soon the last one ended: three loops and two recoveries are five rows", async () => {
@@ -783,7 +784,7 @@ describe("OF-286 the Chief of Staff is told every time a seat starts looping, an
     w.reads[QA] = { observed: true, loop: w.flagged(), launchId: "L1" }; await w.notifier.tick();
     w.reads[QA] = { observed: true, loop: null, launchId: "L2" }; await w.notifier.tick();
     expect(rows(w.db)).toHaveLength(1);
-    expect(rows(w.db)[0]!.tags).toContain("state:looping");
+    expect(must(rows(w.db)[0]).tags).toContain("state:looping");
   });
 
   it("a new loop of a new launch is announced even when the old flag was never seen clearing", async () => {

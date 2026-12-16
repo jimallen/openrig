@@ -69,6 +69,7 @@ import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 const SEAT_DIR = existingRigRoot("project");
 const SEAT = "dev-impl@race-rig";
 
@@ -238,8 +239,8 @@ describe("o9o.7: a message the old occupant took around rig seat launch --fresh 
     if (!launched.ok) return;
     expect(launched.handOver).toMatchObject({ sinceSource: "launch_began", carried: [], reissued: [] });
     // `since` is when this launch began: not before the call, and not the gate time.
-    expect(launched.handOver!.since >= beganAfter).toBe(true);
-    expect(launched.handOver!.since <= new Date().toISOString()).toBe(true);
+    expect(must(launched.handOver).since >= beganAfter).toBe(true);
+    expect(must(launched.handOver).since <= new Date().toISOString()).toBe(true);
   });
 
   it("only what the old occupant took from the since-time on is carried: an earlier message is not", async () => {
@@ -280,7 +281,7 @@ describe("o9o.7: a message the old occupant took around rig seat launch --fresh 
 
     expect(first.carried.map((c) => c.id)).toEqual(["cos-6045.relaunch-abcd1234"]);
     expect(second.carried).toEqual([]);
-    expect(carryOriginOf(first.carried[0]!.id)).toBe("cos-6045");
+    expect(carryOriginOf(must(first.carried[0]).id)).toBe("cos-6045");
     expect(carryOriginOf(carryIdOf("x.part1of2", "abcd1234"))).toBe("x.part1of2");
     expect(carryOriginOf("cos-6045")).toBeNull();
     expect(db.prepare("SELECT count(*) AS n FROM outbox_entries WHERE outbox_id LIKE 'cos-6045.relaunch-%'").get()).toEqual({ n: 1 });
@@ -356,7 +357,7 @@ describe("o9o.7: nothing goes to the dying session while a lifecycle lease holds
     const store = new MessageStore(db);
     const id = messageId("m-during-launch");
     store.accept({ messageClass: "content", id, seat: SEAT, sender: "exec-cos@race-rig", body: "sent while launch --stop runs" }, targetNodeAtAdmission(new FarSeatDirectory(new DbSeatDirectory(db, new SqliteSessionRecords(db))), SEAT));
-    store.claimAttempts([store.headOf(SEAT)!], 0);
+    store.claimAttempts([must(store.headOf(SEAT))], 0);
     const writes: string[] = [];
     const guard: HopGuard = { target: (name: string) => ({ nodeId: mintNodeId("n"), session: name, occupant: null, pane: null }), operation: (_name, fn) => fn(), heldByAnotherLifecycle: () => true };
     const hop = new ClaudeSeatHop({
@@ -417,7 +418,7 @@ describe("o9o.7 review finding 1: a socket write is decided under the lifecycle 
   function acceptedMessage(store: MessageStore): SeatMessage {
     const id = messageId("m-race");
     store.accept({ messageClass: "content", id, seat: SEAT, sender: "exec-cos@race-rig", body: "sent as launch --stop begins" }, targetNodeAtAdmission(new FarSeatDirectory(new DbSeatDirectory(db, new SqliteSessionRecords(db))), SEAT));
-    store.claimAttempts([store.headOf(SEAT)!], 0);
+    store.claimAttempts([must(store.headOf(SEAT))], 0);
     return { ids: [id], seat: SEAT, body: "sent as launch --stop begins", messageClass: "content", lane: 2 };
   }
 

@@ -5,6 +5,7 @@ import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { SqliteCrashCartFacts } from "../src/adapters/sqlite-crash-cart-facts.js";
 import { readCrashCartDiscovery } from "../src/domain/crash/crash-cart-discovery.js";
+import { must } from "./helpers/must.js";
 
 // Crash-cart C2 read-model — reproduce the daemon's discovery facts from the (copied) DB with the
 // daemon DOWN. Seeded from the CANONICAL ALL_MIGRATIONS (schema parity, not a hand-copied subset).
@@ -61,12 +62,12 @@ describe("readCrashCartDiscovery — FOUND ON THIS HOST", () => {
     const { foundOnHost } = readCrashCartDiscovery(new SqliteCrashCartFacts(db));
     expect(foundOnHost).toHaveLength(1);
     const rig = foundOnHost[0];
-    expect(rig!.rigId).toBe("r1");
-    expect(rig!.rigName).toBe("alpha");
-    expect(rig!.seatCount).toBe(2);
-    expect(rig!.runningCount).toBe(1);
-    expect(rig!.resumableCount).toBe(1);
-    expect(rig!.lastActiveAt).toBe("2026-08-06T07:00:00Z");
+    expect(must(rig).rigId).toBe("r1");
+    expect(must(rig).rigName).toBe("alpha");
+    expect(must(rig).seatCount).toBe(2);
+    expect(must(rig).runningCount).toBe(1);
+    expect(must(rig).resumableCount).toBe(1);
+    expect(must(rig).lastActiveAt).toBe("2026-08-06T07:00:00Z");
   });
 
   it("uses only the LATEST session per node (max ULID id) for status/resumable", () => {
@@ -76,8 +77,8 @@ describe("readCrashCartDiscovery — FOUND ON THIS HOST", () => {
     seedSession({ id: "01A", nodeId: "n1", name: "w@a", status: "running", probe: "resumable", resumeToken: "t" });
     seedSession({ id: "01Z", nodeId: "n1", name: "w@a", status: "stopped", probe: "not_resumable" });
     const { foundOnHost } = readCrashCartDiscovery(new SqliteCrashCartFacts(db));
-    expect(foundOnHost[0]!.runningCount).toBe(0);
-    expect(foundOnHost[0]!.resumableCount).toBe(0);
+    expect(must(foundOnHost[0]).runningCount).toBe(0);
+    expect(must(foundOnHost[0]).resumableCount).toBe(0);
   });
 
   it("excludes archived rigs", () => {

@@ -20,12 +20,13 @@ import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
+import { must } from "./helpers/must.js";
 
 const RIG_ROOT = "/project/rigs/seat-cwd";
 
 function mockFs(files: Record<string, string>): AgentResolverFsOps {
   return {
-    readFile: (p: string) => { if (p in files) return files[p]!; throw new Error(`Not found: ${p}`); },
+    readFile: (p: string) => { if (p in files) return must(files[p]); throw new Error(`Not found: ${p}`); },
     exists: (p: string) => p in files,
   };
 }
@@ -164,9 +165,9 @@ describe("rig up preflight: seat cwd must be an existing directory (OF-63)", () 
   });
 
   it("OF-63 fresh guidance: says to create the folder only when it is absent; otherwise names what is wrong", () => {
-    const missing = getSeatCwdFault("/s/x", seeing({ kind: "absent" }))!;
-    const locked = getSeatCwdFault("/s/x", seeing({ kind: "unreadable", reason: "EACCES" }))!;
-    const file = getSeatCwdFault("/s/x", seeing({ kind: "other" }))!;
+    const missing = must(getSeatCwdFault("/s/x", seeing({ kind: "absent" })));
+    const locked = must(getSeatCwdFault("/s/x", seeing({ kind: "unreadable", reason: "EACCES" })));
+    const file = must(getSeatCwdFault("/s/x", seeing({ kind: "other" })));
     expect(seatCwdFixAdvice("/s/x", missing)).toBe("Create the folder /s/x");
     expect(seatCwdFixAdvice("/s/x", file)).toBe("Fix /s/x: it is not a directory");
     expect(seatCwdFixAdvice("/s/x", locked)).toBe("Fix /s/x: it is not accessible (EACCES)");
@@ -183,14 +184,14 @@ describe("rig up preflight: seat cwd must be an existing directory (OF-63)", () 
     fs.symlinkSync(nodePath.join(tmp, "no-such-target"), link);
     const absent = nodePath.join(tmp, "absent");
 
-    const underFileFault = getSeatCwdFault(underFile, nodeCwdFs)!;
-    const linkFault = getSeatCwdFault(link, nodeCwdFs)!;
+    const underFileFault = must(getSeatCwdFault(underFile, nodeCwdFs));
+    const linkFault = must(getSeatCwdFault(link, nodeCwdFs));
     expect(seatCwdFixAdvice(underFile, underFileFault)).toBe(`Fix ${underFile}: it has a parent that is not a directory`);
     expect(seatCwdFixAdvice(link, linkFault)).toBe(`Fix ${link}: it is a symbolic link whose target does not exist`);
     expect(getSeatCwdPresenceError(underFile, nodeCwdFs, true)).toBe(`cwd '${underFile}' has a parent that is not a directory`);
     expect(getSeatCwdPresenceError(link, nodeCwdFs, true)).toBe(`cwd '${link}' is a symbolic link whose target does not exist`);
     // Control: a path with nothing at it is still missing, and creating it is still the advice.
-    expect(seatCwdFixAdvice(absent, getSeatCwdFault(absent, nodeCwdFs)!)).toBe(`Create the folder ${absent}`);
+    expect(seatCwdFixAdvice(absent, must(getSeatCwdFault(absent, nodeCwdFs)))).toBe(`Create the folder ${absent}`);
     // And mkdir really fails on both, which is why "Create" would be wrong.
     expect(() => fs.mkdirSync(underFile, { recursive: true })).toThrow();
     expect(() => { fs.mkdirSync(link); }).toThrow();

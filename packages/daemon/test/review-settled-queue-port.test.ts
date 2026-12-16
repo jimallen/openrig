@@ -11,6 +11,9 @@ import { SqliteMissionControlAuditSearch } from "../src/adapters/sqlite-mission-
 import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
 import { qitemId } from "../src/domain/qitem-id.js";
 import { storedTimeOf } from "../src/domain/time-values.js";
+import type { SliceIndexer } from "../src/domain/slices/slice-indexer.js";
+import { stubOf } from "./helpers/tmux-stub.js";
+const unusedIndexer = stubOf<SliceIndexer>({});
 
 const opened: ReturnType<typeof createDb>[] = [];
 afterEach(() => { opened.splice(0).forEach(db => db.close()); });
@@ -52,7 +55,7 @@ describe("review settled Queue transition port", () => {
       { qitemId: qitemId("bad"), at: storedTimeOf("bad"), actorSession: "c@rig", closureTarget: "d@rig", summary: null },
       { qitemId: qitemId("old"), at: storedTimeOf("2025-12-31T23:00:00Z"), actorSession: "c@rig", closureTarget: "d@rig", summary: null },
     ]);
-    const g = new ReviewGatherer({ files: nodeReviewFiles, records: new SqliteReviewRecords(db), queueItems: items, queueTransitions: transitions, indexer: null!, actionQuestions: new SqliteMissionControlAuditSearch(db), repository: createNodeWorkspaceRepository() });
+    const g = new ReviewGatherer({ files: nodeReviewFiles, records: new SqliteReviewRecords(db), queueItems: items, queueTransitions: transitions, indexer: unusedIndexer, actionQuestions: new SqliteMissionControlAuditSearch(db), repository: createNodeWorkspaceRepository() });
     expect(g["settledToday"]("2026-01-01T00:00:00Z")).toEqual({ settled: [
       { qitemId: "late", fromSession: "b@rig", toSession: "unknown", summary: null, closedAtIso: "2026-01-01 11:00:00" },
       { qitemId: "early", fromSession: "a@rig", toSession: "b@rig", summary: "early", closedAtIso: "2026-01-01T10:00:00Z" },

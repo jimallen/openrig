@@ -55,6 +55,7 @@ import { SeededSeatIdentityStore } from "./helpers/seeded-seat-identity-store.js
 import { parseInstant } from "../src/domain/time-values.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 const RIG_ROOT = existingRigRoot("my-rig");
 const AGENT_FILE = resolve(RIG_ROOT, "agents/impl/agent.yaml");
 const SEAT = "dev-impl@test-rig";
@@ -156,13 +157,13 @@ describe("#141 explicit YAML import over a stopped same-name generation", () => 
     const newId = result.result.rigId;
     expect(f.archivedAt(oldId)).not.toBeNull();
     expect(f.archivedAt(newId)).toBeNull();
-    expect(f.rigRepo.getRig(oldId)!.nodes).toHaveLength(1); // old records kept, addressable by ID
-    expect(resolveGuardTarget(f.db, SEAT)).toMatchObject({ nodeId: f.rigRepo.getRig(newId)!.nodes[0]!.id });
+    expect(must(f.rigRepo.getRig(oldId)).nodes).toHaveLength(1); // old records kept, addressable by ID
+    expect(resolveGuardTarget(f.db, SEAT)).toMatchObject({ nodeId: must(must(f.rigRepo.getRig(newId)).nodes[0]).id });
     expect(result.ok && result.result.warnings?.join("\n")).toContain(`rig unarchive ${oldId}`);
     // OF-288: the archive notice sets its unarchive command off.
-    const notice = (result.ok ? result.result.warnings ?? [] : []).find((w) => w.includes("rig unarchive"))!;
+    const notice = must((result.ok ? result.result.warnings ?? [] : []).find((w) => w.includes("rig unarchive")));
     expect(setOffCommands(notice).map(rigWords)).toEqual([["unarchive", oldId]]);
-    expect(closesCleanly(notice, setOffCommands(notice)[0]!)).toBe(true);
+    expect(closesCleanly(notice, must(setOffCommands(notice)[0]))).toBe(true);
     f.db.close();
   });
 
@@ -260,7 +261,7 @@ describe("#141 explicit YAML import over a stopped same-name generation", () => 
 
     expect(result.ok).toBe(true);
     expect(f.rigsNamed().map((r) => r.archived_at)).toEqual([null, null]);
-    expect(f.rigsNamed()[0]!.id).toBe(oldId);
+    expect(must(f.rigsNamed()[0]).id).toBe(oldId);
     f.db.close();
   });
 });

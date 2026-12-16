@@ -17,6 +17,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { stubOf } from "./helpers/tmux-stub.js";
+import { must } from "./helpers/must.js";
 
 // The rig attention total against a Claude seat's hook-reported approval prompt. Real
 // SeatActivityService, AgentActivityStore and PsProjectionService over one test DB and one
@@ -91,7 +92,7 @@ describe("attention total: a declared needs-input rung is not an observed clear"
       hookStore: store.getLatestForNode({ sessionName: SESSION, now: new Date() })?.state ?? null,
       needsInput: state?.needsInput ?? null,
       signal: arbitratedNeedsInputSignal(state),
-      attention: ps.getEntries().find((e) => e.rigId === rigId)!.attentionCount,
+      attention: must(ps.getEntries().find((e) => e.rigId === rigId)).attentionCount,
       downgraded: health.some((h) => h.rung === "lifecycle-hooks" && h.to === "identity-only"),
     };
   }
@@ -153,14 +154,14 @@ describe("attention total: a declared needs-input rung is not an observed clear"
     hook("Notification", "permission_prompt");
     expect(observe().signal).toBe(true);
     const oracleOnly = new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db), seatActivity: svc });
-    expect(oracleOnly.getEntries().find((e) => e.rigId === rigId)!.attentionCount).toBe(1);
+    expect(must(oracleOnly.getEntries().find((e) => e.rigId === rigId)).attentionCount).toBe(1);
   });
 
   it("working/idle-only evidence is not evidence that clears needs-input", () => {
     evidence({ rung: "self-report", sourceId: "claude:pid-json", activity: "working" });
     sample("working");
     storeOnly("Notification", "permission_prompt");
-    const state = svc.getSeatStateBySession(SESSION)!;
+    const state = must(svc.getSeatStateBySession(SESSION));
     // The self-report rung has evidence, so "the rung has reported something" is not the test.
     expect(state.rungs.find((r) => r.rung === "self-report")?.lastEvidenceAt).not.toBeNull();
     expect(state.needsInputEvidence).toBeNull();
@@ -192,14 +193,14 @@ describe("needs-input provenance goes through the change notification", () => {
     const seat = { seatNodeId: mintNodeId("node-1"), sessionName: mintSessionName("dev@fixture") };
     svc.declareRungInventory(seat, CLAUDE_ACTIVITY_RUNG_INVENTORY);
     svc.reportEvidence({ ...seat, rung: "window-sampling", sourceId: "tmux:window-activity", seq: 1, observedAt: new Date().toISOString(), activity: "working" });
-    const before = svc.getSeatState(mintNodeId(seat.seatNodeId))!;
+    const before = must(svc.getSeatState(mintNodeId(seat.seatNodeId)));
     expect(before.needsInputEvidence).toBeNull();
     expect(arbitratedNeedsInputSignal(before)).toBeNull();
 
     vi.setSystemTime(T0 + 1_000);
     svc.reportEvidence({ ...seat, rung: "lifecycle-hooks", sourceId: "claude-code:hooks", seq: 1, observedAt: new Date().toISOString(),
       activity: "working", needsInput: { count: 0, reason: null } });
-    const after = svc.getSeatState(mintNodeId(seat.seatNodeId))!;
+    const after = must(svc.getSeatState(mintNodeId(seat.seatNodeId)));
     expect(after.activity).toBe(before.activity);
     expect(after.needsInput).toEqual(before.needsInput);
     expect(after.needsInputEvidence).toEqual({ rung: "lifecycle-hooks", observedAt: new Date(T0 + 1_000).toISOString() });

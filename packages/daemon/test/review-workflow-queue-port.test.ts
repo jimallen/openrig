@@ -10,6 +10,9 @@ import { SqliteMissionControlAuditSearch } from "../src/adapters/sqlite-mission-
 import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
 import { storedTimeOf } from "../src/domain/time-values.js";
 import { qitemId } from "../src/domain/qitem-id.js";
+import type { SliceIndexer } from "../src/domain/slices/slice-indexer.js";
+import { stubOf } from "./helpers/tmux-stub.js";
+const unusedIndexer = stubOf<SliceIndexer>({});
 
 const opened: ReturnType<typeof createDb>[] = [];
 afterEach(() => { opened.splice(0).forEach(db => db.close()); });
@@ -59,7 +62,7 @@ describe("review workflow Queue reads", () => {
       { qitemId: qitemId("old"), destinationSession: "first@rig", tier: null, createdAt: storedTimeOf("2026-01-01T09:00:00Z"), summary: "old" },
       { qitemId: qitemId("new"), destinationSession: "human@host", tier: null, createdAt: storedTimeOf("2026-01-01T11:00:00Z"), summary: "new" },
     ]);
-    const gatherer = new ReviewGatherer({ files: nodeReviewFiles, records: new SqliteReviewRecords(db), queueTransitions: new SqliteQueueTransitions(db), queueItems: items, indexer: null!, actionQuestions: new SqliteMissionControlAuditSearch(db), repository: createNodeWorkspaceRepository() });
+    const gatherer = new ReviewGatherer({ files: nodeReviewFiles, records: new SqliteReviewRecords(db), queueTransitions: new SqliteQueueTransitions(db), queueItems: items, indexer: unusedIndexer, actionQuestions: new SqliteMissionControlAuditSearch(db), repository: createNodeWorkspaceRepository() });
     const rows = gatherer["gatherWorkflowExceptions"]("2026-01-01T12:00:00Z");
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ frontierRefsNonOpenPacket: true, openItem: { qitemId: "new", humanRouted: true, summary: "new" } });

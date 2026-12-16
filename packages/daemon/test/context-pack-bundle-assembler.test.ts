@@ -4,6 +4,7 @@
 import { describe, it, expect } from "vitest";
 import { assembleBundle } from "../src/domain/context-packs/bundle-assembler.js";
 import type { ContextPackEntry } from "../src/domain/context-packs/context-pack-types.js";
+import { must } from "./helpers/must.js";
 
 function makeEntry(opts: Partial<ContextPackEntry> & { files: ContextPackEntry["files"]; purpose?: string | null }): ContextPackEntry {
   return {
@@ -40,7 +41,7 @@ describe("assembleBundle", () => {
     };
     const bundle = assembleBundle({
       packEntry: entry,
-      readFile: (p) => reads[p]!,
+      readFile: (p) => must(reads[p]),
     });
     expect(bundle.text).toContain("# OpenRig Context Pack: alpha v1");
     expect(bundle.text).toContain("Alpha pack purpose");
@@ -59,9 +60,9 @@ describe("assembleBundle", () => {
       ],
     });
     const reads: Record<string, string> = { "/abs/present.md": "content" };
-    const bundle = assembleBundle({ packEntry: entry, readFile: (p) => reads[p]! });
+    const bundle = assembleBundle({ packEntry: entry, readFile: (p) => must(reads[p]) });
     expect(bundle.files).toHaveLength(1);
-    expect(bundle.files[0]!.path).toBe("present.md");
+    expect(must(bundle.files[0]).path).toBe("present.md");
     expect(bundle.missingFiles).toEqual([{ path: "absent.md", role: "r" }]);
     expect(bundle.text).not.toContain("absent.md");
   });

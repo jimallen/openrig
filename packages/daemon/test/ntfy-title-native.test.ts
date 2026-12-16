@@ -2,6 +2,7 @@ import http from "node:http";
 import { once } from "node:events";
 import { describe, expect, it } from "vitest";
 import { NtfyNotificationAdapter } from "../src/adapters/notification-adapter-ntfy.js";
+import { must } from "./helpers/must.js";
 
 describe("ntfy native transport", () => {
   it("delivers a truncated long ASCII title through native fetch", async () => {
@@ -24,9 +25,9 @@ describe("ntfy native transport", () => {
       const result = await adapter.send({ title: "a".repeat(500), body: "offline fixture" });
       expect(received, result.error).toHaveLength(1);
       expect(result).toMatchObject({ ok: true });
-      expect(received[0]!.title!.length).toBeLessThanOrEqual(250);
-      expect(received[0]!.title).toMatch(/^a+\.\.\.$/);
-      expect(received[0]!.body).toBe("offline fixture");
+      expect(must(must(received[0]).title).length).toBeLessThanOrEqual(250);
+      expect(must(received[0]).title).toMatch(/^a+\.\.\.$/);
+      expect(must(received[0]).body).toBe("offline fixture");
     } finally {
       server.closeAllConnections();
       await new Promise<void>((resolve, reject) => server.close((error) => {

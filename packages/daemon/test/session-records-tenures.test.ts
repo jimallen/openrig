@@ -16,9 +16,10 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import type { NodeId } from "../src/domain/node-id.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { must } from "./helpers/must.js";
 
 const open: Database.Database[] = [];
-afterEach(() => { while (open.length) open.pop()!.close(); });
+afterEach(() => { while (open.length) must(open.pop()).close(); });
 
 function world(db: Database.Database) {
   open.push(db);
@@ -262,7 +263,7 @@ describe("the registry's copy and the port answer alike (transitional)", () => {
     }
     const ledger = (seat: NodeId): unknown[] => w.db.prepare("SELECT generation_ordinal, generation_uuid, kind, native_session_id_at_boot, conversation_uuid FROM occupant_tenures WHERE node_id = ? ORDER BY generation_ordinal").all(seat);
     expect(ledger(w.a)).toEqual((ledger(w.b) as Record<string, unknown>[]).map((r) => ({ ...r, generation_uuid: unprefix(r["generation_uuid"]), conversation_uuid: unprefix(r["conversation_uuid"]) })));
-    expect(shape(w.records.currentTenureOf(w.a)!)).toEqual(unprefixed(shape(w.registry.currentOccupantTenure(w.b)!)));
+    expect(shape(must(w.records.currentTenureOf(w.a)))).toEqual(unprefixed(shape(must(w.registry.currentOccupantTenure(w.b)))));
     expect(w.records.currentTenureOf(w.c)).toEqual(w.registry.currentOccupantTenure(w.c));
   });
 
@@ -330,8 +331,8 @@ describe("duplicate native ids and the whole returned tenure (review F1, F2)", (
     expect(again.bootAt.text).toBe(stored(w, "g-1").boot_at);
     expect(againReg.id).toBe(stored(w, "r-g-1").id);
     expect(againReg.bootAt.text).toBe(stored(w, "r-g-1").boot_at);
-    const cur = w.records.currentTenureOf(w.a)!;
-    const curReg = w.registry.currentOccupantTenure(w.b)!;
+    const cur = must(w.records.currentTenureOf(w.a));
+    const curReg = must(w.registry.currentOccupantTenure(w.b));
     expect(cur.id).toBe(stored(w, "g-1").id);
     expect(cur.bootAt.text).toBe(stored(w, "g-1").boot_at);
     expect(curReg.id).toBe(stored(w, "r-g-1").id);

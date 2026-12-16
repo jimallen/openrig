@@ -12,6 +12,7 @@ import { SeenStore, DeadLetterStore } from "../src/domain/gateway/slack/state-st
 import type { SocketInboundHandle } from "../src/domain/gateway/slack/socket-inbound.js";
 import { startTestSocketInbound as startSocketInbound } from "./helpers/slack-socket-port.js";
 import { claimTestPort } from "./helpers/test-ports.js";
+import { must } from "./helpers/must.js";
 
 async function completion(handle: SocketInboundHandle): Promise<string> {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -50,7 +51,7 @@ it("settles stopped backoff and immediate-stop loops, and preserves finite-conne
     for (const phase of ["backoff", "immediate", "finite"]) {
       handle = startSocketInbound("synthetic-app-token", router, { transport, ...(phase === "finite" ? { inboundMaxConnects: 1 } : {}) });
       if (phase !== "immediate") {
-        await expect.poll(() => handle!.status().state).toBe("disconnected");
+        await expect.poll(() => must(handle).status().state).toBe("disconnected");
       }
       if (phase !== "finite") handle.stop();
       expect(await completion(handle)).toBe("resolved");
@@ -101,7 +102,7 @@ it("settles an already connected native WebSocket loop on repeated stop", async 
     handle = startSocketInbound("synthetic-app-token", router, {
       transport: slackTransportFromFetch((_url, init) => fetch(`http://127.0.0.1:${String(address.port)}`, init)),
     });
-    await expect.poll(() => handle!.status().state).toBe("connected");
+    await expect.poll(() => must(handle).status().state).toBe("connected");
     handle.stop();
     handle.stop();
     expect(await completion(handle)).toBe("resolved");

@@ -19,6 +19,7 @@ import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import type { ClaudeManagedLaunch } from "../src/domain/provider/claude/claude-managed-launch.js";
 import { stubOf } from "./helpers/tmux-stub.js";
+import { must } from "./helpers/must.js";
 
 const SCRIPT = askInModalGuardScriptPath();
 /** The Stop hook's non-error continuation (hooks docs, "Stop decision control"). */
@@ -324,7 +325,7 @@ describe("withAskInModalGuard / askInModalGuardGroup", () => {
     const team = JSON.stringify({ permissions: { allow: ["Bash(rig:*)"] }, hooks: { PreToolUse: [{ matcher: "Bash", hooks: [] }], Stop: [{ hooks: [{ type: "command", command: "other" }] }] } });
     const out = withAskInModalGuard(["--settings", team]);
     expect(out.filter((a) => a === "--settings")).toHaveLength(1);
-    const s = JSON.parse(out[1]!) as { permissions: unknown; hooks: { PreToolUse: unknown; Stop: unknown } };
+    const s = JSON.parse(must(out[1])) as { permissions: unknown; hooks: { PreToolUse: unknown; Stop: unknown } };
     expect(s.permissions).toEqual({ allow: ["Bash(rig:*)"] });
     expect(s.hooks.PreToolUse).toEqual([{ matcher: "Bash", hooks: [] }]);
     expect(s.hooks.Stop).toEqual([{ hooks: [{ type: "command", command: "other" }] }, GROUP]);
@@ -350,7 +351,7 @@ describe("withAskInModalGuard / askInModalGuardGroup", () => {
 describe("operationalLaunchArgs: the guard rides in the one --settings for a declaring seat only, never for a kernel-authority launch", () => {
   const stopGroups = (args: string[]) => {
     const at = args.indexOf("--settings");
-    return ((JSON.parse(args[at + 1]!) as { hooks?: { Stop?: unknown[] } }).hooks?.Stop ?? []);
+    return ((JSON.parse(must(args[at + 1])) as { hooks?: { Stop?: unknown[] } }).hooks?.Stop ?? []);
   };
   it.each([
     ["plain", {}],
@@ -392,11 +393,11 @@ const binding = (extra: Partial<NodeBinding>): NodeBinding => ({ id: "b", nodeId
 const KINDS = ["fresh", "resume", "fork"] as const;
 const opts = (kind: (typeof KINDS)[number]) => ({ name: mintSessionName("exec-cos@test"), ...(kind === "resume" ? { resumeToken: "old-id" } : {}), ...(kind === "fork" ? { forkSource: { kind: "native_id" as const, value: "old-id" } } : {}) });
 /** The settings JSON values of every `--settings` token in a classic command string. */
-const classicSettings = (cmd: string): string[] => [...cmd.matchAll(/(?:^| )'--settings' '((?:[^']|'"'"')*)'/g)].map((m) => m[1]!.replace(/'"'"'/g, "'"));
-const managedSettings = (args: string[]): string[] => args.flatMap((a, i) => (a === "--settings" ? [args[i + 1]!] : []));
+const classicSettings = (cmd: string): string[] => [...cmd.matchAll(/(?:^| )'--settings' '((?:[^']|'"'"')*)'/g)].map((m) => must(m[1]).replace(/'"'"'/g, "'"));
+const managedSettings = (args: string[]): string[] => args.flatMap((a, i) => (a === "--settings" ? [must(args[i + 1])] : []));
 const hasGuard = (settings: string[]): boolean => {
   expect(settings, "exactly one --settings").toHaveLength(1);
-  const stop = ((JSON.parse(settings[0]!) as { hooks?: { Stop?: unknown[] } }).hooks?.Stop ?? []);
+  const stop = ((JSON.parse(must(settings[0])) as { hooks?: { Stop?: unknown[] } }).hooks?.Stop ?? []);
   return stop.some((g) => JSON.stringify(g) === JSON.stringify(GROUP));
 };
 
@@ -414,7 +415,7 @@ describe("every Claude launch of a declaring seat carries the guard; an undeclar
       const result = await adapter.launchHarness(binding(extra), opts(kind));
       expect(result.ok, JSON.stringify(result)).toBe(true);
       const sent = (Reflect.get(tmux, "sendShellCommand") as ReturnType<typeof vi.fn<TmuxAdapter["sendShellCommand"]>>).mock.calls[0]?.[1]
-        ?? (Reflect.get(tmux, "sendText") as ReturnType<typeof vi.fn<TmuxAdapter["sendText"]>>).mock.calls[0]![1];
+        ?? must((Reflect.get(tmux, "sendText") as ReturnType<typeof vi.fn<TmuxAdapter["sendText"]>>).mock.calls[0])[1];
       expect(hasGuard(classicSettings(sent))).toBe(expected);
     });
     it(`managed ${kind} / ${label}`, async () => {
@@ -424,7 +425,7 @@ describe("every Claude launch of a declaring seat carries the guard; an undeclar
       const adapter = new ClaudeCodeAdapter({ tmux, fsOps, sleep: async () => {}, sessionIdFactory: () => "sid", listProcesses: () => Promise.resolve([]), claudeManagedLaunch: managed });
       const result = await adapter.launchHarness(binding({ ...extra, permissionMode: "auto" }), opts(kind));
       expect(result.ok, JSON.stringify(result)).toBe(true);
-      expect(hasGuard(managedSettings(command.mock.calls[0]![0] as string[]))).toBe(expected);
+      expect(hasGuard(managedSettings(must(command.mock.calls[0])[0] as string[]))).toBe(expected);
     });
   }
 
@@ -437,7 +438,7 @@ describe("every Claude launch of a declaring seat carries the guard; an undeclar
         .resume(mintSessionName("exec-cos@test"), "claude_id", "tok", existingRigRoot("aim-work"), undefined, null, undefined, undefined, undefined, undefined,
           extra.kernelAuthority, undefined, extra.remoteControl, extra.askInModal);
       const sent = (Reflect.get(tmux, "sendShellCommand") as ReturnType<typeof vi.fn<TmuxAdapter["sendShellCommand"]>>).mock.calls[0]?.[1]
-        ?? (Reflect.get(tmux, "sendText") as ReturnType<typeof vi.fn<TmuxAdapter["sendText"]>>).mock.calls[0]![1];
+        ?? must((Reflect.get(tmux, "sendText") as ReturnType<typeof vi.fn<TmuxAdapter["sendText"]>>).mock.calls[0])[1];
       expect(hasGuard(classicSettings(sent))).toBe(expected);
     });
     it(`restore (managed) / ${label}`, async () => {
@@ -447,7 +448,7 @@ describe("every Claude launch of a declaring seat carries the guard; an undeclar
       await new ClaudeResumeAdapter(tmux, { sleep: async () => {}, maxWaitMs: 1, listProcesses: () => Promise.resolve([]), claudeManagedLaunch: managed })
         .resume(mintSessionName("exec-cos@test"), "claude_id", "tok", existingRigRoot("aim-work"), undefined, null, "auto", mintNodeId("n"), undefined, undefined,
           extra.kernelAuthority, undefined, extra.remoteControl, extra.askInModal);
-      expect(hasGuard(managedSettings(command.mock.calls[0]![0] as string[]))).toBe(expected);
+      expect(hasGuard(managedSettings(must(command.mock.calls[0])[0] as string[]))).toBe(expected);
     });
   }
 
@@ -457,7 +458,7 @@ describe("every Claude launch of a declaring seat carries the guard; an undeclar
     await mk(a).launchHarness(binding({}), opts("fresh"));
     await mk(b).launchHarness(binding({ askInModal: false }), opts("fresh"));
     const sent = (t: TmuxAdapter) => (Reflect.get(t, "sendShellCommand") as ReturnType<typeof vi.fn<TmuxAdapter["sendShellCommand"]>>).mock.calls[0]?.[1]
-      ?? (Reflect.get(t, "sendText") as ReturnType<typeof vi.fn<TmuxAdapter["sendText"]>>).mock.calls[0]![1];
+      ?? must((Reflect.get(t, "sendText") as ReturnType<typeof vi.fn<TmuxAdapter["sendText"]>>).mock.calls[0])[1];
     expect(sent(b)).toBe(sent(a));
   });
 });

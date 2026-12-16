@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { resolveWakeTarget, type WakeSessionRow } from "../src/domain/wake-resolver.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { must } from "./helpers/must.js";
 
 // rows are newest-first (id DESC), as the sessions query returns them.
 function rows(...rs: Partial<WakeSessionRow>[]): WakeSessionRow[] {
@@ -45,8 +46,8 @@ describe("resolveWakeTarget — L3b seat[@gen] -> token (ruling A: resolve on ex
     if (!res.resolved) {
       expect(res.reason).toMatch(/generation|only.*2|tenure/i);
       expect(res.known).toHaveLength(2);
-      expect(res.known[0]!.generation).toBe(1);
-      expect(res.known[1]!.generation).toBe(2);
+      expect(must(res.known[0]).generation).toBe(1);
+      expect(must(res.known[1]).generation).toBe(2);
     }
   });
 
@@ -55,7 +56,7 @@ describe("resolveWakeTarget — L3b seat[@gen] -> token (ruling A: resolve on ex
     expect(res.resolved).toBe(false);
     if (!res.resolved) {
       expect(res.reason).toMatch(/no.*token|not captured/i);
-      expect(res.known[0]!.tokenPresent).toBe(false);
+      expect(must(res.known[0]).tokenPresent).toBe(false);
     }
   });
 });

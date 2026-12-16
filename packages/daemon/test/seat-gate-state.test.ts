@@ -27,6 +27,7 @@ import {
 } from "../src/domain/seat-messaging/seat-gate-custody.js";
 import type { SeatMarker } from "../src/domain/seat-gate-marker.js";
 import { gateLogInFlight, gateLogRecord, gateTextSha, retiredGateLogRecord, seatGateLogPath, SeatGateStore } from "../src/adapters/seat-gate-store.js";
+import { must } from "./helpers/must.js";
 
 const M: SeatMarker = { id: "m1", nonce: "0123456789abcdef" };
 const N: SeatMarker = { id: "m2", nonce: "fedcba9876543210" };
@@ -81,7 +82,7 @@ describe("SeatGate domain exactly-once state machine (F621 / Q607, in-memory fak
     expect(journal.records).toHaveLength(1);
 
     // Mark seen -> state transitions to seen, open intents empty.
-    gate.seen(intent!, "message_start");
+    gate.seen(must(intent), "message_start");
     expect(gate.open).toEqual([]);
     expect(journal.records).toHaveLength(2);
     expect(journal.records[1]).toMatchObject({ op: "seen", via: "message_start", markers: [M] });
@@ -103,11 +104,11 @@ describe("SeatGate domain exactly-once state machine (F621 / Q607, in-memory fak
     const journal = new InMemoryGateJournal();
     const gate = new SeatGate(journal, emptySeatGateState(), () => "2026-12-15T12:00:00Z");
 
-    const first = gate.admit([M], "sha-x", null, ZERO_SESSION_FILE_OFFSET)!;
+    const first = must(gate.admit([M], "sha-x", null, ZERO_SESSION_FILE_OFFSET));
     gate.seen(first, "handled");
     const groupIntent = gate.admit([M, N], "sha-x", null, ZERO_SESSION_FILE_OFFSET);
     expect(groupIntent).not.toBeNull();
-    expect(groupIntent!.markers).toEqual([N]);
+    expect(must(groupIntent).markers).toEqual([N]);
     expect(journal.records[2]).toMatchObject({ op: "intent", markers: [N] });
   });
 
@@ -115,7 +116,7 @@ describe("SeatGate domain exactly-once state machine (F621 / Q607, in-memory fak
     const journal = new InMemoryGateJournal();
     const gate = new SeatGate(journal, emptySeatGateState(), () => "2026-12-15T12:00:00Z");
 
-    const intent = gate.admit([M], "sha-x", null, ZERO_SESSION_FILE_OFFSET)!;
+    const intent = must(gate.admit([M], "sha-x", null, ZERO_SESSION_FILE_OFFSET));
     gate.clear(intent, "refused");
     expect(gate.open).toEqual([]);
     expect(isGateMarkerInFlight(gate.snapshot(), M)).toBe(false);
@@ -137,8 +138,8 @@ describe("SeatGate domain exactly-once state machine (F621 / Q607, in-memory fak
     const journal = new InMemoryGateJournal();
     const gate = new SeatGate(journal, emptySeatGateState(), () => "2026-12-15T12:00:00Z");
 
-    const first = gate.admit([M], "sha-same", null, ZERO_SESSION_FILE_OFFSET)!;
-    const second = gate.admit([N], "sha-same", null, ZERO_SESSION_FILE_OFFSET)!;
+    const first = must(gate.admit([M], "sha-same", null, ZERO_SESSION_FILE_OFFSET));
+    const second = must(gate.admit([N], "sha-same", null, ZERO_SESSION_FILE_OFFSET));
     expect(findOpenGateIntentByTextSha(gate.snapshot(), "sha-same")).toBe(first);
 
     gate.seenByTextSha("sha-same", "message_start");
@@ -163,7 +164,7 @@ describe("SeatGate domain exactly-once state machine (F621 / Q607, in-memory fak
     expect(isGateMarkerInFlight(gate.snapshot(), M)).toBe(false);
 
     // After recovery, admit succeeds.
-    const intent = gate.admit([M], "sha-ok", null, ZERO_SESSION_FILE_OFFSET)!;
+    const intent = must(gate.admit([M], "sha-ok", null, ZERO_SESSION_FILE_OFFSET));
     journal.failNextAppend = true;
     expect(() => { gate.seen(intent, "message_start"); }).toThrow("injected append failure");
     // In-memory state already moved to seen so repeats stay refused even after append failure.
@@ -174,7 +175,7 @@ describe("SeatGate domain exactly-once state machine (F621 / Q607, in-memory fak
   it("reconciles open intents against an in-memory session reader without filesystem access", () => {
     const journal = new InMemoryGateJournal();
     const gate = new SeatGate(journal, emptySeatGateState(), () => "2026-12-15T12:00:00Z");
-    const offset = parseSessionFileOffset(128)!;
+    const offset = must(parseSessionFileOffset(128));
     gate.admit([M], "sha-landed", "/mem/session.jsonl", offset);
     gate.admit([N], "sha-missing", "/mem/session.jsonl", offset);
 
@@ -247,8 +248,8 @@ describe("SeatGate domain exactly-once state machine (F621 / Q607, in-memory fak
 
       expect(gateLogInFlight(fs.readFileSync(logPath, "utf8"), M)).toBe(isGateMarkerInFlight(memGate.snapshot(), M));
 
-      fileStore.seen(f1!, "handled");
-      memGate.seen(m1!, "handled");
+      fileStore.seen(must(f1), "handled");
+      memGate.seen(must(m1), "handled");
       const text = fs.readFileSync(logPath, "utf8");
       expect(gateLogRecord(text, M)).toEqual(gateMarkerSeenAt(memGate.snapshot(), M));
       expect(retiredGateLogRecord(text, M)).toEqual(retiredGateMarkerSeenAt(memGate.snapshot(), M));

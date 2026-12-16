@@ -42,6 +42,7 @@ import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { timeTextOf } from "../src/domain/time-values.js";
 import { tmuxStub } from "./helpers/tmux-stub.js";
+import { must } from "./helpers/must.js";
 
 const BARE_CULTURE_ID = "CULTURE.md";
 const STALE_RELEASE_CULTURE_ID = "/home/jima/.agents-release/current/rigs/jims-team/CULTURE.md";
@@ -59,7 +60,7 @@ function countRigCultureBlocks(content: string): number {
   let count = 0;
   for (const line of content.split(/\r?\n/)) {
     const m = /^[ \t]*<!-- BEGIN (?:OpenRig|RIGGED) MANAGED BLOCK: ([^\r\n>]+?) -->[ \t]*$/.exec(line);
-    if (m && isRigCultureBlockId(m[1]!)) count += 1;
+    if (m && isRigCultureBlockId(must(m[1]))) count += 1;
   }
   return count;
 }
@@ -91,7 +92,7 @@ function memoryFs(initial: Record<string, string> = {}): ManagedBlockMergeFsOps 
     store,
     exists: (p) => p in store,
     readFile: (p) => {
-      if (p in store) return store[p]!;
+      if (p in store) return must(store[p]);
       throw new Error(`ENOENT: ${p}`);
     },
     writeFile: (p, c) => { store[p] = c; },
@@ -437,8 +438,8 @@ describe("workspaces-1bfm: rig culture managed blocks replace every stale rig cu
         managedBlock(ACTIVE_SHARED_CULTURE_ID, dollarBody),
       ].join("\n\n") + "\n",
     );
-    expect(countRigCultureBlocks(m1.store[file]!)).toBe(1);
-    expect(staleCultureBlockIds(m1.store[file]!, ACTIVE_SHARED_CULTURE_ID)).toEqual([]);
+    expect(countRigCultureBlocks(must(m1.store[file]))).toBe(1);
+    expect(staleCultureBlockIds(must(m1.store[file]), ACTIVE_SHARED_CULTURE_ID)).toEqual([]);
 
     // Case 2: active block is 1st, stale blocks sit after a non-culture block at EOF
     const activeFirst = [
@@ -492,11 +493,11 @@ describe("workspaces-1bfm: rig culture managed blocks replace every stale rig cu
     ].join("\r\n\r\n").replace(/\n/g, "\r\n").replace(/\r\r\n/g, "\r\n");
     const m5 = memoryFs({ [file]: crlfDoc });
     mergeManagedBlock(m5, file, ACTIVE_SHARED_CULTURE_ID, "v2");
-    expect(staleCultureBlockIds(m5.store[file]!, ACTIVE_SHARED_CULTURE_ID)).toEqual([]);
-    expect(countRigCultureBlocks(m5.store[file]!)).toBe(1);
+    expect(staleCultureBlockIds(must(m5.store[file]), ACTIVE_SHARED_CULTURE_ID)).toEqual([]);
+    expect(countRigCultureBlocks(must(m5.store[file]))).toBe(1);
     expect(m5.store[file]).not.toContain("stale crlf");
-    expect(m5.store[file]!.endsWith(`${MANAGED_BLOCK_END(ACTIVE_SHARED_CULTURE_ID)}\r\n`)).toBe(true);
-    expect(m5.store[file]!.endsWith("\r\n\r\n")).toBe(false);
+    expect(must(m5.store[file]).endsWith(`${MANAGED_BLOCK_END(ACTIVE_SHARED_CULTURE_ID)}\r\n`)).toBe(true);
+    expect(must(m5.store[file]).endsWith("\r\n\r\n")).toBe(false);
 
     // Case 6: explicit replaceBlockIds (using-openrig.md -> openrig-start.md) still replaces in place without touching culture
     const startDoc = [

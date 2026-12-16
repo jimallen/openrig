@@ -4,9 +4,10 @@ import { createDb } from "../src/db/connection.js";
 import { SqliteSeatInventoryFacts } from "../src/adapters/sqlite-seat-inventory-facts.js";
 import { SqliteSeatReader } from "../src/adapters/sqlite-seat-reader.js";
 import { nodeId } from "../src/domain/node-id.js";
+import { must } from "./helpers/must.js";
 
 const opened: Database.Database[] = [];
-afterEach(() => { while (opened.length) opened.pop()!.close(); });
+afterEach(() => { while (opened.length) must(opened.pop()).close(); });
 
 function bindingFacts(withTerminal: boolean) {
   const db = createDb();

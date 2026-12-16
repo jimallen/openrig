@@ -14,6 +14,7 @@ import type { ExecFn } from "../src/adapters/tmux.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { must } from "./helpers/must.js";
 
 async function jsonOf<T>(res: Response): Promise<T> {
   return (await res.json()) as T;
@@ -285,7 +286,7 @@ describe("Restore routes", () => {
     }
 
     expect(status?.status).toBe(200);
-    const body = await jsonOf<RestoreResponse>(status!);
+    const body = await jsonOf<RestoreResponse>(must(status));
     expect(body).toMatchObject({
       ok: true,
       attemptId,
@@ -305,7 +306,7 @@ describe("Restore routes", () => {
     const snap = snapshotCapture.captureSnapshot(rig.id, "manual");
     forceSessionStatus(sessionRegistry, session.id, "exited");
     const data = JSON.parse(JSON.stringify(snap.data)) as SnapshotResponse["data"];
-    const node = data.nodes[0]!;
+    const node = must(data.nodes[0]);
     const missingPath = `/tmp/openrig-slice7-snapshot-missing-${String(Date.now())}.md`;
     data.nodeStartupContext[node.id] = {
       projectionEntries: [],
@@ -329,13 +330,13 @@ describe("Restore routes", () => {
     expect(body.rigResult).toBe("not_attempted");
     expect(body.preRestoreSnapshotId).toBeNull();
     expect(body.nodes).toEqual([]);
-    expect(body.blockers![0]).toMatchObject({
+    expect(must(body.blockers)[0]).toMatchObject({
       code: "required_startup_file_missing",
       severity: "critical",
       logicalId: "worker",
       path: missingPath,
     });
-    expect(body.remediation![0]).toContain("Restore the missing startup file");
+    expect(must(body.remediation)[0]).toContain("Restore the missing startup file");
   });
 
   it("POST restore rejects an explicitly selected unusable snapshot before starting", async () => {
@@ -475,7 +476,7 @@ describe("Restore response contract", () => {
     const rig = setup.rigRepo.createRig("r99");
     setup.rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker", cwd: tmpDir });
     setup.checkpointStore.createCheckpoint(
-      setup.rigRepo.getRig(rig.id)!.nodes[0]!.id,
+      must(must(setup.rigRepo.getRig(rig.id)).nodes[0]).id,
       { summary: "test checkpoint", keyArtifacts: [] }
     );
     const snap = setup.snapshotCapture.captureSnapshot(rig.id, "manual");

@@ -28,6 +28,7 @@ import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 import { nodeId } from "../src/domain/node-id.js";
 import { sessionName } from "../src/domain/session-name.js";
 import { timeTextOf } from "../src/domain/time-values.js";
+import { must } from "./helpers/must.js";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "../../..");
 const BRIDGE_SCRIPT_PATH = fileURLToPath(new URL("../assets/agy-pre-tool-use-guard.mjs", import.meta.url));
@@ -800,7 +801,7 @@ describe("workspaces-x0hp3 — AgyRuntimeAdapter & AgyResumeAdapter fail-closed 
 
     const hooksRaw = fsOps.files.get("/state/agy/build-impl3@openrig/workspace/.agents/hooks.json");
     expect(hooksRaw).toBeDefined();
-    const hooks = JSON.parse(hooksRaw!) as Record<string, { PreToolUse?: { matcher: string; hooks: { command: string; timeout: number }[] }[] }>;
+    const hooks = JSON.parse(must(hooksRaw)) as Record<string, { PreToolUse?: { matcher: string; hooks: { command: string; timeout: number }[] }[] }>;
     expect(hooks[AGY_PRE_TOOL_USE_GUARD_HOOK_NAME]?.PreToolUse?.[0]?.matcher).toBe("run_command|manage_task|send_command_input");
     expect(hooks[AGY_PRE_TOOL_USE_GUARD_HOOK_NAME]?.PreToolUse?.[0]?.hooks[0]?.timeout).toBe(10);
     expect(hooks[AGY_PRE_TOOL_USE_GUARD_HOOK_NAME]?.PreToolUse?.[0]?.hooks[0]?.command).toContain("'/opt/bin/bash-guard' '--rules=kill-narrow,rm-shared'");
@@ -942,7 +943,7 @@ describe("workspaces-x0hp3 — AgyRuntimeAdapter & AgyResumeAdapter fail-closed 
 
     const hooksRaw = fsOps.files.get("/state/agy/build-impl3@openrig/workspace/.agents/hooks.json");
     expect(hooksRaw).toBeDefined();
-    const hooks = JSON.parse(hooksRaw!) as Record<string, { PreToolUse?: { matcher: string; hooks: { command: string }[] }[] }>;
+    const hooks = JSON.parse(must(hooksRaw)) as Record<string, { PreToolUse?: { matcher: string; hooks: { command: string }[] }[] }>;
     expect(hooks[AGY_PRE_TOOL_USE_GUARD_HOOK_NAME]?.PreToolUse?.[0]?.matcher).toBe("run_command|manage_task|send_command_input");
     expect(hooks[AGY_PRE_TOOL_USE_GUARD_HOOK_NAME]?.PreToolUse?.[0]?.hooks[0]?.command).toContain("'/opt/bin/bash-guard' '--rules=hc-server-narrow'");
 

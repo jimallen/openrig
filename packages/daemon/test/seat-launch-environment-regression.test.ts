@@ -18,6 +18,7 @@ import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 import { timeTextOf } from "../src/domain/time-values.js";
 import { stubOf } from "./helpers/tmux-stub.js";
+import { must } from "./helpers/must.js";
 
 const exec = promisify(execFile), roots: string[] = [];
 /** workspaces-f286: the git hook override a seat's launch line carries, spelled out here (not imported) so any change to it shows. */
@@ -80,7 +81,7 @@ it("B: the owned rig-only directory leaves node/python/git/claude order intact",
   const f = fixture();
   const cmd = "/bin/sh -c 'for tool in rig node python git claude; do command -v \"$tool\"; done'";
   const paths = (await f.run(await f.launch.command("seat@rig", cmd))).stdout.trim().split("\n");
-  expect(readlinkSync(paths[0]!)).toBe(realpathSync(f.cli)); expect(paths.slice(1)).toEqual(["node", "python", "git", "claude"].map(t => path.join(f.user, t)));
+  expect(readlinkSync(must(paths[0]))).toBe(realpathSync(f.cli)); expect(paths.slice(1)).toEqual(["node", "python", "git", "claude"].map(t => path.join(f.user, t)));
 });
 it.each(["claude", "codex"])("D: nushell retains the previous literal %s command (Codex's env form also switches git hooks off)", async runtime => {
   const f = fixture(); f.tmux.getPaneCommand.mockResolvedValue("nu");
@@ -114,7 +115,7 @@ it.each(["fresh", "resume", "fork"] as const)("C: %s uses the probe's separate N
   const binding: NodeBinding = { id: "b", nodeId: mintNodeId("node"), tmuxSession: mintSessionName("seat@rig"), tmuxWindow: null, tmuxPane: "%1", updatedAt: timeTextOf(""), cwd: f.cwd };
   const result = await adapter.launchHarness(binding, { name: mintSessionName("seat"), ...(kind === "resume" ? { resumeToken: "old" } : kind === "fork" ? { forkSource: { kind: "native_id", value: "parent" } } : {}) });
   expect(result.ok).toBe(true);
-  const command = f.tmux.sendShellCommand.mock.calls.at(-1)![1];
+  const command = must(f.tmux.sendShellCommand.mock.calls.at(-1))[1];
   // The user's PATH carries a DECOY `node` ahead of any real one. On a host whose real Node lives in /usr/bin (distro
   // packages) the command would otherwise find it through `#!/usr/bin/env node` even if the launch did not pin the probe's
   // interpreter, and `observed.node === process.execPath` would hold either way. Here an unpinned launch runs the decoy.
@@ -170,7 +171,7 @@ it.each(["claude-code", "pi", "codex"] as const)("E: %s launched through the sea
   // f.run is the post-rc pane: the user's dir (holding its own git and rig) is first on PATH.
   const [git, rig] = (await f.run(command)).stdout.trim().split("\n");
   expect(git).toBe(path.join(shimDir, "git"));
-  expect(readlinkSync(rig!)).toBe(realpathSync(f.cli));
+  expect(readlinkSync(must(rig))).toBe(realpathSync(f.cli));
   expect(f.warn).not.toHaveBeenCalled();
 });
 
@@ -178,7 +179,7 @@ it("E: pathHead is the rig link then the worktree shim under this instance's hom
   const f = fixture();
   const [seatBin, shim, ...more] = f.launch.pathHead();
   expect(more).toEqual([]);
-  expect(seatBin!.startsWith(path.join(f.env.OPENRIG_HOME, "run", "seat-bin") + path.sep)).toBe(true);
+  expect(must(seatBin).startsWith(path.join(f.env.OPENRIG_HOME, "run", "seat-bin") + path.sep)).toBe(true);
   expect(shim).toBe(path.join(f.env.OPENRIG_HOME, "rig-bin"));
 });
 
@@ -198,7 +199,7 @@ it.each([
   const nu = kind === "nushell";
   expect(await f.launch.command("seat@rig", "claude", { nodeId: mintNodeId(kind === "different-node" ? "other" : "node") })).toBe(nu ? "claude" : `${GIT_OFF} claude`);
   expect(f.warn).toHaveBeenCalledTimes(1);
-  expect(String(f.warn.mock.calls[0]![0])).toBe(`[seat launch] Environment correction unavailable for seat@rig (${reason}); using the previous launch command.${nu ? gitNotOff("nu") : ""}`);
+  expect(String(must(f.warn.mock.calls[0])[0])).toBe(`[seat launch] Environment correction unavailable for seat@rig (${reason}); using the previous launch command.${nu ? gitNotOff("nu") : ""}`);
   expect(JSON.stringify(f.warn.mock.calls)).not.toContain("synthetic-transport-secret");
 });
 it.each([
@@ -209,7 +210,7 @@ it.each([
 ] as const)("F: a Pi fallback on pane foreground %j names the foreground it saw", async (shell, reason) => {
   const f = fixture(); f.tmux.getPaneCommand.mockResolvedValue(shell);
   expect(await f.launch.command("seat@rig", "node '/runner.js'", { runtime: "pi" })).toBe("node '/runner.js'");
-  expect(String(f.warn.mock.calls[0]![0])).toBe(`[seat launch] Environment correction unavailable for seat@rig (${reason}); using the previous launch command.${gitNotOff(reason.slice("pi_pane_shell: ".length))}`);
+  expect(String(must(f.warn.mock.calls[0])[0])).toBe(`[seat launch] Environment correction unavailable for seat@rig (${reason}); using the previous launch command.${gitNotOff(reason.slice("pi_pane_shell: ".length))}`);
 });
 
 // Jim, 2026-11-16, "Non-login shells": Codex runs a tool command in a LOGIN shell by default (allow_login_shell, default true), and a login
@@ -244,7 +245,7 @@ it("H: a foreground that never becomes known still falls back, after a bounded w
   const started = Date.now();
   expect(await f.launch.command("seat@rig", "node '/runner.js'", { runtime: "pi" })).toBe("node '/runner.js'");
   expect(Date.now() - started).toBeLessThan(2000);
-  expect(String(f.warn.mock.calls[0]![0])).toContain("(pi_pane_shell: none)");
+  expect(String(must(f.warn.mock.calls[0])[0])).toContain("(pi_pane_shell: none)");
   expect(f.tmux.getPaneCommand.mock.calls.length).toBeGreaterThan(1);
 });
 it("H: a known non-POSIX foreground is refused at once, without waiting", async () => {
@@ -266,7 +267,7 @@ it("I: a pane read that never answers is abandoned at the deadline, the launch f
     expect(settled).toBeUndefined();
     await vi.advanceTimersByTimeAsync(2);
     expect(settled).toBe("node '/runner.js'");
-    expect(String(f.warn.mock.calls[0]![0])).toContain("(pi_pane_shell: none)");
+    expect(String(must(f.warn.mock.calls[0])[0])).toContain("(pi_pane_shell: none)");
     expect(vi.getTimerCount()).toBe(0);
   } finally { vi.useRealTimers(); }
 });
@@ -325,7 +326,7 @@ it("J: a tmux pane read that never exits is killed by the time the launch has fa
     const tmux = new TmuxAdapter(execCommand, undefined, execArgvCommand);
     const launch = new SeatLaunchEnvironment(tmux, f.env, f.root, nodeSeatLaunchEnvironmentFiles, f.cli, undefined, { timeoutMs: 300, pollMs: 20 });
     expect(await launch.command("seat@rig", "node '/runner.js'", { runtime: "pi" })).toBe("node '/runner.js'");
-    expect(String(f.warn.mock.calls[0]![0])).toContain("(pi_pane_shell: none)");
+    expect(String(must(f.warn.mock.calls[0])[0])).toContain("(pi_pane_shell: none)");
     // Every read the wait started (one per poll) recorded its pid; each must be gone once killed by its own timeout.
     pids = readFileSync(pidFile, "utf8").trim().split("\n").map(Number);
     expect(pids.length).toBeGreaterThan(0);
@@ -345,7 +346,7 @@ it("J: only the bounded read carries a timeout to exec; a pane read without one 
   expect(await tmux.getPaneCommand("%1")).toBe("zsh");
   expect(argvExec.mock.calls[0]).toHaveLength(1);
   expect(await tmux.getPaneCommand("%1", { timeoutMs: 250 })).toBe("zsh");
-  expect(argvExec.mock.calls[1]![1]).toEqual({ timeoutMs: 250 });
+  expect(must(argvExec.mock.calls[1])[1]).toEqual({ timeoutMs: 250 });
 });
 
 // workspaces-f286: a git run from a script a seat starts (here by absolute path, so no PATH shim can see it) must run no git hook. The
@@ -433,7 +434,7 @@ it("workspaces-39r49 L408: a throwing pane read leaves shell null and keeps the 
   f.tmux.getPaneCommand.mockRejectedValue(Error("pane read failed"));
   expect(await f.launch.command("seat@rig", "claude")).toBe("claude");
   expect(f.warn).toHaveBeenCalledTimes(1);
-  expect(String(f.warn.mock.calls[0]![0])).toBe(
+  expect(String(must(f.warn.mock.calls[0])[0])).toBe(
     `[seat launch] Environment correction unavailable for seat@rig (pane_read_failed); using the previous launch command.${gitNotOff("none")}`,
   );
 });
@@ -444,7 +445,7 @@ it("workspaces-39r49 L409: Codex fallback on a non-POSIX pane carries the git ho
   const fallback = await f.launch.command("seat@rig", "codex --no-daemon", { codexCwd: f.root });
   expect(fallback).toBe(`env PATH=${shellQuote(f.env.PATH)} ${GIT_OFF} codex --no-daemon`);
   expect(f.warn).toHaveBeenCalledTimes(1);
-  expect(String(f.warn.mock.calls[0]![0])).toBe(
+  expect(String(must(f.warn.mock.calls[0])[0])).toBe(
     "[seat launch] Environment correction unavailable for seat@rig (non_posix_pane); using the previous launch command.",
   );
 });

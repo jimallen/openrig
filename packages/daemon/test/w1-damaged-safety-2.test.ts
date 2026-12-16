@@ -86,6 +86,7 @@ import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { testHostRegistryPath } from "./helpers/host-environment.js";
+import { must } from "./helpers/must.js";
 
 const NOT_JSON = "{not json";
 
@@ -155,7 +156,7 @@ describe("OF-140: a damaged escalation or prompt aggregate waits for repair; it 
       await tick();
       const [aggregate] = aggregatesFor("worker@r");
       expect(aggregate, "the first tick opened the aggregate").toBeDefined();
-      setColumn(aggregate!.qitemId, column, damaged(aggregate!.qitemId));
+      setColumn(must(aggregate).qitemId, column, damaged(must(aggregate).qitemId));
       const late = await escalatedBaton("worker@r");
       const other = await escalatedBaton("other@r");
       calls.length = 0;
@@ -167,34 +168,34 @@ describe("OF-140: a damaged escalation or prompt aggregate waits for repair; it 
       expect(result.error).toBeUndefined();
       const otherAggregate = aggregatesFor("other@r");
       expect(otherAggregate, "the destination beside the damaged one is escalated as before").toHaveLength(1);
-      expect(calls).toContainEqual({ qitemId: otherAggregate[0]!.qitemId, target: "orch@r" });
+      expect(calls).toContainEqual({ qitemId: must(otherAggregate[0]).qitemId, target: "orch@r" });
       expect(markers(other.qitemId, LADDER_RUNG_PREFIX).length).toBeGreaterThan(0);
       // Not read as absent: no second aggregate for the destination whose aggregate is unreadable, and nothing acted on it.
       expect(db.prepare("SELECT COUNT(*) AS n FROM queue_items WHERE tags LIKE ?").get(`%"${escalationDedupTag("worker@r")}"%`)).toEqual({ n: 1 });
-      expect(calls.filter((call) => call.qitemId === aggregate!.qitemId)).toEqual([]);
+      expect(calls.filter((call) => call.qitemId === must(aggregate).qitemId)).toEqual([]);
       expect(markers(late.qitemId, LADDER_RUNG_PREFIX), "no rung is recorded for a destination whose aggregate cannot take members").toEqual([]);
-      expect(rawTags(aggregate!.qitemId)).not.toContain(late.qitemId);
+      expect(rawTags(must(aggregate).qitemId)).not.toContain(late.qitemId);
       expect(markers(first.qitemId, LADDER_RUNG_PREFIX)).toHaveLength(1);
-      expect(lines).toContain(skippedLine(aggregate!.qitemId, column));
+      expect(lines).toContain(skippedLine(must(aggregate).qitemId, column));
     });
 
     it("once the row is repaired the destination is escalated again and the aggregate gains the member it could not take", async () => {
       await escalatedBaton("worker@r");
       await tick();
       const [aggregate] = aggregatesFor("worker@r");
-      setColumn(aggregate!.qitemId, "chain_of_record", NOT_JSON);
+      setColumn(must(aggregate).qitemId, "chain_of_record", NOT_JSON);
       const late = await escalatedBaton("worker@r");
       await tick();
       expect(markers(late.qitemId, LADDER_RUNG_PREFIX)).toEqual([]);
 
-      setColumn(aggregate!.qitemId, "chain_of_record", null);
+      setColumn(must(aggregate).qitemId, "chain_of_record", null);
       lines.length = 0;
       calls.length = 0;
       const result = await tick();
 
       expect(result.outcome).not.toBe("failed");
       expect(lines.filter((line) => line.includes("skipped"))).toEqual([]);
-      expect(rawTags(aggregate!.qitemId)).toContain(late.qitemId);
+      expect(rawTags(must(aggregate).qitemId)).toContain(late.qitemId);
       expect(markers(late.qitemId, LADDER_RUNG_PREFIX).length).toBeGreaterThan(0);
       expect(aggregatesFor("worker@r")).toHaveLength(1);
     });
@@ -226,16 +227,16 @@ describe("OF-140: a damaged escalation or prompt aggregate waits for repair; it 
       const [blocker] = blockerRows();
       expect(blocker, "the first tick opened the shared blocker").toBeDefined();
       // For `tags` the damage keeps the quoted tag text, as a truncated write does: the blocker is still there.
-      setColumn(blocker!.qitem_id, column, column === "tags" ? rawTags(blocker!.qitem_id).slice(0, -1) : NOT_JSON);
+      setColumn(must(blocker).qitem_id, column, column === "tags" ? rawTags(must(blocker).qitem_id).slice(0, -1) : NOT_JSON);
       const late = await limited("dev-c@r");
       lines.length = 0;
 
       const result = await tick({ now, usageLimitJitterSeconds: 0, getProviderReadModel: model(["dev-a@r", "dev-c@r"]) });
 
       expect(result.outcome, lines.join("\n")).not.toBe("failed");
-      expect(blockerRows().map((row) => row.qitem_id), "no second blocker beside the unreadable one").toEqual([blocker!.qitem_id]);
-      expect(repo.getById(late.qitemId)!.state, "the seat is not parked on a guess").toBe("pending");
-      expect(lines.some((line) => line.includes(`usage-limit blocker ${blocker!.qitem_id}`) && line.includes(`${column} that is not readable JSON`))).toBe(true);
+      expect(blockerRows().map((row) => row.qitem_id), "no second blocker beside the unreadable one").toEqual([must(blocker).qitem_id]);
+      expect(must(repo.getById(late.qitemId)).state, "the seat is not parked on a guess").toBe("pending");
+      expect(lines.some((line) => line.includes(`usage-limit blocker ${must(blocker).qitem_id}`) && line.includes(`${column} that is not readable JSON`))).toBe(true);
     });
   });
 
@@ -260,7 +261,7 @@ describe("OF-140: a damaged escalation or prompt aggregate waits for repair; it 
       await tick({ readPromptState: BLOCKED, now: FUTURE() });
       const [aggregate] = promptAggregates("seat-a@r");
       expect(aggregate, "the first pass opened the prompt aggregate").toBeDefined();
-      setColumn(aggregate!.qitemId, "chain_of_record", NOT_JSON);
+      setColumn(must(aggregate).qitemId, "chain_of_record", NOT_JSON);
       await refusedRow("seat-b@r");
       calls.length = 0;
       lines.length = 0;
@@ -269,9 +270,9 @@ describe("OF-140: a damaged escalation or prompt aggregate waits for repair; it 
 
       expect(passFailed(), lines.join("\n")).toEqual([]);
       expect(promptAggregates("seat-b@r"), "the seat beside the damaged aggregate is escalated").toHaveLength(1);
-      expect(promptAggregates("seat-a@r").map((row) => row.qitemId), "no second aggregate beside the unreadable one").toEqual([aggregate!.qitemId]);
-      expect(calls.filter((call) => call.qitemId === aggregate!.qitemId)).toEqual([]);
-      expect(lines).toContain(skippedLine(aggregate!.qitemId, "chain_of_record"));
+      expect(promptAggregates("seat-a@r").map((row) => row.qitemId), "no second aggregate beside the unreadable one").toEqual([must(aggregate).qitemId]);
+      expect(calls.filter((call) => call.qitemId === must(aggregate).qitemId)).toEqual([]);
+      expect(lines).toContain(skippedLine(must(aggregate).qitemId, "chain_of_record"));
     });
 
     it("a recovery row that exists but cannot be read owns the continuation: the seat is not escalated, the pass goes on, the row is named", async () => {
@@ -344,7 +345,7 @@ describe("OF-136: damaged wake intents do not starve the good ones behind them",
 
     expect(tally.delivered).toBe(3);
     expect([...sent].sort()).toEqual(["reviewer-1@rig", "reviewer-2@rig", "reviewer-3@rig"]);
-    for (const id of good) expect(outbox.getById(id)!.deliveryState).toBe("delivered");
+    for (const id of good) expect(must(outbox.getById(id)).deliveryState).toBe("delivered");
     expect(tally.unreadable).toHaveLength(damaged);
     expect(new Set(tally.unreadable).size, "each damaged intent is named once").toBe(damaged);
     expect((db.prepare("SELECT COUNT(*) AS n FROM outbox_entries WHERE outbox_id LIKE 'wake-intent-bad-%' AND delivery_state = 'pending'").get() as { n: number }).n, "damaged intents stay pending").toBe(damaged);
@@ -543,10 +544,10 @@ describe("workflow readers", () => {
       const bad = await instance("bad");
       db.prepare("UPDATE workflow_instances SET current_frontier_json = ? WHERE instance_id = ?").run(NOT_JSON, bad.instanceId);
       const listed = runtime.listInstancesWithDeadline();
-      const flagged = listed.find((row) => row.instanceId === bad.instanceId)!;
+      const flagged = must(listed.find((row) => row.instanceId === bad.instanceId));
       expect(flagged.unreadable).toEqual(["current_frontier_json"]);
       expect(flagged.deadline).toEqual({ state: "unknown", evidence: null });
-      expect(listed.find((row) => row.instanceId === good.instanceId)!.deadline).toEqual({ state: "healthy", evidence: null });
+      expect(must(listed.find((row) => row.instanceId === good.instanceId)).deadline).toEqual({ state: "healthy", evidence: null });
     });
 
     it("GET /list carries the same verdict over HTTP", async () => {
@@ -559,7 +560,7 @@ describe("workflow readers", () => {
       const res = await hono.request("/api/workflow/list");
       expect(res.status).toBe(200);
       const rows = await res.json() as { instanceId: string; deadline: { state: string } }[];
-      expect(rows.find((row) => row.instanceId === bad.instanceId)!.deadline.state).toBe("unknown");
+      expect(must(rows.find((row) => row.instanceId === bad.instanceId)).deadline.state).toBe("unknown");
     });
   });
 
@@ -578,8 +579,8 @@ describe("workflow readers", () => {
     ])("%s: the damaged exception is left open and named; the resolvable exception after it is closed; project() is not turned into a failure", async (_name, which) => {
       const bad = await instance("bad");
       const good = await instance("good");
-      const badPacket = bad.currentFrontier[0]!;
-      const goodPacket = good.currentFrontier[0]!;
+      const badPacket = must(bad.currentFrontier[0]);
+      const goodPacket = must(good.currentFrontier[0]);
       const badException = await stuckException(bad, badPacket);
       const goodException = await stuckException(good, goodPacket);
       // The good instance's packet is no longer an active frontier obligation, so its exception is resolvable.
@@ -594,8 +595,8 @@ describe("workflow readers", () => {
       const named = logged.mock.calls.map((args) => String(args[0]));
       logged.mockRestore();
       expect(closed).toBe(1);
-      expect(queueRepo.getById(goodException.qitemId)!.state).toBe("done");
-      expect(queueRepo.getById(badException.qitemId)!.state, "an exception that cannot be certified is left open").toBe("pending");
+      expect(must(queueRepo.getById(goodException.qitemId)).state).toBe("done");
+      expect(must(queueRepo.getById(badException.qitemId)).state, "an exception that cannot be certified is left open").toBe("pending");
       expect(named.some((line) => line.includes(`stuck exception ${badException.qitemId} left open`) && line.includes("not readable JSON"))).toBe(true);
     });
   });
@@ -623,7 +624,7 @@ describe("workflow readers", () => {
       const [row] = specRows();
       expect(row, "the scan cached the spec").toBeDefined();
       // The shape an older diagnostic writer left: no version, the only copy of the identity is the stored spec - which is damaged.
-      db.prepare("UPDATE workflow_specs SET version = '', status = 'error', error_message = 'old parse error', spec_json = ? WHERE spec_id = ?").run(NOT_JSON, row!.spec_id);
+      db.prepare("UPDATE workflow_specs SET version = '', status = 'error', error_message = 'old parse error', spec_json = ? WHERE spec_id = ?").run(NOT_JSON, must(row).spec_id);
       unlinkSync(file);
       const logged = vi.spyOn(console, "error").mockImplementation(() => {});
 
@@ -632,15 +633,15 @@ describe("workflow readers", () => {
       const named = logged.mock.calls.map((args) => String(args[0]));
       logged.mockRestore();
       expect(result.removed).toBe(0);
-      expect(specRows()).toEqual([{ spec_id: row!.spec_id, status: "error" }]);
-      expect(named.some((line) => line.includes(row!.spec_id) && line.includes("not readable JSON"))).toBe(true);
+      expect(specRows()).toEqual([{ spec_id: must(row).spec_id, status: "error" }]);
+      expect(named.some((line) => line.includes(must(row).spec_id) && line.includes("not readable JSON"))).toBe(true);
     });
 
     it("control: a blanked row with a readable stored spec and no pin is still removed with its vanished file", () => {
       write(SPEC);
       scan();
       const [row] = specRows();
-      db.prepare("UPDATE workflow_specs SET version = '', status = 'error', error_message = 'old parse error' WHERE spec_id = ?").run(row!.spec_id);
+      db.prepare("UPDATE workflow_specs SET version = '', status = 'error', error_message = 'old parse error' WHERE spec_id = ?").run(must(row).spec_id);
       unlinkSync(file);
       expect(scan().removed).toBe(1);
       expect(specRows()).toEqual([]);
@@ -655,7 +656,7 @@ describe("workflow readers", () => {
       utimesSync(second, base + 99, base + 99);
       scan();
       expect(specRows()).toHaveLength(2);
-      db.prepare("UPDATE workflow_specs SET roles_json = ? WHERE spec_id = ?").run(NOT_JSON, row!.spec_id);
+      db.prepare("UPDATE workflow_specs SET roles_json = ? WHERE spec_id = ?").run(NOT_JSON, must(row).spec_id);
 
       const entries = scanWorkflowSpecs({ specs: new SqliteWorkflowSpecs(db), workflowBuiltinSpecsDir: null });
 

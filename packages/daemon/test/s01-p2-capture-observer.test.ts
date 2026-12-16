@@ -33,6 +33,7 @@ import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repositor
 import { stubOf } from "./helpers/tmux-stub.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 /**
  * 0.6.0 S01/S02 P2 — read-only capture observer.
  * Contract: evidence/offline-contract-s01-s02-dev60/CONTRACT.md rev 2.2 §1.5 and
@@ -122,15 +123,15 @@ describe("S01/S02 P2 capture observer", () => {
         seam: "send_verify",
         binding: { sessionName: "dev-impl@obs-rig", nodeId: node.id, occupant, pane: "%7" },
         runtime: "codex",
-        sentHash: hashSentText(t.calls.sendText[0]!),
+        sentHash: hashSentText(must(t.calls.sendText[0])),
         pre: { state: "captured", content: "before\n❯ " },
         post: { state: "captured", content: "before\nhello world\n❯ " },
         regexResult: { ok: true, outcome: "delivered", verified: true },
       });
-      expect(obs!.seq).toBe(2); // seq 1 is this send's readiness probe
-      expect(typeof obs!.attemptId).toBe("string");
+      expect(must(obs).seq).toBe(2); // seq 1 is this send's readiness probe
+      expect(typeof must(obs).attemptId).toBe("string");
       expect(Object.isFrozen(obs)).toBe(true);
-      expect(Object.isFrozen(obs!.binding)).toBe(true);
+      expect(Object.isFrozen(must(obs).binding)).toBe(true);
     });
 
     it("null capture is unavailable(empty_or_failed); a thrown capture is capture_error", async () => {
@@ -141,8 +142,8 @@ describe("S01/S02 P2 capture observer", () => {
       const result = await transport(t.adapter, o).send("dev-impl@obs-rig", "x", { verify: true });
       expect(result.outcome).toBe("rendered-unconfirmed");
       const [obs] = await sendObs(o);
-      expect(obs!.pre).toMatchObject({ state: "unavailable", cause: "empty_or_failed" });
-      expect(obs!.post).toMatchObject({ state: "unavailable", cause: "capture_error" });
+      expect(must(obs).pre).toMatchObject({ state: "unavailable", cause: "empty_or_failed" });
+      expect(must(obs).post).toMatchObject({ state: "unavailable", cause: "capture_error" });
       expect(o.stats().missingCaptures).toBe(2); // the probe's capture succeeded
     });
 
@@ -152,9 +153,9 @@ describe("S01/S02 P2 capture observer", () => {
       const o = new CaptureObserver();
       await transport(t.adapter, o).send("dev-impl@obs-rig", "x");
       const [obs] = await sendObs(o);
-      expect(obs!.pre).toEqual({ state: "not_requested" });
-      expect(obs!.post).toEqual({ state: "not_requested" });
-      expect(obs!.regexResult).toEqual({ ok: true });
+      expect(must(obs).pre).toEqual({ state: "not_requested" });
+      expect(must(obs).post).toEqual({ state: "not_requested" });
+      expect(must(obs).regexResult).toEqual({ ok: true });
       expect(t.calls.capture).toBe(1); // only the pre-existing readiness-probe capture; P2 adds none
     });
 
@@ -165,9 +166,9 @@ describe("S01/S02 P2 capture observer", () => {
       const result = await transport(t.adapter, o).send("dev-impl@obs-rig", "x", { verify: true });
       expect(result.reason).toBe("send_failed");
       const [obs] = await sendObs(o);
-      expect(obs!.pre.state).toBe("captured");
-      expect(obs!.post).toEqual({ state: "not_reached" });
-      expect(obs!.regexResult).toMatchObject({ ok: false, outcome: "failed", reason: "send_failed" });
+      expect(must(obs).pre.state).toBe("captured");
+      expect(must(obs).post).toEqual({ state: "not_reached" });
+      expect(must(obs).regexResult).toMatchObject({ ok: false, outcome: "failed", reason: "send_failed" });
       expect(o.stats().notReachedCaptures).toBe(1);
     });
 
@@ -179,7 +180,7 @@ describe("S01/S02 P2 capture observer", () => {
       const o = new CaptureObserver();
       await transport(t.adapter, o).send("dev-impl@obs-rig", "x", { verify: true });
       const [obs] = await sendObs(o);
-      expect(obs!.binding.pane).toBe("%7");
+      expect(must(obs).binding.pane).toBe("%7");
     });
 
     it.each([undefined, 100])("readiness probes carry the send-entry binding after a rebind (wait=%s)", async (waitForIdleMs) => {
@@ -192,8 +193,8 @@ describe("S01/S02 P2 capture observer", () => {
       await transport(t.adapter, o).send("dev-impl@obs-rig", "x", { waitForIdleMs });
       const [probe, send] = await drainAll(o);
       const expected = { sessionName: "dev-impl@obs-rig", nodeId: node.id, occupant, pane: "%7" };
-      expect(probe!.binding).toEqual(expected);
-      expect(send!.binding).toEqual(expected);
+      expect(must(probe).binding).toEqual(expected);
+      expect(must(send).binding).toEqual(expected);
     });
 
     it("capture sequence and time survive sends completing in reverse order", async () => {
@@ -219,14 +220,16 @@ describe("S01/S02 P2 capture observer", () => {
       await tr.send("dev-impl@obs-rig", "second", { verify: true });
       release();
       await first;
-      const [second, earlier] = await sendObs(o);
-      expect(earlier!.sentHash).toBe(hashSentText(t.calls.sendText[0]!));
-      expect(second!.seq).toBeLessThan(earlier!.seq);
-      expect(earlier!.pre).toHaveProperty("captureSeq", expect.any(Number));
-      if (earlier!.pre.state !== "captured" || earlier!.post.state !== "captured" || second!.pre.state !== "captured") throw Error("missing capture");
-      expect(earlier!.pre.captureSeq).toBeLessThan(earlier!.post.captureSeq);
-      expect(earlier!.post.captureSeq).toBeLessThan(second!.pre.captureSeq);
-      expect(Date.parse(earlier!.pre.capturedAt)).toBeLessThan(Date.parse(earlier!.completedAt));
+      const [secondRaw, earlierRaw] = await sendObs(o);
+      const second = must(secondRaw);
+      const earlier = must(earlierRaw);
+      expect(earlier.sentHash).toBe(hashSentText(must(t.calls.sendText[0])));
+      expect(second.seq).toBeLessThan(earlier.seq);
+      expect(earlier.pre).toHaveProperty("captureSeq", expect.any(Number));
+      if (earlier.pre.state !== "captured" || earlier.post.state !== "captured" || second.pre.state !== "captured") throw Error("missing capture");
+      expect(earlier.pre.captureSeq).toBeLessThan(earlier.post.captureSeq);
+      expect(earlier.post.captureSeq).toBeLessThan(second.pre.captureSeq);
+      expect(Date.parse(earlier.pre.capturedAt)).toBeLessThan(Date.parse(earlier.completedAt));
     });
 
     it("a historical session row does not label the current binding's pane/occupant", async () => {
@@ -237,7 +240,7 @@ describe("S01/S02 P2 capture observer", () => {
       // The node's binding still names dev-impl@obs-rig; sending to the OLD name must not borrow it.
       await transport(terminal().adapter, o).send("dev-impl-old@obs-rig", "x");
       const [obs] = await sendObs(o);
-      expect(obs!.binding).toMatchObject({ sessionName: "dev-impl-old@obs-rig", pane: null, occupant: null });
+      expect(must(obs).binding).toMatchObject({ sessionName: "dev-impl-old@obs-rig", pane: null, occupant: null });
     });
   });
 
@@ -342,7 +345,7 @@ describe("S01/S02 P2 capture observer", () => {
       release();
       await pending;
       const [obs] = await drainAll(o);
-      expect(obs!.binding).toEqual({ sessionName: "s@r", nodeId: mintNodeId("original"), occupant: "original-occupant", pane: "%7" });
+      expect(must(obs).binding).toEqual({ sessionName: "s@r", nodeId: mintNodeId("original"), occupant: "original-occupant", pane: "%7" });
     });
     it("records captured, null and thrown captures with the classification verdict", async () => {
       const o = new CaptureObserver();
@@ -353,9 +356,9 @@ describe("S01/S02 P2 capture observer", () => {
       const failed = await probe(() => { return Promise.reject(new Error("gone")); });
       const [a, b, c] = await drainAll(o);
       expect(a).toMatchObject({ seam: "probe_activity", pre: { state: "captured" }, post: { state: "not_requested" }, regexResult: { state: idle.state } });
-      expect(b!.pre).toMatchObject({ state: "unavailable", cause: "empty_or_failed" });
-      expect(c!.pre).toMatchObject({ state: "unavailable", cause: "capture_error" });
-      expect(c!.regexResult).toEqual({ state: failed.state, reason: "capture_failed" });
+      expect(must(b).pre).toMatchObject({ state: "unavailable", cause: "empty_or_failed" });
+      expect(must(c).pre).toMatchObject({ state: "unavailable", cause: "capture_error" });
+      expect(must(c).regexResult).toEqual({ state: failed.state, reason: "capture_failed" });
     });
 
     it("with no observer the probe result is unchanged", async () => {

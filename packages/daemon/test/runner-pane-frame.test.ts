@@ -5,6 +5,7 @@
 import { EventEmitter } from "node:events";
 import { describe, expect, it } from "vitest";
 import { charWidth, inputView, PaneFrame, reflowedRows, ruleText } from "../src/adapters/runner-pane-frame.js";
+import { must } from "./helpers/must.js";
 
 const ESC = "\u001b";
 
@@ -125,7 +126,7 @@ describe("the frame's writes", () => {
     expect(seen).toEqual([["reply\n", "utf8", cb]]);
     expect(log[0]).toBe(`RAW ${JSON.stringify(`${ESC}8`)}`);
     expect(log[1]).toBe("EMIT");
-    expect(log[2]!.startsWith(`RAW ${JSON.stringify(`${ESC}7${ESC}[?7l`).slice(0, -1)}`)).toBe(true);
+    expect(must(log[2]).startsWith(`RAW ${JSON.stringify(`${ESC}7${ESC}[?7l`).slice(0, -1)}`)).toBe(true);
     expect(log).toHaveLength(3);
     void original;
   });
@@ -151,7 +152,7 @@ describe("the frame's writes", () => {
     stream.rows = 17; stream.columns = 32;
     stream.emit("resize");
     // rule 80 -> 3 rows, input "❯ " + 40 = 42 -> 2 rows: 5 stale rows, the first at row 13
-    expect(log[0]!.startsWith(`RAW ${JSON.stringify(`${ESC}[1;15r${ESC}[13;1H${ESC}[J${ESC}[13;1H${ESC}7`).slice(0, -1)}`)).toBe(true);
+    expect(must(log[0]).startsWith(`RAW ${JSON.stringify(`${ESC}[1;15r${ESC}[13;1H${ESC}[J${ESC}[13;1H${ESC}7`).slice(0, -1)}`)).toBe(true);
   });
   // OF-218 (review of216 F1). A wide character cannot split at the wrap: the core leaves the last cell of the row blank and moves it to the next
   // row, so a row of wide characters reflows to MORE rows than ceil(width / columns). Measured on a private core (hc 0.1.17): 60 あ typed at
@@ -164,7 +165,7 @@ describe("the frame's writes", () => {
     stream.rows = 20; stream.columns = 31;
     stream.emit("resize");
     // rule 200 columns -> 7 rows, input row 5 rows: 12 stale rows, the first at row 20 - 12 + 1 = 9
-    expect(log[0]!.startsWith(`RAW ${JSON.stringify(`${ESC}[1;18r${ESC}[9;1H${ESC}[J${ESC}[9;1H${ESC}7`).slice(0, -1)}`)).toBe(true);
+    expect(must(log[0]).startsWith(`RAW ${JSON.stringify(`${ESC}[1;18r${ESC}[9;1H${ESC}[J${ESC}[9;1H${ESC}7`).slice(0, -1)}`)).toBe(true);
   });
   // OF-218, second cause (measured on the same core, ASCII only): the core reflows the input row together with the cursor cell. A line that fills
   // the row to columns-1 with the cursor at its end occupies `columns` cells, so at one column less it is two rows; with the cursor inside the line
@@ -176,7 +177,7 @@ describe("the frame's writes", () => {
     stream.columns = 31;
     stream.emit("resize");
     // rule 32 columns -> 2 rows, input row ("❯ " + 29 + the cursor cell = 32 cells) 2 rows: 4 stale rows, the first at row 17
-    expect(log[0]!.startsWith(`RAW ${JSON.stringify(`${ESC}[1;18r${ESC}[17;1H${ESC}[J${ESC}[17;1H${ESC}7`).slice(0, -1)}`)).toBe(true);
+    expect(must(log[0]).startsWith(`RAW ${JSON.stringify(`${ESC}[1;18r${ESC}[17;1H${ESC}[J${ESC}[17;1H${ESC}7`).slice(0, -1)}`)).toBe(true);
   });
   it("a cursor inside the line adds no cell: the same line with the cursor at column 5 is 1 row at 31 columns (3 stale rows, the first at row 18)", () => {
     const { stream, log, frame } = rig();
@@ -184,7 +185,7 @@ describe("the frame's writes", () => {
     frame.start(); frame.setInput("x".repeat(29), 5); log.length = 0;
     stream.columns = 31;
     stream.emit("resize");
-    expect(log[0]!.startsWith(`RAW ${JSON.stringify(`${ESC}[1;18r${ESC}[18;1H${ESC}[J${ESC}[18;1H${ESC}7`).slice(0, -1)}`)).toBe(true);
+    expect(must(log[0]).startsWith(`RAW ${JSON.stringify(`${ESC}[1;18r${ESC}[18;1H${ESC}[J${ESC}[18;1H${ESC}7`).slice(0, -1)}`)).toBe(true);
   });
   it("a growth in width (the frame was drawn at 32 columns, one row each) erases two rows and opens a line at the bottom of the region so the last output line is kept", () => {
     const { stream, log, frame } = rig();

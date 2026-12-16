@@ -23,6 +23,7 @@ import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { must } from "./helpers/must.js";
 
 const PENDING: HcPendingSend = { version: 1, seat: "reviewer@rig", address: "t4", token: "tok-9", sendStartedAtMs: 4_100_000_000_000, preTurn: 2, preStatus: "idle", preReported: true, commandLed: false, preScreen: null, pasteEchoes: false };
 
@@ -88,9 +89,9 @@ describe("a wake to an hc seat whose delivery is not confirmed", () => {
   it.each([["waiting_on_person", "waiting_on_person"], ["delivery_outcome_unknown", "outcome_unknown"]] as const)("%s settles the row indeterminate with the pending record, never failed", async (reason, evidence) => {
     h.next.result = unknownResult(reason);
     const { qitemId, outboxId } = await h.handoff();
-    const row = h.outbox.getById(outboxId)!;
+    const row = must(h.outbox.getById(outboxId));
     expect(row).toMatchObject({ deliveryState: "indeterminate", deliveryPath: "hc", ackEvidence: evidence });
-    expect(JSON.parse(row.ackDetail!)).toEqual(PENDING);
+    expect(JSON.parse(must(row.ackDetail))).toEqual(PENDING);
     expect(h.repo.getById(qitemId)?.lastNudgeResult).toMatch(/^indeterminate:/);
   });
 
@@ -124,7 +125,7 @@ describe("a tmux fallback to an hc seat that is not confirmed (the native inbox'
     const res = unknownResult("delivery_outcome_unknown");
     const outcome = nativeFallbackOutcome(res, labelForTmuxSend(res));
     expect(outcome).toMatchObject({ state: "indeterminate", unconfirmed: true, undelivered: false, label: { path: "hc", evidence: "outcome_unknown" } });
-    expect(JSON.parse(outcome.label.detail!)).toEqual(PENDING);
+    expect(JSON.parse(must(outcome.label.detail))).toEqual(PENDING);
   });
 });
 
@@ -181,7 +182,7 @@ describe("the sweep of rows the core may still deliver", () => {
     expect(await sweep(verify)).toEqual({ delivered: 1, gone: 0, open: 0, unreadable: [] });
     expect(verify).toHaveBeenCalledWith(PENDING);
     expect(h.outbox.getById(outboxId)).toMatchObject({ deliveryState: "delivered", deliveryPath: "hc", ackEvidence: "verified_after_wait", ackDetail: "turn_with_token" });
-    expect(h.outbox.getById(outboxId)!.deliveredAt).not.toBeNull();
+    expect(must(h.outbox.getById(outboxId)).deliveredAt).not.toBeNull();
     expect(h.repo.getById(qitemId)?.lastNudgeResult).toBe("verified");
   });
 
@@ -190,8 +191,8 @@ describe("the sweep of rows the core may still deliver", () => {
     const gone: HcDeliveryOutcome = { state: "not_delivered", reason: "core_restarted_send_gone", code: "send_gone", message: "gone" };
     expect(await sweep(() => Promise.resolve(gone))).toEqual({ delivered: 0, gone: 1, open: 0, unreadable: [] });
     expect(h.outbox.getById(outboxId)).toMatchObject({ deliveryState: "indeterminate", deliveryPath: "hc", ackEvidence: "send_gone" });
-    expect(JSON.parse(h.outbox.getById(outboxId)!.ackDetail!)).toEqual(PENDING);  // the pending record is kept as evidence
-    expect(h.outbox.getById(outboxId)!.deliveredAt).toBeNull();
+    expect(JSON.parse(must(must(h.outbox.getById(outboxId)).ackDetail))).toEqual(PENDING);  // the pending record is kept as evidence
+    expect(must(h.outbox.getById(outboxId)).deliveredAt).toBeNull();
     expect(h.outbox.listHcUnsettled().map((r) => r.outboxId)).toEqual([outboxId]);
     expect(h.repo.getById(qitemId)?.lastNudgeResult).toBe("failed:core_restarted_send_gone");
     // Decided once: the next sweep asks nothing about it, and it cannot be settled delivered or marked gone again.

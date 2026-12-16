@@ -40,6 +40,7 @@ import {
   type TaskTokenSeatRef,
   type TaskTokenWindow,
 } from "./eval-ledger.js";
+import { must } from "./must.js";
 
 export const PI_SQLITE_LEDGER_SOURCE = "pi_usage_entries_sqlite";
 export const PI_SESSION_LEDGER_SOURCE = "pi_session_jsonl";
@@ -102,7 +103,7 @@ export function measurePiUsageEntries(
   let unknownOriginInWindow = false;
 
   for (let idx = 0; idx < rows.length; idx++) {
-    const row = rows[idx]!;
+    const row = must(rows[idx]);
     if (filter.seatSession !== undefined && row.seat_session !== filter.seatSession) continue;
     if (filter.piSessionId !== undefined && row.pi_session_id !== filter.piSessionId) continue;
     if (filter.occupantGeneration !== undefined && row.occupant_generation !== filter.occupantGeneration) continue;
@@ -168,7 +169,7 @@ export function measurePiUsageEntries(
     costTotalUsd: turns === 0 ? null : costTotalUsd,
     turns,
     source: PI_SQLITE_LEDGER_SOURCE,
-    model: models.size === 1 ? [...models][0]! : null,
+    model: models.size === 1 ? must([...models][0]) : null,
     warnings,
   };
 }
@@ -189,7 +190,7 @@ export function measurePiSessionJsonl(
   const nonEmptyLines: { lineNo: number; raw: string; record: Record<string, unknown> }[] = [];
   const lines = jsonl.split("\n");
   for (let idx = 0; idx < lines.length; idx++) {
-    const raw = lines[idx]!.trim();
+    const raw = must(lines[idx]).trim();
     if (raw.length === 0) continue;
     let parsed: unknown;
     try {
@@ -222,7 +223,7 @@ export function measurePiSessionJsonl(
 
   // Delegate session-header boundary parsing to the authoritative domain policy.
   // A missing or corrupt header yields `null` (origin unknown, never assumed own) -> fail closed.
-  const first = nonEmptyLines[0]!;
+  const first = must(nonEmptyLines[0]);
   const boundary = parsePiSessionHeader(first.raw);
   const sessionId = typeof first.record["id"] === "string" && first.record["id"].trim().length > 0
     ? first.record["id"].trim()

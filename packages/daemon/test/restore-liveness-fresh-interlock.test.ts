@@ -64,6 +64,7 @@ import { inventoryOver } from "./helpers/seat-inventory.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
+import { must } from "./helpers/must.js";
 
 const blockFs = {
   exists: (p: string) => fs.existsSync(p),
@@ -229,7 +230,7 @@ describe("integ21 nit 1: OF-33 liveness refusal x OF-32s3 --fresh through one re
     });
     expect(outcome.ok, JSON.stringify(outcome)).toBe(true);
     if (!outcome.ok) throw new Error("launch failed");
-    const node = rigRepo.getRig(outcome.result.rigId)!.nodes[0]!;
+    const node = must(must(rigRepo.getRig(outcome.result.rigId)).nodes[0]);
     delivered = [];
     return { rigId: outcome.result.rigId, nodeId: node.id, sessionName: "dev-impl@team" };
   }
@@ -238,7 +239,7 @@ describe("integ21 nit 1: OF-33 liveness refusal x OF-32s3 --fresh through one re
     .filter((f) => f.path === "guidance/role.md" || f.path === "CULTURE.md")
     .map((f) => {
       const sha = ["aaaaaaa", "bbbbbbb", "ccccccc"].find((s) => f.absolutePath.includes(`${path.sep}${s}${path.sep}`));
-      return `${f.path}:${sha ? sha[0]!.toUpperCase() : f.absolutePath}`;
+      return `${f.path}:${sha ? must(sha[0]).toUpperCase() : f.absolutePath}`;
     })
     .sort();
   const storedFiles = (nodeId: string) => JSON.parse((db.prepare("SELECT resolved_files_json FROM node_startup_context WHERE node_id = ?").get(nodeId) as { resolved_files_json: string }).resolved_files_json) as ResolvedStartupFile[];
@@ -254,8 +255,8 @@ describe("integ21 nit 1: OF-33 liveness refusal x OF-32s3 --fresh through one re
   async function launchTwo() {
     for (const sha of ["aaaaaaa", "bbbbbbb", "ccccccc"]) fs.writeFileSync(path.join(root, "releases", sha, "rigs", "team", "rig.yaml"), twoSeatRig());
     const first = await launchRig();
-    const nodes = rigRepo.getRig(first.rigId)!.nodes;
-    const idOf = (logicalId: string) => nodes.find((n) => n.logicalId === logicalId)!.id;
+    const nodes = must(rigRepo.getRig(first.rigId)).nodes;
+    const idOf = (logicalId: string) => must(nodes.find((n) => n.logicalId === logicalId)).id;
     // qa starts fresh by its restore policy (the snapshot must carry it) but is never listed with --fresh.
     db.prepare("UPDATE sessions SET restore_policy = 'checkpoint_only' WHERE node_id = ?").run(idOf("dev.qa"));
     const snapshotId = snapshotCapture.captureSnapshot(first.rigId, "manual").id;
@@ -361,10 +362,10 @@ describe("integ21 nit 1: OF-33 liveness refusal x OF-32s3 --fresh through one re
 
     expect(outcome.ok, JSON.stringify(outcome)).toBe(true);
     if (!outcome.ok) return;
-    const byId = (logicalId: string) => outcome.result.nodes.find((n) => n.logicalId === logicalId)!;
+    const byId = (logicalId: string) => must(outcome.result.nodes.find((n) => n.logicalId === logicalId));
     // Only the listed seat re-reads the spec; the other comes up on its saved setup.
     expect(s.reads).toHaveBeenCalledTimes(1);
-    expect(s.reads.mock.calls[0]![0].nodeId).toBe(rig.impl);
+    expect(must(s.reads.mock.calls[0])[0].nodeId).toBe(rig.impl);
     expect(byId("dev.impl").status, JSON.stringify(byId("dev.impl"))).toBe("fresh-primed");
     expect(byId("dev.impl").startupSource).toEqual(specB());
     expect(byId("dev.qa").status, JSON.stringify(byId("dev.qa"))).toBe("fresh-primed");
@@ -375,7 +376,7 @@ describe("integ21 nit 1: OF-33 liveness refusal x OF-32s3 --fresh through one re
     expect(releaseOf(storedFiles(rig.qa))).toEqual(["CULTURE.md:A", "guidance/role.md:A"]);
     // Ordering: the liveness probe was asked before the spec was read and before any session was created.
     const firstProbe = Math.min(...(Reflect.get(tmux, "probeSession") as ReturnType<typeof vi.fn<TmuxAdapter["probeSession"]>>).mock.invocationCallOrder);
-    expect(firstProbe).toBeLessThan(s.reads.mock.invocationCallOrder[0]!);
+    expect(firstProbe).toBeLessThan(must(s.reads.mock.invocationCallOrder[0]));
     expect(firstProbe).toBeLessThan(Math.min(...(Reflect.get(tmux, "createSession") as ReturnType<typeof vi.fn<TmuxAdapter["createSession"]>>).mock.invocationCallOrder));
     // Both seats' sessions were started (positive control for the absence rows above).
     expect(Reflect.get(tmux, "createSession")).toHaveBeenCalledTimes(2);

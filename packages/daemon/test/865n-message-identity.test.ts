@@ -21,6 +21,7 @@ import { targetNode } from "../src/domain/seat-messaging/target-node.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { farSeatName } from "../src/domain/seat-messaging/far-seat.js";
 import { formatNonSeatSender } from "../src/domain/seat-messaging/non-seat-sender.js";
+import { must } from "./helpers/must.js";
 
 const stored = (over: Partial<StoredMessageIdentity> = {}): StoredMessageIdentity => ({
   sender: "lead@rig", destination: "dev@rig", body: "the text", messageClass: "content", targetNodeId: null,
@@ -138,7 +139,7 @@ describe("the outbox adapter's entry paths ask the rule (workspaces-865n)", () =
     accept({ freezeBody: true });
     expect(store.moveToSuccessor(messageId("m1"), "successor@rig", targetNode.noLocalNode())).toBe(true);
     expect(() => accept({ freezeBody: true, body: "the alert, rebuilt" })).not.toThrow();
-    expect(outbox.getById("m1")!.destinationSession).toBe("successor@rig");
+    expect(must(outbox.getById("m1")).destinationSession).toBe("successor@rig");
   });
 
   it("CoS pin: a frozen id re-sent by another sender is refused at the pump's accept", () => {
@@ -210,7 +211,7 @@ describe("the outbox adapter's entry paths ask the rule (workspaces-865n)", () =
     it("a row stored with no class reads as content", () => {
       accept();
       db.prepare("UPDATE outbox_entries SET class = NULL WHERE outbox_id = 'm1'").run();
-      expect(outbox.getById("m1")!.messageClass).toBe("content");
+      expect(must(outbox.getById("m1")).messageClass).toBe("content");
       expect(() => accept()).not.toThrow();
       expect(() => accept({ messageClass: "nudge" })).toThrow(expect.objectContaining({ code: "delivery_identity_conflict" }));
     });

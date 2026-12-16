@@ -21,6 +21,7 @@ import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repositor
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 import { nodeLoopYield } from "../src/adapters/node-loop-yield.js";
+import { must } from "./helpers/must.js";
 interface WhoamiResponse {
   resolvedBy?: string;
   identity?: { logicalId: string; sessionName: string };
@@ -83,8 +84,8 @@ describe("whoami routes", () => {
     expect(res.status).toBe(200);
     const body = await jsonOf<WhoamiResponse>(res);
     expect(body.resolvedBy).toBe("node_id");
-    expect(body.identity!.logicalId).toBe("dev.impl");
-    expect(body.identity!.sessionName).toBe("dev-impl@my-rig");
+    expect(must(body.identity).logicalId).toBe("dev.impl");
+    expect(must(body.identity).sessionName).toBe("dev-impl@my-rig");
     expect(body.transcript).toBeDefined();
     expect(body.commands).toBeDefined();
   });
@@ -106,7 +107,7 @@ describe("whoami routes", () => {
     expect(res.status).toBe(200);
     const body = await jsonOf<WhoamiResponse>(res);
     expect(body.resolvedBy).toBe("session_name");
-    expect(body.identity!.logicalId).toBe("dev.impl");
+    expect(must(body.identity).logicalId).toBe("dev.impl");
   });
 
   it("runs the permission observer only for the explicit current-seat diagnostic", async () => {

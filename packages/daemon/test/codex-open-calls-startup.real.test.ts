@@ -35,6 +35,7 @@ import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repositor
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 import { parseSeatPostureAnswers, waitForAnswersJson, type SeatPostureAnswers } from "./helpers/seat-posture-answers-io.js";
+import { must } from "./helpers/must.js";
 const here = dirname(fileURLToPath(import.meta.url));
 const CHILD = resolve(here, "helpers/seat-posture-startup-daemon.ts");
 const SEAT = "cx1@o31-rig";
@@ -89,12 +90,12 @@ describe.skipIf(!HC)("a Codex seat's running tool, through the real createDaemon
         current = sessions.registerSession(node.id, mintSessionName(seat), i === 0 ? "initial" : "fresh");
         if (token) expect(updateResumeToken(sessions, current.id, "codex", token, "operator")).toBe(true);
       }
-      forceSessionStatus(sessions, current!.id, "running");
+      forceSessionStatus(sessions, must(current).id, "running");
       const terminal = await core.client.call<{ id: string }>("terminal.run", {
         argv: ["/bin/sh", "-c", "sleep 600"], name: hcTerminalName(seat), labels: { "openrig.seat": seat }, no_parent: true, no_notify: true, outlive_parent: true, cwd: dir,
       });
       seedSeatBinding(sessions, node.id, { attachmentType: "hc", tmuxSession: seat, terminalAddress: terminal.id });
-      const generation = sessions.currentOccupantTenure(node.id)!.generationUuid;
+      const generation = must(sessions.currentOccupantTenure(node.id)).generationUuid;
       expect(store.recordHookEvent({ sessionName: seat, runtime: "codex", hookEvent: "UserPromptSubmit", subtype: null, occurredAt: new Date(now - 90_000).toISOString(), generation }).ok).toBe(true);
     };
     await codexSeat("cx1", SEAT, [THREAD]);
@@ -120,21 +121,21 @@ describe.skipIf(!HC)("a Codex seat's running tool, through the real createDaemon
   it("the daemon's own transport and node list name the open exec", async () => {
     const answers = await ask(SEAT);
     expect(answers.viaTransport, "startup hands the source to the SessionTransport").toMatchObject({ kind: "busy", tool: "exec" });
-    expect(answers.viaTransport!.line).toBe("busy: running exec for 30 s (since 01-01 23:59Z)");
+    expect(must(answers.viaTransport).line).toBe("busy: running exec for 30 s (since 01-01 23:59Z)");
     expect(answers.viaRoute, "the node list route sees it through the server's context").toMatchObject({ kind: "busy", tool: "exec" });
   }, 120_000 * MAX_LOAD_SCALE);
 
   it("reports the same open exec without a date before midnight", async () => {
     const answers = await ask(SEAT, fixtureNow - 20_000);
     expect(answers.viaTransport, "startup hands the source to the SessionTransport").toMatchObject({ kind: "busy", tool: "exec" });
-    expect(answers.viaTransport!.line).toBe("busy: running exec for 10 s (since 23:59Z)");
+    expect(must(answers.viaTransport).line).toBe("busy: running exec for 10 s (since 23:59Z)");
     expect(answers.viaRoute, "the node list route sees it through the server's context").toMatchObject({ kind: "busy", tool: "exec" });
   }, 120_000 * MAX_LOAD_SCALE);
 
   it("a seat relaunched fresh, its token not yet known, shows no earlier session's call", async () => {
     const answers = await ask(FRESH_SEAT);
     expect(answers.viaTransport).toMatchObject({ kind: "busy", tool: null });
-    expect(answers.viaTransport!.line).toMatch(/^busy: turn running, last hook UserPromptSubmit /);
+    expect(must(answers.viaTransport).line).toMatch(/^busy: turn running, last hook UserPromptSubmit /);
     expect(answers.viaRoute).toMatchObject({ kind: "busy", tool: null });
   }, 120_000 * MAX_LOAD_SCALE);
 });

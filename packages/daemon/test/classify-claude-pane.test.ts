@@ -3,6 +3,7 @@
 // the foreground group's Claude as its descendant).
 import { describe, expect, it } from "vitest";
 import { classifyClaudePane, type NativeProcessRow } from "../src/domain/native-process-lineage.js";
+import { must } from "./helpers/must.js";
 
 const startedAt = "Sun Oct  4 15:21:03 2026";
 const claudePath = "/fixture/.local/share/claude/versions/2.1.289";
@@ -38,7 +39,7 @@ describe("classifyClaudePane", () => {
     expect(await classify(table().map((r) => (r.pid === 10 ? { ...r, tpgid: undefined } : r)))).toBe("unknown");
   });
   it("unknown: two Claudes answer in the same foreground group, or a pid repeats in the table", async () => {
-    expect(await classify([...table(), { ...table()[2]!, pid: 13 }])).toBe("unknown");
-    expect(await classify([...table(), { ...table()[2]! }])).toBe("unknown");
+    expect(await classify([...table(), { ...must(table()[2]), pid: 13 }])).toBe("unknown");
+    expect(await classify([...table(), { ...must(table()[2]) }])).toBe("unknown");
   });
 });

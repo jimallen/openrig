@@ -39,6 +39,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 const SEAT = "dev@hr";
 
 describe("a wake's record", () => {
@@ -174,7 +175,7 @@ describe("SessionTransport and the pump", () => {
         clock.now = HOOK_AT + 66 * 60_000;
         const outbox = new OutboxHandler(db);
         outbox.record({ messageClass: "content", outboxId: "wake-intent-a", senderSession: "lead@hr", destinationSession: SEAT, body: "wake" }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), SEAT));
-        const deliveryCustody = outbox.claimDelivery(["wake-intent-a"], "wake")!;
+        const deliveryCustody = must(outbox.claimDelivery(["wake-intent-a"], "wake"));
         const result = await transport.send(SEAT, "wake", { committedOutboxIds: ["wake-intent-a"], deliveryCustody, actorSession: "lead@hr" });
         expect(result.seatPosture?.kind).toBe("unknown-open-turn");
       });
@@ -322,22 +323,22 @@ describe("SessionTransport and the pump", () => {
       for (const id of ["wake-intent-a", "wake-intent-b"]) {
         outbox.record({ messageClass: "nudge", outboxId: id, senderSession: "lead@hr", destinationSession: SEAT, body: `wake ${id}` }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), SEAT));
       }
-      const deliveryCustody = outbox.claimDelivery(["wake-intent-a", "wake-intent-b"], "wake")!;
+      const deliveryCustody = must(outbox.claimDelivery(["wake-intent-a", "wake-intent-b"], "wake"));
       const result = await transport.send(SEAT, "joined text", { committedOutboxIds: ["wake-intent-a", "wake-intent-b"], deliveryCustody, actorSession: "lead@hr" });
       expect(writes).toEqual([]);
       expect(result).toMatchObject({ ok: true, outcome: "retained", reason: "handed_to_pump" });
       for (const id of ["wake-intent-a", "wake-intent-b"]) {
         expect(row(id)).toMatchObject({ delivery_state: "pending", lane: 2, class: "nudge" });
-        expect(row(id)!["message_state"]).not.toBeNull();
+        expect(must(row(id))["message_state"]).not.toBeNull();
         outbox.finalizeDelivery(id, "retained");
-        expect(row(id)!["delivery_state"]).toBe("pending");
+        expect(must(row(id))["delivery_state"]).toBe("pending");
       }
       expect(outbox.listPending("wake-intent-")).toEqual([]);
     });
 
     it("the pump's own attempt goes through: it is not handed back to itself", async () => {
       const accepted = built.store.accept({ messageClass: "content", id: messageId("m1"), seat: SEAT, sender: "unknown", body: "hello" }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), SEAT));
-      const pumpCustody = built.store.claimAttempts([accepted], Date.now() + 60_000)!;
+      const pumpCustody = must(built.store.claimAttempts([accepted], Date.now() + 60_000));
       const result = await transport.send(SEAT, "hello", { deliveryId: "m1", pumpAttempt: true, pumpCustody });
       expect(result.reason).not.toBe("handed_to_pump");
       expect(writes.join("")).toContain("hello");
@@ -407,7 +408,7 @@ describe("SessionTransport and the pump", () => {
     build(true);
     const outbox = new OutboxHandler(db);
     for (const id of ["wake-intent-a", "wake-intent-b"]) outbox.record({ messageClass: "content", outboxId: id, senderSession: "lead@hr", destinationSession: SEAT, body: id }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), SEAT));
-    const deliveryCustody = outbox.claimDelivery(["wake-intent-a", "wake-intent-b"], "wake")!;
+    const deliveryCustody = must(outbox.claimDelivery(["wake-intent-a", "wake-intent-b"], "wake"));
     const result = await transport.send(SEAT, "wake-intent-a\nwake-intent-b", { committedOutboxIds: ["wake-intent-a", "wake-intent-b"], deliveryCustody });
     await new Promise((r) => setImmediate(r));
     expect(result.reason).toBe("handed_to_pump");

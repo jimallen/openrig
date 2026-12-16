@@ -18,6 +18,7 @@ import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 import { instantOf } from "../src/domain/time-values.js";
+import { must } from "./helpers/must.js";
 
 // Exercise the real adapter classifier over a delayed, inert tmux reply.
 // Send deliberately omits the optional delivery guard to test the shared writer too.
@@ -70,13 +71,13 @@ describe.each(["capture", "send"] as const)("%s absence observation", verb => {
         const stored = new SeededSeatIdentityStore(db).identityForNode(mintNodeId("n"));
         if (change === "current occupant") {
           expect(stored).toMatchObject({ reason: "session_missing", observedAt: new Date(start + 100).toISOString(), evidence: { registeredPane: "%1" } });
-          expect(inventoryOver(db).ofRig(mintRigId("r"))[0]!).toMatchObject({
+          expect(must(inventoryOver(db).ofRig(mintRigId("r"))[0])).toMatchObject({
             sessionStatus: "detached", storedSessionStatus: "running",
             startupStatus: "ready", lifecycleState: "detached",
           });
         } else {
           expect(stored).toMatchObject({ verdict: "verified", observedAt: new Date(start + 250).toISOString() });
-          expect(inventoryOver(db).ofRig(mintRigId("r"))[0]!.startupStatus).toBe("ready");
+          expect(must(inventoryOver(db).ofRig(mintRigId("r"))[0]).startupStatus).toBe("ready");
         }
       } finally { db.close(); }
     },

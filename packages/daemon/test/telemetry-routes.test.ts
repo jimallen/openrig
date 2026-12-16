@@ -16,6 +16,7 @@ import { usageSeriesRowView } from "../src/domain/usage-samples.js";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
+import { must } from "./helpers/must.js";
 
 function seeded(): Database {
   const db = new BetterSqlite3(":memory:");
@@ -68,7 +69,7 @@ describe("telemetry routes", () => {
       nonCanonicalCaptured.push("2026-08-07T11:30:02Z");
       const ids = db.prepare("SELECT id FROM usage_samples ORDER BY id").pluck().all();
       const rewriteCaptured = db.prepare("UPDATE usage_samples SET captured_at = ? WHERE id = ?");
-      for (let i = 0; i < ids.length; i++) rewriteCaptured.run(nonCanonicalCaptured[i]!, ids[i]);
+      for (let i = 0; i < ids.length; i++) rewriteCaptured.run(must(nonCanonicalCaptured[i]), ids[i]);
       const stored = db.prepare("SELECT sampled_at, captured_at, resets_at FROM usage_samples ORDER BY id").all() as { sampled_at: string | null; captured_at: string; resets_at: string | null }[];
       expect(stored.map((r) => r.captured_at)).toEqual(["2026-08-07T11:00:01Z", "2026-08-07T11:30:01Z", "2026-08-07T11:30:02Z"]);
       const app = appWith(db, NOW);
@@ -77,9 +78,9 @@ describe("telemetry routes", () => {
       const domainKeys = queryUsageSeries(new SqliteUsageSamples(db), { seatSession: "text@r" }).map((r) => Object.keys(r));
       expect(rows.map((r) => Object.keys(r))).toEqual(domainKeys);
       const top = await (await app.request("/api/telemetry/usage/top?window_hours=4")).json() as { ranked: { seatSession: string; windows: { resetsAt: string | null }[] }[] };
-      expect(top.ranked.find((r) => r.seatSession === "text@r")!.windows.map((w) => w.resetsAt)).toEqual(["2026-08-07T15:00:00Z"]);
+      expect(must(top.ranked.find((r) => r.seatSession === "text@r")).windows.map((w) => w.resetsAt)).toEqual(["2026-08-07T15:00:00Z"]);
       const cost = await (await app.request("/api/telemetry/usage/cost?seat=text%40r")).json() as { seats: { seatSession: string; window: { since: string; asOf: string } }[] };
-      expect(cost.seats.find((r) => r.seatSession === "text@r")!.window).toMatchObject({ since: "2026-08-07T11:00:00Z", asOf: "2026-08-07T11:30:00Z" });
+      expect(must(cost.seats.find((r) => r.seatSession === "text@r")).window).toMatchObject({ since: "2026-08-07T11:00:00Z", asOf: "2026-08-07T11:30:00Z" });
     } finally { db.close(); }
   });
 
@@ -103,7 +104,7 @@ describe("telemetry routes", () => {
     expect(res.status).toBe(200);
     const body = (await res.json()) as { rows: Record<string, unknown>[] };
     expect(body.rows.length).toBe(2);
-    expect(body.rows[0]!["seatSession"]).toBe("burner@r");
+    expect(must(body.rows[0])["seatSession"]).toBe("burner@r");
     expect(JSON.stringify(body).toLowerCase()).not.toContain("account");
   });
 
@@ -116,8 +117,8 @@ describe("telemetry routes", () => {
       unknown: unknown[];
       totalRankedSeats: number;
     };
-    expect(body.ranked[0]!.seatSession).toBe("burner@r");
-    expect(body.ranked[0]!.tokensPerHour).toBe(300_000);
+    expect(must(body.ranked[0]).seatSession).toBe("burner@r");
+    expect(must(body.ranked[0]).tokensPerHour).toBe(300_000);
     expect(body.totalRankedSeats).toBe(2);
   });
 

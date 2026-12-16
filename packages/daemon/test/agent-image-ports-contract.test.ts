@@ -10,6 +10,7 @@ import { AgentImageLibraryService } from "../src/domain/agent-images/agent-image
 import type { AgentImageShelf, ImageFileFacts, ImageInstallPlan, ImageInstallResult, SpecLibrarySource } from "../src/domain/agent-images/agent-image-ports.js";
 import { evaluateProtection } from "../src/domain/agent-images/evidence-guard.js";
 import type { AgentImageManifest } from "../src/domain/agent-images/agent-image-types.js";
+import { must } from "./helpers/must.js";
 
 /** An in-memory shelf: a map of absolute path -> text, directories implied. `failInstallWith` makes the next install fail after removing its own partial directory. */
 class FakeShelf implements AgentImageShelf {
@@ -54,14 +55,14 @@ describe("AgentImageLibraryService on the in-memory shelf", () => {
     const dir = lib.install("/lib", manifest(), new Map([["n.md", "hello"]]));
     expect(dir).toBe("/lib/snap");
     expect(lib.scan()).toEqual({ count: 1, errors: [] });
-    const id = lib.list()[0]!.id;
+    const id = must(lib.list()[0]).id;
     expect(lib.get(id)?.files[0]).toMatchObject({ path: "n.md", bytes: 5, absolutePath: "/lib/snap/n.md" });
     lib.pin(id);
     expect(shelf.isPinned("/lib/snap")).toBe(true);
     lib.unpin(id);
     expect(shelf.isPinned("/lib/snap")).toBe(false);
     lib.recordConsumption(id, { now: () => new Date("2026-11-27T01:00:00.000Z") });
-    expect(JSON.parse(shelf.files.get("/lib/snap/stats.json")!)).toMatchObject({ forkCount: 1, lastUsedAt: "2026-11-27T01:00:00.000Z" });
+    expect(JSON.parse(must(shelf.files.get("/lib/snap/stats.json")))).toMatchObject({ forkCount: 1, lastUsedAt: "2026-11-27T01:00:00.000Z" });
   });
 
   it("refuses an existing directory as image_referenced, before and when another creator wins", () => {

@@ -54,7 +54,7 @@ function makeConfig(overrides?: Partial<ResolvedNodeConfig>): ResolvedNodeConfig
 function mockFs(files?: Record<string, string>): ProjectionFsOps {
   const store = files ?? {};
   return {
-    readFile: (p: string) => { if (p in store) return store[p]!; throw new Error(`Not found: ${p}`); },
+    readFile: (p: string) => { if (p in store) return must(store[p]); throw new Error(`Not found: ${p}`); },
     exists: (p: string) => p in store,
   };
 }
@@ -69,8 +69,8 @@ describe("Projection planner", () => {
     expect(result.ok).toBe(true);
     if (result.ok) {
       expect(result.plan.entries).toHaveLength(1);
-      expect(result.plan.entries[0]!.effectiveId).toBe("skill-a");
-      expect(result.plan.entries[0]!.category).toBe("skill");
+      expect(must(result.plan.entries[0]).effectiveId).toBe("skill-a");
+      expect(must(result.plan.entries[0]).category).toBe("skill");
     }
   });
 
@@ -97,8 +97,8 @@ describe("Projection planner", () => {
     expect(result.ok).toBe(true);
     if (result.ok) {
       expect(result.plan.entries).toHaveLength(1);
-      expect(result.plan.entries[0]!.effectiveId).toBe("claude-ext");
-      expect(result.plan.entries[0]!.resourceType).toBe("claude_settings_fragment");
+      expect(must(result.plan.entries[0]).effectiveId).toBe("claude-ext");
+      expect(must(result.plan.entries[0]).resourceType).toBe("claude_settings_fragment");
     }
   });
 
@@ -113,8 +113,8 @@ describe("Projection planner", () => {
     expect(result.ok).toBe(true);
     if (result.ok) {
       expect(result.plan.startup.files).toHaveLength(3);
-      expect(result.plan.startup.files[0]!.path).toBe("base.md");
-      expect(result.plan.startup.files[2]!.path).toBe("base.md");
+      expect(must(result.plan.startup.files[0]).path).toBe("base.md");
+      expect(must(result.plan.startup.files[2]).path).toBe("base.md");
     }
   });
 
@@ -130,8 +130,8 @@ describe("Projection planner", () => {
     expect(result.ok).toBe(true);
     if (result.ok) {
       expect(result.plan.entries).toHaveLength(1);
-      expect(result.plan.entries[0]!.classification).toBe("managed_merge");
-      expect(result.plan.entries[0]!.mergeStrategy).toBe("managed_block");
+      expect(must(result.plan.entries[0]).classification).toBe("managed_merge");
+      expect(must(result.plan.entries[0]).mergeStrategy).toBe("managed_block");
     }
   });
 
@@ -150,7 +150,7 @@ describe("Projection planner", () => {
     });
     expect(result.ok).toBe(true);
     if (result.ok) {
-      expect(result.plan.entries[0]!.classification).toBe("hash_conflict");
+      expect(must(result.plan.entries[0]).classification).toBe("hash_conflict");
       expect(result.plan.conflicts).toHaveLength(1);
     }
   });
@@ -170,7 +170,7 @@ describe("Projection planner", () => {
     });
     expect(result.ok).toBe(true);
     if (result.ok) {
-      expect(result.plan.entries[0]!.classification).toBe("stale_overwrite");
+      expect(must(result.plan.entries[0]).classification).toBe("stale_overwrite");
       expect(result.plan.conflicts).toHaveLength(0); // safe refresh — NOT protected
     }
   });
@@ -190,9 +190,9 @@ describe("Projection planner", () => {
     });
     expect(result.ok).toBe(true);
     if (result.ok) {
-      expect(result.plan.entries[0]!.classification).toBe("operator_conflict");
+      expect(must(result.plan.entries[0]).classification).toBe("operator_conflict");
       expect(result.plan.conflicts).toHaveLength(1); // PROTECTED (not overwritten)
-      expect(result.plan.conflicts[0]!.conflictDetail?.reason).toMatch(/modified after/i);
+      expect(must(result.plan.conflicts[0]).conflictDetail?.reason).toMatch(/modified after/i);
     }
   });
 
@@ -250,7 +250,7 @@ describe("Projection planner", () => {
     expect(result.ok).toBe(true);
     if (result.ok) {
       expect(result.plan.entries).toHaveLength(1);
-      expect(result.plan.entries[0]!.effectiveId).toBe("lib-a:shared");
+      expect(must(result.plan.entries[0]).effectiveId).toBe("lib-a:shared");
     }
   });
 
@@ -283,7 +283,7 @@ describe("Projection planner", () => {
     expect(result.ok).toBe(true); // should NOT be rejected
     if (result.ok) {
       expect(result.plan.entries).toHaveLength(1);
-      expect(result.plan.entries[0]!.effectiveId).toBe("shared");
+      expect(must(result.plan.entries[0]).effectiveId).toBe("shared");
     }
   });
 
@@ -302,9 +302,9 @@ describe("Projection planner", () => {
     expect(r1).toEqual(r2);
     if (r1.ok && r2.ok) {
       // Verify sorted order: plugin (p) < skill (s) alphabetically
-      expect(r1.plan.entries[0]!.category).toBe("plugin");
-      expect(r1.plan.entries[1]!.effectiveId).toBe("a-skill");
-      expect(r1.plan.entries[2]!.effectiveId).toBe("b-skill");
+      expect(must(r1.plan.entries[0]).category).toBe("plugin");
+      expect(must(r1.plan.entries[1]).effectiveId).toBe("a-skill");
+      expect(must(r1.plan.entries[2]).effectiveId).toBe("b-skill");
     }
   });
 });
@@ -322,6 +322,7 @@ import {
   claudeConflictTargetPath,
   projectionConflictWarnings,
 } from "../src/domain/projection-planner.js";
+import { must } from "./helpers/must.js";
 
 describe("P17 — production conflict-target resolver (claudeConflictTargetPath)", () => {
   it("maps skill -> the projected SKILL.md, subagent -> agents/<source basename>, guidance -> CLAUDE.md", () => {
@@ -357,7 +358,7 @@ describe("P17 — dir-shaped skill sources compare the representative SKILL.md",
     });
     expect(result.ok).toBe(true);
     if (result.ok) {
-      expect(result.plan.entries[0]!.classification).toBe("hash_conflict");
+      expect(must(result.plan.entries[0]).classification).toBe("hash_conflict");
       expect(result.plan.conflicts).toHaveLength(1);
     }
     const clean = planProjection({ host: fixedHostEnvironment(),
@@ -369,7 +370,7 @@ describe("P17 — dir-shaped skill sources compare the representative SKILL.md",
       resolveTargetPath: (cat, id, _cwd, src) => claudeConflictTargetPath(cat, id, "/w", src),
     });
     expect(clean.ok).toBe(true);
-    if (clean.ok) expect(clean.plan.entries[0]!.classification).toBe("no_op");
+    if (clean.ok) expect(must(clean.plan.entries[0]).classification).toBe("no_op");
   });
 });
 

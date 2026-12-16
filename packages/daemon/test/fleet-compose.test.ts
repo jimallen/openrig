@@ -22,6 +22,7 @@ import type { ComposedRigAgents, NeedsYouItem } from "../src/domain/review/types
 import { HttpRemoteDaemonClient } from "../src/adapters/remote-daemon-http.js";
 import { fakeCredentialProtection } from "./helpers/xow7-protection.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
+import { must } from "./helpers/must.js";
 
 const NOW = "2026-07-08T14:00:00.000Z";
 
@@ -73,8 +74,8 @@ describe("unionFleet — the Q4 one-count key (hostId|identity)", () => {
       NOW,
     );
     expect(fleet.needsYou.items).toHaveLength(1);
-    expect(fleet.needsYou.items[0]!.fleetKey).toBe("vps-a|qi-1");
-    expect(fleet.needsYou.items[0]!.seenFrom).toEqual(["slice", "mission", "rig"]);
+    expect(must(fleet.needsYou.items[0]).fleetKey).toBe("vps-a|qi-1");
+    expect(must(fleet.needsYou.items[0]).seenFrom).toEqual(["slice", "mission", "rig"]);
     expect(fleet.rollup.needsYouCount).toBe(1);
   });
 
@@ -103,7 +104,7 @@ describe("unionFleet — the Q4 one-count key (hostId|identity)", () => {
       NOW,
     );
     expect(fleet.needsYou.items).toHaveLength(1);
-    expect(fleet.needsYou.items[0]!.fleetKey).toBe("vps-a|qi-forwarded");
+    expect(must(fleet.needsYou.items[0]).fleetKey).toBe("vps-a|qi-forwarded");
   });
 });
 
@@ -127,7 +128,7 @@ describe("unionFleet — permutation-stable (input order never changes rows/coun
   it("reversed and rotated host inputs (and scoped-set order) yield a byte-identical payload", () => {
     const base = unionFleet(inputs, statuses, NOW);
     const reversed = unionFleet([...inputs].reverse(), statuses, NOW);
-    const rotated = unionFleet([inputs[2]!, inputs[0]!, inputs[1]!], statuses, NOW);
+    const rotated = unionFleet([must(inputs[2]), must(inputs[0]), must(inputs[1])], statuses, NOW);
     const scopedReversed = unionFleet(
       inputs.map((h) => ({ ...h, scopedNeedsYou: [...h.scopedNeedsYou].reverse() })),
       statuses,
@@ -162,7 +163,7 @@ describe("unionFleet — kind-agnostic carry + workflow passthrough (D-2)", () =
       [OK(LOCAL_HOST_ID), OK("vps-a")],
       NOW,
     );
-    expect(fleet.needsYou.items[0]!.derived).toEqual({ kind: "future-kind", evidence: "synthetic evidence", threshold: "synthetic threshold" });
+    expect(must(fleet.needsYou.items[0]).derived).toEqual({ kind: "future-kind", evidence: "synthetic evidence", threshold: "synthetic threshold" });
     expect(fleet.rollup.exceptionsByKind).toEqual([{ kind: "future-kind", count: 1 }]);
   });
 
@@ -177,8 +178,8 @@ describe("unionFleet — kind-agnostic carry + workflow passthrough (D-2)", () =
       [OK(LOCAL_HOST_ID), OK("vps-a")],
       NOW,
     );
-    const wf = fleet.needsYou.items.find((r) => r.identity === "qi-wf")!;
-    const plain = fleet.needsYou.items.find((r) => r.identity === "qi-plain")!;
+    const wf = must(fleet.needsYou.items.find((r) => r.identity === "qi-wf"));
+    const plain = must(fleet.needsYou.items.find((r) => r.identity === "qi-plain"));
     expect(wf.workflow).toEqual({ instanceId: "wfi-1", workflowName: "acme-factory", stepId: "assemble" });
     expect("workflow" in plain).toBe(false);
   });
@@ -192,7 +193,7 @@ describe("unionFleet — per-host honesty + rollup math", () => {
       [OK(LOCAL_HOST_ID), OK("vps-a"), down],
       NOW,
     );
-    const bRow = fleet.hosts.find((h) => h.hostId === "vps-b")!;
+    const bRow = must(fleet.hosts.find((h) => h.hostId === "vps-b"));
     expect(bRow.status).toEqual(down);
     expect("needsYouCount" in bRow).toBe(false);
     expect("exceptionsByKind" in bRow).toBe(false);
@@ -244,11 +245,11 @@ describe("unionFleet — per-host honesty + rollup math", () => {
     expect(perHostNeedsYou).toBe(fleet.rollup.needsYouCount);
     expect(perHostExceptions).toBe(fleet.rollup.exceptionCount);
     // seat/rig counts derive from the host's own agents band (BR-1 grammar).
-    const localRow = fleet.hosts.find((h) => h.hostId === LOCAL_HOST_ID)!;
+    const localRow = must(fleet.hosts.find((h) => h.hostId === LOCAL_HOST_ID));
     expect(localRow.seatCount).toBe(2);
     expect(localRow.rigCount).toBe(2);
     // topLine is worst-first and deterministic.
-    const aRow = fleet.hosts.find((h) => h.hostId === "vps-a")!;
+    const aRow = must(fleet.hosts.find((h) => h.hostId === "vps-a"));
     expect(aRow.topLine).toBe("● summary qi-a1");
   });
 });
@@ -355,7 +356,7 @@ describe("composeFleet — the fan-out shell (D-1/D-7 + per-host honesty)", () =
         },
       }),
     );
-    const aRow = fleet.hosts.find((h) => h.hostId === "vps-a")!;
+    const aRow = must(fleet.hosts.find((h) => h.hostId === "vps-a"));
     expect(aRow.status).toEqual({ hostId: "vps-a", status: "unreachable", error: "ECONNREFUSED", failedStep: "remote-daemon-unreachable" });
     expect("needsYouCount" in aRow).toBe(false);
     expect(fleet.needsYou.items.map((r) => r.fleetKey).sort()).toEqual(["local|qi-local-1", "vps-b|qi-b1"]);
@@ -371,7 +372,7 @@ describe("composeFleet — the fan-out shell (D-1/D-7 + per-host honesty)", () =
             : composedRigResponse([])),
       }),
     );
-    const aRow = fleet.hosts.find((h) => h.hostId === "vps-a")!;
+    const aRow = must(fleet.hosts.find((h) => h.hostId === "vps-a"));
     expect(aRow.status.status).toBe("unreachable");
     expect(aRow.status.error).toContain("malformed");
   });
@@ -385,7 +386,7 @@ describe("composeFleet — the fan-out shell (D-1/D-7 + per-host honesty)", () =
             : composedRigResponse([])),
       }),
     );
-    expect(fleet.hosts.find((h) => h.hostId === "vps-a")!.status.status).toBe("auth-failed");
+    expect(must(fleet.hosts.find((h) => h.hostId === "vps-a")).status.status).toBe("auth-failed");
   });
 
   it("no registry file = a clean local-only fleet (single-host operator; registry never read)", async () => {
@@ -398,7 +399,7 @@ describe("composeFleet — the fan-out shell (D-1/D-7 + per-host honesty)", () =
       }),
     );
     expect(fleet.hosts).toHaveLength(1);
-    expect(fleet.hosts[0]!.hostId).toBe(LOCAL_HOST_ID);
+    expect(must(fleet.hosts[0]).hostId).toBe(LOCAL_HOST_ID);
     expect("registryError" in fleet).toBe(false);
   });
 
@@ -438,7 +439,7 @@ describe("composeFleet — one elapsed budget, including local work and worker w
       },
       fetchImpl: (_url, init) => new Promise<Response>((_resolve, reject) => {
         starts.push(performance.now() - started);
-        init!.signal!.addEventListener("abort", () => {
+        must(must(init).signal).addEventListener("abort", () => {
           aborts.push(performance.now() - started);
           reject(new DOMException("aborted", "AbortError"));
         }, { once: true });
@@ -473,7 +474,7 @@ describe("composeFleet — one elapsed budget, including local work and worker w
     const fleet = await pending;
     expect(performance.now() - started).toBe(localMs); // no claim of preempting synchronous work
     expect(starts).toEqual([]);
-    expect(fleet.needsYou.items[0]!.fleetKey).toBe("local|qi-kept-local");
+    expect(must(fleet.needsYou.items[0]).fleetKey).toBe("local|qi-kept-local");
     expect(fleet.hosts.slice(1).every(h => h.status.error?.includes("not attempted"))).toBe(true);
   });
 
@@ -495,7 +496,7 @@ describe("composeFleet — one elapsed budget, including local work and worker w
 
   it("keeps a completed remote alongside local data when its sibling exhausts the budget", async () => {
     const { deps, aborts } = timedDeps(0, 2);
-    const stalled = deps.fetchImpl!;
+    const stalled = must(deps.fetchImpl);
     deps.fetchImpl = (url, init) => urlText(url).includes("h0.")
       ? Promise.resolve(composedRigResponse([item({ identity: "qi-timely" })]))
       : stalled(url, init);
@@ -509,18 +510,18 @@ describe("composeFleet — one elapsed budget, including local work and worker w
 
   it("a body stall shares the remaining budget, aborts its transport, and names received headers", async () => {
     const { deps, started } = timedDeps(60, 1);
-    let signal: AbortSignal;
+    const captured: { signal?: AbortSignal } = {};
     deps.fetchImpl = (_url, init) => {
-      signal = init!.signal!;
+      captured.signal = must(must(init).signal);
       return Promise.resolve(new Response(new ReadableStream(), { status: 200 }));
     };
     const pending = composeFleet(deps);
     await vi.runAllTimersAsync();
     const fleet = await pending;
     expect(performance.now() - started).toBe(100);
-    expect(signal!.aborted).toBe(true);
-    expect(fleet.hosts[1]!.status).toMatchObject({ status: "unreachable" });
-    expect(fleet.hosts[1]!.status.error).toMatch(/budget exhausted.*headers.*HTTP 200.*body/);
-    expect(fleet.needsYou.items[0]!.fleetKey).toBe("local|qi-kept-local");
+    expect(must(captured.signal).aborted).toBe(true);
+    expect(must(fleet.hosts[1]).status).toMatchObject({ status: "unreachable" });
+    expect(must(fleet.hosts[1]).status.error).toMatch(/budget exhausted.*headers.*HTTP 200.*body/);
+    expect(must(fleet.needsYou.items[0]).fleetKey).toBe("local|qi-kept-local");
   });
 });

@@ -16,6 +16,7 @@ import { mkTemp } from "./helpers/temp-roots.js";
 import { stopAndRelease } from "./helpers/fixture-cleanup.js";
 import { hasProcFs, startToken } from "./helpers/orphan-reaper.js";
 import { armFixtureDirGuard, type FixtureDirGuard } from "./helpers/fixture-dir-guard.js";
+import { must } from "./helpers/must.js";
 
 const SEAT: TaskSeat = { rigName: "openrig", logicalId: logicalId("build.impl"), sessionName: "build-impl@openrig" };
 let dir = "";
@@ -50,7 +51,7 @@ function recordedIdentities(rowDir: string): { pid: number; token: string }[] {
   return text.split("\n")
     .map((l) => /^(\d+) (.+)$/.exec(l))
     .filter((m): m is RegExpExecArray => m !== null)
-    .map((m) => ({ pid: Number(m[1]), token: m[2]! }));
+    .map((m) => ({ pid: Number(m[1]), token: must(m[2]) }));
 }
 
 const namesDir = (args: string, rowDir: string): boolean => {
@@ -68,7 +69,7 @@ const processArgs = (): { pid: number; args: string }[] =>
   execFileSync("ps", ["-A", "-o", "pid=,args="], { maxBuffer: PS_LISTING_MAX_BYTES }).toString().split("\n")
     .map((l) => /^\s*(\d+)\s+(.*)$/.exec(l))
     .filter((m): m is RegExpExecArray => m !== null)
-    .map((m) => ({ pid: Number(m[1]), args: m[2]! }));
+    .map((m) => ({ pid: Number(m[1]), args: must(m[2]) }));
 
 const STOP_PASSES = 20;
 
@@ -250,7 +251,7 @@ describe("commandSeatTasks (workspaces-gy8r)", () => {
     expect(await source([p], { maxOutputBytes: 1024, timeoutMs: 10_000 }).tasksRepresenting(SEAT)).toEqual({ kind: "unknown", reason: "the command wrote more than 1024 bytes" });
     const ids = recordedIdentities(rowDir);
     expect(ids).toHaveLength(1);
-    expect(() => process.kill(ids[0]!.pid, 0)).toThrow();
+    expect(() => process.kill(must(ids[0]).pid, 0)).toThrow();
   });
 
   it("is UNKNOWN on garbage: not JSON, not an array, an element that is not a task reference", () => {
@@ -304,8 +305,8 @@ describe("commandSeatTasks (workspaces-gy8r)", () => {
     await waitUntil(() => recordedIdentities(rowDir).length >= 2, 3_000, "abandoned fixture did not record parent and descendant identities");
     const ids = recordedIdentities(rowDir);
     expect(ids).toHaveLength(2);
-    expect(isPidAlive(ids[0]!.pid)).toBe(true);
-    expect(isPidAlive(ids[1]!.pid)).toBe(true);
+    expect(isPidAlive(must(ids[0]).pid)).toBe(true);
+    expect(isPidAlive(must(ids[1]).pid)).toBe(true);
 
     const signalled = stopFixtureProcesses(rowDir);
     expect(signalled.sort((a, b) => a - b)).toEqual(ids.map((r) => r.pid).sort((a, b) => a - b));
@@ -319,7 +320,7 @@ describe("commandSeatTasks (workspaces-gy8r)", () => {
     const rowDir = fixtureDir("gy8r-cmd-neg-");
     const bystander = spawn(process.execPath, ["-e", guardedIdleExpr(process.pid)], { shell: false, stdio: "ignore" });
     expect(bystander.pid).toBeDefined();
-    const bystanderPid = bystander.pid!;
+    const bystanderPid = must(bystander.pid);
     try {
       await waitUntil(() => isPidAlive(bystanderPid) && realToken(bystanderPid) !== "", 2_000, "bystander did not start");
       // Plant bystander's PID into <rowDir>/ids with a mismatched/stale start token (simulating PID reuse).

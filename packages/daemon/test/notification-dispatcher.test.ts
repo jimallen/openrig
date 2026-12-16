@@ -20,6 +20,7 @@ import type {
 import { SqliteMissionControlActionStore } from "../src/adapters/sqlite-mission-control-action-store.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteMissionControlWriteStore } from "../src/adapters/sqlite-mission-control-write-store.js";
+import { must } from "./helpers/must.js";
 
 class FakeAdapter implements NotificationAdapter {
   readonly mechanism = "fake";
@@ -67,8 +68,8 @@ describe("MissionControlNotificationDispatcher (PL-005 Phase B)", () => {
     // Yield event loop so dispatcher's async handler completes.
     await new Promise((r) => setTimeout(r, 10));
     expect(adapter.calls).toHaveLength(1);
-    expect(adapter.calls[0]!.title).toContain("human-gate");
-    expect(adapter.calls[0]!.tags).toContain("human-gate");
+    expect(must(adapter.calls[0]).title).toContain("human-gate");
+    expect(must(adapter.calls[0]).tags).toContain("human-gate");
   });
 
   it("uses injected Queue message facts for human gates, missing rows and other tiers", async () => {
@@ -86,8 +87,8 @@ describe("MissionControlNotificationDispatcher (PL-005 Phase B)", () => {
     const created = await queueRepo.create({ sourceSession: "src@rig", destinationSession: "agent@rig", body: "actual row", nudge: false });
     await new Promise((r) => setTimeout(r, 10));
     expect(adapter.calls).toHaveLength(1);
-    expect(adapter.calls[0]!.body).toContain(`New human-gate qitem ${created.qitemId} from fake-sender@rig → fake-owner@rig`);
-    expect(adapter.calls[0]!.body).toContain("fake port body");
+    expect(must(adapter.calls[0]).body).toContain(`New human-gate qitem ${created.qitemId} from fake-sender@rig → fake-owner@rig`);
+    expect(must(adapter.calls[0]).body).toContain("fake port body");
     for (const next of ["missing", "routine"] as const) {
       mode = next;
       await queueRepo.create({ sourceSession: "src@rig", destinationSession: "agent@rig", body: next, nudge: false });
@@ -116,7 +117,7 @@ describe("MissionControlNotificationDispatcher (PL-005 Phase B)", () => {
     });
     await new Promise((r) => setTimeout(r, 10));
 
-    expect(adapter.calls[0]!.qitemRef).toBe(
+    expect(must(adapter.calls[0]).qitemRef).toBe(
       `http://100.95.124.51:18437/mission-control?view=human-gate&qitem=${encodeURIComponent(created.qitemId)}`,
     );
   });
@@ -239,6 +240,6 @@ describe("MissionControlNotificationDispatcher (PL-005 Phase B)", () => {
     expect(result.ok).toBe(true);
     expect(result.mechanism).toBe("fake");
     expect(adapter.calls).toHaveLength(1);
-    expect(adapter.calls[0]!.title).toContain("test");
+    expect(must(adapter.calls[0]).title).toContain("test");
   });
 });
