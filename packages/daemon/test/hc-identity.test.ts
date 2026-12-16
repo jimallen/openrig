@@ -353,3 +353,10 @@ describe("the session environment, held as labels", () => {
     await expect(new HcIdentity(new FakeHc(getting(unreachable))).hasSessionEnv(mintSessionName("qa@rig"), "X")).resolves.toBeNull();
   });
 });
+
+describe("listPanes defense-in-depth seat label check (workspaces-39r49 L371)", () => {
+  it("refuses a live seat terminal whose seat label names another seat", async () => {
+    const identity = new HcIdentity(new FakeHc(getting(seat("other@rig"))));
+    await expect(identity.listPanes("qa@rig")).resolves.toEqual([]);
+  });
+});
