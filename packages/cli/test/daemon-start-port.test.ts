@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { startDaemon } from "../src/daemon-lifecycle.js";
 import { daemonCommand } from "../src/commands/daemon.js";
 import { asLifecycleDeps } from "./helpers/mock-lifecycle-deps.js";
+import { must } from "./helpers/must.js";
 
 const preflightRun = vi.hoisted(() => vi.fn(() => Promise.resolve({ ready: true, checks: [] })));
 vi.mock("../src/daemon-lifecycle.js", async (original) => {
@@ -37,5 +38,5 @@ it("daemon start --port with a bindable port still reaches startup on that port"
   await daemonCommand(asLifecycleDeps({})).parseAsync(["start", "--port", "7434"], { from: "user" });
   expect(preflightRun).toHaveBeenCalledTimes(1);
   expect(startDaemon).toHaveBeenCalledTimes(1);
-  expect(vi.mocked(startDaemon).mock.calls[0]![0]).toMatchObject({ port: 7434 });
+  expect(must(vi.mocked(startDaemon).mock.calls[0], "startDaemon call")[0]).toMatchObject({ port: 7434 });
 });

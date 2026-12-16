@@ -18,6 +18,7 @@ import {
   type LocalHostFacts,
 } from "../src/host-readiness.js";
 import { stubConfigStore } from "./helpers/stub-config-store.js";
+import { must } from "./helpers/must.js";
 
 function localFacts(over: Partial<LocalHostFacts> = {}): LocalHostFacts {
   return {
@@ -180,7 +181,7 @@ describe("rig doctor's host section", () => {
     const hostRows = daemonHostRows(response, true);
     expect(hostRows).toHaveLength(1);
     expect(hostRows[0]).toMatchObject({ name: "host_daemon_checks", status: "fail" });
-    expect(hostRows[0]!.message).toContain("HTTP 401");
+    expect(must(hostRows[0], "host_daemon_checks row").message).toContain("HTTP 401");
   });
 
   it("rig setup's checks never start a probe shell", () => {

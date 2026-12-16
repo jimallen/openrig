@@ -5,6 +5,7 @@ import { Command } from "commander";
 import { agentCommand, type AgentDeps } from "../src/commands/agent.js";
 import { DaemonClient } from "../src/client.js";
 import { STATE_FILE, type LifecycleDeps, type DaemonState } from "../src/daemon-lifecycle.js";
+import { must } from "./helpers/must.js";
 
 function mockLifecycleDeps(overrides?: Partial<LifecycleDeps>): LifecycleDeps {
   return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
@@ -56,7 +57,7 @@ function runningLifecycleDeps(port: number): LifecycleDeps {
 
 function createMockDaemon() {
   const server = http.createServer((req, res) => {
-    const url = new URL(req.url!, "http://localhost");
+    const url = new URL(must(req.url, "req.url"), "http://localhost");
 
     if (url.pathname === "/healthz") {
       res.writeHead(200, { "Content-Type": "application/json" });

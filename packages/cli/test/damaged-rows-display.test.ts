@@ -3,6 +3,7 @@ import { createProgram } from "../src/index.js";
 import type { StatusDeps } from "../src/commands/status.js";
 import { asDaemonClient } from "./helpers/mock-daemon-client.js";
 import { asLifecycleDeps } from "./helpers/mock-lifecycle-deps.js";
+import { must } from "./helpers/must.js";
 import { damagedRowsIn, damagedRowsNotice, describeSavedRowRefusal, unreadableHeldIn } from "../src/lib/damaged-rows.js";
 import { composeAttentionRollup, renderInstanceList, renderInstanceShow, renderStatus } from "../src/commands/workflow-render.js";
 
@@ -171,7 +172,7 @@ describe("OF-136 workflow instances and specs", () => {
 
   it("workflow list: the row says DAMAGED with its columns, not 'failed' or a step, and the footer names it", async () => {
     await run(["workflow", "list"], { "GET /api/workflow/list": { status: 200, data: [DAMAGED_INSTANCE, HEALTHY] } });
-    const bad = out.find((l) => l.includes("WF-BAD"))!;
+    const bad = must(out.find((l) => l.includes("WF-BAD")), "WF-BAD row");
     expect(bad).toContain("▲ DAMAGED (current_frontier_json)");
     expect(bad).not.toContain("▲ failed");
     expect(bad).toContain("(unknown)");

@@ -7,6 +7,7 @@ import { runRemoteHttpOp } from "../src/remote-host-ops.js";
 import { DaemonClient } from "../src/client.js";
 import { STATE_FILE } from "../src/daemon-lifecycle.js";
 import { asLifecycleDeps } from "./helpers/mock-lifecycle-deps.js";
+import { must } from "./helpers/must.js";
 
 vi.mock("../src/host-selection.js", () => ({ resolveEffectiveHost: (host?: string) => host }));
 vi.mock("../src/remote-host-ops.js", () => ({ runRemoteHttpOp: vi.fn() }));
@@ -57,7 +58,7 @@ describe("bundle view at the real CLI command boundary", () => {
       expect(events.indexOf("header")).toBeLessThan(events.indexOf("/api/bundles/install"));
       expect(stderr.join(" ")).toContain("Bundle view not generated");
       expect(stdout).toHaveLength(1);
-      expect(JSON.parse(stdout[0]!)).toMatchObject({ retained: true });
+      expect(JSON.parse(must(stdout[0], "stdout[0]"))).toMatchObject({ retained: true });
       expect(deps.forbidden).not.toHaveBeenCalled();
     } finally { process.exitCode = oldExit; }
   });

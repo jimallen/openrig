@@ -65,6 +65,7 @@ export async function runPrintedSeatCommand(command: string, reasonForWhy = "adv
   const originalLog = console.log;
   console.log = () => undefined;
   try { await program.parseAsync(["node", ...argv]); } finally { console.log = originalLog; }
-  if (posts.length !== 1) throw new Error(`advised command made ${String(posts.length)} daemon calls: ${command}`);
-  return posts[0]!;
+  const [firstPost] = posts;
+  if (posts.length !== 1 || firstPost === undefined) throw new Error(`advised command made ${String(posts.length)} daemon calls: ${command}`);
+  return firstPost;
 }

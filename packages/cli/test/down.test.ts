@@ -6,6 +6,7 @@ import { downCommand } from "../src/commands/down.js";
 import { DaemonClient } from "../src/client.js";
 import { STATE_FILE, type LifecycleDeps } from "../src/daemon-lifecycle.js";
 import type { StatusDeps } from "../src/commands/status.js";
+import { must } from "./helpers/must.js";
 
 function mockLifecycleDeps(overrides?: Partial<LifecycleDeps>): LifecycleDeps {
   return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
@@ -220,7 +221,7 @@ describe("Down CLI", () => {
     const { logs } = await captureLogs(() => makeCmd().parseAsync(["down", "rig-1", "--json"], { from: "user" }).then(() => {}));
     expect(events).toEqual(["down"]);
     expect(logs).toHaveLength(1);
-    expect((JSON.parse(logs[0]!) as { rigId: string }).rigId).toBe("rig-1");
+    expect((JSON.parse(must(logs[0], "json log")) as { rigId: string }).rigId).toBe("rig-1");
   });
 
   // T1: down success -> exit 0

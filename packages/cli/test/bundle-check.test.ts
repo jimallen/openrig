@@ -8,6 +8,7 @@ import { checkBundleFolder } from "../src/lib/bundle-check.js";
 import { bundleCommand } from "../src/commands/bundle.js";
 import type { StatusDeps } from "../src/commands/status.js";
 import { asLifecycleDeps } from "./helpers/mock-lifecycle-deps.js";
+import { must } from "./helpers/must.js";
 
 const SPEC = `version: "0.2"
 name: author-fixture
@@ -98,7 +99,7 @@ describe("advisory bundle check", () => {
       const deps = { clientFactory: factory, lifecycleDeps: new Proxy(asLifecycleDeps({}), { get() { throw new Error("lifecycle must not be used"); } }) } as StatusDeps;
       await new Command().addCommand(bundleCommand(deps)).parseAsync(["bundle", "check", root, "--json"], { from: "user" });
       expect(factory).not.toHaveBeenCalled(); expect(log).toHaveBeenCalledTimes(1);
-      expect((JSON.parse(String(log.mock.calls[0]![0])) as { standardVersion: string }).standardVersion).toBe("openrig.bundle-standard/v1");
+      expect((JSON.parse(String(must(log.mock.calls[0], "log call")[0])) as { standardVersion: string }).standardVersion).toBe("openrig.bundle-standard/v1");
     } finally { log.mockRestore(); }
   });
 

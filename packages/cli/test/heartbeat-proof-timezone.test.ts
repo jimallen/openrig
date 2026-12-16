@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it, vi } from "vitest";
 import { heartbeatCommand } from "../src/commands/heartbeat.js";
+import { must } from "./helpers/must.js";
 
 it.each(["UTC", "America/New_York"])("orders zone-less UTC proof notes consistently under %s", async (timezone) => {
   const previousTimezone = process.env["TZ"];
@@ -18,7 +19,7 @@ it.each(["UTC", "America/New_York"])("orders zone-less UTC proof notes consisten
   try {
     await heartbeatCommand({ sharedDocsRoot: root, now: () => new Date("2026-04-24T12:00:00Z") })
       .parseAsync(["node", "rig", "--json"]);
-    const report = JSON.parse(String(log.mock.calls[0]![0])) as { items: unknown[]; summary: unknown };
+    const report = JSON.parse(String(must(log.mock.calls[0], "log call")[0])) as { items: unknown[]; summary: unknown };
     expect(report.items[0]).toMatchObject({ executionState: "proven-active", lastProof: { path: "recent.md", ageSeconds: 1800 } });
     expect(report.summary).toMatchObject({ total: 1, provenActive: 1, stalled: 0 });
   } finally {
