@@ -38,6 +38,7 @@ const OUTSIDE_THE_SET: Readonly<Record<string, { readonly class: CensusClass; re
   "packages/cli/test/node-runtime-gate.test.ts": { class: "tree-wide-outside-daemon", why: "recursive readdirSync of packages/cli/src checking better-sqlite3 imports" },
   "packages/cli/test/ob79-health-refusal-callers.test.ts": { class: "tree-wide-outside-daemon", why: "recursive readdirSync over packages/cli/src" },
   "packages/cli/test/package-working-directory.test.ts": { class: "not-a-repo-scan", why: "readdirSync of temp cache-probe folder for tsx- entries" },
+  "packages/cli/test/packaging-deps-mirror.test.ts": { class: "tree-wide-outside-daemon", why: "recursive readdirSync over packages/daemon/src and packages/cli/src from __dirname" },
   "packages/cli/test/refusal-hint-verbs.test.ts": { class: "tree-wide-outside-daemon", why: "git ls-files over cli/tui src plus ts.createProgram over them" },
   "packages/cli/test/restore-packet.test.ts": { class: "not-a-repo-scan", why: "readdirSync of mkdtemp tmpRoot; createProgram is CLI not ts" },
   "packages/cli/test/runtime-alias-census.test.ts": { class: "tree-wide-outside-daemon", why: "parses every packages/cli/src file (git ls-files) for runtime unions; census-named but in the cli suite" },
@@ -73,6 +74,7 @@ const OUTSIDE_THE_SET: Readonly<Record<string, { readonly class: CensusClass; re
   "packages/daemon/test/damaged-saved-rows-readers.test.ts": { class: "module-local", why: "the named readers of damaged saved rows, pinned by list" },
   "packages/daemon/test/delivery-review-seat-safety.real.test.ts": { class: "not-a-repo-scan", why: "readdirSync of seat temp dir for tsx- cache entries" },
   "packages/daemon/test/delivery-review.real.test.ts": { class: "not-a-repo-scan", why: "readdirSync of temp scenario dir for tsx- entries" },
+  "packages/daemon/test/demo-fixture.test.ts": { class: "feature-folder", why: "readdirSync of the repo's demo/agents folder: the demo fixture's own folder" },
   "packages/daemon/test/dlno-agy-per-seat-home.real.test.ts": { class: "not-a-repo-scan", why: "readdirSync of instance runtime conversation folder" },
   "packages/daemon/test/edg-phase3-artery-scenarios.test.ts": { class: "feature-folder", why: "readdirSync of packages/test-system/scenarios validating every YAML" },
   "packages/daemon/test/eval-fixtures.test.ts": { class: "feature-folder", why: "recursive readdirSync of test-system/evals/fixtures, every manifest parsed" },
@@ -80,6 +82,7 @@ const OUTSIDE_THE_SET: Readonly<Record<string, { readonly class: CensusClass; re
   "packages/daemon/test/fresh-seat-advice.test.ts": { class: "module-local", why: "one module's messages (restore-orchestrator)" },
   "packages/daemon/test/gate-resend-bound.test.ts": { class: "not-a-repo-scan", why: "readdirSync of temp home seat-gate gave-up folder" },
   "packages/daemon/test/hc-hermetic-harness.test.ts": { class: "not-a-repo-scan", why: "readdirSync of mkdtemp registry and base dirs" },
+  "packages/daemon/test/hc-runtime-requirements.real.test.ts": { class: "not-a-repo-scan", why: "readdirSync of a temp cache root for tsx- entries" },
   "packages/daemon/test/hook-seen-store.test.ts": { class: "not-a-repo-scan", why: "readdirSync of temp stub seat seen folder" },
   "packages/daemon/test/host-ambient-environment.test.ts": { class: "not-a-repo-scan", why: "readdirSync only to delete temp scratch folder" },
   "packages/daemon/test/long-message.test.ts": { class: "not-a-repo-scan", why: "readdirSync of mkdtemp home spool" },
@@ -127,8 +130,15 @@ const OUTSIDE_THE_SET: Readonly<Record<string, { readonly class: CensusClass; re
   "packages/tui/test/opho-startup-shape-types.test.ts": { class: "not-a-repo-scan", why: "ts.createProgram on one named file, startup-lines.ts" },
   "packages/tui/test/socket-concurrency.test.ts": { class: "not-a-repo-scan", why: "readdirSync of mkdtemp socket root" },
   "packages/tui/test/startup-is-not-ready.test.ts": { class: "tree-wide-outside-daemon", why: "readdirSync of packages/tui/test auditing every .test.ts file" },
+  "packages/tui/test/topology-view.test.ts": { class: "tree-wide-outside-daemon", why: "recursive readdirSync over packages/tui/src from __dirname (one test in a view suite)" },
   "packages/tui/test/tui-harness.test.ts": { class: "not-a-repo-scan", why: "readdirSync of process.cwd() before/after, compares listings only" },
+  "packages/ui/test/bundle-no-seroval.test.ts": { class: "not-a-repo-scan", why: "walks a mkdtemp build output folder" },
+  "packages/ui/test/on-tone-ink-contrast.test.ts": { class: "tree-wide-outside-daemon", why: "recursive readdirSync over packages/ui/src from __dirname" },
+  "packages/ui/test/tone-text-ink-contrast.test.ts": { class: "tree-wide-outside-daemon", why: "recursive readdirSync over packages/ui/src from __dirname" },
+  "packages/ui/test/twin-a11y-report.test.ts": { class: "tree-wide-outside-daemon", why: "readdirSync(SRC, recursive) over packages/ui/src from __dirname" },
+  "packages/ui/test/twin-a11y-scan-cleanup.test.ts": { class: "not-a-repo-scan", why: "readdirSync of mkdtemp pid and tmp folders" },
   "packages/ui/test/ui-fetch-no-token.test.ts": { class: "tree-wide-outside-daemon", why: "recursive readdirSync over packages/ui/src" },
+  "packages/ui/test/warning-ink-contrast.test.ts": { class: "tree-wide-outside-daemon", why: "recursive readdirSync over packages/ui/src from __dirname" },
 };
 
 function walk(dir: string): string[] {
@@ -191,6 +201,15 @@ describe("census candidates are judged by what a file does (verify-qa F1 control
     const walker = 'const SRC = fileURLToPath(new URL("../src/", import.meta.url));\nconst w = (d) => readdir' + 'Sync(d).flatMap((e) => w(e));\nreadFile' + 'Sync(x);';
     expect(scansATree(walker)).toBe(true);
     expect(scansATree("const program = ts.create" + "Program(roots, options);")).toBe(true);
+  });
+
+  it("verify-qa round 2: a __dirname-anchored walk, git ls-files in a shell string, and a walker-helper call are candidates", () => {
+    const dirnameWalk = 'const SRC = path.resolve(__dir' + 'name, "../src");\nconst w = (d) => readdir' + 'Sync(d).flatMap((e) => w(e));\nreadFile' + 'Sync(x);';
+    const shellLs = 'const REPO = fileURLToPath(new URL("../../..", import.meta.url));\nconst out = execSync("git ls-' + 'files packages/daemon/src", { cwd: REPO });\nreadFile' + 'Sync(out);';
+    expect(scansATree(dirnameWalk)).toBe(true);
+    expect(scansATree(shellLs)).toBe(true);
+    expect(scansATree("const files = walkTs" + "Files(DAEMON_SRC_ROOT);")).toBe(true);
+    expect(scansATree("const files = listSource" + "Files(repoRoot);")).toBe(true);
   });
 
   it("a test that reads only named files, or enumerates without a repo root, is not a candidate", () => {
