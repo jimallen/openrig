@@ -35,6 +35,7 @@ import {
 } from "../domain/code-mode-exec/ports.js";
 import { GitReadError } from "../domain/code-mode-exec/git-read/git-objects.js";
 import { GIT_READ_LIMITS, runConfinedGitRead } from "./confined-repository-files.js";
+import { getDarwinHeldDir, type DarwinHeldDirAddon } from "./darwin-held-dir.js";
 
 const requireCjs = createRequire(import.meta.url);
 const O_NOFOLLOW = typeof fs.constants.O_NOFOLLOW === "number" ? fs.constants.O_NOFOLLOW : 0;
@@ -173,7 +174,10 @@ export function walkSafePathUnderRoot(
  * C4: Open target with O_RDONLY | O_NOFOLLOW | O_NONBLOCK (so FIFOs never hang the host),
  * fstat the open fd (regular file only),
  * verify the open descriptor remains inside `workspaceRootReal` (Linux: readlink `/proc/self/fd/<fd>`
- * ONLY, never opening it; non-Linux: non-symlink lstat dev/ino match + realpath of parent),
+ * ONLY, never opening it; macOS/darwin: component-wise `openat(O_DIRECTORY|O_NOFOLLOW|O_CLOEXEC)` +
+ * `openat(O_NOFOLLOW|O_NONBLOCK|O_CLOEXEC)` + explicit root/parent/file `fcntl(F_GETPATH)` equality
+ * via the SHA-256-verified darwin native module, closing workspaces-rlah5; other platforms:
+ * non-symlink lstat dev/ino match + realpath of parent),
  * re-check secret denylist on verified path. Returns the verified descriptor; the caller reads exclusively
  * from it and closes it. (workspaces-q0ygw.9a: shared by readWorkspaceFileC4 and the confined repository reader.)
  */
@@ -185,9 +189,40 @@ export function openWorkspaceFileC4(
     readlinkSync?: ((p: string) => string) | undefined;
     /** The path denylist; the secret-file denylist unless a caller with its own content rule supplies one. */
     isDenied?: ((candidatePath: string) => boolean) | undefined;
+    /** Optional darwin addon override (pass `null` in tests to pin fail-closed refusal when unavailable). */
+    darwinAddon?: DarwinHeldDirAddon | null | undefined;
+    /** Test-only hook fired inside darwin `openFileAt` after parent proof and before leaf `openat`. */
+    onHeldHook?: (() => void) | undefined;
   },
 ): { readonly fd: number; readonly size: number } {
   const isDenied = opts?.isDenied ?? isSecretPath;
+  const platform = opts?.platform ?? process.platform;
+  if (platform === "darwin") {
+    const addon = opts?.darwinAddon === undefined ? getDarwinHeldDir() : opts.darwinAddon;
+    if (!addon) {
+      throw new Error("held_directory_unsupported: macOS C4 file open requires the verified darwin held-directory native module");
+    }
+    const targetPath = walkSafePathUnderRoot(workspaceRootReal, rawRelPath, false, isDenied);
+    const relFromRoot = path.relative(workspaceRootReal, targetPath);
+    const parts = relFromRoot.split(path.sep).filter(Boolean);
+    const name = parts.pop();
+    if (!name) {
+      throw new Error("invalid_path: cannot open workspace root as a file");
+    }
+    const opened = addon.openFileAt(workspaceRootReal, parts, name, opts?.onHeldHook);
+    if (!opened) {
+      const enoent: NodeJS.ErrnoException = new Error(`ENOENT: no such file or directory, open '${rawRelPath}'`);
+      enoent.code = "ENOENT";
+      throw enoent;
+    }
+    const postCheck = validateWorkspaceRelativePath(workspaceRootReal, opened.verifiedPath, rawRelPath, isDenied);
+    if (!postCheck.ok) {
+      fs.closeSync(opened.fd);
+      throw new Error(`fd_verification_failed (${postCheck.code}): ${postCheck.reason}`);
+    }
+    return { fd: opened.fd, size: opened.size };
+  }
+
   const targetPath = walkSafePathUnderRoot(workspaceRootReal, rawRelPath, false, isDenied);
   const fd = fs.openSync(targetPath, fs.constants.O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
   try {
@@ -195,7 +230,6 @@ export function openWorkspaceFileC4(
     if (!fstat.isFile()) {
       throw new Error(`not_regular_file: "${rawRelPath}" is not a regular file`);
     }
-    const platform = opts?.platform ?? process.platform;
     if (platform === "linux") {
       const readlink = opts?.readlinkSync ?? ((p: string) => fs.readlinkSync(p));
       // C4: readlink `/proc/self/fd/<fd>` ONLY — NEVER open it.
@@ -232,7 +266,12 @@ export function openWorkspaceFileC4(
 export function readWorkspaceFileC4(
   workspaceRootReal: string,
   rawRelPath: string,
-  opts?: { platform?: NodeJS.Platform | undefined; readlinkSync?: ((p: string) => string) | undefined },
+  opts?: {
+    platform?: NodeJS.Platform | undefined;
+    readlinkSync?: ((p: string) => string) | undefined;
+    darwinAddon?: DarwinHeldDirAddon | null | undefined;
+    onHeldHook?: (() => void) | undefined;
+  },
 ): string {
   const { fd, size } = openWorkspaceFileC4(workspaceRootReal, rawRelPath, opts);
   try {
@@ -441,7 +480,7 @@ export class NodeCodeModeExecutor implements CodeModeExecutorPort {
     // Resolve realpaths for workspace root & worker script (essential for Node --permission on macOS /tmp -> /private/tmp).
     let workspaceRootReal: string;
     try {
-      workspaceRootReal = fs.realpathSync(req.workspaceRoot);
+      workspaceRootReal = fs.realpathSync.native(req.workspaceRoot);
       if (!fs.statSync(workspaceRootReal).isDirectory()) {
         return {
           ok: false,
