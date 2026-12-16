@@ -1618,5 +1618,125 @@
   "kind": "runIf",
   "task": "workspaces-xhgb1: darwin held-directory race-free pins, root-ancestor swap, strict case equality, budget stop, and FD census (darwin only)",
   "when": "process.platform === \"darwin\""
+ },
+ {
+  "file": "packages/tui/test/attention-count-real.test.ts",
+  "kind": "skipIf",
+  "task": "the host view's attention count is the daemon's, in a real terminal (workspaces-egy6.6)",
+  "when": "!canRunTuiHarness()"
+ },
+ {
+  "file": "packages/tui/test/daemon-answers-real.test.ts",
+  "kind": "skipIf",
+  "task": "workspaces-2avb: a malformed 200 for the startup rig list, in the real TUI",
+  "when": "!canRunTuiHarness()"
+ },
+ {
+  "file": "packages/tui/test/daemon-answers-real.test.ts",
+  "kind": "skipIf",
+  "task": "workspaces-2avb: the recovery probe is answered",
+  "when": "!canRunTuiHarness()"
+ },
+ {
+  "file": "packages/tui/test/daemon-answers-real.test.ts",
+  "kind": "skipIf",
+  "task": "workspaces-2avb: \"no-answer\" for /healthz reaches the TUI's crash-cart CLI child",
+  "when": "!canRunTuiHarness()"
+ },
+ {
+  "file": "packages/tui/test/daemon-answers-real.test.ts",
+  "kind": "skipIf",
+  "task": "workspaces-y8cd: guided recovery probe in the real TUI",
+  "when": "!canRunTuiHarness()"
+ },
+ {
+  "file": "packages/tui/test/daemon-answers-real.test.ts",
+  "kind": "skipIf",
+  "task": "workspaces-m0xj: a guided action refusal blocks further requests",
+  "when": "!canRunTuiHarness()"
+ },
+ {
+  "file": "packages/tui/test/daemon-answers-real.test.ts",
+  "kind": "skipIf",
+  "task": "workspaces-m0xj: a guided refusal stops an already-live refresh",
+  "when": "!canRunTuiHarness()"
+ },
+ {
+  "file": "packages/tui/test/footer-stream-real.test.ts",
+  "kind": "skipIf",
+  "task": "the ≋ footer is reachable in the real TUI (workspaces-fut)",
+  "when": "!canRunTuiHarness()"
+ },
+ {
+  "file": "packages/tui/test/home-end-keys-real.test.ts",
+  "kind": "skipIf",
+  "task": "Home and End in a real terminal (workspaces-n7b)",
+  "when": "!canRunTuiHarness()"
+ },
+ {
+  "file": "packages/tui/test/imsb-workflow-receipt-provenance-real.test.ts",
+  "kind": "skipIf",
+  "task": "workspaces-imsb: real TUI workflow detail marks relayed receipt actor at 80 and 120 columns",
+  "when": "!canRunTuiHarness()"
+ },
+ {
+  "file": "packages/tui/test/mission-unread-sources-real.test.ts",
+  "kind": "skipIf",
+  "task": "the mission overview in the real TUI names a failed transition or wake read (workspaces-b5qy.1)",
+  "when": "!canRunTuiHarness()"
+ },
+ {
+  "file": "packages/tui/test/ob79-refusal-document.test.ts",
+  "kind": "skipIf",
+  "task": "workspaces-ob79.3: real-TUI row through startTuiHarness on 2xx guided-refusal document",
+  "when": "!canRunTuiHarness()"
+ },
+ {
+  "file": "packages/tui/test/pulse-parked-real.test.ts",
+  "kind": "skipIf",
+  "task": "PULSE's PARKED section follows the daemon's parked diagnosis, in a real terminal (workspaces-egy6.7)",
+  "when": "!canRunTuiHarness()"
+ },
+ {
+  "file": "packages/tui/test/read-errors-words-real.test.ts",
+  "kind": "skipIf",
+  "task": "read errors lead with their words at 80 columns (workspaces-nrxj)",
+  "when": "!canRunTuiHarness()"
+ },
+ {
+  "file": "packages/tui/test/rig-word-real-terminal.test.ts",
+  "kind": "skipIf",
+  "task": "a rig whose every seat's launch is blocked, in a real terminal (workspaces-q6h1)",
+  "when": "!canRunTuiHarness()"
+ },
+ {
+  "file": "packages/tui/test/seat-detail-activity-words-real.test.ts",
+  "kind": "skipIf",
+  "task": "the seat detail reads an idle seat as idle (workspaces-dcz8)",
+  "when": "!canRunTuiHarness()"
+ },
+ {
+  "file": "packages/tui/test/seat-detail-stub-runner-alive.test.ts",
+  "kind": "skipIf",
+  "task": "a live stub seat keeps its last hook state past the hook window (workspaces-knd)",
+  "when": "!canRunTuiHarness()"
+ },
+ {
+  "file": "packages/tui/test/startup-absent-runtime-real.test.ts",
+  "kind": "skipIf",
+  "task": "a seat with no runtime, on the real startup screen",
+  "when": "!canRunTuiHarness()"
+ },
+ {
+  "file": "packages/tui/test/tab-marker-real.test.ts",
+  "kind": "skipIf",
+  "task": "the tab row's selection marker in a real terminal (workspaces-eo3)",
+  "when": "!canRunTuiHarness()"
+ },
+ {
+  "file": "packages/tui/test/ztzw-relayed-provenance-real.test.ts",
+  "kind": "skipIf",
+  "task": "workspaces-ztzw: real TUI shows relayed Mission Control actions as relayed and unverified",
+  "when": "!canRunTuiHarness()"
  }
 ]

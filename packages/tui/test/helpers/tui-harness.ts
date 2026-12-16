@@ -36,8 +36,8 @@ import { formatRefusalMessage, parseJsonRefusalDocument, type DaemonRefusal } fr
 
 /** The shipped `rig` (the built CLI): what `rig tui` and the daemon run from. */
 export const RIG_BIN = resolve(import.meta.dirname, "../../../cli/dist/bin-wrapper.js");
-/** Whether this host can run the harness: the CLI is built and an hc binary is installed. */
-export const canRunTuiHarness = (): boolean => existsSync(RIG_BIN) && findHc() !== null;
+/** Whether this host can run the harness: the CLI is built, an hc binary is installed, and /proc can enumerate processes (verify-sec2 F3). */
+export const canRunTuiHarness = (): boolean => existsSync(RIG_BIN) && findHc() !== null && canEnumerateProcesses();
 
 /** The harness label every terminal it starts carries, so a check can tell its own from any other. */
 export const HARNESS_LABEL = "openrig.tui-harness";
@@ -801,7 +801,6 @@ export async function startTuiHarnessUnchecked(rawOpts: unknown): Promise<TuiHar
   for (const k of Object.keys(rawOpts)) {
     if (!OPTION_KEYS.has(k)) throw new TuiHarnessRefused(`tui harness: refused: unknown option ${k} (the options are ${[...OPTION_KEYS].join(", ")}; the process root is always ${PROC_ROOT})`);
   }
-  checkProcessCensus(PROC_ROOT);
   const cols = rawOpts.cols;
   const rows = rawOpts.rows;
   if (typeof cols !== "number" || typeof rows !== "number") throw new TuiHarnessRefused("tui harness: refused: cols and rows must be numbers");
@@ -836,6 +835,7 @@ export async function startTuiHarnessUnchecked(rawOpts: unknown): Promise<TuiHar
   }
   const breaks = breakReadsMap === undefined ? [] : checkBreakReads(breakReadsMap);
   const answerList = checkHarnessAnswers(rawOpts.daemonAnswers);
+  checkProcessCensus(PROC_ROOT);
   const id = randomBytes(6).toString("hex");
   // The scaffold's own environment starts from PATH alone; spawning the daemon also starts the scaffold's private hc core (its seats'),
   // and daemon.stop() takes both down with the scaffold. A daemon that fails to start leaves the scaffold to remove here.
