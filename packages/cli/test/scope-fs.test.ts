@@ -111,7 +111,7 @@ describe("frontmatter parser", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     try {
       writeFile(file, original);
-      expect(() => updateFrontmatter(file, { status: "closed" })).not.toThrow();
+      expect(() => { updateFrontmatter(file, { status: "closed" }); }).not.toThrow();
       const updated = fs.readFileSync(file, "utf8");
       expect(updated).toContain("status: closed");
       expect(updated.endsWith("---\n\n# owned body\n")).toBe(true);

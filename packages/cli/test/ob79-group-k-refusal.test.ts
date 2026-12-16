@@ -563,7 +563,7 @@ describe("ob79.2 Wave K (Deferred Slice D Part 2 — final slice): workflow, wor
       process.exitCode = origExit;
       if (origEnv === undefined) delete process.env["OPENRIG_URL"];
       else process.env["OPENRIG_URL"] = origEnv;
-      await new Promise<void>((resolve) => server.close(() => resolve()));
+      await new Promise<void>((resolve) => server.close(() => { resolve(); }));
     }
   });
 

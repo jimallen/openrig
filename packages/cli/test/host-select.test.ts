@@ -159,7 +159,7 @@ describe("rig host select (OPR.0.4.6.MH1 FR-1 command path)", () => {
   it("daemon down surfaces the connection error (the PRD-named trade), exit 1", async () => {
     seedRegistry();
     // Point at the fixture server's port AFTER closing it: guaranteed dead.
-    await new Promise<void>((resolve) => server.close(() => resolve()));
+    await new Promise<void>((resolve) => server.close(() => { resolve(); }));
     const { err, exitCode } = await capture(() => run(["select", "vps-a"]));
     expect(exitCode).toBe(1);
     expect(err.join("\n").length).toBeGreaterThan(0);

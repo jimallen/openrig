@@ -182,7 +182,7 @@ describe("rig plugin CLI (slice 3.4)", () => {
   });
 
   afterAll(async () => {
-    await new Promise<void>((resolve) => server.close(() => resolve()));
+    await new Promise<void>((resolve) => server.close(() => { resolve(); }));
   });
 
   beforeEach(() => {

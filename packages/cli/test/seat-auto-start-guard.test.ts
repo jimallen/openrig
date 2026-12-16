@@ -111,7 +111,7 @@ describe.each(SITES)("%s with the daemon stopped", (_name, run) => {
       expect(d.checkPort).toHaveBeenCalledWith("127.0.0.1", port);
       expect(d.lifecycleDeps.spawn).toHaveBeenCalledTimes(1);
     } finally {
-      await new Promise<void>((resolve) => listener.close(() => resolve()));
+      await new Promise<void>((resolve) => listener.close(() => { resolve(); }));
     }
   });
 });

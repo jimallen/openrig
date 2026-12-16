@@ -568,7 +568,7 @@ describe("the output.compact switch: one resolution, the config store's", () => 
     expect(real.get("output.compact")).toBe(expected);
   };
 
-  it("is off by default", () => agree(false));
+  it("is off by default", () => { agree(false); });
   it("rig config set output.compact true / false turns it on and off", () => {
     real.set("output.compact", "true");
     agree(true);

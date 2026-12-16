@@ -12,7 +12,7 @@ import { must } from "./helpers/must.js";
 let server: http.Server | undefined;
 afterEach(async () => {
   const activeServer = server;
-  if (activeServer) { activeServer.closeAllConnections(); await new Promise<void>((resolve) => activeServer.close(() => resolve())); server = undefined; }
+  if (activeServer) { activeServer.closeAllConnections(); await new Promise<void>((resolve) => activeServer.close(() => { resolve(); })); server = undefined; }
   vi.restoreAllMocks(); process.exitCode = undefined;
 });
 const libraries = { plugins: { command: pluginCommand, route: "/api/plugins", verb: "list" },

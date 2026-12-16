@@ -36,5 +36,5 @@ it("workspaces-8m9u: the owned-start probe hands the reported listener to the ch
     const first = must(constructed[0], "first constructed DaemonClient");
     expect(first.baseUrl).toBe(`http://127.0.0.1:${String(port)}`);
     expect(first.homeAddresses).toMatchObject({ recordedHost: "127.0.0.1", port });
-  } finally { srv.closeAllConnections(); await new Promise<void>((resolve) => srv.close(() => resolve())); }
+  } finally { srv.closeAllConnections(); await new Promise<void>((resolve) => srv.close(() => { resolve(); })); }
 });

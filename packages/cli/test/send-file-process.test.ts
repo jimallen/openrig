@@ -66,7 +66,7 @@ describe("rig send --file - in a real child process (no readStdin seam)", () => 
     env = { ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !["OPENRIG_URL", "OPENRIG_HOST", "OPENRIG_PORT"].includes(key))),
       SEND_DRIVER_PORT: String(port), OPENRIG_SESSION_NAME: "sender@my-rig", FORCE_COLOR: "0" };
   });
-  afterEach(async () => { await new Promise<void>((r) => server.close(() => r())); });
+  afterEach(async () => { await new Promise<void>((r) => server.close(() => { r(); })); });
 
   const sends = () => requests.filter((r) => r.url === "/api/transport/send").map((r) => JSON.parse(r.body) as { text: string });
   const node = (...a: string[]) => ["--import", "tsx", ...a];

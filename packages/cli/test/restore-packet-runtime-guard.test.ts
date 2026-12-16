@@ -19,7 +19,7 @@ describe("restore-packet write: the runtime guard is the native-runtime set", ()
       sessionId: "claude-final@openrig-velocity-claude",
     }), "utf8");
   });
-  afterEach(() => fs.rmSync(tmpRoot, { recursive: true, force: true }));
+  afterEach(() => { fs.rmSync(tmpRoot, { recursive: true, force: true }); });
 
   async function write(extra: string[]): Promise<{ target: string; stderr: string; exitCode: typeof process.exitCode }> {
     const target = path.join(tmpRoot, `packet-${Math.random().toString(36).slice(2)}`);

@@ -117,7 +117,7 @@ afterEach(async () => {
   resetFetchAllowlist();
   for (const server of servers.splice(0)) {
     server.closeAllConnections();
-    await new Promise<void>((resolve) => server.close(() => resolve()));
+    await new Promise<void>((resolve) => server.close(() => { resolve(); }));
   }
   for (const home of tempHomes.splice(0)) {
     rmSync(home, { recursive: true, force: true });
