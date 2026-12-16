@@ -11,7 +11,8 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { judgeSpecSource, specSourceTrustOf, type SpecSourceTrust } from "../src/domain/recorded-spec-source-judge.js";
+import { judgeSpecSource, readSpecSourceWith, specSourceTrustOf, type SpecSourceTrust } from "../src/domain/recorded-spec-source-judge.js";
+import type { GuardedReadOps } from "../src/domain/credential-file.js";
 import { specFileTrustProblem } from "../src/domain/provider/codex/codex-mcp-servers.js";
 import { runningShippedSpecsRoot } from "../src/domain/builtin-startup-files.js";
 import { PERMISSIVE_JUDGE_IO } from "./helpers/spec-source-trust.js";
@@ -43,6 +44,40 @@ describe("OF-103 judgeSpecSource: one judgement for record and read", () => {
   afterEach(() => { fs.rmSync(root, { recursive: true, force: true }); });
 
   describe("at a read", () => {
+    it("reports a guarded descriptor failure as unreadable and closes it", () => {
+      let closed = false;
+      const ops: GuardedReadOps = {
+        realpath: (p) => p,
+        openNoFollow: () => 42,
+        fstat: () => { throw new Error("descriptor failed"); },
+        read: () => 0,
+        close: () => { closed = true; },
+        pathIdentity: () => ({ dev: 1, ino: 1 }),
+      };
+      expect(readSpecSourceWith((p) => ({ kind: "read", value: p }), ops, "/spec/rig.yaml"))
+        .toEqual({ kind: "unreadable", message: "descriptor failed" });
+      expect(closed).toBe(true);
+    });
+
+    it("reports a spec that disappears after resolution as absent", () => {
+      const ops: GuardedReadOps = {
+        realpath: () => { throw new Error("disappeared"); },
+        openNoFollow: () => 42,
+        fstat: () => { throw new Error("unexpected open"); },
+        read: () => 0,
+        close: () => {},
+        pathIdentity: () => ({ dev: 1, ino: 1 }),
+      };
+      expect(readSpecSourceWith((p) => ({ kind: "read", value: p }), ops, "/spec/rig.yaml"))
+        .toEqual({ kind: "absent" });
+    });
+
+    it("reports a spec path beneath a regular file as unreadable", () => {
+      const file = write(trusted, "ordinary-file");
+      expect(nodeSpecSourceFiles.read(path.join(file, "rig.yaml")))
+        .toMatchObject({ kind: "unreadable", code: "ENOTDIR" });
+    });
+
     it("accepts a spec under a general root, and exactly <shared-docs rigs>/<name>/rig.yaml; the path it reads is the path it judged", () => {
       const general = write(trusted, "rel/rigs/team/rig.yaml");
       const kernelShape = write(exact, "team/rig.yaml");
