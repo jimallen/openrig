@@ -23,7 +23,8 @@ function rigRow(snap: FleetSnapshot, cols: number, rows: number, head: string): 
   const screen = renderScreen(view.get(), snap, { cols, rows });
   const row = screen.lines.map((line) => line.slice(0, screen.explorerWidth)).find((line) => new RegExp(`[▦?] ${head}`).test(line));
   expect(row, `the ${head} row:\n${screen.lines.join("\n")}`).toBeDefined();
-  return row!.trimEnd();
+  if (row === undefined) throw new Error(`missing ${head} row`);
+  return row.trimEnd();
 }
 
 describe("workspaces-r1r: a rig row keeps its state in full when it does not fit", () => {

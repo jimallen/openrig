@@ -54,12 +54,12 @@ describe("the rig table renders the daemon's served status (workspaces-0yz3)", (
   const NAMES = ["stopped", "held", "detached", "failed", "launch_blocked", "attention_required", "model_error", "needs_input", "active", "idle", "unknown"];
   it("each served status is the seat's status, whatever its raw fields say", async () => {
     const { agents } = await hydrated(NAMES.map((n) => seat(`dev.${n}`, { seatStatus: served(n), terminalActive: false })));
-    expect(Object.fromEntries(agents.map((a) => [a.name.split(".")[1]!, a.status]))).toEqual(Object.fromEntries(NAMES.map((n) => [n, n])));
+    expect(Object.fromEntries(agents.map((a) => [a.name.split(".")[1] ?? a.name, a.status]))).toEqual(Object.fromEntries(NAMES.map((n) => [n, n])));
   });
 
   it("not_running keeps the session's own word (the daemon says which)", async () => {
     const { agents } = await hydrated([seat("dev.gone", { seatStatus: served("not_running"), sessionStatus: "exited" }), seat("dev.nostat", { seatStatus: served("not_running"), sessionStatus: undefined })]);
-    expect(Object.fromEntries(agents.map((a) => [a.name.split(".")[1]!, a.status]))).toEqual({ gone: "exited", nostat: "unknown" });
+    expect(Object.fromEntries(agents.map((a) => [a.name.split(".")[1] ?? a.name, a.status]))).toEqual({ gone: "exited", nostat: "unknown" });
   });
 
   it("no served status is the named state status_unread, never a status rebuilt from raw fields", async () => {

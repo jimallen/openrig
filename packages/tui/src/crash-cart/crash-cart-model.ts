@@ -65,7 +65,7 @@ export interface CrashCartDiscoveryInput {
 export function hhmm(ts: string | null): string {
   if (!ts) return "unknown";
   const m = /[T ](\d{2}:\d{2})/.exec(ts);
-  return m ? m[1]! : "unknown";
+  return m?.[1] ?? "unknown";
 }
 
 /** Adapt the C2 daemon-down discovery into the crash-cart view model. */

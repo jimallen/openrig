@@ -66,7 +66,8 @@ else if (process.argv[2] === 'up') {
     // Four tab targets precede Launch. Use the real keyboard path, not a mocked act.
     child.stdin.write("\x1b[C" + "\x1b[B".repeat(4) + "\r");
     await until(() => output.includes("FIXTURE_UP_READY"));
-    process.kill(-child.pid!, "SIGINT");
+    if (child.pid === undefined) throw new Error("expected spawned child pid");
+    process.kill(-child.pid, "SIGINT");
     await until(() => output.includes("Press Enter to return to OpenRig."));
     expect(child.exitCode).toBeNull();
     expect(child.signalCode).toBeNull();
@@ -80,7 +81,7 @@ else if (process.argv[2] === 'up') {
   } finally {
     // Only the process group created by this fixture; no tmux or provider process.
     let killError: unknown;
-    try { process.kill(-child.pid!, "SIGKILL"); } catch (err) { if ((err as NodeJS.ErrnoException).code !== "ESRCH") killError = err; }
+    try { if (child.pid !== undefined) process.kill(-child.pid, "SIGKILL"); } catch (err) { if ((err as NodeJS.ErrnoException).code !== "ESRCH") killError = err; }
     await exit;
     server.closeAllConnections();
     await new Promise<void>(resolve => server.close(() => resolve()));
