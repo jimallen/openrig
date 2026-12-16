@@ -636,6 +636,17 @@ describe("agent-images fork composer route (OPR.0.4.3.05)", () => {
     expect((await res.json() as { code: string }).code).toBe("member_conflict");
   });
 
+  it("returns conflict when a fork targets an archived rig", async () => {
+    seedClaudeSource("dev-impl@src-rig", NATIVE_SECRET);
+    const addMember = vi.fn((): Promise<AddMemberOutcome> => Promise.resolve({
+      ok: false, code: "rig_archived", message: "Rig is archived",
+    }));
+    const app = buildApp({ addMember });
+    const res = await post(app, { sourceSession: "dev-impl@src-rig", rigId: "r", pod: "dev", member: "forked" });
+    expect(res.status).toBe(409);
+    expect((await res.json() as { code: string }).code).toBe("rig_archived");
+  });
+
   it("--keep-image → durable image is created, PINNED, and evidence-guard-protected AFTER pinning (driver note 3)", async () => {
     seedClaudeSource("dev-impl@src-rig", NATIVE_SECRET);
     const lib = new AgentImageLibraryService({ shelf: nodeImageShelf, roots: [{ path: libRoot, sourceType: "user_file" }] });
