@@ -604,6 +604,25 @@ export const NO_CONFUSING_VOID_EXPRESSION_FILES = [
   "packages/ui/test/host-config-card.test.tsx",
   "packages/ui/test/markdown-viewer-raw-toggle.test.tsx",
   "packages/ui/test/markdown-viewer.test.tsx",
+  // ui cohort 2/2 slice 5/5 (workspaces-oi4t.23.183)
+  "packages/ui/test/opr-0.4.1.13-table-crash.test.tsx",
+  "packages/ui/test/p5-2-bounce-rig-expand-persistence.test.tsx",
+  "packages/ui/test/p5-slice-scope.test.tsx",
+  "packages/ui/test/prooftab-state-copy.test.tsx",
+  "packages/ui/test/rig-spec-display-agent-ref.test.tsx",
+  "packages/ui/test/spec-display.test.tsx",
+  "packages/ui/test/steeringtab-brief-state-copy.test.tsx",
+  "packages/ui/test/terminal-launcher.test.tsx",
+  "packages/ui/test/tests-verification-tab.test.tsx",
+  "packages/ui/test/use-files-read-error.test.tsx",
+  "packages/ui/test/use-mission-progress-status.test.tsx",
+  "packages/ui/test/use-needs-input-seats.test.tsx",
+  "packages/ui/test/use-scope-markdown-state.test.tsx",
+  "packages/ui/test/verb-actions-one-click.test.tsx",
+  "packages/ui/test/verb-actions-remote-host.test.tsx",
+  "packages/ui/test/workflow-taken-edges.test.tsx",
+  "packages/ui/test/workflow-topology-graph.test.tsx",
+  "packages/ui/twin/eventsource-stub.ts",
 ];
 
 /** Monotone positive scope for @typescript-eslint/no-non-null-assertion (workspaces-oi4t.23.4+):

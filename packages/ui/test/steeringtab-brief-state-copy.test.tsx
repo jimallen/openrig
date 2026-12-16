@@ -33,7 +33,7 @@ function install(opts: { host?: string; rootPath?: string; briefStatus?: number 
 }
 
 beforeEach(() => mockFetch.mockReset());
-afterEach(() => cleanup());
+afterEach(() => { cleanup(); });
 
 describe("R1 C4b — SteeringTab BriefPanel honest copy", () => {
   it("read_error → BRIEF READ FAILED (local, read 500)", async () => {

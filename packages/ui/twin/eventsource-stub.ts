@@ -29,7 +29,7 @@ class TwinEventSource implements EventSource {
     // Async (setTimeout 0) so the subscriber's addEventListener calls — which run
     // synchronously right after `new EventSource(...)` — are registered before we emit.
     if (this.url.includes("/api/events")) {
-      setTimeout(() => this.emitSeeded(), 0);
+      setTimeout(() => { this.emitSeeded(); }, 0);
     }
   }
 

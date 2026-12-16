@@ -247,7 +247,7 @@ describe("HostMultiRigGraph reads expandedRigs from context (P5.2 bounce-fix per
       // an effect via setTimeout so React batches commit before render.
       if (typeof window !== "undefined") {
         // Idempotent: subsequent renders won't double-set.
-        queueMicrotask(() => setRigExpanded("rig-2", false));
+        queueMicrotask(() => { setRigExpanded("rig-2", false); });
       }
       return <HostMultiRigGraph />;
     }

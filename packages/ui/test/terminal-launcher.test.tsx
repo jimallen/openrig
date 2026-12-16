@@ -226,7 +226,7 @@ describe("TerminalLauncher — mounts with its live hooks (collapsed)", () => {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
     render(<QueryClientProvider client={qc}><TerminalLauncher rigId="rig-1" rigName="acme" /></QueryClientProvider>);
     fireEvent.click(screen.getByTestId("launcher-open"));
-    await waitFor(() => expect(screen.getByTestId("launcher-open-zero").textContent).toMatch(/not on the daemon's tailnet/i));
+    await waitFor(() => { expect(screen.getByTestId("launcher-open-zero").textContent).toMatch(/not on the daemon's tailnet/i); });
     expect(fetcher).toHaveBeenCalledTimes(1);
     fetcher.mockRestore();
   });

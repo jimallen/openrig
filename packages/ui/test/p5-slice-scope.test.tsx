@@ -254,7 +254,7 @@ describe("SliceScopePage P5-2 tab content piping", () => {
     await findByTestId("project-tab-nav");
     fireEvent.click(must(container.querySelector("[data-testid='project-tab-queue']"), "queue tab"));
     const trigger = await findByTestId("slice-queue-trigger-qitem-A");
-    await waitFor(() => expect(trigger.textContent).toContain("Body for qitem-A"));
+    await waitFor(() => { expect(trigger.textContent).toContain("Body for qitem-A"); });
     fireEvent.click(trigger);
     expect(setSelection).toHaveBeenCalledWith({
       type: "qitem",

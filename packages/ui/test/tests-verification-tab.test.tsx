@@ -29,7 +29,7 @@ function makeTests(packets: ProofPacketRendered[], aggregate?: { passCount: numb
 }
 
 describe("PL-slice-story-view-v0 TestsVerificationTab", () => {
-  afterEach(() => cleanup());
+  afterEach(() => { cleanup(); });
 
   it("renders useful diagnostics when slice has no proof packet", () => {
     render(

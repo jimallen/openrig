@@ -24,7 +24,7 @@ vi.mock("../src/components/workflow/InstanceTrailTimeline.js", () => ({ Instance
 
 import { WorkflowInstancePage } from "../src/components/workflow/WorkflowInstancePage.js";
 
-afterEach(() => cleanup());
+afterEach(() => { cleanup(); });
 
 describe("workflow instance: taken edges", () => {
   it("joins each step to the next, skips a repeat, and ends on the current step", () => {

@@ -35,7 +35,7 @@ async function settle(root: string | null, missionPath: string | null) {
   const { result } = renderHook(() => useMissionProgressStatus(root, missionPath), {
     wrapper: makeWrapper(),
   });
-  await waitFor(() => expect(result.current.isLoading).toBe(false));
+  await waitFor(() => { expect(result.current.isLoading).toBe(false); });
   return result;
 }
 
