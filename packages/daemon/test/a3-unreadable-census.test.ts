@@ -311,6 +311,17 @@ describe("outbox retention quota: a held row without a readable node counts towa
     expect(refusal("n1")).toBeNull();
   });
 
+  it("a JSON held binding with a non-text nodeId (e.g. number) consumes every node's quota and appears in unreadableHeld (L580 M8)", () => {
+    fill("n1", 99);
+    fill("n2", 99);
+    hold("held-numeric-node", JSON.stringify({ nodeId: 123 }));
+
+    expect(refusal("n1")?.code).toBe("retained_quota_full");
+    expect(refusal("n2")?.message).toContain("held-numeric-node");
+    expect(outbox.heldForNode(mintNodeId("n1")).unreadableHeld).toContain("held-numeric-node");
+    expect(outbox.heldForNode(mintNodeId("n2")).unreadableHeld).toContain("held-numeric-node");
+  });
+
   it("retain refuses atomically when an unassigned held row fills the node's quota", () => {
     fill("n1", 99);
     hold("held-null", null);
