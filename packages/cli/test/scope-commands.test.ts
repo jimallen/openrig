@@ -562,7 +562,7 @@ describe("rig scope slice close (HG-6)", () => {
     const source = path.join(env.missionsRoot, "backlog", "slices", "01-debt-foo", "README.md");
     fs.writeFileSync(source, `---\nid: OPR.99.0.1.1\n${block}\n---\n\n# owned body\n`, "utf8");
     commitFixture(env.root);
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => { /* noop */ });
     try {
       const result = await run(["slice", "close", "01-debt-foo", "--mission", "backlog", "--reason", "wontfix", "--json"], env.missionsRoot);
       const destination = path.join(env.missionsRoot, "backlog", "closed", "01-debt-foo", "README.md");

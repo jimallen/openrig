@@ -938,7 +938,7 @@ test("oi4t.23.79+: no-empty-function is enabled at error on cohort files, off on
   const ruleName = "@typescript-eslint/no-empty-function";
   const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
   assert.ok(javascript.rules[ruleName] === undefined || OFF.has(severity(javascript.rules[ruleName])), `${ruleName} must stay off JavaScript`);
-  assert.ok(NO_EMPTY_FUNCTION_FILES.length >= 165);
+  assert.ok(NO_EMPTY_FUNCTION_FILES.length >= 180);
   const slice_workspaces_oi4t_23_79_files = [
     "packages/cli/test/home-daemon-paths.test.ts",
     "packages/cli/test/ob79-refusal-document.test.ts",
@@ -1133,6 +1133,26 @@ test("oi4t.23.79+: no-empty-function is enabled at error on cohort files, off on
   ];
   for (const relPath of slice_workspaces_oi4t_23_200_files) {
     assert.ok(NO_EMPTY_FUNCTION_FILES.includes(relPath), `workspaces-oi4t.23.200 file missing from NO_EMPTY_FUNCTION_FILES: ${relPath}`);
+  }
+  const slice_workspaces_oi4t_23_201_files = [
+    "packages/cli/test/scope-commands.test.ts",
+    "packages/cli/test/scope-fs.test.ts",
+    "packages/cli/test/seat-auto-start-guard.test.ts",
+    "packages/cli/test/slack-verify-transport.test.ts",
+    "packages/cli/test/specs-refusal-hint.test.ts",
+    "packages/cli/test/specs.test.ts",
+    "packages/cli/test/terminal-open-budget.test.ts",
+    "packages/cli/test/up-pane-tail-render.test.ts",
+    "packages/cli/test/up-running-name-render.test.ts",
+    "packages/cli/test/wake-after-invalid-duration.test.ts",
+    "packages/cli/test/walk-profile.test.ts",
+    "packages/cli/test/workflow-follow-connect-deadline.test.ts",
+    "packages/cli/test/write-outcome-reads-and-wrappers.test.ts",
+    "packages/cli/test/yet9-queue-fallback-cli.test.ts",
+    "packages/cli/test/yrq3-daemon-kernel-refusal.test.ts",
+  ];
+  for (const relPath of slice_workspaces_oi4t_23_201_files) {
+    assert.ok(NO_EMPTY_FUNCTION_FILES.includes(relPath), `workspaces-oi4t.23.201 file missing from NO_EMPTY_FUNCTION_FILES: ${relPath}`);
   }
   for (const rel of NO_EMPTY_FUNCTION_FILES) {
     const cfg = await eslint.calculateConfigForFile(join(ROOT, rel));

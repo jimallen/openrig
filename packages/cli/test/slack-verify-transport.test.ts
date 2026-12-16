@@ -20,7 +20,7 @@ function setup(injected?: SlackTransport) {
   const surfaceTransport: SlackTransport = slackTransportFromFetch(() => { return Promise.reject(new Error("the surface transport is a sentinel here")); });
   const deps: SlackDeps = {
     home,
-    log: () => {},
+    log: () => { /* noop */ },
     ...(injected ? { transport: injected } : {}),
     surface: () => Promise.resolve(slackSurfaceStub({
       loadConfig: () => ({

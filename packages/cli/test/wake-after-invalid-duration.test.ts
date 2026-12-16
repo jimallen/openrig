@@ -60,7 +60,7 @@ describe("--wake-after: an invalid duration is refused loudly, before any daemon
   beforeEach(() => {
     vi.unstubAllEnvs();
     vi.stubEnv("OPENRIG_SESSION_NAME", "seat@rig");
-    vi.spyOn(console, "log").mockImplementation(() => {});
+    vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
     process.exitCode = undefined;
   });
   afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); });
