@@ -4,7 +4,10 @@ import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 // same transaction, every earlier open message from the same sender to the same seat with the same key that has not departed and is not in an
 // attempt now (the Supersession, decideSupersession in domain/seat-messaging/supersession.ts; MessageStore.accept reads the facts and closes the rows it names). These rows run over a real migrated
 // database through the store's own writers wherever one exists, so each departure is the state the real pump leaves.
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
@@ -358,4 +361,63 @@ describe("rule 5: a replace key is honoured where the pump accepts, and refused 
     expect(result.ok).toBe(true);
     expect(typed).toHaveLength(1);
   });
+});
+
+describe("two-connection supersede atomicity (workspaces-39r49 L220)", () => {
+  it.each(["single", "group"] as const)(
+    "holds the write lock across supersede read and close when a %s claim races on a second connection",
+    (kind) => {
+      const dir = mkdtempSync(join(tmpdir(), "eb1z-race-"));
+      const dbPath = join(dir, "supersede.db");
+      const a = createDb(dbPath);
+      migrate(a, ALL_MIGRATIONS);
+      const b = createDb(dbPath);
+      b.pragma("busy_timeout = 150");
+      try {
+        const sa = new MessageStore(a);
+        const sb = new MessageStore(b);
+        const accept = (id: string, key?: ReplaceKey) => sa.accept(
+          { messageClass: "content", id: messageId(id), seat: SEAT, sender: SENDER, body: `b ${id}`, ...(key !== undefined ? { replaceKey: key } : {}) },
+          targetNodeAtAdmission(testOutboxPorts(a).seatDirectory, SEAT),
+        );
+        accept("old", KEY);
+        if (kind === "group") accept("other");
+        const before = sb.headOf(SEAT)!;
+        let claimed = false;
+        const originalPrepare = a.prepare.bind(a);
+        vi.spyOn(a, "prepare").mockImplementation((sql: string) => {
+          const stmt = originalPrepare(sql);
+          if (sql.includes("SELECT outbox_id, message_state, message_pause_reason IS NOT NULL AS paused")) {
+            const originalAll = stmt.all.bind(stmt);
+            vi.spyOn(stmt, "all").mockImplementation((...args: Parameters<typeof stmt.all>) => {
+              const rows = originalAll(...args);
+              try {
+                claimed = (kind === "single"
+                  ? sb.claimAttempts([before], T)
+                  : sb.claimAttempts([before, { ...before, id: messageId("other") }], T)) !== null;
+              } catch (err) {
+                const code = typeof err === "object" && err !== null && "code" in err ? err.code : undefined;
+                if (code !== "SQLITE_BUSY") throw err;
+                claimed = false;
+              }
+              return rows;
+            });
+          }
+          return stmt;
+        });
+        accept("new", KEY);
+        const old = a.prepare("SELECT message_state AS state, superseded_by FROM outbox_entries WHERE outbox_id = 'old'").get() as {
+          state: string;
+          superseded_by: string | null;
+        };
+        if (claimed) expect(old).toEqual({ state: "attempting", superseded_by: null });
+        else expect(old).toEqual({ state: "undeliverable", superseded_by: "new" });
+      } finally {
+        vi.restoreAllMocks();
+        a.close();
+        b.close();
+        rmSync(dir, { recursive: true, force: true });
+      }
+    },
+  );
 });
