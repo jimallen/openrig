@@ -604,14 +604,6 @@ export class EdgWorkflowExecutor {
         return { kind: "deny", code, reason };
       }
 
-      // 4b. workspaces-q0ygw.7: the seat guard, on the argv that will actually run (the resolved realpath, then the authored args).
-      // The operator allowlist can admit a prefix (argv_prefix + allow_extra_args) whose extra args form a command the seat guard
-      // refuses as a direct command; both must allow the step. The adapter refuses when its guard cannot be loaded.
-      const guardVerdict = this.opts.seatGuard.verdictOn([resolvedExe.resolvedPath, ...ge.argv.slice(1)]);
-      if (guardVerdict.kind === "refused") {
-        return { kind: "deny", code: "seat_guard_refused", reason: guardVerdict.reason };
-      }
-
       // 5. Confine working directory to the rig's registered workspace root via osRealPath adapter.
       const workspaceRoot = req.rigName ? (this.opts.rigDirectory.rigWorkspaceRoot?.(req.rigName) ?? null) : null;
       if (!workspaceRoot) {
@@ -624,6 +616,16 @@ export class EdgWorkflowExecutor {
       const confined = this.opts.workingDirectoryFactory(workspaceRoot).confine(undefined);
       if (!confined.ok) {
         return { kind: "deny", code: "cwd_confinement_failed", reason: confined.reason };
+      }
+
+      // 5b. workspaces-q0ygw.7: the seat guard, on the argv that will actually run (the resolved realpath, then the authored args).
+      // The operator allowlist can admit a prefix (argv_prefix + allow_extra_args) whose extra args form a command the seat guard
+      // refuses as a direct command; both must allow the step. The adapter refuses when its guard cannot be loaded.
+      // workspaces-vqugr: asked after the cwd is confined, so a guard that reads `cwd` (bash-guard's rm-shared) judges the step
+      // where it will run.
+      const guardVerdict = await this.opts.seatGuard.verdictOn([resolvedExe.resolvedPath, ...ge.argv.slice(1)], { cwd: confined.cwd });
+      if (guardVerdict.kind === "refused") {
+        return { kind: "deny", code: "seat_guard_refused", reason: guardVerdict.reason };
       }
 
       // 6. Execute resolved realpath ONLY (never raw authored argv[0]) with stripped env + bounded timeout + 0o600 spill files.

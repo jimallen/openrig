@@ -342,7 +342,7 @@ import { NodeWorkflowSpecProvenanceReader } from "./adapters/node-workflow-prove
 import { NodeGuardedExecutableResolver } from "./adapters/node-guarded-executable-resolver.js";
 import { SettingsGuardedExecPolicyReader } from "./adapters/settings-guarded-exec-policy-reader.js";
 import { NodeEdgProcessExecutor } from "./adapters/node-edg-process-executor.js";
-import { RigBodySeatGuard } from "./adapters/rig-body-seat-guard.js";
+import { EDG_PRE_TOOL_USE_GUARD_KEY, edgSeatGuard } from "./adapters/pre-tool-use-seat-guard.js";
 import { NodeEdgSpillPaths, NodeEdgWorkingDirectory } from "./adapters/node-edg-working-directory.js";
 import { SqliteWorkflowRigDirectory } from "./adapters/sqlite-workflow-rig-directory.js";
 import { EdgWorkflowExecutor } from "./domain/workflow/ports.js";
@@ -2744,7 +2744,8 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       processExecutor: new NodeEdgProcessExecutor({ envSource: () => process.env }),
       spillPaths: new NodeEdgSpillPaths(getOpenRigHome()),
       // workspaces-q0ygw.7: guarded_exec steps also pass the seat's rig-body guard (fails closed when it cannot load).
-      seatGuard: new RigBodySeatGuard(),
+      // workspaces-vqugr: and then the operator's policies.edg.pre_tool_use_guard, read as set on every step.
+      seatGuard: edgSeatGuard({ readSetting: () => openSettingsStore().resolveRawStrict(EDG_PRE_TOOL_USE_GUARD_KEY).raw }),
       completeStep: async (completion) => {
         await wiredWorkflowRuntime.completeGuardedExecStep(completion);
       },

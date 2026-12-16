@@ -15,7 +15,7 @@ export {
   type GuardScalar, type GuardValidation, type GuardView, type HaltReason, type QueueItemTarget, type QueueReceiptObservation,
   type ResolvedRigAction, type RigActionContext, type RigActionExecutor, type RigActionObservation, type RigActionResolution,
   type RigActionSpec, type RigActionStep, type RigActionVerb, type RunIdSource, type RunStatus, type RunnerRefusal,
-  type RunnerResult, type SeatGuard, type SeatGuardVerdict, type SelectorContext, type SelectorStepOutcome, type SelectorStepSummary, type SpillTarget,
+  type RunnerResult, type SeatGuard, type SeatGuardContext, type SeatGuardVerdict, type SelectorContext, type SelectorStepOutcome, type SelectorStepSummary, type SpillTarget,
   type StepExecution, type StepExecutor, type StepId, type StepObservation, type StepOutcome, type StepReceipt, type StepRecord,
   type StepSelector, type StepState, type SubstitutionCertificate, type WorkingDirectory,
 } from "./domain/edg/ports.js";

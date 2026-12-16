@@ -110,6 +110,8 @@ Keys:
                          allow guarded_exec workflow steps to run (default off; off refuses guarded_exec; child env is stripped empty by default — programs needing PATH/HOME/LANG must list them in allowed_env)
   policies.edg.allowed_commands
                          JSON object mapping each rig name to its allowlisted guarded_exec argv prefixes (default empty)
+  policies.edg.pre_tool_use_guard
+                         JSON argv array with an absolute executable path (e.g. bash-guard): every rig graph and guarded_exec step is put to it as a fail-closed PreToolUse guard (default unset)
   snapshots.periodic.*   enabled, interval_seconds, retention_keep
   queue.*                pickup_stall_threshold_minutes (S04 pickup-receipt stall threshold),
                          stuck_sweep_interval_seconds, stuck_sweep_unclaimed_age_minutes (S02 standing stuck sweep),

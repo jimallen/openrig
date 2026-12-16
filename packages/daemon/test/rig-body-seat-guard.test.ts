@@ -26,8 +26,8 @@ describe("RigBodySeatGuard over the shipped rig-body guard", () => {
     { name: "git without core.hooksPath=/dev/null", argv: ["/usr/bin/git", "-C", "/tmp/r", "commit", "-m", "m"], rule: /hooksPath/ },
   ];
   for (const c of refused) {
-    it(`refuses ${c.name} with the guard's own reason, as the hook refuses the same command typed directly`, () => {
-      const verdict = real.verdictOn(c.argv);
+    it(`refuses ${c.name} with the guard's own reason, as the hook refuses the same command typed directly`, async () => {
+      const verdict = await real.verdictOn(c.argv);
       expect(verdict.kind).toBe("refused");
       if (verdict.kind === "refused") expect(verdict.reason).toMatch(c.rule);
       expect(hookRefuses(posixCommandLine(c.argv))).toBe(true);
@@ -42,8 +42,8 @@ describe("RigBodySeatGuard over the shipped rig-body guard", () => {
     { name: "an argument with a single quote", argv: ["/usr/bin/printf", "%s", "it's fine"] },
   ];
   for (const c of allowed) {
-    it(`allows ${c.name}`, () => {
-      expect(real.verdictOn(c.argv)).toEqual({ kind: "allowed" });
+    it(`allows ${c.name}`, async () => {
+      expect(await real.verdictOn(c.argv)).toEqual({ kind: "allowed" });
     });
   }
 
@@ -60,40 +60,40 @@ describe("RigBodySeatGuard over the shipped rig-body guard", () => {
 
 describe("RigBodySeatGuard fails closed", () => {
   const harmless = ["/usr/bin/true"];
-  it("refuses every step when the guard script cannot be loaded", () => {
+  it("refuses every step when the guard script cannot be loaded", async () => {
     const guard = new RigBodySeatGuard("/nonexistent/rig-body-guard.cjs", () => { throw new Error("ENOENT: no such file"); });
-    const verdict = guard.verdictOn(harmless);
+    const verdict = await guard.verdictOn(harmless);
     expect(verdict.kind).toBe("refused");
     if (verdict.kind === "refused") expect(verdict.reason).toMatch(/could not be loaded.*ENOENT.*refused while the guard is unavailable/);
   });
 
-  it("refuses when the loaded module has no hookDecision", () => {
-    const verdict = new RigBodySeatGuard("/x.cjs", () => ({ check: () => ({ block: false }) })).verdictOn(harmless);
+  it("refuses when the loaded module has no hookDecision", async () => {
+    const verdict = await new RigBodySeatGuard("/x.cjs", () => ({ check: () => ({ block: false }) })).verdictOn(harmless);
     expect(verdict).toMatchObject({ kind: "refused" });
   });
 
-  it("refuses when hookDecision throws", () => {
-    const verdict = new RigBodySeatGuard("/x.cjs", () => ({ hookDecision: () => { throw new Error("boom"); } })).verdictOn(harmless);
+  it("refuses when hookDecision throws", async () => {
+    const verdict = await new RigBodySeatGuard("/x.cjs", () => ({ hookDecision: () => { throw new Error("boom"); } })).verdictOn(harmless);
     expect(verdict.kind).toBe("refused");
     if (verdict.kind === "refused") expect(verdict.reason).toMatch(/boom/);
   });
 
-  it("refuses an answer it does not read, and allows only an explicit null output", () => {
+  it("refuses an answer it does not read, and allows only an explicit null output", async () => {
     const answering = (answer: unknown) => new RigBodySeatGuard("/x.cjs", () => ({ hookDecision: () => answer })).verdictOn(harmless);
-    expect(answering(undefined)).toMatchObject({ kind: "refused" });
-    expect(answering({})).toMatchObject({ kind: "refused" });
-    expect(answering({ output: { hookSpecificOutput: { permissionDecision: "allow" } } })).toMatchObject({ kind: "refused" });
-    expect(answering({ output: null })).toEqual({ kind: "allowed" });
-    expect(answering({ output: { hookSpecificOutput: { permissionDecision: "deny", permissionDecisionReason: "no" } } })).toEqual({ kind: "refused", reason: "no" });
+    expect(await answering(undefined)).toMatchObject({ kind: "refused" });
+    expect(await answering({})).toMatchObject({ kind: "refused" });
+    expect(await answering({ output: { hookSpecificOutput: { permissionDecision: "allow" } } })).toMatchObject({ kind: "refused" });
+    expect(await answering({ output: null })).toEqual({ kind: "allowed" });
+    expect(await answering({ output: { hookSpecificOutput: { permissionDecision: "deny", permissionDecisionReason: "no" } } })).toEqual({ kind: "refused", reason: "no" });
   });
 
-  it("refuses an empty argv", () => {
-    expect(real.verdictOn([])).toMatchObject({ kind: "refused" });
+  it("refuses an empty argv", async () => {
+    expect(await real.verdictOn([])).toMatchObject({ kind: "refused" });
   });
 
-  it("hands the guard the Bash hook event for the step's command line", () => {
+  it("hands the guard the Bash hook event for the step's command line", async () => {
     const seen: string[] = [];
-    new RigBodySeatGuard("/x.cjs", () => ({ hookDecision: (raw: string) => { seen.push(raw); return { output: null }; } })).verdictOn(["/bin/echo", "a b"]);
+    await new RigBodySeatGuard("/x.cjs", () => ({ hookDecision: (raw: string) => { seen.push(raw); return { output: null }; } })).verdictOn(["/bin/echo", "a b"]);
     expect(seen.map((raw) => JSON.parse(raw) as unknown)).toEqual([{ tool_name: "Bash", tool_input: { command: `'/bin/echo' 'a b'` } }]);
   });
 });

@@ -158,6 +158,9 @@ export const SETTINGS_VALID_KEYS = [
   // EDG Phase 3 (workspaces-q0ygw.3.2, Jim Decision 3): two operator-owned keys outside seat-writable worktrees.
   "policies.edg.guarded_exec_enabled",
   "policies.edg.allowed_commands",
+  // workspaces-vqugr (CoS ruling A): the PreToolUse guard argv (same form as runtime.agy.pre_tool_use_guard) every rig graph and
+  // guarded_exec step is put to, beside the rig-body guard. Default "" = off; set but not runnable refuses every step.
+  "policies.edg.pre_tool_use_guard",
   "snapshots.periodic.enabled",
   "snapshots.periodic.interval_seconds",
   "snapshots.periodic.retention_keep",
@@ -298,6 +301,7 @@ export const ENV_MAP: Record<SettingsValidKey, { primary: string; legacy?: strin
   "policies.idle_gate_qitem.opt_in_sessions": { primary: "OPENRIG_POLICIES_IDLE_GATE_QITEM_OPT_IN_SESSIONS" },
   "policies.edg.guarded_exec_enabled": { primary: "OPENRIG_POLICIES_EDG_GUARDED_EXEC_ENABLED" },
   "policies.edg.allowed_commands": { primary: "OPENRIG_POLICIES_EDG_ALLOWED_COMMANDS" },
+  "policies.edg.pre_tool_use_guard": { primary: "OPENRIG_POLICIES_EDG_PRE_TOOL_USE_GUARD" },
   "snapshots.periodic.enabled": { primary: "OPENRIG_SNAPSHOTS_PERIODIC_ENABLED" },
   "snapshots.periodic.interval_seconds": { primary: "OPENRIG_SNAPSHOTS_PERIODIC_INTERVAL_SECONDS" },
   "snapshots.periodic.retention_keep": { primary: "OPENRIG_SNAPSHOTS_PERIODIC_RETENTION_KEEP" },
@@ -410,6 +414,7 @@ export const KEY_TO_PATH: Record<SettingsValidKey, string[]> = {
   "policies.idle_gate_qitem.opt_in_sessions": ["policies", "idleGateQitem", "optInSessions"],
   "policies.edg.guarded_exec_enabled": ["policies", "edg", "guardedExecEnabled"],
   "policies.edg.allowed_commands": ["policies", "edg", "allowedCommands"],
+  "policies.edg.pre_tool_use_guard": ["policies", "edg", "preToolUseGuard"],
   "snapshots.periodic.enabled": ["snapshots", "periodic", "enabled"],
   "snapshots.periodic.interval_seconds": ["snapshots", "periodic", "intervalSeconds"],
   "snapshots.periodic.retention_keep": ["snapshots", "periodic", "retentionKeep"],
@@ -702,6 +707,7 @@ export function getDefaultValue(key: SettingsValidKey, workspaceRoot: string, ho
     case "policies.idle_gate_qitem.opt_in_sessions": return "";
     case "policies.edg.guarded_exec_enabled": return false;
     case "policies.edg.allowed_commands": return "";
+    case "policies.edg.pre_tool_use_guard": return "";
     case "snapshots.periodic.enabled": return true;
     case "snapshots.periodic.interval_seconds": return 300;
     case "snapshots.periodic.retention_keep": return 10;
@@ -785,12 +791,15 @@ function seatTasksCommandConstraint(raw: string): void {
   if (setting.kind === "invalid") throw new Error(`Invalid value for seat_tasks.command: ${setting.error}, got ${JSON.stringify(raw)}`);
 }
 
-/** workspaces-x0hp3: the same reading the agy launch/resume adapter runs by, so `rig config set` refuses bad values upfront. */
-function agyPreToolUseGuardConstraint(raw: string): void {
-  const setting = parseAgyPreToolUseGuardCommand(raw);
-  if (setting.kind === "invalid") {
-    throw new Error(`Invalid value for runtime.agy.pre_tool_use_guard: ${setting.error}, got ${JSON.stringify(raw)}`);
-  }
+/** workspaces-x0hp3: the same reading the agy launch/resume adapter runs by, so `rig config set` refuses bad values upfront.
+ *  workspaces-vqugr: policies.edg.pre_tool_use_guard is read by the same parser, so it gets the same constraint. */
+function preToolUseGuardConstraint(key: string): (raw: string) => void {
+  return (raw) => {
+    const setting = parseAgyPreToolUseGuardCommand(raw, key);
+    if (setting.kind === "invalid") {
+      throw new Error(`Invalid value for ${key}: ${setting.error}, got ${JSON.stringify(raw)}`);
+    }
+  };
 }
 
 function wakeHumanRungConstraint(raw: string): void {
@@ -977,7 +986,8 @@ const KEY_CONSTRAINTS: Partial<Record<SettingsValidKey, (raw: string, coerced: s
   "queue.stuck_sweep_interval_seconds": positiveIntegerConstraint("queue.stuck_sweep_interval_seconds"),
   "queue.stuck_sweep_unclaimed_age_minutes": positiveIntegerConstraint("queue.stuck_sweep_unclaimed_age_minutes"),
   "idle_alert.minutes": nonNegativeIntegerConstraint("idle_alert.minutes"),
-  "runtime.agy.pre_tool_use_guard": agyPreToolUseGuardConstraint,
+  "runtime.agy.pre_tool_use_guard": preToolUseGuardConstraint("runtime.agy.pre_tool_use_guard"),
+  "policies.edg.pre_tool_use_guard": preToolUseGuardConstraint("policies.edg.pre_tool_use_guard"),
   "seat_tasks.command": seatTasksCommandConstraint,
   "seat_tasks.prompt_minutes": nonNegativeIntegerConstraint("seat_tasks.prompt_minutes"),
   // S01 — wake-or-escalate ladder knobs (same positive-integer contract).

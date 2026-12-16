@@ -79,10 +79,10 @@ export type AgyPreToolUseGuardResolution =
 /** Parse `runtime.agy.pre_tool_use_guard` as a JSON argv array of strings.
  *  Empty/unset means off; any non-empty value must be a non-empty JSON string array whose
  *  first element is an absolute path (no PATH lookup, no shell string, no NUL characters). */
-export function parseAgyPreToolUseGuardCommand(raw: unknown): AgyPreToolUseGuardSetting {
+export function parseAgyPreToolUseGuardCommand(raw: unknown, key = "runtime.agy.pre_tool_use_guard"): AgyPreToolUseGuardSetting {
   if (raw === undefined || raw === null || raw === "") return { kind: "off" };
   if (typeof raw !== "string") {
-    return { kind: "invalid", error: "runtime.agy.pre_tool_use_guard must be a JSON array of strings" };
+    return { kind: "invalid", error: `${key} must be a JSON array of strings` };
   }
   let parsed: unknown;
   try {
@@ -90,20 +90,20 @@ export function parseAgyPreToolUseGuardCommand(raw: unknown): AgyPreToolUseGuard
   } catch {
     return {
       kind: "invalid",
-      error: 'runtime.agy.pre_tool_use_guard must be a JSON array of strings, e.g. ["/home/user/.local/bin/bash-guard","--rules=kill-narrow,pipe-hint-narrow,hc-server-narrow,rm-shared"]',
+      error: `${key} must be a JSON array of strings, e.g. ["/home/user/.local/bin/bash-guard","--rules=kill-narrow,pipe-hint-narrow,hc-server-narrow,rm-shared"]`,
     };
   }
   if (!Array.isArray(parsed) || parsed.length === 0 || !parsed.every((a): a is string => typeof a === "string")) {
-    return { kind: "invalid", error: "runtime.agy.pre_tool_use_guard must be a non-empty JSON array of strings" };
+    return { kind: "invalid", error: `${key} must be a non-empty JSON array of strings` };
   }
   const [executable, ...rest] = parsed as [string, ...string[]];
   if (parsed.some((a) => a.includes("\0"))) {
-    return { kind: "invalid", error: "runtime.agy.pre_tool_use_guard must not contain a NUL character" };
+    return { kind: "invalid", error: `${key} must not contain a NUL character` };
   }
   if (!executable.startsWith("/")) {
     return {
       kind: "invalid",
-      error: `runtime.agy.pre_tool_use_guard's first element must be an absolute path, got ${JSON.stringify(executable)}`,
+      error: `${key}'s first element must be an absolute path, got ${JSON.stringify(executable)}`,
     };
   }
   return { kind: "argv", argv: [executable, ...rest] };

@@ -64,7 +64,7 @@ export class EdgRunner {
     const checked = validateGraph(input);
     if (!checked.ok) return { kind: "refused", code: "invalid_graph", refusals: checked.refusals };
     const spec = checked.spec;
-    const guarded = this.guardRefusal(spec);
+    const guarded = await this.guardRefusal(spec);
     if (guarded) return guarded;
     const graphId = spec.graphId ?? this.ports.ids.mint();
     const { store } = this.ports;
@@ -87,7 +87,7 @@ export class EdgRunner {
       const { spec, run } = loaded;
       if (!spec.steps.some((s) => s.id === from)) return { kind: "refused", code: "unknown_step", message: `"${from}" is not a step of graph ${graphId}` };
       // The guard is asked again on every resume: a stored graph is held to the guard installed now, not the one it first ran under.
-      const guarded = this.guardRefusal(spec);
+      const guarded = await this.guardRefusal(spec);
       if (guarded) return guarded;
       return await this.attempt(graphId, spec, resumedFrom(spec, this.withReportOwner(run), from, this.ports.clock.now()));
     } finally { store.unlock(graphId); }
@@ -100,12 +100,14 @@ export class EdgRunner {
     return { kind: "finished", graphId, run: loaded.run, packet: receiptPacket(loaded.spec, loaded.run) };
   }
 
-  /** Every exec step's argv put to the seat guard; one refusal refuses the whole graph before anything is locked, written or run. */
-  private guardRefusal(spec: GraphSpec): RunnerRefusal | null {
+  /** Every exec step's argv put to the seat guard, at the working directory it would run in; one refusal refuses the whole graph
+   *  before anything is locked, written or run. A cwd that cannot be confined is passed as null: that step is refused when it runs. */
+  private async guardRefusal(spec: GraphSpec): Promise<RunnerRefusal | null> {
     const refusals: GuardedStepRefusal[] = [];
     for (const step of spec.steps) {
       if (step.kind !== "exec") continue;
-      const verdict = this.ports.seatGuard.verdictOn(step.argv);
+      const confined = this.ports.workingDirectory.confine(step.cwd);
+      const verdict = await this.ports.seatGuard.verdictOn(step.argv, { cwd: confined.ok ? confined.cwd : null });
       if (verdict.kind === "refused") refusals.push({ step: step.id, reason: verdict.reason });
     }
     return refusals.length > 0 ? { kind: "refused", code: "guard_refused", refusals } : null;

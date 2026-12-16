@@ -67,13 +67,35 @@ export interface RigActionExecutor {
 /** The seat guard's verdict on one exec step's argv (workspaces-q0ygw.6). `refused` carries the guard's own reason. */
 export type SeatGuardVerdict = { readonly kind: "allowed" } | { readonly kind: "refused"; readonly reason: string };
 
+/** Where the step would run, as the guard's PreToolUse event carries it (workspaces-vqugr: bash-guard's rm-shared reads `cwd`). */
+export interface SeatGuardContext {
+  /** The step's confined working directory, or null when it has none the caller could confine (that step is refused later). */
+  readonly cwd: string | null;
+}
+
 /**
  * Outbound port: would the seat's installed guard refuse this argv if the seat typed it as a direct Bash command? A graph exec step
  * must be held to the same rules as the seat that writes it (the guard sees only `rig graph run …`, never a step's argv). An
- * implementation that cannot reach its guard refuses: the port never answers `allowed` without having asked.
+ * implementation that cannot reach its guard refuses: the port never answers `allowed` without having asked. Asynchronous because
+ * an implementation may run a guard process (workspaces-vqugr), which must not block the daemon.
  */
 export interface SeatGuard {
-  verdictOn(argv: readonly string[]): SeatGuardVerdict;
+  verdictOn(argv: readonly string[], context: SeatGuardContext): Promise<SeatGuardVerdict>;
+}
+
+/** Every guard must allow; the first refusal is the verdict, and later guards are not asked (workspaces-vqugr). With no guard at all
+ *  nothing was asked, so every step is refused. */
+export function allSeatGuards(guards: readonly SeatGuard[]): SeatGuard {
+  return {
+    async verdictOn(argv, context) {
+      if (guards.length === 0) return { kind: "refused", reason: "no seat guard is composed; graph exec steps are refused" };
+      for (const guard of guards) {
+        const verdict = await guard.verdictOn(argv, context);
+        if (verdict.kind === "refused") return verdict;
+      }
+      return { kind: "allowed" };
+    },
+  };
 }
 
 /** Turns a step's relative cwd (or none) into a confined working directory, or says why it cannot. */

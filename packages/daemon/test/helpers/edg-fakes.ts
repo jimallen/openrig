@@ -2,7 +2,7 @@
 import type { Instant } from "../../src/domain/time-values.js";
 import { instantOf } from "../../src/domain/time-values.js";
 import type {
-  Clock, ConfinedCwd, GraphId, GraphStore, RunIdSource, SeatGuard, SeatGuardVerdict, SelectorContext, SpillTarget, StepExecution, StepExecutor, StepId, StepObservation, StepOutcome, StepSelector,
+  Clock, ConfinedCwd, GraphId, GraphStore, RunIdSource, SeatGuard, SeatGuardContext, SeatGuardVerdict, SelectorContext, SpillTarget, StepExecution, StepExecutor, StepId, StepObservation, StepOutcome, StepSelector,
   WorkingDirectory,
 } from "../../src/domain/edg/ports.js";
 
@@ -72,10 +72,12 @@ export class FakeSeatGuard implements SeatGuard {
   readonly asked: (readonly string[])[] = [];
   private readonly refuses: (argv: readonly string[]) => string | null;
   constructor(refuses: (argv: readonly string[]) => string | null = () => null) { this.refuses = refuses; }
-  verdictOn(argv: readonly string[]): SeatGuardVerdict {
+  readonly contexts: SeatGuardContext[] = [];
+  verdictOn(argv: readonly string[], context: SeatGuardContext): Promise<SeatGuardVerdict> {
     this.asked.push(argv);
+    this.contexts.push(context);
     const reason = this.refuses(argv);
-    return reason === null ? { kind: "allowed" } : { kind: "refused", reason };
+    return Promise.resolve(reason === null ? { kind: "allowed" } : { kind: "refused", reason });
   }
 }
 

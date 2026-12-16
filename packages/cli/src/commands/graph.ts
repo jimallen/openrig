@@ -3,6 +3,7 @@
 // to U3's local outbound adapters (EdgProcessExecutor, EdgFileStore, EdgWorkingDirectory).
 // Runs locally in the invoking seat's process; run/resume report the saved snapshot to /api/graphs/record best-effort (local-first stays authoritative).
 // Exit codes: 0 complete/valid/inspected, 2 halted, 3 invalid graph/input/syntax, 4 refused/locked/unknown.
+import { join } from "node:path";
 import { Command } from "commander";
 import { ulid } from "ulid";
 import { parse as parseYaml } from "yaml";
@@ -19,7 +20,7 @@ import {
   type StepSelector,
   type SubstitutionCertificate,
 } from "@openrig/daemon/edg";
-import { RigBodySeatGuard } from "@openrig/daemon/seat-guard";
+import { EDG_PRE_TOOL_USE_GUARD_KEY, edgSeatGuard } from "@openrig/daemon/seat-guard";
 import { instantOf } from "@openrig/daemon/stored-time";
 import { EdgFileStore } from "../adapters/edg-file-store.js";
 import { EdgHttpReporter } from "../adapters/edg-http-reporter.js";
@@ -27,6 +28,7 @@ import { EdgJevSelector } from "../adapters/edg-jev-selector.js";
 import { EdgProcessExecutor } from "../adapters/edg-process-executor.js";
 import { EdgWorkingDirectory } from "../adapters/edg-working-directory.js";
 import { GRAPH_INPUT_MAX_BYTES, readBoundedFile, readBoundedStdin } from "../edg-input.js";
+import { ConfigStore } from "../config-store.js";
 import { getOpenRigHome } from "../openrig-compat.js";
 import { resolveSenderSession } from "../sender-identity.js";
 import type { readBounded } from "./project-jev.js";
@@ -96,7 +98,9 @@ function defaultCreateRunner(openRigHome: string, cwd: string, selector: StepSel
     executor: new EdgProcessExecutor(),
     store: new EdgFileStore(openRigHome),
     workingDirectory: new EdgWorkingDirectory(cwd),
-    seatGuard: new RigBodySeatGuard(),
+    // workspaces-vqugr: the rig-body guard, then the operator's policies.edg.pre_tool_use_guard (read as set, so an invalid value
+    // refuses every step instead of falling back to off).
+    seatGuard: edgSeatGuard({ readSetting: () => new ConfigStore(join(openRigHome, "config.json")).resolveRawStrict(EDG_PRE_TOOL_USE_GUARD_KEY).raw }),
     clock: { now: () => instantOf(new Date()) },
     ids: { mint: () => ulid() as GraphId },
     ...(reporter ? { reporter, reportOwner: resolveSenderSession()?.trim() || null,

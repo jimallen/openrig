@@ -55,7 +55,12 @@ export class RigBodySeatGuard implements SeatGuard {
     this.decide = loadHookDecision(scriptPath, load);
   }
 
-  verdictOn(argv: readonly string[]): SeatGuardVerdict {
+  // The rig-body guard reads only the command line, so the step's cwd is not passed to it. It runs in-process and answers at once.
+  verdictOn(argv: readonly string[]): Promise<SeatGuardVerdict> {
+    return Promise.resolve(this.verdictNow(argv));
+  }
+
+  private verdictNow(argv: readonly string[]): SeatGuardVerdict {
     if (typeof this.decide === "string") return { kind: "refused", reason: `${this.decide}; graph exec steps are refused while the guard is unavailable` };
     if (argv.length === 0) return { kind: "refused", reason: "an exec step with no argv is not a command the seat guard can judge" };
     let decision: unknown;

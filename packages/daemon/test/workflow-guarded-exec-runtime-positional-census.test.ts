@@ -100,12 +100,12 @@ describe("EDG P3c — guarded_exec runtime positional census (workspaces-q0ygw.3
     expect(index).toContain("edgWorkflowExecutor?.stop()");
   });
 
-  it("workspaces-q0ygw.7: the daemon's EdgWorkflowExecutor is built with the real seat guard, not a stand-in", () => {
+  it("workspaces-q0ygw.7 + vqugr: the daemon's EdgWorkflowExecutor is built with the real composed seat guard (rig-body, then policies.edg.pre_tool_use_guard read as set), not a stand-in", () => {
     const startup = stripComments(readFileSync(path.join(DAEMON_SRC, "startup.ts"), "utf8"));
     const constructions = startup.split("new EdgWorkflowExecutor(").slice(1);
     expect(constructions).toHaveLength(1);
     const block = constructions[0]!.slice(0, constructions[0]!.indexOf("});"));
-    expect(block).toMatch(/\bseatGuard:\s*new RigBodySeatGuard\(\)/);
-    expect(startup).toMatch(/import \{ RigBodySeatGuard \} from "\.\/adapters\/rig-body-seat-guard\.js";/);
+    expect(block).toMatch(/\bseatGuard:\s*edgSeatGuard\(\{ readSetting: \(\) => openSettingsStore\(\)\.resolveRawStrict\(EDG_PRE_TOOL_USE_GUARD_KEY\)\.raw \}\)/);
+    expect(startup).toMatch(/import \{ EDG_PRE_TOOL_USE_GUARD_KEY, edgSeatGuard \} from "\.\/adapters\/pre-tool-use-seat-guard\.js";/);
   });
 });

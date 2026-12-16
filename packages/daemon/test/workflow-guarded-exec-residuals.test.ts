@@ -57,6 +57,8 @@ import type { SessionTransport } from "../src/domain/session-transport.js";
 import type { GuardedExecSpillPathsPort } from "../src/domain/workflow/edg-workflow-executor.js";
 import type { WorkflowSpecProvenanceReader } from "../src/domain/workflow/ports.js";
 import type { SeatGuard } from "../src/domain/edg/ports.js";
+import { EDG_PRE_TOOL_USE_GUARD_KEY, edgSeatGuard } from "../src/adapters/pre-tool-use-seat-guard.js";
+import { writeFixtureGuard, writeProbeStandIns } from "./helpers/edg-pre-tool-use-guard-fixture.js";
 import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { testHostRegistryPath } from "./helpers/host-environment.js";
@@ -213,6 +215,9 @@ function setupRuntimeHarness(opts: {
   allowedCommands: Record<string, unknown[]>;
   spillPaths?: GuardedExecSpillPathsPort;
   seatGuard?: SeatGuard;
+  /** workspaces-vqugr: when given, policies.edg.pre_tool_use_guard is set to it ("" leaves it unset) and the seat guard is built as
+   *  startup builds it: edgSeatGuard over this harness's settings store. */
+  edgPreToolUseGuard?: string;
   provenanceReader?: WorkflowSpecProvenanceReader;
   onError?: (err: unknown) => void;
 }) {
@@ -264,6 +269,7 @@ function setupRuntimeHarness(opts: {
   );
   settingsStore.set("policies.edg.guarded_exec_enabled", "true");
   settingsStore.set("policies.edg.allowed_commands", JSON.stringify(opts.allowedCommands));
+  if (opts.edgPreToolUseGuard) settingsStore.set(EDG_PRE_TOOL_USE_GUARD_KEY, opts.edgPreToolUseGuard);
 
   const policyReader = new SettingsGuardedExecPolicyReader(() => settingsStore);
   const provenanceReader = opts.provenanceReader ?? new NodeWorkflowSpecProvenanceReader({
@@ -299,7 +305,9 @@ function setupRuntimeHarness(opts: {
 
   const errors: unknown[] = [];
   const executor = new EdgWorkflowExecutor({
-    seatGuard: opts.seatGuard ?? new RigBodySeatGuard(),
+    seatGuard: opts.seatGuard ?? (opts.edgPreToolUseGuard !== undefined
+      ? edgSeatGuard({ readSetting: () => settingsStore.resolveRawStrict(EDG_PRE_TOOL_USE_GUARD_KEY).raw })
+      : new RigBodySeatGuard()),
     specCache: runtime.specCache,
     specFiles: nodeLifecycleFiles,
     provenanceReader,
@@ -1082,6 +1090,75 @@ describe("workspaces-q0ygw.7: guarded_exec steps pass the seat guard", () => {
     const r = await runGateStep(argv, [{ argv_prefix: ["/usr/bin/git"], allow_extra_args: true }], "q07-git-ok");
     expect(r.notes).not.toContain("seat_guard_refused");
     expect(r.step).toBe("review");
+    expect(existsSync(marker)).toBe(false);
+  });
+});
+
+// workspaces-vqugr (CoS ruling A): a guarded_exec step is also put to the operator's configured PreToolUse guard
+// (policies.edg.pre_tool_use_guard), built as startup builds it. The probes are stand-ins named hc and rm whose only effect is a
+// marker file; the operator allowlist admits each exactly, so only the seat guard stands between the step and its run.
+describe("workspaces-vqugr: guarded_exec steps pass the operator's configured PreToolUse guard", () => {
+  async function runGate(argv: readonly string[], id: string, edgPreToolUseGuard: string) {
+    const ws = setupTrackedWorkspace(bounceSpecYaml([...argv], id), `${id}.yaml`);
+    const h = setupRuntimeHarness({
+      openrigHome: ws.openrigHome,
+      builtinDir: ws.builtinDir,
+      specsRoot: ws.specsRoot,
+      workspaceRoot: ws.repoDir,
+      allowedCommands: { openrig: [[...argv]] },
+      edgPreToolUseGuard,
+    });
+    const inst = await h.runtime.instantiate({ specPath: ws.specPath, rootObjective: id, createdBySession: "cos@openrig", targetRig: "openrig" });
+    const p1 = await h.runtime.project({ instanceId: inst.instance.instanceId, currentPacketId: inst.entryQitemId, exit: "handoff", actorSession: "impl@openrig" });
+    await h.executor.waitForIdle();
+    const notes = h.queueRepo.listTransitions(p1.nextQitemId!).map((t) => t.transitionNote ?? "").join("\n");
+    return { ws, notes, step: h.runtime.instanceStore.getByIdOrThrow(inst.instance.instanceId).currentStepId };
+  }
+
+  it("unset: today's behaviour, the probe stand-ins the rig-body guard allows run and hand off", async () => {
+    const standIns = writeProbeStandIns();
+    for (const [i, probe] of standIns.probes.entries()) {
+      const r = await runGate(probe.argv, `vq-unset-${String(i)}`, "");
+      expect(r.notes).not.toContain("seat_guard_refused");
+      expect(r.step).toBe("review");
+    }
+    expect(standIns.ran()).toBe(true);
+  });
+
+  it("set and the guard allows: a harmless step runs and hands off, and the guard saw it at the step's cwd", async () => {
+    const g = writeFixtureGuard();
+    const tmp = mkTempDir("vq-allow-");
+    const gate = writeExecutableScript(path.join(tmp, "gate"), "#!/bin/sh\necho ok\n");
+    const r = await runGate([gate], "vq-allow", g.setting);
+    expect(r.notes).not.toContain("seat_guard_refused");
+    expect(r.step).toBe("review");
+    const events = g.events();
+    expect(events).toHaveLength(1);
+    expect(events[0]?.tool_input?.command).toBe(`'${realpathSync(gate)}'`);
+    expect(events[0]?.cwd).toBe(realpathSync(r.ws.repoDir));
+  });
+
+  it("set and the guard denies: each probe stand-in is refused, never runs, and the step stays put", async () => {
+    const g = writeFixtureGuard();
+    const standIns = writeProbeStandIns();
+    for (const [i, probe] of standIns.probes.entries()) {
+      const r = await runGate(probe.argv, `vq-deny-${String(i)}`, g.setting);
+      expect(r.notes).toContain("seat_guard_refused");
+      expect(r.notes).toContain("fixture-guard: probe shape refused");
+      expect(r.step).toBe("implement");
+    }
+    expect(g.events()).toHaveLength(3);
+    expect(standIns.ran()).toBe(false);
+  });
+
+  it("set but not runnable: a harmless allowlisted step is refused and never runs", async () => {
+    const tmp = mkTempDir("vq-unrunnable-");
+    const marker = path.join(tmp, "gate-ran");
+    const gate = writeExecutableScript(path.join(tmp, "gate"), `#!/bin/sh\necho ran > '${marker}'\n`);
+    const r = await runGate([gate], "vq-unrunnable", JSON.stringify([path.join(tmp, "no-such-guard")]));
+    expect(r.notes).toContain("seat_guard_refused");
+    expect(r.notes).toContain("policies.edg.pre_tool_use_guard");
+    expect(r.step).toBe("implement");
     expect(existsSync(marker)).toBe(false);
   });
 });

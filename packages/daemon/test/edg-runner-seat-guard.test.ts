@@ -99,3 +99,23 @@ describe("EdgRunner and the seat guard", () => {
     expect(guard.asked).toEqual([]);
   });
 });
+
+// workspaces-vqugr: a configured PreToolUse guard reads the event's cwd (bash-guard's rm-shared), so each step is put to the guard
+// at the working directory it would run in: its confined cwd, or null when its cwd cannot be confined (that step is refused later).
+describe("EdgRunner hands the seat guard each step's working directory", () => {
+  it("passes the confined cwd of each exec step, and null for one that cannot be confined", async () => {
+    const store = new MemoryStore();
+    const guard = new FakeSeatGuard();
+    const { runner: r } = runner(store, guard);
+    await r.run({
+      version: 1, graph_id: "g-cwd",
+      nodes: [
+        { id: "root", kind: "exec", argv: ["echo", "root"] },
+        { id: "sub", kind: "exec", depends_on: ["root"], cwd: "pkg", argv: ["echo", "sub"] },
+        { id: "out", kind: "exec", depends_on: ["sub"], cwd: "escape", argv: ["echo", "out"] },
+      ],
+    });
+    expect(guard.asked).toEqual([["echo", "root"], ["echo", "sub"], ["echo", "out"]]);
+    expect(guard.contexts).toEqual([{ cwd: "/work" }, { cwd: "/work/pkg" }, { cwd: null }]);
+  });
+});

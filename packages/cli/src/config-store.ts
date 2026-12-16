@@ -173,6 +173,7 @@ export interface RiggedConfig {
     edg: {
       guardedExecEnabled: boolean;
       allowedCommands: string;
+      preToolUseGuard: string;
     };
   };
   snapshots: {
@@ -591,6 +592,7 @@ export class ConfigStore {
         edg: {
           guardedExecEnabled: v("policies.edg.guarded_exec_enabled") as boolean,
           allowedCommands: v("policies.edg.allowed_commands") as string,
+          preToolUseGuard: v("policies.edg.pre_tool_use_guard") as string,
         },
       },
       snapshots: {
@@ -748,6 +750,20 @@ export class ConfigStore {
     }
     // 3. Default
     return { value: defaultValue, source: "default", defaultValue };
+  }
+
+  /** A key's value exactly as set, env then file, with no validation and no fallback to the default (the daemon's
+   *  SettingsStore.resolveRawStrict). For a reader that must refuse an invalid value rather than run on the default
+   *  (workspaces-vqugr: policies.edg.pre_tool_use_guard). Throws on an unknown key or a malformed config file. */
+  resolveRawStrict(key: string): { readonly source: "env" | "file" | "unset"; readonly raw: unknown } {
+    if (!isValidKey(key)) {
+      throw new Error(`Unknown config key "${key}". Valid keys: ${VALID_KEYS.join(", ")}`);
+    }
+    const envVal = readSettingEnv(key);
+    if (envVal !== undefined && envVal !== "") return { source: "env", raw: envVal };
+    const fileVal = getNestedValue(this.readConfigFile(), KEY_TO_PATH[key]);
+    if (fileVal !== undefined && fileVal !== null && fileVal !== "") return { source: "file", raw: fileVal };
+    return { source: "unset", raw: undefined };
   }
 
   get(key: string): string | number | boolean {
