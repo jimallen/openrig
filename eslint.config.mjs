@@ -1578,6 +1578,13 @@ export const NO_NON_NULL_ASSERTION_FILES = [
   "packages/cli/test/up-archive-notice-render.test.ts",
   "packages/cli/test/up-attention-render.test.ts",
   "packages/cli/test/wake-after-invalid-duration.test.ts",
+  // cli cohort 6/6 slice 4/4 (workspaces-oi4t.23.145)
+  "packages/cli/test/workflow-acceptance-cli.test.ts",
+  "packages/cli/test/workflow-command-refusal-hint.test.ts",
+  "packages/cli/test/workflow-follow-refusal-hint.test.ts",
+  "packages/cli/test/workflow-follow.test.ts",
+  "packages/cli/test/workflow-ux.test.ts",
+  "packages/cli/test/workspaces-3ctl-start-under-load.test.ts",
 ];
 
 export default defineConfig(

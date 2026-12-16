@@ -17,6 +17,7 @@ import { composeWorkflowRuntime } from "../../daemon/src/adapters/sqlite-workflo
 import { NO_CREDENTIAL_FILES } from "../../daemon/test/helpers/credential-files.js";
 import { workflowRoutes } from "../../daemon/src/routes/workflow.js";
 import { DaemonClient } from "../src/client.js";
+import { must } from "./helpers/must.js";
 import { realDeps } from "../src/commands/daemon.js";
 import { workflowCommand, type WorkflowDeps } from "../src/commands/workflow.js";
 import { SqliteRigEventLog } from "../../daemon/src/adapters/sqlite-rig-event-log.js";
@@ -150,7 +151,7 @@ describe("workflow project typed acceptance — real CLI to HTTP boundary", () =
       exit: "handoff",
       actorSession: "producer@rig",
     });
-    const packetId = projected.nextQitemId!;
+    const packetId = must(projected.nextQitemId, "projected.nextQitemId");
 
     for (const acceptance of [
       { candidate: "wrong", verdict: "CLEAR", evidence: "proof/review.md" },

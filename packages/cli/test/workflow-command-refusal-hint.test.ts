@@ -5,6 +5,7 @@ import { workflowCommand } from "../src/commands/workflow.js";
 import { STATE_FILE } from "../src/daemon-lifecycle.js";
 import { asDaemonClient } from "./helpers/mock-daemon-client.js";
 import { asLifecycleDeps } from "./helpers/mock-lifecycle-deps.js";
+import { must } from "./helpers/must.js";
 
 describe("workflow command stream refusal guidance", () => {
   it.each(["run", "watch"].flatMap(verb => [200, 403, 401, 302, 503].flatMap(status => [false, true].map(json => ({ verb, json, status })))))(
@@ -42,7 +43,7 @@ describe("workflow command stream refusal guidance", () => {
         expect(process.exitCode).toBe(1);
         if (json) {
           expect(stdout).toHaveLength(1);
-          expect(JSON.parse(stdout[0]!) as unknown).toMatchObject({ ok: false, error: "refused", what_to_do: "Connect before following workflows." });
+          expect(JSON.parse(must(stdout[0], "JSON stdout line")) as unknown).toMatchObject({ ok: false, error: "refused", what_to_do: "Connect before following workflows." });
         } else {
           expect(stdout).toEqual(verb === "run" ? ["● instance fixture created — following"] : []);
         }
