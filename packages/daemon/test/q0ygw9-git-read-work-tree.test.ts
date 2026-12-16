@@ -4,9 +4,10 @@
 import { execFileSync } from "node:child_process";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { chmodSync, mkdirSync, realpathSync, rmSync, symlinkSync, unlinkSync, utimesSync } from "node:fs";
+import { chmodSync, mkdirSync, realpathSync, renameSync, rmSync, symlinkSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import fs from "node:fs";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ConfinedWorkTreeFiles } from "../src/adapters/confined-work-tree-files.js";
 import { GitReadError } from "../src/domain/code-mode-exec/git-read/git-objects.js";
 import { Repository } from "../src/domain/code-mode-exec/git-read/repository.js";
@@ -540,6 +541,163 @@ describe("q0ygw.9b confinement and secrets", () => {
       expect(opened.filter((op) => /\.env|credentials|id_rsa|\.pem/.test(op))).toEqual([]);
     } finally {
       repo.cleanup();
+    }
+  });
+});
+
+describe("q0ygw.9b F1: a work-tree directory is read through a held descriptor, so a swap inside the read window is never followed", () => {
+  interface Swap { readonly repo: FixtureRepo; readonly rootReal: string; readonly dir: string; readonly parked: string; readonly outside: string; cleanup(): void }
+
+  /** d/ holds f.txt (3 bytes), a link lnk -> inside-target and an untracked new.txt; the outside directory has other names and bytes. */
+  function makeSwap(): Swap {
+    const outside = realpathSync(mkdtempSync(path.join(tmpdir(), "q0ygw9b-f1-outside-")));
+    writeFileSync(path.join(outside, "OUTSIDE_NAME"), "x\n");
+    writeFileSync(path.join(outside, "f.txt"), "OUTSIDE bytes, longer than the inside file\n");
+    symlinkSync("OUTSIDE_TARGET", path.join(outside, "lnk"));
+    const repo = makeFixtureRepo();
+    repo.write("d/f.txt", "in\n");
+    symlinkSync("inside-target", path.join(repo.root, "d", "lnk"));
+    repo.commit("one", 1_700_000_000);
+    repo.write("d/new.txt", "new\n");
+    const rootReal = realpathSync(repo.root);
+    const dir = path.join(rootReal, "d");
+    const parked = path.join(rootReal, "d.parked");
+    return {
+      repo, rootReal, dir, parked, outside,
+      cleanup() {
+        repo.cleanup();
+        rmSync(outside, { recursive: true, force: true });
+      },
+    };
+  }
+
+  /**
+   * verify-sec's toggler, made deterministic: around the one read under test, d is renamed away, replaced by a link to the outside
+   * directory, and restored. A read by path lands outside; a read through the held descriptor still reaches d. Returns how many
+   * times the swap ran, so a pin cannot pass without it.
+   */
+  function toggled<T>(sw: Swap, read: () => T): T {
+    renameSync(sw.dir, sw.parked);
+    symlinkSync(sw.outside, sw.dir);
+    try {
+      return read();
+    } finally {
+      unlinkSync(sw.dir);
+      renameSync(sw.parked, sw.dir);
+    }
+  }
+
+  function swapAround(sw: Swap, method: "readdirSync" | "lstatSync" | "readlinkSync", when: (p: string) => boolean): { swaps: () => number; restore: () => void } {
+    let swaps = 0;
+    const hit = (arg: unknown): boolean => {
+      if (typeof arg !== "string" || !when(arg)) return false;
+      swaps += 1;
+      return true;
+    };
+    let restore: () => void;
+    if (method === "readdirSync") {
+      const original = fs.readdirSync;
+      const spy = vi.spyOn(fs, "readdirSync").mockImplementation((...args) => (hit(args[0]) ? toggled(sw, () => original(...args)) : original(...args)));
+      restore = () => spy.mockRestore();
+    } else if (method === "lstatSync") {
+      const original = fs.lstatSync;
+      const spy = vi.spyOn(fs, "lstatSync").mockImplementation((...args) => (hit(args[0]) ? toggled(sw, () => original(...args)) : original(...args)));
+      restore = () => spy.mockRestore();
+    } else {
+      const original = fs.readlinkSync;
+      const spy = vi.spyOn(fs, "readlinkSync").mockImplementation((...args) => (hit(args[0]) ? toggled(sw, () => original(...args)) : original(...args)));
+      restore = () => spy.mockRestore();
+    }
+    return { swaps: () => swaps, restore };
+  }
+
+  it("listDir lists the inside names, never the outside directory's", () => {
+    const sw = makeSwap();
+    try {
+      expect(new ConfinedWorkTreeFiles(sw.rootReal).listDir("d", 100)?.map((e) => e.name)).toEqual(["f.txt", "lnk", "new.txt"]);
+      const toggler = swapAround(sw, "readdirSync", () => true);
+      let listed: ReturnType<ConfinedWorkTreeFiles["listDir"]>;
+      try {
+        listed = new ConfinedWorkTreeFiles(sw.rootReal).listDir("d", 100);
+      } finally {
+        toggler.restore();
+      }
+      expect(toggler.swaps()).toBe(1);
+      expect(listed).toEqual([{ name: "f.txt", kind: "file" }, { name: "lnk", kind: "symlink" }, { name: "new.txt", kind: "file" }]);
+    } finally {
+      sw.cleanup();
+    }
+  });
+
+  it("stat reads the inside entry, never the outside file of the same name", () => {
+    const sw = makeSwap();
+    try {
+      const toggler = swapAround(sw, "lstatSync", (p) => p.endsWith("/f.txt"));
+      let st: ReturnType<ConfinedWorkTreeFiles["stat"]>;
+      try {
+        st = new ConfinedWorkTreeFiles(sw.rootReal).stat("d/f.txt");
+      } finally {
+        toggler.restore();
+      }
+      expect(toggler.swaps()).toBe(1);
+      expect(st?.kind).toBe("file");
+      expect(st?.size).toBe(3);
+    } finally {
+      sw.cleanup();
+    }
+  });
+
+  it("readLink reads the inside link's target, never the outside link's", () => {
+    const sw = makeSwap();
+    try {
+      const toggler = swapAround(sw, "readlinkSync", (p) => p.endsWith("/lnk"));
+      let target: Buffer | null;
+      try {
+        target = new ConfinedWorkTreeFiles(sw.rootReal).readLink("d/lnk");
+      } finally {
+        toggler.restore();
+      }
+      expect(toggler.swaps()).toBe(1);
+      expect(target?.toString("utf8")).toBe("inside-target");
+    } finally {
+      sw.cleanup();
+    }
+  });
+
+  it("a descriptor that is not the walked directory (swapped between the walk and the open) is refused by name", () => {
+    const sw = makeSwap();
+    try {
+      const files = new ConfinedWorkTreeFiles(sw.rootReal, { readlinkSync: () => sw.outside });
+      for (const read of [() => files.listDir("d", 100), () => files.stat("d/f.txt"), () => files.readLink("d/lnk")]) {
+        let caught: unknown;
+        try {
+          read();
+        } catch (error) {
+          caught = error;
+        }
+        expect(caught instanceof GitReadError ? caught.code : String(caught)).toBe("git_repo_denied");
+        expect(caught instanceof Error ? caught.message : "").toContain("directory_moved");
+      }
+    } finally {
+      sw.cleanup();
+    }
+  });
+
+  it("without /proc/self/fd every directory read is refused, never done by path", () => {
+    const sw = makeSwap();
+    try {
+      const files = new ConfinedWorkTreeFiles(sw.rootReal, { platform: "darwin" });
+      for (const read of [() => files.listDir("", 100), () => files.stat("d/f.txt"), () => files.readLink("d/lnk")]) {
+        let caught: unknown;
+        try {
+          read();
+        } catch (error) {
+          caught = error;
+        }
+        expect(caught instanceof GitReadError ? caught.code : String(caught)).toBe("git_repo_unsupported");
+      }
+    } finally {
+      sw.cleanup();
     }
   });
 });
