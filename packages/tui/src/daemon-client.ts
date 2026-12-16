@@ -7,6 +7,7 @@ import type { ProjectSelection } from "./types.js";
 import { DaemonUnreachableError, isNoAnswer, noAnswerText, publicTransportError } from "./network-words.js";
 import { DaemonRefusalError, type DaemonRefusal, type RefusalOrigin, type RefusalSink } from "./refusal.js";
 import type { ConfigRead } from "./config/config-model.js";
+import { parseEdgSummaryBody, type EdgSummaryStatus } from "./cost/cost-read.js";
 // The TUI's ONLY daemon surface — thin typed fetch wrappers over the §4.A
 // endpoint table, ONE module by design: the R7 no-new-data source-check is a
 // one-file read (every route below is an EXISTING, web-consumed daemon read).
@@ -451,6 +452,23 @@ export class DaemonClient {
       return { status: res.status, error: "the response was not a cost view" };
     }
     return { body: { seats: data["seats"] as import("./cost/cost-read.js").CostBody["seats"], note: typeof data["note"] === "string" ? data["note"] : "" } };
+  }
+
+  /** workspaces-8fw0g (EDG RFC §6.2) — factual EDG bypass/fallback/resume/selector counts from GET /api/graphs/summary,
+   *  the same route `rig usage edg` reads. Optional read-only enrichment so an older daemon (404) does not degrade Cost. */
+  async graphsSummary(): Promise<EdgSummaryStatus> {
+    let res: Response;
+    try {
+      res = await this.optionalFetchImpl(`${this.baseUrl}/api/graphs/summary`, { headers: this.headers, signal: AbortSignal.timeout(5_000) });
+    } catch (error) {
+      return { status: null, error: error instanceof Error ? noAnswerText("GET", "/api/graphs/summary", error) : "Read failed; the cause was not identified." };
+    }
+    const data = await res.json().catch(() => null) as Record<string, unknown> | null;
+    this.checkRefusal("GET", "/api/graphs/summary", res.status, data);
+    if (!res.ok) return { status: res.status, error: typeof data?.["error"] === "string" ? data["error"] : `HTTP ${String(res.status)}` };
+    const summary = parseEdgSummaryBody(data);
+    if (!summary) return { status: res.status, error: "the response was not an EDG graph summary" };
+    return { summary };
   }
 
   /** Bounded canonical findings; the TUI filters this one record set by scope. */

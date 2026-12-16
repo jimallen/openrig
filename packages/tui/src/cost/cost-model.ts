@@ -1,5 +1,12 @@
 import { sectionRule, wrapDetailLines, type ContentLine } from "../detail.js";
-import type { CostBody, CostRead } from "./cost-read.js";
+import type {
+  CostBody,
+  CostRead,
+  EdgCodeModeSummaryBucket,
+  EdgSummaryBody,
+  EdgSummaryBucket,
+  EdgSummaryStatus,
+} from "./cost-read.js";
 import { noun } from "../words.js";
 import { servedTime } from "../time.js";
 
@@ -140,6 +147,105 @@ function detailLines(seat: Seat, timeZone: string): ContentLine[] {
   return lines;
 }
 
+function formatEdgBoundarySplit(bypassesByBoundary: Readonly<Record<string, number>>): string {
+  const inSeat = bypassesByBoundary["in_seat_turn"] ?? 0;
+  const workflow = bypassesByBoundary["daemon_workflow_step"] ?? 0;
+  const wakeup = bypassesByBoundary["seat_wakeup"] ?? 0;
+  return `in_seat_turn=${String(inSeat)}, daemon_workflow_step=${String(workflow)}, seat_wakeup=${String(wakeup)}`;
+}
+
+function formatEdgJevTokens(
+  calls: number,
+  tokens: { readonly measured: number; readonly unmeasuredCalls: number },
+): string {
+  const measuredCalls = Math.max(0, calls - tokens.unmeasuredCalls);
+  if (measuredCalls === 0 && tokens.unmeasuredCalls > 0) {
+    return `${String(tokens.unmeasuredCalls)} unmeasured`;
+  }
+  const parts = [`${String(tokens.measured)} measured`];
+  if (tokens.unmeasuredCalls > 0) parts.push(`${String(tokens.unmeasuredCalls)} unmeasured`);
+  return parts.join(", ");
+}
+
+function formatEdgCodeModeLine(bucket: EdgCodeModeSummaryBucket): string {
+  return [
+    `  code_mode=${bucket.codeMode}`,
+    `graphs=${String(bucket.graphs)}`,
+    `executions=${String(bucket.executions)}`,
+    `certified_bypasses=${String(bucket.certificates)} (${formatEdgBoundarySplit(bucket.bypassesByBoundary)})`,
+    `guard_miss_fallbacks=${String(bucket.fallbackGraphs)}`,
+    `resumes=${String(bucket.resumes)}`,
+    `jev_selector_calls=${String(bucket.jevSelectorCalls)} (tokens: ${formatEdgJevTokens(bucket.jevSelectorCalls, bucket.jevSelectorTokens)})`,
+  ].join("  ");
+}
+
+function formatEdgBucketLine(bucket: EdgSummaryBucket): string {
+  const rig = bucket.rigId ?? "(unassigned)";
+  const seat = bucket.ownerSession ?? "(unassigned)";
+  return [
+    `  rig=${rig}`,
+    `seat=${seat}`,
+    `graphs=${String(bucket.graphs)}`,
+    `executions=${String(bucket.executions)}`,
+    `certified_bypasses=${String(bucket.certificates)} (${formatEdgBoundarySplit(bucket.bypassesByBoundary)})`,
+    `guard_miss_fallbacks=${String(bucket.fallbackGraphs)}`,
+    `resumes=${String(bucket.resumes)}`,
+    `jev_selector_calls=${String(bucket.jevSelectorCalls)} (tokens: ${formatEdgJevTokens(bucket.jevSelectorCalls, bucket.jevSelectorTokens)})`,
+  ].join("  ");
+}
+
+function edgScopeLabel(summary: EdgSummaryBody): string {
+  const parts: string[] = [];
+  if (summary.window.windowHours !== null) {
+    parts.push(`last ${String(summary.window.windowHours)}h`);
+  } else if (summary.window.since !== null || summary.window.until !== null) {
+    parts.push(`${summary.window.since ?? "-inf"}..${summary.window.until ?? "now"}`);
+  } else {
+    parts.push("all time");
+  }
+  if (summary.filters.rig !== null) parts.push(`rig=${summary.filters.rig}`);
+  if (summary.filters.seat !== null) parts.push(`seat=${summary.filters.seat}`);
+  if (summary.filters.codeMode !== null) parts.push(`code_mode=${summary.filters.codeMode}`);
+  return parts.join(", ");
+}
+
+/** Factual EDG summary lines matching `rig usage edg` (`formatEdgSummaryLines` in CLI usage.ts). */
+export function edgSummaryLines(summary: EdgSummaryBody): string[] {
+  if (summary.graphs === 0 && summary.executions === 0 && summary.certificates === 0) {
+    return ["no EDG graphs recorded for this filter/window"];
+  }
+  const lines: string[] = [
+    `totals: graphs=${String(summary.graphs)}  executions=${String(summary.executions)}  certified_bypasses=${String(summary.certificates)} (${formatEdgBoundarySplit(summary.bypassesByBoundary)})  guard_miss_fallbacks=${String(summary.fallbackGraphs)}  resumes=${String(summary.resumes)}  jev_selector_calls=${String(summary.jevSelectorCalls)} (tokens: ${formatEdgJevTokens(summary.jevSelectorCalls, summary.jevSelectorTokens)})`,
+  ];
+  const hasRecordedCodeMode = summary.byCodeMode.some((b) => b.codeMode !== "unrecorded");
+  if (summary.byCodeMode.length > 0 && (summary.filters.codeMode !== null || hasRecordedCodeMode)) {
+    lines.push("by code mode:");
+    for (const bucket of summary.byCodeMode) lines.push(formatEdgCodeModeLine(bucket));
+  }
+  if (summary.byRigSeat.length > 0) {
+    lines.push("by rig / seat:");
+    for (const bucket of summary.byRigSeat) lines.push(formatEdgBucketLine(bucket));
+  }
+  lines.push("factual counts only — use paired evals to measure token delta");
+  return lines;
+}
+
+function edgSectionLines(edgSummary: EdgSummaryStatus | undefined, width: number): ContentLine[] {
+  if (!edgSummary) return [];
+  if (!("summary" in edgSummary)) {
+    const detail = edgSummary.error.replace(/\.+$/, "");
+    return [
+      sectionRule("EDG factual counts", width),
+      edgSummary.status === 404
+        ? { text: "  This daemon doesn't serve EDG graph counts (no /api/graphs/summary: HTTP 404)." }
+        : { text: `  EDG graph counts unavailable: ${detail}. Nothing is inferred from the missing read.` },
+    ];
+  }
+  const lines: ContentLine[] = [sectionRule(`EDG factual counts (${edgScopeLabel(edgSummary.summary)})`, width)];
+  for (const line of edgSummaryLines(edgSummary.summary)) lines.push({ text: `  ${line}` });
+  return lines;
+}
+
 export function costLines(read: CostRead | undefined, width: number, timeZone: string): ContentLine[] {
   const lines: ContentLine[] = [{ text: "System · Cost beside tokens" }, { text: `  ${COST_HEADER}` }, { text: `  ${COST_READ_HINT}` }];
   if (!read) return wrapDetailLines([...lines, { text: "" }, { text: "  Not read yet." }], width);
@@ -155,5 +261,6 @@ export function costLines(read: CostRead | undefined, width: number, timeZone: s
   if (body.seats.length === 0) lines.push({ text: "  no usage samples yet: no seat has reported tokens or cost" });
   for (const seat of body.seats) lines.push({ text: `  ${costHeadLine(seat, timeZone)}` }, ...detailLines(seat, timeZone));
   if (body.note) lines.push({ text: "" }, { text: `  ${body.note}` });
+  lines.push(...edgSectionLines(read.edgSummary, width));
   return wrapDetailLines(lines, width);
 }

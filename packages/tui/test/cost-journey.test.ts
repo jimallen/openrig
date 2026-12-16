@@ -15,14 +15,15 @@ import { renderScreen } from "../src/render.js";
 import { createLiveRefresh } from "../src/live.js";
 import { pageReadKey } from "../src/page-read.js";
 import { COST_HEADER, COST_READ_HINT } from "../src/cost/cost-model.js";
-import { costLine } from "../../cli/src/commands/usage.js";
+import { costLine, formatEdgSummaryLines, type EdgSummaryPayload } from "../../cli/src/commands/usage.js";
 import type { FleetSnapshot, Screen, ViewStateStore } from "../src/types.js";
-import { costApp, seededDb } from "./helpers/cost-fixture.js";
+import { costAndGraphsApp, costApp, edgFixtureSnapshot, seededDb } from "./helpers/cost-fixture.js";
 import { localIfStamp, withLocalStamps } from "./helpers/local-stamps.js";
 import { asFetch, requestUrl } from "./helpers/mock-fetch.js";
 import type { CostBody } from "../src/cost/cost-read.js";
 
 const COST_ROUTE = "/api/telemetry/usage/cost";
+const GRAPHS_SUMMARY_ROUTE = "/api/graphs/summary";
 
 let db: Database.Database;
 let external: ReturnType<typeof vi.fn>;
@@ -111,7 +112,7 @@ describe("System → Cost through the TUI", () => {
     expect(t.snap().readErrors).toEqual([]);
   });
 
-  it("only ever GETs the cost route and writes nothing: across navigation, the command and three live re-reads", async () => {
+  it("only ever GETs the cost and EDG summary routes and writes nothing: across navigation, the command and three live re-reads", async () => {
     const before = storeState();
     const t = tui();
     await t.openView();
@@ -121,8 +122,8 @@ describe("System → Cost through the TUI", () => {
     const live = t.live(() => 1_000);
     for (let i = 0; i < 3; i++) await live.refresh();
     live.close();
-    expect(t.trace.length).toBe(5);
-    expect(new Set(t.trace)).toEqual(new Set([`GET ${COST_ROUTE}`]));
+    expect(t.trace.length).toBe(10);
+    expect(new Set(t.trace)).toEqual(new Set([`GET ${COST_ROUTE}`, `GET ${GRAPHS_SUMMARY_ROUTE}`]));
     expect(external).not.toHaveBeenCalled();
     expect(storeState()).toEqual(before);
   });
@@ -207,10 +208,56 @@ describe("System → Cost through the TUI", () => {
       t.view.dispatch({ type: "jump", section });
       await t.refresh();
       expect(t.view.get().section).toBe(section);
-      expect(t.trace.filter((r) => r.includes(COST_ROUTE))).toEqual([]);
+      expect(t.trace.filter((r) => r.includes(COST_ROUTE) || r.includes(GRAPHS_SUMMARY_ROUTE))).toEqual([]);
       expect(t.snap().cost).toBeUndefined();
       expect(t.text()).not.toContain("System · Cost");
       expect(t.text()).not.toContain(COST_HEADER);
+    }
+  });
+
+  it("workspaces-8fw0g: reads GET /api/graphs/summary and renders the exact EDG bypass/fallback counts rig usage edg prints", async () => {
+    const app = costAndGraphsApp(() => db);
+    const post = await app.request("/api/graphs/record", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(edgFixtureSnapshot()),
+    });
+    expect(post.status).toBe(200);
+    const summary = (await (await app.request("/api/graphs/summary")).json()) as EdgSummaryPayload;
+    expect(summary).toMatchObject({
+      graphs: 1,
+      executions: 2,
+      certificates: 1,
+      fallbackGraphs: 1,
+      resumes: 1,
+      jevSelectorCalls: 1,
+      jevSelectorTokens: { measured: 42, unmeasuredCalls: 0 },
+    });
+
+    const trace: string[] = [];
+    const client = new DaemonClient({
+      baseUrl: "http://fixture",
+      fetchImpl: asFetch(async (url, init) => {
+        const u = new URL(requestUrl(url));
+        trace.push(`${init?.method ?? "GET"} ${u.pathname}${u.search}`);
+        return app.request(u.pathname + u.search, init);
+      }),
+    });
+    let snap: FleetSnapshot = emptySnapshot();
+    const view: ViewStateStore = createViewState({ instanceId: "fixture-edg", getSnapshot: () => snap, timeZone: "Europe/London" });
+    view.dispatch(parseCommand("cost"));
+    snap = await hydrateSnapshot(client, undefined, null, null, null, view.get());
+
+    expect(trace).toContain("GET /api/telemetry/usage/cost");
+    expect(trace).toContain("GET /api/graphs/summary");
+    expect(snap.readErrors).toEqual([]);
+
+    const screen = renderScreen(view.get(), snap, { cols: 1000, rows: 600 });
+    const lines = screen.lines.map((l) => l.slice(l.indexOf("┃") + 1).trim());
+    const cliLines = formatEdgSummaryLines(summary);
+    // Every factual count line after the CLI header must appear verbatim in the TUI Cost view.
+    for (const cliLine of cliLines.slice(1)) {
+      expect(lines).toContain(cliLine.trim());
     }
   });
 });
