@@ -672,7 +672,7 @@ describe("Graph entrance animation", () => {
     const { rerender } = render(<QueryWrapper><RigGraph rigId="rig-1" /></QueryWrapper>);
 
     // Wait for first render with data
-    await waitFor(() => expect(screen.getByTestId("graph-view")).toBeDefined());
+    await waitFor(() => { expect(screen.getByTestId("graph-view")).toBeDefined(); });
 
     // Force a rerender (simulating data refresh)
     rerender(<QueryWrapper><RigGraph rigId="rig-1" /></QueryWrapper>);
@@ -763,7 +763,7 @@ describe("RigGraph SSE integration", () => {
 
     render(<QueryWrapper><RigGraph rigId="rig-1" /></QueryWrapper>);
 
-    await waitFor(() => expect(instances.length).toBeGreaterThan(0));
+    await waitFor(() => { expect(instances.length).toBeGreaterThan(0); });
 
     act(() => {
       must(instances.find((i) => i.url === "/api/events"), "EventSource /api/events").simulateError();
@@ -779,8 +779,8 @@ describe("RigGraph SSE integration", () => {
 
     render(<QueryWrapper><RigGraph rigId="rig-1" /></QueryWrapper>);
 
-    await waitFor(() => expect(instances.length).toBeGreaterThan(0));
-    await waitFor(() => expect(mockFetch).toHaveBeenCalledTimes(1));
+    await waitFor(() => { expect(instances.length).toBeGreaterThan(0); });
+    await waitFor(() => { expect(mockFetch).toHaveBeenCalledTimes(1); });
 
     // Error
     act(() => {
@@ -1011,7 +1011,7 @@ describe("RigGraph node selection (P5.1-2 navigate)", () => {
 
 // Task 7: RigNode spec hint rendering
 describe("RigNode spec hint", () => {
-  afterEach(() => cleanup());
+  afterEach(() => { cleanup(); });
 
   it("renders spec hint when resolvedSpecName is set", () => {
     render(

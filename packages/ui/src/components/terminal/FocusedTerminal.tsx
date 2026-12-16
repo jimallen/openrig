@@ -334,7 +334,7 @@ export function FocusedTerminal({ sessionName, daemonBaseUrl, fit = "natural", i
       void (async () => {
         if (evt.code === 1006) {
           const abort = new AbortController();
-          const timeout = setTimeout(() => abort.abort(), 3000);
+          const timeout = setTimeout(() => { abort.abort(); }, 3000);
           try {
             const response = await fetch(`${base}/api/terminal-auth-check`, { signal: abort.signal, cache: "no-store" });
             if (response.status === 403 && mountedRef.current && generationRef.current === gen) {
@@ -472,10 +472,10 @@ export function FocusedTerminal({ sessionName, daemonBaseUrl, fit = "natural", i
     if (fit === "natural") return undefined;
     const wrapper = fitWrapperRef.current;
     if (!wrapper || typeof ResizeObserver === "undefined") return undefined;
-    const ro = new ResizeObserver(() => applyFontSizeFit());
+    const ro = new ResizeObserver(() => { applyFontSizeFit(); });
     ro.observe(wrapper);
     applyFontSizeFit();
-    return () => ro.disconnect();
+    return () => { ro.disconnect(); };
   }, [fit, applyFontSizeFit]);
 
   if (error) {

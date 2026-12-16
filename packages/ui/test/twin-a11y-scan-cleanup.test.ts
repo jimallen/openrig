@@ -85,7 +85,7 @@ describe("twin:a11y start-up failure leaves nothing behind (o9o.130)", () => {
     it(`${label}: exits 1, its process is gone, its profile is gone, no report`, async () => {
       const held: net.Socket[] = [];
       const server = net.createServer((sock) => { held.push(sock); }); // accepts, never speaks
-      await new Promise<void>((r) => server.listen(0, "127.0.0.1", () => r()));
+      await new Promise<void>((r) => server.listen(0, "127.0.0.1", () => { r(); }));
       const port = (server.address() as net.AddressInfo).port;
       try {
         const name = "chrome-standin";
@@ -193,7 +193,7 @@ async function fakeDevtools(silent: string): Promise<{ url: string; close: () =>
       }
     });
   });
-  await new Promise<void>((r) => server.listen(0, "127.0.0.1", () => r()));
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", () => { r(); }));
   const port = (server.address() as net.AddressInfo).port;
   return { url: `ws://127.0.0.1:${String(port)}/devtools/browser/x`, close: () => { for (const s of socks) s.destroy(); server.close(); } };
 }
@@ -214,7 +214,7 @@ function runScan2(chrome: string, extra: string[], opts: { pathHead?: string; ki
     const helper = opts.killAfterPid;
     if (helper) {
       const poll = setInterval(() => { if (existsSync(path.join(dir, `${helper}.helper.pid`))) { clearInterval(poll); setTimeout(() => child.kill("SIGKILL"), 300); } }, 50);
-      child.on("exit", () => clearInterval(poll));
+      child.on("exit", () => { clearInterval(poll); });
     }
     child.on("exit", (code, signal) => { clearTimeout(cap); resolve({ code, signal, stdout, stderr }); });
   });
@@ -234,7 +234,7 @@ describe("twin:a11y leaves nothing behind when the scanner itself dies, or a hel
   it("the scanner killed mid-run (SIGKILL): its Chrome, Chrome's helper and the profile are gone within seconds", async () => {
     const held: net.Socket[] = [];
     const server = net.createServer((sock) => { held.push(sock); });
-    await new Promise<void>((r) => server.listen(0, "127.0.0.1", () => r()));
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", () => { r(); }));
     const port = (server.address() as net.AddressInfo).port;
     try {
       const name = "chrome-owner-death";
@@ -255,7 +255,7 @@ describe("twin:a11y leaves nothing behind when the scanner itself dies, or a hel
   it("the scanner dying before its reaper could look (killed by its own Chrome, first thing): Chrome, helper and profile are still reaped", async () => {
     const held: net.Socket[] = [];
     const server = net.createServer((sock) => { held.push(sock); });
-    await new Promise<void>((r) => server.listen(0, "127.0.0.1", () => r()));
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", () => { r(); }));
     const port = (server.address() as net.AddressInfo).port;
     try {
       const name = "chrome-kills-parent";
@@ -274,7 +274,7 @@ describe("twin:a11y leaves nothing behind when the scanner itself dies, or a hel
   it("a process naming the profile only as a substring is not this run's Chrome: it survives the reap", async () => {
     const held: net.Socket[] = [];
     const server = net.createServer((sock) => { held.push(sock); });
-    await new Promise<void>((r) => server.listen(0, "127.0.0.1", () => r()));
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", () => { r(); }));
     const port = (server.address() as net.AddressInfo).port;
     try {
       const name = "chrome-with-decoys";

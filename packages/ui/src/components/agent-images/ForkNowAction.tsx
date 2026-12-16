@@ -178,7 +178,7 @@ export function ForkNowAction({ entry }: { entry: AgentImageEntry }): JSX.Elemen
                   data-testid="fork-now-sibling-select"
                   className="block w-full mt-0.5 border border-outline-variant bg-surface-lowest px-1 py-0.5 font-mono text-[10px]"
                   value={selectedSibling ?? ""}
-                  onChange={(e) => setSelectedSibling(e.target.value || null)}
+                  onChange={(e) => { setSelectedSibling(e.target.value || null); }}
                 >
                   <option value="">Select member…</option>
                   {podNodes.map((n) => (
@@ -196,7 +196,7 @@ export function ForkNowAction({ entry }: { entry: AgentImageEntry }): JSX.Elemen
                   type="text"
                   className="block w-full mt-0.5 border border-outline-variant bg-surface-lowest px-1 py-0.5 font-mono text-[10px]"
                   value={newMemberId}
-                  onChange={(e) => setNewMemberId(e.target.value.replace(/\./g, ""))}
+                  onChange={(e) => { setNewMemberId(e.target.value.replace(/\./g, "")); }}
                   placeholder="e.g. forked-worker"
                 />
               </label>
@@ -209,14 +209,14 @@ export function ForkNowAction({ entry }: { entry: AgentImageEntry }): JSX.Elemen
               size="sm"
               data-testid="fork-now-confirm"
               disabled={!selectedSibling || !newMemberId.trim() || forkMutation.isPending}
-              onClick={() => forkMutation.mutate()}
+              onClick={() => { forkMutation.mutate(); }}
             >
               {forkMutation.isPending ? "Forking…" : "Confirm fork"}
             </Button>
             <Button
               variant="outline"
               size="sm"
-              onClick={() => setOpen(false)}
+              onClick={() => { setOpen(false); }}
             >
               Cancel
             </Button>

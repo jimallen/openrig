@@ -126,7 +126,7 @@ function BoardRowExpansion({ slot }: { slot: BoardSlot }) {
           data-testid={`board-send-back-${slot.slice}`}
           disabled={!chatSession}
           title={chatSession ? `Send back via ${chatSession}` : "No owning agent resolved"}
-          onClick={() => setChatOpen((v) => !v)}
+          onClick={() => { setChatOpen((v) => !v); }}
           className="border border-outline px-3 py-1 font-mono text-[11px] uppercase hover:bg-surface-variant disabled:opacity-50"
         >
           Send back (chat)
@@ -195,7 +195,7 @@ function Board({ review }: { review: ComposedMissionReview }) {
                       <button
                         type="button"
                         data-testid={`board-row-${slot.slice}`}
-                        onClick={() => setExpanded((cur) => (cur === slot.slice ? null : slot.slice))}
+                        onClick={() => { setExpanded((cur) => (cur === slot.slice ? null : slot.slice)); }}
                         className="flex min-w-0 flex-1 items-center gap-2 text-left"
                       >
                         <span className="min-w-0 flex-1 truncate text-[12px]">{slot.title}</span>
@@ -231,7 +231,7 @@ function Board({ review }: { review: ComposedMissionReview }) {
         <button
           type="button"
           data-testid="board-show-all"
-          onClick={() => setShowAll((v) => !v)}
+          onClick={() => { setShowAll((v) => !v); }}
           className="font-mono text-[10px] underline text-on-surface-variant"
         >
           {showAll ? "collapse to attention-worthy" : `show all ${String(review.board.length)} slices`}

@@ -39,7 +39,7 @@ describe("useCompletedMissions", () => {
 
   it("markCompleted(id) adds to the set and persists to localStorage", () => {
     const { result } = renderHook(() => useCompletedMissions());
-    act(() => result.current.markCompleted("getting-started"));
+    act(() => { result.current.markCompleted("getting-started"); });
     expect(result.current.completedMissionIds.has("getting-started")).toBe(true);
     const stored = JSON.parse(localStorage.getItem(COMPLETED_MISSIONS_STORAGE_KEY) ?? "[]") as string[];
     expect(stored).toContain("getting-started");
@@ -47,8 +47,8 @@ describe("useCompletedMissions", () => {
 
   it("markCompleted is idempotent — same id twice keeps one entry", () => {
     const { result } = renderHook(() => useCompletedMissions());
-    act(() => result.current.markCompleted("getting-started"));
-    act(() => result.current.markCompleted("getting-started"));
+    act(() => { result.current.markCompleted("getting-started"); });
+    act(() => { result.current.markCompleted("getting-started"); });
     const stored = JSON.parse(localStorage.getItem(COMPLETED_MISSIONS_STORAGE_KEY) ?? "[]") as string[];
     expect(stored.filter((id) => id === "getting-started")).toHaveLength(1);
   });
@@ -56,7 +56,7 @@ describe("useCompletedMissions", () => {
   it("unmarkCompleted(id) removes from set and persists", () => {
     localStorage.setItem(COMPLETED_MISSIONS_STORAGE_KEY, JSON.stringify(["getting-started"]));
     const { result } = renderHook(() => useCompletedMissions());
-    act(() => result.current.unmarkCompleted("getting-started"));
+    act(() => { result.current.unmarkCompleted("getting-started"); });
     expect(result.current.completedMissionIds.has("getting-started")).toBe(false);
     const stored = JSON.parse(localStorage.getItem(COMPLETED_MISSIONS_STORAGE_KEY) ?? "[]") as string[];
     expect(stored).not.toContain("getting-started");

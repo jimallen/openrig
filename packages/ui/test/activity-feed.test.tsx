@@ -85,7 +85,7 @@ function HookHarness() {
       <span data-testid="connected">{String(connected)}</span>
       <span data-testid="event-count">{events.length}</span>
       <span data-testid="feed-open">{String(feedOpen)}</span>
-      <button data-testid="toggle" onClick={() => setFeedOpen(!feedOpen)}>toggle</button>
+      <button data-testid="toggle" onClick={() => { setFeedOpen(!feedOpen); }}>toggle</button>
       {events.map((e, i) => (
         <span key={i} data-testid="hook-event">{e.type}</span>
       ))}
@@ -234,7 +234,7 @@ describe("Activity Feed", () => {
   it("feed bounded at 100 entries", async () => {
     renderHookHarness();
 
-    await waitFor(() => expect(instances).toHaveLength(1));
+    await waitFor(() => { expect(instances).toHaveLength(1); });
     const es = getLastInstance();
 
     // Send 105 events
@@ -324,7 +324,7 @@ describe("Activity Feed", () => {
     render(<RouterProvider router={router} />);
 
     // Wait for SSE connection
-    await waitFor(() => expect(instances).toHaveLength(1));
+    await waitFor(() => { expect(instances).toHaveLength(1); });
     const es = getLastInstance();
 
     // Send an event with a fixed local timestamp
@@ -364,7 +364,7 @@ describe("Activity Feed", () => {
       </QueryClientProvider>
     );
 
-    await waitFor(() => expect(instances).toHaveLength(1));
+    await waitFor(() => { expect(instances).toHaveLength(1); });
     act(() => {
       getLastInstance().simulateMessage(JSON.stringify({
         type: "queue.created",

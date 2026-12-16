@@ -143,7 +143,7 @@ test("oi4t.23.60: no-confusing-void-expression is enabled at error on its positi
   const ruleName = "@typescript-eslint/no-confusing-void-expression";
   const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
   assert.ok(javascript.rules[ruleName] === undefined || OFF.has(severity(javascript.rules[ruleName])), `${ruleName} must stay off JavaScript`);
-  assert.ok(NO_CONFUSING_VOID_EXPRESSION_FILES.length >= 443);
+  assert.ok(NO_CONFUSING_VOID_EXPRESSION_FILES.length >= 473);
   const voidCliC1S1Files = [
     "packages/cli/test/config-store-extended.test.ts",
     "packages/cli/test/b67f-connection-auth.test.ts",
@@ -455,6 +455,41 @@ test("oi4t.23.60: no-confusing-void-expression is enabled at error on its positi
   ];
   for (const relPath of voidUiC1S1Files) {
     assert.ok(NO_CONFUSING_VOID_EXPRESSION_FILES.includes(relPath), `workspaces-oi4t.23.70 file missing from NO_CONFUSING_VOID_EXPRESSION_FILES: ${relPath}`);
+  }
+  const voidUiC2S1Files = [
+    "packages/ui/test/slice-tabs-v1.test.tsx",
+    "packages/ui/test/twin-a11y-scan-cleanup.test.ts",
+    "packages/ui/test/use-dismissed-seqs.test.ts",
+    "packages/ui/twin/capture/a11y-scan.ts",
+    "packages/ui/src/components/review/TranscriptDrillPanel.tsx",
+    "packages/ui/test/library-review.test.tsx",
+    "packages/ui/test/p5-subscription-toggle.test.tsx",
+    "packages/ui/test/rig-graph.test.tsx",
+    "packages/ui/test/use-dismissed-card-ids.test.ts",
+    "packages/ui/src/components/LaunchRecoveryModal.tsx",
+    "packages/ui/src/components/SnapshotPanel.tsx",
+    "packages/ui/src/components/agent-images/ForkNowAction.tsx",
+    "packages/ui/src/components/project/ProjectTreeView.tsx",
+    "packages/ui/src/components/review/FleetPage.tsx",
+    "packages/ui/src/components/slices/tabs/DecisionsTab.tsx",
+    "packages/ui/test/activity-feed.test.tsx",
+    "packages/ui/test/context-pack-id-roundtrip.test.tsx",
+    "packages/ui/test/review-approve-scope-path.test.tsx",
+    "packages/ui/test/use-completed-missions.test.ts",
+    "packages/ui/test/use-scope-markdown.test.tsx",
+    "packages/ui/src/components/SystemPanel.tsx",
+    "packages/ui/src/components/dashboard/HostConfigCard.tsx",
+    "packages/ui/src/components/for-you/Feed.tsx",
+    "packages/ui/src/components/for-you/FeedCard.tsx",
+    "packages/ui/src/components/mission-control/components/VerbActions.tsx",
+    "packages/ui/src/components/review/EvidenceOpener.tsx",
+    "packages/ui/src/components/review/MissionReviewTab.tsx",
+    "packages/ui/src/components/review/SliceReviewTab.tsx",
+    "packages/ui/src/components/terminal/FocusedTerminal.tsx",
+    "packages/ui/src/components/topology/TerminalLauncher.tsx",
+  ];
+  for (const relPath of voidUiC2S1Files) {
+    assert.ok(NO_CONFUSING_VOID_EXPRESSION_FILES.includes(relPath), `workspaces-oi4t.23.71 file missing from NO_CONFUSING_VOID_EXPRESSION_FILES: ${relPath}`);
   }
   for (const rel of NO_CONFUSING_VOID_EXPRESSION_FILES) {
     const cfg = await eslint.calculateConfigForFile(join(ROOT, rel));

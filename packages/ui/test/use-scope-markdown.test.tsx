@@ -91,7 +91,7 @@ describe("useScopeMarkdown — production wire honors arbitrary filename", () =>
       ),
       { wrapper: makeWrapper() },
     );
-    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    await waitFor(() => { expect(result.current.isLoading).toBe(false); });
     expect(result.current.content).toContain("# Getting Started");
     const readCall = fetchSpy.mock.calls.find((c) => String(c[0]).startsWith("/api/files/read"));
     expect(readCall).toBeDefined();
@@ -131,7 +131,7 @@ describe("useScopeMarkdown — production wire honors arbitrary filename", () =>
       ),
       { wrapper: makeWrapper() },
     );
-    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    await waitFor(() => { expect(result.current.isLoading).toBe(false); });
     expect(result.current.content).toContain("## Done");
   });
 
@@ -144,7 +144,7 @@ describe("useScopeMarkdown — production wire honors arbitrary filename", () =>
       () => useScopeMarkdown(null, "README.md"),
       { wrapper: makeWrapper() },
     );
-    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    await waitFor(() => { expect(result.current.isLoading).toBe(false); });
     expect(result.current.unavailable).toBe(true);
     expect(result.current.content).toBeNull();
     expect(result.current.resolved).toBeNull();
@@ -168,7 +168,7 @@ describe("useScopeMarkdown — production wire honors arbitrary filename", () =>
       ),
       { wrapper: makeWrapper() },
     );
-    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    await waitFor(() => { expect(result.current.isLoading).toBe(false); });
     expect(result.current.unavailable).toBe(true);
     expect(result.current.content).toBeNull();
   });

@@ -51,8 +51,7 @@ export function TranscriptDrillPanel({ sessionName, deferUntilDetailsOpen = fals
 
   const load = (mode: DrillMode, grepPattern = pattern) => {
     setState((s) => ({ ...s, mode, loading: true }));
-    void fetchDrill(sessionName, mode, grepPattern).then(({ content, error }) =>
-      setState({ mode, content, error, loading: false }),
+    void fetchDrill(sessionName, mode, grepPattern).then(({ content, error }) => { setState({ mode, content, error, loading: false }); },
     );
   };
 
@@ -96,7 +95,7 @@ export function TranscriptDrillPanel({ sessionName, deferUntilDetailsOpen = fals
         <button
           type="button"
           data-testid="drill-tail"
-          onClick={() => load("tail")}
+          onClick={() => { load("tail"); }}
           className={`border px-2 py-0.5 font-mono text-[10px] uppercase ${state.mode === "tail" ? "border-outline bg-surface-variant" : "border-outline-variant hover:bg-surface-variant/50"}`}
         >
           Tail
@@ -104,7 +103,7 @@ export function TranscriptDrillPanel({ sessionName, deferUntilDetailsOpen = fals
         <input
           data-testid="drill-grep-input"
           value={pattern}
-          onChange={(e) => setPattern(e.target.value)}
+          onChange={(e) => { setPattern(e.target.value); }}
           onKeyDown={(e) => {
             if (e.key === "Enter" && pattern.trim()) load("grep", pattern);
           }}
@@ -115,7 +114,7 @@ export function TranscriptDrillPanel({ sessionName, deferUntilDetailsOpen = fals
           type="button"
           data-testid="drill-grep"
           disabled={!pattern.trim()}
-          onClick={() => load("grep", pattern)}
+          onClick={() => { load("grep", pattern); }}
           className="border border-outline-variant px-2 py-0.5 font-mono text-[10px] uppercase hover:bg-surface-variant/50 disabled:opacity-50"
         >
           Search
@@ -124,7 +123,7 @@ export function TranscriptDrillPanel({ sessionName, deferUntilDetailsOpen = fals
         <button
           type="button"
           data-testid="drill-full"
-          onClick={() => load("full")}
+          onClick={() => { load("full"); }}
           className="border border-outline-variant px-2 py-0.5 font-mono text-[10px] uppercase hover:bg-surface-variant/50"
         >
           Full

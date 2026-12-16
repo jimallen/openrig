@@ -64,7 +64,7 @@ function useOpenHost() {
   return (hostId: string) => {
     selectHost.mutate(
       { hostId },
-      { onSuccess: () => window.location.assign("/project?from=fleet") },
+      { onSuccess: () => { window.location.assign("/project?from=fleet"); } },
     );
   };
 }
@@ -134,7 +134,7 @@ function FleetNeedsYouRow({
           {/* FR-5: read + surface only — the boundary is ON the surface. */}
           <p className="mt-1 font-mono text-[9px] uppercase tracking-wide text-on-surface-variant">
             read-only here — acting on a remote host&apos;s item rides cross-host routing (MH-3/MH-4) ·{" "}
-            <button type="button" onClick={() => onOpenHost(item.hostId)} className="underline">
+            <button type="button" onClick={() => { onOpenHost(item.hostId); }} className="underline">
               open {item.hostId} →
             </button>
           </p>
@@ -220,7 +220,7 @@ export function FleetPage(): JSX.Element {
                 key={item.fleetKey}
                 item={item}
                 expanded={openKey === item.fleetKey}
-                onToggle={() => setAddressableOpen(openKey === item.fleetKey ? null : item.fleetKey)}
+                onToggle={() => { setAddressableOpen(openKey === item.fleetKey ? null : item.fleetKey); }}
                 onOpenHost={openHost}
               />
             ))}
@@ -262,7 +262,7 @@ export function FleetPage(): JSX.Element {
                     <button
                       type="button"
                       data-testid={`fleet-host-${h.hostId}-open`}
-                      onClick={() => openHost(h.hostId)}
+                      onClick={() => { openHost(h.hostId); }}
                       className="font-mono text-[10px] uppercase text-on-surface hover:underline"
                     >
                       open →

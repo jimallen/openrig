@@ -303,7 +303,7 @@ export function VerbActions({
                   type="text"
                   data-testid="mc-verb-destination-input"
                   value={destinationSession}
-                  onChange={(e) => setDestinationSession(e.target.value)}
+                  onChange={(e) => { setDestinationSession(e.target.value); }}
                   placeholder="destination session (member@rig)"
                   className="w-full border border-outline-variant px-2 py-1 font-mono text-xs"
                 />
@@ -317,7 +317,7 @@ export function VerbActions({
             <textarea
               data-testid="mc-verb-annotation-input"
               value={annotation}
-              onChange={(e) => setAnnotation(e.target.value)}
+              onChange={(e) => { setAnnotation(e.target.value); }}
               placeholder="annotation"
               rows={2}
               className="w-full border border-outline-variant px-2 py-1 font-mono text-xs"
@@ -328,7 +328,7 @@ export function VerbActions({
               type="text"
               data-testid="mc-verb-reason-input"
               value={reason}
-              onChange={(e) => setReason(e.target.value)}
+              onChange={(e) => { setReason(e.target.value); }}
               placeholder={`${activeVerb} reason`}
               className="w-full border border-outline-variant px-2 py-1 font-mono text-xs"
             />

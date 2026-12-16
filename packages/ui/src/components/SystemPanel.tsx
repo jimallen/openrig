@@ -79,21 +79,21 @@ export function SystemPanel({ onClose, events, initialTab = "log" }: SystemPanel
       <div className="flex border-b border-outline-variant/35 shrink-0" data-testid="system-tabs">
         <button
           data-testid="system-tab-log"
-          onClick={() => setActiveTab("log")}
+          onClick={() => { setActiveTab("log"); }}
           className={`flex-1 py-2 text-xs font-mono uppercase text-center ${activeTab === "log" ? "border-b-2 border-on-surface font-bold text-on-surface" : "text-on-surface-variant"}`}
         >
           Recent Log
         </button>
         <button
           data-testid="system-tab-status"
-          onClick={() => setActiveTab("status")}
+          onClick={() => { setActiveTab("status"); }}
           className={`flex-1 py-2 text-xs font-mono uppercase text-center ${activeTab === "status" ? "border-b-2 border-on-surface font-bold text-on-surface" : "text-on-surface-variant"}`}
         >
           Status
         </button>
         <button
           data-testid="system-tab-settings"
-          onClick={() => setActiveTab("settings")}
+          onClick={() => { setActiveTab("settings"); }}
           className={`flex-1 py-2 text-xs font-mono uppercase text-center ${activeTab === "settings" ? "border-b-2 border-on-surface font-bold text-on-surface" : "text-on-surface-variant"}`}
         >
           Settings
