@@ -70,9 +70,12 @@ function seatTmux(hostKind: "hc" | "tmux", ids: Record<string, string>): { tmux:
 const gitDirs = (dirs: string[]) => () => Promise.resolve(dirs);
 const quietDeps = { listProcesses: () => [], sleep: async () => {} };
 
+const SHORT_TMP = process.platform === "darwin" ? "/tmp" : os.tmpdir();
+const MAX_SOCKET_BYTES = process.platform === "darwin" ? 103 : 107;
+
 function fixture(opts: { longHome?: boolean | undefined } = {}) {
-  // A short root keeps the socket inside sun_path; longHome pushes it past 107 bytes.
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "csla-")); roots.push(root);
+  // A short root keeps the socket inside sun_path (103 B on macOS, 107 B on Linux); longHome pushes it past the limit.
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(SHORT_TMP, "csla-"))); roots.push(root);
   const instance = opts.longHome ? path.join(root, "i".repeat(90)) : path.join(root, "i");
   const home = path.join(root, "h"), cwd = path.join(root, "w"), bin = path.join(root, "b"), docs = path.join(root, "d");
   const seatHome = codexSeatHomePath(instance, SEAT);
@@ -353,17 +356,17 @@ describe("paste: today's command, byte for byte", () => {
     expect(fs.existsSync(path.join(f.root, "elsewhere")), "nothing was written through a link").toBe(false);
   });
 
-  it("the socket path budget at its edge: 107 bytes is the socket, 108 is paste", async () => {
+  it("the socket path budget at its edge: platform sun_path max is the socket, +1 is paste", async () => {
     for (const [extraBytes, socketExpected] of [[0, true], [1, false]] as const) {
       const f = fixture();
       const sockLen = Buffer.byteLength(f.socket);
-      // Re-home the instance so the socket path is exactly 107 + extraBytes bytes.
-      const pad = 107 + extraBytes - sockLen;
+      // Re-home the instance so the socket path is exactly MAX_SOCKET_BYTES + extraBytes bytes.
+      const pad = MAX_SOCKET_BYTES + extraBytes - sockLen;
       const g = { ...f };
       const instance = path.join(path.dirname(f.instance), "i".repeat(1 + pad));
       const seatHome = codexSeatHomePath(instance, SEAT);
       fs.mkdirSync(seatHome, { recursive: true, mode: 0o700 });
-      expect(Buffer.byteLength(path.join(seatHome, "run", "app.sock"))).toBe(107 + extraBytes);
+      expect(Buffer.byteLength(path.join(seatHome, "run", "app.sock"))).toBe(MAX_SOCKET_BYTES + extraBytes);
       const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
       const files = new NodeCodexSeatSocketFiles(instance);
       expect(files.seatPaths(SEAT).socket).toBe(path.join(seatHome, "run", "app.sock"));
@@ -373,7 +376,7 @@ describe("paste: today's command, byte for byte", () => {
         resolveGitAddDirs: gitDirs([]), codexSocket: { enabled: () => true, files } });
       await adapter.launchHarness(binding(g.cwd), { name: mintSessionName(SEAT), resumeToken: "old" });
       const sent = sentOf();
-      expect(sent.includes("--remote"), `socket path of ${String(107 + extraBytes)} bytes`).toBe(socketExpected);
+      expect(sent.includes("--remote"), `socket path of ${String(MAX_SOCKET_BYTES + extraBytes)} bytes`).toBe(socketExpected);
       expect(warn.mock.calls.some(([m]) => String(m).includes("socket_path_too_long"))).toBe(!socketExpected);
       warn.mockRestore();
     }
