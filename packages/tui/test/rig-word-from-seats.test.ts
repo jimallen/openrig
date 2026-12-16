@@ -60,7 +60,7 @@ function fixtureClient(where: Where): DaemonClient {
     if (u.pathname === "/api/specs/library/s1/review") return Response.json({ sourceState: "library_item", kind: "rig", name: "shared-spec", version: "0.2", format: "pod_aware", pods: [], edges: [], graph: { nodes: [], edges: [] }, raw: "name: shared-spec", libraryEntryId: "s1", sourcePath: "/s/rig.yaml" });
     if (u.pathname === "/api/rigs/summary") return Response.json(Object.keys(RIGS).map((name) => ({ id: `${name}-id`, name, lifecycleState: "attention_required" })));
     const nodes = /^\/api\/rigs\/(.+)-id\/nodes$/.exec(u.pathname);
-    if (nodes) return Response.json(servedNodes(RIGS[nodes[1]!] ?? []));
+    if (nodes?.[1] !== undefined) return Response.json(servedNodes(RIGS[nodes[1]] ?? []));
     if (/^\/api\/rigs\/.+-id\/graph$/.test(u.pathname)) return Response.json({ nodes: [], edges: [] });
     if (/^\/api\/rigs\/.+-id\/status$/.test(u.pathname)) return Response.json({});
     if (u.pathname === "/api/queue/list" || u.pathname === "/api/queue/recent-transitions" ) return Response.json([]);
