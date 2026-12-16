@@ -61,6 +61,10 @@ describe("the daemon's tmux server", () => {
     expect(tmuxAttachCommand("dev-build@starter")).toBe("tmux -S '/tmp/my sockets/team' attach -t \\=dev-build@starter");
   });
 
+  it("keeps a session containing spaces as one exact attach target", () => {
+    expect(tmuxAttachCommand("dev build@rig")).toBe("tmux attach -t '=dev build@rig'");
+  });
+
   it("composes no tmux server into any pane: hc picks its core from the environment, and a machine tile goes through its link", () => {
     const local: ViewMemberInput = { seat: "dev-review@starter", label: "reviewer", tmuxSession: "dev-review@starter", host: null, readOnly: false, alive: true };
     const remote: ViewMemberInput = { seat: "dev-build@starter", label: "builder", tmuxSession: "dev-build@starter", host: "box", readOnly: false, alive: true };
