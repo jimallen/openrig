@@ -51,6 +51,7 @@ import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 // `ask_in_modal: true` as a member field: the same plumbing contract as remote_control (remote-control-plumb.test.ts).
 // It must survive every node-creation path, persist on the node (nodes.ask_in_modal) and land on the launch binding, so that
 // fresh, resume, restore, fork and handover launches all carry the ask-in-modal Stop hook. What the binding turns into on the
@@ -71,14 +72,14 @@ describe("ask_in_modal: schema validation + normalization", () => {
   it("accepts `true` on a claude-code member and normalizes it to askInModal: true", () => {
     const spec = rawSpec([rawMember("cos", { ask_in_modal: true })]);
     expect(RigSpecSchema.validate(spec)).toMatchObject({ valid: true, errors: [] });
-    expect(RigSpecSchema.normalize(spec).pods[0]!.members[0]!.askInModal).toBe(true);
+    expect(must(must(RigSpecSchema.normalize(spec).pods[0]).members[0]).askInModal).toBe(true);
   });
 
   it("absent and `false` are legal and normalize to undefined (the launch settings are unchanged)", () => {
     for (const member of [rawMember("cos"), rawMember("cos", { ask_in_modal: false })]) {
       const spec = rawSpec([member]);
       expect(RigSpecSchema.validate(spec).valid).toBe(true);
-      expect(RigSpecSchema.normalize(spec).pods[0]!.members[0]!.askInModal).toBeUndefined();
+      expect(must(must(RigSpecSchema.normalize(spec).pods[0]).members[0]).askInModal).toBeUndefined();
     }
   });
 
@@ -113,7 +114,7 @@ describe("ask_in_modal: schema validation + normalization", () => {
   it("round-trips through the codec: serialize emits `ask_in_modal: true`; absent is not emitted", () => {
     const withFlag = RigSpecCodec.serialize(RigSpecSchema.normalize(rawSpec([rawMember("cos", { ask_in_modal: true })])));
     expect(withFlag).toMatch(/^\s+ask_in_modal: true$/m);
-    expect(RigSpecSchema.normalize(RigSpecCodec.parse(withFlag) as Record<string, unknown>).pods[0]!.members[0]!.askInModal).toBe(true);
+    expect(must(must(RigSpecSchema.normalize(RigSpecCodec.parse(withFlag) as Record<string, unknown>).pods[0]).members[0]).askInModal).toBe(true);
     const without = RigSpecCodec.serialize(RigSpecSchema.normalize(rawSpec([rawMember("cos")])));
     expect(without).not.toContain("ask_in_modal");
   });
@@ -132,19 +133,19 @@ describe("ask_in_modal: persistence on the node (rig repository) and export", ()
     const off = rigRepo.addNode(rig.id, mintLogicalId("dev.off"), { runtime: "claude-code" });
     expect(db.prepare("SELECT logical_id, ask_in_modal FROM nodes ORDER BY logical_id").all())
       .toEqual([{ logical_id: "dev.off", ask_in_modal: null }, { logical_id: "dev.on", ask_in_modal: 1 }]);
-    const nodes = rigRepo.getRig(rig.id)!.nodes;
-    expect(nodes.find((n) => n.id === on.id)!.askInModal).toBe(true);
+    const nodes = must(rigRepo.getRig(rig.id)).nodes;
+    expect(must(nodes.find((n) => n.id === on.id)).askInModal).toBe(true);
     // Snapshots serialize these Node objects: an undeclared seat must be byte-identical to before.
-    expect("askInModal" in nodes.find((n) => n.id === off.id)!).toBe(false);
+    expect("askInModal" in must(nodes.find((n) => n.id === off.id))).toBe(false);
   });
 
   it("setNodeAskInModal declares and withdraws", () => {
     const rig = rigRepo.createRig("r");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.x"), { runtime: "claude-code" });
     expect(composedRigRepo.connection.setNodeAskInModal(node.id, true)).toBe(true);
-    expect(rigRepo.getRig(rig.id)!.nodes[0]!.askInModal).toBe(true);
+    expect(must(must(rigRepo.getRig(rig.id)).nodes[0]).askInModal).toBe(true);
     expect(composedRigRepo.connection.setNodeAskInModal(node.id, false)).toBe(true);
-    expect("askInModal" in rigRepo.getRig(rig.id)!.nodes[0]!).toBe(false);
+    expect("askInModal" in must(must(rigRepo.getRig(rig.id)).nodes[0])).toBe(false);
   });
 
   it("the pod-aware exporter writes the declaration back into the exported member", () => {
@@ -155,8 +156,8 @@ describe("ask_in_modal: persistence on the node (rig repository) and export", ()
     const spec = new RigSpecExporter({ rigRepo, sessionRegistry: new SessionRegistry(new SqliteSessionRecords(db)), sessionRecords: new SqliteSessionRecords(db), podRepo: new SqlitePodRepository(db) }).exportRig(rig.id);
     if (!("pods" in spec)) throw new Error("expected the pod-aware export");
     const members = spec.pods.flatMap((p) => p.members);
-    expect(members.find((m) => m.id === "cos")!.askInModal).toBe(true);
-    expect(members.find((m) => m.id === "plain")!.askInModal).toBeUndefined();
+    expect(must(members.find((m) => m.id === "cos")).askInModal).toBe(true);
+    expect(must(members.find((m) => m.id === "plain")).askInModal).toBeUndefined();
   });
 });
 
@@ -189,13 +190,13 @@ describe("ask_in_modal: plumbed across the node-creation paths and onto the laun
   const column = (logicalId: string): number | null => {
     const row = db.prepare("SELECT ask_in_modal FROM nodes WHERE logical_id = ?").get(logicalId) as { ask_in_modal: number | null } | undefined;
     expect(row, `node ${logicalId} should exist`).toBeDefined();
-    return row!.ask_in_modal;
+    return must(row).ask_in_modal;
   };
   const launchedWith = (logicalId: string): NodeBinding => {
     const nodeId = (db.prepare("SELECT id FROM nodes WHERE logical_id = ?").get(logicalId) as { id: string }).id;
     const call = launchHarness.mock.calls.map((c) => c[0]).find((b) => b.nodeId === nodeId);
     expect(call, `launchHarness was called for ${logicalId}`).toBeDefined();
-    return call!;
+    return must(call);
   };
 
   it("initial pod materialize: spec -> nodes.ask_in_modal", async () => {
@@ -264,8 +265,8 @@ describe("ask_in_modal: plumbed across the node-creation paths and onto the laun
     const rigId = (outcome as { ok: true; result: { rigId: string } }).result.rigId;
     const nodeId = (db.prepare("SELECT id FROM nodes WHERE logical_id = 'dev.cos'").get() as { id: string }).id;
     const edited = RigSpecSchema.normalize(rawSpec([rawMember("cos", after ? { ask_in_modal: true } : {})]));
-    const pod = edited.pods[0]!;
-    const launched = await setup.podInstantiator.launchBinding({ rigId: mintRigId(rigId), rigSpec: edited, rigRoot: RIG_ROOT, pod, member: pod.members[0]!, qualifiedId: mintLogicalId("dev.cos"), nodeId: mintNodeId(nodeId) });
+    const pod = must(edited.pods[0]);
+    const launched = await setup.podInstantiator.launchBinding({ rigId: mintRigId(rigId), rigSpec: edited, rigRoot: RIG_ROOT, pod, member: must(pod.members[0]), qualifiedId: mintLogicalId("dev.cos"), nodeId: mintNodeId(nodeId) });
     expect(launched.status, JSON.stringify(launched)).toBe("launched");
     expect(column("dev.cos")).toBe(after ? 1 : null);
     const binding = launchedWith("dev.cos");
@@ -330,7 +331,7 @@ describe("ask_in_modal: legacy (non-pod) restore passes the persisted declaratio
     // (sessionName, resumeType, resumeToken, cwd, posture, model, permissionMode, nodeId, ...tail). Today's tail for this seat is
     // [effort=null, nonInterruptive=false, kernelAuthority=false, teamPermissionDefault=true]; ask_in_modal adds slot 6 (and fills
     // slot 5 with the remote_control declaration); an undeclared seat keeps exactly today's call.
-    const tail = calls[0]!.slice(8);
+    const tail = must(calls[0]).slice(8);
     const expected = askInModal ? [null, false, false, true, remoteControl, true] : [null, false, false, true];
     expect(tail).toEqual(expected);
   });
@@ -390,11 +391,11 @@ describe("ask_in_modal: the pod-aware restore's FRESH relaunch (no resume token)
     const restore = composeRestoreOrchestrator(withSeatEffortReads({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, composedRigRepo, sessionRecords: sessionRegistry.sessionRecords, eventBus, snapshotRepo, snapshotCapture,
       checkpointStore, nodeLauncher, tmuxAdapter: tmux, claudeResume: new ClaudeResumeAdapter(tmux), codexResume: new CodexResumeAdapter(tmux) })).orchestrator;
     // `rig up --existing <rig> --fresh exec.cos`: the seat skips the resume attempt and is relaunched fresh (`fresh-primed`).
-    const up = await restore.restore(down.snapshotId!, { adapters: { "claude-code": adapter }, freshLogicalIds: [mintLogicalId("exec.cos")] });
+    const up = await restore.restore(must(down.snapshotId), { adapters: { "claude-code": adapter }, freshLogicalIds: [mintLogicalId("exec.cos")] });
     if (!up.ok) throw new Error(up.message);
     expect(up.result.nodes[0], JSON.stringify(up.result)).toMatchObject({ status: "fresh-primed" });
     expect(launchHarness).toHaveBeenCalledTimes(1);
-    const binding = launchHarness.mock.calls[0]![0];
+    const binding = must(launchHarness.mock.calls[0])[0];
     if (askInModal) expect(binding.askInModal).toBe(true);
     else expect("askInModal" in binding).toBe(false);
   });

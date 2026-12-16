@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { claudeStatuslineSignals } from "../src/domain/provider/provider-signals.js";
+import { must } from "./helpers/must.js";
 
 // Slice-04 (OPR.0.5.0.4) — Claude statusline lane normalization (§2 Claude lane + the
 // 2026-07-31 RESEARCH verdict). Proof item 6: the statusline sidecar's rate_limits object
@@ -19,16 +20,16 @@ describe("claudeStatuslineSignals — Claude lane honesty", () => {
       asOf: ASOF,
     });
     expect(sigs).toHaveLength(1);
-    expect(sigs[0]!.provider).toBe("claude");
-    expect(sigs[0]!.seatSession).toBe("dev-impl@rig");
-    expect(sigs[0]!.accountRef).toBeUndefined();
-    expect(sigs[0]!.sourceClass).toBe("unknown");
-    expect(sigs[0]!.authority).toBe("unknown");
-    expect(sigs[0]!.unknownReason).toBeTruthy();
-    expect(sigs[0]!.usedPercent).toBeUndefined();
-    expect(sigs[0]!.automationUse).toBe("do_not_automate");
-    expect(sigs[0]!.supportsNotification).toBe(false);
-    expect(sigs[0]!.asOf).toBe(ASOF);
+    expect(must(sigs[0]).provider).toBe("claude");
+    expect(must(sigs[0]).seatSession).toBe("dev-impl@rig");
+    expect(must(sigs[0]).accountRef).toBeUndefined();
+    expect(must(sigs[0]).sourceClass).toBe("unknown");
+    expect(must(sigs[0]).authority).toBe("unknown");
+    expect(must(sigs[0]).unknownReason).toBeTruthy();
+    expect(must(sigs[0]).usedPercent).toBeUndefined();
+    expect(must(sigs[0]).automationUse).toBe("do_not_automate");
+    expect(must(sigs[0]).supportsNotification).toBe(false);
+    expect(must(sigs[0]).asOf).toBe(ASOF);
   });
 
   it("a Pro/Max statusline reading yields provider_statusline rows for five_hour + weekly (seven-day)", () => {
@@ -43,18 +44,18 @@ describe("claudeStatuslineSignals — Claude lane honesty", () => {
     });
     const fiveHour = sigs.find((s) => s.window === "five_hour");
     expect(fiveHour).toBeDefined();
-    expect(fiveHour!.sourceClass).toBe("provider_statusline");
-    expect(fiveHour!.authority).toBe("account_cross_device");
-    expect(fiveHour!.seatSession).toBe("dev-impl@rig");
-    expect(fiveHour!.accountRef).toBeUndefined();
-    expect(fiveHour!.usedPercent).toBe(12);
-    expect(fiveHour!.resetsAt).toBe(RESET);
-    expect(fiveHour!.supportsNotification).toBe(false);
-    expect(fiveHour!.automationUse).toBe("allow_switch_decision");
+    expect(must(fiveHour).sourceClass).toBe("provider_statusline");
+    expect(must(fiveHour).authority).toBe("account_cross_device");
+    expect(must(fiveHour).seatSession).toBe("dev-impl@rig");
+    expect(must(fiveHour).accountRef).toBeUndefined();
+    expect(must(fiveHour).usedPercent).toBe(12);
+    expect(must(fiveHour).resetsAt).toBe(RESET);
+    expect(must(fiveHour).supportsNotification).toBe(false);
+    expect(must(fiveHour).automationUse).toBe("allow_switch_decision");
     // seven-day maps to the normalized "weekly" window; genuine 0 preserved as 0.
     const weekly = sigs.find((s) => s.window === "weekly");
     expect(weekly).toBeDefined();
-    expect(weekly!.usedPercent).toBe(0);
+    expect(must(weekly).usedPercent).toBe(0);
   });
 
   it("a subscription with cache present but no windows degrades to an explicit unknown row", () => {
@@ -65,8 +66,8 @@ describe("claudeStatuslineSignals — Claude lane honesty", () => {
       asOf: ASOF,
     });
     expect(sigs).toHaveLength(1);
-    expect(sigs[0]!.sourceClass).toBe("unknown");
-    expect(sigs[0]!.usedPercent).toBeUndefined();
-    expect(sigs[0]!.automationUse).toBe("do_not_automate");
+    expect(must(sigs[0]).sourceClass).toBe("unknown");
+    expect(must(sigs[0]).usedPercent).toBeUndefined();
+    expect(must(sigs[0]).automationUse).toBe("do_not_automate");
   });
 });

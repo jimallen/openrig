@@ -22,6 +22,7 @@ import type {
 import type { LiveSeatRow, SavedView } from "../src/domain/terminal/terminal-views-store.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { must } from "./helpers/must.js";
 
 /** The hc terminal name of a seat, restated here (`s-` + the first 24 hex digits of sha-256 of the canonical name) so the pin does not import the recipe it pins. */
 const hcName = (seat: string): string => `s-${createHash("sha256").update(seat).digest("hex").slice(0, 24)}`;
@@ -83,7 +84,7 @@ function makeDeps(overrides: Partial<TerminalServiceDeps> = {}): {
       list: () => [savedView],
     },
     listRigSeats: (rigArg) => (rigArg === "acme-build" || rigArg === "rig-id-1" ? rigRows : null),
-    listPodSeats: (rigArg, pod) => (rigArg === "acme-build" && pod === "dev" ? [rigRows[0]!] : null),
+    listPodSeats: (rigArg, pod) => (rigArg === "acme-build" && pod === "dev" ? [must(rigRows[0])] : null),
     listScopeSeats: (scope) =>
       scope === "mission:4.6" || scope === "slice:02"
         ? [{ canonicalSessionName: mintSessionName("dev-driver@acme-build"), attachmentType: "tmux", tmuxSession: mintSessionName("dev-driver@acme-build"), rigName: "acme-build", logicalId: mintLogicalId("dev.driver") }]
@@ -115,7 +116,7 @@ describe("TerminalService — view resolution + one-shape result", () => {
     expect(result).toMatchObject({ ok: !unavailable, opened: unavailable ? [] : rigRows.map(row => row.canonicalSessionName), absent: [], degraded: [] });
     expect(result.code).toBe(unavailable ? "herdr_unavailable" : undefined);
     expect(result.notes).toContain("Original provider detail");
-    const notes = result.notes!.join("\n");
+    const notes = must(result.notes).join("\n");
     expect(notes).toContain("shared dashboard is the overview");
     expect(notes).toContain("lead pane");
     expect(notes).toContain("Can you see the team?");
@@ -288,7 +289,7 @@ describe("Herdr plan ids", () => {
     if (!("composed" in preview)) throw new Error("expected preview");
     expect((await service.openView({ view, expectedPlan: preview.planId })).ok).toBe(true);
     // the provider is handed the previewed plan, so a changed plan id is a changed open
-    expect(provider.lastView!.planId).toBe(preview.planId);
+    expect(must(provider.lastView).planId).toBe(preview.planId);
     return preview.planId;
   }
 
@@ -299,7 +300,7 @@ describe("Herdr plan ids", () => {
     const before = await rendered(service, herdr, "saved:team");
     expect(await rendered(service, herdr, "saved:team")).toBe(before);
     if (change === "membership") saved.members.push({ seat: "worker", tmuxSession: mintSessionName("worker") });
-    else saved.members[0]!.tmuxSession = "replacement";
+    else must(saved.members[0]).tmuxSession = "replacement";
     expect(await rendered(service, herdr, "saved:team")).not.toBe(before);
   });
 
@@ -339,15 +340,15 @@ describe("default saved kernel conversations", () => {
     const service = new TerminalService(deps);
     const before = await service.openView({ view: "saved:kernel" });
     expect(before.opened).toEqual(["tui-bound", "advisor-bound"]);
-    const oldLabel = tabLabels(herdr.lastView!)[0];
+    const oldLabel = tabLabels(must(herdr.lastView))[0];
     operatorReady = true;
     const preview = await service.previewView({ view: "saved:kernel" });
     if (!("composed" in preview)) throw new Error("expected preview");
     expect((await service.openView({ view: "saved:kernel", expectedPlan: preview.planId })).opened).toEqual(["operator-bound", "tui-bound", "advisor-bound"]);
-    const newLabel = tabLabels(herdr.lastView!)[0];
+    const newLabel = tabLabels(must(herdr.lastView))[0];
     expect(oldLabel).toBe("dashboard");
     expect(newLabel).toBe("operator");
-    expect(herdr.lastView!.spaceLabel).toBe("openrig kernel");
+    expect(must(herdr.lastView).spaceLabel).toBe("openrig kernel");
   });
 
   it.each([false, true])("keeps the default kernel handoff distinct from a team (provider unavailable=%s)", async unavailable => {
@@ -379,8 +380,8 @@ describe("default saved kernel conversations", () => {
     expect(result.notes).toContain(`operator: hc attach -- '${hcName("operator-bound")}'`);
     expect(result.notes).toContain(`dashboard: hc attach -- '${hcName("actual-tui")}'`);
     expect(result.notes).toContain("Original provider detail");
-    expect(result.notes!.join("\n")).not.toContain(hcName("advisor-bound"));
-    expect(result.notes!.join("\n")).not.toContain(hcName("queue-bound"));
+    expect(must(result.notes).join("\n")).not.toContain(hcName("advisor-bound"));
+    expect(must(result.notes).join("\n")).not.toContain(hcName("queue-bound"));
   });
 
   it.each([["claude-code", "codex"], ["claude-code", "claude-code"], ["codex", "codex"]])("opens the operator first with dashboard and advisor on their own pages for %s/%s", async (advisorRuntime, operatorRuntime) => {
@@ -406,7 +407,7 @@ describe("default saved kernel conversations", () => {
     const result = await service.openView({ view: "saved:kernel", expectedPlan: preview.planId });
     expect(result.ok).toBe(true);
     expect(herdr.lastView).toEqual({ ...preview.composed, planId: preview.planId });
-    expect(herdr.lastView!.pages.map(page => buildGridRoot(page, herdr.lastView!.columns, hcViewPaneCommands).root)).toEqual(preview.grids.map(grid => grid.root));
+    expect(must(herdr.lastView).pages.map(page => buildGridRoot(page, must(herdr.lastView).columns, hcViewPaneCommands).root)).toEqual(preview.grids.map(grid => grid.root));
   });
 
   it.each([
@@ -422,7 +423,7 @@ describe("default saved kernel conversations", () => {
     expect(preview.composed.pages.map(page => page.map(pane => pane.seat))).toEqual(wide
       ? [["tui-bound", "operator-bound"], ["advisor-bound"]]
       : [["operator-bound"], ["tui-bound"], ["advisor-bound"]]);
-    if (wide) expect(preview.grids[0]!.root).toMatchObject({
+    if (wide) expect(must(preview.grids[0]).root).toMatchObject({
       type: "split", direction: "right", ratio: 0.5,
       first: { type: "pane", label: "dashboard" }, second: { type: "pane", label: "operator" },
     });
@@ -430,7 +431,7 @@ describe("default saved kernel conversations", () => {
       ? ["dashboard · operator", "advisor"] : ["operator", "dashboard", "advisor"]);
     expect(preview.grids.every(grid => grid.blanks === 0)).toBe(true);
     expect((await service.openView({ view: "saved:kernel", viewportColumns, expectedPlan: preview.planId })).ok).toBe(true);
-    expect(herdr.lastView!.pages.map(page => buildGridRoot(page, herdr.lastView!.columns, hcViewPaneCommands).root)).toEqual(preview.grids.map(grid => grid.root));
+    expect(must(herdr.lastView).pages.map(page => buildGridRoot(page, must(herdr.lastView).columns, hcViewPaneCommands).root)).toEqual(preview.grids.map(grid => grid.root));
   });
 
   it.each(["operator.agent", "operator.human"])("keeps the advisor separate at 160 columns when %s is absent", async missing => {
@@ -470,12 +471,12 @@ describe("default saved kernel conversations", () => {
     expect(preview.composed.columns).toBeUndefined();
     expect(preview.grids[0]).toMatchObject({ columns: 2, rows: 2, blanks: 1 });
     expect((await service.openView({ view, viewportColumns: 174, expectedPlan: preview.planId })).ok).toBe(true);
-    expect(herdr.lastView!.pages.map(page => buildGridRoot(page, herdr.lastView!.columns, hcViewPaneCommands).root)).toEqual(preview.grids.map(grid => grid.root));
+    expect(must(herdr.lastView).pages.map(page => buildGridRoot(page, must(herdr.lastView).columns, hcViewPaneCommands).root)).toEqual(preview.grids.map(grid => grid.root));
   });
 
   it("kernel geometry caps partial views to available panes while retaining named absences", async () => {
     const rows = kernel();
-    rows.find(row => row.logicalId === "operator.agent")!.canonicalSessionName = null;
+    must(rows.find(row => row.logicalId === "operator.agent")).canonicalSessionName = null;
     const { deps, herdr } = makeKernel(rows);
     const service = new TerminalService(deps);
     const preview = await service.previewView({ view: "saved:kernel" });
@@ -488,7 +489,7 @@ describe("default saved kernel conversations", () => {
     const result = await service.openView({ view: "saved:kernel", expectedPlan: preview.planId });
     expect(result.opened).toEqual(["tui-bound", "advisor-bound"]);
     expect(result.absent.map(member => member.seat)).toEqual(["operator.agent"]);
-    expect(herdr.lastView!.pages.map(page => buildGridRoot(page, herdr.lastView!.columns, hcViewPaneCommands).root)).toEqual(preview.grids.map(grid => grid.root));
+    expect(must(herdr.lastView).pages.map(page => buildGridRoot(page, must(herdr.lastView).columns, hcViewPaneCommands).root)).toEqual(preview.grids.map(grid => grid.root));
   });
 
   it("kernel geometry keeps auto-grid on each page without treating map indexes as columns", async () => {
@@ -507,7 +508,7 @@ describe("default saved kernel conversations", () => {
       provider: "herdr", composed: preview.composed, grids: preview.grids,
     })).digest("hex"));
     expect((await service.openView({ view: "saved:custom", expectedPlan: preview.planId })).ok).toBe(true);
-    expect(provider.lastView!.pages.map(page => buildGridRoot(page, provider.lastView!.columns, hcViewPaneCommands).root)).toEqual(preview.grids.map(grid => grid.root));
+    expect(must(provider.lastView).pages.map(page => buildGridRoot(page, must(provider.lastView).columns, hcViewPaneCommands).root)).toEqual(preview.grids.map(grid => grid.root));
   });
 
   it.each([["claude-code", "codex"], ["claude-code", "claude-code"], ["codex", "codex"]])("resolves the %s/%s layout from installed bindings without saving it", async (advisorRuntime, operatorRuntime) => {
@@ -548,7 +549,7 @@ describe("default saved kernel conversations", () => {
   });
 
   it("reports dead bound seats and never invents an unbound session", async () => {
-    const rows = kernel(); rows[1]!.canonicalSessionName = null;
+    const rows = kernel(); must(rows[1]).canonicalSessionName = null;
     const { deps } = makeKernel(rows);
     deps.hasSession = name => name !== "advisor-bound";
     const result = await new TerminalService(deps).openView({ view: "saved:kernel" });
@@ -559,7 +560,7 @@ describe("default saved kernel conversations", () => {
 
   it.each(["claude-code", "codex"])("names an unbound operator in a %s-only kernel", async runtime => {
     const rows = kernel(runtime, runtime);
-    rows.find(row => row.logicalId === "operator.agent")!.canonicalSessionName = null;
+    must(rows.find(row => row.logicalId === "operator.agent")).canonicalSessionName = null;
     const { deps } = makeKernel(rows);
     const probed: string[] = [];
     deps.hasSession = name => { probed.push(name); return true; };
@@ -571,7 +572,7 @@ describe("default saved kernel conversations", () => {
   });
 
   it("keeps missing roles named while opening the remaining TUI", async () => {
-    const { deps } = makeKernel([kernel()[1]!]);
+    const { deps } = makeKernel([must(kernel()[1])]);
     const result = await new TerminalService(deps).openView({ view: "saved:kernel" });
     expect(result.ok).toBe(true);
     expect(result.opened).toEqual(["tui-bound"]);

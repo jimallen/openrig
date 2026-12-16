@@ -39,6 +39,7 @@ import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repositor
 import { stubOf } from "./helpers/tmux-stub.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 // A mockable wrapper is needed because native ESM namespace exports are immutable.
 vi.mock("node:crypto", async (importOriginal) => ({ ...await importOriginal<typeof import("node:crypto")>() }));
 
@@ -252,8 +253,8 @@ describe("startup prompt submission", () => {
       const f = fixture(0, "claude-code", false, true);
       await f.start({ startupActions: [], resolvedStartupFiles: [file("CLAUDE.md", true, "guidance_merge"), file("role.md")] });
       expect(f.deliverStartupSpy).toHaveBeenCalledTimes(2);
-      expect(f.deliverStartupSpy.mock.calls[0]![0].map(f => f.path)).toEqual(["CLAUDE.md"]);
-      expect(f.deliverStartupSpy.mock.invocationCallOrder[0]).toBeLessThan(f.launchHarnessSpy.mock.invocationCallOrder[0]!);
+      expect(must(f.deliverStartupSpy.mock.calls[0])[0].map(f => f.path)).toEqual(["CLAUDE.md"]);
+      expect(f.deliverStartupSpy.mock.invocationCallOrder[0]).toBeLessThan(must(f.launchHarnessSpy.mock.invocationCallOrder[0]));
       expect(f.sleep.mock.calls).toEqual([[200], [200]]);
       expect(f.tmux.sendText).toHaveBeenCalledTimes(1);
     });
@@ -289,7 +290,7 @@ describe("startup prompt submission", () => {
       const result = await f.start({ startupActions: [], resolvedStartupFiles: [file("first.md"), file("second.md")] });
       expect(result).toMatchObject({ ok: true, startupStatus: "ready", submission: { status: "unverified" } });
       expect(result.warnings).toEqual([expect.stringContaining("Startup submission unverified")]);
-      expect(result.warnings!.join()).not.toContain("press Enter");
+      expect(must(result.warnings).join()).not.toContain("press Enter");
       expect(f.tmux.sendText).toHaveBeenCalledTimes(2);
       expect(f.tmux.sendKeys).toHaveBeenCalledTimes(2);
     });
@@ -306,7 +307,7 @@ describe("startup prompt submission", () => {
     it.each([false, true])("preserves required=%s transport errors and retains an earlier unknown observation", async required => {
       const f = fixture(0, "claude-code", false, true);
       f.tmux.capturePaneContent.mockResolvedValueOnce(null);
-      const send = f.tmux.sendText.getMockImplementation()!;
+      const send = must(f.tmux.sendText.getMockImplementation());
       f.tmux.sendText.mockImplementationOnce(send).mockRejectedValueOnce(new Error("paste unavailable"));
       const result = await f.start({ startupActions: [], resolvedStartupFiles: [file("first.md"), file("bad.md", required)] });
       expect(result.ok).toBe(!required);
@@ -332,7 +333,7 @@ describe("startup prompt submission", () => {
     expect(await f.start()).toMatchObject({ ok: true, startupStatus: "ready" });
     expect(f.tmux.sendText).toHaveBeenCalledTimes(1);
     expect(f.tmux.sendKeys).toHaveBeenCalledTimes(2);
-    expect(f.submitted).toEqual([f.tmux.sendText.mock.calls[0]![1]]);
+    expect(f.submitted).toEqual([must(f.tmux.sendText.mock.calls[0])[1]]);
     expect(f.composer()).toBe("");
     const event = f.db.prepare("SELECT payload FROM events WHERE type = 'node.startup_ready'").get() as { payload: string };
     expect((JSON.parse(event.payload) as { submission?: unknown }).submission).toBeUndefined();
@@ -359,7 +360,7 @@ describe("startup prompt submission", () => {
 
   it.each([false, true])("names a failed retry when its staged text is no longer visible: %s", async (missingDetail) => {
     const f = fixture(Infinity);
-    const capture = f.tmux.capturePaneContent.getMockImplementation()!;
+    const capture = must(f.tmux.capturePaneContent.getMockImplementation());
     f.tmux.capturePaneContent.mockImplementationOnce(capture).mockResolvedValueOnce("Previous turn\n────────────────────\n❯ \n────────────────────\n⏵⏵ accept edits on (shift+tab to cycle)\n");
     function intercept(this: SessionTransport, ...args: Parameters<SessionTransport["send"]>): ReturnType<SessionTransport["send"]> {
       const [session, , opts] = args;
@@ -398,7 +399,7 @@ describe("startup prompt submission", () => {
 
   it("uses the guarded recheck when the composer changes before the retry", async () => {
     const f = fixture(Infinity);
-    const capture = f.tmux.capturePaneContent.getMockImplementation()!;
+    const capture = must(f.tmux.capturePaneContent.getMockImplementation());
     f.tmux.capturePaneContent.mockImplementationOnce(capture)
       .mockResolvedValueOnce("A different question\n❯ 1. Continue\n  2. Cancel\n");
     expect(await f.start()).toMatchObject({ ok: true, submission: { status: "staged" } });
@@ -441,7 +442,7 @@ describe("startup prompt submission", () => {
 
   it("lets the seat continue with an unverified post-retry capture, without a third Enter", async () => {
     const f = fixture(1);
-    const capture = f.tmux.capturePaneContent.getMockImplementation()!;
+    const capture = must(f.tmux.capturePaneContent.getMockImplementation());
     f.tmux.capturePaneContent.mockImplementationOnce(capture).mockImplementationOnce(capture).mockResolvedValueOnce(null);
     expect(await f.start()).toMatchObject({ ok: true, submission: { status: "unverified", reasons: [expect.stringContaining("after the guarded retry")] } });
     expect(f.tmux.sendKeys).toHaveBeenCalledTimes(2);
@@ -457,7 +458,7 @@ describe("startup prompt submission", () => {
 
   it("does not fail on an unavailable guarded recheck and final capture", async () => {
     const f = fixture(1);
-    const capture = f.tmux.capturePaneContent.getMockImplementation()!;
+    const capture = must(f.tmux.capturePaneContent.getMockImplementation());
     f.tmux.capturePaneContent.mockImplementationOnce(capture).mockResolvedValue(null);
     expect(await f.start()).toMatchObject({ ok: true, submission: { status: "unverified" } });
     expect(f.tmux.sendKeys).toHaveBeenCalledTimes(1);
@@ -465,7 +466,7 @@ describe("startup prompt submission", () => {
 
   it.each(["initial", "guarded recheck"])("does not retry a different body sharing the startup header at %s", async (point) => {
     const f = fixture(Infinity);
-    const original = f.tmux.capturePaneContent.getMockImplementation()!;
+    const original = must(f.tmux.capturePaneContent.getMockImplementation());
     const different = "❯ OpenRig session identity: worker@startup-submit\nA different body, left for the operator.\n────────────────────\n⏵⏵ accept edits on (shift+tab to cycle)\n";
     f.tmux.capturePaneContent.mockResolvedValue(different);
     if (point === "guarded recheck") f.tmux.capturePaneContent.mockImplementationOnce(original);
@@ -516,7 +517,7 @@ describe("startup prompt submission", () => {
   const composerCrop = (body: string) => `❯\u00a0${body}\n${"─".repeat(80)}\n${pasteHint}\n`;
   const newlines = (text: string) => text.split("\n").length - 1;
   const ownPaste = (sent: string) => composerCrop(`[Pasted text #1 +${String(newlines(sent))} lines]`);
-  const sentPrompt = (f: ReturnType<typeof fixture>) => f.tmux.sendText.mock.calls[0]![1];
+  const sentPrompt = (f: ReturnType<typeof fixture>) => must(f.tmux.sendText.mock.calls[0])[1];
   for (const identity of [false, true]) {
     const path = identity ? "identity" : "challenge-only";
     it(`confirms a ${path} prompt that Claude accepts after the first look, then sends the proof line`, async () => {
@@ -590,7 +591,7 @@ describe("startup prompt submission", () => {
   });
   it("does not look again after the guarded retry", async () => {
     const f = fixture(1);
-    const capture = f.tmux.capturePaneContent.getMockImplementation()!;
+    const capture = must(f.tmux.capturePaneContent.getMockImplementation());
     f.tmux.capturePaneContent.mockImplementationOnce(capture).mockImplementationOnce(capture)
       .mockImplementationOnce(() => Promise.resolve().then(() => ownPaste(sentPrompt(f))));
     expect(await f.start()).toMatchObject({ ok: true, submission: { status: "unverified",
@@ -628,7 +629,7 @@ describe("startup prompt submission", () => {
         expect(result).toMatchObject({ ok: true, startupStatus: "ready", submission: { status: "unverified" } });
         expect(f.tmux.sendText).toHaveBeenCalledTimes(1);
         expect(f.submitted).toHaveLength(0);
-        expect(f.composer()).toBe(f.tmux.sendText.mock.calls[0]![1]);
+        expect(f.composer()).toBe(must(f.tmux.sendText.mock.calls[0])[1]);
         expect(result.ok && result.submission?.reasons).toContain("Startup proof instruction was not sent: the startup prompt was not confirmed submitted.");
       });
     }
@@ -679,7 +680,7 @@ describe("startup prompt submission", () => {
 
   it.each(["initial", "after_retry"])("labels an unrecognized composer boundary at %s without changing submission", async (phase) => {
     const f = fixture(phase === "initial" ? 0 : 1);
-    const capture = f.tmux.capturePaneContent.getMockImplementation()!;
+    const capture = must(f.tmux.capturePaneContent.getMockImplementation());
     f.tmux.capturePaneContent.mockResolvedValue("Previous turn\n❯ \n────────────────────\nOther footer\n");
     if (phase === "after_retry") f.tmux.capturePaneContent.mockImplementationOnce(capture).mockImplementationOnce(capture);
     const reason = phase === "initial"
@@ -711,7 +712,7 @@ describe("startup prompt submission", () => {
     expect(submission.diagnostics).toEqual([{
       startupAttemptId: expect.stringMatching(/^[0-9a-f-]{36}$/) as unknown, sendOrder: 1, source: "initial_identity", retry: "not_run",
       observations: [{ phase: "initial", reason: "extracted_text_mismatch", normalization: "whitespace-stripped-utf8",
-        expected: digest(f.tmux.sendText.mock.calls[0]![1].replace(/\s+/g, "")), observed: digest("Xäb"),
+        expected: digest(must(f.tmux.sendText.mock.calls[0])[1].replace(/\s+/g, "")), observed: digest("Xäb"),
         firstDifferenceByte: 0, markerLine: 2, closingRuleLine: 4, capturedLines: 5,
         captureScrollbackLines: 200, windowsOmitted: "unclassified-startup-text" }],
     }]);
@@ -722,7 +723,7 @@ describe("startup prompt submission", () => {
 
   it("retains the guarded recheck mismatch even if the final composer is clear", async () => {
     const f = fixture(Infinity);
-    const capture = f.tmux.capturePaneContent.getMockImplementation()!;
+    const capture = must(f.tmux.capturePaneContent.getMockImplementation());
     f.tmux.capturePaneContent.mockImplementationOnce(capture)
       .mockResolvedValueOnce(screen("different text")).mockResolvedValueOnce(screen(""));
     expect(await f.start()).toMatchObject({ ok: true, submission: { diagnostics: [{
@@ -734,7 +735,7 @@ describe("startup prompt submission", () => {
 
   it("distinguishes retry transport success from an unavailable final observation", async () => {
     const f = fixture(1);
-    const capture = f.tmux.capturePaneContent.getMockImplementation()!;
+    const capture = must(f.tmux.capturePaneContent.getMockImplementation());
     f.tmux.capturePaneContent.mockImplementationOnce(capture).mockImplementationOnce(capture).mockResolvedValueOnce(null);
     expect(await f.start()).toMatchObject({ ok: true, submission: { status: "unverified", diagnostics: [{
       retry: "ok", observations: [{ phase: "after_retry", observed: null }],
@@ -744,7 +745,7 @@ describe("startup prompt submission", () => {
 
   it("retains a thrown precheck when the delivery guard converts it to a failure", async () => {
     const f = fixture(Infinity);
-    const capture = f.tmux.capturePaneContent.getMockImplementation()!;
+    const capture = must(f.tmux.capturePaneContent.getMockImplementation());
     f.tmux.capturePaneContent.mockImplementationOnce(capture).mockRejectedValueOnce(new Error("unavailable"));
     expect(await f.start()).toMatchObject({ ok: true, submission: { diagnostics: [{
       retry: "refused_or_failed", observations: [{ phase: "guarded_retry", observed: null }],
@@ -763,7 +764,7 @@ describe("startup prompt submission", () => {
     ];
     const result = await f.start({ startupActions: actions });
     if (!result.ok) throw new Error("fixture did not start");
-    const diagnostics = result.submission!.diagnostics!;
+    const diagnostics = must(must(result.submission).diagnostics);
     expect(diagnostics.map(({ sendOrder, source, actionIndex }) => ({ sendOrder, source, actionIndex }))).toEqual([
       { sendOrder: 1, source: "initial_identity", actionIndex: undefined },
       { sendOrder: 2, source: "after_files", actionIndex: 1 },
@@ -778,7 +779,7 @@ describe("startup prompt submission", () => {
   it("retains earlier evidence if a later action fails startup", async () => {
     const f = fixture(Infinity);
     f.tmux.capturePaneContent.mockResolvedValue(null);
-    const send = f.tmux.sendText.getMockImplementation()!;
+    const send = must(f.tmux.sendText.getMockImplementation());
     f.tmux.sendText.mockImplementationOnce(send).mockRejectedValueOnce(new Error("later action failed"));
     const actions: StartupInput["startupActions"] = [
       { type: "send_text", value: "OpenRig session identity: fixture", phase: "after_ready", appliesOn: ["fresh_start"], idempotent: true },
@@ -791,13 +792,13 @@ describe("startup prompt submission", () => {
 
   it("keeps diagnostics bounded for a large synthetic prompt and uses UTF-8 byte offsets", () => {
     const body = "ä" + "x".repeat(200_000);
-    const evidence = startupSubmissionEvidence(screen(body), "äy" + "x".repeat(200_000), 200)!;
+    const evidence = must(startupSubmissionEvidence(screen(body), "äy" + "x".repeat(200_000), 200));
     expect(evidence.firstDifferenceByte).toBe(2);
     expect(evidence.observed).toEqual(digest(body));
     expect(evidence.expected.bytes).toBe(200_003);
     expect(JSON.stringify(evidence).length).toBeLessThan(700);
     expect(JSON.stringify(evidence)).not.toContain("xxxxx");
-    const selector = startupSubmissionEvidence("❯ 1. Continue\n────────────────────\n? for shortcuts", "1. Continue", 200)!;
+    const selector = must(startupSubmissionEvidence("❯ 1. Continue\n────────────────────\n? for shortcuts", "1. Continue", 200));
     expect(selector.observed).toBeNull();
     expect(selector.reason).toBeUndefined();
     expect(startupSubmissionEvidence(null, "expected", 200)?.reason).toBeUndefined();

@@ -4,6 +4,7 @@ import {
   deriveUsageLimitPools,
   reactiveEventSignal,
 } from "../src/domain/provider/provider-signals.js";
+import { must } from "./helpers/must.js";
 
 // Slice-04 (OPR.0.5.0.4) — signals[] normalization, the §1 contract's honesty rules
 // (packet 3ffa3c22 IMPLEMENTATION-PRD §1/§2 + the 2026-07-31 RESEARCH verdict).
@@ -22,19 +23,19 @@ describe("codexRateLimitSignals — normalization honesty", () => {
     });
     expect(sigs).toHaveLength(1);
     const s = sigs[0];
-    expect(s!.provider).toBe("codex");
-    expect(s!.accountRef).toBe("acct-1");
-    expect(s!.sourceClass).toBe("unknown");
-    expect(s!.authority).toBe("unknown");
-    expect(s!.unknownReason).toBeTruthy();
+    expect(must(s).provider).toBe("codex");
+    expect(must(s).accountRef).toBe("acct-1");
+    expect(must(s).sourceClass).toBe("unknown");
+    expect(must(s).authority).toBe("unknown");
+    expect(must(s).unknownReason).toBeTruthy();
     // The silent-zero trap: usedPercent must be ABSENT, never defaulted to 0.
-    expect(s!.usedPercent).toBeUndefined();
-    expect(s!.resetsAt).toBeUndefined();
+    expect(must(s).usedPercent).toBeUndefined();
+    expect(must(s).resetsAt).toBeUndefined();
     // BR-2: an unknown signal must never be automatable.
-    expect(s!.automationUse).toBe("do_not_automate");
+    expect(must(s).automationUse).toBe("do_not_automate");
     // App-server absent → no notification transport.
-    expect(s!.supportsNotification).toBe(false);
-    expect(s!.asOf).toBe(ASOF);
+    expect(must(s).supportsNotification).toBe(false);
+    expect(must(s).asOf).toBe(ASOF);
   });
 
   it("preserves a GENUINE zero from a real read (0 is real data, distinct from omitted-unknown)", () => {
@@ -50,19 +51,19 @@ describe("codexRateLimitSignals — normalization honesty", () => {
     });
     const primary = sigs.find((s) => s.window === "primary");
     expect(primary).toBeDefined();
-    expect(primary!.sourceClass).toBe("provider_structured_read");
-    expect(primary!.authority).toBe("account_cross_device");
+    expect(must(primary).sourceClass).toBe("provider_structured_read");
+    expect(must(primary).authority).toBe("account_cross_device");
     // Genuine zero preserved (NOT omitted, NOT treated as unknown).
-    expect(primary!.usedPercent).toBe(0);
-    expect(primary!.resetsAt).toBe(RESET);
-    expect(primary!.windowDurationMins).toBe(300);
+    expect(must(primary).usedPercent).toBe(0);
+    expect(must(primary).resetsAt).toBe(RESET);
+    expect(must(primary).windowDurationMins).toBe(300);
     // Codex app-server carries updated-notifications; automatable structured read.
-    expect(primary!.supportsNotification).toBe(true);
-    expect(primary!.automationUse).toBe("allow_switch_decision");
+    expect(must(primary).supportsNotification).toBe(true);
+    expect(must(primary).automationUse).toBe("allow_switch_decision");
     // Provider-native secondary window preserved, not collapsed.
     const secondary = sigs.find((s) => s.window === "secondary");
     expect(secondary).toBeDefined();
-    expect(secondary!.usedPercent).toBe(88);
+    expect(must(secondary).usedPercent).toBe(88);
   });
 
   it("supported-but-empty read degrades to unknown DATA but keeps KNOWN transport capability", () => {
@@ -73,13 +74,13 @@ describe("codexRateLimitSignals — normalization honesty", () => {
       asOf: ASOF,
     });
     expect(sigs).toHaveLength(1);
-    expect(sigs[0]!.sourceClass).toBe("unknown");
+    expect(must(sigs[0]).sourceClass).toBe("unknown");
     // Still no fabricated zero.
-    expect(sigs[0]!.usedPercent).toBeUndefined();
-    expect(sigs[0]!.automationUse).toBe("do_not_automate");
+    expect(must(sigs[0]).usedPercent).toBeUndefined();
+    expect(must(sigs[0]).automationUse).toBe("do_not_automate");
     // The app-server IS present, so account/rateLimits/updated capability is KNOWN true —
     // unknown data must not erase known transport capability.
-    expect(sigs[0]!.supportsNotification).toBe(true);
+    expect(must(sigs[0]).supportsNotification).toBe(true);
   });
 });
 

@@ -44,6 +44,7 @@ import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { setContextValue } from "./helpers/context.js";
 import { stubOf } from "./helpers/tmux-stub.js";
+import { must } from "./helpers/must.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
@@ -98,12 +99,12 @@ describe("OPR.0.5.6.14 — one destination resolver, no fall-through", () => {
   beforeEach(() => { h = makeHarness(); });
 
   it.each(["human-operator@kernel", "operator-human@kernel", "operator-admin@kernel"])("upgrade keeps pending %s visible: exact conflict or registry resolution, never implied delivery", async (alias) => {
-    const local = alias.split("@")[0]!;
+    const local = must(alias.split("@")[0]);
     const entities: HumanFragment[] = [FOUNDER_FRAGMENT];
     const fixture = makeHarness({ entities: () => entities });
     const item = await fixture.repo.create({ sourceSession: "dev-a@rig1", destinationSession: alias,
       tier: "human-gate", summary: "Legacy decision", evidenceRef: EVIDENCE, body: "preserve these bytes" });
-    await vi.waitFor(() => { expect(fixture.repo.getById(item.qitemId)!.lastNudgeResult).not.toBeNull(); });
+    await vi.waitFor(() => { expect(must(fixture.repo.getById(item.qitemId)).lastNudgeResult).not.toBeNull(); });
     expect(fixture.repo.getById(item.qitemId)).toMatchObject({ state: "pending", body: "preserve these bytes", lastNudgeResult: expect.stringMatching(/unroutable/) as unknown });
     expect(fixture.sends).toHaveLength(0);
     const ports = makeQueuePorts(fixture.repo, { loadHumanRegistry: () => ({ ok: true, entities }) });
@@ -114,7 +115,7 @@ describe("OPR.0.5.6.14 — one destination resolver, no fall-through", () => {
     expect(await ports.listHumanAlerts({})).toHaveLength(0);
     const registered = await fixture.repo.create({ sourceSession: "dev-a@rig1", destinationSession: alias,
       summary: "Registered legacy spelling", evidenceRef: EVIDENCE, body: "new explicit request" });
-    await vi.waitFor(() => { expect(fixture.repo.getById(registered.qitemId)!.lastNudgeResult).not.toBeNull(); });
+    await vi.waitFor(() => { expect(must(fixture.repo.getById(registered.qitemId)).lastNudgeResult).not.toBeNull(); });
     const alerts = await ports.listHumanAlerts({});
     expect(alerts).toHaveLength(1);
     expect(alerts[0]).toMatchObject({ qitemId: registered.qitemId, destinationSession: `${local}@external` });
@@ -132,9 +133,9 @@ describe("OPR.0.5.6.14 — one destination resolver, no fall-through", () => {
       summary: "Founder decision ask (alias-addressed)",
       evidenceRef: EVIDENCE,
     });
-    await vi.waitFor(() => { expect(h.repo.getById(item.qitemId)!.lastNudgeResult).not.toBeNull(); });
+    await vi.waitFor(() => { expect(must(h.repo.getById(item.qitemId)).lastNudgeResult).not.toBeNull(); });
     expect(h.sends, "tmux transport must never be consulted for a registry-resolved human").toHaveLength(0);
-    const fresh = h.repo.getById(item.qitemId)!;
+    const fresh = must(h.repo.getById(item.qitemId));
     expect(fresh.lastNudgeResult).toMatch(/^gateway-owned/);
     expect(fresh.lastNudgeResult, "the honest wording names the registry resolution").toMatch(/registry|registered human/i);
     expect(fresh.lastNudgeResult).not.toMatch(/tmux reports no session/);
@@ -148,9 +149,9 @@ describe("OPR.0.5.6.14 — one destination resolver, no fall-through", () => {
       summary: "Founder alert",
       evidenceRef: EVIDENCE,
     });
-    await vi.waitFor(() => { expect(h.repo.getById(item.qitemId)!.lastNudgeResult).not.toBeNull(); });
+    await vi.waitFor(() => { expect(must(h.repo.getById(item.qitemId)).lastNudgeResult).not.toBeNull(); });
     expect(h.sends).toHaveLength(0);
-    expect(h.repo.getById(item.qitemId)!.lastNudgeResult).toMatch(/^gateway-owned/);
+    expect(must(h.repo.getById(item.qitemId)).lastNudgeResult).toMatch(/^gateway-owned/);
   });
 
   it("UNROUTABLE STAYS LOUD AND STRUCTURED: an unknown destination gets a teaching refusal, never raw tmux wording", async () => {
@@ -160,8 +161,8 @@ describe("OPR.0.5.6.14 — one destination resolver, no fall-through", () => {
       body: "row to a destination that is neither topology nor registry",
       nudge: true,
     });
-    await vi.waitFor(() => { expect(h.repo.getById(item.qitemId)!.lastNudgeResult).not.toBeNull(); });
-    const fresh = h.repo.getById(item.qitemId)!;
+    await vi.waitFor(() => { expect(must(h.repo.getById(item.qitemId)).lastNudgeResult).not.toBeNull(); });
+    const fresh = must(h.repo.getById(item.qitemId));
     expect(h.sends, "tmux is not consulted for a destination it can never hold").toHaveLength(0);
     expect(fresh.lastNudgeResult, "the refusal teaches both checks performed").toMatch(/not a known seat|no registered human|unroutable/i);
     expect(fresh.lastNudgeResult).not.toMatch(/tmux reports no session/);
@@ -174,8 +175,8 @@ describe("OPR.0.5.6.14 — one destination resolver, no fall-through", () => {
       sourceSession: "orch-lead@v-openrig-build", destinationSession: "human@kernel",
       body: "daily report", summary: "Steward daily report", evidenceRef: EVIDENCE,
     });
-    await vi.waitFor(() => { expect(h.repo.getById(item.qitemId)!.lastNudgeResult).not.toBeNull(); });
-    const fresh = h.repo.getById(item.qitemId)!;
+    await vi.waitFor(() => { expect(must(h.repo.getById(item.qitemId)).lastNudgeResult).not.toBeNull(); });
+    const fresh = must(h.repo.getById(item.qitemId));
     expect(h.sends).toHaveLength(0);
     expect(fresh.state).toBe("pending");
     expect(fresh.lastNudgeResult).toMatch(/^held-local-inbox:/);
@@ -257,10 +258,10 @@ describe("OPR.0.5.6.14 — one destination resolver, no fall-through", () => {
       body: "ordinary seat nudge",
       nudge: true,
     });
-    await vi.waitFor(() => { expect(h.repo.getById(item.qitemId)!.lastNudgeResult).not.toBeNull(); });
+    await vi.waitFor(() => { expect(must(h.repo.getById(item.qitemId)).lastNudgeResult).not.toBeNull(); });
     expect(h.sends).toHaveLength(1);
-    expect(h.sends[0]!.session).toBe("dev-a@rig1");
-    const fresh = h.repo.getById(item.qitemId)!;
+    expect(must(h.sends[0]).session).toBe("dev-a@rig1");
+    const fresh = must(h.repo.getById(item.qitemId));
     expect(fresh.lastNudgeResult).not.toMatch(/^gateway-owned/);
     expect(fresh.lastNudgeAttempt).not.toBeNull();
   });
@@ -274,9 +275,9 @@ describe("OPR.0.5.6.14 — one destination resolver, no fall-through", () => {
       destinationSession: "human-founder@rig1",
       body: "pane-backed founder seat",
     });
-    await vi.waitFor(() => { expect(h.repo.getById(item.qitemId)!.lastNudgeResult).not.toBeNull(); });
+    await vi.waitFor(() => { expect(must(h.repo.getById(item.qitemId)).lastNudgeResult).not.toBeNull(); });
     expect(h.sends.map((send) => send.session)).toEqual(["human-founder@rig1"]);
-    expect(h.repo.getById(item.qitemId)!.lastNudgeResult).toMatch(/^failed:/);
+    expect(must(h.repo.getById(item.qitemId)).lastNudgeResult).toMatch(/^failed:/);
   });
 
   it("A SEAT BOUND TO AN HC TERMINAL IS PANE-BOUND: a registered human in an hc terminal rides terminal transport, not the gateway", async () => {
@@ -288,9 +289,9 @@ describe("OPR.0.5.6.14 — one destination resolver, no fall-through", () => {
       destinationSession: "human-founder@rig1",
       body: "hc-backed founder seat",
     });
-    await vi.waitFor(() => { expect(h.repo.getById(item.qitemId)!.lastNudgeResult).not.toBeNull(); });
+    await vi.waitFor(() => { expect(must(h.repo.getById(item.qitemId)).lastNudgeResult).not.toBeNull(); });
     expect(h.sends.map((send) => send.session)).toEqual(["human-founder@rig1"]);
-    expect(h.repo.getById(item.qitemId)!.lastNudgeResult).not.toMatch(/^gateway-owned/);
+    expect(must(h.repo.getById(item.qitemId)).lastNudgeResult).not.toMatch(/^gateway-owned/);
   });
 
   it("PANELLESS TOPOLOGY IS NOT A TERMINAL: an external_cli-bound registered human stays gateway-routable", async () => {
@@ -305,10 +306,10 @@ describe("OPR.0.5.6.14 — one destination resolver, no fall-through", () => {
       summary: "Founder decision",
       evidenceRef: EVIDENCE,
     });
-    await vi.waitFor(() => { expect(h.repo.getById(item.qitemId)!.lastNudgeResult).not.toBeNull(); });
+    await vi.waitFor(() => { expect(must(h.repo.getById(item.qitemId)).lastNudgeResult).not.toBeNull(); });
 
     expect(h.sends, "a paneless external_cli binding has no terminal transport").toHaveLength(0);
-    expect(h.repo.getById(item.qitemId)!.lastNudgeResult).toMatch(/^gateway-owned/);
+    expect(must(h.repo.getById(item.qitemId)).lastNudgeResult).toMatch(/^gateway-owned/);
   });
 
   it("D3 SEAM, STRUCTURAL: one named classification site; the inline external branch is gone from the wake path", () => {
@@ -331,7 +332,7 @@ describe("OPR.0.5.6.14 — the delivery ledger is universal and consulted", () =
   function currentEpisode(qitemId: string) {
     const transition = h.repo.transitionLog.latestOwnerNotificationForQitem(mintQitemId(qitemId));
     expect(transition, "fixture must carry a current OWNER notification episode").not.toBeNull();
-    return transition!;
+    return must(transition);
   }
 
   function currentEpisodeKey(qitemId: string): string {
@@ -438,7 +439,7 @@ describe("OPR.0.5.6.14 — the delivery ledger is universal and consulted", () =
     const out = await deliver(DECISION("q-tf-1"));
     expect(out.ok).toBe(false);
     expect(failures, "the row ledger learns about the transport failure").toHaveLength(1);
-    expect(failures[0]!.cls).toMatch(/http-500|transport/);
+    expect(must(failures[0]).cls).toMatch(/http-500|transport/);
   });
 
   it("TRANSPORT FAILURE RECEIPT REPAIRS: a throwing ledger write is restored before a later successful post", async () => {
@@ -739,7 +740,7 @@ describe("GET /api/queue/:qitemId carries the owner notification level", () => {
     });
     const alerts = await makeQueuePorts(h.repo, { loadHumanRegistry: () => ({ ok: true, entities: [FOUNDER_FRAGMENT, PANE_PERSON] }) }).listHumanAlerts({});
     expect(alerts.map((a) => a.qitemId)).toContain(item.qitemId);
-    const owner = h.repo.transitionLog.latestOwnerNotificationForQitem(item.qitemId)!;
+    const owner = must(h.repo.transitionLog.latestOwnerNotificationForQitem(item.qitemId));
     h.repo.update({
       qitemId: item.qitemId, actorSession: "daemon@kernel",
       transitionNote: `slack-owner-notification-posted notification_key=${item.qitemId}:${String(owner.transitionId)} level=ALERT kind=unclassified message_ts=1.1 thread_ts=1.1`,

@@ -15,6 +15,7 @@ import { ACCOUNT_ANSWER, makeFakeCodex, rateLimitsAnswer } from "./helpers/fake-
 import { mkTemp } from "./helpers/temp-roots.js";
 import { createNodeCodexAppServer } from "../src/adapters/node-codex-app-server.js";
 import type { CodexAppServerConversation } from "../src/domain/provider/codex/codex-app-server-conversation.js";
+import { must } from "./helpers/must.js";
 
 function requiredPath(): string {
   const value = process.env["PATH"];
@@ -47,7 +48,7 @@ function scripted(outcomes: (CodexUsageReadOutcome | (() => Promise<CodexUsageRe
   const windows = new CodexUsageWindows({
     now: () => now,
     read: async () => {
-      const next = outcomes[Math.min(reads, outcomes.length - 1)]!;
+      const next = must(outcomes[Math.min(reads, outcomes.length - 1)]);
       reads += 1;
       return typeof next === "function" ? next() : next;
     },
@@ -61,8 +62,8 @@ describe("normalizeCodexUsage (Codex 0.153.4 shapes)", () => {
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(r.readings).toHaveLength(1);
-    expect(r.readings[0]!.identity).toEqual({ accountId: "acct-1", workspaceId: null, limitId: "codex", email: "dev@example.test", planType: "plus", source: "account/rateLimits/read accountId" });
-    expect(r.readings[0]!.windows[0]).toEqual({ window: "primary", durationMins: 300, usedPercent: 41, resetsAt: at(120) });
+    expect(must(r.readings[0]).identity).toEqual({ accountId: "acct-1", workspaceId: null, limitId: "codex", email: "dev@example.test", planType: "plus", source: "account/rateLimits/read accountId" });
+    expect(must(r.readings[0]).windows[0]).toEqual({ window: "primary", durationMins: 300, usedPercent: 41, resetsAt: at(120) });
   });
 
   it("falls back to the single-bucket view when rateLimitsByLimitId is null", () => {
@@ -72,14 +73,14 @@ describe("normalizeCodexUsage (Codex 0.153.4 shapes)", () => {
 
   it("with no usage account id: the workspace account/read reports (0.162.1's top-level workspaceRouting), else unresolved; never email", () => {
     const routed = { ...ACCOUNT_ANSWER, workspaceRouting: { chatgptAccountId: "ws-1", backendOrigin: "https://x", accountRoutingOverride: "us" } };
-    expect(normalizeCodexUsage(routed, rateLimitsAnswer({ accountId: null }), T0).ok && (normalizeCodexUsage(routed, rateLimitsAnswer({ accountId: null }), T0) as { readings: { identity: unknown }[] }).readings[0]!.identity)
+    expect(normalizeCodexUsage(routed, rateLimitsAnswer({ accountId: null }), T0).ok && must((normalizeCodexUsage(routed, rateLimitsAnswer({ accountId: null }), T0) as { readings: { identity: unknown }[] }).readings[0]).identity)
       .toMatchObject({ accountId: null, workspaceId: "ws-1", source: "account/read workspace routing" });
     const r = normalizeCodexUsage(ACCOUNT_ANSWER, rateLimitsAnswer({ accountId: null }), T0);
-    expect(r.ok && r.readings[0]!.identity).toMatchObject({ accountId: null, workspaceId: null, email: "dev@example.test", source: "unresolved" });
+    expect(r.ok && must(r.readings[0]).identity).toMatchObject({ accountId: null, workspaceId: null, email: "dev@example.test", source: "unresolved" });
     // A usage account id wins over the workspace routing; workspaceRouting null and account null don't fail.
-    expect((normalizeCodexUsage(routed, rateLimitsAnswer({}), T0) as { readings: { identity: unknown }[] }).readings[0]!.identity).toMatchObject({ accountId: "acct-1", workspaceId: null });
+    expect(must((normalizeCodexUsage(routed, rateLimitsAnswer({}), T0) as { readings: { identity: unknown }[] }).readings[0]).identity).toMatchObject({ accountId: "acct-1", workspaceId: null });
     const bare = normalizeCodexUsage({ account: null, requiresOpenaiAuth: true, workspaceRouting: null }, rateLimitsAnswer({ accountId: null }), T0);
-    expect(bare.ok && bare.readings[0]!.identity).toMatchObject({ email: null, planType: "plus", source: "unresolved" });
+    expect(bare.ok && must(bare.readings[0]).identity).toMatchObject({ email: null, planType: "plus", source: "unresolved" });
   });
 
   it("refuses shapes it doesn't recognize instead of guessing", () => {
@@ -146,17 +147,17 @@ describe("CodexUsageWindows: rows, failed refresh, identity, coalescing", () => 
     const { windows } = scripted([okRead(rateLimitsAnswer({ secondaryUsed: 100, secondaryResets: epoch(at(3000)) }))]);
     await windows.refresh();
     const [row] = windows.project(at(1));
-    const weekly = row!.windows.find((x) => x.durationMins === 10080)!;
+    const weekly = must(must(row).windows.find((x) => x.durationMins === 10080));
     expect(weekly).toMatchObject({ level: "exhausted", levelReason: "at the limit", freshness: "fresh", observedAt: T0, remainingPercent: 0 });
-    expect(row!.currentAvailability).toBe("known");
+    expect(must(row).currentAvailability).toBe("known");
   });
 
   it("limit evidence is shown once on the row and labels each window it upgrades", async () => {
     const { windows } = scripted([okRead(rateLimitsAnswer({ reached: "workspace_member_usage_limit_reached" }))]);
     await windows.refresh();
     const [row] = windows.project(at(1));
-    expect(row!.limitEvidence).toBe("workspace_member_usage_limit_reached");
-    expect(row!.windows.every((x) => x.level === "exhausted" && x.levelReason === "provider limit evidence: workspace_member_usage_limit_reached")).toBe(true);
+    expect(must(row).limitEvidence).toBe("workspace_member_usage_limit_reached");
+    expect(must(row).windows.every((x) => x.level === "exhausted" && x.levelReason === "provider limit evidence: workspace_member_usage_limit_reached")).toBe(true);
   });
 
   it("U3: a failed refresh keeps the last reading with its original time, marked old, availability unknown", async () => {
@@ -166,17 +167,17 @@ describe("CodexUsageWindows: rows, failed refresh, identity, coalescing", () => 
     const result = await s.windows.refresh();
     expect(result.refresh).toEqual({ at: at(5), outcome: "failed", reason: "timeout", detail: "codex app-server did not answer within 35000 ms", coalesced: false });
     const [row] = s.windows.project(at(6));
-    expect(row!.observedAt).toBe(T0);
-    expect(row!.windows.every((x) => x.observedAt === T0 && x.freshness === "stale" && x.freshnessReason === `refresh failed at ${at(5)}; this reading is older`)).toBe(true);
-    expect(row!.lastRefresh).toEqual({ at: at(5), outcome: "failed", reason: "timeout", detail: "codex app-server did not answer within 35000 ms" });
-    expect(row!.currentAvailability).toBe("unknown");
+    expect(must(row).observedAt).toBe(T0);
+    expect(must(row).windows.every((x) => x.observedAt === T0 && x.freshness === "stale" && x.freshnessReason === `refresh failed at ${at(5)}; this reading is older`)).toBe(true);
+    expect(must(row).lastRefresh).toEqual({ at: at(5), outcome: "failed", reason: "timeout", detail: "codex app-server did not answer within 35000 ms" });
+    expect(must(row).currentAvailability).toBe("unknown");
   });
 
   it("an unrecognized answer is a failed refresh too, and keeps the reading", async () => {
     const s = scripted([okRead(rateLimitsAnswer({})), okRead({ rateLimits: "nope" }, at(2))]);
     await s.windows.refresh();
     expect((await s.windows.refresh()).refresh).toMatchObject({ outcome: "failed", reason: "unrecognized_shape" });
-    expect(s.windows.project(at(3))[0]!.observedAt).toBe(T0);
+    expect(must(s.windows.project(at(3))[0]).observedAt).toBe(T0);
   });
 
   const codexIdentity = (row: ReturnType<CodexUsageWindows["project"]>[number]) => {
@@ -194,7 +195,7 @@ describe("CodexUsageWindows: rows, failed refresh, identity, coalescing", () => 
       ["acct-1", "dev@example.test", false, T0],
       ["acct-2", "dev@example.test", true, at(1)],
     ]);
-    expect(rows[0]!.currentAvailability).toBe("unknown");
+    expect(must(rows[0]).currentAvailability).toBe("unknown");
   });
 
   it("equal resets never join two accounts", async () => {
@@ -208,7 +209,7 @@ describe("CodexUsageWindows: rows, failed refresh, identity, coalescing", () => 
   const ids = (rows: ReturnType<CodexUsageWindows["project"]>) =>
     rows.map((r) => {
       const id = codexIdentity(r);
-      return [id.source, id.accountId ?? id.workspaceId, r.windows[1]!.usedPercent, r.latestFromSource];
+      return [id.source, id.accountId ?? id.workspaceId, must(r.windows[1]).usedPercent, r.latestFromSource];
     });
 
   it("F1: two workspaces under one email (workspace ids, no usage account id) are both kept", async () => {
@@ -228,8 +229,8 @@ describe("CodexUsageWindows: rows, failed refresh, identity, coalescing", () => 
     const rows = s.windows.project(at(2));
     expect(ids(rows)).toEqual([["unresolved", null, 100, false], ["unresolved", null, 20, true]]);
     // LOW-4: the earlier unresolved row says it may be this same login; the latest keeps the plain note.
-    expect(rows[0]!.unresolved).toEqual({ note: "identity unresolved: from an earlier read, possibly this same login; not matched to, merged with or replacing any other row", keptReads: 3, droppedReads: 0 });
-    expect(rows[1]!.unresolved!.note).toBe("identity unresolved: not matched to, merged with or replacing any other row");
+    expect(must(rows[0]).unresolved).toEqual({ note: "identity unresolved: from an earlier read, possibly this same login; not matched to, merged with or replacing any other row", keptReads: 3, droppedReads: 0 });
+    expect(must(must(rows[1]).unresolved).note).toBe("identity unresolved: not matched to, merged with or replacing any other row");
   });
 
   it("F1: a re-read of one workspace replaces only its own row", async () => {
@@ -259,7 +260,7 @@ describe("CodexUsageWindows: rows, failed refresh, identity, coalescing", () => 
     const s = scripted([1, 2, 3, 4, 5].map((n) => okRead(rateLimitsAnswer({ accountId: null, secondaryUsed: n }), at(n))));
     for (let i = 0; i < 5; i++) await s.windows.refresh();
     const rows = s.windows.project(at(6));
-    expect(rows.map((r) => r.windows[1]!.usedPercent)).toEqual([3, 4, 5]);
+    expect(rows.map((r) => must(r.windows[1]).usedPercent)).toEqual([3, 4, 5]);
     expect(rows.every((r) => r.unresolved?.keptReads === 3 && r.unresolved.droppedReads === 2)).toBe(true);
   });
 

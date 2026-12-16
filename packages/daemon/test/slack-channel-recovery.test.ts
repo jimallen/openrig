@@ -16,6 +16,7 @@ import { ThreadSeatMap } from "../src/domain/gateway/slack/thread-seat-map.js";
 import { makeThreadRouteResolver } from "../src/domain/gateway/slack/thread-routing.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { must } from "./helpers/must.js";
 
 const closes: (() => void)[] = [];
 afterEach(() => { for (const close of closes.splice(0)) close(); vi.useRealTimers(); });
@@ -24,9 +25,9 @@ function fixture() {
   const files: Map<string, string> = new Map();
   const fsops: StateFsOps = {
     readFileIfPresent: (p: string) => files.get(p) ?? null,
-    readFileSync: p => { if (!files.has(p)) throw Object.assign(new Error("absent"), { code: "ENOENT" }); return files.get(p)!; },
+    readFileSync: p => { if (!files.has(p)) throw Object.assign(new Error("absent"), { code: "ENOENT" }); return must(files.get(p)); },
     writeFileSync: (p, d) => { files.set(p, d); }, appendFileSync: (p, d) => { files.set(p, (files.get(p) ?? "") + d); },
-    rename: (from, to) => { files.set(to, files.get(from)!); files.delete(from); }, mkdirp: () => {},
+    rename: (from, to) => { files.set(to, must(files.get(from))); files.delete(from); }, mkdirp: () => {},
   };
   const db = createFullTestDb(); closes.push(() => db.close());
   let queueDown = false;
@@ -48,9 +49,9 @@ function fixture() {
     if (u.pathname.endsWith("apps.connections.open")) return Response.json({ ok: true, url: "wss://fixture" });
     queries.push(u);
     if (response) return response(u);
-    const oldest = slackMicros(u.searchParams.get("oldest"))!, latest = slackMicros(u.searchParams.get("latest"))!;
-    const matches = history.filter(e => slackMicros(e.ts)! > oldest && slackMicros(e.ts)! < latest)
-      .sort((a, b) => slackMicros(a.ts)! > slackMicros(b.ts)! ? -1 : 1);
+    const oldest = must(slackMicros(u.searchParams.get("oldest"))), latest = must(slackMicros(u.searchParams.get("latest")));
+    const matches = history.filter(e => must(slackMicros(e.ts)) > oldest && must(slackMicros(e.ts)) < latest)
+      .sort((a, b) => must(slackMicros(a.ts)) > must(slackMicros(b.ts)) ? -1 : 1);
     const messages = matches.slice(0, pageSize);
     return Response.json({ ok: true, messages, has_more: matches.length > messages.length });
   });
@@ -73,11 +74,11 @@ it.each([undefined, "thread_broadcast"])("recovers %s messages on connect, repea
   for (let wake = 1; wake <= 4; wake++) {
     f.history.push(event(`${String(1000 + wake)}.000001`, { subtype, ...(subtype ? { thread_ts: "900.1" } : {}) })); f.settledThrough((1001 + wake) * 1000);
     await vi.advanceTimersByTimeAsync(wake === 1 ? 0 : 1000);
-    sockets.at(-1)!.onopen?.(); await vi.advanceTimersByTimeAsync(0);
+    must(sockets.at(-1)).onopen?.(); await vi.advanceTimersByTimeAsync(0);
     expect(f.repo.list({ limit: 100 })).toHaveLength(wake);
-    sockets.at(-1)!.onclose?.();
+    must(sockets.at(-1)).onclose?.();
   }
-  await vi.advanceTimersByTimeAsync(1000); sockets.at(-1)!.onopen?.(); await vi.advanceTimersByTimeAsync(0);
+  await vi.advanceTimersByTimeAsync(1000); must(sockets.at(-1)).onopen?.(); await vi.advanceTimersByTimeAsync(0);
   f.history.push(event("1006.000001", { subtype, ...(subtype ? { thread_ts: "900.1" } : {}) })); f.settledThrough(1_007_000);
   await vi.advanceTimersByTimeAsync(100);
   expect(f.repo.list({ limit: 100 })).toHaveLength(5);
@@ -88,10 +89,10 @@ it.each([undefined, "thread_broadcast"])("recovers %s messages on connect, repea
 it("marks recovered rows visibly with original time; ordinary live rows retain their body and fixed identity", async () => {
   const f = fixture(); const r = f.recovery(); f.history.push(event("1001.123456")); f.settledThrough(1_002_000); await r.run();
   const id = `qitem-slack-inbound-${createHash("sha256").update("C1:1001.123456").digest("hex").slice(0,20)}`;
-  const row = f.repo.getById(mintQitemId(id))!;
+  const row = must(f.repo.getById(mintQitemId(id)));
   expect(row.body).toContain("Recovered after a gap"); expect(row.body).toContain("1970-01-01T00:16:41.123Z");
   expect(row.body).toContain("1001.123456"); expect(row.sourceSession).toBe("human-fixture@external"); expect(row.destinationSession).toBe("owner@test");
-  const live = await f.router.route(event("1003.000001")); expect(f.repo.getById(live.qitemId!)!.body).not.toContain("Recovered");
+  const live = await f.router.route(event("1003.000001")); expect(must(f.repo.getById(must(live.qitemId))).body).not.toContain("Recovered");
   await handleEnvelope({type:"events_api",payload:{event:event("1003.000001",{recoveredAfterGap:true})}},()=>{},f.router);
   await r.run(); expect(f.repo.list({ limit: 100 })).toHaveLength(2);
 });
@@ -115,7 +116,7 @@ it.each([undefined, "thread_broadcast"])("persists %s short-page progress across
   await f.router.route(event("1050.000001")); r.stop(); f.settledThrough(1_060_000);
   const restart = f.recovery(); await restart.run();
   expect(f.repo.list({ limit: 100 })).toHaveLength(8); expect(restart.status().coverage?.coveredThrough).toBe("1010.000000");
-  expect(f.queries[4]!.searchParams.get("latest")).toBe("1004.000001");
+  expect(must(f.queries[4]).searchParams.get("latest")).toBe("1004.000001");
 });
 
 it.each(["open", "closed", "superseded", "unmapped"])("recovers broadcast replies through the real %s thread route and deduplicates live replay", async state => {
@@ -130,12 +131,12 @@ it.each(["open", "closed", "superseded", "unmapped"])("recovers broadcast replie
   f.history.push(reply); f.settledThrough(1_002_000); await r.run();
   const rows = f.repo.list({ limit: 100 }); expect(rows).toHaveLength(1);
   expect(rows[0]).toMatchObject({ destinationSession: state === "unmapped" ? "owner@test" : "asker@test", sourceSession: "human-fixture@external" });
-  expect(rows[0]!.body).toContain("Recovered after a gap");
-  expect(rows[0]!.body).toContain("1970-01-01T00:16:41.123Z");
-  expect(rows[0]!.body).toContain("Proceed with the plan");
-  expect(rows[0]!.tags).toContain(state === "unmapped" ? "unrouted-signal" : "thread");
-  if (state === "open" || state === "closed") expect(rows[0]!.body).toContain("In reply to: q-original");
-  else expect(rows[0]!.body).not.toContain("In reply to:");
+  expect(must(rows[0]).body).toContain("Recovered after a gap");
+  expect(must(rows[0]).body).toContain("1970-01-01T00:16:41.123Z");
+  expect(must(rows[0]).body).toContain("Proceed with the plan");
+  expect(must(rows[0]).tags).toContain(state === "unmapped" ? "unrouted-signal" : "thread");
+  if (state === "open" || state === "closed") expect(must(rows[0]).body).toContain("In reply to: q-original");
+  else expect(must(rows[0]).body).not.toContain("In reply to:");
   const live = await handleEnvelope({ envelope_id: "replay", type: "events_api", payload: { event: reply } }, () => {}, f.router);
   expect(live).toMatchObject({ status: "ignored", reason: "dup" });
   expect(f.repo.list({ limit: 100 })).toHaveLength(1);
@@ -152,7 +153,7 @@ it("recovers broadcast replies in page order around live duplicates without admi
     broadcast("1006.1", { thread_ts: undefined }), broadcast("1007.1", { thread_ts: "1007.1" }),
     event("1008.1", { thread_ts: "900.1" }));
   const order: string[] = [];
-  f.deps.resolveRoute = ev => { order.push(ev.ts!); return { destination: "owner@test" }; };
+  f.deps.resolveRoute = ev => { order.push(must(ev.ts)); return { destination: "owner@test" }; };
   f.settledThrough(1_010_000); await r.run();
   expect(order).toEqual(["1001.1", "1003.1"]);
   expect(f.repo.list({ limit: 100 })).toHaveLength(3); expect(f.dead.readAll()).toHaveLength(0);
@@ -171,7 +172,7 @@ it("retains a failed broadcast reply's thread through checkpointed dead-letter r
   f.down(false); await f.router.retryDeadLetters();
   expect(f.repo.list({ limit: 100 })).toHaveLength(1);
   expect(f.repo.list({ limit: 100 })[0]).toMatchObject({ destinationSession: "asker@test" });
-  expect(f.repo.list({ limit: 100 })[0]!.body).toContain("In reply to: q-original");
+  expect(must(f.repo.list({ limit: 100 })[0]).body).toContain("In reply to: q-original");
   expect(f.dead.readAll()).toHaveLength(0);
 });
 
@@ -272,7 +273,7 @@ it("holds a five-second settle margin and recovers a recently invisible message 
   await r.run(); expect(f.queries).toHaveLength(0); // The upper bound has not passed the initial floor.
   f.time(1_010_000); f.history.push(event("1004.1"));
   await r.run();
-  expect(f.queries[0]!.searchParams.get("latest")).toBe("1005.000000");
+  expect(must(f.queries[0]).searchParams.get("latest")).toBe("1005.000000");
   expect(r.status().coverage?.coveredThrough).toBe("1005.000000");
   f.history.push(event("1009.1")); // History did not expose this post at the earlier scan.
   f.time(1_015_000); await r.run();
