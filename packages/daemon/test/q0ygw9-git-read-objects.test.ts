@@ -6,6 +6,7 @@ import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { GitReadError, ObjectId } from "../src/domain/code-mode-exec/git-read/git-objects.js";
 import { defaultAbbrevLength } from "../src/domain/code-mode-exec/git-read/history.js";
+import { RefStore } from "../src/domain/code-mode-exec/git-read/refs.js";
 import { Repository } from "../src/domain/code-mode-exec/git-read/repository.js";
 import { resolveRev, resolveRevPath } from "../src/domain/code-mode-exec/git-read/revs.js";
 import type { RepositoryFiles } from "../src/domain/code-mode-exec/git-read/repository-files.js";
@@ -227,6 +228,61 @@ describe("q0ygw.9a N4: refusing a blob named by id reads only its header", () =>
       const { bytes, wholeReads } = refuse(rev);
       expect(wholeReads.get(pack ?? "") ?? 0, rev).toBe(0);
       expect(bytes.get(pack ?? "") ?? 0, rev).toBeLessThanOrEqual(12 + 48);
+    }
+  });
+});
+
+// workspaces-39r49 L716 (q0ygw.9a verify-sec survivor A13): exact symref depth boundary (MAX_SYMREF_DEPTH = 5) and cycle refusal.
+describe("q0ygw.9a A13: RefStore symref depth cap and loop refusal (L716)", () => {
+  it("follows chains up to depth 5 and refuses depth 6 and cycles on both resolve and symbolicTarget", () => {
+    const targetHex = "a".repeat(40);
+    const refFiles: Readonly<Record<string, string>> = {
+      "refs/heads/target": `${targetHex}\n`,
+      "refs/heads/d1": "ref: refs/heads/target\n",
+      "refs/heads/d2": "ref: refs/heads/d1\n",
+      "refs/heads/d3": "ref: refs/heads/d2\n",
+      "refs/heads/d4": "ref: refs/heads/d3\n",
+      "refs/heads/d5": "ref: refs/heads/d4\n",
+      "refs/heads/d6": "ref: refs/heads/d5\n",
+      "refs/heads/loop-a": "ref: refs/heads/loop-b\n",
+      "refs/heads/loop-b": "ref: refs/heads/loop-a\n",
+    };
+    const fakeFiles: RepositoryFiles = {
+      readGitFile(rel) {
+        const content = refFiles[rel];
+        return content === undefined ? null : Buffer.from(content, "utf8");
+      },
+      readGitRange() {
+        throw new Error("unused in RefStore test");
+      },
+      gitFileSize(rel) {
+        const content = refFiles[rel];
+        return content === undefined ? null : Buffer.byteLength(content, "utf8");
+      },
+      listGitDir() {
+        return null;
+      },
+    };
+
+    const refs = new RefStore(fakeFiles, "sha1");
+
+    // Positive control at exact cap (depth 5): both resolve and symbolicTarget succeed.
+    expect(refs.resolve("refs/heads/d5")?.hex).toBe(targetHex);
+    expect(refs.symbolicTarget("refs/heads/d5")).toBe("refs/heads/target");
+
+    // Just over cap (depth 6) and a 2-node cycle: both resolve and symbolicTarget refuse with git_read_failed.
+    for (const ref of ["refs/heads/d6", "refs/heads/loop-a"]) {
+      for (const fn of [() => refs.resolve(ref), () => refs.symbolicTarget(ref)]) {
+        let caught: unknown;
+        try {
+          fn();
+        } catch (error) {
+          caught = error;
+        }
+        expect(caught, ref).toBeInstanceOf(GitReadError);
+        expect(caught instanceof GitReadError ? caught.code : "", ref).toBe("git_read_failed");
+        expect(caught instanceof Error ? caught.message : "", ref).toContain("deeper than 5");
+      }
     }
   });
 });
