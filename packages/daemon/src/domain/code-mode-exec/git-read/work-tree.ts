@@ -360,15 +360,18 @@ export class WorkTree {
   }
 
   /**
-   * D2: refuse when any gitattributes file git would consult for a tracked path sets a conversion attribute: `.git/info/attributes`,
-   * and `.gitattributes` in the work tree and in the index, in the root and in every directory that holds a tracked path.
+   * D2: refuse when any gitattributes file git would consult for a visible tracked path sets a conversion attribute:
+   * `.git/info/attributes`, and `.gitattributes` in the work tree and in the index, in the root and in every directory that holds a
+   * visible tracked path. A secret directory is never visited (C2): every path under it is secret, so its attributes reach only
+   * paths this module never shows, and reading or naming them would breach C2 (workspaces-43k2.72).
    */
   private refuseConversionAttributes(): void {
     const sources: { readonly name: string; readonly text: string }[] = [];
     const info = this.repo.files.readGitFile("info/attributes", MAX_ATTRIBUTES_BYTES);
     if (info !== null) sources.push({ name: ".git/info/attributes", text: info.toString("utf8") });
     const dirs: Set<string> = new Set([""]);
-    for (const entry of this.entries) for (const dir of parentDirs(entry.path)) dirs.add(dir);
+    const visible = this.visibleEntries();
+    for (const entry of visible) for (const dir of parentDirs(entry.path)) dirs.add(dir);
     for (const dir of dirs) {
       const path = joinPath(dir, ".gitattributes");
       const stat = this.files.stat(path);
@@ -378,7 +381,7 @@ export class WorkTree {
       const bytes = this.files.readFile(path, MAX_ATTRIBUTES_BYTES);
       if (bytes !== null) sources.push({ name: path, text: bytes.toString("utf8") });
     }
-    for (const entry of this.entries) {
+    for (const entry of visible) {
       if (entry.path !== ".gitattributes" && !entry.path.endsWith("/.gitattributes")) continue;
       const object = this.repo.read(entry.id);
       sources.push({ name: `${entry.path} (index)`, text: object.body.toString("utf8") });

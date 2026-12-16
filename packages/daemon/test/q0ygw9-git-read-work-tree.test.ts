@@ -548,6 +548,65 @@ describe.runIf(CAN_READ_GIT)("q0ygw.9b confinement and secrets", () => {
       repo.cleanup();
     }
   });
+
+  // workspaces-43k2.72 (E1, DDD-003): the D2 attribute pre-check walked the directories of every index entry, secret ones included,
+  // so a repo tracking a file under a secret-named directory (openrig tracks .claude/settings.json) failed every work-tree verb with
+  // a refusal naming that directory. Both D2 sites take visible entries only: a secret directory's attributes reach only secret paths.
+  const WORK_TREE_FORMS: readonly (readonly string[])[] = [
+    ["status", "--porcelain"], ["status", "-s"], ["diff"], ["diff", "--cached"], ["diff", "HEAD", "--stat"],
+    ["ls-files", "-m"], ["ls-files", "-o", "--exclude-standard"],
+  ];
+  const SECRET_DIR_NAMES = /\.claude|secrets-manager/;
+
+  function runEvery(run: (argv: readonly string[]) => GitReadResult): string {
+    return WORK_TREE_FORMS.map((argv) => {
+      try {
+        return run(argv).stdout;
+      } catch (error) {
+        return `REFUSED ${argv.join(" ")}: ${error instanceof Error ? error.message : String(error)}\n`;
+      }
+    }).join("");
+  }
+
+  it("C2: files tracked under secret-named directories leave every work-tree verb working, and no output or refusal names them", () => {
+    const repo = makeFixtureRepo();
+    try {
+      repo.write("a.txt", "a\n");
+      repo.write(".claude/settings.json", "{}\n");
+      repo.write("deep/.claude/skills/s.md", "s\n");
+      repo.write("specs/secrets-manager/run.sh", "run\n");
+      repo.commit("one", 1_700_000_000);
+      repo.write("a.txt", "a changed\n");
+      repo.write(".claude/settings.json", "{\"changed\": true}\n");
+      const opened: string[] = [];
+      const all = runEvery(reader(repo, opened));
+      expect(all).not.toContain("REFUSED");
+      expect(all).toContain("a.txt");
+      expect(all).not.toMatch(SECRET_DIR_NAMES);
+      expect(opened.filter((op) => SECRET_DIR_NAMES.test(op))).toEqual([]);
+    } finally {
+      repo.cleanup();
+    }
+  });
+
+  it("C2: a conversion attribute committed inside a secret directory neither refuses the work tree nor is read from the index", () => {
+    const repo = makeFixtureRepo();
+    try {
+      repo.write("a.txt", "a\n");
+      repo.write(".claude/.gitattributes", "* text=auto\n");
+      repo.write(".claude/settings.json", "{}\n");
+      repo.commit("one", 1_700_000_000);
+      repo.write("a.txt", "a changed\n");
+      const opened: string[] = [];
+      const all = runEvery(reader(repo, opened));
+      expect(all).not.toContain("REFUSED");
+      expect(all).toContain("a.txt");
+      expect(all).not.toMatch(SECRET_DIR_NAMES);
+      expect(opened.filter((op) => SECRET_DIR_NAMES.test(op))).toEqual([]);
+    } finally {
+      repo.cleanup();
+    }
+  });
 });
 
 describe.runIf(ON_LINUX)("q0ygw.9b F1: a work-tree directory is read through a held descriptor, so a swap inside the read window is never followed", () => {
