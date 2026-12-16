@@ -53,6 +53,6 @@ it("checks a 100.x home destination and sends the seat credential only on a posi
     expect(checks).toBe(4);
     expect(seen).toEqual([undefined, "synthetic-b67f-seat", undefined, "synthetic-b67f-seat"]);
   } finally {
-    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+    await new Promise<void>((resolve, reject) => server.close((error) => { if (error) reject(error); else resolve(); }));
   }
 });

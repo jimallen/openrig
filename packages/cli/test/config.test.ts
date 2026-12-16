@@ -110,8 +110,8 @@ describe("ConfigStore", () => {
   // Test 6
   it("set() with invalid key throws listing valid keys", () => {
     const store = new ConfigStore(join(tmpDir, "config.json"));
-    expect(() => store.set("invalid.key", "value")).toThrow(/valid keys/i);
-    expect(() => store.set("invalid.key", "value")).toThrow(/daemon\.port/);
+    expect(() => { store.set("invalid.key", "value"); }).toThrow(/valid keys/i);
+    expect(() => { store.set("invalid.key", "value"); }).toThrow(/daemon\.port/);
   });
 
   // Test 7

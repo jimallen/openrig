@@ -633,12 +633,12 @@ describe("Up CLI", () => {
       req.on("data", (chunk: string) => { body += chunk; });
       req.on("end", () => {
       const reply = (status: number, data: unknown) => { res.writeHead(status, { "Content-Type": "application/json" }); res.end(JSON.stringify(data)); };
-      if ((req.url ?? "").startsWith("/api/specs/library")) return reply(200, [{
+      if ((req.url ?? "").startsWith("/api/specs/library")) { reply(200, [{
         id: "builtin:rig:demo", kind: "rig", name: "demo", version: "0.0.0", sourceType: "builtin",
         sourcePath: "/install/@openrig/cli/daemon/specs/rigs/launch/demo/rig.yaml", relativePath: "rigs/launch/demo/rig.yaml", updatedAt: "2026-04-10T00:00:00Z",
-      }]);
-      if (req.url === "/api/rigs/summary") return reply(200, []);
-      if (req.url === "/api/up") { lastBody = JSON.parse(body) as Record<string, unknown>; return reply(201, { status: "completed", runId: "r", rigId: "g", stages: [], errors: [] }); }
+      }]); return; }
+      if (req.url === "/api/rigs/summary") { reply(200, []); return; }
+      if (req.url === "/api/up") { lastBody = JSON.parse(body) as Record<string, unknown>; reply(201, { status: "completed", runId: "r", rigId: "g", stages: [], errors: [] }); return; }
       reply(404, { error: "not found" });
           });
     });

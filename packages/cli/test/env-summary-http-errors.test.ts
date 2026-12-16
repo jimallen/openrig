@@ -42,6 +42,6 @@ it.each(failures.flatMap((failure) => ["status", "logs", "down"].map((operation)
   } finally {
     error.mockRestore(); process.exitCode = previousExit;
     server.closeAllConnections();
-    await new Promise<void>((resolve, reject) => server.close((err) => err ? reject(err) : resolve()));
+    await new Promise<void>((resolve, reject) => server.close((err) => { if (err) reject(err); else resolve(); }));
   }
 });

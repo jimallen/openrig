@@ -16,9 +16,9 @@ export function hcCoreListening(env: NodeJS.ProcessEnv = process.env, timeoutMs:
     try { path = resolveHcSocket(env); } catch { resolve(false); return; }
     const socket = createConnection(path);
     const done = (answer: boolean): void => { socket.destroy(); resolve(answer); };
-    socket.setTimeout(timeoutMs, () => done(false));
-    socket.once("connect", () => done(true));
-    socket.once("error", () => done(false));
+    socket.setTimeout(timeoutMs, () => { done(false); });
+    socket.once("connect", () => { done(true); });
+    socket.once("error", () => { done(false); });
   });
 }
 

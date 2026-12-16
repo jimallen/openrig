@@ -70,7 +70,7 @@ export function readHcHello(socketPath: string = resolveHcSocket(), timeoutMs: n
       socket.destroy();
       resolve(outcome);
     };
-    const timer = setTimeout(() => done({ kind: "unreadable", detail: `no reply to hello in ${String(timeoutMs)} ms` }), timeoutMs);
+    const timer = setTimeout(() => { done({ kind: "unreadable", detail: `no reply to hello in ${String(timeoutMs)} ms` }); }, timeoutMs);
     socket.setEncoding("utf8");
     socket.once("connect", () => {
       socket.write(`${JSON.stringify({ jsonrpc: "2.0", id: 1, method: "hello", params: { generation: HC_GENERATION, framed: false } })}\n`);
@@ -82,7 +82,7 @@ export function readHcHello(socketPath: string = resolveHcSocket(), timeoutMs: n
         done({ kind: "unreadable", detail: `hc core socket ${socketPath}: ${err.message}` });
       }
     });
-    socket.on("close", () => done({ kind: "unreadable", detail: "the core closed the connection before it answered hello" }));
+    socket.on("close", () => { done({ kind: "unreadable", detail: "the core closed the connection before it answered hello" }); });
     socket.on("data", (chunk: string) => {
       buffer += chunk;
       const end = buffer.indexOf("\n");

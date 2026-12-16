@@ -195,10 +195,10 @@ skills: [system-skill]
     const run = (...args: string[]) => captureLogs(async () => {
       await makeCommand().parseAsync(["node", "rig", "context", "work-install", ...args]);
     });
-    const catalog = (projects: string) => writeFileSync(
+    const catalog = (projects: string) => { writeFileSync(
       join(catalogRoot, "workspace.yaml"),
       `schema: openrig.workspace/v0alpha1\nprojects:\n${projects}`,
-    );
+    ); };
     const alphaRel = () => relative(catalogRoot, alphaRoot);
     const betaRel = () => relative(catalogRoot, betaRoot);
 
@@ -348,13 +348,13 @@ skills: []
   });
 
   describe("install.worlds", () => {
-    const writeAlphaInstall = (worlds: string) => writeFileSync(join(alphaRoot, "project.yaml"), `schema: openrig.project/v0alpha1
+    const writeAlphaInstall = (worlds: string) => { writeFileSync(join(alphaRoot, "project.yaml"), `schema: openrig.project/v0alpha1
 kind: project
 id: alpha
 install:
   intent: SPEC.md
   skills: [project-skill]
-${worlds}`);
+${worlds}`); };
     const run = (...args: string[]) => captureLogs(async () => {
       await makeCommand().parseAsync(["node", "rig", "context", "work-install", "--project", "alpha", ...args]);
     });

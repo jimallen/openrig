@@ -46,7 +46,7 @@ describe("remote down operation outcomes", () => {
   });
 
   afterAll(async () => {
-    await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+    await new Promise<void>((resolve, reject) => server.close(error => { if (error) reject(error); else resolve(); }));
   });
 
   it("prints daemon guidance when remote down is refused", async () => {
