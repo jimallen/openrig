@@ -2194,15 +2194,15 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     defer: (run, ms) => {
       const timer = setTimeout(run, ms);
       timer.unref();
-      return { cancel: () => clearTimeout(timer) };
+      return { cancel: () => { clearTimeout(timer); } };
     },
     scheduleInterval: (run, ms) => {
       const timer = setInterval(run, ms);
       timer.unref();
-      return { cancel: () => clearInterval(timer) };
+      return { cancel: () => { clearInterval(timer); } };
     },
     now: () => new Date(),
-    log: (line) => console.warn(line),
+    log: (line) => { console.warn(line); },
   });
   // workspaces-l6g3 (b): the rig's Chief of Staff and the operator are told once when a seat's pane is gone and a Claude background session holds a conversation in
   // its folder (a restart is refused while it runs). It runs `claude agents --json` only when a pane has read gone on two passes; started post-bind by index.ts.
