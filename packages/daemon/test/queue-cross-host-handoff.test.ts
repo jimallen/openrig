@@ -49,6 +49,7 @@ import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { must } from "./helpers/must.js";
 
 const REGISTRY: HostRegistry = {
   hosts: [
@@ -253,7 +254,7 @@ describe("MH-3 C2 — cross-host handoff (route choreography)", () => {
     const res = await post(h.app, "/api/queue/qitem-source-1/handoff", { ...HANDOFF, hostId: "vps-b" });
     expect(res.status).toBe(502);
     expect((await res.json()) as { failureClass: string }).toMatchObject({ error: "remote_queue_write_failed", failureClass: "unreachable" });
-    const source = h.repo.getById(mintQitemId("qitem-source-1"))!;
+    const source = must(h.repo.getById(mintQitemId("qitem-source-1")));
     expect(source.state).toBe("pending");
     expect(source.closureTarget).toBeNull();
     expect(rowCount(h.db)).toBe(1);
@@ -268,7 +269,7 @@ describe("MH-3 C2 — cross-host handoff (route choreography)", () => {
     const ssh = await post(h.app, "/api/queue/qitem-source-1/handoff", { ...HANDOFF, hostId: "ssh-1" });
     expect(ssh.status).toBe(502);
     expect((await ssh.json()) as { failureClass: string }).toMatchObject({ failureClass: "unsupported-transport" });
-    expect(h.repo.getById(mintQitemId("qitem-source-1"))!.state).toBe("pending");
+    expect(must(h.repo.getById(mintQitemId("qitem-source-1"))).state).toBe("pending");
   });
 
   it("re-drive absorb (FR-5, the interrupted-close case): second run re-forwards the SAME derived id and absorbs the already-closed source — one close, 201 converged", async () => {
@@ -283,7 +284,7 @@ describe("MH-3 C2 — cross-host handoff (route choreography)", () => {
     await seedSource(h.repo);
     const first = await post(h.app, "/api/queue/qitem-source-1/handoff", { ...HANDOFF, hostId: "vps-b" });
     expect(first.status).toBe(201);
-    const tsAfterFirst = h.repo.getById(mintQitemId("qitem-source-1"))!.tsUpdated;
+    const tsAfterFirst = must(h.repo.getById(mintQitemId("qitem-source-1"))).tsUpdated;
 
     const redrive = await post(h.app, "/api/queue/qitem-source-1/handoff", { ...HANDOFF, hostId: "vps-b" });
     expect(redrive.status).toBe(201);
@@ -291,7 +292,7 @@ describe("MH-3 C2 — cross-host handoff (route choreography)", () => {
     expect(forwardedIds).toHaveLength(2);
     expect(forwardedIds[0]).toBe(forwardedIds[1]);
     // The local source closed exactly once (absorb = no second write).
-    const source = h.repo.getById(mintQitemId("qitem-source-1"))!;
+    const source = must(h.repo.getById(mintQitemId("qitem-source-1")));
     expect(source.state).toBe("handed-off");
     expect(source.tsUpdated).toBe(tsAfterFirst);
     const closeTransitions = h.repo.transitionLog
@@ -318,7 +319,7 @@ describe("MH-3 C2 — cross-host handoff (route choreography)", () => {
 
     const redrive = await post(h.app, "/api/queue/qitem-source-1/handoff", { ...HANDOFF, hostId: "vps-b" });
     expect(redrive.status).toBe(201);
-    expect(h.repo.getById(mintQitemId("qitem-source-1"))!.closureTarget).toBe("dev@rig-b@vps-b");
+    expect(must(h.repo.getById(mintQitemId("qitem-source-1"))).closureTarget).toBe("dev@rig-b@vps-b");
   });
 
   it("re-drive naming a DIFFERENT destination: 409 cross_host_close_conflict BEFORE any forward (no target-side orphan minted)", async () => {
@@ -341,7 +342,7 @@ describe("MH-3 C2 — cross-host handoff (route choreography)", () => {
     // The pre-flight fired BEFORE the forward — no orphan successor minted.
     expect(forwardCount).toBe(1);
     // The recorded closure is untouched.
-    expect(h.repo.getById(mintQitemId("qitem-source-1"))!.closureTarget).toBe(
+    expect(must(h.repo.getById(mintQitemId("qitem-source-1"))).closureTarget).toBe(
       `${deriveCrossHostSuccessorId(mintQitemId("qitem-source-1"), "dev@rig-b", "vps-b")}@vps-b`,
     );
   });
@@ -395,7 +396,7 @@ describe("MH-3 C2 — closeCrossHostHandoffSource (repo, re-drive semantics)", (
       qitemId: mintQitemId("qitem-source-1"), fromSession: "worker@rig-a", toSession: "dev@rig-b",
       closureTarget, terminalState: "done",
     });
-    const ts = h.repo.getById(mintQitemId("qitem-source-1"))!.tsUpdated;
+    const ts = must(h.repo.getById(mintQitemId("qitem-source-1"))).tsUpdated;
     const out = h.repo.closeCrossHostHandoffSource({
       qitemId: mintQitemId("qitem-source-1"), fromSession: "worker@rig-a", toSession: "dev@rig-b",
       closureTarget, terminalState: "done",
@@ -417,7 +418,7 @@ describe("MH-3 C2 — closeCrossHostHandoffSource (repo, re-drive semantics)", (
         closureTarget: `${deriveCrossHostSuccessorId(mintQitemId("qitem-source-1"), "other@rig-c", "vps-b")}@vps-b`, terminalState: "handed-off",
       }),
     ).toThrow(expect.objectContaining({ code: "cross_host_close_conflict" }));
-    expect(h.repo.getById(mintQitemId("qitem-source-1"))!.closureTarget).toBe(closureTarget);
+    expect(must(h.repo.getById(mintQitemId("qitem-source-1"))).closureTarget).toBe(closureTarget);
   });
 });
 
@@ -459,7 +460,7 @@ it("reconciles a verified foreign successor after interrupted transport without 
     expect((await post(local.app, path, body)).status).toBe(502);
     expect(local.repo.getById(source.qitemId)?.state).toBe("pending");
     expect(rowCount(foreign.db)).toBe(1);
-    const successor = foreign.repo.list({ limit: 100 })[0]!;
+    const successor = must(foreign.repo.list({ limit: 100 })[0]);
     const confirmation = await fetch(`${url}/api/queue/${successor.qitemId}`);
     expect(confirmation.status).toBe(200);
     expect(await confirmation.json()).toMatchObject({ state: "pending", chainOfRecord: [source.qitemId] });
@@ -506,7 +507,7 @@ describe("cross-host handoff addressed to the receiving daemon's own host id", (
       await seedSource(local.repo, { tags: ["origin-tag"] });
       const res = await post(local.app, `/api/queue/qitem-source-1/${verb}`, { ...HANDOFF, ...(hostId ? { hostId } : {}), nudge: false });
       const out = (await res.json()) as { created?: { qitemId: string }; failureClass?: string };
-      const source = local.repo.getById(mintQitemId("qitem-source-1"))!;
+      const source = must(local.repo.getById(mintQitemId("qitem-source-1")));
       const successor = out.created ? local.repo.getById(mintQitemId(out.created.qitemId)) : null;
       const count = (sql: string) => (local.db.prepare(sql).get() as { c: number }).c;
       return {
@@ -544,7 +545,7 @@ describe("cross-host handoff addressed to the receiving daemon's own host id", (
     const res = await post(h.app, `/api/queue/qitem-source-1/${verb}`, { ...HANDOFF, hostId, nudge: false });
     expect(res.status).toBe(502);
     expect((await res.json()) as { failureClass: string }).toMatchObject({ failureClass: "unknown-host" });
-    expect(h.repo.getById(mintQitemId("qitem-source-1"))!.state).toBe("pending");
+    expect(must(h.repo.getById(mintQitemId("qitem-source-1"))).state).toBe("pending");
     expect(rowCount(h.db)).toBe(1);
   });
 });
@@ -683,7 +684,7 @@ describe("self-addressed handoff retried after a pre-upgrade self-forward", () =
       const res = await retry(h, verb, { fromSession: "other@rig" });
       expect(res.status).toBe(409);
       expect(((await res.json()) as Out).error).toBe("qitem_id_reuse");
-      expect(h.repo.getById(mintQitemId("source"))!.state).toBe("pending");
+      expect(must(h.repo.getById(mintQitemId("source"))).state).toBe("pending");
       expect({ rows: h.rows(), sends: h.sends }).toEqual({ rows: 2, sends: ["next@rig"] });
     } finally { h.db.close(); }
   });
@@ -695,7 +696,7 @@ describe("self-addressed handoff retried after a pre-upgrade self-forward", () =
       const res = await retry(h, verb, { body: "" });
       expect(res.status).toBe(400);
       expect(((await res.json()) as Out).error).toBe("body is required");
-      expect(h.repo.getById(mintQitemId("source"))!.state).toBe("pending");
+      expect(must(h.repo.getById(mintQitemId("source"))).state).toBe("pending");
       expect({ rows: h.rows(), sends: h.sends }).toEqual({ rows: 2, sends: ["next@rig"] });
     } finally { h.db.close(); }
   });
@@ -715,7 +716,7 @@ describe("self-addressed handoff retried after a pre-upgrade self-forward", () =
       });
       expect(res.status).toBe(400);
       expect(((await res.json()) as Out).error).toBe("unknown_target_repo");
-      expect(h.repo.getById(mintQitemId("source"))!.state).toBe("pending");
+      expect(must(h.repo.getById(mintQitemId("source"))).state).toBe("pending");
       expect({ rows: h.rows(), sends: h.sends }).toEqual({ rows: 2, sends: ["next@rig"] });
     } finally { h.db.close(); }
   });

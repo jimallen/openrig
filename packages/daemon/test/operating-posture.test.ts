@@ -41,6 +41,7 @@ import { SqliteWorkflowInstances } from "../src/adapters/sqlite-workflow-instanc
 import type { Instant } from "../src/domain/time-values.js";
 import { createNodeFileIo } from "../src/adapters/node-file-io.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { must } from "./helpers/must.js";
 
 const cleanup: (() => void)[] = [];
 afterEach(() => { cleanup.splice(0).reverse().forEach(f => { f(); }); });
@@ -221,8 +222,8 @@ async function diagnosisSetup() {
 it("does not select one project's authority for a mixed finding even when both postures match", async () => {
   const t = await diagnosisSetup();
   const records = t.projection.records();
-  const alpha = records.find(r => r.evidence.some(e => e.type === "queue-transition" && e.qitemId === "alpha"))!;
-  const beta = records.find(r => r.evidence.some(e => e.type === "queue-transition" && e.qitemId === "beta"))!;
+  const alpha = must(records.find(r => r.evidence.some(e => e.type === "queue-transition" && e.qitemId === "alpha")));
+  const beta = must(records.find(r => r.evidence.some(e => e.type === "queue-transition" && e.qitemId === "beta")));
   const mixed = t.service.forHealth({ ...alpha, evidence: [...alpha.evidence, ...beta.evidence] });
   expect(mixed).toMatchObject({ posture: "unknown", context: null, reason: expect.stringContaining("different work contexts") as string });
   expect(mixed.members?.map(m => m.posture)).toEqual(["human-led", "human-led"]);
@@ -236,24 +237,24 @@ it("presents only unrelated delegated planning, keeps human-led and unknown find
   const workBefore = [t.queue.getById(mintQitemId("alpha")), t.queue.getById(mintQitemId("beta"))];
   const preview = await t.diagnosis.evaluate("system:health", false);
   expect(preview.actions.filter(a => a.action === "create")).toHaveLength(1); expect(t.send).not.toHaveBeenCalled();
-  const applied = await t.diagnosis.evaluate("system:health", true), id = applied.actions.find(a => a.action === "create")!.qitemId;
+  const applied = await t.diagnosis.evaluate("system:health", true), id = must(applied.actions.find(a => a.action === "create")).qitemId;
   expect(t.send).toHaveBeenCalledTimes(1);
   expect(t.diagnosis.show(id).finding.operatingPosture).toMatchObject({ posture: "delegated", context: { phase: { value: "planning" } } });
   await t.put("human-led", "mission", "beta/release"); t.tick();
   expect((await t.diagnosis.evaluate("system:health", true)).actions.every(a => a.action === "deferred")).toBe(true);
-  expect(t.send).toHaveBeenCalledTimes(1); expect(t.queue.getById(id)!.state).toBe("pending");
+  expect(t.send).toHaveBeenCalledTimes(1); expect(must(t.queue.getById(id)).state).toBe("pending");
   expect([t.queue.getById(mintQitemId("alpha")), t.queue.getById(mintQitemId("beta"))]).toEqual(workBefore);
   expect(t.diagnosis.show(id).finding.operatingPosture?.posture).toBe("human-led");
   await expect(t.diagnosis.notify(id, "owner@demo")).rejects.toThrow("posture_does_not_admit");
   t.observations.length = 0;
   expect(t.diagnosis.show(id).finding.operatingPosture?.posture).toBe("unknown");
-  expect(t.diagnosis.list()[0]!.finding.operatingPosture?.posture).toBe("unknown");
+  expect(must(t.diagnosis.list()[0]).finding.operatingPosture?.posture).toBe("unknown");
 });
 
 it("does not treat a finding spanning different postures as one delegated scope", async () => {
   const t = await diagnosisSetup(); await t.put("delegated", "project", "beta");
   const records = t.projection.records().filter(r => r.operatingPosture?.posture !== "unknown");
-  const combined = { ...records[0]!, evidence: records.flatMap(r => r.evidence) };
+  const combined = { ...must(records[0]), evidence: records.flatMap(r => r.evidence) };
   expect(t.service.forHealth(combined).posture).toBe("unknown");
 });
 
@@ -271,18 +272,18 @@ it("discovers simultaneous catalog projects through the automatic source and sup
   expect(projection.list().records.map(r => r.operatingPosture?.posture).sort()).toEqual(["delegated", "human-led", "unknown"]);
   const result = await diagnosis.evaluate("system:health", true);
   expect(result.actions.filter(a => a.action === "create")).toHaveLength(1);
-  const occurrence = diagnosis.list()[0]!;
+  const occurrence = must(diagnosis.list()[0]);
   expect(occurrence.finding.ceremony?.stage).toBe("needs-diagnosis");
   expect(occurrence.authority).toContainEqual(expect.objectContaining({ level: "mission", state: "available", path: realpathSync(join(t.home, "beta/missions/release/mission.yaml")) }));
 });
 
 it("keeps ordinary context/continuity health and queue reminders effective under human-led posture", async () => {
   const t = await diagnosisSetup(), now = "2026-09-09T22:00:00.000Z";
-  const source = t.observations[0]!.source;
+  const source = must(t.observations[0]).source;
   t.observations.push({ kind: "context-pressure", scope: { type: "seat", rigId: t.rig.id, seatId: "seat" }, episodeStartedAt: now, lastObservedAt: now,
     sourceName: "fixture", continuity: "known", source: { ...source, evidence: [{ type: "context-usage", sourceOrder: 0, observedAt: now, nodeId: mintNodeId("seat"), sessionId: "session", usedPercentage: 99, available: true, fresh: true }] } });
   const p = t.policy.read().policy; t.policy.apply({ ...p, diagnosis: { ...p.diagnosis, detectors: [...p.diagnosis.detectors, "context.pressure"] } }, "operator");
-  const operational = t.projection.records().find(r => r.category === "context")!;
+  const operational = must(t.projection.records().find(r => r.category === "context"));
   expect(operational).toMatchObject({ status: "active", severity: "critical", operatingPosture: { posture: "human-led" } });
   expect((await t.diagnosis.evaluate("system:health", true)).actions).toContainEqual(expect.objectContaining({ action: "create", findingId: operational.id }));
   // Same queue delivery port used by workflow reminders remains independent of diagnosis eligibility.
@@ -294,7 +295,7 @@ it("rechecks posture after notification readiness I/O and refuses an intervening
   const t = await diagnosisSetup(); await t.put("delegated", "project", "beta");
   const p = t.policy.read().policy;
   t.policy.apply({ ...p, human: { address: "operator@external", conditions: ["established pathology"] } }, "operator");
-  const id = (await t.diagnosis.evaluate("system:health", true)).actions.find(a => a.action === "create")!.qitemId;
+  const id = must((await t.diagnosis.evaluate("system:health", true)).actions.find(a => a.action === "create")).qitemId;
   t.diagnosis.dispose(id, "owner@demo", { verdict: "established pathology", causalStart: null, steering: "Inspect the scoped work", uncertainty: "Isolated fixture only", evidenceRefs: ["fixture"] });
   const readiness = vi.fn(async () => { await t.put("human-led", "project", "beta"); return { ready: true, reason: "isolated fixture" }; });
   const service = new HealthDiagnosisService({ queue: t.queue, projection: t.projection, policy: t.policy, authority: () => [], humanReadiness: readiness });
@@ -381,7 +382,7 @@ it("picks the project the bundle's rig claims for a row that names only its miss
   await t.row("claimed", t.seat("bundle-rig", join(t.home, "elsewhere")), ["mission:release"]);
   const result = t.service.resolve({ qitemId: "claimed" });
   expect(result).toMatchObject({ posture: "human-led", source: "product-default", context: { projectId: "bundle", missionId: "release", paths: { project: join(t.home, "bundle") } } });
-  expect(result.context!.sources).toContain(join(t.home, "workspace.yaml") + "#selected-by=rig:bundle-rig");
+  expect(must(result.context).sources).toContain(join(t.home, "workspace.yaml") + "#selected-by=rig:bundle-rig");
 });
 
 it("picks the user's own project for its unclaimed rig by working folder, then as the only unclaimed entry", async () => {
@@ -389,11 +390,11 @@ it("picks the user's own project for its unclaimed rig by working folder, then a
   await t.row("by-folder", t.seat("user-rig", join(t.home, "mine", "missions")), ["mission:release"]);
   const byFolder = t.service.resolve({ qitemId: "by-folder" });
   expect(byFolder).toMatchObject({ posture: "human-led", context: { projectId: "mine", paths: { project: join(t.home, "mine") } } });
-  expect(byFolder.context!.sources).toContain(join(t.home, "workspace.yaml") + "#selected-by=cwd:" + join(t.home, "mine", "missions"));
+  expect(must(byFolder.context).sources).toContain(join(t.home, "workspace.yaml") + "#selected-by=cwd:" + join(t.home, "mine", "missions"));
   await t.row("unclaimed", t.seat("other-rig", join(t.home, "elsewhere")), ["mission:release"]);
   const unclaimed = t.service.resolve({ qitemId: "unclaimed" });
   expect(unclaimed).toMatchObject({ posture: "human-led", context: { projectId: "mine" } });
-  expect(unclaimed.context!.sources).toContain(join(t.home, "workspace.yaml") + "#selected-by=unclaimed");
+  expect(must(unclaimed.context).sources).toContain(join(t.home, "workspace.yaml") + "#selected-by=unclaimed");
 });
 
 it("infers for a rig-scoped read without a qitem: the rig's claim, then the only unclaimed entry", async () => {
@@ -409,7 +410,7 @@ it("leaves explicit projects alone and stays unknown when no single project is i
   await t.row("explicit", t.seat("bundle-rig", join(t.home, "elsewhere")), ["project:mine", "mission:release"]);
   const explicit = t.service.resolve({ qitemId: "explicit" });
   expect(explicit).toMatchObject({ posture: "human-led", context: { projectId: "mine" } });
-  expect(explicit.context!.sources.some(s => s.includes("#selected-by="))).toBe(false);
+  expect(must(explicit.context).sources.some(s => s.includes("#selected-by="))).toBe(false);
   const ambiguous = await inferenceSetup("projects: [{id: bundle, root: bundle, rigs: [bundle-rig]}, {id: mine, root: mine, rigs: [bundle-rig]}]\n");
   await ambiguous.row("ambiguous", ambiguous.seat("bundle-rig", join(ambiguous.home, "elsewhere")), ["mission:release"]);
   expect(ambiguous.service.resolve({ qitemId: "ambiguous" })).toMatchObject({ posture: "unknown", source: "unknown", reason: expect.stringContaining("several projects") as string });

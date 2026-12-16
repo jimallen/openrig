@@ -8,6 +8,7 @@
 
 import { describe, it, expect } from "vitest";
 import { RigSpecSchema } from "../src/domain/rigspec-schema.js";
+import { must } from "./helpers/must.js";
 
 function rigWithMember(overrides: Record<string, unknown>): Record<string, unknown> {
   return {
@@ -62,14 +63,14 @@ describe("RigSpec starter_ref schema (M1)", () => {
   it("normalize produces starterRef on RigSpecPodMember", () => {
     const rig = rigWithMember({ starter_ref: { name: "fixture-starter" } });
     const normalized = RigSpecSchema.normalize(rig);
-    const member = normalized.pods[0]!.members[0]!;
+    const member = must(must(normalized.pods[0]).members[0]);
     expect(member.starterRef).toEqual({ name: "fixture-starter" });
   });
 
   it("normalize is undefined when starter_ref absent (no breakage on existing specs)", () => {
     const rig = rigWithMember({});
     const normalized = RigSpecSchema.normalize(rig);
-    const member = normalized.pods[0]!.members[0]!;
+    const member = must(must(normalized.pods[0]).members[0]);
     expect(member.starterRef).toBeUndefined();
     // sessionSource also undefined — confirms no cross-contamination.
     expect(member.sessionSource).toBeUndefined();
@@ -84,7 +85,7 @@ describe("RigSpec starter_ref schema (M1)", () => {
       },
     });
     const normalized = RigSpecSchema.normalize(rig);
-    const member = normalized.pods[0]!.members[0]!;
+    const member = must(must(normalized.pods[0]).members[0]);
     expect(member.starterRef).toEqual({ name: "fixture-starter" });
     expect(member.sessionSource).toEqual({
       mode: "rebuild",

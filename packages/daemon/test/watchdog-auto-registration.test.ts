@@ -35,6 +35,7 @@ import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { must } from "./helpers/must.js";
 
 const AUTO_POLICY = "idle-gate-qitem";
 const AUTO_REGISTRAR = "daemon@kernel";
@@ -133,7 +134,7 @@ describe("W2c watchdog auto-registration — production composition", () => {
     });
     try {
       const { rig, node, sessionName } = seedCanonicalNode(db, "failure-rig");
-      const register = vi.spyOn(deps.watchdogJobsRepo!, "register").mockImplementation(() => {
+      const register = vi.spyOn(must(deps.watchdogJobsRepo), "register").mockImplementation(() => {
         throw new Error("injected watchdog repository failure");
       });
 
@@ -163,7 +164,7 @@ describe("W2c watchdog auto-registration — production composition", () => {
     try {
       const { rigRepo, rig, node } = seedCanonicalNode(db, "exclusion-rig");
       const claimed = rigRepo.addNode(rig.id, mintLogicalId("legacy-claimed"), { role: "worker", runtime: "terminal" });
-      const register = vi.spyOn(deps.watchdogJobsRepo!, "register");
+      const register = vi.spyOn(must(deps.watchdogJobsRepo), "register");
       const auto = Reflect.get(deps, "watchdogAutoRegistration") as
         | { ensure: (...args: unknown[]) => unknown; assertCoverage: (...args: unknown[]) => unknown }
         | undefined;
@@ -225,7 +226,7 @@ describe("W2c watchdog auto-registration — production composition", () => {
       deps.sessionRegistry.registerSession(node.id, mintSessionName(sessionName));
       const [row] = autoRows(db, sessionName);
       expect(row).toBeDefined();
-      db.prepare("UPDATE watchdog_jobs SET state = 'paused' WHERE job_id = ?").run(row!.jobId);
+      db.prepare("UPDATE watchdog_jobs SET state = 'paused' WHERE job_id = ?").run(must(row).jobId);
       const auto = Reflect.get(deps, "watchdogAutoRegistration") as { assertCoverage(nodeId: string, seat: string): unknown };
       expect(() => auto.assertCoverage(node.id, sessionName)).toThrow(/auto_registration_state_invalid/);
     } finally {
@@ -243,8 +244,8 @@ describe("W2c watchdog auto-registration — production composition", () => {
     try {
       const { node, sessionName } = seedCanonicalNode(db, "conflict-rig");
       deps.sessionRegistry.registerSession(node.id, mintSessionName(sessionName));
-      const first = autoRows(db, sessionName)[0]!;
-      const second = deps.watchdogJobsRepo!.register({
+      const first = must(autoRows(db, sessionName)[0]);
+      const second = must(deps.watchdogJobsRepo).register({
         policy: AUTO_POLICY,
         specYaml: first.specYaml,
         targetSession: sessionName,
@@ -432,28 +433,28 @@ describe("W2c watchdog auto-registration — production composition", () => {
         return Promise.resolve({ status: "ok" });
       };
       const engine = new WatchdogPolicyEngine({
-        jobsRepo: deps.watchdogJobsRepo!,
+        jobsRepo: must(deps.watchdogJobsRepo),
         historyLog: history,
-        evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo: deps.watchdogJobsRepo!, historyLog: history, eventBus: deps.eventBus }),
+        evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo: must(deps.watchdogJobsRepo), historyLog: history, eventBus: deps.eventBus }),
         deliver,
         now: () => now,
         additionalPolicies: [composeIdleGateQitemPolicy({ db, queueItems: sqliteQueuePorts(db).items, queueTransitions: sqliteQueuePorts(db).transitions, watchdogJobs: new WatchdogJobsRepository(db), seatActivity })],
         resolveTargetGeneration: (seat) => deps.sessionRegistry.currentOccupantGenerationForSession(seat),
       });
 
-      const first = await engine.evaluate(deps.watchdogJobsRepo!.getByIdOrThrow(rows[0]!.jobId));
+      const first = await engine.evaluate(must(deps.watchdogJobsRepo).getByIdOrThrow(must(rows[0]).jobId));
       expect(first.outcome.action).toBe("send");
       expect(deliveries).toHaveLength(1);
       expect(deliveries[0]?.targetSession).toBe(sessionName);
       expect(deliveries[0]?.message).toContain("q-w2c-delivery");
-      expect(history.listForJob(rows[0]!.jobId).map((entry) => entry.outcome)).toEqual(["sent"]);
+      expect(history.listForJob(must(rows[0]).jobId).map((entry) => entry.outcome)).toEqual(["sent"]);
 
       // AMENDED by OPR.0.5.8.1 S2. The subject — "delivers once" — is unchanged
       // and still asserted by the delivery count below. Only the skip REASON
       // moved: the gated-condition gate now decides before the engine's
       // active-wake window is consulted. The two are not interchangeable, so
       // the new reason is asserted exactly rather than relaxed to "some skip".
-      const second = await engine.evaluate(deps.watchdogJobsRepo!.getByIdOrThrow(rows[0]!.jobId));
+      const second = await engine.evaluate(must(deps.watchdogJobsRepo).getByIdOrThrow(must(rows[0]).jobId));
       expect(second.outcome).toEqual({
         action: "skip",
         reason: "gate_condition_unchanged",
@@ -465,9 +466,9 @@ describe("W2c watchdog auto-registration — production composition", () => {
       expect(deliveries).toHaveLength(1);
       expect(autoRows(db, sessionName)).toHaveLength(1);
 
-      const generationBound = deps.watchdogJobsRepo!.register({
+      const generationBound = must(deps.watchdogJobsRepo).register({
         policy: AUTO_POLICY,
-        specYaml: rows[0]!.specYaml,
+        specYaml: must(rows[0]).specYaml,
         targetSession: sessionName,
         intervalSeconds: 60,
         scanIntervalSeconds: 60,

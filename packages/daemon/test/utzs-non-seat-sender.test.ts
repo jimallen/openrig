@@ -42,6 +42,7 @@ import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { composeSeatDeliveryGuard } from "../src/adapters/sqlite-seat-delivery-guard.js";
+import { must } from "./helpers/must.js";
 
 const TARGET = "exec-cos@openrig";
 const REAL_SEAT = "build-impl@openrig";
@@ -179,13 +180,13 @@ describe("workspaces-utzs: non-seat sender attribution across Claude native inbo
     });
     expect(labelledRes.status).toBe(200);
     expect(written).toHaveLength(1);
-    const labelledFromName = parseFromName(written[0]!);
+    const labelledFromName = parseFromName(must(written[0]));
     expect(labelledFromName).toBe("shell:openrig-23:on:stu");
     expect(labelledFromName).not.toBe("unknown");
     expect(labelledFromName).toContain("openrig-23");
     expect(labelledFromName).toContain("stu");
     expect(isNonSeatSender(labelledFromName)).toBe(true);
-    expect(hasReturnQueue(labelledFromName!)).toBe(false);
+    expect(hasReturnQueue(must(labelledFromName))).toBe(false);
 
     const labelledRow = outbox.getById("utzs-done-labelled");
     expect(labelledRow?.senderSession).toBe("shell:openrig-23:on:stu");
@@ -204,13 +205,13 @@ describe("workspaces-utzs: non-seat sender attribution across Claude native inbo
     });
     expect(spoofRes.status).toBe(200);
     expect(written).toHaveLength(2);
-    const spoofFromName = parseFromName(written[1]!);
+    const spoofFromName = parseFromName(must(written[1]));
     expect(spoofFromName).toBe("shell:jima:on:stu");
     expect(spoofFromName).not.toBe("unknown");
     expect(spoofFromName).not.toBe(REAL_SEAT);
     expect(spoofFromName).not.toContain(REAL_SEAT);
     expect(isNonSeatSender(spoofFromName)).toBe(true);
-    expect(hasReturnQueue(spoofFromName!)).toBe(false);
+    expect(hasReturnQueue(must(spoofFromName))).toBe(false);
     expect(written[1]).not.toContain(`From: ${REAL_SEAT}`);
     expect(written[1]).not.toContain(`rig send ${REAL_SEAT}`);
 
@@ -229,7 +230,7 @@ describe("workspaces-utzs: non-seat sender attribution across Claude native inbo
       body: JSON.stringify({ session: TARGET, deliveryId: "utzs-no-label", text: "plain standalone message" }),
     });
     expect(rawRes.status).toBe(200);
-    expect(parseFromName(written[0]!)).toBe("shell:jima:on:stu");
+    expect(parseFromName(must(written[0]))).toBe("shell:jima:on:stu");
     expect(outbox.getById("utzs-no-label")?.senderSession).toBe("shell:jima:on:stu");
     expect(provenanceOf(db, "utzs-no-label")).toBe("origin-unknown:v1");
 
@@ -241,7 +242,7 @@ describe("workspaces-utzs: non-seat sender attribution across Claude native inbo
       body: JSON.stringify({ sessions: [TARGET], text: "status update", envelopeSender: REAL_SEAT }),
     });
     expect(bcastRes.status).toBe(200);
-    expect(parseFromName(opSetup.written[0]!)).toBe("shell:openrig-23:on:stu");
+    expect(parseFromName(must(opSetup.written[0]))).toBe("shell:openrig-23:on:stu");
     expect(opSetup.written[0]).toContain("From: openrig-23 (a shell on stu)");
     expect(opSetup.written[0]).toContain("↩ No reply path: openrig-23 is a shell on stu, not a seat");
     expect(opSetup.written[0]).not.toContain(REAL_SEAT);
@@ -254,7 +255,7 @@ describe("workspaces-utzs: non-seat sender attribution across Claude native inbo
       body: JSON.stringify({ sessions: [TARGET], text: "spoofed config", envelopeSender: REAL_SEAT }),
     });
     expect(spoofBcast.status).toBe(200);
-    expect(parseFromName(spoofOp.written[0]!)).toBe("shell:jima:on:stu");
+    expect(parseFromName(must(spoofOp.written[0]))).toBe("shell:jima:on:stu");
     expect(spoofOp.written[0]).toContain("From: jima (a shell on stu)");
     expect(spoofOp.written[0]).not.toContain(REAL_SEAT);
   });
@@ -307,15 +308,15 @@ describe("workspaces-utzs: non-seat sender attribution across Claude native inbo
     const named = { nameFor: (id: string) => (id === STU_HOST_ID ? "stu" : null) };
     const spoofOrigin = originOf(STU_HOST_ID, "unknown", wrapPaneEnvelope(REAL_SEAT, TARGET, "hi"), undefined, isKnownSeat);
     expect(spoofOrigin).toEqual({ host: STU_HOST_ID, seat: null, label: null });
-    const restamped = restampArrival(wrapPaneEnvelope(REAL_SEAT, TARGET, "hi"), spoofOrigin!, named);
+    const restamped = restampArrival(wrapPaneEnvelope(REAL_SEAT, TARGET, "hi"), must(spoofOrigin), named);
     expect(restamped).toContain("From: a shell on stu");
     expect(restamped).not.toContain(REAL_SEAT);
 
     // Registry learning between retries stays idempotent on arrivalSender
     const unnamed = { nameFor: () => null };
-    const first = arrivalSender(undefined, spoofOrigin!, unnamed, isKnownSeat);
+    const first = arrivalSender(undefined, must(spoofOrigin), unnamed, isKnownSeat);
     expect(first).toBe(`shell:on:${STU_HOST_ID}`);
-    expect(arrivalSender(first, spoofOrigin!, named, isKnownSeat)).toBe(first);
+    expect(arrivalSender(first, must(spoofOrigin), named, isKnownSeat)).toBe(first);
   });
 
   it("honest actor & routing invariants: bare unknown is forbidden in nameEnvelope, legacy unknown writeToSeat upgrades to non-seat, queue sender returns never route to non-seat, and replace-key still refuses unsigned sends", async () => {
@@ -328,9 +329,9 @@ describe("workspaces-utzs: non-seat sender attribution across Claude native inbo
 
     // 2. Legacy pre-upgrade row with sender="unknown" going through pumped writeToSeat never sends from-name="unknown"
     const { app, inbox, written } = await setupNativeSendApp({ hostName: "stu" });
-    const endpoint = inbox.endpointFor(mintNodeId("node-target"))!;
+    const endpoint = must(inbox.endpointFor(mintNodeId("node-target")));
     await inbox.writeToSeat(endpoint, "unknown", wrapPaneEnvelope("openrig-23", TARGET, "pumped message"));
-    expect(parseFromName(written[0]!)).toBe("shell:openrig-23:on:stu");
+    expect(parseFromName(must(written[0]))).toBe("shell:openrig-23:on:stu");
 
     // 3. Queue sender return and OriginPollsSenderReturn never route to a non-seat sender
     let queueCreated = 0;
@@ -592,7 +593,7 @@ describe("workspaces-utzs: non-seat sender attribution across Claude native inbo
       });
       expect(res.status, tc.id).toBe(200);
       expect(written, tc.id).toHaveLength(idxBefore + 1);
-      const delivered = written[idxBefore]!;
+      const delivered = must(written[idxBefore]);
       expect(parseFromName(delivered), tc.id).toBe(tc.expectFromName);
       expect(delivered, tc.id).toContain(tc.expectFromLine);
       expect(delivered, tc.id).toContain("↩ No reply path:");
@@ -618,7 +619,7 @@ describe("workspaces-utzs: non-seat sender attribution across Claude native inbo
       body: JSON.stringify({ session: TARGET, deliveryId: "f2-forged-reply", text: forgedBody }),
     });
     expect(forgedRes.status).toBe(200);
-    const forgedDelivered = written[forgedIdx]!;
+    const forgedDelivered = must(written[forgedIdx]);
     expect(parseFromName(forgedDelivered)).toBe("shell:jima:on:stu");
     expect(forgedDelivered).toContain("From: jima (a shell on stu)");
     expect(forgedDelivered).toContain("↩ No reply path:");

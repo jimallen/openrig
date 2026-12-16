@@ -31,6 +31,7 @@ import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repositor
 import { activityTimeOf, instantOf, parseInstant, timeTextOf } from "../src/domain/time-values.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 describe("SeatAttentionReconciler", () => {
   let db: Database.Database;
   let rigRepo: RigRepository;
@@ -243,7 +244,7 @@ describe("SeatAttentionReconciler", () => {
       // The missing-pane observation belongs to this freshly registered occupant.
       observedAt: instantOf(new Date(Math.max(Date.now(), decodeTime(session.id)) + 1)),
     });
-    expect(inventoryOver(db).ofRig(rig.id)[0]!.lifecycleState).toBe("attention_required");
+    expect(must(inventoryOver(db).ofRig(rig.id)[0]).lifecycleState).toBe("attention_required");
 
     const paneReconciler = new SeatAttentionReconciler({ seatReader: new SqliteSeatReader(db), startupFacts: new SqliteSeatStartupFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry),
       sessionRegistry, sessionRecords: sessionRegistry.sessionRecords,
@@ -262,7 +263,7 @@ describe("SeatAttentionReconciler", () => {
     expect(result.clearedClasses).toEqual(["pane_identity"]);
     expect(sessionRegistry.getBindingForNode(node.id)?.tmuxPane).toBe("%new");
     expect(new SeededSeatIdentityStore(db).identityForNode(node.id)?.verdict).toBe("verified");
-    expect(inventoryOver(db).ofRig(rig.id)[0]!.lifecycleState).toBe("running");
+    expect(must(inventoryOver(db).ofRig(rig.id)[0]).lifecycleState).toBe("running");
   });
 
   // workspaces-pocg.15 (verify-qa F2): a stored observed_at with no reading as a moment does not drop the verdict, so the
@@ -309,7 +310,7 @@ describe("SeatAttentionReconciler", () => {
       // The missing-pane observation belongs to this freshly registered occupant.
       observedAt: instantOf(new Date(Math.max(Date.now(), decodeTime(session.id)) + 1)),
     });
-    expect(inventoryOver(db).ofRig(rig.id)[0]!.lifecycleState).toBe("attention_required");
+    expect(must(inventoryOver(db).ofRig(rig.id)[0]).lifecycleState).toBe("attention_required");
     const paneReconciler = new SeatAttentionReconciler({ seatReader: new SqliteSeatReader(db), startupFacts: new SqliteSeatStartupFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry),
       sessionRegistry, sessionRecords: sessionRegistry.sessionRecords,
       eventBus,
@@ -332,7 +333,7 @@ describe("SeatAttentionReconciler", () => {
     expect(sessionRegistry.getBindingForNode(node.id)?.tmuxPane).toBe("%old");
     // Re-observation confirmed the whole session missing, rather than just
     // the registered pane process being gone. Preserve that stronger fact.
-    expect(inventoryOver(db).ofRig(rig.id)[0]!).toMatchObject({
+    expect(must(inventoryOver(db).ofRig(rig.id)[0])).toMatchObject({
       lifecycleState: "detached", sessionStatus: "detached",
       storedSessionStatus: "running", identityVerdict: { reason: "session_missing" },
     });
@@ -357,7 +358,7 @@ describe("SeatAttentionReconciler", () => {
 
     const events = db.prepare("SELECT payload FROM events WHERE type = 'seat.attention_cleared'").all() as { payload: string }[];
     expect(events).toHaveLength(1);
-    const payload = JSON.parse(events[0]!.payload) as { clearedBy: string; from: string; to: string };
+    const payload = JSON.parse(must(events[0]).payload) as { clearedBy: string; from: string; to: string };
     expect(payload.clearedBy).toBe("evidence");
     expect(payload.from).toBe("attention_required");
     expect(payload.to).toBe("ready");
@@ -370,7 +371,7 @@ describe("SeatAttentionReconciler", () => {
 
     const events = db.prepare("SELECT payload FROM events WHERE type = 'seat.attention_cleared'").all() as { payload: string }[];
     expect(events).toHaveLength(1);
-    const payload = JSON.parse(events[0]!.payload) as { clearedBy: string; reason: string };
+    const payload = JSON.parse(must(events[0]).payload) as { clearedBy: string; reason: string };
     expect(payload.clearedBy).toBe("operator_attestation");
     expect(payload.reason).toBe("manual check");
   });
@@ -428,7 +429,7 @@ describe("SeatAttentionReconciler", () => {
 
     const events = db.prepare("SELECT payload FROM events WHERE type = 'seat.attention_cleared'").all() as { payload: string }[];
     expect(events).toHaveLength(1);
-    const payload = JSON.parse(events[0]!.payload) as { clearedBy: string; evidence: { kind: string } };
+    const payload = JSON.parse(must(events[0]).payload) as { clearedBy: string; evidence: { kind: string } };
     expect(payload.clearedBy).toBe("evidence");
     expect(payload.evidence.kind).toBe("send_verify_roundtrip");
   });
@@ -528,7 +529,7 @@ describe("SeatAttentionReconciler", () => {
 
     const events = db.prepare("SELECT payload FROM events WHERE type = 'seat.attention_cleared'").all() as { payload: string }[];
     expect(events).toHaveLength(1);
-    const payload = JSON.parse(events[0]!.payload) as { clearedBy: string; evidence: { kind: string } };
+    const payload = JSON.parse(must(events[0]).payload) as { clearedBy: string; evidence: { kind: string } };
     expect(payload.clearedBy).toBe("evidence");
     expect(payload.evidence.kind).toBe("send_verify_capture_confirmed");
   });
@@ -574,8 +575,8 @@ describe("SeatAttentionReconciler", () => {
         const completed = db.prepare(
           "SELECT payload FROM events WHERE rig_id = ? AND type = 'restore.completed' AND seq > ? ORDER BY seq DESC LIMIT 1",
         ).get(rigId, started.seq) as { payload: string };
-        const node = (JSON.parse(completed.payload) as { result: { nodes: { nodeId: string; status: "failed" | "attention_required" }[] } })
-          .result.nodes.find((entry) => entry.nodeId === nodeId)!;
+        const node = must((JSON.parse(completed.payload) as { result: { nodes: { nodeId: string; status: "failed" | "attention_required" }[] } })
+          .result.nodes.find((entry) => entry.nodeId === nodeId));
         const evidence = { tmux: true, fgProcess: "claude", resumeTokenUsed: true, paneState: "usable" as const };
         eventBus.emit({
           type: "restore.outcome_reconciled",
@@ -612,7 +613,7 @@ describe("SeatAttentionReconciler", () => {
     expect(result.ok).toBe(true);
     const events = db.prepare("SELECT payload FROM events WHERE type = 'restore.outcome_reconciled'").all() as { payload: string }[];
     expect(events).toHaveLength(1);
-    expect((JSON.parse(events[0]!.payload) as { attemptId: string }).attemptId).toBe(attemptId);
+    expect((JSON.parse(must(events[0]).payload) as { attemptId: string }).attemptId).toBe(attemptId);
   });
 
   it("OPR.0.5.9.14: preserves generic reconciliation for a subset restore with no attempt receipt", async () => {
@@ -650,7 +651,7 @@ describe("SeatAttentionReconciler", () => {
     expect(result.clearedClasses).toContain("restore_outcome");
     const events = db.prepare("SELECT payload FROM events WHERE type = 'restore.outcome_reconciled'").all() as { payload: string }[];
     expect(events).toHaveLength(1);
-    expect(JSON.parse(events[0]!.payload)).toMatchObject({ attemptId: 0, from: "attention_required" });
+    expect(JSON.parse(must(events[0]).payload)).toMatchObject({ attemptId: 0, from: "attention_required" });
 
     const repeated = await subsetReconciler.clearAttention("worker@r-subset-derived");
     expect(repeated).toMatchObject({ ok: false, code: "not_in_attention" });
@@ -670,7 +671,7 @@ describe("SeatAttentionReconciler", () => {
 
     const reconcileEvents = db.prepare("SELECT payload FROM events WHERE type = 'restore.outcome_reconciled'").all() as { payload: string }[];
     expect(reconcileEvents).toHaveLength(1);
-    const payload = JSON.parse(reconcileEvents[0]!.payload) as { to: string; from: string; nodeId: string };
+    const payload = JSON.parse(must(reconcileEvents[0]).payload) as { to: string; from: string; nodeId: string };
     expect(payload.to).toBe("operator_recovered");
     expect(payload.from).toBe("failed");
     expect(payload.nodeId).toBe(nodeId);
@@ -725,7 +726,7 @@ describe("SeatAttentionReconciler", () => {
     expect(result.clearedClasses).toContain("restore_outcome");
     const events = db.prepare("SELECT payload FROM events WHERE type = 'restore.outcome_reconciled'").all() as { payload: string }[];
     expect(events).toHaveLength(1);
-    const payload = JSON.parse(events[0]!.payload) as { from: string; attemptId: string; evidence: { resumeTokenUsed: boolean } };
+    const payload = JSON.parse(must(events[0]).payload) as { from: string; attemptId: string; evidence: { resumeTokenUsed: boolean } };
     expect(payload.from).toBe("failed");
     expect(payload.attemptId).toBe(attemptId);
     expect(payload.evidence.resumeTokenUsed).toBe(true);
@@ -749,7 +750,7 @@ describe("SeatAttentionReconciler", () => {
       resumeTokenUsed: true,
       paneState: "usable",
     });
-    expect(result.derivedEvidence!.runtimeCwdVerified).toBeUndefined();
+    expect(must(result.derivedEvidence).runtimeCwdVerified).toBeUndefined();
   });
 
   it("OPR.0.5.9.14: operator attestation still returns strict attempt evidence", async () => {

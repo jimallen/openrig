@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { routePlugins, type PluginsRouterFsOps, type RoutePluginsInput } from "../src/domain/bundle/bundle-plugins-router.js";
+import { must } from "./helpers/must.js";
 
 // Item 6 / slice-05 Checkpoint 7.3c: bundle-plugins-router pure-function tests.
 // Banked both-sides trust-boundary lesson applied: source + target containment.
@@ -52,8 +53,8 @@ describe("routePlugins", () => {
       fs,
     );
     expect(result.routedCount).toBe(1);
-    expect(result.records[0]!.status).toBe("routed");
-    expect(result.records[0]!.installedAt).toBe(`${TARGET}/gstack`);
+    expect(must(result.records[0]).status).toBe("routed");
+    expect(must(result.records[0]).installedAt).toBe(`${TARGET}/gstack`);
     expect(fs._copyCalls).toHaveLength(1);
     expect(fs._copyCalls[0]).toEqual({
       src: `${BUNDLE_ROOT}/plugins/gstack`,
@@ -87,7 +88,7 @@ describe("routePlugins", () => {
       fs,
     );
     expect(result.routedCount).toBe(0);
-    expect(result.records[0]!.status).toBe("missing");
+    expect(must(result.records[0]).status).toBe("missing");
     expect(fs._copyCalls).toHaveLength(0);
   });
 
@@ -100,7 +101,7 @@ describe("routePlugins", () => {
       }),
       fs,
     );
-    expect(result.records[0]!.status).toBe("not_directory");
+    expect(must(result.records[0]).status).toBe("not_directory");
     expect(fs._copyCalls).toHaveLength(0);
   });
 
@@ -113,8 +114,8 @@ describe("routePlugins", () => {
       }),
       fs,
     );
-    expect(result.records[0]!.status).toBe("unsafe");
-    expect(result.records[0]!.detail).toContain("escapes bundle workspace");
+    expect(must(result.records[0]).status).toBe("unsafe");
+    expect(must(result.records[0]).detail).toContain("escapes bundle workspace");
     expect(fs._copyCalls).toHaveLength(0);
   });
 
@@ -128,8 +129,8 @@ describe("routePlugins", () => {
       }),
       fs,
     );
-    expect(result.records[0]!.status).toBe("unsafe");
-    expect(result.records[0]!.detail).toContain("resolve outside target plugins library");
+    expect(must(result.records[0]).status).toBe("unsafe");
+    expect(must(result.records[0]).detail).toContain("resolve outside target plugins library");
     expect(fs._copyCalls).toHaveLength(0);
   });
 
@@ -142,8 +143,8 @@ describe("routePlugins", () => {
       }),
       fs,
     );
-    expect(result.records[0]!.status).toBe("unsafe");
-    expect(result.records[0]!.detail).toContain("source.kind must be 'local'");
+    expect(must(result.records[0]).status).toBe("unsafe");
+    expect(must(result.records[0]).detail).toContain("source.kind must be 'local'");
     expect(fs._copyCalls).toHaveLength(0);
   });
 
@@ -167,9 +168,9 @@ describe("routePlugins", () => {
     expect(result.records).toHaveLength(4);
     expect(result.routedCount).toBe(1);
     expect(result.rejectedCount).toBe(3);
-    expect(result.records[0]!.status).toBe("routed");
-    expect(result.records[1]!.status).toBe("missing");
-    expect(result.records[2]!.status).toBe("unsafe");
-    expect(result.records[3]!.status).toBe("not_directory");
+    expect(must(result.records[0]).status).toBe("routed");
+    expect(must(result.records[1]).status).toBe("missing");
+    expect(must(result.records[2]).status).toBe("unsafe");
+    expect(must(result.records[3]).status).toBe("not_directory");
   });
 });

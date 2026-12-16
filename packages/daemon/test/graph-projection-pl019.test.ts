@@ -13,6 +13,7 @@ import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { must } from "./helpers/must.js";
 
 function makeRig(
   nodes: { id: string; logicalId: string; role?: string; runtime?: string }[],
@@ -104,7 +105,7 @@ describe("PL-019 projectRigToGraph: agentActivity + currentQitems", () => {
     ];
     const result = projectRigToGraph(input, overlay);
     expect(result.nodes).toHaveLength(1);
-    expect(result.nodes[0]!.data.agentActivity).toEqual(RUNNING_ACTIVITY);
+    expect(must(result.nodes[0]).data.agentActivity).toEqual(RUNNING_ACTIVITY);
   });
 
   it("projects context token totals onto RFNodeData when overlay carries them", () => {
@@ -124,8 +125,8 @@ describe("PL-019 projectRigToGraph: agentActivity + currentQitems", () => {
       },
     ];
     const result = projectRigToGraph(input, overlay);
-    expect(result.nodes[0]!.data.contextTotalInputTokens).toBe(120_000);
-    expect(result.nodes[0]!.data.contextTotalOutputTokens).toBe(14_000);
+    expect(must(result.nodes[0]).data.contextTotalInputTokens).toBe(120_000);
+    expect(must(result.nodes[0]).data.contextTotalOutputTokens).toBe(14_000);
   });
 
   it("defaults agentActivity to null when overlay omits it", () => {
@@ -138,7 +139,7 @@ describe("PL-019 projectRigToGraph: agentActivity + currentQitems", () => {
       { logicalId: "alpha", startupStatus: "ready", canonicalSessionName: mintSessionName("r01-alpha"), restoreOutcome: "n-a" },
     ];
     const result = projectRigToGraph(input, overlay);
-    expect(result.nodes[0]!.data.agentActivity).toBeNull();
+    expect(must(result.nodes[0]).data.agentActivity).toBeNull();
   });
 
   it("projects currentQitems onto running nodes when overlay carries them", () => {
@@ -161,10 +162,10 @@ describe("PL-019 projectRigToGraph: agentActivity + currentQitems", () => {
       },
     ];
     const result = projectRigToGraph(input, overlay);
-    const data = result.nodes[0]!.data;
+    const data = must(result.nodes[0]).data;
     expect(data.currentQitems).toHaveLength(2);
-    expect(data.currentQitems?.[0]!.qitemId).toBe("qitem-20260504001234-aaaa1111");
-    expect(data.currentQitems?.[0]!.tier).toBe("mode2");
+    expect(must(data.currentQitems?.[0]).qitemId).toBe("qitem-20260504001234-aaaa1111");
+    expect(must(data.currentQitems?.[0]).tier).toBe("mode2");
   });
 
   it("projects slice 15 terminal/work primitives onto running nodes when overlay carries them", () => {
@@ -188,7 +189,7 @@ describe("PL-019 projectRigToGraph: agentActivity + currentQitems", () => {
       },
     ];
     const result = projectRigToGraph(input, overlay);
-    const data = result.nodes[0]!.data;
+    const data = must(result.nodes[0]).data;
     expect(data.terminalActive).toBe(true);
     expect(data.hasAssignedWork).toBe(true);
     expect(data.assignedWorkCount).toBe(4);
@@ -207,7 +208,7 @@ describe("PL-019 projectRigToGraph: agentActivity + currentQitems", () => {
       { logicalId: "alpha", startupStatus: "ready", canonicalSessionName: mintSessionName("r01-alpha"), restoreOutcome: "n-a" },
     ];
     const result = projectRigToGraph(input, overlay);
-    expect(result.nodes[0]!.data.currentQitems).toEqual([]);
+    expect(must(result.nodes[0]).data.currentQitems).toEqual([]);
   });
 
   it("pod group nodes carry null/empty defaults (no inventory mapping)", () => {
@@ -228,15 +229,15 @@ describe("PL-019 projectRigToGraph: agentActivity + currentQitems", () => {
       ),
       // Attach pod by mutating the synthesized node:
     };
-    input.nodes[0]!.podId = pod.id;
+    must(input.nodes[0]).podId = pod.id;
     input.pods = [pod];
     const result = projectRigToGraph(input);
     const podNode = result.nodes.find((n) => n.id.startsWith("pod-"));
     expect(podNode).toBeDefined();
-    expect(podNode!.data.agentActivity).toBeNull();
-    expect(podNode!.data.currentQitems).toEqual([]);
-    expect(podNode!.data.contextTotalInputTokens).toBeNull();
-    expect(podNode!.data.contextTotalOutputTokens).toBeNull();
+    expect(must(podNode).data.agentActivity).toBeNull();
+    expect(must(podNode).data.currentQitems).toEqual([]);
+    expect(must(podNode).data.contextTotalInputTokens).toBeNull();
+    expect(must(podNode).data.contextTotalOutputTokens).toBeNull();
   });
 
   it("multiple nodes with mixed activity states project independently", () => {

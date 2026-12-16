@@ -16,6 +16,7 @@ import { updateResumeToken } from "./helpers/update-resume-token.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 import { CLAUDE_BYPASS_CONSENT } from "./fixtures/claude-bypass-consent.js";
+import { must } from "./helpers/must.js";
 /** A stand-in result that names only the fields the route reads, typed as the real method's result so a misspelt field is a compile error. */
 function standIn<T>(fields: Partial<T>): T { return fields as T; }
 type Continued = Awaited<ReturnType<SeatLifecycleService["continueFreshStartup"]>>;
@@ -40,7 +41,7 @@ describe("startup POST decision tree (workspaces-pocg.8 F1 characterization)", (
     const session = opts.history === false ? null : setup.sessionRegistry.registerSession(node.id, mintSessionName(`operator-agent@${opts.rigName ?? "selected"}`));
     if (session) seedSeatBinding(setup.sessionRegistry, node.id, { tmuxSession: session.sessionName, tmuxPane: "%1" });
     setup.tmuxAdapter.probeSession = vi.fn(() => later({ state: "absent" as const }));
-    return { rig, node: setup.rigRepo.getRig(rig.id)!.nodes.find((n) => n.id === node.id)!, session };
+    return { rig, node: must(must(setup.rigRepo.getRig(rig.id)).nodes.find((n) => n.id === node.id)), session };
   }
   function post(rigId: string, body: Record<string, unknown>, logicalId = "operator.agent") {
     return setup.app.request(`/api/startup/${rigId}/${logicalId}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -156,7 +157,7 @@ describe("startup POST decision tree (workspaces-pocg.8 F1 characterization)", (
     const { rig, node } = seat({ history: false });
     const other = setup.rigRepo.addNode(rig.id, mintLogicalId("operator.sibling"), { runtime: "codex", model: "m" });
     setup.sessionRegistry.registerSession(other.id, mintSessionName("operator-sibling@selected"));
-    const fresh = setup.rigRepo.getRig(rig.id)!.nodes.find((n) => n.id === node.id)!;
+    const fresh = must(must(setup.rigRepo.getRig(rig.id)).nodes.find((n) => n.id === node.id));
     const r = await show(await post(rig.id, { action: "start", revision: startupRevision(db, fresh) }));
     expect(r.body["code"]).not.toBe("history_present");
   });
@@ -195,7 +196,7 @@ describe("startup POST decision tree (workspaces-pocg.8 F1 characterization)", (
     const { rig, node } = seat({ rigName: "kernel", runtime: "claude-code", history: false, logicalId: "operator.agent" });
     db.prepare("UPDATE nodes SET agent_ref = ? WHERE id = ?").run("local:somewhere-else", node.id);
     const bind = vi.spyOn(PodRigInstantiator.prototype, "launchBinding");
-    const fresh = setup.rigRepo.getRig(rig.id)!.nodes[0]!;
+    const fresh = must(must(setup.rigRepo.getRig(rig.id)).nodes[0]);
     const r = await show(await post(rig.id, { action: "start", revision: startupRevision(db, fresh) }));
     expect(r.status).toBe(409);
     expect(r.body["ok"]).toBe(false);
@@ -216,11 +217,11 @@ describe("startup POST decision tree (workspaces-pocg.8 F1 characterization)", (
   it("a never-occupied kernel seat that matches the installed definition is launched through the instantiator, and is ok only when it ends running", async () => {
     const { rig, node } = seat({ rigName: "kernel", runtime: "claude-code", history: false, logicalId: "operator.agent" });
     db.prepare("UPDATE nodes SET agent_ref = ? WHERE id = ?").run("local:agents/operator/agent", node.id);
-    const fresh = setup.rigRepo.getRig(rig.id)!.nodes[0]!;
+    const fresh = must(must(setup.rigRepo.getRig(rig.id)).nodes[0]);
     const bind = vi.spyOn(PodRigInstantiator.prototype, "launchBinding").mockResolvedValue(standIn<Bound>({ status: "launched" }));
     const r = await show(await post(rig.id, { action: "start", revision: startupRevision(db, fresh) }));
     expect(bind).toHaveBeenCalledTimes(1);
-    expect(bind.mock.calls[0]![0]).toMatchObject({ rigId: rig.id, qualifiedId: "operator.agent", nodeId: node.id });
+    expect(must(bind.mock.calls[0])[0]).toMatchObject({ rigId: rig.id, qualifiedId: "operator.agent", nodeId: node.id });
     // the pane is still absent after the launch, so the seat did not come up: not ok, with the observed detail
     expect(r.status).toBe(409);
     expect(r.body).toMatchObject({ ok: false, status: "launched", freshAllowed: false, observed: { state: "stopped" }, message: "No live terminal" });
@@ -238,7 +239,7 @@ describe("startup POST decision tree (workspaces-pocg.8 F1 characterization)", (
       }
       setup.snapshotCapture.captureSnapshot(rig.id, "auto-pre-down");
       if (continuity) db.prepare("INSERT INTO continuity_state (pod_id, node_id, status) VALUES ('pod-1', ?, ?)").run(node.id, continuity);
-      return { rig, fresh: setup.rigRepo.getRig(rig.id)!.nodes[0]! };
+      return { rig, fresh: must(must(setup.rigRepo.getRig(rig.id)).nodes[0]) };
     }
 
     it("a seat with no resumable token needs a fresh start: freshAllowed is true, and nothing is launched", async () => {
@@ -262,11 +263,11 @@ describe("startup POST decision tree (workspaces-pocg.8 F1 characterization)", (
     const { rig, node } = seat();
     db.prepare("INSERT INTO pods (id, rig_id, namespace, label) VALUES ('pod-1', ?, 'operator', 'Operator')").run(rig.id);
     db.prepare("UPDATE nodes SET pod_id = 'pod-1' WHERE id = ?").run(node.id);
-    const session = setup.sessionRegistry.getSessionsForRig(rig.id)[0]!;
+    const session = must(setup.sessionRegistry.getSessionsForRig(rig.id)[0]);
     forceSessionStatus(setup.sessionRegistry, session.id, "running");
     updateResumeToken(setup.sessionRegistry, session.id, "codex_id", "tok-1", "adoption");
     setup.snapshotCapture.captureSnapshot(rig.id, "auto-pre-down");
-    const fresh = setup.rigRepo.getRig(rig.id)!.nodes[0]!;
+    const fresh = must(must(setup.rigRepo.getRig(rig.id)).nodes[0]);
     const launch = vi.spyOn(RestoreOrchestrator.prototype, "launchSingleNode");
     launch.mockResolvedValueOnce(standIn<Single>({ ok: true, launched: [{ nodeId: node.id, logicalId: node.logicalId, status: "resumed" }] }));
     const ok = await show(await post(rig.id, { action: "resume", revision: startupRevision(db, fresh) }));

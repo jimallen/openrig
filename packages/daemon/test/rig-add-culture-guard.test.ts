@@ -164,6 +164,7 @@ import { inventoryOver } from "./helpers/seat-inventory.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { must } from "./helpers/must.js";
 
 // OF-15 (reworked). TRUST BOUNDARY: the daemon API caller is trusted -- whoever can call it can already start a
 // seat in any folder -- so there is NO folder allowlist, and these tests PIN that (an outside regular file is
@@ -215,7 +216,7 @@ describe("rig add --culture: no folder allowlist (the API caller is trusted)", (
     expect(out.ok, JSON.stringify(out)).toBe(true);
     const nodeId = (f.db.prepare("SELECT id FROM nodes WHERE logical_id = ?").get("dev.mgr") as { id: string }).id;
     const row = f.db.prepare("SELECT resolved_files_json FROM node_startup_context WHERE node_id = ?").get(nodeId) as { resolved_files_json: string };
-    const entry = (JSON.parse(row.resolved_files_json) as { path: string; absolutePath: string; guardedRead?: boolean }[]).find((e) => e.path === "LINK.md")!;
+    const entry = must((JSON.parse(row.resolved_files_json) as { path: string; absolutePath: string; guardedRead?: boolean }[]).find((e) => e.path === "LINK.md"));
     expect(entry.absolutePath).toBe(fs.realpathSync(real));
     expect(entry.guardedRead).toBe(true);
     f.db.close();
@@ -232,7 +233,7 @@ describe("the terminal-seat startup builder persists the resolved path and the g
     expect(out.ok, JSON.stringify(out)).toBe(true);
     const nodeId = (f.db.prepare("SELECT id FROM nodes WHERE logical_id = ?").get("dev.term") as { id: string }).id;
     const row = f.db.prepare("SELECT resolved_files_json FROM node_startup_context WHERE node_id = ?").get(nodeId) as { resolved_files_json: string };
-    const entry = (JSON.parse(row.resolved_files_json) as { path: string; absolutePath: string; guardedRead?: boolean }[]).find((e) => e.path === "TLINK.md")!;
+    const entry = must((JSON.parse(row.resolved_files_json) as { path: string; absolutePath: string; guardedRead?: boolean }[]).find((e) => e.path === "TLINK.md"));
     expect(entry.absolutePath).toBe(fs.realpathSync(real));
     expect(entry.guardedRead).toBe(true);
     f.db.close();
@@ -391,7 +392,7 @@ describe("delivery and restore read the culture overlay through the shared guard
       const p = nodePath.join(cwd, "BIG.md"); fs.writeFileSync(p, `${MARKER}-BIG\n` + "x".repeat(CULTURE_FILE_MAX_BYTES));
       const out = await make(cwd).deliverStartup([file(p)], binding);
       expect(out.failed).toHaveLength(1);
-      expect(out.failed[0]!.error).toMatch(/over the 262144-byte limit/);
+      expect(must(out.failed[0]).error).toMatch(/over the 262144-byte limit/);
       expect(fs.existsSync(nodePath.join(cwd, guidance))).toBe(false);
     });
 
@@ -400,7 +401,7 @@ describe("delivery and restore read the culture overlay through the shared guard
       const p = nodePath.join(cwd, "H.md"); fs.writeFileSync(p, `${MARKER}-H\n`); fs.linkSync(p, nodePath.join(cwd, "H2.md"));
       const out = await make(cwd).deliverStartup([file(p)], binding);
       expect(out.failed).toHaveLength(1);
-      expect(out.failed[0]!.error).toMatch(/has 2 hard links/);
+      expect(must(out.failed[0]).error).toMatch(/has 2 hard links/);
     });
 
     it("a FIFO swapped in after rig add is refused at delivery and does not hang", async () => {
@@ -408,7 +409,7 @@ describe("delivery and restore read the culture overlay through the shared guard
       const p = nodePath.join(cwd, "PIPE.md"); execFileSync("mkfifo", [p]);
       const out = await make(cwd).deliverStartup([file(p)], binding);
       expect(out.failed).toHaveLength(1);
-      expect(out.failed[0]!.error).toMatch(/is not a regular file/);
+      expect(must(out.failed[0]).error).toMatch(/is not a regular file/);
     }, 10000);
 
     it("a file without the guardedRead flag keeps the adapter's own reader (other startup files are unchanged)", async () => {
@@ -521,15 +522,15 @@ describe("the guard holds on the loader, resume-guidance, orchestrator and plan-
     const readStartupContext = Reflect.get(svc, "readStartupContext") as (id: string, cwd: string) => { ok: boolean; context: { resolvedStartupFiles: ResolvedStartupFile[] } };
     const loaded = readStartupContext.call(svc, nodeId, f.addCwd);
     expect(loaded.ok).toBe(true);
-    const culture = loaded.context.resolvedStartupFiles.find((e) => e.path === real || e.absolutePath === real)!;
+    const culture = must(loaded.context.resolvedStartupFiles.find((e) => e.path === real || e.absolutePath === real));
     expect(culture.guardedRead).toBe(true);
     // swap in an oversize file after rig add, then deliver exactly what the loader returned
     fs.writeFileSync(real, BIG(`${MARKER}-SWAPPED\n`));
     const claude = new ClaudeCodeAdapter({ tmux: mockTmux(), fsOps: realFs(f.addCwd), sleep: async () => {}, sessionIdFactory: () => "s" });
     const out = await claude.deliverStartup([culture], stubOf<NodeBinding>({ id: "b", nodeId: mintNodeId(nodeId), tmuxSession: mintSessionName("dev-mgr@r"), cwd: f.addCwd }));
     expect(out.failed).toHaveLength(1);
-    expect(out.failed[0]!.error).toMatch(/over the 262144-byte limit/);
-    expect(out.failed[0]!.error).not.toContain(MARKER);
+    expect(must(out.failed[0]).error).toMatch(/over the 262144-byte limit/);
+    expect(must(out.failed[0]).error).not.toContain(MARKER);
     f.db.close();
   });
 
@@ -544,7 +545,7 @@ describe("the guard holds on the loader, resume-guidance, orchestrator and plan-
     const repair = (row: Parameters<typeof snapshot>[0], cwd: string) => {
       fs.rmSync(nodePath.join(cwd, "CLAUDE.md"), { force: true }); // `rig down` strips the blocks; resume puts them back
       const ops = realOps(cwd);
-      const guidance = seatGuidance(snapshot(row), cwd, null, ops.exists, ops.readFile, nodeGuardedReadOps)!;
+      const guidance = must(seatGuidance(snapshot(row), cwd, null, ops.exists, ops.readFile, nodeGuardedReadOps));
       return { guidance, repaired: restoreMissingGuidance(guidance, ops, nodeGuardedReadOps, createNodeWorkspaceRepository(), nodeGeneratedFileHygieneFiles) };
     };
 
@@ -585,8 +586,8 @@ describe("the guard holds on the loader, resume-guidance, orchestrator and plan-
       fs.rmSync(real);
       execFileSync("mkfifo", [real]);
       const ops = realOps(f.addCwd);
-      const guidance = seatGuidance(snap, f.addCwd, null, ops.exists, ops.readFile, nodeGuardedReadOps)!;
-      const item = guidance.items.find((i) => i.sourcePath === real)!;
+      const guidance = must(seatGuidance(snap, f.addCwd, null, ops.exists, ops.readFile, nodeGuardedReadOps));
+      const item = must(guidance.items.find((i) => i.sourcePath === real));
       expect(item.unresolved).toBe(true);
       expect(item.unresolvedReason).toMatch(/is not a regular file/);
       f.db.close();
@@ -603,8 +604,8 @@ describe("the guard holds on the loader, resume-guidance, orchestrator and plan-
       swap(real, f.outside);
       fs.rmSync(nodePath.join(f.addCwd, "CLAUDE.md"), { force: true });
       const ops = { exists: (p: string) => fs.existsSync(p), readFile: (p: string) => fs.readFileSync(p, "utf-8"), writeFile: (p: string, c: string) => { fs.writeFileSync(p, c, "utf-8"); }, mkdirp: (p: string) => fs.mkdirSync(p, { recursive: true }), cwd: f.addCwd };
-      const guidance = seatGuidance(snap, f.addCwd, null, ops.exists, ops.readFile, nodeGuardedReadOps)!;
-      const item = guidance.items.find((i) => i.sourcePath === real)!;
+      const guidance = must(seatGuidance(snap, f.addCwd, null, ops.exists, ops.readFile, nodeGuardedReadOps));
+      const item = must(guidance.items.find((i) => i.sourcePath === real));
       const repaired = restoreMissingGuidance(guidance, ops, nodeGuardedReadOps, createNodeWorkspaceRepository(), nodeGeneratedFileHygieneFiles);
       f.db.close();
       return { item, repaired };
@@ -632,7 +633,7 @@ describe("the guard holds on the loader, resume-guidance, orchestrator and plan-
       const snap = snapshot(row);
       snap.resolvedStartupFiles = snap.resolvedStartupFiles.map((e: ResolvedStartupFile) => (e.guardedRead ? { ...e, deliveryHint: "auto" } : e));
       fs.writeFileSync(real, BIG("# SKILL\n"));
-      const guidance = seatGuidance(snap, f.addCwd, null, (p: string) => fs.existsSync(p), (p: string) => fs.readFileSync(p, "utf-8"), nodeGuardedReadOps)!;
+      const guidance = must(seatGuidance(snap, f.addCwd, null, (p: string) => fs.existsSync(p), (p: string) => fs.readFileSync(p, "utf-8"), nodeGuardedReadOps));
       const item = guidance.items.find((i) => i.sourcePath === real);
       expect(item?.unresolved).toBe(true);
       expect(item?.unresolvedReason).toMatch(/over the 262144-byte limit/);

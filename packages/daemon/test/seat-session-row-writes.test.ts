@@ -17,6 +17,7 @@ import { planOccupantRegistration, planSessionRowWrite, seatId, type Seat, type 
 import type { OccupantRegistration, SeatWriter } from "../src/domain/seat/seat-writer.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { InMemorySeats } from "./helpers/in-memory-seats.js";
+import { must } from "./helpers/must.js";
 
 const RIG = rigId("RIG1");
 const DEV = seatId(RIG, logicalId("dev.impl"));
@@ -83,7 +84,7 @@ const show = (s: SeatSession) => `${s.status}${s.stoppedOnPurpose ? "/on-purpose
 function fakeWorld(statuses: readonly SessionStatus[]): World {
   const seats = new InMemorySeats();
   const ids = statuses.map((_, i) => `S${String(i + 1)}`);
-  seats.add({ id: DEV, runtime: null, binding: null, sessions: statuses.map((st, i) => ({ ...row(ids[i]!, st), sessionName: i === statuses.length - 1 ? OLD : sessionName(`dev-impl${String(i)}@r1`) })) });
+  seats.add({ id: DEV, runtime: null, binding: null, sessions: statuses.map((st, i) => ({ ...row(must(ids[i]), st), sessionName: i === statuses.length - 1 ? OLD : sessionName(`dev-impl${String(i)}@r1`) })) });
   seats.add({ id: QA, runtime: null, binding: null, sessions: [{ ...row("QA1", "running"), sessionName: sessionName("dev-qa@r1") }] });
   return { writer: seats, ids, qaId: "QA1", rows: () => (seats.seat(DEV)?.sessions ?? []).map(show), close: () => {} };
 }
@@ -151,31 +152,31 @@ describe.each([["in-memory fake", fakeWorld], ["SQLite writer", sqliteWorld]] as
 
   it("detachSessionRow moves the named row to detached; a second detach is a noop", () => {
     const w = open("exited", "running");
-    expect(w.writer.detachSessionRow(DEV, w.ids[1]!)).toEqual({ kind: "done" });
+    expect(w.writer.detachSessionRow(DEV, must(w.ids[1]))).toEqual({ kind: "done" });
     expect(w.rows()).toEqual(["exited", "detached"]);
-    expect(w.writer.detachSessionRow(DEV, w.ids[1]!)).toEqual({ kind: "noop" });
+    expect(w.writer.detachSessionRow(DEV, must(w.ids[1]))).toEqual({ kind: "noop" });
   });
 
   it("SEAT-INV-4: stopSessionRow ends an older or current row on purpose; again is a noop; restoreSessionRow is the one way back and clears the intent", () => {
     const w = open("running", "running");
-    expect(w.writer.stopSessionRow(DEV, w.ids[0]!)).toEqual({ kind: "done" });
+    expect(w.writer.stopSessionRow(DEV, must(w.ids[0]))).toEqual({ kind: "done" });
     expect(w.rows()).toEqual(["exited/on-purpose", "running"]);
-    expect(w.writer.stopSessionRow(DEV, w.ids[0]!)).toEqual({ kind: "noop" });
-    expect(w.writer.restoreSessionRow(DEV, w.ids[0]!, "running")).toEqual({ kind: "done" });
+    expect(w.writer.stopSessionRow(DEV, must(w.ids[0]))).toEqual({ kind: "noop" });
+    expect(w.writer.restoreSessionRow(DEV, must(w.ids[0]), "running")).toEqual({ kind: "done" });
     expect(w.rows()).toEqual(["running", "running"]);
   });
 
   it("an on-purpose stop of a detached row is allowed (the table's stop-intent move)", () => {
     const w = open("detached");
-    expect(w.writer.stopSessionRow(DEV, w.ids[0]!)).toEqual({ kind: "done" });
+    expect(w.writer.stopSessionRow(DEV, must(w.ids[0]))).toEqual({ kind: "done" });
     expect(w.rows()).toEqual(["exited/on-purpose"]);
   });
 
   it("the table still decides: a superseded row stays superseded (inactive to inactive is a noop); restore refuses a word that is not a status", () => {
     const w = open("superseded");
-    expect(w.writer.detachSessionRow(DEV, w.ids[0]!)).toEqual({ kind: "noop" });
-    expect(w.writer.stopSessionRow(DEV, w.ids[0]!)).toEqual({ kind: "noop" });
-    expect(w.writer.restoreSessionRow(DEV, w.ids[0]!, "bogus")).toEqual({ kind: "refused", reason: "\"bogus\" is not a session status" });
+    expect(w.writer.detachSessionRow(DEV, must(w.ids[0]))).toEqual({ kind: "noop" });
+    expect(w.writer.stopSessionRow(DEV, must(w.ids[0]))).toEqual({ kind: "noop" });
+    expect(w.writer.restoreSessionRow(DEV, must(w.ids[0]), "bogus")).toEqual({ kind: "refused", reason: "\"bogus\" is not a session status" });
     expect(w.rows()).toEqual(["superseded"]);
   });
 
@@ -193,10 +194,10 @@ describe.each([["in-memory fake", fakeWorld], ["SQLite writer", sqliteWorld]] as
   it("a seat that is not there is no-seat for every command", () => {
     open("running");
     const gone = seatId(RIG, logicalId("dev.gone"));
-    expect(world!.writer.registerOccupant(gone, LAUNCHED)).toEqual({ kind: "no-seat" });
-    expect(world!.writer.detachSessionRow(gone, "S1")).toEqual({ kind: "no-seat" });
-    expect(world!.writer.stopSessionRow(gone, "S1")).toEqual({ kind: "no-seat" });
-    expect(world!.writer.restoreSessionRow(gone, "S1", "running")).toEqual({ kind: "no-seat" });
+    expect(must(world).writer.registerOccupant(gone, LAUNCHED)).toEqual({ kind: "no-seat" });
+    expect(must(world).writer.detachSessionRow(gone, "S1")).toEqual({ kind: "no-seat" });
+    expect(must(world).writer.stopSessionRow(gone, "S1")).toEqual({ kind: "no-seat" });
+    expect(must(world).writer.restoreSessionRow(gone, "S1", "running")).toEqual({ kind: "no-seat" });
   });
 });
 

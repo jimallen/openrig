@@ -28,6 +28,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { instantOf, parseInstant, timeTextOf } from "../src/domain/time-values.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { must } from "./helpers/must.js";
 
 const cleanups: (() => void)[] = [];
 afterEach(() => { cleanups.splice(0).reverse().forEach((f) => { f(); }); });
@@ -54,7 +55,7 @@ async function setup() {
   const source = new HealthCheckpointSource(nodeHealthCheckpointFiles(home), nodeHealthEvidenceFiles(NO_PROTECTED_PATHS), home, queue, policy, () => now);
   const projection = new HealthProjectionService(source, () => policy.read());
   const cp = { schema: "openrig.health-checkpoint/v0alpha1", lineageQitemId: root.qitemId, includeHandoffs: true,
-    scope: { type: "rig", rigId: "rig" }, startedAt: transitions[0]!.tsText, observedAt: now,
+    scope: { type: "rig", rigId: "rig" }, startedAt: must(transitions[0]).tsText, observedAt: now,
     transitionIds: transitions.map((t) => t.transitionId), productOutcomes: [{ id: "outcome", observedAt: now, evidenceRef: "outcome.md" }],
     productCensusRef: "outcome.md", boundedAuthority: { applies: false, evidenceRef: "outcome.md" },
     sdlc: { expectation: "One whole-outcome review at completion", evidenceRef: "expectation.md" },
@@ -67,7 +68,7 @@ it("follows real handoffs: the root alone is below threshold while the exact fam
   expect(t.queue.listTransitions(t.cp.lineageQitemId)).toHaveLength(1);
   t.source.submit(t.cp, "author@rig");
   const changes = t.db.prepare("SELECT total_changes() AS n").get();
-  const first = t.projection.list().records[0]!;
+  const first = must(t.projection.list().records[0]);
   expect(first).toMatchObject({ status: "active", detector: "process.ceremony-amplification", confidence: "medium" });
   expect(first.explanation).toContain("25 coordination transitions for 1 product-state change");
   expect(first.explanation).toContain("9 qitems");
@@ -84,7 +85,7 @@ it("refuses omitted descendants and does not infer a family from similar names",
   await t.queue.create({ qitemId: mintQitemId("product-root-lookalike"), sourceSession: "author@rig", destinationSession: "builder@rig", body: "Unrelated", nudge: false });
   expect(() => t.source.submit({ ...t.cp, transitionIds: t.cp.transitionIds.slice(0, 1) }, "author@rig")).toThrow("census");
   t.source.submit(t.cp, "author@rig");
-  expect(t.projection.list().records[0]!.evidence.some((e) => e.type === "queue-transition" && e.qitemId.endsWith("lookalike"))).toBe(false);
+  expect(must(t.projection.list().records[0]).evidence.some((e) => e.type === "queue-transition" && e.qitemId.endsWith("lookalike"))).toBe(false);
 });
 
 it("missing SDLC expectation is indeterminate, including legacy single-row checkpoints", async () => {
@@ -92,22 +93,22 @@ it("missing SDLC expectation is indeterminate, including legacy single-row check
   const without = { ...t.cp };
   delete (without as { sdlc?: unknown }).sdlc;
   t.source.submit(without, "author@rig");
-  expect(t.projection.list().records[0]!.status).toBe("indeterminate");
-  expect(t.projection.list().records[0]!.explanation).toContain("SDLC expectation unavailable");
+  expect(must(t.projection.list().records[0]).status).toBe("indeterminate");
+  expect(must(t.projection.list().records[0]).explanation).toContain("SDLC expectation unavailable");
   t.source.submit({ ...t.cp, observedAt: t.tick(1), sdlc: { ...t.cp.sdlc, evidenceRef: "missing.md" } }, "author@rig");
-  expect(t.projection.list().records[0]!.status).toBe("indeterminate");
+  expect(must(t.projection.list().records[0]).status).toBe("indeterminate");
 });
 
 it("preserves one episode across refresh, bounded authority clears it, and recurrence starts a new one", async () => {
   const t = await setup(); t.source.submit(t.cp, "author@rig");
-  const id = t.projection.list().records[0]!.id;
+  const id = must(t.projection.list().records[0]).id;
   t.source.submit({ ...t.cp, observedAt: t.tick(1) }, "author@rig");
   expect(t.projection.get(id)?.status).toBe("active");
   t.source.submit({ ...t.cp, observedAt: t.tick(1), boundedAuthority: { applies: true, evidenceRef: "outcome.md" } }, "author@rig");
   expect(t.projection.list().records).toEqual([]);
   expect(t.projection.get(id)?.status).toBe("cleared");
   t.source.submit({ ...t.cp, observedAt: t.tick(1) }, "author@rig");
-  expect(t.projection.list().records[0]!.id).not.toBe(id);
+  expect(must(t.projection.list().records[0]).id).not.toBe(id);
 });
 
 it("resolves diagnosis authority by episode when the root has no transition inside the window", async () => {
@@ -117,7 +118,7 @@ it("resolves diagnosis authority by episode when the root has no transition insi
   writeFileSync(join(dir, "SPEC.md"), "---\nid: slice-1\nmission: mission\n---\n# One outcome");
   t.source.submit({ ...t.cp, scope: { type: "slice", projectId: "project", missionId: "mission", sliceId: "slice-1" },
     transitionIds: t.cp.transitionIds.slice(1), authorityPaths: { project: [], mission: [], slice: ["missions/mission/slices/work/SPEC.md"] } }, "author@rig");
-  const finding = t.projection.list().records[0]!;
+  const finding = must(t.projection.list().records[0]);
   expect(finding.evidence.some((e) => e.type === "queue-transition" && e.qitemId === t.cp.lineageQitemId)).toBe(false);
   expect(healthAuthority(nodeHealthEvidenceFiles(NO_PROTECTED_PATHS), t.workspace, t.source, finding)).toContainEqual(expect.objectContaining({ level: "slice", state: "available" }));
 });
@@ -158,12 +159,12 @@ it("100 live-source context seats remain quiet below 95, clear naturally, and ne
   const p = t.policy.read().policy; t.policy.apply({ ...p, diagnosis: { ...p.diagnosis, enabled: true, owner: "owner@rig", detectors: ["process.ceremony-amplification", "context.pressure"] } }, "author@rig");
   const service = new HealthDiagnosisService({ queue: t.queue, projection, policy: t.policy, authority: () => [] });
   const before = t.db.prepare("SELECT total_changes() AS n").get();
-  expect(projection.list({ limit: 1 }).records[0]!.detector).toBe("process.ceremony-amplification");
+  expect(must(projection.list({ limit: 1 }).records[0]).detector).toBe("process.ceremony-amplification");
   expect(projection.list({ limit: 200 }).records.filter((r) => r.detector === "context.pressure")).toHaveLength(100);
   expect(t.db.prepare("SELECT total_changes() AS n").get()).toEqual(before);
   await service.evaluate("author@rig", true); await service.evaluate("author@rig", true);
   expect(service.list()).toHaveLength(1);
-  expect(service.list()[0]!.finding.detector).toBe("process.ceremony-amplification");
+  expect(must(service.list()[0]).finding.detector).toBe("process.ceremony-amplification");
   write(30, 30000);
   expect(projection.list({ status: "cleared", limit: 200 }).records.map((r) => r.id)).toEqual(ids);
   expect(projection.list().records.filter((r) => r.detector === "context.pressure")).toHaveLength(0);
@@ -173,7 +174,7 @@ it("100 live-source context seats remain quiet below 95, clear naturally, and ne
 it("does not present an unknown denominator as zero or compute a ratio from it", async () => {
   const t = await setup();
   t.source.submit({ ...t.cp, productCensusRef: "missing.md" }, "author@rig");
-  const finding = t.projection.list().records[0]!;
+  const finding = must(t.projection.list().records[0]);
   expect(finding.status).toBe("indeterminate");
   expect(finding.explanation).toContain("no ratio is computed");
   expect(finding.explanation).not.toContain("25.0:1");
@@ -183,7 +184,7 @@ it("does not present an unknown denominator as zero or compute a ratio from it",
 it("unavailable suppression evidence cannot hide a potential condition", async () => {
   const t = await setup();
   t.source.submit({ ...t.cp, boundedAuthority: { applies: true, evidenceRef: "missing-authority.md" } }, "author@rig");
-  expect(t.projection.list().records[0]!.status).toBe("indeterminate");
+  expect(must(t.projection.list().records[0]).status).toBe("indeterminate");
 });
 
 it("derives and retains the complete census once without making the author enumerate handoffs", async () => {
@@ -192,7 +193,7 @@ it("derives and retains the complete census once without making the author enume
   expect(first.checkpoint.transitionIds).toEqual(t.cp.transitionIds);
   expect(input.transitionIds).toBe("derive");
   expect(t.source.submit(input, "author@rig")).toEqual(first);
-  expect(t.source.entries()[0]!.checkpoint.transitionIds).toEqual(t.cp.transitionIds);
+  expect(must(t.source.entries()[0]).checkpoint.transitionIds).toEqual(t.cp.transitionIds);
 });
 
 it("refuses an explicitly different slice in a handoff census rather than mixing its product scope", async () => {

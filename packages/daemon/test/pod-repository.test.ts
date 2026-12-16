@@ -8,6 +8,7 @@ import { sqliteConnectionOf } from "../src/adapters/sqlite-connection-identity.j
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { composeRigRepository, type ComposedRigRepository } from "../src/adapters/compose-rig-repository.js";
+import { must } from "./helpers/must.js";
 
 describe("PodRepository + RigRepository evolution (AS-T08a)", () => {
   let db: Database.Database;
@@ -45,14 +46,14 @@ describe("PodRepository + RigRepository evolution (AS-T08a)", () => {
     // Round-trip via getPod
     const loaded = podRepo.getPod(pod.id);
     expect(loaded).not.toBeNull();
-    expect(loaded!.namespace).toBe("dev");
-    expect(loaded!.label).toBe("Development");
-    expect(loaded!.summary).toBe("Dev pod");
+    expect(must(loaded).namespace).toBe("dev");
+    expect(must(loaded).label).toBe("Development");
+    expect(must(loaded).summary).toBe("Dev pod");
 
     // getPodsForRig
     const pods = podRepo.getPodsForRig(rig.id);
     expect(pods).toHaveLength(1);
-    expect(pods[0]!.id).toBe(pod.id);
+    expect(must(pods[0]).id).toBe(pod.id);
   });
 
   // T2: node creation persists agent_ref, profile, and pod_id
@@ -75,10 +76,10 @@ describe("PodRepository + RigRepository evolution (AS-T08a)", () => {
 
     // Round-trip via getRig
     const full = rigRepo.getRig(rig.id);
-    const loadedNode = full!.nodes.find((n) => n.logicalId === "impl");
-    expect(loadedNode!.podId).toBe(pod.id);
-    expect(loadedNode!.agentRef).toBe("local:agents/implementer");
-    expect(loadedNode!.profile).toBe("tdd");
+    const loadedNode = must(full).nodes.find((n) => n.logicalId === "impl");
+    expect(must(loadedNode).podId).toBe(pod.id);
+    expect(must(loadedNode).agentRef).toBe("local:agents/implementer");
+    expect(must(loadedNode).profile).toBe("tdd");
   });
 
   // T3: resolved spec identity persists on node creation
@@ -98,7 +99,7 @@ describe("PodRepository + RigRepository evolution (AS-T08a)", () => {
 
     // Round-trip
     const full = rigRepo.getRig(rig.id);
-    const loaded = full!.nodes[0]!;
+    const loaded = must(must(full).nodes[0]);
     expect(loaded.resolvedSpecName).toBe("implementer");
     expect(loaded.resolvedSpecVersion).toBe("0.2");
     expect(loaded.resolvedSpecHash).toBe("sha256:abc123def456");
@@ -135,8 +136,8 @@ describe("PodRepository + RigRepository evolution (AS-T08a)", () => {
     expect(podRepo.getPod(pod.id)).toBeNull();
 
     const full = rigRepo.getRig(rig.id);
-    const loadedNode = full!.nodes.find((n) => n.logicalId === "impl");
-    expect(loadedNode!.podId).toBeNull();
+    const loadedNode = must(full).nodes.find((n) => n.logicalId === "impl");
+    expect(must(loadedNode).podId).toBeNull();
 
     // Delete rig -> cascades pods and nodes
     podRepo.createPod(rig.id, "arch", "Arch");
@@ -163,8 +164,8 @@ describe("PodRepository + RigRepository evolution (AS-T08a)", () => {
     podRepo.createPod(other.id, "z", "Z");
     const byId = (db.prepare("SELECT namespace FROM pods WHERE rig_id = ? ORDER BY id").all(rig.id) as { namespace: string }[]).map((r) => r.namespace);
     // Ulids minted in one millisecond are not ordered, so the expected order is chosen to differ from both the id and the insertion order.
-    const perms = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]].map((ix) => ix.map((i) => inserted[i]!));
-    const expected = perms.find((p) => p.join() !== byId.join() && p.join() !== inserted.join())!;
+    const perms = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]].map((ix) => ix.map((i) => must(inserted[i])));
+    const expected = must(perms.find((p) => p.join() !== byId.join() && p.join() !== inserted.join()));
     expected.forEach((ns, i) => db.prepare("UPDATE pods SET created_at = ? WHERE rig_id = ? AND namespace = ?").run(`2031-01-0${String(i + 1)} 00:00:00`, rig.id, ns));
     expect(podRepo.getPodsForRig(rig.id).map((p) => p.namespace)).toEqual(expected);
   });

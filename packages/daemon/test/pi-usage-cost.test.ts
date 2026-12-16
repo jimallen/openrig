@@ -25,6 +25,7 @@ import { setContextValue } from "./helpers/context.js";
 import { telemetryRoutes } from "../src/routes/telemetry.js";
 import { SqliteTelemetryHistoryFacts } from "../src/adapters/sqlite-telemetry-history-facts.js";
 import { instantOf } from "../src/domain/time-values.js";
+import { must } from "./helpers/must.js";
 
 const usage = (input: number, output: number, cost?: number) => ({
   input, output, cacheRead: 5, cacheWrite: 1, totalTokens: input + output + 6,
@@ -93,7 +94,7 @@ describe("extractPiUsageFacts (Pi 1.3.0, session format v3)", () => {
       const header = JSON.stringify({ type: "session", id: "sess-1", timestamp: at(0) });
       const good = [header, JSON.stringify(ENTRIES[0]), JSON.stringify(ENTRIES[1]), ""].join("\n");
       writeFileSync(file, good);
-      expect([...(await readPiSessionEntryIds(file))!].sort()).toEqual(["a1", "u1"]);
+      expect([...must((await readPiSessionEntryIds(file)))].sort()).toEqual(["a1", "u1"]);
       expect(await readPiSessionEntryIds(file, good.length - 1)).toBeNull(); // over the limit
       for (const bad of ["", good.slice(0, -1), good + "{torn\n", good.replace(header, "{}"), good + "null\n", good + JSON.stringify({ type: "message" }) + "\n"]) {
         writeFileSync(file, bad);
@@ -121,7 +122,7 @@ describe("extractPiUsageFacts (Pi 1.3.0, session format v3)", () => {
       writeFileSync(file, header + rest);
       expect(await readPiSessionEntryIds(file, undefined, { afterStat: () => { writeFileSync(file, header + "\n"); } })).toBeNull(); // shrinks
       writeFileSync(file, header + rest);
-      expect([...(await readPiSessionEntryIds(file))!]).toEqual(["a1"]); // the settled file answers
+      expect([...must((await readPiSessionEntryIds(file)))]).toEqual(["a1"]); // the settled file answers
     } finally { rmSync(dir, { recursive: true, force: true }); }
   });
 
@@ -202,8 +203,8 @@ describe("RunnerCore usage facts (--usage-facts)", () => {
     r.refresh(ENTRIES); // the next turn's refresh returns the whole session again
     expect(r.posted).toHaveLength(2);
     expect(r.posted[0]).toMatchObject({ sessionName: SESSION, nodeId: "node-1", generation: "gen-2", piSessionId: "0197a2f0", forked: false, malformed: 0 });
-    expect(r.posted[0]!.facts.map((f: { entryId: string }) => f.entryId)).toEqual(["a1", "s1", "t1"]);
-    expect(r.posted[1]!.facts.map((f: { entryId: string }) => f.entryId)).toEqual(["c1", "b1", "a2", "a3"]);
+    expect(must(r.posted[0]).facts.map((f: { entryId: string }) => f.entryId)).toEqual(["a1", "s1", "t1"]);
+    expect(must(r.posted[1]).facts.map((f: { entryId: string }) => f.entryId)).toEqual(["c1", "b1", "a2", "a3"]);
   });
 
   it("a failed post marks nothing: the next refresh sends the same entries again, and only success settles them", async () => {
@@ -230,7 +231,7 @@ describe("RunnerCore usage facts (--usage-facts)", () => {
     const r = runner({ header: HEADER("/state/pi/parent.jsonl") });
     r.refresh(ENTRIES);
     expect(r.posted[0]).toMatchObject({ forked: true, sessionCreatedAt: at(8) });
-    const origin = Object.fromEntries(r.posted[0]!.facts.map((f: { entryId: string; origin: string }) => [f.entryId, f.origin]));
+    const origin = Object.fromEntries(must(r.posted[0]).facts.map((f: { entryId: string; origin: string }) => [f.entryId, f.origin]));
     expect(origin).toMatchObject({ a1: "inherited", c1: "inherited", a2: "own" });
   });
 
@@ -245,16 +246,16 @@ describe("RunnerCore usage facts (--usage-facts)", () => {
     r.refresh(ENTRIES);
     await settle();
     expect(r.posted).toHaveLength(2);
-    expect(r.posted[0]!.facts.every((f: { origin: string }) => f.origin === "unknown")).toBe(true);
+    expect(must(r.posted[0]).facts.every((f: { origin: string }) => f.origin === "unknown")).toBe(true);
     expect(r.posted[1]).toMatchObject({ forked: true });
-    expect(Object.fromEntries(r.posted[1]!.facts.map((f: { entryId: string; origin: string }) => [f.entryId, f.origin]))).toMatchObject({ a1: "inherited", a2: "own" });
+    expect(Object.fromEntries(must(r.posted[1]).facts.map((f: { entryId: string; origin: string }) => [f.entryId, f.origin]))).toMatchObject({ a1: "inherited", a2: "own" });
   });
 
   it("an unreadable header leaves origin unknown; the switch off and OMP post nothing", () => {
     const unknown = runner({ header: null });
     unknown.refresh(ENTRIES);
     expect(unknown.posted[0]).toMatchObject({ forked: null });
-    expect(unknown.posted[0]!.facts.every((f: { origin: string }) => f.origin === "unknown")).toBe(true);
+    expect(must(unknown.posted[0]).facts.every((f: { origin: string }) => f.origin === "unknown")).toBe(true);
     const off = runner({ usageFacts: false });
     off.refresh(ENTRIES);
     expect(off.posted).toEqual([]);
@@ -312,7 +313,7 @@ describe("SqlitePiUsage", () => {
   });
 
   it("validates a posted fact field by field", () => {
-    const good = facts(OWN)[0]!;
+    const good = must(facts(OWN)[0]);
     expect(validPiUsageFact(good)).toEqual(good);
     expect(validPiUsageFact({ ...good, kind: "invoice" })).toBeNull();
     expect(validPiUsageFact({ ...good, origin: "mine" })).toBeNull();
@@ -358,10 +359,10 @@ describe("computeCostView, Pi seats", () => {
     new SqlitePiUsage(d).record({ seatSession: SESSION, nodeId: mintNodeId("n"), generation: "g", piSessionId: "fork-1",
       facts: ledgerFacts({ createdAt: at(8), parentSession: "/p.jsonl" }) }, at(20));
     const [seat] = computeCostView(new SqliteUsageSamples(d), new SqlitePiUsage(d), { nowIso: at(60) }).seats as { costUsd?: number; entries: { own: number; inherited: { count: number; costUsd: number } } }[];
-    expect(seat!.costUsd).toBeCloseTo(0.05, 10);
-    expect(seat!.entries.own).toBe(2);
-    expect(seat!.entries.inherited.count).toBe(5);
-    expect(seat!.entries.inherited.costUsd).toBeCloseTo(0.0175, 10);
+    expect(must(seat).costUsd).toBeCloseTo(0.05, 10);
+    expect(must(seat).entries.own).toBe(2);
+    expect(must(seat).entries.inherited.count).toBe(5);
+    expect(must(seat).entries.inherited.costUsd).toBeCloseTo(0.0175, 10);
   });
 
   it("unknown origin is kept apart; a session whose own entries carry no cost reads absent, never $0", () => {
@@ -433,7 +434,7 @@ describe("POST /api/activity/pi-usage", () => {
 
   it("stores facts with free-text or impossible-date entryTimestamp verbatim (workspaces-39r49 L144)", async () => {
     const a = app();
-    const baseFact = body.facts[0]!;
+    const baseFact = must(body.facts[0]);
     const weirdFacts = [
       { ...baseFact, entryId: "u-garbage", entryTimestamp: "garbage" },
       { ...baseFact, entryId: "u-impossible", entryTimestamp: "9999-99-99T99:99:99Z" },

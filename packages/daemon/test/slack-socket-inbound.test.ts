@@ -9,6 +9,7 @@ import { InboundRouter, type SlackEvent } from "../src/domain/gateway/slack/inbo
 import { SeenStore, DeadLetterStore, InboundReceiptStore, type StateFsOps } from "../src/domain/gateway/slack/state-store.js";
 import type { SlackTransport } from "../src/domain/gateway/slack/slack-api.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
+import { must } from "./helpers/must.js";
 
 function memFs(onAppend?: (path: string, data: string) => void): StateFsOps {
   const files: Map<string, string> = new Map();
@@ -16,7 +17,7 @@ function memFs(onAppend?: (path: string, data: string) => void): StateFsOps {
     readFileIfPresent: (p: string) => files.get(p) ?? null,
     readFileSync: (p) => {
       if (!files.has(p)) throw Object.assign(new Error("ENOENT"), { code: "ENOENT" });
-      return files.get(p)!;
+      return must(files.get(p));
     },
     appendFileSync: (p, d) => { onAppend?.(p, d); files.set(p, (files.get(p) ?? "") + d); },
     writeFileSync: (p, d) => files.set(p, d),
@@ -35,6 +36,22 @@ function makeFakeWs() {
   const sent: string[] = [];
   const ws: WsLike = { send: (d) => sent.push(d), close: () => {}, onopen: null, onmessage: null, onclose: null, onerror: null };
   return { ws, sent };
+}
+function fireOpen(ws: WsLike): void {
+  if (!ws.onopen) throw new Error("Expected ws.onopen");
+  ws.onopen();
+}
+function fireClose(ws: WsLike): void {
+  if (!ws.onclose) throw new Error("Expected ws.onclose");
+  ws.onclose();
+}
+function fireError(ws: WsLike): void {
+  if (!ws.onerror) throw new Error("Expected ws.onerror");
+  ws.onerror();
+}
+function fireMessage(ws: WsLike, ev: { data: string }): void {
+  if (!ws.onmessage) throw new Error("Expected ws.onmessage");
+  ws.onmessage(ev);
 }
 // transport that answers apps.connections.open with a ws url.
 const openFetch: SlackTransport = slackTransportFromFetch(() =>
@@ -138,8 +155,8 @@ describe("Slice-11 INBOUND transport — real runInboundLoop / open / message / 
       transport: openFetch,
       wsFactory: (url) => {
         openedUrls.push(url);
-        const ws = sockets.shift()!;
-        if (ws === healthy.ws) queueMicrotask(() => { opened = true; ws.onopen!(); });
+        const ws = must(sockets.shift());
+        if (ws === healthy.ws) queueMicrotask(() => { opened = true; fireOpen(ws); });
         return ws;
       },
       openTimeoutMs: 20,
@@ -165,7 +182,7 @@ describe("Slice-11 INBOUND transport — real runInboundLoop / open / message / 
       [2, "connected", undefined],
     ]);
 
-    healthy.ws.onclose!();
+    fireClose(healthy.ws);
     await handle.done;
     expect(openedUrls).toEqual(["wss://fake-slack/ws", "wss://fake-slack/ws"]);
   });
@@ -185,7 +202,7 @@ describe("Slice-11 INBOUND transport — real runInboundLoop / open / message / 
     const handle = startSocketInbound("xapp-EXAMPLE-fake", router, {
       transport: openFetch,
       wsFactory: () => {
-        queueMicrotask(() => { failing.ws.onerror!(); }); // refused: onerror, and never onclose
+        queueMicrotask(() => { fireError(failing.ws); }); // refused: onerror, and never onclose
         return failing.ws;
       },
       openTimeoutMs: 60_000, // far beyond the test: the error alone must end the attempt
@@ -237,13 +254,13 @@ describe("Slice-11 INBOUND transport — real runInboundLoop / open / message / 
     await wsCreated;
 
     // open → on-connect dead-letter drain (D1 lands) + periodic interval starts
-    fake.ws.onopen!();
+    fireOpen(fake.ws);
     await flush();
     expect(seen.load().has("C0:D1")).toBe(true); // recovered on connect
     expect(dead.readAll()).toHaveLength(0);
 
     // a human message: fast-ACK + land
-    fake.ws.onmessage!({ data: envelope({ type: "message", user: "U1", text: "hi team", ts: "M1", channel: "C0" }) });
+    fireMessage(fake.ws, { data: envelope({ type: "message", user: "U1", text: "hi team", ts: "M1", channel: "C0" }) });
     await flush();
     expect(fake.sent.some((s) => s.includes('"envelope_id":"e-M1"'))).toBe(true); // fast-ack sent
     expect(order.indexOf("ack")).toBeLessThan(order.indexOf("received")); // receipt is pre-filter, but ACK stays first
@@ -260,7 +277,7 @@ describe("Slice-11 INBOUND transport — real runInboundLoop / open / message / 
     expect(handle.status()).toMatchObject({ generation: 1, reconnects: 0, lastEventTs: "M1", lastDisposition: "accepted" });
 
     // a bot message: still ACKed, NOT ingested (loop-safety)
-    fake.ws.onmessage!({ data: envelope({ type: "message", bot_id: "B1", text: "loop", ts: "B1TS" }, "e-bot") });
+    fireMessage(fake.ws, { data: envelope({ type: "message", bot_id: "B1", text: "loop", ts: "B1TS" }, "e-bot") });
     await flush();
     expect(fake.sent.some((s) => s.includes('"envelope_id":"e-bot"'))).toBe(true);
     expect(seen.load().has("-:B1TS")).toBe(false);
@@ -274,7 +291,7 @@ describe("Slice-11 INBOUND transport — real runInboundLoop / open / message / 
     expect(dead.readAll()).toHaveLength(0);
 
     // close → loop resolves (inboundMaxConnects reached)
-    fake.ws.onclose!();
+    fireClose(fake.ws);
     await handle.done;
   });
 });
@@ -319,7 +336,7 @@ describe("a throwing socket factory is logged and retried, never an unhandled re
         wsFactory: () => {
           calls++;
           if (calls === 1) throw new Error("factory threw (timer path)");
-          queueMicrotask(() => { healthy.ws.onopen!(); });
+          queueMicrotask(() => { fireOpen(healthy.ws); });
           return healthy.ws;
         },
         inboundMaxConnects: 2,
@@ -332,7 +349,7 @@ describe("a throwing socket factory is logged and retried, never an unhandled re
     expect(calls).toBe(2);
     expect(logs.some((l) => l.includes("connect threw: factory threw (timer path); reconnect in 1000ms"))).toBe(true);
     expect(handle.status()).toMatchObject({ generation: 2, state: "connected" });
-    healthy.ws.onclose!();
+    fireClose(healthy.ws);
     await handle.done;
   });
 
@@ -347,9 +364,9 @@ describe("a throwing socket factory is logged and retried, never an unhandled re
         transport: openFetch,
         wsFactory: () => {
           calls++;
-          if (calls === 1) { queueMicrotask(() => { first.ws.onopen!(); }); return first.ws; }
+          if (calls === 1) { queueMicrotask(() => { fireOpen(first.ws); }); return first.ws; }
           if (calls === 2) throw new Error("factory threw (replace path)");
-          queueMicrotask(() => { second.ws.onopen!(); });
+          queueMicrotask(() => { fireOpen(second.ws); });
           return second.ws;
         },
         inboundMaxConnects: 3,
@@ -357,7 +374,7 @@ describe("a throwing socket factory is logged and retried, never an unhandled re
         log: (line: string) => logs.push(line),
       });
       await expect.poll(() => handle.status().state, { timeout: 2000 }).toBe("connected");
-      first.ws.onmessage!({ data: JSON.stringify({ type: "disconnect", reason: "refresh_requested" }) });
+      fireMessage(first.ws, { data: JSON.stringify({ type: "disconnect", reason: "refresh_requested" }) });
       await expect.poll(() => calls >= 3, { timeout: 5000 }).toBe(true); // the retry after the throw
     });
     expect(unhandled).toEqual([]);
