@@ -256,7 +256,7 @@ export class DaemonClient {
    *  leg; opening timeouts and network errors reject, so the subscriber backs off and retries. */
   async openFleetEvents(lastEventId: string | null): Promise<Response | null> {
     const controller = new AbortController();
-    const deadline = setTimeout(() => controller.abort(), 5_000);
+    const deadline = setTimeout(() => { controller.abort(); }, 5_000);
     deadline.unref();
     try {
       const res = await this.fetchImpl(`${this.baseUrl}/api/events${lastEventId === null ? "?since=latest" : ""}`, {

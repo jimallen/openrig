@@ -144,7 +144,7 @@ export function createLiveRefresh(deps: LiveRefreshDeps): LiveRefresh {
   let signalDue = 0;
   let closed = false;
   const scheduleTimeout = deps.setTimeout ?? ((callback, delayMs) => setTimeout(callback, delayMs));
-  const cancelTimeout = deps.clearTimeout ?? ((handle) => clearTimeout(handle as ReturnType<typeof setTimeout>));
+  const cancelTimeout = deps.clearTimeout ?? ((handle) => { clearTimeout(handle as ReturnType<typeof setTimeout>); });
 
   function clearQuietTimer(): void {
     if (quietTimer === null) return;

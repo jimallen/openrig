@@ -98,7 +98,7 @@ function fixture() {
 describe("connected workflow journey", () => {
   let f: ReturnType<typeof fixture>;
   beforeEach(() => { f = fixture(); });
-  afterEach(() => f.close());
+  afterEach(() => { f.close(); });
   it("follows real active → wait → blocker completion → resumed progress → complete with no successor", async () => {
     const run = await f.runtime.instantiateLifecycle({ missionPath: f.missionPath, operationKey: "s05-proof", rootObjective: "Deliver this release", createdBySession: owner });
     let snap = await f.snapshot();

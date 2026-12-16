@@ -45,7 +45,7 @@ beforeEach(() => {
   }) });
   snap = emptySnapshot(); view = createViewState({ instanceId: "reader", getSnapshot: () => snap });
 });
-afterEach(() => rmSync(home, { recursive: true, force: true }));
+afterEach(() => { rmSync(home, { recursive: true, force: true }); });
 async function refresh() { snap = await hydrateSnapshot(client, undefined, null, null, null, view.get()); }
 function draw(cols = 80, rows = 24) {
   const screen = renderScreen(view.get(), snap, { cols, rows });

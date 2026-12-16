@@ -143,7 +143,7 @@ test("oi4t.23.60: no-confusing-void-expression is enabled at error on its positi
   const ruleName = "@typescript-eslint/no-confusing-void-expression";
   const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
   assert.ok(javascript.rules[ruleName] === undefined || OFF.has(severity(javascript.rules[ruleName])), `${ruleName} must stay off JavaScript`);
-  assert.ok(NO_CONFUSING_VOID_EXPRESSION_FILES.length >= 390);
+  assert.ok(NO_CONFUSING_VOID_EXPRESSION_FILES.length >= 416);
   const voidCliC1S1Files = [
     "packages/cli/test/config-store-extended.test.ts",
     "packages/cli/test/b67f-connection-auth.test.ts",
@@ -392,6 +392,37 @@ test("oi4t.23.60: no-confusing-void-expression is enabled at error on its positi
   ];
   for (const relPath of voidTuiC1S1Files) {
     assert.ok(NO_CONFUSING_VOID_EXPRESSION_FILES.includes(relPath), `workspaces-oi4t.23.72 file missing from NO_CONFUSING_VOID_EXPRESSION_FILES: ${relPath}`);
+  }
+  const voidTuiC1S2Files = [
+    "packages/tui/test/socket-view-query.test.ts",
+    "packages/tui/test/standalone-home-token.real.test.ts",
+    "packages/tui/test/tui-client-transport.test.ts",
+    "packages/tui/test/y8cd-guided-recovery.test.ts",
+    "packages/tui/src/daemon-client.ts",
+    "packages/tui/src/live.ts",
+    "packages/tui/src/local-reading.ts",
+    "packages/tui/src/pulse/render-pulse.ts",
+    "packages/tui/src/startup.ts",
+    "packages/tui/test/cost-journey.test.ts",
+    "packages/tui/test/cost-view.test.ts",
+    "packages/tui/test/crash-cart-in-shell.test.ts",
+    "packages/tui/test/entry-loading.test.ts",
+    "packages/tui/test/explorer-absence.test.ts",
+    "packages/tui/test/grapheme-backspace-process.test.ts",
+    "packages/tui/test/helpers/daemon-answers.ts",
+    "packages/tui/test/opho-refusal-callers.test.ts",
+    "packages/tui/test/opho-required-answer.test.ts",
+    "packages/tui/test/page-error-response.test.ts",
+    "packages/tui/test/reading-journey.test.ts",
+    "packages/tui/test/rig-presence.test.ts",
+    "packages/tui/test/socket-concurrency.test.ts",
+    "packages/tui/test/startup-availability.test.ts",
+    "packages/tui/test/usage-hosts-journey.test.ts",
+    "packages/tui/test/workflow-journey.test.ts",
+    "packages/tui/test/y8cd-guided-retry-process.test.ts",
+  ];
+  for (const relPath of voidTuiC1S2Files) {
+    assert.ok(NO_CONFUSING_VOID_EXPRESSION_FILES.includes(relPath), `workspaces-oi4t.23.184 file missing from NO_CONFUSING_VOID_EXPRESSION_FILES: ${relPath}`);
   }
   for (const rel of NO_CONFUSING_VOID_EXPRESSION_FILES) {
     const cfg = await eslint.calculateConfigForFile(join(ROOT, rel));

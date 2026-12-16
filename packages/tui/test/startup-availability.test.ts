@@ -30,7 +30,7 @@ it("skip remains available during an unresolved probe and a late response does n
   const onWork = vi.fn();
   const controller = new StartupController({ client: new DaemonClient({ fetchImpl: () => Promise.reject(new Error("read unavailable")) }), home: "/fixture", probe: () => new Promise((r) => { finish = r; }),
     startDaemon: vi.fn(), onWork, onChange: () => {} });
-  const pending = controller.refresh(); await controller.key("w"); await vi.waitFor(() => expect(finish).toBeDefined());
+  const pending = controller.refresh(); await controller.key("w"); await vi.waitFor(() => { expect(finish).toBeDefined(); });
   expect(controller.state.open).toBe(false); expect(onWork).toHaveBeenCalledOnce();
   finish("{}"); await pending; expect(controller.state.open).toBe(false);
 });

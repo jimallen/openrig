@@ -87,7 +87,7 @@ describe("page error response ownership", () => {
     page.begin();
     const rejected = new Response(new ReadableStream({ cancel }), { status: 503 });
     try {
-      const result = await Promise.race([page.fetch(() => Promise.resolve(rejected), signal)("http://localhost/api/ps"), new Promise(resolve => setTimeout(() => resolve("pending"), 100))]);
+      const result = await Promise.race([page.fetch(() => Promise.resolve(rejected), signal)("http://localhost/api/ps"), new Promise(resolve => setTimeout(() => { resolve("pending"); }, 100))]);
       expect(result).toBeInstanceOf(Response);
       expect(await (result as Response).json()).toEqual({ previous: true });
       expect(cancel).toHaveBeenCalledOnce();
