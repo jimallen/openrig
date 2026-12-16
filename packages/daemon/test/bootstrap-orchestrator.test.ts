@@ -190,11 +190,11 @@ describe("BootstrapOrchestrator", () => {
   function realEngineFsOps() {
     return {
       readFile: (p: string) => fs.readFileSync(p, "utf-8"),
-      writeFile: (p: string, c: string) => fs.writeFileSync(p, c, "utf-8"),
+      writeFile: (p: string, c: string) => { fs.writeFileSync(p, c, "utf-8"); },
       exists: (p: string) => fs.existsSync(p),
       mkdirp: (p: string) => fs.mkdirSync(p, { recursive: true }),
-      copyFile: (s: string, d: string) => fs.copyFileSync(s, d),
-      deleteFile: (p: string) => fs.unlinkSync(p),
+      copyFile: (s: string, d: string) => { fs.copyFileSync(s, d); },
+      deleteFile: (p: string) => { fs.unlinkSync(p); },
     };
   }
 
@@ -1558,8 +1558,8 @@ exports:
         readFile: (p: string) => fs.readFileSync(p, "utf-8"),
         exists: (p: string) => fs.existsSync(p),
         mkdirp: (p: string) => fs.mkdirSync(p, { recursive: true }),
-        writeFile: (p: string, c: string) => fs.writeFileSync(p, c, "utf-8"),
-        copyDir: (s: string, d: string) => fs.cpSync(s, d, { recursive: true }),
+        writeFile: (p: string, c: string) => { fs.writeFileSync(p, c, "utf-8"); },
+        copyDir: (s: string, d: string) => { fs.cpSync(s, d, { recursive: true }); },
       },
     });
     assembler.assemble({
@@ -1571,7 +1571,7 @@ exports:
     const integrityFsOps = {
       readFile: (p: string) => fs.readFileSync(p, "utf-8"),
       readFileBuffer: (p: string) => fs.readFileSync(p),
-      writeFile: (p: string, c: string) => fs.writeFileSync(p, c, "utf-8"),
+      writeFile: (p: string, c: string) => { fs.writeFileSync(p, c, "utf-8"); },
       exists: (p: string) => fs.existsSync(p),
       walkFiles: (dir: string) => { const r: string[] = []; function w(d: string, pre: string) { for (const e of fs.readdirSync(d, { withFileTypes: true })) { if (e.isDirectory()) w(path.join(d, e.name), pre ? `${pre}/${e.name}` : e.name); else r.push(pre ? `${pre}/${e.name}` : e.name); } } w(dir, ""); return r; },
     };
@@ -1655,8 +1655,8 @@ exports:
           readFile: (p: string) => fs.readFileSync(p, "utf-8"),
           exists: (p: string) => fs.existsSync(p),
           mkdirp: (p: string) => fs.mkdirSync(p, { recursive: true }),
-          writeFile: (p: string, c: string) => fs.writeFileSync(p, c, "utf-8"),
-          copyDir: (s: string, d: string) => fs.cpSync(s, d, { recursive: true }),
+          writeFile: (p: string, c: string) => { fs.writeFileSync(p, c, "utf-8"); },
+          copyDir: (s: string, d: string) => { fs.cpSync(s, d, { recursive: true }); },
         },
       });
       assembler.assemble({
@@ -1666,7 +1666,7 @@ exports:
       const integrityFsOps = {
         readFile: (p: string) => fs.readFileSync(p, "utf-8"),
         readFileBuffer: (p: string) => fs.readFileSync(p),
-        writeFile: (p: string, c: string) => fs.writeFileSync(p, c, "utf-8"),
+        writeFile: (p: string, c: string) => { fs.writeFileSync(p, c, "utf-8"); },
         exists: (p: string) => fs.existsSync(p),
         walkFiles: (dir: string) => { const r: string[] = []; function w(d: string, pre: string) { for (const e of fs.readdirSync(d, { withFileTypes: true })) { if (e.isDirectory()) w(path.join(d, e.name), pre ? `${pre}/${e.name}` : e.name); else r.push(pre ? `${pre}/${e.name}` : e.name); } } w(dir, ""); return r; },
       };
@@ -1797,7 +1797,7 @@ edges: []
     const integrityFsOps = {
       readFile: (p: string) => fs.readFileSync(p, "utf-8"),
       readFileBuffer: (p: string) => fs.readFileSync(p),
-      writeFile: (p: string, c: string) => fs.writeFileSync(p, c, "utf-8"),
+      writeFile: (p: string, c: string) => { fs.writeFileSync(p, c, "utf-8"); },
       exists: (p: string) => fs.existsSync(p),
       walkFiles: (dir: string) => { const r: string[] = []; function w(d: string, pre: string) { for (const e of fs.readdirSync(d, { withFileTypes: true })) { if (e.isDirectory()) w(path.join(d, e.name), pre ? `${pre}/${e.name}` : e.name); else r.push(pre ? `${pre}/${e.name}` : e.name); } } w(dir, ""); return r; },
     };

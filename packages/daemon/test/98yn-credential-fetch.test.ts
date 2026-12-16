@@ -41,7 +41,7 @@ it("does not inspect a loopback socket even when carrying a credential", async (
     expect(received).toEqual(["Bearer synthetic"]);
     expect(inspect).not.toHaveBeenCalled();
   } finally {
-    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+    await new Promise<void>((resolve, reject) => { server.close((error) => { if (error) reject(error); else resolve(); }); });
   }
 });
 
@@ -65,7 +65,7 @@ it("CLI opt-in skips local inspection while the default still refuses an unverif
     expect(inspect).not.toHaveBeenCalled();
   } finally {
     inspect.mockRestore();
-    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+    await new Promise<void>((resolve, reject) => { server.close((error) => { if (error) reject(error); else resolve(); }); });
   }
 });
 
@@ -83,7 +83,7 @@ it("keeps ownership checks for a non-loopback hostname even if it resolves to lo
     expect(inspect).toHaveBeenCalled();
     expect(received).toEqual([]);
   } finally {
-    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+    await new Promise<void>((resolve, reject) => { server.close((error) => { if (error) reject(error); else resolve(); }); });
   }
 });
 
@@ -105,6 +105,6 @@ it("keeps ownership checks for a loopback hostname when the connected peer addre
     expect(received).toEqual([]);
   } finally {
     netOverride.remoteAddress = null;
-    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+    await new Promise<void>((resolve, reject) => { server.close((error) => { if (error) reject(error); else resolve(); }); });
   }
 });

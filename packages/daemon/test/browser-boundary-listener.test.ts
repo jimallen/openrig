@@ -20,7 +20,7 @@ type Server = ReturnType<typeof serve>;
 
 function listen(app: { fetch: Hono["fetch"] }, hostname: string, websocket?: NodeWebSocketOption): Promise<{ server: Server; port: number }> {
   return new Promise((resolve, reject) => {
-    const server = serve({ fetch: app.fetch, port: 0, hostname, ...(websocket ? { websocket } : {}) }, (info) => resolve({ server, port: info.port }));
+    const server = serve({ fetch: app.fetch, port: 0, hostname, ...(websocket ? { websocket } : {}) }, (info) => { resolve({ server, port: info.port }); });
     server.once("error", reject);
   });
 }
@@ -30,7 +30,7 @@ function raw(port: number, headers: Record<string, string>, path = "/api/ping", 
     const req = http.request({ host: address, port, path, method: "GET", headers, setHost: !("Host" in headers) }, (res) => {
       let body = "";
       res.on("data", (d: Buffer | string) => { body += typeof d === "string" ? d : d.toString("utf8"); });
-      res.on("end", () => resolve({ status: res.statusCode ?? 0, body }));
+      res.on("end", () => { resolve({ status: res.statusCode ?? 0, body }); });
     });
     req.on("error", reject);
     req.end();
@@ -42,8 +42,8 @@ function rawSocket(port: number, request: string): Promise<string> {
     const sock = net.connect(port, "127.0.0.1", () => sock.write(request));
     let data = "";
     sock.on("data", (d) => { data += d.toString(); });
-    sock.on("close", () => resolve(data.split("\r\n")[0] ?? ""));
-    sock.on("error", () => resolve(data.split("\r\n")[0] ?? "error"));
+    sock.on("close", () => { resolve(data.split("\r\n")[0] ?? ""); });
+    sock.on("error", () => { resolve(data.split("\r\n")[0] ?? "error"); });
     setTimeout(() => sock.destroy(), 1500);
   });
 }
@@ -71,8 +71,8 @@ describe("mirror of the server.ts order on a real listener: boundary, then termi
     await new Promise((r) => setTimeout(r, 20));
   });
   afterAll(async () => {
-    await new Promise<void>((r) => server.close(() => r()));
-    if (v6) await new Promise<void>((r) => v6!.server.close(() => r()));
+    await new Promise<void>((r) => server.close(() => { r(); }));
+    if (v6) await new Promise<void>((r) => v6!.server.close(() => { r(); }));
   });
 
   it("actual Node headers: accepted names reach the inert handler once each; others never", async () => {
@@ -129,7 +129,7 @@ describe("mirror of the server.ts order on a real listener: boundary, then termi
       const sock = new WebSocket(`ws://127.0.0.1:${String(port)}/api/terminal/s1`, { headers, ...(origin ? { origin } : {}) });
       sock.on("open", () => { sock.close(); resolve({ opened: true }); });
       sock.on("unexpected-response", (_req, res) => { resolve({ opened: false, status: res.statusCode }); });
-      sock.on("error", () => resolve({ opened: false }));
+      sock.on("error", () => { resolve({ opened: false }); });
     });
     const d0 = decisions.length;
     const o0 = opened;
@@ -155,7 +155,7 @@ describe("real request constructors against the real route table on a real liste
     const { app } = createTestApp(db);
     ({ server, port } = await listen(app, "127.0.0.1"));
   });
-  afterAll(async () => { await new Promise<void>((r) => server.close(() => r())); });
+  afterAll(async () => { await new Promise<void>((r) => server.close(() => { r(); })); });
 
   it("CLI DaemonClient (no Origin) reaches /api/ps by IP and localhost", async () => {
     for (const base of [`http://127.0.0.1:${String(port)}`, `http://localhost:${String(port)}`]) {

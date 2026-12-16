@@ -33,7 +33,7 @@ interface Harness {
 function fakeHarness(): Harness {
   const fake = new FakeBundleFs();
   fake.ensureDirectory("/w");
-  return { put: (p, c) => fake.seed(p, c), reader: fake, writer: fake, store: fake, root: "/w", link: (at, target) => fake.addLink(at, target), dispose: () => undefined };
+  return { put: (p, c) => { fake.seed(p, c); }, reader: fake, writer: fake, store: fake, root: "/w", link: (at, target) => { fake.addLink(at, target); }, dispose: () => undefined };
 }
 
 function nodeHarness(): Harness {
@@ -43,9 +43,9 @@ function nodeHarness(): Harness {
   return {
     put: (p, c) => { writer.ensureDirectory(path.dirname(p)); writer.writeFile(p, c); },
     reader, writer, store: new NodeBundleArchiveStore(), root,
-    link: (at, target) => fs.symlinkSync(target, at),
+    link: (at, target) => { fs.symlinkSync(target, at); },
     // Only the directory this harness made itself is removed.
-    dispose: () => fs.rmSync(root, { recursive: true, force: true }),
+    dispose: () => { fs.rmSync(root, { recursive: true, force: true }); },
   };
 }
 
@@ -104,7 +104,7 @@ describe.each([["the in-memory fake", fakeHarness], ["the node adapters", nodeHa
     h.writer.copyForBackup(`${h.root}/src`, `${h.root}/backup`);
     expect(h.reader.readText(`${h.root}/backup/a/x.txt`)).toBe("x");
     expect(h.reader.readText(`${h.root}/backup/y.txt`)).toBe("y");
-    expect(() => h.writer.copyForBackup(`${h.root}/src`, `${h.root}/backup`)).toThrow();
+    expect(() => { h.writer.copyForBackup(`${h.root}/src`, `${h.root}/backup`); }).toThrow();
     expect(h.reader.readText(`${h.root}/src/a/x.txt`)).toBe("x");
     expect(h.reader.readText(`${h.root}/backup/y.txt`)).toBe("y");
   });
@@ -116,8 +116,8 @@ describe.each([["the in-memory fake", fakeHarness], ["the node adapters", nodeHa
     h.writer.removeTree(`${h.root}/t`);
     expect(h.reader.exists(`${h.root}/t`)).toBe(false);
     expect(h.reader.exists(`${h.root}/keep.txt`)).toBe(true);
-    expect(() => h.writer.removeTree(`${h.root}/t`)).not.toThrow();
-    expect(() => h.writer.removeTree(`${h.root}/t`, { failIfAbsent: true })).toThrow();
+    expect(() => { h.writer.removeTree(`${h.root}/t`); }).not.toThrow();
+    expect(() => { h.writer.removeTree(`${h.root}/t`, { failIfAbsent: true }); }).toThrow();
   });
 
   it("listFiles gives every file under the root as a '/'-separated relative path, whatever the order", () => {
@@ -242,7 +242,7 @@ describe("R1: the resolver's cleanup deletes only the directory it made, by iden
     const { fake, resolver, tempDir } = await resolved();
     fake.removeTree(tempDir);
     fake.removed.length = 0;
-    expect(() => resolver.cleanup(tempDir)).not.toThrow();
+    expect(() => { resolver.cleanup(tempDir); }).not.toThrow();
     expect(fake.removed).toEqual([]);
   });
 
@@ -251,7 +251,7 @@ describe("R1: the resolver's cleanup deletes only the directory it made, by iden
     fake.removeTree(tempDir);
     fake.seed(tempDir, "i am a file now");
     fake.removed.length = 0;
-    expect(() => resolver.cleanup(tempDir)).toThrow(/no longer the directory this resolver made/);
+    expect(() => { resolver.cleanup(tempDir); }).toThrow(/no longer the directory this resolver made/);
     expect(fake.removed).toEqual([]);
     expect(fake.exists(tempDir)).toBe(true);
   });
@@ -260,14 +260,14 @@ describe("R1: the resolver's cleanup deletes only the directory it made, by iden
     const { fake, resolver, tempDir } = await resolved();
     fake.replaceDirectory(tempDir);
     fake.removed.length = 0;
-    expect(() => resolver.cleanup(tempDir)).toThrow(/no longer the directory this resolver made/);
+    expect(() => { resolver.cleanup(tempDir); }).toThrow(/no longer the directory this resolver made/);
     expect(fake.removed).toEqual([]);
   });
 
   it("a path this resolver never made: refused", async () => {
     const { fake, resolver } = await resolved();
     fake.ensureDirectory("/elsewhere");
-    expect(() => resolver.cleanup("/elsewhere")).toThrow(/did not make it/);
+    expect(() => { resolver.cleanup("/elsewhere"); }).toThrow(/did not make it/);
     expect(fake.removed).toEqual([]);
   });
 });

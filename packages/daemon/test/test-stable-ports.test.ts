@@ -14,8 +14,8 @@ afterEach(() => { vi.restoreAllMocks(); for (const port of claimed.splice(0)) po
 
 const listenable = (port: number): Promise<boolean> => new Promise((done) => {
   const srv = createServer();
-  srv.once("error", () => done(false));
-  srv.listen(port, "127.0.0.1", () => srv.close(() => done(true)));
+  srv.once("error", () => { done(false); });
+  srv.listen(port, "127.0.0.1", () => srv.close(() => { done(true); }));
 });
 
 describe("ports a child binds later come from outside the kernel's own range (workspaces-tg3o, d9e8)", () => {
@@ -43,18 +43,18 @@ describe("ports a child binds later come from outside the kernel's own range (wo
     const port = await ports.claimTestPort();
     claimed.push(port);
     const srv = createHttpServer((_req, res) => { res.end("ok"); });
-    await new Promise<void>((done) => srv.listen(port, "127.0.0.1", () => done()));
+    await new Promise<void>((done) => srv.listen(port, "127.0.0.1", () => { done(); }));
     try {
       expect(await (await fetch(`http://127.0.0.1:${String(port)}/`)).text()).toBe("ok");
     } finally {
-      await new Promise<void>((done) => srv.close(() => done()));
+      await new Promise<void>((done) => srv.close(() => { done(); }));
     }
   });
 
   it("a number that is taken is skipped: with the first candidate held by another listener, the answer is another free number", async () => {
     const heldPort = await ports.probeStablePort();
     const holder = createServer();
-    await new Promise<void>((done) => holder.listen(heldPort, "127.0.0.1", () => done()));
+    await new Promise<void>((done) => holder.listen(heldPort, "127.0.0.1", () => { done(); }));
     try {
       const band = ports.stablePortBand();
       const span = band.high - band.low + 1;
@@ -64,7 +64,7 @@ describe("ports a child binds later come from outside the kernel's own range (wo
       expect(port).not.toBe(heldPort);
       expect(await listenable(port)).toBe(true);
     } finally {
-      await new Promise<void>((done) => holder.close(() => done()));
+      await new Promise<void>((done) => holder.close(() => { done(); }));
     }
   });
 
@@ -87,7 +87,7 @@ describe("ports a child binds later come from outside the kernel's own range (wo
   it("the synchronous probe skips a number that is taken, as the asynchronous one does", async () => {
     const heldPort = await ports.probeStablePort();
     const holder = createServer();
-    await new Promise<void>((done) => holder.listen(heldPort, "127.0.0.1", () => done()));
+    await new Promise<void>((done) => holder.listen(heldPort, "127.0.0.1", () => { done(); }));
     try {
       const band = ports.stablePortBand();
       const span = band.high - band.low + 1;
@@ -97,7 +97,7 @@ describe("ports a child binds later come from outside the kernel's own range (wo
       expect(port).not.toBe(heldPort);
       expect(await listenable(port)).toBe(true);
     } finally {
-      await new Promise<void>((done) => holder.close(() => done()));
+      await new Promise<void>((done) => holder.close(() => { done(); }));
     }
   });
 

@@ -75,18 +75,18 @@ function realFsOps(): AgyAdapterFsOps {
     readFileBytes: (p) => fs.readFileSync(p),
     // The production guarded reader (startup.ts wires the same one): dlno.5 F1 refuses explicit skill projection without it.
     guardedRead: nodeGuardedReadOps,
-    writeFile: (p, content) => fs.writeFileSync(p, content, "utf-8"),
+    writeFile: (p, content) => { fs.writeFileSync(p, content, "utf-8"); },
     exists: (p) => fs.existsSync(p),
     mkdirp: (p) => fs.mkdirSync(p, { recursive: true, mode: 0o700 }),
     mkdir0700: (p) => { fs.mkdirSync(p, { mode: 0o700 }); fs.chmodSync(p, 0o700); },
-    writeFileAtomic: (p, content, mode = 0o600) => writeFileAtomicWithMode(p, content, mode),
-    writeFileBytesAtomic: (p, content, mode = 0o600) => writeFileAtomicWithMode(p, content, mode),
+    writeFileAtomic: (p, content, mode = 0o600) => { writeFileAtomicWithMode(p, content, mode); },
+    writeFileBytesAtomic: (p, content, mode = 0o600) => { writeFileAtomicWithMode(p, content, mode); },
     lstat,
     readdir: (dir) => fs.readdirSync(dir),
-    removeFile: (p) => fs.unlinkSync(p),
+    removeFile: (p) => { fs.unlinkSync(p); },
     realpath: (p) => fs.realpathSync(p),
     statMode: (p) => fs.statSync(p).mode,
-    chmod: (p, mode) => fs.chmodSync(p, mode),
+    chmod: (p, mode) => { fs.chmodSync(p, mode); },
   };
 }
 
@@ -161,7 +161,10 @@ describe.skipIf(!READY)("workspaces-dlno.6: agy per-seat HOME against the real, 
     fs.mkdirSync(cwd, { recursive: true, mode: 0o700 });
     tmuxEnv = { ...privateTmuxEnv(base), PATH: ie["PATH"], DBUS_SESSION_BUS_ADDRESS: ie["DBUS_SESSION_BUS_ADDRESS"], XDG_RUNTIME_DIR: ie["XDG_RUNTIME_DIR"] };
     tmux = new TmuxAdapter((cmd) => new Promise((resolve, reject) => {
-      execFile("/bin/sh", ["-c", cmd], { env: tmuxEnv, encoding: "utf8" }, (error, stdout, stderr) => (error ? reject(new Error(`${stderr}${error.message}`)) : resolve(stdout)));
+      execFile("/bin/sh", ["-c", cmd], { env: tmuxEnv, encoding: "utf8" }, (error, stdout, stderr) => {
+        if (error) reject(new Error(`${stderr}${error.message}`));
+        else resolve(stdout);
+      });
     }));
     // The operator's ambient state a seat must not see: a global hook that leaves a marker, an ambient skill; and its git identity,
     // which a run_command inside the seat must see.

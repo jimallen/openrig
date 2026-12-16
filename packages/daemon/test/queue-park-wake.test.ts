@@ -248,7 +248,7 @@ describe("S03 R25 — a park records its wake on the append-only transition", ()
     // The timer is gone at the moment the park ended — long before its 2h due
     // time — so no clock advance can produce a wake for a closed row.
     expect(jobs.getById(ref)!.state).not.toBe("active");
-    expect(repo.recordWatchdogWakeAttempt(ref, "verified")).toBeUndefined();
+    expect(() => { repo.recordWatchdogWakeAttempt(ref, "verified"); }).not.toThrow();
     expect(wakes(row.qitemId).some((w) => (w as { phase: string }).phase === "fired")).toBe(false);
   });
 
@@ -281,7 +281,7 @@ describe("S03 R25 — a park records its wake on the append-only transition", ()
         guardCalls.push(jobId);
         return repo.resolveWatchdogPreDeliveryTerminalReason(jobId);
       },
-      onWakeAttempt: ({ jobId, deliveryStatus }) => repo.recordWatchdogWakeAttempt(jobId, deliveryStatus),
+      onWakeAttempt: ({ jobId, deliveryStatus }) => { repo.recordWatchdogWakeAttempt(jobId, deliveryStatus); },
     });
 
     const result = await engine.evaluate(jobs.getByIdOrThrow(timerId));
@@ -309,7 +309,7 @@ describe("S03 R25 — a park records its wake on the append-only transition", ()
       },
       resolvePreDeliveryTerminalReason: ({ jobId }) =>
         repo.resolveWatchdogPreDeliveryTerminalReason(jobId),
-      onWakeAttempt: ({ jobId, deliveryStatus }) => repo.recordWatchdogWakeAttempt(jobId, deliveryStatus),
+      onWakeAttempt: ({ jobId, deliveryStatus }) => { repo.recordWatchdogWakeAttempt(jobId, deliveryStatus); },
     });
 
     const timerRow = await item("timer-owner@rig");
@@ -372,7 +372,7 @@ describe("S03 R25 — a park records its wake on the append-only transition", ()
       },
       resolvePreDeliveryTerminalReason: ({ jobId }) =>
         repo.resolveWatchdogPreDeliveryTerminalReason(jobId),
-      onWakeAttempt: ({ jobId, deliveryStatus }) => repo.recordWatchdogWakeAttempt(jobId, deliveryStatus),
+      onWakeAttempt: ({ jobId, deliveryStatus }) => { repo.recordWatchdogWakeAttempt(jobId, deliveryStatus); },
     });
 
     // Row A parks with --wake-after, producing job J and a timer binding.
@@ -431,7 +431,7 @@ describe("S03 R25 — a park records its wake on the append-only transition", ()
         return Promise.resolve({ status });
       },
       resolvePreDeliveryTerminalReason: ({ jobId }) => repo.resolveWatchdogPreDeliveryTerminalReason(jobId),
-      onWakeAttempt: ({ jobId, deliveryStatus }) => repo.recordWatchdogWakeAttempt(jobId, deliveryStatus),
+      onWakeAttempt: ({ jobId, deliveryStatus }) => { repo.recordWatchdogWakeAttempt(jobId, deliveryStatus); },
     });
     // The real scheduler, on a test clock: each step moves past the 90 s interval and runs one tick, so only
     // active, due jobs are evaluated. Steps stop once the job is no longer active (bounded here).
@@ -623,7 +623,7 @@ describe("S03 R25 — a park records its wake on the append-only transition", ()
       deliver: () => Promise.resolve({ status: "ok" }),
       resolvePreDeliveryTerminalReason: ({ jobId }) =>
         repo.resolveWatchdogPreDeliveryTerminalReason(jobId),
-      onWakeAttempt: ({ jobId, deliveryStatus }) => repo.recordWatchdogWakeAttempt(jobId, deliveryStatus),
+      onWakeAttempt: ({ jobId, deliveryStatus }) => { repo.recordWatchdogWakeAttempt(jobId, deliveryStatus); },
     });
 
     const row = await item("lone-owner@rig");
@@ -815,7 +815,7 @@ describe("S03 R25 — a park records its wake on the append-only transition", ()
         jobsRepo: jobs, historyLog, evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo: jobs, historyLog, eventBus: bus }),
         resolveQueueWait: input => repo.evaluateWaitReminder(input),
         resolvePreDeliveryTerminalReason: ({ jobId }) => repo.resolveWatchdogPreDeliveryTerminalReason(jobId),
-        onWakeAttempt: ({ jobId, deliveryStatus }) => repo.recordWatchdogWakeAttempt(jobId, deliveryStatus),
+        onWakeAttempt: ({ jobId, deliveryStatus }) => { repo.recordWatchdogWakeAttempt(jobId, deliveryStatus); },
         deliver: request => { deliveries.push(request); return Promise.resolve({ status: "ok" }); },
       });
       expect((await engine.evaluate(jobs.getByIdOrThrow(ref))).outcome.action).toBe("send");
@@ -866,7 +866,7 @@ describe("S03 R25 — a park records its wake on the append-only transition", ()
     const engine = new WatchdogPolicyEngine({ jobsRepo: jobs, historyLog, evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo: jobs, historyLog, eventBus: bus }),
       resolveQueueWait: input => repo.evaluateWaitReminder(input),
       resolvePreDeliveryTerminalReason: ({ jobId }) => repo.resolveWatchdogPreDeliveryTerminalReason(jobId),
-      onWakeAttempt: ({ jobId, deliveryStatus }) => repo.recordWatchdogWakeAttempt(jobId, deliveryStatus), deliver });
+      onWakeAttempt: ({ jobId, deliveryStatus }) => { repo.recordWatchdogWakeAttempt(jobId, deliveryStatus); }, deliver });
     expect((await engine.evaluate(jobs.getByIdOrThrow(ref))).delivery?.status).toBe(status);
     expect(repo.getParkWakeStatus(attached.qitemId)).toMatchObject({ phase: "fired", deliveryStatus: status });
     expect(jobs.getById(ref)).toMatchObject({ state: "active", intervalSeconds: sharedJob.intervalSeconds,
@@ -897,7 +897,7 @@ describe("S03 R25 — a park records its wake on the append-only transition", ()
     const engine = new WatchdogPolicyEngine({ jobsRepo: jobs, historyLog, evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo: jobs, historyLog, eventBus: bus }),
       resolveQueueWait: input => repo.evaluateWaitReminder(input),
       resolvePreDeliveryTerminalReason: ({ jobId }) => repo.resolveWatchdogPreDeliveryTerminalReason(jobId),
-      onWakeAttempt: ({ jobId, deliveryStatus }) => repo.recordWatchdogWakeAttempt(jobId, deliveryStatus), deliver });
+      onWakeAttempt: ({ jobId, deliveryStatus }) => { repo.recordWatchdogWakeAttempt(jobId, deliveryStatus); }, deliver });
     expect((await engine.evaluate(jobs.getByIdOrThrow(ref))).outcome.action).toBe("terminal");
     expect(jobs.getById(ref)?.state).toBe("terminal");
     expect(deliver).not.toHaveBeenCalled();
@@ -1045,7 +1045,7 @@ describe("S03 R25 — a park records its wake on the append-only transition", ()
       jobsRepo: jobs, historyLog, evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo: jobs, historyLog, eventBus: bus }),
       resolveQueueWait: input => repo.evaluateWaitReminder(input),
       resolvePreDeliveryTerminalReason: ({ jobId }) => repo.resolveWatchdogPreDeliveryTerminalReason(jobId),
-      onWakeAttempt: ({ jobId, deliveryStatus }) => repo.recordWatchdogWakeAttempt(jobId, deliveryStatus),
+      onWakeAttempt: ({ jobId, deliveryStatus }) => { repo.recordWatchdogWakeAttempt(jobId, deliveryStatus); },
       deliver: request => { deliveries.push(request); return Promise.resolve({ status: "ok" }); },
     });
     expect(jobs.getByIdOrThrow(jobId).intervalSeconds).toBe(30);
@@ -1186,7 +1186,7 @@ describe("S03 R25 — a park records its wake on the append-only transition", ()
       .map((event) => event.qitemId);
     expect(updatedIds).toHaveLength(3);
     expect(new Set(updatedIds)).toEqual(new Set([row.qitemId, sibling.qitemId, blocker.qitemId]));
-    await vi.waitFor(() => expect(sent).toHaveLength(2));
+    await vi.waitFor(() => { expect(sent).toHaveLength(2); });
     expect(new Set(sent.map((call) => call.session))).toEqual(new Set(["worker@rig", "worker-2@rig"]));
     expect(sent.some((call) => call.text.includes(row.qitemId))).toBe(true);
     expect(sent.some((call) => call.text.includes(sibling.qitemId))).toBe(true);
@@ -1244,7 +1244,7 @@ describe("S03 R25 — a park records its wake on the append-only transition", ()
     ]);
     expect(queueEvents.every((r) => !r.inTransaction && r.visible === 1)).toBe(true);
     expect(queueEvents[0]!.event.seq).toBeLessThan(queueEvents[1]!.event.seq);
-    await vi.waitFor(() => expect(sent).toHaveLength(1));
+    await vi.waitFor(() => { expect(sent).toHaveLength(1); });
   });
 
   it("INVARIANT (atomic rollback with 0 notifications): a rolled-back blocker completion leaves no intent, performs no wake effect, and notifies 0 subscribers", async () => {

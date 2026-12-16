@@ -73,10 +73,10 @@ function mockTmux(): TmuxAdapter {
 
 const realFs = (home: string): ClaudeAdapterFsOps => ({
   readFile: (p) => fs.readFileSync(p, "utf-8"),
-  writeFile: (p, c) => fs.writeFileSync(p, c),
+  writeFile: (p, c) => { fs.writeFileSync(p, c); },
   exists: (p) => fs.existsSync(p),
   mkdirp: (p) => fs.mkdirSync(p, { recursive: true }),
-  copyFile: (s, d) => fs.copyFileSync(s, d),
+  copyFile: (s, d) => { fs.copyFileSync(s, d); },
   listFiles: (dir) => (fs.existsSync(dir) && fs.statSync(dir).isDirectory() ? fs.readdirSync(dir) : []),
   homedir: home,
 });
@@ -352,10 +352,10 @@ describe("delivery and restore read the culture overlay through the shared guard
   guardTmpdirHomeFiles();
   const realFsOps = (home: string) => ({
     readFile: (p: string) => fs.readFileSync(p, "utf-8"),
-    writeFile: (p: string, c: string) => fs.writeFileSync(p, c),
+    writeFile: (p: string, c: string) => { fs.writeFileSync(p, c); },
     exists: (p: string) => fs.existsSync(p),
     mkdirp: (p: string) => fs.mkdirSync(p, { recursive: true }),
-    copyFile: (s: string, d: string) => fs.copyFileSync(s, d),
+    copyFile: (s: string, d: string) => { fs.copyFileSync(s, d); },
     listFiles: (dir: string) => (fs.existsSync(dir) && fs.statSync(dir).isDirectory() ? fs.readdirSync(dir) : []),
     homedir: home,
   });
@@ -442,7 +442,7 @@ describe("launch-time culture_file (rig spec) is judged by the same guard", () =
   }
 
   it("an oversize CULTURE.md is refused at preflight", async () => {
-    const out = await launch((specRoot) => fs.writeFileSync(nodePath.join(specRoot, "CULTURE.md"), "x".repeat(CULTURE_FILE_MAX_BYTES + 1)));
+    const out = await launch((specRoot) => { fs.writeFileSync(nodePath.join(specRoot, "CULTURE.md"), "x".repeat(CULTURE_FILE_MAX_BYTES + 1)); });
     expect(out.ok).toBe(false);
     expect(out.sessions).toBe(0);
     expect(JSON.stringify(out)).toMatch(/over the 262144-byte limit/);
@@ -475,7 +475,7 @@ describe("launch-time culture_file (rig spec) is judged by the same guard", () =
   });
 
   it("CONTROL: an ordinary CULTURE.md in the spec folder launches", async () => {
-    const out = await launch((specRoot) => fs.writeFileSync(nodePath.join(specRoot, "CULTURE.md"), `${MARKER}-OK\n`));
+    const out = await launch((specRoot) => { fs.writeFileSync(nodePath.join(specRoot, "CULTURE.md"), `${MARKER}-OK\n`); });
     expect(out.ok, JSON.stringify(out)).toBe(true);
   });
 });
@@ -537,7 +537,7 @@ describe("the guard holds on the loader, resume-guidance, orchestrator and plan-
     const realOps = (cwd: string) => ({
       exists: (p: string) => fs.existsSync(p),
       readFile: (p: string) => fs.readFileSync(p, "utf-8"),
-      writeFile: (p: string, c: string) => fs.writeFileSync(p, c, "utf-8"),
+      writeFile: (p: string, c: string) => { fs.writeFileSync(p, c, "utf-8"); },
       mkdirp: (p: string) => fs.mkdirSync(p, { recursive: true }),
       cwd,
     });
@@ -602,7 +602,7 @@ describe("the guard holds on the loader, resume-guidance, orchestrator and plan-
       snap.resolvedStartupFiles = snap.resolvedStartupFiles.map((e: ResolvedStartupFile) => (e.guardedRead ? { ...e, deliveryHint: "auto" } : e));
       swap(real, f.outside);
       fs.rmSync(nodePath.join(f.addCwd, "CLAUDE.md"), { force: true });
-      const ops = { exists: (p: string) => fs.existsSync(p), readFile: (p: string) => fs.readFileSync(p, "utf-8"), writeFile: (p: string, c: string) => fs.writeFileSync(p, c, "utf-8"), mkdirp: (p: string) => fs.mkdirSync(p, { recursive: true }), cwd: f.addCwd };
+      const ops = { exists: (p: string) => fs.existsSync(p), readFile: (p: string) => fs.readFileSync(p, "utf-8"), writeFile: (p: string, c: string) => { fs.writeFileSync(p, c, "utf-8"); }, mkdirp: (p: string) => fs.mkdirSync(p, { recursive: true }), cwd: f.addCwd };
       const guidance = seatGuidance(snap, f.addCwd, null, ops.exists, ops.readFile, nodeGuardedReadOps)!;
       const item = guidance.items.find((i) => i.sourcePath === real)!;
       const repaired = restoreMissingGuidance(guidance, ops, nodeGuardedReadOps, createNodeWorkspaceRepository(), nodeGeneratedFileHygieneFiles);
@@ -611,7 +611,7 @@ describe("the guard holds on the loader, resume-guidance, orchestrator and plan-
     };
 
     it("an oversize swap: the gap is the item's blockId and the guard's own over-the-limit message", async () => {
-      const { item, repaired } = await gapFor((real) => fs.writeFileSync(real, BIG("# SKILL\n")));
+      const { item, repaired } = await gapFor((real) => { fs.writeFileSync(real, BIG("# SKILL\n")); });
       expect(item.unresolved).toBe(true);
       expect(repaired.gaps).toEqual([`${item.blockId}: ${fixtureOptionalText(item.unresolvedReason)}`]);
       expect(repaired.gaps[0]).toMatch(/is \d+ bytes, over the 262144-byte limit for a culture file/);
@@ -619,7 +619,7 @@ describe("the guard holds on the loader, resume-guidance, orchestrator and plan-
     });
 
     it("a hard-linked swap: a different reason yields a different gap (the text is derived, not constant)", async () => {
-      const { item, repaired } = await gapFor((real, outside) => fs.linkSync(real, nodePath.join(outside, "alias2.md")));
+      const { item, repaired } = await gapFor((real, outside) => { fs.linkSync(real, nodePath.join(outside, "alias2.md")); });
       expect(repaired.gaps).toEqual([`${item.blockId}: ${fixtureOptionalText(item.unresolvedReason)}`]);
       expect(repaired.gaps[0]).toMatch(/has 2 hard links/);
       expect(repaired.gaps[0]).not.toMatch(/over the/);

@@ -40,9 +40,9 @@ it("reports missing and signalled private-core executables truthfully", () => {
   const guard = new PrivateCoreGuard(guardedEnv, root, "hc-scratch-failed-executable", killed);
   guard.arm();
   try {
-    expect(() => hcServerUntilUp(join(root, "missing-hc"), guardedEnv, "start"))
+    expect(() => { hcServerUntilUp(join(root, "missing-hc"), guardedEnv, "start"); })
       .toThrow(/failed \(exit null, attempt 1\)/);
-    expect(() => hcServerUntilUp(killed, guardedEnv, "start")).toThrow(/failed \(exit SIGTERM, attempt 1\)/);
+    expect(() => { hcServerUntilUp(killed, guardedEnv, "start"); }).toThrow(/failed \(exit SIGTERM, attempt 1\)/);
   } finally {
     expect(guard.releaseWhenStopped()).toBe(true);
   }
@@ -97,13 +97,13 @@ const valid = (): Record<string, string | undefined> => ({
 
 describe("hc scratch refuses to reach a core it did not start (no hc needed)", () => {
   it("control: a fully private env passes", () => {
-    expect(() => assertPrivateHcEnv(valid(), ROOT)).not.toThrow();
+    expect(() => { assertPrivateHcEnv(valid(), ROOT); }).not.toThrow();
   });
 
   it("an ambient HC_SOCKET is a named refusal that creates nothing and starts nothing", () => {
     const base = tmpBase();
     expect(detectForeignHcCore({ HC_SOCKET: "/home/jim/.local/state/herdr-core/default/default.sock" })?.name).toBe("HC_SOCKET");
-    expect(() => assertNoForeignHcCore({ HC_SOCKET: "/x/default.sock" })).toThrow(HcForeignCoreError);
+    expect(() => { assertNoForeignHcCore({ HC_SOCKET: "/x/default.sock" }); }).toThrow(HcForeignCoreError);
     expect(() => startHcScratch({ baseDir: base, hcBin: "/bin/false", baseEnv: { PATH, HC_SOCKET: "/x/default.sock" } }))
       .toThrow(/HC_SOCKET=\/x\/default\.sock points at a core this helper did not start/);
     expect(readdirSync(base)).toEqual([]);
@@ -133,12 +133,12 @@ describe("hc scratch refuses to reach a core it did not start (no hc needed)", (
     ["an HC_SCOPE", { HC_SCOPE: "s" }, /HC_SCOPE is set/],
   ] as const)("refuses %s, before any hc process", (_name, change, message) => {
     const env = { ...valid(), ...change };
-    expect(() => assertPrivateHcEnv(env, ROOT)).toThrow(HcNotPrivateError);
-    expect(() => assertPrivateHcEnv(env, ROOT)).toThrow(message);
+    expect(() => { assertPrivateHcEnv(env, ROOT); }).toThrow(HcNotPrivateError);
+    expect(() => { assertPrivateHcEnv(env, ROOT); }).toThrow(message);
   });
 
   it("an HC_SOCKET inside the root passes: it is the helper's own redirect", () => {
-    expect(() => assertPrivateHcEnv({ ...valid(), HC_SOCKET: `${ROOT}/r/x.sock` }, ROOT)).not.toThrow();
+    expect(() => { assertPrivateHcEnv({ ...valid(), HC_SOCKET: `${ROOT}/r/x.sock` }, ROOT); }).not.toThrow();
   });
 
   it("a baseDir that would put the socket over the limit is refused before hc is asked, leaving nothing behind", () => {
@@ -238,7 +238,7 @@ describe.skipIf(!HC)("hc scratch against a real private core", () => {
     const root = join(baseOfLength(51), "hcs-abcdef");
     const env = { PATH, HOME: `${root}/h`, HC_SESSION: "sabcdef", XDG_CONFIG_HOME: `${root}/c`, XDG_DATA_HOME: `${root}/d`, XDG_STATE_HOME: `${root}/s`, XDG_RUNTIME_DIR: `${root}/r`, TMUX_TMPDIR: `${root}/t` };
     for (const d of ["h", "c", "d", "s", "r", "t"]) mkdirSync(join(root, d), { recursive: true, mode: 0o700 });
-    expect(assertPrivateHcEnv(env, root)).toBeUndefined();
+    expect(() => { assertPrivateHcEnv(env, root); }).not.toThrow();
     const out = spawnSync(HC!, ["server", "start"], { env, encoding: "utf8", timeout: 30_000 });
     if (out.status === 0) spawnSync(HC!, ["server", "stop"], { env, encoding: "utf8", timeout: 30_000 });
     expect(out.status, out.stdout + out.stderr).toBe(2);
@@ -297,7 +297,7 @@ describe.skipIf(!HC)("hc scratch against a real private core", () => {
     expect(existsSync(s.root)).toBe(false);
     for (const id of ids) expect(id !== null && sameProcess(id)).toBe(false);
     if (canSweepEnviron()) expect(pidsWithEnv(`HC_SESSION=${s.session}`)).toEqual([]);
-    expect(() => s.cleanup()).not.toThrow();
+    expect(() => { s.cleanup(); }).not.toThrow();
     scratches.pop();
   });
 

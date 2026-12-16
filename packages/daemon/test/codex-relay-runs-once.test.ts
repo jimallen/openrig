@@ -32,9 +32,9 @@ const writeConfig = (relayPath: string, extra = "") => {
   new CodexRuntimeAdapter({ tmux: stubOf<TmuxAdapter>({}), codexHome, stateDir: home, activityRelayPath: relayPath, fsOps: stubOf<NonNullable<ConstructorParameters<typeof CodexRuntimeAdapter>[0]["fsOps"]>>(realFs()) }).ensureCodexActivityHooks();
 };
 const realFs = () => ({
-  readFile: (f: string) => readFileSync(f, "utf8"), writeFile: (f: string, c: string) => writeFileSync(f, c), exists: (f: string) => existsSync(f),
-  mkdirp: (d: string) => mkdirSync(d, { recursive: true }), homedir: codexHome, chmod: (f: string, m: number) => chmodSync(f, m),
-  removeFile: (f: string) => unlinkSync(f),
+  readFile: (f: string) => readFileSync(f, "utf8"), writeFile: (f: string, c: string) => { writeFileSync(f, c); }, exists: (f: string) => existsSync(f),
+  mkdirp: (d: string) => mkdirSync(d, { recursive: true }), homedir: codexHome, chmod: (f: string, m: number) => { chmodSync(f, m); },
+  removeFile: (f: string) => { unlinkSync(f); },
   writeFileAtomic: (f: string, c: string, mode: number) => { const t = `${f}.tmp-${String(process.pid)}`; writeFileSync(t, c, { mode }); renameSync(t, f); },
 });
 const relayRecord = () => join(home, "state", "codex-activity-hooks", "relay-path");
@@ -55,7 +55,7 @@ function runRelay(path: string, payload: Record<string, unknown>, asPlugin: bool
     let out = "";
     child.stdout.on("data", (c: Buffer | string) => { out += typeof c === "string" ? c : c.toString("utf8"); });
     child.on("error", fail);
-    child.on("close", () => done(out));
+    child.on("close", () => { done(out); });
     child.stdin.end(JSON.stringify({ session_id: "codex-session-o9o76", cwd: project, ...payload }));
   });
 }
@@ -94,13 +94,13 @@ beforeEach(async () => {
       res.end(JSON.stringify({ ok: true }));
     });
   });
-  await new Promise<void>((r) => server.listen(0, "127.0.0.1", () => r()));
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", () => { r(); }));
   const address = server.address();
   if (!address || typeof address === "string") throw new Error("expected a TCP listener");
   baseUrl = `http://127.0.0.1:${String(address.port)}`;
 });
 afterEach(async () => {
-  await new Promise<void>((r) => server.close(() => r()));
+  await new Promise<void>((r) => server.close(() => { r(); }));
   rmSync(root, { recursive: true, force: true });
 });
 
@@ -366,7 +366,7 @@ describe("workspaces-o9o.76: on a Codex seat the relay runs once per hook when t
       OPENRIG_SESSION_NAME: SEAT, OPENRIG_RUNTIME: "claude-code", OPENRIG_HOME: home, CLAUDE_PLUGIN_ROOT: pluginRoot, CLAUDE_PROJECT_DIR: project, CODEX_HOME: codexHome };
     await new Promise<void>((done, fail) => {
       const child = spawn(process.execPath, [pluginRelay()], { env, cwd: project, stdio: ["pipe", "ignore", "ignore"] });
-      child.on("error", fail); child.on("close", () => done());
+      child.on("error", fail); child.on("close", () => { done(); });
       child.stdin.end(JSON.stringify({ hook_event_name: "Stop" }));
     });
     expect(posts("Stop")).toHaveLength(1);

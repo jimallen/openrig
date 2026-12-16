@@ -35,7 +35,7 @@ it("checks the resolved local peer even for an explicit remote-style target", as
     await expect(throwing(url, { method: "POST", headers })).rejects.toMatchObject({ code: "ERR_CREDENTIAL_OWNER_UNVERIFIED", reason: "inspection-unavailable" });
     expect(seen).toHaveLength(2);
   } finally {
-    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+    await new Promise<void>((resolve, reject) => { server.close((error) => { if (error) reject(error); else resolve(); }); });
   }
 });
 
@@ -69,7 +69,7 @@ it("the daemon's configured host client carries no credential, so a local socket
     expect(ownership).not.toHaveBeenCalled();
   } finally {
     ownership.mockRestore();
-    await new Promise<void>((resolveClose, reject) => server.close((error) => error ? reject(error) : resolveClose()));
+    await new Promise<void>((resolveClose, reject) => { server.close((error) => { if (error) reject(error); else resolveClose(); }); });
   }
 });
 
@@ -86,7 +86,7 @@ it("retains fetch response decompression for an explicitly configured remote", a
     const response = await remote(`http://127.0.0.1:${String(address.port)}`, { headers: { authorization: "Bearer synthetic-token" } });
     expect(await response.json()).toEqual({ ok: true });
   } finally {
-    await new Promise<void>((resolveClose, reject) => server.close((error) => error ? reject(error) : resolveClose()));
+    await new Promise<void>((resolveClose, reject) => { server.close((error) => { if (error) reject(error); else resolveClose(); }); });
   }
 });
 
@@ -109,7 +109,7 @@ it("does not claim that a redirected request was never sent when the next connec
     expect(count).toBe(1);
     expect(checks).toBe(2);
   } finally {
-    await new Promise<void>((resolveClose, reject) => server.close((error) => error ? reject(error) : resolveClose()));
+    await new Promise<void>((resolveClose, reject) => { server.close((error) => { if (error) reject(error); else resolveClose(); }); });
   }
 });
 
@@ -141,7 +141,7 @@ it("the managed hook copy sends with its packaged guard and fails closed if that
     await missingHook.postHookPayload({ eventFamily: "test" }, env);
     expect(seen).toEqual([undefined]);
   } finally {
-    await new Promise<void>((resolveClose, reject) => server.close((error) => error ? reject(error) : resolveClose()));
+    await new Promise<void>((resolveClose, reject) => { server.close((error) => { if (error) reject(error); else resolveClose(); }); });
     await rm(dir, { recursive: true, force: true });
   }
 });

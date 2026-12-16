@@ -86,14 +86,14 @@ describe("AgentImageLibraryService on the in-memory shelf", () => {
     lib.install("/lib", manifest("keep"), new Map());
     lib.scan();
     for (const stray of ["/elsewhere/snap", "/lib", "/lib/snap/n.md", "/lib/..", "/lib/."]) {
-      expect(() => lib.discardPending({ imagePath: stray })).toThrow(expect.objectContaining({ code: "image_not_found" }));
+      expect(() => { lib.discardPending({ imagePath: stray }); }).toThrow(expect.objectContaining({ code: "image_not_found" }));
     }
     expect(lib.list().map((e) => e.name)).toEqual(["keep", "snap"]);
     lib.discardPending(receipt);
     expect(shelf.dirs.has("/lib/snap")).toBe(false);
     expect([...shelf.files.keys()].some((p) => p.startsWith("/lib/snap/"))).toBe(false);
     expect(lib.list().map((e) => e.name)).toEqual(["keep"]);
-    expect(() => lib.discardPending(receipt)).toThrow(expect.objectContaining({ code: "image_not_found" }));
+    expect(() => { lib.discardPending(receipt); }).toThrow(expect.objectContaining({ code: "image_not_found" }));
   });
 
   it("pinPending / unpinPending act on that new image alone and refuse a forged receipt", () => {
@@ -108,13 +108,13 @@ describe("AgentImageLibraryService on the in-memory shelf", () => {
     lib.unpinPending(receipt);
     expect(shelf.isPinned("/lib/snap")).toBe(false);
     for (const stray of ["/elsewhere/snap", "/lib", "/lib/snap/n.md"]) {
-      expect(() => lib.pinPending({ imagePath: stray })).toThrow(expect.objectContaining({ code: "image_not_found" }));
-      expect(() => lib.unpinPending({ imagePath: stray })).toThrow(expect.objectContaining({ code: "image_not_found" }));
+      expect(() => { lib.pinPending({ imagePath: stray }); }).toThrow(expect.objectContaining({ code: "image_not_found" }));
+      expect(() => { lib.unpinPending({ imagePath: stray }); }).toThrow(expect.objectContaining({ code: "image_not_found" }));
     }
-    expect(() => lib.pinPending({ imagePath: "/lib/absent" })).toThrow(expect.objectContaining({ code: "image_not_found" }));
+    expect(() => { lib.pinPending({ imagePath: "/lib/absent" }); }).toThrow(expect.objectContaining({ code: "image_not_found" }));
     expect([...shelf.files.keys()].some((p) => p.endsWith("/.pinned"))).toBe(false);
     lib.commitPending(receipt);
-    expect(() => lib.discardPending(receipt)).toThrow(expect.objectContaining({ code: "image_not_found" }));
+    expect(() => { lib.discardPending(receipt); }).toThrow(expect.objectContaining({ code: "image_not_found" }));
     expect(shelf.dirs.has("/lib/snap")).toBe(true);
   });
 
@@ -186,7 +186,7 @@ describe("the node adapters keep the ports' promises", () => {
     shelf.pin(dir, "stamp\n");
     expect(shelf.isPinned(dir)).toBe(true);
     shelf.unpin(dir);
-    expect(() => shelf.unpin(dir)).not.toThrow();
+    expect(() => { shelf.unpin(dir); }).not.toThrow();
     expect(shelf.readStatsText(dir)).toBe("{}\n");
     expect(shelf.readStatsText(join(root, "lib", "one"))).toBeNull();
     expect(shelf.factsOf(join(dir, "stats.json"))).toMatchObject({ sizeBytes: 3 });
@@ -199,7 +199,7 @@ describe("the node adapters keep the ports' promises", () => {
     shelf.pin(dir, "stamp\n");
     chmodSync(dir, 0o555);
     try {
-      expect(() => shelf.unpin(dir)).toThrow(expect.objectContaining({ code: "EACCES" }));
+      expect(() => { shelf.unpin(dir); }).toThrow(expect.objectContaining({ code: "EACCES" }));
       expect(shelf.isPinned(dir)).toBe(true);
     } finally {
       chmodSync(dir, 0o755);
@@ -212,7 +212,7 @@ describe("the node adapters keep the ports' promises", () => {
     shelf.pin(dir, "stamp\n");
     shelf.discard(dir);
     expect(readdirSync(join(root, "lib")).includes("gone")).toBe(false);
-    expect(() => shelf.discard(dir)).not.toThrow();
+    expect(() => { shelf.discard(dir); }).not.toThrow();
   });
 
   it("the spec library offers .yaml/.yml files only, with text, depth-first, and none for an absent root", () => {

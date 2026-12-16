@@ -259,7 +259,7 @@ describe("HarnessTax U7b — Opt-in Full Interactive Pi TUI wrapper (security, s
       { cwd: PACKAGE_DIR, env, stdio: ["ignore", "pipe", "pipe"] },
     );
     const exited = await new Promise<number | null>((resolve) => {
-      child.on("exit", (code) => resolve(code));
+      child.on("exit", (code) => { resolve(code); });
       setTimeout(() => { child.kill("SIGKILL"); resolve(null); }, 60_000);
     });
     expect(exited).toBe(0);
@@ -283,7 +283,7 @@ describe("HarnessTax U7b — Opt-in Full Interactive Pi TUI wrapper (security, s
     hostile.stdout.on("data", (d: Buffer) => hostileOut.push(d.toString("utf8")));
     hostile.stderr.on("data", (d: Buffer) => hostileOut.push(d.toString("utf8")));
     const hostileCode = await new Promise<number | null>((resolve) => {
-      hostile.on("exit", (code) => resolve(code));
+      hostile.on("exit", (code) => { resolve(code); });
       setTimeout(() => { hostile.kill("SIGKILL"); resolve(null); }, 30_000);
     });
     expect(hostileCode).toBe(2);
@@ -546,7 +546,7 @@ describe("HarnessTax U7b — Opt-in Full Interactive Pi TUI wrapper (security, s
     child.stdout.on("data", (d: Buffer) => out.push(d.toString("utf8")));
     child.stderr.on("data", (d: Buffer) => out.push(d.toString("utf8")));
     const code = await new Promise<number | null>((resolve) => {
-      child.on("exit", (c) => resolve(c));
+      child.on("exit", (c) => { resolve(c); });
       setTimeout(() => { child.kill("SIGKILL"); resolve(null); }, 30_000);
     });
     expect(code).toBe(78);
@@ -798,7 +798,7 @@ describe("HarnessTax U7b — Opt-in Full Interactive Pi TUI wrapper (security, s
     child.stdout.on("data", (d: Buffer) => out.push(d.toString("utf8")));
     child.stderr.on("data", (d: Buffer) => out.push(d.toString("utf8")));
     const code = await new Promise<number | null>((resolve) => {
-      child.on("exit", (c) => resolve(c));
+      child.on("exit", (c) => { resolve(c); });
       setTimeout(() => { child.kill("SIGKILL"); resolve(null); }, 30_000);
     });
     expect(code).toBe(1);
@@ -818,7 +818,7 @@ describe("HarnessTax U7b — Opt-in Full Interactive Pi TUI wrapper (security, s
       launchMode: "tui",
       fsOps: {
         readFile: (p) => fs.readFileSync(p, "utf8"),
-        writeFile: (p, c) => fs.writeFileSync(p, c, "utf8"),
+        writeFile: (p, c) => { fs.writeFileSync(p, c, "utf8"); },
         exists: (p) => fs.existsSync(p),
         mkdirp: (p) => { fs.mkdirSync(p, { recursive: true }); },
       },
@@ -1093,7 +1093,7 @@ const { pathToFileURL } = require("node:url");
       res.writeHead(404);
       res.end();
     });
-    await new Promise<void>((resolve) => { server.listen(0, "127.0.0.1", () => resolve()); });
+    await new Promise<void>((resolve) => { server.listen(0, "127.0.0.1", () => { resolve(); }); });
     const addr = server.address();
     const port = typeof addr === "object" && addr ? addr.port : 0;
     try {
@@ -1124,7 +1124,7 @@ const { pathToFileURL } = require("node:url");
         { cwd: PACKAGE_DIR, env, stdio: ["ignore", "pipe", "pipe"] },
       );
       const code = await new Promise<number | null>((resolve) => {
-        child.on("exit", (c) => resolve(c));
+        child.on("exit", (c) => { resolve(c); });
         setTimeout(() => { child.kill("SIGKILL"); resolve(null); }, 20_000);
       });
       expect(code).toBe(0);
@@ -1143,7 +1143,7 @@ const { pathToFileURL } = require("node:url");
         });
       }
     } finally {
-      await new Promise<void>((resolve) => { server.close(() => resolve()); });
+      await new Promise<void>((resolve) => { server.close(() => { resolve(); }); });
     }
   }, 30_000);
 
@@ -1421,7 +1421,7 @@ const { pathToFileURL } = require("node:url");
         });
       });
       server = httpServer;
-      await new Promise<void>((resolve) => { httpServer.listen(0, "127.0.0.1", () => resolve()); });
+      await new Promise<void>((resolve) => { httpServer.listen(0, "127.0.0.1", () => { resolve(); }); });
       const addr = httpServer.address();
       const port = typeof addr === "object" && addr ? addr.port : 0;
 
@@ -1451,7 +1451,7 @@ const { pathToFileURL } = require("node:url");
         { cwd: PACKAGE_DIR, env, stdio: ["ignore", "pipe", "pipe"] },
       );
       const code = await new Promise<number | null>((resolve) => {
-        child.on("exit", (c) => resolve(c));
+        child.on("exit", (c) => { resolve(c); });
         setTimeout(() => { child.kill("SIGKILL"); resolve(null); }, 20_000);
       });
       expect(code).toBe(0);
@@ -1467,7 +1467,7 @@ const { pathToFileURL } = require("node:url");
       });
     } finally {
       const toClose = server;
-      if (toClose) await new Promise<void>((resolve) => { toClose.close(() => resolve()); });
+      if (toClose) await new Promise<void>((resolve) => { toClose.close(() => { resolve(); }); });
       db.close();
     }
   }, 30_000);

@@ -110,7 +110,7 @@ describe("extractPiUsageFacts (Pi 1.3.0, session format v3)", () => {
       const file = nodePath.join(dir, "parent.jsonl");
       const header = JSON.stringify({ type: "session", version: 3, id: "par", timestamp: at(0), cwd: "/w" });
       const rest = "\n" + JSON.stringify(ENTRIES[1]) + "\n"; // the copied a1 lands right after the stat
-      const grow = () => appendFileSync(file, rest);
+      const grow = () => { appendFileSync(file, rest); };
       // The measured schedule: the header without its newline at the stat, then the newline and a copied entry.
       writeFileSync(file, header);
       expect(await readPiSessionEntryIds(file, undefined, { afterStat: grow })).toBeNull();
@@ -119,7 +119,7 @@ describe("extractPiUsageFacts (Pi 1.3.0, session format v3)", () => {
       writeFileSync(file, header + "\n");
       expect(await readPiSessionEntryIds(file, undefined, { afterRead: grow })).toBeNull(); // grows after the read reached the end
       writeFileSync(file, header + rest);
-      expect(await readPiSessionEntryIds(file, undefined, { afterStat: () => writeFileSync(file, header + "\n") })).toBeNull(); // shrinks
+      expect(await readPiSessionEntryIds(file, undefined, { afterStat: () => { writeFileSync(file, header + "\n"); } })).toBeNull(); // shrinks
       writeFileSync(file, header + rest);
       expect([...(await readPiSessionEntryIds(file))!]).toEqual(["a1"]); // the settled file answers
     } finally { rmSync(dir, { recursive: true, force: true }); }
@@ -190,7 +190,7 @@ function runner(opts: { usageFacts?: boolean; runtime?: "pi"; header?: string | 
     { usageFacts: opts.usageFacts ?? true, runtime: opts.runtime ?? "pi" });
   core.start();
   core.handlePiLine(JSON.stringify({ type: "response", id: "pi-runner-get-state", success: true, data: { sessionFile: SESSION_FILE, sessionId: "0197a2f0" } }));
-  const refresh = (entries: unknown[]) => core.handlePiLine(JSON.stringify({ type: "response", id: "pi-runner-cursor-refresh", success: true, command: "get_entries", data: { entries, leafId: null } }));
+  const refresh = (entries: unknown[]) => { core.handlePiLine(JSON.stringify({ type: "response", id: "pi-runner-cursor-refresh", success: true, command: "get_entries", data: { entries, leafId: null } })); };
   return { core, posted, rpc, refresh };
 }
 
@@ -528,12 +528,12 @@ describe("runner → authenticated route → SQLite → cost view", () => {
         await p.refresh(forkEntries);
         await p.refresh(forkEntries);
         // The broken parent has been read (no read still in flight), and its unknown ties are stored: b1 and n7, never charged.
-        await eventually(() => expect(reads.started >= 1 && reads.finished === reads.started).toBe(true));
+        await eventually(() => { expect(reads.started >= 1 && reads.finished === reads.started).toBe(true); });
         expect(reads.lastAnswered).toBe(false);
-        await eventually(() => expect(p.view()).toMatchObject({ entries: { own: 2, unknownOrigin: { count: 2 } } }));
+        await eventually(() => { expect(p.view()).toMatchObject({ entries: { own: 2, unknownOrigin: { count: 2 } } }); });
         writeFileSync(file, valid);
         await p.refresh(forkEntries); // starts a new read, of the valid file
-        await eventually(() => expect(p.view()).toMatchObject({ entries: { own: 3, inherited: { count: 5 }, unknownOrigin: { count: 0 } } }));
+        await eventually(() => { expect(p.view()).toMatchObject({ entries: { own: 3, inherited: { count: 5 }, unknownOrigin: { count: 0 } } }); });
         expect(reads.lastAnswered).toBe(true);
         expect(p.view().costUsd).toBeCloseTo(0.55, 10);
         expect(p.d.prepare("SELECT origin FROM pi_usage_entries WHERE entry_id = 'b1'").get()).toEqual({ origin: "inherited" });
@@ -581,13 +581,13 @@ describe("runner → authenticated route → SQLite → cost view", () => {
           .then((ids) => { reads.finished += 1; reads.lastAnswered = ids !== null; return ids; });
       });
       await p.refresh(forkEntries);
-      await eventually(() => expect(reads.started === 1 && reads.finished === 1).toBe(true));
+      await eventually(() => { expect(reads.started === 1 && reads.finished === 1).toBe(true); });
       expect(reads.lastAnswered, "the torn read answered nothing").toBe(false);
       expect(p.view()).toMatchObject({ entries: { own: 2, unknownOrigin: { count: 2 } } });
       expect(p.view().costUsd).toBeCloseTo(0.05, 10); // the copied b1 is not charged
       await p.refresh(forkEntries);
       // The parent read is real file I/O; wait for its outcome to reach the store, not for a number of ticks.
-      await eventually(() => expect(p.view()).toMatchObject({ entries: { own: 3, inherited: { count: 5 }, unknownOrigin: { count: 0 } } }));
+      await eventually(() => { expect(p.view()).toMatchObject({ entries: { own: 3, inherited: { count: 5 }, unknownOrigin: { count: 0 } } }); });
       expect(p.d.prepare("SELECT origin FROM pi_usage_entries WHERE entry_id = 'b1'").get()).toEqual({ origin: "inherited" });
     } finally { rmSync(dir, { recursive: true, force: true }); }
   });

@@ -691,25 +691,25 @@ describe("a recursive delete of a computed path deletes only what its caller mad
     // Hand-counted JSON is gone.
     expect(existsSync(fileURLToPath(new URL("./scoped-delete-census.provable.json", import.meta.url)))).toBe(false);
     // Empty or below-floor population fails loudly (prevents vacuous pass from a broken walker).
-    expect(() => expectProvableFloor("src", [])).toThrow(/minimum 5/);
-    expect(() => expectProvableFloor("test", ["daemon/test/a.test.ts|f|dir"])).toThrow(/minimum 700/);
-    expect(() => expectProvableFloor("rest", [])).toThrow(/minimum 25/);
+    expect(() => { expectProvableFloor("src", []); }).toThrow(/minimum 5/);
+    expect(() => { expectProvableFloor("test", ["daemon/test/a.test.ts|f|dir"]); }).toThrow(/minimum 700/);
+    expect(() => { expectProvableFloor("rest", []); }).toThrow(/minimum 25/);
     const restBelowDeleteFloor = Array.from({ length: 25 }, (_, i) => `rest/f${String(i)}.ts|fn|dir`);
-    expect(() => expectProvableFloor("rest", restBelowDeleteFloor)).toThrow(/minimum 80/);
-    expect(() => expectProvableFloor("extra", [])).toThrow(/minimum 1/);
+    expect(() => { expectProvableFloor("rest", restBelowDeleteFloor); }).toThrow(/minimum 80/);
+    expect(() => { expectProvableFloor("extra", []); }).toThrow(/minimum 1/);
     expect(MIN_PROVABLE_BY_SECTION.extra).toEqual({ minFiles: 1, minDeletes: 1 });
-    expect(() => expectProvableFloor("extra", ["malformed-key"])).toThrow(/Malformed provable delete key/);
+    expect(() => { expectProvableFloor("extra", ["malformed-key"]); }).toThrow(/Malformed provable delete key/);
     // Positive control: a population meeting the section floor passes without any JSON entry.
     const validSrc = Array.from({ length: 10 }, (_, i) => `daemon/src/f${String(i % 5)}.ts|fn|dir${String(i)}`);
-    expect(() => expectProvableFloor("src", validSrc)).not.toThrow();
+    expect(() => { expectProvableFloor("src", validSrc); }).not.toThrow();
   });
 
   it("requires each accounted file to be scanned exactly once", () => {
     const accounted = ["a.ts", "b.ts"];
-    expect(() => expectScannedFiles(accounted, ["b.ts", "a.ts"], "fixture")).not.toThrow();
-    expect(() => expectScannedFiles(accounted, ["a.ts"], "fixture")).toThrow();
-    expect(() => expectScannedFiles(accounted, ["a.ts", "b.ts", "c.ts"], "fixture")).toThrow();
-    expect(() => expectScannedFiles(accounted, ["a.ts", "a.ts", "b.ts"], "fixture")).toThrow();
+    expect(() => { expectScannedFiles(accounted, ["b.ts", "a.ts"], "fixture"); }).not.toThrow();
+    expect(() => { expectScannedFiles(accounted, ["a.ts"], "fixture"); }).toThrow();
+    expect(() => { expectScannedFiles(accounted, ["a.ts", "b.ts", "c.ts"], "fixture"); }).toThrow();
+    expect(() => { expectScannedFiles(accounted, ["a.ts", "a.ts", "b.ts"], "fixture"); }).toThrow();
   });
 
   // Rows name Node's functions through real imports: a provenance call counts only when it resolves to one (verify-sec, part 2 second

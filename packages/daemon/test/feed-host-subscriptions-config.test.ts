@@ -51,16 +51,16 @@ describe("dynamic feed-host subscription keys — daemon store", () => {
 
   it("write side rejects loudly: non-boolean values, reserved segments, dotted host ids, and every non-matching unknown key (existing behavior byte-preserved)", () => {
     const s = store();
-    expect(() => s.set("feed.subscriptions.vps-b.enabled", "yes")).toThrow(/expected "true" or "false"/);
+    expect(() => { s.set("feed.subscriptions.vps-b.enabled", "yes"); }).toThrow(/expected "true" or "false"/);
     // Reserved segments never parse as host ids → the flat-key/unknown path owns them.
-    expect(() => s.set("feed.subscriptions.approvals.enabled", "true")).toThrow(/Unknown config key/);
-    expect(() => s.set("feed.subscriptions.auditLog.enabled", "true")).toThrow(/Unknown config key/);
+    expect(() => { s.set("feed.subscriptions.approvals.enabled", "true"); }).toThrow(/Unknown config key/);
+    expect(() => { s.set("feed.subscriptions.auditLog.enabled", "true"); }).toThrow(/Unknown config key/);
     // Dotted host ids are inexpressible in dotted keys (delimiter case).
-    expect(() => s.set("feed.subscriptions.vps.b.enabled", "true")).toThrow(/Unknown config key/);
+    expect(() => { s.set("feed.subscriptions.vps.b.enabled", "true"); }).toThrow(/Unknown config key/);
     // Per-host key set is CLOSED to {enabled} in v1.
-    expect(() => s.set("feed.subscriptions.vps-b.altitude", "high")).toThrow(/Unknown config key/);
+    expect(() => { s.set("feed.subscriptions.vps-b.altitude", "high"); }).toThrow(/Unknown config key/);
     // The pre-existing unknown-key negative, untouched.
-    expect(() => s.set("totally.unknown.key", "x")).toThrow(/Unknown config key/);
+    expect(() => { s.set("totally.unknown.key", "x"); }).toThrow(/Unknown config key/);
   });
 
   it("read side warn-and-ignores malformed persisted nodes without dropping valid ones (the ratified guard)", () => {
@@ -101,7 +101,7 @@ describe("dynamic feed-host subscription keys — CLI/daemon twin parity", () =>
     writeFileSync(configPath, JSON.stringify({ feed: { subscriptions: [{ enabled: true }, { enabled: false }] } }));
     make().reset("feed.subscriptions.0.enabled");
     expect(JSON.parse(readFileSync(configPath, "utf8"))).toEqual({ feed: { subscriptions: [null, { enabled: false }] } });
-    expect(() => make().reset("feed.subscriptions.length.enabled")).toThrow(TypeError);
+    expect(() => { make().reset("feed.subscriptions.length.enabled"); }).toThrow(TypeError);
   });
 
   const PARSE_FIXTURES: { key: string; hostId: string | null }[] = [

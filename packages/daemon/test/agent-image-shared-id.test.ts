@@ -58,7 +58,7 @@ describe("an image id two library roots share (workspaces-p646)", () => {
     });
     lib.scan();
   });
-  afterEach(() => rmSync(tmp, { recursive: true, force: true }));
+  afterEach(() => { rmSync(tmp, { recursive: true, force: true }); });
 
   function app() {
     const a: Hono<{ Variables: { agentImageLibrary: AgentImageLibraryService } }> = new Hono();
@@ -81,7 +81,7 @@ describe("an image id two library roots share (workspaces-p646)", () => {
   }
 
   it("pin(id) refuses the shared id and pins neither image", () => {
-    const refusal = refusalOf(() => lib.pin(SHARED_ID));
+    const refusal = refusalOf(() => { lib.pin(SHARED_ID); });
     expect(existsSync(join(workspaceImage, ".pinned"))).toBe(false);
     expect(existsSync(join(userImage, ".pinned"))).toBe(false);
     expect(refusal?.code).toBe("image_ambiguous");
@@ -91,7 +91,7 @@ describe("an image id two library roots share (workspaces-p646)", () => {
     writeFileSync(join(userImage, ".pinned"), "x\n");
     writeFileSync(join(workspaceImage, ".pinned"), "x\n");
     lib.scan();
-    const refusal = refusalOf(() => lib.unpin(SHARED_ID));
+    const refusal = refusalOf(() => { lib.unpin(SHARED_ID); });
     expect(existsSync(join(workspaceImage, ".pinned"))).toBe(true);
     expect(existsSync(join(userImage, ".pinned"))).toBe(true);
     expect(refusal?.code).toBe("image_ambiguous");
@@ -172,7 +172,7 @@ describe("an image id two library roots share (workspaces-p646)", () => {
 
   it("recordConsumption(id) refuses the shared id and writes neither image's stats; given a root, it writes only that one", () => {
     const now = () => new Date("2026-12-01T12:00:00.000Z");
-    expect(refusalOf(() => lib.recordConsumption(SHARED_ID, { now }))?.code).toBe("image_ambiguous");
+    expect(refusalOf(() => { lib.recordConsumption(SHARED_ID, { now }); })?.code).toBe("image_ambiguous");
     expect(existsSync(join(userImage, "stats.json"))).toBe(false);
     expect(existsSync(join(workspaceImage, "stats.json"))).toBe(false);
     lib.recordConsumption(SHARED_ID, { now, root: userRoot });
@@ -187,7 +187,7 @@ describe("an image id two library roots share (workspaces-p646)", () => {
   });
 
   it("a root that is not one of the library's roots names no image", () => {
-    expect(refusalOf(() => lib.pin(SHARED_ID, { root: tmp }))?.code).toBe("image_not_found");
+    expect(refusalOf(() => { lib.pin(SHARED_ID, { root: tmp }); })?.code).toBe("image_not_found");
     expect(lib.get(SHARED_ID, { root: tmp })).toBeNull();
   });
 
@@ -221,15 +221,15 @@ describe("an image id two library roots share (workspaces-p646)", () => {
     });
 
     it("pin(id) and unpin(id) refuse it and touch neither image", () => {
-      expect(refusalOf(() => lib.pin(SHARED_ID))?.code).toBe("image_ambiguous");
+      expect(refusalOf(() => { lib.pin(SHARED_ID); })?.code).toBe("image_ambiguous");
       writeFileSync(join(userImage, ".pinned"), "x\n");
-      expect(refusalOf(() => lib.unpin(SHARED_ID))?.code).toBe("image_ambiguous");
+      expect(refusalOf(() => { lib.unpin(SHARED_ID); })?.code).toBe("image_ambiguous");
       expect(existsSync(join(userImage, ".pinned"))).toBe(true);
       expect(existsSync(join(workspaceImage, ".pinned"))).toBe(false);
     });
 
     it("recordConsumption(id) refuses it and writes neither image's stats", () => {
-      expect(refusalOf(() => lib.recordConsumption(SHARED_ID, { incrementForkCount: false }))?.code).toBe("image_ambiguous");
+      expect(refusalOf(() => { lib.recordConsumption(SHARED_ID, { incrementForkCount: false }); })?.code).toBe("image_ambiguous");
       expect(existsSync(join(userImage, "stats.json"))).toBe(false);
     });
 

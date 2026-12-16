@@ -74,7 +74,7 @@ function rawUpgrade(path: string, extraHeaders?: Record<string, string>): Promis
     req.on("response", (res) => {
       let body = "";
       res.on("data", (chunk: Buffer) => { body += chunk.toString(); });
-      res.on("end", () => resolve({ statusCode: res.statusCode ?? 0, body }));
+      res.on("end", () => { resolve({ statusCode: res.statusCode ?? 0, body }); });
     });
     req.on("upgrade", (_res, _socket) => {
       resolve({ statusCode: 101, body: "" });
@@ -125,7 +125,7 @@ describe("terminal WebSocket route (production path)", () => {
         req.on("response", (res) => {
           let body = "";
           res.on("data", (chunk: Buffer) => { body += chunk.toString(); });
-          res.on("end", () => resolve({ statusCode: res.statusCode ?? 0, body }));
+          res.on("end", () => { resolve({ statusCode: res.statusCode ?? 0, body }); });
         });
         req.on("error", reject);
         req.end();
@@ -190,7 +190,7 @@ describe("terminal WebSocket DNS rebinding and origin protection", () => {
       req.on("response", (res) => {
         let body = "";
         res.on("data", (chunk: Buffer) => { body += chunk.toString(); });
-        res.on("end", () => resolve({ statusCode: res.statusCode ?? 0, body }));
+        res.on("end", () => { resolve({ statusCode: res.statusCode ?? 0, body }); });
       });
       req.on("upgrade", (_res, _socket) => {
         resolve({ statusCode: 101, body: "" });
@@ -298,8 +298,8 @@ describe("terminal WebSocket input ordering", () => {
     textCompletions.length = 0;
     const ws = new WebSocket(`ws://127.0.0.1:${String(ORDER_PORT)}/api/terminal/order-test`);
     await new Promise<void>((resolve, reject) => {
-      ws.onopen = () => resolve();
-      ws.onerror = () => reject(new Error("websocket failed to open"));
+      ws.onopen = () => { resolve(); };
+      ws.onerror = () => { reject(new Error("websocket failed to open")); };
     });
 
     for (const text of ["e", "c", "h", "o"]) {
@@ -413,8 +413,8 @@ describe("terminal WebSocket broker (multi-subscriber route)", () => {
   function openWs(session: string): Promise<WebSocket> {
     const ws = new WebSocket(`ws://127.0.0.1:${String(BROKER_PORT)}/api/terminal/${session}`);
     return new Promise((resolve, reject) => {
-      ws.onopen = () => resolve(ws);
-      ws.onerror = () => reject(new Error("ws failed to open"));
+      ws.onopen = () => { resolve(ws); };
+      ws.onerror = () => { reject(new Error("ws failed to open")); };
     });
   }
 
@@ -510,7 +510,7 @@ describe("terminal WebSocket detach-during-attach race", () => {
     // Close immediately on open - while the server's attach is still awaiting the
     // 120ms startPipePane.
     ws.onopen = () => { ws.close(); };
-    await new Promise<void>((resolve) => { ws.onclose = () => resolve(); });
+    await new Promise<void>((resolve) => { ws.onclose = () => { resolve(); }; });
 
     // Once attach resolves, the route must re-detach the closed subscriber, which
     // (being the last/only one) tears the broker down: stop pipe + unlink temp.
@@ -583,7 +583,7 @@ describe("terminal WebSocket send-at-open buffering (initialText race)", () => {
   it("caps pre-attach buffering instead of accepting unbounded early frames", async () => {
     sentTexts.length = 0;
     const ws = new WebSocket(`ws://127.0.0.1:${String(EARLY_PORT)}/api/terminal/early-overflow`);
-    const closed: Promise<{ code: number }> = new Promise((resolve) => { ws.onclose = (evt) => resolve({ code: evt.code }); });
+    const closed: Promise<{ code: number }> = new Promise((resolve) => { ws.onclose = (evt) => { resolve({ code: evt.code }); }; });
     ws.onopen = () => {
       for (let i = 0; i < 40; i++) {
         ws.send(JSON.stringify({ type: "text", text: `early-${String(i)}` }));
@@ -644,7 +644,7 @@ describe("terminal WebSocket attach rejection", () => {
     try {
       const failed = new WebSocket(url);
       viewers.push(failed);
-      failed.onopen = () => failed.send(JSON.stringify({ type: "text", text: "early input" }));
+      failed.onopen = () => { failed.send(JSON.stringify({ type: "text", text: "early input" })); };
       const closed = await new Promise<CloseEvent>((resolve) => { failed.onclose = resolve; });
       expect(closed.code).toBe(1011);
       expect(closed.reason).toBe("terminal attach failed");
@@ -656,7 +656,7 @@ describe("terminal WebSocket attach rejection", () => {
       viewers.push(retry);
       const frame = await new Promise<MessageEvent>((resolve) => { retry.onmessage = resolve; });
       expect(String(frame.data)).toContain("ready");
-      const retryClosed: Promise<void> = new Promise((resolve) => { retry.onclose = () => resolve(); });
+      const retryClosed: Promise<void> = new Promise((resolve) => { retry.onclose = () => { resolve(); }; });
       retry.close();
       await retryClosed;
     } finally {

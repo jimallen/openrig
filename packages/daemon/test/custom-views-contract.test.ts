@@ -15,7 +15,7 @@ function view(id: string, name: string): CustomViewWrite {
 
 interface Fixture { views: CustomViews; close(): void; drop(): void }
 const cases: [string, () => Fixture][] = [
-  ["memory", () => { const views = new FakeCustomViews(); return { views, close: () => views.close(), drop: () => views.dropTable() }; }],
+  ["memory", () => { const views = new FakeCustomViews(); return { views, close: () => { views.close(); }, drop: () => { views.dropTable(); } }; }],
   ["sqlite", () => { const db = createFullTestDb(); migrate(db, [viewsCustomSchema]); return { views: new SqliteCustomViews(db), close: () => db.close(), drop: () => { db.exec("DROP TABLE views_custom"); } }; }],
 ];
 
@@ -55,18 +55,18 @@ describe.each(cases)("custom views contract: %s", (_name, make) => {
     const f = make();
     try {
       f.views.save(view("a", "same"), "insert");
-      expect(() => f.views.save(view("b", "same"), "insert")).toThrow();
+      expect(() => { f.views.save(view("b", "same"), "insert"); }).toThrow();
       expect(() => f.views.runDefinition("not valid SQL", 1)).toThrow();
     } finally { f.close(); }
   });
   it("reports a failed storage query", () => {
     const f = make();
-    try { f.drop(); expect(() => f.views.list()).toThrow(); expect(() => f.views.getByName("missing")).toThrow(); expect(() => f.views.getById("missing")).toThrow(); expect(() => f.views.save(view("a", "alpha"), "insert")).toThrow(); expect(() => f.views.delete("missing")).toThrow(); expect(() => f.views.markEvaluated("missing", parseInstant("2001-01-01T00:00:00.000Z"))).toThrow(); }
+    try { f.drop(); expect(() => f.views.list()).toThrow(); expect(() => f.views.getByName("missing")).toThrow(); expect(() => f.views.getById("missing")).toThrow(); expect(() => { f.views.save(view("a", "alpha"), "insert"); }).toThrow(); expect(() => { f.views.delete("missing"); }).toThrow(); expect(() => { f.views.markEvaluated("missing", parseInstant("2001-01-01T00:00:00.000Z")); }).toThrow(); }
     finally { f.close(); }
   });
   it("reports a closed backend", () => {
     const f = make(); f.close();
-    expect(() => f.views.list()).toThrow(); expect(() => f.views.save(view("a", "alpha"), "insert")).toThrow();
+    expect(() => f.views.list()).toThrow(); expect(() => { f.views.save(view("a", "alpha"), "insert"); }).toThrow();
     expect(() => f.views.runDefinition("SELECT 42 AS answer", 1)).toThrow();
   });
 });

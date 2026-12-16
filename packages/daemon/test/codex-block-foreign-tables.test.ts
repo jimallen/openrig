@@ -24,9 +24,9 @@ let stateDir: string;
 const adapter = (relay = RELAY_ASSET) => new CodexRuntimeAdapter({
   tmux: stubOf<TmuxAdapter>({}), activityRelayPath: relay, codexHome, stateDir,
   fsOps: stubOf<NonNullable<ConstructorParameters<typeof CodexRuntimeAdapter>[0]["fsOps"]>>({
-    readFile: (f: string) => fs.readFileSync(f, "utf8"), writeFile: (f: string, c: string) => fs.writeFileSync(f, c),
+    readFile: (f: string) => fs.readFileSync(f, "utf8"), writeFile: (f: string, c: string) => { fs.writeFileSync(f, c); },
     exists: (f: string) => fs.existsSync(f), mkdirp: (d: string) => fs.mkdirSync(d, { recursive: true }), homedir: codexHome,
-    chmod: (f: string, m: number) => fs.chmodSync(f, m), removeFile: (f: string) => fs.unlinkSync(f),
+    chmod: (f: string, m: number) => { fs.chmodSync(f, m); }, removeFile: (f: string) => { fs.unlinkSync(f); },
     writeFileAtomic: (f: string, c: string, mode: number) => { const t = `${f}.tmp-${String(process.pid)}`; fs.writeFileSync(t, c, { mode }); fs.renameSync(t, f); },
   }),
 });
@@ -37,7 +37,7 @@ const split = (text: string) => {
   return { inside: b === -1 || e === -1 ? "" : text.slice(b, e), outside: b === -1 || e === -1 ? text : text.slice(0, b) + text.slice(e) };
 };
 /** As Codex left it on 0.166.0: its tables just before the closing sentinel of a block that was last in the file. */
-const appendInsideBlock = (tables: string) => fs.writeFileSync(configPath, config().replace(`${END}\n`, `${tables}\n${END}\n`));
+const appendInsideBlock = (tables: string) => { fs.writeFileSync(configPath, config().replace(`${END}\n`, `${tables}\n${END}\n`)); };
 const managedCommands = (text: string) => (text.match(/^command = 'node ".*activity-relay\.cjs"'$/gm) ?? []).length;
 
 beforeEach(() => {
@@ -47,7 +47,7 @@ beforeEach(() => {
   // The block last in the file: what happens when the trust records are not written after it (the case Codex appended into).
   fs.writeFileSync(configPath, "");
 });
-afterEach(() => fs.rmSync(codexHome, { recursive: true, force: true }));
+afterEach(() => { fs.rmSync(codexHome, { recursive: true, force: true }); });
 
 /** An older daemon's relay at the path shape OpenRig writes (`<root>/<parent>/daemon/assets/plugins/openrig-core/hooks/scripts/...`). */
 function olderInstall(root: string[] = ["old-prefix", "@openrig", "cli"]): string {
@@ -166,7 +166,7 @@ describe("workspaces-o9o.88: OpenRig's Codex block keeps what is not its own", (
     const older = path.join(codexHome, "older", "activity-relay.cjs");
     fs.mkdirSync(path.dirname(older), { recursive: true }); fs.copyFileSync(RELAY_ASSET, older);
     adapter(older).ensureCodexActivityHooks();
-    const firstInside = () => fs.writeFileSync(configPath, config().replace(`${BEGIN}\n`, `${BEGIN}\n[marketplaces.first]\nsource = "a"\n\n`));
+    const firstInside = () => { fs.writeFileSync(configPath, config().replace(`${BEGIN}\n`, `${BEGIN}\n[marketplaces.first]\nsource = "a"\n\n`)); };
     firstInside();
     const before = config();
     adapter().ensureCodexActivityHooks();
@@ -263,7 +263,7 @@ describe("workspaces-o9o.88: OpenRig's Codex block keeps what is not its own", (
   // OpenRig has ever written (an installed CLI's .../@openrig/cli/daemon/assets/..., a checkout's .../packages/daemon/assets/...), never by
   // position, and never by the file name alone.
   const userSessionStart = () => ["[[hooks.SessionStart]]", "[[hooks.SessionStart.hooks]]", 'type = "command"', `command = 'node "${userRelay()}"'`].join("\n");
-  const putFirstInside = (text: string) => fs.writeFileSync(configPath, config().replace(`${BEGIN}\n`, `${BEGIN}\n${text}\n\n`));
+  const putFirstInside = (text: string) => { fs.writeFileSync(configPath, config().replace(`${BEGIN}\n`, `${BEGIN}\n${text}\n\n`)); };
 
   it("RED (verify-qa): no record, a person's SessionStart group first inside the block is kept by the upsert", () => {
     blockLast();

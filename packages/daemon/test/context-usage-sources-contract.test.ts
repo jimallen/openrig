@@ -12,20 +12,20 @@ import { FakeContextUsageSources } from "./helpers/fake-context-usage-sources.js
 const seat = sessionName("owner@rig");
 interface Fixture { source: ContextUsageSources; putCanonical(text: string): void; putLegacy(text: string): void; blockCanonical(): void; putCodex(lines: string): void; corruptCodex(): void; close(): void }
 const cases: [string, () => Fixture][] = [
-  ["memory", () => { const source = new FakeContextUsageSources(); return { source, putCanonical: (text) => source.putCanonical(seat, text),
-    putLegacy: (text) => source.putLegacy(seat, text), blockCanonical: () => source.blockCanonical(seat), putCodex: (lines) => source.putCodex("thread", lines), corruptCodex: () => source.corruptCodex(), close: () => {} }; }],
+  ["memory", () => { const source = new FakeContextUsageSources(); return { source, putCanonical: (text) => { source.putCanonical(seat, text); },
+    putLegacy: (text) => { source.putLegacy(seat, text); }, blockCanonical: () => { source.blockCanonical(seat); }, putCodex: (lines) => { source.putCodex("thread", lines); }, corruptCodex: () => { source.corruptCodex(); }, close: () => {} }; }],
   ["node", () => {
     const root = mkdtempSync(join(tmpdir(), "context-source-contract-")); const codex = join(root, "codex");
     mkdirSync(join(root, "state", "context-usage"), { recursive: true }); mkdirSync(join(root, "context"), { recursive: true }); mkdirSync(codex, { recursive: true });
     const source = new NodeContextUsageSources({ host: fixedHostEnvironment(), stateDir: root, codexHome: codex });
     const path = source.getSidecarPath(seat); const legacy = join(root, "context", `${seat}.json`); const rollout = join(codex, "rollout.jsonl");
-    return { source, putCanonical: (text) => writeFileSync(path, text), putLegacy: (text) => writeFileSync(legacy, text),
-      blockCanonical: () => mkdirSync(path), putCodex: (lines) => {
+    return { source, putCanonical: (text) => { writeFileSync(path, text); }, putLegacy: (text) => { writeFileSync(legacy, text); },
+      blockCanonical: () => { mkdirSync(path); }, putCodex: (lines) => {
         const db = new Database(join(codex, "state_5.sqlite"));
         try { db.exec("CREATE TABLE IF NOT EXISTS threads (id TEXT PRIMARY KEY, rollout_path TEXT)"); db.prepare("INSERT OR REPLACE INTO threads VALUES (?, ?)").run("thread", rollout); }
         finally { db.close(); }
         writeFileSync(rollout, lines);
-      }, corruptCodex: () => writeFileSync(join(codex, "state_5.sqlite"), "not sqlite"), close: () => rmSync(root, { recursive: true, force: true }) };
+      }, corruptCodex: () => { writeFileSync(join(codex, "state_5.sqlite"), "not sqlite"); }, close: () => { rmSync(root, { recursive: true, force: true }); } };
   }],
 ];
 describe.each(cases)("ContextUsageSources contract: %s", (_name, make) => {
@@ -43,8 +43,8 @@ describe.each(cases)("ContextUsageSources contract: %s", (_name, make) => {
     try {
       f.putLegacy('{"session_id":"legacy"}'); f.putCanonical('{"session_id":"old"}');
       f.source.invalidateOccupantSidecar(seat); expect(f.source.readSidecar(seat)).toMatchObject({ ok: true, data: { session_id: "legacy" } });
-      expect(() => f.source.invalidateOccupantSidecar(seat)).not.toThrow();
-      f.blockCanonical(); expect(() => f.source.invalidateOccupantSidecar(seat)).not.toThrow();
+      expect(() => { f.source.invalidateOccupantSidecar(seat); }).not.toThrow();
+      f.blockCanonical(); expect(() => { f.source.invalidateOccupantSidecar(seat); }).not.toThrow();
       expect(f.source.readSidecar(seat)).toEqual({ ok: false, reason: "parse_error" });
     } finally { f.close(); }
   });

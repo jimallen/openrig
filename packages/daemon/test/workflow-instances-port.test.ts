@@ -95,9 +95,9 @@ describe("SqliteWorkflowInstances on the full schema", () => {
     port.insert(NEW);
     const packet = mintQitemId();
     const numbers = { branchDrive: 0, hopCount: 0, hopsBaseline: 0, [field]: Number.MAX_SAFE_INTEGER + 1 };
-    expect(() => port.insertFrontierBinding({ instanceId: "inst-1", packetId: packet, stepId: "s1", ...numbers, createdAt: instantOf(AT) }))
+    expect(() => { port.insertFrontierBinding({ instanceId: "inst-1", packetId: packet, stepId: "s1", ...numbers, createdAt: instantOf(AT) }); })
       .toThrow("stored_numeric_unavailable");
-    expect(() => port.insertFailureOccurrence({ instanceId: "inst-1", failedPacketId: packet, stepId: "s1", ...numbers, failureReason: null, failedAt: instantOf(AT) }))
+    expect(() => { port.insertFailureOccurrence({ instanceId: "inst-1", failedPacketId: packet, stepId: "s1", ...numbers, failureReason: null, failedAt: instantOf(AT) }); })
       .toThrow("stored_numeric_unavailable");
     expect(port.listFrontierBindings("inst-1")).toEqual([]);
     expect(port.listFailureOccurrences("inst-1", undefined)).toEqual([]);
@@ -230,10 +230,10 @@ describe("WorkflowInstanceStore.updateFrontier current step, over the SQLite por
       db.prepare("UPDATE workflow_instances SET version = ? WHERE instance_id = ?").run(blob, instance.instanceId);
       const malformedExpected = store.getByIdOrThrow(instance.instanceId).version;
       expect(malformedExpected).toEqual({ kind: "unavailable", reason: "stored value is not an integer" });
-      expect(() => store.updateFrontier(instance.instanceId, [], "active", { expectedVersion: 2 })).toThrow("expected version 2, actual (unavailable)");
+      expect(() => { store.updateFrontier(instance.instanceId, [], "active", { expectedVersion: 2 }); }).toThrow("expected version 2, actual (unavailable)");
       expect(db.prepare("SELECT version FROM workflow_instances WHERE instance_id = ?").pluck().get(instance.instanceId)).toEqual(blob);
       db.prepare("UPDATE workflow_instances SET version = ? WHERE instance_id = ?").run(4, instance.instanceId);
-      const update = (...args: Parameters<WorkflowInstanceStore["updateFrontier"]>): void => store.updateFrontier(...args);
+      const update = (...args: Parameters<WorkflowInstanceStore["updateFrontier"]>): void => { store.updateFrontier(...args); };
       expect(() => { Reflect.apply(update, undefined, [instance.instanceId, [], "active", { expectedVersion: blob }]); }).toThrow("expected version (unavailable), actual 4");
       expect(db.prepare("SELECT version FROM workflow_instances WHERE instance_id = ?").pluck().get(instance.instanceId)).toBe(4);
       let numericError: unknown;
@@ -371,7 +371,7 @@ describe("WorkflowInstanceStore over a fake WorkflowInstances (no SQL)", () => {
     expect((thrown as WorkflowInstanceError).details).toEqual({ instanceId: "inst-1", expectedVersion: 2, actualVersion: 4 });
     expect((thrown as WorkflowInstanceError).message).toContain("expected version 2, actual 4");
     fake.conflictNext = true;
-    expect(() => store.updateFrontier("inst-1", [], "active")).toThrow("expected version (unavailable), actual 4");
+    expect(() => { store.updateFrontier("inst-1", [], "active"); }).toThrow("expected version (unavailable), actual 4");
   });
 
   it("names the missing-schema refusals and the already-resolved failure", () => {
@@ -382,13 +382,13 @@ describe("WorkflowInstanceStore over a fake WorkflowInstances (no SQL)", () => {
     expect(() => store.bindFrontierPacket({ instanceId: "i", packetId: "q" as QitemId, stepId: "s" })).toThrow(expect.objectContaining({ code: "frontier_bindings_unavailable" }));
     expect(() => store.recordFailureOccurrence({ instanceId: "i", failedPacketId: "q" as QitemId, stepId: "s" })).toThrow(expect.objectContaining({ code: "failure_occurrences_unavailable" }));
     fake.resolution = "not_unresolved";
-    expect(() => store.resolveFailureOccurrence("i", "o", "q" as QitemId)).toThrow(expect.objectContaining({ code: "failure_occurrence_not_unresolved" }));
+    expect(() => { store.resolveFailureOccurrence("i", "o", "q" as QitemId); }).toThrow(expect.objectContaining({ code: "failure_occurrence_not_unresolved" }));
     fake.resolution = "unavailable";
-    expect(() => store.resolveFailureOccurrence("i", "o", "q" as QitemId)).not.toThrow();
+    expect(() => { store.resolveFailureOccurrence("i", "o", "q" as QitemId); }).not.toThrow();
   });
 
   it("revises a lifecycle by throwing the named conflict when the port says the instance moved", () => {
-    expect(() => new WorkflowInstanceStore(new MemoryInstances()).reviseLifecycle("i", 1, "2", "d", {})).toThrow(expect.objectContaining({ code: "instance_version_conflict" }));
+    expect(() => { new WorkflowInstanceStore(new MemoryInstances()).reviseLifecycle("i", 1, "2", "d", {}); }).toThrow(expect.objectContaining({ code: "instance_version_conflict" }));
   });
 
   it("maps every commitLifecycleRevision port outcome to its exact domain result or error", () => {
@@ -719,7 +719,7 @@ describe("time fields at the ports", () => {
     const store = new WorkflowInstanceStore(new SqliteWorkflowInstances(db), () => AT);
     const created = store.create({ workflowName: "wf", workflowVersion: "1", createdBySession: "a@rig" });
     for (const bad of ["2026-11-24 10:00:00", "2026-11-24T10:00:00+01:00", "tomorrow"]) {
-      expect(() => store.updateFrontier(created.instanceId, [], "completed", { completedAt: parseInstant(bad, "test.completedAt") })).toThrow(InvalidTimeValueError);
+      expect(() => { store.updateFrontier(created.instanceId, [], "completed", { completedAt: parseInstant(bad, "test.completedAt") }); }).toThrow(InvalidTimeValueError);
     }
     expect(store.getByIdOrThrow(created.instanceId).completedAt).toBeNull();
     store.updateFrontier(created.instanceId, [], "completed", { completedAt: parseInstant(GOOD, "test.completedAt") });

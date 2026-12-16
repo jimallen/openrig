@@ -46,11 +46,11 @@ describe("exp7: a deferred handover runs at an idle boundary or names why not", 
     let clock = new Date(requested.getTime() + 60_000);
     const handedOver: string[] = [];
     const sweep = new PendingRenewalSweep({
-      pending: () => store.pending(), now: () => clock, expireDue: (now) => store.expireDue(now),
+      pending: () => store.pending(), now: () => clock, expireDue: (now) => { store.expireDue(now); },
       observe: (): Promise<RenewalObservation> => Promise.resolve({ facts: { ...idleAtPromptWithOpenWork(3), now: clock }, backgroundEvidence: "observed" }),
       hold: () => Promise.resolve(null), claim: (id, now) => store.claim(id, now),
       handover: async (row, beforeCutover) => { if (!await beforeCutover()) return { ok: false }; handedOver.push(row.id); return { ok: true }; },
-      defer: (id, detail) => store.defer(id, detail), failPending: (id, detail) => store.failPending(id, detail), finish: (id, state, detail) => store.finish(id, state, detail),
+      defer: (id, detail) => { store.defer(id, detail); }, failPending: (id, detail) => { store.failPending(id, detail); }, finish: (id, state, detail) => { store.finish(id, state, detail); },
     });
     for (let minute = 1; minute <= 121; minute += 1) { clock = new Date(requested.getTime() + minute * 60_000); await sweep.sweep(); }
     expect(handedOver).toEqual(["3511bfd3"]);  // at the first sweep: open work does not block a handover between turns
@@ -93,11 +93,11 @@ describe("exp7: a deferred handover runs at an idle boundary or names why not", 
     store.create({ id: "w1", seat, requestedAt: requested.toISOString(), expiresAt: new Date(requested.getTime() + 90_000).toISOString(), source: "rebuild", reason: "context", requestedBy: "exec-cos@openrig", state: "pending" });
     let clock = new Date(requested.getTime() + 60_000);
     const sweep = new PendingRenewalSweep({
-      pending: () => store.pending(), now: () => clock, expireDue: (now) => store.expireDue(now),
+      pending: () => store.pending(), now: () => clock, expireDue: (now) => { store.expireDue(now); },
       observe: (): Promise<RenewalObservation | null> => { const facts = shape({ ...idleAtPromptWithOpenWork(3), now: clock }); return Promise.resolve(facts ? { facts, backgroundEvidence: evidence } : null); },
       hold: () => Promise.resolve(null), claim: (id, now) => store.claim(id, now),
       handover: async (_row, beforeCutover) => ({ ok: await beforeCutover() }),
-      defer: (id, detail) => store.defer(id, detail), failPending: (id, detail) => store.failPending(id, detail), finish: (id, state, detail) => store.finish(id, state, detail),
+      defer: (id, detail) => { store.defer(id, detail); }, failPending: (id, detail) => { store.failPending(id, detail); }, finish: (id, state, detail) => { store.finish(id, state, detail); },
     });
     await sweep.sweep();
     expect(store.list(seat)).toMatchObject([{ state: "pending" }]);
@@ -114,11 +114,11 @@ describe("exp7: a deferred handover runs at an idle boundary or names why not", 
     store.create({ id: "f1", seat, requestedAt: requested.toISOString(), expiresAt: new Date(requested.getTime() + 600_000).toISOString(), source: "rebuild", reason: "context", requestedBy: "exec-cos@openrig", state: "pending" });
     let live: LiveSeatState = "idle";
     const sweep = new PendingRenewalSweep({
-      pending: () => store.pending(), now: () => new Date(requested.getTime() + 60_000), expireDue: (now) => store.expireDue(now),
+      pending: () => store.pending(), now: () => new Date(requested.getTime() + 60_000), expireDue: (now) => { store.expireDue(now); },
       observe: (): Promise<RenewalObservation> => Promise.resolve({ facts: { ...idleAtPromptWithOpenWork(0), liveState: live }, backgroundEvidence: "observed" }),
       hold: () => Promise.resolve(null), claim: (id, now) => store.claim(id, now),
       handover: async (_row, beforeCutover) => { live = "working"; return { ok: await beforeCutover() }; },
-      defer: (id, detail) => store.defer(id, detail), failPending: (id, detail) => store.failPending(id, detail), finish: (id, state, detail) => store.finish(id, state, detail),
+      defer: (id, detail) => { store.defer(id, detail); }, failPending: (id, detail) => { store.failPending(id, detail); }, finish: (id, state, detail) => { store.finish(id, state, detail); },
     });
     await sweep.sweep();
     expect(store.list(seat)).toMatchObject([{ state: "pending" }]);

@@ -85,7 +85,7 @@ describe.skipIf(!hasProcFs() || !canSweepEnviron())("the watchdog stops a privat
     const fd = fs.openSync(errFile, "w");
     const reaper = reapWhenOwnerDies({ ownerPid: core.owner.pid!, environ: [core.entry], hcCores: [{ hc: core.hc, runtimeDir: core.runtimeDir, session: core.session }], stderrFd: fd, label: "hc-core-test" });
     fs.closeSync(fd);
-    cleanups.push(() => reaper.disarm());
+    cleanups.push(() => { reaper.disarm(); });
     core.owner.kill("SIGKILL");
     expect(await untilGone(core.pids, 15_000), "every process of the core is gone").toEqual([]);
     const log = fs.readFileSync(core.hcLog, "utf8");
@@ -108,7 +108,7 @@ describe.skipIf(!hasProcFs() || !canSweepEnviron())("the watchdog stops a privat
 
   it("the watchdog arms only through assertPrivateHcTarget: a refused target arms nothing", () => {
     const core = standInCore(0);
-    const arm = (t: { hc: string; runtimeDir: string; session: string }) => () => reapWhenOwnerDies({ ownerPid: core.owner.pid!, hcCores: [t], label: "hc-core-test" }).disarm();
+    const arm = (t: { hc: string; runtimeDir: string; session: string }) => () => { reapWhenOwnerDies({ ownerPid: core.owner.pid!, hcCores: [t], label: "hc-core-test" }).disarm(); };
     expect(arm({ hc: "hc", runtimeDir: core.runtimeDir, session: core.session })).toThrow(/absolute path the fixture was given/);
     expect(arm({ hc: core.hc, runtimeDir: core.runtimeDir, session: "" })).toThrow(/HC_SESSION is unset or empty/);
     expect(arm({ hc: core.hc, runtimeDir: core.runtimeDir, session: "default" })).toThrow(/live hc install uses/);
@@ -120,9 +120,9 @@ describe.skipIf(!hasProcFs() || !canSweepEnviron())("the watchdog stops a privat
     for (const swap of ["runtime dir", "herdr-core"] as const) {
       const core = standInCore(2);
       const elsewhere = fs.realpathSync(mkPrivateHcRoot(os.tmpdir(), "reaper-hc-else-"));
-      cleanups.push(() => fs.rmSync(elsewhere, { recursive: true, force: true }));
+      cleanups.push(() => { fs.rmSync(elsewhere, { recursive: true, force: true }); });
       const reaper = reapWhenOwnerDies({ ownerPid: core.owner.pid!, hcCores: [{ hc: core.hc, runtimeDir: core.runtimeDir, session: core.session }], label: "hc-core-test" });
-      cleanups.push(() => reaper.disarm());
+      cleanups.push(() => { reaper.disarm(); });
       if (swap === "runtime dir") { fs.rmdirSync(core.runtimeDir); fs.symlinkSync(elsewhere, core.runtimeDir); }
       else fs.symlinkSync(elsewhere, path.join(core.runtimeDir, "herdr-core"));
       core.owner.kill("SIGKILL");
@@ -137,7 +137,7 @@ describe("assertPrivateHcTarget: only a test's own private core (workspaces-1lk,
   /** A private root of this process, a stand-in hc in it, and a fake live install (inside the root, so no row reads the real one). */
   function setup() {
     const root = fs.realpathSync(mkPrivateHcRoot(os.tmpdir(), "reaper-hc-target-"));
-    cleanups.push(() => fs.rmSync(root, { recursive: true, force: true }));
+    cleanups.push(() => { fs.rmSync(root, { recursive: true, force: true }); });
     const hc = path.join(root, "hc");
     fs.writeFileSync(hc, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
     const runtimeDir = path.join(root, "r");
@@ -204,7 +204,7 @@ describe("assertPrivateHcTarget: only a test's own private core (workspaces-1lk,
     expect(check(t.root), "the root itself").toThrow(/not inside a temp root this process made/);
     // A temp dir this process did not make through mkPrivateHcRoot.
     const foreign = fs.mkdtempSync(path.join(os.tmpdir(), "reaper-hc-foreign-"));
-    cleanups.push(() => fs.rmSync(foreign, { recursive: true, force: true }));
+    cleanups.push(() => { fs.rmSync(foreign, { recursive: true, force: true }); });
     expect(check(foreign)).toThrow(/not inside a temp root this process made/);
     // Inside the root by its text, outside by where it resolves.
     fs.symlinkSync(foreign, path.join(t.root, "escape"));
@@ -270,12 +270,12 @@ describe.skipIf(!hasProcFs() || !canSweepEnviron())("the private-core guard arms
       ["no hc binary given", { XDG_RUNTIME_DIR: core.runtimeDir, HC_SESSION: core.session }, core.dir, "", /absolute path the fixture was given/],
     ];
     const foreign = fs.mkdtempSync(path.join(os.tmpdir(), "reaper-hc-foreign-"));
-    cleanups.push(() => fs.rmSync(foreign, { recursive: true, force: true }));
+    cleanups.push(() => { fs.rmSync(foreign, { recursive: true, force: true }); });
     fs.mkdirSync(path.join(foreign, "r"));
     cases.push(["a root this process did not make", { XDG_RUNTIME_DIR: path.join(foreign, "r"), HC_SESSION: core.session }, foreign, core.hc, /not inside a temp root this process made/]);
     for (const [name, env, root, hc, refusal] of cases) {
       const guard = new PrivateCoreGuard(env, root, label, hc);
-      expect(() => guard.arm(), name).toThrow(refusal);
+      expect(() => { guard.arm(); }, name).toThrow(refusal);
       expect(watchdogArgs(label), `${name}: nothing armed`).toEqual([]);
     }
   });
@@ -283,7 +283,7 @@ describe.skipIf(!hasProcFs() || !canSweepEnviron())("the private-core guard arms
   it("PrivateCore's injected stand-in hc is the binary its guard's watchdog runs", () => {
     const tag = `lkp${String(process.pid % 1000)}`;
     const stand = fs.realpathSync(mkPrivateHcRoot(os.tmpdir(), "reaper-hc-stand-"));
-    cleanups.push(() => fs.rmSync(stand, { recursive: true, force: true }));
+    cleanups.push(() => { fs.rmSync(stand, { recursive: true, force: true }); });
     const fake = path.join(stand, "hc");
     fs.writeFileSync(fake, `#!/bin/sh\necho "$*" >> "${path.join(stand, "calls")}"\nexit 0\n`, { mode: 0o755 });
     const pc = new PrivateCore(tag, {}, fake);

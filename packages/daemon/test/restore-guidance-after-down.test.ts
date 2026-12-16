@@ -86,7 +86,7 @@ function mockTmux(opts: { noPane?: boolean | undefined } = {}): TmuxAdapter {
 const nodeFs = {
   exists: (p: string) => fs.existsSync(p),
   readFile: (p: string) => fs.readFileSync(p, "utf-8"),
-  writeFile: (p: string, c: string) => fs.writeFileSync(p, c),
+  writeFile: (p: string, c: string) => { fs.writeFileSync(p, c); },
   mkdirp: (p: string) => fs.mkdirSync(p, { recursive: true }),
 };
 
@@ -281,7 +281,7 @@ describe("a seat's guidance across rig down then rig up --existing (exact resume
     expect(sessionRegistry.getBindingForNode(nodeId)?.tmuxSession).toBeTruthy();
     const { result } = await downThenUpExisting(rigId, guidanceFile, {
       podAware,
-      betweenDownAndUp: () => expect(sessionRegistry.getBindingForNode(nodeId), "rig down cleared the binding").toBeNull(),
+      betweenDownAndUp: () => { expect(sessionRegistry.getBindingForNode(nodeId), "rig down cleared the binding").toBeNull(); },
     });
     expect(result.warnings.filter((w) => w.includes("FR-5"))).toEqual([]);
   });
@@ -352,7 +352,7 @@ describe("a seat's guidance across rig down then rig up --existing (exact resume
   it("a block whose source is gone is disclosed: the seat stays resumed, the rig is not fully_restored", async () => {
     const { rigId, guidanceFile } = launchedSeat();
     const { result } = await downThenUpExisting(rigId, guidanceFile, {
-      betweenDownAndUp: () => fs.rmSync(path.join(spec, "SOP.md")),
+      betweenDownAndUp: () => { fs.rmSync(path.join(spec, "SOP.md")); },
     });
     const lead = result.nodes.find((n) => n.logicalId === "lead");
     expect(lead?.status).toBe("resumed"); // the native session is running; that stays true
@@ -377,7 +377,7 @@ describe("a seat's guidance across rig down then rig up --existing (exact resume
     const { rigId, guidanceFile } = launchedSeat();
     const halfBlock = `# Notes\n${MANAGED_BLOCK_START("SOP.md")}\nhalf of an old block, its END marker lost\n`;
     const { result, fileAtHarnessStart } = await downThenUpExisting(rigId, guidanceFile, {
-      betweenDownAndUp: () => fs.writeFileSync(guidanceFile, halfBlock),
+      betweenDownAndUp: () => { fs.writeFileSync(guidanceFile, halfBlock); },
     });
     // Appending even the other missing block would let the next rig down strip from the lone BEGIN
     // to that block's END (review50-r2, round 1 F1), so the file is left exactly as it is.
@@ -393,7 +393,7 @@ describe("a seat's guidance across rig down then rig up --existing (exact resume
     const { rigId, guidanceFile } = launchedSeat();
     const { result } = await downThenUpExisting(rigId, guidanceFile, {
       noPane: true, // the joined-resume proof can't find a pane: attention_required, session preserved
-      betweenDownAndUp: () => fs.rmSync(path.join(spec, "SOP.md")),
+      betweenDownAndUp: () => { fs.rmSync(path.join(spec, "SOP.md")); },
     });
     const lead = result.nodes.find((n) => n.logicalId === "lead");
     expect(lead?.status).toBe("attention_required");
@@ -404,7 +404,7 @@ describe("a seat's guidance across rig down then rig up --existing (exact resume
     const { rigId, guidanceFile } = launchedSeat();
     const stray = `# Preface\n<!-- BEGIN OpenRig MANAGED BLOCK: someone-elses-block -->\nMy own notes, written after that stray marker.\n`;
     const { result, fileAtHarnessStart } = await downThenUpExisting(rigId, guidanceFile, {
-      betweenDownAndUp: () => fs.writeFileSync(guidanceFile, stray),
+      betweenDownAndUp: () => { fs.writeFileSync(guidanceFile, stray); },
     });
     expect(fileAtHarnessStart).toBe(stray); // not written at all
     const lead = result.nodes.find((n) => n.logicalId === "lead");
@@ -435,7 +435,7 @@ describe("a seat's guidance across rig down then rig up --existing (exact resume
   it("an older auto startup file whose source is gone is a disclosed gap, never a silent fully_restored", async () => {
     const { rigId, guidanceFile } = launchedSeat({ autoGuidanceFile: true });
     const { result, fileAtHarnessStart } = await downThenUpExisting(rigId, guidanceFile, {
-      betweenDownAndUp: () => fs.rmSync(path.join(spec, "NOTES.md")),
+      betweenDownAndUp: () => { fs.rmSync(path.join(spec, "NOTES.md")); },
     });
     expect(fileAtHarnessStart).toContain(MANAGED_BLOCK_START("SOP.md")); // the rest still comes back
     expect(fileAtHarnessStart).not.toContain(MANAGED_BLOCK_START("NOTES.md"));
@@ -450,7 +450,7 @@ describe("a seat's guidance across rig down then rig up --existing (exact resume
     const { rigId, guidanceFile } = launchedSeat();
     const truncated = `# Preface\n<!-- BEGIN OpenRig MANAGED BLOCK: \nMy own notes after a marker cut short.\n`;
     const { result, fileAtHarnessStart } = await downThenUpExisting(rigId, guidanceFile, {
-      betweenDownAndUp: () => fs.writeFileSync(guidanceFile, truncated),
+      betweenDownAndUp: () => { fs.writeFileSync(guidanceFile, truncated); },
     });
     expect(fileAtHarnessStart).toBe(truncated);
     const lead = result.nodes.find((n) => n.logicalId === "lead");
@@ -467,7 +467,7 @@ describe("a seat's guidance across rig down then rig up --existing (exact resume
     const { rigId, guidanceFile } = launchedSeat();
     const truncated = `# Preface\n<!-- BEGIN RIGGED MANAGED BLOCK: \nMy own notes after a legacy marker cut short.\n`;
     const { result, fileAtHarnessStart } = await downThenUpExisting(rigId, guidanceFile, {
-      betweenDownAndUp: () => fs.writeFileSync(guidanceFile, truncated),
+      betweenDownAndUp: () => { fs.writeFileSync(guidanceFile, truncated); },
     });
     expect(fileAtHarnessStart).toContain(MANAGED_BLOCK_START("lead-role"));
     expect(result.rigResult).toBe("fully_restored");
@@ -481,7 +481,7 @@ describe("a seat's guidance across rig down then rig up --existing (exact resume
     const { rigId, guidanceFile } = launchedSeat();
     const tricky = `# Preface\n${MANAGED_BLOCK_START("a")}\nblock a\n${MANAGED_BLOCK_END("a")} my note on the same line\nMy own notes below it.\n`;
     const { result, fileAtHarnessStart } = await downThenUpExisting(rigId, guidanceFile, {
-      betweenDownAndUp: () => fs.writeFileSync(guidanceFile, tricky),
+      betweenDownAndUp: () => { fs.writeFileSync(guidanceFile, tricky); },
     });
     expect(fileAtHarnessStart).toBe(tricky);
     const lead = result.nodes.find((n) => n.logicalId === "lead");
