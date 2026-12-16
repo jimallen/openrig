@@ -1064,7 +1064,7 @@ describe("workspaces-q0ygw.7: guarded_exec steps pass the seat guard", () => {
     const tmp = mkTempDir("q07-pkill-");
     const tag = `q07k${String(Date.now() % 1000000)}`;
     const copy = path.join(tmp, tag);
-    execFileSync("/usr/bin/cp", ["/usr/bin/sleep", copy]);
+    symlinkSync(existsSync("/usr/bin/sleep") ? "/usr/bin/sleep" : "/bin/sleep", copy);
     const target = spawn("/bin/sh", ["-c", 'exec "$0" 300', copy], { stdio: "ignore" });
     await new Promise<void>((resolve, reject) => { target.once("spawn", () => { resolve(); }); target.once("error", reject); });
     pidsToReap.push(target.pid!);

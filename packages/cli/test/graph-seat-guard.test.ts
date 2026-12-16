@@ -6,7 +6,7 @@
 // the command line that carries it.
 import { spawn, type ChildProcess } from "node:child_process";
 import { hermeticGitEnv } from "./helpers/hermetic-git-env.js";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomBytes } from "node:crypto";
@@ -51,10 +51,13 @@ function workspace(): { dir: string; home: string; tag: string } {
   return { dir, home, tag: `q06t${randomBytes(4).toString("hex")}` };
 }
 
-/** Start a copy of /usr/bin/sleep named `name` in `dir`; resolves once it is running. */
+const SLEEP_BIN = ["/usr/bin/sleep", "/bin/sleep"].find(existsSync) ?? "/bin/sleep";
+const KILL_BIN = ["/usr/bin/kill", "/bin/kill"].find(existsSync) ?? "/bin/kill";
+
+/** Start sleep through a uniquely named symlink `name` in `dir`; resolves once it is running. */
 async function target(dir: string, name: string): Promise<ChildProcess> {
   const path = join(dir, name);
-  copyFileSync("/usr/bin/sleep", path);
+  symlinkSync(SLEEP_BIN, path);
   // A literal command word (scoped-delete census rule 2): sh execs the copy, so the running process is the uniquely named binary.
   const child = spawn("/bin/sh", ["-c", 'exec "$0" 300', path], { stdio: "ignore" });
   started.push(child);
@@ -151,7 +154,7 @@ describe("workspaces-q0ygw.6: rig graph refuses exec nodes the seat guard would 
     const spec = [
       "version: 1", `graph_id: q06n-${w.tag}`, "nodes:",
       "  - id: harmless", "    kind: exec", `    argv: ${JSON.stringify(["/usr/bin/true"])}`,
-      "  - id: pidkill", "    kind: exec", "    depends_on: [harmless]", `    argv: ${JSON.stringify(["/usr/bin/kill", String(victim.pid)])}`,
+      "  - id: pidkill", "    kind: exec", "    depends_on: [harmless]", `    argv: ${JSON.stringify([KILL_BIN, String(victim.pid)])}`,
       "  - id: gitinit", "    kind: exec", "    depends_on: [pidkill]", `    argv: ${JSON.stringify(["/usr/bin/git", "-c", "core.hooksPath=/dev/null", "init", "-q", repo])}`,
     ].join("\n") + "\n";
     const result = await runGraph(["run", "--stdin", "--json"], w.home, w.dir, spec);
