@@ -124,7 +124,7 @@ describe("qitem-render-driver D3 — mission NEEDS-YOU shows which slice each it
   it("GREEN pin (no fabrication): a mission-scope item whose `where` lacks /slices/ invents no slice ref", () => {
     missionState.data = missionReview([missionScopeItem()]);
     const { container } = render(withQuery(<MissionReviewTab missionId="m" />));
-    const band = container.textContent ?? "";
+    const band = container.textContent;
     expect(band).toContain("a mission-scope attention item");
     expect(band, "no slices/ token may be fabricated for a mission-scope item").not.toContain("slices/");
     expect(band, "no alpha/beta slice name may leak onto a mission-scope row").not.toMatch(/\b(alpha|beta)\b/);
@@ -147,7 +147,7 @@ describe("qitem-render-driver #5a — VERIFY LINEAGE tokens are all labelled", (
     const token = screen.getByTestId("lineage-freshness");
     // The freshness value must not stand alone: its own element (or an
     // immediately adjacent label) must name what the value describes.
-    const own = (token.textContent ?? "").trim();
+    const own = token.textContent.trim();
     expect(
       /freshness/i.test(own),
       `freshness token must be labelled; rendered bare as "${own}"`,
@@ -156,7 +156,7 @@ describe("qitem-render-driver #5a — VERIFY LINEAGE tokens are all labelled", (
 
   it("GREEN pin: proven-at / merged-at / main tip labels are preserved verbatim", () => {
     const { container } = render(<VerifyLineageCard lineage={lineage({ candidateSha: "cafe1234", mergeSha: null, mainTip: "tip99" })} />);
-    const text = container.textContent ?? "";
+    const text = container.textContent;
     expect(text).toContain("proven-at");
     expect(text).toContain("cafe1234");
     expect(text).toContain("merged-at");

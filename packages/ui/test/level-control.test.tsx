@@ -77,7 +77,7 @@ describe("LevelControl (OPR.0.4.1.27 Unit 3)", () => {
     mockHighlights({});
     const { findByTestId } = withQC(<LevelControl />);
     const readout = await findByTestId("level-control-readout");
-    await waitFor(() => expect(readout.textContent ?? "").toMatch(/highlights/i));
+    await waitFor(() => expect(readout.textContent).toMatch(/highlights/i));
   });
 
   it("clicking a level calls setLevel → POSTs the changed keys (needs-you turns 3 off)", async () => {

@@ -34,6 +34,10 @@ function must<T>(value: T | null | undefined, label = "value"): T {
   return value;
 }
 
+function isPostInit(init: unknown): boolean {
+  return typeof init === "object" && init !== null && "method" in init && init.method === "POST";
+}
+
 const mockFetch = vi.fn();
 globalThis.fetch = mockFetch;
 
@@ -149,7 +153,7 @@ describe("TopologyTreeView host level (FR-1)", () => {
     fireEvent.click(must(screen.getByTestId("topology-host-vps-a").querySelector("button"), "vps-a button"));
     await waitFor(() => {
       const post = mockFetch.mock.calls.find(
-        ([url, init]) => String(url) === "/api/config/host.selected" && (init as RequestInit)?.method === "POST",
+        ([url, init]) => String(url) === "/api/config/host.selected" && isPostInit(init),
       );
       expect(post).toBeTruthy();
       if (!post) throw new Error("expected POST call");
@@ -176,7 +180,7 @@ describe("HostIndicator (FR-3 — truthful states)", () => {
     await waitFor(() => expect(screen.getByTestId("host-indicator")).toBeTruthy());
     const el = screen.getByTestId("host-indicator");
     expect(el.getAttribute("data-state")).toBe("local");
-    expect(el.textContent?.toLowerCase()).toContain("localhost");
+    expect(el.textContent.toLowerCase()).toContain("localhost");
   });
 
   it("local with an own-name renders the name (quiet register)", async () => {
@@ -194,7 +198,7 @@ describe("HostIndicator (FR-3 — truthful states)", () => {
     await waitFor(() =>
       expect(screen.getByTestId("host-indicator").getAttribute("data-state")).toBe("viewing"),
     );
-    expect(screen.getByTestId("host-indicator").textContent?.toLowerCase()).toContain("vps-a");
+    expect(screen.getByTestId("host-indicator").textContent.toLowerCase()).toContain("vps-a");
   });
 
   it("a selected host whose registry probe reads unreachable renders the red state", async () => {
@@ -203,7 +207,7 @@ describe("HostIndicator (FR-3 — truthful states)", () => {
     await waitFor(() =>
       expect(screen.getByTestId("host-indicator").getAttribute("data-state")).toBe("unreachable"),
     );
-    expect(screen.getByTestId("host-indicator").textContent?.toLowerCase()).toContain("vps-b");
+    expect(screen.getByTestId("host-indicator").textContent.toLowerCase()).toContain("vps-b");
   });
 });
 
@@ -502,7 +506,7 @@ describe("SubscriptionToggleList HOSTS section (FR-5 — complete, don't rebuild
     await waitFor(() => {
       const post = mockFetch.mock.calls.find(
         ([url, init]) =>
-          String(url) === "/api/config/feed.subscriptions.vps-a.enabled" && (init as RequestInit)?.method === "POST",
+          String(url) === "/api/config/feed.subscriptions.vps-a.enabled" && isPostInit(init),
       );
       expect(post).toBeTruthy();
       if (!post) throw new Error("expected POST call");

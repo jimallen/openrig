@@ -168,7 +168,7 @@ test("oi4t.23.88+: no-unnecessary-condition is enabled at error on cohort files,
   const ruleName = "@typescript-eslint/no-unnecessary-condition";
   const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
   assert.ok(javascript.rules[ruleName] === undefined || OFF.has(severity(javascript.rules[ruleName])), `${ruleName} must stay off JavaScript`);
-  assert.ok(NO_UNNECESSARY_CONDITION_FILES.length >= 126);
+  assert.ok(NO_UNNECESSARY_CONDITION_FILES.length >= 156);
   const slice_workspaces_oi4t_23_88_files = [
     "packages/cli/src/commands/workflow.ts",
     "packages/cli/src/commands/up.ts",
@@ -324,6 +324,41 @@ test("oi4t.23.88+: no-unnecessary-condition is enabled at error on cohort files,
   ];
   for (const relPath of slice_workspaces_oi4t_23_91_files) {
     assert.ok(NO_UNNECESSARY_CONDITION_FILES.includes(relPath), `workspaces-oi4t.23.91 file missing from NO_UNNECESSARY_CONDITION_FILES: ${relPath}`);
+  }
+  const slice_workspaces_oi4t_23_90_files = [
+    "packages/ui/test/rig-status-launch-control.test.tsx",
+    "packages/ui/test/app-shell.test.tsx",
+    "packages/ui/src/components/LibraryReview.tsx",
+    "packages/ui/src/components/files/FilesWorkspace.tsx",
+    "packages/ui/test/usePlugins.test.tsx",
+    "packages/ui/src/components/PackageDetail.tsx",
+    "packages/ui/src/components/topology/TerminalLauncher.tsx",
+    "packages/ui/src/hooks/useFeedSubscriptions.ts",
+    "packages/ui/test/mh2-host-level.test.tsx",
+    "packages/ui/src/components/specs/PluginDetailPage.tsx",
+    "packages/ui/src/components/specs/SkillDetailPage.tsx",
+    "packages/ui/src/components/system/SettingsTab.tsx",
+    "packages/ui/src/components/topology/HostMultiRigGraph.tsx",
+    "packages/ui/src/hooks/useNodePreview.ts",
+    "packages/ui/test/live-node-details.test.tsx",
+    "packages/ui/test/p5-subscription-toggle.test.tsx",
+    "packages/ui/test/query-hooks.test.tsx",
+    "packages/ui/test/setup.ts",
+    "packages/ui/src/components/RigGraph.tsx",
+    "packages/ui/src/components/graphics/RuntimeMark.tsx",
+    "packages/ui/src/components/project/ScopePages.tsx",
+    "packages/ui/src/lib/copy-text.ts",
+    "packages/ui/test/feed-card-no-source-type-leak.test.tsx",
+    "packages/ui/test/level-control.test.tsx",
+    "packages/ui/test/markdown-viewer.test.tsx",
+    "packages/ui/test/review-needs-you-slice-ref.test.tsx",
+    "packages/ui/src/components/AgentSpecReview.tsx",
+    "packages/ui/src/components/RigSpecReview.tsx",
+    "packages/ui/src/components/ThemeProvider.tsx",
+    "packages/ui/src/components/drawer-viewers/FileViewer.tsx",
+  ];
+  for (const relPath of slice_workspaces_oi4t_23_90_files) {
+    assert.ok(NO_UNNECESSARY_CONDITION_FILES.includes(relPath), `workspaces-oi4t.23.90 file missing from NO_UNNECESSARY_CONDITION_FILES: ${relPath}`);
   }
   for (const rel of NO_UNNECESSARY_CONDITION_FILES) {
     const cfg = await eslint.calculateConfigForFile(join(ROOT, rel));

@@ -82,7 +82,7 @@ function JournalSubList({ installId }: { installId: string }) {
     );
   }
 
-  if (!entries || entries.length === 0) {
+  if (entries.length === 0) {
     return (
       <div className="pl-spacing-6 py-spacing-2 text-label-sm text-foreground-muted">
         No journal entries
@@ -242,31 +242,29 @@ export function PackageDetail(): JSX.Element {
   }
 
   // API returns installs newest-first with deterministic tiebreaker
-  const sortedInstalls = installs ?? [];
+  const sortedInstalls = installs;
 
   return (
     <WorkspacePage>
     <div>
       {/* Package header */}
-      {pkg && (
-        <div className="card-dark p-spacing-6 mb-spacing-6" data-testid="package-header">
-          <div className="flex items-baseline justify-between mb-spacing-2">
-            <h1 className="text-headline-lg uppercase">{pkg.name} (Legacy)</h1>
-            <span className="text-label-md font-mono text-foreground-muted-on-dark">
-              v{pkg.version}
-            </span>
-          </div>
-          <div className="text-label-sm text-foreground-muted-on-dark mb-spacing-2">
-            SOURCE{" "}
-            <span className="font-mono text-foreground-on-dark" data-testid="package-source">
-              {pkg.sourceRef}
-            </span>
-          </div>
-          {pkg.summary && (
-            <p className="text-body-sm text-foreground-muted-on-dark">{pkg.summary}</p>
-          )}
+      <div className="card-dark p-spacing-6 mb-spacing-6" data-testid="package-header">
+        <div className="flex items-baseline justify-between mb-spacing-2">
+          <h1 className="text-headline-lg uppercase">{pkg.name} (Legacy)</h1>
+          <span className="text-label-md font-mono text-foreground-muted-on-dark">
+            v{pkg.version}
+          </span>
         </div>
-      )}
+        <div className="text-label-sm text-foreground-muted-on-dark mb-spacing-2">
+          SOURCE{" "}
+          <span className="font-mono text-foreground-on-dark" data-testid="package-source">
+            {pkg.sourceRef}
+          </span>
+        </div>
+        {pkg.summary && (
+          <p className="text-body-sm text-foreground-muted-on-dark">{pkg.summary}</p>
+        )}
+      </div>
 
       {/* Install history */}
       <h2 className="text-headline-md uppercase mb-spacing-4">INSTALL HISTORY</h2>
@@ -299,7 +297,7 @@ export function PackageDetail(): JSX.Element {
           </DialogHeader>
           {rollbackMutation.isError && (
             <p className="text-destructive text-label-sm" data-testid="rollback-error">
-              Rollback failed: {rollbackMutation.error?.message ?? "Unknown error"}
+              Rollback failed: {rollbackMutation.error.message || "Unknown error"}
             </p>
           )}
           <DialogFooter>
