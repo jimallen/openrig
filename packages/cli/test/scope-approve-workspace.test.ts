@@ -81,7 +81,7 @@ async function run(args: string[]): Promise<{ exitCode: number; stdout: string; 
   try {
     await program.parseAsync(["node", "rig", "scope", ...args]);
   } catch (err) {
-    const msg = (err as Error).message ?? "";
+    const msg = (err as { message?: string }).message ?? "";
     if (!msg.startsWith("__EXIT__")) stderrBuf.push(msg + "\n");
   } finally {
     process.stdout.write = origWrite;

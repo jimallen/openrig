@@ -16,7 +16,7 @@ const HC = findHc();
  * is written here as the literal key the daemon's HcHost writes (daemon/src/adapters/hc-host.ts `SEAT_LABEL`).
  */
 describe.skipIf(!HC)("rig whoami identity inside a real hc terminal (private core)", () => {
-  let hc: HcScratch;
+  let hc: HcScratch | undefined;
   let probe: string;
 
   beforeAll(() => {
@@ -34,6 +34,7 @@ describe.skipIf(!HC)("rig whoami identity inside a real hc terminal (private cor
   afterAll(() => { hc?.cleanup(); });
 
   function runInTerminal(name: string, labels: string[]): { id: string | null; source: unknown } {
+    if (!hc) throw new Error("hc scratch not initialized");
     const out = join(hc.root, `${name}.json`);
     const run = hc.run(["run", "--bg", "--no-parent", "--no-notify", "--name", name, ...labels.flatMap((l) => ["--label", l]), "--cwd", hc.root, "sh"]);
     expect(run.status, run.stderr).toBe(0);

@@ -168,7 +168,7 @@ test("oi4t.23.88+: no-unnecessary-condition is enabled at error on cohort files,
   const ruleName = "@typescript-eslint/no-unnecessary-condition";
   const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
   assert.ok(javascript.rules[ruleName] === undefined || OFF.has(severity(javascript.rules[ruleName])), `${ruleName} must stay off JavaScript`);
-  assert.ok(NO_UNNECESSARY_CONDITION_FILES.length >= 90);
+  assert.ok(NO_UNNECESSARY_CONDITION_FILES.length >= 99);
   const slice_workspaces_oi4t_23_88_files = [
     "packages/cli/src/commands/workflow.ts",
     "packages/cli/src/commands/up.ts",
@@ -273,6 +273,20 @@ test("oi4t.23.88+: no-unnecessary-condition is enabled at error on cohort files,
   ];
   for (const relPath of slice_workspaces_oi4t_23_216_files) {
     assert.ok(NO_UNNECESSARY_CONDITION_FILES.includes(relPath), `workspaces-oi4t.23.216 file missing from NO_UNNECESSARY_CONDITION_FILES: ${relPath}`);
+  }
+  const slice_workspaces_oi4t_23_217_files = [
+    "packages/cli/test/ob79-health-refusal-callers-census.test.ts",
+    "packages/cli/test/queue-update-metadata-reject-cli.test.ts",
+    "packages/cli/test/restore.test.ts",
+    "packages/cli/test/scope-approve-workspace.test.ts",
+    "packages/cli/test/scope-audit-shadowed-node.test.ts",
+    "packages/cli/test/scope-progress.test.ts",
+    "packages/cli/test/up.test.ts",
+    "packages/cli/test/vgjv-stalled-daemon-diagnosis.test.ts",
+    "packages/cli/test/whoami-hc-identity.real.test.ts",
+  ];
+  for (const relPath of slice_workspaces_oi4t_23_217_files) {
+    assert.ok(NO_UNNECESSARY_CONDITION_FILES.includes(relPath), `workspaces-oi4t.23.217 file missing from NO_UNNECESSARY_CONDITION_FILES: ${relPath}`);
   }
   for (const rel of NO_UNNECESSARY_CONDITION_FILES) {
     const cfg = await eslint.calculateConfigForFile(join(ROOT, rel));

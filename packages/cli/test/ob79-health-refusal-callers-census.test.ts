@@ -122,17 +122,17 @@ function filesCallingGetDaemonStatus(): string[] {
     const rel = path.relative(CLI_SRC_ROOT, fullPath).split("\\").join("/");
     if (rel === "daemon-lifecycle.ts") continue;
     const sf = ts.createSourceFile(fullPath, readFileSync(fullPath, "utf8"), ts.ScriptTarget.Latest, true);
-    let calls = false;
+    const state = { calls: false };
     const visit = (node: ts.Node): void => {
-      if (calls) return;
+      if (state.calls) return;
       if (ts.isIdentifier(node) && node.text === "getDaemonStatus") {
         // Ignore pure type-only imports (`import type ...`) or type references (`typeof getDaemonStatus` alone without runtime call)
-        if (!ts.isImportSpecifier(node.parent) && !ts.isTypeQueryNode(node.parent)) calls = true;
+        if (!ts.isImportSpecifier(node.parent) && !ts.isTypeQueryNode(node.parent)) state.calls = true;
       }
       ts.forEachChild(node, visit);
     };
     visit(sf);
-    if (calls) callers.push(rel);
+    if (state.calls) callers.push(rel);
   }
   return callers;
 }

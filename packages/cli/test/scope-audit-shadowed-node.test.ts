@@ -39,7 +39,7 @@ async function audit(mission: string): Promise<{ stdout: string; exitCode: numbe
   try {
     await program.parseAsync(["node", "rig", "scope", "audit", "--mission", mission, "--json", "--workspace", workspace]);
   } catch (err) {
-    const msg = (err as Error).message ?? "";
+    const msg = (err as { message?: string }).message ?? "";
     if (!msg.startsWith("__EXIT__")) buf.push(msg);
   } finally {
     process.stdout.write = origWrite;

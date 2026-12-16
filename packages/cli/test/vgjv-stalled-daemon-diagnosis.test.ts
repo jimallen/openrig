@@ -146,6 +146,7 @@ describe("workspaces-vgjv: stalled daemon diagnosis on credential ownership refu
     process.exitCode = undefined;
     console.log = (...args: unknown[]) => messages.push(args.join(" "));
     console.error = (...args: unknown[]) => messages.push(args.join(" "));
+    const readExitCode = () => process.exitCode;
     try {
       const client = new DaemonClient(server.url, {
         fetchImpl: (input, init) => fetch(input, init),
@@ -165,7 +166,7 @@ describe("workspaces-vgjv: stalled daemon diagnosis on credential ownership refu
       expect(ownerChecks).toBe(3);
       expect(server.sendHits).toBe(1);
       expect(messages.join("\n")).toContain("Sent to exec-cos@eztrack");
-      expect(process.exitCode ?? 0).toBe(0);
+      expect(readExitCode() ?? 0).toBe(0);
     } finally {
       console.log = oldLog;
       console.error = oldError;
