@@ -89,7 +89,7 @@ it("refuses credential-id batches before revoking or restoring any row", () => {
     .toThrow("stored_numeric_unavailable: seat_credentials.id");
   expect(w.store.lookup(minted.credential)).toMatchObject({ revoked: false });
   w.db.prepare("UPDATE seat_credentials SET revoked_at = '2020-01-01', revoke_reason = 'respawn' WHERE id = ?").run(minted.id);
-  expect(() => w.store.restoreRespawnRevocations([minted.id, unsafe])).toThrow("stored_numeric_unavailable: seat_credentials.id");
+  expect(() => { w.store.restoreRespawnRevocations([minted.id, unsafe]); }).toThrow("stored_numeric_unavailable: seat_credentials.id");
   expect(w.store.lookup(minted.credential)).toMatchObject({ revoked: true });
 });
 

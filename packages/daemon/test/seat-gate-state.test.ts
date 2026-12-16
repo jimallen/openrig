@@ -165,7 +165,7 @@ describe("SeatGate domain exactly-once state machine (F621 / Q607, in-memory fak
     // After recovery, admit succeeds.
     const intent = gate.admit([M], "sha-ok", null, ZERO_SESSION_FILE_OFFSET)!;
     journal.failNextAppend = true;
-    expect(() => gate.seen(intent, "message_start")).toThrow("injected append failure");
+    expect(() => { gate.seen(intent, "message_start"); }).toThrow("injected append failure");
     // In-memory state already moved to seen so repeats stay refused even after append failure.
     expect(gate.open).toEqual([]);
     expect(gate.admit([M], "sha-ok", null, ZERO_SESSION_FILE_OFFSET)).toBeNull();

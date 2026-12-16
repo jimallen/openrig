@@ -1321,7 +1321,7 @@ function instrumentDb(target: Database.Database) {
       for (const [sql, n] of state.counts) if (sql.includes(needle)) total += n;
       return total;
     },
-    reset: () => state.counts.clear(),
+    reset: () => { state.counts.clear(); },
   };
 }
 

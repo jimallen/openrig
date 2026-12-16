@@ -81,7 +81,7 @@ function handBuilt(source: string, file: string): string[] {
           && /\b(member|seat)\b|\bname\.slice\s*\(/i.test((parent.left === node ? parent.right : parent.left).getText(sf));
         if (fold && !!to && ts.isStringLiteral(to) && to.text === "-" && taints(node.expression.expression) && comparedToMember) report(node);
       }
-      ts.forEachChild(node, (child) => visit(child, owner));
+      ts.forEachChild(node, (child) => { visit(child, owner); });
     };
     visit(scope);
   };

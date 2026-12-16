@@ -116,7 +116,7 @@ describe("workspaces-6ul: SettingsStore reaches config.json only through its Set
       .toThrow("refusing to read the OpenRig config: config.json belongs to another user");
     const lossy = memoryFile();
     lossy.file.write = () => { lossy.file.writes++; };
-    expect(() => new SettingsStore(lossy.port, "/h", {}, NOOP_DIAGNOSTIC_SINK).set("queue.wake_retry_cap", "4")).toThrow(/did NOT persist/);
+    expect(() => { new SettingsStore(lossy.port, "/h", {}, NOOP_DIAGNOSTIC_SINK).set("queue.wake_retry_cap", "4"); }).toThrow(/did NOT persist/);
   });
 
   it("the config.json adapter creates the folder a first write lands in, as the store's set always did", () => {

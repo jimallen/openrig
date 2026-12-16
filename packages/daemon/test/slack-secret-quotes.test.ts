@@ -35,7 +35,7 @@ it("authenticates with unquoted, single-quoted and double-quoted file secrets", 
     }
   } finally {
     server.closeAllConnections();
-    await new Promise<void>((resolve) => server.close(() => resolve()));
+    await new Promise<void>((resolve) => server.close(() => { resolve(); }));
     rmSync(scratch, { recursive: true, force: true });
   }
 });

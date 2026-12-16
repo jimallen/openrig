@@ -155,7 +155,7 @@ describe("moving a refused profile aside: the domain reads the claim and the rem
 describe("the seat's rig link: the launch environment reads the link answer, never an errno", () => {
   function seatLaunch(files: SeatLaunchEnvironmentFiles) {
     const root = mkdtempSync(path.join(os.tmpdir(), "seat-names-rig-link-"));
-    const cleanup = () => rmSync(root, { recursive: true, force: true });
+    const cleanup = () => { rmSync(root, { recursive: true, force: true }); };
     const cli = path.join(root, "cli", "rig");
     mkdirSync(path.dirname(cli));
     writeFileSync(cli, "#!/bin/sh\n", { mode: 0o700 });

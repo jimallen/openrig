@@ -29,7 +29,7 @@ function fixture(cliOverride?: string, foregroundWait = { timeoutMs: 300, pollMs
   const root = mkdtempSync(path.join(tmpdir(), "seat-env-regression-")); roots.push(root);
   const shared = path.join(root, "shared bin's"), user = path.join(root, "user"), runtime = path.join(root, "runtime"), cwd = path.join(root, "workspace");
   for (const dir of [shared, user, runtime, cwd]) mkdirSync(dir);
-  const exe = (file: string, text: string) => writeFileSync(file, text, { mode: 0o700 });
+  const exe = (file: string, text: string) => { writeFileSync(file, text, { mode: 0o700 }); };
   const cli = path.join(root, "installed-cli"); exe(cli, "#!/bin/sh\nprintf installed-rig\\n\n");
   for (const name of ["rig", "node", "python", "git", "claude"]) {
     exe(path.join(shared, name), "#!/bin/sh\nprintf shared-tool\\n\n");

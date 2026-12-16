@@ -68,7 +68,7 @@ describe.skipIf(!HC)("a handover's packet through the pump, on a real daemon and
     core.start();
   });
   afterEach(() => { for (const child of children) if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL"); children = []; });
-  afterAll(() => core.stop());
+  afterAll(() => { core.stop(); });
 
   async function fixture(options: { gate: "gate" | "no-gate"; backoffMs?: number; queued?: string; inspect?: boolean }) {
     const dir = mkdtempSync(join(core.root, "w-"));

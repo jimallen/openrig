@@ -82,7 +82,7 @@ it("retains new and still-failing events across overlapping retries while succes
   } finally {
     release();
     server.closeAllConnections();
-    await new Promise<void>((resolve) => server.close(() => resolve()));
+    await new Promise<void>((resolve) => server.close(() => { resolve(); }));
     db.close();
     rmSync(home, { recursive: true, force: true });
   }

@@ -72,7 +72,7 @@ describe.skipIf(!HC)("the busy report's hc reader, through the real createDaemon
     handle.close();
     await until(() => core.client.call<HcTerminal>("terminal.get", { terminal: hcTerminalName(SEAT) }), (t) => t.status?.state === "working", "the seat to read working");
   }, 60_000);
-  afterAll(() => core.stop());
+  afterAll(() => { core.stop(); });
 
   it("the daemon's own transport and node list say busy from hc status", async () => {
     const out = join(dir, "answers.json");

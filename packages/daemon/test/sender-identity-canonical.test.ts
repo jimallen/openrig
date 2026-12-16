@@ -28,7 +28,7 @@ describe("canonicalSenderSession", () => {
 
 describe("sender identity helpers canonicalize the transport header", () => {
   let prior: string | null = getSelfHostId();
-  afterEach(() => setSelfHostId(prior));
+  afterEach(() => { setSelfHostId(prior); });
   async function derive(helper: typeof requireSenderIdentity | typeof resolveActorWithDeferral, header: string): Promise<unknown> {
     prior = getSelfHostId();
     setSelfHostId("host-self");

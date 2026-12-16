@@ -154,7 +154,7 @@ describe("observing the seat", () => {
 
 describe("deciding a start", () => {
   const present = { probeSession: () => later({ state: "present" as const }) };
-  const none = (f: { effectCalls(): string[] }) => expect(f.effectCalls()).toEqual([]);
+  const none = (f: { effectCalls(): string[] }) => { expect(f.effectCalls()).toEqual([]); };
 
   it("a stale revision is selection_changed (displayed) before the terminal is even looked at, and nothing is launched", async () => {
     const f = fixture();

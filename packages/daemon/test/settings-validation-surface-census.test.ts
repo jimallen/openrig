@@ -39,7 +39,7 @@ describe("@openrig/daemon/settings-validation surface", () => {
     expect(() => surface.coerceAndValidateSetting("retention.usage_samples_days", "0", "/ws")).toThrow(/usage_samples_days/);
     expect(() => surface.coerceAndValidateSetting("retention.usage_samples_days", "7", "/ws")).toThrow(/usage_samples_days/);
     expect(surface.coerceAndValidateSetting("retention.usage_samples_days", "30", "/ws")).toBe(30);
-    expect(() => surface.validateTypedSettingFileValue("retention.usage_samples_days", 1.5)).toThrow(/usage_samples_days/);
+    expect(() => { surface.validateTypedSettingFileValue("retention.usage_samples_days", 1.5); }).toThrow(/usage_samples_days/);
   });
 
   it("transitive value-import graph never eagerly loads better-sqlite3 before CLI checkNodeRuntime (workspaces-vxhz)", () => {

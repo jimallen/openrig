@@ -68,8 +68,7 @@ function seat() {
   const end = (id: string | null, ms: number, event = "PostToolUse", q: string | null = id ? id.slice(-1) : null) =>
     hook({ hook_event_name: event, tool_name: "AskUserQuestion", ...(id ? { tool_use_id: id } : {}), ...input(q) }, ms);
   /** The PermissionRequest the question-wait hold records when the relay's has not arrived yet (seat-question-policy serve). */
-  const holdRecords = (ms: number, q: string | null) =>
-    ports.recordAsking({ nodeId: node.id, sessionName: mintSessionName(SEAT), runtime: "claude-code" }, null, new Date(T0 + ms).toISOString(), q ? questionKeyOf({ questions: questionsOf(q) }) : null);
+  const holdRecords = (ms: number, q: string | null) => { ports.recordAsking({ nodeId: node.id, sessionName: mintSessionName(SEAT), runtime: "claude-code" }, null, new Date(T0 + ms).toISOString(), q ? questionKeyOf({ questions: questionsOf(q) }) : null); };
   const posture = async (ms: number) => (await attachAgentActivity(
     [stubOf<NodeInventoryEntry>({ canonicalSessionName: mintSessionName(SEAT), runtime: "claude-code", attachmentType: "hc", logicalId: mintLogicalId("impl"), sessionStatus: "running" })],
     { host: fixedHostEnvironment(), tmuxAdapter: stubOf<TmuxAdapter>({}), activityStore: store, now: new Date(T0 + ms) },

@@ -167,9 +167,9 @@ describe("retired hook evidence through the real HTTP route", () => {
 
   it("direct evidence cannot resurrect retirement or rebind a successor; undeclared first evidence remains supported", () => {
     const f = fixture();
-    const report = (sessionName: string, seq: number, activity: "working" | "idle-at-prompt") => f.oracle.reportEvidence({
+    const report = (sessionName: string, seq: number, activity: "working" | "idle-at-prompt") => { f.oracle.reportEvidence({
       seatNodeId: f.node.id, sessionName, sourceId: "tmux:window-activity", rung: "window-sampling", seq,
-      observedAt: new Date().toISOString(), activity });
+      observedAt: new Date().toISOString(), activity }); };
     report(f.session.sessionName, 1, "idle-at-prompt");
     expect(f.oracle.getSeatState(f.node.id)!.activity).toBe("idle-at-prompt");
     f.oracle.forgetSeat(f.session.sessionName);

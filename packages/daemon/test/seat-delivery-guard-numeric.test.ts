@@ -16,7 +16,7 @@ it("refuses an unsafe generated change id without altering another change", () =
     const at = parseInstant("2026-12-15T00:00:00.000Z");
     expect(() => storage.recordPreferenceChange(nodeId("new"), true, "test", "test", at))
       .toThrow("stored_numeric_unavailable: seat delivery guard change id");
-    expect(() => storage.activatePreferenceChange(nodeId("new"), true, 9007199254740993n, at))
+    expect(() => { storage.activatePreferenceChange(nodeId("new"), true, 9007199254740993n, at); })
       .toThrow("stored_numeric_unavailable: seat delivery guard change id");
     expect(db.prepare("SELECT effective_at FROM seat_delivery_guard_changes WHERE node_id = 'old'").get()).toEqual({ effective_at: null });
     expect(db.prepare("SELECT count(*) AS n FROM seat_delivery_guards").get()).toEqual({ n: 0 });

@@ -42,7 +42,7 @@ const at = (offsetSeconds: number) => new Date(STARTED_MS + offsetSeconds * 1000
 
 let dir: string;
 beforeEach(() => { dir = mkdtempSync(join(tmpdir(), "seat-effort-")); });
-afterEach(() => rmSync(dir, { recursive: true, force: true }));
+afterEach(() => { rmSync(dir, { recursive: true, force: true }); });
 
 function file(name: string, lines: unknown[]): string {
   const path = join(dir, name);

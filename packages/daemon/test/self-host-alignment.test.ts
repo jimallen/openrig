@@ -53,7 +53,7 @@ function makeApp() {
   return { app, fetchCalls, localHits };
 }
 
-afterEach(() => setSelfHostId(null)); // reset the boot-populated module accessor between tests
+afterEach(() => { setSelfHostId(null); }); // reset the boot-populated module accessor between tests
 
 describe("51-09 increment 2 — self-host local resolution", () => {
   it("resolvesToLocalHost: absent, empty, the 'local' sentinel, and the self-id all route home", () => {

@@ -133,7 +133,7 @@ describe("SessionRecords", () => {
       ["markDetached", (r: SqliteSessionRecords, s: { node: NodeId; sessionId: string }) => r.markDetached(s.sessionId), (s: { node: NodeId; sessionId: string }) => statusOf(s.sessionId), "unknown"],
       ["markSuperseded", (r: SqliteSessionRecords, s: { node: NodeId; sessionId: string }) => r.markSuperseded(s.sessionId), (s: { node: NodeId; sessionId: string }) => statusOf(s.sessionId), "unknown"],
       ["supersedeLiveSessions", (r: SqliteSessionRecords, s: { node: NodeId; sessionId: string }) => r.supersedeLiveSessions(s.node), (s: { node: NodeId; sessionId: string }) => statusOf(s.sessionId), "unknown"],
-      ["clearBinding", (r: SqliteSessionRecords, s: { node: NodeId; sessionId: string }) => r.clearBinding(s.node), (s: { node: NodeId; sessionId: string }) => String(bindingCount(s.node)), "1"],
+      ["clearBinding", (r: SqliteSessionRecords, s: { node: NodeId; sessionId: string }) => { r.clearBinding(s.node); }, (s: { node: NodeId; sessionId: string }) => String(bindingCount(s.node)), "1"],
     ] as const)("%s composes inside the caller's transaction: a throw after it takes the write back", (_name, write, observe, before) => {
       const seat = seatWithSession();
       expect(observe(seat)).toBe(before);

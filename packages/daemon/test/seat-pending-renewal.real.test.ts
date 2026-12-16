@@ -6,7 +6,7 @@ import { eventsOf, runLifecycleOp } from "./helpers/lifecycle-ops-run.js";
 describe.skipIf(!HC)("31qf.3 deferred renewal on a private daemon", () => {
   const core = new PrivateCore("renewal");
   beforeAll(() => { expect(core.socketPath.startsWith(`${core.root}/`)).toBe(true); core.start(); });
-  afterAll(() => core.stop());
+  afterAll(() => { core.stop(); });
 
   it("keeps a working occupant, then replaces it once after confirmed idle", async () => {
     const result = await runLifecycleOp(core, "renewal", { LOD_POLLS: "0" });

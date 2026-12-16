@@ -20,7 +20,7 @@ afterEach(() => { while (cleanup.length) cleanup.pop()!(); });
 describe("workspaces-8en0: Claude's managed launch (env -i) forwards the seat credential by reference", () => {
   function fixture() {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "8en0-managed-"));
-    cleanup.push(() => fs.rmSync(root, { recursive: true, force: true }));
+    cleanup.push(() => { fs.rmSync(root, { recursive: true, force: true }); });
     const cwd = path.join(root, "seat"); const bin = path.join(root, "bin"); const home = path.join(root, "home");
     for (const dir of [cwd, bin, home]) fs.mkdirSync(dir, { recursive: true });
     const executable = path.join(bin, "claude");

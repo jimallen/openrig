@@ -96,7 +96,7 @@ function createAppWithUiDist(db: ReturnType<typeof createFullTestDb>, uiDistDir:
 // They replace the per-address "carries no token" rows, whose loopback cases passed on any body once the gate refused them.
 describe("the web UI page: byte for byte to a trusted peer, refused to an outside one", () => {
   const PAGE = "<!doctype html><html><head><title>OpenRig</title></head><body></body></html>";
-  const page = (dir: string) => fs.writeFileSync(nodePath.join(dir, "index.html"), PAGE, "utf-8");
+  const page = (dir: string) => { fs.writeFileSync(nodePath.join(dir, "index.html"), PAGE, "utf-8"); };
   const THIS_HOST_TAILNET = "100.64.7.8";
   const peer = (remote: string, local: string | undefined) => ({ incoming: { socket: { remoteAddress: remote, localAddress: local } }, outgoing: {} });
   const TRUSTED = [

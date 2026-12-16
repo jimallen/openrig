@@ -16,7 +16,7 @@ describe("protected Slack attachments", () => {
     fs.writeFileSync(protectedFile, "fake terminal token");
     fs.writeFileSync(path.join(protectedFolder, "seat", "auth.json"), "fake login");
   });
-  afterEach(() => fs.rmSync(home, { recursive: true, force: true }));
+  afterEach(() => { fs.rmSync(home, { recursive: true, force: true }); });
 
   function read(file: string) {
     return defaultReadLocalImage(file, { files: [protectedFile], folders: [protectedFolder] });

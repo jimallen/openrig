@@ -129,8 +129,8 @@ describe.runIf(findHc() !== null)("seat oracle retirement", () => {
 
   it("explicit teardown retires evidence and a late old-session forget cannot clear a redeclared seat", () => {
     const f = fixture();
-    const report = (sessionName: string, seq: number) => f.svc.reportEvidence({ seatNodeId: mintNodeId("node-a"), sessionName,
-      sourceId: "tmux:window-activity", rung: "window-sampling", seq, observedAt: new Date().toISOString(), activity: "idle-at-prompt" });
+    const report = (sessionName: string, seq: number) => { f.svc.reportEvidence({ seatNodeId: mintNodeId("node-a"), sessionName,
+      sourceId: "tmux:window-activity", rung: "window-sampling", seq, observedAt: new Date().toISOString(), activity: "idle-at-prompt" }); };
     f.svc.declareRungInventory({ seatNodeId: mintNodeId("node-a"), sessionName: mintSessionName("old@fixture") }, runtimeRungInventory(null));
     report("old@fixture", 1); f.svc.forgetSeat("old@fixture");
     expect(f.svc.getSeatState(mintNodeId("node-a"))!.activity).toBe("unknown");

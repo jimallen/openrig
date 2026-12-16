@@ -158,7 +158,7 @@ describe("S10 outbound images — external-upload flow (founder screenshot class
 describe("local attachments: images, video and PDF from disk, size-capped, misses logged", () => {
   let dir: string;
   beforeAll(() => { dir = fs.mkdtempSync(path.join(os.tmpdir(), "slack-attach-")); });
-  afterAll(() => fs.rmSync(dir, { recursive: true, force: true }));
+  afterAll(() => { fs.rmSync(dir, { recursive: true, force: true }); });
   const file = (name: string, bytes = 1) => { const p = path.join(dir, name); fs.writeFileSync(p, Buffer.alloc(bytes, 1)); return p; };
   function deliverWithDefaultReader(transport: SlackTransport, logs: string[]) {
     const fsx = memFs();
