@@ -35,6 +35,7 @@ import { SqliteWatchdogJobs } from "../src/adapters/sqlite-watchdog-jobs.js";
 import { createApp } from "../src/server.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { createTestApp } from "./helpers/test-app.js";
+import { must } from "./helpers/must.js";
 
 const HERE = nodePath.dirname(fileURLToPath(import.meta.url));
 const SRC = nodePath.resolve(HERE, "../src");
@@ -756,7 +757,7 @@ describe("workspaces-pocg.9 U11 Slice 2 contract (Queue/Outbox seam-first)", () 
       ["telemetry", "QueueRepository: queuePorts.telemetry must share the repository's database connection"],
     ] as const;
     for (let i = 0; i < orderedMembers.length; i += 1) {
-      const [member, expectedText] = orderedMembers[i]!;
+      const [member, expectedText] = must(orderedMembers[i]);
       const ownPorts = sqliteQueuePorts(db);
       const foreignPorts = sqliteQueuePorts(other);
       expect(
@@ -889,7 +890,7 @@ describe("workspaces-pocg.9 U11 Slice 2 contract (Queue/Outbox seam-first)", () 
       ["queue.updated", blocker.qitemId],
     ]);
     expect(receivedDuringClose.every((r) => !r.inTransaction && r.visible === 1)).toBe(true);
-    expect(receivedDuringClose[0]!.event.seq).toBeLessThan(receivedDuringClose[1]!.event.seq);
+    expect(must(receivedDuringClose[0]).event.seq).toBeLessThan(must(receivedDuringClose[1]).event.seq);
 
     //    (c) recordForeignWakeReturn & recordNativeTargetReplaced deliver after commit in ascending seq order and emit 0 on outer rollback.
     const freshBus = new EventBus(new SqliteRigEventLog(other));
@@ -917,7 +918,7 @@ describe("workspaces-pocg.9 U11 Slice 2 contract (Queue/Outbox seam-first)", () 
     freshRepo.recordNativeTargetReplaced(wakeItem.qitemId);
     expect(heardWake.map((h) => h.event.type)).toEqual(["queue.updated", "queue.updated"]);
     expect(heardWake.every((h) => !h.inTransaction && h.visible === 1)).toBe(true);
-    expect(heardWake[0]!.event.seq).toBeLessThan(heardWake[1]!.event.seq);
+    expect(must(heardWake[0]).event.seq).toBeLessThan(must(heardWake[1]).event.seq);
 
     // 6. Event order parity in handoff(): queue.handed_off -> dependent queue.updated -> successor queue.created.
     const handoffSource = await composed.create({
@@ -1171,7 +1172,7 @@ describe("workspaces-pocg.9 U11 Slice 2 contract (Queue/Outbox seam-first)", () 
       ["queue.updated", blocker.qitemId],
     ]);
     expect(seen.every((s) => !s.inTransaction && s.visible === 1)).toBe(true);
-    expect(seen[0]!.seq).toBeLessThan(seen[1]!.seq);
+    expect(must(seen[0]).seq).toBeLessThan(must(seen[1]).seq);
 
     // 3. runWithEventEnvelope (recordForeignWakeReturn & recordNativeTargetReplaced): outer rollback -> 0 notifications; commit -> after commit in ascending seq order.
     const wakeItem = await repo.create({
@@ -1201,7 +1202,7 @@ describe("workspaces-pocg.9 U11 Slice 2 contract (Queue/Outbox seam-first)", () 
       ["queue.updated", wakeItem.qitemId],
     ]);
     expect(seen.every((s) => !s.inTransaction && s.visible === 1)).toBe(true);
-    expect(seen[0]!.seq).toBeLessThan(seen[1]!.seq);
+    expect(must(seen[0]).seq).toBeLessThan(must(seen[1]).seq);
 
     // 4. Inner SQLite trigger abort on events propagates and rolls back atomically with 0 notifications (recordInTransaction & runWithEventEnvelope).
     const abortItem = await repo.create({

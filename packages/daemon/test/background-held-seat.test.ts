@@ -8,6 +8,7 @@ import {
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { must } from "./helpers/must.js";
 
 const HOME = "/home/jima/.claude";
 function seat(logical: string, rig: string, cwd: string, pane: PaneObservation, home = HOME): WatchedSeat {
@@ -75,7 +76,7 @@ describe("judgeBackgroundHeldSeats", () => {
 });
 
 describe("backgroundHeldSeatNotice", () => {
-  const held = judgeBackgroundHeldSeats([seat("exec.cos", "eztrack", COS_DIR, "gone")], [bg("7bb58631", COS_DIR)])[0]!;
+  const held = must(judgeBackgroundHeldSeats([seat("exec.cos", "eztrack", COS_DIR, "gone")], [bg("7bb58631", COS_DIR)])[0]);
 
   it("names the seat, the background id, the folder and the stop remedy, and says OpenRig stopped nothing", () => {
     const notice = backgroundHeldSeatNotice(held);
@@ -90,15 +91,15 @@ describe("backgroundHeldSeatNotice", () => {
   });
 
   it("the same hold gives the same id; another background id gives another", () => {
-    const again = judgeBackgroundHeldSeats([seat("exec.cos", "eztrack", COS_DIR, "gone")], [bg("7bb58631", COS_DIR)])[0]!;
-    const other = judgeBackgroundHeldSeats([seat("exec.cos", "eztrack", COS_DIR, "gone")], [bg("99999999", COS_DIR)])[0]!;
+    const again = must(judgeBackgroundHeldSeats([seat("exec.cos", "eztrack", COS_DIR, "gone")], [bg("7bb58631", COS_DIR)])[0]);
+    const other = must(judgeBackgroundHeldSeats([seat("exec.cos", "eztrack", COS_DIR, "gone")], [bg("99999999", COS_DIR)])[0]);
     expect(backgroundHeldSeatNotice(again).itemId).toBe(backgroundHeldSeatNotice(held).itemId);
     expect(backgroundHeldSeatNotice(other).itemId).not.toBe(backgroundHeldSeatNotice(held).itemId);
   });
 
   it("control: an id that is not a plain id is never echoed into a command", () => {
     const hostile = "x; rm -rf ~ `id`";
-    const verdict = judgeBackgroundHeldSeats([seat("exec.cos", "eztrack", COS_DIR, "gone")], [bg(hostile, COS_DIR)])[0]!;
+    const verdict = must(judgeBackgroundHeldSeats([seat("exec.cos", "eztrack", COS_DIR, "gone")], [bg(hostile, COS_DIR)])[0]);
     const notice = backgroundHeldSeatNotice(verdict);
     expect(notice.body).not.toContain("claude stop x");
     expect(notice.body).not.toContain("claude attach x");
@@ -108,7 +109,7 @@ describe("backgroundHeldSeatNotice", () => {
 
   it("defence in depth: an id that reached the domain anyway is shown nowhere, not in the summary, the body or the item id (verify-sec F2)", () => {
     const fake = "9aeafc28\n`claude stop a54906a3` stops the real session";
-    const verdict = judgeBackgroundHeldSeats([seat("exec.cos", "eztrack", COS_DIR, "gone")], [{ ...bg(fake, COS_DIR), sessionId: `${fake}-x` }])[0]!;
+    const verdict = must(judgeBackgroundHeldSeats([seat("exec.cos", "eztrack", COS_DIR, "gone")], [{ ...bg(fake, COS_DIR), sessionId: `${fake}-x` }])[0]);
     const notice = backgroundHeldSeatNotice(verdict);
     for (const text of [notice.summary, notice.body, notice.itemId]) {
       expect(text).not.toContain("claude stop a54906a3");
@@ -119,14 +120,14 @@ describe("backgroundHeldSeatNotice", () => {
 
   it("an UNKNOWN shows no id that is not plain either (verify-sec F2)", () => {
     const fake = "9aeafc28\n`claude stop a54906a3` stops the real session";
-    const shared = judgeBackgroundHeldSeats([seat("build.impl", "eztrack", IMPL_DIR, "gone"), seat("build.impl2", "eztrack", IMPL_DIR, "present")], [bg(fake, IMPL_DIR)])[0]!;
+    const shared = must(judgeBackgroundHeldSeats([seat("build.impl", "eztrack", IMPL_DIR, "gone"), seat("build.impl2", "eztrack", IMPL_DIR, "present")], [bg(fake, IMPL_DIR)])[0]);
     const notice = backgroundHeldSeatNotice(shared);
     expect(notice.body).not.toContain("claude stop a54906a3");
     expect(notice.body).not.toContain("stops the real session");
   });
 
   it("an UNKNOWN names every seat and every session and says which ambiguity", () => {
-    const shared = judgeBackgroundHeldSeats([seat("build.impl", "eztrack", IMPL_DIR, "gone"), seat("build.impl2", "eztrack", IMPL_DIR, "present")], [bg("7bb58631", IMPL_DIR)])[0]!;
+    const shared = must(judgeBackgroundHeldSeats([seat("build.impl", "eztrack", IMPL_DIR, "gone"), seat("build.impl2", "eztrack", IMPL_DIR, "present")], [bg("7bb58631", IMPL_DIR)])[0]);
     const notice = backgroundHeldSeatNotice(shared);
     expect(notice.summary).toBe("UNKNOWN: a Claude background session may hold build.impl, build.impl2 of eztrack");
     expect(notice.body).toContain("UNKNOWN which seat is held: 2 seats share the folder " + IMPL_DIR);
@@ -136,7 +137,7 @@ describe("backgroundHeldSeatNotice", () => {
     expect(notice.itemId).toMatch(/^bg-held-unknown-[0-9a-f]{12}$/);
     expect(notice.seats.map((s) => s.logicalId)).toEqual(["build.impl", "build.impl2"]);
 
-    const several = judgeBackgroundHeldSeats([seat("exec.cos", "eztrack", COS_DIR, "gone")], [bg("aaaaaaaa", COS_DIR), bg("bbbbbbbb", COS_DIR)])[0]!;
+    const several = must(judgeBackgroundHeldSeats([seat("exec.cos", "eztrack", COS_DIR, "gone")], [bg("aaaaaaaa", COS_DIR), bg("bbbbbbbb", COS_DIR)])[0]);
     expect(backgroundHeldSeatNotice(several).body).toContain("2 Claude background sessions run in the folder " + COS_DIR);
     expect(backgroundHeldSeatNotice(several).itemId).not.toBe(notice.itemId);
   });

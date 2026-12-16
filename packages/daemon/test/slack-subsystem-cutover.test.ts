@@ -18,6 +18,7 @@ import { subsystemSlackDeliver } from "./helpers/slack-gateway-files.js";
 import { buildInProcessWire } from "../src/domain/gateway/gateway-subsystem.js";
 import type { SlackTransport } from "../src/domain/gateway/slack/slack-api.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
+import { must } from "./helpers/must.js";
 
 function memFs(): StateFsOps {
   const files: Map<string, string> = new Map();
@@ -25,7 +26,7 @@ function memFs(): StateFsOps {
     readFileIfPresent: (p: string) => files.get(p) ?? null,
     readFileSync: (p) => {
       if (!files.has(p)) throw Object.assign(new Error("ENOENT"), { code: "ENOENT" });
-      return files.get(p)!;
+      return must(files.get(p));
     },
     appendFileSync: (p, d) => files.set(p, (files.get(p) ?? "") + d),
     writeFileSync: (p, d) => files.set(p, d),
@@ -117,9 +118,9 @@ describe("S10 cutover — outbound classes ride the SUBSYSTEM path (slice-11 ite
     expect(outboundSeen.load().has("qitem-a1")).toBe(true); // marked after success
     // Dual-path absence, transport level: the ONLY HTTP call is the Web API post — no webhook.
     expect(calls).toHaveLength(1);
-    expect(calls[0]!.url).toBe("https://slack.com/api/chat.postMessage");
+    expect(must(calls[0]).url).toBe("https://slack.com/api/chat.postMessage");
     expect(calls.some((c) => c.url.includes("hooks.slack.com"))).toBe(false);
-    expect(calls[0]!.body["channel"]).toBe("C-TEST");
+    expect(must(calls[0]).body["channel"]).toBe("C-TEST");
   });
 
   it("item 2 idempotent: a second sweep posts nothing", async () => {
@@ -153,7 +154,7 @@ describe("S10 cutover — outbound classes ride the SUBSYSTEM path (slice-11 ite
     next.wire.startServices?.();
     await flush();
     expect(good.calls).toHaveLength(1);
-    expect(good.calls[0]!.url).toBe("https://slack.com/api/chat.postMessage");
+    expect(must(good.calls[0]).url).toBe("https://slack.com/api/chat.postMessage");
   });
 
   it("outbound IMAGE: an https evidenceRef rides as a Block Kit image on the SAME single path (A5b)", async () => {
@@ -162,10 +163,10 @@ describe("S10 cutover — outbound classes ride the SUBSYSTEM path (slice-11 ite
     const { driver } = composeOutbound(home, fakePort([{ ...ALERT, qitemId: mintQitemId("qitem-img"), evidenceRef: IMG }]), transport);
     await driver.sweepOnce();
     await flush();
-    const blocks = (calls[0]!.body["blocks"] ?? []) as { type?: string; image_url?: string }[];
+    const blocks = (must(calls[0]).body["blocks"] ?? []) as { type?: string; image_url?: string }[];
     const images = blocks.filter((b) => b.type === "image");
     expect(images).toHaveLength(1);
-    expect(images[0]!.image_url).toBe(IMG);
+    expect(must(images[0]).image_url).toBe(IMG);
   });
 
   it("A5b NEGATIVE CONTROL: a non-https evidenceRef emits NO image block (hygiene rail intact)", async () => {
@@ -173,7 +174,7 @@ describe("S10 cutover — outbound classes ride the SUBSYSTEM path (slice-11 ite
     const { driver } = composeOutbound(home, fakePort([{ ...ALERT, qitemId: mintQitemId("qitem-local"), evidenceRef: "/tmp/local-only.png" }]), transport);
     await driver.sweepOnce();
     await flush();
-    const blocks = (calls[0]!.body["blocks"] ?? []) as { type?: string }[];
+    const blocks = (must(calls[0]).body["blocks"] ?? []) as { type?: string }[];
     expect(blocks.filter((b) => b.type === "image")).toHaveLength(0);
   });
 
@@ -262,7 +263,7 @@ describe("Slice-11 INBOUND routing — never-drop, on the in-process queue port 
     expect(h.seen.load().has("C1:100.1")).toBe(false);
     const peek = h.dead.readAll();
     expect(peek).toHaveLength(1);
-    expect(peek[0]!.attempts).toBe(1);
+    expect(must(peek[0]).attempts).toBe(1);
     expect(h.dead.readAll()).toHaveLength(1); // non-destructive read
     fail = false;
     const rr = await h.router.retryDeadLetters();
@@ -277,7 +278,7 @@ describe("Slice-11 INBOUND routing — never-drop, on the in-process queue port 
     for (let round = 0; round < 4; round++) await h.router.retryDeadLetters();
     const remaining = h.dead.readAll();
     expect(remaining).toHaveLength(1);
-    expect(remaining[0]!.attempts).toBeGreaterThanOrEqual(5);
+    expect(must(remaining[0]).attempts).toBeGreaterThanOrEqual(5);
   });
 });
 

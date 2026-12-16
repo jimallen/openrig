@@ -14,6 +14,7 @@ import { canSweepEnviron, hasProcFs, identityOf, pidsWithEnv, sameProcess, waitG
 import { MAX_LOAD_SCALE, waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
 import { PrivateCoreGuard } from "./helpers/private-core-guard.js";
 import { registerPrivateHcRoot } from "./helpers/private-hc-target.js";
+import { must } from "./helpers/must.js";
 
 const HC = findHc();
 const PATH = process.env["PATH"] ?? "";
@@ -64,7 +65,7 @@ afterEach(() => {
 });
 /** Direct children of `parent`. */
 const childrenOf = (parent: number): number[] => spawnSync("ps", ["-axo", "pid=,ppid="], { encoding: "utf8" }).stdout.split("\n")
-  .map((l) => l.trim().split(/\s+/).map(Number)).filter(([, ppid]) => ppid === parent).map(([pid]) => pid!);
+  .map((l) => l.trim().split(/\s+/).map(Number)).filter(([, ppid]) => ppid === parent).map(([pid]) => must(pid));
 /** A terminal program that ignores hangups (and so outlives its holder's death, as a nohup-style program does): `sleep`, with SIGHUP ignored. */
 const HUP_IGNORING_PROGRAM = ["sh", "-c", "trap '' HUP; exec sleep 300"];
 // Short on every host: a root under macOS's own tmpdir() (/var/folders/xx/<32 chars>/T/, 48 bytes; 56 once resolved to /private/var/...) leaves a socket hc refuses.
@@ -239,8 +240,8 @@ describe.skipIf(!HC)("hc scratch against a real private core", () => {
     const env = { PATH, HOME: `${root}/h`, HC_SESSION: "sabcdef", XDG_CONFIG_HOME: `${root}/c`, XDG_DATA_HOME: `${root}/d`, XDG_STATE_HOME: `${root}/s`, XDG_RUNTIME_DIR: `${root}/r`, TMUX_TMPDIR: `${root}/t` };
     for (const d of ["h", "c", "d", "s", "r", "t"]) mkdirSync(join(root, d), { recursive: true, mode: 0o700 });
     expect(() => { assertPrivateHcEnv(env, root); }).not.toThrow();
-    const out = spawnSync(HC!, ["server", "start"], { env, encoding: "utf8", timeout: 30_000 });
-    if (out.status === 0) spawnSync(HC!, ["server", "stop"], { env, encoding: "utf8", timeout: 30_000 });
+    const out = spawnSync(must(HC), ["server", "start"], { env, encoding: "utf8", timeout: 30_000 });
+    if (out.status === 0) spawnSync(must(HC), ["server", "stop"], { env, encoding: "utf8", timeout: 30_000 });
     expect(out.status, out.stdout + out.stderr).toBe(2);
     expect(out.stdout + out.stderr).toContain(`is too long here (${String(HC_SOCKET_PATH_LIMIT + 1)} bytes; this system allows ${String(HC_SOCKET_PATH_LIMIT)})`);
   });
@@ -323,7 +324,7 @@ describe.skipIf(!HC)("hc scratch against a real private core", () => {
     const status = JSON.parse(s.run(["server", "status", "--json"]).stdout) as { pid: number; holders: { pid: number }[] };
     expect(status.holders.length).toBe(1);  // positive control: there is a holder to lose
     // The terminal's own program, a child of its holder: on macOS it shows no environment, so only its parent leads to it.
-    const program = childrenOf(status.holders[0]!.pid).map((pid) => identityOf(pid)).filter((id) => id !== null);
+    const program = childrenOf(must(status.holders[0]).pid).map((pid) => identityOf(pid)).filter((id) => id !== null);
     expect(program.length, "positive control: the holder has a program under it").toBeGreaterThan(0);
     const targets = [status.pid, ...status.holders.map((h) => h.pid), ...program.map((id) => id.pid)].map((pid) => identityOf(pid));
     expect(targets.every((t) => t !== null && sameProcess(t))).toBe(true);
@@ -334,7 +335,7 @@ describe.skipIf(!HC)("hc scratch against a real private core", () => {
     while (targets.some((t) => t !== null && sameProcess(t))) {
       if (reaped.expired()) {
         throw waitTimedOut("the core and its terminal programs outlived their killed owner", reaped,
-          targets.filter((t) => t !== null && sameProcess(t)).map((t) => t!.pid).join(","));
+          targets.filter((t) => t !== null && sameProcess(t)).map((t) => must(t).pid).join(","));
       }
       await new Promise((r) => setTimeout(r, 100));
     }
@@ -355,7 +356,7 @@ describe("pidsWithEnv finds a session's processes", () => {
     const decoy = spawn(process.execPath, ["-e", "setTimeout(()=>{},300000)", entry], { env: { PATH: process.env["PATH"] }, stdio: "ignore" });
     const mine: number[] = [];
     try {
-      const carrierPid = carrier.pid!;
+      const carrierPid = must(carrier.pid);
       const found = await (async () => {
         const until = Date.now() + 10_000;
         for (;;) {
@@ -368,12 +369,12 @@ describe("pidsWithEnv finds a session's processes", () => {
       mine.push(...grandchildren);
       expect(grandchildren.length, "positive control: the carrier has a child without the entry").toBeGreaterThan(0);
       expect(found, "the process that carries the entry").toContain(carrierPid);
-      expect(found, "a process that only names the entry in its arguments is not a holder").not.toContain(decoy.pid!);
+      expect(found, "a process that only names the entry in its arguments is not a holder").not.toContain(must(decoy.pid));
       for (const child of grandchildren) {
         expect(found.includes(child), `child ${String(child)}: swept as a descendant on macOS only, since /proc shows its (empty) environment on Linux`).toBe(process.platform === "darwin");
       }
     } finally {
-      for (const pid of [...mine, carrier.pid!, decoy.pid!]) { try { process.kill(pid, "SIGKILL"); } catch { /* gone */ } }
+      for (const pid of [...mine, must(carrier.pid), must(decoy.pid)]) { try { process.kill(pid, "SIGKILL"); } catch { /* gone */ } }
     }
   });
 });

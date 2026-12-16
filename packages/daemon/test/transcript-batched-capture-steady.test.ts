@@ -8,6 +8,7 @@ import { TmuxAdapter } from "../src/adapters/tmux.js";
 import { startTranscriptRotation, clearAllTranscriptRotationsForTest, getTranscriptCaptureStats } from "../src/domain/transcript-rotation.js";
 import { nodeTranscriptFiles } from "../src/adapters/node-transcript-files.js";
 import { nodeLoopYield } from "../src/adapters/node-loop-yield.js";
+import { must } from "./helpers/must.js";
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const roots: string[] = [];
@@ -24,7 +25,7 @@ function fakeTmux(latencyMs: number) {
   const calls: string[] = [];
   const state = { chainError: null as string | null, captureError: null as string | null, listedOnly: new Set<string>(), listError: null as string | null };
   const adapter = new TmuxAdapter(() => Promise.reject(new Error("shell path unused")), undefined, async (argv) => {
-    calls.push(argv[1]!);
+    calls.push(must(argv[1]));
     await sleep(latencyMs);
     if (argv[1] === "list-sessions") {
       if (state.listError) throw new Error(state.listError);
@@ -32,15 +33,15 @@ function fakeTmux(latencyMs: number) {
     }
     if (argv[1] === "capture-pane") {
       if (state.captureError) throw new Error(state.captureError);
-      const name = argv[argv.indexOf("-t") + 1]!.slice(1, -1);
+      const name = must(argv[argv.indexOf("-t") + 1]).slice(1, -1);
       if (!sessions.has(name)) throw new Error(`can't find session: ${name}`);
-      return sessions.get(name)!;
+      return must(sessions.get(name));
     }
     if (state.chainError) throw new Error(state.chainError);
     let out = "";
     for (let i = 0; i < argv.length; i++) {
       if (argv[i] !== "display-message") continue;
-      const name = argv[i + 3]!.slice(1, -1);
+      const name = must(argv[i + 3]).slice(1, -1);
       if (!sessions.has(name)) throw new Error(`can't find session: ${name}`);
       const marker = argv[i + 4], text = sessions.get(name);
       if (marker === undefined || text === undefined) throw new Error("capture marker or session text missing");
@@ -65,7 +66,7 @@ it("a seat that exited on its own and keeps rotating leaves its chunk-mates insi
   for (const n of names) t.sessions.set(n, `${n} 0\n`);
   const read = start(t, names);
   await sleep(6000);
-  t.sessions.delete(names[0]!);
+  t.sessions.delete(must(names[0]));
   // The first round after the exit finds it; steady state is measured after that.
   await sleep(7000);
   const before = getTranscriptCaptureStats();
@@ -87,7 +88,7 @@ it("an unrecognised chain error is not halved: one chain, one listing, and the c
   t.state.chainError = t.state.captureError = "protocol version mismatch (client 8, server 7)";
   const got = await t.adapter.capturePanesContent(names, 20);
   expect(t.calls).toEqual(["list-sessions", "display-message"]);
-  for (const n of names) expect(got!.has(n), n).toBe(false);
+  for (const n of names) expect(must(got).has(n), n).toBe(false);
 }, 30_000);
 
 /** Rotation over 24 healthy seats whose chained capture fails with an unrecognised error, after `prepare`. */
@@ -96,7 +97,7 @@ async function chainErrorRound(prefix: string, prepare: (t: ReturnType<typeof fa
   const names = Array.from({ length: 24 }, (_, i) => `${prefix}-${String(i)}@rig`);
   for (const n of names) t.sessions.set(n, `${n} text\n`);
   t.state.chainError = "unknown command: display-message";
-  prepare(t, names[0]!);
+  prepare(t, must(names[0]));
   const read = start(t, names);
   await sleep(3000);
   return { names, read };
@@ -116,8 +117,8 @@ it("a session gone between the listing and the chain is isolated, and the other 
   const t = fakeTmux(5);
   const names = Array.from({ length: 24 }, (_, i) => `listed-gone-${String(i)}@rig`);
   for (const n of names) t.sessions.set(n, `${n} text\n`);
-  t.sessions.delete(names[5]!);
-  t.state.listedOnly.add(names[5]!);
+  t.sessions.delete(must(names[5]));
+  t.state.listedOnly.add(must(names[5]));
   const read = start(t, names);
   await sleep(3000);
   for (const n of names.filter((_, i) => i !== 5)) expect(read(n), n).toBe(`${n} text\n`);

@@ -519,7 +519,7 @@ const LISTED_TESTS: Record<string, { count: number; why: string }> = {
   "daemon/test/hc-placement.real.test.ts|afterAll(callback)|HC": { count: 1, why: "the hc binary found on PATH (`command -v hc` or findHc()); the command word is a variable, so it is listed (CoS ruling 2)" },
   "daemon/test/hc-private-core.ts|PrivateCore.stop|this.hc": { count: 1, why: "the hc binary found on PATH (`command -v hc` or findHc()); the command word is a variable, so it is listed (CoS ruling 2)" },
   "daemon/test/hc-runtime-requirements.real.test.ts|afterAll(callback)|HC": { count: 1, why: "the hc binary found on PATH (`command -v hc` or findHc()); the command word is a variable, so it is listed (CoS ruling 2)" },
-  "daemon/test/hc-scratch.test.ts|it(callback)|HC!": { count: 2, why: "the hc binary found on PATH (`command -v hc` or findHc()); the command word is a variable, so it is listed (CoS ruling 2)" },
+  "daemon/test/hc-scratch.test.ts|it(callback)|must(HC)": { count: 2, why: "the hc binary found on PATH (`command -v hc` or findHc()); the command word is a variable, so it is listed (CoS ruling 2)" },
   "daemon/test/helpers/hc-private-core.ts|PrivateCore.stop|HC": { count: 1, why: "the hc binary found on PATH (`command -v hc` or findHc()); the command word is a variable, so it is listed (CoS ruling 2)" },
   "daemon/test/herdr-app-provider.test.ts|call(callback)|answer": { count: 1, why: "a local stub named exec that returns a canned answer, not child_process; a bare spawn name counts (fail closed)" },
   "daemon/test/herdr-app-provider.test.ts|readRaw|{ code: 0, stdout, stderr: \"\" }": { count: 1, why: "a local stub named exec that returns a canned answer, not child_process; a bare spawn name counts (fail closed)" },

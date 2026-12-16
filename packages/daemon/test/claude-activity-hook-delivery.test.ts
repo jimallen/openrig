@@ -31,6 +31,7 @@ import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
+import { must } from "./helpers/must.js";
 
 const CWD = "/project";
 const RELAY_SRC = "/assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs";
@@ -70,13 +71,13 @@ function mockFs(files?: Store, modes?: Modes): ClaudeAdapterFsOps & { _store: St
   if (RELAY_SRC in store) store["/assets/plugins/openrig-core/hooks/scripts/credential-transport.mjs"] = "// transport";
   const modeMap: Modes = { ...modes };
   return {
-    readFile: (p: string) => { if (p in store) return store[p]!; throw new Error(`Not found: ${p}`); },
+    readFile: (p: string) => { if (p in store) return must(store[p]); throw new Error(`Not found: ${p}`); },
     writeFile: (p: string, c: string) => { store[p] = c; },
     exists: (p: string) => p in store,
     mkdirp: () => {},
-    copyFile: (src: string, dest: string) => { store[dest] = store[src] ?? ""; if (src in modeMap) modeMap[dest] = modeMap[src]!; },
+    copyFile: (src: string, dest: string) => { store[dest] = store[src] ?? ""; if (src in modeMap) modeMap[dest] = must(modeMap[src]); },
     listFiles: (dir: string) => Object.keys(store).filter((k) => k.startsWith(dir + "/")).map((k) => k.slice(dir.length + 1)),
-    statMode: (p: string) => (p in modeMap ? modeMap[p]! : 0o644),
+    statMode: (p: string) => (p in modeMap ? must(modeMap[p]) : 0o644),
     chmod: (p: string, m: number) => { modeMap[p] = m; },
     homedir: "/home/test",
     _store: store,
@@ -213,7 +214,7 @@ describe("Claude activity-hook delivery — ENABLE (entry present, source + mani
     await adapter.project(plan([activityEntry()]), binding());
     expect(copies).toBe(3);
     expect(fs._store[RELAY_DEST]).toBe("// updated relay");
-    expect(fs._modes[RELAY_DEST]! & 0o777).toBe(0o755);
+    expect(must(fs._modes[RELAY_DEST]) & 0o777).toBe(0o755);
   });
 
   it("copies the relay outside cwd into the configured instance at mode 0755", async () => {
@@ -222,7 +223,7 @@ describe("Claude activity-hook delivery — ENABLE (entry present, source + mani
     expect(fs._store[RELAY_DEST]).toBe("// relay");
     expect(fs._store[`${STATE_DIR}/state/claude-activity-hooks/credential-transport.mjs`])
       .toBe(fs._store["/assets/plugins/openrig-core/hooks/scripts/credential-transport.mjs"]);
-    expect(fs._modes[RELAY_DEST]! & 0o777).toBe(0o755);
+    expect(must(fs._modes[RELAY_DEST]) & 0o777).toBe(0o755);
   });
 
   it("upserts the owned relay command for exactly the 4 relay events with the concrete absolute command", async () => {
@@ -429,7 +430,7 @@ describe("Claude activity-hook delivery — cwd at the filesystem root", () => {
     const fs = enableFs();
     const res = await makeAdapter(fs).project(plan([activityEntry()]), binding("/"));
     expect(res.projected).toContain("claude-activity-hooks");
-    expect(allCommands(JSON.parse(fs._store["/.claude/settings.local.json"]!) as SettingsJson).length).toBeGreaterThan(0);
+    expect(allCommands(JSON.parse(must(fs._store["/.claude/settings.local.json"])) as SettingsJson).length).toBeGreaterThan(0);
   });
 
   it("an unwritable root reports skipped and names the filesystem root as the reason", async () => {
@@ -459,7 +460,7 @@ describe("Claude activity-hook delivery — ownership round-trips shellQuote (ap
     const adapter = makeAdapter(fs);
     await adapter.project(plan([activityEntry()]), binding(cwd));
     await adapter.project(plan([activityEntry()]), binding(cwd)); // idempotent re-enable
-    const enabled = JSON.parse(fs._store[settingsPath]!) as SettingsJson;
+    const enabled = JSON.parse(must(fs._store[settingsPath])) as SettingsJson;
     expect(allCommands(enabled).filter((c) => c === ownedCmd).length, "no unbounded accumulation").toBe(EVENTS.length);
     await adapter.project(plan([]), binding(cwd)); // disable
     const disabled = fs._store[settingsPath] ? (JSON.parse(fs._store[settingsPath]) as SettingsJson) : {};
@@ -515,7 +516,7 @@ describe("Claude activity-hook — REAL SHIPPED-spec resolver -> planner -> adap
     if (!pr.ok) return;
     const entry = pr.plan.entries.find((e) => e.resourceType === "claude_activity_hooks");
     expect(entry, "planner must emit a claude_activity_hooks entry from the shipped spec").toBeDefined();
-    expect(entry!.category).toBe("runtime_resource");
+    expect(must(entry).category).toBe("runtime_resource");
     // 4. REAL adapter enables from the REAL plan (skill-entry projection noise is irrelevant —
     //    the always-run reconcile delivers off the manifest DI).
     const fs = enableFs();

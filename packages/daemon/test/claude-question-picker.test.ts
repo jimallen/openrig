@@ -25,6 +25,7 @@ import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repositor
 import { stubOf } from "./helpers/tmux-stub.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 // Native Claude 2.1.289 at 160x40 and 100x40; only setup/history before the
 // question or dismissed result is omitted. All combinations below are constructed.
 const native = JSON.parse(readFileSync(new URL("./fixtures/claude-question-picker-2.1.289.json", import.meta.url), "utf8")) as Record<string, string>;
@@ -46,9 +47,9 @@ const picker12 = ["Which region?", "❯ 1. us-east", "     First region descript
   "     Description continuation C", footer].join("\n");
 const picker13 = picker12.replace(footer, "     One extra description continuation\n" + footer);
 const shapes: Record<string, { content: string; state: string }> = {
-  picker160: { content: native["picker160"]!, state: "attention" },
-  picker100: { content: native["picker100"]!, state: "attention" },
-  dismissed100: { content: native["dismissed100"]!, state: "agent_idle" },
+  picker160: { content: must(native["picker160"]), state: "attention" },
+  picker100: { content: must(native["picker100"]), state: "attention" },
+  dismissed100: { content: must(native["dismissed100"]), state: "agent_idle" },
   picker12: { content: picker12, state: "attention" },
   picker13: { content: picker13, state: "attention" },
   history_idle: { content: picker13 + "\n" + framed("❯ "), state: "agent_idle" },
@@ -96,7 +97,7 @@ describe("current Claude question picker", () => {
   });
 
   it("classifies a new draft below a historical picker as draft, not as the old picker", () => {
-    expect(classifyPaneActivity(shapes["history_draft"]!.content)).toMatchObject({ state: "attention", reason: "prompt_draft" });
+    expect(classifyPaneActivity(must(shapes["history_draft"]).content)).toMatchObject({ state: "attention", reason: "prompt_draft" });
   });
 
   it("keeps the selector guard across the former twelve-line boundary", () => {
@@ -114,12 +115,12 @@ describe("current Claude question picker", () => {
     "⏸ plan mode on (shift+tab to cycle)",
     "? for shortcuts",
   ])("allows the history exemption under the recognized Claude bar: %s", bar => {
-    const content = shapes["unvalidated_history_frame"]!.content.replace("Not an input mode bar", bar);
+    const content = must(shapes["unvalidated_history_frame"]).content.replace("Not an input mode bar", bar);
     expect(classifyPaneActivity(content).state).toBe("agent_idle");
   });
 
   it.each([100, 160])("handles selection changes and rejects quoted or interrupted blocks at %i columns", width => {
-    const content = native[`picker${String(width)}`]!;
+    const content = must(native[`picker${String(width)}`]);
     for (const option of [2, 5, 6]) {
       const selected = content.replace("❯ 1.", "  1.").replace(`  ${String(option)}.`, `❯ ${String(option)}.`);
       expect(classifyPaneActivity(selected).reason).toBe("selection_prompt");
@@ -136,7 +137,7 @@ describe("current Claude question picker", () => {
   });
 
   it("shares native picker recognition with the structural consumer", async () => {
-    const service = new SeatStructuralActivityService({ capturePaneContent: () => Promise.resolve(native["picker100"]!) });
+    const service = new SeatStructuralActivityService({ capturePaneContent: () => Promise.resolve(must(native["picker100"])) });
     expect(await service.pollSeat(mintSessionName("seat@rig"))).toMatchObject({ state: "attention", reason: "selection_prompt" });
   });
 });
@@ -152,7 +153,7 @@ describe("ordinary transport under current and historical questions", () => {
         const session = registry.registerSession(node.id, mintSessionName(name));
         forceSessionStatus(registry, session.id, "running");
         seedSeatBinding(registry, node.id, { tmuxSession: name });
-        const generation = registry.currentOccupantTenure(node.id)!.generationUuid;
+        const generation = must(registry.currentOccupantTenure(node.id)).generationUuid;
         const now = new Date("2026-10-04T22:40:00Z");
         const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(new SqliteRigEventLog(db)), now: () => now,
           resolveOccupantGeneration: id => registry.currentOccupantTenure(id)?.generationUuid ?? null,

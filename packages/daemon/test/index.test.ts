@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach, afterAll } from "vitest";
 import { nodeLoopYield } from "../src/adapters/node-loop-yield.js";
+import { must } from "./helpers/must.js";
 
 const serveMock = vi.fn<(options: { websocket?: unknown; createServer?: unknown; [key: string]: unknown }) => typeof serverMock>();
 const createDaemonMock = vi.fn();
@@ -273,13 +274,13 @@ describe("daemon startServer", () => {
       spy.mockClear();
       await startServer(7441, { realSimctl: true });
       expect(spy).toHaveBeenCalledTimes(1);
-      expect(spy.mock.calls[0]![1]).toMatchObject({ requested: true, openrigHome: OPENRIG_HOME });
-      expect(typeof spy.mock.calls[0]![1].userHome).toBe("string");
-      expect(spy.mock.calls[0]![0]).toHaveProperty("enableRealSimctl", enable);
+      expect(must(spy.mock.calls[0])[1]).toMatchObject({ requested: true, openrigHome: OPENRIG_HOME });
+      expect(typeof must(spy.mock.calls[0])[1].userHome).toBe("string");
+      expect(must(spy.mock.calls[0])[0]).toHaveProperty("enableRealSimctl", enable);
 
       spy.mockClear();
       await startServer(7441);
-      expect(spy.mock.calls[0]![1]).toMatchObject({ requested: undefined });
+      expect(must(spy.mock.calls[0])[1]).toMatchObject({ requested: undefined });
     });
   });
 
@@ -583,13 +584,13 @@ describe("daemon startServer", () => {
     try {
       const { startServer, TAILNET_RECHECK_INTERVAL_MS } = await import("../src/index.js");
       await startServer(7441);
-      const status = (createDaemonMock.mock.calls[0]![0] as { bindStatus: () => { hosts: string[]; tailnet: string; tailscaleDetected: boolean } }).bindStatus;
+      const status = (must(createDaemonMock.mock.calls[0])[0] as { bindStatus: () => { hosts: string[]; tailnet: string; tailscaleDetected: boolean } }).bindStatus;
       expect(status()).toMatchObject({ hosts: [], tailnet: "waiting", tailscaleDetected: false });
 
       tailnetIp.value = "100.64.7.8";
       await vi.advanceTimersByTimeAsync(TAILNET_RECHECK_INTERVAL_MS);
       expect(status().tailnet).toBe("waiting"); // opened, not yet listening
-      const onListening = serverMock.once.mock.calls.find(([event]) => event === "listening")![1] as () => void;
+      const onListening = must(serverMock.once.mock.calls.find(([event]) => event === "listening"))[1] as () => void;
       onListening();
       await vi.advanceTimersByTimeAsync(0);
       expect(status()).toMatchObject({ hosts: ["100.64.7.8"], tailnet: "bound", tailscaleDetected: true });
@@ -611,7 +612,7 @@ describe("daemon startServer", () => {
       await startServer(7441);
       tailnetIp.value = "100.64.7.8";
       await vi.advanceTimersByTimeAsync(TAILNET_RECHECK_INTERVAL_MS);
-      const onError = serverMock.once.mock.calls.find(([event]) => event === "error")![1] as (err: Error) => void;
+      const onError = must(serverMock.once.mock.calls.find(([event]) => event === "error"))[1] as (err: Error) => void;
       onError(new Error("listen EADDRNOTAVAIL: address not available 100.64.7.8:7441"));
       await vi.advanceTimersByTimeAsync(TAILNET_RECHECK_INTERVAL_MS);
       expect(listenedHosts()).toEqual(["100.64.7.8", "100.64.7.8"]);
@@ -657,7 +658,7 @@ describe("daemon startServer", () => {
     const listenerFetch = (host: string): ListenerFetch => {
       const call = serveMock.mock.calls.find(([o]) => (o as { hostname: string }).hostname === host);
       expect(call).toBeDefined();
-      return (call![0] as { fetch: ListenerFetch }).fetch;
+      return (must(call)[0] as { fetch: ListenerFetch }).fetch;
     };
     const writeFrom = (fetch: ListenerFetch, address: string) => fetch(
       new Request("http://100.64.7.8:7441/api/queue/create", { method: "POST", body: "{}", headers: { "content-type": "application/json" } }),
@@ -703,7 +704,7 @@ describe("daemon startServer", () => {
     await startServer(7441);
     const fs = await import("node:fs");
     expect(fs.existsSync(`${OPENRIG_HOME}/terminal-token`)).toBe(false);
-    const opts = createDaemonMock.mock.calls[0]![0] as Record<string, unknown>;
+    const opts = must(createDaemonMock.mock.calls[0])[0] as Record<string, unknown>;
     expect(opts).not.toHaveProperty("terminalBearerToken");
     expect(opts).not.toHaveProperty("bearerToken");
   });

@@ -25,6 +25,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
 import { SqliteRigDirectory } from "../src/adapters/sqlite-rig-directory.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { must } from "./helpers/must.js";
 
 describe("rig up --plan and restore agree on the pre-launch gates", () => {
   let h: RestoreHarness;
@@ -47,7 +48,7 @@ describe("rig up --plan and restore agree on the pre-launch gates", () => {
     h.db.prepare("UPDATE snapshots SET data = ? WHERE id = ?").run(JSON.stringify(data), snapshotId);
   };
   const CHANGE_RUNTIME = (snapshotId: string) => { editSnapshot(snapshotId, (data) => {
-    for (const key of Object.keys(data.nodeStartupContext)) data.nodeStartupContext[key]!.runtime = "codex";
+    for (const key of Object.keys(data.nodeStartupContext)) must(data.nodeStartupContext[key]).runtime = "codex";
   }); };
   const DROP_TOKEN = (nodeId: string) => h.db.prepare("UPDATE sessions SET resume_token = NULL WHERE node_id = ?").run(nodeId);
   // A token the seat holds but no recorded resume SOURCE: restore starts it fresh (resumeRequested is false), it does not stop.
@@ -59,8 +60,8 @@ describe("rig up --plan and restore agree on the pre-launch gates", () => {
   const podOf = (nodeId: string) => (h.db.prepare("SELECT pod_id AS p FROM nodes WHERE id = ?").get(nodeId) as { p: string }).p;
   const CONTINUITY = (nodeId: string, status: string) => h.db.prepare("INSERT OR REPLACE INTO continuity_state (pod_id, node_id, status) VALUES (?, ?, ?)").run(podOf(nodeId), nodeId, status);
   const AMBIGUOUS_OCCUPANT = (snapshotId: string) => { editSnapshot(snapshotId, (data) => {
-    const node = data.nodes.find((candidate) => candidate.logicalId === SEAT)!;
-    const first = data.sessions.find((session) => session.nodeId === node.id)!;
+    const node = must(data.nodes.find((candidate) => candidate.logicalId === SEAT));
+    const first = must(data.sessions.find((session) => session.nodeId === node.id));
     data.sessions.push({ ...first, id: "01ZZZZZZZZOF44AMBIGUOUS02", sessionName: "dev-impl-second@team" });
     data.activeOccupantsByNode = { ...(data.activeOccupantsByNode ?? {}), [node.id]: { kind: "ambiguous", candidateIds: [first.id, "01ZZZZZZZZOF44AMBIGUOUS02"] } };
   }); };
@@ -83,15 +84,15 @@ describe("rig up --plan and restore agree on the pre-launch gates", () => {
   async function runRestore(snapshotId: string, listed: boolean): Promise<Restored> {
     const out = await h.restore.restore(snapshotId, { adapters: { "claude-code": h.adapter }, fsOps: { exists }, ...(listed ? { freshLogicalIds: [mintLogicalId(SEAT)] } : {}) });
     if (!out.ok) throw new Error(`restore ended: ${JSON.stringify(out)}`);
-    const node = out.result.nodes.find((n) => n.logicalId === SEAT)!;
+    const node = must(out.result.nodes.find((n) => n.logicalId === SEAT));
     if (node.status === "awaiting-decision" || node.status === "failed") return { outcome: "stopped", status: node.status, error: node.error ?? "" };
     if (node.status === "fresh" && (out.result.warnings ?? []).some((w) => w.includes("continuity state is 'restoring'"))) return { outcome: "skipped" };
     return { outcome: "launched", status: node.status };
   }
 
   function planFor(snapshotId: string, rigId: string, listed: boolean) {
-    const rig = h.rigRepo.getRig(mintRigId(rigId))!;
-    const snapshot = h.snapshotRepo.getSnapshot(snapshotId)!;
+    const rig = must(h.rigRepo.getRig(mintRigId(rigId)));
+    const snapshot = must(h.snapshotRepo.getSnapshot(snapshotId));
     const plan = buildRestorePlanPreview(rig, snapshot, previewSessionRows(new SqliteSessionRecords(h.db), rig, snapshot), listed ? [mintLogicalId(SEAT)] : undefined, Date.now(), {}, new Map(), previewContinuity(new SqliteContinuityStates(h.db), rig));
     return plan.nodes.filter((n) => n.logicalId === SEAT);
   }
@@ -160,7 +161,7 @@ describe("rig up --plan and restore agree on the pre-launch gates", () => {
     expect(restore.outcome === "stopped" ? restore.status : restore.outcome, "the table's own expectation of restore").toBe(row.expected);
     // The seat is in the plan exactly once, removed or not.
     expect(nodes.map((n) => n.logicalId), "the seat appears in the plan once").toEqual([SEAT]);
-    const node = nodes[0]!;
+    const node = must(nodes[0]);
     if (restore.outcome === "stopped") {
       expect(node.intendedAction).toBe("awaiting-decision");
       expect(node.restoreStatus, "the status restore reports").toBe(restore.status);
@@ -197,8 +198,8 @@ describe("rig up --plan and restore agree on the pre-launch gates", () => {
     const seat = await h.launchRig();
     row.prepare(seat);
     // The plan, from live rows (no snapshot), as `rig up --plan` computes it.
-    const rig = h.rigRepo.getRig(mintRigId(seat.rigId))!;
-    const node = buildRestorePlanPreview(rig, null, previewSessionRows(new SqliteSessionRecords(h.db), rig, null), undefined, Date.now(), {}, new Map(), previewContinuity(new SqliteContinuityStates(h.db), rig)).nodes.find((n) => n.logicalId === SEAT)!;
+    const rig = must(h.rigRepo.getRig(mintRigId(seat.rigId)));
+    const node = must(buildRestorePlanPreview(rig, null, previewSessionRows(new SqliteSessionRecords(h.db), rig, null), undefined, Date.now(), {}, new Map(), previewContinuity(new SqliteContinuityStates(h.db), rig)).nodes.find((n) => n.logicalId === SEAT));
     // Apply: capture the current state, take the seat down in tmux (restore refuses a live rig), restore that capture.
     const captured = h.snapshotCapture.captureSnapshot(mintRigId(seat.rigId), "auto-rehydrate");
     await h.tmux.killSession(seat.sessionName);

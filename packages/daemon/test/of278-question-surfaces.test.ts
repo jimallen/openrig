@@ -30,6 +30,7 @@ import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { instantOf, parseInstant } from "../src/domain/time-values.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { must } from "./helpers/must.js";
 
 // OF-278. A question to the human is named for what it is (question_dialog, not permission_prompt) wherever the seat's state is read,
 // and the messages waiting behind it are counted. All clocks are far from the wall clock.
@@ -48,7 +49,7 @@ describe("the activity store names a question dialog", () => {
   afterEach(() => db.close());
   const hook = (hookEvent: string, subtype: string | null, generation: string | null = "g1", at = now) =>
     store.recordHookEvent({ runtime: "claude-code", sessionName, hookEvent, subtype, occurredAt: iso(at), generation });
-  const latest = () => store.getLatestRecorded(mintNodeId(nodeId))!;
+  const latest = () => must(store.getLatestRecorded(mintNodeId(nodeId)));
 
   it("PermissionRequest for AskUserQuestion is needs_input with reason question_dialog", () => {
     hook("PermissionRequest", "AskUserQuestion");
@@ -89,7 +90,7 @@ describe("the activity store names a question dialog", () => {
   it("a question that has waited an hour still reads as one: the stale read keeps the dialog, the recorded read keeps needs_input", () => {
     hook("PermissionRequest", "AskUserQuestion"); hook("Notification", "permission_prompt");
     now = T0 + 66 * 60_000;
-    const stale = store.getLatestForNode({ nodeId: mintNodeId(nodeId), sessionName, now: new Date(now) })!;
+    const stale = must(store.getLatestForNode({ nodeId: mintNodeId(nodeId), sessionName, now: new Date(now) }));
     expect(stale).toMatchObject({ state: "unknown", reason: "stale_runtime_hook", stale: true, dialog: "question" });
     expect(latest()).toMatchObject({ state: "needs_input", dialog: "question" });
     const posture = deriveSeatPosture(stale, "claude-code", new Date(now));
@@ -180,16 +181,16 @@ describe("SeatQuestionHealthSource", () => {
     const rows = source(T0 + 381 * 60_000, () => ({ count: 7, oldestAt: iso(T0), line: "7 held, oldest 6h21m" })).coverage();
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ source: "seat-questions", status: "notice" });
-    expect(reasonOf(rows[0]!)).toBe('exec-cos@eztrack has asked you a question for 6h21m that cannot take a recommended answer ("Colour?" has no (Recommended) option). Only you can answer it. 7 message(s) wait behind it, oldest 6h21m.');
+    expect(reasonOf(must(rows[0]))).toBe('exec-cos@eztrack has asked you a question for 6h21m that cannot take a recommended answer ("Colour?" has no (Recommended) option). Only you can answer it. 7 message(s) wait behind it, oldest 6h21m.');
   });
   it("names a waiting question and when it takes its answer", () => {
     ask("q1", "s@r", "waiting", T0);
-    expect(reasonOf(source(T0 + 5 * 60_000).coverage()[0]!)).toBe(`s@r has asked you a question for 5m; it takes its (Recommended) answer at ${iso(T0 + 15 * 60_000)} if nobody answers.`);
+    expect(reasonOf(must(source(T0 + 5 * 60_000).coverage()[0]))).toBe(`s@r has asked you a question for 5m; it takes its (Recommended) answer at ${iso(T0 + 15 * 60_000)} if nobody answers.`);
   });
   it("names the due time as the text the store holds (workspaces-pocg.15)", () => {
     ask("q1", "s@r", "waiting", T0);
     db.prepare("UPDATE seat_questions SET due_at = ? WHERE id = 'q1'").run("2026-05-04 01:15:00");
-    expect(reasonOf(source(T0 + 5 * 60_000).coverage()[0]!)).toBe("s@r has asked you a question for 5m; it takes its (Recommended) answer at 2026-05-04 01:15:00 if nobody answers.");
+    expect(reasonOf(must(source(T0 + 5 * 60_000).coverage()[0]))).toBe("s@r has asked you a question for 5m; it takes its (Recommended) answer at 2026-05-04 01:15:00 if nobody answers.");
   });
   it("says nothing of a question asked a moment ago, or of one already settled", () => {
     ask("q1", "s@r", "waiting", T0);
@@ -235,9 +236,9 @@ describe("the rig ps rows carry the held count beside the activity", () => {
     const { db, store, put } = build(true);
     put("m1", iso(T0 + 60_000)); put("m2", iso(T0 + 120_000)); put("m3", iso(T0 + 200_000));
     const rows = await attachAgentActivity(entry, { host: fixedHostEnvironment(), tmuxAdapter: stubOf<TmuxAdapter>({}), activityStore: store, now: new Date(T0 + 381 * 60_000) });
-    expect(rows[0]!.heldMessages).toEqual({ count: 3, oldestAt: iso(T0 + 60_000), line: "3 held, oldest 6h20m" });
-    expect(rows[0]!.seatPosture).toMatchObject({ kind: "needs_input" });
-    expect(rows[0]!.seatPosture!.line).toMatch(/^waiting on a question to the human since /);
+    expect(must(rows[0]).heldMessages).toEqual({ count: 3, oldestAt: iso(T0 + 60_000), line: "3 held, oldest 6h20m" });
+    expect(must(rows[0]).seatPosture).toMatchObject({ kind: "needs_input" });
+    expect(must(must(rows[0]).seatPosture).line).toMatch(/^waiting on a question to the human since /);
     db.close();
   });
   it("leaves the field off a seat with nothing waiting, and off a daemon built without the reader", async () => {

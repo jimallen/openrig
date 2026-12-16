@@ -12,6 +12,7 @@
 
 import { describe, it, expect } from "vitest";
 import { parseManifest } from "../src/domain/context-packs/manifest-parser.js";
+import { must } from "./helpers/must.js";
 
 const BASE = `
 name: world-install
@@ -51,7 +52,7 @@ describe("context-pack atoms — parse + round-trip (mini-req 1)", () => {
   it("a valid atom round-trips every schema field", () => {
     const m = parseManifest(withAtoms(GOOD_ATOM), "m.yaml");
     expect(m.atoms).toHaveLength(1);
-    const a = m.atoms![0]!;
+    const a = must(must(m.atoms)[0]);
     expect(a).toMatchObject({
       id: "ontology-width",
       address: "04-ontology.md#affordances",
@@ -79,7 +80,7 @@ describe("context-pack atoms — parse + round-trip (mini-req 1)", () => {
     order: 20
     priority: recommended
 `), "m.yaml");
-    const a = m.atoms![0]!;
+    const a = must(must(m.atoms)[0]);
     expect(a.runtime).toBe("any");
     expect(a.regions).toBeUndefined();
     expect(a.requires).toBeUndefined();
@@ -96,7 +97,7 @@ describe("context-pack atoms — parse + round-trip (mini-req 1)", () => {
     order: 30
     priority: optional
 `), "m.yaml");
-    expect(whole.atoms![0]!.address).toBe("probes.yaml");
+    expect(must(must(whole.atoms)[0]).address).toBe("probes.yaml");
     expect(() => parseManifest(withAtoms(`
   - id: bad
     address: "probes.yaml#some-header"
@@ -197,7 +198,7 @@ ${over}`);
     order: 90
     priority: core
 `), "m.yaml");
-    expect(m.atoms!.map((atom) => atom.address)).toEqual(["project:SPEC.md", "seat:RECAP.md#recent-decisions"]);
+    expect(must(m.atoms).map((atom) => atom.address)).toEqual(["project:SPEC.md", "seat:RECAP.md#recent-decisions"]);
     expect(() => parseManifest(withAtoms(`
   - id: sneaky
     address: "seat:../LEARNED.md"
@@ -309,7 +310,7 @@ ${over}`);
         priority: "priority: core",
         probe: "",
       };
-      const key = line.split(":")[0]!;
+      const key = must(line.split(":")[0]);
       good[key] = line;
       const yaml = withAtoms(`
   - id: x

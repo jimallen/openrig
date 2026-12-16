@@ -4,6 +4,7 @@ import { validateGraph, type GraphId, type GraphRun, type GraphRunBody, type Gra
 import { completed, descendantsOf, fromDocument, halted, newRun, resumedFrom, runMatchesGraph, toDocument, withCertificate, withRan, withSkipped } from "../src/domain/edg/edg-run.js";
 import { certificateFor } from "../src/domain/edg/edg-certificate.js";
 import { instantOf } from "../src/domain/time-values.js";
+import { must } from "./helpers/must.js";
 
 function spec(): GraphSpec {
   const v = validateGraph({ version: 1, nodes: [
@@ -68,10 +69,10 @@ describe("GraphRun", () => {
     const cert = certificateFor({
       graphId: completeRun.graphId,
       graphHash: completeRun.graphHash,
-      step: s.steps[1]!,
+      step: must(s.steps[1]),
       attempt: 1,
-      receipt: completeRun.steps[1]!.receipt!,
-      predecessorReceipts: [completeRun.steps[0]!.receipt!],
+      receipt: must(must(completeRun.steps[1]).receipt),
+      predecessorReceipts: [must(must(completeRun.steps[0]).receipt)],
       selectorKind: "deterministic",
       createdAt: at,
     });
@@ -178,7 +179,7 @@ describe("GraphRun", () => {
       }),
     );
     expect(ranWithPendingDep).not.toBeNull();
-    const res1 = runMatchesGraph(ranWithPendingDep!, gid("g"), s);
+    const res1 = runMatchesGraph(must(ranWithPendingDep), gid("g"), s);
     expect(res1.ok).toBe(false);
     if (!res1.ok) expect(res1.reason).toContain('"b"');
 
@@ -192,7 +193,7 @@ describe("GraphRun", () => {
       }),
     );
     expect(ranWithSkippedDep).not.toBeNull();
-    const res2 = runMatchesGraph(ranWithSkippedDep!, gid("g"), s);
+    const res2 = runMatchesGraph(must(ranWithSkippedDep), gid("g"), s);
     expect(res2.ok).toBe(false);
 
     // Case 3: b is skipped while a is pending (status: "halted").
@@ -205,7 +206,7 @@ describe("GraphRun", () => {
       }),
     );
     expect(skippedWithPendingDep).not.toBeNull();
-    const res3 = runMatchesGraph(skippedWithPendingDep!, gid("g"), s);
+    const res3 = runMatchesGraph(must(skippedWithPendingDep), gid("g"), s);
     expect(res3.ok).toBe(false);
 
     // Positive control: a ran, b skipped (guard_miss), c and d pending -> valid closure.
@@ -218,7 +219,7 @@ describe("GraphRun", () => {
       }),
     );
     expect(validClosure).not.toBeNull();
-    expect(runMatchesGraph(validClosure!, gid("g"), s)).toEqual({ ok: true });
+    expect(runMatchesGraph(must(validClosure), gid("g"), s)).toEqual({ ok: true });
 
     // Positive control: resumedFrom(s, complete, "b") keeps a & d ran, resets b & c pending -> valid closure.
     const resumed = resumedFrom(s, completeRun, id("b"), at);

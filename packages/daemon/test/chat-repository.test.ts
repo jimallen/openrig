@@ -16,6 +16,7 @@ import { chatSearch } from "../src/domain/chat-repository.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { must } from "./helpers/must.js";
 
 describe("SqliteChatMessages", () => {
   let db: Database.Database;
@@ -82,9 +83,9 @@ describe("SqliteChatMessages", () => {
 
     const messages = chatRepo.history(mintRigId(rigId));
     expect(messages).toHaveLength(3);
-    expect(messages[0]!.body).toBe("first");
-    expect(messages[1]!.body).toBe("second");
-    expect(messages[2]!.body).toBe("third");
+    expect(must(messages[0]).body).toBe("first");
+    expect(must(messages[1]).body).toBe("second");
+    expect(must(messages[2]).body).toBe("third");
   });
 
   it("history with a limit and no cursor returns the newest messages in chronological order", () => {
@@ -97,7 +98,7 @@ describe("SqliteChatMessages", () => {
   it("history with --after pages forward from the cursor", () => {
     const sent = [1, 2, 3, 4, 5].map((i) => chatRepo.send(mintRigId(rigId), "alice", `msg ${String(i)}`));
 
-    expect(chatRepo.history(mintRigId(rigId), { after: sent[0]!.id, limit: 2 }).map((m) => m.body)).toEqual(["msg 2", "msg 3"]);
+    expect(chatRepo.history(mintRigId(rigId), { after: must(sent[0]).id, limit: 2 }).map((m) => m.body)).toEqual(["msg 2", "msg 3"]);
   });
 
   it("history with --since pages forward from the starting point", () => {
@@ -161,7 +162,7 @@ describe("SqliteChatMessages", () => {
 
     expect(chatRepo.history(mintRigId(rigId))).toHaveLength(0);
     expect(chatRepo.history(otherRigId)).toHaveLength(1);
-    expect(chatRepo.history(otherRigId)[0]!.body).toBe("other rig msg");
+    expect(must(chatRepo.history(otherRigId)[0]).body).toBe("other rig msg");
   });
 
   // History filter tests
@@ -197,7 +198,7 @@ describe("SqliteChatMessages", () => {
 
     const result = chatRepo.history(mintRigId(rigId), { after: m1.id, sender: "alice" });
     expect(result).toHaveLength(1);
-    expect(result[0]!.body).toBe("alice after");
+    expect(must(result[0]).body).toBe("alice after");
   });
 
   it("--topic + --after composable within topic window", () => {
@@ -207,7 +208,7 @@ describe("SqliteChatMessages", () => {
 
     const result = chatRepo.history(mintRigId(rigId), { topic: "review", after: m1.id });
     expect(result).toHaveLength(1);
-    expect(result[0]!.body).toBe("second review msg");
+    expect(must(result[0]).body).toBe("second review msg");
   });
 
   it("--topic + --sender composable within topic window", () => {
@@ -218,6 +219,6 @@ describe("SqliteChatMessages", () => {
 
     const result = chatRepo.history(mintRigId(rigId), { topic: "review", sender: "alice" });
     expect(result).toHaveLength(1);
-    expect(result[0]!.body).toBe("alice review msg");
+    expect(must(result[0]).body).toBe("alice review msg");
   });
 });

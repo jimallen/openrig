@@ -13,6 +13,7 @@ import { stubOf } from "./helpers/tmux-stub.js";
 import { nodeTranscriptFiles } from "../src/adapters/node-transcript-files.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { nodeLoopYield } from "../src/adapters/node-loop-yield.js";
+import { must } from "./helpers/must.js";
 
 describe("TranscriptStore", () => {
   let tmpDir: string;
@@ -160,7 +161,7 @@ describe("TranscriptStore", () => {
 
       const result = store.readTail("my-rig", "dev@my-rig", 3);
       expect(result).not.toBeNull();
-      const lines = result!.split("\n").filter(Boolean);
+      const lines = must(result).split("\n").filter(Boolean);
       expect(lines).toHaveLength(3);
       expect(lines[0]).toBe("line3");
       expect(lines[1]).toBe("line4"); // ANSI stripped
@@ -477,8 +478,8 @@ describe("TranscriptStore", () => {
       const result = store.grep("my-rig", "dev@my-rig", "decision");
       expect(result).not.toBeNull();
       expect(result).toHaveLength(2);
-      expect(result![0]).toBe("decision made"); // ANSI stripped
-      expect(result![1]).toBe("decision final");
+      expect(must(result)[0]).toBe("decision made"); // ANSI stripped
+      expect(must(result)[1]).toBe("decision final");
     });
 
     it("matches against stripped logical lines from noisy shell capture", () => {
@@ -570,8 +571,8 @@ describe("TranscriptStore", () => {
       writeFileSync(filePath, "hello world\ncafé résumé\nnormal line\nüber important\n");
       const result = store.grep("utf8-rig", "dev@utf8-rig", "é");
       expect(result).not.toBeNull();
-      expect(result!.length).toBe(1);
-      expect(result![0]).toContain("café");
+      expect(must(result).length).toBe(1);
+      expect(must(result)[0]).toContain("café");
     });
 
     it("readTail on large file returns correct last N lines without reading entire file", () => {
@@ -582,7 +583,7 @@ describe("TranscriptStore", () => {
 
       const result = store.readTail("big-rig", "dev@big-rig", 5);
       expect(result).not.toBeNull();
-      const lines = result!.split("\n").filter(Boolean);
+      const lines = must(result).split("\n").filter(Boolean);
       expect(lines.length).toBeLessThanOrEqual(5);
       expect(lines.length).toBeGreaterThan(0);
       // Last lines should be from the end of the file
@@ -598,9 +599,9 @@ describe("TranscriptStore", () => {
       const result = store.grep("big-rig", "dev@big-rig", "MARKER_LINE");
       expect(result).not.toBeNull();
       // Should find markers at 10000, 20000, 30000, 40000
-      expect(result!.length).toBe(4);
-      expect(result![0]).toBe("MARKER_LINE_10000");
-      expect(result![3]).toBe("MARKER_LINE_40000");
+      expect(must(result).length).toBe(4);
+      expect(must(result)[0]).toBe("MARKER_LINE_10000");
+      expect(must(result)[3]).toBe("MARKER_LINE_40000");
     });
   });
 });

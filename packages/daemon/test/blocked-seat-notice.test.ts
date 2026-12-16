@@ -19,6 +19,7 @@ import { messageId } from "../src/domain/seat-messaging/ports.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
+import { must } from "./helpers/must.js";
 
 const T0 = Date.parse("2031-03-04T09:00:00.000Z");
 const AFTER = 15 * 60_000;
@@ -178,7 +179,7 @@ describe("blocked-seat notices (the store and the queue)", () => {
       expect(row["body"]).toContain("long_no_socket (socket: claude_pid_dead)");
       expect(row["body"]).toContain("rig seat queued cos@ok");
     }
-    expect(rows[1]!["summary"]).toContain("cos@ok");
+    expect(must(rows[1])["summary"]).toContain("cos@ok");
   });
 
   it("a notice whose refusal means the registered Claude process is gone says the endpoint is lost; another refusal does not (workspaces-7w59 d)", async () => {
@@ -186,19 +187,19 @@ describe("blocked-seat notices (the store and the queue)", () => {
     await teller.tell(note({ headId: "m-lost", socketRefusal: "claude_pid_dead" }));
     await teller.tell(note({ headId: "m-other", socketRefusal: "no_endpoint" }));
     const [lost, other] = items();
-    expect(lost!["body"]).toContain("long_no_socket (socket: claude_pid_dead); its endpoint is lost");
-    expect(lost!["body"]).toContain("comes back when OpenRig launches the seat again");
-    expect(other!["body"]).toContain("long_no_socket (socket: no_endpoint)");
-    expect(other!["body"]).not.toContain("endpoint is lost");
+    expect(must(lost)["body"]).toContain("long_no_socket (socket: claude_pid_dead); its endpoint is lost");
+    expect(must(lost)["body"]).toContain("comes back when OpenRig launches the seat again");
+    expect(must(other)["body"]).toContain("long_no_socket (socket: no_endpoint)");
+    expect(must(other)["body"]).not.toContain("endpoint is lost");
   });
 
   it("a seat whose live Claude lacks the accept setting is not called lost: the notice says the endpoint is live but lacks the setting (workspaces-7w59 N1)", async () => {
     const teller = new QueueBlockedSeatTeller(queue());
     await teller.tell(note({ headId: "m-accept", socketRefusal: "seat_lacks_accept_setting" }));
     const [row] = items();
-    expect(row!["body"]).toContain("long_no_socket (socket: seat_lacks_accept_setting); its endpoint is live, but the Claude process running there was launched without the accept setting");
-    expect(row!["body"]).not.toContain("endpoint is lost");
-    expect(row!["body"]).not.toContain("is gone");
+    expect(must(row)["body"]).toContain("long_no_socket (socket: seat_lacks_accept_setting); its endpoint is live, but the Claude process running there was launched without the accept setting");
+    expect(must(row)["body"]).not.toContain("endpoint is lost");
+    expect(must(row)["body"]).not.toContain("is gone");
   });
 
   it("the human inbox's item is read, not woken: it is never nudged; a sender's item is", async () => {

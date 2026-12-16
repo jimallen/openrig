@@ -43,6 +43,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 const require = createRequire(import.meta.url);
 const relay = require("../assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs") as {
   buildOpenRigPayload: (provider: Record<string, unknown>, env: Record<string, string>, now?: () => Date) => Record<string, unknown> | null;
@@ -68,17 +69,17 @@ function seat(runtime: string) {
   const fireViaRelay = (provider: Record<string, unknown>, ms: number) => {
     const body = relay.buildOpenRigPayload(provider, { OPENRIG_SESSION_NAME: SEAT, OPENRIG_RUNTIME: runtime }, () => new Date(T0 + ms));
     expect(body).not.toBeNull();
-    return store.recordHookEvent(stubOf<HookInput>(body!));
+    return store.recordHookEvent(stubOf<HookInput>(must(body)));
   };
   /** The same, but what the relay drops is not posted: the production path for a hook the relay filters. */
   const relayed = (provider: Record<string, unknown>, ms: number) => {
     const body = relay.buildOpenRigPayload(provider, { OPENRIG_SESSION_NAME: SEAT, OPENRIG_RUNTIME: runtime }, () => new Date(T0 + ms));
     return body ? store.recordHookEvent(stubOf<HookInput>(body)) : null;
   };
-  const row = async (ms: number, seatTerminalStatus?: SeatTerminalStatusReader) => (await attachAgentActivity(
+  const row = async (ms: number, seatTerminalStatus?: SeatTerminalStatusReader) => must((await attachAgentActivity(
     [stubOf<NodeInventoryEntry>({ canonicalSessionName: mintSessionName(SEAT), runtime, attachmentType: "hc", logicalId: mintLogicalId("verify.sec"), sessionStatus: "running" })],
     { host: fixedHostEnvironment(), tmuxAdapter: stubOf<TmuxAdapter>({}), activityStore: store, now: new Date(T0 + ms), ...(seatTerminalStatus ? { seatTerminalStatus } : {}) },
-  ))[0]!;
+  ))[0]);
   return { fire, fireViaRelay, relayed, row };
 }
 
@@ -88,7 +89,7 @@ describe("F1: a tool start past the freshness window is never shown as a confirm
     fire("active", "agent_start", -1_000);
     fire("PreToolUse", "bash", 0, "call-1");
     const working: SeatTerminalStatusReader = () => Promise.resolve({ live: true, status: "working", sinceMs: T0 - 1_000 });
-    const posture = (await row(66 * MIN, working)).seatPosture!;
+    const posture = must((await row(66 * MIN, working)).seatPosture);
     expect(posture).toMatchObject({ kind: "busy", source: "hc_status", tool: "bash", toolConfirmed: false });
     expect(posture.line).toBe("busy: working since 16:04Z (hc status); bash started 16:04Z, 66 min ago, no end recorded");
     expect(posture.line).not.toMatch(/running bash/);
@@ -100,7 +101,7 @@ describe("F1: a tool start past the freshness window is never shown as a confirm
     fire("PreToolUse", "Bash", 1_000, "toolu_bash");
     fire("PreToolUse", "Read", 20 * MIN, "toolu_read");
     fire("PostToolUse", "Read", 20 * MIN + 2_000, "toolu_read");
-    const posture = (await row(21 * MIN)).seatPosture!;
+    const posture = must((await row(21 * MIN)).seatPosture);
     expect(posture).toMatchObject({ kind: "busy", tool: "Bash", toolConfirmed: false });
     expect(posture.line).toBe("busy: turn running; Bash started 16:04Z, 20 min ago, no end recorded");
   });
@@ -109,7 +110,7 @@ describe("F1: a tool start past the freshness window is never shown as a confirm
     const { fire, row } = seat("claude-code");
     fire("UserPromptSubmit", null, 0);
     fire("PreToolUse", "Bash", MIN, "toolu_bash");
-    const posture = (await row(4 * MIN)).seatPosture!;
+    const posture = must((await row(4 * MIN)).seatPosture);
     expect(posture).toMatchObject({ kind: "busy", tool: "Bash", toolConfirmed: true, line: "busy: running Bash for 3 min (since 16:05Z)" });
   });
 });
@@ -121,7 +122,7 @@ describe("F2: parallel calls: the open-call set, keyed by the call id", () => {
     fire("PreToolUse", "Bash", MIN, "toolu_bash");
     fire("PreToolUse", "Read", MIN + 5_000, "toolu_read");
     fire("PostToolUse", "Read", MIN + 10_000, "toolu_read");
-    const posture = (await row(2 * MIN)).seatPosture!;
+    const posture = must((await row(2 * MIN)).seatPosture);
     expect(posture).toMatchObject({ kind: "busy", tool: "Bash", toolConfirmed: true, line: "busy: running Bash for 1 min (since 16:05Z)" });
   });
 
@@ -224,13 +225,13 @@ describe("F3: a late-stamped async hook never hides a prompt; the real relay sta
     fireViaRelay({ hook_event_name: "PreToolUse", tool_name: "Bash", tool_use_id: "toolu_bash" }, 1_000);
     relayed({ hook_event_name: "PreToolUse", tool_name: "AskUserQuestion", tool_use_id: "toolu_ask" }, 2_000);
     // Before its PermissionRequest lands the question's start is the newest hook: the seat is busy, and no tool line names the question.
-    const before = (await row(2_010)).seatPosture!;
+    const before = must((await row(2_010)).seatPosture);
     expect(before).toMatchObject({ kind: "busy", tool: "Bash", otherOpenCalls: 0 });
     expect(before.line).not.toMatch(/AskUserQuestion/);
     const only = seat("claude-code");
     only.fire("UserPromptSubmit", null, 0);
     only.relayed({ hook_event_name: "PreToolUse", tool_name: "AskUserQuestion", tool_use_id: "toolu_ask" }, 2_000);
-    const alone = (await only.row(2_010)).seatPosture!;
+    const alone = must((await only.row(2_010)).seatPosture);
     expect(alone.tool ?? null).toBeNull();
     // The hook is named as evidence; no tool clause claims the question runs.
     expect(alone.line).toMatch(/^busy: turn running, last hook PreToolUse AskUserQuestion \S+$/);
@@ -351,7 +352,7 @@ describe("the open-call set through the production paths (workspaces-o9o.4)", ()
       [{ hook_event_name: "PreToolUse", tool_name: "Read", tool_use_id: "toolu_read" }, MIN + 5_000],
       [{ hook_event_name: "PostToolUse", tool_name: "Read", tool_use_id: "toolu_read" }, MIN + 10_000],
     ] as [Record<string, unknown>, number][]) {
-      expect(activityStore.recordHookEvent(stubOf<Parameters<AgentActivityStore["recordHookEvent"]>[0]>(relayBody(provider, ms, null)!)).ok).toBe(true);
+      expect(activityStore.recordHookEvent(stubOf<Parameters<AgentActivityStore["recordHookEvent"]>[0]>(must(relayBody(provider, ms, null)))).ok).toBe(true);
     }
     const result = await transport.send(SEAT, "hello", { deliveryId: "m1", actorSession: "lead@eztrack" });
     expect(result.seatPosture).toMatchObject({ kind: "busy", tool: "Bash", toolConfirmed: true, line: "busy: running Bash for 1 min (since 16:05Z)" });

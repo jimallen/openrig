@@ -12,6 +12,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { must } from "./helpers/must.js";
 
 function data(): SnapshotData {
   return {
@@ -74,7 +75,7 @@ describe("shared restore preconditions", () => {
 
   it("retains blocker order and optional-file warnings", () => {
     const snapshot = data();
-    snapshot.nodeStartupContext!["node-1"]!.resolvedStartupFiles.push(stubOf<NodeStartupSnapshot["resolvedStartupFiles"][number]>({ path: "optional.md", ownerRoot: "/optional", absolutePath: "/optional/file", required: false }));
+    must(must(snapshot.nodeStartupContext)["node-1"]).resolvedStartupFiles.push(stubOf<NodeStartupSnapshot["resolvedStartupFiles"][number]>({ path: "optional.md", ownerRoot: "/optional", absolutePath: "/optional/file", required: false }));
     const result = validatePreRestore(snapshot, { fsOps: { exists: () => false }, servicesRecord: services() });
     expect(result.blockers.map((b) => b.code)).toEqual([
       "startup_owner_root_missing", "required_startup_file_missing", "service_rig_root_missing", "service_compose_file_missing",
@@ -116,7 +117,7 @@ describe("restore-check consumes the shared snapshot validation", () => {
 
   it("uses yellow for warnings only and green for a completed empty result", () => {
     const snapshot = data();
-    snapshot.nodeStartupContext!["node-1"]!.resolvedStartupFiles[0]!.required = false;
+    must(must(must(snapshot.nodeStartupContext)["node-1"]).resolvedStartupFiles[0]).required = false;
     const getRestoreInputs = () => ({ snapshot: { id: "optional", kind: "manual", data: snapshot }, servicesRecord: null });
     const warning = new RestoreCheckService(deps({ ...noSavedContext, getRestoreInputs, exists: (path) => path !== "/files/notes.md" })).check({});
     expect(warning.checks.find((c) => c.check.endsWith("restore-preconditions"))?.status).toBe("yellow");
@@ -261,8 +262,8 @@ describe("pre-restore validation checks the startup files only of a seat restore
   // Not only the blockers: the warnings about optional files and projection entries are about files the seat would be given.
   it("a seat restore stops or skips gets no warning about its optional files or projection entries, and a seat it starts fresh does", () => {
     const snapshot = data();
-    snapshot.nodeStartupContext!["node-1"]!.resolvedStartupFiles.push(stubOf<NodeStartupSnapshot["resolvedStartupFiles"][number]>({ path: "optional.md", ownerRoot: "/optional", absolutePath: "/optional/file", required: false }));
-    snapshot.nodeStartupContext!["node-1"]!.projectionEntries.push(stubOf<NodeStartupSnapshot["projectionEntries"][number]>({ sourcePath: "/proj/src", absolutePath: "/proj/entry" }));
+    must(must(snapshot.nodeStartupContext)["node-1"]).resolvedStartupFiles.push(stubOf<NodeStartupSnapshot["resolvedStartupFiles"][number]>({ path: "optional.md", ownerRoot: "/optional", absolutePath: "/optional/file", required: false }));
+    must(must(snapshot.nodeStartupContext)["node-1"]).projectionEntries.push(stubOf<NodeStartupSnapshot["projectionEntries"][number]>({ sourcePath: "/proj/src", absolutePath: "/proj/entry" }));
     const warningsFor = (inputs: Parameters<typeof gateInputs>[0]) => validatePreRestore(snapshot, { ...missing, seatGateInputs: gateInputs(inputs) }).warnings;
     expect(warningsFor({})).toHaveLength(3); // the optional file, the projection's source root and its entry
     expect(warningsFor({ live: null })).toEqual([]);

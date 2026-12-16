@@ -18,6 +18,7 @@ import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 import { workflowStores } from "./helpers/workflow-stores.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { testHostRegistryPath } from "./helpers/host-environment.js";
+import { must } from "./helpers/must.js";
 
 const GRAPH = `workflow:
   id: dependency-exception
@@ -88,8 +89,8 @@ describe("dependency failure ownership and occurrence-local recovery", () => {
     const i = await start(source); await project(i.instance.instanceId, i.entryQitemId, "done");
     const view = runtime.inspect(i.instance.instanceId);
     return { id: i.instance.instanceId, root: i.entryQitemId,
-      left: view.frontier.find(p => p.stepId === "left")!.packetId,
-      right: view.frontier.find(p => p.stepId === "right")!.packetId };
+      left: must(view.frontier.find(p => p.stepId === "left")).packetId,
+      right: must(view.frontier.find(p => p.stepId === "right")).packetId };
   }
 
   it("admits one evidence-linked owner and durable failed wake while preserving a live sibling", async () => {
@@ -99,14 +100,14 @@ describe("dependency failure ownership and occurrence-local recovery", () => {
     expect(queue.getById(b.right)).toEqual(sibling); expect(queue.getById(b.root)).toEqual(completed);
     const [exception] = exceptions(); expect(exceptions()).toHaveLength(1);
     expect(exception).toMatchObject({ destination_session: "owner@rig", state: "pending", evidence_ref: `rig workflow trace ${b.id}` });
-    expect(JSON.parse(exception!.tags) as string[]).toEqual(expect.arrayContaining([`instance:${b.id}`, "step:left", `occurrence:${b.left}`, "exception:unmapped_failed"]));
-    expect(JSON.parse(exception!.chain_of_record) as string[]).toEqual([b.left]);
-    expect(exception!.body).toContain(`rig workflow resume ${b.id} --occurrence ${b.left}`);
+    expect(JSON.parse(must(exception).tags) as string[]).toEqual(expect.arrayContaining([`instance:${b.id}`, "step:left", `occurrence:${b.left}`, "exception:unmapped_failed"]));
+    expect(JSON.parse(must(exception).chain_of_record) as string[]).toEqual([b.left]);
+    expect(must(exception).body).toContain(`rig workflow resume ${b.id} --occurrence ${b.left}`);
     expect(runtime.inspect(b.id).failures).toMatchObject([{ occurrenceId: b.left, stepId: "left", status: "unresolved" }]);
     expect(runtime.trailLog.listForInstance(b.id).find(t => t.priorQitemId === b.left)?.closureEvidence)
       .toMatchObject({ evidence_ref: "proof/actual-handout-comparison.json" });
-    expect(db.prepare("SELECT delivery_state,audit_pointer FROM outbox_entries WHERE outbox_id = ?").get(`wake-intent-${exception!.qitem_id}`))
-      .toEqual({ delivery_state: "failed", audit_pointer: exception!.qitem_id });
+    expect(db.prepare("SELECT delivery_state,audit_pointer FROM outbox_entries WHERE outbox_id = ?").get(`wake-intent-${must(exception).qitem_id}`))
+      .toEqual({ delivery_state: "failed", audit_pointer: must(exception).qitem_id });
     const before = snapshot(); const sends = sent.length;
     await expect(project(b.id, b.left, "failed")).rejects.toMatchObject({ code: "packet_not_on_frontier" });
     expect(snapshot()).toEqual(before); expect(sent).toHaveLength(sends);
@@ -116,7 +117,7 @@ describe("dependency failure ownership and occurrence-local recovery", () => {
     const b = await branches(); const completed = queue.getById(b.root);
     await project(b.id, b.left, "failed"); await project(b.id, b.right, "failed");
     expect(exceptions()).toHaveLength(2);
-    const right = exceptions().find(row => (JSON.parse(row.tags) as string[]).includes(`occurrence:${b.right}`))!;
+    const right = must(exceptions().find(row => (JSON.parse(row.tags) as string[]).includes(`occurrence:${b.right}`)));
     const request = { instanceId: b.id, occurrenceId: b.left, decision: "corrected handout; retry left", actorSession: "owner@rig" };
     const resumed = await runtime.resume(request);
     expect(resumed.exceptionItemsClosed).toBe(1);
@@ -162,7 +163,7 @@ describe("dependency failure ownership and occurrence-local recovery", () => {
     const b = await branches(source); const sibling = queue.getById(b.right);
     const result = await project(b.id, b.left, "done");
     expect(result.closureReason).toBe("failed"); expect(result.nextQitemIds).toEqual([]);
-    expect(exceptions()).toHaveLength(1); expect(exceptions()[0]!.summary).toContain("max_hops_exceeded");
+    expect(exceptions()).toHaveLength(1); expect(must(exceptions()[0]).summary).toContain("max_hops_exceeded");
     expect(queue.getById(b.right)).toEqual(sibling);
     expect(runtime.inspect(b.id).failures).toMatchObject([{ occurrenceId: b.left, status: "unresolved" }]);
   });

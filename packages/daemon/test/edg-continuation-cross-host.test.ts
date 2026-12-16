@@ -34,10 +34,11 @@ import { instantOf } from "../src/domain/time-values.js";
 import type { SessionTransport } from "../src/domain/session-transport.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { stubOf } from "./helpers/tmux-stub.js";
+import { must } from "./helpers/must.js";
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {
-  while (cleanups.length > 0) cleanups.pop()!();
+  while (cleanups.length > 0) must(cleanups.pop())();
 });
 
 const FAR_HOST_A: HttpHostEntry = { id: "far-a", hostId: "far-a", transport: "http", url: "http://100.64.0.10:3847" };
@@ -283,11 +284,11 @@ describe("EDG P3e — Cross-Host --on-receipt Continuations (Origin Polls Far Da
     expect(h.edgGraphStore.getGraph(body.continuation.graphId)?.status).toEqual({ kind: "completed" });
     const qaItems = h.queueRepo.list({ destinationSession: "verify-qa@openrig" });
     expect(qaItems).toHaveLength(1);
-    expect(qaItems[0]!.chainOfRecord).toEqual([srcId, expectedSuccessorId]);
-    expect(qaItems[0]!.handedOffFrom).toBe(expectedSuccessorId);
+    expect(must(qaItems[0]).chainOfRecord).toEqual([srcId, expectedSuccessorId]);
+    expect(must(qaItems[0]).handedOffFrom).toBe(expectedSuccessorId);
     const certs = h.edgGraphStore.listCertificates(body.continuation.graphId);
     expect(certs).toHaveLength(1);
-    expect(certs[0]!.bypassedBoundary).toEqual({ kind: "seat_wakeup" });
+    expect(must(certs[0]).bypassedBoundary).toEqual({ kind: "seat_wakeup" });
     expect(h.queueRepo.list({ destinationSession: "cos@openrig", tag: "edg:continuation-fallback" })).toHaveLength(0);
 
     // Poll 3: already completed -> 0 additional remote polls!
@@ -655,7 +656,7 @@ describe("EDG P3e — Cross-Host --on-receipt Continuations (Origin Polls Far Da
     expect(h.edgGraphStore.getGraph(continuation.graphId)?.status).toEqual({ kind: "active" });
 
     // Poll 2: far-b transitions to done -> step 2 sends final message & completes graph!
-    remoteItems.get(hop2Id)!.state = "done";
+    must(remoteItems.get(hop2Id)).state = "done";
     await h.observer.pollOnce();
     expect(h.edgGraphStore.getGraph(continuation.graphId)?.status).toEqual({ kind: "completed" });
     expect(h.sentMessages.filter((m) => m.text === "all remote hops complete")).toHaveLength(1);
@@ -801,7 +802,7 @@ describe("EDG P3e — Cross-Host --on-receipt Continuations (Origin Polls Far Da
 
   it("N1 (create-far-queue-item only): pre-response network error is classified delivery-indeterminate with durable author wake and safe re-drive", async () => {
     let attempt = 0;
-    let storedOnFar: string | null = null;
+    const captured: { storedOnFar: string | null } = { storedOnFar: null };
     const farStore: Map<string, Record<string, unknown>> = new Map();
 
     const dropFirstThenOkFetch: typeof fetch = (input, init) => {
@@ -823,7 +824,7 @@ describe("EDG P3e — Cross-Host --on-receipt Continuations (Origin Polls Far Da
             targetRepo: null,
           });
         }
-        storedOnFar = qid;
+        captured.storedOnFar = qid;
         if (attempt === 1) {
           return Promise.reject(new Error("socket hang up"));
         }
@@ -895,7 +896,7 @@ describe("EDG P3e — Cross-Host --on-receipt Continuations (Origin Polls Far Da
     expect(h.edgGraphStore.listGraphs()).toHaveLength(0);
     const wakes = h.queueRepo.list({}).filter((q) => q.destinationSession === "cos@openrig" && q.qitemId !== src.qitemId);
     expect(wakes).toHaveLength(1);
-    expect(storedOnFar).toBeTruthy();
+    expect(captured.storedOnFar).toBeTruthy();
 
     // Safe re-drive with same deterministic successorId succeeds 201, attaches 1 graph, fires follow-on once!
     const res2 = await h.post(`/api/queue/${src.qitemId}/handoff`, "cos@openrig", {
@@ -909,11 +910,12 @@ describe("EDG P3e — Cross-Host --on-receipt Continuations (Origin Polls Far Da
     expect(h.edgGraphStore.listGraphs()).toHaveLength(1);
 
     // Far completes -> observer fires follow-on once
-    farStore.set(storedOnFar!, { ...farStore.get(storedOnFar!)!, state: "done", closureReason: "no-follow-on" });
+    const storedOnFar = must(captured.storedOnFar);
+    farStore.set(storedOnFar, { ...must(farStore.get(storedOnFar)), state: "done", closureReason: "no-follow-on" });
     await h.observer.pollOnce();
     const qaItems = h.queueRepo.list({}).filter((q) => q.destinationSession === "qa@openrig");
     expect(qaItems).toHaveLength(1);
-    expect(h.edgGraphStore.listGraphs()[0]!.status).toEqual({ kind: "completed" });
+    expect(must(h.edgGraphStore.listGraphs()[0]).status).toEqual({ kind: "completed" });
   });
 
   it("B4: observer enforces maxGraphsPerTick per poll pass and advances cursor across remaining active watches", async () => {

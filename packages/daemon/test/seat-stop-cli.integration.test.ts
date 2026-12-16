@@ -8,6 +8,7 @@ import { runRig, spawnScenarioDaemon, type ScenarioDaemon } from "./helpers/scen
 import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js";
 import { hcTerminalName, SEAT_LABEL } from "../src/adapters/hc-host.js";
 import type { HcTerminal } from "../src/adapters/hc-client.js";
+import { must } from "./helpers/must.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const rigBin = resolve(here, "../../cli/dist/bin-wrapper.js");
@@ -42,25 +43,25 @@ describe.runIf(findHc() !== null)("intentional seat stop CLI journey", () => {
   let reviewerCrashed = false;
 
   async function cli<T>(args: string[], timeoutMs = 30_000): Promise<T> {
-    const result = await runRig(args, daemon!.readEnv, rigBin, timeoutMs);
+    const result = await runRig(args, must(daemon).readEnv, rigBin, timeoutMs);
     expect(result.code, JSON.stringify({ args, ...result })).toBe(0);
     return JSON.parse(result.stdout) as T;
   }
 
   async function summary(): Promise<RigSummary> {
     const rigs = await cli<RigSummary[]>(["ps", "--json"]);
-    return rigs.find((rig) => rig.rigName === rigName)!;
+    return must(rigs.find((rig) => rig.rigName === rigName));
   }
 
   async function reviewerSummary(): Promise<SeatSummary> {
     const seats = await cli<SeatSummary[]>(["ps", "--nodes", "--rig", rigName, "--json"]);
-    return seats.find((seat) => seat.canonicalSessionName === reviewer)!;
+    return must(seats.find((seat) => seat.canonicalSessionName === reviewer));
   }
 
   /** The seats with a live terminal on the private core, by canonical name. */
   async function sessions(): Promise<string[]> {
-    const { terminals } = await core!.client().call<{ terminals: HcTerminal[] }>("terminal.list", {});
-    return terminals.filter((t) => t.state === "live" && t.labels[SEAT_LABEL]).map((t) => t.labels[SEAT_LABEL]!).sort();
+    const { terminals } = await must(core).client().call<{ terminals: HcTerminal[] }>("terminal.list", {});
+    return terminals.filter((t) => t.state === "live" && t.labels[SEAT_LABEL]).map((t) => must(t.labels[SEAT_LABEL])).sort();
   }
 
   beforeAll(async () => {
@@ -90,7 +91,7 @@ describe.runIf(findHc() !== null)("intentional seat stop CLI journey", () => {
     const initial = await summary();
     expect(initial).toMatchObject({ lifecycleState: "running", nodeCount: 2, runningCount: 2 });
     expect(await sessions()).toEqual([worker, reviewer].sort());
-    const snapshot = await runRig(["snapshot", initial.rigId], daemon!.readEnv, rigBin);
+    const snapshot = await runRig(["snapshot", initial.rigId], must(daemon).readEnv, rigBin);
     expect(snapshot.code, JSON.stringify(snapshot)).toBe(0);
 
     const stopped = await cli<{ sessionId: string }>([
@@ -103,7 +104,7 @@ describe.runIf(findHc() !== null)("intentional seat stop CLI journey", () => {
     expect(await reviewerSummary()).toMatchObject({ sessionStatus: "exited", intentionallyStopped: true });
 
     for (const selection of [["--last"], ["--rigs", rigName]]) {
-      const start = await runRig(["start", ...selection, "--json"], daemon!.readEnv, rigBin);
+      const start = await runRig(["start", ...selection, "--json"], must(daemon).readEnv, rigBin);
       expect(start.code, JSON.stringify({ selection, ...start })).toBe(1);
       const result = JSON.parse(start.stdout) as { candidates: unknown[]; restoredRigs: unknown[] };
       expect(result.candidates).toEqual([{ rigName, lifecycleState: "degraded" }]);
@@ -111,7 +112,7 @@ describe.runIf(findHc() !== null)("intentional seat stop CLI journey", () => {
       expect(await sessions()).toEqual([worker]);
     }
 
-    await daemon!.restart();
+    await must(daemon).restart();
     expect(await sessions()).toEqual([worker]);
     expect(await summary()).toMatchObject({ lifecycleState: "running", runningCount: 1 });
     expect(await reviewerSummary()).toMatchObject({ sessionStatus: "exited", intentionallyStopped: true });
@@ -126,7 +127,7 @@ describe.runIf(findHc() !== null)("intentional seat stop CLI journey", () => {
     expect(await summary()).toMatchObject({ lifecycleState: "running", status: "running", runningCount: 2 });
 
     // Kill only the new reviewer's terminal on our private core, without a supported stop.
-    await core!.client().call("terminal.kill", { terminal: hcTerminalName(reviewer) });
+    await must(core).client().call("terminal.kill", { terminal: hcTerminalName(reviewer) });
     reviewerCrashed = true;
     await expect.poll(summary, { timeout: 30_000 }).toMatchObject({
       lifecycleState: "degraded", status: "partial", runningCount: 1,

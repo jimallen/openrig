@@ -19,6 +19,7 @@ import { findHc, startHcScratch } from "./helpers/hc-scratch.js";
 import { assertPrivateHcTarget, liveHcInstall, mkPrivateHcRoot, type LiveHcInstall } from "./helpers/private-hc-target.js";
 import { PrivateCore } from "./hc-private-core.js";
 import { hcSessionOfSocketFileName, hcSocketFileName, resolveHcSocket } from "../src/adapters/hc-client.js";
+import { must } from "./helpers/must.js";
 
 const cleanups: (() => void)[] = [];
 afterEach(() => { for (const c of cleanups.splice(0).reverse()) c(); });
@@ -42,7 +43,7 @@ function standInCore(n: number): Core {
   for (let i = 0; i < n; i++) {
     const p = spawn("sleep", ["300"], { stdio: "ignore", detached: true, env: { PATH: "/usr/bin:/bin", XDG_RUNTIME_DIR: runtimeDir, HC_SESSION: session } });
     p.unref();
-    pids.push(p.pid!);
+    pids.push(must(p.pid));
   }
   fs.writeFileSync(path.join(dir, "core.pids"), pids.join("\n") + "\n");
   const hcLog = path.join(dir, "hc.log");
@@ -83,7 +84,7 @@ describe.skipIf(!hasProcFs() || !canSweepEnviron())("the watchdog stops a privat
     expect(core.pids.filter(alive), "positive control: the stand-in core runs").toHaveLength(n);
     const errFile = path.join(core.dir, "watchdog.err");
     const fd = fs.openSync(errFile, "w");
-    const reaper = reapWhenOwnerDies({ ownerPid: core.owner.pid!, environ: [core.entry], hcCores: [{ hc: core.hc, runtimeDir: core.runtimeDir, session: core.session }], stderrFd: fd, label: "hc-core-test" });
+    const reaper = reapWhenOwnerDies({ ownerPid: must(core.owner.pid), environ: [core.entry], hcCores: [{ hc: core.hc, runtimeDir: core.runtimeDir, session: core.session }], stderrFd: fd, label: "hc-core-test" });
     fs.closeSync(fd);
     cleanups.push(() => { reaper.disarm(); });
     core.owner.kill("SIGKILL");
@@ -98,7 +99,7 @@ describe.skipIf(!hasProcFs() || !canSweepEnviron())("the watchdog stops a privat
 
   it("a watchdog disarmed before its owner dies never calls hc", async () => {
     const core = standInCore(2);
-    const reaper = reapWhenOwnerDies({ ownerPid: core.owner.pid!, environ: [core.entry], hcCores: [{ hc: core.hc, runtimeDir: core.runtimeDir, session: core.session }], label: "hc-core-test" });
+    const reaper = reapWhenOwnerDies({ ownerPid: must(core.owner.pid), environ: [core.entry], hcCores: [{ hc: core.hc, runtimeDir: core.runtimeDir, session: core.session }], label: "hc-core-test" });
     reaper.disarm();
     core.owner.kill("SIGKILL");
     await sleep(2_500);
@@ -108,7 +109,7 @@ describe.skipIf(!hasProcFs() || !canSweepEnviron())("the watchdog stops a privat
 
   it("the watchdog arms only through assertPrivateHcTarget: a refused target arms nothing", () => {
     const core = standInCore(0);
-    const arm = (t: { hc: string; runtimeDir: string; session: string }) => () => { reapWhenOwnerDies({ ownerPid: core.owner.pid!, hcCores: [t], label: "hc-core-test" }).disarm(); };
+    const arm = (t: { hc: string; runtimeDir: string; session: string }) => () => { reapWhenOwnerDies({ ownerPid: must(core.owner.pid), hcCores: [t], label: "hc-core-test" }).disarm(); };
     expect(arm({ hc: "hc", runtimeDir: core.runtimeDir, session: core.session })).toThrow(/absolute path the fixture was given/);
     expect(arm({ hc: core.hc, runtimeDir: core.runtimeDir, session: "" })).toThrow(/HC_SESSION is unset or empty/);
     expect(arm({ hc: core.hc, runtimeDir: core.runtimeDir, session: "default" })).toThrow(/live hc install uses/);
@@ -121,7 +122,7 @@ describe.skipIf(!hasProcFs() || !canSweepEnviron())("the watchdog stops a privat
       const core = standInCore(2);
       const elsewhere = fs.realpathSync(mkPrivateHcRoot(os.tmpdir(), "reaper-hc-else-"));
       cleanups.push(() => { fs.rmSync(elsewhere, { recursive: true, force: true }); });
-      const reaper = reapWhenOwnerDies({ ownerPid: core.owner.pid!, hcCores: [{ hc: core.hc, runtimeDir: core.runtimeDir, session: core.session }], label: "hc-core-test" });
+      const reaper = reapWhenOwnerDies({ ownerPid: must(core.owner.pid), hcCores: [{ hc: core.hc, runtimeDir: core.runtimeDir, session: core.session }], label: "hc-core-test" });
       cleanups.push(() => { reaper.disarm(); });
       if (swap === "runtime dir") { fs.rmdirSync(core.runtimeDir); fs.symlinkSync(elsewhere, core.runtimeDir); }
       else fs.symlinkSync(elsewhere, path.join(core.runtimeDir, "herdr-core"));
@@ -252,7 +253,7 @@ describe.skipIf(!hasProcFs() || !canSweepEnviron())("the private-core guard arms
     guard.arm();
     const found = watchdogArgs(label);
     expect(found, "positive control: one watchdog with this label is armed").toHaveLength(1);
-    const a = found[0]!;
+    const a = must(found[0]);
     const i = a.indexOf("hc");
     expect(a.slice(i, i + 5)).toEqual(["hc", core.hc, core.runtimeDir, core.session, core.runtimeDir]);
     expect(a).not.toContain(path.join(bin, "hc"));
@@ -291,7 +292,7 @@ describe.skipIf(!hasProcFs() || !canSweepEnviron())("the private-core guard arms
       pc.start(); // the stand-in answers `server start` with exit 0; the guard is armed first
       const found = watchdogArgs(`hc-private-core:${tag}`);
       expect(found, "positive control: this core's watchdog is armed").toHaveLength(1);
-      const a = found[0]!;
+      const a = must(found[0]);
       expect(a.slice(a.indexOf("hc"), a.indexOf("hc") + 2)).toEqual(["hc", fake]);
     } finally {
       pc.stop();
@@ -305,7 +306,7 @@ describe.skipIf(!hasProcFs() || !canSweepEnviron() || !findHc())("hc-scratch arm
   it("a scratch core's watchdog carries `hc <hcBin> <runtime dir> <session>`", () => {
     const scratch = startHcScratch();
     try {
-      const runtime = scratch.env["XDG_RUNTIME_DIR"]!;
+      const runtime = must(scratch.env["XDG_RUNTIME_DIR"]);
       // This scratch's watchdog: its label, and this scratch's own runtime dir among its arguments (other files run scratch cores too).
       const found = fs.readdirSync("/proc").filter((d) => /^\d+$/.test(d)).flatMap((d) => {
         try {
@@ -314,7 +315,7 @@ describe.skipIf(!hasProcFs() || !canSweepEnviron() || !findHc())("hc-scratch arm
         } catch { return []; }
       });
       expect(found, "positive control: this scratch's watchdog is armed").toHaveLength(1);
-      const a = found[0]!;
+      const a = must(found[0]);
       const i = a.indexOf("hc");
       expect(a.slice(i, i + 5)).toEqual(["hc", scratch.hcBin, runtime, scratch.env["HC_SESSION"], fs.realpathSync(runtime)]);
     } finally {
