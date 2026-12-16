@@ -33,4 +33,17 @@ describe("startup_files rejects the retired delivery-coupled context_pack repres
     expect(source).not.toMatch(/kind\??:\s*"file"\s*\|\s*"context_pack"/);
     expect(source).not.toMatch(/context_pack[\s\S]{0,500}send_text/);
   });
+
+  // workspaces-39r49 L600 (R4): K1 split RigSpec, rig events, and node inventory out of types.ts; pin the split type files too.
+  it("has no retired context_pack representation in the split domain type files", () => {
+    const splitPaths = [
+      "../src/domain/rigspec-types.ts",
+      "../src/domain/rig-event-types.ts",
+      "../src/domain/node-inventory-types.ts",
+    ];
+    const source = splitPaths.map((p) => readFileSync(new URL(p, import.meta.url), "utf8")).join("\n");
+    expect(source).not.toContain("contextPackRef");
+    expect(source).not.toContain("expandContextPackStartupFiles");
+    expect(source).not.toMatch(/kind\??:\s*"file"\s*\|\s*"context_pack"/);
+  });
 });

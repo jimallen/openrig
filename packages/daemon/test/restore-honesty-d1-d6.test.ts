@@ -481,4 +481,23 @@ describe("OPR.0.5.7.1 repair child — D1 four-way occupant truth + D6a uncondit
       expect(hit, `${rel} must carry no encoding of the removed opt-in surface (found: ${hit?.[0] ?? "none"})`).toBeNull();
     }
   });
+
+  // workspaces-39r49 L600 (R5): K1 split RigSpec, rig events, and node inventory out of types.ts; pin the split type files too.
+  it("D6a-optin-absence-pin-split-types: no encoding of the removed replay opt-in survives in the split domain type files", () => {
+    const here = path.dirname(fileURLToPath(import.meta.url));
+    const camel = ["startup", "Replay", "Opt", "In"].join("");
+    const snake = ["startup", "replay", "opt", "in"].join("_");
+    const kebab = ["startup", "replay", "opt", "in"].join("-");
+    const needle = new RegExp(`${camel}|${snake}|${kebab}`, "i");
+    const splitSurfaces = [
+      "../src/domain/rigspec-types.ts",
+      "../src/domain/rig-event-types.ts",
+      "../src/domain/node-inventory-types.ts",
+    ];
+    for (const rel of splitSurfaces) {
+      const bytes = fs.readFileSync(path.join(here, rel), "utf8");
+      const hit = needle.exec(bytes);
+      expect(hit, `${rel} must carry no encoding of the removed opt-in surface (found: ${hit?.[0] ?? "none"})`).toBeNull();
+    }
+  });
 });
