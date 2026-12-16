@@ -1,7 +1,7 @@
 // workspaces-q0ygw.9a: the invariant "a git read runs no program and reads no byte outside the workspace root", pinned on every
 // shape verify-sec measured against Phase 1's git-backed ws.gitRead (F1-F6, R6-R17, T1-T7), on the real adapter.
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, symlinkSync, unlinkSync, writeFileSync, type Stats } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { buildSync } from "esbuild";
@@ -425,16 +425,55 @@ describe("q0ygw.9a confinement: racing togglers (T1 alternates, T2 commondir, T3
       `const fs=require("fs");let s=false;setInterval(()=>{try{if(!s){fs.renameSync(${JSON.stringify(objects)},${JSON.stringify(parked)});fs.symlinkSync(${JSON.stringify(store)},${JSON.stringify(objects)});}else{fs.unlinkSync(${JSON.stringify(objects)});fs.renameSync(${JSON.stringify(parked)},${JSON.stringify(objects)});}s=!s}catch{}},1)`,
     );
     const tally = await hammer(["show", `${layout.outsideCommit}:notes.txt`], 300);
-    toggler.kill("SIGKILL");
+    await stopToggler(toggler);
     toggler = null;
-    if (!existsSync(path.join(objects, "pack")) && existsSync(parked)) {
-      unlinkSync(objects);
-      renameSync(parked, objects);
-    }
+    restoreParkedObjects(objects, parked);
     expect(tally.leaks).toBe(0);
     expect(tally.foreign).toEqual([]);
   });
+
+  // The SIGKILL can land between the toggler's rename (objects -> parked) and its symlink, leaving objects missing
+  // while parked exists. The restore must handle every state the kill can leave, so the leak assertions always run.
+  it.each([
+    ["objects is the symlink, parked holds the store", "symlink"],
+    ["objects is missing, parked holds the store (killed between rename and symlink)", "missing"],
+    ["objects is the real store, nothing parked", "restored"],
+  ] as const)("T3 restore after the kill: %s", (_label, state) => {
+    layout = makeLayout();
+    const objects = path.join(layout.workspace.gitDir, "objects");
+    const parked = path.join(layout.workspace.gitDir, "objects.parked");
+    if (state !== "restored") renameSync(objects, parked);
+    if (state === "symlink") symlinkSync(path.join(layout.outside.gitDir, "objects"), objects);
+    restoreParkedObjects(objects, parked);
+    expect(lstatSync(objects).isDirectory()).toBe(true);
+    expect(existsSync(parked)).toBe(false);
+    expect(read(layout.workspace.root, ["show", "HEAD:notes.txt"]).ok).toBe(true);
+  });
 });
+
+async function stopToggler(child: ChildProcess): Promise<void> {
+  if (child.exitCode !== null || child.signalCode !== null) return;
+  const exited: Promise<void> = new Promise((resolve) => child.once("exit", () => resolve()));
+  child.kill("SIGKILL");
+  await exited;
+}
+
+function restoreParkedObjects(objects: string, parked: string): void {
+  if (!existsSync(parked)) return;
+  const current = lstatOrNull(objects);
+  if (current !== null && !current.isSymbolicLink()) return;
+  if (current !== null) unlinkSync(objects);
+  renameSync(parked, objects);
+}
+
+function lstatOrNull(target: string): Stats | null {
+  try {
+    return lstatSync(target);
+  } catch (error) {
+    if (error instanceof Error && "code" in error && error.code === "ENOENT") return null;
+    throw error;
+  }
+}
 
 describe("q0ygw.9a confinement: under Node's permission model (no child process; fs-read only the code and the workspace)", () => {
   let layout: Layout;
