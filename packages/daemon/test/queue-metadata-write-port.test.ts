@@ -38,8 +38,11 @@ describe("Queue additive metadata writes", () => {
   });
   it("keeps metadata SQL out of QueueRepository", () => {
     const source = readFileSync(new URL("../src/domain/queue-repository.ts", import.meta.url), "utf8");
-    expect(source).not.toContain("UPDATE queue_items SET summary = ? WHERE qitem_id = ?");
-    expect(source).not.toContain("UPDATE queue_items SET evidence_ref = ? WHERE qitem_id = ?");
-    expect(source).not.toContain("UPDATE queue_items SET minting_generation_uuid = ? WHERE qitem_id = ?");
+    const hasMetadataUpdateSql = (text: string): boolean =>
+      /\bUPDATE\s+queue_items\s+SET\s+(?:summary|evidence_ref|minting_generation_uuid)\s*=/i.test(text);
+    expect(hasMetadataUpdateSql("UPDATE  queue_items  SET  summary = ?  WHERE  qitem_id = ?")).toBe(true);
+    expect(hasMetadataUpdateSql("UPDATE\n  queue_items\n  SET\n  evidence_ref = ?")).toBe(true);
+    expect(hasMetadataUpdateSql("UPDATE queue_items SET minting_generation_uuid = ?")).toBe(true);
+    expect(hasMetadataUpdateSql(source)).toBe(false);
   });
 });
