@@ -184,4 +184,73 @@ describe("OF-91: the resume-token type is bound to the seat's stored runtime", (
     expect(r.status).toBe(200);
     expect(r.identityRuntimes).toEqual([null]);
   });
+
+  it("emits canonical resolved.sessionName when body nodeId and body sessionName name different seats (L559 R3)", async () => {
+    const db = createFullTestDb();
+    try {
+      const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
+      const rig = rigRepo.createRig("l559-r3");
+      const nodeA = rigRepo.addNode(rig.id, mintLogicalId("dev.a"), { runtime: "codex" });
+      const nodeB = rigRepo.addNode(rig.id, mintLogicalId("dev.b"), { runtime: "codex" });
+      const reg = new SessionRegistry(new SqliteSessionRecords(db));
+      const sessA = reg.registerSession(nodeA.id, mintSessionName("dev-a@l559-r3"));
+      const sessB = reg.registerSession(nodeB.id, mintSessionName("dev-b@l559-r3"));
+      forceSessionStatus(reg, sessA.id, "running");
+      forceSessionStatus(reg, sessB.id, "running");
+      const generationA = reg.currentOccupantTenure(nodeA.id)?.generationUuid ?? null;
+      const { app } = createTestApp(db, { activityHookToken: "tok" });
+
+      const res = await app.request("/api/activity/hooks", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-openrig-activity-token": "tok" },
+        body: JSON.stringify({
+          eventFamily: "session_identity",
+          nodeId: nodeA.id,
+          sessionName: "dev-b@l559-r3",
+          runtime: "codex",
+          generation: generationA,
+          sessionId: "thread-canonical-r3",
+        }),
+      });
+      expect(res.status).toBe(200);
+      const events = (db.prepare("SELECT payload FROM events WHERE type = 'agent.session_identity' ORDER BY seq").all() as { payload: string }[])
+        .map((row) => JSON.parse(row.payload) as { nodeId?: string; sessionName?: string });
+      expect(events).toEqual([expect.objectContaining({ nodeId: nodeA.id, sessionName: "dev-a@l559-r3" })]);
+    } finally {
+      db.close();
+    }
+  });
+
+  it("emits canonical resolved.nodeId when body nodeId is stale and resolution falls back to sessionName (L559 R4)", async () => {
+    const db = createFullTestDb();
+    try {
+      const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
+      const rig = rigRepo.createRig("l559-r4");
+      const nodeA = rigRepo.addNode(rig.id, mintLogicalId("dev.a"), { runtime: "codex" });
+      const reg = new SessionRegistry(new SqliteSessionRecords(db));
+      const sessA = reg.registerSession(nodeA.id, mintSessionName("dev-a@l559-r4"));
+      forceSessionStatus(reg, sessA.id, "running");
+      const generationA = reg.currentOccupantTenure(nodeA.id)?.generationUuid ?? null;
+      const { app } = createTestApp(db, { activityHookToken: "tok" });
+
+      const res = await app.request("/api/activity/hooks", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-openrig-activity-token": "tok" },
+        body: JSON.stringify({
+          eventFamily: "session_identity",
+          nodeId: "01STALENODE000000000000000",
+          sessionName: "dev-a@l559-r4",
+          runtime: "codex",
+          generation: generationA,
+          sessionId: "thread-canonical-r4",
+        }),
+      });
+      expect(res.status).toBe(200);
+      const events = (db.prepare("SELECT payload FROM events WHERE type = 'agent.session_identity' ORDER BY seq").all() as { payload: string }[])
+        .map((row) => JSON.parse(row.payload) as { nodeId?: string; sessionName?: string });
+      expect(events).toEqual([expect.objectContaining({ nodeId: nodeA.id, sessionName: "dev-a@l559-r4" })]);
+    } finally {
+      db.close();
+    }
+  });
 });
