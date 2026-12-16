@@ -12,7 +12,7 @@ interface CreateResult {
   rigId: string;
   specName: string;
   specVersion: string;
-  nodes: {
+  nodes?: {
     logicalId: string;
     status: "launched" | "failed" | "attention_required";
     sessionName?: string;
@@ -102,7 +102,7 @@ export function createCommand(depsOverride?: StatusDeps): Command {
         }, null, 2));
       } else if (ok) {
         console.log(`Created rig ${name} (${res.data.rigId})`);
-        console.log(`  Seat: ${logicalId}${node?.sessionName ? ` (${node.sessionName})` : ""}`);
+        console.log(`  Seat: ${logicalId}${node.sessionName ? ` (${node.sessionName})` : ""}`);
       } else {
         const detail = res.data.errors?.join("; ")
           ?? res.data.message

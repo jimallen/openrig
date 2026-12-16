@@ -111,7 +111,7 @@ function createMockDaemon() {
   function handleRoute(pathname: string, body: Record<string, unknown>, res: http.ServerResponse) {
     // POST /api/packages/validate
     if (pathname === "/api/packages/validate") {
-      const sourceRef = body["sourceRef"] as string ?? "";
+      const sourceRef = (body["sourceRef"] as string | undefined) ?? "";
       if (sourceRef.includes("invalid")) {
         res.writeHead(400, { "Content-Type": "application/json" });
         res.end(JSON.stringify({ valid: false, errors: ["name is required", "version is required"] }));
@@ -139,7 +139,7 @@ function createMockDaemon() {
 
     // POST /api/packages/plan
     if (pathname === "/api/packages/plan") {
-      const sourceRef = body["sourceRef"] as string ?? "";
+      const sourceRef = (body["sourceRef"] as string | undefined) ?? "";
       if (sourceRef.includes("conflict")) {
         res.writeHead(200, { "Content-Type": "application/json" });
         res.end(JSON.stringify({
@@ -174,7 +174,7 @@ function createMockDaemon() {
 
     // POST /api/packages/install
     if (pathname === "/api/packages/install") {
-      const sourceRef = body["sourceRef"] as string ?? "";
+      const sourceRef = (body["sourceRef"] as string | undefined) ?? "";
       if (sourceRef.includes("conflict")) {
         res.writeHead(409, { "Content-Type": "application/json" });
         res.end(JSON.stringify({

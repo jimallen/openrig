@@ -506,7 +506,7 @@ export async function runSetup(deps: SetupDeps, opts: { dryRun?: boolean | undef
 
   // Run doctor-backed verification if not dry-run and doctorDeps available
   let verification: SetupResult["verification"];
-  if (!opts.dryRun && opts.doctorDeps) {
+  if (opts.doctorDeps) {
     const doctorDeps = opts.doctorDeps;
     // Reuse the post-install facts above; do not repeat login probes during verification.
     const providerChecks = steps

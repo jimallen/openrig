@@ -232,8 +232,8 @@ export function validateRestoreSummary(summary: unknown): ValidationResult {
   }
   const errors: ValidationError[] = (validator.errors ?? []).map((err) => {
     const instancePath = err.instancePath || "";
-    const missing = err.params && (err.params as { missingProperty?: string }).missingProperty;
-    const additional = err.params && (err.params as { additionalProperty?: string }).additionalProperty;
+    const missing = (err.params as { missingProperty?: string }).missingProperty;
+    const additional = (err.params as { additionalProperty?: string }).additionalProperty;
     let field = instancePath.replace(/^\//, "").replace(/\//g, ".");
     if (missing) field = field ? `${field}.${missing}` : missing;
     if (additional) field = additional;

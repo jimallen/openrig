@@ -608,7 +608,7 @@ async function buildSpecConformanceCheck(deps: DoctorDeps): Promise<DoctorCheck>
   return {
     name,
     status: "warn",
-    message: `Rig '${rigName}': ${result.message ?? "topology differs from spec"}`,
+    message: `Rig '${rigName}': ${result.message}`,
     reason: "A bundle export copies the SPEC verbatim, so this rig would export smaller than it runs.",
     fix: "Reconcile the spec with the running topology, then re-run this check to verify the write-back.",
   };

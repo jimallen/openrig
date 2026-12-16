@@ -170,7 +170,7 @@ async function run(args: string[], workspace: string): Promise<CaptureResult> {
   try {
     await program.parseAsync(["node", "rig", "scope", ...args, "--workspace", path.dirname(workspace)]);
   } catch (err) {
-    const msg = (err as Error).message ?? "";
+    const msg = (err as { message?: string }).message ?? "";
     if (!msg.startsWith("__EXIT__")) {
       stderrBuf.push(msg + "\n");
     }
@@ -674,7 +674,7 @@ describe("rig scope slice move (HG-7)", () => {
 // ---------------------------------------------------------------------
 
 describe("rig scope slice moves in a dash-prefixed workspace", () => {
-  let env: { root: string; missionsRoot: string };
+  let env: { root: string; missionsRoot: string } | undefined;
   afterEach(() => { if (env) fs.rmSync(env.root, { recursive: true, force: true }); });
 
   it.each([

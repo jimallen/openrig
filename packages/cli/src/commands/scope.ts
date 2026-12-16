@@ -850,8 +850,7 @@ function buildMissionCreateCommand(): Command {
         }
         // Resolve template kind: explicit > release-pattern auto > placeholder.
         const isReleaseName = /^release-\d+\.\d+(?:\.\d+)?$/.test(name);
-        let templateKind: MissionTemplateKind = opts.template as MissionTemplateKind;
-        if (!templateKind) templateKind = isReleaseName ? "release" : "placeholder";
+        const templateKind = (opts.template || (isReleaseName ? "release" : "placeholder")) as MissionTemplateKind;
         if (!MISSION_TEMPLATE_KINDS.includes(templateKind)) {
           throw new ScopeCliError({
             fact: `Unknown --template kind "${templateKind}".`,

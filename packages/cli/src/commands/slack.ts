@@ -231,7 +231,7 @@ export function slackCommand(deps: SlackDeps = {}): Command {
         // The outer deadline also bounds injected/old clients; this read starts no work.
         const client = deps.clientFactory?.() ?? new DaemonClient(undefined, { timeoutMs: 900 });
         const response = await Promise.race([
-          client.get?.<SlackStatusObservation>("/api/gateway/slack/status", { timeoutMs: 900 }),
+          client.get?.<SlackStatusObservation | null>("/api/gateway/slack/status", { timeoutMs: 900 }),
           new Promise<undefined>(resolve => { timer = setTimeout(() => resolve(undefined), 2000); }),
         ]);
         if (response && (isGuidedRedirect(response) || refusalHintLine(response.data) !== null)) {

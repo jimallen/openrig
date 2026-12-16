@@ -24,7 +24,7 @@ import { ConfigStore } from "./config-store.js";
 export function readSelectedHost(): string {
   try {
     const resolved = new ConfigStore().resolve();
-    const v = resolved.host?.selected;
+    const v = resolved.host.selected;
     return typeof v === "string" && v.trim() !== "" ? v : "local";
   } catch {
     return "local";
@@ -46,7 +46,7 @@ export function resolveEffectiveHost(explicitHost: string | undefined): string |
 export function readOwnHostName(): string {
   try {
     const resolved = new ConfigStore().resolve();
-    const v = resolved.host?.name;
+    const v = resolved.host.name;
     return typeof v === "string" && v.trim() !== "" ? v : "localhost";
   } catch {
     return "localhost";

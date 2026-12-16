@@ -168,7 +168,7 @@ test("oi4t.23.88+: no-unnecessary-condition is enabled at error on cohort files,
   const ruleName = "@typescript-eslint/no-unnecessary-condition";
   const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
   assert.ok(javascript.rules[ruleName] === undefined || OFF.has(severity(javascript.rules[ruleName])), `${ruleName} must stay off JavaScript`);
-  assert.ok(NO_UNNECESSARY_CONDITION_FILES.length >= 30);
+  assert.ok(NO_UNNECESSARY_CONDITION_FILES.length >= 60);
   const slice_workspaces_oi4t_23_88_files = [
     "packages/cli/src/commands/workflow.ts",
     "packages/cli/src/commands/up.ts",
@@ -203,6 +203,41 @@ test("oi4t.23.88+: no-unnecessary-condition is enabled at error on cohort files,
   ];
   for (const relPath of slice_workspaces_oi4t_23_88_files) {
     assert.ok(NO_UNNECESSARY_CONDITION_FILES.includes(relPath), `workspaces-oi4t.23.88 file missing from NO_UNNECESSARY_CONDITION_FILES: ${relPath}`);
+  }
+  const slice_workspaces_oi4t_23_215_files = [
+    "packages/cli/src/host-readiness.ts",
+    "packages/cli/test/g2ss-response-classifier-census.test.ts",
+    "packages/cli/test/package.test.ts",
+    "packages/cli/test/start.test.ts",
+    "packages/cli/src/ask-wake.ts",
+    "packages/cli/src/commands/create.ts",
+    "packages/cli/src/commands/down.ts",
+    "packages/cli/src/commands/launch.ts",
+    "packages/cli/src/commands/policy.ts",
+    "packages/cli/src/host-selection.ts",
+    "packages/cli/src/restore-packet/schema-validator.ts",
+    "packages/cli/test/queue.test.ts",
+    "packages/cli/test/restore-packet.test.ts",
+    "packages/cli/test/scope-commands.test.ts",
+    "packages/cli/test/send.test.ts",
+    "packages/cli/test/setup-output.test.ts",
+    "packages/cli/test/up-request-body-census.test.ts",
+    "packages/cli/test/workspaces-3ctl-start-under-load.test.ts",
+    "packages/cli/test/worktree-gc-self.test.ts",
+    "packages/cli/src/commands/ask.ts",
+    "packages/cli/src/commands/broadcast.ts",
+    "packages/cli/src/commands/db.ts",
+    "packages/cli/src/commands/doctor.ts",
+    "packages/cli/src/commands/requirements.ts",
+    "packages/cli/src/commands/scope.ts",
+    "packages/cli/src/commands/setup.ts",
+    "packages/cli/src/commands/slack.ts",
+    "packages/cli/src/commands/status.ts",
+    "packages/cli/src/commands/stream.ts",
+    "packages/cli/src/commands/terminal.ts",
+  ];
+  for (const relPath of slice_workspaces_oi4t_23_215_files) {
+    assert.ok(NO_UNNECESSARY_CONDITION_FILES.includes(relPath), `workspaces-oi4t.23.215 file missing from NO_UNNECESSARY_CONDITION_FILES: ${relPath}`);
   }
   for (const rel of NO_UNNECESSARY_CONDITION_FILES) {
     const cfg = await eslint.calculateConfigForFile(join(ROOT, rel));

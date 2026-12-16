@@ -2114,6 +2114,7 @@ describe("rig queue CLI", () => {
         program.exitOverride();
         const prevExit = process.exitCode;
         process.exitCode = undefined;
+        const readExitCode = () => process.exitCode;
         let errored = false;
         try {
           await program.parseAsync(["node", "rig", ...v.argv, "--json"]);
@@ -2121,7 +2122,7 @@ describe("rig queue CLI", () => {
           errored = true; // Commander requiredOption throws today
         }
         try {
-          expect(errored || process.exitCode === 1, `${v.name} should signal an error`).toBe(true);
+          expect(errored || readExitCode() === 1, `${v.name} should signal an error`).toBe(true);
           expect(calls.find((c) => v.pathMatch(c.path)), `${v.name} must not POST`).toBeUndefined();
         } finally {
           process.exitCode = prevExit;
@@ -2141,6 +2142,7 @@ describe("rig queue CLI", () => {
         program.exitOverride();
         const prevExit = process.exitCode;
         process.exitCode = undefined;
+        const readExitCode = () => process.exitCode;
         let errored = false;
         try {
           await program.parseAsync(["node", "rig", ...v.argv, "--body", "inline", "--body-file", bodyPath, "--json"]);
@@ -2148,7 +2150,7 @@ describe("rig queue CLI", () => {
           errored = true;
         }
         try {
-          expect(errored || process.exitCode === 1, `${v.name} should reject dual sources`).toBe(true);
+          expect(errored || readExitCode() === 1, `${v.name} should reject dual sources`).toBe(true);
           expect(calls.find((c) => v.pathMatch(c.path)), `${v.name} must not POST`).toBeUndefined();
         } finally {
           process.exitCode = prevExit;
