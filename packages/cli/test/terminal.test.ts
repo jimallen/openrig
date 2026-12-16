@@ -61,7 +61,7 @@ describe("rig terminal CLI", () => {
   beforeEach(() => {
     logs = [];
     vi.spyOn(console, "log").mockImplementation((...a) => logs.push(a.join(" ")));
-    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
     process.exitCode = undefined;
   });
 
@@ -102,7 +102,7 @@ describe("rig terminal CLI", () => {
     const { deps } = makeDeps({
       routes: { "POST /api/terminal/open": { status: 200, data: { ...opened(["a-seat"]), notes: ['A workspace named "acme-build" already exists, so this one is "acme-build (2)".'] } } },
     });
-    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const log = vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
     try {
       const program = createProgram({ terminalDeps: deps });
       program.exitOverride();

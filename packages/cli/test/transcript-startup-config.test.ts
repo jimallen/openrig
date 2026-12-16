@@ -24,8 +24,8 @@ beforeEach(() => {
   vi.stubEnv("OPENRIG_HOME", home);
   vi.stubEnv("OPENRIG_TRANSCRIPTS_LINES", undefined);
   vi.stubEnv("OPENRIG_TRANSCRIPTS_POLL_INTERVAL_SECONDS", undefined);
-  vi.spyOn(console, "log").mockImplementation(() => {});
-  vi.spyOn(console, "error").mockImplementation(() => {});
+  vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
+  vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
   vi.mocked(startDaemon).mockClear();
 });
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllEnvs(); rmSync(home, { recursive: true, force: true }); process.exitCode = undefined; });

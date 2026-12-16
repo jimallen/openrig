@@ -34,8 +34,8 @@ it.each(cases.flatMap((entry) => [false, true].map((json) => ({ ...entry, json }
       }),
       clientFactory: () => new DaemonClient(`http://127.0.0.1:${String(address.port)}`),
     };
-    const output = vi.spyOn(console, "log").mockImplementation(() => {});
-    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const output = vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
+    const error = vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
     const previousExit = process.exitCode;
     process.exitCode = undefined;
     const readExitCode = () => process.exitCode;

@@ -42,8 +42,8 @@ function baseDeps(over: Partial<DoctorDeps> = {}): DoctorDeps {
       transcripts: { enabled: false, path: "/tmp/openrig/transcripts", lines: 1000, pollIntervalSeconds: 60 },
       daemon: { host: "127.0.0.1", port: 7433 },
     }),
-    mkdirp: () => {},
-    checkWritable: () => {},
+    mkdirp: () => { /* noop */ },
+    checkWritable: () => { /* noop */ },
     ...over,
   };
 }

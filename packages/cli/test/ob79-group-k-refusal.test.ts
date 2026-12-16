@@ -523,8 +523,8 @@ describe("ob79.2 Wave K (Deferred Slice D Part 2 — final slice): workflow, wor
               { resolveWithSource: () => ({ value: port, source: "file" as const, defaultValue: 7433 }) },
             ),
             platform: "linux",
-            mkdirp: () => {},
-            checkWritable: () => {},
+            mkdirp: () => { /* noop */ },
+            checkWritable: () => { /* noop */ },
             readHcHello: () => Promise.resolve({ kind: "no_core", detail: "fixture: no core" }),
             localHostFacts: {
               platform: "linux",

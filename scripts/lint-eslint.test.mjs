@@ -938,7 +938,7 @@ test("oi4t.23.79+: no-empty-function is enabled at error on cohort files, off on
   const ruleName = "@typescript-eslint/no-empty-function";
   const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
   assert.ok(javascript.rules[ruleName] === undefined || OFF.has(severity(javascript.rules[ruleName])), `${ruleName} must stay off JavaScript`);
-  assert.ok(NO_EMPTY_FUNCTION_FILES.length >= 75);
+  assert.ok(NO_EMPTY_FUNCTION_FILES.length >= 105);
   const slice_workspaces_oi4t_23_79_files = [
     "packages/cli/test/home-daemon-paths.test.ts",
     "packages/cli/test/ob79-refusal-document.test.ts",
@@ -1028,6 +1028,41 @@ test("oi4t.23.79+: no-empty-function is enabled at error on cohort files, off on
   ];
   for (const relPath of slice_workspaces_oi4t_23_80_files) {
     assert.ok(NO_EMPTY_FUNCTION_FILES.includes(relPath), `workspaces-oi4t.23.80 file missing from NO_EMPTY_FUNCTION_FILES: ${relPath}`);
+  }
+  const slice_workspaces_oi4t_23_198_files = [
+    "packages/cli/test/daemon-blocked-connection.test.ts",
+    "packages/cli/test/daemon-stop-outcome.test.ts",
+    "packages/cli/test/doctor-host-readiness.test.ts",
+    "packages/cli/test/doctor-seat-guard.test.ts",
+    "packages/cli/test/doctor-seat-path-head.test.ts",
+    "packages/cli/test/doctor-slack-secrets.test.ts",
+    "packages/cli/test/doctor-spec-conformance.test.ts",
+    "packages/cli/test/doctor-vendored-plugins.test.ts",
+    "packages/cli/test/doctor.test.ts",
+    "packages/cli/test/env-status-http-errors.test.ts",
+    "packages/cli/test/export-import.test.ts",
+    "packages/cli/test/hc-health.test.ts",
+    "packages/cli/test/home-token-sites-census.test.ts",
+    "packages/cli/test/library-list-http-errors.test.ts",
+    "packages/cli/test/n2rl-destroy-live-db.test.ts",
+    "packages/cli/test/ob79-11-closeout-tail.test.ts",
+    "packages/cli/test/ob79-group-k-refusal.test.ts",
+    "packages/cli/test/proof-project-flag.test.ts",
+    "packages/cli/test/ps-compact.test.ts",
+    "packages/cli/test/queue-cross-host-cli.test.ts",
+    "packages/cli/test/queue-id-compatibility.test.ts",
+    "packages/cli/test/send-file-process.test.ts",
+    "packages/cli/test/session-admin-auth-headers.test.ts",
+    "packages/cli/test/slack-cutover-cli.test.ts",
+    "packages/cli/test/specs-alias.test.ts",
+    "packages/cli/test/sweep-c-config-boot-key-notice.test.ts",
+    "packages/cli/test/terminal-token-verbs.test.ts",
+    "packages/cli/test/terminal.test.ts",
+    "packages/cli/test/transcript-read-token-census.test.ts",
+    "packages/cli/test/transcript-startup-config.test.ts",
+  ];
+  for (const relPath of slice_workspaces_oi4t_23_198_files) {
+    assert.ok(NO_EMPTY_FUNCTION_FILES.includes(relPath), `workspaces-oi4t.23.198 file missing from NO_EMPTY_FUNCTION_FILES: ${relPath}`);
   }
   for (const rel of NO_EMPTY_FUNCTION_FILES) {
     const cfg = await eslint.calculateConfigForFile(join(ROOT, rel));

@@ -47,8 +47,8 @@ function harness() {
 }
 
 function quiet(): void {
-  vi.spyOn(console, "log").mockImplementation(() => {});
-  vi.spyOn(console, "error").mockImplementation(() => {});
+  vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
+  vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
 }
 
 describe("workspaces-glpc, workspaces-06u5: an explicit home-token site sends no token, to a foreign address or a served one", () => {
