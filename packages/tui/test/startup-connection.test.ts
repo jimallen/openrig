@@ -20,7 +20,9 @@ it("enters from a normal authenticated read slower than the recovery probe witho
   expect(f.controller.state.connection).toBe("up"); expect(f.controller.state.open).toBe(false);
   expect(f.onWork).toHaveBeenCalledOnce(); expect(f.probe).not.toHaveBeenCalled();
   expect(f.startDaemon).not.toHaveBeenCalled(); expect(fetchImpl).toHaveBeenCalledOnce();
-  const [calledUrl, calledInit] = fetchImpl.mock.calls[0]!;
+  const firstCall = fetchImpl.mock.calls[0];
+  if (!firstCall) throw new Error("expected fetchImpl call");
+  const [calledUrl, calledInit] = firstCall;
   expect(calledUrl).toBe("http://entry-fixture/api/rigs/summary");
   expect(calledInit?.headers).toEqual({ Authorization: "Bearer fixture" });
   expect(calledInit?.signal).toBeInstanceOf(AbortSignal);

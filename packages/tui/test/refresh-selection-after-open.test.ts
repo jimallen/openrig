@@ -26,8 +26,9 @@ ts.forEachChild(tree, function find(node: ts.Node): void {
   else ts.forEachChild(node, find);
 });
 if (!openedDeclaration) throw new Error("The production declaration of openedSelection was not found");
+const openedCode = `${ts.transpileModule(openedDeclaration.getText(tree), { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText}\nopenedSelection`;
 const startValue = (view: ViewStateStore): number =>
-  vm.runInNewContext(`${ts.transpileModule(openedDeclaration!.getText(tree), { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText}\nopenedSelection`, { view }) as number;
+  vm.runInNewContext(openedCode, { view }) as number;
 const native = ts.transpileModule(refresh.getText(tree), { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
 
 interface Draw { drawnScope: string; scope: string; drawnSettled: boolean; openedSelection: number }

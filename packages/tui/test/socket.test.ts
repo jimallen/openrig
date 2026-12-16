@@ -46,7 +46,8 @@ interface SocketReply {
 }
 
 function parseReply(line: string | undefined): SocketReply {
-  return JSON.parse(line!) as SocketReply;
+  if (line === undefined) throw new Error("expected socket reply line");
+  return JSON.parse(line) as SocketReply;
 }
 
 describe("control-socket adapter (spike-adopted; arch boundary constraint)", () => {
