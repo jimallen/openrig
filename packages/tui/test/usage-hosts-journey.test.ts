@@ -61,7 +61,8 @@ function tuiOn(hub: UsageHost, opts: { gone?: () => boolean; hold?: () => boolea
   const click = (matches: (a: Screen["hitMap"][number]["action"]) => boolean) => {
     const target = draw().hitMap.find((t) => matches(t.action));
     expect(target).toBeDefined();
-    view.dispatch(target!.action);
+    if (!target) throw new Error("expected matching hitMap target");
+    view.dispatch(target.action);
   };
   const openView = async () => {
     click((a) => a.type === "jump" && a.section === "system");

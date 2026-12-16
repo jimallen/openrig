@@ -42,7 +42,8 @@ describe("the tab row's selection marker never overwrites tab text", () => {
           i++;
         }
         expect(changed, `${plain}\n${marked}`).toHaveLength(1); // one column changes: the marker's
-        const at = changed[0]!;
+        const at = changed[0];
+        if (at === undefined) throw new Error("expected one changed column");
         expect(marked[at]).toBe("›");
         expect(plain[at], "the marker replaced a space, not tab text").toBe(" ");
         expect(marked.slice(at + 1).startsWith(LABEL[tab]), "the marker sits right before the selected label").toBe(true);

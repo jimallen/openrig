@@ -77,7 +77,9 @@ describe("TUI startup choices", () => {
         expect(screen.lines).toHaveLength(rows);
         expect(screen.lines.every(line => !/[\r\n]/.test(line) && line.length <= cols)).toBe(true);
         screen.lines.filter(line => line.includes("┃ ")).forEach((line, index) => {
-          const text = line.split("┃ ")[1]!.trim();
+          const after = line.split("┃ ")[1];
+          if (after === undefined) throw new Error(`expected separator in line: ${line}`);
+          const text = after.trim();
           if (!text.startsWith("scroll ↑/↓")) content.set(offset + index, text);
         });
         view.dispatch({ type: "content-scroll", delta: 1 });

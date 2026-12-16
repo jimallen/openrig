@@ -1717,6 +1717,17 @@ export const NO_NON_NULL_ASSERTION_FILES = [
   "packages/tui/test/open-window.test.ts",
   "packages/tui/test/opho-startup-shape-types.test.ts",
   "packages/tui/test/organizer.test.ts",
+  // tui cohort 4/4 slice 2/2 (workspaces-oi4t.23.152)
+  "packages/tui/test/refresh-selection-after-open.test.ts",
+  "packages/tui/test/rig-word-from-seats.test.ts",
+  "packages/tui/test/seat-detail-activity-words.test.ts",
+  "packages/tui/test/socket-commands-query.test.ts",
+  "packages/tui/test/socket.test.ts",
+  "packages/tui/test/startup-connection.test.ts",
+  "packages/tui/test/startup.test.ts",
+  "packages/tui/test/tab-marker.test.ts",
+  "packages/tui/test/usage-hosts-journey.test.ts",
+  "packages/tui/test/workflow-wake-pending.test.ts",
 ];
 
 export default defineConfig(
