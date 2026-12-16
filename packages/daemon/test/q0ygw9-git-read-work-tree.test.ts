@@ -701,6 +701,23 @@ describe("q0ygw.9b F1: a work-tree directory is read through a held descriptor, 
     }
   });
 
+  it("a directory with more entries than the budget allows is refused, not truncated", () => {
+    const sw = makeSwap();
+    try {
+      const files = new ConfinedWorkTreeFiles(sw.rootReal);
+      expect(files.listDir("d", 3)?.length).toBe(3);
+      let caught: unknown;
+      try {
+        files.listDir("d", 2);
+      } catch (error) {
+        caught = error;
+      }
+      expect(caught instanceof GitReadError ? caught.code : String(caught)).toBe("git_budget_exceeded");
+    } finally {
+      sw.cleanup();
+    }
+  });
+
   it("without /proc/self/fd every directory read is refused, never done by path", () => {
     const sw = makeSwap();
     try {

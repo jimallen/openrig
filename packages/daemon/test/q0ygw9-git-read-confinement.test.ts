@@ -254,6 +254,18 @@ describe("q0ygw.9a confinement: static layouts (R6, R7, R8, R12, R13, R14, R15, 
     expect(movedErr instanceof GitReadError ? movedErr.code : String(movedErr)).toBe("git_repo_denied");
     expect(movedErr instanceof Error ? movedErr.message : "").toContain("directory_moved");
 
+    // The entry budget: at the limit it lists, one over it refuses rather than truncating.
+    writeFileSync(path.join(headsDir, "second"), `${layout.outsideCommit}\n`);
+    expect(ConfinedRepositoryFiles.open(rootReal).listGitDir("refs/heads", 2)).toEqual(["main", "second"]);
+    let budgetErr: unknown;
+    try {
+      ConfinedRepositoryFiles.open(rootReal).listGitDir("refs/heads", 1);
+    } catch (error) {
+      budgetErr = error;
+    }
+    expect(budgetErr instanceof GitReadError ? budgetErr.code : String(budgetErr)).toBe("git_budget_exceeded");
+    unlinkSync(path.join(headsDir, "second"));
+
     // Case 4: without /proc/self/fd the read is refused, never done by path.
     let unsupportedErr: unknown;
     try {
