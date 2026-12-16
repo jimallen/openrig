@@ -3,6 +3,7 @@ import { RigSpecCodec, LegacyRigSpecCodec } from "../src/domain/rigspec-codec.js
 import { RigSpecSchema, LegacyRigSpecSchema } from "../src/domain/rigspec-schema.js";
 import type { RigSpec } from "../src/domain/rigspec-types.js";
 import type { LegacyRigSpec } from "../src/domain/legacy-rigspec-types.js";
+import { must } from "./helpers/must.js";
 
 const VALID_RIG: RigSpec = {
   version: "0.2",
@@ -34,21 +35,21 @@ describe("RigSpec codec (pod-aware)", () => {
     expect(normalized.name).toBe("dev-rig");
     expect(normalized.cultureFile).toBe("culture.md");
     expect(normalized.pods).toHaveLength(1);
-    expect(normalized.pods[0]!.members).toHaveLength(2);
-    expect(normalized.pods[0]!.edges).toHaveLength(1);
+    expect(must(normalized.pods[0]).members).toHaveLength(2);
+    expect(must(normalized.pods[0]).edges).toHaveLength(1);
   });
 
   it("round-trips explicit role orientation through rig, pod and member startup", () => {
     const spec = structuredClone(VALID_RIG);
     const startup = { files: [{ path: "role.md", orientation: "role" as const, deliveryHint: "send_text" as const, required: true, appliesOn: ["fresh_start" as const] }], actions: [] };
     spec.startup = startup;
-    spec.pods[0]!.startup = startup;
-    spec.pods[0]!.members[0]!.startup = startup;
+    must(spec.pods[0]).startup = startup;
+    must(must(spec.pods[0]).members[0]).startup = startup;
     const parsed = RigSpecCodec.parse(RigSpecCodec.serialize(spec)) as Record<string, unknown>;
     expect(RigSpecSchema.validate(parsed).valid).toBe(true);
     const result = RigSpecSchema.normalize(parsed);
-    for (const block of [result.startup, result.pods[0]!.startup, result.pods[0]!.members[0]!.startup]) {
-      expect(block?.files[0]!.orientation).toBe("role");
+    for (const block of [result.startup, must(result.pods[0]).startup, must(must(result.pods[0]).members[0]).startup]) {
+      expect(must(block?.files[0]).orientation).toBe("role");
     }
   });
 
@@ -56,10 +57,10 @@ describe("RigSpec codec (pod-aware)", () => {
     const yaml = RigSpecCodec.serialize(VALID_RIG);
     const parsed = RigSpecCodec.parse(yaml) as Record<string, unknown>;
     const pods = parsed["pods"] as Record<string, unknown>[];
-    expect(pods[0]!["id"]).toBe("dev");
-    const members = pods[0]!["members"] as Record<string, unknown>[];
-    expect(members[0]!["id"]).toBe("impl");
-    expect(members[1]!["id"]).toBe("qa");
+    expect(must(pods[0])["id"]).toBe("dev");
+    const members = must(pods[0])["members"] as Record<string, unknown>[];
+    expect(must(members[0])["id"]).toBe("impl");
+    expect(must(members[1])["id"]).toBe("qa");
   });
 
   it("culture_file round-trips through serialize/parse", () => {
@@ -86,7 +87,7 @@ describe("RigSpec codec (pod-aware)", () => {
     expect(yaml).toContain("effort: high");
     const parsed = RigSpecCodec.parse(yaml) as Record<string, unknown>;
     const normalized = RigSpecSchema.normalize(parsed);
-    expect(normalized.pods[0]!.members[0]!.effort).toBe("high");
+    expect(must(must(normalized.pods[0]).members[0]).effort).toBe("high");
   });
 
   it("loads YAML with member effort through validation, normalization, and serializes back", () => {
@@ -117,8 +118,8 @@ edges: []
     expect(val.valid).toBe(true);
 
     const normalized = RigSpecSchema.normalize(parsed);
-    expect(normalized.pods[0]!.members[0]!.effort).toBe("low");
-    expect(normalized.pods[0]!.members[1]!.effort).toBe("xhigh");
+    expect(must(must(normalized.pods[0]).members[0]).effort).toBe("low");
+    expect(must(must(normalized.pods[0]).members[1]).effort).toBe("xhigh");
 
     const reserialized = RigSpecCodec.serialize(normalized);
     expect(reserialized).toContain("effort: low");
@@ -126,8 +127,8 @@ edges: []
 
     const reparsed = RigSpecCodec.parse(reserialized) as Record<string, unknown>;
     const renorm = RigSpecSchema.normalize(reparsed);
-    expect(renorm.pods[0]!.members[0]!.effort).toBe("low");
-    expect(renorm.pods[0]!.members[1]!.effort).toBe("xhigh");
+    expect(must(must(renorm.pods[0]).members[0]).effort).toBe("low");
+    expect(must(must(renorm.pods[0]).members[1]).effort).toBe("xhigh");
   });
 
   // R1: continuity_policy nested booleans round-trip through serialize -> parse -> normalize
@@ -154,14 +155,14 @@ edges: []
     const parsed = RigSpecCodec.parse(yaml) as Record<string, unknown>;
     const normalized = RigSpecSchema.normalize(parsed);
 
-    const cp = normalized.pods[0]!.continuityPolicy!;
+    const cp = must(must(normalized.pods[0]).continuityPolicy);
     expect(cp.enabled).toBe(true);
     expect(cp.syncTriggers).toEqual(["pre_compaction", "manual"]);
-    expect(cp.artifacts!.sessionLog).toBe(true);
-    expect(cp.artifacts!.restoreBrief).toBe(false);
-    expect(cp.artifacts!.quiz).toBe(true);
-    expect(cp.restoreProtocol!.peerDriven).toBe(true);
-    expect(cp.restoreProtocol!.verifyViaQuiz).toBe(false);
+    expect(must(cp.artifacts).sessionLog).toBe(true);
+    expect(must(cp.artifacts).restoreBrief).toBe(false);
+    expect(must(cp.artifacts).quiz).toBe(true);
+    expect(must(cp.restoreProtocol).peerDriven).toBe(true);
+    expect(must(cp.restoreProtocol).verifyViaQuiz).toBe(false);
   });
 
   it("legacy codec still serializes/parses old flat specs", () => {
@@ -218,7 +219,7 @@ edges: []
 
     // Normalize → starterRef preserved with the seed shape
     const normalized = RigSpecSchema.normalize(parsed as Record<string, unknown>);
-    const member = normalized.pods[0]!.members[0]!;
+    const member = must(must(normalized.pods[0]).members[0]);
     expect(member.starterRef).toEqual({ name: "openrig-builder-base--claude-code" });
   });
 
@@ -258,7 +259,7 @@ edges: []
     expect(validation.valid).toBe(true);
 
     const normalized = RigSpecSchema.normalize(parsed as Record<string, unknown>);
-    const member = normalized.pods[0]!.members[0]!;
+    const member = must(must(normalized.pods[0]).members[0]);
     expect(member.starterRef).toEqual({ name: "fixture-starter" });
     expect(member.sessionSource).toEqual({
       mode: "rebuild",
@@ -298,6 +299,6 @@ describe("LegacyRigSpecCodec", () => {
     expect(validation.valid).toBe(true);
 
     const normalized = LegacyRigSpecSchema.normalize(parsed);
-    expect(normalized.nodes[0]!.effort).toBe("high");
+    expect(must(normalized.nodes[0]).effort).toBe("high");
   });
 });

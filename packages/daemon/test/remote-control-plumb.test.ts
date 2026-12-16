@@ -19,6 +19,7 @@ import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { must } from "./helpers/must.js";
 
 // Claude Code Remote Control as a member field: `remote_control: true`.
 //
@@ -45,9 +46,9 @@ describe("remote_control: schema validation + normalization", () => {
   it("retains Claude Chrome opt-in and refuses it on other runtimes", () => {
     const enabled = rawSpec([rawMember("cos", { chrome: true })]);
     expect(RigSpecSchema.validate(enabled).valid).toBe(true);
-    expect(RigSpecSchema.normalize(enabled).pods[0]!.members[0]).toMatchObject({ chrome: true });
+    expect(must(RigSpecSchema.normalize(enabled).pods[0]).members[0]).toMatchObject({ chrome: true });
     expect(RigSpecSchema.validate(rawSpec([rawMember("cos", { runtime: "codex", chrome: true })])).valid).toBe(false);
-    expect(RigSpecSchema.normalize(rawSpec([rawMember("plain")])).pods[0]!.members[0]!.chrome).toBeUndefined();
+    expect(must(must(RigSpecSchema.normalize(rawSpec([rawMember("plain")])).pods[0]).members[0]).chrome).toBeUndefined();
   });
 
   it.each(["yes", 1, null, {}])("rejects malformed Chrome declarations: %j", (chrome) => {
@@ -57,19 +58,19 @@ describe("remote_control: schema validation + normalization", () => {
   it("round-trips an enabled Chrome declaration", () => {
     const yaml = RigSpecCodec.serialize(stubOf<RigSpec>(RigSpecSchema.normalize(rawSpec([rawMember("cos", { chrome: true })]))));
     expect(yaml).toMatch(/^\s+chrome: true$/m);
-    expect(RigSpecSchema.normalize(RigSpecCodec.parse(yaml) as Record<string, unknown>).pods[0]!.members[0]!.chrome).toBe(true);
+    expect(must(must(RigSpecSchema.normalize(RigSpecCodec.parse(yaml) as Record<string, unknown>).pods[0]).members[0]).chrome).toBe(true);
   });
   it("accepts `true` on a claude-code member and normalizes it to remoteControl: true", () => {
     const spec = rawSpec([rawMember("cos", { remote_control: true })]);
     expect(RigSpecSchema.validate(spec)).toMatchObject({ valid: true, errors: [] });
-    expect(RigSpecSchema.normalize(spec).pods[0]!.members[0]!.remoteControl).toBe(true);
+    expect(must(must(RigSpecSchema.normalize(spec).pods[0]).members[0]).remoteControl).toBe(true);
   });
 
   it("absent and `false` are legal and normalize to undefined (the launch command is unchanged)", () => {
     for (const member of [rawMember("cos"), rawMember("cos", { remote_control: false })]) {
       const spec = rawSpec([member]);
       expect(RigSpecSchema.validate(spec).valid).toBe(true);
-      expect(RigSpecSchema.normalize(spec).pods[0]!.members[0]!.remoteControl).toBeUndefined();
+      expect(must(must(RigSpecSchema.normalize(spec).pods[0]).members[0]).remoteControl).toBeUndefined();
     }
   });
 
@@ -95,7 +96,7 @@ describe("remote_control: schema validation + normalization", () => {
   it("round-trips through the codec: serialize emits `remote_control: true`; absent is not emitted", () => {
     const withRc = RigSpecCodec.serialize(stubOf<RigSpec>(RigSpecSchema.normalize(rawSpec([rawMember("cos", { remote_control: true })]))));
     expect(withRc).toMatch(/^\s+remote_control: true$/m);
-    expect(RigSpecSchema.normalize(RigSpecCodec.parse(withRc) as Record<string, unknown>).pods[0]!.members[0]!.remoteControl).toBe(true);
+    expect(must(must(RigSpecSchema.normalize(RigSpecCodec.parse(withRc) as Record<string, unknown>).pods[0]).members[0]).remoteControl).toBe(true);
     const without = RigSpecCodec.serialize(stubOf<RigSpec>(RigSpecSchema.normalize(rawSpec([rawMember("cos")]))));
     expect(without).not.toContain("remote_control");
   });
@@ -128,13 +129,13 @@ edges: []
     expect(r.kind).toBe("project_rig");
     if (r.kind !== "project_rig") return;
     const out = parseYaml(r.rigSpecYaml) as { pods: { members: Record<string, unknown>[] }[] };
-    expect(out.pods[0]!.members[0]!["remote_control"]).toBe(true);
-    expect(out.pods[0]!.members[0]!["cwd"]).toBe("/work/proj/.workspaces/exec-cos");
-    expect("remote_control" in out.pods[0]!.members[1]!).toBe(false);
+    expect(must(must(out.pods[0]).members[0])["remote_control"]).toBe(true);
+    expect(must(must(out.pods[0]).members[0])["cwd"]).toBe("/work/proj/.workspaces/exec-cos");
+    expect("remote_control" in must(must(out.pods[0]).members[1])).toBe(false);
     // ...and the projected spec is still a valid spec that normalizes the flag.
     const projected = parseYaml(r.rigSpecYaml) as Record<string, unknown>;
     expect(RigSpecSchema.validate(projected).valid).toBe(true);
-    expect(RigSpecSchema.normalize(projected).pods[0]!.members[0]!.remoteControl).toBe(true);
+    expect(must(must(RigSpecSchema.normalize(projected).pods[0]).members[0]).remoteControl).toBe(true);
   });
 });
 
@@ -145,7 +146,7 @@ describe("remote_control: persistence on the node (rig repository)", () => {
       const repo = new RigRepository(new SqliteRigRepositoryRecords(db));
       const rig = repo.createRig("chrome-rig");
       const node = repo.addNode(rig.id, mintLogicalId("dev.browser"), { runtime: "claude-code", chrome: true });
-      expect(repo.getRig(rig.id)!.nodes.find((item) => item.id === node.id)).toMatchObject({ chrome: true });
+      expect(must(repo.getRig(rig.id)).nodes.find((item) => item.id === node.id)).toMatchObject({ chrome: true });
     } finally { db.close(); }
   });
   let db: Database.Database;
@@ -159,19 +160,19 @@ describe("remote_control: persistence on the node (rig repository)", () => {
     const off = rigRepo.addNode(rig.id, mintLogicalId("dev.off"), { runtime: "claude-code" });
     expect(db.prepare("SELECT logical_id, remote_control FROM nodes ORDER BY logical_id").all())
       .toEqual([{ logical_id: "dev.off", remote_control: null }, { logical_id: "dev.on", remote_control: 1 }]);
-    const nodes = rigRepo.getRig(rig.id)!.nodes;
-    expect(nodes.find((n) => n.id === on.id)!.remoteControl).toBe(true);
+    const nodes = must(rigRepo.getRig(rig.id)).nodes;
+    expect(must(nodes.find((n) => n.id === on.id)).remoteControl).toBe(true);
     // Snapshots serialize these Node objects: an undeclared seat must be byte-identical to before.
-    expect("remoteControl" in nodes.find((n) => n.id === off.id)!).toBe(false);
+    expect("remoteControl" in must(nodes.find((n) => n.id === off.id))).toBe(false);
   });
 
   it("setNodeRemoteControl declares and withdraws", () => {
     const rig = rigRepo.createRig("r");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.x"), { runtime: "claude-code" });
     expect(new SqliteRigRepositoryRecords(db).setNodeRemoteControl(node.id, true)).toBe(true);
-    expect(rigRepo.getRig(rig.id)!.nodes[0]!.remoteControl).toBe(true);
+    expect(must(must(rigRepo.getRig(rig.id)).nodes[0]).remoteControl).toBe(true);
     expect(new SqliteRigRepositoryRecords(db).setNodeRemoteControl(node.id, false)).toBe(true);
-    expect("remoteControl" in rigRepo.getRig(rig.id)!.nodes[0]!).toBe(false);
+    expect("remoteControl" in must(must(rigRepo.getRig(rig.id)).nodes[0])).toBe(false);
   });
 
   it("the pod-aware exporter writes the declaration back into the exported member (export -> import keeps it)", () => {
@@ -181,8 +182,8 @@ describe("remote_control: persistence on the node (rig repository)", () => {
     rigRepo.addNode(rig.id, mintLogicalId("dev.plain"), { runtime: "claude-code", podId: pod.id, agentRef: "local:agents/impl", profile: "default", cwd: "/w" });
     const spec = new RigSpecExporter({ rigRepo, sessionRegistry: new SessionRegistry(new SqliteSessionRecords(db)), sessionRecords: new SqliteSessionRecords(db), podRepo: new SqlitePodRepository(db) }).exportRig(rig.id);
     const members = ("pods" in spec ? spec.pods : []).flatMap((p) => p.members);
-    expect(members.find((m) => m.id === "cos")!.remoteControl).toBe(true);
-    expect(members.find((m) => m.id === "plain")!.remoteControl).toBeUndefined();
+    expect(must(members.find((m) => m.id === "cos")).remoteControl).toBe(true);
+    expect(must(members.find((m) => m.id === "plain")).remoteControl).toBeUndefined();
   });
 });
 
@@ -215,21 +216,21 @@ describe("remote_control: plumbed across ALL node-creation paths and onto the la
   const column = (logicalId: string): number | null => {
     const row = db.prepare("SELECT remote_control FROM nodes WHERE logical_id = ?").get(logicalId) as { remote_control: number | null } | undefined;
     expect(row, `node ${logicalId} should exist`).toBeDefined();
-    return row!.remote_control;
+    return must(row).remote_control;
   };
   // The hint the seat host got when the seat's session was made: on hc it decides which names the launch wrapper removes.
   const hostHint = (sessionName: string): unknown => {
     const createSession = Reflect.get(setup.tmuxAdapter, "createSession") as ReturnType<typeof vi.fn<typeof setup.tmuxAdapter.createSession>>;
     const call = createSession.mock.calls.find((c) => c[0] === sessionName);
     expect(call, `createSession was called for ${sessionName}`).toBeDefined();
-    return call![3];
+    return must(call)[3];
   };
   // The binding handed to launchHarness for a node (looked up by its db id).
   const launchedWith = (logicalId: string): NodeBinding => {
     const nodeId = (db.prepare("SELECT id FROM nodes WHERE logical_id = ?").get(logicalId) as { id: string }).id;
     const call = launchHarness.mock.calls.map((c) => c[0]).find((b) => b.nodeId === nodeId);
     expect(call, `launchHarness was called for ${logicalId}`).toBeDefined();
-    return call!;
+    return must(call);
   };
 
   it("materialization stores Chrome on the enabled member and leaves the other off", async () => {
@@ -300,8 +301,8 @@ describe("remote_control: plumbed across ALL node-creation paths and onto the la
     if (!outcome.ok) return;
     const nodeId = (db.prepare("SELECT id FROM nodes WHERE logical_id = 'dev.cos'").get() as { id: string }).id;
     const spec = RigSpecSchema.normalize(rawSpec([rawMember("cos", { chrome })]));
-    const pod = spec.pods[0]!;
-    const result = await setup.podInstantiator.launchBinding({ rigId: mintRigId(outcome.result.rigId), rigSpec: spec, rigRoot: RIG_ROOT, pod, member: pod.members[0]!, qualifiedId: mintLogicalId("dev.cos"), nodeId: mintNodeId(nodeId) });
+    const pod = must(spec.pods[0]);
+    const result = await setup.podInstantiator.launchBinding({ rigId: mintRigId(outcome.result.rigId), rigSpec: spec, rigRoot: RIG_ROOT, pod, member: must(pod.members[0]), qualifiedId: mintLogicalId("dev.cos"), nodeId: mintNodeId(nodeId) });
     expect(result.status).toBe("launched");
     expect(db.prepare("SELECT chrome FROM nodes WHERE id = ?").get(nodeId)).toEqual({ chrome: chrome ? 1 : null });
     expect(launchedWith("dev.cos").chrome).toBe(chrome ? true : undefined);
@@ -363,8 +364,8 @@ describe("remote_control: plumbed across ALL node-creation paths and onto the la
     const rigId = (outcome as { ok: true; result: { rigId: string } }).result.rigId;
     const nodeId = (db.prepare("SELECT id FROM nodes WHERE logical_id = 'dev.cos'").get() as { id: string }).id;
     const edited = RigSpecSchema.normalize(rawSpec([rawMember("cos", after ? { remote_control: true } : {})]));
-    const pod = edited.pods[0]!;
-    const launched = await setup.podInstantiator.launchBinding({ rigId: mintRigId(rigId), rigSpec: edited, rigRoot: RIG_ROOT, pod, member: pod.members[0]!, qualifiedId: mintLogicalId("dev.cos"), nodeId: mintNodeId(nodeId) });
+    const pod = must(edited.pods[0]);
+    const launched = await setup.podInstantiator.launchBinding({ rigId: mintRigId(rigId), rigSpec: edited, rigRoot: RIG_ROOT, pod, member: must(pod.members[0]), qualifiedId: mintLogicalId("dev.cos"), nodeId: mintNodeId(nodeId) });
     expect(launched.status, JSON.stringify(launched)).toBe("launched");
     expect(column("dev.cos")).toBe(after ? 1 : null);
     const binding = launchedWith("dev.cos");

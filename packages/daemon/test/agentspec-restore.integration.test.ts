@@ -34,6 +34,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import type { RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 import { stubOf } from "./helpers/tmux-stub.js";
+import { must } from "./helpers/must.js";
 
 describe("AS-T09: Continuity + snapshot/restore evolution", () => {
   function setup() {
@@ -64,8 +65,8 @@ describe("AS-T09: Continuity + snapshot/restore evolution", () => {
     const { rig } = seedRigWithPod(ctx);
     const snapshot = ctx.snapshotCapture.captureSnapshot(rig.id, "manual");
     expect(snapshot.data.pods).toBeDefined();
-    expect(snapshot.data.pods!.length).toBe(1);
-    expect(snapshot.data.pods![0]!.label).toBe("Dev");
+    expect(must(snapshot.data.pods).length).toBe(1);
+    expect(must(must(snapshot.data.pods)[0]).label).toBe("Dev");
     ctx.db.close();
   });
 
@@ -74,7 +75,7 @@ describe("AS-T09: Continuity + snapshot/restore evolution", () => {
     const ctx = setup();
     const { rig } = seedRigWithPod(ctx);
     const snapshot = ctx.snapshotCapture.captureSnapshot(rig.id, "manual");
-    const node = snapshot.data.nodes[0]!;
+    const node = must(snapshot.data.nodes[0]);
     expect(node.resolvedSpecName).toBe("impl-spec");
     expect(node.resolvedSpecVersion).toBe("1.0.0");
     expect(node.resolvedSpecHash).toBe("sha256:abc");
@@ -86,7 +87,7 @@ describe("AS-T09: Continuity + snapshot/restore evolution", () => {
     const ctx = setup();
     const { rig } = seedRigWithPod(ctx);
     const snapshot = ctx.snapshotCapture.captureSnapshot(rig.id, "manual");
-    const session = snapshot.data.sessions[0]!;
+    const session = must(snapshot.data.sessions[0]);
     expect(session.startupStatus).toBe("ready");
     expect(session.startupCompletedAt).toBeTruthy();
     ctx.db.close();
@@ -138,8 +139,8 @@ describe("AS-T09: Continuity + snapshot/restore evolution", () => {
     expect(continuity.statusOf(pod.id, node.id)).toBe("degraded");
     const states = continuity.ofPods([pod.id]);
     expect(states).toHaveLength(1);
-    expect(states[0]!.status).toBe("degraded");
-    expect(states[0]!.updatedAt).toBe("2031-03-04 05:06:07");
+    expect(must(states[0]).status).toBe("degraded");
+    expect(must(states[0]).updatedAt).toBe("2031-03-04 05:06:07");
     ctx.db.close();
   });
 
@@ -186,7 +187,7 @@ describe("AS-T09: Continuity + snapshot/restore evolution", () => {
     if (result.ok) {
       // Node should be skipped (fresh_no_checkpoint) because continuity_state=restoring
       const nodeResult = result.result.nodes.find((n) => n.nodeId === node.id);
-      expect(nodeResult!.status).toBe("fresh");
+      expect(must(nodeResult).status).toBe("fresh");
       // Warnings should mention restoring
       expect(result.result.warnings.some((w) => w.includes("restoring"))).toBe(true);
       // Binding should be preserved (not cleared)
@@ -219,8 +220,8 @@ describe("AS-T09: Continuity + snapshot/restore evolution", () => {
 
     const snapshot = ctx.snapshotCapture.captureSnapshot(rig.id, "manual");
     expect(snapshot.data.continuityStates).toBeDefined();
-    expect(snapshot.data.continuityStates!.length).toBe(1);
-    expect(snapshot.data.continuityStates![0]!.status).toBe("healthy");
+    expect(must(snapshot.data.continuityStates).length).toBe(1);
+    expect(must(must(snapshot.data.continuityStates)[0]).status).toBe("healthy");
     ctx.db.close();
   });
 
@@ -232,8 +233,8 @@ describe("AS-T09: Continuity + snapshot/restore evolution", () => {
     ctx.db.prepare("INSERT INTO continuity_state (pod_id, node_id, status, artifacts_json) VALUES (?, ?, 'degraded', ?)").run(pod.id, node.id, JSON.stringify({ session_log: "/stale/log.md" }));
 
     const snapshot = ctx.snapshotCapture.captureSnapshot(rig.id, "manual");
-    expect(snapshot.data.continuityStates![0]!.status).toBe("degraded");
-    expect(snapshot.data.continuityStates![0]!.artifactsJson).toContain("stale");
+    expect(must(must(snapshot.data.continuityStates)[0]).status).toBe("degraded");
+    expect(must(must(snapshot.data.continuityStates)[0]).artifactsJson).toContain("stale");
     ctx.db.close();
   });
 
@@ -250,8 +251,8 @@ describe("AS-T09: Continuity + snapshot/restore evolution", () => {
     const snapshot = ctx.snapshotCapture.captureSnapshot(rig.id, "manual");
     const cp = snapshot.data.checkpoints[node.id];
     expect(cp).toBeDefined();
-    expect(cp!.podId).toBe(pod.id);
-    expect(cp!.continuitySource).toBe("pre_shutdown");
+    expect(must(cp).podId).toBe(pod.id);
+    expect(must(cp).continuitySource).toBe("pre_shutdown");
     ctx.db.close();
   });
 
@@ -277,7 +278,7 @@ describe("AS-T09: Continuity + snapshot/restore evolution", () => {
     // Capture the exactly-one-running occupant, then simulate the stopped rig.
     const snapshot = ctx.snapshotCapture.captureSnapshot(rig.id, "manual");
     forceSessionStatus(ctx.sessionRegistry, session.id, "exited");
-    expect(snapshot.data.nodeStartupContext![node.id]).toBeDefined();
+    expect(must(snapshot.data.nodeStartupContext)[node.id]).toBeDefined();
 
     // Create mock adapter that tracks calls
     const projectCalls: unknown[] = [];
@@ -317,7 +318,7 @@ describe("AS-T09: Continuity + snapshot/restore evolution", () => {
       const nodeResult = result.result.nodes.find((n) => n.nodeId === node.id);
       // Status reflects actual resume outcome, not assumed success
       // OPR.0.3.4.2: deliberate fresh launches report fresh-primed.
-      expect(["resumed", "fresh-primed", "rebuilt"]).toContain(nodeResult!.status);
+      expect(["resumed", "fresh-primed", "rebuilt"]).toContain(must(nodeResult).status);
     }
     ctx.db.close();
   });
@@ -338,12 +339,12 @@ describe("AS-T09: Continuity + snapshot/restore evolution", () => {
 
     const snapshot = ctx.snapshotCapture.captureSnapshot(rig.id, "manual");
     expect(snapshot.data.nodeStartupContext).toBeDefined();
-    const startupCtx = snapshot.data.nodeStartupContext![node.id];
+    const startupCtx = must(snapshot.data.nodeStartupContext)[node.id];
     expect(startupCtx).toBeDefined();
-    expect(startupCtx!.runtime).toBe("claude-code");
-    expect(startupCtx!.projectionEntries).toHaveLength(1);
-    expect(startupCtx!.resolvedStartupFiles).toHaveLength(1);
-    expect(startupCtx!.startupActions).toHaveLength(1);
+    expect(must(startupCtx).runtime).toBe("claude-code");
+    expect(must(startupCtx).projectionEntries).toHaveLength(1);
+    expect(must(startupCtx).resolvedStartupFiles).toHaveLength(1);
+    expect(must(startupCtx).startupActions).toHaveLength(1);
     ctx.db.close();
   });
 

@@ -12,6 +12,7 @@ import type { FsOps } from "../src/domain/bundle/package-resolver.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { must } from "./helpers/must.js";
 
 async function jsonOf<T>(res: Response): Promise<T> {
   return (await res.json()) as T;
@@ -286,7 +287,7 @@ roles:
     const body = await jsonOf<ValidateResponse>(res);
     expect(body.valid).toBe(false);
     expect(Array.isArray(body.errors)).toBe(true);
-    expect(body.errors!.length).toBeGreaterThan(0);
+    expect(must(body.errors).length).toBeGreaterThan(0);
     // No singular "error" field for validation failures
     expect(body.error).toBeUndefined();
   });
@@ -434,7 +435,7 @@ roles:
     const body = await jsonOf<InstallResponse>(res);
     expect(body.code).toBe("conflict_blocked");
     expect(Array.isArray(body.conflicts)).toBe(true);
-    expect(body.conflicts!.length).toBeGreaterThan(0);
+    expect(must(body.conflicts).length).toBeGreaterThan(0);
   });
 
   // --- Test 7: POST /install with allowMerge → 201 merged guidance ---
@@ -524,7 +525,7 @@ roles:
     const body = await jsonOf<InstallResponse>(res);
     expect(body.code).toBe("policy_rejected");
     expect(Array.isArray(body.rejected)).toBe(true);
-    expect(body.rejected!.length).toBeGreaterThan(0);
+    expect(must(body.rejected).length).toBeGreaterThan(0);
   });
 
   // --- Test 10: POST /rollback → 200 ---
@@ -682,7 +683,7 @@ roles:
     const body = await jsonOf<PlanResponse>(res);
     expect(typeof body.error).toBe("string");
     expect(Array.isArray(body.errors)).toBe(true);
-    expect(body.errors!.length).toBeGreaterThan(0);
+    expect(must(body.errors).length).toBeGreaterThan(0);
   });
 
   // --- Test 18: POST /install with invalid manifest → 400 with errors[] ---
@@ -699,7 +700,7 @@ roles:
     const body = await jsonOf<InstallResponse>(res);
     expect(typeof body.error).toBe("string");
     expect(Array.isArray(body.errors)).toBe(true);
-    expect(body.errors!.length).toBeGreaterThan(0);
+    expect(must(body.errors).length).toBeGreaterThan(0);
   });
 
   // --- Test 19: POST /install verification failure → 500 verification_failed ---
@@ -752,9 +753,9 @@ roles:
     const body = await jsonOf<PackageSummaryItem[]>(res);
     expect(Array.isArray(body)).toBe(true);
     expect(body.length).toBe(1);
-    expect(body[0]!.name).toBe("test-pkg");
-    expect(body[0]!.installCount).toBe(1);
-    expect(body[0]!.latestInstallStatus).toBe("applied");
+    expect(must(body[0]).name).toBe("test-pkg");
+    expect(must(body[0]).installCount).toBe(1);
+    expect(must(body[0]).latestInstallStatus).toBe("applied");
   });
 
   // --- Test: GET /api/packages/summary latestInstallStatus follows actual latest install ---
@@ -785,8 +786,8 @@ roles:
     const summaryRes = await app.request("/api/packages/summary");
     const summary = await jsonOf<PackageSummaryItem[]>(summaryRes);
     expect(summary.length).toBe(1);
-    expect(summary[0]!.installCount).toBe(2);
-    expect(summary[0]!.latestInstallStatus).toBe("applied");
+    expect(must(summary[0]).installCount).toBe(2);
+    expect(must(summary[0]).latestInstallStatus).toBe("applied");
   });
 
   // === PUX-T03: Widened API endpoint tests ===
@@ -837,17 +838,17 @@ requirements:
     // Roles
     expect(Array.isArray(body.manifest.roles)).toBe(true);
     expect(body.manifest.roles.length).toBe(1);
-    expect(body.manifest.roles[0]!.name).toBe("dev");
-    expect(body.manifest.roles[0]!.description).toBe("Developer role");
+    expect(must(body.manifest.roles[0]).name).toBe("dev");
+    expect(must(body.manifest.roles[0]).description).toBe("Developer role");
 
     // Requirements
     expect(Array.isArray(body.manifest.requirements.cliTools)).toBe(true);
     expect(body.manifest.requirements.cliTools.length).toBe(1);
-    expect(body.manifest.requirements.cliTools[0]!.name).toBe("jq");
+    expect(must(body.manifest.requirements.cliTools[0]).name).toBe("jq");
 
     expect(Array.isArray(body.manifest.requirements.systemPackages)).toBe(true);
     expect(body.manifest.requirements.systemPackages.length).toBe(1);
-    expect(body.manifest.requirements.systemPackages[0]!.name).toBe("git");
+    expect(must(body.manifest.requirements.systemPackages[0]).name).toBe("git");
   });
 
   // --- Test: POST /plan with allowMerge returns policy-annotated entries ---
@@ -877,7 +878,7 @@ requirements:
       (e) => e.exportType === "guidance",
     );
     expect(rejectedEntry).toBeTruthy();
-    expect(rejectedEntry!.policyStatus).toBe("rejected");
+    expect(must(rejectedEntry).policyStatus).toBe("rejected");
     expect(bodyRejected.rejected).toBeGreaterThan(0);
 
     // With allowMerge — guidance should be approved
@@ -898,7 +899,7 @@ requirements:
       (e) => e.exportType === "guidance",
     );
     expect(approvedEntry).toBeTruthy();
-    expect(approvedEntry!.policyStatus).toBe("approved");
+    expect(must(approvedEntry).policyStatus).toBe("approved");
     expect(bodyApproved.actionable).toBeGreaterThan(0);
   });
 
@@ -950,11 +951,11 @@ requirements:
     expect(body.length).toBe(1);
 
     // Assert appliedCount is a number > 0
-    expect(typeof body[0]!.appliedCount).toBe("number");
-    expect(body[0]!.appliedCount).toBeGreaterThan(0);
+    expect(typeof must(body[0]).appliedCount).toBe("number");
+    expect(must(body[0]).appliedCount).toBeGreaterThan(0);
 
     // Assert deferredCount === null (explicitly)
-    expect(body[0]!.deferredCount).toBe(null);
+    expect(must(body[0]).deferredCount).toBe(null);
   });
 
   // --- Test: install history orders same-second installs deterministically ---
@@ -986,8 +987,8 @@ requirements:
     const listRes = await app.request(`/api/packages/${packageId}/installs`);
     const installs = await jsonOf<InstallSummaryItem[]>(listRes);
     expect(installs.length).toBe(2);
-    expect(installs[0]!.id).toBe(id2);
-    expect(installs[1]!.id).toBe(id1);
+    expect(must(installs[0]).id).toBe(id2);
+    expect(must(installs[1]).id).toBe(id1);
   });
 
   // === PUX-T00: Event emission tests ===
@@ -1008,7 +1009,7 @@ requirements:
 
     const events = getEvents(db).filter((e) => e.type === "package.installed");
     expect(events.length).toBe(1);
-    const payload = parseJson<PackageEventPayload>(events[0]!.payload);
+    const payload = parseJson<PackageEventPayload>(must(events[0]).payload);
     expect(payload.type).toBe("package.installed");
     expect(payload.packageName).toBe("test-pkg");
     expect(payload.packageVersion).toBe("1.0.0");
@@ -1032,7 +1033,7 @@ requirements:
 
     const events = getEvents(db).filter((e) => e.type === "package.rolledback");
     expect(events.length).toBe(1);
-    const payload = parseJson<PackageEventPayload>(events[0]!.payload);
+    const payload = parseJson<PackageEventPayload>(must(events[0]).payload);
     expect(payload.installId).toBe(installId);
     expect(typeof payload.restored).toBe("number");
   });
@@ -1054,7 +1055,7 @@ requirements:
 
     const events = getEvents(db).filter((e) => e.type === "package.install_failed");
     expect(events.length).toBe(1);
-    const payload = parseJson<PackageEventPayload>(events[0]!.payload);
+    const payload = parseJson<PackageEventPayload>(must(events[0]).payload);
     expect(payload.code).toBe("conflict_blocked");
     expect(payload.packageName).toBe("test-pkg");
   });
@@ -1078,7 +1079,7 @@ requirements:
 
     // Read SSE events
     const sseRes = await ssePromise;
-    const reader = sseRes.body!.getReader() as ReadableStreamDefaultReader<Uint8Array>;
+    const reader = must(sseRes.body).getReader() as ReadableStreamDefaultReader<Uint8Array>;
     const decoder = new TextDecoder();
     let buffer = "";
     const bound = waitBound(1_000);
@@ -1099,7 +1100,7 @@ requirements:
       if (value) buffer += decoder.decode(value, { stream: true });
 
       const blocks = buffer.split("\n\n");
-      buffer = blocks.pop()!;
+      buffer = must(blocks.pop());
       for (const block of blocks) {
         if (!block.trim()) continue;
         let id = "";
@@ -1119,7 +1120,7 @@ requirements:
       return parsed.type === "package.installed";
     });
     expect(installedEvents.length).toBeGreaterThanOrEqual(1);
-    const parsed = parseJson<PackageEventPayload>(installedEvents[0]!.data);
+    const parsed = parseJson<PackageEventPayload>(must(installedEvents[0]).data);
     expect(parsed.packageName).toBe("test-pkg");
   });
 
@@ -1135,7 +1136,7 @@ requirements:
 
     const events = getEvents(db).filter((e) => e.type === "package.validated");
     expect(events.length).toBe(1);
-    const payload = parseJson<PackageEventPayload>(events[0]!.payload);
+    const payload = parseJson<PackageEventPayload>(must(events[0]).payload);
     expect(payload.packageName).toBe("test-pkg");
     expect(payload.valid).toBe(true);
   });
@@ -1152,7 +1153,7 @@ requirements:
 
     const events = getEvents(db).filter((e) => e.type === "package.planned");
     expect(events.length).toBe(1);
-    const payload = parseJson<PackageEventPayload>(events[0]!.payload);
+    const payload = parseJson<PackageEventPayload>(must(events[0]).payload);
     expect(payload.packageName).toBe("test-pkg");
     expect(typeof payload.actionable).toBe("number");
     expect(typeof payload.deferred).toBe("number");
@@ -1175,7 +1176,7 @@ requirements:
 
     // SSE with rigId should only get rig events
     const sseRes = await app.request("/api/events?rigId=test-rig");
-    const reader = sseRes.body!.getReader() as ReadableStreamDefaultReader<Uint8Array>;
+    const reader = must(sseRes.body).getReader() as ReadableStreamDefaultReader<Uint8Array>;
     const decoder = new TextDecoder();
     let buffer = "";
     const deadline = Date.now() + 500;
@@ -1192,7 +1193,7 @@ requirements:
       if (value) buffer += decoder.decode(value, { stream: true });
 
       const blocks = buffer.split("\n\n");
-      buffer = blocks.pop()!;
+      buffer = must(blocks.pop());
       for (const block of blocks) {
         if (!block.trim()) continue;
         let data = "";
@@ -1242,7 +1243,7 @@ requirements:
     const events = getEvents(db).filter((e) => e.type === "package.install_failed");
     const hashMismatchEvents = events.filter((e) => parseJson<PackageEventPayload>(e.payload).code === "manifest_hash_mismatch");
     expect(hashMismatchEvents.length).toBe(1);
-    const payload = parseJson<PackageEventPayload>(hashMismatchEvents[0]!.payload);
+    const payload = parseJson<PackageEventPayload>(must(hashMismatchEvents[0]).payload);
     expect(payload.packageName).toBe("test-pkg");
     expect(payload.code).toBe("manifest_hash_mismatch");
   });
@@ -1270,7 +1271,7 @@ requirements:
     // Event must match response — actionable:0, not pre-policy 1
     const events = getEvents(db).filter((e) => e.type === "package.planned");
     expect(events.length).toBe(1);
-    const eventPayload = parseJson<PackageEventPayload>(events[0]!.payload);
+    const eventPayload = parseJson<PackageEventPayload>(must(events[0]).payload);
     expect(eventPayload.actionable).toBe(body.actionable);
   });
 
@@ -1378,7 +1379,7 @@ requirements:
       body: JSON.stringify({ sourceRef: pkgDir, targetRoot: targetDir, runtime: "claude-code" }),
     });
     expect(first.status).toBe(201);
-    const registered = setup.packageRepo.findByNameVersion("test-pkg", "1.0.0")!.manifestHash;
+    const registered = must(setup.packageRepo.findByNameVersion("test-pkg", "1.0.0")).manifestHash;
     writePkg(pkgDir, VALID_MANIFEST_YAML.replace("A test package", "A DIFFERENT test package"), { "skills/helper/SKILL.md": SKILL_CONTENT });
     const altTargetDir = path.join(tmpDir, "target2");
     fs.mkdirSync(altTargetDir, { recursive: true });

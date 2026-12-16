@@ -53,6 +53,7 @@ import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { parseInstant } from "../src/domain/time-values.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { must } from "./helpers/must.js";
 
 // workspaces-8or4: this census costs 5.3 s CPU run alone (85f6809fd, 2026-12-09, .workspaces/build-impl/evidence/8or4/table.md); its timeout is 10 x that (censusTimeout), not the 20 s default.
 vi.setConfig({ testTimeout: censusTimeout(5_300) });
@@ -106,7 +107,7 @@ describe("outbox guards: native rows are settled only by their ack or the sweepe
   it("finalizeDelivery does not move a native row awaiting its ack", () => {
     const d = db(); const outbox = new OutboxHandler(d);
     const id = outbox.record({ messageClass: "content", outboxId: `${WAKE_INTENT_PREFIX}n1`, senderSession: "queue@system", destinationSession: SEAT, body: "w" }, targetNode.node(mintNodeId("node-a"))).outboxId;
-    const custody = outbox.claimDelivery([id], "wake")!;
+    const custody = must(outbox.claimDelivery([id], "wake"));
     expect(outbox.claimNative(id, "a".repeat(24), new Date().toISOString(), null, custody)).toBe(true);
     expect(outbox.completeNativeWrite(id)).toBe(true);
     outbox.finalizeDelivery(id, "indeterminate", { path: "tmux", evidence: "render_unconfirmed" });
@@ -117,7 +118,7 @@ describe("outbox guards: native rows are settled only by their ack or the sweepe
     const d = db(); const outbox = new OutboxHandler(d);
     const native = outbox.record({ messageClass: "content", outboxId: `${WAKE_INTENT_PREFIX}n2`, senderSession: "queue@system", destinationSession: SEAT, body: "w" }, targetNode.node(mintNodeId("node-a"))).outboxId;
     const tmux = outbox.record({ messageClass: "content", outboxId: `${WAKE_INTENT_PREFIX}t2`, senderSession: "queue@system", destinationSession: SEAT, body: "w" }, targetNode.node(mintNodeId("node-a"))).outboxId;
-    const custody = outbox.claimDelivery([native], "wake")!; outbox.claimForDelivery(tmux);
+    const custody = must(outbox.claimDelivery([native], "wake")); outbox.claimForDelivery(tmux);
     outbox.claimNative(native, "b".repeat(24), new Date().toISOString(), null, custody);
     expect(outbox.reconcileAbandonedSending(WAKE_INTENT_PREFIX)).toBe(1);
     expect(outbox.getById(native)).toMatchObject({ deliveryState: "indeterminate", ackEvidence: "native_unconfirmed", ackDetail: "write_in_flight" });
@@ -129,7 +130,7 @@ describe("outbox guards: native rows are settled only by their ack or the sweepe
     const done = outbox.record({ messageClass: "content", senderSession: SENDER, destinationSession: SEAT, body: "x" }, targetNode.node(mintNodeId("node-a"))).outboxId;
     outbox.markDelivered(done);
     const fresh = outbox.record({ messageClass: "content", senderSession: SENDER, destinationSession: SEAT, body: "y" }, targetNode.node(mintNodeId("node-a"))).outboxId;
-    const custody = outbox.claimDelivery([fresh], "wake")!;
+    const custody = must(outbox.claimDelivery([fresh], "wake"));
     expect(outbox.claimNative(done, "c".repeat(24), new Date().toISOString(), null, custody)).toBe(false);
     expect(outbox.claimNative(fresh, "d".repeat(24), new Date().toISOString(), null, custody)).toBe(true);
     expect(outbox.claimNative(fresh, "e".repeat(24), new Date().toISOString(), null, custody)).toBe(false);
@@ -152,8 +153,8 @@ describe("launch flag: the inbox setting merged into the ONE --settings (criteri
     const on = operationalLaunchArgs("claude-code", { ...team, nativeInbox: true });
     expect(off.filter((a) => a === "--settings")).toHaveLength(1);
     expect(on.filter((a) => a === "--settings")).toHaveLength(1);
-    expect(JSON.parse(on[on.indexOf("--settings") + 1]!)).toMatchObject({ crossSessionInbound: "accept", permissions: expect.any(Object) as Record<string, unknown> });
-    expect((JSON.parse(off[off.indexOf("--settings") + 1]!) as { crossSessionInbound?: unknown }).crossSessionInbound).toBeUndefined();
+    expect(JSON.parse(must(on[on.indexOf("--settings") + 1]))).toMatchObject({ crossSessionInbound: "accept", permissions: expect.any(Object) as Record<string, unknown> });
+    expect((JSON.parse(must(off[off.indexOf("--settings") + 1])) as { crossSessionInbound?: unknown }).crossSessionInbound).toBeUndefined();
     expect(operationalLaunchArgs("codex", { nativeInbox: true }).join(" ")).not.toContain("crossSessionInbound");
     expect(operationalLaunchArgs("claude-code", { nativeInbox: true })).toEqual(["--settings", JSON.stringify({ crossSessionInbound: "accept", hooks: { PreToolUse: [GUARD_GROUP] } })]);
   });
@@ -199,10 +200,10 @@ describe("routes: /api/activity/native-endpoint and /native-ack", () => {
     const e = await inbox.eligibility(SEAT);
     if (!e.ok) throw new Error(e.reason);
     const sent = await inbox.deliver({ messageClass: "content", sessionName: SEAT, senderSession: SENDER, text: "hi", endpoint: e.endpoint });
-    const markers = relay.buildNativeAckPayload({ hook_event_name: "UserPromptSubmit", prompt: content }, { OPENRIG_RUNTIME: "claude-code", OPENRIG_SESSION_NAME: SEAT })!.markers;
+    const markers = must(relay.buildNativeAckPayload({ hook_event_name: "UserPromptSubmit", prompt: content }, { OPENRIG_RUNTIME: "claude-code", OPENRIG_SESSION_NAME: SEAT })).markers;
     const a = app(d, inbox);
     expect(await (await post(a, "native-ack", { sessionName: SEAT, markers })).json()).toEqual({ ok: true, acked: sent.outboxIds, block: false });
-    expect(outbox.getById(sent.outboxIds[0]!)?.deliveryState).toBe("delivered");
+    expect(outbox.getById(must(sent.outboxIds[0]))?.deliveryState).toBe("delivered");
     expect(await (await post(a, "native-ack", { sessionName: SEAT, markers })).json()).toEqual({ ok: true, acked: [], block: true });
   });
 
@@ -214,7 +215,7 @@ describe("routes: /api/activity/native-endpoint and /native-ack", () => {
     const e = await inbox.eligibility(SEAT);
     if (!e.ok) throw new Error(e.reason);
     const sent = await inbox.deliver({ messageClass: "content", sessionName: SEAT, senderSession: SENDER, text: "hi", endpoint: e.endpoint });
-    const markers = relay.buildNativeAckPayload({ hook_event_name: "UserPromptSubmit", prompt: content }, { OPENRIG_RUNTIME: "claude-code", OPENRIG_SESSION_NAME: SEAT })!.markers;
+    const markers = must(relay.buildNativeAckPayload({ hook_event_name: "UserPromptSubmit", prompt: content }, { OPENRIG_RUNTIME: "claude-code", OPENRIG_SESSION_NAME: SEAT })).markers;
     const a = app(d, inbox);
     for (let i = 0; i < 2; i++) {
       expect(await (await post(a, "native-ack", { sessionName: SEAT, markers, promptId: "prompt-7" })).json()).toEqual({ ok: true, acked: sent.outboxIds, block: false });
@@ -309,8 +310,8 @@ describe("transport: the native branch", () => {
     const { t } = transport(d, inbox);
     const r = await t.send(SEAT, "hello");
     expect(r.path).toBe("native");
-    expect(outbox.getById(r.outboxIds![0]!)?.senderSession).toMatch(/^shell:/);
-    expect(d.prepare("SELECT identity_provenance AS p FROM outbox_entries WHERE outbox_id = ?").get(r.outboxIds![0]!)).toEqual({ p: "origin-unknown:v1" });
+    expect(outbox.getById(must(must(r.outboxIds)[0]))?.senderSession).toMatch(/^shell:/);
+    expect(d.prepare("SELECT identity_provenance AS p FROM outbox_entries WHERE outbox_id = ?").get(must(must(r.outboxIds)[0]))).toEqual({ p: "origin-unknown:v1" });
   });
 
   it.each(["/compact", "  /clear", "/compact focus on the tests"])("a slash command is never sent by socket, where it would be plain text (M10): %s", async (text) => {
@@ -344,7 +345,7 @@ describe("send route: a native send keeps its one row", () => {
     const body = (await res.json()) as { path?: string; outboxIds?: string[] };
     expect(body.path).toBe("native"); // positive control: the native branch was taken
     const rows = d.prepare("SELECT outbox_id AS id, delivery_path AS path FROM outbox_entries").all();
-    expect(rows).toEqual([{ id: body.outboxIds![0], path: "native" }]);
+    expect(rows).toEqual([{ id: must(body.outboxIds)[0], path: "native" }]);
   });
 });
 
@@ -371,7 +372,7 @@ describe("wake drain: a native wake is left to the ack or the sweeper", () => {
     const result = await inbox.deliver({ messageClass: "content", sessionName: SEAT, senderSession: SENDER, text: "wake", endpoint: eligible.endpoint, auditPointer: item.qitemId });
     expect(result.kind).toBe("written");
     expect(writes).toBe(1);
-    const id = result.outboxIds[0]!;
+    const id = must(result.outboxIds[0]);
     const nonce = outbox.getById(id)?.nativeNonce;
     if (!nonce) throw new Error("native write had no nonce");
     d.prepare("UPDATE outbox_entries SET target_node_id = 'removed-node' WHERE outbox_id = ?").run(id);
@@ -404,7 +405,7 @@ describe("wake drain: a native wake is left to the ack or the sweeper", () => {
     const eligible = await inbox.eligibility(SEAT);
     if (!eligible.ok) throw new Error(eligible.reason);
     const result = await inbox.deliver({ messageClass: "content", sessionName: SEAT, senderSession: SENDER, text: "wake", endpoint: eligible.endpoint, auditPointer: item.qitemId });
-    const id = result.outboxIds[0]!;
+    const id = must(result.outboxIds[0]);
     expect(outbox.settleNative(id, "failed", { path: "native", evidence: "native_unconfirmed", detail: "boundary_without_ack" })).toBe(true);
     const deps = { recordNudgeAttempt: (qid: typeof item.qitemId, value: string) => { repo.recordNudgeAttempt(qid, value); }, recordNativeTargetReplaced: (qid: typeof item.qitemId) => { repo.recordNativeTargetReplaced(qid); }, sendNotice: () => Promise.resolve(undefined), isAgentSeat: () => false };
     await failOverToTmux(deps, {
@@ -431,7 +432,7 @@ describe("wake drain: a native wake is left to the ack or the sweeper", () => {
     const eligible = await inbox.eligibility(SEAT);
     if (!eligible.ok) throw new Error(eligible.reason);
     const result = await inbox.deliver({ messageClass: "content", sessionName: SEAT, senderSession: "queue@system", text: "wake", endpoint: eligible.endpoint, auditPointer: item.qitemId });
-    const id = result.outboxIds[0]!;
+    const id = must(result.outboxIds[0]);
     const nonce = outbox.getById(id)?.nativeNonce;
     if (!nonce) throw new Error("native write had no nonce");
     expect(writes).toBe(1);
@@ -460,10 +461,10 @@ describe("wake drain: a native wake is left to the ack or the sweeper", () => {
     repo.attachOutbox(outbox, testOutboxPorts(d).seatDirectory);
     const source = await repo.create({ nudge: false, sourceSession: "planner@rig1", destinationSession: "driver@rig1", body: "x" });
     const { created } = await repo.handoff({ qitemId: source.qitemId, fromSession: "driver@rig1", toSession: SEAT, body: "y" });
-    const intent = outbox.listForSender("driver@rig1").find((e) => e.outboxId.startsWith(WAKE_INTENT_PREFIX))!;
+    const intent = must(outbox.listForSender("driver@rig1").find((e) => e.outboxId.startsWith(WAKE_INTENT_PREFIX)));
     const native: QueueNudgeTransport = {
       send(_s, _t, opts) {
-for (const id of opts?.committedOutboxIds ?? []) { outbox.claimNative(id, "f".repeat(24), new Date().toISOString(), null, opts!.deliveryCustody!); outbox.completeNativeWrite(id); }
+for (const id of opts?.committedOutboxIds ?? []) { outbox.claimNative(id, "f".repeat(24), new Date().toISOString(), null, must(must(opts).deliveryCustody)); outbox.completeNativeWrite(id); }
         return Promise.resolve({ ok: true, verified: false, path: "native", outcome: "rendered-unconfirmed" });
       },
     };
@@ -569,7 +570,7 @@ describe("OS adapters", () => {
     await new Promise<void>((r) => server.listen(path, () => { r(); }));
     fakeWriterTimers();
     expect(await writeSocketLines(path, [{ type: "user", message: { role: "user", content: "hi" } }])).toBe("all");
-    const write = () => { peer!.write("probe\n", (err) => { if (err) writeFailed = true; }); };
+    const write = () => { must(peer).write("probe\n", (err) => { if (err) writeFailed = true; }); };
     // An observation window (workspaces-ktm): 400 ms of writes inside the grace must all succeed; the window is the behaviour.
     const probeFor = async (ms: number) => {
       const end = Date.now() + ms;
@@ -644,17 +645,17 @@ describe("settlement: the queue write-back and the sender notice (review F3, R3)
     createNativeSettlementHandler(x.d)(row({ auditPointer: "qitem-1" }), { kind: "unconfirmed", evidence: "native_unconfirmed", detail: "no_boundary_by_hard_deadline" });
     expect(x.recorded).toEqual([["qitem-1", "indeterminate:native_unconfirmed:no_boundary_by_hard_deadline"]]);
     expect(x.notices).toHaveLength(1);
-    expect(x.notices[0]![0]).toBe(SENDER);
-    expect(x.notices[0]![1]).toMatch(/UNCONFIRMED \(no_boundary_by_hard_deadline\).*not re-sent.*It may still arrive\. Before resending, check the seat \('rig capture dev-impl@rig1'\), so it is not sent twice\./);
-    expect(x.notices[0]![1]).not.toMatch(/send it again/);
+    expect(must(x.notices[0])[0]).toBe(SENDER);
+    expect(must(x.notices[0])[1]).toMatch(/UNCONFIRMED \(no_boundary_by_hard_deadline\).*not re-sent.*It may still arrive\. Before resending, check the seat \('rig capture dev-impl@rig1'\), so it is not sent twice\./);
+    expect(must(x.notices[0])[1]).not.toMatch(/send it again/);
   });
 
   it("the notice is stripped like any system text (OF-169): a control character in a reason never reaches the pane", () => {
     const x = deps();
     createNativeSettlementHandler(x.d)(row({}), { kind: "unconfirmed", evidence: "native_unconfirmed", detail: "bad\u001b[201~reason\u0007" });
-    expect(x.notices[0]![1]).toContain("bad[201~reason");
+    expect(must(x.notices[0])[1]).toContain("bad[201~reason");
     const controlRe = new RegExp(`[${String.fromCharCode(0x00)}-${String.fromCharCode(0x08)}${String.fromCharCode(0x0b)}${String.fromCharCode(0x0c)}${String.fromCharCode(0x0e)}-${String.fromCharCode(0x1f)}${String.fromCharCode(0x7f)}-${String.fromCharCode(0x9f)}]`);
-    expect(x.notices[0]![1]).not.toMatch(controlRe);
+    expect(must(x.notices[0])[1]).not.toMatch(controlRe);
   });
 
   it("unconfirmed from the daemon's own identity: recorded on the qitem, no pane notice", () => {
@@ -671,8 +672,8 @@ describe("settlement: the queue write-back and the sender notice (review F3, R3)
     expect(x.recorded).toEqual([["qitem-2", "failed:target_needs_input"]]);
     // workspaces-tb12y: the failure carries the transport's typed reason, which its stored class is decided by.
     expect(x.failures).toEqual([{ transportReason: "target_needs_input" }]);
-    expect(x.notices[0]![1]).toMatch(/was not confirmed delivered.*target_needs_input/);
-    expect(x.notices[0]![1]).toMatch(/It may still arrive\. Before resending, check the seat \('rig capture dev-impl@rig1'\)/);
+    expect(must(x.notices[0])[1]).toMatch(/was not confirmed delivered.*target_needs_input/);
+    expect(must(x.notices[0])[1]).toMatch(/It may still arrive\. Before resending, check the seat \('rig capture dev-impl@rig1'\)/);
     const held = nativeFallbackOutcome({ ok: true, outcome: "retained", outboxIds: ["guard-send-x"] }, { path: "tmux", evidence: "retained" });
     expect([held.state, held.label.detail, held.nudgeResult, held.undelivered]).toEqual(["failed", "fallback held by the typing guard as guard-send-x", "retained:typing_guard", false]);
   });
@@ -738,7 +739,7 @@ describe("ncomms-3b: fallback outcomes that may have landed, and the gaps the re
     expect([o.state, o.label.evidence, o.nudgeResult, o.undelivered, o.unconfirmed]).toEqual(["indeterminate", "send_timeout", "indeterminate:delivery_outcome_unknown", false, true]);
     await recordNativeFallback(x.d, row({ auditPointer: "qitem-3" }), { ok: false, reason: "delivery_outcome_unknown" }, o);
     expect(x.recorded).toEqual([["qitem-3", "indeterminate:delivery_outcome_unknown"]]);
-    expect(x.notices[0]![1]).toMatch(/UNCONFIRMED: the tmux fallback timed out/);
+    expect(must(x.notices[0])[1]).toMatch(/UNCONFIRMED: the tmux fallback timed out/);
   });
 
   it("D16: a fallback the typing guard HELD sends no notice and is not counted undelivered", async () => {
@@ -761,7 +762,7 @@ describe("ncomms-3b G1: a late native copy after a tmux fallback that may have l
     await registered(inbox);
     const e = await inbox.eligibility(SEAT); if (!e.ok) throw new Error(e.reason);
     const sent = await inbox.deliver({ messageClass: "content", sessionName: SEAT, senderSession: SENDER, text: "hi", endpoint: e.endpoint });
-    const id = sent.outboxIds[0]!;
+    const id = must(sent.outboxIds[0]);
     const nonce = (d.prepare("SELECT native_nonce AS n FROM outbox_entries WHERE outbox_id = ?").get(id) as { n: string }).n;
     outbox.settleNative(id, "failed", { path: "native", evidence: "native_unconfirmed" });
     return { inbox, outbox, id, nonce };
@@ -795,7 +796,7 @@ describe("ncomms-3c: the executable of a running process, from its pid", () => {
   it("positive control: resolves this test process's own executable to an existing file", async () => {
     const p = await resolveClaudeExecPath(process.pid);
     expect(p).not.toBeNull();
-    expect(statSync(p!).isFile()).toBe(true);
+    expect(statSync(must(p)).isFile()).toBe(true);
   });
 
   it("Linux: a /proc exe target marked (deleted) (the binary was replaced since start) is no path", () => {
@@ -864,7 +865,7 @@ describe("OF-180 N7: failOverToTmux sends a wake group once and settles every ro
     } };
     for (const [id, item] of [["wake-intent-a", first], ["wake-intent-b", second]] as const) {
       outbox.record({ messageClass: "content", outboxId: id, senderSession: "queue@system", destinationSession: SEAT, body: id, auditPointer: item.qitemId }, targetNode.noLocalNode());
-      expect(outbox.claimNative(id, "e".repeat(24), "2000-01-01T00:00:00.000Z", null, outbox.claimDelivery([id], "wake")!)).toBe(true);
+      expect(outbox.claimNative(id, "e".repeat(24), "2000-01-01T00:00:00.000Z", null, must(outbox.claimDelivery([id], "wake")))).toBe(true);
       expect(outbox.completeNativeWrite(id)).toBe(true);
       expect(outbox.settleNative(id, "failed", { path: "native", evidence: "native_unconfirmed", detail: "boundary_without_ack" })).toBe(true);
     }
@@ -957,8 +958,8 @@ describe("OF-191: the start-time lookup the daemon wires into the inbox", () => 
     const { processStart } = await import("../src/adapters/native-inbox-os.js");
     const started = await processStart(process.pid);
     expect(started).toBeInstanceOf(Date);
-    expect(started!.getTime()).toBeLessThanOrEqual(Date.now());
-    expect(started!.getTime()).toBeGreaterThan(Date.parse("2020-01-01T00:00:00Z"));
+    expect(must(started).getTime()).toBeLessThanOrEqual(Date.now());
+    expect(must(started).getTime()).toBeGreaterThan(Date.parse("2020-01-01T00:00:00Z"));
   });
 
   it("processStart of a pid that does not exist is null (a missing start time keeps nothing)", async () => {
