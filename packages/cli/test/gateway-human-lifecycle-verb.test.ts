@@ -215,7 +215,7 @@ describe("rig gateway human lifecycle verbs (S12)", () => {
       expect(requests).toBe(cases.length * 4);
     } finally {
       if (previousUrl === undefined) delete process.env["OPENRIG_URL"]; else process.env["OPENRIG_URL"] = previousUrl;
-      await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+      await new Promise<void>((resolve, reject) => server.close((error) => { if (error) reject(error); else resolve(); }));
     }
   });
 
@@ -360,7 +360,7 @@ describe("rig gateway human lifecycle verbs (S12)", () => {
       expect(errSpy.mock.calls.map((call) => String(call[0])).join("\n")).toContain("queue could not be checked");
     } finally {
       if (previousUrl === undefined) delete process.env["OPENRIG_URL"]; else process.env["OPENRIG_URL"] = previousUrl;
-      await new Promise<void>((resolve) => server.close(() => resolve()));
+      await new Promise<void>((resolve) => server.close(() => { resolve(); }));
     }
   });
 
@@ -377,7 +377,7 @@ describe("rig gateway human lifecycle verbs (S12)", () => {
       expect(existsSync(join(humansDir(home), "mike.yaml"))).toBe(false);
     } finally {
       if (previousUrl === undefined) delete process.env["OPENRIG_URL"]; else process.env["OPENRIG_URL"] = previousUrl;
-      await new Promise<void>((resolve) => server.close(() => resolve()));
+      await new Promise<void>((resolve) => server.close(() => { resolve(); }));
     }
   });
 

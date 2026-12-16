@@ -157,7 +157,7 @@ async function realEmitWithGuidance(): Promise<{ result: CrashCartEmit; guidance
         configuredDbPath: new ConfigStore().resolve().db.path,
         // workspaces-42t: the scratch remover deletes only a directory the maker made.
         makeScratchDir: () => makeOwnedTemp(join(tmpdir(), "crash-cart-")),
-        removeScratchDir: (d) => removeOwnedTemp(d),
+        removeScratchDir: (d) => { removeOwnedTemp(d); },
         readDiscovery: cc.readCrashCartCopy,
         openrigUrl,
       });
@@ -176,7 +176,7 @@ export function crashCartCommand(deps?: Partial<CrashCartCommandDeps>): Command 
   cmd.option("--json", "emit JSON (the default machine-readable form)");
   cmd.action(async () => {
     const write = deps?.write ?? ((line: string) => process.stdout.write(line + "\n"));
-    const writePublic = (line: string) => write(redactHostUrlInText(line, ""));
+    const writePublic = (line: string) => { write(redactHostUrlInText(line, "")); };
     const { result, guidance } = deps?.emit
       ? await deps.emit().then((emitted) => ({ result: emitted, guidance: emitted.evidence?.guidance }))
       : await realEmitWithGuidance();

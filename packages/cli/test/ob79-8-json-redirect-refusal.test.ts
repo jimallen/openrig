@@ -442,7 +442,7 @@ describe("workspaces-ob79.8: rig setup --json redirect policy and guided refusal
       expect(res.status).toBe(307);
       expect(requests).toEqual(["GET /healthz"]);
     } finally {
-      await new Promise<void>((resolve, reject) => server.close((e) => (e ? reject(e) : resolve())));
+      await new Promise<void>((resolve, reject) => server.close((e) => { if (e) reject(e); else resolve(); }));
     }
   });
 
@@ -551,7 +551,7 @@ describe("workspaces-ob79.8: guidedRedirectPolicy on startup-proof, stream watch
       expect(JSON.parse(result.stdout.trim())).toMatchObject({ sourceSession: "a@r", body: "hi" });
     } finally {
       await helper.close();
-      await new Promise<void>((resolve, reject) => server.close((e) => (e ? reject(e) : resolve())));
+      await new Promise<void>((resolve, reject) => server.close((e) => { if (e) reject(e); else resolve(); }));
     }
   }, 20_000);
 

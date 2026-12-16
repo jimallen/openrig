@@ -254,7 +254,7 @@ describe("workspaces-q0ygw.1.4: rig graph CLI (real U3 adapters + real processes
         const address = server.address(); if (!address || typeof address === "string") throw new Error("fixture server did not bind");
         const url = `http://127.0.0.1:${String(address.port)}`;
         if (mode === "down") {
-          await new Promise<void>((resolve, reject) => { server.close(error => error ? reject(error) : resolve()); });
+          await new Promise<void>((resolve, reject) => { server.close(error => { if (error) reject(error); else resolve(); }); });
         }
         const reporter = new EdgHttpReporter(() => edgDaemonClient(url));
         const result = await runGraphCli(["run", "--stdin", "--json"], { openRigHome: dir, cwd: dir, stdinText: spec, deps: { reporter } });
@@ -346,7 +346,7 @@ describe("workspaces-q0ygw.1.4: rig graph CLI (real U3 adapters + real processes
       server.listen(0, "127.0.0.1"); await once(server, "listening");
       const address = server.address(); if (!address || typeof address === "string") throw new Error("fixture server did not bind");
       const url = `http://127.0.0.1:${String(address.port)}`;
-      await new Promise<void>((resolve, reject) => { server.close(error => error ? reject(error) : resolve()); });
+      await new Promise<void>((resolve, reject) => { server.close(error => { if (error) reject(error); else resolve(); }); });
       const reporter = new EdgHttpReporter(() => edgDaemonClient(url));
       const result = await runGraphCli(["run", "--stdin", "--json"], { openRigHome: dir, cwd: dir,
         stdinText: `version: 1\ngraph_id: report-down\nnodes:\n  - id: one\n    kind: exec\n    argv: [${JSON.stringify(process.execPath)}, "-e", "process.exit(0)"]\n`, deps: { reporter } });

@@ -555,7 +555,7 @@ describe("rig proof add --replace swaps the entry and never writes through links
     fs.writeFileSync(target, "original\n");
     const foreign = path.join(proofDir, ".x.md.fixed.replace-tmp");
     fs.writeFileSync(foreign, "not ours\n");
-    expect(() => replaceArtifactFile(target, "new\n", "fixed")).toThrow(expect.objectContaining({ code: "EEXIST" }));
+    expect(() => { replaceArtifactFile(target, "new\n", "fixed"); }).toThrow(expect.objectContaining({ code: "EEXIST" }));
     expect(fs.readFileSync(foreign, "utf8")).toBe("not ours\n");
     expect(fs.readFileSync(target, "utf8")).toBe("original\n");
   });
@@ -566,7 +566,7 @@ describe("rig proof add --replace swaps the entry and never writes through links
     const real = fs.writeFileSync;
     vi.spyOn(fs, "writeFileSync").mockImplementation(((file: unknown, ...rest: unknown[]) => {
       if (typeof file === "number") throw Object.assign(new Error("no space left"), { code: "ENOSPC" });
-      return (real as (...a: unknown[]) => void)(file, ...rest);
+      ;(real as (...a: unknown[]) => void)(file, ...rest);
     }));
     await expect(add("w.md", ["--replace"])).rejects.toMatchObject({ code: "ENOSPC" });
     expect(fs.readFileSync(target, "utf8")).toBe("original\n");
@@ -616,7 +616,7 @@ describe("rig proof add --replace swaps the entry and never writes through links
     const realFchmod = fs.fchmodSync;
     vi.spyOn(fs, "fchmodSync").mockImplementation(((fd: number, mode: fs.Mode) => {
       createdModes.push(fs.fstatSync(fd).mode & 0o777); // the mode the exclusive open created, before narrowing
-      return realFchmod(fd, mode);
+      realFchmod(fd, mode);
     }));
     await add("tight.md", ["--replace"]);
     expect(process.exitCode).toBeUndefined();
@@ -641,7 +641,7 @@ describe("rig proof add --replace swaps the entry and never writes through links
     const realClose = fs.closeSync;
     vi.spyOn(fs, "writeFileSync").mockImplementation(((file: unknown, ...rest: unknown[]) => {
       if (typeof file === "number") throw Object.assign(new Error("no space left"), { code: "ENOSPC" });
-      return (realWrite as (...a: unknown[]) => void)(file, ...rest);
+      ;(realWrite as (...a: unknown[]) => void)(file, ...rest);
     }));
     vi.spyOn(fs, "closeSync").mockImplementation(((fd: number) => {
       realClose(fd);

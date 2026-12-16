@@ -30,7 +30,7 @@ it.each([true, false])("exposes the inspection reason in the CLI error (json=%s)
       expect(parsed.error).toMatchObject({ code: "ERR_CREDENTIAL_OWNER_UNVERIFIED", reason: "inspection-timeout" });
     } else expect(err.join(" ")).toContain("inspection-timeout");
     expect([...out, ...err].join(" ")).not.toContain("synthetic-secret");
-  } finally { await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve())); }
+  } finally { await new Promise<void>((resolve, reject) => server.close((error) => { if (error) reject(error); else resolve(); })); }
 });
 
 it("doctor probe reaches loopback without inspecting ownership", async () => {
@@ -43,5 +43,5 @@ it("doctor probe reaches loopback without inspecting ownership", async () => {
     const ownership = { ownedByCurrentUser: () => false, inspect: () => ({ ok: false as const, reason: "inspection-stderr" as const }) };
     const result = await fetchProtectedDoctorHostRows(`http://127.0.0.1:${String(address.port)}`, { seatShell: false, runtimes: null }, ownership);
     expect(result?.status).toBe(200);
-  } finally { await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve())); }
+  } finally { await new Promise<void>((resolve, reject) => server.close((error) => { if (error) reject(error); else resolve(); })); }
 });
