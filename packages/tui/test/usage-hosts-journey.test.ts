@@ -148,9 +148,9 @@ describe("System → Usage across hosts", () => {
     tui.view.dispatch(parseCommand("back"));
     tui.view.dispatch(parseCommand("usage-hosts"));
     await tui.refresh();
-    const live = createLiveRefresh({ now: () => 1_000, scopeKey: () => pageReadKey(tui.view.get()), onFrame: () => {},
+    const live = createLiveRefresh({ now: () => 1_000, scopeKey: () => pageReadKey(tui.view.get()), onFrame: () => { /* noop */ },
       hydrate: (page, signal) => hydrateSnapshot(tui.client.forPage(page, signal), undefined, null, null, null, tui.view.get()),
-      setTimeout: () => ({ unref() {} }), clearTimeout: () => {} });
+      setTimeout: () => ({ unref() { /* noop */ } }), clearTimeout: () => { /* noop */ } });
     for (let i = 0; i < 3; i++) await live.refresh();
     live.close();
     expect([hub, a, off].map((h) => [h.id, h.codexReads, h.claudeReads])).toEqual([["hub", 0, 0], ["a", 0, 0], ["off", 0, 0]]);
@@ -183,9 +183,9 @@ describe("System → Usage across hosts", () => {
     let now = 1_000;
     const tui = tuiOn(hub, { gone: () => gone });
     tui.view.dispatch(parseCommand("usage-hosts"));
-    const live = createLiveRefresh({ now: () => now, scopeKey: () => pageReadKey(tui.view.get()), onFrame: () => {},
+    const live = createLiveRefresh({ now: () => now, scopeKey: () => pageReadKey(tui.view.get()), onFrame: () => { /* noop */ },
       hydrate: (page, signal) => hydrateSnapshot(tui.client.forPage(page, signal), undefined, null, null, null, tui.view.get()),
-      setTimeout: () => ({ unref() {} }), clearTimeout: () => {} });
+      setTimeout: () => ({ unref() { /* noop */ } }), clearTimeout: () => { /* noop */ } });
     const screen = () => renderScreen(tui.view.get(), live.snapshot(), { cols: 1000, rows: 600, load: live.load() }).lines.join("\n");
 
     await live.refresh();
@@ -214,9 +214,9 @@ describe("System → Usage across hosts", () => {
     await refreshDirect(hub);
     const tui = tuiOn(hub, { hold: () => true });
     tui.view.dispatch(parseCommand("usage-hosts"));
-    const live = createLiveRefresh({ now: () => 1_000, scopeKey: () => pageReadKey(tui.view.get()), onFrame: () => {},
+    const live = createLiveRefresh({ now: () => 1_000, scopeKey: () => pageReadKey(tui.view.get()), onFrame: () => { /* noop */ },
       hydrate: (page, signal) => hydrateSnapshot(tui.client.forPage(page, signal), undefined, null, null, null, tui.view.get()),
-      setTimeout: () => ({ unref() {} }), clearTimeout: () => {} });
+      setTimeout: () => ({ unref() { /* noop */ } }), clearTimeout: () => { /* noop */ } });
     const stuck = live.refresh();
     await new Promise((r) => setTimeout(r, 50));
     expect(live.load().inFlight).toBe(true);

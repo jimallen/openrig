@@ -115,7 +115,7 @@ export function subscribeEventStream<T>(opts: SubscribeEventStreamOpts<T>): Even
     } catch {
       // Opening errors are temporary; read/parser errors on an established stream are drops. Start cancelling
       // its body before reconnecting, without waiting for underlying cleanup.
-      void activeReader?.cancel().catch(() => {});
+      void activeReader?.cancel().catch(() => { /* ignore reader cancel rejection */ });
     } finally {
       activeReader = null;
     }
@@ -135,7 +135,7 @@ export function subscribeEventStream<T>(opts: SubscribeEventStreamOpts<T>): Even
     close: () => {
       closed = true;
       if (reconnectTimer) clearTimeout(reconnectTimer);
-      void activeReader?.cancel().catch(() => {});
+      void activeReader?.cancel().catch(() => { /* ignore reader cancel rejection */ });
     },
   };
 }

@@ -306,9 +306,9 @@ describe("System → Usage through the live page reader", () => {
   it("a good read, then a 503: the previous model stays, marked retained; then a 404 drops it and says so", async () => {
     let now = 1_000;
     view.dispatch(parseCommand("usage"));
-    const live = createLiveRefresh({ now: () => now, scopeKey: () => pageReadKey(view.get()), onFrame: () => {},
+    const live = createLiveRefresh({ now: () => now, scopeKey: () => pageReadKey(view.get()), onFrame: () => { /* noop */ },
       hydrate: (page, signal) => hydrateSnapshot(client.forPage(page, signal), undefined, null, null, null, view.get()),
-      setTimeout: () => ({ unref() {} }), clearTimeout: () => {} });
+      setTimeout: () => ({ unref() { /* noop */ } }), clearTimeout: () => { /* noop */ } });
     const screen = () => renderScreen(view.get(), live.snapshot(), { cols: 400, rows: 400, load: live.load() }).lines.join("\n");
 
     await live.refresh();

@@ -22,7 +22,7 @@ describe("S17 bounded quiet refresh", () => {
   it("a completed hydrate passively rehydrates after 30 seconds, never in a 5-second series", async () => {
     vi.useFakeTimers();
     const hydrate = vi.fn(() => Promise.resolve(emptySnapshot()));
-    const live = createLiveRefresh({ hydrate, onFrame: () => {}, now: () => 0 });
+    const live = createLiveRefresh({ hydrate, onFrame: () => { /* noop */ }, now: () => 0 });
 
     await live.refresh();
     expect(hydrate).toHaveBeenCalledTimes(1);
@@ -39,7 +39,7 @@ describe("S17 bounded quiet refresh", () => {
     vi.useFakeTimers();
     const first = deferred<FleetSnapshot>();
     const hydrate = vi.fn(() => first.promise);
-    const live = createLiveRefresh({ hydrate, onFrame: () => {}, now: () => 0 });
+    const live = createLiveRefresh({ hydrate, onFrame: () => { /* noop */ }, now: () => 0 });
 
     const refresh = live.refresh();
     expect(vi.getTimerCount()).toBe(0);
@@ -60,7 +60,7 @@ describe("S17 bounded quiet refresh", () => {
       calls += 1;
       return calls === 2 ? second.promise : Promise.resolve(emptySnapshot());
     });
-    const live = createLiveRefresh({ hydrate, onFrame: () => {}, now: () => 0 });
+    const live = createLiveRefresh({ hydrate, onFrame: () => { /* noop */ }, now: () => 0 });
 
     await live.refresh();
     await vi.advanceTimersByTimeAsync(QUIET_REFRESH_MS);
@@ -84,7 +84,7 @@ describe("S17 bounded quiet refresh", () => {
   it("an event/operator refresh clears the old timeout and earns a full new quiet window", async () => {
     vi.useFakeTimers();
     const hydrate = vi.fn(() => Promise.resolve(emptySnapshot()));
-    const live = createLiveRefresh({ hydrate, onFrame: () => {}, now: () => 0 });
+    const live = createLiveRefresh({ hydrate, onFrame: () => { /* noop */ }, now: () => 0 });
 
     await live.refresh();
     await vi.advanceTimersByTimeAsync(10_000);
@@ -103,8 +103,8 @@ describe("S17 bounded quiet refresh", () => {
     vi.useFakeTimers();
     const hydrateA = vi.fn(() => Promise.resolve(emptySnapshot()));
     const hydrateB = vi.fn(() => Promise.resolve(emptySnapshot()));
-    const liveA = createLiveRefresh({ hydrate: hydrateA, onFrame: () => {}, now: () => 0 });
-    const liveB = createLiveRefresh({ hydrate: hydrateB, onFrame: () => {}, now: () => 0 });
+    const liveA = createLiveRefresh({ hydrate: hydrateA, onFrame: () => { /* noop */ }, now: () => 0 });
+    const liveB = createLiveRefresh({ hydrate: hydrateB, onFrame: () => { /* noop */ }, now: () => 0 });
 
     await Promise.all([liveA.refresh(), liveB.refresh()]);
     await vi.advanceTimersByTimeAsync(15_000);
@@ -130,7 +130,7 @@ describe("S17 bounded quiet refresh", () => {
     const clearTimeout = vi.fn();
     const live = createLiveRefresh({
       hydrate: () => Promise.resolve(emptySnapshot()),
-      onFrame: () => {},
+      onFrame: () => { /* noop */ },
       now: () => 0,
       setTimeout,
       clearTimeout,
@@ -156,7 +156,7 @@ describe("proof basis freshness", () => {
   it("repairs a missed change in the existing 30s window without treating quiet time as stale", async () => {
     vi.useFakeTimers();
     let revision = "before";
-    const live = createLiveRefresh({ hydrate: () => Promise.resolve({ ...emptySnapshot(), daemonTarget: revision }), onFrame() {}, now: () => Date.now() });
+    const live = createLiveRefresh({ hydrate: () => Promise.resolve({ ...emptySnapshot(), daemonTarget: revision }), onFrame() { /* noop */ }, now: () => Date.now() });
     await live.refresh(); revision = "committed";
     await vi.advanceTimersByTimeAsync(5_000);
     expect(live.load().stale).toBe(false); expect(live.snapshot().daemonTarget).toBe("before");
@@ -167,7 +167,7 @@ describe("proof basis freshness", () => {
   it("marks known invalidation and overdue reconciliation, then reconciles a trailing change", async () => {
     vi.useFakeTimers();
     const delayed = deferred<FleetSnapshot>(); let calls = 0;
-    const live = createLiveRefresh({ hydrate: () => ++calls === 2 ? delayed.promise : Promise.resolve({ ...emptySnapshot(), daemonTarget: String(calls) }), onFrame() {}, now: () => Date.now() });
+    const live = createLiveRefresh({ hydrate: () => ++calls === 2 ? delayed.promise : Promise.resolve({ ...emptySnapshot(), daemonTarget: String(calls) }), onFrame() { /* noop */ }, now: () => Date.now() });
     await live.refresh();
     await vi.advanceTimersByTimeAsync(30_000);
     expect(live.load().stale).toBe(false); // quiet reconciliation in flight, within its bound

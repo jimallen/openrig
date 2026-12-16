@@ -97,7 +97,7 @@ async function run(): Promise<void> {
   // without it (an older CLI) stops the TUI here, before anything starts (F3); with no CLI entry at all the client sends no token.
   let home: HomeTokenTransport | null = null;
   if (cliEntry && !demo) home = await cliHomeTokenTransport(cliEntry, (moduleUrl) => import(moduleUrl));
-  let reportRefusal: (refusal: DaemonRefusal & { origin: RefusalOrigin; presentation: "caller" | "session" }) => void = () => {};
+  let reportRefusal: (refusal: DaemonRefusal & { origin: RefusalOrigin; presentation: "caller" | "session" }) => void = () => { /* bound once startup initializes */ };
   const client = demo ? null : homeTokenDaemonClient(argOf(args, "--url"), home, undefined, { report: refusal => { reportRefusal(refusal); } });
   const publicDaemonError = (error: unknown): string =>
     redactHostUrlInText(error instanceof Error ? error.message : String(error), client?.baseUrl ?? "");

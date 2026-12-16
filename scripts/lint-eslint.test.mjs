@@ -935,7 +935,7 @@ test("oi4t.23.79+: no-empty-function is enabled at error on cohort files, off on
   const ruleName = "@typescript-eslint/no-empty-function";
   const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
   assert.ok(javascript.rules[ruleName] === undefined || OFF.has(severity(javascript.rules[ruleName])), `${ruleName} must stay off JavaScript`);
-  assert.ok(NO_EMPTY_FUNCTION_FILES.length >= 180);
+  assert.ok(NO_EMPTY_FUNCTION_FILES.length >= 210);
   const emptyCliC1S1Files = [
     "packages/cli/test/home-daemon-paths.test.ts",
     "packages/cli/test/ob79-refusal-document.test.ts",
@@ -1150,6 +1150,41 @@ test("oi4t.23.79+: no-empty-function is enabled at error on cohort files, off on
   ];
   for (const relPath of emptyCliC2S5Files) {
     assert.ok(NO_EMPTY_FUNCTION_FILES.includes(relPath), `workspaces-oi4t.23.201 file missing from NO_EMPTY_FUNCTION_FILES: ${relPath}`);
+  }
+  const emptyTuiC1S1Files = [
+    "packages/tui/test/opho-required-answer.test.ts",
+    "packages/tui/test/y8cd-guided-recovery.test.ts",
+    "packages/tui/test/fleet-events.test.ts",
+    "packages/tui/test/live.test.ts",
+    "packages/tui/test/live-quiet-refresh.test.ts",
+    "packages/tui/test/usage-hosts-journey.test.ts",
+    "packages/tui/test/entry-loading.test.ts",
+    "packages/tui/test/opho-refusal-startup.test.ts",
+    "packages/tui/test/startup-diagnostic-details.test.ts",
+    "packages/tui/test/spec-graph-launch.test.ts",
+    "packages/tui/test/startup-availability.test.ts",
+    "packages/tui/test/crash-cart-restore-lifecycle.test.ts",
+    "packages/tui/test/opho-refusal-action.test.ts",
+    "packages/tui/test/refresh-trailing.test.ts",
+    "packages/tui/test/spec-and-startup-words.test.ts",
+    "packages/tui/test/blocker-enrichment.test.ts",
+    "packages/tui/test/cost-journey.test.ts",
+    "packages/tui/test/live-events.test.ts",
+    "packages/tui/test/usage-journey.test.ts",
+    "packages/tui/src/daemon-client.ts",
+    "packages/tui/src/live-events.ts",
+    "packages/tui/src/page-read.ts",
+    "packages/tui/test/footer-stream.test.ts",
+    "packages/tui/test/home-end-keys.test.ts",
+    "packages/tui/test/local-reading-selection.test.ts",
+    "packages/tui/test/navigation-continuity.test.ts",
+    "packages/tui/src/main.ts",
+    "packages/tui/test/address-from-any-page.test.ts",
+    "packages/tui/test/browser-boundary-tui-render.test.ts",
+    "packages/tui/test/daemon-down-mid-session.test.ts",
+  ];
+  for (const relPath of emptyTuiC1S1Files) {
+    assert.ok(NO_EMPTY_FUNCTION_FILES.includes(relPath), `workspaces-oi4t.23.82 file missing from NO_EMPTY_FUNCTION_FILES: ${relPath}`);
   }
   for (const rel of NO_EMPTY_FUNCTION_FILES) {
     const cfg = await eslint.calculateConfigForFile(join(ROOT, rel));

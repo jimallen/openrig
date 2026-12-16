@@ -42,7 +42,7 @@ async function eventRefusalBody(response: Response, timeoutMs: number): Promise<
   if (!response.body) return null;
   const reader = response.body.getReader() as ReadableStreamDefaultReader<Uint8Array>;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const cancel = () => { void reader.cancel().catch(() => {}); };
+  const cancel = () => { void reader.cancel().catch(() => { /* ignore reader cancel rejection */ }); };
   const read = async (): Promise<unknown> => {
     let size = 0;
     let text = "";
@@ -270,7 +270,7 @@ export class DaemonClient {
           try { this.checkRefusal("GET", "/api/events", res.status, body); }
           catch (error) { if (!(error instanceof DaemonRefusalError)) throw error; }
         } else {
-          void res.body?.cancel().catch(() => {});
+          void res.body?.cancel().catch(() => { /* ignore body cancel rejection */ });
         }
         return null;
       }
