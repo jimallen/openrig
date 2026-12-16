@@ -92,6 +92,14 @@ describe("explicit prompt answer delivery", () => {
     expect(db.prepare("SELECT count(*) AS n FROM events WHERE type = 'transport.prompt_override'").get()).toEqual({ n: 1 });
   });
 
+  // workspaces-39r49 (L430, c972 K04): a bare-Enter prompt interaction confirms only that Enter was sent, never rendered delivery.
+  it("reports a bare-Enter prompt interaction as verified: false and rendered-unconfirmed", async () => {
+    const f = fixture();
+    const result = await f.transport.send(f.name, "\r", { dangerouslyInteract: true, reason: "confirm focused prompt choice" });
+    expect(result).toMatchObject({ ok: true, sent: true, verified: false, outcome: "rendered-unconfirmed", promptInteraction: "enter-sent" });
+    expect(f.state.commands.filter(a => a[1] === "send-keys")).toEqual([["tmux", "send-keys", "-t", f.name, "Enter"]]);
+  });
+
   it.each(["claude-code", "codex"] as const)("submits a complete still-staged text answer for %s", async runtime => {
     const f = fixture("text", runtime);
     const result = await f.transport.send(f.name, "green please", { dangerouslyInteract: true, reason: "answer the text field" });
