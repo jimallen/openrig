@@ -54,8 +54,13 @@ function renderWithQuery(ui: React.ReactElement) {
   );
 }
 
+function must<T>(value: T | null | undefined, label = "value"): T {
+  if (value == null) throw new Error(`Expected ${label} to be defined`);
+  return value;
+}
+
 function getLastInstance(): MockEventSourceInstance {
-  return instances[instances.length - 1]!;
+  return must(instances[instances.length - 1], "last EventSource instance");
 }
 
 describe("useRigEvents hook", () => {
@@ -64,7 +69,7 @@ describe("useRigEvents hook", () => {
 
     await waitFor(() => {
       expect(instances).toHaveLength(1);
-      expect(instances[0]!.url).toBe("/api/events");
+      expect(must(instances[0], "EventSource instance 0").url).toBe("/api/events");
     });
   });
 
@@ -152,7 +157,7 @@ describe("useRigEvents hook", () => {
     const { getByText } = renderWithQuery(<ChangingRigHarness />);
 
     await waitFor(() => expect(instances).toHaveLength(1));
-    const first = instances[0]!;
+    const first = must(instances[0], "EventSource instance 0");
     expect(first.url).toBe("/api/events");
 
     act(() => { getByText("change").click(); });
@@ -160,7 +165,7 @@ describe("useRigEvents hook", () => {
     await waitFor(() => {
       expect(instances).toHaveLength(2);
       expect(first.readyState).toBe(2); // CLOSED
-      expect(instances[1]!.url).toBe("/api/events");
+      expect(must(instances[1], "EventSource instance 1").url).toBe("/api/events");
     });
   });
 
@@ -218,7 +223,7 @@ describe("useRigEvents hook", () => {
     const { getByText } = renderWithQuery(<ChangingRigHarness />);
 
     await waitFor(() => expect(instances).toHaveLength(1));
-    const first = instances[0]!;
+    const first = must(instances[0], "EventSource instance 0");
 
     act(() => { first.simulateError(); });
     await waitFor(() => expect(screen.getByTestId("reconnecting").textContent).toBe("true"));

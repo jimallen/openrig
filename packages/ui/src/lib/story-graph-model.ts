@@ -179,8 +179,9 @@ export function buildStoryForest(items: StoryQitemInput[]): StoryForest {
   // Wire children + roots.
   const roots: string[] = [];
   for (const node of nodeById.values()) {
-    if (node.parentId && nodeById.has(node.parentId)) {
-      nodeById.get(node.parentId)!.childIds.push(node.qitemId);
+    const parent = node.parentId ? nodeById.get(node.parentId) : undefined;
+    if (parent) {
+      parent.childIds.push(node.qitemId);
     } else {
       node.parentId = null;
       node.isRoot = true;
@@ -223,10 +224,11 @@ export function buildStoryForest(items: StoryQitemInput[]): StoryForest {
   };
 
   for (const item of chronological) {
-    const node = nodeById.get(item.qitemId)!;
+    const node = nodeById.get(item.qitemId);
+    if (!node) continue;
     let lane: number;
-    if (node.parentId && nodeById.has(node.parentId)) {
-      const parent = nodeById.get(node.parentId)!;
+    const parent = node.parentId ? nodeById.get(node.parentId) : undefined;
+    if (parent) {
       const order = placedChildren.get(parent.qitemId) ?? 0;
       placedChildren.set(parent.qitemId, order + 1);
       lane = order === 0 ? parent.lane : allocateLane(node);

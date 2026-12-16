@@ -62,8 +62,8 @@ function proofAssetBase(rootName: string, relPath: string): string {
 function parseVerdict(content: string | null): Verdict | null {
   if (!content) return null;
   const m = /verdict\s*:?\s*\**\s*([A-Za-z][A-Za-z-]*)/i.exec(content.replace(/`/g, ""));
-  if (!m) return null;
-  const token = m[1]!.toLowerCase();
+  if (!m?.[1]) return null;
+  const token = m[1].toLowerCase();
   if (token.startsWith("pass")) return token.includes("residue") ? "PARTIAL" : "PASS";
   if (token.startsWith("partial")) return "PARTIAL";
   if (token.startsWith("fail")) return "FAIL";
@@ -96,7 +96,7 @@ function ProofSliceCard({
   const otherFiles = files.filter((f) => !IMAGE_RE.test(f.name));
 
   const verdict = parseVerdict(proofMd.content);
-  const hasContent = !proofMd.unavailable && !!proofMd.content;
+  const proofContent = !proofMd.unavailable && proofMd.content ? proofMd.content : null;
   // Populated = a real verdict OR at least one captured artifact. A scaffolded-but-
   // unpopulated slice (placeholder verdict, empty proof/) falls through to the empty-state.
   const populated = verdict !== null || images.length > 0 || otherFiles.length > 0;
@@ -179,10 +179,10 @@ function ProofSliceCard({
       </div>
 
       {/* PROOF.md rendered AS-IS (markdown → UI, robust like the PROGRESS projection). */}
-      {hasContent ? (
+      {proofContent !== null ? (
         <div data-testid={`proof-md-${sliceId}`} className="mt-3">
           <MarkdownViewer
-            content={proofMd.content!}
+            content={proofContent}
             assetBasePath={resolved ? proofAssetBase(resolved.rootName, resolved.relPath) : undefined}
             hideFrontmatter
             hideRawToggle
@@ -191,14 +191,14 @@ function ProofSliceCard({
       ) : null}
 
       {/* Artifact gallery — the proof/ captures, browser-viewable via /api/files/asset. */}
-      {images.length > 0 && proofRel !== null ? (
+      {images.length > 0 && proofRel !== null && resolved !== null ? (
         <div className="mt-3">
           <div className="mb-1.5 font-mono text-[9px] uppercase tracking-[0.16em] text-on-surface-variant">
             proof/ · {images.length} capture{images.length === 1 ? "" : "s"}
           </div>
           <div data-testid={`proof-gallery-${sliceId}`} className="grid grid-cols-2 gap-2 sm:grid-cols-3">
             {images.map((img) => {
-              const url = fileAssetUrl(resolved!.rootName, `${proofRel}/${img.name}`);
+              const url = fileAssetUrl(resolved.rootName, `${proofRel}/${img.name}`);
               return (
                 <figure key={img.name} data-testid={`proof-thumb-${img.name}`} className="border border-outline-variant bg-surface-lowest/40">
                   <button type="button" onClick={() => setPreview(url)} className="block w-full" aria-label={`Open ${img.name}`}>
@@ -215,7 +215,7 @@ function ProofSliceCard({
       ) : null}
 
       {/* Non-image proof artifacts (logs/videos/etc) — listed AS-IS as links, nothing hidden. */}
-      {otherFiles.length > 0 && proofRel !== null ? (
+      {otherFiles.length > 0 && proofRel !== null && resolved !== null ? (
         <ul data-testid={`proof-files-${sliceId}`} className="mt-3 space-y-1 font-mono text-[10px]">
           {otherFiles.map((f) => (
             <li key={f.name}>
@@ -223,7 +223,7 @@ function ProofSliceCard({
                 // Markdown proof artifact — open in the in-app drawer (C1 header +
                 // body), not a full-page raw-asset navigation out of the SPA.
                 <FileLink
-                  root={resolved!.rootName}
+                  root={resolved.rootName}
                   path={`proof/${f.name}`}
                   readPath={`${proofRel}/${f.name}`}
                   className="text-on-surface-variant underline decoration-outline-variant underline-offset-2 hover:text-on-surface"
@@ -232,7 +232,7 @@ function ProofSliceCard({
                 </FileLink>
               ) : (
                 <a
-                  href={fileAssetUrl(resolved!.rootName, `${proofRel}/${f.name}`)}
+                  href={fileAssetUrl(resolved.rootName, `${proofRel}/${f.name}`)}
                   target="_blank"
                   rel="noreferrer"
                   className="text-on-surface-variant underline decoration-outline-variant underline-offset-2 hover:text-on-surface"

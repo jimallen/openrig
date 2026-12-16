@@ -151,7 +151,8 @@ export function HostMultiRigGraph(): JSX.Element {
     }[] = [];
 
     for (let i = 0; i < rigList.length; i++) {
-      const rig = rigList[i]!;
+      const rig = rigList[i];
+      if (!rig) continue;
       const isExpanded = isRigExpanded(rig.rigId);
       const queryResult = graphQueries[i];
 
@@ -198,8 +199,9 @@ export function HostMultiRigGraph(): JSX.Element {
     const nodes: Node[] = [];
     const edges: Edge[] = [];
     for (let i = 0; i < perRig.length; i++) {
-      const p = perRig[i]!;
-      const pack = packed[i]!;
+      const p = perRig[i];
+      const pack = packed[i];
+      if (!p || !pack) continue;
       const data: RigGroupNodeData = {
         rigId: p.rigId,
         rigName: p.rigName,

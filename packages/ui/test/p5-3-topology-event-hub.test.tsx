@@ -45,6 +45,11 @@ function EventHubHarness() {
   );
 }
 
+function must<T>(value: T | null | undefined, label = "value"): T {
+  if (value == null) throw new Error(`Expected ${label} to be defined`);
+  return value;
+}
+
 function renderHarness() {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: 0 } },
@@ -75,14 +80,14 @@ describe("P5.3 shared topology event hub", () => {
 
     await waitFor(() => {
       expect(instances).toHaveLength(1);
-      expect(instances[0]!.url).toBe("/api/events");
+      expect(must(instances[0], "EventSource instance").url).toBe("/api/events");
     });
     await waitFor(() => {
       expect(screen.getByTestId("hub-connected").textContent).toBe("true");
     });
 
     act(() => {
-      instances[0]!.simulateMessage(JSON.stringify({
+      must(instances[0], "EventSource instance").simulateMessage(JSON.stringify({
         type: "queue.created",
         sourceSession: "orch.lead@rig-1",
         destinationSession: "dev.driver@rig-1",
@@ -97,7 +102,7 @@ describe("P5.3 shared topology event hub", () => {
     });
 
     unmount();
-    expect(instances[0]!.readyState).toBe(2);
+    expect(must(instances[0], "EventSource instance").readyState).toBe(2);
   });
 
   it("keeps EventSource construction centralized in topology-events", () => {
@@ -146,11 +151,12 @@ describe("P5.3 shared topology event hub", () => {
         ["session.detached", 437], ["rig.deleted", 49], ["rig.expanded", 35],
         ["restore.completed", 35], ["node.claimed", 21], ["node.removed", 14], ["pod.deleted", 3],
       ];
+      const es = must(instances[0], "EventSource instance");
       let seq = 1;
       act(() => {
         for (const [type, n] of burst) {
           for (let i = 0; i < n; i++) {
-            instances[0]!.simulateMessage(JSON.stringify({ type, rigId: "rig-1", seq: seq++ }));
+            es.simulateMessage(JSON.stringify({ type, rigId: "rig-1", seq: seq++ }));
           }
         }
       });
@@ -178,9 +184,10 @@ describe("P5.3 shared topology event hub", () => {
     try {
       const { invalSpy } = renderSpied();
       await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+      const es = must(instances[0], "EventSource instance");
       act(() => {
         for (let i = 0; i < 50; i++) {
-          instances[0]!.simulateMessage(JSON.stringify({ type: "agent.activity", rigId: "rig-1", nodeId: "rig-1::orch.lead", seq: i + 1 }));
+          es.simulateMessage(JSON.stringify({ type: "agent.activity", rigId: "rig-1", nodeId: "rig-1::orch.lead", seq: i + 1 }));
         }
       });
       act(() => { vi.advanceTimersByTime(200); });

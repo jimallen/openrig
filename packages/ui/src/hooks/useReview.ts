@@ -243,7 +243,10 @@ export function useSliceReview(name: string | null): UseQueryResult<ComposedSlic
   const client = useQueryClient();
   const query = useQuery({
     queryKey: ["review", "slice", name],
-    queryFn: () => fetchJson<ComposedSliceReview>(`/api/review/slice/${encodeURIComponent(name!)}`),
+    queryFn: () => {
+      if (!name) throw new Error("useSliceReview requires name");
+      return fetchJson<ComposedSliceReview>(`/api/review/slice/${encodeURIComponent(name)}`);
+    },
     enabled: !!name,
     // Refresh-after-action rides invalidation (useInvalidateReview), not
     // window focus; keep a short staleTime so recompositions surface.
@@ -257,7 +260,10 @@ export function useMissionReview(name: string | null): UseQueryResult<ComposedMi
   const client = useQueryClient();
   const query = useQuery({
     queryKey: ["review", "mission", name],
-    queryFn: () => fetchJson<ComposedMissionReview>(`/api/review/mission/${encodeURIComponent(name!)}`),
+    queryFn: () => {
+      if (!name) throw new Error("useMissionReview requires name");
+      return fetchJson<ComposedMissionReview>(`/api/review/mission/${encodeURIComponent(name)}`);
+    },
     enabled: !!name,
     staleTime: 15_000,
     refetchInterval: 30_000,
@@ -268,7 +274,10 @@ export function useMissionReview(name: string | null): UseQueryResult<ComposedMi
 export function useReviewAgents(scope: AgentsScope | null): UseQueryResult<AgentsBand, Error> {
   return useQuery({
     queryKey: ["review", "agents", scope],
-    queryFn: () => fetchJson<AgentsBand>(`/api/review/agents?scope=${encodeURIComponent(scope!)}`),
+    queryFn: () => {
+      if (!scope) throw new Error("useReviewAgents requires scope");
+      return fetchJson<AgentsBand>(`/api/review/agents?scope=${encodeURIComponent(scope)}`);
+    },
     enabled: !!scope,
     staleTime: 15_000,
   });

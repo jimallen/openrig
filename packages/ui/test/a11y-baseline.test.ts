@@ -111,7 +111,9 @@ describe("gateOutcome --update: the baseline only shrinks", () => {
   it("drops a fixed entry", () => {
     const o = gateOutcome("update", run(v("rule-a", "#a")), BASE, S);
     expect(o.exitCode).toBe(0);
-    expect(parseBaseline(o.write!)).toEqual({ "rule-a": { "/ [light]": ["#a"] } });
+    expect(o.write).toBeDefined();
+    if (o.write === undefined) throw new Error("expected baseline write");
+    expect(parseBaseline(o.write)).toEqual({ "rule-a": { "/ [light]": ["#a"] } });
   });
   it("empties to {} when everything is fixed", () => {
     expect(gateOutcome("update", run(), BASE, S).write).toBe("{}\n");
@@ -125,7 +127,9 @@ describe("gateOutcome --update: the baseline only shrinks", () => {
   it("records a new violation with --accept-new", () => {
     const o = gateOutcome("update", run(v("rule-a", "#a", "#b"), v("rule-b", "#x")), BASE, S, true);
     expect(o.exitCode).toBe(0);
-    expect(parseBaseline(o.write!)).toEqual({ "rule-a": { "/ [light]": ["#a", "#b"] }, "rule-b": { "/ [light]": ["#x"] } });
+    expect(o.write).toBeDefined();
+    if (o.write === undefined) throw new Error("expected baseline write");
+    expect(parseBaseline(o.write)).toEqual({ "rule-a": { "/ [light]": ["#a", "#b"] }, "rule-b": { "/ [light]": ["#x"] } });
   });
   it("refuses an incomplete run (exit 2), even with --accept-new", () => {
     const records = run(); records[0] = failed("/", "light", "boom");
@@ -167,7 +171,9 @@ describe("baseline file form", () => {
 
 // The scanner itself, for the flag and exit-code contract. Chrome is /bin/false or never reached, so nothing is scanned.
 describe("twin:a11y gate flags and exit codes (real scanner, no browser)", () => {
-  const TSX = [path.join(UI, "node_modules", ".bin", "tsx"), path.join(UI, "..", "..", "node_modules", ".bin", "tsx")].find((p) => existsSync(p))!;
+  const foundTsx = [path.join(UI, "node_modules", ".bin", "tsx"), path.join(UI, "..", "..", "node_modules", ".bin", "tsx")].find((p) => existsSync(p));
+  if (!foundTsx) throw new Error("tsx binary not found");
+  const TSX = foundTsx;
   let dir: string;
   beforeEach(() => { dir = mkdtempSync(path.join(os.tmpdir(), "a11y-gate-test-")); });
   afterEach(() => { rmSync(dir, { recursive: true, force: true }); });

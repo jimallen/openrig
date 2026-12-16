@@ -52,7 +52,10 @@ async function fetchRead(pluginId: string, path: string): Promise<PluginFilesRea
 export function usePluginFilesList(pluginId: string | null, path: string | null): UseQueryResult<PluginFilesListResponse, Error> {
   return useQuery({
     queryKey: ["plugin-files", "list", pluginId, path],
-    queryFn: () => fetchList(pluginId!, path ?? ""),
+    queryFn: () => {
+      if (!pluginId) throw new Error("usePluginFilesList requires pluginId");
+      return fetchList(pluginId, path ?? "");
+    },
     enabled: !!pluginId,
     staleTime: 15_000,
   });
@@ -61,7 +64,10 @@ export function usePluginFilesList(pluginId: string | null, path: string | null)
 export function usePluginFilesRead(pluginId: string | null, path: string | null): UseQueryResult<PluginFilesReadResponse, Error> {
   return useQuery({
     queryKey: ["plugin-files", "read", pluginId, path],
-    queryFn: () => fetchRead(pluginId!, path!),
+    queryFn: () => {
+      if (!pluginId || !path) throw new Error("usePluginFilesRead requires pluginId and path");
+      return fetchRead(pluginId, path);
+    },
     enabled: !!pluginId && !!path,
     staleTime: 15_000,
   });

@@ -62,7 +62,8 @@ function parseArgs(argv: string[]) {
   // is refused with exit 2. Ignoring them let a misspelled --check run a plain scan that exited 0 whatever it found.
   const out: Record<string, string> = {};
   for (let i = 0; i < argv.length; i++) {
-    const a = argv[i]!;
+    const a = argv[i];
+    if (a === undefined) continue;
     if (!a.startsWith("--")) fail(`unexpected argument ${JSON.stringify(a)}`, 2);
     const name = a.slice(2);
     if (BOOLEAN_FLAGS.has(name)) { out[name] = ""; continue; }
@@ -108,9 +109,10 @@ class Cdp {
     this.ws = ws;
     ws.addEventListener("message", (ev) => {
       const msg = JSON.parse(String(ev.data)) as { id?: number; result?: unknown; error?: { message: string } };
-      const p = msg.id === undefined ? undefined : this.pending.get(msg.id);
+      if (msg.id === undefined) return;
+      const p = this.pending.get(msg.id);
       if (!p) return;
-      this.pending.delete(msg.id!);
+      this.pending.delete(msg.id);
       if (msg.error) p.reject(new Error(msg.error.message)); else p.resolve(msg.result);
     });
   }
@@ -177,7 +179,7 @@ async function launch(chrome: string, noSandbox: boolean, timeoutMs: number, hel
   if (held.chrome.start) reaper.stdin?.write(`chrome ${String(held.chrome.pid)} ${held.chrome.start}\n`);
   return withTimeout(new Promise<string>((resolve, reject) => {
     let buf = "";
-    proc.stderr.on("data", (d: Buffer) => { buf += d.toString(); const m = /DevTools listening on (ws:\/\/\S+)/.exec(buf); if (m) resolve(m[1]!); });
+    proc.stderr.on("data", (d: Buffer) => { buf += d.toString(); const m = /DevTools listening on (ws:\/\/\S+)/.exec(buf); if (m?.[1]) resolve(m[1]); });
     proc.on("error", (e) => reject(new Error(`chrome could not start: ${e.message}`)));
     proc.on("exit", (code, signal) => reject(new Error(`chrome exited (${String(code ?? signal ?? "unknown")}) before listening: ${buf.trim().split("\n").slice(-1)[0] ?? ""}`)));
   }), timeoutMs, `chrome did not start within ${String(timeoutMs)} ms`);
@@ -316,7 +318,8 @@ async function main() {
   const axeSource = readFileSync(axePath, "utf8");
   const axeVersion = (JSON.parse(readFileSync(path.join(path.dirname(axePath), "package.json"), "utf8")) as { version: string }).version;
   const commit = spawnSync("git", ["rev-parse", "HEAD"], { cwd: UI_DIR, encoding: "utf8" }).stdout.trim() || "unknown";
-  const surfaces = args.only ? SURFACES.filter((s) => args.only!.includes(s.id)) : SURFACES;
+  const only = args.only;
+  const surfaces = only ? SURFACES.filter((s) => only.includes(s.id)) : SURFACES;
   if (surfaces.length === 0) fail("--only matched no surface");
   // Read before the scan: a missing or malformed baseline is known in a second, not after the whole run. --update may start
   // from no file (an empty baseline); --check may not.
