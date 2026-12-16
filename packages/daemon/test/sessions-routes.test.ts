@@ -16,6 +16,7 @@ import { SqliteSeatCredentialStore, cryptoSeatCredentialSource } from "../src/ad
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { nodeLoopYield } from "../src/adapters/node-loop-yield.js";
 interface SessionListItem {
   sessionName?: string;
   nodeId?: string;
@@ -1023,7 +1024,7 @@ describe("Session routes", () => {
     fs.mkdirSync(tmpDir, { recursive: true });
 
     const { nodeTranscriptFiles } = await import("../src/adapters/node-transcript-files.js");
-    const transcriptStore = new TranscriptStore({ files: nodeTranscriptFiles(), transcriptsRoot: tmpDir });
+    const transcriptStore = new TranscriptStore({ loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: tmpDir });
     const { createApp } = await import("../src/server.js");
     const setup = createTestApp(db);
     const rig = setup.rigRepo.createRig("test-rig");

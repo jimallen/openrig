@@ -27,6 +27,7 @@ import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repositor
 import { parseInstant } from "../src/domain/time-values.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { nodeLoopYield } from "../src/adapters/node-loop-yield.js";
 function setupDb(): Database.Database {
   return createFullTestDb();
 }
@@ -42,7 +43,7 @@ describe("WhoamiService", () => {
     db = setupDb();
     rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
-    transcriptStore = new TranscriptStore({ files: nodeTranscriptFiles(), transcriptsRoot: "/tmp/transcripts", enabled: true });
+    transcriptStore = new TranscriptStore({ loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: "/tmp/transcripts", enabled: true });
     svc = new WhoamiService({ sessionNames: new SqliteSessionNameLookup(db), env: {}, records: new SqliteWhoamiRecords(db), podRepo: new SqlitePodRepository(db), rigRepo, sessionRegistry, transcriptStore, seatReader: new SqliteSeatReader(db) });
   });
 
@@ -697,7 +698,7 @@ describe("WhoamiService: the injected OPENRIG_TARGET_REPO picks the active repo"
       const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "claude-code", cwd: "/workspace/app" });
       const sess = sessionRegistry.registerSession(node.id, mintSessionName("dev-impl@repo-rig"));
       forceSessionStatus(sessionRegistry, sess.id, "running");
-      const transcriptStore = new TranscriptStore({ files: nodeTranscriptFiles(), transcriptsRoot: "/tmp/transcripts", enabled: true });
+      const transcriptStore = new TranscriptStore({ loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: "/tmp/transcripts", enabled: true });
       const svc = new WhoamiService({ sessionNames: new SqliteSessionNameLookup(db), env, records: new SqliteWhoamiRecords(db), podRepo: new SqlitePodRepository(db), rigRepo, sessionRegistry, transcriptStore, seatReader: new SqliteSeatReader(db) });
       return svc.resolve({ nodeId: node.id })?.workspace?.activeRepo;
     } finally {

@@ -9,6 +9,7 @@ import * as path from "node:path";
 import { CAPTURE_BATCH, type PaneCapture } from "../src/domain/seat-terminal.js";
 import { clearAllTranscriptRotationsForTest, startTranscriptRotation, type TranscriptHost } from "../src/domain/transcript-rotation.js";
 import { nodeTranscriptFiles } from "../src/adapters/node-transcript-files.js";
+import { nodeLoopYield } from "../src/adapters/node-loop-yield.js";
 
 const waitFor = async (cond: () => boolean) => {
   for (let i = 0; i < 200 && !cond(); i++) await new Promise((r) => setTimeout(r, 5));
@@ -34,7 +35,7 @@ describe("transcript rotation: one batch reads at most CAPTURE_BATCH sessions", 
     };
     try {
       const opts = { lines: 50, pollIntervalMs: 60_000 }; // one tick each: the first
-      for (let i = 0; i < CAPTURE_BATCH + 1; i += 1) startTranscriptRotation(nodeTranscriptFiles(), host, `pocg2-b${String(i)}`, path.join(dir, `b${String(i)}.log`), opts);
+      for (let i = 0; i < CAPTURE_BATCH + 1; i += 1) startTranscriptRotation(nodeTranscriptFiles(), host, `pocg2-b${String(i)}`, path.join(dir, `b${String(i)}.log`), opts, nodeLoopYield);
       await waitFor(() => batchSizes.length >= 1 && single.length >= 1);
       expect(CAPTURE_BATCH).toBe(24);
       expect(batchSizes).toEqual([CAPTURE_BATCH]);
@@ -66,8 +67,8 @@ describe("transcript rotation: the unlisted per-target read joins wrapped rows t
       // NEXT tick of a rotation still running takes the unlisted path.
       const opts = { lines: 50, pollIntervalMs: 20 };
       // Two sessions in one tick share a batch, which marks both missing.
-      startTranscriptRotation(nodeTranscriptFiles(), host, "o9o28-x", path.join(dir, "x.log"), opts);
-      startTranscriptRotation(nodeTranscriptFiles(), host, "o9o28-y", path.join(dir, "y.log"), opts);
+      startTranscriptRotation(nodeTranscriptFiles(), host, "o9o28-x", path.join(dir, "x.log"), opts, nodeLoopYield);
+      startTranscriptRotation(nodeTranscriptFiles(), host, "o9o28-y", path.join(dir, "y.log"), opts, nodeLoopYield);
       await waitFor(() => batched.length >= 1);
       expect(single).toEqual([]);
 
@@ -102,7 +103,7 @@ describe("transcript rotation asks the host which targets a batch can read", () 
     };
     try {
       const opts = { lines: 50, pollIntervalMs: 60_000 };
-      for (const name of ["43k2-55-a", "43k2-55-alone", "43k2-55-b"]) startTranscriptRotation(nodeTranscriptFiles(), host, name, path.join(dir, `${name}.log`), opts);
+      for (const name of ["43k2-55-a", "43k2-55-alone", "43k2-55-b"]) startTranscriptRotation(nodeTranscriptFiles(), host, name, path.join(dir, `${name}.log`), opts, nodeLoopYield);
       await waitFor(() => batched.length >= 1 && single.length >= 1);
       expect(new Set(asked)).toEqual(new Set(["43k2-55-a", "43k2-55-alone", "43k2-55-b"]));
       expect(single).toEqual(["43k2-55-alone"]);

@@ -52,7 +52,6 @@ it("writes one batched transcript per event-loop turn", async () => {
       n,
       path.join(root, n),
       { lines: 20, pollIntervalMs: 60_000 },
-      undefined,
       nodeLoopYield,
     );
   }

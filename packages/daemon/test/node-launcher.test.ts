@@ -49,6 +49,7 @@ import { SEAT_CREDENTIAL_ENV } from "../src/domain/seat-identity/seat-credential
 import { SqliteSeatCredentialStore, cryptoSeatCredentialSource } from "../src/adapters/sqlite-seat-credentials.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { nodeLoopYield } from "../src/adapters/node-loop-yield.js";
 function setupDb(): Database.Database {
   return createFullTestDb();
 }
@@ -888,7 +889,7 @@ describe("NodeLauncher", () => {
       });
 
       const { TranscriptStore } = await import("../src/domain/transcript-store.js");
-      const transcriptStore = new TranscriptStore({ files: nodeTranscriptFiles(), transcriptsRoot: "/tmp/test-transcripts", enabled: true });
+      const transcriptStore = new TranscriptStore({ loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: "/tmp/test-transcripts", enabled: true });
       vi.spyOn(transcriptStore, "ensureTranscriptDir").mockReturnValue(true);
 
       const launcher = composeNodeLauncher(composeRigRepository(db), { cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles, seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux, host: hostOfAdapter(tmux), transcriptStore, db });
@@ -971,7 +972,7 @@ describe("NodeLauncher", () => {
       });
 
       const { TranscriptStore } = await import("../src/domain/transcript-store.js");
-      const transcriptStore = new TranscriptStore({ files: nodeTranscriptFiles(), transcriptsRoot: "/tmp/test-transcripts", enabled: true });
+      const transcriptStore = new TranscriptStore({ loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: "/tmp/test-transcripts", enabled: true });
       vi.spyOn(transcriptStore, "ensureTranscriptDir").mockReturnValue(false);
 
       const launcher = composeNodeLauncher(composeRigRepository(db), { cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles, seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux, host: hostOfAdapter(tmux), transcriptStore, db });

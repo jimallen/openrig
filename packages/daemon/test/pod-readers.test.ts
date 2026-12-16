@@ -30,6 +30,7 @@ import { nodeTranscriptFiles } from "../src/adapters/node-transcript-files.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 import { bindSqliteConnection } from "../src/adapters/sqlite-connection-identity.js";
+import { nodeLoopYield } from "../src/adapters/node-loop-yield.js";
 
 /** A fake of the port that answers only what a row names; any other call is a defect of the reader under test. */
 function portOf(db: Database.Database, over: Partial<PodRepository>): PodRepository {
@@ -138,7 +139,7 @@ describe("WhoamiService reads pods through the port (workspaces-4p5j)", () => {
     const podRepo = portOf(db, { getPod: (podId) => { asked.push(podId); return answers[podId] ?? null; } });
     const svc = new WhoamiService({
       sessionNames: new SqliteSessionNameLookup(db), env: {}, records: new SqliteWhoamiRecords(db), rigRepo, sessionRegistry,
-      transcriptStore: new TranscriptStore({ files: nodeTranscriptFiles(), transcriptsRoot: "/tmp/transcripts", enabled: true }),
+      transcriptStore: new TranscriptStore({ loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: "/tmp/transcripts", enabled: true }),
       seatReader: new SqliteSeatReader(db), podRepo,
     });
     const result = svc.resolve({ nodeId: me.id });

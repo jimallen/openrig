@@ -29,6 +29,7 @@ import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { nodeLoopYield } from "../src/adapters/node-loop-yield.js";
 interface Window { session: string; active: boolean; stamp: string; target?: string }
 
 /** A fake tmux: `windows` answers list-windows -a, list-sessions names their sessions, a chain captures each listed pane. */
@@ -290,7 +291,7 @@ describe("transcript rotation's activity hint (review F2)", () => {
         if (argv[1] === "capture-pane") return Promise.resolve("a@r text\n");
         return Promise.reject(new Error(`unexpected tmux ${argv[1] ?? "undefined"}`));
       });
-      startTranscriptRotation(nodeTranscriptFiles(), adapter, "a@r", file, { lines: 20, pollIntervalMs: 500 });
+      startTranscriptRotation(nodeTranscriptFiles(), adapter, "a@r", file, { lines: 20, pollIntervalMs: 500 }, nodeLoopYield);
       for (let i = 0; i < 60 && !fs.existsSync(file); i++) await new Promise((resolve) => setTimeout(resolve, 50));
       expect(fs.existsSync(file) ? fs.readFileSync(file, "utf8") : null).toBe("a@r text\n");
     } finally {

@@ -22,6 +22,7 @@ import { SqliteSeatHistoryFacts } from "../src/adapters/sqlite-seat-history-fact
 import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
 import { nodeTranscriptFiles } from "../src/adapters/node-transcript-files.js";
 import { TmuxAdapter } from "../src/adapters/tmux.js";
+import { nodeLoopYield } from "../src/adapters/node-loop-yield.js";
 
 describe("session name ambiguity counts seats within one rig", () => {
   let db: Database.Database;
@@ -50,7 +51,7 @@ describe("session name ambiguity counts seats within one rig", () => {
     return new SessionTransport({ seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, registry), seatHistory: new SqliteSeatHistoryFacts(db), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), rigRepo: rigs, sessionRecords: records, tmuxAdapter: new TmuxAdapter(() => Promise.resolve("")) });
   }
   function whoami() {
-    const transcripts = new TranscriptStore({ files: nodeTranscriptFiles(), transcriptsRoot: "/tmp/sosy-fixture", enabled: true });
+    const transcripts = new TranscriptStore({ loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: "/tmp/sosy-fixture", enabled: true });
     return new WhoamiService({ sessionNames: lookup, env: {}, records: new SqliteWhoamiRecords(db), podRepo: new SqlitePodRepository(db), rigRepo: rigs, sessionRegistry: registry, transcriptStore: transcripts, seatReader: new SqliteSeatReader(db) });
   }
 

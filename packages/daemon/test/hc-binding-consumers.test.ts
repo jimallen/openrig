@@ -52,6 +52,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { nodeLoopYield } from "../src/adapters/node-loop-yield.js";
 const databases: Database.Database[] = [];
 const dirs: string[] = [];
 afterEach(() => {
@@ -260,7 +261,7 @@ describe("polling loops sample a running hc seat as they sample a tmux one", () 
     dirs.push(root);
     const capture = vi.fn(() => Promise.resolve("recent work\n"));
 
-    const resumed = await resumeRunningTranscriptCaptures(new SqliteSessionRecords(db), tmuxStub({ capturePaneContent: capture }), new TranscriptStore({ files: nodeTranscriptFiles(), transcriptsRoot: root, enabled: true }));
+    const resumed = await resumeRunningTranscriptCaptures(new SqliteSessionRecords(db), tmuxStub({ capturePaneContent: capture }), new TranscriptStore({ loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: root, enabled: true }));
     await new Promise((resolve) => setImmediate(resolve));
 
     expect(resumed).toBe(1);

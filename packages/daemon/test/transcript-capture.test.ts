@@ -31,6 +31,7 @@ import { resumeRunningTranscriptCaptures } from "../src/domain/transcript-captur
 import { tmuxStub } from "./helpers/tmux-stub.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { nodeLoopYield } from "../src/adapters/node-loop-yield.js";
 describe("transcript capture boot recovery", () => {
   let db: Database.Database;
   let tmpDir: string;
@@ -61,7 +62,7 @@ describe("transcript capture boot recovery", () => {
   it("asks the injected target port and captures each returned target", async () => {
     const targets = { runningTranscriptCaptures: vi.fn(() => [{ rigName: "chosen", sessionName: mintSessionName("seat@chosen") }]) };
     const capture = vi.fn(() => Promise.resolve("captured\n"));
-    const count = await resumeRunningTranscriptCaptures(targets, tmuxStub({ capturePaneContent: capture }), new TranscriptStore({ files: nodeTranscriptFiles(), transcriptsRoot: tmpDir, enabled: true }));
+    const count = await resumeRunningTranscriptCaptures(targets, tmuxStub({ capturePaneContent: capture }), new TranscriptStore({ loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: tmpDir, enabled: true }));
     await new Promise((resolve) => setImmediate(resolve));
     expect(targets.runningTranscriptCaptures).toHaveBeenCalledOnce();
     expect(count).toBe(1);
@@ -70,8 +71,8 @@ describe("transcript capture boot recovery", () => {
 
   it("does not ask for targets without a terminal or with capture disabled", async () => {
     const targets = { runningTranscriptCaptures: vi.fn(() => []) };
-    const enabled = new TranscriptStore({ files: nodeTranscriptFiles(), transcriptsRoot: tmpDir, enabled: true });
-    const disabled = new TranscriptStore({ files: nodeTranscriptFiles(), transcriptsRoot: tmpDir, enabled: false });
+    const enabled = new TranscriptStore({ loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: tmpDir, enabled: true });
+    const disabled = new TranscriptStore({ loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: tmpDir, enabled: false });
     expect(await resumeRunningTranscriptCaptures(targets, null, enabled)).toBe(0);
     expect(await resumeRunningTranscriptCaptures(targets, tmuxStub({}), disabled)).toBe(0);
     expect(targets.runningTranscriptCaptures).not.toHaveBeenCalled();
@@ -98,7 +99,7 @@ describe("transcript capture boot recovery", () => {
     const resumed = await resume(
       new SqliteSessionRecords(db),
       stubOf<TmuxAdapter>({ capturePaneContent }),
-      new TranscriptStore({ files: nodeTranscriptFiles(), transcriptsRoot: tmpDir }),
+      new TranscriptStore({ loopYield: nodeLoopYield, files: nodeTranscriptFiles(), transcriptsRoot: tmpDir }),
     );
     await new Promise((resolve) => setImmediate(resolve));
 
