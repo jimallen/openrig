@@ -17,6 +17,11 @@ import { parseCommand } from "../src/grammar.js";
 import { renderScreen } from "../src/render.js";
 import { connectionsLines, SLACK_MANIFEST_EXPAND_KEY } from "../src/connections/connections-model.js";
 
+function must<T>(value: T | null | undefined, label = "value"): T {
+  if (value == null) throw new Error(`Expected ${label} to be defined`);
+  return value;
+}
+
 let home: string;
 let external: ReturnType<typeof vi.fn>;
 let manifestRoute: boolean;
@@ -49,7 +54,11 @@ const screenText = (lines: string[]) => lines.join("\n");
 function linkRows(lines: { text: string }[]): string {
   const start = lines.findIndex((l) => l.text.startsWith("https://api.slack.com/apps?"));
   let joined = "";
-  for (let i = start; i >= 0 && i < lines.length && !lines[i]!.text.startsWith(" "); i++) joined += lines[i]!.text;
+  for (let i = start; i >= 0 && i < lines.length; i++) {
+    const line = lines[i];
+    if (!line || line.text.startsWith(" ")) break;
+    joined += line.text;
+  }
   return joined;
 }
 
@@ -84,14 +93,15 @@ describe("Connections · Slack not configured (no app tokens)", () => {
     const snap = await hydrate(makeClient());
     const view = createViewState({ instanceId: "fixture", getSnapshot: () => snap });
     view.dispatch(parseCommand("connections"));
-    const toggle = connectionsLines(snap, 400).find((l) => l.text.includes("Show manifest"))!;
-    expect(toggle.action).toEqual({ type: "toggle-expand", key: SLACK_MANIFEST_EXPAND_KEY });
-    view.dispatch(toggle.action!);
+    const toggle = must(connectionsLines(snap, 400).find((l) => l.text.includes("Show manifest")), "toggle line");
+    const toggleAction = must(toggle.action, "toggle action");
+    expect(toggleAction).toEqual({ type: "toggle-expand", key: SLACK_MANIFEST_EXPAND_KEY });
+    view.dispatch(toggleAction);
     const expanded = screenText(renderScreen(view.get(), snap, { cols: 160, rows: 200 }).lines);
     expect(expanded).toContain("▾ Hide manifest (Enter)");
     expect(expanded).toContain("socket_mode_enabled: true");
     expect(expanded).toContain("app_mentions:read");
-    view.dispatch(toggle.action!);
+    view.dispatch(toggleAction);
     const collapsed = screenText(renderScreen(view.get(), snap, { cols: 160, rows: 200 }).lines);
     expect(collapsed).not.toContain("socket_mode_enabled: true");
   });

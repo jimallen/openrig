@@ -7,6 +7,13 @@ import { parseCommand } from "../src/grammar.js";
 import { demoSnapshot } from "../src/demo-data.js";
 import type { FleetSnapshot } from "../src/types.js";
 
+function must<T>(value: T | null | undefined, label = "value"): T {
+  if (value == null) throw new Error(`Expected ${label} to be defined`);
+  return value;
+}
+
+const demoSlice = () => must(must(must(demoSnapshot().scopes, "scopes")[0], "scope").slices[0], "slice");
+
 it.each([[140, 42], [80, 24]])("retains exact project through equal-ID work, file, Back and in-flight switching at %ix%i", async (cols, rows) => {
   const requests: string[] = [];
   let unavailable = false;
@@ -17,7 +24,7 @@ it.each([[140, 42], [80, 24]])("retains exact project through equal-ID work, fil
     let body: unknown;
     if (u.pathname === "/api/scopes/projects") body = { catalogPath: "/books/workspace.yaml", projects: projects.map(p => ({ ...p, ...(unavailable && p.id === "a" ? { error: "SPEC unavailable" } : {}) })) };
     else if (u.pathname === "/api/files/roots") body = { roots: projects.map(p => ({ name: p.id, path: p.root })) };
-    else if (u.pathname === "/api/scopes") body = { missions: [{ mission: "release-x", slices: [{ ...demoSnapshot().scopes![0]!.slices[0]!, dirName: "01-story", id: "same-id", intent: `${String(id)} unique intent`, sourcePath: `/books/${String(id)}/missions/release-x/slices/01-story/SPEC.md` }] }], sources: { "release-x": `/books/${String(id)}/missions/release-x/SPEC.md` } };
+    else if (u.pathname === "/api/scopes") body = { missions: [{ mission: "release-x", slices: [{ ...demoSlice(), dirName: "01-story", id: "same-id", intent: `${String(id)} unique intent`, sourcePath: `/books/${String(id)}/missions/release-x/slices/01-story/SPEC.md` }] }], sources: { "release-x": `/books/${String(id)}/missions/release-x/SPEC.md` } };
     else if (u.pathname === "/api/views/execution") body = { rows: [{ view: "execution", mission: "release-x", sources: {}, q1_lanes: [], q2_sequencing: [], q4_ladder: [], q5_park: [] }] };
     else if (u.pathname.startsWith("/api/slices")) body = null;
     else if (u.pathname === "/api/files/read") body = { root: u.searchParams.get("root"), path: u.searchParams.get("path"), absolutePath: `/books/${u.searchParams.get("root") ?? ""}/SPEC.md`, content: "Authored project source", mtime: "2026-09-10T00:00:00Z", contentHash: "abc", size: 10, truncated: false, truncatedAtBytes: null, totalBytes: 10 };
@@ -52,7 +59,7 @@ it.each([[140, 42], [80, 24]])("retains exact project through equal-ID work, fil
 it.each([[140, 42], [80, 24]])("localizes malformed entries and recovers without contaminating healthy browsing at %ix%i", async (cols, rows) => {
   let repaired = false;
   const calls: string[] = [];
-  const good = { ...demoSnapshot().scopes![0]!.slices[0]!, dirName: "good", id: "good", intent: "Healthy sibling intent" };
+  const good = { ...demoSlice(), dirName: "good", id: "good", intent: "Healthy sibling intent" };
   const client = new DaemonClient({ baseUrl: "http://fixture", fetchImpl: (url => {
     const u = new URL(typeof url === "string" ? url : url instanceof URL ? url.toString() : url.url); calls.push(u.pathname);
     if (u.pathname === "/api/scopes/projects") return Promise.resolve(Response.json({ catalogPath: "/books/workspace.yaml", projects: [{ id: "a", name: "Book", root: "/books/a" }] }));

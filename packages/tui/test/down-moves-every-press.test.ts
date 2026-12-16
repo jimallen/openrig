@@ -6,6 +6,11 @@ import { renderScreen } from "../src/render.js";
 import { demoSnapshot } from "../src/demo-data.js";
 import type { FleetSnapshot, Screen, ViewStateStore } from "../src/types.js";
 
+function must<T>(value: T | null | undefined, label = "value"): T {
+  if (value == null) throw new Error(`Expected ${label} to be defined`);
+  return value;
+}
+
 // workspaces-6ge (verify-screen, the sample review of workspaces-i2k): past the fold, Down at the last shown target scrolled the view by
 // one line and kept the selection's index among the shown targets, so what it then selected depended on what scrolled in and out: at 80x24
 // some presses only scrolled (2 presses a row), at 120x40 every row took 3 presses (term ▸, row, scroll only), and once a row's term ▸ was
@@ -19,8 +24,8 @@ const DOWN = "\x1b[B", UP = "\x1b[A", RIGHT = "\x1b[C";
 
 function crowd(): FleetSnapshot {
   const snap = demoSnapshot();
-  const rig = snap.hosts[0]!.rigs[0]!;
-  const template = rig.pods[0]!.agents[0]!;
+  const rig = must(must(snap.hosts[0], "host").rigs[0], "rig");
+  const template = must(must(rig.pods[0], "pod").agents[0], "agent");
   rig.pods = [{
     name: "crew",
     agents: SEATS.map((w) => ({ ...template, name: `crew.${w}`, runtime: "stub", session: `crew-${w}@${rig.name}`, attach: `tmux attach -t crew-${w}@${rig.name}` })),
@@ -50,13 +55,13 @@ function identity(store: ViewStateStore, snap: FleetSnapshot, cols: number, rows
   const target = screen.contentTargets[store.get().contentSelection];
   if (!target) return "(none)";
   const plain = renderScreen({ ...store.get(), focusedPane: "explorer" }, snap, { cols, rows });
-  return `${plain.lines[target.y - 1]!.slice(screen.explorerWidth + 1).trimEnd()} @${String(target.x1)}`;
+  return `${must(plain.lines[target.y - 1], "plain line").slice(screen.explorerWidth + 1).trimEnd()} @${String(target.x1)}`;
 }
 
 function openCrowd(cols: number, rows: number) {
   const snap = crowd();
   const store = createViewState({ instanceId: "6ge", getSnapshot: () => snap });
-  store.dispatch(parseCommand(`rig ${snap.hosts[0]!.rigs[0]!.name}`));
+  store.dispatch(parseCommand(`rig ${must(must(snap.hosts[0], "host").rigs[0], "rig").name}`));
   press(store, snap, RIGHT, cols, rows);
   expect(store.get().focusedPane).toBe("content");
   return { store, snap };
@@ -68,7 +73,7 @@ function allTargets(cols: number): string[] {
   const screen = synced(store, snap, cols, 400);
   expect(screen.contentMaxOffset, "the tall render shows every row").toBe(0);
   const plain = renderScreen({ ...store.get(), focusedPane: "explorer" }, snap, { cols, rows: 400 });
-  return screen.contentTargets.map((target) => `${plain.lines[target.y - 1]!.slice(screen.explorerWidth + 1).trimEnd()} @${String(target.x1)}`);
+  return screen.contentTargets.map((target) => `${must(plain.lines[target.y - 1], "plain line").slice(screen.explorerWidth + 1).trimEnd()} @${String(target.x1)}`);
 }
 
 describe("workspaces-6ge: each Down moves the selection to the next target", () => {
