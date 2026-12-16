@@ -70,7 +70,8 @@ function decodeCapture(match: RegExpExecArray, index: number, routeLabel: string
   return decodeURIComponent(value);
 }
 
-const realFetch: typeof fetch | undefined = globalThis.fetch ? globalThis.fetch.bind(globalThis) : undefined;
+const realFetch: typeof fetch | undefined =
+  typeof globalThis.fetch === "function" ? globalThis.fetch.bind(globalThis) : undefined;
 
 function route(pathname: string, search: URLSearchParams): Response {
   if (pathname === "/api/rigs/summary") return json(rigSummary);

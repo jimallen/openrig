@@ -165,7 +165,7 @@ test("oi4t.23.88+: no-unnecessary-condition is enabled at error on cohort files,
   const ruleName = "@typescript-eslint/no-unnecessary-condition";
   const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
   assert.ok(javascript.rules[ruleName] === undefined || OFF.has(severity(javascript.rules[ruleName])), `${ruleName} must stay off JavaScript`);
-  assert.ok(NO_UNNECESSARY_CONDITION_FILES.length >= 216);
+  assert.ok(NO_UNNECESSARY_CONDITION_FILES.length >= 223);
   const cliCohort1Slice1Files = [
     "packages/cli/src/commands/workflow.ts",
     "packages/cli/src/commands/up.ts",
@@ -426,6 +426,18 @@ test("oi4t.23.88+: no-unnecessary-condition is enabled at error on cohort files,
   ];
   for (const relPath of uiCohort1Slice3Files) {
     assert.ok(NO_UNNECESSARY_CONDITION_FILES.includes(relPath), `workspaces-oi4t.23.219 file missing from NO_UNNECESSARY_CONDITION_FILES: ${relPath}`);
+  }
+  const uiCohort1Slice4Files = [
+    "packages/ui/test/settings-pages.test.tsx",
+    "packages/ui/test/snapshot-panel.test.tsx",
+    "packages/ui/test/status-pip.test.tsx",
+    "packages/ui/twin/capture/a11y-report.ts",
+    "packages/ui/twin/capture/a11y-scan.ts",
+    "packages/ui/twin/capture/owned-chrome.ts",
+    "packages/ui/twin/fetch-stub.ts",
+  ];
+  for (const relPath of uiCohort1Slice4Files) {
+    assert.ok(NO_UNNECESSARY_CONDITION_FILES.includes(relPath), `workspaces-oi4t.23.220 file missing from NO_UNNECESSARY_CONDITION_FILES: ${relPath}`);
   }
   for (const rel of NO_UNNECESSARY_CONDITION_FILES) {
     const cfg = await eslint.calculateConfigForFile(join(ROOT, rel));

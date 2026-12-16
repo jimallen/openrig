@@ -105,7 +105,13 @@ describe("SnapshotPanel", () => {
 
     await waitFor(() => {
       const postCall = mockFetch.mock.calls.find(
-        (c: unknown[]) => typeof c[0] === "string" && (c[0]).includes("/snapshots") && (c[1] as RequestInit)?.method === "POST"
+        (c: unknown[]) =>
+          typeof c[0] === "string" &&
+          c[0].includes("/snapshots") &&
+          typeof c[1] === "object" &&
+          c[1] !== null &&
+          "method" in c[1] &&
+          c[1].method === "POST"
       );
       expect(postCall).toBeDefined();
     });
