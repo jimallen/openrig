@@ -7,6 +7,9 @@
 // agy protojson (`{"decision":"deny","reason":"..."}` or `{}`).
 // Always exits 0 with valid agy PreToolUse JSON so spawn failures, timeouts, non-zero
 // exits, or malformed output FAIL CLOSED instead of hitting agy's fail-open hook path.
+// `--refuse-input-rewrite` (the EDG SeatGuard, workspaces-vqugr): the caller runs the command it asked about and nothing else,
+// so a guard answer carrying `updatedInput` (top level or in hookSpecificOutput) is answered as a deny, never as an allow of the
+// original command.
 
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -35,6 +38,7 @@ export function parseBridgeArgs(argv) {
   let timeoutMs = DEFAULT_TIMEOUT_MS;
   let seatHome = "";
   let daemonHome = "";
+  let refuseInputRewrite = false;
   let guardArgv = [];
 
   for (let i = 0; i < argv.length; i += 1) {
@@ -43,7 +47,9 @@ export function parseBridgeArgs(argv) {
       guardArgv = argv.slice(i + 1);
       break;
     }
-    if (arg === "--timeout-ms" && i + 1 < argv.length) {
+    if (arg === "--refuse-input-rewrite") {
+      refuseInputRewrite = true;
+    } else if (arg === "--timeout-ms" && i + 1 < argv.length) {
       const parsed = Number.parseInt(argv[i + 1], 10);
       if (Number.isFinite(parsed)) {
         timeoutMs = Math.min(MAX_TIMEOUT_MS, Math.max(MIN_TIMEOUT_MS, parsed));
@@ -69,6 +75,7 @@ export function parseBridgeArgs(argv) {
     timeoutMs,
     seatHome: seatHome || undefined,
     daemonHome: daemonHome || undefined,
+    refuseInputRewrite,
     guardArgv,
   };
 }
@@ -151,7 +158,7 @@ export function buildGuardChildEnv(baseEnv, opts = {}) {
   return childEnv;
 }
 
-export function translateGuardOutcome(outcome) {
+export function translateGuardOutcome(outcome, opts = {}) {
   if (outcome.error) {
     const code = outcome.error.code ? `${outcome.error.code}: ` : "";
     const msg = outcome.error.message || String(outcome.error);
@@ -176,6 +183,12 @@ export function translateGuardOutcome(outcome) {
   }
   if (!isPlainObject(parsed)) {
     return denyResult("OpenRig PreToolUse guard emitted non-object JSON — fail-closed");
+  }
+
+  if (opts.refuseInputRewrite === true
+    && (parsed.updatedInput !== undefined
+      || (isPlainObject(parsed.hookSpecificOutput) && parsed.hookSpecificOutput.updatedInput !== undefined))) {
+    return denyResult("OpenRig PreToolUse guard answered with an input rewrite, which this caller never runs in place of the original command — fail-closed");
   }
 
   if (parsed.hookSpecificOutput !== undefined) {
@@ -258,7 +271,7 @@ export function runPreToolUseGuardBridge(opts) {
     signal: result.signal,
     stdout: result.stdout,
     error: result.error,
-  });
+  }, { refuseInputRewrite: parsedArgs.refuseInputRewrite });
 }
 
 function main() {

@@ -9,7 +9,9 @@
 //     it names the guard as the EDG PreToolUse guard and takes this adapter's own inner timeout, so EDG refusals carry no agy
 //     wording and agy's hook timing can change without moving EDG's;
 //   - the guard is run by the bridge asset `agy-pre-tool-use-guard.mjs`: `shell: false`, a bounded inner timeout, and every
-//     failure of the guard (spawn error, timeout, non-zero exit, malformed output) answered as a deny.
+//     failure of the guard (spawn error, timeout, non-zero exit, malformed output) answered as a deny. The adapter passes
+//     `--refuse-input-rewrite`, because the bridge's agy translation drops `updatedInput`: without it an allow that rewrites
+//     the command would come back as a plain allow and the original command would run.
 // The bridge's stdin is its own `run_command` shape, carrying the step's argv as one POSIX command line and the step's cwd.
 //
 // Unset: this guard asks nothing and allows. It is therefore only ever installed through `edgSeatGuard`, beside the rig-body guard,
@@ -175,7 +177,7 @@ export class PreToolUseSeatGuard implements SeatGuard {
       ...(context.cwd !== null ? { cwd: context.cwd } : {}),
     });
     const run = await this.runner.run(
-      [this.nodeExecutable, guard.bridgeScriptPath, "--timeout-ms", String(guard.innerTimeoutMs), "--", ...guard.guardArgv],
+      [this.nodeExecutable, guard.bridgeScriptPath, "--timeout-ms", String(guard.innerTimeoutMs), "--refuse-input-rewrite", "--", ...guard.guardArgv],
       stdin,
       guard.innerTimeoutMs + OUTER_MARGIN_MS,
     );

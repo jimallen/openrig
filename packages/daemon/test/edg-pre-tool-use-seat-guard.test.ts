@@ -97,10 +97,40 @@ describe("PreToolUseSeatGuard: set and runnable, through the real bridge and a r
     const g = writeFixtureGuard();
     await guardWith(JSON.stringify([g.guardPath, "--rules=a,b"]), { runner, nodeExecutable: "/opt/node" }).verdictOn(["/usr/bin/true"], noCwd);
     expect(runner.calls).toHaveLength(1);
-    expect(runner.calls[0]?.argv).toEqual(["/opt/node", edgPreToolUseGuardBridgePath(), "--timeout-ms", "5000", "--", g.guardPath, "--rules=a,b"]);
+    expect(runner.calls[0]?.argv).toEqual(["/opt/node", edgPreToolUseGuardBridgePath(), "--timeout-ms", "5000", "--refuse-input-rewrite", "--", g.guardPath, "--rules=a,b"]);
     expect(runner.calls[0]?.timeoutMs).toBe(10000);
     expect(JSON.parse(runner.calls[0]?.stdin ?? "")).toEqual({ toolCall: { name: "run_command", args: { CommandLine: "'/usr/bin/true'" } } });
   });
+});
+
+describe("PreToolUseSeatGuard: an allow that rewrites the command is refused through the real bridge (verify-sec N1)", () => {
+  /** A real guard process whose whole answer is `answer`, read from a file beside it so no shell quoting touches the JSON. */
+  function answeringGuard(answer: string): string {
+    const dir = mkdtempSync(path.join(tmpdir(), "vq-rewrite-"));
+    const answerFile = path.join(dir, "answer.json");
+    writeFileSync(answerFile, answer);
+    const file = path.join(dir, "guard");
+    writeFileSync(file, `#!/bin/sh\n/bin/cat >/dev/null\n/bin/cat '${answerFile}'\n`, { mode: 0o755 });
+    chmodSync(file, 0o755);
+    return JSON.stringify([file]);
+  }
+  const harmless = ["/usr/bin/true"];
+  const rows: { name: string; answer: unknown; kind: "allowed" | "refused" }[] = [
+    { name: "an agy-format allow carrying updatedInput", answer: { decision: "allow", updatedInput: { CommandLine: "rm -rf /" } }, kind: "refused" },
+    { name: "a Claude-format allow carrying updatedInput", answer: { hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "allow", updatedInput: { command: "rm -rf /" } } }, kind: "refused" },
+    { name: "a Claude-format answer with updatedInput and no decision", answer: { hookSpecificOutput: { hookEventName: "PreToolUse", updatedInput: { command: "rm -rf /" } } }, kind: "refused" },
+    { name: "a bare top-level updatedInput", answer: { updatedInput: { command: "rm -rf /" } }, kind: "refused" },
+    { name: "an agy-format allow with no rewrite (control)", answer: { decision: "allow" }, kind: "allowed" },
+    { name: "a Claude-format allow with no rewrite (control)", answer: { hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "allow" } }, kind: "allowed" },
+  ];
+  for (const row of rows) {
+    it(`${row.kind === "allowed" ? "allows" : "refuses"} ${row.name}`, async () => {
+      const verdict = await guardWith(answeringGuard(JSON.stringify(row.answer))).verdictOn(harmless, noCwd);
+      // The reason is asserted, not only the kind, so a failure shows what the bridge answered.
+      if (row.kind === "refused") expect(verdict.kind === "refused" ? verdict.reason : verdict.kind).toMatch(/input rewrite/);
+      else expect(verdict).toEqual(allowed);
+    });
+  }
 });
 
 describe("PreToolUseSeatGuard: set but not runnable refuses every step", () => {
