@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Reproducible build script for packages/daemon/native/darwin-held-dir prebuilt N-API v8 binaries.
-// Compiles both darwin-arm64 and darwin-x64 from darwin_held_dir.c with pinned flags and writes manifest.json.
+// Compiles darwin-arm64 by default (pass --include-x64 when x64/Rosetta verification is available) and writes manifest.json.
 import crypto from "node:crypto";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -47,9 +47,10 @@ const baseFlags = [
   "-fno-ident",
 ];
 
+const includeX64 = process.argv.includes("--include-x64");
 const targets = [
   { key: "darwin-arm64", arch: "arm64", rel: "prebuilt/darwin-arm64/darwin_held_dir.node" },
-  { key: "darwin-x64", arch: "x86_64", rel: "prebuilt/darwin-x64/darwin_held_dir.node" },
+  ...(includeX64 ? [{ key: "darwin-x64", arch: "x86_64", rel: "prebuilt/darwin-x64/darwin_held_dir.node" }] : []),
 ];
 
 const binaries = {};

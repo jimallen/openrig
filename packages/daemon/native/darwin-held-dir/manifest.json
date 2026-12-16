@@ -24,11 +24,6 @@
       "path": "prebuilt/darwin-arm64/darwin_held_dir.node",
       "sha256": "a3d8b78c3bb613fd2185f9859453a53788081d9c529a455feb81dd87757d5f9f",
       "bytes": 53032
-    },
-    "darwin-x64": {
-      "path": "prebuilt/darwin-x64/darwin_held_dir.node",
-      "sha256": "1bc514f1781e465a4a7bf03d214443402f2de839e941c7e30fc8550e4ee12fe3",
-      "bytes": 23896
     }
   }
 }

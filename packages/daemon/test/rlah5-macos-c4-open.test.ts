@@ -32,7 +32,7 @@ function countOpenFds(): number {
 }
 
 describe("workspaces-rlah5: darwin prebuilt native addon provenance & fail-closed loader", () => {
-  it("manifest.json matches in-repo C source and both prebuilt arm64 and x64 .node SHA-256 hashes", () => {
+  it("manifest.json matches in-repo C source and prebuilt arm64 .node SHA-256, and omits unrun darwin-x64 (Intel Mac fails closed)", () => {
     const root = darwinHeldDirNativeRoot();
     const raw: unknown = JSON.parse(fs.readFileSync(path.join(root, "manifest.json"), "utf8"));
     const manifest = parseDarwinAddonManifest(raw);
@@ -43,15 +43,17 @@ describe("workspaces-rlah5: darwin prebuilt native addon provenance & fail-close
     const srcHash = crypto.createHash("sha256").update(srcBytes).digest("hex");
     expect(srcHash).toBe(manifest.sourceSha256);
 
-    for (const key of ["darwin-arm64", "darwin-x64"] as const) {
-      const entry = manifest.binaries[key];
-      expect(entry, `missing manifest entry for ${key}`).toBeDefined();
-      if (!entry) continue;
-      const binBytes = fs.readFileSync(path.join(root, entry.path));
-      expect(binBytes.length).toBe(entry.bytes);
-      const binHash = crypto.createHash("sha256").update(binBytes).digest("hex");
-      expect(binHash).toBe(entry.sha256);
-    }
+    const entry = manifest.binaries["darwin-arm64"];
+    expect(entry, "missing manifest entry for darwin-arm64").toBeDefined();
+    if (!entry) return;
+    const binBytes = fs.readFileSync(path.join(root, entry.path));
+    expect(binBytes.length).toBe(entry.bytes);
+    const binHash = crypto.createHash("sha256").update(binBytes).digest("hex");
+    expect(binHash).toBe(entry.sha256);
+
+    // Unexercised darwin-x64 is omitted until verified on Intel/Rosetta, so Intel Macs fail closed.
+    expect(manifest.binaries["darwin-x64"]).toBeUndefined();
+    expect(loadDarwinHeldDir({ platform: "darwin", arch: "x64", nativeRootDir: root })).toBeNull();
   });
 
   it("loader refuses tampered binary (SHA-256 mismatch) and dlopen failure with 0 leaked fds", () => {
@@ -59,10 +61,10 @@ describe("workspaces-rlah5: darwin prebuilt native addon provenance & fail-close
     const tmp = fs.realpathSync.native(tmpRaw);
     try {
       const srcRoot = darwinHeldDirNativeRoot();
-      const targetDir = path.join(tmp, "prebuilt", `darwin-${process.arch}`);
+      const targetDir = path.join(tmp, "prebuilt", "darwin-arm64");
       fs.mkdirSync(targetDir, { recursive: true });
       fs.copyFileSync(path.join(srcRoot, "manifest.json"), path.join(tmp, "manifest.json"));
-      const srcBin = path.join(srcRoot, "prebuilt", `darwin-${process.arch}`, "darwin_held_dir.node");
+      const srcBin = path.join(srcRoot, "prebuilt", "darwin-arm64", "darwin_held_dir.node");
       const dstBin = path.join(targetDir, "darwin_held_dir.node");
       const bytes = fs.readFileSync(srcBin);
       // Flip one byte to tamper the binary while keeping byte length identical.
@@ -74,7 +76,7 @@ describe("workspaces-rlah5: darwin prebuilt native addon provenance & fail-close
       let requireCalled = false;
       const loadedTampered = loadDarwinHeldDir({
         platform: "darwin",
-        arch: process.arch,
+        arch: "arm64",
         nativeRootDir: tmp,
         requireFn: () => {
           requireCalled = true;
@@ -88,7 +90,7 @@ describe("workspaces-rlah5: darwin prebuilt native addon provenance & fail-close
       fs.writeFileSync(dstBin, bytes);
       const loadedThrow = loadDarwinHeldDir({
         platform: "darwin",
-        arch: process.arch,
+        arch: "arm64",
         nativeRootDir: tmp,
         requireFn: () => {
           throw new Error("simulated dlopen failure");
@@ -104,6 +106,103 @@ describe("workspaces-rlah5: darwin prebuilt native addon provenance & fail-close
     } finally {
       removeOwnedTemp(tmpRaw);
     }
+  });
+
+  it("D3 pin: loader refuses manifest path traversal (../ and absolute path) even when target bytes and SHA-256 match", () => {
+    const outerRaw = makeOwnedTemp(path.join(os.tmpdir(), "rlah5-d3-"));
+    const outer = fs.realpathSync.native(outerRaw);
+    const nativeDir = path.join(outer, "native");
+    const outsideBin = path.join(outer, "escaped.node");
+    try {
+      fs.mkdirSync(nativeDir, { recursive: true });
+      const payload = Buffer.from("fake-native-addon-bytes");
+      const payloadHash = crypto.createHash("sha256").update(payload).digest("hex");
+      fs.writeFileSync(outsideBin, payload);
+
+      const srcRoot = darwinHeldDirNativeRoot();
+      const parsedBase = parseDarwinAddonManifest(JSON.parse(fs.readFileSync(path.join(srcRoot, "manifest.json"), "utf8")));
+      expect(parsedBase).not.toBeNull();
+      if (!parsedBase) return;
+      const fdsBefore = countOpenFds();
+
+      for (const maliciousPath of ["../escaped.node", outsideBin]) {
+        fs.writeFileSync(
+          path.join(nativeDir, "manifest.json"),
+          JSON.stringify({
+            schemaVersion: parsedBase.schemaVersion,
+            napiVersion: parsedBase.napiVersion,
+            sourceFile: parsedBase.sourceFile,
+            sourceSha256: parsedBase.sourceSha256,
+            binaries: {
+              "darwin-arm64": { path: maliciousPath, sha256: payloadHash, bytes: payload.length },
+            },
+          }),
+        );
+        let requireCalled = false;
+        const loaded = loadDarwinHeldDir({
+          platform: "darwin",
+          arch: "arm64",
+          nativeRootDir: nativeDir,
+          requireFn: () => {
+            requireCalled = true;
+            return { listDir: () => null, lstatAt: () => null, readlinkAt: () => null, openFileAt: () => null };
+          },
+        });
+        expect(loaded, `manifest path "${maliciousPath}" must be refused`).toBeNull();
+        expect(requireCalled, `requireFn must never run for "${maliciousPath}"`).toBe(false);
+      }
+      expect(countOpenFds()).toBe(fdsBefore);
+    } finally {
+      removeOwnedTemp(outerRaw);
+    }
+  });
+
+  it("D5 pin: loader refuses invalid or partial addon export shapes (all four required functions pinned) and accepts complete shape", () => {
+    const srcRoot = darwinHeldDirNativeRoot();
+    const validAddon = {
+      listDir: () => null,
+      lstatAt: () => null,
+      readlinkAt: () => null,
+      openFileAt: () => null,
+    };
+    const fdsBefore = countOpenFds();
+
+    // Positive control: complete 4-function shape succeeds
+    expect(
+      loadDarwinHeldDir({
+        platform: "darwin",
+        arch: "arm64",
+        nativeRootDir: srcRoot,
+        requireFn: () => validAddon,
+      }),
+    ).toBe(validAddon);
+
+    // Non-object shapes and each missing / non-function export fail closed
+    const badShapes: unknown[] = [
+      null,
+      undefined,
+      "not-an-object",
+      [],
+      { lstatAt: validAddon.lstatAt, readlinkAt: validAddon.readlinkAt, openFileAt: validAddon.openFileAt },
+      { listDir: validAddon.listDir, readlinkAt: validAddon.readlinkAt, openFileAt: validAddon.openFileAt },
+      { listDir: validAddon.listDir, lstatAt: validAddon.lstatAt, openFileAt: validAddon.openFileAt },
+      { listDir: validAddon.listDir, lstatAt: validAddon.lstatAt, readlinkAt: validAddon.readlinkAt },
+      { ...validAddon, listDir: "not-a-fn" },
+      { ...validAddon, lstatAt: 42 },
+      { ...validAddon, readlinkAt: true },
+      { ...validAddon, openFileAt: {} },
+    ];
+    for (const shape of badShapes) {
+      expect(
+        loadDarwinHeldDir({
+          platform: "darwin",
+          arch: "arm64",
+          nativeRootDir: srcRoot,
+          requireFn: () => shape,
+        }),
+      ).toBeNull();
+    }
+    expect(countOpenFds()).toBe(fdsBefore);
   });
 
   it("openWorkspaceFileC4 fails closed on darwin when the darwin addon is unavailable (no leaky path fallback)", () => {
