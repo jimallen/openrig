@@ -85,7 +85,7 @@ describe.each(["serial", "dependency"])("workflow registered-human selection at 
     writeFileSync(specPath, spec);
   });
   afterEach(() => { db.close(); vi.unstubAllEnvs(); vi.restoreAllMocks(); rmSync(dir, { recursive: true, force: true }); });
-  const add = (name: string) => expect(addHumanFragment(human(name), dir, nodeHumanRegistryFiles)).toMatchObject({ ok: true });
+  const add = (name: string) => { expect(addHumanFragment(human(name), dir, nodeHumanRegistryFiles)).toMatchObject({ ok: true }); };
   const start = () => runtime.instantiate({ specPath, rootObjective: "private fixture", createdBySession: "ops@rig" });
   const fail = (i: Awaited<ReturnType<typeof start>>) => runtime.project({ instanceId: i.instance.instanceId,
     currentPacketId: i.entryQitemId, actorSession: "worker@rig", exit: "failed" });

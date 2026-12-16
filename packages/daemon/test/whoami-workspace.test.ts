@@ -62,7 +62,7 @@ function makeFixture(withWorkspaceMigration: boolean): void {
   whoami = new WhoamiService({ sessionNames: new SqliteSessionNameLookup(db), env: {}, records: new SqliteWhoamiRecords(db), podRepo: new SqlitePodRepository(db), rigRepo, sessionRegistry, transcriptStore, seatReader: new SqliteSeatReader(db) });
 }
 
-beforeEach(() => makeFixture(true));
+beforeEach(() => { makeFixture(true); });
 
 describe("whoami workspace block (PL-007)", () => {
   it("returns workspace block when rig has workspace declared", () => {

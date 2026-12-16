@@ -123,7 +123,7 @@ describe("workspaces-zuo4: worktree-process-details 15s + SIGKILL bound and stru
         processDetails({ searchPath: dir, timeoutMs: 250, trackedProbePids: tracked })
           .then(() => ({ kind: "ok" as const }))
           .catch((err: unknown) => ({ kind: "err" as const, err })),
-        new Promise<{ kind: "watchdog" }>((resolve) => { timer = setTimeout(() => resolve({ kind: "watchdog" }), 4000); }),
+        new Promise<{ kind: "watchdog" }>((resolve) => { timer = setTimeout(() => { resolve({ kind: "watchdog" }); }, 4000); }),
       ]);
       watchdogFired = outcome.kind === "watchdog";
       expect(outcome.kind).toBe("err");

@@ -52,7 +52,7 @@ afterEach(() => {
 
 function mkTempDir(prefix: string): string {
   const dir = mkdtempSync(path.join(tmpdir(), prefix));
-  cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
+  cleanups.push(() => { rmSync(dir, { recursive: true, force: true }); });
   return dir;
 }
 

@@ -327,7 +327,7 @@ describe("view-event-bridge (PL-004 Phase B R1; BLOCKER 2 fix)", () => {
         summary: null,
       }),
     )();
-    expect(() => bus.notifySubscribers(committed)).toThrow("drain delivery failed");
+    expect(() => { bus.notifySubscribers(committed); }).toThrow("drain delivery failed");
     expect(bridge).toHaveBeenCalledWith("recently-active", "queue.created");
     expect(db.prepare("SELECT count(*) AS n FROM events WHERE type = ?").get("view.changed")).toMatchObject({ n: 4 });
   });

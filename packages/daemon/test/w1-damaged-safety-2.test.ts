@@ -612,7 +612,7 @@ describe("workflow readers", () => {
       folder = mkdtempSync(join(tmpdir(), "w1-specs-"));
       file = join(folder, "flow.yaml");
     });
-    afterEach(() => rmSync(folder, { recursive: true, force: true }));
+    afterEach(() => { rmSync(folder, { recursive: true, force: true }); });
     const write = (content: string) => { writeFileSync(file, content); tick += 10; utimesSync(file, base + tick, base + tick); };
     const scan = () => scanWorkflowSpecFolder({ specs: new SqliteWorkflowSpecs(db), cache, folder, builtinDir: null, files: nodeWorkflowFolderScannerFiles });
     const specRows = () => db.prepare("SELECT spec_id, status FROM workflow_specs").all() as { spec_id: string; status: string }[];

@@ -4,7 +4,7 @@ import { createDb } from "../src/db/connection.js";
 import { SqliteQueueItems } from "../src/adapters/sqlite-queue-items.js";
 
 const opened: ReturnType<typeof createDb>[] = [];
-afterEach(() => opened.splice(0).forEach(db => db.close()));
+afterEach(() => { opened.splice(0).forEach(db => db.close()); });
 function fixture() { const db = createDb(); opened.push(db); return { db, items: new SqliteQueueItems(db) }; }
 const query = { occurrence: "occurrence:p", instance: "instance:i", workflow: "workflow:w", recovery: "recovery:p" };
 const required = ["occurrence:p", "instance:i", "workflow:w", "workflow-exception", "exception:stuck_overdue"];

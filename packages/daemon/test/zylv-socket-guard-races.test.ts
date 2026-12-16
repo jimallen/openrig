@@ -74,6 +74,6 @@ it.each(cases)("$name", async (c) => {
     }
   } finally {
     for (const client of ws.clients) client.terminate(); ws.close();
-    await new Promise<void>((resolve) => http.close(() => resolve())); rmSync(dir, { recursive: true, force: true });
+    await new Promise<void>((resolve) => http.close(() => { resolve(); })); rmSync(dir, { recursive: true, force: true });
   }
 }, 30_000);

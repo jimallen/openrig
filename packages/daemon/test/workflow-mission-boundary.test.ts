@@ -66,7 +66,7 @@ describe("authored mission boundary with event-first wait", () => {
     scheduler = new WatchdogScheduler({ jobsRepo: jobs, policyEngine: new WatchdogPolicyEngine({
       jobsRepo: jobs, historyLog, evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo: jobs, historyLog, eventBus: bus }),
       deliver: ({ message }) => { delivered.push(message); return Promise.resolve({ status: "ok" }); },
-      onWakeAttempt: ({ jobId, deliveryStatus }) => queue.recordWatchdogWakeAttempt(jobId, deliveryStatus),
+      onWakeAttempt: ({ jobId, deliveryStatus }) => { queue.recordWatchdogWakeAttempt(jobId, deliveryStatus); },
     }), onTickError: (error) => { throw error; } });
   }
 

@@ -85,7 +85,7 @@ function requiredNextQitemId<T>(value: T | null | undefined): T {
 }
 
 it("refuses a missing next queue item in the exception fixture", () => {
-  expect(() => requiredNextQitemId(undefined)).toThrow("next queue item missing");
+  expect(() => { requiredNextQitemId(undefined); }).toThrow("next queue item missing");
   expect(() => requiredNextQitemId(null)).toThrow("next queue item missing");
   expect(requiredNextQitemId("q1")).toBe("q1");
 });

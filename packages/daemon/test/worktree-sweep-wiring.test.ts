@@ -89,7 +89,7 @@ describe("worktree sweep wiring (startup.ts)", () => {
     } finally {
       if (child && child.exitCode === null) {
         child.kill("SIGTERM");
-        await new Promise<void>((resolve) => child!.once("exit", () => resolve()));
+        await new Promise<void>((resolve) => child!.once("exit", () => { resolve(); }));
       }
       daemon?.eventLoopMonitor.stop();
       daemon?.contextMonitor.stop();

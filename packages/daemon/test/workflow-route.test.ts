@@ -323,10 +323,9 @@ describe("workflow route (WF3 FR-4 — close+recreate+rebind)", () => {
     // same mechanism the projector rides; true same-instant commits are
     // impossible under better-sqlite3's synchronous single-writer, so
     // the stale-read simulation is the faithful race, arch-blessed).
-    expect(() =>
-      runtime.instanceStore.updateFrontier(instanceId, [mintQitemId("qitem-fake")], "active", {
+    expect(() => { runtime.instanceStore.updateFrontier(instanceId, [mintQitemId("qitem-fake")], "active", {
         expectedVersion: staleVersion,
-      }),
+      }); },
     ).toThrow(/instance_version_conflict|version/);
   });
 

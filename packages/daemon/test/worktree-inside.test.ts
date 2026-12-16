@@ -156,7 +156,7 @@ describe.skipIf(process.platform !== "linux")("workspaces-j98a: a repo reached t
       const viaLink = path.join(link, ".rig-worktrees", "unit-a", "..cache");
 
       child.proc = spawn("sleep", ["60"], { cwd: viaLink, stdio: "ignore" });
-      await new Promise<void>((resolve, reject) => { child.proc!.once("spawn", () => resolve()); child.proc!.once("error", reject); });
+      await new Promise<void>((resolve, reject) => { child.proc!.once("spawn", () => { resolve(); }); child.proc!.once("error", reject); });
 
       const inventory = nodeWorktreeInventory();
       const repo = await inventory.repoOf(link);

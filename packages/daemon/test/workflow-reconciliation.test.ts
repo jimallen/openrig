@@ -76,7 +76,7 @@ describe("one preserved running graph and recoverable revision decision", () => 
   let db: ReturnType<typeof createDb>, bus: EventBus, queue: ComposedQueueRepository, runtime: WorkflowRuntime;
   let root: string, mission: string, project: TestProject, plan: TestPlan;
   let sends: string[];
-  const write = (file: string, value: unknown) => writeFileSync(file, YAML.stringify(value));
+  const write = (file: string, value: unknown) => { writeFileSync(file, YAML.stringify(value)); };
   const save = () => { write(join(root, "project.yaml"), project); write(join(mission, "mission.yaml"), plan); };
   beforeEach(() => {
     root = mkdtempSync(join(tmpdir(), "graph-revision-")); mission = join(root, "missions", "trial");

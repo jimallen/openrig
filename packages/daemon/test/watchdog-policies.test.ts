@@ -85,7 +85,7 @@ describe("artifactPoolReadyPolicy (POC contract)", () => {
     tmp = mkdtempSync(join(tmpdir(), "watchdog-pool-"));  // workspaces-42t: mkdtemp, not a guessable name
     mkdirSync(tmp, { recursive: true });
   });
-  afterEach(() => rmSync(tmp, { recursive: true, force: true }));
+  afterEach(() => { rmSync(tmp, { recursive: true, force: true }); });
 
   it("skip with reason no_actionable_artifacts when pool empty", async () => {
     const out = await artifactPoolReadyPolicy.evaluate(

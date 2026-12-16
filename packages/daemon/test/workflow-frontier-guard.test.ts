@@ -147,8 +147,7 @@ describe("workflow frontier close-path guard (WF3 FR-6)", () => {
 
   it("MC-route-shaped closure (handed-off via the in-txn primitive) is equally guarded", async () => {
     const { entryPacket } = await instantiate();
-    expect(() =>
-      db.transaction(() => {
+    expect(() => { db.transaction(() => {
         queueRepo.updateWithinTransaction({
           qitemId: entryPacket,
           actorSession: "mc@rig",
@@ -157,7 +156,7 @@ describe("workflow frontier close-path guard (WF3 FR-6)", () => {
           closureTarget: "elsewhere@rig",
           handedOffTo: "elsewhere@rig",
         });
-      })(),
+      })(); },
     ).toThrow(/workflow instance/);
   });
 

@@ -30,5 +30,5 @@ it.each([false,true])("QA: recorded-A socket send with name switch during connec
   const result=await hop.attempt(message);
   expect(connections).toBe(2);
   if(switchNode) { expect(writes).toEqual([]); expect(result).toEqual({kind:"paused",reason:"target_ambiguous"}); current=nodeId("A"); expect(await hop.attempt(message)).toEqual({kind:"sent",delivery:{path:"native"}}); expect(writes).toHaveLength(1); expect(writes[0]).toContain("A:"); } else { expect(result).toEqual({kind:"sent",delivery:{path:"native"}}); expect(writes).toHaveLength(1); expect(writes[0]).toContain("A:"); }
- } finally {for(const client of ws.clients)client.terminate();ws.close();await new Promise<void>(resolve=>http.close(()=>resolve()));rmSync(dir,{recursive:true,force:true});}
+ } finally {for(const client of ws.clients)client.terminate();ws.close();await new Promise<void>(resolve=>http.close(()=> { resolve(); }));rmSync(dir,{recursive:true,force:true});}
 });

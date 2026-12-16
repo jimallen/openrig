@@ -17,7 +17,7 @@ import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { testHostRegistryPath } from "./helpers/host-environment.js";
 
 const opened: ReturnType<typeof createDb>[] = [];
-afterEach(() => opened.splice(0).forEach(db => db.close()));
+afterEach(() => { opened.splice(0).forEach(db => db.close()); });
 function fixture() { const db = createDb(); opened.push(db); return { db, items: new SqliteQueueItems(db) }; }
 function seed(db: ReturnType<typeof createDb>) {
   db.exec(`CREATE TABLE queue_items (qitem_id TEXT, ts_created TEXT, state TEXT, tags TEXT);

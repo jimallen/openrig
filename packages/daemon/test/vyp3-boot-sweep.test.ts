@@ -61,7 +61,7 @@ async function wakeThenLadderRetry(failAt: "enter" | "paste", bootMode?: "health
   // A handoff: the ladder examines only handed-off batons (queue-wake-ladder.ts, pendingHandedOffWakeCandidates).
   const source = await repo.create({ sourceSession: "sender@test", destinationSession: "relay@test", body: "do the work", nudge: false });
   const { created: item } = await repo.handoff({ qitemId: source.qitemId, fromSession: "relay@test", toSession: "worker@test" });
-  await vi.waitFor(() => expect(repo.getById(item.qitemId)!.lastNudgeResult).toMatch(/^(failed|indeterminate):/));
+  await vi.waitFor(() => { expect(repo.getById(item.qitemId)!.lastNudgeResult).toMatch(/^(failed|indeterminate):/); });
   const wakeRow = outbox.getById(`wake-intent-${item.qitemId}`);
   const firstResult = repo.getById(item.qitemId)!.lastNudgeResult;
   const pastesAfterWake = pastes.length;

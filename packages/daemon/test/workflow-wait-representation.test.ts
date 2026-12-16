@@ -91,7 +91,7 @@ describe("workflow authored waiting re-presentation", () => {
       state: "terminal",
       terminalReason: "park_timer_fired_once",
     });
-    expect(queueRepo.recordWatchdogWakeAttempt(timer.jobId, "verified")).toBeUndefined();
+    expect(() => { queueRepo.recordWatchdogWakeAttempt(timer.jobId, "verified"); }).not.toThrow();
 
     const qitemsBeforeReplay = (db.prepare(`SELECT COUNT(*) AS n FROM queue_items`).get() as { n: number }).n;
     const jobsBeforeReplay = (db.prepare(`SELECT COUNT(*) AS n FROM watchdog_jobs`).get() as { n: number }).n;
