@@ -84,7 +84,7 @@ async function run(): Promise<void> {
   const timeSetting: Promise<unknown> = new Promise((resolve) => {
     execFile(cliExecutable, cliArgs(["config", "get", "ui.timezone", "--json"]), { timeout: 5000, maxBuffer: 8192 }, (err, stdout, stderr) => {
       timeReadWarning = !!err || stderr.includes("ui.timezone");
-      if (err) return resolve(null);
+      if (err) { resolve(null); return; }
       try {
         const parsed: unknown = JSON.parse(stdout);
         resolve(parsed !== null && typeof parsed === "object" && "value" in parsed ? (parsed as { value?: unknown }).value : undefined);
@@ -98,7 +98,7 @@ async function run(): Promise<void> {
   let home: HomeTokenTransport | null = null;
   if (cliEntry && !demo) home = await cliHomeTokenTransport(cliEntry, (moduleUrl) => import(moduleUrl));
   let reportRefusal: (refusal: DaemonRefusal & { origin: RefusalOrigin; presentation: "caller" | "session" }) => void = () => {};
-  const client = demo ? null : homeTokenDaemonClient(argOf(args, "--url"), home, undefined, { report: refusal => reportRefusal(refusal) });
+  const client = demo ? null : homeTokenDaemonClient(argOf(args, "--url"), home, undefined, { report: refusal => { reportRefusal(refusal); } });
   const publicDaemonError = (error: unknown): string =>
     redactHostUrlInText(error instanceof Error ? error.message : String(error), client?.baseUrl ?? "");
   let startup: StartupController | null = null;
@@ -149,7 +149,7 @@ async function run(): Promise<void> {
   const selectedRigName = (): string | null =>
     view.get().drill.find((part) => part.kind === "rig")?.name ?? null;
   const live = client
-    ? createLiveRefresh({ target: client.baseUrl, scopeKey: () => pageReadKey(view.get()), hydrate: (page, signal) => hydrateSnapshot(client.forPage(page, signal), reviewCache, view.get().scopesMission, selectedSliceDirectory(), selectedRigName(), view.get()), streamTail: () => readStreamTail(client), onFrame: () => draw(), now: () => Date.now() })
+    ? createLiveRefresh({ target: client.baseUrl, scopeKey: () => pageReadKey(view.get()), hydrate: (page, signal) => hydrateSnapshot(client.forPage(page, signal), reviewCache, view.get().scopesMission, selectedSliceDirectory(), selectedRigName(), view.get()), streamTail: () => readStreamTail(client), onFrame: () => { draw(); }, now: () => Date.now() })
     : null;
   let motionTimer: NodeJS.Timeout | null = null;
   // S19 AM-R18 — the open view updates ITSELF: oracle pushes drive the refresh owner.
@@ -180,7 +180,7 @@ async function run(): Promise<void> {
     liveEnabled = true;
     // workspaces-di2: the daemon's durable change stream (every rig, replay on reconnect), translated by the adapter into the
     // view's own signals; each one re-reads the routes, none carries state.
-    changeEvents ??= subscribeEventStream({ open: (lastEventId) => client.openFleetEvents(lastEventId), translate: fleetSignalOf, onEvent: (signal) => { if (signal.kind === "proof") reviewCache.clear(); live.signal(signal.kind); }, onStatus: (status) => live.connectionStatus(status) });
+    changeEvents ??= subscribeEventStream({ open: (lastEventId) => client.openFleetEvents(lastEventId), translate: fleetSignalOf, onEvent: (signal) => { if (signal.kind === "proof") reviewCache.clear(); live.signal(signal.kind); }, onStatus: (status) => { live.connectionStatus(status); } });
     return true;
   }
   function commandContext() {
@@ -353,7 +353,7 @@ async function run(): Promise<void> {
     restoreCancelRequested = false;
     restoreScrollOffset = 0;
     new Promise<void>((resolve, reject) =>
-      execFile("rig", ["daemon", "start"], daemonStartExecOptions(process.env), (err) => (err ? reject(err instanceof Error ? err : new Error(err.message)) : resolve())),
+      execFile("rig", ["daemon", "start"], daemonStartExecOptions(process.env), (err) => { if (err) reject(err instanceof Error ? err : new Error(err.message)); else resolve(); }),
     )
       .then(() => { if (!recoveryRefused) pollRestore(daemonClient); })
       .catch((e: unknown) => {

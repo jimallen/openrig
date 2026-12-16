@@ -152,7 +152,7 @@ describe("founder live-QA correction — mission dashboard", () => {
       screen = renderScreen(view.get(), snap, { cols, rows });
       expect(screen.lines.join("\n"), `${String(cols)}: last slice reachable`).toContain("OPR.0.5.9.14");
       const styled = stylizeLines(screen, createStyle("truecolor"));
-      styled.forEach((line, i) => expect(stripAnsi(line), `${String(cols)}: strip line ${String(i)}`).toBe(screen.lines[i]));
+      styled.forEach((line, i) => { expect(stripAnsi(line), `${String(cols)}: strip line ${String(i)}`).toBe(screen.lines[i]); });
       expect(stylizeLines(screen, createStyle("none"))).toEqual(screen.lines);
     }
   });
@@ -302,7 +302,7 @@ describe("founder live-QA correction — operational agent zoom", () => {
       expect(compact).toContain("unblocks qitem-current-agent-zoom-abcdef");
       expect(body).toContain("RECENTLY FINISHED · bounded window");
       expect(compact).toContain("qitem-recent-agent-zoom-654321");
-      screen.lines.forEach((line) => expect(stripAnsi(line).length).toBeLessThanOrEqual(cols));
+      screen.lines.forEach((line) => { expect(stripAnsi(line).length).toBeLessThanOrEqual(cols); });
     }
   });
 
@@ -459,7 +459,7 @@ describe("founder live-QA correction — slice information architecture", () => 
       expect(screen.lines.join("\n")).toContain("OWNERSHIP");
       expect(screen.lines.join("\n")).toContain("EVIDENCE · declared spec");
       const styled = stylizeLines(screen, createStyle("truecolor"));
-      styled.forEach((line, i) => expect(stripAnsi(line), `${String(cols)}: strip line ${String(i)}`).toBe(screen.lines[i]));
+      styled.forEach((line, i) => { expect(stripAnsi(line), `${String(cols)}: strip line ${String(i)}`).toBe(screen.lines[i]); });
       expect(stylizeLines(screen, createStyle("none"))).toEqual(screen.lines);
       if (screen.contentMaxOffset > 0) {
         view.dispatch({ type: "layout", contentMaxOffset: screen.contentMaxOffset, contentTargetCount: screen.contentTargets.length });

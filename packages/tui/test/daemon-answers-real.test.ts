@@ -27,9 +27,9 @@ function get(url: string): Promise<{ status: number; body: string } | { error: s
       let body = "";
       res.setEncoding("utf8");
       res.on("data", (c: string) => { body += c; });
-      res.on("end", () => resolve({ status: res.statusCode ?? 0, body }));
+      res.on("end", () => { resolve({ status: res.statusCode ?? 0, body }); });
     });
-    req.on("error", (e) => resolve({ error: e.message }));
+    req.on("error", (e) => { resolve({ error: e.message }); });
     req.end();
   });
 }
@@ -79,7 +79,7 @@ describe("workspaces-2avb: the answer server answers listed routes itself and fo
   });
   afterAll(async () => {
     await stopServer?.();
-    await new Promise<void>((resolve) => upstream.close(() => resolve()));
+    await new Promise<void>((resolve) => upstream.close(() => { resolve(); }));
   });
 
   it("a listed route gets its answer, and the daemon never sees it", async () => {
@@ -105,8 +105,8 @@ describe("workspaces-2avb: the answer server answers listed routes itself and fo
   });
 
   it("only replaces an already-configured answer after validation", async () => {
-    expect(() => server.setAnswer("GET /new", { status: 200, body: "{}" })).toThrow(DaemonAnswersRefused);
-    expect(() => server.setAnswer(HEALTHZ, { status: 99, body: "" })).toThrow(DaemonAnswersRefused);
+    expect(() => { server.setAnswer("GET /new", { status: 200, body: "{}" }); }).toThrow(DaemonAnswersRefused);
+    expect(() => { server.setAnswer(HEALTHZ, { status: 99, body: "" }); }).toThrow(DaemonAnswersRefused);
     const before = server.total();
     server.setAnswer(HEALTHZ, { status: 403, body: "refused" });
     try {
@@ -128,7 +128,7 @@ function liveSettled(h: TuiHarness): Promise<boolean> {
     const socket = createConnection(socketPath, () => socket.write("view\n"));
     let text = "";
     socket.setTimeout(1_000, () => { socket.destroy(); resolve(false); });
-    socket.on("error", () => resolve(false));
+    socket.on("error", () => { resolve(false); });
     socket.on("data", (chunk: Buffer) => {
       text += chunk.toString("utf8");
       if (!text.includes("\n")) return;

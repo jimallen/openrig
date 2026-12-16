@@ -155,9 +155,9 @@ describe("breakReads: a closed list of tables and modes, constant statements, th
     const exited: Promise<number | null> = new Promise((resolve) => { child.once("exit", resolve); });
     try {
       await new Promise<void>((resolve, reject) => {
-        child.stdout.once("data", () => resolve());
+        child.stdout.once("data", () => { resolve(); });
         child.once("error", reject);
-        child.once("exit", (code) => reject(new Error(`lock fixture exited before readiness: ${String(code)}`)));
+        child.once("exit", (code) => { reject(new Error(`lock fixture exited before readiness: ${String(code)}`)); });
       });
       applyReadBreaks(dbPath, root, [["workflow_step_trails", "absent"]]);
       const code = await exited;
@@ -173,10 +173,10 @@ describe("breakReads: a closed list of tables and modes, constant statements, th
     mkdirSync(scaffold); mkdirSync(elsewhere);
     const foreign = join(elsewhere, "other.db");
     seed(foreign);
-    expect(() => applyReadBreaks(foreign, scaffold, [["queue_transitions", "absent"]])).toThrow(/lies outside the scaffold/);
+    expect(() => { applyReadBreaks(foreign, scaffold, [["queue_transitions", "absent"]]); }).toThrow(/lies outside the scaffold/);
     symlinkSync(foreign, join(scaffold, "alias.db"));
-    expect(() => applyReadBreaks(join(scaffold, "alias.db"), scaffold, [["queue_transitions", "absent"]])).toThrow(/lies outside the scaffold/);
-    expect(() => applyReadBreaks("relative.db", scaffold, [["queue_transitions", "absent"]])).toThrow(/not an absolute path/);
+    expect(() => { applyReadBreaks(join(scaffold, "alias.db"), scaffold, [["queue_transitions", "absent"]]); }).toThrow(/lies outside the scaffold/);
+    expect(() => { applyReadBreaks("relative.db", scaffold, [["queue_transitions", "absent"]]); }).toThrow(/not an absolute path/);
     expect(columns(foreign, "queue_transitions")).toEqual(["qitem_id", "ts"]);
     expect(columns(foreign, "workflow_step_trails")).toEqual(["trail_id", "instance_id", "step_id", "prior_qitem_id"]);
   });
@@ -205,7 +205,7 @@ describe("a CLI call made by the helper can reach only the harness's own daemon"
   const url = "http://127.0.0.1:41234";
   const ok = { OPENRIG_URL: url, HOME: "/tmp/scaf/home", OPENRIG_HOME: "/tmp/scaf/openrig-home" };
   it("accepts the scaffold's own environment", () => {
-    expect(() => assertPrivateDaemonEnv(ok, url, "/tmp/scaf")).not.toThrow();
+    expect(() => { assertPrivateDaemonEnv(ok, url, "/tmp/scaf"); }).not.toThrow();
   });
   it.each([
     ["a live daemon's URL", { ...ok, OPENRIG_URL: "http://127.0.0.1:7433" }],
@@ -217,7 +217,7 @@ describe("a CLI call made by the helper can reach only the harness's own daemon"
     ["the account's OPENRIG_HOME", { ...ok, OPENRIG_HOME: "/home/someone/.openrig" }],
     ["no HOME", { ...ok, HOME: undefined }],
   ])("refuses %s", (_what, env) => {
-    expect(() => assertPrivateDaemonEnv(env, url, "/tmp/scaf")).toThrow(TuiHarnessRefused);
+    expect(() => { assertPrivateDaemonEnv(env, url, "/tmp/scaf"); }).toThrow(TuiHarnessRefused);
   });
 });
 
@@ -277,9 +277,9 @@ describe("boundWorkflow: one constant instance bound to the fixture's slice qite
     const exited: Promise<number | null> = new Promise((resolve) => { child.once("exit", resolve); });
     try {
       await new Promise<void>((resolve, reject) => {
-        child.stdout.once("data", () => resolve());
+        child.stdout.once("data", () => { resolve(); });
         child.once("error", reject);
-        child.once("exit", (code) => reject(new Error(`lock fixture exited before readiness: ${String(code)}`)));
+        child.once("exit", (code) => { reject(new Error(`lock fixture exited before readiness: ${String(code)}`)); });
       });
       seedBoundWorkflow(dbPath, root);
       const code = await exited;
@@ -298,18 +298,18 @@ describe("boundWorkflow: one constant instance bound to the fixture's slice qite
 
   it("refuses unless exactly one slice qitem exists (none, or two), and writes nothing", () => {
     const none = makeDb([["qitem-other", "some other item"]]);
-    expect(() => seedBoundWorkflow(none, root)).toThrow(TuiHarnessRefused);
+    expect(() => { seedBoundWorkflow(none, root); }).toThrow(TuiHarnessRefused);
     expect(rows(none)).toEqual([]);
     rmSync(none);
     const two = makeDb([["a", HARNESS_QITEM_SUMMARY], ["b", HARNESS_QITEM_SUMMARY]]);
-    expect(() => seedBoundWorkflow(two, root)).toThrow(/exactly one/);
+    expect(() => { seedBoundWorkflow(two, root); }).toThrow(/exactly one/);
     expect(rows(two)).toEqual([]);
   });
 
   it("refuses a second seeding (the instance already exists) and leaves the first row", () => {
     const db = makeDb([["qitem-1", HARNESS_QITEM_SUMMARY]]);
     seedBoundWorkflow(db, root);
-    expect(() => seedBoundWorkflow(db, root)).toThrow(TuiHarnessRefused);
+    expect(() => { seedBoundWorkflow(db, root); }).toThrow(TuiHarnessRefused);
     expect(rows(db)).toHaveLength(1);
   });
 
@@ -322,10 +322,10 @@ describe("boundWorkflow: one constant instance bound to the fixture's slice qite
       odb.exec("CREATE TABLE queue_items (qitem_id TEXT, summary TEXT); CREATE TABLE workflow_instances (instance_id TEXT PRIMARY KEY, workflow_name TEXT NOT NULL, workflow_version TEXT NOT NULL, created_by_session TEXT NOT NULL, created_at TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'active', current_frontier_json TEXT NOT NULL DEFAULT '[]', current_step_id TEXT, hop_count INTEGER NOT NULL DEFAULT 0)");
       odb.prepare("INSERT INTO queue_items VALUES ('qitem-out', ?)").run(HARNESS_QITEM_SUMMARY);
       odb.close();
-      expect(() => seedBoundWorkflow(outside, root)).toThrow(/outside the scaffold|the database/);
+      expect(() => { seedBoundWorkflow(outside, root); }).toThrow(/outside the scaffold|the database/);
       const linked = join(root, "linked.db");
       symlinkSync(outside, linked);
-      expect(() => seedBoundWorkflow(linked, root)).toThrow(/outside the scaffold|the database/);
+      expect(() => { seedBoundWorkflow(linked, root); }).toThrow(/outside the scaffold|the database/);
       const check = new Database(outside, { readonly: true });
       expect((check.prepare("SELECT COUNT(*) AS n FROM workflow_instances").get() as { n: number }).n).toBe(0);
       check.close();
@@ -377,9 +377,9 @@ describe("claimSliceQitem: one constant statement, confined to the scaffold's ow
     const exited: Promise<number | null> = new Promise((resolve) => { child.once("exit", resolve); });
     try {
       await new Promise<void>((resolve, reject) => {
-        child.stdout.once("data", () => resolve());
+        child.stdout.once("data", () => { resolve(); });
         child.once("error", reject);
-        child.once("exit", (code) => reject(new Error(`lock fixture exited before readiness: ${String(code)}`)));
+        child.once("exit", (code) => { reject(new Error(`lock fixture exited before readiness: ${String(code)}`)); });
       });
       claimHarnessSliceQitem(db, root);
       const code = await exited;
@@ -393,17 +393,17 @@ describe("claimSliceQitem: one constant statement, confined to the scaffold's ow
 
   it("refuses unless exactly one slice qitem exists, and writes nothing", () => {
     const none = makeDb(root, [["qitem-other", "some other item", "pending"]]);
-    expect(() => claimHarnessSliceQitem(none, root)).toThrow(/exactly one/);
+    expect(() => { claimHarnessSliceQitem(none, root); }).toThrow(/exactly one/);
     expect(read(none)).toEqual([{ qitem_id: "qitem-other", state: "pending", claimed_at: null }]);
     rmSync(none);
     const two = makeDb(root, [["a", HARNESS_QITEM_SUMMARY, "pending"], ["b", HARNESS_QITEM_SUMMARY, "pending"]]);
-    expect(() => claimHarnessSliceQitem(two, root)).toThrow(/exactly one/);
+    expect(() => { claimHarnessSliceQitem(two, root); }).toThrow(/exactly one/);
     expect(read(two).every((r) => r["state"] === "pending")).toBe(true);
   });
 
   it("refuses a qitem that is not pending, and leaves it as it was", () => {
     const db = makeDb(root, [["qitem-1", HARNESS_QITEM_SUMMARY, "done"]]);
-    expect(() => claimHarnessSliceQitem(db, root)).toThrow(/not pending/);
+    expect(() => { claimHarnessSliceQitem(db, root); }).toThrow(/not pending/);
     expect(read(db)).toEqual([{ qitem_id: "qitem-1", state: "done", claimed_at: null }]);
   });
 
@@ -411,10 +411,10 @@ describe("claimSliceQitem: one constant statement, confined to the scaffold's ow
     const outsideRoot = mkdtempSync(join(tmpdir(), "b5qy1-out-"));
     try {
       const outside = makeDb(outsideRoot, [["qitem-out", HARNESS_QITEM_SUMMARY, "pending"]]);
-      expect(() => claimHarnessSliceQitem(outside, root)).toThrow(/outside the scaffold|the database/);
+      expect(() => { claimHarnessSliceQitem(outside, root); }).toThrow(/outside the scaffold|the database/);
       const linked = join(root, "linked.db");
       symlinkSync(outside, linked);
-      expect(() => claimHarnessSliceQitem(linked, root)).toThrow(/outside the scaffold|the database/);
+      expect(() => { claimHarnessSliceQitem(linked, root); }).toThrow(/outside the scaffold|the database/);
       expect(read(outside)).toEqual([{ qitem_id: "qitem-out", state: "pending", claimed_at: null }]);
     } finally { rmSync(outsideRoot, { recursive: true, force: true }); }
   });

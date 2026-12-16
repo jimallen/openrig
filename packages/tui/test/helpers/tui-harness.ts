@@ -977,7 +977,7 @@ export async function startTuiHarnessUnchecked(rawOpts: unknown): Promise<TuiHar
       id, projectRoot, terminal, daemon, scaffoldRoot: scaffold.root, rigUpJudgedBy, tuiEnv: env, launcher,
       answers: activeAnswerServer === null ? null : {
         url: activeAnswerServer.url, served: (route: string) => activeAnswerServer.served(route), forwarded: (route: string) => activeAnswerServer.forwarded(route),
-        setAnswer: (route: string, answer: DaemonAnswer) => activeAnswerServer.setAnswer(route, answer), total: () => activeAnswerServer.total(),
+        setAnswer: (route: string, answer: DaemonAnswer) => { activeAnswerServer.setAnswer(route, answer); }, total: () => activeAnswerServer.total(),
       },
       coreRoot: scratch.root, coreEnv: Object.freeze({ ...scratch.env }),
       startDecoy: (name, labels = {}) => runInBackground(scratch, name, ["sleep", "60"], labels),
@@ -993,7 +993,7 @@ export async function startTuiHarnessUnchecked(rawOpts: unknown): Promise<TuiHar
         return observed.end;
       },
       screen,
-      keys: (...keys: string[]) => keysTo(terminal, keys),
+      keys: (...keys: string[]) => { keysTo(terminal, keys); },
       keysTo,
       waitForScreen: async (match, baseMs, what) => {
         const bound = waitBound(baseMs);

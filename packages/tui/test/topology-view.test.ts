@@ -146,7 +146,7 @@ describe("hatchet mainline in the SHIPPED content pane (frame-01 visual contract
     const ESC = "\x1b";
     expect(joined).toMatch(new RegExp(`${ESC}\\[38;2;111;168;255m[^${ESC}]*─`)); // G2 blue delegates run
     expect(joined).toMatch(new RegExp(`${ESC}\\[38;2;244;190;92m[^${ESC}]*[─│┘└▴]`)); // G2 amber escalate run
-    styled.forEach((line, i) => expect(stripAnsi(line), `line ${String(i)}`).toBe(screen.lines[i]));
+    styled.forEach((line, i) => { expect(stripAnsi(line), `line ${String(i)}`).toBe(screen.lines[i]); });
   });
 });
 
@@ -514,14 +514,14 @@ describe("Command focus + guide contrast", () => {
     const styledE = stylizeLines(empty, createStyle("truecolor"));
     expect(styledE[0]).toContain("▊");
     expect(empty.commandMotionActive).toBe(true);
-    styledE.forEach((l, i) => expect(stripAnsi(l)).toBe(empty.lines[i]));
+    styledE.forEach((l, i) => { expect(stripAnsi(l)).toBe(empty.lines[i]); });
     // NON-EMPTY: the cursor rides the end of the text
     const composing = renderScreen(s.get(), snap, { cols: 120, rows: 30 }, "rig ope");
     expect(composing.lines[0]).toContain("rig ope▊");
     const styledC = stylizeLines(composing, createStyle("truecolor"));
     expect(styledC[0]).toContain("▊");
     expect(composing.commandMotionActive).toBe(false);
-    styledC.forEach((l, i) => expect(stripAnsi(l)).toBe(composing.lines[i]));
+    styledC.forEach((l, i) => { expect(stripAnsi(l)).toBe(composing.lines[i]); });
   });
 
   it("tree guides paint the BUMPED chrome contrast (one step up; text-only-highlight pin is the regression guard)", () => {
@@ -598,7 +598,7 @@ describe("ROUND-3 LOCKED SET (orch locked-scope GO; pins 02259adb/29a10b62)", ()
       const styled = stylizeLines(screen, createStyle("truecolor"));
       const idx = screen.lines.findIndex((l) => l.slice(31).includes("runtime:"));
       expect(idx, `runtime field row for ${agent}`).toBeGreaterThan(0);
-      styled.forEach((l, j) => expect(stripAnsi(l), `${agent} line ${String(j)}`).toBe(screen.lines[j]));
+      styled.forEach((l, j) => { expect(stripAnsi(l), `${agent} line ${String(j)}`).toBe(screen.lines[j]); });
       return { plain: must(screen.lines[idx], "plain runtime line"), styled: must(styled[idx], "styled runtime line") };
     };
     const ESC = "\x1b";

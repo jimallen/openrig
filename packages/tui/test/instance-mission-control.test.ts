@@ -152,7 +152,7 @@ describe("S12 instance mission control", () => {
     expect(whole).not.toMatch(/\+\d+|more hidden/i);
     expect(reached).toEqual(expectedAgents);
     expect(scrolledSeatRows).toBeGreaterThan(0);
-    screen.lines.forEach((line) => expect(stripAnsi(line).length).toBeLessThanOrEqual(cols));
+    screen.lines.forEach((line) => { expect(stripAnsi(line).length).toBeLessThanOrEqual(cols); });
   });
 
   it("shares one ordered event set between the instance TABLE tail and RECENT tab", () => {
@@ -246,7 +246,7 @@ describe("S12 instance mission control", () => {
     const view = openInstance(snap);
     const plain = renderScreen(view.get(), snap, { cols: 120, rows: 34, nowMs: 0, colorMode: "none" });
     const styled = stylizeLines(plain, createStyle("truecolor"));
-    styled.forEach((line, index) => expect(stripAnsi(line)).toBe(plain.lines[index]));
+    styled.forEach((line, index) => { expect(stripAnsi(line)).toBe(plain.lines[index]); });
     process.env["OPENRIG_REDUCED_MOTION"] = "1";
     expect(renderScreen(view.get(), snap, { cols: 120, rows: 34, nowMs: 0 }).lines).toEqual(
       renderScreen(view.get(), snap, { cols: 120, rows: 34, nowMs: 500 }).lines,

@@ -20,7 +20,7 @@ describe("activity stream header deadline", () => {
     try {
       await expect(Promise.race([
         client.openFleetEvents(null),
-        new Promise<string>(resolve => { guard = setTimeout(() => resolve("headers still pending"), 6_500); }),
+        new Promise<string>(resolve => { guard = setTimeout(() => { resolve("headers still pending"); }, 6_500); }),
       ])).rejects.toMatchObject({ name: "AbortError" });
       for (let i = 0; i < 20 && !isClosed(); i++) await delay(10);
       expect(isClosed()).toBe(true);
@@ -97,7 +97,7 @@ describe("temporary activity stream opening failures", () => {
       sub.close();
       for (const timer of late) clearTimeout(timer);
       server.closeAllConnections();
-      await new Promise<void>(resolve => server.close(() => resolve()));
+      await new Promise<void>(resolve => server.close(() => { resolve(); }));
     }
   }, 8_000 * MAX_LOAD_SCALE);   // its wait stretches up to MAX_LOAD_SCALE under load (workspaces-0w6)
 });

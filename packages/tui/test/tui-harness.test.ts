@@ -71,10 +71,10 @@ describe.skipIf(!canRunTuiHarness() || !HAS_PROC)("the TUI harness, against a fi
     const other = h.startDecoy("other");
     const labelled = h.startDecoy("copy", { [HARNESS_LABEL]: h.id });
     // Both decoys are `sleep 60` terminals of the TUI's own core: the harness's stop() ends them with the core.
-    expect(() => h.keysTo(other, ["a"])).toThrow(TuiHarnessRefused);
-    expect(() => h.keysTo(labelled, ["a"])).toThrow(TuiHarnessRefused);
-    expect(() => h.keysTo("t999", ["a"])).toThrow(TuiHarnessRefused);
-    expect(() => h.keysTo(h.terminal, ["esc"]), "positive control: its own terminal takes keys").not.toThrow();
+    expect(() => { h.keysTo(other, ["a"]); }).toThrow(TuiHarnessRefused);
+    expect(() => { h.keysTo(labelled, ["a"]); }).toThrow(TuiHarnessRefused);
+    expect(() => { h.keysTo("t999", ["a"]); }).toThrow(TuiHarnessRefused);
+    expect(() => { h.keysTo(h.terminal, ["esc"]); }, "positive control: its own terminal takes keys").not.toThrow();
   }, ROW_MS);
 
   it("(f) bringing the fixture rig up writes nothing where the test runs: its seats' files land in the scaffold", () => {
@@ -175,7 +175,7 @@ describe.skipIf(!canRunTuiHarness() || !HAS_PROC)("the TUI harness leaves no way
 
   it("F2: a topology whose member writes outside the private roots, or that is not a stub fixture, or that names a file outside its tree, is refused", () => {
     const base = fs.readFileSync(TOPOLOGY, "utf8");
-    expect(() => checkFixtureTopology(base), "control: the fixture itself").not.toThrow();
+    expect(() => { checkFixtureTopology(base); }, "control: the fixture itself").not.toThrow();
     const variants: [string, string][] = [
       ["an absolute member cwd", base.replace("cwd: .", "cwd: /tmp/elsewhere")],
       ["a member cwd that climbs out", base.replace("cwd: .", "cwd: ../..")],
@@ -188,7 +188,7 @@ describe.skipIf(!canRunTuiHarness() || !HAS_PROC)("the TUI harness leaves no way
     ];
     for (const [what, text] of variants) {
       expect(text, `${what}: the variant differs`).not.toBe(base);
-      expect(() => checkFixtureTopology(text), what).toThrow(/tui harness: refused/);
+      expect(() => { checkFixtureTopology(text); }, what).toThrow(/tui harness: refused/);
     }
   });
 
@@ -244,12 +244,12 @@ describe.skipIf(!canRunTuiHarness() || !HAS_PROC)("the TUI harness leaves no way
   });
 
   it("F3: the census source must be a real proc filesystem: a missing one and a directory dressed as one are refused", () => {
-    expect(() => checkProcessCensus("/proc"), "control: the live /proc").not.toThrow();
-    expect(() => checkProcessCensus(join(tempDir("tui-harness-noproc-"), "proc"))).toThrow(/tui harness: refused: .*cannot enumerate processes .*no /);
+    expect(() => { checkProcessCensus("/proc"); }, "control: the live /proc").not.toThrow();
+    expect(() => { checkProcessCensus(join(tempDir("tui-harness-noproc-"), "proc")); }).toThrow(/tui harness: refused: .*cannot enumerate processes .*no /);
     const fake = tempDir("tui-harness-fakeproc2-");
     fs.mkdirSync(join(fake, "self"));
     fs.writeFileSync(join(fake, "self", "environ"), "");
-    expect(() => checkProcessCensus(fake)).toThrow(/is not a proc filesystem/);
+    expect(() => { checkProcessCensus(fake); }).toThrow(/is not a proc filesystem/);
   });
 
   it("F4: stopHarnesses stops every harness even when one fails, and throws every failure", async () => {

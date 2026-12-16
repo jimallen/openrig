@@ -75,7 +75,7 @@ describe("bounded event-stream refusal body", () => {
     const cancel = vi.fn();
     const response = new Response(new ReadableStream<Uint8Array>({ cancel }), { status: 200, headers: { "content-type": "application/json" } });
     const client = new DaemonClient({ baseUrl: "http://127.0.0.1:17433", refusalSink: { report }, fetchImpl: () => Promise.resolve(response) });
-    const result = await Promise.race([client.openFleetEvents(null), new Promise<"pending">(resolve => setTimeout(() => resolve("pending"), 1_000))]);
+    const result = await Promise.race([client.openFleetEvents(null), new Promise<"pending">(resolve => setTimeout(() => { resolve("pending"); }, 1_000))]);
     expect(result).toBeNull();
     expect(cancel).toHaveBeenCalledOnce();
     expect(report).not.toHaveBeenCalled();
@@ -99,7 +99,7 @@ describe("bounded event-stream refusal body", () => {
     const response = new Response(stream, { status: 503, headers: { "content-type": "application/json" } });
     const client = new DaemonClient({ baseUrl: "http://127.0.0.1:17433", refusalSink: { report }, refusalBodyReadMs: 1_000,
       fetchImpl: () => Promise.resolve(response) });
-    const result = await Promise.race([client.openFleetEvents(null), new Promise<"pending">(resolve => setTimeout(() => resolve("pending"), 100))]);
+    const result = await Promise.race([client.openFleetEvents(null), new Promise<"pending">(resolve => setTimeout(() => { resolve("pending"); }, 100))]);
     expect(result).toBeNull();
     expect(cancel).toHaveBeenCalledOnce();
     expect(report).not.toHaveBeenCalled();

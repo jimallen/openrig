@@ -137,7 +137,7 @@ describe("fleet/system health TUI", () => {
     expect(text).toMatch(/WARN\s*1/);
     expect(text).toMatch(/context\s*2/i);
     expect(table.contentTargets.some((target) => target.action.type === "tab" && target.action.tab === "health")).toBe(true);
-    table.lines.forEach((line) => expect(stripAnsi(line).length).toBeLessThanOrEqual(cols));
+    table.lines.forEach((line) => { expect(stripAnsi(line).length).toBeLessThanOrEqual(cols); });
 
     view.dispatch(parseCommand("tab health"));
     const health = renderScreen(view.get(), snap, { cols, rows, colorMode: "none", nowMs: 0 });
@@ -247,7 +247,7 @@ describe("fleet/system health TUI", () => {
       const content = screen.lines.slice(2, -3).map(line => line.slice(screen.explorerWidth + 2)).join(" ").replace(/\s+/g, " ");
       expect(content).toContain("no findings served; not a healthy verdict");
       expect(screen.lines.every(line => line.length <= cols)).toBe(true);
-      stylizeLines(screen, createStyle("truecolor")).forEach((line, index) => expect(stripAnsi(line)).toBe(screen.lines[index]));
+      stylizeLines(screen, createStyle("truecolor")).forEach((line, index) => { expect(stripAnsi(line)).toBe(screen.lines[index]); });
     }
   });
 
@@ -275,7 +275,7 @@ describe("fleet/system health TUI", () => {
     view.dispatch(parseCommand("tab health"));
     const plain = renderScreen(view.get(), snap, { cols: 120, rows: 34, colorMode: "none", nowMs: 0 });
     const styled = stylizeLines(plain, createStyle("truecolor"));
-    styled.forEach((line, index) => expect(stripAnsi(line)).toBe(plain.lines[index]));
+    styled.forEach((line, index) => { expect(stripAnsi(line)).toBe(plain.lines[index]); });
     process.env["OPENRIG_REDUCED_MOTION"] = "1";
     expect(renderScreen(view.get(), snap, { cols: 120, rows: 34, nowMs: 0 }).lines).toEqual(
       renderScreen(view.get(), snap, { cols: 120, rows: 34, nowMs: 800 }).lines,

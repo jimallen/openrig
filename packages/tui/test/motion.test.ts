@@ -56,7 +56,7 @@ describe("motion wiring + region discipline", () => {
     const ESC = "\x1b";
     expect(body).not.toMatch(new RegExp(`${ESC}\\[(?:\\d+;)*5(?:;\\d+)*m`));
     expect(screen.motionActive).toBeFalsy();
-    styled.forEach((l, i) => expect(stripAnsi(l)).toBe(screen.lines[i]));
+    styled.forEach((l, i) => { expect(stripAnsi(l)).toBe(screen.lines[i]); });
   });
 
   it("the detail context line shows a quiet DETERMINATE bar for the real ctx fraction (and none when unknown)", () => {
@@ -204,7 +204,7 @@ describe("fresh pane-output ROW FLASH — guard round-5 finding 2 (exact agent r
     expect(must(styled[y - 1], "flashed styled line"), "flash = inverse video on the agent row").toMatch(INVERSE);
     const guardRow = must(screen.explorerRows.find((row) => row.key?.endsWith("/dev50.guard")), "guard explorer row").y - 1;
     expect(must(styled[guardRow], "guard styled line")).not.toMatch(INVERSE); // sibling rows untouched
-    styled.forEach((l, i) => expect(stripAnsi(l)).toBe(screen.lines[i]));
+    styled.forEach((l, i) => { expect(stripAnsi(l)).toBe(screen.lines[i]); });
   });
 
   it("the flash is ONE-SHOT: past the window both the inverse and the ack glyph are gone", () => {
@@ -277,6 +277,6 @@ describe("fresh pane-output ROW FLASH — guard round-5 finding 2 (exact agent r
     const footerIdx = screen.lines.findIndex((l) => l.startsWith("≋"));
     expect(footerIdx).toBeGreaterThan(0); // the ticker still renders
     expect(must(styled[footerIdx], "footer styled line")).not.toMatch(INVERSE);
-    styled.forEach((l, i) => expect(stripAnsi(l)).toBe(screen.lines[i]));
+    styled.forEach((l, i) => { expect(stripAnsi(l)).toBe(screen.lines[i]); });
   });
 });

@@ -31,7 +31,7 @@ describe("workspaces-8m9u F3: a TUI pointed at an older CLI refuses at start", (
     child.stderr.on("data", (chunk: Buffer) => { stderr += chunk.toString(); });
     try {
       const code = await new Promise<number | null>((done) => {
-        const timer = setTimeout(() => done(null), 15000);
+        const timer = setTimeout(() => { done(null); }, 15000);
         child.once("exit", (exitCode) => { clearTimeout(timer); done(exitCode); });
       });
       expect(code).toBe(1);
@@ -40,11 +40,11 @@ describe("workspaces-8m9u F3: a TUI pointed at an older CLI refuses at start", (
       expect(requests).toEqual([]);
     } finally {
       if (child.exitCode === null && child.signalCode === null) {
-        const exited: Promise<void> = new Promise((done) => child.once("exit", () => done()));
+        const exited: Promise<void> = new Promise((done) => child.once("exit", () => { done(); }));
         child.kill("SIGKILL");
         await exited;
       }
-      await new Promise<void>((done) => server.close(() => done()));
+      await new Promise<void>((done) => server.close(() => { done(); }));
       rmSync(root, { recursive: true, force: true });
     }
   }, 60000);

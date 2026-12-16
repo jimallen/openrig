@@ -283,9 +283,9 @@ async function createReservedControlSocket(options: ControlSocketOptions): Promi
         const probe = net.createConnection(socketPath);
         probe.setTimeout(1000);
         const finish = (value: boolean) => { probe.destroy(); resolve(value); };
-        probe.once("connect", () => finish(false));
-        probe.once("timeout", () => finish(false));
-        probe.once("error", (cause: NodeJS.ErrnoException) => finish(cause.code === "ECONNREFUSED"));
+        probe.once("connect", () => { finish(false); });
+        probe.once("timeout", () => { finish(false); });
+        probe.once("error", (cause: NodeJS.ErrnoException) => { finish(cause.code === "ECONNREFUSED"); });
       });
       const after = fs.lstatSync(socketPath);
       if (!stale || before.dev !== after.dev || before.ino !== after.ino) throw error;
@@ -297,6 +297,6 @@ async function createReservedControlSocket(options: ControlSocketOptions): Promi
   }
   return {
     path: socketPath,
-    close: () => new Promise<void>((resolve) => server.close(() => resolve())),
+    close: () => new Promise<void>((resolve) => server.close(() => { resolve(); })),
   };
 }

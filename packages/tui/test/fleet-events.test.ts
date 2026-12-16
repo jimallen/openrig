@@ -127,11 +127,11 @@ describe("the change stream resumes where it left off", () => {
         open.add(res);
         req.on("close", () => open.delete(res));
       });
-      server.listen(0, "127.0.0.1", () => resolve({
+      server.listen(0, "127.0.0.1", () => { resolve({
         server, url: `http://127.0.0.1:${String((server.address() as { port: number }).port)}`, opens,
         write: (frame) => { for (const res of open) res.write(frame); },
         drop: () => { for (const res of open) res.destroy(); open.clear(); },
-      }));
+      }); });
     });
   }
   async function until(what: string, cond: () => boolean): Promise<void> {
@@ -176,7 +176,7 @@ describe("the change stream resumes where it left off", () => {
       } });
     const seen: FleetSignal[] = [];
     const sub = subscribeEventStream({ open: (lastEventId) => fetch(`${s.url}/api/events`, { headers: lastEventId === null ? {} : { "last-event-id": lastEventId } }),
-      translate: fleetSignalOf, onEvent: (signal) => { seen.push(signal); live.signal(signal.kind); }, onStatus: (status) => live.connectionStatus(status),
+      translate: fleetSignalOf, onEvent: (signal) => { seen.push(signal); live.signal(signal.kind); }, onStatus: (status) => { live.connectionStatus(status); },
       reconnectDelayMs: 10 });
     try {
       await until("the stream opened", () => s.opens.length === 1);
@@ -284,7 +284,7 @@ describe("signals re-read the view, coalesced, and staleness is honest", () => {
     live.connectionStatus("connected");          // the stream is live only from here
     frames.length = 0;
     first.resolve(emptySnapshot());
-    await vi.waitFor(() => expect(hydrate).toHaveBeenCalledTimes(2));   // the trailing read, started after the connect
+    await vi.waitFor(() => { expect(hydrate).toHaveBeenCalledTimes(2); });   // the trailing read, started after the connect
     expect(frames).toEqual([true]);              // the early read settled, and did not clear stale
     second.resolve(emptySnapshot());
     await early;
@@ -371,8 +371,8 @@ describe("a stale view is drawn at once and says why (verify-qa's FAIL at 9819d8
     const live = liveWith(() => Promise.resolve(emptySnapshot()));
     let opens = 0;
     const sub = subscribeEventStream({ open: () => { opens += 1; return Promise.resolve(null); }, translate: fleetSignalOf,
-      onEvent: () => {}, onStatus: (status) => live.connectionStatus(status), reconnectDelayMs: 5 });
-    await vi.waitFor(() => expect(live.load().connection).toBe("unavailable"));
+      onEvent: () => {}, onStatus: (status) => { live.connectionStatus(status); }, reconnectDelayMs: 5 });
+    await vi.waitFor(() => { expect(live.load().connection).toBe("unavailable"); });
     await live.refresh();
     await new Promise((r) => setTimeout(r, 50));
     expect(opens).toBe(1);
@@ -460,7 +460,7 @@ describe("a stale view is drawn at once and says why (verify-qa's FAIL at 9819d8
     live.connectionStatus("connected");
     lines.length = 0;
     first.resolve(emptySnapshot());
-    await vi.waitFor(() => expect(calls).toBe(2));
+    await vi.waitFor(() => { expect(calls).toBe(2); });
     expect(lines).toHaveLength(1);
     expect(lines[0]).toMatch(/^pending .*Refreshing…/);
     expect(lines[0]).not.toContain("Could not refresh");

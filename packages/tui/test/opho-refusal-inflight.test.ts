@@ -21,7 +21,7 @@ describe("ambient refusal and in-flight work", () => {
       const signal = init?.signal;
       if (!signal) throw new Error("fixture expected a signal");
       signals.push(signal);
-      return new Promise<Response>((_resolve, reject) => signal.addEventListener("abort", () => reject(new Error("aborted")), { once: true }));
+      return new Promise<Response>((_resolve, reject) => { signal.addEventListener("abort", () => { reject(new Error("aborted")); }, { once: true }); });
     } });
     const first = errorOf(client.ps());
     const second = errorOf(client.projects());
