@@ -31,32 +31,35 @@ interface FencedBlockProps {
  *  language IS known but the body fails to parse, a plain code block
  *  is rendered so the source stays inspectable. */
 export function FencedBlockRenderer({ language, text }: FencedBlockProps): React.ReactElement | null {
-  if (language === "timeline") {
-    const r = parseTimelineBlock(text);
-    if (!r.ok) return <FallbackCode language={language} text={text} reason={r.reason} />;
-    return <DotTimeline entries={r.entries} testId={`fenced-block-${language}`} />;
+  switch (language) {
+    case "timeline": {
+      const r = parseTimelineBlock(text);
+      if (!r.ok) return <FallbackCode language={language} text={text} reason={r.reason} />;
+      return <DotTimeline entries={r.entries} testId={`fenced-block-${language}`} />;
+    }
+    case "stats": {
+      const r = parseStatsBlock(text);
+      if (!r.ok) return <FallbackCode language={language} text={text} reason={r.reason} />;
+      return <StatCardBand entries={r.entries} testId={`fenced-block-${language}`} />;
+    }
+    case "risk-table": {
+      const r = parseRiskTableBlock(text);
+      if (!r.ok) return <FallbackCode language={language} text={text} reason={r.reason} />;
+      return <RiskTableGrid entries={r.entries} testId={`fenced-block-${language}`} />;
+    }
+    case "compare": {
+      const r = parseCompareBlock(text);
+      if (!r.ok) return <FallbackCode language={language} text={text} reason={r.reason} />;
+      return <CompareTable columns={r.columns} rows={r.rows} testId={`fenced-block-${language}`} />;
+    }
+    case "slate": {
+      const r = parseSlateBlock(text);
+      if (!r.ok) return <FallbackCode language={language} text={text} reason={r.reason} />;
+      return <TLDRSlate testId={`fenced-block-${language}`}>{r.text}</TLDRSlate>;
+    }
+    default:
+      return null;
   }
-  if (language === "stats") {
-    const r = parseStatsBlock(text);
-    if (!r.ok) return <FallbackCode language={language} text={text} reason={r.reason} />;
-    return <StatCardBand entries={r.entries} testId={`fenced-block-${language}`} />;
-  }
-  if (language === "risk-table") {
-    const r = parseRiskTableBlock(text);
-    if (!r.ok) return <FallbackCode language={language} text={text} reason={r.reason} />;
-    return <RiskTableGrid entries={r.entries} testId={`fenced-block-${language}`} />;
-  }
-  if (language === "compare") {
-    const r = parseCompareBlock(text);
-    if (!r.ok) return <FallbackCode language={language} text={text} reason={r.reason} />;
-    return <CompareTable columns={r.columns} rows={r.rows} testId={`fenced-block-${language}`} />;
-  }
-  if (language === "slate") {
-    const r = parseSlateBlock(text);
-    if (!r.ok) return <FallbackCode language={language} text={text} reason={r.reason} />;
-    return <TLDRSlate testId={`fenced-block-${language}`}>{r.text}</TLDRSlate>;
-  }
-  return null;
 }
 
 function FallbackCode({ language, text, reason }: { language: string; text: string; reason: string }) {

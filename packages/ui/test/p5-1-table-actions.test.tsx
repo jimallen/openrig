@@ -78,7 +78,7 @@ describe("TopologyTableView P5.1-7 actions column + row click", () => {
   it("renders the actions column per agent row with no CMUX button (cmux was removed)", async () => {
     const { findByTestId, queryByTestId } = withQueryClient(<TopologyTableView />);
     const actions = await findByTestId("topology-table-actions-orch.lead");
-    expect(actions.textContent ?? "").not.toMatch(/cmux/i);
+    expect(actions.textContent).not.toMatch(/cmux/i);
     expect(queryByTestId("topology-table-cmux-orch.lead")).toBeNull();
   });
 

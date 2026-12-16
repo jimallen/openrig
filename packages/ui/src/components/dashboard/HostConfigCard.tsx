@@ -25,7 +25,10 @@ import { useSettings, useSetSetting, type SettingsKey } from "../../hooks/useSet
 import { useHosts, usePairHost, usePairPoll, type HostRow } from "../../hooks/useHosts.js";
 import type { JSX } from "react";
 
-function settingValue(settings: ReturnType<typeof useSettings>["data"], key: SettingsKey): string {
+function settingValue(
+  settings: { settings?: NonNullable<ReturnType<typeof useSettings>["data"]>["settings"] } | undefined,
+  key: SettingsKey,
+): string {
   const raw = settings?.settings?.[key];
   return typeof raw?.value === "string" ? raw.value : "";
 }

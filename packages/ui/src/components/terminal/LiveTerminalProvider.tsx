@@ -19,7 +19,9 @@ import type { JSX } from "react";
  *  site: `<LiveTerminalProvider cap={useTerminalCap()}>`. */
 export function useTerminalCap(): number {
   const { data } = useSettings();
-  const raw = data?.settings?.["ui.terminal.max_live_terminals"]?.value;
+  const settingsMap: NonNullable<ReturnType<typeof useSettings>["data"]>["settings"] | undefined =
+    data?.settings;
+  const raw = settingsMap?.["ui.terminal.max_live_terminals"]?.value;
   const n = typeof raw === "number" ? raw : typeof raw === "string" ? parseInt(raw, 10) : NaN;
   return Number.isFinite(n) && n >= 1 ? n : MAX_LIVE_TERMINALS;
 }

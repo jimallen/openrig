@@ -177,7 +177,7 @@ describe("FleetPage — the glance (locked twin fleet-glance-route-dark anatomy)
     });
     const { getByTestId } = renderFleetPage();
     await waitFor(() => expect(getByTestId("fleet-rollup")).toBeTruthy());
-    const rollup = getByTestId("fleet-rollup").textContent ?? "";
+    const rollup = getByTestId("fleet-rollup").textContent;
     expect(rollup).toContain("● 7 need you");
     expect(rollup).toContain("▲ 9 exceptions");
     expect(rollup).toContain("3 hosts");

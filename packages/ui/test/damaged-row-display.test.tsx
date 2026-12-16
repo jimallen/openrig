@@ -92,7 +92,7 @@ describe("OF-136 workflow instance rows", () => {
   it("the row says DAMAGED, names the columns and says position is unknown, instead of FAILED/ACTIVE and a step", async () => {
     const view = inRouter(<ul><WorkflowInstanceRow instance={{ ...DAMAGED, currentStepId: "build" }} /></ul>);
     const row = await waitFor(() => view.getByTestId(`workflow-instance-row-${DAMAGED.instanceId}`));
-    const text = row.textContent ?? "";
+    const text = row.textContent;
     expect(text).toContain("DAMAGED");
     expect(text).toContain("current_frontier_json unreadable");
     expect(text).toContain("do not act on it");

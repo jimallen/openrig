@@ -100,11 +100,9 @@ async function advanceToStep(target: "validated" | "configure" | "planned" | "do
   await waitFor(() => expect(screen.getByTestId("source-path-input")).toBeTruthy());
   act(() => { fireEvent.change(screen.getByTestId("source-path-input"), { target: { value: "/test/pkg" } }); });
 
-  if (target === "validated" || target === "configure" || target === "planned" || target === "done") {
-    mockValidateSuccess();
-    act(() => { fireEvent.click(screen.getByTestId("validate-btn")); });
-    await waitFor(() => expect(screen.getByTestId("manifest-summary")).toBeTruthy());
-  }
+  mockValidateSuccess();
+  act(() => { fireEvent.click(screen.getByTestId("validate-btn")); });
+  await waitFor(() => expect(screen.getByTestId("manifest-summary")).toBeTruthy());
 
   if (target === "configure" || target === "planned" || target === "done") {
     act(() => { fireEvent.click(screen.getByTestId("configure-btn")); });

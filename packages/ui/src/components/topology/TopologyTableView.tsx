@@ -262,7 +262,7 @@ function TopologyActionsCell({ row }: { row: AgentRow }) {
         <TerminalPreviewPopover
           rigId={row.rigId}
           logicalId={row.logicalId}
-          sessionName={row.sessionName ?? null}
+          sessionName={row.sessionName}
           reducedMotion={false}
           testIdPrefix={`topology-table-${row.logicalId}`}
           buttonClassName="inline-flex h-7 w-7 items-center justify-center border border-outline-variant bg-surface-lowest/65 text-on-surface shadow-[1px_1px_0_rgba(46,52,46,0.12)] transition-colors hover:bg-surface-low hover:text-on-surface focus:outline-none focus:ring-2 focus:ring-on-surface/20"

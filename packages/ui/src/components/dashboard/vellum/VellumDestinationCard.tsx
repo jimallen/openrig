@@ -122,7 +122,7 @@ export function VellumDestinationCard(props: VellumDestinationCardProps): JSX.El
         {layout === "schematic" && (
           <SchematicLayout label={label} num={num} icon={icon} body={body} graphic={graphic} to={to} accent={accent} textClass={textClass} callouts={callouts} washed={washed} />
         )}
-        {(layout === "numeral" || !layout) && (
+        {layout === "numeral" && (
           <NumeralLayout big={stackedNum} numClass={numClass} graphic={graphic} body={body} label={label} icon={icon} to={to} accent={accent} textClass={textClass} />
         )}
 

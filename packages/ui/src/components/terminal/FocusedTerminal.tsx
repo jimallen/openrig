@@ -367,8 +367,6 @@ export function FocusedTerminal({ sessionName, daemonBaseUrl, fit = "natural", i
 
     (() => {
       try {
-        if (cleanedUp) return;
-
         const term = new Terminal({
           cursorBlink: true,
           cols: LIVE_TERMINAL_COLS,

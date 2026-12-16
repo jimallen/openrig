@@ -1135,7 +1135,7 @@ describe("RigNode spec hint", () => {
     );
 
     const badge = screen.getByTestId("context-badge-unknown");
-    expect(badge.textContent?.trim()).toBe("?");
+    expect(badge.textContent.trim()).toBe("?");
   });
 
   it("renders amber for warning-range context (60-80%)", () => {
