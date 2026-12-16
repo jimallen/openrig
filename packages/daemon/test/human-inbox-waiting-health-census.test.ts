@@ -9,6 +9,7 @@ import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { createDaemon } from "../src/startup.js";
 import { HumanInboxWaitingHealthSource } from "../src/domain/health/human-inbox-waiting-health.js";
 import { sqliteInboxWaitingRows } from "../src/adapters/sqlite-human-inbox-waiting-rows.js";
+import { must } from "./helpers/must.js";
 
 // Nothing here can post a macOS notification: the banner path is retired, and the last test below pins that no
 // banner program is named anywhere in the daemon source.
@@ -22,8 +23,8 @@ const dirs: string[] = [];
 const open: Database.Database[] = [];
 
 afterEach(() => {
-  while (open.length) { try { open.pop()!.close(); } catch { /* closed */ } }
-  while (dirs.length) rmSync(dirs.pop()!, { recursive: true, force: true });
+  while (open.length) { try { must(open.pop()).close(); } catch { /* closed */ } }
+  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
 function tempDir(prefix: string): string {
@@ -156,7 +157,7 @@ describe("daemon wiring", () => {
     seeded.close();
     const daemon = await createDaemon({ dbPath: file });
     open.push(daemon.db);
-    const coverage = daemon.deps.healthProjection!.list().coverage ?? [];
+    const coverage = must(daemon.deps.healthProjection).list().coverage ?? [];
     const row = coverage.find((c) => c.source === "human-inbox-waiting");
     expect(row).toMatchObject({ status: "notice", partial: false });
     // Not a failed or partial source for any reader that looks for those rows (Attention, the finding wake, the CLI/TUI partial list).
@@ -177,7 +178,7 @@ describe("daemon wiring", () => {
     seeded.close();
     const daemon = await createDaemon({ dbPath: file });
     open.push(daemon.db);
-    expect((daemon.deps.healthProjection!.list().coverage ?? []).map((c) => c.source)).not.toContain("human-inbox-waiting");
+    expect((must(daemon.deps.healthProjection).list().coverage ?? []).map((c) => c.source)).not.toContain("human-inbox-waiting");
   });
 });
 

@@ -8,6 +8,7 @@ import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { must } from "./helpers/must.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const commandsDir = join(here, "..", "..", "cli", "src", "commands");
@@ -32,11 +33,11 @@ function census(): Found[] {
   const out: Found[] = [];
   for (const file of readdirSync(commandsDir).filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts")).sort()) {
     const src = readFileSync(join(commandsDir, file), "utf8");
-    const options = [...new Set([...src.matchAll(OPTION_RE)].map((m) => m[1]!))].sort();
+    const options = [...new Set([...src.matchAll(OPTION_RE)].map((m) => must(m[1])))].sort();
     const positional = POSITIONAL_RE.test(src);
     POSITIONAL_RE.lastIndex = 0;
     if (options.length === 0 && !positional) continue;
-    const commandNames = [...new Set([...src.matchAll(/new Command\("([a-z-]+)"\)/g)].map((m) => m[1]!))];
+    const commandNames = [...new Set([...src.matchAll(/new Command\("([a-z-]+)"\)/g)].map((m) => must(m[1])))];
     out.push({ stem: file.replace(/\.ts$/, ""), options, positional, commandNames });
   }
   return out;
@@ -64,7 +65,7 @@ describe("rig-body-guard census: every CLI file with text-carrying inputs is cov
     for (const [name, flags] of Object.entries(guard.FLAG_COMMANDS)) {
       const member = found.find((f) => f.stem === name || f.commandNames.includes(name));
       expect(member, `${name} has no text option left in the CLI: drop it from FLAG_COMMANDS`).toBeDefined();
-      const declared = new Set(member!.options);
+      const declared = new Set(must(member).options);
       // 'expect-account' is free text that is not a message; it is guarded on purpose.
       for (const flag of flags) expect(declared.has(flag) || flag === "--expect-account", `${name} ${flag}`).toBe(true);
       for (const flag of declared) expect(flags, `${name} declares ${flag} which the guard does not read`).toContain(flag);
@@ -74,7 +75,7 @@ describe("rig-body-guard census: every CLI file with text-carrying inputs is cov
   it("no stale guard key: every guarded name is a command the CLI defines", () => {
     const allNames: Set<string> = new Set();
     for (const file of readdirSync(commandsDir).filter((f) => f.endsWith(".ts"))) {
-      for (const m of readFileSync(join(commandsDir, file), "utf8").matchAll(/new Command\("([a-z-]+)"\)/g)) allNames.add(m[1]!);
+      for (const m of readFileSync(join(commandsDir, file), "utf8").matchAll(/new Command\("([a-z-]+)"\)/g)) allNames.add(must(m[1]));
     }
     const index = readFileSync(join(commandsDir, "..", "index.ts"), "utf8");
     for (const name of guarded) {

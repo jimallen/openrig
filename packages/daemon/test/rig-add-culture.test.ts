@@ -44,6 +44,7 @@ import { inventoryOver } from "./helpers/seat-inventory.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { must } from "./helpers/must.js";
 
 // `rig add` builds a synthetic one-pod spec around the existing pod. That spec never carried the rig's
 // culture_file, and the rig record does not store it, so a seat added to a RUNNING rig got the OpenRig
@@ -160,7 +161,7 @@ describe("rig add: the rig's own culture reaches a seat added to a running rig",
     const f = await runningRig();
     const out = await f.inst.addMemberToPod(mintRigId(f.rigId), "dev", f.member(), f.rigRoot, { admit: admitAnyTask, cultureFile: "CULTURE.md" });
     expect(out.ok, JSON.stringify(out)).toBe(true);
-    const guidance = f.read("CLAUDE.md")!;
+    const guidance = must(f.read("CLAUDE.md"));
     // The marker sits INSIDE a managed block (BEGIN ... marker ... END), not loose in the file.
     expect(guidance).toMatch(new RegExp(`${BEGIN}[^\\n]*-->\\n(?:(?!<!-- END)[\\s\\S])*${MARKER}`));
     expect(f.startupPaths("dev.mgr")).toContain("CULTURE.md");
@@ -173,7 +174,7 @@ describe("rig add: the rig's own culture reaches a seat added to a running rig",
     const out = await f.inst.addMemberToPod(mintRigId(f.rigId), "dev", f.member(), f.rigRoot, { admit: admitAnyTask, cultureFile: "shipped:rigs/launch/kernel/culture/CULTURE.md" });
     expect(out.ok, JSON.stringify(out)).toBe(true);
     const shipped = fs.readFileSync(nodePath.resolve(import.meta.dirname, "../specs/rigs/launch/kernel/culture/CULTURE.md"), "utf8");
-    const firstLine = shipped.split("\n").find((l) => l.trim().length > 0)!;
+    const firstLine = must(shipped.split("\n").find((l) => l.trim().length > 0));
     expect(f.read("CLAUDE.md")).toContain(firstLine);
     f.db.close();
   });
@@ -364,9 +365,9 @@ describe("POST /api/rigs/:rigId/pods/:pod/members carries cultureFile to the ins
   it("a string cultureFile reaches addMemberToPod's options; absent reaches it as undefined", async () => {
     const { db, spy, post } = route();
     await post({ member, rigRoot: "/rr", cultureFile: "CULTURE.md" });
-    expect(spy.mock.calls[0]![4]).toMatchObject({ cultureFile: "CULTURE.md" });
+    expect(must(spy.mock.calls[0])[4]).toMatchObject({ cultureFile: "CULTURE.md" });
     await post({ member, rigRoot: "/rr" });
-    expect(spy.mock.calls[1]![4]?.cultureFile).toBeUndefined();
+    expect(must(spy.mock.calls[1])[4]?.cultureFile).toBeUndefined();
     db.close();
   });
 

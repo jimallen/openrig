@@ -3,6 +3,7 @@ import { chmodSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync,
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { spawnSync } from "node:child_process";
+import { must } from "./helpers/must.js";
 const hook = resolve(import.meta.dirname, "../assets/plugins/openrig-core/hooks/scripts/refocus.cjs");
 let root: string;
 let env: NodeJS.ProcessEnv;
@@ -47,7 +48,7 @@ const context = (r: ReturnType<typeof run>) => {
   const parsed = JSON.parse(r.stdout) as { hookSpecificOutput: { additionalContext: string } };
   return parsed.hookSpecificOutput.additionalContext;
 };
-const calls = () => existsSync(env["CALLS"]!) ? readFileSync(env["CALLS"]!, "utf8").trim().split("\n") : [];
+const calls = () => existsSync(must(env["CALLS"])) ? readFileSync(must(env["CALLS"]), "utf8").trim().split("\n") : [];
 it.each(["claude", "codex"])("%s carries only A's role after PostCompact and reuses the work response", (runtime) => {
   expect(run(runtime, "PostCompact").stdout).toBe("");
   const text = context(run(runtime, "UserPromptSubmit"));
@@ -85,7 +86,7 @@ it("honors work-only and disabled hooks without extra role lookups", () => {
   expect(calls()).toEqual([]);
 });
 it("shows multiple marked entries and distinguishes absence from malformed answers", () => {
-  const answer = JSON.parse(env["ANSWER"]!) as {
+  const answer = JSON.parse(must(env["ANSWER"])) as {
     currentWork: { workNodePath: string } | null;
     currentWorkBasis?: string;
     role: { state: string; files: Record<string, unknown>[] };
@@ -97,7 +98,7 @@ it("shows multiple marked entries and distinguishes absence from malformed answe
 
 
 it("includes role in topology-only mode without inventing a current work node", () => {
-  const answer = JSON.parse(env["ANSWER"]!) as {
+  const answer = JSON.parse(must(env["ANSWER"])) as {
     currentWork: { workNodePath: string } | null;
     currentWorkBasis?: string;
   };

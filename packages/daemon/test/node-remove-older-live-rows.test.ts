@@ -28,6 +28,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
 import { SqliteRigDirectory } from "../src/adapters/sqlite-rig-directory.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { must } from "./helpers/must.js";
 
 const OLD = "dev-impl-old@team";
 const NEW = "dev-impl-new@team";
@@ -102,7 +103,7 @@ describe("node removal ends every live row of the node (OF-66)", () => {
     expect(result).toMatchObject({ ok: true, sessionsKilled: 2 });
     expect(killed().sort()).toEqual([NEW, OLD]);
     expect(detachedEvents().sort()).toEqual([NEW, OLD]);
-    expect(rigRepo.getRig(rig.id)!.nodes).toHaveLength(0);
+    expect(must(rigRepo.getRig(rig.id)).nodes).toHaveLength(0);
   });
 
   it("kills an older live row behind a newest row that already exited", async () => {
@@ -229,7 +230,7 @@ describe("node removal ends every live row of the node (OF-66)", () => {
     expect(result).toMatchObject({ ok: false, code: "kill_failed" });
     expect(!result.ok && result.error).toContain(`older session '${OLD}'`);
     expect(!result.ok && result.error).toContain("boom");
-    expect(rigRepo.getRig(rig.id)!.nodes).toHaveLength(1);
+    expect(must(rigRepo.getRig(rig.id)).nodes).toHaveLength(1);
     // N2: the older sessions go first, so the failed removal leaves the seat's working newest session alive.
     expect(killed()).not.toContain(NEW);
   });
@@ -246,7 +247,7 @@ describe("node removal ends every live row of the node (OF-66)", () => {
     expect(result).toMatchObject({ ok: false, code: "kill_failed" });
     expect(!result.ok && result.error).toContain(`Failed to kill session '${NEW}': boom`);
     expect(!result.ok && result.error).toContain(`older sessions '${OLD}' were already killed`);
-    expect(rigRepo.getRig(rig.id)!.nodes).toHaveLength(1);
+    expect(must(rigRepo.getRig(rig.id)).nodes).toHaveLength(1);
     killSession.mockImplementation((name: string) => Promise.resolve(name === OLD ? { ok: false as const, code: "session_not_found", message: "gone" } : { ok: true as const }));
     expect(await lifecycle.removeNode(rig.id, "dev.impl")).toMatchObject({ ok: true });
   });
@@ -343,7 +344,7 @@ describe("node removal ends every live row of the node (OF-66)", () => {
     const refused = await lifecycle.shrinkPod(rig.id, "dev");
     expect(refused).toMatchObject({ ok: false, code: "active_qitems" });
     expect(killSession).not.toHaveBeenCalled();
-    expect(rigRepo.getRig(rig.id)!.nodes).toHaveLength(1);
+    expect(must(rigRepo.getRig(rig.id)).nodes).toHaveLength(1);
 
     db.prepare("UPDATE queue_items SET state = 'done' WHERE qitem_id = ?").run(work.qitemId);
     const shrunk = await lifecycle.shrinkPod(rig.id, "dev");

@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("../src/domain/generated-file-hygiene.js", () => ({ excludeNewGeneratedFiles: () => [] }));
 
 import { MANAGED_BLOCK_END, MANAGED_BLOCK_START, mergeManagedBlock } from "../src/domain/managed-blocks.js";
+import { must } from "./helpers/must.js";
 
 const DOLLAR_TEXT = "echo $$ pid; printf $'\\n'; regex $& and $` and $'; keep $1 literal";
 const FILE = "/ws/AGENTS.md";
@@ -16,7 +17,7 @@ function memoryFs(files: Record<string, string> = {}) {
   return {
     store,
     exists: (p: string) => p in store,
-    readFile: (p: string) => { if (p in store) return store[p]!; throw new Error(`Not found: ${p}`); },
+    readFile: (p: string) => { if (p in store) return must(store[p]); throw new Error(`Not found: ${p}`); },
     writeFile: (p: string, c: string) => { store[p] = c; },
     mkdirp: () => {},
   };
@@ -32,7 +33,7 @@ describe("managed blocks keep authored $ sequences literal", () => {
     for (let i = 0; i < 3; i++) {
       mergeManagedBlock(fs, FILE, "core", DOLLAR_TEXT);
       // Trailing blank-line growth on re-merge is pre-existing and out of scope here.
-      expect(fs.store[FILE]!.trimEnd()).toBe(managedBlock("core", DOLLAR_TEXT));
+      expect(must(fs.store[FILE]).trimEnd()).toBe(managedBlock("core", DOLLAR_TEXT));
     }
   });
 
@@ -43,7 +44,7 @@ describe("managed blocks keep authored $ sequences literal", () => {
     const expected = `${before}${managedBlock("core", DOLLAR_TEXT)}${after}`;
     for (let i = 0; i < 3; i++) {
       mergeManagedBlock(fs, FILE, "core", DOLLAR_TEXT);
-      expect(fs.store[FILE]!.trimEnd()).toBe(expected.trimEnd());
+      expect(must(fs.store[FILE]).trimEnd()).toBe(expected.trimEnd());
     }
   });
 
@@ -53,7 +54,7 @@ describe("managed blocks keep authored $ sequences literal", () => {
     const after = "\n\nAfter $' text\n";
     const fs = memoryFs({ [FILE]: `${before}${legacy}${after}` });
     mergeManagedBlock(fs, FILE, "core", DOLLAR_TEXT);
-    expect(fs.store[FILE]!.trimEnd()).toBe(`${before}${managedBlock("core", DOLLAR_TEXT)}${after}`.trimEnd());
+    expect(must(fs.store[FILE]).trimEnd()).toBe(`${before}${managedBlock("core", DOLLAR_TEXT)}${after}`.trimEnd());
     expect(fs.store[FILE]).not.toContain("RIGGED MANAGED BLOCK");
   });
 });

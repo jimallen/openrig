@@ -14,6 +14,7 @@ import { spawn } from "node:child_process";
 import { describe, expect, it } from "vitest";
 import { piSeatPaths, PI_RUNNER_READY_MARKER, PI_RUNNER_ERROR_MARKER } from "../src/adapters/pi-runner-protocol.js";
 import { MAX_LOAD_SCALE, waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
+import { must } from "./helpers/must.js";
 
 describe.skipIf(process.platform === "win32")("OF-119: the real runner main() keeps its sidecar alive and replaces it atomically", () => {
   it("an idle ready runner rewrites the sidecar with a newer aliveAt, every write going through a temp file and a rename", async () => {
@@ -68,7 +69,7 @@ data:{sessionFile:${JSON.stringify(sessionFile)},sessionId:'offline'}}));
         await new Promise(resolve => setTimeout(resolve, 50));
         later = read();
       }
-      expect(Date.parse(later!.aliveAt!)).toBeGreaterThan(Date.parse(first!.aliveAt!));
+      expect(Date.parse(must(must(later).aliveAt))).toBeGreaterThan(Date.parse(must(must(first).aliveAt)));
       const renames = fs.readFileSync(renameLog, "utf8").trim().split("\n");
       expect(renames.length).toBeGreaterThanOrEqual(2); // the ready write and the tick
       for (const line of renames) expect(line).toBe(`${runnerStatePath}.tmp -> ${runnerStatePath}`);

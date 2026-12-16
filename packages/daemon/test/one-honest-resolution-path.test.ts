@@ -34,6 +34,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 // OPR.0.5.4.2 — one honest resolution path. The deterministic injected-exec
 // reproduction (diagnosis row 2b986f35) inverted into regression tests: the
 // adapter's probe classifies three error classes and the shared resolution
@@ -236,7 +237,7 @@ describe("one path at the verbs: send and capture surface the transport outcome"
       expect(verdictRows()).toHaveLength(0);
       // The EFFECT, not just the indicator (proof item 4): the live seat stays
       // projected as running after the blip.
-      const entry = new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db) }).getEntries()[0]!;
+      const entry = must(new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db) }).getEntries()[0]);
       expect(entry.runningCount).toBe(1);
       expect(entry.status).toBe("running");
     });
@@ -245,7 +246,7 @@ describe("one path at the verbs: send and capture surface the transport outcome"
       seedSeat();
       await transportOver(SOCKET_GONE).capture(SEAT);
       expect(verdictRows()).toHaveLength(0);
-      const entry = new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db) }).getEntries()[0]!;
+      const entry = must(new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db) }).getEntries()[0]);
       expect(entry.runningCount).toBe(1);
       expect(entry.status).toBe("running");
     });
@@ -257,9 +258,9 @@ describe("one path at the verbs: send and capture surface the transport outcome"
       await transportOver(SESSION_GONE, () => observedAt).send(SEAT, "hello");
       const rows = verdictRows();
       expect(rows).toHaveLength(1);
-      expect(rows[0]!.reason).toBe("session_missing");
+      expect(must(rows[0]).reason).toBe("session_missing");
       // Opposite discriminator: positive absence DOES change the projection.
-      const entry = new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db) }).getEntries()[0]!;
+      const entry = must(new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db) }).getEntries()[0]);
       expect(entry.runningCount).toBe(0);
       expect(entry.status).not.toBe("running");
     });

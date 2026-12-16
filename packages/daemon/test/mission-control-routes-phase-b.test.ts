@@ -37,6 +37,7 @@ import { SqliteMissionControlAuditSearch } from "../src/adapters/sqlite-mission-
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { objectOf, objectsOf } from "./helpers/json-values.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { must } from "./helpers/must.js";
 
 class FakeAdapter implements NotificationAdapter {
   readonly mechanism = "fake";
@@ -186,8 +187,8 @@ describe("mission-control routes Phase B (PL-005)", () => {
       const res = await app.request("/api/mission-control/audit");
       expect(res.status).toBe(200);
       const [row] = objectsOf(objectOf(await res.json(), "audit page")["rows"], "rows");
-      expect(row!["actedAt"]).toBe("2026-05-04 05:00:00");
-      expect(Object.keys(row!)).toEqual(Object.keys(entry));
+      expect(must(row)["actedAt"]).toBe("2026-05-04 05:00:00");
+      expect(Object.keys(must(row))).toEqual(Object.keys(entry));
     });
 
     it("returns rows + pagination metadata", async () => {
@@ -216,7 +217,7 @@ describe("mission-control routes Phase B (PL-005)", () => {
       const res = await app.request(`/api/mission-control/audit?qitem_id=${a.qitemId}`);
       const body = (await res.json()) as { rows: { qitemId: string }[] };
       expect(body.rows).toHaveLength(1);
-      expect(body.rows[0]!.qitemId).toBe(a.qitemId);
+      expect(must(body.rows[0]).qitemId).toBe(a.qitemId);
     });
 
     it("returns 400 on unknown action_verb (audit-browse rejects with structured error)", async () => {
@@ -264,7 +265,7 @@ describe("mission-control routes Phase B (PL-005)", () => {
       const body = (await res.json()) as { ok: boolean; mechanism: string };
       expect(body.ok).toBe(true);
       expect(body.mechanism).toBe("fake");
-      expect(adapter!.calls).toHaveLength(1);
+      expect(must(adapter).calls).toHaveLength(1);
     });
   });
 
