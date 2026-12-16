@@ -427,3 +427,13 @@ it("workspaces-39r49 L407: seatGitHookOverride starts at 0 for a partly numeric 
     GIT_CONFIG_VALUE_0: "/dev/null",
   });
 });
+
+it("workspaces-39r49 L408: a throwing pane read leaves shell null and keeps the fallback line free of POSIX assignments", async () => {
+  const f = fixture();
+  f.tmux.getPaneCommand.mockRejectedValue(Error("pane read failed"));
+  expect(await f.launch.command("seat@rig", "claude")).toBe("claude");
+  expect(f.warn).toHaveBeenCalledTimes(1);
+  expect(String(f.warn.mock.calls[0]![0])).toBe(
+    `[seat launch] Environment correction unavailable for seat@rig (pane_read_failed); using the previous launch command.${gitNotOff("none")}`,
+  );
+});
