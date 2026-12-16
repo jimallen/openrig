@@ -103,7 +103,8 @@ export class StartupController {
       this.state.detail = "";
       this.state.connection = "up";
       this.state.rigs = rigs.sort((a, b) => Number(b.name === "kernel") - Number(a.name === "kernel") || a.name.localeCompare(b.name));
-      if (this.state.rig && this.state.rigs.some((r) => r.id === this.state.rig!.rigId)) await this.readRig(this.state.rig.rigId);
+      const currentRig = this.state.rig;
+      if (currentRig && this.state.rigs.some((r) => r.id === currentRig.rigId)) await this.readRig(currentRig.rigId);
       else { this.state.page = "rigs"; this.state.selected = 0; }
       this.state.notice = "Daemon connected. Choose what to bring back.";
       // Connected users can inspect work regardless of the rigs' lifecycle states.
@@ -115,7 +116,7 @@ export class StartupController {
       }
     });
   }
-  private async readRig(id: string, action = false) {
+  private async readRig(id: string, action = false): Promise<StartupRig> {
     const client = action ? this.deps.client.forAction() : this.deps.client;
     const rig = await client.startupRequest<StartupRig>(`/${encodeURIComponent(id)}`, undefined, value => isStartupRig(value) && value.rigId === id);
     rig.seats.sort((a, b) => Number(b.logicalId === "operator.agent") - Number(a.logicalId === "operator.agent") || a.logicalId.localeCompare(b.logicalId));
@@ -124,6 +125,7 @@ export class StartupController {
     this.state.selected = Math.min(this.state.selected, Math.max(0, rig.seats.length - 1));
     this.state.consent = undefined;
     this.state.freshBlocked = undefined;
+    return rig;
   }
   /** The first read of the rig list is in flight: the page has nothing to choose yet. */
   private firstRead(): boolean { return this.state.busy && this.state.page === "probe"; }
@@ -193,40 +195,42 @@ export class StartupController {
         s.notice = "Kernel prepared. The operator is recommended; choose the seat to start.";
       }); return;
     }
-    if (s.page === "rigs" && key === "enter" && s.rigs[s.selected]) {
-      await this.run(async () => { const id = s.rigs[s.selected]!.id; s.selected = 0; await this.readRig(id, true); s.notice = "Only the selected seat will be started. Other seats retain their history."; }); return;
+    const selectedRig = s.rigs[s.selected];
+    if (s.page === "rigs" && key === "enter" && selectedRig) {
+      await this.run(async () => { const id = selectedRig.id; s.selected = 0; await this.readRig(id, true); s.notice = "Only the selected seat will be started. Other seats retain their history."; }); return;
     }
-    const seat = s.rig?.seats[s.selected];
-    if (s.page === "seats" && key === "t" && s.rig?.seats.some((seat) => seat.observed.state === "transport_unavailable")) {
+    const rig = s.rig;
+    const seat = rig?.seats[s.selected];
+    if (s.page === "seats" && key === "t" && rig && rig.seats.some((seat) => seat.observed.state === "transport_unavailable")) {
       await this.run(async () => {
         s.notice = "Starting the terminal service only…"; this.changed();
         await this.deps.client.forAction().startupRequest("/terminal", {});
-        await this.readRig(s.rig!.rigId, true);
+        await this.readRig(rig.rigId, true);
         s.notice = "Terminal service available. Choose the seat and conversation deliberately.";
       }); return;
     }
-    if (s.page === "seats" && seat && key === "o" && ["running", "attention_required"].includes(seat.observed.state)) {
+    if (s.page === "seats" && rig && seat && key === "o" && ["running", "attention_required"].includes(seat.observed.state)) {
       await this.run(async () => {
         if (!this.deps.onNative) throw new Error("Native terminal access is unavailable in this TUI launcher.");
         await this.deps.onNative(seat);
-        await this.readRig(s.rig!.rigId, true);
+        await this.readRig(rig.rigId, true);
         s.notice = "Returned from the existing native terminal. Inspect its state before continuing.";
       }); return;
     }
-    if (s.page === "seats" && seat && key === "c" && seat.contextPending) {
-      await this.launch(s.rig!.rigId, seat, "continue"); return;
+    if (s.page === "seats" && rig && seat && key === "c" && seat.contextPending) {
+      await this.launch(rig.rigId, seat, "continue"); return;
     }
-    if (s.page === "seats" && seat && key === "f" && seat.hasHistory && seat.freshAllowed !== false && !s.freshBlocked) {
-      s.consent = { rigId: s.rig!.rigId, seat: { ...seat } }; s.page = "confirm";
+    if (s.page === "seats" && rig && seat && key === "f" && seat.hasHistory && seat.freshAllowed !== false && !s.freshBlocked) {
+      s.consent = { rigId: rig.rigId, seat: { ...seat } }; s.page = "confirm";
       this.changed(); return;
     }
     if (s.page === "confirm" && key === "y" && s.consent) {
       const consent = s.consent; s.consent = undefined; s.page = "seats";
       await this.launch(consent.rigId, consent.seat, "fresh"); return;
     }
-    if (s.page === "seats" && seat && key === "enter") {
-      if (["running", "attention_required"].includes(seat.observed.state)) { s.open = false; void this.deps.onWork(s.rig, seat); this.changed(); return; }
-      await this.launch(s.rig!.rigId, seat, seat.hasHistory ? "resume" : "start");
+    if (s.page === "seats" && rig && seat && key === "enter") {
+      if (["running", "attention_required"].includes(seat.observed.state)) { s.open = false; void this.deps.onWork(rig, seat); this.changed(); return; }
+      await this.launch(rig.rigId, seat, seat.hasHistory ? "resume" : "start");
     }
   }
   private async launch(rigId: string, seat: StartupSeat, action: string) {
@@ -247,16 +251,17 @@ export class StartupController {
         throw error;
       }
       const notice = this.state.notice;
+      let refreshedRig: StartupRig;
       try {
-        await this.readRig(rigId, true);
+        refreshedRig = await this.readRig(rigId, true);
       } catch (error) {
         if (error instanceof DaemonRefusalError) throw error;
         // The launch response is known; only this later observation failed.
         this.state.notice = `${notice}\nStatus refresh unavailable: ${redactHostUrlInText(error instanceof Error ? error.message : String(error), this.deps.client.baseUrl)}`;
         return;
       }
-      this.state.selected = Math.max(0, this.state.rig!.seats.findIndex((s) => s.nodeId === seat.nodeId));
-      const observed = this.state.rig!.seats[this.state.selected]?.observed;
+      this.state.selected = Math.max(0, refreshedRig.seats.findIndex((s) => s.nodeId === seat.nodeId));
+      const observed = refreshedRig.seats[this.state.selected]?.observed;
       this.state.notice = observed && observed.state !== "running" ? [observed.detail, ...warnings].join("\n") : notice;
     });
   }

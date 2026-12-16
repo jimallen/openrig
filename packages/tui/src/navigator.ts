@@ -142,7 +142,12 @@ export function navigatorDisplay(
  * whole name, no meta), so the pane can grow until every name stands in full. */
 export function navigatorNaturalWidth(rows: ExplorerRow[], snap: FleetSnapshot): number {
   const labels = navigatorDisplay(rows, snap, 0).labels;
-  return rows.reduce((widest, row, i) => (keyDepth(row) > 0 ? Math.max(widest, labels[i]!.length) : widest), 0);
+  return rows.reduce((widest, row, i) => {
+    if (keyDepth(row) <= 0) return widest;
+    const label = labels[i];
+    if (label === undefined) throw new Error(`navigatorDisplay returned no label at index ${String(i)}`);
+    return Math.max(widest, label.length);
+  }, 0);
 }
 
 /** compat view (tests/callers that only need labels) */
@@ -152,11 +157,11 @@ export function navigatorLabels(rows: ExplorerRow[], snap: FleetSnapshot, width:
 
 function navigatorLabelsInner(rows: ExplorerRow[], snap: FleetSnapshot, width: number, metasOut: (NavigatorMeta[] | null)[]): string[] {
   const depths = rows.map((row) => keyDepth(row));
-  const isLast = rows.map((_, i) => {
-    const depth = depths[i]!;
+  const isLast = depths.map((depth, i) => {
     if (depth <= 0) return true;
-    for (let j = i + 1; j < rows.length; j++) {
-      const other = depths[j]!;
+    for (let j = i + 1; j < depths.length; j++) {
+      const other = depths[j];
+      if (other === undefined) throw new Error(`missing depth at index ${String(j)}`);
       if (other < 0) continue;
       if (other < depth) return true;
       if (other === depth) return false;
@@ -170,16 +175,20 @@ function navigatorLabelsInner(rows: ExplorerRow[], snap: FleetSnapshot, width: n
   // for the first │ (which a rail would shadow).
   const railOpen: boolean[] = []; // per depth level: does a later sibling exist?
   return rows.map((row, i) => {
-    const depth = depths[i]!;
+    const depth = depths[i];
+    if (depth === undefined) throw new Error(`missing depth at row ${String(i)}`);
     if (depth < 0) { metasOut.push(null); return row.label; } // keyless rows untouched
     if (depth === 0) {
       metasOut.push(null);
       return row.label;
     }
-    railOpen[depth] = !isLast[i]!;
+    const last = isLast[i];
+    if (last === undefined) throw new Error(`missing isLast flag at row ${String(i)}`);
+    railOpen[depth] = !last;
     const guides = Array.from({ length: depth - 1 }, (_, level) => (railOpen[level + 1] ? "┃ " : "  ")).join("");
-    const branch = isLast[i] ? "┗━ " : "┣━ ";
-    const parsed = parseKey(row.key)!;
+    const branch = last ? "┗━ " : "┣━ ";
+    const parsed = parseKey(row.key);
+    if (!parsed) throw new Error(`row at depth ${String(depth)} has unparseable key: ${String(row.key)}`);
     let content = contentOf(row, parsed, snap);
     const meta = metaOf(row, snap);
     const prefix = ` ${guides}${branch}`;

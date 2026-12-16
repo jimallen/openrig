@@ -37,7 +37,10 @@ function paintExplorer(text: string, s: Style, focused: boolean): string {
   // Slice-17 re-skin: branch guides paint faint (chrome), the row body keeps
   // its own rules — the tree rails read as structure, never as content.
   const tree = /^( *(?:[┃ ] )*(?:┣━|┗━) )(.*)$/.exec(text);
-  if (tree) return s.paint("chrome", tree[1]!) + paintExplorerBody(tree[2]!, s);
+  if (tree) {
+    const [, guide = "", body = ""] = tree;
+    return s.paint("chrome", guide) + paintExplorerBody(body, s);
+  }
   return paintExplorerBody(text, s);
 }
 
@@ -45,7 +48,10 @@ function paintExplorer(text: string, s: Style, focused: boolean): string {
  * names default ink); the right-aligned meta column always dims */
 function paintExplorerBody(text: string, s: Style): string {
   const meta = /^(.*?\S)( +)((?:\S+ · )?(?:[0-9]+%|—)|[0-9]+)$/.exec(text);
-  if (meta) return paintExplorerBody(meta[1]!, s) + meta[2]! + s.paint("dim", meta[3]!);
+  if (meta) {
+    const [, head = "", gap = "", tail = ""] = meta;
+    return paintExplorerBody(head, s) + gap + s.paint("dim", tail);
+  }
   if (text.includes("⚑")) return s.paint("warn", text);
   if (text.includes('(unreachable)')) {
     const at = text.indexOf("(unreachable)");
@@ -78,11 +84,12 @@ function paintAlertLine(text: string, token: "warn" | "error", s: Style): string
   };
   if (!cols)
     return paintFlag(body) + suffix;
+  const [, mark = "", kind = "", host, target = "", detail = ""] = cols;
   return (
-    paintFlag(cols[1]! + cols[2]!) +
-    (cols[3] ? s.paint("dim", cols[3]) : "") +
-    s.paint("bright", cols[4]!) +
-    s.paint("dim", cols[5] ?? "") +
+    paintFlag(mark + kind) +
+    (host ? s.paint("dim", host) : "") +
+    s.paint("bright", target) +
+    s.paint("dim", detail) +
     suffix
   );
 }
@@ -150,10 +157,10 @@ export function stylizeLines(screen: Screen, s: Style): string[] {
       if (line.startsWith("help ▸ ")) return s.paint("accent", line, { bold: true });
       return line;
     }
-    if (screen.explorerWidth === 0 && screen.segRows?.[index + 1]) {
-      const segs = screen.segRows[index + 1]!;
-      const text = segs.map(seg => s.paint(seg.token ?? "bright", seg.text, { bold: seg.bold, bg: seg.bg })).join("");
-      return text + line.slice(segs.reduce((length, seg) => length + seg.text.length, 0));
+    const fullSegs = screen.explorerWidth === 0 ? screen.segRows?.[index + 1] : undefined;
+    if (fullSegs) {
+      const text = fullSegs.map(seg => s.paint(seg.token ?? "bright", seg.text, { bold: seg.bold, bg: seg.bg })).join("");
+      return text + line.slice(fullSegs.reduce((length, seg) => length + seg.text.length, 0));
     }
     if (/^[─━┌┐└┘├┤┬┴┼╋]/.test(line) && /[─━]{4}/.test(line)) return paintRule(line, s);
     if (/\bq quit\b/.test(line)) {
@@ -172,7 +179,10 @@ export function stylizeLines(screen: Screen, s: Style): string[] {
       // event source — it never flashes; the activity flash lives on the
       // flashed agent's explorer row (flashRows) instead
       const m = /^≋ (\S+) (\S+) (.*)$/.exec(line);
-      if (m) return `${s.paint("accent", "≋")} ${s.paint("dim", m[1]!)} ${s.paint("accentBright", m[2]!)} ${s.paint("dim", m[3]!)}`;
+      if (m) {
+        const [, when = "", target = "", rest = ""] = m;
+        return `${s.paint("accent", "≋")} ${s.paint("dim", when)} ${s.paint("accentBright", target)} ${s.paint("dim", rest)}`;
+      }
       return s.paint("dim", line);
     }
     if (/^\[[^\]]+\] /.test(line)) {

@@ -5,6 +5,11 @@ import { printForCopyText } from "../src/print-for-copy.js";
 import { computeExplorerRows, createViewState } from "../src/state.js";
 import type { FleetSnapshot } from "../src/types.js";
 
+function must<T>(value: T | null | undefined, label = "value"): T {
+  if (value == null) throw new Error(`expected ${label} to be defined`);
+  return value;
+}
+
 describe("live visual regressions", () => {
   it("renders the approved POD/SEAT identity columns without repeating the selected rig", () => {
     const snap = demoSnapshot();
@@ -54,21 +59,21 @@ describe("live visual regressions", () => {
     // the slice-17 navigator's │ rails would shadow a first-│ split (guard-
     // sanctioned truthful floor update; the assertion is unchanged)
     // workspaces-eo3 (CoS ruling): a tab zone's marker sits inside the label, at its letter, never in the margin slot
-    expect(screen.lines[screen.contentTargets[tabIndex]!.y - 1]!.slice(screen.explorerWidth + 1)).toMatch(/^ \[›TABLE \]/);
+    expect(must(screen.lines[must(screen.contentTargets[tabIndex], "tab target").y - 1], "tab line").slice(screen.explorerWidth + 1)).toMatch(/^ \[›TABLE \]/);
 
     // The rig terminal field is one whole-row action; seat rows have inline action zones.
     view.dispatch({ type: "content-select", index: rigTermIndex });
     screen = renderScreen(view.get(), snap, { cols: 140, rows: 34 });
-    expect(screen.lines[screen.contentTargets[rigTermIndex]!.y - 1]!.slice(screen.explorerWidth + 1)).toMatch(/^›/);
+    expect(must(screen.lines[must(screen.contentTargets[rigTermIndex], "rig term target").y - 1], "rig term line").slice(screen.explorerWidth + 1)).toMatch(/^›/);
 
     view.dispatch({ type: "content-select", index: termIndex });
     screen = renderScreen(view.get(), snap, { cols: 140, rows: 34 });
-    expect(screen.lines[screen.contentTargets[termIndex]!.y - 1]).toContain("›term ▸");
+    expect(screen.lines[must(screen.contentTargets[termIndex], "term target").y - 1]).toContain("›term ▸");
 
     view.dispatch({ type: "content-select", index: rowIndex });
     screen = renderScreen(view.get(), snap, { cols: 140, rows: 34 });
     // fixed-boundary pane delimiter (see the tab-focus pin above)
-    expect(screen.lines[screen.contentTargets[rowIndex]!.y - 1]!.slice(screen.explorerWidth + 1)).toMatch(/^›/);
+    expect(must(screen.lines[must(screen.contentTargets[rowIndex], "row target").y - 1], "row line").slice(screen.explorerWidth + 1)).toMatch(/^›/);
   });
 
   it("never emits a composed row wider than the terminal", () => {
@@ -258,15 +263,16 @@ describe("live visual regressions", () => {
   describe("the host summary's attention count is the sum of the daemon's per-rig counts", () => {
     const hostLine = (counts: (number | undefined)[], notLoaded: number[] = []): string => {
       const base = demoSnapshot();
-      const demoRig = base.hosts[0]!.rigs[0]!;
+      const firstHost = must(base.hosts[0], "first host");
+      const demoRig = must(firstHost.rigs[0], "demo rig");
       const rigs = [...counts, ...notLoaded.map(() => undefined)].map((attentionCount, n) => {
         const rig = { ...structuredClone(demoRig), name: `rig${String(n)}`, ...(n >= counts.length ? { inventoryNotLoaded: true, pods: [] } : {}) };
         Reflect.deleteProperty(rig, "attentionCount"); // the demo rig carries one; this rig has only what the case gives it
         return attentionCount === undefined ? rig : { ...rig, attentionCount };
       });
-      const snap: FleetSnapshot = { ...base, hosts: [{ ...base.hosts[0]!, rigs }, ...base.hosts.slice(1)] };
+      const snap: FleetSnapshot = { ...base, hosts: [{ ...firstHost, rigs }, ...base.hosts.slice(1)] };
       const view = createViewState({ instanceId: "t", getSnapshot: () => snap });
-      view.dispatch({ type: "drill", resource: "host", name: snap.hosts[0]!.name });
+      view.dispatch({ type: "drill", resource: "host", name: firstHost.name });
       const lines = renderScreen(view.get(), snap, { cols: 200, rows: 40 }).lines.map((l) => (l.split("┃").at(-1) ?? "").trim());
       return lines.find((l) => /^\d+ rigs? · /.test(l)) ?? "";
     };
@@ -290,7 +296,7 @@ describe("live visual regressions", () => {
     // demo rig openrig-build: pod dev50 (driver, guard, qa) has no attention seat; pod orch (lead) is the daemon's one (attentionCount 1).
     const lineOf = (drills: Parameters<ReturnType<typeof createViewState>["dispatch"]>[0][], filter: string, find: RegExp, unread = false): string => {
       const snap = demoSnapshot();
-      if (unread) Reflect.deleteProperty(snap.hosts[0]!.rigs[0]!, "attentionCount"); // the daemon served no count for the rig
+      if (unread) Reflect.deleteProperty(must(must(snap.hosts[0], "first host").rigs[0], "first rig"), "attentionCount"); // the daemon served no count for the rig
       const view = createViewState({ instanceId: "t", getSnapshot: () => snap });
       for (const action of drills) view.dispatch(action);
       if (filter) view.dispatch({ type: "filter", text: filter });

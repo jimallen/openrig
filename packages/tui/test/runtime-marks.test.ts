@@ -4,19 +4,24 @@
 import { describe, it, expect } from "vitest";
 import { clawdGrid, clawdFaithfulRows, clawdMiniA, clawdMiniB, runtimeMarkSegs, markText } from "../src/topology/runtime-marks.js";
 
+function must<T>(value: T | null | undefined, label = "value"): T {
+  if (value == null) throw new Error(`expected ${label} to be defined`);
+  return value;
+}
+
 describe("clawd grid = the RuntimeMark.tsx rect list", () => {
   it("body, arms, legs, and eyes land exactly where the SVG rects put them", () => {
     const g = clawdGrid();
-    expect(g[2]!.slice(3, 13).every((p) => p === 1)).toBe(true); // body top row
-    expect(g[6]![1]).toBe(1); // left arm
-    expect(g[6]![14]).toBe(1); // right arm
-    expect(g[11]![4]).toBe(1); // leg 1
-    expect(g[11]![7]).toBe(1); // leg 2
-    expect(g[11]![10]).toBe(1); // leg 3
-    expect(g[4]![5]).toBe(2); // left eye (dark, over body)
-    expect(g[5]![10]).toBe(2); // right eye
-    expect(g[0]!.every((p) => p === 0)).toBe(true); // empty margin
-    expect(g[15]!.every((p) => p === 0)).toBe(true);
+    expect(must(g[2], "row 2").slice(3, 13).every((p) => p === 1)).toBe(true); // body top row
+    expect(must(g[6], "row 6")[1]).toBe(1); // left arm
+    expect(must(g[6], "row 6")[14]).toBe(1); // right arm
+    expect(must(g[11], "row 11")[4]).toBe(1); // leg 1
+    expect(must(g[11], "row 11")[7]).toBe(1); // leg 2
+    expect(must(g[11], "row 11")[10]).toBe(1); // leg 3
+    expect(must(g[4], "row 4")[5]).toBe(2); // left eye (dark, over body)
+    expect(must(g[5], "row 5")[10]).toBe(2); // right eye
+    expect(must(g[0], "row 0").every((p) => p === 0)).toBe(true); // empty margin
+    expect(must(g[15], "row 15").every((p) => p === 0)).toBe(true);
   });
 
   it("the faithful half-block form is 8 rows x 16 cells with eye cells carrying the eye token", () => {
@@ -36,7 +41,7 @@ describe("row-scale mark family", () => {
     expect(markText(runtimeMarkSegs("terminal"))).toBe(">_");
     expect(runtimeMarkSegs("terminal").every((s) => s.bg === "markBg")).toBe(true); // the dark-cell variant
     expect(markText(runtimeMarkSegs("something-else"))).toBe("?");
-    expect(runtimeMarkSegs(null)[0]!.token).toBe("dim"); // honest, never fabricated
+    expect(must(runtimeMarkSegs(null)[0], "unknown runtime mark").token).toBe("dim"); // honest, never fabricated
   });
 
   it("both downscale candidates are OUTPUTS of the grid downsample (provably derived — guard finding 4)", async () => {

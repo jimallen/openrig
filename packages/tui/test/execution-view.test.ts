@@ -9,6 +9,11 @@ import type { FleetSnapshot } from "../src/types.js";
 
 const REPO_BASIS = "no reachable repo context (no EC-3 worktree on the board)";
 
+function must<T>(value: T | null | undefined, label = "value"): T {
+  if (value == null) throw new Error(`expected ${label} to be defined`);
+  return value;
+}
+
 /** A projection shaped like the live daemon's: slice 1 is claimed and working, slice 2
  *  is idle with a needs-input flag and a parked row, slice 3 is folded, the rest are
  *  built-or-unrecorded with the ladder above build INDETERMINATE for one shared reason. */
@@ -79,7 +84,7 @@ function executionFixture(count = 4): NonNullable<FleetSnapshot["execution"]> {
 }
 
 function executionScopes(count = 4, status: (index: number) => string = (index) => (index === 0 ? "active" : "done")): NonNullable<FleetSnapshot["scopes"]> {
-  const template = demoSnapshot().scopes![0]!.slices[0]!;
+  const template = must(must(must(demoSnapshot().scopes, "demo scopes")[0], "scope[0]").slices[0], "slice[0]");
   return [{
     mission: "release-0.5.8",
     slices: Array.from({ length: count }, (_, index) => ({
@@ -259,7 +264,7 @@ describe("mission execution story — readable rows over the shipped projections
     // declared state is kept and attributed; the evidence gap is one compact mission-level drill
     expect(body).toContain("release-0.5.8 · OUTCOMES OPEN · 20 slices");
     expect(body).toContain("PROGRESS  0/20 outcomes complete · 0 working");
-    const gap = lines.find((line) => line.text.includes("evidence gap"))!;
+    const gap = must(lines.find((line) => line.text.includes("evidence gap")), "evidence gap line");
     expect(gap.text).toContain("provenance");
     expect(gap.text).toContain("evidence gap");
     expect(gap.action).toEqual({ type: "execution-open", key: "evidence" });
@@ -282,7 +287,7 @@ describe("mission execution story — readable rows over the shipped projections
   it("counts tracker-style finished words as declared done, separately from accepted outcomes", () => {
     const words = ["complete", "closed", "open", "completed", "deferred"];
     const { execution } = installedStateFixture(5);
-    const scopes = executionScopes(5, (index: number) => words[index]!);
+    const scopes = executionScopes(5, (index: number) => must(words[index], `words[${String(index)}]`));
     const body = text(executionContentLines(execution, scopes, [], null, 160));
     expect(body).toContain("PROGRESS  0/5 outcomes complete · 0 working · 3 declared done");
     expect(body).toContain("○ deferred");
@@ -301,7 +306,8 @@ describe("mission execution story — readable rows over the shipped projections
     for (const seg of marks) expect(seg.token).toBe("dim");
     const { execution } = installedStateFixture(3);
     const { execution: four } = installedStateFixture(4);
-    const settled = text(executionContentLines(four, executionScopes(4, (index: number) => ["complete", "deferred", "retired", "open"][index]!), [], null, 160));
+    const statusWords = ["complete", "deferred", "retired", "open"];
+    const settled = text(executionContentLines(four, executionScopes(4, (index: number) => must(statusWords[index], `statusWords[${String(index)}]`)), [], null, 160));
     expect(settled).toContain("NEXT      OPR.0.5.8.4");
     const allDeclared = text(executionContentLines(execution, executionScopes(3, () => "complete"), [], null, 160));
     expect(allDeclared).toContain("NEXT      none open — every slice declared settled; outcomes remain open");
@@ -331,10 +337,11 @@ describe("mission execution story — readable rows over the shipped projections
     const fixture = executionFixture();
     fixture.q1_lanes = [];
     const scopes = executionScopes(4, (index) => (index === 0 ? "active" : index === 1 ? "blocked" : "done"));
+    const scope0 = must(scopes[0], "scopes[0]");
     // Slice 2 has stage "retired"
-    scopes[0]!.slices[1]!.stage = "retired";
+    must(scope0.slices[1], "slice[1]").stage = "retired";
     // Slice 3 has status "deferred"
-    scopes[0]!.slices[2]!.status = "closed-deferred";
+    must(scope0.slices[2], "slice[2]").status = "closed-deferred";
 
     const overview = text(executionContentLines(fixture, scopes, [], null, 160));
     expect(overview).toContain("○ retired");
@@ -438,9 +445,12 @@ describe("mission execution story — readable rows over the shipped projections
         const content = screen.lines.map((line) => line.slice(screen.explorerWidth + 2).trimEnd());
         let cursor = content.findIndex((line) => line.trimStart().startsWith("action rig workflow project"));
         if (cursor >= 0) {
-          let candidate = content[cursor]!.replace(/^\s*action /, "");
-          while (candidate.endsWith("\\") && cursor + 1 < content.length && !content[cursor + 1]!.trimStart().startsWith("scroll ")) {
-            candidate += `\n${content[++cursor]!}`;
+          let candidate = must(content[cursor], `content[${String(cursor)}]`).replace(/^\s*action /, "");
+          while (candidate.endsWith("\\")) {
+            const next = content[cursor + 1];
+            if (next === undefined || next.trimStart().startsWith("scroll ")) break;
+            cursor += 1;
+            candidate += `\n${next}`;
           }
           if (!candidate.endsWith("\\")) action = candidate;
         }
@@ -511,7 +521,7 @@ describe("mission execution story — readable rows over the shipped projections
 
   it("renders structured blockers as words with the blocker first and never [object Object]", () => {
     const fixture = executionFixture();
-    const blocked = fixture.q2_sequencing[3]!;
+    const blocked = must(fixture.q2_sequencing[3], "q2_sequencing[3]");
     blocked["next_up"] = false;
     blocked["next_up_basis"] = "blocked rows present (qitem-20260902074725-404326e1)";
     blocked["blocked_on_rows"] = [{ qitem_id: "qitem-20260902074725-404326e1", blocked_on: "qitem-20260902074704-b1a445fa" }];
@@ -592,7 +602,7 @@ describe("execution drill — one page from source, esc back", () => {
 
   it("renders through a SCOPES mission selection, opens rich slice detail, and preserves source drills", () => {
     const demo = demoSnapshot();
-    const scopes = [...demo.scopes!, ...executionScopes()];
+    const scopes = [...must(demo.scopes, "demo.scopes"), ...executionScopes()];
     const snap = { ...demo, scopes, execution: executionFixture(), executionMission: "release-0.5.8", hydratedAt: "2026-09-01T21:00:00.000Z" };
     const view = createViewState({ instanceId: "t", getSnapshot: () => snap });
     view.dispatch(parseCommand(":scopes"));
@@ -603,7 +613,7 @@ describe("execution drill — one page from source, esc back", () => {
     expect(body).toContain("evidence gap");
     expect(body).not.toMatch(GLYPH_BLOB);
     expect(body).not.toContain("WAITING");
-    const target = screen.contentTargets.find((t) => t.action.type === "execution-open" && t.action.key === "slice:OPR.0.5.8.1")!;
+    const target = must(screen.contentTargets.find((t) => t.action.type === "execution-open" && t.action.key === "slice:OPR.0.5.8.1"), "slice:OPR.0.5.8.1 target");
     view.dispatch(target.action);
     screen = renderScreen(view.get(), snap, { cols: 110, rows: 40 });
     body = screen.lines.join("\n");
@@ -623,7 +633,7 @@ describe("execution drill — one page from source, esc back", () => {
     expect(body).toContain("TYPED ROWS");
     view.dispatch({ type: "scopes-mission-open", mission: "release-0.5.8" });
     screen = renderScreen(view.get(), snap, { cols: 110, rows: 40 });
-    const gap = screen.contentTargets.find((t) => (t.action as { key?: string }).key === "evidence")!;
+    const gap = must(screen.contentTargets.find((t) => t.action.type === "execution-open" && t.action.key === "evidence"), "evidence target");
     view.dispatch(gap.action);
     screen = renderScreen(view.get(), snap, { cols: 110, rows: 40 });
     expect(screen.lines.join("\n")).toContain("evidence gap · derived");
@@ -639,7 +649,7 @@ describe("attributed proof provenance in the ordinary execution path", () => {
   function judged(kind = "artifact", state = "accepted") {
     const execution = executionFixture(1);
     execution.q1_lanes = [];
-    execution.q4_ladder[0]!["built"] = { candidate_sha: "INDETERMINATE", basis: "no candidate:* tag on any row bound to this slice" };
+    must(execution.q4_ladder[0], "q4_ladder[0]")["built"] = { candidate_sha: "INDETERMINATE", basis: "no candidate:* tag on any row bound to this slice" };
     execution.readiness = {
       revision: "mission-revision", state: state === "accepted" ? "ready" : "unknown",
       slices: [{ scope: "01-slice", readiness: {
@@ -689,7 +699,7 @@ describe("attributed proof provenance in the ordinary execution path", () => {
 
   it("keeps configured missing judgments, invalid journals and legacy code gaps visible", () => {
     const execution = judged();
-    const proof = execution.readiness!.slices[0]!.readiness;
+    const proof = must(must(execution.readiness, "execution.readiness").slices[0], "readiness.slices[0]").readiness;
     proof.items = []; proof.state = "unknown";
     (proof as typeof proof & { issues: string[] }).issues = ["journal_invalid: malformed or changed judgment"];
     const page = text(executionContentLines(execution, undefined, [], "evidence", 100));
@@ -712,7 +722,7 @@ describe("slice source provenance", () => {
 
   it("preserves the legacy row when no superseding source is served", () => {
     const fixture = executionFixture();
-    fixture.q2_sequencing[0]!.source = { wave_map_row: "qitem-wave-map" };
+    must(fixture.q2_sequencing[0], "q2_sequencing[0]").source = { wave_map_row: "qitem-wave-map" };
     const body = text(executionContentLines(fixture, executionScopes(), [], "slice:OPR.0.5.8.1", 160));
     expect(body).toContain("wave map:     qitem-wave-map");
     expect(body).not.toContain("superseded by");
@@ -755,8 +765,12 @@ describe("slice source provenance", () => {
         const lines = executionContentLines(fixture, executionScopes(2), [], null, width);
         const at = lines.findIndex((line) => line.text.includes("UNAVAILABLE"));
         // the warning's physical rows: from its first row until a row that starts a new section line (two-space indent or a rule)
-        const rows = [lines[at]!];
-        for (let i = at + 1; i < lines.length && lines[i]!.text.startsWith("    "); i++) rows.push(lines[i]!);
+        const rows = [must(lines[at], `lines[${String(at)}]`)];
+        for (let i = at + 1; i < lines.length; i++) {
+          const next = lines[i];
+          if (!next || !next.text.startsWith("    ")) break;
+          rows.push(next);
+        }
         return rows;
       };
       for (const width of [80, 120, 160]) {
@@ -770,7 +784,7 @@ describe("slice source provenance", () => {
       it("the warn mark stays on the first segment of the first row, and every row is painted", () => {
         const rows = wrappedAt(80);
         expect(rows.length).toBeGreaterThan(1);
-        expect(rows[0]!.segs?.[0]).toMatchObject({ token: "warn", bold: true });
+        expect(must(rows[0], "rows[0]").segs?.[0]).toMatchObject({ token: "warn", bold: true });
         for (const row of rows) expect((row.segs ?? []).map((seg) => seg.text).join("")).toBe(row.text);
       });
     });

@@ -607,12 +607,11 @@ function recentLines(snap: FleetSnapshot, scope: RecentScope, width: number, exp
   return wrapDetailLines(lines, width);
 }
 
-function recentDetailLines(state: ViewState, snap: FleetSnapshot, width: number): ContentLine[] {
-  const row = state.recentOpen!;
+function recentDetailLines(row: NonNullable<ViewState["recentOpen"]>, timeZone: string, snap: FleetSnapshot, width: number): ContentLine[] {
   const target = recentTargetAction(snap, row);
   return wrapDetailLines([
     { text: `Recent event #${String(row.transitionId)} · Esc returns` },
-    fieldLine({ label: "when", value: displayTime(row.ts, state.timeZone) }),
+    fieldLine({ label: "when", value: displayTime(row.ts, timeZone) }),
     fieldLine({ label: "actor", value: formatActorWithProvenance(row.actorSession || "unknown", row.identityProvenance) }),
     ...(isRelayedProvenance(row.identityProvenance) ? [fieldLine({ label: "provenance", value: RELAYED_PROVENANCE_DETAIL })] : []),
     fieldLine({ label: "change", value: row.change || "unknown" }),
@@ -646,12 +645,11 @@ function timeZoneLines(state: ViewState, width: number): ContentLine[] {
 function specTabsLine(state: ViewState): ContentLine {
   const active = state.viewTab === "graph" || state.viewTab === "topology" || state.viewTab === "yaml" ? state.viewTab : "configuration";
   const labels = ["graph", "topology", "configuration", "yaml"] as const;
-  const parts = labels.map((tab) => (tab === active ? `[ ${tab.toUpperCase()} ]` : `  ${tab.toUpperCase()}  `));
-  const text = parts.join(" ");
+  const parts = labels.map((tab) => ({ tab, label: tab === active ? `[ ${tab.toUpperCase()} ]` : `  ${tab.toUpperCase()}  ` }));
+  const text = parts.map((p) => p.label).join(" ");
   return {
     text,
-    zones: labels.map((tab, index) => {
-      const label = parts[index]!;
+    zones: parts.map(({ tab, label }) => {
       const start = text.indexOf(label);
       return { start, end: start + label.length, action: { type: "tab", tab } };
     }),
@@ -660,10 +658,9 @@ function specTabsLine(state: ViewState): ContentLine {
 
 function stripAnsiCsi(text: string): string {
   if (!text.includes("\x1b")) return text;
-  const parts = text.split("\x1b");
-  let out = parts[0]!;
-  for (let i = 1; i < parts.length; i++) {
-    const part = parts[i]!;
+  const [first = "", ...rest] = text.split("\x1b");
+  let out = first;
+  for (const part of rest) {
     const match = /^\[[0-9;?]*[A-Za-z]/.exec(part);
     out += match ? part.slice(match[0].length) : `\x1b${part}`;
   }
@@ -674,7 +671,7 @@ function replaceControlCharsWithSpace(text: string): string {
   let out = "";
   for (let i = 0; i < text.length; i++) {
     const code = text.charCodeAt(i);
-    out += code <= 0x1f || code === 0x7f ? " " : text[i]!;
+    out += code <= 0x1f || code === 0x7f ? " " : text.charAt(i);
   }
   return out;
 }
@@ -707,9 +704,12 @@ function displayPath(path: string, max = 68): string {
   const parts = path.split("/").filter(Boolean);
   const kept: string[] = [];
   while (parts.length > 0) {
-    const candidate = [parts.at(-1)!, ...kept];
+    const last = parts.at(-1);
+    if (last === undefined) break;
+    const candidate = [last, ...kept];
     if (`…/${candidate.join("/")}`.length > max) break;
-    kept.unshift(parts.pop()!);
+    parts.pop();
+    kept.unshift(last);
   }
   return `…/${kept.join("/")}`;
 }
@@ -736,9 +736,10 @@ function wrappedList(prefix: string, values: string[], max = 84): ContentLine[] 
 function fieldWrapped(label: string, values: string[]): ContentLine[] {
   if (values.length === 0) return [fieldLine({ label, value: "(none)" })];
   const valueCol = 2 + 12 + 1; // indent + LABEL_W + gap — where field values start
-  const wrapped = wrappedList(" ".repeat(valueCol), values, 92);
-  const first = wrapped[0]!.text.slice(valueCol);
-  return [fieldLine({ label, value: first }), ...wrapped.slice(1)];
+  const [firstLine, ...rest] = wrappedList(" ".repeat(valueCol), values, 92);
+  if (!firstLine) throw new Error("wrappedList returned no lines for non-empty values");
+  const first = firstLine.text.slice(valueCol);
+  return [fieldLine({ label, value: first }), ...rest];
 }
 
 /** S19 round-5 (guard): the loading spinner's frame for this render pass +
@@ -862,11 +863,15 @@ function instanceContentLines(
       const canvas = renderGraphStyle(state.graphStyle, rig.graph, { host: host.name, rig: rig.name, selected: null }, contentWidth);
       const plain = canvas.plainLines();
       const segs = canvas.segLines();
-      for (let row = 0; row < plain.length; row++) lines.push({
-        text: plain[row]!,
-        segs: segs[row]!,
-        zones: canvas.zones.filter((zone) => zone.y === row).map((zone) => ({ start: zone.start, end: zone.end, action: zone.action })),
-      });
+      for (const [row, text] of plain.entries()) {
+        const rowSegs = segs[row];
+        if (!rowSegs) throw new Error(`renderGraphStyle segLines/plainLines mismatch at row ${String(row)}`);
+        lines.push({
+          text,
+          segs: rowSegs,
+          zones: canvas.zones.filter((zone) => zone.y === row).map((zone) => ({ start: zone.start, end: zone.end, action: zone.action })),
+        });
+      }
     }
     if (host.rigs.length === 0) lines.push({ text: "" }, { text: "  (no local rigs served — proven empty)" });
     lines.push({ text: "" }, { text: `  style: ${state.graphStyle} · style hatchet|braille|braille-fallback rides the command bar` });
@@ -882,6 +887,8 @@ function instanceContentLines(
   const columns = fitNameColumns(instanceAgentColumns(contentWidth), contentWidth, {
     rig: host.rigs.map((rig) => rig.name), pod: shownSeats.map(({ pod }) => pod), seat: shownSeats.map(({ pod, agent }) => `● ${seatMemberName(pod, agent)}`),
   });
+  const rigCol = columns[0];
+  if (!rigCol) throw new Error("instanceAgentColumns returned no columns");
   lines.push({ text: tableRow(columns, { rig: "RIG", pod: "POD", seat: "SEAT", runtime: "RT", context: "CTX", status: "STATE", queue: "Q", work: "WORK", now: "NOW" }) });
   lines.push({ text: "━".repeat(columnsWidth(columns)) });
   let seatCount = 0;
@@ -927,7 +934,7 @@ function instanceContentLines(
           now: nowCell(agent, queue.now, motion.nowMs, nowWidth(columns)),
         }),
         action: { type: "drill", resource: "agent", name: agent.name, target: { host: host.name, rig: rig.name, pod } },
-        zones: [{ start: 0, end: columns[0]![2], action: rigAction }],
+        zones: [{ start: 0, end: rigCol[2], action: rigAction }],
       });
     }
   }
@@ -947,7 +954,7 @@ function contentLines(state: ViewState, snap: FleetSnapshot, contentWidth: numbe
   void contentWidthForGraph;
   const lines: ContentLine[] = [];
   if (state.timeZoneHelp) return timeZoneLines(state, contentWidth);
-  if (state.recentOpen) return recentDetailLines(state, snap, contentWidth);
+  if (state.recentOpen) return recentDetailLines(state.recentOpen, state.timeZone, snap, contentWidth);
   if (state.section === "terminals") return terminalLines(state, snap, contentWidth);
   if (state.section === "config") return configLines(state, snap, contentWidth);
   if (state.section === "connections") return connectionsLines(snap, contentWidth, state.timeZone, state.expanded);
@@ -1066,10 +1073,12 @@ function contentLines(state: ViewState, snap: FleetSnapshot, contentWidth: numbe
       const canvas = renderGraphStyle(state.graphStyle, graphView, { host: host.name, rig: rig.name, selected: null }, contentWidth);
       const plain = canvas.plainLines();
       const segs = canvas.segLines();
-      for (let row = 0; row < plain.length; row++) {
+      for (const [row, text] of plain.entries()) {
+        const rowSegs = segs[row];
+        if (!rowSegs) throw new Error(`renderGraphStyle segLines/plainLines mismatch at row ${String(row)}`);
         lines.push({
-          text: plain[row]!,
-          segs: segs[row]!,
+          text,
+          segs: rowSegs,
           zones: canvas.zones.filter((z) => z.y === row).map((z) => ({ start: z.start, end: z.end, action: z.action })),
         });
       }
@@ -1193,8 +1202,8 @@ function contentLines(state: ViewState, snap: FleetSnapshot, contentWidth: numbe
         if (state.specLaunch) {
           const launch = state.specLaunch;
           let command: string | undefined;
-          let problem: string | undefined;
-          try { command = launchCommand(launch); } catch (err) { problem = (err as Error).message; }
+          let problem = "";
+          try { command = launchCommand(launch); } catch (err) { problem = err instanceof Error ? err.message : String(err); }
           return wrapDetailLines([
             ...lines, { text: `Launch · ${launch.source}` },
             { text: `Working folder: ${launch.folder || "not chosen"}` },
@@ -1205,7 +1214,7 @@ function contentLines(state: ViewState, snap: FleetSnapshot, contentWidth: numbe
             { text: "Ask your operator agent to choose or adapt the team with you." },
             { text: "The existing rig up command handles collisions, prompts and partial results." },
             { text: "Its terminal output stays visible until you press Enter to return." },
-            ...(command ? [{ text: command }, listItem("Launch · run this command", { type: "act", act: "launch-spec" })] : [{ text: problem! }]),
+            ...(command ? [{ text: command }, listItem("Launch · run this command", { type: "act", act: "launch-spec" })] : [{ text: problem }]),
             listItem("Cancel · Esc", { type: "launch-close" }),
           ], contentWidth);
         }
@@ -1407,16 +1416,17 @@ function contentLines(state: ViewState, snap: FleetSnapshot, contentWidth: numbe
       ...(catalog?.projects ?? []).flatMap(p => [listItem(`${p.name} · ${p.id}`, { type: "project-select", id: p.id }), { text: p.root }, ...(p.error ? [{ text: `Unavailable: ${p.error}` }] : [])]),
       ...(catalog?.projects.length === 0 ? [{ text: "No projects declared in this catalog." }] : []),
     ], contentWidth);
-    const identity = state.project ? wrapDetailLines([{ text: `PROJECT ${state.project.id}` }, { text: state.project.root }], contentWidth) : [];
-    if (state.project && (snap.projectRead?.id !== state.project.id || snap.projectRead?.root !== state.project.root)) return [...identity, { text: "Reading selected project…" }];
-    const entry = catalog?.projects.find(p => p.id === state.project!.id && p.root === state.project!.root);
+    const project = state.project;
+    const identity = project ? wrapDetailLines([{ text: `PROJECT ${project.id}` }, { text: project.root }], contentWidth) : [];
+    if (project && (snap.projectRead?.id !== project.id || snap.projectRead?.root !== project.root)) return [...identity, { text: "Reading selected project…" }];
+    const entry = project ? catalog?.projects.find(p => p.id === project.id && p.root === project.root) : undefined;
     const errors = (snap.readErrors ?? []).map(text => ({ text: `Unavailable: ${text}` }));
     const missionOverview = !!state.scopesMission && !state.scopesSelected && !state.executionOpen;
-    const projectHeader = state.project ? missionOverview
-      ? [{ text: `PROJECT ${state.project.id}`, action: { type: "project-source" as const } }, ...wrapDetailLines(errors, contentWidth)]
+    const projectHeader = project ? missionOverview
+      ? [{ text: `PROJECT ${project.id}`, action: { type: "project-source" as const } }, ...wrapDetailLines(errors, contentWidth)]
       : [...identity, listItem("Read current source", { type: "project-source" }), ...wrapDetailLines(errors, contentWidth)] : [];
-    if (state.project && (!entry || entry.error)) return [...projectHeader, { text: "Choose a project again or go Back." }];
-    if (state.project && !state.scopesMission) return [...projectHeader, { text: "Choose a mission" }, ...(snap.scopes ?? []).map(m => listItem(m.mission + (m.error ? " · source unavailable" : ""), { type: "scopes-mission-open", mission: m.mission })), ...(!snap.scopes?.length && !errors.length ? [{ text: "No missions found in this project." }] : [])];
+    if (project && (!entry || entry.error)) return [...projectHeader, { text: "Choose a project again or go Back." }];
+    if (project && !state.scopesMission) return [...projectHeader, { text: "Choose a mission" }, ...(snap.scopes ?? []).map(m => listItem(m.mission + (m.error ? " · source unavailable" : ""), { type: "scopes-mission-open", mission: m.mission })), ...(!snap.scopes?.length && !errors.length ? [{ text: "No missions found in this project." }] : [])];
     // SCOPES owns both levels. Both mission-graph and Explorer slice routes land
     // on the same execution-backed canonical detail; store-direct content is
     // composed into that page instead of surviving as a competing destination.
@@ -1429,7 +1439,7 @@ function contentLines(state: ViewState, snap: FleetSnapshot, contentWidth: numbe
       ? (snap.scopes ?? []).find((m) => m.mission === sel.mission)?.slices.find((sl) => sl.dirName === sel.slice) ?? null
       : null;
     if (sel && detail?.error) return [...projectHeader, ...wrapDetailLines([{ text: `${sel.mission}/${detail.dirName} · Source unavailable` }, { text: detail.error }, { text: "Correct the source and refresh; Back returns to other slices." }], contentWidth)];
-    if (!sel && !state.executionOpen) projectHeader.push(...(mission?.slices.filter(s => s.error) ?? []).map(s => listItem(`${s.dirName} · source unavailable`, { type: "scopes-open", mission: missionName!, slice: s.dirName })));
+    if (!sel && !state.executionOpen && mission) projectHeader.push(...mission.slices.filter(s => s.error).map(s => listItem(`${s.dirName} · source unavailable`, { type: "scopes-open", mission: mission.mission, slice: s.dirName })));
     if (state.executionOpen && execution) {
       return [...projectHeader, ...executionContentLines(execution, snap.scopes, snap.readErrors, state.executionOpen, contentWidth, false, snap.sliceDetail, {
         collapseReqs: state.scopesCollapseReqs,
@@ -1538,7 +1548,8 @@ function paneRule(cols: number, explW: number, joint: "top" | "bottom", leftTitl
 /** workspaces-bw8: the hint bar at a width: whole hints only, and "q quit" (the last) always shown; hints just before it go first. */
 function fitHints(hints: string, cols: number): string {
   const parts = hints.split(" · ");
-  const quit = parts.pop()!;
+  const quit = parts.pop();
+  if (quit === undefined) throw new Error("fitHints: split returned empty array");
   while (parts.length > 0 && [...parts, quit].join(" · ").length > cols) parts.pop();
   return [...parts, quit].join(" · ");
 }
@@ -1727,8 +1738,11 @@ function renderPulseScreen(state: ViewState, snap: FleetSnapshot, options: Rende
       ? Math.min(Math.max(state.contentSelection, 0), visibleTargets.length - 1)
       : -1;
   if (sel >= 0) {
-    const t = visibleTargets[sel]!;
-    model.lanes[t.lane]!.rows[t.row]!.selected = true; // per-cell accent-bg (mock affordance)
+    const t = visibleTargets[sel];
+    if (!t) throw new Error(`pulse visibleTargets index ${String(sel)} out of range`);
+    const row = model.lanes[t.lane]?.rows[t.row];
+    if (!row) throw new Error(`pulse target lane ${String(t.lane)} row ${String(t.row)} out of range`);
+    row.selected = true; // per-cell accent-bg (mock affordance)
   }
 
   // motion budget: NOW (lane 0) cells whose seat produced fresh pane output flash
@@ -1740,7 +1754,11 @@ function renderPulseScreen(state: ViewState, snap: FleetSnapshot, options: Rende
       const a = t.action;
       if (a.type !== "drill" || a.resource !== "agent" || !a.target?.rig || !a.target?.pod) continue;
       const key = `agent:${a.target.host}/${a.target.rig}/${a.target.pod}/${a.name}`;
-      if (liveFlashes.some((f) => f.key === key)) model.lanes[t.lane].rows[t.row]!.flashed = true;
+      if (liveFlashes.some((f) => f.key === key)) {
+        const row = model.lanes[t.lane]?.rows[t.row];
+        if (!row) throw new Error(`pulse flash target lane ${String(t.lane)} row ${String(t.row)} out of range`);
+        row.flashed = true;
+      }
     }
   }
 
@@ -1938,10 +1956,12 @@ export function renderScreen(state: ViewState, snap: FleetSnapshot, options: Ren
     : renderBody(state, snap, options, inputLine);
   if (options.controlSocketPath && screen.lines.length) {
     const row = screen.lines.length - 1;
+    const statusLine = screen.lines[row];
+    if (statusLine === undefined) throw new Error(`screen status row ${String(row)} missing`);
     const socketPath = replaceControlCharsWithSpace(options.controlSocketPath);
     const label = "socket: [copy]";
     const cols = options.cols ?? 120;
-    screen.lines[row] = pad(`${label} ${socketPath} · ${screen.lines[row]!.trimEnd()}`, cols);
+    screen.lines[row] = pad(`${label} ${socketPath} · ${statusLine.trimEnd()}`, cols);
     // The status stays compact; its copy target retains the actual bound path.
     screen.hitMap.unshift({ y: row + 1, x1: 1, x2: Math.min(cols, label.length), action: { type: "print-for-copy", label: "Control socket", value: options.controlSocketPath } });
     if (screen.segRows) screen.segRows = Object.fromEntries(Object.entries(screen.segRows).filter(([key]) => key !== String(row + 1)));
@@ -1950,7 +1970,8 @@ export function renderScreen(state: ViewState, snap: FleetSnapshot, options: Ren
   if (commandReady) {
     const reduced = reducedMotion();
     if (!commandFocusVisible(options.nowMs ?? 0, inputLine.length > 0, reduced)) {
-      const line = screen.lines[0]!;
+      const line = screen.lines[0];
+      if (line === undefined) throw new Error("command bar line missing from rendered screen");
       screen.lines[0] = line.slice(0, 6) + " " + line.slice(7);
     }
     screen.commandMotionActive = !reduced && inputLine.length === 0;

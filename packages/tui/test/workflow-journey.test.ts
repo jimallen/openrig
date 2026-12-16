@@ -36,6 +36,15 @@ const owner = "orch@example";
 const expectedSteps = ["mission-outcome", "exact-release-candidate", "capability-delta", "exact-cut-substance", "release-verification", "git-canonicalization", "public-release", "parent-adoption", "record-shipped", "release-boundary"];
 const evidenceDir = process.env["S05_EVIDENCE_DIR"];
 
+function must<T>(value: T | null | undefined, label = "value"): T {
+  if (value == null) throw new Error(`expected ${label} to be defined`);
+  return value;
+}
+
+function firstLifecycle(exec: ExecutionViewSnap | null | undefined): Record<string, unknown> {
+  return must(must(must(exec, "execution").lifecycle_instances, "lifecycle_instances")[0], "lifecycle_instances[0]");
+}
+
 function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
 }
@@ -104,11 +113,11 @@ describe("connected workflow journey", () => {
     };
     view.dispatch(parseCommand(`mission ${mission}`));
     await save("active");
-    expect(snap.execution!.lifecycle_instances![0]!.graph_source).toMatchObject({ mode: "project-profile" });
+    expect(firstLifecycle(snap.execution)["graph_source"]).toMatchObject({ mode: "project-profile" });
     const overview = renderScreen(view.get(), snap, { cols: 120, rows: 36 });
     expect(overview.lines.join("\n")).toContain("WORKFLOWS");
     view.dispatch(parseCommand(`workflow ${run.instance.instanceId}`));
-    let detail = workflowDetail(snap.execution!, `workflow:${run.instance.instanceId}`, 90)!.map((l) => l.text).join("\n");
+    let detail = must(workflowDetail(must(snap.execution, "snap.execution"), `workflow:${run.instance.instanceId}`, 90), "workflowDetail").map((l) => l.text).join("\n");
     expect(detail).toContain("receipt missing");
     expect(detail.replace(/\s+/g, " ")).toContain("does not establish acceptance");
     expect(detail).toContain("Post-release housekeeping");
@@ -121,32 +130,32 @@ describe("connected workflow journey", () => {
     view.dispatch({ type: "drill", resource: "agent", name: owner });
     expect(view.get().lastError).toBeNull();
     expect(view.get().drill.at(-1)?.name).toBe("orch.lead");
-    view.dispatch(resolveEscapeAction({ type: "key", key: "escape" }, view.get())!);
+    view.dispatch(must(resolveEscapeAction({ type: "key", key: "escape" }, view.get()), "escape action"));
     expect(view.get().executionOpen).toBe(packetView.executionOpen);
     expect(view.get().contentOffset).toBe(7);
     const blocker = await f.queue.create({ sourceSession: owner, destinationSession: "review@example", body: "Inspect candidate evidence", summary: "Candidate evidence from review", nudge: false });
     await f.runtime.project({ instanceId: run.instance.instanceId, currentPacketId: run.entryQitemId, actorSession: owner, exit: "waiting", resultNote: "Waiting for candidate evidence from review", blockedOn: blocker.qitemId });
     view.dispatch({ type: "content-scroll", delta: -100 }); await save("waiting");
-    const frontier = snap.execution!.lifecycle_instances![0]!.frontier_packets as Record<string, unknown>[];
+    const frontier = recordArray(firstLifecycle(snap.execution)["frontier_packets"]);
     expect(frontier[0]).toMatchObject({ queue_state: "blocked", blocked_on: blocker.qitemId, wake: { kind: "timer", phase: "armed", live: true }, wake_schedule: { interval_seconds: 300 }, latest_transition: { actor_session: owner } });
-    detail = workflowDetail(snap.execution!, `packet:${run.entryQitemId}`, 60)!.map((l) => l.text).join("\n");
+    detail = must(workflowDetail(must(snap.execution, "snap.execution"), `packet:${run.entryQitemId}`, 60), "packet detail").map((l) => l.text).join("\n");
     expect(detail).toContain("Candidate evidence from review");
     expect(detail).toContain("300 seconds");
     f.queue.update({ qitemId: blocker.qitemId, actorSession: "review@example", state: "done", closureReason: "no-follow-on" });
     await save("resumed");
-    const resumed: FrontierPacket = (snap.execution!.lifecycle_instances![0]!.frontier_packets as Record<string, unknown>[])[0]!;
+    const resumed: FrontierPacket = must(recordArray(firstLifecycle(snap.execution)["frontier_packets"])[0], "resumed frontier[0]");
     expect(resumed.queue_state).toBe("pending");
     // Current YAML changing does not silently replace the compiled graph being shown.
     writeFileSync(join(f.root, "project.yaml"), f.projectBytes + "\n# later edit\n");
-    expect((await f.projection()).lifecycle_instances![0]!.compiled_input_digest).toBe(snap.execution!.lifecycle_instances![0]!.compiled_input_digest);
+    expect(firstLifecycle(await f.projection())["compiled_input_digest"]).toBe(firstLifecycle(snap.execution)["compiled_input_digest"]);
     for (const step of expectedSteps) {
-      const current = f.runtime.inspect(run.instance.instanceId).frontier[0]!;
+      const current = must(f.runtime.inspect(run.instance.instanceId).frontier[0], `frontier[0] at ${step}`);
       expect(current.stepId).toBe(step);
       await f.runtime.project({ instanceId: run.instance.instanceId, currentPacketId: current.packetId, actorSession: owner, exit: step === "release-boundary" ? "done" : "handoff", closureEvidence: { evidence_ref: `proof/${step}.md` } });
     }
     view.dispatch(parseCommand(`workflow ${run.instance.instanceId}`)); await save("completed");
-    expect(snap.execution!.lifecycle_instances![0]!.status).toBe("completed");
-    detail = workflowDetail(snap.execution!, `workflow:${run.instance.instanceId}`, 72)!.map((l) => l.text).join("\n");
+    expect(firstLifecycle(snap.execution)["status"]).toBe("completed");
+    detail = must(workflowDetail(must(snap.execution, "snap.execution"), `workflow:${run.instance.instanceId}`, 72), "completed workflow detail").map((l) => l.text).join("\n");
     expect(detail).toContain("No current work packet · workflow completed");
     expect(detail).not.toContain("receipt missing");
     expect(detail).toContain("proof/release-boundary.md");
@@ -166,10 +175,10 @@ describe("connected workflow journey", () => {
     const run = await f.runtime.instantiateLifecycle({ missionPath: f.missionPath, operationKey: "next", rootObjective: "Release", createdBySession: owner });
     f.db.prepare("DELETE FROM workflow_frontier_bindings WHERE packet_id = ?").run(run.entryQitemId);
     const execution = await f.projection();
-    const body = workflowDetail(execution, `workflow:${run.instance.instanceId}`, 100)!.map((l) => l.text).join("\n");
+    const body = must(workflowDetail(execution, `workflow:${run.instance.instanceId}`, 100), "workflowDetail").map((l) => l.text).join("\n");
     expect(body).toContain("Optional successor");
     expect(body).toContain("0 step bindings");
-    const missing: FrontierPacket = (execution.lifecycle_instances![0]!.frontier_packets as Record<string, unknown>[])[0]!;
+    const missing: FrontierPacket = must(recordArray(firstLifecycle(execution)["frontier_packets"])[0], "missing frontier[0]");
     expect(missing.targeted_action).toBe("INDETERMINATE");
     expect(workflowDetail(execution, "packet:missing-after-refresh", 100)).toBeNull();
   });
