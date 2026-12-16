@@ -70,7 +70,7 @@ function makeHarness(opts: HarnessOpts) {
   const io: FollowIo = {
     out: (line) => outLines.push(line),
     err: (line) => errLines.push(line),
-    sleep: async () => {},
+    sleep: async () => { /* noop */ },
     fetchImpl: () => {
       const body = opts.streams[Math.min(streamCall, opts.streams.length - 1)];
       streamCall += 1;
@@ -311,7 +311,7 @@ describe("run proceeds to follow on the daemon's NESTED instantiate shape (walk-
           },
         }),
     };
-    const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+    const logSpy = vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
     const program = createProgram({ workflowDeps: deps });
     program.exitOverride();
     await program.parseAsync([

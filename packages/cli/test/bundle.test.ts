@@ -184,7 +184,7 @@ describe("Bundle CLI", () => {
   }
 
   it("reinstall renders daemon facts and all actionable choices, retaining the error exit", async () => {
-    const { logs, exitCode } = await captureLogs(() => makeCmd().parseAsync(["node", "rig", "bundle", "install", "reinstall.rigbundle", "--target", "/tmp/project"]).then(() => {}));
+    const { logs, exitCode } = await captureLogs(() => makeCmd().parseAsync(["node", "rig", "bundle", "install", "reinstall.rigbundle", "--target", "/tmp/project"]).then(() => { /* noop */ }));
     const text = logs.join("\n");
     expect(exitCode).toBe(2);
     expect(text).toContain("running; offered version 99.0.0");

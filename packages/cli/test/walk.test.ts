@@ -178,7 +178,7 @@ describe("rig walk — paced push-delivery (Atom 6)", () => {
         get: () => Promise.resolve({ status: 404, data: {} }),
         post: () => Promise.resolve({ status: 200, data: { outcome: "retained", outboxIds: ["held-1"] } }),
       }),
-      sleep: async () => {},
+      sleep: async () => { /* noop */ },
     };
     const { errLogs, exitCode } = await captureLogs(async () => {
       await makeCmd(deps).parseAsync(["node", "rig", "walk", "dev@rig", "--through", a, "--pace", "0s"]);
@@ -327,7 +327,7 @@ describe("rig walk — per-piece consumption verification (RED-first, mechanics-
           return Promise.resolve({ status: 404, data: {} });
         },
       }),
-      sleep: async () => {},
+      sleep: async () => { /* noop */ },
     };
   }
 

@@ -246,7 +246,7 @@ describe("BR-2 byte-stability of --json (unit pin; commit-8 harness is the bindi
 
   it("trace --json emits the raw daemon body verbatim (no renderer involvement)", async () => {
     const body = { instance: { instanceId: "i1", status: "active" }, trail: [{ stepId: "s", extra: 1 }] };
-    const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+    const logSpy = vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
     const program = createProgram({
       workflowDeps: makeDeps({ "GET /api/workflow/i1/trace": { status: 200, data: body } }),
     });
@@ -257,7 +257,7 @@ describe("BR-2 byte-stability of --json (unit pin; commit-8 harness is the bindi
 
   it("list --json emits the raw daemon body verbatim", async () => {
     const body = [{ instanceId: "i1", status: "active" }];
-    const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+    const logSpy = vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
     const program = createProgram({
       workflowDeps: makeDeps({ "GET /api/workflow/list": { status: 200, data: body } }),
     });

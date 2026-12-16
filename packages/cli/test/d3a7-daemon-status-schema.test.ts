@@ -57,7 +57,7 @@ function makeLifecycleDeps(
 }
 
 async function runDaemonStatus(lifecycle: LifecycleDeps, json: boolean): Promise<string> {
-  const out = vi.spyOn(console, "log").mockImplementation(() => {});
+  const out = vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
   try {
     await new Command()
       .addCommand(daemonCommand(lifecycle))

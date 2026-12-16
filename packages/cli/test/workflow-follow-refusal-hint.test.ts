@@ -46,7 +46,7 @@ it("does not hold workflow follow on a stalled 403 body", async () => {
   try {
     const code = await followInstance(new DaemonClient(`http://127.0.0.1:${String(address.port)}`), "fixture", {
       json: true, streamConnectTimeoutMs: 100,
-      io: { out: () => {}, err: () => {}, sleep: () => Promise.resolve(), fetchImpl: fetch },
+      io: { out: () => { /* noop */ }, err: () => { /* noop */ }, sleep: () => Promise.resolve(), fetchImpl: fetch },
     });
     expect(code).toBe(0); expect(performance.now() - started).toBeLessThan(1000);
   } finally { server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => { resolve(); })); }

@@ -122,7 +122,7 @@ describe("rig agent-image create — --image-version flag", () => {
 
     // Suppress console output for the test.
     const origLog = console.log;
-    console.log = () => {};
+    console.log = () => { /* noop */ };
     try {
       await program.parseAsync([
         "node", "rig", "agent-image", "create", "alice@rigA",
