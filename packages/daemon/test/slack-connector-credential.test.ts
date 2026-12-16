@@ -6,8 +6,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { nodeSlackConfigFiles, configPathFor, loadConfig } from "../src/adapters/node-slack-config-files.js";
-import { readConnectionConfiguration } from "../src/domain/gateway/connections-projection.js";
+import { channelStateDigest } from "../src/domain/gateway/channel-operations.js";
+import { connectionsProjection, readConnectionConfiguration, type ConnectionAuditLog, type ConnectionConfigurationRead } from "../src/domain/gateway/connections-projection.js";
+import { DEFAULT_CONFIG } from "../src/domain/gateway/slack/config.js";
 import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 
 let home: string;
 beforeEach(() => { home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "slack-connector-"))); });
@@ -42,5 +45,29 @@ describe("the connections view reads it under the same rule (o9o.160)", () => {
     const read = readConnectionConfiguration(home, NO_CREDENTIAL_FILES, {}, nodeSlackConfigFiles);
     expect(read.sourceState).toBe("unavailable");
     expect(read.cfg).toBeNull();
+  });
+
+  // workspaces-39r49 (L438, oi4t.2 B5): connector["outboundReady"] gates state advancement past "unverified" and surfaces in running.outboundReady.
+  it("reads connector.outboundReady for both running.outboundReady and state progression past unverified", () => {
+    const cfg = { ...DEFAULT_CONFIG, enabled: true, channel: "C-TEST" };
+    const digest = channelStateDigest(cfg);
+    const read: ConnectionConfigurationRead = {
+      cfg, configPath: configPathFor(home), configState: "file", sourceState: "available", fields: ["enabled", "channel"],
+      bot: "xoxb-test", app: null, secretsAvailable: true,
+      text: (v: unknown) => (typeof v === "string" ? v : null),
+    };
+    const failedVerifyLine = JSON.stringify({
+      action: "verify", subject: "slack", at: "2026-12-16T00:00:00.000Z", actor: "operator",
+      before: { digest }, effect: "observed", after: { ready: false },
+    });
+    const audit: ConnectionAuditLog = { open: () => ({ tail: () => ({ text: failedVerifyLine, truncated: false }), close: () => {} }) };
+    const readyView = connectionsProjection(audit, stubOf({}), NO_CREDENTIAL_FILES, nodeSlackConfigFiles, {}, home,
+      { state: "active", connector: { configurationDigest: digest, outboundReady: true } }, undefined, read);
+    expect(readyView.running.outboundReady).toBe(true);
+    expect(readyView.state).toBe("failed");
+    const notReadyView = connectionsProjection(audit, stubOf({}), NO_CREDENTIAL_FILES, nodeSlackConfigFiles, {}, home,
+      { state: "active", connector: { configurationDigest: digest, outboundReady: false } }, undefined, read);
+    expect(notReadyView.running.outboundReady).toBe(false);
+    expect(notReadyView.state).toBe("unverified");
   });
 });
