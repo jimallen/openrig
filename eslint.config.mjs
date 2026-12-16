@@ -166,6 +166,7 @@ export const NO_CONFUSING_VOID_EXPRESSION_FILES = [
   "packages/daemon/test/950p-handover-reproject.test.ts",
   "packages/daemon/test/98yn-credential-fetch.test.ts",
   "packages/daemon/test/9rjou-peer-proof-route.test.ts",
+  "packages/daemon/test/9rjou-peer-proof.test.ts",
   "packages/daemon/test/adapter-plugin-exec-mode.test.ts",
   "packages/daemon/test/agent-image-library-service.test.ts",
   "packages/daemon/test/agent-image-ports-contract.test.ts",

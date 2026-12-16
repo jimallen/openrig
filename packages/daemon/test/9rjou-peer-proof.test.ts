@@ -32,7 +32,7 @@ type ProofMode = "right" | "wrong-key" | "replay" | "relay" | "unknown-key" | "f
 
 const servers: http.Server[] = [];
 afterEach(async () => {
-  await Promise.all(servers.splice(0).map((s) => new Promise<void>((resolve) => { s.closeAllConnections(); s.close(() => resolve()); })));
+  await Promise.all(servers.splice(0).map((s) => new Promise<void>((resolve) => { s.closeAllConnections(); s.close(() => { resolve(); }); })));
 });
 
 /** A loopback listener playing the daemon (or something posing as it) for the proof request, and recording every request it receives. */
