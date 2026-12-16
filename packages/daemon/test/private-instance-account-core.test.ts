@@ -156,6 +156,19 @@ describe("workspaces-2xig (4t07 review F3): a `link/..` location is judged where
     expect(refusal).toContain(`is in the account's state dir (${join(acct, ".local", "state")})`);
   });
 
+  it("HOME spelled <link>/.. with no XDG_* into the account's home is refused (workspaces-39r49 L412)", () => {
+    const root = mkTemp(join(tmpdir(), "2xig-home-dotdot-"));
+    const acct = join(root, "acct");
+    mkdirSync(join(acct, ".local", "state"), { recursive: true });
+    mkdirSync(join(acct, "sub"), { recursive: true });
+    mkdirSync(join(root, "y"));
+    symlinkSync(join(acct, "sub"), join(root, "y", "lnk"));
+    const homeDotDot = `${join(root, "y", "lnk")}/..`;
+    expect(hcSocketSpelling({ HOME: homeDotDot })).toBe(`${homeDotDot}/.local/state/herdr-core/default/default.sock`);
+    const refusal = privateInstanceOnAccountCoreRefusal({ HOME: homeDotDot }, privateInstance, { uid: 1000, home: acct }, osResolvedPath);
+    expect(refusal).toContain(`is in the account's state dir (${join(acct, ".local", "state")})`);
+  });
+
   it("the same <link>/.. spelling that lands outside the account's dirs still starts (control)", () => {
     const { root, acct } = layout();
     mkdirSync(join(root, "elsewhere", "sub"), { recursive: true });
