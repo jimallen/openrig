@@ -120,8 +120,8 @@ class Cdp {
     const ws = new WebSocket(url);
     try {
       await withTimeout(new Promise<void>((resolve, reject) => {
-        ws.addEventListener("open", () => resolve());
-        ws.addEventListener("error", () => reject(new Error(`cannot connect to ${url}`)));
+        ws.addEventListener("open", () => { resolve(); });
+        ws.addEventListener("error", () => { reject(new Error(`cannot connect to ${url}`)); });
       }), timeoutMs, `Chrome did not answer the DevTools protocol within ${String(timeoutMs)} ms`);
     } catch (e) { ws.close(); throw e; }
     return new Cdp(ws);
@@ -138,8 +138,8 @@ class Cdp {
 
 function withTimeout<T>(p: Promise<T>, ms: number, message: string): Promise<T> {
   let timer: NodeJS.Timeout | undefined;
-  return Promise.race([p, new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error(message)), ms); })])
-    .finally(() => clearTimeout(timer));
+  return Promise.race([p, new Promise<never>((_, reject) => { timer = setTimeout(() => { reject(new Error(message)); }, ms); })])
+    .finally(() => { clearTimeout(timer); });
 }
 
 /** What the scan created outside itself: filled in as each is created, so cleanup sees it even when start-up fails. */
@@ -180,8 +180,8 @@ async function launch(chrome: string, noSandbox: boolean, timeoutMs: number, hel
   return withTimeout(new Promise<string>((resolve, reject) => {
     let buf = "";
     proc.stderr.on("data", (d: Buffer) => { buf += d.toString(); const m = /DevTools listening on (ws:\/\/\S+)/.exec(buf); if (m?.[1]) resolve(m[1]); });
-    proc.on("error", (e) => reject(new Error(`chrome could not start: ${e.message}`)));
-    proc.on("exit", (code, signal) => reject(new Error(`chrome exited (${String(code ?? signal ?? "unknown")}) before listening: ${buf.trim().split("\n").slice(-1)[0] ?? ""}`)));
+    proc.on("error", (e) => { reject(new Error(`chrome could not start: ${e.message}`)); });
+    proc.on("exit", (code, signal) => { reject(new Error(`chrome exited (${String(code ?? signal ?? "unknown")}) before listening: ${buf.trim().split("\n").slice(-1)[0] ?? ""}`)); });
   }), timeoutMs, `chrome did not start within ${String(timeoutMs)} ms`);
 }
 

@@ -103,11 +103,11 @@ function InlineMedia({ media, ctx, full }: { media: ReviewMedia; ctx: EvidenceCo
         alt={media.caption}
         loading="lazy"
         title="opens the large view"
-        onClick={() => setZoom(true)}
+        onClick={() => { setZoom(true); }}
         className="block w-full cursor-zoom-in border border-outline-variant"
       />
       <figcaption className="mt-0.5 font-mono text-[9px] uppercase text-on-surface-variant">{media.caption}</figcaption>
-      {zoom ? <Lightbox src={src} alt={media.caption} onClose={() => setZoom(false)} /> : null}
+      {zoom ? <Lightbox src={src} alt={media.caption} onClose={() => { setZoom(false); }} /> : null}
     </figure>
   );
 }
@@ -158,7 +158,7 @@ function DeliveredSection({ d, ctx, attributed }: { d: ComposedSliceReview["deli
               <button
                 type="button"
                 data-testid={`delivered-item-${String(i)}`}
-                onClick={() => setOpenIdx(open ? null : i)}
+                onClick={() => { setOpenIdx(open ? null : i); }}
                 className="flex w-full flex-col gap-y-1 px-3 py-2 text-left hover:bg-surface-variant/30 sm:flex-row sm:flex-wrap sm:items-baseline sm:gap-x-3"
               >
                 <span className="min-w-0 flex-1 text-[12px] leading-snug text-on-surface">{item.promised.text}</span>

@@ -105,10 +105,10 @@ export function EvidenceOpener({ evidenceRef, ctx, testId }: { evidenceRef: stri
   if (kind === "image") {
     return (
       <>
-        <button type="button" data-testid={`${tid}-image`} className={linkClass} onClick={() => setLightboxSrc(url)}>
+        <button type="button" data-testid={`${tid}-image`} className={linkClass} onClick={() => { setLightboxSrc(url); }}>
           {evidenceRef}
         </button>
-        <Lightbox src={lightboxSrc} alt={evidenceRef} onClose={() => setLightboxSrc(null)} />
+        <Lightbox src={lightboxSrc} alt={evidenceRef} onClose={() => { setLightboxSrc(null); }} />
       </>
     );
   }
@@ -148,7 +148,7 @@ export function EvidenceOpener({ evidenceRef, ctx, testId }: { evidenceRef: stri
         : null;
     return (
       <div>
-        <button type="button" data-testid={`${tid}-folder`} className={linkClass} onClick={() => setFolderOpen((v) => !v)}>
+        <button type="button" data-testid={`${tid}-folder`} className={linkClass} onClick={() => { setFolderOpen((v) => !v); }}>
           {evidenceRef} {folderOpen ? "▾" : "▸"}
         </button>
         {folderOpen && scopePath ? (

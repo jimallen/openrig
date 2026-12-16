@@ -141,7 +141,7 @@ export function LaunchRecoveryModal({ rigId, rigName, open, onOpenChange }: Laun
   function execute() {
     // fresh = an explicit, labeled all-seats operator choice → per-seat freshLogicalIds.
     launchMut.mutate(policy === "fresh" ? allSeatIds : undefined, {
-      onSuccess: () => onOpenChange(false),
+      onSuccess: () => { onOpenChange(false); },
     });
   }
 
@@ -165,7 +165,7 @@ export function LaunchRecoveryModal({ rigId, rigName, open, onOpenChange }: Laun
             label="Restore original"
             selected={policy === "restore-original"}
             sub="Resume original sessions only. If a seat can't resume, fail loudly — never fresh-prime silently."
-            onSelect={() => selectPolicy("restore-original")}
+            onSelect={() => { selectPolicy("restore-original"); }}
           />
           <PolicyOption
             policy="fresh"
@@ -173,7 +173,7 @@ export function LaunchRecoveryModal({ rigId, rigName, open, onOpenChange }: Laun
             selected={policy === "fresh"}
             warn
             sub="⚠ Identity/context-changing — creates NEW sessions for ALL seats. Previous conversation context is NOT restored."
-            onSelect={() => selectPolicy("fresh")}
+            onSelect={() => { selectPolicy("fresh"); }}
           />
         </div>
 
@@ -280,7 +280,7 @@ export function LaunchRecoveryModal({ rigId, rigName, open, onOpenChange }: Laun
             variant="secondary"
             size="sm"
             className="font-mono text-[10px]"
-            onClick={() => onOpenChange(false)}
+            onClick={() => { onOpenChange(false); }}
             data-testid="launch-cancel"
           >
             Cancel

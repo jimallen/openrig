@@ -113,7 +113,7 @@ describe("slice-04 REV6 — nested Approve posts missions-root-relative scopePat
     render(withQuery(<MissionReviewTab missionId={MISSION} />));
     fireEvent.click(screen.getByTestId(`board-row-${SLICE}`));
     fireEvent.click(await screen.findByTestId(`board-approve-${SLICE}`));
-    await waitFor(() => expect(posted.some((p) => p.url.includes("/api/scope/approve"))).toBe(true));
+    await waitFor(() => { expect(posted.some((p) => p.url.includes("/api/scope/approve"))).toBe(true); });
     expect(lastApprovePath()).toBe(`${MISSION}/slices/${SLICE}`);
     expect(lastApprovePath().startsWith("/")).toBe(false);
   });
@@ -124,7 +124,7 @@ describe("slice-04 REV6 — nested Approve posts missions-root-relative scopePat
     render(withQuery(<MissionReviewTab missionId={MISSION} />));
     fireEvent.click(screen.getByTestId(`board-row-${SLICE}`));
     fireEvent.click(await screen.findByTestId(`board-approve-${SLICE}`));
-    await waitFor(() => expect(posted.some((p) => p.url.includes("/api/scope/approve"))).toBe(true));
+    await waitFor(() => { expect(posted.some((p) => p.url.includes("/api/scope/approve"))).toBe(true); });
     expect(lastApprovePath()).toBe(SLICE);
   });
 
@@ -134,7 +134,7 @@ describe("slice-04 REV6 — nested Approve posts missions-root-relative scopePat
     render(withQuery(<SliceReviewTab sliceName={SLICE} slicePath={`/abs/host/missions/${MISSION}/slices/${SLICE}`} />));
     fireEvent.click(screen.getByTestId("needs-you-row-n1"));
     fireEvent.click(await screen.findByTestId("needs-you-approve"));
-    await waitFor(() => expect(posted.some((p) => p.url.includes("/api/scope/approve"))).toBe(true));
+    await waitFor(() => { expect(posted.some((p) => p.url.includes("/api/scope/approve"))).toBe(true); });
     expect(lastApprovePath()).toBe(`${MISSION}/slices/${SLICE}`);
     expect(lastApprovePath()).not.toContain("/abs/host");
     expect(lastApprovePath().startsWith("/")).toBe(false);
@@ -145,7 +145,7 @@ describe("slice-04 REV6 — nested Approve posts missions-root-relative scopePat
     render(withQuery(<SliceReviewTab sliceName={SLICE} slicePath={null} />));
     fireEvent.click(screen.getByTestId("needs-you-row-n1"));
     fireEvent.click(await screen.findByTestId("needs-you-approve"));
-    await waitFor(() => expect(posted.some((p) => p.url.includes("/api/scope/approve"))).toBe(true));
+    await waitFor(() => { expect(posted.some((p) => p.url.includes("/api/scope/approve"))).toBe(true); });
     expect(lastApprovePath()).toBe(SLICE);
   });
 });

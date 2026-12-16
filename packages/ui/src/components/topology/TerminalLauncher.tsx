@@ -354,7 +354,7 @@ export function TerminalLauncher({ rigId, rigName }: TerminalLauncherProps): JSX
                     role="tab"
                     aria-selected={true}
                     data-testid={`launcher-provider-${p.id}`}
-                    onClick={() => setProvider(p.id)}
+                    onClick={() => { setProvider(p.id); }}
                     className={cn(
                       "-mb-px py-2 flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.18em] border-b-2",
                       "border-on-surface text-on-surface",
@@ -403,7 +403,7 @@ export function TerminalLauncher({ rigId, rigName }: TerminalLauncherProps): JSX
                             type="button"
                             data-testid={`launcher-view-${v.id}`}
                             aria-pressed={isSel}
-                            onClick={() => setSelectedId(v.id)}
+                            onClick={() => { setSelectedId(v.id); }}
                             className={cn(
                               "w-full text-left px-3 py-2 flex items-center gap-3 transition-colors",
                               isSel
@@ -526,7 +526,7 @@ export function TerminalLauncher({ rigId, rigName }: TerminalLauncherProps): JSX
                 type="button"
                 data-testid="launcher-open"
                 disabled={openMut.isPending || !selected}
-                onClick={() => openMut.mutate()}
+                onClick={() => { openMut.mutate(); }}
                 className="shrink-0 inline-flex items-center gap-2 bg-inverse-surface text-background px-4 py-2.5 font-headline font-bold uppercase tracking-widest text-[11px] hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 disabled:opacity-60"
               >
                 <Terminal className="h-3.5 w-3.5" aria-hidden="true" />

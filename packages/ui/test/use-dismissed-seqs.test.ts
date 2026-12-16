@@ -34,7 +34,7 @@ describe("useDismissedSeqs", () => {
 
   it("dismiss(seq) adds to the set and persists to localStorage", () => {
     const { result } = renderHook(() => useDismissedSeqs([1, 2, 3]));
-    act(() => result.current.dismiss(2));
+    act(() => { result.current.dismiss(2); });
     expect(result.current.dismissedSeqs.has(2)).toBe(true);
     const stored = JSON.parse(localStorage.getItem(DISMISSED_SEQS_STORAGE_KEY) ?? "[]") as number[];
     expect(stored).toContain(2);
@@ -43,7 +43,7 @@ describe("useDismissedSeqs", () => {
   it("undismiss(seq) removes from the set and persists to localStorage", () => {
     localStorage.setItem(DISMISSED_SEQS_STORAGE_KEY, JSON.stringify([2, 5]));
     const { result } = renderHook(() => useDismissedSeqs([2, 5, 7]));
-    act(() => result.current.undismiss(2));
+    act(() => { result.current.undismiss(2); });
     expect(result.current.dismissedSeqs.has(2)).toBe(false);
     expect(result.current.dismissedSeqs.has(5)).toBe(true);
     const stored = JSON.parse(localStorage.getItem(DISMISSED_SEQS_STORAGE_KEY) ?? "[]") as number[];
@@ -74,8 +74,8 @@ describe("useDismissedSeqs", () => {
 
   it("dismiss is idempotent — same seq twice keeps single entry", () => {
     const { result } = renderHook(() => useDismissedSeqs([1, 2, 3]));
-    act(() => result.current.dismiss(2));
-    act(() => result.current.dismiss(2));
+    act(() => { result.current.dismiss(2); });
+    act(() => { result.current.dismiss(2); });
     expect(result.current.dismissedSeqs.has(2)).toBe(true);
     const stored = JSON.parse(localStorage.getItem(DISMISSED_SEQS_STORAGE_KEY) ?? "[]") as number[];
     expect(stored.filter((s) => s === 2)).toHaveLength(1);
@@ -83,7 +83,7 @@ describe("useDismissedSeqs", () => {
 
   it("undismiss on a seq that wasn't dismissed is a no-op", () => {
     const { result } = renderHook(() => useDismissedSeqs([1, 2]));
-    expect(() => act(() => result.current.undismiss(99))).not.toThrow();
+    expect(() => { act(() => { result.current.undismiss(99); }); }).not.toThrow();
     expect(result.current.dismissedSeqs.size).toBe(0);
   });
 });

@@ -51,7 +51,7 @@ export function SnapshotPanel({ rigId }: SnapshotPanelProps): JSX.Element {
   const handleCreate = () => {
     setError(null);
     createSnapshot.mutate(undefined, {
-      onError: (err) => setError(err.message),
+      onError: (err) => { setError(err.message); },
     });
   };
 
@@ -167,7 +167,7 @@ export function SnapshotPanel({ rigId }: SnapshotPanelProps): JSX.Element {
                   <button
                     className="font-mono text-[9px] font-bold border-b border-on-surface hover:bg-inverse-surface hover:text-background transition-all px-1"
                     data-testid={`restore-btn-${snap.id}`}
-                    onClick={() => setConfirmRestore(snap.id)}
+                    onClick={() => { setConfirmRestore(snap.id); }}
                   >
                     RESTORE
                   </button>
@@ -191,14 +191,14 @@ export function SnapshotPanel({ rigId }: SnapshotPanelProps): JSX.Element {
             <Button
               variant="ghost"
               data-testid={confirmRestore ? `cancel-restore-${confirmRestore}` : undefined}
-              onClick={() => setConfirmRestore(null)}
+              onClick={() => { setConfirmRestore(null); }}
             >
               Cancel
             </Button>
             <Button
               variant="default"
               data-testid={confirmRestore ? `confirm-restore-${confirmRestore}` : undefined}
-              onClick={() => confirmRestore && handleRestore(confirmRestore)}
+              onClick={() => { if (confirmRestore) handleRestore(confirmRestore); }}
             >
               Confirm Restore
             </Button>
