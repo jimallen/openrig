@@ -1005,7 +1005,10 @@ describe("SuccessorSessionLauncher", () => {
         getDefaultShell.mockResolvedValue(ZSH);
         respawnPane.mockImplementation(async () => {
           tmux("respawn-pane", "-k", "-t", pane, `${quote(ZSH)} -i`);
-          const bound = waitBound(1_250);
+          // workspaces-ikmp6: waitBound uses 1.00x below load 20; spawning tmux + zsh -i + node gate.cjs
+          // hit 1,949 ms in g91 (load 22.83) and 1,725 ms in g92 (load 20.56) against the 1,250 ms base.
+          // 5,000 ms base gives ~2.5x low-load headroom while still failing fast on a stuck shell init.
+          const bound = waitBound(5_000);
           while (!bound.expired()) {
             if (fs.existsSync(started) && tmux("display-message", "-p", "-t", pane, "#{pane_current_command}") === runnerName) return { ok: true };
             await new Promise((resolve) => setTimeout(resolve, 20));
@@ -1032,7 +1035,7 @@ describe("SuccessorSessionLauncher", () => {
         fs.writeFileSync(release, "stop");
         scaffold.cleanup();
       }
-    }, 20_000);
+    }, 30_000);
 
     it("refuses a named non-shell that persists through the bounded wait", async () => {
       getPaneCommand.mockResolvedValue("node");

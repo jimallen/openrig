@@ -16,7 +16,7 @@ import { MAX_LOAD_SCALE, waitBound, waitTimedOut, censusTimeout } from "./helper
 vi.setConfig({ testTimeout: censusTimeout(10_000) });
 
 // Real-process wiring rows spawn git, createDaemon, ps/proc scans, and (in rows 1-2) a live node child
-// whose waitBound(3_000) stretches up to 4x under load. Scale the Vitest row ceiling by MAX_LOAD_SCALE
+// whose waitBound(10_000) stretches up to 4x under load. Scale the Vitest row ceiling by MAX_LOAD_SCALE
 // matching delivery-review / wait-timeout convention so host load never causes spurious 20 s timeouts.
 const WIRING_ROW_TIMEOUT_MS = 20_000 * MAX_LOAD_SCALE;
 
@@ -63,7 +63,9 @@ describe("worktree sweep wiring (startup.ts)", () => {
       let childCommand = "";
       child.stdout!.setEncoding("utf8");
       child.stdout!.on("data", (text: string) => { childCommand += text; });
-      const ready = waitBound(3_000);
+      // workspaces-ikmp6: waitBound uses 1.00x below load 20; spawning `node -e` hit 2,456 ms (81.9% of 3,000 ms)
+      // in g87 at load 13.92. 10,000 ms base gives 4x low-load headroom (<= 40 s at 4x vs 80 s row ceiling).
+      const ready = waitBound(10_000);
       while (!childCommand.includes("\n")) {
         if (child.exitCode !== null || child.signalCode !== null || ready.expired()) throw waitTimedOut("child did not report its process name", ready);
         await new Promise(resolve => setTimeout(resolve, 20));

@@ -1,10 +1,11 @@
-import { describe, it, expect, afterEach, vi } from "vitest";
+import { describe, it, expect, afterEach } from "vitest";
 import { existsSync, readdirSync, mkdtempSync, rmSync } from "node:fs";
 import { stageTopologyRoot } from "./helpers/scenario-stage.js";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { stopOwnedTmuxServer, tmuxServerPid } from "./helpers/orphan-reaper.js";
 import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js";
+import { MAX_LOAD_SCALE, waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
 import { SEAT_LABEL } from "../src/adapters/hc-seat.js";
 import {
   prepareHermeticEnv,
@@ -153,9 +154,13 @@ describe("D5 p2 — an inherited TMUX_TMPDIR is ABSENT from the child and REPLAC
         s.cleanup();
         s.cleanup();
         expect(existsSync(s.root)).toBe(false);
-        await vi.waitFor(() => {
-          expect(alive(serverPid)).toBe(false);
-        }, { timeout: 2_000, interval: 25 });
+        // workspaces-ikmp6: replace unscaled 2,000 ms vi.waitFor (total test hit 2,277 ms in g83 at load 33.18
+        // and >2,000 ms in 3/14 gates) with a load-scaled waitBound(5_000) + waitTimedOut loop.
+        const stopped = waitBound(5_000);
+        while (alive(serverPid)) {
+          if (stopped.expired()) throw waitTimedOut(`scaffold tmux server ${String(serverPid)} still alive after cleanup`, stopped);
+          await new Promise((resolve) => setTimeout(resolve, 25));
+        }
         const sentinel = await at(sentinelSocketPath, ["list-sessions", "-F", "#{session_name}"]);
         expect(sentinel.stdout.trim()).toBe("unrelated");
         const sentinelServer = await at(sentinelSocketPath, [
@@ -167,7 +172,7 @@ describe("D5 p2 — an inherited TMUX_TMPDIR is ABSENT from the child and REPLAC
       await stopOwnedTmuxServer(sentinelSocketPath, directEnv());
       expect(await tmuxServerPid(sentinelSocketPath, directEnv()), "no server answers on the sentinel socket after its stop").toBeNull();
     }
-  });
+  }, 5_000 * MAX_LOAD_SCALE + 10_000);
 });
 
 // Guard finding 4: the previous version snapshotted only top-level `tmux-*`
