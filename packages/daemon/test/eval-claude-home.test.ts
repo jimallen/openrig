@@ -262,6 +262,7 @@ describe("workspaces-o0fxd: RigPairedArmDriver preflight and the claude arm", ()
           wallClockMs: 1,
           graphFacts: null,
           error: null,
+          delivery: { mode: "after_startup_turn", signal: "turn_end_hook" },
         });
       },
     });
@@ -502,7 +503,7 @@ describe("workspaces-o0fxd: the live arm runner checks the isolation receipt", (
         }
         return ok(JSON.stringify({ status: "completed", rigId: "rig-o0fxd" }));
       }
-      if (args[0] === "ps") return ok(JSON.stringify([{ canonicalSessionName: session, rigName, agentActivity: { state: "idle" } }]));
+      if (args[0] === "ps") return ok(JSON.stringify([{ canonicalSessionName: session, rigName, agentActivity: { state: "idle", rawEvent: "Stop" } }]));
       if (args[0] === "whoami") return ok(JSON.stringify({ occupantGeneration: "g1" }));
       if (args[0] === "send") return ok("");
       if (args[0] === "down") {

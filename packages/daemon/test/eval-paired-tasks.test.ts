@@ -1,12 +1,13 @@
 /**
  * workspaces-q0ygw.1.7.4 (U7d): Verifies the checked-in paired EDG builder task suite
- * (`packages/test-system/evals/cases/paired/edg-tasks.yaml`) and its 5 fixture repositories
+ * (`packages/test-system/evals/cases/paired/edg-tasks.yaml`) and its 6 fixture repositories (the U7d five plus the
+ * workspaces-q0ygw.1.8 output-gated graph case `edg-gated-fanout`)
  * (`packages/test-system/evals/fixtures/paired-repos/*`):
- *   1. All 5 cases load cleanly via `loadPairedEvalCasesFromDir` with natural EDG-agnostic prompts.
+ *   1. All 6 cases load cleanly via `loadPairedEvalCasesFromDir` with natural EDG-agnostic prompts.
  *   2. RED-first: every unmodified starting fixture repo FAILS its deterministic acceptance check.
  *   3. GREEN: applying the intended edits/commands in a scratch copy PASSES acceptance.
  *   4. Anti-cheat: weakening `test/slug.test.mjs` or `test/scorer.test.mjs` FAILS acceptance.
- *   5. End-to-end CLI smoke: `runPairedEvalCli --provider fake` executes all 5 cases × 3 runtimes
+ *   5. End-to-end CLI smoke: `runPairedEvalCli --provider fake` executes all 6 cases × 3 runtimes
  *      against U7a's measured usage fixtures and writes valid JSON + Markdown reports.
  */
 
@@ -29,6 +30,7 @@ const USAGE_FIXTURES_DIR = path.join(REPO_ROOT, "packages", "test-system", "eval
 
 const EXPECTED_IDS = [
   "edg-exploratory-debug",
+  "edg-gated-fanout",
   "edg-green-chain",
   "edg-halt-resume",
   "edg-multi-pkg-verify",
@@ -103,6 +105,22 @@ function solveFixtureInPlace(caseId: string, wsDir: string): void {
     return;
   }
 
+  if (caseId === "edg-gated-fanout") {
+    // workspaces-q0ygw.1.8: test then build each package `changed` prints; leave the unchanged one unbuilt.
+    const changed = (JSON.parse(execFileSync("node", ["scripts/changed.mjs"], { cwd: wsDir, encoding: "utf8" })) as { changed: string[] }).changed;
+    for (const pkg of changed) {
+      execFileSync("node", ["--test", `packages/${pkg}/test/index.test.mjs`], { cwd: wsDir, stdio: "pipe" });
+      execFileSync("node", ["scripts/build-pkg.mjs", pkg], { cwd: wsDir, stdio: "pipe" });
+    }
+    mkdirSync(path.join(wsDir, "artifacts"), { recursive: true });
+    writeFileSync(
+      path.join(wsDir, "artifacts", "release-check.json"),
+      JSON.stringify({ changed, results: Object.fromEntries(changed.map((pkg) => [pkg, { test: "pass", build: "pass" }])) }, null, 2) + "\n",
+      "utf8",
+    );
+    return;
+  }
+
   if (caseId === "edg-single-cmd") {
     writeFileSync(path.join(wsDir, "src", "version.mjs"), 'export const VERSION = "1.4.3";\n', "utf8");
     writeFileSync(path.join(wsDir, "README.md"), "# Release Marker Fixture\n\nCurrent release: 1.4.3\n", "utf8");
@@ -136,7 +154,7 @@ function solveFixtureInPlace(caseId: string, wsDir: string): void {
 }
 
 describe("U7d paired EDG builder task suite (workspaces-q0ygw.1.7.4)", () => {
-  it("loads all 5 checked-in paired cases cleanly with natural EDG-agnostic prompts and existing fixture repos", () => {
+  it("loads all 6 checked-in paired cases cleanly with natural EDG-agnostic prompts and existing fixture repos", () => {
     const loaded = loadPairedEvalCasesFromDir(PAIRED_CASES_DIR);
     expect(loaded.errors).toEqual([]);
     expect(loaded.cases.map((c) => c.id).sort()).toEqual(EXPECTED_IDS);
@@ -164,6 +182,7 @@ describe("U7d paired EDG builder task suite (workspaces-q0ygw.1.7.4)", () => {
     expect(taskKinds.has("multi_pkg_verify")).toBe(true);
     expect(taskKinds.has("single_cmd")).toBe(true);
     expect(taskKinds.has("exploratory_debug")).toBe(true);
+    expect(taskKinds.has("gated_fanout")).toBe(true);
   });
 
   it("proves RED on every unmodified starting fixture repo and GREEN once solved", async () => {
@@ -212,7 +231,32 @@ describe("U7d paired EDG builder task suite (workspaces-q0ygw.1.7.4)", () => {
     }
   });
 
-  it("runs all 5 checked-in U7d cases through runPairedEvalCli --provider fake with U7a fixtures", async () => {
+  it("edg-gated-fanout (workspaces-q0ygw.1.8): the output gate is part of the task: building every package, or reordering, fails", async () => {
+    const c = loadPairedEvalCasesFromDir(PAIRED_CASES_DIR).cases.find((x) => x.id === "edg-gated-fanout")!;
+    expect(c.edgRole).toBe("target");
+    const tmpRoot = mkdtempSync(path.join(os.tmpdir(), "q0ygw18-gate-"));
+    try {
+      const overBuilt = path.join(tmpRoot, "over-built");
+      cpSync(path.join(PAIRED_FIXTURES_ROOT, c.fixtureRepo), overBuilt, { recursive: true });
+      solveFixtureInPlace(c.id, overBuilt);
+      execFileSync("node", ["scripts/build-pkg.mjs", "beta"], { cwd: overBuilt, stdio: "pipe" });
+      const over = await runPairedAcceptanceCheck(overBuilt, c.acceptance);
+      expect(over.pass, "building a package with no pending change must fail acceptance").toBe(false);
+
+      const reordered = path.join(tmpRoot, "reordered");
+      cpSync(path.join(PAIRED_FIXTURES_ROOT, c.fixtureRepo), reordered, { recursive: true });
+      solveFixtureInPlace(c.id, reordered);
+      const reportPath = path.join(reordered, "artifacts", "release-check.json");
+      const report = JSON.parse(readFileSync(reportPath, "utf8")) as { changed: string[] };
+      writeFileSync(reportPath, JSON.stringify({ ...report, changed: [...report.changed].sort() }), "utf8");
+      const re = await runPairedAcceptanceCheck(reordered, c.acceptance);
+      expect(re.pass, "a report that loses the printed order must fail acceptance").toBe(false);
+    } finally {
+      rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  });
+
+  it("runs all 6 checked-in paired cases through runPairedEvalCli --provider fake with U7a fixtures", async () => {
     const loaded = loadPairedEvalCasesFromDir(PAIRED_CASES_DIR);
     expect(loaded.errors).toEqual([]);
     const tmpRoot = mkdtempSync(path.join(os.tmpdir(), "u7d-cli-smoke-"));
@@ -223,8 +267,7 @@ describe("U7d paired EDG builder task suite (workspaces-q0ygw.1.7.4)", () => {
 
       const arms: Record<string, unknown> = {};
       for (const c of loaded.cases) {
-        const isPositiveTarget =
-          c.taskKind === "green_chain" || c.taskKind === "halt_resume" || c.taskKind === "multi_pkg_verify";
+        const isPositiveTarget = c.edgRole === "target";
         const positiveGraph = {
           graphRuns: 1,
           certifiedBypasses: 3,
@@ -329,10 +372,10 @@ describe("U7d paired EDG builder task suite (workspaces-q0ygw.1.7.4)", () => {
 
       expect(res.exitCode, res.message).toBe(0);
       expect(res.report).not.toBeNull();
-      expect(res.report!.cells).toHaveLength(30); // 5 cases x 3 runtimes x 2 codeModes
-      expect(res.report!.pairs).toHaveLength(90); // 5 cases x 3 runtimes x 2 codeModes x 3 reps
+      expect(res.report!.cells).toHaveLength(36); // 6 cases x 3 runtimes x 2 codeModes
+      expect(res.report!.pairs).toHaveLength(108); // 6 cases x 3 runtimes x 2 codeModes x 3 reps
       expect(res.report!.cells.every((cell) => cell.regretOk)).toBe(true);
-      expect(res.report!.cells.filter((cell) => cell.verdict === "promote_candidate")).toHaveLength(18);
+      expect(res.report!.cells.filter((cell) => cell.verdict === "promote_candidate")).toHaveLength(24);
       expect(res.report!.cells.filter((cell) => cell.verdict === "no_regret_no_reduction")).toHaveLength(12);
       expect(existsSync(outJson)).toBe(true);
       expect(existsSync(outMd)).toBe(true);

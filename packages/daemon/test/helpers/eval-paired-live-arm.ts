@@ -41,7 +41,7 @@ import {
   PI_SQLITE_LEDGER_SOURCE,
   PiUsageLedger,
 } from "./eval-ledger-pi.js";
-import type { PairedGraphFacts } from "./eval-paired-report.js";
+import type { PairedGraphFacts, PairedPromptDelivery } from "./eval-paired-report.js";
 import type { LiveArmRunContext, LiveArmRunOutput } from "./eval-paired-rig-driver.js";
 import type { PairedEvalRuntime } from "./eval-paired-schema.js";
 import { PrivateCore } from "./hc-private-core.js";
@@ -637,7 +637,57 @@ export function parseSeatActivityStateFromPs(stdout: string, sessionName: string
   return null;
 }
 
-async function waitForSeatIdle(opts: {
+/** The seat's `agentActivity` as `rig ps --nodes --json` reports it: the state, the hook event behind it, and whether it is stale. */
+export interface SeatActivityReading {
+  readonly state: string;
+  readonly rawEvent: string | null;
+  readonly stale: boolean;
+}
+
+/** Extracts `sessionName`'s `agentActivity` (state, rawEvent, stale) from `rig ps --nodes --rig <rigName> --json` output. */
+export function parseSeatActivityFromPs(stdout: string, sessionName: string): SeatActivityReading | null {
+  for (const rec of parsePsNodeEntries(stdout)) {
+    if (rec["canonicalSessionName"] !== sessionName) continue;
+    const act = rec["agentActivity"];
+    if (act === null || typeof act !== "object" || Array.isArray(act)) return null;
+    const fields = act as Record<string, unknown>;
+    const state = fields["state"];
+    if (typeof state !== "string") return null;
+    const rawEvent = fields["rawEvent"];
+    return { state, rawEvent: typeof rawEvent === "string" ? rawEvent : null, stale: fields["stale"] === true };
+  }
+  return null;
+}
+
+/**
+ * workspaces-q0ygw.1.8: the hook events that end a turn. Claude Code and Codex relay `Stop`; the Pi runner maps `agent_end` to
+ * `Stop` (pi-runner). `SessionEnd` also reads idle but means the session ended, which is no startup turn's end.
+ */
+const TURN_END_HOOK_EVENTS: ReadonlySet<string> = new Set(["Stop", "stop"]);
+
+/**
+ * workspaces-q0ygw.1.8: the boot poll's `rig ps` argv. The default `--json` is the compact projection, which cuts `agentActivity` to
+ * `{state}` (cli ps.ts); `--fields` carries the field whole, so the poll can see `rawEvent` and `stale`.
+ */
+export function startupTurnPsArgs(rigName: string): string[] {
+  return ["ps", "--nodes", "--rig", rigName, "--json", "--fields", "rigName,canonicalSessionName,agentActivity"];
+}
+
+/** A boot poll is positive evidence that the startup turn has ended: the seat is idle and either a fresh turn-end hook says so, or
+ *  `running` was seen earlier in this wait. A structural idle (no hook yet, `rawEvent` absent) with no running seen is not. */
+function startupTurnEndSignal(reading: SeatActivityReading, sawRunning: boolean): "turn_end_hook" | "running_then_idle" | null {
+  if (reading.state !== "idle") return null;
+  if (!reading.stale && reading.rawEvent !== null && TURN_END_HOOK_EVENTS.has(reading.rawEvent)) return "turn_end_hook";
+  return sawRunning ? "running_then_idle" : null;
+}
+
+/**
+ * workspaces-q0ygw.1.8: waits for the seat's startup turn (the session-identity paste every member gets after it is ready) to end,
+ * by a positive signal held for `stableIdlePolls` consecutive polls; a poll that is not positive resets the count, so a second
+ * startup turn is waited out too. Never settles on one idle poll and has no grace path: if the end is never seen within the bound,
+ * the arm fails closed without sending, because a prompt sent into the startup turn would put that turn's calls in the window.
+ */
+async function waitForStartupTurnEnd(opts: {
   readonly execRig: LiveRigExecFn;
   readonly env: Readonly<Record<string, string | undefined>>;
   readonly cwd: string;
@@ -646,13 +696,54 @@ async function waitForSeatIdle(opts: {
   readonly pollMs: number;
   readonly stableIdlePolls: number;
   readonly timeoutMs: number;
-  readonly requireActivityOrGracePoll: boolean;
   readonly sleep: (ms: number) => Promise<void>;
-  readonly phase: "boot" | "turn";
+}): Promise<"turn_end_hook" | "running_then_idle"> {
+  const bound = waitBound(opts.timeoutMs);
+  let sawRunning = false;
+  let consecutive = 0;
+  let lastReading: SeatActivityReading | null = null;
+
+  while (!bound.expired()) {
+    const ps = await opts.execRig(startupTurnPsArgs(opts.rigName), opts.env, opts.cwd, 15_000);
+    const reading = ps.code === 0 ? parseSeatActivityFromPs(ps.stdout, opts.sessionName) : null;
+    lastReading = reading;
+    if (reading?.state === "running") sawRunning = true;
+    const signal = reading === null ? null : startupTurnEndSignal(reading, sawRunning);
+    if (signal === null) {
+      consecutive = 0;
+    } else {
+      consecutive += 1;
+      if (consecutive >= opts.stableIdlePolls) return signal;
+    }
+    await opts.sleep(opts.pollMs);
+  }
+  throw waitTimedOut(
+    `RigPairedArmDriver: seat '${opts.sessionName}' startup turn end not observed within ${String(opts.timeoutMs)}ms`
+      + ` (running seen: ${String(sawRunning)}); the prompt was not sent`,
+    bound,
+    `last activity ${describeActivity(lastReading)}`,
+  );
+}
+
+function describeActivity(reading: SeatActivityReading | null): string {
+  return reading === null ? "none" : `${reading.state}/${reading.rawEvent ?? "no-hook"}${reading.stale ? "/stale" : ""}`;
+}
+
+/** Waits for the task turn to end: `running` seen then `stableIdlePolls` idle polls, or 2 extra idle grace polls when no running was seen. */
+async function waitForTaskTurnIdle(opts: {
+  readonly execRig: LiveRigExecFn;
+  readonly env: Readonly<Record<string, string | undefined>>;
+  readonly cwd: string;
+  readonly rigName: string;
+  readonly sessionName: string;
+  readonly pollMs: number;
+  readonly stableIdlePolls: number;
+  readonly timeoutMs: number;
+  readonly sleep: (ms: number) => Promise<void>;
 }): Promise<void> {
   const bound = waitBound(opts.timeoutMs);
   let consecutiveIdle = 0;
-  let sawWork = !opts.requireActivityOrGracePoll;
+  let sawWork = false;
 
   while (!bound.expired()) {
     const ps = await opts.execRig(["ps", "--nodes", "--rig", opts.rigName, "--json"], opts.env, opts.cwd, 15_000);
@@ -675,7 +766,7 @@ async function waitForSeatIdle(opts: {
     await opts.sleep(opts.pollMs);
   }
   throw waitTimedOut(
-    `RigPairedArmDriver: seat '${opts.sessionName}' did not reach idle during ${opts.phase} within ${String(opts.timeoutMs)}ms`,
+    `RigPairedArmDriver: seat '${opts.sessionName}' did not reach idle during turn within ${String(opts.timeoutMs)}ms`,
     bound,
   );
 }
@@ -767,6 +858,7 @@ export function createLiveIsolatedRigArmRunner(
     let endIso: string;
     let graphFacts: PairedGraphFacts | null = null;
     let armError: string | null = null;
+    let delivery: PairedPromptDelivery = { mode: "unverified", reason: "arm_failed_before_send" };
 
     try {
       if (ctx.request.runtime === "claude-code") {
@@ -829,20 +921,25 @@ export function createLiveIsolatedRigArmRunner(
         }
       }
 
-      // Wait for seat boot to settle to idle before opening the task token window.
-      await waitForSeatIdle({
-        execRig,
-        env: daemon.env,
-        cwd: ctx.workspaceDir,
-        rigName: ctx.rigName,
-        sessionName: seatSessionName,
-        pollMs,
-        stableIdlePolls: 1,
-        timeoutMs: bootTimeoutMs,
-        requireActivityOrGracePoll: false,
-        sleep,
-        phase: "boot",
-      });
+      // workspaces-q0ygw.1.8: the task token window opens only after the startup turn has ended, by a positive signal.
+      let startupSignal: "turn_end_hook" | "running_then_idle";
+      try {
+        startupSignal = await waitForStartupTurnEnd({
+          execRig,
+          env: daemon.env,
+          cwd: ctx.workspaceDir,
+          rigName: ctx.rigName,
+          sessionName: seatSessionName,
+          pollMs,
+          stableIdlePolls,
+          timeoutMs: bootTimeoutMs,
+          sleep,
+        });
+      } catch (bootErr) {
+        // Whatever ended the boot wait (its bound, or a rig command that threw), the startup turn's end was not observed.
+        delivery = { mode: "unverified", reason: "startup_turn_end_not_observed" };
+        throw bootErr;
+      }
 
       startIso = now().toISOString();
       const sendRes = await execRig(
@@ -852,10 +949,12 @@ export function createLiveIsolatedRigArmRunner(
         commandTimeoutMs,
       );
       if (sendRes.code !== 0) {
+        delivery = { mode: "unverified", reason: "send_failed" };
         throw new Error(`rig send failed (code=${String(sendRes.code)}): ${(sendRes.stderr || sendRes.stdout).trim().slice(0, 400)}`);
       }
+      delivery = { mode: "after_startup_turn", signal: startupSignal };
 
-      await waitForSeatIdle({
+      await waitForTaskTurnIdle({
         execRig,
         env: daemon.env,
         cwd: ctx.workspaceDir,
@@ -864,9 +963,7 @@ export function createLiveIsolatedRigArmRunner(
         pollMs,
         stableIdlePolls,
         timeoutMs: turnTimeoutMs,
-        requireActivityOrGracePoll: true,
         sleep,
-        phase: "turn",
       });
       endIso = now().toISOString();
 
@@ -921,6 +1018,7 @@ export function createLiveIsolatedRigArmRunner(
       wallClockMs,
       graphFacts,
       error: armError,
+      delivery,
     };
   };
 }

@@ -888,6 +888,7 @@ describe("workspaces-q0ygw.1.7.3 (U7c): deterministic acceptance check & RigPair
             wallClockMs: 4_200,
             graphFacts: { graphRuns: 1, certifiedBypasses: 2, guardMissHalts: 0, graphResumes: 0 },
             error: null,
+            delivery: { mode: "after_startup_turn", signal: "turn_end_hook" },
           });
         },
       });
@@ -933,6 +934,7 @@ describe("workspaces-q0ygw.1.7.3 (U7c): deterministic acceptance check & RigPair
             wallClockMs: 1_000,
             graphFacts: null,
             error: null,
+            delivery: { mode: "after_startup_turn", signal: "turn_end_hook" },
           });
         },
       });

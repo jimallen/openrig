@@ -109,10 +109,10 @@ describe("workspaces-q0ygw.8 Part A: code_mode axis in U7 paired evals", () => {
     if (!dup.ok) expect(dup.errors.map((e) => e.code)).toContain("CODE_MODE_DUPLICATE");
   });
 
-  it("checked-in edg-tasks.yaml declares codeModes: [false, true] on all 5 U7 paired tasks", () => {
+  it("checked-in edg-tasks.yaml declares codeModes: [false, true] on all 6 paired tasks (5 U7 + the q0ygw.1.8 graph case)", () => {
     const loaded = loadPairedEvalCasesFromDir(PAIRED_CASES_DIR);
     expect(loaded.errors).toEqual([]);
-    expect(loaded.cases).toHaveLength(5);
+    expect(loaded.cases).toHaveLength(6);
     for (const c of loaded.cases) {
       expect(c.codeModes, c.id).toEqual([false, true]);
     }
@@ -443,7 +443,7 @@ describe("workspaces-q0ygw.8 Part A: code_mode axis in U7 paired evals", () => {
     expect(dupRes.exitCode).toBe(2);
     expect(dupRes.message).toContain("more than once");
 
-    // End-to-end --code-mode off filter against checked-in edg-tasks.yaml (produces 15 active + 15 not_run cells).
+    // End-to-end --code-mode off filter against checked-in edg-tasks.yaml (claude-code only: 6 active + 6 not_run cells).
     const tmpRoot = mkdtempSync(path.join(os.tmpdir(), "q0ygw8-cli-cm-"));
     try {
       const loaded = loadPairedEvalCasesFromDir(PAIRED_CASES_DIR);
@@ -488,8 +488,8 @@ describe("workspaces-q0ygw.8 Part A: code_mode axis in U7 paired evals", () => {
         { defaultCasesDir: PAIRED_CASES_DIR, defaultFixtureReposRoot: PAIRED_FIXTURES_ROOT },
       );
       expect(cliRes.exitCode, cliRes.message).toBe(0);
-      expect(cliRes.report!.cells.filter((c) => c.runtime === "claude-code" && !c.codeMode && !c.excluded)).toHaveLength(5);
-      expect(cliRes.report!.cells.filter((c) => c.runtime === "claude-code" && c.codeMode && c.excluded)).toHaveLength(5);
+      expect(cliRes.report!.cells.filter((c) => c.runtime === "claude-code" && !c.codeMode && !c.excluded)).toHaveLength(6);
+      expect(cliRes.report!.cells.filter((c) => c.runtime === "claude-code" && c.codeMode && c.excluded)).toHaveLength(6);
       expect(existsSync(fixturesPath)).toBe(true);
     } finally {
       rmSync(tmpRoot, { recursive: true, force: true });

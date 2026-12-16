@@ -31,6 +31,7 @@ import {
   type PairedCellSummary,
   type PairedEvalReport,
   type PairedGraphFacts,
+  type PairedPromptDelivery,
   type PairedRepetitionOutcome,
   type RuntimeBudgetSummary,
 } from "./eval-paired-report.js";
@@ -67,6 +68,8 @@ export interface PairedArmExecutionResult {
   readonly graphFacts: PairedGraphFacts | null;
   /** Non-null when seat/rig infrastructure failed before or during execution. */
   readonly error: string | null;
+  /** workspaces-q0ygw.1.8: how the prompt reached the seat; a driver with no startup turn may omit it (read as `unverified`). */
+  readonly delivery?: PairedPromptDelivery;
   /**
    * Optional cleanup handle invoked by `runPairedEvals` AFTER `ledger.measure(seat, window)`
    * finishes (so private `OPENRIG_HOME` / SQLite / transcript files stay alive until measured).
@@ -411,6 +414,7 @@ export async function runPairedEvals(options: RunPairedEvalsOptions): Promise<Pa
         tokens: failedTokens,
         graphFacts: null,
         error: msg,
+        delivery: { mode: "unverified", reason: "driver_error" },
       };
     }
 
@@ -470,6 +474,7 @@ export async function runPairedEvals(options: RunPairedEvalsOptions): Promise<Pa
       tokens,
       graphFacts: arm.id === "edg_on" ? execResult.graphFacts : null,
       error: armError,
+      ...(execResult.delivery !== undefined ? { delivery: execResult.delivery } : {}),
     };
   }
 
@@ -572,6 +577,7 @@ export async function runPairedEvals(options: RunPairedEvalsOptions): Promise<Pa
               caseId: evalCase.id,
               caseName: evalCase.name,
               taskKind: evalCase.taskKind ?? null,
+              edgRole: evalCase.edgRole ?? null,
               runtime,
               codeMode,
               pinnedModel: pinnedModels[runtime]?.trim() || "not_run",
@@ -587,6 +593,7 @@ export async function runPairedEvals(options: RunPairedEvalsOptions): Promise<Pa
               caseId: evalCase.id,
               caseName: evalCase.name,
               taskKind: evalCase.taskKind ?? null,
+              edgRole: evalCase.edgRole ?? null,
               runtime,
               codeMode,
               pinnedModel: pinnedModels[runtime]!.trim(),

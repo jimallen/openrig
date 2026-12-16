@@ -39,10 +39,12 @@ import {
   createLiveIsolatedRigArmRunner,
   DynamicPrivatePiLedger,
   PairedArmLedgerRegistry,
+  parseSeatActivityFromPs,
   parseSeatActivityStateFromPs,
   parseSeatSessionNameFromPs,
   resolvePiOperatorLoginConfig,
   resolvePrivateArmLedgerPaths,
+  startupTurnPsArgs,
   writePrivatePiDaemonConfig,
   type LiveArmDaemonHandle,
   type LiveRigExecFn,
@@ -468,6 +470,7 @@ describe("workspaces-w1ejh (U7f): live paired arm wiring, U6 skill ref, and v0.2
             wallClockMs: 5_000,
             graphFacts: null,
             error: null,
+            delivery: { mode: "after_startup_turn", signal: "turn_end_hook" },
           });
         },
       });
@@ -773,11 +776,13 @@ describe("workspaces-w1ejh (U7f): live paired arm wiring, U6 skill ref, and v0.2
         if (cmd === "ps") {
           // Drive the REAL psCommand from packages/cli/src/commands/ps.ts!
           const st = activeByHome.get(home)!;
+          // workspaces-q0ygw.1.8: before the send, the startup turn has ended (a Stop hook); after it, the task turn runs then ends.
           let activityState: "running" | "idle" = "idle";
           if (st.promptSent) {
             st.psAfterSend += 1;
             activityState = st.psAfterSend === 1 ? "running" : "idle";
           }
+          const activityHook = activityState === "running" ? "UserPromptSubmit" : "Stop";
           return invokeRealPsCommand(args, {
             rigs: [{ rigId: st.rigId, name: st.rigName, rigName: st.rigName }],
             nodesByRigId: {
@@ -801,7 +806,7 @@ describe("workspaces-w1ejh (U7f): live paired arm wiring, U6 skill ref, and v0.2
                   hasAssignedWork: false,
                   assignedWorkCount: 0,
                   pendingWorkCount: 0,
-                  agentActivity: { state: activityState },
+                  agentActivity: { state: activityState, rawEvent: activityHook },
                 },
               ],
             },
@@ -1121,7 +1126,7 @@ describe("workspaces-w1ejh (U7f): live paired arm wiring, U6 skill ref, and v0.2
                     hasAssignedWork: false,
                     assignedWorkCount: 0,
                     pendingWorkCount: 0,
-                    agentActivity: { state: "idle" },
+                    agentActivity: { state: "idle", rawEvent: "Stop" },
                   }],
                 },
               });
@@ -1176,7 +1181,7 @@ describe("workspaces-w1ejh (U7f): live paired arm wiring, U6 skill ref, and v0.2
       const sessionName = canonicalPairedSeatSessionName(rigName);
 
       // F1a: real psCommand --rig filters on rigName, NEVER ULID rigId.
-      const makePsBacking = (state: "running" | "needs_input" | "idle" | "unknown") => ({
+      const makePsBacking = (state: "running" | "needs_input" | "idle" | "unknown", rawEvent?: string) => ({
         rigs: [{ rigId: rigIdUlid, name: rigName, rigName }],
         nodesByRigId: {
           [rigIdUlid]: [{
@@ -1198,7 +1203,7 @@ describe("workspaces-w1ejh (U7f): live paired arm wiring, U6 skill ref, and v0.2
             hasAssignedWork: false,
             assignedWorkCount: 0,
             pendingWorkCount: 0,
-            agentActivity: { state },
+            agentActivity: rawEvent === undefined ? { state } : { state, rawEvent, stale: false },
           }],
         },
       });
@@ -1219,6 +1224,15 @@ describe("workspaces-w1ejh (U7f): live paired arm wiring, U6 skill ref, and v0.2
         expect(parseSeatSessionNameFromPs(res.stdout, rigName)).toBe(sessionName);
         expect(parseSeatActivityStateFromPs(res.stdout, sessionName)).toBe(state);
       }
+
+      // workspaces-q0ygw.1.8: the compact projection cuts agentActivity to {state}, so the boot poll's turn-end hook is only visible
+      // through --fields. Both read through the REAL psCommand.
+      expect(startupTurnPsArgs(rigName)).toEqual(["ps", "--nodes", "--rig", rigName, "--json", "--fields", "rigName,canonicalSessionName,agentActivity"]);
+      const compactStop = await invokeRealPsCommand(["ps", "--nodes", "--rig", rigName, "--json"], makePsBacking("idle", "Stop"));
+      expect(parseSeatActivityFromPs(compactStop.stdout, sessionName)).toEqual({ state: "idle", rawEvent: null, stale: false });
+      const fieldsStop = await invokeRealPsCommand(startupTurnPsArgs(rigName), makePsBacking("idle", "Stop"));
+      expect(fieldsStop.code).toBe(0);
+      expect(parseSeatActivityFromPs(fieldsStop.stdout, sessionName)).toEqual({ state: "idle", rawEvent: "Stop", stale: false });
 
       // F3: real tmuxAttachCommand (`attach -t \=name`) AND real hcAttachCommand (`hc attach -- s-...`, no `-t`) both succeed,
       // and waitForSeatIdle waits through needs_input -> running -> idle (never settling on needs_input).
@@ -1259,13 +1273,15 @@ describe("workspaces-w1ejh (U7f): live paired arm wiring, U6 skill ref, and v0.2
             }
             if (args[0] === "ps") {
               psPolls += 1;
-              // Verify --rig receives rigName (NOT ULID rigId).
-              expect(args).toEqual(["ps", "--nodes", "--rig", rigName, "--json"]);
+              // Verify --rig receives rigName (NOT ULID rigId). Discovery and the task turn read the compact projection; the boot wait
+              // (after discovery, before the send) asks for agentActivity whole (workspaces-q0ygw.1.8).
+              expect(args).toEqual(!sent && psPolls > 1 ? startupTurnPsArgs(rigName) : ["ps", "--nodes", "--rig", rigName, "--json"]);
               // On hc path, simulate empty discovery ps right after `rig up` to pin canonical fallback too.
               if (attachKind === "hc" && psPolls === 1) {
                 return { code: 0, stdout: "[]", stderr: "" };
               }
-              const state = !sent ? "idle" : turnStates[Math.min(turnIdx++, turnStates.length - 1)]!;
+              if (!sent) return invokeRealPsCommand(args, makePsBacking("idle", "Stop"));
+              const state = turnStates[Math.min(turnIdx++, turnStates.length - 1)]!;
               return invokeRealPsCommand(args, makePsBacking(state));
             }
             if (args[0] === "send") {
@@ -1422,6 +1438,7 @@ describe("workspaces-w1ejh (U7f): live paired arm wiring, U6 skill ref, and v0.2
               wallClockMs: 5_000,
               graphFacts: null,
               error: null,
+              delivery: { mode: "after_startup_turn", signal: "turn_end_hook" },
             });
           },
         });
@@ -1522,7 +1539,7 @@ describe("workspaces-w1ejh (U7f): live paired arm wiring, U6 skill ref, and v0.2
           if (!st.sent) {
             return Promise.resolve({
               code: 0,
-              stdout: JSON.stringify([{ rigName: st.rigName, canonicalSessionName: st.sessionName, agentActivity: { state: "idle" } }]),
+              stdout: JSON.stringify([{ rigName: st.rigName, canonicalSessionName: st.sessionName, agentActivity: { state: "idle", rawEvent: "Stop" } }]),
               stderr: "",
             });
           }
@@ -1777,7 +1794,7 @@ describe("workspaces-w1ejh (U7f): live paired arm wiring, U6 skill ref, and v0.2
           return Promise.resolve({
             code: 0,
             stdout: JSON.stringify({
-              entries: [{ rigName, canonicalSessionName: `eval-builder@${rigName}`, agentActivity: { state: "idle" } }],
+              entries: [{ rigName, canonicalSessionName: `eval-builder@${rigName}`, agentActivity: { state: "idle", rawEvent: "Stop" } }],
             }),
             stderr: "",
           });

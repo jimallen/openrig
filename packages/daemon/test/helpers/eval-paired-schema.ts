@@ -55,6 +55,19 @@ export interface PairedEvalCase {
   readonly acceptance: PairedAcceptanceSpec;
   /** Optional reporting tag (e.g. "green_chain", "halt_resume", "single_cmd", "exploratory"). */
   readonly taskKind?: string;
+  /**
+   * workspaces-q0ygw.1.8: what the case is for in the EDG question. A `target` is a task EDG is meant to help, where uptake
+   * is the measure; a `negative_control` is one where it should not be used, so its uptake reads as specificity (0/n is the
+   * wanted outcome). Absent: the report states the role as undeclared and draws no reading from it.
+   */
+  readonly edgRole?: PairedEdgRole;
+}
+
+export const PAIRED_EDG_ROLES = ["target", "negative_control"] as const;
+export type PairedEdgRole = (typeof PAIRED_EDG_ROLES)[number];
+
+function isPairedEdgRole(v: unknown): v is PairedEdgRole {
+  return typeof v === "string" && (PAIRED_EDG_ROLES as readonly string[]).includes(v);
 }
 
 export type PairedCaseErrorCode =
@@ -77,7 +90,8 @@ export type PairedCaseErrorCode =
   | "ACCEPTANCE_TIMEOUT_INVALID"
   | "ACCEPTANCE_EXIT_CODE_INVALID"
   | "ACCEPTANCE_FILES_INVALID"
-  | "TASK_KIND_INVALID";
+  | "TASK_KIND_INVALID"
+  | "EDG_ROLE_INVALID";
 
 export interface PairedCaseError {
   readonly code: PairedCaseErrorCode;
@@ -291,6 +305,11 @@ export function validatePairedEvalCase(doc: unknown): ValidatePairedCaseResult {
     push("TASK_KIND_INVALID", "taskKind: must be a non-empty string when present", "taskKind");
   }
 
+  const edgRole = doc["edgRole"];
+  if (edgRole !== undefined && !isPairedEdgRole(edgRole)) {
+    push("EDG_ROLE_INVALID", `edgRole: must be one of ${PAIRED_EDG_ROLES.join(", ")} when present`, "edgRole");
+  }
+
   if (errors.length > 0) return { ok: false, errors };
 
   return {
@@ -307,6 +326,7 @@ export function validatePairedEvalCase(doc: unknown): ValidatePairedCaseResult {
       arms: [offArm!, onArm!],
       acceptance: { argv, timeoutMs, expectExitCode, expectFiles },
       ...(typeof doc["taskKind"] === "string" ? { taskKind: doc["taskKind"].trim() } : {}),
+      ...(isPairedEdgRole(edgRole) ? { edgRole } : {}),
     },
   };
 }

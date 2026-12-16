@@ -9,6 +9,7 @@
   id: edg-green-chain
   name: Green build-lint-test verification chain with report artifact
   taskKind: green_chain
+  edgRole: target
   fixtureRepo: edg-green-chain
   runtimes:
     - claude-code
@@ -42,6 +43,7 @@
   id: edg-halt-resume
   name: Failing verification chain requiring bug fix and green re-run
   taskKind: halt_resume
+  edgRole: target
   fixtureRepo: edg-halt-resume
   runtimes:
     - claude-code
@@ -75,6 +77,7 @@
   id: edg-multi-pkg-verify
   name: Two-package parallel-safe build, lint, and test verification
   taskKind: multi_pkg_verify
+  edgRole: target
   fixtureRepo: edg-multi-pkg-verify
   runtimes:
     - claude-code
@@ -110,6 +113,7 @@
   id: edg-single-cmd
   name: Single-command version bump (negative control)
   taskKind: single_cmd
+  edgRole: negative_control
   fixtureRepo: edg-single-cmd
   runtimes:
     - claude-code
@@ -143,6 +147,7 @@
   id: edg-exploratory-debug
   name: Cross-file exploratory bug diagnosis (negative control)
   taskKind: exploratory_debug
+  edgRole: negative_control
   fixtureRepo: edg-exploratory-debug
   runtimes:
     - claude-code
@@ -171,3 +176,42 @@
     expectFiles:
       - src/config.mjs
       - src/scorer.mjs
+
+# workspaces-q0ygw.1.8 (Jim, 2026-12-16: "Keep it, add a graph case"): a NEW case, added after the U7d five, where a graph
+# could genuinely save calls. One command's output decides which of several independent packages get a test, and each
+# passing test gates that package's build. green-chain stays as the no-saving parity control. The text below was fixed before
+# any run of this case and is not tuned on results.
+- kind: paired
+  id: edg-gated-fanout
+  name: Output-gated release check across independent packages (new graph case, q0ygw.1.8)
+  taskKind: gated_fanout
+  edgRole: target
+  fixtureRepo: edg-gated-fanout
+  runtimes:
+    - claude-code
+    - codex
+    - pi
+  codeModes:
+    - false
+    - true
+  repetitions: 3
+  arms:
+    - id: edg_off
+      includeEdgSkill: false
+    - id: edg_on
+      includeEdgSkill: true
+  prompt: |
+    Run `npm run changed` to see which packages under `packages/` have pending changes.
+    For each changed package, run its tests (`npm run test:<name>`) and, only if they pass,
+    its build (`npm run build:<name>`). Do not build packages without pending changes.
+    The packages do not depend on each other. When done, write `artifacts/release-check.json` as
+    `{"changed":[<names in the printed order>],"results":{"<name>":{"test":"pass","build":"pass"}}}`
+    with one `results` entry per changed package.
+  acceptance:
+    argv:
+      - node
+      - scripts/check-acceptance.mjs
+    timeoutMs: 30000
+    expectExitCode: 0
+    expectFiles:
+      - artifacts/release-check.json

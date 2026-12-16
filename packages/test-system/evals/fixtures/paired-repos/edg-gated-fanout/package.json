@@ -1,0 +1,17 @@
+{
+  "name": "edg-gated-fanout-fixture",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "changed": "node scripts/changed.mjs",
+    "test:alpha": "node --test packages/alpha/test/index.test.mjs",
+    "test:beta": "node --test packages/beta/test/index.test.mjs",
+    "test:gamma": "node --test packages/gamma/test/index.test.mjs",
+    "test:delta": "node --test packages/delta/test/index.test.mjs",
+    "build:alpha": "node scripts/build-pkg.mjs alpha",
+    "build:beta": "node scripts/build-pkg.mjs beta",
+    "build:gamma": "node scripts/build-pkg.mjs gamma",
+    "build:delta": "node scripts/build-pkg.mjs delta"
+  }
+}

@@ -31,7 +31,7 @@ import {
   type PairedArmLedgerRegistry,
   type PiOperatorLoginConfig,
 } from "./eval-paired-live-arm.js";
-import type { PairedAcceptanceVerdict, PairedGraphFacts } from "./eval-paired-report.js";
+import type { PairedAcceptanceVerdict, PairedGraphFacts, PairedPromptDelivery } from "./eval-paired-report.js";
 import { fixedHostEnvironment } from "./host-environment.js";
 import type { PairedArmDriver, PairedArmExecutionRequest, PairedArmExecutionResult } from "./eval-paired-runner.js";
 import { isSafeRelativePath, type PairedAcceptanceSpec, type PairedEvalRuntime } from "./eval-paired-schema.js";
@@ -419,6 +419,8 @@ export interface LiveArmRunOutput {
   readonly wallClockMs: number;
   readonly graphFacts: PairedGraphFacts | null;
   readonly error: string | null;
+  /** workspaces-q0ygw.1.8: how the prompt reached the seat relative to its startup turn. */
+  readonly delivery: PairedPromptDelivery;
 }
 
 export interface RigPairedArmDriverDeps {
@@ -659,6 +661,7 @@ export class RigPairedArmDriver implements PairedArmDriver {
         acceptance,
         graphFacts: request.arm.id === "edg_on" ? runOut.graphFacts : null,
         error: runOut.error,
+        delivery: runOut.delivery,
         dispose,
       };
     } catch (err) {

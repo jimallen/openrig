@@ -13,13 +13,39 @@
  */
 
 import type { LedgerMeasureValue, TaskTokenMeasurement } from "./eval-ledger.js";
-import type { PairedEvalArmId, PairedEvalRuntime } from "./eval-paired-schema.js";
+import type { PairedEdgRole, PairedEvalArmId, PairedEvalRuntime } from "./eval-paired-schema.js";
 
 export interface PairedGraphFacts {
   readonly graphRuns: number;
   readonly certifiedBypasses: number;
   readonly guardMissHalts: number;
   readonly graphResumes: number;
+}
+
+/**
+ * workspaces-q0ygw.1.8: how the task prompt reached the arm's seat relative to the seat's startup turn. The startup identity
+ * paste starts an orientation turn; a prompt sent while it runs is queued into it, and the arm's token window then counts the
+ * orientation's calls. `after_startup_turn` is the only mode in which an arm's window holds the task alone; `signal` names the
+ * positive evidence the turn had ended (a fresh turn-end hook, or running seen and then idle). `unverified` is any arm whose
+ * delivery was not established (the arm failed before sending, or its driver records none).
+ */
+export type PairedPromptDelivery =
+  | { readonly mode: "after_startup_turn"; readonly signal: "turn_end_hook" | "running_then_idle" }
+  | { readonly mode: "unverified"; readonly reason: string };
+
+/** The delivery mode an arm outcome carries; an outcome with no delivery record is `unverified`, never assumed clean. */
+export function armDeliveryMode(arm: Pick<PairedArmOutcome, "delivery">): PairedPromptDelivery["mode"] {
+  return arm.delivery?.mode ?? "unverified";
+}
+
+/** A pair whose two arms received their prompts in different modes measures the mode, not EDG: its measured columns (tokens, turns, wall clock) are refused. */
+export function pairDeliveryMismatched(pair: Pick<PairedRepetitionOutcome, "edgOff" | "edgOn">): boolean {
+  return armDeliveryMode(pair.edgOff) !== armDeliveryMode(pair.edgOn);
+}
+
+/** The EDG ON arm ran at least one decision graph (as-treated membership). A null `graphFacts` was not observed and is not a use. */
+export function edgOnArmRanGraph(pair: Pick<PairedRepetitionOutcome, "edgOn">): boolean {
+  return (pair.edgOn.graphFacts?.graphRuns ?? 0) > 0;
 }
 
 export interface PairedAcceptanceVerdict {
@@ -36,6 +62,8 @@ export interface PairedArmOutcome {
   readonly tokens: TaskTokenMeasurement;
   readonly graphFacts: PairedGraphFacts | null;
   readonly error: string | null;
+  /** workspaces-q0ygw.1.8: how the prompt reached the seat; absent reads as `unverified` (`armDeliveryMode`). */
+  readonly delivery?: PairedPromptDelivery;
 }
 
 export interface PairedRepetitionOutcome {
@@ -67,6 +95,33 @@ export interface PairedGraphFactsSummary {
   readonly totalGraphResumes: number;
 }
 
+/**
+ * workspaces-q0ygw.1.8: EDG uptake in one cell. Uptake is read from the EDG ON arm of each valid pair (the EDG OFF arm carries no
+ * skill and records no graph facts). `notObserved` ON arms had no graph facts read at all, so they count as neither use nor non-use.
+ */
+export interface PairedEdgUptake {
+  readonly onArms: number;
+  readonly onArmsWithGraph: number;
+  readonly onArmsNotObserved: number;
+}
+
+/**
+ * workspaces-q0ygw.1.8: the cell's statistics restricted to the valid pairs whose EDG ON arm ran a graph (as-treated). The
+ * cell's top-level pass rates and columns are as-assigned (every valid pair). As-treated is a selected subset, so it reads as
+ * what EDG did where it was used, never as the effect of offering it.
+ */
+export interface PairedAsTreatedSummary {
+  readonly pairs: number;
+  readonly passOff: number;
+  readonly passOn: number;
+  readonly regret: number | null;
+  readonly uncachedInputTokens: PairedColumnStats;
+  readonly outputTokensIncludingReasoning: PairedColumnStats;
+  readonly cacheReadTokens: PairedColumnStats;
+  readonly cacheWriteTokens: PairedColumnStats;
+  readonly turns: PairedColumnStats;
+}
+
 export type PairedCellVerdict =
   | "promote_candidate"
   | "mixed_tradeoff"
@@ -79,6 +134,8 @@ export interface PairedCellSummary {
   readonly caseId: string;
   readonly caseName: string;
   readonly taskKind: string | null;
+  /** workspaces-q0ygw.1.8: the case's declared EDG role; `null` when the case declares none. */
+  readonly edgRole: PairedEdgRole | null;
   readonly runtime: PairedEvalRuntime;
   /** Whether Code Mode was enabled for this cell (`false` = standard, `true` = Code Mode). */
   readonly codeMode: boolean;
@@ -103,6 +160,12 @@ export interface PairedCellSummary {
   readonly turns: PairedColumnStats;
   readonly wallClockMs: PairedColumnStats;
   readonly edgOnGraphFacts: PairedGraphFactsSummary;
+  /** workspaces-q0ygw.1.8: valid pairs whose arms received their prompts in different delivery modes; refused from every measured column. */
+  readonly deliveryMismatchedPairs: number;
+  /** workspaces-q0ygw.1.8: valid pairs with at least one arm whose delivery is `unverified` (flagged; refused only when the modes differ). */
+  readonly deliveryUnverifiedPairs: number;
+  readonly edgUptake: PairedEdgUptake;
+  readonly asTreated: PairedAsTreatedSummary;
   readonly verdict: PairedCellVerdict;
 }
 
@@ -154,7 +217,7 @@ function summarizePairedColumn(
   let excludedPairs = 0;
 
   for (const pair of pairs) {
-    if (pair.edgOff.error !== null || pair.edgOn.error !== null) {
+    if (pair.edgOff.error !== null || pair.edgOn.error !== null || pairDeliveryMismatched(pair)) {
       excludedPairs++;
       continue;
     }
@@ -184,6 +247,37 @@ function summarizePairedColumn(
   };
 }
 
+function summarizeAsTreated(validPairs: readonly PairedRepetitionOutcome[]): PairedAsTreatedSummary {
+  const treated = validPairs.filter(edgOnArmRanGraph);
+  const passOff = treated.filter((p) => p.edgOff.acceptance.pass).length;
+  const passOn = treated.filter((p) => p.edgOn.acceptance.pass).length;
+  return {
+    pairs: treated.length,
+    passOff,
+    passOn,
+    regret: treated.length > 0 ? (passOff - passOn) / treated.length : null,
+    uncachedInputTokens: summarizePairedColumn(treated, (a) => a.tokens.uncachedInputTokens),
+    outputTokensIncludingReasoning: summarizePairedColumn(treated, (a) => a.tokens.outputTokensIncludingReasoning),
+    cacheReadTokens: summarizePairedColumn(treated, (a) => a.tokens.cacheReadTokens),
+    cacheWriteTokens: summarizePairedColumn(treated, (a) => a.tokens.cacheWriteTokens),
+    turns: summarizePairedColumn(treated, (a) => a.tokens.turns),
+  };
+}
+
+function emptyAsTreated(): PairedAsTreatedSummary {
+  return {
+    pairs: 0,
+    passOff: 0,
+    passOn: 0,
+    regret: null,
+    uncachedInputTokens: emptyPairedColumnStats(),
+    outputTokensIncludingReasoning: emptyPairedColumnStats(),
+    cacheReadTokens: emptyPairedColumnStats(),
+    cacheWriteTokens: emptyPairedColumnStats(),
+    turns: emptyPairedColumnStats(),
+  };
+}
+
 function emptyPairedColumnStats(): PairedColumnStats {
   return {
     includedPairs: 0,
@@ -200,6 +294,7 @@ export function summarizeExcludedPairedCell(meta: {
   readonly caseId: string;
   readonly caseName: string;
   readonly taskKind: string | null;
+  readonly edgRole?: PairedEdgRole | null;
   readonly runtime: PairedEvalRuntime;
   readonly codeMode?: boolean;
   readonly pinnedModel: string;
@@ -208,6 +303,7 @@ export function summarizeExcludedPairedCell(meta: {
     caseId: meta.caseId,
     caseName: meta.caseName,
     taskKind: meta.taskKind,
+    edgRole: meta.edgRole ?? null,
     runtime: meta.runtime,
     codeMode: meta.codeMode === true,
     pinnedModel: meta.pinnedModel,
@@ -233,6 +329,10 @@ export function summarizeExcludedPairedCell(meta: {
       totalGuardMissHalts: 0,
       totalGraphResumes: 0,
     },
+    deliveryMismatchedPairs: 0,
+    deliveryUnverifiedPairs: 0,
+    edgUptake: { onArms: 0, onArmsWithGraph: 0, onArmsNotObserved: 0 },
+    asTreated: emptyAsTreated(),
     verdict: "not_run",
   };
 }
@@ -243,6 +343,7 @@ export function summarizePairedCell(
     readonly caseId: string;
     readonly caseName: string;
     readonly taskKind: string | null;
+    readonly edgRole?: PairedEdgRole | null;
     readonly runtime: PairedEvalRuntime;
     readonly codeMode?: boolean;
     readonly pinnedModel: string;
@@ -258,6 +359,11 @@ export function summarizePairedCell(
   let totalCertifiedBypasses = 0;
   let totalGuardMissHalts = 0;
   let totalGraphResumes = 0;
+  let deliveryMismatchedPairs = 0;
+  let deliveryUnverifiedPairs = 0;
+  let onArmsWithGraph = 0;
+  let onArmsNotObserved = 0;
+  const validPairList: PairedRepetitionOutcome[] = [];
 
   for (const pair of pairs) {
     if (pair.edgOff.error !== null || pair.edgOn.error !== null) {
@@ -265,6 +371,11 @@ export function summarizePairedCell(
       continue;
     }
     validPairs++;
+    validPairList.push(pair);
+    if (pairDeliveryMismatched(pair)) deliveryMismatchedPairs++;
+    if (armDeliveryMode(pair.edgOff) === "unverified" || armDeliveryMode(pair.edgOn) === "unverified") deliveryUnverifiedPairs++;
+    if (pair.edgOn.graphFacts === null) onArmsNotObserved++;
+    else if (edgOnArmRanGraph(pair)) onArmsWithGraph++;
     if (pair.edgOff.acceptance.pass) passOff++;
     if (pair.edgOn.acceptance.pass) passOn++;
     if (pair.edgOn.graphFacts) {
@@ -314,6 +425,7 @@ export function summarizePairedCell(
     caseId: meta.caseId,
     caseName: meta.caseName,
     taskKind: meta.taskKind,
+    edgRole: meta.edgRole ?? null,
     runtime: meta.runtime,
     codeMode: meta.codeMode === true,
     pinnedModel: meta.pinnedModel,
@@ -339,6 +451,10 @@ export function summarizePairedCell(
       totalGuardMissHalts,
       totalGraphResumes,
     },
+    deliveryMismatchedPairs,
+    deliveryUnverifiedPairs,
+    edgUptake: { onArms: validPairs, onArmsWithGraph, onArmsNotObserved },
+    asTreated: summarizeAsTreated(validPairList),
     verdict,
   };
 }
@@ -357,6 +473,76 @@ function fmtDiff(v: number | null): string {
 function fmtCol(stats: PairedColumnStats): string {
   const base = `${fmtNum(stats.medianOff)} -> ${fmtNum(stats.medianOn)} (${fmtDiff(stats.medianPairedDiff)})`;
   return stats.excludedPairs > 0 ? `${base} [excl:${String(stats.excludedPairs)}]` : base;
+}
+
+function fmtDelivery(arm: PairedArmOutcome): string {
+  const d = arm.delivery;
+  if (d === undefined) return "unverified (none recorded)";
+  return d.mode === "after_startup_turn" ? `after_startup_turn (${d.signal})` : `unverified (${d.reason})`;
+}
+
+/** The cell's uptake reading: a target's uptake, a negative control's specificity, or no reading for an undeclared role. */
+export function uptakeReading(cell: Pick<PairedCellSummary, "edgRole" | "edgUptake">): string {
+  const u = cell.edgUptake;
+  const observed = u.onArms - u.onArmsNotObserved;
+  const notObserved = u.onArmsNotObserved > 0 ? `, ${String(u.onArmsNotObserved)} not observed` : "";
+  if (cell.edgRole === "target") return `uptake ${String(u.onArmsWithGraph)}/${String(observed)}${notObserved}`;
+  if (cell.edgRole === "negative_control") {
+    return `specificity ${String(observed - u.onArmsWithGraph)}/${String(observed)} (no graph where none is wanted)${notObserved}`;
+  }
+  return `role undeclared: ${String(u.onArmsWithGraph)}/${String(observed)} ran a graph${notObserved}`;
+}
+
+function fmtMedianDiffs(cols: readonly PairedColumnStats[]): string {
+  return cols.map((c) => fmtDiff(c.medianPairedDiff)).join(" / ");
+}
+
+function renderUptakeSection(report: PairedEvalReport, hasCodeModeAxis: boolean): string[] {
+  const cells = report.cells.filter((c) => !c.excluded && c.verdict !== "not_run");
+  if (cells.length === 0) return [];
+  const lines: string[] = [
+    "",
+    "## EDG Uptake: as-assigned vs as-treated (workspaces-q0ygw.1.8)",
+    "",
+    "- **As-assigned** is every valid pair, whether or not its EDG ON arm used a graph: the effect of offering EDG. **As-treated** is the valid pairs whose EDG ON arm ran at least one graph: a selected subset, so it reads as what EDG did where it was used, never as the effect of offering it.",
+    "- **Negative controls** read as specificity: an EDG ON arm that ran no graph on a task EDG is not for is the wanted outcome.",
+    "- **Delivery:** a pair whose arms received the prompt in different modes (`after_startup_turn` vs `unverified`) is refused from every measured column (tokens, turns, wall clock); a pair with an `unverified` arm is flagged.",
+    "- Token diffs are median per-pair `EDG ON - EDG OFF` for uncached input / output (+reasoning) / cache read / cache write.",
+    "",
+    hasCodeModeAxis
+      ? "| Case | Runtime | Code Mode | Role | Reading | Pass as-assigned (Off / On) | Pass as-treated (Off / On) | Token diffs as-assigned | Token diffs as-treated | Delivery refused / flagged |"
+      : "| Case | Runtime | Role | Reading | Pass as-assigned (Off / On) | Pass as-treated (Off / On) | Token diffs as-assigned | Token diffs as-treated | Delivery refused / flagged |",
+    hasCodeModeAxis
+      ? "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |"
+      : "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+  ];
+  for (const c of cells) {
+    const cmCol = hasCodeModeAxis ? ` \`${c.codeMode ? "on" : "off"}\` |` : "";
+    const t = c.asTreated;
+    const assignedPass = `${String(c.passOff)}/${String(c.validPairs)} / ${String(c.passOn)}/${String(c.validPairs)}`;
+    const treatedPass = t.pairs > 0 ? `${String(t.passOff)}/${String(t.pairs)} / ${String(t.passOn)}/${String(t.pairs)}` : "no treated pairs";
+    const assignedDiffs = fmtMedianDiffs([c.uncachedInputTokens, c.outputTokensIncludingReasoning, c.cacheReadTokens, c.cacheWriteTokens]);
+    const treatedDiffs = t.pairs > 0
+      ? fmtMedianDiffs([t.uncachedInputTokens, t.outputTokensIncludingReasoning, t.cacheReadTokens, t.cacheWriteTokens])
+      : "n/a";
+    lines.push(
+      `| \`${c.caseId}\` | \`${c.runtime}\` |${cmCol} ${c.edgRole === null ? "undeclared" : `\`${c.edgRole}\``} | ${uptakeReading(c)} | ${assignedPass} | ${treatedPass} | ${assignedDiffs} | ${treatedDiffs} | ${String(c.deliveryMismatchedPairs)} / ${String(c.deliveryUnverifiedPairs)} |`,
+    );
+  }
+  lines.push("", "### Per-arm uptake and delivery", "");
+  for (const p of report.pairs) {
+    const cm = p.codeMode === true ? " code-mode" : "";
+    const gf = p.edgOn.graphFacts;
+    const graphs = gf === null
+      ? "graphs not observed"
+      : `graphs ${String(gf.graphRuns)} (bypasses ${String(gf.certifiedBypasses)}, halts ${String(gf.guardMissHalts)}, resumes ${String(gf.graphResumes)})`;
+    const errored = p.edgOff.error !== null || p.edgOn.error !== null ? " [errored pair: excluded]" : "";
+    const mismatch = pairDeliveryMismatched(p) ? " [delivery mismatch: measured columns refused]" : "";
+    lines.push(
+      `- \`${p.caseId}\` \`${p.runtime}\`${cm} rep ${String(p.repetition)}: edg_off delivery ${fmtDelivery(p.edgOff)}; edg_on ${graphs}, delivery ${fmtDelivery(p.edgOn)}${errored}${mismatch}`,
+    );
+  }
+  return lines;
 }
 
 /** Renders a human-readable Markdown report from a `PairedEvalReport`. Pure — no I/O. */
@@ -460,6 +646,8 @@ export function renderPairedMarkdownReport(report: PairedEvalReport): string {
       }
     }
   }
+
+  lines.push(...renderUptakeSection(report, hasCodeModeAxis));
 
   if (report.warnings.length > 0) {
     lines.push("", "## Warnings", "");
