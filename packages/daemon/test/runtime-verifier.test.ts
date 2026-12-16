@@ -9,6 +9,7 @@ import { ProbeTimeoutError } from "../src/adapters/bounded-probe-exec.js";
 import { HC_GENERATION, HcError, HcOutcomeUnknownError, HcUnavailableError, type HcHello } from "../src/adapters/hc-client.js";
 import type { ExecFn } from "../src/adapters/tmux.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
+import { must } from "./helpers/must.js";
 
 
 function createMockExec(responses: Record<string, string | Error>): ExecFn {
@@ -52,7 +53,7 @@ describe("RuntimeVerifier", () => {
     expect(result.status).toBe("verified");
     expect(result.version).toBe("0.1.16");
     expect(result.runtime).toBe("hc");
-    expect(JSON.parse(result.capabilitiesJson!)).toEqual({ generation: HC_GENERATION, coreVersion: "0.1.16" });
+    expect(JSON.parse(must(result.capabilitiesJson))).toEqual({ generation: HC_GENERATION, coreVersion: "0.1.16" });
     expect(result.error).toBeNull();
   });
 
@@ -98,14 +99,14 @@ describe("RuntimeVerifier", () => {
     expect(result.version).toBe(v);
     expect(result.error).toContain(v);
     expect(result.error).toContain(PIN);
-    expect(JSON.parse(result.capabilitiesJson!)).toEqual({ generation: HC_GENERATION, coreVersion: v, testedVersion: "0.1.22", untested: true });
+    expect(JSON.parse(must(result.capabilitiesJson))).toEqual({ generation: HC_GENERATION, coreVersion: v, testedVersion: "0.1.22", untested: true });
   });
 
   it("the tested version carries no warning", async () => {
     const result = await withCore(db, createMockExec({ "hc --version": `hc ${PIN}` }), () => Promise.resolve(hello())).verifyHc();
     expect(result.status).toBe("verified");
     expect(result.error).toBeNull();
-    expect(JSON.parse(result.capabilitiesJson!)).not.toHaveProperty("untested");
+    expect(JSON.parse(must(result.capabilitiesJson))).not.toHaveProperty("untested");
   });
 
   it("a CLI that is accepted and a core that is not (or the reverse) -> error: each is judged on its own", async () => {
@@ -195,10 +196,10 @@ describe("RuntimeVerifier", () => {
       .get("hc") as { id: string; runtime: string; version: string; status: string } | undefined;
 
     expect(row).toBeDefined();
-    expect(row!.runtime).toBe("hc");
-    expect(row!.version).toBe("0.1.16");
-    expect(row!.status).toBe("verified");
-    expect(row!.id).toBe(result.id);
+    expect(must(row).runtime).toBe("hc");
+    expect(must(row).version).toBe("0.1.16");
+    expect(must(row).status).toBe("verified");
+    expect(must(row).id).toBe(result.id);
   });
 
   // T8: Re-verify hc twice -> only 1 row
@@ -259,7 +260,7 @@ describe("RuntimeVerifier", () => {
       .get("claude-code") as { runtime: string } | undefined;
 
     expect(row).toBeDefined();
-    expect(row!.runtime).toBe("claude-code");
+    expect(must(row).runtime).toBe("claude-code");
   });
 
   // T11: codex --version fails, --help succeeds -> verified, version=null
@@ -313,9 +314,9 @@ describe("RuntimeVerifier", () => {
 
     // Input order preserved
     expect(results).toHaveLength(3);
-    expect(results[0]!.runtime).toBe("codex");
-    expect(results[1]!.runtime).toBe("claude-code");
-    expect(results[2]!.runtime).toBe("hc");
+    expect(must(results[0]).runtime).toBe("codex");
+    expect(must(results[1]).runtime).toBe("claude-code");
+    expect(must(results[2]).runtime).toBe("hc");
 
     // All persisted with canonical names
     const rows = db.prepare("SELECT runtime FROM runtime_verifications ORDER BY runtime")

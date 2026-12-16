@@ -13,6 +13,7 @@ import {
   type ClaudeUsageReaderDeps,
 } from "../src/domain/provider/claude-usage-reader.js";
 import { CLAUDE_UNKNOWN_REASON } from "../src/domain/provider/provider-signals.js";
+import { must } from "./helpers/must.js";
 
 const ASOF = "2026-08-04T00:00:00.000Z";
 const CACHE_ASOF = "2026-08-03T12:00:00.000Z";
@@ -32,8 +33,8 @@ describe("writeProviderUsageCacheAtomic — tmp+rename (no torn read)", () => {
     const cache: ProviderUsageCache = { seatSession: "dev-impl@rig", asOf: CACHE_ASOF };
     writeProviderUsageCacheAtomic(fs, "/cache/acct.json", cache);
     expect(ops).toHaveLength(2);
-    expect(ops[0]!.startsWith("write:/cache/acct.json.tmp-")).toBe(true); // tmp, NOT the target
-    expect(ops[1]).toBe(`rename:${ops[0]!.slice("write:".length)}->/cache/acct.json`);
+    expect(must(ops[0]).startsWith("write:/cache/acct.json.tmp-")).toBe(true); // tmp, NOT the target
+    expect(ops[1]).toBe(`rename:${must(ops[0]).slice("write:".length)}->/cache/acct.json`);
     // The target is never written directly — a concurrent reader sees old-or-new, never torn.
     expect(ops.some((o) => o === "write:/cache/acct.json")).toBe(false);
   });
@@ -46,11 +47,11 @@ describe("collectClaudeStatuslineSignals — reader → provider_statusline / ex
       readCacheRaw: () => null,
     }));
     expect(sigs).toHaveLength(1);
-    expect(sigs[0]!.sourceClass).toBe("unknown");
-    expect(sigs[0]!.unknownReason).toBe(CLAUDE_UNKNOWN_REASON.no_statusline_cache_yet);
-    expect(sigs[0]!.usedPercent).toBeUndefined(); // never a fabricated zero
-    expect(sigs[0]!.seatSession).toBe("dev-impl@rig");
-    expect(sigs[0]!.accountRef).toBeUndefined();
+    expect(must(sigs[0]).sourceClass).toBe("unknown");
+    expect(must(sigs[0]).unknownReason).toBe(CLAUDE_UNKNOWN_REASON.no_statusline_cache_yet);
+    expect(must(sigs[0]).usedPercent).toBeUndefined(); // never a fabricated zero
+    expect(must(sigs[0]).seatSession).toBe("dev-impl@rig");
+    expect(must(sigs[0]).accountRef).toBeUndefined();
   });
 
   it("subscription + windows → provider_statusline rows (five_hour + weekly), asOf = the cache's asOf", () => {
@@ -65,7 +66,7 @@ describe("collectClaudeStatuslineSignals — reader → provider_statusline / ex
     expect(sigs.every((s) => s.sourceClass === "provider_statusline")).toBe(true);
     expect(sigs.every((s) => s.asOf === CACHE_ASOF)).toBe(true); // captured-at, not now
     expect(sigs.map((s) => s.window).sort()).toEqual(["five_hour", "weekly"]);
-    expect(sigs.find((s) => s.window === "five_hour")!.usedPercent).toBe(42);
+    expect(must(sigs.find((s) => s.window === "five_hour")).usedPercent).toBe(42);
     expect(sigs.every((s) => s.seatSession === "dev-impl@rig" && s.accountRef === undefined)).toBe(true);
   });
 
@@ -74,7 +75,7 @@ describe("collectClaudeStatuslineSignals — reader → provider_statusline / ex
       listClaudeSeats: () => [{ seatSession: "dev-impl@rig" }],
       readCacheRaw: () => JSON.stringify({ seatSession: "dev-impl@rig", asOf: CACHE_ASOF }),
     }));
-    expect(sigs[0]!.unknownReason).toBe(CLAUDE_UNKNOWN_REASON.empty_reading);
+    expect(must(sigs[0]).unknownReason).toBe(CLAUDE_UNKNOWN_REASON.empty_reading);
   });
 
   it("malformed cache JSON → unknown(empty_reading), never throws", () => {
@@ -82,8 +83,8 @@ describe("collectClaudeStatuslineSignals — reader → provider_statusline / ex
       listClaudeSeats: () => [{ seatSession: "dev-impl@rig" }],
       readCacheRaw: () => "{ not json",
     }));
-    expect(sigs[0]!.sourceClass).toBe("unknown");
-    expect(sigs[0]!.unknownReason).toBe(CLAUDE_UNKNOWN_REASON.empty_reading);
+    expect(must(sigs[0]).sourceClass).toBe("unknown");
+    expect(must(sigs[0]).unknownReason).toBe(CLAUDE_UNKNOWN_REASON.empty_reading);
   });
 });
 

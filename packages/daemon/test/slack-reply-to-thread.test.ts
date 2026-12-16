@@ -35,6 +35,7 @@ import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { SqliteMissionControlActionStore } from "../src/adapters/sqlite-mission-control-action-store.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteMissionControlWriteStore } from "../src/adapters/sqlite-mission-control-write-store.js";
+import { must } from "./helpers/must.js";
 
 const human = "human-founder@external";
 const registry = { ok: true as const, entities: [{ entityId: "human-founder", class: "human" as const, displayName: "Founder", address: human, connectorBindings: [{ kind: "slack" as const, connectorRef: "primary", secretsRef: "env:SLACK_BOT_TOKEN", role: "primary" as const, handle: "UFOUNDER" }], prefs: { deliveryClass: "A" as const } }] };
@@ -92,11 +93,11 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
 
     it("treats a parked agent row as a live gate only while it is parked on the human", async () => {
       const work = await park();
-      expect(hasLiveHumanGate(repo.getById(work.qitemId)!)).toBe(true);
+      expect(hasLiveHumanGate(must(repo.getById(work.qitemId)))).toBe(true);
       await resolvePark(work.qitemId);
       // Resolved: back to in-progress — no longer a gate.
       expect(repo.getById(work.qitemId)?.state).toBe("in-progress");
-      expect(hasLiveHumanGate(repo.getById(work.qitemId)!)).toBe(false);
+      expect(hasLiveHumanGate(must(repo.getById(work.qitemId)))).toBe(false);
       // Mission Control's resolve documents keeping blocked_on as provenance; that shape is not a gate either.
       expect(hasLiveHumanGate({ humanIntent: null, state: "in-progress", destinationSession: "worker@rig", blockedOn: "human-founder@kernel" })).toBe(false);
       expect(hasLiveHumanGate({ humanIntent: null, state: "blocked", destinationSession: "worker@rig", blockedOn: "human-founder@kernel" })).toBe(true);
@@ -213,10 +214,10 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
       });
       stops.push(() => { wire.stop(); }); wire.startServices?.();
       await vi.waitFor(() => { expect(sockets).toHaveLength(1); });
-      inboundSocket = sockets[0]!;
+      inboundSocket = must(sockets[0]);
       inboundSocket.onopen?.();
       const humanReply = async (threadTs: string | undefined, ts: string) => {
-        sockets[0]!.onmessage?.({ data: JSON.stringify({ envelope_id: `e-${ts}`, type: "events_api", payload: { event: { type: "message", user: "UFOUNDER", text: "thanks", ts, thread_ts: threadTs, channel: "C-TEST" } } }) });
+        must(sockets[0]).onmessage?.({ data: JSON.stringify({ envelope_id: `e-${ts}`, type: "events_api", payload: { event: { type: "message", user: "UFOUNDER", text: "thanks", ts, thread_ts: threadTs, channel: "C-TEST" } } }) });
         await new Promise((r) => setTimeout(r, 50));
       };
       return humanReply;
@@ -283,7 +284,7 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
       await humanReply("1.1", "903.1");
       await vi.waitFor(() => { expect(repo.getById(decision.qitemId)?.state).toBe("done"); });
       await postPendingNotice(decision.qitemId);
-      const inbound = inboundRow("903.1")!;
+      const inbound = must(inboundRow("903.1"));
       expect(inbound).toMatchObject({ destinationSession: "author@rig", replyTo: decision.qitemId });
 
       const answer = await repo.create({ ...request, humanIntent: "update", body: "On it.", replyTo: inbound.qitemId });
@@ -310,7 +311,7 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
       const answerId = `qitem-slack-answers-${createHash("sha256").update(decision.qitemId).digest("hex").slice(0, 20)}`;
       await vi.waitFor(() => { expect(repo.getById(mintQitemId(answerId))).not.toBeNull(); });
       await vi.waitFor(() => { expect(repo.getById(decision.qitemId)?.state).toBe("done"); });
-      const inbound = repo.getById(mintQitemId(answerId))!;
+      const inbound = must(repo.getById(mintQitemId(answerId)));
       expect(inbound).toMatchObject({ destinationSession: "author@rig", replyTo: decision.qitemId });
       expect(repo.getById(decision.qitemId)?.humanAnswers).toEqual({ q1: "yes" });
       const answer = await repo.create({ ...request, humanIntent: "update", body: "Shipping.", replyTo: mintQitemId(answerId) });
@@ -366,7 +367,7 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
     it("#822: a top-level message records no thread, so its answer still posts top-level", async () => {
       const humanReply = await connectInbound();
       await humanReply(undefined, "904.1");
-      const inbound = inboundRow("904.1")!;
+      const inbound = must(inboundRow("904.1"));
       expect(inbound.replyTo).toBeNull();
       const answer = await repo.create({ ...request, humanIntent: "update", body: "On it.", replyTo: inbound.qitemId });
       await deliver(answer.qitemId);
@@ -381,7 +382,7 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
       await humanReply("1.1", "905.1");
       await vi.waitFor(() => { expect(repo.getById(decision.qitemId)?.state).toBe("done"); });
       await postPendingNotice(decision.qitemId);
-      const inbound = inboundRow("905.1")!;
+      const inbound = must(inboundRow("905.1"));
       expect(inbound.replyTo).toBe(decision.qitemId);
 
       repo.update({ qitemId: inbound.qitemId, actorSession: "author@rig", state: "blocked", blockedOn: "human-founder@kernel", summary: "Which branch?", evidenceRef: "/proof/branches.md", transitionNote: "parked for a question" });
@@ -505,10 +506,10 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
 
     it("names a chain past the walk bound as chain-too-long, not a missing root", async () => {
       const chain = [await repo.create({ ...request, humanIntent: "update" })];
-      for (let i = 1; i < 34; i++) chain.push(await repo.create({ ...request, humanIntent: "update", replyTo: chain[i - 1]!.qitemId }));
-      await deliver(chain[33]!.qitemId);
+      for (let i = 1; i < 34; i++) chain.push(await repo.create({ ...request, humanIntent: "update", replyTo: must(chain[i - 1]).qitemId }));
+      await deliver(must(chain[33]).qitemId);
       expect(posts.at(-1)?.["thread_ts"]).toBeUndefined();
-      expect(repo.getById(chain[33]!.qitemId)?.replyToFallback).toBe(`chain-too-long (qitem ${chain[0]!.qitemId})`);
+      expect(repo.getById(must(chain[33]).qitemId)?.replyToFallback).toBe(`chain-too-long (qitem ${must(chain[0]).qitemId})`);
     });
 
     it("posts nothing when the thread choice cannot be recorded, and leaves a receipt that names why", async () => {

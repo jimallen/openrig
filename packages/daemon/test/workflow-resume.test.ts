@@ -30,6 +30,7 @@ import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 import { workflowStores } from "./helpers/workflow-stores.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { testHostRegistryPath } from "./helpers/host-environment.js";
+import { must } from "./helpers/must.js";
 
 const SPEC = `workflow:
   id: wf5-resume-pipeline
@@ -143,7 +144,7 @@ describe("WF-5 FR-4: resume (redrive)", () => {
       rootObjective: "resume walk",
       createdBySession: "ops@rig",
     });
-    const packetId = inst.instance.currentFrontier[0]!;
+    const packetId = must(inst.instance.currentFrontier[0]);
     await runtime.project({
       instanceId: inst.instance.instanceId,
       currentPacketId: packetId,
@@ -218,7 +219,7 @@ describe("WF-5 FR-4: resume (redrive)", () => {
     expect(advanced.nextStepId).toBe("review");
     await runtime.project({
       instanceId,
-      currentPacketId: advanced.nextQitemId!,
+      currentPacketId: must(advanced.nextQitemId),
       exit: "done",
       actorSession: "reviewer@rig",
     });
@@ -255,7 +256,7 @@ describe("WF-5 FR-4: resume (redrive)", () => {
     const w = await runtime.instantiate({ specPath, rootObjective: "w", createdBySession: "ops@rig" });
     await runtime.project({
       instanceId: w.instance.instanceId,
-      currentPacketId: w.instance.currentFrontier[0]!,
+      currentPacketId: must(w.instance.currentFrontier[0]),
       exit: "waiting",
       blockedOn: "external-thing",
       actorSession: "producer@rig",
@@ -267,7 +268,7 @@ describe("WF-5 FR-4: resume (redrive)", () => {
     // project on the PRESERVED packet, exactly as before.
     const cont = await runtime.project({
       instanceId: w.instance.instanceId,
-      currentPacketId: w.instance.currentFrontier[0]!,
+      currentPacketId: must(w.instance.currentFrontier[0]),
       exit: "done",
       actorSession: "producer@rig",
     });
@@ -293,7 +294,7 @@ describe("WF-5 FR-4: resume (redrive)", () => {
     const inst = await runtime.instantiate({ specPath, rootObjective: "loop", createdBySession: "ops@rig" });
     const id = inst.instance.instanceId;
     // Drive to the guard trip: max_hops=2 → hop 3 converts to failed.
-    let packet = inst.instance.currentFrontier[0]!;
+    let packet = must(inst.instance.currentFrontier[0]);
     let actor = "producer@rig";
     for (;;) {
       const res = await runtime.project({
@@ -304,7 +305,7 @@ describe("WF-5 FR-4: resume (redrive)", () => {
       });
       const now = runtime.instanceStore.getByIdOrThrow(id);
       if (now.status === "failed") break;
-      packet = res.nextQitemId!;
+      packet = must(res.nextQitemId);
       actor = actor === "producer@rig" ? "reviewer@rig" : "producer@rig";
     }
     const failed1 = runtime.instanceStore.getByIdOrThrow(id);
@@ -332,8 +333,8 @@ describe("WF-5 FR-4: resume (redrive)", () => {
 
     // Drive on until the fresh window re-exceeds → an honest NEW
     // occurrence (occurrence-distinct item; the first stays closed).
-    let p2 = afterOne.nextQitemId!;
-    let a2 = afterOne.nextOwnerSession!;
+    let p2 = must(afterOne.nextQitemId);
+    let a2 = must(afterOne.nextOwnerSession);
     for (;;) {
       const res = await runtime.project({
         instanceId: id,
@@ -343,8 +344,8 @@ describe("WF-5 FR-4: resume (redrive)", () => {
       });
       const now = runtime.instanceStore.getByIdOrThrow(id);
       if (now.status === "failed") break;
-      p2 = res.nextQitemId!;
-      a2 = res.nextOwnerSession!;
+      p2 = must(res.nextQitemId);
+      a2 = must(res.nextOwnerSession);
     }
     const items = db
       .prepare(`SELECT qitem_id, state, tags FROM queue_items WHERE tags LIKE '%workflow-exception%' ORDER BY ts_created`)
@@ -354,6 +355,6 @@ describe("WF-5 FR-4: resume (redrive)", () => {
     expect(open).toHaveLength(1);
     // occurrence-distinct: different occurrence keys on the two items
     const occ = (t: string) => /"occurrence:([^"]+)"/.exec(t)?.[1];
-    expect(occ(items[0]!.tags)).not.toBe(occ(items[1]!.tags));
+    expect(occ(must(items[0]).tags)).not.toBe(occ(must(items[1]).tags));
   });
 });

@@ -30,6 +30,7 @@ import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { must } from "./helpers/must.js";
 
 const END = "\u001b[201~"; // literal: nothing imported from the module under test
 const TEXT = `before${END}after`;
@@ -59,8 +60,8 @@ describe("y4 N2: a retained --dangerously-interact message that carries a paste-
     const first = await f.transport.send("a", TEXT, { dangerouslyInteract: true, reason: "drive it", deliveryId: "held-1", actorSession: "orch@r" });
     expect(first).toMatchObject({ ok: true, outcome: "retained", sent: false, outboxIds: ["held-1"] });
     // OF-288: the inspect command is set off; the full stop after it is the sentence's.
-    expect(setOffCommands(first.warning!).map(rigWords)).toEqual([["seat", "held-messages", "a"]]);
-    expect(closesCleanly(first.warning!, setOffCommands(first.warning!)[0]!)).toBe(true);
+    expect(setOffCommands(must(first.warning)).map(rigWords)).toEqual([["seat", "held-messages", "a"]]);
+    expect(closesCleanly(must(first.warning), must(setOffCommands(must(first.warning))[0]))).toBe(true);
     expect(f.outbox.getById("held-1")).toMatchObject({ deliveryState: "retained", body: TEXT, deliveredAt: null });
     await f.guard.set(mintNodeId("a"), false, "person", "new sends only");
     f.outbox.retire("held-1", mintNodeId("a"), "person", "read");

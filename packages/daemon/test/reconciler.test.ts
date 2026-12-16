@@ -19,6 +19,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { must } from "./helpers/must.js";
 
 function setupDb(): Database.Database {
   return createFullTestDb();
@@ -93,7 +94,7 @@ describe("Reconciler", () => {
     expect(result.detached).toBe(0);
 
     const sessions = sessionRegistry.getSessionsForRig(rig.id);
-    expect(sessions[0]!.status).toBe("running");
+    expect(must(sessions[0]).status).toBe("running");
   });
 
   it("session gone: status updated to detached + event emitted", async () => {
@@ -110,7 +111,7 @@ describe("Reconciler", () => {
     expect(result.detached).toBe(1);
 
     const sessions = sessionRegistry.getSessionsForRig(rig.id);
-    expect(sessions[0]!.status).toBe("detached");
+    expect(must(sessions[0]).status).toBe("detached");
 
     // Event persisted
     const events = db
@@ -120,7 +121,7 @@ describe("Reconciler", () => {
 
     // Subscriber notified
     expect(notifications).toHaveLength(1);
-    expect(notifications[0]!.type).toBe("session.detached");
+    expect(must(notifications[0]).type).toBe("session.detached");
   });
 
   it("no sessions in DB: no changes, no events", async () => {
@@ -171,7 +172,7 @@ describe("Reconciler", () => {
 
     expect(result.checked).toBe(0);
     expect(result.detached).toBe(0);
-    expect(sessionRegistry.getSessionsForRig(rig.id)[0]!.status).toBe("superseded");
+    expect(must(sessionRegistry.getSessionsForRig(rig.id)[0]).status).toBe("superseded");
     expect(db.prepare("SELECT * FROM events WHERE type = 'session.detached'").all()).toHaveLength(0);
   });
 
@@ -196,9 +197,9 @@ describe("Reconciler", () => {
 
     const sessions = sessionRegistry.getSessionsForRig(rig.id);
     const qa = sessions.find((s) => s.sessionName === "r01-dev1-qa");
-    expect(qa!.status).toBe("detached");
+    expect(must(qa).status).toBe("detached");
     const impl = sessions.find((s) => s.sessionName === "r01-dev1-impl");
-    expect(impl!.status).toBe("running");
+    expect(must(impl).status).toBe("running");
   });
 
   it("idempotent: reconcile twice with same state -> no duplicate events", async () => {
@@ -258,7 +259,7 @@ describe("Reconciler", () => {
 
     // Session status NOT changed to detached (transaction rolled back)
     const sessions = sessionRegistry.getSessionsForRig(rig.id);
-    expect(sessions[0]!.status).toBe("running");
+    expect(must(sessions[0]).status).toBe("running");
   });
 
   it("unexpected tmux error: session not marked detached, error in result", async () => {
@@ -274,11 +275,11 @@ describe("Reconciler", () => {
     expect(result.checked).toBe(0); // couldn't check it
     expect(result.detached).toBe(0);
     expect(result.errors).toHaveLength(1);
-    expect(result.errors[0]!.error).toContain("unexpected tmux failure");
+    expect(must(result.errors[0]).error).toContain("unexpected tmux failure");
 
     // Session NOT marked detached
     const sessions = sessionRegistry.getSessionsForRig(rig.id);
-    expect(sessions[0]!.status).toBe("running");
+    expect(must(sessions[0]).status).toBe("running");
   });
 
   // L1 cold-start tmux truth repair: post-reboot socket-absence is classified
@@ -297,7 +298,7 @@ describe("Reconciler", () => {
     expect(result.detached).toBe(1);
 
     const sessions = sessionRegistry.getSessionsForRig(rig.id);
-    expect(sessions[0]!.status).toBe("detached");
+    expect(must(sessions[0]).status).toBe("detached");
 
     const events = db
       .prepare("SELECT * FROM events WHERE type = 'session.detached'")
@@ -319,9 +320,9 @@ describe("Reconciler", () => {
     expect(result.checked).toBe(0);
     expect(result.detached).toBe(0);
     expect(result.errors).toHaveLength(1);
-    expect(result.errors[0]!.error).toContain("Operation not permitted");
+    expect(must(result.errors[0]).error).toContain("Operation not permitted");
 
     const sessions = sessionRegistry.getSessionsForRig(rig.id);
-    expect(sessions[0]!.status).toBe("running");
+    expect(must(sessions[0]).status).toBe("running");
   });
 });

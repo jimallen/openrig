@@ -33,6 +33,7 @@ import { workflowStores } from "./helpers/workflow-stores.js";
 import { SqliteWorkflowInstances } from "../src/adapters/sqlite-workflow-instances.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { testHostRegistryPath } from "./helpers/host-environment.js";
+import { must } from "./helpers/must.js";
 
 const SPEC = `workflow:
   id: wf5-stuck-pipeline
@@ -94,7 +95,7 @@ describe("WF-5 FR-2 class (b): detection-time stuck exception items", () => {
       rootObjective: "stuck walk",
       createdBySession: "ops@rig",
     });
-    const packetId = inst.instance.currentFrontier[0]!;
+    const packetId = must(inst.instance.currentFrontier[0]);
     // Backdate the never-claimed packet past the single-home threshold.
     const past = new Date(
       Date.now() - (WORKFLOW_STEP_STUCK_THRESHOLD_SECONDS + 3600) * 1000,
@@ -135,7 +136,7 @@ describe("WF-5 FR-2 class (b): detection-time stuck exception items", () => {
 
     const rows = exceptionRows(db);
     expect(rows).toHaveLength(1);
-    const item = rows[0]!;
+    const item = must(rows[0]);
     expect(item["destination_session"]).toBe("orch-lead@rig");
     expect(item["tier"]).not.toBe("human-gate");
     const tags = String(item["tags"]);
@@ -197,14 +198,14 @@ describe("WF-5 FR-2 class (b): detection-time stuck exception items", () => {
     });
     const rows = exceptionRows(db);
     expect(rows).toHaveLength(1);
-    expect(rows[0]!["destination_session"]).toBe("human@host");
-    expect(rows[0]!["tier"]).toBe("human-gate");
+    expect(must(rows[0])["destination_session"]).toBe("human@host");
+    expect(must(rows[0])["tier"]).toBe("human-gate");
   });
 
   it("a closed diagnostic is honored until a new underlying episode, without re-creating the same action", async () => {
     const f = await build();
     await sweep(f);
-    const first = exceptionRows(db)[0]!;
+    const first = must(exceptionRows(db)[0]);
     // Simulate the missed-item state: closed out-of-band while the
     // instance is still stuck on the SAME packet.
     db.prepare(`UPDATE queue_items SET state = 'done' WHERE qitem_id = ?`).run(first["qitem_id"]);
@@ -231,7 +232,7 @@ describe("WF-5 FR-2 class (b): detection-time stuck exception items", () => {
   it("normal waiting closes only its overdue occurrence; a later overdue episode remains visible", async () => {
     const f = await build();
     await sweep(f);
-    const first = String(exceptionRows(db)[0]!["qitem_id"]);
+    const first = String(must(exceptionRows(db)[0])["qitem_id"]);
     await f.runtime.project({ instanceId: f.inst.instance.instanceId, currentPacketId: f.packetId,
       actorSession: "producer@rig", exit: "waiting", blockedOn: "authored-external-condition" });
     expect(f.queueRepo.getById(mintQitemId(first))?.state).toBe("done");
@@ -281,7 +282,7 @@ describe("WF-5 FR-2 class (b): detection-time stuck exception items", () => {
     const result = await policy.evaluate(stubOf<Parameters<typeof policy.evaluate>[0]>({ context: { workflow_instance_id: f.inst.instance.instanceId,
       deadline_gated: true } }));
     expect(result.action).toBe("skip");
-    expect(exceptionRows(db)[0]!["state"]).toBe("done");
+    expect(must(exceptionRows(db)[0])["state"]).toBe("done");
   });
 
   it("boot reconciles completed instances even with no in-flight workflows", async () => {
@@ -290,7 +291,7 @@ describe("WF-5 FR-2 class (b): detection-time stuck exception items", () => {
     // Durable state after terminal projection, before a crashed reconciler.
     db.prepare("UPDATE workflow_instances SET status = 'completed', current_frontier_json = '[]'").run();
     expect((await sweep(f)).instancesSwept).toBe(0);
-    expect(exceptionRows(db)[0]!["state"]).toBe("done");
+    expect(must(exceptionRows(db)[0])["state"]).toBe("done");
   });
 
   it("one healthy packet cannot clear an overdue sibling or a foreign occurrence", async () => {
@@ -300,7 +301,7 @@ describe("WF-5 FR-2 class (b): detection-time stuck exception items", () => {
     db.prepare("UPDATE workflow_instances SET current_frontier_json = ? WHERE instance_id = ?")
       .run(JSON.stringify([f.packetId, second.qitemId]), f.inst.instance.instanceId);
     await sweep(f);
-    const overdue = String(exceptionRows(db)[0]!["qitem_id"]);
+    const overdue = String(must(exceptionRows(db)[0])["qitem_id"]);
     const foreign = await f.queueRepo.create({ sourceSession: "ops@rig", destinationSession: "orch-lead@rig",
       body: "unknown provenance", tags: ["workflow-exception", "exception:stuck_overdue", "workflow:wf5-stuck-pipeline",
         "instance:unknown-instance", `occurrence:${f.packetId}`] });
@@ -343,15 +344,15 @@ describe("WF-5 FR-2 class (b): detection-time stuck exception items", () => {
     for (const id of packets) db.prepare("UPDATE queue_items SET ts_created = '2020-01-01T00:00:00.000Z' WHERE qitem_id = ?").run(id);
     await sweep(f);
     expect(exceptionRows(db)).toHaveLength(2);
-    await f.runtime.project({ instanceId, currentPacketId: packets[0]!, actorSession: "producer@rig", exit: "done" });
+    await f.runtime.project({ instanceId, currentPacketId: must(packets[0]), actorSession: "producer@rig", exit: "done" });
     const remaining = exceptionRows(db).filter((row) => row["state"] === "pending");
     expect(remaining).toHaveLength(1);
     const [, secondPacket] = packets;
     if (secondPacket === undefined) throw new Error("second packet missing");
-    expect(JSON.parse(String(remaining[0]!["tags"]))).toContain(`occurrence:${secondPacket}`);
+    expect(JSON.parse(String(must(remaining[0])["tags"]))).toContain(`occurrence:${secondPacket}`);
     await sweep(f);
     expect(exceptionRows(db)).toHaveLength(2);
-    await f.runtime.project({ instanceId, currentPacketId: packets[1]!, actorSession: "producer@rig", exit: "done" });
+    await f.runtime.project({ instanceId, currentPacketId: must(packets[1]), actorSession: "producer@rig", exit: "done" });
     expect(exceptionRows(db).every((row) => row["state"] === "done")).toBe(true);
   });
 

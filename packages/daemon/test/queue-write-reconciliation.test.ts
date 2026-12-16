@@ -18,6 +18,7 @@ import { claimTestPort } from "./helpers/test-ports.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { stubOf } from "./helpers/tmux-stub.js";
+import { must } from "./helpers/must.js";
 
 vi.mock("../../cli/src/daemon-lifecycle.js", () => ({
   getDaemonStatus: () => Promise.resolve({ state: "running", healthy: true, port: 12345 }),
@@ -112,7 +113,7 @@ function harness() {
       out: (line) => stdout.push(line), err: (line) => stderr.push(line), exit: () => {},
     });
     if (json) expect(stdout).toHaveLength(1); // no pre-request receipt on machine stdout
-    return { code: process.exitCode ?? code, data: json ? (JSON.parse(stdout[0]!) as CliQueueData) : undefined, stdout: [...stdout], stderr: [...stderr] };
+    return { code: process.exitCode ?? code, data: json ? (JSON.parse(must(stdout[0])) as CliQueueData) : undefined, stdout: [...stdout], stderr: [...stderr] };
   }
   return {
     db, repo, requests, pending, run, app,
@@ -147,7 +148,7 @@ describe("queue unknown-write reconciliation", () => {
       const first = await h.run(createArgs);
       expect(first.code).not.toBe(0);
       expect(h.rows()).toEqual([]); // request accepted but not yet transacted
-      const id = h.requests[0]!.body["qitemId"];
+      const id = must(h.requests[0]).body["qitemId"];
       // Use the offered recovery ID, if any. The old CLI offered none, so an
       // ordinary retry after this negative read reproduces two owed rows.
       if (typeof id === "string") expect(h.repo.getById(mintQitemId(id))).toBeNull();
@@ -157,7 +158,7 @@ describe("queue unknown-write reconciliation", () => {
       await Promise.all(h.pending);
       expect(h.rows()).toHaveLength(1);
       expect(typeof id).toBe("string");
-      expect(h.requests[0]!.stderr.join("\n")).toContain(String(id));
+      expect(must(h.requests[0]).stderr.join("\n")).toContain(String(id));
       expect(JSON.stringify(first.data)).toContain(String(id));
       expect(JSON.stringify(first.data)).toContain("--id");
       expect(h.rows()).toEqual([{ qitem_id: id, state: "pending", body: BODY, handed_off_from: null }]);
@@ -222,7 +223,7 @@ describe("queue unknown-write reconciliation", () => {
       expect(receipt.code).toBe(0); // actual HTTP response, before the client's deadline
       expect(wakeState.released).toBe(false);
       expect(send).toHaveBeenCalledTimes(1);
-      const row = h.rows().find((r) => verb === "create" ? r.qitem_id === "qitem-http" : r.handed_off_from === "qitem-source")!;
+      const row = must(h.rows().find((r) => verb === "create" ? r.qitem_id === "qitem-http" : r.handed_off_from === "qitem-source"));
       recipientId = row.qitem_id;
       expect(row).toMatchObject({ body: BODY, state: "pending" });
       expect(JSON.stringify(receipt.data)).toContain(recipientId);
@@ -246,7 +247,7 @@ describe("queue unknown-write reconciliation", () => {
     h.corruptNext();
     const first = await h.run([...createArgs, "--no-nudge"]);
     expect(first.code).not.toBe(0);
-    const id = h.rows()[0]!.qitem_id;
+    const id = must(h.rows()[0]).qitem_id;
     expect(JSON.stringify(first.data)).toContain("unreadable response");
     expect(JSON.stringify(first.data)).toContain(id);
     const retry = await h.run([...createArgs, "--id", id, "--no-nudge"]);
@@ -303,7 +304,7 @@ describe("queue unknown-write reconciliation", () => {
       "--summary", "Retain assignment", "--id", "qitem-body-conflict", ...(verify ? ["--verify"] : []),
     ], json);
     expect(retry.code).toBe(0); // additive warning; existing retry callers keep success
-    const returned = json ? retry.data! : (JSON.parse(retry.stdout.join("\n")) as CliQueueData);
+    const returned = json ? must(retry.data) : (JSON.parse(retry.stdout.join("\n")) as CliQueueData);
     expect(returned.qitemId).toBe(first.data?.qitemId);
     expect(returned.body).toBe(BODY);
     expect(returned.createWarning?.code).toBe("qitem_body_not_saved");
@@ -320,7 +321,7 @@ describe("queue unknown-write reconciliation", () => {
     expect(h.db.prepare("SELECT * FROM queue_transitions").all()).toEqual(before.transitions);
     expect(h.db.prepare("SELECT * FROM events").all()).toEqual(before.events);
     expect(send).toHaveBeenCalledTimes(1);
-    expect(h.repo.getById(mintQitemId(first.data!.qitemId!))).not.toHaveProperty("createWarning");
+    expect(h.repo.getById(mintQitemId(must(must(first.data).qitemId)))).not.toHaveProperty("createWarning");
   });
 
   // Review-R2's #410 pre-header-loss discriminator, retained as a real HTTP
@@ -353,8 +354,8 @@ describe("queue unknown-write reconciliation", () => {
       expect(first.code).toBe(1);
       expect(received).toBe(1);
       expect(h.rows()).toHaveLength(1);
-      const id = h.rows()[0]!.qitem_id;
-      expect(h.rows()[0]!.body).toBe(BODY);
+      const id = must(h.rows()[0]).qitem_id;
+      expect(must(h.rows()[0]).body).toBe(BODY);
       const rendered = json ? JSON.stringify(first.data) : first.stderr.join("\n");
       expect(rendered).toContain(id);
       expect(rendered).toContain("--id");
@@ -426,7 +427,7 @@ describe("queue unknown-write reconciliation", () => {
       expect((await h.run(args)).code).toBe(0);
       gate.resolve();
       const [late] = await Promise.all(h.pending);
-      expect(late!.status).toBe(409);
+      expect(must(late).status).toBe(409);
       expect(h.rows()).toHaveLength(2);
       expect(h.rows()[0]).toMatchObject({ body: BODY, state: verb === "handoff" ? "handed-off" : "done" });
       expect(h.rows()[1]).toMatchObject({ body: BODY, state: "pending", handed_off_from: "qitem-source" });

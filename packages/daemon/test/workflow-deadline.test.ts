@@ -287,10 +287,10 @@ describe("FR-2 named test: claimed → unclaimed → overdue (the arch third sta
     // closure_required_at (queue-repository :908-917), leaving the row
     // indistinguishable from never-claimed.
     queueRepo.claim({ qitemId: inst.entryQitemId, destinationSession: "worker@rig" });
-    const claimed = queueRepo.getById(inst.entryQitemId)!;
+    const claimed = must(queueRepo.getById(inst.entryQitemId));
     expect(claimed.state).toBe("in-progress");
     queueRepo.unclaim(inst.entryQitemId, "worker@rig", "seat died mid-claim");
-    const unclaimed = queueRepo.getById(inst.entryQitemId)!;
+    const unclaimed = must(queueRepo.getById(inst.entryQitemId));
     expect(unclaimed.state).toBe("pending");
     expect(unclaimed.claimedAt).toBeNull();
     expect(unclaimed.closureRequiredAt).toBeNull();
@@ -318,7 +318,7 @@ describe("FR-2 named test: claimed → unclaimed → overdue (the arch third sta
       actorSession: "worker@rig",
     });
     const advanced = runtime.instanceStore.getByIdOrThrow(instance.instanceId);
-    const nextPacket = queueRepo.getById(projected.nextQitemId!)!;
+    const nextPacket = must(queueRepo.getById(must(projected.nextQitemId)));
     const after = evaluateStepDeadline(advanced, [nextPacket], new Date(nextPacket.tsCreated));
     expect(after.state).toBe("healthy");
   });
@@ -420,11 +420,11 @@ describe("FR-6: loop_guards.max_hops enforced at projection (G4 — migration 03
         instanceId: inst.instance.instanceId,
         currentPacketId: packetId,
         exit: "handoff",
-        actorSession: owners[hop]!,
+        actorSession: must(owners[hop]),
       });
       expect(projected.closureReason).toBe("handoff");
       expect(projected.nextQitemId).not.toBeNull();
-      packetId = projected.nextQitemId!;
+      packetId = must(projected.nextQitemId);
     }
     const atBudget = runtime.instanceStore.getByIdOrThrow(inst.instance.instanceId);
     expect(atBudget.hopCount).toBe(3);
@@ -448,14 +448,14 @@ describe("FR-6: loop_guards.max_hops enforced at projection (G4 — migration 03
     expect(failed.hopCount).toBe(3);
 
     // The frontier owner's packet closed honestly (BR-3 failed shape).
-    const closed = queueRepo.getById(packetId)!;
+    const closed = must(queueRepo.getById(packetId));
     expect(closed.state).toBe("done");
     expect(closed.closureReason).toBe("denied");
     expect(String(closed.closureTarget)).toContain("max_hops_exceeded: hop 4 would exceed loop_guards.max_hops=3");
 
     // Trail records the guard evidence.
     const trail = runtime.trailLog.listForInstance(inst.instance.instanceId);
-    const guardRow = trail.find((t) => t.closureReason === "failed")!;
+    const guardRow = must(trail.find((t) => t.closureReason === "failed"));
     expect(guardRow).toBeDefined();
     const guard = guardRow.closureEvidence?.["max_hops_guard"] as Record<string, unknown>;
     expect(guard?.["code"]).toBe("max_hops_exceeded");
@@ -514,10 +514,10 @@ describe("FR-6: loop_guards.max_hops enforced at projection (G4 — migration 03
         instanceId: inst.instance.instanceId,
         currentPacketId: packetId,
         exit: "handoff",
-        actorSession: owners[hop]!,
+        actorSession: must(owners[hop]),
       });
       expect(projected.closureReason).toBe("handoff");
-      packetId = projected.nextQitemId!;
+      packetId = must(projected.nextQitemId);
     }
     const trail = runtime.trailLog.listForInstance(inst.instance.instanceId);
     expect(trail.length).toBeGreaterThan(0);
@@ -542,6 +542,7 @@ import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 import { workflowStores } from "./helpers/workflow-stores.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { testHostRegistryPath } from "./helpers/host-environment.js";
+import { must } from "./helpers/must.js";
 
 describe("legacy pre-050 rehydration degrades VISIBLY, never a silent no-guards run", () => {
   it("a pre-050 cache row resolved via getByNameVersion warns once naming the missing fidelity + the heal path", () => {
@@ -569,8 +570,8 @@ describe("legacy pre-050 rehydration degrades VISIBLY, never a silent no-guards 
       // Honest degrade: guards absent AND the advisory fired.
       expect(row?.spec.loop_guards).toBeUndefined();
       expect(warnSpy).toHaveBeenCalledTimes(1);
-      expect(String(warnSpy.mock.calls[0]![0])).toContain("WITHOUT full fidelity");
-      expect(String(warnSpy.mock.calls[0]![0])).toContain("fr6-cycle@1");
+      expect(String(must(warnSpy.mock.calls[0])[0])).toContain("WITHOUT full fidelity");
+      expect(String(must(warnSpy.mock.calls[0])[0])).toContain("fr6-cycle@1");
       // Once per spec per process — a second read stays quiet.
       cache.getByNameVersion("fr6-cycle", "1");
       expect(warnSpy).toHaveBeenCalledTimes(1);

@@ -35,6 +35,7 @@ import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 import { stubOf } from "./helpers/tmux-stub.js";
+import { must } from "./helpers/must.js";
 
 function mockTmux(): TmuxAdapter {
   return stubOf<TmuxAdapter>({
@@ -76,7 +77,7 @@ function mockAdapter(fsCheck?: AgentResolverFsOps): RuntimeAdapter {
 
 function mockFs(files: Record<string, string>): AgentResolverFsOps {
   return {
-    readFile: (p: string) => { if (p in files) return files[p]!; throw new Error(`Not found: ${p}`); },
+    readFile: (p: string) => { if (p in files) return must(files[p]); throw new Error(`Not found: ${p}`); },
     exists: (p: string) => p in files,
   };
 }
@@ -124,7 +125,7 @@ describe("AgentSpec startup integration", () => {
     // 2. Parse rig spec
     const rawRig = RigSpecCodec.parse(rigSpecYaml);
     const rigSpec = RigSpecSchema.normalize(rawRig as Record<string, unknown>);
-    const member = rigSpec.pods[0]!.members[0]!;
+    const member = must(must(rigSpec.pods[0]).members[0]);
 
     // 3. Resolve agent ref
     const resolveResult = resolveAgentRef(member.agentRef, rigRoot, fs);
@@ -139,7 +140,7 @@ describe("AgentSpec startup integration", () => {
       collisions: resolveResult.collisions,
       profileName: member.profile,
       member,
-      pod: rigSpec.pods[0]!,
+      pod: must(rigSpec.pods[0]),
       rig: rigSpec,
     });
     expect(configResult.ok).toBe(true);
@@ -267,7 +268,7 @@ profiles: {}
 
     const rawRig = RigSpecCodec.parse(rigSpecYaml);
     const rigSpec = RigSpecSchema.normalize(rawRig as Record<string, unknown>);
-    const member = rigSpec.pods[0]!.members[0]!;
+    const member = must(must(rigSpec.pods[0]).members[0]);
 
     const resolveResult = resolveAgentRef(member.agentRef, rigRoot, fs);
     expect(resolveResult.ok).toBe(true);
@@ -280,7 +281,7 @@ profiles: {}
       collisions: resolveResult.collisions,
       profileName: member.profile,
       member,
-      pod: rigSpec.pods[0]!,
+      pod: must(rigSpec.pods[0]),
       rig: rigSpec,
       specRoot: rigRoot,
     });
@@ -297,9 +298,9 @@ profiles: {}
 
     const projectedSkill = planResult.plan.entries.find((entry) => entry.category === "skill");
     expect(projectedSkill).toBeDefined();
-    expect(projectedSkill!.effectiveId).toBe("openrig-user");
-    expect(projectedSkill!.sourceSpec).toBe("shared");
-    expect(projectedSkill!.sourcePath).toBe(`${rigRoot}/agents/shared`);
-    expect(projectedSkill!.absolutePath).toBe(`${rigRoot}/agents/shared/skills/openrig-user`);
+    expect(must(projectedSkill).effectiveId).toBe("openrig-user");
+    expect(must(projectedSkill).sourceSpec).toBe("shared");
+    expect(must(projectedSkill).sourcePath).toBe(`${rigRoot}/agents/shared`);
+    expect(must(projectedSkill).absolutePath).toBe(`${rigRoot}/agents/shared/skills/openrig-user`);
   });
 });

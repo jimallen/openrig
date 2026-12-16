@@ -23,6 +23,7 @@ import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 import { effortPrecedence } from "../src/domain/seat-effort.js";
 import { RigSpecCodec } from "../src/domain/rigspec-codec.js";
+import { must } from "./helpers/must.js";
 
 const RIG_ROOT = existingRigRoot("policy-rig");
 const CUSTOM_POLICY = `---
@@ -108,7 +109,7 @@ describe("Seam B R6 — full-thread plumb (materialize → columns → export)",
 
     const exported = setup.rigSpecExporter.exportRig(mintRigId(rigId)) as import("../src/domain/rigspec-types.js").RigSpec;
     expect(exported.permissionPolicy).toBe("builtin:standard");
-    expect(exported.pods[0]!.members[0]!.permissionPolicy).toBe("policies/operator-full.md");
+    expect(must(must(exported.pods[0]).members[0]).permissionPolicy).toBe("policies/operator-full.md");
   });
 
   it("a CUSTOM surface:flag policy resolves to full_bypass at materialize with restart-stable provenance", async () => {
@@ -157,8 +158,8 @@ describe("workspaces-43k2.34 — what a launch from the spec records on the seat
     const nodeId = mintNodeId((db.prepare("SELECT id FROM nodes WHERE logical_id = 'dev.impl'").get() as { id: string }).id);
     expect(setup.rigRepo.getNodePolicyProvenance(nodeId)?.launchPosture).toBe(expected.launchPosture === "floor" ? "full_bypass" : "floor");
     const edited = RigSpecSchema.normalize(rawSpec([rawMember("impl", { permission_policy: after })]));
-    const pod = edited.pods[0]!;
-    const launched = await setup.podInstantiator.launchBinding({ rigId: mintRigId(rigId), rigSpec: edited, rigRoot: RIG_ROOT, pod, member: pod.members[0]!, qualifiedId: mintLogicalId("dev.impl"), nodeId });
+    const pod = must(edited.pods[0]);
+    const launched = await setup.podInstantiator.launchBinding({ rigId: mintRigId(rigId), rigSpec: edited, rigRoot: RIG_ROOT, pod, member: must(pod.members[0]), qualifiedId: mintLogicalId("dev.impl"), nodeId });
     expect(launched.status, JSON.stringify(launched)).toBe("launched");
     expect(setup.rigRepo.getNodePolicyProvenance(nodeId)).toMatchObject({ origin: "builtin", ...expected });
   });
@@ -170,8 +171,8 @@ describe("workspaces-43k2.34 — what a launch from the spec records on the seat
     const rigId = mintRigId((outcome as { ok: true; result: { rigId: string } }).result.rigId);
     const nodeId = mintNodeId((db.prepare("SELECT id FROM nodes WHERE logical_id = 'dev.impl'").get() as { id: string }).id);
     const spec = RigSpecSchema.normalize(rawSpec([rawMember("impl", member)]));
-    const pod = spec.pods[0]!;
-    const launch = () => setup.podInstantiator.launchBinding({ rigId, rigSpec: spec, rigRoot: RIG_ROOT, pod, member: pod.members[0]!, qualifiedId: mintLogicalId("dev.impl"), nodeId });
+    const pod = must(spec.pods[0]);
+    const launch = () => setup.podInstantiator.launchBinding({ rigId, rigSpec: spec, rigRoot: RIG_ROOT, pod, member: must(pod.members[0]), qualifiedId: mintLogicalId("dev.impl"), nodeId });
     return { rigId, nodeId, launch };
   }
   const nodeRow = (nodeId: string) => db.prepare("SELECT * FROM nodes WHERE id = ?").get(nodeId) as Record<string, unknown>;
@@ -290,9 +291,9 @@ describe("Seam B R6 — DB-REOPEN restart proof (dev-guard ruling)", () => {
     const repo2 = new RigRepository(new SqliteRigRepositoryRecords(db2));
     const prov = repo2.getNodePolicyProvenance(mintNodeId(nodeId));
     expect(prov).not.toBeNull();
-    expect(prov!.launchPosture).toBe("full_bypass"); // persisted posture is restart-stable
+    expect(must(prov).launchPosture).toBe("full_bypass"); // persisted posture is restart-stable
     // AND the ruling's re-derivation: reopen + re-validate the policy from provenance alone
-    const rederived = resolvePermissionPolicyAttachment(prov!.nodeRef!, prov!.declaringDir!, {
+    const rederived = resolvePermissionPolicyAttachment(must(must(prov).nodeRef), must(must(prov).declaringDir), {
       readFile: (p) => { expect(p).toBe(`${RIG_ROOT}/policies/operator-full.md`); return CUSTOM_POLICY; },
     });
     expect(rederived.launchPosture).toBe("full_bypass");

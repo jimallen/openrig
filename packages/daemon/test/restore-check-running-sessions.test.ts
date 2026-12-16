@@ -31,6 +31,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
+import { must } from "./helpers/must.js";
 
 const SEAT = "dev.impl";
 
@@ -221,7 +222,7 @@ describe("restore-check and restore agree on whether the rig would run, over eve
     type CheckOpts = Parameters<typeof service.checkWithLiveness>[0];
     type RestoreFsOps = NonNullable<NonNullable<Parameters<RestoreHarness["restore"]["restore"]>[1]>["fsOps"]>;
     const result = await service.checkWithLiveness(stubOf<CheckOpts>({ rig: "team", noQueue: true, noHooks: true }));
-    const pre = result.checks.find((c) => c.check === "rig.team.restore-preconditions")!;
+    const pre = must(result.checks.find((c) => c.check === "rig.team.restore-preconditions"));
     const out = await h.restore.restore(snapshotId, { adapters: { "claude-code": h.adapter }, fsOps: stubOf<RestoreFsOps>({ exists }) });
 
     const refused = !out.ok && out.code === "rig_not_stopped";
@@ -229,7 +230,7 @@ describe("restore-check and restore agree on whether the rig would run, over eve
     expect(refused ? "refused" : node?.status === "awaiting-decision" ? "awaiting-decision" : "resumed-or-attention", `the table's own expectation of restore: ${JSON.stringify(out.ok ? node : out.code)}`).toBe(row.restore);
     const predictedGate = pre.evidence.includes("Restore would not start");
     expect(predictedGate, pre.evidence).toBe(row.predictsGate);
-    if (row.predictsGate) expect(pre.evidence).toContain(node!.error!);
+    if (row.predictsGate) expect(pre.evidence).toContain(must(must(node).error));
     if (row.checkStatus) expect(pre.status, pre.evidence).toBe(row.checkStatus);
     if (row.recovery) expect(result.recovery.status, JSON.stringify(result.recovery)).toBe(row.recovery);
     const reasons = JSON.stringify([...result.recovery.blocked, ...result.recovery.unknown].map((r) => r.reason));
@@ -270,13 +271,13 @@ describe("restore-check and restore agree on whether the rig would run, over eve
       tmuxSays({});
       // ... and restore no longer refuses. The restore is the one rig up --existing runs: the pre-down snapshot when it still
       // names the current occupants, else a capture of the current state (routes/up.ts).
-      const rig = h.rigRepo.getRig(mintRigId(seat.rigId))!;
-      const pre = h.snapshotRepo.getSnapshot(snapshotId)!;
+      const rig = must(h.rigRepo.getRig(mintRigId(seat.rigId)));
+      const pre = must(h.snapshotRepo.getSnapshot(snapshotId));
       const restoreFrom = matchesSnapshotOccupants(new SqliteRehydrateSnapshotFacts(h.db), new SqliteRigEventLog(h.db), rig, pre, new SqliteSessionRecords(h.db)) ? snapshotId : (h.snapshotCapture.captureSnapshot(mintRigId(seat.rigId), "auto-rehydrate") as { id: string }).id;
       const out = await h.restore.restore(restoreFrom, { adapters: { "claude-code": h.adapter }, fsOps: stubOf<RestoreFsOps>({ exists }) });
       expect(out.ok ? "ran" : out.code, JSON.stringify(out.ok ? "" : out.message)).not.toBe("rig_not_stopped");
       if (!out.ok) throw new Error(out.message);
-      const node = out.result.nodes.find((n: { logicalId: string }) => n.logicalId === SEAT)!;
+      const node = must(out.result.nodes.find((n: { logicalId: string }) => n.logicalId === SEAT));
       // The real outcome, per shape: Q3's seat has no resume token (awaiting-decision at its own gate); T6's snapshot holds
       // two running rows for the seat, so restore FAILS it as an active-occupant ambiguity.
       expect(node.status, JSON.stringify(node)).toBe(row.name.startsWith("T6 ") ? "failed" : "awaiting-decision");
@@ -286,7 +287,7 @@ describe("restore-check and restore agree on whether the rig would run, over eve
       const afterReasons = JSON.stringify(after.recovery.blocked.map((r) => r.reason));
       expect(after.recovery.status, JSON.stringify(after.recovery)).toBe("blocked");
       expect(after.recovery.actions).toEqual([]);
-      expect(afterReasons, "the check predicts the stop restore reports").toContain(JSON.stringify(node.error!.split(" — ")[0]).slice(1, -1));
+      expect(afterReasons, "the check predicts the stop restore reports").toContain(JSON.stringify(must(node.error).split(" — ")[0]).slice(1, -1));
       expect(afterReasons, "the live-row advice is gone once the row is not live").not.toContain("rig down team ends");
     });
     // OF-54: the real teardown used to act only on each seat's newest row, so for these shapes it ended nothing live and
@@ -309,12 +310,12 @@ describe("restore-check and restore agree on whether the rig would run, over eve
       // selection). rig down now ends a seat's older duplicate live row BEFORE it takes that snapshot, so a T6 seat's snapshot
       // records ONE running occupant (its newer row) and restore no longer fails the seat as an active-occupant ambiguity: both
       // shapes reach the seat's own no-token gate, which asks for a decision (rig seat launch --fresh).
-      const rig = h.rigRepo.getRig(mintRigId(seat.rigId))!;
-      const downSnap = h.snapshotRepo.getSnapshot(down.snapshotId!)!;
-      const from = matchesSnapshotOccupants(new SqliteRehydrateSnapshotFacts(h.db), new SqliteRigEventLog(h.db), rig, downSnap, new SqliteSessionRecords(h.db)) ? down.snapshotId! : (h.snapshotCapture.captureSnapshot(mintRigId(seat.rigId), "auto-rehydrate") as { id: string }).id;
+      const rig = must(h.rigRepo.getRig(mintRigId(seat.rigId)));
+      const downSnap = must(h.snapshotRepo.getSnapshot(must(down.snapshotId)));
+      const from = matchesSnapshotOccupants(new SqliteRehydrateSnapshotFacts(h.db), new SqliteRigEventLog(h.db), rig, downSnap, new SqliteSessionRecords(h.db)) ? must(down.snapshotId) : (h.snapshotCapture.captureSnapshot(mintRigId(seat.rigId), "auto-rehydrate") as { id: string }).id;
       const up = await h.restore.restore(from, { adapters: { "claude-code": h.adapter }, fsOps: stubOf<RestoreFsOps>({ exists }) });
       if (!up.ok) throw new Error(up.message);
-      const upNode = up.result.nodes.find((n: { logicalId: string }) => n.logicalId === SEAT)!;
+      const upNode = must(up.result.nodes.find((n: { logicalId: string }) => n.logicalId === SEAT));
       expect(upNode.status, JSON.stringify(upNode)).toBe("awaiting-decision");
       expect(upNode.error, "the seat is no longer an active-occupant ambiguity").not.toContain("Active-occupant ambiguity");
       expect(upNode.error).toContain("Original session unresumable");

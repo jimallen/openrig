@@ -10,6 +10,7 @@ import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 import { tmuxStub } from "./helpers/tmux-stub.js";
 import type { ProjectionPlan, ProjectionEntry } from "../src/domain/projection-planner.js";
 import { fakeCredentialProtection } from "./helpers/xow7-protection.js";
+import { must } from "./helpers/must.js";
 
 // OF-278: the seat-side half. Claude Code runs a PermissionRequest hook for the AskUserQuestion dialog while the dialog is open
 // (measured on 2.1.319); the daemon decides, this script enacts, and anything but an answer leaves the dialog to the human.
@@ -58,9 +59,9 @@ describe("question-wait.cjs", () => {
     const decision = await hook.run(PAYLOAD, ENV, { fetch: fetchImpl, ...instant, requestId: "req-00000001" });
     expect(decision).toEqual({ hookSpecificOutput: { hookEventName: "PermissionRequest", decision: { behavior: "allow", updatedInput } } });
     expect(seen).toHaveLength(1);
-    expect(seen[0]!.url).toBe("http://127.0.0.1:1/api/activity/question-wait");
-    expect(seen[0]!.auth).toBe("");
-    expect(seen[0]!.body).toMatchObject({ requestId: "req-00000001", sessionName: "dev-impl@qrig", nodeId: "node-1", generation: "gen-1", toolInput: QUESTION });
+    expect(must(seen[0]).url).toBe("http://127.0.0.1:1/api/activity/question-wait");
+    expect(must(seen[0]).auth).toBe("");
+    expect(must(seen[0]).body).toMatchObject({ requestId: "req-00000001", sessionName: "dev-impl@qrig", nodeId: "node-1", generation: "gen-1", toolInput: QUESTION });
   });
 
   it.each([
@@ -139,7 +140,7 @@ describe("the shipped manifest", () => {
   // answers, keeps AskUserQuestion's group to itself (permission-request-every-tool.test.ts pins that the unscoped group never answers).
   it("question-wait alone on AskUserQuestion, the relay alone in an unscoped group; a PreToolUse never reports the question", () => {
     const groups = manifest.hooks.PermissionRequest;
-    expect(groups.map((g) => [g.matcher ?? null, g.hooks.map((h) => /scripts\/([a-z-]+\.cjs)/.exec(h.command)![1])])).toEqual([
+    expect(groups.map((g) => [g.matcher ?? null, g.hooks.map((h) => must(/scripts\/([a-z-]+\.cjs)/.exec(h.command))[1])])).toEqual([
       ["AskUserQuestion", ["question-wait.cjs"]],
       [null, ["activity-relay.cjs"]],
     ]);
@@ -150,7 +151,7 @@ describe("the shipped manifest", () => {
   });
 
   it("gives the question-wait hook a timeout that outlives the longest wait, the same number the script and the policy hold", () => {
-    const wait = manifest.hooks.PermissionRequest[0]!.hooks[0]!;
+    const wait = must(must(manifest.hooks.PermissionRequest[0]).hooks[0]);
     expect(wait.command).toContain("question-wait.cjs");
     expect(wait.timeout).toBe(QUESTION_HOOK_TIMEOUT_SECONDS);
     expect(hook.HOOK_TIMEOUT_SECONDS).toBe(QUESTION_HOOK_TIMEOUT_SECONDS);
@@ -184,7 +185,7 @@ describe("delivery into a seat's settings.local.json", () => {
   function setup(withCompanion: boolean, seeded?: string) {
     const store: Record<string, string> = { [`${SRC_DIR}/activity-relay.cjs`]: "// relay", [`${SRC_DIR}/credential-transport.mjs`]: "// transport", "/assets/claude.json": MANIFEST, ...(withCompanion ? { [`${SRC_DIR}/question-wait.cjs`]: "// wait" } : {}), ...(seeded ? { [SETTINGS]: seeded } : {}) };
     const fs: ClaudeAdapterFsOps = {
-      readFile: (p: string) => { if (p in store) return store[p]!; throw new Error(`Not found: ${p}`); }, writeFile: (p: string, c: string) => { store[p] = c; },
+      readFile: (p: string) => { if (p in store) return must(store[p]); throw new Error(`Not found: ${p}`); }, writeFile: (p: string, c: string) => { store[p] = c; },
       exists: (p: string) => p in store, mkdirp: () => {}, copyFile: (s: string, d: string) => { store[d] = store[s] ?? ""; },
       listFiles: () => [], statMode: () => 0o755, chmod: () => {}, homedir: "/home/test",
     };
@@ -198,7 +199,7 @@ describe("delivery into a seat's settings.local.json", () => {
   it("writes PermissionRequest as an unscoped relay group and a question-wait group scoped to AskUserQuestion, and delivers both scripts side by side", async () => {
     const { store, adapter } = setup(true);
     await adapter.project(plan([entry]), binding);
-    const settings = JSON.parse(store[SETTINGS]!) as ClaudeHookManifest;
+    const settings = JSON.parse(must(store[SETTINGS])) as ClaudeHookManifest;
     expect(settings.hooks.PermissionRequest).toEqual([
       { hooks: [{ type: "command", command: `node ${shellQuote(relayDest)}`, timeout: 5 }] },
       { matcher: "AskUserQuestion", hooks: [{ type: "command", command: `node ${shellQuote(waitDest)}`, timeout: QUESTION_HOOK_TIMEOUT_SECONDS }] },
@@ -212,7 +213,7 @@ describe("delivery into a seat's settings.local.json", () => {
   it("leaves the question-wait entry out when its script is not beside the relay: no dangling command", async () => {
     const { store, adapter } = setup(false);
     await adapter.project(plan([entry]), binding);
-    const settings = JSON.parse(store[SETTINGS]!) as ClaudeHookManifest;
+    const settings = JSON.parse(must(store[SETTINGS])) as ClaudeHookManifest;
     expect(settings.hooks.PermissionRequest).toEqual([{ hooks: [{ type: "command", command: `node ${shellQuote(relayDest)}`, timeout: 5 }] }]);
     expect(waitDest in store).toBe(false);
   });
@@ -222,9 +223,9 @@ describe("delivery into a seat's settings.local.json", () => {
     const { store, adapter } = setup(true, JSON.stringify({ hooks: { PermissionRequest: [{ matcher: "Bash", hooks: [user] }] } }));
     await adapter.project(plan([entry]), binding);
     await adapter.project(plan([entry]), binding);
-    const twice = JSON.parse(store[SETTINGS]!) as ClaudeHookManifest;
+    const twice = JSON.parse(must(store[SETTINGS])) as ClaudeHookManifest;
     expect(twice.hooks.PermissionRequest).toHaveLength(3);          // the user's, the relay's, the question-wait's
     await adapter.project(plan([]), binding);
-    expect((JSON.parse(store[SETTINGS]!) as ClaudeHookManifest).hooks).toEqual({ PermissionRequest: [{ matcher: "Bash", hooks: [user] }] });
+    expect((JSON.parse(must(store[SETTINGS])) as ClaudeHookManifest).hooks).toEqual({ PermissionRequest: [{ matcher: "Bash", hooks: [user] }] });
   });
 });

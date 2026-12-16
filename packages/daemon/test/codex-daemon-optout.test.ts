@@ -13,6 +13,7 @@ import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { createNodeCliProbe } from "../src/adapters/node-cli-probe.js";
 import { stubOf } from "./helpers/tmux-stub.js";
+import { must } from "./helpers/must.js";
 
 // #69 — Codex versions using a shared app-server daemon can run tool shells there, so a seat's tools
 // can inherit another seat's OpenRig identity. Supported binaries must launch with
@@ -80,7 +81,7 @@ const sentCommands = (tmux: TmuxAdapter) =>
 type LaunchKind = "fresh" | "fork" | "resume";
 async function launch(kind: LaunchKind, support: CodexDaemonSupport | undefined) {
   const tmux = mockTmux();
-  const detectDaemonSupport = vi.fn<CodexDaemonSupportDetector>(() => Promise.resolve(support!));
+  const detectDaemonSupport = vi.fn<CodexDaemonSupportDetector>(() => Promise.resolve(must(support)));
   const adapter = new CodexRuntimeAdapter({
     tmux, fsOps: mockFs(), listProcesses: () => [], sleep: async () => {},
     ...(support ? { detectDaemonSupport } : {}),
@@ -137,7 +138,7 @@ describe("#69 CodexRuntimeAdapter.launchHarness opts out of the shared daemon wh
       expect(baseline.commands).toHaveLength(1);
       expect(baseline.commands[0]).toMatch(/^codex /);
       expect(legacyRun.commands).toEqual(baseline.commands);
-      expect(supportedRun.commands).toEqual([baseline.commands[0]!.replace(/^codex /, "codex --no-daemon ")]);
+      expect(supportedRun.commands).toEqual([must(baseline.commands[0]).replace(/^codex /, "codex --no-daemon ")]);
       expect(supportedRun.detectDaemonSupport).toHaveBeenCalledTimes(1);
       expect(supportedRun.detectDaemonSupport).toHaveBeenCalledWith("/project dir");
       expect(legacyRun.detectDaemonSupport).toHaveBeenCalledTimes(1);
@@ -156,7 +157,7 @@ describe("#69 CodexRuntimeAdapter.launchHarness opts out of the shared daemon wh
 describe("#69 CodexResumeAdapter (legacy restore path)", () => {
   async function resume(support: CodexDaemonSupport | undefined) {
     const tmux = mockTmux();
-    const detectDaemonSupport = vi.fn<CodexDaemonSupportDetector>(() => Promise.resolve(support!));
+    const detectDaemonSupport = vi.fn<CodexDaemonSupportDetector>(() => Promise.resolve(must(support)));
     const adapter = new CodexResumeAdapter(tmux, { sleep: async () => {}, maxWaitMs: 0, ...(support ? { detectDaemonSupport } : {}) });
     const result = await adapter.resume(mintSessionName("r01-qa"), "codex_id", "sess 456", "/project", null, undefined, "gpt-5.5");
     return { result, commands: sentCommands(tmux), detectDaemonSupport };
@@ -170,7 +171,7 @@ describe("#69 CodexResumeAdapter (legacy restore path)", () => {
 
     expect(baseline.commands).toHaveLength(1);
     expect(legacyRun.commands).toEqual(baseline.commands);
-    expect(supportedRun.commands).toEqual([baseline.commands[0]!.replace(/^codex /, "codex --no-daemon ")]);
+    expect(supportedRun.commands).toEqual([must(baseline.commands[0]).replace(/^codex /, "codex --no-daemon ")]);
     expect(supportedRun.detectDaemonSupport).toHaveBeenCalledTimes(1);
     expect(supportedRun.detectDaemonSupport).toHaveBeenCalledWith("/project");
     expect(unknownRun.result).toMatchObject({ ok: false, code: "resume_failed" });
@@ -191,8 +192,8 @@ describe("#69 buildCodexResumeCore", () => {
 describe("#69 production wiring", () => {
   it("startup wires the real daemon-support probe into both Codex launch adapters", () => {
     const source = fs.readFileSync(new URL("../src/startup.ts", import.meta.url), "utf8");
-    const resumeLine = source.split("\n").find((line) => line.includes("new CodexResumeAdapter("))!;
-    const runtimeLine = source.split("\n").find((line) => line.includes("new CodexRuntimeAdapter("))!;
+    const resumeLine = must(source.split("\n").find((line) => line.includes("new CodexResumeAdapter(")));
+    const runtimeLine = must(source.split("\n").find((line) => line.includes("new CodexRuntimeAdapter(")));
     expect(resumeLine).toContain("detectDaemonSupport");
     expect(runtimeLine).toContain("detectDaemonSupport");
   });
@@ -234,7 +235,7 @@ describe("#69 production detector with a fake executor", () => {
           expect(args).toEqual(["--help"]);
           expect(options.cwd).toBe(cwd);
           expect(options.env["PATH"]).toBe(launchPath);
-          expect(nodePath.resolve(options.cwd, options.env["PATH"]!.split(":")[0]!, file)).toBe("/seat space's/bin/codex");
+          expect(nodePath.resolve(options.cwd, must(must(options.env["PATH"]).split(":")[0]), file)).toBe("/seat space's/bin/codex");
           expect(options.timeout).toBe(10_000);
           expect(options.killSignal).toBe("SIGKILL");
           callback(null, help);
@@ -248,7 +249,7 @@ describe("#69 production detector with a fake executor", () => {
         help = SUPPORTED_HELP;
         await actual.run(); // Same adapter, same PATH: an upgrade is evaluated afresh.
         expect(processMocks.execFile).toHaveBeenCalledTimes(2);
-        expect(actual.commands()[1]).toBe(baseline.commands()[0]!.replace(" codex ", " codex --no-daemon "));
+        expect(actual.commands()[1]).toBe(must(baseline.commands()[0]).replace(" codex ", " codex --no-daemon "));
         expect(actual.commands()[1]).toContain("env PATH='./bin:/usr/bin:/bin'");
         expect(processMocks.execSync).not.toHaveBeenCalled();
       });
@@ -283,7 +284,7 @@ describe("#69 production detector with a fake executor", () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(settled).toBe(false);
     expect(complete).toBeTypeOf("function");
-    complete!(null, LEGACY_HELP);
+    must(complete)(null, LEGACY_HELP);
     expect(await pending).toEqual({ kind: "legacy" });
     expect(processMocks.execSync).not.toHaveBeenCalled();
   });
@@ -300,7 +301,7 @@ describe("#69 production detector with a fake executor", () => {
       expect(observed).toBeUndefined();
       await vi.advanceTimersByTimeAsync(1);
       expect(observed).toEqual({ kind: "unknown", detail: "codex --help failed: timed out after 200 ms" });
-      complete!(null, SUPPORTED_HELP);
+      must(complete)(null, SUPPORTED_HELP);
       expect(await pending).toEqual(observed);
       expect(vi.getTimerCount()).toBe(0);
     } finally {

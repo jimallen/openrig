@@ -23,6 +23,7 @@ import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { createApp } from "../src/server.js";
 import { nodeSpecSourceFiles } from "../src/adapters/node-guarded-file-reader.js";
 import { PERMISSIVE_JUDGE_IO } from "./helpers/spec-source-trust.js";
+import { must } from "./helpers/must.js";
 
 const AUDIT = { operator: "op", operatorIdentity: "claimed:v1", authorizedBy: "trusted_spec_root" } as const;
 const GUARD_TEXT = "RigSpecSourceService: eventBus must share the rig repository's db handle";
@@ -36,7 +37,7 @@ function fresh() {
   const composedRigRepo = composeRigRepository(db), rigRepo = composedRigRepo.repository;
   return { db, rigRepo, composedRigRepo, records: new SqliteRigRecords(db, composedRigRepo) };
 }
-afterEach(() => { while (opened.length) opened.pop()!.close(); });
+afterEach(() => { while (opened.length) must(opened.pop()).close(); });
 
 const eventsOf = (db: Database.Database, type: string) => db.prepare("SELECT payload FROM events WHERE type = ? ORDER BY seq").all(type) as { payload: string }[];
 /** Replace the events table by one that refuses every row: the write after the record's change fails, so the change must be rolled back. */
@@ -76,7 +77,7 @@ describe("RigRecords over SQLite: what each method commits", () => {
     expect(rigRepo.getRigSpecSource(rig.id)).toBe("/specs/one.yaml");
     const second = records.setSpecSource(rig.id, "/specs/two.yaml", { ...AUDIT, operator: "other" });
     expect(second.from).toBe("/specs/one.yaml");
-    expect(JSON.parse(eventsOf(db, "rig.spec_source_changed")[1]!.payload)).toMatchObject({ from: "/specs/one.yaml", to: "/specs/two.yaml", operator: "other" });
+    expect(JSON.parse(must(eventsOf(db, "rig.spec_source_changed")[1]).payload)).toMatchObject({ from: "/specs/one.yaml", to: "/specs/two.yaml", operator: "other" });
   });
 
   it("setSpecSource over the value already recorded changes nothing and writes no event", () => {
@@ -155,7 +156,7 @@ describe("RigRecords over SQLite: addEdge (U12a-2)", () => {
     const a = seat(rigRepo, rig.id, "a.lead");
     const b = seat(rigRepo, rig.id, "b.worker");
     const done = records.addEdge(rig.id, { sourceId: a.id, targetId: b.id, kind: "delegates_to", from: "a.lead", to: "b.worker", reason: "why", operator: "op@r" });
-    expect(rigRepo.getRig(rig.id)!.edges.map((edge) => [edge.id, edge.sourceId, edge.targetId, edge.kind])).toEqual([[done.edgeId, a.id, b.id, "delegates_to"]]);
+    expect(must(rigRepo.getRig(rig.id)).edges.map((edge) => [edge.id, edge.sourceId, edge.targetId, edge.kind])).toEqual([[done.edgeId, a.id, b.id, "delegates_to"]]);
     expect(done.event).toMatchObject({ type: "rig.edge_added", rigId: rig.id, edgeId: done.edgeId, from: "a.lead", to: "b.worker", kind: "delegates_to", reason: "why", operator: "op@r" });
     expect(eventsOf(db, "rig.edge_added")).toHaveLength(1);
   });
@@ -167,7 +168,7 @@ describe("RigRecords over SQLite: addEdge (U12a-2)", () => {
     const b = seat(rigRepo, rig.id, "b.worker");
     breakEvents(db);
     expect(() => records.addEdge(rig.id, { sourceId: a.id, targetId: b.id, kind: "delegates_to", from: "a.lead", to: "b.worker", reason: null, operator: null })).toThrow();
-    expect(rigRepo.getRig(rig.id)!.edges).toEqual([]);
+    expect(must(rigRepo.getRig(rig.id)).edges).toEqual([]);
   });
 });
 
@@ -178,7 +179,7 @@ describe("RigRecords over SQLite: removeNode (U12a-2)", () => {
     const one = seat(rigRepo, rig.id, "one.seat");
     db.exec("CREATE TRIGGER refuse_roster BEFORE INSERT ON events WHEN NEW.type = 'topology.roster_recorded' BEGIN SELECT RAISE(ABORT, 'roster refused'); END");
     expect(() => records.removeNode(rig.id, one.id, ["s@n5-rig"])).toThrow(/roster refused/);
-    expect(rigRepo.getRig(rig.id)!.nodes).toHaveLength(1);
+    expect(must(rigRepo.getRig(rig.id)).nodes).toHaveLength(1);
     expect(orderOf(db), "no session.detached and no node.removed survive the failed roster write").toEqual([]);
   });
 
@@ -192,7 +193,7 @@ describe("RigRecords over SQLite: removeNode (U12a-2)", () => {
     expect(events.map((event) => ("sessionName" in event ? event.sessionName : null))).toEqual(["newest@n1-rig", "older@n1-rig", null, null]);
     expect(events.map((event) => event.seq)).toEqual([...events.map((event) => event.seq)].sort((x, y) => x - y));
     expect(events[3]).toMatchObject({ type: "topology.roster_recorded", intendedNodeIds: [keep.id], source: "materialized_topology" });
-    expect(rigRepo.getRig(rig.id)!.nodes.map((node) => node.id)).toEqual([keep.id]);
+    expect(must(rigRepo.getRig(rig.id)).nodes.map((node) => node.id)).toEqual([keep.id]);
     expect(orderOf(db)).toEqual(events.map((event) => event.type));
   });
 
@@ -201,7 +202,7 @@ describe("RigRecords over SQLite: removeNode (U12a-2)", () => {
     const rig = rigRepo.createRig("n2-rig");
     const only = seat(rigRepo, rig.id, "only.one");
     expect(records.removeNode(rig.id, only.id, []).map((event) => event.type)).toEqual(["node.removed", "topology.roster_recorded"]);
-    expect(rigRepo.getRig(rig.id)!.nodes).toEqual([]);
+    expect(must(rigRepo.getRig(rig.id)).nodes).toEqual([]);
   });
 
   // workspaces-2kk9 U1 (verify-qa F1): the node row is deleted before node.removed is published, so the event carries the seat's cwd for the
@@ -225,7 +226,7 @@ describe("RigRecords over SQLite: removeNode (U12a-2)", () => {
     const one = seat(rigRepo, rig.id, "one.seat");
     breakEvents(db);
     expect(() => records.removeNode(rig.id, one.id, ["s@n3-rig"])).toThrow();
-    expect(rigRepo.getRig(rig.id)!.nodes).toHaveLength(1);
+    expect(must(rigRepo.getRig(rig.id)).nodes).toHaveLength(1);
   });
 
   it("a delete that fails after the events were stored takes every one of them back", () => {
@@ -234,7 +235,7 @@ describe("RigRecords over SQLite: removeNode (U12a-2)", () => {
     const one = seat(rigRepo, rig.id, "one.seat");
     db.exec("CREATE TRIGGER refuse_node_delete BEFORE DELETE ON nodes BEGIN SELECT RAISE(ABORT, 'refused'); END");
     expect(() => records.removeNode(rig.id, one.id, ["s@n4-rig"])).toThrow(/refused/);
-    expect(rigRepo.getRig(rig.id)!.nodes).toHaveLength(1);
+    expect(must(rigRepo.getRig(rig.id)).nodes).toHaveLength(1);
     expect(orderOf(db)).toEqual([]);
   });
 });
@@ -248,7 +249,7 @@ describe("RigRecords over SQLite: deletePod (U12a-2)", () => {
     const event = records.deletePod(rig.id, pod.id);
     expect(event).toMatchObject({ type: "pod.deleted", rigId: rig.id, podId: pod.id });
     expect(new SqlitePodRepository(db).getPodsForRig(rig.id)).toEqual([]);
-    expect(rigRepo.getRig(rig.id)!.nodes.map((node) => [node.id, node.podId])).toEqual([[member.id, null]]);
+    expect(must(rigRepo.getRig(rig.id)).nodes.map((node) => [node.id, node.podId])).toEqual([[member.id, null]]);
     expect(orderOf(db)).toEqual(["pod.deleted"]);
   });
 
@@ -293,7 +294,7 @@ describe("RigEdgeService: the same-connection guard on rigRecords, and the route
     seat(setup.rigRepo, rig.id, "b.worker");
     const post = await setup.app.request(`/api/rigs/${rig.id}/edges`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ from: "a.lead", to: "b.worker", kind: "delegates_to" }) });
     expect(post.status).toBe(201);
-    expect(setup.rigRepo.getRig(rig.id)!.edges).toHaveLength(1);
+    expect(must(setup.rigRepo.getRig(rig.id)).edges).toHaveLength(1);
     const listed = await setup.app.request(`/api/rigs/${rig.id}/edges`);
     expect(listed.status).toBe(200);
     expect(await listed.json()).toMatchObject({ edges: [{ kind: "delegates_to" }] });
@@ -335,7 +336,7 @@ describe("removeNode tells subscribers of every committed event, in storage orde
     const heard: { type: string; seq: number; nodeGone: boolean }[] = [];
     bus.subscribe((event) => {
       if (event.type === "node.removed" || event.type === "topology.roster_recorded" || event.type === "session.detached") {
-        heard.push({ type: event.type, seq: event.seq, nodeGone: rigRepo.getRig(rig.id)!.nodes.every((node) => node.id !== gone.id) });
+        heard.push({ type: event.type, seq: event.seq, nodeGone: must(rigRepo.getRig(rig.id)).nodes.every((node) => node.id !== gone.id) });
       }
     });
     const result = await lifecycle.removeNode(rig.id, gone.id);

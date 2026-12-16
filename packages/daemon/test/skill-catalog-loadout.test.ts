@@ -10,6 +10,7 @@ import { listPluginSkillNames, reconcileSkillLoadout, resolvePluginSkills, resol
 import { UNJUDGED_CATALOG_ROOT } from "./helpers/catalog-root-trust.js";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
 import { NODE_CATALOG_TREE_READS, NODE_PROJECTION_FILE_OPS } from "../src/adapters/skill-catalog-tree-reads.js";
+import { must } from "./helpers/must.js";
 
 const roots: string[] = [];
 
@@ -89,7 +90,7 @@ describe("managed skill catalog and composable loadouts", () => {
       "system-skill",
       "topology-skill",
     ]);
-    expect(result.loadout.entries.find((entry) => entry.id === "shared")!.selectedBy)
+    expect(must(result.loadout.entries.find((entry) => entry.id === "shared")).selectedBy)
       .toEqual(["system", "topology", "project"]);
     expect(result.loadout.catalogRevision).toBe(revision);
     expect(result.loadout.catalogDigest).toMatch(/^[a-f0-9]{64}$/);
@@ -128,8 +129,8 @@ describe("managed skill catalog and composable loadouts", () => {
     if (!result.ok) return;
     expect(result.loadout.entries.map((entry) => [entry.id, entry.selectedBy])).toEqual([["known", ["system"]]]);
     expect(result.loadout.skipped).toHaveLength(1);
-    expect(result.loadout.skipped![0]).toMatchObject({ id: "edited", selectedBy: ["project"] });
-    expect(result.loadout.skipped![0]!.message).toMatch(/^selected_skill_skipped: 'edited' \(selected by project\) has uncommitted content at .*edited; a copy already projected is kept as it was/);
+    expect(must(result.loadout.skipped)[0]).toMatchObject({ id: "edited", selectedBy: ["project"] });
+    expect(must(must(result.loadout.skipped)[0]).message).toMatch(/^selected_skill_skipped: 'edited' \(selected by project\) has uncommitted content at .*edited; a copy already projected is kept as it was/);
   });
 
   it("keeps a clean catalog unchanged and still reports a missing selected identity", () => {
@@ -153,7 +154,7 @@ describe("managed skill catalog and composable loadouts", () => {
     writeFileSync(join(f.catalog, "catalog.yaml"), "schema: openrig.skill-catalog/v1\nsystem: [known]\n");
     const dirty = resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, pathJudgeIo: UNJUDGED_CATALOG_ROOT, catalogRoot: f.catalog, projectSkills: ["known"] });
     expect(dirty).toMatchObject({ ok: false, errors: [{ code: "catalog_unavailable" }] });
-    if (!dirty.ok) expect(dirty.errors[0]!.message).toContain(join(f.catalog, "catalog.yaml"));
+    if (!dirty.ok) expect(must(dirty.errors[0]).message).toContain(join(f.catalog, "catalog.yaml"));
   });
 
   it("ignores a dirty folder that is not a skill, and names a committed skill whose folder was deleted", () => {
@@ -169,7 +170,7 @@ describe("managed skill catalog and composable loadouts", () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.loadout.entries.map((entry) => entry.id)).toEqual(["known"]);
-    expect(result.loadout.skipped!.map((skip) => [skip.id, skip.selectedBy])).toEqual([["removed", ["project"]]]);
+    expect(must(result.loadout.skipped).map((skip) => [skip.id, skip.selectedBy])).toEqual([["removed", ["project"]]]);
   });
 
   it("keeps a selected skill's projected copy while its catalog content is uncommitted, and refreshes it after commit", () => {
@@ -232,7 +233,7 @@ describe("managed skill catalog and composable loadouts", () => {
       expect(result.ok).toBe(true);
       if (!result.ok) return;
       expect(result.loadout.entries.map((entry) => entry.id)).toEqual(["known"]);
-      expect(result.loadout.skipped!.map((skip) => [skip.id, skip.sourceDir, skip.selectedBy])).toEqual([["edited", dir, ["project"]]]);
+      expect(must(result.loadout.skipped).map((skip) => [skip.id, skip.sourceDir, skip.selectedBy])).toEqual([["edited", dir, ["project"]]]);
     },
   );
 
@@ -249,7 +250,7 @@ describe("managed skill catalog and composable loadouts", () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.loadout.entries.map((entry) => entry.id)).toEqual(["known"]);
-    expect(result.loadout.skipped!.map((skip) => [skip.id, skip.sourceDir])).toEqual([
+    expect(must(result.loadout.skipped).map((skip) => [skip.id, skip.sourceDir])).toEqual([
       ["from", join(f.catalog, "from skill")],
       ["to", join(f.catalog, "to skill")],
     ]);
@@ -284,7 +285,7 @@ describe("managed skill catalog and composable loadouts", () => {
     commit(f.root);
     const result = resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, pathJudgeIo: UNJUDGED_CATALOG_ROOT, catalogRoot: f.catalog, projectSkills: ["same-id"] });
     expect(result).toMatchObject({ ok: false, errors: [{ code: "catalog_unavailable" }] });
-    if (!result.ok) expect(result.errors[0]!.message).toMatch(/duplicate managed skill identity/);
+    if (!result.ok) expect(must(result.errors[0]).message).toMatch(/duplicate managed skill identity/);
   });
 
   it.each([
@@ -572,7 +573,7 @@ describe("managed skill catalog and composable loadouts", () => {
     expect(shadow.ok).toBe(true);
     if (!shadow.ok) return;
     const observed = reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: shadow.loadout, runtime: "codex", cwd: f.project });
-    expect(observed.receipts[0]!.status).toBe("shadowed");
+    expect(must(observed.receipts[0]).status).toBe("shadowed");
   });
 
   it("adds and switches project selections in place while system, topology, and unrelated entries stay byte-stable", () => {
@@ -775,7 +776,7 @@ describe("managed skill catalog and composable loadouts", () => {
     const external = join(f.root, "must-survive");
     mkdirSync(external);
     writeFileSync(join(external, "marker"), "preserved\n");
-    manifest.skills[0]!.target = external;
+    must(manifest.skills[0]).target = external;
     writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
 
     const empty = resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, pathJudgeIo: UNJUDGED_CATALOG_ROOT, catalogRoot: f.catalog, topologySkills: [] });
@@ -797,7 +798,7 @@ describe("managed skill catalog and composable loadouts", () => {
 
     const manifestPath = join(f.project, ".openrig", "skill-loadouts", "codex.json");
     const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as { skills: { selectedBy: string[] }[] };
-    manifest.skills[0]!.selectedBy = ["rogue"];
+    must(manifest.skills[0]).selectedBy = ["rogue"];
     writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
 
     const refused = reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: selected.loadout, runtime: "codex", cwd: f.project, apply: true });

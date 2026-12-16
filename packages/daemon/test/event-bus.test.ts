@@ -7,6 +7,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { must } from "./helpers/must.js";
 
 function setupDb(): Database.Database {
   const db = createFullTestDb();
@@ -41,8 +42,8 @@ describe("EventBus", () => {
     // Verify actually in DB
     const rows = db.prepare("SELECT seq FROM events ORDER BY seq").all() as { seq: number }[];
     expect(rows).toHaveLength(2);
-    expect(rows[0]!.seq).toBe(e1.seq);
-    expect(rows[1]!.seq).toBe(e2.seq);
+    expect(must(rows[0]).seq).toBe(e1.seq);
+    expect(must(rows[1]).seq).toBe(e2.seq);
   });
 
   it("emit returns PersistedEvent with seq and createdAt", () => {
@@ -65,9 +66,9 @@ describe("EventBus", () => {
     const emitted = bus.emit({ type: "rig.created", rigId: mintRigId("rig-1") });
 
     expect(received).toHaveLength(1);
-    expect(received[0]!.seq).toBe(emitted.seq);
-    expect(received[0]!.type).toBe("rig.created");
-    expect(received[0]!.createdAt).toBeDefined();
+    expect(must(received[0]).seq).toBe(emitted.seq);
+    expect(must(received[0]).type).toBe("rig.created");
+    expect(must(received[0]).createdAt).toBeDefined();
   });
 
   it("multiple subscribers all receive the same event", () => {
@@ -80,7 +81,7 @@ describe("EventBus", () => {
 
     expect(received1).toHaveLength(1);
     expect(received2).toHaveLength(1);
-    expect(received1[0]!.seq).toBe(received2[0]!.seq);
+    expect(must(received1[0]).seq).toBe(must(received2[0]).seq);
   });
 
   it("unsubscribe stops delivery", () => {
@@ -121,7 +122,7 @@ describe("EventBus", () => {
 
     bus.emit({ type: "node.added", rigId: mintRigId("rig-1"), nodeId: mintNodeId("n1"), logicalId: mintLogicalId("worker") });
 
-    const event = received[0]!;
+    const event = must(received[0]);
     if (event.type === "node.added") {
       expect(event.nodeId).toBe("n1");
       expect(event.logicalId).toBe("worker");
@@ -153,9 +154,9 @@ describe("EventBus", () => {
 
     const replay = bus.replaySince(e1.seq, mintRigId("rig-1"));
     expect(replay).toHaveLength(2);
-    expect(replay[0]!.seq).toBe(e2.seq);
-    expect(replay[1]!.seq).toBe(e3.seq);
-    expect(replay[0]!.type).toBe("node.added");
+    expect(must(replay[0]).seq).toBe(e2.seq);
+    expect(must(replay[1]).seq).toBe(e3.seq);
+    expect(must(replay[0]).type).toBe("node.added");
   });
 
   it("replaySince filters by rigId", () => {

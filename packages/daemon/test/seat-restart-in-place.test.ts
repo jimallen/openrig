@@ -47,6 +47,7 @@ import { updateResumeToken } from "./helpers/update-resume-token.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 const LSTART = "Mon Oct 12 21:00:00 2026";
 const LATER = "Mon Oct 12 21:05:00 2026";
 const TOKEN = "019a0000-0000-7000-8000-000000000001";
@@ -196,7 +197,7 @@ function world(options: WorldOptions = {}) {
   let tableUnavailable = false; // workspaces-o9o.72: the process table becomes unreadable
   let rows: NativeProcessRow[] = shape === "shell_backed"
     ? options.between
-      ? [shellRow(100, 150), { pid: 150, ppid: 100, pgid: 150, tpgid: 150, executableName: options.betweenName ?? options.between.split(" ")[0]!.split("/").pop()!, command: options.between, startedAt: LSTART },
+      ? [shellRow(100, 150), { pid: 150, ppid: 100, pgid: 150, tpgid: 150, executableName: options.betweenName ?? must(must(options.between.split(" ")[0]).split("/").pop()), command: options.between, startedAt: LSTART },
         codexRow(200, 150, runningArgs, LSTART, 150)]
       : [shellRow(100, 200), codexRow(200, 100, runningArgs)]
     : shape === "script_backed"
@@ -486,7 +487,7 @@ describe("rig seat restart --keep-conversation: gates before any signal", () => 
     expect((plan as { settings: { note: string } }).settings.note).toBe("The restart keeps the settings the running Codex uses (effective), except effort: it sends the seat's saved effort choice high in place of medium. Other saved choices are shown, not applied.");
     const done = await chosen.service.restartInPlace({ seatRef: SEAT, reason: "new account" });
     expect(done).toMatchObject({ ok: true, outcome: "restarted_account_unverified" });
-    expect(chosen.launches[0]!.command).toContain(`-c 'model_reasoning_effort="high"'`);
+    expect(must(chosen.launches[0]).command).toContain(`-c 'model_reasoning_effort="high"'`);
     expect((plan as { settings: { effort: { source: string } } }).settings.effort.source).toBe("seat_choice");
     const same = world({ savedEffort: { choice: "high" }, runningArgs: `-m gpt-5.5 -c model_reasoning_effort="high" -s workspace-write resume ${TOKEN}` });
     expect(await same.service.restartInPlace({ seatRef: SEAT, plan: true })).toMatchObject({ ok: true, settings: { effort: { running: "high", relaunch: "high", changes: false } } });
@@ -776,7 +777,7 @@ describe("rig seat restart --keep-conversation: outcomes", () => {
   it("peers sharing the Codex home are reported, not restarted", async () => {
     const w = world();
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(w.db));
-    rigRepo.addNode(rigRepo.findRigsByName("r")[0]!.id, mintLogicalId("dev.peer"), { runtime: "codex", cwd: "/work" });
+    rigRepo.addNode(must(rigRepo.findRigsByName("r")[0]).id, mintLogicalId("dev.peer"), { runtime: "codex", cwd: "/work" });
     const result = await w.service.restartInPlace({ seatRef: SEAT, plan: true });
     expect(result).toMatchObject({ peers: [{ logicalId: "dev.peer", home: "unknown", effect: expect.stringContaining("Not restarted; account unverified") as unknown }] });
   });
@@ -803,7 +804,7 @@ describe("hc cutover: the seat's pane is the terminal address its binding regist
     expect(respawnedAt).toBeGreaterThan(0);
     expect(w.paneAsked.slice(-3).every((pane) => pane === "t2"), JSON.stringify(w.paneAsked)).toBe(true);
     expect(bindingOf(w)).toMatchObject({ attachmentType: "hc", tmuxPane: null, terminalAddress: "t2" });
-    const started = w.events()[0]!;
+    const started = must(w.events()[0]);
     expect(started["pane"], "the started event names the address the restart began on").toBe("t1");
     expect(await w.service.verifyRestartInPlace({ seatRef: SEAT })).toMatchObject({ ok: true, outcome: "restarted_account_unverified" });
   });
@@ -852,7 +853,7 @@ describe("OF-200: a Codex launched as its hc terminal's program (the staged laun
     const w = world({ shape: "script_backed", hc: {}, terminalLingers: 1 });
     expect(await w.service.restartInPlace({ seatRef: SEAT, reason: "x" })).toMatchObject({ ok: true, outcome: "restarted_account_unverified", paneShape: "script_backed" });
     expect(w.paneDeadReads.slice(0, 2)).toEqual([false, true]);
-    expect(w.calls.indexOf(w.calls.find((call) => call.startsWith("respawn"))!)).toBeGreaterThan(w.calls.indexOf("signalPid 200 TERM"));
+    expect(w.calls.indexOf(must(w.calls.find((call) => call.startsWith("respawn"))))).toBeGreaterThan(w.calls.indexOf("signalPid 200 TERM"));
   });
 
   it("a terminal that never ends is reported unknown, and nothing is respawned over it", async () => {
@@ -1166,7 +1167,7 @@ describe("rig seat restart --verify: a stored start tolerates one second for the
     try {
       const w = world({ rollout: undefined, screen: undefined });
       expect(await w.service.restartInPlace({ seatRef: SEAT, reason: "x" })).toMatchObject({ outcome: "restarted_account_unverified" });
-      const finished = w.events().find((e) => e.type === "seat.restart_in_place_finished")!;
+      const finished = must(w.events().find((e) => e.type === "seat.restart_in_place_finished"));
       if (typeof finished["newPid"] !== "number") throw new Error("restart event has no pid");
       w.setRows(rowsFor(finished["newPid"]));
       expect(finished["newStartedAt"]).toBe(LATER); // the record the rows below are one and two seconds from
@@ -1186,7 +1187,7 @@ describe("rig seat restart --verify: a stored start tolerates one second for the
   it("keeps the exact comparison where no boot clock is installed (macOS)", async () => {
     const w = world({ rollout: undefined, screen: undefined });
     expect(await w.service.restartInPlace({ seatRef: SEAT, reason: "x" })).toMatchObject({ outcome: "restarted_account_unverified" });
-    const finished = w.events().find((e) => e.type === "seat.restart_in_place_finished")!;
+    const finished = must(w.events().find((e) => e.type === "seat.restart_in_place_finished"));
     if (typeof finished["newPid"] !== "number") throw new Error("restart event has no pid");
     w.setRows(at(finished["newPid"], LATER_PLUS_1S));
     expect(await w.service.verifyRestartInPlace({ seatRef: SEAT })).toMatchObject({ ok: false, code: "seat_restarted_since" });
@@ -1356,7 +1357,7 @@ describe("#1196 round 2: the shell branch keeps the running settings (F1)", () =
     // Built once, before anything stopped; nothing is prepared again after Codex exits.
     expect(w.builds).toEqual([{ running: { networkOverride: true, daemonOptOut: true, addDirs: ["/shared/one", "/shared/two"] } }]);
     expect(w.launches).toHaveLength(1);
-    const typed = shellWords(w.launches[0]!.command);
+    const typed = shellWords(must(w.launches[0]).command);
     expect(typed).toContain("--no-daemon");
     expect(typed).toContain("sandbox_workspace_write.network_access=true");
     expect(typed.filter((_, index) => typed[index - 1] === "--add-dir")).toEqual(["/shared/one", "/shared/two"]);
@@ -1460,7 +1461,7 @@ describe("#1196 round 2: account evidence only from lines produced after the res
   it("the event log keeps digests, not account names", async () => {
     const w = world({ screenBefore: "Account: me@example.com" });
     await w.service.restartInPlace({ seatRef: SEAT, reason: "x" });
-    const finished = w.events().at(-1)!;
+    const finished = must(w.events().at(-1));
     if (typeof finished["accountLinesAtRestart"] !== "object" || finished["accountLinesAtRestart"] === null) throw new Error("restart event has no account lines");
     expect(Object.values(finished["accountLinesAtRestart"])).toEqual([1]);
     expect(JSON.stringify(finished)).not.toContain("example.com");
@@ -1474,7 +1475,7 @@ describe("workspaces-fq2f F1: an in-place restart of an hc Codex seat launched b
     const w = world({ ...(host === "hc" ? { hc: {} } : {}), runningArgs: `--no-daemon -m gpt-5.5 -s workspace-write resume ${TOKEN}`, realCodex: host });
     await w.service.restartInPlace({ seatRef: SEAT, plan: true });
     expect(w.cores).toHaveLength(1);
-    const words = shellWords(w.cores[0]!).slice(1);
+    const words = shellWords(must(w.cores[0])).slice(1);
     const at = words.indexOf("tui.terminal_title=[]");
     return { withTitle: words, without: at > 0 && words[at - 1] === "-c" ? [...words.slice(0, at - 1), ...words.slice(at + 1)] : words };
   }

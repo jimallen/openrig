@@ -4,6 +4,7 @@ import type Database from "better-sqlite3";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { RigExpansionService } from "../src/domain/rig-expansion-service.js";
 import type { ExpansionRequest } from "../src/domain/rig-expansion-service.js";
+import { must } from "./helpers/must.js";
 
 describe("Expansion → Snapshot/Restore/Export compatibility", () => {
   let db: Database.Database;
@@ -46,7 +47,7 @@ describe("Expansion → Snapshot/Restore/Export compatibility", () => {
 
     // Snapshot should include the expanded pod
     const snapshotData = snapshot.data;
-    expect(snapshotData.pods!.some((p) => p.namespace === "infra")).toBe(true);
+    expect(must(snapshotData.pods).some((p) => p.namespace === "infra")).toBe(true);
     expect(snapshotData.nodes.some((n) => n.logicalId === "infra.server")).toBe(true);
   });
 
@@ -70,7 +71,7 @@ describe("Expansion → Snapshot/Restore/Export compatibility", () => {
 
     // Verify expanded nodes are back
     const restoredRig = setup.rigRepo.getRig(rig.id);
-    expect(restoredRig!.nodes.some((n) => n.logicalId === "infra.server")).toBe(true);
+    expect(must(restoredRig).nodes.some((n) => n.logicalId === "infra.server")).toBe(true);
   });
 
   // T3: expand -> export spec includes expanded pod with authored namespace
@@ -81,7 +82,7 @@ describe("Expansion → Snapshot/Restore/Export compatibility", () => {
     const spec = setup.rigSpecExporter.exportRig(rig.id);
     const pods = "pods" in spec ? spec.pods : [];
     expect(pods.some((p) => p.id === "monitoring")).toBe(true);
-    const monPod = pods.find((p) => p.id === "monitoring")!;
+    const monPod = must(pods.find((p) => p.id === "monitoring"));
     expect(monPod.members.some((m) => m.id === "collector")).toBe(true);
   });
 
@@ -100,7 +101,7 @@ describe("Expansion → Snapshot/Restore/Export compatibility", () => {
 
     // Node logical ID should still use authored namespace
     const restoredRig = setup.rigRepo.getRig(rig.id);
-    expect(restoredRig!.nodes.some((n) => n.logicalId === "custom-ns.worker")).toBe(true);
+    expect(must(restoredRig).nodes.some((n) => n.logicalId === "custom-ns.worker")).toBe(true);
   });
 
   // T5: cross-pod edges survive snapshot/restore
@@ -115,7 +116,7 @@ describe("Expansion → Snapshot/Restore/Export compatibility", () => {
 
     // Verify edge exists before snapshot
     const rigBefore = setup.rigRepo.getRig(rig.id);
-    expect(rigBefore!.edges.some((e) => e.kind === "delegates_to")).toBe(true);
+    expect(must(rigBefore).edges.some((e) => e.kind === "delegates_to")).toBe(true);
 
     const snapshot = setup.snapshotCapture.captureSnapshot(rig.id, "edge-test");
     await setup.teardownOrchestrator.teardown(rig.id);
@@ -123,7 +124,7 @@ describe("Expansion → Snapshot/Restore/Export compatibility", () => {
 
     // Edges should survive
     const rigAfter = setup.rigRepo.getRig(rig.id);
-    expect(rigAfter!.edges.some((e) => e.kind === "delegates_to")).toBe(true);
+    expect(must(rigAfter).edges.some((e) => e.kind === "delegates_to")).toBe(true);
   });
 
   // T6: snapshot data has same shape for expanded vs original pods
@@ -132,16 +133,16 @@ describe("Expansion → Snapshot/Restore/Export compatibility", () => {
     await service.expand({ task: TEST_SEAT_TASK_ID, rigId: rig.id, pod: terminalPod() });
 
     const snapshot = setup.snapshotCapture.captureSnapshot(rig.id, "shape-test");
-    const pod = snapshot.data.pods!.find((p) => p.namespace === "infra");
+    const pod = must(snapshot.data.pods).find((p) => p.namespace === "infra");
 
     // Should have standard Pod fields — no special "expanded" flag
     expect(pod).toBeDefined();
-    expect(pod!.id).toBeTruthy();
-    expect(pod!.rigId).toBe(rig.id);
-    expect(pod!.namespace).toBe("infra");
-    expect(pod!.label).toBe("Infrastructure");
+    expect(must(pod).id).toBeTruthy();
+    expect(must(pod).rigId).toBe(rig.id);
+    expect(must(pod).namespace).toBe("infra");
+    expect(must(pod).label).toBe("Infrastructure");
     // No "expanded" or "source" field
-    const podRecord: Record<string, unknown> = { ...pod! };
+    const podRecord: Record<string, unknown> = { ...must(pod) };
     expect(podRecord["expanded"]).toBeUndefined();
     expect(podRecord["source"]).toBeUndefined();
   });
