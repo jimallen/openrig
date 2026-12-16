@@ -147,6 +147,7 @@ describe("SettingsStore (User Settings v0)", () => {
       // EDG Phase 3 (workspaces-q0ygw.3.2, Jim Decision 3) — guarded_exec opt-in and per-rig allowlist.
       "policies.edg.guarded_exec_enabled",
       "policies.edg.allowed_commands",
+      "policies.edg.pre_tool_use_guard",
       "snapshots.periodic.enabled",
       "snapshots.periodic.interval_seconds",
       "snapshots.periodic.retention_keep",
