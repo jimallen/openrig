@@ -20,8 +20,8 @@ function manualScans(): { scan: (label: string) => () => Promise<string>; starts
       starts.push(label);
       return new Promise<string>((resolve, reject) => { settles.push({ resolve, reject }); });
     },
-    finish: (i, out) => settles[i]!.resolve(out),
-    fail: (i, err) => settles[i]!.reject(err),
+    finish: (i, out) => { settles[i]!.resolve(out); },
+    fail: (i, err) => { settles[i]!.reject(err); },
   };
 }
 

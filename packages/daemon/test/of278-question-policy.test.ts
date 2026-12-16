@@ -406,7 +406,7 @@ describe("SeatQuestionService", () => {
       expect(await refusal(svc.wait(asked({ requestId: "req-00000003" })))).toMatchObject({ status: 429, code: "too_many_question_waits" });     // per seat
       const b1 = svc.wait(asked({ requestId: "req-00000004", sessionName: "dev-qa@qrig", nodeId: other.id }));
       expect(await refusal(svc.wait(asked({ requestId: "req-00000005", sessionName: "dev-qa@qrig", nodeId: other.id })))).toMatchObject({ status: 429, code: "too_many_question_waits" });  // in all
-      open = false; releases.splice(0).forEach((r) => r());
+      open = false; releases.splice(0).forEach((r) => { r(); });
       await Promise.all([a1, a2, b1]);
       expect((await svc.wait(asked({ requestId: "req-00000006" }))).action).not.toBe(undefined);   // the polls ended: room again
     });
@@ -444,7 +444,7 @@ describe("SeatQuestionService", () => {
     expect(db.prepare("SELECT count(*) AS n FROM seat_questions").get()).toEqual(rowsBefore);
     expect(db.prepare("SELECT count(*) AS n FROM events WHERE type = 'agent.activity'").get()).toEqual(activityBefore);
     expect(activity.getLatestRecorded(other.id)).toBeNull();
-    open = false; releases.splice(0).forEach((r) => r());
+    open = false; releases.splice(0).forEach((r) => { r(); });
     await Promise.all([a1, a2]);
   });
 

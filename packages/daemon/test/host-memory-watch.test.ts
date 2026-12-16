@@ -823,10 +823,10 @@ describe("HostMemoryWatchService lifecycle, fail-closed, single-flight, and log 
     let state: HostMemoryAlertState = EMPTY_HOST_MEMORY_ALERT_STATE;
     let releaseSnapshot!: () => void;
     const snapshotGate: Promise<string> = new Promise((resolve) => {
-      releaseSnapshot = () => resolve([
+      releaseSnapshot = () => { resolve([
         "PID PPID UID RSS UCOMM STARTED",
         "777 1 501 2097152 swiftpm-testing Sun Dec  6 21:00:00 2026",
-      ].join("\n"));
+      ].join("\n")); };
     });
 
     const loadCancel = vi.fn();
@@ -1352,7 +1352,7 @@ describe("HostMemoryWatchService lifecycle, fail-closed, single-flight, and log 
         alertsSent: [],
       };
       await expect(fileHostMemoryWatchLog(home).append(sampleReport)).rejects.toThrow(/symlink/i);
-      expect(() => fileHostMemoryAlertLedger(home).write(EMPTY_HOST_MEMORY_ALERT_STATE)).toThrow(/symlink/i);
+      expect(() => { fileHostMemoryAlertLedger(home).write(EMPTY_HOST_MEMORY_ALERT_STATE); }).toThrow(/symlink/i);
       expect(statSync(targetDir).mode & 0o777).toBe(0o755);
       expect(readdirSync(targetDir)).toEqual([]);
     } finally {

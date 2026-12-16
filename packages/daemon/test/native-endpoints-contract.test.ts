@@ -17,7 +17,7 @@ const endpoint: NativeEndpointWrite = { nodeId: a, sessionName: sessionName("dev
   nameEnvelope: false, registeredAtText: timeTextOf("2026-10-30T12:00:00.000Z") };
 interface Fixture { endpoints: NativeEndpoints; drop(): void; close(): void }
 const cases: [string, () => Fixture][] = [
-  ["memory", () => { const endpoints = new FakeNativeEndpoints(); return { endpoints, drop: () => endpoints.drop(), close: () => endpoints.close() }; }],
+  ["memory", () => { const endpoints = new FakeNativeEndpoints(); return { endpoints, drop: () => { endpoints.drop(); }, close: () => { endpoints.close(); } }; }],
   ["sqlite", () => { const db = createFullTestDb(); migrate(db, [outboxEntriesSchema, nativeInboxSchema, nativeNameEnvelopeSchema]);
     return { endpoints: new SqliteNativeEndpoints(db), drop: () => { db.exec("DROP TABLE seat_native_endpoints"); }, close: () => db.close() }; }],
 ];

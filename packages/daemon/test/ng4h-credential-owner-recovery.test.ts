@@ -41,7 +41,10 @@ async function startPrivateListener(): Promise<{
   return {
     port: address.port,
     received,
-    close: () => new Promise<void>((resolve, reject) => server.close((err) => (err ? reject(err) : resolve()))),
+    close: () => new Promise<void>((resolve, reject) => server.close((err) => {
+      if (err) reject(err);
+      else resolve();
+    })),
   };
 }
 

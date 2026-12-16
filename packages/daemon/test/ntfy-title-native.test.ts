@@ -29,7 +29,10 @@ describe("ntfy native transport", () => {
       expect(received[0]!.body).toBe("offline fixture");
     } finally {
       server.closeAllConnections();
-      await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+      await new Promise<void>((resolve, reject) => server.close((error) => {
+        if (error) reject(error);
+        else resolve();
+      }));
     }
   });
 });

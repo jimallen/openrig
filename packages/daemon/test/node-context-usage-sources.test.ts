@@ -18,7 +18,7 @@ describe("context source sidecar invalidation", () => {
       writeFileSync(canonical, "canonical"); writeFileSync(legacy, "legacy");
       source.invalidateOccupantSidecar(seat);
       expect(existsSync(canonical)).toBe(false); expect(existsSync(legacy)).toBe(true);
-      expect(() => source.invalidateOccupantSidecar(seat)).not.toThrow();
+      expect(() => { source.invalidateOccupantSidecar(seat); }).not.toThrow();
     } finally { rmSync(root, { recursive: true, force: true }); }
   });
   it("keeps invalidation best-effort when the existing path cannot be unlinked", () => {
@@ -27,7 +27,7 @@ describe("context source sidecar invalidation", () => {
       const source = new NodeContextUsageSources({ host: fixedHostEnvironment(), stateDir: root });
       const seat = sessionName("owner@rig"); const path = source.getSidecarPath(seat);
       mkdirSync(path, { recursive: true });
-      expect(() => source.invalidateOccupantSidecar(seat)).not.toThrow();
+      expect(() => { source.invalidateOccupantSidecar(seat); }).not.toThrow();
       expect(existsSync(path)).toBe(true);
     } finally { rmSync(root, { recursive: true, force: true }); }
   });

@@ -7,8 +7,8 @@ import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 
 describe.skipIf(!HC)("node-id launch through a private hc core", () => {
   const core = new PrivateCore("node-id-launch");
-  beforeAll(() => core.start());
-  afterAll(() => core.stop());
+  beforeAll(() => { core.start(); });
+  afterAll(() => { core.stop(); });
 
   it("creates the resolved node's real private terminal", async () => {
     const db = createFullTestDb();

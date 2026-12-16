@@ -72,7 +72,7 @@ describe("the real runner process", () => {
     fs.writeFileSync(path.join(bin, "pi"), `#!${process.execPath}\nrequire("node:fs").writeFileSync(${JSON.stringify(argvFile)}, JSON.stringify(process.argv.slice(2)));\nsetTimeout(() => process.exit(0), 300);\n`, { mode: 0o700 });
     const env = { PATH: `${bin}${path.delimiter}${path.dirname(process.execPath)}${path.delimiter}/usr/bin${path.delimiter}/bin`, OPENRIG_HOME: path.join(root, "home"), HOME: root, TMPDIR: root, TSX_DISABLE_CACHE: "1" };
     const child = spawn(process.execPath, ["--import", "tsx", RUNNER, "--session-name", "s1@r", "--state-root", path.join(root, "state"), "--cwd", root, "--launch-id", "l1", "--approve"], { cwd: PACKAGE_DIR, env, stdio: ["ignore", "ignore", "ignore"] });
-    const exited = await new Promise<number | null>((resolve) => { child.on("exit", (code) => resolve(code)); setTimeout(() => { child.kill("SIGKILL"); resolve(null); }, 100_000); });
+    const exited = await new Promise<number | null>((resolve) => { child.on("exit", (code) => { resolve(code); }); setTimeout(() => { child.kill("SIGKILL"); resolve(null); }, 100_000); });
     expect(exited).toBe(0);
     expect(fs.readdirSync(root).filter((entry) => entry.startsWith("tsx-")), "guarded runner leaves the shared cache alone").toEqual([]);
     const argv = JSON.parse(fs.readFileSync(argvFile, "utf8")) as string[];
@@ -99,7 +99,7 @@ describe("the real runner process", () => {
     const child = spawn(process.execPath, ["--import", "tsx", path.join(copy, "src", "adapters", "pi-runner.ts"), "--session-name", "s1@r", "--state-root", stateRoot, "--cwd", root, "--launch-id", "l1", "--approve"], { cwd: PACKAGE_DIR, env, stdio: ["ignore", "pipe", "pipe"] });
     child.stdout.on("data", (d) => out.push(String(d)));
     child.stderr.on("data", (d) => out.push(String(d)));
-    const exited = await new Promise<number | null>((resolve) => { child.on("exit", (code) => resolve(code)); setTimeout(() => { child.kill("SIGKILL"); resolve(null); }, 100_000); });
+    const exited = await new Promise<number | null>((resolve) => { child.on("exit", (code) => { resolve(code); }); setTimeout(() => { child.kill("SIGKILL"); resolve(null); }, 100_000); });
     expect(exited).toBe(127);
     expect(fs.readdirSync(root).filter((entry) => entry.startsWith("tsx-")), "guard refusal leaves the shared cache alone").toEqual([]);
     expect(out.join("")).toContain("not starting Pi without it");

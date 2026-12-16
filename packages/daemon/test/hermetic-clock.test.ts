@@ -28,8 +28,8 @@ describe("ambient test-clock hazard guard (A3-R3 leak pin)", () => {
   });
 
   it("assertNoAmbientClock hard-refuses a present clock var (named, fail-closed)", () => {
-    expect(() => assertNoAmbientClock({ OPENRIG_TEST_CLOCK_NOW: "frozen" })).toThrow(AmbientClockHazardError);
-    expect(() => assertNoAmbientClock(cleanBase())).not.toThrow();
+    expect(() => { assertNoAmbientClock({ OPENRIG_TEST_CLOCK_NOW: "frozen" }); }).toThrow(AmbientClockHazardError);
+    expect(() => { assertNoAmbientClock(cleanBase()); }).not.toThrow();
   });
 
   it("prepareHermeticEnv REFUSES a base env carrying a leaked clock var (the leak pin), before any fs side effect", () => {

@@ -147,7 +147,7 @@ describe("peerTrustGateMiddleware (the adapter)", () => {
       const forwarded = await fetch(`http://127.0.0.1:${String(proxyAddress.port)}/api/write`, { method: "POST" });
       expect(forwarded.status).toBe(403); await forwarded.body?.cancel();
     } finally {
-      await Promise.all([new Promise<void>((resolve) => proxy.close(() => resolve())), new Promise<void>((resolve) => daemon.close(() => resolve()))]);
+      await Promise.all([new Promise<void>((resolve) => proxy.close(() => { resolve(); })), new Promise<void>((resolve) => daemon.close(() => { resolve(); }))]);
     }
   });
 });

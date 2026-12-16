@@ -66,10 +66,9 @@ describe("OF-120: a send to a Pi/OMP seat with a reported attention carries an a
   });
   afterEach(() => { db.close(); fs.rmSync(dir, { recursive: true, force: true }); });
 
-  const sidecar = (busy: boolean) => fs.writeFileSync(piSeatPaths(stateRoot, SEAT).runnerStatePath,
-    JSON.stringify({ ready: true, launchId: "l1", updatedAt: iso(NOW), aliveAt: iso(NOW), busy }));
-  const hook = (hookEvent: string, subtype: string | null, atMs = NOW - 1000) =>
-    expect(store.recordHookEvent({ sessionName: SEAT, runtime: "pi", hookEvent, subtype, occurredAt: iso(atMs) }).ok).toBe(true);
+  const sidecar = (busy: boolean) => { fs.writeFileSync(piSeatPaths(stateRoot, SEAT).runnerStatePath,
+    JSON.stringify({ ready: true, launchId: "l1", updatedAt: iso(NOW), aliveAt: iso(NOW), busy })); };
+  const hook = (hookEvent: string, subtype: string | null, atMs = NOW - 1000) => { expect(store.recordHookEvent({ sessionName: SEAT, runtime: "pi", hookEvent, subtype, occurredAt: iso(atMs) }).ok).toBe(true); };
 
   function setup(over: { store?: AgentActivityStore; extra?: Record<string, RuntimeAdapter> } = {}) {
     const sendText = vi.fn(() => Promise.resolve({ ok: true as const }));

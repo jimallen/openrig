@@ -7,7 +7,7 @@ import { SqliteQueueItems } from "../src/adapters/sqlite-queue-items.js";
 import { qitemId } from "../src/domain/qitem-id.js";
 
 const opened: ReturnType<typeof createDb>[] = [];
-afterEach(() => opened.splice(0).forEach(db => db.close()));
+afterEach(() => { opened.splice(0).forEach(db => db.close()); });
 function fixture() {
   const db = createDb(); opened.push(db); migrate(db, ALL_MIGRATIONS);
   const insert = db.prepare(`INSERT INTO queue_items (qitem_id, ts_created, ts_updated, source_session, destination_session, state, tags, body) VALUES (?, ?, ?, 's@r', 'd@r', ?, ?, 'body')`);
@@ -42,7 +42,7 @@ describe("Queue damaged tags and wake aggregate writes", () => {
     items.replaceWakeAggregateTags(qitemId("missing"), ["x"]); expect(read("other")).toBe("[]");
     expect(() => db.transaction(() => { items.replaceWakeAggregateTags(qitemId(""), ["changed"]); throw new Error("transition failed"); })()).toThrow("transition failed");
     expect(read("")).toBe(JSON.stringify(["quote:\"", "λ", "λ"]));
-    db.exec("DROP TABLE queue_items"); expect(() => items.replaceWakeAggregateTags(qitemId(""), [])).toThrow();
+    db.exec("DROP TABLE queue_items"); expect(() => { items.replaceWakeAggregateTags(qitemId(""), []); }).toThrow();
   });
 
   it("keeps damaged tag selection and both wake tag writes behind Queue ports", () => {

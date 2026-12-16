@@ -58,7 +58,7 @@ function fixture(options: FixtureOptions = {}): Fixture {
   const includeRegistry = options.includeRegistry ?? true;
   const db = createFullTestDb();
   const codexHome = fs.mkdtempSync(path.join(os.tmpdir(), "provider-c4-codex-"));
-  cleanups.push(() => fs.rmSync(codexHome, { recursive: true, force: true }));
+  cleanups.push(() => { fs.rmSync(codexHome, { recursive: true, force: true }); });
   cleanups.push(() => db.close());
 
   fs.mkdirSync(path.join(codexHome, "auth-profiles"), { recursive: true });
@@ -434,7 +434,7 @@ describe("Slice-04 C4 correction — public-altitude eligibility gate + producer
   function publicFixture(options: PublicFixtureOptions = {}) {
     const db = createFullTestDb();
     const codexHome = fs.mkdtempSync(path.join(os.tmpdir(), "c4-pub-codex-"));
-    cleanups.push(() => fs.rmSync(codexHome, { recursive: true, force: true }));
+    cleanups.push(() => { fs.rmSync(codexHome, { recursive: true, force: true }); });
     cleanups.push(() => db.close());
 
     fs.mkdirSync(path.join(codexHome, "auth-profiles"), { recursive: true });

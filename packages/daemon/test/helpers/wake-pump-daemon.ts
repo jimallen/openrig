@@ -12,7 +12,7 @@ import { gateRecordAt } from "./gate-record.js";
 
 const { WPD_DB: db, WPD_DIR: dir, WPD_SEAT: seat, WPD_HANDOFF: handoff, WPD_LADDER: ladder } = process.env;
 if (!db || !dir || !seat) throw new Error("WPD_DB, WPD_DIR and WPD_SEAT are required");
-const note = (line: string) => appendFileSync(join(dir, "hop.log"), `${line}\n`);
+const note = (line: string) => { appendFileSync(join(dir, "hop.log"), `${line}\n`); };
 const client = new HcClient();
 
 const gate: SeatGate = {
@@ -57,7 +57,7 @@ if (ladder) {
   const pass = async () => {
     const result = await runWakeLadderTick({
       db: daemon.db, queueRepo, now: new Date(Date.now() + 2 * 60 * 60_000), retryIntervalSeconds: 60, retryCap: 3, swapGraceSeconds: 0,
-      resolveOrchestrator: () => null, log: (line) => note(`ladder ${line}`),
+      resolveOrchestrator: () => null, log: (line) => { note(`ladder ${line}`); },
     });
     note(`tick ${result.outcome} ${result.actions.map((a) => a.action).join(",")}`);
   };

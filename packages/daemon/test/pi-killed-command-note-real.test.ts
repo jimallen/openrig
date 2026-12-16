@@ -52,7 +52,7 @@ async function seatExtensions(): Promise<string[]> {
   const env = { PATH: `${bin}${path.delimiter}${path.dirname(process.execPath)}${path.delimiter}/usr/bin${path.delimiter}/bin`, OPENRIG_HOME: path.join(root, "home"), HOME: root, TMPDIR: root, TSX_DISABLE_CACHE: "1" };
   const child = spawn(process.execPath, ["--import", "tsx", RUNNER, "--session-name", "s1@r", "--state-root", path.join(root, "state"), "--cwd", root, "--launch-id", "l1", "--approve"],
     { cwd: PACKAGE_DIR, env, stdio: ["ignore", "ignore", "ignore"] });
-  const exited = await new Promise<number | null>((resolve) => { child.on("exit", (code) => resolve(code)); setTimeout(() => { child.kill("SIGKILL"); resolve(null); }, 100_000); });
+  const exited = await new Promise<number | null>((resolve) => { child.on("exit", (code) => { resolve(code); }); setTimeout(() => { child.kill("SIGKILL"); resolve(null); }, 100_000); });
   expect(exited, "the runner started the fake pi and ended").toBe(0);
   expect(fs.readdirSync(root).filter((entry) => entry.startsWith("tsx-")), "extension discovery leaves the shared cache alone").toEqual([]);
   const argv = JSON.parse(fs.readFileSync(argvFile, "utf8")) as string[];
@@ -75,7 +75,7 @@ async function piTurn(sdkRoot: string, extensions: string[]): Promise<TurnResult
   let out = "";
   child.stdout.on("data", (d) => { out += String(d); });
   child.stderr.on("data", (d) => { out += String(d); });
-  const exited = await new Promise<number | null>((resolve) => { child.on("exit", (code) => resolve(code)); setTimeout(() => { child.kill("SIGKILL"); resolve(null); }, 60_000); });
+  const exited = await new Promise<number | null>((resolve) => { child.on("exit", (code) => { resolve(code); }); setTimeout(() => { child.kill("SIGKILL"); resolve(null); }, 60_000); });
   expect(exited, out).toBe(0);
   return JSON.parse(out.trim().split("\n").at(-1)!) as TurnResult;
 }

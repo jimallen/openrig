@@ -123,7 +123,7 @@ describe("prepareProjectRigWorkspaces", () => {
 
   it("fails when a folder cannot be created", () => {
     fs.writeFileSync(path.join(tmp, ".workspaces"), "a file, not a folder");
-    expect(() => prepareProjectRigWorkspaces(createNodeWorkspaceRepository(), tmp, [path.join(tmp, ".workspaces", "a-b")], nodeProjectRigFiles)).toThrow();
+    expect(() => { prepareProjectRigWorkspaces(createNodeWorkspaceRepository(), tmp, [path.join(tmp, ".workspaces", "a-b")], nodeProjectRigFiles); }).toThrow();
   });
 
   it("creates the folders without git", () => {
@@ -169,7 +169,7 @@ describe("the daemon-owned workspace of a project rig seat (OF-124)", () => {
   let tmp: string;
   let project: string;
   beforeEach(() => { tmp = fs.mkdtempSync(path.join(os.tmpdir(), "pr-own-")); project = path.join(tmp, "My Project"); fs.mkdirSync(project); });
-  afterEach(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  afterEach(() => { fs.rmSync(tmp, { recursive: true, force: true }); });
   const seatDir = () => path.join(project, ".workspaces", "dev-impl");
 
   it("owns <project>/.workspaces/<pod>-<member> for seat <pod>.<member> of the rig the project's name gives, and nothing near it", () => {

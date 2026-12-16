@@ -101,8 +101,8 @@ function post(app: Hono, body: Record<string, unknown>) {
 process.env["B"] = "remote-token";
 
 describe("POST /action — FR-4 remote forwarding", () => {
-  beforeEach(() => setSelfHostId(SELF));
-  afterEach(() => setSelfHostId(null));
+  beforeEach(() => { setSelfHostId(SELF); });
+  afterEach(() => { setSelfHostId(null); });
 
   it("hostId ABSENT: the existing local write path runs byte-for-byte", async () => {
     const { app, localActs } = makeApp();

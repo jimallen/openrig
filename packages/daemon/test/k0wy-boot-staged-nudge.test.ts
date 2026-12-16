@@ -239,7 +239,7 @@ describe("workspaces-k0wy staged wake", () => {
         } else {
           const item = await queueRepo.create({ sourceSession: "ops@test", destinationSession: "worker@test", body: "private item", nudge: path === "first wake drain" });
           if (path === "first nudge") await queueRepo.maybeNudge(item.qitemId, "worker@test", true, "ops@test");
-          else await vi.waitFor(() => expect(queueRepo.getById(item.qitemId)?.lastNudgeAttempt).not.toBeNull());
+          else await vi.waitFor(() => { expect(queueRepo.getById(item.qitemId)?.lastNudgeAttempt).not.toBeNull(); });
         }
       } else if (path === "health re-presentation") {
         let now = new Date().toISOString();
@@ -257,7 +257,7 @@ describe("workspaces-k0wy staged wake", () => {
         policy.apply({ ...settings, freshnessSeconds: 86400, diagnosis: { ...settings.diagnosis, enabled: true, owner: "worker@test", cooldownSeconds: 60 } }, "ops@test");
         const first = await service.evaluate("ops@test", true);
         const id = first.actions[0]!.qitemId;
-        await vi.waitFor(() => expect(queueRepo.getById(id)?.lastNudgeWireResult).toContain(failedStage !== "paste" ? "not submitted (Enter failed)" : "paste refused"));
+        await vi.waitFor(() => { expect(queueRepo.getById(id)?.lastNudgeWireResult).toContain(failedStage !== "paste" ? "not submitted (Enter failed)" : "paste refused"); });
         expect(pastes).toHaveLength(failedStage !== "paste" ? 1 : 0);
         enter.mockResolvedValue({ ok: true });
         paste.mockImplementation((_session, text) => { pastes.push(text); return Promise.resolve({ ok: true }); });

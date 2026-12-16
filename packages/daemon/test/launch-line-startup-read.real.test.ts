@@ -38,7 +38,10 @@ async function launchInto(zshrc: string): Promise<{ launched: boolean; unrun: ()
   mkdirSync(tmp, { mode: 0o700 });
   writeFileSync(join(root, ".zshrc"), zshrc);
   const sh = (cmd: string) => new Promise<string>((resolve, reject) =>
-    execFile("/bin/sh", ["-c", cmd], { env }, (err, out, errOut) => (err ? reject(new Error(`${cmd}: ${errOut || err.message}`)) : resolve(out))));
+    execFile("/bin/sh", ["-c", cmd], { env }, (err, out, errOut) => {
+      if (err) reject(new Error(`${cmd}: ${errOut || err.message}`));
+      else resolve(out);
+    }));
   const session = "sgoa-seat";
   try {
     await sh(`${tmuxPath} -f /dev/null new-session -d -s ${session} -x 200 -y 50 ${zshPath}`);

@@ -94,7 +94,7 @@ describe("native custody groups", () => {
     const { outbox } = fixture(); const claims = outbox.claimNativeGroup({ ...base, rows: rows("a","b") });
     const original = outbox.releaseNativeClaim.bind(outbox);
     vi.spyOn(outbox, "releaseNativeClaim").mockImplementation((id, created) => { if (id === "b") throw new Error("second"); original(id, created); });
-    expect(() => outbox.releaseNativeClaims(claims)).toThrow("second");
+    expect(() => { outbox.releaseNativeClaims(claims); }).toThrow("second");
     expect(outbox.getById("a")).toMatchObject({ deliveryState: "indeterminate", ackEvidence: "native_unconfirmed" });
   });
 
@@ -102,7 +102,7 @@ describe("native custody groups", () => {
     const { outbox } = fixture(); const claims = outbox.claimNativeGroup({ ...base, rows: rows("a","b") });
     const original = outbox.completeNativeWrite.bind(outbox);
     vi.spyOn(outbox, "completeNativeWrite").mockImplementation(id => { if (id === "b") throw new Error("second"); return original(id); });
-    expect(() => outbox.completeNativeWrites(claims.map(c => c.id))).toThrow("second");
+    expect(() => { outbox.completeNativeWrites(claims.map(c => c.id)); }).toThrow("second");
     expect(outbox.getById("a")).toMatchObject({ deliveryState: "indeterminate", ackEvidence: "native_unconfirmed" });
   });
 });

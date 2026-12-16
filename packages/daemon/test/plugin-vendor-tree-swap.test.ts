@@ -16,7 +16,7 @@ vi.mock("node:fs", async (importOriginal) => {
     if (failing.afterWrites >= 0 && failing.writes++ >= failing.afterWrites) {
       throw Object.assign(new Error("ENOSPC: no space left on device, write"), { code: "ENOSPC" });
     }
-    return real.writeFileSync(file, data, options);
+    real.writeFileSync(file, data, options);
   };
   return { ...real, default: { ...real, writeFileSync }, writeFileSync };
 });
@@ -169,7 +169,7 @@ describe("o9o.55: the temp file is created exclusively (O_EXCL)", () => {
     failing.fixedRandom = "a1b2c3d4e5f6";
     const target = nodePath.join(d, "claude.json");
     fs.symlinkSync(outside, nodePath.join(d, `.claude.json.openrig-${String(process.pid)}-a1b2c3d4e5f6.tmp`));
-    expect(() => nodePluginVendorFs().writeFile(target, "new\n")).toThrow(/EEXIST/);
+    expect(() => { nodePluginVendorFs().writeFile(target, "new\n"); }).toThrow(/EEXIST/);
     expect(fs.readFileSync(outside, "utf-8")).toBe("outside\n");
     expect(fs.existsSync(target)).toBe(false);
   });

@@ -57,7 +57,7 @@ async function boot(dbPath: string, hold: Promise<void> = Promise.resolve()): Pr
     calls.push({ sessionName, text, deliveryId: opts?.deliveryId });
     return Promise.resolve({ ok: true, path: "native", sessionName });
   });
-  cleanup.push(() => spy.mockRestore());
+  cleanup.push(() => { spy.mockRestore(); });
   // The notifier's clock only moves when it sleeps, so a seat that never takes the prompt runs the window out at once
   // instead of spinning on a clock that does not advance.
   const clock = { t: Date.now() };
@@ -95,7 +95,7 @@ describe("OF-184 wiring pin: startup connects restore.completed to the post-rest
 
   it("a daemon restart inside the window: a restore.completed already in the database when the daemon boots is delivered", async () => {
     const dir = mkdtempSync(join(tmpdir(), "post-restart-boot-"));
-    cleanup.push(() => rmSync(dir, { recursive: true, force: true }));
+    cleanup.push(() => { rmSync(dir, { recursive: true, force: true }); });
     const dbPath = join(dir, "daemon.sqlite");
     // The daemon that restored the rig: the event is in the log, the seat is running, and that daemon is gone.
     const first = createDb(dbPath);

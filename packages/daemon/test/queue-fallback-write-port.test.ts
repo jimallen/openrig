@@ -8,7 +8,7 @@ import { targetNode } from "../src/domain/seat-messaging/target-node.js";
 import { instantOf } from "../src/domain/time-values.js";
 
 const opened: ReturnType<typeof createDb>[] = [];
-afterEach(() => opened.splice(0).forEach(db => { if (db.open) db.close(); }));
+afterEach(() => { opened.splice(0).forEach(db => { if (db.open) db.close(); }); });
 const time = instantOf(new Date("2026-01-01T00:00:00.000Z"));
 function fixture() {
   const db = createDb(); opened.push(db);
@@ -36,7 +36,7 @@ describe("Queue fallback writer", () => {
     expect(db.prepare("SELECT count(*) AS n FROM queue_items").get()).toEqual({ n: 2 });
   });
   it("participates in the caller transaction and propagates missing, malformed and closed store errors", () => {
-    const { db, items } = fixture(); const write = () => items.recordFallbackRoute(qitemId("a"), "new", time, "[]", "fallback: reason", targetNode.unrecorded("test"));
+    const { db, items } = fixture(); const write = () => { items.recordFallbackRoute(qitemId("a"), "new", time, "[]", "fallback: reason", targetNode.unrecorded("test")); };
     expect(() => db.transaction(() => { write(); throw new Error("rollback"); })()).toThrow("rollback");
     expect(db.prepare("SELECT destination_session FROM queue_items WHERE qitem_id = 'a'").get()).toEqual({ destination_session: "old" });
     db.exec("DROP TABLE queue_items"); expect(write).toThrow();

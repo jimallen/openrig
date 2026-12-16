@@ -11,7 +11,7 @@ async function listener() {
   await new Promise<void>((resolve, reject) => server.once("error", reject).listen(0, "127.0.0.1", resolve));
   const address = server.address();
   if (!address || typeof address === "string") throw new Error("expected TCP listener");
-  return { url: `http://127.0.0.1:${String(address.port)}`, requests, close: () => new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve())) };
+  return { url: `http://127.0.0.1:${String(address.port)}`, requests, close: () => new Promise<void>((resolve, reject) => server.close((error) => { if (error) reject(error); else resolve(); })) };
 }
 
 // workspaces-06u5: no bearer goes out any more, so a host request carries no credential, and the ownership check

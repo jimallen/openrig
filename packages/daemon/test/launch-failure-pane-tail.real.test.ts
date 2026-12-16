@@ -59,7 +59,10 @@ describe.skipIf(!HAS_TMUX || process.platform === "win32")("a launch swallowed b
     const privateEnv = privateTmuxEnv(root);
     env = privateEnv;
     tmuxAdapter = new TmuxAdapter((cmd) => new Promise((resolve, reject) => {
-      execFile("/bin/sh", ["-c", cmd], { env: privateEnv, encoding: "utf8" }, (error, stdout, stderr) => (error ? reject(new Error(`${stderr}${error.message}`)) : resolve(stdout)));
+      execFile("/bin/sh", ["-c", cmd], { env: privateEnv, encoding: "utf8" }, (error, stdout, stderr) => {
+        if (error) reject(new Error(`${stderr}${error.message}`));
+        else resolve(stdout);
+      });
     }));
     db = createFullTestDb();
   });

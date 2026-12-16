@@ -310,7 +310,7 @@ describe("retained authority negative controls", () => {
     let fileChanged: (() => void) | undefined;
     const watcher: SourceTreeWatcher = {
       proofFs: nodeProofFs,
-      watch: (_dir, _options, onChange) => { fileChanged = () => onChange("evidence.md"); return { close() {} }; },
+      watch: (_dir, _options, onChange) => { fileChanged = () => { onChange("evidence.md"); }; return { close() {} }; },
       unwatched: () => [],
     };
     vi.useFakeTimers();
@@ -341,7 +341,7 @@ const REAL_PROCESS_TEST_MS = (2 * WORKER_READY_MS + 10_000) * MAX_LOAD_SCALE;
 async function ready(child: ChildProcess, what: string): Promise<void> {
   const bound = waitBound(WORKER_READY_MS);
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const late: Promise<never> = new Promise((_, reject) => { timer = setTimeout(() => reject(waitTimedOut(`${what} did not report ready`, bound)), bound.ms); });
+  const late: Promise<never> = new Promise((_, reject) => { timer = setTimeout(() => { reject(waitTimedOut(`${what} did not report ready`, bound)); }, bound.ms); });
   try { await Promise.race([once(child, "message"), late]); } finally { clearTimeout(timer); }
 }
 /** Boots two workers together; if either fails to come up, the other is stopped before the error is thrown. */
