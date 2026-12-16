@@ -102,7 +102,7 @@ describe.skipIf(!HC)("a Codex seat's running tool, through the real createDaemon
     await codexSeat("cx2", FRESH_SEAT, [FRESH_THREAD, null]);
     handle.close();
   }, 60_000);
-  afterAll(() => core.stop());
+  afterAll(() => { core.stop(); });
 
   /** What the real daemon (transport and node list) answers about `seat`. */
   async function ask(seat: string, evaluationTime = fixtureNow): Promise<Answers> {

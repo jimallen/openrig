@@ -41,7 +41,7 @@ describe("ATOM 4 — removeByRef (rm over path-like refs)", () => {
     userRoot = join(tmp, "user-store");
     mkdirSync(userRoot, { recursive: true });
   });
-  afterEach(() => rmSync(tmp, { recursive: true, force: true }));
+  afterEach(() => { rmSync(tmp, { recursive: true, force: true }); });
 
   function service(roots?: { path: string; sourceType: "builtin" | "user_file" | "workspace" }[]): ContextPackLibraryService {
     return new ContextPackLibraryService({ shelf: nodeContextPackShelf,

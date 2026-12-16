@@ -13,7 +13,7 @@ const REPO = resolve(HERE, "..", "..", "..");
 // package dir, so a case with no/absent/non-canonical ref fails BY NAME. A tiny fake production dir
 // suffices for the pure validator; it is cleaned in afterAll (re-review MEDIUM-2: no temp leak).
 const prod = mkdtempSync(join(tmpdir(), "eval-ref-res-"));
-afterAll(() => rmSync(prod, { recursive: true, force: true }));
+afterAll(() => { rmSync(prod, { recursive: true, force: true }); });
 mkdirSync(join(prod, "skills/core/known"), { recursive: true });
 writeFileSync(join(prod, "skills/core/known/manifest.yaml"), 'name: known\nversion: "1"\ntaxonomy: skills\nfiles: []\n');
 

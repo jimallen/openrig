@@ -85,13 +85,13 @@ describe("post-compact drain readiness without a usage sample", () => {
   let preparation: string[];
 
   const sidecar = () => join(home, "state", "context-usage", `${sessionName}.json`);
-  const usage = (value: number | null, ageMs = 0) => writeFileSync(sidecar(), JSON.stringify({
+  const usage = (value: number | null, ageMs = 0) => { writeFileSync(sidecar(), JSON.stringify({
     session_id: "fixture-session",
     session_name: sessionName,
     transcript_path: null,
     sampled_at: new Date(Date.now() - ageMs).toISOString(),
     context_window: { context_window_size: 200000, used_percentage: value, remaining_percentage: value == null ? null : 100 - value },
-  }));
+  })); };
   const hook = (event: string, ageMs = 0, subtype?: string) => {
     const result = activity.recordHookEvent({
       runtime: "claude-code", sessionName, hookEvent: event, subtype, generation: "gen-1",

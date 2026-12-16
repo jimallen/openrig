@@ -77,7 +77,7 @@ describe("ATOM 3 — durable compose into the Atom-2 ref store", () => {
     mkdirSync(sourceRoot, { recursive: true });
   });
 
-  afterEach(() => rmSync(tmp, { recursive: true, force: true }));
+  afterEach(() => { rmSync(tmp, { recursive: true, force: true }); });
 
   function service(extra?: Record<string, unknown>): ContextPackLibraryService {
     return new ContextPackLibraryService({ shelf: nodeContextPackShelf,

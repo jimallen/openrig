@@ -100,7 +100,7 @@ describe("the gate on a Codex prompt, daemon stopped", () => {
     const run = (prompt: string) => new Promise<string>((done) => {
       const child = spawn(process.execPath, [RELAY], { env: codexHookEnv(s, { OPENRIG_URL: url, OPENRIG_ACTIVITY_HOOK_TOKEN: "t" }), stdio: ["pipe", "pipe", "ignore"] });
       let out = ""; child.stdout.on("data", (c: Buffer) => { out += c.toString(); });
-      child.on("close", () => done(out));
+      child.on("close", () => { done(out); });
       child.stdin.end(JSON.stringify({ hook_event_name: "UserPromptSubmit", prompt }));
     });
     expect(await run(`x\n${marker("m-1")}`)).toContain('"block"');

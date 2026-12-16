@@ -10,7 +10,7 @@ import { conversationId, turnId } from "../src/domain/seat-messaging/codex-seat-
 const roots: string[] = [];
 const servers: Server[] = [];
 afterEach(async () => {
-  await Promise.all(servers.splice(0).map((server) => new Promise<void>((resolve) => server.close(() => resolve()))));
+  await Promise.all(servers.splice(0).map((server) => new Promise<void>((resolve) => server.close(() => { resolve(); }))));
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
 async function fake(respond: (method: string, params: Record<string, unknown>) => unknown): Promise<string> {

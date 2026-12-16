@@ -67,7 +67,7 @@ describe("cwd resolution: an existing literal path wins, otherwise the expansion
     mkdirSync(nodePath.join(root, "abs", `$${VAR}`, "app"), { recursive: true });
     mkdirSync(nodePath.join(root, "abs", "expanded", "app"), { recursive: true });
   });
-  afterAll(() => rmSync(root, { recursive: true, force: true }));
+  afterAll(() => { rmSync(root, { recursive: true, force: true }); });
 
   const env = () => ({ [VAR]: target });
 

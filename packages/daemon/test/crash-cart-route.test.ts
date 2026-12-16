@@ -17,7 +17,7 @@ import { timeTextOf } from "../src/domain/time-values.js";
 
 const kernelSession = (id: string, nodeId: string, name: string): Session => ({ id, nodeId: mintNodeId(nodeId), sessionName: mintSessionName(name), status: "running", resumeType: null, resumeToken: null, restorePolicy: "resume_if_possible", lastSeenAt: null, createdAt: timeTextOf("2026-11-25T00:00:00Z"), origin: "launched", startupStatus: "ready", startupCompletedAt: null });
 
-beforeEach(() => __resetFleetAttempts());
+beforeEach(() => { __resetFleetAttempts(); });
 
 type TestApp = Hono<{ Variables: Record<string, unknown> }>;
 

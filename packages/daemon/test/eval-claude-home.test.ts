@@ -163,8 +163,7 @@ describe("workspaces-o0fxd: resolveEvalClaudeHome fails closed", () => {
 });
 
 describe("workspaces-o0fxd: claudeIsolationReceipt", () => {
-  const trust = (home: string, ...keys: string[]) =>
-    writeFileSync(path.join(home, ".claude.json"), JSON.stringify({ numStartups: 3, projects: Object.fromEntries(keys.map((k) => [k, { hasTrustDialogAccepted: true }])) }));
+  const trust = (home: string, ...keys: string[]) => { writeFileSync(path.join(home, ".claude.json"), JSON.stringify({ numStartups: 3, projects: Object.fromEntries(keys.map((k) => [k, { hasTrustDialogAccepted: true }])) })); };
   let ws: string;
   beforeEach(() => {
     ws = path.join(tmp, "workspace");

@@ -256,7 +256,7 @@ describe("P6(C) compaction packet output-root injection (per-run isolation)", ()
           env: { ...assetEnv(w.home, INJECTED_ISO), OPENRIG_COMPACTION_OUT_ROOT: w.outRoot },
         });
         cp.stdin.end(JSON.stringify({ transcript_path: w.jsonl, cwd: w.cwd }));
-        cp.on("close", (code) => res(code));
+        cp.on("close", (code) => { res(code); });
       });
     const [ca, cb] = await Promise.all([spawnOne(a), spawnOne(b)]);
     expect(ca).toBe(0);

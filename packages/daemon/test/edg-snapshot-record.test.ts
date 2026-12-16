@@ -15,7 +15,7 @@ const cert: StoredEdgCertificate = { certId: "c", graphId: "g", graphHash: "hash
 const initial: EdgGraphSnapshot = { graph, executions: [running], certificates: [cert] };
 const done: EdgGraphSnapshot = { ...initial, graph: { ...graph, status: { kind: "completed" }, updatedAt: timeTextOf("t2") }, executions: [{ ...running, status: { kind: "ok" }, exitCode: 0, finishedAt: timeTextOf("t2") }] };
 const dbs: ReturnType<typeof createDb>[] = [];
-afterEach(() => dbs.splice(0).forEach(db => db.close()));
+afterEach(() => { dbs.splice(0).forEach(db => db.close()); });
 function sqlite(): EdgGraphStore { const db = createDb(); dbs.push(db); migrate(db, ALL_MIGRATIONS); return new SqliteEdgGraphStore(db); }
 for (const [name, make] of [["SQLite", sqlite], ["memory", () => new InMemoryEdgGraphStore()]] as const) {
   describe(`${name} atomic EDG record`, () => {

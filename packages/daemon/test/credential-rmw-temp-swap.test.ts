@@ -67,7 +67,7 @@ describe("a temp name swapped after the exclusive create is reported, per caller
   it("adapter writeReplacing: throws, naming the target", () => {
     const file = nodePath.join(tmp, "profile.config.toml");
     swap.victim = victim;
-    expect(() => writeReplacing(file, "model = \"x\"\n", 0o600)).toThrow(/profile\.config\.toml.*replaced while it was written/);
+    expect(() => { writeReplacing(file, "model = \"x\"\n", 0o600); }).toThrow(/profile\.config\.toml.*replaced while it was written/);
     swap.victim = "";
     expectVictimUntouchedAndLinkLeft(file);
   });

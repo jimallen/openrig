@@ -86,7 +86,7 @@ describe.skipIf(!findHc())("exact seat names on a private hc core", () => {
       }
       if (names.includes(literal)) {
         await expect(adapter.killSession(literal)).resolves.toEqual({ ok: true });
-        await vi.waitFor(async () => expect((await adapter.probeSession(literal)).state).toBe("absent"), { timeout: 10_000 });
+        await vi.waitFor(async () => { expect((await adapter.probeSession(literal)).state).toBe("absent"); }, { timeout: 10_000 });
         if (names.includes(plain)) expect((await adapter.probeSession(plain)).state, "plain neighbour survives literal removal").toBe("present");
       }
     } finally {

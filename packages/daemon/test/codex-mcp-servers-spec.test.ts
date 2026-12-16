@@ -105,7 +105,7 @@ describe("mcp_servers: rig preflight judges where the executable lives", () => {
   }
   // Fixtures stay under the test temp root; PF.io anchors the trust rule there (see mcp-trust-fixture.ts).
   const PF = mcpTrustFixture("pf");
-  afterAll(() => rmSync(PF.dir, { recursive: true, force: true }));
+  afterAll(() => { rmSync(PF.dir, { recursive: true, force: true }); });
   function tmp(): string { const d = mkdtempSync(join(PF.dir, "d-")); chmodSync(d, 0o700); dirs.push(d); return d; }
 
   it("refuses a command inside the spec's own directory (an archive could ship the program)", async () => {

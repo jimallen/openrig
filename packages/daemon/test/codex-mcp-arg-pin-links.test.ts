@@ -8,7 +8,7 @@ import { mcpArgFileProblem, mcpArgFilePins, type PathJudgeIo } from "../src/doma
 import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
 
 const dir = realpathSync(mkdtempSync(join(tmpdir(), "mcp-pin-links-")));
-afterAll(() => rmSync(dir, { recursive: true, force: true }));
+afterAll(() => { rmSync(dir, { recursive: true, force: true }); });
 let n = 0;
 const file = (links = 1) => {
   const f = join(dir, `cfg-${String(n++)}.toml`);

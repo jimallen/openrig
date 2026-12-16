@@ -77,8 +77,7 @@ describe("run-evals --provider rig — the wired runner seam (r2 round-6 HIGH-1)
       const ctxDir = path.join(stateDir, "state", "context-usage");
       fs.mkdirSync(ctxDir, { recursive: true });
       const sidecar = path.join(ctxDir, "s@r.json");
-      const writeSidecar = (gen: string, jsonl: string) =>
-        fs.writeFileSync(sidecar, JSON.stringify({ session_id: gen, transcript_path: jsonl, context_window: { used_percentage: 10 } }));
+      const writeSidecar = (gen: string, jsonl: string) => { fs.writeFileSync(sidecar, JSON.stringify({ session_id: gen, transcript_path: jsonl, context_window: { used_percentage: 10 } })); };
       const j1 = path.join(stateDir, "g1.jsonl");
       fs.writeFileSync(j1, "gen-1 prior\n");
       writeSidecar("g1", j1);

@@ -136,7 +136,7 @@ describe("workspaces-epw2: recovery lookups by recovered qitem (migration 150)",
   });
 
   it("a write whose tags are not valid JSON still succeeds (the triggers never fail a queue write)", () => {
-    expect(() => row("damaged-insert", "pending", "{")).not.toThrow();
+    expect(() => { row("damaged-insert", "pending", "{"); }).not.toThrow();
     row("valid", "pending", JSON.stringify([recoveryTag(mintQitemId("s"))]));
     expect(() => db.prepare("UPDATE queue_items SET tags = '[1,' WHERE qitem_id = 'valid'").run()).not.toThrow();
     expect(links()).toEqual([]);

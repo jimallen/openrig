@@ -223,7 +223,7 @@ describe("no domain file imports openrig-compat (workspaces-egy6.1.1)", () => {
     writeFileSync(join(fixture, "packages", "other", "package.json"), JSON.stringify({ name: "@openrig/other", exports: { ".": "./dist/index.js" } }));
     const file = join(daemon, "src", "domain", "x.ts");
     const reaches = (text: string) => reachesCompat(file, text, fixture);
-    afterAll(() => rmSync(fixture, { recursive: true, force: true }));
+    afterAll(() => { rmSync(fixture, { recursive: true, force: true }); });
 
     it("a static import, a dynamic import and a re-export through each exports form land on the compat module", () => {
       expect(reaches('import { a } from "@openrig/daemon/compat";')).toHaveLength(1);

@@ -276,7 +276,7 @@ describe("profile route default work context — exact parity (43k2.50.10)", () 
   });
 
   describe("the composed default work context", () => {
-    const project = (body: string) => writeFileSync(join(workspace, "project.yaml"), body);
+    const project = (body: string) => { writeFileSync(join(workspace, "project.yaml"), body); };
     const view = (pieces: Piece[]) => pieces.map(({ atomId, address, sourceKind, altitude, source, text }) => ({ atomId, address, sourceKind, altitude, source, text }));
 
     it("legacy path: the baseline project -> mission -> slice walk follows the pack's atoms", async () => {

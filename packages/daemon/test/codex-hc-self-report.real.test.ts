@@ -67,7 +67,7 @@ setInterval(() => {
   if (want === "exit") process.exit(0);
   process.stdout.write("\\u001b]7501;state=" + want + ":app=codex\\u001b\\\\");
 }, 50);\n`);
-    const setState = (s: string) => fs.appendFileSync(control, `${s}\n`);
+    const setState = (s: string) => { fs.appendFileSync(control, `${s}\n`); };
     setState("idle");
     const started = await scratch.client().call<{ address: string }>("terminal.run", {
       argv: [process.execPath, path.join(dir, "fake-codex.cjs")], name: hcTerminalName(SEAT), cwd: dir,

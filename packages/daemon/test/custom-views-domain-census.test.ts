@@ -118,7 +118,7 @@ describe("custom views without a database in the projector", () => {
         throw new Error("sink unavailable");
       },
     });
-    expect(() => failing.notifyViewChanged("held", "queue.updated")).toThrow("sink unavailable");
+    expect(() => { failing.notifyViewChanged("held", "queue.updated"); }).toThrow("sink unavailable");
   });
 });
 

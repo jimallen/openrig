@@ -74,7 +74,7 @@ async function finalObservation(output: string) {
 
 describe.skipIf(!findHc())("hc terminal final Codex resume observation", () => {
   beforeAll(() => { scratch = startHcScratch(); }, 60_000);
-  afterAll(() => scratch?.cleanup());
+  afterAll(() => { scratch?.cleanup(); });
 
   it("retains a late access-token refusal as recoverable attention with evidence", async () => {
     const output = "Your access token could not be refreshed. Please sign in again.";

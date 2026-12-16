@@ -177,7 +177,7 @@ describe.skipIf(!HC)("a Codex seat's message gate reads its current session's ro
     mkdirSync(gateDir, { recursive: true });
     writeFileSync(join(gateDir, "gate.json"), JSON.stringify({ version: 3, transcriptPath: currentRollout }));
   }, 60_000);
-  afterAll(() => core.stop());
+  afterAll(() => { core.stop(); });
 
   /** The gate's answer, from the daemon startup built, for one message to one seat. */
   async function ask(seat: string, message: string): Promise<{ hasGate: boolean; answer: { kind: string } | null }> {

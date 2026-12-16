@@ -50,7 +50,7 @@ describe("GET /library/resolve-address — file-level span serving (Atom 4c)", (
     app.route("/api/context-packs", contextPacksRoutes());
   });
 
-  afterEach(() => rmSync(tmp, { recursive: true, force: true }));
+  afterEach(() => { rmSync(tmp, { recursive: true, force: true }); });
 
   const resolve = (address: string) =>
     app.request(`/api/context-packs/library/resolve-address?address=${encodeURIComponent(address)}`);

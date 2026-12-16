@@ -51,7 +51,7 @@ describe("context-packs routes (PL-014)", () => {
     });
     transport = new FakeSessionTransport();
   });
-  afterEach(() => rmSync(tmp, { recursive: true, force: true }));
+  afterEach(() => { rmSync(tmp, { recursive: true, force: true }); });
 
   function buildApp(opts?: { withTransport?: boolean; withLib?: boolean }): Hono {
     const app = new Hono();

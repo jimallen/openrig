@@ -54,10 +54,10 @@ it.each([false, true])("A3 transaction rollback=%s: a queued already-heard row d
   const { db, bus, seqs } = setup();
   try {
     const one = bus.emit(ev("one"));
-    const run = () => db.transaction(() => {
+    const run = () => { db.transaction(() => {
       bus.notifySubscribers(one);
       if (rollback) throw new Error("rollback");
-    })();
+    })(); };
     if (rollback) expect(run).toThrow("rollback"); else run();
     await tick();
     expect(seqs()).toEqual([1]);

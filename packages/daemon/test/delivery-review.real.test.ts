@@ -79,7 +79,7 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon", () => {
       expect(writes[0]).toContain("[openrig-msg socket-pin:");
       expect(agent(s, "socket-pin")).toHaveLength(0);
     } finally {
-      wss.close(); await new Promise<void>((resolve) => httpServer.close(() => resolve()));
+      wss.close(); await new Promise<void>((resolve) => httpServer.close(() => { resolve(); }));
     }
   }, 60_000 * MAX_LOAD_SCALE);
 

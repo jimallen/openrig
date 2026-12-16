@@ -157,7 +157,7 @@ let warn: MockInstance<typeof console.warn>;
 
 const realFs: CodexAdapterFsOps = {
   readFile: (p) => fs.readFileSync(p, "utf-8"),
-  writeFile: (p, c) => fs.writeFileSync(p, c, "utf-8"),
+  writeFile: (p, c) => { fs.writeFileSync(p, c, "utf-8"); },
   exists: (p) => fs.existsSync(p),
   mkdirp: (p) => { fs.mkdirSync(p, { recursive: true }); },
 };
