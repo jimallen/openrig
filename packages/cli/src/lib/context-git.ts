@@ -83,8 +83,11 @@ function discoverPack(checkout: string, selected?: string): string {
     }
   };
   walk(join(checkout, ".openrig", "context-packs"));
-  if (candidates.length !== 1) throw new Error(`Select a pack with --pack <relative-path>. Discovered ${String(candidates.length)}: ${candidates.join(", ") || "none"}. Checkout retained at ${checkout}.`);
-  return candidates[0]!;
+  const [onlyCandidate] = candidates;
+  if (candidates.length !== 1 || onlyCandidate === undefined) {
+    throw new Error(`Select a pack with --pack <relative-path>. Discovered ${String(candidates.length)}: ${candidates.join(", ") || "none"}. Checkout retained at ${checkout}.`);
+  }
+  return onlyCandidate;
 }
 
 function digestTree(dir: string): string {
@@ -235,7 +238,11 @@ export function addGitContext(source: string, opts: { pack?: string; name?: stri
       // the first matching advertised branch. Ref metadata fetches no objects.
       const matching = advertised.split("\n")
         .filter(line => line.startsWith(`${revision}\trefs/heads/`))
-        .map(line => line.split("\t")[1]!);
+        .map(line => {
+          const ref = line.split("\t")[1];
+          if (ref === undefined) throw new Error(`Malformed ls-remote ref line: ${line}`);
+          return ref;
+        });
       const initialBranch = git(checkout, ["symbolic-ref", "HEAD"]);
       branchRef = matching.find(ref => ref === initialBranch)
         ?? matching.find(ref => ref === "refs/heads/master") ?? matching[0];

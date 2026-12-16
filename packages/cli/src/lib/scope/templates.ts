@@ -58,8 +58,10 @@ export interface RenderOpts {
 
 /** Interpolate only template tokens, without interpreting or rescanning values. */
 function replacePlaceholders(content: string, values: Record<string, string>): string {
-  return content.replace(/\{\{([A-Za-z_]+)\}\}/g, (placeholder: string, key: string) =>
-    Object.hasOwn(values, key) ? values[key]! : placeholder);
+  return content.replace(/\{\{([A-Za-z_]+)\}\}/g, (placeholder: string, key: string) => {
+    if (!Object.hasOwn(values, key)) return placeholder;
+    return values[key] ?? placeholder;
+  });
 }
 
 function applyPlaceholders(content: string, opts: RenderOpts): string {
@@ -185,6 +187,6 @@ export function titleFromSlug(slug: string): string {
   return slug
     .split(/[-_]/g)
     .filter(Boolean)
-    .map((word) => word[0]!.toUpperCase() + word.slice(1))
+    .map((word) => word.slice(0, 1).toUpperCase() + word.slice(1))
     .join(" ");
 }

@@ -32,12 +32,15 @@ beforeAll(async () => {
       else if (typeof chunk === "string") chunks.push(Buffer.from(chunk, "utf8"));
     }
     const body = Buffer.concat(chunks).toString("utf8");
-    const url = (req.url ?? "").split("?")[0]!;
+    const rawUrl = req.url ?? "";
+    const queryIdx = rawUrl.indexOf("?");
+    const url = queryIdx === -1 ? rawUrl : rawUrl.slice(0, queryIdx);
     const reply = (status: number, data: unknown) => { res.writeHead(status, { "Content-Type": "application/json" }); res.end(JSON.stringify(data)); };
     if (url === "/api/rigs/summary") return reply(200, rigs.map(({ id, name, archivedAt }) => ({ id, name, archivedAt: archivedAt ?? null })));
     const nodes = /^\/api\/rigs\/([^/]+)\/nodes$/.exec(url);
-    if (nodes) {
-      const rig = rigs.find((r) => r.id === decodeURIComponent(nodes[1]!));
+    const nodeRigId = nodes?.[1];
+    if (nodeRigId !== undefined) {
+      const rig = rigs.find((r) => r.id === decodeURIComponent(nodeRigId));
       if (!rig || rig.seats === "unreadable") return reply(500, { error: "unreadable" });
       if (rig.seats === "dropped") { req.socket.destroy(); return; } // the connection drops: the client's read throws
       return reply(200, rig.seats.map((cwd, i) => ({ logicalId: `seat${String(i)}`, nodeKind: "agent", sessionStatus: "running", cwd })));

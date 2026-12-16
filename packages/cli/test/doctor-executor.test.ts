@@ -5,6 +5,7 @@ import path from "node:path";
 import { Command } from "commander";
 import { doctorCommand } from "../src/commands/doctor.js";
 import { HC_TESTED_VERSION } from "../src/tmux-health.js";
+import { must } from "./helpers/must.js";
 
 const fixture = vi.hoisted(() => ({ home: "", exec: vi.fn<(command: string, options: { timeout?: number }) => string>(), readSeatProcesses: vi.fn(() => []) }));
 // workspaces-o9o.185: rig doctor's own deps read every process on the host; here that reader is a fake, and a row checks doctor asks it.
@@ -49,7 +50,7 @@ afterEach(() => {
 describe("doctor default executor", () => {
   it("keeps existing probes unbounded while bounding only the new provider calls", async () => {
     await new Command().addCommand(doctorCommand()).parseAsync(["node", "rig", "doctor", "--json"]);
-    const body = JSON.parse(vi.mocked(console.log).mock.calls[0]![0] as string) as { checks: { name: string; status: string }[] };
+    const body = JSON.parse(must(vi.mocked(console.log).mock.calls[0], "first console.log call")[0] as string) as { checks: { name: string; status: string }[] };
     expect(body.checks.find((check) => check.name === "hc")?.status).toBe("pass");
     expect(body.checks.find((check) => check.name === "hc_core")?.status).toBe("pass");
     // rig doctor's own deps ask for the whole host (no root, no pids): the scan a test is never allowed to make (workspaces-o9o.185).
@@ -66,7 +67,7 @@ describe("doctor default executor", () => {
   });
 
   it("explains unused-provider login failures in human output without changing the exit rule", async () => {
-    const delegate = fixture.exec.getMockImplementation()!;
+    const delegate = must(fixture.exec.getMockImplementation(), "fixture.exec implementation");
     fixture.exec.mockImplementation((command: string, options: { timeout?: number }) => {
       if (command === "codex login status") throw new Error("Not logged in");
       return delegate(command, options);

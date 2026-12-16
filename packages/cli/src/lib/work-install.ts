@@ -106,7 +106,8 @@ function inside(root: string, path: string): boolean {
 }
 
 function markdownPath(address: string): string | null {
-  const path = address.split("#", 1)[0]!;
+  const hashIdx = address.indexOf("#");
+  const path = hashIdx === -1 ? address : address.slice(0, hashIdx);
   if (
     path.length === 0 ||
     isAbsolute(path) ||
@@ -203,7 +204,8 @@ function resolveExplicitSlice(
   }
   available.sort();
   matches.sort((a, b) => a.name.localeCompare(b.name));
-  if (matches.length === 0) {
+  const [onlyMatch] = matches;
+  if (onlyMatch === undefined) {
     return failure("slice_not_found", `slice '${selection}' is not a child of the selected mission`, available);
   }
   if (matches.length > 1) {
@@ -213,7 +215,7 @@ function resolveExplicitSlice(
       matches.map((match) => match.name),
     );
   }
-  return matches[0]!;
+  return onlyMatch;
 }
 
 export function resolveWorkPosition(opts: {

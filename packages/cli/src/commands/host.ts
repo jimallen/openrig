@@ -735,8 +735,7 @@ export function hostCommand(doctorDepsOverride?: DoctorDeps): Command {
       const pad = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1) + "…" : s.padEnd(n));
       const bindings = loadHostBindings().bindings;
       console.log(`${pad("", 2)}${pad("ID", 20)} ${pad("HOST-ID", 18)} ${pad("TRANSPORT", 10)} ${pad("TARGET", 30)} ${pad("STATUS", 12)} ${pad("AUTH", 24)} NOTES`);
-      for (let i = 0; i < loaded.registry.hosts.length; i++) {
-        const h = loaded.registry.hosts[i]!;
+      for (const [i, h] of loaded.registry.hosts.entries()) {
         const marker = h.id === selected ? "* " : "  ";
         // "unbound" is the whole point of the column: an operator can SEE which entries have never
         // learned their peer's self-id, instead of finding out when a cross-machine message fails.
@@ -745,7 +744,11 @@ export function hostCommand(doctorDepsOverride?: DoctorDeps): Command {
         const binding = bindings[h.id];
         const effectiveId = h.hostId ?? binding?.hostId ?? "unbound";
         const cell = binding?.conflict ? `${effectiveId} id-changed!` : effectiveId;
-        console.log(`${marker}${pad(h.id, 20)} ${pad(cell, 18)} ${pad(h.transport, 10)} ${pad(hostDisplayTarget(h), 30)} ${pad(statuses[i]!, 12)} ${pad(authPointer(h), 24)} ${h.notes ?? "—"}`);
+        const hostStatus = statuses[i];
+        if (hostStatus === undefined) {
+          throw new Error(`Missing probed status for host '${h.id}' at index ${String(i)}.`);
+        }
+        console.log(`${marker}${pad(h.id, 20)} ${pad(cell, 18)} ${pad(h.transport, 10)} ${pad(hostDisplayTarget(h), 30)} ${pad(hostStatus, 12)} ${pad(authPointer(h), 24)} ${h.notes ?? "—"}`);
       }
       for (const h of loaded.registry.hosts) {
         const binding = bindings[h.id];

@@ -204,8 +204,12 @@ export function rigCommand(depsOverride?: RigDeps): Command {
           const re = /`([a-z0-9_-]+)\.([a-z0-9_-]+)`/gi;
           let match: RegExpExecArray | null;
           while ((match = re.exec(cultureText)) !== null) {
-            const pod = match[1]!.toLowerCase();
-            const seat = `${pod}.${match[2]!.toLowerCase()}`;
+            const [, rawPod, rawMember] = match;
+            if (rawPod === undefined || rawMember === undefined) {
+              throw new Error(`Unexpected culture seat match without capture groups: ${match[0]}`);
+            }
+            const pod = rawPod.toLowerCase();
+            const seat = `${pod}.${rawMember.toLowerCase()}`;
             if (knownPods.has(pod) && !knownSeats.has(seat)) stale.add(seat);
           }
           for (const seat of [...stale].sort()) {

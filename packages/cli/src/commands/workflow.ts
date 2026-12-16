@@ -704,12 +704,13 @@ Examples:
         const frontier = body.instance?.currentFrontier ?? [];
         const trailLen = body.trail?.length ?? 0;
         const frontierRows = body.frontier ?? [];
+        const singleFrontier = frontierRows.length === 1 ? frontierRows[0] : undefined;
         const unresolved = (body.failures ?? []).filter((failure) => failure.status === "unresolved");
         printOutcomeSummary(opts.json ?? false, res.status, {
           what: `Inspected instance ${instanceId} (read-only; no state changed)`,
           state: `status = ${status}; ${String(frontierRows.length)} frontier packet(s); ${String(unresolved.length)} unresolved failure(s); trail rows = ${String(trailLen)}`,
-          next: frontierRows.length === 1 && frontierRows[0]?.targetedAction !== "indeterminate"
-            ? `The frontier owner advances packet ${frontierRows[0]!.packetId}: ${renderProjectAction(instanceId, frontierRows[0]!)}`
+          next: singleFrontier !== undefined && singleFrontier.targetedAction !== "indeterminate"
+            ? `The frontier owner advances packet ${singleFrontier.packetId}: ${renderProjectAction(instanceId, singleFrontier)}`
             : frontierRows.length > 1 || unresolved.length > 0
               ? `Choose the exact packet or failure occurrence shown by: rig workflow show ${instanceId}`
               : frontier.length > 0

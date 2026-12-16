@@ -135,7 +135,8 @@ async function resolveImage(client: DaemonClient, nameOrId: string, root?: strin
   throwIfGuidedRefusal(res);
   if (res.status !== 200) throw new Error(`Daemon returned HTTP ${String(res.status)} for /api/agent-images/library`);
   const matches = (res.data ?? []).filter((e) => e.name === nameOrId && (root === undefined || e.libraryRoot === root));
-  if (matches.length === 0) {
+  const [first] = matches;
+  if (first === undefined) {
     throw new Error(`Agent image '${nameOrId}' not found in library${root === undefined ? "" : ` root '${root}'`}. Run 'rig agent-image list' to see what's installed.`);
   }
   const ids = new Set(matches.map((m) => m.id));
@@ -145,9 +146,9 @@ async function resolveImage(client: DaemonClient, nameOrId: string, root?: strin
   }
   if (matches.length > 1) {
     const roots = matches.map((m) => m.libraryRoot).join(", ");
-    throw new Error(`Agent image '${matches[0]!.id}' is held by ${String(matches.length)} library roots (${roots}). Pass --root <library root> to name one.`);
+    throw new Error(`Agent image '${first.id}' is held by ${String(matches.length)} library roots (${roots}). Pass --root <library root> to name one.`);
   }
-  return matches[0]!;
+  return first;
 }
 
 export function agentImageCommand(depsOverride?: StatusDeps): Command {

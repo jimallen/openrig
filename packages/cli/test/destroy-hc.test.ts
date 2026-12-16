@@ -23,6 +23,7 @@ import {
 } from "../src/destroy-helpers.js";
 import { destroyCommand } from "../src/commands/destroy.js";
 import { stubConfigStore } from "./helpers/stub-config-store.js";
+import { must } from "./helpers/must.js";
 
 // Restated here, not imported: the name is a durable address. A seat whose name changed across revisions would be
 // invisible to destroy and keep running after `rig destroy --all` reported success.
@@ -193,7 +194,7 @@ describe("executeDestroy with hc seats", () => {
 
   it("keeps the state for a refused seat even when others were unconfirmed or missing", async () => {
     const outcomes: Record<string, HcSeatOutcome> = { "a@r": "refused", "b@r": "unconfirmed", "c@r": "missing" };
-    const d = deps({ killHcSeat: (seat: string) => Promise.resolve(outcomes[seat]!) });
+    const d = deps({ killHcSeat: (seat: string) => Promise.resolve(must(outcomes[seat], `outcome for ${seat}`)) });
     const result = await executeDestroy(plan({ managedHcSeats: ["a@r", "b@r", "c@r"] }), d);
     expect(result).toMatchObject({ hcRefused: ["a@r"], hcUnconfirmed: ["b@r"], hcMissing: 1, stateRecreated: false });
     expect(d.removePath).not.toHaveBeenCalled();
@@ -369,7 +370,7 @@ describe("hcCallOverSocket", () => {
     const wrong = serve((req, write) => write(hello(req.id, 2)));
     await vi.waitFor(() => expect(server?.listening).toBe(true));
     await expect(hcCallOverSocket(wrong)("terminal.kill", { terminal: "t1" })).rejects.toBeInstanceOf(HcDestroyUnavailableError);
-    await new Promise<void>((resolve) => server!.close(() => resolve()));
+    await new Promise<void>((resolve) => must(server, "hc socket server").close(() => resolve()));
     const silent = serve(() => {});
     await vi.waitFor(() => expect(server?.listening).toBe(true));
     await expect(hcCallOverSocket(silent, 150)("terminal.get", {})).rejects.toBeInstanceOf(HcDestroyUnavailableError);

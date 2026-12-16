@@ -337,11 +337,14 @@ export function slackCommand(deps: SlackDeps = {}): Command {
         reason: opts.reason, action: "verify", subject: "slack", before: { digest: channelStateDigest(cfg) },
         run: async () => {
           const transport = deps.transport ?? surface.slackHttpTransport;
-          const scope = s.bot ? await surface.verifyScopes(s.bot, cfg.requiredScopes, transport) : null;
+          const botToken = s.bot;
+          const scope = botToken ? await surface.verifyScopes(botToken, cfg.requiredScopes, transport) : null;
           // #192: membership in every channel the connector uses — the default and each mapped one.
           const channels = [];
-          for (const c of s.bot ? surface.mappedChannels(cfg) : []) {
-            channels.push({ ...c, member: await surface.verifyChannelMembership(s.bot!, c.channel, transport) });
+          if (botToken) {
+            for (const c of surface.mappedChannels(cfg)) {
+              channels.push({ ...c, member: await surface.verifyChannelMembership(botToken, c.channel, transport) });
+            }
           }
           const member = channels.find((c) => c.isDefault)?.member ?? null;
           const ready = scope === null || scope.error || channels.some((c) => c.member.error) ? null
@@ -354,7 +357,10 @@ export function slackCommand(deps: SlackDeps = {}): Command {
         process.exitCode = 1;
         return;
       }
-      const scope = verification.value.scope!;
+      const scope = verification.value.scope;
+      if (scope === null) {
+        throw new Error("Slack scope verification returned null despite a resolved bot token.");
+      }
       const member = verification.value.member;
       const channels = verification.value.channels;
       const ready = scope.ok && member !== null && channels.every((c) => c.member.isMember);

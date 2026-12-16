@@ -7,6 +7,7 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, unlinkSync } from "node:fs
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { executeDestroy, unsafeDestroyTarget, type DestroyDeps, type DestroyPlan } from "../src/destroy-helpers.js";
+import { must } from "./helpers/must.js";
 
 let scratch: string;
 let home: string;
@@ -40,8 +41,9 @@ function deps(overrides: Partial<DestroyDeps> = {}): DestroyDeps {
 }
 
 function plan(targets: DestroyPlan["targets"], backup = false): DestroyPlan {
+  const firstTarget = must(targets[0], "first destroy target");
   return {
-    scope: "state", backup, stateRoot: targets[0]!.path, dbPath: `${targets[0]!.path}/openrig.sqlite`, daemonHost: "127.0.0.1", daemonPort: 7433,
+    scope: "state", backup, stateRoot: firstTarget.path, dbPath: `${firstTarget.path}/openrig.sqlite`, daemonHost: "127.0.0.1", daemonPort: 7433,
     managedTmuxSessions: [], managedHcSeats: [], seatEnumerationFailures: [], targets, warnings: [],
   };
 }

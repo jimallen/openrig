@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeAll, afterAll } from "vitest";
 import { stubChildProcess } from "./helpers/stub-child-process.js";
+import { must } from "./helpers/must.js";
 import http from "node:http";
 import { Command } from "commander";
 import { captureCommand } from "../src/commands/capture.js";
@@ -122,7 +123,7 @@ describe("Capture CLI", () => {
       const { out, err } = await run(["tall@my-rig", "--lines", "5"]);
       expect(out.join("\n").split("\n").filter(Boolean)).toEqual(["row22", "row23", "row24", "row25", "row26"]);
       expect(err).toEqual(["[rig capture: tall@my-rig: 21 earlier lines not shown; last 5 shown; activity unknown: rig ps --nodes]"]);
-      expect(requests.at(-1)!["lines"]).toBe(5); // the daemon request is unchanged
+      expect(must(requests.at(-1), "last capture request")["lines"]).toBe(5); // the daemon request is unchanged
     });
 
     it("--json reports the count returned, the count requested and the count left out", async () => {
@@ -163,7 +164,7 @@ describe("Capture CLI", () => {
     it("without --lines the output is unchanged: 20 history lines plus the pane, JSON lines echoes the request", async () => {
       const { out, err } = await run(["tall@my-rig", "--json"]);
       const parsed = JSON.parse(out.join("\n")) as { content: string; lines: number };
-      expect(requests.at(-1)!["lines"]).toBe(20);
+      expect(must(requests.at(-1), "last capture request")["lines"]).toBe(20);
       expect(parsed.content).toBe(TALL);
       expect(parsed.lines).toBe(20);
       expect(parsed).not.toHaveProperty("requestedLines");
