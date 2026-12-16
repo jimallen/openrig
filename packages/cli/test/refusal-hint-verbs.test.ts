@@ -24,6 +24,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
+import { censusTimeout } from "../../daemon/test/helpers/wait-timeout.js";
 
 function isDaemonMethod(source: string, owner: string | undefined, method: string | undefined): boolean {
   return owner === "DaemonClient" &&
@@ -1784,6 +1785,10 @@ describe("workspaces-yvkm: classify daemon callers and guard the existing call-s
     expect(baselineDrift(new Map([["file:fn:get", 1]]), { "file:fn:get": 2, "file:gone:post": 1 }))
       .toEqual(["file:fn:get: 2 -> 1 (lower baseline)", "file:gone:post: 1 -> 0 (lower baseline)"]);
   });
+  // workspaces-ikmp6: daemonCalls(root) builds a full-tree TypeScript AST census (~3.7-3.9 s clean;
+  // spiked 3.55x to 13,085 ms in g86 at load 93.74 and 10,338 ms in g83 at load 40.46 against CLI's 20 s default).
+  // Size the full-tree census rows with censusTimeout(4_000) (= 40 s, workspaces-8or4 10x clean CPU rule).
+  const FULL_TREE_CENSUS_MS = censusTimeout(4_000);
   it("counts each stored TUI daemon fetch callback invocation", () => {
     const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
     const sites = daemonCalls(root).sites;
@@ -1792,7 +1797,7 @@ describe("workspaces-yvkm: classify daemon callers and guard the existing call-s
     const actual = names.map((name) => [name, sites.get(`${file}:${name}:fetch#stored`) ?? 0]);
     console.log(`owfo stored TUI fetch census: ${String(actual.reduce((sum, [, count]) => sum + Number(count), 0))} / ${String(names.length)} invocation sites`);
     expect(actual).toEqual(names.map((name) => [name, 1]));
-  });
+  }, FULL_TREE_CENSUS_MS);
   it("counts a stored daemon callback with an absolute daemon URL", () => {
     const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
     const file = "packages/tui/src/daemon-client.ts";
@@ -1803,7 +1808,7 @@ describe("workspaces-yvkm: classify daemon callers and guard the existing call-s
     const found = daemonCalls(root, undefined, { file, text }).sites.get(`${file}:startupRequest:fetch#stored`) ?? 0;
     console.log(`owfo absolute daemon URL census: ${String(found)} / 1 invocation`);
     expect(found).toBe(1);
-  });
+  }, FULL_TREE_CENSUS_MS);
   it("counts stored daemon callbacks in fields, variables and closures, but not unrelated fetches", () => {
     const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
     const fixture = "packages/cli/test/fixtures/refusal-hint-stored-fetch.ts";
@@ -2019,5 +2024,5 @@ describe("workspaces-yvkm: classify daemon callers and guard the existing call-s
     expect(Object.keys(HINT_LOSS).filter((key) => !calls.sites.has(key))).toEqual([]);
     expect(printed).toHaveBeenCalledWith(`yvkm census: ${String(files.length)} CLI/TUI source files, ${String(reached.length)} reached; ${String(reached.length - adopted.length)} exempt`);
     expect(printed).toHaveBeenCalledWith(`existing call sites not yet classified: ${String(baselineCount)}; verified losses (partial): ${String(lossFiles)} files`);
-  });
+  }, FULL_TREE_CENSUS_MS);
 });
