@@ -467,6 +467,17 @@ describe("OF-147: a usage-limit blocker whose tags are overwritten is still the 
     expect(repo.getById(late.qitemId)).toMatchObject({ state: "blocked", blockedOn: blocker!.qitem_id });
   });
 
+  // workspaces-39r49 L605 (M12): pin the persisted usage-limit-pool: tag prefix so blockers stay discoverable across builds.
+  it("persists the canonical usage-limit-pool: tag prefix on the shared blocker", async () => {
+    await limited("dev-a@r");
+    await tick(["dev-a@r"]);
+    const [blocker] = ladderBlockers();
+    expect(blocker).toBeDefined();
+    const row = repo.getById(mintQitemId(blocker!.qitem_id));
+    expect(row?.tags).toContain(USAGE_LIMIT_BLOCKER_TAG);
+    expect(row?.tags?.some((tag) => tag.startsWith("usage-limit-pool:"))).toBe(true);
+  });
+
   it("a damaged row for ANOTHER pool whose key merely starts the same does not stand in for this pool's blocker", async () => {
     // Pool key is claude:local; a damaged blocker of pool claude:local2 begins "Provider usage limit for claude:local2; ".
     await repo.create({
