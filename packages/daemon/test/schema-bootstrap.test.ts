@@ -3,6 +3,7 @@ import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
+import { must } from "./helpers/must.js";
 
 
 function setupDb(): Database.Database {
@@ -97,11 +98,11 @@ describe("P5-T00: Bootstrap schema", () => {
     ).all("bs-1") as { id: string; seq: number; action_kind: string; subject_name: string }[];
 
     expect(rows).toHaveLength(2);
-    expect(rows[0]!.seq).toBe(1);
-    expect(rows[0]!.action_kind).toBe("runtime_check");
-    expect(rows[0]!.subject_name).toBe("tmux");
-    expect(rows[1]!.seq).toBe(2);
-    expect(rows[1]!.action_kind).toBe("package_install");
+    expect(must(rows[0]).seq).toBe(1);
+    expect(must(rows[0]).action_kind).toBe("runtime_check");
+    expect(must(rows[0]).subject_name).toBe("tmux");
+    expect(must(rows[1]).seq).toBe(2);
+    expect(must(rows[1]).action_kind).toBe("package_install");
   });
 
   // T7: Runtime verification round-trip

@@ -7,6 +7,7 @@ import { RigSpecSchema } from "../src/domain/rigspec-schema.js";
 import { RigSpecCodec } from "../src/domain/rigspec-codec.js";
 import { existingRigRoot } from "./helpers/existing-rig-root.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
+import { must } from "./helpers/must.js";
 
 // OPR.0.4.6.FAC1 commit 1 — the role dimension exists end-to-end
 // (AC-4 substrate; BR-4; P2-1 sibling-layer sweep).
@@ -59,14 +60,14 @@ describe("FAC-1 C1: member role — schema validation + normalization", () => {
     const validation = RigSpecSchema.validate(spec);
     expect(validation.valid).toBe(true);
     const normalized = RigSpecSchema.normalize(spec);
-    expect(normalized.pods[0]!.members[0]!.role).toBe("driver");
+    expect(must(must(normalized.pods[0]).members[0]).role).toBe("driver");
   });
 
   it("a member WITHOUT role stays fully legal and normalizes role=undefined (opt-in per seat)", () => {
     const spec = rawSpec([rawMember("impl")]);
     const validation = RigSpecSchema.validate(spec);
     expect(validation.valid).toBe(true);
-    expect(RigSpecSchema.normalize(spec).pods[0]!.members[0]!.role).toBeUndefined();
+    expect(must(must(RigSpecSchema.normalize(spec).pods[0]).members[0]).role).toBeUndefined();
   });
 
   it("rejects an empty-string role (a provided role must validate, never be dropped)", () => {
@@ -116,7 +117,7 @@ describe("FAC-1 C1: role plumb across ALL THREE node-creation paths (P2-1)", () 
       .prepare("SELECT role FROM nodes WHERE logical_id = ?")
       .get(logicalId) as { role: string | null } | undefined;
     expect(row, `node ${logicalId} should exist`).toBeDefined();
-    return row!.role;
+    return must(row).role;
   }
 
   it("PATH 1 — initial pod materialize: spec role → nodes.role → inventory entry (and role-less → null)", async () => {

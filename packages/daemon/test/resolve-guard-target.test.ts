@@ -6,6 +6,7 @@ import { resolveGuardTarget } from "../src/adapters/sqlite-seat-delivery-guard.j
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 import { selectGuardTarget } from "../src/domain/seat-delivery-guard.js";
+import { must } from "./helpers/must.js";
 
 /**
  * Regression harness for the 0.6.x launch-time failure observed in production:
@@ -54,8 +55,8 @@ describe("resolveGuardTarget — stale-generation disambiguation", () => {
 
     const target = resolveGuardTarget(db, "exec-cos@jims-team");
     expect(target).not.toBeNull();
-    expect(target!.nodeId).toBe(cur.node.id);
-    expect(target!.pane).toBe("%9");
+    expect(must(target).nodeId).toBe(cur.node.id);
+    expect(must(target).pane).toBe("%9");
   });
 
   it("stale unbound same-name nodes cannot starve the fresh binding (pathology B)", () => {
@@ -65,7 +66,7 @@ describe("resolveGuardTarget — stale-generation disambiguation", () => {
 
     const target = resolveGuardTarget(db, "exec-cos@jims-team");
     expect(target).not.toBeNull();
-    expect(target!.nodeId).toBe(cur.node.id);
+    expect(must(target).nodeId).toBe(cur.node.id);
   });
 
   it("an archived rig resolves only as the sole match (#174)", () => {
@@ -85,8 +86,8 @@ describe("resolveGuardTarget — stale-generation disambiguation", () => {
     void old_;
     const target = resolveGuardTarget(db, "%3");
     expect(target).not.toBeNull();
-    expect(target!.nodeId).toBe(cur.node.id);
-    expect(target!.session).toBe("exec-cos@jims-team");
+    expect(must(target).nodeId).toBe(cur.node.id);
+    expect(must(target).session).toBe("exec-cos@jims-team");
   });
 
   it("unknown names still resolve to null", () => {

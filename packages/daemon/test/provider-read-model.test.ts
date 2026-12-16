@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { assembleFourBlock } from "../src/domain/provider/provider-read-model.js";
 import type { ProviderAccount, ProviderSignal } from "../src/domain/provider/provider-types.js";
+import { must } from "./helpers/must.js";
 
 // Slice-04 (OPR.0.5.0.4) — the four-block ASSEMBLY (proof item 4, unit shape). A PURE assembler
 // over already-collected accounts/rawBindings/signals: it emits real bound rows + explicit
@@ -38,7 +39,7 @@ describe("assembleFourBlock — proof-4 mixed-provider shape", () => {
     expect(m.signals).toEqual(SIGNALS); // preserved unchanged
     expect(m.asOf).toBe(ASOF);
     const claude = m.accounts.find((a) => a.provider === "claude");
-    expect(claude!.profileRef).toBeNull();
+    expect(must(claude).profileRef).toBeNull();
   });
 
   it("flags same_account_on_n_seats on each bound row sharing one real account (count + sorted seats)", () => {
@@ -65,7 +66,7 @@ describe("assembleFourBlock — proof-4 mixed-provider shape", () => {
       }
     }
     const solo = m.bindings.find((b) => b.accountId === "cdx-b");
-    expect(solo!.anomalies.some((a) => a.kind === "same_account_on_n_seats")).toBe(false);
+    expect(must(solo).anomalies.some((a) => a.kind === "same_account_on_n_seats")).toBe(false);
   });
 
   it("emits an explicit unbound row for a seat with no account, carrying seat_with_no_account", () => {
@@ -79,9 +80,9 @@ describe("assembleFourBlock — proof-4 mixed-provider shape", () => {
     });
     const unbound = m.bindings.find((b) => b.seatSession === "seat-9");
     expect(unbound).toBeDefined();
-    expect(unbound!.accountId).toBeNull();
-    expect(unbound!.boundAt).toBeNull();
-    const anomaly = unbound!.anomalies.find((a) => a.kind === "seat_with_no_account");
+    expect(must(unbound).accountId).toBeNull();
+    expect(must(unbound).boundAt).toBeNull();
+    const anomaly = must(unbound).anomalies.find((a) => a.kind === "seat_with_no_account");
     expect(anomaly).toBeDefined();
     if (anomaly && anomaly.kind === "seat_with_no_account") {
       expect(anomaly.seat).toBe("seat-9");

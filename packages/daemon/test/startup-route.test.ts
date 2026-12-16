@@ -17,6 +17,7 @@ import { nodeAuthProbe } from "../src/adapters/node-auth-probe.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 vi.mock("../src/domain/kernel-boot.js", async (original) => ({ ...await original<typeof import("../src/domain/kernel-boot.js")>(), defaultProbeRuntimes: vi.fn(() => Promise.resolve({ codex: "ok", claudeCode: "ok" })) }));
 
 describe("startup consent and effect boundary", () => {
@@ -44,7 +45,7 @@ describe("startup consent and effect boundary", () => {
     const body = (await first.json()) as { ok: boolean; rigId: Parameters<typeof setup.rigRepo.getRig>[0] };
     expect(body).toMatchObject({ ok: true, rigId: expect.any(String) as unknown });
     expect(first.status).toBe(200);
-    expect(setup.rigRepo.getRig(body.rigId)!.nodes.map((node) => node.logicalId).sort())
+    expect(must(setup.rigRepo.getRig(body.rigId)).nodes.map((node) => node.logicalId).sort())
       .toEqual(["advisor.lead", "operator.agent", "operator.human", "queue.worker"]);
     expect(setup.sessionRegistry.getSessionsForRig(body.rigId)).toEqual([]);
     expect(Reflect.get(setup.tmuxAdapter, "createSession")).not.toHaveBeenCalled();
@@ -75,7 +76,7 @@ describe("startup consent and effect boundary", () => {
     const response = await post(rig.id, startupRevision(db, node));
     expect(await response.json()).toMatchObject({ code: "provider_prerequisite", freshAllowed: false });
     expect(launch).not.toHaveBeenCalled();
-    expect(setup.rigRepo.getRig(rig.id)!.nodes[0]!.model).toBe("configured-model");
+    expect(must(must(setup.rigRepo.getRig(rig.id)).nodes[0]).model).toBe("configured-model");
     expect(setup.sessionRegistry.getSessionsForRig(rig.id).map((s) => s.id)).toEqual([session.id]);
     const readback = await setup.app.request(`/api/startup/${rig.id}`);
     expect(((await readback.json()) as { seats: unknown[] }).seats[0]).toMatchObject({ freshAllowed: false, prerequisite: expect.stringContaining("unauthenticated") as unknown });
@@ -131,7 +132,7 @@ describe("startup consent and effect boundary", () => {
       updateResumeToken(setup.sessionRegistry, session.id, "codex_id", "tok-1", "adoption");
       setup.snapshotCapture.captureSnapshot(rig.id, "auto-pre-down");
       if (continuity) db.prepare("INSERT INTO continuity_state (pod_id, node_id, status) VALUES ('pod-1', ?, ?)").run(node.id, continuity);
-      return Promise.resolve({ rig, node: setup.rigRepo.getRig(rig.id)!.nodes[0]! });
+      return Promise.resolve({ rig, node: must(must(setup.rigRepo.getRig(rig.id)).nodes[0]) });
     }
     it.each([["restoring", true], [null, false]])("continuity %s: resume is refused before launch = %s", async (continuity, refused) => {
       const { rig, node } = await resumableSeat(continuity);

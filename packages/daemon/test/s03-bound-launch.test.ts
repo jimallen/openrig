@@ -33,6 +33,7 @@ import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { createNodeCliProbe } from "../src/adapters/node-cli-probe.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { must } from "./helpers/must.js";
 
 // No provider, tmux or startup. Config-selection cases execute only a private
 // fake Claude through the generated shell command; other child calls are mocked.
@@ -173,7 +174,7 @@ if (process.argv.includes('--help')) {
     const native = await vi.importActual<typeof import("node:child_process")>("node:child_process");
     vi.mocked(execFile).mockImplementation(native.execFile);
     const prepared = await f.managed.prepare({ nodeId: mintNodeId("node"), session: "seat", pane: "%1" }, "auto");
-    const configDir = path.resolve(f.cwd, selected ?? path.join(f.env["HOME"]!, ".claude"));
+    const configDir = path.resolve(f.cwd, selected ?? path.join(must(f.env["HOME"]), ".claude"));
     expect(prepared.configDir).toBe(configDir);
     const args = ["--permission-mode", "auto", "--name", "seat's literal name"];
     const command = prepared.command(args);
@@ -225,7 +226,7 @@ if (process.argv.includes('--help')) {
   it("detects unset config becoming explicit even when the storage directory stays the same", async () => {
     const f = fixture(); delete f.env["CLAUDE_CONFIG_DIR"];
     const prepared = await f.managed.prepare({ nodeId: mintNodeId("node"), session: "seat" }, "auto");
-    f.env["CLAUDE_CONFIG_DIR"] = path.join(f.env["HOME"]!, ".claude");
+    f.env["CLAUDE_CONFIG_DIR"] = path.join(must(f.env["HOME"]), ".claude");
     expect(() => prepared.command([])).toThrow(/context changed/);
   });
   it("selects and audits through the production service/adapter seam, without launch or secret copies", async () => {
@@ -287,7 +288,7 @@ describe("S03 bound launch across existing paths", () => {
       : await f.adapter.launchHarness(f.binding, { name: mintSessionName("seat; literal"), ...(kind === "resume" ? { resumeToken: token } : {}),
         ...(kind === "fork" ? { forkSource: { kind: "native_id" as const, value: token } } : {}) });
     expect(result, JSON.stringify(result)).toMatchObject({ ok: true, appliedLaunch: { reason: "emitted_launch_arguments" } });
-    expect(f.calls).toHaveLength(1); const cmd = f.calls[0]!;
+    expect(f.calls).toHaveLength(1); const cmd = must(f.calls[0]);
     expect(cmd).toContain("/usr/bin/env -i"); expect(cmd).toContain("'--permission-mode' 'auto'");
     expect(cmd).toContain("'OPENRIG_OCCUPANT_GENERATION=generation-1'"); expect(cmd).toContain("'model'\"'\"'s-choice'");
     expect(cmd).toContain('"ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY-}"'); expect(cmd).not.toContain(f.env["ANTHROPIC_API_KEY"]);
@@ -325,7 +326,7 @@ describe("S03 bound launch across existing paths", () => {
         ...(kind === "fork" ? { forkSource: { kind: "native_id" as const, value: token } } : {}) });
     expect(result, JSON.stringify(result)).toMatchObject({ ok: true });
     expect(f.calls).toHaveLength(1);
-    return f.calls[0]!;
+    return must(f.calls[0]);
   };
   it.each(["fresh", "resume", "fork", "legacy"])("managed %s launch carries '--remote-control=<seat name>' as ONE argument after --model and before the session argument", async kind => {
     const cmd = await rcLaunch(kind, true);
@@ -360,7 +361,7 @@ describe("S03 bound launch across existing paths", () => {
   it.each(["unset", "explicit"])("names the fork's own id with the %s config root, reads no session file, and preserves call-entry arguments", async selection => {
     const f = fixture(); const reads: string[] = [];
     if (selection === "unset") delete f.env["CLAUDE_CONFIG_DIR"];
-    const configDir = selection === "unset" ? path.join(f.env["HOME"]!, ".claude") : path.join(f.cwd, "config");
+    const configDir = selection === "unset" ? path.join(must(f.env["HOME"]), ".claude") : path.join(f.cwd, "config");
     const adapter = new ClaudeCodeAdapter({ tmux: f.tmux, claudeManagedLaunch: f.managed, fsOps: { ...fsOps,
       homedir: "/different/daemon/home", exists: p => p === path.join(configDir,"sessions"), readdir: () => ["token.json"],
       readFile: p => { reads.push(p); return JSON.stringify({ name: "original", sessionId: "stale-same-name-token" }); } }, sessionIdFactory: () => "fork-id" });

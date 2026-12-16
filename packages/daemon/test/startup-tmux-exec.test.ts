@@ -5,6 +5,7 @@ import Database from "better-sqlite3";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createDaemon } from "../src/startup.js";
 import type { ArgvExecFn, ExecFn, TmuxAdapter } from "../src/adapters/tmux.js";
+import { must } from "./helpers/must.js";
 
 
 function argvExecOf(adapter: TmuxAdapter): ArgvExecFn | undefined {
@@ -14,7 +15,7 @@ function argvExecOf(adapter: TmuxAdapter): ArgvExecFn | undefined {
 // A full daemon composition took 3-28 s per file on a loaded host.
 describe("createDaemon tmux exec wiring", { timeout: 120000 }, () => {
   let tmuxDir: string;
-  const platform = Object.getOwnPropertyDescriptor(process, "platform")!;
+  const platform = must(Object.getOwnPropertyDescriptor(process, "platform"));
   // better-sqlite3 picks its native addon by process.platform on first open; load the host's one first.
   beforeAll(() => { new Database(":memory:").close(); });
   beforeEach(() => {
@@ -39,7 +40,7 @@ describe("createDaemon tmux exec wiring", { timeout: 120000 }, () => {
       try {
         expect(daemon.deps.tmuxAdapter.hostKind).toBe("hc");
         // Its exec is the refusal HcAdapter installs, so a tmux call that slipped through fails loudly and never runs tmux.
-        await expect(argvExecOf(daemon.deps.tmuxAdapter)!(["list-sessions"])).rejects.toThrow(/a tmux path was reached/);
+        await expect(must(argvExecOf(daemon.deps.tmuxAdapter))(["list-sessions"])).rejects.toThrow(/a tmux path was reached/);
       } finally {
         daemon.eventLoopMonitor.stop();
         daemon.db.close();
@@ -51,9 +52,9 @@ describe("createDaemon tmux exec wiring", { timeout: 120000 }, () => {
     const hcDaemon = await createDaemon({ dbPath: ":memory:" });
     try {
       expect(hcDaemon.hcCoreWatch).toBeDefined();
-      expect(hcDaemon.hcCoreWatch!.state()).not.toBe("stopped");
-      hcDaemon.hcCoreWatch!.stop();
-      expect(hcDaemon.hcCoreWatch!.state()).toBe("stopped");
+      expect(must(hcDaemon.hcCoreWatch).state()).not.toBe("stopped");
+      must(hcDaemon.hcCoreWatch).stop();
+      expect(must(hcDaemon.hcCoreWatch).state()).toBe("stopped");
     } finally {
       hcDaemon.hcCoreWatch?.stop();
       hcDaemon.eventLoopMonitor.stop();

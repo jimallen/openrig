@@ -8,6 +8,7 @@ import { type HermeticScaffold } from "./helpers/hermetic-env.js";
 import { installTrustedScenario, prepareTrustedHermeticEnv } from "./helpers/trusted-scaffold.js";
 import { runRig, spawnScenarioDaemon, type ScenarioDaemon } from "./helpers/scenario-daemon.js";
 import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js";
+import { must } from "./helpers/must.js";
 
 // N-C2 (review of f55023a1): every command the refusal's guidance names is typed through a real POSIX shell against a
 // scratch daemon (own OPENRIG_HOME, ephemeral port, private hc core; never port 7433 or ~/.openrig), on the stub
@@ -31,8 +32,8 @@ function sh(line: string, env: Record<string, string | undefined>): Promise<{ co
 
 function useRig(opts: { recordSpec: boolean }) {
   const ctx: { core?: HcScratch; scaffold?: HermeticScaffold; daemon?: ScenarioDaemon } = {};
-  const rig = (args: string[], t = 180_000) => runRig(args, ctx.daemon!.readEnv, rigBin, t);
-  const db = () => new Database(join(ctx.scaffold!.stateDir, "scenario.db"));
+  const rig = (args: string[], t = 180_000) => runRig(args, must(ctx.daemon).readEnv, rigBin, t);
+  const db = () => new Database(join(must(ctx.scaffold).stateDir, "scenario.db"));
   const sql = (statement: string, ...params: unknown[]) => { const d = db(); try { return d.prepare(statement).run(...params); } finally { d.close(); } };
   const implNode = "(SELECT id FROM nodes WHERE logical_id = 'dev.impl')";
   const corrupt = (column: string, value: string) => sql(`UPDATE node_startup_context SET ${column} = ? WHERE node_id = ${implNode}`, value);
@@ -44,7 +45,7 @@ function useRig(opts: { recordSpec: boolean }) {
     const ps = await rig(["ps", "--nodes", "--rig", rigName, "--json"]);
     return Object.fromEntries((JSON.parse(ps.stdout) as { logicalId: string; sessionStatus: string }[]).map((s) => [s.logicalId, s.sessionStatus]));
   };
-  const rigId = async () => (JSON.parse((await rig(["ps", "--json"])).stdout) as { rigId: string; rigName: string }[]).find((r) => r.rigName === rigName)!.rigId;
+  const rigId = async () => must((JSON.parse((await rig(["ps", "--json"])).stdout) as { rigId: string; rigName: string }[]).find((r) => r.rigName === rigName)).rigId;
   beforeAll(async () => {
     ctx.core = startHcScratch();
     ctx.scaffold = prepareTrustedHermeticEnv({ baseEnv: { PATH: process.env["PATH"], TERM: "xterm-256color", SHELL: "/bin/bash" } });
@@ -87,7 +88,7 @@ describe.runIf(findHc() !== null)("N-C2 spec recorded: the named `rig seat launc
       expect(named, refused.text).toBeTruthy();
       expect(refused.text).toContain("delivers the spec's current startup files, not the saved ones");
 
-      const ran = await sh(`${named![0]} --json`, t.ctx.daemon!.readEnv);
+      const ran = await sh(`${must(named)[0]} --json`, must(t.ctx.daemon).readEnv);
       expect(ran.code, JSON.stringify(ran)).toBe(0);
       const stored = await storedLaunch(t);
       expect(stored.code, `the stored launch is no longer refused: ${JSON.stringify(stored)}`).toBe(0);

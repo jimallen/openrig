@@ -14,12 +14,13 @@ import { subsystemSlackDeliver } from "./helpers/slack-gateway-files.js";
 import { SeenStore, type StateFsOps } from "../src/domain/gateway/slack/state-store.js";
 import type { OutboundDecision } from "../src/domain/gateway/protocol.js";
 import type { SlackTransport } from "../src/domain/gateway/slack/slack-api.js";
+import { must } from "./helpers/must.js";
 
 function memFs(): StateFsOps {
   const files: Map<string, string> = new Map();
   return {
     readFileIfPresent: (p: string) => files.get(p) ?? null,
-    readFileSync: (p) => { if (!files.has(p)) throw new Error("ENOENT"); return files.get(p)!; },
+    readFileSync: (p) => { if (!files.has(p)) throw new Error("ENOENT"); return must(files.get(p)); },
     appendFileSync: (p, d) => files.set(p, (files.get(p) ?? "") + d),
     writeFileSync: (p, d) => files.set(p, d),
     rename: (a, b) => { files.set(b, files.get(a) ?? ""); files.delete(a); },
@@ -84,7 +85,7 @@ describe("R2 B1 — queue-controlled content must be structurally INERT in poste
       tier: "routine",
     }));
     expect(out.ok).toBe(true);
-    const surfaces = allSurfaces(bodies[0]!);
+    const surfaces = allSurfaces(must(bodies[0]));
     for (const form of ACTIVE_FORMS) {
       expect(activeCount(surfaces, form), `active form ${form} must not survive into posted bytes`).toBe(0);
     }
@@ -106,7 +107,7 @@ describe("R2 B1 — queue-controlled content must be structurally INERT in poste
       tier: "human-gate",
     }, "d-inj-pos"));
     expect(out.ok).toBe(true);
-    const surfaces = allSurfaces(bodies[0]!);
+    const surfaces = allSurfaces(must(bodies[0]));
     // Exactly ONE active user mention — the renderer's own, composed after neutralization.
     expect(activeCount(surfaces, "<@U012AB3CD>"), "exactly one deliberate mention").toBe(2);
     // NOTE ON THE COUNT: the deliberate mention appears in BOTH notification-fallback text and
@@ -134,7 +135,7 @@ describe("R2 B1 — queue-controlled content must be structurally INERT in poste
       tier: "routine",
     }, "d-inj-hostile-id"));
     expect(out.ok).toBe(true);
-    const surfaces = allSurfaces(bodies[0]!);
+    const surfaces = allSurfaces(must(bodies[0]));
     expect(activeCount(surfaces, "<!channel>"), "a hostile id must not survive as active syntax").toBe(0);
     expect(surfaces).not.toContain("qitem &lt;!channel&gt;"); // honestly visible in the footer, escaped
   });
@@ -148,7 +149,7 @@ describe("R2 B1 — queue-controlled content must be structurally INERT in poste
       destinationSession: "human-founder@kernel",
       sourceSession: "dev-driver@v-openrig-build",
     }, "d-inj-plain"));
-    const surfaces = allSurfaces(bodies[0]!);
+    const surfaces = allSurfaces(must(bodies[0]));
     expect(surfaces).toContain("*bold*"); // mrkdwn styling is not control syntax; it survives
     expect(surfaces).toContain("https://example.invalid/x");
     expect(surfaces).toContain("5 &gt; 3"); // the comparison renders as ">" in Slack — visible, inert

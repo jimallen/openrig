@@ -31,7 +31,7 @@ import { createNodeFileIo } from "../src/adapters/node-file-io.js";
 function frontmatterOf(p: string): Record<string, unknown> {
   const content = fs.readFileSync(p, "utf8");
   const match = /^---\s*\n([\s\S]*?)\n---/.exec(content);
-  return match ? (YAML.parse(match[1]!) as Record<string, unknown>) : {};
+  return match ? (YAML.parse(must(match[1])) as Record<string, unknown>) : {};
 }
 
 describe("ScopeApproveService — re-approve/re-stamp (OPR.0.5.0.18)", () => {
@@ -107,7 +107,7 @@ describe("ScopeApproveService — re-approve/re-stamp (OPR.0.5.0.18)", () => {
     // the append-only rows reconstruct the FULL history (both attestations)
     const rows = auditBrowse.query({ scopeId: "OPR.X.18", approvalScope: "spec" }).rows;
     expect(rows).toHaveLength(2);
-    const amendment = rows.find((r) => r.actionId === result.actionId)!;
+    const amendment = must(rows.find((r) => r.actionId === result.actionId));
     const notes = must(amendment.auditNotes);
     expect(notes["re_approval"]).toBe(true);
     expect(notes["reason"]).toBe("PRD §3 amended after guard round 2");
@@ -117,7 +117,7 @@ describe("ScopeApproveService — re-approve/re-stamp (OPR.0.5.0.18)", () => {
     expect(amendment.actorSession).toBe("planner@rig"); // acting agent
     expect(amendment.reason).toContain("PRD §3 amended after guard round 2");
     // the PRIOR attestation row is untouched (append-only; nothing deleted)
-    const prior = rows.find((r) => r.actionId === first.actionId)!;
+    const prior = must(rows.find((r) => r.actionId === first.actionId));
     expect(must(prior.auditNotes)["re_approval"]).toBeUndefined();
   });
 
@@ -308,7 +308,7 @@ describe("ScopeApproveService — re-approve/re-stamp (OPR.0.5.0.18)", () => {
     // marker (the pre-P21/direct-caller row). No backfill, no re-label (house absent-never-fabricated).
     service().approve({ scopeTier: "slice", scopePath: base.scopePath, approvalScope: "spec", actorSession: "human@kernel" });
     const rows = auditBrowse.query({ scopeId: "OPR.X.18", approvalScope: "spec" }).rows;
-    expect(rows[0]!.identityProvenance).toBeNull();
+    expect(must(rows[0]).identityProvenance).toBeNull();
     expect(frontmatterOf(readmePath)["provenance"]).toBeUndefined();
   });
 
@@ -319,7 +319,7 @@ describe("ScopeApproveService — re-approve/re-stamp (OPR.0.5.0.18)", () => {
     expect(fm["approved-spec-priors"]).toBeUndefined();
     const rows = auditBrowse.query({ scopeId: "OPR.X.18" }).rows;
     expect(rows).toHaveLength(1);
-    const notes = must(rows[0]!.auditNotes);
+    const notes = must(must(rows[0]).auditNotes);
     expect(notes["re_approval"]).toBeUndefined();
     expect(notes["reason"]).toBeUndefined();
   });

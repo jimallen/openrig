@@ -6,6 +6,7 @@ import { messageId } from "../src/domain/seat-messaging/ports.js";
 import { targetNode } from "../src/domain/seat-messaging/target-node.js";
 import { nodeId } from "../src/domain/node-id.js";
 import type { ReplacementReturnItem, ReplacementReturnMember } from "../src/domain/seat-messaging/replacement-returns.js";
+import { must } from "./helpers/must.js";
 
 const databases: Database.Database[] = [];
 afterEach(() => { for (const db of databases.splice(0)) db.close(); });
@@ -28,13 +29,13 @@ describe("replacement returns", () => {
     expect(items).toEqual([]);
     f.store.settle(f.member("two", "unknown"), f.settle("two"), (item) => { items.push(item); return "created"; });
     expect(items).toHaveLength(1);
-    expect(items[0]!.absent).toMatchObject([{ id: "one", body: "first body" }]);
-    expect(items[0]!.unknown).toMatchObject([{ id: "two", body: "second body" }]);
+    expect(must(items[0]).absent).toMatchObject([{ id: "one", body: "first body" }]);
+    expect(must(items[0]).unknown).toMatchObject([{ id: "two", body: "second body" }]);
     const original = JSON.stringify(items[0]);
     f.insert.run("three", "late body");
     f.store.settle(f.member("three", "absent"), f.settle("three"), (item) => { items.push(item); return "created"; });
     expect(items).toHaveLength(2);
-    expect(items[1]!.qitemId).not.toBe(items[0]!.qitemId);
+    expect(must(items[1]).qitemId).not.toBe(must(items[0]).qitemId);
     expect(JSON.stringify(items[0])).toBe(original);
     f.store.sweep((item) => { items.push(item); return "created"; });
     expect(items).toHaveLength(2);
@@ -58,6 +59,6 @@ describe("replacement returns", () => {
     new SqliteReplacementReturns(f.db).sweep((item) => { items.push(item); return "created"; });
     new SqliteReplacementReturns(f.db).sweep((item) => { items.push(item); return "created"; });
     expect(items).toHaveLength(1);
-    expect(items[0]!.absent).toMatchObject([{ id: "one", body: "first" }]);
+    expect(must(items[0]).absent).toMatchObject([{ id: "one", body: "first" }]);
   });
 });

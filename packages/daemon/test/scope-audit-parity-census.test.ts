@@ -326,9 +326,9 @@ describeFr10("FR-10 backstops (OPR.0.4.4.19)", () => {
     });
     const finding = result.findings.find((f) => f.kind === "proof_artifact_c1_invalid");
     expectFr10(finding).toBeDefined();
-    expectFr10(finding!.path).toBe("/w/.../proof/rogue.md");
-    expectFr10(finding!.message).toContain("slice, candidate_sha, artifact_type, verdict, money_evidence");
-    expectFr10(finding!.remediation).toContain("rig proof add");
+    expectFr10(must(finding).path).toBe("/w/.../proof/rogue.md");
+    expectFr10(must(finding).message).toContain("slice, candidate_sha, artifact_type, verdict, money_evidence");
+    expectFr10(must(finding).remediation).toContain("rig proof add");
   });
 
   itFr10("C1: out-of-set values are flagged naming the closed sets; valid headers are clean", () => {
@@ -342,8 +342,8 @@ describeFr10("FR-10 backstops (OPR.0.4.4.19)", () => {
     });
     const finding = bad.findings.find((f) => f.kind === "proof_artifact_c1_invalid");
     expectFr10(finding).toBeDefined();
-    expectFr10(finding!.message).toContain("designer");
-    expectFr10(finding!.message).toContain("SHIP-IT");
+    expectFr10(must(finding).message).toContain("designer");
+    expectFr10(must(finding).message).toContain("SHIP-IT");
 
     const good = classifyScopeItem({
       ...base,
@@ -383,6 +383,7 @@ describeFr10("FR-10 backstops (OPR.0.4.4.19)", () => {
 // ---------------------------------------------------------------------------
 
 import { describe as describeDf, it as itDf, expect as expectDf } from "vitest";
+import { must } from "./helpers/must.js";
 
 describeDf("PM dogfood #1 — twin verdict parity: authored README vs pristine PRD", () => {
   const AUTHORED_README = "# S\n## Intent\nauthored intent\n## Mini-requirements\n1. first authored requirement\n## Proof contract\n- [ ] authored deliverable one — captured\n";

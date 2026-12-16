@@ -41,6 +41,7 @@ import { SqliteMissionControlAuditSearch } from "../src/adapters/sqlite-mission-
 import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 import { SqliteWorkflowInstances } from "../src/adapters/sqlite-workflow-instances.js";
 import { SqliteWorkflowStepTrails } from "../src/adapters/sqlite-workflow-step-trails.js";
+import { must } from "./helpers/must.js";
 
 const REPO_ROOT = resolve(import.meta.dirname, "..", "..", "..");
 
@@ -121,7 +122,7 @@ describe("T5 — shared-helper agreement across the three readers (the R3 pin, p
     const projector = new SliceDetailProjector({ reviewFiles: nodeReviewFiles, rigs: new SqliteSliceDetailRigs(db), items: sqliteQueuePorts(db).items, transitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), workflowStepTrails: new SqliteWorkflowStepTrails(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer, workflowSpecCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles) });
     const slice = indexer.get("97-crossread");
     expect(slice).toBeTruthy();
-    expect(projector.project(slice!).acceptance.totalItems).toBe(0);
+    expect(projector.project(must(slice)).acceptance.totalItems).toBe(0);
   });
 
   it("the same three readers all see an AUTHORED contract line (agreement holds in the positive too)", () => {
@@ -281,7 +282,7 @@ describe("PM dogfood #1 — authored README + pristine PRD: three-reader agreeme
       nowIso: "2026-07-20T00:00:00.000Z",
     });
     expect(r.plan.concise.text).not.toBeNull(); // RED pre-fix: no projection
-    expect(r.plan.concise.text!).toContain("first authored requirement");
+    expect(must(r.plan.concise.text)).toContain("first authored requirement");
     expect(r.delivered.items.map((i) => i.promised.text)).toEqual(["authored deliverable one"]);
   });
 
@@ -297,11 +298,11 @@ describe("PM dogfood #1 — authored README + pristine PRD: three-reader agreeme
     const projector = new SliceDetailProjector({ reviewFiles: nodeReviewFiles, rigs: new SqliteSliceDetailRigs(db2), items: sqliteQueuePorts(db2).items, transitions: sqliteQueuePorts(db2).transitions, workflowInstances: new SqliteWorkflowInstances(db2), workflowStepTrails: new SqliteWorkflowStepTrails(db2), actionQuestions: new SqliteMissionControlAuditSearch(db2), indexer, workflowSpecCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db2), nodeLifecycleFiles) });
     const slice = indexer.get("97-crossread");
     expect(slice).toBeTruthy();
-    const row = projector.project(slice!).acceptance.items.find((i) => i.text === "authored deliverable one");
+    const row = projector.project(must(slice)).acceptance.items.find((i) => i.text === "authored deliverable one");
     expect(row, "README-authored contract row must appear as an acceptance item").toBeTruthy();
     // The discriminator: the QA-verdict lift requires `promised` to carry the
     // README-authored contract item — impossible while extraction is PRD-only.
-    expect(row!.done).toBe(true);
-    expect(row!.doneVia).toBe("qa-verdict");
+    expect(must(row).done).toBe(true);
+    expect(must(row).doneVia).toBe("qa-verdict");
   });
 });

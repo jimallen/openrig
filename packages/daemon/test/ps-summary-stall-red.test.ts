@@ -22,6 +22,7 @@ import { seedHostShaped } from "./helpers/seed-host-shaped.js";
 import { buildStallApp } from "./fixtures/ps-stall-http-child.js";
 import { HEALTHZ_RESPONSIVENESS_BUDGET_MS } from "../src/domain/event-loop-monitor.js";
 import { waitBound, waitTimedOut, MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
+import { must } from "./helpers/must.js";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(HERE, "../../..");
@@ -199,11 +200,11 @@ describe("slice-04 ps/summary event-loop regression", () => {
         }, 3_000);
       }, 180_000);
 
-      child.stdout!.on("data", (d) => {
+      must(child.stdout).on("data", (d) => {
         if (out.length < CAP) out += String(d);
         if (out.length >= CAP && !outTrunc) { out = out.slice(0, CAP) + "\n…[stdout truncated]"; outTrunc = true; }
       });
-      child.stderr!.on("data", (d) => {
+      must(child.stderr).on("data", (d) => {
         if (err.length < CAP) err += String(d);
         if (err.length >= CAP && !errTrunc) { err = err.slice(0, CAP) + "\n…[stderr truncated]"; errTrunc = true; }
       });
@@ -211,11 +212,11 @@ describe("slice-04 ps/summary event-loop regression", () => {
       port = await new Promise<number>((resolve, reject) => {
         const bound = waitBound(150_000);
         const to = setTimeout(() => { reject(waitTimedOut("no READY within 150s; stderr=" + err, bound)); }, bound.ms);
-        child!.stdout!.on("data", () => {
+        must(must(child).stdout).on("data", () => {
           const m = /READY (\d+)/.exec(out);
           if (m) { clearTimeout(to); resolve(Number(m[1])); }
         });
-        child!.on("exit", (code) => { clearTimeout(to); reject(new Error(`child exited ${fixtureNumberText(code)} before READY; stderr=${err}`)); });
+        must(child).on("exit", (code) => { clearTimeout(to); reject(new Error(`child exited ${fixtureNumberText(code)} before READY; stderr=${err}`)); });
       });
       base = `http://127.0.0.1:${String(port)}`;
 

@@ -7,6 +7,7 @@ import {
   readRunRecords,
   type RunRecord,
 } from "./helpers/scenario-run-record.js";
+import { must } from "./helpers/must.js";
 
 // Slice 51-02 — the append-only run-record ledger (results-ledger shape): one row
 // per scenario so runs are comparable over time (proof item 3 pairs a FAIL with
@@ -34,8 +35,8 @@ describe("scenario run-record ledger", () => {
     appendRunRecord(p, rec("clean-lifecycle", "PASS"));
     const rows = readRunRecords(p);
     expect(rows).toHaveLength(1);
-    expect(rows[0]!.scenario).toBe("clean-lifecycle");
-    expect(rows[0]!.verdict).toBe("PASS");
+    expect(must(rows[0]).scenario).toBe("clean-lifecycle");
+    expect(must(rows[0]).verdict).toBe("PASS");
   });
 
   it("is append-only: multiple rows preserved in order, earlier bytes untouched", () => {
@@ -48,9 +49,9 @@ describe("scenario run-record ledger", () => {
     expect(afterSecond.startsWith(afterFirst)).toBe(true);
     const rows = readRunRecords(p);
     expect(rows.map((r) => r.scenario)).toEqual(["a", "b"]);
-    expect(rows[1]!.verdict).toBe("FAIL");
-    expect(rows[1]!.failedStep).toBe(2);
-    expect(rows[1]!.diff).toContain("observed");
+    expect(must(rows[1]).verdict).toBe("FAIL");
+    expect(must(rows[1]).failedStep).toBe(2);
+    expect(must(rows[1]).diff).toContain("observed");
   });
 
   it("each line is standalone valid JSON (JSONL)", () => {

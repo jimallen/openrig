@@ -10,6 +10,7 @@ import { SeatInventoryService } from "../src/domain/node-inventory.js";
 import { rigId } from "../src/domain/rig-id.js";
 import { nodeId } from "../src/domain/node-id.js";
 import { logicalId } from "../src/domain/logical-id.js";
+import { must } from "./helpers/must.js";
 
 function fixture() {
   const db = createDb();
@@ -38,7 +39,7 @@ it("seatRows answers domain-shaped values with no column names", () => {
     const rows = facts.seatRows({ rig: rigId("rig-1") });
     expect(rows).toHaveLength(2);
     expect(rows[0]).toMatchObject({ nodeId: "n1", rigId: "rig-1", logicalId: "dev.one" });
-    expect(Object.keys(rows[0]!).filter((key) => key.includes("_"))).toEqual([]);
+    expect(Object.keys(must(rows[0])).filter((key) => key.includes("_"))).toEqual([]);
   } finally { db.close(); }
 });
 
@@ -47,7 +48,7 @@ it("the other fact families expose named seat values rather than SQLite columns"
   try {
     db.prepare("INSERT INTO events (rig_id, node_id, type, payload, created_at) VALUES (?, NULL, 'restore.started', '{}', '2020-01-01 00:00:06')").run("rig-1");
     db.prepare("UPDATE sessions SET intentionally_stopped = 1, code_mode = 1 WHERE id = 's1'").run();
-    const seat = facts.seatRows({ rig: rigId("rig-1") })[0]!;
+    const seat = must(facts.seatRows({ rig: rigId("rig-1") })[0]);
     expect(seat).toMatchObject({ nodeId: "n1", sessionName: "dev-one@demo", bindingTerminalAddress: "t7", intentionallyStopped: true, sessionCodeMode: true });
     expect(facts.restoreEvents(rigId("rig-1"))[0]).toMatchObject({ rigId: "rig-1", nodeId: null, type: "restore.started" });
     expect(facts.startupContext(nodeId("n1"))).toMatchObject({ nodeId: "n1", projectionEntriesJson: "[]", resolvedFilesJson: "[]", startupActionsJson: "[]" });
@@ -55,7 +56,7 @@ it("the other fact families expose named seat values rather than SQLite columns"
     expect(facts.recentEvents(nodeId("n1"), 20)[0]).toMatchObject({ rigId: "rig-1", nodeId: "n1", createdAt: { text: "2020-01-01 00:00:05" } });
     expect(facts.edgesOf(rigId("rig-1"), nodeId("n1"))[0]).toEqual({ kind: "reviews", sourceId: "n1", targetId: "n2", srcLogical: "dev.one", tgtLogical: "dev.two" });
     for (const value of [seat, facts.restoreEvents()[0], facts.startupContext(nodeId("n1")), facts.seatRecordColumns(nodeId("n1")), facts.recentEvents(nodeId("n1"), 20)[0], facts.edgesOf(rigId("rig-1"), nodeId("n1"))[0]]) {
-      expect(Object.keys(value!).filter((key) => key.includes("_"))).toEqual([]);
+      expect(Object.keys(must(value)).filter((key) => key.includes("_"))).toEqual([]);
     }
   } finally { db.close(); }
 });
@@ -81,8 +82,8 @@ it("preserves unreadable stored timestamps in inventory output", () => {
   try {
     db.prepare("UPDATE nodes SET handover_at = 'damaged-handover' WHERE id = 'n1'").run();
     db.prepare("UPDATE events SET created_at = 'damaged-event' WHERE node_id = 'n1'").run();
-    expect(facts.seatRows({ rig: rigId("rig-1") })[0]!.handoverAt).toEqual({ at: null, text: "damaged-handover" });
-    expect(facts.recentEvents(nodeId("n1"), 20)[0]!.createdAt).toEqual({ at: null, text: "damaged-event" });
+    expect(must(facts.seatRows({ rig: rigId("rig-1") })[0]).handoverAt).toEqual({ at: null, text: "damaged-handover" });
+    expect(must(facts.recentEvents(nodeId("n1"), 20)[0]).createdAt).toEqual({ at: null, text: "damaged-event" });
     const detail = inventory.detail(rigId("rig-1"), logicalId("dev.one"));
     expect(JSON.stringify(detail)).toContain('"handoverAt":"damaged-handover"');
     expect(JSON.stringify(detail)).toContain('"createdAt":"damaged-event"');

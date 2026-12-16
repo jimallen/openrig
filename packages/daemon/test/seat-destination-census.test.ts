@@ -17,6 +17,7 @@ import { SqliteLocalSeatDirectory } from "../src/adapters/sqlite-local-seat-dire
 import { unmatchedDestinationAdvisory } from "../src/routes/queue.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { must } from "./helpers/must.js";
 
 /** The closure as it was in startup.ts, verbatim apart from its two inputs. */
 function oldTopologyDestinationAdvisory(db: Database.Database, rigRepo: RigRepository, sessionRef: string) {
@@ -128,9 +129,9 @@ describe("the new path answers what the old closure answered, byte for byte", ()
     expect(advised).toEqual(expect.arrayContaining(["prodcut-ba@target", "product.ba@target", "twin-c@twin", "edge.@target", ".edge@target", "typo@sortme"]));
     // an archived rig is not a known rig: even an address that matches nothing in it is no advice
     expect(advised).not.toContain("ghost-typo@archived-only");
-    expect(outcomes.find((outcome) => outcome.destination === "typo@sortme")!.now!.availableDestinations).toEqual(["a-early@sortme", "a-one@sortme", "b-two@sortme", "z-late@sortme"]);
+    expect(must(must(outcomes.find((outcome) => outcome.destination === "typo@sortme")).now).availableDestinations).toEqual(["a-early@sortme", "a-one@sortme", "b-two@sortme", "z-late@sortme"]);
     expect(outcomes.filter((outcome) => outcome.was === null).length).toBeGreaterThan(10);
-    const typo = outcomes.find((outcome) => outcome.destination === "prodcut-ba@target")!.now!;
+    const typo = must(must(outcomes.find((outcome) => outcome.destination === "prodcut-ba@target")).now);
     expect(typo.availableDestinations).toContain("product-ba@target");
     db.close();
   });
@@ -177,7 +178,7 @@ describe("findUnmatchedDestination through a fake directory (no database)", () =
     });
   });
   it("carries facts and no sentence", () => {
-    const found = findUnmatchedDestination("dev-oen@r", fake(world))!;
+    const found = must(findUnmatchedDestination("dev-oen@r", fake(world)));
     expect(Object.keys(found).sort()).toEqual(["availableDestinations", "destinationSession", "kind", "rig"]);
     expect(JSON.stringify(found)).not.toMatch(/Suspected|typo|guarantee/);
   });

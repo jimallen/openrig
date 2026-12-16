@@ -17,6 +17,7 @@ import { specFileTrustProblem } from "../src/domain/provider/codex/codex-mcp-ser
 import { runningShippedSpecsRoot } from "../src/domain/builtin-startup-files.js";
 import { PERMISSIVE_JUDGE_IO } from "./helpers/spec-source-trust.js";
 import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
+import { must } from "./helpers/must.js";
 
 const SPEC = (name: string) => `version: "0.2"\nname: ${name}\npods:\n  - id: dev\n    label: dev\n    members:\n      - id: impl\n        agent_ref: "local:agents/impl"\n        profile: default\n        runtime: claude-code\n        cwd: .\n    edges: []\nedges: []\n`;
 
@@ -243,17 +244,17 @@ describe("OF-103 judgeSpecSource: one judgement for record and read", () => {
     it("takes the roots from the MCP trust it is given, and its shared-docs rigs folder from the caller: exactly what it is handed, no default of its own", () => {
       const built = specSourceTrustOf(nodeSpecSourceFiles, { specRoots: () => ["/a", "/b"], io: NODE_PATH_JUDGE_IO }, () => "/chosen/rigs");
       expect(built.roots()).toEqual(["/a", "/b"]);
-      expect(built.exactDepthRoot!()).toBe("/chosen/rigs");
-      expect(specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }, () => "/other/rigs").exactDepthRoot!()).toBe("/other/rigs");
+      expect(must(built.exactDepthRoot)()).toBe("/chosen/rigs");
+      expect(must(specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }, () => "/other/rigs").exactDepthRoot)()).toBe("/other/rigs");
       expect(specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }, testSharedDocsRigsRoot).roots()).toEqual([]);   // no roots wired: nothing is trusted, it never fails open
     });
 
     it("reads the folder it was handed at each ask, so a moved root is followed", () => {
       let root = "/first/rigs";
       const built = specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }, () => root);
-      expect(built.exactDepthRoot!()).toBe("/first/rigs");
+      expect(must(built.exactDepthRoot)()).toBe("/first/rigs");
       root = "/second/rigs";
-      expect(built.exactDepthRoot!()).toBe("/second/rigs");
+      expect(must(built.exactDepthRoot)()).toBe("/second/rigs");
     });
   });
 });
@@ -279,7 +280,7 @@ describe("OF-49 specFileTrustProblem: the regular-file rule and the message for 
     const other = path.join(root, "old", "node_modules", "@openrig", "cli", "daemon", "specs", "rigs", "team", "rig.yaml");
     fs.mkdirSync(path.dirname(other), { recursive: true });
     fs.writeFileSync(other, SPEC("team"));
-    const problem = specFileTrustProblem(other, [path.join(root, "release")], null, PERMISSIVE_JUDGE_IO)!;
+    const problem = must(specFileTrustProblem(other, [path.join(root, "release")], null, PERMISSIVE_JUDGE_IO));
     expect(problem).toContain("bundled specs of another OpenRig install");
     expect(problem).toContain(runningShippedSpecsRoot());
     // An ordinary outside path keeps the general wording.

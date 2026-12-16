@@ -19,6 +19,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { freshOccupantRelations, readFreshOccupantRelations } from "../src/domain/fresh-occupant-relation.js";
 import { previewSessionRows } from "../src/domain/restore-plan-preview.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { must } from "./helpers/must.js";
 
 interface Row { id: string; seat: string; name: string; status: string; origin?: string; at: string; stopped?: number; codeMode?: number; home?: string }
 
@@ -32,7 +33,7 @@ interface World {
 }
 
 const open: Database.Database[] = [];
-afterEach(() => { while (open.length) open.pop()!.close(); });
+afterEach(() => { while (open.length) must(open.pop()).close(); });
 
 /** Seats of rig A: s1 (newest row exited), s2 (two live rows), s3 (two live rows with the same created_at), s4 (never ran), s5 (id order against created_at
  *  order), s6 (a detached row under a live one). Rig B: t1. Times are written as fixed text so ties and orders are exact. */
@@ -81,7 +82,7 @@ describe("session reads: the port and the registry's copy answer alike, and both
     const w = world(createFullTestDb());
     const before = w.records.sessionsOfRig(w.rigA);
     expect(before.find((session) => session.id === "a1")).toBeDefined();
-    const other = before.find((session) => session.id === "a2")!.restorePolicy;
+    const other = must(before.find((session) => session.id === "a2")).restorePolicy;
     w.records.setRestorePolicy("a1", "checkpoint_only");
     w.records.setRestorePolicy("missing", "relaunch_fresh");
     const after = w.records.sessionsOfRig(w.rigA);
@@ -125,7 +126,7 @@ describe("session reads: the port and the registry's copy answer alike, and both
     w.db.prepare(`UPDATE sessions SET restore_policy = 'fresh', resume_type = 'native', resume_token = 'token-a',
       resume_provenance = 'hook', resume_last_verified = '2024-01-02', resume_last_probe_status = 'resumable',
       startup_status = 'completed', startup_completed_at = 'damaged-time', fresh_start = 1 WHERE id = 'a1'`).run();
-    const rig = new RigRepository(new SqliteRigRepositoryRecords(w.db)).getRig(w.rigA)!;
+    const rig = must(new RigRepository(new SqliteRigRepositoryRecords(w.db)).getRig(w.rigA));
     const selected = [w.seat("s1"), w.seat("s3")];
     const selectedRig = { ...rig, nodes: rig.nodes.filter((node) => selected.includes(node.id)) };
     const pending = (id: string, seatName: string, status: string) => ({
@@ -196,7 +197,7 @@ describe("session reads: the port and the registry's copy answer alike, and both
   });
 
   it("sessionsOfRig: a row is read as a Session (status, origin, policy default, startup default, ids)", () => {
-    const c2 = w.records.sessionsOfRig(w.rigA).find((s) => s.id === "c2")!;
+    const c2 = must(w.records.sessionsOfRig(w.rigA).find((s) => s.id === "c2"));
     expect(c2).toMatchObject({ id: "c2", nodeId: w.seat("s3"), sessionName: "s3-second", status: "unknown", origin: "claimed", restorePolicy: "resume_if_possible", startupStatus: "pending", resumeToken: null });
     expect(w.registry.getSessionsForRig(w.rigA).find((s) => s.id === "c2")).toEqual(c2);
   });
@@ -229,7 +230,7 @@ describe("session reads: the port and the registry's copy answer alike, and both
   it("claimedLiveSessionNamesOfRig: a seat with two live adopted rows gets both names", () => {
     w.db.prepare("INSERT INTO sessions (id, node_id, session_name, status, origin, created_at) VALUES ('a3', ?, 's1-claimed-too', 'idle', 'claimed', '2020-01-01 00:00:03')").run(w.seat("s1"));
     const viaPort = w.records.claimedLiveSessionNamesOfRig(w.rigA);
-    expect([...viaPort.get(w.seat("s1"))!].sort()).toEqual(["s1-claimed", "s1-claimed-too"]);
+    expect([...must(viaPort.get(w.seat("s1")))].sort()).toEqual(["s1-claimed", "s1-claimed-too"]);
   });
 
   it("latestSessionOf: the newest row BY ID (not by created_at), whatever its status; null for a seat that never ran", () => {
