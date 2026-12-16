@@ -153,7 +153,7 @@ export function specLibraryRoutes(): Hono {
           if (composeServices && typeof composeServices === "object") {
             const preview = Object.entries(composeServices).map(([name, svc]) => ({
               name,
-              image: (svc["image"] as string) ?? undefined,
+              image: svc["image"] as string | undefined,
             }));
             services["composePreview"] = { services: preview };
           }

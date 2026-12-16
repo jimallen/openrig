@@ -184,7 +184,7 @@ function addRigText(source: string, projectId: string, rigName: string): string 
   const before = (parseDocument(source).toJS() as { projects?: Record<string, unknown>[] } | null)?.projects;
   const after = parseDocument(edited);
   if (!Array.isArray(before) || after.errors.length > 0) return null;
-  const expected = before.map((p) => (p["id"] === projectId ? { ...p, rigs: [...((p["rigs"] as unknown[]) ?? []), rigName] } : p));
+  const expected = before.map((p) => (p["id"] === projectId ? { ...p, rigs: [...((p["rigs"] as unknown[] | undefined) ?? []), rigName] } : p));
   return JSON.stringify((after.toJS() as { projects?: unknown[] }).projects) === JSON.stringify(expected) ? edited : null;
 }
 

@@ -68,12 +68,13 @@ export function filesRoutes(): Hono {
   }
 
   function pathSafetyErrorResponse(c: { json: (body: unknown, status?: number) => Response }, err: FilePathSafetyError): Response {
+    const code: string = err.code;
     const status =
-      err.code === "root_unknown" ? 400
-      : err.code === "path_invalid" || err.code === "path_escape" ? 400
-      : err.code === "path_protected" ? 403
-      : err.code === "stat_failed" ? 404
-      : err.code === "not_a_file" || err.code === "not_a_directory" ? 400
+      code === "root_unknown" ? 400
+      : code === "path_invalid" || code === "path_escape" ? 400
+      : code === "path_protected" ? 403
+      : code === "stat_failed" ? 404
+      : code === "not_a_file" || code === "not_a_directory" ? 400
       : 500;
     return c.json({ error: err.code, message: err.message, ...(err.details ?? {}) }, status);
   }

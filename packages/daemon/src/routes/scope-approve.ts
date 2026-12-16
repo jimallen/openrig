@@ -41,10 +41,11 @@ export function scopeApproveRoutes(): Hono {
     const identity = requireActingIdentity(c, { verb: "scope approval", route: "scope.approve", bodyClaim: body.actorSession });
     if (!identity.ok) return identity.response;
     // Omitting approvalScope means delivery (back-compatible default).
-    const approvalScope: ApprovalScope = body.approvalScope === undefined ? "delivery" : (body.approvalScope as ApprovalScope);
-    if (approvalScope !== "spec" && approvalScope !== "delivery") {
+    const rawApprovalScope: unknown = body.approvalScope === undefined ? "delivery" : body.approvalScope;
+    if (rawApprovalScope !== "spec" && rawApprovalScope !== "delivery") {
       return c.json({ error: "approval_scope_invalid", message: "approvalScope must be 'spec' or 'delivery' (omit for delivery)" }, 400);
     }
+    const approvalScope: ApprovalScope = rawApprovalScope;
 
     const indexer = c.get("sliceIndexer");
     const actionLog = c.get("missionControlActionLog");

@@ -221,8 +221,8 @@ export class TranscriptStore {
   readonly loopYield: LoopYield;
 
   constructor(opts: TranscriptStoreOpts) {
-    this.files = requireTranscriptFiles(opts?.files, "TranscriptStore");
-    this.loopYield = requireLoopYield(opts?.loopYield, "TranscriptStore");
+    this.files = requireTranscriptFiles(opts.files, "TranscriptStore");
+    this.loopYield = requireLoopYield(opts.loopYield, "TranscriptStore");
     this.root = opts.transcriptsRoot;
     this._enabled = opts.enabled ?? true;
     this.staleAfterMs = opts.staleAfterMs ?? DEFAULT_TRANSCRIPT_STALE_AFTER_MS;

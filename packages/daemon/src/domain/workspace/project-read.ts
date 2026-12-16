@@ -33,7 +33,7 @@ export interface ProjectRead { id: string; root: string; name: string; sourcePat
 export function projectCatalogPaths(settingsStore: Pick<SettingsReader, "resolveOne"> | undefined): { workspace: string; catalog: string } {
   const workspace = settingsStore?.resolveOne("workspace.root").value;
   if (typeof workspace !== "string" || !workspace) throw new ProjectReadError("workspace_root_missing", "Workspace root is not configured");
-  const configured = settingsStore?.resolveOne("workspace.catalog_path").value;
+  const configured = settingsStore.resolveOne("workspace.catalog_path").value;
   return { workspace, catalog: typeof configured === "string" && configured ? configured : path.join(workspace, "workspace.yaml") };
 }
 export function insideProject(reader: ProjectReader, root: string, target: string): string {

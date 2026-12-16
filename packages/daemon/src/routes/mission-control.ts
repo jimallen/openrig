@@ -318,7 +318,8 @@ export function missionControlRoutes(): Hono {
   // MUST come BEFORE /views/:view-name catchall (route-order discipline
   // per PL-004 Phase A R1 lesson).
   app.get("/audit", (c) => {
-    const audit = getAuditBrowse(c);
+    const maybeDep = <T>(value: T): T | undefined => value;
+    const audit = maybeDep(getAuditBrowse(c));
     if (!audit) return c.json({ error: "audit_browse_unavailable" }, 500);
     const qitemId = c.req.query("qitem_id") || undefined;
     const actionVerb = c.req.query("action_verb") || undefined;
