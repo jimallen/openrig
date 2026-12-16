@@ -50,7 +50,7 @@ const ACCEPTANCE_SPEC = `workflow:
 describe("workflow project typed acceptance — real CLI to HTTP boundary", () => {
   let db: Database.Database;
   let runtime: WorkflowRuntime;
-  let server: ReturnType<typeof serve>;
+  let server: ReturnType<typeof serve> | undefined;
   let url: string;
   let dir: string;
 
@@ -88,7 +88,9 @@ describe("workflow project typed acceptance — real CLI to HTTP boundary", () =
   afterEach(async () => {
     vi.unstubAllEnvs();
     process.exitCode = undefined;
-    if (server) await new Promise<void>((resolve) => server.close(() => resolve()));
+    const activeServer = server;
+    server = undefined;
+    if (activeServer) await new Promise<void>((resolve) => activeServer.close(() => resolve()));
     db.close();
     rmSync(dir, { recursive: true, force: true });
   });

@@ -1988,6 +1988,9 @@ export const NO_UNNECESSARY_CONDITION_FILES = [
   "packages/cli/test/up.test.ts",
   "packages/cli/test/vgjv-stalled-daemon-diagnosis.test.ts",
   "packages/cli/test/whoami-hc-identity.real.test.ts",
+  // cli cohort 2/2 slice 1/1 (workspaces-oi4t.23.89)
+  "packages/cli/test/workflow-acceptance-cli.test.ts",
+  "packages/cli/test/yrq3-rig-handle-refusal.test.ts",
 ];
 
 export default defineConfig(
