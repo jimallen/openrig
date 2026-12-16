@@ -29,7 +29,7 @@ const servers: http.Server[] = [];
 const timers: ReturnType<typeof setTimeout>[] = [];
 afterEach(async () => {
   for (const timer of timers.splice(0)) clearTimeout(timer);
-  for (const server of servers.splice(0)) { server.closeAllConnections(); await new Promise<void>((resolve) => server.close(() => resolve())); }
+  for (const server of servers.splice(0)) { server.closeAllConnections(); await new Promise<void>((resolve) => server.close(() => { resolve(); })); }
   activeRequestTimeoutMs = DEFAULT_REQUEST_TIMEOUT_MS;
   vi.restoreAllMocks(); resetFetchAllowlist(); process.exitCode = 0;
 });

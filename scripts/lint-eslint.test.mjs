@@ -143,7 +143,7 @@ test("oi4t.23.60: no-confusing-void-expression is enabled at error on its positi
   const ruleName = "@typescript-eslint/no-confusing-void-expression";
   const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
   assert.ok(javascript.rules[ruleName] === undefined || OFF.has(severity(javascript.rules[ruleName])), `${ruleName} must stay off JavaScript`);
-  assert.ok(NO_CONFUSING_VOID_EXPRESSION_FILES.length >= 344);
+  assert.ok(NO_CONFUSING_VOID_EXPRESSION_FILES.length >= 360);
   const voidCliC1S1Files = [
     "packages/cli/test/config-store-extended.test.ts",
     "packages/cli/test/b67f-connection-auth.test.ts",
@@ -336,6 +336,27 @@ test("oi4t.23.60: no-confusing-void-expression is enabled at error on its positi
   ];
   for (const relPath of voidCliC2S4Files) {
     assert.ok(NO_CONFUSING_VOID_EXPRESSION_FILES.includes(relPath), `workspaces-oi4t.23.178 file missing from NO_CONFUSING_VOID_EXPRESSION_FILES: ${relPath}`);
+  }
+  const voidCliC2S5Files = [
+    "packages/cli/test/slack-verify-transport.test.ts",
+    "packages/cli/test/snapshot-restore.test.ts",
+    "packages/cli/test/specs.test.ts",
+    "packages/cli/test/start-kernel-evidence.test.ts",
+    "packages/cli/test/sweep-c-config-boot-key-notice.test.ts",
+    "packages/cli/test/team-permission-parser.test.ts",
+    "packages/cli/test/terminal-open-budget.test.ts",
+    "packages/cli/test/transport-client-budget.test.ts",
+    "packages/cli/test/tui-commands-dump.test.ts",
+    "packages/cli/test/walk-profile.test.ts",
+    "packages/cli/test/whoami-bounded-peers.test.ts",
+    "packages/cli/test/workflow-acceptance-cli.test.ts",
+    "packages/cli/test/workflow-command-refusal-hint.test.ts",
+    "packages/cli/test/workflow-follow-refusal-hint.test.ts",
+    "packages/cli/test/workspaces-3ctl-start-under-load.test.ts",
+    "packages/cli/test/yrq3-daemon-kernel-refusal.test.ts",
+  ];
+  for (const relPath of voidCliC2S5Files) {
+    assert.ok(NO_CONFUSING_VOID_EXPRESSION_FILES.includes(relPath), `workspaces-oi4t.23.179 file missing from NO_CONFUSING_VOID_EXPRESSION_FILES: ${relPath}`);
   }
   for (const rel of NO_CONFUSING_VOID_EXPRESSION_FILES) {
     const cfg = await eslint.calculateConfigForFile(join(ROOT, rel));

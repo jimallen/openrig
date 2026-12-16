@@ -90,7 +90,7 @@ describe("workflow project typed acceptance — real CLI to HTTP boundary", () =
     process.exitCode = undefined;
     const activeServer = server;
     server = undefined;
-    if (activeServer) await new Promise<void>((resolve) => activeServer.close(() => resolve()));
+    if (activeServer) await new Promise<void>((resolve) => activeServer.close(() => { resolve(); }));
     db.close();
     rmSync(dir, { recursive: true, force: true });
   });

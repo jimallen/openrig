@@ -49,7 +49,7 @@ it("does not hold workflow follow on a stalled 403 body", async () => {
       io: { out: () => {}, err: () => {}, sleep: () => Promise.resolve(), fetchImpl: fetch },
     });
     expect(code).toBe(0); expect(performance.now() - started).toBeLessThan(1000);
-  } finally { server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); }
+  } finally { server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => { resolve(); })); }
 });
 
 it.each([

@@ -11,7 +11,7 @@ import { slackTransportFromFetch } from "../../daemon/src/adapters/slack-http-tr
 import { slackSurfaceStub } from "./helpers/slack-surface.js";
 
 const homes: string[] = [];
-afterEach(() => { homes.splice(0).forEach((home) => rmSync(home, { recursive: true, force: true })); process.exitCode = 0; });
+afterEach(() => { homes.splice(0).forEach((home) => { rmSync(home, { recursive: true, force: true }); }); process.exitCode = 0; });
 
 function setup(injected?: SlackTransport) {
   const home = mkdtempSync(join(tmpdir(), "slack-verify-transport-"));

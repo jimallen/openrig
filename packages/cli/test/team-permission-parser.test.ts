@@ -21,7 +21,7 @@ beforeAll(() => {
   // neither stage contacts a daemon or performs a lifecycle operation.
   writeFileSync(join(home, "rig"), `#!${process.execPath}\nconsole.log(JSON.stringify(process.argv.slice(2)));\n`, { mode: 0o755 });
 });
-afterAll(() => rmSync(home, { recursive: true, force: true }));
+afterAll(() => { rmSync(home, { recursive: true, force: true }); });
 
 async function parse(command: string) {
   const shell = spawnSync("/bin/bash", ["--noprofile", "--norc", "-c", command], {

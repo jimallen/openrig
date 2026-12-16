@@ -48,7 +48,7 @@ describe("workflow command stream refusal guidance", () => {
           expect(stdout).toEqual(verb === "run" ? ["● instance fixture created — following"] : []);
         }
         expect(stderr.join("")).toContain("Connect before following workflows.");
-      } finally { log.mockRestore(); err.mockRestore(); process.exitCode = previousExit; server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); }
+      } finally { log.mockRestore(); err.mockRestore(); process.exitCode = previousExit; server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => { resolve(); })); }
     },
   );
 });

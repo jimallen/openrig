@@ -37,6 +37,6 @@ it("reports the kernel refusal from daemon start's readiness wait", async () => 
     expect(errors.join("\n")).toContain("Resolve kernel peer trust.");
   } finally {
     server.closeAllConnections();
-    await new Promise<void>((resolve) => server.close(() => resolve()));
+    await new Promise<void>((resolve) => server.close(() => { resolve(); }));
   }
 });
