@@ -39,7 +39,7 @@ async function readErrorFor(status: number): Promise<unknown> {
   const { result } = renderHook(() => useFilesRead("ws", "some/file.md"), {
     wrapper: makeWrapper(),
   });
-  await waitFor(() => expect(result.current.isError).toBe(true));
+  await waitFor(() => { expect(result.current.isError).toBe(true); });
   return result.current.error;
 }
 

@@ -61,7 +61,7 @@ async function oneClickApprove(hostId?: string) {
     ...(hostId !== undefined ? { hostId } : {}),
   });
   fireEvent.click(getByTestId("mc-verb-approve"));
-  await waitFor(() => expect(actionCalls.length).toBe(1));
+  await waitFor(() => { expect(actionCalls.length).toBe(1); });
   const call = actionCalls[0];
   if (!call) throw new Error("Expected one action call");
   return call;

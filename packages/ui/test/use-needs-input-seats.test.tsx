@@ -53,7 +53,7 @@ describe("useNeedsInputSeats", () => {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const { result } = renderHook(() => useNeedsInputSeats(), { wrapper: wrapper(client) });
 
-    await waitFor(() => expect(result.current.data).toHaveLength(1));
+    await waitFor(() => { expect(result.current.data).toHaveLength(1); });
     expect(result.current.data?.[0]).toMatchObject({
       logicalId: "orch1.lead",
       sessionName: "orch1-lead@product-team",

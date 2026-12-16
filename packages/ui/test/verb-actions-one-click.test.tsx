@@ -86,7 +86,7 @@ describe("VerbActions — one-click approve (OPR.0.3.3.20)", () => {
     // No select step appeared — the confirm row never rendered.
     expect(queryByTestId("mc-verb-submit")).toBeNull();
 
-    await waitFor(() => expect(onOptimisticOutcome).toHaveBeenCalledTimes(1));
+    await waitFor(() => { expect(onOptimisticOutcome).toHaveBeenCalledTimes(1); });
     const firstOptimisticCall = onOptimisticOutcome.mock.calls[0];
     if (!firstOptimisticCall) throw new Error("expected 1 onOptimisticOutcome call");
     const outcome = firstOptimisticCall[0] as FeedActionOutcome;

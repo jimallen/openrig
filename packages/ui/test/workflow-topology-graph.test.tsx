@@ -48,7 +48,7 @@ function handleVector(topology: Topology): Record<string, string> {
   return vec;
 }
 
-afterEach(() => cleanup());
+afterEach(() => { cleanup(); });
 
 describe("WF-4 Q-B: pure handle assignment", () => {
   it("computeStepDepths is shortest-path from entry (A=0, B=1, C=2)", () => {

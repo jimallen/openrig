@@ -146,7 +146,7 @@ test("oi4t.23.60: no-confusing-void-expression is enabled at error on its positi
   const ruleName = "@typescript-eslint/no-confusing-void-expression";
   const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
   assert.ok(javascript.rules[ruleName] === undefined || OFF.has(severity(javascript.rules[ruleName])), `${ruleName} must stay off JavaScript`);
-  assert.ok(NO_CONFUSING_VOID_EXPRESSION_FILES.length >= 1162);
+  assert.ok(NO_CONFUSING_VOID_EXPRESSION_FILES.length >= 1180);
   const slice_workspaces_oi4t_23_68_files = [
     "packages/cli/test/config-store-extended.test.ts",
     "packages/cli/test/b67f-connection-auth.test.ts",
@@ -598,6 +598,29 @@ test("oi4t.23.60: no-confusing-void-expression is enabled at error on its positi
   ];
   for (const relPath of slice_workspaces_oi4t_23_182_files) {
     assert.ok(NO_CONFUSING_VOID_EXPRESSION_FILES.includes(relPath), `workspaces-oi4t.23.182 file missing from NO_CONFUSING_VOID_EXPRESSION_FILES: ${relPath}`);
+  }
+  const slice_workspaces_oi4t_23_183_files = [
+    "packages/ui/test/opr-0.4.1.13-table-crash.test.tsx",
+    "packages/ui/test/p5-2-bounce-rig-expand-persistence.test.tsx",
+    "packages/ui/test/p5-slice-scope.test.tsx",
+    "packages/ui/test/prooftab-state-copy.test.tsx",
+    "packages/ui/test/rig-spec-display-agent-ref.test.tsx",
+    "packages/ui/test/spec-display.test.tsx",
+    "packages/ui/test/steeringtab-brief-state-copy.test.tsx",
+    "packages/ui/test/terminal-launcher.test.tsx",
+    "packages/ui/test/tests-verification-tab.test.tsx",
+    "packages/ui/test/use-files-read-error.test.tsx",
+    "packages/ui/test/use-mission-progress-status.test.tsx",
+    "packages/ui/test/use-needs-input-seats.test.tsx",
+    "packages/ui/test/use-scope-markdown-state.test.tsx",
+    "packages/ui/test/verb-actions-one-click.test.tsx",
+    "packages/ui/test/verb-actions-remote-host.test.tsx",
+    "packages/ui/test/workflow-taken-edges.test.tsx",
+    "packages/ui/test/workflow-topology-graph.test.tsx",
+    "packages/ui/twin/eventsource-stub.ts",
+  ];
+  for (const relPath of slice_workspaces_oi4t_23_183_files) {
+    assert.ok(NO_CONFUSING_VOID_EXPRESSION_FILES.includes(relPath), `workspaces-oi4t.23.183 file missing from NO_CONFUSING_VOID_EXPRESSION_FILES: ${relPath}`);
   }
   for (const rel of NO_CONFUSING_VOID_EXPRESSION_FILES) {
     const cfg = await eslint.calculateConfigForFile(join(ROOT, rel));

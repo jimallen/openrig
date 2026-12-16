@@ -7,7 +7,7 @@ import { DrawerSelectionContext } from "../src/components/AppShell.js";
 import { RigSpecDisplay } from "../src/components/RigSpecDisplay.js";
 import type { RigSpecReview } from "../src/hooks/useSpecReview.js";
 
-afterEach(() => cleanup());
+afterEach(() => { cleanup(); });
 
 function reviewWith(agentRef: string): RigSpecReview {
   return {
