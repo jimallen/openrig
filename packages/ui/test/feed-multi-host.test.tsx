@@ -61,7 +61,7 @@ describe("useAttentionItems — endpoint selection + the no-bearer negative (FR-
       return Promise.resolve(new Response(JSON.stringify([item("q-1")]), { status: 200, headers: { "Content-Type": "application/json" } }));
     }));
     const { result } = renderHook(() => useAttentionItems(50, false), { wrapper });
-    await waitFor(() => expect(result.current.data).toBeDefined());
+    await waitFor(() => { expect(result.current.data).toBeDefined(); });
     expect(result.current.data).toEqual({ items: [item("q-1")], hosts: [] });
     expect(calls).toHaveLength(1);
     const firstCall = must(calls[0], "first fetch call");
@@ -87,7 +87,7 @@ describe("useAttentionItems — endpoint selection + the no-bearer negative (FR-
       ));
     }));
     const { result } = renderHook(() => useAttentionItems(50, true), { wrapper });
-    await waitFor(() => expect(result.current.data).toBeDefined());
+    await waitFor(() => { expect(result.current.data).toBeDefined(); });
     const firstCall = must(calls[0], "first fetch call");
     const data = must(result.current.data, "attention items data");
     expect(firstCall.url).toBe("/api/queue/attention-aggregate");

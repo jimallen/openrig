@@ -35,7 +35,7 @@ export function usePreviewPins(): {
     pins,
     maxPins: previewPinStore.getMaxPins(),
     pin: (p) => previewPinStore.pin(p),
-    unpin: (rigId, logicalId) => previewPinStore.unpin(rigId, logicalId),
+    unpin: (rigId, logicalId) => { previewPinStore.unpin(rigId, logicalId); },
     isPinned: (rigId, logicalId) => previewPinStore.isPinned(rigId, logicalId),
   };
 }

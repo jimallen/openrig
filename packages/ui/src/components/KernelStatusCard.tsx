@@ -115,7 +115,7 @@ export function KernelStatusCard(): JSX.Element {
         src={src}
         primaryLabel="Restore kernel ▸"
         primaryDisabled={restoreDisabled}
-        onPrimary={() => setModalOpen(true)}
+        onPrimary={() => { setModalOpen(true); }}
         testId="kernel-status-card"
       />
       {kernelRig ? (

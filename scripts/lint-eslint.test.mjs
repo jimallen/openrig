@@ -146,7 +146,7 @@ test("oi4t.23.60: no-confusing-void-expression is enabled at error on its positi
   const ruleName = "@typescript-eslint/no-confusing-void-expression";
   const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
   assert.ok(javascript.rules[ruleName] === undefined || OFF.has(severity(javascript.rules[ruleName])), `${ruleName} must stay off JavaScript`);
-  assert.ok(NO_CONFUSING_VOID_EXPRESSION_FILES.length >= 1102);
+  assert.ok(NO_CONFUSING_VOID_EXPRESSION_FILES.length >= 1132);
   const slice_workspaces_oi4t_23_68_files = [
     "packages/cli/test/config-store-extended.test.ts",
     "packages/cli/test/b67f-connection-auth.test.ts",
@@ -528,6 +528,41 @@ test("oi4t.23.60: no-confusing-void-expression is enabled at error on its positi
   ];
   for (const relPath of slice_workspaces_oi4t_23_180_files) {
     assert.ok(NO_CONFUSING_VOID_EXPRESSION_FILES.includes(relPath), `workspaces-oi4t.23.180 file missing from NO_CONFUSING_VOID_EXPRESSION_FILES: ${relPath}`);
+  }
+  const slice_workspaces_oi4t_23_181_files = [
+    "packages/ui/src/components/workflow/WorkflowInstancePage.tsx",
+    "packages/ui/src/hooks/usePrefersReducedMotion.ts",
+    "packages/ui/test/feed-multi-host.test.tsx",
+    "packages/ui/test/live-node-details.test.tsx",
+    "packages/ui/test/owned-chrome-reaper.test.ts",
+    "packages/ui/test/topology-archive-section.test.tsx",
+    "packages/ui/test/use-files-list-focus-refetch.test.tsx",
+    "packages/ui/src/components/AgentSpecValidateFlow.tsx",
+    "packages/ui/src/components/BundleInspector.tsx",
+    "packages/ui/src/components/KernelStatusCard.tsx",
+    "packages/ui/src/components/LiveNodeDetails.tsx",
+    "packages/ui/src/components/PackageList.tsx",
+    "packages/ui/src/components/RigCard.tsx",
+    "packages/ui/src/components/RigChatPanel.tsx",
+    "packages/ui/src/components/RigStatusControl.tsx",
+    "packages/ui/src/components/ThemeProvider.tsx",
+    "packages/ui/src/components/ThemeSelector.tsx",
+    "packages/ui/src/components/drawer-triggers/FileReferenceTrigger.tsx",
+    "packages/ui/src/components/drawer-triggers/QueueItemTrigger.tsx",
+    "packages/ui/src/components/drawer-triggers/SubSpecTrigger.tsx",
+    "packages/ui/src/components/drawer-viewers/QueueItemViewer.tsx",
+    "packages/ui/src/components/for-you/LevelControl.tsx",
+    "packages/ui/src/components/for-you/UndoToast.tsx",
+    "packages/ui/src/components/mission-control/components/CompactStatusRow.tsx",
+    "packages/ui/src/components/preview/usePreviewPins.ts",
+    "packages/ui/src/components/project/ArtifactsNavigator.tsx",
+    "packages/ui/src/components/project/Lightbox.tsx",
+    "packages/ui/src/components/project/ProjectMetaPrimitives.tsx",
+    "packages/ui/src/components/project/ProofImageViewer.tsx",
+    "packages/ui/src/components/project/WorkspacePortfolioPanel.tsx",
+  ];
+  for (const relPath of slice_workspaces_oi4t_23_181_files) {
+    assert.ok(NO_CONFUSING_VOID_EXPRESSION_FILES.includes(relPath), `workspaces-oi4t.23.181 file missing from NO_CONFUSING_VOID_EXPRESSION_FILES: ${relPath}`);
   }
   for (const rel of NO_CONFUSING_VOID_EXPRESSION_FILES) {
     const cfg = await eslint.calculateConfigForFile(join(ROOT, rel));

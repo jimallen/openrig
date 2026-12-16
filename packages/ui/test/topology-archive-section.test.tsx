@@ -60,7 +60,7 @@ function renderTree() {
 describe("TopologyTreeView Archive section (OPR.0.3.3.19)", () => {
   it("renders the Archive node and does NOT fetch archived rigs while collapsed", async () => {
     renderTree();
-    await waitFor(() => expect(screen.getByTestId("topology-archive-section")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("topology-archive-section")).toBeTruthy(); });
     // Lazy: the archived-only endpoint must not be hit before expansion.
     const archivedCalls = mockFetch.mock.calls.filter((c) => c[0] === "/api/rigs/summary?archived=only");
     expect(archivedCalls.length).toBe(0);
@@ -72,7 +72,7 @@ describe("TopologyTreeView Archive section (OPR.0.3.3.19)", () => {
     const toggle = section.querySelector("button");
     if (!toggle) throw new Error("Expected toggle button inside topology-archive-section");
     fireEvent.click(toggle);
-    await waitFor(() => expect(screen.getByTestId("topology-rig-r-arc")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("topology-rig-r-arc")).toBeTruthy(); });
     expect(mockFetch).toHaveBeenCalledWith("/api/rigs/summary?archived=only");
     // The default (active) list never surfaced the archived rig on its own.
     expect(screen.getByText("tidy-me")).toBeTruthy();

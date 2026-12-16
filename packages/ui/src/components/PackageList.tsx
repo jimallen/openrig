@@ -31,7 +31,7 @@ function PackageCard({ pkg, onSelect }: { pkg: PackageSummary; onSelect: (id: st
       role="link"
       tabIndex={0}
       className="card-dark p-spacing-6 mb-spacing-3 cursor-pointer"
-      onClick={() => onSelect(pkg.id)}
+      onClick={() => { onSelect(pkg.id); }}
       onKeyDown={(e) => { if (e.key === "Enter") onSelect(pkg.id); }}
     >
       <div className="flex items-baseline justify-between mb-spacing-2">

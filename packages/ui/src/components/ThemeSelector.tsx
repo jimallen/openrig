@@ -18,7 +18,7 @@ export function ThemeSelector(): JSX.Element {
         data-testid="theme-selector"
         aria-label="Theme"
         value={theme}
-        onChange={(e) => setTheme(e.target.value as ThemeId)}
+        onChange={(e) => { setTheme(e.target.value as ThemeId); }}
         className="font-mono text-[10px] uppercase tracking-[0.14em] bg-transparent text-on-surface-variant border border-outline-variant px-2 py-1 hover:text-on-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-secondary cursor-pointer"
       >
         {themes.map((t) => (

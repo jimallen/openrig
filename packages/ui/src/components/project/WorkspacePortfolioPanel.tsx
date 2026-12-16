@@ -258,13 +258,12 @@ export function WorkspacePortfolioPanel(): JSX.Element {
             key={mission.id}
             mission={mission}
             expanded={expanded.has(mission.id)}
-            onToggle={() =>
-              setExpanded((prev) => {
+            onToggle={() => { setExpanded((prev) => {
                 const next = new Set(prev);
                 if (next.has(mission.id)) next.delete(mission.id);
                 else next.add(mission.id);
                 return next;
-              })
+              }); }
             }
           />
         ))}

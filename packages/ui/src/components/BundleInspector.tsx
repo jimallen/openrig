@@ -33,7 +33,7 @@ export function BundleInspector(): JSX.Element {
           data-testid="bundle-path-input"
           type="text"
           value={bundlePath}
-          onChange={(e) => setBundlePath(e.target.value)}
+          onChange={(e) => { setBundlePath(e.target.value); }}
           placeholder="/path/to/my-rig.rigbundle"
           className="w-full bg-transparent border-b border-foreground/20 py-spacing-2 text-body-md font-mono focus:outline-none focus:border-primary"
         />

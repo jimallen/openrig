@@ -57,7 +57,7 @@ export function RigChatPanel({ rigId }: RigChatPanelProps): JSX.Element {
           data-testid="chat-input"
           type="text"
           value={input}
-          onChange={(e) => setInput(e.target.value)}
+          onChange={(e) => { setInput(e.target.value); }}
           placeholder="Type a message..."
           className="flex-1 px-2 py-1 border border-outline-variant font-mono text-[10px]"
           disabled={isSending}
