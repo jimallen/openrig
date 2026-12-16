@@ -195,7 +195,7 @@ describe("workspaces-q0ygw.6: rig graph refuses exec nodes the seat guard would 
       },
       store: new EdgFileStore(w.home),
       workingDirectory: new EdgWorkingDirectory(w.dir),
-      seatGuard: { verdictOn: () => ({ kind: "allowed" }) },
+      seatGuard: { verdictOn: () => Promise.resolve({ kind: "allowed" }) },
       clock: { now: () => startedAt },
       ids: { mint: () => graphId as GraphId },
     });
