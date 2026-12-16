@@ -24,6 +24,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 const SESSION = "dev-impl@r";
 const RULE = "─".repeat(40);
 const pane = (footer: string) => ["● Started the build in the background.", "", RULE, "❯ ", RULE, `  ${footer}`].join("\n");
@@ -121,8 +122,8 @@ describe("OF-34 routes: a Stop-hook seat with a background shell", () => {
   it("the lifted agentActivity JSON shape the UI consumes (key set pinned)", async () => {
     const { app, rig, db } = await seatWithStopHook(pane("⏵⏵ bypass permissions on · 1 shell"));
     const seat = ((await (await app.request(`/api/rigs/${rig.id}/nodes`)).json()) as NodeRow[]).find((n) => n.canonicalSessionName === SESSION);
-    expect(Object.keys(seat!.agentActivity!).sort()).toEqual(["evidence", "evidenceSource", "reason", "runtime", "sampledAt", "state"]);
-    expect(seat!.agentActivity).toMatchObject({ state: "running", reason: "background_job", evidenceSource: "pane_heuristic", evidence: "1 shell", runtime: "claude-code" });
+    expect(Object.keys(must(must(seat).agentActivity)).sort()).toEqual(["evidence", "evidenceSource", "reason", "runtime", "sampledAt", "state"]);
+    expect(must(seat).agentActivity).toMatchObject({ state: "running", reason: "background_job", evidenceSource: "pane_heuristic", evidence: "1 shell", runtime: "claude-code" });
     db.close();
   });
 

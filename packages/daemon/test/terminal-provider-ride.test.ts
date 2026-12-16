@@ -46,6 +46,7 @@ import type { HostEntry } from "../src/domain/hosts/hosts-registry-reader.js";
 import type { ComposedView } from "../src/domain/terminal/terminal-provider.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { must } from "./helpers/must.js";
 
 // --- host-registry fixtures ---
 const SSH_HOST: HostEntry = { id: "vm1", transport: "ssh", target: "vm1.local", user: "admin" };
@@ -74,29 +75,29 @@ describe("view-composer partition vectors", () => {
   it("local live seat → hc attach -- <terminal> (writable: a plain attach)", () => {
     const v = composeView("v", [member({ seat: "dev-a@rig" })], ctxWith([]));
     expect(v.opened).toHaveLength(1);
-    expect(v.opened[0]!.paneCommand).toBe(`hc attach -- '${hcName("dev-a@rig")}'`);
-    expect(v.opened[0]!.readOnly).toBe(false);
+    expect(must(v.opened[0]).paneCommand).toBe(`hc attach -- '${hcName("dev-a@rig")}'`);
+    expect(must(v.opened[0]).readOnly).toBe(false);
     expect(v.absent).toHaveLength(0);
     expect(v.degraded).toHaveLength(0);
   });
 
   it("view-only / cross-rig read-only seat → hc attach --observe (never types, never resizes)", () => {
     const v = composeView("v", [member({ seat: "dev-a@rig", readOnly: true })], ctxWith([]));
-    expect(v.opened[0]!.paneCommand).toBe(`hc attach --observe -- '${hcName("dev-a@rig")}'`);
-    expect(v.opened[0]!.readOnly).toBe(true);
+    expect(must(v.opened[0]).paneCommand).toBe(`hc attach --observe -- '${hcName("dev-a@rig")}'`);
+    expect(must(v.opened[0]).readOnly).toBe(true);
   });
 
   it("ssh host → hc attach -- '<host id>/<terminal>' through the hc machine of that name; read-only adds --observe", () => {
     const rw = composeView("v", [member({ seat: "s@r", host: "vm1", tmuxSession: "s@r" })], ctxWith([SSH_HOST]));
-    expect(rw.opened[0]!.paneCommand).toBe(`hc attach -- 'vm1/${hcName("s@r")}'`);
+    expect(must(rw.opened[0]).paneCommand).toBe(`hc attach -- 'vm1/${hcName("s@r")}'`);
 
     const ro = composeView("v", [member({ seat: "s@r", host: "vm1", readOnly: true })], ctxWith([SSH_HOST]));
-    expect(ro.opened[0]!.paneCommand).toBe(`hc attach --observe -- 'vm1/${hcName("s@r")}'`);
+    expect(must(ro.opened[0]).paneCommand).toBe(`hc attach --observe -- 'vm1/${hcName("s@r")}'`);
 
     // The registry's ssh user and target no longer reach the command: the machine link owns them.
-    expect(rw.opened[0]!.paneCommand).not.toContain("admin");
-    expect(rw.opened[0]!.paneCommand).not.toContain("vm1.local");
-    expect(rw.opened[0]!.paneCommand).not.toContain("ssh");
+    expect(must(rw.opened[0]).paneCommand).not.toContain("admin");
+    expect(must(rw.opened[0]).paneCommand).not.toContain("vm1.local");
+    expect(must(rw.opened[0]).paneCommand).not.toContain("ssh");
   });
 
   // The shell string carries a host id and a terminal name from our own data; both must stay ONE shell word,
@@ -105,14 +106,14 @@ describe("view-composer partition vectors", () => {
     const NASTY: HostEntry = { id: "a b; rm -rf /", transport: "ssh", target: "x" };
     const v = composeView("v", [member({ seat: "s@r", host: NASTY.id, tmuxSession: "u'x" })], ctxWith([NASTY]));
     expect(v.opened).toHaveLength(1);
-    expect(v.opened[0]!.paneCommand).toBe(`hc attach -- 'a b; rm -rf //${hcName("u'x")}'`);
-    expect(v.opened[0]!.paneCommand).not.toContain("; rm -rf / hc");
+    expect(must(v.opened[0]).paneCommand).toBe(`hc attach -- 'a b; rm -rf //${hcName("u'x")}'`);
+    expect(must(v.opened[0]).paneCommand).not.toContain("; rm -rf / hc");
   });
 
   it("a machine name that starts with '-' follows `--`, so it is a name and not an option", () => {
     const DASHED: HostEntry = { id: "-x", transport: "ssh", target: "x" };
     const v = composeView("v", [member({ seat: "s@r", host: DASHED.id, readOnly: true })], ctxWith([DASHED]));
-    expect(v.opened[0]!.paneCommand).toBe(`hc attach --observe -- '-x/${hcName("s@r")}'`);
+    expect(must(v.opened[0]).paneCommand).toBe(`hc attach --observe -- '-x/${hcName("s@r")}'`);
   });
 
   it("http host → NO pane, honest-degrade with the exact reason class", () => {
@@ -175,8 +176,8 @@ describe("view-composer partition vectors", () => {
     expect(v.pages[1]).toHaveLength(9);
     expect(v.pages[2]).toHaveLength(2);
     // Order preserved into pages.
-    expect(v.pages[0]![0]!.seat).toBe("s0@r");
-    expect(v.pages[2]![1]!.seat).toBe("s19@r");
+    expect(must(must(v.pages[0])[0]).seat).toBe("s0@r");
+    expect(must(must(v.pages[2])[1]).seat).toBe("s19@r");
   });
 
   it("chunkPanes rejects a non-positive page size", () => {
@@ -236,10 +237,10 @@ describe("terminal-views store — round-trip byte-stable + atomic write + A3", 
 
     const readBack = store.read();
     // Optionals that were false/absent are not resurrected as null.
-    expect(readBack.views[0]!.members[1]).toEqual({ seat: "dev@acme", tmuxSession: "dev@acme" });
+    expect(must(readBack.views[0]).members[1]).toEqual({ seat: "dev@acme", tmuxSession: "dev@acme" });
 
     // Re-saving the same logical content reproduces identical bytes.
-    store.save(readBack.views[0]!);
+    store.save(must(readBack.views[0]));
     expect(fs.readFileSync(file, "utf-8")).toBe(firstBytes);
   });
 
@@ -257,7 +258,7 @@ describe("terminal-views store — round-trip byte-stable + atomic write + A3", 
     store.save(view);
     store.save({ ...view, name: "renamed" });
     expect(store.list()).toHaveLength(1);
-    expect(store.get("acme-build")!.name).toBe("renamed");
+    expect(must(store.get("acme-build")).name).toBe("renamed");
     store.remove("acme-build");
     expect(store.list()).toEqual([]);
     store.remove("acme-build"); // idempotent
@@ -301,10 +302,10 @@ describe("grid description of a page (preview grids, plan id) — equal auto-gri
   it("one grid root per page (N=2 → 2×1) — pane leaves carry <agent> · <slice> AND the composed shell command via sh -c", () => {
     const plan = { pages: view.pages.map((page) => buildGridRoot(page, undefined, hcViewPaneCommands)) };
     expect(plan.pages).toHaveLength(1);
-    expect(plan.pages[0]!.blanks).toBe(0);
+    expect(must(plan.pages[0]).blanks).toBe(0);
     // N=2 is a single equal right strip at ratio 1/2 (argv command shape
     // capture-verified for layout.apply).
-    expect(plan.pages[0]!.root).toEqual({
+    expect(must(plan.pages[0]).root).toEqual({
       type: "split",
       direction: "right",
       ratio: 0.5,

@@ -63,8 +63,8 @@ function fsFixture(files: Record<string, string>, dirs: string[]): ScopeFsDeps {
   return {
     exists: (p) => p in files || dirs.includes(p),
     readFile: (p) => files[p] ?? null,
-    listDir: (p) => Object.keys(files).filter((f) => f.startsWith(p + "/")).map((f) => f.slice(p.length + 1).split("/")[0]!)
-      .concat(dirs.filter((d) => d.startsWith(p + "/")).map((d) => d.slice(p.length + 1).split("/")[0]!))
+    listDir: (p) => Object.keys(files).filter((f) => f.startsWith(p + "/")).map((f) => must(f.slice(p.length + 1).split("/")[0]))
+      .concat(dirs.filter((d) => d.startsWith(p + "/")).map((d) => must(d.slice(p.length + 1).split("/")[0])))
       .filter((v, i, a) => a.indexOf(v) === i),
     isDirectory: (p) => dirs.includes(p),
   };
@@ -83,7 +83,7 @@ describe("scope-view projection (store-direct)", () => {
   it("projects authored intent and requirements instead of fenced examples", () => {
     const example = "```md\n## Intent\nExample intent\n## Mini-requirements\n1. Example requirement\n```\n\n";
     const content = README.replace("## Intent", example + "## Intent");
-    const detail = projectSliceScope(fsFixture({ ...baseFiles, [`${S}/README.md`]: content }, baseDirs), S)!;
+    const detail = must(projectSliceScope(fsFixture({ ...baseFiles, [`${S}/README.md`]: content }, baseDirs), S));
     expect(detail.intent).toBe('"Milestone cut: Slack to the founder on the bones we keep."');
     expect(detail.miniRequirements).toEqual([
       "The daemon resolves @external addresses via domain-class admission; unregistered bounces loudly.",
@@ -93,32 +93,32 @@ describe("scope-view projection (store-direct)", () => {
   it("retains fenced headings inside the actual intent span", () => {
     const example = "\n\n```md\n## Example heading\nKept example\n```\n\nAfter the example.";
     const content = README.replace('"Milestone cut: Slack to the founder on the bones we keep."', '"Milestone cut: Slack to the founder on the bones we keep."' + example);
-    const detail = projectSliceScope(fsFixture({ ...baseFiles, [`${S}/README.md`]: content }, baseDirs), S)!;
+    const detail = must(projectSliceScope(fsFixture({ ...baseFiles, [`${S}/README.md`]: content }, baseDirs), S));
     expect(detail.intent.endsWith("After the example.")).toBe(true);
     expect(detail.intent).toContain("## Example heading");
   });
 
   it("N/M pairing derives from C1 drops ONLY: 2/3 paired; each paired item carries its drops", () => {
-    const d = projectSliceScope(fsFixture(baseFiles, baseDirs), S)!;
+    const d = must(projectSliceScope(fsFixture(baseFiles, baseDirs), S));
     expect(d.proof).toEqual({ paired: 2, total: 3 });
-    expect(d.proofContract[0]!.paired).toBe(true);
-    expect(d.proofContract[0]!.drops[0]!.media).toEqual(["relay-repair-e2e.txt"]);
-    expect(d.proofContract[1]!.paired).toBe(false);
-    expect(d.proofContract[2]!.paired).toBe(true);
-    expect(d.proofContract[2]!.drops[0]!.artifactType).toBe("guard");
+    expect(must(d.proofContract[0]).paired).toBe(true);
+    expect(must(must(d.proofContract[0]).drops[0]).media).toEqual(["relay-repair-e2e.txt"]);
+    expect(must(d.proofContract[1]).paired).toBe(false);
+    expect(must(d.proofContract[2]).paired).toBe(true);
+    expect(must(must(d.proofContract[2]).drops[0]).artifactType).toBe("guard");
   });
 
   it("PROGRESS.md is NEVER a data source: its lying checkbox moves nothing (the drift-class kill)", () => {
     const withoutProgress = Object.fromEntries(Object.entries(baseFiles).filter(([name]) => name !== `${S}/PROGRESS.md`));
-    const a = projectSliceScope(fsFixture(baseFiles, baseDirs), S)!;
-    const b = projectSliceScope(fsFixture(withoutProgress, baseDirs), S)!;
+    const a = must(projectSliceScope(fsFixture(baseFiles, baseDirs), S));
+    const b = must(projectSliceScope(fsFixture(withoutProgress, baseDirs), S));
     expect(a.proof).toEqual(b.proof); // counts identical with/without the narrative file
     expect(a.progressPath).toBe(`${S}/PROGRESS.md`); // surfaced ONLY as the n-display path
     expect(b.progressPath).toBeNull();
   });
 
   it("locks come from the frontmatter stamps: spec locked, delivery NOT — no proven-green invention", () => {
-    const d = projectSliceScope(fsFixture(baseFiles, baseDirs), S)!;
+    const d = must(projectSliceScope(fsFixture(baseFiles, baseDirs), S));
     expect(d.locks.spec).toEqual({ by: "pm-openrig@openrig-pm", at: "2026-08-06T10:00:00.000Z" });
     expect(d.locks.delivery).toBeNull();
     expect(d.stage).toBe("building");
@@ -139,13 +139,14 @@ describe("scope-view projection (store-direct)", () => {
 // LOOK delta D1 — spec-sha computed from the LOCKED ARTIFACT'S BYTES at projection time
 // (the store carries the path, not a hash; computed = store-derived, never transcribed).
 import { createHash } from "node:crypto";
+import { must } from "./helpers/must.js";
 describe("D1 — spec-sha from locked artifact bytes", () => {
   it("specShaShort = sha256[:8] of the locked artifact file; null when the file is absent", () => {
     const prd = "# the PRD bytes";
     const files = { ...baseFiles, [`${S}/IMPLEMENTATION-PRD.md`]: prd };
-    const d = projectSliceScope(fsFixture(files, baseDirs), S)!;
+    const d = must(projectSliceScope(fsFixture(files, baseDirs), S));
     expect(d.specShaShort).toBe(createHash("sha256").update(prd).digest("hex").slice(0, 8));
-    const d2 = projectSliceScope(fsFixture(baseFiles, baseDirs), S)!;
+    const d2 = must(projectSliceScope(fsFixture(baseFiles, baseDirs), S));
     expect(d2.specShaShort).toBeNull(); // absent file = honest null, never fabricated
   });
 
@@ -170,7 +171,7 @@ describe("D1 — spec-sha from locked artifact bytes", () => {
       [`${S}/IMPLEMENTATION-PRD.md`]: prd,
       [`${S}/mockups/pulse-v4.html`]: "<html>WRONG ARTIFACT</html>",
     };
-    const d = projectSliceScope(fsFixture(files, baseDirs), S)!;
+    const d = must(projectSliceScope(fsFixture(files, baseDirs), S));
     expect(d.specShaShort).toBe(createHash("sha256").update(prd).digest("hex").slice(0, 8));
   });
 });
@@ -181,11 +182,11 @@ it.each(["SPEC.md", "README.md", "IMPLEMENTATION-PRD.md"])("uses the selected %s
     [`${S}/SPEC.md`]: "## Intent\nAn intent-only node.\n",
     [`${S}/${source}`]: "## Proof contract\n[ ] Bare checkbox. <!-- proof-item: bare -->\n  Continuation.\n  - [ ] Indented checkbox. <!-- proof-item: nested -->\n",
   };
-  const d = projectSliceScope(fsFixture(files, baseDirs), S)!;
-  expect(d.readiness!.configured).toBe(false);
+  const d = must(projectSliceScope(fsFixture(files, baseDirs), S));
+  expect(must(d.readiness).configured).toBe(false);
   expect(d.proofContract.map(i => ({ id: i.id, text: i.text, source: i.source?.file }))).toEqual([
     { id: "bare", text: "Bare checkbox.  Continuation.", source },
     { id: "nested", text: "Indented checkbox.", source },
   ]);
-  expect(d.proofContract.map(i => i.id)).toEqual(d.readiness!.items.map(i => i.id));
+  expect(d.proofContract.map(i => i.id)).toEqual(must(d.readiness).items.map(i => i.id));
 });

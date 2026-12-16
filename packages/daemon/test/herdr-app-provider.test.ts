@@ -11,6 +11,7 @@ import {
 } from "../src/domain/terminal/herdr-app-provider.js";
 import { createHerdrAppCli, type HerdrAppExec } from "../src/adapters/herdr-app-cli.js";
 import type { ComposedPane, ComposedView } from "../src/domain/terminal/terminal-provider.js";
+import { must } from "./helpers/must.js";
 
 // Restated, not imported: rig-here's `balanced_splits` (~/.agents/scripts/rig-here, measured there on herdr-app 0.1.10),
 // run for 1..8 panes. [pane to split, direction, new pane].
@@ -97,15 +98,15 @@ describe("HerdrAppProvider.openView", () => {
     expect(result).toMatchObject({ ok: true, opened: ["a@r"], pages: 1, absent: [], degraded: [] });
     const made = f.calls.filter((c) => c.command !== "ls");
     expect(made).toEqual([{ command: "openSpace", args: { name: "view:demo", firstTabName: "view", argv: ["sh", "-c", "'/x/hc' attach -- 'term a'"] } }]);
-    expect(String(made[0]!.args["name"]).startsWith("rig:"), "rig-here owns rig:<rig> spaces and closes a duplicate").toBe(false);
+    expect(String(must(made[0]).args["name"]).startsWith("rig:"), "rig-here owns rig:<rig> spaces and closes a duplicate").toBe(false);
   });
 
   it("the kernel view keeps its own space label and names each tab for what it shows", async () => {
     const f = fakeApp();
     await new HerdrAppProvider(f.app, hcViewPaneCommands).openView(view([[pane("a@r"), pane("b@r")], [pane("c@r")]], { spaceLabel: "openrig kernel" }));
     const made = f.calls.filter((c) => c.command === "openSpace" || c.command === "openTab");
-    expect(made[0]!.args).toMatchObject({ name: "openrig kernel", firstTabName: "a@r · b@r" });
-    expect(made[1]!.args).toMatchObject({ name: "c@r" });
+    expect(must(made[0]).args).toMatchObject({ name: "openrig kernel", firstTabName: "a@r · b@r" });
+    expect(must(made[1]).args).toMatchObject({ name: "c@r" });
   });
 
   it("three seats: splits in rig-here's order, each pane running its own command, all reported opened", async () => {
@@ -117,8 +118,8 @@ describe("HerdrAppProvider.openView", () => {
       ["right", "'/x/hc' attach -- 'term-b@r'"], ["down", "'/x/hc' attach -- 'term-c@r'"],
     ]);
     // the first split is of the lead's pane (found through ls), the second of the pane the first split made
-    expect(splits[0]!.args["pane"]).toBe("pn1");
-    expect(splits[1]!.args["pane"]).toBe("pn2");
+    expect(must(splits[0]).args["pane"]).toBe("pn1");
+    expect(must(splits[1]).args["pane"]).toBe("pn2");
   });
 
   it("lists the opened seats in the composed view's order, though splits make the panes out of it", async () => {
@@ -134,14 +135,14 @@ describe("HerdrAppProvider.openView", () => {
     expect(result).toMatchObject({ ok: true, pages: 2 });
     const made = f.calls.filter((c) => c.command !== "ls" && c.command !== "splitPane");
     expect(made.map((c) => c.command)).toEqual(["openSpace", "openTab", "selectTab"]);
-    expect(made[1]!.args).toMatchObject({ name: "view 2", space: "sp1" });
-    expect(made[0]!.args["firstTabName"]).toBe("view 1");
-    expect(made[2]!.args).toEqual({ tab: "tb1" });
+    expect(must(made[1]).args).toMatchObject({ name: "view 2", space: "sp1" });
+    expect(must(made[0]).args["firstTabName"]).toBe("view 1");
+    expect(must(made[2]).args).toEqual({ tab: "tb1" });
   });
 
   it("a split the app refuses degrades that seat alone; a seat whose own split does not depend on it stays opened", async () => {
     // three panes: b splits a's pane, c splits b's. Refusing c leaves a and b.
-    const f = fakeApp({ failDo: (command, args) => command === "splitPane" && (args["argv"] as string[])[2]!.includes("term-c@r") });
+    const f = fakeApp({ failDo: (command, args) => command === "splitPane" && must((args["argv"] as string[])[2]).includes("term-c@r") });
     const result = await new HerdrAppProvider(f.app, hcViewPaneCommands).openView(view([[pane("a@r"), pane("b@r"), pane("c@r")]]));
     expect(result.opened.sort()).toEqual(["a@r", "b@r"]);
     expect(result.degraded).toEqual([{ seat: "c@r", host: "herdr", reason: expect.stringContaining("herdr-app could not open the pane") as string }]);
@@ -149,11 +150,11 @@ describe("HerdrAppProvider.openView", () => {
   });
 
   it("a pane that was never made cannot be split: its dependants are degraded by name, not sent to the app", async () => {
-    const f = fakeApp({ failDo: (command, args) => command === "splitPane" && (args["argv"] as string[])[2]!.includes("term-b@r") });
+    const f = fakeApp({ failDo: (command, args) => command === "splitPane" && must((args["argv"] as string[])[2]).includes("term-b@r") });
     const result = await new HerdrAppProvider(f.app, hcViewPaneCommands).openView(view([[pane("a@r"), pane("b@r"), pane("c@r")]]));
     expect(result.opened).toEqual(["a@r"]);
     expect(result.degraded.map((d) => d.seat).sort()).toEqual(["b@r", "c@r"]);
-    expect(result.degraded.find((d) => d.seat === "c@r")!.reason).toMatch(/pane to split was not made/);
+    expect(must(result.degraded.find((d) => d.seat === "c@r")).reason).toMatch(/pane to split was not made/);
     expect(f.calls.filter((c) => c.command === "splitPane")).toHaveLength(1);
   });
 
@@ -224,8 +225,8 @@ describe("createHerdrAppCli (the process boundary, exec injected)", () => {
     interface WireSpace { id?: string; name: string; extra: string; tabs?: WireTab[]; panels?: WireTab[] | undefined }
     interface Wire { spaces?: WireSpace[]; workspaces?: WireSpace[] | undefined }
     const wireOf = (): Wire => ({ spaces: [{ id: "sp1", name: "rig:a", extra: "dropped", tabs: [{ id: "tb1", name: "lead", extra: 1, terminals: [{ terminal: "t1", pane: "pn1", cwd: "/x" }, { terminal: "t2", pane: "pn2" }] }] }] });
-    const firstSpace = (w: Wire): WireSpace => w.spaces![0]!;
-    const firstTab = (w: Wire): WireTab => firstSpace(w).tabs![0]!;
+    const firstSpace = (w: Wire): WireSpace => must(must(w.spaces)[0]);
+    const firstTab = (w: Wire): WireTab => must(must(firstSpace(w).tabs)[0]);
     const read = (w: Wire): Promise<unknown> => createHerdrAppCli("h", exec({ code: 0, stdout: JSON.stringify(w), stderr: "" })).layout();
     const mapped = (...terminals: { terminal: string; pane: string }[]) => ({ spaces: [{ id: "sp1", name: "rig:a", tabs: [{ id: "tb1", name: "lead", terminals }] }] });
     const both = [{ terminal: "t1", pane: "pn1" }, { terminal: "t2", pane: "pn2" }];
@@ -242,8 +243,8 @@ describe("createHerdrAppCli (the process boundary, exec injected)", () => {
 
     it.each([5, { x: 1 }, ["a"], true, null])("a space or tab name that is not a string (%j) reaches the domain as a string", async (bad) => {
       const got = (await readRaw(rawAnswer({ name: bad }, { name: bad }))) as { spaces: { name: unknown; tabs: { name: unknown }[] }[] };
-      expect(got.spaces[0]!.name).toBe("");
-      expect(got.spaces[0]!.tabs[0]!.name).toBe("");
+      expect(must(got.spaces[0]).name).toBe("");
+      expect(must(must(got.spaces[0]).tabs[0]).name).toBe("");
     });
 
     it("an empty-string space or tab id fails the read", async () => {
@@ -277,13 +278,13 @@ describe("createHerdrAppCli (the process boundary, exec injected)", () => {
 
     it("a terminal listed without an id or a pane is not shown to the domain; its neighbours are", async () => {
       const w = wireOf();
-      firstTab(w).terminals!.push({ terminal: "t3" }, { pane: "pn4" }, {});
+      must(firstTab(w).terminals).push({ terminal: "t3" }, { pane: "pn4" }, {});
       await expect(read(w)).resolves.toStrictEqual({ ...mapped(...both), unreadableTerminals: 3 });
     });
 
     it("a terminal whose pane field is renamed on the wire is not shown, rather than reaching the domain under another name", async () => {
       const w = wireOf();
-      const t = firstTab(w).terminals![0]!;
+      const t = must(must(firstTab(w).terminals)[0]);
       t.pane_id = t.pane; delete t.pane;
       await expect(read(w)).resolves.toStrictEqual({ ...mapped({ terminal: "t2", pane: "pn2" }), unreadableTerminals: 1 });
     });

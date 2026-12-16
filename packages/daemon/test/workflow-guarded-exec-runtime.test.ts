@@ -49,6 +49,7 @@ import { workflowStores } from "./helpers/workflow-stores.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import { waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
 import { RigBodySeatGuard } from "../src/adapters/rig-body-seat-guard.js";
+import { must } from "./helpers/must.js";
 
 const tempDirs: string[] = [];
 const openedDbs: ReturnType<typeof createDb>[] = [];
@@ -237,7 +238,7 @@ function setupHarness(opts: {
     ? {
         readForRig: (r: string | null) => ({
           ...basePolicyReader.readForRig(r),
-          allowedEnvKeys: [...opts.allowedEnvKeys!],
+          allowedEnvKeys: [...must(opts.allowedEnvKeys)],
         }),
       }
     : basePolicyReader;
@@ -360,7 +361,7 @@ exit 0
       resultNote: "first draft",
     });
     expect(p1.nextOwnerSession).toBe(DAEMON_EDG_ACTOR);
-    const gatePacket1 = h.queueRepo.getById(p1.nextQitemId!);
+    const gatePacket1 = h.queueRepo.getById(must(p1.nextQitemId));
     expect(gatePacket1?.destinationSession).toBe(DAEMON_EDG_ACTOR);
 
     await h.executor.waitForIdle();
@@ -368,27 +369,27 @@ exit 0
     expect(afterBounce.currentStepId).toBe("implement");
     expect(afterBounce.hopCount).toBe(2);
 
-    const closedGate1 = h.queueRepo.getById(p1.nextQitemId!);
+    const closedGate1 = h.queueRepo.getById(must(p1.nextQitemId));
     expect(closedGate1?.state).toBe("done");
     expect(closedGate1?.closureReason).toBe("denied");
     expect(closedGate1?.claimedAt).not.toBeNull();
     expect(closedGate1?.evidenceRef).toContain(ws.openrigHome);
-    expect((statSync(closedGate1!.evidenceRef!).mode & 0o777)).toBe(0o600);
+    expect((statSync(must(must(closedGate1).evidenceRef)).mode & 0o777)).toBe(0o600);
 
     const graphs1 = h.edgGraphStore.listGraphs().filter((g) => g.workflowInstanceId === inst.instance.instanceId);
     expect(graphs1).toHaveLength(1);
-    expect(graphs1[0]!.scope).toEqual({ kind: "workflow" });
-    expect(graphs1[0]!.status).toEqual({ kind: "completed" });
-    const certs1 = h.edgGraphStore.listCertificates(graphs1[0]!.graphId);
+    expect(must(graphs1[0]).scope).toEqual({ kind: "workflow" });
+    expect(must(graphs1[0]).status).toEqual({ kind: "completed" });
+    const certs1 = h.edgGraphStore.listCertificates(must(graphs1[0]).graphId);
     expect(certs1).toHaveLength(1);
-    expect(certs1[0]!.bypassedBoundary).toEqual({ kind: "daemon_workflow_step" });
-    expect(certs1[0]!.selectorKind).toEqual({ kind: "deterministic" });
-    expect(certs1[0]!.selectorTokens).toEqual({ kind: "measured", value: 0 });
+    expect(must(certs1[0]).bypassedBoundary).toEqual({ kind: "daemon_workflow_step" });
+    expect(must(certs1[0]).selectorKind).toEqual({ kind: "deterministic" });
+    expect(must(certs1[0]).selectorTokens).toEqual({ kind: "measured", value: 0 });
     // ZERO wakes sent to daemon:edg or cos@openrig!
     expect(h.sentNudges.filter((n) => n.destination === DAEMON_EDG_ACTOR || n.destination === "cos@openrig")).toHaveLength(0);
 
     // Hop 2: implementer hands off again -> gateScript exits 0 -> advances to review (qa@openrig)!
-    const implPacket2 = afterBounce.currentFrontier[0]!;
+    const implPacket2 = must(afterBounce.currentFrontier[0]);
     await h.runtime.project({
       instanceId: inst.instance.instanceId,
       currentPacketId: implPacket2,
@@ -437,7 +438,7 @@ exit 0
     // Next implement handoff would be hop 3 > max_hops=2 -> trips max_hops_guard and halts instance!
     await h.runtime.project({
       instanceId: inst.instance.instanceId,
-      currentPacketId: mid.currentFrontier[0]!,
+      currentPacketId: must(mid.currentFrontier[0]),
       exit: "handoff",
       actorSession: "impl@openrig",
     });
@@ -551,8 +552,8 @@ exit 0
     expect(after.status).toBe("waiting");
     const graphs = edgGraphStore.listGraphs().filter((g) => g.workflowInstanceId === inst.instance.instanceId);
     expect(graphs).toHaveLength(1);
-    expect(graphs[0]!.status).toEqual({ kind: "aborted_fallback" });
-    expect(edgGraphStore.listCertificates(graphs[0]!.graphId)).toHaveLength(0);
+    expect(must(graphs[0]).status).toEqual({ kind: "aborted_fallback" });
+    expect(edgGraphStore.listCertificates(must(graphs[0]).graphId)).toHaveLength(0);
 
     // Keep relinkTarget & toolPath used so test proves zero spawn
     expect(realpathSync(relinkTarget)).toBe(relinkTarget);
@@ -943,7 +944,7 @@ wait
       exit: "handoff",
       actorSession: "impl@openrig",
     });
-    const gatePacketId = p1.nextQitemId!;
+    const gatePacketId = must(p1.nextQitemId);
     const eventsAfterTxn1: string[] = [];
     h.bus.subscribe((ev) => eventsAfterTxn1.push(ev.type));
     h.sentNudges.length = 0;
@@ -987,7 +988,7 @@ wait
       exit: "handoff",
       actorSession: "impl@openrig",
     });
-    const orphanPacketId = p1.nextQitemId!;
+    const orphanPacketId = must(p1.nextQitemId);
     expect(h.queueRepo.getById(orphanPacketId)?.state).toBe("in-progress");
     expect(h.queueRepo.getById(orphanPacketId)?.destinationSession).toBe(DAEMON_EDG_ACTOR);
     expect(findArmedKeepaliveJob(h.watchdogJobsRepo, inst.instance.instanceId)).toBeNull();
@@ -1295,7 +1296,7 @@ exit 0
       exit: "handoff",
       actorSession: "impl@openrig",
     });
-    const gatePacketId = p1.nextQitemId!;
+    const gatePacketId = must(p1.nextQitemId);
 
     await waitUntil(() => {
       try {
@@ -1402,7 +1403,7 @@ exit 0
     expect(h.runtime.instanceStore.getByIdOrThrow(inst.instance.instanceId).currentStepId).toBe("review");
     const graphs = h.edgGraphStore.listGraphs().filter((g) => g.workflowInstanceId === inst.instance.instanceId);
     expect(graphs).toHaveLength(1);
-    expect(h.edgGraphStore.listCertificates(graphs[0]!.graphId)).toHaveLength(1);
+    expect(h.edgGraphStore.listCertificates(must(graphs[0]).graphId)).toHaveLength(1);
   });
 
   it("F004 (kills E2 & X2): spawns ONLY the OS-truth resolved realpath (not authored symlink argv[0]) with shell:false literal metacharacters", async () => {
@@ -1462,16 +1463,16 @@ exit 0
     expect(() => readFileSync(injectMarker)).toThrow();
     const graphs = h.edgGraphStore.listGraphs().filter((g) => g.workflowInstanceId === inst.instance.instanceId);
     expect(graphs).toHaveLength(1);
-    const execs = h.edgGraphStore.listExecutions(graphs[0]!.graphId);
+    const execs = h.edgGraphStore.listExecutions(must(graphs[0]).graphId);
     expect(execs).toHaveLength(1);
-    const out = execs[0]!.stdoutTail ?? "";
+    const out = must(execs[0]).stdoutTail ?? "";
     // Kills X2 (spawns raw linkGate instead of realGate): child observes resolved realGate as $0!
     expect(out).toContain(`ARGV0=${realGate}`);
     expect(out).not.toContain(`ARGV0=${linkGate}`);
     expect(out).toContain(`ARG1=${metacharArg1}`);
     expect(out).toContain(`ARG2=${metacharArg2}`);
     // F002 CCS match: spec_json env_allowlist matches policy.allowedEnvKeys
-    expect(graphs[0]!.specJson).toContain('"env_allowlist":["ALLOWED_VAR"]');
+    expect(must(graphs[0]).specJson).toContain('"env_allowlist":["ALLOWED_VAR"]');
   });
 
   it("F005 (kills T1 & T2): stages 0 wake intents and makes 0 deliverWakeForSuccessor calls for daemon:edg on BOTH linear and dependency-graph workflows", async () => {

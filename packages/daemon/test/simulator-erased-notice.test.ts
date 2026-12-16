@@ -22,6 +22,7 @@ import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { must } from "./helpers/must.js";
 
 const GB = BYTES_PER_GB;
 const U = (n: number) => `00000000-0000-0000-0000-${String(n).padStart(12, "0")}`;
@@ -29,7 +30,7 @@ const U = (n: number) => `00000000-0000-0000-0000-${String(n).padStart(12, "0")}
 function fakeSimctl(devices: { udid: string; name: string; state?: string; size: number }[], failErase: string[] = []) {
   const exec: SimctlExec = (args) => {
     if (args[0] === "list") return Promise.resolve(JSON.stringify({ devices: { "com.apple.CoreSimulator.SimRuntime.iOS-27-1": devices.map((d) => ({ udid: d.udid, name: d.name, state: d.state ?? "Shutdown", isAvailable: true, dataPathSize: d.size })) } }));
-    if (args[0] === "erase") { if (failErase.includes(args[1]!)) return Promise.reject(new Error("erase failed")); return Promise.resolve(""); }
+    if (args[0] === "erase") { if (failErase.includes(must(args[1]))) return Promise.reject(new Error("erase failed")); return Promise.resolve(""); }
     return Promise.reject(new Error(`unexpected ${args.join(" ")}`));
   };
   return exec;
@@ -81,17 +82,17 @@ describe("OF-221 the Chief of Staff is told when simulators are erased", () => {
     // constant must fail this row rather than move the oracle with it.
     expect(rows[0]).toMatchObject({ source_session: "daemon@kernel", destination_session: "exec-cos@eztrack", priority: "routine" });
     expect(SIMULATOR_NOTICE_SOURCE).toBe("daemon@kernel");
-    expect(created[0]!.summary).toBe("2 simulators erased in eztrack");
-    expect(JSON.parse(rows[0]!["tags"]!)).toEqual(["simulator-erased", "rig:eztrack", "reason:over_size_cap"]);
-    const body = rows[0]!["body"]!;
+    expect(must(created[0]).summary).toBe("2 simulators erased in eztrack");
+    expect(JSON.parse(must(must(rows[0])["tags"]))).toEqual(["simulator-erased", "rig:eztrack", "reason:over_size_cap"]);
+    const body = must(must(rows[0])["body"]);
     expect(body).toContain("qa-duo-271");
     expect(body).toContain("impl-duo-1");
     expect(body, "a device that was not erased is not listed").not.toContain("ux-duo-1");
     expect(body).toContain(U(1));
     expect(body).toContain("30.0 GB");
     expect(body).toContain("slow");
-    expect(created[0]!.nudge, "the notice waits in the queue; it does not wake the seat").toBe(false);
-    expect(rows[0]!["last_nudge_attempt"], "no wake was attempted").toBeNull();
+    expect(must(created[0]).nudge, "the notice waits in the queue; it does not wake the seat").toBe(false);
+    expect(must(rows[0])["last_nudge_attempt"], "no wake was attempted").toBeNull();
   });
 
   it("two rigs erased in one run get one notice each, each to its own Chief of Staff", async () => {
@@ -101,7 +102,7 @@ describe("OF-221 the Chief of Staff is told when simulators are erased", () => {
     await sim.sweepOverCap();
     const rows = items();
     expect(rows.map((r) => r["destination_session"]).sort()).toEqual(["exec-cos@eztrack", "exec-cos@other"]);
-    const byRig = Object.fromEntries(rows.map((r) => [r["destination_session"]!, r["body"]!]));
+    const byRig = Object.fromEntries(rows.map((r) => [must(r["destination_session"]), must(r["body"])]));
     expect(byRig["exec-cos@eztrack"]).toContain("qa-duo-1");
     expect(byRig["exec-cos@eztrack"]).not.toContain("impl-duo-1");
     expect(byRig["exec-cos@other"]).toContain("impl-duo-1");
@@ -111,15 +112,15 @@ describe("OF-221 the Chief of Staff is told when simulators are erased", () => {
   it("a seat removal tells the rig's Chief of Staff, with the removal as the reason", async () => {
     const { rig, nodes } = eztrack();
     const sim = lifecycle([{ udid: U(1), name: "qa-duo-271", size: 8 * GB }]);
-    const removed = sim.seatsForRemoval(rig.id, mintNodeId(nodes["verify.qa"]!.id));
-    rigs.deleteNode(mintNodeId(nodes["verify.qa"]!.id));
+    const removed = sim.seatsForRemoval(rig.id, mintNodeId(must(nodes["verify.qa"]).id));
+    rigs.deleteNode(mintNodeId(must(nodes["verify.qa"]).id));
     await sim.eraseForRemovedSeats(removed, "seat_removed");
     const rows = items();
     expect(rows).toHaveLength(1);
-    expect(rows[0]!["destination_session"]).toBe("exec-cos@eztrack");
-    expect(JSON.parse(rows[0]!["tags"]!)).toContain("reason:seat_removed");
-    expect(rows[0]!["body"]).toContain("seat that owned it was removed");
-    expect(rows[0]!["body"]).toContain("seat verify.qa");
+    expect(must(rows[0])["destination_session"]).toBe("exec-cos@eztrack");
+    expect(JSON.parse(must(must(rows[0])["tags"]))).toContain("reason:seat_removed");
+    expect(must(rows[0])["body"]).toContain("seat that owned it was removed");
+    expect(must(rows[0])["body"]).toContain("seat verify.qa");
   });
 
   it("a rig deletion sends nothing: the rig and its Chief of Staff are gone", async () => {
@@ -140,8 +141,8 @@ describe("OF-221 the Chief of Staff is told when simulators are erased", () => {
     await sim.sweepOverCap();
     const rows = items();
     expect(rows).toHaveLength(1);
-    expect(rows[0]!["body"]).toContain("qa-duo-1");
-    expect(rows[0]!["body"]).not.toContain("qa-duo-2");
+    expect(must(rows[0])["body"]).toContain("qa-duo-1");
+    expect(must(rows[0])["body"]).not.toContain("qa-duo-2");
   });
 
   // The notifier's own guards, independent of what the resolver says: a rig_deleted notice for a rig that still resolves (a stale or replayed run) and a notice with
@@ -180,7 +181,7 @@ describe("OF-221 the Chief of Staff is told when simulators are erased", () => {
     expect(simulatorNoticeId(notice)).not.toBe(simulatorNoticeId({ ...notice, at: "2026-11-04T17:31:00.000Z" }));
     expect(simulatorNoticeId(notice)).not.toBe(simulatorNoticeId({ ...notice, rigId: mintRigId("r2") }));
     expect(simulatorNoticeId(notice)).not.toBe(simulatorNoticeId({ ...notice, reason: "seat_removed" }));
-    expect(simulatorNoticeId(notice)).not.toBe(simulatorNoticeId({ ...notice, devices: [notice.devices[0]!] }));
+    expect(simulatorNoticeId(notice)).not.toBe(simulatorNoticeId({ ...notice, devices: [must(notice.devices[0])] }));
     eztrack();
     const notify = makeSimulatorErasedNotifier({ topology: new SqliteRigTopologyFacts(db), queue: recording, log: (l) => log.push(l) });
     const rigId = (db.prepare("SELECT id FROM rigs WHERE name = 'eztrack'").get() as { id: string }).id;
@@ -220,7 +221,7 @@ describe("OF-221 the Chief of Staff is told when simulators are erased", () => {
     expect(calls, "both rigs were offered a notice").toHaveLength(2);
     expect(log.join("\n")).toContain("first rig notice failed");
     expect(items(), "the rig after the failure was still told").toHaveLength(1);
-    expect(items()[0]!["destination_session"]).toMatch(/^exec-cos@(eztrack|other)$/);
+    expect(must(items()[0])["destination_session"]).toMatch(/^exec-cos@(eztrack|other)$/);
   });
 
   it("startup wires it: buildSimulatorLifecycle is given the notifier over the daemon's own queue repository", () => {

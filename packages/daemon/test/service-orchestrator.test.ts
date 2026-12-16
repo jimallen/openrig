@@ -8,6 +8,7 @@ import { evaluateWaitTargets, deriveEnvHealth } from "../src/domain/services-rea
 import type { ExecFn } from "../src/adapters/tmux.js";
 import type { RigServicesSpec } from "../src/domain/rig-services-types.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { must } from "./helpers/must.js";
 
 function mockExec(responses?: Record<string, string | Error>): ExecFn {
   return (cmd: string) => {
@@ -44,7 +45,7 @@ describe("ComposeServicesAdapter", () => {
     await adapter.up({ composeFile: "/tmp/docker-compose.yml", projectName: "my-rig" });
 
     expect(exec).toHaveBeenCalledOnce();
-    const cmd = exec.mock.calls[0]![0];
+    const cmd = must(exec.mock.calls[0])[0];
     expect(cmd).toContain("docker compose");
     expect(cmd).toContain("-f '/tmp/docker-compose.yml'");
     expect(cmd).toContain("-p 'my-rig'");
@@ -58,7 +59,7 @@ describe("ComposeServicesAdapter", () => {
 
     await adapter.down({ composeFile: "/tmp/dc.yml", projectName: "rig", policy: "down" });
 
-    const cmd = exec.mock.calls[0]![0];
+    const cmd = must(exec.mock.calls[0])[0];
     expect(cmd).toContain("down");
     expect(cmd).not.toContain("--volumes");
   });
@@ -69,7 +70,7 @@ describe("ComposeServicesAdapter", () => {
 
     await adapter.down({ composeFile: "/tmp/dc.yml", projectName: "rig", policy: "down_and_volumes" });
 
-    const cmd = exec.mock.calls[0]![0];
+    const cmd = must(exec.mock.calls[0])[0];
     expect(cmd).toContain("--volumes");
   });
 
@@ -91,8 +92,8 @@ describe("ComposeServicesAdapter", () => {
 
     expect(result.ok).toBe(true);
     expect(result.services).toHaveLength(1);
-    expect(result.services[0]!.name).toBe("vault");
-    expect(result.services[0]!.health).toBe("healthy");
+    expect(must(result.services[0]).name).toBe("vault");
+    expect(must(result.services[0]).health).toBe("healthy");
   });
 
   it("status parses JSON array format", async () => {
@@ -103,8 +104,8 @@ describe("ComposeServicesAdapter", () => {
 
     expect(result.ok).toBe(true);
     expect(result.services).toHaveLength(2);
-    expect(result.services[0]!.name).toBe("vault");
-    expect(result.services[1]!.name).toBe("redis");
+    expect(must(result.services[0]).name).toBe("vault");
+    expect(must(result.services[1]).name).toBe("redis");
   });
 
   it("status returns an honest error for unparseable non-empty output", async () => {
@@ -139,7 +140,7 @@ describe("ComposeServicesAdapter", () => {
     const result = await adapter.status({ composeFile: "/tmp/dc.yml", projectName: "rig" });
 
     expect(result.ok).toBe(true);
-    expect(result.services[0]!.name).toBe("vault");
+    expect(must(result.services[0]).name).toBe("vault");
   });
 
   it("logs calls docker compose logs with service filter", async () => {
@@ -150,7 +151,7 @@ describe("ComposeServicesAdapter", () => {
 
     expect(result.ok).toBe(true);
     expect(result.output).toBe("vault log output");
-    const cmd = exec.mock.calls[0]![0];
+    const cmd = must(exec.mock.calls[0])[0];
     expect(cmd).toContain("logs");
     expect(cmd).toContain("--tail 50");
     expect(cmd).toContain("'vault'");
@@ -160,9 +161,9 @@ describe("ComposeServicesAdapter", () => {
     const adapter = new ComposeServicesAdapter(mockExec({ "ps --format json": COMPOSE_PS_LINE }));
 
     const result = await adapter.status({ composeFile: "/tmp/dc.yml", projectName: "rig" });
-    expect(result.services[0]!.name).toBe("vault");
-    expect(result.services[0]!.state).toBe("running");
-    expect(result.services[0]!.health).toBe("healthy");
+    expect(must(result.services[0]).name).toBe("vault");
+    expect(must(result.services[0]).state).toBe("running");
+    expect(must(result.services[0]).health).toBe("healthy");
   });
 
   it("up surfaces underlying compose output on failure", async () => {
@@ -192,7 +193,7 @@ describe("services-readiness", () => {
     );
 
     expect(results).toHaveLength(1);
-    expect(results[0]!.status).toBe("healthy");
+    expect(must(results[0]).status).toBe("healthy");
   });
 
   it("evaluateWaitTargets — HTTP target unhealthy", async () => {
@@ -204,7 +205,7 @@ describe("services-readiness", () => {
     );
 
     expect(results).toHaveLength(1);
-    expect(results[0]!.status).toBe("unhealthy");
+    expect(must(results[0]).status).toBe("unhealthy");
   });
 
   it("evaluateWaitTargets — condition:healthy via compose status", async () => {
@@ -217,7 +218,7 @@ describe("services-readiness", () => {
     );
 
     expect(results).toHaveLength(1);
-    expect(results[0]!.status).toBe("healthy");
+    expect(must(results[0]).status).toBe("healthy");
   });
 
   it("evaluateWaitTargets — condition:healthy but service unhealthy", async () => {
@@ -230,7 +231,7 @@ describe("services-readiness", () => {
     );
 
     expect(results).toHaveLength(1);
-    expect(results[0]!.status).toBe("pending");
+    expect(must(results[0]).status).toBe("pending");
   });
 
   it("deriveEnvHealth — all healthy", () => {
@@ -298,7 +299,7 @@ describe("ServiceOrchestrator", () => {
     expect(result.health).toBe("healthy");
     expect(result.receipt.services).toHaveLength(1);
     expect(result.receipt.waitFor).toHaveLength(1);
-    expect(result.receipt.waitFor[0]!.status).toBe("healthy");
+    expect(must(result.receipt.waitFor[0]).status).toBe("healthy");
 
     // Verify receipt persisted
     const record = rigRepo.getServicesRecord(rig.id);
@@ -327,7 +328,7 @@ describe("ServiceOrchestrator", () => {
     expect(result.code).toBe("wait_timeout");
     expect(result.error).toContain("not healthy");
     expect(result.receipt).toBeDefined();
-    expect(result.receipt!.waitFor[0]!.status).toBe("unhealthy");
+    expect(must(must(result.receipt).waitFor[0]).status).toBe("unhealthy");
   });
 
   it("teardown — tears down per down_policy", async () => {
@@ -345,7 +346,7 @@ describe("ServiceOrchestrator", () => {
     const result = await orchestrator.teardown(rig.id);
 
     expect(result.ok).toBe(true);
-    const cmd = exec.mock.calls[0]![0];
+    const cmd = must(exec.mock.calls[0])[0];
     expect(cmd).toContain("down");
     expect(cmd).toContain("--volumes");
 
@@ -387,7 +388,7 @@ describe("ServiceOrchestrator", () => {
     const result = await orchestrator.teardown(rig.id, { policyOverride: "down_and_volumes" });
 
     expect(result.ok).toBe(true);
-    const cmd = exec.mock.calls[0]![0];
+    const cmd = must(exec.mock.calls[0])[0];
     expect(cmd).toContain("down");
     expect(cmd).toContain("--volumes"); // override wins over persisted "down"
   });

@@ -14,6 +14,7 @@ import {
 } from "../src/domain/review/compose.js";
 import type { SettledRow } from "../src/domain/review/types.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
+import { must } from "./helpers/must.js";
 
 const NOW = "2026-07-04T18:00:00.000Z";
 
@@ -68,8 +69,8 @@ describe("composeRigAgents — FR-1 rows + provenance", () => {
   it("renders one row per agent with the C6 doing line, never ids as primary labels", () => {
     const composed = composeRigAgents(inputs());
     expect(composed.agents.rows).toHaveLength(1);
-    expect(composed.agents.rows[0]!.doing).toBe("building the follow-mode half");
-    expect(composed.agents.rows[0]!.agentName).toBe("driver1");
+    expect(must(composed.agents.rows[0]).doing).toBe("building the follow-mode half");
+    expect(must(composed.agents.rows[0]).agentName).toBe("driver1");
   });
 
   it("idempotent projection: same inputs → byte-identical output", () => {
@@ -90,31 +91,31 @@ describe("composeRigAgents — FR-1 rows + provenance", () => {
     const composed = composeRigAgents(inputs({
       agents: [agent(), agent({ sessionName: "dev44-qa1@openrig-delivery", agentName: "qa1", slices: ["20-composer"] })],
     }));
-    expect(composed.agents.rows[0]!.slices).toEqual(["19-signal-layer"]);
-    expect(composed.agents.rows[1]!.slices).toEqual(["20-composer"]);
+    expect(must(composed.agents.rows[0]).slices).toEqual(["19-signal-layer"]);
+    expect(must(composed.agents.rows[1]).slices).toEqual(["20-composer"]);
   });
 });
 
 describe("FR-2 — honest state glyphs", () => {
   it("telemetry-down agent renders unknown; never upgraded to active/idle", () => {
     const composed = composeRigAgents(inputs({ agents: [agent({ idle: null, idleSinceIso: null })] }));
-    expect(composed.agents.rows[0]!.stateGlyph).toBe("unknown");
+    expect(must(composed.agents.rows[0]).stateGlyph).toBe("unknown");
   });
 
   it("healthy telemetry renders active/idle from the recorded state", () => {
     const composed = composeRigAgents(inputs({
       agents: [agent(), agent({ sessionName: "b@r", idle: true, idleSinceIso: "2026-07-04T17:00:00.000Z", holdsCount: 0 })],
     }));
-    expect(composed.agents.rows[0]!.stateGlyph).toBe("active");
-    expect(composed.agents.rows[1]!.stateGlyph).toBe("idle");
+    expect(must(composed.agents.rows[0]).stateGlyph).toBe("active");
+    expect(must(composed.agents.rows[1]).stateGlyph).toBe("idle");
   });
 
   it("queue-proven parked work takes row-state precedence over runtime activity", () => {
     const composed = composeRigAgents(inputs({
       agents: [agent({ parkedOn: "human-review@kernel", idle: false, doing: "waiting on your follow-mode call" })],
     }));
-    expect(composed.agents.rows[0]!.stateGlyph).toBe("parked");
-    expect(composed.agents.rows[0]!.doing).toBe("waiting on your follow-mode call");
+    expect(must(composed.agents.rows[0]).stateGlyph).toBe("parked");
+    expect(must(composed.agents.rows[0]).doing).toBe("waiting on your follow-mode call");
   });
 });
 
@@ -124,30 +125,30 @@ describe("FR-3 — the three NAMED ▲ heuristics at agent scope", () => {
     const composed = composeRigAgents(inputs({
       agents: [agent({ idle: true, idleSinceIso: idleSince, holdsCount: 2 })],
     }));
-    const row = composed.agents.rows[0]!;
+    const row = must(composed.agents.rows[0]);
     expect(row.exception).not.toBeNull();
-    expect(row.exception!.kind).toBe("stuck");
-    expect(row.exception!.evidence).toBe(`idle 47m >= ${String(IDLE_WITH_WORK_THRESHOLD_MIN)}m default · holds 2`);
+    expect(must(row.exception).kind).toBe("stuck");
+    expect(must(row.exception).evidence).toBe(`idle 47m >= ${String(IDLE_WITH_WORK_THRESHOLD_MIN)}m default · holds 2`);
   });
 
   it("unknown is not idle: no ▲ derives from an unknown activity state", () => {
     const composed = composeRigAgents(inputs({
       agents: [agent({ idle: null, idleSinceIso: null, holdsCount: 3, lastTransitionIso: "2026-07-04T17:55:00.000Z" })],
     }));
-    expect(composed.agents.rows[0]!.exception).toBeNull();
+    expect(must(composed.agents.rows[0]).exception).toBeNull();
     expect(composed.needsYou.items.filter((i) => i.source === "derived")).toHaveLength(0);
   });
 
   it("too-long-in-state fires only with a KNOWN lastTransition past the threshold, evidence inline", () => {
     const old = "2026-07-04T15:00:00.000Z"; // 180m before NOW ≥ 120m default
     const composed = composeRigAgents(inputs({ agents: [agent({ lastTransitionIso: old })] }));
-    const row = composed.agents.rows[0]!;
+    const row = must(composed.agents.rows[0]);
     expect(row.exception).not.toBeNull();
-    expect(row.exception!.threshold).toBe(`too-long-in-state >= ${String(TOO_LONG_IN_STATE_THRESHOLD_MIN)}m`);
-    expect(row.exception!.evidence).toContain("no transition for 180m");
+    expect(must(row.exception).threshold).toBe(`too-long-in-state >= ${String(TOO_LONG_IN_STATE_THRESHOLD_MIN)}m`);
+    expect(must(row.exception).evidence).toContain("no transition for 180m");
     // No lastTransition → no ▲ (no evidence, no accusation).
     const unknownTransition = composeRigAgents(inputs({ agents: [agent({ lastTransitionIso: null })] }));
-    expect(unknownTransition.agents.rows[0]!.exception).toBeNull();
+    expect(must(unknownTransition.agents.rows[0]).exception).toBeNull();
   });
 
   it("overdue handoff (past closure_required_at) lands in NEEDS YOU as a derived item", () => {
@@ -156,7 +157,7 @@ describe("FR-3 — the three NAMED ▲ heuristics at agent scope", () => {
     }));
     const overdue = composed.needsYou.items.find((i) => i.derived?.kind === "overdue");
     expect(overdue).toBeDefined();
-    expect(overdue!.derived!.evidence).toContain("closure required at");
+    expect(must(must(overdue).derived).evidence).toContain("closure required at");
   });
 
   it("one-count identity: a ▲ appears once even when it feeds both the row and NEEDS YOU", () => {
@@ -172,7 +173,7 @@ describe("FR-3 — the three NAMED ▲ heuristics at agent scope", () => {
 
   it("slice-only ▲ classes (insufficient-proof / stale-after-change) can NEVER fire at agent scope", () => {
     const items = deriveAgentScopeExceptions([agent()], [], "rig", NOW);
-    expect(items.every((i) => i.derived!.kind === "stuck" || i.derived!.kind === "overdue")).toBe(true);
+    expect(items.every((i) => must(i.derived).kind === "stuck" || must(i.derived).kind === "overdue")).toBe(true);
   });
 });
 
@@ -202,7 +203,7 @@ describe("FR-4 — coordination health + SETTLED (same computation, two renders)
 describe("NEEDS YOU at rig scope — parks + one-count with provenance", () => {
   it("an agent-initiated park renders with its C6 summary and provenance names the window", () => {
     const composed = composeRigAgents(inputs({ attention: [park()] }));
-    expect(composed.needsYou.items[0]!.summary).toBe("waiting on your follow-mode call");
+    expect(must(composed.needsYou.items[0]).summary).toBe("waiting on your follow-mode call");
     expect(composed.needsYou.provenance).toContain("window: today");
   });
 });

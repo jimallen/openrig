@@ -26,6 +26,7 @@ import { openSettingsStore } from "../src/adapters/node-settings-file.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { testHostRegistryPath } from "./helpers/host-environment.js";
+import { must } from "./helpers/must.js";
 
 describe("quiet waits and bounded recovery on existing domain seams", () => {
   let db: Database.Database, bus: EventBus, queue: ComposedQueueRepository, jobs: WatchdogJobsRepository;
@@ -65,7 +66,7 @@ describe("quiet waits and bounded recovery on existing domain seams", () => {
     queue.claim({ qitemId: blocker.qitemId, destinationSession: "worker@rig" });
     const waiter = await queue.create({ sourceSession: "owner@rig", destinationSession: "owner@rig", body: "Complete instructions\n" + "Evidence 😀\n".repeat(1000), nudge: false });
     queue.update({ qitemId: waiter.qitemId, actorSession: "owner@rig", state: "blocked", blockedOn: blocker.qitemId, wakeAfterSeconds: 300, wakeMaxSeconds: 2400, wakeMessage: waiter.body });
-    return { blocker: blocker.qitemId, waiter: waiter.qitemId, job: queue.getParkWakeStatus(waiter.qitemId)!.ref };
+    return { blocker: blocker.qitemId, waiter: waiter.qitemId, job: must(queue.getParkWakeStatus(waiter.qitemId)).ref };
   }
   const sweep = () => runStuckSweep({ settings: openSettingsStore(), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, queueRepo: queue, now: new Date(), unclaimedAgeMinutes: 60, resolveOrchestrator: () => "orch@rig", isRegisteredHost: () => false });
 
@@ -77,13 +78,13 @@ describe("quiet waits and bounded recovery on existing domain seams", () => {
     expect(jobs.getByIdOrThrow(job).intervalSeconds).toBe(2400);
     advance(1); queue.update({ qitemId: blocker, actorSession: "worker@rig", transitionNote: "Result evidence changed" });
     await scheduler.runTickNow(); expect(sends).toHaveLength(1);
-    expect(sends[0]!.message).toContain(`rig queue show ${waiter} --full`);
-    expect(Buffer.byteLength(sends[0]!.message)).toBeLessThan(1024);
+    expect(must(sends[0]).message).toContain(`rig queue show ${waiter} --full`);
+    expect(Buffer.byteLength(must(sends[0]).message)).toBeLessThan(1024);
     expect(queue["getByIdOrThrow"](waiter).body).toBe(original);
-    const change = queue.waitingView(waiter)!.lastMeaningfulChange;
+    const change = must(queue.waitingView(waiter)).lastMeaningfulChange;
     advance(1); queue.update({ qitemId: blocker, actorSession: "watchdog@system", transitionNote: "parked-owner wake reserved: fixture" });
     await scheduler.runTickNow(); expect(sends).toHaveLength(1);
-    expect(queue.waitingView(waiter)!.lastMeaningfulChange).toEqual(change);
+    expect(must(queue.waitingView(waiter)).lastMeaningfulChange).toEqual(change);
     stop(); advance(1); queue.update({ qitemId: blocker, actorSession: "worker@rig", transitionNote: "Distinct later evidence" });
     await scheduler.runTickNow(); expect(sends).toHaveLength(2);
     stop = queue.startWaitReminders(); await scheduler.runTickNow(); expect(sends).toHaveLength(2);
@@ -106,19 +107,19 @@ describe("quiet waits and bounded recovery on existing domain seams", () => {
     vi.stubEnv("OPENRIG_QUEUE_STUCK_SWEEP_INTERVAL_SECONDS", "77");
     const { blocker, waiter } = await waiting(); owner = "unknown"; worker = "unknown"; failed = true;
     advance(300); await scheduler.runTickNow(); expect(sends).toHaveLength(1);
-    expect(queue.waitingView(waiter)!.liveness.confidence).toBe("unknown");
-    expect(queue.waitingView(waiter)!.nextBackstop.intervalSeconds).toBe(77);
+    expect(must(queue.waitingView(waiter)).liveness.confidence).toBe("unknown");
+    expect(must(queue.waitingView(waiter)).nextBackstop.intervalSeconds).toBe(77);
     advance(301); await scheduler.runTickNow(); await sweep();
     const notices = queue.list({ tag: recoveryTag(waiter), limit: 100 });
-    expect(notices).toHaveLength(1); expect(notices[0]!.destinationSession).toBe("orch@rig");
-    expect(notices[0]!.body).toContain("delivery=failed");
-    const count = sends.length, transitions = queue.listTransitions(notices[0]!.qitemId).length;
+    expect(notices).toHaveLength(1); expect(must(notices[0]).destinationSession).toBe("orch@rig");
+    expect(must(notices[0]).body).toContain("delivery=failed");
+    const count = sends.length, transitions = queue.listTransitions(must(notices[0]).qitemId).length;
     advance(2400); await scheduler.runTickNow(); await sweep();
     expect(sends).toHaveLength(count);
-    expect(queue.listTransitions(notices[0]!.qitemId)).toHaveLength(transitions);
+    expect(queue.listTransitions(must(notices[0]).qitemId)).toHaveLength(transitions);
     // A real response, not an observer refresh, clears the diagnostic.
     advance(1); queue.update({ qitemId: waiter, actorSession: "owner@rig", transitionNote: `Inspected ${blocker}; continuing the recorded wait` });
-    await sweep(); expect(queue["getByIdOrThrow"](notices[0]!.qitemId).state).toBe("done");
+    await sweep(); expect(queue["getByIdOrThrow"](must(notices[0]).qitemId).state).toBe("done");
   });
 
   it("does not treat one old progress note or delivery machinery as permanent pickup", async () => {
@@ -140,13 +141,13 @@ describe("quiet waits and bounded recovery on existing domain seams", () => {
     const onward = await queue.handoff({ qitemId: blocker, fromSession: "worker@rig", toSession: "other@rig", body: "Continue producing result", nudge: true });
     await new Promise<void>(r => setImmediate(r));
     expect(queue["getByIdOrThrow"](waiter)).toMatchObject({ state: "blocked", blockedOn: onward.created.qitemId });
-    expect(queue.getParkWakeStatus(waiter)!.ref).toBe(job);
+    expect(must(queue.getParkWakeStatus(waiter)).ref).toBe(job);
     const before = sends.length;
     const returned = await queue.handoff({ qitemId: onward.created.qitemId, fromSession: "other@rig", toSession: "owner@rig", body: "The result", nudge: true });
     await new Promise<void>(r => setImmediate(r));
     expect(sends).toHaveLength(before + 1);
-    expect(sends.at(-1)!.message).toContain(returned.created.qitemId);
-    expect(sends.at(-1)!.message).toContain(waiter);
+    expect(must(sends.at(-1)).message).toContain(returned.created.qitemId);
+    expect(must(sends.at(-1)).message).toContain(waiter);
     expect(queue["getByIdOrThrow"](waiter).state).toBe("pending");
     expect(queue["getByIdOrThrow"](returned.created.qitemId).state).toBe("pending");
     expect(jobs.getByIdOrThrow(job).state).toBe("terminal");
@@ -160,7 +161,7 @@ describe("quiet waits and bounded recovery on existing domain seams", () => {
     owner = "unknown";
     const waiter = await queue.create({ sourceSession: "owner@rig", destinationSession: "owner@rig", body: "Wait for the authored backstop", nudge: false });
     queue.update({ qitemId: waiter.qitemId, actorSession: "owner@rig", state: "blocked", wakeAfterSeconds: 300, wakeMaxSeconds: 2400 });
-    const job = queue.getParkWakeStatus(waiter.qitemId)!.ref;
+    const job = must(queue.getParkWakeStatus(waiter.qitemId)).ref;
     advance(300); await scheduler.runTickNow();
     expect(jobs.getByIdOrThrow(job).state).toBe("active");
     expect(sends).toHaveLength(1);
@@ -178,7 +179,7 @@ describe("quiet waits and bounded recovery on existing domain seams", () => {
       rows: { listTransitions: id => queue.listTransitions(id).map((t) => ({ ...t, ts: t.tsText })), appendNote: () => ({ ok: true }), recordNudgeResult: (id, result) => { queue.recordNudgeAttempt(id, result); }, listOpenIds: () => [handoff.created.qitemId, independently.qitemId], recoveryOwnsWake: id => queueRecoveryOwnsWake(db, queue.transitionLog, sqliteQueuePorts(db).items, queue.getById(id)) },
     });
     const job = jobs.register({ policy: policy.name, specYaml: "{}", targetSession: "parked-owner-consumer@rig", intervalSeconds: 120, registeredBySession: "daemon@kernel" });
-    const result = await policy.evaluate({ ...job, intervalSeconds: job.intervalSeconds!, target: { session: job.targetSession }, context: {}, occupantGeneration: null, currentGenerationTranscriptPending: false, requiredReceiptSatisfied: false, requiredReceiptDeferred: false });
+    const result = await policy.evaluate({ ...job, intervalSeconds: must(job.intervalSeconds), target: { session: job.targetSession }, context: {}, occupantGeneration: null, currentGenerationTranscriptPending: false, requiredReceiptSatisfied: false, requiredReceiptDeferred: false });
     expect(result.action).toBe("send");
     if (result.action === "send") { expect(result.message).toContain(independently.qitemId); expect(result.message).not.toContain(handoff.created.qitemId); }
     const attempts: string[] = [];
@@ -202,9 +203,9 @@ describe("quiet waits and bounded recovery on existing domain seams", () => {
     queue.reconcileAbandonedWakeIntents();
     await queue.drainPendingWakeIntents();
     expect(sends).toHaveLength(1);
-    expect(sends[0]!.message).toContain(replacement.created.qitemId);
-    expect(sends[0]!.target).toBe("other@rig");
-    const obsolete = new OutboxHandler(db).getById(`wake-intent-${returned.created.qitemId}`)!;
+    expect(must(sends[0]).message).toContain(replacement.created.qitemId);
+    expect(must(sends[0]).target).toBe("other@rig");
+    const obsolete = must(new OutboxHandler(db).getById(`wake-intent-${returned.created.qitemId}`));
     expect(obsolete.deliveryState).toBe("failed");
     expect(obsolete.tags).toContain("queue:wake-superseded");
     expect([obsolete.deliveryPath, obsolete.ackEvidence]).toEqual(["none", "superseded"]); // native comms step 1: nothing was sent
@@ -230,7 +231,7 @@ describe("quiet waits and bounded recovery on existing domain seams", () => {
       bus.emit({ type: "proof.sources_changed", scope, revision: "reordered-or-duplicate" });
       await scheduler.runTickNow(); expect(sends).toHaveLength(1);
       stop(); writeFileSync(spec, "## Proof contract\n- [ ] Observe the final changed result.\n");
-      advance(jobs.getByIdOrThrow(job).intervalSeconds!); await scheduler.runTickNow();
+      advance(must(jobs.getByIdOrThrow(job).intervalSeconds)); await scheduler.runTickNow();
       expect(sends).toHaveLength(2);
       const specDoc = JSON.parse(jobs.getByIdOrThrow(job).specYaml) as { context: { queue_wait: { attentionRevision: string } } };
       expect(specDoc.context.queue_wait.attentionRevision).toBe(readSliceReadiness(scope).revision);

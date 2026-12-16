@@ -12,6 +12,7 @@ import {
 } from "../src/domain/transcript-rotation.js";
 import { nodeTranscriptFiles } from "../src/adapters/node-transcript-files.js";
 import { nodeLoopYield } from "../src/adapters/node-loop-yield.js";
+import { must } from "./helpers/must.js";
 
 /** The production exec's stdout bound, which every tmux call shares. */
 const TMUX_MAX_BUFFER = 64 * 1024 * 1024;
@@ -41,11 +42,11 @@ function fakeTmux() {
     const cmds: string[][] = [[]];
     for (const a of argv.slice(1)) {
       if (a === ";") cmds.push([]);
-      else cmds[cmds.length - 1]!.push(a);
+      else must(cmds[cmds.length - 1]).push(a);
     }
     let out = "";
     for (const c of cmds) {
-      const name = /^=(.*):$/.exec(c[c.indexOf("-t") + 1]!)?.[1];
+      const name = /^=(.*):$/.exec(must(c[c.indexOf("-t") + 1]))?.[1];
       if (name === undefined) throw new Error("expected an exact =name: target");
       if (!sessions.has(name) || (cmds.length > 1 && fail.chained.has(name))) throw new Error(`can't find session: ${name}`);
       if (c[0] === "display-message") {
@@ -53,8 +54,8 @@ function fakeTmux() {
         if (marker === undefined) throw new Error("capture marker missing");
         out += `${marker}\n`; continue;
       }
-      const lines = Number(c[c.indexOf("-S") + 1]!.slice(1));
-      out += sessions.get(name)!.text.split("\n").slice(0, -1).slice(-lines).map((l) => l + "\n").join("");
+      const lines = Number(must(c[c.indexOf("-S") + 1]).slice(1));
+      out += must(sessions.get(name)).text.split("\n").slice(0, -1).slice(-lines).map((l) => l + "\n").join("");
     }
     if (out.length > TMUX_MAX_BUFFER) throw new Error("stdout maxBuffer length exceeded");
     return out;
@@ -76,7 +77,7 @@ function fakeTmux() {
   return {
     adapter, sessions, calls, fail, latency, captureCalls, capturedTargets,
     add: (name: string, text = `${name} output\n`) => sessions.set(name, { text, activity: 1 }),
-    write: (name: string, text: string) => { const s = sessions.get(name)!; s.text = text; s.activity += 1; },
+    write: (name: string, text: string) => { const s = must(sessions.get(name)); s.text = text; s.activity += 1; },
     hold: () => { gate = new Promise((resolve) => { release = () => { gate = null; resolve(); }; }); },
     release: () => { release(); },
   };
@@ -265,7 +266,7 @@ describe("batched transcript capture (#161)", () => {
     await advance(0);
     live.lines = 40; live.pollIntervalMs = 1000;
     await advance(1000);
-    const chain = t.captureCalls().at(-1)!;
+    const chain = must(t.captureCalls().at(-1));
     expect(chain.filter((a) => a === "-40")).toHaveLength(4);
     for (const n of all) expect(fs.readFileSync(file(n), "utf8").split("\n")).toHaveLength(41);
     for (const n of all) t.write(n, `${n} fast\n`);
@@ -337,15 +338,15 @@ describe("batched transcript capture (#161)", () => {
   it("a restart while a batch finds the session gone: the old batch can't send the new start to a per-target read", async () => {
     const t = fakeTmux(); const all = names(4);
     await startAll(t, all);
-    t.sessions.delete(all[1]!);
+    t.sessions.delete(must(all[1]));
     t.hold();
     await advance(2000);
-    start(t, all[1]!);
+    start(t, must(all[1]));
     // Held until the peers are due again, so the new start's first capture shares their next round.
     await advance(2500);
     t.release();
     await advance(0);
-    t.add(all[1]!);
+    t.add(must(all[1]));
     for (const n of all) t.write(n, `${n} next\n`);
     const before = t.calls.length;
     await advance(1000);
@@ -374,13 +375,13 @@ describe("batched transcript capture (#161)", () => {
     const t = fakeTmux(); const all = names(5);
     await startAll(t, all);
     t.latency.ms = 2000;
-    t.sessions.delete(all[1]!);
+    t.sessions.delete(must(all[1]));
     const alive = all.filter((n) => n !== all[1]);
     for (const n of alive) t.write(n, `${n} after kill\n`);
-    const fresh = alive.map((n) => getLastCaptureAt(n)!);
+    const fresh = alive.map((n) => must(getLastCaptureAt(n)));
     await advance(6000);
     for (const n of alive) expect(fs.readFileSync(file(n), "utf8")).toBe(`${n} after kill\n`);
-    alive.forEach((n, i) => { expect(getLastCaptureAt(n)).toBeGreaterThan(fresh[i]!); });
+    alive.forEach((n, i) => { expect(getLastCaptureAt(n)).toBeGreaterThan(must(fresh[i])); });
   });
 
   it("the server dies right after the listing: no split, no per-target retries, one failure per session", async () => {
@@ -417,7 +418,7 @@ describe("batched transcript capture (#161)", () => {
     await advance(10_000);
     const n0 = t.calls.length;
     while (!t.calls.slice(n0).some((a) => a[1] === "display-message")) await vi.advanceTimersByTimeAsync(10);
-    t.sessions.delete(all[0]!);
+    t.sessions.delete(must(all[0]));
     for (const n of all.slice(1)) t.write(n, `${n} after kill\n`);
     const killedAt = Date.now();
     while (!all.slice(1).every((n) => fs.readFileSync(file(n), "utf8") === `${n} after kill\n`)) {
@@ -435,12 +436,12 @@ describe("batched transcript capture (#161)", () => {
     await advance(0);
     for (const n of all) expect(fs.readFileSync(file(n), "utf8")).toBe(big(n, 0));
     // Only one session changes: it is the round's single due capture, read per target.
-    stopTranscriptRotation(all[1]!); stopTranscriptRotation(all[2]!);
-    t.write(all[0]!, big(all[0]!, 1));
+    stopTranscriptRotation(must(all[1])); stopTranscriptRotation(must(all[2]));
+    t.write(must(all[0]), big(must(all[0]), 1));
     const before = t.calls.length;
     await advance(2000);
     expect(t.calls.slice(before).filter((a) => a[1] === "capture-pane")).toHaveLength(1);
-    expect(fs.readFileSync(file(all[0]!), "utf8")).toBe(big(all[0]!, 1));
+    expect(fs.readFileSync(file(must(all[0])), "utf8")).toBe(big(must(all[0]), 1));
   });
 
   it("a session started between shared ticks captures every 2s, as its own timer would", async () => {
@@ -459,7 +460,7 @@ describe("batched transcript capture (#161)", () => {
     }
     // Base cadence: one capture right away, then one per 2s. The shared 1s timer may run it up to half a step early.
     expect(times[0]).toBeLessThanOrEqual(100);
-    const gaps = times.slice(1).map((at, i) => at - times[i]!);
+    const gaps = times.slice(1).map((at, i) => at - must(times[i]));
     for (const gap of gaps) expect(gap).toBeGreaterThanOrEqual(1500);
     for (const gap of gaps) expect(gap).toBeLessThanOrEqual(2100);
     expect(times.length).toBeGreaterThanOrEqual(5);
@@ -506,7 +507,7 @@ describe("batched transcript capture: generative", () => {
         fs.rmSync(root, { recursive: true, force: true }); fs.mkdirSync(root);
       }
       expect(runs[0], `seed ${String(seed)}`).toEqual(runs[1]);
-      expect(runs[0]!.length, `seed ${String(seed)}`).toBeGreaterThan(0);
+      expect(must(runs[0]).length, `seed ${String(seed)}`).toBeGreaterThan(0);
     }
   }, 180_000); // 25 seeds twice, with a loop turn per batched write: tens of seconds on a loaded host
 });

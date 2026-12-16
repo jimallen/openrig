@@ -10,6 +10,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { stubOf } from "./helpers/tmux-stub.js";
+import { must } from "./helpers/must.js";
 
 function seedPodAwareRig(db: Database.Database, opts?: { rigName?: string }) {
   const rigName = opts?.rigName ?? "test-rig";
@@ -379,9 +380,9 @@ describe("Node Inventory Projection", () => {
 
     const entries = inventoryOver(db).ofRig(mintRigId("rig-leg"));
     expect(entries).toHaveLength(1);
-    expect(entries[0]!.canonicalSessionName).toBe("r01-worker");
-    expect(entries[0]!.nodeKind).toBe("agent");
-    expect(entries[0]!.podId).toBeNull();
+    expect(must(entries[0]).canonicalSessionName).toBe("r01-worker");
+    expect(must(entries[0]).nodeKind).toBe("agent");
+    expect(must(entries[0]).podId).toBeNull();
   });
 
   // Test 11: getNodeDetail returns startupFiles from node_startup_context
@@ -397,11 +398,11 @@ describe("Node Inventory Projection", () => {
 
     const detail = inventoryOver(db).detail(mintRigId("rig-1"), mintLogicalId("dev.impl"));
     expect(detail).not.toBeNull();
-    expect(detail!.startupFiles).toHaveLength(2);
-    expect(detail!.startupFiles[0]!.path).toBe("role.md");
+    expect(must(detail).startupFiles).toHaveLength(2);
+    expect(must(must(detail).startupFiles[0]).path).toBe("role.md");
     // Binding.id regression: must match the real PK from bindings table
-    expect(detail!.binding).not.toBeNull();
-    expect(detail!.binding!.id).toBe("bind-node-1");
+    expect(must(detail).binding).not.toBeNull();
+    expect(must(must(detail).binding).id).toBe("bind-node-1");
   });
 
   // Test 12: getNodeDetail returns recentEvents using events.node_id
@@ -415,8 +416,8 @@ describe("Node Inventory Projection", () => {
 
     const detail = inventoryOver(db).detail(mintRigId("rig-1"), mintLogicalId("dev.impl"));
     expect(detail).not.toBeNull();
-    expect(detail!.recentEvents).toHaveLength(2);
-    expect(detail!.recentEvents.map((e) => e.type)).toEqual(["node.startup_ready", "node.startup_pending"]);
+    expect(must(detail).recentEvents).toHaveLength(2);
+    expect(must(detail).recentEvents.map((e) => e.type)).toEqual(["node.startup_ready", "node.startup_pending"]);
   });
 
   // Test 13: getNodeDetail installedResources fallback from startup context projection
@@ -433,9 +434,9 @@ describe("Node Inventory Projection", () => {
 
     const detail = inventoryOver(db).detail(mintRigId("rig-1"), mintLogicalId("dev.impl"));
     expect(detail).not.toBeNull();
-    expect(detail!.installedResources).toHaveLength(2);
-    expect(detail!.installedResources[0]!.id).toBe("skill-1");
-    expect(detail!.installedResources[0]!.targetPath).toBe(".claude/skills/skill-1");
+    expect(must(detail).installedResources).toHaveLength(2);
+    expect(must(must(detail).installedResources[0]).id).toBe("skill-1");
+    expect(must(must(detail).installedResources[0]).targetPath).toBe(".claude/skills/skill-1");
   });
 
   // Test 14: getNodeDetail infrastructureStartupCommand from terminal send_text
@@ -452,8 +453,8 @@ describe("Node Inventory Projection", () => {
 
     const detail = inventoryOver(db).detail(mintRigId("rig-1"), mintLogicalId("infra.server"));
     expect(detail).not.toBeNull();
-    expect(detail!.infrastructureStartupCommand).toBe("npm run dev");
-    expect(detail!.nodeKind).toBe("infrastructure");
+    expect(must(detail).infrastructureStartupCommand).toBe("npm run dev");
+    expect(must(detail).nodeKind).toBe("infrastructure");
   });
 
   // Test 15: getNodeDetail installedResources adapter-backed path
@@ -469,8 +470,8 @@ describe("Node Inventory Projection", () => {
       adapters: { "claude-code": adapter },
     });
     expect(detail).not.toBeNull();
-    expect(detail!.installedResources).toHaveLength(1);
-    expect(detail!.installedResources[0]!.id).toBe("live-skill");
+    expect(must(detail).installedResources).toHaveLength(1);
+    expect(must(must(detail).installedResources[0]).id).toBe("live-skill");
   });
 
   // L2 lifecycleState projection

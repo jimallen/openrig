@@ -8,6 +8,7 @@ import {
   SWEEP_SETTLE_MS, WORKTREE_SWEEP_HUMAN, WORKTREE_SWEEP_SOURCE, WorktreeSweepService, describeTriggers,
   type SweepNotice, type SweepRecipient, type SweepRig, type SweepTriggerEvent, type WorktreeSweepPorts,
 } from "../src/domain/worktree-sweep-service.js";
+import { must } from "./helpers/must.js";
 
 const RIG = rigId("rig-1");
 const repo: SweepRepo = { commonDir: "/r/.git", mainWorktree: "/r", mergeTarget: "origin/main" };
@@ -78,7 +79,7 @@ describe("worktree sweep service: when it sweeps", () => {
     expect(h.timers.map((t) => t.ms)).toEqual([SWEEP_SETTLE_MS]);
     await h.flush();
     expect(h.filed).toHaveLength(1);
-    expect(h.filed[0]!.summary).toContain("after daemon start");
+    expect(must(h.filed[0]).summary).toContain("after daemon start");
   });
 
   it("restore and seat-launch events trigger a sweep of their rig; other events and events with no rig do not", async () => {
@@ -96,7 +97,7 @@ describe("worktree sweep service: when it sweeps", () => {
     expect(h.timers.filter((t) => !t.cancelled)).toHaveLength(1);
     await h.flush();
     expect(h.filed).toHaveLength(2);
-    expect(h.filed[1]!.summary).toContain("after restore ×2, seat launch ×2");
+    expect(must(h.filed[1]).summary).toContain("after restore ×2, seat launch ×2");
   });
 
   it("2kk9 U1: a seat's removal (node.removed) triggers a sweep of its rig, named in the notice", async () => {
@@ -110,7 +111,7 @@ describe("worktree sweep service: when it sweeps", () => {
     expect(h.timers.filter((t) => !t.cancelled)).toHaveLength(1);
     await h.flush();
     expect(h.filed).toHaveLength(2);
-    expect(h.filed[1]!.summary).toContain("after seat removed");
+    expect(must(h.filed[1]).summary).toContain("after seat removed");
   });
 
   // verify-qa F1: the removed seat is no longer in the rig, so its cwd rides on the event; a repo only that seat worked in is still swept.
@@ -124,13 +125,13 @@ describe("worktree sweep service: when it sweeps", () => {
     h.emit({ type: "node.removed", rigId: RIG, cwd: "/q/.workspaces/gone" });
     await h.flush();
     expect(h.filed).toHaveLength(1);
-    expect(h.filed[0]!.body).toContain("/q/.rig-worktrees/t1 | unknown | DIRTY");
-    expect(h.filed[0]!.body).toContain("/r/.rig-worktrees/t1 | unknown | DIRTY");
+    expect(must(h.filed[0]).body).toContain("/q/.rig-worktrees/t1 | unknown | DIRTY");
+    expect(must(h.filed[0]).body).toContain("/r/.rig-worktrees/t1 | unknown | DIRTY");
     h.ledger.clear();
     h.service.request(RIG, "seat launch");
     await h.flush();
     expect(h.filed).toHaveLength(2);
-    expect(h.filed[1]!.body).not.toContain("/q/");
+    expect(must(h.filed[1]).body).not.toContain("/q/");
   });
 
   it("2kk9 U1: a removed seat's cwd that arrives while the rig's sweep runs is swept by the sweep queued after it", async () => {
@@ -143,8 +144,8 @@ describe("worktree sweep service: when it sweeps", () => {
     const report = h.service.report.bind(h.service);
     h.service.report = async (rig) => { swept.push([...rig.seatCwds]); if (swept.length === 1) await gate; return report(rig); };
     h.service.start();
-    h.timers[0]!.cancelled = true;
-    h.timers[0]!.run();
+    must(h.timers[0]).cancelled = true;
+    must(h.timers[0]).run();
     await new Promise((r) => setImmediate(r));
     h.emit({ type: "node.removed", rigId: RIG, cwd: "/r/.workspaces/gone" });
     release();
@@ -171,8 +172,8 @@ describe("worktree sweep service: when it sweeps", () => {
       },
     });
     h.service.request(RIG, "restore");
-    h.timers[0]!.cancelled = true;
-    h.timers[0]!.run();
+    must(h.timers[0]).cancelled = true;
+    must(h.timers[0]).run();
     await new Promise((r) => setImmediate(r));
     h.service.request(RIG, "seat launch");
     h.service.request(RIG, "seat launch");
@@ -183,7 +184,7 @@ describe("worktree sweep service: when it sweeps", () => {
     expect(sweeps).toBe(2);
     expect(h.timers).toHaveLength(2);
     expect(h.filed).toHaveLength(1);
-    expect(h.filed[0]!.summary).toContain("after restore");
+    expect(must(h.filed[0]).summary).toContain("after restore");
   });
 
   it("stop() unsubscribes and cancels a pending sweep", () => {
@@ -204,7 +205,7 @@ describe("worktree sweep service: what it files", () => {
     expect(out.filed).toBe(true);
     expect(h.listCalls).toEqual(["/r"]);
     expect(h.filed).toHaveLength(1);
-    const n = h.filed[0]!;
+    const n = must(h.filed[0]);
     expect(n).toMatchObject({ sourceSession: WORKTREE_SWEEP_SOURCE, destinationSession: "exec-cos@openrig", nudge: false, tags: ["worktree-sweep"] });
     expect(n.evidenceRef).toBe("worktree sweep of rig openrig after daemon start at 2026-11-25T20:00:00.000Z");
     expect(n.body).toContain("/r/.rig-worktrees/t1 | unknown | DIRTY | 1 changed or untracked path(s) | rig worktree gc --repo /r --merged --older-than 24h --into origin/main --dry-run");
@@ -253,9 +254,9 @@ describe("worktree sweep service: what it files", () => {
     const h = harness();
     h.setRecipient({ ok: false, reason: "several_roots: a, b" });
     await h.service.sweepAndFile(RIG, "daemon start");
-    expect(h.filed[0]!.destinationSession).toBe(WORKTREE_SWEEP_HUMAN);
-    expect(h.filed[0]!.body).toContain("Sent to human@kernel: the rig has no Chief of Staff by");
-    expect(h.filed[0]!.body).toContain("(several_roots: a, b)");
+    expect(must(h.filed[0]).destinationSession).toBe(WORKTREE_SWEEP_HUMAN);
+    expect(must(h.filed[0]).body).toContain("Sent to human@kernel: the rig has no Chief of Staff by");
+    expect(must(h.filed[0]).body).toContain("(several_roots: a, b)");
   });
 
   it("an unknown rig files nothing", async () => {
@@ -275,11 +276,11 @@ describe("worktree sweep service: failures are named lines, never a thrown sweep
     });
     const out = await h.service.sweepAndFile(RIG, "daemon start");
     expect(out.filed).toBe(true);
-    const body = h.filed[0]!.body;
+    const body = must(h.filed[0]).body;
     expect(body).toContain("- repo /r: the worktrees could not be listed: worktree list exited 128");
     expect(body).toContain("- seat cwd /r/.workspaces/b: the repo could not be read: git timed out");
     expect(body).toContain("- the process table could not be read: EPERM");
-    expect(h.filed[0]!.summary).toContain("3 error(s)");
+    expect(must(h.filed[0]).summary).toContain("3 error(s)");
   });
 
   it("a process table that could not be read leaves no tree OWNER_STOPPED", async () => {
@@ -287,8 +288,8 @@ describe("worktree sweep service: failures are named lines, never a thrown sweep
     const h = harness({ processCwds: () => Promise.resolve({ ok: false, reason: "unsupported" }) });
     h.setListing({ trees: [safe], rigWorktreeEntries: [] });
     await h.service.sweepAndFile(RIG, "daemon start");
-    expect(h.filed[0]!.body).toContain("| UNREADABLE |");
-    expect(h.filed[0]!.body).not.toContain("| OWNER_STOPPED |");
+    expect(must(h.filed[0]).body).toContain("| UNREADABLE |");
+    expect(must(h.filed[0]).body).not.toContain("| OWNER_STOPPED |");
   });
 
   it("live seats that could not be read leave no tree OWNER_STOPPED (o2ic U2 review F1)", async () => {
@@ -296,7 +297,7 @@ describe("worktree sweep service: failures are named lines, never a thrown sweep
     const h = harness({ liveSeats: () => { throw new Error("database is locked"); } });
     h.setListing({ trees: [owned], rigWorktreeEntries: [] });
     await h.service.sweepAndFile(RIG, "daemon start");
-    const body = h.filed[0]!.body;
+    const body = must(h.filed[0]).body;
     expect(body).toContain("| UNREADABLE |");
     expect(body).not.toContain("| OWNER_STOPPED |");
     expect(body).toContain("- the live seats could not be read: database is locked");
@@ -318,7 +319,7 @@ describe("worktree sweep service: absent owners", () => {
   async function row(over: Partial<WorktreeSweepPorts> = {}, tree = owned, target: SweepRepo = repo) {
     const h = harness({ ...over, inventory: { repoOf: () => Promise.resolve(target), list: () => Promise.resolve({ trees: [tree], rigWorktreeEntries: [] }) } });
     const report = await h.service.report({ rigId: RIG, rigName: "openrig", seatCwds: ["/r/a"] });
-    return { row: report.repos[0]!.rows[0]!, errors: report.errors };
+    return { row: must(must(report.repos[0]).rows[0]), errors: report.errors };
   }
 
   it("marks an absent owner safe only when the removal checks pass", async () => {
