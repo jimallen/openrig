@@ -30,4 +30,12 @@ describe("conversation record size adapter", () => {
       finally { stat.mockRestore(); }
     } finally { fs.rmdirSync(dir); }
   });
+
+  it("reports a directory path as unknown/not a file without stubbing statSync (workspaces-39r49 L257)", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "openrig-conversation-dir-"));
+    try {
+      const reader = new NodeSeatConversationRecord({ codex: () => dir, claude: () => dir, pi: () => dir });
+      expect(reader.sizeOf({ nodeId: "node", runtime: "pi", sessionName: "seat@rig" })).toEqual({ state: "unknown", reason: "not a file" });
+    } finally { fs.rmdirSync(dir); }
+  });
 });
