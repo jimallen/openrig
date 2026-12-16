@@ -50,3 +50,72 @@ it("subscribes and unsubscribes to the undici server-ping channel", () => {
   channel.publish({ fixture: 2 });
   expect(received).toEqual([{ fixture: 1 }]);
 });
+
+it("forwards native WebSocket onclose events through the socket port (L555 M7b)", () => {
+  class FakeWebSocket {
+    static readonly instances: FakeWebSocket[] = [];
+    onopen: ((event: unknown) => void) | null = null;
+    onmessage: ((event: { data: unknown }) => void) | null = null;
+    onclose: ((event: unknown) => void) | null = null;
+    onerror: ((event: unknown) => void) | null = null;
+    readonly url: string;
+    constructor(url: string) { this.url = url; FakeWebSocket.instances.push(this); }
+    send() { /* noop */ }
+    close() { /* noop */ }
+  }
+  vi.stubGlobal("WebSocket", FakeWebSocket);
+  try {
+    const port = createNodeSlackSocketPort();
+    const socket = port.open("wss://fixture.invalid/close");
+    const native = FakeWebSocket.instances[0]!;
+    const closedEvents: unknown[] = [];
+    socket.onclose = (event) => { closedEvents.push(event); };
+    native.onclose?.({ code: 1000, reason: "normal" });
+    expect(closedEvents).toEqual([{ code: 1000, reason: "normal" }]);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it("clears underlying native WebSocket handlers when socket handlers are set to null (L555 M7d)", () => {
+  class FakeWebSocket {
+    static readonly instances: FakeWebSocket[] = [];
+    onopen: ((event: unknown) => void) | null = null;
+    onmessage: ((event: { data: unknown }) => void) | null = null;
+    onclose: ((event: unknown) => void) | null = null;
+    onerror: ((event: unknown) => void) | null = null;
+    readonly url: string;
+    constructor(url: string) { this.url = url; FakeWebSocket.instances.push(this); }
+    send() { /* noop */ }
+    close() { /* noop */ }
+  }
+  vi.stubGlobal("WebSocket", FakeWebSocket);
+  try {
+    const port = createNodeSlackSocketPort();
+    const socket = port.open("wss://fixture.invalid/null-clear");
+    const native = FakeWebSocket.instances[0]!;
+    socket.onopen = () => { /* attached */ };
+    socket.onmessage = () => { /* attached */ };
+    socket.onclose = () => { /* attached */ };
+    socket.onerror = () => { /* attached */ };
+    expect(native.onopen).not.toBeNull();
+    expect(native.onmessage).not.toBeNull();
+    expect(native.onclose).not.toBeNull();
+    expect(native.onerror).not.toBeNull();
+
+    socket.onopen = null;
+    socket.onmessage = null;
+    socket.onclose = null;
+    socket.onerror = null;
+    expect(socket.onopen).toBeNull();
+    expect(socket.onmessage).toBeNull();
+    expect(socket.onclose).toBeNull();
+    expect(socket.onerror).toBeNull();
+    expect(native.onopen).toBeNull();
+    expect(native.onmessage).toBeNull();
+    expect(native.onclose).toBeNull();
+    expect(native.onerror).toBeNull();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
