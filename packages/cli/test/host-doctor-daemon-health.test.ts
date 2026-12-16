@@ -99,7 +99,7 @@ it.each(["healthy", "unhealthy", "unverified", "stopped"] as const)(
     } finally {
       vi.unstubAllEnvs();
       server.closeAllConnections();
-      if (mode !== "stopped") await new Promise<void>((resolve) => server.close(() => resolve()));
+      if (mode !== "stopped") await new Promise<void>((resolve) => server.close(() => { resolve(); }));
     }
   },
 );

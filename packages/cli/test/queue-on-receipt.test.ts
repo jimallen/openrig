@@ -17,7 +17,7 @@ afterEach(() => {
 
 function mkTempDir(): string {
   const d = mkdtempSync(path.join(tmpdir(), "edg-cli-on-receipt-"));
-  cleanups.push(() => rmSync(d, { recursive: true, force: true }));
+  cleanups.push(() => { rmSync(d, { recursive: true, force: true }); });
   return d;
 }
 

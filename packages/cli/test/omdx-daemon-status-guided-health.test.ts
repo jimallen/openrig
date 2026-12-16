@@ -40,7 +40,7 @@ async function startHealthzStub(
     requests,
     close: async () => {
       server.closeAllConnections();
-      await new Promise<void>((resolve) => server.close(() => resolve()));
+      await new Promise<void>((resolve) => server.close(() => { resolve(); }));
       rmSync(home, { recursive: true, force: true });
     },
   };

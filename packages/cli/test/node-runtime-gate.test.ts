@@ -118,7 +118,7 @@ describe("the runtime check record is read and written as this user's own file",
   afterEach(() => { if (root) rmSync(root, { recursive: true, force: true }); root = ""; });
   const dir = () => { root = mkdtempSync(join(tmpdir(), "o9o180-record-")); return root; };
   const valid = `${JSON.stringify({ passed: "9.9.9 v22.1.0" })}\n`;
-  const gateWith = (file: string) => deps({ readRecord: () => readRuntimeRecord(file), writeRecord: (t) => writeRuntimeRecord(file, t) });
+  const gateWith = (file: string) => deps({ readRecord: () => readRuntimeRecord(file), writeRecord: (t) => { writeRuntimeRecord(file, t); } });
 
   it("a symlink to a valid record is not trusted: the native check runs, and nothing is written through the link", () => {
     const d = dir();

@@ -54,7 +54,7 @@ describe("HarnessTax 3B.1 (U7) — Declared configurations (--preset / --seat / 
     expect(declared).not.toBeNull();
     const starterConfig = must(declared, "starter configurations");
     const authored = authoredMapping(STARTER_RIG);
-    expect(() => checkDeclaredConfigurations(starterConfig, authored)).not.toThrow();
+    expect(() => { checkDeclaredConfigurations(starterConfig, authored); }).not.toThrow();
 
     expect(Object.keys(starterConfig.presets).sort()).toEqual(["all-claude", "all-codex", "recommended"]);
     expect(Object.keys(must(starterConfig.seats["dev.build"], "dev.build seat").runtimes).sort()).toEqual(["claude-code", "codex"]);

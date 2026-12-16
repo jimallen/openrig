@@ -25,7 +25,7 @@ function seedLifecycle(file: string, stoppedAt: string | null) {
   db.prepare("INSERT INTO daemon_lifecycle VALUES (1, 'ep', '2026-11-25T00:00:00.000Z', '2026-11-25T00:05:00.000Z', ?)").run(stoppedAt);
   db.close();
 }
-const configure = (path: string) => writeFileSync(join(home, "config.json"), JSON.stringify({ db: { path } }));
+const configure = (path: string) => { writeFileSync(join(home, "config.json"), JSON.stringify({ db: { path } })); };
 
 describe("rig status reads the database the way every other local read does", () => {
   it("a db.path set in the config file is read with OPENRIG_DB unset (it was ignored before)", () => {

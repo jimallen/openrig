@@ -73,7 +73,7 @@ beforeAll(async () => {
 afterAll(async () => {
   restoreAmbient(); // belt: ensure ambient aliases are never left neutralized
   const activeServer = server;
-  if (activeServer) await new Promise<void>((resolve) => { activeServer.close(() => resolve()); });
+  if (activeServer) await new Promise<void>((resolve) => { activeServer.close(() => { resolve(); }); });
   db?.close();
 });
 

@@ -158,7 +158,7 @@ describe("workspaces-pkrl: rig start preview guided refusal skips only that rig"
 
   afterAll(async () => {
     await new Promise<void>((resolve) => {
-      server.close(() => resolve());
+      server.close(() => { resolve(); });
     });
   });
 

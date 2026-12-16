@@ -428,7 +428,7 @@ describe("release capability-delta scaffold and expiry advisory", () => {
     const access = fs.accessSync.bind(fs);
     const inaccessible = vi.spyOn(fs, "accessSync").mockImplementation((file, mode) => {
       if (file === successorPath) throw Object.assign(new Error("permission denied"), { code: "EACCES" });
-      return access(file, mode);
+      access(file, mode);
     });
     try {
       const deniedSuccessor = await run(["audit", "--mission", "release-0.5.4", "--json"], substrate.missionsRoot);

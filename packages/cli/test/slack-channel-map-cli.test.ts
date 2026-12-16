@@ -10,7 +10,7 @@ import { slackTransportFromFetch } from "../../daemon/src/adapters/slack-http-tr
 import { must } from "./helpers/must.js";
 
 const homes: string[] = [];
-afterEach(() => { homes.splice(0).forEach((home) => rmSync(home, { recursive: true, force: true })); process.exitCode = 0; vi.unstubAllEnvs(); });
+afterEach(() => { homes.splice(0).forEach((home) => { rmSync(home, { recursive: true, force: true }); }); process.exitCode = 0; vi.unstubAllEnvs(); });
 
 function setup(channelMap?: { match: string; channel: string }[]) {
   const home = mkdtempSync(join(tmpdir(), "slack-channel-map-cli-"));

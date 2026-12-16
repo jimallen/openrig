@@ -98,7 +98,7 @@ async function server(handler: (req: IncomingMessage, res: ServerResponse) => vo
   const srv = createServer((req, res) => { seen.push({ path: req.url ?? "", auth: req.headers.authorization }); handler(req, res); });
   await new Promise<void>((resolve, reject) => srv.once("error", reject).listen(0, "127.0.0.1", resolve));
   const url = `http://127.0.0.1:${String((srv.address() as AddressInfo).port)}`;
-  return { url, seen, close: () => new Promise<void>((resolve) => { srv.closeAllConnections(); srv.close(() => resolve()); }) };
+  return { url, seen, close: () => new Promise<void>((resolve) => { srv.closeAllConnections(); srv.close(() => { resolve(); }); }) };
 }
 
 describe("workspaces-8m9u: DaemonClient.homeFetch on the wire", () => {

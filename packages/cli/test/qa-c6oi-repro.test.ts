@@ -20,7 +20,7 @@ it("workspaces-c6oi: requirements plans a rigbundle and judges its minimum CLI v
     vi.stubEnv("OPENRIG_HOME", path.join(root, "home"));
     const stage = path.join(root, "stage"); fs.mkdirSync(stage);
     fs.writeFileSync(path.join(stage, "rig.yaml"), stringify({ version: "0.2", name: "fixture", pods: [{ id: "crew", label: "Crew", members: [{ id: "a", agent_ref: "builtin:terminal", profile: "none", runtime: "terminal", cwd: root }], edges: [] }] }));
-    const integrity = computeIntegrity(stage, { readFile: p => fs.readFileSync(p, "utf8"), readFileBuffer: p => fs.readFileSync(p), writeFile: (p, c) => fs.writeFileSync(p, c), exists: fs.existsSync, walkFiles: () => ["rig.yaml"] });
+    const integrity = computeIntegrity(stage, { readFile: p => fs.readFileSync(p, "utf8"), readFileBuffer: p => fs.readFileSync(p), writeFile: (p, c) => { fs.writeFileSync(p, c); }, exists: fs.existsSync, walkFiles: () => ["rig.yaml"] });
     fs.writeFileSync(path.join(stage, "bundle.yaml"), stringify({ schema_version: 2, name: "fixture", version: "1.0.0", created_at: "2026-10-01T00:00:00Z", rig_spec: "rig.yaml", agents: [], integrity, compatibility: { min_cli_version: "999.0.0" } }));
     const archive = path.join(root, "fixture.rigbundle"); await pack(stage, archive);
     const tmux = mockTmuxAdapter(); tmux.probeSession = vi.fn(() => Promise.resolve({ state: "absent" as const }));

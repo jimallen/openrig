@@ -20,7 +20,7 @@ describe("fetchWithTimeout", () => {
         consumeResponse: async () => {
           await new Promise<void>((resolve, reject) => {
             setTimeout(resolve, 600);
-            must(signal, "abort signal").addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")), { once: true });
+            must(signal, "abort signal").addEventListener("abort", () => { reject(new DOMException("aborted", "AbortError")); }, { once: true });
           });
         },
       }).then(() => null, (error: unknown) => error);

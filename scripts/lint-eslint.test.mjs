@@ -143,7 +143,7 @@ test("oi4t.23.60: no-confusing-void-expression is enabled at error on its positi
   const ruleName = "@typescript-eslint/no-confusing-void-expression";
   const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
   assert.ok(javascript.rules[ruleName] === undefined || OFF.has(severity(javascript.rules[ruleName])), `${ruleName} must stay off JavaScript`);
-  assert.ok(NO_CONFUSING_VOID_EXPRESSION_FILES.length >= 314);
+  assert.ok(NO_CONFUSING_VOID_EXPRESSION_FILES.length >= 344);
   const voidCliC1S1Files = [
     "packages/cli/test/config-store-extended.test.ts",
     "packages/cli/test/b67f-connection-auth.test.ts",
@@ -301,6 +301,41 @@ test("oi4t.23.60: no-confusing-void-expression is enabled at error on its positi
   ];
   for (const relPath of voidCliC2S3Files) {
     assert.ok(NO_CONFUSING_VOID_EXPRESSION_FILES.includes(relPath), `workspaces-oi4t.23.177 file missing from NO_CONFUSING_VOID_EXPRESSION_FILES: ${relPath}`);
+  }
+  const voidCliC2S4Files = [
+    "packages/cli/test/fetch-with-timeout.test.ts",
+    "packages/cli/test/harnesstax-declared-configurations.test.ts",
+    "packages/cli/test/home-token-chokepoint.test.ts",
+    "packages/cli/test/home-token-owned-start.test.ts",
+    "packages/cli/test/host-doctor-daemon-health.test.ts",
+    "packages/cli/test/host-registry-write.test.ts",
+    "packages/cli/test/host-select.test.ts",
+    "packages/cli/test/hwzc-withheld-credential-refusal.test.ts",
+    "packages/cli/test/library-list-http-errors.test.ts",
+    "packages/cli/test/lifecycle-db-path.test.ts",
+    "packages/cli/test/node-runtime-gate.test.ts",
+    "packages/cli/test/ob79-group-k-refusal.test.ts",
+    "packages/cli/test/omdx-daemon-status-guided-health.test.ts",
+    "packages/cli/test/package.test.ts",
+    "packages/cli/test/pkrl-start-preview-refusal.test.ts",
+    "packages/cli/test/plugin.test.ts",
+    "packages/cli/test/qa-c6oi-repro.test.ts",
+    "packages/cli/test/queue-on-receipt.test.ts",
+    "packages/cli/test/queue-update-metadata-reject-cli.test.ts",
+    "packages/cli/test/queue-write-receipt.test.ts",
+    "packages/cli/test/restore-git-fixture-env.test.ts",
+    "packages/cli/test/restore-packet-runtime-guard.test.ts",
+    "packages/cli/test/rig.test.ts",
+    "packages/cli/test/scope-audit-shadowed-node.test.ts",
+    "packages/cli/test/scope-convention-scaffold.test.ts",
+    "packages/cli/test/scope-fs.test.ts",
+    "packages/cli/test/seat-auto-start-guard.test.ts",
+    "packages/cli/test/send-file-process.test.ts",
+    "packages/cli/test/send.test.ts",
+    "packages/cli/test/slack-channel-map-cli.test.ts",
+  ];
+  for (const relPath of voidCliC2S4Files) {
+    assert.ok(NO_CONFUSING_VOID_EXPRESSION_FILES.includes(relPath), `workspaces-oi4t.23.178 file missing from NO_CONFUSING_VOID_EXPRESSION_FILES: ${relPath}`);
   }
   for (const rel of NO_CONFUSING_VOID_EXPRESSION_FILES) {
     const cfg = await eslint.calculateConfigForFile(join(ROOT, rel));

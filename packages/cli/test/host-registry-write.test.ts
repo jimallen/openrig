@@ -15,7 +15,7 @@ describe("addHostEntry (rig host add write path)", () => {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), "hostreg-"));
     regPath = path.join(dir, "hosts.yaml");
   });
-  afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
+  afterEach(() => { fs.rmSync(dir, { recursive: true, force: true }); });
 
   it("round-trip: add on a MISSING file creates it and the loader reads back the identical entry", () => {
     const res = addHostEntry({ id: "vps-1", transport: "ssh", target: "vps-1.tailnet", user: "openrig" }, regPath);

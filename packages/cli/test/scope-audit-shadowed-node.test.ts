@@ -22,7 +22,7 @@ beforeEach(() => {
   missionsRoot = path.join(workspace, "missions");
   fs.mkdirSync(missionsRoot, { recursive: true });
 });
-afterEach(() => fs.rmSync(workspace, { recursive: true, force: true }));
+afterEach(() => { fs.rmSync(workspace, { recursive: true, force: true }); });
 
 async function audit(mission: string): Promise<{ stdout: string; exitCode: number }> {
   const buf: string[] = [];
