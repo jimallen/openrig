@@ -6,7 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { GitReadError } from "../domain/code-mode-exec/git-read/git-objects.js";
 import { Repository } from "../domain/code-mode-exec/git-read/repository.js";
-import { isDeniedRepositoryPath, isGitRelPath, type GitRelPath, type RepositoryFiles } from "../domain/code-mode-exec/git-read/repository-files.js";
+import { hasEdgeWhiteSpaceComponent, isDeniedRepositoryPath, isGitRelPath, type GitRelPath, type RepositoryFiles } from "../domain/code-mode-exec/git-read/repository-files.js";
 import { runGitRead, type GitReadResult } from "../domain/code-mode-exec/git-read/verbs.js";
 import { openWorkspaceFileC4, walkSafePathUnderRoot } from "./code-mode-executor.js";
 
@@ -56,6 +56,9 @@ export class ConfinedRepositoryFiles implements RepositoryFiles {
 
   private relOf(rel: GitRelPath): string {
     if (!isGitRelPath(rel)) throw new GitReadError("git_repo_denied", `repository path ${rel} is not a plain relative path`);
+    if (hasEdgeWhiteSpaceComponent(rel)) {
+      throw new GitReadError("git_repo_unsupported", `repository path ${JSON.stringify(rel)} has a component that starts or ends with white space`);
+    }
     return `.git/${rel}`;
   }
 
