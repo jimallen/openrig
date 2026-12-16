@@ -2,13 +2,19 @@
 
 import { spawnSync } from "node:child_process";
 
-const rig = process.env.OPENRIG_RIG_BIN || "rig";
+const rig = process.env["OPENRIG_RIG_BIN"] || "rig";
 
+/**
+ * @param {string} name
+ * @param {string[]} args
+ * @param {string} next
+ */
 function probe(name, args, next) {
   const result = spawnSync(rig, args, { encoding: "utf8" });
   const stdout = result.stdout?.trim() || "";
   const stderr = result.stderr?.trim() || "";
   if (result.status === 0) {
+    /** @type {unknown} */
     let value = stdout;
     try {
       value = JSON.parse(stdout);
@@ -27,14 +33,17 @@ function probe(name, args, next) {
   };
 }
 
+const rigVersion = probe("rigVersion", ["--version"], `run ${rig} --version directly and verify the installed wrapper`);
+const daemonStatus = probe("daemonStatus", ["daemon", "status"], `run ${rig} daemon status and inspect daemon state and logs`);
+const nodes = probe("nodes", ["ps", "--nodes", "-A", "--json"], `run ${rig} ps --nodes -A --json and resolve control-plane reachability before mutation`);
+const plugins = probe("plugins", ["plugin", "list", "--json"], `run ${rig} plugin list --json and derive the installed plugin roots before refresh`);
 const report = {
   schema: "openrig-upgrade-inspection/v1",
   generatedAt: new Date().toISOString(),
-  rigVersion: probe("rigVersion", ["--version"], `run ${rig} --version directly and verify the installed wrapper`),
-  daemonStatus: probe("daemonStatus", ["daemon", "status"], `run ${rig} daemon status and inspect daemon state and logs`),
-  nodes: probe("nodes", ["ps", "--nodes", "-A", "--json"], `run ${rig} ps --nodes -A --json and resolve control-plane reachability before mutation`),
-  plugins: probe("plugins", ["plugin", "list", "--json"], `run ${rig} plugin list --json and derive the installed plugin roots before refresh`),
+  rigVersion,
+  daemonStatus,
+  nodes,
+  plugins,
+  ready: [rigVersion, daemonStatus, nodes, plugins].every((item) => item.ok),
 };
-
-report.ready = [report.rigVersion, report.daemonStatus, report.nodes, report.plugins].every((item) => item.ok);
 process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);

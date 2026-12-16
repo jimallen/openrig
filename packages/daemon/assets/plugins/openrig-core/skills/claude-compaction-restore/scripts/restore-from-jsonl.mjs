@@ -8,12 +8,48 @@ import crypto from "node:crypto";
 const TEXT_LIMIT = 4000;
 const BASE64_RUN = 800; // strip contiguous base64 runs at least this long (screenshots, data URIs)
 
+/**
+ * @typedef {{ path: string; kinds: Record<string, number>; sources: Set<string>; firstSeen: number; lastSeen: number }} RegistryRecord
+ * @typedef {{ path: string; kinds: Record<string, number>; sources: string[]; firstSeen: number; lastSeen: number }} RegistrySnapshot
+ * @typedef {RegistrySnapshot & { score: number; markdown: boolean }} RankedFileEntry
+ * @typedef {{
+ *   sessionId: string | null;
+ *   jsonlPath: string;
+ *   cwd: string;
+ *   records: number;
+ *   transcript: string;
+ *   narrative: string;
+ *   transcriptTokens: number;
+ *   narrativeTokens: number;
+ *   files: RankedFileEntry[];
+ *   docs: string[];
+ * }} RestoreSummary
+ * @typedef {{
+ *   dir: string;
+ *   transcript: string;
+ *   narrative: string;
+ *   touchedFiles: string;
+ *   instructions: string;
+ *   summary: string;
+ * }} OutputPaths
+ */
+
+/**
+ * @param {unknown} value
+ * @returns {value is Record<string, unknown>}
+ */
+function isRecord(value) {
+  return typeof value === "object" && value !== null;
+}
+
+/** @param {unknown} text */
 function sha256(text) {
   return crypto.createHash("sha256").update(String(text ?? "")).digest("hex").slice(0, 16);
 }
 
 // R3: replace binary / base64 payloads (data: URIs, long base64 runs) with a compact marker,
 // so a single screenshot block does not blow the transcript into un-chunkable size.
+/** @param {unknown} text */
 function stripBinary(text) {
   let s = String(text ?? "");
   s = s.replace(/data:([\w.+-]+\/[\w.+-]+)?;base64,[A-Za-z0-9+/=\s]{200,}/g,
@@ -24,7 +60,24 @@ function stripBinary(text) {
 }
 const DEFAULT_OUT = "/tmp/claude-compaction-restore";
 
+/**
+ * @param {string[]} argv
+ * @param {number} index
+ * @param {string} flag
+ * @returns {string}
+ */
+function requireArgValue(argv, index, flag) {
+  const value = argv[index];
+  if (value === undefined) throw new Error(`missing value for ${flag}`);
+  return value;
+}
+
+/**
+ * @param {string[]} argv
+ * @returns {{ jsonl: string | null; out: string; cwd: string; json: boolean }}
+ */
 function parseArgs(argv) {
+  /** @type {{ jsonl: string | null; out: string; cwd: string; json: boolean }} */
   const args = {
     jsonl: null,
     out: DEFAULT_OUT,
@@ -34,9 +87,10 @@ function parseArgs(argv) {
 
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
-    if (arg === "--jsonl") args.jsonl = argv[++i];
-    else if (arg === "--out") args.out = argv[++i];
-    else if (arg === "--cwd") args.cwd = argv[++i];
+    if (arg === undefined) continue;
+    if (arg === "--jsonl") args.jsonl = argv[++i] ?? null;
+    else if (arg === "--out") args.out = requireArgValue(argv, ++i, "--out");
+    else if (arg === "--cwd") args.cwd = requireArgValue(argv, ++i, "--cwd");
     else if (arg === "--json") args.json = true;
     else if (!arg.startsWith("-") && !args.jsonl) args.jsonl = arg;
     else throw new Error(`unknown argument: ${arg}`);
@@ -45,6 +99,10 @@ function parseArgs(argv) {
   return args;
 }
 
+/**
+ * @param {string} file
+ * @returns {unknown[]}
+ */
 function readJsonLines(file) {
   const raw = fs.readFileSync(file, "utf8");
   return raw
@@ -59,11 +117,13 @@ function readJsonLines(file) {
     });
 }
 
+/** @param {string} cwd */
 function findLatestJsonl(cwd) {
   const projectsRoot = path.join(os.homedir(), ".claude", "projects");
   if (!fs.existsSync(projectsRoot)) return null;
 
   const encoded = cwd ? cwd.replaceAll("/", "-") : null;
+  /** @type {Array<{ file: string; mtimeMs: number }>} */
   const candidates = [];
   const roots = [];
 
@@ -93,16 +153,25 @@ function findLatestJsonl(cwd) {
   return candidates[0]?.file ?? null;
 }
 
+/**
+ * @param {unknown} content
+ * @returns {string}
+ */
 function stringifyContent(content) {
   if (typeof content === "string") return content;
   if (Array.isArray(content)) {
     return content
       .map((block) => {
         if (typeof block === "string") return block;
-        if (block?.type === "text") return block.text ?? "";
-        if (block?.type === "image") return `[image omitted: ${block.source?.media_type ?? "image"}]`;
-        if (block?.type === "tool_use") return `[tool_use:${block.name}] ${JSON.stringify(block.input ?? {})}`;
-        if (block?.type === "tool_result") return `[tool_result] ${truncate(stripBinary(stringifyContent(block.content)), TEXT_LIMIT)}`;
+        if (isRecord(block)) {
+          if (block["type"] === "text") return String(block["text"] ?? "");
+          if (block["type"] === "image") {
+            const source = isRecord(block["source"]) ? block["source"] : null;
+            return `[image omitted: ${String(source?.["media_type"] ?? "image")}]`;
+          }
+          if (block["type"] === "tool_use") return `[tool_use:${String(block["name"])}] ${JSON.stringify(block["input"] ?? {})}`;
+          if (block["type"] === "tool_result") return `[tool_result] ${truncate(stripBinary(stringifyContent(block["content"])), TEXT_LIMIT)}`;
+        }
         return JSON.stringify(block);
       })
       .join("\n");
@@ -111,12 +180,21 @@ function stringifyContent(content) {
   return JSON.stringify(content);
 }
 
+/**
+ * @param {unknown} text
+ * @param {number} max
+ */
 function truncate(text, max) {
   const s = String(text ?? "");
   if (s.length <= max) return s;
   return `${s.slice(0, max)}\n[...truncated ${s.length - max} chars...]`;
 }
 
+/**
+ * @param {unknown} value
+ * @param {string[]} [acc]
+ * @returns {string[]}
+ */
 function walkStrings(value, acc = []) {
   if (typeof value === "string") acc.push(value);
   else if (Array.isArray(value)) value.forEach((item) => walkStrings(item, acc));
@@ -124,6 +202,10 @@ function walkStrings(value, acc = []) {
   return acc;
 }
 
+/**
+ * @param {string} candidate
+ * @param {string} cwd
+ */
 function normalizeFile(candidate, cwd) {
   let file = candidate.trim().replace(/[),.;:'"`\]}>]+$/g, "").replace(/^[('"`<[]+/g, "");
   if (!file || file.includes("\n")) return null;
@@ -147,7 +229,12 @@ function normalizeFile(candidate, cwd) {
   return normalized;
 }
 
+/**
+ * @param {unknown} text
+ * @param {string} cwd
+ */
 function extractPaths(text, cwd) {
+  /** @type {Set<string>} */
   const paths = new Set();
   const s = String(text ?? "");
   const absolute = /(?:^|[\s"'(<[])(\/(?:Users|private|tmp|var|opt|Volumes)\/[^\s"'()\]<>]+)/g;
@@ -157,7 +244,9 @@ function extractPaths(text, cwd) {
   for (const regex of [absolute, relative, namedMarkdown]) {
     let match;
     while ((match = regex.exec(s)) !== null) {
-      const normalized = normalizeFile(match[1], cwd);
+      const candidate = match[1];
+      if (candidate === undefined) continue;
+      const normalized = normalizeFile(candidate, cwd);
       if (normalized) paths.add(normalized);
     }
   }
@@ -165,10 +254,16 @@ function extractPaths(text, cwd) {
 }
 
 function createRegistry() {
+  /** @type {Map<string, RegistryRecord>} */
   const files = new Map();
   let sequence = 0;
 
   return {
+    /**
+     * @param {string | null} file
+     * @param {string} kind
+     * @param {string} source
+     */
     add(file, kind, source) {
       if (!file) return;
       const existing = files.get(file) ?? {
@@ -186,6 +281,7 @@ function createRegistry() {
     tick() {
       sequence += 1;
     },
+    /** @returns {RegistrySnapshot[]} */
     values() {
       return [...files.values()].map((entry) => ({
         ...entry,
@@ -195,33 +291,39 @@ function createRegistry() {
   };
 }
 
+/**
+ * @param {string} name
+ * @param {Record<string, unknown>} input
+ */
 function toolKind(name, input) {
   if (["Write", "Edit", "MultiEdit", "NotebookEdit"].includes(name)) return "written";
   if (name === "Read") return "read";
   if (["Grep", "Glob", "LS"].includes(name)) return "discovered";
   if (name === "Bash") {
-    const command = input?.command ?? "";
+    const command = typeof input["command"] === "string" ? input["command"] : "";
     if (/\b(apply_patch|tee|touch|mkdir|mv|cp|rm)\b|(^|[^>])>{1,2}[^>]/.test(command)) return "shell-write";
     return "shell-mentioned";
   }
   return "mentioned";
 }
 
+/** @param {RegistrySnapshot} entry */
 function scoreFile(entry) {
   const ext = path.extname(entry.path).toLowerCase();
   let score = 0;
-  if (entry.kinds.written) score += 40;
+  if (entry.kinds["written"]) score += 40;
   if (entry.kinds["shell-write"]) score += 30;
   if (entry.kinds["file-history"]) score += 35;
   if (ext === ".md" || ext === ".mdx") score += 20;
-  if (entry.kinds.read) score += 10;
-  if (entry.kinds.discovered) score += 4;
+  if (entry.kinds["read"]) score += 10;
+  if (entry.kinds["discovered"]) score += 4;
   if (/\/docs\/as-built\//.test(entry.path)) score += 25;
   if (/(codemap|architecture|CLAUDE|AGENTS|README|DESIGN|CULTURE|session\.log|queue\.md)/i.test(entry.path)) score += 15;
   score += Math.min(10, Object.values(entry.kinds).reduce((a, b) => a + b, 0));
   return score;
 }
 
+/** @param {string} cwd */
 function discoverDocs(cwd) {
   const candidates = [
     "CLAUDE.md",
@@ -230,6 +332,7 @@ function discoverDocs(cwd) {
     "docs/as-built",
     "docs",
   ];
+  /** @type {Set<string>} */
   const docs = new Set();
 
   for (const candidate of candidates) {
@@ -250,32 +353,49 @@ function discoverDocs(cwd) {
   return [...docs].sort();
 }
 
+/**
+ * @param {string} jsonlPath
+ * @param {string} cwd
+ * @returns {RestoreSummary}
+ */
 function analyze(jsonlPath, cwd) {
   const records = readJsonLines(jsonlPath);
   const registry = createRegistry();
+  /** @type {string[]} */
   const transcript = [];
+  /** @type {string[]} */
   const narrative = []; // R4: message-turns only (assistant/user text), no tool bodies
+  /** @type {Map<string, string>} */
   const readTargets = new Map(); // R1: tool_use_id -> file_path for Read calls
+  /** @type {Map<string, number>} */
   const cwdCounts = new Map();
+  /** @type {string | null} */
   let sessionId = null;
 
-  for (const record of records) {
+  for (const rawRecord of records) {
     registry.tick();
-    if (record.sessionId || record.session_id) sessionId = record.sessionId ?? record.session_id;
-    if (record.cwd) {
-      cwdCounts.set(record.cwd, (cwdCounts.get(record.cwd) ?? 0) + 1);
-      cwd = record.cwd;
+    if (!isRecord(rawRecord)) continue;
+    const recordSessionId = typeof rawRecord["sessionId"] === "string"
+      ? rawRecord["sessionId"]
+      : typeof rawRecord["session_id"] === "string"
+        ? rawRecord["session_id"]
+        : null;
+    if (recordSessionId) sessionId = recordSessionId;
+    if (typeof rawRecord["cwd"] === "string" && rawRecord["cwd"]) {
+      cwdCounts.set(rawRecord["cwd"], (cwdCounts.get(rawRecord["cwd"]) ?? 0) + 1);
+      cwd = rawRecord["cwd"];
     }
 
-    if (record.type === "file-history-snapshot") {
-      const backups = record.snapshot?.trackedFileBackups ?? {};
+    if (rawRecord["type"] === "file-history-snapshot") {
+      const snapshot = isRecord(rawRecord["snapshot"]) ? rawRecord["snapshot"] : null;
+      const backups = isRecord(snapshot?.["trackedFileBackups"]) ? snapshot["trackedFileBackups"] : {};
       for (const file of Object.keys(backups)) registry.add(path.normalize(file), "file-history", "file-history-snapshot");
     }
 
-    const message = record.message;
+    const message = isRecord(rawRecord["message"]) ? rawRecord["message"] : null;
     if (!message) continue;
-    const role = message.role ?? record.type ?? "unknown";
-    const content = message.content;
+    const role = String(message["role"] ?? rawRecord["type"] ?? "unknown");
+    const content = message["content"];
 
     if (typeof content === "string") {
       transcript.push(`\n## ${role}\n\n${content}`);
@@ -285,30 +405,39 @@ function analyze(jsonlPath, cwd) {
     }
 
     if (!Array.isArray(content)) continue;
+    /** @type {string[]} */
     const parts = [];
+    /** @type {string[]} */
     const narrativeParts = [];
     for (const block of content) {
-      if (block?.type === "text") {
-        parts.push(block.text ?? "");
-        narrativeParts.push(block.text ?? "");
-        for (const file of extractPaths(block.text ?? "", cwd)) registry.add(file, "mentioned", `${role}:text`);
-      } else if (block?.type === "tool_use") {
-        const name = block.name ?? "unknown";
-        const input = block.input ?? {};
+      if (!isRecord(block)) continue;
+      if (block["type"] === "text") {
+        const text = String(block["text"] ?? "");
+        parts.push(text);
+        narrativeParts.push(text);
+        for (const file of extractPaths(text, cwd)) registry.add(file, "mentioned", `${role}:text`);
+      } else if (block["type"] === "tool_use") {
+        const name = typeof block["name"] === "string" ? block["name"] : "unknown";
+        const input = isRecord(block["input"]) ? block["input"] : {};
         parts.push(`\n[tool_use:${name}]\n${JSON.stringify(input, null, 2)}`);
-        if (name === "Read" && block.id && (input.file_path || input.path)) {
-          readTargets.set(block.id, input.file_path || input.path);
+        const filePathArg = typeof input["file_path"] === "string" ? input["file_path"] : "";
+        const pathArg = typeof input["path"] === "string" ? input["path"] : "";
+        const notebookPathArg = typeof input["notebook_path"] === "string" ? input["notebook_path"] : "";
+        const blockId = typeof block["id"] === "string" ? block["id"] : "";
+        if (name === "Read" && blockId && (filePathArg || pathArg)) {
+          readTargets.set(blockId, filePathArg || pathArg);
         }
         const kind = toolKind(name, input);
-        if (input.file_path) registry.add(normalizeFile(input.file_path, cwd), kind, `tool:${name}:file_path`);
-        if (input.path) registry.add(normalizeFile(input.path, cwd), kind, `tool:${name}:path`);
-        if (input.notebook_path) registry.add(normalizeFile(input.notebook_path, cwd), kind, `tool:${name}:notebook_path`);
+        if (filePathArg) registry.add(normalizeFile(filePathArg, cwd), kind, `tool:${name}:file_path`);
+        if (pathArg) registry.add(normalizeFile(pathArg, cwd), kind, `tool:${name}:path`);
+        if (notebookPathArg) registry.add(normalizeFile(notebookPathArg, cwd), kind, `tool:${name}:notebook_path`);
         for (const text of walkStrings(input)) {
           for (const file of extractPaths(text, cwd)) registry.add(file, kind, `tool:${name}:input`);
         }
-      } else if (block?.type === "tool_result") {
-        const resultText = stripBinary(stringifyContent(block.content));
-        const target = block.tool_use_id && readTargets.get(block.tool_use_id);
+      } else if (block["type"] === "tool_result") {
+        const resultText = stripBinary(stringifyContent(block["content"]));
+        const toolUseId = typeof block["tool_use_id"] === "string" ? block["tool_use_id"] : "";
+        const target = toolUseId ? readTargets.get(toolUseId) : undefined;
         if (target) {
           // R1: a Read result reproduces a whole file — emit a pointer, not the body.
           // The live file is current; this transcript copy is a snapshot that may be stale.
@@ -348,6 +477,7 @@ function analyze(jsonlPath, cwd) {
   };
 }
 
+/** @param {RankedFileEntry[]} files */
 function markdownFileList(files) {
   const lines = [];
   lines.push("# Touched Files");
@@ -355,10 +485,11 @@ function markdownFileList(files) {
   lines.push("Files are ranked for restore relevance. Markdown and written files are the first candidates to read in full.");
   lines.push("");
 
+  /** @type {Array<[string, (f: RankedFileEntry) => boolean]>} */
   const sections = [
-    ["Highest-priority Markdown/state files", (f) => f.markdown && (f.kinds.written || f.kinds["shell-write"] || f.kinds["file-history"])],
-    ["Other written/tracked files", (f) => !f.markdown && (f.kinds.written || f.kinds["shell-write"] || f.kinds["file-history"])],
-    ["Read/discovered/mentioned files", (f) => !(f.kinds.written || f.kinds["shell-write"] || f.kinds["file-history"])],
+    ["Highest-priority Markdown/state files", (f) => Boolean(f.markdown && (f.kinds["written"] || f.kinds["shell-write"] || f.kinds["file-history"]))],
+    ["Other written/tracked files", (f) => Boolean(!f.markdown && (f.kinds["written"] || f.kinds["shell-write"] || f.kinds["file-history"]))],
+    ["Read/discovered/mentioned files", (f) => !(f.kinds["written"] || f.kinds["shell-write"] || f.kinds["file-history"])],
   ];
 
   for (const [title, predicate] of sections) {
@@ -376,6 +507,10 @@ function markdownFileList(files) {
   return lines.join("\n");
 }
 
+/**
+ * @param {RestoreSummary} summary
+ * @param {OutputPaths} outputPaths
+ */
 function restoreInstructions(summary, outputPaths) {
   const lines = [];
   lines.push("# Claude Compaction Restore Instructions");
@@ -427,10 +562,15 @@ function restoreInstructions(summary, outputPaths) {
 // defaults to real wall-clock, but becomes deterministic when the shared hermetic
 // env-var OPENRIG_TEST_CLOCK_NOW is set (an ISO instant). Empty/absent = production.
 function nowIso() {
-  const injected = process.env.OPENRIG_TEST_CLOCK_NOW;
+  const injected = process.env["OPENRIG_TEST_CLOCK_NOW"];
   return typeof injected === "string" && injected.trim().length > 0 ? injected : new Date().toISOString();
 }
 
+/**
+ * @param {RestoreSummary} summary
+ * @param {string} outRoot
+ * @returns {OutputPaths}
+ */
 function writeOutputs(summary, outRoot) {
   const stamp = nowIso().replace(/[:.]/g, "-");
   const base = path.join(outRoot, `${summary.sessionId ?? "unknown-session"}-${stamp}`);
@@ -490,6 +630,7 @@ function main() {
 try {
   main();
 } catch (error) {
-  console.error(`claude-compaction-restore failed: ${error.message}`);
+  const message = error instanceof Error ? error.message : String(error);
+  console.error(`claude-compaction-restore failed: ${message}`);
   process.exit(1);
 }

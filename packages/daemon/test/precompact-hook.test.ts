@@ -490,3 +490,15 @@ describe("OPR.0.4.1.09 (rev1-r2) — hook-path post-compact extra is seat-safe (
     expect(markerPostInstruction()).toContain("Still generic content.");
   });
 });
+
+describe("restore-from-jsonl.mjs CLI flag narrowing (workspaces-oi4t.23.506)", () => {
+  const restoreScript = resolve(dirname(HOOK_SCRIPT), "restore-from-jsonl.mjs");
+
+  it("rejects missing value for --out and --cwd with an explicit error message", () => {
+    for (const flag of ["--out", "--cwd"]) {
+      const result = spawnSync(process.execPath, [restoreScript, flag], { encoding: "utf8" });
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain(`missing value for ${flag}`);
+    }
+  });
+});

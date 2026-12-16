@@ -4,20 +4,42 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
+/**
+ * @typedef {{ kind: "file"; hash: string; mode: number } | { kind: "unsupported" }} InventoryEntry
+ */
+
+/**
+ * @param {string} name
+ * @returns {string | undefined}
+ */
 function argument(name) {
   const index = process.argv.indexOf(name);
   return index === -1 ? undefined : process.argv[index + 1];
 }
 
+/**
+ * @param {string} message
+ * @param {string} next
+ * @returns {never}
+ */
 function fail(message, next) {
   process.stderr.write(`${JSON.stringify({ ok: false, error: message, next }, null, 2)}\n`);
   process.exit(1);
 }
 
+/**
+ * @param {string} root
+ * @returns {Map<string, InventoryEntry>}
+ */
 function inventory(root) {
+  /** @type {Map<string, InventoryEntry>} */
   const files = new Map();
   if (!fs.existsSync(root)) return files;
 
+  /**
+   * @param {string} directory
+   * @param {string} [prefix]
+   */
   function walk(directory, prefix = "") {
     for (const entry of fs.readdirSync(directory, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
       const relative = prefix ? `${prefix}/${entry.name}` : entry.name;
@@ -45,6 +67,10 @@ function inventory(root) {
 // changed it, and comparing only the hash classifies that file refresh-safe and
 // then chmods it back to the packaged mode. The inventory already carries mode;
 // dropping the axis here is what let the write through.
+/**
+ * @param {InventoryEntry | undefined} left
+ * @param {InventoryEntry | undefined} right
+ */
 function same(left, right) {
   return left?.kind === "file"
     && right?.kind === "file"
@@ -52,6 +78,10 @@ function same(left, right) {
     && left.mode === right.mode;
 }
 
+/**
+ * @param {string} relative
+ * @param {Map<string, InventoryEntry>} live
+ */
 function hasNonDirectoryLiveAncestor(relative, live) {
   const parts = relative.split("/");
   return parts.slice(0, -1).some((_, index) => (
@@ -59,6 +89,11 @@ function hasNonDirectoryLiveAncestor(relative, live) {
   ));
 }
 
+/**
+ * @param {InventoryEntry | undefined} ancestor
+ * @param {InventoryEntry | undefined} target
+ * @param {InventoryEntry | undefined} live
+ */
 function classify(ancestor, target, live) {
   if ([ancestor, target, live].some((item) => item?.kind === "unsupported")) return "preserve-unsupported-type";
   if (target && live && same(target, live)) return "current";
@@ -72,6 +107,11 @@ function classify(ancestor, target, live) {
   return "preserve-unclassified";
 }
 
+/**
+ * @param {string} source
+ * @param {string} destination
+ * @param {number} mode
+ */
 function atomicCopy(source, destination, mode) {
   fs.mkdirSync(path.dirname(destination), { recursive: true });
   const temporary = `${destination}.openrig-refresh-${process.pid}-${crypto.randomBytes(4).toString("hex")}`;
@@ -97,7 +137,9 @@ const roots = {
   target: path.resolve(targetArg),
   live: path.resolve(liveArg),
 };
-for (const name of ["ancestor", "target"]) {
+/** @type {Array<"ancestor" | "target">} */
+const requiredRoots = ["ancestor", "target"];
+for (const name of requiredRoots) {
   if (!fs.existsSync(roots[name]) || !fs.statSync(roots[name]).isDirectory()) {
     fail(`${name} is not a directory: ${roots[name]}`, `derive the ${name} packaged plugin root before retrying`);
   }
@@ -127,11 +169,15 @@ const actions = paths.map((relative) => ({
     ),
 }));
 
+/** @type {string[]} */
 const written = [];
 if (applySafe) {
   for (const action of actions) {
     if (action.decision !== "refresh-safe" && action.decision !== "add-safe") continue;
     const target = inventories.target.get(action.path);
+    if (target?.kind !== "file") {
+      fail(`classified ${action.decision} without a regular target file: ${action.path}`, "inspect the target plugin tree before retrying");
+    }
     atomicCopy(path.join(roots.target, action.path), path.join(roots.live, action.path), target.mode);
     written.push(action.path);
   }

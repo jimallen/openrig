@@ -6,7 +6,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 
 const SCHEMA = "openrig-telemetry-state-migration/v1";
-const rig = process.env.OPENRIG_RIG_BIN || "rig";
+const rig = process.env["OPENRIG_RIG_BIN"] || "rig";
 const HELP = `Usage: migrate-telemetry-state-0.5.9.mjs [options]
 
 No phase flag runs the read-only plan.
@@ -35,13 +35,285 @@ context:
 skills: []
 `;
 
+/**
+ * @typedef {{ code: string; path?: string; next: string; [key: string]: unknown }} MigrationIssue
+ * @typedef {{ dev: string; ino: string }} TreeIdentity
+ * @typedef {{ path: string; type: "symlink"; mode: number; linkTargetBase64: string; identity: TreeIdentity }} SymlinkTreeEntry
+ * @typedef {{ path: string; type: "directory"; mode: number }} DirectoryTreeEntry
+ * @typedef {{ path: string; type: "file"; mode: number; sha256: string }} FileTreeEntry
+ * @typedef {SymlinkTreeEntry | DirectoryTreeEntry | FileTreeEntry} TreeEntry
+ * @typedef {{ digest: string | null; rootIdentity: TreeIdentity | null; entries: TreeEntry[] }} TreeSnapshot
+ * @typedef {{ type: "symlink"; mode: number; linkTargetBase64: string; identity: TreeIdentity }} SymlinkEntrySnapshot
+ * @typedef {{ type: "file"; mode: number; sha256: string; identity: TreeIdentity }} FileEntrySnapshot
+ * @typedef {{ type: "directory"; mode: number; tree: TreeSnapshot }} DirectoryEntrySnapshot
+ * @typedef {SymlinkEntrySnapshot | FileEntrySnapshot | DirectoryEntrySnapshot} EntrySnapshot
+ * @typedef {{
+ *   configPath: string;
+ *   configExists: boolean;
+ *   originalConfig: Buffer | null;
+ *   activationConfig: Buffer;
+ *   finalConfig: Buffer;
+ *   sourceRoot: string;
+ *   targetRoot: string;
+ * }} LibraryConfig
+ * @typedef {{ directory: string; filePath: string; existed: boolean }} SystemWorldPlan
+ * @typedef {{ path: string; sha256: string; mode: number }} SystemWorldArtifact
+ * @typedef {{ path: string; existed: boolean; sha256: string; mode: number }} ManifestSystemWorld
+ * @typedef {{ runtime?: unknown; sessionStatus?: unknown; canonicalSessionName?: unknown; sessionName?: unknown }} ClaudeSeatEntry
+ * @typedef {{
+ *   kind: "context" | "provider";
+ *   source: string;
+ *   destination: string;
+ *   sessionName: string;
+ *   bytes: Buffer;
+ *   mode: number;
+ * }} TelemetryItem
+ * @typedef {{
+ *   roots: {
+ *     legacyContext: string;
+ *     legacyProvider: string;
+ *     contextUsage: string;
+ *     providerUsage: string;
+ *   };
+ *   telemetry: TelemetryItem[];
+ *   library: LibraryConfig | null;
+ *   systemWorld: SystemWorldPlan | null;
+ *   managedEmptyDirectories: string[];
+ *   issues: MigrationIssue[];
+ * }} MigrationPlan
+ * @typedef {{ bytes: Buffer; mode: number; public: { kind: string; originalPath: string } }} PreimageInputRecord
+ * @typedef {{ kind: string; originalPath: string; storedAs: string; sha256: string; mode: number }} ManifestFileRecord
+ * @typedef {{ path: string; existed: boolean }} StateDirectoryRecord
+ * @typedef {{
+ *   configPath: string;
+ *   configExisted: boolean;
+ *   sourceRoot: string;
+ *   targetRoot: string;
+ *   activationConfigBase64: string;
+ *   activationConfigSha256: string;
+ *   finalConfigBase64: string;
+ *   finalConfigSha256: string;
+ * }} ManifestLibraryPlan
+ * @typedef {ManifestLibraryPlan & { activationConfig: Buffer; finalConfig: Buffer }} LoadedLibraryPlan
+ * @typedef {{ name: string; snapshot: EntrySnapshot }} CopiedRootRecord
+ * @typedef {{
+ *   schema: string;
+ *   home: string;
+ *   status?: unknown;
+ *   createdAt?: unknown;
+ *   appliedAt?: unknown;
+ *   files: ManifestFileRecord[];
+ *   stateDirectories?: StateDirectoryRecord[];
+ *   managedEmptyDirectories?: unknown;
+ *   systemWorld?: ManifestSystemWorld | null;
+ *   libraryPlan?: unknown;
+ *   library?: { copiedRoots?: CopiedRootRecord[] } & Record<string, unknown>;
+ *   [key: string]: unknown;
+ * }} MigrationManifest
+ * @typedef {{
+ *   sessionName: string;
+ *   contextPath: string;
+ *   providerPath: string;
+ *   contextAt: number;
+ *   providerAt: number;
+ *   sampledAt: string;
+ * }} TelemetrySample
+ * @typedef {{
+ *   kind: "context" | "provider";
+ *   originalPath: string;
+ *   sessionName: string;
+ *   observedAt: string;
+ *   sha256: string;
+ *   mode: number;
+ * }} LegacyTail
+ * @typedef {{
+ *   schema: string;
+ *   phase: "verify";
+ *   verified: true;
+ *   complete: true;
+ *   home: string;
+ *   preimage: string;
+ *   preimageManifestSha256: string;
+ *   legacyTails: LegacyTail[];
+ *   managedSystemWorld: SystemWorldArtifact | null;
+ * }} VerificationReceipt
+ */
+
+class MigrationDriftError extends Error {
+  /**
+   * @param {string} message
+   * @param {"library_source_drift" | "legacy_source_drift"} issueCode
+   * @param {string} migrationPath
+   */
+  constructor(message, issueCode, migrationPath) {
+    super(message);
+    this.migrationIssueCode = issueCode;
+    this.migrationPath = migrationPath;
+  }
+}
+
+/**
+ * @param {unknown} value
+ * @returns {value is Record<string, unknown>}
+ */
+function isRecord(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/**
+ * @param {unknown} error
+ * @returns {string}
+ */
+function errorMessage(error) {
+  return error instanceof Error ? error.message : String(error);
+}
+
+/**
+ * @param {unknown} error
+ * @returns {string | undefined}
+ */
+function errorCode(error) {
+  return typeof error === "object" && error !== null && "code" in error && typeof error.code === "string"
+    ? error.code
+    : undefined;
+}
+
+/**
+ * @param {unknown} value
+ * @returns {value is TreeIdentity}
+ */
+function isTreeIdentity(value) {
+  return isRecord(value) && typeof value["dev"] === "string" && typeof value["ino"] === "string";
+}
+
+/**
+ * @param {unknown} value
+ * @returns {value is TreeEntry}
+ */
+function isTreeEntry(value) {
+  if (!isRecord(value) || typeof value["path"] !== "string" || typeof value["mode"] !== "number") return false;
+  if (value["type"] === "directory") return true;
+  if (value["type"] === "file") return typeof value["sha256"] === "string";
+  if (value["type"] === "symlink") {
+    return typeof value["linkTargetBase64"] === "string" && isTreeIdentity(value["identity"]);
+  }
+  return false;
+}
+
+/**
+ * @param {unknown} value
+ * @returns {value is TreeSnapshot}
+ */
+function isTreeSnapshot(value) {
+  return isRecord(value)
+    && (value["digest"] === null || typeof value["digest"] === "string")
+    && (value["rootIdentity"] === null || isTreeIdentity(value["rootIdentity"]))
+    && Array.isArray(value["entries"])
+    && value["entries"].every((entry) => isTreeEntry(entry));
+}
+
+/**
+ * @param {unknown} value
+ * @returns {value is EntrySnapshot}
+ */
+function isEntrySnapshot(value) {
+  if (!isRecord(value) || typeof value["mode"] !== "number") return false;
+  if (value["type"] === "symlink") {
+    return typeof value["linkTargetBase64"] === "string" && isTreeIdentity(value["identity"]);
+  }
+  if (value["type"] === "file") {
+    return typeof value["sha256"] === "string" && isTreeIdentity(value["identity"]);
+  }
+  if (value["type"] === "directory") {
+    return isTreeSnapshot(value["tree"]);
+  }
+  return false;
+}
+
+/**
+ * @param {unknown} value
+ * @returns {value is ManifestFileRecord}
+ */
+function isManifestFileRecord(value) {
+  return isRecord(value)
+    && typeof value["kind"] === "string"
+    && typeof value["originalPath"] === "string"
+    && typeof value["storedAs"] === "string"
+    && typeof value["sha256"] === "string"
+    && typeof value["mode"] === "number";
+}
+
+/**
+ * @param {unknown} value
+ * @returns {value is ManifestSystemWorld}
+ */
+function isManifestSystemWorld(value) {
+  return isRecord(value)
+    && typeof value["path"] === "string"
+    && typeof value["existed"] === "boolean"
+    && typeof value["sha256"] === "string"
+    && typeof value["mode"] === "number";
+}
+
+/**
+ * @param {unknown} value
+ * @returns {value is StateDirectoryRecord}
+ */
+function isStateDirectoryRecord(value) {
+  return isRecord(value)
+    && typeof value["path"] === "string"
+    && typeof value["existed"] === "boolean";
+}
+
+/**
+ * @param {unknown} value
+ * @returns {value is CopiedRootRecord}
+ */
+function isCopiedRootRecord(value) {
+  return isRecord(value)
+    && typeof value["name"] === "string"
+    && isEntrySnapshot(value["snapshot"]);
+}
+
+/**
+ * @param {unknown} value
+ * @returns {value is LegacyTail}
+ */
+function isLegacyTail(value) {
+  return isRecord(value)
+    && (value["kind"] === "context" || value["kind"] === "provider")
+    && typeof value["originalPath"] === "string"
+    && typeof value["sessionName"] === "string"
+    && typeof value["observedAt"] === "string"
+    && typeof value["sha256"] === "string"
+    && Number.isInteger(value["mode"]);
+}
+
+/**
+ * @param {unknown} value
+ * @returns {value is SystemWorldArtifact}
+ */
+function isSystemWorldArtifact(value) {
+  return isRecord(value)
+    && typeof value["path"] === "string"
+    && typeof value["sha256"] === "string"
+    && Number.isInteger(value["mode"]);
+}
+
+/**
+ * @param {string[]} argv
+ * @returns {{ issue: MigrationIssue } | { issue?: undefined; values: Map<string, string>; phases: Set<string> }}
+ */
 function parseArguments(argv) {
   const valueOptions = new Set(["--home", "--preimage", "--verification", "--rollback"]);
   const phaseOptions = new Set(["--apply-state", "--verify", "--apply-library"]);
+  /** @type {Map<string, string>} */
   const values = new Map();
+  /** @type {Set<string>} */
   const phases = new Set();
   for (let index = 0; index < argv.length; index += 1) {
     const option = argv[index];
+    if (option === undefined) continue;
     if (phaseOptions.has(option)) {
       phases.add(option);
       continue;
@@ -60,46 +332,79 @@ function parseArguments(argv) {
   return { values, phases };
 }
 
+/** @param {string | NodeJS.ArrayBufferView} bytes */
 function sha256(bytes) {
   return crypto.createHash("sha256").update(bytes).digest("hex");
 }
 
+/**
+ * @param {unknown} report
+ * @param {number} [status]
+ * @returns {never}
+ */
 function emit(report, status = 0) {
   const stream = status === 0 ? process.stdout : process.stderr;
   stream.write(`${JSON.stringify(report, null, 2)}\n`);
   process.exit(status);
 }
 
+/**
+ * @param {string} code
+ * @param {string | null} pathValue
+ * @param {string} next
+ * @param {Record<string, unknown>} [extra]
+ * @returns {MigrationIssue}
+ */
 function issue(code, pathValue, next, extra = {}) {
   return { code, ...(pathValue ? { path: pathValue } : {}), ...extra, next };
 }
 
+/**
+ * @param {string} filePath
+ * @returns {Record<string, unknown> | null}
+ */
 function readJson(filePath) {
   try {
     const parsed = JSON.parse(fs.readFileSync(filePath, "utf8"));
-    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : null;
+    return isRecord(parsed) ? parsed : null;
   } catch {
     return null;
   }
 }
 
+/**
+ * @param {string} pathValue
+ * @returns {fs.Stats | null}
+ */
 function lstatOrNull(pathValue) {
   try {
     return fs.lstatSync(pathValue);
   } catch (error) {
-    if (error.code === "ENOENT" || error.code === "ENOTDIR") return null;
+    const code = errorCode(error);
+    if (code === "ENOENT" || code === "ENOTDIR") return null;
     throw error;
   }
 }
 
+/**
+ * @param {string} root
+ * @param {Set<string>} [ignored]
+ * @returns {TreeSnapshot}
+ */
 function treeSnapshot(root, ignored = new Set()) {
   const rootStat = lstatOrNull(root);
   if (!rootStat) return { digest: null, rootIdentity: null, entries: [] };
   if (!rootStat.isDirectory() || rootStat.isSymbolicLink()) {
     throw new Error(`library root is not a real directory: ${root}`);
   }
+  /** @type {string[]} */
   const rows = [];
+  /** @type {TreeEntry[]} */
   const entries = [];
+  /**
+   * @param {string} directory
+   * @param {string} [prefix]
+   */
   const visit = (directory, prefix = "") => {
     for (const entry of fs.readdirSync(directory, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
       const relative = prefix ? `${prefix}/${entry.name}` : entry.name;
@@ -146,23 +451,40 @@ function treeSnapshot(root, ignored = new Set()) {
   };
 }
 
+/**
+ * @param {string} root
+ * @param {Set<string>} [ignored]
+ */
 function treeDigest(root, ignored = new Set()) {
   return treeSnapshot(root, ignored).digest;
 }
 
+/**
+ * @param {string} sourcePath
+ * @param {string} message
+ * @returns {MigrationDriftError}
+ */
 function librarySourceDrift(sourcePath, message) {
-  const drift = new Error(`context library changed after inventory: ${sourcePath}: ${message}`);
-  drift.migrationIssueCode = "library_source_drift";
-  drift.migrationPath = sourcePath;
-  return drift;
+  return new MigrationDriftError(
+    `context library changed after inventory: ${sourcePath}: ${message}`,
+    "library_source_drift",
+    sourcePath,
+  );
 }
 
+/**
+ * @param {string} root
+ * @param {TreeSnapshot} expected
+ * @param {Set<string>} [ignored]
+ * @returns {TreeSnapshot}
+ */
 function assertTreeSnapshot(root, expected, ignored = new Set()) {
+  /** @type {TreeSnapshot} */
   let current;
   try {
     current = treeSnapshot(root, ignored);
   } catch (error) {
-    throw librarySourceDrift(root, error.message);
+    throw librarySourceDrift(root, errorMessage(error));
   }
   const rootIdentityChanged = expected.rootIdentity !== null && (
     current.rootIdentity?.dev !== expected.rootIdentity.dev
@@ -171,10 +493,13 @@ function assertTreeSnapshot(root, expected, ignored = new Set()) {
   if (current.digest !== expected.digest || rootIdentityChanged) {
     throw librarySourceDrift(root, "tree digest or root identity no longer matches");
   }
-  const currentLinks = new Map(current.entries
-    .filter((entry) => entry.type === "symlink")
-    .map((entry) => [entry.path, entry]));
-  for (const link of expected.entries.filter((entry) => entry.type === "symlink")) {
+  /** @type {Map<string, SymlinkTreeEntry>} */
+  const currentLinks = new Map();
+  for (const entry of current.entries) {
+    if (entry.type === "symlink") currentLinks.set(entry.path, entry);
+  }
+  for (const link of expected.entries) {
+    if (link.type !== "symlink") continue;
     const observed = currentLinks.get(link.path);
     if (!observed
       || observed.mode !== link.mode
@@ -187,6 +512,11 @@ function assertTreeSnapshot(root, expected, ignored = new Set()) {
   return current;
 }
 
+/**
+ * @param {string} home
+ * @param {MigrationIssue[]} issues
+ * @returns {LibraryConfig | null}
+ */
 function readLibraryConfig(home, issues) {
   const configPath = path.join(home, "config.json");
   const configExists = fs.existsSync(configPath);
@@ -195,41 +525,45 @@ function readLibraryConfig(home, issues) {
     issues.push(issue("config_invalid", configPath, "repair config.json before migrating the context library"));
     return null;
   }
-  const context = config.context === undefined ? {} : config.context;
-  if (!context || typeof context !== "object" || Array.isArray(context)) {
+  const rawContext = config["context"] === undefined ? {} : config["context"];
+  if (!isRecord(rawContext)) {
     issues.push(issue("config_invalid", configPath, "make config.context an object before migrating the context library"));
     return null;
   }
-  if (context.packsRoot !== undefined && (typeof context.packsRoot !== "string" || context.packsRoot.length === 0)) {
+  const packsRoot = rawContext["packsRoot"];
+  if (packsRoot !== undefined && (typeof packsRoot !== "string" || packsRoot.length === 0)) {
     issues.push(issue("config_invalid", configPath, "make context.packsRoot a non-empty path or remove it before migration"));
     return null;
   }
-  if (context.root !== undefined && (typeof context.root !== "string" || context.root.length === 0)) {
+  const configuredRoot = rawContext["root"];
+  if (configuredRoot !== undefined && (typeof configuredRoot !== "string" || configuredRoot.length === 0)) {
     issues.push(issue("config_invalid", configPath, "make context.root a non-empty path or remove it before migration"));
     return null;
   }
   const defaultLegacyRoot = path.join(home, "context-packs");
-  const configuredLegacyRoot = context.packsRoot
-    ? path.resolve(context.packsRoot)
-    : context.root
-    ? path.resolve(context.root)
+  const configuredLegacyRoot = packsRoot
+    ? path.resolve(packsRoot)
+    : configuredRoot
+    ? path.resolve(configuredRoot)
     : defaultLegacyRoot;
-  if (context.packsRoot !== undefined && context.root !== undefined
-    && path.resolve(context.packsRoot) !== path.resolve(context.root)) {
+  if (packsRoot !== undefined && configuredRoot !== undefined
+    && path.resolve(packsRoot) !== path.resolve(configuredRoot)) {
     issues.push(issue("context_root_conflict", configPath, "choose the one context library that must stay authoritative during activation", {
-      legacyRoot: path.resolve(context.packsRoot),
-      configuredRoot: path.resolve(context.root),
+      legacyRoot: path.resolve(packsRoot),
+      configuredRoot: path.resolve(configuredRoot),
     }));
     return null;
   }
   const targetRoot = configuredLegacyRoot === defaultLegacyRoot ? path.join(home, "context") : configuredLegacyRoot;
-  const activationContext = { ...context, root: configuredLegacyRoot };
-  delete activationContext.packsRoot;
-  const finalContext = { ...context, root: targetRoot };
-  delete finalContext.packsRoot;
-  if (context.systemWorld === undefined) {
-    activationContext.systemWorld = path.join(home, "context", "system", "system-world.yaml");
-    if (targetRoot !== path.join(home, "context")) finalContext.systemWorld = activationContext.systemWorld;
+  /** @type {Record<string, unknown>} */
+  const activationContext = { ...rawContext, root: configuredLegacyRoot };
+  delete activationContext["packsRoot"];
+  /** @type {Record<string, unknown>} */
+  const finalContext = { ...rawContext, root: targetRoot };
+  delete finalContext["packsRoot"];
+  if (rawContext["systemWorld"] === undefined) {
+    activationContext["systemWorld"] = path.join(home, "context", "system", "system-world.yaml");
+    if (targetRoot !== path.join(home, "context")) finalContext["systemWorld"] = activationContext["systemWorld"];
   }
   const activationConfig = { ...config, context: activationContext };
   const finalConfig = { ...config, context: finalContext };
@@ -244,6 +578,11 @@ function readLibraryConfig(home, issues) {
   };
 }
 
+/**
+ * @param {string} home
+ * @param {MigrationIssue[]} issues
+ * @returns {SystemWorldPlan | null}
+ */
 function systemWorldPlan(home, issues) {
   const directory = path.join(home, "context", "system");
   const filePath = path.join(directory, "system-world.yaml");
@@ -263,14 +602,19 @@ function systemWorldPlan(home, issues) {
   }
   if (directoryStat) {
     const foreign = fs.readdirSync(directory).filter((name) => name !== "system-world.yaml");
-    if (foreign.length > 0) {
-      issues.push(issue("system_world_conflict", path.join(directory, foreign[0]), "preserve the additional content and reconcile the reserved System World directory before preparation"));
+    const firstForeign = foreign[0];
+    if (firstForeign !== undefined) {
+      issues.push(issue("system_world_conflict", path.join(directory, firstForeign), "preserve the additional content and reconcile the reserved System World directory before preparation"));
       return null;
     }
   }
   return { directory, filePath, existed: Boolean(file) };
 }
 
+/**
+ * @param {MigrationIssue[]} issues
+ * @returns {ClaudeSeatEntry[]}
+ */
 function inventoryClaudeSeats(issues) {
   const result = spawnSync(rig, ["ps", "--nodes", "-A", "--json", "--full"], { encoding: "utf8" });
   if (result.status !== 0) {
@@ -284,18 +628,36 @@ function inventoryClaudeSeats(issues) {
   }
 
   try {
+    /** @type {unknown} */
     const parsed = JSON.parse(result.stdout);
-    const entries = Array.isArray(parsed) ? parsed : parsed.entries;
-    if (!Array.isArray(entries) || parsed.truncated === true) throw new Error("inventory is missing or truncated");
-    return entries.filter((entry) => entry.runtime === "claude-code" && entry.sessionStatus === "running");
+    const entries = Array.isArray(parsed) ? parsed : isRecord(parsed) ? parsed["entries"] : undefined;
+    const truncated = isRecord(parsed) && parsed["truncated"] === true;
+    if (!Array.isArray(entries) || truncated) throw new Error("inventory is missing or truncated");
+    /** @type {ClaudeSeatEntry[]} */
+    const seats = [];
+    for (const entry of entries) {
+      if (isRecord(entry) && entry["runtime"] === "claude-code" && entry["sessionStatus"] === "running") {
+        seats.push({
+          runtime: entry["runtime"],
+          sessionStatus: entry["sessionStatus"],
+          canonicalSessionName: entry["canonicalSessionName"],
+          sessionName: entry["sessionName"],
+        });
+      }
+    }
+    return seats;
   } catch (error) {
     issues.push(issue("inventory_unavailable", null, "obtain one complete untruncated node inventory before retrying", {
-      diagnostic: error.message,
+      diagnostic: errorMessage(error),
     }));
     return [];
   }
 }
 
+/**
+ * @param {string} target
+ * @returns {MigrationIssue | null}
+ */
 function targetIssue(target) {
   let cursor = target;
   while (!fs.existsSync(cursor)) {
@@ -315,6 +677,15 @@ function targetIssue(target) {
   return null;
 }
 
+/**
+ * @param {string} directory
+ * @param {"context" | "provider"} kind
+ * @param {string} destination
+ * @param {MigrationIssue[]} issues
+ * @param {string[]} [managedEmptyDirectories]
+ * @param {string[]} [allowedDirectories]
+ * @returns {TelemetryItem[]}
+ */
 function scanLegacy(directory, kind, destination, issues, managedEmptyDirectories = [], allowedDirectories = []) {
   if (!fs.existsSync(directory)) return [];
   if (!fs.statSync(directory).isDirectory()) {
@@ -322,6 +693,7 @@ function scanLegacy(directory, kind, destination, issues, managedEmptyDirectorie
     return [];
   }
 
+  /** @type {TelemetryItem[]} */
   const files = [];
   for (const entry of fs.readdirSync(directory, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
     const source = path.join(directory, entry.name);
@@ -338,8 +710,8 @@ function scanLegacy(directory, kind, destination, issues, managedEmptyDirectorie
       continue;
     }
     const parsed = readJson(source);
-    const identity = kind === "context" ? parsed?.session_name : parsed?.seatSession;
-    const timestamp = kind === "context" ? parsed?.sampled_at : parsed?.asOf;
+    const identity = kind === "context" ? parsed?.["session_name"] : parsed?.["seatSession"];
+    const timestamp = kind === "context" ? parsed?.["sampled_at"] : parsed?.["asOf"];
     if (typeof identity !== "string" || identity.length === 0
       || typeof timestamp !== "string" || Number.isNaN(Date.parse(timestamp))) {
       issues.push(issue("malformed_sidecar", source, `repair or archive the malformed ${kind} sidecar before apply`));
@@ -357,8 +729,14 @@ function scanLegacy(directory, kind, destination, issues, managedEmptyDirectorie
   return files;
 }
 
+/**
+ * @param {string} home
+ * @returns {MigrationPlan}
+ */
 function buildPlan(home) {
+  /** @type {MigrationIssue[]} */
   const issues = [];
+  /** @type {string[]} */
   const managedEmptyDirectories = [];
   const roots = {
     legacyContext: path.join(home, "context"),
@@ -386,6 +764,10 @@ function buildPlan(home) {
   return { roots, telemetry, library, systemWorld, managedEmptyDirectories, issues };
 }
 
+/**
+ * @param {string} home
+ * @param {MigrationPlan} plan
+ */
 function publicPlan(home, plan) {
   return {
     schema: SCHEMA,
@@ -415,6 +797,11 @@ function publicPlan(home, plan) {
   };
 }
 
+/**
+ * @param {string} destination
+ * @param {Buffer} bytes
+ * @param {number} mode
+ */
 function atomicWrite(destination, bytes, mode) {
   fs.mkdirSync(path.dirname(destination), { recursive: true });
   const temporary = `${destination}.openrig-telemetry-${process.pid}-${crypto.randomBytes(4).toString("hex")}`;
@@ -427,6 +814,11 @@ function atomicWrite(destination, bytes, mode) {
   }
 }
 
+/**
+ * @param {string} preimage
+ * @param {PreimageInputRecord[]} records
+ * @returns {ManifestFileRecord[]}
+ */
 function storePreimage(preimage, records) {
   if (fs.existsSync(preimage)) {
     emit({ schema: SCHEMA, phase: "apply-state", ok: false, issues: [issue(
@@ -447,20 +839,71 @@ function storePreimage(preimage, records) {
   return files;
 }
 
+/**
+ * @param {string} preimage
+ * @param {string} home
+ * @param {string} phase
+ * @returns {MigrationManifest}
+ */
 function loadManifest(preimage, home, phase) {
   const manifestPath = path.join(preimage, "manifest.json");
-  const manifest = readJson(manifestPath);
-  if (manifest?.schema !== SCHEMA || manifest.home !== home || !Array.isArray(manifest.files)) {
+  const raw = readJson(manifestPath);
+  const rawFiles = raw?.["files"];
+  if (!raw || raw["schema"] !== SCHEMA || raw["home"] !== home || !Array.isArray(rawFiles) || !rawFiles.every((file) => isManifestFileRecord(file))) {
     emit({ schema: SCHEMA, phase, ok: false, issues: [issue(
       "preimage_manifest_mismatch",
       manifestPath,
       "use the exact preimage emitted by this home's apply-state receipt",
     )] }, 1);
   }
-  return manifest;
+  const rawSystemWorld = raw["systemWorld"];
+  if (rawSystemWorld !== undefined && rawSystemWorld !== null && !isManifestSystemWorld(rawSystemWorld)) {
+    emit({ schema: SCHEMA, phase, ok: false, issues: [issue(
+      "preimage_manifest_mismatch",
+      manifestPath,
+      "use the exact preimage emitted by this home's apply-state receipt",
+    )] }, 1);
+  }
+  const rawStateDirs = raw["stateDirectories"];
+  /** @type {StateDirectoryRecord[] | undefined} */
+  const stateDirectories = Array.isArray(rawStateDirs) && rawStateDirs.every((dir) => isStateDirectoryRecord(dir))
+    ? rawStateDirs
+    : undefined;
+  const rawLibrary = raw["library"];
+  /** @type {({ copiedRoots?: CopiedRootRecord[] } & Record<string, unknown>) | undefined} */
+  let library;
+  if (isRecord(rawLibrary)) {
+    const rawCopied = rawLibrary["copiedRoots"];
+    if (rawCopied === undefined) {
+      library = { ...rawLibrary };
+    } else if (Array.isArray(rawCopied) && rawCopied.every((item) => isCopiedRootRecord(item))) {
+      library = { ...rawLibrary, copiedRoots: rawCopied };
+    } else {
+      emit({ schema: SCHEMA, phase, ok: false, issues: [issue(
+        "preimage_manifest_mismatch",
+        manifestPath,
+        "use the exact preimage emitted by this home's apply-state receipt",
+      )] }, 1);
+    }
+  }
+  return {
+    ...raw,
+    schema: SCHEMA,
+    home,
+    files: rawFiles,
+    ...(stateDirectories !== undefined ? { stateDirectories } : {}),
+    ...(rawSystemWorld !== undefined ? { systemWorld: rawSystemWorld } : {}),
+    ...(library !== undefined ? { library } : {}),
+  };
 }
 
+/**
+ * @param {string} preimage
+ * @param {MigrationManifest} manifest
+ * @returns {MigrationIssue[]}
+ */
 function validatePreimage(preimage, manifest) {
+  /** @type {MigrationIssue[]} */
   const issues = [];
   for (const file of manifest.files) {
     const storedPath = path.resolve(preimage, file.storedAs);
@@ -474,19 +917,31 @@ function validatePreimage(preimage, manifest) {
   return issues;
 }
 
+/**
+ * @param {string} home
+ * @param {string} preimage
+ * @param {MigrationManifest} manifest
+ * @param {string} sessionName
+ * @returns {string | null}
+ */
 function contextFilenameForSession(home, preimage, manifest, sessionName) {
   const preservedSource = manifest.files.find((file) => {
     if (file.kind !== "context-source") return false;
-    return readJson(path.join(preimage, file.storedAs))?.session_name === sessionName;
+    return readJson(path.join(preimage, file.storedAs))?.["session_name"] === sessionName;
   });
   if (preservedSource) return path.basename(preservedSource.originalPath);
 
   const directory = path.join(home, "state", "context-usage");
   if (!fs.existsSync(directory) || !fs.statSync(directory).isDirectory()) return null;
   return fs.readdirSync(directory, { withFileTypes: true })
-    .find((entry) => entry.isFile() && readJson(path.join(directory, entry.name))?.session_name === sessionName)?.name ?? null;
+    .find((entry) => entry.isFile() && readJson(path.join(directory, entry.name))?.["session_name"] === sessionName)?.name ?? null;
 }
 
+/**
+ * @param {string} home
+ * @param {string | undefined} preimage
+ * @returns {never}
+ */
 function applyState(home, preimage) {
   if (!preimage) {
     emit({ schema: SCHEMA, phase: "apply-state", ok: false, issues: [issue(
@@ -498,6 +953,7 @@ function applyState(home, preimage) {
   const plan = buildPlan(home);
   if (plan.issues.length > 0) emit({ ...publicPlan(home, plan), phase: "apply-state", ok: false }, 1);
 
+  /** @type {PreimageInputRecord[]} */
   const records = [
     ...plan.telemetry.map((item) => ({
       bytes: item.bytes,
@@ -550,7 +1006,8 @@ function applyState(home, preimage) {
     }
     if (plan.library) {
       const configMode = plan.library.configExists ? fs.statSync(plan.library.configPath).mode & 0o777 : 0o600;
-      if (plan.library.configExists && sha256(fs.readFileSync(plan.library.configPath)) !== sha256(plan.library.originalConfig)) {
+      if (plan.library.configExists && plan.library.originalConfig
+        && sha256(fs.readFileSync(plan.library.configPath)) !== sha256(plan.library.originalConfig)) {
         throw new Error(`config changed during preparation: ${plan.library.configPath}`);
       }
       atomicWrite(plan.library.configPath, plan.library.activationConfig, configMode);
@@ -564,7 +1021,7 @@ function applyState(home, preimage) {
       complete: false,
       preimage,
       issues: [issue("unwriteable_target", null, "inspect the preserved preimage and partial target state; resolve before retrying", {
-        diagnostic: error.message,
+        diagnostic: errorMessage(error),
       })],
     }, 1);
   }
@@ -587,17 +1044,26 @@ function applyState(home, preimage) {
   });
 }
 
+/**
+ * @param {string} filePath
+ * @param {string} identityKey
+ * @param {string} timeKey
+ * @param {string} expectedSession
+ * @param {MigrationIssue[]} issues
+ * @returns {number | null}
+ */
 function sampleTime(filePath, identityKey, timeKey, expectedSession, issues) {
   const parsed = readJson(filePath);
   if (!parsed) {
     if (fs.existsSync(filePath)) issues.push(issue("malformed_sidecar", filePath, "repair the malformed sidecar and obtain a fresh sample"));
     return null;
   }
-  if (parsed[identityKey] !== expectedSession || typeof parsed[timeKey] !== "string") {
+  const timeValue = parsed[timeKey];
+  if (parsed[identityKey] !== expectedSession || typeof timeValue !== "string") {
     issues.push(issue("malformed_sidecar", filePath, "repair the sidecar identity or timestamp and obtain a fresh sample"));
     return null;
   }
-  const time = Date.parse(parsed[timeKey]);
+  const time = Date.parse(timeValue);
   if (Number.isNaN(time)) {
     issues.push(issue("malformed_sidecar", filePath, "repair the sidecar timestamp and obtain a fresh sample"));
     return null;
@@ -605,6 +1071,13 @@ function sampleTime(filePath, identityKey, timeKey, expectedSession, issues) {
   return time;
 }
 
+/**
+ * @param {string} home
+ * @param {MigrationManifest} manifest
+ * @param {MigrationIssue[]} issues
+ * @param {SystemWorldArtifact | null | undefined} [expectedArtifact]
+ * @returns {{ directories: string[]; artifact: SystemWorldArtifact | null }}
+ */
 function managedSystemWorldState(home, manifest, issues, expectedArtifact = undefined) {
   if (manifest.systemWorld) {
     const expected = manifest.systemWorld;
@@ -617,8 +1090,9 @@ function managedSystemWorldState(home, manifest, issues, expectedArtifact = unde
       return { directories: [path.dirname(filePath)], artifact: null };
     }
     const foreign = fs.readdirSync(path.dirname(filePath)).filter((name) => name !== path.basename(filePath));
-    if (foreign.length > 0) {
-      issues.push(issue("system_world_conflict", path.join(path.dirname(filePath), foreign[0]), "preserve the additional content and reconcile the reserved System World directory before continuing"));
+    const firstForeign = foreign[0];
+    if (firstForeign !== undefined) {
+      issues.push(issue("system_world_conflict", path.join(path.dirname(filePath), firstForeign), "preserve the additional content and reconcile the reserved System World directory before continuing"));
     }
     const artifact = { path: filePath, sha256: expected.sha256, mode: expected.mode };
     if (expectedArtifact !== undefined && (
@@ -633,11 +1107,13 @@ function managedSystemWorldState(home, manifest, issues, expectedArtifact = unde
   }
   const directory = path.join(home, "context", "system");
   const systemWorldPath = path.join(directory, "system-world.yaml");
-  const directories = manifest.managedEmptyDirectories ?? [];
-  if (!Array.isArray(directories) || directories.length > 1 || directories.some((entry) => entry !== directory)) {
+  const rawDirectories = manifest.managedEmptyDirectories ?? [];
+  if (!Array.isArray(rawDirectories) || rawDirectories.length > 1 || rawDirectories.some((entry) => entry !== directory)) {
     issues.push(issue("preimage_manifest_mismatch", directory, "use the exact preimage emitted by this helper"));
     return { directories: [], artifact: null };
   }
+  /** @type {string[]} */
+  const directories = rawDirectories.filter((entry) => typeof entry === "string");
   if (directories.length === 0) {
     if (expectedArtifact !== undefined && expectedArtifact !== null) {
       issues.push(issue("verification_receipt_invalid", systemWorldPath, "rerun --verify against this exact home and preimage"));
@@ -649,7 +1125,8 @@ function managedSystemWorldState(home, manifest, issues, expectedArtifact = unde
     return { directories, artifact: null };
   }
   const entries = fs.readdirSync(directory, { withFileTypes: true });
-  if (entries.length !== 1 || entries[0].name !== "system-world.yaml" || !entries[0].isFile() || entries[0].isSymbolicLink()) {
+  const firstEntry = entries[0];
+  if (entries.length !== 1 || !firstEntry || firstEntry.name !== "system-world.yaml" || !firstEntry.isFile() || firstEntry.isSymbolicLink()) {
     issues.push(issue("system_world_conflict", directory, "preserve the differing or additional System World content and reconcile it manually"));
     return { directories, artifact: null };
   }
@@ -673,6 +1150,14 @@ function managedSystemWorldState(home, manifest, issues, expectedArtifact = unde
   return { directories, artifact };
 }
 
+/**
+ * @param {string} home
+ * @param {string} preimage
+ * @param {MigrationManifest} manifest
+ * @param {string} sessionName
+ * @param {MigrationIssue[]} issues
+ * @returns {TelemetrySample | null}
+ */
 function telemetryPair(home, preimage, manifest, sessionName, issues) {
   const filename = contextFilenameForSession(home, preimage, manifest, sessionName);
   if (!filename) return null;
@@ -691,6 +1176,13 @@ function telemetryPair(home, preimage, manifest, sessionName, issues) {
   };
 }
 
+/**
+ * @param {MigrationManifest} manifest
+ * @param {TelemetryItem[]} telemetry
+ * @param {number} appliedAt
+ * @param {MigrationIssue[]} issues
+ * @returns {LegacyTail[]}
+ */
 function legacyTails(manifest, telemetry, appliedAt, issues) {
   const originalByPath = new Map(manifest.files
     .filter((file) => file.kind === "context-source" || file.kind === "provider-source")
@@ -701,6 +1193,7 @@ function legacyTails(manifest, telemetry, appliedAt, issues) {
       issues.push(issue("legacy_source_drift", original.originalPath, "restore the preimage-bound legacy sidecar and rerun verification"));
     }
   }
+  /** @type {LegacyTail[]} */
   const tails = [];
   for (const file of telemetry) {
     const original = originalByPath.get(file.source);
@@ -709,16 +1202,18 @@ function legacyTails(manifest, telemetry, appliedAt, issues) {
     const current = readJson(file.source);
     const timeKey = file.kind === "context" ? "sampled_at" : "asOf";
     const identityKey = file.kind === "context" ? "session_name" : "seatSession";
-    const observedAt = Date.parse(current?.[timeKey]);
-    if (Number.isNaN(observedAt) || observedAt <= appliedAt) {
+    const rawObservedAt = current?.[timeKey];
+    const rawSessionName = current?.[identityKey];
+    const observedAt = typeof rawObservedAt === "string" ? Date.parse(rawObservedAt) : Number.NaN;
+    if (Number.isNaN(observedAt) || observedAt <= appliedAt || typeof rawObservedAt !== "string" || typeof rawSessionName !== "string") {
       issues.push(issue("legacy_source_drift", file.source, "preserve the changed legacy sidecar and rerun the migration from a fresh preimage"));
       continue;
     }
     tails.push({
       kind: file.kind,
       originalPath: file.source,
-      sessionName: current[identityKey],
-      observedAt: current[timeKey],
+      sessionName: rawSessionName,
+      observedAt: rawObservedAt,
       sha256: currentSha256,
       mode: file.mode,
     });
@@ -726,6 +1221,11 @@ function legacyTails(manifest, telemetry, appliedAt, issues) {
   return tails;
 }
 
+/**
+ * @param {LegacyTail[]} tails
+ * @param {Map<string, TelemetrySample>} samples
+ * @param {MigrationIssue[]} issues
+ */
 function requireTailConvergence(tails, samples, issues) {
   for (const tail of tails) {
     const sample = samples.get(tail.sessionName);
@@ -743,6 +1243,11 @@ function requireTailConvergence(tails, samples, issues) {
   }
 }
 
+/**
+ * @param {string} home
+ * @param {string | undefined} preimage
+ * @returns {never}
+ */
 function verify(home, preimage) {
   if (!preimage) {
     emit({ schema: SCHEMA, phase: "verify", ok: false, issues: [issue("preimage_required", null, "pass the apply-state --preimage path")] }, 1);
@@ -752,7 +1257,7 @@ function verify(home, preimage) {
   if (manifest.status !== "applied" || typeof manifest.appliedAt !== "string") {
     issues.push(issue("preimage_manifest_mismatch", path.join(preimage, "manifest.json"), "use a completed apply-state preimage"));
   }
-  const appliedAt = Date.parse(manifest.appliedAt);
+  const appliedAt = typeof manifest.appliedAt === "string" ? Date.parse(manifest.appliedAt) : Number.NaN;
   const systemWorld = managedSystemWorldState(home, manifest, issues);
   const legacyTelemetry = [
     ...scanLegacy(path.join(home, "context"), "context", path.join(home, "state", "context-usage"), issues, [], systemWorld.directories),
@@ -765,17 +1270,21 @@ function verify(home, preimage) {
     const sessionName = seat.canonicalSessionName || seat.sessionName;
     if (typeof sessionName === "string") sampleSessions.add(sessionName);
   }
+  /** @type {Map<string, TelemetrySample>} */
   const samples = new Map();
+  /** @type {Array<{ sessionName: string; contextPath: string; providerPath: string; sampledAt: string }>} */
   const freshSamples = [];
   for (const sessionName of sampleSessions) {
     const sample = telemetryPair(home, preimage, manifest, sessionName, issues);
     if (sample) {
       samples.set(sessionName, sample);
       if (sample.contextAt > appliedAt && sample.providerAt > appliedAt) {
-        const publicSample = { ...sample };
-        delete publicSample.contextAt;
-        delete publicSample.providerAt;
-        freshSamples.push(publicSample);
+        freshSamples.push({
+          sessionName: sample.sessionName,
+          contextPath: sample.contextPath,
+          providerPath: sample.providerPath,
+          sampledAt: sample.sampledAt,
+        });
       }
     }
   }
@@ -802,43 +1311,65 @@ function verify(home, preimage) {
   emit(report, issues.length === 0 ? 0 : 1);
 }
 
+/**
+ * @param {string} home
+ * @param {string} preimage
+ * @param {string | undefined} verificationPath
+ * @returns {{ receipt: VerificationReceipt; issue?: undefined } | { issue: MigrationIssue; receipt?: undefined }}
+ */
 function verificationReceipt(home, preimage, verificationPath) {
   if (!verificationPath) return { issue: issue("verification_receipt_required", null, "capture a successful --verify JSON receipt and pass it with --verification") };
   const receipt = readJson(verificationPath);
   const manifestPath = path.join(preimage, "manifest.json");
   const manifest = readJson(manifestPath);
-  const expectsSystemWorld = Boolean(manifest?.systemWorld)
-    || (Array.isArray(manifest?.managedEmptyDirectories) && manifest.managedEmptyDirectories.length === 1);
-  const valid = receipt?.schema === SCHEMA
-    && receipt.phase === "verify"
-    && receipt.verified === true
-    && receipt.complete === true
-    && typeof receipt.home === "string"
-    && typeof receipt.preimage === "string"
-    && path.resolve(receipt.home) === home
-    && path.resolve(receipt.preimage) === path.resolve(preimage)
-    && receipt.preimageManifestSha256 === sha256(fs.readFileSync(manifestPath))
-    && Array.isArray(receipt.legacyTails)
-    && receipt.legacyTails.every((tail) => (tail?.kind === "context" || tail?.kind === "provider")
-      && typeof tail.originalPath === "string"
-      && typeof tail.sessionName === "string"
-      && typeof tail.observedAt === "string"
-      && typeof tail.sha256 === "string"
-      && Number.isInteger(tail.mode))
-    && (expectsSystemWorld
-      ? receipt.managedSystemWorld && typeof receipt.managedSystemWorld.path === "string"
-        && typeof receipt.managedSystemWorld.sha256 === "string"
-        && Number.isInteger(receipt.managedSystemWorld.mode)
-      : receipt.managedSystemWorld === null);
-  return valid
-    ? { receipt }
-    : { issue: issue("verification_receipt_invalid", verificationPath, "rerun --verify against this exact home and preimage, capture its JSON, then retry") };
+  const expectsSystemWorld = Boolean(manifest?.["systemWorld"])
+    || (Array.isArray(manifest?.["managedEmptyDirectories"]) && manifest["managedEmptyDirectories"].length === 1);
+  const rawLegacyTails = receipt?.["legacyTails"];
+  const rawManagedSystemWorld = receipt?.["managedSystemWorld"];
+  if (receipt
+    && receipt["schema"] === SCHEMA
+    && receipt["phase"] === "verify"
+    && receipt["verified"] === true
+    && receipt["complete"] === true
+    && typeof receipt["home"] === "string"
+    && typeof receipt["preimage"] === "string"
+    && path.resolve(receipt["home"]) === home
+    && path.resolve(receipt["preimage"]) === path.resolve(preimage)
+    && receipt["preimageManifestSha256"] === sha256(fs.readFileSync(manifestPath))
+    && Array.isArray(rawLegacyTails)
+    && rawLegacyTails.every((tail) => isLegacyTail(tail))
+    && (expectsSystemWorld ? isSystemWorldArtifact(rawManagedSystemWorld) : rawManagedSystemWorld === null)) {
+    return {
+      receipt: {
+        schema: SCHEMA,
+        phase: "verify",
+        verified: true,
+        complete: true,
+        home: receipt["home"],
+        preimage: receipt["preimage"],
+        preimageManifestSha256: receipt["preimageManifestSha256"],
+        legacyTails: rawLegacyTails,
+        managedSystemWorld: expectsSystemWorld && isSystemWorldArtifact(rawManagedSystemWorld) ? rawManagedSystemWorld : null,
+      },
+    };
+  }
+  return { issue: issue("verification_receipt_invalid", verificationPath, "rerun --verify against this exact home and preimage, capture its JSON, then retry") };
 }
 
-function validateLegacySources(preimage, manifest, root, kind, issues, allowedEntries = [], verifiedTails = []) {
+/**
+ * @param {MigrationManifest} manifest
+ * @param {string} root
+ * @param {"context-source" | "provider-source"} kind
+ * @param {MigrationIssue[]} issues
+ * @param {string[]} [allowedEntries]
+ * @param {LegacyTail[]} [verifiedTails]
+ * @returns {Array<ManifestFileRecord | LegacyTail>}
+ */
+function validateLegacySources(manifest, root, kind, issues, allowedEntries = [], verifiedTails = []) {
   const files = manifest.files.filter((file) => file.kind === kind && path.dirname(file.originalPath) === root);
   const telemetryKind = kind === "context-source" ? "context" : "provider";
   const tails = verifiedTails.filter((tail) => tail.kind === telemetryKind && path.dirname(tail.originalPath) === root);
+  /** @type {Map<string, ManifestFileRecord | LegacyTail>} */
   const expectedByPath = new Map(files.map((file) => [file.originalPath, file]));
   for (const tail of tails) expectedByPath.set(tail.originalPath, tail);
   const allowed = new Set([...expectedByPath.keys()].map((filePath) => path.basename(filePath)));
@@ -871,17 +1402,29 @@ function validateLegacySources(preimage, manifest, root, kind, issues, allowedEn
   return [...expectedByPath.values()];
 }
 
+/**
+ * @param {string} sourcePath
+ * @param {Error} error
+ * @returns {MigrationDriftError}
+ */
 function legacySourceDrift(sourcePath, error) {
-  const drift = new Error(`legacy source changed after verification: ${sourcePath}: ${error.message}`);
-  drift.migrationIssueCode = "legacy_source_drift";
-  drift.migrationPath = sourcePath;
-  return drift;
+  return new MigrationDriftError(
+    `legacy source changed after verification: ${sourcePath}: ${error.message}`,
+    "legacy_source_drift",
+    sourcePath,
+  );
 }
 
-function assertLegacySourcesStillVerified(home, preimage, manifest, allowedContextEntries, verifiedTails) {
+/**
+ * @param {string} home
+ * @param {MigrationManifest} manifest
+ * @param {string[]} allowedContextEntries
+ * @param {LegacyTail[]} verifiedTails
+ */
+function assertLegacySourcesStillVerified(home, manifest, allowedContextEntries, verifiedTails) {
+  /** @type {MigrationIssue[]} */
   const issues = [];
   validateLegacySources(
-    preimage,
     manifest,
     path.join(home, "context"),
     "context-source",
@@ -890,7 +1433,6 @@ function assertLegacySourcesStillVerified(home, preimage, manifest, allowedConte
     verifiedTails,
   );
   validateLegacySources(
-    preimage,
     manifest,
     path.join(home, "provider-usage"),
     "provider-source",
@@ -898,18 +1440,29 @@ function assertLegacySourcesStillVerified(home, preimage, manifest, allowedConte
     [],
     verifiedTails,
   );
-  if (issues.length > 0) {
-    const first = issues[0];
+  const first = issues[0];
+  if (first) {
     throw legacySourceDrift(first.path ?? home, new Error(first.code));
   }
 }
 
+/**
+ * @param {unknown} encoded
+ * @param {unknown} digest
+ * @returns {Buffer}
+ */
 function decodePlannedBytes(encoded, digest) {
-  const bytes = Buffer.from(encoded ?? "", "base64");
-  if (!encoded || sha256(bytes) !== digest) throw new Error("manifest-planned bytes do not match their digest");
+  const bytes = Buffer.from(typeof encoded === "string" ? encoded : "", "base64");
+  if (typeof encoded !== "string" || !encoded || sha256(bytes) !== digest) {
+    throw new Error("manifest-planned bytes do not match their digest");
+  }
   return bytes;
 }
 
+/**
+ * @param {string} entryPath
+ * @returns {EntrySnapshot}
+ */
 function entrySnapshot(entryPath) {
   const stat = fs.lstatSync(entryPath);
   const mode = stat.mode & 0o777;
@@ -935,6 +1488,10 @@ function entrySnapshot(entryPath) {
   throw new Error(`unsupported library entry is not supported: ${entryPath}`);
 }
 
+/**
+ * @param {string} source
+ * @param {string} destination
+ */
 function copyEntryOpaque(source, destination) {
   const stat = fs.lstatSync(source);
   if (stat.isSymbolicLink()) {
@@ -957,24 +1514,32 @@ function copyEntryOpaque(source, destination) {
   throw new Error(`unsupported library entry is not supported: ${source}`);
 }
 
+/** @param {EntrySnapshot} snapshot */
 function semanticEntrySnapshot(snapshot) {
-  if (snapshot.type !== "directory") {
-    const semantic = { ...snapshot };
-    delete semantic.identity;
-    return semantic;
+  if (snapshot.type === "symlink") {
+    return { type: snapshot.type, mode: snapshot.mode, linkTargetBase64: snapshot.linkTargetBase64 };
+  }
+  if (snapshot.type === "file") {
+    return { type: snapshot.type, mode: snapshot.mode, sha256: snapshot.sha256 };
   }
   return {
     type: snapshot.type,
     mode: snapshot.mode,
     digest: snapshot.tree.digest,
-    entries: snapshot.tree.entries.map((entry) => {
-      const semantic = { ...entry };
-      delete semantic.identity;
-      return semantic;
-    }),
+    entries: snapshot.tree.entries.map((entry) => (
+      entry.type === "symlink"
+        ? { path: entry.path, type: entry.type, mode: entry.mode, linkTargetBase64: entry.linkTargetBase64 }
+        : entry
+    )),
   };
 }
 
+/**
+ * @param {string} entryPath
+ * @param {EntrySnapshot} expected
+ * @param {boolean} [requireIdentity]
+ * @returns {EntrySnapshot}
+ */
 function assertEntrySnapshot(entryPath, expected, requireIdentity = true) {
   const current = entrySnapshot(entryPath);
   if (JSON.stringify(semanticEntrySnapshot(current)) !== JSON.stringify(semanticEntrySnapshot(expected))) {
@@ -982,43 +1547,83 @@ function assertEntrySnapshot(entryPath, expected, requireIdentity = true) {
   }
   if (!requireIdentity) return current;
   if (expected.type === "directory") {
+    if (current.type !== "directory") {
+      throw new Error(`entry bytes, type, link payload, or mode changed: ${entryPath}`);
+    }
     if (current.tree.rootIdentity?.dev !== expected.tree.rootIdentity?.dev
       || current.tree.rootIdentity?.ino !== expected.tree.rootIdentity?.ino) {
       throw new Error(`entry identity changed: ${entryPath}`);
     }
-    const currentLinks = new Map(current.tree.entries.filter((entry) => entry.type === "symlink").map((entry) => [entry.path, entry.identity]));
-    for (const link of expected.tree.entries.filter((entry) => entry.type === "symlink")) {
+    /** @type {Map<string, TreeIdentity>} */
+    const currentLinks = new Map();
+    for (const entry of current.tree.entries) {
+      if (entry.type === "symlink") currentLinks.set(entry.path, entry.identity);
+    }
+    for (const link of expected.tree.entries) {
+      if (link.type !== "symlink") continue;
       const identity = currentLinks.get(link.path);
-      if (identity?.dev !== link.identity?.dev || identity?.ino !== link.identity?.ino) {
+      if (identity?.dev !== link.identity.dev || identity?.ino !== link.identity.ino) {
         throw new Error(`symlink identity changed: ${path.join(entryPath, link.path)}`);
       }
     }
-  } else if (current.identity.dev !== expected.identity.dev || current.identity.ino !== expected.identity.ino) {
-    throw new Error(`entry identity changed: ${entryPath}`);
+  } else {
+    if (current.type === "directory") {
+      throw new Error(`entry bytes, type, link payload, or mode changed: ${entryPath}`);
+    }
+    if (current.identity.dev !== expected.identity.dev || current.identity.ino !== expected.identity.ino) {
+      throw new Error(`entry identity changed: ${entryPath}`);
+    }
   }
   return current;
 }
 
+/**
+ * @param {MigrationManifest} manifest
+ * @param {string} home
+ * @param {MigrationIssue[]} issues
+ * @returns {LoadedLibraryPlan | null}
+ */
 function libraryPlanFromManifest(manifest, home, issues) {
   const plan = manifest.libraryPlan;
   try {
-    if (!plan
-      || typeof plan.configPath !== "string"
-      || typeof plan.sourceRoot !== "string"
-      || typeof plan.targetRoot !== "string"
-      || typeof plan.configExisted !== "boolean") throw new Error("library plan is absent or malformed");
-    const activationConfig = decodePlannedBytes(plan.activationConfigBase64, plan.activationConfigSha256);
-    const finalConfig = decodePlannedBytes(plan.finalConfigBase64, plan.finalConfigSha256);
-    if (path.resolve(plan.configPath) !== path.join(home, "config.json")) throw new Error("config path does not match this home");
-    return { ...plan, activationConfig, finalConfig };
+    if (!isRecord(plan)
+      || typeof plan["configPath"] !== "string"
+      || typeof plan["sourceRoot"] !== "string"
+      || typeof plan["targetRoot"] !== "string"
+      || typeof plan["configExisted"] !== "boolean"
+      || typeof plan["activationConfigBase64"] !== "string"
+      || typeof plan["activationConfigSha256"] !== "string"
+      || typeof plan["finalConfigBase64"] !== "string"
+      || typeof plan["finalConfigSha256"] !== "string") throw new Error("library plan is absent or malformed");
+    const activationConfig = decodePlannedBytes(plan["activationConfigBase64"], plan["activationConfigSha256"]);
+    const finalConfig = decodePlannedBytes(plan["finalConfigBase64"], plan["finalConfigSha256"]);
+    if (path.resolve(plan["configPath"]) !== path.join(home, "config.json")) throw new Error("config path does not match this home");
+    return {
+      configPath: plan["configPath"],
+      configExisted: plan["configExisted"],
+      sourceRoot: plan["sourceRoot"],
+      targetRoot: plan["targetRoot"],
+      activationConfigBase64: plan["activationConfigBase64"],
+      activationConfigSha256: plan["activationConfigSha256"],
+      finalConfigBase64: plan["finalConfigBase64"],
+      finalConfigSha256: plan["finalConfigSha256"],
+      activationConfig,
+      finalConfig,
+    };
   } catch (error) {
     issues.push(issue("preimage_manifest_mismatch", path.join(home, "config.json"), "use the exact preparation receipt for this home", {
-      diagnostic: error.message,
+      diagnostic: errorMessage(error),
     }));
     return null;
   }
 }
 
+/**
+ * @param {string} home
+ * @param {string | undefined} preimage
+ * @param {string | undefined} verificationPath
+ * @returns {never}
+ */
 function applyLibrary(home, preimage, verificationPath) {
   if (!preimage) {
     emit({ schema: SCHEMA, phase: "apply-library", ok: false, issues: [issue("preimage_required", null, "pass the apply-state --preimage path")] }, 1);
@@ -1032,6 +1637,7 @@ function applyLibrary(home, preimage, verificationPath) {
   if (receipt.issue) issues.push(receipt.issue);
   const verifiedTails = receipt.receipt?.legacyTails ?? [];
   const systemWorld = managedSystemWorldState(home, manifest, issues, receipt.receipt?.managedSystemWorld);
+  /** @type {Map<string, TelemetrySample>} */
   const tailSamples = new Map();
   for (const sessionName of new Set(verifiedTails.map((tail) => tail.sessionName))) {
     const sample = telemetryPair(home, preimage, manifest, sessionName, issues);
@@ -1040,7 +1646,6 @@ function applyLibrary(home, preimage, verificationPath) {
   requireTailConvergence(verifiedTails, tailSamples, issues);
   const library = libraryPlanFromManifest(manifest, home, issues);
   validateLegacySources(
-    preimage,
     manifest,
     path.join(home, "context"),
     "context-source",
@@ -1049,7 +1654,6 @@ function applyLibrary(home, preimage, verificationPath) {
     verifiedTails,
   );
   validateLegacySources(
-    preimage,
     manifest,
     path.join(home, "provider-usage"),
     "provider-source",
@@ -1067,6 +1671,7 @@ function applyLibrary(home, preimage, verificationPath) {
     emit({ schema: SCHEMA, phase: "apply-library", ok: false, applied: false, complete: false, issues }, 1);
   }
 
+  /** @type {TreeSnapshot} */
   let sourceTreeSnapshot;
   try {
     sourceTreeSnapshot = treeSnapshot(library.sourceRoot);
@@ -1075,7 +1680,7 @@ function applyLibrary(home, preimage, verificationPath) {
       "library_source_invalid",
       library.sourceRoot,
       "preserve the unsupported entry and extend the bounded migration before retrying",
-      { diagnostic: error.message },
+      { diagnostic: errorMessage(error) },
     )] }, 1);
   }
   const systemEntry = sourceTreeSnapshot.entries.find((entry) => entry.path === "system");
@@ -1105,14 +1710,14 @@ function applyLibrary(home, preimage, verificationPath) {
   try {
     assertTreeSnapshot(library.sourceRoot, sourceTreeSnapshot);
   } catch (error) {
-    const libraryDrift = error.migrationIssueCode === "library_source_drift";
+    const libraryDrift = error instanceof MigrationDriftError && error.migrationIssueCode === "library_source_drift";
     emit({ schema: SCHEMA, phase: "apply-library", ok: false, applied: false, complete: false, issues: [issue(
       libraryDrift ? "library_source_drift" : "preimage_mismatch",
       libraryDrift ? error.migrationPath : preimage,
       libraryDrift
         ? "preserve the changed context library and rerun from a fresh inventory"
         : "restore a writeable byte-matching preimage before finalization",
-      { diagnostic: error.message },
+      { diagnostic: errorMessage(error) },
     )] }, 1);
   }
 
@@ -1156,6 +1761,7 @@ function applyLibrary(home, preimage, verificationPath) {
       configExisted: library.configExisted,
       activationConfigSha256: library.activationConfigSha256,
       finalConfigSha256: library.finalConfigSha256,
+      /** @type {CopiedRootRecord[]} */
       copiedRoots: [],
     },
   };
@@ -1165,6 +1771,7 @@ function applyLibrary(home, preimage, verificationPath) {
   try {
     assertTreeSnapshot(library.sourceRoot, sourceTreeSnapshot);
     fs.mkdirSync(library.targetRoot, { recursive: true });
+    /** @type {CopiedRootRecord[]} */
     const copiedRoots = [];
     if (library.sourceRoot !== library.targetRoot) {
       for (const name of sourceTopLevel) {
@@ -1191,7 +1798,6 @@ function applyLibrary(home, preimage, verificationPath) {
     assertTreeSnapshot(library.sourceRoot, sourceTreeSnapshot);
     assertLegacySourcesStillVerified(
       home,
-      preimage,
       manifest,
       [...systemWorld.directories, ...copiedRoots.map((entry) => path.join(library.targetRoot, entry.name))],
       verifiedTails,
@@ -1233,8 +1839,8 @@ function applyLibrary(home, preimage, verificationPath) {
       next: "inspect the copied library, effective context root, System World provenance, and representative fresh-seat behavior; keep the legacy sources until separately retired",
     });
   } catch (error) {
-    const sourceDrift = error.migrationIssueCode === "legacy_source_drift";
-    const libraryDrift = error.migrationIssueCode === "library_source_drift";
+    const sourceDrift = error instanceof MigrationDriftError && error.migrationIssueCode === "legacy_source_drift";
+    const libraryDrift = error instanceof MigrationDriftError && error.migrationIssueCode === "library_source_drift";
     emit({
       schema: SCHEMA,
       phase: "apply-library",
@@ -1250,19 +1856,26 @@ function applyLibrary(home, preimage, verificationPath) {
           : sourceDrift
           ? "preserve the changed legacy telemetry source and obtain a fresh verification receipt"
           : "run --rollback with this preimage before retrying; copied roots remain recorded and the source was not removed",
-        { diagnostic: error.message },
+        { diagnostic: errorMessage(error) },
       )],
     }, 1);
   }
 }
 
+/**
+ * @param {string} home
+ * @param {string} preimage
+ * @returns {never}
+ */
 function rollback(home, preimage) {
   const manifest = loadManifest(preimage, home, "rollback");
   const issues = validatePreimage(preimage, manifest);
   const libraryPlan = libraryPlanFromManifest(manifest, home, issues);
   const configRecord = manifest.files.find((file) => file.kind === "config");
   const copiedRoots = Array.isArray(manifest.library?.copiedRoots) ? manifest.library.copiedRoots : [];
+  /** @type {string[]} */
   const restored = [];
+  /** @type {string[]} */
   const alreadyOriginal = [];
 
   if (libraryPlan) {
@@ -1291,7 +1904,7 @@ function rollback(home, preimage) {
       assertEntrySnapshot(destination, copied.snapshot, true);
     } catch (error) {
       issues.push(issue("destination_drift", destination, "preserve the changed copied library entry and reconcile it before rollback", {
-        diagnostic: error.message,
+        diagnostic: errorMessage(error),
       }));
     }
   }
@@ -1310,14 +1923,14 @@ function rollback(home, preimage) {
     emit({ schema: SCHEMA, phase: "rollback", rolledBack: false, complete: false, preimage, restored: [], alreadyOriginal, issues }, 1);
   }
 
-  for (const copied of [...copiedRoots].reverse()) {
-    const destination = path.join(libraryPlan.targetRoot, copied.name);
-    if (lstatOrNull(destination)) {
-      fs.rmSync(destination, { recursive: true, force: false });
-      restored.push(destination);
-    }
-  }
   if (libraryPlan) {
+    for (const copied of [...copiedRoots].reverse()) {
+      const destination = path.join(libraryPlan.targetRoot, copied.name);
+      if (lstatOrNull(destination)) {
+        fs.rmSync(destination, { recursive: true, force: false });
+        restored.push(destination);
+      }
+    }
     if (libraryPlan.configExisted && configRecord) {
       const original = fs.readFileSync(path.join(preimage, configRecord.storedAs));
       if (!fs.existsSync(libraryPlan.configPath) || sha256(fs.readFileSync(libraryPlan.configPath)) !== configRecord.sha256) {
@@ -1366,7 +1979,7 @@ const parsed = parseArguments(argv);
 if (parsed.issue) {
   emit({ schema: SCHEMA, phase: "input", ok: false, issues: [parsed.issue] }, 1);
 }
-const homeArg = parsed.values.get("--home") || process.env.OPENRIG_HOME;
+const homeArg = parsed.values.get("--home") || process.env["OPENRIG_HOME"];
 if (!homeArg) {
   emit({ schema: SCHEMA, phase: "input", ok: false, issues: [issue("home_required", null, "pass --home or set OPENRIG_HOME")] }, 1);
 }

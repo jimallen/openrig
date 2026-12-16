@@ -1696,4 +1696,35 @@ ${seam}`));
     ]));
     expect(fs.readFileSync(fixture.settingsPath, "utf8")).toBe(appliedSettings);
   });
+
+  it("rejects malformed manifest files, systemWorld, and library.copiedRoots entries with preimage_manifest_mismatch (workspaces-oi4t.23.506)", () => {
+    const cases: { label: string; mutate: (manifest: Record<string, unknown>) => void }[] = [
+      { label: "malformed files entry", mutate: (m) => { m["files"] = [{ kind: "config" }]; } },
+      { label: "malformed systemWorld", mutate: (m) => { m["systemWorld"] = { path: "/tmp/sw" }; } },
+      { label: "malformed library.copiedRoots", mutate: (m) => { m["library"] = { copiedRoots: [{ name: "pack" }] }; } },
+    ];
+    for (const testCase of cases) {
+      const root = temporaryRoot();
+      const fixture = seedLegacyTelemetry(root);
+      const fakeRig = writeRigInventory(root, [{
+        runtime: "claude-code",
+        sessionStatus: "running",
+        canonicalSessionName: fixture.sessionName,
+        cwd: fixture.cwd,
+      }]);
+      const env = { OPENRIG_RIG_BIN: fakeRig };
+      const preimage = path.join(fixture.home, "backups", "before");
+      runJson(helper, ["--home", fixture.home, "--apply-state", "--preimage", preimage], env);
+      const manifestPath = path.join(preimage, "manifest.json");
+      const manifest = readJsonFile<Record<string, unknown>>(manifestPath);
+      testCase.mutate(manifest);
+      fs.writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
+
+      const result = runJsonResult(helper, ["--home", fixture.home, "--rollback", preimage], env);
+      expect(result.status, testCase.label).toBe(1);
+      expect(result.body.issues, testCase.label).toEqual(expect.arrayContaining([
+        expect.objectContaining({ code: "preimage_manifest_mismatch" }),
+      ]));
+    }
+  });
 });

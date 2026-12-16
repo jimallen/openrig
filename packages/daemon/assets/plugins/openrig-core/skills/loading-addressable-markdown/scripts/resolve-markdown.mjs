@@ -8,13 +8,20 @@ import { fileURLToPath } from "node:url";
 const MIN_LEVEL = 2;
 const MAX_LEVEL = 3;
 
+/**
+ * @typedef {{ level: number; title: string; line: number }} HeaderHit
+ * @typedef {{ level: number; title: string; headerPath: string[]; headerLine: number; text: string; ownText: string }} MarkdownSection
+ */
+
 export class AddressResolutionError extends Error {
+  /** @param {string} message */
   constructor(message) {
     super(message);
     this.name = "AddressResolutionError";
   }
 }
 
+/** @param {string} title */
 export function slugifyHeader(title) {
   return title
     .toLowerCase()
@@ -23,6 +30,7 @@ export function slugifyHeader(title) {
     .replace(/^-+|-+$/g, "");
 }
 
+/** @param {string} address */
 export function parseAddress(address) {
   const hashCount = (address.match(/#/g) ?? []).length;
   if (hashCount > 1) {
@@ -43,37 +51,54 @@ export function parseAddress(address) {
   return { ref, headerPath };
 }
 
+/**
+ * @param {string[]} lines
+ * @returns {HeaderHit[]}
+ */
 function scanHeaders(lines) {
+  /** @type {HeaderHit[]} */
   const hits = [];
+  /** @type {{ marker: string; length: number } | null} */
   let fence = null;
 
   for (let lineNumber = 0; lineNumber < lines.length; lineNumber++) {
     const line = lines[lineNumber];
+    if (line === undefined) continue;
     const fenceMatch = line.match(/^\s{0,3}(`{3,}|~{3,})/);
-    if (fenceMatch) {
-      const marker = fenceMatch[1][0];
-      const length = fenceMatch[1].length;
-      if (!fence) fence = { marker, length };
-      else if (fence.marker === marker && length >= fence.length
+    const fenceToken = fenceMatch?.[1];
+    const fenceMarker = fenceToken?.[0];
+    if (fenceMatch && fenceToken && fenceMarker) {
+      const length = fenceToken.length;
+      if (!fence) fence = { marker: fenceMarker, length };
+      else if (fence.marker === fenceMarker && length >= fence.length
         && /^[ \t\r]*$/.test(line.slice(fenceMatch[0].length))) fence = null;
       continue;
     }
     if (fence) continue;
 
     const heading = line.match(/^(#{1,6})\s+(.*\S)\s*$/);
-    if (heading) hits.push({ level: heading[1].length, title: heading[2], line: lineNumber });
+    if (heading && heading[1] && heading[2]) {
+      hits.push({ level: heading[1].length, title: heading[2], line: lineNumber });
+    }
   }
   return hits;
 }
 
+/**
+ * @param {string} text
+ * @returns {MarkdownSection[]}
+ */
 export function parseMarkdownSections(text) {
   const lines = text.split("\n");
   const headers = scanHeaders(lines);
+  /** @type {MarkdownSection[]} */
   const sections = [];
+  /** @type {string | null} */
   let currentH2 = null;
 
   for (let index = 0; index < headers.length; index++) {
     const heading = headers[index];
+    if (!heading) continue;
     if (heading.level < MIN_LEVEL || heading.level > MAX_LEVEL) {
       if (heading.level < MIN_LEVEL) currentH2 = null;
       continue;
@@ -101,6 +126,11 @@ export function parseMarkdownSections(text) {
   return sections;
 }
 
+/**
+ * @param {string} text
+ * @param {string[]} headerPath
+ * @returns {MarkdownSection}
+ */
 export function resolveAddress(text, headerPath) {
   if (headerPath.length === 0) {
     throw new AddressResolutionError("a bare file resolves without section lookup");
@@ -114,7 +144,8 @@ export function resolveAddress(text, headerPath) {
       `address '#${wanted}' is AMBIGUOUS: ${hits.length} sections match at lines ${hits.map((hit) => hit.headerLine + 1).join(", ")}`,
     );
   }
-  if (hits.length === 1) return hits[0];
+  const hit = hits[0];
+  if (hits.length === 1 && hit) return hit;
 
   const parentPath = headerPath.slice(0, -1).join("/");
   const candidates = sections
@@ -132,6 +163,7 @@ function usage() {
   return "Usage: resolve-markdown.mjs [--root DIR] FILE[#h2-slug[/h3-slug]]\n";
 }
 
+/** @param {string[]} argv */
 async function main(argv) {
   let root = process.cwd();
   const args = [...argv];
@@ -141,13 +173,15 @@ async function main(argv) {
     return;
   }
   if (args[0] === "--root") {
-    if (!args[1]) throw new AddressResolutionError("--root needs a directory");
-    root = path.resolve(args[1]);
+    const rootArg = args[1];
+    if (!rootArg) throw new AddressResolutionError("--root needs a directory");
+    root = path.resolve(rootArg);
     args.splice(0, 2);
   }
-  if (args.length !== 1) throw new AddressResolutionError(usage().trim());
+  const addressArg = args[0];
+  if (args.length !== 1 || addressArg === undefined) throw new AddressResolutionError(usage().trim());
 
-  const { ref, headerPath } = parseAddress(args[0]);
+  const { ref, headerPath } = parseAddress(addressArg);
   const filePath = path.isAbsolute(ref) ? ref : path.resolve(root, ref);
   const text = await readFile(filePath, "utf8");
   process.stdout.write(headerPath.length === 0 ? text : resolveAddress(text, headerPath).text);
@@ -164,8 +198,9 @@ function isMainModule() {
 }
 
 if (isMainModule()) {
-  main(process.argv.slice(2)).catch((error) => {
-    process.stderr.write(`${error.name ?? "Error"}: ${error.message}\n`);
+  main(process.argv.slice(2)).catch((/** @type {unknown} */ error) => {
+    const err = error instanceof Error ? error : new Error(String(error));
+    process.stderr.write(`${err.name || "Error"}: ${err.message}\n`);
     process.exitCode = 1;
   });
 }

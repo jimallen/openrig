@@ -4,11 +4,20 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 
+/**
+ * @param {string} name
+ * @returns {string | undefined}
+ */
 function argument(name) {
   const index = process.argv.indexOf(name);
   return index === -1 ? undefined : process.argv[index + 1];
 }
 
+/**
+ * @param {string} message
+ * @param {string} next
+ * @returns {never}
+ */
 function fail(message, next) {
   process.stderr.write(`${JSON.stringify({ ok: false, error: message, next }, null, 2)}\n`);
   process.exit(1);
@@ -33,7 +42,7 @@ if (destinationPath.includes("'") || destinationPath.includes("\n")) {
 }
 
 fs.mkdirSync(path.dirname(destinationPath), { recursive: true });
-const sqlite = process.env.OPENRIG_SQLITE_BIN || "sqlite3";
+const sqlite = process.env["OPENRIG_SQLITE_BIN"] || "sqlite3";
 const backup = spawnSync(sqlite, [sourcePath, `.backup '${destinationPath}'`], { encoding: "utf8" });
 if (backup.status !== 0) {
   fs.rmSync(destinationPath, { force: true });

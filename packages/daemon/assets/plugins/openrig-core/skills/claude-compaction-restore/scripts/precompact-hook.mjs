@@ -5,6 +5,19 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
+/**
+ * @typedef {{
+ *   session_id?: string;
+ *   sessionId?: string;
+ *   session_name?: string;
+ *   sessionName?: string;
+ *   transcript_path?: string;
+ *   cwd?: string;
+ *   custom_instructions?: unknown;
+ * }} HookInput
+ * @typedef {{ outputDir?: string }} RestoreResult
+ */
+
 const skillRoot = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
 const restoreScript = path.join(skillRoot, "scripts", "restore-from-jsonl.mjs");
 // P6(C) injectable output-root: the packet base defaults to the shared
@@ -12,14 +25,16 @@ const restoreScript = path.join(skillRoot, "scripts", "restore-from-jsonl.mjs");
 // hermetic env-var OPENRIG_COMPACTION_OUT_ROOT is set — so concurrent writers with the
 // same injected clock + sessionId no longer collide on the same `${sessionId}-${stamp}`
 // dir. Mirrors the injectable-clock seam (OPENRIG_TEST_CLOCK_NOW). Empty/absent = /tmp.
-const outRoot = process.env.OPENRIG_COMPACTION_OUT_ROOT || "/tmp/claude-compaction-restore";
+const outRoot = process.env["OPENRIG_COMPACTION_OUT_ROOT"] || "/tmp/claude-compaction-restore";
 const defaultRestoreInstruction =
   "Read the claude-compaction-restore skill and follow its \"If You Just Compacted\" protocol.";
 
+/** @param {unknown} payload */
 function emit(payload) {
   process.stdout.write(`${JSON.stringify(payload)}\n`);
 }
 
+/** @returns {HookInput} */
 function readHookInput() {
   const raw = fs.readFileSync(0, "utf8").trim();
   if (!raw) return {};
@@ -27,17 +42,18 @@ function readHookInput() {
 }
 
 function getOpenRigHome() {
-  return process.env.OPENRIG_HOME || process.env.RIGGED_HOME || path.join(os.homedir(), ".openrig");
+  return process.env["OPENRIG_HOME"] || process.env["RIGGED_HOME"] || path.join(os.homedir(), ".openrig");
 }
 
 // A3-R3 injectable clock (slice 51-01): marker.createdAt defaults to real wall-clock,
 // but becomes deterministic when the shared hermetic env-var OPENRIG_TEST_CLOCK_NOW is
 // set (an ISO instant). Empty/absent = production real-time.
 function nowIso() {
-  const injected = process.env.OPENRIG_TEST_CLOCK_NOW;
+  const injected = process.env["OPENRIG_TEST_CLOCK_NOW"];
   return typeof injected === "string" && injected.trim().length > 0 ? injected : new Date().toISOString();
 }
 
+/** @param {string} filePath */
 function expandInstructionPath(filePath) {
   if (filePath.startsWith("~/")) return path.join(os.homedir(), filePath.slice(2));
   if (filePath.startsWith("${OPENRIG_HOME}/")) {
@@ -49,6 +65,7 @@ function expandInstructionPath(filePath) {
   return filePath;
 }
 
+/** @param {string} filePath */
 function readInstructionFile(filePath) {
   const expanded = expandInstructionPath(filePath);
   if (!fs.existsSync(expanded)) return "";
@@ -61,13 +78,16 @@ function readInstructionFile(filePath) {
 // THIS seat's marker. Parse a WELL-FORMED leading `---` frontmatter for a declared
 // seat (target_seat / seat / session); body text is never scanned; a broken/absent
 // fence is GENERIC (valid for any seat). Byte-mirrors the enforcer regexes.
+/** @param {string} content */
 function declaredSeatOf(content) {
   const fm = /^\s*---\s*\n([\s\S]*?)\n---/.exec(content);
-  if (!fm) return null;
-  const m = /^[ \t]*(?:target[_-]?seat|seat|session(?:[_-]?name)?)[ \t]*:[ \t]*["']?([^"'\n#]+?)["']?[ \t]*$/im.exec(fm[1]);
-  return m ? m[1].trim() : null;
+  const frontmatter = fm?.[1];
+  if (frontmatter === undefined) return null;
+  const m = /^[ \t]*(?:target[_-]?seat|seat|session(?:[_-]?name)?)[ \t]*:[ \t]*["']?([^"'\n#]+?)["']?[ \t]*$/im.exec(frontmatter);
+  return m?.[1] !== undefined ? m[1].trim() : null;
 }
 
+/** @param {string} value */
 function sanitizeSeat(value) {
   return value.replace(/[^a-zA-Z0-9_.@-]/g, "_");
 }
@@ -77,8 +97,9 @@ function sanitizeSeat(value) {
 // possible; (2) fall back to the global ONLY when it does not declare a DIFFERENT seat
 // (a wrong-seat global is REFUSED). Generic/undeclared/configured-but-absent stay
 // allowed. Returns the path to read, or null when nothing valid for this seat.
+/** @param {string} globalFilePathRaw */
 function resolveSeatSafeExtraPath(globalFilePathRaw) {
-  const rawSeat = process.env.OPENRIG_SESSION_NAME || process.env.RIGGED_SESSION_NAME || "";
+  const rawSeat = process.env["OPENRIG_SESSION_NAME"] || process.env["RIGGED_SESSION_NAME"] || "";
   const seatKey = rawSeat ? sanitizeSeat(rawSeat) : "";
   if (seatKey) {
     const perSeatPath = path.join(getOpenRigHome(), "compaction", "post-compact-extra", `${seatKey}.md`);
@@ -99,10 +120,11 @@ function resolveSeatSafeExtraPath(globalFilePathRaw) {
   return trimmed;
 }
 
+/** @param {HookInput} input */
 function sessionKey(input) {
   const raw = [
-    process.env.OPENRIG_SESSION_NAME,
-    process.env.RIGGED_SESSION_NAME,
+    process.env["OPENRIG_SESSION_NAME"],
+    process.env["RIGGED_SESSION_NAME"],
     input.session_id,
     input.sessionId,
     input.session_name,
@@ -116,6 +138,7 @@ function sessionKey(input) {
 // (compaction/post-compact-extra/<seat>.md), surfaced by the bridge reader
 // (compaction-restore-bridge.cjs, "Per-seat restore map"). Returned ONLY when it
 // EXISTS, so the marker never points at an unresolvable restoreMapPath; null otherwise.
+/** @param {HookInput} input */
 function perSeatRestoreMapPath(input) {
   const p = path.join(getOpenRigHome(), "compaction", "post-compact-extra", `${sessionKey(input)}.md`);
   try {
@@ -126,6 +149,7 @@ function perSeatRestoreMapPath(input) {
   }
 }
 
+/** @param {HookInput} input */
 function pendingMarkerPath(input) {
   return path.join(getOpenRigHome(), "compaction", "restore-pending", `${sessionKey(input)}.json`);
 }
@@ -134,6 +158,7 @@ function pendingMarkerPath(input) {
 // generated + the marker is written), carrying the SAME identity binding the marker gets.
 // Its presence-without-a-marker is what lets the bridge be LOUD about a missing packet
 // (hook died partway / write failed); policy off = no hook = no sentinel = silent.
+/** @param {HookInput} input */
 function writeExpectedSentinel(input) {
   const p = path.join(getOpenRigHome(), "compaction", "restore-pending", `${sessionKey(input)}.expected.json`);
   fs.mkdirSync(path.dirname(p), { recursive: true });
@@ -141,13 +166,19 @@ function writeExpectedSentinel(input) {
     version: 1,
     managedRefocusPending: typeof input.custom_instructions === "string"
       && input.custom_instructions.trimStart().startsWith("OpenRig managed compaction; wait for the restore request."),
-    sessionName: process.env.OPENRIG_SESSION_NAME || process.env.RIGGED_SESSION_NAME || null,
+    sessionName: process.env["OPENRIG_SESSION_NAME"] || process.env["RIGGED_SESSION_NAME"] || null,
     sessionId: input.session_id || input.sessionId || null,
     transcriptPath: input.transcript_path || null,
     createdAt: nowIso(),
   }, null, 2)}\n`, "utf8");
 }
 
+/**
+ * @param {HookInput} input
+ * @param {RestoreResult} parsed
+ * @param {string} restoreInstruction
+ * @param {string} customMessage
+ */
 function writePendingRestoreMarker(input, parsed, restoreInstruction, customMessage) {
   const markerPath = pendingMarkerPath(input);
   fs.mkdirSync(path.dirname(markerPath), { recursive: true });
@@ -156,7 +187,7 @@ function writePendingRestoreMarker(input, parsed, restoreInstruction, customMess
     managedRefocusPending: typeof input.custom_instructions === "string"
       && input.custom_instructions.trimStart().startsWith("OpenRig managed compaction; wait for the restore request."),
     createdAt: nowIso(),
-    sessionName: process.env.OPENRIG_SESSION_NAME || process.env.RIGGED_SESSION_NAME || null,
+    sessionName: process.env["OPENRIG_SESSION_NAME"] || process.env["RIGGED_SESSION_NAME"] || null,
     sessionId: input.session_id || input.sessionId || null,
     transcriptPath: input.transcript_path || null,
     cwd: input.cwd || null,
@@ -233,6 +264,10 @@ function readClaudeCompactionMessage() {
   return "";
 }
 
+/**
+ * @param {string} restoreInstruction
+ * @param {string} customMessage
+ */
 function buildSystemMessage(restoreInstruction, customMessage) {
   if (!customMessage) return restoreInstruction;
   return `${restoreInstruction}\n\n--- Operator-configured post-compaction restore instruction ---\n${customMessage}`;
@@ -244,7 +279,8 @@ try {
   // real seat would silently FREEZE production createdAt. Announce loudly on stderr when
   // active so any leak is visible in seat logs; absence stays silent (production path).
   // MUST stay byte-identical to STUB_CLOCK_ANNOUNCEMENT in stub-runner.ts.
-  if (typeof process.env.OPENRIG_TEST_CLOCK_NOW === "string" && process.env.OPENRIG_TEST_CLOCK_NOW.trim().length > 0) {
+  const injectedClock = process.env["OPENRIG_TEST_CLOCK_NOW"];
+  if (typeof injectedClock === "string" && injectedClock.trim().length > 0) {
     process.stderr.write("OPENRIG_TEST_CLOCK_NOW active — timestamps are injected\n");
   }
   const input = readHookInput();
@@ -267,6 +303,7 @@ try {
     process.exit(0);
   }
 
+  /** @type {RestoreResult} */
   const parsed = JSON.parse(result.stdout);
   const baseRestore = `Pre-compaction restore seed packet prepared at ${parsed.outputDir}. This hook output is informational. After compaction, OpenRig may send a later normal user message asking you to restore from this packet; treat that later normal user message as the action request. The restore protocol is: load/read the claude-compaction-restore skill, run "node ~/.claude/skills/claude-compaction-restore/scripts/restore-from-jsonl.mjs --out /tmp/claude-compaction-restore --json" yourself when needed, read the generated restore-instructions.md, read the generated touched-files.md, identify remembered important files, read those files in full, read root/as-built/codemap docs before real work, then reply with "restored from packet at <path>; resumed at step <X>" with the files you read in full. If any step fails, report the failure explicitly.`;
   const markerPath = writePendingRestoreMarker(input, parsed, baseRestore, customMessage);
@@ -275,8 +312,9 @@ try {
     systemMessage: buildSystemMessage(`${baseRestore} OpenRig also wrote a pending restore marker at ${markerPath}.`, customMessage),
   });
 } catch (error) {
+  const message = error instanceof Error ? error.message : String(error);
   emit({
     continue: true,
-    systemMessage: `Claude compaction restore hook errored: ${error.message}. After compaction, load the claude-compaction-restore skill and run restore-from-jsonl manually.`,
+    systemMessage: `Claude compaction restore hook errored: ${message}. After compaction, load the claude-compaction-restore skill and run restore-from-jsonl manually.`,
   });
 }
