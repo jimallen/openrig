@@ -15,7 +15,9 @@ beforeEach(() => { root = mkdtempSync(join(tmpdir(), "launchd-probe-")); fake = 
 afterEach(() => { rmSync(fake, { force: true }); rmdirSync(root); });
 
 function runChildProgram(program: string) {
-  return spawnSync(process.execPath, ["--import", "tsx", "--input-type=module", "-e", program], {
+  // workspaces-6ky4s: --import tsx triggers Node 26 DEP0205 (module.register() deprecated) in the test harness only;
+  // shipped launchd runs compiled dist/ without tsx. Disable only DEP0205 so real diagnostics still fail exact stderr checks.
+  return spawnSync(process.execPath, ["--disable-warning=DEP0205", "--import", "tsx", "--input-type=module", "-e", program], {
     cwd: repo, env: { ...process.env, FAKE_LAUNCHCTL: fake }, encoding: "utf8", timeout: 20_000,
   });
 }
