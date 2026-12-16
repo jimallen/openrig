@@ -88,7 +88,7 @@ export class MessagePump {
     this.deps.retiredTargets?.sweep();
     void this.tick();
     this.timer = setInterval(() => { void this.tick(); }, this.timing.tickMs);
-    this.timer.unref?.();
+    this.timer.unref();
   }
 
   stop(): void {

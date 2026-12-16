@@ -164,7 +164,7 @@ export class SeatDeliveryGuard {
     const bound = resolve();
     const inherited = this.leaseScope.current(bound.nodeId);
     if (inherited?.active && inherited.target.nodeId === bound.nodeId) {
-      if (!inherited.active || !this.same(inherited.target, resolve())) throw new DeliveryGuardError("guard_target_changed", "Input target/occupant changed; no input written.");
+      if (!this.same(inherited.target, resolve())) throw new DeliveryGuardError("guard_target_changed", "Input target/occupant changed; no input written.");
       return fn();
     }
     return this.serial(bound.nodeId, async () => {

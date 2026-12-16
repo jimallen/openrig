@@ -165,7 +165,7 @@ export function makeWorkflowKeepalivePolicy(deps: WorkflowKeepaliveDeps): Policy
         instance.createdBySession,
         ...((context.observer_sessions ?? [])),
         ...(context.observer_session ? [context.observer_session] : []),
-        ...(job.target?.session ? [job.target.session] : []),
+        ...(job.target.session ? [job.target.session] : []),
       ].filter(Boolean);
 
       const allSessions = Array.from(new Set([...resolvedFrontierOwners, ...additionalTargets]));

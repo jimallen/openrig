@@ -318,8 +318,8 @@ export async function resolveIdentityVerifiedCodexRecord(
 /** A rollout is a record of the live thread only when its first line says so. */
 export function codexRolloutHeaderIdentifiesThread(header: string | null, threadId: string): boolean {
   if (!header?.includes("\n")) return false;
-  let meta: { type?: unknown; payload?: { id?: unknown } } | undefined;
-  try { meta = JSON.parse(header.slice(0, header.indexOf("\n"))) as { type?: unknown; payload?: { id?: unknown } }; }
+  let meta: { type?: unknown; payload?: { id?: unknown } } | null;
+  try { meta = JSON.parse(header.slice(0, header.indexOf("\n"))) as { type?: unknown; payload?: { id?: unknown } } | null; }
   catch { return false; }
   return meta?.type === "session_meta" && meta.payload?.id === threadId;
 }

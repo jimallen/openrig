@@ -27,7 +27,7 @@ export async function verifyCodexProfileLoads(
     ]);
     return { ok: true, profile };
   } catch (err) {
-    const stderrField = (err as { stderr?: string | Buffer })?.stderr;
+    const stderrField = typeof err === "object" && err !== null ? (err as { stderr?: string | Buffer }).stderr : undefined;
     const stderr = stderrField
       ? (typeof stderrField === "string" ? stderrField : stderrField.toString()).trim()
       : (err instanceof Error ? err.message : String(err));

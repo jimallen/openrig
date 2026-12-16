@@ -196,7 +196,7 @@ export function readWaitingView(sources: WaitingSources, id: QitemId, readActivi
           : undefined;
         notice = state?.notice;
         const scope = state?.evidence?.attention?.scope;
-        if (scope && state?.attentionRevision) {
+        if (scope && state.attentionRevision) {
           view.attention = { scope, revision: state.attentionRevision, source: "last observed by wait timer" };
         }
       } catch { /* operator YAML has no queue notice */ }

@@ -28,7 +28,7 @@ export function makeArtifactPoolReadyPolicy(pools: ArtifactPoolSource): Policy {
   return {
     name: "artifact-pool-ready",
     async evaluate(job: PolicyJob): Promise<PolicyEvaluation> {
-      if (!job.target?.session) {
+      if (!job.target.session) {
         throw Object.assign(new Error("artifact-pool-ready: target.session is required"), {
           code: "policy_spec_invalid",
           policy: "artifact-pool-ready",

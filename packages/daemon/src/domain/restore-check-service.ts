@@ -844,7 +844,7 @@ export class RestoreCheckService {
       // OF-125 / OF-128 L7: what the per-seat cwd check needs from this snapshot (see LaunchRule).
       const launchRule: LaunchRule = {
         stoppedSeats: new Set<LogicalId>(),
-        snapshotCwd: new Map((input.snapshot.data.nodes ?? []).map((saved) => [saved.logicalId, saved.cwd ?? null] as const)),
+        snapshotCwd: new Map(input.snapshot.data.nodes.map((saved) => [saved.logicalId, saved.cwd ?? null] as const)),
       };
       // OF-40: the gates restore runs before it looks at a seat's startup files, asked of the function restore calls.
       // Restore reaches them only when it runs at all (it refuses a rig with a live seat, rig_not_stopped, before any

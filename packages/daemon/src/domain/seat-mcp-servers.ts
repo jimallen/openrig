@@ -77,9 +77,10 @@ export function readSeatMcpSelection(storage: SeatMcpStorage, nodeId: NodeId): S
   const parsed = parseStored(column.value);
   if (!parsed.ok) return parsed;
   const servers: SeatMcpServer[] = [];
-  for (const [name, entry] of Object.entries(parsed.stored)) {
-    const errors = entry && typeof entry === "object" ? validateMcpServersBlock({ [name]: entry.declaration }, "codex", "stored") : ["not an object"];
-    if (errors.length || typeof entry.specDir !== "string") {
+  for (const [name, rawEntry] of Object.entries(parsed.stored as Record<string, unknown>)) {
+    const entry = rawEntry && typeof rawEntry === "object" ? (rawEntry as typeof parsed.stored[string]) : null;
+    const errors = entry ? validateMcpServersBlock({ [name]: entry.declaration }, "codex", "stored") : ["not an object"];
+    if (errors.length || !entry || typeof entry.specDir !== "string") {
       return { ok: false, error: `stored server "${name}" is invalid (${errors.join("; ") || "no spec directory"})` };
     }
     if (typeof entry.commandSha256 !== "string" || !/^[0-9a-f]{64}$/.test(entry.commandSha256)) {

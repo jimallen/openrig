@@ -25,7 +25,7 @@ import type { RigRefLookup } from "./rig-ref.js";
 export function usableSnapshotOrNull(snapshot: Snapshot | null): Snapshot | null {
   if (!snapshot) return null;
   const data = snapshot.data;
-  const sessions = data.sessions ?? [];
+  const sessions = data.sessions;
   const nodeIds = [...new Set(sessions.map((s) => s.nodeId))];
   const hasResolvedOccupantToken = nodeIds.some((nodeId) => {
     const resolution = resolveActiveOccupantRow(sessions, data.activeSessionIdByNode, nodeId);

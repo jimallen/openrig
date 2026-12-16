@@ -89,7 +89,7 @@ export class SeatModelErrorLoopNotifier {
   start(): void {
     if (this.timer) return;
     this.timer = setInterval(() => { void this.tick(); }, this.deps.intervalMs ?? MODEL_ERROR_LOOP_NOTICE_INTERVAL_MS);
-    this.timer.unref?.();
+    this.timer.unref();
   }
 
   stop(): void {

@@ -69,7 +69,8 @@ export function validateHealthPolicy(value: unknown): HealthPolicy {
   const effectiveDisabled = p.disabledDetectors.filter(
     (x) => typeof x !== "string" || !RETIRED_RSI_DETECTOR_SET.has(x),
   );
-  for (const [list, allowed] of [[effectiveDisabled, DISABLEABLE_DETECTORS], [(p.diagnosis as HealthPolicy["diagnosis"])?.detectors, HEALTH_DETECTORS]] as const) {
+  const diagnosisDetectors = p.diagnosis && typeof p.diagnosis === "object" ? (p.diagnosis as { detectors?: unknown }).detectors : undefined;
+  for (const [list, allowed] of [[effectiveDisabled, DISABLEABLE_DETECTORS], [diagnosisDetectors, HEALTH_DETECTORS]] as const) {
     if (!Array.isArray(list) || list.some((x) => !(allowed as readonly unknown[]).includes(x)) || new Set(list).size !== list.length) throw new Error("Unknown or duplicate detector");
   }
   const t = object(p.thresholds, ["ceremonyTransitions", "ceremonyRatio", "reviewReturns", "redundantWakes"]);

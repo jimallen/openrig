@@ -100,9 +100,10 @@ export class RequirementsProbeRegistry {
   async probeRequirement(spec: RequirementSpec): Promise<ProbeResult> {
     let result: ProbeResult;
 
-    if (spec.kind === "cli_tool") {
+    const specKind: string = spec.kind;
+    if (specKind === "cli_tool") {
       result = await this.probeCli(spec.name);
-    } else if (spec.kind === "system_package") {
+    } else if (specKind === "system_package") {
       if (this.platform !== "darwin") {
         result = {
           name: spec.name,

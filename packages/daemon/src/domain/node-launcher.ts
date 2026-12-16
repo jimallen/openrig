@@ -482,7 +482,7 @@ export class NodeLauncher {
       }
 
       this.tmuxAdapter.deliveryGuard?.rebindLifecycle(node.id);
-      this.tmuxAdapter.finishLaunchBinding?.(sessionName);
+      if (typeof this.tmuxAdapter.finishLaunchBinding === "function") this.tmuxAdapter.finishLaunchBinding(sessionName);
 
       // 5. Notify subscribers (best-effort, after commit)
       this.eventBus.notifySubscribers(persistedEvent);

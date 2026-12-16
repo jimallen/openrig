@@ -96,7 +96,7 @@ export function claudeAuthStatusReader(run: RunClaudeAuthStatus, host: Pick<Host
       // Facts come only from a command that succeeded. The one exception is Claude's documented logged-out answer:
       // exit 1 exactly. Any other exit (9, a signal...) is an unexpected failure, whatever the JSON says.
       if (!r.signal && r.code === 1 && isRecord(parsed) && parsed["loggedIn"] === false) {
-        return fail("not_logged_in", `claude auth status reports no login (exit ${String(r.code ?? "?")})`);
+        return fail("not_logged_in", `claude auth status reports no login (exit ${String(r.code)})`);
       }
       return fail("auth_status_failed", `claude auth status failed (${r.signal ? `signal ${r.signal}` : `exit ${String(r.code ?? "?")}`})`);
     }

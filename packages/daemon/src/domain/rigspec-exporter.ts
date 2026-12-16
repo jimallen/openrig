@@ -85,7 +85,7 @@ export class RigSpecExporter {
       if (node.surfaceHint) specNode.surfaceHint = node.surfaceHint;
       if (node.workspace) specNode.workspace = node.workspace;
       if (restorePolicy) specNode.restorePolicy = restorePolicy;
-      if (node.packageRefs && node.packageRefs.length > 0) specNode.packageRefs = node.packageRefs;
+      if (node.packageRefs.length > 0) specNode.packageRefs = node.packageRefs;
 
       return specNode;
     });

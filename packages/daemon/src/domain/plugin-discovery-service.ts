@@ -650,9 +650,9 @@ function readMcpServers(
   runtime: PluginRuntime,
 ): PluginMcpServerSummary[] {
   if (!manifest) return [];
-  const raw = manifest.raw;
+  const raw: unknown = manifest.raw;
   if (!raw || typeof raw !== "object") return [];
-  const mcpServers = raw["mcpServers"];
+  const mcpServers = (raw as Record<string, unknown>)["mcpServers"];
   if (!mcpServers || typeof mcpServers !== "object" || Array.isArray(mcpServers)) {
     return [];
   }

@@ -15,7 +15,7 @@ interface PeriodicReminderContext {
 export const periodicReminderPolicy: Policy = {
   name: "periodic-reminder",
   evaluate(job: PolicyJob): Promise<PolicyEvaluation> {
-    if (!job.target?.session) {
+    if (!job.target.session) {
       return Promise.reject(Object.assign(new Error("periodic-reminder: target.session is required"), {
         code: "policy_spec_invalid",
         policy: "periodic-reminder",

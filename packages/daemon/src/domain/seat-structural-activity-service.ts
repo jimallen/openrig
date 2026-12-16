@@ -240,9 +240,7 @@ export class SeatStructuralActivityService {
   start(listSeats: RunningTmuxSeatLister, intervalMs: number = DEFAULT_STRUCTURAL_POLL_INTERVAL_MS): void {
     if (this.timer) return; // idempotent
     this.timer = setInterval(() => { runTimerTask("seat-structural-activity", () => this.pollAllRunningTmuxSeats(listSeats)); }, intervalMs);
-    if (this.timer && typeof this.timer === "object" && "unref" in this.timer) {
-      (this.timer).unref();
-    }
+    this.timer.unref();
   }
 
   stop(): void {
