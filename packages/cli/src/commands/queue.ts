@@ -1046,7 +1046,12 @@ export function queueCommand(depsOverride?: QueueDeps): Command {
           if (reportGuidedRedirect(res, opts.json ?? false)) return;
           if ((opts.json ?? false) && printJsonRefusal(res.data)) return;
           if (!(opts.json ?? false) && handleHumanQueueRefusal(res.data, res.status)) return;
-          const created = res.data ?? {};
+          if (!res.data) {
+            console.error(`Daemon returned empty queue create response (HTTP ${String(res.status)}).`);
+            process.exitCode = 1;
+            return;
+          }
+          const created = res.data;
           const qitemId = typeof created["qitemId"] === "string" ? created["qitemId"] : null;
           const delivery = qitemId
             ? await waitForDeliveryOutcome(client, qitemId, deps.deliveryVerify, { destinationSession: hostResolved.destination, nudge: opts.nudge })

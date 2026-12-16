@@ -85,7 +85,13 @@ Examples:
         return;
       }
 
-      if (!res.data || !res.data["hasServices"]) {
+      if (!res.data) {
+        console.error(`Daemon returned empty service status response (HTTP ${String(res.status)}).`);
+        process.exitCode = 1;
+        return;
+      }
+
+      if (!res.data["hasServices"]) {
         console.log("No services configured for this rig.");
         return;
       }

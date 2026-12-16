@@ -1418,7 +1418,7 @@ function contentLines(state: ViewState, snap: FleetSnapshot, contentWidth: numbe
     ], contentWidth);
     const project = state.project;
     const identity = project ? wrapDetailLines([{ text: `PROJECT ${project.id}` }, { text: project.root }], contentWidth) : [];
-    if (project && (snap.projectRead?.id !== project.id || snap.projectRead.root !== project.root)) return [...identity, { text: "Reading selected project…" }];
+    if (project && (!snap.projectRead || snap.projectRead.id !== project.id || snap.projectRead.root !== project.root)) return [...identity, { text: "Reading selected project…" }];
     const entry = project ? catalog?.projects.find(p => p.id === project.id && p.root === project.root) : undefined;
     const errors = snap.readErrors.map(text => ({ text: `Unavailable: ${text}` }));
     const missionOverview = !!state.scopesMission && !state.scopesSelected && !state.executionOpen;

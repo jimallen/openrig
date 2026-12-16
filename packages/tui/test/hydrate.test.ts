@@ -1090,3 +1090,39 @@ describe("the seat detail's activity line says what the seat's runtime hook says
     expect(blind.activity).toMatch(/activity:\s+unknown\s*$/);
   });
 });
+
+describe("malformed /api/scopes/projects entry without id does not crash before projectRead settles", () => {
+  it("renderScreen and project-source handle missing projectRead when selected project.id is undefined", async () => {
+    const client = fixtureClient({}, {
+      "/api/scopes/projects": {
+        catalogPath: "/projects/workspace.yaml",
+        projects: [{ name: "Broken", root: "/projects/broken", sourcePath: null, missionsRoot: "/projects/broken/missions" }],
+      },
+      "/api/files/roots": { roots: [] },
+    });
+    const snap = await hydrateSnapshot(client, undefined, null, null, null, {
+      section: "scopes",
+      viewTab: "table",
+      drill: [],
+      project: null,
+      file: null,
+      externalUrl: null,
+      terminalView: null,
+      attentionOpen: null,
+      pendingDrill: null,
+    });
+    const view = createViewState({ instanceId: "t", getSnapshot: () => snap });
+    view.dispatch({ type: "jump", section: "scopes" });
+    const catalogScreen = renderScreen(view.get(), snap, { cols: 120, rows: 40 });
+    const selectTarget = must(
+      catalogScreen.contentTargets.find((target) => target.action.type === "project-select"),
+      "project-select target",
+    );
+    view.dispatch(selectTarget.action);
+    expect(snap.projectRead).toBeNull();
+    const pendingScreen = renderScreen(view.get(), snap, { cols: 120, rows: 40 });
+    expect(pendingScreen.lines.join("\n")).toContain("Reading selected project…");
+    const afterSource = view.dispatch({ type: "project-source" });
+    expect(afterSource.lastError).toBe("Selected project read is pending");
+  });
+});

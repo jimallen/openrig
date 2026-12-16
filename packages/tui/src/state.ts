@@ -215,7 +215,7 @@ function reduce(state: ViewState, action: Action, snap: FleetSnapshot): ViewStat
     }
     case "project-source": {
       const project = state.project;
-      if (!project || snap.projectRead?.id !== project.id || snap.projectRead.root !== project.root) return { ...next, lastError: "Selected project read is pending" };
+      if (!project || !snap.projectRead || snap.projectRead.id !== project.id || snap.projectRead.root !== project.root) return { ...next, lastError: "Selected project read is pending" };
       const entry = snap.projects?.projects.find(p => p.id === project.id && p.root === project.root);
       const missionSource = state.scopesMission ? snap.projectSources?.[state.scopesMission] : null;
       const sliceDir = state.scopesSelected?.slice ?? snap.sliceDetailName;
@@ -681,7 +681,7 @@ export function computeExplorerRows(state: ViewState, snap: FleetSnapshot): Expl
       if (snap.projects === undefined) rows.push(...scopesExplorerRows(snap.scopes, new Set(state.expanded), "  "));
       for (const project of snap.projects?.projects ?? []) {
         rows.push({ label: `  ${state.project?.id === project.id ? "●" : "○"} ${project.id}${project.error ? " !" : ""}`, key: `project:${project.id}`, action: { type: "project-select", id: project.id } });
-        if (state.project?.id === project.id && state.project.root === project.root && snap.projectRead?.id === project.id && snap.projectRead.root === project.root)
+        if (state.project && snap.projectRead && state.project.id === project.id && state.project.root === project.root && snap.projectRead.id === project.id && snap.projectRead.root === project.root)
           rows.push(...scopesExplorerRows(snap.scopes, new Set(state.expanded), "    "));
       }
       if (state.history?.length) rows.push({ label: "  Back", key: "project:back", action: { type: "back" } });

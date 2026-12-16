@@ -706,7 +706,15 @@ Examples:
             throw new Error(res.data?.message ?? res.data?.error ?? `Daemon returned HTTP ${String(res.status)} for resolve-address`);
           }
           if (opts.json) console.log(JSON.stringify(res.data, null, 2));
-          else console.log(res.data?.text);
+          else {
+            const text = res.data?.text;
+            if (typeof text !== "string") {
+              console.error(`Daemon returned malformed resolve-address response for '${nameOrRef}' (missing text).`);
+              process.exitCode = 1;
+              return;
+            }
+            console.log(text);
+          }
           return;
         }
         let entry: ContextPackEntryWire;
@@ -724,7 +732,15 @@ Examples:
               throw new Error(res.data?.message ?? res.data?.error ?? `Daemon returned HTTP ${String(res.status)} for resolve-address`);
             }
             if (opts.json) console.log(JSON.stringify(res.data, null, 2));
-            else process.stdout.write(res.data?.text ?? "");
+            else {
+              const text = res.data?.text;
+              if (typeof text !== "string") {
+                console.error(`Daemon returned malformed resolve-address response for '${nameOrRef}' (missing text).`);
+                process.exitCode = 1;
+                return;
+              }
+              process.stdout.write(text);
+            }
             return;
           }
           if (exact.status === 400) throw new Error(exact.data?.message ?? `Unsafe context pack ref '${nameOrRef}'.`);
@@ -816,7 +832,10 @@ Examples:
         if (res.status !== 200) {
           throw new Error(res.data?.message ?? res.data?.error ?? `Daemon returned HTTP ${String(res.status)} for by-ref/profile`);
         }
-        const profile = res.data ?? {};
+        if (!res.data) {
+          throw new Error(`Daemon returned empty profile response for '${nameOrRef}'.`);
+        }
+        const profile = res.data;
         if (opts.json) {
           console.log(JSON.stringify(profile, null, 2));
           return;
@@ -1178,7 +1197,10 @@ Examples:
           console.log(JSON.stringify(res.data, null, 2));
           return;
         }
-        console.log(`Removed context pack '${res.data?.ref ?? "unknown"}'.${typeof res.data?.count === "number" ? ` Library now has ${String(res.data.count)} context pack(s).` : ""}`);
+        if (!res.data) {
+          throw new Error(`Daemon returned empty response removing context pack '${ref}'.`);
+        }
+        console.log(`Removed context pack '${res.data.ref ?? "unknown"}'.${typeof res.data.count === "number" ? ` Library now has ${String(res.data.count)} context pack(s).` : ""}`);
       } catch (err) {
         handleContextError(err, opts.json);
       }

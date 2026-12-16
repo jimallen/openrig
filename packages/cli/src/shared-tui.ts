@@ -100,13 +100,17 @@ export async function attachSharedTui(target: string, deps: SharedAttachDeps = {
   });
 }
 
+function execOutputText(value: unknown): string {
+  return typeof value === "string" ? value : "";
+}
+
 /** `hc ls` starts a core when none runs, in this caller's env (F6): with no listener it is not run, and reads as a failed list. */
 async function runHc(hc: string, args: string[]): Promise<{ code: number; stdout: string }> {
   if (!(await hcCoreListening())) return { code: 1, stdout: "" };
   return new Promise((resolve) => {
     execFile(hc, args, { encoding: "utf8", timeout: 10_000 }, (error, stdout) => {
       const code = error ? (typeof (error as { code?: unknown }).code === "number" ? (error as { code: number }).code : 1) : 0;
-      resolve({ code, stdout: String(stdout) });
+      resolve({ code, stdout: execOutputText(stdout) });
     });
   });
 }

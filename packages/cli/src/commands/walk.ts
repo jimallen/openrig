@@ -504,12 +504,12 @@ initial record is explicitly reported as unverified delivery.`)
     if (isGuidedRedirect(res) || refusalHintLine(profilePayload) !== null) {
       throw new GuidedWalkRefusalError(res.status, profilePayload);
     }
-    if (res.status !== 200) {
+    if (res.status !== 200 || !res.data) {
       throw new Error(res.data?.message ?? res.data?.error ?? `Daemon returned HTTP ${String(res.status)} composing the profile.`);
     }
     // A skipped piece (a post-compaction compose with no seat recap) is reported, never silent.
-    for (const w of res.data?.warnings ?? []) console.error(`WARNING ${w}`);
-    const profilePieces = res.data?.pieces ?? [];
+    for (const w of res.data.warnings ?? []) console.error(`WARNING ${w}`);
+    const profilePieces = res.data.pieces ?? [];
     return {
       // NO-COPY: content is the SERVED text, byte-for-byte; the label carries
       // the identity so aborts name the atom.
@@ -531,20 +531,20 @@ initial record is explicitly reported as unverified delivery.`)
     if (res.status === 400) {
       throw new Error(res.data?.message ?? `Unsafe context ref '${ref}'.`);
     }
-    if (res.status !== 200) {
+    if (res.status !== 200 || !res.data) {
       throw new Error(`Daemon returned HTTP ${String(res.status)} resolving ref '${ref}'.`);
     }
     // One abort contract for both input forms: a missing/unreadable member is
     // known up-front (reported here before the first send), so — exactly like a
     // missing local --through file — it aborts the walk BEFORE any send. No
     // partial walk; the operator fixes the pack and re-runs.
-    const missing = res.data?.missingFiles ?? [];
+    const missing = res.data.missingFiles ?? [];
     if (missing.length > 0) {
       throw new Error(
         `Context pack '${ref}' has ${String(missing.length)} missing/unreadable member(s): ${missing.map((m) => m.path).join(", ")}. ` +
           `A walk delivers every member or none — fix the pack (or its files) and re-run. Nothing was sent.`,
       );
     }
-    return (res.data?.pieces ?? []).map((p) => ({ label: `${ref}:${p.path}`, content: p.content }));
+    return (res.data.pieces ?? []).map((p) => ({ label: `${ref}:${p.path}`, content: p.content }));
   }
 }
