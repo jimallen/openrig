@@ -75,9 +75,7 @@ async function resumeLaunchOpts(c: Context): Promise<{
 
 // GET /api/rigs/:rigId/sessions
 sessionsRoutes.get("/", (c) => {
-  const rigText = c.req.param("rigId");
-  if (!rigText) return c.json({ error: "Missing rigId" }, 400);
-  const rigId = mintRigId(rigText);
+  const rigId = mintRigId(c.req.param("rigId") ?? "");
   const { sessionRecords } = getDeps(c);
   return c.json(sessionRecords.sessionsOfRig(rigId));
 });
@@ -85,9 +83,7 @@ sessionsRoutes.get("/", (c) => {
 // GET /api/rigs/:rigId/nodes — node inventory projection
 // ?refresh=true triggers a context-monitor re-sample before responding
 nodesRoutes.get("/", observeInventoryHandler, async (c) => {
-  const rigText = c.req.param("rigId");
-  if (!rigText) return c.json({ error: "Missing rigId" }, 400);
-  const rigId = mintRigId(rigText);
+  const rigId = mintRigId(c.req.param("rigId") ?? "");
   const deps = getDeps(c);
   const rig = deps.rigRepo.getRig(rigId);
   if (!rig) return c.json({ error: `Rig "${rigId}" not found. List rigs with: rig ps` }, 404);
@@ -169,9 +165,7 @@ nodesRoutes.get("/", observeInventoryHandler, async (c) => {
 
 // GET /api/rigs/:rigId/nodes/:logicalId — node detail
 nodesRoutes.get("/:logicalId", async (c) => {
-  const rigText = c.req.param("rigId");
-  if (!rigText) return c.json({ error: "Missing rigId" }, 400);
-  const rigId = mintRigId(rigText);
+  const rigId = mintRigId(c.req.param("rigId") ?? "");
   const logicalId = mintLogicalId(c.req.param("logicalId"));
   const deps = getDeps(c);
   const rig = deps.rigRepo.getRig(rigId);
@@ -243,9 +237,7 @@ nodesRoutes.get("/:logicalId", async (c) => {
 
 // POST /api/rigs/:rigId/nodes/:logicalId/launch
 nodesRoutes.post("/:logicalId/launch", async (c) => {
-  const rigText = c.req.param("rigId");
-  if (!rigText) return c.json({ error: "Missing rigId" }, 400);
-  const rigId = mintRigId(rigText);
+  const rigId = mintRigId(c.req.param("rigId") ?? "");
   const seatRef = c.req.param("logicalId");
   const { rigRepo, nodeLauncher } = getDeps(c);
 
@@ -343,9 +335,7 @@ nodesRoutes.post("/:logicalId/launch", async (c) => {
 
 // POST /api/rigs/:rigId/nodes/launch-subset — multi-target managed subset launch
 nodesRoutes.post("/launch-subset", async (c) => {
-  const rigText = c.req.param("rigId");
-  if (!rigText) return c.json({ error: "Missing rigId" }, 400);
-  const rigId = mintRigId(rigText);
+  const rigId = mintRigId(c.req.param("rigId") ?? "");
   const { restoreOrchestrator } = getDeps(c);
   if (!restoreOrchestrator) {
     return c.json({ ok: false, code: "internal_error", error: "Restore orchestrator not available" }, 500);
@@ -383,9 +373,7 @@ nodesRoutes.post("/launch-subset", async (c) => {
 // this as "preview unavailable on this rig"). Returns 503 when
 // SessionTransport is missing from context (degraded daemon).
 nodesRoutes.get("/:logicalId/preview", async (c) => {
-  const rigText = c.req.param("rigId");
-  if (!rigText) return c.json({ error: "Missing rigId" }, 400);
-  const rigId = mintRigId(rigText);
+  const rigId = mintRigId(c.req.param("rigId") ?? "");
   const seatRef = c.req.param("logicalId");
   const deps = getDeps(c);
   const sessionTransport = c.get("sessionTransport");
@@ -443,9 +431,7 @@ nodesRoutes.get("/:logicalId/preview", async (c) => {
 
 // DELETE /api/rigs/:rigId/nodes/:logicalId
 nodesRoutes.delete("/:logicalId", async (c) => {
-  const rigText = c.req.param("rigId");
-  if (!rigText) return c.json({ error: "Missing rigId" }, 400);
-  const rigId = mintRigId(rigText);
+  const rigId = mintRigId(c.req.param("rigId") ?? "");
   const nodeRef = c.req.param("logicalId");
   const fallbackDestination = c.req.query("fallback");
   const { rigLifecycleService } = getDeps(c);
