@@ -105,4 +105,36 @@ edges: []
     const run = setup.bootstrapRepo.getRun(runId!);
     expect(run?.status).toBe(terminal[0]!.slice("bootstrap.".length));
   });
+
+  // workspaces-39r49 L609 (M12): if bootstrap throws before settling the run, routes/up.ts catch must still fail the run.
+  it("a throw before the run settles leaves the run failed through the up route catch", async () => {
+    const specPath = path.join(specDir, "unsettled-throw.yaml");
+    fs.writeFileSync(specPath, `version: "0.2"
+name: unsettled-throw
+pods:
+  - id: dev
+    label: Development
+    members:
+      - id: impl
+        agent_ref: local:agents/impl
+        profile: default
+        runtime: claude-code
+        cwd: .
+    edges: []
+edges: []
+`, "utf-8");
+    vi.spyOn(setup.bootstrapOrchestrator, "bootstrap").mockRejectedValueOnce(new Error("unsettled bootstrap crash"));
+
+    const res = await setup.app.request("/api/up", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ sourceRef: specPath }),
+    });
+    const body = (await res.json()) as UpFailureBody;
+
+    expect(res.status).toBe(500);
+    expect(body.runId, JSON.stringify(body)).toBeTypeOf("string");
+    expect(setup.bootstrapRepo.getRun(body.runId!)?.status).toBe("failed");
+    expect(bootstrapEventTypes(db, body.runId!)).toContain("bootstrap.failed");
+  });
 });
