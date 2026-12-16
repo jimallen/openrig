@@ -12,7 +12,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { qitemId } from "../src/domain/qitem-id.js";
 
 const opened: ReturnType<typeof createDb>[] = [];
-afterEach(() => opened.splice(0).forEach(db => db.close()));
+afterEach(() => { opened.splice(0).forEach(db => db.close()); });
 function fixture() {
   const db = createDb(); opened.push(db);
   migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, queueItemSummarySchema]);

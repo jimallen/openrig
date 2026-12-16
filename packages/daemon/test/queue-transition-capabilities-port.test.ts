@@ -15,7 +15,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 
 const opened: ReturnType<typeof createDb>[] = [];
-afterEach(() => opened.splice(0).forEach((db) => { if (db.open) db.close(); }));
+afterEach(() => { opened.splice(0).forEach((db) => { if (db.open) db.close(); }); });
 
 const humanRegistry = {
   ok: true as const,

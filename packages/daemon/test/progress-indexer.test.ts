@@ -40,7 +40,7 @@ describe("UI Enhancement Pack v0 — ProgressIndexer", () => {
     tempDir = mkdtempSync(join(tmpdir(), "progress-indexer-"));
   });
 
-  afterEach(() => rmSync(tempDir, { recursive: true, force: true }));
+  afterEach(() => { rmSync(tempDir, { recursive: true, force: true }); });
 
   it("isReady() = false when no roots configured", () => {
     const indexer = new ProgressIndexer({ reader: createNodeFileIo().reader, roots: [] });

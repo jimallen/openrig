@@ -5,7 +5,7 @@ import { SqliteQueueTransitions } from "../src/adapters/sqlite-queue-transitions
 import { qitemId } from "../src/domain/qitem-id.js";
 
 const opened: ReturnType<typeof createDb>[] = [];
-afterEach(() => opened.splice(0).forEach(db => db.close()));
+afterEach(() => { opened.splice(0).forEach(db => db.close()); });
 function fixture(provenance = true) {
   const db = createDb(); opened.push(db);
   db.exec(`CREATE TABLE queue_transitions (transition_id INTEGER PRIMARY KEY, qitem_id TEXT, state TEXT, transition_note TEXT, actor_session TEXT${provenance ? ", identity_provenance TEXT" : ""})`);

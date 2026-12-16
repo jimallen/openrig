@@ -806,7 +806,7 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
   it("delegates watchdog jobs connection checks to QueueRepository", () => {
     const other = new Database(":memory:");
     try {
-      expect(() => repo.attachWatchdogJobsRepository(sqliteQueuePorts(other).watchdogJobs))
+      expect(() => { repo.attachWatchdogJobsRepository(sqliteQueuePorts(other).watchdogJobs); })
         .toThrow("watchdog jobs must use the same database connection as db");
     } finally { other.close(); }
   });

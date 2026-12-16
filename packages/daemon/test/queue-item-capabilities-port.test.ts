@@ -5,7 +5,7 @@ import { SqliteQueueItems } from "../src/adapters/sqlite-queue-items.js";
 import { qitemId } from "../src/domain/qitem-id.js";
 
 const opened: ReturnType<typeof createDb>[] = [];
-afterEach(() => opened.splice(0).forEach(db => { if (db.open) db.close(); }));
+afterEach(() => { opened.splice(0).forEach(db => { if (db.open) db.close(); }); });
 const features = [
   ["notification", "human_intent"], ["questions", "human_questions"], ["reply-threading", "reply_to"],
 ] as const;

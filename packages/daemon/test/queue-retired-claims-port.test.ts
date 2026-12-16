@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { createDb } from "../src/db/connection.js";
 import { SqliteQueueItems } from "../src/adapters/sqlite-queue-items.js";
 const opened: ReturnType<typeof createDb>[] = [];
-afterEach(() => opened.splice(0).forEach(db => db.close()));
+afterEach(() => { opened.splice(0).forEach(db => db.close()); });
 function fixture() { const db = createDb(); opened.push(db); return { db, items: new SqliteQueueItems(db) }; }
 describe("retiring generation Queue claims", () => {
   it("returns only in-progress claims of the exact generation, preserving order and multiplicity", () => {

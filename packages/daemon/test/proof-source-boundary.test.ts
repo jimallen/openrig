@@ -75,7 +75,7 @@ function evidenceWatcher(gaps: { current: string[] | null }) {
     watch: (_dir, _options, _onChange, onError) => { errors.push(onError); return { close() {} }; },
     unwatched: () => gaps.current,
   };
-  return { port, fail: (err: Error) => errors[0]!(err) };
+  return { port, fail: (err: Error) => { errors[0]!(err); } };
 }
 /** A real bus over an in-memory events table; `pushed()` lists the revisions source-watch pushed on it. */
 function realBus() {

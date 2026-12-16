@@ -7,7 +7,7 @@ import { SqliteQueueItems } from "../src/adapters/sqlite-queue-items.js";
 import { qitemId } from "../src/domain/qitem-id.js";
 
 const opened: ReturnType<typeof createDb>[] = [];
-afterEach(() => opened.splice(0).forEach(db => db.close()));
+afterEach(() => { opened.splice(0).forEach(db => db.close()); });
 function fixture() {
   const db = createDb(); opened.push(db); migrate(db, ALL_MIGRATIONS);
   const insert = db.prepare(`INSERT INTO queue_items (qitem_id, ts_created, ts_updated, source_session, destination_session, state, tags, body) VALUES (?, ?, ?, ?, 'dest@r', ?, ?, ?)`);

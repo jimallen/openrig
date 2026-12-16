@@ -67,7 +67,7 @@ function census(text: string): Record<string, number> {
         }
       }
     }
-    ts.forEachChild(node, child => walk(child, method));
+    ts.forEachChild(node, child => { walk(child, method); });
   }
   walk(file);
   return found;

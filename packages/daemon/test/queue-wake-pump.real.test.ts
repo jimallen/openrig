@@ -65,7 +65,7 @@ describe.skipIf(!HC)("a wake past the cap, on a private core", () => {
     core.start();
   });
   afterEach(() => { for (const child of children) if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL"); children = []; });
-  afterAll(() => core.stop());
+  afterAll(() => { core.stop(); });
 
   it("cap passed with the seat stopped, daemon killed, seat back: the wake arrives once and there was one escalation", async () => {
     const dir = mkdtempSync(join(core.root, "w-"));

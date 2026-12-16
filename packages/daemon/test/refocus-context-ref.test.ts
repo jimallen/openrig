@@ -328,7 +328,7 @@ exit 1
       RIG_CALL_LOG: callLog,
     };
     const calls = () => (existsSync(callLog) ? readFileSync(callLog, "utf8").split("\n").filter(Boolean) : []);
-    const resetCalls = () => rmSync(callLog, { force: true });
+    const resetCalls = () => { rmSync(callLog, { force: true }); };
     return { topology, workspace, topologyStart, workStart, env, calls, resetCalls };
   }
 

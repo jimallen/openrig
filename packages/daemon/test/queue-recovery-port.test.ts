@@ -12,7 +12,7 @@ import { storedTimeOf } from "../src/domain/time-values.js";
 import { qitemId } from "../src/domain/qitem-id.js";
 
 const databases: ReturnType<typeof createDb>[] = [];
-afterEach(() => databases.splice(0).forEach(db => db.close()));
+afterEach(() => { databases.splice(0).forEach(db => db.close()); });
 describe("Queue recovery item reads", () => {
   it("returns exact readable and damaged candidates and preserves failed and retained attempt times", () => {
     const db = createDb(); databases.push(db); migrate(db, ALL_MIGRATIONS);

@@ -36,7 +36,7 @@ it("refuses an absent PATH in the shell fixture", () => {
   expect(() => requiredPath(undefined)).toThrow("test requires PATH to run the shell tools");
   expect(requiredPath("/bin")).toBe("/bin");
 });
-afterEach(() => rmSync(root, { recursive: true, force: true }));
+afterEach(() => { rmSync(root, { recursive: true, force: true }); });
 function run(runtime: string, event: string, overrides: NodeJS.ProcessEnv = {}, preload?: string) {
   return spawnSync(process.execPath, [...(preload ? ["--require", preload] : []), hook, "--runtime", runtime], {
     input: JSON.stringify({ hook_event_name: event, session_id: "test-occupant" }), env: { ...env, ...overrides }, encoding: "utf8", timeout: 5000,

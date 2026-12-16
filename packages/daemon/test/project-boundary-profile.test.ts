@@ -75,7 +75,7 @@ describe("project-owned boundary profile", () => {
     mission = { kind: "mission", metadata: { name: "release-0.5.11" }, composition: { slices: [] } };
     save();
   });
-  afterEach(() => rmSync(root, { recursive: true, force: true }));
+  afterEach(() => { rmSync(root, { recursive: true, force: true }); });
 
   it("inherits every named obligation with digest, source binding and stable absolute addresses", () => {
     const first = compile();

@@ -878,7 +878,7 @@ describe("queue routes", () => {
     const SELF = "host-self-131";
     let priorSelfId: string | null;
     beforeEach(() => { priorSelfId = getSelfHostId(); setSelfHostId(SELF); });
-    afterEach(() => setSelfHostId(priorSelfId));
+    afterEach(() => { setSelfHostId(priorSelfId); });
     const post = (url: string, session: string, body: unknown) => app.request(url, {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-OpenRig-Session": session },

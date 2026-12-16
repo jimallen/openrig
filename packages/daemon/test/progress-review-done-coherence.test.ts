@@ -153,8 +153,7 @@ describe("VM-006 — Progress↔Review done coherence (union in buildAcceptance)
 
   const sliceDir = () => join(slicesRoot, SLICE);
   const fileOf = (rel: string) => join(sliceDir(), rel);
-  const editFile = (rel: string, edit: (content: string) => string) =>
-    writeFileSync(fileOf(rel), edit(readFileSync(fileOf(rel), "utf8")));
+  const editFile = (rel: string, edit: (content: string) => string) => { writeFileSync(fileOf(rel), edit(readFileSync(fileOf(rel), "utf8"))); };
 
   function acceptanceOf() {
     const slice = indexer.get(SLICE);

@@ -7,7 +7,7 @@ import { qitemId } from "../src/domain/qitem-id.js";
 import { timeTextOf } from "../src/domain/time-values.js";
 
 const opened: Database.Database[] = [];
-afterEach(() => opened.splice(0).forEach(db => { if (db.open) db.close(); }));
+afterEach(() => { opened.splice(0).forEach(db => { if (db.open) db.close(); }); });
 const now = "2026-07-08T00:00:00.000Z";
 const old = "2026-01-01T00:00:00.000Z";
 function fixture(liveExtra = "", archiveExtra = "") {

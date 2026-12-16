@@ -49,7 +49,7 @@ execution:
 `);
   });
 
-  afterEach(() => rmSync(root, { recursive: true, force: true }));
+  afterEach(() => { rmSync(root, { recursive: true, force: true }); });
 
   function runtime() {
     const db = createDb();

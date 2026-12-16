@@ -11,7 +11,7 @@ import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
 import { EventBus } from "../src/domain/event-bus.js";
 
 const opened: ReturnType<typeof createDb>[] = [];
-afterEach(() => opened.splice(0).forEach(db => { if (db.open) db.close(); }));
+afterEach(() => { opened.splice(0).forEach(db => { if (db.open) db.close(); }); });
 function fixture(path?: string) {
   const db = createDb(path); opened.push(db); migrate(db, ALL_MIGRATIONS);
   // Old archives can contain unreadable or NULL times. Keep all other values and the live schema intact.

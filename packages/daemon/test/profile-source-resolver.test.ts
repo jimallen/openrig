@@ -40,7 +40,7 @@ beforeAll(() => {
   writeFileSync(join(missionRoot, "NOTES.md"), "## Watch Items\nW-1");
 });
 
-afterAll(() => rmSync(root, { recursive: true, force: true }));
+afterAll(() => { rmSync(root, { recursive: true, force: true }); });
 
 describe("parseSourceRef — one grammar, the pre-# kind prefix", () => {
   it("bare refs are library; project:/seat:/mission: prefixes name the tree resolvers", () => {

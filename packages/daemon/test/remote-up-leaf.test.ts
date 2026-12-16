@@ -74,7 +74,7 @@ describe("remoteUpLeaf — the shipped POST /api/up transport", () => {
     const neverSettling = ((_url: string | URL | Request, init?: RequestInit) =>
       new Promise<Response>((_resolve, reject) => {
         sawSignal = init?.signal instanceof AbortSignal;
-        init?.signal?.addEventListener("abort", () => reject(new DOMException("This operation was aborted", "AbortError")));
+        init?.signal?.addEventListener("abort", () => { reject(new DOMException("This operation was aborted", "AbortError")); });
       })) as typeof fetch;
     const res = await upLeaf({ sourceRef: "r" }, HOST, {
       fetchImpl: neverSettling,

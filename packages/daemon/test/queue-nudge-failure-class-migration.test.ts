@@ -11,7 +11,7 @@ import { queueNudgeFailureClassSchema } from "../src/db/migrations/155_queue_nud
 import { legacyNudgeFailureClassOfText } from "../src/domain/nudge-failure-class.js";
 
 const opened: Database.Database[] = [];
-afterEach(() => opened.splice(0).forEach((db) => { if (db.open) db.close(); }));
+afterEach(() => { opened.splice(0).forEach((db) => { if (db.open) db.close(); }); });
 
 const BEFORE_155 = ALL_MIGRATIONS.filter((m) => m !== queueNudgeFailureClassSchema);
 

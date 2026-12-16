@@ -4,7 +4,7 @@ import { createDb } from "../src/db/connection.js";
 import { SqliteQueueTransitions } from "../src/adapters/sqlite-queue-transitions.js";
 
 const opened: ReturnType<typeof createDb>[] = [];
-afterEach(() => opened.splice(0).forEach(db => { if (db.open) db.close(); }));
+afterEach(() => { opened.splice(0).forEach(db => { if (db.open) db.close(); }); });
 function fixture() { const db = createDb(); opened.push(db); return { db, transitions: new SqliteQueueTransitions(db) }; }
 describe("Queue transition archive presence", () => {
   it("keeps archive presence checks behind QueueTransitions", () => {
