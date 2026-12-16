@@ -162,7 +162,7 @@ test("oi4t.23.60: no-confusing-void-expression is enabled at error on its positi
 
 test("oi4t.23.4+: no-non-null-assertion is enabled at error on cohort files, off on JS, and detects a non-null assertion", async () => {
   const rule = "@typescript-eslint/no-non-null-assertion";
-  assert.ok(NO_NON_NULL_ASSERTION_FILES.length >= 820, "cohort positive scope must list at least the 820 enrolled no-non-null-assertion files");
+  assert.ok(NO_NON_NULL_ASSERTION_FILES.length >= 850, "cohort positive scope must list at least the 850 enrolled no-non-null-assertion files");
   const cohort2Files = [
     "packages/daemon/src/adapters/agy-protocol.ts",
     "packages/daemon/src/adapters/claude-code-adapter.ts",
@@ -1138,6 +1138,41 @@ test("oi4t.23.4+: no-non-null-assertion is enabled at error on cohort files, off
   ];
   for (const relPath of uiCohort2Slice1Files) {
     assert.ok(NO_NON_NULL_ASSERTION_FILES.includes(relPath), `oi4t.23.55 file missing from NO_NON_NULL_ASSERTION_FILES: ${relPath}`);
+  }
+  const uiCohort2Slice2Files = [
+    "packages/ui/test/attention-feed.test.ts",
+    "packages/ui/test/bundle-inspector.test.tsx",
+    "packages/ui/test/node-selection-migration.test.tsx",
+    "packages/ui/test/p5-topology-terminal.test.tsx",
+    "packages/ui/test/review-actions-and-evidence-containment.test.tsx",
+    "packages/ui/test/rig-status-launch-control.test.tsx",
+    "packages/ui/test/use-scope-markdown.test.tsx",
+    "packages/ui/test/use-slice-timeline-markdown.test.tsx",
+    "packages/ui/test/verb-actions-one-click.test.tsx",
+    "packages/ui/test/workflow-render-parity.test.tsx",
+    "packages/ui/test/workflow-topology-graph.test.tsx",
+    "packages/ui/twin/capture/a11y-baseline.ts",
+    "packages/ui/twin/capture/a11y-report.ts",
+    "packages/ui/src/components/project/SteeringTab.tsx",
+    "packages/ui/src/components/project/StoryGraph.tsx",
+    "packages/ui/src/components/project/WorkspacePortfolioPanel.tsx",
+    "packages/ui/src/components/slices/tabs/TimelineTab.tsx",
+    "packages/ui/src/components/topology/TerminalLauncher.tsx",
+    "packages/ui/src/hooks/useNodeDetail.ts",
+    "packages/ui/src/hooks/usePlugins.ts",
+    "packages/ui/src/hooks/useSpecReview.ts",
+    "packages/ui/src/hooks/useSteering.ts",
+    "packages/ui/src/hooks/useWorkflow.ts",
+    "packages/ui/test/app-shell.test.tsx",
+    "packages/ui/test/artifacts-navigator.test.tsx",
+    "packages/ui/test/contrast-fixes.test.ts",
+    "packages/ui/test/damaged-row-drawer.test.tsx",
+    "packages/ui/test/design-compliance.test.tsx",
+    "packages/ui/test/foryou-bare-approve-chat.test.tsx",
+    "packages/ui/test/markdown-viewer.test.tsx",
+  ];
+  for (const relPath of uiCohort2Slice2Files) {
+    assert.ok(NO_NON_NULL_ASSERTION_FILES.includes(relPath), `oi4t.23.146 file missing from NO_NON_NULL_ASSERTION_FILES: ${relPath}`);
   }
   const eslint = new ESLint({ cwd: ROOT });
   const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));

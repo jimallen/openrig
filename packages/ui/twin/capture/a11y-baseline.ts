@@ -54,10 +54,10 @@ export function baselineFromRecords(records: ScanRecord[]): A11yBaseline {
 /** Sorted rules, sorted scans, sorted targets; empty scans and rules dropped. */
 export function canonical(baseline: A11yBaseline): A11yBaseline {
   const out: A11yBaseline = {};
-  for (const rule of Object.keys(baseline).sort()) {
+  for (const [rule, ruleScans] of Object.entries(baseline).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
     const byScan: Record<string, string[]> = {};
-    for (const scan of Object.keys(baseline[rule]!).sort()) {
-      const targets = [...baseline[rule]![scan]!].sort();
+    for (const [scan, scanTargets] of Object.entries(ruleScans).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
+      const targets = [...scanTargets].sort();
       if (targets.length > 0) byScan[scan] = targets;
     }
     if (Object.keys(byScan).length > 0) out[rule] = byScan;

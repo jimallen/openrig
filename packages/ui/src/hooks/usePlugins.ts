@@ -116,7 +116,10 @@ export function usePlugins(opts: UsePluginsOpts = {}): UseQueryResult<PluginEntr
 export function usePlugin(id: string | null): UseQueryResult<PluginDetail, Error> {
   return useQuery<PluginDetail>({
     queryKey: ["plugins", "detail", id],
-    queryFn: () => fetchPlugin(id!),
+    queryFn: () => {
+      if (id === null) throw new Error("usePlugin requires a plugin id");
+      return fetchPlugin(id);
+    },
     enabled: id !== null,
     staleTime: 30_000,
   });
@@ -125,7 +128,10 @@ export function usePlugin(id: string | null): UseQueryResult<PluginDetail, Error
 export function usePluginUsedBy(id: string | null): UseQueryResult<PluginAgentReference[], Error> {
   return useQuery<PluginAgentReference[]>({
     queryKey: ["plugins", "used-by", id],
-    queryFn: () => fetchPluginUsedBy(id!),
+    queryFn: () => {
+      if (id === null) throw new Error("usePluginUsedBy requires a plugin id");
+      return fetchPluginUsedBy(id);
+    },
     enabled: id !== null,
     staleTime: 30_000,
   });

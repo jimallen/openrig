@@ -102,9 +102,18 @@ export function suggestLayout(n: number): PaneGridLayout {
   return { shown, cols, rows, paged: Math.max(0, n - shown) };
 }
 
-const PROVIDERS: { id: ProviderId; label: string; note: string; badge: string }[] = [
-  { id: "herdr", label: "herdr", note: "Single cross-platform binary · atomic layout apply", badge: "PRIMARY" },
-];
+interface ProviderMeta {
+  id: ProviderId;
+  label: string;
+  note: string;
+  badge: string;
+}
+
+const PROVIDER_BY_ID: Record<ProviderId, ProviderMeta> = {
+  herdr: { id: "herdr", label: "herdr", note: "Single cross-platform binary · atomic layout apply", badge: "PRIMARY" },
+};
+
+const PROVIDERS: ProviderMeta[] = [PROVIDER_BY_ID.herdr];
 
 const KIND_ICON: Record<ViewKind, typeof Server> = {
   rig: Server,
@@ -278,7 +287,8 @@ export function TerminalLauncher({ rigId, rigName }: TerminalLauncherProps): JSX
   const absent = selectedSeats.filter((s) => !s.live);
   const layout = suggestLayout(live.length);
   const readOnly = Boolean(selected?.crossRig);
-  const providerLabel = PROVIDERS.find((p) => p.id === provider)!.label;
+  const selectedProvider = PROVIDER_BY_ID[provider];
+  const providerLabel = selectedProvider.label;
 
   const openMut = useMutation({
     mutationFn: async (): Promise<OpenViewResult> => {
@@ -365,7 +375,7 @@ export function TerminalLauncher({ rigId, rigName }: TerminalLauncherProps): JSX
                 ))}
               </div>
               <p className="mt-2 font-mono text-[9px] text-on-surface-variant leading-relaxed">
-                {PROVIDERS.find((p) => p.id === provider)!.note}
+                {selectedProvider.note}
               </p>
             </section>
 

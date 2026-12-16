@@ -114,7 +114,10 @@ export function useWorkflowInstances(status?: WorkflowInstanceStatus): UseQueryR
 export function useWorkflowInstance(instanceId: string | null): UseQueryResult<WorkflowInstanceWithDeadline, Error> {
   return useQuery({
     queryKey: ["workflow", "instance", instanceId],
-    queryFn: () => fetchJson<WorkflowInstanceWithDeadline>(`/api/workflow/${encodeURIComponent(instanceId!)}`),
+    queryFn: () => {
+      if (!instanceId) throw new Error("useWorkflowInstance requires instanceId");
+      return fetchJson<WorkflowInstanceWithDeadline>(`/api/workflow/${encodeURIComponent(instanceId)}`);
+    },
     enabled: !!instanceId,
     staleTime: 15_000,
   });
@@ -139,7 +142,10 @@ export function useWorkflowSpecs(): UseQueryResult<WorkflowSpecsResponse, Error>
 export function useWorkflowTrace(instanceId: string | null): UseQueryResult<WorkflowTrace, Error> {
   return useQuery({
     queryKey: ["workflow", "trace", instanceId],
-    queryFn: () => fetchJson<WorkflowTrace>(`/api/workflow/${encodeURIComponent(instanceId!)}/trace`),
+    queryFn: () => {
+      if (!instanceId) throw new Error("useWorkflowTrace requires instanceId");
+      return fetchJson<WorkflowTrace>(`/api/workflow/${encodeURIComponent(instanceId)}/trace`);
+    },
     enabled: !!instanceId,
     staleTime: 15_000,
   });

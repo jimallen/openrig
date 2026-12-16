@@ -401,7 +401,8 @@ describe("LaunchRecoveryModal — plan-before-mutation + the LOCK + honesty", ()
     await waitFor(() => {
       const upCall = mockFetch.mock.calls.find((c) => String(c[0]).endsWith("/up"));
       expect(upCall).toBeTruthy();
-      const body = JSON.parse((upCall![1] as RequestInit).body as string) as { freshLogicalIds?: string[] };
+      if (!upCall) throw new Error("expected /up fetch call");
+      const body = JSON.parse((upCall[1] as RequestInit).body as string) as { freshLogicalIds?: string[] };
       expect(body.freshLogicalIds).toEqual(["orch.advisor", "dev2.driver", "dev1.guard"]);
     });
   });
@@ -470,7 +471,8 @@ describe("mutations — no useStartRig regression; useLaunchRig carries policy",
     });
     const upCall = mockFetch.mock.calls.find((c) => String(c[0]).endsWith("/up"));
     expect(upCall).toBeTruthy();
-    const init = (upCall![1] ?? {}) as RequestInit;
+    if (!upCall) throw new Error("expected /up fetch call");
+    const init = (upCall[1] ?? {}) as RequestInit;
     expect(init.method).toBe("POST");
     // The regression guard: useStartRig sends NO body.
     expect(init.body).toBeUndefined();
@@ -484,7 +486,8 @@ describe("mutations — no useStartRig regression; useLaunchRig carries policy",
     });
     const upCall = mockFetch.mock.calls.find((c) => String(c[0]).endsWith("/up"));
     expect(upCall).toBeTruthy();
-    const init = (upCall![1] ?? {}) as RequestInit;
+    if (!upCall) throw new Error("expected /up fetch call");
+    const init = (upCall[1] ?? {}) as RequestInit;
     const body = JSON.parse(init.body as string) as { freshLogicalIds?: string[] };
     expect(body.freshLogicalIds).toEqual(["a", "b"]);
   });
