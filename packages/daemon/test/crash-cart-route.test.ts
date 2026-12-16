@@ -330,6 +330,51 @@ describe("POST /api/crash-cart/restore-fleet — the async conductor batch verb"
     expect(body.verdict).toBe("mixed"); // f(counts): a lone partially_restored rig derives mixed
   });
 
+  // workspaces-39r49 L631 (M7): a survivor whose nodeId is absent from rig.nodes must be skipped rather than adopted with an undefined logicalId.
+  it("skips a surviving session whose nodeId is not in rig.nodes", async () => {
+    const reconciled: string[] = [];
+    const subsetTargets: string[][] = [];
+    const app = appWith({
+      rigRepo: {
+        listRigs: () => [{ id: "r-kernel", name: "kernel" }],
+        getRig: () => ({
+          rig: { name: "kernel" },
+          nodes: [
+            { id: "n1", logicalId: "dev.planner" },
+            { id: "n2", logicalId: "dev.qa" },
+          ],
+        }),
+      },
+      snapshotRepo: { findLatestRestoreUsable: () => ({ id: "snap-k" }) },
+      sessionRegistry: {},
+      sessionRecords: { ...UNAVAILABLE_SESSION_RECORDS, sessionsOfRig: () => [kernelSession("s1", "n1", "dev-planner@kernel")] },
+      tmuxAdapter: { hasSession: (name: string) => Promise.resolve(name === "dev-planner@kernel") },
+      sessionReconciler: {
+        reconcileSession: ({ sessionName }: { sessionName: string }) => {
+          reconciled.push(sessionName);
+          return Promise.resolve({ ok: true, result: { sessionName } });
+        },
+      },
+      restoreOrchestrator: {
+        survivingSeatSessions: () => Promise.resolve([
+          { sessionName: "dev-planner@kernel", nodeId: "n1" },
+          { sessionName: "orphan@kernel", nodeId: "n-absent" },
+        ]),
+        restore: () => Promise.resolve({ ok: false, code: "rig_not_stopped" }),
+        launchNodeSubset: (_rigId: string, ids: string[]) => {
+          subsetTargets.push(ids);
+          return Promise.resolve({ ok: true, launched: [{ nodeId: "n2", logicalId: "dev.qa", status: "launched" }] });
+        },
+      },
+    });
+
+    const id = await kickFleet(app);
+    await pollUntilDone(app, id);
+
+    expect(reconciled).toEqual(["dev-planner@kernel"]);
+    expect(subsetTargets).toEqual([["dev.qa"]]);
+  });
+
   it("status/cancel of an unknown fleet-attempt id → 404", async () => {
     const app = appWith({
       rigRepo: { listRigs: () => [] },
