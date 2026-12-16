@@ -27,13 +27,28 @@ const CLAWD_EYE_RECTS: [number, number, number, number][] = [
 
 export type ClawdPixel = 0 | 1 | 2; // 0 empty · 1 body · 2 eye
 
+function pixelAt(g: ClawdPixel[][], r: number, c: number): ClawdPixel {
+  const row = g[r];
+  if (!row) throw new Error(`clawdGrid row out of range: ${String(r)}`);
+  const px = row[c];
+  if (px === undefined) throw new Error(`clawdGrid column out of range: ${String(c)}`);
+  return px;
+}
+
 /** the 16x16 pixel matrix, derived from the rect list (row-major) */
 export function clawdGrid(): ClawdPixel[][] {
   const g: ClawdPixel[][] = Array.from({ length: 16 }, () => Array.from({ length: 16 }, () => 0));
-  for (const [x, y, w, h] of CLAWD_BODY_RECTS)
-    for (let r = y; r < y + h; r++) for (let c = x; c < x + w; c++) g[r]![c] = 1;
-  for (const [x, y, w, h] of CLAWD_EYE_RECTS)
-    for (let r = y; r < y + h; r++) for (let c = x; c < x + w; c++) g[r]![c] = 2;
+  const paintRects = (rects: [number, number, number, number][], value: ClawdPixel) => {
+    for (const [x, y, w, h] of rects) {
+      for (let r = y; r < y + h; r++) {
+        const row = g[r];
+        if (!row) throw new Error(`clawdGrid row out of range: ${String(r)}`);
+        for (let c = x; c < x + w; c++) row[c] = value;
+      }
+    }
+  };
+  paintRects(CLAWD_BODY_RECTS, 1);
+  paintRects(CLAWD_EYE_RECTS, 2);
   return g;
 }
 
@@ -53,8 +68,8 @@ export function clawdFaithfulRows(): MarkSeg[][] {
   for (let r = 0; r < 16; r += 2) {
     const segs: MarkSeg[] = [];
     for (let c = 0; c < 16; c++) {
-      const top = g[r]![c]!;
-      const bot = g[r + 1]![c]!;
+      const top = pixelAt(g, r, c);
+      const bot = pixelAt(g, r + 1, c);
       const tok = (p: ClawdPixel): Token | undefined => (p === 1 ? "clawd" : p === 2 ? "clawdEye" : undefined);
       if (top === 0 && bot === 0) segs.push({ text: " " });
       else if (top === bot) segs.push({ text: "█", token: tok(top) });
@@ -89,7 +104,7 @@ export function clawdDownsample(cols: number, rows: number): MarkSeg[][] {
     for (let y = Math.floor(y0); y < Math.ceil(y1); y++)
       for (let x = Math.floor(x0); x < Math.ceil(x1); x++) {
         total++;
-        if (g[y]![x]! !== 0) body++;
+        if (pixelAt(g, y, x) !== 0) body++;
       }
     return total > 0 && body * 2 >= total; // majority vote
   };
@@ -104,7 +119,8 @@ export function clawdDownsample(cols: number, rows: number): MarkSeg[][] {
         (covered(x0 + cellW / 2, y0, x0 + cellW, y0 + cellH / 2) ? 0b0100 : 0) |
         (covered(x0, y0 + cellH / 2, x0 + cellW / 2, y0 + cellH) ? 0b0010 : 0) |
         (covered(x0 + cellW / 2, y0 + cellH / 2, x0 + cellW, y0 + cellH) ? 0b0001 : 0);
-      const ch = QUADRANT_CHARS[bits]!;
+      const ch = QUADRANT_CHARS[bits];
+      if (ch === undefined) throw new Error(`invalid quadrant bitmask: ${String(bits)}`);
       segs.push(ch === " " ? { text: " " } : { text: ch, token: "clawd" });
     }
     out.push(segs);
@@ -164,11 +180,15 @@ export function codexHintVariants(): Record<"chevron" | "outline" | "none", Mark
 
 /** row-mark CANDIDATES for the mr7 pick — both are downsample outputs */
 export function clawdMiniA(): MarkSeg[] {
-  return clawdDownsample(2, 1)[0]!;
+  const [row] = clawdDownsample(2, 1);
+  if (!row) throw new Error("clawdDownsample(2, 1) returned no rows");
+  return row;
 }
 
 export function clawdMiniB(): MarkSeg[] {
-  return clawdDownsample(3, 1)[0]!;
+  const [row] = clawdDownsample(3, 1);
+  if (!row) throw new Error("clawdDownsample(3, 1) returned no rows");
+  return row;
 }
 
 /** Codex: the `>_` prompt mark with the PICKS-V4 CHEVRON-ONLY blue hint

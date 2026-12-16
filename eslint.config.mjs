@@ -875,6 +875,27 @@ export const NO_NON_NULL_ASSERTION_FILES = [
   "packages/tui/test/motion.test.ts",
   "packages/tui/test/pulse-live.test.ts",
   "packages/tui/test/content-selection-visible.test.ts",
+  // tui cohort 2/4 (workspaces-oi4t.23.57)
+  "packages/tui/test/workflow-journey.test.ts",
+  "packages/tui/test/execution-view.test.ts",
+  "packages/tui/src/render.ts",
+  "packages/tui/test/navigator-reskin.test.ts",
+  "packages/tui/test/daemon-answers-real.test.ts",
+  "packages/tui/test/scopes-view.test.ts",
+  "packages/tui/test/graph-edge-route.test.ts",
+  "packages/tui/test/health-view.test.ts",
+  "packages/tui/test/mission-outcomes.test.ts",
+  "packages/tui/test/reading-journey.test.ts",
+  "packages/tui/test/render-regressions.test.ts",
+  "packages/tui/src/stylize.ts",
+  "packages/tui/test/instance-mission-control.test.ts",
+  "packages/tui/src/execution/execution-model.ts",
+  "packages/tui/src/topology/runtime-marks.ts",
+  "packages/tui/test/runtime-marks.test.ts",
+  "packages/tui/test/terminal-journey.test.ts",
+  "packages/tui/src/startup.ts",
+  "packages/tui/test/command-palette.test.ts",
+  "packages/tui/src/navigator.ts",
 ];
 
 export default defineConfig(

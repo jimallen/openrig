@@ -13,6 +13,11 @@ import { stylizeLines } from "../src/stylize.js";
 
 const snap = demoSnapshot();
 
+function must<T>(value: T | null | undefined, label = "value"): T {
+  if (value == null) throw new Error(`expected ${label} to be defined`);
+  return value;
+}
+
 // minimal graph-carrying snapshot for the relocated card pins
 function graphSnapLocal() {
   const graph = {
@@ -51,8 +56,8 @@ describe("file-tree re-skin (Direction B navigator)", () => {
   it("hosts and rigs carry NO collapse glyph (no false affordances — no collapse exists there today)", () => {
     const s = makeStore();
     const screen = renderScreen(s.get(), snap, { cols: 120, rows: 32 });
-    const hostRow = explorerPane(screen.lines).find((l) => l.includes("vm-host"))!;
-    const rigRow = explorerPane(screen.lines).find((l) => l.includes("openrig-build"))!;
+    const hostRow = must(explorerPane(screen.lines).find((l) => l.includes("vm-host")), "hostRow");
+    const rigRow = must(explorerPane(screen.lines).find((l) => l.includes("openrig-build")), "rigRow");
     expect(hostRow).not.toMatch(/[▾▸]/);
     expect(rigRow).not.toMatch(/[▾▸]/);
   });
@@ -60,7 +65,7 @@ describe("file-tree re-skin (Direction B navigator)", () => {
   it("pods KEEP their genuine collapse glyph (› collapsed, ⌄ expanded via drill/auto-expand)", () => {
     const s = makeStore();
     let screen = renderScreen(s.get(), snap, { cols: 120, rows: 32 });
-    const collapsed = explorerPane(screen.lines).find((l) => l.includes("dev50"))!;
+    const collapsed = must(explorerPane(screen.lines).find((l) => l.includes("dev50")), "collapsed dev50");
     expect(collapsed).toContain("›");
     // drilling the pod auto-expands it — unchanged function, re-skinned look
     s.dispatch({ type: "drill", resource: "pod", name: "dev50", target: { host: "vm-host", rig: "openrig-build" } });
@@ -78,7 +83,7 @@ describe("file-tree re-skin (Direction B navigator)", () => {
     const pane = explorerPane(renderScreen(s.get(), snap, { cols: 120, rows: 32 }).lines);
     // dev50.driver under pod dev50 displays pod-relative "driver" (the
     // nav-flow mockup's convention); the meta stays complete
-    const driver = pane.find((l) => l.trimEnd().endsWith(" 62%"))!;
+    const driver = must(pane.find((l) => l.trimEnd().endsWith(" 62%")), "driver row");
     expect(driver).toBeDefined();
     // pod-relative "driver" may still truncate at depth-4 geometry, but its
     // visible stem is the AGENT's own name, never the shared pod prefix
@@ -113,7 +118,7 @@ describe("file-tree re-skin (Direction B navigator)", () => {
     };
     const s = createViewState({ instanceId: "nav-solo", getSnapshot: () => soloSnap });
     s.dispatch({ type: "drill", resource: "pod", name: "dev50", target: { host: "h", rig: "r" } });
-    const row = explorerPane(renderScreen(s.get(), soloSnap, { cols: 120, rows: 32 }).lines).find((l) => l.includes("● solo"))!;
+    const row = must(explorerPane(renderScreen(s.get(), soloSnap, { cols: 120, rows: 32 }).lines).find((l) => l.includes("● solo")), "solo row");
     expect(row.trimEnd()).toMatch(/● solo\s+7%$/); // round-3: bare ctx meta
   });
 
@@ -133,7 +138,7 @@ describe("file-tree re-skin (Direction B navigator)", () => {
     };
     const s = createViewState({ instanceId: "nav-short", getSnapshot: () => shortSnap });
     s.dispatch({ type: "drill", resource: "pod", name: "p", target: { host: "h", rig: "r" } });
-    const row = explorerPane(renderScreen(s.get(), shortSnap, { cols: 120, rows: 32 }).lines).find((l) => l.includes("● ok"))!;
+    const row = must(explorerPane(renderScreen(s.get(), shortSnap, { cols: 120, rows: 32 }).lines).find((l) => l.includes("● ok")), "ok row");
     expect(row).not.toMatch(/…/);
     expect(row.trimEnd()).toMatch(/● ok\s+5%$/);
   });
@@ -149,7 +154,7 @@ describe("file-tree re-skin (Direction B navigator)", () => {
     };
     const s = createViewState({ instanceId: "nav-long", getSnapshot: () => longSnap });
     s.dispatch({ type: "drill", resource: "pod", name: "p", target: { host: "h", rig: "r" } });
-    const row = explorerPane(renderScreen(s.get(), longSnap, { cols: 120, rows: 32 }).lines).find((l) => l.includes("● an-"))!;
+    const row = must(explorerPane(renderScreen(s.get(), longSnap, { cols: 120, rows: 32 }).lines).find((l) => l.includes("● an-")), "long agent row");
     // the LAYOUT never truncates: the name gets every available cell and the
     // meta yields entirely; only the PHYSICAL pane edge may clip (pad()'s
     // honest boundary ellipsis at the last column — same class as the
@@ -192,8 +197,9 @@ describe("file-tree re-skin (Direction B navigator)", () => {
 
   it("the clawd card mark paints eye-on-terracotta (fg #181818 on bg #ad6755) through the seg channel", () => {
     const s = createViewState({ instanceId: "card-clawd", getSnapshot: () => graphSnapLocal() });
-    const host = graphSnapLocal().hosts[0]!;
-    s.dispatch({ type: "drill", resource: "rig", name: host.rigs[0]!.name, target: { host: host.name } });
+    const host = must(graphSnapLocal().hosts[0], "host[0]");
+    const rig = must(host.rigs[0], "rig[0]");
+    s.dispatch({ type: "drill", resource: "rig", name: rig.name, target: { host: host.name } });
     s.dispatch({ type: "tab", tab: "graph" });
     const snap2 = graphSnapLocal();
     const screen = renderScreen(s.get(), snap2, { cols: 150, rows: 40 });
@@ -217,22 +223,22 @@ describe("file-tree re-skin (Direction B navigator)", () => {
     s.dispatch({ type: "toggle-expand", key: "folder:vault" });
     const screen = renderScreen(s.get(), nsSnap, { cols: 120, rows: 40 });
     const pane = explorerPane(screen.lines);
-    const folder = pane.find((l) => l.includes("vault/"))!;
-    const child = pane.find((l) => l.includes("vault-specialist"))!;
+    const folder = must(pane.find((l) => l.includes("vault/")), "vault folder");
+    const child = must(pane.find((l) => l.includes("vault-specialist")), "vault-specialist child");
     const indentOf = (l: string) => (/^\s*(?:┃ )*/.exec(l)?.[0] ?? "").length + ((/┣━|┗━/.exec(l))?.index ?? 0);
     const branchCol = (l: string) => l.search(/┣━|┗━/);
     expect(branchCol(child)).toBeGreaterThan(branchCol(folder)); // child branch sits deeper
     void indentOf;
     // PIN-1 untouched: the child's action is still the spec drill from the row model
     const rows = computeExplorerRows(s.get(), nsSnap);
-    const childRow = rows.find((r) => r.key === "spec:agent:vault-specialist")!;
+    const childRow = must(rows.find((r) => r.key === "spec:agent:vault-specialist"), "childRow");
     expect(childRow.action).toEqual({ type: "drill", resource: "spec", name: "vault-specialist", specKind: "agent" });
   });
 
   it("pod rows carry their agent count right-aligned (moved out of the inline label)", () => {
     const s = makeStore();
     const screen = renderScreen(s.get(), snap, { cols: 120, rows: 32 });
-    const pod = explorerPane(screen.lines).find((l) => l.includes("dev50"))!;
+    const pod = must(explorerPane(screen.lines).find((l) => l.includes("dev50")), "dev50 pod");
     expect(pod.trimEnd()).toMatch(/3$/); // dev50 pod has 3 agents in the demo fixture
   });
 
@@ -241,13 +247,14 @@ describe("file-tree re-skin (Direction B navigator)", () => {
     const screen = renderScreen(s.get(), snap, { cols: 120, rows: 32 });
     const rows = computeExplorerRows(s.get(), snap);
     screen.explorerRows.forEach((rendered, i) => {
-      expect(rendered.action).toEqual(rows[i]!.action);
-      expect(rendered.key).toBe(rows[i]!.key);
+      const row = must(rows[i], `rows[${String(i)}]`);
+      expect(rendered.action).toEqual(row.action);
+      expect(rendered.key).toBe(row.key);
     });
     // clicking the rig row still drills the rig — same action, same reducer
     const rigTarget = screen.hitMap.find((h) => h.action.type === "drill" && h.action.resource === "rig");
     expect(rigTarget).toBeDefined();
-    const after = s.dispatch(rigTarget!.action);
+    const after = s.dispatch(must(rigTarget, "rigTarget").action);
     expect(after.drill.map((d) => d.name)).toEqual(["vm-host", "openrig-build"]);
   });
 
@@ -262,7 +269,7 @@ describe("file-tree re-skin (Direction B navigator)", () => {
     expect(selectedRow?.key).toBe("agent:vm-host/openrig-build/dev50/dev50.guard");
     // …AND the line shows the agent's VISIBLE identity (pod-relative "guard")
     // plus its own locked meta at the edge (guard: visible-identity restore)
-    const selectedLine = screen.lines.find((l) => l.startsWith("▶"))!;
+    const selectedLine = must(screen.lines.find((l) => l.startsWith("▶")), "selectedLine");
     expect(selectedLine.slice(0, 30)).toMatch(/· guard/); // workspaces-5ny: an idle seat reads ·
     expect(selectedLine.slice(0, 30).trimEnd()).toMatch(/31%$/); // demo: guard ctx 31 (round-3 bare meta)
   });
@@ -275,7 +282,7 @@ describe("file-tree re-skin (Direction B navigator)", () => {
     const i = screen.lines.findIndex((l) => l.startsWith("▶"));
     expect(i).toBeGreaterThan(0);
     const ESC = "\x1b";
-    const line = styled[i]!;
+    const line = must(styled[i], `styled[${String(i)}]`);
     expect(line).toMatch(new RegExp(`${ESC}\\[1;38;2;111;168;255;48;2;34;52;82m▶[^${ESC}]*┣━[^${ESC}]*· guard`)); // workspaces-5ny: an idle seat reads ·
     styled.forEach((l, j) => expect(stripAnsi(l), `line ${String(j)}`).toBe(screen.lines[j]));
   });
@@ -288,8 +295,8 @@ describe("file-tree re-skin (Direction B navigator)", () => {
     s.dispatch({ type: "drill", resource: "pod", name: "orch", target: { host: "vm-host", rig: "openrig-build" } });
     const screen = renderScreen(s.get(), snap, { cols: 140, rows: 36 });
     const styled = stylizeLines(screen, createStyle("truecolor"));
-    const styledRow = (needle: string) => styled.find((l) => stripAnsi(l).slice(0, 30).includes(needle))!;
-    const plainRow = (needle: string) => screen.lines.find((l) => l.slice(0, 30).includes(needle))!;
+    const styledRow = (needle: string) => must(styled.find((l) => stripAnsi(l).slice(0, 30).includes(needle)), `styledRow(${needle})`);
+    const plainRow = (needle: string) => must(screen.lines.find((l) => l.slice(0, 30).includes(needle)), `plainRow(${needle})`);
     // honest glyphs first: unknown/offline qa is ○ (never a fabricated ●),
     // needs-attention lead is ◐ — served truth, not a hardcoded ●
     expect(plainRow("driver").slice(0, 30)).toMatch(/● driver/);

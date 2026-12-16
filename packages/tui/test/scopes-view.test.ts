@@ -6,6 +6,19 @@ import { demoSnapshot } from "../src/demo-data.js";
 import { parseCommand } from "../src/grammar.js";
 import { proofBadge, scopeContractLines } from "../src/scopes/scopes-model.js";
 
+function must<T>(value: T | null | undefined, label = "value"): T {
+  if (value == null) throw new Error(`expected ${label} to be defined`);
+  return value;
+}
+
+function firstScope(snap: ReturnType<typeof demoSnapshot>) {
+  return must(must(snap.scopes, "snap.scopes")[0], "scopes[0]");
+}
+
+function firstSlice() {
+  return must(firstScope(demoSnapshot()).slices[0], "slices[0]");
+}
+
 function openGateway() {
   const snap = demoSnapshot();
   const view = createViewState({ instanceId: "t", getSnapshot: () => snap });
@@ -63,9 +76,10 @@ describe("scopes view (store-direct render, v4 mock contract)", () => {
 
   it("the founder lock-glyph form: 🔒 renders ONLY when delivery-locked; the count carries the honesty", () => {
     const snap = demoSnapshot();
-    const cc = snap.scopes![0]!.slices.find((s) => s.dirName === "crash-cart")!;
+    const slices = firstScope(snap).slices;
+    const cc = must(slices.find((s) => s.dirName === "crash-cart"), "crash-cart");
     expect(proofBadge(cc)).toBe("proof: 4/4 paired 🔒");
-    const gm = snap.scopes![0]!.slices.find((s) => s.dirName === "gateway-m1")!;
+    const gm = must(slices.find((s) => s.dirName === "gateway-m1"), "gateway-m1");
     expect(proofBadge(gm)).toBe("proof: 2/9 paired"); // no del token, no unproven suffix — the count speaks
   });
 
@@ -85,7 +99,7 @@ describe("scopes view (store-direct render, v4 mock contract)", () => {
 
 
 it.each([60, 160])("joins scope states and evidence by ID at width %i, not position", (width) => {
-  const detail = demoSnapshot().scopes![0]!.slices[0]!;
+  const detail = firstSlice();
   detail.proofContract = [
     { id: "b", index: 1, text: "Second item", paired: false, drops: [] },
     { id: "a", index: 2, text: "First item", paired: false, drops: [] },
@@ -106,7 +120,7 @@ it.each([60, 160])("joins scope states and evidence by ID at width %i, not posit
 
 
 it.each([60, 100])("separates current judgment evidence from every retained round at width %i", (width) => {
-  const detail = demoSnapshot().scopes![0]!.slices[0]!;
+  const detail = firstSlice();
   const sha = "0123456789abcdef".repeat(4);
   detail.proofContract = [{ id: "proof-a", index: 1, text: "Useful artifact", paired: true, drops: [
     { file: "proof/old-a.md", artifactType: "review", verdict: "BLOCKING", media: ["old-output.txt"] },
@@ -129,16 +143,16 @@ it.each([60, 100])("separates current judgment evidence from every retained roun
   expect(parts[0]).toContain(sha);
   expect(parts[0]).toContain("Corrects:old-judgment");
   expect(parts[0]).not.toMatch(/BLOCKING|CONCERNING|old-a.md|new-uncited/);
-  for (const drop of detail.proofContract[0]!.drops) expect(parts[1]).toContain(drop.file);
+  for (const drop of must(detail.proofContract[0], "proofContract[0]").drops) expect(parts[1]).toContain(drop.file);
   expect(parts[1]).toContain("old-output.txt");
   expect(JSON.stringify(detail)).toBe(before);
-  detail.readiness.items[0]!.judgment!.previous = null;
+  must(must(detail.readiness.items[0], "readiness.items[0]").judgment, "judgment").previous = null;
   expect(render()).not.toContain("Corrects:");
   expect(render()).toContain("ACCEPTED");
 });
 
 it.each([60, 100])("does not promote retained drops when current evidence was not served at width %i", (width) => {
-  const detail = demoSnapshot().scopes![0]!.slices[0]!;
+  const detail = firstSlice();
   detail.proofContract = [{ id: "a", index: 1, text: "Artifact", paired: true, drops: [
     { file: "proof/legacy.md", artifactType: "qa", verdict: "CLEAR", media: [] },
   ] }];

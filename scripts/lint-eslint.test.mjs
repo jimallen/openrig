@@ -162,7 +162,7 @@ test("oi4t.23.60: no-confusing-void-expression is enabled at error on its positi
 
 test("oi4t.23.4+: no-non-null-assertion is enabled at error on cohort files, off on JS, and detects a non-null assertion", async () => {
   const rule = "@typescript-eslint/no-non-null-assertion";
-  assert.ok(NO_NON_NULL_ASSERTION_FILES.length >= 636, "cohort positive scope must list at least the 636 enrolled no-non-null-assertion files");
+  assert.ok(NO_NON_NULL_ASSERTION_FILES.length >= 656, "cohort positive scope must list at least the 656 enrolled no-non-null-assertion files");
   const cohort2Files = [
     "packages/daemon/src/adapters/agy-protocol.ts",
     "packages/daemon/src/adapters/claude-code-adapter.ts",
@@ -914,6 +914,31 @@ test("oi4t.23.4+: no-non-null-assertion is enabled at error on cohort files, off
   ];
   for (const relPath of tuiCohort1Files) {
     assert.ok(NO_NON_NULL_ASSERTION_FILES.includes(relPath), `oi4t.23.56 file missing from NO_NON_NULL_ASSERTION_FILES: ${relPath}`);
+  }
+  const tuiCohort2Files = [
+    "packages/tui/test/workflow-journey.test.ts",
+    "packages/tui/test/execution-view.test.ts",
+    "packages/tui/src/render.ts",
+    "packages/tui/test/navigator-reskin.test.ts",
+    "packages/tui/test/daemon-answers-real.test.ts",
+    "packages/tui/test/scopes-view.test.ts",
+    "packages/tui/test/graph-edge-route.test.ts",
+    "packages/tui/test/health-view.test.ts",
+    "packages/tui/test/mission-outcomes.test.ts",
+    "packages/tui/test/reading-journey.test.ts",
+    "packages/tui/test/render-regressions.test.ts",
+    "packages/tui/src/stylize.ts",
+    "packages/tui/test/instance-mission-control.test.ts",
+    "packages/tui/src/execution/execution-model.ts",
+    "packages/tui/src/topology/runtime-marks.ts",
+    "packages/tui/test/runtime-marks.test.ts",
+    "packages/tui/test/terminal-journey.test.ts",
+    "packages/tui/src/startup.ts",
+    "packages/tui/test/command-palette.test.ts",
+    "packages/tui/src/navigator.ts",
+  ];
+  for (const relPath of tuiCohort2Files) {
+    assert.ok(NO_NON_NULL_ASSERTION_FILES.includes(relPath), `oi4t.23.57 file missing from NO_NON_NULL_ASSERTION_FILES: ${relPath}`);
   }
   const eslint = new ESLint({ cwd: ROOT });
   const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
