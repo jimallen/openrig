@@ -55,6 +55,7 @@ import { testHostRegistryPath } from "./helpers/host-environment.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 const FAR_SEAT = "dev@far";
 const LOCAL_SENDER = "lead@near";
 const NEAR = "near-host";
@@ -327,7 +328,7 @@ describe("the far daemon's accept", () => {
   it("does not accept a bound message after the seat node is removed and recreated", async () => {
     const binding = await (await far.app.fetch(new Request(`http://far/api/messages/accept-bound?seat=${encodeURIComponent(FAR_SEAT)}`))).json() as { seat: string; nodeId: string };
     expect(binding.seat).toBe(FAR_SEAT);
-    const rig = new RigRepository(new SqliteRigRepositoryRecords(far.db)).findRigsByName("far")[0]!;
+    const rig = must(new RigRepository(new SqliteRigRepositoryRecords(far.db)).findRigsByName("far")[0]);
     far.db.prepare("DELETE FROM nodes WHERE id = ?").run(binding.nodeId);
     const replacement = new RigRepository(new SqliteRigRepositoryRecords(far.db)).addNode(rig.id, mintLogicalId("dev"), { role: "worker", runtime: "claude-code" });
     const registry = new SessionRegistry(new SqliteSessionRecords(far.db));
@@ -597,7 +598,7 @@ describe("the sender's daemon", () => {
     expect(first.status).toBe(200);
     const old = rowOf(near.db, "replace-before-accept")?.["target_node_id"];
     expect(old).toEqual(expect.any(String));
-    const rig = new RigRepository(new SqliteRigRepositoryRecords(farSide.db)).findRigsByName("far")[0]!;
+    const rig = must(new RigRepository(new SqliteRigRepositoryRecords(farSide.db)).findRigsByName("far")[0]);
     farSide.db.prepare("DELETE FROM nodes WHERE id = ?").run(old);
     const replacement = new RigRepository(new SqliteRigRepositoryRecords(farSide.db)).addNode(rig.id, mintLogicalId("dev"), { role: "worker", runtime: "claude-code" });
     const registry = new SessionRegistry(new SqliteSessionRecords(farSide.db));
@@ -616,7 +617,7 @@ describe("the sender's daemon", () => {
     await until(() => rowOf(farSide.db, FAR_ID("replace-after-accept")) !== undefined, "far bound row was committed");
     const old = rowOf(farSide.db, FAR_ID("replace-after-accept"))?.["target_node_id"];
     expect(old).toEqual(expect.any(String));
-    const rig = new RigRepository(new SqliteRigRepositoryRecords(farSide.db)).findRigsByName("far")[0]!;
+    const rig = must(new RigRepository(new SqliteRigRepositoryRecords(farSide.db)).findRigsByName("far")[0]);
     farSide.db.prepare("DELETE FROM nodes WHERE id = ?").run(old);
     const replacement = new RigRepository(new SqliteRigRepositoryRecords(farSide.db)).addNode(rig.id, mintLogicalId("dev"), { role: "worker", runtime: "claude-code" });
     const registry = new SessionRegistry(new SqliteSessionRecords(farSide.db));
@@ -790,7 +791,7 @@ describe("the sender's daemon", () => {
     const message = { ids: [messageId("m3")] as [ReturnType<typeof messageId>], seat: farSeatName("sparky", FAR_SEAT), body: "b", messageClass: "content" as const, lane: 2 as const, expectedNodeId: mintNodeId(node.id) };
     near.store.accept({ messageClass: "content", id: messageId("m3"), seat: message.seat, sender: LOCAL_SENDER, body: "b" }, targetNode.node(mintNodeId("fixture-remote-node")));
     const ports = withFarSeats(NO_SEAT_MESSAGING_PORTS, daemons(bridge(() => farSide.app)), (id) => near.store.senderOf(id));
-    const hop = ports.hopFor(message.seat)!;
+    const hop = must(ports.hopFor(message.seat));
     expect(await hop.attempt(message, testPumpCustody(message.ids))).toEqual({ kind: "sent" });
     expect(await hop.attempt(message, testPumpCustody(message.ids))).toEqual({ kind: "sent" });
     expect(rowCount(farSide.db)).toBe(1);
@@ -838,7 +839,7 @@ describe("the sender's daemon", () => {
     proxy.get("/healthz", (c) => c.json({ status: "ok", messaging: 1 }));  // a 404 with no route behind it
     const ports = withFarSeats(NO_SEAT_MESSAGING_PORTS, daemons(bridge(() => proxy)), () => LOCAL_SENDER);
     const seat = farSeatName("sparky", FAR_SEAT);
-    expect((await ports.gateFor(seat)!.lookup(seat, messageId("m6"))).kind).toBe("unavailable");
+    expect((await must(ports.gateFor(seat)).lookup(seat, messageId("m6"))).kind).toBe("unavailable");
     near.pump.stop();
   });
 
@@ -847,7 +848,7 @@ describe("the sender's daemon", () => {
     const seat = farSeatName("sparky", FAR_SEAT);
     expect((await farSide.app.fetch(new Request(`http://far/api/messages/${FAR_ID("m18")}`))).status).toBe(404);
     const ports = withFarSeats(NO_SEAT_MESSAGING_PORTS, daemons(bridge(() => farSide.app)), () => LOCAL_SENDER);
-    expect((await ports.gateFor(seat)!.lookup(seat, messageId("m18"))).kind).toBe("unavailable");
+    expect((await must(ports.gateFor(seat)).lookup(seat, messageId("m18"))).kind).toBe("unavailable");
     near.pump.stop();
   });
 
@@ -910,7 +911,7 @@ describe("the sender's daemon", () => {
     const ports = withFarSeats(NO_SEAT_MESSAGING_PORTS, daemons(bridge(() => farSide.app)), () => LOCAL_SENDER);
     const message = { ids: [messageId("legacy-hop")] as [ReturnType<typeof messageId>], seat, body: "old text", messageClass: "content" as const,
       lane: 2 as const, farBindingMode: "far_unbound" as const };
-    expect(await ports.hopFor(seat)!.attempt(message, testPumpCustody(message.ids))).toEqual({ kind: "paused", reason: "far_unbound" });
+    expect(await must(ports.hopFor(seat)).attempt(message, testPumpCustody(message.ids))).toEqual({ kind: "paused", reason: "far_unbound" });
     expect(requests.filter((r) => r.startsWith("POST "))).toEqual([]);
     near.pump.stop();
   });
@@ -1132,8 +1133,8 @@ describe("the sender's daemon reads its far daemon", () => {
     expect(rowCount(near.db)).toBe(0);
     const ports = withFarSeats(NO_SEAT_MESSAGING_PORTS, far, () => LOCAL_SENDER);
     const seat = farSeatName("sparky", FAR_SEAT);
-    expect((await ports.gateFor(seat)!.lookup(seat, messageId("m"))).kind).toBe("unavailable");
-    expect((await ports.hopFor(seat)!.attempt({ ids: [messageId("m")], seat, body: "b", messageClass: "content", lane: 2 }, testPumpCustody([messageId("m")]))).kind).toBe("refused");
+    expect((await must(ports.gateFor(seat)).lookup(seat, messageId("m"))).kind).toBe("unavailable");
+    expect((await must(ports.hopFor(seat)).attempt({ ids: [messageId("m")], seat, body: "b", messageClass: "content", lane: 2 }, testPumpCustody([messageId("m")]))).kind).toBe("refused");
     expect(requests).toEqual([]);
   });
 
