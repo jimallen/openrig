@@ -31,6 +31,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 import type { ClaudeManagedLaunch } from "../src/domain/provider/claude/claude-managed-launch.js";
 import { stubOf } from "./helpers/tmux-stub.js";
+import { must } from "./helpers/must.js";
 function spyOf<T extends object, K extends keyof T>(
   obj: T,
   key: K,
@@ -107,16 +108,16 @@ describe("non-interruptive launch choice", () => {
     const layer: NestedMap = {};
     for (let i = 0; i < args.length; i += 2) {
       expect(args[i]).toBe("-c");
-      const [key, value] = args[i + 1]!.split("=");
+      const [key, value] = must(args[i + 1]).split("=");
       expect(value).toBe("true");
-      const path = key!.split(".");
+      const path = must(key).split(".");
       let table: NestedMap = layer;
       for (const segment of path.slice(0, -1)) {
         const next = table[segment];
         if (typeof next === "object" && next !== null) table = next;
         else { const created: NestedMap = {}; table[segment] = created; table = created; }
       }
-      table[path.at(-1)!] = value === "true";
+      table[must(path.at(-1))] = value === "true";
     }
     expect(layer).toEqual({ notice: {
       hide_full_access_warning: true,
@@ -136,13 +137,13 @@ describe("non-interruptive launch choice", () => {
       expect(result.ok).toBe(true);
       expect(result.ok && result.appliedLaunch).toMatchObject({ state: "observed", value: "bypassPermissions" });
     }
-    const command = spyOf(tmux, "sendText").mock.calls[0]![1];
+    const command = must(spyOf(tmux, "sendText").mock.calls[0])[1];
     expect(command).toContain(`'--settings' ${shellQuote(NI_JSON)}`);
     expect(command).toContain("--dangerously-skip-permissions");
     expect(fsOps.writeFile).not.toHaveBeenCalled();
     spyOf(tmux, "sendText").mockClear();
     await adapter.launchHarness({ ...binding, nonInterruptive: false }, opts);
-    expect(spyOf(tmux, "sendText").mock.calls[0]![1]).toBe(command.replace(` '--settings' ${shellQuote(NI_JSON)}`, () => ` ${GUARD_FLAG}`));
+    expect(must(spyOf(tmux, "sendText").mock.calls[0])[1]).toBe(command.replace(` '--settings' ${shellQuote(NI_JSON)}`, () => ` ${GUARD_FLAG}`));
   });
 
   it.each(["fresh", "resume", "fork"] as const)("Codex %s uses the same notices without changing model, sandbox or profile", async mode => {
@@ -155,7 +156,7 @@ describe("non-interruptive launch choice", () => {
       expect(result.ok).toBe(true);
       expect(result.ok && result.appliedLaunch).toMatchObject({ state: "observed", value: "danger-full-access" });
     }
-    const command = spyOf(tmux, "sendShellCommand").mock.calls[0]![1];
+    const command = must(spyOf(tmux, "sendShellCommand").mock.calls[0])[1];
     expect(command).toContain("notice.hide_full_access_warning=true");
     expect(command).toContain("notice.hide_gpt5_1_migration_prompt=true");
     expect(command).not.toContain("hide_gpt-5.1-codex-max_migration_prompt");
@@ -163,7 +164,7 @@ describe("non-interruptive launch choice", () => {
     expect(fsOps.writeFile).not.toHaveBeenCalled();
     spyOf(tmux, "sendShellCommand").mockClear();
     await adapter.launchHarness({ ...binding, nonInterruptive: false }, opts);
-    expect(spyOf(tmux, "sendShellCommand").mock.calls[0]![1]).toBe(command.replace(/ '-c' 'notice\.[^']*'/g, ""));
+    expect(must(spyOf(tmux, "sendShellCommand").mock.calls[0])[1]).toBe(command.replace(/ '-c' 'notice\.[^']*'/g, ""));
   });
 
   it.each(["fresh", "resume", "fork"] as const)("Codex %s disables startup updates even without a non-interruptive choice", async mode => {
@@ -181,7 +182,7 @@ describe("non-interruptive launch choice", () => {
         ...(mode === "resume" ? { resumeToken: "old-id" } : {}),
         ...(mode === "fork" ? { forkSource: { kind: "native_id" as const, value: "old-id" } } : {}),
       });
-      const command = spyOf(tmux, "sendShellCommand").mock.calls[0]![1];
+      const command = must(spyOf(tmux, "sendShellCommand").mock.calls[0])[1];
       expect(command.match(/check_for_update_on_startup=false/g)).toHaveLength(1);
       expect(command).toContain("'-c' 'check_for_update_on_startup=false'");
       expect(command).toContain("-m 'chosen-model' -c 'model_reasoning_effort=\"high\"'");
@@ -207,10 +208,10 @@ describe("non-interruptive launch choice", () => {
     for (const permissionMode of ["bypassPermissions", "acceptEdits", "auto"]) {
       command.mockClear();
       await adapter.launchHarness({ ...binding, permissionMode }, opts);
-      const args = command.mock.calls[0]![0];
+      const args = must(command.mock.calls[0])[0];
       expect(args.slice(0, 2)).toEqual(["--permission-mode", permissionMode]);
       expect(args.filter((a) => a === "--settings")).toHaveLength(1);
-      expect(JSON.parse(args[args.indexOf("--settings") + 1]!)).toEqual(permissionMode === "bypassPermissions" ? JSON.parse(NI_JSON) : JSON.parse(GUARD_JSON));
+      expect(JSON.parse(must(args[args.indexOf("--settings") + 1]))).toEqual(permissionMode === "bypassPermissions" ? JSON.parse(NI_JSON) : JSON.parse(GUARD_JSON));
     }
   });
 
@@ -218,8 +219,8 @@ describe("non-interruptive launch choice", () => {
     const claude = fixture("claude-code"); const codex = fixture("codex");
     await new ClaudeResumeAdapter(claude.tmux, { sleep: async () => {}, maxWaitMs: 1 }).resume(mintSessionName("dev@test"), "claude_id", "old-id", "/work", "full_bypass", null, undefined, undefined, undefined, true);
     await new CodexResumeAdapter(codex.tmux, { sleep: async () => {}, maxWaitMs: 1 }).resume(mintSessionName("dev@test"), "codex_id", "old-id", "/work", undefined, "full_bypass", null, undefined, true);
-    expect(spyOf(claude.tmux, "sendText").mock.calls[0]![1]).toContain("skipDangerousModePermissionPrompt");
-    expect(spyOf(codex.tmux, "sendShellCommand").mock.calls[0]![1]).toContain("notice.hide_full_access_warning=true");
+    expect(must(spyOf(claude.tmux, "sendText").mock.calls[0])[1]).toContain("skipDangerousModePermissionPrompt");
+    expect(must(spyOf(codex.tmux, "sendShellCommand").mock.calls[0])[1]).toContain("notice.hide_full_access_warning=true");
   });
 });
 
@@ -277,18 +278,18 @@ edges: []
       const exportedYaml = RigSpecCodec.serialize(exported as import("../src/domain/rigspec-types.js").RigSpec);
       if (expected) expect(exportedYaml).toContain("non_interruptive: true");
       else expect(exportedYaml).not.toContain("non_interruptive:");
-      expect(nonInterruptiveArgs("claude-code", bindings[1]!)).toEqual([]);
-      const rig = setup.rigRepo.getRig(mintRigId(rigId))!;
-      const node = rig.nodes.find(n => n.logicalId === "dev.impl")!;
-      const session = setup.sessionRegistry.getSessionsForRig(mintRigId(rigId)).find(s => s.nodeId === node.id)!;
-      const replay = { rigId: mintRigId(rigId), nodeId: node.id, sessionId: session.id, binding: { ...bindings[0]!, nonInterruptive: false },
+      expect(nonInterruptiveArgs("claude-code", must(bindings[1]))).toEqual([]);
+      const rig = must(setup.rigRepo.getRig(mintRigId(rigId)));
+      const node = must(rig.nodes.find(n => n.logicalId === "dev.impl"));
+      const session = must(setup.sessionRegistry.getSessionsForRig(mintRigId(rigId)).find(s => s.nodeId === node.id));
+      const replay = { rigId: mintRigId(rigId), nodeId: node.id, sessionId: session.id, binding: { ...must(bindings[0]), nonInterruptive: false },
         adapter, plan: { runtime: "claude-code", cwd: existingRigRoot("work-fixture"), entries: [], startup: { files: [], actions: [] }, conflicts: [], noOps: [], diagnostics: [] },
         resolvedStartupFiles: [], startupActions: [], isRestore: true, resumeToken: "retained-history" };
       await setup.startupOrchestrator.startNode(replay);
-      expect(bindings.at(-1)!.nonInterruptive).toBe(expected);
+      expect(must(bindings.at(-1)).nonInterruptive).toBe(expected);
       setup.rigRepo.setRigNonInterruptive(mintRigId(rigId), false);
       await setup.startupOrchestrator.startNode({ ...replay, binding: { ...replay.binding, nonInterruptive: true } });
-      expect(bindings.at(-1)!.nonInterruptive).toBe(false);
+      expect(must(bindings.at(-1)).nonInterruptive).toBe(false);
     } finally { db.close(); }
   });
 });

@@ -26,6 +26,7 @@ import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 import type { ProjectionPlan, ProjectionEntry } from "../src/domain/projection-planner.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { createNodeCliProbe } from "../src/adapters/node-cli-probe.js";
+import { must } from "./helpers/must.js";
 
 const exec = promisify(execFile), roots: string[] = [];
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); for (const r of roots.splice(0)) fs.rmSync(r, { recursive: true, force: true }); });
@@ -62,7 +63,7 @@ it.each(["fresh", "resume", "fork", "legacy"])("explicit home wins over pane rc 
     expect((await adapter.launchHarness(stubOf<NodeBinding>({ nodeId: mintNodeId('node'), tmuxSession: mintSessionName('seat@rig'), cwd: f.cwd }),
       { name: mintSessionName('seat'), ...(kind === 'resume' ? { resumeToken: 'old' } : kind === 'fork' ? { forkSource: { kind: 'native_id' as const, value: 'parent' } } : {}) })).ok).toBe(true);
   }
-  expect((JSON.parse((await f.run((Reflect.get(f.tmux, "sendShellCommand") as ReturnType<typeof vi.fn<TmuxAdapter["sendShellCommand"]>>).mock.calls.at(-1)![1])).stdout) as { home: string }).home).toBe(f.selected);
+  expect((JSON.parse((await f.run(must((Reflect.get(f.tmux, "sendShellCommand") as ReturnType<typeof vi.fn<TmuxAdapter["sendShellCommand"]>>).mock.calls.at(-1))[1])).stdout) as { home: string }).home).toBe(f.selected);
 });
 it("unset selection keeps the pane home, including when startup supplies its default session home", async () => {
   const f = fixture();
@@ -90,7 +91,7 @@ it.each(['managed', 'legacy', 'capability'])("%s probe uses the explicit home an
   }
   const rows = fs.readFileSync(record, 'utf8').trim().split('\n').map(l => JSON.parse(l) as { home: string; cwd: string });
   expect(rows.length).toBeGreaterThan(0); for (const r of rows) { expect(r.home).toBe(f.selected); expect(r.cwd).toBe(f.cwd); }
-  if (kind !== 'capability') expect((JSON.parse((await f.run((Reflect.get(f.tmux, "sendShellCommand") as ReturnType<typeof vi.fn<TmuxAdapter["sendShellCommand"]>>).mock.calls.at(-1)![1])).stdout) as { home: string }).home).toBe(f.selected);
+  if (kind !== 'capability') expect((JSON.parse((await f.run(must((Reflect.get(f.tmux, "sendShellCommand") as ReturnType<typeof vi.fn<TmuxAdapter["sendShellCommand"]>>).mock.calls.at(-1))[1])).stdout) as { home: string }).home).toBe(f.selected);
 });
 function seed(root: string, id: string) {
   const logs = new Database(path.join(root, 'logs_2.sqlite')); logs.exec('CREATE TABLE logs (process_uuid TEXT,thread_id TEXT,ts INTEGER)');
@@ -122,13 +123,13 @@ it("seatless startup, disable and projection preserve the other home's bytes; st
   vi.stubEnv('OPENRIG_DB', path.join(f.root, 'instance.sqlite')); vi.stubEnv('OPENRIG_NO_KERNEL', '1');
   vi.stubEnv('OPENRIG_RUNTIME_CODEX_HOOKS_ENABLED', 'true'); vi.stubEnv('OPENRIG_URL', undefined); vi.stubEnv('OPENRIG_PORT', undefined);
   const { createDaemon } = await import('../src/startup.js');
-  const start = () => createDaemon({ dbPath: process.env["OPENRIG_DB"]!, tmuxExec: () => Promise.resolve('') });
+  const start = () => createDaemon({ dbPath: must(process.env["OPENRIG_DB"]), tmuxExec: () => Promise.resolve('') });
   const first = await start();
   try {
     expect(first.db.prepare('SELECT count(*) AS n FROM nodes').get()).toEqual({ n: 0 });
     const config = path.join(f.selected, 'config.toml'); const text = fs.readFileSync(config, 'utf8');
     expect(text).toContain('trusted_hash'); expect(text).toContain('hooks');
-    const a = first.deps.runtimeAdapters!["codex"] as CodexRuntimeAdapter;
+    const a = must(first.deps.runtimeAdapters)["codex"] as CodexRuntimeAdapter;
     a.ensureCodexFeatureFlag(true, { codexVersion: '0.120.0' });
     expect(fs.readFileSync(config, 'utf8')).toContain('codex_hooks = true');
     a.ensureManagedBootstrap({ cwd: f.cwd });
@@ -139,12 +140,12 @@ it("seatless startup, disable and projection preserve the other home's bytes; st
     const protection = first.deps.protectedPaths;
     if (!("current" in protection)) throw new Error("expected a live protected-path source");
     expect(protection.current().files).toContain(path.join(f.selected, "auth.json"));
-    expect(first.deps.pluginDiscoveryService!["opts"].codexCacheDir).toBe(path.join(f.selected, 'plugins/cache'));
+    expect(must(first.deps.pluginDiscoveryService)["opts"].codexCacheDir).toBe(path.join(f.selected, 'plugins/cache'));
     seed(f.selected, 'second'); seed(path.join(f.home, '.codex'), 'first');
-    expect(first.deps.contextUsageStore!.readCodexTranscriptPath('second')).toBe(path.join(f.selected, 'rollout.jsonl'));
-    expect(first.deps.contextUsageStore!.readCodexTranscriptPath('first')).toBeNull();
+    expect(must(first.deps.contextUsageStore).readCodexTranscriptPath('second')).toBe(path.join(f.selected, 'rollout.jsonl'));
+    expect(must(first.deps.contextUsageStore).readCodexTranscriptPath('first')).toBeNull();
     fs.unlinkSync(path.join(f.home, '.codex', 'logs_2.sqlite')); fs.unlinkSync(path.join(f.home, '.codex', 'state_5.sqlite'));
-    expect(await first.deps.resumeMetadataRefresher!["readCodexThreadIdByPid"](42, 'Sat Oct  3 00:00:00 2026')).toBe('second');
+    expect(await must(first.deps.resumeMetadataRefresher)["readCodexThreadIdByPid"](42, 'Sat Oct  3 00:00:00 2026')).toBe('second');
     expect(fs.readFileSync(f.firstConfig)).toEqual(before);
   } finally { first.db.close(); }
   vi.stubEnv('OPENRIG_RUNTIME_CODEX_HOOKS_ENABLED', 'false');
@@ -175,14 +176,14 @@ it.each([
   process.chdir(f.cwd);
   try {
     const { createDaemon } = await import('../src/startup.js');
-    const daemon = await createDaemon({ dbPath: process.env["OPENRIG_DB"]!, tmuxExec: () => Promise.resolve('') });
+    const daemon = await createDaemon({ dbPath: must(process.env["OPENRIG_DB"]), tmuxExec: () => Promise.resolve('') });
     try {
       expect(daemon.db.prepare('SELECT count(*) AS n FROM nodes').get()).toEqual({ n: 0 });
       expect(fs.existsSync(path.join(f.cwd, 'config.toml'))).toBe(false);
       expect(fs.readFileSync(f.firstConfig, 'utf8')).toContain('trusted_hash');
       expect(fs.readFileSync(f.firstConfig, 'utf8')).toContain('# BEGIN OPENRIG MANAGED ACTIVITY HOOKS');
-      expect(daemon.deps.sessionEnv!["CODEX_HOME"]).toBe(path.join(f.home, '.codex'));
-      expect(daemon.deps.pluginDiscoveryService!["opts"].codexCacheDir).toBe(path.join(f.home, '.codex/plugins/cache'));
+      expect(must(daemon.deps.sessionEnv)["CODEX_HOME"]).toBe(path.join(f.home, '.codex'));
+      expect(must(daemon.deps.pluginDiscoveryService)["opts"].codexCacheDir).toBe(path.join(f.home, '.codex/plugins/cache'));
       expect(fs.readdirSync(f.selected)).toEqual([]);
     } finally { daemon.db.close(); }
   } finally { process.chdir(originalCwd); }
@@ -209,7 +210,7 @@ it("ignores CODEX_HOME_DEFAULT consistently for protected paths, auth metadata a
   const { TMP_CREDENTIAL_FILES } = await import("./helpers/credential-files.js");
   const daemon = await createDaemon({ dbPath: path.join(f.root, "mpgr.sqlite"), tmuxExec: () => Promise.resolve("") });
   try {
-    expect(daemon.deps.sessionEnv!["CODEX_HOME"]).toBe(shared);
+    expect(must(daemon.deps.sessionEnv)["CODEX_HOME"]).toBe(shared);
     const protectedPaths = daemon.deps.protectedPaths;
     if (!("current" in protectedPaths)) throw new Error("expected a live protected-path source");
     expect(protectedPaths.current().files).toContain(path.join(shared, "auth.json"));
@@ -217,7 +218,7 @@ it("ignores CODEX_HOME_DEFAULT consistently for protected paths, auth metadata a
     const seat = await ensureCodexSeatHome(mintSessionName("mpgr@rig"), { host: fixedHostEnvironment({ homeDir: f.home, openrigHome: f.env.OPENRIG_HOME }), credentialFiles: TMP_CREDENTIAL_FILES, fs: nodeCodexSeatHomeFs });
     expect(fs.realpathSync(path.join(seat.path, "auth.json"))).toBe(fs.realpathSync(path.join(shared, "auth.json")));
     vi.stubEnv("CODEX_HOME", other);
-    expect((await daemon.deps.providerService!.getReadModel()).accounts).toContainEqual(expect.objectContaining({ accountId: "shared" }));
+    expect((await must(daemon.deps.providerService).getReadModel()).accounts).toContainEqual(expect.objectContaining({ accountId: "shared" }));
   } finally { daemon.db.close(); }
 }, 60000);
 

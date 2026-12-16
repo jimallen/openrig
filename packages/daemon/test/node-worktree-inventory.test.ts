@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { countStatusEntries, mapBounded, nodeWorktreeInventory, parseWorktreePorcelain, resolveGitDirFromPointer, resolveWorktreeGitDir } from "../src/adapters/node-worktree-inventory.js";
 import { git as runWorktreeRemovalGit } from "../src/adapters/node-worktree-removal-facts.js";
 import { sweepRepo } from "../src/domain/worktree-sweep.js";
+import { must } from "./helpers/must.js";
 
 const GIT_ENV = { GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_SYSTEM: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
 
@@ -76,11 +77,11 @@ describe("node worktree inventory: a real repo", () => {
       expect(await inv.repoOf(path.join(main, "sub-does-not-exist"))).toBeNull();
       expect(await inv.repoOf(root)).toBeNull();
 
-      const listing = await inv.list(repo!);
+      const listing = await inv.list(must(repo));
       const byName = Object.fromEntries(listing.trees.map((t) => [path.basename(t.path), t]));
       expect(Object.keys(byName).sort()).toEqual(["dirty", "gone", "inner", "locked", "merged", "outside", "safe", "unique", "unmerged"]);
       expect(byName["safe"]).toMatchObject({ dirtyEntries: 0, branch: null, factError: null });
-      expect(byName["safe"]!.ownerMarker).toContain("session=build-impl@openrig");
+      expect(must(byName["safe"]).ownerMarker).toContain("session=build-impl@openrig");
       expect(byName["dirty"]).toMatchObject({ dirtyEntries: 2 });
       expect(byName["unique"]).toMatchObject({ dirtyEntries: 0, branch: null, factError: null });
       expect(byName["unmerged"]).toMatchObject({ dirtyEntries: 0, branch: "wip", factError: null });
@@ -90,7 +91,7 @@ describe("node worktree inventory: a real repo", () => {
       expect(listing.rigWorktreeEntries).toEqual(["dirty", "locked", "merged", "nest", "not-a-tree", "safe", "unique", "unmerged"].map(wt));
 
       const live = { sessions: new Set<string>(), nodeIds: new Set<string>() };
-      const classes = Object.fromEntries(sweepRepo(repo!, listing, live, { ok: true, cwds: [] }).rows.map((r) => [path.basename(r.path), r.cls]));
+      const classes = Object.fromEntries(sweepRepo(must(repo), listing, live, { ok: true, cwds: [] }).rows.map((r) => [path.basename(r.path), r.cls]));
       expect(classes).toEqual({
         safe: "OWNER_STOPPED", dirty: "DIRTY", unique: "UNKNOWN_OWNER", unmerged: "UNKNOWN_OWNER", merged: "UNKNOWN_OWNER", locked: "LOCKED", gone: "PRUNABLE",
         inner: "UNKNOWN_OWNER", outside: "OUTSIDE", "not-a-tree": "STRAY",
@@ -134,7 +135,7 @@ describe("node worktree inventory: a real repo", () => {
       git(root, "commit", "-q", "--allow-empty", "-m", "one");
       const inv = nodeWorktreeInventory();
       const repo = await inv.repoOf(root);
-      expect(await inv.list(repo!)).toEqual({ trees: [], rigWorktreeEntries: [] });
+      expect(await inv.list(must(repo))).toEqual({ trees: [], rigWorktreeEntries: [] });
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
@@ -165,14 +166,14 @@ describe("node worktree inventory: a real repo", () => {
 
       const inv = nodeWorktreeInventory();
       const repo = await inv.repoOf(main);
-      const listing = await inv.list(repo!, {
+      const listing = await inv.list(must(repo), {
         includeStatus: (tree) => tree.ownerMarker?.includes("node=MINE") === true,
       });
       const byName = Object.fromEntries(listing.trees.map((t) => [path.basename(t.path), t]));
       expect(byName["mine"]).toMatchObject({ dirtyEntries: 1, factError: null });
-      expect(byName["mine"]!.ownerMarker).toContain("node=MINE");
+      expect(must(byName["mine"]).ownerMarker).toContain("node=MINE");
       expect(byName["theirs"]).toMatchObject({ dirtyEntries: null, factError: null });
-      expect(byName["theirs"]!.ownerMarker).toContain("node=THEIRS");
+      expect(must(byName["theirs"]).ownerMarker).toContain("node=THEIRS");
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
@@ -213,15 +214,15 @@ describe("node worktree inventory: a real repo", () => {
 
       const inv = nodeWorktreeInventory();
       const repo = await inv.repoOf(main);
-      const listing = await inv.list(repo!, { includeStatus: () => false });
+      const listing = await inv.list(must(repo), { includeStatus: () => false });
       const byName = Object.fromEntries(listing.trees.map((t) => [path.basename(t.path), t]));
 
       expect(byName["abs"]).toMatchObject({ ownerMarker: "node=ABS\n", dirtyEntries: null, factError: null });
       expect(byName["rel"]).toMatchObject({ ownerMarker: "node=REL\n", dirtyEntries: null, factError: null });
-      expect(byName["broken"]!.ownerMarker).toBeNull();
-      expect(byName["broken"]!.factError).toContain("owner marker:");
-      expect(byName["nongit"]!.ownerMarker).toBeNull();
-      expect(byName["nongit"]!.factError).toContain("owner marker:");
+      expect(must(byName["broken"]).ownerMarker).toBeNull();
+      expect(must(byName["broken"]).factError).toContain("owner marker:");
+      expect(must(byName["nongit"]).ownerMarker).toBeNull();
+      expect(must(byName["nongit"]).factError).toContain("owner marker:");
 
       // Symlinked worktree with relative pointer in a different directory depth must match git rev-parse.
       const deep = path.join(root, "deep", "nested");
@@ -311,14 +312,14 @@ describe("node worktree inventory: a real repo", () => {
         .filter((t) => !t.bare)
         .map((t) => realpathSync(t.path));
 
-      const ordered = await inv.list(repo!, { includeStatus: () => false });
+      const ordered = await inv.list(must(repo), { includeStatus: () => false });
       expect(ordered.trees.map((t) => t.path)).toEqual(expectedOrder);
 
       let callsBeforeReject = 0;
       let callsAfterReject = 0;
       let rejected = false;
       await expect(
-        inv.list(repo!, {
+        inv.list(must(repo), {
           includeStatus: () => {
             if (rejected) {
               callsAfterReject++;

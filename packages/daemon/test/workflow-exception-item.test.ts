@@ -29,6 +29,7 @@ import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 import { workflowStores } from "./helpers/workflow-stores.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { testHostRegistryPath } from "./helpers/host-environment.js";
+import { must } from "./helpers/must.js";
 
 const SPEC_WITH_ORCH = `workflow:
   id: wf5-exc-pipeline
@@ -131,7 +132,7 @@ describe("WF-5 FR-2 class (a): born-in-txn exception item", () => {
       rootObjective: "wf5 exception walk",
       createdBySession: "ops@rig",
     });
-    const packetId = inst.instance.currentFrontier[0]!;
+    const packetId = must(inst.instance.currentFrontier[0]);
     await runtime.project({
       instanceId: inst.instance.instanceId,
       currentPacketId: packetId,
@@ -154,7 +155,7 @@ describe("WF-5 FR-2 class (a): born-in-txn exception item", () => {
 
     const rows = exceptionRows(db);
     expect(rows).toHaveLength(1);
-    const item = rows[0]!;
+    const item = must(rows[0]);
     expect(item["destination_session"]).toBe("orch-lead@rig");
     // THE TIER-SPLIT NEGATIVE at the wire: neither attention-union leg
     // matches — ordinary tier AND non-human destination.
@@ -180,7 +181,7 @@ describe("WF-5 FR-2 class (a): born-in-txn exception item", () => {
       rootObjective: "atomicity pin",
       createdBySession: "ops@rig",
     });
-    const packetId = inst.instance.currentFrontier[0]!;
+    const packetId = must(inst.instance.currentFrontier[0]);
     const spy = vi
       .spyOn(queueRepo, "createWithinTransaction")
       .mockImplementation(() => {
@@ -215,8 +216,8 @@ describe("WF-5 FR-2 class (a): born-in-txn exception item", () => {
     await failEntryStep(seed(SPEC_NO_ROUTING));
     const rows = exceptionRows(db);
     expect(rows).toHaveLength(1);
-    expect(rows[0]!["destination_session"]).toBe("human@host");
-    expect(rows[0]!["tier"]).toBe("human-gate");
+    expect(must(rows[0])["destination_session"]).toBe("human@host");
+    expect(must(rows[0])["tier"]).toBe("human-gate");
   });
 
   it("HUMAN-ONLY dial: the item routes human@host FIRST with the human-gate tier (matches the shipped attention union's tier leg)", async () => {
@@ -224,8 +225,8 @@ describe("WF-5 FR-2 class (a): born-in-txn exception item", () => {
     await failEntryStep(seed(SPEC_HUMAN_ONLY));
     const rows = exceptionRows(db);
     expect(rows).toHaveLength(1);
-    expect(rows[0]!["destination_session"]).toBe("human@host");
-    expect(rows[0]!["tier"]).toBe("human-gate");
+    expect(must(rows[0])["destination_session"]).toBe("human@host");
+    expect(must(rows[0])["tier"]).toBe("human-gate");
   });
 
   it("host dial default (link 3) applies when the spec declares nothing", async () => {
@@ -233,7 +234,7 @@ describe("WF-5 FR-2 class (a): born-in-txn exception item", () => {
     await failEntryStep(seed(SPEC_NO_ROUTING.replace("wf5-exc-noroute", "wf5-exc-hostdial")));
     const rows = exceptionRows(db);
     expect(rows).toHaveLength(1);
-    expect(rows[0]!["tier"]).toBe("human-gate");
+    expect(must(rows[0])["tier"]).toBe("human-gate");
   });
 
   it("WRITE-GATE FALLBACK: a routed destination the queue gate rejects re-routes human@host instead of losing the exception or failing the close", async () => {
@@ -243,8 +244,8 @@ describe("WF-5 FR-2 class (a): born-in-txn exception item", () => {
     const { instanceId } = await failEntryStep(seed(SPEC_WITH_ORCH));
     const rows = exceptionRows(db);
     expect(rows).toHaveLength(1);
-    expect(rows[0]!["destination_session"]).toBe("human@host");
-    expect(rows[0]!["tier"]).toBe("human-gate");
+    expect(must(rows[0])["destination_session"]).toBe("human@host");
+    expect(must(rows[0])["tier"]).toBe("human-gate");
     const instRow = db
       .prepare(`SELECT status FROM workflow_instances WHERE instance_id = ?`)
       .get(instanceId) as { status: string };
@@ -259,7 +260,7 @@ describe("WF-5 FR-2 class (a): born-in-txn exception item", () => {
       rootObjective: "happy path",
       createdBySession: "ops@rig",
     });
-    const p1 = inst.instance.currentFrontier[0]!;
+    const p1 = must(inst.instance.currentFrontier[0]);
     const r1 = await runtime.project({
       instanceId: inst.instance.instanceId,
       currentPacketId: p1,
@@ -268,7 +269,7 @@ describe("WF-5 FR-2 class (a): born-in-txn exception item", () => {
     });
     await runtime.project({
       instanceId: inst.instance.instanceId,
-      currentPacketId: r1.nextQitemId!,
+      currentPacketId: must(r1.nextQitemId),
       exit: "done",
       actorSession: "reviewer@rig",
     });
@@ -307,13 +308,13 @@ describe("WF-5 FR-2 class (a): born-in-txn exception item", () => {
     const inst = await runtime.instantiate({ specPath, rootObjective: "gate", createdBySession: "ops@rig" });
     const r = await runtime.project({
       instanceId: inst.instance.instanceId,
-      currentPacketId: inst.instance.currentFrontier[0]!,
+      currentPacketId: must(inst.instance.currentFrontier[0]),
       exit: "handoff",
       actorSession: "producer@rig",
     });
     const rows = exceptionRows(db);
     expect(rows).toHaveLength(1);
-    const item = rows[0]!;
+    const item = must(rows[0]);
     // ONE item: the gate packet ITSELF (no second minted item)
     expect(item["qitem_id"]).toBe(r.nextQitemId);
     const tags = String(item["tags"]);
@@ -349,11 +350,11 @@ describe("WF-5 FR-2 class (a): born-in-txn exception item", () => {
     );
     const specPath = seed(entryGated);
     const inst = await runtime.instantiate({ specPath, rootObjective: "entry gate", createdBySession: "ops@rig" });
-    const entryId = inst.instance.currentFrontier[0]!;
+    const entryId = must(inst.instance.currentFrontier[0]);
     const rows = exceptionRows(db);
     expect(rows).toHaveLength(1);
-    expect(rows[0]!["qitem_id"]).toBe(entryId);
-    const tags = String(rows[0]!["tags"]);
+    expect(must(rows[0])["qitem_id"]).toBe(entryId);
+    const tags = String(must(rows[0])["tags"]);
     expect(tags).toContain("exception:human_gate_trip");
     expect(tags).toContain("step:produce");
     expect(tags).toContain(`occurrence:${entryId}`);
@@ -379,7 +380,7 @@ describe("WF-5 FR-2 class (a): born-in-txn exception item", () => {
     const inst = await runtime.instantiate({ specPath, rootObjective: "handler", createdBySession: "ops@rig" });
     await runtime.project({
       instanceId: inst.instance.instanceId,
-      currentPacketId: inst.instance.currentFrontier[0]!,
+      currentPacketId: must(inst.instance.currentFrontier[0]),
       exit: "handoff",
       actorSession: "producer@rig",
     });
@@ -414,7 +415,7 @@ describe("WF-5 FR-2 class (a): born-in-txn exception item", () => {
       rootObjective: "mapped failed",
       createdBySession: "ops@rig",
     });
-    const p1 = inst.instance.currentFrontier[0]!;
+    const p1 = must(inst.instance.currentFrontier[0]);
     const r = await runtime.project({
       instanceId: inst.instance.instanceId,
       currentPacketId: p1,

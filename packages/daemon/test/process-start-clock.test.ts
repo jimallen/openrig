@@ -27,6 +27,7 @@ import { LinuxProcStartClock, createProcessStartClock } from "../src/adapters/li
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { createNodeProcessTable } from "../src/adapters/node-process-table.js";
+import { must } from "./helpers/must.js";
 
 // What `ps` printed: it reads one whole second (here: more) before the true start, as it does on Sparky after its reboot.
 const PS_SAYS = "Tue Jul 15 09:30:10 2031";
@@ -44,7 +45,7 @@ afterEach(() => {
 });
 
 function clockOf(starts: Record<number, number>): ProcessStartClock {
-  return { startedAtMs: (pids) => Promise.resolve(new Map(pids.filter((p) => p in starts).map((p) => [p, starts[p]!]))) };
+  return { startedAtMs: (pids) => Promise.resolve(new Map(pids.filter((p) => p in starts).map((p) => [p, must(starts[p])]))) };
 }
 
 function installEarlyPs(): void {
@@ -68,7 +69,7 @@ describe.each(LISTERS)("%s dates a process by the boot clock", (_name, list) => 
     installEarlyPs();
     installProcessStartClock(clockOf({ 101: TRUE_START_MS }));
     const rows = await list();
-    expect(rows.find((r) => r.pid === 101)!.startedAt).toBe(TRUE_SECOND);
+    expect(must(rows.find((r) => r.pid === 101)).startedAt).toBe(TRUE_SECOND);
   });
 
   it("keeps ps's start for a pid the clock cannot date, and for every pid when there is no clock", async () => {
@@ -91,15 +92,15 @@ describe.each(LISTERS)("%s dates a process by the boot clock", (_name, list) => 
     // 9 s after the second ps named: a different process now holds pid 102. Two and a half seconds before it: not this one either.
     installProcessStartClock(clockOf({ 102: PS_SECOND_MS + 9_000, 103: PS_SECOND_MS - 2_500 }));
     const rows = await list();
-    expect(rows.find((r) => r.pid === 102)!.startedAt).toBe(PS_SAYS);
-    expect(rows.find((r) => r.pid === 103)!.startedAt).toBe(PS_SAYS);
+    expect(must(rows.find((r) => r.pid === 102)).startedAt).toBe(PS_SAYS);
+    expect(must(rows.find((r) => r.pid === 103)).startedAt).toBe(PS_SAYS);
   });
 
   it("agrees between the two listers on the same process", async () => {
     installEarlyPs();
     installProcessStartClock(clockOf({ 101: TRUE_START_MS }));
-    expect((await listNativeProcesses(createNodeProcessTable())).find((r) => r.pid === 101)!.startedAt)
-      .toBe((await defaultListProcessesStrict(createNodeProcessTable())).find((r) => r.pid === 101)!.startedAt);
+    expect(must((await listNativeProcesses(createNodeProcessTable())).find((r) => r.pid === 101)).startedAt)
+      .toBe(must((await defaultListProcessesStrict(createNodeProcessTable())).find((r) => r.pid === 101)).startedAt);
   });
 });
 
@@ -159,14 +160,14 @@ describe("what a start time 1 s early would have attributed to a reused pid", ()
   it("does not hand the retired occupant's thread to the new process", async () => {
     installEarlyPs();
     installProcessStartClock(clockOf({ [PID]: TRUE_START_MS }));
-    const identity = (await listNativeProcesses(createNodeProcessTable())).find((r) => r.pid === PID)!.startedAt!;
+    const identity = must(must((await listNativeProcesses(createNodeProcessTable())).find((r) => r.pid === PID)).startedAt);
     expect(await new CodexThreadIdResolver({ host: fixedHostEnvironment(), codexHome: codexHome(false), logStore: sqliteCodexThreadLogStore }).resolve(PID, identity)).toBeUndefined();
   });
 
   it("still resolves the new process's own thread, written after its true start", async () => {
     installEarlyPs();
     installProcessStartClock(clockOf({ [PID]: TRUE_START_MS }));
-    const identity = (await listNativeProcesses(createNodeProcessTable())).find((r) => r.pid === PID)!.startedAt!;
+    const identity = must(must((await listNativeProcesses(createNodeProcessTable())).find((r) => r.pid === PID)).startedAt);
     expect(lstartToMinTs(identity)).toBe(Math.floor(TRUE_START_MS / 1000));
     expect(await new CodexThreadIdResolver({ host: fixedHostEnvironment(), codexHome: codexHome(true), logStore: sqliteCodexThreadLogStore }).resolve(PID, identity)).toBe("current-thread");
   });
@@ -174,7 +175,7 @@ describe("what a start time 1 s early would have attributed to a reused pid", ()
   it("gates a transcript turn and a status-line sample against the true start", async () => {
     installEarlyPs();
     installProcessStartClock(clockOf({ [PID]: TRUE_START_MS }));
-    const identity = (await listNativeProcesses(createNodeProcessTable())).find((r) => r.pid === PID)!.startedAt!;
+    const identity = must(must((await listNativeProcesses(createNodeProcessTable())).find((r) => r.pid === PID)).startedAt);
     // A sample taken at 09:30:10.5 predates the true start (09:30:11.4): an earlier process's.
     const sampledAt = new Date(PS_SECOND_MS + 500).toISOString();
     expect(await isClaudeSidecarFromEarlierProcess(sampledAt, mintSessionName("s"), () => Promise.resolve(identity))).toBe(true);
@@ -203,10 +204,10 @@ describe("processStart (the native inbox's Date) uses the boot clock too", () =>
   it("returns the kernel's start when it is the same process, ps's when it is not", async () => {
     installEarlyPs();
     installProcessStartClock(clockOf({ 101: TRUE_START_MS, 102: PS_SECOND_MS + 9_000 }));
-    expect((await processStart(101))!.getTime()).toBe(TRUE_START_MS);
-    expect((await processStart(102))!.getTime()).toBe(PS_SECOND_MS);
+    expect(must(await processStart(101)).getTime()).toBe(TRUE_START_MS);
+    expect(must(await processStart(102)).getTime()).toBe(PS_SECOND_MS);
     installProcessStartClock(null);
-    expect((await processStart(101))!.getTime()).toBe(PS_SECOND_MS);
+    expect(must(await processStart(101)).getTime()).toBe(PS_SECOND_MS);
   });
 });
 
@@ -246,7 +247,7 @@ describe("the seconds a real spawn may be named (workspaces-62j)", () => {
         return Promise.reject(new Error(`ENOENT ${p}`));
       },
     });
-    const dated = (await clock.startedAtMs([4242])).get(4242)!;
+    const dated = must((await clock.startedAtMs([4242])).get(4242));
     expect(dated - trueStart).toBe(7); // 9 ms late boot instant, 2 ms early ticks
     expect(Math.floor(dated / 1000) * 1000).toBe(E); // the next second
     const { low, high } = spawnSecondBounds(trueStart - 1, trueStart);
@@ -267,7 +268,7 @@ describe("real processes, real ps, the platform's own clock", () => {
         children.push(child);
         const row = (await listNativeProcesses(createNodeProcessTable())).find((r) => r.pid === child.pid);
         expect(row, "the spawned process is listed").toBeDefined();
-        const named = parsePsLstartMs(row!.startedAt!);
+        const named = parsePsLstartMs(must(must(row).startedAt));
         // The process began between `before` and `after`; the second named must be that second, within the start clock's own error
         // (spawnSecondBounds: the same read slack at both ends; workspaces-62j).
         const { low, high } = spawnSecondBounds(before, after);

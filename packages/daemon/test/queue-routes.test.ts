@@ -27,6 +27,7 @@ import { setSelfHostId, getSelfHostId } from "../src/domain/hosts/fanout-contrac
 import { expectLimitParsing } from "./helpers/limit-query-cases.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { setContextValue } from "./helpers/context.js";
+import { must } from "./helpers/must.js";
 
 
 function buildApp(opts: {
@@ -148,7 +149,7 @@ describe("queue routes", () => {
       });
       const transitions = queueRepo.listTransitions(source.qitemId);
       const events = bus.replayAll(0);
-      const closureTarget = mode === "remote-qualified" ? `${successor!.qitemId}@remote` : "next@r";
+      const closureTarget = mode === "remote-qualified" ? `${must(successor).qitemId}@remote` : "next@r";
       const res = await app.request(`/api/queue/${source.qitemId}/update`, {
         method: "POST", headers: { "Content-Type": "application/json", "X-OpenRig-Session": "b@r" },
         body: JSON.stringify({ state, closureReason: "handed_off_to", closureTarget,
@@ -405,7 +406,7 @@ describe("queue routes", () => {
     expect(ids, "the failed-nudge strand is surfaced").toContain(failed.qitemId);
     expect(ids, "V1-only: a delivered row is not surfaced").not.toContain(delivered.qitemId);
     // classifier fold: the not-found strand is labeled permanent-topology (unresolvable on this daemon).
-    const strand = items.find((i) => i.qitemId === failed.qitemId)!;
+    const strand = must(items.find((i) => i.qitemId === failed.qitemId));
     expect(strand.deliveryFailureClass, "the not-found strand is labeled permanent-topology").toBe("permanent-topology");
   });
 
@@ -1119,7 +1120,7 @@ describe("queue routes", () => {
     expect(transitions.status).toBe(200);
     const tlist = (await transitions.json()) as { state: string }[];
     expect(tlist).toHaveLength(1);
-    expect(tlist[0]!.state).toBe("pending");
+    expect(must(tlist[0]).state).toBe("pending");
   });
 
   it("inbox drop / absorb / deny round-trip", async () => {
@@ -1192,7 +1193,7 @@ describe("queue routes", () => {
     expect(list.status).toBe(200);
     const data = (await list.json()) as { body: string }[];
     expect(data).toHaveLength(1);
-    expect(data[0]!.body).toBe("fyi");
+    expect(must(data[0]).body).toBe("fyi");
   });
 
   it("queue, inbox and outbox list refuse only a non-numeric or unbindable limit (#586)", async () => {
@@ -1255,7 +1256,7 @@ describe("queue routes", () => {
     it("workspaces-43k2.13: the route applies the domain attention rule to whatever the listing port returns", async () => {
       const agent = await queueRepo.create({ sourceSession: "a@r", destinationSession: "b@r", body: "agent work", nudge: false });
       const human = await queueRepo.create({ sourceSession: "a@r", destinationSession: "human-bob@kernel", body: "needs human", summary: "s", evidenceRef: "proof/e.md", nudge: false });
-      queueRepo.listAttention = () => [queueRepo.getById(agent.qitemId)!, queueRepo.getById(human.qitemId)!];
+      queueRepo.listAttention = () => [must(queueRepo.getById(agent.qitemId)), must(queueRepo.getById(human.qitemId))];
       const res = await app.request("/api/queue/list?attention=1");
       expect(res.status).toBe(200);
       const data = (await res.json()) as { qitemId: string }[];
@@ -1277,7 +1278,7 @@ describe("queue routes", () => {
       const res = await app.request("/api/queue/list?attention=1");
       const data = (await res.json()) as { destinationSession: string }[];
       expect(data).toHaveLength(1);
-      expect(data[0]!.destinationSession).toBe("human-bob@kernel");
+      expect(must(data[0]).destinationSession).toBe("human-bob@kernel");
     });
 
     it("HG-4 positive: destination=human@host (bare human prefix) open qitem is returned", async () => {
@@ -1568,7 +1569,7 @@ describe("queue routes", () => {
       // strict regex. Malformed rows must NOT appear.
       const valid = data.find((q) => q.destinationSession === "human-alice@kernel");
       expect(valid).toBeDefined();
-      expect(valid!.body).toBe("valid attention");
+      expect(must(valid).body).toBe("valid attention");
       // No malformed rows in the result set.
       for (const q of data) {
         expect(q.destinationSession).not.toBe("human-@kernel");
@@ -1649,8 +1650,8 @@ describe("queue routes", () => {
       const res = await app.request("/api/queue/list?attention=1&targetRepo=repo-X");
       const data = (await res.json()) as { targetRepo: string | null; body: string }[];
       expect(data.length).toBe(1);
-      expect(data[0]!.targetRepo).toBe("repo-X");
-      expect(data[0]!.body).toBe("repo-X attention");
+      expect(must(data[0]).targetRepo).toBe("repo-X");
+      expect(must(data[0]).body).toBe("repo-X attention");
     });
 
     it("BLOCKER-1: attention item surfaces even when >1100 newer routine OPEN qitems exist (SQL predicate pushdown)", async () => {
@@ -1686,7 +1687,7 @@ describe("queue routes", () => {
       expect(data.length).toBeGreaterThanOrEqual(1);
       const found = data.find((q) => q.tier === "human-gate");
       expect(found).toBeDefined();
-      expect(found!.body).toContain("oldest");
+      expect(must(found).body).toContain("oldest");
     });
   });
 

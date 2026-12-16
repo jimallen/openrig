@@ -22,6 +22,7 @@ import { readSnapshotStartupCopy, resolveFreshSeatStartup } from "../src/domain/
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { must } from "./helpers/must.js";
 
 const SEAT = "dev.impl";
 const NOTE = "Newer snapshot snap-bad-new could not be read (saved data is not JSON) and was passed over; repair or remove it.";
@@ -68,7 +69,7 @@ describe("listed remedy: listedRefusalRemedy (restore-check)", () => {
     policyFresh(seat.nodeId);
     const s0 = await h.down(seat.rigId);
     if (withDamaged) damagedNewer(seat.rigId);
-    const snapshot = h.snapshotRepo.getSnapshot(s0)!.data;
+    const snapshot = must(h.snapshotRepo.getSnapshot(s0)).data;
     return { s0, remedy: listedRefusalRemedy(
       { ...testSeatStartupPorts(h.db), rigRepo: h.rigRepo, runtimeAdapters: { "claude-code": h.adapter } },
       { rigId: mintRigId(seat.rigId), logicalId: mintLogicalId(SEAT), snapshot, freshLogicalIds: [mintLogicalId(SEAT)], startupFrom: "stored", exists },

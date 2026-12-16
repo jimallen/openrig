@@ -15,9 +15,10 @@ import { SeatCredential, SEAT_CREDENTIAL_PREFIX } from "../src/domain/seat-ident
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import type { NodeId } from "../src/domain/node-id.js";
+import { must } from "./helpers/must.js";
 
 const open: Database.Database[] = [];
-afterEach(() => { while (open.length) open.pop()!.close(); });
+afterEach(() => { while (open.length) must(open.pop()).close(); });
 
 it("upgrades a database with the far-binding migration to seat credentials without replaying either", () => {
   const db = createDb(); open.push(db);
@@ -148,7 +149,7 @@ describe("workspaces-8en0: a credential acts for its seat only while it is that 
 
   it.each(["random source", "tenure lookup"])("keeps revocation when %s fails during issuance", (failure) => {
     const w = world();
-    const old = w.creds.mint(w.a, "gen-1", "launch")!;
+    const old = must(w.creds.mint(w.a, "gen-1", "launch"));
     w.register(w.a, "a@rig-c", "gen-1");
     const creds = new SeatCredentials({ store: w.store, records: failure === "tenure lookup" ? {
       currentTenureOf: () => { throw new Error("tenure unavailable"); },
@@ -161,7 +162,7 @@ describe("workspaces-8en0: a credential acts for its seat only while it is that 
 
   it("when issuance fails after revocation, permits a credential-less respawn and revokes the predecessor", () => {
     const w = world();
-    const old = w.creds.mint(w.a, "gen-1", "launch")!;
+    const old = must(w.creds.mint(w.a, "gen-1", "launch"));
     w.register(w.a, "a@rig-c", "gen-1");
     vi.spyOn(w.store, "record").mockImplementation(() => { throw new Error("issuance failed"); });
     expect(w.creds.respawnIssuer().issue(w.a)).toMatchObject({ ok: true, value: null });
@@ -170,7 +171,7 @@ describe("workspaces-8en0: a credential acts for its seat only while it is that 
 
   it("when revocation cannot be recorded, refuses the respawn and preserves the predecessor", () => {
     const w = world();
-    const old = w.creds.mint(w.a, "gen-1", "launch")!;
+    const old = must(w.creds.mint(w.a, "gen-1", "launch"));
     w.register(w.a, "a@rig-c", "gen-1");
     vi.spyOn(w.store, "revokeSeat").mockImplementation(() => { throw new Error("store unwritable"); });
     expect(w.creds.respawnIssuer().issue(w.a)).toMatchObject({ ok: false, code: "seat_credential_revoke_failed" });
@@ -180,7 +181,7 @@ describe("workspaces-8en0: a credential acts for its seat only while it is that 
 
   it("restores the predecessor if a prepared respawn does not happen", () => {
     const w = world();
-    const old = w.creds.mint(w.a, "gen-1", "launch")!;
+    const old = must(w.creds.mint(w.a, "gen-1", "launch"));
     w.register(w.a, "a@rig-c", "gen-1");
     const prepared = w.creds.respawnIssuer().issue(w.a);
     expect(prepared.ok).toBe(true);
@@ -191,7 +192,7 @@ describe("workspaces-8en0: a credential acts for its seat only while it is that 
 
   it("does not undo an operator revocation made while a respawn was prepared", () => {
     const w = world();
-    const old = w.creds.mint(w.a, "gen-1", "launch")!;
+    const old = must(w.creds.mint(w.a, "gen-1", "launch"));
     w.register(w.a, "a@rig-c", "gen-1");
     const prepared = w.creds.respawnIssuer().issue(w.a);
     expect(prepared.ok).toBe(true);
@@ -202,7 +203,7 @@ describe("workspaces-8en0: a credential acts for its seat only while it is that 
 
   it("does not undo a rig archive made while a respawn was prepared", () => {
     const w = world();
-    const old = w.creds.mint(w.a, "gen-1", "launch")!;
+    const old = must(w.creds.mint(w.a, "gen-1", "launch"));
     w.register(w.a, "a@rig-c", "gen-1");
     const prepared = w.creds.respawnIssuer().issue(w.a);
     expect(prepared.ok).toBe(true);
@@ -212,7 +213,7 @@ describe("workspaces-8en0: a credential acts for its seat only while it is that 
   });
   it("a launch's credential acts for its seat once the launch is registered, and names the seat's session", () => {
     const w = world();
-    const minted = w.creds.mint(w.a, "gen-1", "launch")!;
+    const minted = must(w.creds.mint(w.a, "gen-1", "launch"));
     expect(w.creds.resolve(minted.credential.reveal())).toEqual({ kind: "stale" }); // not yet registered: gen-1 is not current
     w.register(w.a, "a@rig-c", "gen-1");
     expect(w.creds.resolve(minted.credential.reveal())).toEqual({ kind: "seat", seat: w.a, generation: "gen-1", sessionName: "a@rig-c" });
@@ -220,9 +221,9 @@ describe("workspaces-8en0: a credential acts for its seat only while it is that 
 
   it("invariant 1: the successor's registration makes the predecessor's credential stale, at that one write", () => {
     const w = world();
-    const first = w.creds.mint(w.a, "gen-1", "launch")!;
+    const first = must(w.creds.mint(w.a, "gen-1", "launch"));
     w.register(w.a, "a@rig-c", "gen-1");
-    const second = w.creds.mint(w.a, "gen-2", "handover")!;
+    const second = must(w.creds.mint(w.a, "gen-2", "handover"));
     expect(w.creds.resolve(first.credential.reveal())).toMatchObject({ kind: "seat" }); // the successor is not registered yet
     expect(w.creds.resolve(second.credential.reveal())).toEqual({ kind: "stale" });
     w.register(w.a, "a@rig-c", "gen-2");
@@ -232,17 +233,17 @@ describe("workspaces-8en0: a credential acts for its seat only while it is that 
 
   it("invariant 2: within one generation a respawn's credential supersedes the one it replaced", () => {
     const w = world();
-    const launched = w.creds.mint(w.a, "gen-1", "launch")!;
+    const launched = must(w.creds.mint(w.a, "gen-1", "launch"));
     w.register(w.a, "a@rig-c", "gen-1");
-    const respawned = w.creds.mintForCurrent(w.a)!;
+    const respawned = must(w.creds.mintForCurrent(w.a));
     expect(w.creds.resolve(launched.credential.reveal())).toEqual({ kind: "stale" });
     expect(w.creds.resolve(respawned.credential.reveal())).toMatchObject({ kind: "seat", seat: w.a, generation: "gen-1" });
   });
 
   it("invariant 3: a revoked credential acts for nobody, and only that seat's are revoked", () => {
     const w = world();
-    const a = w.creds.mint(w.a, "gen-a", "launch")!;
-    const b = w.creds.mint(w.b, "gen-b", "launch")!;
+    const a = must(w.creds.mint(w.a, "gen-a", "launch"));
+    const b = must(w.creds.mint(w.b, "gen-b", "launch"));
     w.register(w.a, "a@rig-c", "gen-a");
     w.register(w.b, "b@rig-c", "gen-b");
     expect(w.creds.revoke(w.a, "operator")).toBe(1);
@@ -254,12 +255,12 @@ describe("workspaces-8en0: a credential acts for its seat only while it is that 
 
   it("invariant 4: an abandoned respawn gives its credential back, so the running process keeps acting", () => {
     const w = world();
-    const launched = w.creds.mint(w.a, "gen-1", "launch")!;
+    const launched = must(w.creds.mint(w.a, "gen-1", "launch"));
     w.register(w.a, "a@rig-c", "gen-1");
     const failed = w.creds.mintForCurrent(w.a);
     w.creds.abandon(failed);
     expect(w.creds.resolve(launched.credential.reveal())).toMatchObject({ kind: "seat", seat: w.a });
-    expect(w.creds.resolve(failed!.credential.reveal())).toEqual({ kind: "unknown" });
+    expect(w.creds.resolve(must(failed).credential.reveal())).toEqual({ kind: "unknown" });
   });
 
   it("invariant 5: no generation, no credential", () => {
@@ -279,7 +280,7 @@ describe("workspaces-8en0: a credential acts for its seat only while it is that 
 
   it("removing the seat's node removes its credentials (cascade), so its credential is unknown", () => {
     const w = world();
-    const minted = w.creds.mint(w.a, "gen-1", "launch")!;
+    const minted = must(w.creds.mint(w.a, "gen-1", "launch"));
     w.register(w.a, "a@rig-c", "gen-1");
     new SqliteRigRecords(w.db, w.composedRigRepo).removeNode(w.rig, w.a, ["a@rig-c"]); // the real removal path, as rig remove and shrink take it
     expect(w.creds.resolve(minted.credential.reveal())).toEqual({ kind: "unknown" });
@@ -289,8 +290,8 @@ describe("workspaces-8en0: a credential acts for its seat only while it is that 
     const w = world();
     const otherRig = w.rigRepo.createRig("other").id;
     const otherSeat = w.rigRepo.addNode(otherRig, mintLogicalId("other")).id;
-    const old = w.creds.mint(w.a, "gen-a", "launch")!;
-    const other = w.creds.mint(otherSeat, "gen-b", "launch")!;
+    const old = must(w.creds.mint(w.a, "gen-a", "launch"));
+    const other = must(w.creds.mint(otherSeat, "gen-b", "launch"));
     w.register(w.a, "a@rig-c", "gen-a");
     w.register(otherSeat, "other@other", "gen-b");
     new SqliteRigRecords(w.db, w.composedRigRepo).archiveRig(w.rig);
@@ -300,8 +301,8 @@ describe("workspaces-8en0: a credential acts for its seat only while it is that 
 
   it("prunes only credentials revoked more than 30 days ago", () => {
     const w = world();
-    const expired = w.creds.mint(w.a, "gen-a", "launch")!;
-    const recent = w.creds.mint(w.b, "gen-b", "launch")!;
+    const expired = must(w.creds.mint(w.a, "gen-a", "launch"));
+    const recent = must(w.creds.mint(w.b, "gen-b", "launch"));
     w.register(w.a, "a@rig-c", "gen-a");
     w.register(w.b, "b@rig-c", "gen-b");
     w.creds.revoke(w.a, "operator");
@@ -314,8 +315,8 @@ describe("workspaces-8en0: a credential acts for its seat only while it is that 
 
   it("does not prune a revocation if it would make an older credential current", () => {
     const w = world();
-    const older = w.creds.mint(w.a, "gen-1", "launch")!;
-    const newer = w.creds.mint(w.a, "gen-1", "respawn")!;
+    const older = must(w.creds.mint(w.a, "gen-1", "launch"));
+    const newer = must(w.creds.mint(w.a, "gen-1", "respawn"));
     w.register(w.a, "a@rig-c", "gen-1");
     w.db.prepare("UPDATE seat_credentials SET revoked_at = datetime('now', '-31 days'), revoke_reason = 'operator' WHERE id = ?").run(newer.id);
     expect(w.store.pruneExpiredRevocations()).toBe(0);
@@ -325,7 +326,7 @@ describe("workspaces-8en0: a credential acts for its seat only while it is that 
 
   it("the store keeps a digest, never the value", () => {
     const w = world();
-    const minted = w.creds.mint(w.a, "gen-1", "launch")!;
+    const minted = must(w.creds.mint(w.a, "gen-1", "launch"));
     const rows = w.db.prepare("SELECT * FROM seat_credentials").all();
     expect(JSON.stringify(rows)).not.toContain(minted.credential.reveal());
     expect(JSON.stringify(rows)).not.toContain(minted.credential.reveal().slice(SEAT_CREDENTIAL_PREFIX.length));

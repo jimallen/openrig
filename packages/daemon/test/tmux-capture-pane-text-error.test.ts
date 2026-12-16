@@ -7,6 +7,7 @@ import { HcAdapter } from "../src/adapters/hc-adapter.js";
 import { HcClient, HcUnavailableError } from "../src/adapters/hc-client.js";
 import { hcTerminalName, SEAT_LABEL } from "../src/adapters/hc-host.js";
 import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js";
+import { must } from "./helpers/must.js";
 
 const PANE_TEXTS = [
   "no server running on /tmp/tmux-1000/default",
@@ -48,12 +49,12 @@ describe.skipIf(!findHc())("batched capture error classification, hc", { timeout
     const adapter = new HcAdapter(scratch.client());
     const names = await seats(adapter, text, 1);
     try {
-      expect((await adapter.probeSession(names[1]!)).state).toBe("absent");
+      expect((await adapter.probeSession(must(names[1]))).state).toBe("absent");
       const got = await adapter.capturePanesContent(names, 20);
-      expect(got!.get(names[1]!)).toMatchObject({ text: null, missing: true });
-      expect(got!.get(names[0]!)?.text).toContain(text);
-      expect(got!.get(names[0]!)?.missing).toBeUndefined();
-      for (const n of names.slice(2)) expect(got!.get(n)?.text).toContain(`${n} ok`);
+      expect(must(got).get(must(names[1]))).toMatchObject({ text: null, missing: true });
+      expect(must(got).get(must(names[0]))?.text).toContain(text);
+      expect(must(got).get(must(names[0]))?.missing).toBeUndefined();
+      for (const n of names.slice(2)) expect(must(got).get(n)?.text).toContain(`${n} ok`);
     } finally { for (const n of names) await adapter.killSession(n).catch(() => undefined); }
   });
 
@@ -68,9 +69,9 @@ describe.skipIf(!findHc())("batched capture error classification, hc", { timeout
       await scratch.client().call("terminal.kill", { terminal: hcTerminalName(second) });
       await expect.poll(async () => (await adapter.probeSession(second)).state, { timeout: 10_000 }).toBe("absent");
       const got = await adapter.capturePanesContent(names, 20);
-      expect(got!.get(second)?.text).toContain(`${second} ok`);
-      expect(got!.get(second)?.missing).toBeUndefined();
-      expect(got!.get(first)?.text).toContain("no server running");
+      expect(must(got).get(second)?.text).toContain(`${second} ok`);
+      expect(must(got).get(second)?.missing).toBeUndefined();
+      expect(must(got).get(first)?.text).toContain("no server running");
     } finally { for (const n of names) await adapter.killSession(n).catch(() => undefined); }
   });
 
@@ -83,8 +84,8 @@ describe.skipIf(!findHc())("batched capture error classification, hc", { timeout
     try {
       client.unreachableFor = hcTerminalName(third);
       const got = await adapter.capturePanesContent(names, 20);
-      expect(got!.has(third)).toBe(false);
-      for (const n of names.filter((x) => x !== third)) expect(got!.get(n)?.text, n).toBeTruthy();
+      expect(must(got).has(third)).toBe(false);
+      for (const n of names.filter((x) => x !== third)) expect(must(got).get(n)?.text, n).toBeTruthy();
       client.unreachableFor = null;
       expect(await adapter.capturePaneContent(third, 20)).toContain(`${third} ok`);
     } finally { for (const n of names) await adapter.killSession(n).catch(() => undefined); }

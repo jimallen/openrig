@@ -44,6 +44,7 @@ import { stubOf } from "./helpers/tmux-stub.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 import { targetNode } from "../src/domain/seat-messaging/target-node.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { must } from "./helpers/must.js";
 
 let db: Database.Database;
 let deps: AppDeps;
@@ -154,13 +155,13 @@ describe("P16 — domain-internal safety injections (the recurred class, pinned 
     db.prepare("INSERT INTO nodes (id, rig_id, logical_id, runtime) VALUES ('lzzv-new', 'lzzv-rig', 'dev.impl', 'claude-code')").run();
     db.prepare("INSERT INTO sessions (id, node_id, session_name, status) VALUES ('lzzv-session', 'lzzv-new', 'dev-impl@lzzv', 'running')").run();
     db.prepare("INSERT INTO bindings (id, node_id, attachment_type, tmux_session) VALUES ('lzzv-binding', 'lzzv-new', 'tmux', 'dev-impl@lzzv')").run();
-    const queue = deps.queueRepo!;
-    const outbox = deps.outboxHandler!;
-    const inbox = deps.claudeNativeInbox!;
+    const queue = must(deps.queueRepo);
+    const outbox = must(deps.outboxHandler);
+    const inbox = must(deps.claudeNativeInbox);
     const item = await queue.create({ nudge: false, sourceSession: "queue@system", destinationSession: "dev-impl@lzzv", body: "wake" });
     const row = outbox.record({ messageClass: "content", outboxId: "wake-intent-lzzv", senderSession: "queue@system", destinationSession: "dev-impl@lzzv", body: "wake", auditPointer: item.qitemId }, targetNode.node(mintNodeId("lzzv-old")));
     const nativeSetup = new OutboxHandler(db);
-    expect(nativeSetup.claimNative(row.outboxId, "a".repeat(24), "2000-01-01T00:00:00.000Z", null, outbox.claimDelivery([row.outboxId], "wake")!)).toBe(true);
+    expect(nativeSetup.claimNative(row.outboxId, "a".repeat(24), "2000-01-01T00:00:00.000Z", null, must(outbox.claimDelivery([row.outboxId], "wake")))).toBe(true);
     expect(nativeSetup.completeNativeWrite(row.outboxId)).toBe(true);
     const result = inbox.sweep();
     expect(result.settled).toContainEqual(expect.objectContaining({ outboxId: row.outboxId, evidence: "target_replaced" }));
@@ -176,8 +177,8 @@ describe("P16 — domain-internal safety injections (the recurred class, pinned 
   it("shares the library service's context-pack shelf with the library profile source", () => {
     expect(deps.contextPackLibrary).toBeDefined();
     expect(deps.libraryProfileSource).toBeDefined();
-    const libraryShelf: unknown = Reflect.get(deps.contextPackLibrary!, "shelf");
-    const profileShelf: unknown = Reflect.get(deps.libraryProfileSource!, "shelf");
+    const libraryShelf: unknown = Reflect.get(must(deps.contextPackLibrary), "shelf");
+    const profileShelf: unknown = Reflect.get(must(deps.libraryProfileSource), "shelf");
     expect(libraryShelf).toBeDefined();
     expect(profileShelf).toBe(libraryShelf);
   });
@@ -185,7 +186,7 @@ describe("P16 — domain-internal safety injections (the recurred class, pinned 
   it("QueueRepository.validateRig is the topology gate, not the permissive default (recurrence #1)", async () => {
     // behavioral probe through the composed object: an unknown-rig destination must refuse.
     await expect(
-      deps.queueRepo!.create({
+      must(deps.queueRepo).create({
         sourceSession: "a@known-nowhere",
         destinationSession: "b@definitely-unregistered-rig",
         body: "wiring probe",
@@ -215,7 +216,7 @@ describe("P16 — domain-internal safety injections (the recurred class, pinned 
     const sampler = priv<(() => unknown) | null>(contextMonitor, "providerWindowSampler");
     expect(sampler, "startup passes the provider-window sampler").toBeTypeOf("function");
     // It reads this daemon's provider-usage directory (none in the fixture home yet): a list, not a throw.
-    expect(Array.isArray(sampler!())).toBe(true);
+    expect(Array.isArray(must(sampler)())).toBe(true);
   });
 
   it("ClassifierLeaseManager.isAlive is attached post-construction (the lease-liveness seam)", () => {
@@ -282,16 +283,16 @@ describe("OF-2 — startup wiring of name-keyed lookups is live-first (composed 
 
   it("deps.wakeResolveService resolves the live seat's resume token, not the archived predecessor's", () => {
     const { liveSessionId } = seedLiveAndArchived();
-    const resolution = deps.wakeResolveService!.resolve(NAME);
+    const resolution = must(deps.wakeResolveService).resolve(NAME);
     expect(resolution).toMatchObject({ resolved: true, token: "LIVE-TOKEN", runtime: "codex", sessionId: liveSessionId });
   });
 
   it("the queue's waiting-activity reader reads the live node's seat state", () => {
     const { liveNodeId } = seedLiveAndArchived();
-    const spy = vi.spyOn(deps.seatActivityService!, "getSeatState");
+    const spy = vi.spyOn(must(deps.seatActivityService), "getSeatState");
     const reader = priv<((session: string) => unknown) | undefined>(deps.queueRepo, "activityReader");
     expect(reader, "startup must attach the queue activity reader").toBeDefined();
-    reader!(NAME);
+    must(reader)(NAME);
     expect(spy).toHaveBeenCalledWith(liveNodeId);
     spy.mockRestore();
   });
@@ -406,7 +407,7 @@ describe("OF-270 — a Pi seat's stored model_overrides reach BOTH launch adapte
     const bare = rigRepo.addNode(rig.id, mintLogicalId("verify.sec"), { runtime: "pi" });
     registry.registerSession(bare.id, mintSessionName("verify-sec@of270wire"));
 
-    const launch = priv<(s: string) => unknown>(deps.runtimeAdapters!["pi"], "modelOverridesFor");
+    const launch = priv<(s: string) => unknown>(must(deps.runtimeAdapters)["pi"], "modelOverridesFor");
     const resume = priv<(s: string) => unknown>(priv(priv(deps.restoreOrchestrator.orchestrator, "piResume"), "options"), "modelOverridesFor");
     expect(launch, "PiRuntimeAdapter carries a lookup (startup hands it over)").toBeTypeOf("function");
     expect(resume, "PiResumeAdapter carries a lookup (startup hands it over)").toBeTypeOf("function");
@@ -430,7 +431,7 @@ describe("OF-279 — the host's operator login folder and a Pi seat's models-lin
     const bare = rigRepo.addNode(rig.id, mintLogicalId("verify.sec"), { runtime: "pi" });
     registry.registerSession(bare.id, mintSessionName("verify-sec@of279wire"));
 
-    const launchOptions = deps.runtimeAdapters!["pi"];
+    const launchOptions = must(deps.runtimeAdapters)["pi"];
     const resumeOptions = priv(priv(deps.restoreOrchestrator.orchestrator, "piResume"), "options");
     const dirs = [["launch adapter", priv<() => unknown>(launchOptions, "operatorLoginDirFor")], ["resume adapter", priv<() => unknown>(resumeOptions, "operatorLoginDirFor")]] as const;
     const links = [["launch adapter", priv<(s: string) => unknown>(launchOptions, "linkOperatorModelsFor")], ["resume adapter", priv<(s: string) => unknown>(resumeOptions, "linkOperatorModelsFor")]] as const;
@@ -466,19 +467,19 @@ describe("workspaces-cit5 — the parked-owner consumer's diagnosis reads the re
     db.prepare("UPDATE sessions SET status = 'running' WHERE session_name = ?").run(SESSION);
     // The diagnosis reads the structural observation only for a seat the oracle has a state for: give it one (idle at the prompt).
     const seat = { seatNodeId: node.id, sessionName: mintSessionName(SESSION) };
-    deps.seatActivityService!.declareRungInventory(seat, {
+    must(deps.seatActivityService).declareRungInventory(seat, {
       adapterId: "claude-code-adapter", runtime: "claude-code",
       rungs: [{ rung: "lifecycle-hooks", lifecycleCoverage: "full", initialTrust: "authoritative" }],
     });
-    deps.seatActivityService!.reportEvidence({
+    must(deps.seatActivityService).reportEvidence({
       ...seat, rung: "lifecycle-hooks", sourceId: "claude-code:hooks", seq: 1, observedAt: new Date().toISOString(), activity: "idle-at-prompt",
     });
-    expect(deps.seatActivityService!.getSeatState(node.id), "the seeded seat has an arbitrated state").not.toBeNull();
-    const spy = vi.spyOn(deps.seatStructuralActivityService!, "getStructuralActivity");
+    expect(must(deps.seatActivityService).getSeatState(node.id), "the seeded seat has an arbitrated state").not.toBeNull();
+    const spy = vi.spyOn(must(deps.seatStructuralActivityService), "getStructuralActivity");
     try {
-      const policy = deps.watchdogPolicyEngine!.resolvePolicy(PARKED_OWNER_POLICY_NAME);
+      const policy = must(deps.watchdogPolicyEngine).resolvePolicy(PARKED_OWNER_POLICY_NAME);
       expect(policy, "startup must register the parked-owner consumer").toBeDefined();
-      await policy!.evaluate(stubOf<PolicyJob>({ jobId: "cit5-wire-job", policy: PARKED_OWNER_POLICY_NAME, target: { session: `${PARKED_OWNER_POLICY_NAME}@cit5wire` } }));
+      await must(policy).evaluate(stubOf<PolicyJob>({ jobId: "cit5-wire-job", policy: PARKED_OWNER_POLICY_NAME, target: { session: `${PARKED_OWNER_POLICY_NAME}@cit5wire` } }));
       expect(spy).toHaveBeenCalledWith(SESSION);
     } finally {
       spy.mockRestore();
@@ -566,10 +567,10 @@ describe("workspaces-cit5 — the parked-owner consumer's diagnosis reads the re
       "m7-rig": [[realSafeGate], [shellAlias]],
     });
     try {
-      const validRes = deps.workflowRuntime!.validate(validSpecPath, () => ({ alive: true }));
+      const validRes = must(deps.workflowRuntime).validate(validSpecPath, () => ({ alive: true }));
       expect(validRes.ok, JSON.stringify(validRes.issues)).toBe(true);
 
-      const shellRes = deps.workflowRuntime!.validate(shellAliasSpecPath, () => ({ alive: true }));
+      const shellRes = must(deps.workflowRuntime).validate(shellAliasSpecPath, () => ({ alive: true }));
       expect(shellRes.ok).toBe(false);
       expect(shellRes.issues.map((i) => i.code)).toContain("guarded_exec_policy_denied");
     } finally {
@@ -620,19 +621,19 @@ describe("tb12y — startup carries a nudge failure's typed evidence to the stor
 
   const storedClass = (qitemId: string) =>
     (daemon.db.prepare("SELECT last_nudge_failure_class AS c FROM queue_items WHERE qitem_id = ?").get(qitemId) as { c: string | null }).c;
-  const newItem = () => daemon.deps.queueRepo!.create({ nudge: false, sourceSession: "queue@system", destinationSession: "dev-impl@tb12y", body: "wake" });
+  const newItem = () => must(daemon.deps.queueRepo).create({ nudge: false, sourceSession: "queue@system", destinationSession: "dev-impl@tb12y", body: "wake" });
 
   it("the native settlement deps pass the failure's typed reason through", async () => {
     expect(native, "startup must hand its settlement deps to the native failover").toBeDefined();
     const item = await newItem();
-    native!.recordNudgeAttempt(item.qitemId, "failed:fallback send refused", { transportReason: "session_missing" });
+    must(native).recordNudgeAttempt(item.qitemId, "failed:fallback send refused", { transportReason: "session_missing" });
     expect(storedClass(item.qitemId)).toBe("permanent-topology");
   });
 
   it("the parked-owner consumer's row port passes the failure's typed reason through", async () => {
     expect(parked, "startup must build the parked-owner consumer").toBeDefined();
     const item = await newItem();
-    parked!.rows.recordNudgeResult(item.qitemId, "failed: parked-owner wake delivery — refused", { transportReason: "wait_for_idle_timeout" });
+    must(parked).rows.recordNudgeResult(item.qitemId, "failed: parked-owner wake delivery — refused", { transportReason: "wait_for_idle_timeout" });
     expect(storedClass(item.qitemId)).toBe("transient");
   });
 });

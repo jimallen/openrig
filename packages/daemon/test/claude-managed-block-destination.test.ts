@@ -61,6 +61,7 @@ import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
+import { must } from "./helpers/must.js";
 
 // #25 — a rig can send Claude Code's OpenRig-managed blocks to CLAUDE.local.md
 // instead of the (often git-tracked) CLAUDE.md. These drive the real
@@ -281,7 +282,7 @@ describe("#25 selected-file semantics — preservation, idempotence, the other f
     const userLocal = "# My local notes\n\nprefer short answers\n";
     const f = fixture(LOCAL, { claudeMd: OLD_BLOCKS_CLAUDE_MD, claudeLocalMd: userLocal });
     await launched(f);
-    const local = f.read("CLAUDE.local.md")!;
+    const local = must(f.read("CLAUDE.local.md"));
     expect(local.startsWith(userLocal.trimEnd())).toBe(true);
     expect(local).toContain(BEGIN);
     expect(f.read("CLAUDE.md")).toBe(OLD_BLOCKS_CLAUDE_MD);
@@ -292,19 +293,19 @@ describe("#25 selected-file semantics — preservation, idempotence, the other f
     const f = fixture(LOCAL, { claudeLocalMd: "user line\n" });
     const rigId = await launched(f);
     const first = f.read("CLAUDE.local.md");
-    const node = f.rigRepo.getRig(mintRigId(rigId))!.nodes[0]!;
+    const node = must(must(f.rigRepo.getRig(mintRigId(rigId))).nodes[0]);
     const ctx = f.db.prepare("SELECT projection_entries_json, resolved_files_json FROM node_startup_context WHERE node_id = ?")
       .get(node.id) as { projection_entries_json: string; resolved_files_json: string };
     const binding = { cwd: f.cwd } as NodeBinding; // no destination on the binding: the rig row decides
     const files = (JSON.parse(ctx.resolved_files_json) as ResolvedStartupFile[]).filter((file) => file.deliveryHint === "guidance_merge");
     await f.claude.deliverStartup(files, { ...binding, claudeManagedBlockFile: "CLAUDE.local.md" });
     await f.claude.deliverStartup(files, { ...binding, claudeManagedBlockFile: "CLAUDE.local.md" });
-    const again = f.read("CLAUDE.local.md")!;
+    const again = must(f.read("CLAUDE.local.md"));
     // Blocks are replaced in place, never duplicated. mergeManagedBlock's trailing
     // blank-line growth on re-merge predates #25 and is file-independent (parity below).
     const count = (text: string) => text.split(BEGIN).length - 1;
-    expect(count(again)).toBe(count(first!));
-    expect(again.trimEnd()).toBe(first!.trimEnd());
+    expect(count(again)).toBe(count(must(first)));
+    expect(again.trimEnd()).toBe(must(first).trimEnd());
 
     fs.writeFileSync(nodePath.join(f.cwd, "CLAUDE.md"), "user line\n");
     for (let i = 0; i < 3; i++) await f.claude.deliverStartup(files, binding);
@@ -357,8 +358,8 @@ describe("#25 carriage — the selection holds across the lifecycle", () => {
   async function restoreAfterRestart(withResumeToken: boolean) {
     const f = fixture(LOCAL, { claudeMd: OLD_BLOCKS_CLAUDE_MD });
     const rigId = await launched(f);
-    const node = f.rigRepo.getRig(mintRigId(rigId))!.nodes[0]!;
-    const session = f.sessionRegistry.getSessionsForRig(mintRigId(rigId)).find((s) => s.nodeId === node.id)!;
+    const node = must(must(f.rigRepo.getRig(mintRigId(rigId))).nodes[0]);
+    const session = must(f.sessionRegistry.getSessionsForRig(mintRigId(rigId)).find((s) => s.nodeId === node.id));
     forceSessionStatus(f.sessionRegistry, session.id, "running");
     if (!withResumeToken) f.db.prepare("UPDATE sessions SET resume_type = NULL, resume_token = NULL WHERE node_id = ?").run(node.id);
     const snapshotRepo = new SqliteSnapshotRepository(f.db);
@@ -389,7 +390,7 @@ describe("#25 carriage — the selection holds across the lifecycle", () => {
 
   it("restore with a fresh-primed relaunch replays the blocks into CLAUDE.local.md only", { timeout: 30000 }, async () => {
     const { f, restored } = await restoreAfterRestart(false);
-    expect(restored.result.nodes[0]!.status, JSON.stringify(restored)).not.toBe("failed");
+    expect(must(restored.result.nodes[0]).status, JSON.stringify(restored)).not.toBe("failed");
     expect(f.read("CLAUDE.local.md")).toContain(BEGIN);
     expect(f.read("CLAUDE.md")).toBe(OLD_BLOCKS_CLAUDE_MD);
   });
@@ -400,7 +401,7 @@ describe("#25 carriage — the selection holds across the lifecycle", () => {
   // other file is still never written.
   it("restore by exact native resume puts the missing blocks back in the rig's selected file (here CLAUDE.local.md), never the other", { timeout: 30000 }, async () => {
     const { f, restored } = await restoreAfterRestart(true);
-    expect(restored.result.nodes[0]!.status, JSON.stringify(restored)).not.toBe("failed");
+    expect(must(restored.result.nodes[0]).status, JSON.stringify(restored)).not.toBe("failed");
     expect(f.read("CLAUDE.local.md")).toContain(BEGIN);
     expect(f.read("CLAUDE.md")).toBe(OLD_BLOCKS_CLAUDE_MD);
   });
@@ -409,8 +410,8 @@ describe("#25 carriage — the selection holds across the lifecycle", () => {
     const f = fixture(LOCAL, { claudeMd: OLD_BLOCKS_CLAUDE_MD });
     const rigId = await launched(f);
     fs.rmSync(nodePath.join(f.cwd, "CLAUDE.local.md"));
-    const node = f.rigRepo.getRig(mintRigId(rigId))!.nodes[0]!;
-    const session = f.sessionRegistry.getSessionsForRig(mintRigId(rigId)).find((s) => s.nodeId === node.id)!;
+    const node = must(must(f.rigRepo.getRig(mintRigId(rigId))).nodes[0]);
+    const session = must(f.sessionRegistry.getSessionsForRig(mintRigId(rigId)).find((s) => s.nodeId === node.id));
     const ctx = f.db.prepare("SELECT projection_entries_json, resolved_files_json, startup_actions_json FROM node_startup_context WHERE node_id = ?")
       .get(node.id) as { projection_entries_json: string; resolved_files_json: string; startup_actions_json: string };
     // Same startNode inputs seat-lifecycle-service builds for launchFresh/continueFreshStartup.

@@ -15,12 +15,13 @@ import { NO_PROTECTED_PATHS } from "../src/domain/files/path-safety.js";
 import { SeenStore, type StateFsOps } from "../src/domain/gateway/slack/state-store.js";
 import type { OutboundDecision } from "../src/domain/gateway/protocol.js";
 import type { SlackTransport } from "../src/domain/gateway/slack/slack-api.js";
+import { must } from "./helpers/must.js";
 
 function memFs(): StateFsOps {
   const files: Map<string, string> = new Map();
   return {
     readFileIfPresent: (p: string) => files.get(p) ?? null,
-    readFileSync: (p) => { if (!files.has(p)) throw new Error("ENOENT"); return files.get(p)!; },
+    readFileSync: (p) => { if (!files.has(p)) throw new Error("ENOENT"); return must(files.get(p)); },
     appendFileSync: (p, d) => files.set(p, (files.get(p) ?? "") + d),
     writeFileSync: (p, d) => files.set(p, d),
     rename: (a, b) => { files.set(b, files.get(a) ?? ""); files.delete(a); },
@@ -95,16 +96,16 @@ describe("S10 outbound images — external-upload flow (founder screenshot class
     const urls = calls.map((c) => c.url);
     expect(urls[0]).toBe("https://slack.com/api/chat.postMessage"); // text first — the thread anchor
     expect(urls[1]).toBe("https://slack.com/api/files.getUploadURLExternal");
-    expect(calls[1]!.contentType).toBe("application/x-www-form-urlencoded; charset=utf-8");
-    expect(calls[1]!.body).toEqual({ filename: "founder-shot.png", length: "2048" });
+    expect(must(calls[1]).contentType).toBe("application/x-www-form-urlencoded; charset=utf-8");
+    expect(must(calls[1]).body).toEqual({ filename: "founder-shot.png", length: "2048" });
     expect(urls[2]).toBe("https://files.slack.invalid/put/abc");
-    expect(calls[2]!.contentType).toBe("application/octet-stream");
+    expect(must(calls[2]).contentType).toBe("application/octet-stream");
     expect(urls[3]).toBe("https://slack.com/api/files.completeUploadExternal");
-    expect(calls[3]!.contentType).toBe("application/x-www-form-urlencoded; charset=utf-8");
-    const complete = calls[3]!.body as Record<string, string>;
+    expect(must(calls[3]).contentType).toBe("application/x-www-form-urlencoded; charset=utf-8");
+    const complete = must(calls[3]).body as Record<string, string>;
     expect(complete["channel_id"]).toBe("C-TEST");
     expect(complete["thread_ts"]).toBe("9000.1"); // attached into the posted root's thread
-    expect(JSON.parse(complete["files"]!)).toEqual([{ id: "F-ID-1", title: "screenshot" }]);
+    expect(JSON.parse(must(complete["files"]))).toEqual([{ id: "F-ID-1", title: "screenshot" }]);
     // no dead files.upload call anywhere
     expect(urls.some((u) => u.endsWith("/files.upload"))).toBe(false);
   });
@@ -113,8 +114,8 @@ describe("S10 outbound images — external-upload flow (founder screenshot class
     const { transport, calls } = slackFetch();
     await makeDeliver(transport)(decision("https://example.invalid/board.png"));
     expect(calls.map((c) => c.url)).toEqual(["https://slack.com/api/chat.postMessage"]);
-    const blocks = (calls[0]!.body as { blocks: { type: string; image_url?: string }[] }).blocks;
-    expect(blocks.find((b) => b.type === "image")!.image_url).toBe("https://example.invalid/board.png");
+    const blocks = (must(calls[0]).body as { blocks: { type: string; image_url?: string }[] }).blocks;
+    expect(must(blocks.find((b) => b.type === "image")).image_url).toBe("https://example.invalid/board.png");
   });
 
   it("a non-uploadable local ref (reader returns null) is a clean skip — text only", async () => {
@@ -218,8 +219,8 @@ describe("local attachments: images, video and PDF from disk, size-capped, misse
     expect(out.ok).toBe(true);
     expect(calls.map((c) => c.url)).toEqual(["https://slack.com/api/chat.postMessage", "https://slack.com/api/files.getUploadURLExternal",
       "https://files.slack.invalid/put/abc", "https://slack.com/api/files.completeUploadExternal"]);
-    expect(calls[1]!.body).toEqual({ filename: "walkthrough.mp4", length: "3000" });
-    expect(calls[2]!.body).toBe("<3000 bytes>");
+    expect(must(calls[1]).body).toEqual({ filename: "walkthrough.mp4", length: "3000" });
+    expect(must(calls[2]).body).toBe("<3000 bytes>");
     expect(logs.join("\n")).toMatch(/uploaded walkthrough\.mp4 into thread 9000\.1/);
   });
 
@@ -285,9 +286,9 @@ describe("#47 — a non-image https evidenceRef never becomes a Block Kit image 
     const out = await makeDeliver(transport)(decision(url));
     expect(out.ok).toBe(true);
     expect(calls.map((call) => call.url)).toEqual(["https://slack.com/api/chat.postMessage"]);
-    expect(JSON.stringify(calls[0]!.body)).not.toContain(url);
-    expect(JSON.stringify(calls[0]!.body)).not.toContain("Evidence:");
-    expect((calls[0]!.body as { blocks: { type: string }[] }).blocks.some((block) => block.type === "image")).toBe(false);
+    expect(JSON.stringify(must(calls[0]).body)).not.toContain(url);
+    expect(JSON.stringify(must(calls[0]).body)).not.toContain("Evidence:");
+    expect((must(calls[0]).body as { blocks: { type: string }[] }).blocks.some((block) => block.type === "image")).toBe(false);
   });
 
   it.each([
@@ -309,7 +310,7 @@ describe("#47 — a non-image https evidenceRef never becomes a Block Kit image 
     const { transport, calls } = slackFetch();
     const out = await makeDeliver(transport)(decision("https://gitlab.com/acme/team/-/work_items/10"));
     expect(out.ok).toBe(true);
-    const body = calls[0]!.body as { blocks: { type: string; image_url?: string }[]; text: string };
+    const body = must(calls[0]).body as { blocks: { type: string; image_url?: string }[]; text: string };
     expect(body.blocks.filter((b) => b.type === "image")).toHaveLength(0);
     const contexts = body.blocks.filter((b) => b.type === "context");
     expect(JSON.stringify(contexts)).toContain("https://gitlab.com/acme/team/-/work_items/10");
@@ -319,10 +320,10 @@ describe("#47 — a non-image https evidenceRef never becomes a Block Kit image 
   it("an https image URL with a query string still rides as a Block Kit image (no behavior change)", async () => {
     const { transport, calls } = slackFetch();
     await makeDeliver(transport)(decision("https://example.invalid/board.png?width=800"));
-    const blocks = (calls[0]!.body as { blocks: { type: string; image_url?: string }[] }).blocks;
+    const blocks = (must(calls[0]).body as { blocks: { type: string; image_url?: string }[] }).blocks;
     const images = blocks.filter((b) => b.type === "image");
     expect(images).toHaveLength(1);
-    expect(images[0]!.image_url).toBe("https://example.invalid/board.png?width=800");
-    expect((calls[0]!.body as { text: string }).text).not.toContain("Evidence:");
+    expect(must(images[0]).image_url).toBe("https://example.invalid/board.png?width=800");
+    expect((must(calls[0]).body as { text: string }).text).not.toContain("Evidence:");
   });
 });

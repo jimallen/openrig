@@ -26,6 +26,7 @@ import { workflowStores } from "./helpers/workflow-stores.js";
 import { SqliteWorkflowInstances } from "../src/adapters/sqlite-workflow-instances.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { testHostRegistryPath, testSharedDocsRigsRoot } from "./helpers/host-environment.js";
+import { must } from "./helpers/must.js";
 
 interface ProfileWorkflowStep {
   id: string;
@@ -85,7 +86,7 @@ describe("project-owned boundary profile", () => {
     expect(first.sources.map((s) => s.kind)).toEqual(["project", "mission"]);
     expect(first.workflowSpec?.steps[0]).toMatchObject({ re_present_after_seconds: 300, re_present_max_seconds: 3600 });
     expect(compileProjectLifecycle({ missionPath: resolve(missionPath, "./mission.yaml"), operationKey: "different" }).compiledInputDigest).toBe(first.compiledInputDigest);
-    project.lifecycle.profiles!["release-boundary-v0"]!.workflow.steps[0]!.objective = "Revised policy";
+    must(must(must(project.lifecycle.profiles)["release-boundary-v0"]).workflow.steps[0]).objective = "Revised policy";
     save();
     expect(compile().compiledInputDigest).not.toBe(first.compiledInputDigest);
   });
@@ -100,7 +101,7 @@ describe("project-owned boundary profile", () => {
   });
 
   it.each(ids)("refuses missing required step %s", (id) => {
-    const profile = project.lifecycle.profiles!["release-boundary-v0"]!;
+    const profile = must(must(project.lifecycle.profiles)["release-boundary-v0"]);
     profile.workflow.steps = profile.workflow.steps.filter((s) => s.id !== id);
     save();
     expect(compile).toThrow(expect.objectContaining({ code: "lifecycle_required_step_missing", details: { missing: [id] } }));
@@ -117,12 +118,12 @@ describe("project-owned boundary profile", () => {
   });
 
   it("permits an explicit override but preserves required IDs and prerequisite order", () => {
-    const workflow = structuredClone(project.lifecycle.profiles!["release-boundary-v0"]!.workflow);
-    workflow.roles["orchestrator"]!.preferred_targets = ["other@example"];
+    const workflow = structuredClone(must(must(project.lifecycle.profiles)["release-boundary-v0"]).workflow);
+    must(workflow.roles["orchestrator"]).preferred_targets = ["other@example"];
     mission["lifecycle"] = { profile: "release-boundary-v0", mode: "override", workflow };
     save();
     expect(compile()).toMatchObject({ eligible: true, graphSource: { mode: "mission-override" } });
-    workflow.steps.find((s) => s.id === "public-release")!.depends_on = ["mission-outcome"];
+    must(workflow.steps.find((s) => s.id === "public-release")).depends_on = ["mission-outcome"];
     save();
     expect(compile).toThrow(expect.objectContaining({ code: "lifecycle_required_order_changed" }));
     workflow.steps = workflow.steps.filter((s) => s.id !== "exact-cut-substance");
@@ -131,8 +132,8 @@ describe("project-owned boundary profile", () => {
   });
 
   it.each([undefined, 100])("refuses an override retaining required ancestry but adding a prerequisite cycle, max_hops=%s", (maxHops) => {
-    const workflow = structuredClone(project.lifecycle.profiles!["release-boundary-v0"]!.workflow);
-    workflow.steps.find((step) => step.id === "record-shipped")!.depends_on!.push("release-boundary");
+    const workflow = structuredClone(must(must(project.lifecycle.profiles)["release-boundary-v0"]).workflow);
+    must(must(workflow.steps.find((step) => step.id === "record-shipped")).depends_on).push("release-boundary");
     if (maxHops !== undefined) workflow.loop_guards = { max_hops: maxHops };
     mission["lifecycle"] = { profile: "release-boundary-v0", mode: "override", workflow };
     save();
@@ -142,7 +143,7 @@ describe("project-owned boundary profile", () => {
   });
 
   it.each([
-    ["ambiguous", { workflow: example.lifecycle.profiles!["release-boundary-v0"]!.workflow }, "lifecycle_override_ambiguous"],
+    ["ambiguous", { workflow: must(must(example.lifecycle.profiles)["release-boundary-v0"]).workflow }, "lifecycle_override_ambiguous"],
     ["unknown mode", { mode: "merge", workflow: {} }, "lifecycle_override_ambiguous"],
     ["empty mode", { mode: "extend" }, "lifecycle_manifest_shape_invalid"],
     ["unknown key", { workflow_ref: "ignored.yaml" }, "lifecycle_boundary_unknown_key"],
@@ -164,7 +165,7 @@ describe("project-owned boundary profile", () => {
   });
 
   it("preserves legacy mission precedence explicitly until a project graph is installed", () => {
-    const workflow = project.lifecycle.profiles!["release-boundary-v0"]!.workflow;
+    const workflow = must(must(project.lifecycle.profiles)["release-boundary-v0"]).workflow;
     delete project.lifecycle.profiles;
     mission["lifecycle"] = { profile: "release-boundary-v0", workflow };
     save();
@@ -189,7 +190,7 @@ describe("project-owned boundary profile", () => {
       const instanceId = created.instance.instanceId;
       expect(runtime.inspect(instanceId).boundaryObligations.map((s) => s.stepId)).toEqual(successor ? [...ids, "activate-successor"] : ids);
       expect(runtime.inspect(instanceId).boundaryObligations.every((s) => s.receipt === null)).toBe(true);
-      const start = runtime.inspect(instanceId).frontier[0]!;
+      const start = must(runtime.inspect(instanceId).frontier[0]);
       const mutationCount = () => db.prepare("SELECT total_changes() n").get();
       const before = mutationCount();
       await expect(runtime.project({ instanceId, currentPacketId: start.packetId, exit: "handoff", actorSession: "orch@example" })).rejects.toMatchObject({ code: "lifecycle_receipt_required" });
@@ -198,7 +199,7 @@ describe("project-owned boundary profile", () => {
       await runtime.project({ instanceId, currentPacketId: start.packetId, exit: "waiting", actorSession: "orch@example", blockedOn: "await exact evidence" });
       expect(runtime.inspect(instanceId).boundaryObligations[0]).toMatchObject({ state: "waiting", receiptState: "missing" });
       for (const id of ids) {
-        const packet = runtime.inspect(instanceId).frontier[0]!;
+        const packet = must(runtime.inspect(instanceId).frontier[0]);
         expect(packet.stepId).toBe(id);
         if (id === "release-boundary") {
           const body = queue["getByIdOrThrow"](packet.packetId).body;
@@ -216,7 +217,7 @@ describe("project-owned boundary profile", () => {
       if (successor) {
         expect(view.frontier.map((p) => p.stepId)).toEqual(["activate-successor"]);
         expect(view.instance.status).toBe("active");
-        await runtime.project({ instanceId, currentPacketId: view.frontier[0]!.packetId, exit: "done", actorSession: "orch@example" });
+        await runtime.project({ instanceId, currentPacketId: must(view.frontier[0]).packetId, exit: "done", actorSession: "orch@example" });
         view = runtime.inspect(instanceId);
       }
       expect(view.instance.status).toBe("completed");

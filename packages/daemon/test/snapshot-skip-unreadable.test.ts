@@ -30,6 +30,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 vi.mock("../src/domain/kernel-boot.js", async (original) => ({ ...await original<typeof import("../src/domain/kernel-boot.js")>(), defaultProbeRuntimes: vi.fn(() => Promise.resolve({ codex: "ok", claudeCode: "ok" })) }));
 
 const NOT_JSON = "{not json";
@@ -50,7 +51,7 @@ describe("rig down and the periodic capture skip a seat whose saved startup cont
       .teardown(mintRigId(seat.rigId)).catch((err: unknown) => stubOf<Awaited<ReturnType<RigTeardownOrchestrator["teardown"]>> & { thrown?: string }>({ thrown: (err instanceof Error ? err.message : String(err)) }));
 
     expect(result.snapshotId, JSON.stringify(result)).toBeTruthy();
-    expect(copyOf(h.db, result.snapshotId!, seat.nodeId)).toBeNull();
+    expect(copyOf(h.db, must(result.snapshotId), seat.nodeId)).toBeNull();
     // Re-check Q1: a warning, not an error, so `rig down` exits 0 when everything else succeeded.
     expect(result.warnings?.join("\n")).toContain(WARNING("auto-pre-down", "dev.impl"));
     expect(result.errors).toEqual([]);
@@ -74,7 +75,7 @@ describe("rig down and the periodic capture skip a seat whose saved startup cont
 
     const snaps = h.snapshotRepo.listSnapshots(mintRigId(seat.rigId), { kind: "auto-periodic" });
     expect(snaps).toHaveLength(1);
-    expect(copyOf(h.db, snaps[0]!.id, seat.nodeId)).toBeNull();
+    expect(copyOf(h.db, must(snaps[0]).id, seat.nodeId)).toBeNull();
     expect(warn.mock.calls.flat().join("\n")).toContain(WARNING("auto-periodic", "dev.impl"));
     warn.mockRestore();
   });
@@ -97,8 +98,8 @@ describe("the auto-rehydrate captures skip a seat whose saved startup context is
       db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, '[]', '[]', '[]', 'claude-code')").run(node.id);
       return node;
     });
-    db.prepare("UPDATE node_startup_context SET resolved_files_json = ? WHERE node_id = ?").run(NOT_JSON, nodes[0]!.id);
-    return { rig, impl: nodes[0]!, qa: nodes[1]! };
+    db.prepare("UPDATE node_startup_context SET resolved_files_json = ? WHERE node_id = ?").run(NOT_JSON, must(nodes[0]).id);
+    return { rig, impl: must(nodes[0]), qa: must(nodes[1]) };
   }
   const rehydrated = (rigId: string) => db.prepare("SELECT id FROM snapshots WHERE rig_id = ? AND kind = 'auto-rehydrate'").all(rigId) as { id: string }[];
 
@@ -115,8 +116,8 @@ describe("the auto-rehydrate captures skip a seat whose saved startup context is
       expect(res.status, JSON.stringify(body)).not.toBe(500);
       const snaps = rehydrated(rig.id);
       expect(snaps).toHaveLength(1);
-      expect(copyOf(db, snaps[0]!.id, impl.id)).toBeNull();
-      expect(copyOf(db, snaps[0]!.id, qa.id)).toMatchObject({ runtime: "claude-code" });
+      expect(copyOf(db, must(snaps[0]).id, impl.id)).toBeNull();
+      expect(copyOf(db, must(snaps[0]).id, qa.id)).toMatchObject({ runtime: "claude-code" });
       expect(JSON.stringify(body)).toContain(WARNING("auto-rehydrate", "dev.impl"));
     });
   }
@@ -138,7 +139,7 @@ describe("the auto-rehydrate captures skip a seat whose saved startup context is
     expect(res.status).toBe(200);
     const snaps = rehydrated(rig.id);
     expect(snaps).toHaveLength(1);
-    expect(copyOf(db, snaps[0]!.id, node.id)).toBeNull();
+    expect(copyOf(db, must(snaps[0]).id, node.id)).toBeNull();
     expect(warn.mock.calls.flat().join("\n")).toContain(WARNING("auto-rehydrate", "operator.agent"));
   });
 });
@@ -158,9 +159,9 @@ describe("the startup route's other auto-rehydrate captures skip a seat whose sa
     setup = createTestApp(db, { podInstantiatorFsOps: { exists: fs.existsSync, readFile: (p: string) => fs.readFileSync(p, "utf8") } });
     vi.mocked(defaultProbeRuntimes).mockResolvedValue({ codex: "ok", claudeCode: "ok" });
     const kernel = await (await setup.app.request("/api/startup/kernel", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ runtime: "codex" }) })).json() as { rigId: string };
-    const rig = setup.rigRepo.getRig(mintRigId(kernel.rigId))!;
-    const other = rig.nodes.find((n) => n.logicalId === "operator.human")!;
-    const seat = rig.nodes.find((n) => n.logicalId === "advisor.lead")!;
+    const rig = must(setup.rigRepo.getRig(mintRigId(kernel.rigId)));
+    const other = must(rig.nodes.find((n) => n.logicalId === "operator.human"));
+    const seat = must(rig.nodes.find((n) => n.logicalId === "advisor.lead"));
     db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, '[]', ?, '[]', ?)").run(other.id, NOT_JSON, other.runtime ?? "codex");
     setup.tmuxAdapter.probeSession = vi.fn(() => Promise.resolve({ state: "absent" as const }));
     vi.spyOn(PodRigInstantiator.prototype, "launchBinding").mockResolvedValue(stubOf<Awaited<ReturnType<PodRigInstantiator["launchBinding"]>>>({ status: "launched" }));
@@ -171,7 +172,7 @@ describe("the startup route's other auto-rehydrate captures skip a seat whose sa
     expect(res.status, await res.clone().text()).not.toBe(500);
     const snaps = rehydrated(rig.rig.id);
     expect(snaps).toHaveLength(1);
-    expect(copyOf(db, snaps[0]!.id, other.id)).toBeNull();
+    expect(copyOf(db, must(snaps[0]).id, other.id)).toBeNull();
     expect(warn.mock.calls.flat().join("\n")).toContain(WARNING("auto-rehydrate", "operator.human"));
   });
 
@@ -188,15 +189,15 @@ describe("the startup route's other auto-rehydrate captures skip a seat whose sa
       db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, '[]', '[]', '[]', 'codex')").run(node.id);
       return node;
     });
-    db.prepare("UPDATE node_startup_context SET resolved_files_json = ? WHERE node_id = ?").run(NOT_JSON, other!.id);
+    db.prepare("UPDATE node_startup_context SET resolved_files_json = ? WHERE node_id = ?").run(NOT_JSON, must(other).id);
     setup.tmuxAdapter.probeSession = vi.fn(() => Promise.resolve({ state: "absent" as const }));
     vi.spyOn(console, "warn").mockImplementation(() => undefined);
 
-    const res = await post(rig.id, seat!.logicalId, { action: "resume", revision: startupRevision(db, seat!) });
+    const res = await post(rig.id, must(seat).logicalId, { action: "resume", revision: startupRevision(db, must(seat)) });
 
     expect(res.status, await res.clone().text()).not.toBe(500);
     const snaps = rehydrated(rig.id);
     expect(snaps).toHaveLength(1);
-    expect(copyOf(db, snaps[0]!.id, other!.id)).toBeNull();
+    expect(copyOf(db, must(snaps[0]).id, must(other).id)).toBeNull();
   });
 });
