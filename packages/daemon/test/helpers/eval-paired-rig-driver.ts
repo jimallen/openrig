@@ -22,12 +22,14 @@ import { claudeAuthStatusReader, type ClaudeAuthAnswer } from "../../src/domain/
 import type { UsageReadOutcome } from "../../src/domain/provider/usage-windows.js";
 import { validateAgentSpecFromYaml, validateRigSpecFromYaml } from "../../src/domain/spec-validation-service.js";
 import { evalClaudeHomeFirstRunGaps, resolveEvalClaudeHome } from "./eval-claude-home.js";
+import { piModelPreflight, type PiListModelsRunner } from "./eval-pi-model-preflight.js";
 import type { TaskTokenSeatRef, TaskTokenWindow } from "./eval-ledger.js";
 import {
   createLiveIsolatedRigArmRunner,
   resolvePiOperatorLoginConfig,
   type LiveIsolatedRigArmDeps,
   type PairedArmLedgerRegistry,
+  type PiOperatorLoginConfig,
 } from "./eval-paired-live-arm.js";
 import type { PairedAcceptanceVerdict, PairedGraphFacts } from "./eval-paired-report.js";
 import { fixedHostEnvironment } from "./host-environment.js";
@@ -444,6 +446,8 @@ export interface RigPairedArmDriverDeps {
   readonly accountHome?: string | null;
   /** Reads the login of one Claude home (default: `claude auth status --json` through the daemon's reader). */
   readonly readClaudeHomeLogin?: (home: string) => Promise<UsageReadOutcome<ClaudeAuthAnswer>>;
+  /** workspaces-8z5r3: runs `pi` for the pi model preflight (default: the real `pi` on the child environment's PATH). */
+  readonly runPiListModels?: PiListModelsRunner;
 }
 
 /** The daemon's own `claude auth status` reader, pointed at one Claude home (never opens a credential file). */
@@ -473,6 +477,7 @@ export class RigPairedArmDriver implements PairedArmDriver {
   private readonly parentEnv: Readonly<Record<string, string | undefined>>;
   private readonly accountHome: string | null | undefined;
   private readonly readClaudeHomeLogin: (home: string) => Promise<UsageReadOutcome<ClaudeAuthAnswer>>;
+  private readonly runPiListModels: PiListModelsRunner | undefined;
   /** Set only by a preflight that confirmed the eval Claude home is logged in; claude-code arms refuse without it. */
   private confirmedClaudeHome: { readonly evalHome: string; readonly operatorHome: string; readonly accountHome: string } | null = null;
 
@@ -494,6 +499,17 @@ export class RigPairedArmDriver implements PairedArmDriver {
     this.parentEnv = deps.parentEnv ?? process.env;
     this.accountHome = deps.accountHome;
     this.readClaudeHomeLogin = deps.readClaudeHomeLogin ?? defaultReadClaudeHomeLogin(this.parentEnv);
+    this.runPiListModels = deps.runPiListModels;
+  }
+
+  /** The operator Pi login a pi arm is given: one resolution, shared by the preflight and every pi arm. */
+  private piLoginConfig(): PiOperatorLoginConfig {
+    return resolvePiOperatorLoginConfig({
+      isolateUserHome: this.liveArmDeps?.isolateUserHome ?? false,
+      ...(this.liveArmDeps?.piOperatorLoginDir !== undefined
+        ? { explicitOperatorDir: this.liveArmDeps.piOperatorLoginDir }
+        : {}),
+    });
   }
 
   /** Capability predicate used by `runPairedEvals` to skip unsupported `(runtime, codeMode=true)` cells cleanly. */
@@ -506,8 +522,25 @@ export class RigPairedArmDriver implements PairedArmDriver {
    * resolve (fail closed: unset, default, missing, linked state) and `claude auth status` in it must report a
    * claude.ai login; otherwise the whole run is refused.
    */
-  async preflight(runtimes: readonly PairedEvalRuntime[]): Promise<void> {
+  async preflight(
+    runtimes: readonly PairedEvalRuntime[],
+    pinnedModels: Partial<Record<PairedEvalRuntime, string>> = {},
+  ): Promise<void> {
     this.confirmedClaudeHome = null;
+    // workspaces-8z5r3: the pinned pi model must resolve in a pi arm's environment (zero tokens), or no arm starts.
+    if (runtimes.includes("pi")) {
+      const pinned = pinnedModels.pi?.trim();
+      if (!pinned) throw new Error("RigPairedArmDriver: pi arms refused: pi_model_unresolvable: no pinned pi model to check");
+      const login = this.piLoginConfig();
+      const outcome = await piModelPreflight({
+        pinnedModel: pinned,
+        operatorLoginDir: login.operatorLoginDir,
+        linkOperatorModels: login.linkOperatorModels,
+        parentEnv: this.parentEnv,
+        ...(this.runPiListModels ? { runListModels: this.runPiListModels } : {}),
+      });
+      if (!outcome.ok) throw new Error(`RigPairedArmDriver: pi arms refused: ${outcome.reason}`);
+    }
     if (!runtimes.includes("claude-code")) return;
     const resolved = resolveEvalClaudeHome({
       env: this.parentEnv,
@@ -569,12 +602,7 @@ export class RigPairedArmDriver implements PairedArmDriver {
       const codeMode = request.codeMode === true;
       const rigName = buildPairedScratchRigName(request.caseId, request.arm.id, request.repetition, codeMode);
       const piLogin = request.runtime === "pi"
-        ? resolvePiOperatorLoginConfig({
-            isolateUserHome: this.liveArmDeps?.isolateUserHome ?? false,
-            ...(this.liveArmDeps?.piOperatorLoginDir !== undefined
-              ? { explicitOperatorDir: this.liveArmDeps.piOperatorLoginDir }
-              : {}),
-          })
+        ? this.piLoginConfig()
         : { operatorLoginDir: undefined, linkOperatorModels: false };
       const rigYaml = buildPairedScratchRigYaml({
         rigName,

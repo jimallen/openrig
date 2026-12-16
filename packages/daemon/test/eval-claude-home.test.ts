@@ -251,6 +251,9 @@ describe("workspaces-o0fxd: RigPairedArmDriver preflight and the claude arm", ()
         logins.push(home);
         return read(home);
       },
+      // workspaces-8z5r3: pi is among some runs' runtimes; its model preflight lists the pinned model (no real pi).
+      liveArmDeps: { piOperatorLoginDir: null },
+      runPiListModels: () => Promise.resolve({ exitCode: 0, output: "provider  model\nfake      m\n" }),
       runIsolatedRigArm(ctx) {
         contexts.push(ctx);
         return Promise.resolve({
@@ -267,7 +270,7 @@ describe("workspaces-o0fxd: RigPairedArmDriver preflight and the claude arm", ()
 
   it("confirms a logged-in eval home once and runs the arm with claude_config_dir and the receipt's homes", async () => {
     const { driver, contexts, logins } = driverWith();
-    await driver.preflight(["claude-code", "pi"]);
+    await driver.preflight(["claude-code", "pi"], { "claude-code": "claude-opus-5-5", pi: "fake/m" });
     expect(logins).toEqual([evalHome]);
     const out = await driver.executeArm(claudeRequest());
     await out.dispose?.();
@@ -322,7 +325,7 @@ describe("workspaces-o0fxd: RigPairedArmDriver preflight and the claude arm", ()
 
   it("asks nothing of the Claude home when claude-code is not an active runtime, and still refuses a claude arm", async () => {
     const { driver, logins } = driverWith({ evalClaudeHome: null });
-    await driver.preflight(["codex", "pi"]);
+    await driver.preflight(["codex", "pi"], { pi: "fake/m" });
     expect(logins).toEqual([]);
     await expect(driver.executeArm(claudeRequest())).rejects.toThrow(/no preflight confirmed/);
   });

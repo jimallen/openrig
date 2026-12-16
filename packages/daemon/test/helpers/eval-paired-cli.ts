@@ -234,6 +234,8 @@ export async function runPairedEvalCli(
     readonly liveArmDeps?: LiveIsolatedRigArmDeps;
     /** workspaces-o0fxd: eval Claude home overrides for the rig driver (tests); production reads OPENRIG_EVAL_CLAUDE_HOME. */
     readonly claudeHomeDeps?: Pick<RigPairedArmDriverDeps, "evalClaudeHome" | "parentEnv" | "accountHome" | "readClaudeHomeLogin">;
+    /** workspaces-8z5r3: the pi model preflight's `pi` runner (tests); production runs the real `pi --offline --list-models`. */
+    readonly runPiListModels?: RigPairedArmDriverDeps["runPiListModels"];
   },
 ): Promise<PairedCliResult> {
   let providerName: string;
@@ -313,6 +315,7 @@ export async function runPairedEvalCli(
       ledgerLocator: ledgerRegistry,
       ...(defaults.liveArmDeps ? { liveArmDeps: defaults.liveArmDeps } : {}),
       ...(defaults.claudeHomeDeps ?? {}),
+      ...(defaults.runPiListModels ? { runPiListModels: defaults.runPiListModels } : {}),
     });
     pinnedModels = cliModels;
     ledger = new CompositeTaskTokenLedger({

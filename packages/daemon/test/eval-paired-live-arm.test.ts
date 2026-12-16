@@ -893,6 +893,8 @@ describe("workspaces-w1ejh (U7f): live paired arm wiring, U6 skill ref, and v0.2
           defaultCasesDir: casesDir,
           defaultFixtureReposRoot: reposRoot,
           claudeHomeDeps: evalClaudeHomeFixture(tmp).deps,
+          // workspaces-8z5r3: zero tokens and no host pi: the pi model preflight sees the pinned model listed.
+          runPiListModels: () => Promise.resolve({ exitCode: 0, output: "provider  model\nomlx      Qwen4-35B-A3B-oQ4e-mtp\n" }),
           liveArmDeps: {
             startDaemon: fakeStartDaemon,
             execRig: fakeExecRig,
@@ -1578,6 +1580,8 @@ describe("workspaces-w1ejh (U7f): live paired arm wiring, U6 skill ref, and v0.2
           defaultCasesDir: casesDir,
           defaultFixtureReposRoot: reposRoot,
           claudeHomeDeps: evalClaudeHomeFixture(tmp).deps,
+          // workspaces-8z5r3: zero tokens and no host pi: the pi model preflight sees the pinned model listed.
+          runPiListModels: () => Promise.resolve({ exitCode: 0, output: "provider  model\nomlx      Qwen4-35B-A3B-oQ4e-mtp\n" }),
           liveArmDeps: {
             ledgerLocator: ledgerRegistry,
             execRig: fakeExecRig,

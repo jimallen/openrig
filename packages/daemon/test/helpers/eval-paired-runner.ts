@@ -80,9 +80,10 @@ export interface PairedArmDriver {
   executeArm(request: PairedArmExecutionRequest): Promise<PairedArmExecutionResult>;
   /**
    * workspaces-o0fxd: optional check of the driver's own prerequisites for the active runtimes, run once before
-   * any arm starts. A rejection refuses the whole run.
+   * any arm starts. A rejection refuses the whole run. workspaces-8z5r3: `pinnedModels` are the run's pinned models,
+   * so a driver can check that each resolves where its arms run.
    */
-  preflight?(runtimes: readonly PairedEvalRuntime[]): Promise<void>;
+  preflight?(runtimes: readonly PairedEvalRuntime[], pinnedModels: Partial<Record<PairedEvalRuntime, string>>): Promise<void>;
   /**
    * workspaces-q0ygw.8 (F3): optional capability predicate for `codeMode: true` cells.
    * When returning `false` for a runtime, the runner excludes `(runtime, codeMode: true)` cleanly
@@ -353,7 +354,7 @@ export async function runPairedEvals(options: RunPairedEvalsOptions): Promise<Pa
     includedCodeModeSet,
     supportsCodeModeForRuntime,
   );
-  if (driver.preflight) await driver.preflight([...activeRuntimes]);
+  if (driver.preflight) await driver.preflight([...activeRuntimes], pinnedModels);
 
   const spentByRuntime: Map<PairedEvalRuntime, number> = new Map();
   const completedPairsByRuntime: Map<PairedEvalRuntime, number> = new Map();
