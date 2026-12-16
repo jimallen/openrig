@@ -89,7 +89,10 @@ async function fetchAgentImagePreview(id: string): Promise<AgentImagePreview> {
 export function useAgentImagePreview(id: string | null): UseQueryResult<AgentImagePreview, Error> {
   return useQuery({
     queryKey: ["agent-images", "preview", id],
-    queryFn: () => fetchAgentImagePreview(id!),
+    queryFn: () => {
+      if (!id) throw new Error("Missing agent image id");
+      return fetchAgentImagePreview(id);
+    },
     enabled: !!id,
     staleTime: 30_000,
   });

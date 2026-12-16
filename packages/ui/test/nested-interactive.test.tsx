@@ -66,9 +66,13 @@ describe("no interactive control nested in another (workspaces-o9o.152)", () => 
     const { container } = renderWithRouter(() => <TopologyTreeView />);
     // Expanded through each row's first button, which every revision of the tree has, so the nesting is judged first.
     await waitFor(() => expect(screen.getByTestId("topology-rig-rig_a")).toBeTruthy());
-    fireEvent.click(screen.getByTestId("topology-rig-rig_a").querySelector("button")!);
+    const rigButton = screen.getByTestId("topology-rig-rig_a").querySelector("button");
+    if (!rigButton) throw new Error("Expected toggle button on topology-rig-rig_a");
+    fireEvent.click(rigButton);
     await waitFor(() => expect(screen.getByTestId("topology-pod-rig_a-lead")).toBeTruthy());
-    fireEvent.click(screen.getByTestId("topology-pod-rig_a-lead").querySelector("button")!);
+    const podButton = screen.getByTestId("topology-pod-rig_a-lead").querySelector("button");
+    if (!podButton) throw new Error("Expected toggle button on topology-pod-rig_a-lead");
+    fireEvent.click(podButton);
     expect(nestedInteractive(container)).toEqual([]);
     expect(screen.getByRole("button", { name: "Collapse alpha" }).getAttribute("aria-expanded")).toBe("true");
     expect(screen.getByRole("button", { name: /^Collapse lead/ }).getAttribute("aria-expanded")).toBe("true");

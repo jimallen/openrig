@@ -96,7 +96,10 @@ export function useNodeInventory(rigId: string | null): UseQueryResult<NodeInven
   const hostId = useSelectedHostId();
   return useQuery({
     queryKey: ["rig", rigId, "nodes", hostId],
-    queryFn: () => fetchNodeInventory(rigId!, hostId),
+    queryFn: () => {
+      if (!rigId) throw new Error("Missing rig id");
+      return fetchNodeInventory(rigId, hostId);
+    },
     enabled: !!rigId,
     refetchInterval: 30_000,
     placeholderData: keepPreviousData,

@@ -40,12 +40,11 @@ export function useMissionStatuses(missionIds: string[]): UseMissionStatusesResu
   return useMemo(() => {
     const statuses: Map<string, string | null> = new Map();
     let isLoading = false;
-    for (let i = 0; i < missionIds.length; i++) {
-      const id = missionIds[i]!;
+    missionIds.forEach((id, i) => {
       const result = queries[i];
       statuses.set(id, result?.data ?? null);
       if (result?.isPending) isLoading = true;
-    }
+    });
     return { statuses, isLoading };
   }, [missionIds, queries]);
 }

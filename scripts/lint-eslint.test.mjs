@@ -165,7 +165,7 @@ test("oi4t.23.60: no-confusing-void-expression is enabled at error on its positi
 
 test("oi4t.23.4: no-non-null-assertion is enabled at error on cohort files, off on JS, and detects a non-null assertion", async () => {
   const rule = "@typescript-eslint/no-non-null-assertion";
-  assert.ok(NO_NON_NULL_ASSERTION_FILES.length >= 969, "cohort positive scope must list at least the 120 enrolled files");
+  assert.ok(NO_NON_NULL_ASSERTION_FILES.length >= 999, "cohort positive scope must list at least the 120 enrolled files");
   const eslint = new ESLint({ cwd: ROOT });
   const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
   assert.ok(javascript.rules[rule] === undefined || OFF.has(severity(javascript.rules[rule])), `${rule} must stay off JavaScript`);
@@ -1179,6 +1179,41 @@ test("oi4t.23.4: no-non-null-assertion is enabled at error on cohort files, off 
   ];
   for (const relPath of slice_workspaces_oi4t_23_146_files) {
     assert.ok(NO_NON_NULL_ASSERTION_FILES.includes(relPath), `workspaces-oi4t.23.146 file missing from NO_NON_NULL_ASSERTION_FILES: ${relPath}`);
+  }
+  const slice_workspaces_oi4t_23_147_files = [
+    "packages/ui/test/nested-interactive.test.tsx",
+    "packages/ui/test/p5-3-topology-activity.test.ts",
+    "packages/ui/test/p5-mission-discovery.test.tsx",
+    "packages/ui/test/p5-subscription-toggle.test.tsx",
+    "packages/ui/test/proof-tab.test.tsx",
+    "packages/ui/test/rig-agents-page.test.tsx",
+    "packages/ui/test/snapshot-panel.test.tsx",
+    "packages/ui/test/static-terminal-plate.test.tsx",
+    "packages/ui/test/tailwind-foundation.test.tsx",
+    "packages/ui/test/twin-fetch-stub-coverage.test.ts",
+    "packages/ui/test/verb-actions-optimistic-error.test.tsx",
+    "packages/ui/twin/capture/owned-chrome.ts",
+    "packages/ui/src/components/BundleInstallFlow.tsx",
+    "packages/ui/src/components/SpecTopologyPreview.tsx",
+    "packages/ui/src/components/agent-images/ForkNowAction.tsx",
+    "packages/ui/src/components/progress/priority-rail-rule.ts",
+    "packages/ui/src/components/project/MissionProgressHeatmap.tsx",
+    "packages/ui/src/components/project/ProjectTreeView.tsx",
+    "packages/ui/src/components/project/ScopePages.tsx",
+    "packages/ui/src/components/review/AgentsBandView.tsx",
+    "packages/ui/src/components/slices/tabs/TopologyTab.tsx",
+    "packages/ui/src/components/topology/ScopePages.tsx",
+    "packages/ui/src/hooks/useAgentImageLibrary.ts",
+    "packages/ui/src/hooks/useContextPackLibrary.ts",
+    "packages/ui/src/hooks/useDismissedSeqs.ts",
+    "packages/ui/src/hooks/useMission.ts",
+    "packages/ui/src/hooks/useMissionDiscovery.ts",
+    "packages/ui/src/hooks/useMissionStatuses.ts",
+    "packages/ui/src/hooks/useNodeInventory.ts",
+    "packages/ui/src/hooks/useRigStatus.ts",
+  ];
+  for (const relPath of slice_workspaces_oi4t_23_147_files) {
+    assert.ok(NO_NON_NULL_ASSERTION_FILES.includes(relPath), `workspaces-oi4t.23.147 file missing from NO_NON_NULL_ASSERTION_FILES: ${relPath}`);
   }
   for (const relPath of NO_NON_NULL_ASSERTION_FILES) {
     const absPath = join(ROOT, relPath);

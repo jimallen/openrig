@@ -74,14 +74,18 @@ describe("twin fetch stub: a workflow instance and a slice with proof", () => {
   });
 
   it("the trace names a workflow the library reviews, so the page draws its graph", () => {
-    const { workflowName, workflowVersion } = workflowTraceById[WORKFLOW_INSTANCE_ID]!.instance;
+    const trace = workflowTraceById[WORKFLOW_INSTANCE_ID];
+    if (!trace) throw new Error(`Expected workflow trace fixture for ${WORKFLOW_INSTANCE_ID}`);
+    const { workflowName, workflowVersion } = trace.instance;
     expect(libraryReviewById[`workflow:${workflowName}:${workflowVersion}`]).toBeDefined();
   });
 
   it("serves the proof slice's detail, with a screenshot in its packet", async () => {
     const detail = await get("/api/slices/EX.1.0.0.01");
-    expect(detail).toEqual({ status: 200, body: proofDetailByName["EX.1.0.0.01"] });
-    expect((detail.body as { tests: { proofPackets: { screenshots: string[] }[] } }).tests.proofPackets[0]!.screenshots.length).toBe(1);
+    const expected = proofDetailByName["EX.1.0.0.01"];
+    if (!expected) throw new Error('Expected proofDetailByName["EX.1.0.0.01"]');
+    expect(detail).toEqual({ status: 200, body: expected });
+    expect(expected.tests.proofPackets[0]?.screenshots.length).toBe(1);
   });
 
   it("lists the corrective slice's proof/ folder", async () => {

@@ -356,7 +356,8 @@ function RigOverviewTab({ rigId, rigName }: { rigId: string; rigName: string | n
   // Match by rig name when available; some rigs may have one library
   // entry per name (operator-authored rig spec).
   const matches = rigName ? entries.filter((e) => e.name === rigName) : [];
-  const entryId = matches.length === 1 ? matches[0]!.id : null;
+  const singleMatch = matches.length === 1 ? matches[0] : undefined;
+  const entryId = singleMatch ? singleMatch.id : null;
   const { data: review, isLoading: reviewLoading } = useLibraryReview(entryId);
 
   if (entriesLoading || reviewLoading) {

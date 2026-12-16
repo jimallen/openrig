@@ -222,20 +222,15 @@ function HeatmapLegend() {
   );
 }
 
-function LegendCell({
-  label,
-  tone,
-  notDone,
-  testId,
-}: {
-  label: string;
-  tone?: ProjectMetaTone;
-  notDone?: boolean;
-  testId: string;
-}): ReactNode {
-  const swatchClass = notDone
+type LegendCellProps =
+  | { label: string; tone: ProjectMetaTone; notDone?: false; testId: string }
+  | { label: string; tone?: undefined; notDone: true; testId: string };
+
+function LegendCell(props: LegendCellProps): ReactNode {
+  const { label, testId } = props;
+  const swatchClass = props.notDone
     ? "border-outline-variant bg-surface-lowest/35"
-    : doneCellClass(tone!);
+    : doneCellClass(props.tone);
   return (
     <span className="flex items-center gap-1.5">
       <span

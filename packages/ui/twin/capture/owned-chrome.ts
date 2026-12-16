@@ -99,9 +99,10 @@ export function reap(input: { profile: string; tmpRoot: string; chrome?: Process
   let signalled = 0;
   for (const sig of ["SIGTERM", "SIGKILL"] as const) {
     const holders = profileHolders(input.profile);
-    const chromeAlive = input.chrome !== undefined && startToken(input.chrome.pid) === input.chrome.start;
+    const chrome = input.chrome;
+    const chromeAlive = chrome !== undefined && startToken(chrome.pid) === chrome.start;
     if (holders.length === 0 && !chromeAlive) break;
-    if (chromeAlive && signalIfStill(input.chrome!, sig, null)) signalled++;
+    if (chrome && chromeAlive && signalIfStill(chrome, sig, null)) signalled++;
     for (const id of holders) if (signalIfStill(id, sig, input.profile)) signalled++;
     sleepSync(1000);
   }
@@ -137,7 +138,7 @@ function reapWhenGone(argv: string[]): void {
     for (let nl = pending.indexOf("\n"); nl >= 0; nl = pending.indexOf("\n")) {
       const m = /^chrome (\d+) (\S.*)$/.exec(pending.slice(0, nl));
       pending = pending.slice(nl + 1);
-      if (m) chrome = { pid: Number(m[1]), start: m[2]! };
+      if (m && m[1] !== undefined && m[2] !== undefined) chrome = { pid: Number(m[1]), start: m[2] };
     }
   });
   const closed = () => { inputClosed = true; check(); };

@@ -39,8 +39,12 @@ function layoutNodes(graphNodes: SpecGraphData["nodes"]): { id: string; x: numbe
   const ungrouped: typeof graphNodes = [];
   for (const n of graphNodes) {
     if (n.pod) {
-      if (!pods.has(n.pod)) pods.set(n.pod, []);
-      pods.get(n.pod)!.push(n);
+      const members = pods.get(n.pod);
+      if (members) {
+        members.push(n);
+      } else {
+        pods.set(n.pod, [n]);
+      }
     } else {
       ungrouped.push(n);
     }
