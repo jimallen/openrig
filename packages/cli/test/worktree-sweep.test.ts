@@ -1,3 +1,4 @@
+import { hermeticGitEnv } from "./helpers/hermetic-git-env.js";
 // z3 - merged-worktree cleanup. Every test drives REAL git on temp repositories (no mocks of git);
 // the only injected seams are the process-cwd probe and the clock. The consequence under test is
 // data loss: a sweep that removes a worktree holding uncommitted changes or unmerged commits.
@@ -35,7 +36,7 @@ beforeAll(() => {
 afterAll(() => { restoreGitFixtureEnv(savedEnv); });
 
 function git(cwd: string, ...args: string[]): string {
-  return execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+  return execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", ...args], { env: hermeticGitEnv(), cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
 }
 
 function markAbsentOwner(tree: string): void {

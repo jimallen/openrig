@@ -4,6 +4,10 @@ import { readFileSync, writeFileSync, mkdirSync, copyFileSync, mkdtempSync, rmSy
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
+import { scrubInheritedGitEnv } from "./hermetic-fixture-git-env.mjs";
+
+scrubInheritedGitEnv();
+
 
 // 51-04 testbed image — the build verb (scripts/build-testbed-image.sh) is HOST-executed (it needs
 // docker; the locus ruling puts the container runtime host-side). Its real logic lives in the

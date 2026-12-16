@@ -4,6 +4,10 @@ import { mkdtempSync, mkdirSync, writeFileSync, existsSync, rmSync } from "node:
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { renderRefusal, runLegs, buildVerdict, runGate, observeForeignLoad, cleanStaleVendoredBundle } from "./gate-lane-run.mjs";
+import { scrubInheritedGitEnv } from "./hermetic-fixture-git-env.mjs";
+
+scrubInheritedGitEnv();
+
 
 // workspaces-d3fx: every scratch dir and marker file this file makes lives under one root named for the file, removed when the file ends.
 const ROOT = mkdtempSync(join(tmpdir(), "gate-lane-run-"));

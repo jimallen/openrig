@@ -2,6 +2,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { readReport, verifyPassingRun, verifyRun, PASSING_CASES, RESULT_PREFIX, SCENARIO } from '../packages/test-system/ci/result.mjs';
+import { scrubInheritedGitEnv } from "./hermetic-fixture-git-env.mjs";
+
+scrubInheritedGitEnv();
+
 
 // Pure admission controls, not E2E evidence. No process, socket, native addon or DB.
 function report(mode, result, fault = null) {

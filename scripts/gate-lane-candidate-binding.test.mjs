@@ -1,3 +1,4 @@
+import { hermeticGitEnv, scrubInheritedGitEnv } from "./hermetic-fixture-git-env.mjs";
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
@@ -16,6 +17,8 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { claimTestPort } from "../packages/daemon/test/helpers/test-ports-core.mjs";
 
+scrubInheritedGitEnv();
+
 // workspaces-d3fx: every scratch dir and marker file this file makes lives under one root named for the file, removed when the file ends.
 const ROOT = mkdtempSync(join(tmpdir(), "gate-lane-candidate-binding-"));
 after(() => rmSync(ROOT, { recursive: true, force: true }));
@@ -28,7 +31,7 @@ function write(path, text) {
 }
 
 function git(root, ...args) {
-  return execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
+  return execFileSync("git", args, { env: hermeticGitEnv(), cwd: root, encoding: "utf8" }).trim();
 }
 
 function makeRepo() {

@@ -6,6 +6,10 @@ import path from "node:path";
 import http from "node:http";
 import { spawn, spawnSync } from "node:child_process";
 import crypto from "node:crypto";
+import { scrubInheritedGitEnv } from "./hermetic-fixture-git-env.mjs";
+
+scrubInheritedGitEnv();
+
 
 const script = path.join(import.meta.dirname, "install.sh");
 const source = fs.readFileSync(script, "utf8");

@@ -6,6 +6,10 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
+import { scrubInheritedGitEnv } from "./hermetic-fixture-git-env.mjs";
+
+scrubInheritedGitEnv();
+
 
 const repo = fileURLToPath(new URL("..", import.meta.url));
 const baseConfigPath = fileURLToPath(new URL("../tsconfig.base.json", import.meta.url));

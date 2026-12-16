@@ -1,3 +1,4 @@
+import { hermeticGitEnv } from "./helpers/hermetic-git-env.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
@@ -268,7 +269,7 @@ describe("GitHub bundle source", () => {
 
   it("resolves and checks out an actual Git commit after its branch moves", async () => {
     const repository = path.join(root, "repository"); fs.mkdirSync(repository);
-    const env = { ...process.env, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" };
+    const env = hermeticGitEnv();
     const git = (cwd: string, args: string[]) => execFileSync("git", ["-c", "core.hooksPath=/dev/null", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.test", ...args], { cwd, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trimEnd();
     git(repository, ["init", "--template=", "-b", "main"]);
     fs.mkdirSync(path.join(repository, "rigs/dev"), { recursive: true });

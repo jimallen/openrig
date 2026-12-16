@@ -10,6 +10,10 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { scrubInheritedGitEnv } from "./hermetic-fixture-git-env.mjs";
+
+scrubInheritedGitEnv();
+
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..");
 const INSTALL = /npm\s+(?:install|i)\s+(?:-g|--global)\s+@openrig\/cli\b/g;

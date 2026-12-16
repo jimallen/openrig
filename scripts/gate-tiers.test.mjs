@@ -1,3 +1,4 @@
+import { hermeticGitEnv, scrubInheritedGitEnv } from "./hermetic-fixture-git-env.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
@@ -18,6 +19,8 @@ import {
   walksSourceTree,
 } from "./gate-tiers.mjs";
 
+scrubInheritedGitEnv();
+
 const GATE = resolve("scripts/gate-tiers.mjs");
 
 // Fixture text that the T0 scan must catch is assembled at runtime, so this file never carries it literally.
@@ -31,8 +34,9 @@ const FAKE_SLACK = ["xox", "b-"].join("") + "1234567890-abcdefghijkl";
 
 // Hooks are off for every fixture git call, and init takes no template (o9o.105): a template configured in the real HOME
 // (init.templateDir) would otherwise be copied into each fixture, and its hooks run by the checkout below.
+let fixtureGitOverrides = {};
 function git(repo, ...args) {
-  return execFileSync("git", ["-c", "core.hooksPath=/dev/null", ...args], { cwd: repo, encoding: "utf8" }).trim();
+  return execFileSync("git", ["-c", "core.hooksPath=/dev/null", ...args], { cwd: repo, encoding: "utf8", env: { ...hermeticGitEnv(), ...fixtureGitOverrides } }).trim();
 }
 
 function write(repo, path, text) {
@@ -106,16 +110,14 @@ test("a fixture repo neither copies nor runs a git template's hook", async () =>
   const marker = join(template, "hook-ran");
   mkdirSync(join(template, "hooks"));
   writeFileSync(join(template, "hooks", "post-checkout"), `#!/bin/sh\n: > '${marker}'\n`, { mode: 0o755 });
-  const before = process.env.GIT_TEMPLATE_DIR;
-  process.env.GIT_TEMPLATE_DIR = template;
+  fixtureGitOverrides = { GIT_TEMPLATE_DIR: template };
   try {
     await withRepo(async ({ repo }) => {
       assert.equal(existsSync(join(repo, ".git", "hooks", "post-checkout")), false, "the template's hook was copied in");
     });
     assert.equal(existsSync(marker), false, "the template's post-checkout hook ran");
   } finally {
-    if (before === undefined) delete process.env.GIT_TEMPLATE_DIR;
-    else process.env.GIT_TEMPLATE_DIR = before;
+    fixtureGitOverrides = {};
     rmSync(template, { recursive: true, force: true });
   }
 });
@@ -126,16 +128,12 @@ test("a fixture checkout runs no hook from a configured core.hooksPath either", 
   const hooks = mkdtempSync(join(tmpdir(), "gate-tiers-hookspath-"));
   const marker = join(hooks, "hook-ran");
   writeFileSync(join(hooks, "post-checkout"), `#!/bin/sh\n: > '${marker}'\n`, { mode: 0o755 });
-  const saved = { count: process.env.GIT_CONFIG_COUNT, key: process.env.GIT_CONFIG_KEY_0, value: process.env.GIT_CONFIG_VALUE_0 };
-  Object.assign(process.env, { GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "core.hooksPath", GIT_CONFIG_VALUE_0: hooks });
+  fixtureGitOverrides = { GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "core.hooksPath", GIT_CONFIG_VALUE_0: hooks };
   try {
     await withRepo(async () => {});
     assert.equal(existsSync(marker), false, "a configured post-checkout hook ran");
   } finally {
-    for (const [name, value] of [["GIT_CONFIG_COUNT", saved.count], ["GIT_CONFIG_KEY_0", saved.key], ["GIT_CONFIG_VALUE_0", saved.value]]) {
-      if (value === undefined) delete process.env[name];
-      else process.env[name] = value;
-    }
+    fixtureGitOverrides = {};
     rmSync(hooks, { recursive: true, force: true });
   }
 });

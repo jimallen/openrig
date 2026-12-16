@@ -1,3 +1,4 @@
+import { hermeticGitEnv } from "./helpers/hermetic-git-env.js";
 import { restoreDaemonFixtureEnvironment } from "./helpers/restore-daemon-fixture-env.js";
 // workspaces-tko9: Python dependency-tree exemption for worktree removal (threat-line pinned).
 // Threat line:
@@ -42,7 +43,7 @@ afterAll(() => {
 });
 
 const git = (cwd: string, ...args: string[]): string =>
-  execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+  execFileSync("git", args, { env: { ...hermeticGitEnv(), ...GIT_ENV }, cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
 
 const tempRoots: string[] = [];
 afterEach(() => {

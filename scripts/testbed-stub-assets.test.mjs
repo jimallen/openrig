@@ -4,6 +4,10 @@ import { readFileSync, existsSync } from "node:fs";
 import { dirname, resolve, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { deriveStubAssetsHash } from "./testbed-build-inputs.mjs";
+import { scrubInheritedGitEnv } from "./hermetic-fixture-git-env.mjs";
+
+scrubInheritedGitEnv();
+
 
 // 51-04 stub-asset increment — the L0.2 census check as a durable pin. The build verb
 // (scripts/build-testbed-image.sh) stages EXACTLY the paths named in

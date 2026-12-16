@@ -1,8 +1,11 @@
+import { hermeticGitEnv, scrubInheritedGitEnv } from "./hermetic-fixture-git-env.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { buildDocsGuardMessage, findBlockedDocsPaths, listTrackedDocsPaths } from "./check-docs-guard.mjs";
+
+scrubInheritedGitEnv();
 
 test("findBlockedDocsPaths allows durable docs folders and rejects other docs paths", () => {
   const blocked = findBlockedDocsPaths([
@@ -95,10 +98,10 @@ test("the real tracked-path reader preserves unusual documentation filenames", a
   const repo = mkdtempSync(join(tmpdir(), "openrig-docs-guard-"));
   try {
     const paths = ["docs/notes\nextra.md", "docs/équipe.md", "docs/reference/topic\tname.md"];
-    execFileSync("git", ["init", "--quiet", repo]);
+    execFileSync("git", ["init", "--quiet", repo], { env: hermeticGitEnv() });
     mkdirSync(join(repo, "docs/reference"), { recursive: true });
     for (const file of paths) writeFileSync(join(repo, file), "fixture");
-    execFileSync("git", ["add", "--", "docs"], { cwd: repo });
+    execFileSync("git", ["add", "--", "docs"], { env: hermeticGitEnv(), cwd: repo });
     const tracked = listTrackedDocsPaths((command, args, options) =>
       execFileSync(command, args, { ...options, cwd: repo }));
     assert.deepEqual([...tracked].sort(), [...paths].sort());

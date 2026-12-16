@@ -4,6 +4,10 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { prepareWorkspaceBuild } from "./prepare-workspace-build.mjs";
+import { scrubInheritedGitEnv } from "./hermetic-fixture-git-env.mjs";
+
+scrubInheritedGitEnv();
+
 
 test("CLI build copies assets and root documents without shell utilities", () => {
   const root = mkdtempSync(path.join(os.tmpdir(), "openrig-build-assets-"));

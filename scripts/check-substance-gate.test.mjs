@@ -1,3 +1,4 @@
+import { hermeticGitEnv, scrubInheritedGitEnv } from "./hermetic-fixture-git-env.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -12,6 +13,8 @@ import {
 } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { tmpdir } from "node:os";
+
+scrubInheritedGitEnv();
 
 const GATE = resolve("scripts/check-substance-gate.mjs");
 
@@ -421,9 +424,9 @@ function withFixture(run) {
   const review = join(root, "review.json");
   const receipt = join(root, "receipt.json");
   mkdirSync(repo, { recursive: true });
-  execFileSync("git", ["init"], { cwd: repo });
-  execFileSync("git", ["config", "user.email", "qa@example.invalid"], { cwd: repo });
-  execFileSync("git", ["config", "user.name", "QA"], { cwd: repo });
+  execFileSync("git", ["init"], { env: hermeticGitEnv(), cwd: repo });
+  execFileSync("git", ["config", "user.email", "qa@example.invalid"], { env: hermeticGitEnv(), cwd: repo });
+  execFileSync("git", ["config", "user.name", "QA"], { env: hermeticGitEnv(), cwd: repo });
   writeFileSync(join(repo, "package.json"), JSON.stringify({
     name: "openrig-substance-gate-fixture",
     version: "1.0.0",
@@ -468,12 +471,12 @@ function write(path, content) {
 }
 
 function commitAll(repo, message) {
-  execFileSync("git", ["add", "."], { cwd: repo });
-  execFileSync("git", ["commit", "-m", message], { cwd: repo });
+  execFileSync("git", ["add", "."], { env: hermeticGitEnv(), cwd: repo });
+  execFileSync("git", ["commit", "-m", message], { env: hermeticGitEnv(), cwd: repo });
 }
 
 function gitHead(repo) {
-  return execFileSync("git", ["rev-parse", "HEAD"], { cwd: repo, encoding: "utf8" }).trim();
+  return execFileSync("git", ["rev-parse", "HEAD"], { env: hermeticGitEnv(), cwd: repo, encoding: "utf8" }).trim();
 }
 
 function sha256(path) {

@@ -5,6 +5,10 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
+import { scrubInheritedGitEnv } from "./hermetic-fixture-git-env.mjs";
+
+scrubInheritedGitEnv();
+
 
 const here = process.env.OPENRIG_TEST_RIG_HERE ?? resolve("local/bin/rig-here");
 const herdr = process.env.OPENRIG_TEST_RIG_HERDR ?? resolve("local/bin/rig-herdr");

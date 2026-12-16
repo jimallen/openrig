@@ -1,3 +1,4 @@
+import { hermeticGitEnv, scrubInheritedGitEnv } from "./hermetic-fixture-git-env.mjs";
 import { strict as assert } from "node:assert";
 import { spawnSync } from "node:child_process";
 import { appendFileSync, chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
@@ -7,6 +8,8 @@ import { pathToFileURL } from "node:url";
 import { createHash } from "node:crypto";
 import { after, test } from "node:test";
 import { pythonLintEnvironment } from "./python-lint-env.mjs";
+
+scrubInheritedGitEnv();
 
 // Every subprocess uses a private tool root; the checkout wheelhouse is read only.
 const toolsRoot = mkdtempSync(join(tmpdir(), "python-gate-tools-"));
@@ -35,7 +38,7 @@ function fixture(t) {
   const root = mkdtempSync(join(tmpdir(), "python-gate-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const git = (...args) => {
-    const result = spawnSync("git", args, { cwd: root, encoding: "utf8" });
+    const result = spawnSync("git", args, { env: hermeticGitEnv(), cwd: root, encoding: "utf8" });
     assert.equal(result.status, 0, result.stderr);
   };
   git("init", "-q");
@@ -383,7 +386,7 @@ test("a changed lock cannot make the test suite refresh its checkout wheel cache
   t.after(() => rmSync(root, { recursive: true, force: true }));
   mkdirSync(join(root, "scripts"));
   mkdirSync(join(root, ".cache"));
-  for (const name of ["lint-python.test.mjs", "lint-python.mjs", "python-lint-env.mjs", "run-python-lint.mjs"]) {
+  for (const name of ["lint-python.test.mjs", "lint-python.mjs", "python-lint-env.mjs", "run-python-lint.mjs", "hermetic-fixture-git-env.mjs"]) {
     copyFileSync(resolve("scripts", name), join(root, "scripts", name));
   }
   const config = readFileSync(resolve("pyproject.toml"), "utf8");

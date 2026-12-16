@@ -6,6 +6,10 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, wr
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
+import { scrubInheritedGitEnv } from "./hermetic-fixture-git-env.mjs";
+
+scrubInheritedGitEnv();
+
 
 // hc cutover W8, reworked by OF-254: hc is installed beside tmux in the testbed image and in the package-tests CI job at one
 // pinned version, from the release TARBALL, checked against a per-target sha256 literal in ONE pin file

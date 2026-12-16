@@ -31,8 +31,11 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll } from "vitest";
 import { withoutSeatPath } from "../scripts/seat-path.mjs";
+import { scrubInheritedGitEnv } from "../scripts/hermetic-fixture-git-env.mjs";
 import { cleanupError, throwCleanupFailures } from "./fixture-cleanup.js";
 import { isInheritedTestSelector } from "./hermetic-env-policy.js";
+
+scrubInheritedGitEnv();
 
 // Without a registry, this file owns its temporary paths. A registered reused worker
 // keeps them until global teardown; isolated workers release them after each file.

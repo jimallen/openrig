@@ -1,3 +1,4 @@
+import { hermeticGitEnv, scrubInheritedGitEnv } from "./hermetic-fixture-git-env.mjs";
 // OF-78: the ratchet that keeps daemon test type errors from growing. The end-to-end behaviour (a real
 // tsc run over packages/daemon/tsconfig.test.json) is what `npm run lint` exercises; these rows pin the
 // counting and the comparison rule, which are where a ratchet can silently stop biting.
@@ -21,8 +22,10 @@ import {
   unrecognisedErrorLines,
 } from "./check-daemon-test-types.mjs";
 
+scrubInheritedGitEnv();
+
 function initGitRepo(dir) {
-  execFileSync("git", ["init", "-q"], { cwd: dir });
+  execFileSync("git", ["init", "-q"], { env: hermeticGitEnv(), cwd: dir });
 }
 
 const OUTPUT = [
@@ -325,7 +328,7 @@ test("scans nested folders named coverage/, dist/, twin-out/, or node_modules/ i
       writeFileSync(full, "export const leaked = ({} as any);\n", "utf8");
     }
     // Force-track the ones matching broad .gitignore rules, mirroring tracked source files under git ls-files.
-    execFileSync("git", ["add", "-f", "packages/cli/src/dist/helper.ts", "packages/ui/src/node_modules/fake.ts"], { cwd: tmp });
+    execFileSync("git", ["add", "-f", "packages/cli/src/dist/helper.ts", "packages/ui/src/node_modules/fake.ts"], { env: hermeticGitEnv(), cwd: tmp });
     const result = evaluatePackageCastEscapes(tmp, {});
     assert.deepEqual(
       result.regressions.map((r) => r.file).sort(),
@@ -353,7 +356,7 @@ test("uses git ls-files: scans tracked and untracked non-ignored files, skips gi
       mkdirSync(dirname(full), { recursive: true });
       writeFileSync(full, content, "utf8");
     }
-    execFileSync("git", ["add", "packages/cli/src/tracked.ts", "packages/cli/src/deleted.ts"], { cwd: tmp });
+    execFileSync("git", ["add", "packages/cli/src/tracked.ts", "packages/cli/src/deleted.ts"], { env: hermeticGitEnv(), cwd: tmp });
     unlinkSync(join(tmp, "packages/cli/src/deleted.ts"));
     const sources = listPackageCastSources(tmp);
     assert.deepEqual(Object.keys(sources).sort(), ["packages/cli/src/tracked.ts", "packages/cli/src/untracked.ts"]);
@@ -391,7 +394,7 @@ test("repo baseline covers all 4 packages (cli, daemon, tui, ui) with repo-relat
     assert.ok(key.startsWith("packages/"), `expected repo-relative packages/* key, got ${key}`);
     assert.ok(Number.isInteger(val) && val > 0, `expected positive integer baseline for ${key}, got ${val}`);
   }
-  const trackedTs = execFileSync("git", ["ls-files", "-z", "--", "packages"], { cwd: root, maxBuffer: 64 * 1024 * 1024 })
+  const trackedTs = execFileSync("git", ["ls-files", "-z", "--", "packages"], { env: hermeticGitEnv(), cwd: root, maxBuffer: 64 * 1024 * 1024 })
     .toString("utf8")
     .split("\0")
     .filter((f) => /\.[cm]?tsx?$/.test(f) && !isExcludedCastPath(f));

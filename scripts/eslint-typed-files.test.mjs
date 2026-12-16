@@ -14,6 +14,10 @@ import { fileURLToPath } from "node:url";
 import { ESLint } from "eslint";
 import ts from "typescript";
 import { DEFAULT_PROJECTS, TEST_TYPECHECK_PROJECTS } from "./run-typechecks.mjs";
+import { scrubInheritedGitEnv } from "./hermetic-fixture-git-env.mjs";
+
+scrubInheritedGitEnv();
+
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const TYPE_AWARE_RULE = "@typescript-eslint/no-floating-promises";

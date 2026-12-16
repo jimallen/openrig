@@ -9,6 +9,10 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { CHECKS } from "./portability-report.mjs";
+import { scrubInheritedGitEnv } from "./hermetic-fixture-git-env.mjs";
+
+scrubInheritedGitEnv();
+
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..");
 const CREDENTIAL = CHECKS.find((check) => check.category === "Credential").pattern;

@@ -1,6 +1,10 @@
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { scrubInheritedGitEnv } from "./hermetic-fixture-git-env.mjs";
+
+scrubInheritedGitEnv();
+
 
 // workspaces-o9o.180: the supported majors have one source; the LTS engines range is derived from it.
 const SUPPORTED_MAJORS = JSON.parse(readFileSync("packages/cli/scripts/node-support.json", "utf-8")).supportedMajors;

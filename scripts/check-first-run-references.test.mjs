@@ -5,6 +5,10 @@ import os from "node:os";
 import path from "node:path";
 import { Command } from "commander";
 import { checkReferences, commandReference, formatReference, readSurface, references, referenceLibraryClient, SCOPE } from "./check-first-run-references.mjs";
+import { scrubInheritedGitEnv } from "./hermetic-fixture-git-env.mjs";
+
+scrubInheritedGitEnv();
+
 
 test("the first-run authority's library response has a successful HTTP status", async () => {
   const entries = [{ id: "starter", kind: "rig" }];

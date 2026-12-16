@@ -1,3 +1,4 @@
+import { hermeticGitEnv, scrubInheritedGitEnv } from "./hermetic-fixture-git-env.mjs";
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
@@ -15,6 +16,8 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { claimTestPort } from "../packages/daemon/test/helpers/test-ports-core.mjs";
 
+scrubInheritedGitEnv();
+
 const GATE_SCRIPT = fileURLToPath(new URL("./gate-lane.mjs", import.meta.url));
 const CONSUMER_SCRIPT = fileURLToPath(new URL("./gate-lane-consume.mjs", import.meta.url));
 
@@ -28,7 +31,7 @@ function write(path, text) {
 }
 
 function git(root, ...args) {
-  return execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
+  return execFileSync("git", args, { env: hermeticGitEnv(), cwd: root, encoding: "utf8" }).trim();
 }
 
 function makeRepo({ lockEntries = true, dependencyRoot = "exact" } = {}) {

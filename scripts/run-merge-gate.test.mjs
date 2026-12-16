@@ -1,9 +1,12 @@
+import { hermeticGitEnv, scrubInheritedGitEnv } from "./hermetic-fixture-git-env.mjs";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test from "node:test";
+
+scrubInheritedGitEnv();
 
 const REPO_ROOT = resolve(import.meta.dirname, "..");
 const SCRIPT = join(REPO_ROOT, "scripts", "run-merge-gate.sh");
@@ -21,11 +24,11 @@ function makeFixtureRepo(root, censusNames = ["sample-census.test.ts"]) {
   for (const name of censusNames) {
     writeFileSync(join(wt, "packages", "daemon", "test", name), "// census\n");
   }
-  execFileSync("git", ["init", "-q"], { cwd: wt });
-  execFileSync("git", ["config", "user.email", "test@example.com"], { cwd: wt });
-  execFileSync("git", ["config", "user.name", "Test"], { cwd: wt });
-  execFileSync("git", ["add", "-A"], { cwd: wt });
-  execFileSync("git", ["commit", "-q", "-m", "init"], { cwd: wt });
+  execFileSync("git", ["init", "-q"], { env: hermeticGitEnv(), cwd: wt });
+  execFileSync("git", ["config", "user.email", "test@example.com"], { env: hermeticGitEnv(), cwd: wt });
+  execFileSync("git", ["config", "user.name", "Test"], { env: hermeticGitEnv(), cwd: wt });
+  execFileSync("git", ["add", "-A"], { env: hermeticGitEnv(), cwd: wt });
+  execFileSync("git", ["commit", "-q", "-m", "init"], { env: hermeticGitEnv(), cwd: wt });
   return { wt, logs };
 }
 
@@ -325,16 +328,16 @@ function makeQlw7FixtureRepo(root) {
     ].join("\n"),
   );
 
-  execFileSync("git", ["init", "-q"], { cwd: wt });
-  execFileSync("git", ["config", "user.email", "test@example.com"], { cwd: wt });
-  execFileSync("git", ["config", "user.name", "Test"], { cwd: wt });
-  execFileSync("git", ["add", "-A"], { cwd: wt });
-  execFileSync("git", ["commit", "-q", "-m", "base"], { cwd: wt });
-  const baseSha = execFileSync("git", ["rev-parse", "HEAD"], { cwd: wt, encoding: "utf8" }).trim();
+  execFileSync("git", ["init", "-q"], { env: hermeticGitEnv(), cwd: wt });
+  execFileSync("git", ["config", "user.email", "test@example.com"], { env: hermeticGitEnv(), cwd: wt });
+  execFileSync("git", ["config", "user.name", "Test"], { env: hermeticGitEnv(), cwd: wt });
+  execFileSync("git", ["add", "-A"], { env: hermeticGitEnv(), cwd: wt });
+  execFileSync("git", ["commit", "-q", "-m", "base"], { env: hermeticGitEnv(), cwd: wt });
+  const baseSha = execFileSync("git", ["rev-parse", "HEAD"], { env: hermeticGitEnv(), cwd: wt, encoding: "utf8" }).trim();
 
   writeFileSync(join(wt, "packages", "daemon", "src", "domain", "leaf.ts"), "export function leafWork() { return 2; }\n");
-  execFileSync("git", ["add", "-A"], { cwd: wt });
-  execFileSync("git", ["commit", "-q", "-m", "leaf edit"], { cwd: wt });
+  execFileSync("git", ["add", "-A"], { env: hermeticGitEnv(), cwd: wt });
+  execFileSync("git", ["commit", "-q", "-m", "leaf edit"], { env: hermeticGitEnv(), cwd: wt });
   return { wt, nightlyDir, baseSha };
 }
 
@@ -425,8 +428,8 @@ test("workspaces-qlw7: selector ships OFF by default (full suite byte-for-byte u
 
     // 3. Shared artery edit falls back to full suite even under MERGE_GATE_REACH_ONLY=1
     writeFileSync(join(wt, "packages", "daemon", "src", "domain", "event-bus.ts"), "export class EventBus { v = 2; }\n");
-    execFileSync("git", ["add", "-A"], { cwd: wt });
-    execFileSync("git", ["commit", "-q", "-m", "touch event-bus"], { cwd: wt });
+    execFileSync("git", ["add", "-A"], { env: hermeticGitEnv(), cwd: wt });
+    execFileSync("git", ["commit", "-q", "-m", "touch event-bus"], { env: hermeticGitEnv(), cwd: wt });
 
     const arteryLog = join(root, "npx-artery.jsonl");
     const arteryBin = makeStubNpxBin(join(root, "bin-artery"), arteryLog);
@@ -477,7 +480,7 @@ test("workspaces-qlw7: selector ships OFF by default (full suite byte-for-byte u
     );
 
     // Reset repo to leaf-only commit (no artery touched) so nightly is the SOLE fallback trigger.
-    execFileSync("git", ["reset", "--hard", "HEAD~1"], { cwd: wt });
+    execFileSync("git", ["reset", "--hard", "HEAD~1"], { env: hermeticGitEnv(), cwd: wt });
     for (const [label, dir, expectedPat] of [
       ["red", redDir, /nightly RED/],
       ["stale", staleDir, /nightly STALE/],

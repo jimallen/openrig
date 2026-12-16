@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { isHeavyTestFile, sortTestSpecs } from "./vitest-lpt-sequencer.mjs";
+import { scrubInheritedGitEnv } from "./hermetic-fixture-git-env.mjs";
+
+scrubInheritedGitEnv();
+
 
 function spec(moduleId, opts = {}) {
   return {

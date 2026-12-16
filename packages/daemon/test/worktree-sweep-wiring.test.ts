@@ -1,3 +1,4 @@
+import { hermeticGitEnv } from "./helpers/hermetic-git-env.js";
 // workspaces-o2ic U2: the composition root wires the worktree sweep to the real rig repository, sessions, event bus, queue and adapters
 // (startup.ts). A real daemon on an in-memory database, one rig whose seat works in a temp repo with a dirty worktree: one sweep files one
 // notice into the real queue, and a seat launch on the real event bus reaches the sweep as a request for that rig.
@@ -24,7 +25,7 @@ const GIT_ENV = { GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_SYSTEM: "/dev/null"
 
 function git(cwd: string, ...args: string[]): string {
   return execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", ...args], {
-    cwd, encoding: "utf8", env: { ...process.env, ...GIT_ENV },
+    cwd, encoding: "utf8", env: { ...hermeticGitEnv(), ...GIT_ENV },
   });
 }
 

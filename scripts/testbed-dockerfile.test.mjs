@@ -3,6 +3,10 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
+import { scrubInheritedGitEnv } from "./hermetic-fixture-git-env.mjs";
+
+scrubInheritedGitEnv();
+
 
 // 51-04 testbed image — the Dockerfile is the deliverable (plan §1). `docker build` runs
 // HOST-side (the locus ruling: the VM seat has no container runtime); this contract test is the

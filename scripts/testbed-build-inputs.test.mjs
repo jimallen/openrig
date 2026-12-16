@@ -9,6 +9,10 @@ import {
   readBaseImage,
   TestbedBuildInputsError,
 } from "./testbed-build-inputs.mjs";
+import { scrubInheritedGitEnv } from "./hermetic-fixture-git-env.mjs";
+
+scrubInheritedGitEnv();
+
 
 // 51-04 testbed image — the build verb derives the manifest's `stubAssetsHash` (plan §1) by
 // hashing the EXACT stub-asset file set the Dockerfile COPYs into the image. This is the

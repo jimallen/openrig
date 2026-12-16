@@ -1,3 +1,4 @@
+import { hermeticGitEnv, scrubInheritedGitEnv } from "./hermetic-fixture-git-env.mjs";
 import { strict as assert } from "node:assert";
 import { spawnSync } from "node:child_process";
 import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -5,12 +6,14 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { test } from "node:test";
 
+scrubInheritedGitEnv();
+
 const gate = resolve("scripts/lint-shell.mjs");
 function fixture(t) {
   const root = mkdtempSync(join(tmpdir(), "openrig-shell-gate-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const git = (...args) => {
-    const result = spawnSync("git", args, { cwd: root, encoding: "utf8" });
+    const result = spawnSync("git", args, { env: hermeticGitEnv(), cwd: root, encoding: "utf8" });
     assert.equal(result.status, 0, result.stderr);
   };
   git("init", "-q");

@@ -79,7 +79,7 @@ async function prefGitDir(): Promise<string> {
 function runGit(args: string[], pathDirs: string[], cwd: string, extraEnv: Record<string, string> = {}) {
   const r = spawnSync("git", args, {
     cwd,
-    env: hermeticGitEnv({ ...process.env, PATH: pathDirs.join(path.delimiter), ...extraEnv }),
+    env: { ...hermeticGitEnv({ ...process.env, PATH: pathDirs.join(path.delimiter) }), ...extraEnv },
     timeout: 5000,
   });
   return { status: r.status, signal: r.signal, stdout: r.stdout?.toString() ?? "", stderr: r.stderr?.toString() ?? "" };

@@ -5,6 +5,10 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { literalTsxInventory, literalTsxLaunches, unreviewedLaunches } from './tsx-cache-census.mjs';
+import { scrubInheritedGitEnv } from "./hermetic-fixture-git-env.mjs";
+
+scrubInheritedGitEnv();
+
 
 for (const [name, source] of [
   ['node import', `spawn('node', ['--import', 'tsx', 'child.ts'], {env: {PATH: '/bin'}});`],

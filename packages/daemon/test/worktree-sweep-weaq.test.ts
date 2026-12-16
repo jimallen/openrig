@@ -1,3 +1,4 @@
+import { hermeticGitEnv } from "./helpers/hermetic-git-env.js";
 // workspaces-weaq: per-repo branch exclusion globs (`openrig.sweepExcludeBranch`) for worktree-sweep watchdog notices.
 import { execFileSync } from "node:child_process";
 import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
@@ -27,7 +28,7 @@ const GIT_ENV = { GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_SYSTEM: "/dev/null"
 
 function git(cwd: string, ...args: string[]): string {
   return execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", ...args], {
-    cwd, encoding: "utf8", env: { ...process.env, ...GIT_ENV },
+    cwd, encoding: "utf8", env: { ...hermeticGitEnv(), ...GIT_ENV },
   });
 }
 

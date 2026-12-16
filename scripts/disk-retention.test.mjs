@@ -34,6 +34,10 @@ import {
   sanitizeSessionForPath,
   verifyNoSymlinkEscape,
 } from "./disk-retention.mjs";
+import { scrubInheritedGitEnv } from "./hermetic-fixture-git-env.mjs";
+
+scrubInheritedGitEnv();
+
 
 const NOW = Date.UTC(2026, 11, 7, 12, 0, 0);
 const OLD_10D = NOW - 10 * DAY_MS;

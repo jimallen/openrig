@@ -1,3 +1,4 @@
+import { hermeticGitEnv } from "./helpers/hermetic-git-env.js";
 // workspaces-o2ic.2: `rig worktree sweep` through its real facts adapters, with no injected probe, feeding the domain rule
 // (domain/worktree/worktree-removal.ts). The other sweep tests (worktree-sweep.test.ts, unedited) pin the rest.
 // - The Linux in-use adapter (/proc/<pid>/cwd, readlink only): a process this test spawned, standing in a merged worktree, keeps it; once
@@ -23,7 +24,7 @@ const saved: Record<string, string | undefined> = {};
 beforeAll(() => { for (const [k, v] of Object.entries(ENV)) { saved[k] = process.env[k]; process.env[k] = v; } });
 afterAll(() => { restoreGitFixtureEnv(saved); });
 
-const git = (cwd: string, ...args: string[]): string => execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+const git = (cwd: string, ...args: string[]): string => execFileSync("git", args, { env: { ...hermeticGitEnv(), ...ENV }, cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
 const roots: string[] = [];
 /** A repo with an origin whose HEAD is main, `package.json` committed and pushed, `node_modules/` ignored, and one merged linked worktree per name. */
 function fixture(...names: string[]): { repo: string; trees: string[] } {

@@ -4,6 +4,10 @@ import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { scrubInheritedGitEnv } from "./hermetic-fixture-git-env.mjs";
+
+scrubInheritedGitEnv();
+
 
 test("package report treats an absent optional directory as zero files", (t) => {
   const root = mkdtempSync(join(tmpdir(), "openrig-package-report-"));

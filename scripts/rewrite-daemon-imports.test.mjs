@@ -6,6 +6,10 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { rewriteDaemonImports } from "./rewrite-daemon-imports.mjs";
+import { scrubInheritedGitEnv } from "./hermetic-fixture-git-env.mjs";
+
+scrubInheritedGitEnv();
+
 
 // A miniature staged CLI package: daemon exports map, staged daemon/dist and compiled CLI/TUI JS.
 function fixture(files) {

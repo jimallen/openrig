@@ -1,3 +1,4 @@
+import { hermeticGitEnv } from "./helpers/hermetic-git-env.js";
 // 39r49 L393: the sweep's branch exclusions come from the repo's own Git config only. A value in the user's global config (or any
 // non-local scope) must never silence a repo's worktree notices. Real git, a temp repo, hooks off; the global config is a temp file.
 import { execFileSync } from "node:child_process";
@@ -13,7 +14,7 @@ let globalConfig: string;
 
 function git(cwd: string, ...args: string[]): string {
   return execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", ...args], {
-    cwd, encoding: "utf8", env: { ...process.env, GIT_CONFIG_GLOBAL: globalConfig, GIT_CONFIG_SYSTEM: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" },
+    cwd, encoding: "utf8", env: { ...hermeticGitEnv(), GIT_CONFIG_GLOBAL: globalConfig, GIT_CONFIG_SYSTEM: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" },
   });
 }
 

@@ -1,3 +1,4 @@
+import { hermeticGitEnv } from "./helpers/hermetic-git-env.js";
 import { timeTextOf } from "../src/domain/time-values.js";
 // workspaces-o9o.17: an installed OpenRig package whose bundled openrig-core differs from the copy in
 // OPENRIG_HOME/plugins must not project the old content. Measured on Sparky 2026-11-16 (rig 0.6.10, d0303ca8): the
@@ -324,7 +325,7 @@ function git(cwd: string, ...args: string[]): string {
   return execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", ...args], {
     cwd,
     encoding: "utf-8",
-    env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_SYSTEM: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" },
+    env: { ...hermeticGitEnv(), GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_SYSTEM: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" },
   });
 }
 

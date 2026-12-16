@@ -1,3 +1,4 @@
+import { hermeticGitEnv } from "./helpers/hermetic-git-env.js";
 // workspaces-j98a: the worktree sweep report (domain/worktree-sweep.ts) and the removal rule (domain/worktree/worktree-removal.ts) must agree on whether a
 // path is inside a worktree, because a process standing in a tree must be LIVE in the report exactly when the rule keeps the tree as in-use.
 // They had two predicates: the report's read `<tree>/..cache` (a child whose name begins with two dots) as outside, the rule's read
@@ -127,7 +128,7 @@ describe("workspaces-j98a: one definition of inside a worktree", () => {
 const GIT_ENV = { GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_SYSTEM: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
 function git(cwd: string, ...args: string[]): string {
   return execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", ...args], {
-    cwd, encoding: "utf8", env: { ...process.env, ...GIT_ENV },
+    cwd, encoding: "utf8", env: { ...hermeticGitEnv(), ...GIT_ENV },
   });
 }
 

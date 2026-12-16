@@ -8,6 +8,7 @@
 // each tree is aged by setting its git-dir timestamps back ten days.
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { restoreGitFixtureEnv } from "./helpers/restore-git-fixture-env.js";
+import { hermeticGitEnv } from "./helpers/hermetic-git-env.js";
 import { serve, type ServerType } from "@hono/node-server";
 import { createDaemon } from "../../daemon/src/startup.js";
 import { logicalId } from "../../daemon/src/domain/logical-id.js";
@@ -38,7 +39,7 @@ beforeAll(() => {
 afterAll(() => { restoreGitFixtureEnv(savedEnv); });
 
 function git(cwd: string, ...args: string[]): string {
-  return execFileSync("git", ["-c", "core.hooksPath=/dev/null", ...args], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+  return execFileSync("git", ["-c", "core.hooksPath=/dev/null", "-c", "user.name=t", "-c", "user.email=t@example.invalid", ...args], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], env: hermeticGitEnv() }).trim();
 }
 
 const roots: string[] = [];

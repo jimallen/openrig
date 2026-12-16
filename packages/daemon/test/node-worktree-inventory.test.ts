@@ -1,3 +1,4 @@
+import { hermeticGitEnv } from "./helpers/hermetic-git-env.js";
 // workspaces-o2ic U2: the git and file-system adapter of the worktree sweep (src/adapters/node-worktree-inventory.ts), against a real repo in a
 // temp folder: every fact the core judges is read from git as git states it, and the strays under .rig-worktrees are found. Real git, isolated
 // from the user's config (GIT_CONFIG_GLOBAL and the system config are /dev/null, hooks off), so no global hook runs on `worktree add`.
@@ -14,7 +15,7 @@ const GIT_ENV = { GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_SYSTEM: "/dev/null"
 
 function git(cwd: string, ...args: string[]): string {
   return execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", ...args], {
-    cwd, encoding: "utf8", env: { ...process.env, ...GIT_ENV },
+    cwd, encoding: "utf8", env: { ...hermeticGitEnv(), ...GIT_ENV },
   });
 }
 

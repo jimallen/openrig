@@ -1,3 +1,4 @@
+import { hermeticGitEnv, scrubInheritedGitEnv } from "./hermetic-fixture-git-env.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
@@ -11,6 +12,8 @@ import {
 } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { tmpdir } from "node:os";
+
+scrubInheritedGitEnv();
 
 const GUARD = resolve("scripts/check-internal-leak-guard.mjs");
 
@@ -306,7 +309,7 @@ function runGuard(repo, rules, ...args) {
 }
 
 function git(repo, ...args) {
-  return execFileSync("git", args, { cwd: repo, encoding: "utf8" });
+  return execFileSync("git", args, { env: { ...hermeticGitEnv() }, cwd: repo, encoding: "utf8" });
 }
 
 function write(path, content) {

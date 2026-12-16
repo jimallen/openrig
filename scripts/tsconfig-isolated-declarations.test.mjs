@@ -4,6 +4,10 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
+import { scrubInheritedGitEnv } from "./hermetic-fixture-git-env.mjs";
+
+scrubInheritedGitEnv();
+
 
 // isolatedDeclarations (oi4t.11): every package's src project emits declarations a reader can build file by file, so an export names
 // its type instead of leaving it to inference. Each package that has a tsconfig is either on, or listed here with who exempted it.

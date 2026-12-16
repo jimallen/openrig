@@ -4,6 +4,10 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { literalTsxInventory, unreviewedLaunches } from './tsx-cache-census.mjs';
+import { scrubInheritedGitEnv } from "./hermetic-fixture-git-env.mjs";
+
+scrubInheritedGitEnv();
+
 
 function unreviewed(source) {
   const root = mkdtempSync(join(tmpdir(), 'tsx-quoted-census-'));

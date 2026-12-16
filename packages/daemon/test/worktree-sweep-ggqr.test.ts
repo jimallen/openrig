@@ -1,3 +1,4 @@
+import { hermeticGitEnv } from "./helpers/hermetic-git-env.js";
 // workspaces-ggqr: (1) a LOCKED worktree (`git worktree lock --reason ...`) is counted like LIVE and not listed;
 // (2) no new sweep row is filed for a rig when the listed set (path + class) is unchanged since its previous sweep row,
 // even if `why` (dirty count, age) changes; a changed set (new tree, removed tree, class change) still files one.
@@ -27,7 +28,7 @@ const GIT_ENV = { GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_SYSTEM: "/dev/null"
 
 function git(cwd: string, ...args: string[]): string {
   return execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", ...args], {
-    cwd, encoding: "utf8", env: { ...process.env, ...GIT_ENV },
+    cwd, encoding: "utf8", env: { ...hermeticGitEnv(), ...GIT_ENV },
   });
 }
 

@@ -1,3 +1,4 @@
+import { hermeticGitEnv, scrubInheritedGitEnv } from "./hermetic-fixture-git-env.mjs";
 // workspaces-wwb: the repo's ESLint setup. The full run is what `npm run lint` does (scripts/lint-eslint.mjs); these
 // rows pin the parts where the linter could silently stop biting: a rule turned off in the config, inline directives
 // taking effect again, a file left out of every group, a stale, ignored or raised debt record, a killed run read as a pass.
@@ -18,6 +19,8 @@ import {
   exitOf, extraInputs, groupRuns, integrationBranch, lintableFiles, memoryCapGb, nextToStart, prepareCache, recordRaises, renamedSince,
   ruleTotals, runPlan, runWithinCap, shardFiles, staleEntries,
 } from "./lint-eslint.mjs";
+
+scrubInheritedGitEnv();
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const OFF = new Set(["off", 0]);
@@ -204,7 +207,7 @@ test("every file goes to exactly one group, by folder, the rest to `rest`; a gro
 test("the linted files are the ones git sees: an untracked new file is in, git-ignored build output is out", () => {
   const repo = mkdtempSync(join(tmpdir(), "wwb-lintable-"));
   try {
-    const git = (...args) => execFileSync("git", ["-c", "core.hooksPath=/dev/null", ...args], { cwd: repo });
+    const git = (...args) => execFileSync("git", ["-c", "core.hooksPath=/dev/null", ...args], { env: hermeticGitEnv(), cwd: repo });
     git("init", "-q");
     writeFileSync(join(repo, ".gitignore"), "dist/\n");
     for (const [path, text] of [["src/a.ts", "x"], ["src/new.mjs", "x"], ["dist/out.js", "x"], ["notes.md", "x"]]) {
@@ -271,7 +274,7 @@ test("renamedSince reads git's renames between the merge base and the working tr
   const repo = mkdtempSync(join(tmpdir(), "wwb-rename-"));
   try {
     const git = (...args) => execFileSync("git", ["-c", "core.hooksPath=/dev/null", "-c", "user.name=t", "-c", "user.email=t@t.invalid", ...args],
-      { cwd: repo, encoding: "utf8" });
+      { env: hermeticGitEnv(), cwd: repo, encoding: "utf8" });
     const write = (path, text) => {
       mkdirSync(dirname(join(repo, path)), { recursive: true });
       writeFileSync(join(repo, path), text);
@@ -283,7 +286,7 @@ test("renamedSince reads git's renames between the merge base and the working tr
     git("add", "."); git("commit", "-q", "-m", "the linter and a recorded file");
     git("branch", "release-1");
     git("checkout", "-q", "-b", "unit");
-    const rawGit = (args) => execFileSync("git", args, { cwd: repo, encoding: "utf8" });
+    const rawGit = (args) => execFileSync("git", args, { env: hermeticGitEnv(), cwd: repo, encoding: "utf8" });
     const run = (record) => checkRecord(repo, record, [], {});
     assert.deepEqual(renamedSince(rawGit, git("merge-base", "release-1", "HEAD").trim()), {}, "control: no rename yet");
     // The move: a pure rename, staged and not committed, with its record key renamed and its count unchanged.
@@ -321,7 +324,7 @@ test("a change that adds a finding and raises its record entry fails against the
   const repo = mkdtempSync(join(tmpdir(), "wwb-base-"));
   try {
     const git = (...args) => execFileSync("git", ["-c", "core.hooksPath=/dev/null", "-c", "user.name=t", "-c", "user.email=t@t.invalid", ...args],
-      { cwd: repo, encoding: "utf8" });
+      { env: hermeticGitEnv(), cwd: repo, encoding: "utf8" });
     const write = (path, text) => {
       mkdirSync(dirname(join(repo, path)), { recursive: true });
       writeFileSync(join(repo, path), text);
@@ -373,7 +376,7 @@ test("the run stops on a raised record (exit 1) and on no base (exit 2) before E
   const repo = mkdtempSync(join(tmpdir(), "wwb-run-"));
   try {
     const git = (...args) => execFileSync("git", ["-c", "core.hooksPath=/dev/null", "-c", "user.name=t", "-c", "user.email=t@t.invalid", ...args],
-      { cwd: repo, encoding: "utf8" });
+      { env: hermeticGitEnv(), cwd: repo, encoding: "utf8" });
     mkdirSync(join(repo, "scripts"));
     writeFileSync(join(repo, "scripts", "lint-eslint.mjs"), readFileSync(join(ROOT, "scripts", "lint-eslint.mjs")));
     writeFileSync(join(repo, "src.ts"), "x\n");
@@ -501,7 +504,7 @@ test("the cache directory keeps only the current key, in the worktree's git dire
 test("the cache input also holds every tsconfig, the lockfile, the record and the dist type declarations", () => {
   const repo = mkdtempSync(join(tmpdir(), "k41-inputs-"));
   try {
-    const git = (...args) => execFileSync("git", ["-c", "core.hooksPath=/dev/null", ...args], { cwd: repo });
+    const git = (...args) => execFileSync("git", ["-c", "core.hooksPath=/dev/null", ...args], { env: hermeticGitEnv(), cwd: repo });
     git("init", "-q");
     writeFileSync(join(repo, ".gitignore"), "dist/\nnode_modules/\n");
     for (const path of ["tsconfig.json", "packages/a/tsconfig.test.json", "packages/a/dist/x.d.ts", "packages/a/dist/deep/y.d.ts",

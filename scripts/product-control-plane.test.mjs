@@ -4,6 +4,10 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import { scrubInheritedGitEnv } from "./hermetic-fixture-git-env.mjs";
+
+scrubInheritedGitEnv();
+
 
 const GENERATOR = resolve("packages/daemon/scripts/gen-control-plane-json.mjs");
 const MIRROR = resolve("scripts/mirror-skills.mjs");

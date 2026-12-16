@@ -17,6 +17,10 @@ import {
   runJobsWithinConcurrency,
   worstExitCode,
 } from "./run-typechecks.mjs";
+import { scrubInheritedGitEnv } from "./hermetic-fixture-git-env.mjs";
+
+scrubInheritedGitEnv();
+
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 

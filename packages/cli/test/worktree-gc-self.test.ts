@@ -14,6 +14,7 @@ import * as path from "node:path";
 import { serve, type ServerType } from "@hono/node-server";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { restoreGitFixtureEnv } from "./helpers/restore-git-fixture-env.js";
+import { hermeticGitEnv } from "./helpers/hermetic-git-env.js";
 import { createDaemon } from "../../daemon/src/startup.js";
 import { logicalId } from "../../daemon/src/domain/logical-id.js";
 import { sessionName } from "../../daemon/src/domain/session-name.js";
@@ -49,10 +50,11 @@ beforeAll(() => {
 afterAll(() => { restoreGitFixtureEnv(savedEnv); });
 
 function git(cwd: string, ...args: string[]): string {
-  return execFileSync("git", ["-c", "core.hooksPath=/dev/null", ...args], {
+  return execFileSync("git", ["-c", "core.hooksPath=/dev/null", "-c", "user.name=t", "-c", "user.email=t@example.invalid", ...args], {
     cwd,
     encoding: "utf8",
     stdio: ["ignore", "pipe", "pipe"],
+    env: hermeticGitEnv(),
   }).trim();
 }
 

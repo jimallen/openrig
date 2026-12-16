@@ -7,6 +7,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { acquireGateLane, GATE_LANE_PORT } from "./gate-lane-lock.mjs";
 import { claimTestPort } from "../packages/daemon/test/helpers/test-ports-core.mjs";
+import { scrubInheritedGitEnv } from "./hermetic-fixture-git-env.mjs";
+
+scrubInheritedGitEnv();
+
 
 // workspaces-o9o.81: each test's lane port is claimed for this process (helpers/test-ports-core.mjs), not a fixed number another run of this
 // file, or anything else on the host, may already hold.

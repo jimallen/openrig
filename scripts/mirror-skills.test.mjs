@@ -28,6 +28,10 @@ import {
   checkMode,
   checkModeAbsolute,
 } from "./mirror-skills.mjs";
+import { scrubInheritedGitEnv } from "./hermetic-fixture-git-env.mjs";
+
+scrubInheritedGitEnv();
+
 
 // workspaces-o9o.75: the mode rows pin the modes this script writes under a standard umask. The script's copies follow the
 // process umask (measured: 0600 instead of 0644 under umask 077, the release-4 stage-1 wrapper's), so the file sets its own

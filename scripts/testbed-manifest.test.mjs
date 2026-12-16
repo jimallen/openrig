@@ -1,6 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { computeTestbedManifest, TestbedManifestError } from "./testbed-manifest.mjs";
+import { scrubInheritedGitEnv } from "./hermetic-fixture-git-env.mjs";
+
+scrubInheritedGitEnv();
+
 
 // 51-04 testbed image — the REPRODUCIBLE MANIFEST is the durable identity the runner /
 // 51-05 matrix cite per run (census-receipt discipline, plan §1 + §3). REBUILD CONTRACT:

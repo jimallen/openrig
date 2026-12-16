@@ -6,6 +6,10 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { isSeatPathEntry, withoutSeatPath } from "./seat-path.mjs";
+import { scrubInheritedGitEnv } from "./hermetic-fixture-git-env.mjs";
+
+scrubInheritedGitEnv();
+
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SEAT_BIN = `/home/u/.openrig/run/seat-bin/${"a".repeat(64)}`;

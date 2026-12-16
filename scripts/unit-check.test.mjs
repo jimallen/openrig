@@ -15,6 +15,10 @@ import {
   runUnitCheck,
   scrubEnv,
 } from "./unit-check.mjs";
+import { scrubInheritedGitEnv } from "./hermetic-fixture-git-env.mjs";
+
+scrubInheritedGitEnv();
+
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const UNIT_CHECK_SCRIPT = join(REPO_ROOT, "scripts", "unit-check.mjs");

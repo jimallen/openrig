@@ -1,3 +1,4 @@
+import { hermeticGitEnv, scrubInheritedGitEnv } from "./hermetic-fixture-git-env.mjs";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -19,6 +20,8 @@ import {
   parseNightlyReport,
   selectGatePlan,
 } from "./gate-selector-core.mjs";
+
+scrubInheritedGitEnv();
 
 const REPO_ROOT = resolve(import.meta.dirname, "..");
 const SELECTOR_CLI = join(REPO_ROOT, "scripts", "gate-selector.mjs");
@@ -584,16 +587,16 @@ test("gate-selector CLI selects reaching slow tests in a real fixture git repo a
     writeFileSync(join(wt, "packages", "daemon", "test", "fast.test.ts"), "// fast\n");
     writeFileSync(join(nightlyDir, "2026-12-08.md"), makeNightlyMd());
 
-    execFileSync("git", ["init", "-q"], { cwd: wt });
-    execFileSync("git", ["config", "user.email", "test@example.com"], { cwd: wt });
-    execFileSync("git", ["config", "user.name", "Test"], { cwd: wt });
-    execFileSync("git", ["add", "-A"], { cwd: wt });
-    execFileSync("git", ["commit", "-q", "-m", "base"], { cwd: wt });
-    const baseSha = execFileSync("git", ["rev-parse", "HEAD"], { cwd: wt, encoding: "utf8" }).trim();
+    execFileSync("git", ["init", "-q"], { env: hermeticGitEnv(), cwd: wt });
+    execFileSync("git", ["config", "user.email", "test@example.com"], { env: hermeticGitEnv(), cwd: wt });
+    execFileSync("git", ["config", "user.name", "Test"], { env: hermeticGitEnv(), cwd: wt });
+    execFileSync("git", ["add", "-A"], { env: hermeticGitEnv(), cwd: wt });
+    execFileSync("git", ["commit", "-q", "-m", "base"], { env: hermeticGitEnv(), cwd: wt });
+    const baseSha = execFileSync("git", ["rev-parse", "HEAD"], { env: hermeticGitEnv(), cwd: wt, encoding: "utf8" }).trim();
 
     writeFileSync(join(wt, "packages", "daemon", "src", "domain", "leaf.ts"), "export function leafAction() { return 42; }\n");
-    execFileSync("git", ["add", "-A"], { cwd: wt });
-    execFileSync("git", ["commit", "-q", "-m", "change leaf"], { cwd: wt });
+    execFileSync("git", ["add", "-A"], { env: hermeticGitEnv(), cwd: wt });
+    execFileSync("git", ["commit", "-q", "-m", "change leaf"], { env: hermeticGitEnv(), cwd: wt });
 
     const res = spawnSync(
       process.execPath,
@@ -617,12 +620,12 @@ test("gate-selector CLI selects reaching slow tests in a real fixture git repo a
     );
     mkdirSync(join(wt, "packages", "cli", "src"), { recursive: true });
     writeFileSync(join(wt, "packages", "cli", "src", "custom-entry.ts"), "export const v = 1;\n");
-    execFileSync("git", ["add", "-A"], { cwd: wt });
-    execFileSync("git", ["commit", "-q", "-m", "add custom bin"], { cwd: wt });
-    const binBaseSha = execFileSync("git", ["rev-parse", "HEAD"], { cwd: wt, encoding: "utf8" }).trim();
+    execFileSync("git", ["add", "-A"], { env: hermeticGitEnv(), cwd: wt });
+    execFileSync("git", ["commit", "-q", "-m", "add custom bin"], { env: hermeticGitEnv(), cwd: wt });
+    const binBaseSha = execFileSync("git", ["rev-parse", "HEAD"], { env: hermeticGitEnv(), cwd: wt, encoding: "utf8" }).trim();
     writeFileSync(join(wt, "packages", "cli", "src", "custom-entry.ts"), "export const v = 2;\n");
-    execFileSync("git", ["add", "-A"], { cwd: wt });
-    execFileSync("git", ["commit", "-q", "-m", "edit custom bin"], { cwd: wt });
+    execFileSync("git", ["add", "-A"], { env: hermeticGitEnv(), cwd: wt });
+    execFileSync("git", ["commit", "-q", "-m", "edit custom bin"], { env: hermeticGitEnv(), cwd: wt });
     const resBin = spawnSync(
       process.execPath,
       [SELECTOR_CLI, "--worktree", wt, "--base", binBaseSha, "--nightly-dir", nightlyDir, "--now", NOW_ISO, "--json-out", jsonOut],

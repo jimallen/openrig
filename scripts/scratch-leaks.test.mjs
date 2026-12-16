@@ -9,6 +9,10 @@ import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { scrubInheritedGitEnv } from "./hermetic-fixture-git-env.mjs";
+
+scrubInheritedGitEnv();
+
 
 const REPO = fileURLToPath(new URL("..", import.meta.url));
 const DAEMON = join(REPO, "packages", "daemon");

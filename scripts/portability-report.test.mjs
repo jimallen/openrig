@@ -1,6 +1,9 @@
+import { hermeticGitEnv, scrubInheritedGitEnv } from "./hermetic-fixture-git-env.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { addedLines, findPortabilityIssues, renderReport } from "./portability-report.mjs";
+
+scrubInheritedGitEnv();
 
 const diff = [
   "diff --git a/docs/a.md b/docs/a.md",
@@ -155,11 +158,11 @@ test("native Git reports UTF-8 and spaced names independently of quotePath confi
   const repo = mkdtempSync(join(tmpdir(), "openrig-portability-paths-"));
   const names = ["café.md", "ordinary name.md"];
   try {
-    execFileSync("git", ["init", "--quiet", repo]);
+    execFileSync("git", ["init", "--quiet", repo], { env: hermeticGitEnv() });
     for (const name of names) writeFileSync(join(repo, name), "see /Users/alice/project\n");
-    execFileSync("git", ["-C", repo, "add", "--", ...names]);
+    execFileSync("git", ["-C", repo, "add", "--", ...names], { env: hermeticGitEnv() });
     for (const quotePath of ["true", "false"]) {
-      execFileSync("git", ["-C", repo, "config", "core.quotePath", quotePath]);
+      execFileSync("git", ["-C", repo, "config", "core.quotePath", quotePath], { env: hermeticGitEnv() });
       const report = execFileSync(process.execPath, [fileURLToPath(new URL("./portability-report.mjs", import.meta.url)), "--repo", repo, "--staged", "--locations-only"], { encoding: "utf8" });
       for (const name of names) assert.ok(report.includes(`\`${name}:1\``), report);
       assert.ok(!report.includes("\t"), report);

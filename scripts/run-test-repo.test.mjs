@@ -12,6 +12,10 @@ import {
   partitionScriptTests,
   planTestRepoStages,
 } from "./run-test-repo.mjs";
+import { scrubInheritedGitEnv } from "./hermetic-fixture-git-env.mjs";
+
+scrubInheritedGitEnv();
+
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 

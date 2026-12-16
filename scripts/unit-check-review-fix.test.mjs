@@ -4,6 +4,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { formatMarkdownReceipt, parseArgs, runUnitCheck, scrubEnv } from "./unit-check.mjs";
+import { scrubInheritedGitEnv } from "./hermetic-fixture-git-env.mjs";
+
+scrubInheritedGitEnv();
+
 
 function runner(calls) {
   return async (spec) => {

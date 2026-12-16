@@ -35,6 +35,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { scrubInheritedGitEnv } from "./hermetic-fixture-git-env.mjs";
+
+scrubInheritedGitEnv();
+
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "..");
 const SRC_DAEMON_DIST = path.join(REPO_ROOT, "packages/daemon/dist");

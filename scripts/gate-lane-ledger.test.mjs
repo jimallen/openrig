@@ -7,6 +7,10 @@ import {
   CUT_CEILING_ISO,
   LEDGER_ENTRY_FIELDS,
 } from "./gate-lane-ledger.mjs";
+import { scrubInheritedGitEnv } from "./hermetic-fixture-git-env.mjs";
+
+scrubInheritedGitEnv();
+
 
 // F1 exclusion-ledger — the 4-rail MECHANISM (PM ruling, "with teeth"). Empty seed: the named-6 were
 // KILLED, not excluded, so main is truly green and the ledger holds zero residents. These tests prove

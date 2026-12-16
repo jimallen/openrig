@@ -4,6 +4,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { test } from 'node:test';
+import { scrubInheritedGitEnv } from "./hermetic-fixture-git-env.mjs";
+
+scrubInheritedGitEnv();
+
 
 test('repository test runner starts TypeScript children without the shared disk cache', () => {
   const root = mkdtempSync(path.join(os.tmpdir(), 'openrig-tsx-cache-repo-test-'));

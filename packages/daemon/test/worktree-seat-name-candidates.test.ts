@@ -1,3 +1,4 @@
+import { hermeticGitEnv } from "./helpers/hermetic-git-env.js";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
@@ -32,7 +33,7 @@ describe("workspaces-pmud: worktree owner inventory retains every plausible seat
     vi.stubEnv("OPENRIG_NO_KERNEL", "1");
     repo = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "pmud-private-")));
     const git = (cwd: string, ...args: string[]): string => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "core.hooksPath=/dev/null", ...args], {
-      cwd, encoding: "utf8", env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_SYSTEM: "/dev/null" },
+      cwd, encoding: "utf8", env: { ...hermeticGitEnv(), GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_SYSTEM: "/dev/null" },
     }).trim();
     git(repo, "init", "-q", "-b", "main");
     fs.writeFileSync(path.join(repo, "seed"), "private fixture\n");

@@ -1,3 +1,4 @@
+import { hermeticGitEnv } from "./helpers/hermetic-git-env.js";
 // workspaces-dl9r: (1) dot-prefixed non-worktree dirs under .rig-worktrees (e.g. .ui-run.lock.*) are not reported as STRAY;
 // (2) an unchanged row set the CoS already closed is not re-sent on the next seat launch, even if the ledger moved on or was reset.
 import { execFileSync } from "node:child_process";
@@ -17,7 +18,7 @@ const GIT_ENV = { GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_SYSTEM: "/dev/null"
 
 function git(cwd: string, ...args: string[]): string {
   return execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null", ...args], {
-    cwd, encoding: "utf8", env: { ...process.env, ...GIT_ENV },
+    cwd, encoding: "utf8", env: { ...hermeticGitEnv(), ...GIT_ENV },
   });
 }
 
