@@ -70,8 +70,8 @@ export function countStatusEntries(text: string): number {
   const fields = text.split("\0");
   let n = 0;
   for (let i = 0; i < fields.length; i++) {
-    const f = fields[i]!;
-    if (f.length < 3) continue;
+    const f = fields[i];
+    if (f === undefined || f.length < 3) continue;
     n++;
     if (f.startsWith("R") || f.startsWith("C")) i++;
   }
@@ -124,14 +124,16 @@ export async function mapBounded<T, R>(items: readonly T[], limit: number, fn: (
   if (items.length === 0) return [];
   const workerCount = Math.max(1, Math.min(limit, items.length));
   const out: R[] = new Array<R>(items.length);
-  let next = 0;
+  const queue = items.entries();
   let failed = false;
   let firstError: unknown;
   const workers = Array.from({ length: workerCount }, async () => {
-    while (!failed && next < items.length) {
-      const index = next++;
+    while (!failed) {
+      const step = queue.next();
+      if (step.done) break;
+      const [index, item] = step.value;
       try {
-        out[index] = await fn(items[index]!);
+        out[index] = await fn(item);
       } catch (err) {
         if (!failed) {
           failed = true;
@@ -277,18 +279,18 @@ export function nodeWorktreeInventory(): WorktreeInventory {
       });
       // Only directories can be stray worktree folders. Git-listed trees are read separately above.
       const names = entries.filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort();
-      const rigWorktreeEntries = await Promise.all(names.map((name) => canonical(path.join(root, name))));
+      const namedEntries = await Promise.all(names.map(async (name) => ({ name, canonicalPath: await canonical(path.join(root, name)) })));
+      const rigWorktreeEntries = namedEntries.map((entry) => entry.canonicalPath);
       // For dot-prefixed entries, record those proved to carry no `.git` file/dir (ENOENT only; any `.git` or unreadable stat stays STRAY).
-      const hasDotEntries = names.some((name) => name.startsWith("."));
+      const hasDotEntries = namedEntries.some((entry) => entry.name.startsWith("."));
       const nonGitDotEntries: string[] = [];
-      for (let i = 0; i < names.length; i++) {
-        const name = names[i]!;
+      for (const { name, canonicalPath } of namedEntries) {
         if (!name.startsWith(".")) continue;
         const hasNoGit = await lstat(path.join(root, name, ".git")).then(
           () => false,
           (err: unknown) => (typeof err === "object" && err !== null && "code" in err && err.code === "ENOENT"),
         );
-        if (hasNoGit) nonGitDotEntries.push(rigWorktreeEntries[i]!);
+        if (hasNoGit) nonGitDotEntries.push(canonicalPath);
       }
       return { trees: facts, rigWorktreeEntries, ...(hasDotEntries ? { nonGitDotEntries } : {}) } satisfies RepoListing;
     },
@@ -298,5 +300,6 @@ export function nodeWorktreeInventory(): WorktreeInventory {
 function short(err: unknown): string {
   const stderr = (err as { stderr?: unknown }).stderr;
   const text = typeof stderr === "string" && stderr.trim() ? stderr.trim() : err instanceof Error ? err.message : String(err);
-  return text.split("\n")[0]!.slice(0, 200);
+  const [firstLine = ""] = text.split("\n");
+  return firstLine.slice(0, 200);
 }

@@ -55,9 +55,10 @@ export type ComposerRead =
 /** The composer is the screen's last `›` block: that line and the indented lines under it, down to the footer's first line. */
 export function readCodexComposer(screen: string): ComposerRead {
   const lines = screen.replace(/\n+$/, "").split("\n");
-  const start = promptLine(lines);
-  if (start < 0) return { kind: "unreadable" };
-  const first = PROMPT_LINE.exec(lines[start]!)![1]!.trimEnd();
+  const prompt = findPromptLine(lines);
+  if (prompt === null) return { kind: "unreadable" };
+  const start = prompt.index;
+  const first = prompt.text;
   if (first === EMPTY_COMPOSER) {
     // An immediate continuation could be draft text, including text resembling a footer.
     const next = lines[start + 1];
@@ -70,8 +71,10 @@ export function readCodexComposer(screen: string): ComposerRead {
     const top = rest.findIndex((line) => line.trim() !== "");
     if (top < 0) return { kind: "empty" };
     const block = rest.slice(top);
-    if (block.length === 1 && block[0]!.trim() === "? for shortcuts") return { kind: "empty" };
-    return block[0]!.includes(" · ") && block.every((line) => line.trim() !== "") ? { kind: "empty" } : { kind: "unreadable" };
+    const [blockFirst] = block;
+    if (blockFirst === undefined) return { kind: "empty" };
+    if (block.length === 1 && blockFirst.trim() === "? for shortcuts") return { kind: "empty" };
+    return blockFirst.includes(" · ") && block.every((line) => line.trim() !== "") ? { kind: "empty" } : { kind: "unreadable" };
   }
   const block = [first];
   for (const line of lines.slice(start + 1)) {
@@ -84,11 +87,23 @@ export function readCodexComposer(screen: string): ComposerRead {
   return first === "" && block.length === 1 ? { kind: "empty" } : { kind: "text", lines: block, below: [first, ...lines.slice(start + 1).map((line) => line.trim())] };
 }
 
-/** The index of the composer's prompt line (the last `›` line), or -1. */
-function promptLine(lines: readonly string[]): number {
-  let start = lines.length - 1;
-  while (start >= 0 && !PROMPT_LINE.test(lines[start]!)) start -= 1;
-  return start;
+interface PromptMatch {
+  readonly index: number;
+  readonly line: string;
+  readonly text: string;
+}
+
+/** The composer's prompt line (the last `›` line), or null. */
+function findPromptLine(lines: readonly string[]): PromptMatch | null {
+  for (let i = lines.length - 1; i >= 0; i -= 1) {
+    const line = lines[i];
+    if (line === undefined) continue;
+    const match = PROMPT_LINE.exec(line);
+    if (match?.[1] !== undefined) {
+      return { index: i, line, text: match[1].trimEnd() };
+    }
+  }
+  return null;
 }
 
 function lastMarkerLine(body: string): string | null {
@@ -134,19 +149,23 @@ export function readComposer(snapshot: ComposerSnapshot): ComposerRead {
   const read = readCodexComposer(lines.join("\n"));
   const cursor = snapshot.cursor;
   if (cursor === "unavailable" || read.kind === "unreadable") return read;
-  const prompt = promptLine(lines);
+  const prompt = findPromptLine(lines);
+  if (prompt === null) return { kind: "unreadable" };
   // Codex draws its footer last; a staged body can hold ` · ` lines of its own above it.
   let end = lines.length;
-  for (let i = lines.length - 1; i > prompt; i -= 1) {
-    if (lines[i]!.includes(" · ")) { end = i; break; }
+  for (let i = lines.length - 1; i > prompt.index; i -= 1) {
+    const line = lines[i];
+    if (line !== undefined && line.includes(" · ")) { end = i; break; }
   }
   // The glyph, then the one space Codex draws after it, which the core trims from a bare prompt.
-  const textStart = PROMPT_GLYPH.exec(lines[prompt]!)![0].length + 1;
-  if (!cursor.visible || cursor.line < prompt || cursor.line >= end) return { kind: "unreadable" };
-  if (cursor.line === prompt && cursor.col < textStart) return { kind: "unreadable" };
-  const atStart = cursor.line === prompt && cursor.col === textStart;
+  const glyphMatch = PROMPT_GLYPH.exec(prompt.line);
+  if (glyphMatch === null) return { kind: "unreadable" };
+  const textStart = glyphMatch[0].length + 1;
+  if (!cursor.visible || cursor.line < prompt.index || cursor.line >= end) return { kind: "unreadable" };
+  if (cursor.line === prompt.index && cursor.col < textStart) return { kind: "unreadable" };
+  const atStart = cursor.line === prompt.index && cursor.col === textStart;
   if (read.kind === "text" || atStart) return read;
-  const first = PROMPT_LINE.exec(lines[prompt]!)![1]!.trimEnd();
-  return { kind: "text", lines: [first], below: [first, ...lines.slice(prompt + 1).map((line) => line.trim())] };
+  const first = prompt.text;
+  return { kind: "text", lines: [first], below: [first, ...lines.slice(prompt.index + 1).map((line) => line.trim())] };
 }
 

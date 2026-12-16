@@ -328,8 +328,9 @@ export class WorkflowRuntime {
 
   compileLifecycle(missionPath: string, operationKey?: string): LifecycleCompilation & { exceptionReadiness?: ExceptionReadiness } {
     const compiled = compileProjectLifecycle({ missionPath, operationKey, files: this.lifecycleFiles });
+    const missionSourcePath = compiled.sources.find(s => s.kind === "mission")?.path ?? missionPath;
     return { ...compiled, ...(compiled.workflowSpec ? { exceptionReadiness: this.readExceptionReadiness(compiled.workflowSpec,
-      exceptionConfigurationSource(compiled.sources.find(s => s.kind === "mission")!.path, compiled.graphSource)) } : {}) };
+      exceptionConfigurationSource(missionSourcePath, compiled.graphSource)) } : {}) };
   }
 
   private readExceptionReadiness(spec: WorkflowSpec, source: string | null, boundRig?: string | null, instanceId?: string) {
@@ -365,7 +366,8 @@ export class WorkflowRuntime {
     const readable = this.queueRepo.itemReads.workflowExceptionObligationCandidates(instanceId);
     for (const row of readable) {
       try {
-        const q = this.queueRepo.getById(row.qitemId)!;
+        const q = this.queueRepo.getById(row.qitemId);
+        if (!q) continue;
         entries.push({ tsCreated: row.createdAt?.text ?? null, qitemId: row.qitemId, entry: { qitemId: q.qitemId, ownerSession: q.destinationSession, state: q.state,
           evidenceRef: q.evidenceRef, tags: q.tags, handedOffFrom: q.handedOffFrom, inspectCommand: inspectCommand(q.qitemId) } });
       } catch (err) {
@@ -574,12 +576,13 @@ export class WorkflowRuntime {
     // operator-authored spec at an explicit path). Before this, instantiate fed
     // the bare name straight to readThrough -> spec_file_missing.
     const resolvedSpecPath = this.specCache.resolveSourcePathByName(input.specPath) ?? input.specPath;
-    const generatedSpec = input.compiledLifecycle?.workflowSpec;
-    const specRow = generatedSpec
+    const compiledLifecycle = input.compiledLifecycle;
+    const generatedSpec = compiledLifecycle?.workflowSpec;
+    const specRow = compiledLifecycle && generatedSpec
       ? this.specCache.putGenerated(
           generatedSpec,
-          input.compiledLifecycle!.sources.find((source) => source.kind === "mission")?.path ?? resolvedSpecPath,
-          input.compiledLifecycle!.compiledInputDigest,
+          compiledLifecycle.sources.find((source) => source.kind === "mission")?.path ?? resolvedSpecPath,
+          compiledLifecycle.compiledInputDigest,
         )
       : this.specCache.readThrough(resolvedSpecPath);
     const provenancePath = generatedSpec ? specRow.sourcePath : resolvedSpecPath;
@@ -1059,7 +1062,8 @@ export class WorkflowRuntime {
         }
         const one = (prefix: string): string | undefined => {
           const values = tags.filter((tag): tag is string => typeof tag === "string" && tag.startsWith(prefix));
-          return values.length === 1 ? values[0]!.slice(prefix.length) : undefined;
+          const [only] = values;
+          return values.length === 1 && only !== undefined ? only.slice(prefix.length) : undefined;
         };
         const id = one("instance:");
         const occurrence = one("occurrence:");
@@ -1589,7 +1593,10 @@ export class WorkflowRuntime {
         closeExceptionPackets,
         frontierUpdate: {
           nextFrontier,
-          decideCurrentStepId: (bindings) => bindings.length === 1 ? bindings[0]!.stepId : "clear",
+          decideCurrentStepId: (bindings) => {
+            const [only] = bindings;
+            return bindings.length === 1 && only ? only.stepId : "clear";
+          },
           resumeCount: nextResumeCount,
           hopsBaseline: instance.hopCount,
           lastContinuationDecision: { action: "resume_occurrence", occurrenceId: occurrence.occurrenceId, redrivePacketId, actorSession: input.actorSession, decision: input.decision ?? null },
@@ -1805,9 +1812,9 @@ export class WorkflowRuntime {
               wakeAfterSeconds: step?.re_present_after_seconds,
               wakeMaxSeconds: step?.re_present_max_seconds,
               wakeMessage:
-                step?.re_present_after_seconds !== undefined
+                step?.re_present_after_seconds !== undefined && specRow
                   ? workflowWaitWakeMessage({
-                      spec: specRow!.spec,
+                      spec: specRow.spec,
                       instance,
                       step,
                       packetId: routedPacketId,
@@ -1826,8 +1833,10 @@ export class WorkflowRuntime {
             }
           : undefined,
         nextFrontier,
-        decideCurrentStepId: (rebound) =>
-          rebound.length === 1 ? rebound[0]!.stepId : rebound.length > 1 ? "clear" : "preserve",
+        decideCurrentStepId: (rebound) => {
+          const [only] = rebound;
+          return rebound.length === 1 && only ? only.stepId : rebound.length > 1 ? "clear" : "preserve";
+        },
         keepalivePacketScoped: Boolean(oldBinding),
         event: {
           type: "workflow.routing_table_changed",
@@ -1850,10 +1859,13 @@ export class WorkflowRuntime {
       committed.createdPacket.nudge,
       input.actorSession,
     );
+    if (!resolvedOldPacketId) {
+      throw new Error(`workflow route for ${resolvedInstanceId} committed without recording closedPacketId`);
+    }
     return {
       instanceId: resolvedInstanceId,
       stepId: resolvedStepId,
-      closedPacketId: resolvedOldPacketId!,
+      closedPacketId: resolvedOldPacketId,
       newPacketId: committed.createdPacket.qitemId,
       fromSession: resolvedFromSession,
       toSession: input.toSession,

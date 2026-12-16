@@ -108,8 +108,9 @@ function isMatchingAgyRule(line: string, indent: string, ruleLen: number): boole
  *  `agy 1.5.25` background-task tray (`  ● [HH:MM:SS] <cmd> running`, plus optional wrapped rows or
  *  `… N more`). Never matches a block whose lines start with a `>` prompt. */
 function isAgyBackgroundTaskTray(trayLines: readonly string[]): boolean {
-  if (trayLines.length === 0) return false;
-  if (!AGY_TASK_TRAY_ROW_RE.test(trayLines[0]!)) return false;
+  const first = trayLines[0];
+  if (first === undefined) return false;
+  if (!AGY_TASK_TRAY_ROW_RE.test(first)) return false;
   return trayLines.every((line) => {
     const trimmed = line.trim();
     if (AGY_PROMPT_LINE_RE.test(trimmed)) return false;
@@ -136,7 +137,7 @@ function agyFooterWindow(paneContent: string): string {
   return nonEmpty.slice(-AGY_FOOTER_TAIL_LINES).join("\n");
 }
 
-function extractAgyFramedPromptLines(paneContent: string): string[] | null {
+function extractAgyFramedPromptLines(paneContent: string): [string, ...string[]] | null {
   const captured = paneContent.split("\n").slice(-50);
   const lines = captured.map((line) => line.trimEnd()).filter((line) => line.trim().length > 0);
   const lastIdx = lines.length - 1;
@@ -144,27 +145,34 @@ function extractAgyFramedPromptLines(paneContent: string): string[] | null {
 
   let lowerAt: number;
   let indent: string;
-  const lastRule = AGY_HORIZONTAL_RULE_RE.exec(lines[lastIdx]!);
-  if (lastRule) {
+  const lastLine = lines[lastIdx];
+  if (lastLine === undefined) return null;
+  const lastRule = AGY_HORIZONTAL_RULE_RE.exec(lastLine);
+  if (lastRule?.[1] !== undefined) {
     lowerAt = lastIdx;
-    indent = lastRule[1]!;
+    indent = lastRule[1];
   } else {
-    const prevRule = AGY_HORIZONTAL_RULE_RE.exec(lines[lastIdx - 1]!);
-    const lastTrimmed = lines[lastIdx]!.trim();
-    if (!prevRule || !isAgyComposerFooterLine(lastTrimmed)) {
+    const prevLine = lines[lastIdx - 1];
+    if (prevLine === undefined) return null;
+    const prevRule = AGY_HORIZONTAL_RULE_RE.exec(prevLine);
+    const lastTrimmed = lastLine.trim();
+    if (prevRule?.[1] === undefined || !isAgyComposerFooterLine(lastTrimmed)) {
       return null;
     }
     lowerAt = lastIdx - 1;
-    indent = prevRule[1]!;
+    indent = prevRule[1];
   }
 
-  const lowerRuleLen = lines[lowerAt]!.slice(indent.length).length;
+  const lowerLine = lines[lowerAt];
+  if (lowerLine === undefined) return null;
+  const lowerRuleLen = lowerLine.slice(indent.length).length;
 
   // workspaces-x3cp: when agy renders a framed background-task tray directly beneath the composer's
   // lower rule (3 rules total: composer top, shared middle, tray bottom), step `lowerAt` up to the
   // composer's own bottom rule so the tray rows are never read as composer draft lines.
   for (let mid = lowerAt - 2; mid >= 2; mid--) {
-    if (!isMatchingAgyRule(lines[mid]!, indent, lowerRuleLen)) continue;
+    const midLine = lines[mid];
+    if (midLine === undefined || !isMatchingAgyRule(midLine, indent, lowerRuleLen)) continue;
     if (isAgyBackgroundTaskTray(lines.slice(mid + 1, lowerAt))) {
       lowerAt = mid;
     }
@@ -173,7 +181,8 @@ function extractAgyFramedPromptLines(paneContent: string): string[] | null {
 
   let upperAt = -1;
   for (let idx = lowerAt - 2; idx >= 0; idx--) {
-    if (!isMatchingAgyRule(lines[idx]!, indent, lowerRuleLen)) continue;
+    const line = lines[idx];
+    if (line === undefined || !isMatchingAgyRule(line, indent, lowerRuleLen)) continue;
     const input = lines[idx + 1] ?? "";
     // Never span a composer box across an intermediate matching rule.
     if (input.startsWith(`${indent}>`) && AGY_PROMPT_LINE_RE.test(input.slice(indent.length))) {
@@ -183,20 +192,23 @@ function extractAgyFramedPromptLines(paneContent: string): string[] | null {
   }
   if (upperAt < 0) return null;
 
-  return lines
+  const extracted = lines
     .slice(upperAt + 1, lowerAt)
     .map((line) => (line.startsWith(indent) ? line.slice(indent.length) : line.trimStart()));
+  const [first, ...rest] = extracted;
+  if (first === undefined) return null;
+  return [first, ...rest];
 }
 
-function isAgyNumberedSelectorLines(promptLines: readonly string[]): boolean {
-  if (promptLines.length === 0 || !AGY_NUMBERED_SELECTOR_RE.test(promptLines[0]!)) return false;
+function isAgyNumberedSelectorLines(promptLines: readonly [string, ...string[]]): boolean {
+  if (!AGY_NUMBERED_SELECTOR_RE.test(promptLines[0])) return false;
   return promptLines.slice(1).every((line) => /^\s*\d+\.\s/.test(line) || /^\s*$/.test(line));
 }
 
 function findAgyNumberedSelector(paneContent: string): string | null {
   const promptLines = extractAgyFramedPromptLines(paneContent);
   if (!promptLines || !isAgyNumberedSelectorLines(promptLines)) return null;
-  return promptLines[0]!;
+  return promptLines[0];
 }
 
 /** Locate a complete `agy` framed `>` composer at the bottom of a pane capture, or null.
@@ -210,7 +222,7 @@ export function parseAgyPaneComposer(paneContent: string): PaneComposerFrame | n
   const promptLines = extractAgyFramedPromptLines(paneContent);
   if (!promptLines || isAgyNumberedSelectorLines(promptLines)) return null;
 
-  const hasDraft = promptLines.length > 1 || !AGY_EMPTY_PROMPT_RE.test(promptLines[0]!);
+  const hasDraft = promptLines.length > 1 || !AGY_EMPTY_PROMPT_RE.test(promptLines[0]);
   return { text: promptLines.join("\n"), hasDraft };
 }
 

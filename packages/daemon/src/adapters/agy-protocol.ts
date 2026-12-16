@@ -779,8 +779,8 @@ function inspectConfinedSourceLeaf(
   }
   const parts = rel.split(nodePath.sep).filter(Boolean);
   let current = resolvedRoot;
-  for (let i = 0; i < parts.length - 1; i += 1) {
-    current = nodePath.join(current, parts[i]!);
+  for (const part of parts.slice(0, -1)) {
+    current = nodePath.join(current, part);
     const kind = fsOps.lstat(current);
     if (kind === null) return null;
     if (kind !== "directory") {
@@ -1031,7 +1031,8 @@ function readAgySkillFileOnFd(
         `Refused: explicit agy skill file "${fileLabel}" (${item.sourceRealPath}) changed while being copied`,
       );
     }
-    return chunks.length === 1 ? chunks[0]! : Buffer.concat(chunks);
+    const [singleChunk] = chunks;
+    return chunks.length === 1 && singleChunk !== undefined ? singleChunk : Buffer.concat(chunks);
   } finally {
     guardedRead.close(fd);
   }
@@ -1048,6 +1049,11 @@ function collectValidatedAgySkillFiles(
   if (!fsOps.lstat || !fsOps.realpath || !fsOps.readdir) {
     throw new Error("Refused: lstat, realpath, and readdir are required for explicit agy skill projection");
   }
+  const checkedFs = {
+    lstat: fsOps.lstat.bind(fsOps),
+    realpath: fsOps.realpath.bind(fsOps),
+    readdir: fsOps.readdir.bind(fsOps),
+  };
   if (!fsOps.guardedRead) {
     throw new Error("Refused: guardedRead (O_NOFOLLOW/fstat descriptor reader) is required for explicit agy skill projection");
   }
@@ -1140,7 +1146,7 @@ function collectValidatedAgySkillFiles(
 
       const visitedRealDirs: Set<string> = new Set([skillRealDir]);
       const walk = (nominalDir: string, relPrefix: string, depth: number): void => {
-        for (const entry of [...fsOps.readdir!(nominalDir)].sort()) {
+        for (const entry of [...checkedFs.readdir(nominalDir)].sort()) {
           if (!isSafeAgySkillName(entry)) {
             throw new Error(`Refused: unsafe entry name "${entry}" inside explicit agy skill "${skillName}"`);
           }
@@ -1148,7 +1154,7 @@ function collectValidatedAgySkillFiles(
           const childRel = relPrefix ? nodePath.join(relPrefix, entry) : entry;
           let childReal: string;
           try {
-            childReal = fsOps.realpath!(childNominal);
+            childReal = checkedFs.realpath(childNominal);
           } catch (err) {
             throw new Error(
               `Refused: explicit agy skill entry "${childNominal}" cannot be resolved (${err instanceof Error ? err.message : String(err)})`,
@@ -1163,7 +1169,7 @@ function collectValidatedAgySkillFiles(
           });
           if (!containment.ok) throw new Error(containment.error);
 
-          const kind = fsOps.lstat!(childReal);
+          const kind = checkedFs.lstat(childReal);
           if (kind === "directory") {
             const nextDepth = depth + 1;
             if (nextDepth > limits.maxDepth) {
@@ -1193,7 +1199,7 @@ function collectValidatedAgySkillFiles(
             if (seat) {
               const targetPath = nodePath.join(seat.skillsDir, skillName, childRel);
               checkConfinedExistingDir(fsOps, stateRoot, nodePath.dirname(targetPath));
-              const dstKind = fsOps.lstat!(targetPath);
+              const dstKind = checkedFs.lstat(targetPath);
               if (dstKind !== null && dstKind !== "file") {
                 throw new Error(`Refused: explicit agy skill target "${targetPath}" is a ${dstKind}, not a regular file`);
               }
@@ -1275,7 +1281,10 @@ function readAgyExplicitSkillsManifest(
   seat: AgySeatPaths,
 ): AgyExplicitSkillsManifestEntry[] {
   checkConfinedExistingDir(fsOps, stateRoot, seat.daemonDir);
-  const kind = fsOps.lstat!(seat.explicitSkillsManifestPath);
+  if (!fsOps.lstat) {
+    throw new Error("Refused: lstat is required for symlink-safe per-seat HOME operations");
+  }
+  const kind = fsOps.lstat(seat.explicitSkillsManifestPath);
   if (kind === null) return [];
   if (kind !== "file") {
     throw new Error(`Refused: explicit agy skills manifest "${seat.explicitSkillsManifestPath}" is a ${kind}, not a regular file`);
@@ -1305,7 +1314,10 @@ function planStaleAgySkillFiles(
     if (keep.has(entry.path)) continue;
     const target = managedSkillTarget(seat, entry.path);
     checkConfinedExistingDir(fsOps, stateRoot, nodePath.dirname(target));
-    const kind = fsOps.lstat!(target);
+    if (!fsOps.lstat) {
+      throw new Error("Refused: lstat is required for symlink-safe per-seat HOME operations");
+    }
+    const kind = fsOps.lstat(target);
     if (kind === null) continue;
     if (kind !== "file") {
       throw new Error(`Refused: managed explicit agy skill file "${target}" is now a ${kind}; it is not removed through a link or replaced type`);
@@ -1367,11 +1379,11 @@ function writeAgyExplicitSkillsManifest(
 /** Remove directories the removal left empty, from the file's own directory up to (never including) the seat's skills dir.
  *  rmdir only: a directory still holding anything (a persona file) stops the walk. */
 function pruneEmptyAgySkillDirs(fsOps: AgyAmbientReadFsOps, seat: AgySeatPaths, removedTarget: string): void {
-  if (!fsOps.removeEmptyDir) return;
+  if (!fsOps.removeEmptyDir || !fsOps.lstat) return;
   const skillsDir = nodePath.resolve(seat.skillsDir);
   let dir = nodePath.dirname(nodePath.resolve(removedTarget));
   while (dir !== skillsDir && dir.startsWith(`${skillsDir}${nodePath.sep}`)) {
-    if (fsOps.lstat!(dir) !== "directory") return;
+    if (fsOps.lstat(dir) !== "directory") return;
     if (!fsOps.removeEmptyDir(dir)) return;
     dir = nodePath.dirname(dir);
   }
@@ -1476,7 +1488,10 @@ export function projectAgyExplicitSkills(
   for (const file of stale) {
     const current = currentAgySkillFileHash(guardedRead, file.target, limits.maxFileBytes);
     if (current === null || !file.sha256.includes(current)) continue;
-    fsOps.removeFile!(file.target);
+    if (!fsOps.removeFile) {
+      throw new Error("Refused: removeFile is required to withdraw explicit agy skills no longer declared");
+    }
+    fsOps.removeFile(file.target);
     removed.push(file.key);
     pruneEmptyAgySkillDirs(fsOps, seat, file.target);
   }
@@ -1574,6 +1589,7 @@ export function copyAgyConversationIntoSeatHome(
   if (!fsOps.lstat) {
     throw new Error("Refused: lstat is required for symlink-safe agy conversation copy-in");
   }
+  const lstat = fsOps.lstat.bind(fsOps);
   const planned = agyConversationMigrationEntries({
     resumeToken: opts.resumeToken,
     daemonHome: opts.daemonHome,
@@ -1635,7 +1651,7 @@ export function copyAgyConversationIntoSeatHome(
       }
       const childSrc = nodePath.join(srcDir, entry);
       const childDst = nodePath.join(dstDir, entry);
-      const childKind = fsOps.lstat!(childSrc);
+      const childKind = lstat(childSrc);
       if (childKind === "file") {
         const bytes = readBytesChecked(fsOps, childSrc);
         writeConfinedBytes(fsOps, stateRoot, childDst, bytes, 0o600);
@@ -1783,8 +1799,9 @@ export function checkAgyAmbientIsolationFences(
         error: `${errorPrefix}: unable to read ${wfDir} (${err instanceof Error ? err.message : String(err)})`,
       };
     }
-    if (entries.length > 0) {
-      const sample = nodePath.join(wfDir, entries[0]!);
+    const [firstEntry] = entries;
+    if (firstEntry !== undefined) {
+      const sample = nodePath.join(wfDir, firstEntry);
       return {
         ok: false,
         error: `${errorPrefix}: ${wfDir} contains global workflow files (e.g. ${sample}) that agy cannot exclude per workspace; remove or move them before launching isolated agy seats`,

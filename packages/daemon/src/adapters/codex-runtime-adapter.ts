@@ -587,7 +587,7 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
       // 0.5.2-07 A2-3: the FORK path threads the SPEC model too (fork-instantiate reverted it before).
       const cmd = `codex${daemonArg}${postureArg}${networkArg}${mcpArg}${modelArg}${effortArg} fork${queueStateDirArg} ${shellQuote(parentId)}`;
       const wrap = this.socketWrap(binding, prepared, opts.name, cmd, ` fork ${shellQuote(parentId)}`, prepared.stateDirs);
-      const textResult = await this.tmux.sendShellCommand(binding.tmuxSession, await this.seatCommand(binding, cmd, opts.name, wrap), undefined, { asTerminalProgram: true });
+      const textResult = await this.tmux.sendShellCommand(binding.tmuxSession, await this.seatCommand(binding, binding.tmuxSession, cmd, opts.name, wrap), undefined, { asTerminalProgram: true });
       if (!textResult.ok) {
         return { ok: false, error: `Failed to send launch command: ${textResult.message}` };
       }
@@ -620,7 +620,7 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
     this.settleSeatGate(binding.tmuxSession, opts.resumeToken ?? null);
     const wrap = this.socketWrap(binding, prepared, opts.name, cmd, opts.resumeToken ? ` resume ${shellQuote(opts.resumeToken)}` : "",
       [...gitDirs, ...prepared.stateDirs]);
-    const textResult = await this.tmux.sendShellCommand(binding.tmuxSession, await this.seatCommand(binding, cmd, opts.name, wrap), undefined, { asTerminalProgram: true });
+    const textResult = await this.tmux.sendShellCommand(binding.tmuxSession, await this.seatCommand(binding, binding.tmuxSession, cmd, opts.name, wrap), undefined, { asTerminalProgram: true });
     if (!textResult.ok) {
       return { ok: false, error: `Failed to send launch command: ${textResult.message}` };
     }
@@ -658,11 +658,11 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
       const socket = this.socketLaunch(binding, prepared, opts.name, core, ` resume ${shellQuote(opts.resumeToken)}`, prepared.stateDirs, "restart");
       if (!socket.ok) return { ok: false, error: `the seat's socket relaunch is unavailable (${socket.reason})` };
       let wrapped = false;
-      const command = await this.seatCommand(binding, core, opts.name, (entry) => { wrapped = true; return socket.wrap(entry); });
+      const command = await this.seatCommand(binding, binding.tmuxSession, core, opts.name, (entry) => { wrapped = true; return socket.wrap(entry); });
       if (!wrapped) return { ok: false, error: "the seat's socket relaunch is unavailable (the launch environment could not run the wrapper)" };
       return { ok: true, command, core, appliedLaunch: prepared.appliedLaunch, socket: { tui: socket.tui, server: socket.server, home: socket.home } };
     }
-    return { ok: true, command: await this.seatCommand(binding, core, opts.name), core, appliedLaunch: prepared.appliedLaunch };
+    return { ok: true, command: await this.seatCommand(binding, binding.tmuxSession, core, opts.name), core, appliedLaunch: prepared.appliedLaunch };
   }
 
   /** Type a command buildResumeCommand built into the pane's shell, then verify the resume as launchHarness
@@ -788,9 +788,9 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
     return buildCodexResumeCore(resumeToken, profile, false, queueStateDirArg.trim() || undefined, binding.launchPosture, model, `${postureArg}${networkArg}${mcpArg}`, daemonOptOut, effort);
   }
 
-  private async seatCommand(binding: NodeBinding, cmd: string, name: SessionName, codexWrap?: (entry: string) => string): Promise<string> {
+  private async seatCommand(binding: NodeBinding, tmuxSession: SessionName, cmd: string, name: SessionName, codexWrap?: (entry: string) => string): Promise<string> {
     const command = this.seatLaunchEnvironment
-      ? await this.seatLaunchEnvironment.command(binding.tmuxSession!, cmd, { codexCwd: binding.cwd, nodeId: binding.nodeId, generation: binding.launchGeneration, runtime: this.runtime, ...(codexWrap ? { codexWrap } : {}) })
+      ? await this.seatLaunchEnvironment.command(tmuxSession, cmd, { codexCwd: binding.cwd, nodeId: binding.nodeId, generation: binding.launchGeneration, runtime: this.runtime, ...(codexWrap ? { codexWrap } : {}) })
       : this.launchCommand(cmd);
     return this.tmux.hostKind === "hc" ? codexHcTitleCommand(name, command) : command;
   }
@@ -1455,7 +1455,7 @@ function upsertCodexProjectTrust(content: string, projectPath: string): string {
 
   let nextSectionIndex = lines.length;
   for (let i = headerIndex + 1; i < lines.length; i++) {
-    if (lines[i]!.trim().startsWith("[")) {
+    if (lines[i]?.trim().startsWith("[")) {
       nextSectionIndex = i;
       break;
     }
@@ -1473,9 +1473,10 @@ function upsertCodexProjectTrust(content: string, projectPath: string): string {
 
 export function isCodex013xOrLater(version: string): boolean {
   const match = /^(\d+)\.(\d+)/.exec(version);
-  if (!match) return false;
-  const major = parseInt(match[1]!, 10);
-  const minor = parseInt(match[2]!, 10);
+  const [, majorStr, minorStr] = match ?? [];
+  if (majorStr === undefined || minorStr === undefined) return false;
+  const major = parseInt(majorStr, 10);
+  const minor = parseInt(minorStr, 10);
   if (major > 0) return true;
   return minor >= 130;
 }
@@ -1493,8 +1494,9 @@ function isCodexFeaturesHeader(line: string): boolean {
   const trimmed = line.trim();
   if (trimmed.startsWith("#")) return false;
   const match = /^\[([^[\]]*)\]\s*(#.*)?$/.exec(trimmed);
-  if (!match) return false;
-  let key = match[1]!.trim();
+  const rawKey = match?.[1];
+  if (rawKey === undefined) return false;
+  let key = rawKey.trim();
   if (
     key.length >= 2 &&
     ((key.startsWith('"') && key.endsWith('"')) || (key.startsWith("'") && key.endsWith("'")))
@@ -1515,7 +1517,7 @@ function upsertCodexHooksFeature(content: string): string {
 
   let nextSectionIndex = lines.length;
   for (let i = featuresIndex + 1; i < lines.length; i++) {
-    if (lines[i]!.trim().startsWith("[")) {
+    if (lines[i]?.trim().startsWith("[")) {
       nextSectionIndex = i;
       break;
     }
@@ -1630,13 +1632,15 @@ function foreignTablesInManagedBlock(blockText: string, relayPath: string | null
   const groups: Line[][] = [];
   for (const line of body) {
     const current = groups[groups.length - 1];
+    const currentHead = current?.[0];
     const member = line.top ? CODEX_HOOK_MEMBER_HEADER.exec(line.text) : null;
-    const joinsGroup = member !== null && current !== undefined && CODEX_HOOK_GROUP_HEADER.exec(current[0]!.text)?.[1] === member[1];
+    const joinsGroup = member !== null && currentHead !== undefined && CODEX_HOOK_GROUP_HEADER.exec(currentHead.text)?.[1] === member[1];
     if (line.top && CODEX_TABLE_HEADER.test(line.text) && !joinsGroup) groups.push([line]);
     else if (current !== undefined) current.push(line);
   }
   const isOpenRigStanza = (group: Line[]) => {
-    const event = CODEX_HOOK_GROUP_HEADER.exec(group[0]!.text)?.[1];
+    const head = group[0];
+    const event = head ? CODEX_HOOK_GROUP_HEADER.exec(head.text)?.[1] : undefined;
     return event !== undefined && (OPENRIG_ACTIVITY_HOOK_EVENTS as readonly string[]).includes(event)
       && group.some((line) => line.top && runsOpenRigRelay(line.text.trim()));
   };
@@ -1659,7 +1663,7 @@ function upsertCodexFeaturesHooksEnabled(content: string): string {
   }
   let nextSectionIndex = lines.length;
   for (let i = featuresIndex + 1; i < lines.length; i++) {
-    if (lines[i]!.trim().startsWith("[")) { nextSectionIndex = i; break; }
+    if (lines[i]?.trim().startsWith("[")) { nextSectionIndex = i; break; }
   }
   const flagIndex = lines.findIndex(
     (line, index) => index > featuresIndex && index < nextSectionIndex && /^\s*hooks\s*=/.test(line)
@@ -1675,14 +1679,16 @@ function upsertCodexFeaturesHooksEnabled(content: string): string {
 /** A fragment split at its table headers: a leading preamble, then one entry per table. */
 function splitAtTableHeaders(fragment: string): { header: string | null; text: string }[] {
   const structural = lineStartsAtDocumentLevel(fragment);
-  const blocks: { header: string | null; lines: string[] }[] = [{ header: null, lines: [] }];
+  let current: { header: string | null; lines: string[] } = { header: null, lines: [] };
+  const blocks: { header: string | null; lines: string[] }[] = [current];
   fragment.split("\n").forEach((line, index) => {
     const trimmed = line.trim();
     if (structural[index] === true && trimmed.startsWith("[")) {
-      blocks.push({ header: trimmed, lines: [line] });
+      current = { header: trimmed, lines: [line] };
+      blocks.push(current);
       return;
     }
-    blocks[blocks.length - 1]!.lines.push(line);
+    current.lines.push(line);
   });
   return blocks.map((b) => ({ header: b.header, text: b.lines.join("\n") }));
 }
@@ -1788,12 +1794,11 @@ function dropCollidingFragmentTables(
   const kept: string[] = [];
   const dropped: string[] = [];
   for (const block of splitAtTableHeaders(fragment)) {
-    const collides =
-      block.header !== null &&
-      userParses &&
-      !parsesAsToml(`${userOwned}\n${block.text}`);
-    if (collides) dropped.push(block.header!);
-    else kept.push(block.text);
+    if (block.header !== null && userParses && !parsesAsToml(`${userOwned}\n${block.text}`)) {
+      dropped.push(block.header);
+    } else {
+      kept.push(block.text);
+    }
   }
   return {
     kept: kept.join("\n").replace(/\n{3,}/g, "\n\n").replace(/^\n+/, "").replace(/\n*$/, ""),

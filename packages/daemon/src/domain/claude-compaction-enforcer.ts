@@ -188,16 +188,23 @@ function buildPreCompactPrepPrompt(input: {
   preparation: PreparationState;
   constructedAt: number;
 }): string {
-  const pieces = input.preparation.mode === "manual"
-    ? [
+  let pieces: string[];
+  if (input.preparation.mode === "manual") {
+    const deadlineAt = input.preparation.deadlineAt;
+    if (deadlineAt === null) {
+      throw new Error("Manual compaction preparation is missing a deadline");
+    }
+    pieces = [
       "OpenRig manual compaction was requested for this seat. This request does not depend on the context threshold.",
-      `Preparation deadline: ${new Date(input.preparation.deadlineAt!).toISOString()} (UTC); ${String(Math.max(0, input.preparation.deadlineAt! - input.constructedAt))} ms remaining when this request was constructed, not guaranteed remaining on receipt. Delivery time, writing the complete restore map, and becoming idle share this deadline.`,
-    ]
-    : [
+      `Preparation deadline: ${new Date(deadlineAt).toISOString()} (UTC); ${String(Math.max(0, deadlineAt - input.constructedAt))} ms remaining when this request was constructed, not guaranteed remaining on receipt. Delivery time, writing the complete restore map, and becoming idle share this deadline.`,
+    ];
+  } else {
+    pieces = [
       "OpenRig automatic compaction preparation is now required.",
       `Current context usage is ${String(input.usedPercentage)}%; configured compaction threshold is ${String(input.thresholdPercent)}%.`,
       `The ${String(AUTO_PREP_WAIT_MS_DEFAULT / 60_000)}-minute ceiling starts after preparation delivery returns; completing the restore map and becoming idle must fit within it.`,
     ];
+  }
   pieces.push(
     "This is an operator-authorized normal user-channel preparation request before OpenRig sends /compact.",
     "This preparation turn does not guarantee /compact: an incomplete map, deadline, cancellation or later target check can stop the attempt. The completed map remains useful if that happens.",
@@ -233,9 +240,9 @@ function sanitizeSessionKey(value: string): string {
  */
 function declaredSeatOf(content: string): string | null {
   const fm = /^\s*---\s*\n([\s\S]*?)\n---/.exec(content);
-  if (!fm) return null;
-  const m = /^[ \t]*(?:target[_-]?seat|seat|session(?:[_-]?name)?)[ \t]*:[ \t]*["']?([^"'\n#]+?)["']?[ \t]*$/im.exec(fm[1]!);
-  return m ? m[1]!.trim() : null;
+  if (fm?.[1] === undefined) return null;
+  const m = /^[ \t]*(?:target[_-]?seat|seat|session(?:[_-]?name)?)[ \t]*:[ \t]*["']?([^"'\n#]+?)["']?[ \t]*$/im.exec(fm[1]);
+  return m?.[1] !== undefined ? m[1].trim() : null;
 }
 
 export interface CompactionEnforcerFiles {
@@ -589,11 +596,13 @@ export class ClaudeCompactionEnforcer {
     const sessionName = input.sessionName;
     const stage = this.pendingPostCompactRestore.get(sessionName);
     if (!stage) return null;
-    if (!this.pendingStageCycle.has(sessionName)) {  // a stage saved before stages had ids
-      this.pendingStageCycle.set(sessionName, randomUUID());
+    let cycle = this.pendingStageCycle.get(sessionName);
+    if (!cycle) {  // a stage saved before stages had ids
+      cycle = randomUUID();
+      this.pendingStageCycle.set(sessionName, cycle);
       this.persist(sessionName);
     }
-    const outcome = await pump.awaitReceived(this.pendingStageRow(sessionName)!, 0);
+    const outcome = await pump.awaitReceived(messageId(compactionMessageId(cycle, stage)), 0);
     if (outcome === "open") return { triggered: false, reason: "stage_in_flight" };
     if (outcome === "undeliverable") {
       this.abandonStages(sessionName);
@@ -826,7 +835,8 @@ export class ClaudeCompactionEnforcer {
     if (input.runtime !== "claude-code") {
       return { triggered: false, reason: "runtime_filter" };
     }
-    if (input.usedPercentage == null) {
+    const usedPercentage = input.usedPercentage;
+    if (usedPercentage == null) {
       return { triggered: false, reason: "no_usage_data" };
     }
 
@@ -841,7 +851,7 @@ export class ClaudeCompactionEnforcer {
     if (!isValidThresholdPercent(policy.thresholdPercent)) {
       return { triggered: false, reason: "invalid_policy" };
     }
-    if (input.usedPercentage < policy.thresholdPercent) {
+    if (usedPercentage < policy.thresholdPercent) {
       const drained = await this.drainPendingStage(input, policy);
       if (drained) return drained;
       this.triggeredAboveThreshold.delete(input.sessionName);
@@ -891,7 +901,7 @@ export class ClaudeCompactionEnforcer {
     }
     if (!await this.followPumpedPreparation(input.sessionName, attempt)) return { triggered: false, reason: "preparation_stopped" };
     if (attempt.status === "sending") {
-      await this.deliverPreparation(input, attempt);
+      await this.deliverPreparation(input, attempt, usedPercentage);
       const current = this.pendingPreCompactPrep.get(input.sessionName);
       if (current === attempt && current?.status === "waiting" && current.delivery === "pending") return { triggered: false, reason: "preparation_pending" };
       return current === attempt && current?.status === "waiting" && current.delivery === "delivered"
@@ -940,7 +950,8 @@ export class ClaudeCompactionEnforcer {
       return { triggered: false, stage: "skipped-or-failed", reason: "already_in_progress" };
     }
     if (input.runtime !== "claude-code") return this.recordManualFailure(input.sessionName, "runtime_filter");
-    if (input.usedPercentage == null) return this.recordManualFailure(input.sessionName, "no_usage_data");
+    const usedPercentage = input.usedPercentage;
+    if (usedPercentage == null) return this.recordManualFailure(input.sessionName, "no_usage_data");
     const attempt = this.beginPreparation(input, "manual", opts.skipMap === true);
     if (attempt.status === "stopped") return this.recordManualFailure(input.sessionName, attempt.reason ?? "occupant_generation_unavailable");
     const failed = (reason: string): ManualCompactionOutcome => {
@@ -953,17 +964,19 @@ export class ClaudeCompactionEnforcer {
       return { triggered: false, stage: "skipped-or-failed", reason,
         preparation: { attemptId: attempt.attemptId, mapPath: attempt.mapPath, delivery: attempt.delivery } };
     };
+    const deadlineAt = attempt.deadlineAt;
+    if (deadlineAt === null) return failed("preparation_incomplete");
     this.setManualStage(input.sessionName, "preparing", undefined, opts.operatorInitiated === true);
-    await this.deliverPreparation(input, attempt);
-    await this.awaitPumpedPreparation(input.sessionName, attempt);
+    await this.deliverPreparation(input, attempt, usedPercentage);
+    await this.awaitPumpedPreparation(input.sessionName, attempt, deadlineAt);
     while (attempt.status === "waiting" && !opts.skipMap && !this.mapReady(attempt)) {
       this.reconcilePreparations();
       if (attempt.status !== "waiting") break;
-      await this.sleep(Math.min(250, Math.max(1, attempt.deadlineAt! - this.now())));
+      await this.sleep(Math.min(250, Math.max(1, deadlineAt - this.now())));
     }
     if (attempt.status !== "waiting") return failed(attempt.reason ?? "preparation_incomplete");
     // Same transport idle classifier (including its UNKNOWN behavior), outside the input lease.
-    const remaining = attempt.deadlineAt! - this.now();
+    const remaining = deadlineAt - this.now();
     if (remaining <= 0) {
       return failed("preparation_incomplete");
     }
@@ -1041,7 +1054,7 @@ export class ClaudeCompactionEnforcer {
     return true;
   }
 
-  private async deliverPreparation(input: EnforcerInput, attempt: PreparationAttempt): Promise<void> {
+  private async deliverPreparation(input: EnforcerInput, attempt: PreparationAttempt, usedPercentage: number): Promise<void> {
     // The cap is for sends this code makes. The pump's attempts are free and the row is one, so a gated seat never reaches it.
     if (attempt.sends >= PREP_SEND_ATTEMPTS_MAX && !this.pumpFor(input.sessionName)) { this.stopPreparation(input.sessionName, "send_failed"); return; }
     attempt.sends++;
@@ -1052,7 +1065,7 @@ export class ClaudeCompactionEnforcer {
     let prep;
     try {
       prep = await this.sessionTransport.send(input.sessionName, inertStartupText(buildPreCompactPrepPrompt({
-        usedPercentage: input.usedPercentage!, thresholdPercent: policy.thresholdPercent,
+        usedPercentage, thresholdPercent: policy.thresholdPercent,
         preCompactInstruction: policy.preCompactInstruction, preparation: attempt, constructedAt: this.now(),
       })), { deliveryId: preparationRow(attempt), freezeBody: true, messageClass: "lifecycle", lane: 1, occupantGeneration: attempt.occupantGeneration });
     } catch { prep = null; }
@@ -1089,11 +1102,11 @@ export class ClaudeCompactionEnforcer {
   }
 
   /** The manual wait's first leg. A manual request holds no lease, so it can wait, and every step of it shares the one deadline. */
-  private async awaitPumpedPreparation(sessionName: string, attempt: PreparationAttempt): Promise<void> {
+  private async awaitPumpedPreparation(sessionName: string, attempt: PreparationAttempt, deadlineAt: number): Promise<void> {
     const pump = this.pumpFor(sessionName);
     if (!pump) return;
     while (attempt.status === "waiting" && attempt.delivery === "pending") {
-      const outcome = await pump.awaitReceived(preparationRow(attempt), Math.min(250, Math.max(1, attempt.deadlineAt! - this.now())));
+      const outcome = await pump.awaitReceived(preparationRow(attempt), Math.min(250, Math.max(1, deadlineAt - this.now())));
       if (outcome === "received") this.preparationArrived(sessionName, attempt);
       else if (outcome !== "open") this.stopPreparation(sessionName, "send_failed", attempt);
       this.reconcilePreparations();
@@ -1116,10 +1129,13 @@ export class ClaudeCompactionEnforcer {
     const send = async () => {
       check();
       const policy = this.settingsStore.resolveClaudeCompactionPolicy();
+      const manualWait = attempt.mode === "manual" && attempt.deadlineAt !== null
+        ? { waitForIdleMs: Math.max(1, Math.min(1000, attempt.deadlineAt - this.now())) }
+        : {};
       return this.sessionTransport.send(input.sessionName,
         inertStartupText(buildCompactCommand(policy.compactInstruction + (skipMap ? "" : ` Restore from this attempt's map: ${attempt.mapPath}.`))),
         { beforeWrite: check, deliveryId: `${SEAT_MESSAGE_ID_PREFIX}compaction-${attempt.attemptId}-compact`, freezeBody: true, messageClass: "command", occupantGeneration: attempt.occupantGeneration,
-          ...(attempt.mode === "manual" ? { waitForIdleMs: Math.max(1, Math.min(1000, attempt.deadlineAt! - this.now())) } : {}) });
+          ...manualWait });
     };
     // M6: a message racing a slash command can cost the command. The lane stays held from here until the first stage is accepted.
     const pump = this.pumpFor(input.sessionName);

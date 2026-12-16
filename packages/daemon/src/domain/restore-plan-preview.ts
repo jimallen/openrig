@@ -236,7 +236,12 @@ export function buildRestorePlanPreview(
   // drift). OF-260: that is the full three-way state (resolved / absent / ambiguous), read the way restore reads a captured
   // one. The id-only map lost it: a seat the capture records as having no occupant (its fresh successor was stopped, or it
   // was stopped behind a detached row) came out of the map as an explicit null and was forecast as an ambiguity over every row.
-  const wouldCapture = snapshot ? null : deriveRehydrateOccupantsByNode(sessionRows, rig.nodes.map((n) => n.id), recorded);
+  const resolveOccupant: (savedNodeId: NodeId, nodeId: NodeId) => ActiveOccupantResolution<PreviewSessionRow> = snapshot
+    ? (savedNodeId) => resolveActiveSnapshotSession(snapshot.data, savedNodeId)
+    : (() => {
+        const wouldCapture = deriveRehydrateOccupantsByNode(sessionRows, rig.nodes.map((n) => n.id), recorded);
+        return (_savedNodeId, nodeId) => resolveActiveSnapshotSession({ activeOccupantsByNode: wouldCapture, sessions: sessionRows }, nodeId);
+      })();
   // The gate input restore reads: the captured snapshot, or (no snapshot) the rows an auto-rehydrate capture would copy.
   const data = snapshot ? snapshot.data : { sessions: sessionRows };
   const forecast = (input: {
@@ -258,29 +263,29 @@ export function buildRestorePlanPreview(
           data, snapshotNodeId, logicalId, live, freshRequested, rigName: adviceRig, continuityStatus: input.continuityStatus,
           ...(snapshot ? {} : { occupant: resolution }),
         });
-    if (retired) {
+    if (outcome === null) {
       intendedAction = "awaiting-decision";
-      reason = `Unsupported runtime '${runtime}' for ${logicalId}.`;
+      reason = `Unsupported runtime '${runtime ?? ""}' for ${logicalId}.`;
       restoreStatus = "awaiting-decision";
-    } else if (outcome!.kind === "stop") {
+    } else if (outcome.kind === "stop") {
       intendedAction = "awaiting-decision";
       // Restore's own text for every gate but one: the plan's no-token sentence is the CLI wording operators already read
       // (kept stable); restore's longer text for the same gate adds the fresh-start command the plan prints beside it.
-      reason = outcome!.stop.gate === "no_token" ? PLAN_NO_TOKEN_REASON : outcome!.stop.error;
-      restoreStatus = outcome!.stop.status;
-    } else if (outcome!.kind === "skip_restoring") {
+      reason = outcome.stop.gate === "no_token" ? PLAN_NO_TOKEN_REASON : outcome.stop.error;
+      restoreStatus = outcome.stop.status;
+    } else if (outcome.kind === "skip_restoring") {
       intendedAction = "fresh-primed";
       reason = "continuity state is 'restoring' — apply would skip this seat as fresh and start nothing for it";
     } else if (freshRequested) {
       intendedAction = "fresh-primed";
       reason = "listed in --fresh — apply would deliberately skip the resume (operation B)";
     } else {
-      intendedAction = outcome!.kind === "resume" ? "resume-original" : "fresh-primed";
+      intendedAction = outcome.kind === "resume" ? "resume-original" : "fresh-primed";
     }
     // OF-69: a seat restore would launch, whose folder the launcher would refuse. Restore reports it failed and starts
     // nothing for it, so the plan says so rather than forecasting a start.
     // A project rig's own missing workspace is recreated by the launch, so the plan still forecasts a start.
-    const cwdFault = !retired && input.cwd && cwdFs && outcome!.kind !== "stop" && outcome!.kind !== "skip_restoring" && !projectRigWorkspaceRecreatable(rig.rig.name, logicalId, input.cwd, cwdFs) ? getSeatCwdFault(input.cwd, cwdFs) : null;
+    const cwdFault = outcome !== null && input.cwd && cwdFs && outcome.kind !== "stop" && outcome.kind !== "skip_restoring" && !projectRigWorkspaceRecreatable(rig.rig.name, logicalId, input.cwd, cwdFs) ? getSeatCwdFault(input.cwd, cwdFs) : null;
     if (input.cwd && cwdFault) {
       intendedAction = "awaiting-decision";
       reason = seatCwdUnusableMessage(logicalId, input.cwd, cwdFault);
@@ -292,7 +297,7 @@ export function buildRestorePlanPreview(
     // workspaces-o9o.111: leases that cannot be read are a warning restore reports while it still starts the seat, so the plan
     // carries the same words on that seat.
     let warning: string | undefined;
-    if (!retired && leaseJudge && intendedAction === "fresh-primed" && outcome!.kind !== "skip_restoring") {
+    if (outcome !== null && leaseJudge && intendedAction === "fresh-primed" && outcome.kind !== "skip_restoring") {
       const judged = leaseJudge(logicalId);
       if (judged && "refusal" in judged) {
         intendedAction = "awaiting-decision";
@@ -310,6 +315,7 @@ export function buildRestorePlanPreview(
     // no resumable token → restore needs an explicit --fresh (never silent); a stop --fresh cannot get past (a removed
     // seat, a runtime mismatch, a broken relation) must not suggest it, and a seat restore skips needs nothing.
     const freshCannotHelp = retired || (outcome !== null && outcome.kind === "stop" && (outcome.stop.gate === "node_removed" || outcome.stop.gate === "runtime_mismatch" || outcome.stop.gate === "occupant_ambiguous"));
+    const wouldRefuse = freshRequested ? refusals.get(logicalId) : undefined;
     return {
       logicalId,
       occupantSessionId: occupant?.id ?? null,
@@ -323,13 +329,10 @@ export function buildRestorePlanPreview(
       freshRequired: freshCannotHelp || outcome?.kind === "skip_restoring" ? false : tokenState === "missing",
       ...(runtimePrompt ? { runtimePrompt } : {}),
       // Only a seat that is actually listed can be refused (a refusal for an unlisted seat is never predicted).
-      ...(freshRequested && refusals.has(logicalId) ? { wouldRefuse: refusals.get(logicalId)! } : {}),
+      ...(wouldRefuse !== undefined ? { wouldRefuse } : {}),
       ...(warning ? { warning } : {}),
     };
   };
-  const resolveOccupant = (savedNodeId: NodeId, nodeId: NodeId): ActiveOccupantResolution<PreviewSessionRow> => snapshot
-    ? resolveActiveSnapshotSession(snapshot.data, savedNodeId)
-    : resolveActiveSnapshotSession({ activeOccupantsByNode: wouldCapture!, sessions: sessionRows }, nodeId);
   const nodes: RestorePlanPreviewNode[] = rig.nodes.map((node) => {
     const savedNode = snapshot?.data.nodes?.find(saved => saved.logicalId === node.logicalId);
     const savedNodeId = savedNode?.id ?? node.id;
@@ -364,7 +367,7 @@ export function buildRestorePlanPreview(
       }));
     }
   }
-  const damagedSeats = nodes.filter((node) => node.savedRowDamage);
+  const damagedSeats = nodes.flatMap((node) => (node.savedRowDamage ? [{ logicalId: node.logicalId, damage: node.savedRowDamage }] : []));
   return {
     status: "plan",
     mode: "restore",
@@ -376,8 +379,8 @@ export function buildRestorePlanPreview(
     mutated: false,
     ...(damagedSeats.length > 0 ? {
       restoreRefusal: {
-        reason: `restore would refuse the whole rig and start no seat: its pre-restore snapshot cannot be taken because ${damagedSeats.map((node) => savedRowDamageMessage(node.logicalId, node.savedRowDamage!)).join("; ")}. Repair the row first.`,
-        seats: damagedSeats.map((node) => node.logicalId),
+        reason: `restore would refuse the whole rig and start no seat: its pre-restore snapshot cannot be taken because ${damagedSeats.map((seat) => savedRowDamageMessage(seat.logicalId, seat.damage)).join("; ")}. Repair the row first.`,
+        seats: damagedSeats.map((seat) => seat.logicalId),
       },
     } : {}),
   };

@@ -130,12 +130,14 @@ export function settingsBrowser(
   const safePath = (path: string) => safeValue(path, "path", redact).value as string | null;
   function add(key: string, group: BrowserEntry["group"], value: unknown, defaultValue: unknown,
     source: BrowserEntry["source"], kind: Kind = "scalar", scope = "Displayed daemon instance",
-    applied = "Configured only; running application unverified.") {
+    applied = "Configured only; running application unverified."): BrowserEntry {
     const v = safeValue(value, kind, redact);
     const d = safeValue(defaultValue, kind, redact);
-    entries.push({ key, group, value: v.value, defaultValue: d.value, defaultKnown: defaultValue !== undefined && !["people", "hosts"].includes(group), source,
+    const entry: BrowserEntry = { key, group, value: v.value, defaultValue: d.value, defaultKnown: defaultValue !== undefined && !["people", "hosts"].includes(group), source,
       visibility: source === "unavailable" ? "unavailable" : v.value === null && v.reason ? "withheld" : "shown",
-      reason: v.reason ?? d.reason, scope, application: applied });
+      reason: v.reason ?? d.reason, scope, application: applied };
+    entries.push(entry);
+    return entry;
   }
   const file = sourceFile(store.configPath);
   let generalState = file.state;
@@ -160,8 +162,8 @@ export function settingsBrowser(
   if (resolved) {
     for (const host of store.listFeedHostSubscriptions()) {
       const key = "feed.subscriptions." + host.hostId + ".enabled";
-      const r = store.resolveFeedHostSubscription(key)!;
-      add(key, "general", r.value, r.defaultValue, r.source);
+      const r = store.resolveFeedHostSubscription(key);
+      if (r) add(key, "general", r.value, r.defaultValue, r.source);
     }
   }
 
@@ -185,15 +187,15 @@ export function settingsBrowser(
       read.cfg ? read.fields.includes(key) ? "file" : "default" : "unavailable", kind);
   }
   // #192: the channel map as one read-only line, "match: channel" per entry.
-  add("slack.channelMap", "slack", read.cfg ? c.configuration!.channelMap.map((e) => `${e.match ?? "withheld"}: ${e.channel ?? "withheld"}`).join(", ") : null, "",
+  add("slack.channelMap", "slack", read.cfg && c.configuration ? c.configuration.channelMap.map((e) => `${e.match ?? "withheld"}: ${e.channel ?? "withheld"}`).join(", ") : null, "",
     read.cfg ? read.cfg.channelMap !== undefined ? "file" : "default" : "unavailable", "names");
-  add("slack.credentialFile", "slack", read.cfg ? Boolean(read.cfg.secretsEnvFile) : null, false,
+  const credFileEntry = add("slack.credentialFile", "slack", read.cfg ? Boolean(read.cfg.secretsEnvFile) : null, false,
     read.cfg ? read.fields.includes("secretsEnvFile") ? "file" : "default" : "unavailable");
-  entries.at(-1)!.reason = "Credential file reference presence only; reference and contents withheld.";
+  credFileEntry.reason = "Credential file reference presence only; reference and contents withheld.";
   for (const name of ["botToken", "appToken"] as const) {
-    add("slack." + name, "slack", c.configuration?.[name], null, c.configuration ? "unreported" : "unavailable", "identity");
-    entries.at(-1)!.defaultKnown = false;
-    entries.at(-1)!.reason = "Credential resolution presence only; values and provenance withheld.";
+    const entry = add("slack." + name, "slack", c.configuration?.[name], null, c.configuration ? "unreported" : "unavailable", "identity");
+    entry.defaultKnown = false;
+    entry.reason = "Credential resolution presence only; values and provenance withheld.";
   }
 
   const humanPath = projectionPath(home);
@@ -208,15 +210,15 @@ export function settingsBrowser(
     const subject = safeValue(h.displayName, "text", redact).value as string | null;
     for (const [key, value] of Object.entries({ entityId: h.entityId, address: h.address, displayName: h.displayName,
       class: h.class, deliveryClass: h.deliveryClass, availability: h.availability, away: h.away, excluded: h.excluded })) {
-      add(prefix + key, "people", value, null, "file", key === "away" || key === "excluded" ? "scalar" : key === "displayName" ? "text" : "identity");
-      entries.at(-1)!.subject = subject ?? "Person";
+      const entry = add(prefix + key, "people", value, null, "file", key === "away" || key === "excluded" ? "scalar" : key === "displayName" ? "text" : "identity");
+      entry.subject = subject ?? "Person";
     }
     h.bindings.forEach((b) => {
       for (const [key, value] of Object.entries(b)) {
         if (key === "browserKey") continue;
-        add(prefix + "bindings." + b.browserKey + "." + key, "people", value, null, "file", key === "credentialReference" ? "scalar" : "identity");
-        entries.at(-1)!.subject = subject ?? "Person";
-        if (key === "credentialReference") entries.at(-1)!.reason = "Credential reference presence only; reference and contents withheld.";
+        const entry = add(prefix + "bindings." + b.browserKey + "." + key, "people", value, null, "file", key === "credentialReference" ? "scalar" : "identity");
+        entry.subject = subject ?? "Person";
+        if (key === "credentialReference") entry.reason = "Credential reference presence only; reference and contents withheld.";
       }
     });
   }
@@ -234,11 +236,12 @@ export function settingsBrowser(
     // workspaces-06u5: an http host carries no bearer pointer any more, so there is no authentication reference to show.
     const optional = host.transport === "http" ? {} : { user: null };
     for (const [key, value] of Object.entries({ hostId: null, notes: null, ...optional, ...host })) {
-      add(prefix + key, "hosts", value, null, "file",
+      const entry = add(prefix + key, "hosts", value, null, "file",
         key === "notes" ? "withheld" : key === "url" ? "url" : "identity",
         "Registered target metadata; displayed instance owns this declaration");
-      entries.at(-1)!.subject = safeValue(host.id, "identity", redact).value as string | null ?? "Target";
-      if (key === "notes") entries.at(-1)!.reason = "Free-form notes withheld.";
+      const hostSubject = safeValue(host.id, "identity", redact).value;
+      entry.subject = typeof hostSubject === "string" ? hostSubject : "Target";
+      if (key === "notes") entry.reason = "Free-form notes withheld.";
     }
   });
 
