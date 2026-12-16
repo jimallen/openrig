@@ -124,24 +124,41 @@ function packageSourceFiles(): string[] {
   return found;
 }
 
-/** The umask calls in one source text, by argument count: `umask(...)`, `x.umask(...)` and `x["umask"](...)`. A call with no
- *  argument only reads the umask; one with an argument sets it (and returns the old value). Comments and strings are not calls. */
+/** The umask references in one source text, by role: setting calls (`umask(arg)`, `x.umask(arg)`, `x["umask"](arg)`) go to `sets`;
+ *  argument-less calls AND any non-setting `umask` reference (property access, element access, or destructured binding such as
+ *  `const { umask: readMask } = process`) go to `reads` (workspaces-39r49 L484, oi4t.9 D4). Comments and strings are ignored. */
 function umaskCalls(fileName: string, text: string): { reads: number[]; sets: number[] } {
-  const reads: number[] = [];
-  const sets: number[] = [];
+  const reads: Set<number> = new Set();
+  const sets: Set<number> = new Set();
   const source = ts.createSourceFile(fileName, text, ts.ScriptTarget.Latest, true);
+  const lineOf = (node: ts.Node) => source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
+  const isUmaskAccess = (expr: ts.Expression): boolean =>
+    (ts.isIdentifier(expr) && expr.text === "umask")
+    || (ts.isPropertyAccessExpression(expr) && expr.name.text === "umask")
+    || (ts.isElementAccessExpression(expr) && ts.isStringLiteralLike(expr.argumentExpression) && expr.argumentExpression.text === "umask");
+  const isSettingCallee = (node: ts.Node): boolean =>
+    ts.isCallExpression(node.parent) && node.parent.expression === node && node.parent.arguments.length > 0;
   const visit = (node: ts.Node): void => {
-    if (ts.isCallExpression(node)) {
-      const callee = node.expression;
-      const named = (ts.isIdentifier(callee) && callee.text === "umask")
-        || (ts.isPropertyAccessExpression(callee) && callee.name.text === "umask")
-        || (ts.isElementAccessExpression(callee) && ts.isStringLiteralLike(callee.argumentExpression) && callee.argumentExpression.text === "umask");
-      if (named) (node.arguments.length === 0 ? reads : sets).push(source.getLineAndCharacterOfPosition(node.getStart()).line + 1);
+    if (ts.isCallExpression(node) && isUmaskAccess(node.expression)) {
+      (node.arguments.length === 0 ? reads : sets).add(lineOf(node));
+    } else if (
+      (ts.isPropertyAccessExpression(node) && node.name.text === "umask" && !isSettingCallee(node))
+      || (ts.isElementAccessExpression(node) && ts.isStringLiteralLike(node.argumentExpression) && node.argumentExpression.text === "umask" && !isSettingCallee(node))
+    ) {
+      reads.add(lineOf(node));
+    } else if (ts.isBindingElement(node)) {
+      const boundName = node.propertyName
+        ? (ts.isIdentifier(node.propertyName) ? node.propertyName.text
+          : ts.isStringLiteralLike(node.propertyName) ? node.propertyName.text
+          : ts.isComputedPropertyName(node.propertyName) && ts.isStringLiteralLike(node.propertyName.expression) ? node.propertyName.expression.text
+          : null)
+        : (ts.isIdentifier(node.name) ? node.name.text : null);
+      if (boundName === "umask") reads.add(lineOf(node));
     }
     ts.forEachChild(node, visit);
   };
   visit(source);
-  return { reads, sets };
+  return { reads: [...reads].sort((a, b) => a - b), sets: [...sets].sort((a, b) => a - b) };
 }
 
 it("the umask census sees every form of an argument-less umask() call, and nothing else (positive control for (d))", () => {
@@ -153,6 +170,18 @@ it("the umask census sees every form of an argument-less umask() call, and nothi
     'const s = "process.umask()";',
   ].join("\n");
   expect(umaskCalls("planted.ts", planted)).toEqual({ reads: [1, 2, 3], sets: [4] });
+});
+
+// workspaces-39r49 (L484, oi4t.9 D4): aliased destructuring and detached property reads of process.umask cannot bypass the census.
+it("the umask census flags aliased destructuring and detached property references to umask (D4)", () => {
+  const planted = [
+    "const { umask: readMask } = process; readMask();",
+    'const { ["umask"]: bracketRead } = process; bracketRead();',
+    "const fn = process.umask; fn();",
+    'const fn2 = process["umask"]; fn2();',
+    "process.umask(0o077);",
+  ].join("\n");
+  expect(umaskCalls("aliased.ts", planted)).toEqual({ reads: [1, 2, 3, 4], sets: [5] });
 });
 
 it("no packages/*/src file reads the umask; the atomic writers pin modes on the descriptor instead (d)", () => {
