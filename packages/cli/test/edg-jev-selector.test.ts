@@ -13,6 +13,7 @@ import {
 import type { GraphDeps } from "../src/commands/graph.js";
 import { JEV_ENDPOINT, JEV_MODEL, setExperiment } from "../src/commands/project-jev.js";
 import { createProgram } from "../src/index.js";
+import { must } from "./helpers/must.js";
 
 interface CliCapture {
   exitCode: number | undefined;
@@ -39,7 +40,7 @@ async function runGraphCli(
     stdout: (text) => { stdout += text; },
     stderr: (text) => { stderr += text; },
     setExitCode: (code) => { exitCode = code; },
-    ...(opts.stdinText !== undefined ? { readStdin: () => Promise.resolve(opts.stdinText!) } : {}),
+    ...(opts.stdinText !== undefined ? (() => { const text = opts.stdinText; return { readStdin: () => Promise.resolve(text) }; })() : {}),
     ...opts.deps,
   };
   const program = createProgram({ graphDeps });
@@ -190,7 +191,7 @@ describe("workspaces-q0ygw.1.5: EDG U5 opt-in Jev selector (--allow-jev)", () =>
       });
 
       // Threat-line check on outbound Jev request body: step ids + capped receipt summary ONLY.
-      const bodyText = capturedBodies[0]!;
+      const bodyText = must(capturedBodies[0], "captured Jev request body");
       expect(bodyText).not.toContain(apiKey);
       expect(bodyText).not.toContain(envCanary);
       expect(bodyText).not.toContain(fullOutputCanary);
@@ -305,8 +306,7 @@ describe("workspaces-q0ygw.1.5: EDG U5 opt-in Jev selector (--allow-jev)", () =>
         },
       ];
 
-      for (let i = 0; i < cases.length; i += 1) {
-        const tc = cases[i]!;
+      for (const [i, tc] of cases.entries()) {
         const orderLog = join(work, `order-${String(i)}.txt`);
         const res = await runGraphCli(
           ["run", "--stdin", "--allow-jev", "--jev-config", tc.configFile, "--json"],

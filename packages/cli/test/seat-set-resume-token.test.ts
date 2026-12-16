@@ -5,6 +5,7 @@
 import { afterEach, describe, it, expect, vi, beforeEach } from "vitest";
 import { seatCommand, type SeatDeps } from "../src/commands/seat.js";
 import { wireDaemonClient } from "./helpers/wire-daemon-client.js";
+import { must } from "./helpers/must.js";
 
 vi.mock("../src/daemon-lifecycle.js", async () => {
   const actual = await vi.importActual<Record<string, unknown>>("../src/daemon-lifecycle.js");
@@ -57,10 +58,11 @@ describe("rig seat set-resume-token", () => {
     await seatCommand(deps).parseAsync(["node", "rig", "set-resume-token", "dev-impl@my-rig", "--token-stdin", "--reason", "founder re-authed"]);
 
     expect(postCalls.length).toBe(1);
-    expect(postCalls[0]!.path).toBe("/api/sessions/dev-impl%40my-rig/resume-token");
-    expect(postCalls[0]!.body).toEqual({ token: "claude-stdin-" + "tok-789", reason: "founder re-authed" });
+    const firstCall = must(postCalls[0], "first post call");
+    expect(firstCall.path).toBe("/api/sessions/dev-impl%40my-rig/resume-token");
+    expect(firstCall.body).toEqual({ token: "claude-stdin-" + "tok-789", reason: "founder re-authed" });
     // No token left the client (workspaces-06u5), the leftover variable included.
-    expect(postCalls[0]!.authorization).toBeNull();
+    expect(firstCall.authorization).toBeNull();
     // The token never appears in stdout.
     expect(logs.join("\n")).not.toContain("claude-stdin-tok-789");
     expect(logs.join("\n")).toContain("Token redacted");

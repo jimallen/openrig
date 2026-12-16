@@ -5,6 +5,7 @@ import { providerCommand } from "../src/commands/provider.js";
 import { DaemonClient } from "../src/client.js";
 import { STATE_FILE, type LifecycleDeps, type DaemonState } from "../src/daemon-lifecycle.js";
 import type { StatusDeps } from "../src/commands/status.js";
+import { must } from "./helpers/must.js";
 
 // Slice-04 (OPR.0.5.0.4) seam A — the `rig provider` CLI grammar, daemon-backed via DaemonClient
 // (packet 3ffa3c22 §3). These prove the CLI reaches the real routes and its --json is stable and
@@ -132,10 +133,9 @@ describe("rig provider CLI grammar (daemon-backed)", () => {
   it("precheck --seat --to-account passes params and --json emits the safety verdict", async () => {
     seen.length = 0;
     const { logs, exitCode } = await run(["precheck", "--seat", "s1", "--to-account", "cdx-b", "--json"], runningDeps(port));
-    const req = seen.find((r) => r.url.includes("/api/provider/precheck"));
-    expect(req).toBeDefined();
-    expect(req!.url).toContain("seat=s1");
-    expect(req!.url).toContain("toAccount=cdx-b");
+    const req = must(seen.find((r) => r.url.includes("/api/provider/precheck")), "precheck request");
+    expect(req.url).toContain("seat=s1");
+    expect(req.url).toContain("toAccount=cdx-b");
     expect(JSON.parse(logs.join("\n"))).toEqual({ safe: false, reasons: ["target_needs_reauth"] });
     // an unsafe precheck exits nonzero so scripts can gate.
     expect(exitCode).toBe(1);
@@ -144,9 +144,8 @@ describe("rig provider CLI grammar (daemon-backed)", () => {
   it("switch POSTs seat/to-account and --json emits the outcome", async () => {
     seen.length = 0;
     const { logs } = await run(["switch", "--seat", "s1", "--to-account", "cdx-b", "--json"], runningDeps(port));
-    const req = seen.find((r) => r.url.includes("/api/provider/switch") && r.method === "POST");
-    expect(req).toBeDefined();
-    const sentBody: unknown = JSON.parse(req!.body);
+    const req = must(seen.find((r) => r.url.includes("/api/provider/switch") && r.method === "POST"), "switch request");
+    const sentBody: unknown = JSON.parse(req.body);
     expect(sentBody).toMatchObject({ seat: "s1", toAccount: "cdx-b" });
     expect(JSON.parse(logs.join("\n"))).toEqual({ outcome: "succeeded" });
   });

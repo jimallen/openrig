@@ -11,6 +11,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import http from "node:http";
 import { asDaemonClient } from "./helpers/mock-daemon-client.js";
+import { must } from "./helpers/must.js";
 
 function mockLifecycleDeps(): LifecycleDeps {
   return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
@@ -267,7 +268,7 @@ describe("rig add", () => {
         await makeCmd().parseAsync(["node", "rig", "add", "rig-123", "infra", fragmentPath, "--culture", "CULTURE.md"]);
       });
       expect(capturedBody).toMatchObject({ cultureFile: "/work/caller/dir/CULTURE.md" });
-      expect("rigRoot" in capturedBody!).toBe(false);
+      expect("rigRoot" in must(capturedBody, "capturedBody")).toBe(false);
     });
 
     it("an empty --culture is sent as typed, so the daemon refuses it (resolving it would turn a mistake into the cwd)", async () => {
@@ -282,7 +283,7 @@ describe("rig add", () => {
         await makeCmd().parseAsync(["node", "rig", "add", "rig-123", "infra", fragmentPath, "--rig-root", "rigs/mine"]);
       });
       expect(capturedBody).toMatchObject({ rigRoot: "/work/caller/dir/rigs/mine" });
-      expect("cultureFile" in capturedBody!).toBe(false);
+      expect("cultureFile" in must(capturedBody, "capturedBody")).toBe(false);
     });
   });
 
@@ -290,8 +291,8 @@ describe("rig add", () => {
     await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "add", "rig-123", "infra", fragmentPath]);
     });
-    expect(capturedBody).not.toBeNull();
-    expect("cultureFile" in capturedBody!).toBe(false);
+    const body = must(capturedBody, "capturedBody");
+    expect("cultureFile" in body).toBe(false);
   });
 
   it("an ambiguous-name refusal's suggested re-run keeps --culture", async () => {

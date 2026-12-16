@@ -12,6 +12,7 @@ import { PsProjectionService } from "../../daemon/src/domain/ps-projection.js";
 import { SqlitePsProjectionFacts } from "../../daemon/src/adapters/sqlite-ps-projection-facts.js";
 import { createFullTestDb } from "../../daemon/test/helpers/test-app.js";
 import { inventoryOver } from "../../daemon/test/helpers/seat-inventory.js";
+import { must } from "./helpers/must.js";
 
 let close: (() => Promise<void>) | undefined;
 afterEach(async () => { await close?.(); close = undefined; vi.restoreAllMocks(); });
@@ -59,7 +60,7 @@ it("renders both native HTTP JSON and explicit human resource semantics", async 
   const { command } = await fixture();
   const log = vi.spyOn(console, "log").mockImplementation(() => {});
   await command.parseAsync(["node", "rig", "ps", "--resources", "--json"]);
-  expect(JSON.parse(String(log.mock.calls[0]![0]))).toMatchObject({ runningSeats: 2 });
+  expect(JSON.parse(String(must(log.mock.calls[0], "json log call")[0]))).toMatchObject({ runningSeats: 2 });
   log.mockClear();
   await command.parseAsync(["node", "rig", "ps", "--resources"]);
   expect(log.mock.calls.flat().join("\n")).toContain(process.platform === "win32" ? "unavailable on this platform" : "not CPU utilization");
@@ -95,7 +96,7 @@ it("names the registered remote host in successful human resource output", async
   const { command } = await remoteFixture(200);
   const log = vi.spyOn(console, "log").mockImplementation(() => {});
   await command.parseAsync(["node", "rig", "ps", "--host", "fixture-host", "--resources"]);
-  expect(log.mock.calls[0]![0]).toBe("Host: fixture-host · 4 available CPUs · 2 running seats");
+  expect(must(log.mock.calls[0], "human log call")[0]).toBe("Host: fixture-host · 4 available CPUs · 2 running seats");
   expect(log.mock.calls.flat().join("\n")).toContain("6000 ms idle ceiling");
 });
 
@@ -111,7 +112,7 @@ it.each([401, 403, 429, 500] as const)("preserves remote resource HTTP %s JSON c
     expect(process.exitCode).toBe(1);
     expect(error).not.toHaveBeenCalled();
     expect(log).toHaveBeenCalledTimes(1);
-    expect(JSON.parse(String(log.mock.calls[0]![0]))).toEqual({
+    expect(JSON.parse(String(must(log.mock.calls[0], "error log call")[0]))).toEqual({
       ok: false, cross_host: { host: "fixture-host" },
       failedStep: status === 401 || status === 403 ? "permission-gate" : "remote-command-failed",
       error: `HTTP ${String(status)}`,

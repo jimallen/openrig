@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import { fetchWithTimeout, FetchTimeoutError } from "../src/fetch-with-timeout.js";
+import { must } from "./helpers/must.js";
 
 describe("fetchWithTimeout", () => {
   it("shares one deadline across waiting for headers and reading the body", async () => {
@@ -19,15 +20,15 @@ describe("fetchWithTimeout", () => {
         consumeResponse: async () => {
           await new Promise<void>((resolve, reject) => {
             setTimeout(resolve, 600);
-            signal!.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")), { once: true });
+            must(signal, "abort signal").addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")), { once: true });
           });
         },
       }).then(() => null, (error: unknown) => error);
       await vi.advanceTimersByTimeAsync(600);
       expect(headersReceived).toBe(true);
-      expect(signal!.aborted).toBe(false);
+      expect(must(signal, "abort signal").aborted).toBe(false);
       await vi.advanceTimersByTimeAsync(400);
-      expect(signal!.aborted).toBe(true);
+      expect(must(signal, "abort signal").aborted).toBe(true);
       expect(await result).toBeInstanceOf(FetchTimeoutError);
     } finally {
       vi.useRealTimers();
