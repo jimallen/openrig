@@ -98,11 +98,11 @@ export function parsePsProcessTable(stdout: string): { ok: true; nodes: Map<numb
   if (lines.length === 0) return { ok: false, reason: "ps process table is empty" };
   for (const [i, line] of lines.entries()) {
     const m = /^\s*(\d+)\s+(\d+)\s+(0|-?[1-9]\d*)\s+(\S+)(?:\s+(.*?))?\s*$/.exec(line);
-    if (!m) return { ok: false, reason: `ps process table line ${String(i + 1)} is malformed` };
+    const state = m?.[4];
+    if (!m || !state) return { ok: false, reason: `ps process table line ${String(i + 1)} is malformed` };
     const pid = Number(m[1]);
     const ppid = Number(m[2]);
     const uid = Number(m[3]);
-    const state = m[4]!;
     const rawComm = (m[5] ?? "").trim();
     const command = rawComm ? posixBasename(rawComm) : "";
     if (!Number.isSafeInteger(pid) || pid <= 0 || !Number.isSafeInteger(ppid) || ppid < 0 || !Number.isSafeInteger(uid)) {

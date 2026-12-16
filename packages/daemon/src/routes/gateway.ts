@@ -106,9 +106,10 @@ export function gatewayRoutes(opts: {
           message: `Cannot seed the existing delivery backlog: ${registry.error}. ` +
             "Register a human with rig gateway human add, or repair and re-project the existing human registry before enabling delivery.",
         }, 503) });
+        if (!queueRepo) throw new Error("queueRepo is required to seed Slack delivery backlog");
         const seen = new SeenStore(path.join(home, "state", "slack-outbound-seen.jsonl"), stateFiles);
         return seedBacklogAsHistory({
-          queue: makeQueuePorts(queueRepo!, { loadHumanRegistry: () => registry }), seen,
+          queue: makeQueuePorts(queueRepo, { loadHumanRegistry: () => registry }), seen,
           filter: { minimumLevel: config.minimumLevelThatPosts },
           buffer: new DispatchBuffer(home, buffer),
         });

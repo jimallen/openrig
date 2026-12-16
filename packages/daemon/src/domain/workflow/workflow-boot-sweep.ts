@@ -80,7 +80,9 @@ export async function runWorkflowBootSweep(
     ...deps.instanceStore.listByStatus("active", "mark"),
     ...deps.instanceStore.listByStatus("waiting", "mark"),
   ];
-  const unreadableInstances = inFlight.filter((instance) => instance.unreadable).map((instance) => ({ instanceId: instance.instanceId, columns: instance.unreadable! }));
+  const unreadableInstances = inFlight.flatMap((instance) =>
+    instance.unreadable ? [{ instanceId: instance.instanceId, columns: instance.unreadable }] : [],
+  );
   for (const skipped of unreadableInstances) log(`workflow boot sweep: instance ${skipped.instanceId} skipped: its saved ${skipped.columns.join(", ")} is not readable JSON (repair or remove the row)`);
   const instances = inFlight.filter((instance) => !instance.unreadable);
   const result: WorkflowBootSweepResult = {

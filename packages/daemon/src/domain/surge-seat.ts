@@ -28,5 +28,6 @@ export function specMemberForSeat<P extends { id: string; members: readonly { id
   const exact = pod.members.find((m) => m.id === memberId);
   if (exact) return { pod, member: exact, surge: false };
   const bases = pod.members.filter((m) => memberId.startsWith(m.id) && SURGE_SUFFIX.test(memberId.slice(m.id.length)));
-  return bases.length === 1 ? { pod, member: bases[0]!, surge: true } : null;
+  const [base] = bases;
+  return bases.length === 1 && base ? { pod, member: base, surge: true } : null;
 }

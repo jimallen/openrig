@@ -156,7 +156,10 @@ function readTailChunked(files: TranscriptFiles, filePath: string, rawLines: num
       // A valid UTF-8 character has at most three continuation bytes.
       // Capping this also guarantees progress through malformed chunks.
       let skipBytes = 0;
-      while (skipBytes < Math.min(3, buf.length) && (buf[skipBytes]! & 0xC0) === 0x80) {
+      const maxSkip = Math.min(3, buf.length);
+      while (skipBytes < maxSkip) {
+        const byte = buf[skipBytes];
+        if (byte === undefined || (byte & 0xC0) !== 0x80) break;
         skipBytes++;
       }
       if (skipBytes > 0 && offset > 0) {

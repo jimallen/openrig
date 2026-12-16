@@ -99,7 +99,8 @@ function walkYamlFiles(filesPort: SpecLibraryFiles, rootPath: string): string[] 
   const visited: Set<string> = new Set();
 
   while (stack.length > 0) {
-    const current = stack.pop()!;
+    const current = stack.pop();
+    if (current === undefined) break;
     try {
       const real = filesPort.realpath(current);
       if (visited.has(real)) continue;

@@ -130,10 +130,10 @@ export class SeatStructuralActivityService {
     let observedAt: Date | null = null;
     // The instant before any read of this seat's pane is issued (the sweep's, or this per-seat read's).
     const issuedAt = issued?.at ?? this.now();
-    if (prefetched?.has(sessionName)) {
-      const capture = prefetched.get(sessionName)!;
-      content = capture.text;
-      observedAt = capture.capturedAt; // the capture's own time, never the end of the sweep (#309 review)
+    const prefetchedCapture = prefetched?.get(sessionName);
+    if (prefetchedCapture !== undefined) {
+      content = prefetchedCapture.text;
+      observedAt = prefetchedCapture.capturedAt; // the capture's own time, never the end of the sweep (#309 review)
     } else {
       try {
         content = await this.tmuxAdapter.capturePaneContent(sessionName, this.captureLines);

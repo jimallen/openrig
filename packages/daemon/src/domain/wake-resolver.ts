@@ -62,7 +62,10 @@ export function resolveWakeTarget(rows: WakeSessionRow[], input: WakeResolveInpu
     };
   }
 
-  const row = rows[gen - 1]!;
+  const row = rows[gen - 1];
+  if (!row) {
+    throw new Error(`Missing wake session row for seat '${input.seat}' at generation ${String(gen)}`);
+  }
   if (!row.resumeToken) {
     return {
       resolved: false,

@@ -19,7 +19,8 @@ export async function observeSolePane(
 ): Promise<PaneBindingObservation> {
   try {
     const panes = await tmux.listPanes(sessionName);
-    if (panes.length === 1) return { ok: true, pane: panes[0]!.id };
+    const [solePane] = panes;
+    if (panes.length === 1 && solePane) return { ok: true, pane: solePane.id };
     if (panes.length === 0) {
       return {
         ok: false,

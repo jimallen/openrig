@@ -325,7 +325,8 @@ export function projectsRoutes(): Hono {
     const ledger = getAttempts(c);
     if (!ledger) return attemptsUnavailable(c);
     try {
-      const limit = c.req.query("limit") ? Number.parseInt(c.req.query("limit")!, 10) : undefined;
+      const rawLimit = c.req.query("limit");
+      const limit = rawLimit ? Number.parseInt(rawLimit, 10) : undefined;
       return c.json(ledger.eligible({
         ...(classifierSession !== undefined ? { classifierSession, expectedOccupant } : {}),
         classifierVersion: c.req.query("classifierVersion") ?? "",

@@ -89,7 +89,8 @@ export class SeatStatusService {
       const running = matches.filter((m) => m.entry.sessionStatus === "running");
       if (running.length === 1) matches = running;
     }
-    if (matches.length === 0) {
+    const [match] = matches;
+    if (!match) {
       return { ok: false, code: "seat_not_found", message: `Seat "${ref}" not found`, guidance: SEAT_LOOKUP_GUIDANCE };
     }
     if (matches.length > 1) {
@@ -106,7 +107,7 @@ export class SeatStatusService {
       };
     }
 
-    return { ok: true, status: this.projectStatus(ref, matches[0]!.entry) };
+    return { ok: true, status: this.projectStatus(ref, match.entry) };
   }
 
   private findMatches(ref: string): SeatMatch[] {

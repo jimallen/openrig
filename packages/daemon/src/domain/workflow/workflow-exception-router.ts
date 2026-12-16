@@ -77,18 +77,21 @@ export function exceptionPolicy(input: Pick<ExceptionRouteInput, "exceptionClass
   if (input.exceptionClass === "human_gate_trip") {
     position = "human_only";
     resolvedVia = "class-intrinsic";
-  } else if (routing?.classes?.[input.exceptionClass]) {
-    position = routing.classes[input.exceptionClass]!;
-    resolvedVia = "class-declared";
-  } else if (routing?.default) {
-    position = routing.default;
-    resolvedVia = "workflow-declared";
-  } else if (input.hostDialDefault) {
-    position = input.hostDialDefault;
-    resolvedVia = "host-default";
   } else {
-    position = "orchestrator";
-    resolvedVia = "engine-default";
+    const classPosition = routing?.classes?.[input.exceptionClass];
+    if (classPosition) {
+      position = classPosition;
+      resolvedVia = "class-declared";
+    } else if (routing?.default) {
+      position = routing.default;
+      resolvedVia = "workflow-declared";
+    } else if (input.hostDialDefault) {
+      position = input.hostDialDefault;
+      resolvedVia = "host-default";
+    } else {
+      position = "orchestrator";
+      resolvedVia = "engine-default";
+    }
   }
 
   return { position, resolvedVia };
