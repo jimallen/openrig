@@ -10,7 +10,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { processTable } from "./helpers/process-table.js";
 
 const dir = mkdtempSync(join(tmpdir(), "k90r-ps-"));
-afterAll(() => rmSync(dir, { recursive: true, force: true }));
+afterAll(() => { rmSync(dir, { recursive: true, force: true }); });
 /** A stand-in `ps`: a shell script with this body. */
 const fakePs = (name: string, body: string): string => {
   const path = join(dir, name);

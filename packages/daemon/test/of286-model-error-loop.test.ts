@@ -678,7 +678,7 @@ describe("OF-286 the Chief of Staff is told every time a seat starts looping, an
     const queue = composeQueueRepository(db, eventBus, { validateRig: (d: string) => /^[^@]+@[^@]+$/.test(d) && !!db.prepare("SELECT 1 FROM rigs WHERE name = ? AND archived_at IS NULL").get(d.split("@")[1]) });
     const rig = rigs.createRig("eztrack");
     const cos = rigs.addNode(rig.id, mintLogicalId("exec.cos"), { runtime: "claude-code" });
-    const run = (nodeId: string, session: string) => forceSessionStatus(sessions, sessions.registerSession(mintNodeId(nodeId), mintSessionName(session)).id, "running");
+    const run = (nodeId: string, session: string) => { forceSessionStatus(sessions, sessions.registerSession(mintNodeId(nodeId), mintSessionName(session)).id, "running"); };
     if (opts.cos !== false) run(cos.id, "exec-cos@eztrack");
     for (const id of ["verify.qa", "verify.sec"]) {
       const n = rigs.addNode(rig.id, mintLogicalId(id), { runtime: "pi" });

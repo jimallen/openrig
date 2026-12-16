@@ -47,8 +47,8 @@ describe("a spec change reaches an existing Pi seat's launch only through apply-
   let nodeId: string;
   const applyTmuxCalls: string[] = [];
 
-  const writeSpec = (extra: string) => writeFileSync(specPath,
-    `version: "0.2"\nname: jims-team\npods:\n  - id: verify\n    label: Verify\n    members:\n      - id: ops\n        runtime: pi\n        agent_ref: local:agents/ops\n        profile: default\n        cwd: .\n${extra}`);
+  const writeSpec = (extra: string) => { writeFileSync(specPath,
+    `version: "0.2"\nname: jims-team\npods:\n  - id: verify\n    label: Verify\n    members:\n      - id: ops\n        runtime: pi\n        agent_ref: local:agents/ops\n        profile: default\n        cwd: .\n${extra}`); };
   function memFs(files: Record<string, string> = {}): PiAdapterFsOps & { files: Record<string, string> } {
     const dirs: Set<string> = new Set();
     return { files, readFile: (p) => { if (!(p in files)) throw new Error(`ENOENT: ${p}`); return files[p]!; },

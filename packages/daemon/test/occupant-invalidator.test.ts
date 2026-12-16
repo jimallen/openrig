@@ -90,8 +90,7 @@ describe("GHOST-STAGE (e) DefaultOccupantInvalidator", () => {
       enforcer: { invalidateOccupant: () => {} },
       contextUsage: { invalidateOccupantSidecar: () => {} },
     });
-    expect(() =>
-      inv.invalidateRetiringOccupant({ retiringSessionName: mintSessionName("s@r"), successorSessionName: mintSessionName("s@r"), retiringGeneration: "gen-x" }),
+    expect(() => { inv.invalidateRetiringOccupant({ retiringSessionName: mintSessionName("s@r"), successorSessionName: mintSessionName("s@r"), retiringGeneration: "gen-x" }); },
     ).not.toThrow();
   });
 

@@ -74,7 +74,7 @@ data:{sessionFile:${JSON.stringify(sessionFile)},sessionId:'offline'}}));
       for (const line of renames) expect(line).toBe(`${runnerStatePath}.tmp -> ${runnerStatePath}`);
     } finally {
       child.kill("SIGTERM");
-      await new Promise<void>(resolve => { if (child.exitCode !== null || child.signalCode !== null) resolve(); else child.once("exit", () => resolve()); });
+      await new Promise<void>(resolve => { if (child.exitCode !== null || child.signalCode !== null) resolve(); else child.once("exit", () => { resolve(); }); });
       fs.rmSync(temp, { recursive: true, force: true });
     }
   }, 40_000 * MAX_LOAD_SCALE);

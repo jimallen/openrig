@@ -44,7 +44,7 @@ function testSources(dir: string): string[] {
 
 function walk(node: ts.Node, visit: (n: ts.Node) => void): void {
   visit(node);
-  ts.forEachChild(node, (child) => walk(child, visit));
+  ts.forEachChild(node, (child) => { walk(child, visit); });
 }
 
 const START_HELPERS = ["hcServerUntilUp", "hcServerUntilUpResult"];

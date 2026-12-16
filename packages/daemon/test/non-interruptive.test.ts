@@ -79,7 +79,7 @@ describe("non-interruptive launch choice", () => {
     expect(settings.resolveOne("launch.non_interruptive").value).toBe(false);
     settings.set("launch.non_interruptive", "true");
     expect(settings.resolveOne("launch.non_interruptive").value).toBe(true);
-    expect(() => settings.set("launch.non_interruptive", "maybe")).toThrow();
+    expect(() => { settings.set("launch.non_interruptive", "maybe"); }).toThrow();
   });
 
   it.each(["claude-code", "codex", "pi"])("%s leaves off/floor/auto and unrelated runtimes unchanged", runtime => {

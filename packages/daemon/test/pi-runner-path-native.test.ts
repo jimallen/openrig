@@ -64,7 +64,7 @@ else { process.stdin.resume(); console.error('Error: Unknown options: --name, --
         if (!ready && output.includes(PI_RUNNER_READY_MARKER)) { ready = true; stop(); }
       };
       child.stdout.on("data", take); child.stderr.on("data", take);
-      const closed: Promise<void> = new Promise((resolve, reject) => { child.once("close", () => resolve()); child.once("error", reject); });
+      const closed: Promise<void> = new Promise((resolve, reject) => { child.once("close", () => { resolve(); }); child.once("error", reject); });
       // Hang guard only. The child ends by itself (ready marker or exit), so a quiet machine never waits on
       // this; it must outlast `tsx` start-up of the runner on a heavily loaded host (6.5 s did not).
       const timer = setTimeout(() => { timedOut = true; stop(); }, 90_000);

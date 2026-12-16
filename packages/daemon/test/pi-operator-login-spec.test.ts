@@ -272,7 +272,7 @@ describe("the host setting pi.operator_login_dir", () => {
   });
 
   it.each([["a relative path", "agent"], ["a dotdot part", "/a/../b"], ["leading space", " /a"], ["a tilde", "~/.pi/agent"]])("refuses %s", (_n, value) => {
-    expect(() => openSettingsStore(file).set("pi.operator_login_dir", value)).toThrow(/Invalid pi\.operator_login_dir/);
+    expect(() => { openSettingsStore(file).set("pi.operator_login_dir", value); }).toThrow(/Invalid pi\.operator_login_dir/);
   });
 
   it("accepts the empty string (unset again)", () => {

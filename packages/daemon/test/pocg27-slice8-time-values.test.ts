@@ -182,6 +182,6 @@ describe("workspaces-pocg.27 Slice 8: Projections, Seat Startup Facts & NodeInve
 
     // Invalid clock refuses loudly via InvalidTimeValueError
     clockMs = Number.NaN;
-    expect(() => seatActivity.declareOccupantSwap(node.id, "gen-3")).toThrow(InvalidTimeValueError);
+    expect(() => { seatActivity.declareOccupantSwap(node.id, "gen-3"); }).toThrow(InvalidTimeValueError);
   });
 });

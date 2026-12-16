@@ -19,9 +19,9 @@ function fixture() {
   fixtures.push(dir);
   const root = path.join(dir, "tree");
   fs.mkdirSync(root);
-  const write = (name: string, value: string) => fs.writeFileSync(
+  const write = (name: string, value: string) => { fs.writeFileSync(
     path.join(root, name), `---\nintent: ${value}\n---\n# ${name}\n${value}\n`,
-  );
+  ); };
   const run = (...args: string[]) => execFileSync(
     "bash", [helper, root, path.join(dir, "state"), ...args],
     { encoding: "utf8", env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1" } },

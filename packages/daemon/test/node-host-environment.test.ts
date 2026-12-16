@@ -9,7 +9,7 @@ describe("createNodeHostEnvironment", () => {
   let restoreUserInfo: (() => void) | undefined;
   beforeEach(() => {
     const spy = vi.spyOn(os, "userInfo").mockReturnValue({ homedir: PASSWD_HOME } as os.UserInfo<string>);
-    restoreUserInfo = () => spy.mockRestore();
+    restoreUserInfo = () => { spy.mockRestore(); };
   });
   afterEach(() => { restoreUserInfo?.(); });
 

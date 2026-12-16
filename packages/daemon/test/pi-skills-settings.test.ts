@@ -76,7 +76,7 @@ function mustSkills(raw: string[]): readonly PiSkillOverride[] {
 function realFsOps(): PiAdapterFsOps {
   return {
     readFile: (p: string) => fs.readFileSync(p, "utf8"),
-    writeFile: (p: string, content: string) => fs.writeFileSync(p, content, "utf8"),
+    writeFile: (p: string, content: string) => { fs.writeFileSync(p, content, "utf8"); },
     exists: (p: string) => fs.existsSync(p),
     mkdirp: (p: string) => {
       fs.mkdirSync(p, { recursive: true });

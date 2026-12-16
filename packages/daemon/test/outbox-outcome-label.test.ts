@@ -202,7 +202,7 @@ describe("the wake drain labels each intent by what its send returned", () => {
         return Promise.reject(new Error("transport exploded"));
       },
     };
-    return { db, outbox, repo, attach: () => repo.attachTransport(transport) };
+    return { db, outbox, repo, attach: () => { repo.attachTransport(transport); } };
   }
 
   async function stageAndDrain(mode: Mode) {

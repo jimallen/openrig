@@ -243,7 +243,7 @@ describe("classifier lease across a relaunch of the classifier seat (OF-22 lease
   const expiredCount = (): number => (db.prepare("SELECT COUNT(*) AS n FROM classifier_leases WHERE state = 'expired'").get() as { n: number }).n;
 
   it("a deadness tick after the relaunch returns expires nothing: no committed state has the newest live row not yet running", async () => {
-    duringGap = () => probe("inside the relaunch, before its transaction");
+    duringGap = () => { probe("inside the relaunch, before its transaction"); };
     await relaunch();
     probe("after the relaunch");
 

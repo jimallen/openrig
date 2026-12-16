@@ -655,7 +655,7 @@ describe("parked-owner-consumer — R2 integration hard checks (OPR.0.5.6.24)", 
         repo.update({ qitemId: q, actorSession: "watchdog@system", transitionNote: note });
         return { ok: true };
       },
-      recordNudgeResult: (q, result) => repo.recordNudgeAttempt(q, result),
+      recordNudgeResult: (q, result) => { repo.recordNudgeAttempt(q, result); },
       listOpenIds: (dest) =>
         repo.list({ destinationSession: dest, state: ["pending", "in-progress", "blocked"], limit: 500 }).map((r) => r.qitemId),
     };

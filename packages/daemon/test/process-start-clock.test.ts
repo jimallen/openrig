@@ -285,7 +285,7 @@ describe("real processes, real ps, the platform's own clock", () => {
 describe("sameProcessIdentity", () => {
   const T = "Tue Jul 15 09:30:10 2031";
   const sec = (n: number) => `Tue Jul 15 09:30:${String(10 + n).padStart(2, "0")} 2031`;
-  afterEach(() => installProcessStartClock(null));
+  afterEach(() => { installProcessStartClock(null); });
 
   it("with a boot clock: the same pid within one second either way is one process", () => {
     installProcessStartClock(clockOf({}));

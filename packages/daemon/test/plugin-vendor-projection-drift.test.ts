@@ -76,7 +76,7 @@ const startupVendorFs = nodePluginVendorFs;
 
 /** The adapter fs ops startup.ts hands the Claude and Codex adapters, over the real filesystem. */
 function adapterFs(home: string) {
-  return { ...startupVendorFs(), copyFile: (s: string, d: string) => fs.copyFileSync(s, d), readdir: (d: string) => fs.readdirSync(d), homedir: home };
+  return { ...startupVendorFs(), copyFile: (s: string, d: string) => { fs.copyFileSync(s, d); }, readdir: (d: string) => fs.readdirSync(d), homedir: home };
 }
 
 

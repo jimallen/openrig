@@ -137,7 +137,7 @@ describe("the outbox answers the questions its readers used to put to the table"
     handler.bindGuardIfUnbound("g1", { seat: "first" });
     handler.bindGuardIfUnbound("g1", { seat: "second" });
     expect(db.prepare("SELECT guard_binding AS b FROM outbox_entries WHERE outbox_id = 'g1'").get()).toEqual({ b: JSON.stringify({ seat: "first" }) });
-    expect(() => handler.bindGuardIfUnbound("missing", { seat: "x" })).not.toThrow();
+    expect(() => { handler.bindGuardIfUnbound("missing", { seat: "x" }); }).not.toThrow();
   });
 
   it("failSupersededWake: fails a pending row with the given tags and says so; a settled or absent row is left alone and says false", () => {

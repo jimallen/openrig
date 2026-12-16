@@ -215,7 +215,7 @@ describe("OF-88 adapter and transport: rig send to a Pi/OMP seat answered by the
     const activity: Record<string, unknown>[] = [];
     const core = new RunnerCore({
       sendRpc: () => undefined, mirrorLine: () => undefined, mirrorAppend: () => undefined,
-      postActivity: (p) => { activity.push(p); }, writeSidecar: (st) => fs.writeFileSync(sidecarPath(), JSON.stringify(st)), now: () => new Date().toISOString(),
+      postActivity: (p) => { activity.push(p); }, writeSidecar: (st) => { fs.writeFileSync(sidecarPath(), JSON.stringify(st)); }, now: () => new Date().toISOString(),
     }, { sessionName: SEAT, launchId: "l1" }, { runtime: "pi" });
     core.start();
     core.handlePiLine(JSON.stringify({ type: "response", id: "pi-runner-get-state", data: { sessionFile: SESSION_FILE, sessionId: "s" } }));

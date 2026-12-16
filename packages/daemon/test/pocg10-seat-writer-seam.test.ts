@@ -84,7 +84,7 @@ function makeFakeHarness(): SeamHarness {
     reader: fake,
     writer: fake,
     db: null,
-    seed: (seat) => fake.add(seat),
+    seed: (seat) => { fake.add(seat); },
     close: () => undefined,
   };
 }

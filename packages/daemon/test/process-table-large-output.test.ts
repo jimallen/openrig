@@ -114,7 +114,7 @@ describe("o9o.67: a table past the bound fails with a named error, at once, and 
     expect((err as Error).message).toMatch(new RegExp(`more than ${String(MIB)} bytes`));
     expect(Date.now() - started).toBeLessThan(10_000);
     const psPid = Number(fs.readFileSync(pidFile, "utf8"));
-    await vi.waitFor(() => expect(() => process.kill(psPid, 0)).toThrow(), { timeout: 5_000 });
+    await vi.waitFor(() => { expect(() => process.kill(psPid, 0)).toThrow(); }, { timeout: 5_000 });
   });
 
   it("a ps that exits non-zero still rejects the strict lister, naming the exit and what ps said", async () => {

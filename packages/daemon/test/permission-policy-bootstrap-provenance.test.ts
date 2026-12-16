@@ -90,7 +90,7 @@ describe("R2 bootstrap provenance fault probe", () => {
       setup.rigRepo.setNodePolicyProvenance = (nodeId, prov) => {
         calls += 1;
         if (calls === 1) throw new Error("injected selective provenance fault");
-        return original(nodeId, prov);
+        original(nodeId, prov);
       };
 
       const outcome = await setup.podInstantiator.instantiate(TWO_MEMBER_RIG_YAML, existingRigRoot("rig"));

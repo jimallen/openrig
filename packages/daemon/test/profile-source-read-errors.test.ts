@@ -10,7 +10,7 @@ import { makeProfileReadFile, SourceAbsentError, SourceResolutionError } from ".
 const nodeSources = () => ({ library: createLibraryProfileSource(createNodeContextPackShelf()), tree: createNodeProfileSourceShelf() });
 let root: string;
 beforeEach(() => { root = mkdtempSync(join(tmpdir(), "openrig-source-errors-")); });
-afterEach(() => rmSync(root, { recursive: true, force: true }));
+afterEach(() => { rmSync(root, { recursive: true, force: true }); });
 function read(ref: string) { return makeProfileReadFile({ sources: nodeSources(), packDir: root, roots: {} })(ref); }
 it("reports a directory source as unreadable rather than a dangling symlink", () => {
   mkdirSync(join(root, "notes.md"));

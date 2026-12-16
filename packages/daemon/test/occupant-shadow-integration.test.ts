@@ -98,7 +98,7 @@ describe("disabled-by-default production observer ports",()=>{
   it("separate inventory probe uses the same entry snapshot; cheap inventory takes no capture",async()=>{
     const rows:Observation[]=[];const shadow=new ShadowCapture(config,()=>Promise.resolve({append:text=>{rows.push(JSON.parse(text) as Observation); return Promise.resolve();},close:async()=>{}}));
     const f=terminal(shadow);let release!:(x:boolean)=>void;
-    f.tmux.probeSession=()=>new Promise(resolve=>{release=(x:boolean)=>resolve(x?{state:"present" as const}:{state:"absent" as const});});
+    f.tmux.probeSession=()=>new Promise(resolve=>{release=(x:boolean)=> { resolve(x?{state:"present" as const}:{state:"absent" as const}); };});
     const entry={nodeId:mintNodeId("node"),canonicalSessionName:mintSessionName("seat@rig"),runtime:"codex",attachmentType:"tmux"} as NodeInventoryEntry;
     const options={tmuxAdapter:f.tmux,host:fixedHostEnvironment(),...inventoryCaptureOptions(new SqliteSessionRecords(f.db),shadow)};
     await attachAgentActivity([entry],options);expect(f.counts().captures).toBe(0);

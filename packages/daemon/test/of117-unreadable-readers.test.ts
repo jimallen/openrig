@@ -472,7 +472,7 @@ describe("outbox: a damaged entry is flagged, held-message listings name the dam
     expect(held.items.map((r) => r.outboxId)).toEqual(["held-good"]);
     expect(held.total).toBe(1);
     expect(held.unreadableHeld).toEqual(["held-bad"]);
-    expect(() => outbox.assertRetentionCapacity(mintNodeId("n1"), "body")).not.toThrow();
+    expect(() => { outbox.assertRetentionCapacity(mintNodeId("n1"), "body"); }).not.toThrow();
     // Control: nothing damaged, nothing named.
     db.prepare("DELETE FROM outbox_entries WHERE outbox_id = 'held-bad'").run();
     expect(outbox.heldForNode(mintNodeId("n1")).unreadableHeld).toEqual([]);

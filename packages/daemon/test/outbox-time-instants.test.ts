@@ -92,7 +92,7 @@ describe("OutboxEntry deliveredAt, retiredAt, nativeWrittenAt are Instants, with
 });
 
 describe("StoredMessage.acceptedAt and OpenSeatSummary.oldestAcceptedAt are Instants, with the stored text beside them", () => {
-  const message = (id: string, ts: string) => insert(id, { message_state: "accepted", message_id: id }, ts);
+  const message = (id: string, ts: string) => { insert(id, { message_state: "accepted", message_id: id }, ts); };
 
   it("3gvk: both summaries choose the oldest instant across stored spellings", () => {
     message("old", "2031-03-04T10:00:00.000Z"); message("new", "2031-03-04 11:00:00");

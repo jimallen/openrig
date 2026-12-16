@@ -692,7 +692,7 @@ describe("the real runner process with a fake pi (dummy login, nothing real)", (
     const out: string[] = [];
     const child = spawn(process.execPath, ["--import", "tsx", RUNNER, "--session-name", "verify-qa@t", "--state-root", state, "--cwd", dir, "--launch-id", launch, "--approve", "--model", "openai-codex/gpt-6-luna:medium", ...extra], { cwd: PACKAGE_DIR, env });
     child.stdout.on("data", (d) => out.push(String(d))); child.stderr.on("data", (d) => out.push(String(d)));
-    const code = await new Promise<number | null>((resolve) => { child.on("exit", (c) => resolve(c)); setTimeout(() => { child.kill("SIGKILL"); resolve(null); }, 100_000); });
+    const code = await new Promise<number | null>((resolve) => { child.on("exit", (c) => { resolve(c); }); setTimeout(() => { child.kill("SIGKILL"); resolve(null); }, 100_000); });
     expect(fs.readdirSync(dir).filter((entry) => entry.startsWith("tsx-")), "operator login runner leaves the shared cache alone").toEqual([]);
     return { code, out: out.join(""), started: fs.existsSync(argvFile) };
   }

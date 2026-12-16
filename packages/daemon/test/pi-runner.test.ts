@@ -109,7 +109,7 @@ describe("runner input", () => {
 
   it("keeps rapid submissions distinct, with current core routing", () => {
     const { core, rpc } = readyCore();
-    const t = terminal(s => core.handleUserBlock(s));
+    const t = terminal(s => { core.handleUserBlock(s); });
     try {
       t.input.write(start + "first" + end + "\r");
       core.handlePiLine(JSON.stringify({ type: "agent_start" }));

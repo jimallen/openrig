@@ -21,7 +21,7 @@ afterEach(() => { for (const c of cleanups.splice(0)) c(); delete process.env["O
 
 function scratch(): string {
   const dir = mkdtempSync(join(tmpdir(), "nc-setting-"));
-  cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
+  cleanups.push(() => { rmSync(dir, { recursive: true, force: true }); });
   return dir;
 }
 
