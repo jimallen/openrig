@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test from "node:test";
@@ -720,17 +720,25 @@ test("workspaces-r5ix2: --stage suite-cli and suite-tui each take their half of 
   }
 });
 
+// Run a daemon stage for real, its command printing `text` (vitest-style file lines) and exiting `code`, so the
+// stage writes its log and its <stage>.exit exactly as a gate run does.
+function daemonStage(wt, logs, stage, text, code = 0) {
+  const r = runStage(wt, logs, stage, { MERGE_GATE_DAEMON_CMD: `printf '%s' '${text}'; exit ${String(code)}` });
+  assert.equal(r.status, code, r.stdout + r.stderr);
+  return r;
+}
+
 test("workspaces-r5ix2: --stage census checks the census set from the log dir's suite-daemon.log", () => {
   const root = mkdtempSync(join(tmpdir(), "openrig-r5ix2-census-"));
   try {
     const { wt } = makeFixtureRepo(root, ["a-census.test.ts", "b-census.test.ts"]);
     const logs = join(root, "logs");
     mkdirSync(logs);
-    writeFileSync(join(logs, "suite-daemon.log"), " ✓ test/a-census.test.ts (1 test) 5ms\n ✓ test/b-census.test.ts (1 test) 5ms\n");
+    daemonStage(wt, logs, "suite-daemon", " ✓ test/a-census.test.ts (1 test) 5ms\n ✓ test/b-census.test.ts (1 test) 5ms\n");
     const ok = runStage(wt, logs, "census");
     assert.equal(ok.status, 0, ok.stdout + ok.stderr);
     assert.match(ok.stdout, /census files in the daemon run: 2 {2}of 2 on disk/);
-    writeFileSync(join(logs, "suite-daemon.log"), " ✓ test/a-census.test.ts (1 test) 5ms\n");
+    daemonStage(wt, logs, "suite-daemon", " ✓ test/a-census.test.ts (1 test) 5ms\n");
     const short = runStage(wt, logs, "census");
     assert.equal(short.status, 1, short.stdout + short.stderr);
     assert.match(short.stdout, /census check FAIL: observed distinct set \(1\) does not match disk set \(2\)/);
@@ -785,11 +793,11 @@ test("workspaces-r5ix2: --stage census reads both shard logs and fails unless ev
     assert.equal(none.status, 1, none.stdout + none.stderr);
     assert.match(none.stdout, /^census reads: no daemon log$/m);
     assert.match(none.stdout, /census files in the daemon run: 0 {2}of 3 on disk/);
-    writeFileSync(join(logs, "suite-daemon-1.log"), " ✓ test/a-census.test.ts (1 test) 5ms\n × test/c-census.test.ts (1 test | 1 failed) 5ms\n");
+    daemonStage(wt, logs, "suite-daemon-1", " ✓ test/a-census.test.ts (1 test) 5ms\n ✓ test/c-census.test.ts (1 test) 5ms\n");
     const half = runStage(wt, logs, "census");
     assert.equal(half.status, 1, half.stdout + half.stderr);
     assert.match(half.stdout, /census check FAIL: observed distinct set \(2\) does not match disk set \(3\)/);
-    writeFileSync(join(logs, "suite-daemon-2.log"), " ✓ test/b-census.test.ts (1 test) 5ms\n");
+    daemonStage(wt, logs, "suite-daemon-2", " ✓ test/b-census.test.ts (1 test) 5ms\n");
     const both = runStage(wt, logs, "census");
     assert.equal(both.status, 0, both.stdout + both.stderr);
     assert.match(both.stdout, new RegExp(`^census reads: ${join(logs, "suite-daemon-1.log")} ${join(logs, "suite-daemon-2.log")}$`, "m"));
@@ -799,6 +807,68 @@ test("workspaces-r5ix2: --stage census reads both shard logs and fails unless ev
     const second = runStage(wt, logs, "census");
     assert.equal(second.status, 1, second.stdout + second.stderr);
     assert.match(second.stdout, /census files in the daemon run: 1 {2}of 3 on disk/);
+    assert.match(second.stdout, /census check FAIL: no whole daemon run to read/);
+    // shard 2 alone holding every census file is still not a whole daemon run: shard 1 never ran
+    daemonStage(wt, logs, "suite-daemon-2", " ✓ test/a-census.test.ts (1 test) 5ms\n ✓ test/b-census.test.ts (1 test) 5ms\n ✓ test/c-census.test.ts (1 test) 5ms\n");
+    const alone = runStage(wt, logs, "census");
+    assert.equal(alone.status, 1, alone.stdout + alone.stderr);
+    assert.match(alone.stdout, /census files in the daemon run: 3 {2}of 3 on disk/);
+    assert.match(alone.stdout, /census check FAIL: no whole daemon run to read/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("workspaces-r5ix2 review F1: census fails while a shard is red, even when every census file is in its log, until that shard runs green again", () => {
+  const root = mkdtempSync(join(tmpdir(), "openrig-r5ix2-census-red-"));
+  try {
+    const { wt } = makeFixtureRepo(root, ["a-census.test.ts", "b-census.test.ts"]);
+    const logs = join(root, "logs");
+    // shard 1 ran its census file, then failed another test: daemon-1 halts
+    daemonStage(wt, logs, "suite-daemon-1", " ✓ test/a-census.test.ts (1 test) 5ms\n × test/other.test.ts (1 test | 1 failed) 5ms\n", 1);
+    daemonStage(wt, logs, "suite-daemon-2", " ✓ test/b-census.test.ts (1 test) 5ms\n");
+    const red = runStage(wt, logs, "census");
+    assert.equal(red.status, 1, red.stdout + red.stderr);
+    assert.match(red.stdout, /census files in the daemon run: 2 {2}of 2 on disk/); // the set alone would pass
+    assert.match(red.stdout, /^census check FAIL: suite-daemon-1 did not finish green in this attempt \(exit marker: 1\)$/m);
+    assert.doesNotMatch(red.stdout, /suite-daemon-2 did not finish/);
+    // after the fix, daemon-1 resumes from its shard, then daemon-2 from census
+    daemonStage(wt, logs, "suite-daemon-1", " ✓ test/a-census.test.ts (1 test) 5ms\n ✓ test/other.test.ts (1 test) 5ms\n");
+    const green = runStage(wt, logs, "census");
+    assert.equal(green.status, 0, green.stdout + green.stderr);
+    // an exit marker older than its log (a shard re-run that has not recorded its exit yet) does not count
+    writeFileSync(join(logs, "suite-daemon-2.exit"), "0\n");
+    const past = new Date(Date.now() - 60_000);
+    utimesSync(join(logs, "suite-daemon-2.exit"), past, past);
+    const older = runStage(wt, logs, "census");
+    assert.equal(older.status, 1, older.stdout + older.stderr);
+    assert.match(older.stdout, /^census check FAIL: suite-daemon-2 did not finish green in this attempt \(exit marker: absent or older than its log\)$/m);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("workspaces-r5ix2 review F1: a stage killed before it records its exit leaves no exit marker, never an earlier attempt's 0", () => {
+  const root = mkdtempSync(join(tmpdir(), "openrig-r5ix2-killed-"));
+  try {
+    const { wt } = makeFixtureRepo(root, ["a-census.test.ts", "b-census.test.ts"]);
+    const logs = join(root, "logs");
+    daemonStage(wt, logs, "suite-daemon-1", " ✓ test/a-census.test.ts (1 test) 5ms\n");
+    daemonStage(wt, logs, "suite-daemon-2", " ✓ test/b-census.test.ts (1 test) 5ms\n");
+    assert.equal(runStage(wt, logs, "census").status, 0);
+    assert.equal(readFileSync(join(logs, "suite-daemon-1.exit"), "utf8"), "0\n");
+    // the resumed shard is killed as an EDG step timeout kills it: SIGKILL, before the stage writes anything more
+    const killed = spawnSync("bash", [SCRIPT, "--stage", "suite-daemon-1", "--worktree", wt, "--log-dir", logs, "--workers", "6"], {
+      encoding: "utf8", timeout: 1500, killSignal: "SIGKILL",
+      // it has already logged its census file, so only the missing exit marker can fail the census
+      env: { PATH: process.env.PATH ?? "", HOME: process.env.HOME ?? "", MERGE_GATE_DAEMON_CMD: "printf ' ✓ test/a-census.test.ts (1 test) 5ms\\n'; sleep 4" },
+    });
+    assert.equal(killed.signal, "SIGKILL");
+    assert.equal(existsSync(join(logs, "suite-daemon-1.exit")), false);
+    assert.match(readFileSync(join(logs, "suite-daemon-1.log"), "utf8"), /test\/a-census\.test\.ts/);
+    const census = runStage(wt, logs, "census");
+    assert.equal(census.status, 1, census.stdout + census.stderr);
+    assert.match(census.stdout, /^census check FAIL: suite-daemon-1 did not finish green in this attempt \(exit marker: absent or older than its log\)$/m);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

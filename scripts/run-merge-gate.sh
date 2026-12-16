@@ -346,12 +346,31 @@ run_one_suite_stage() {
 # disagrees with JS UTF-16 code-point order (host-wiring vs hosts-registry).
 # The observed set is the union over every daemon log present: the full gate's suite-daemon.log, or the two shard
 # logs of a graph run (workspaces-r5ix2), so the check still fails when a census file ran in neither shard.
+# With "bound" (the --stage census of a graph run, workspaces-r5ix2 review F1) it also fails unless the logs it reads
+# are the whole daemon run (suite-daemon, or both shards) and each one's <stage>.exit says 0 and is not older than
+# its log: --stage clears a stage's .exit before it runs, so a halted, killed or still-running shard never counts.
 run_census_stage() {
-  local observed_set disk_set census_ran census_disk log logs=()
+  local mode=${1:-} observed_set disk_set census_ran census_disk log logs=() names=() unbound=0 code
   for log in suite-daemon suite-daemon-1 suite-daemon-2; do
-    if [[ -f "${D}/${log}.log" ]]; then logs+=("${D}/${log}.log"); fi
+    if [[ -f "${D}/${log}.log" ]]; then logs+=("${D}/${log}.log"); names+=("${log}"); fi
   done
   echo "census reads: ${logs[*]:-no daemon log}"
+  if [[ "${mode}" == bound ]]; then
+    if [[ ! -f "${D}/suite-daemon.log" ]] && { [[ ! -f "${D}/suite-daemon-1.log" ]] || [[ ! -f "${D}/suite-daemon-2.log" ]]; }; then
+      echo "census check FAIL: no whole daemon run to read (suite-daemon, or both suite-daemon-1 and suite-daemon-2)"
+      unbound=1
+    fi
+    for log in "${names[@]}"; do
+      code=""
+      if [[ -f "${D}/${log}.exit" ]] && [[ ! "${D}/${log}.log" -nt "${D}/${log}.exit" ]]; then
+        read -r code < "${D}/${log}.exit" || code=""
+      fi
+      if [[ "${code}" != 0 ]]; then
+        echo "census check FAIL: ${log} did not finish green in this attempt (exit marker: ${code:-absent or older than its log})"
+        unbound=1
+      fi
+    done
+  fi
   observed_set="$(node -e '
     const fs = require("node:fs");
     const matches = new Set();
@@ -372,7 +391,7 @@ run_census_stage() {
     echo "census check FAIL: observed distinct set (${census_ran}) does not match disk set (${census_disk})"
     return 1
   fi
-  return 0
+  return "${unbound}"
 }
 
 # verify-head: the worktree is at exactly --expect-head with no status lines. A graph runs it first and last in
@@ -400,6 +419,9 @@ cd "${W}" || exit 9
 if [[ -n "${STAGE}" ]]; then
   # The stage's printed lines (exit line, counts, FAIL lines, the census "N  of N on disk" line) also go to
   # <log-dir>/<stage>.out, so a graph run leaves them in the log dir as the full gate's output does.
+  # The stage's old exit marker goes first: a run killed before it records one (an EDG timeout) leaves none, never
+  # an earlier attempt's 0 (workspaces-r5ix2 review F1).
+  rm -f "${D}/${STAGE}.exit"
   {
   case "${STAGE}" in
     build)        run_setup_stage build "${BUILD_CMD}" ;;
@@ -410,7 +432,7 @@ if [[ -n "${STAGE}" ]]; then
     suite-daemon-1|suite-daemon-2) run_daemon_stage "${STAGE}" ;;
     suite-cli)    run_one_suite_stage suite-cli cli "${CLI_WORKERS}" "${CLI_CMD}" ;;
     suite-tui)    run_one_suite_stage suite-tui tui "${TUI_WORKERS}" "${TUI_CMD}" ;;
-    census)       run_census_stage ;;
+    census)       run_census_stage bound ;;
     verify-head)  run_verify_head_stage ;;
     *)            exit 2 ;;  # unreachable: the stage name was checked before any stage ran
   esac

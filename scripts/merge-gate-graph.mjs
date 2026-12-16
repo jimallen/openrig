@@ -10,7 +10,7 @@
 // `run` needs the worktree already checked out at --sha (the verify-head node refuses anything else) and a log dir
 // that does not exist yet or is empty. It writes each part's spec to <log-dir>/graph-<part>.json, runs
 // `rig graph run --file` from the worktree, and keeps the packet in <log-dir>/graph-<part>.out. The merge itself
-// (update-ref, push, ls-remote read-back) stays manual. It exits 0 only when all three parts completed; it prints
+// (update-ref, push, ls-remote read-back) stays manual. It exits 0 only when all four parts completed; it prints
 // one `graph <id> exit=<n>` line per part and a final `graph-gate exit=<n>` line. A halted part prints the
 // `rig graph resume <id> --from <stage>` to run after the fix. `rig` is found on PATH.
 import { spawnSync } from "node:child_process";

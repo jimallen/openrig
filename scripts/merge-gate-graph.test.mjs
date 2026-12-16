@@ -74,6 +74,21 @@ test("r5ix2: setup stages chain fail-fast; test stages need only verify-head; on
   }
 });
 
+test("r5ix2 review F2: at --workers 1 the clitui part runs tui after cli, as the full gate does; from 2 they run side by side", () => {
+  const one = byId(buildGateGraph({ ...BASE, workers: 1, part: "clitui" }));
+  assert.deepEqual(one["suite-cli"].depends_on, ["verify-head"]);
+  assert.deepEqual(one["suite-tui"].depends_on, ["suite-cli"]);
+  assert.deepEqual(one["suite-tui"].guard, { op: "exit_code", node: "verify-head", eq: 0 }); // runs whatever cli's exit
+  for (const id of ["suite-cli", "suite-tui"]) assert.equal(one[id].parallel_safe, undefined, id);
+  assert.deepEqual(one["head-after"].depends_on, ["suite-cli", "suite-tui"]);
+  assert.deepEqual(one.green.depends_on, ["suite-cli", "suite-tui", "head-after"]);
+  const two = byId(buildGateGraph({ ...BASE, workers: 2, part: "clitui" }));
+  for (const id of ["suite-cli", "suite-tui"]) {
+    assert.deepEqual(two[id].depends_on, ["verify-head"]);
+    assert.equal(two[id].parallel_safe, true);
+  }
+});
+
 test("r5ix2: the chain stops after setup only when a fail-fast stage is not green", () => {
   const green = { build: 0, "python-setup": 0, lint: 0 };
   assert.equal(chainContinues("setup", green), true); // a red test-repo still lets the suites run
@@ -115,6 +130,10 @@ test("r5ix2: every part passes the real EDG validator (packages/daemon dist) wit
   for (const part of PARTS) {
     const result = validateGraph(buildGateGraph({ ...BASE, part }));
     assert.equal(result.ok, true, `${part}: ${JSON.stringify(result.refusals ?? result)}`);
+  }
+  for (const part of PARTS) {
+    const result = validateGraph(buildGateGraph({ ...BASE, workers: 1, part }));
+    assert.equal(result.ok, true, `${part} at --workers 1: ${JSON.stringify(result.refusals ?? result)}`);
   }
   const longest = buildGateGraph({ ...BASE, label: `g${"1".repeat(54)}`, part: "daemon-1" }); // the longest label and part name
   assert.equal(longest.graph_id.length, 64);

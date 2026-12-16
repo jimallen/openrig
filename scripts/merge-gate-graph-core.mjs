@@ -9,9 +9,12 @@
 //   setup    : verify-head, build, python-setup, lint, test-repo, head-after, green
 //   daemon-1 : verify-head, suite-daemon-1 (vitest --shard=1/2), head-after, green
 //   daemon-2 : verify-head, suite-daemon-2 (vitest --shard=2/2), census, head-after, green
-//   clitui   : verify-head, suite-cli | suite-tui (parallel, as today), head-after, green
-// census reads both shard logs, so it fails unless every census file on disk ran in one of them. A halted daemon-1
-// leaves census red in daemon-2 too: after fixing it, resume daemon-1 from its shard, then daemon-2 from census.
+//   clitui   : verify-head, suite-cli | suite-tui (parallel at --workers 2 or more; at 1, tui after cli, as today),
+//              head-after, green
+// census reads both shard logs, so it fails unless every census file on disk ran in one of them, and it also fails
+// unless each shard's <stage>.exit says 0 and was written after that shard's log (run-merge-gate.sh clears a stage's
+// .exit before it runs). So a halted or timed-out daemon-1 leaves census red in daemon-2: after fixing it, resume
+// daemon-1 from its shard, then daemon-2 from census.
 // Every stage node runs `scripts/run-merge-gate.sh --stage <name>` through heavy-run with the merge-gate priority lane,
 // so commands, env scrubbing and the census set check keep one source of truth. Setup stages chain on exit 0
 // (fail-fast). Test stages need only the part's verify-head, so one failing suite never stops a sibling: the full
@@ -89,8 +92,17 @@ export function buildGateGraph(opts) {
     }));
     stages = ["suite-daemon-2", "census"];
   } else {
-    nodes.push(exec("suite-cli", stageArgv(opts, "suite-cli"), ["verify-head"], { parallel_safe: true }));
-    nodes.push(exec("suite-tui", stageArgv(opts, "suite-tui"), ["verify-head"], { parallel_safe: true }));
+    if (opts.workers >= 2) {
+      // Each suite gets its share of the budget (run-merge-gate.sh CLI_WORKERS + TUI_WORKERS = WORKERS).
+      nodes.push(exec("suite-cli", stageArgv(opts, "suite-cli"), ["verify-head"], { parallel_safe: true }));
+      nodes.push(exec("suite-tui", stageArgv(opts, "suite-tui"), ["verify-head"], { parallel_safe: true }));
+    } else {
+      // One worker: the full gate runs them one after the other, so tui waits for cli and runs whatever cli's exit.
+      nodes.push(exec("suite-cli", stageArgv(opts, "suite-cli"), ["verify-head"]));
+      nodes.push(exec("suite-tui", stageArgv(opts, "suite-tui"), ["suite-cli"], {
+        guard: { op: "exit_code", node: "verify-head", eq: 0 },
+      }));
+    }
     stages = ["suite-cli", "suite-tui"];
   }
   nodes.push(exec("head-after", verifyHeadArgv(opts), stages, { guard: { op: "always" } }));
