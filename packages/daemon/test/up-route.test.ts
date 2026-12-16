@@ -115,6 +115,28 @@ describe("Up API route", () => {
   });
 
   // T2: Unknown source -> 400
+  it.each(["existing rig", "bundle"] as const)("refuses configuration on %s with the existing wire response", async (kind) => {
+    const sourceRef = kind === "existing rig" ? "existing-rig" : path.join(tmpDir, "team.rigbundle");
+    if (kind === "bundle") fs.writeFileSync(sourceRef, "bundle");
+    const disk = createTestApp(db, { upRouterFsOps: {
+      exists: (p: string) => fs.existsSync(p),
+      readFile: (p: string) => fs.readFileSync(p, "utf-8"),
+      readHead: (p: string, n: number) => fs.readFileSync(p).subarray(0, n),
+    } });
+    const res = await disk.app.request("/api/up", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ sourceRef, configuration: { preset: "custom" } }),
+    });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({
+      ok: false,
+      code: "configuration_not_applicable",
+      error: kind === "existing rig"
+        ? "--preset/--seat/--runtime only apply when launching a spec, not when restoring an existing rig."
+        : "A .rigbundle archive is already built for one configuration; rebuild it with 'rig bundle create --preset/--seat' or pass the source rig spec.",
+    });
+  });
+
   it("POST /api/up with nonexistent source returns 400", async () => {
     const res = await app.request("/api/up", {
       method: "POST",

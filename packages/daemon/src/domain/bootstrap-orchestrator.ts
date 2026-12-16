@@ -11,6 +11,7 @@ import nodePath from "node:path";
 import type { LegacyRigSpec as RigSpec } from "./legacy-rigspec-types.js"; // TODO: AS-T08b — migrate to pod-aware RigSpec
 import { LegacyRigSpecCodec as RigSpecCodec } from "./rigspec-codec.js"; // TODO: AS-T08b — migrate to pod-aware RigSpec
 import { LegacyRigSpecSchema as RigSpecSchema } from "./rigspec-schema.js"; // TODO: AS-T08b — migrate to pod-aware RigSpec
+import { hasDeclaredConfiguration, upApplicability } from "./up-applicability.js";
 import type { BootstrapRepository } from "./bootstrap-repository.js";
 import type { RuntimeVerifier } from "./runtime-verifier.js";
 import type { RequirementsProbeRegistry, RequirementSpec } from "./requirements-probe.js";
@@ -253,6 +254,13 @@ export class BootstrapOrchestrator {
     const errors: string[] = [];
     const warnings: string[] = [];
     const seqCounter = 1;
+
+    const applicability = upApplicability({ sourceKind, hasConfiguration: hasDeclaredConfiguration(opts.configuration), hasStartupFrom: false, hasHost: false, plan: mode === "plan" });
+    if (applicability === "configuration_bundle") {
+      const error = "A .rigbundle archive is already built for one configuration; rebuild it with 'rig bundle create --preset/--seat' or pass the source rig spec.";
+      stages.push({ stage: "resolve_spec", status: "failed", detail: { code: "configuration_not_applicable", error } });
+      return { runId: run.id, status: "failed", stages, errors: [error], warnings };
+    }
 
     // --- Stage 1: RESOLVE_SPEC ---
     let spec: RigSpec;

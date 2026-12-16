@@ -1,3 +1,4 @@
+import { hasDeclaredConfiguration, upApplicability, type UpApplicabilityRefusal } from "../domain/up-applicability.js";
 import { selectRehydrateSource } from "../domain/restore/ports.js";
 import { captureSkippingUnreadable } from "../domain/snapshot-capture.js";
 import { seatInventoryOf } from "./seat-inventory-of.js";
@@ -32,6 +33,16 @@ import type { Hono } from "hono";
 import { archivedRigRefRefusal } from "../domain/archived-rig.js";
 
 export const upRoutes: Hono = createRouteApp();
+
+function applicabilityResponse(refusal: UpApplicabilityRefusal): { error: string; code: string; ok?: false } {
+  switch (refusal) {
+    case "configuration_existing": return { ok: false, code: "configuration_not_applicable", error: "--preset/--seat/--runtime only apply when launching a spec, not when restoring an existing rig." };
+    case "configuration_bundle": return { ok: false, code: "configuration_not_applicable", error: "A .rigbundle archive is already built for one configuration; rebuild it with 'rig bundle create --preset/--seat' or pass the source rig spec." };
+    case "startup_from_new": return { ok: false, code: "invalid_startup_from", error: `startupFrom applies only when rig up restores an existing rig (${setOff("rig up <rig-name> --existing")}); a new rig has no saved startup files.` };
+    case "host_topology": return { code: "host_flag_topology", error: "a topology source cannot take a host placement flag: per-entry 'host:' in the manifest is the ONLY placement mechanism for topologies (two placement mechanisms must not coexist). Put 'host: <id>' on the entries to place remotely." };
+    case "plan_topology": return { code: "topology_plan_unsupported", error: "plan mode is not supported for topology sources in v0 — validate the manifest with a dry read or run the up directly" };
+  }
+}
 
 /**
  * OPR.0.3.2.CT — assemble the 3-part error response body
@@ -277,13 +288,12 @@ upRoutes.post("/", async (c) => {
     if (seats !== undefined && (!Array.isArray(seats) || !seats.every((s) => typeof s === "string"))) {
       return c.json({ ok: false, code: "invalid_configuration", error: "configuration.seats must be an array of pod.member=runtime strings." }, 400);
     }
-    if (preset !== undefined || runtime !== undefined || (seats !== undefined && seats.length > 0)) {
-      configuration = {
-        ...(preset !== undefined ? { preset } : {}),
-        ...(runtime !== undefined ? { runtime } : {}),
-        ...(seats !== undefined && seats.length > 0 ? { seats } : {}),
-      };
-    }
+    const choice = {
+      ...(preset !== undefined ? { preset } : {}),
+      ...(runtime !== undefined ? { runtime } : {}),
+      ...(seats !== undefined && seats.length > 0 ? { seats } : {}),
+    };
+    if (hasDeclaredConfiguration(choice)) configuration = choice;
   }
 
   if (!sourceRef) {
@@ -297,12 +307,17 @@ upRoutes.post("/", async (c) => {
   try {
     const route = upRouter.route(sourceRef);
     sourceKind = route.sourceKind;
+    const applicability = upApplicability({
+      sourceKind,
+      hasConfiguration: configuration !== undefined,
+      hasStartupFrom: startupFrom !== undefined,
+      hasHost: typeof body["host"] === "string" && body["host"].trim() !== "",
+      plan,
+    });
+    if (applicability) return c.json(applicabilityResponse(applicability), 400);
 
     // Rig name: restore from latest auto-pre-down snapshot
     if (sourceKind === "rig_name") {
-      if (configuration) {
-        return c.json({ ok: false, code: "configuration_not_applicable", error: "--preset/--seat/--runtime only apply when launching a spec, not when restoring an existing rig." }, 400);
-      }
       const { rigRepo } = getDeps(c);
       const freshLogicalIdsOf = () => Array.isArray(body["freshLogicalIds"])
         ? (body["freshLogicalIds"] as unknown[]).filter((v): v is string => typeof v === "string").map((v) => mintLogicalId(v))
@@ -327,10 +342,6 @@ upRoutes.post("/", async (c) => {
       restoreTarget = { rigId: reference.rig.id, rigName: reference.rig.name, freshLogicalIds: freshLogicalIdsOf() };
       resolvedSourceRef = sourceRef;
     } else {
-      if (startupFrom !== undefined) {
-        return c.json({ ok: false, code: "invalid_startup_from", error: `startupFrom applies only when rig up restores an existing rig (${setOff("rig up <rig-name> --existing")}); a new rig has no saved startup files.` }, 400);
-      }
-
       // File-based: resolve path now
       resolvedSourceRef = nodePath.resolve(sourceRef);
     }
@@ -353,24 +364,6 @@ upRoutes.post("/", async (c) => {
 
   // ── OPR.0.4.4.11 — topology branch (FR-2..FR-5) ──────────────────────────
   if (sourceKind === "topology") {
-    // R11-2 daemon side (arch ruling 4 — enforcement on the public write
-    // path so every client inherits): a placement flag combined with a
-    // topology source is rejected; per-entry `host:` is the ONLY topology
-    // placement mechanism.
-    if (typeof body["host"] === "string" && (body["host"]).trim() !== "") {
-      return c.json(
-        {
-          error:
-            "a topology source cannot take a host placement flag: per-entry 'host:' in the manifest is the ONLY placement mechanism for topologies (two placement mechanisms must not coexist). Put 'host: <id>' on the entries to place remotely.",
-          code: "host_flag_topology",
-        },
-        400,
-      );
-    }
-    if (plan) {
-      return c.json({ error: "plan mode is not supported for topology sources in v0 — validate the manifest with a dry read or run the up directly", code: "topology_plan_unsupported" }, 400);
-    }
-
     const manifestRes = loadTopologyManifest(resolvedSourceRef, nodeTopologyManifestFiles);
     if (!manifestRes.ok) {
       return c.json({ error: manifestRes.errors.join("\n"), errors: manifestRes.errors, code: "invalid_topology_manifest" }, 400);
@@ -442,9 +435,6 @@ upRoutes.post("/", async (c) => {
   }
 
   // Bundle apply requires targetRoot
-  if (sourceKind === "rig_bundle" && configuration) {
-    return c.json({ ok: false, code: "configuration_not_applicable", error: "A .rigbundle archive is already built for one configuration; rebuild it with 'rig bundle create --preset/--seat' or pass the source rig spec." }, 400);
-  }
   if (sourceKind === "rig_bundle" && !plan && !targetRoot) {
     return c.json({ error: "targetRoot is required for bundle apply mode" }, 400);
   }

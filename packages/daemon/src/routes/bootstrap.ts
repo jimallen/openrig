@@ -19,7 +19,7 @@ function planFailureStatus(result: { stages: { stage: string; status: string; de
 
   if (failedStage.stage === "resolve_spec") {
     const detail = failedStage.detail as { code?: string } | undefined;
-    if (detail?.code === "file_not_found" || detail?.code === "parse_error" || detail?.code === "validation_failed" || detail?.code === "invalid_cwd" || detail?.code === "bundle_version_mismatch") {
+    if (detail?.code === "file_not_found" || detail?.code === "parse_error" || detail?.code === "validation_failed" || detail?.code === "invalid_cwd" || detail?.code === "bundle_version_mismatch" || detail?.code === "configuration_not_applicable") {
       return 400;
     }
     return 500;
@@ -121,7 +121,7 @@ bootstrapRoutes.post("/apply", async (c) => {
       const hasBadRequest = result.stages.some((s) => {
         if (s.stage !== "resolve_spec") return false;
         const detail = s.detail as { code?: string } | undefined;
-        return detail?.code === "file_not_found" || detail?.code === "parse_error" || detail?.code === "validation_failed" || detail?.code === "invalid_cwd" || detail?.code === "bundle_version_mismatch" || detail?.code === "target_root_required";
+        return detail?.code === "file_not_found" || detail?.code === "parse_error" || detail?.code === "validation_failed" || detail?.code === "invalid_cwd" || detail?.code === "bundle_version_mismatch" || detail?.code === "target_root_required" || detail?.code === "configuration_not_applicable";
       });
       return c.json(result, hasBlocked ? 409 : hasBadRequest ? 400 : 500);
     }
