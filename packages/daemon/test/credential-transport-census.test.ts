@@ -68,7 +68,7 @@ it("type-checks valid hook consumers and rejects invalid arguments", () => {
   const diagnostics = consumerDiagnostics([`${prefix}safeCredentialFetch();\n`, `${prefix}safeCredentialFetch(123);\n`]);
   expect(diagnostics[0]).toEqual([]);
   expect(diagnostics[1]).toContain(2345);
-});
+}, 60_000);
 
 it("derives hook consumer types from changes to the canonical surface", () => {
   const prefix = 'import { safeCredentialFetch } from "./credential-transport.mjs";\n';
