@@ -5,11 +5,11 @@
 // GET of one route, starting nothing.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type Database from "better-sqlite3";
-import { costLine } from "../../cli/src/commands/usage.js";
+import { costLine, formatEdgSummaryLines, type EdgSummaryPayload } from "../../cli/src/commands/usage.js";
 import { DaemonClient } from "../src/daemon-client.js";
 import type { CostRead } from "../src/cost/cost-read.js";
-import { costLines, costHeadLine, formatUsd } from "../src/cost/cost-model.js";
-import { at, costApp, seededDb } from "./helpers/cost-fixture.js";
+import { costLines, costHeadLine, edgSummaryLines, formatUsd } from "../src/cost/cost-model.js";
+import { at, costAndGraphsApp, costApp, edgFixtureSnapshot, seededDb } from "./helpers/cost-fixture.js";
 import { localIfStamp, withLocalStamps } from "./helpers/local-stamps.js";
 import { localTime } from "../src/time.js";
 import { asFetch, requestUrl } from "./helpers/mock-fetch.js";
@@ -167,5 +167,65 @@ describe("System → Cost: the presenter over the daemon's cost route", () => {
     const narrow = costLines(await read(), 60, ZONE).map((l) => l.text);
     expect(narrow.every((l) => l.length <= 60)).toBe(true);
     expect(narrow.join(" ").replace(/\s+/g, " ")).toContain("not covered: Pi's anthropic-messages API");
+  });
+
+  it("workspaces-8fw0g: renders EDG factual counts from GET /api/graphs/summary matching rig usage edg, including empty, 404, 503, network failure, and malformed 200", async () => {
+    const app = costAndGraphsApp(() => db);
+    const graphsFetch = asFetch(async (url, init) => {
+      const u = new URL(requestUrl(url));
+      const forced = override?.(u.pathname);
+      if (forced) return forced;
+      return app.request(u.pathname + u.search, init);
+    });
+    const makeClient = () => new DaemonClient({ baseUrl: "http://fixture", fetchImpl: graphsFetch, headers: { authorization: "Bearer t" } });
+
+    // Empty graph store
+    const emptyRead: CostRead = { status: await makeClient().usageCost(), edgSummary: await makeClient().graphsSummary() };
+    expect(text(emptyRead)).toContain("EDG factual counts (all time)");
+    expect(text(emptyRead)).toContain("no EDG graphs recorded for this filter/window");
+
+    // Seed a real EDG graph via POST /api/graphs/record
+    const post = await app.request("/api/graphs/record", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(edgFixtureSnapshot()),
+    });
+    expect(post.status).toBe(200);
+    const rawSummary = (await (await app.request("/api/graphs/summary")).json()) as EdgSummaryPayload;
+    const populatedRead: CostRead = { status: await makeClient().usageCost(), edgSummary: await makeClient().graphsSummary() };
+    expect("summary" in populatedRead.edgSummary!).toBe(true);
+    if ("summary" in populatedRead.edgSummary!) {
+      expect(edgSummaryLines(populatedRead.edgSummary.summary)).toEqual(formatEdgSummaryLines(rawSummary).slice(1));
+    }
+    const rendered = text(populatedRead);
+    for (const cliLine of formatEdgSummaryLines(rawSummary).slice(1)) {
+      expect(rendered).toContain(cliLine);
+    }
+
+    // Narrow wrapping preserves every EDG count
+    const narrow = costLines(populatedRead, 60, ZONE).map((l) => l.text);
+    expect(narrow.every((l) => l.length <= 60)).toBe(true);
+    expect(narrow.join(" ").replace(/\s+/g, " ")).toContain("certified_bypasses=1 (in_seat_turn=1, daemon_workflow_step=0, seat_wakeup=0)");
+
+    // 404 (older daemon), 503, malformed 200, and connection failure
+    override = (p) => (p === "/api/graphs/summary" ? new Response("Not Found", { status: 404 }) : null);
+    expect(text({ status: await makeClient().usageCost(), edgSummary: await makeClient().graphsSummary() }))
+      .toContain("This daemon doesn't serve EDG graph counts (no /api/graphs/summary: HTTP 404).");
+
+    override = (p) => (p === "/api/graphs/summary" ? Response.json({ error: "Graph records could not be read." }, { status: 503 }) : null);
+    expect(text({ status: await makeClient().usageCost(), edgSummary: await makeClient().graphsSummary() }))
+      .toContain("EDG graph counts unavailable: Graph records could not be read. Nothing is inferred from the missing read.");
+
+    for (const bad of [null, {}, { ...rawSummary, graphs: -1 }, { ...rawSummary, byRigSeat: [null] }, { ...rawSummary, jevSelectorTokens: { measured: "x", unmeasuredCalls: 0 } }]) {
+      override = (p) => (p === "/api/graphs/summary" ? Response.json(bad) : null);
+      const badSummary = await makeClient().graphsSummary();
+      expect(badSummary).toEqual({ status: 200, error: "the response was not an EDG graph summary" });
+      expect(text({ status: { body: { seats: [], note: "" } }, edgSummary: badSummary }))
+        .toContain("EDG graph counts unavailable: the response was not an EDG graph summary. Nothing is inferred from the missing read.");
+    }
+
+    const downEdg = await new DaemonClient({ baseUrl: "http://x", fetchImpl: () => Promise.reject(new Error("connect ECONNREFUSED")) }).graphsSummary();
+    expect(text({ status: { body: { seats: [], note: "" } }, edgSummary: downEdg }))
+      .toContain("EDG graph counts unavailable:");
   });
 });

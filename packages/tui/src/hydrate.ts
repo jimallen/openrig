@@ -476,11 +476,14 @@ export async function hydrateSnapshot(
     return { ...emptySnapshot(), usageHosts: { status }, readErrors, hydratedAt: new Date().toISOString() };
   }
 
-  // COST: one GET of the daemon's cost view, computed from what it already stores. Starts no lookup of any kind.
+  // COST: read-only GETs of the daemon's cost view and EDG graph summary, computed from what it already stores. Starts no lookup of any kind.
   if (viewContext?.section === "cost") {
-    const status = await client.usageCost();
+    const [status, edgSummary] = await Promise.all([
+      client.usageCost(),
+      client.graphsSummary(),
+    ]);
     if (!("body" in status)) readErrors.push(`cost: ${status.error}`);
-    return { ...emptySnapshot(), cost: { status }, readErrors, hydratedAt: new Date().toISOString() };
+    return { ...emptySnapshot(), cost: { status, edgSummary }, readErrors, hydratedAt: new Date().toISOString() };
   }
 
   // USAGE: one GET of the provider read model, answered from the daemon's memory. Never the refresh route. Only

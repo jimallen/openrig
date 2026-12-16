@@ -1464,6 +1464,12 @@
   "when": "!zsh"
  },
  {
+  "file": "packages/tui/test/cost-edg-summary-real.test.ts",
+  "kind": "skipIf",
+  "task": "workspaces-8fw0g: TUI Cost view shows EDG factual counts from GET /api/graphs/summary",
+  "when": "!canRunTuiHarness() || !HAS_PROC"
+ },
+ {
   "file": "packages/tui/test/tui-harness.test.ts",
   "kind": "skipIf",
   "task": "the TUI harness, against a fixture rig (workspaces-caj)",
