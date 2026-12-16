@@ -17,6 +17,7 @@ import {
   projectPhaseDefinitions,
   projectCurrentStep,
 } from "../src/domain/workflow/slice-workflow-projection.js";
+import { must } from "./helpers/must.js";
 
 const RSI_LIKE_SPEC: WorkflowSpec = {
   id: "test-loop",
@@ -116,7 +117,7 @@ describe("PL-slice-story-view-v1 projectSpecGraph", () => {
       steps: [{ id: "s1", actor_role: "x", allowed_exits: ["done"] }],
     };
     const g = projectSpecGraph(noTargetSpec, null);
-    expect(g.nodes[0]!.preferredTarget).toBeNull();
+    expect(must(g.nodes[0]).preferredTarget).toBeNull();
   });
 
   it("v1 carve-out: every edge carries routingType=direct (Phase D has no routing_type field yet)", () => {
@@ -152,15 +153,15 @@ describe("PL-slice-story-view-v1 projectCurrentStep", () => {
   it("returns step metadata + allowed_next_steps for an in-spec current step", () => {
     const cs = projectCurrentStep(RSI_LIKE_SPEC, "delivery", 3, "active");
     expect(cs).not.toBeNull();
-    expect(cs!.stepId).toBe("delivery");
-    expect(cs!.role).toBe("delivery-driver");
-    expect(cs!.objective).toBe("implement");
-    expect(cs!.allowedExits).toEqual(["handoff", "waiting", "failed"]);
-    expect(cs!.allowedNextSteps).toEqual([
+    expect(must(cs).stepId).toBe("delivery");
+    expect(must(cs).role).toBe("delivery-driver");
+    expect(must(cs).objective).toBe("implement");
+    expect(must(cs).allowedExits).toEqual(["handoff", "waiting", "failed"]);
+    expect(must(cs).allowedNextSteps).toEqual([
       { stepId: "qa", role: "qa-tester", reason: "next_hop" },
     ]);
-    expect(cs!.hopCount).toBe(3);
-    expect(cs!.instanceStatus).toBe("active");
+    expect(must(cs).hopCount).toBe(3);
+    expect(must(cs).instanceStatus).toBe("active");
   });
 
   it("allowedNextSteps empty when step has no next_hop (terminal)", () => {
@@ -171,12 +172,12 @@ describe("PL-slice-story-view-v1 projectCurrentStep", () => {
       ],
     };
     const cs = projectCurrentStep(terminalSpec, "only", 0, "active");
-    expect(cs!.allowedNextSteps).toEqual([]);
+    expect(must(cs).allowedNextSteps).toEqual([]);
   });
 
   it("allowedNextSteps for qa step includes the loop-back to discovery", () => {
     const cs = projectCurrentStep(RSI_LIKE_SPEC, "qa", 4, "active");
-    expect(cs!.allowedNextSteps).toEqual([
+    expect(must(cs).allowedNextSteps).toEqual([
       { stepId: "discovery", role: "discovery-router", reason: "next_hop" },
     ]);
   });

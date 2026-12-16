@@ -31,6 +31,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { updateResumeToken } from "./helpers/update-resume-token.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 const oldId = "11111111-1111-4111-8111-111111111111";
 const newId = "22222222-2222-4222-8222-222222222222";
 const startedAt = "2020-01-01T01:00:00Z";
@@ -100,7 +101,7 @@ describe("Claude current conversation at shutdown", () => {
     const result = await f.teardown.teardown(f.rig.id);
     expect(result.errors).toEqual([]);
     expect(result.sessionsKilled).toBe(1);
-    const snap = snapshotRepo.getSnapshot(result.snapshotId!)!;
+    const snap = must(snapshotRepo.getSnapshot(must(result.snapshotId)));
     expect(snap.kind).toBe("auto-pre-down");
     expect(snap.data.sessions.find(s => s.id === f.session.id)?.resumeToken).toBe(newId);
     expect(registry.getSessionsForRig(f.rig.id)[0]?.resumeToken).toBe(newId);
@@ -134,7 +135,7 @@ describe("Claude current conversation at shutdown", () => {
     db.prepare("UPDATE sessions SET resume_provenance = NULL WHERE id = ?").run(f.session.id);
     fs.writeFileSync(f.file, JSON.stringify({ name: f.name, sessionId: oldId }));
     await f.teardown.teardown(f.rig.id);
-    const session = registry.getSessionsForRig(f.rig.id)[0]!;
+    const session = must(registry.getSessionsForRig(f.rig.id)[0]);
     expect(session.resumeToken).toBe(oldId);
     expect(session.resumeProvenance).toBeNull();
     expect(session.resumeLastProbeStatus).toBe("resumable");
@@ -151,9 +152,9 @@ describe("Claude current conversation at shutdown", () => {
     seedSeatBinding(registry, liveNode.id, { tmuxSession: f.name, tmuxPane: "%2" });
     updateResumeToken(registry, liveSession.id, "claude_id", newId, "scrape");
     // The name and PID file now belong to the live rig, not the archived row.
-    f.rows[1]!.command = `claude --session-id ${newId} --name ${f.name}`;
+    must(f.rows[1]).command = `claude --session-id ${newId} --name ${f.name}`;
     const result = await f.teardown.teardown(f.rig.id);
-    const snap = snapshotRepo.getSnapshot(result.snapshotId!)!;
+    const snap = must(snapshotRepo.getSnapshot(must(result.snapshotId)));
     expect(result.errors).toEqual([]);
     expect(Reflect.get(f.tmux, "killSession")).not.toHaveBeenCalled();
     expect(registry.getSessionsForRig(live.id)[0]).toMatchObject({ resumeToken: newId, status: "running" });
@@ -171,8 +172,8 @@ describe("Claude current conversation at shutdown", () => {
     if (kind === "invalid-id") fs.writeFileSync(f.file, JSON.stringify({ name: f.name, sessionId: [newId] }));
     if (kind === "old-file") fs.utimesSync(f.file, new Date(0), new Date(0));
     if (kind === "changed-process") f.listClaudeProcesses.mockResolvedValueOnce(f.rows).mockResolvedValue([]);
-    if (kind === "ambiguous-process") f.rows.push({ ...f.rows[1]!, pid: 902 });
-    if (kind === "background-process") f.rows[1]!.pgid = 902;
+    if (kind === "ambiguous-process") f.rows.push({ ...must(f.rows[1]), pid: 902 });
+    if (kind === "background-process") must(f.rows[1]).pgid = 902;
     const result = await f.teardown.teardown(f.rig.id);
     expect(result.errors).toEqual([]);
     expect(result.sessionsKilled).toBe(1);
@@ -183,7 +184,7 @@ describe("Claude current conversation at shutdown", () => {
   it.each(["operator", "hook"] as const)("does not replace a protected %s token", async (provenance) => {
     const f = fixture(provenance);
     await f.teardown.teardown(f.rig.id);
-    const session = registry.getSessionsForRig(f.rig.id)[0]!;
+    const session = must(registry.getSessionsForRig(f.rig.id)[0]);
     expect(session.resumeToken).toBe(oldId);
     expect(session.resumeProvenance).toBe(provenance);
   });

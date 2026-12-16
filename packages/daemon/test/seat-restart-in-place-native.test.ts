@@ -57,6 +57,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { updateResumeToken } from "./helpers/update-resume-token.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 const q = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 const TOKEN = "019a0000-0000-7000-8000-00000000c0de";
@@ -155,7 +156,7 @@ describe.runIf(runnable)("in-place restart, native (private hc core, stub codex)
     const setupApp = createTestApp(db, { tmux: realTmux, adapters: { codex: adapter },
       appDeps: { seatActivityService: stubOf<SeatActivityService>({ getSeatState: () => ({ seatNodeId: mintNodeId(""), activity: "working", needsInput: { count: 0, reason: null },
         needsInputEvidence: null, decidedBy: null, seq: 1, changedAt: "", rungs: [], lastSwap: null }) }) } });
-    const rig = setupApp.rigRepo.createRig(seat.split("@")[1]!);
+    const rig = setupApp.rigRepo.createRig(must(seat.split("@")[1]));
     const node = setupApp.rigRepo.addNode(rig.id, mintLogicalId("dev.codex"), { runtime: "codex", cwd: work });
     const session = setupApp.sessionRegistry.registerSession(node.id, mintSessionName(seat));
     forceSessionStatus(setupApp.sessionRegistry, session.id, "running");
@@ -260,7 +261,7 @@ describe.runIf(runnable)("in-place restart, native (private hc core, stub codex)
     const shell = await panePid(pane);
     const [oldStub] = stubPids();
     const parentOf = (pid: number) => Number(fs.readFileSync(`/proc/${String(pid)}/stat`, "utf8").replace(/^.*\) /, "").split(" ")[1]);
-    const script = parentOf(oldStub!);
+    const script = parentOf(must(oldStub));
     expect(script, "a staged script sits between the shell and Codex").not.toBe(shell);
     expect(parentOf(script)).toBe(shell);
     expect(fs.readFileSync(`/proc/${String(script)}/cmdline`, "utf8")).toMatch(/openrig-tmux-send-\d+-[0-9a-f-]+\.txt/);
@@ -293,7 +294,7 @@ describe.runIf(runnable)("in-place restart, native (private hc core, stub codex)
     const { seat, pane, post } = await setup("script_backed");
     const [oldStub] = stubPids();
     const parentOf = (pid: number) => Number(fs.readFileSync(`/proc/${String(pid)}/stat`, "utf8").replace(/^.*\) /, "").split(" ")[1]);
-    const script = parentOf(oldStub!);
+    const script = parentOf(must(oldStub));
     expect(script, "OpenRig's staged script is the terminal's own process: no login shell is above Codex").toBe((await terminalOf(seat)).pid);
     expect(fs.readFileSync(`/proc/${String(script)}/cmdline`, "utf8")).toMatch(/openrig-tmux-send-\d+-[0-9a-f-]+\.txt/);
 
@@ -359,7 +360,7 @@ describe.runIf(runnable)("in-place restart, native (private hc core, stub codex)
   // outside every lease, as its timer is) must not read it as lost, and the lease must hold the seat when the terminal is gone and when the new one is labelled.
   it.each(["direct_native", "script_backed"] as const)("OF-241: the in-place restart (%s) holds the seat's lifecycle lease from the terminal's end to the new terminal's label, the reconciler stays quiet in the gap, and a crash outside the lease reports", async (shape) => {
     const { seat, post, seatHost, db, nodeId } = await setup(shape, { guarded: true, quiet: true });
-    const guard = seatHost.deliveryGuard!;
+    const guard = must(seatHost.deliveryGuard);
     const outside = AsyncLocalStorage.snapshot();
     let tick = 0;
     const rec = new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux: seatHost, host: hostOfAdapter(seatHost), now: () => new Date(Date.UTC(2026, 10, 4, 12, 0, 5 * tick++)),
@@ -389,9 +390,9 @@ describe.runIf(runnable)("in-place restart, native (private hc core, stub codex)
       for (const pid of stubPids()) pids.add(pid);
     } finally { Object.defineProperty(client, "call", { value: original, configurable: true, writable: true }); }
     expect(events.map((e) => e.kind), "the restart respawned the terminal once").toEqual(["gap-before-run", "labelled"]);
-    expect(events[0]!.held, "the lease held the seat when its terminal was gone").toBe(true);
-    expect(events[0]!.reasons!.every((r) => r !== "session_missing"), `the four polls in the gap: ${JSON.stringify(events[0]!.reasons)}`).toBe(true);
-    expect(events[1]!.held, "the lease held the seat when the new terminal was labelled").toBe(true);
+    expect(must(events[0]).held, "the lease held the seat when its terminal was gone").toBe(true);
+    expect(must(must(events[0]).reasons).every((r) => r !== "session_missing"), `the four polls in the gap: ${JSON.stringify(must(events[0]).reasons)}`).toBe(true);
+    expect(must(events[1]).held, "the lease held the seat when the new terminal was labelled").toBe(true);
     expect(guard.lifecycleHeld(nodeId), "released after the restart").toBe(false);
     // The control: a crash outside any lease is reported on the second poll and not the first.
     await scratch().client().call("terminal.kill", { terminal: hcTerminalName(seat) });
@@ -412,7 +413,7 @@ describe.runIf(runnable)("in-place restart, native (private hc core, stub codex)
     expect(now.state, "the seat's name answers with a live terminal").toBe("live");
     expect(now.labels[SEAT_LABEL]).toBe(seat);
     expect(now.address, "a respawn mints a new address (no pane to keep)").not.toBe(pane);
-    const after = now.pid!;
+    const after = must(now.pid);
     expect(after).not.toBe(before);
     // The replacement is the new terminal's root, or its child where the image's sh doesn't exec a lone
     // command (review-r2's dash): compare with the reported process, and tie it to the terminal separately.

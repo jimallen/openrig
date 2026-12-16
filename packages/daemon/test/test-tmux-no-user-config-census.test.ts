@@ -23,6 +23,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { prepareHermeticEnv, type HermeticScaffold } from "./helpers/hermetic-env.js";
 import { EXEC_CALLEES } from "./helpers/tmux-exec-scanner.js";
 import { isRealAdapterTest, REAL_ADAPTER_TESTS } from "./helpers/private-tmux-env.js";
+import { must } from "./helpers/must.js";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(HERE, "../../..");
@@ -48,7 +49,7 @@ export function tmuxExecCalls(file: string, source: string): TmuxCall[] {
     if (ts.isCallExpression(node) && node.arguments.length > 0) {
       const callee = node.expression;
       const name = ts.isIdentifier(callee) ? callee.text : ts.isPropertyAccessExpression(callee) ? callee.name.text : null;
-      const program = staticText(node.arguments[0]!);
+      const program = staticText(must(node.arguments[0]));
       if (name !== null && EXEC_CALLEES.has(name) && program !== null && (program.trim() === "tmux" || program.trim().endsWith("/tmux"))) {
         const argv = node.arguments[1];
         const items = argv && ts.isArrayLiteralExpression(argv) ? argv.elements.map(staticText) : [];
@@ -66,7 +67,7 @@ export function tmuxExecCalls(file: string, source: string): TmuxCall[] {
 export function shellTmuxStrings(file: string, source: string): { file: string; line: number; noConfig: boolean }[] {
   const out: { file: string; line: number; noConfig: boolean }[] = [];
   source.split("\n").forEach((line, i) => {
-    for (const m of line.matchAll(/["'`]-c["'`],\s*["'`](tmux\s[^"'`]*)/g)) out.push({ file, line: i + 1, noConfig: /(^|\s)-f \/dev\/null(\s|$)/.test(m[1]!) });
+    for (const m of line.matchAll(/["'`]-c["'`],\s*["'`](tmux\s[^"'`]*)/g)) out.push({ file, line: i + 1, noConfig: /(^|\s)-f \/dev\/null(\s|$)/.test(must(m[1])) });
   });
   return out;
 }
@@ -100,7 +101,7 @@ export function dashCScriptTmux(file: string, source: string): { file: string; l
         const first = sf.getLineAndCharacterOfPosition(script.getStart(sf)).line + 1;
         text.split("\n").forEach((l, j) => {
           for (const m of l.matchAll(/(?:^|[\s;&|(])(tmux\s(?:>&|[^;&|\n])*)/g)) {
-            out.push({ file, line: first + j, command: m[1]!.trim(), noConfig: /(^|\s)-f \/dev\/null(\s|$)/.test(m[1]!) });
+            out.push({ file, line: first + j, command: must(m[1]).trim(), noConfig: /(^|\s)-f \/dev\/null(\s|$)/.test(must(m[1])) });
           }
         });
       });
@@ -192,14 +193,14 @@ describe("A/B. every tmux the test tree starts passes -f /dev/null (workspaces-4
 
   it("the instruments: a call or a string without -f is found, a -V probe is exempt, a string inside test data is not a call", () => {
     expect(tmuxExecCalls("x.ts", 'execFileSync("tmux", ["new-session"]);')).toEqual([{ file: "x.ts", line: 1, noConfig: false, versionProbe: false }]);
-    expect(tmuxExecCalls("x.ts", 'execFileSync("tmux", ["-S", s, "-f", "/dev/null", "kill-server"]);')[0]!.noConfig).toBe(true);
-    expect(tmuxExecCalls("x.ts", 'execFileSync("tmux", ["-f", "/home/u/.tmux.conf", "new-session"]);')[0]!.noConfig, "-f naming a real config is not -f /dev/null").toBe(false);
-    expect(shellTmuxStrings("x.ts", 'spawn("/bin/sh", ["-c", "tmux -f ~/.tmux.conf -D &"])')[0]!.noConfig).toBe(false);
-    expect(tmuxExecCalls("x.ts", 'execFileSync("tmux", ["-V"]);')[0]!.versionProbe).toBe(true);
-    expect(tmuxExecCalls("x.ts", 'execFileSync("tmux", args);')[0]!.noConfig, "an argv the census cannot read is not proof").toBe(false);
+    expect(must(tmuxExecCalls("x.ts", 'execFileSync("tmux", ["-S", s, "-f", "/dev/null", "kill-server"]);')[0]).noConfig).toBe(true);
+    expect(must(tmuxExecCalls("x.ts", 'execFileSync("tmux", ["-f", "/home/u/.tmux.conf", "new-session"]);')[0]).noConfig, "-f naming a real config is not -f /dev/null").toBe(false);
+    expect(must(shellTmuxStrings("x.ts", 'spawn("/bin/sh", ["-c", "tmux -f ~/.tmux.conf -D &"])')[0]).noConfig).toBe(false);
+    expect(must(tmuxExecCalls("x.ts", 'execFileSync("tmux", ["-V"]);')[0]).versionProbe).toBe(true);
+    expect(must(tmuxExecCalls("x.ts", 'execFileSync("tmux", args);')[0]).noConfig, "an argv the census cannot read is not proof").toBe(false);
     expect(tmuxExecCalls("x.ts", 'const t = `spawnSync("tmux", args)`;')).toEqual([]);
     expect(shellTmuxStrings("x.ts", 'spawn("/bin/sh", ["-c", "tmux -D &"])')).toEqual([{ file: "x.ts", line: 1, noConfig: false }]);
-    expect(shellTmuxStrings("x.ts", 'spawn("/bin/sh", ["-c", "tmux -f /dev/null -D &"])')[0]!.noConfig).toBe(true);
+    expect(must(shellTmuxStrings("x.ts", 'spawn("/bin/sh", ["-c", "tmux -f /dev/null -D &"])')[0]).noConfig).toBe(true);
   });
 });
 

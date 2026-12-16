@@ -9,6 +9,7 @@ import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { outboxEntriesSchema } from "../src/db/migrations/027_outbox_entries.js";
 import { targetNode } from "../src/domain/seat-messaging/target-node.js";
 import { messageId } from "../src/domain/seat-messaging/ports.js";
+import { must } from "./helpers/must.js";
 
 function record(outbox: OutboxHandler, id: string) {
   outbox.record({ messageClass: "content", outboxId: id, senderSession: "sender@qa", destinationSession: "seat@qa", body: "body" }, targetNode.noLocalNode());
@@ -22,7 +23,7 @@ describe("delivery custody", () => {
       const custody = outbox.claimDelivery(["old"]);
       expect(custody?.ids).toEqual(["old"]);
       expect(outbox.claimDelivery(["old"])).toBeNull();
-      outbox.releaseDelivery(custody!);
+      outbox.releaseDelivery(must(custody));
       expect(outbox.getById("old")?.deliveryState).toBe("pending");
     } finally { db.close(); }
   });
@@ -36,13 +37,13 @@ describe("delivery custody", () => {
       record(first, "a"); record(first, "b");
       const held = first.claimDelivery(["a"]);
       expect(held?.ids).toEqual(["a"]);
-      const before = first.getById("a")!.attempts;
+      const before = must(first.getById("a")).attempts;
       expect(second.claimDelivery(["a"])).toBeNull();
-      expect(second.getById("a")!.attempts).toBe(before);
+      expect(must(second.getById("a")).attempts).toBe(before);
       expect(second.claimDelivery(["b", "a"])).toBeNull();
-      expect(second.getById("b")!.deliveryState).toBe("pending");
-      expect(() => first.finalizeClaimed(held!, "b", "failed")).toThrow(/does not include/);
-      expect(second.getById("b")!.deliveryState).toBe("pending");
+      expect(must(second.getById("b")).deliveryState).toBe("pending");
+      expect(() => first.finalizeClaimed(must(held), "b", "failed")).toThrow(/does not include/);
+      expect(must(second.getById("b")).deliveryState).toBe("pending");
       expect(second.claimDelivery(["b"])?.ids).toEqual(["b"]);
     } finally { db2.close(); db1.close(); rmSync(dir, { recursive: true, force: true }); }
   });
@@ -57,7 +58,7 @@ describe("delivery custody", () => {
       const direct = messages.headOf("seat@qa");
       expect(direct?.id).toBe("direct");
       expect(outbox.claimDelivery(["direct"])).not.toBeNull();
-      expect(messages.claimAttempts([direct!], Date.now())).toBeNull();
+      expect(messages.claimAttempts([must(direct)], Date.now())).toBeNull();
       expect(outbox.claimDelivery(["pump"])).toBeNull();
     } finally { db.close(); }
   });
@@ -69,7 +70,7 @@ describe("delivery custody", () => {
       record(outbox, "native"); record(outbox, "refused");
       db.prepare("UPDATE outbox_entries SET delivery_state='failed', delivery_path='native', ack_evidence='native_unconfirmed' WHERE outbox_id='native'").run();
       db.prepare("UPDATE outbox_entries SET delivery_state='failed', delivery_path='tmux', ack_evidence='send_failed' WHERE outbox_id='refused'").run();
-      const before = outbox.getById("native")!;
+      const before = must(outbox.getById("native"));
       expect(outbox.claimDelivery(["native"])).toBeNull();
       expect(outbox.getById("native")).toMatchObject({ deliveryState: "failed", ackEvidence: "native_unconfirmed", attempts: before.attempts });
       expect(outbox.claimDelivery(["refused"])?.ids).toEqual(["refused"]);
@@ -93,7 +94,7 @@ describe("delivery custody", () => {
     try {
       const outbox = new OutboxHandler(db);
       for (const id of ["retry", "abandoned", "native", "pump"]) record(outbox, id);
-      const retry = outbox.claimDelivery(["retry"])!;
+      const retry = must(outbox.claimDelivery(["retry"]));
       outbox.releaseDelivery(retry);
       expect(outbox.getById("retry")?.deliveryState).toBe("pending");
       expect(outbox.claimDelivery(["abandoned"])).not.toBeNull();

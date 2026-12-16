@@ -30,6 +30,7 @@ import { parseInstant } from "../src/domain/time-values.js";
 import { hostOfAdapter } from "./helpers/host-environment.js";
 import { InMemorySeats } from "./helpers/in-memory-seats.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
+import { must } from "./helpers/must.js";
 
 class StandInHost extends TmuxAdapter {
   private readonly panes: () => string[];
@@ -117,12 +118,12 @@ describe("workspaces-pocg.10.8 (F019-C1): behavioral SEAT-INV-3 & SEAT-INV-2 pin
     expect(out.ok).toBe(true);
     expect(writer.reconciledSeats).toEqual([seatId(rig.id, logical)]);
 
-    const seat = reader.seat(seatId(rig.id, logical))!;
+    const seat = must(reader.seat(seatId(rig.id, logical)));
     expect(seat.sessions.map((s) => [s.sessionId, s.status])).toEqual([
       [sExited.id, "exited"],
       [sDetached.id, "superseded"],
       [sRunning.id, "superseded"],
-      [seat.sessions.at(-1)!.sessionId, "running"],
+      [must(seat.sessions.at(-1)).sessionId, "running"],
     ]);
     expect(seat.binding).toEqual({
       attachmentKind: "hc",
@@ -165,7 +166,7 @@ describe("workspaces-pocg.10.8 (F019-C1): behavioral SEAT-INV-3 & SEAT-INV-2 pin
       eventBus: new EventBus(new SqliteRigEventLog(db)),
       launchGenerations: testLaunchGenerations(db),
     });
-    const handoverSeat = new SqliteSeatHandoverFacts(db).seat(rig.id, logical)!;
+    const handoverSeat = must(new SqliteSeatHandoverFacts(db).seat(rig.id, logical));
 
     const committed = transitions.commitHandover({
       rigId: rig.id,
@@ -188,7 +189,7 @@ describe("workspaces-pocg.10.8 (F019-C1): behavioral SEAT-INV-3 & SEAT-INV-2 pin
     });
 
     expect(committed.previousSessionIdsSuperseded).toEqual([sDetached.id, sRunning.id]);
-    const seat = reader.seat(seatId(rig.id, logical))!;
+    const seat = must(reader.seat(seatId(rig.id, logical)));
     expect(seat.sessions.map((s) => [s.sessionId, s.status])).toEqual([
       [sExited.id, "exited"],
       [sDetached.id, "superseded"],
@@ -241,7 +242,7 @@ describe("workspaces-pocg.10.8 (F019-C1): behavioral SEAT-INV-3 & SEAT-INV-2 pin
       eventBus: new EventBus(new SqliteRigEventLog(db)),
       launchGenerations: testLaunchGenerations(db),
     });
-    const handoverSeat = new SqliteSeatHandoverFacts(db).seat(rig.id, logical)!;
+    const handoverSeat = must(new SqliteSeatHandoverFacts(db).seat(rig.id, logical));
 
     transitions.commitHandover({
       rigId: rig.id,
@@ -263,7 +264,7 @@ describe("workspaces-pocg.10.8 (F019-C1): behavioral SEAT-INV-3 & SEAT-INV-2 pin
       },
     });
 
-    const seat = reader.seat(seatId(rig.id, logical))!;
+    const seat = must(reader.seat(seatId(rig.id, logical)));
     expect(seat.binding).toEqual({
       attachmentKind: "tmux",
       tmuxSession: name,
@@ -288,7 +289,7 @@ describe("workspaces-pocg.10.8 (F019-C1): behavioral SEAT-INV-3 & SEAT-INV-2 pin
     const sDetached = registry.registerSession(node.id, name);
     registry.transition(sDetached.id, "detached");
 
-    const beforeSqlite = reader.seat(id)!;
+    const beforeSqlite = must(reader.seat(id));
     expect(planFreshLaunch(beforeSqlite).supersede).toEqual([sDetached.id]);
     expect(planFreshLaunch(beforeSqlite, { alsoSupersede: [sJustStopped.id, "foreign-id"] }).supersede).toEqual([
       sJustStopped.id,
@@ -304,13 +305,13 @@ describe("workspaces-pocg.10.8 (F019-C1): behavioral SEAT-INV-3 & SEAT-INV-2 pin
 
     expect(sqliteOut).toEqual({ kind: "done", superseded: [sJustStopped.id, sDetached.id] });
     expect(fakeOut).toEqual(sqliteOut);
-    expect(reader.seat(id)!.sessions.map((s) => [s.sessionId, s.status])).toEqual([
+    expect(must(reader.seat(id)).sessions.map((s) => [s.sessionId, s.status])).toEqual([
       [sHistoricalExited.id, "exited"],
       [sJustStopped.id, "superseded"],
       [sDetached.id, "superseded"],
     ]);
-    expect(fake.seat(id)!.sessions.map((s) => [s.sessionId, s.status])).toEqual(
-      reader.seat(id)!.sessions.map((s) => [s.sessionId, s.status]),
+    expect(must(fake.seat(id)).sessions.map((s) => [s.sessionId, s.status])).toEqual(
+      must(reader.seat(id)).sessions.map((s) => [s.sessionId, s.status]),
     );
   });
 });

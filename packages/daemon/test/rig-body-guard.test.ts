@@ -13,6 +13,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { must } from "./helpers/must.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const pluginRoot = join(here, "..", "assets", "plugins", "openrig-core");
@@ -581,7 +582,7 @@ describe("OF-264: the cost of reading assembled command names stays bounded", ()
   }
   it("the shapes that must refuse still refuse (the bound is not met by giving up open)", () => {
     for (const name of ["3000 assignments then an assembled send", "5,000 commands, each an assembled send", "2,000 ANSI-C names", "7 nested bash -c around an assembled send", "10,000 ${IFS} in one name"]) {
-      expect(guard.check(SHAPES[name]!, onCpu).block, name).toBe(true);
+      expect(guard.check(must(SHAPES[name]), onCpu).block, name).toBe(true);
     }
   });
 });
@@ -652,9 +653,9 @@ describe("wiring", () => {
     const groups = claudeHooks.hooks["PreToolUse"] ?? [];
     const mine = groups.filter((g) => g.hooks.some((h) => h.command.includes("rig-body-guard.cjs")));
     expect(mine).toHaveLength(1);
-    expect(mine[0]!.matcher).toBe("Bash|REPL");
-    expect(mine[0]!.hooks).toHaveLength(1);
-    const h = mine[0]!.hooks[0]!;
+    expect(must(mine[0]).matcher).toBe("Bash|REPL");
+    expect(must(mine[0]).hooks).toHaveLength(1);
+    const h = must(must(mine[0]).hooks[0]);
     expect(h.type).toBe("command");
     expect(h.command).toBe('node "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/rig-body-guard.cjs"');
     expect(h.async).toBeUndefined(); // an async hook cannot block
@@ -665,15 +666,15 @@ describe("wiring", () => {
   // workspaces-o9o.4 relays PreToolUse (the running tool), so PreToolUse is now a relay event. The rule this pins is that the guard's group
   // is not a relay group: the relay derivation reads only activity-relay.cjs groups, so the blocking guard never rides in, or as, the relay.
   it("the guard's group is not an activity-relay group; PreToolUse's relay is its own unscoped async group", () => {
-    const groups = claudeHooks.hooks["PreToolUse"]!;
+    const groups = must(claudeHooks.hooks["PreToolUse"]);
     const isRelay = (g: (typeof groups)[number]) => g.hooks.some((h) => h.command.includes("activity-relay.cjs"));
     const isGuard = (g: (typeof groups)[number]) => g.hooks.some((h) => h.command.includes("rig-body-guard.cjs"));
     expect(groups.filter(isGuard).filter(isRelay)).toEqual([]);
     const relay = groups.filter(isRelay);
     expect(relay).toHaveLength(1);
-    expect(isGuard(relay[0]!)).toBe(false);
-    expect(relay[0]!.matcher).toBeUndefined();
-    expect(relay[0]!.hooks.every((h) => h.async === true)).toBe(true);
+    expect(isGuard(must(relay[0]))).toBe(false);
+    expect(must(relay[0]).matcher).toBeUndefined();
+    expect(must(relay[0]).hooks.every((h) => h.async === true)).toBe(true);
   });
 
   it("the hook script exists where the manifest says", () => {
@@ -688,7 +689,7 @@ describe("Pi extension (pi/rig-body-guard.cjs)", () => {
     const factory = require(piExtensionPath) as (pi: { on: (name: string, h: Handler) => void }) => void;
     factory({ on: (name, h) => { handlers.set(name, h); } });
     expect([...handlers.keys()]).toEqual(["tool_call"]);
-    return handlers.get("tool_call")!;
+    return must(handlers.get("tool_call"));
   };
   const bash = (command: unknown) => ({ type: "tool_call", toolName: "bash", toolCallId: "c1", input: { command } });
 

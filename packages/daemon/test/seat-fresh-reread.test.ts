@@ -58,6 +58,7 @@ import { contextRuntimeMismatch, readStoredStartupContext, type StoredStartupRea
 import type { NodeId } from "../src/domain/node-id.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
+import { must } from "./helpers/must.js";
 
 const RIG = (name = "team", agentRef = "local:agents/impl", extra = "") => `version: "0.2"
 name: ${name}
@@ -238,7 +239,7 @@ describe("OF-32 fresh launch re-reads the rig's spec source", () => {
     });
     expect(outcome.ok, JSON.stringify(outcome)).toBe(true);
     if (!outcome.ok) throw new Error("launch failed");
-    const node = rigRepo.getRig(outcome.result.rigId)!.nodes[0]!;
+    const node = must(must(rigRepo.getRig(outcome.result.rigId)).nodes[0]);
     const firstLaunchPlan = projected.at(-1);
     delivered = [];
     projected = [];
@@ -494,7 +495,7 @@ describe("OF-32 fresh launch re-reads the rig's spec source", () => {
     expect(result.ok, JSON.stringify(result)).toBe(true);
     // OF-99: the agent is CONFINED by the guard's realpath but recorded as typed: the saved role file names the link, so a
     // later retarget of that link is followed on the next replay.
-    const role = storedFiles(seat.node.id).find((f) => f.path === "guidance/role.md")!;
+    const role = must(storedFiles(seat.node.id).find((f) => f.path === "guidance/role.md"));
     expect(role.absolutePath).toBe(path.join(releaseB, "agents", "impl", "guidance", "role.md"));
   });
 
@@ -566,11 +567,11 @@ describe("OF-32 fresh launch re-reads the rig's spec source", () => {
       const added = await inst.addMemberToPod(mintRigId(rigId), "dev", { id: "impl2", agent_ref: agentRef, profile: "default", runtime: "claude-code", cwd: ".", model: "claude-sonnet-5", ...(label ? { label } : {}) },
         path.dirname(fs.realpathSync(linkSpec)), { admit: admitAnyTask, cwdOverride: surgeDir });
       expect(added.ok, JSON.stringify(added)).toBe(true);
-      const node = rigRepo.getRig(mintRigId(rigId))!.nodes.find((n) => n.logicalId === "dev.impl2")!;
+      const node = must(must(rigRepo.getRig(mintRigId(rigId))).nodes.find((n) => n.logicalId === "dev.impl2"));
       return { node, surgeDir, sessionName: "dev-impl2@team" };
     }
-    const identityAction = (nodeId: string) => (JSON.parse((db.prepare("SELECT startup_actions_json FROM node_startup_context WHERE node_id = ?").get(nodeId) as { startup_actions_json: string }).startup_actions_json) as { builtin?: string; value: string }[])
-      .find((a) => a.builtin === "session_identity")!.value;
+    const identityAction = (nodeId: string) => must((JSON.parse((db.prepare("SELECT startup_actions_json FROM node_startup_context WHERE node_id = ?").get(nodeId) as { startup_actions_json: string }).startup_actions_json) as { builtin?: string; value: string }[])
+      .find((a) => a.builtin === "session_identity")).value;
 
     it("a fresh launch reads its base member's persona from the spec and keeps the surge seat's own name, folder, skills owner and model", async () => {
       const seat = await launchRig();
@@ -596,7 +597,7 @@ describe("OF-32 fresh launch re-reads the rig's spec source", () => {
       expect(identity).toContain("- session: dev-impl2@team");
       expect(identity).not.toContain("dev-impl@team");
       // Per-seat fields stay the surge seat's own; the base seat is untouched.
-      const after = rigRepo.getRig(seat.rigId)!.nodes;
+      const after = must(rigRepo.getRig(seat.rigId)).nodes;
       expect(after.find((n) => n.id === surge.node.id)).toMatchObject({ logicalId: "dev.impl2", cwd: surge.surgeDir, model: "claude-sonnet-5" });
       expect(after.find((n) => n.id === seat.node.id)).toMatchObject({ logicalId: "dev.impl", cwd: workdir });
       expect(alive.has(seat.sessionName)).toBe(true);
@@ -682,7 +683,7 @@ describe("OF-32 fresh launch re-reads the rig's spec source", () => {
     const result = await service.launchFresh({ seatRef: seat.sessionName, fresh: true, stop: true, reason: "release b" });
     expect(result.ok, JSON.stringify(result)).toBe(true);
     const actions = JSON.parse((db.prepare("SELECT startup_actions_json FROM node_startup_context WHERE node_id = ?").get(seat.node.id) as { startup_actions_json: string }).startup_actions_json) as { builtin?: string; value: string }[];
-    const identity = actions.find((a) => a.builtin === "session_identity")!.value;
+    const identity = must(actions.find((a) => a.builtin === "session_identity")).value;
     expect(identity).toContain("- rig: team");
     expect(identity).not.toContain("renamed-in-spec");
   });
@@ -889,7 +890,7 @@ describe("OF-32 fresh launch re-reads the rig's spec source", () => {
       const role = delivered.flat().filter((f) => f.path === "guidance/role.md").map((f) => fs.realpathSync(f.absolutePath));
       expect(role).toEqual([path.join(realPersonaB(), "guidance", "role.md")]);
       // The seat's own record is not rewritten: the launch adopts nothing.
-      expect(rigRepo.getRig(seat.rigId)!.nodes[0]!.agentRef).toBe("local:agents/impl");
+      expect(must(must(rigRepo.getRig(seat.rigId)).nodes[0]).agentRef).toBe("local:agents/impl");
     });
 
     it("a seat recorded with a path: through a link is the same agent as the spec's local: ref that reaches that folder", async () => {

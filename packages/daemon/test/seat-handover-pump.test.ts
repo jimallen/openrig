@@ -45,6 +45,7 @@ import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 const SEAT = "dev-impl@seat-rig";
 
 describe("handover packets through the pump", () => {
@@ -133,9 +134,9 @@ describe("handover packets through the pump", () => {
   const packetRow = (): Record<string, unknown> => {
     const rows = db.prepare("SELECT * FROM outbox_entries WHERE sender_session = 'handover@system'").all() as Record<string, unknown>[];
     expect(rows).toHaveLength(1);
-    return rows[0]!;
+    return must(rows[0]);
   };
-  const latestTenure = () => sessions.currentOccupantTenure(mintNodeId(nodeId))!.generationUuid;
+  const latestTenure = () => must(sessions.currentOccupantTenure(mintNodeId(nodeId))).generationUuid;
 
   it("a gated seat takes the restore packet from the pump, in lane 0, under an id naming the successor, and nothing is typed past it", async () => {
     const result = await service().run();
@@ -143,7 +144,7 @@ describe("handover packets through the pump", () => {
     expect(sendText).not.toHaveBeenCalled();
     expect(attempts).toHaveLength(1);
     expect(attempts[0]).toMatchObject({ seat: SEAT, messageClass: "lifecycle", lane: 0 });
-    expect(attempts[0]!.body).toContain("predecessor screen tail");
+    expect(must(attempts[0]).body).toContain("predecessor screen tail");
     const successor = latestTenure();
     expect(successor).not.toBe(tenure);
     expect(packetRow()).toMatchObject({ outbox_id: `seat-msg-handover-${successor}-restore`, message_state: "received", class: "lifecycle", lane: 0, occupant_generation: tenure });
@@ -156,8 +157,8 @@ describe("handover packets through the pump", () => {
     const result = await service(40, "fresh", 60_000, true).run();
     expect(result).toMatchObject({ ok: false, code: "successor_create_failed" });
     expect(attempts).toHaveLength(1);
-    expect(attempts[0]!.ids[0]).toContain("-startup-");
-    expect(attempts[0]!.body).toBe("private role");
+    expect(must(attempts[0]).ids[0]).toContain("-startup-");
+    expect(must(attempts[0]).body).toBe("private role");
     expect(latestTenure()).toBe(tenure);
     expect(db.prepare("SELECT count(*) AS n FROM events WHERE type = 'seat.handover_completed'").get()).toEqual({ n: 0 });
   });
@@ -175,8 +176,8 @@ describe("handover packets through the pump", () => {
     const result = await service(400, "rebuild", 60_000, true).run();
     expect(result.ok, JSON.stringify(result)).toBe(true);
     expect(attempts).toHaveLength(1);
-    expect(attempts[0]!.ids[0]).toContain("-rebuild");
-    expect(attempts[0]!.body).not.toContain("private role");
+    expect(must(attempts[0]).ids[0]).toContain("-rebuild");
+    expect(must(attempts[0]).body).not.toContain("private role");
   });
 
   it("a seat with no gate keeps the paste, and writes no row", async () => {
@@ -217,8 +218,8 @@ describe("handover packets through the pump", () => {
     const result = await service().run();
     expect(result.ok, JSON.stringify(result)).toBe(true);
     await vi.waitFor(() => { expect(attempts.map((a) => a.ids[0])).toContain("q1"); });
-    expect(attempts[0]!.lane).toBe(0);
-    expect(attempts[1]!.ids[0]).toBe("q1");
+    expect(must(attempts[0]).lane).toBe(0);
+    expect(must(attempts[1]).ids[0]).toBe("q1");
   });
 
   it("a rebuild holds the content lane through its launch too", async () => {
@@ -226,7 +227,7 @@ describe("handover packets through the pump", () => {
     const result = await service(400, "rebuild").run();
     expect(result.ok, JSON.stringify(result)).toBe(true);
     await vi.waitFor(() => { expect(attempts.map((a) => a.ids[0])).toContain("q3"); });
-    expect(attempts[0]!.lane).toBe(0);
+    expect(must(attempts[0]).lane).toBe(0);
   });
 
   it("the hold ends on a failed handover too", async () => {

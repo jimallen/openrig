@@ -27,6 +27,7 @@ import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { createNodeProcessTable } from "../src/adapters/node-process-table.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { must } from "./helpers/must.js";
 
 const ROWS = [{ pid: 10, ppid: 1, command: "zsh" }];
 
@@ -241,7 +242,7 @@ describe("OPR.0.5.3.10 — one census per cycle", () => {
     const { defaultListProcessesStrict } = await import("../src/domain/resume-metadata-refresher.js");
     const rows = await defaultListProcessesStrict(createNodeProcessTable());
     expect(rows.length).toBeGreaterThan(0);
-    const withStart = rows.filter((r) => typeof (r as { startedAt?: string }).startedAt === "string" && (r as { startedAt?: string }).startedAt!.length > 0);
+    const withStart = rows.filter((r) => typeof (r as { startedAt?: string }).startedAt === "string" && must((r as { startedAt?: string }).startedAt).length > 0);
     // Every row carries a parseable start time, and commands survive the extra column.
     expect(withStart.length).toBe(rows.length);
     expect(rows.some((r) => r.command.length > 0)).toBe(true);
@@ -268,11 +269,11 @@ describe("OPR.0.5.3.10 — one census per cycle", () => {
       const b = resolver.resolve(4242, "identity-B");
       expect(resolveHome).toHaveBeenCalledTimes(2); // B started its OWN probe
       if (order === "a-first") {
-        waiters.get("p1")!("/home/old");
-        waiters.get("p2")!("/home/new");
+        must(waiters.get("p1"))("/home/old");
+        must(waiters.get("p2"))("/home/new");
       } else {
-        waiters.get("p2")!("/home/new");
-        waiters.get("p1")!("/home/old");
+        must(waiters.get("p2"))("/home/new");
+        must(waiters.get("p1"))("/home/old");
       }
       expect(await a).toBe("old-thread");
       expect(await b).toBe("new-thread");
@@ -430,7 +431,7 @@ describe("OPR.0.5.3.10 — one census per cycle", () => {
     // identity-consistent (base after the start second) because the
     // permanence rule reads probe START time against it; assertions are
     // unchanged from the original soak-finding pin.
-    const START = lstartToMinTs("Sun Aug 23 10:00:00 2026")!;
+    const START = must(lstartToMinTs("Sun Aug 23 10:00:00 2026"));
     const BASE = (START + 10) * 1000;
     let t = BASE;
     const resolveHome = vi.fn(() => Promise.resolve("/other/home"));
@@ -473,7 +474,7 @@ describe("OPR.0.5.3.10 — one census per cycle", () => {
     // "r1 remedy" pins immediate identity-mismatch re-probe, "soak finding"
     // pins the identity-less 60s re-probe, and the collision pin below pins
     // the finite recovery of the one UNSETTLED case.)
-    const START = lstartToMinTs("Sun Aug 23 10:00:00 2026")!;
+    const START = must(lstartToMinTs("Sun Aug 23 10:00:00 2026"));
     let t = (START + 10) * 1000; // probe STARTS well past the start second: settled
     const resolveHome = vi.fn(() => Promise.resolve("/other/home"));
     const resolver = new CodexThreadIdResolver({ host: fixedHostEnvironment(),
@@ -499,7 +500,7 @@ describe("OPR.0.5.3.10 — one census per cycle", () => {
     // 15-min identityHomeTtlMs the seat stayed thread-unresolvable until
     // expiry. The unsettled entry must instead take the SHORT bound: the
     // finite miss-recovery path is homeTtlMs (60s) + one poll.
-    const START = lstartToMinTs("Sun Aug 23 10:00:00 2026")!;
+    const START = must(lstartToMinTs("Sun Aug 23 10:00:00 2026"));
     let t = START * 1000 + 500; // probe completes INSIDE the start second
     let liveHome = "/home/old"; // the retired occupant still holds the pid
     const resolveHome = vi.fn(() => Promise.resolve(liveHome));
@@ -533,7 +534,7 @@ describe("OPR.0.5.3.10 — one census per cycle", () => {
     // permanently recreates W-5.3-1 unbounded. Permanence must key off
     // probe START time strictly after S; this probe started inside S, so
     // its entry keeps the 60s bound regardless of completion time.
-    const START = lstartToMinTs("Sun Aug 23 10:00:00 2026")!;
+    const START = must(lstartToMinTs("Sun Aug 23 10:00:00 2026"));
     let t = START * 1000 + 400; // probe STARTS inside the start second
     let release!: (home: string) => void;
     const resolveHome = vi.fn(

@@ -17,6 +17,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 /** A minimal tmux: sessions with one pane each; pane ids count up from `firstPane` like a fresh server. */
 class FakeTmux {
   private firstPane: number;
@@ -56,10 +57,10 @@ class FakeTmux {
     const target = /-t '([^']+)'/.exec(command)?.[1]?.replace(/^=/, "").replace(/:.*$/, "");
     const byTarget = () => [...this.sessions.entries()].find(([name, s]) => name === target || s.pane === target || s.id === target);
     if (command.startsWith("tmux new-session")) {
-      const name = /-s '([^']+)'/.exec(command)![1]!;
+      const name = must(must(/-s '([^']+)'/.exec(command))[1]);
       if (this.sessions.has(name)) throw new Error(`duplicate session: ${name}`);
       this.create(name);
-      const made = this.sessions.get(name)!;
+      const made = must(this.sessions.get(name));
       if (!command.includes(" -P")) return "";
       return command.includes("session_created") ? `${made.id} ${String(made.created)}\n` : `${made.id}\n`;
     }
@@ -163,7 +164,7 @@ describe("#188 snapshot refresh probe cleanup", () => {
     const seat = claudeSeat("%7");
     tmux.onCommand = (command) => {
       if (!command.startsWith("tmux send-keys")) return;
-      const [name, probe] = [...tmux.sessions.entries()].find(([n]) => n.startsWith("rigged-refresh-"))!;
+      const [name, probe] = must([...tmux.sessions.entries()].find(([n]) => n.startsWith("rigged-refresh-")));
       const rig = rigRepo.createRig("adopter");
       const node = rigRepo.addNode(rig.id, mintLogicalId("dev.adopted"), { role: "worker", runtime: "claude-code" });
       seedSeatBinding(sessionRegistry, node.id, { tmuxSession: name, tmuxPane: probe.pane });
@@ -179,7 +180,7 @@ describe("#188 snapshot refresh probe cleanup", () => {
     const seat = claudeSeat("%7");
     tmux.onCommand = (command) => {
       if (!command.startsWith("tmux send-keys")) return;
-      const probe = [...tmux.sessions.values()].find((_, i) => [...tmux.sessions.keys()][i]!.startsWith("rigged-refresh-"))!;
+      const probe = must([...tmux.sessions.values()].find((_, i) => must([...tmux.sessions.keys()][i]).startsWith("rigged-refresh-")));
       const rig = rigRepo.createRig("stale-writer");
       const node = rigRepo.addNode(rig.id, mintLogicalId("dev.stale"), { role: "worker", runtime: "claude-code" });
       seedSeatBinding(sessionRegistry, node.id, { tmuxSession: mintSessionName("dev-stale@stale-writer"), tmuxPane: probe.pane });
@@ -195,7 +196,7 @@ describe("#188 snapshot refresh probe cleanup", () => {
     const seat = claudeSeat("%7");
     tmux.onCommand = (command) => {
       if (!command.startsWith("tmux send-keys")) return;
-      const probe = [...tmux.sessions.entries()].find(([n]) => n.startsWith("rigged-refresh-"))![1];
+      const probe = must([...tmux.sessions.entries()].find(([n]) => n.startsWith("rigged-refresh-")))[1];
       probe.pane = "%99";
     };
     await expect(refresher(tmux).refresh([seat])).resolves.toBeUndefined();
@@ -212,7 +213,7 @@ describe("#188 snapshot refresh probe cleanup", () => {
       if (!name || tmux.sessions.get(name) === undefined) return;
       const rig = rigRepo.createRig("adopter");
       const node = rigRepo.addNode(rig.id, mintLogicalId("dev.adopted"), { role: "worker", runtime: "claude-code" });
-      seedSeatBinding(sessionRegistry, node.id, { tmuxSession: name, tmuxPane: tmux.sessions.get(name)!.pane });
+      seedSeatBinding(sessionRegistry, node.id, { tmuxSession: name, tmuxPane: must(tmux.sessions.get(name)).pane });
     };
     await expect(refresher(tmux).refresh([seat])).resolves.toBeUndefined();
 
@@ -229,13 +230,13 @@ describe("#188 snapshot refresh probe cleanup", () => {
       const name = /list-panes -t '=(rigged-refresh-[^':]+):'/.exec(command)?.[1];
       if (!name || replacement) return;
       tmux.replace(name);
-      replacement = { ...tmux.sessions.get(name)! };
+      replacement = { ...must(tmux.sessions.get(name)) };
     };
     await expect(refresher(tmux).refresh([seat])).resolves.toBeUndefined();
 
     const [name] = tmux.probes();
     expect(name).toBeDefined();
-    expect(tmux.sessions.get(name!)).toEqual(replacement);
+    expect(tmux.sessions.get(must(name))).toEqual(replacement);
   });
 
   it("rollback control (c): after a server reset, an unrelated session that reuses the saved id is never killed", async () => {

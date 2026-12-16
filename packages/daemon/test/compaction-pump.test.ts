@@ -44,6 +44,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 const SEAT = "writer@demo";
 const CYCLE = "cycle-1";
 const stageId = (stage: string) => `seat-msg-compaction-${CYCLE}-${stage}`;
@@ -282,7 +283,7 @@ describe("compaction through the pump", () => {
     expect(await e.maybeAutoCompact(high)).toEqual({ triggered: false, reason: "preparation_pending" });
     for (let i = 0; i < 5; i++) { await settle(); clock += 60_000; expect(await e.maybeAutoCompact(high)).toEqual({ triggered: false, reason: "preparation_pending" }); }
     clock += AUTO_PREP_WAIT_MS_DEFAULT;
-    const state = e.getPreparationState(SEAT)!;
+    const state = must(e.getPreparationState(SEAT));
     expect(state).toMatchObject({ status: "waiting", delivery: "pending", deadlineAt: null });
     const prep = `seat-msg-compaction-${state.attemptId}-prep`;
     expect((db.prepare("SELECT count(*) AS n FROM outbox_entries WHERE outbox_id LIKE 'seat-msg-compaction-%-prep'").get() as { n: number }).n).toBe(1);
@@ -296,7 +297,7 @@ describe("compaction through the pump", () => {
     build(true);
     const e = enforcer();
     await e.maybeAutoCompact(high);
-    const prep = messageId(`seat-msg-compaction-${e.getPreparationState(SEAT)!.attemptId}-prep`);
+    const prep = messageId(`seat-msg-compaction-${must(e.getPreparationState(SEAT)).attemptId}-prep`);
     store.cancel(prep, "gone", instantOf(new Date(clock)));
     expect(await e.maybeAutoCompact(high)).toEqual({ triggered: false, reason: "preparation_stopped" });
     expect(e.getPreparationState(SEAT)).toMatchObject({ status: "stopped", reason: "send_failed" });
@@ -307,7 +308,7 @@ describe("compaction through the pump", () => {
     hopResult = { kind: "paused", reason: "busy" };
     const e = enforcer();
     await e.maybeAutoCompact(high);
-    const prep = `seat-msg-compaction-${e.getPreparationState(SEAT)!.attemptId}-prep`;
+    const prep = `seat-msg-compaction-${must(e.getPreparationState(SEAT)).attemptId}-prep`;
     await settle();
     e.cancelPreparation(SEAT);
     expect(row(prep)).toMatchObject({ message_state: "undeliverable" });
@@ -339,7 +340,7 @@ describe("compaction through the pump", () => {
     await new Promise((r) => setTimeout(r, 30));
     await settle();
     expect(writes).toEqual([]);
-    const prep = sent[0]!;
+    const prep = must(sent[0]);
     expect(prep).toMatch(/-prep$/);
     await record(prep);
     expect(await done).toEqual({ triggered: true, stage: "compact-sent" });
@@ -400,7 +401,7 @@ describe("compaction through the pump", () => {
     await new Promise((r) => setTimeout(r, 30));
     await settle();
     expect(sent).toHaveLength(1);
-    await record(sent[0]!);
+    await record(must(sent[0]));
     const outcome = await done;
     expect(writes).toEqual([]);
     expect(outcome).toMatchObject({ triggered: false, reason: "target_unverified" });
@@ -453,7 +454,7 @@ describe("compaction through the pump", () => {
     await new Promise((r) => setTimeout(r, 30));
     await settle();
     expect(sent).toHaveLength(1);
-    await record(sent[0]!);
+    await record(must(sent[0]));
     expect(await done).toMatchObject({ triggered: false, reason: "target_unverified" });
     expect(writes).toEqual([]);
   });
@@ -476,7 +477,7 @@ describe("compaction through the pump", () => {
     const e = enforcer({ manualWait: 60_000 });
     const done = e.triggerManualCompact(high, { skipMap: true });
     await new Promise((r) => setTimeout(r, 20));
-    const prep = messageId(`seat-msg-compaction-${e.getPreparationState(SEAT)!.attemptId}-prep`);
+    const prep = messageId(`seat-msg-compaction-${must(e.getPreparationState(SEAT)).attemptId}-prep`);
     store.cancel(prep, "gone", instantOf(new Date(clock)));
     expect(await done).toMatchObject({ triggered: false, reason: "send_failed" });
     expect(writes).toEqual([]);
@@ -487,7 +488,7 @@ describe("compaction through the pump", () => {
     mkdirSync(join(home, "m"), { recursive: true });
     const e = enforcer();
     await e.maybeAutoCompact(high);
-    const state = e.getPreparationState(SEAT)!;
+    const state = must(e.getPreparationState(SEAT));
     await settle();
     await record(`seat-msg-compaction-${state.attemptId}-prep`);
     await e.maybeAutoCompact(high);
@@ -505,7 +506,7 @@ describe("compaction through the pump", () => {
     build(true);
     const e = enforcer();
     await e.maybeAutoCompact(high);
-    const state = e.getPreparationState(SEAT)!;
+    const state = must(e.getPreparationState(SEAT));
     await settle();
     await record(`seat-msg-compaction-${state.attemptId}-prep`);
     await e.maybeAutoCompact(high);

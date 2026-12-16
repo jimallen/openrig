@@ -32,6 +32,7 @@ import { SqliteMissionControlAuditSearch } from "../src/adapters/sqlite-mission-
 import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
 import type { SeatCredentialAnswer } from "../src/domain/seat-identity/seat-credentials.js";
 import { nodeId } from "../src/domain/node-id.js";
+import { must } from "./helpers/must.js";
 
 const NOW = "2026-07-04T12:00:00.000Z";
 
@@ -152,7 +153,7 @@ describe("POST /api/review/freeze", () => {
   }
   function lastAuditRow(): { actor: string; identity_provenance: string | null } {
     const lines = fs.readFileSync(path.join(ws.root, "audit.jsonl"), "utf8").trim().split("\n");
-    return JSON.parse(lines[lines.length - 1]!) as { actor: string; identity_provenance: string | null };
+    return JSON.parse(must(lines[lines.length - 1])) as { actor: string; identity_provenance: string | null };
   }
 
   it.each([
@@ -272,7 +273,7 @@ describe("POST /api/review/freeze", () => {
     const files = fs.readdirSync(dir).filter((f) => f.endsWith(".html"));
     expect(files).toHaveLength(1);
     expect(files[0]).toBe("REVIEW-OPR.T.30-freeze-2026-07-04.html");
-    const html = fs.readFileSync(path.join(dir, files[0]!), "utf8");
+    const html = fs.readFileSync(path.join(dir, must(files[0])), "utf8");
     expect(html).toContain("data:image/png;base64,"); // images inlined
     expect(html).toContain('href="proof/walk.mp4"'); // video by link
     expect(html).not.toContain(Buffer.alloc(64, 7).toString("base64").slice(0, 40)); // no video bytes
@@ -294,20 +295,20 @@ describe("POST /api/review/freeze", () => {
     approvedSlice("31-idem");
     const first = await jsonOf<FreezeResponse>(await freeze("31-idem"));
     expect(first.alreadyFrozen).toBe(false);
-    const statBefore = fs.statSync(first.path!);
+    const statBefore = fs.statSync(must(first.path));
     const second = await jsonOf<FreezeResponse>(await freeze("31-idem"));
     expect(second.ok).toBe(true);
     expect(second.alreadyFrozen).toBe(true);
-    expect(fs.statSync(first.path!).mtimeMs).toBe(statBefore.mtimeMs); // frozen exports never rewritten
+    expect(fs.statSync(must(first.path)).mtimeMs).toBe(statBefore.mtimeMs); // frozen exports never rewritten
   });
 
   it("recomposition (GET) after freeze never rewrites the frozen file", async () => {
     approvedSlice("32-recompose");
     const { path: frozen } = await jsonOf<FreezeResponse>(await freeze("32-recompose"));
-    const before = fs.statSync(frozen!).mtimeMs;
+    const before = fs.statSync(must(frozen)).mtimeMs;
     await app.request("/api/review/slice/32-recompose");
     await app.request("/api/review/slice/32-recompose");
-    expect(fs.statSync(frozen!).mtimeMs).toBe(before);
+    expect(fs.statSync(must(frozen)).mtimeMs).toBe(before);
   });
 
   it("409s a freeze with no approval stamp — the stamp is the only trigger", async () => {
@@ -329,7 +330,7 @@ describe("POST /api/review/freeze", () => {
     const res = await freeze("34-unverified");
     expect(res.status).toBe(200); // the freeze still renders — loudly labeled
     const { path: frozen } = await jsonOf<FreezeResponse>(res);
-    const html = fs.readFileSync(frozen!, "utf8");
+    const html = fs.readFileSync(must(frozen), "utf8");
     expect(html).toContain("UNVERIFIED proof-lock (done) stamp");
     expect(html).not.toContain('class="locked"'); // never renders the verified banner
   });
@@ -414,7 +415,7 @@ describe("POST /api/review/freeze", () => {
     const res = await freeze("36-traversal");
     expect(res.status).toBe(200);
     const { path: frozen } = await jsonOf<FreezeResponse>(res);
-    const html = fs.readFileSync(frozen!, "utf8");
+    const html = fs.readFileSync(must(frozen), "utf8");
     expect(html).not.toContain(secret.toString("base64").slice(0, 24)); // never inlined
     expect((html.match(/media outside slice dir/g) ?? []).length).toBe(3); // visible, per ref
     expect(html).not.toContain('href="../../outside-secret.mp4"'); // no escaping link either
@@ -432,7 +433,7 @@ describe("POST /api/review/freeze", () => {
     const res = await freeze("37-abs-inside");
     expect(res.status).toBe(200);
     const { path: frozen } = await jsonOf<FreezeResponse>(res);
-    const html = fs.readFileSync(frozen!, "utf8");
+    const html = fs.readFileSync(must(frozen), "utf8");
     expect(html).not.toContain(marker.toString("base64").slice(0, 24));
     expect((html.match(/media outside slice dir/g) ?? []).length).toBe(1);
   });
@@ -446,7 +447,7 @@ describe("POST /api/review/freeze", () => {
     writeFileSync(path.join(dir, "PROOF.md"), "# Proof\n\n![s](proof/inside.png)\n");
 
     const { path: frozen } = await jsonOf<FreezeResponse>(await freeze("37-symlink"));
-    const html = fs.readFileSync(frozen!, "utf8");
+    const html = fs.readFileSync(must(frozen), "utf8");
     expect(html).not.toContain(secret.toString("base64").slice(0, 24));
     expect(html).toContain("media outside slice dir");
   });

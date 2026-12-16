@@ -74,7 +74,7 @@ describe("ScopeApproveService (OPR.0.4.4.19 FR-9)", () => {
 
   function frontmatterOf(p: string): Record<string, unknown> {
     const m = /^---\s*\n([\s\S]*?)\n---/.exec(fs.readFileSync(p, "utf8"));
-    return m ? (YAML.parse(m[1]!) as Record<string, unknown>) : {};
+    return m ? (YAML.parse(must(m[1])) as Record<string, unknown>) : {};
   }
 
   const baseInput = {
@@ -94,10 +94,10 @@ describe("ScopeApproveService (OPR.0.4.4.19 FR-9)", () => {
     // The audit row carries the pinned shape.
     const rows = auditBrowse.query({ scopeId: "OPR.X.19" }).rows;
     expect(rows).toHaveLength(1);
-    expect(rows[0]!.actionVerb).toBe("approve");
-    expect(rows[0]!.actorSession).toBe("human-review@kernel");
-    expect(rows[0]!.qitemId).toBeNull();
-    expect(rows[0]!.auditNotes).toMatchObject({
+    expect(must(rows[0]).actionVerb).toBe("approve");
+    expect(must(rows[0]).actorSession).toBe("human-review@kernel");
+    expect(must(rows[0]).qitemId).toBeNull();
+    expect(must(rows[0]).auditNotes).toMatchObject({
       kind: "scope-approval",
       scope_tier: "slice",
       scope_id: "OPR.X.19",
@@ -128,7 +128,7 @@ describe("ScopeApproveService (OPR.0.4.4.19 FR-9)", () => {
       actorSession: "human-review@kernel",
     }).rows;
     expect(rows).toHaveLength(1);
-    expect(must(rows[0]!.auditNotes)["approval_scope"]).toBe("delivery");
+    expect(must(must(rows[0]).auditNotes)["approval_scope"]).toBe("delivery");
   });
 
   it("hand-edited frontmatter with NO matching audit row: the cross-check query returns empty (the UNVERIFIED-stamp signal)", () => {
@@ -171,9 +171,9 @@ describe("ScopeApproveService (OPR.0.4.4.19 FR-9)", () => {
     const fm = frontmatterOf(readmePath);
     expect(fm["approved-by"]).toBe("orch-advisor@openrig-delivery"); // honest provenance
     const rows = auditBrowse.query({ scopeId: "OPR.X.19" }).rows;
-    expect(rows[0]!.actorSession).toBe("orch-advisor@openrig-delivery");
-    expect(must(rows[0]!.auditNotes)["on_behalf_of"]).toBe("founder");
-    expect(rows[0]!.reason).toContain("on behalf of founder");
+    expect(must(rows[0]).actorSession).toBe("orch-advisor@openrig-delivery");
+    expect(must(must(rows[0]).auditNotes)["on_behalf_of"]).toBe("founder");
+    expect(must(rows[0]).reason).toContain("on behalf of founder");
   });
 
   it("mission-tier approve has the same semantics", () => {
@@ -264,7 +264,7 @@ describe("ScopeApproveService (OPR.0.4.4.19 FR-9)", () => {
       const gatherer = new ReviewGatherer({ files: nodeReviewFiles, queueTransitions: new SqliteQueueTransitions(gdb), queueItems: new SqliteQueueItems(gdb), repository: createNodeWorkspaceRepository(), records: new SqliteReviewRecords(gdb), actionQuestions: new SqliteMissionControlAuditSearch(gdb), indexer, gitRepoPath: null, now: () => "2026-07-23T00:00:00.000Z" });
       const composed = gatherer.composeSlice("20-plan");
       expect(composed).not.toBeNull();
-      const locked = composed!.plan.lockedArtifacts;
+      const locked = must(composed).plan.lockedArtifacts;
       expect(locked.length).toBeGreaterThan(0); // <-- RED: empty (approve wrote no locked-artifacts)
       // The intent lives under `## Intent` (not `## Intent visual`), so only SPEC + the proof-contract mockup.
       expect(locked).toEqual([SPEC, { name: "drawer opens", path: "mockups/drawer.png", kind: "mockup" }]);
