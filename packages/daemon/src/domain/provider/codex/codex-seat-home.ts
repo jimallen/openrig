@@ -94,6 +94,11 @@ export interface CodexSeatHome {
    *  moved aside or not copied, and a shared config.toml that sets an identity variable for every seat. The launchers
    *  put these in the launch's warnings; the same text is also logged. */
   warnings: string[];
+  /** Hooks declared in the symlinked shared config.toml that still have no current-hash trust record for this seat
+   *  after mirroring (workspaces-vax30). Empty when the seat owns its own config.toml; when the write policy forbids
+   *  mirroring into a host-wide config (OF-183), only genuinely untrusted hooks (missing/stale/unmodelled) are reported
+   *  via a read-only audit while `mirror_write_rejected` is excluded. */
+  untrustedHooks: CodexUntrustedHook[];
 }
 
 /** The per-seat identity variables the launcher injects (node-launcher.ts). A profile that sets one of these
@@ -213,6 +218,126 @@ export interface CodexHookTrustCopy {
   action: "copied" | "replaced";
 }
 
+export type CodexUntrustedHookReason =
+  | "missing_canonical_trust"
+  | "stale_canonical_trust"
+  | "unmodelled_hook_field"
+  | "mirror_write_rejected";
+
+export interface CodexUntrustedHook {
+  /** TOML event name as authored in `[[hooks.<event>]]` (e.g. `PreToolUse`). */
+  readonly event: string;
+  /** Codex snake_case event label used in `[hooks.state]` keys (e.g. `pre_tool_use`). */
+  readonly eventLabel: string;
+  /** Positional `[[hooks.<event>]]` group index. */
+  readonly groupIndex: number;
+  /** Positional `[[hooks.<event>.hooks]]` handler index within the group. */
+  readonly handlerIndex: number;
+  /** Codex hook suffix `<event_label>:<group>:<handler>` (e.g. `pre_tool_use:0:0`). */
+  readonly suffix: string;
+  /** Command string as authored, or null for a non-command / command-less handler. */
+  readonly command: string | null;
+  /** Why this hook remains untrusted for the seat after mirroring. */
+  readonly reason: CodexUntrustedHookReason;
+  /** The real shared config.toml path where canonical trust lives (and where the hook is defined). */
+  readonly sharedConfigPath: string;
+}
+
+const UNTRUSTED_HOOK_REASON_TEXT: Readonly<Record<CodexUntrustedHookReason, string>> = {
+  missing_canonical_trust: "no canonical [hooks.state] trust entry under the shared config",
+  stale_canonical_trust: "canonical [hooks.state] trust hash is stale (hook changed since it was trusted)",
+  unmodelled_hook_field: "hook uses a field or type OpenRig cannot verify against Codex's trust hash",
+  mirror_write_rejected: "canonical trust exists, but the seat trust record could not be mirrored into the shared config",
+};
+
+/**
+ * Pure audit of every `[[hooks.<event>]]` handler in `content` against the PARSED `[hooks.state]`
+ * table for `seatKeySource` (workspaces-vax30). Any hook whose current hash is not present under
+ * `seatKeySource` — or whose hash cannot be computed (unmodelled field) — is returned with its
+ * exact position, command and reason. Trust on another seat's key is never consulted or widened.
+ */
+export function findUntrustedCodexHooks(
+  content: string,
+  sharedKeySource: string,
+  seatKeySource: string,
+): CodexUntrustedHook[] {
+  if (sharedKeySource === seatKeySource) return [];
+  let hooks: unknown;
+  try {
+    hooks = (parseToml(content) as Record<string, unknown>)["hooks"];
+  } catch {
+    return [];
+  }
+  if (!hooks || typeof hooks !== "object") return [];
+  const records = hookStateRecords(content);
+  const untrusted: CodexUntrustedHook[] = [];
+  for (const [event, groups] of Object.entries(hooks as Record<string, unknown>)) {
+    if (event === "state" || !Array.isArray(groups)) continue;
+    const eventLabel = codexEventLabel(event);
+    groups.forEach((group, groupIndex) => {
+      if (!group || typeof group !== "object") return;
+      const g = group as Record<string, unknown>;
+      if (!Array.isArray(g["hooks"])) return;
+      g["hooks"].forEach((handler, handlerIndex) => {
+        if (!handler || typeof handler !== "object") return;
+        const h = handler as Record<string, unknown>;
+        const suffix = `${eventLabel}:${String(groupIndex)}:${String(handlerIndex)}`;
+        const command = typeof h["command"] === "string" ? h["command"] : null;
+        const wantHash = computeCodexHandlerHash(eventLabel, { matcher: g["matcher"], handler: h, groupFields: g });
+        if (wantHash === null) {
+          untrusted.push({
+            event,
+            eventLabel,
+            groupIndex,
+            handlerIndex,
+            suffix,
+            command,
+            reason: "unmodelled_hook_field",
+            sharedConfigPath: sharedKeySource,
+          });
+          return;
+        }
+        const seatRecord = records.get(`${seatKeySource}:${suffix}`);
+        if (seatRecord?.trusted_hash === wantHash) return;
+        const sharedRecord = records.get(`${sharedKeySource}:${suffix}`);
+        const reason: CodexUntrustedHookReason =
+          sharedRecord?.trusted_hash === wantHash
+            ? "mirror_write_rejected"
+            : typeof sharedRecord?.trusted_hash === "string"
+              ? "stale_canonical_trust"
+              : "missing_canonical_trust";
+        untrusted.push({
+          event,
+          eventLabel,
+          groupIndex,
+          handlerIndex,
+          suffix,
+          command,
+          reason,
+          sharedConfigPath: sharedKeySource,
+        });
+      });
+    });
+  }
+  return untrusted;
+}
+
+/**
+ * Format the operator-facing launch/handover refusal naming every untrusted Codex hook, its command,
+ * why it was not trusted, and the exact remediation (workspaces-vax30).
+ */
+export function formatCodexUntrustedHooksRefusal(subject: string, hooks: readonly CodexUntrustedHook[]): string {
+  const details = hooks.map((hook) => {
+    const pos = `${hook.event}[${String(hook.groupIndex)}][${String(hook.handlerIndex)}] (${hook.suffix})`;
+    const cmd = hook.command !== null ? `command=${JSON.stringify(hook.command)}` : "(non-command hook)";
+    return `${pos} ${cmd}: ${hook.reason} (${UNTRUSTED_HOOK_REASON_TEXT[hook.reason]})`;
+  });
+  const configPaths = [...new Set(hooks.map((h) => h.sharedConfigPath))];
+  const configRef = configPaths.length > 0 ? configPaths.join(", ") : "~/.codex/config.toml";
+  const noun = hooks.length === 1 ? "1 untrusted Codex hook" : `${String(hooks.length)} untrusted Codex hooks`;
+  return `${subject}: refusing Codex launch because ${noun} in ${configRef} would stop unattended at "Hooks need review" (OpenRig never fabricates trust for user hooks or widens trust across seats): ${details.join("; ")}. Remediation: review and trust the hook once in bare codex for ${configRef} so Codex writes canonical [hooks.state] trust, or remove the hook from ${configRef}, then launch again.`;
+}
+
 function codexEventLabel(event: string): string {
   return event.replace(/([a-z0-9])([A-Z])/g, "$1_$2").toLowerCase();
 }
@@ -231,11 +356,12 @@ function currentHookHashes(content: string): Map<string, string> {
     if (event === "state" || !Array.isArray(groups)) continue;
     const label = codexEventLabel(event);
     groups.forEach((group, gi) => {
-      const g = group as { matcher?: unknown; hooks?: unknown };
-      if (!g || !Array.isArray(g.hooks)) return;
-      g.hooks.forEach((handler, hi) => {
+      if (!group || typeof group !== "object") return;
+      const g = group as Record<string, unknown>;
+      if (!Array.isArray(g["hooks"])) return;
+      g["hooks"].forEach((handler, hi) => {
         if (!handler || typeof handler !== "object") return;
-        const hash = computeCodexHandlerHash(label, { matcher: g.matcher, handler: handler as Record<string, unknown> });
+        const hash = computeCodexHandlerHash(label, { matcher: g["matcher"], handler: handler as Record<string, unknown>, groupFields: g });
         if (hash) out.set(`${label}:${String(gi)}:${String(hi)}`, hash);
       });
     });
@@ -310,8 +436,8 @@ export function planCodexHookTrustMirror(
   content: string,
   sharedKeySource: string,
   seatKeySource: string,
-): { content: string; copies: CodexHookTrustCopy[] } {
-  if (sharedKeySource === seatKeySource) return { content, copies: [] };
+): { content: string; copies: CodexHookTrustCopy[]; untrustedHooks: CodexUntrustedHook[] } {
+  if (sharedKeySource === seatKeySource) return { content, copies: [], untrustedHooks: [] };
   const records = hookStateRecords(content);
   const current = currentHookHashes(content);
   const copies: CodexHookTrustCopy[] = [];
@@ -341,7 +467,8 @@ export function planCodexHookTrustMirror(
   for (const { key, hash } of codexActivityHookTrustRecords(next, seatKeySource)) {
     next = upsertVerifiedCodexHookTrust(next, key, hash);
   }
-  return { content: next, copies };
+  const untrustedHooks = findUntrustedCodexHooks(next, sharedKeySource, seatKeySource);
+  return { content: next, copies, untrustedHooks };
 }
 
 export function mirrorCodexHookTrust(content: string, sharedKeySource: string, seatKeySource: string): string {
@@ -352,38 +479,75 @@ export function mirrorCodexHookTrust(content: string, sharedKeySource: string, s
 // starting in another seat never reads a truncated file.
 const configWrites: Map<string, Promise<unknown>> = new Map();
 
-async function syncSeatHookTrust(seatFs: CodexSeatHomeFs, home: string, log: (message: string) => void, policy: CodexConfigWritePolicy): Promise<boolean> {
+async function syncSeatHookTrust(
+  seatFs: CodexSeatHomeFs,
+  credentialFiles: CredentialFileReader,
+  home: string,
+  log: (message: string) => void,
+  policy: CodexConfigWritePolicy,
+  skipWriteOnUntrustedHooks: boolean,
+): Promise<{ mirrored: boolean; untrustedHooks: CodexUntrustedHook[] }> {
   const seatConfig = path.join(home, "config.toml");
   const stat = await seatFs.lstat(seatConfig).catch(() => null);
-  if (!stat?.isSymbolicLink()) return false; // a seat-owned config carries its own trust
+  if (!stat?.isSymbolicLink()) return { mirrored: false, untrustedHooks: [] }; // a seat-owned config carries its own trust
   const sharedKeySource = await seatFs.realpath(seatConfig);
   const seatKeySource = path.join(await seatFs.realpath(home), "config.toml");
   // OF-183: the seat's config.toml is a symlink to the SHARED file, and this mirror edits the file it points at. A
   // daemon that is not the host's installed one leaves it alone (the seat then asks for hook trust natively).
+  // Read-only audit still catches genuinely untrusted hooks (missing/stale/unmodelled) without mutating host config.
   const decision = policy.decide(sharedKeySource);
   if (!decision.allowed) {
     log(`[openrig] codex seat hook trust not mirrored: ${decision.reason}`);
-    return false;
+    const sharedRead = credentialFiles.read(sharedKeySource, CODEX_CONFIG_POLICY);
+    if (!sharedRead.ok) {
+      if (sharedRead.problem === "missing") return { mirrored: false, untrustedHooks: [] };
+      throw new CredentialFileRefusedError(sharedKeySource, sharedRead.problem, sharedRead.message);
+    }
+    const untrustedHooks = findUntrustedCodexHooks(sharedRead.content, sharedKeySource, seatKeySource)
+      .filter((hook) => hook.reason !== "mirror_write_rejected");
+    return { mirrored: false, untrustedHooks };
   }
   const { guardedFiles } = seatFs;
   const run = (configWrites.get(sharedKeySource) ?? Promise.resolve()).catch(() => undefined).then(() => {
     // workspaces-o9o.182: the shared config is judged by its rule (CODEX_CONFIG_POLICY: this user's plain file, one name, no group/other
     // write, capped) before it is changed, keeps its own mode, and is replaced by a fresh file, never written through a link.
-    let copies: ReturnType<typeof planCodexHookTrustMirror>["copies"] = [];
-    const result = rewriteGuardedFileWith(guardedFiles, sharedKeySource, CODEX_CONFIG_POLICY, (content) => {
-      if (content === null) return null;
-      const plan = planCodexHookTrustMirror(content, sharedKeySource, seatKeySource);
-      copies = plan.copies;
-      return plan.content;
-    });
+    const observed: {
+      before: string | null;
+      copies: ReturnType<typeof planCodexHookTrustMirror>["copies"];
+      untrustedHooks: CodexUntrustedHook[];
+    } = { before: null, copies: [], untrustedHooks: [] };
+    let result: ReturnType<typeof rewriteGuardedFileWith>;
+    try {
+      result = rewriteGuardedFileWith(guardedFiles, sharedKeySource, CODEX_CONFIG_POLICY, (content) => {
+        observed.before = content;
+        if (content === null) return null;
+        const plan = planCodexHookTrustMirror(content, sharedKeySource, seatKeySource);
+        observed.copies = plan.copies;
+        observed.untrustedHooks = plan.untrustedHooks;
+        // workspaces-vax30: on launch/handover paths that refuse when untrusted hooks exist, leave the shared
+        // config.toml byte-identical instead of partially writing records right before refusing.
+        if (skipWriteOnUntrustedHooks && plan.untrustedHooks.length > 0) return content;
+        return plan.content;
+      });
+    } catch (err) {
+      log(`[openrig] codex seat hook trust not mirrored: ${err instanceof Error ? err.message : String(err)}`);
+      if (observed.before !== null) {
+        return { mirrored: false, untrustedHooks: findUntrustedCodexHooks(observed.before, sharedKeySource, seatKeySource) };
+      }
+      throw err;
+    }
     if (!result.ok) {
       log(`[openrig] codex seat hook trust not mirrored: ${result.message}`);
-      return false;
+      if (observed.before !== null) {
+        return { mirrored: false, untrustedHooks: findUntrustedCodexHooks(observed.before, sharedKeySource, seatKeySource) };
+      }
+      if (result.problem === "missing") return { mirrored: false, untrustedHooks: [] };
+      throw new CredentialFileRefusedError(sharedKeySource, result.problem, result.message);
     }
-    if (!result.written) return false;
+    if (!result.written) return { mirrored: false, untrustedHooks: observed.untrustedHooks };
     // Logged after the rename, so a line never names trust that was not written.
-    for (const c of copies) log(`[openrig] codex seat hook trust ${c.action}: ${c.key} ${c.hash} (from ${sharedKeySource})`);
-    return true;
+    for (const c of observed.copies) log(`[openrig] codex seat hook trust ${c.action}: ${c.key} ${c.hash} (from ${sharedKeySource})`);
+    return { mirrored: true, untrustedHooks: observed.untrustedHooks };
   });
   configWrites.set(sharedKeySource, run);
   return run;
@@ -515,7 +679,7 @@ async function seedSeatPackages(seatFs: CodexSeatHomeFs, home: string, shared: s
 export async function ensureCodexSeatHome(
   sessionName: SessionName,
   /** credentialFiles (o9o.151): how the seat's auth.json link and the shared login are judged; required, wired by the launchers. */
-  opts: { host: Pick<HostEnvironment, "homeDir" | "openrigHome">; openrigHome?: string | undefined; sharedCodexHome?: string | undefined; log?: (message: string) => void; configWritePolicy?: CodexConfigWritePolicy; credentialFiles: CredentialFileReader; fs: CodexSeatHomeFs },
+  opts: { host: Pick<HostEnvironment, "homeDir" | "openrigHome">; openrigHome?: string | undefined; sharedCodexHome?: string | undefined; log?: (message: string) => void; configWritePolicy?: CodexConfigWritePolicy; credentialFiles: CredentialFileReader; fs: CodexSeatHomeFs; skipWriteOnUntrustedHooks?: boolean },
 ): Promise<CodexSeatHome> {
   const seatFs = opts.fs;
   const openrigHome = opts.openrigHome ?? opts.host.openrigHome();
@@ -560,7 +724,14 @@ export async function ensureCodexSeatHome(
   }
   linked.push(...(await seedSeatPackages(seatFs, home, shared)));
   // Every launch, not only on creation: trust given after the home was made carries over too.
-  await syncSeatHookTrust(seatFs, home, opts.log ?? ((message) => { console.log(message); }), opts.configWritePolicy ?? unrestrictedCodexConfigWrites).catch(() => false);
+  const hookSync = await syncSeatHookTrust(
+    seatFs,
+    opts.credentialFiles,
+    home,
+    opts.log ?? ((message) => { console.log(message); }),
+    opts.configWritePolicy ?? unrestrictedCodexConfigWrites,
+    opts.skipWriteOnUntrustedHooks ?? false,
+  );
 
   // Profile fragments are COPIED (see module doc): per-seat canonical path,
   // per-seat identity edits stay seat-local.
@@ -638,5 +809,5 @@ export async function ensureCodexSeatHome(
     copiedProfiles.push(entry);
   }
 
-  return { path: home, linked, copiedProfiles, refusedProfiles, warnings };
+  return { path: home, linked, copiedProfiles, refusedProfiles, warnings, untrustedHooks: hookSync.untrustedHooks };
 }

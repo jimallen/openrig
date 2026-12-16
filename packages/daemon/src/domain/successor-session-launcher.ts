@@ -13,7 +13,7 @@ import type { RuntimeAdapter, NodeBinding, ReadinessResult, ForkSource } from ".
 import { isAttentionRequiredReadinessCode } from "./runtime-adapter.js";
 import type { AppliedLaunchObservation } from "./permission-drift.js";
 import { isShellForeground } from "./shell-classifier.js";
-import { ensureCodexSeatHome, type CodexSeatHomeFs } from "./provider/ports.js";
+import { ensureCodexSeatHome, formatCodexUntrustedHooksRefusal, type CodexSeatHomeFs } from "./provider/ports.js";
 import type { CodexConfigWritePolicy } from "./provider/ports.js";
 import { resolveReadinessTimeoutMs } from "./readiness-timeout.js";
 import { launchFailureSuffix } from "./launch-failure-report.js";
@@ -272,7 +272,19 @@ export class SuccessorSessionLauncher {
           ...(this.codexConfigWritePolicy ? { configWritePolicy: this.codexConfigWritePolicy } : {}),
           credentialFiles: this.credentialFiles,
           fs: this.codexSeatHomeFs,
+          skipWriteOnUntrustedHooks: true,
         });
+        // workspaces-vax30: stop the handover before the retiree is touched when the shared config has hooks
+        // that have no current-hash trust for this seat.
+        if (seatHome.untrustedHooks.length > 0) {
+          return {
+            ok: false,
+            code: "codex_hook_untrusted",
+            step: "resolve_pane",
+            replacementStarted: false,
+            message: formatCodexUntrustedHooksRefusal(departingSession, seatHome.untrustedHooks),
+          };
+        }
         env["CODEX_HOME"] = seatHome.path;
         seatHomeWarnings.push(...seatHome.warnings); // OF-115: returned as warnings; the handover result carries them and rig seat handover prints them
       } catch (err) {
