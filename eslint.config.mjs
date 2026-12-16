@@ -2755,6 +2755,17 @@ export const NO_EMPTY_FUNCTION_FILES = [
   "packages/tui/test/address-from-any-page.test.ts",
   "packages/tui/test/browser-boundary-tui-render.test.ts",
   "packages/tui/test/daemon-down-mid-session.test.ts",
+  // tui cohort 1/1 slice 2/2 (workspaces-oi4t.23.203)
+  "packages/tui/test/drill-rereads-unknown-name.test.ts",
+  "packages/tui/test/feed-source-continuity.test.ts",
+  "packages/tui/test/feed-system.test.ts",
+  "packages/tui/test/helpers/mock-fetch.ts",
+  "packages/tui/test/opho-event-body.test.ts",
+  "packages/tui/test/opho-refusal-startup-boundaries.test.ts",
+  "packages/tui/test/primary-click-dispatch.test.ts",
+  "packages/tui/test/startup-connection.test.ts",
+  "packages/tui/test/startup.test.ts",
+  "packages/tui/test/unread-warning-wait.test.ts",
 ];
 
 export default defineConfig(

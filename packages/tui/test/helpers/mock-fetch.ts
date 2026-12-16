@@ -9,5 +9,5 @@ export function requestUrl(input: FetchInput): string {
 export function asFetch(
   fn: (input: FetchInput, init?: RequestInit) => Promise<Response>,
 ): typeof fetch {
-  return Object.assign(fn, { preconnect: () => {} });
+  return Object.assign(fn, { preconnect: () => { /* noop */ } });
 }

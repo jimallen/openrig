@@ -8,7 +8,7 @@ const unavailable = JSON.stringify({ state: "unverified", evidence: { pidState: 
 function fixture(fetchImpl: typeof fetch, verdict = unavailable) {
   const probe = vi.fn(() => Promise.resolve(verdict)), onWork = vi.fn(), startDaemon = vi.fn();
   const controller = new StartupController({ client: new DaemonClient({ baseUrl: "http://entry-fixture", fetchImpl, headers: { Authorization: "Bearer fixture" } }),
-    home: "/fixture", probe, onWork, startDaemon, onChange: () => {} });
+    home: "/fixture", probe, onWork, startDaemon, onChange: () => { /* noop */ } });
   return { controller, probe, onWork, startDaemon };
 }
 it("enters from a normal authenticated read slower than the recovery probe without manual refresh", async () => {

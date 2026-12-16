@@ -938,7 +938,7 @@ test("oi4t.23.79+: no-empty-function is enabled at error on cohort files, off on
   const ruleName = "@typescript-eslint/no-empty-function";
   const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
   assert.ok(javascript.rules[ruleName] === undefined || OFF.has(severity(javascript.rules[ruleName])), `${ruleName} must stay off JavaScript`);
-  assert.ok(NO_EMPTY_FUNCTION_FILES.length >= 210);
+  assert.ok(NO_EMPTY_FUNCTION_FILES.length >= 220);
   const slice_workspaces_oi4t_23_79_files = [
     "packages/cli/test/home-daemon-paths.test.ts",
     "packages/cli/test/ob79-refusal-document.test.ts",
@@ -1188,6 +1188,21 @@ test("oi4t.23.79+: no-empty-function is enabled at error on cohort files, off on
   ];
   for (const relPath of slice_workspaces_oi4t_23_82_files) {
     assert.ok(NO_EMPTY_FUNCTION_FILES.includes(relPath), `workspaces-oi4t.23.82 file missing from NO_EMPTY_FUNCTION_FILES: ${relPath}`);
+  }
+  const slice_workspaces_oi4t_23_203_files = [
+    "packages/tui/test/drill-rereads-unknown-name.test.ts",
+    "packages/tui/test/feed-source-continuity.test.ts",
+    "packages/tui/test/feed-system.test.ts",
+    "packages/tui/test/helpers/mock-fetch.ts",
+    "packages/tui/test/opho-event-body.test.ts",
+    "packages/tui/test/opho-refusal-startup-boundaries.test.ts",
+    "packages/tui/test/primary-click-dispatch.test.ts",
+    "packages/tui/test/startup-connection.test.ts",
+    "packages/tui/test/startup.test.ts",
+    "packages/tui/test/unread-warning-wait.test.ts",
+  ];
+  for (const relPath of slice_workspaces_oi4t_23_203_files) {
+    assert.ok(NO_EMPTY_FUNCTION_FILES.includes(relPath), `workspaces-oi4t.23.203 file missing from NO_EMPTY_FUNCTION_FILES: ${relPath}`);
   }
   for (const rel of NO_EMPTY_FUNCTION_FILES) {
     const cfg = await eslint.calculateConfigForFile(join(ROOT, rel));

@@ -28,7 +28,7 @@ function fixture(open: string | null = null) {
     }] }));
     return Promise.resolve(Response.json({ roots: [] }));
   }) });
-  const live = createLiveRefresh({ now: () => now, scopeKey: () => pageReadKey(state), onFrame: () => {},
+  const live = createLiveRefresh({ now: () => now, scopeKey: () => pageReadKey(state), onFrame: () => { /* noop */ },
     hydrate: (page, signal) => hydrateSnapshot(client.forPage(page, signal), undefined, undefined, undefined, undefined, state) });
   return { live, setRead: (next: AttentionRead) => { read = next; }, read: () => read,
     advance: () => { now += 1000; }, status: (next: number) => { status = next; },

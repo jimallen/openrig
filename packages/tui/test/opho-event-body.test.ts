@@ -46,7 +46,7 @@ describe("bounded event-stream refusal body", () => {
       read,
       cancel,
       closed: Promise.resolve(undefined),
-      releaseLock: () => {},
+      releaseLock: () => { /* noop */ },
     });
     const client = new DaemonClient({ baseUrl: "http://127.0.0.1:17433", refusalSink: { report }, refusalBodyReadMs: 20,
       fetchImpl: () => Promise.resolve(response) });

@@ -20,7 +20,7 @@ const native = ts.transpileModule(executor.getText(tree), { compilerOptions: { t
 
 function dispatch(button: number, action: Action, startupOpen = false) {
   const perform = vi.fn();
-  const key = vi.fn(async () => {});
+  const key = vi.fn(async () => { /* noop */ });
   const state = { palette: null, section: "topology" };
   const context = {
     nativeAttached: false, recoveryRefused: false, inputRevision: 0, inputLine: "", completion: null,
