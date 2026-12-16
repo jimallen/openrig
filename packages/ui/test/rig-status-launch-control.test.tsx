@@ -23,6 +23,14 @@ function renderWithClient(node: ReactNode) {
   return render(<QueryClientProvider client={queryClient}>{node}</QueryClientProvider>);
 }
 
+function urlOf(rawUrl: unknown): string {
+  if (typeof rawUrl === "string") return rawUrl;
+  if (typeof rawUrl === "object" && rawUrl !== null && "url" in rawUrl && typeof rawUrl.url === "string") {
+    return rawUrl.url;
+  }
+  return "";
+}
+
 function jsonResponse(body: unknown, status = 200) {
   return Promise.resolve({ ok: status < 400, status, json: () => Promise.resolve(body) });
 }
@@ -237,7 +245,7 @@ describe("LaunchRecoveryModal — plan-before-mutation + the LOCK + honesty", ()
 
   it("fetches the read-only plan on open; resumable seats stay resume-original while a missing-token seat is awaiting-decision + BLOCKS restore-original", async () => {
     mockFetch.mockImplementation((rawUrl?: unknown) => {
-      const url = typeof rawUrl === "string" ? rawUrl : String((rawUrl as { url?: string })?.url ?? "");
+      const url = urlOf(rawUrl);
       if (url.includes("/launch-plan")) return jsonResponse(MIXED_PLAN);
       return jsonResponse({});
     });
@@ -278,7 +286,7 @@ describe("LaunchRecoveryModal — plan-before-mutation + the LOCK + honesty", ()
   });
   async function openWith(plan: unknown) {
     mockFetch.mockImplementation((rawUrl?: unknown) => {
-      const url = typeof rawUrl === "string" ? rawUrl : String((rawUrl as { url?: string })?.url ?? "");
+      const url = urlOf(rawUrl);
       return jsonResponse(url.includes("/launch-plan") ? plan : {});
     });
     renderWithClient(<LaunchRecoveryModal rigId="rig1" rigName="openrig-delivery" open onOpenChange={() => {}} />);
@@ -315,9 +323,9 @@ describe("LaunchRecoveryModal — plan-before-mutation + the LOCK + honesty", ()
     expect(heads.length).toBe(4);
     for (const th of heads) {
       const classes = th.className.split(/\s+/);
-      expect(classes, th.textContent ?? "").toContain("text-label-md");
-      expect(classes, th.textContent ?? "").toContain("text-foreground-muted");
-      expect(classes.filter((c) => c.startsWith("text-[")), th.textContent ?? "").toEqual([]);
+      expect(classes, th.textContent).toContain("text-label-md");
+      expect(classes, th.textContent).toContain("text-foreground-muted");
+      expect(classes.filter((c) => c.startsWith("text-[")), th.textContent).toEqual([]);
     }
   });
 
@@ -349,7 +357,7 @@ describe("LaunchRecoveryModal — plan-before-mutation + the LOCK + honesty", ()
 
   it("the refusal holds under the fresh policy too (the pre-restore snapshot is taken either way)", async () => {
     mockFetch.mockImplementation((rawUrl?: unknown) => {
-      const url = typeof rawUrl === "string" ? rawUrl : String((rawUrl as { url?: string })?.url ?? "");
+      const url = urlOf(rawUrl);
       if (url.includes("/launch-plan")) return jsonResponse({ ...ALL_FRESH_PLAN, restoreRefusal: REFUSAL });
       return jsonResponse({});
     });
@@ -375,7 +383,7 @@ describe("LaunchRecoveryModal — plan-before-mutation + the LOCK + honesty", ()
 
   it("choosing fresh re-fetches the forecast, labels it identity-changing, enables execute, and posts freshLogicalIds to /up", async () => {
     mockFetch.mockImplementation((rawUrl?: unknown, init?: RequestInit) => {
-      const url = typeof rawUrl === "string" ? rawUrl : String((rawUrl as { url?: string })?.url ?? "");
+      const url = urlOf(rawUrl);
       if (url.includes("/launch-plan")) {
         const body = (init?.body ? JSON.parse(init.body as string) : {}) as { freshLogicalIds?: string[] };
         return jsonResponse(body.freshLogicalIds ? ALL_FRESH_PLAN : MIXED_PLAN);
@@ -414,7 +422,7 @@ describe("KernelStatusCard — kernel-status not /healthz; consumes the kernel v
 
   it("reads /api/kernel/status, renders a down kernel non-green, and NEVER calls /healthz", async () => {
     mockFetch.mockImplementation((rawUrl?: unknown) => {
-      const url = typeof rawUrl === "string" ? rawUrl : String((rawUrl as { url?: string })?.url ?? "");
+      const url = urlOf(rawUrl);
       if (url.includes("/api/kernel/status")) {
         return jsonResponse({
           kernel_state: "auth_blocked",
@@ -444,7 +452,7 @@ describe("KernelStatusCard — kernel-status not /healthz; consumes the kernel v
 
   it("a 503 (tracker unavailable) renders unknown, never green", async () => {
     mockFetch.mockImplementation((rawUrl?: unknown) => {
-      const url = typeof rawUrl === "string" ? rawUrl : String((rawUrl as { url?: string })?.url ?? "");
+      const url = urlOf(rawUrl);
       if (url.includes("/api/kernel/status")) {
         return jsonResponse({ error: "kernel_boot_tracker_unavailable", message: "not wired" }, 503);
       }

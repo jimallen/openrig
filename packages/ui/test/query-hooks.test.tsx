@@ -35,7 +35,7 @@ function SummaryHarness() {
   const { data, isPending, error } = useRigSummary();
   if (isPending) return <div data-testid="state">pending</div>;
   if (error) return <div data-testid="state">error: {error.message}</div>;
-  return <div data-testid="state">data: {data?.length}</div>;
+  return <div data-testid="state">data: {data.length}</div>;
 }
 
 // OPR.0.3.3.19 - harness for useArchivedRigs (archived-only section feed).
@@ -43,7 +43,7 @@ function ArchivedHarness({ enabled }: { enabled?: boolean }) {
   const { data, isPending, error } = useArchivedRigs({ enabled });
   if (error) return <div data-testid="state">error: {error.message}</div>;
   if (isPending) return <div data-testid="state">pending</div>;
-  return <div data-testid="state">archived: {data?.length}</div>;
+  return <div data-testid="state">archived: {data.length}</div>;
 }
 
 // Test harness for useRigGraph
@@ -51,7 +51,7 @@ function GraphHarness({ rigId }: { rigId: string }) {
   const { data, isPending, error } = useRigGraph(rigId);
   if (isPending) return <div data-testid="state">pending</div>;
   if (error) return <div data-testid="state">error: {error.message}</div>;
-  return <div data-testid="state">nodes: {data?.nodes.length}</div>;
+  return <div data-testid="state">nodes: {data.nodes.length}</div>;
 }
 
 // Test harness for useSnapshots
@@ -59,7 +59,7 @@ function SnapshotsHarness({ rigId }: { rigId: string }) {
   const { data, isPending, error } = useSnapshots(rigId);
   if (isPending) return <div data-testid="state">pending</div>;
   if (error) return <div data-testid="state">error: {error.message}</div>;
-  return <div data-testid="state">snaps: {data?.length}</div>;
+  return <div data-testid="state">snaps: {data.length}</div>;
 }
 
 // Mutation test harnesses

@@ -225,7 +225,7 @@ describe("LiveNodeDetails (slice 25 Overview + Details)", () => {
 
     // HG-3 (follow-on-2) section-header row removed — no element with
     // "OVERVIEW" / "Overview" as its only content inside the table.
-    const tableText = table.textContent ?? "";
+    const tableText = table.textContent;
     // The activity COLUMN may show "active" but the legacy section
     // header was the string "Overview" as standalone div text.
     expect(tableText.toLowerCase()).not.toContain("overview");
@@ -305,7 +305,7 @@ describe("LiveNodeDetails (slice 25 Overview + Details)", () => {
     await screen.findByTestId("seat-overview-table");
 
     const cell = screen.getByTestId("seat-overview-cell-activity");
-    expect(cell.textContent?.trim()).toContain("active");
+    expect(cell.textContent.trim()).toContain("active");
     const stateEl = screen.getByTestId("seat-overview-activity-state");
     expect(stateEl.getAttribute("data-activity-state")).toBe("active");
     // HG-3c shimmer reuse: slice-14 shimmer class applied on active.
@@ -321,7 +321,7 @@ describe("LiveNodeDetails (slice 25 Overview + Details)", () => {
     renderDetails();
     await screen.findByTestId("seat-overview-table");
     const cell = screen.getByTestId("seat-overview-cell-activity");
-    expect(cell.textContent?.trim()).toContain("idle");
+    expect(cell.textContent.trim()).toContain("idle");
     const stateEl = screen.getByTestId("seat-overview-activity-state");
     expect(stateEl.getAttribute("data-activity-state")).toBe("idle");
     expect(stateEl.className).not.toContain("topology-table-active-shimmer");
@@ -696,7 +696,7 @@ describe("LiveNodeDetails (slice 25 Overview + Details)", () => {
     await screen.findByTestId("seat-overview-table");
 
     // Activity column cell carries the active label (topology naming).
-    expect(screen.getByTestId("seat-overview-cell-activity").textContent?.trim()).toContain("active");
+    expect(screen.getByTestId("seat-overview-cell-activity").textContent.trim()).toContain("active");
     // Current-work in the secondary primitive carries qitem + excerpt.
     const cwCell = screen.getByTestId("seat-overview-secondary-cell-current-work");
     expect(cwCell.textContent).toContain("04001234-driver");

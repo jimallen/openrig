@@ -155,7 +155,7 @@ describe("qitem-render-driver D2 — authored ordinals + continuation containmen
     if (!item) throw new Error("expected 1 list item");
     expect(item.textContent, "one li holds marker text AND its continuation").toContain("item");
     expect(item.textContent, "one li holds marker text AND its continuation").toContain("continued here");
-    const strayParagraph = Array.from(container.querySelectorAll("p")).some((p) => (p.textContent ?? "").includes("continued here"));
+    const strayParagraph = Array.from(container.querySelectorAll("p")).some((p) => p.textContent.includes("continued here"));
     expect(strayParagraph, "no sibling <p> may carry the continuation").toBe(false);
   });
 
@@ -164,7 +164,7 @@ describe("qitem-render-driver D2 — authored ordinals + continuation containmen
   it("GREEN pin: bullets, nesting, and mixed ordered+unordered render without throw or content loss", () => {
     const mixed = "- alpha\n  - nested-alpha\n1. one\n- beta";
     const { container } = render(<MarkdownViewer content={mixed} hideFrontmatter hideRawToggle />);
-    const text = container.textContent ?? "";
+    const text = container.textContent;
     for (const token of ["alpha", "nested-alpha", "one", "beta"]) {
       expect(text, `mixed list content must not be dropped: ${token}`).toContain(token);
     }
@@ -179,7 +179,7 @@ describe("qitem-render-driver D2 — authored ordinals + continuation containmen
     // focused on ragged-but-terminating input.
     const ragged = "1.\n   \n2. real item\nplain trailing prose";
     const { container } = render(<MarkdownViewer content={ragged} hideFrontmatter hideRawToggle />);
-    const text = container.textContent ?? "";
+    const text = container.textContent;
     expect(text).toContain("real item");
     expect(text).toContain("plain trailing prose");
   });

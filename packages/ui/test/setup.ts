@@ -51,7 +51,7 @@ class MemoryStorage implements Storage {
   }
 }
 
-function ensureStorage(target: typeof globalThis) {
+function ensureStorage(target: { localStorage?: Partial<Storage> | undefined }) {
   const storage = target.localStorage;
   if (storage && typeof storage.clear === "function" && typeof storage.setItem === "function") return;
   Object.defineProperty(target, "localStorage", {
@@ -68,7 +68,7 @@ if (typeof window !== "undefined") {
     configurable: true,
     value: () => {},
   });
-  if (!window.matchMedia) {
+  if (typeof window.matchMedia !== "function") {
     Object.defineProperty(window, "matchMedia", {
       configurable: true,
       value: (query: string) => ({
@@ -85,12 +85,12 @@ if (typeof window !== "undefined") {
   }
 }
 
-if (typeof HTMLCanvasElement !== "undefined" && !HTMLCanvasElement.prototype.getContext) {
+if (typeof HTMLCanvasElement !== "undefined" && typeof HTMLCanvasElement.prototype.getContext !== "function") {
   HTMLCanvasElement.prototype.getContext = () => null;
 }
 
 // React Flow also needs DOMMatrixReadOnly
-if (!globalThis.DOMMatrixReadOnly) {
+if (typeof globalThis.DOMMatrixReadOnly !== "function") {
   class StubDOMMatrixReadOnly {
     m22: number;
     constructor() {

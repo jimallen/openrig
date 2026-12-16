@@ -198,11 +198,12 @@ export function RigGraph({
         continue;
       }
 
-      const logicalId = typeof node.data === "object" && node.data !== null && "logicalId" in node.data
-        ? (node.data as { logicalId?: string | null }).logicalId
+      const nodeData: unknown = node.data;
+      const logicalId = typeof nodeData === "object" && nodeData !== null && "logicalId" in nodeData
+        ? (nodeData as { logicalId?: string | null }).logicalId
         : null;
-      const podId = typeof node.data === "object" && node.data !== null && "podId" in node.data
-        ? (node.data as { podId?: string | null }).podId
+      const podId = typeof nodeData === "object" && nodeData !== null && "podId" in nodeData
+        ? (nodeData as { podId?: string | null }).podId
         : null;
       const podDisplayName = inferPodName(logicalId) ?? displayPodName(podId);
 
@@ -239,7 +240,7 @@ export function RigGraph({
     return {
       ...node,
       data: {
-        ...(node.data ?? {}),
+        ...node.data,
         activityRing: topologyActivity.getNodeActivity(node.id, data),
         reducedMotion,
         // OPR.0.4.6.MH2 rev1-r2 B1: rides the same enrichment channel as

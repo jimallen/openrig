@@ -62,10 +62,19 @@ export interface UseNodePreviewOpts {
   paused?: boolean | undefined;
 }
 
+type SettingsMap = NonNullable<ReturnType<typeof useSettings>["data"]>["settings"];
+
+function readSettingsMap(
+  response: { settings?: SettingsMap } | undefined,
+): SettingsMap | undefined {
+  return response?.settings;
+}
+
 export function useNodePreview(opts: UseNodePreviewOpts): UseQueryResult<NodePreviewResponse | NodePreviewUnavailable, Error> {
   const { data: settings } = useSettings();
-  const intervalSeconds = settings?.settings?.["ui.preview.refresh_interval_seconds"]?.value as number | undefined;
-  const defaultLines = settings?.settings?.["ui.preview.default_lines"]?.value as number | undefined;
+  const settingsMap = readSettingsMap(settings);
+  const intervalSeconds = settingsMap?.["ui.preview.refresh_interval_seconds"]?.value as number | undefined;
+  const defaultLines = settingsMap?.["ui.preview.default_lines"]?.value as number | undefined;
   const lines = opts.lines ?? defaultLines ?? 50;
   const refetchInterval = opts.paused ? false : ((intervalSeconds ?? 3) * 1000);
 
@@ -117,8 +126,9 @@ export function useSessionPreview(opts: {
   paused?: boolean | undefined;
 }): UseQueryResult<NodePreviewResponse | NodePreviewUnavailable, Error> {
   const { data: settings } = useSettings();
-  const intervalSeconds = settings?.settings?.["ui.preview.refresh_interval_seconds"]?.value as number | undefined;
-  const defaultLines = settings?.settings?.["ui.preview.default_lines"]?.value as number | undefined;
+  const settingsMap = readSettingsMap(settings);
+  const intervalSeconds = settingsMap?.["ui.preview.refresh_interval_seconds"]?.value as number | undefined;
+  const defaultLines = settingsMap?.["ui.preview.default_lines"]?.value as number | undefined;
   const lines = opts.lines ?? defaultLines ?? 50;
   const refetchInterval = opts.paused ? false : ((intervalSeconds ?? 3) * 1000);
 

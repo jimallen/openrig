@@ -445,7 +445,7 @@ export function toStoryInput(item: QueueItemDetail): StoryQitemInput {
     state: item.state,
     closureReason: item.closureReason ?? null,
     closureTarget: item.closureTarget ?? null,
-    priority: item.priority ?? null,
+    priority: item.priority,
     tier: item.tier ?? null,
     blockedOn: item.blockedOn ?? null,
     tags: item.tags ?? [],
@@ -498,7 +498,7 @@ function ScopeStoryRollup({
 }
 
 
-function aggregateTopology(detailsByName: Map<string, SliceDetail>): SliceDetail["topology"] {
+function aggregateTopology(detailsByName: ReadonlyMap<string, { topology?: SliceDetail["topology"] | null }>): SliceDetail["topology"] {
   const rigs: Map<string, { rigId: string; rigName: string; sessionNames: Set<string> }> = new Map();
   for (const detail of detailsByName.values()) {
     if (!detail.topology || !Array.isArray(detail.topology.affectedRigs)) continue;
@@ -988,7 +988,7 @@ function SliceOverviewTab({ detail, remoteGated }: { detail: SliceDetail; remote
   // duplication section is dropped (the README itself + the Docs tab
   // tree are sufficient).
   // MH-2 guard-B1: remote slicePath never resolves against local roots.
-  const readmeMd = useScopeMarkdown(remoteGated ? null : (detail.slicePath ?? null), "README.md");
+  const readmeMd = useScopeMarkdown(remoteGated ? null : detail.slicePath, "README.md");
 
   return (
     <div data-testid="slice-overview-tab" className="space-y-6">
