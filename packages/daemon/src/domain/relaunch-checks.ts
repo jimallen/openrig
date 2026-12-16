@@ -114,8 +114,11 @@ export function relaunchCheckSettingsFrom(value: unknown, at: string): { ok: tru
   let handoverFile = DEFAULT_RELAUNCH_CHECK_SETTINGS.handoverFile;
   if (record["handover_file"] !== undefined) {
     const pattern = typeof record["handover_file"] === "string" ? HANDOVER_PATTERN.exec(record["handover_file"]) : null;
-    if (!pattern) errors.push(`${path}.handover_file: a file name in the seat's folder with exactly one "*" and no "/", such as "HANDOVER*.md"`);
-    else handoverFile = { prefix: pattern[1]!, suffix: pattern[2]! };
+    if (pattern?.[1] === undefined || pattern[2] === undefined) {
+      errors.push(`${path}.handover_file: a file name in the seat's folder with exactly one "*" and no "/", such as "HANDOVER*.md"`);
+    } else {
+      handoverFile = { prefix: pattern[1], suffix: pattern[2] };
+    }
   }
   let ignoreChildren: string[] = [];
   if (record["ignore_children"] !== undefined) {
@@ -228,11 +231,17 @@ function summary(row: NativeProcessRow): ProcessSummary {
 function identityNames(row: NativeProcessRow): string[] {
   const argv = row.command.trim().split(/\s+/);
   const base = (path: string) => path.split("/").pop() ?? path;
-  const names = [executableOf(row), base(argv[0] ?? "")];
-  if (RELAUNCH_CHECK_DEFAULTS.interpreters.test(names[0]!) || RELAUNCH_CHECK_DEFAULTS.interpreters.test(names[1]!)) {
+  const executable = executableOf(row);
+  const argv0Base = base(argv[0] ?? "");
+  const names = [executable, argv0Base];
+  if (RELAUNCH_CHECK_DEFAULTS.interpreters.test(executable) || RELAUNCH_CHECK_DEFAULTS.interpreters.test(argv0Base)) {
     let i = 1;
     // Skip options and an option's value where the interpreter's own syntax gives it one (node --import tsx, uv run, npx -y).
-    while (i < argv.length && (argv[i]!.startsWith("-") || argv[i] === "run" || argv[i - 1] === "--import" || argv[i - 1] === "-r")) i += 1;
+    while (i < argv.length) {
+      const arg = argv[i];
+      if (arg === undefined || !(arg.startsWith("-") || arg === "run" || argv[i - 1] === "--import" || argv[i - 1] === "-r")) break;
+      i += 1;
+    }
     const program = argv[i];
     if (program) names.push(...program.split("/").filter((part) => part !== "" && part !== "." && part !== ".."));
   }
@@ -276,7 +285,8 @@ export function judgeChildren(processes: NativeProcessRow[] | null, panePid: num
   const queue = processes.filter((row) => row.pid === panePid);
   const seen: Set<number> = new Set();
   while (queue.length > 0 && !agent) {
-    const next = queue.shift()!;
+    const next = queue.shift();
+    if (!next) break;
     if (seen.has(next.pid)) continue;
     seen.add(next.pid);
     if (RELAUNCH_CHECK_DEFAULTS.shells.test(executableOf(next))) queue.push(...(byParent.get(next.pid) ?? []));
@@ -289,7 +299,8 @@ export function judgeChildren(processes: NativeProcessRow[] | null, panePid: num
   const below = [...(byParent.get(agent.pid) ?? [])];
   const visited: Set<number> = new Set([agent.pid]);
   while (below.length > 0) {
-    const row = below.shift()!;
+    const row = below.shift();
+    if (!row) break;
     if (visited.has(row.pid)) continue;
     visited.add(row.pid);
     if (executableOf(row) === agentExecutable || isAgentProcess(row, runtime)) {

@@ -70,33 +70,32 @@ const SPINE_BY_HEADER: Record<string, keyof BriefSpine> = {
 export function applyBriefSpine(briefContent: string, spine: BriefSpine): string | null {
   const lines = briefContent.split("\n");
   // Locate each pinned H2 (exact-order schema).
-  const headerIdx: number[] = [];
-  const headerName: string[] = [];
-  for (let i = 0; i < lines.length; i++) {
-    const m = /^##\s+(.+?)\s*$/.exec((lines[i]!));
-    if (m) {
-      headerIdx.push(i);
-      headerName.push(m[1]!);
+  const headers: { index: number; name: string; line: string }[] = [];
+  for (const [i, line] of lines.entries()) {
+    const m = /^##\s+(.+?)\s*$/.exec(line);
+    const name = m?.[1];
+    if (name !== undefined) {
+      headers.push({ index: i, name, line });
     }
   }
   // The brief must carry the exact pinned sequence to be generation-safe.
-  if (headerName.length !== MISSION_BRIEF_HEADERS.length) return null;
+  if (headers.length !== MISSION_BRIEF_HEADERS.length) return null;
   for (let i = 0; i < MISSION_BRIEF_HEADERS.length; i++) {
-    if (headerName[i] !== MISSION_BRIEF_HEADERS[i]) return null;
+    if (headers[i]?.name !== MISSION_BRIEF_HEADERS[i]) return null;
   }
 
   const out: string[] = [];
-  out.push(...lines.slice(0, headerIdx[0]));
-  for (let h = 0; h < headerIdx.length; h++) {
-    const start = headerIdx[h]!;
-    const end = h + 1 < headerIdx.length ? headerIdx[h + 1]! : lines.length;
-    const name = headerName[h]!;
-    const spineKey = SPINE_BY_HEADER[name];
-    out.push(lines[start]!);
+  out.push(...lines.slice(0, headers[0]?.index));
+  for (let h = 0; h < headers.length; h++) {
+    const header = headers[h];
+    if (header === undefined) continue;
+    const end = headers[h + 1]?.index ?? lines.length;
+    const spineKey = SPINE_BY_HEADER[header.name];
+    out.push(header.line);
     if (spineKey) {
       out.push("", spine[spineKey], "");
     } else {
-      out.push(...lines.slice(start + 1, end));
+      out.push(...lines.slice(header.index + 1, end));
     }
   }
   return out.join("\n");

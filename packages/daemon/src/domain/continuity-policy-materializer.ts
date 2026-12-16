@@ -123,11 +123,16 @@ function thresholdBytes(targetTokens: number, tokensPerMegabyte: number): number
 }
 
 function seatIdentity(input: ContinuityPolicyMaterializationInput): ContinuitySeatIdentity {
+  if (!input.mechanic) {
+    throw new Error(
+      "mechanic is required for apprentice-handover; declare a canonical seat@rig at spec-default, profile, or member lifecycle level, then follow continuity/apprentice-cutover.md",
+    );
+  }
   return {
     sessionName: input.targetSession,
     successorSessionName: input.seatIdentity?.successorSessionName ?? "<staged-successor>",
     predecessorResumeHandle: input.seatIdentity?.predecessorResumeHandle ?? "<verbatim-resume-handle>",
-    mechanicDestination: input.mechanic!,
+    mechanicDestination: input.mechanic,
   };
 }
 
@@ -275,11 +280,12 @@ export function armContinuityPolicy(
 
   const retireUnexpected = (keep: Set<string>): void => {
     const stale = existing.filter((job) => !keep.has(job.jobId));
-    if (stale.length > 0 && !registrar.markTerminal) {
+    if (stale.length === 0) return;
+    if (!registrar.markTerminal) {
       throw new Error(`continuity_policy_reconciliation_unsupported: ${input.targetSession}`);
     }
     for (const job of stale) {
-      registrar.markTerminal!(job.jobId, "continuity_policy_reconciled");
+      registrar.markTerminal(job.jobId, "continuity_policy_reconciled");
     }
   };
   const matches = (
@@ -301,14 +307,15 @@ export function armContinuityPolicy(
       job.terminalReason !== "continuity_policy_reconciled" &&
       job.terminalReason !== "registering generation retired (seat handover)");
 
-  if (plan.jobs.length === 0) {
+  const [firstDesired, secondDesired] = plan.jobs;
+  if (!firstDesired) {
     retireUnexpected(new Set());
     return [];
   }
 
-  if (plan.jobs.length === 1) {
+  if (!secondDesired) {
     const exact = existing
-      .filter((job) => isCurrentShapeCandidate(job) && matches(job, plan.jobs[0]!, null))
+      .filter((job) => isCurrentShapeCandidate(job) && matches(job, firstDesired, null))
       .sort((a, b) => Number(b.state === "stopped") - Number(a.state === "stopped"))[0];
     if (exact) {
       retireUnexpected(new Set([exact.jobId]));
@@ -316,10 +323,10 @@ export function armContinuityPolicy(
     }
   } else {
     const exactPairs = existing
-      .filter((job) => isCurrentShapeCandidate(job) && matches(job, plan.jobs[0]!, null))
+      .filter((job) => isCurrentShapeCandidate(job) && matches(job, firstDesired, null))
       .flatMap((prepare) => {
         const cutover = existing.find((job) =>
-          isCurrentShapeCandidate(job) && matches(job, plan.jobs[1]!, prepare.jobId)
+          isCurrentShapeCandidate(job) && matches(job, secondDesired, prepare.jobId)
         );
         return cutover ? [{ prepare, cutover }] : [];
       })
@@ -411,13 +418,13 @@ export function recordManagedWidthReceipt(
   );
   // The shared enforcer also serves manual/default-mode compaction. No managed
   // registration means this callback is outside A9 and intentionally writes nothing.
-  if (managed.length === 0) return null;
+  const [job] = managed;
+  if (!job) return null;
   if (managed.length !== 1) {
     throw new Error(
       `continuity_width_receipt_job_ambiguous: expected one managed prep job for ${input.sessionName}; found ${String(managed.length)}`,
     );
   }
-  const job = managed[0]!;
   if (
     job.watchedFileGeneration != null &&
     job.watchedFileGeneration !== input.occupantGeneration

@@ -188,7 +188,8 @@ export function collectDescendantPids(
   const visited: Set<number> = new Set([rootPid]);
   const queue: number[] = [rootPid];
   while (queue.length > 0) {
-    const cur = queue.shift()!;
+    const cur = queue.shift();
+    if (cur === undefined) break;
     const kids = childrenByPpid.get(cur);
     if (!kids) continue;
     for (const kid of kids) {
@@ -359,7 +360,7 @@ export function planHostMemoryKills(input: PlanHostMemoryKillsInput): PlanHostMe
 
   interface RawCandidate {
     readonly row: ProcessMemoryRow;
-    readonly rules: KillRuleId[];
+    readonly rules: [KillRuleId, ...KillRuleId[]];
     readonly verifiedExe: string;
     readonly memoryHeldBytes: number;
     readonly firedMetric: MemoryHeldMetric;
@@ -406,9 +407,9 @@ export function planHostMemoryKills(input: PlanHostMemoryKillsInput): PlanHostMe
       && (RUNAWAY_HELPER_EXECUTABLES.has(ucommName) || ucommName === "swiftpm-testing");
 
     if (matchesRuleAByWitness || matchesRuleBByWitness) {
-      const rules: KillRuleId[] = [];
-      if (matchesRuleAByWitness) rules.push("orphan_gt_10m");
-      if (matchesRuleBByWitness) rules.push("helper_gt_16gb");
+      const rules: [KillRuleId, ...KillRuleId[]] = matchesRuleAByWitness
+        ? (matchesRuleBByWitness ? ["orphan_gt_10m", "helper_gt_16gb"] : ["orphan_gt_10m"])
+        : ["helper_gt_16gb"];
       rawCandidates.set(row.pid, {
         row,
         rules,
@@ -464,19 +465,30 @@ export function planHostMemoryKills(input: PlanHostMemoryKillsInput): PlanHostMe
     // Whole-subtree never-kill barrier AND fail-closed executable witness check on EVERY target (root + every descendant).
     let blocked: { pid: number; reason: NeverKillReason } | null = null;
     let unverifiedPid: number | null = null;
+    const targets: KillTargetPid[] = [];
     for (const treeRow of treeRows) {
       const verdict = classifyNeverKill(treeRow, protectedPids, currentUid);
       if (verdict.protected) {
         blocked = { pid: treeRow.pid, reason: verdict.reason };
         break;
       }
-      if (!treeRow.executablePath || treeRow.executablePath.trim().length === 0) {
+      const trimmedExecutablePath = treeRow.executablePath?.trim() ?? "";
+      if (trimmedExecutablePath.length === 0) {
         if (unverifiedPid === null) unverifiedPid = treeRow.pid;
+      } else {
+        targets.push({
+          pid: treeRow.pid,
+          ppid: treeRow.ppid,
+          uid: treeRow.uid,
+          ucomm: treeRow.ucomm,
+          startedAt: treeRow.startedAt,
+          executablePath: trimmedExecutablePath,
+        });
       }
     }
     if (blocked) {
       refusals.push({
-        rule: cand.rules[0]!,
+        rule: cand.rules[0],
         rootPid,
         ucomm: cand.row.ucomm,
         startedAt: cand.row.startedAt,
@@ -493,7 +505,7 @@ export function planHostMemoryKills(input: PlanHostMemoryKillsInput): PlanHostMe
     }
     if (unverifiedPid !== null) {
       refusals.push({
-        rule: cand.rules[0]!,
+        rule: cand.rules[0],
         rootPid,
         ucomm: cand.row.ucomm,
         startedAt: cand.row.startedAt,
@@ -508,16 +520,8 @@ export function planHostMemoryKills(input: PlanHostMemoryKillsInput): PlanHostMe
       continue;
     }
 
-    const targets: KillTargetPid[] = treeRows.map((r) => ({
-      pid: r.pid,
-      ppid: r.ppid,
-      uid: r.uid,
-      ucomm: r.ucomm,
-      startedAt: r.startedAt,
-      executablePath: r.executablePath!.trim(),
-    }));
     plans.push({
-      rule: cand.rules[0]!,
+      rule: cand.rules[0],
       rules: cand.rules,
       rootPid,
       targetExecutable: cand.verifiedExe,

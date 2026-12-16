@@ -254,7 +254,8 @@ export class InboundReceiptStore {
 export function slackMicros(value: unknown): bigint | null {
   if (typeof value !== "string" || !/^\d{1,12}\.\d{1,6}$/.test(value)) return null;
   const [seconds, fraction] = value.split(".");
-  return BigInt(seconds!) * 1_000_000n + BigInt(fraction!.padEnd(6, "0"));
+  if (seconds === undefined || fraction === undefined) return null;
+  return BigInt(seconds) * 1_000_000n + BigInt(fraction.padEnd(6, "0"));
 }
 export function slackTimestamp(micros: bigint): string {
   return `${String(micros / 1_000_000n)}.${String(micros % 1_000_000n).padStart(6, "0")}`;
@@ -314,7 +315,8 @@ export class ChannelCoverageStore {
 
   initialize(channel: string, at: string, seenFile: string, receiptsFile: string): ChannelCoverage {
     const data = this.read();
-    if (Object.hasOwn(data, channel)) return data[channel]!;
+    const existing = Object.hasOwn(data, channel) ? data[channel] : undefined;
+    if (existing !== undefined) return existing;
     // Only once per channel. A live event can seed an upgrade, never advance later coverage.
     const candidates: string[] = [];
     for (const r of parseLines(readOptional(seenFile, this.fsops) ?? "") as SeenRecord[]) {
@@ -323,9 +325,13 @@ export class ChannelCoverageStore {
     for (const r of parseLines(readOptional(receiptsFile, this.fsops) ?? "") as InboundReceipt[]) {
       if (r.status === "accepted" && r.channel === channel && r.eventTs) candidates.push(r.eventTs);
     }
-    const valid = candidates.filter(ts => slackMicros(ts) !== null);
-    valid.sort((a, b) => slackMicros(a)! < slackMicros(b)! ? 1 : -1);
-    const floor = valid[0] ?? at;
+    const valid: { ts: string; micros: bigint }[] = [];
+    for (const ts of candidates) {
+      const micros = slackMicros(ts);
+      if (micros !== null) valid.push({ ts, micros });
+    }
+    valid.sort((a, b) => (a.micros < b.micros ? 1 : a.micros > b.micros ? -1 : 0));
+    const floor = valid[0]?.ts ?? at;
     const coverage: ChannelCoverage = { coverageStart: floor, coveredThrough: floor,
       seedBasis: valid.length ? "newest-durable-landing" : "feature-adoption" };
     this.save(channel, coverage);

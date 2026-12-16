@@ -147,13 +147,34 @@ export function readTelemetryPage(history: TelemetryHistoryFacts, source: Teleme
     if (!source.bootEpoch || Buffer.byteLength(source.bootEpoch) > 128)
         throw new Error("telemetry_source_unavailable");
     const boot = source.bootEpoch;
-    const queue = history.queueTransitions;
-    // The queue stream reads through its port bound to this snapshot at adapter composition; an unwired port refuses before any read.
-    if (stream === "queue-transitions" && !queue)
-        throw new Error("telemetry_queue_source_unavailable");
+    let readRanges: () => TelemetryBounds[];
+    let readCandidates: (after: bigint, throughId: bigint, pageLimit: number, hasPrevious: boolean) => Row[];
+    if (stream === "events") {
+        readRanges = () => [history.bounds("events")];
+        readCandidates = (after, throughId, pageLimit) => history.eventPage(after, throughId, pageLimit);
+    }
+    else if (stream === "tenures") {
+        if (!nodeId)
+            throw new TelemetryInputError("Unsupported filter for telemetry stream");
+        const tenureNodeId = nodeId;
+        readRanges = () => [history.bounds("tenures", tenureNodeId)];
+        // An inclusive first page avoids max-int + 1 overflowing the SQLite binding.
+        readCandidates = (after, throughId, pageLimit, hasPrevious) => history.tenurePage(tenureNodeId, after, throughId, pageLimit, hasPrevious);
+    }
+    else {
+        const queue = history.queueTransitions;
+        // The queue stream reads through its port bound to this snapshot at adapter composition; an unwired port refuses before any read.
+        if (!queue)
+            throw new Error("telemetry_queue_source_unavailable");
+        readRanges = () => [queue.bounds("active"), queue.bounds("archive")];
+        readCandidates = (after, throughId, pageLimit) => {
+            const merged = [...queue.page("active", after, throughId, pageLimit), ...queue.page("archive", after, throughId, pageLimit)];
+            merged.sort((a, b) => BigInt(a._id) < BigInt(b._id) ? -1 : BigInt(a._id) > BigInt(b._id) ? 1 : 0);
+            return merged;
+        };
+    }
     return history.inSnapshot(() => {
-        const ranges = stream === "events" ? [history.bounds("events")] : stream === "tenures" ? [history.bounds("tenures", nodeId!)] :
-            [queue!.bounds("active"), queue!.bounds("archive")];
+        const ranges = readRanges();
         const high = ranges.reduce((a, b) => BigInt(a) > BigInt(b.high) ? a : b.high, "0");
         const lows = ranges.flatMap(r => r.low === null ? [] : [r.low]);
         const low = lows.reduce<string | null>((a, b) => a === null || BigInt(b) < BigInt(a) ? b : a, null);
@@ -192,21 +213,12 @@ export function readTelemetryPage(history: TelemetryHistoryFacts, source: Teleme
             last = missingThrough;
         }
         if (!reset && !startLatest) {
-            const args = [BigInt(last), BigInt(through), limit] as const;
-            let candidates: Row[];
-            if (stream === "events")
-                candidates = history.eventPage(...args);
-            else if (stream === "tenures") {
-                // An inclusive first page avoids max-int + 1 overflowing the SQLite binding.
-                candidates = history.tenurePage(nodeId!, BigInt(last), BigInt(through), limit, previous !== null);
-            }
-            else {
-                candidates = [...queue!.page("active", args[0], args[1], args[2]), ...queue!.page("archive", args[0], args[1], args[2])];
-                candidates.sort((a, b) => BigInt(a._id) < BigInt(b._id) ? -1 : BigInt(a._id) > BigInt(b._id) ? 1 : 0);
-            }
+            const candidates = readCandidates(BigInt(last), BigInt(through), limit, previous !== null);
             fetched = candidates.length;
             for (let i = 0; i < candidates.length && scanned < limit; i++) {
-                const raw = candidates[i]!;
+                const raw = candidates[i];
+                if (!raw)
+                    continue;
                 let conflict = false;
                 while (candidates[i + 1]?._id === raw._id) {
                     if (JSON.stringify(candidates[++i]) !== JSON.stringify(raw))

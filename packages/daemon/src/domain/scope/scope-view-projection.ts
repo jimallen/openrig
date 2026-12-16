@@ -74,12 +74,12 @@ export interface MissionScopes {
 function extractFrontmatterRaw(content: string): string | null {
   if (!content.startsWith("---")) return null;
   const match = /^---\s*\n([\s\S]*?)\n---/.exec(content);
-  return match ? match[1]! : null;
+  return match?.[1] ?? null;
 }
 
 function fmValue(fm: string, key: string): string | null {
-  const m = new RegExp(`^${key}\\s*:\\s*(.+)$`, "m").exec(fm);
-  return m ? m[1]!.trim().replace(/^["']|["']$/g, "") : null;
+  const raw = new RegExp(`^${key}\\s*:\\s*(.+)$`, "m").exec(fm)?.[1];
+  return raw !== undefined ? raw.trim().replace(/^["']|["']$/g, "") : null;
 }
 
 /** Parse a YAML block list under `key:` — the C1 `evidences:` / `media:` shape. */
@@ -90,8 +90,8 @@ function fmList(fm: string, key: string): string[] {
   for (const line of lines) {
     if (new RegExp(`^${key}\\s*:\\s*$`).test(line)) { inKey = true; continue; }
     if (inKey) {
-      const m = /^\s+-\s+(.+)$/.exec(line);
-      if (m) { out.push(m[1]!.trim().replace(/^["']|["']$/g, "")); continue; }
+      const item = /^\s+-\s+(.+)$/.exec(line)?.[1];
+      if (item !== undefined) { out.push(item.trim().replace(/^["']|["']$/g, "")); continue; }
       if (/^\S/.test(line)) inKey = false;
     }
   }
@@ -112,10 +112,10 @@ function miniRequirements(content: string): string[] {
   const items: string[] = [];
   let current: string | null = null;
   for (const line of body.split("\n")) {
-    const m = /^(\d+)\.\s+(.*)$/.exec(line);
-    if (m) {
+    const text = /^(\d+)\.\s+(.*)$/.exec(line)?.[2];
+    if (text !== undefined) {
       if (current !== null) items.push(current.trim());
-      current = m[2]!;
+      current = text;
     } else if (current !== null && /^\s+\S/.test(line)) {
       current += " " + line.trim();
     }
@@ -181,8 +181,8 @@ function specShaFromLockedArtifacts(fs: ScopeFsDeps, sliceDir: string, fm: strin
   };
   for (const line of fm.split("\n")) {
     if (/^\s+-\s/.test(line)) closeEntry();
-    const p = /^\s+(?:-\s+)?path:\s*(.+)$/.exec(line);
-    if (p) entryPath = p[1]!.trim();
+    const matchedPath = /^\s+(?:-\s+)?path:\s*(.+)$/.exec(line)?.[1];
+    if (matchedPath !== undefined) entryPath = matchedPath.trim();
     if (/^\s+(?:-\s+)?kind:\s*spec\s*$/.test(line)) entryIsSpec = true;
   }
   closeEntry();
@@ -220,13 +220,13 @@ export function projectSliceScope(fs: ScopeFsDeps, sliceDir: string, readPolicy?
   const contract = pairContract(items, drops);
   const paired = contract.filter((c) => c.paired).length;
 
-  const heading = /^# (.+)$/m.exec(content);
+  const headingText = /^# (.+)$/m.exec(content)?.[1];
   const progressPath = path.join(sliceDir, "PROGRESS.md");
   return {
     readiness: readSliceReadiness(sliceDir, fs, readPolicy, root),
     dirName: path.basename(sliceDir),
     id: fmValue(fm, "id"),
-    displayName: heading ? heading[1]!.trim() : path.basename(sliceDir),
+    displayName: headingText !== undefined ? headingText.trim() : path.basename(sliceDir),
     status: fmValue(fm, "status"),
     stage: fmValue(fm, "stage"),
     locks: readLocks(fm),

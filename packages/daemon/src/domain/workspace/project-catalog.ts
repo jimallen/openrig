@@ -42,7 +42,8 @@ export function selectCatalogProject(reader: CatalogReader, catalogPath: string,
   const projects = readProjectCatalog(reader, catalogPath);
   if (!projects) return null;
   const candidates = projects.map(p => p.id);
-  const id = selectedId ?? (projects.length === 1 ? projects[0]!.id : undefined);
+  const [onlyProject] = projects;
+  const id = selectedId ?? (projects.length === 1 ? onlyProject?.id : undefined);
   if (!id) throw new ProjectReadError("project_required", "multiple projects are declared; select one with --project", candidates);
   const selected = projects.find(p => p.id === id);
   if (!selected) throw new ProjectReadError("project_not_found", `project '${id}' is not declared in ${catalogPath}`, candidates);
@@ -54,8 +55,9 @@ export function selectCatalogProject(reader: CatalogReader, catalogPath: string,
 /** The rig of a canonical seat session (`member@rig`). Pod and member ids can't
  *  contain `@`, so the rig is everything after the first one. */
 export function rigFromSession(sessionName: string | null | undefined): string | null {
-  const at = sessionName?.indexOf("@") ?? -1;
-  return at > 0 && at < sessionName!.length - 1 ? sessionName!.slice(at + 1) : null;
+  if (!sessionName) return null;
+  const at = sessionName.indexOf("@");
+  return at > 0 && at < sessionName.length - 1 ? sessionName.slice(at + 1) : null;
 }
 
 export type CatalogInferenceBasis = "rig" | "cwd" | "unclaimed";
@@ -114,7 +116,8 @@ export function inferCatalogProject(
     if (claimants.length > 1) {
       throw new ProjectReadError("project_required", `rig '${rig}' is listed under several projects in ${catalogPath}; select one with --project`, claimants);
     }
-    if (claimants.length === 1) return selectInferred(reader, catalogPath, claimants[0]!, "rig");
+    const [singleClaimant] = claimants;
+    if (singleClaimant !== undefined) return selectInferred(reader, catalogPath, singleClaimant, "rig");
   }
 
   const cwd = signals.cwd ? canonicalExisting(reader, signals.cwd) : null;
@@ -130,7 +133,8 @@ export function inferCatalogProject(
     }
     const depth = Math.max(...containing.map((entry) => entry.depth));
     const deepest = containing.filter((entry) => entry.depth === depth);
-    if (deepest.length === 1) return { id: deepest[0]!.id, root: deepest[0]!.root, selectedBy: "cwd" };
+    const [singleDeepest] = deepest;
+    if (deepest.length === 1 && singleDeepest) return { id: singleDeepest.id, root: singleDeepest.root, selectedBy: "cwd" };
     if (deepest.length > 1) {
       throw new ProjectReadError(
         "project_required",
@@ -142,7 +146,8 @@ export function inferCatalogProject(
 
   const unclaimed = (readProjectCatalog(reader, catalogPath) ?? [])
     .filter((entry) => !malformed.has(entry.id) && (claims.get(entry.id) ?? []).length === 0);
-  if (unclaimed.length === 1) return selectInferred(reader, catalogPath, unclaimed[0]!.id, "unclaimed");
+  const [singleUnclaimed] = unclaimed;
+  if (unclaimed.length === 1 && singleUnclaimed) return selectInferred(reader, catalogPath, singleUnclaimed.id, "unclaimed");
   throw required;
 }
 
