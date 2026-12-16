@@ -27,6 +27,19 @@ export const DECLARED_CODE_MODE_CHILD_PROCESS_FILES: readonly string[] = [
   "src/adapters/code-mode-executor.ts",
 ];
 
+/**
+ * q0ygw.9b: the only files that may name ws.gitRead. It is served by the in-process confined reader (runConfinedGitRead),
+ * never by a program, so the name is no longer a proxy for a git spawn: the child_process, spawn-site, GIT_* and
+ * "git"-literal rules below are what keep git out, and the reader's files fall inside the population they scan.
+ */
+export const DECLARED_GIT_READ_REFERENCE_FILES: readonly string[] = [
+  "assets/plugins/openrig-core/hooks/scripts/code-mode-ast-guard.cjs",
+  "assets/plugins/openrig-core/hooks/scripts/code-mode-worker.cjs",
+  "assets/plugins/openrig-core/pi/code-mode-extension.cjs",
+  "src/adapters/code-mode-executor.ts",
+  "src/adapters/code-mode-mcp-server.ts",
+];
+
 export const DECLARED_CODE_MODE_SPAWN_SITES: readonly string[] = [
   "src/adapters/code-mode-executor.ts:spawn(binary)",
   "src/adapters/code-mode-executor.ts:spawn(this.nodeBinary)",
@@ -914,9 +927,6 @@ export function runCodeModeNoGitPositionalCensus(daemonRoot: string): CodeModeNo
     const text = fileText.get(rel) ?? fs.readFileSync(path.join(daemonRoot, rel), "utf8");
     if (/\bGIT_(?:DIR|WORK_TREE|CONFIG_|CEILING_DIRECTORIES|ALTERNATE_OBJECT_DIRECTORIES)\b/.test(text)) {
       gitEnvOrLiteralViolations.push(`${rel}:GIT_*_env`);
-    }
-    if (/case\s+["']gitRead["']/.test(text)) {
-      gitEnvOrLiteralViolations.push(`${rel}:case_gitRead`);
     }
 
     const sf = fileAst.get(rel) ?? parseFileAst(rel, text);
