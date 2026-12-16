@@ -14,7 +14,9 @@ const dir = process.env["FIXTURE_DIR_GUARD_WORKER_DIR"] ?? "";
 if (!isAbsolute(dir)) throw new Error("the row passes the fixture directory in FIXTURE_DIR_GUARD_WORKER_DIR");
 const guard = armFixtureDirGuard(dir);
 const TERM_PROOF = "process.on('SIGTERM',()=>{});process.on('SIGHUP',()=>{});setInterval(()=>{},1000)";
-const record = (pid: number, token: string) => appendFileSync(join(dir, "ids"), `${String(pid)} ${token}\n`);
+const record = (pid: number, token: string) => {
+  appendFileSync(join(dir, "ids"), `${String(pid)} ${token}\n`);
+};
 
 // Recorded at spawn with its start token; its arguments do not name the directory.
 const recorded = spawn(process.execPath, ["-e", TERM_PROOF], { stdio: "ignore", detached: true });

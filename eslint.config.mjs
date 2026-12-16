@@ -314,6 +314,7 @@ export const NO_CONFUSING_VOID_EXPRESSION_FILES = [
   "packages/daemon/test/files-path-safety.test.ts",
   "packages/daemon/test/files-routes.test.ts",
   "packages/daemon/test/files-truncation.test.ts",
+  "packages/daemon/test/fixtures/fixture-dir-guard-kill-worker.mts",
   "packages/daemon/test/fixtures/ps-stall-http-child.ts",
   "packages/daemon/test/fixtures/runner-interrupt/core-hang.fixture.ts",
   "packages/daemon/test/fleet-compose.test.ts",
