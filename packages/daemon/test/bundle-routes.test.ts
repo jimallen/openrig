@@ -1921,6 +1921,40 @@ describe("Bundle API routes", () => {
     }
   });
 
+  // workspaces-39r49 L609 (M13): if bootstrap throws before settling the run, routes/bundles.ts catch must fail the run.
+  it("POST /api/bundles/install settles the bootstrap run as failed when bootstrap throws before settling", async () => {
+    const origHome = process.env["OPENRIG_HOME"];
+    const auditHome = fs.mkdtempSync(path.join(os.tmpdir(), "bundle-run-fail-catch-"));
+    const targetRoot = fs.mkdtempSync(path.join(os.tmpdir(), "bundle-run-fail-target-"));
+    const origBootstrap = setup.bootstrapOrchestrator.bootstrap.bind(setup.bootstrapOrchestrator);
+    process.env["OPENRIG_HOME"] = auditHome;
+    try {
+      const { specPath } = seedPackage();
+      const bundlePath = path.join(tmpDir, "unsettled-throw.rigbundle");
+      await app.request("/api/bundles/create", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ specPath, bundleName: "unsettled-throw", bundleVersion: "0.1.0", outputPath: bundlePath }),
+      });
+      setup.bootstrapOrchestrator.bootstrap = vi.fn().mockRejectedValue(new Error("unsettled bundle bootstrap boom"));
+      const res = await app.request("/api/bundles/install", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ bundlePath, targetRoot, autoApprove: true }),
+      });
+      expect(res.status).toBe(500);
+      const body = (await res.json()) as { runId?: string; status?: string };
+      expect(body.runId, JSON.stringify(body)).toBeTypeOf("string");
+      expect(setup.bootstrapRepo.getRun(body.runId!)?.status).toBe("failed");
+    } finally {
+      setup.bootstrapOrchestrator.bootstrap = origBootstrap;
+      if (origHome === undefined) delete process.env["OPENRIG_HOME"];
+      else process.env["OPENRIG_HOME"] = origHome;
+      fs.rmSync(auditHome, { recursive: true, force: true });
+      fs.rmSync(targetRoot, { recursive: true, force: true });
+    }
+  });
+
   // Item 6 / slice-05 Checkpoint 7.3: /install routes declared skills to
   // operator skills library after successful bootstrap. Uses bootstrap stub
   // to force completed outcome; bundle manifest has skills[]; verifies the
