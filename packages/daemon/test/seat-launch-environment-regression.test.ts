@@ -419,3 +419,11 @@ it("workspaces-f286: seatGitHookOverride appends after a numeric count and start
   expect(seatGitHookOverride({ GIT_CONFIG_COUNT: "3" })).toEqual({ GIT_CONFIG_COUNT: "4", GIT_CONFIG_KEY_3: "core.hooksPath", GIT_CONFIG_VALUE_3: "/dev/null" });
   expect(seatGitHookOverride({ GIT_CONFIG_COUNT: "x" })).toEqual({ GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "core.hooksPath", GIT_CONFIG_VALUE_0: "/dev/null" });
 });
+
+it("workspaces-39r49 L407: seatGitHookOverride starts at 0 for a partly numeric GIT_CONFIG_COUNT ('1x')", () => {
+  expect(seatGitHookOverride({ GIT_CONFIG_COUNT: "1x" })).toEqual({
+    GIT_CONFIG_COUNT: "1",
+    GIT_CONFIG_KEY_0: "core.hooksPath",
+    GIT_CONFIG_VALUE_0: "/dev/null",
+  });
+});
