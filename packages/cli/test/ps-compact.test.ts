@@ -225,7 +225,7 @@ describe("OPR.0.4.0.25 — rig ps token-safe defaults", () => {
     server = http.createServer((req, res) => {
       const m = req.url?.match(/^\/api\/rigs\/([^/]+)\/nodes(?:\?.*)?$/);
       if (m && req.method === "GET") {
-        const rigId = decodeURIComponent(m[1]!);
+        const rigId = decodeURIComponent(must(m[1], "rigId route param"));
         res.writeHead(200, { "Content-Type": "application/json" });
         res.end(JSON.stringify(NODES_BY_RIG[rigId] ?? []));
       } else if (req.url === "/api/ps" && req.method === "GET") {
@@ -315,19 +315,21 @@ describe("OPR.0.4.0.25 — rig ps token-safe defaults", () => {
     expect(fullParsed.length).toBe(TOTAL_NODE_COUNT);
 
     // Must preserve [key: string]: unknown extras
-    const firstNode = fullParsed[0]!;
+    const firstNode = must(fullParsed[0], "first full node");
     expect(firstNode.resolvedSpecHash).toBeDefined();
     expect(firstNode.agentRef).toBeDefined();
     expect(firstNode.recoveryGuidance).toBeDefined();
 
     // Must preserve full agentActivity object
     expect(firstNode.agentActivity).toBeDefined();
-    expect(firstNode.agentActivity!.evidenceSource).toBeDefined();
-    expect(firstNode.agentActivity!.evidence).toBeDefined();
+    const firstActivity = must(firstNode.agentActivity, "firstNode.agentActivity");
+    expect(firstActivity.evidenceSource).toBeDefined();
+    expect(firstActivity.evidence).toBeDefined();
 
     // Must preserve full contextUsage object
     expect(firstNode.contextUsage).toBeDefined();
-    expect(firstNode.contextUsage!.usedPercentage).toBeDefined();
+    const firstContextUsage = must(firstNode.contextUsage, "firstNode.contextUsage");
+    expect(firstContextUsage.usedPercentage).toBeDefined();
   });
 
   // -- AC-4: compact field set --
@@ -361,9 +363,10 @@ describe("OPR.0.4.0.25 — rig ps token-safe defaults", () => {
       expect(node.tmuxAttachCommand).toBeUndefined();
 
       // agentActivity is compact (state only, plus reason when attention)
-      expect(node.agentActivity!.evidenceSource).toBeUndefined();
-      expect(node.agentActivity!.evidence).toBeUndefined();
-      expect(node.agentActivity!.sampledAt).toBeUndefined();
+      const activity = must(node.agentActivity, "node.agentActivity");
+      expect(activity.evidenceSource).toBeUndefined();
+      expect(activity.evidence).toBeUndefined();
+      expect(activity.sampledAt).toBeUndefined();
     }
   });
 
@@ -374,26 +377,28 @@ describe("OPR.0.4.0.25 — rig ps token-safe defaults", () => {
     const nodes = JSON.parse(logs.join("")) as PsCompactNodeJson[];
 
     // dev1.design is the attention node
-    const attentionNode = nodes.find((n) =>
-      n.canonicalSessionName === "dev1-design@openrig-build"
+    const attentionNode = must(
+      nodes.find((n) => n.canonicalSessionName === "dev1-design@openrig-build"),
+      "attention node",
     );
-    expect(attentionNode).toBeDefined();
-    expect(attentionNode!.agentActivity!.state).toBe("needs_input");
-    expect(attentionNode!.agentActivity!.reason).toBe("approval_pending");
-    expect(attentionNode!.latestError).toBe("Compaction imminent");
+    const attentionActivity = must(attentionNode.agentActivity, "attention node agentActivity");
+    expect(attentionActivity.state).toBe("needs_input");
+    expect(attentionActivity.reason).toBe("approval_pending");
+    expect(attentionNode.latestError).toBe("Compaction imminent");
 
     // orch1.lead is healthy — reason should be omitted
-    const healthyNode = nodes.find((n) =>
-      n.canonicalSessionName === "orch1-lead@openrig-build"
+    const healthyNode = must(
+      nodes.find((n) => n.canonicalSessionName === "orch1-lead@openrig-build"),
+      "healthy node",
     );
-    expect(healthyNode).toBeDefined();
-    expect(healthyNode!.agentActivity!.state).toBe("running");
-    expect(healthyNode!.agentActivity!.reason).toBeUndefined();
-    expect(healthyNode!.latestError).toBeUndefined();
+    const healthyActivity = must(healthyNode.agentActivity, "healthy node agentActivity");
+    expect(healthyActivity.state).toBe("running");
+    expect(healthyActivity.reason).toBeUndefined();
+    expect(healthyNode.latestError).toBeUndefined();
   });
 
   it.each([[false, false], [true, false], [false, true]])("shows current limits without hiding startup failures (stale: %s, failed: %s)", async (stale, failed) => {
-    const node = RIG_B_NODES[0]!;
+    const node = must(RIG_B_NODES[0], "first RIG_B node");
     const original = { agentActivity: node.agentActivity, startupStatus: node.startupStatus, latestError: node.latestError };
     node.agentActivity = {
       ...original.agentActivity, state: "unknown", reason: "usage_limit", evidenceSource: "runtime_hook",
@@ -402,7 +407,8 @@ describe("OPR.0.4.0.25 — rig ps token-safe defaults", () => {
     if (failed) Object.assign(node, { startupStatus: "failed", latestError: "startup failure" });
     try {
       const json = await captureLogs(() => makeCmd().parseAsync(["node", "rig", "ps", "--nodes", "--rig", "openrig-comms", "--json"]).then(() => {}));
-      const activity = (JSON.parse(json.logs.join("")) as PsCompactNodeJson[])[0]!.agentActivity!;
+      const firstRow = must((JSON.parse(json.logs.join("")) as PsCompactNodeJson[])[0], "first ps json row");
+      const activity = must(firstRow.agentActivity, "first ps json row agentActivity");
       expect(activity.state).toBe("unknown");
       expect.soft(activity.reason).toBe(stale ? undefined : "usage_limit");
       const text = await captureLogs(() => makeCmd().parseAsync(["node", "rig", "ps", "--nodes", "--rig", "openrig-comms"]).then(() => {}));
@@ -514,7 +520,7 @@ describe("OPR.0.4.0.25 — rig ps token-safe defaults", () => {
     // --fields triggers envelope
     const entries = parsed.entries;
     expect(entries.length).toBe(TOTAL_NODE_COUNT);
-    expect(Object.keys(entries[0]!)).toEqual(["rigName", "canonicalSessionName"]);
+    expect(Object.keys(must(entries[0], "first projected entry"))).toEqual(["rigName", "canonicalSessionName"]);
   });
 
   it("--fields exposes the exact assigned-work state breakdown omitted from compact rows", async () => {
@@ -556,8 +562,8 @@ describe("OPR.0.4.0.25 — rig ps token-safe defaults", () => {
         expect(exitCode ?? 0, errLogs.join("\n")).toBe(0);
         const output = JSON.parse(logs.join("")) as PsCompactNodeJson[] | { entries: PsCompactNodeJson[] };
         const entries = Array.isArray(output) ? output : output.entries;
-        expect(entries[0]!.intentionallyStopped).toBe(true);
-        expect(entries[1]!.intentionallyStopped).toBe(false);
+        expect(must(entries[0], "first stop-intent entry").intentionallyStopped).toBe(true);
+        expect(must(entries[1], "second stop-intent entry").intentionallyStopped).toBe(false);
         expect(entries[2]).not.toHaveProperty("intentionallyStopped");
       } finally {
         NODES_BY_RIG["rig-c"] = original;
@@ -589,7 +595,7 @@ describe("OPR.0.4.0.25 — rig ps token-safe defaults", () => {
 
   // -- Human table compact --
   it.each(["compact", "full", "json"])("preserves a pending startup continuation in %s node output", async mode => {
-    const node = RIG_A_NODES.find(n => n.startupStatus === "attention_required")!;
+    const node = must(RIG_A_NODES.find(n => n.startupStatus === "attention_required"), "attention_required fixture node");
     const previous = node.latestError;
     const command = `rig seat continue '${node.canonicalSessionName}'`;
     node.latestError = `Startup requires attention: resolve the native provider prerequisite before startup context can be delivered; After resolving it in ${node.canonicalSessionName}, run: ${command}`;
@@ -608,7 +614,7 @@ describe("OPR.0.4.0.25 — rig ps token-safe defaults", () => {
   // workspaces-dln: a fresh launch whose runner exited (its terminal gone) names a fresh relaunch, not continue; rig ps keeps that
   // fix outside the table's clipped cells too.
   it.each(["compact", "full", "json"])("preserves a pending fresh relaunch of an exited seat in %s node output", async mode => {
-    const node = RIG_A_NODES.find(n => n.startupStatus === "attention_required")!;
+    const node = must(RIG_A_NODES.find(n => n.startupStatus === "attention_required"), "attention_required fixture node");
     const previous = node.latestError;
     const command = `rig seat launch '${node.logicalId}@rig-a' --fresh --reason "<why>"`;
     node.latestError = `Harness launch requires attention: stub launch failed: the runner exited (code 1); The seat's terminal has ended, so it cannot be continued; to start this seat fresh, run: ${command}`;
@@ -650,11 +656,13 @@ describe("OPR.0.4.0.25 — rig ps token-safe defaults", () => {
     // All nodes rendered (same breadth)
     expect(output).toContain("orch1-lead@openrig-build");
     expect(output).toContain("dev1-driver@openrig-velocity");
-    const assignedLine = output.split("\n").find((line) => line.includes("dev1-design@openrig-build"));
-    expect(assignedLine).toBeDefined();
+    const assignedLine = must(
+      output.split("\n").find((line) => line.includes("dev1-design@openrig-build")),
+      "assignedLine in compact table",
+    );
     // WORK begins after the fixed RIG/SESSION/LIFECYCLE/ACTIVITY columns.
     // It renders the total active assignment count (6), never the pending-only count (3).
-    expect(assignedLine!.slice(22 + 38 + 11 + 14, 22 + 38 + 11 + 14 + 6).trim()).toBe("6");
+    expect(assignedLine.slice(22 + 38 + 11 + 14, 22 + 38 + 11 + 14 + 6).trim()).toBe("6");
   });
 
   it("human node views explain a missing tmux session and the recovery path", async () => {
@@ -698,10 +706,12 @@ describe("OPR.0.4.0.25 — rig ps token-safe defaults", () => {
     expect(output).toContain("TERMINAL");
     expect(output).toContain("POD");
     expect(output).toContain("MEMBER");
-    const assignedLine = output.split("\n").find((line) => line.includes("dev1-design@openrig-build"));
-    expect(assignedLine).toBeDefined();
+    const assignedLine = must(
+      output.split("\n").find((line) => line.includes("dev1-design@openrig-build")),
+      "assignedLine in full table",
+    );
     // WORK begins after the fixed columns through TERMINAL in the full table.
-    expect(assignedLine!.slice(30 + 10 + 14 + 34 + 12 + 17 + 10 + 10 + 9 + 11 + 9,
+    expect(assignedLine.slice(30 + 10 + 14 + 34 + 12 + 17 + 10 + 10 + 9 + 11 + 9,
       30 + 10 + 14 + 34 + 12 + 17 + 10 + 10 + 9 + 11 + 9 + 6).trim()).toBe("6");
   });
 });

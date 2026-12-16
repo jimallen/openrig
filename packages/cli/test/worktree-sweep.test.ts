@@ -11,6 +11,7 @@ import * as path from "node:path";
 import { Command } from "commander";
 import { createProgram } from "../src/index.js";
 import { defaultCwdProbe, lsofCwdProbe, newestActivityMs, parseDuration, parseWorktreeList, renderSweepReport, sweepWorktrees, type CwdProbeResult, type LsofRun, type RepoReport, type WorktreeVerdict } from "../src/worktree-sweep.js";
+import { must } from "./helpers/must.js";
 
 vi.mock("../src/worktree-seat-inventory.js", () => ({ localWorktreeSeatInventory: { read: () => Promise.resolve({ ok: true, value: { sessions: [], nodeIds: [] } }) } }));
 
@@ -105,7 +106,7 @@ async function sweep(f: Fixture, o: { apply?: boolean; olderThanMs?: number; pro
     now: TEN_DAYS_LATER,
   });
   expect(rep.repos).toHaveLength(1);
-  return rep.repos[0]!;
+  return must(rep.repos[0], "first repo report");
 }
 
 function verdict(rep: RepoReport, p: string): WorktreeVerdict {
@@ -124,7 +125,7 @@ describe("worktree process reports", () => {
     const output = renderSweepReport(report);
     expect(output).toContain("process identities could not be inspected: EACCES");
     expect(output).toContain("pid 321 parent 123");
-    expect(codes(verdict(report.repos[0]!, tree))).toContain("in-use");
+    expect(codes(verdict(must(report.repos[0], "first repo report"), tree))).toContain("in-use");
     expect(fs.existsSync(tree)).toBe(true);
   });
   it.each([true, false])("lists the matching PID even when merge target availability is %s", async (originHead) => {
@@ -230,7 +231,7 @@ describe("z3 worktree sweep: what it removes", () => {
     const a = f.addWorktree("a");
     const b = f.addWorktree("b");
     const rep = await sweepWorktrees({ repos: [a], olderThanMs: 0, apply: true, cwdProbe: noProbe, now: TEN_DAYS_LATER });
-    expect(rep.repos[0]!.worktrees.map((w) => [w.path, w.outcome]).sort()).toEqual([[a, "removed"], [b, "removed"]]);
+    expect(must(rep.repos[0], "first repo report").worktrees.map((w) => [w.path, w.outcome]).sort()).toEqual([[a, "removed"], [b, "removed"]]);
     expect(fs.existsSync(a)).toBe(false);
     expect(fs.existsSync(b)).toBe(false);
     expect(fs.existsSync(f.repo)).toBe(true);
@@ -261,8 +262,8 @@ describe("z3 worktree sweep: what it removes", () => {
     fs.mkdirSync(notRepo);
     const rep = await sweepWorktrees({ repos: [f.repo, path.join(f.repo, "."), notRepo], olderThanMs: 0, apply: true, cwdProbe: noProbe, now: TEN_DAYS_LATER });
     expect(rep.repos.map((r) => r.repo)).toEqual([f.repo, notRepo]);
-    expect(rep.repos[1]!.error).toMatch(/not a readable git repository/);
-    expect(rep.repos[0]!.worktrees[0]!.outcome).toBe("removed");
+    expect(must(rep.repos[1], "second repo report").error).toMatch(/not a readable git repository/);
+    expect(must(must(rep.repos[0], "first repo report").worktrees[0], "first worktree verdict").outcome).toBe("removed");
   });
 });
 
@@ -339,7 +340,7 @@ describe("z3 worktree sweep: what it must never remove", () => {
       const rep = await sweep(f, { apply: true });
       const v = verdict(rep, p);
       expect(codes(v)).toEqual(["secret-looking-ignored-file"]);
-      expect(v.reasons[0]!.detail).toContain(rel);
+      expect(must(v.reasons[0], "first verdict reason").detail).toContain(rel);
       expect(fs.readFileSync(path.join(p, rel), "utf8")).toBe("SECRET=1\n");
     },
   );
@@ -388,7 +389,7 @@ describe("z3 worktree sweep: what it must never remove", () => {
       const rep = await sweep(f, { apply: true });
       const v = verdict(rep, p);
       expect(codes(v)).toEqual(["hidden-index-flags"]);
-      expect(v.reasons[0]!.detail).toContain("README.md");
+      expect(must(v.reasons[0], "first verdict reason").detail).toContain("README.md");
       expect(fs.readFileSync(path.join(p, "README.md"), "utf8")).toBe("hidden local edit\n");
     },
   );
@@ -404,7 +405,7 @@ describe("z3 worktree sweep: what it must never remove", () => {
     const rep = await sweep(f, { apply: true });
     const v = verdict(rep, p);
     expect(codes(v)).toEqual(["nested-repo-in-ignored-path"]);
-    expect(v.reasons[0]!.detail).toContain("vendor/inner/.git");
+    expect(must(v.reasons[0], "first verdict reason").detail).toContain("vendor/inner/.git");
     expect(fs.readFileSync(path.join(inner, ".env"), "utf8")).toBe("SECRET=1\n");
   });
 
@@ -497,9 +498,9 @@ describe("z3 worktree sweep: what it must never remove", () => {
       now: TEN_DAYS_LATER,
       activity: () => Promise.resolve({ ms: null, error: "stat refused" }),
     });
-    const v = verdict(rep.repos[0]!, p);
+    const v = verdict(must(rep.repos[0], "first repo report"), p);
     expect(codes(v)).toEqual(["age-unreadable"]);
-    expect(v.reasons[0]!.detail).toBe("stat refused");
+    expect(must(v.reasons[0], "first verdict reason").detail).toBe("stat refused");
     expect(fs.existsSync(p)).toBe(true);
   });
 
@@ -530,7 +531,7 @@ describe("z3 worktree sweep: what it must never remove", () => {
       const v = verdict(rep, p);
       expect(v.outcome).toBe("kept");
       expect(codes(v)).toContain("status-unreadable");
-      expect(v.reasons.find((r) => r.code === "status-unreadable")!.detail).toMatch(/hidden/);
+      expect(must(v.reasons.find((r) => r.code === "status-unreadable"), "status-unreadable reason").detail).toMatch(/hidden/);
     } finally {
       fs.chmodSync(locked, 0o755);
     }
@@ -546,12 +547,12 @@ describe("z3 worktree sweep: what it must never remove", () => {
     fs.writeFileSync(path.join(p, "build", "two"), "2\n");
     const at = async (cap: number) => {
       const r = await sweepWorktrees({ repos: [f.repo], olderThanMs: 0, apply: false, cwdProbe: noProbe, now: TEN_DAYS_LATER, walkEntryCap: cap });
-      return verdict(r.repos[0]!, p);
+      return verdict(must(r.repos[0], "first repo report"), p);
     };
     expect((await at(2)).outcome).toBe("would-remove"); // exactly the cap is allowed
     const over = await at(1);
     expect(codes(over)).toEqual(["ignored-files-unreadable"]);
-    expect(over.reasons[0]!.detail).toContain("more than 1 entries");
+    expect(must(over.reasons[0], "first verdict reason").detail).toContain("more than 1 entries");
   });
 
   it("keeps a worktree when walking its ignored directories fails", async () => {
@@ -579,7 +580,7 @@ describe("z3 worktree sweep: what it must never remove", () => {
     const rep = await sweep(f, { apply: true });
     const v = verdict(rep, p);
     expect(codes(v)).toContain("locked");
-    expect(v.reasons[0]!.detail).toBe("pinned by a seat");
+    expect(must(v.reasons[0], "first verdict reason").detail).toBe("pinned by a seat");
     expect(fs.existsSync(p)).toBe(true);
   });
 
@@ -610,7 +611,7 @@ describe("z3 worktree sweep: what it must never remove", () => {
     });
     const v = verdict(rep, p);
     expect(codes(v)).toEqual(["in-use-probe-failed"]);
-    expect(v.reasons[0]!.detail).toContain("lsof unavailable");
+    expect(must(v.reasons[0], "first verdict reason").detail).toContain("lsof unavailable");
     expect(fs.existsSync(p)).toBe(true);
   });
 
@@ -619,9 +620,9 @@ describe("z3 worktree sweep: what it must never remove", () => {
     const p = f.addWorktree("unit-a");
     const real = Date.now();
     const young = await sweepWorktrees({ repos: [f.repo], olderThanMs: 24 * 3_600_000, apply: false, cwdProbe: noProbe, now: () => real });
-    expect(codes(verdict(young.repos[0]!, p))).toEqual(["too-recent"]);
+    expect(codes(verdict(must(young.repos[0], "young repo report"), p))).toEqual(["too-recent"]);
     const old = await sweepWorktrees({ repos: [f.repo], olderThanMs: 24 * 3_600_000, apply: false, cwdProbe: noProbe, now: TEN_DAYS_LATER });
-    expect(verdict(old.repos[0]!, p).outcome).toBe("would-remove");
+    expect(verdict(must(old.repos[0], "old repo report"), p).outcome).toBe("would-remove");
   });
 
   it("keeps a worktree mid-operation even though its tree is clean", async () => {
@@ -681,10 +682,9 @@ describe("z3 worktree sweep: what it must never remove", () => {
 
 describe("z3 worktree sweep: the CLI surface", () => {
   it("registers `rig worktree sweep` with a dry-run default and --apply", () => {
-    const wt = createProgram().commands.find((c) => c.name() === "worktree");
-    expect(wt).toBeDefined();
-    const sweepCmd = wt!.commands.find((c) => c.name() === "sweep");
-    expect(sweepCmd!.options.map((o) => o.long)).toEqual(expect.arrayContaining(["--repo", "--into", "--older-than", "--apply", "--json"]));
+    const wt = must(createProgram().commands.find((c) => c.name() === "worktree"), "worktree command");
+    const sweepCmd = must(wt.commands.find((c) => c.name() === "sweep"), "sweep subcommand");
+    expect(sweepCmd.options.map((o) => o.long)).toEqual(expect.arrayContaining(["--repo", "--into", "--older-than", "--apply", "--json"]));
   });
 
   async function run(args: string[]): Promise<{ out: string; exitCode: number | undefined }> {
@@ -716,8 +716,9 @@ describe("z3 worktree sweep: the CLI surface", () => {
     const dry = await run(["--repo", f.repo, "--older-than", "0s", "--json"]);
     const parsed = JSON.parse(dry.out) as { apply: boolean; repos: RepoReport[] };
     expect(parsed.apply).toBe(false);
-    expect(verdict(parsed.repos[0]!, good).outcome).toBe("would-remove");
-    expect(codes(verdict(parsed.repos[0]!, dirty))).toEqual(["uncommitted-changes"]);
+    const firstRepo = must(parsed.repos[0], "first repo report");
+    expect(verdict(firstRepo, good).outcome).toBe("would-remove");
+    expect(codes(verdict(firstRepo, dirty))).toEqual(["uncommitted-changes"]);
     expect(fs.existsSync(good)).toBe(true);
     const text = await run(["--repo", f.repo, "--older-than", "0s"]);
     expect(text.out).toContain("DRY RUN");
@@ -853,7 +854,7 @@ describe("z3 worktree sweep: the macOS lsof in-use probe (injected runner)", () 
     const rep = await sweep(f, { apply: true, probe: probeWith({ stdout: "", error: exit("ENOENT", "spawn lsof ENOENT") }) });
     const v = verdict(rep, p);
     expect(codes(v)).toEqual(["in-use-probe-failed"]);
-    expect(v.reasons[0]!.detail).toContain("lsof unavailable");
+    expect(must(v.reasons[0], "first verdict reason").detail).toContain("lsof unavailable");
     expect(fs.existsSync(p)).toBe(true);
   });
 
@@ -952,7 +953,7 @@ describe("workspaces-2kk9 U3: rig worktree sweep --owner", () => {
     mark(mine, "session=build-arch@openrig\nnode=01M8NX6AYH5V8XB1ZQJ356XVAP\n");
     mark(theirs, "session=build-impl@openrig\nnode=01M8NX6AYH5V8XB1ZQJ356XVAQ\n");
     const report = await sweepWorktrees({ repos: [f.repo], olderThanMs: 0, apply: true, owner: "01M8NX6AYH5V8XB1ZQJ356XVAP", cwdProbe: noProbe, now: TEN_DAYS_LATER });
-    expect(report.repos[0]!.worktrees.map((w) => [w.path, w.outcome])).toEqual([[mine, "removed"]]);
+    expect(must(report.repos[0], "first repo report").worktrees.map((w) => [w.path, w.outcome])).toEqual([[mine, "removed"]]);
     expect([fs.existsSync(mine), fs.existsSync(theirs)]).toEqual([false, true]);
     expect(renderSweepReport(report).split("\n")[0]).toBe("rig worktree sweep: APPLY, only trees whose owner marker names 01M8NX6AYH5V8XB1ZQJ356XVAP");
   });
@@ -966,9 +967,9 @@ describe("workspaces-2kk9 U3: rig worktree sweep --owner", () => {
     fs.chmodSync(file, 0o000);
     try {
       const report = await sweepWorktrees({ repos: [f.repo], olderThanMs: 0, apply: true, owner: "build-arch@openrig", cwdProbe: noProbe, now: TEN_DAYS_LATER });
-      const v = report.repos[0]!.worktrees;
+      const v = must(report.repos[0], "first repo report").worktrees;
       expect(v.map((w) => [w.path, w.outcome, w.reasons.map((r) => r.code)])).toEqual([[mine, "kept", ["owner-unreadable"]]]);
-      expect(v[0]!.reasons[0]!.detail).toContain("EACCES");
+      expect(must(must(v[0], "first worktree verdict").reasons[0], "first verdict reason").detail).toContain("EACCES");
       expect(fs.existsSync(mine)).toBe(true);
     } finally {
       fs.chmodSync(file, 0o600);
@@ -982,7 +983,7 @@ describe("workspaces-2kk9 U3: rig worktree sweep --owner", () => {
     mark(mine, "session=build-arch@openrig\n");
     mark(theirs, "session=build-impl@openrig\n");
     const report = await sweepWorktrees({ repos: [f.repo], olderThanMs: 0, apply: false, cwdProbe: noProbe, now: TEN_DAYS_LATER });
-    expect(report.repos[0]!.worktrees.map((w) => w.path).sort()).toEqual([mine, theirs].sort());
+    expect(must(report.repos[0], "first repo report").worktrees.map((w) => w.path).sort()).toEqual([mine, theirs].sort());
     expect(report.owner).toBeNull();
     expect(renderSweepReport(report).split("\n")[0]).toBe("rig worktree sweep: DRY RUN (nothing removed)");
   });
