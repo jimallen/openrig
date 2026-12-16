@@ -326,4 +326,17 @@ describe("workspaces-oqgv: createDaemon refuses the user's runtime logins under 
       }
     });
   });
+
+  // workspaces-39r49 batch 10 (mm6ov P5 trim): untrimmed pi.operator_login_dir in config.json must fail closed instead of accepting whitespace.
+  it("an untrimmed pi.operator_login_dir in hand-edited config.json refuses every read (workspaces-39r49 b10 P5)", () => withUserHome(async (userHome) => {
+    const fileBoot = await bootOver(userHome, false);
+    try {
+      expect(await answer(fileBoot.app, "plain.md")).toBe("200 ");
+      writeFileSync(join(userHome, "instance", "config.json"), JSON.stringify({ pi: { operatorLoginDir: "/abs/pi " } }), { mode: 0o600 });
+      for (const rel of [".codex/auth.json", "plain.md"]) expect(await answer(fileBoot.app, rel), `untrimmed ${rel}`).toBe("403 path_protected");
+    } finally {
+      fileBoot.db.close();
+      vi.resetModules();
+    }
+  }));
 });
