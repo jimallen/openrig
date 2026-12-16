@@ -186,59 +186,82 @@ describe("q0ygw.9a confinement: static layouts (R6, R7, R8, R12, R13, R14, R15, 
     expect(control.ok ? control.stdout.trim() : control.code).toBe(first);
   });
 
-  it("A2: listGitDir refuses when the directory is swapped for an outside symlink or removed during readdirSync (L716)", () => {
+  it("A2: listGitDir reads through the held directory: a swap inside the read window lists the inside names, never the outside ones (q0ygw.9b F1)", () => {
     layout = makeLayout();
     const rootReal = realpathSync(layout.workspace.root);
-    const files = ConfinedRepositoryFiles.open(rootReal);
     const headsDir = path.join(rootReal, ".git", "refs", "heads");
     const parked = path.join(rootReal, ".git", "refs", "heads.parked");
     const outsideHeads = path.join(realpathSync(layout.outside.root), ".git", "refs", "heads");
+    writeFileSync(path.join(outsideHeads, "outside-only"), `${layout.outsideCommit}\n`);
+    expect(fs.readdirSync(outsideHeads).sort()).toEqual(["main", "outside-only"]);
 
-    // Positive control: unswapped directory lists normally.
-    expect(files.listGitDir("refs/heads", 100)).toEqual(["main"]);
+    // Positive control: the unswapped directory lists normally.
+    expect(ConfinedRepositoryFiles.open(rootReal).listGitDir("refs/heads", 100)).toEqual(["main"]);
 
-    // Case 1: swapped to an outside symlink mid-call (between lstatSync/readdirSync and realpathSync-after).
-    const origReaddir: typeof fs.readdirSync = fs.readdirSync;
-    const swapSpy = vi.spyOn(fs, "readdirSync").mockImplementationOnce((...args) => {
-      const names = origReaddir(...args);
+    // The /proc/self/fd link is read after the open and before the readdir: change the directory exactly there.
+    function swappedAfterOpen(change: () => void): (p: string) => string {
+      let fired = false;
+      return (p: string) => {
+        const target = fs.readlinkSync(p);
+        if (!fired && target === headsDir) {
+          fired = true;
+          change();
+        }
+        return target;
+      };
+    }
+
+    // Case 1 (verify-sec's toggler, made deterministic): around the readdir, refs/heads is swapped for a link to the outside
+    // repository's refs/heads and restored. A read by path lists outside-only; the held descriptor lists the inside names.
+    const original = fs.readdirSync;
+    let swaps = 0;
+    const toggler = vi.spyOn(fs, "readdirSync").mockImplementation((...args) => {
+      swaps += 1;
       renameSync(headsDir, parked);
       symlinkSync(outsideHeads, headsDir);
-      return names;
-    });
-    try {
-      let swappedErr: unknown;
       try {
-        files.listGitDir("refs/heads", 100);
-      } catch (error) {
-        swappedErr = error;
+        return original(...args);
+      } finally {
+        unlinkSync(headsDir);
+        renameSync(parked, headsDir);
       }
-      expect(swappedErr).toBeInstanceOf(GitReadError);
-      expect(swappedErr instanceof GitReadError ? swappedErr.code : "").toBe("git_repo_denied");
-      expect(swappedErr instanceof Error ? swappedErr.message : "").toContain("moved during the read");
+    });
+    let listed: readonly string[] | null;
+    try {
+      listed = ConfinedRepositoryFiles.open(rootReal).listGitDir("refs/heads", 100);
     } finally {
-      swapSpy.mockRestore();
+      toggler.mockRestore();
+      restoreParkedObjects(headsDir, parked);
+    }
+    expect(swaps).toBe(1);
+    expect(listed).toEqual(["main"]);
+
+    // Case 2: moved away; the held directory is still the one listed.
+    try {
+      const files = ConfinedRepositoryFiles.open(rootReal, { readlinkSync: swappedAfterOpen(() => { renameSync(headsDir, parked); }) });
+      expect(files.listGitDir("refs/heads", 100)).toEqual(["main"]);
+    } finally {
       restoreParkedObjects(headsDir, parked);
     }
 
-    // Case 2: unlinked/moved away mid-call so realpathSync-after fails (after === null !== dir).
-    const removeSpy = vi.spyOn(fs, "readdirSync").mockImplementationOnce((...args) => {
-      const names = origReaddir(...args);
-      renameSync(headsDir, parked);
-      return names;
-    });
+    // Case 3: a descriptor that is not the walked directory (swapped between the walk and the open) is refused.
+    let movedErr: unknown;
     try {
-      let removedErr: unknown;
-      try {
-        files.listGitDir("refs/heads", 100);
-      } catch (error) {
-        removedErr = error;
-      }
-      expect(removedErr).toBeInstanceOf(GitReadError);
-      expect(removedErr instanceof GitReadError ? removedErr.code : "").toBe("git_repo_denied");
-    } finally {
-      removeSpy.mockRestore();
-      restoreParkedObjects(headsDir, parked);
+      ConfinedRepositoryFiles.open(rootReal, { readlinkSync: () => outsideHeads }).listGitDir("refs/heads", 100);
+    } catch (error) {
+      movedErr = error;
     }
+    expect(movedErr instanceof GitReadError ? movedErr.code : String(movedErr)).toBe("git_repo_denied");
+    expect(movedErr instanceof Error ? movedErr.message : "").toContain("directory_moved");
+
+    // Case 4: without /proc/self/fd the read is refused, never done by path.
+    let unsupportedErr: unknown;
+    try {
+      ConfinedRepositoryFiles.open(rootReal, { platform: "darwin" }).listGitDir("refs/heads", 100);
+    } catch (error) {
+      unsupportedErr = error;
+    }
+    expect(unsupportedErr instanceof GitReadError ? unsupportedErr.code : String(unsupportedErr)).toBe("git_repo_unsupported");
   });
 });
 
