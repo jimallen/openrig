@@ -132,6 +132,34 @@ describe("has the operator approved this slice's spec or delivery", () => {
     expect(approvalRecordMatches(question, "approve", notes("other-sample"))).toBe(false);
   });
 
+  // workspaces-39r49 L638: pin each predicate clause directly (action verb, kind, tier, and exact scope_id / approval_scope without trim or case folding).
+  it("rejects non-approve verbs in approvalRecordMatches", () => {
+    const question = { approvalScope: "spec" as const, sliceId: "sample", sliceName: "sample", missionsRoot: "/missions", scopePath: "x/sample" };
+    expect(approvalRecordMatches(question, "annotate", approvalNotes("sample", "spec"))).toBe(false);
+  });
+
+  it("rejects non-scope-approval kind in approvalRecordMatches", () => {
+    const question = { approvalScope: "spec" as const, sliceId: "sample", sliceName: "sample", missionsRoot: "/missions", scopePath: "x/sample" };
+    expect(approvalRecordMatches(question, "approve", { ...approvalNotes("sample", "spec"), kind: "other-kind" })).toBe(false);
+  });
+
+  it("rejects non-slice scope_tier in approvalRecordMatches", () => {
+    const question = { approvalScope: "spec" as const, sliceId: "sample", sliceName: "sample", missionsRoot: "/missions", scopePath: "x/sample" };
+    expect(approvalRecordMatches(question, "approve", { ...approvalNotes("sample", "spec"), scope_tier: "mission" })).toBe(false);
+  });
+
+  it("requires exact untrimmed scope_id and approval_scope in approvalRecordMatches", () => {
+    const question = { approvalScope: "spec" as const, sliceId: "sample", sliceName: "sample", missionsRoot: "/missions", scopePath: "x/sample" };
+    expect(approvalRecordMatches(question, "approve", { ...approvalNotes("sample", "spec"), scope_id: " sample " })).toBe(false);
+    expect(approvalRecordMatches(question, "approve", { ...approvalNotes("sample", "spec"), approval_scope: " spec " })).toBe(false);
+  });
+
+  it("requires exact case-sensitive scope_id and approval_scope in approvalRecordMatches", () => {
+    const question = { approvalScope: "spec" as const, sliceId: "sample", sliceName: "sample", missionsRoot: "/missions", scopePath: "x/sample" };
+    expect(approvalRecordMatches(question, "approve", { ...approvalNotes("sample", "spec"), scope_id: "SAMPLE" })).toBe(false);
+    expect(approvalRecordMatches(question, "approve", { ...approvalNotes("sample", "spec"), approval_scope: "SPEC" })).toBe(false);
+  });
+
   it("recognizes a formatted structured approval record", () => {
     insert({ id: "formatted", verb: "approve", qitem: null, at: "2026-07-01T00:00:00.000Z", notes: approvalNotes("OPR.T.26", "spec") });
     db.prepare("UPDATE mission_control_actions SET audit_notes_json = ? WHERE action_id = ?")
