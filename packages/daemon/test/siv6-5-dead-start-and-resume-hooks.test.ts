@@ -612,6 +612,63 @@ describe("workspaces-siv6.5: dead-at-start and resumed-without-activity-hook rea
     expect(recoveredEntry.lifecycleState).toBe("running");
   });
 
+  // workspaces-39r49 batch 10 (siv6.5 R2 M2): activityMismatchDownranks must check projected sessionStatus === "running",
+  // not stored row.sessionStatus, so a confirmed-missing (detached) seat with a latest generation_mismatch keeps its stored startupStatus.
+  it("confirmed-missing seat projected detached with generation_mismatch keeps stored startupStatus instead of downranking (workspaces-39r49 b10 siv6.5 M2)", () => {
+    const db = makeDb();
+    const composedRig = composeRigRepository(db);
+    const rig = composedRig.repository.createRig("siv65-detached-mismatch");
+    const node = composedRig.repository.addNode(rig.id, mintLogicalId("build.impl"), { runtime: "codex", cwd: "/tmp" });
+    const sessionRecords = new SqliteSessionRecords(db);
+    const sessionRegistry = new SessionRegistry(sessionRecords);
+    const eventBus = new EventBus(new SqliteRigEventLog(db));
+    const sessName = mintSessionName("build-impl@siv65-detached-mismatch");
+
+    const sess1 = sessionRegistry.registerSession(node.id, sessName, "initial", "gen-prior-1");
+    forceSessionStatus(sessionRegistry, sess1.id, "exited");
+    const activityStore = new AgentActivityStore({
+      sessions: new SqliteAgentActivitySessions(db, sessionRecords.sessionNameLookup),
+      eventBus,
+      resolveOccupantGeneration: (nId) => sessionRecords.currentTenureOf(nId)?.generationUuid ?? null,
+      isRegisteredOccupantGeneration: (nId, gen) => sessionRecords.generationRegisteredOn(nId, gen),
+    });
+    activityStore.recordHookEvent({
+      sessionName: sessName,
+      hookEvent: "Stop",
+      generation: "gen-prior-1",
+      runtime: "codex",
+      occurredAt: "2026-12-15T11:00:00.000Z",
+    });
+
+    const sess2 = sessionRegistry.registerSession(node.id, sessName, "handover", "gen-resumed-2", false, true);
+    forceSessionStatus(sessionRegistry, sess2.id, "running");
+    forceStartupStatus(sessionRegistry, sess2.id, "ready");
+    seedSeatBinding(sessionRegistry, node.id, { tmuxSession: sessName, terminalAddress: "t181", attachmentType: "hc" });
+    expect(activityStore.getLatestForNode({ nodeId: node.id, sessionName: sessName })?.reason).toBe("generation_mismatch");
+
+    new SeededSeatIdentityStore(db).upsert({
+      nodeId: node.id,
+      sessionName: sessName,
+      verdict: "pane_missing",
+      reason: "session_missing",
+      evidenceSource: "tmux_session",
+      evidence: { registeredPane: "t181", observedPid: null, observedCommand: null, matchedLayer: null },
+      observedAt: instantOf(new Date("2099-01-01T00:00:00.000Z")),
+    });
+
+    const inventory = new SeatInventoryService({
+      facts: testSeatInventoryFacts(db),
+      attachCommand: testAttachCommand,
+      activityStore,
+    });
+    const entry = inventory.ofRig(rig.id)[0]!;
+    expect(entry.storedSessionStatus).toBe("running");
+    expect(entry.sessionStatus).toBe("detached");
+    expect(entry.lifecycleState).toBe("detached");
+    expect(entry.storedStartupStatus).toBe("ready");
+    expect(entry.startupStatus).toBe("ready");
+  });
+
   it("Defect A4 & B2: CodexInPlaceRestart does NOT leave startup_status=ready when replacement exits at start or posts no activity hook", async () => {
     const db = makeDb();
     const composedRig = composeRigRepository(db);
