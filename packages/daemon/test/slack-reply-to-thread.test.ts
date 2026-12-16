@@ -133,7 +133,7 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
       saveConfig({ ...DEFAULT_CONFIG, enabled: true, channel: "C-TEST", secretsEnvFile: secrets, minimumLevelThatInterrupts: "NOTICE" }, home);
       posts = [];
       wire = buildSlackGatewayWire({ bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles, credentialFiles: TMP_CREDENTIAL_FILES, env: {}, home, queueRepo: repo, registry: { loadHumanRegistry: () => registry, resolveSlackHandle }, transport: slackTransportFromFetch((_url, init) => { posts.push(parseInitBody(init)); return Promise.resolve(reply({ ok: true, ts: `${String(posts.length)}.1` })); }) });
-      stops.push(() => wire.stop()); wire.startServices?.();
+      stops.push(() => { wire.stop(); }); wire.startServices?.();
     });
 
     async function deliver(qitemId: string): Promise<void> {
@@ -141,8 +141,8 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
       const alert = (await makeQueuePorts(repo, { loadHumanRegistry: () => registry }).listHumanAlerts({})).find((q) => q.qitemId === qitemId);
       expect(alert).toBeDefined();
       expect(wire.dispatcher.dispatch("post_message", human, alert)).toMatchObject({ ok: true });
-      await vi.waitFor(() => expect(posts.length).toBeGreaterThan(before));
-      await vi.waitFor(() => expect(repo.getById(mintQitemId(qitemId))?.deliveryOutcome).toBe("posted"));
+      await vi.waitFor(() => { expect(posts.length).toBeGreaterThan(before); });
+      await vi.waitFor(() => { expect(repo.getById(mintQitemId(qitemId))?.deliveryOutcome).toBe("posted"); });
     }
 
     // What the outbound driver would do next: post the item's pending notice, if it has one.
@@ -151,7 +151,7 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
       const alert = await pending();
       if (!alert) return;
       wire.dispatcher.dispatch("post_message", human, alert);
-      await vi.waitFor(async () => expect(await pending()).toBeUndefined()); // receipt written: any root it opened is mapped
+      await vi.waitFor(async () => { expect(await pending()).toBeUndefined(); }); // receipt written: any root it opened is mapped
     }
 
     it("posts the update under the resolved decision's root and opens no root of its own", async () => {
@@ -211,8 +211,8 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
           posts.push(parseInitBody(init)); return Promise.resolve(reply({ ok: true, ts: `${String(posts.length)}.1` }));
         }),
       });
-      stops.push(() => wire.stop()); wire.startServices?.();
-      await vi.waitFor(() => expect(sockets).toHaveLength(1));
+      stops.push(() => { wire.stop(); }); wire.startServices?.();
+      await vi.waitFor(() => { expect(sockets).toHaveLength(1); });
       inboundSocket = sockets[0]!;
       inboundSocket.onopen?.();
       const humanReply = async (threadTs: string | undefined, ts: string) => {
@@ -237,7 +237,7 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
       await humanReply("1.1", "900.1"); // meant for the FYI update in the shared thread
       expect(repo.getById(work.qitemId)?.state).toBe("blocked");
       await humanReply(freshRoot, "900.2"); // an answer in the new decision's own thread
-      await vi.waitFor(() => expect(repo.getById(work.qitemId)?.state).toBe("in-progress"));
+      await vi.waitFor(() => { expect(repo.getById(work.qitemId)?.state).toBe("in-progress"); });
     });
 
     it("without --reply-to: once a conversation has a newer root, a reply in its older root no longer answers the gate", async () => {
@@ -255,7 +255,7 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
       await humanReply("1.1", "901.1"); // a late reply in the older root
       expect(repo.getById(work.qitemId)?.state).toBe("blocked");
       await humanReply(newerRoot, "901.2");
-      await vi.waitFor(() => expect(repo.getById(work.qitemId)?.state).toBe("in-progress"));
+      await vi.waitFor(() => { expect(repo.getById(work.qitemId)?.state).toBe("in-progress"); });
     });
 
     it("a decision the human answered by replying in Slack still takes the update in its root", async () => {
@@ -263,7 +263,7 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
       const decision = await repo.create(request);
       await deliver(decision.qitemId);
       await humanReply("1.1", "902.1");
-      await vi.waitFor(() => expect(repo.getById(decision.qitemId)?.state).toBe("done"));
+      await vi.waitFor(() => { expect(repo.getById(decision.qitemId)?.state).toBe("done"); });
       await postPendingNotice(decision.qitemId); // none: a done row's "resolved" notice opens no root of its own
 
       const update = await repo.create({ ...request, humanIntent: "update", body: "Merged.", replyTo: decision.qitemId });
@@ -281,7 +281,7 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
       const decision = await repo.create(request);
       await deliver(decision.qitemId);
       await humanReply("1.1", "903.1");
-      await vi.waitFor(() => expect(repo.getById(decision.qitemId)?.state).toBe("done"));
+      await vi.waitFor(() => { expect(repo.getById(decision.qitemId)?.state).toBe("done"); });
       await postPendingNotice(decision.qitemId);
       const inbound = inboundRow("903.1")!;
       expect(inbound).toMatchObject({ destinationSession: "author@rig", replyTo: decision.qitemId });
@@ -308,8 +308,8 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
         },
       }) });
       const answerId = `qitem-slack-answers-${createHash("sha256").update(decision.qitemId).digest("hex").slice(0, 20)}`;
-      await vi.waitFor(() => expect(repo.getById(mintQitemId(answerId))).not.toBeNull());
-      await vi.waitFor(() => expect(repo.getById(decision.qitemId)?.state).toBe("done"));
+      await vi.waitFor(() => { expect(repo.getById(mintQitemId(answerId))).not.toBeNull(); });
+      await vi.waitFor(() => { expect(repo.getById(decision.qitemId)?.state).toBe("done"); });
       const inbound = repo.getById(mintQitemId(answerId))!;
       expect(inbound).toMatchObject({ destinationSession: "author@rig", replyTo: decision.qitemId });
       expect(repo.getById(decision.qitemId)?.humanAnswers).toEqual({ q1: "yes" });
@@ -329,7 +329,7 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
           item: { type: "message", channel: "C-TEST", ts: "1.1" },
         } },
       }) });
-      await vi.waitFor(() => expect(repo.getById(mintQitemId(qitemId))).not.toBeNull());
+      await vi.waitFor(() => { expect(repo.getById(mintQitemId(qitemId))).not.toBeNull(); });
       expect(repo.getById(mintQitemId(qitemId))?.body).toContain(`In reply to: ${decisionId}`);
       return qitemId;
     }
@@ -379,7 +379,7 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
       const decision = await repo.create(request);
       await deliver(decision.qitemId);
       await humanReply("1.1", "905.1");
-      await vi.waitFor(() => expect(repo.getById(decision.qitemId)?.state).toBe("done"));
+      await vi.waitFor(() => { expect(repo.getById(decision.qitemId)?.state).toBe("done"); });
       await postPendingNotice(decision.qitemId);
       const inbound = inboundRow("905.1")!;
       expect(inbound.replyTo).toBe(decision.qitemId);
@@ -390,7 +390,7 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
       const parkRoot = `${String(posts.length)}.1`;
       expect(new ThreadSeatMap(new SqliteThreadSeatMappings(db)).resolveByThread(parkRoot)?.conversationId).toBe(inbound.qitemId);
       await humanReply(parkRoot, "905.2");
-      await vi.waitFor(() => expect(repo.getById(inbound.qitemId)?.state).toBe("in-progress"));
+      await vi.waitFor(() => { expect(repo.getById(inbound.qitemId)?.state).toBe("in-progress"); });
     });
 
     it("a resolved park's 'resolved' notice stays in the park's root, so the worker's update still threads there", async () => {
@@ -485,7 +485,7 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
       wire.stop();
       saveConfig({ ...DEFAULT_CONFIG, enabled: true, channel: "C-OTHER", secretsEnvFile: join(home, "fake.env"), minimumLevelThatInterrupts: "NOTICE" }, home);
       wire = buildSlackGatewayWire({ bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles, credentialFiles: TMP_CREDENTIAL_FILES, env: {}, home, queueRepo: repo, registry: { loadHumanRegistry: () => registry, resolveSlackHandle }, transport: slackTransportFromFetch((_url, init) => { posts.push(parseInitBody(init)); return Promise.resolve(reply({ ok: true, ts: `${String(posts.length)}.1` })); }) });
-      stops.push(() => wire.stop()); wire.startServices?.();
+      stops.push(() => { wire.stop(); }); wire.startServices?.();
       const update = await repo.create({ ...request, humanIntent: "update", replyTo: first.qitemId });
       await deliver(update.qitemId);
       expect(posts.at(-1)).toMatchObject({ channel: "C-OTHER" });
@@ -522,7 +522,7 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
       });
       const alert = (await makeQueuePorts(repo, { loadHumanRegistry: () => registry }).listHumanAlerts({})).find((q) => q.qitemId === update.qitemId);
       wire.dispatcher.dispatch("post_message", human, alert);
-      await vi.waitFor(() => expect(repo.getById(update.qitemId)?.deliveryOutcome).toBe("transport-failed"));
+      await vi.waitFor(() => { expect(repo.getById(update.qitemId)?.deliveryOutcome).toBe("transport-failed"); });
       spy.mockRestore();
       expect(posts).toHaveLength(1);
       expect(repo.getById(update.qitemId)?.deliveryFailureDetail).toMatch(/class=reply-to-choice-unrecorded .*synthetic disk full/);
@@ -545,16 +545,16 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
       const rebuild = () => {
         wire.stop();
         wire = buildSlackGatewayWire({ bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles, credentialFiles: TMP_CREDENTIAL_FILES, env: {}, home, queueRepo: repo, registry: { loadHumanRegistry: () => registry, resolveSlackHandle }, transport });
-        stops.push(() => wire.stop()); wire.startServices?.();
+        stops.push(() => { wire.stop(); }); wire.startServices?.();
       };
       rebuild();
       wire.dispatcher.dispatch("post_message", human, alert, { decisionId: "retry-once" });
-      await vi.waitFor(() => expect(failNext).toBe(false));
+      await vi.waitFor(() => { expect(failNext).toBe(false); });
       expect(repo.replyToChoiceFor(update.qitemId)).toEqual({ kind: "thread", threadTs: "1.1" });
 
       new ThreadSeatMap(new SqliteThreadSeatMappings(db)).close("1.1"); // a fresh derivation would now fall back top-level
       rebuild(); // restart: the retained decision replays
-      await vi.waitFor(() => expect(repo.getById(update.qitemId)?.deliveryOutcome).toBe("posted"));
+      await vi.waitFor(() => { expect(repo.getById(update.qitemId)?.deliveryOutcome).toBe("posted"); });
       expect(scans.some((u) => u.includes("conversations.replies"))).toBe(true); // searched the thread it chose
       expect(posts.at(-1)?.["thread_ts"]).toBe("1.1");
       expect(repo.getById(update.qitemId)?.replyToFallback).toBeNull();

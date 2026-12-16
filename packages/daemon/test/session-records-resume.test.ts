@@ -208,7 +208,7 @@ describe("recordResumeAttempt", () => {
   it("writes nothing into a row that holds an id, has provenance, a freshness stamp or a probe status (a stronger write wins)", () => {
     const strong: Record<string, string | null>[] = [{ resume_type: "claude_id", resume_token: "kept" }, { resume_provenance: "hook" }, { resume_last_probe_status: "resumable" }, { resume_last_verified: "2020-01-01 00:00:00" }];
     for (const cols of strong) {
-      const r = parity((w) => put(w, "a1", cols), (w) => w.records.recordResumeAttempt("a1", "claude_id", "new"), (w) => w.registry.recordResumeAttempt("a1", "claude_id", "new"));
+      const r = parity((w) => { put(w, "a1", cols); }, (w) => w.records.recordResumeAttempt("a1", "claude_id", "new"), (w) => w.registry.recordResumeAttempt("a1", "claude_id", "new"));
       expect(r.port, JSON.stringify(cols)).toBe(false);
     }
   });
@@ -232,7 +232,7 @@ describe("the proof state: markResumeUnproven, confirmResumeProven, markResumePr
     expect(row(w, "a1")).toMatchObject({ resume_last_probe_status: "unproven", verified: 0 });
     const unmarked: Record<string, string | null>[] = [{ resume_type: "codex_id", resume_token: "t" }, { resume_type: "claude_id", resume_token: "  " }, { resume_type: "claude_id", resume_token: null }];
     for (const cols of unmarked) {
-      expect(parity((x) => put(x, "a1", cols), (x) => x.records.markResumeUnproven("a1"), (x) => x.registry.markResumeUnproven("a1")).port, JSON.stringify(cols)).toBe(false);
+      expect(parity((x) => { put(x, "a1", cols); }, (x) => x.records.markResumeUnproven("a1"), (x) => x.registry.markResumeUnproven("a1")).port, JSON.stringify(cols)).toBe(false);
     }
     expect(world().records.markResumeUnproven("no-such")).toBe(false);
   });
@@ -243,13 +243,13 @@ describe("the proof state: markResumeUnproven, confirmResumeProven, markResumePr
     expect(lifted.port).toBe(true);
     const w = world(); unproven(w); w.records.confirmResumeProven(mintedResumeProof("a1"));
     expect(row(w, "a1")).toMatchObject({ resume_last_probe_status: "resumable", verified: 1 });
-    const stale = parity((x) => put(x, "a1", { resume_last_probe_status: "not_resumable" }), (x) => x.records.confirmResumeProven(mintedResumeProof("a1")), (x) => x.registry.confirmResumeProven(mintedResumeProof("a1")));
+    const stale = parity((x) => { put(x, "a1", { resume_last_probe_status: "not_resumable" }); }, (x) => x.records.confirmResumeProven(mintedResumeProof("a1")), (x) => x.registry.confirmResumeProven(mintedResumeProof("a1")));
     expect(stale.port).toBe(false);
   });
 
   it("markResumeProbeResult: resumable stamps freshness and sets resumable; not_resumable and inconclusive set the status only and keep the id and the old stamp", () => {
     for (const status of ["resumable", "not_resumable", "inconclusive"] as const) {
-      const r = parity((x) => put(x, "a1", { resume_type: "claude_id", resume_token: "tok" }), (x) => { x.records.markResumeProbeResult("a1", status); return null; }, (x) => { x.registry.markResumeProbeResult("a1", status); return null; });
+      const r = parity((x) => { put(x, "a1", { resume_type: "claude_id", resume_token: "tok" }); }, (x) => { x.records.markResumeProbeResult("a1", status); return null; }, (x) => { x.registry.markResumeProbeResult("a1", status); return null; });
       const mine = r.rows.find((x) => (x as { id: string }).id === "a1") as Record<string, unknown>;
       expect(mine, status).toMatchObject({ resume_token: "tok", resume_last_probe_status: status, verified: status === "resumable" ? 1 : 0 });
     }
@@ -346,7 +346,7 @@ describe("writeResumeToken", () => {
   it("refuses an empty id, a lower rank than the stored provenance and an unknown row, each with its own reason and no change", () => {
     const blank = parity(() => undefined, (w) => w.records.writeResumeToken("a1", "claude_id", "  ", "hook"), (w) => w.registry.writeResumeToken("a1", "claude_id", "  ", "hook"));
     expect(blank.port).toEqual({ written: false, reason: "empty_token" });
-    const low = parity((w) => put(w, "a1", { resume_type: "claude_id", resume_token: "kept", resume_provenance: "hook" }), (w) => WRITE(w, "scrape"), (w) => REG(w, "scrape"));
+    const low = parity((w) => { put(w, "a1", { resume_type: "claude_id", resume_token: "kept", resume_provenance: "hook" }); }, (w) => WRITE(w, "scrape"), (w) => REG(w, "scrape"));
     expect(low.port).toEqual({ written: false, reason: "lower_rank" });
     expect(low.rows.find((x) => (x as { id: string }).id === "a1")).toMatchObject({ resume_token: "kept" });
     const none = parity(() => undefined, (w) => w.records.writeResumeToken("no-such", "claude_id", "t", "hook"), (w) => w.registry.writeResumeToken("no-such", "claude_id", "t", "hook"));
@@ -357,26 +357,26 @@ describe("writeResumeToken", () => {
     const order = ["scrape", "adoption", "hook", "operator"] as const;
     for (const [i, stored] of order.entries()) {
       for (const [j, incoming] of order.entries()) {
-        const r = parity((w) => put(w, "a1", { resume_type: "claude_id", resume_token: "kept", resume_provenance: stored }), (w) => WRITE(w, incoming), (w) => REG(w, incoming));
+        const r = parity((w) => { put(w, "a1", { resume_type: "claude_id", resume_token: "kept", resume_provenance: stored }); }, (w) => WRITE(w, incoming), (w) => REG(w, incoming));
         expect(r.port, `stored ${stored} / new ${incoming}`).toEqual(j >= i ? { written: true } : { written: false, reason: "lower_rank" });
       }
     }
   });
 
   it("a write with no provenance keeps the stored provenance; the same id re-written does not lift an unproven mark", () => {
-    const keep = parity((w) => put(w, "a1", { resume_provenance: "hook" }), (w) => WRITE(w), (w) => REG(w));
+    const keep = parity((w) => { put(w, "a1", { resume_provenance: "hook" }); }, (w) => WRITE(w), (w) => REG(w));
     expect(keep.rows.find((x) => (x as { id: string }).id === "a1")).toMatchObject({ resume_provenance: "hook" });
-    const same = parity((w) => put(w, "a1", { resume_type: "claude_id", resume_token: "tok-new", resume_last_probe_status: "unproven" }), (w) => WRITE(w, "hook"), (w) => REG(w, "hook"));
+    const same = parity((w) => { put(w, "a1", { resume_type: "claude_id", resume_token: "tok-new", resume_last_probe_status: "unproven" }); }, (w) => WRITE(w, "hook"), (w) => REG(w, "hook"));
     expect(same.rows.find((x) => (x as { id: string }).id === "a1")).toMatchObject({ resume_last_probe_status: "unproven", verified: 0 });
-    const changed = parity((w) => put(w, "a1", { resume_type: "claude_id", resume_token: "old", resume_last_probe_status: "unproven" }), (w) => WRITE(w, "hook"), (w) => REG(w, "hook"));
+    const changed = parity((w) => { put(w, "a1", { resume_type: "claude_id", resume_token: "old", resume_last_probe_status: "unproven" }); }, (w) => WRITE(w, "hook"), (w) => REG(w, "hook"));
     expect(changed.rows.find((x) => (x as { id: string }).id === "a1")).toMatchObject({ resume_last_probe_status: "resumable", verified: 1 });
   });
 
   it("a token change clears the rotation record; the same token keeps it", () => {
-    const rot = (w: World): void => put(w, "a1", { resume_type: "claude_id", resume_token: "old", resume_rotated_from: "t0", resume_rotated_process: "{}" });
+    const rot = (w: World): void => { put(w, "a1", { resume_type: "claude_id", resume_token: "old", resume_rotated_from: "t0", resume_rotated_process: "{}" }); };
     const changed = parity(rot, (w) => WRITE(w, "hook"), (w) => REG(w, "hook"));
     expect(changed.rows.find((x) => (x as { id: string }).id === "a1")).toMatchObject({ resume_rotated_from: null, resume_rotated_process: null });
-    const same = parity((w) => put(w, "a1", { resume_type: "claude_id", resume_token: "tok-new", resume_rotated_from: "t0", resume_rotated_process: "{}" }), (w) => WRITE(w, "hook"), (w) => REG(w, "hook"));
+    const same = parity((w) => { put(w, "a1", { resume_type: "claude_id", resume_token: "tok-new", resume_rotated_from: "t0", resume_rotated_process: "{}" }); }, (w) => WRITE(w, "hook"), (w) => REG(w, "hook"));
     expect(same.rows.find((x) => (x as { id: string }).id === "a1")).toMatchObject({ resume_rotated_from: "t0" });
   });
 
@@ -404,11 +404,11 @@ describe("writeResumeToken", () => {
 describe("a service built without the session port", () => {
   it("fails loudly on every resume call", () => {
     for (const call of [
-      () => UNAVAILABLE_SESSION_RECORDS.resumeTokenOf("s"), () => UNAVAILABLE_SESSION_RECORDS.clearResumeToken("s"), () => UNAVAILABLE_SESSION_RECORDS.resumeTokenMatches("s", "t", "k"),
+      () => UNAVAILABLE_SESSION_RECORDS.resumeTokenOf("s"), () => { UNAVAILABLE_SESSION_RECORDS.clearResumeToken("s"); }, () => UNAVAILABLE_SESSION_RECORDS.resumeTokenMatches("s", "t", "k"),
       () => UNAVAILABLE_SESSION_RECORDS.resumeTokenHoldersElsewhere("s", "t", "k"), () => UNAVAILABLE_SESSION_RECORDS.isForkClaimingHeldToken("s", "t", "k"),
       () => UNAVAILABLE_SESSION_RECORDS.findResumeContextByName("n"), () => UNAVAILABLE_SESSION_RECORDS.recordResumeAttempt("s", "t", "k"), () => UNAVAILABLE_SESSION_RECORDS.markResumeUnproven("s"),
-      () => UNAVAILABLE_SESSION_RECORDS.confirmResumeProven(mintedResumeProof("s")), () => UNAVAILABLE_SESSION_RECORDS.markResumeProbeResult("s", "resumable"), () => UNAVAILABLE_SESSION_RECORDS.restampResumeFreshness("s", "claude_id", "t"), () => UNAVAILABLE_SESSION_RECORDS.armedResumeLaunch("s"),
-      () => UNAVAILABLE_SESSION_RECORDS.recordResumeLaunch("s", null), () => UNAVAILABLE_SESSION_RECORDS.recordResumeLaunchProcess("s", "k", { pid: 1, startedAt: processStart("Sat Jan  1 12:00:00 2000") }),
+      () => UNAVAILABLE_SESSION_RECORDS.confirmResumeProven(mintedResumeProof("s")), () => { UNAVAILABLE_SESSION_RECORDS.markResumeProbeResult("s", "resumable"); }, () => UNAVAILABLE_SESSION_RECORDS.restampResumeFreshness("s", "claude_id", "t"), () => UNAVAILABLE_SESSION_RECORDS.armedResumeLaunch("s"),
+      () => { UNAVAILABLE_SESSION_RECORDS.recordResumeLaunch("s", null); }, () => { UNAVAILABLE_SESSION_RECORDS.recordResumeLaunchProcess("s", "k", { pid: 1, startedAt: processStart("Sat Jan  1 12:00:00 2000") }); },
       () => UNAVAILABLE_SESSION_RECORDS.claudeResumeRotatedFrom("s", "k"), () => UNAVAILABLE_SESSION_RECORDS.writeResumeToken("s", "t", "k"),
     ]) expect(call).toThrow(/not wired/);
   });

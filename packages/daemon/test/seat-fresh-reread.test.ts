@@ -320,11 +320,11 @@ describe("OF-32 fresh launch re-reads the rig's spec source", () => {
   });
 
   it.each([
-    ["deleted", () => fs.unlinkSync(path.join(root, "library", "team")), "startup_source_unavailable", ["no longer exists"]],
-    ["preflight", () => fs.writeFileSync(path.join(releaseB, "CULTURE.md"), "x".repeat(300 * 1024)), "startup_source_unavailable", ["preflight"]],
-    ["runtime", () => fs.writeFileSync(path.join(releaseB, "rig.yaml"), RIG().replace("runtime: claude-code", "runtime: codex")), "startup_source_changed", ["runtime", "codex", "claude-code"]],
-    ["agent", () => fs.writeFileSync(path.join(releaseB, "rig.yaml"), RIG("team", "local:agents/other")), "startup_source_changed", ["agent_ref", "local:agents/other", "local:agents/impl"]],
-    ["profile", () => fs.writeFileSync(path.join(releaseB, "rig.yaml"), RIG().replace("profile: default", "profile: other")), "startup_source_changed", ["profile", "other", "default"]],
+    ["deleted", () => { fs.unlinkSync(path.join(root, "library", "team")); }, "startup_source_unavailable", ["no longer exists"]],
+    ["preflight", () => { fs.writeFileSync(path.join(releaseB, "CULTURE.md"), "x".repeat(300 * 1024)); }, "startup_source_unavailable", ["preflight"]],
+    ["runtime", () => { fs.writeFileSync(path.join(releaseB, "rig.yaml"), RIG().replace("runtime: claude-code", "runtime: codex")); }, "startup_source_changed", ["runtime", "codex", "claude-code"]],
+    ["agent", () => { fs.writeFileSync(path.join(releaseB, "rig.yaml"), RIG("team", "local:agents/other")); }, "startup_source_changed", ["agent_ref", "local:agents/other", "local:agents/impl"]],
+    ["profile", () => { fs.writeFileSync(path.join(releaseB, "rig.yaml"), RIG().replace("profile: default", "profile: other")); }, "startup_source_changed", ["profile", "other", "default"]],
   ] as const)("launch preview names the source and cause for %s", async (_label, damage, code, details) => {
     const seat = await launchRig();
     retarget("bbbbbbb");
@@ -348,15 +348,15 @@ describe("OF-32 fresh launch re-reads the rig's spec source", () => {
   });
 
   it.each([
-    ["the release folder was deleted", () => fs.rmSync(path.join(root, "releases", "bbbbbbb"), { recursive: true }), "startup_source_unavailable", "no longer exists"],
-    ["the library link was removed", () => fs.unlinkSync(path.join(root, "library", "team")), "startup_source_unavailable", "no longer exists"],
-    ["the spec no longer parses", () => fs.writeFileSync(path.join(releaseB, "rig.yaml"), "pods: [unclosed"), "startup_source_unavailable", "parse"],
-    ["the seat's agent is gone", () => fs.rmSync(path.join(releaseB, "agents"), { recursive: true }), "startup_source_unavailable", "local:agents/impl"],
-    ["the seat's agent ref changed", () => fs.writeFileSync(path.join(releaseB, "rig.yaml"), RIG("team", "local:agents/other")), "startup_source_changed", "agent_ref local:agents/other"],
+    ["the release folder was deleted", () => { fs.rmSync(path.join(root, "releases", "bbbbbbb"), { recursive: true }); }, "startup_source_unavailable", "no longer exists"],
+    ["the library link was removed", () => { fs.unlinkSync(path.join(root, "library", "team")); }, "startup_source_unavailable", "no longer exists"],
+    ["the spec no longer parses", () => { fs.writeFileSync(path.join(releaseB, "rig.yaml"), "pods: [unclosed"); }, "startup_source_unavailable", "parse"],
+    ["the seat's agent is gone", () => { fs.rmSync(path.join(releaseB, "agents"), { recursive: true }); }, "startup_source_unavailable", "local:agents/impl"],
+    ["the seat's agent ref changed", () => { fs.writeFileSync(path.join(releaseB, "rig.yaml"), RIG("team", "local:agents/other")); }, "startup_source_changed", "agent_ref local:agents/other"],
     // The refusal names the way out: apply-spec adopts the spec's identity (OF review of 68c93fb, finding 1).
-    ["the seat's agent ref changed (names apply-spec)", () => fs.writeFileSync(path.join(releaseB, "rig.yaml"), RIG("team", "local:agents/other")), "startup_source_changed", "rig seat apply-spec"],
-    ["the seat's runtime changed", () => fs.writeFileSync(path.join(releaseB, "rig.yaml"), RIG().replace("runtime: claude-code", "runtime: codex")), "startup_source_changed", "runtime codex"],
-    ["the seat's profile changed", () => fs.writeFileSync(path.join(releaseB, "rig.yaml"), RIG().replace("profile: default", "profile: other")), "startup_source_changed", "profile other"],
+    ["the seat's agent ref changed (names apply-spec)", () => { fs.writeFileSync(path.join(releaseB, "rig.yaml"), RIG("team", "local:agents/other")); }, "startup_source_changed", "rig seat apply-spec"],
+    ["the seat's runtime changed", () => { fs.writeFileSync(path.join(releaseB, "rig.yaml"), RIG().replace("runtime: claude-code", "runtime: codex")); }, "startup_source_changed", "runtime codex"],
+    ["the seat's profile changed", () => { fs.writeFileSync(path.join(releaseB, "rig.yaml"), RIG().replace("profile: default", "profile: other")); }, "startup_source_changed", "profile other"],
     // OF-16 parity on the re-read: the agent folder may not leave the spec tree, as at first launch.
     ["the seat's agent folder links outside the spec tree", () => {
       const outside = path.join(root, "outside", "impl");
@@ -367,16 +367,16 @@ describe("OF-32 fresh launch re-reads the rig's spec source", () => {
       fs.symlinkSync(outside, path.join(releaseB, "agents", "impl"));
     }, "startup_source_unavailable", "outside"],
     // The first-launch preflight, for this seat, before anything is stopped.
-    ["the culture file is over the size limit", () => fs.writeFileSync(path.join(releaseB, "CULTURE.md"), "x".repeat(300 * 1024)), "startup_source_unavailable", "preflight"],
+    ["the culture file is over the size limit", () => { fs.writeFileSync(path.join(releaseB, "CULTURE.md"), "x".repeat(300 * 1024)); }, "startup_source_unavailable", "preflight"],
     ["the culture file is hard-linked", () => {
       const other = path.join(root, "other-culture.md");
       fs.writeFileSync(other, "# other\n");
       fs.rmSync(path.join(releaseB, "CULTURE.md"));
       fs.linkSync(other, path.join(releaseB, "CULTURE.md"));
     }, "startup_source_unavailable", "preflight"],
-    ["a required startup file is missing", () => fs.rmSync(path.join(releaseB, "agents", "impl", "guidance", "role.md")), "startup_source_unavailable", "required startup file guidance/role.md"],
+    ["a required startup file is missing", () => { fs.rmSync(path.join(releaseB, "agents", "impl", "guidance", "role.md")); }, "startup_source_unavailable", "required startup file guidance/role.md"],
     // workspaces-ah4: the spec itself is read through the guarded reader (SPEC_FILE_KIND), as `rig spec-source set` reads it.
-    ["the spec is over the spec-file size limit", () => fs.writeFileSync(path.join(releaseB, "rig.yaml"), RIG() + "# " + "x".repeat(SPEC_FILE_MAX_BYTES) + "\n"), "startup_source_unavailable", `over the ${String(SPEC_FILE_MAX_BYTES)}-byte limit`],
+    ["the spec is over the spec-file size limit", () => { fs.writeFileSync(path.join(releaseB, "rig.yaml"), RIG() + "# " + "x".repeat(SPEC_FILE_MAX_BYTES) + "\n"); }, "startup_source_unavailable", `over the ${String(SPEC_FILE_MAX_BYTES)}-byte limit`],
     ["the spec became a FIFO after the judge's check", () => {
       const spec = path.join(releaseB, "rig.yaml");
       const stand = path.join(root, "stand-rig.yaml");
@@ -454,9 +454,9 @@ describe("OF-32 fresh launch re-reads the rig's spec source", () => {
   // "run again with --startup-from stored". It names the CLI command that starts the seat on the stored files instead.
   // The CLI and the HTTP seat route can pass the option, and keep the flag wording.
   it.each([
-    ["the release folder was deleted", () => fs.rmSync(path.join(root, "releases", "bbbbbbb"), { recursive: true }), "no longer exists"],
-    ["a required startup file is missing", () => fs.rmSync(path.join(releaseB, "agents", "impl", "guidance", "role.md")), "required startup file guidance/role.md"],
-    ["the spec no longer parses", () => fs.writeFileSync(path.join(releaseB, "rig.yaml"), "pods: [unclosed"), "parse"],
+    ["the release folder was deleted", () => { fs.rmSync(path.join(root, "releases", "bbbbbbb"), { recursive: true }); }, "no longer exists"],
+    ["a required startup file is missing", () => { fs.rmSync(path.join(releaseB, "agents", "impl", "guidance", "role.md")); }, "required startup file guidance/role.md"],
+    ["the spec no longer parses", () => { fs.writeFileSync(path.join(releaseB, "rig.yaml"), "pods: [unclosed"); }, "parse"],
   ] as const)("OF-38: when %s, a surface that cannot pass --startup-from is told the CLI command, not the flag", async (_label, damage, reason) => {
     const seat = await launchRig();
     retarget("bbbbbbb");

@@ -158,6 +158,22 @@ export const NO_CONFUSING_VOID_EXPRESSION_FILES = [
   "packages/daemon/src/startup.ts",
   "packages/daemon/src/terminal/HcStreamSession.ts",
   "packages/daemon/src/terminal/TerminalSessionBroker.ts",
+  "packages/daemon/test/claude-native-wiring.test.ts",
+  "packages/daemon/test/claude-seat-gate-relay.test.ts",
+  "packages/daemon/test/daemon-shutdown.test.ts",
+  "packages/daemon/test/domain-connection-identity-census.test.ts",
+  "packages/daemon/test/orphan-reaper.test.ts",
+  "packages/daemon/test/prompt-blocked-alert.test.ts",
+  "packages/daemon/test/restore-check-running-sessions.test.ts",
+  "packages/daemon/test/seat-fresh-launch-preflight.test.ts",
+  "packages/daemon/test/seat-fresh-reread.test.ts",
+  "packages/daemon/test/session-records-resume.test.ts",
+  "packages/daemon/test/slack-channel-map-wire.test.ts",
+  "packages/daemon/test/slack-channel-map.test.ts",
+  "packages/daemon/test/slack-reply-to-thread.test.ts",
+  "packages/daemon/test/slack-structured-questions.test.ts",
+  "packages/daemon/test/sqlite-numeric-boundaries-remaining.test.ts",
+  "packages/daemon/test/user-settings-store.test.ts",
 ];
 
 /** Monotone positive scope for @typescript-eslint/no-non-null-assertion (workspaces-oi4t.23.4+):

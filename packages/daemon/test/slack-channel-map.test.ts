@@ -68,41 +68,41 @@ describe("validateChannelMap — teaching errors", () => {
   const withMap = (channelMap: unknown): ChannelMapConfig => ({ ...base, channelMap: channelMap as ChannelMapConfig["channelMap"] });
 
   it("accepts an absent map, an empty map and a well-formed map", () => {
-    expect(() => validateChannelMap(base)).not.toThrow();
-    expect(() => validateChannelMap(withMap([]))).not.toThrow();
-    expect(() => validateChannelMap(cfg)).not.toThrow();
+    expect(() => { validateChannelMap(base); }).not.toThrow();
+    expect(() => { validateChannelMap(withMap([])); }).not.toThrow();
+    expect(() => { validateChannelMap(cfg); }).not.toThrow();
   });
   it("rejects a non-array map and non-object entries", () => {
-    expect(() => validateChannelMap(withMap({ "my-rig": "C1" }))).toThrow(/must be an array/);
-    expect(() => validateChannelMap(withMap(["my-rig"]))).toThrow(/channelMap\[0\] must be an object/);
+    expect(() => { validateChannelMap(withMap({ "my-rig": "C1" })); }).toThrow(/must be an array/);
+    expect(() => { validateChannelMap(withMap(["my-rig"])); }).toThrow(/channelMap\[0\] must be an object/);
   });
   it("rejects a match that is neither a rig name nor a member@rig seat", () => {
-    expect(() => validateChannelMap(withMap([{ match: "", channel: "C1" }]))).toThrow(/match must be a rig name/);
-    expect(() => validateChannelMap(withMap([{ match: "@my-rig", channel: "C1" }]))).toThrow(/is not a seat/);
-    expect(() => validateChannelMap(withMap([{ match: "alice@external", channel: "C1" }]))).toThrow(/is not a seat/);
-    expect(() => validateChannelMap(withMap([{ match: "my rig", channel: "C1" }]))).toThrow(/rig name "my rig" contains " "/);
+    expect(() => { validateChannelMap(withMap([{ match: "", channel: "C1" }])); }).toThrow(/match must be a rig name/);
+    expect(() => { validateChannelMap(withMap([{ match: "@my-rig", channel: "C1" }])); }).toThrow(/is not a seat/);
+    expect(() => { validateChannelMap(withMap([{ match: "alice@external", channel: "C1" }])); }).toThrow(/is not a seat/);
+    expect(() => { validateChannelMap(withMap([{ match: "my rig", channel: "C1" }])); }).toThrow(/rig name "my rig" contains " "/);
   });
   it("rejects a missing or malformed channel ID", () => {
-    expect(() => validateChannelMap(withMap([{ match: "my-rig" }]))).toThrow(/channel must be a Slack channel ID/);
-    expect(() => validateChannelMap(withMap([{ match: "my-rig", channel: "C1 C2" }]))).toThrow(/channel must be a Slack channel ID/);
+    expect(() => { validateChannelMap(withMap([{ match: "my-rig" }])); }).toThrow(/channel must be a Slack channel ID/);
+    expect(() => { validateChannelMap(withMap([{ match: "my-rig", channel: "C1 C2" }])); }).toThrow(/channel must be a Slack channel ID/);
   });
   it("rejects duplicate matches", () => {
-    expect(() => validateChannelMap(withMap([{ match: "my-rig", channel: "C1" }, { match: "my-rig", channel: "C2" }])))
+    expect(() => { validateChannelMap(withMap([{ match: "my-rig", channel: "C1" }, { match: "my-rig", channel: "C2" }])); })
       .toThrow("channelMap has two entries for 'my-rig': edit slack-connector.json by hand and keep one entry");
   });
   it("accepts several entries sharing one channel, including the default", () => {
-    expect(() => validateChannelMap(withMap([
+    expect(() => { validateChannelMap(withMap([
       { match: "my-rig", channel: "C0EXAMPLE1" }, { match: "pr@my-rig", channel: "C0EXAMPLE1" }, { match: "qa@my-rig", channel: "C0DEFAULT" },
-    ]))).not.toThrow();
+    ])); }).not.toThrow();
   });
   it("an unsupported entry field is refused when writing and ignored (but reported) when reading", () => {
     const newer = withMap([{ match: "my-rig", channel: "C1", inbound: "lead@my-rig" }]);
-    expect(() => validateChannelMap(newer)).toThrow(/channelMap\[0\] \('my-rig'\) has unsupported field\(s\) inbound: slack-connector\.json was written by a newer OpenRig version\. Upgrade OpenRig, or edit the file by hand/);
-    expect(() => validateChannelMap(newer, { allowUnknownFields: true })).not.toThrow();
+    expect(() => { validateChannelMap(newer); }).toThrow(/channelMap\[0\] \('my-rig'\) has unsupported field\(s\) inbound: slack-connector\.json was written by a newer OpenRig version\. Upgrade OpenRig, or edit the file by hand/);
+    expect(() => { validateChannelMap(newer, { allowUnknownFields: true }); }).not.toThrow();
     expect(unsupportedChannelMapFields(newer)).toEqual(["channelMap[0].inbound"]);
     expect(unsupportedChannelMapFields(cfg)).toEqual([]);
     // Reading stays strict about everything else.
-    expect(() => validateChannelMap(withMap([{ match: "my-rig", inbound: "x@y" }]), { allowUnknownFields: true })).toThrow(/channel must be/);
+    expect(() => { validateChannelMap(withMap([{ match: "my-rig", inbound: "x@y" }]), { allowUnknownFields: true }); }).toThrow(/channel must be/);
   });
 });
 

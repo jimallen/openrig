@@ -114,7 +114,7 @@ describe("prompt-blocked outstanding work reaches the configured route", () => {
       rows: {
         listTransitions: id => repo.listTransitions(id).map((t) => ({ ...t, ts: t.tsText })),
         appendNote: (id, note) => { repo.update({ qitemId: id, actorSession: "watchdog@system", transitionNote: note }); return { ok: true }; },
-        recordNudgeResult: (id, result) => repo.recordNudgeAttempt(id, result),
+        recordNudgeResult: (id, result) => { repo.recordNudgeAttempt(id, result); },
         listOpenIds: () => episodeRows,
         recoveryOwnsWake: id => queueRecoveryOwnsWake(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, repo.getById(id)),
       },
@@ -190,7 +190,7 @@ describe("prompt-blocked outstanding work reaches the configured route", () => {
   it("several rows share one alert, persisted acceptance and receipt across reconstructed ticks", async () => {
     await refusal(3); const posts: unknown[] = []; const port = engine(posts);
     expect((await tick(port)).outcome).not.toBe("failed");
-    await vi.waitFor(() => expect(posts).toHaveLength(1));
+    await vi.waitFor(() => { expect(posts).toHaveLength(1); });
     const alert = alerts()[0]!;
     for (const id of episodeRows) expect(JSON.stringify(posts)).toContain(id);
     expect(acceptedAtSink).toHaveLength(1);
@@ -207,7 +207,7 @@ describe("prompt-blocked outstanding work reaches the configured route", () => {
     const row = await refusal(); const posts: unknown[] = [];
     const fallback = await repo.create({ sourceSession: "sender@fixture", destinationSession: seat, body: "retained recovery finding",
       tags: [`recovery-for:${row.qitemId}`], nudge: false });
-    await tick(engine(posts)); await vi.waitFor(() => expect(posts).toHaveLength(1));
+    await tick(engine(posts)); await vi.waitFor(() => { expect(posts).toHaveLength(1); });
     expect(JSON.stringify(posts)).toContain(fallback.qitemId);
     expect(repo.getById(fallback.qitemId)?.body).toBe("retained recovery finding");
     expect(repo.getById(fallback.qitemId)?.state).toBe("pending");
@@ -237,7 +237,7 @@ describe("prompt-blocked outstanding work reaches the configured route", () => {
     await tick(port, { ...opts, now: new Date() });
     expect(posts).toEqual([]);
     await tick(port, opts);
-    await vi.waitFor(() => expect(posts).toHaveLength(1));
+    await vi.waitFor(() => { expect(posts).toHaveLength(1); });
     expect(wakes).toEqual(["lead@fixture"]);
   });
 
@@ -252,7 +252,7 @@ describe("prompt-blocked outstanding work reaches the configured route", () => {
     expect(notes(alert.qitemId).join("\n")).not.toContain("dispatched-to-engine");
     expect(notes(alert.qitemId).join("\n")).not.toContain("ladder-exhausted:");
     reg = registry; await tick(port);
-    await vi.waitFor(() => expect(posts).toHaveLength(1));
+    await vi.waitFor(() => { expect(posts).toHaveLength(1); });
     await tick(port); expect(posts).toHaveLength(1);
   });
 
@@ -307,7 +307,7 @@ describe("prompt-blocked outstanding work reaches the configured route", () => {
     const posts: unknown[] = []; const log = vi.fn();
     const result = await tick(engine(posts), { log });
     expect(result.outcome).not.toBe("failed");
-    await vi.waitFor(() => expect(posts).toHaveLength(1));
+    await vi.waitFor(() => { expect(posts).toHaveLength(1); });
     expect(log).not.toHaveBeenCalled();
   });
 
@@ -394,7 +394,7 @@ describe("prompt-blocked outstanding work reaches the configured route", () => {
 
   it("closing the primary row keeps the remaining episode members and sends no second alert", async () => {
     const row = await refusal(3); const posts: unknown[] = []; const port = engine(posts);
-    await tick(port); await vi.waitFor(() => expect(posts).toHaveLength(1));
+    await tick(port); await vi.waitFor(() => { expect(posts).toHaveLength(1); });
     const id = alerts()[0]!.qitemId;
     repo.update({ qitemId: row.qitemId, actorSession: seat, state: "done", closureReason: "no-follow-on" });
     await tick(port); expect(alerts().map(r => r.qitemId)).toEqual([id]); expect(posts).toHaveLength(1);
@@ -453,8 +453,8 @@ describe("prompt-blocked outstanding work reaches the configured route", () => {
     const reg: LoadResult = { ok: true, entities: [{ ...registry.entities[0]!, prefs: { deliveryClass: "B", availability } }] };
     const port = engine(posts, () => reg); await tick(port);
     const id = alerts()[0]!.qitemId;
-    await vi.waitFor(() => expect(notes(id).filter(n => n.startsWith("delivery-termination:"))).toHaveLength(1));
-    if (availability === "off") await vi.waitFor(() => expect(posts).toHaveLength(1));
+    await vi.waitFor(() => { expect(notes(id).filter(n => n.startsWith("delivery-termination:"))).toHaveLength(1); });
+    if (availability === "off") await vi.waitFor(() => { expect(posts).toHaveLength(1); });
     await tick(port); await tick(port);
     expect(posts).toHaveLength(availability === "off" ? 1 : 0);
     if (availability === "off") expect(JSON.stringify(posts)).not.toContain("<@UFIXTURE>");
@@ -467,7 +467,7 @@ describe("prompt-blocked outstanding work reaches the configured route", () => {
     const reg: LoadResult = { ok: true, entities: [{ ...registry.entities[0]!, prefs: { deliveryClass: "B", availability: "away" } }] };
     const port = engine(posts, () => reg); await tick(port);
     const id = alerts()[0]!.qitemId;
-    await vi.waitFor(() => expect(notes(id).some(n => n.startsWith("delivery-deferral-"))).toBe(true));
+    await vi.waitFor(() => { expect(notes(id).some(n => n.startsWith("delivery-deferral-"))).toBe(true); });
     await tick(port); await tick(port);
     expect(posts).toEqual([]);
     expect(notes(id).filter(n => n.includes("dispatched-to-engine"))).toHaveLength(1);
@@ -499,11 +499,11 @@ describe("prompt-blocked outstanding work reaches the configured route", () => {
 
   it("a new refusal after positive clearing gets a new episode, without reopening the old alert", async () => {
     await refusal(); const posts: unknown[] = []; const port = engine(posts);
-    await tick(port); await vi.waitFor(() => expect(posts).toHaveLength(1));
+    await tick(port); await vi.waitFor(() => { expect(posts).toHaveLength(1); });
     const oldId = alerts()[0]!.qitemId;
     state = "clear"; await tick(port); expect(repo.getById(oldId)?.state).toBe("done");
     state = "blocked"; await refusal(0); await tick(port);
-    await vi.waitFor(() => expect(posts).toHaveLength(2));
+    await vi.waitFor(() => { expect(posts).toHaveLength(2); });
     expect(alerts()[0]!.qitemId).not.toBe(oldId);
     expect(repo.getById(oldId)?.state).toBe("done");
   });
@@ -532,7 +532,7 @@ describe("prompt-blocked outstanding work reaches the configured route", () => {
     db.prepare("UPDATE queue_items SET tags = ? WHERE qitem_id = ?").run("{",bad.qitemId);
     await refusal(); const posts: unknown[] = []; const log=vi.fn();
     for (let i=0;i<2;i++) expect((await tick(engine(posts),{log})).outcome).not.toBe("failed");
-    await vi.waitFor(() => expect(posts).toHaveLength(1));
+    await vi.waitFor(() => { expect(posts).toHaveLength(1); });
   });
 
   it("an unreadable episode member leaves other destinations actionable", async () => {
@@ -546,7 +546,7 @@ describe("prompt-blocked outstanding work reaches the configured route", () => {
     db.prepare("UPDATE queue_items SET tags = ? WHERE qitem_id = ?").run("{", member.qitemId);
     await refusal(); const posts: unknown[] = []; const port = engine(posts); const log = vi.fn();
     for (let i = 0; i < 2; i++) expect((await tick(port, { log })).outcome).not.toBe("failed");
-    await vi.waitFor(() => expect(posts).toHaveLength(1));
+    await vi.waitFor(() => { expect(posts).toHaveLength(1); });
     expect(JSON.stringify(posts)).toContain(episodeRows[0]);
     expect(JSON.stringify(posts)).not.toContain(primary.qitemId);
     expect(log.mock.calls.filter(([message]) => String(message).includes(member.qitemId))).toHaveLength(2);

@@ -35,7 +35,7 @@ function ackServer(handler: (body: string, reply: (json: string) => void) => voi
       });
     });
     server.listen(0, "127.0.0.1", () => {
-      cleanups.push(() => new Promise<void>((done) => { server.closeAllConnections(); server.close(() => done()); }));
+      cleanups.push(() => new Promise<void>((done) => { server.closeAllConnections(); server.close(() => { done(); }); }));
       const address = server.address();
       if (!address || typeof address === "string") { reject(new Error("expected a TCP listener")); return; }
       resolve({ url: `http://127.0.0.1:${String(address.port)}`, acks });
@@ -134,7 +134,7 @@ describe("the seat gate in the relay, daemon stopped", () => {
 describe("the seat gate when its store cannot be written", () => {
   it("fails closed: a marked prompt that could not be recorded does not reach the agent, and is not acked", async () => {
     const s = seat();
-    const server = await ackServer((_body, reply) => reply('{"block":false}'));
+    const server = await ackServer((_body, reply) => { reply('{"block":false}'); });
     mkdirSync(seenDir(s), { recursive: true });
     chmodSync(seenDir(s), 0o500);
     cleanups.push(() => { chmodSync(seenDir(s), 0o700); });
@@ -177,7 +177,7 @@ describe("the gate runs first in the relay", () => {
 
   it("the control for the two pins that count acks: a first copy is acked", async () => {
     const s = seat();
-    const server = await ackServer((_body, reply) => reply('{"block":false}'));
+    const server = await ackServer((_body, reply) => { reply('{"block":false}'); });
     const seen = await firstStdout(s, `x\n\n${marker("m-1")}`, { OPENRIG_URL: server.url, OPENRIG_ACTIVITY_HOOK_TOKEN: "t" });
     await seen.exited;
     expect(server.acks).toHaveLength(1);
@@ -186,7 +186,7 @@ describe("the gate runs first in the relay", () => {
   it("still acks a repeat, so an ack lost the first time is made good", async () => {
     const s = seat();
     submit(s, `x\n\n${marker("m-1")}`);
-    const server = await ackServer((_body, reply) => reply('{"block":false}'));
+    const server = await ackServer((_body, reply) => { reply('{"block":false}'); });
     const seen = await firstStdout(s, `x\n\n${marker("m-1")}`, { OPENRIG_URL: server.url, OPENRIG_ACTIVITY_HOOK_TOKEN: "t" });
     await seen.exited;
     expect(server.acks).toHaveLength(1);
@@ -195,12 +195,12 @@ describe("the gate runs first in the relay", () => {
   it("prints one decision when the gate and the daemon both block", async () => {
     const s = seat();
     submit(s, `x\n\n${marker("m-1")}`);
-    const server = await ackServer((_body, reply) => reply('{"block":true}'));
+    const server = await ackServer((_body, reply) => { reply('{"block":true}'); });
     let out = "";
     await new Promise<void>((done) => {
       const child = spawn(process.execPath, [RELAY], { env: hookEnv(s, { OPENRIG_URL: server.url, OPENRIG_ACTIVITY_HOOK_TOKEN: "t" }), stdio: ["pipe", "pipe", "ignore"] });
       child.stdout.on("data", (c: Buffer) => { out += c.toString(); });
-      child.on("close", () => done());
+      child.on("close", () => { done(); });
       child.stdin.end(JSON.stringify({ hook_event_name: "UserPromptSubmit", prompt: `x\n\n${marker("m-1")}` }));
     });
     expect(out.trim().split("\n")).toHaveLength(1);

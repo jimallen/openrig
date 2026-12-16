@@ -359,8 +359,8 @@ describe("wake drain: a native wake is left to the ack or the sweeper", () => {
     events.length = 0;
     let writes = 0; const notices: string[] = [];
     const onSettled = createNativeSettlementHandler({
-      recordNudgeAttempt: (id, result) => repo.recordNudgeAttempt(id, result),
-      recordNativeTargetReplaced: (id) => repo.recordNativeTargetReplaced(id),
+      recordNudgeAttempt: (id, result) => { repo.recordNudgeAttempt(id, result); },
+      recordNativeTargetReplaced: (id) => { repo.recordNativeTargetReplaced(id); },
       sendNotice: (_to, text) => { notices.push(text); return Promise.resolve(undefined); },
       isAgentSeat: (sender) => sender === SENDER,
     });
@@ -406,7 +406,7 @@ describe("wake drain: a native wake is left to the ack or the sweeper", () => {
     const result = await inbox.deliver({ messageClass: "content", sessionName: SEAT, senderSession: SENDER, text: "wake", endpoint: eligible.endpoint, auditPointer: item.qitemId });
     const id = result.outboxIds[0]!;
     expect(outbox.settleNative(id, "failed", { path: "native", evidence: "native_unconfirmed", detail: "boundary_without_ack" })).toBe(true);
-    const deps = { recordNudgeAttempt: (qid: typeof item.qitemId, value: string) => repo.recordNudgeAttempt(qid, value), recordNativeTargetReplaced: (qid: typeof item.qitemId) => repo.recordNativeTargetReplaced(qid), sendNotice: () => Promise.resolve(undefined), isAgentSeat: () => false };
+    const deps = { recordNudgeAttempt: (qid: typeof item.qitemId, value: string) => { repo.recordNudgeAttempt(qid, value); }, recordNativeTargetReplaced: (qid: typeof item.qitemId) => { repo.recordNativeTargetReplaced(qid); }, sendNotice: () => Promise.resolve(undefined), isAgentSeat: () => false };
     await failOverToTmux(deps, {
       reportHandlerError: (_id, error) => { throw error; },
       seatDirectory: { fate: () => ({ kind: "live", nodeId: mintNodeId("node-a"), occupantGeneration: null }) },
@@ -436,7 +436,7 @@ describe("wake drain: a native wake is left to the ack or the sweeper", () => {
     if (!nonce) throw new Error("native write had no nonce");
     expect(writes).toBe(1);
     expect(outbox.settleNative(id, "failed", { path: "native", evidence: "native_unconfirmed", detail: "boundary_without_ack" })).toBe(true);
-    const deps = { recordNudgeAttempt: (qid: typeof item.qitemId, value: string) => repo.recordNudgeAttempt(qid, value), recordNativeTargetReplaced: (qid: typeof item.qitemId) => repo.recordNativeTargetReplaced(qid), sendNotice: () => Promise.resolve(undefined), isAgentSeat: () => false };
+    const deps = { recordNudgeAttempt: (qid: typeof item.qitemId, value: string) => { repo.recordNudgeAttempt(qid, value); }, recordNativeTargetReplaced: (qid: typeof item.qitemId) => { repo.recordNativeTargetReplaced(qid); }, sendNotice: () => Promise.resolve(undefined), isAgentSeat: () => false };
     await failOverToTmux(deps, {
       reportHandlerError: (_id, error) => { throw error; },
       seatDirectory: { fate: () => ({ kind: "removed", reason: "target replaced" }) },
@@ -478,9 +478,9 @@ describe("OS adapters", () => {
   function scratchSocket(onData: (s: string) => void): Promise<{ path: string; server: Server }> {
     const dir = mkdtempSync(join(tmpdir(), "nc3-sock-"));
     const path = join(dir, "inbox.sock");
-    const server = createServer((c) => { let buf = ""; c.on("data", (b) => { buf += b.toString(); }); c.on("end", () => onData(buf)); });
+    const server = createServer((c) => { let buf = ""; c.on("data", (b) => { buf += b.toString(); }); c.on("end", () => { onData(buf); }); });
     cleanups.push(() => { server.close(); rmSync(dir, { recursive: true, force: true }); });
-    return new Promise((r) => server.listen(path, () => r({ path, server })));
+    return new Promise((r) => server.listen(path, () => { r({ path, server }); }));
   }
 
   it("writeSocketLines writes one JSON object per line to a real socket and reports all", async () => {
@@ -509,7 +509,7 @@ describe("OS adapters", () => {
     const held: import("node:net").Socket[] = [];
     const server = createServer((c) => { c.pause(); held.push(c); }); // never reads, never closes
     cleanups.push(() => { for (const c of held) c.destroy(); server.close(); rmSync(dir, { recursive: true, force: true }); });
-    await new Promise<void>((r) => server.listen(path, () => r()));
+    await new Promise<void>((r) => server.listen(path, () => { r(); }));
     fakeWriterTimers(); // the clock never advances: an answer here did not wait for the write timeout
     // workspaces-ktm (verify-qa2): a bounded wait for the answer, which gives up with its evidence instead of a race whose
     // sentinel only fails the assertion below
@@ -533,7 +533,7 @@ describe("OS adapters", () => {
     const held: import("node:net").Socket[] = [];
     const server = createServer((c) => { c.pause(); held.push(c); });
     cleanups.push(() => { for (const c of held) c.destroy(); server.close(); rmSync(dir, { recursive: true, force: true }); });
-    await new Promise<void>((r) => server.listen(path, () => r()));
+    await new Promise<void>((r) => server.listen(path, () => { r(); }));
     fakeWriterTimers();
     let answer: string | null = null;
     const pending = writeSocketLines(path, [{ type: "user", message: { role: "user", content: "x".repeat(32 * 1024 * 1024) } }]).then((r) => { answer = r; return r; });
@@ -566,7 +566,7 @@ describe("OS adapters", () => {
       c.on("error", () => { writeFailed = true; });
     });
     cleanups.push(() => { peer?.destroy(); server.close(); rmSync(dir, { recursive: true, force: true }); });
-    await new Promise<void>((r) => server.listen(path, () => r()));
+    await new Promise<void>((r) => server.listen(path, () => { r(); }));
     fakeWriterTimers();
     expect(await writeSocketLines(path, [{ type: "user", message: { role: "user", content: "hi" } }])).toBe("all");
     const write = () => { peer!.write("probe\n", (err) => { if (err) writeFailed = true; }); };
@@ -590,13 +590,13 @@ describe("OS adapters", () => {
 
   it("writeSocketLines reports none when no socket answers", async () => {
     const dir = mkdtempSync(join(tmpdir(), "nc3-nosock-"));
-    cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
+    cleanups.push(() => { rmSync(dir, { recursive: true, force: true }); });
     expect(await writeSocketLines(join(dir, "absent.sock"), [{ a: 1 }])).toBe("none");
   });
 
   it("fileIncludes finds a needle across a chunk edge and says false for an unreadable file", () => {
     const dir = mkdtempSync(join(tmpdir(), "nc3-file-"));
-    cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
+    cleanups.push(() => { rmSync(dir, { recursive: true, force: true }); });
     const p = join(dir, "t.jsonl");
     writeFileSync(p, "x".repeat(10) + "NEEDLE" + "y".repeat(10));
     for (let chunk = 3; chunk <= 30; chunk++) expect(fileIncludes(p, "NEEDLE", chunk)).toBe(true);
@@ -691,7 +691,7 @@ describe("relay process: the block answer reaches Claude's stdout", () => {
         res.end(JSON.stringify(req.url === "/api/activity/native-ack" ? reply : { ok: true }));
       });
     });
-    await new Promise<void>((r) => server.listen(0, "127.0.0.1", () => r()));
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", () => { r(); }));
     const port = (server.address() as { port: number }).port;
     const home = mkdtempSync(join(tmpdir(), "nc3-relay-"));
     cleanups.push(() => { server.close(); rmSync(home, { recursive: true, force: true }); });
@@ -823,7 +823,7 @@ describe("OF-180 N7: failOverToTmux sends a wake group once and settles every ro
     const rows = new Map([["wake-intent-a", entry("wake-intent-a", "qitem-a")], ["wake-intent-b", entry("wake-intent-b", "qitem-b")]]);
     return { sent, settled, recorded,
       deps: { recordNudgeAttempt: (q: string, r: string) => { recorded.push([q, r]); }, recordNativeTargetReplaced: () => {}, sendNotice: () => Promise.resolve(undefined), isAgentSeat: () => false },
-      io: { reportHandlerError: (id: string, error: unknown) => console.warn(`[native-inbox] settlement handler failed for ${id}`, error), seatDirectory: { fate: () => ({ kind: "live" as const, occupantGeneration: null }) }, send: (f: { body: string; outboxIds: string[] }) => { sent.push({ body: f.body, ids: f.outboxIds }); return Promise.resolve(sendResult); },
+      io: { reportHandlerError: (id: string, error: unknown) => { console.warn(`[native-inbox] settlement handler failed for ${id}`, error); }, seatDirectory: { fate: () => ({ kind: "live" as const, occupantGeneration: null }) }, send: (f: { body: string; outboxIds: string[] }) => { sent.push({ body: f.body, ids: f.outboxIds }); return Promise.resolve(sendResult); },
         labelFor: () => ({ path: "tmux" as const, evidence: "render_verified" as const }),
         settleFallback: (id: string, state: string) => { settled.push([id, state]); return true; },
         getById: (id: string) => rows.get(id) } };

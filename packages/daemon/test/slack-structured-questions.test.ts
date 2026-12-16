@@ -312,15 +312,15 @@ describe("structured human questions (#193)", () => {
           posts.push(body); return Promise.resolve(reply({ ok: true, ts: `${String(posts.length)}.1` }));
         }),
       });
-      stops.push(() => wire.stop()); wire.startServices?.();
-      await vi.waitFor(() => expect(sockets).toHaveLength(1));
+      stops.push(() => { wire.stop(); }); wire.startServices?.();
+      await vi.waitFor(() => { expect(sockets).toHaveLength(1); });
       socket = sockets[0]!;
       socket.onopen?.();
       // Post the decision the way the outbound driver does, and wait for its receipt.
       const alert = async () => (await makeQueuePorts(repo, { loadHumanRegistry: () => registry }).listHumanAlerts({}))[0];
       decisionId = (await repo.create({ ...request, humanIntent: "decision", humanQuestions: questions })).qitemId;
       wire.dispatcher.dispatch("post_message", human, await alert());
-      await vi.waitFor(async () => expect(await alert()).toBeUndefined());
+      await vi.waitFor(async () => { expect(await alert()).toBeUndefined(); });
     });
     let decisionId: string;
     let resolveOverride: ((input: { qitemId: string; actorSession: string; decision: string }) => Promise<"resolved" | "already-resolved" | "not-applicable">) | undefined;
@@ -359,7 +359,7 @@ describe("structured human questions (#193)", () => {
           actions: [{ type: "button", block_id: `or-q:${questionId}`, action_id: `or-opt:${optionId}`, value: optionId, action_ts: actionTs }],
         },
       }) });
-      await vi.waitFor(() => expect(finals(`e-${actionTs}`).length).toBe(before + 1));
+      await vi.waitFor(() => { expect(finals(`e-${actionTs}`).length).toBe(before + 1); });
       return finals(`e-${actionTs}`).at(-1)!;
     }
     const repliesToSeat = () => repo.list({ limit: 100 }).filter((q) => q.destinationSession === "author@rig");
@@ -370,7 +370,7 @@ describe("structured human questions (#193)", () => {
         .find((q) => q.qitemId === item.qitemId);
       const root = `${String(posts.length + 1)}.1`;
       wire.dispatcher.dispatch("post_message", human, await alert());
-      await vi.waitFor(async () => expect(await alert()).toBeUndefined());
+      await vi.waitFor(async () => { expect(await alert()).toBeUndefined(); });
       return { id: item.qitemId, root };
     }
 
@@ -382,7 +382,7 @@ describe("structured human questions (#193)", () => {
         type: "message", user: "UFOUNDER", text, ts, thread_ts: opts.root ?? "1.1", channel: "C-TEST",
         ...(opts.files ? { subtype: "file_share", files: opts.files } : {}),
       } } }) });
-      await vi.waitFor(() => expect(finals(envelopeId).length).toBe(before + 1));
+      await vi.waitFor(() => { expect(finals(envelopeId).length).toBe(before + 1); });
     }
 
     it("posts the buttons, records each click, and resolves back to the seat once every question is answered", async () => {
@@ -426,7 +426,7 @@ describe("structured human questions (#193)", () => {
       const withDetail = await repo.create({ ...request, humanIntent: "decision", humanQuestions: [questions[0]!], humanDetail: "Benchmarks: Postgres 2x faster on our load." });
       const alert = (await makeQueuePorts(repo, { loadHumanRegistry: () => registry }).listHumanAlerts({})).find((q) => q.qitemId === withDetail.qitemId);
       wire.dispatcher.dispatch("post_message", human, alert);
-      await vi.waitFor(() => expect(posts).toHaveLength(3));
+      await vi.waitFor(() => { expect(posts).toHaveLength(3); });
       const [root, detail] = [posts[1]!, posts[2]!];
       expect(root["thread_ts"]).toBeUndefined();
       expect(JSON.stringify(root["blocks"])).toContain("or-opt:pg");
@@ -441,10 +441,10 @@ describe("structured human questions (#193)", () => {
 
     it("confirms each click in the decision's thread, naming what is still unanswered", async () => {
       await click("db", "pg");
-      await vi.waitFor(() => expect(threadAcks()).toHaveLength(1));
+      await vi.waitFor(() => { expect(threadAcks()).toHaveLength(1); });
       expect(threadAcks()[0]).toBe("Recorded: Which database?: Postgres. Still to answer: Ship this week?");
       await click("ship", "yes");
-      await vi.waitFor(() => expect(threadAcks()).toHaveLength(2));
+      await vi.waitFor(() => { expect(threadAcks()).toHaveLength(2); });
       expect(threadAcks()[1]).toBe("All answered, sent back: Which database?: Postgres; Ship this week?: Yes");
     });
 
@@ -456,12 +456,12 @@ describe("structured human questions (#193)", () => {
       const secret = await repo.create({ ...request, humanIntent: "decision", humanQuestions: secretQuestions });
       const alert = async () => (await makeQueuePorts(repo, { loadHumanRegistry: () => registry }).listHumanAlerts({})).find((q) => q.qitemId === secret.qitemId);
       wire.dispatcher.dispatch("post_message", human, await alert());
-      await vi.waitFor(async () => expect(await alert()).toBeUndefined()); // posted and its thread mapped
+      await vi.waitFor(async () => { expect(await alert()).toBeUndefined(); }); // posted and its thread mapped
       const acks = () => posts.filter((p) => p["thread_ts"] === "2.1").map((p) => String(p["text"]));
 
       await click("tok", "a", { root: "2.1" });
       await click("ship", "yes", { root: "2.1" });
-      await vi.waitFor(() => expect(acks()).toHaveLength(2));
+      await vi.waitFor(() => { expect(acks()).toHaveLength(2); });
       expect(acks().join("\n")).not.toContain("xoxb-LEAK");
       expect(acks()[1]).toContain("[redacted-secret]");
     });
@@ -471,7 +471,7 @@ describe("structured human questions (#193)", () => {
       vi.spyOn(repo, "create").mockImplementationOnce(() => { return Promise.reject(new Error("database is locked")); }).mockImplementation(create);
       await click("db", "pg");
       expect(await click("ship", "yes")).toMatchObject({ status: "handler-failed" });
-      await vi.waitFor(() => expect(repo.getById(mintQitemId(decisionId))?.state).toBe("done"));
+      await vi.waitFor(() => { expect(repo.getById(mintQitemId(decisionId))?.state).toBe("done"); });
       expect(repliesToSeat()).toHaveLength(1);
     });
 
@@ -485,18 +485,18 @@ describe("structured human questions (#193)", () => {
     // A refused or unrecorded click is answered in the thread, once per click (0.6.9).
     it("tells an unregistered sender in the thread who may answer, and records nothing", async () => {
       expect(await click("db", "pg", { user: "USTRANGER" })).toMatchObject({ status: "refused", reason: "unregistered" });
-      await vi.waitFor(() => expect(threadAcks()).toEqual([CLICK_REPLIES.unregistered]));
+      await vi.waitFor(() => { expect(threadAcks()).toEqual([CLICK_REPLIES.unregistered]); });
       expect(repo.getById(mintQitemId(decisionId))?.humanAnswers).toBeNull();
     });
 
     it("says a decision is no longer waiting for answers, once, and never answers Slack's redelivery of a click it already handled", async () => {
       await click("db", "pg");
       await click("ship", "no", { actionTs: "2000.1" });
-      await vi.waitFor(() => expect(threadAcks()).toHaveLength(2)); // Recorded …, All answered …
+      await vi.waitFor(() => { expect(threadAcks()).toHaveLength(2); }); // Recorded …, All answered …
       await click("ship", "no", { actionTs: "2000.1" }); // Socket Mode redelivery of the final click
       await click("ship", "yes", { actionTs: "2001.1" }); // a real late click
       await click("ship", "yes", { actionTs: "2001.1" }); // and its redelivery
-      await vi.waitFor(() => expect(threadAcks()).toHaveLength(3));
+      await vi.waitFor(() => { expect(threadAcks()).toHaveLength(3); });
       expect(threadAcks()[2]).toBe(CLICK_REPLIES.closed);
       expect(threadAcks().filter((t) => t === CLICK_REPLIES.closed)).toHaveLength(1);
       expect(repliesToSeat()).toHaveLength(1);
@@ -504,9 +504,9 @@ describe("structured human questions (#193)", () => {
 
     it("tells the person when a button no longer matches the decision, or its message can't be matched", async () => {
       await click("db", "mysql");
-      await vi.waitFor(() => expect(threadAcks()).toEqual([CLICK_REPLIES.stale]));
+      await vi.waitFor(() => { expect(threadAcks()).toEqual([CLICK_REPLIES.stale]); });
       await click("db", "pg", { root: "9.9" }); // a message with no decision mapped to it
-      await vi.waitFor(() => expect(posts.filter((p) => p["thread_ts"] === "9.9").map((p) => String(p["text"]))).toEqual([CLICK_REPLIES.unmapped]));
+      await vi.waitFor(() => { expect(posts.filter((p) => p["thread_ts"] === "9.9").map((p) => String(p["text"]))).toEqual([CLICK_REPLIES.unmapped]); });
       expect(repo.getById(mintQitemId(decisionId))?.humanAnswers).toBeNull();
     });
 
@@ -515,7 +515,7 @@ describe("structured human questions (#193)", () => {
       await click("db", "pg", { user: "USTRANGER", actionTs: "2100.1" });
       expect(threadAcks()).toEqual([]);
       await click("db", "pg", { user: "USTRANGER", actionTs: "2100.1" }); // Socket Mode redelivery
-      await vi.waitFor(() => expect(threadAcks()).toEqual([CLICK_REPLIES.unregistered]));
+      await vi.waitFor(() => { expect(threadAcks()).toEqual([CLICK_REPLIES.unregistered]); });
       await click("db", "pg", { user: "USTRANGER", actionTs: "2100.1" }); // and once posted, never again
       expect(threadAcks()).toEqual([CLICK_REPLIES.unregistered]);
     });
@@ -528,7 +528,7 @@ describe("structured human questions (#193)", () => {
       expect(repo.getById(mintQitemId(decisionId))).toMatchObject({ state: "done", humanAnswers: { db: "pg", ship: "yes" } });
       expect(threadAcks()).toHaveLength(1);
       await click("ship", "yes", { actionTs: "2200.1" }); // Socket Mode redelivery of that click
-      await vi.waitFor(() => expect(threadAcks()).toHaveLength(2));
+      await vi.waitFor(() => { expect(threadAcks()).toHaveLength(2); });
       expect(threadAcks()[1]).toBe(CLICK_REPLIES.onRecord);
       await click("ship", "yes", { actionTs: "2200.1" }); // and once posted, never again
       expect(threadAcks()).toHaveLength(2);
@@ -543,15 +543,15 @@ describe("structured human questions (#193)", () => {
       } });
       rateLimitThreadPosts = 1;
       socket.onmessage?.({ data: strangerClick("2300.1") });
-      await vi.waitFor(() => expect(rateLimited, "the reply hit the 429 and is waiting").toBe(1));
+      await vi.waitFor(() => { expect(rateLimited, "the reply hit the 429 and is waiting").toBe(1); });
       // The restart: stop this run inside the wait, start the next, and Slack redelivers the click to it.
       wire.stop();
       const restarted = buildSlackGatewayWire(wireOpts);
-      stops.push(() => restarted.stop()); restarted.startServices?.();
-      await vi.waitFor(() => expect(sockets).toHaveLength(2));
+      stops.push(() => { restarted.stop(); }); restarted.startServices?.();
+      await vi.waitFor(() => { expect(sockets).toHaveLength(2); });
       sockets[1]!.onopen?.();
       sockets[1]!.onmessage?.({ data: strangerClick("2300.1") });
-      await vi.waitFor(() => expect(threadAcks()).toEqual([CLICK_REPLIES.unregistered]));
+      await vi.waitFor(() => { expect(threadAcks()).toEqual([CLICK_REPLIES.unregistered]); });
       await new Promise((resolve) => setTimeout(resolve, 1_300)); // the stopped run's old retry window
       expect(threadAcks(), "the stopped run never posts its retry").toEqual([CLICK_REPLIES.unregistered]);
     });
@@ -560,7 +560,7 @@ describe("structured human questions (#193)", () => {
       resolveOverride = () => Promise.resolve("not-applicable");
       await click("db", "pg");
       await click("ship", "yes");
-      await vi.waitFor(() => expect(threadAcks()).toContain(CLICK_REPLIES.notClosed));
+      await vi.waitFor(() => { expect(threadAcks()).toContain(CLICK_REPLIES.notClosed); });
     });
 
     it("still confirms a hand-back that the dead-letter retry lands", async () => {
@@ -568,7 +568,7 @@ describe("structured human questions (#193)", () => {
       vi.spyOn(repo, "create").mockImplementationOnce(() => { return Promise.reject(new Error("database is locked")); }).mockImplementation(create);
       await click("db", "pg");
       await click("ship", "yes");
-      await vi.waitFor(() => expect(threadAcks().some((t) => t.startsWith("All answered"))).toBe(true));
+      await vi.waitFor(() => { expect(threadAcks().some((t) => t.startsWith("All answered"))).toBe(true); });
       expect(threadAcks().filter((t) => t.startsWith("Your answers are recorded, but handing them back failed"))).toHaveLength(1);
     });
 

@@ -64,15 +64,15 @@ describe("emqy9 remaining SQLite numeric boundaries", () => {
       endpoints.upsert({ ...base, claudePid: null });
       expect(endpoints.get(id)?.claudePid).toBeNull();
       for (const bad of BAD_WRITE_INTS) {
-        expect(() => endpoints.upsert({ ...base, claudePid: bad })).toThrow("stored_numeric_unavailable");
-        expect(() => endpoints.repairProbe({
+        expect(() => { endpoints.upsert({ ...base, claudePid: bad }); }).toThrow("stored_numeric_unavailable");
+        expect(() => { endpoints.repairProbe({
           nodeId: id,
           claudePid: bad,
           execPath: "/usr/bin/claude",
           version: "2.1.1",
           nameEnvelope: true,
           was: "fail:probe_error",
-        })).toThrow("stored_numeric_unavailable");
+        }); }).toThrow("stored_numeric_unavailable");
       }
     } finally { db.close(); }
   });
@@ -185,7 +185,7 @@ describe("emqy9 remaining SQLite numeric boundaries", () => {
       expect(qStore.rigWaitMinutes(rig.id)).toBeNull();
 
       for (const bad of BAD_WRITE_INTS) {
-        expect(() => records.setRigQuestionAutoAnswerMinutes(rig.id, bad)).toThrow("stored_numeric_unavailable");
+        expect(() => { records.setRigQuestionAutoAnswerMinutes(rig.id, bad); }).toThrow("stored_numeric_unavailable");
       }
 
       const nowMs = Date.parse("2026-12-15T10:00:00.000Z");
@@ -278,8 +278,8 @@ describe("emqy9 remaining SQLite numeric boundaries", () => {
       expect(boot.listRunActions("run-1")[0]?.seq).toBe(1);
 
       for (const bad of BAD_WRITE_INTS) {
-        expect(() => boot.insertAction("act-bad", "run-1", bad, "runtime_check", null, null, "completed")).toThrow("stored_numeric_unavailable");
-        expect(() => ext.record({
+        expect(() => { boot.insertAction("act-bad", "run-1", bad, "runtime_check", null, null, "completed"); }).toThrow("stored_numeric_unavailable");
+        expect(() => { ext.record({
           id: "ext-bad",
           bootstrapId: "run-1",
           seq: bad,
@@ -289,7 +289,7 @@ describe("emqy9 remaining SQLite numeric boundaries", () => {
           commandPreview: "brew install x",
           status: "ok",
           detail: { stdout: null, errorMessage: null, durationMs: 1 },
-        })).toThrow("stored_numeric_unavailable");
+        }); }).toThrow("stored_numeric_unavailable");
       }
 
       for (const bad of BAD_STORED_INTS) {
@@ -361,8 +361,8 @@ describe("emqy9 remaining SQLite numeric boundaries", () => {
         db.prepare("UPDATE outbox_entries SET attempts = ?, lane = 2 WHERE outbox_id = ?").run(bad, id);
         expect(() => queued.openRowsFor("dev@rig", 10)).toThrow("stored_numeric_unavailable");
         expect(() => outbox.getById(id)).toThrow("stored_numeric_unavailable");
-        expect(() => store.recordHopPause(id, "busy", Date.now() + 60_000)).toThrow("stored_numeric_unavailable");
-        expect(() => store.releaseClaim(id)).toThrow("stored_numeric_unavailable");
+        expect(() => { store.recordHopPause(id, "busy", Date.now() + 60_000); }).toThrow("stored_numeric_unavailable");
+        expect(() => { store.releaseClaim(id); }).toThrow("stored_numeric_unavailable");
 
         db.prepare("UPDATE outbox_entries SET attempts = 1, lane = ? WHERE outbox_id = ?").run(bad, id);
         expect(() => queued.openRowsFor("dev@rig", 10)).toThrow("stored_numeric_unavailable");
@@ -377,30 +377,30 @@ describe("emqy9 remaining SQLite numeric boundaries", () => {
       const returns = new SqliteReplacementReturns(db);
       const key = JSON.stringify(["node", "n1"]);
       db.prepare("INSERT INTO replacement_returns (cohort_key, sender, seal, state) VALUES (?, 'cos@rig', ?, 'open')").run(key, 9007199254740993n);
-      expect(() => returns.sweep(() => "created")).toThrow("stored_numeric_unavailable");
+      expect(() => { returns.sweep(() => "created"); }).toThrow("stored_numeric_unavailable");
 
       db.prepare("UPDATE replacement_returns SET seal = ?, state = 'sealed' WHERE cohort_key = ?").run(Number.MAX_SAFE_INTEGER, key);
-      expect(() => returns.settle(
+      expect(() => { returns.settle(
         { id: messageId("m1"), sender: "cos@rig", target: { kind: "node", nodeId: nodeId("n1") }, seat: "dev@rig", generation: null, verdict: "absent" },
         () => true,
         () => "created",
-      )).toThrow("stored_numeric_unavailable");
+      ); }).toThrow("stored_numeric_unavailable");
 
       db.prepare("DELETE FROM replacement_returns").run();
       for (const bad of [Buffer.from([1]), "bad", 1.5]) {
         db.prepare("INSERT INTO replacement_returns (cohort_key, sender, seal, state) VALUES (?, 'cos@rig', ?, 'open')").run(key, bad);
-        expect(() => returns.sweep(() => "created")).toThrow("stored_numeric_unavailable");
+        expect(() => { returns.sweep(() => "created"); }).toThrow("stored_numeric_unavailable");
         db.prepare("DELETE FROM replacement_returns").run();
       }
 
       // Corrupt sealed row hidden below a higher integer seal (MAX(seal) = 2 would mask 1.5 without preflight)
       db.prepare("INSERT INTO replacement_returns (cohort_key, sender, seal, state) VALUES (?, 'cos@rig', 1.5, 'sealed')").run(key);
       db.prepare("INSERT INTO replacement_returns (cohort_key, sender, seal, state) VALUES (?, 'cos@rig', 2, 'sealed')").run(key);
-      expect(() => returns.settle(
+      expect(() => { returns.settle(
         { id: messageId("m2"), sender: "cos@rig", target: { kind: "node", nodeId: nodeId("n1") }, seat: "dev@rig", generation: null, verdict: "absent" },
         () => true,
         () => "created",
-      )).toThrow("stored_numeric_unavailable");
+      ); }).toThrow("stored_numeric_unavailable");
     } finally { db.close(); }
   });
 
@@ -447,10 +447,10 @@ describe("emqy9 remaining SQLite numeric boundaries", () => {
       expect(edg.getExecution("e1")?.attempt).toBe(1);
 
       for (const bad of BAD_WRITE_INTS) {
-        expect(() => edg.insertExecution({ ...validExec, executionId: "e-bad-a", attempt: bad })).toThrow("stored_numeric_unavailable");
+        expect(() => { edg.insertExecution({ ...validExec, executionId: "e-bad-a", attempt: bad }); }).toThrow("stored_numeric_unavailable");
         expect(() => edg.insertExecutionIfAbsent({ ...validExec, executionId: "e-bad-b", exitCode: bad })).toThrow("stored_numeric_unavailable");
         expect(() => edg.updateExecution({ ...validExec, exitCode: bad })).toThrow("stored_numeric_unavailable");
-        expect(() => edg.insertCertificate({
+        expect(() => { edg.insertCertificate({
           certId: "c-bad",
           graphId: "g1",
           graphHash: "h1",
@@ -462,7 +462,7 @@ describe("emqy9 remaining SQLite numeric boundaries", () => {
           selectorKind: { kind: "deterministic" },
           selectorTokens: { kind: "measured", value: bad },
           createdAt: now,
-        })).toThrow("stored_numeric_unavailable");
+        }); }).toThrow("stored_numeric_unavailable");
       }
     } finally { db.close(); }
   });

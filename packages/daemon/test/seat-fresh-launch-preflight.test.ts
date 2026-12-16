@@ -63,7 +63,7 @@ function makeNodeAgyFsOps(): AgyAdapterFsOps {
   return {
     readFile: (p) => fs.readFileSync(p, "utf-8"),
     readFileBytes: (p) => fs.readFileSync(p),
-    writeFile: (p, c) => fs.writeFileSync(p, c, "utf-8"),
+    writeFile: (p, c) => { fs.writeFileSync(p, c, "utf-8"); },
     exists: (p) => fs.existsSync(p),
     mkdirp: (p) => fs.mkdirSync(p, { recursive: true, mode: 0o700 }),
     readdir: (dir) => fs.readdirSync(dir),
@@ -79,9 +79,9 @@ function makeNodeAgyFsOps(): AgyAdapterFsOps {
       walk(dir, "");
       return results;
     },
-    removeFile: (p) => fs.unlinkSync(p),
+    removeFile: (p) => { fs.unlinkSync(p); },
     statMode: (p) => fs.statSync(p).mode,
-    chmod: (p, mode) => fs.chmodSync(p, mode),
+    chmod: (p, mode) => { fs.chmodSync(p, mode); },
     lstat: (p) => {
       try {
         const st = fs.lstatSync(p);
@@ -94,8 +94,8 @@ function makeNodeAgyFsOps(): AgyAdapterFsOps {
         throw err;
       }
     },
-    mkdir0700: (p) => fs.mkdirSync(p, { mode: 0o700 }),
-    writeFileAtomic: (p, c) => writeFileAtomicWithMode(p, c, 0o600),
+    mkdir0700: (p) => { fs.mkdirSync(p, { mode: 0o700 }); },
+    writeFileAtomic: (p, c) => { writeFileAtomicWithMode(p, c, 0o600); },
   };
 }
 
@@ -571,10 +571,10 @@ describe("SeatLifecycleService.launchFresh occupant-independent preflights befor
         rigBodyGuardScript: path.join(seatCwd, "nonexistent-rig-body-guard.mjs"),
         fsOps: {
           readFile: (p) => fs.readFileSync(p, "utf-8"),
-          writeFile: (p, c) => fs.writeFileSync(p, c, "utf-8"),
+          writeFile: (p, c) => { fs.writeFileSync(p, c, "utf-8"); },
           exists: (p) => fs.existsSync(p),
           mkdirp: (p) => fs.mkdirSync(p, { recursive: true }),
-          copyFile: (s, d) => fs.copyFileSync(s, d),
+          copyFile: (s, d) => { fs.copyFileSync(s, d); },
         },
       });
       const service = buildService({ "claude-code": claudeAdapter });
@@ -620,10 +620,10 @@ describe("SeatLifecycleService.launchFresh occupant-independent preflights befor
         mcpTrustIo: NODE_PATH_JUDGE_IO,
         fsOps: {
           readFile: (p) => fs.readFileSync(p, "utf-8"),
-          writeFile: (p, c) => fs.writeFileSync(p, c, "utf-8"),
+          writeFile: (p, c) => { fs.writeFileSync(p, c, "utf-8"); },
           exists: (p) => fs.existsSync(p),
           mkdirp: (p) => fs.mkdirSync(p, { recursive: true }),
-          copyFile: (s, d) => fs.copyFileSync(s, d),
+          copyFile: (s, d) => { fs.copyFileSync(s, d); },
         },
       });
       const service = buildService({ "claude-code": claudeAdapter });
@@ -652,10 +652,10 @@ describe("SeatLifecycleService.launchFresh occupant-independent preflights befor
         readSeatMcpServers: () => ({ ok: false, error: "corrupt seat MCP selection" }),
         fsOps: {
           readFile: (p) => fs.readFileSync(p, "utf-8"),
-          writeFile: (p, c) => fs.writeFileSync(p, c, "utf-8"),
+          writeFile: (p, c) => { fs.writeFileSync(p, c, "utf-8"); },
           exists: (p) => fs.existsSync(p),
           mkdirp: (p) => fs.mkdirSync(p, { recursive: true }),
-          copyFile: (s, d) => fs.copyFileSync(s, d),
+          copyFile: (s, d) => { fs.copyFileSync(s, d); },
         },
       });
       const service = buildService({ "claude-code": claudeAdapter });
@@ -683,7 +683,7 @@ describe("SeatLifecycleService.launchFresh occupant-independent preflights befor
         readSeatMcpServers: () => ({ ok: false, error: "codex MCP hash drift" }),
         fsOps: {
           readFile: (p) => fs.readFileSync(p, "utf-8"),
-          writeFile: (p, c) => fs.writeFileSync(p, c, "utf-8"),
+          writeFile: (p, c) => { fs.writeFileSync(p, c, "utf-8"); },
           exists: (p) => fs.existsSync(p),
           mkdirp: (p) => fs.mkdirSync(p, { recursive: true }),
         },
@@ -712,7 +712,7 @@ describe("SeatLifecycleService.launchFresh occupant-independent preflights befor
         tmux,
         fsOps: {
           readFile: (p) => fs.readFileSync(p, "utf-8"),
-          writeFile: (p, c) => fs.writeFileSync(p, c, "utf-8"),
+          writeFile: (p, c) => { fs.writeFileSync(p, c, "utf-8"); },
           exists: (p) => fs.existsSync(p),
           mkdirp: (p) => fs.mkdirSync(p, { recursive: true }),
         },
@@ -752,7 +752,7 @@ describe("SeatLifecycleService.launchFresh occupant-independent preflights befor
         tmux,
         fsOps: {
           readFile: (p) => fs.readFileSync(p, "utf-8"),
-          writeFile: (p, c) => fs.writeFileSync(p, c, "utf-8"),
+          writeFile: (p, c) => { fs.writeFileSync(p, c, "utf-8"); },
           exists: (p) => fs.existsSync(p),
           mkdirp: (p) => fs.mkdirSync(p, { recursive: true }),
         },
@@ -783,7 +783,7 @@ describe("SeatLifecycleService.launchFresh occupant-independent preflights befor
         tmux,
         fsOps: {
           readFile: (p) => fs.readFileSync(p, "utf-8"),
-          writeFile: (p, c) => fs.writeFileSync(p, c, "utf-8"),
+          writeFile: (p, c) => { fs.writeFileSync(p, c, "utf-8"); },
           exists: (p) => fs.existsSync(p),
           mkdirp: (p) => fs.mkdirSync(p, { recursive: true }),
         },
@@ -822,7 +822,7 @@ describe("SeatLifecycleService.launchFresh occupant-independent preflights befor
         piSkillsFor: () => piSkills,
         fsOps: {
           readFile: (p) => fs.readFileSync(p, "utf-8"),
-          writeFile: (p, c) => fs.writeFileSync(p, c, "utf-8"),
+          writeFile: (p, c) => { fs.writeFileSync(p, c, "utf-8"); },
           exists: (p) => fs.existsSync(p),
           mkdirp: (p) => fs.mkdirSync(p, { recursive: true }),
         },
@@ -856,7 +856,7 @@ describe("SeatLifecycleService.launchFresh occupant-independent preflights befor
         readSeatMcpServers: () => ({ ok: false, error: "pi MCP binary missing" }),
         fsOps: {
           readFile: (p) => fs.readFileSync(p, "utf-8"),
-          writeFile: (p, c) => fs.writeFileSync(p, c, "utf-8"),
+          writeFile: (p, c) => { fs.writeFileSync(p, c, "utf-8"); },
           exists: (p) => fs.existsSync(p),
           mkdirp: (p) => fs.mkdirSync(p, { recursive: true }),
         },
@@ -895,7 +895,7 @@ describe("SeatLifecycleService.launchFresh occupant-independent preflights befor
         piSkillsFor: () => piSkills,
         fsOps: {
           readFile: (p) => fs.readFileSync(p, "utf-8"),
-          writeFile: (p, c) => fs.writeFileSync(p, c, "utf-8"),
+          writeFile: (p, c) => { fs.writeFileSync(p, c, "utf-8"); },
           exists: (p) => fs.existsSync(p),
           mkdirp: (p) => fs.mkdirSync(p, { recursive: true }),
         },
@@ -926,7 +926,7 @@ describe("SeatLifecycleService.launchFresh occupant-independent preflights befor
         runnerEntryPath: missingRunner,
         fsOps: {
           readFile: (p) => fs.readFileSync(p, "utf-8"),
-          writeFile: (p, c) => fs.writeFileSync(p, c, "utf-8"),
+          writeFile: (p, c) => { fs.writeFileSync(p, c, "utf-8"); },
           exists: (p) => fs.existsSync(p),
           mkdirp: (p) => fs.mkdirSync(p, { recursive: true }),
         },

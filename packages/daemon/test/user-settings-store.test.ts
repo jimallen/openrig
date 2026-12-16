@@ -202,7 +202,7 @@ describe("SettingsStore (User Settings v0)", () => {
     expect(store.resolveOne("context.root")).toMatchObject({ value: join(tmpDir, "context-library"), source: "env" });
     delete process.env["OPENRIG_CONTEXT_ROOT"];
 
-    expect(() => store.set("context.packs_root", "/legacy")).toThrow(/removed.*context\.root/i);
+    expect(() => { store.set("context.packs_root", "/legacy"); }).toThrow(/removed.*context\.root/i);
     writeFileSync(configPath, JSON.stringify({ context: { packsRoot: "/legacy" } }));
     expect(() => store.resolveConfig()).toThrow(/context\.packs_root.*context\.root/i);
     writeFileSync(configPath, "{}\n");
@@ -221,7 +221,7 @@ describe("SettingsStore (User Settings v0)", () => {
     store.set("output.whoami_peers", "12");
     expect(store.resolveOne("output.whoami_peers")).toMatchObject({ value: 12, source: "file" });
     for (const raw of ["0", "-3", "2.5", "8junk", "many"]) {
-      expect(() => store.set("output.whoami_peers", raw)).toThrow(/output\.whoami_peers/);
+      expect(() => { store.set("output.whoami_peers", raw); }).toThrow(/output\.whoami_peers/);
     }
   });
 
@@ -230,7 +230,7 @@ describe("SettingsStore (User Settings v0)", () => {
     expect(store.resolveOne("health.conversation_size.large_bytes")).toMatchObject({ value: 32 * 1024 * 1024, source: "default" });
     store.set("health.conversation_size.large_bytes", "100");
     expect(store.resolveOne("health.conversation_size.large_bytes")).toMatchObject({ value: 100, source: "file" });
-    for (const raw of ["0", "-1", "1.5", "bad"]) expect(() => store.set("health.conversation_size.large_bytes", raw)).toThrow();
+    for (const raw of ["0", "-1", "1.5", "bad"]) expect(() => { store.set("health.conversation_size.large_bytes", raw); }).toThrow();
   });
 
   it("resolves mutable 95/99 context-pressure thresholds and rejects invalid order", () => {
@@ -245,13 +245,13 @@ describe("SettingsStore (User Settings v0)", () => {
     store.set("health.context_pressure.critical_percent", "100");
     store.set("health.context_pressure.warning_percent", "99");
     expect(store.resolveContextPressurePolicy()).toEqual({ warningPercent: 99, criticalPercent: 100 });
-    expect(() => store.set("health.context_pressure.critical_percent", "97")).toThrow(/warning.*critical/i);
+    expect(() => { store.set("health.context_pressure.critical_percent", "97"); }).toThrow(/warning.*critical/i);
     for (const raw of ["0", "101", "95.5", "95junk"]) {
-      expect(() => store.set("health.context_pressure.warning_percent", raw)).toThrow(/integer/i);
+      expect(() => { store.set("health.context_pressure.warning_percent", raw); }).toThrow(/integer/i);
     }
 
     const persistedBeforeReset = readFileSync(configPath, "utf-8");
-    expect(() => store.reset("health.context_pressure.critical_percent")).toThrow(/warning.*critical/i);
+    expect(() => { store.reset("health.context_pressure.critical_percent"); }).toThrow(/warning.*critical/i);
     expect(readFileSync(configPath, "utf-8")).toBe(persistedBeforeReset);
     expect(JSON.parse(persistedBeforeReset)).toMatchObject({
       health: { contextPressure: { warningPercent: 99, criticalPercent: 100 } },
@@ -293,7 +293,7 @@ describe("SettingsStore (User Settings v0)", () => {
     process.env["OPENRIG_RUNTIME_READINESS_TIMEOUT_SECONDS"] = "60";
     expect(store.resolveOne("runtime.readiness_timeout_seconds")).toMatchObject({ value: 60, source: "env" });
     for (const value of ["0", "601", "2.5", "45junk"]) {
-      expect(() => store.set("runtime.readiness_timeout_seconds", value)).toThrow(/integer in \[1, 600\]/);
+      expect(() => { store.set("runtime.readiness_timeout_seconds", value); }).toThrow(/integer in \[1, 600\]/);
     }
   });
 
@@ -317,8 +317,8 @@ describe("SettingsStore (User Settings v0)", () => {
     expect(store.resolveOne("seat_tasks.command")).toMatchObject({ value: "", source: "default" });
     store.set("seat_tasks.command", '["/usr/local/bin/seat-tasks","--json"]');
     expect(store.resolveOne("seat_tasks.command")).toMatchObject({ value: '["/usr/local/bin/seat-tasks","--json"]', source: "file" });
-    expect(() => store.set("seat_tasks.command", "bd list --assignee x")).toThrow(/Invalid value for seat_tasks.command: .*JSON array/);
-    expect(() => store.set("seat_tasks.command", '["bd","list"]')).toThrow(/Invalid value for seat_tasks.command: .*absolute path/);
+    expect(() => { store.set("seat_tasks.command", "bd list --assignee x"); }).toThrow(/Invalid value for seat_tasks.command: .*JSON array/);
+    expect(() => { store.set("seat_tasks.command", '["bd","list"]'); }).toThrow(/Invalid value for seat_tasks.command: .*absolute path/);
     expect(store.resolveOne("seat_tasks.command")).toMatchObject({ value: '["/usr/local/bin/seat-tasks","--json"]', source: "file" });
   });
 
@@ -349,7 +349,7 @@ describe("SettingsStore (User Settings v0)", () => {
       delete process.env["OPENRIG_SEAT_TASKS_PROMPT_MINUTES"];
     }
     for (const raw of ["3junk", "20.5", "-5"]) {
-      expect(() => store.set("seat_tasks.prompt_minutes", raw), `must reject "${raw}"`).toThrow(/integer >= 0/i);
+      expect(() => { store.set("seat_tasks.prompt_minutes", raw); }, `must reject "${raw}"`).toThrow(/integer >= 0/i);
     }
     store.set("seat_tasks.prompt_minutes", "0");
     expect(store.resolveOne("seat_tasks.prompt_minutes")).toMatchObject({ value: 0, source: "file" });
@@ -360,7 +360,7 @@ describe("SettingsStore (User Settings v0)", () => {
   it("idle_alert.minutes accepts 0 and whole numbers and refuses everything else", () => {
     const store = openSettingsStore(configPath);
     for (const raw of ["3junk", "20.5", "-5"]) {
-      expect(() => store.set("idle_alert.minutes", raw), `must reject "${raw}"`).toThrow(/integer >= 0/i);
+      expect(() => { store.set("idle_alert.minutes", raw); }, `must reject "${raw}"`).toThrow(/integer >= 0/i);
     }
     store.set("idle_alert.minutes", "0");
     expect(store.resolveOne("idle_alert.minutes")).toMatchObject({ value: 0, source: "file" });
@@ -376,7 +376,7 @@ describe("SettingsStore (User Settings v0)", () => {
       "queue.stuck_sweep_unclaimed_age_minutes",
     ]) {
       for (const raw of ["3junk", "60.5"]) {
-        expect(() => store.set(key, raw), `${key} must reject ${raw}`)
+        expect(() => { store.set(key, raw); }, `${key} must reject ${raw}`)
           .toThrow(/positive integer/i);
       }
     }
@@ -384,8 +384,8 @@ describe("SettingsStore (User Settings v0)", () => {
 
   it("W2c idle-gate-qitem cadence resolves env over file", () => {
     const store = openSettingsStore(configPath);
-    expect(() => store.set("policies.idle_gate_qitem.scan_interval_seconds", "120")).not.toThrow();
-    expect(() => store.set("policies.idle_gate_qitem.active_wake_interval_seconds", "1800")).not.toThrow();
+    expect(() => { store.set("policies.idle_gate_qitem.scan_interval_seconds", "120"); }).not.toThrow();
+    expect(() => { store.set("policies.idle_gate_qitem.active_wake_interval_seconds", "1800"); }).not.toThrow();
     expect(store.resolveOne("policies.idle_gate_qitem.scan_interval_seconds"))
       .toMatchObject({ value: 120, source: "file" });
     expect(store.resolveOne("policies.idle_gate_qitem.active_wake_interval_seconds"))
@@ -406,7 +406,7 @@ describe("SettingsStore (User Settings v0)", () => {
       "policies.idle_gate_qitem.active_wake_interval_seconds",
     ]) {
       for (const raw of ["0", "-1", "1.5", "60abc"]) {
-        expect(() => store.set(key, raw), `${key} must reject ${raw}`)
+        expect(() => { store.set(key, raw); }, `${key} must reject ${raw}`)
           .toThrow(/positive integer/i);
       }
     }
@@ -466,7 +466,7 @@ describe("SettingsStore (User Settings v0)", () => {
   it("daemon.port refuses ports that cannot be bound; 0 and 65535 stay legal", () => {
     const store = openSettingsStore(configPath);
     for (const raw of ["-1", "65536", "99999"]) {
-      expect(() => store.set("daemon.port", raw), `daemon.port must reject ${raw}`)
+      expect(() => { store.set("daemon.port", raw); }, `daemon.port must reject ${raw}`)
         .toThrow(/integer in \[0, 65535\]/);
     }
     store.set("daemon.port", "0");
@@ -617,7 +617,7 @@ describe("SettingsStore (User Settings v0)", () => {
 
   it("set rejects unknown keys", () => {
     const store = openSettingsStore(configPath);
-    expect(() => store.set("workspace.bogus", "x")).toThrow(/Unknown config key/);
+    expect(() => { store.set("workspace.bogus", "x"); }).toThrow(/Unknown config key/);
   });
 
   it("malformed JSON throws with reset hint", () => {
@@ -740,7 +740,7 @@ describe("SettingsStore (User Settings v0)", () => {
 
   it("HG-1: invalid threshold rejected by coerceValue (non-numeric raises)", () => {
     const store = openSettingsStore(configPath);
-    expect(() => store.set("policies.claude_compaction.threshold_percent", "not-a-number")).toThrow(/expected a number/);
+    expect(() => { store.set("policies.claude_compaction.threshold_percent", "not-a-number"); }).toThrow(/expected a number/);
   });
 
   // Slice 27 BLOCKING-FIX-2 — env + file source resolution must also
@@ -863,7 +863,7 @@ describe("SettingsStore (User Settings v0)", () => {
     for (const value of cases.accept) {
       it(`accepts ${JSON.stringify(value)}`, () => {
         const store = openSettingsStore(configPath);
-        expect(() => store.set("policies.claude_compaction.threshold_percent", value)).not.toThrow();
+        expect(() => { store.set("policies.claude_compaction.threshold_percent", value); }).not.toThrow();
         expect(store.resolveOne("policies.claude_compaction.threshold_percent").value).toBe(Number(value));
       });
     }
@@ -871,7 +871,7 @@ describe("SettingsStore (User Settings v0)", () => {
     for (const { raw, reason } of cases.reject) {
       it(`rejects ${JSON.stringify(raw)}`, () => {
         const store = openSettingsStore(configPath);
-        expect(() => store.set("policies.claude_compaction.threshold_percent", raw)).toThrow(reason);
+        expect(() => { store.set("policies.claude_compaction.threshold_percent", raw); }).toThrow(reason);
       });
     }
   });

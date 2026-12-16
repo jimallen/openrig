@@ -567,7 +567,7 @@ describe("workspaces-pocg.30 domain connection/store-identity predicate census (
       const validTrails = new SqliteWorkflowStepTrails(db);
 
       expect(() => new SqliteTelemetryHistoryFacts(db, unknownTelemetry)).toThrow("telemetry_queue_source_unavailable");
-      expect(() => assertSqliteQueuePortsShare(db, { ...sqliteQueuePorts(db), telemetry: unknownTelemetry })).toThrow(
+      expect(() => { assertSqliteQueuePortsShare(db, { ...sqliteQueuePorts(db), telemetry: unknownTelemetry }); }).toThrow(
         "QueueRepository: queuePorts.telemetry must share the repository's database connection",
       );
       expect(() => composeWorkflowKeepalivePolicy({ db, queueItems, watchdogJobs, workflowInstances: unknownInstances })).toThrow(
@@ -629,22 +629,22 @@ describe("workspaces-pocg.30 domain connection/store-identity predicate census (
       const queueRepo = composeQueueRepository(db, eventBus);
       const validPorts = sqliteQueuePorts(db);
 
-      expect(() => assertSqliteQueuePortsShare(db, { ...validPorts, items: unknownItems })).toThrow(
+      expect(() => { assertSqliteQueuePortsShare(db, { ...validPorts, items: unknownItems }); }).toThrow(
         "QueueRepository: queuePorts.items must share the repository's database connection",
       );
-      expect(() => assertSqliteQueuePortsShare(db, { ...validPorts, transitions: unknownTransitions })).toThrow(
+      expect(() => { assertSqliteQueuePortsShare(db, { ...validPorts, transitions: unknownTransitions }); }).toThrow(
         "QueueRepository: queuePorts.transitions must share the repository's database connection",
       );
-      expect(() => assertSqliteQueuePortsShare(db, { ...validPorts, wakes: unknownWakes })).toThrow(
+      expect(() => { assertSqliteQueuePortsShare(db, { ...validPorts, wakes: unknownWakes }); }).toThrow(
         "QueueRepository: queuePorts.wakes must share the repository's database connection",
       );
-      expect(() => assertSqliteQueuePortsShare(db, { ...validPorts, recoveryOwner: unknownRecovery })).toThrow(
+      expect(() => { assertSqliteQueuePortsShare(db, { ...validPorts, recoveryOwner: unknownRecovery }); }).toThrow(
         "QueueRepository: queuePorts.recoveryOwner must share the repository's database connection",
       );
-      expect(() => assertSqliteQueuePortsShare(db, { ...validPorts, watchdogJobs: unknownWatchdog })).toThrow(
+      expect(() => { assertSqliteQueuePortsShare(db, { ...validPorts, watchdogJobs: unknownWatchdog }); }).toThrow(
         "QueueRepository: watchdog jobs must use the same database connection as db",
       );
-      expect(() => queueRepo.attachWatchdogJobsRepository(unknownWatchdog)).toThrow(
+      expect(() => { queueRepo.attachWatchdogJobsRepository(unknownWatchdog); }).toThrow(
         "QueueRepository: watchdog jobs must use the same database connection as db",
       );
 
@@ -773,19 +773,19 @@ describe("workspaces-pocg.30 domain connection/store-identity predicate census (
       const sessionRegistry = new SessionRegistry(sessionRecords);
       const tmux = new TmuxAdapter(() => Promise.resolve(""));
 
-      expect(() => assertSqliteOutboxPortsShare(db, { ...validOutboxPorts, outbox: unknownOutbox }, "Owner")).toThrow(
+      expect(() => { assertSqliteOutboxPortsShare(db, { ...validOutboxPorts, outbox: unknownOutbox }, "Owner"); }).toThrow(
         "Owner requires outboxPorts bound to the SAME database connection as its own db: a split DB breaks the atomic outbox writes",
       );
-      expect(() => assertSqliteOutboxPortsShare(db, { ...validOutboxPorts, seatMessages: unknownSeatMessages }, "Owner")).toThrow(
+      expect(() => { assertSqliteOutboxPortsShare(db, { ...validOutboxPorts, seatMessages: unknownSeatMessages }, "Owner"); }).toThrow(
         "Owner requires outboxPorts bound to the SAME database connection as its own db: a split DB breaks the atomic outbox writes",
       );
       expect(() => composeMessageLedger(db, unknownOutbox)).toThrow(
         "MessageLedger requires an OutboxCustody bound to the SAME database connection as its own db: a split DB breaks the atomic accept",
       );
-      expect(() => assertNativeInboxConnections(db, { sessionNames: validSessionNames, eventLog: validEventLog, outbox: unknownOutbox })).toThrow(
+      expect(() => { assertNativeInboxConnections(db, { sessionNames: validSessionNames, eventLog: validEventLog, outbox: unknownOutbox }); }).toThrow(
         "ClaudeNativeInbox requires an OutboxCustody bound to the SAME database connection as deps.db: a split DB breaks the atomic native send",
       );
-      expect(() => queueRepo.attachOutbox(unknownOutbox, validOutboxPorts.seatDirectory)).toThrow(
+      expect(() => { queueRepo.attachOutbox(unknownOutbox, validOutboxPorts.seatDirectory); }).toThrow(
         "attachOutbox requires an OutboxHandler bound to the SAME database connection as the queue repository — a split DB breaks the atomic close+intent seam",
       );
 
@@ -922,12 +922,12 @@ describe("workspaces-pocg.30 domain connection/store-identity predicate census (
         agentImageLibrary: stubImageLibrary, targetRoot: "/tmp",
       })).toThrow("SnapshotCapturer: resume facts must share the same database connection");
 
-      expect(() => assertSqliteQueuePortsShare(db, { ...sqliteQueuePorts(db), sessionNames: unknownSessionNames })).toThrow(
+      expect(() => { assertSqliteQueuePortsShare(db, { ...sqliteQueuePorts(db), sessionNames: unknownSessionNames }); }).toThrow(
         "QueueRepository: queuePorts.sessionNames must share the repository's database connection",
       );
-      expect(() => assertNativeInboxConnections(db, {
+      expect(() => { assertNativeInboxConnections(db, {
         sessionNames: unknownSessionNames, eventLog: validEventLog, outbox: validOutboxPorts.outbox,
-      })).toThrow("ClaudeNativeInbox: session names must read the same database connection as db");
+      }); }).toThrow("ClaudeNativeInbox: session names must read the same database connection as db");
       expect(() => listWakeSessionsBySeat(db, unknownSessionNames, "seat@rig")).toThrow(
         "Wake session names must share the database connection",
       );

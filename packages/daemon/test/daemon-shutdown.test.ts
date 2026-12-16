@@ -71,7 +71,7 @@ it("ends an SSE response whose headers arrive after the shutdown grace period", 
   const request = httpGet(`http://127.0.0.1:${String(address.port)}/events`);
   request.on("error", () => {});
   const responseDone: Promise<import("node:http").IncomingMessage> = new Promise((resolve) => request.once("response", (response) => {
-    response.on("error", () => {}); response.resume(); response.once("end", () => resolve(response));
+    response.on("error", () => {}); response.resume(); response.once("end", () => { resolve(response); });
   }));
   await acceptedRequest;
   const f = fixture([["connections", () => closeHttpServer(server, 20)]], 500);
@@ -80,7 +80,7 @@ it("ends an SSE response whose headers arrive after the shutdown grace period", 
     await new Promise<void>((resolve) => setTimeout(resolve, 50));
     expect(f.markClean).not.toHaveBeenCalled();
     releaseHeaders();
-    await vi.waitFor(() => expect(f.exit).toHaveBeenCalledWith(0));
+    await vi.waitFor(() => { expect(f.exit).toHaveBeenCalledWith(0); });
     expect((await responseDone).complete).toBe(true);
     expect(f.receipt().outcome).toBe("clean");
   } finally { request.destroy(); server.closeAllConnections(); server.close(); }
@@ -115,14 +115,14 @@ it.each([false, true])("does not report clean shutdown before an ordinary reques
     expect(f.exit).not.toHaveBeenCalled();
     expect(ordinary.destroyed).toBe(false);
     if (budgetExpires) {
-      await vi.waitFor(() => expect(f.exit).toHaveBeenCalledWith(1));
+      await vi.waitFor(() => { expect(f.exit).toHaveBeenCalledWith(1); });
       expect(f.markClean).not.toHaveBeenCalled();
       expect(f.receipt()).toMatchObject({ outcome: "timed-out", phase: "connections" });
       return;
     }
     ordinaryResponse!.end(" saved");
     await ordinaryClosed;
-    await vi.waitFor(() => expect(f.exit).toHaveBeenCalledWith(0));
+    await vi.waitFor(() => { expect(f.exit).toHaveBeenCalledWith(0); });
     expect(ordinary.complete).toBe(true);
     expect(f.markClean).toHaveBeenCalledOnce();
     expect(f.receipt().outcome).toBe("clean");
@@ -222,7 +222,7 @@ it("wcwk: a shutdown that times out while a request is open names the request in
     (phase) => (phase === "connections" ? openHttpRequests(server) : []));
   try {
     f.shutdown("SIGTERM");
-    await vi.waitFor(() => expect(f.exit).toHaveBeenCalledWith(1));
+    await vi.waitFor(() => { expect(f.exit).toHaveBeenCalledWith(1); });
     const receipt = f.receipt();
     expect(receipt).toMatchObject({ outcome: "timed-out", phase: "connections" });
     const error = receipt.failures.map((x) => x.error).join("\n");
@@ -265,7 +265,7 @@ it("wcwk: a finished request is not listed as open, and a server with nothing op
     await new Promise<void>((resolve, reject) => {
       const request = httpGet(`http://127.0.0.1:${String(address.port)}/api/quick`);
       request.once("error", reject);
-      request.once("response", (response) => { response.resume(); response.once("end", () => resolve()); });
+      request.once("response", (response) => { response.resume(); response.once("end", () => { resolve(); }); });
     });
     expect(openHttpRequests(server)).toEqual([]);
   } finally { server.closeAllConnections(); server.close(); }
@@ -281,7 +281,7 @@ it("wcwk: an open upgraded connection (the terminal WebSocket) is ended after th
   const server = createServer((_request, response) => { response.end("x"); });
   trackHttpServerResponses(server);
   const sockets = new WebSocketServer({ noServer: true });
-  server.on("upgrade", (request, socket, head) => sockets.handleUpgrade(request, socket, head, (ws) => ws.send("attached")));
+  server.on("upgrade", (request, socket, head) => { sockets.handleUpgrade(request, socket, head, (ws) => { ws.send("attached"); }); });
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
   const address = server.address();
@@ -293,7 +293,7 @@ it("wcwk: an open upgraded connection (the terminal WebSocket) is ended after th
   const f = fixture([["connections", () => closeHttpServer(server, 20)]], 1_000);
   try {
     f.shutdown("SIGTERM");
-    await vi.waitFor(() => expect(f.exit).toHaveBeenCalled(), { timeout: 2_000 });
+    await vi.waitFor(() => { expect(f.exit).toHaveBeenCalled(); }, { timeout: 2_000 });
     expect(f.receipt()).toMatchObject({ outcome: "clean", phase: "complete", failures: [] });
     expect(f.exit).toHaveBeenCalledWith(0);
     await clientClosed;
@@ -304,7 +304,7 @@ it("wcwk: an open upgraded connection is listed as open until it closes", async 
   const server = createServer((_request, response) => { response.end("x"); });
   trackHttpServerResponses(server);
   const sockets = new WebSocketServer({ noServer: true });
-  server.on("upgrade", (request, socket, head) => sockets.handleUpgrade(request, socket, head, (ws) => ws.send("attached")));
+  server.on("upgrade", (request, socket, head) => { sockets.handleUpgrade(request, socket, head, (ws) => { ws.send("attached"); }); });
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
   const address = server.address();
@@ -317,7 +317,7 @@ it("wcwk: an open upgraded connection is listed as open until it closes", async 
     const closed = once(client, "close");
     client.close();
     await closed;
-    await vi.waitFor(() => expect(openHttpRequests(server)).toEqual([]));
+    await vi.waitFor(() => { expect(openHttpRequests(server)).toEqual([]); });
   } finally { client.terminate(); sockets.close(); server.closeAllConnections(); server.close(); }
 });
 
@@ -340,6 +340,6 @@ it("wcwk: an upgrade that arrives after the grace period is ended at once", asyn
     const destroy = vi.fn();
     const late = { destroy, once: () => late };
     server.emit("upgrade", { method: "GET", url: "/api/terminal/seat" }, late, Buffer.alloc(0));
-    await vi.waitFor(() => expect(destroy).toHaveBeenCalledOnce());
+    await vi.waitFor(() => { expect(destroy).toHaveBeenCalledOnce(); });
   } finally { held?.end(); ordinary.destroy(); server.closeAllConnections(); await closing; }
 });

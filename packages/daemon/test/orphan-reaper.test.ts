@@ -53,7 +53,7 @@ function longSleeper(extraEnv: Record<string, string> = {}): number {
 }
 const tempDir = () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "orphan-reaper-"));
-  cleanups.push(() => fs.rmSync(dir, { recursive: true, force: true }));
+  cleanups.push(() => { fs.rmSync(dir, { recursive: true, force: true }); });
   return dir;
 };
 const identity = (pid: number) => { const id = identityOf(pid); if (id === null) throw new Error(`no identity for pid ${String(pid)}`); return id; };
@@ -155,10 +155,10 @@ describe("owned tmux sockets", () => {
     const shared = path.join(fs.realpathSync("/tmp"), `tmux-${String(process.getuid?.() ?? 0)}`, "default");
     for (const socket of ["openrig-of172-name", "relative/tmux.sock"]) {
       await expect(stopOwnedTmuxServer(socket, env), socket).rejects.toThrow(/not an absolute -S path/);
-      expect(() => stopOwnedTmuxServerSync(socket, env), socket).toThrow(/not an absolute -S path/);
+      expect(() => { stopOwnedTmuxServerSync(socket, env); }, socket).toThrow(/not an absolute -S path/);
     }
     await expect(stopOwnedTmuxServer(shared, env)).rejects.toThrow(/shared per-user socket directory/);
-    expect(() => stopOwnedTmuxServerSync(shared, env)).toThrow(/shared per-user socket directory/);
+    expect(() => { stopOwnedTmuxServerSync(shared, env); }).toThrow(/shared per-user socket directory/);
     await expect(ownedTmuxServer(shared, env)).rejects.toThrow(/shared per-user socket directory/);
     expect(calls(log), "no tmux command was sent").toBe("");
     const owner = longSleeper();
@@ -209,7 +209,7 @@ describe("reapWhenOwnerDies", () => {
     const owner = longSleeper(), victim = longSleeper(), bystander = longSleeper(), reused = longSleeper();
     const recordedReused = { ...identity(reused), started: "Thu Jan  1 00:00:00 1970" }; // the pid is right, the process is not the recorded one
     const reaper = reapWhenOwnerDies({ ownerPid: owner, identities: [identity(victim), recordedReused] });
-    cleanups.push(() => reaper.disarm());
+    cleanups.push(() => { reaper.disarm(); });
     await new Promise((resolve) => setTimeout(resolve, 1500)); // the watchdog has polled at least once
     expect(processAlive(victim), "positive control: owner alive, victim untouched").toBe(true);
     process.kill(owner, "SIGKILL");
@@ -230,7 +230,7 @@ describe("reapWhenOwnerDies", () => {
   it.skipIf(!hasTmux)("stops the tmux server on the listed socket once the owner is killed", async () => {
     const { socket, serverPid } = tmuxFixture(), owner = longSleeper();
     const reaper = reapWhenOwnerDies({ ownerPid: owner, tmuxSockets: [socket] });
-    cleanups.push(() => reaper.disarm());
+    cleanups.push(() => { reaper.disarm(); });
     expect(processAlive(serverPid), "positive control: the server runs").toBe(true);
     process.kill(owner, "SIGKILL");
     expect(await waitGone(serverPid, waitBound(30_000).ms), "tmux server stopped after the owner died").toBe(true);
@@ -240,7 +240,7 @@ describe("reapWhenOwnerDies", () => {
     const { socket, serverPid } = tmuxFixture(), owner = longSleeper(), victim = longSleeper();
     process.kill(serverPid, "SIGSTOP");
     const reaper = reapWhenOwnerDies({ ownerPid: owner, tmuxSockets: [socket], identities: [identity(victim)] });
-    cleanups.push(() => reaper.disarm());
+    cleanups.push(() => { reaper.disarm(); });
     process.kill(owner, "SIGKILL");
     expect(await waitGone(victim, waitBound(30_000).ms), "the target listed after the starved server was stopped").toBe(true);
     const leftover = () => watchdogsFor(socket).filter((pid) => pid !== serverPid);
@@ -253,7 +253,7 @@ describe("reapWhenOwnerDies", () => {
     const [name, value] = entry.split("=") as [string, string];
     const owner = longSleeper(), victim = longSleeper({ [name]: value }), lookalike = longSleeper({ [name]: value + "-other" }), bystander = longSleeper();
     const reaper = reapWhenOwnerDies({ ownerPid: owner, environ: [entry] });
-    cleanups.push(() => reaper.disarm());
+    cleanups.push(() => { reaper.disarm(); });
     process.kill(owner, "SIGKILL");
     expect(await waitGone(victim, waitBound(30_000).ms)).toBe(true);
     expect(processAlive(lookalike) && processAlive(bystander), "a longer value and an unmarked process are never touched").toBe(true);
@@ -262,7 +262,7 @@ describe("reapWhenOwnerDies", () => {
 
 const stopVariants: [string, (socket: string, env: NodeJS.ProcessEnv, options?: TmuxStopOptions) => Promise<void>][] = [
   ["async", stopOwnedTmuxServer],
-  ["sync", (socket, env, options) => Promise.resolve().then(() => stopOwnedTmuxServerSync(socket, env, options))],
+  ["sync", (socket, env, options) => Promise.resolve().then(() => { stopOwnedTmuxServerSync(socket, env, options); })],
 ];
 
 describe.skipIf(!hasTmux)("stopOwnedTmuxServer", () => {
@@ -330,7 +330,7 @@ describe.skipIf(!hasTmux)("stopOwnedTmuxServer", () => {
 describe.skipIf(!hasTmux)("the hermetic scaffold reaps its own tmux server", () => {
   it("cleanup stops an EMPTY tmux -D server (what the daemon starts at boot), verified, then removes the root", async () => {
     const scaffold = prepareHermeticEnv();
-    cleanups.push(() => scaffold.cleanup());
+    cleanups.push(() => { scaffold.cleanup(); });
     const server = await startScaffoldTmuxServer(scaffold);
     expect(sameProcess(server), "positive control: the scaffold's server runs").toBe(true);
     expect(watchdogsFor(scaffold.tmuxSocketPath, "hermetic-scaffold").length, "positive control: the scaffold's watchdog is armed").toBe(1);
@@ -342,11 +342,11 @@ describe.skipIf(!hasTmux)("the hermetic scaffold reaps its own tmux server", () 
 
   it("cleanup throws and KEEPS the root when the server cannot be verified stopped (a starved server)", async () => {
     const scaffold = prepareHermeticEnv({ tmuxStopOptions: { commandTimeoutMs: 750, graceMs: 1_000 } });
-    cleanups.push(() => scaffold.cleanup());
+    cleanups.push(() => { scaffold.cleanup(); });
     const server = await startScaffoldTmuxServer(scaffold);
     process.kill(server.pid, "SIGSTOP");
     cleanups.push(() => { try { process.kill(server.pid, "SIGCONT"); } catch { /* gone */ } });
-    expect(() => scaffold.cleanup()).toThrow(/cannot be verified stopped/);
+    expect(() => { scaffold.cleanup(); }).toThrow(/cannot be verified stopped/);
     expect(fs.existsSync(scaffold.root), "the root (and the socket in it) is kept for the live server").toBe(true);
     expect(watchdogsFor(scaffold.tmuxSocketPath, "hermetic-scaffold").length, "and its watchdog stays armed").toBeGreaterThan(0);
     process.kill(server.pid, "SIGCONT");
@@ -358,11 +358,11 @@ describe.skipIf(!hasTmux)("the hermetic scaffold reaps its own tmux server", () 
   it("the trusted scaffold (under the real home) keeps its base too when the server cannot be verified stopped", async () => {
     const scaffold = prepareTrustedHermeticEnv({ tmuxStopOptions: { commandTimeoutMs: 750, graceMs: 1_000 } });
     const base = path.dirname(scaffold.root);
-    cleanups.push(() => scaffold.cleanup());
+    cleanups.push(() => { scaffold.cleanup(); });
     const server = await startScaffoldTmuxServer(scaffold);
     process.kill(server.pid, "SIGSTOP");
     cleanups.push(() => { try { process.kill(server.pid, "SIGCONT"); } catch { /* gone */ } });
-    expect(() => scaffold.cleanup()).toThrow(/cannot be verified stopped/);
+    expect(() => { scaffold.cleanup(); }).toThrow(/cannot be verified stopped/);
     expect(fs.existsSync(scaffold.root), "the scaffold inside the base is kept").toBe(true);
     expect(watchdogsFor(scaffold.tmuxSocketPath, "hermetic-scaffold").length, "and its watchdog stays armed").toBeGreaterThan(0);
     process.kill(server.pid, "SIGCONT");
@@ -384,9 +384,9 @@ describe.skipIf(!hasTmux)("a bare hermetic scaffold arms its own watchdog (OF-17
         const m = /READY (\S+) (\d+) (\d+)/.exec(out);
         if (m) resolve([m[1]!, Number(m[2]), Number(m[3])]);
       });
-      child.once("exit", (code) => reject(new Error(`fixture exited ${fixtureNumberText(code)} before READY`)));
+      child.once("exit", (code) => { reject(new Error(`fixture exited ${fixtureNumberText(code)} before READY`)); });
     });
-    cleanups.push(() => fs.rmSync(root, { recursive: true, force: true }));
+    cleanups.push(() => { fs.rmSync(root, { recursive: true, force: true }); });
     const server = identity(serverPid);
     cleanups.push(() => { if (sameProcess(server)) { try { process.kill(server.pid, "SIGKILL"); } catch { /* gone */ } } });
     const carrier = carrierPid > 0 ? identity(carrierPid) : null;
@@ -527,13 +527,13 @@ ${mode.respawnOnStop ? `if (a === "daemon" && b === "stop") {
         const m = /READY (\S+) (\S+) (\d+)/.exec(out);
         if (m) { root = m[1]!; hcRoot = m[2]!; hcPid = Number(m[3]); resolve(); }
       });
-      child.once("exit", (code) => reject(new Error(`fixture exited ${fixtureNumberText(code)} before READY`)));
+      child.once("exit", (code) => { reject(new Error(`fixture exited ${fixtureNumberText(code)} before READY`)); });
     });
-    cleanups.push(() => fs.rmSync(root, { recursive: true, force: true }));
+    cleanups.push(() => { fs.rmSync(root, { recursive: true, force: true }); });
     // The killed runner's hc core is stopped by the guard, which keeps its root as evidence (hc-scratch.ts): this test is the one
     // that killed the runner on purpose, so it removes the root once the core is verified gone. Left on disk, the run's tripwire
     // (test/hermetic-env.global.ts) fails the whole run, which is how W20 found this test.
-    cleanups.push(() => fs.rmSync(hcRoot, { recursive: true, force: true }));
+    cleanups.push(() => { fs.rmSync(hcRoot, { recursive: true, force: true }); });
     const pid = Number(fs.readFileSync(pidFile, "utf8"));
     killGroup(pid);
     expect(processAlive(pid), "positive control: the daemon runs while its runner lives").toBe(true);
@@ -548,7 +548,7 @@ ${mode.respawnOnStop ? `if (a === "daemon" && b === "stop") {
       const dir = tempDir();
       const { bin, pidFile } = fakeRig(dir, { ignoreTerm });
       const scaffold = prepareHermeticEnv();
-      cleanups.push(() => scaffold.cleanup());
+      cleanups.push(() => { scaffold.cleanup(); });
       const daemon = await spawnScenarioDaemon(scaffold, { rigBin: bin, timeoutMs: 30_000, stopGraceMs: 500, tmuxStopCommandTimeoutMs: 750 });
       const pid = Number(fs.readFileSync(pidFile, "utf8"));
       killGroup(pid);
@@ -585,7 +585,7 @@ esac
     const shimDir = earlyStartPs(dir, 2);
     const { bin, pidFile } = fakeRig(dir, {});
     const scaffold = prepareHermeticEnv();
-    cleanups.push(() => scaffold.cleanup());
+    cleanups.push(() => { scaffold.cleanup(); });
     const realPath = process.env["PATH"];
     const realPs = execFileSync("sh", ["-c", "command -v ps"], { encoding: "utf8" }).trim();
     cleanups.push(() => { process.env["PATH"] = realPath; });
@@ -609,7 +609,7 @@ esac
     await new Promise((resolve) => setTimeout(resolve, 1200)); // older than the call, at ps's one-second resolution
     const { bin, pidFile } = fakeRig(dir, { listen: true, statePid: bystander });
     const scaffold = prepareHermeticEnv();
-    cleanups.push(() => scaffold.cleanup());
+    cleanups.push(() => { scaffold.cleanup(); });
     const daemon = await spawnScenarioDaemon(scaffold, { rigBin: bin, timeoutMs: 30_000, stopGraceMs: 500 });
     const pid = Number(fs.readFileSync(pidFile, "utf8"));
     killGroup(pid);
@@ -623,7 +623,7 @@ esac
     const dir = tempDir();
     const { bin, pidFile } = fakeRig(dir, { listen: true, respawnOnStop: true });
     const scaffold = prepareHermeticEnv();
-    cleanups.push(() => scaffold.cleanup());
+    cleanups.push(() => { scaffold.cleanup(); });
     const daemon = await spawnScenarioDaemon(scaffold, { rigBin: bin, timeoutMs: 30_000, stopGraceMs: 500 });
     killGroup(Number(fs.readFileSync(pidFile, "utf8")));
     await daemon.stop();
@@ -636,7 +636,7 @@ esac
     const dir = tempDir();
     const { bin, pidFile } = fakeRig(dir, { zombie: true }); // a holder no signal can remove
     const scaffold = prepareHermeticEnv();
-    cleanups.push(() => scaffold.cleanup());
+    cleanups.push(() => { scaffold.cleanup(); });
     const daemon = await spawnScenarioDaemon(scaffold, { rigBin: bin, timeoutMs: 30_000, stopGraceMs: 300 });
     killGroup(Number(fs.readFileSync(pidFile, "utf8")));
     await expect(daemon.stop()).rejects.toThrow(/still alive after stop/);
@@ -658,7 +658,7 @@ esac
       const dir = tempDir();
       const { bin, pidFile } = fakeRig(dir, c.mode);
       const scaffold = prepareHermeticEnv();
-      cleanups.push(() => scaffold.cleanup());
+      cleanups.push(() => { scaffold.cleanup(); });
       await expect(spawnScenarioDaemon(scaffold, { rigBin: bin, timeoutMs: 30_000, stopGraceMs: 500 })).rejects.toThrow(/failed to start/);
       const pid = Number(fs.readFileSync(pidFile, "utf8"));
       killGroup(pid);
@@ -672,7 +672,7 @@ esac
     // The recorded holder is a zombie: it is alive to kill(0) and ps, and no signal can remove it until its parent reaps it.
     const { bin, pidFile } = fakeRig(dir, { failStart: true, zombie: true });
     const scaffold = prepareHermeticEnv();
-    cleanups.push(() => scaffold.cleanup());
+    cleanups.push(() => { scaffold.cleanup(); });
     await expect(spawnScenarioDaemon(scaffold, { rigBin: bin, timeoutMs: 30_000, stopGraceMs: 300 })).rejects.toThrow(/failed to start/);
     killGroup(Number(fs.readFileSync(pidFile, "utf8")));
     const watchdogs = watchdogsFor(scaffold.tmuxSocketPath, "scenario-daemon");
@@ -686,7 +686,7 @@ esac
     await new Promise((resolve) => setTimeout(resolve, 1200)); // older than the call, at ps's one-second resolution
     const { bin } = fakeRig(dir, { statePid: bystander });
     const scaffold = prepareHermeticEnv();
-    cleanups.push(() => scaffold.cleanup());
+    cleanups.push(() => { scaffold.cleanup(); });
     // Nothing started by this call is identifiable (the state file names an older process, nothing listens), so the helper
     // refuses rather than guess; it must not have signalled the bystander either way.
     await expect(spawnScenarioDaemon(scaffold, { rigBin: bin, timeoutMs: 30_000, stopGraceMs: 500 })).rejects.toThrow(/cannot be identified/);
@@ -698,7 +698,7 @@ esac
     const dir = tempDir();
     const { bin, pidFile } = fakeRig(dir, {});
     const scaffold = prepareHermeticEnv();
-    cleanups.push(() => scaffold.cleanup());
+    cleanups.push(() => { scaffold.cleanup(); });
     const daemon = await spawnScenarioDaemon(scaffold, { rigBin: bin, timeoutMs: 30_000, stopGraceMs: 500 });
     const pid = Number(fs.readFileSync(pidFile, "utf8"));
     killGroup(pid);
@@ -721,9 +721,9 @@ esac
       { detached: true, stdio: ["ignore", "pipe", "ignore"] });
     listener.unref();
     killGroup(listener.pid!);
-    const port = await new Promise<number>((resolve) => listener.stdout.once("data", (d: Buffer) => resolve(Number(d.toString().trim()))));
+    const port = await new Promise<number>((resolve) => listener.stdout.once("data", (d: Buffer) => { resolve(Number(d.toString().trim())); }));
     const scaffold = prepareHermeticEnv();
-    cleanups.push(() => scaffold.cleanup());
+    cleanups.push(() => { scaffold.cleanup(); });
     const started = spawnScenarioDaemon(scaffold, { rigBin: bin, port, timeoutMs: 30_000, stopGraceMs: 500 });
     started.then((d) => cleanups.push(() => { void d.stop(); }), () => {});
     await expect(started).rejects.toThrow(/already has a listener/);
@@ -737,7 +737,7 @@ esac
     const dir = tempDir();
     const { bin, pidFile } = fakeRig(dir, { failStart: true, writeState: false, foreignListener: true });
     const scaffold = prepareHermeticEnv();
-    cleanups.push(() => scaffold.cleanup());
+    cleanups.push(() => { scaffold.cleanup(); });
     await expect(spawnScenarioDaemon(scaffold, { rigBin: bin, timeoutMs: 30_000, stopGraceMs: 500 })).rejects.toThrow(/failed to start/);
     const daemonPid = Number(fs.readFileSync(pidFile, "utf8")), foreign = Number(fs.readFileSync(pidFile + ".foreign", "utf8"));
     killGroup(daemonPid);
@@ -750,7 +750,7 @@ esac
     const dir = tempDir();
     const { bin, pidFile } = fakeRig(dir, { failStart: true, tmuxServer: true });
     const scaffold = prepareHermeticEnv();
-    cleanups.push(() => scaffold.cleanup());
+    cleanups.push(() => { scaffold.cleanup(); });
     await expect(spawnScenarioDaemon(scaffold, { rigBin: bin, timeoutMs: 30_000, stopGraceMs: 500 })).rejects.toThrow(/failed to start/);
     killGroup(Number(fs.readFileSync(pidFile, "utf8")));
     expect(fs.existsSync(scaffold.tmuxSocketPath), "positive control: the fixture's tmux server was started").toBe(true);
@@ -762,7 +762,7 @@ esac
     const dir = tempDir();
     const { bin, pidFile } = fakeRig(dir, { tmuxServer: true });
     const scaffold = prepareHermeticEnv();
-    cleanups.push(() => scaffold.cleanup());
+    cleanups.push(() => { scaffold.cleanup(); });
     const daemon = await spawnScenarioDaemon(scaffold, { rigBin: bin, timeoutMs: 30_000, stopGraceMs: 500 });
     killGroup(Number(fs.readFileSync(pidFile, "utf8")));
     const server = await ownedTmuxServer(scaffold.tmuxSocketPath, scaffold.tmuxEnv);
@@ -777,7 +777,7 @@ esac
     const dir = tempDir();
     const { bin, pidFile } = fakeRig(dir, { tmuxServer: true });
     const scaffold = prepareHermeticEnv();
-    cleanups.push(() => scaffold.cleanup());
+    cleanups.push(() => { scaffold.cleanup(); });
     const daemon = await spawnScenarioDaemon(scaffold, { rigBin: bin, timeoutMs: 30_000, stopGraceMs: 500 });
     killGroup(Number(fs.readFileSync(pidFile, "utf8")));
     const server = await ownedTmuxServer(scaffold.tmuxSocketPath, scaffold.tmuxEnv);
@@ -844,7 +844,7 @@ describe.skipIf(!hasProcFs())("OF-274: the watchdog's bound", () => {
       const owner = plainSleeper();
       const newer = plainSleeper(env);           // started right after the owner: the same second on the ps clock
       const reaper = reapWhenOwnerDies({ ownerPid: owner, environ: [entry], startSource: source });
-      cleanups.push(() => reaper.disarm());
+      cleanups.push(() => { reaper.disarm(); });
       process.kill(owner, "SIGKILL");
       expect(await waitGone(newer, waitBound(30_000).ms), "the newer carrier of the entry is stopped").toBe(true);
       expect(await watchdogEnded(reaper.pid), "the watchdog has finished its TERM and KILL sweeps").toBe(true);
@@ -857,10 +857,10 @@ describe.skipIf(!hasProcFs())("OF-274: the watchdog's bound", () => {
     const entry = fixtureEntry(), env = asEnv(entry);
     const parent = spawn("/bin/sh", ["-c", "sleep 600 & echo $!; wait $!; while :; do sleep 1; done"], { detached: true, stdio: ["ignore", "pipe", "ignore"], env: { ...process.env, ...env } });
     cleanups.push(() => { try { process.kill(-parent.pid!, "SIGKILL"); } catch { /* gone */ } });
-    const owner = await new Promise<number>((resolve) => parent.stdout.once("data", (d: Buffer) => resolve(Number(d.toString().trim()))));
+    const owner = await new Promise<number>((resolve) => parent.stdout.once("data", (d: Buffer) => { resolve(Number(d.toString().trim())); }));
     const sibling = plainSleeper(env);
     const reaper = reapWhenOwnerDies({ ownerPid: owner, environ: [entry], startSource: "ps" });
-    cleanups.push(() => reaper.disarm());
+    cleanups.push(() => { reaper.disarm(); });
     process.kill(owner, "SIGKILL");
     expect(await waitGone(sibling, waitBound(30_000).ms), "positive control: a same-second carrier that is no ancestor is stopped").toBe(true);
     expect(await watchdogEnded(reaper.pid)).toBe(true);
@@ -873,7 +873,7 @@ describe.skipIf(!hasProcFs())("OF-274: the watchdog's bound", () => {
     const owner = plainSleeper();
     const init = identity(1);
     const reaper = reapWhenOwnerDies({ ownerPid: owner, identities: [init] });
-    cleanups.push(() => reaper.disarm());
+    cleanups.push(() => { reaper.disarm(); });
     process.kill(owner, "SIGKILL");
     expect(await watchdogEnded(reaper.pid)).toBe(true);
     expect(identityOf(1), "pid 1 is still the recorded process (read through ps, which works whoever owns pid 1)").toEqual(init);
@@ -887,7 +887,7 @@ describe.skipIf(!hasProcFs())("OF-274: the watchdog's bound", () => {
       const errFile = path.join(tempDir(), "stderr");
       const fd = fs.openSync(errFile, "w");
       const reaper = reapWhenOwnerDies({ ownerPid: owner, environ: [entry], maxSelected: cap, stderrFd: fd });
-      cleanups.push(() => reaper.disarm());
+      cleanups.push(() => { reaper.disarm(); });
       process.kill(owner, "SIGKILL");
       expect(await watchdogEnded(reaper.pid)).toBe(true);
       fs.closeSync(fd);
@@ -911,7 +911,7 @@ describe.skipIf(!hasProcFs())("OF-274: the watchdog's bound", () => {
     const bystanders = Array.from({ length: 40 }, () => plainSleeper());
     const carrier = plainSleeper(asEnv(entry));
     const reaper = reapWhenOwnerDies({ ownerPid: owner, environ: [entry] });
-    cleanups.push(() => reaper.disarm());
+    cleanups.push(() => { reaper.disarm(); });
     console.log(`OF274 PIDNS processes visible: ${execFileSync("sh", ["-c", "ps -e | wc -l"], { encoding: "utf8" }).trim()}`);
     process.kill(owner, "SIGKILL");
     expect(await waitGone(carrier, waitBound(30_000).ms), "the carrier is stopped").toBe(true);
@@ -936,7 +936,7 @@ describe.skipIf(!hasProcFs())("OF-274: the watchdog's bound", () => {
     const owner = plainSleeper();   // a stranger: neither the armer nor its descendant
     const sibling = plainSleeper(env);
     const reaper = reapWhenOwnerDies({ ownerPid: owner, armerPid: armer.pid!, environ: [entry], startSource: "ps" });
-    cleanups.push(() => reaper.disarm());
+    cleanups.push(() => { reaper.disarm(); });
     process.kill(owner, "SIGKILL");
     expect(await waitGone(sibling, waitBound(30_000).ms), "positive control: a same-second carrier that is no ancestor is stopped").toBe(true);
     expect(await watchdogEnded(reaper.pid)).toBe(true);
@@ -957,7 +957,7 @@ describe.skipIf(!hasProcFs())("OF-274: the watchdog's bound", () => {
       const owner = plainSleeper();
       expect(() => armWithFailingPpid(owner, { ownerPid: owner })).toThrow(/cannot read the parent of pid \d+ \(while building the ancestors of pid \d+\)/);
       const control = armWithFailingPpid(-1, { ownerPid: owner });   // positive control: a ps that fails for no pid arms
-      cleanups.push(() => control.disarm());
+      cleanups.push(() => { control.disarm(); });
     });
     it("the arming process's chain", () => {
       const owner = plainSleeper(), armer = plainSleeper();
@@ -996,7 +996,7 @@ describe.skipIf(!hasProcFs())("OF-274: the watchdog's bound", () => {
   it("the watchdog is the leader of its own process group, which is not the test's", () => {
     const owner = plainSleeper();
     const reaper = reapWhenOwnerDies({ ownerPid: owner, identities: [] });
-    cleanups.push(() => reaper.disarm());
+    cleanups.push(() => { reaper.disarm(); });
     expect(pgidOf(reaper.pid)).toBe(reaper.pid);
     expect(pgidOf(reaper.pid)).not.toBe(pgidOf(process.pid));
   });
@@ -1053,7 +1053,7 @@ describe("a run stopped as a whole tree still reaps what left the tree (workspac
         const m = /READY (\d+)/.exec(out);
         if (m) resolve(Number(m[1]));
       });
-      child.once("exit", (code) => reject(new Error(`fixture exited ${fixtureNumberText(code)} before READY`)));
+      child.once("exit", (code) => { reject(new Error(`fixture exited ${fixtureNumberText(code)} before READY`)); });
     });
     const victim = identity(victimPid);
     cleanups.push(() => { if (sameProcess(victim)) { try { process.kill(victim.pid, "SIGKILL"); } catch { /* gone */ } } });
