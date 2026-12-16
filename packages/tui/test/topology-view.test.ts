@@ -43,9 +43,16 @@ function graphSnap(): FleetSnapshot {
   };
 }
 
+function must<T>(v: T | null | undefined, label = "value"): T {
+  if (v == null) throw new Error(`expected ${label}`);
+  return v;
+}
+
 function makeStore(snap: FleetSnapshot) {
   const view = createViewState({ instanceId: "topo-test", getSnapshot: () => snap });
-  view.dispatch({ type: "drill", resource: "rig", name: snap.hosts[0]!.rigs[0]!.name, target: { host: snap.hosts[0]!.name } });
+  const host = must(snap.hosts[0], "host");
+  const rig = must(host.rigs[0], "rig");
+  view.dispatch({ type: "drill", resource: "rig", name: rig.name, target: { host: host.name } });
   return view;
 }
 
@@ -124,7 +131,7 @@ describe("hatchet mainline in the SHIPPED content pane (frame-01 visual contract
 
   it("a rig without a hydrated graph renders honest-empty, never fabricated boxes", () => {
     const snap = graphSnap();
-    delete (snap.hosts[0]!.rigs[0]! as { graph?: unknown }).graph;
+    delete must(must(snap.hosts[0], "host").rigs[0], "rig").graph;
     const s = makeStore(snap);
     s.dispatch({ type: "tab", tab: "graph" });
     const body = renderScreen(s.get(), snap, { cols: 150, rows: 40 }).lines.join("\n");
@@ -153,7 +160,7 @@ describe("PIN-1 on the SHIPPED path — click === keyboard, one store, one reduc
       (t) => t.action.type === "drill" && t.action.resource === "agent" && t.action.name === "dev.qa",
     );
     expect(target, "hit target for dev.qa in the shipped hit-map").toBeDefined();
-    const clicked = s1.dispatch(target!.action);
+    const clicked = s1.dispatch(must(target, "dev.qa target").action);
     expect(clicked.drill).toEqual([
       { kind: "host", name: "vm-host" },
       { kind: "rig", name: FIXTURE_RIG_NAME },
@@ -187,16 +194,16 @@ describe("hydrate consumes the DECLARED /graph read (R7 — no new data)", () =>
     const client = new DaemonClient({
       fetchImpl: ((url: string) => {
         const route = url.replace(/^http[^/]*\/\/[^/]+/, "");
-        for (const [k, v] of Object.entries(routes)) if (route.startsWith(k.split("?")[0]!)) return Promise.resolve({ ok: true, json: () => Promise.resolve(v) } as Response);
+        for (const [k, v] of Object.entries(routes)) if (route.startsWith(must(k.split("?")[0], "route path"))) return Promise.resolve({ ok: true, json: () => Promise.resolve(v) } as Response);
         return Promise.resolve({ ok: false, status: 404, json: () => Promise.resolve({}) } as Response);
       }) as typeof fetch,
     });
     const snap = await hydrateSnapshot(client);
-    expect(snap.hosts[0]!.rigs[0]!.graph?.nodes.length).toBe(graph.nodes.length);
+    expect(must(must(snap.hosts[0], "host").rigs[0], "rig").graph?.nodes.length).toBe(graph.nodes.length);
 
     delete routes["/api/rigs/r1/graph"];
     const snap2 = await hydrateSnapshot(client);
-    expect(snap2.hosts[0]!.rigs[0]!.graph).toBeUndefined();
+    expect(must(must(snap2.hosts[0], "host").rigs[0], "rig").graph).toBeUndefined();
     expect(snap2.readErrors.join("\n")).toMatch(/graph/);
   });
 });
@@ -256,16 +263,16 @@ describe("box opacity is a CLASS invariant, not a draw-order artifact (pm kickba
       const plain = renderGraphStyle(style, servedGraph(crossingGraph()), { host: "h", rig: "r", selected: null }, 140).plainLines();
       const nameIdx = plain.findIndex((l) => l.includes("bb.mid"));
       expect(nameIdx, `${style}: bb.mid renders`).toBeGreaterThanOrEqual(0);
-      const nameRow = plain[nameIdx]!;
-      const metaRow = plain[nameIdx + 1]!; // box rows: border/name/meta/border
+      const nameRow = must(plain[nameIdx], "nameRow");
+      const metaRow = must(plain[nameIdx + 1], "metaRow"); // box rows: border/name/meta/border
       // the box's OWN borders must be intact │ (a pierced border shows ┼)
       // and the interior between them must carry ONLY the box's content
       const nameInner = /│([^│]*● bb\.mid[^│]*)│/.exec(nameRow);
       expect(nameInner, `${style}: name-row borders intact — got: ${nameRow}`).not.toBeNull();
-      expect(nameInner![1]!, `${style}: name interior clean`).not.toMatch(/[─┼⠁-⣿]/);
+      expect(must(must(nameInner, "nameInner")[1], "nameInner[1]"), `${style}: name interior clean`).not.toMatch(/[─┼⠁-⣿]/);
       const metaInner = /│([^│]*>_ 10%[^│]*)│/.exec(metaRow); // S19 MR2 mark meta form
       expect(metaInner, `${style}: meta-row borders intact — got: ${metaRow}`).not.toBeNull();
-      expect(metaInner![1]!, `${style}: meta interior clean`).not.toMatch(/[─┼⠁-⣿]/);
+      expect(must(must(metaInner, "metaInner")[1], "metaInner[1]"), `${style}: meta interior clean`).not.toMatch(/[─┼⠁-⣿]/);
     }
   });
 });
@@ -305,18 +312,19 @@ describe("R2 HIGH-3 — keyboard content focus stays VISIBLE under truecolor (se
       (t) => t.action.type === "drill" && t.action.resource === "agent" && t.x1 > 33,
     );
     expect(zoneIdx).toBeGreaterThanOrEqual(0);
-    const zoneAction = screen.contentTargets[zoneIdx]!.action;
+    const zoneAction = must(screen.contentTargets[zoneIdx], "zone target").action;
     s.dispatch({ type: "content-select", index: zoneIdx });
     screen = renderScreen(s.get(), snap, { cols: 150, rows: 40 });
     const rowIdx = screen.lines.findIndex((l, i) => i > 1 && l.slice(31).includes("›"));
     expect(rowIdx, "plain screen carries the marker").toBeGreaterThan(0);
     const styled = stylizeLines(screen, createStyle("truecolor"));
+    const styledRow = must(styled[rowIdx], "styled marker row");
     // VISIBLE: the styled row still contains the marker glyph
-    expect(styled[rowIdx]!, "marker visible after truecolor stylization").toContain("›");
+    expect(styledRow, "marker visible after truecolor stylization").toContain("›");
     // TRUTHFUL: the strip-invariant holds on the marker row too
-    expect(stripAnsi(styled[rowIdx]!)).toBe(screen.lines[rowIdx]!);
+    expect(stripAnsi(styledRow)).toBe(must(screen.lines[rowIdx], "plain marker row"));
     // PIN-1: Enter would dispatch the SAME action the click zone carries
-    expect(screen.contentTargets[zoneIdx]!.action).toEqual(zoneAction);
+    expect(must(screen.contentTargets[zoneIdx], "zone target").action).toEqual(zoneAction);
   });
 });
 
@@ -363,10 +371,10 @@ describe("R2 HIGH-1 — the locked agent-in-pod-in-rig containment is VISIBLE", 
     expect(podZone, "pod-header hit zone").toBeDefined();
     const agentZone = screen.contentTargets.find((t) => t.action.type === "drill" && t.action.resource === "agent" && t.action.name === "dev.qa");
     expect(agentZone, "agent-cell hit zone").toBeDefined();
-    const podState = s.dispatch(podZone!.action);
+    const podState = s.dispatch(must(podZone, "podZone").action);
     expect(podState.drill.at(-1)).toEqual({ kind: "pod", name: "dev" });
     s.dispatch({ type: "tab", tab: "graph" });
-    const agentState = s.dispatch(agentZone!.action);
+    const agentState = s.dispatch(must(agentZone, "agentZone").action);
     expect(agentState.drill.at(-1)).toEqual({ kind: "agent", name: "dev.qa" });
   });
 
@@ -378,7 +386,7 @@ describe("R2 HIGH-1 — the locked agent-in-pod-in-rig containment is VISIBLE", 
     expect(agentIdx).toBeGreaterThanOrEqual(0);
     // Enter on the selected index dispatches EXACTLY the zone's action — the
     // same object the mouse path uses (PIN-1, keyboard leg)
-    expect(screen.contentTargets[podIdx]!.action).toEqual({ type: "drill", resource: "pod", name: "dev", target: { host: "vm-host", rig: FIXTURE_RIG_NAME } });
+    expect(must(screen.contentTargets[podIdx], "pod target").action).toEqual({ type: "drill", resource: "pod", name: "dev", target: { host: "vm-host", rig: FIXTURE_RIG_NAME } });
   });
 });
 
@@ -412,10 +420,11 @@ describe("R2 c47219f1 — offscreen nodes are neither keyboard-selectable nor ac
       const markerRow = sel.lines.findIndex((l, i) => i > 1 && l.slice(31).includes("›"));
       expect(markerRow, `cols=${String(cols)}: a visible marker exists for the last selectable target`).toBeGreaterThan(0);
       const styled = stylizeLines(sel, createStyle("truecolor"));
-      expect(styled[markerRow]!, `cols=${String(cols)}: marker visible in truecolor`).toContain("›");
-      expect(stripAnsi(styled[markerRow]!)).toBe(sel.lines[markerRow]!);
+      const styledMarkerRow = must(styled[markerRow], "styled marker row");
+      expect(styledMarkerRow, `cols=${String(cols)}: marker visible in truecolor`).toContain("›");
+      expect(stripAnsi(styledMarkerRow)).toBe(must(sel.lines[markerRow], "plain marker row"));
       // Enter dispatches a real, visible-target action
-      expect(sel.contentTargets[Math.min(last, sel.contentTargets.length - 1)]!.action).toBeDefined();
+      expect(must(sel.contentTargets[Math.min(last, sel.contentTargets.length - 1)], "last target").action).toBeDefined();
     }
   });
 
@@ -502,7 +511,7 @@ describe("S19 MR3 — activity design language (role-level, palette-value-agnost
 describe("S19 MR4 — detail pane shows the full absolute working directory", () => {
   it("an agent with a served cwd renders it verbatim; absent cwd renders honest —", () => {
     const snap = graphSnap();
-    (snap.hosts[0]!.rigs[0]!.pods[1]!.agents[0]! as { cwd?: string | null }).cwd = "/Users/admin/code/openrig-build-source";
+    must(must(must(must(snap.hosts[0], "host").rigs[0], "rig").pods[1], "pod").agents[0], "agent").cwd = "/Users/admin/code/openrig-build-source";
     const s = makeStore(snap);
     s.dispatch({ type: "drill", resource: "agent", name: "dev.driver", target: { host: "vm-host", rig: FIXTURE_RIG_NAME, pod: "dev" } });
     const body = renderScreen(s.get(), snap, { cols: 150, rows: 40 }).lines.join("\n");
@@ -538,7 +547,7 @@ describe("Command focus + guide contrast", () => {
     const s = makeStore(graphSnap());
     const screen = renderScreen(s.get(), graphSnap(), { cols: 120, rows: 30 });
     const styled = stylizeLines(screen, createStyle("truecolor"));
-    const guideLine = styled.find((l) => stripAnsi(l).includes("┣━"))!;
+    const guideLine = must(styled.find((l) => stripAnsi(l).includes("┣━")), "guide line");
     expect(guideLine).toMatch(/38;2;78;105;145m[^m]*┣━/); // G2 restrained indigo frame
     expect(guideLine).not.toMatch(/38;2;58;63;75m[^m]*┣━/); // not the old faint value
   });
@@ -572,8 +581,8 @@ describe("ROUND-3 LOCKED SET (orch locked-scope GO; pins 02259adb/29a10b62)", ()
     const { clawdSquareMark, runtimeMarkSegs, markText } = await import("../src/topology/runtime-marks.js");
     const sq = clawdSquareMark();
     expect(sq).toHaveLength(2); // 2-cell form: literally the characters >< per the amendment
-    expect(sq[0]!.text).toBe(">"); // left eye points INWARD
-    expect(sq[1]!.text).toBe("<"); // right eye points INWARD — reads as a FACE
+    expect(must(sq[0], "sq[0]").text).toBe(">"); // left eye points INWARD
+    expect(must(sq[1], "sq[1]").text).toBe("<"); // right eye points INWARD — reads as a FACE
     expect(markText(sq)).toBe("><");
     expect(sq.every((g) => g.token === "clawdEye" && g.bg === "clawd")).toBe(true); // dark eyes ON the terracotta field (unchanged)
     expect(markText(runtimeMarkSegs("claude-code"))).toBe("><"); // shipped claude mark = the refined face
@@ -609,7 +618,7 @@ describe("ROUND-3 LOCKED SET (orch locked-scope GO; pins 02259adb/29a10b62)", ()
       const idx = screen.lines.findIndex((l) => l.slice(31).includes("runtime:"));
       expect(idx, `runtime field row for ${agent}`).toBeGreaterThan(0);
       styled.forEach((l, j) => expect(stripAnsi(l), `${agent} line ${String(j)}`).toBe(screen.lines[j]));
-      return { plain: screen.lines[idx]!, styled: styled[idx]! };
+      return { plain: must(screen.lines[idx], "plain runtime line"), styled: must(styled[idx], "styled runtime line") };
     };
     const ESC = "\x1b";
     // clawd: dark #181818 eyes ON the #ad6755 terracotta field, in compiled SGR
@@ -648,7 +657,7 @@ describe("ROUND-3 LOCKED SET (orch locked-scope GO; pins 02259adb/29a10b62)", ()
     s.dispatch({ type: "select", index: 0 }); // inspect an unselected icon, not selection paint
     const screen = renderScreen(s.get(), snap, { cols: 150, rows: 40 });
     const styled = stylizeLines(screen, createStyle("truecolor"));
-    const rigLine = styled.find((l) => stripAnsi(l).includes("▦ openrig-build"))!;
+    const rigLine = must(styled.find((l) => stripAnsi(l).includes("▦ openrig-build")), "rig line");
     expect(rigLine).not.toMatch(/38;2;77;189;178m[^m]*▦/); // NOT the old accent teal
     expect(rigLine).toContain(createStyle("truecolor").paint("bright", "▦"));
   });
