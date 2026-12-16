@@ -138,6 +138,34 @@ describe("breakReads: a closed list of tables and modes, constant statements, th
     expect(columns(db, "workflow_step_trails")).toEqual([]);
   });
 
+  // workspaces-cuie7: applyReadBreaks must also acquire BEGIN IMMEDIATE so DDL inside a transaction honors busy_timeout under a concurrent WAL writer.
+  it("waits for a concurrent WAL writer before applying read breaks", async () => {
+    const dbPath = join(root, "scenario.db");
+    seed(dbPath);
+    const setup = new Database(dbPath);
+    setup.pragma("journal_mode = WAL");
+    setup.exec("INSERT INTO other VALUES ('v0')");
+    setup.close();
+    const script = `const Database = require("better-sqlite3");
+      const db = new Database(process.argv[1]);
+      db.exec("BEGIN IMMEDIATE; UPDATE other SET x = 'v1'");
+      process.stdout.write("locked\\n");
+      setTimeout(() => { db.exec("COMMIT"); db.close(); }, 700);`;
+    const child = spawn(process.execPath, ["-e", script, dbPath], { cwd: process.cwd(), stdio: ["ignore", "pipe", "pipe"] });
+    const exited: Promise<number | null> = new Promise((resolve) => { child.once("exit", resolve); });
+    try {
+      await new Promise<void>((resolve, reject) => {
+        child.stdout.once("data", () => resolve());
+        child.once("error", reject);
+        child.once("exit", (code) => reject(new Error(`lock fixture exited before readiness: ${String(code)}`)));
+      });
+      applyReadBreaks(dbPath, root, [["workflow_step_trails", "absent"]]);
+      const code = await exited;
+      expect(code).toBe(0);
+      expect(columns(dbPath, "workflow_step_trails")).toEqual([]);
+    } finally { if (child.exitCode === null) child.kill(); }
+  }, 10_000);
+
   // verify-sec F1 (workspaces-9asy): the exported helper itself refuses a database that does not resolve under the scaffold, and does not touch it.
   it("applyReadBreaks refuses a database outside the scaffold, or reached through a link, and leaves it intact", () => {
     const scaffold = join(root, "scaffold");
@@ -231,6 +259,42 @@ describe("boundWorkflow: one constant instance bound to the fixture's slice qite
     seedBoundWorkflow(db, root);
     expect(rows(db)).toEqual([expect.objectContaining({ instance_id: BOUND_WORKFLOW_INSTANCE.instanceId, workflow_name: BOUND_WORKFLOW_INSTANCE.workflowName, status: "active", current_frontier_json: JSON.stringify(["qitem-1"]), current_step_id: BOUND_WORKFLOW_INSTANCE.stepId })]);
   });
+
+  // workspaces-cuie7: in WAL mode (like scenario.db), a BEGIN DEFERRED transaction that reads first and upgrades to INSERT
+  // bypasses busy_timeout completely (0 ms wait) when a concurrent daemon writer holds the write lock.
+  it("waits for a concurrent WAL writer before seeding the bound workflow instance", async () => {
+    const dbPath = makeDb([["qitem-1", HARNESS_QITEM_SUMMARY]]);
+    const setup = new Database(dbPath);
+    setup.pragma("journal_mode = WAL");
+    setup.exec("INSERT INTO other VALUES ('v0')");
+    setup.close();
+    const script = `const Database = require("better-sqlite3");
+      const db = new Database(process.argv[1]);
+      db.exec("BEGIN IMMEDIATE; UPDATE other SET x = 'v1'");
+      process.stdout.write("locked\\n");
+      setTimeout(() => { db.exec("COMMIT"); db.close(); }, 700);`;
+    const child = spawn(process.execPath, ["-e", script, dbPath], { cwd: process.cwd(), stdio: ["ignore", "pipe", "pipe"] });
+    const exited: Promise<number | null> = new Promise((resolve) => { child.once("exit", resolve); });
+    try {
+      await new Promise<void>((resolve, reject) => {
+        child.stdout.once("data", () => resolve());
+        child.once("error", reject);
+        child.once("exit", (code) => reject(new Error(`lock fixture exited before readiness: ${String(code)}`)));
+      });
+      seedBoundWorkflow(dbPath, root);
+      const code = await exited;
+      expect(code).toBe(0);
+      expect(rows(dbPath)).toEqual([
+        expect.objectContaining({
+          instance_id: BOUND_WORKFLOW_INSTANCE.instanceId,
+          workflow_name: BOUND_WORKFLOW_INSTANCE.workflowName,
+          status: "active",
+          current_frontier_json: JSON.stringify(["qitem-1"]),
+          current_step_id: BOUND_WORKFLOW_INSTANCE.stepId,
+        }),
+      ]);
+    } finally { if (child.exitCode === null) child.kill(); }
+  }, 10_000);
 
   it("refuses unless exactly one slice qitem exists (none, or two), and writes nothing", () => {
     const none = makeDb([["qitem-other", "some other item"]]);

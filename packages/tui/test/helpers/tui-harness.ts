@@ -421,7 +421,9 @@ export function seedBoundWorkflow(dbPath: string, scaffoldRoot: string): void {
       db.prepare(`INSERT INTO workflow_instances (instance_id, workflow_name, workflow_version, created_by_session, created_at, status, current_frontier_json, current_step_id, hop_count)
         VALUES (?, ?, '1', 'harness@scratch', '2026-11-25T00:00:00.000Z', 'active', ?, ?, 0)`)
         .run(BOUND_WORKFLOW_INSTANCE.instanceId, BOUND_WORKFLOW_INSTANCE.workflowName, JSON.stringify([packets[0]!.qitem_id]), BOUND_WORKFLOW_INSTANCE.stepId);
-    })();
+    // workspaces-cuie7: BEGIN IMMEDIATE acquires the write lock up front so SQLite's busy_timeout
+    // waits for concurrent daemon background writers instead of failing immediately on a DEFERRED read->write upgrade.
+    }).immediate();
   } finally { db.close(); }
 }
 
@@ -474,7 +476,7 @@ export function applyReadBreaks(dbPath: string, scaffoldRoot: string, breaks: re
   const db = new Database(insideScaffold(scaffoldRoot, dbPath, "the database"), { fileMustExist: true });
   try {
     db.pragma("busy_timeout = 5000");
-    db.transaction(() => { for (const [table, mode] of breaks) for (const statement of breakStatements(table, mode) ?? []) db.exec(statement); })();
+    db.transaction(() => { for (const [table, mode] of breaks) for (const statement of breakStatements(table, mode) ?? []) db.exec(statement); }).immediate();
   } finally { db.close(); }
 }
 
