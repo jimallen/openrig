@@ -2110,6 +2110,14 @@ export const NO_UNNECESSARY_CONDITION_FILES = [
   "packages/ui/test/p5-1-table-actions.test.tsx",
   "packages/ui/test/package-install-flow.test.tsx",
   "packages/ui/test/rig-graph.test.tsx",
+  // ui cohort 1/1 slice 4/4 (workspaces-oi4t.23.220)
+  "packages/ui/test/settings-pages.test.tsx",
+  "packages/ui/test/snapshot-panel.test.tsx",
+  "packages/ui/test/status-pip.test.tsx",
+  "packages/ui/twin/capture/a11y-report.ts",
+  "packages/ui/twin/capture/a11y-scan.ts",
+  "packages/ui/twin/capture/owned-chrome.ts",
+  "packages/ui/twin/fetch-stub.ts",
 ];
 
 export default defineConfig(

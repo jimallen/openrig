@@ -71,7 +71,7 @@ describe("StatusPip (Phase 1 primitive)", () => {
     for (const s of ALL_STATUSES) {
       const { container, unmount } = render(<StatusPip status={s} />);
       for (const kind of FORBIDDEN_KIND_LABELS) {
-        expect(container.textContent ?? "").not.toMatch(new RegExp(`\\b${kind}\\b`, "i"));
+        expect(container.textContent).not.toMatch(new RegExp(`\\b${kind}\\b`, "i"));
       }
       unmount();
     }
