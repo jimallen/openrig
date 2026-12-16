@@ -13,7 +13,7 @@ const hasHostRuntime = process.platform === "linux" && existsSync(hostRuntime);
 const dirs: string[] = [];
 afterEach(() => { for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true }); });
 
-describe.skipIf(!hasHostRuntime)(`etuei: daemon start with the host runtime dir behind a link (needs ${hostRuntime})`, () => {
+describe.skipIf(!hasHostRuntime)("etuei: daemon start with the host runtime dir behind a link (needs Linux /run/user/<uid>)", () => {
   it("refuses an XDG_RUNTIME_DIR that is a link to the host's runtime dir, with another HOME", () => {
     const dir = mkdtempSync(join(tmpdir(), "etuei-cli-"));
     dirs.push(dir);

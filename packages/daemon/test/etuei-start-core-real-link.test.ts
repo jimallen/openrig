@@ -13,7 +13,7 @@ const hasHostRuntime = process.platform === "linux" && existsSync(hostRuntime);
 const dirs: string[] = [];
 afterEach(() => { for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true }); });
 
-describe.skipIf(!hasHostRuntime)(`etuei: core start with the host runtime dir behind a link (needs ${hostRuntime})`, () => {
+describe.skipIf(!hasHostRuntime)("etuei: core start with the host runtime dir behind a link (needs Linux /run/user/<uid>)", () => {
   it("refuses before hc runs", async () => {
     const dir = mkdtempSync(join(tmpdir(), "etuei-core-"));
     dirs.push(dir);
