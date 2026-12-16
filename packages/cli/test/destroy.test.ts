@@ -221,7 +221,7 @@ describe("destroy helpers", () => {
 
     const deps = makeDestroyDeps({
       exists: (path: string) => existsSync(path),
-      renamePath: (from: string, to: string) => renameSync(from, to),
+      renamePath: (from: string, to: string) => { renameSync(from, to); },
       mkdirp: (path: string) => mkdirSync(path, { recursive: true }),
       listManagedTmuxSessions: listManagedTmuxSessionsFromDb,
       killTmuxSession: (sessionName: string) => sessionName !== "dev1-impl@demo",

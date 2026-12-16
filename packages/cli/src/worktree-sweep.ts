@@ -114,7 +114,7 @@ export async function realpathOr(p: string): Promise<string> {
 async function dirSizeKiB(dir: string): Promise<number | null> {
   return new Promise((resolve) => {
     execFile("du", ["-sk", dir], (err, stdout) => {
-      if (err && !stdout) return resolve(null);
+      if (err && !stdout) { resolve(null); return; }
       const n = Number(String(stdout).split(/\s+/)[0]);
       resolve(Number.isFinite(n) ? n : null);
     });

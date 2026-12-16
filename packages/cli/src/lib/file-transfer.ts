@@ -362,7 +362,7 @@ export async function runFileCopy(plan: CopyPlan, deps: { spawn?: SpawnFn } = {}
     child.on("error", (err: NodeJS.ErrnoException) => {
       resolve({ exitCode: null, spawnFailed: err });
     });
-    child.on("close", (code: number | null) => resolve({ exitCode: code, spawnFailed: null }));
+    child.on("close", (code: number | null) => { resolve({ exitCode: code, spawnFailed: null }); });
   });
 
   stdout += stdoutDecoder.end();

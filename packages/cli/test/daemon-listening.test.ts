@@ -78,7 +78,7 @@ describe("workspaces-annq: rig status shows where the daemon listens", () => {
     port = typeof addr === "object" && addr ? addr.port : 0;
     resolve();
   })));
-  afterAll(() => new Promise<void>((resolve) => server.close(() => resolve())));
+  afterAll(() => new Promise<void>((resolve) => server.close(() => { resolve(); })));
   beforeEach(() => { vi.stubEnv("OPENRIG_PORT", "7433"); });
   afterEach(() => { vi.unstubAllEnvs(); });
 

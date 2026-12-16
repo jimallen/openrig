@@ -12,7 +12,7 @@ afterEach(async () => {
   if (server) {
     const activeServer = server;
     activeServer.closeAllConnections();
-    await new Promise<void>((resolve) => activeServer.close(() => resolve()));
+    await new Promise<void>((resolve) => activeServer.close(() => { resolve(); }));
     server = undefined;
   }
   vi.restoreAllMocks();

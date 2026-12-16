@@ -75,7 +75,7 @@ async function withLoopbackJsonServer(
       clientFactory: (url: string) => new DaemonClient(url),
     });
   } finally {
-    await new Promise<void>((resolve) => { server.close(() => resolve()); });
+    await new Promise<void>((resolve) => { server.close(() => { resolve(); }); });
   }
 }
 

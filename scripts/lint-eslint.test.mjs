@@ -146,7 +146,7 @@ test("oi4t.23.60: no-confusing-void-expression is enabled at error on its positi
   const ruleName = "@typescript-eslint/no-confusing-void-expression";
   const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
   assert.ok(javascript.rules[ruleName] === undefined || OFF.has(severity(javascript.rules[ruleName])), `${ruleName} must stay off JavaScript`);
-  assert.ok(NO_CONFUSING_VOID_EXPRESSION_FILES.length >= 883);
+  assert.ok(NO_CONFUSING_VOID_EXPRESSION_FILES.length >= 913);
   const slice_workspaces_oi4t_23_68_files = [
     "packages/cli/test/config-store-extended.test.ts",
     "packages/cli/test/b67f-connection-auth.test.ts",
@@ -269,6 +269,41 @@ test("oi4t.23.60: no-confusing-void-expression is enabled at error on its positi
   ];
   for (const relPath of slice_workspaces_oi4t_23_176_files) {
     assert.ok(NO_CONFUSING_VOID_EXPRESSION_FILES.includes(relPath), `workspaces-oi4t.23.176 file missing from NO_CONFUSING_VOID_EXPRESSION_FILES: ${relPath}`);
+  }
+  const slice_workspaces_oi4t_23_177_files = [
+    "packages/cli/src/front-door.ts",
+    "packages/cli/src/lib/file-transfer.ts",
+    "packages/cli/src/node-runtime-gate.ts",
+    "packages/cli/src/shared-tui.ts",
+    "packages/cli/src/system-preflight.ts",
+    "packages/cli/src/worktree-sweep.ts",
+    "packages/cli/test/absent-values.test.ts",
+    "packages/cli/test/agent.test.ts",
+    "packages/cli/test/b8-probe-honesty.test.ts",
+    "packages/cli/test/bootstrap-http-errors.test.ts",
+    "packages/cli/test/bootstrap-source-paths.test.ts",
+    "packages/cli/test/bundle-behaviour.test.ts",
+    "packages/cli/test/chatroom.test.ts",
+    "packages/cli/test/client-body-timeout.test.ts",
+    "packages/cli/test/client.test.ts",
+    "packages/cli/test/codex-auth-command.test.ts",
+    "packages/cli/test/codex-auth-credential.test.ts",
+    "packages/cli/test/codex-auth-ops.test.ts",
+    "packages/cli/test/codex-auth-saveswitch.test.ts",
+    "packages/cli/test/codex-auth-seats-guarded.test.ts",
+    "packages/cli/test/codex-auth-seats.test.ts",
+    "packages/cli/test/compact-plan-inventory-http.test.ts",
+    "packages/cli/test/config-daemon-settings-parity.test.ts",
+    "packages/cli/test/context-address-fork.test.ts",
+    "packages/cli/test/context-auto-start.test.ts",
+    "packages/cli/test/context-local-install-failure.test.ts",
+    "packages/cli/test/daemon-listening.test.ts",
+    "packages/cli/test/destroy-enumeration-failure.test.ts",
+    "packages/cli/test/destroy.test.ts",
+    "packages/cli/test/export-import.test.ts",
+  ];
+  for (const relPath of slice_workspaces_oi4t_23_177_files) {
+    assert.ok(NO_CONFUSING_VOID_EXPRESSION_FILES.includes(relPath), `workspaces-oi4t.23.177 file missing from NO_CONFUSING_VOID_EXPRESSION_FILES: ${relPath}`);
   }
   for (const rel of NO_CONFUSING_VOID_EXPRESSION_FILES) {
     const cfg = await eslint.calculateConfigForFile(join(ROOT, rel));

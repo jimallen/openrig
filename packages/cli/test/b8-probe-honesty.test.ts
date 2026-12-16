@@ -69,7 +69,7 @@ import { DaemonTimeoutError, DaemonConnectionError } from "../src/client.js";
 describe("B8-2 — send transport honesty (indeterminate ≠ failed)", () => {
   let errSpy2: MockInstance<typeof console.error>;
   beforeEach(() => { errSpy2 = vi.spyOn(console, "error").mockImplementation(() => {}); });
-  afterEach(() => errSpy2.mockRestore());
+  afterEach(() => { errSpy2.mockRestore(); });
 
   it("a TIMEOUT renders delivery-unconfirmed + reconcile-by-effect — NEVER 'was not sent'", () => {
     printTransportFailureForTest(new DaemonTimeoutError("Request to /api/transport/send timed out after 5000ms"));
