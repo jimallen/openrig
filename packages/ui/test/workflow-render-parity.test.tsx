@@ -143,10 +143,12 @@ describe("WF-4 render-parity — the NEEDS-YOU deep-link across ALL FOUR kinds",
       fireEvent.click(getByTestId(`needs-you-row-${row.identity}`));
       const link = getByTestId(`needs-you-workflow-link-${row.identity}`);
       const href = link.getAttribute("href") ?? "";
+      const workflow = row.workflow;
+      if (!workflow) throw new Error(`expected workflow ref on row ${row.identity}`);
       // SAME structure for every kind: an anchor to the instance route resolved
       // from item.workflow.instanceId (Q6-P3: never from prose).
-      expect(href).toContain(`/workflow/instance/${row.workflow!.instanceId}`);
-      if (row.workflow!.stepId) expect(href).toContain(`step=${row.workflow!.stepId}`);
+      expect(href).toContain(`/workflow/instance/${workflow.instanceId}`);
+      if (workflow.stepId) expect(href).toContain(`step=${workflow.stepId}`);
       expect(link.textContent).toContain("View Instance");
     }
   });

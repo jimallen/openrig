@@ -143,7 +143,8 @@ describe("OPR.0.4.1.21 — Artifacts navigator", () => {
     expect(screen.getByTestId("artifacts-file-badge-README.md").textContent).toBe("MD");
     expect(screen.getByTestId("artifacts-file-size-README.md").textContent).toBe("4.0 KB");
     // mtime sourced from the /list entry (formatted in local time), not fabricated.
-    const fileMtime = at(TREE["missions/release-0.4.1"] ?? [], 0).mtime!;
+    const fileMtime = at(TREE["missions/release-0.4.1"] ?? [], 0).mtime;
+    if (fileMtime === undefined || fileMtime === null) throw new Error("expected README.md fixture entry to carry mtime");
     const d = new Date(fileMtime);
     const expectedDate = new RegExp(`${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`);
     expect(screen.getByTestId("artifacts-file-mtime-README.md").textContent).toMatch(expectedDate);
@@ -390,8 +391,9 @@ describe("Artifacts navigator — proof-file hit target (PM half-pass 5ee2eea4)"
     const treeBtn = await screen.findByTestId(TREE_FILE_TID);
     const treeLi = treeBtn.closest("li");
     expect(treeLi).toBeTruthy();
+    if (!treeLi) throw new Error("expected tree file button to be inside an <li>");
     // DESIRED: the noninteractive wrapper <li> carries NO indentation padding...
-    expect(treeLi!.style.paddingLeft).toBe("");
+    expect(treeLi.style.paddingLeft).toBe("");
     // ...and the interactive FileLink button owns the depth indentation + full width,
     // so the whole indented row (not just the filename glyphs) is a real hit target.
     expect(treeBtn.style.paddingLeft).not.toBe("");

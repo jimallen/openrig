@@ -108,7 +108,10 @@ export function useNodeDetail(rigId: string | null, logicalId: string | null): U
   const hostId = useSelectedHostId();
   return useQuery({
     queryKey: ["rig", rigId, "nodes", logicalId, hostId],
-    queryFn: () => fetchNodeDetail(rigId!, logicalId!, hostId),
+    queryFn: () => {
+      if (!rigId || !logicalId) throw new Error("useNodeDetail requires rigId and logicalId");
+      return fetchNodeDetail(rigId, logicalId, hostId);
+    },
     enabled: !!rigId && !!logicalId,
     refetchInterval: 30_000, // Refetch every 30s for context usage updates
     placeholderData: keepPreviousData,

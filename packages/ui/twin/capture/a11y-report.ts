@@ -191,8 +191,8 @@ export const DIALOGS_NOT_SCANNED: { dialog: string; reason: string }[] = [
 
 /** The component a dialog surface opens: the first word inside the id's parentheses. */
 export function dialogComponentOf(surface: Surface): string | null {
-  const m = /\(([A-Za-z0-9]+)/.exec(surface.id);
-  return surface.id.startsWith("dialog: ") && surface.steps?.length && m ? m[1]! : null;
+  const name = /\(([A-Za-z0-9]+)/.exec(surface.id)?.[1];
+  return surface.id.startsWith("dialog: ") && surface.steps?.length && name ? name : null;
 }
 
 /**
@@ -207,7 +207,9 @@ export function dialogComponents(files: Record<string, string>): string[] {
     if (file.includes("/components/ui/")) continue;
     const code = text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`])\/\/.*$/gm, "$1");
     if (/role=["{]+(alert)?dialog/.test(code) || /<(DialogContent|AlertDialogContent|VellumSheet)\b/.test(code)) {
-      out.add(file.split("/").pop()!.replace(/\.tsx?$/, ""));
+      const baseName = file.split("/").pop();
+      if (baseName === undefined) throw new Error(`Invalid file path: ${file}`);
+      out.add(baseName.replace(/\.tsx?$/, ""));
     }
   }
   return [...out].sort();
@@ -218,7 +220,7 @@ export const NOT_SCANNED: { pattern: string; reason: string }[] = [];
 
 /** Every `path: "..."` in a routes source (src/routes.tsx). */
 export function routePatterns(routesSource: string): string[] {
-  return [...routesSource.matchAll(/^\s*path:\s*"([^"]+)"/gm)].map((m) => m[1]!);
+  return [...routesSource.matchAll(/^\s*path:\s*"([^"]+)"/gm)].flatMap((m) => (m[1] !== undefined ? [m[1]] : []));
 }
 
 /** Route patterns neither scanned nor listed as not scanned. Empty when the scan accounts for every route. */

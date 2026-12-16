@@ -50,14 +50,17 @@ describe("P5.1-D2 retirement regression: drawer-as-seat-detail removed", () => {
     const src = readFileSync(SHARED_DETAIL_DRAWER_PATH, "utf8");
     const unionMatch = /export type DrawerSelection =[\s\S]*?\| null;/.exec(src);
     expect(unionMatch).not.toBeNull();
-    const unionBlock = unionMatch![0];
+    if (!unionMatch) throw new Error("expected DrawerSelection union");
+    const unionBlock = unionMatch[0];
     expect(unionBlock).not.toMatch(/\{\s*type:\s*["']seat-detail["']/);
   });
 
   it("DrawerSelection union does NOT contain legacy 'node' kind (P5-4 preserved)", () => {
     const src = readFileSync(SHARED_DETAIL_DRAWER_PATH, "utf8");
     const unionMatch = /export type DrawerSelection =[\s\S]*?\| null;/.exec(src);
-    const unionBlock = unionMatch![0];
+    expect(unionMatch).not.toBeNull();
+    if (!unionMatch) throw new Error("expected DrawerSelection union");
+    const unionBlock = unionMatch[0];
     expect(unionBlock).not.toMatch(/\{\s*type:\s*["']node["']/);
   });
 
@@ -118,7 +121,8 @@ describe("P5.1-D2 retirement regression: drawer-as-seat-detail removed", () => {
     // constant for other surfaces).
     const seatFn = /export function SeatScopePage\(\)(?::[^{]*)?\s*\{[\s\S]*?^}/m.exec(src);
     expect(seatFn).not.toBeNull();
-    const body = seatFn![0];
+    if (!seatFn) throw new Error("expected SeatScopePage function");
+    const body = seatFn[0];
     // No outer ScopeShell tabsNav for seat scope; LiveNodeDetails mounts
     // as the page body.
     expect(body).not.toMatch(/SEAT_SCOPE_TABS/);

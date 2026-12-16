@@ -49,9 +49,11 @@ describe("approveSlice — Packet-1 payload shape", () => {
     const outcome = await approveSlice("20-living-notes-composer-surfaces", "human@host");
     expect(outcome.ok).toBe(true);
     expect(calls).toHaveLength(1);
-    expect(calls[0]!.url).toBe("/api/scope/approve");
+    const firstCall = calls[0];
+    if (!firstCall) throw new Error("expected first approveSlice call");
+    expect(firstCall.url).toBe("/api/scope/approve");
     // The EXACT shipped contract members — and none of the old guessed names.
-    expect(calls[0]!.body).toEqual({
+    expect(firstCall.body).toEqual({
       scopeTier: "slice",
       scopePath: "20-living-notes-composer-surfaces",
       actorSession: "human@host",
@@ -59,7 +61,9 @@ describe("approveSlice — Packet-1 payload shape", () => {
     });
 
     await approveSlice("s", "a@h", "spec");
-    expect(calls[1]!.body["approvalScope"]).toBe("spec");
+    const secondCall = calls[1];
+    if (!secondCall) throw new Error("expected second approveSlice call");
+    expect(secondCall.body["approvalScope"]).toBe("spec");
   });
 });
 
