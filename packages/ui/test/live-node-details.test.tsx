@@ -724,7 +724,7 @@ describe("LiveNodeDetails (slice 25 Overview + Details)", () => {
       renderDetails();
       const button = await screen.findByTestId("detail-copy-resume");
       fireEvent.click(button);
-      await waitFor(() => expect(writeText).toHaveBeenCalledWith("rig seat resume dev.impl"));
+      await waitFor(() => { expect(writeText).toHaveBeenCalledWith("rig seat resume dev.impl"); });
       expect(await screen.findByText("Copied")).toBeDefined();
 
       writeText.mockRejectedValue(new Error("denied"));
@@ -740,7 +740,7 @@ describe("LiveNodeDetails (slice 25 Overview + Details)", () => {
 
       writeText.mockResolvedValue(undefined);
       fireEvent.click(button);
-      await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+      await waitFor(() => { expect(screen.queryByRole("alert")).toBeNull(); });
       Object.defineProperty(navigator, "clipboard", { value: undefined, configurable: true });
       fireEvent.click(button);
       expect((await screen.findByRole("alert")).textContent).toContain("Copy failed");

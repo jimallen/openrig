@@ -194,7 +194,7 @@ export function QueueItemViewer({
         {body && bodyLines.length > PREVIEW_LINES ? (
           <button
             type="button"
-            onClick={() => setShowFull((s) => !s)}
+            onClick={() => { setShowFull((s) => !s); }}
             data-testid="qitem-body-toggle"
             className="mt-2 font-mono text-[10px] uppercase tracking-wide text-on-surface hover:text-on-surface underline"
           >

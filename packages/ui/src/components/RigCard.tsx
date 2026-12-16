@@ -45,7 +45,7 @@ export function RigCard({ rig, psEntry, onSelect, onSnapshot, onExport, onDown }
       className="bg-surface-lowest border border-on-surface hard-shadow mb-spacing-4 cursor-pointer hover:hard-shadow-hover transition-all relative"
       role="button"
       tabIndex={0}
-      onClick={() => onSelect(rig.id)}
+      onClick={() => { onSelect(rig.id); }}
       onKeyDown={(e) => { if ((e.key === "Enter" || e.key === " ") && e.target === e.currentTarget) { e.preventDefault(); onSelect(rig.id); } }}
     >
       {/* Dark header stripe */}

@@ -65,7 +65,7 @@ export function AgentSpecValidateFlow(): JSX.Element {
           <Textarea
             data-testid="agent-spec-yaml-input"
             value={yaml}
-            onChange={(e) => setYaml(e.target.value)}
+            onChange={(e) => { setYaml(e.target.value); }}
             placeholder="Paste agent.yaml here..."
             rows={16}
             className="bg-background font-mono text-body-sm"

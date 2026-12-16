@@ -367,7 +367,7 @@ export function ProofThumbnailGrid({
           <button
             key={rel}
             type="button"
-            onClick={() => onSelect(rel)}
+            onClick={() => { onSelect(rel); }}
             className="group relative block w-full text-left focus:outline-none focus:ring-2 focus:ring-on-surface/20"
           >
             {image}

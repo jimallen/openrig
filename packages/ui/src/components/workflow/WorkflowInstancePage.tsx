@@ -172,8 +172,8 @@ export function WorkflowInstancePage({
     setResumeError(null);
     void postResume(instanceId)
       .then(() => queryClient.invalidateQueries({ queryKey: ["workflow"] }))
-      .catch((e: unknown) => setResumeError((e as Error).message))
-      .finally(() => setResuming(false));
+      .catch((e: unknown) => { setResumeError((e as Error).message); })
+      .finally(() => { setResuming(false); });
   };
 
   if (isLoading) {

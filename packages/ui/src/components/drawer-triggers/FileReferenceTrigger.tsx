@@ -19,7 +19,7 @@ export function FileReferenceTrigger({ data, children, className, style, testId 
     <button
       type="button"
       data-testid={testId ?? "file-reference-trigger"}
-      onClick={() => setSelection({ type: "file", data })}
+      onClick={() => { setSelection({ type: "file", data }); }}
       className={className ?? "text-left"}
       style={style}
     >

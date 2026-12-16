@@ -28,7 +28,7 @@ export function ProofImageViewer({
     >
       <div
         className="max-h-full max-w-[92vw] border border-white/20 bg-stone-950/70 p-2 backdrop-blur-sm"
-        onClick={(event) => event.stopPropagation()}
+        onClick={(event) => { event.stopPropagation(); }}
       >
         <img
           src={proofAssetUrl(sliceName, relPath)}

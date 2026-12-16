@@ -691,7 +691,7 @@ function TabNav({
           role="tab"
           aria-selected={activeTab === tab}
           data-testid={`live-tab-${tab}`}
-          onClick={() => onSelect(tab)}
+          onClick={() => { onSelect(tab); }}
           className={`min-h-11 px-3 py-2 font-mono text-[10px] uppercase tracking-wider transition-colors ${
             activeTab === tab
               ? "border-b-2 border-on-surface text-on-surface font-bold -mb-px"

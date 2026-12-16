@@ -104,7 +104,7 @@ export function CompactStatusRow({
         {hasDetails ? (
           <button
             type="button"
-            onClick={() => toggleDetails()}
+            onClick={() => { toggleDetails(); }}
             data-testid="mc-row-details-toggle"
             className="border border-outline-variant px-2 py-0.5 font-mono text-[9px] uppercase tracking-[0.12em] text-on-surface hover:bg-surface-low"
             aria-expanded={isExpanded}

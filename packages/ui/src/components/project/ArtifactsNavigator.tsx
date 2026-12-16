@@ -96,7 +96,7 @@ function FolderNode({
           type="button"
           aria-label={expanded ? `Collapse ${label}` : `Expand ${label}`}
           data-testid={`artifacts-tree-toggle-${path}`}
-          onClick={() => setExpanded((e) => !e)}
+          onClick={() => { setExpanded((e) => !e); }}
           className="flex h-4 w-4 shrink-0 items-center justify-center"
         >
           {expanded ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
