@@ -4,6 +4,7 @@ import { hermeticGitEnv } from "./helpers/hermetic-git-env.js";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import ts from "typescript";
 import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
 import { UNAVAILABLE_WORKSPACE_REPOSITORY } from "../src/domain/workspace-repository.js";
 import { AgyRuntimeAdapter, type AgyAdapterFsOps, type AgyTmuxSurface } from "../src/adapters/agy-runtime-adapter.js";
@@ -607,11 +608,25 @@ describe("workspaces-g44p: agy seats read one current culture (no stale seat-fol
 
   it("composition root wires workspaceRepository, isSharedCwdAgents, and removeFile into both AgyResumeAdapter and AgyRuntimeAdapter", () => {
     const startupSrc = fs.readFileSync(path.resolve(import.meta.dirname, "../src/startup.ts"), "utf-8");
+    const findNewExpression = (className: string): string => {
+      const sf = ts.createSourceFile("startup.ts", startupSrc, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+      let matched = "";
+      const visit = (node: ts.Node): void => {
+        if (matched) return;
+        if (ts.isNewExpression(node) && node.expression.getText(sf) === className) {
+          matched = node.getText(sf);
+          return;
+        }
+        ts.forEachChild(node, visit);
+      };
+      visit(sf);
+      return matched;
+    };
     expect(startupSrc).toContain("isCwdAgentsSharedByOtherRuntime(rigRepo, cwdAgentsPath)");
-    expect(startupSrc).toMatch(/new AgyResumeAdapter\([\s\S]*?workspaceRepository,\s*isSharedCwdAgents\s*\}/);
-    expect(startupSrc).toMatch(/new AgyRuntimeAdapter\(\{\s*workspaceRepository,[\s\S]*?isSharedCwdAgents\s*\}\)/);
-    const resumeBlock = (/new AgyResumeAdapter\([\s\S]*?\);/.exec(startupSrc))?.[0] ?? "";
-    const adapterBlock = (/new AgyRuntimeAdapter\(\{[\s\S]*?\}\);/.exec(startupSrc))?.[0] ?? "";
+    const resumeBlock = findNewExpression("AgyResumeAdapter");
+    const adapterBlock = findNewExpression("AgyRuntimeAdapter");
+    expect(resumeBlock).toMatch(/^new AgyResumeAdapter\([\s\S]*workspaceRepository,\s*isSharedCwdAgents\s*\}/);
+    expect(adapterBlock).toMatch(/^new AgyRuntimeAdapter\(\{\s*workspaceRepository,[\s\S]*isSharedCwdAgents\s*\}\)$/);
     expect(resumeBlock).toContain("removeFile:");
     expect(adapterBlock).toContain("removeFile:");
   });
