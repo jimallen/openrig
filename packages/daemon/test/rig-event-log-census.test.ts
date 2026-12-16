@@ -366,8 +366,8 @@ describe("appendEventInTransaction rides the caller's transaction (adapter to ad
             try { return fn(); }
             catch (error) { log.rows.splice(0, log.rows.length, ...before); throw error; }
           },
-          failWrites: () => log.failWrites(),
-          close: () => log.close(),
+          failWrites: () => { log.failWrites(); },
+          close: () => { log.close(); },
         };
       },
     },

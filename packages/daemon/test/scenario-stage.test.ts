@@ -171,10 +171,10 @@ describe("D1 — delivery writes each script to ITS OWN seat cwd; unmapped seats
     const src = sourceTopologyDir();
     const scriptsDir = scratch();
     const staged = stageTopologyRoot(src.topology, join(scratch(), "topology"));
-    expect(() => deliverStubScripts(staged, { "dev-alpha": join(scriptsDir, "nope.json") }, scriptsDir)).toThrow(/nope\.json/);
+    expect(() => { deliverStubScripts(staged, { "dev-alpha": join(scriptsDir, "nope.json") }, scriptsDir); }).toThrow(/nope\.json/);
 
     writeFileSync(join(scriptsDir, "bad.json"), "{not json");
-    expect(() => deliverStubScripts(staged, { "dev-alpha": join(scriptsDir, "bad.json") }, scriptsDir)).toThrow();
+    expect(() => { deliverStubScripts(staged, { "dev-alpha": join(scriptsDir, "bad.json") }, scriptsDir); }).toThrow();
   });
 });
 

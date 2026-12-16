@@ -71,7 +71,7 @@ import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 const blockFs = {
   exists: (p: string) => fs.existsSync(p),
   readFile: (p: string) => fs.readFileSync(p, "utf-8"),
-  writeFile: (p: string, c: string) => fs.writeFileSync(p, c),
+  writeFile: (p: string, c: string) => { fs.writeFileSync(p, c); },
   mkdirp: (p: string) => fs.mkdirSync(p, { recursive: true }),
 };
 
@@ -320,7 +320,7 @@ describe("OF-32 stage 3: a seat restored fresh re-reads the rig's spec source", 
     fs.writeFileSync(path.join(relB, "agents", "impl", "agent.yaml"), AGENT("2.0.0").replace("  default: {}", "  default: {}\n  other: {}"));
     retarget("bbbbbbb");
   };
-  const linkGone = () => fs.unlinkSync(path.join(root, "library", "team"));
+  const linkGone = () => { fs.unlinkSync(path.join(root, "library", "team")); };
   it.each([
     ["PA2 its spec now declares another profile", changedProfile, "profile other (seat: default)"],
     ["PA3 its recorded spec link is gone", linkGone, "no longer exists"],

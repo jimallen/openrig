@@ -415,7 +415,7 @@ describe("o9o.8: rig seat launch --fresh --stop checks the seat's leases, its ag
       + `        agent_ref: local:agents/impl\n        profile: default\n        cwd: .\n${relaunch}`);
     deps.rigRepo.setRigSpecSource(mintRigId(rigId), specPath);
     const seatService = new SeatLifecycleService(testLifecycleDeps({ ...testSeatStartupPorts(db), ...deps, mcpTrust: { exactDepthRoot: testSharedDocsRigsRoot, io: trust.io, specRoots: () => [nodePath.join(trust.dir, "spec")] } }));
-    return { service: seatService, specPath, cleanup: () => fs.rmSync(trust.dir, { recursive: true, force: true }) };
+    return { service: seatService, specPath, cleanup: () => { fs.rmSync(trust.dir, { recursive: true, force: true }); } };
   }
 
   it("o9o.64 SV1: the seat's ignore_children clears a process the defaults would hold", async () => {
@@ -440,7 +440,7 @@ describe("o9o.8: rig seat launch --fresh --stop checks the seat's leases, its ag
       + `        agent_ref: local:agents/impl\n        profile: default\n        cwd: .\n        relaunch_checks:\n          ignore_children: [sccache]\n`);
     deps.rigRepo.setRigSpecSource(mintRigId(rigId), specPath);
     const seatService = new SeatLifecycleService(testLifecycleDeps({ ...testSeatStartupPorts(db), ...deps, mcpTrust: { exactDepthRoot: () => trustedRigsRoot(trust.dir), io: trust.io, specRoots: () => [] } }));
-    return { service: seatService, cleanup: () => fs.rmSync(trust.dir, { recursive: true, force: true }) };
+    return { service: seatService, cleanup: () => { fs.rmSync(trust.dir, { recursive: true, force: true }); } };
   }
 
   it("egy6.1.1 2d: a recorded source in the rigs folder the host names is trusted, and the seat's own settings apply", async () => {

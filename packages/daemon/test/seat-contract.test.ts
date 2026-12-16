@@ -60,7 +60,7 @@ function fakeHarness(): Harness {
   const fake = new InMemorySeats();
   const named: Set<string> = new Set();
   return { reader: fake, writer: fake, seed: (seat) => { if (!named.has(seat.id.rig)) { fake.addRig(seat.id.rig, { name: `name-${seat.id.rig}`, archived: false }); named.add(seat.id.rig); } fake.add(seat); },
-    identify: (id, identity) => fake.addIdentity(id, identity), rig: (id, facts) => { fake.addRig(id, facts); named.add(id); }, close: () => undefined };
+    identify: (id, identity) => { fake.addIdentity(id, identity); }, rig: (id, facts) => { fake.addRig(id, facts); named.add(id); }, close: () => undefined };
 }
 
 function sqliteHarness(): Harness {
@@ -108,7 +108,7 @@ const MISSING: SeatIdentity = {
 describe.each([["in-memory fake", fakeHarness], ["SQLite ACL", sqliteHarness]] as const)("the seat ports: %s", (_name, make) => {
   let h: Harness;
   beforeEach(() => { h = make(); });
-  afterEach(() => h.close());
+  afterEach(() => { h.close(); });
 
   describe("SeatReader", () => {
     it("answers launch readiness and the pre-launch supersedable snapshot", () => {

@@ -79,12 +79,12 @@ function preflightOk(): boolean {
 function realFsOps(): CodexAdapterFsOps {
   return stubOf<CodexAdapterFsOps>({
     readFile: (p: string) => fs.readFileSync(p, "utf-8"),
-    writeFile: (p: string, c: string) => fs.writeFileSync(p, c, "utf-8"),
+    writeFile: (p: string, c: string) => { fs.writeFileSync(p, c, "utf-8"); },
     exists: (p: string) => fs.existsSync(p),
     mkdirp: (p: string) => fs.mkdirSync(p, { recursive: true }),
     listFiles: (dir: string) => fs.readdirSync(dir),
     statMode: (p: string) => fs.statSync(p).mode,
-    chmod: (p: string, m: number) => fs.chmodSync(p, m),
+    chmod: (p: string, m: number) => { fs.chmodSync(p, m); },
     homedir: os.homedir(),
   });
 }

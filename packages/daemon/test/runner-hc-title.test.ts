@@ -53,7 +53,7 @@ describe("the title sink", () => {
     expect(out).toEqual([OSC2("verify-qa@eztrack")]);
   });
   it("survives a pane that throws, and a title it refuses", () => {
-    expect(() => createRunnerHcTitleSink({ HC_TERMINAL_ID: "t1" }, () => { throw new Error("EPIPE"); }, "s@r")!()).not.toThrow();
+    expect(() => { createRunnerHcTitleSink({ HC_TERMINAL_ID: "t1" }, () => { throw new Error("EPIPE"); }, "s@r")!(); }).not.toThrow();
     const out: string[] = [];
     createRunnerHcTitleSink({ HC_TERMINAL_ID: "t1" }, (t) => out.push(t), "bad\u001bname")!();
     expect(out, "a refused title writes nothing").toEqual([]);
@@ -110,7 +110,7 @@ data:{sessionFile:${JSON.stringify(sessionFile)},sessionId:'offline'}}));
       return output;
     } finally {
       child.kill("SIGTERM");
-      await new Promise<void>((r) => { if (child.exitCode !== null || child.signalCode !== null) r(); else child.once("exit", () => r()); });
+      await new Promise<void>((r) => { if (child.exitCode !== null || child.signalCode !== null) r(); else child.once("exit", () => { r(); }); });
       fs.rmSync(temp, { recursive: true, force: true });
     }
   }

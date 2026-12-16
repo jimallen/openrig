@@ -705,8 +705,8 @@ describe("RigTeardownOrchestrator", () => {
     const volume: RigTeardownFiles = {
       exists: (p) => nodeRigTeardownFiles.exists(fold(p)),
       readFile: (p) => nodeRigTeardownFiles.readFile(fold(p)),
-      writeFile: (p, content) => nodeRigTeardownFiles.writeFile(fold(p), content),
-      deleteFile: (p) => nodeRigTeardownFiles.deleteFile(fold(p)),
+      writeFile: (p, content) => { nodeRigTeardownFiles.writeFile(fold(p), content); },
+      deleteFile: (p) => { nodeRigTeardownFiles.deleteFile(fold(p)); },
       fileIdentity: (p) => (nodeRigTeardownFiles.exists(fold(p)) ? { realPath: p, dev: 0, ino: 0 } : null),
     };
     fs.mkdirSync(path.join(tmpDir, "proj"));

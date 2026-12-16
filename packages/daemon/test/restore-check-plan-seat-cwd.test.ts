@@ -22,7 +22,7 @@ import { inventoryOver } from "./helpers/seat-inventory.js";
 
 describe("restore, restore-check and --plan agree on a seat whose folder is gone (OF-69)", () => {
   let h: RestoreHarness;
-  afterEach(() => h.cleanup());
+  afterEach(() => { h.cleanup(); });
 
   const SEAT = "dev.impl";
   const exists = (p: string) => fs.existsSync(p);
@@ -176,7 +176,7 @@ describe("restore, restore-check and --plan agree on a seat whose folder is gone
 // refused and never created.
 describe("restore recreates a project rig's own missing workspace, and only that (OF-124)", () => {
   let h: RestoreHarness;
-  afterEach(() => h.cleanup());
+  afterEach(() => { h.cleanup(); });
 
   const SEAT = "dev.impl";
   const exists = (p: string) => fs.existsSync(p);

@@ -6,7 +6,7 @@ import { qitemId } from "../src/domain/qitem-id.js";
 import { instantOf } from "../src/domain/time-values.js";
 
 const opened: ReturnType<typeof createDb>[] = [];
-afterEach(() => opened.splice(0).forEach(db => { if (db.open) db.close(); }));
+afterEach(() => { opened.splice(0).forEach(db => { if (db.open) db.close(); }); });
 const at = instantOf(new Date("2026-01-01T00:00:00.000Z"));
 function fixture() {
   const db = createDb(); opened.push(db);
@@ -34,7 +34,7 @@ describe("Queue generation release writer", () => {
     expect(db.prepare("SELECT count(*) AS n FROM queue_items").get()).toEqual({ n: 2 });
   });
   it("participates in caller rollback and propagates missing, malformed and closed store errors", () => {
-    const { db, items } = fixture(); const write = () => items.releaseGenerationClaim(qitemId("a"), at);
+    const { db, items } = fixture(); const write = () => { items.releaseGenerationClaim(qitemId("a"), at); };
     expect(() => db.transaction(() => { write(); throw new Error("rollback"); })()).toThrow("rollback");
     expect(db.prepare("SELECT state FROM queue_items WHERE qitem_id = 'a'").get()).toEqual({ state: "in-progress" });
     db.exec("DROP TABLE queue_items"); expect(write).toThrow();

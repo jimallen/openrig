@@ -83,8 +83,8 @@ setInterval(() => {}, 1 << 30);`;
   let stderr = "";
   child.stderr.on("data", (chunk) => { stderr += String(chunk); });
   const kind: Promise<string> = new Promise((resolve, reject) => {
-    child.stdout.once("data", (chunk) => resolve(String(chunk).trim()));
-    child.once("exit", (code) => reject(new Error(`claiming child exited (${fixtureNumberText(code)}) before answering: ${stderr}`)));
+    child.stdout.once("data", (chunk) => { resolve(String(chunk).trim()); });
+    child.once("exit", (code) => { reject(new Error(`claiming child exited (${fixtureNumberText(code)}) before answering: ${stderr}`)); });
   });
   return { child, kind };
 }

@@ -30,8 +30,8 @@ async function fakeTui(reply: (line: string) => unknown): Promise<{ path: string
       }
     });
   });
-  await new Promise<void>((r) => server.listen(sockPath, () => r()));
-  return { path: sockPath, lines, close: () => new Promise<void>((r) => server.close(() => r())) };
+  await new Promise<void>((r) => server.listen(sockPath, () => { r(); }));
+  return { path: sockPath, lines, close: () => new Promise<void>((r) => server.close(() => { r(); })) };
 }
 
 describe("the tui_view surface", () => {

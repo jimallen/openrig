@@ -69,7 +69,7 @@ describe("typed remote-host capabilities", () => {
 
     const neverSettling = ((_u: string | URL | Request, init?: RequestInit) =>
       new Promise<Response>((_resolve, reject) => {
-        init?.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")), { once: true });
+        init?.signal?.addEventListener("abort", () => { reject(new DOMException("aborted", "AbortError")); }, { once: true });
       })) as typeof fetch;
     const timedOut = await new HttpRemoteDaemonClient({ fetchImpl: neverSettling, protection: fakeCredentialProtection })
       .exchange(HOST, { kind: "read-attention", deadlineMs: 20 });
@@ -209,7 +209,7 @@ describe("remoteJsonRequest — structured outcomes (never hangs, never throws)"
   it("never-settling request → kind=timeout phase=request within the caller's deadline", async () => {
     const neverSettling = ((_u: string | URL | Request, init?: RequestInit) =>
       new Promise<Response>((_res, reject) => {
-        init?.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
+        init?.signal?.addEventListener("abort", () => { reject(new DOMException("aborted", "AbortError")); });
       })) as typeof fetch;
     const res = await remoteJsonRequest(HOST, "/api/x", { method: "GET", timeoutMs: 20, fetchImpl: neverSettling });
     expect(res).toMatchObject({ ok: false, kind: "timeout", phase: "request" });

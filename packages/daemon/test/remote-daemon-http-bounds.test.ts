@@ -11,13 +11,13 @@ const servers: http.Server[] = [];
 async function serve(handler: http.RequestListener): Promise<HttpHostEntry> {
   const server = http.createServer(handler);
   servers.push(server);
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", () => resolve()));
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", () => { resolve(); }));
   const address = server.address();
   if (!address || typeof address === "string") throw new Error("expected a TCP listener");
   return { id: "h", transport: "http", url: `http://127.0.0.1:${String(address.port)}` };
 }
 afterEach(async () => {
-  await Promise.all(servers.splice(0).map((s) => new Promise<void>((resolve) => { s.closeAllConnections(); s.close(() => resolve()); })));
+  await Promise.all(servers.splice(0).map((s) => new Promise<void>((resolve) => { s.closeAllConnections(); s.close(() => { resolve(); }); })));
 });
 
 const json = (body: unknown, chunked = false): http.RequestListener => (_req, res) => {

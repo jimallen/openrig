@@ -175,7 +175,7 @@ describe("a wake on a seat the pump serves", () => {
     const record = vi.spyOn(repo, "recordNudgeAttempt").mockImplementation(() => undefined);
     repo.settlePumpedWakes(); expect(candidates).toHaveBeenCalledWith("retained:pump"); expect(record).toHaveBeenCalledWith("q2", "verified", undefined);
     candidates.mockImplementation(() => { throw new Error("candidate read failed"); });
-    expect(() => repo.settlePumpedWakes()).toThrow("candidate read failed");
+    expect(() => { repo.settlePumpedWakes(); }).toThrow("candidate read failed");
   });
 
   it("the drain hands it over: the row is the pump's, the item says so, and nothing is written past the pump", async () => {
@@ -334,7 +334,7 @@ describe("a wake on a seat the pump serves", () => {
       expect(reference).toMatchObject({ kind: "open", nudgeResult: "retained:pump" });
       expect(bare.pumpedWake(mintQitemId(qitemId))).toEqual(reference);
       expect(bare.pumpedWake(mintQitemId("qitem-none"))).toBeNull();
-      expect(() => bare.settlePumpedWakes()).not.toThrow();
+      expect(() => { bare.settlePumpedWakes(); }).not.toThrow();
       expect(() => bare.reconcileAbandonedWakeIntents()).not.toThrow();
       const tick = await runWakeLadderTick({ db, queueRepo: bare, now: new Date(nowMs), retryIntervalSeconds: INTERVAL_S, retryCap: CAP, swapGraceSeconds: 0, unconfirmedWindowMinutes: 30, resolveOrchestrator: () => LEAD, log: () => undefined });
       expect(tick).toMatchObject({ outcome: "clean", actions: [] });

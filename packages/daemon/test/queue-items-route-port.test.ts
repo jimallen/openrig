@@ -37,9 +37,9 @@ describe("QueueItems route questions", () => {
 
   it("distinguishes an empty queryable queue from a missing queue table", () => {
     const items = new SqliteQueueItems(db);
-    expect(() => items.assertStoreQueryable()).not.toThrow();
+    expect(() => { items.assertStoreQueryable(); }).not.toThrow();
     db.exec("DROP TABLE queue_items");
-    expect(() => items.assertStoreQueryable()).toThrow(/queue_items/);
+    expect(() => { items.assertStoreQueryable(); }).toThrow(/queue_items/);
   });
 
   it("orders dependents by creation time when update order is reversed", () => {

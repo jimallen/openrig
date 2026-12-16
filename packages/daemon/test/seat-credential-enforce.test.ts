@@ -209,13 +209,13 @@ it("the real CLI cannot absorb or deny another seat's inbox when only its creden
       const dropped = await w.app.request("/api/queue/inbox/drop", { method: "POST", headers: { "content-type": "application/json", "X-OpenRig-Session": "me@rig" }, body: JSON.stringify({ inboxId: id, destinationSession: "me@rig", body: "work" }) });
       expect(dropped.status, await dropped.text()).toBe(201);
       const args = [resolve("../cli/dist/index.js"), "queue", verb, id, "--receiver", "me@rig", "--json", ...(verb === "inbox-deny" ? ["--reason", "test"] : [])];
-      const result = await new Promise<{ code: number | null; output: string }>((done) => execFile(process.execPath, args, { timeout: 15000, env: { PATH: process.env["PATH"] ?? "/usr/bin:/bin", HOME: root, OPENRIG_HOME: join(root, ".openrig"), OPENRIG_URL: `http://127.0.0.1:${String(port)}`, OPENRIG_TEST_LISTENER: "loopback", OPENRIG_SEAT_CREDENTIAL: w.theirs } }, (error, stdout, stderr) => done({ code: error && "code" in error && typeof error.code === "number" ? error.code : error ? null : 0, output: stdout + stderr })));
+      const result = await new Promise<{ code: number | null; output: string }>((done) => execFile(process.execPath, args, { timeout: 15000, env: { PATH: process.env["PATH"] ?? "/usr/bin:/bin", HOME: root, OPENRIG_HOME: join(root, ".openrig"), OPENRIG_URL: `http://127.0.0.1:${String(port)}`, OPENRIG_TEST_LISTENER: "loopback", OPENRIG_SEAT_CREDENTIAL: w.theirs } }, (error, stdout, stderr) => { done({ code: error && "code" in error && typeof error.code === "number" ? error.code : error ? null : 0, output: stdout + stderr }); }));
       expect(result.code).not.toBe(0);
       expect(result.output).toContain("seat_credential_mismatch");
       expect(w.db.prepare("SELECT state FROM inbox_entries WHERE inbox_id = ?").get(id)).toEqual({ state: "pending" });
     }
   } finally {
-    await new Promise<void>((resolveClose) => server.close(() => resolveClose()));
+    await new Promise<void>((resolveClose) => server.close(() => { resolveClose(); }));
     rmSync(root, { recursive: true, force: true });
   }
 }, 40000);

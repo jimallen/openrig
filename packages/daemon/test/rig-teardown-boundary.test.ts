@@ -210,7 +210,7 @@ describe("S24 (workspaces-pocg.9): RigTeardownStorage boundary, rollback, and ev
   it("in-memory RigTeardownStorage drives both commitStoppedSeat (live) and commitAlreadyStoppedSeatIfUnchanged (ended) without SQLite storage", async () => {
     const { rig, node, session, seatName } = seedRunningSeat("s24-mem", "build-impl@s24-mem");
     const fakeStorage = new InMemoryRigTeardownStorage(
-      (nodeId) => sessionRecords.clearBinding(nodeId),
+      (nodeId) => { sessionRecords.clearBinding(nodeId); },
       (sessionId) => { sessionRecords.markDetached(sessionId); },
     );
     const orchestrator = new RigTeardownOrchestrator({ platform: process.platform,
@@ -260,7 +260,7 @@ describe("S24 (workspaces-pocg.9): RigTeardownStorage boundary, rollback, and ev
     const storage = new SqliteRigTeardownStorage(db);
     const beforeBytes = Buffer.from(db.serialize());
 
-    expect(() => storage.commitStoppedSeat({ sessionId: session.id, nodeId: node.id }, sessionRecords)).toThrow(
+    expect(() => { storage.commitStoppedSeat({ sessionId: session.id, nodeId: node.id }, sessionRecords); }).toThrow(
       "injected clearBinding failure rb1",
     );
     expect(Buffer.from(db.serialize()).equals(beforeBytes)).toBe(true);

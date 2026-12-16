@@ -7,7 +7,7 @@ import { instantOf } from "../src/domain/time-values.js";
 const time = instantOf(new Date("2026-01-01T00:00:00.000Z"));
 
 const opened: ReturnType<typeof createDb>[] = [];
-afterEach(() => opened.splice(0).forEach(db => db.close()));
+afterEach(() => { opened.splice(0).forEach(db => db.close()); });
 function fixture() {
   const db = createDb(); opened.push(db);
   db.exec(`CREATE TABLE queue_items (qitem_id TEXT, state TEXT, ts_updated TEXT, closure_reason TEXT, closure_target TEXT, handed_off_to TEXT, blocked_on TEXT, body TEXT);
@@ -31,7 +31,7 @@ describe("Queue state and closure writer", () => {
   });
   it("rolls back and propagates missing or malformed store errors", () => {
     const { db, items } = fixture();
-    const change = () => items.updateStateAndClosure(qitemId("a"), { state: "pending", updatedAt: time, reopen: true, closureReason: null, closureTarget: null, handedOffTo: null, blockedOn: null });
+    const change = () => { items.updateStateAndClosure(qitemId("a"), { state: "pending", updatedAt: time, reopen: true, closureReason: null, closureTarget: null, handedOffTo: null, blockedOn: null }); };
     expect(() => db.transaction(() => { change(); throw new Error("rollback"); })()).toThrow("rollback");
     expect(db.prepare("SELECT state, closure_reason FROM queue_items WHERE qitem_id = 'a'").get()).toEqual({ state: "done", closure_reason: "old-reason" });
     db.exec("DROP TABLE queue_items"); expect(change).toThrow();

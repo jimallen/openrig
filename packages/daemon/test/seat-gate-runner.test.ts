@@ -29,8 +29,8 @@ describe.each<RunnerRuntime>(["pi"])("the gate in RunnerCore, %s", (runtime) => 
     core = new RunnerCore(io(), { sessionName: "s", launchId: "l" }, { runtime, gate: SeatGateStore.open(log) });
     core.start();
   };
-  const ready = () => core.handlePiLine(JSON.stringify({ type: "response", id: "pi-runner-get-state", data: { sessionFile: session, sessionId: "x" } }));
-  const started = (text: string) => core.handlePiLine(JSON.stringify({ type: "message_start", message: { role: "user", content: [{ type: "text", text }] } }));
+  const ready = () => { core.handlePiLine(JSON.stringify({ type: "response", id: "pi-runner-get-state", data: { sessionFile: session, sessionId: "x" } })); };
+  const started = (text: string) => { core.handlePiLine(JSON.stringify({ type: "message_start", message: { role: "user", content: [{ type: "text", text }] } })); };
   const inputs = () => rpc.filter((cmd) => cmd["type"] !== "get_state" && cmd["type"] !== "get_entries");
   const seen = () => gateLogRecord(fs.readFileSync(log, "utf8"), M) !== null;
 

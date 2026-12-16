@@ -20,7 +20,7 @@ const servers: Server[] = [];
 
 afterEach(async () => {
   for (const s of servers.splice(0)) {
-    await new Promise<void>((resolve) => s.close(() => resolve()));
+    await new Promise<void>((resolve) => s.close(() => { resolve(); }));
   }
 });
 
@@ -32,7 +32,7 @@ async function startStubHttp(handler: (url: string) => { status: number; body: u
     res.end(JSON.stringify(out.body));
   });
   servers.push(srv);
-  await new Promise<void>((resolve) => srv.listen(0, "127.0.0.1", () => resolve()));
+  await new Promise<void>((resolve) => srv.listen(0, "127.0.0.1", () => { resolve(); }));
   const addr = srv.address();
   if (!addr || typeof addr === "string") throw new Error("expected tcp address");
   return `http://127.0.0.1:${String(addr.port)}`;

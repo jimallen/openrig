@@ -87,7 +87,7 @@ printf '{}'
       custom_instructions: managed ? buildCompactCommand("").slice("/compact ".length) : null,
     }),
     state: (): RefocusState => JSON.parse(readFileSync(join(root, "refocus/seat@test__occupant.json"), "utf8")) as RefocusState,
-    setState: (state: object) => writeFileSync(join(root, "refocus/seat@test__occupant.json"), JSON.stringify(state)),
+    setState: (state: object) => { writeFileSync(join(root, "refocus/seat@test__occupant.json"), JSON.stringify(state)); },
     calls: () => existsSync(calls) ? readFileSync(calls, "utf8").trim().split("\n") : [],
   };
 }
@@ -235,7 +235,7 @@ describe("managed refocus and trace results", () => {
       const original = Reflect.get(PluginVendorService.prototype, "ensureSkillGlobally");
       vi.spyOn(PluginVendorService.prototype, "ensureSkillGlobally").mockImplementation(function (this: PluginVendorService, ...args) {
         if (args[1] === "openrig-skills") throw new Error("injected router seed failure");
-        return original.apply(this, args);
+        original.apply(this, args);
       });
     }
     const { db } = await createDaemon({ dbPath: ":memory:", tmuxExec: () => Promise.resolve("") });

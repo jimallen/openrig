@@ -208,7 +208,7 @@ describe("S01/S02 P2 capture observer", () => {
           return "before\n❯ ";
         }
         if (lines === 30 && verifyCalls === 2) {
-          return new Promise<string>((r) => { release = () => r("after\n❯ "); started(); });
+          return new Promise<string>((r) => { release = () => { r("after\n❯ "); }; started(); });
         }
         return "idle\n❯ ";
       } });
@@ -335,7 +335,7 @@ describe("S01/S02 P2 capture observer", () => {
       const o = new CaptureObserver();
       let release!: () => void;
       const t = terminal();
-      t.adapter.probeSession = () => new Promise<SessionProbe>((r) => { release = () => r({ state: "present" }); });
+      t.adapter.probeSession = () => new Promise<SessionProbe>((r) => { release = () => { r({ state: "present" }); }; });
       const binding = { nodeId: mintNodeId("original"), occupant: "original-occupant", pane: "%7" };
       const pending = probeSessionActivity({ host: fixedHostEnvironment(), sessionName: "s@r", runtime: "codex", attachmentType: "tmux", tmuxAdapter: t.adapter, captureObserver: o, binding });
       binding.nodeId = mintNodeId("successor"); binding.occupant = "successor-occupant"; binding.pane = "%99";

@@ -52,7 +52,7 @@ function sqliteHarness() {
   const binding = db.prepare("INSERT INTO bindings VALUES (?, ?)"); binding.run(nodeA, "bound"); binding.run(nodeB, "shared"); binding.run(nodeC, "foreign"); binding.run(nodeA, null);
   return { db, facts: new SqliteRunningNameFacts(db, db), close: () => db.close(), breakQueries: () => { db.exec("DROP TABLE sessions"); } };
 }
-function fakeHarness() { const facts = new FakeRunningNameFacts(); return { facts, close: () => facts.close(), breakQueries: () => facts.breakQueries() }; }
+function fakeHarness() { const facts = new FakeRunningNameFacts(); return { facts, close: () => { facts.close(); }, breakQueries: () => { facts.breakQueries(); } }; }
 
 describe.each([["SQLite", sqliteHarness], ["fake", fakeHarness]] as const)("running-name facts contract: %s", (_name, make) => {
   it("scopes the stored count to running sessions of the rig", () => { const h = make(); try { expect(h.facts.countStoredRunningSessions(rigA)).toBe(2); expect(h.facts.countStoredRunningSessions(rigB)).toBe(1); expect(h.facts.countStoredRunningSessions(rigId("missing"))).toBe(0); } finally { h.close(); } });

@@ -783,7 +783,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
     process.env["OPENRIG_QUEUE_WAKE_HUMAN_RUNG"] = "explicit-only";
     try {
       expect(store.resolveOne("queue.wake_human_rung")).toMatchObject({ value: "explicit-only", source: "env" });
-      expect(() => store.set("queue.wake_human_rung", "never")).toThrow(/always.*explicit-only/);
+      expect(() => { store.set("queue.wake_human_rung", "never"); }).toThrow(/always.*explicit-only/);
     } finally {
       delete process.env["OPENRIG_QUEUE_WAKE_HUMAN_RUNG"];
     }
@@ -1388,8 +1388,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
     expect(repo.transitionLog.listForQitem(esc.qitemId).at(-1)?.closureTarget).toBe("claim-blocker-1");
 
     // 2. Rollback: if recordMarker throws, replaceWakeAggregateTags rolls back atomically
-    expect(() =>
-      storage.appendEscalationMembers(
+    expect(() => { storage.appendEscalationMembers(
         {
           qitemId: esc.qitemId,
           nextTags: ["wake-escalation:worker@r", "recovery:q-old", "recovery:q-new", "recovery:q-rolled-back"],
@@ -1404,7 +1403,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
             throw new Error("injected transition failure");
           },
         },
-      ),
+      ); },
     ).toThrow("injected transition failure");
     expect(repo.getById(esc.qitemId)?.tags).not.toContain("recovery:q-rolled-back");
   });

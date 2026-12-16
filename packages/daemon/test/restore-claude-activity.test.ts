@@ -178,7 +178,7 @@ describe("contained Claude restore activity resources", () => {
     await adapter.project(plan([activity()]), binding());
     const enabled = owned(); expect(enabled.length).toBeGreaterThan(0);
     const f = seed(pod);
-    const atLaunch = () => expect(owned()).toEqual(enabled);
+    const atLaunch = () => { expect(owned()).toEqual(enabled); };
     vi.mocked(mockOf(adapter, "launchHarness")).mockImplementation((_b, opts) => { atLaunch(); return Promise.resolve({ ok: true, resumeToken: opts.resumeToken, resumeType: "claude_id" }); });
     const result = await restore(f, adapter, atLaunch);
     expect(result.ok).toBe(true);
@@ -232,7 +232,7 @@ describe("contained Claude restore activity resources", () => {
 
   it.each([false, true])("heals already stripped settings before native resume (pod=%s)", async pod => {
     const f = seed(pod);
-    const atLaunch = () => expect(owned().length).toBeGreaterThan(0);
+    const atLaunch = () => { expect(owned().length).toBeGreaterThan(0); };
     vi.mocked(mockOf(adapter, "launchHarness")).mockImplementation((_b, opts) => { atLaunch(); return Promise.resolve({ ok: true, resumeToken: opts.resumeToken, resumeType: "claude_id" }); });
     const result = await restore(f, adapter, atLaunch);
     expect(result.ok).toBe(true);
