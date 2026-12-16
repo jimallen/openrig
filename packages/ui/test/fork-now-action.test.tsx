@@ -34,7 +34,7 @@ function makeEntry(overrides?: Partial<AgentImageEntry>): AgentImageEntry {
 function renderWithQuery(ui: React.ReactElement, fetchOverride?: typeof fetch) {
   if (fetchOverride) {
     vi.stubGlobal("fetch", fetchOverride);
-  } else if (!globalThis.fetch || !(globalThis.fetch as ReturnType<typeof vi.fn>).mock) {
+  } else if (!vi.isMockFunction(globalThis.fetch)) {
     vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(new Response(JSON.stringify([]), { status: 200 }))));
   }
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });

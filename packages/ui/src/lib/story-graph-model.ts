@@ -94,7 +94,7 @@ export interface StoryForest {
 }
 
 function firstBodyLine(body: string): string {
-  const line = (body ?? "").split("\n").map((l) => l.trim()).find((l) => l.length > 0);
+  const line = body.split("\n").map((l) => l.trim()).find((l) => l.length > 0);
   return line ?? "(no summary)";
 }
 
@@ -105,7 +105,7 @@ function deriveSummary(item: StoryQitemInput): string {
 
 function isHumanOrigin(item: StoryQitemInput, tags: string[]): boolean {
   if (tags.includes("human-origin")) return true;
-  const src = item.sourceSession ?? "";
+  const src = item.sourceSession;
   // Managed seats are `pod-member@rig`; a bare token (no `@`) is a human origin.
   if (!src.includes("@")) return true;
   return /\b(founder|human|operator)\b/i.test(src);

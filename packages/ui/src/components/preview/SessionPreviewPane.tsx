@@ -103,7 +103,7 @@ export function SessionPreviewPane({
           data-testid={`${testIdPrefix}-error`}
           className={cn("font-mono text-[9px]", compactTerminal ? "text-red-200" : "text-red-600")}
         >
-          {(preview.error)?.message ?? "Preview failed."}
+          {preview.error.message || "Preview failed."}
         </div>
       )}
       {isNodePreviewUnavailable(preview.data) && (

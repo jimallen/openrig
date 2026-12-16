@@ -109,14 +109,14 @@ function expectRenderedMarkdown(container: HTMLElement, label: string) {
   expect(container.querySelector("strong"), `${label}: **bold** must render a <strong>`).toBeTruthy();
   const link = container.querySelector('a[href="https://x"]');
   expect(link, `${label}: [link](url) must render an anchor`).toBeTruthy();
-  const text = container.textContent ?? "";
+  const text = container.textContent;
   expect(text.includes("**"), `${label}: no literal ** marker may survive`).toBe(false);
   expect(text.includes("]("), `${label}: no literal ]( marker may survive`).toBe(false);
 }
 
 /** PLAN passes hideFrontmatter + hideRawToggle; intent surfaces must match. */
 function expectPlanParityChrome(container: HTMLElement, label: string) {
-  const raw = container.textContent ?? "";
+  const raw = container.textContent;
   expect(/\bRAW\b/i.test(raw), `${label}: no raw-toggle control (hideRawToggle parity)`).toBe(false);
   expect(container.querySelector("[data-testid='markdown-frontmatter']"), `${label}: no frontmatter block (hideFrontmatter parity)`).toBeNull();
 }

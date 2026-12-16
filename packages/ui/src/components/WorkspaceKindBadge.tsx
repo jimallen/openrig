@@ -12,7 +12,7 @@ import type { JSX } from "react";
 
 export type WorkspaceKindLabel = "user" | "project" | "knowledge" | "lab" | "delivery";
 
-const KIND_META: Record<WorkspaceKindLabel, { label: string; glyph: string; bg: string; fg: string; border: string }> = {
+const KIND_META: Partial<Record<string, { label: string; glyph: string; bg: string; fg: string; border: string }>> = {
   user:      { label: "USER",     glyph: "U", bg: "bg-violet-50",  fg: "text-violet-700",  border: "border-violet-200" },
   project:   { label: "PROJECT",  glyph: "P", bg: "bg-blue-50",    fg: "text-blue-700",    border: "border-blue-200" },
   knowledge: { label: "KNOW",     glyph: "K", bg: "bg-emerald-50", fg: "text-emerald-700", border: "border-emerald-200" },

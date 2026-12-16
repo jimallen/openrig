@@ -45,7 +45,9 @@ export interface CommandCastInput {
  */
 export function captureCommandCast(input: CommandCastInput): string {
   const r = spawnSync(input.command, input.args ?? [], { encoding: "utf8" });
-  const data = `${r.stdout ?? ""}${r.stderr ?? ""}`;
+  const stdout = typeof r.stdout === "string" ? r.stdout : "";
+  const stderr = typeof r.stderr === "string" ? r.stderr : "";
+  const data = `${stdout}${stderr}`;
   return buildAsciicast({
     width: input.width ?? 80,
     height: input.height ?? 24,

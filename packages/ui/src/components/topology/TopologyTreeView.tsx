@@ -381,7 +381,9 @@ export function TopologyTreeView(): JSX.Element {
   // OPR.0.4.6.MH1 FR-4: the own-host display name (one stored name, every
   // surface reads it). Default/unset renders "localhost" exactly as today.
   const { data: settingsData } = useSettings();
-  const ownHostNameRaw = settingsData?.settings?.["host.name"]?.value;
+  const settingsMap: NonNullable<ReturnType<typeof useSettings>["data"]>["settings"] | undefined =
+    settingsData?.settings;
+  const ownHostNameRaw = settingsMap?.["host.name"]?.value;
   const ownHostName = typeof ownHostNameRaw === "string" && ownHostNameRaw.trim() !== "" ? ownHostNameRaw : "localhost";
   // P5.1-2 auto-expand: pull active route context once at the tree root
   // and thread down through RigBranch + PodBranch.
@@ -456,7 +458,7 @@ export function TopologyTreeView(): JSX.Element {
               if (selected !== h.id) selectHost.mutate({ hostId: h.id });
             }}
             rigs={rigList}
-            rigsError={selected === h.id && rigsQueryError ? String((rigsQueryError).message ?? rigsQueryError) : null}
+            rigsError={selected === h.id && rigsQueryError ? (rigsQueryError.message || String(rigsQueryError)) : null}
             rigsLoading={rigsFetching}
           >
             {rigTree}

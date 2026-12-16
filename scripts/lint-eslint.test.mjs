@@ -165,7 +165,7 @@ test("oi4t.23.88+: no-unnecessary-condition is enabled at error on cohort files,
   const ruleName = "@typescript-eslint/no-unnecessary-condition";
   const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
   assert.ok(javascript.rules[ruleName] === undefined || OFF.has(severity(javascript.rules[ruleName])), `${ruleName} must stay off JavaScript`);
-  assert.ok(NO_UNNECESSARY_CONDITION_FILES.length >= 156);
+  assert.ok(NO_UNNECESSARY_CONDITION_FILES.length >= 186);
   const cliCohort1Slice1Files = [
     "packages/cli/src/commands/workflow.ts",
     "packages/cli/src/commands/up.ts",
@@ -356,6 +356,41 @@ test("oi4t.23.88+: no-unnecessary-condition is enabled at error on cohort files,
   ];
   for (const relPath of uiCohort1Slice1Files) {
     assert.ok(NO_UNNECESSARY_CONDITION_FILES.includes(relPath), `workspaces-oi4t.23.90 file missing from NO_UNNECESSARY_CONDITION_FILES: ${relPath}`);
+  }
+  const uiCohort1Slice2Files = [
+    "packages/ui/src/components/feed/cards/storytelling-cards.tsx",
+    "packages/ui/src/components/for-you/Feed.tsx",
+    "packages/ui/src/components/markdown/MarkdownViewer.tsx",
+    "packages/ui/src/components/preview/PreviewPane.tsx",
+    "packages/ui/src/components/preview/SessionPreviewPane.tsx",
+    "packages/ui/src/components/project/SteeringTab.tsx",
+    "packages/ui/src/components/specs/SpecsLibraryPage.tsx",
+    "packages/ui/src/components/topology/TopologyTreeView.tsx",
+    "packages/ui/src/hooks/useActivityFeed.ts",
+    "packages/ui/src/hooks/usePrefersReducedMotion.ts",
+    "packages/ui/src/hooks/useScopeMarkdown.ts",
+    "packages/ui/src/lib/attention-feed.ts",
+    "packages/ui/src/lib/story-graph-model.ts",
+    "packages/ui/test/dashboard-fidelity.test.tsx",
+    "packages/ui/test/empty-state.test.tsx",
+    "packages/ui/test/fork-now-action.test.tsx",
+    "packages/ui/test/p5-human-seat-card.test.tsx",
+    "packages/ui/test/p5-mission-discovery.test.tsx",
+    "packages/ui/test/review-actions-and-evidence-containment.test.tsx",
+    "packages/ui/test/review-intent-markdown.test.tsx",
+    "packages/ui/test/slice-tabs-v1.test.tsx",
+    "packages/ui/test/storytelling-feed-adapter.test.ts",
+    "packages/ui/twin/capture/asciicast.ts",
+    "packages/ui/twin/capture/twin-capture.ts",
+    "packages/ui/src/components/BundleInspector.tsx",
+    "packages/ui/src/components/KernelStatusCard.tsx",
+    "packages/ui/src/components/LiveNodeDetails.tsx",
+    "packages/ui/src/components/RigSpecDisplay.tsx",
+    "packages/ui/src/components/SharedDetailDrawer.tsx",
+    "packages/ui/src/components/WorkspaceKindBadge.tsx",
+  ];
+  for (const relPath of uiCohort1Slice2Files) {
+    assert.ok(NO_UNNECESSARY_CONDITION_FILES.includes(relPath), `workspaces-oi4t.23.218 file missing from NO_UNNECESSARY_CONDITION_FILES: ${relPath}`);
   }
   for (const rel of NO_UNNECESSARY_CONDITION_FILES) {
     const cfg = await eslint.calculateConfigForFile(join(ROOT, rel));

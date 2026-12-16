@@ -79,7 +79,7 @@ export function PreviewPane({
       )}
       {preview.isError && (
         <div data-testid={`${testIdPrefix}-error`} className="font-mono text-[9px] text-red-600">
-          {(preview.error)?.message ?? "Preview failed."}
+          {preview.error.message || "Preview failed."}
         </div>
       )}
       {isNodePreviewUnavailable(preview.data) && (

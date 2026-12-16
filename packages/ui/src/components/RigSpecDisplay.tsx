@@ -183,7 +183,7 @@ export function RigSpecDisplay({ review, yaml, testIdPrefix = "", yamlTestId, sh
         </div>
       )}
 
-      {activeTab === "environment" && showEnv && review?.services && (
+      {activeTab === "environment" && showEnv && review.services && (
         <div className="space-y-4" data-testid={`${prefix}env-details`}>
           <div className="space-y-2">
             <div className="font-mono text-[8px] uppercase tracking-[0.16em] text-on-surface-variant">Services</div>

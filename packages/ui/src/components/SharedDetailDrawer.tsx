@@ -56,21 +56,18 @@ export function SharedDetailDrawer({
   if (!selection) return null;
 
   const inner = (() => {
-    if (selection.type === "system") {
-      return (
-        <SystemPanel onClose={onClose} events={events} initialTab={selection.tab ?? "log"} />
-      );
+    switch (selection.type) {
+      case "system":
+        return (
+          <SystemPanel onClose={onClose} events={events} initialTab={selection.tab ?? "log"} />
+        );
+      case "qitem":
+        return <QueueItemViewer {...selection.data} />;
+      case "file":
+        return <FileViewer {...selection.data} />;
+      case "sub-spec":
+        return <SubSpecPreview {...selection.data} />;
     }
-    if (selection.type === "qitem") {
-      return <QueueItemViewer {...selection.data} />;
-    }
-    if (selection.type === "file") {
-      return <FileViewer {...selection.data} />;
-    }
-    if (selection.type === "sub-spec") {
-      return <SubSpecPreview {...selection.data} />;
-    }
-    return null;
   })();
 
   return (
