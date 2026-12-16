@@ -3426,6 +3426,23 @@ describe("RestoreOrchestrator", () => {
     } finally { start.mockRestore(); }
   });
 
+  // workspaces-39r49 (L486, oi4t.10): pod-aware startup-ok non-resumed path returns without paneTail.
+  it("pod-aware startup-ok non-resumed path omits paneTail", async () => {
+    const { snap } = snapshotThenRegrow("regrown-fresh-no-panetail", { podId: "pod-tail" });
+    const { StartupOrchestrator } = await import("../src/domain/startup-orchestrator.js");
+    const start = vi.spyOn(StartupOrchestrator.prototype, "startNode").mockResolvedValue({
+      ok: true, startupStatus: "ready", continuityOutcome: "fresh",
+    });
+    try {
+      const result = await createOrchestrator().restore(snap.id, { adapters: { "claude-code": stubAdapter }, freshLogicalIds: [mintLogicalId("dev.impl")] });
+      expect(result.ok, JSON.stringify(result)).toBe(true);
+      if (!result.ok) return;
+      expect(result.result.nodes[0]).toMatchObject({ status: "fresh-primed" });
+      expect(result.result.nodes[0]!.paneTail).toBeUndefined();
+      expect("paneTail" in result.result.nodes[0]!).toBe(false);
+    } finally { start.mockRestore(); }
+  });
+
   // OF-128 F4 + L7 (review-u14 F4; Jim, 2026-10-27, "when a seat has no live cwd at restore it falls back to the snapshot's").
   // The rows above read the cwd only at the legacy resume call. One overlay feeds every reader, so a future split of the paths
   // would let one of them go back to the snapshot's copy unnoticed. Production consequence: a seat started in the wrong
