@@ -84,7 +84,13 @@ it("bounds concurrent traces, expires observation only, distinguishes duplicate 
 
 it("uses the existing event-loop tick without changing health snapshot semantics", () => {
   let mono = 0; let wall = 1000; const tick = vi.fn(() => { throw Error("sink failure"); });
-  const monitor = new EventLoopMonitor({ autoStart: false, now: () => wall, monotonicNow: () => mono, onTick: tick });
+  const monitor = new EventLoopMonitor({
+    probe: { start() {}, stop() {}, readDelay: () => ({ meanMs: 0, p99Ms: 0 }), readUtilization: () => 0 },
+    monotonicClock: { nowMs: () => mono },
+    autoStart: false,
+    now: () => wall,
+    onTick: tick,
+  });
   mono = 700; wall = 800; monitor.recordTick();
   expect(tick).toHaveBeenCalledWith(700, 0); expect(monitor.snapshot().lastTickAgeMs).toBe(0); monitor.stop();
 });

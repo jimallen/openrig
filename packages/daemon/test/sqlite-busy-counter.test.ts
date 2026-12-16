@@ -123,11 +123,13 @@ describe("/healthz shows the count, read-only, and only when the daemon wired a 
 
   it("the event-loop body (the production one, with the monitor wired) carries it too", async () => {
     const { EventLoopMonitor } = await import("../src/domain/event-loop-monitor.js");
+    const { createNodeEventLoopProbe } = await import("../src/adapters/node-event-loop-probe.js");
+    const { nodeMonotonicClock } = await import("../src/adapters/node-monotonic-clock.js");
     const counter = new SqliteBusyCounter(() => new Date("2026-11-23T20:00:00.000Z"));
     counter.record();
     const db = createDb();
     migrate(db, migrationsForFullTestDb);
-    const monitor = new EventLoopMonitor();
+    const monitor = new EventLoopMonitor({ probe: createNodeEventLoopProbe(), monotonicClock: nodeMonotonicClock });
     try {
       const { app } = createTestApp(db, { eventLoopMonitor: monitor, appDeps: { sqliteBusyCounter: counter } });
       const body = await (await app.request("/healthz")).json() as { eventLoop?: unknown; sqliteBusy?: unknown };
