@@ -507,7 +507,9 @@ export function mcpArgFileProblem(args: string[], pinned: McpArgFilePin[], io: P
   for (let i = 0; i < pinned.length; i++) {
     const expected = pinned[i];
     const actual = now.pins[i];
-    if (!expected || !actual) continue;
+    if (!expected || !actual) {
+      throw new Error(`mcpArgFileProblem: pinned and current arg-file pin lists differ at index ${String(i)}`);
+    }
     if (actual.sha256 !== expected.sha256) {
       return `the file ${expected.arg} (${expected.realPath}) now has sha256 ${actual.sha256}, not the ${expected.sha256} switched on`;
     }

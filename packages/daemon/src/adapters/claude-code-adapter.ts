@@ -432,10 +432,13 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
     // OPR.0.4.8.2: the acceptEdits floor by default; YOLO (opt-in) swaps in the full-bypass flag.
     // The SAME decision (claudePostureFlag) is used on the restore path (claude-resume.ts).
     // OPR.0.4.8.3 Seam B: a per-seat resolved policy posture (binding.launchPosture) overrides env.
-    let managed: {
-      launch: Awaited<ReturnType<ClaudeManagedLaunch["prepare"]>>;
-      permissionMode: NonNullable<NodeBinding["permissionMode"]>;
-    } | undefined;
+    let managed: Awaited<ReturnType<ClaudeManagedLaunch["prepare"]>> | undefined;
+    const managedPermissionMode = (): NonNullable<NodeBinding["permissionMode"]> => {
+      if (binding.permissionMode === undefined) {
+        throw new Error("Managed Claude launch requires an explicit permissionMode");
+      }
+      return binding.permissionMode;
+    };
     if (binding.permissionMode !== undefined) {
       try {
         const claudeManagedLaunch = this.claudeManagedLaunch;
@@ -443,9 +446,8 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
           await unresolvedClaudePermissionModes();
           throw new Error("Claude managed launch is unavailable for explicit permissionMode");
         }
-        const prepared = await claudeManagedLaunch.prepare({ nodeId: binding.nodeId, cwd: binding.cwd,
+        managed = await claudeManagedLaunch.prepare({ nodeId: binding.nodeId, cwd: binding.cwd,
           session: binding.tmuxSession, pane: registeredPaneOf(binding), generation: binding.launchGeneration }, binding.permissionMode);
-        managed = { launch: prepared, permissionMode: binding.permissionMode };
       } catch (error) { return { ok: false, error: (error as Error).message }; }
     }
     const posture = claudePostureFlag(process.env, binding.launchPosture, binding.permissionMode);
@@ -533,14 +535,14 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
       const forkHomeRefusal = this.forkHomeRefusal(binding.nodeId, parentId);
       if (forkHomeRefusal) return { ok: false, error: forkHomeRefusal };
       const forkSessionId = this.sessionIdFactory();
-      const cmd = managed ? managed.launch.command(["--permission-mode", managed.permissionMode, ...operationalLaunchArgs(this.runtime, this.launchChoice(binding, disabledLspPlugins)), ...(model ? ["--model", model] : []), ...(effort ? ["--effort", effort] : []), ...remoteControlArgv, ...chromeArgv, ...mcpArgv, ...lspArgv,
+      const cmd = managed ? managed.command(["--permission-mode", managedPermissionMode(), ...operationalLaunchArgs(this.runtime, this.launchChoice(binding, disabledLspPlugins)), ...(model ? ["--model", model] : []), ...(effort ? ["--effort", effort] : []), ...remoteControlArgv, ...chromeArgv, ...mcpArgv, ...lspArgv,
         "--resume", parentId, "--fork-session", "--session-id", forkSessionId, `--name=${opts.name}`], managedEnv(undefined))
         // The non-managed command text is parsed by the pane shell, so the
         // parent id needs the same quoting as --model/--effort above (and as
         // the codex fork path) — a hostile id must not leave --resume.
         : `${rendererPrefix}${codeModePrefix}claude ${permissionMode}${modelArg}${effortArg}${remoteControlArg}${chromeArg}${mcpArg}${lspArg} --resume ${shellQuote(parentId)} --fork-session --session-id ${forkSessionId} --name=${shellWord(opts.name)}`;
       // Every branch stages the command: only the source line is typed into the pane shell.
-      const textResult = managed ? await this.tmux.sendShellCommand(binding.tmuxSession, cmd, managed.launch.assertCurrent, { asTerminalProgram: true })
+      const textResult = managed ? await this.tmux.sendShellCommand(binding.tmuxSession, cmd, managed.assertCurrent, { asTerminalProgram: true })
         : await this.tmux.sendShellCommand(binding.tmuxSession, this.seatLaunchEnvironment
           ? await this.seatLaunchEnvironment.command(binding.tmuxSession, cmd, { nodeId: binding.nodeId, generation: binding.launchGeneration, runtime: this.runtime })
           : cmd, undefined, { sourceInPane: true, asTerminalProgram: true });
@@ -555,13 +557,13 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
     const launchChoice: { kind: "resume"; token: string } | { kind: "fresh"; id: string } = opts.resumeToken
       ? { kind: "resume", token: opts.resumeToken }
       : { kind: "fresh", id: this.sessionIdFactory() };
-    const cmd = managed ? managed.launch.command(["--permission-mode", managed.permissionMode, ...operationalLaunchArgs(this.runtime, this.launchChoice(binding, disabledLspPlugins)), ...(model ? ["--model", model] : []), ...(effort ? ["--effort", effort] : []), ...remoteControlArgv, ...chromeArgv, ...mcpArgv, ...lspArgv,
+    const cmd = managed ? managed.command(["--permission-mode", managedPermissionMode(), ...operationalLaunchArgs(this.runtime, this.launchChoice(binding, disabledLspPlugins)), ...(model ? ["--model", model] : []), ...(effort ? ["--effort", effort] : []), ...remoteControlArgv, ...chromeArgv, ...mcpArgv, ...lspArgv,
       ...(launchChoice.kind === "resume" ? ["--resume", launchChoice.token] : ["--session-id", launchChoice.id]), `--name=${opts.name}`],
       managedEnv(launchChoice.kind === "resume" ? claudeResumeLaunchEnv(launchChoice.token) : undefined)) : launchChoice.kind === "resume"
       ? `${claudeResumeLaunchPrefix(launchChoice.token)}${rendererPrefix}${codeModePrefix}claude ${permissionMode}${modelArg}${effortArg}${remoteControlArg}${chromeArg}${mcpArg}${lspArg} --resume ${shellQuote(launchChoice.token)} --name=${shellWord(opts.name)}`
       : `${rendererPrefix}${codeModePrefix}claude ${permissionMode}${modelArg}${effortArg}${remoteControlArg}${chromeArg}${mcpArg}${lspArg} --session-id ${launchChoice.id} --name=${shellWord(opts.name)}`;
 
-    const textResult = managed ? await this.tmux.sendShellCommand(binding.tmuxSession, cmd, managed.launch.assertCurrent, { asTerminalProgram: true })
+    const textResult = managed ? await this.tmux.sendShellCommand(binding.tmuxSession, cmd, managed.assertCurrent, { asTerminalProgram: true })
       : await this.tmux.sendShellCommand(binding.tmuxSession, this.seatLaunchEnvironment
         ? await this.seatLaunchEnvironment.command(binding.tmuxSession, cmd, { nodeId: binding.nodeId, generation: binding.launchGeneration, runtime: this.runtime })
         : cmd, undefined, { sourceInPane: true, asTerminalProgram: true });
@@ -573,7 +575,7 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
     const launch: { binding: NodeBinding; token: string; executable?: string; fingerprint?: string; process?: ClaudeLaunchedProcess } = {
       binding,
       token: launchToken,
-      ...(managed ? { executable: managed.launch.executable } : {}),
+      ...(managed ? { executable: managed.executable } : {}),
     };
     this.autoLaunches.set(binding.nodeId, launch);
     if (launchChoice.kind === "resume") {

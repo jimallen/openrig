@@ -1300,8 +1300,7 @@ export class StartupOrchestrator {
     const sendOrder = ++input.sendOrder;
     input.lastSubmissionConfirmed = false;
     if (input.pumpStopped) return { error: input.pumpStopped };
-    const handOff = this.tmuxAdapter.messageHandOff;
-    if (input.occupantGeneration && handOff?.takes(tmuxSession)) return this.sendThroughPump(input, handOff, tmuxSession, text, input.occupantGeneration, sendOrder);
+    if (input.occupantGeneration && this.tmuxAdapter.messageHandOff?.takes(tmuxSession)) return this.sendThroughPump(input, tmuxSession, text, input.occupantGeneration, sendOrder);
     const textResult = await this.tmuxAdapter.sendMessage(tmuxSession, text);
     if (!textResult.ok) {
       return { error: (textResult as { message?: string }).message ?? "unknown" };
@@ -1384,12 +1383,13 @@ export class StartupOrchestrator {
    */
   private async sendThroughPump(
     input: StartupDeliveryInput,
-    handOff: NonNullable<StartupTerminal["messageHandOff"]>,
     seat: SessionName,
     text: string,
     occupantGeneration: string,
     sendOrder: number,
   ): Promise<StartupSendFailure | null> {
+    const handOff = this.tmuxAdapter.messageHandOff;
+    if (!handOff) throw new Error("sendThroughPump called without tmuxAdapter.messageHandOff");
     const id = messageId(startupTextId(occupantGeneration, input.startupAttemptId, sendOrder));
     const accepted = handOff.accept({ id, seat, sender: STARTUP_TEXT_SENDER, body: text, messageClass: "lifecycle", occupantGeneration, identityProvenance: "transport:v1" });
     if (accepted.kind === "conflict") return { error: `message ${id} already names other text` };
