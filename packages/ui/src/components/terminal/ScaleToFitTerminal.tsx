@@ -82,7 +82,7 @@ export function ScaleToFitTerminal({ children, testId, className, fit = "width" 
     const ro = new ResizeObserver(measure);
     ro.observe(outer);
     ro.observe(inner);
-    return () => ro.disconnect();
+    return () => { ro.disconnect(); };
   }, [contain]);
 
   if (contain) {

@@ -10,7 +10,7 @@ function Boom(): never {
   throw new Error("kaboom");
 }
 
-afterEach(() => cleanup());
+afterEach(() => { cleanup(); });
 
 describe("OPR.0.4.1.13 ErrorBoundary", () => {
   it("renders children normally when nothing throws", () => {

@@ -42,7 +42,7 @@ export function DocsTab({ sliceName, tree }: { sliceName: string; tree: DocsTree
             data-testid={`docs-tree-${entry.relPath}`}
             data-selected={entry.relPath === selected}
             disabled={entry.type === "dir"}
-            onClick={() => entry.type === "file" && setSelected(entry.relPath)}
+            onClick={() => { if (entry.type === "file") setSelected(entry.relPath); }}
             className={`block w-full text-left font-mono text-[10px] ${
               entry.type === "dir"
                 ? "py-1 text-on-surface-variant"

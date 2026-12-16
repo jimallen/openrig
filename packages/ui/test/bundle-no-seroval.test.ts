@@ -19,10 +19,10 @@ const SEROVAL_DESERIALIZER = /Seroval Error \(|Seroval caught an error/g;
 /** Every .js file under `dir`, concatenated. */
 function bundleText(dir: string): string {
   const files: string[] = [];
-  const walk = (d: string) => readdirSync(d).forEach((name) => {
+  const walk = (d: string) => { readdirSync(d).forEach((name) => {
     const p = join(d, name);
     if (statSync(p).isDirectory()) walk(p); else if (p.endsWith(".js")) files.push(p);
-  });
+  }); };
   walk(dir);
   return files.map((f) => readFileSync(f, "utf8")).join("\n");
 }

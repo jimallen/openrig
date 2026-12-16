@@ -6,7 +6,7 @@ import { ActorMark, RuntimeBadge, RuntimeMark, ToolMark, isHumanActor } from "..
 import { normalizeRuntimeBrandId, runtimeBrand } from "../src/lib/runtime-brand.js";
 import { normalizeToolBrandId, toolBrand } from "../src/lib/tool-brand.js";
 
-afterEach(() => cleanup());
+afterEach(() => { cleanup(); });
 
 describe("graphics runtime package", () => {
   it("normalizes runtime brands to human-facing labels", () => {

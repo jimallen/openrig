@@ -129,7 +129,7 @@ export function InstanceTrailTimeline({
               entry={entry}
               index={i}
               expanded={expanded === entry.trailId}
-              onToggle={() => setExpanded((cur) => (cur === entry.trailId ? null : entry.trailId))}
+              onToggle={() => { setExpanded((cur) => (cur === entry.trailId ? null : entry.trailId)); }}
             />
           ))}
         </ul>

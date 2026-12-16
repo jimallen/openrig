@@ -68,7 +68,7 @@ describe("the author-agent tag only navigates", () => {
     const tag = await findByTestId("author-agent-tag");
     fireEvent.click(tag);
     // positive control: the click did navigate to the seat page
-    await waitFor(() => expect(router.state.location.pathname).toBe("/topology/seat/rig-1/dev-impl"));
+    await waitFor(() => { expect(router.state.location.pathname).toBe("/topology/seat/rig-1/dev-impl"); });
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 });

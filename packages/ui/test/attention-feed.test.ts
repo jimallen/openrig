@@ -248,7 +248,7 @@ describe("CLEANUP-1: eventDerivedSeqsForPrune isolates seq-prune from queue-deri
     const { result, rerender } = renderHook(({ seqs }) => useDismissedSeqs(seqs), {
       initialProps: { seqs: [50, 100, 200] },
     });
-    act(() => result.current.dismiss(50));
+    act(() => { result.current.dismiss(50); });
     expect(result.current.dismissedSeqs.has(50)).toBe(true);
 
     // The FIFO drops the older events: only newer ones remain.

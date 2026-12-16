@@ -48,7 +48,7 @@ export function useCountUp(target: number, duration = 400): number {
 
     rafId = requestAnimationFrame(step);
 
-    return () => cancelAnimationFrame(rafId);
+    return () => { cancelAnimationFrame(rafId); };
   }, [target, duration]);
 
   return value;

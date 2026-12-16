@@ -45,6 +45,6 @@ describe("an absent value is named, never printed as null", () => {
       return json([]);
     }));
     render(createAppTestRouter({ initialPath: "/", routes: [{ path: "/", component: () => <ProjectTreeView /> }] }));
-    await waitFor(() => expect(screen.getByTestId("project-discovery-degraded").getAttribute("title")).toContain("workspace.root (not read yet)"));
+    await waitFor(() => { expect(screen.getByTestId("project-discovery-degraded").getAttribute("title")).toContain("workspace.root (not read yet)"); });
   });
 });

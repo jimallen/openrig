@@ -80,7 +80,7 @@ function AgentRowItem({
         <button
           type="button"
           data-testid={`agent-chat-${row.sessionName}`}
-          onClick={() => setOpenChat((cur) => !cur)}
+          onClick={() => { setOpenChat((cur) => !cur); }}
           className="border border-outline px-2 py-0.5 font-mono text-[10px] uppercase hover:bg-surface-variant"
         >
           Chat

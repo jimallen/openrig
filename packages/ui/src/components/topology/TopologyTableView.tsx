@@ -392,7 +392,7 @@ export function TopologyTableView({ rigIdScope, podNameScope }: { rigIdScope?: s
         <VellumInput
           placeholder="Filter agents..."
           value={search}
-          onChange={(e) => setSearch(e.target.value)}
+          onChange={(e) => { setSearch(e.target.value); }}
           className="max-w-xs"
           testId="topology-table-search"
         />
