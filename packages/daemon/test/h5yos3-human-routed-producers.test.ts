@@ -503,6 +503,25 @@ describe("h5yos.3 workflow producers and human-class sessions", () => {
     expect(await codeOf(() => runtime.resume({ instanceId: inst.instance.instanceId, occurrenceId: inst.entryQitemId, decision: "retry-once", actorSession: "ops@rig" }))).toBe("step_owner_is_human");
     expect(rowsTo(EXTERNAL)).toBe(0);
   });
+
+  it("DAG waiting exit parked on an external human forwards summary and evidence_ref onto the packet (L568 M9)", async () => {
+    const spec = dagSpec("reviewer@rig").replace("allowed_exits: [handoff]", "allowed_exits: [handoff, waiting]");
+    const inst = await runtime.instantiate({ specPath: specFile("l568-dag-waiting.yaml", spec), rootObjective: "l568-m9", createdBySession: "ops@rig" });
+    expect(await codeOf(() => runtime.project({
+      instanceId: inst.instance.instanceId,
+      currentPacketId: inst.entryQitemId,
+      exit: "waiting",
+      blockedOn: EXTERNAL,
+      actorSession: "worker@rig",
+      resultNote: "Approve DAG branch?",
+    }))).toBe("ok");
+    expect(item(inst.entryQitemId)).toEqual({
+      state: "blocked",
+      blocked_on: EXTERNAL,
+      summary: "Approve DAG branch?",
+      evidence_ref: `rig workflow trace ${inst.instance.instanceId}`,
+    });
+  });
 });
 
 describe("h5yos.3 Mission Control route/handoff/hold to a human-class session", () => {
