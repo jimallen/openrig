@@ -95,8 +95,9 @@ export function shrinkCommand(depsOverride?: StatusDeps): Command {
         return;
       }
 
-      if ((res.data.reroutedQitemIds?.length ?? 0) > 0 && res.data.fallbackDestination) {
-        console.log(`Rerouted ${res.data.reroutedQitemIds!.join(", ")} to ${res.data.fallbackDestination}`);
+      const reroutedQitemIds = res.data.reroutedQitemIds;
+      if (reroutedQitemIds && reroutedQitemIds.length > 0 && res.data.fallbackDestination) {
+        console.log(`Rerouted ${reroutedQitemIds.join(", ")} to ${res.data.fallbackDestination}`);
       }
 
       if (isDaemonResponseError(res)) {

@@ -119,10 +119,11 @@ export function computeAffectedSkills(diff: SurfaceDiff, skills: SkillIndexEntry
  */
 export function parseCliSurfaces(skillMarkdown: string): string[] {
   const match = /^---\n([\s\S]*?)\n---/.exec(skillMarkdown);
-  if (!match) return [];
+  const frontmatter = match?.[1];
+  if (frontmatter === undefined) return [];
   let meta: unknown;
   try {
-    meta = parse(match[1]!);
+    meta = parse(frontmatter);
   } catch {
     return [];
   }

@@ -178,14 +178,15 @@ function parseStepId(raw: string): StepId | null {
 }
 
 async function readSpecWire(opts: InputOptions, deps: ResolvedGraphDeps): Promise<ReadWireResult> {
-  const hasFile = typeof opts.file === "string" && opts.file.length > 0;
+  const filePath = typeof opts.file === "string" && opts.file.length > 0 ? opts.file : undefined;
+  const hasFile = filePath !== undefined;
   const hasStdin = opts.stdin === true;
   if (hasFile === hasStdin) {
     return { ok: false, code: "invalid_input", message: "specify exactly one of --file <path> or --stdin" };
   }
   let text: string;
   try {
-    text = hasFile ? deps.readFile(opts.file!, GRAPH_INPUT_MAX_BYTES) : await deps.readStdin(GRAPH_INPUT_MAX_BYTES);
+    text = filePath !== undefined ? deps.readFile(filePath, GRAPH_INPUT_MAX_BYTES) : await deps.readStdin(GRAPH_INPUT_MAX_BYTES);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     return { ok: false, code: "invalid_input", message };

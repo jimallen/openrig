@@ -30,8 +30,7 @@ export function assertSafeInstallRef(ref: string): void {
 
 export function assertTreeHasNoSymlinks(root: string): void {
   const stack = [root];
-  while (stack.length > 0) {
-    const current = stack.pop()!;
+  for (let current = stack.pop(); current !== undefined; current = stack.pop()) {
     for (const entry of readdirSync(current, { withFileTypes: true })) {
       const absPath = join(current, entry.name);
       if (entry.isSymbolicLink()) {

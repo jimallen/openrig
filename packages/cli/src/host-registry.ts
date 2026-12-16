@@ -312,7 +312,10 @@ export function addHostEntry(rawEntry: Record<string, unknown>, path: string = d
   if (!validated.ok) {
     return { ok: false, error: validated.error };
   }
-  const entry = validated.registry.hosts[validated.registry.hosts.length - 1]!;
+  const entry = validated.registry.hosts.at(-1);
+  if (!entry) {
+    throw new Error("Validated host registry unexpectedly contained no host entries");
+  }
 
   try {
     mkdirSync(dirname(path), { recursive: true });

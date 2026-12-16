@@ -71,8 +71,8 @@ interface SpecRefSite {
 
 /** Collect every permission_policy declaration site in a parsed rig spec (rig level + members).
  *  Presence is keyed on the KEY existing, not on the value being a string. */
-function collectRefSites(doc: Record<string, unknown>): SpecRefSite[] {
-  const sites: SpecRefSite[] = [{
+function collectRefSites(doc: Record<string, unknown>): [SpecRefSite, ...SpecRefSite[]] {
+  const sites: [SpecRefSite, ...SpecRefSite[]] = [{
     site: "rig",
     ref: Object.prototype.hasOwnProperty.call(doc, "permission_policy") ? doc["permission_policy"] : undefined,
   }];
@@ -283,7 +283,7 @@ function registerPermissionCommands(cmd: Command): void {
       }
       const declaringDir = path.dirname(loaded.resolved);
       const sites = collectRefSites(loaded.doc);
-      const rigRef = sites[0]!.ref;
+      const rigRef = sites[0].ref;
       let anyInvalid = false;
       const report = sites.map(({ site, ref }) => {
         // member > rig precedence on PRESENCE (a present member value overrides, even an invalid one —

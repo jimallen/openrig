@@ -64,7 +64,10 @@ export function packageCommand(depsOverride?: StatusDeps): Command {
         return;
       }
 
-      const m = res.data.manifest!;
+      const m = res.data.manifest;
+      if (!m) {
+        throw new Error("Package validation succeeded but daemon returned no manifest");
+      }
       console.log(`Valid: ${m.name} v${m.version}`);
       console.log(`  ${m.summary}`);
       console.log(`  Runtimes: ${m.runtimes.join(", ")}`);

@@ -25,7 +25,7 @@ const FIX = `Install Node ${OR} via nvm, fnm, or your package manager, then rein
 
 export function classifyNodeVersion(version: string): NodeSupport {
   const match = /^v?(\d+)/.exec(version);
-  const major = match ? parseInt(match[1]!, 10) : 0;
+  const major = match?.[1] !== undefined ? parseInt(match[1], 10) : 0;
 
   if (SUPPORTED_NODE_MAJORS.includes(major)) {
     return { major, kind: "supported" };

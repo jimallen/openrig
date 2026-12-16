@@ -69,9 +69,10 @@ export async function resolveSharedTerminal(seat: string, deps: SharedAttachDeps
     throw new Error("Cannot list hc terminals; run rig status, or hc server status.");
   }
   const addresses = terminals.map((t) => t.address).filter((a): a is string => typeof a === "string" && a.length > 0);
-  if (addresses.length === 0) throw new Error(`No live hc terminal carries the label ${SEAT_LABEL}=${seat}. Inspect rig ps --nodes --rig kernel; restore the existing terminal rather than launching another kernel.`);
+  const [address] = addresses;
+  if (address === undefined) throw new Error(`No live hc terminal carries the label ${SEAT_LABEL}=${seat}. Inspect rig ps --nodes --rig kernel; restore the existing terminal rather than launching another kernel.`);
   if (addresses.length > 1) throw new Error(`${String(addresses.length)} hc terminals carry the label ${SEAT_LABEL}=${seat} (${addresses.join(", ")}); attach one by hand with hc attach <address>.`);
-  return addresses[0]!;
+  return address;
 }
 
 /**

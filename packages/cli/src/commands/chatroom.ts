@@ -94,15 +94,16 @@ async function resolveRigId(client: DaemonClient, rigName: string, json = false)
     throw new Error(`Failed to list rigs (HTTP ${String(res.status)})`);
   }
   const matches = res.data.filter((r) => r.name === rigName);
+  const [match] = matches;
 
-  if (matches.length === 0) {
+  if (!match) {
     throw new Error(`Rig '${rigName}' not found. List rigs with: rig ps`);
   }
   if (matches.length > 1) {
     throw new Error(`Rig '${rigName}' is ambiguous — ${String(matches.length)} rigs share that name. Use a unique name or remove duplicates.`);
   }
 
-  return matches[0]!.id;
+  return match.id;
 }
 
 // A poll that failed this way says nothing about the room: the daemon was slow to answer, refused the

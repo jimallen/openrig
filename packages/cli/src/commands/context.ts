@@ -289,14 +289,15 @@ async function resolvePack(client: DaemonClient, nameOrRef: string): Promise<Con
   const exactRef = entries.find((entry) => entry.relativePath === nameOrRef);
   if (exactRef) return exactRef;
   const matches = entries.filter((e) => e.name === nameOrRef);
-  if (matches.length === 0) {
+  const [match] = matches;
+  if (!match) {
     throw new Error(`Context pack '${nameOrRef}' not found in library. Run 'rig context list' to see what's available.`);
   }
   if (matches.length > 1) {
     const refs = matches.map((entry) => entry.relativePath).join(", ");
     throw new Error(`Context pack name '${nameOrRef}' is ambiguous across refs: ${refs}. Address it by path-like ref.`);
   }
-  return matches[0]!;
+  return match;
 }
 
 /** `options.catalogPathJudgeIo` (workspaces-n31): the catalog root's path judge; the real one (node:fs) unless a test passes another. */

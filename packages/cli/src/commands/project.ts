@@ -129,15 +129,16 @@ export function projectCommand(depsOverride?: ProjectDeps): Command {
             opts.limit = String(Math.min(Number(opts.limit), run.config.maxRequests));
             process.once("SIGINT", run.stop); process.once("SIGTERM", run.stop);
           }
+        const activeRun = run;
         await withClient(getDeps(), async client => {
           try {
-            const result = verb === "wake" ? await runProjectWake(client, opts, getDeps().workerRead, run ? {
-              decide: prepared => streamDecision(run!, prepared), signal: run.controller.signal,
-              shouldStop: run.stopped, timeoutMs: run.config.timeoutMs,
+            const result = verb === "wake" ? await runProjectWake(client, opts, getDeps().workerRead, activeRun ? {
+              decide: prepared => streamDecision(activeRun, prepared), signal: activeRun.controller.signal,
+              shouldStop: activeRun.stopped, timeoutMs: activeRun.config.timeoutMs,
             } : undefined) : await prepareWorker(client, opts, getDeps().workerRead);
-            console.log(JSON.stringify(run ? {...result, experiment: run.status()} : result));
+            console.log(JSON.stringify(activeRun ? {...result, experiment: activeRun.status()} : result));
             if ("result" in result && ["unavailable", "lease_lost"].includes(result.result.state)) process.exitCode = 1;
-            if (run?.status().reason) process.exitCode = 1;
+            if (activeRun?.status().reason) process.exitCode = 1;
           } catch (error) {
             if (error instanceof ProjectWorkerRefusal) {
               if (reportGuidedRedirect({ status: error.status, data: error.body }, Boolean(opts.json))) return;

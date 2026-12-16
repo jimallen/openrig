@@ -121,7 +121,8 @@ export async function resolveRemoteRigId(
   if (exactId) return { ok: true, rigId: exactId.rigId };
 
   const byName = rigs.filter((r) => r.name === handle && !r.archivedAt);
-  if (byName.length === 1) return { ok: true, rigId: byName[0]!.rigId };
+  const [singleMatch] = byName;
+  if (byName.length === 1 && singleMatch) return { ok: true, rigId: singleMatch.rigId };
   if (byName.length > 1) {
     return { ok: false, error: `ambiguous rig name "${handle}" on host ${hostId}: ${String(byName.length)} active rigs share that name. Use the rig id instead.` };
   }
