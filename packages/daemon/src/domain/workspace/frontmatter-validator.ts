@@ -234,9 +234,9 @@ function extractFrontmatter(raw: string): FrontmatterExtraction {
   if (!raw.startsWith("---")) return { found: false, body: "" };
   // Find the closing delimiter, allowing both LF and CRLF line endings.
   const lines = raw.split(/\r?\n/);
-  if (lines[0]!.trim() !== "---") return { found: false, body: "" };
+  if (lines[0]?.trim() !== "---") return { found: false, body: "" };
   for (let i = 1; i < lines.length; i++) {
-    if (lines[i]!.trim() === "---") {
+    if (lines[i]?.trim() === "---") {
       return { found: true, body: lines.slice(1, i).join("\n") };
     }
   }

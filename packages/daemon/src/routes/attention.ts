@@ -64,7 +64,10 @@ export function attentionRoutes(): Hono {
           if (!q.evidenceRef || !path.isAbsolute(q.evidenceRef) && (!p || /^[a-z][a-z\d+.-]*:/i.test(q.evidenceRef))) return [];
           const hash = q.evidenceRef.indexOf("#"), anchor = hash < 0 ? "" : q.evidenceRef.slice(hash);
           let file = hash < 0 ? q.evidenceRef : q.evidenceRef.slice(0, hash);
-          file = path.isAbsolute(file) ? file : path.resolve(p!.root, file);
+          if (!path.isAbsolute(file)) {
+            if (!p) return [];
+            file = path.resolve(p.root, file);
+          }
           try { file = fs.realpathSync(file); } catch { /* The file reader reports the unavailable source. */ }
           return [{ label: "Request evidence", path: file + anchor }];
         });
@@ -150,7 +153,9 @@ export function attentionRoutes(): Hono {
       const instances = new WorkflowInstanceStore(workflowInstances), trails = new WorkflowStepTrailLog(workflowStepTrails);
       result.sources.push({ source: "mission outcomes", state: ids.length > 200 ? "partial" : "available", detail: "At most 200 manifest-bound workflows; attributed terminal receipts, with current workflow state. Unbound historical workflows are excluded." });
       for (const id of ids.slice(0, 200)) {
-        const instance = instances.getByIdOrThrow(id), binding: LifecycleBindingFields = instance.lifecycleBinding!;
+        const instance = instances.getByIdOrThrow(id);
+        if (!instance.lifecycleBinding) throw new Error(`Bound workflow ${id} is missing lifecycle binding`);
+        const binding: LifecycleBindingFields = instance.lifecycleBinding;
         const identity = binding.identity as { project?: string; mission?: string } | undefined;
         const p = projects.find(p => p.id === identity?.project && !p.error);
         if (!p || !identity?.mission) continue;

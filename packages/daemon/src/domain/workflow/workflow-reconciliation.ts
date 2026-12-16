@@ -261,14 +261,21 @@ export function reviseGraph(bus: Pick<EventBus, "notifySubscribers">, store: Wor
     throw new WorkflowInstanceError("lifecycle_revision_conflict", "Revision refused; existing work is preserved.", { reconciliation: view });
   }
   const workflowSpec = compilation.workflowSpec;
-  const binding = instance.lifecycleBinding!;
+  const binding = instance.lifecycleBinding;
+  if (!binding) {
+    throw new WorkflowInstanceError("lifecycle_revision_conflict", "Revision refused; existing work is preserved.", { reconciliation: view });
+  }
   const receipt: Record<string, unknown> = { operationKey: input.operationKey, instanceId: input.instanceId, expectedVersion: input.expectedVersion,
     previousDigest: instance.compiledInputDigest, previousVersion: instance.workflowVersion,
     previousSources: binding["sources"], previousGraphSource: binding["graphSource"],
     compiledInputDigest: compilation.compiledInputDigest, workflowVersion: workflowSpec.version,
     actorSession: input.actorSession, ...(input.identityProvenance != null ? { provenance: input.identityProvenance } : {}), reason: input.reason, at: new Date().toISOString(), sourceOnly: view.status === "source-only",
     preservedFrontier: instance.currentFrontier, changes: view.changes };
-  const missionPath = compilation.sources.find(s => s.kind === "mission")!.path;
+  const missionSource = compilation.sources.find(s => s.kind === "mission");
+  if (!missionSource) {
+    throw new Error(`compiled lifecycle for ${instance.instanceId} is missing mission source`);
+  }
+  const missionPath = missionSource.path;
   const generatedSpec = specCache.prepareGenerated(workflowSpec, missionPath, compilation.compiledInputDigest);
   const nextBinding: Record<string, unknown> = {
     ...binding, initialInputDigest: binding["initialInputDigest"] ?? instance.compiledInputDigest,

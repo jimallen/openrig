@@ -145,7 +145,13 @@ export class SqliteClassificationAttempts implements ClassificationAttempts {
       streamSortKey: r.stream_sort_key,
       sourceSession: r.source_session,
     }));
-    return { items: page, nextAfterSortKey: more ? page[page.length - 1]!.streamSortKey : null };
+    let nextAfterSortKey: string | null = null;
+    if (more) {
+      const last = page[page.length - 1];
+      if (last === undefined) throw new Error("eligible page has more rows but no last item");
+      nextAfterSortKey = last.streamSortKey;
+    }
+    return { items: page, nextAfterSortKey };
   }
 
   getById(attemptId: string): ClassificationAttempt | null {
