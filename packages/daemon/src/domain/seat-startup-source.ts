@@ -273,7 +273,7 @@ export async function resolveFreshSeatStartup(
   // Checked FIRST, before any source is read, for every caller of this one decision (restore of a
   // `--fresh`-listed seat, its prediction in restore-check and the plan, and `rig seat launch --fresh`).
   const runtimeAdapter = input.runtime ? deps.runtimeAdapters[input.runtime] : undefined;
-  if (runtimeAdapter && adapterFreshStart(runtimeAdapter) === "unsupported") return freshStartUnsupportedRefusal(input.runtime!, input.logicalId);
+  if (input.runtime && runtimeAdapter && adapterFreshStart(runtimeAdapter) === "unsupported") return freshStartUnsupportedRefusal(input.runtime, input.logicalId);
   const fromSnapshot = startupFromSnapshotId(input.startupFrom);
   if (fromSnapshot) {
     // OF-36 Q2: an explicitly named snapshot's copy, checked here, before anything is stopped or launched.

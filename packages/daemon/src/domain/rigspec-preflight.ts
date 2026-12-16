@@ -638,7 +638,11 @@ export async function verifyPiRuntimeAvailable(
 
 /** The Pi version notice: from the Pi a seat would launch when a probe is given (naming its path), else from the daemon's PATH. */
 async function piVersionWarning(exec: ShellExec, probeSeatRuntime?: SeatRuntimeProbe): Promise<string> {
-  if (!probeSeatRuntime) return piVersionNotice(await exec(RUNTIME_COMMANDS["pi"]!));
+  if (!probeSeatRuntime) {
+    const command = RUNTIME_COMMANDS["pi"];
+    if (!command) throw new Error("pi runtime command is not configured");
+    return piVersionNotice(await exec(command));
+  }
   const { path, output } = await probeSeatRuntime("pi");
   return piVersionNotice(output, { seatExecutable: path });
 }

@@ -126,7 +126,8 @@ function rootSpellings(root: string, io: PathJudgeIo): string[] {
 function exactShapeName(rel: string | null): string | null {
   if (rel === null) return null;
   const parts = rel.split(nodePath.sep);
-  return parts.length === 2 && parts[1] === "rig.yaml" && parts[0] !== "" ? parts[0]! : null;
+  const [name, file] = parts;
+  return parts.length === 2 && file === "rig.yaml" && name ? name : null;
 }
 
 /** The <name> when the REAL location of `file` is exactly <root>/<name>/rig.yaml, else null. */

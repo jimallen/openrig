@@ -262,8 +262,12 @@ function checkAmbiguity(selected: ResolvedResources, collisions: ResourceCollisi
       if (baseOwner) continue; // base owns it — not ambiguous
 
       // No base owner — import/import ambiguity
+      const firstSource = collision.sources[0];
+      if (!firstSource) {
+        throw new Error(`Expected at least one collision source for ambiguous resource "${qr.effectiveId}"`);
+      }
       errors.push(
-        `Ambiguous resource "${qr.effectiveId}" in selected resources: declared by ${collision.sources.map((s) => s.specName).join(", ")}. Use a qualified id like "${collision.sources[0]!.qualifiedId}"`
+        `Ambiguous resource "${qr.effectiveId}" in selected resources: declared by ${collision.sources.map((s) => s.specName).join(", ")}. Use a qualified id like "${firstSource.qualifiedId}"`
       );
     }
   }

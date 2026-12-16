@@ -48,6 +48,7 @@ export function resolveSeatName(name: string, candidates: readonly SeatNameCandi
   const exact = tier.filter((entry) => entry.exact);
   const ids = [...new Set((exact.length > 0 ? exact : tier).map((entry) => entry.candidate.nodeId))];
   if (ids.length === 0) return { kind: "none" };
-  if (ids.length === 1) return { kind: "unique", nodeId: ids[0]! };
+  const [onlyId] = ids;
+  if (ids.length === 1 && onlyId !== undefined) return { kind: "unique", nodeId: onlyId };
   return { kind: "ambiguous", nodeIds: ids.sort() };
 }

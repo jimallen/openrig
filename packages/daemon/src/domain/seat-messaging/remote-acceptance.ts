@@ -37,7 +37,9 @@ export async function admitRemoteMessage(input: {
   if (!input.bound) return { kind: "unbound" };
   const resolved = await ports.resolve();
   if (!resolved.ok) return { kind: "resolution_failed", code: resolved.code, error: resolved.error };
-  const seat = resolved.sessions[0]!.sessionName;
+  const firstSession = resolved.sessions[0];
+  if (!firstSession) throw new Error("Seat resolution succeeded without any sessions");
+  const seat = firstSession.sessionName;
   if (!ports.takes(seat)) return { kind: "not_gated", seat };
   let current: TargetNode;
   try { current = ports.targetAtAdmission(seat); } catch { return { kind: "target_ambiguous" }; }

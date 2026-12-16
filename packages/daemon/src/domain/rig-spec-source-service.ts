@@ -194,7 +194,10 @@ export class RigSpecSourceService {
     const warnings: string[] = [];
     // A surge seat is compared with the member it copies.
     for (const node of rig.nodes) {
-      const declared = loaded.declared(node.logicalId)!;
+      const declared = loaded.declared(node.logicalId);
+      if (!declared) {
+        throw new Error(`Expected seat '${node.logicalId}' to be declared in '${specSource}' after mismatch check`);
+      }
       const drift = [
         specSourceFieldDrift("runtime", declared.runtime, node.runtime),
         specSourceFieldDrift("agent_ref", declared.agentRef, node.agentRef),

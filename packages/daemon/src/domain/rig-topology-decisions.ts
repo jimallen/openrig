@@ -28,9 +28,10 @@ export type EdgeResolution =
 export function decideTopologyPreWriteConflict(facts: TopologyPreWriteFacts): MaterializeConflict | null {
   const existingLogicalIdSet = new Set(facts.existingLogicalIds);
   const existingPods = new Set(
-    facts.existingLogicalIds
-      .map((id) => (id.includes(".") ? id.split(".")[0]! : null))
-      .filter((value): value is string => value !== null),
+    facts.existingLogicalIds.flatMap((id) => {
+      const dot = id.indexOf(".");
+      return dot === -1 ? [] : [id.slice(0, dot)];
+    }),
   );
   for (const pod of facts.plan.pods) {
     if (existingPods.has(pod.id) && facts.plan.existingPodNamespace !== pod.id) {

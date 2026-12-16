@@ -69,7 +69,8 @@ export class SeatLostHealthSource implements HealthObservationSource {
     const current: Set<string> = new Set();
     const observations: HealthDetectorObservation[] = [];
     for (const entry of lost) {
-      const verdict = entry.identityVerdict!;
+      const verdict = entry.identityVerdict;
+      if (!verdict) throw new Error(`lost seat ${entry.nodeId} missing identityVerdict`);
       const sessionName = entry.canonicalSessionName ?? verdict.sessionName ?? entry.logicalId;
       const key = `${entry.nodeId}|${sessionName}`;
       current.add(key);
