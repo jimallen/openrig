@@ -38,7 +38,7 @@ export const realHcDeps: ChatroomHcDeps = {
   coreListening: () => hcCoreListening(),
   runHc(args) {
     // No shell: the rig name only ever travels as one argv element.
-    const r = spawnSync("hc", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+    const r: { status: number | null; stdout: string | null | undefined; stderr: string | null | undefined; error?: Error | undefined } = spawnSync("hc", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
     return { status: r.status, stdout: r.stdout ?? "", stderr: r.stderr ?? "", spawnError: r.error?.message };
   },
   selfArgv: () => [process.execPath, process.argv[1] ?? "rig"],
@@ -75,6 +75,13 @@ interface RigSummary {
   nodeCount: number;
 }
 
+function responseErrorMessage(data: unknown, status: number): unknown {
+  if (typeof data === "object" && data !== null && "error" in data && data.error !== undefined && data.error !== null) {
+    return data.error;
+  }
+  return `Failed (HTTP ${String(status)})`;
+}
+
 function handleChatroomGuidedRefusal(res: { status: number; data: unknown }, json: boolean): boolean {
   if (reportGuidedRedirect(res, json)) return true;
   if (json && printJsonRefusal(res.data)) return true;
@@ -94,15 +101,16 @@ async function resolveRigId(client: DaemonClient, rigName: string, json = false)
     throw new Error(`Failed to list rigs (HTTP ${String(res.status)})`);
   }
   const matches = res.data.filter((r) => r.name === rigName);
+  const [match] = matches;
 
-  if (matches.length === 0) {
+  if (!match) {
     throw new Error(`Rig '${rigName}' not found. List rigs with: rig ps`);
   }
   if (matches.length > 1) {
     throw new Error(`Rig '${rigName}' is ambiguous — ${String(matches.length)} rigs share that name. Use a unique name or remove duplicates.`);
   }
 
-  return matches[0]!.id;
+  return match.id;
 }
 
 // A poll that failed this way says nothing about the room: the daemon was slow to answer, refused the
@@ -213,7 +221,7 @@ export function chatroomCommand(depsOverride?: StatusDeps, hcDeps: ChatroomHcDep
       }
 
       if (isDaemonResponseError(res)) {
-        console.error((res.data as { error?: string })?.error ?? `Failed (HTTP ${String(res.status)})`);
+        console.error(responseErrorMessage(res.data, res.status));
         process.exitCode = 1;
         return;
       }
@@ -324,7 +332,7 @@ export function chatroomCommand(depsOverride?: StatusDeps, hcDeps: ChatroomHcDep
         const decoder = new TextDecoder();
         let buffer = "";
 
-        while (true) {
+        for (;;) {
           const chunk = await reader.read();
           if (chunk.done) break;
           const bytes: unknown = chunk.value;
@@ -447,7 +455,7 @@ export function chatroomCommand(depsOverride?: StatusDeps, hcDeps: ChatroomHcDep
       const start = Date.now();
       // The message of the last poll, when it failed transiently; null once a poll succeeds.
       let lastPollError: string | null = null;
-      while (true) {
+      for (;;) {
         // Check timeout BEFORE polling
         if (Date.now() - start >= timeoutMs) break;
 
@@ -459,7 +467,7 @@ export function chatroomCommand(depsOverride?: StatusDeps, hcDeps: ChatroomHcDep
         if (remainingForRequest <= 0) break;
         // Keep the command's deadline through headers and body consumption.
         // The client's own request timeout still bounds an unresponsive daemon.
-        const timer = setTimeout(() => controller.abort(), Math.min(remainingForRequest, 2_147_483_647));
+        const timer = setTimeout(() => { controller.abort(); }, Math.min(remainingForRequest, 2_147_483_647));
         let res: DaemonResponse<{ sender?: string; body?: string }[]> | null = null;
         try {
           res = await client.get<{ sender?: string; body?: string }[]>(
@@ -480,7 +488,7 @@ export function chatroomCommand(depsOverride?: StatusDeps, hcDeps: ChatroomHcDep
 
         if (res && handleChatroomGuidedRefusal(res, Boolean(opts.json))) return;
         if (res && isDaemonResponseError(res)) {
-          console.error((res.data as { error?: string })?.error ?? `Failed (HTTP ${String(res.status)})`);
+          console.error(responseErrorMessage(res.data, res.status));
           process.exitCode = 1;
           return;
         }

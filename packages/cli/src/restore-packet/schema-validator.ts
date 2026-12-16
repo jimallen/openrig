@@ -224,6 +224,14 @@ function truncateValue(value: unknown): string {
   return s;
 }
 
+function errorParamString(params: unknown, key: "missingProperty" | "additionalProperty"): string | undefined {
+  if (typeof params !== "object" || params === null) return undefined;
+  if (key === "missingProperty") {
+    return "missingProperty" in params && typeof params.missingProperty === "string" ? params.missingProperty : undefined;
+  }
+  return "additionalProperty" in params && typeof params.additionalProperty === "string" ? params.additionalProperty : undefined;
+}
+
 export function validateRestoreSummary(summary: unknown): ValidationResult {
   const validator = getValidator();
   const ok = validator(summary);
@@ -232,8 +240,8 @@ export function validateRestoreSummary(summary: unknown): ValidationResult {
   }
   const errors: ValidationError[] = (validator.errors ?? []).map((err) => {
     const instancePath = err.instancePath || "";
-    const missing = err.params && (err.params as { missingProperty?: string }).missingProperty;
-    const additional = err.params && (err.params as { additionalProperty?: string }).additionalProperty;
+    const missing = errorParamString(err.params, "missingProperty");
+    const additional = errorParamString(err.params, "additionalProperty");
     let field = instancePath.replace(/^\//, "").replace(/\//g, ".");
     if (missing) field = field ? `${field}.${missing}` : missing;
     if (additional) field = additional;

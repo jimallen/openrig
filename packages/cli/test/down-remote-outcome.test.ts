@@ -46,7 +46,7 @@ describe("remote down operation outcomes", () => {
   });
 
   afterAll(async () => {
-    await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+    await new Promise<void>((resolve, reject) => server.close(error => { if (error) reject(error); else resolve(); }));
   });
 
   it("prints daemon guidance when remote down is refused", async () => {
@@ -61,7 +61,7 @@ describe("remote down operation outcomes", () => {
     command.addCommand(downCommand(deps));
     const originalExit = process.exitCode;
     process.exitCode = undefined;
-    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const error = vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
     try {
       await command.parseAsync(["down", "owned-rig", "--host", "owned-host"], { from: "user" });
       expect(error.mock.calls.flat().join("\n")).toContain("Connect to the trusted tailnet first");
@@ -85,8 +85,8 @@ describe("remote down operation outcomes", () => {
     command.addCommand(downCommand(deps));
     const originalExit = process.exitCode;
     process.exitCode = undefined;
-    const log = vi.spyOn(console, "log").mockImplementation(() => {});
-    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const log = vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
+    const error = vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
     try {
       await command.parseAsync(["down", "owned-rig", "--host", "owned-host", "--json"], { from: "user" });
       expect(JSON.parse(String(log.mock.calls[0]?.[0]))).toMatchObject({ ok: false, what_to_do: "Connect to the trusted tailnet first" });
@@ -127,8 +127,8 @@ describe("remote down operation outcomes", () => {
         command.addCommand(downCommand(deps));
         const originalExit = process.exitCode;
         process.exitCode = undefined;
-        const log = vi.spyOn(console, "log").mockImplementation(() => {});
-        const error = vi.spyOn(console, "error").mockImplementation(() => {});
+        const log = vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
+        const error = vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
         try {
           await command.parseAsync(["down", "owned-rig", "--host", "owned-host", ...(json ? ["--json"] : [])], { from: "user" });
           expect(process.exitCode).toBe(testCase.expected);

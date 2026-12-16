@@ -262,11 +262,15 @@ describe("rig grow", () => {
 
     expect(exitCode).toBeUndefined();
     expect(client.post).toHaveBeenCalledTimes(2);
-    const firstCall = client.post.mock.calls[0]!;
+    const firstCall = client.post.mock.calls[0];
+    expect(firstCall).toBeDefined();
+    if (!firstCall) throw new Error("expected first post call");
     expect(firstCall[0]).toBe("/api/rigs/rig-1/pods/main/members");
     expect(firstCall[1]).toMatchObject({ member: { id: "worker" } });
     expect(firstCall[2]).toEqual({ timeoutMs: 120_000 });
-    const secondCall = client.post.mock.calls[1]!;
+    const secondCall = client.post.mock.calls[1];
+    expect(secondCall).toBeDefined();
+    if (!secondCall) throw new Error("expected second post call");
     expect(secondCall[0]).toBe("/api/rigs/rig-1/pods/main/members");
     expect(secondCall[1]).toMatchObject({ member: { id: "qa" } });
     expect(secondCall[2]).toEqual({ timeoutMs: 120_000 });
@@ -477,21 +481,33 @@ describe("rig grow --culture and --agent-ref", () => {
       get: vi.fn((path: string) => Promise.resolve(path.includes("specs/library")
         ? { status: 200, data: library }
         : { status: 200, data: [{ rigName: "alpha", podNamespace: "main" }] })),
-      post: vi.fn((path: string, body: { member?: { id: string }; pod?: { members: { id: string }[] } }) => Promise.resolve(path.endsWith("/expand")
-        ? {
+      post: vi.fn((path: string, body: { member?: { id: string }; pod?: { members: { id: string }[] } }) => {
+        if (path.endsWith("/expand")) {
+          if (!body.pod) throw new Error("expected pod payload on /expand");
+          return Promise.resolve({
             status: 201,
             data: {
               ok: true,
               status: "ok",
               podNamespace: "review",
-              nodes: body.pod!.members.map((m) => ({ logicalId: `review.${m.id}`, status: "launched" })),
+              nodes: body.pod.members.map((m) => ({ logicalId: `review.${m.id}`, status: "launched" })),
             },
-          }
-        : {
-            status: 201,
-            data: { ok: true, result: { podNamespace: "main", node: { logicalId: `main.${body.member!.id}`, status: "launched" } } },
-          })),
+          });
+        }
+        if (!body.member) throw new Error("expected member payload on member add");
+        return Promise.resolve({
+          status: 201,
+          data: { ok: true, result: { podNamespace: "main", node: { logicalId: `main.${body.member.id}`, status: "launched" } } },
+        });
+      }),
     };
+  }
+
+  function firstPostCall(client: ReturnType<typeof growClient>): unknown[] {
+    const call = client.post.mock.calls[0];
+    expect(call).toBeDefined();
+    if (!call) throw new Error("expected first client.post call");
+    return call;
   }
 
   function run(client: ReturnType<typeof growClient>, ...args: string[]) {
@@ -536,44 +552,45 @@ describe("rig grow --culture and --agent-ref", () => {
     const client = growClient();
     await run(client, "worker", "qa", "--new-pod", "review", "--cwd", "/work", "--task", "workspaces-gy8r", "--json");
     expect(client.post).toHaveBeenCalledTimes(1);
-    expect(client.post.mock.calls[0]![0]).toMatch(/\/expand$/);
-    expect(client.post.mock.calls[0]![1]).toMatchObject({ task: "workspaces-gy8r" });
+    const call = firstPostCall(client);
+    expect(call[0]).toMatch(/\/expand$/);
+    expect(call[1]).toMatchObject({ task: "workspaces-gy8r" });
   });
 
   it("with --new-pod and no --task, the expand request carries no task key (the daemon refuses it task_required)", async () => {
     const client = growClient();
     await run(client, "worker", "--new-pod", "review", "--cwd", "/work", "--json");
-    expect(client.post.mock.calls[0]![1]).not.toHaveProperty("task");
+    expect(firstPostCall(client)[1]).not.toHaveProperty("task");
   });
 
   it("sends an absolute --culture as typed", async () => {
     const client = growClient();
     await run(client, "worker", "--culture", "/rigs/mine/CULTURE.md", "--cwd", "/work", "--json");
 
-    expect(client.post.mock.calls[0]![1]).toMatchObject({ cultureFile: "/rigs/mine/CULTURE.md" });
+    expect(firstPostCall(client)[1]).toMatchObject({ cultureFile: "/rigs/mine/CULTURE.md" });
   });
 
   it("sends an empty --culture as typed, so the daemon refuses it rather than treating it as the cwd", async () => {
     const client = growClient();
     await run(client, "worker", "--culture", "", "--cwd", "/work", "--json");
 
-    expect(client.post.mock.calls[0]![1]).toHaveProperty("cultureFile", "");
+    expect(firstPostCall(client)[1]).toHaveProperty("cultureFile", "");
   });
 
   it("without --culture the request carries no cultureFile key and the seat keeps the orchestrator agent", async () => {
     const client = growClient();
     await run(client, "worker", "--cwd", "/work", "--json");
 
-    const body = client.post.mock.calls[0]![1] as { member: { agent_ref: string } };
+    const body = firstPostCall(client)[1];
     expect(body).not.toHaveProperty("cultureFile");
-    expect(body.member.agent_ref).toBe(ORCHESTRATOR_REF);
+    expect(body).toMatchObject({ member: { agent_ref: ORCHESTRATOR_REF } });
   });
 
   it("--culture alone changes nothing about the agent the seat gets", async () => {
     const client = growClient();
     await run(client, "worker", "--cwd", "/work", "--culture", "/rigs/mine/CULTURE.md", "--json");
 
-    expect((client.post.mock.calls[0]![1] as { member: { agent_ref: string } }).member.agent_ref).toBe(ORCHESTRATOR_REF);
+    expect(firstPostCall(client)[1]).toMatchObject({ member: { agent_ref: ORCHESTRATOR_REF } });
   });
 
   it("--agent-ref replaces the default agent for every seat and skips the library lookup", async () => {
@@ -622,9 +639,16 @@ describe("rig grow --culture and --agent-ref", () => {
     const { exitCode } = await run(client, "reviewer", "qa", "--new-pod", "review", "--cwd", "/work", "--agent-ref", "path:/agents/reviewer", "--json");
 
     expect(exitCode).toBeUndefined();
-    const body = client.post.mock.calls[0]![1] as { pod: { members: { agent_ref: string }[] } };
-    expect(body.pod.members.map((m) => m.agent_ref)).toEqual(["path:/agents/reviewer", "path:/agents/reviewer"]);
-    expect(client.post.mock.calls[0]![1]).not.toHaveProperty("cultureFile");
+    const call = firstPostCall(client);
+    expect(call[1]).toMatchObject({
+      pod: {
+        members: [
+          expect.objectContaining({ agent_ref: "path:/agents/reviewer" }),
+          expect.objectContaining({ agent_ref: "path:/agents/reviewer" }),
+        ],
+      },
+    });
+    expect(call[1]).not.toHaveProperty("cultureFile");
   });
 });
 
@@ -648,8 +672,14 @@ describe("rig spec show", () => {
     expect(client.getText).toHaveBeenCalledWith("/api/rigs/rig-1/spec");
     const template = JSON.parse(logs.join("\n")) as { name: string; pods: { members: Record<string, unknown>[] }[] };
     expect(template.name).toBe("REPLACE-ME");
-    expect(template.pods[0]!.members[0]).not.toHaveProperty("session_source");
-    expect(template.pods[0]!.members[0]).not.toHaveProperty("starter_ref");
+    const firstPod = template.pods[0];
+    expect(firstPod).toBeDefined();
+    if (!firstPod) throw new Error("expected first pod in template");
+    const firstMember = firstPod.members[0];
+    expect(firstMember).toBeDefined();
+    if (!firstMember) throw new Error("expected first member in template pod");
+    expect(firstMember).not.toHaveProperty("session_source");
+    expect(firstMember).not.toHaveProperty("starter_ref");
     expect(createProgram().commands.find((command) => command.name() === "spec")?.commands.map((command) => command.name()))
       .toContain("show");
   });

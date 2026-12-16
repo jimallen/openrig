@@ -180,8 +180,7 @@ export class ProgressIndexer {
     let inFrontmatter = false;
     let fence: { marker: string; length: number } | null = null;
 
-    for (let i = 0; i < lines.length; i++) {
-      const line = lines[i]!;
+    for (const [i, line] of lines.entries()) {
       const lineNumber = i + 1;
 
       // Skip YAML frontmatter.
@@ -195,13 +194,15 @@ export class ProgressIndexer {
       // rules as Markdown section addressing, including longer closing runs.
       const fenceMatch = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
       if (fenceMatch) {
-        const marker = fenceMatch[1]![0]!;
-        const length = fenceMatch[1]!.length;
-        const tail = fenceMatch[2]!;
-        if (fence) {
-          if (marker === fence.marker && length >= fence.length && /^[ \t\r]*$/.test(tail)) fence = null;
-        } else if (marker !== "`" || !tail.includes("`")) {
-          fence = { marker, length };
+        const [, run, tail] = fenceMatch;
+        if (run !== undefined && tail !== undefined) {
+          const marker = run.charAt(0);
+          const length = run.length;
+          if (fence) {
+            if (marker === fence.marker && length >= fence.length && /^[ \t\r]*$/.test(tail)) fence = null;
+          } else if (marker !== "`" || !tail.includes("`")) {
+            fence = { marker, length };
+          }
         }
         continue;
       }
@@ -210,19 +211,22 @@ export class ProgressIndexer {
       // First H1 → title (if frontmatter didn't supply one).
       if (!title) {
         const h1 = /^#\s+(.+?)$/.exec(line);
-        if (h1) title = h1[1]!.trim();
+        if (h1?.[1] !== undefined) title = h1[1].trim();
       }
 
       // Heading rows (## / ###).
       const h = /^(#{2,4})\s+(.+?)$/.exec(line);
       if (h) {
-        rows.push({
-          line: lineNumber,
-          depth: h[1]!.length - 2, // ## → 0, ### → 1, #### → 2
-          status: "unknown",
-          text: h[2]!.trim(),
-          kind: "heading",
-        });
+        const [, hashes, text] = h;
+        if (hashes !== undefined && text !== undefined) {
+          rows.push({
+            line: lineNumber,
+            depth: hashes.length - 2, // ## → 0, ### → 1, #### → 2
+            status: "unknown",
+            text: text.trim(),
+            kind: "heading",
+          });
+        }
         continue;
       }
 
@@ -230,20 +234,23 @@ export class ProgressIndexer {
       // `- [ ]` / `* [ ]`. The bullet's leading indent determines depth.
       const cb = /^(\s*)(?:[-*]\s+)?\[([ xX~])\]\s+(.+)$/.exec(line);
       if (cb) {
-        const indentSpaces = cb[1]!.length;
-        const indicator = cb[2]!.toLowerCase();
-        const text = cb[3]!.trim();
-        const status: CheckboxStatus =
-          indicator === "x" ? "done"
-          : indicator === "~" ? "blocked"
-          : "active";
-        rows.push({
-          line: lineNumber,
-          depth: Math.floor(indentSpaces / 2),
-          status,
-          text,
-          kind: "checkbox",
-        });
+        const [, indent, rawIndicator, rawText] = cb;
+        if (indent !== undefined && rawIndicator !== undefined && rawText !== undefined) {
+          const indentSpaces = indent.length;
+          const indicator = rawIndicator.toLowerCase();
+          const text = rawText.trim();
+          const status: CheckboxStatus =
+            indicator === "x" ? "done"
+            : indicator === "~" ? "blocked"
+            : "active";
+          rows.push({
+            line: lineNumber,
+            depth: Math.floor(indentSpaces / 2),
+            status,
+            text,
+            kind: "checkbox",
+          });
+        }
       }
     }
 

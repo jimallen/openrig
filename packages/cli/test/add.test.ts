@@ -11,6 +11,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import http from "node:http";
 import { asDaemonClient } from "./helpers/mock-daemon-client.js";
+import { must } from "./helpers/must.js";
 
 function mockLifecycleDeps(): LifecycleDeps {
   return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
@@ -201,7 +202,7 @@ describe("rig add", () => {
     const get = vi.fn(() => Promise.resolve({ status: 200, data: RIG_SUMMARIES }));
     const post = vi.fn(() => Promise.resolve({ status: 403, data: body }));
     const deps = { ...runningDeps(), clientFactory: () => asDaemonClient({ get, post }) };
-    const { logs, stdout, stderr, exitCode } = await captureLogs(() => makeCmd(deps).parseAsync(["node", "rig", "add", ALPHA_ID, "infra", fragmentPath, ...(json ? ["--json"] : [])]).then(() => {}));
+    const { logs, stdout, stderr, exitCode } = await captureLogs(() => makeCmd(deps).parseAsync(["node", "rig", "add", ALPHA_ID, "infra", fragmentPath, ...(json ? ["--json"] : [])]).then(() => { /* noop */ }));
     if (json) { expect(JSON.parse(stdout.join("\n"))).toMatchObject(body); expect(stderr).toContain(`what to do: ${body.what_to_do}`); }
     else expect(logs.join("\n")).toContain(body.what_to_do);
     expect(post).toHaveBeenCalledOnce();
@@ -267,7 +268,7 @@ describe("rig add", () => {
         await makeCmd().parseAsync(["node", "rig", "add", "rig-123", "infra", fragmentPath, "--culture", "CULTURE.md"]);
       });
       expect(capturedBody).toMatchObject({ cultureFile: "/work/caller/dir/CULTURE.md" });
-      expect("rigRoot" in capturedBody!).toBe(false);
+      expect("rigRoot" in must(capturedBody, "capturedBody")).toBe(false);
     });
 
     it("an empty --culture is sent as typed, so the daemon refuses it (resolving it would turn a mistake into the cwd)", async () => {
@@ -282,7 +283,7 @@ describe("rig add", () => {
         await makeCmd().parseAsync(["node", "rig", "add", "rig-123", "infra", fragmentPath, "--rig-root", "rigs/mine"]);
       });
       expect(capturedBody).toMatchObject({ rigRoot: "/work/caller/dir/rigs/mine" });
-      expect("cultureFile" in capturedBody!).toBe(false);
+      expect("cultureFile" in must(capturedBody, "capturedBody")).toBe(false);
     });
   });
 
@@ -290,8 +291,8 @@ describe("rig add", () => {
     await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "add", "rig-123", "infra", fragmentPath]);
     });
-    expect(capturedBody).not.toBeNull();
-    expect("cultureFile" in capturedBody!).toBe(false);
+    const body = must(capturedBody, "capturedBody");
+    expect("cultureFile" in body).toBe(false);
   });
 
   it("an ambiguous-name refusal's suggested re-run keeps --culture", async () => {

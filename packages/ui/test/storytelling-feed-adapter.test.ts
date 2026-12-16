@@ -14,6 +14,11 @@ import {
   type FeedSubscriptionState,
 } from "../src/hooks/useFeedSubscriptions.js";
 
+function must<T>(v: T | null | undefined, label = "value"): T {
+  if (v == null) throw new Error(`expected ${label}`);
+  return v;
+}
+
 function makeApprovalFeedCard(opts: {
   qitemId?: string;
   altKey?: "qitem_id";
@@ -57,11 +62,10 @@ describe("buildStorytellingFeedItems — production adapter", () => {
     );
     const progressItems = items.filter((i) => i.kind === "progress");
     expect(progressItems).toHaveLength(2);
-    expect(progressItems[0]!.kind).toBe("progress");
-    if (progressItems[0]!.kind === "progress") {
-      expect(progressItems[0]!.source.missionId).toBe("release-0.3.1");
-      expect(progressItems[0]!.source.nextStep).toMatch(/Open mission/);
-    }
+    const firstProgress = must(progressItems[0], "progressItems[0]");
+    expect(firstProgress.kind).toBe("progress");
+    expect(firstProgress.source.missionId).toBe("release-0.3.1");
+    expect(firstProgress.source.nextStep).toMatch(/Open mission/);
   });
 
   it("caps missions at 2 to keep the preview band tight", () => {
@@ -92,16 +96,18 @@ describe("buildStorytellingFeedItems — production adapter", () => {
 
   it("routes blocked slices into IncidentCard with status=warning", () => {
     const items = buildStorytellingFeedItems([], [{ name: "x", status: "blocked" }]);
-    expect(items[0]!.kind).toBe("incident");
-    if (items[0]!.kind === "incident") {
-      expect(items[0]!.source.status).toBe("warning");
+    const first = must(items[0], "items[0]");
+    expect(first.kind).toBe("incident");
+    if (first.kind === "incident") {
+      expect(first.source.status).toBe("warning");
     }
   });
 
   it("routes failed/danger slices into IncidentCard with status=danger", () => {
     const failed = buildStorytellingFeedItems([], [{ name: "x", status: "failed" }]);
-    expect(failed[0]!.kind).toBe("incident");
-    if (failed[0]!.kind === "incident") expect(failed[0]!.source.status).toBe("danger");
+    const first = must(failed[0], "failed[0]");
+    expect(first.kind).toBe("incident");
+    if (first.kind === "incident") expect(first.source.status).toBe("danger");
   });
 
   it("routes everything else into IncidentCard with status=info", () => {
@@ -125,8 +131,8 @@ describe("buildStorytellingFeedItems — production adapter", () => {
       [{ name: "s1", status: "shipped" }],
     );
     expect(items).toHaveLength(2);
-    expect(items[0]!.kind).toBe("progress");
-    expect(items[1]!.kind).toBe("shipped");
+    expect(must(items[0], "items[0]").kind).toBe("progress");
+    expect(must(items[1], "items[1]").kind).toBe("shipped");
   });
 
   it("returns an empty list when both inputs are empty (no spurious cards)", () => {
@@ -149,16 +155,18 @@ describe("buildStorytellingFeedItems — production adapter", () => {
     );
     expect(items).toHaveLength(2);
     expect(items.every((i) => i.kind === "approval")).toBe(true);
-    if (items[0]!.kind === "approval") {
-      expect(items[0]!.source.qitemId).toBe("qitem-abc");
-      expect(items[0]!.source.title).toBe("Approve this");
-      expect(items[0]!.source.oneLiner).toContain("advisor@rig");
-      expect(items[0]!.source.bodyPreview).toBe("body text");
-      expect(items[0]!.source.drillInHref).toBe("/for-you");
+    const first = must(items[0], "items[0]");
+    const second = must(items[1], "items[1]");
+    if (first.kind === "approval") {
+      expect(first.source.qitemId).toBe("qitem-abc");
+      expect(first.source.title).toBe("Approve this");
+      expect(first.source.oneLiner).toContain("advisor@rig");
+      expect(first.source.bodyPreview).toBe("body text");
+      expect(first.source.drillInHref).toBe("/for-you");
     }
-    if (items[1]!.kind === "approval") {
+    if (second.kind === "approval") {
       // Snake-case payload key also resolves.
-      expect(items[1]!.source.qitemId).toBe("qitem-def");
+      expect(second.source.qitemId).toBe("qitem-def");
     }
   });
 
@@ -218,11 +226,10 @@ describe("buildStorytellingFeedItems — production adapter", () => {
     );
     const concepts = items.filter((i) => i.kind === "concept");
     expect(concepts).toHaveLength(1);
-    if (concepts[0]!.kind === "concept") {
-      expect(concepts[0]!.source.sliceId).toBe("concept-restore-packet");
-      expect(concepts[0]!.source.title).toBe("Restore packet primitive");
-      expect(concepts[0]!.source.oneLiner).toBe("First-class restore packet so seats survive compaction.");
-    }
+    const firstConcept = must(concepts[0], "concepts[0]");
+    expect(firstConcept.source.sliceId).toBe("concept-restore-packet");
+    expect(firstConcept.source.title).toBe("Restore packet primitive");
+    expect(firstConcept.source.oneLiner).toBe("First-class restore packet so seats survive compaction.");
   });
 
   it("HG-1: rawStatus='Candidate' (mixed case) still emits ConceptCard", () => {
@@ -271,7 +278,7 @@ describe("buildStorytellingFeedItems — production adapter", () => {
     );
     // Concept-routed rows must not double-count into shipped/incident.
     expect(items).toHaveLength(1);
-    expect(items[0]!.kind).toBe("concept");
+    expect(must(items[0], "items[0]").kind).toBe("concept");
   });
 
   it("ConceptCardSource oneLiner falls back to a stable placeholder when description is missing (defense; PRD allows graceful)", () => {
@@ -280,9 +287,10 @@ describe("buildStorytellingFeedItems — production adapter", () => {
       [{ name: "c1", missionId: "backlog", displayName: "c1", status: "draft", rawStatus: "candidate" }],
     );
     expect(items).toHaveLength(1);
-    if (items[0]!.kind === "concept") {
-      expect(typeof items[0]!.source.oneLiner).toBe("string");
-      expect(items[0]!.source.oneLiner.length).toBeGreaterThan(0);
+    const first = must(items[0], "items[0]");
+    if (first.kind === "concept") {
+      expect(typeof first.source.oneLiner).toBe("string");
+      expect(first.source.oneLiner.length).toBeGreaterThan(0);
     }
   });
 
@@ -355,8 +363,9 @@ describe("buildStorytellingFeedItems — production adapter", () => {
     const card = makeApprovalFeedCard({ id: "queue.created-42" });
     const items = buildStorytellingFeedItems([], [], undefined, [card]);
     expect(items).toHaveLength(1);
-    if (items[0]!.kind === "approval") {
-      expect(items[0]!.source.qitemId).toBe("queue.created-42");
+    const first = must(items[0], "items[0]");
+    if (first.kind === "approval") {
+      expect(first.source.qitemId).toBe("queue.created-42");
     }
   });
 

@@ -298,7 +298,7 @@ export async function guidedRefusalDaemon(options: { responses?: Record<string, 
   }
 
   async function close() {
-    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+    await new Promise<void>((resolve, reject) => server.close((error) => { if (error) reject(error); else resolve(); }));
     await rm(home, { recursive: true, force: true });
   }
   return { url, home, requests, run, close };

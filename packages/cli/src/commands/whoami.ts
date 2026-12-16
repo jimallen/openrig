@@ -260,7 +260,7 @@ export function boundPeers(data: Record<string, unknown>, bound: number, allPeer
   const peers = Array.isArray(data["peers"]) ? (data["peers"] as (Record<string, unknown> | null)[]) : [];
   if (peers.length <= bound) return { peers, omitted: 0, note: data["peersNote"] };
   const id = (data["identity"] ?? {}) as Record<string, unknown>;
-  const edges = (data["edges"] ?? {}) as { outgoing?: WhoamiEdge[]; incoming?: WhoamiEdge[] };
+  const edges = (data["edges"] ?? {}) as { outgoing?: (WhoamiEdge | null | undefined)[]; incoming?: (WhoamiEdge | null | undefined)[] };
   const linked: Set<unknown> = new Set([
     ...(Array.isArray(edges.outgoing) ? edges.outgoing : []).map((edge) => edge?.to?.logicalId),
     ...(Array.isArray(edges.incoming) ? edges.incoming : []).map((edge) => edge?.from?.logicalId),
@@ -380,9 +380,10 @@ export function resolveIdentitySource(
 export async function identityRoutingHint(client: DaemonClient): Promise<string> {
   let selfHostId: string | undefined;
   try {
-    const health = await client.get<{ selfHostId?: unknown }>("/healthz", { timeoutMs: 1_000 });
-    if (health.status === 200 && typeof health.data?.selfHostId === "string" && health.data.selfHostId.trim()) {
-      selfHostId = health.data.selfHostId;
+    const health = await client.get<{ selfHostId?: unknown } | null | undefined>("/healthz", { timeoutMs: 1_000 });
+    const rawSelfHostId = health.data?.selfHostId;
+    if (health.status === 200 && typeof rawSelfHostId === "string" && rawSelfHostId.trim()) {
+      selfHostId = rawSelfHostId;
     }
   } catch { /* A failed identity read must not replace the original error. */ }
   let location = "";
@@ -489,7 +490,8 @@ left out. --all-peers lists every one (today's compact output).`)
       const client = deps.clientFactory(getDaemonUrl(status));
       const params = new URLSearchParams();
       if (source.nodeId) params.set("nodeId", source.nodeId);
-      else params.set("sessionName", source.sessionName!);
+      else if (source.sessionName) params.set("sessionName", source.sessionName);
+      else throw new Error("Resolved identity source had neither nodeId nor sessionName.");
       const targetRepo = readOpenRigEnv("OPENRIG_TARGET_REPO", "RIGGED_TARGET_REPO");
       if (targetRepo) params.set("targetRepo", targetRepo);
       // Compact by default (the every-boot recovery call); --full opts out so
@@ -687,7 +689,7 @@ async function runHttpWhoami(
   const client = remoteDaemonClientForHost(deps.clientFactory, host, originSelfHostId);
 
   try {
-    const infoRes = await client.get<{ installRoot?: string }>("/api/info");
+    const infoRes = await client.get<{ installRoot?: string } | null | undefined>("/api/info");
     const infoStep = classifyStatus(infoRes.status);
     if (handleWhoamiGuidedRefusal(infoRes, Boolean(opts.json), {
       cross_host: { host: host.id },
@@ -784,7 +786,7 @@ async function runFanOutWhoami(opts: WhoamiCliOptions, deps: WhoamiDeps): Promis
       const client = remoteDaemonClientForHost(deps.clientFactory, httpHost, originSelfHostId);
       try {
         const { classifyHttpFailedStep: classifyStatus } = await import("../host-registry.js");
-        const infoRes = await client.get<{ installRoot?: string }>("/api/info");
+        const infoRes = await client.get<{ installRoot?: string } | null | undefined>("/api/info");
         const infoStep = classifyStatus(infoRes.status);
         const infoPayload = decodeRefusalPayload(infoRes.data);
         const infoRec = asPlainRecord(infoPayload);
@@ -911,8 +913,8 @@ export function withOriginPeersCommand(stdout: string, hostId: string, opts: Who
   const origin = `all: ${allPeersCommand(opts, { hostId, resolvedNodeId: typeof resolved === "string" && resolved ? resolved : undefined })};`;
   const serialized = JSON.stringify(note);
   const hits = [...stdout.matchAll(new RegExp(`"peersNote"\\s*:\\s*${serialized.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`, "g"))];
-  if (hits.length !== 1) return stdout;
-  const hit = hits[0]!;
+  const [hit] = hits;
+  if (hits.length !== 1 || hit === undefined) return stdout;
   const rewrittenNote = note.replace(remote, () => origin);
   const out = stdout.slice(0, hit.index) + hit[0].replace(serialized, () => JSON.stringify(rewrittenNote)) + stdout.slice(hit.index + hit[0].length);
   try {

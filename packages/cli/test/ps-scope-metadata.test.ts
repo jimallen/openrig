@@ -37,7 +37,7 @@ function stubClientFactory(rigs: unknown[]) {
 }
 function deps(rigs: unknown[]): PsDeps {
   return {
-    lifecycleDeps: asLifecycleDeps({ fetch: () => Promise.resolve(({ ok: true })), kill: () => true, readFile: (p: string) => (p === STATE_FILE ? JSON.stringify({ pid: 1, port: 1, db: "x", startedAt: "x" }) : null), writeFile() {}, removeFile() {}, exists: (p: string) => p === STATE_FILE, mkdirp() {}, openForAppend: () => 3, isProcessAlive: () => true }),
+    lifecycleDeps: asLifecycleDeps({ fetch: () => Promise.resolve(({ ok: true })), kill: () => true, readFile: (p: string) => (p === STATE_FILE ? JSON.stringify({ pid: 1, port: 1, db: "x", startedAt: "x" }) : null), writeFile() { /* noop */ }, removeFile() { /* noop */ }, exists: (p: string) => p === STATE_FILE, mkdirp() { /* noop */ }, openForAppend: () => 3, isProcessAlive: () => true }),
     clientFactory: stubClientFactory(rigs),
   };
 }

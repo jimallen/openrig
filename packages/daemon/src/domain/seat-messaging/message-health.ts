@@ -52,8 +52,8 @@ export class SeatMessagingHealthSource implements HealthObservationSource {
     const unboundReturned = this.store.unboundRemoteClosedSince(since);
     if (unboundReturned > 0) rows.push(notice(`${String(unboundReturned)} legacy remote message(s) closed in the last 24 h. ${UNBOUND_REMOTE_CLOSED_REASON}`));
     const unreturned = this.store.unreturnedSince(since);
-    if (unreturned.length > 0) {
-      const first = unreturned[0]!;
+    const first = unreturned[0];
+    if (first !== undefined) {
       rows.push(notice(`${String(unreturned.length)} message(s) could not be delivered and have no sender to return them to, in the last 24 h (oldest ${first.id} to ${first.seat}: ${first.reason ?? "no reason recorded"}). Nobody else was told; each text stays on its outbox row.`));
     }
     for (const seat of this.store.openBySeat()) {

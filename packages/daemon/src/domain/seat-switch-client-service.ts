@@ -189,7 +189,8 @@ export class SeatSwitchClientService {
     } catch (err) {
       return this.probeFailed("list-clients", err);
     }
-    if (clients.length === 0) {
+    const [firstClient] = clients;
+    if (!firstClient) {
       return {
         ok: false,
         code: "no_client",
@@ -212,7 +213,7 @@ export class SeatSwitchClientService {
       }
       targetClient = match.name;
     } else if (clients.length === 1) {
-      targetClient = clients[0]!.name;
+      targetClient = firstClient.name;
     } else {
       // Never silently retarget one of several humans' views — force an
       // explicit --client selection.

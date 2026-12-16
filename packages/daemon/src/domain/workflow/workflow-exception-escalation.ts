@@ -73,12 +73,13 @@ export function makeEnsureStuckExceptionItem(deps: StuckExceptionDeps): EnsureSt
   const log = deps.log ?? (() => {});
   return async (input: EnsureStuckExceptionInput): Promise<EnsureStuckExceptionResult> => {
     const exception = classifyDeadlineVerdict(input.workflowName, input.verdict);
-    if (!exception) return { outcome: "skipped-healthy" };
+    if (!exception?.deadlineEvidence) return { outcome: "skipped-healthy" };
+    const e = exception.deadlineEvidence;
 
-    const previous = findQueueRecovery(deps.queueRepo.itemReads, deps.queueRepo.transitionLog, exception.deadlineEvidence!.packetId);
+    const previous = findQueueRecovery(deps.queueRepo.itemReads, deps.queueRepo.transitionLog, e.packetId);
     if (previous) {
       // OF-143: a recovery whose saved tags are damaged is still the occurrence's item (nothing second is opened), but it is named.
-      if (previous.unreadable) log(`workflow exception: stuck_overdue item ${previous.qitemId} for instance ${exception.deadlineEvidence!.instanceId} has saved tags that are not readable JSON; not opening a second item (repair or remove the row)`);
+      if (previous.unreadable) log(`workflow exception: stuck_overdue item ${previous.qitemId} for instance ${e.instanceId} has saved tags that are not readable JSON; not opening a second item (repair or remove the row)`);
       return { outcome: "deduped", qitemId: previous.qitemId };
     }
 
@@ -88,17 +89,17 @@ export function makeEnsureStuckExceptionItem(deps: StuckExceptionDeps): EnsureSt
       occurrence: `occurrence:${exception.identity.occurrenceKey}`,
       instance: `instance:${exception.identity.instanceId}`,
       workflow: `workflow:${exception.identity.workflowName}`,
-      recovery: recoveryTag(exception.deadlineEvidence!.packetId),
+      recovery: recoveryTag(e.packetId),
     });
     // OF-159: a historical item for this occurrence whose saved tags are damaged is not "no item" (the lookup above parses tags and
     // cannot see it): opening another beside it would duplicate the obligation on a guess. It is named, and it is the item.
     const damagedOpen = open ? undefined : deps.queueRepo.itemReads.damagedTaggedItems({
       tags: [`occurrence:${exception.identity.occurrenceKey}`, `instance:${exception.identity.instanceId}`, `workflow:${exception.identity.workflowName}`,
         "workflow-exception", "exception:stuck_overdue"],
-      without: recoveryTag(exception.deadlineEvidence!.packetId),
+      without: recoveryTag(e.packetId),
     })[0];
     if (damagedOpen) {
-      log(`workflow exception: stuck_overdue item ${damagedOpen.qitemId} for instance ${exception.deadlineEvidence!.instanceId} has saved tags that are not readable JSON; not opening a second item (repair or remove the row)`);
+      log(`workflow exception: stuck_overdue item ${damagedOpen.qitemId} for instance ${e.instanceId} has saved tags that are not readable JSON; not opening a second item (repair or remove the row)`);
       return { outcome: "deduped", qitemId: damagedOpen.qitemId };
     }
     if (open) {
@@ -112,7 +113,7 @@ export function makeEnsureStuckExceptionItem(deps: StuckExceptionDeps): EnsureSt
     // bound rig NOW. A failed read cannot establish an unbound instance:
     // propagate it before any routing or queue write.
     let detectionBoundRig: string | null = null;
-    const stuckInstanceId = exception.deadlineEvidence?.instanceId;
+    const stuckInstanceId = e.instanceId;
     if (stuckInstanceId) {
       detectionBoundRig = deps.workflowInstances.findBoundRig(stuckInstanceId);
     }
@@ -124,7 +125,6 @@ export function makeEnsureStuckExceptionItem(deps: StuckExceptionDeps): EnsureSt
         humanRouted: true,
         resolvedVia: "engine-default" as const,
       };
-    const e = exception.deadlineEvidence!;
     const evidenceRef = `rig workflow trace ${e.instanceId}`;
     const body =
       `WORKFLOW EXCEPTION (stuck_overdue)\n` +

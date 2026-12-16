@@ -49,7 +49,7 @@ export function DecisionsTab({ rows }: { rows: DecisionRow[] }): JSX.Element {
         <select
           data-testid="decisions-verb-filter"
           value={verbFilter}
-          onChange={(e) => setVerbFilter(e.target.value)}
+          onChange={(e) => { setVerbFilter(e.target.value); }}
           className="border border-outline-variant bg-surface-lowest px-2 py-1 font-mono text-[10px]"
         >
           {verbs.map((v) => (<option key={v} value={v}>{v}</option>))}
@@ -57,7 +57,7 @@ export function DecisionsTab({ rows }: { rows: DecisionRow[] }): JSX.Element {
         <select
           data-testid="decisions-actor-filter"
           value={actorFilter}
-          onChange={(e) => setActorFilter(e.target.value)}
+          onChange={(e) => { setActorFilter(e.target.value); }}
           className="border border-outline-variant bg-surface-lowest px-2 py-1 font-mono text-[10px]"
         >
           {actors.map((a) => (<option key={a} value={a}>{a}</option>))}
@@ -67,7 +67,7 @@ export function DecisionsTab({ rows }: { rows: DecisionRow[] }): JSX.Element {
           type="text"
           placeholder="search verb / qitem / reason"
           value={search}
-          onChange={(e) => setSearch(e.target.value)}
+          onChange={(e) => { setSearch(e.target.value); }}
           className="flex-1 min-w-32 border border-outline-variant bg-surface-lowest px-2 py-1 font-mono text-[10px]"
         />
         <span className="font-mono text-[10px] text-on-surface-variant" data-testid="decisions-result-count">
@@ -88,7 +88,7 @@ function DecisionRowItem({ row }: { row: DecisionRow }) {
       <button
         type="button"
         data-testid={`decision-row-${row.actionId}`}
-        onClick={() => setExpanded((v) => !v)}
+        onClick={() => { setExpanded((v) => !v); }}
         className="w-full text-left"
       >
         <div className="flex items-center gap-2">

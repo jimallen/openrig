@@ -101,7 +101,7 @@ export function RigStatusControl({ rigId, rigName }: { rigId: string; rigName: s
       <Button
         variant={status.status === "blocked" ? "destructive" : "default"}
         size="sm"
-        onClick={() => setModalOpen(true)}
+        onClick={() => { setModalOpen(true); }}
         data-testid={`rig-primary-action-${rigId}`}
         className="font-mono text-[10px] tracking-widest"
       >

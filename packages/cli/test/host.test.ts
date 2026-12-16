@@ -6,6 +6,7 @@ import { Command } from "commander";
 import { hostCommand, doctorLegs, postureCheck, type DoctorDeps, type CheckRow } from "../src/commands/host.js";
 import type { HostEntry } from "../src/host-registry.js";
 import type { CrossHostResult } from "../src/cross-host-executor.js";
+import { must } from "./helpers/must.js";
 
 // OPR.0.4.4.13 FR-1 — rig host add / list. Registry path is steered via
 // OPENRIG_HOME so tests never touch the operator's real ~/.openrig.
@@ -102,16 +103,18 @@ describe("rig host doctor — stepwise distinct errors + three-valued posture", 
     const deps = depsFromScript(() => ({ ok: false, failedStep: "ssh-unreachable", sshStderr: "connect refused" }));
     const rows = await doctorLegs(sshHost, deps);
     expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ step: "transport-reachability", status: "fail" });
-    expect(rows[0]!.fix).toContain("ssh");
+    const firstRow = must(rows[0], "transport-reachability row");
+    expect(firstRow).toMatchObject({ step: "transport-reachability", status: "fail" });
+    expect(firstRow.fix).toContain("ssh");
   });
 
   it("distinct error: SSH works but rig binary missing", async () => {
     const deps = depsFromScript((argv) => (argv[0] === "true" ? okRun("") : failRun()));
     const rows = await doctorLegs(sshHost, deps);
-    expect(rows[0]!.status).toBe("pass");
-    expect(rows[1]).toMatchObject({ step: "remote-rig-binary", status: "fail" });
-    expect(rows[1]!.fix).toContain("npm install -g @openrig/cli");
+    expect(must(rows[0], "transport-reachability row").status).toBe("pass");
+    const binaryRow = must(rows[1], "remote-rig-binary row");
+    expect(binaryRow).toMatchObject({ step: "remote-rig-binary", status: "fail" });
+    expect(binaryRow.fix).toContain("npm install -g @openrig/cli");
   });
 
   it("distinct error: rig installed but daemon down", async () => {
@@ -122,8 +125,9 @@ describe("rig host doctor — stepwise distinct errors + three-valued posture", 
       return okRun("{}");
     });
     const rows = await doctorLegs(sshHost, deps);
-    expect(rows[2]).toMatchObject({ step: "remote-daemon-health", status: "fail" });
-    expect(rows[2]!.fix).toContain("rig daemon start");
+    const daemonRow = must(rows[2], "remote-daemon-health row");
+    expect(daemonRow).toMatchObject({ step: "remote-daemon-health", status: "fail" });
+    expect(daemonRow.fix).toContain("rig daemon start");
     expect(rows).toHaveLength(3); // identity leg not attempted without a daemon
   });
 
@@ -146,10 +150,11 @@ describe("rig host doctor — stepwise distinct errors + three-valued posture", 
     const rows = await doctorLegs(sshHost, deps);
     expect(rows[0]).toMatchObject({ step: "transport-reachability", status: "pass" });
     expect(rows[1]).toMatchObject({ step: "remote-rig-binary", status: "pass" });
-    expect(rows[2]).toMatchObject({ step: "remote-daemon-health", status: "unknown" });
-    expect(rows[2]!.detail).toContain("could not confirm");
-    expect(rows[2]!.detail).not.toContain("unreachable");
-    expect(rows[2]!.fix).not.toContain("rig daemon start");
+    const daemonRow = must(rows[2], "remote-daemon-health row");
+    expect(daemonRow).toMatchObject({ step: "remote-daemon-health", status: "unknown" });
+    expect(daemonRow.detail).toContain("could not confirm");
+    expect(daemonRow.detail).not.toContain("unreachable");
+    expect(daemonRow.fix).not.toContain("rig daemon start");
   });
 
   it("all legs green when the remote answers", async () => {
@@ -176,19 +181,20 @@ describe("rig host doctor — stepwise distinct errors + three-valued posture", 
     });
     const rows = await postureCheck(sshHost, deps);
     const byStep = Object.fromEntries(rows.map((r) => [r.step, r]));
-    expect(byStep["nonroot-openrig-user"]!.status).toBe("pass");
+    expect(must(byStep["nonroot-openrig-user"], "nonroot-openrig-user").status).toBe("pass");
     for (const step of ["root-ssh-disabled", "key-only-ssh", "ufw-default-deny-incoming", "tailnet-ingress-allowed", "tailscale-minimal-trust", "daemon-bind-not-public"]) {
-      expect(byStep[step]!.status, step).toBe("unknown");
-      expect(byStep[step]!.fix, step).toBeTruthy();
+      const row = must(byStep[step], step);
+      expect(row.status, step).toBe("unknown");
+      expect(row.fix, step).toBeTruthy();
     }
     // no public addr given -> probes are unknown, never silently pass
-    expect(byStep["public-daemon-port-unreachable"]!.status).toBe("unknown");
+    expect(must(byStep["public-daemon-port-unreachable"], "public-daemon-port-unreachable").status).toBe("unknown");
   });
 
   it("posture: publicly reachable daemon port FAILS LOUDLY (the smoke-test hardening bar)", async () => {
     const deps = depsFromScript(() => okRun(""), "open");
     const rows = await postureCheck(sshHost, deps, { publicAddr: "203.0.113.7" });
-    const probe = rows.find((r) => r.step === "public-daemon-port-unreachable")!;
+    const probe = must(rows.find((r) => r.step === "public-daemon-port-unreachable"), "public-daemon-port-unreachable");
     expect(probe.status).toBe("fail");
     expect(probe.detail).toContain("203.0.113.7:7433");
   });
@@ -201,7 +207,7 @@ describe("rig host doctor — stepwise distinct errors + three-valued posture", 
       return okRun("");
     });
     const rows = await postureCheck(sshHost, deps);
-    const ingress = rows.find((r) => r.step === "tailnet-ingress-allowed")!;
+    const ingress = must(rows.find((r) => r.step === "tailnet-ingress-allowed"), "tailnet-ingress-allowed");
     expect(ingress.status).toBe("fail");
     expect(ingress.detail).toContain("no ALLOW IN");
   });
@@ -213,7 +219,7 @@ describe("rig host doctor — stepwise distinct errors + three-valued posture", 
       return okRun("");
     });
     const rows = await postureCheck(sshHost, deps);
-    const bind = rows.find((r) => r.step === "daemon-bind-not-public")!;
+    const bind = must(rows.find((r) => r.step === "daemon-bind-not-public"), "daemon-bind-not-public");
     expect(bind.status).toBe("fail");
     expect(bind.detail).toContain("148.113.200.37");
   });
@@ -225,9 +231,9 @@ describe("rig host doctor — stepwise distinct errors + three-valued posture", 
       return okRun("");
     });
     const inRange = await postureCheck(sshHost, mk("100.103.199.127"));
-    expect(inRange.find((r) => r.step === "daemon-bind-not-public")!.status).toBe("pass");
+    expect(must(inRange.find((r) => r.step === "daemon-bind-not-public"), "daemon-bind-not-public").status).toBe("pass");
     const outOfRange = await postureCheck(sshHost, mk("100.1.2.3"));
-    expect(outOfRange.find((r) => r.step === "daemon-bind-not-public")!.status).toBe("fail");
+    expect(must(outOfRange.find((r) => r.step === "daemon-bind-not-public"), "daemon-bind-not-public").status).toBe("fail");
   });
 
   it("posture: multi-listener where ONE is public fails, naming the offender", async () => {
@@ -237,7 +243,7 @@ describe("rig host doctor — stepwise distinct errors + three-valued posture", 
       return okRun("");
     });
     const rows = await postureCheck(sshHost, deps);
-    const bind = rows.find((r) => r.step === "daemon-bind-not-public")!;
+    const bind = must(rows.find((r) => r.step === "daemon-bind-not-public"), "daemon-bind-not-public");
     expect(bind.status).toBe("fail");
     expect(bind.detail).toContain("203.0.113.9");
     expect(bind.detail).not.toContain("127.0.0.1:");
@@ -251,7 +257,7 @@ describe("rig host doctor — stepwise distinct errors + three-valued posture", 
       return okRun("");
     });
     const rows = await postureCheck(sshHost, deps);
-    const ts = rows.find((r) => r.step === "tailscale-minimal-trust")!;
+    const ts = must(rows.find((r) => r.step === "tailscale-minimal-trust"), "tailscale-minimal-trust");
     expect(ts.status).toBe("fail");
     expect(ts.detail).toContain("Tailscale SSH enabled: true");
     expect(ts.fix).toContain("tailscale set --ssh=false");
@@ -283,9 +289,9 @@ describe("rig host doctor — stepwise distinct errors + three-valued posture", 
   it("doctor over http: a host (URL only) with an answering daemon passes, with no token named (workspaces-06u5)", async () => {
     const anonHost: HostEntry = { id: "anon-h", transport: "http", url: "http://x" };
     const rows = await doctorLegs(anonHost, { run: () => Promise.resolve(okRun("")), httpGet: () => Promise.resolve(({ status: 200, body: "ok" })), tcpProbe: () => Promise.resolve("closed") });
-    const reach = rows.find((r) => r.step === "transport-reachability")!;
+    const reach = must(rows.find((r) => r.step === "transport-reachability"), "transport-reachability");
     expect(reach.status).toBe("pass");
-    const identity = rows.find((r) => r.step === "remote-identity")!;
+    const identity = must(rows.find((r) => r.step === "remote-identity"), "remote-identity");
     expect(identity.status).toBe("pass");
     expect(identity.detail).toBe("daemon API answers (/api/ps)");
     expect(identity.detail).not.toMatch(/bearer|token|anonymous|authenticated/i);
@@ -298,7 +304,7 @@ describe("rig host doctor — stepwise distinct errors + three-valued posture", 
     try {
       const host: HostEntry = { id: "anon-h", transport: "http", url: "http://x" };
       const rows = await doctorLegs(host, { run: () => Promise.resolve(okRun("")), httpGet: () => Promise.resolve(({ status, body: "no" })), tcpProbe: () => Promise.resolve("closed") });
-      const reach = rows.find((r) => r.step === "transport-reachability")!;
+      const reach = must(rows.find((r) => r.step === "transport-reachability"), "transport-reachability");
       expect(reach.status).toBe("fail");
       expect(reach.detail).toBe(`daemon reachable but refused this host (HTTP ${String(status)})`);
       expect(reach.fix).toContain("reach it over the tailnet");
@@ -345,7 +351,7 @@ describe("rig host doctor — stepwise distinct errors + three-valued posture", 
     const prog = new Command();
     prog.exitOverride();
     prog.addCommand(hostCommand());
-    const ol = console.log; console.log = () => {};
+    const ol = console.log; console.log = () => { /* noop */ };
     try { await prog.parseAsync(["node", "rig", "host", "add", "--id", "seeded", "--transport", "ssh", "--target", "s.host"]); } finally { console.log = ol; }
   }
 });

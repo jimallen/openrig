@@ -110,8 +110,8 @@ describe("ConfigStore", () => {
   // Test 6
   it("set() with invalid key throws listing valid keys", () => {
     const store = new ConfigStore(join(tmpDir, "config.json"));
-    expect(() => store.set("invalid.key", "value")).toThrow(/valid keys/i);
-    expect(() => store.set("invalid.key", "value")).toThrow(/daemon\.port/);
+    expect(() => { store.set("invalid.key", "value"); }).toThrow(/valid keys/i);
+    expect(() => { store.set("invalid.key", "value"); }).toThrow(/daemon\.port/);
   });
 
   // Test 7
@@ -353,7 +353,7 @@ describe("Config CLI", () => {
       writeOut: (text) => {
         combined += text;
       },
-      writeErr: () => {},
+      writeErr: () => { /* noop */ },
     });
     cmd.outputHelp();
     expect(combined).toContain("onboarding.default_pack.enabled");
@@ -383,7 +383,7 @@ describe("Config CLI", () => {
       writeOut: (text) => {
         combined += text;
       },
-      writeErr: () => {},
+      writeErr: () => { /* noop */ },
     });
     cmd.outputHelp();
 
@@ -421,7 +421,7 @@ describe("Config CLI", () => {
     let combined = "";
     cmd.configureOutput({
       writeOut: (text) => { combined += text; },
-      writeErr: () => {},
+      writeErr: () => { /* noop */ },
     });
     cmd.outputHelp();
     expect(combined).toContain("policies.idle_gate_qitem.scan_interval_seconds");

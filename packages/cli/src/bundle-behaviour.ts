@@ -6,7 +6,7 @@ const plain = (value: unknown): string => {
   let out = "";
   for (let i = 0; i < str.length; i++) {
     const c = str.charCodeAt(i);
-    out += c <= 0x1f || (c >= 0x7f && c <= 0x9f) ? " " : str[i]!;
+    out += c <= 0x1f || (c >= 0x7f && c <= 0x9f) ? " " : str.charAt(i);
   }
   return out;
 };

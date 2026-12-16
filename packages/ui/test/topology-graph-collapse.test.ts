@@ -51,7 +51,9 @@ describe("OPR.0.4.2.17 resolveDagrePositions — never collapse to one coordinat
   });
 
   it("single item is never treated as degenerate (one position is fine)", () => {
-    const positions = resolveDagrePositions([ITEMS[0]!], () => ({ x: 7, y: 7 }), "LR", OPTS);
+    const firstItem = ITEMS[0];
+    if (!firstItem) throw new Error("Expected ITEMS fixture to be non-empty");
+    const positions = resolveDagrePositions([firstItem], () => ({ x: 7, y: 7 }), "LR", OPTS);
     expect(positions.get("a")).toEqual({ x: 7, y: 7 });
   });
 });

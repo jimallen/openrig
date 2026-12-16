@@ -42,7 +42,7 @@ Examples:
   }
 
   async function resolveRigId(client: DaemonClient, rigRef: string, json = false): Promise<string | null> {
-    const summaries = await client.get<{ id: string; name: string }[] | { error?: string }>("/api/rigs/summary");
+    const summaries = await client.get<{ id: string; name: string }[] | { error?: string } | null | undefined>("/api/rigs/summary");
     if (handleEnvGuidedRefusal(summaries, json)) return null;
     if (isDaemonResponseError(summaries)) {
       const error = !Array.isArray(summaries.data) ? summaries.data?.error : undefined;
@@ -70,7 +70,7 @@ Examples:
       }
       if (!rigId) return;
 
-      const res = await client.get<Record<string, unknown>>(`/api/rigs/${encodeURIComponent(rigId)}/env`);
+      const res = await client.get<Record<string, unknown> | null | undefined>(`/api/rigs/${encodeURIComponent(rigId)}/env`);
       if (handleEnvGuidedRefusal(res, Boolean(opts.json))) return;
 
       if (isDaemonResponseError(res)) {
@@ -82,6 +82,12 @@ Examples:
 
       if (opts.json) {
         console.log(JSON.stringify(res.data, null, 2));
+        return;
+      }
+
+      if (!res.data) {
+        console.error(`Daemon returned empty service status response (HTTP ${String(res.status)}).`);
+        process.exitCode = 1;
         return;
       }
 
@@ -105,7 +111,7 @@ Examples:
       const kind = typeof res.data["kind"] === "string" ? res.data["kind"] : "unknown";
       const projectName = typeof res.data["projectName"] === "string" ? res.data["projectName"] : "unknown";
       console.log(`Env: ${kind} (${projectName})`);
-      const services = receipt["services"] as { name: string; status: string; health?: string | null }[];
+      const services = receipt["services"] as { name: string; status: string; health?: string | null }[] | undefined;
       if (services) {
         for (const svc of services) {
           const health = svc.health ? ` (${svc.health})` : "";

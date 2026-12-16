@@ -8,6 +8,7 @@ import { runProgram } from "../src/cli-error.js";
 import { PeerUidUnverifiedError } from "../src/peer-uid-unverified.js";
 import { checkedLsofOutput, connectionOwnership } from "../src/adapters/connection-ownership.js";
 import { SEAT_CREDENTIAL_ENV, SEAT_CREDENTIAL_HEADER } from "@openrig/daemon/seat-credential";
+import { must } from "./helpers/must.js";
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -32,7 +33,7 @@ async function startListener(): Promise<{
   return {
     port: address.port,
     received,
-    close: () => new Promise<void>((resolve, reject) => server.close((err) => (err ? reject(err) : resolve()))),
+    close: () => new Promise<void>((resolve, reject) => server.close((err) => { if (err) reject(err); else resolve(); })),
   };
 }
 
@@ -112,7 +113,7 @@ describe("workspaces-ng4h: CLI DaemonClient owner-check recovery and bounded ref
       const rc = await runProgram(program, ["node", "rig", ...(json ? ["--json"] : [])], {
         out: (s) => out.push(s),
         err: (s) => err.push(s),
-        exit: () => {},
+        exit: () => { /* noop */ },
       });
       expect(rc).toBe(1);
       expect(calls).toBeGreaterThanOrEqual(2);
@@ -121,7 +122,7 @@ describe("workspaces-ng4h: CLI DaemonClient owner-check recovery and bounded ref
       expect(combined).not.toContain("synthetic-ng4h-cli-secret");
       expect(combined).toMatch(/tried \d+ attempts over \d+ms \(budget 480ms\)/);
       if (json) {
-        const parsed = JSON.parse(out[0]!) as { error: { code: string; reason: string; message: string } };
+        const parsed = JSON.parse(must(out[0], "JSON stdout line")) as { error: { code: string; reason: string; message: string } };
         expect(parsed.error.code).toBe("ERR_CREDENTIAL_OWNER_UNVERIFIED");
         expect(parsed.error.reason).toBe("no-matching-socket");
         expect(parsed.error.message).toMatch(/tried \d+ attempts over \d+ms \(budget 480ms\)/);

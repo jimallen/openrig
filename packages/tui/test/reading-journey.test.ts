@@ -45,14 +45,19 @@ beforeEach(() => {
   }) });
   snap = emptySnapshot(); view = createViewState({ instanceId: "reader", getSnapshot: () => snap });
 });
-afterEach(() => rmSync(home, { recursive: true, force: true }));
+afterEach(() => { rmSync(home, { recursive: true, force: true }); });
 async function refresh() { snap = await hydrateSnapshot(client, undefined, null, null, null, view.get()); }
 function draw(cols = 80, rows = 24) {
   const screen = renderScreen(view.get(), snap, { cols, rows });
   view.dispatch({ type: "layout", contentMaxOffset: screen.contentMaxOffset, contentTargetCount: screen.contentTargets.length });
   return renderScreen(view.get(), snap, { cols, rows });
 }
-function back() { view.dispatch(resolveEscapeAction({ type: "key", key: "escape" }, view.get())!); }
+function must<T>(value: T | null | undefined, label = "value"): T {
+  if (value == null) throw new Error(`expected ${label} to be defined`);
+  return value;
+}
+
+function back() { view.dispatch(must(resolveEscapeAction({ type: "key", key: "escape" }, view.get()), "escape action")); }
 function open(target: { root: string; path: string; anchor?: string }) { view.dispatch({ type: "file-open", target }); }
 
 describe("current-file reading through real routes and TUI state", () => {
@@ -61,7 +66,7 @@ describe("current-file reading through real routes and TUI state", () => {
     mkdirSync(join(root, ".codex/sessions/2026"), { recursive: true });
     writeFileSync(join(root, rel), "private conversation");
     open({ root: "project", path: rel }); await refresh();
-    expect(snap.fileRead!.result).toMatchObject({ error: "path_protected" });
+    expect(must(snap.fileRead, "snap.fileRead").result).toMatchObject({ error: "path_protected" });
     expect(draw().lines.join("\n")).toContain("path_protected");
     expect(draw().lines.join("\n")).not.toContain("private conversation");
   });
@@ -76,7 +81,7 @@ describe("current-file reading through real routes and TUI state", () => {
     expect(screen.lines.every((line) => !/[\r\n]/.test(line) && line.length <= cols)).toBe(true);
     const caller = view.get(); view.dispatch({ type: "activate" }); await refresh(); screen = draw(cols, rows);
     if (cols === 80) expect(screen.explorerWidth).toBe(0);
-    const action = screen.contentTargets.find((t) => t.action.type === "file-open")!.action;
+    const action = must(screen.contentTargets.find((t) => t.action.type === "file-open"), "file-open target").action;
     view.dispatch(action); await refresh(); screen = draw(cols, rows);
     expect(screen.lines.join("\n")).toContain("summary: |");
     expect(screen.lines.join("\n")).toContain("Read from disk");
@@ -91,12 +96,12 @@ describe("current-file reading through real routes and TUI state", () => {
     const caller = view.get();
     view.dispatch({ type: "time-setting", timeZone: "Europe/London", timeZoneWarning: null });
     expect(view.get()).toMatchObject({ file: caller.file, contentOffset: caller.contentOffset, history: caller.history, timeZone: "Europe/London" });
-    view.dispatch(referenceAction(caller.file!, "../outline.md")); await refresh();
+    view.dispatch(referenceAction(must(caller.file, "caller.file"), "../outline.md")); await refresh();
     expect(draw().lines.join("\n")).toContain("Current outline.");
     back(); draw(); // previous file response must not clamp the restored bookmark
     expect(view.get().contentOffset).toBe(caller.contentOffset);
     await refresh(); draw(); expect(view.get().contentOffset).toBe(caller.contentOffset);
-    view.dispatch(referenceAction(view.get().file!, "#second-act")); await refresh();
+    view.dispatch(referenceAction(must(view.get().file, "view.file"), "#second-act")); await refresh();
     expect(draw().lines.join("\n")).toContain("The second act is current.");
     expect(draw().lines.join("\n")).toContain("Showing from #second-act");
     writeFileSync(join(root, "docs/chapter.md"), "## Second act\nCHANGED ON DISK\n"); await refresh();
@@ -108,9 +113,9 @@ describe("current-file reading through real routes and TUI state", () => {
   });
   it("resolves links from an internal symlink's actual source, never an unrelated root", async () => {
     open({ root: "project", path: "alias.md", anchor: "second-act" }); await refresh();
-    const result = snap.fileRead!.result;
+    const result = must(snap.fileRead, "snap.fileRead").result;
     expect(result).toHaveProperty("resolvedPath", "docs/chapter.md");
-    const link = fileLines(result, view.get().file!, 100).find((line) => line.text.includes("Back to outline") && line.action)?.action;
+    const link = fileLines(result, must(view.get().file, "view.file"), 100).find((line) => line.text.includes("Back to outline") && line.action)?.action;
     expect(link).toEqual({ type: "file-open", target: { root: "project", path: "outline.md" } });
   });
   it.each([['missing.md', 'stat_failed'], ['escape.md', 'path_escape'], ['../outside.md', 'path_escape']])("shows the actual reader refusal for %s", async (path, error) => {
@@ -123,11 +128,11 @@ describe("current-file reading through real routes and TUI state", () => {
     open({ root: "project", path: "binary.dat" }); await refresh(); expect(draw().lines.join("\n")).toContain("Binary / non-UTF-8");
     writeFileSync(join(root, "non-utf8.dat"), Buffer.from([255, 128, 42]));
     open({ root: "project", path: "non-utf8.dat" }); await refresh();
-    expect(snap.fileRead!.result).toHaveProperty("binary", true);
+    expect(must(snap.fileRead, "snap.fileRead").result).toHaveProperty("binary", true);
     expect(draw().lines.join("\n")).toContain("Binary / non-UTF-8");
     writeFileSync(join(root, "large.md"), "A paragraph.\n".repeat(100000));
     open({ root: "project", path: "large.md", anchor: "beyond-prefix" }); await refresh();
-    const lines = fileLines(snap.fileRead!.result, view.get().file!, 100).map((line) => line.text).join("\n");
+    const lines = fileLines(must(snap.fileRead, "snap.fileRead").result, must(view.get().file, "view.file"), 100).map((line) => line.text).join("\n");
     expect(lines).toContain("TRUNCATED at 1048576 bytes");
     expect(lines).toContain("Heading not found: #beyond-prefix in the returned prefix");
   });
@@ -140,9 +145,9 @@ describe("current-file reading through real routes and TUI state", () => {
     for (const content of ["x".repeat(1048600), ("x".repeat(79) + "\n").repeat(13110)]) {
       writeFileSync(join(root, "large.md"), content + "\n# After limit\n");
       open({ root: "project", path: "large.md", anchor: "after-limit" }); await refresh();
-      const result = snap.fileRead!.result;
+      const result = must(snap.fileRead, "snap.fileRead").result;
       expect(result).toMatchObject({ truncated: true, truncatedAtBytes: 1048576, totalBytes: content.length + 15, binary: false });
-      const lines = fileLines(result, view.get().file!, cols - 2);
+      const lines = fileLines(result, must(view.get().file, "view.file"), cols - 2);
       expect(lines.every((line) => line.text.length <= cols - 2)).toBe(true);
       expect(lines.filter((line) => /^\s*x+$/.test(line.text)).map((line) => line.text.trimStart()).join("")).toBe(content.slice(0, 1048576).replace(/\n/g, ""));
       const screen = draw(cols, rows).lines.join("\n");
@@ -158,7 +163,7 @@ describe("current-file reading through real routes and TUI state", () => {
     open({ root: "project", path: "outline.md", anchor: "missing" }); await refresh();
     expect(draw().lines.join("\n")).toContain("Heading not found: #missing");
     const before = requests.length;
-    view.dispatch(referenceAction(view.get().file!, "https://example.org/story")); await refresh();
+    view.dispatch(referenceAction(must(view.get().file, "view.file"), "https://example.org/story")); await refresh();
     expect(draw().lines.join("\n")).toContain("No browser opened");
     expect(draw().lines.join("\n")).toContain("https://example.org/story");
     expect(requests).toHaveLength(before);

@@ -73,7 +73,7 @@ describe("EmptyState (Phase 1 primitive)", () => {
     // No vellum-card wrapper around the testid.
     const parent = root.parentElement;
     if (!(parent instanceof HTMLElement)) throw new Error("Expected parent to be a HTMLElement");
-    expect(parent.className ?? "").not.toContain("bg-transparent");
-    expect(parent.className ?? "").not.toContain("border-stone-900");
+    expect(parent.className).not.toContain("bg-transparent");
+    expect(parent.className).not.toContain("border-stone-900");
   });
 });

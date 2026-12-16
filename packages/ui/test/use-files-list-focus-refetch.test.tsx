@@ -61,7 +61,7 @@ describe("useFilesList focus-refetch (walk-item 8 forward-fix #2)", () => {
       () => useFilesList("workspace", "missions"),
       { wrapper: makeWrapper() },
     );
-    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    await waitFor(() => { expect(result.current.isLoading).toBe(false); });
     const initialCallCount = fetchSpy.mock.calls.filter(
       (c) => String(c[0]).startsWith("/api/files/list"),
     ).length;
@@ -96,7 +96,7 @@ describe("useSlices focus-refetch (walk-item 8 forward-fix #2)", () => {
       () => useSlices("all"),
       { wrapper: makeWrapper() },
     );
-    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    await waitFor(() => { expect(result.current.isLoading).toBe(false); });
     const initialCallCount = fetchSpy.mock.calls.filter(
       (c) => String(c[0]).startsWith("/api/slices"),
     ).length;

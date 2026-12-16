@@ -29,12 +29,14 @@ async function statusLine(h: TuiHarness, view: string): Promise<{ line: string; 
 
 describe.skipIf(!canRunTuiHarness())("read errors lead with their words at 80 columns (workspaces-nrxj)", () => {
   let h: TuiHarness;
+  let stopHarness: (() => Promise<void>) | undefined;
   beforeAll(async () => {
     h = await startTuiHarness({ cols: 80, rows: 24, topology: "topo-stub-baton" });
+    stopHarness = () => h.stop();
     await h.waitForScreen(/▦ scn-baton/, SCREEN_MS, "the fixture rig in the Explorer");
     await h.daemon.sigterm();
   }, ROW_MS);
-  afterAll(async () => { await h?.stop(); }, ROW_MS);
+  afterAll(async () => { await stopHarness?.(); }, ROW_MS);
 
   for (const view of ["system", "terminals", "usage"]) {
     it(`${view}: the status line leads with the words, and nothing says "fetch failed"`, async () => {

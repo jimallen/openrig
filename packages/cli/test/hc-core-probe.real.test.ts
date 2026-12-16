@@ -8,6 +8,7 @@ import { defaultHcLabels } from "../src/commands/whoami.js";
 import { resolveSharedTerminal } from "../src/shared-tui.js";
 import { mkHcTestRoot, overlayProcessEnv, privateCoreEnv } from "../../daemon/test/helpers/hc-scratch.js";
 import { PrivateCoreGuard } from "../../daemon/test/helpers/private-core-guard.js";
+import { must } from "./helpers/must.js";
 
 const HC = spawnSync("sh", ["-c", "command -v hc"], { encoding: "utf8" }).stdout.trim();
 
@@ -61,7 +62,7 @@ describe.skipIf(!HC)("a CLI read never starts an hc core (private core)", () => 
     expect(hcCoreListeningSync(env)).toBe(true);
     const run = spawnSync(HC, ["run", "--bg", "--name", "kern", "--label", "openrig.seat=operator-human@kernel", "--json", "sh", "-c", "cat"], { env, encoding: "utf8" });
     expect(run.status).toBe(0);
-    const address = (JSON.parse(run.stdout.trim().split("\n").pop()!) as { address: string }).address;
+    const address = (JSON.parse(must(run.stdout.trim().split("\n").pop(), "hc run output line")) as { address: string }).address;
     await expect(resolveSharedTerminal("operator-human@kernel")).resolves.toBe(address);
     expect(defaultHcLabels(address)["openrig.seat"]).toBe("operator-human@kernel");
   });

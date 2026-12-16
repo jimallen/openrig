@@ -16,7 +16,7 @@ export class PageRead {
   /** workspaces-2d1: whether any read of this pass got a response (any status), and the first read that got none. */
   private answered = false;
   private firstUnanswered: string | undefined;
-  constructor(now: () => number, denied: (url: string) => void = () => {}) {
+  constructor(now: () => number, denied: (url: string) => void = () => { /* default no-op */ }) {
     this.now = now;
     this.denied = denied;
   }
@@ -41,7 +41,7 @@ export class PageRead {
         this.answered = true;
         if (response.status >= 500) {
           // This response is discarded in favor of a failed read or cached value.
-          void response.body?.cancel().catch(() => {});
+          void response.body?.cancel().catch(() => { /* ignore body cancel rejection */ });
           throw new Error(`HTTP ${String(response.status)}`);
         }
         // Absence/access refusal is a new answer; do not resurrect deleted or

@@ -96,9 +96,9 @@ describe("rig queue CLI", () => {
   it("queue is registered on createProgram with all R1 subcommands", () => {
     const { deps } = makeDeps();
     const program = createProgram({ queueDeps: deps });
-    const queueCmd = program.commands.find((c) => c.name() === "queue");
+    const queueCmd = must(program.commands.find((c) => c.name() === "queue"), "queue command");
     expect(queueCmd).toBeDefined();
-    const subs = queueCmd!.commands.map((c) => c.name()).sort();
+    const subs = queueCmd.commands.map((c) => c.name()).sort();
     // R1 ratified contract: handoff-and-complete + whoami present alongside the originals.
     expect(subs).toContain("create");
     expect(subs).toContain("handoff");
@@ -128,9 +128,9 @@ describe("rig queue CLI", () => {
         "--body", "do thing",
         "--json",
       ]);
-      const create = calls.find((c) => c.path === "/api/queue/create");
+      const create = must(calls.find((c) => c.path === "/api/queue/create"), "POST /api/queue/create call");
       expect(create).toBeDefined();
-      const body = create!.body as Record<string, unknown>;
+      const body = create.body as Record<string, unknown>;
       // P21 I3 reconcile: no body identity claim — the daemon derives the source from the header, and
       // the forged --source is DROPPED (not forwarded). The destination is the TARGET, a legit body field.
       expect(body["sourceSession"]).toBeUndefined();
@@ -285,9 +285,9 @@ describe("rig queue CLI", () => {
       "--source", "alice@rig", "--destination", "bob@rig",
       "--body-context", "packs/brief", "--summary", "onboarding",
     ]);
-    const create = calls.find((c) => c.path === "/api/queue/create");
+    const create = must(calls.find((c) => c.path === "/api/queue/create"), "expected the qitem to be created");
     expect(create, "expected the qitem to be created").toBeDefined();
-    const body = create!.body as { body: string; tags?: string[] };
+    const body = create.body as { body: string; tags?: string[] };
     // Snapshot: the RESOLVED content is the body (not the ref); a later library
     // edit can never rewrite this handoff's history.
     expect(body.body).toBe("BRIEF-BODY");
@@ -339,8 +339,8 @@ describe("rig queue CLI", () => {
       "--body", "cold",
       "--no-nudge",
     ]);
-    const create = calls.find((c) => c.path === "/api/queue/create");
-    expect((create!.body as { nudge: boolean }).nudge).toBe(false);
+    const create = must(calls.find((c) => c.path === "/api/queue/create"), "POST /api/queue/create call");
+    expect((create.body as { nudge: boolean }).nudge).toBe(false);
   });
 
   it("create --verify waits for the existing gateway receipt and keeps persistence, connector acceptance, and readership distinct", async () => {
@@ -354,7 +354,7 @@ describe("rig queue CLI", () => {
         ],
       },
     });
-    deps.deliveryVerify = { timeoutMs: 50, intervalMs: 0, sleep: async () => {} };
+    deps.deliveryVerify = { timeoutMs: 50, intervalMs: 0, sleep: async () => { /* noop */ } };
     const program = createProgram({ queueDeps: deps });
     program.exitOverride();
     await program.parseAsync([
@@ -366,7 +366,7 @@ describe("rig queue CLI", () => {
       "--verify",
       "--json",
     ]);
-    const out = JSON.parse(logs.at(-1)!) as Record<string, unknown>;
+    const out = JSON.parse(must(logs.at(-1), "last log line")) as Record<string, unknown>;
     expect(out).toMatchObject({
       qitemId: id,
       persisted: true,
@@ -398,7 +398,7 @@ describe("rig queue CLI", () => {
       "node", "rig", "queue", "create",
       "--destination", "founder@external", "--body", "Please decide", "--summary", "Founder decision", "--evidence-ref", "proof/decision.md", "--verify", "--json",
     ]);
-    const out = JSON.parse(logs.at(-1)!) as Record<string, unknown>;
+    const out = JSON.parse(must(logs.at(-1), "last log line")) as Record<string, unknown>;
     expect(out).toMatchObject({
       qitemId: id,
       persisted: true,
@@ -430,7 +430,7 @@ describe("rig queue CLI", () => {
         "node", "rig", "queue", "create",
         "--destination", "founder@external", "--body", "Please decide", "--summary", "Founder decision", "--evidence-ref", "proof/decision.md", "--verify", "--json",
       ]);
-      expect(JSON.parse(logs.at(-1)!)).toMatchObject({
+      expect(JSON.parse(must(logs.at(-1), "last log line"))).toMatchObject({
         persisted: true,
         delivery: { receiptSource: "gateway", destinationKind: "human", outcome, connectorAccepted: false, humanReadership: "unknown", detail: `${outcome} detail` },
       });
@@ -475,7 +475,7 @@ describe("rig queue CLI", () => {
       return {
         get reads() { return reads; },
         get: <T>() => {
-          const row = rows[Math.min(reads, rows.length - 1)]!;
+          const row = must(rows[Math.min(reads, rows.length - 1)], "poll row");
           reads += 1;
           return Promise.resolve({ status: 200, data: { ...ROW, ...row } as T });
         },
@@ -507,7 +507,7 @@ describe("rig queue CLI", () => {
       const program = createProgram({ queueDeps: deps });
       program.exitOverride();
       await program.parseAsync(["node", "rig", "queue", "create", "--destination", "bob@rig", "--body", "Review this", "--summary", "Review", "--verify", "--json"]);
-      const out = JSON.parse(logs.at(-1)!) as { persisted: boolean; delivery: Record<string, unknown> };
+      const out = JSON.parse(must(logs.at(-1), "last log line")) as { persisted: boolean; delivery: Record<string, unknown> };
       expect(out.persisted).toBe(true);
       expect(out.delivery).toEqual({
         receiptSource: "terminal",
@@ -604,17 +604,21 @@ describe("rig queue CLI", () => {
       expect(result).toMatchObject({ outcome: "retained", nextAction: "rig seat held-messages bob@rig" });
       expect(result.detail).toContain("nothing was typed into the pane");
       // OF-288: in the sentence the command is set off, so the full stop after it is not pasted with it.
-      expect(setOffCommands(result.detail!).map(rigWords)).toEqual([["seat", "held-messages", "bob@rig"]]);
-      expect(closesCleanly(result.detail!, setOffCommands(result.detail!)[0]!)).toBe(true);
+      const detail = must(result.detail, "retained wake detail");
+      const commands = setOffCommands(detail);
+      expect(commands.map(rigWords)).toEqual([["seat", "held-messages", "bob@rig"]]);
+      expect(closesCleanly(detail, must(commands[0], "first set-off command"))).toBe(true);
       expect(result.detail).toContain("not retried automatically");
       expect(result.detail).not.toMatch(/ladder retries/);
     });
 
     it.each(["it's@rig", "my seat@rig", "a`b@rig"])("a retained wake to %j: the held-messages command pastes with the seat as one word (OF-288 review)", async (seat) => {
       const { result } = await verify([{ lastNudgeResult: "retained:typing_guard" }], { destinationSession: seat });
-      expect(setOffCommands(result.detail!).map(rigWords)).toEqual([["seat", "held-messages", seat]]);
-      expect(closesCleanly(result.detail!, setOffCommands(result.detail!)[0]!)).toBe(true);
-      expect(rigWords(result.nextAction!)).toEqual(["seat", "held-messages", seat]);
+      const detail = must(result.detail, "retained wake detail");
+      const commands = setOffCommands(detail);
+      expect(commands.map(rigWords)).toEqual([["seat", "held-messages", seat]]);
+      expect(closesCleanly(detail, must(commands[0], "first set-off command"))).toBe(true);
+      expect(rigWords(must(result.nextAction, "retained wake nextAction"))).toEqual(["seat", "held-messages", seat]);
     });
 
     it("only a missing wake result waits, up to the bound, then stays still-pending", async () => {
@@ -643,8 +647,8 @@ describe("rig queue CLI", () => {
       const program = createProgram({ queueDeps: deps });
       program.exitOverride();
       await program.parseAsync(["node", "rig", "queue", "create", "--destination", "bob@rig", "--body", "cold", "--summary", "Cold", "--no-nudge", "--verify", "--json"]);
-      expect((calls.find((c) => c.path === "/api/queue/create")!.body as { nudge: boolean }).nudge).toBe(false);
-      const out = JSON.parse(logs.at(-1)!) as { delivery: Record<string, unknown> };
+      expect((must(calls.find((c) => c.path === "/api/queue/create"), "POST /api/queue/create call").body as { nudge: boolean }).nudge).toBe(false);
+      const out = JSON.parse(must(logs.at(-1), "last log line")) as { delivery: Record<string, unknown> };
       expect(out.delivery).toMatchObject({ receiptSource: "terminal", outcome: "not-requested", claim: { observed: false } });
       expect(out.delivery["detail"]).toBe("The qitem is saved. No terminal wake was requested (--no-nudge). No claim observed yet. This is not a failed handoff.");
       expect(calls.filter((call) => call.method === "GET" && call.path === `/api/queue/${id}`)).toHaveLength(1);
@@ -766,8 +770,8 @@ describe("rig queue CLI", () => {
       const program = createProgram({ queueDeps: deps });
       program.exitOverride();
       await program.parseAsync(["node", "rig", "queue", "create", "--destination", "bob@rig", "--body", "b", "--summary", "s", "--id", id, "--verify", "--json"]);
-      expect((calls.find((c) => c.path === "/api/queue/create")!.body as { qitemId: string }).qitemId).toBe(id);
-      expect((JSON.parse(logs.at(-1)!) as { delivery: unknown }).delivery).toMatchObject({ outcome: "verified", claim: { observed: true } });
+      expect((must(calls.find((c) => c.path === "/api/queue/create"), "POST /api/queue/create call").body as { qitemId: string }).qitemId).toBe(id);
+      expect((JSON.parse(must(logs.at(-1), "last log line")) as { delivery: unknown }).delivery).toMatchObject({ outcome: "verified", claim: { observed: true } });
       expect(calls.filter((call) => call.method === "POST")).toHaveLength(1);
     });
 
@@ -936,9 +940,9 @@ describe("rig queue CLI", () => {
           "--body-file", bodyPath,
           "--json",
         ]);
-        const create = calls.find((c) => c.path === "/api/queue/create");
+        const create = must(calls.find((c) => c.path === "/api/queue/create"), "expected POST /api/queue/create to fire");
         expect(create, "expected POST /api/queue/create to fire").toBeDefined();
-        const body = create!.body as Record<string, unknown>;
+        const body = create.body as Record<string, unknown>;
         expect(body["body"]).toBe(content);
         // Discriminator: the backtick fence survived intact, proving the
         // shell-substitution class never touched the content.
@@ -1017,8 +1021,8 @@ describe("rig queue CLI", () => {
         "--mission", "release-0.3.2",
         "--json",
       ]);
-      const create = calls.find((c) => c.path === "/api/queue/create");
-      expect((create!.body as { tags: string[] }).tags).toEqual(["mission:release-0.3.2"]);
+      const create = must(calls.find((c) => c.path === "/api/queue/create"), "POST /api/queue/create call");
+      expect((create.body as { tags: string[] }).tags).toEqual(["mission:release-0.3.2"]);
     });
 
     it("--slice translates to a slice:<id> tag", async () => {
@@ -1035,8 +1039,8 @@ describe("rig queue CLI", () => {
         "--slice", "21-fr-4-queue-ergonomics",
         "--json",
       ]);
-      const create = calls.find((c) => c.path === "/api/queue/create");
-      expect((create!.body as { tags: string[] }).tags).toEqual(["slice:21-fr-4-queue-ergonomics"]);
+      const create = must(calls.find((c) => c.path === "/api/queue/create"), "POST /api/queue/create call");
+      expect((create.body as { tags: string[] }).tags).toEqual(["slice:21-fr-4-queue-ergonomics"]);
     });
 
     it("--mission + --slice + --tags merges all three sets (mission/slice first, --tags appended) and de-duplicates", async () => {
@@ -1055,8 +1059,8 @@ describe("rig queue CLI", () => {
         "--tags", "gate:guard,handoff:per-commit",
         "--json",
       ]);
-      const create = calls.find((c) => c.path === "/api/queue/create");
-      expect((create!.body as { tags: string[] }).tags).toEqual([
+      const create = must(calls.find((c) => c.path === "/api/queue/create"), "POST /api/queue/create call");
+      expect((create.body as { tags: string[] }).tags).toEqual([
         "mission:release-0.3.2",
         "slice:21-fr-4-queue-ergonomics",
         "gate:guard",
@@ -1079,8 +1083,8 @@ describe("rig queue CLI", () => {
         "--tags", "mission:release-0.3.2,gate:guard",
         "--json",
       ]);
-      const create = calls.find((c) => c.path === "/api/queue/create");
-      const tags = (create!.body as { tags: string[] }).tags;
+      const create = must(calls.find((c) => c.path === "/api/queue/create"), "POST /api/queue/create call");
+      const tags = (create.body as { tags: string[] }).tags;
       expect(tags.filter((t) => t === "mission:release-0.3.2")).toHaveLength(1);
       expect(tags).toContain("gate:guard");
     });
@@ -1098,8 +1102,8 @@ describe("rig queue CLI", () => {
         "--body", "x",
         "--json",
       ]);
-      const create = calls.find((c) => c.path === "/api/queue/create");
-      expect((create!.body as { tags?: string[] }).tags).toBeUndefined();
+      const create = must(calls.find((c) => c.path === "/api/queue/create"), "POST /api/queue/create call");
+      expect((create.body as { tags?: string[] }).tags).toBeUndefined();
     });
   });
 
@@ -1120,8 +1124,8 @@ describe("rig queue CLI", () => {
         "--gate", "guard",
         "--json",
       ]);
-      const create = calls.find((c) => c.path === "/api/queue/create");
-      expect((create!.body as { tags: string[] }).tags).toEqual(["gate:guard"]);
+      const create = must(calls.find((c) => c.path === "/api/queue/create"), "POST /api/queue/create call");
+      expect((create.body as { tags: string[] }).tags).toEqual(["gate:guard"]);
     });
 
     it("create --gate composes with --slice/--tags and de-duplicates", async () => {
@@ -1140,8 +1144,8 @@ describe("rig queue CLI", () => {
         "--tags", "gate:spec-review,handoff:per-commit",
         "--json",
       ]);
-      const create = calls.find((c) => c.path === "/api/queue/create");
-      expect((create!.body as { tags: string[] }).tags).toEqual([
+      const create = must(calls.find((c) => c.path === "/api/queue/create"), "POST /api/queue/create call");
+      expect((create.body as { tags: string[] }).tags).toEqual([
         "slice:16",
         "gate:spec-review",
         "handoff:per-commit",
@@ -1162,8 +1166,8 @@ describe("rig queue CLI", () => {
         "--summary", "code review",
         "--json",
       ]);
-      const handoff = calls.find((c) => c.path === "/api/queue/q-src/handoff");
-      expect((handoff!.body as { tags: string[] }).tags).toEqual(["gate:guard"]);
+      const handoff = must(calls.find((c) => c.path === "/api/queue/q-src/handoff"), "POST /api/queue/q-src/handoff call");
+      expect((handoff.body as { tags: string[] }).tags).toEqual(["gate:guard"]);
     });
   });
 
@@ -1295,9 +1299,9 @@ describe("rig queue CLI", () => {
         "--body", "carol's piece",
         "--json",
       ]);
-      const call = calls.find((c) => c.path === "/api/queue/qitem-src/handoff-and-complete");
+      const call = must(calls.find((c) => c.path === "/api/queue/qitem-src/handoff-and-complete"), "handoff-and-complete call");
       expect(call).toBeDefined();
-      const body = call!.body as Record<string, unknown>;
+      const body = call.body as Record<string, unknown>;
       // P21 I3 reconcile: no body identity claim — the daemon derives fromSession from the header, and
       // the forged --from is DROPPED. toSession is the TARGET, a legit body field.
       expect(body["fromSession"]).toBeUndefined();
@@ -1330,10 +1334,10 @@ describe("rig queue CLI", () => {
       "--recent-limit", "10",
       "--json",
     ]);
-    const call = calls.find((c) => c.method === "GET" && c.path.startsWith("/api/queue/whoami"));
+    const call = must(calls.find((c) => c.method === "GET" && c.path.startsWith("/api/queue/whoami")), "whoami GET call");
     expect(call).toBeDefined();
-    expect(call!.path).toContain("session=bob%40rig");
-    expect(call!.path).toContain("recentLimit=10");
+    expect(call.path).toContain("session=bob%40rig");
+    expect(call.path).toContain("recentLimit=10");
   });
 
   it("whoami defaults the session from OPENRIG_SESSION_NAME when --session is omitted", async () => {
@@ -1356,10 +1360,10 @@ describe("rig queue CLI", () => {
       program.exitOverride();
       await program.parseAsync(["node", "rig", "queue", "whoami", "--json"]);
 
-      const call = calls.find((c) => c.method === "GET" && c.path.startsWith("/api/queue/whoami"));
+      const call = must(calls.find((c) => c.method === "GET" && c.path.startsWith("/api/queue/whoami")), "whoami GET call");
       expect(call).toBeDefined();
-      expect(call!.path).toContain("session=bob%40rig");
-      expect(call!.path).toContain("recentLimit=25");
+      expect(call.path).toContain("session=bob%40rig");
+      expect(call.path).toContain("recentLimit=25");
     } finally {
       if (saved === undefined) delete process.env["OPENRIG_SESSION_NAME"];
       else process.env["OPENRIG_SESSION_NAME"] = saved;
@@ -1382,11 +1386,11 @@ describe("rig queue CLI", () => {
       program.exitOverride();
       await program.parseAsync(["node", "rig", "queue", "claim", "qitem-x", "--json"]);
 
-      const call = calls.find((c) => c.path === "/api/queue/qitem-x/claim");
+      const call = must(calls.find((c) => c.path === "/api/queue/qitem-x/claim"), "claim POST call");
       expect(call).toBeDefined();
       // P21 I3 reconcile: the claimant is NOT a body claim — the daemon derives it from the
       // X-OpenRig-Session header (env present ⇒ pre-check passes ⇒ POST fires). No forgeable body field.
-      expect((call!.body as Record<string, unknown>)["destinationSession"]).toBeUndefined();
+      expect((call.body as Record<string, unknown>)["destinationSession"]).toBeUndefined();
     } finally {
       if (saved === undefined) delete process.env["OPENRIG_SESSION_NAME"];
       else process.env["OPENRIG_SESSION_NAME"] = saved;
@@ -1414,10 +1418,10 @@ describe("rig queue CLI", () => {
         "--json",
       ]);
 
-      const call = calls.find((c) => c.path === "/api/queue/qitem-x/update");
+      const call = must(calls.find((c) => c.path === "/api/queue/qitem-x/update"), "update POST call");
       expect(call).toBeDefined();
       // P21 I3 reconcile: the actor is NOT a body claim — the daemon derives it from the header.
-      expect((call!.body as Record<string, unknown>)["actorSession"]).toBeUndefined();
+      expect((call.body as Record<string, unknown>)["actorSession"]).toBeUndefined();
     } finally {
       if (saved === undefined) delete process.env["OPENRIG_SESSION_NAME"];
       else process.env["OPENRIG_SESSION_NAME"] = saved;
@@ -1444,10 +1448,10 @@ describe("rig queue CLI", () => {
         "--json",
       ]);
 
-      const call = calls.find((c) => c.path === "/api/queue/qitem-x/handoff");
+      const call = must(calls.find((c) => c.path === "/api/queue/qitem-x/handoff"), "handoff POST call");
       expect(call).toBeDefined();
       // P21 I3 reconcile: the handing-off seat is NOT a body claim — the daemon derives it from the header.
-      expect((call!.body as Record<string, unknown>)["fromSession"]).toBeUndefined();
+      expect((call.body as Record<string, unknown>)["fromSession"]).toBeUndefined();
     } finally {
       if (saved === undefined) delete process.env["OPENRIG_SESSION_NAME"];
       else process.env["OPENRIG_SESSION_NAME"] = saved;
@@ -1561,8 +1565,8 @@ describe("rig queue CLI", () => {
       "--to", "carol@rig",
       "--no-nudge",
     ]);
-    const call = calls.find((c) => c.path === "/api/queue/qitem-x/handoff");
-    expect((call!.body as { nudge: boolean }).nudge).toBe(false);
+    const call = must(calls.find((c) => c.path === "/api/queue/qitem-x/handoff"), "handoff POST call");
+    expect((call.body as { nudge: boolean }).nudge).toBe(false);
   });
 
   it("list constructs /api/queue/list with filter params", async () => {
@@ -1576,14 +1580,14 @@ describe("rig queue CLI", () => {
       "--limit", "50",
       "--json",
     ]);
-    const call = calls.find((c) => c.method === "GET" && c.path.startsWith("/api/queue/list"));
+    const call = must(calls.find((c) => c.method === "GET" && c.path.startsWith("/api/queue/list")), "list GET call");
     expect(call).toBeDefined();
-    expect(call!.path).toContain("destinationSession=bob%40rig");
-    expect(call!.path).toContain("state=pending");
-    expect(call!.path).toContain("limit=50");
-    expect(call!.path).toContain("compact=1");
-    expect(call!.path).not.toContain("as=");
-    expect(call!.path).not.toContain("rig=");
+    expect(call.path).toContain("destinationSession=bob%40rig");
+    expect(call.path).toContain("state=pending");
+    expect(call.path).toContain("limit=50");
+    expect(call.path).toContain("compact=1");
+    expect(call.path).not.toContain("as=");
+    expect(call.path).not.toContain("rig=");
   });
 
   it("list -a includes history (no activeOnly param)", async () => {
@@ -1594,11 +1598,11 @@ describe("rig queue CLI", () => {
       const program = createProgram({ queueDeps: deps });
       program.exitOverride();
       await program.parseAsync(["node", "rig", "queue", "list", "-a", "--json"]);
-      const call = calls.find((c) => c.method === "GET" && c.path.startsWith("/api/queue/list"));
+      const call = must(calls.find((c) => c.method === "GET" && c.path.startsWith("/api/queue/list")), "list GET call");
       expect(call).toBeDefined();
-      expect(call!.path).not.toContain("activeOnly=");
-      expect(call!.path).toContain("rig=my-rig");
-      expect(call!.path).toContain("compact=1");
+      expect(call.path).not.toContain("activeOnly=");
+      expect(call.path).toContain("rig=my-rig");
+      expect(call.path).toContain("compact=1");
     } finally {
       if (saved === undefined) delete process.env["OPENRIG_SESSION_NAME"];
       else process.env["OPENRIG_SESSION_NAME"] = saved;
@@ -1613,11 +1617,11 @@ describe("rig queue CLI", () => {
       const program = createProgram({ queueDeps: deps });
       program.exitOverride();
       await program.parseAsync(["node", "rig", "queue", "list", "-A", "--json"]);
-      const call = calls.find((c) => c.method === "GET" && c.path.startsWith("/api/queue/list"));
+      const call = must(calls.find((c) => c.method === "GET" && c.path.startsWith("/api/queue/list")), "list GET call");
       expect(call).toBeDefined();
-      expect(call!.path).not.toContain("rig=");
-      expect(call!.path).toContain("activeOnly=1");
-      expect(call!.path).toContain("compact=1");
+      expect(call.path).not.toContain("rig=");
+      expect(call.path).toContain("activeOnly=1");
+      expect(call.path).toContain("compact=1");
     } finally {
       if (saved === undefined) delete process.env["OPENRIG_SESSION_NAME"];
       else process.env["OPENRIG_SESSION_NAME"] = saved;
@@ -1629,12 +1633,12 @@ describe("rig queue CLI", () => {
     const program = createProgram({ queueDeps: deps });
     program.exitOverride();
     await program.parseAsync(["node", "rig", "queue", "list", "--full", "--all", "--all-rigs", "--json"]);
-    const call = calls.find((c) => c.method === "GET" && c.path.startsWith("/api/queue/list"));
+    const call = must(calls.find((c) => c.method === "GET" && c.path.startsWith("/api/queue/list")), "list GET call");
     expect(call).toBeDefined();
-    expect(call!.path).not.toContain("compact=");
-    expect(call!.path).not.toContain("activeOnly=");
-    expect(call!.path).not.toContain("rig=");
-    expect(call!.path).not.toContain("as=");
+    expect(call.path).not.toContain("compact=");
+    expect(call.path).not.toContain("activeOnly=");
+    expect(call.path).not.toContain("rig=");
+    expect(call.path).not.toContain("as=");
   });
 
   it("list with --destination does not inject implicit rig scope", async () => {
@@ -1645,12 +1649,12 @@ describe("rig queue CLI", () => {
       const program = createProgram({ queueDeps: deps });
       program.exitOverride();
       await program.parseAsync(["node", "rig", "queue", "list", "--destination", "bob@rig", "--json"]);
-      const call = calls.find((c) => c.method === "GET" && c.path.startsWith("/api/queue/list"));
+      const call = must(calls.find((c) => c.method === "GET" && c.path.startsWith("/api/queue/list")), "list GET call");
       expect(call).toBeDefined();
-      expect(call!.path).toContain("destinationSession=bob%40rig");
-      expect(call!.path).toContain("compact=1");
-      expect(call!.path).not.toContain("rig=");
-      expect(call!.path).not.toContain("as=");
+      expect(call.path).toContain("destinationSession=bob%40rig");
+      expect(call.path).toContain("compact=1");
+      expect(call.path).not.toContain("rig=");
+      expect(call.path).not.toContain("as=");
     } finally {
       if (saved === undefined) delete process.env["OPENRIG_SESSION_NAME"];
       else process.env["OPENRIG_SESSION_NAME"] = saved;
@@ -1664,9 +1668,9 @@ describe("rig queue CLI", () => {
 
     // The generated recipe from queue-stuck-sweep uses --destination <seat>
     await program.parseAsync(["node", "rig", "queue", "list", "--destination", "next@r"]);
-    const call = calls.find((c) => c.method === "GET" && c.path.startsWith("/api/queue/list"));
+    const call = must(calls.find((c) => c.method === "GET" && c.path.startsWith("/api/queue/list")), "list GET call");
     expect(call).toBeDefined();
-    expect(call!.path).toContain("destinationSession=next%40r");
+    expect(call.path).toContain("destinationSession=next%40r");
 
     // --session is not an option on queue list and must fail parsing
     const failProgram = createProgram({ queueDeps: deps });
@@ -1684,10 +1688,10 @@ describe("rig queue CLI", () => {
       const program = createProgram({ queueDeps: deps });
       program.exitOverride();
       await program.parseAsync(["node", "rig", "queue", "list", "--mine", "--json"]);
-      const call = calls.find((c) => c.method === "GET" && c.path.startsWith("/api/queue/list"));
+      const call = must(calls.find((c) => c.method === "GET" && c.path.startsWith("/api/queue/list")), "list GET call");
       expect(call).toBeDefined();
-      expect(call!.path).toContain("as=dev1-driver%40openrig-delivery");
-      expect(call!.path).not.toContain("rig=");
+      expect(call.path).toContain("as=dev1-driver%40openrig-delivery");
+      expect(call.path).not.toContain("rig=");
     } finally {
       if (saved === undefined) delete process.env["OPENRIG_SESSION_NAME"];
       else process.env["OPENRIG_SESSION_NAME"] = saved;
@@ -1702,12 +1706,12 @@ describe("rig queue CLI", () => {
       const program = createProgram({ queueDeps: deps });
       program.exitOverride();
       await program.parseAsync(["node", "rig", "queue", "list", "--owned", "--json"]);
-      const call = calls.find((c) => c.method === "GET" && c.path.startsWith("/api/queue/list"));
+      const call = must(calls.find((c) => c.method === "GET" && c.path.startsWith("/api/queue/list")), "list GET call");
       expect(call).toBeDefined();
-      expect(call!.path).toContain("destinationSession=dev1-driver%40openrig-delivery");
-      expect(call!.path).not.toContain("as=");
-      expect(call!.path).not.toContain("sourceSession=");
-      expect(call!.path).not.toContain("rig=");
+      expect(call.path).toContain("destinationSession=dev1-driver%40openrig-delivery");
+      expect(call.path).not.toContain("as=");
+      expect(call.path).not.toContain("sourceSession=");
+      expect(call.path).not.toContain("rig=");
     } finally {
       if (saved === undefined) delete process.env["OPENRIG_SESSION_NAME"];
       else process.env["OPENRIG_SESSION_NAME"] = saved;
@@ -1731,8 +1735,8 @@ describe("rig queue CLI", () => {
   it("S4b RED: list help distinguishes destination-owned obligations from --mine's authored union", () => {
     const { deps } = makeDeps();
     const program = createProgram({ queueDeps: deps });
-    const queue = program.commands.find((command) => command.name() === "queue")!;
-    const list = queue.commands.find((command) => command.name() === "list")!;
+    const queue = must(program.commands.find((command) => command.name() === "queue"), "queue command");
+    const list = must(queue.commands.find((command) => command.name() === "list"), "list command");
     const help = list.helpInformation();
     expect(help).toMatch(/--owned[^\n]*(destination|assigned|owe)/i);
     expect(help).toMatch(/--mine[^\n]*(source or destination|authored.*do not own)/i);
@@ -1746,12 +1750,12 @@ describe("rig queue CLI", () => {
       const program = createProgram({ queueDeps: deps });
       program.exitOverride();
       await program.parseAsync(["node", "rig", "queue", "list", "--json"]);
-      const call = calls.find((c) => c.method === "GET" && c.path.startsWith("/api/queue/list"));
+      const call = must(calls.find((c) => c.method === "GET" && c.path.startsWith("/api/queue/list")), "list GET call");
       expect(call).toBeDefined();
-      expect(call!.path).toContain("rig=openrig-delivery");
-      expect(call!.path).toContain("activeOnly=1");
-      expect(call!.path).toContain("compact=1");
-      expect(call!.path).not.toContain("as=");
+      expect(call.path).toContain("rig=openrig-delivery");
+      expect(call.path).toContain("activeOnly=1");
+      expect(call.path).toContain("compact=1");
+      expect(call.path).not.toContain("as=");
     } finally {
       if (saved === undefined) delete process.env["OPENRIG_SESSION_NAME"];
       else process.env["OPENRIG_SESSION_NAME"] = saved;
@@ -1977,8 +1981,8 @@ describe("rig queue CLI", () => {
     }
 
     function verbSubcommand(program: ReturnType<typeof createProgram>, name: string) {
-      const queue = program.commands.find((c) => c.name() === "queue")!;
-      return queue.commands.find((c) => c.name() === name)!;
+      const queue = must(program.commands.find((c) => c.name() === "queue"), "queue command");
+      return must(queue.commands.find((c) => c.name() === name), `queue ${name} subcommand`);
     }
 
     // Endpoints + required flags grounded at 4b05f970. `argv` is everything after
@@ -2021,9 +2025,9 @@ describe("rig queue CLI", () => {
       await withStdin(DISCRIMINATOR, async () => {
         await program.parseAsync(["node", "rig", "queue", "create", "--source", "a@rig", "--destination", "b@rig", "--body", "-", "--json"]);
       });
-      const post = calls.find((c) => c.path === "/api/queue/create");
+      const post = must(calls.find((c) => c.path === "/api/queue/create"), "create should POST after consuming stdin");
       expect(post, "create should POST after consuming stdin").toBeDefined();
-      expect((post!.body as Record<string, unknown>)["body"]).toBe(DISCRIMINATOR);
+      expect((post.body as Record<string, unknown>)["body"]).toBe(DISCRIMINATOR);
     });
 
     // ── GENUINE RED ×4: --body-file exact POST body.
@@ -2044,9 +2048,9 @@ describe("rig queue CLI", () => {
           } catch {
             /* expected Commander unknown-option today */
           }
-          const post = calls.find((c) => v.pathMatch(c.path));
+          const post = must(calls.find((c) => v.pathMatch(c.path)), `${v.name} should POST the file body`);
           expect(post, `${v.name} should POST the file body`).toBeDefined();
-          expect((post!.body as Record<string, unknown>)["body"]).toBe(DISCRIMINATOR);
+          expect((post.body as Record<string, unknown>)["body"]).toBe(DISCRIMINATOR);
         } finally {
           fs.rmSync(tmp, { recursive: true, force: true });
         }
@@ -2066,10 +2070,10 @@ describe("rig queue CLI", () => {
             /* no throw expected today (--body exists); guarded for symmetry */
           }
         });
-        const post = calls.find((c) => v.pathMatch(c.path));
+        const post = must(calls.find((c) => v.pathMatch(c.path)), `${v.name} should POST after consuming stdin`);
         expect(post, `${v.name} should POST after consuming stdin`).toBeDefined();
         // Today this is the literal "-" (bodyBytes:1) — the exact silent-dash bug.
-        expect((post!.body as Record<string, unknown>)["body"]).toBe(DISCRIMINATOR);
+        expect((post.body as Record<string, unknown>)["body"]).toBe(DISCRIMINATOR);
       });
     }
 
@@ -2095,9 +2099,9 @@ describe("rig queue CLI", () => {
         } catch {
           /* not expected */
         }
-        const post = calls.find((c) => v.pathMatch(c.path));
+        const post = must(calls.find((c) => v.pathMatch(c.path)), `${v.name} should still POST with the source-body default`);
         expect(post, `${v.name} should still POST with the source-body default`).toBeDefined();
-        expect((post!.body as Record<string, unknown>)["body"]).toBeUndefined();
+        expect((post.body as Record<string, unknown>)["body"]).toBeUndefined();
       });
     }
 
@@ -2110,6 +2114,7 @@ describe("rig queue CLI", () => {
         program.exitOverride();
         const prevExit = process.exitCode;
         process.exitCode = undefined;
+        const readExitCode = () => process.exitCode;
         let errored = false;
         try {
           await program.parseAsync(["node", "rig", ...v.argv, "--json"]);
@@ -2117,7 +2122,7 @@ describe("rig queue CLI", () => {
           errored = true; // Commander requiredOption throws today
         }
         try {
-          expect(errored || process.exitCode === 1, `${v.name} should signal an error`).toBe(true);
+          expect(errored || readExitCode() === 1, `${v.name} should signal an error`).toBe(true);
           expect(calls.find((c) => v.pathMatch(c.path)), `${v.name} must not POST`).toBeUndefined();
         } finally {
           process.exitCode = prevExit;
@@ -2137,6 +2142,7 @@ describe("rig queue CLI", () => {
         program.exitOverride();
         const prevExit = process.exitCode;
         process.exitCode = undefined;
+        const readExitCode = () => process.exitCode;
         let errored = false;
         try {
           await program.parseAsync(["node", "rig", ...v.argv, "--body", "inline", "--body-file", bodyPath, "--json"]);
@@ -2144,7 +2150,7 @@ describe("rig queue CLI", () => {
           errored = true;
         }
         try {
-          expect(errored || process.exitCode === 1, `${v.name} should reject dual sources`).toBe(true);
+          expect(errored || readExitCode() === 1, `${v.name} should reject dual sources`).toBe(true);
           expect(calls.find((c) => v.pathMatch(c.path)), `${v.name} must not POST`).toBeUndefined();
         } finally {
           process.exitCode = prevExit;
@@ -2277,9 +2283,9 @@ describe("P3 — authored-summary teaching layer (advisory + --summary hint)", (
   it("the create --summary option hint teaches WHERE the summary is read (not only the cost)", () => {
     const { deps } = makeDeps();
     const program = createProgram({ queueDeps: deps });
-    const queueCmd = program.commands.find((c) => c.name() === "queue")!;
-    const createCmd = queueCmd.commands.find((c) => c.name() === "create")!;
-    const summaryOpt = createCmd.options.find((o) => o.long === "--summary")!;
+    const queueCmd = must(program.commands.find((c) => c.name() === "queue"), "queue command");
+    const createCmd = must(queueCmd.commands.find((c) => c.name() === "create"), "create command");
+    const summaryOpt = must(createCmd.options.find((o) => o.long === "--summary"), "--summary option");
     expect(summaryOpt.description).toMatch(TEACHES_WHERE);
   });
 });

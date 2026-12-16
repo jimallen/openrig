@@ -68,8 +68,9 @@ describe("parseFilePathArg — the explicit-or-local grammar", () => {
   it("keeps unregistered dotted source and destination names local, including empty suffixes", () => {
     const registryLoader = REGISTRY_OK;
     for (const operand of ["notes.md:version", "missing.dev:/srv/x", "notes.md:"]) {
-      for (const [src, dst] of [[operand, "./out.md"], ["./in.md", operand]]) {
-        const result = planFileCopy(src!, dst!, { registryLoader });
+      const pairs: [string, string][] = [[operand, "./out.md"], ["./in.md", operand]];
+      for (const [src, dst] of pairs) {
+        const result = planFileCopy(src, dst, { registryLoader });
         expect(result.ok).toBe(true);
         if (result.ok) {
           expect(result.plan.src.kind).toBe("local");
@@ -82,8 +83,9 @@ describe("parseFilePathArg — the explicit-or-local grammar", () => {
   it("preserves dotted explicit local escapes even when that host is registered", () => {
     const registryLoader = () => ({ ok: true as const, registry: { hosts: [{ ...VPS, id: "edge.dev" }] } });
     for (const operand of ["/edge.dev:x", "./edge.dev:x", "../edge.dev:x", "~/edge.dev:x"]) {
-      for (const [src, dst] of [[operand, "./out.md"], ["./in.md", operand]]) {
-        const result = planFileCopy(src!, dst!, { registryLoader });
+      const pairs: [string, string][] = [[operand, "./out.md"], ["./in.md", operand]];
+      for (const [src, dst] of pairs) {
+        const result = planFileCopy(src, dst, { registryLoader });
         expect(result.ok).toBe(true);
         if (result.ok) {
           expect(result.plan.src.kind).toBe("local");
@@ -95,8 +97,9 @@ describe("parseFilePathArg — the explicit-or-local grammar", () => {
 
   it("does not misclassify a dotted local operand paired with a registered remote", () => {
     const registryLoader = () => ({ ok: true as const, registry: { hosts: [{ ...VPS, id: "edge.dev" }] } });
-    for (const [src, dst] of [["notes.md:v2", "edge.dev:/srv/out"], ["edge.dev:/srv/in", "notes.md:"]]) {
-      expect(planFileCopy(src!, dst!, { registryLoader }).ok).toBe(true);
+    const pairs: [string, string][] = [["notes.md:v2", "edge.dev:/srv/out"], ["edge.dev:/srv/in", "notes.md:"]];
+    for (const [src, dst] of pairs) {
+      expect(planFileCopy(src, dst, { registryLoader }).ok).toBe(true);
     }
     expect(planFileCopy("edge.dev:/srv/in", "edge.dev:/srv/out", { registryLoader }))
       .toMatchObject({ ok: false, code: "remote_to_remote" });
@@ -107,9 +110,11 @@ describe("parseFilePathArg — the explicit-or-local grammar", () => {
     const http = { id: "web.dev", transport: "http" as const, url: "http://h:7433" };
     const badUser = { ...VPS, id: "bad.dev", user: "invalid user" };
     const registryLoader = () => ({ ok: true as const, registry: { hosts: [ssh, http, badUser] } });
-    for (const [operand, code] of [["edge.dev:", "bad_operand"], ["edge.dev:relative", "denied_path"], ["edge.dev:/srv/a b", "denied_path"], ["edge.dev:/srv/.ssh/key", "denied_path"], ["web.dev:/srv/x", "unsupported_transport"], ["bad.dev:/srv/x", "invalid_registry_user"]]) {
-      for (const [src, dst] of [[operand, "./out.md"], ["./in.md", operand]]) {
-        expect(planFileCopy(src!, dst!, { registryLoader })).toMatchObject({ ok: false, code });
+    const cases: [string, string][] = [["edge.dev:", "bad_operand"], ["edge.dev:relative", "denied_path"], ["edge.dev:/srv/a b", "denied_path"], ["edge.dev:/srv/.ssh/key", "denied_path"], ["web.dev:/srv/x", "unsupported_transport"], ["bad.dev:/srv/x", "invalid_registry_user"]];
+    for (const [operand, code] of cases) {
+      const pairs: [string, string][] = [[operand, "./out.md"], ["./in.md", operand]];
+      for (const [src, dst] of pairs) {
+        expect(planFileCopy(src, dst, { registryLoader })).toMatchObject({ ok: false, code });
       }
     }
   });
@@ -130,8 +135,9 @@ describe("parseFilePathArg — the explicit-or-local grammar", () => {
   });
 
   it("retains undotted unknown-host errors on source and destination", () => {
-    for (const [src, dst] of [["missing:/srv/x", "./out.md"], ["./in.md", "missing:/srv/x"]]) {
-      expect(planFileCopy(src!, dst!, { registryLoader: REGISTRY_OK })).toMatchObject({ ok: false, code: "unknown_host" });
+    const pairs: [string, string][] = [["missing:/srv/x", "./out.md"], ["./in.md", "missing:/srv/x"]];
+    for (const [src, dst] of pairs) {
+      expect(planFileCopy(src, dst, { registryLoader: REGISTRY_OK })).toMatchObject({ ok: false, code: "unknown_host" });
     }
   });
 
@@ -351,7 +357,9 @@ describe("buildRsyncArgv — closed-builder properties (every permutation)", () 
 
   it("the -e ssh command is built ONLY from registry fields; local-local plans carry no -e at all", () => {
     const withRemote = buildRsyncArgv({ src: local("/tmp/a"), dst: remote("/srv/b"), dryRun: false });
-    const e = withRemote[withRemote.indexOf("-e") + 1]!;
+    const eIndex = withRemote.indexOf("-e");
+    expect(eIndex).toBeGreaterThanOrEqual(0);
+    const e = withRemote[eIndex + 1];
     expect(e).toBe("ssh -o ConnectTimeout=10 -l openrig");
     const localOnly = buildRsyncArgv({ src: local("/tmp/a"), dst: local("/tmp/b"), dryRun: false });
     expect(localOnly.includes("-e")).toBe(false);

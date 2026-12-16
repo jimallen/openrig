@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { asDaemonClient } from "./helpers/mock-daemon-client.js";
 import { isolateHostFixtureEnv } from "./helpers/host-fixture-env.js";
+import { must } from "./helpers/must.js";
 
 interface RestoreCheckJson {
   verdict: string;
@@ -384,7 +385,7 @@ describe("rig restore-check", () => {
     const cmd = restoreCheckCommand(deps);
     await cmd.parseAsync(["node", "rig", "--rig", "r", "--fresh", "dev.impl", "dev.qa", "--startup-from", "stored", "--json"]);
 
-    const query = new URLSearchParams(requestedPaths[0]!.split("?")[1]);
+    const query = new URLSearchParams(must(requestedPaths[0], "first requested path").split("?")[1]);
     expect(query.get("fresh")).toBe("dev.impl,dev.qa");
     expect(query.get("startupFrom")).toBe("stored");
   });
@@ -545,8 +546,8 @@ describe("rig restore-check", () => {
 
 describe("OPR.0.4.0.29 — --ready is compact + ready detail (not a no-op, not the firehose)", () => {
   beforeEach(() => {
-    vi.spyOn(console, "log").mockImplementation(() => {});
-    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
+    vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
     process.exitCode = undefined;
   });
 
@@ -581,7 +582,7 @@ describe("OPR.0.4.3.12 — fixture-home isolation guard", () => {
   beforeEach(() => {
     logs = [];
     vi.spyOn(console, "log").mockImplementation((...a) => logs.push(a.join(" ")));
-    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
     process.exitCode = undefined;
     // Isolate the target env: clear ambient OPENRIG_PORT/URL/etc so the
     // fixture's config.json is the resolved daemon target, then point HOME
@@ -666,7 +667,7 @@ describe("OPR.0.4.0.29 FR-8 — class breakdown render", () => {
   beforeEach(() => {
     logs = [];
     vi.spyOn(console, "log").mockImplementation((...a) => logs.push(a.join(" ")));
-    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
     process.exitCode = undefined;
   });
 

@@ -13,20 +13,19 @@ import {
   parseDotId,
   sliceIdFromMission,
 } from "../src/lib/scope/dot-id.js";
+import { must } from "./helpers/must.js";
 
 describe("dot-ID — parse + format", () => {
   it("parses a slice ID like OPR.0.3.2.12", () => {
-    const id = parseDotId("OPR.0.3.2.12");
-    expect(id).not.toBeNull();
-    expect(id!.project).toBe("OPR");
-    expect(id!.version).toBe("0.3.2.12");
+    const id = must(parseDotId("OPR.0.3.2.12"), "parsed slice ID");
+    expect(id.project).toBe("OPR");
+    expect(id.version).toBe("0.3.2.12");
   });
 
   it("parses an escape-band ID like OPR.99.0.1", () => {
-    const id = parseDotId("OPR.99.0.1");
-    expect(id).not.toBeNull();
-    expect(id!.project).toBe("OPR");
-    expect(id!.version).toBe("99.0.1");
+    const id = must(parseDotId("OPR.99.0.1"), "parsed escape-band ID");
+    expect(id.project).toBe("OPR");
+    expect(id.version).toBe("99.0.1");
   });
 
   it("rejects alpha segments (§1 explicit: uniform-numeric escape band)", () => {
@@ -147,17 +146,15 @@ describe("BLOCK 1 — tier-aware validation (isMissionDotId / isSliceDotId)", ()
   it("parseDotId(s, 'slice') peels the last segment off as `n`", () => {
     // Per guard discriminator: parsing OPR.0.3.2.12 as a slice must
     // yield version=0.3.2 and n=12, not version=0.3.2.12.
-    const id = parseDotId("OPR.0.3.2.12", "slice");
-    expect(id).not.toBeNull();
-    expect(id!.version).toBe("0.3.2");
-    expect(id!.n).toBe(12);
+    const id = must(parseDotId("OPR.0.3.2.12", "slice"), "parsed slice ID");
+    expect(id.version).toBe("0.3.2");
+    expect(id.n).toBe(12);
   });
 
   it("parseDotId(s, 'mission') keeps all numeric segments as version", () => {
-    const id = parseDotId("OPR.0.3.2", "mission");
-    expect(id).not.toBeNull();
-    expect(id!.version).toBe("0.3.2");
-    expect(id!.n).toBeUndefined();
+    const id = must(parseDotId("OPR.0.3.2", "mission"), "parsed mission ID");
+    expect(id.version).toBe("0.3.2");
+    expect(id.n).toBeUndefined();
   });
 
   it("BC-2 BLOCK 1: escape band rejects [99, !0, n] mission ver (only [99, 0, n] is valid)", () => {

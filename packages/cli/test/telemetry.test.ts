@@ -11,6 +11,7 @@ import { STATE_FILE } from "../src/daemon-lifecycle.js";
 import type { StatusDeps } from "../src/commands/status.js";
 import { asDaemonClient } from "./helpers/mock-daemon-client.js";
 import { asLifecycleDeps } from "./helpers/mock-lifecycle-deps.js";
+import { must } from "./helpers/must.js";
 import { SqlitePiUsage } from "../../daemon/src/adapters/sqlite-pi-usage.js";
 const databases: Database.Database[] = [];
 afterEach(() => { vi.restoreAllMocks(); for (const db of databases.splice(0))
@@ -52,7 +53,7 @@ describe("rig telemetry", () => {
     it("passes filters and cursor to one read and preserves the complete JSON envelope", async () => {
         const result = await run(["events", "--cursor", "cursor-token", "--limit", "17", "--node", "node-a", "--rig", "rig-a", "--json"], () => Promise.resolve({ status: 200, data: envelope }));
         expect(result.paths).toHaveLength(1);
-        const url = new URL(result.paths[0]!, "http://fixture");
+        const url = new URL(must(result.paths[0], "telemetry request path"), "http://fixture");
         expect(url.pathname).toBe("/api/telemetry/v1/events");
         expect(Object.fromEntries(url.searchParams)).toEqual({ cursor: "cursor-token", limit: "17", nodeId: "node-a", rigId: "rig-a" });
         expect(JSON.parse(result.logs.join("\n"))).toEqual(envelope);

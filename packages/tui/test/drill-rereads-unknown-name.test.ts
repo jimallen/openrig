@@ -30,12 +30,18 @@ function harness() {
   }) as typeof fetch;
   const client = new DaemonClient({ baseUrl: "http://127.0.0.1:7498", fetchImpl });
   let snap: FleetSnapshot | undefined;
-  const view = createViewState({ instanceId: "tui-6v0", getSnapshot: () => snap! });
+  const view = createViewState({
+    instanceId: "tui-6v0",
+    getSnapshot: () => {
+      if (!snap) throw new Error("snapshot not initialized");
+      return snap;
+    },
+  });
   const selectedRig = () => view.get().drill.find((part) => part.kind === "rig")?.name ?? null;
   const live = createLiveRefresh({
     scopeKey: () => pageReadKey(view.get()),
     hydrate: (page, signal) => hydrateSnapshot(client.forPage(page, signal), new Map(), view.get().scopesMission, null, selectedRig(), view.get()),
-    onFrame: () => {}, now: () => Date.parse("2031-08-09T10:00:00.000Z"),
+    onFrame: () => { /* noop */ }, now: () => Date.parse("2031-08-09T10:00:00.000Z"),
   });
   snap = live.snapshot();
   /** What main.ts does around every command: the refresh it requests, then each frame's pending-address check (draw). */

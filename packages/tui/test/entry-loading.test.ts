@@ -10,7 +10,7 @@ describe("S01 entry and page reads", () => {
     const onWork = vi.fn();
     const startDaemon = vi.fn();
     const client = new DaemonClient({ fetchImpl: vi.fn(() => Promise.resolve(new Response(JSON.stringify([{ id: "stopped", name: "first", lifecycleState: "stopped" }, { id: "r", name: "active", lifecycleState: "running" }])))) });
-    const startup = new StartupController({ client, home: "/fixture", probe: () => Promise.resolve('{"state":"up"}'), startDaemon, onWork, onChange: () => {} });
+    const startup = new StartupController({ client, home: "/fixture", probe: () => Promise.resolve('{"state":"up"}'), startDaemon, onWork, onChange: () => { /* noop */ } });
     await startup.refresh();
     expect(startup.state.open).toBe(false);
     expect(onWork).toHaveBeenCalledWith();
@@ -18,7 +18,7 @@ describe("S01 entry and page reads", () => {
   });
   it("marks a terminal source failure stale", async () => {
     const failed = emptySnapshot(); failed.readErrors = ["terminals: timeout"];
-    const live = createLiveRefresh({ hydrate: () => Promise.resolve(failed), now: () => 0, onFrame: () => {} });
+    const live = createLiveRefresh({ hydrate: () => Promise.resolve(failed), now: () => 0, onFrame: () => { /* noop */ } });
     await live.refresh();
     expect(live.load().stale).toBe(true);
     live.close();
@@ -41,7 +41,7 @@ describe("request identity and partial refresh", () => {
       return Promise.resolve(new Response(JSON.stringify({ saved: mode === "empty" ? [] : [{ id: "one", name: "One", members: [{ seat: "one" }] }], rigs: [] })));
     }) });
     const state = { ...createViewState({ instanceId: "fixture" }).get(), section: "terminals", terminalView: null };
-    const live = createLiveRefresh({ hydrate: (page, signal) => hydrateSnapshot(client.forPage(page, signal), undefined, undefined, undefined, undefined, state), now: () => now, onFrame: () => {} });
+    const live = createLiveRefresh({ hydrate: (page, signal) => hydrateSnapshot(client.forPage(page, signal), undefined, undefined, undefined, undefined, state), now: () => now, onFrame: () => { /* noop */ } });
     await live.refresh();
     mode = "failure"; now = 2000; await live.refresh();
     expect(live.snapshot().terminals?.catalog[0]?.name).toBe("One");
@@ -58,7 +58,7 @@ describe("request identity and partial refresh", () => {
     let scope = "project:a";
     let release!: () => void;
     let oldSignal!: AbortSignal;
-    const live = createLiveRefresh({ scopeKey: () => scope, now: () => 0, onFrame: () => {}, hydrate: async (_, signal) => {
+    const live = createLiveRefresh({ scopeKey: () => scope, now: () => 0, onFrame: () => { /* noop */ }, hydrate: async (_, signal) => {
       const startedScope = scope;
       if (scope === "project:a") { oldSignal = signal; await new Promise<void>(resolve => { release = resolve; }); }
       return { ...emptySnapshot(), stream: [{ tsEmitted: "", sourceSession: startedScope, body: startedScope, streamSortKey: "" }] };
@@ -92,9 +92,9 @@ describe("entry never takes navigation from the user", () => {
       await new Promise<void>(resolve => { release = resolve; });
       return new Response('[{"id":"r","name":"active","lifecycleState":"running"}]');
     }) });
-    const startup = new StartupController({ client, home: "/fixture", probe: () => Promise.resolve('{"state":"up"}'), startDaemon: vi.fn(), onWork, onHelp, onChange: () => {} });
+    const startup = new StartupController({ client, home: "/fixture", probe: () => Promise.resolve('{"state":"up"}'), startDaemon: vi.fn(), onWork, onHelp, onChange: () => { /* noop */ } });
     const pending = startup.refresh();
-    await vi.waitFor(() => expect(release).toBeDefined());
+    await vi.waitFor(() => { expect(release).toBeDefined(); });
     await startup.key(key);
     const calls = onWork.mock.calls.length;
     release(); await pending;
@@ -106,7 +106,7 @@ describe("entry never takes navigation from the user", () => {
     const rigs = [{ id: "r", name: "r", lifecycleState }];
     const fetchImpl = vi.fn<typeof fetch>(() => Promise.resolve(Response.json(rigs)));
     const client = new DaemonClient({ fetchImpl });
-    const startup = new StartupController({ client, home: "/fixture", probe, startDaemon, onWork, onChange: () => {} });
+    const startup = new StartupController({ client, home: "/fixture", probe, startDaemon, onWork, onChange: () => { /* noop */ } });
     await startup.refresh();
     expect(startup.state.open).toBe(false); expect(onWork).toHaveBeenCalledOnce(); expect(onWork).toHaveBeenCalledWith();
     expect(startup.state.rigs).toEqual(rigs);
@@ -117,7 +117,7 @@ describe("entry never takes navigation from the user", () => {
   it("opens ordinary views for an empty instance and keeps explicit recovery open across refreshes", async () => {
     const onWork = vi.fn(); const startDaemon = vi.fn();
     const client = new DaemonClient({ fetchImpl: () => Promise.resolve(Response.json([])) });
-    const startup = new StartupController({ client, home: "/fixture", probe: vi.fn(), startDaemon, onWork, onChange: () => {} });
+    const startup = new StartupController({ client, home: "/fixture", probe: vi.fn(), startDaemon, onWork, onChange: () => { /* noop */ } });
     await startup.refresh();
     expect(startup.state.open).toBe(false); expect(onWork).toHaveBeenCalledOnce();
     await startup.open(); // The ordinary view's S key deliberately opens Start and return.
@@ -137,7 +137,7 @@ it("a missing-file response clears content without advancing the last successful
       : Response.json({ root: 'workspace', path: 'SPEC.md', absolutePath: '/fixture/SPEC.md', content: 'Retain this until a refusal', mtime: '2026-09-10T00:00:00Z', contentHash: 'abc', truncated: false }));
   }) });
   const state = { ...createViewState({ instanceId: 'fixture' }).get(), file: { root: 'workspace', path: 'SPEC.md' } };
-  const live = createLiveRefresh({ now: () => now, onFrame: () => {}, hydrate: (page, signal) => hydrateSnapshot(client.forPage(page, signal), undefined, undefined, undefined, undefined, state) });
+  const live = createLiveRefresh({ now: () => now, onFrame: () => { /* noop */ }, hydrate: (page, signal) => hydrateSnapshot(client.forPage(page, signal), undefined, undefined, undefined, undefined, state) });
   await live.refresh(); missing = true; now = 2000; await live.refresh();
   expect(live.snapshot().fileRead?.result).toMatchObject({ error: 'stat_failed' });
   expect(live.load()).toMatchObject({ stale: true, lastSuccessAt: 1000 });

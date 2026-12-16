@@ -24,7 +24,7 @@ export function UndoToast({ label, onUndo, onExpire, durationMs }: UndoToastProp
       consumedRef.current = true;
       onExpire();
     }, durationMs);
-    return () => window.clearTimeout(handle);
+    return () => { window.clearTimeout(handle); };
   }, [durationMs, onExpire]);
 
   const handleUndo = () => {

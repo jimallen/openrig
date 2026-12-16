@@ -4,7 +4,7 @@ import { describe, it, expect, afterEach } from "vitest";
 import { render, screen, cleanup } from "@testing-library/react";
 import { ContextUsageRing, deriveContextTier } from "../src/components/ContextUsageRing.js";
 
-afterEach(() => cleanup());
+afterEach(() => { cleanup(); });
 
 describe("deriveContextTier (PL-012)", () => {
   it("returns 'unknown' when availability is not 'known'", () => {

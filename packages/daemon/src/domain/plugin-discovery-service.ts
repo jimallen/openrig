@@ -339,8 +339,9 @@ export class PluginDiscoveryService {
     }
 
     let filtered = out;
-    if (filterOpts.runtimeFilter) {
-      filtered = filtered.filter((p) => p.runtimes.includes(filterOpts.runtimeFilter!));
+    const runtimeFilter = filterOpts.runtimeFilter;
+    if (runtimeFilter) {
+      filtered = filtered.filter((p) => p.runtimes.includes(runtimeFilter));
     }
     if (filterOpts.sourceFilter) {
       filtered = filtered.filter((p) => p.source === filterOpts.sourceFilter);
@@ -763,7 +764,10 @@ export function selectIgnoredVendoredPlugins(folders: readonly VendoredPluginFol
   for (const folder of ordered) {
     const clash = folder.hooks.find((hook) => claimed.has(hook.identity));
     if (clash) {
-      const kept = claimed.get(clash.identity)!;
+      const kept = claimed.get(clash.identity);
+      if (!kept) {
+        throw new Error(`Claimed hook "${clash.identity}" missing from claimed map`);
+      }
       ignored.push({
         path: folder.pluginPath,
         keptPath: kept.pluginPath,

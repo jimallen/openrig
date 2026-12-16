@@ -42,15 +42,15 @@ interface CliKnownTenure {
 
 type WakeResolution =
   | { resolved: true; token: string; runtime: Vendor; sessionId: number }
-  | { resolved: false; reason: string; known: CliKnownTenure[] };
+  | { resolved: false; reason: string; known?: CliKnownTenure[] };
 
 /** Parse a --wake seat target with an optional trailing @<generation>. A seat is
  *  `member@rig` (one @); `member@rig@2` means generation 2. Only a purely-numeric
  *  final @-segment is treated as the generation. */
 function parseSeatGen(target: string): { seat: string; generation?: number } {
   const parts = target.split("@");
-  const last = parts[parts.length - 1]!;
-  if (parts.length >= 3 && /^\d+$/.test(last)) {
+  const last = parts[parts.length - 1];
+  if (parts.length >= 3 && last !== undefined && /^\d+$/.test(last)) {
     return { seat: parts.slice(0, -1).join("@"), generation: Number(last) };
   }
   return { seat: target };

@@ -433,10 +433,20 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
     // The SAME decision (claudePostureFlag) is used on the restore path (claude-resume.ts).
     // OPR.0.4.8.3 Seam B: a per-seat resolved policy posture (binding.launchPosture) overrides env.
     let managed: Awaited<ReturnType<ClaudeManagedLaunch["prepare"]>> | undefined;
+    const managedPermissionMode = (): NonNullable<NodeBinding["permissionMode"]> => {
+      if (binding.permissionMode === undefined) {
+        throw new Error("Managed Claude launch requires an explicit permissionMode");
+      }
+      return binding.permissionMode;
+    };
     if (binding.permissionMode !== undefined) {
       try {
-        if (!this.claudeManagedLaunch) await unresolvedClaudePermissionModes();
-        managed = await this.claudeManagedLaunch!.prepare({ nodeId: binding.nodeId, cwd: binding.cwd,
+        const claudeManagedLaunch = this.claudeManagedLaunch;
+        if (!claudeManagedLaunch) {
+          await unresolvedClaudePermissionModes();
+          throw new Error("Claude managed launch is unavailable for explicit permissionMode");
+        }
+        managed = await claudeManagedLaunch.prepare({ nodeId: binding.nodeId, cwd: binding.cwd,
           session: binding.tmuxSession, pane: registeredPaneOf(binding), generation: binding.launchGeneration }, binding.permissionMode);
       } catch (error) { return { ok: false, error: (error as Error).message }; }
     }
@@ -525,7 +535,7 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
       const forkHomeRefusal = this.forkHomeRefusal(binding.nodeId, parentId);
       if (forkHomeRefusal) return { ok: false, error: forkHomeRefusal };
       const forkSessionId = this.sessionIdFactory();
-      const cmd = managed ? managed.command(["--permission-mode", binding.permissionMode!, ...operationalLaunchArgs(this.runtime, this.launchChoice(binding, disabledLspPlugins)), ...(model ? ["--model", model] : []), ...(effort ? ["--effort", effort] : []), ...remoteControlArgv, ...chromeArgv, ...mcpArgv, ...lspArgv,
+      const cmd = managed ? managed.command(["--permission-mode", managedPermissionMode(), ...operationalLaunchArgs(this.runtime, this.launchChoice(binding, disabledLspPlugins)), ...(model ? ["--model", model] : []), ...(effort ? ["--effort", effort] : []), ...remoteControlArgv, ...chromeArgv, ...mcpArgv, ...lspArgv,
         "--resume", parentId, "--fork-session", "--session-id", forkSessionId, `--name=${opts.name}`], managedEnv(undefined))
         // The non-managed command text is parsed by the pane shell, so the
         // parent id needs the same quoting as --model/--effort above (and as
@@ -547,8 +557,7 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
     const launchChoice: { kind: "resume"; token: string } | { kind: "fresh"; id: string } = opts.resumeToken
       ? { kind: "resume", token: opts.resumeToken }
       : { kind: "fresh", id: this.sessionIdFactory() };
-    const generatedSessionId = launchChoice.kind === "fresh" ? launchChoice.id : null;
-    const cmd = managed ? managed.command(["--permission-mode", binding.permissionMode!, ...operationalLaunchArgs(this.runtime, this.launchChoice(binding, disabledLspPlugins)), ...(model ? ["--model", model] : []), ...(effort ? ["--effort", effort] : []), ...remoteControlArgv, ...chromeArgv, ...mcpArgv, ...lspArgv,
+    const cmd = managed ? managed.command(["--permission-mode", managedPermissionMode(), ...operationalLaunchArgs(this.runtime, this.launchChoice(binding, disabledLspPlugins)), ...(model ? ["--model", model] : []), ...(effort ? ["--effort", effort] : []), ...remoteControlArgv, ...chromeArgv, ...mcpArgv, ...lspArgv,
       ...(launchChoice.kind === "resume" ? ["--resume", launchChoice.token] : ["--session-id", launchChoice.id]), `--name=${opts.name}`],
       managedEnv(launchChoice.kind === "resume" ? claudeResumeLaunchEnv(launchChoice.token) : undefined)) : launchChoice.kind === "resume"
       ? `${claudeResumeLaunchPrefix(launchChoice.token)}${rendererPrefix}${codeModePrefix}claude ${permissionMode}${modelArg}${effortArg}${remoteControlArg}${chromeArg}${mcpArg}${lspArg} --resume ${shellQuote(launchChoice.token)} --name=${shellWord(opts.name)}`
@@ -562,20 +571,24 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
       return { ok: false, error: `Failed to send launch command: ${textResult.message}` };
     }
 
-    const launch = { binding, token: opts.resumeToken ?? generatedSessionId!, executable: managed?.executable } as
-      { binding: NodeBinding; token: string; executable?: string; fingerprint?: string; process?: ClaudeLaunchedProcess };
+    const launchToken = launchChoice.kind === "resume" ? launchChoice.token : launchChoice.id;
+    const launch: { binding: NodeBinding; token: string; executable?: string; fingerprint?: string; process?: ClaudeLaunchedProcess } = {
+      binding,
+      token: launchToken,
+      ...(managed ? { executable: managed.executable } : {}),
+    };
     this.autoLaunches.set(binding.nodeId, launch);
-    if (opts.resumeToken) {
-      const verification = await this.verifyResumeLaunch(binding, opts.readinessTimeoutMs ?? DEFAULT_READINESS_TIMEOUT_MS);
+    if (launchChoice.kind === "resume") {
+      const verification = await this.verifyResumeLaunch(binding, binding.tmuxSession, opts.readinessTimeoutMs ?? DEFAULT_READINESS_TIMEOUT_MS);
       // The process readiness pinned first, if it observed one: the caller records it, not a later read.
       const launchedProcess = launch.process ? { launchedProcess: { ...launch.process } } : {};
       if (!verification.ok) return { ...verification, ...launchedProcess };
-      return { ok: true, resumeToken: opts.resumeToken, resumeType: "claude_id", appliedLaunch, ...launchedProcess, ...withWarnings(launchWarnings) };
+      return { ok: true, resumeToken: launchChoice.token, resumeType: "claude_id", appliedLaunch, ...launchedProcess, ...withWarnings(launchWarnings) };
     }
 
     // Fresh launches already have an explicit --session-id. A same-name file
     // can belong to another seat sharing the Claude config directory.
-    return { ok: true, resumeToken: generatedSessionId!, resumeType: "claude_id", appliedLaunch, ...withWarnings(launchWarnings) };
+    return { ok: true, resumeToken: launchChoice.id, resumeType: "claude_id", appliedLaunch, ...withWarnings(launchWarnings) };
   }
 
   async checkReady(binding: NodeBinding): Promise<ReadinessResult> {
@@ -713,8 +726,7 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
     } catch { return probe; }
   }
 
-  private async verifyResumeLaunch(binding: NodeBinding, timeoutMs: number): Promise<HarnessLaunchResult> {
-    const tmuxSession = binding.tmuxSession!;
+  private async verifyResumeLaunch(binding: NodeBinding, tmuxSession: SessionName, timeoutMs: number): Promise<HarnessLaunchResult> {
     const attempts = Math.max(1, Math.ceil(timeoutMs / 200) + 1);
     let observedClaude = false;
     let shellReads = 0;
@@ -1058,7 +1070,7 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
     // and never stops the other from being provisioned. workspaces-o9o.176: a seat home's own state file guards that home against a
     // symbolic link too (the same rule the Code Mode writer uses); HOME and the daemon-selected home are not a seat's managed dir.
     for (const statePath of statePaths) {
-      const outcome = this.provisionClaudeState(statePath, cwd, statePath === seatHomeStatePath ? [seatHome!] : []);
+      const outcome = this.provisionClaudeState(statePath, cwd, seatHome !== null && statePath === seatHomeStatePath ? [seatHome] : []);
       if (outcome.ok) continue;
       if (outcome.refused) refusals.push({ path: outcome.path, message: outcome.message });
       else warnings.push(outcome.message);
@@ -1315,9 +1327,9 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
 
       // 2. Deliverable enable: copy the relay asset + upsert the owned entry for each
       //    PREVALIDATED relay event (derived from the canonical manifest above).
-      if (deliverable) {
+      if (deliverable && this.activityRelayPath) {
         this.fs.mkdirp(nodePath.dirname(relayDest));
-        const helperSource = nodePath.join(nodePath.dirname(this.activityRelayPath!), CREDENTIAL_TRANSPORT_SCRIPT);
+        const helperSource = nodePath.join(nodePath.dirname(this.activityRelayPath), CREDENTIAL_TRANSPORT_SCRIPT);
         const helperDest = nodePath.join(nodePath.dirname(relayDest), CREDENTIAL_TRANSPORT_SCRIPT);
         if (!this.fs.exists(helperDest) || this.fs.readFile(helperDest) !== this.fs.readFile(helperSource)) this.fs.copyFile(helperSource, helperDest);
         this.preserveMode(helperSource, helperDest);
@@ -1389,19 +1401,21 @@ function isOwnedCollectorCommand(cmd: string): boolean {
     const tokens = quoted.slice(1).filter((token): token is string => token !== undefined);
     const decoded = tokens.map(unquoteSingleShellToken);
     if (decoded.some((value, index) => value === null || shellQuote(value) !== tokens[index])) return false;
-    return decoded[0]!.endsWith(OWNED_COLLECTOR_SUFFIX);
+    const [firstDecoded] = decoded;
+    return firstDecoded !== undefined && firstDecoded !== null && firstDecoded.endsWith(OWNED_COLLECTOR_SUFFIX);
   }
   const tokens = cmd.trim().split(/\s+/);
-  if ((tokens.length !== 3 && tokens.length !== 4) || tokens[0] !== "node") return false;
+  const [cmdName, scriptToken] = tokens;
+  if ((tokens.length !== 3 && tokens.length !== 4) || cmdName !== "node" || scriptToken === undefined) return false;
   if (tokens.some((token) => /[;&|<>`$()'"\\]/.test(token))) return false;
-  return tokens[1]!.endsWith(OWNED_COLLECTOR_SUFFIX);
+  return scriptToken.endsWith(OWNED_COLLECTOR_SUFFIX);
 }
 
 function isOwnedRelayCommand(cmd: string | undefined): boolean {
   if (!cmd) return false;
   const m = /^node\s+(.+)$/.exec(cmd.trim());
-  if (!m) return false;
-  const arg = m[1]!;
+  const arg = m?.[1];
+  if (arg === undefined) return false;
   const decoded = unquoteSingleShellToken(arg);
   if (decoded === null) return false;
   // Canonical ONE-TOKEN round-trip: the argument must be EXACTLY one shellQuote token — re-encoding

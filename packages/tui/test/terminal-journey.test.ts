@@ -15,6 +15,11 @@ import type { FleetSnapshot, ViewStateStore } from "../src/types.js";
 import { logicalId as mintLogicalId } from "../../daemon/src/domain/logical-id.js";
 import { sessionName as mintSessionName } from "../../daemon/src/domain/session-name.js";
 
+function must<T>(value: T | null | undefined, label = "value"): T {
+  if (value == null) throw new Error(`expected ${label} to be defined`);
+  return value;
+}
+
 let snap: FleetSnapshot, view: ViewStateStore, client: DaemonClient, service: TerminalService;
 let effects: { method: string; params: unknown }[], requests: string[], alive: boolean, providerAlive: boolean, failPage: boolean;
 beforeEach(() => {
@@ -70,7 +75,7 @@ describe("terminal browser → preview → explicit Open", () => {
     let screen = draw(cols, rows);
     expect(screen.lines.every(line => line.length <= cols && !/[\r\n]/.test(line))).toBe(true);
     expect(screen.lines.join("\n")).toContain("Open terminals");
-    const preview = snap.terminals!.preview!;
+    const preview = must(must(snap.terminals, "terminals").preview, "terminal preview");
     // OPR.0.6.0.8: Herdr pages hold 16 (4×4); 19 openable members → 16 + 3 (2×2, one blank).
     expect(preview.grids.map(g => [g.columns, g.rows, g.blanks])).toEqual([[4, 4, 0], [2, 2, 1]]);
     view.dispatch({ type: "terminal-page", page: 1 }); await refresh();
@@ -92,13 +97,15 @@ describe("terminal browser → preview → explicit Open", () => {
     expect(view.get()).toMatchObject({ section: "terminals", terminalView: "saved:fixture", terminalPage: 1 });
     screen = draw(cols, rows);
     expect(screen.lines.join("\n")).toContain("Page 2/2");
-    const open = screen.contentTargets.find(t => t.action.type === "act")!.action;
+    const open = must(screen.contentTargets.find(t => t.action.type === "act"), "act target").action;
     if (open.type !== "act" || open.act !== "open-terminal") throw new Error("missing explicit Open");
     const result = await client.openTerminal(open.view, open.expectedPlan);
     expect(result.opened).toEqual(preview.composed.opened.map(m => m.seat));
     expect(result.absent).toHaveLength(1); expect(result.degraded).toHaveLength(1);
     const pageSizes = preview.composed.pages.map(p => p.length);
-    expect(effects.map(e => e.method)).toEqual(["openSpace", ...Array<string>(pageSizes[0]! - 1).fill("splitPane"), "openTab", ...Array<string>(pageSizes[1]! - 1).fill("splitPane"), "selectTab"]);
+    const firstPageSize = must(pageSizes[0], "first page size");
+    const secondPageSize = must(pageSizes[1], "second page size");
+    expect(effects.map(e => e.method)).toEqual(["openSpace", ...Array<string>(firstPageSize - 1).fill("splitPane"), "openTab", ...Array<string>(secondPageSize - 1).fill("splitPane"), "selectTab"]);
     view.dispatch({ type: "back" }); await refresh();
     expect(view.get().terminalView).toBe(before.terminalView);
     expect(view.get().selection).toBe(before.selection);
@@ -118,8 +125,9 @@ describe("terminal browser → preview → explicit Open", () => {
     view.dispatch({ type: "terminal-preview", view: "saved:fixture" }); await refresh();
     const lines = terminalLines(view.get(), snap, 70);
     expect(lines.map(l => l.text).join("\n")).toContain("Open terminals");
+    const preview = must(must(snap.terminals, "terminals").preview, "terminal preview");
     expect(lines.find(l => l.action?.type === "act")?.action).toEqual({
-      type: "act", act: "open-terminal", view: "saved:fixture", expectedPlan: snap.terminals!.preview!.planId,
+      type: "act", act: "open-terminal", view: "saved:fixture", expectedPlan: preview.planId,
     });
     expect(lines.some(l => l.action?.type === "back")).toBe(true);
     const narrow = terminalLines(view.get(), snap, 54).map(line => line.text).join(" ").replace(/\s+/g, " ");
@@ -149,7 +157,9 @@ describe("terminal browser → preview → explicit Open", () => {
     expect(text).toContain("saved:remote view");
     expect(text).toContain("selected daemon's desktop");
     expect(text).toContain("Headless or remote");
-    const command = snap.terminals!.preview!.composed.pages[0]![0]!.paneCommand;
+    const preview = must(must(snap.terminals, "terminals").preview, "terminal preview");
+    const firstPage = must(preview.composed.pages[0], "first page");
+    const command = must(firstPage[0], "first pane").paneCommand;
     expect(text).toContain(`env -u TMUX ${command.replace(/^ssh /, "ssh -t ")}`);
     // A remote seat is reached through hc's machine link: no ssh, and an observer, so a viewer can't type.
     expect(command).toMatch(/^hc attach --observe -- 'remote\//);

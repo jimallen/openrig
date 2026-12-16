@@ -13,8 +13,13 @@ export function isTailnetAddress(host: string | undefined | null): boolean {
   const trimmed = host.trim().toLowerCase();
   const ipv4Match = /^(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(trimmed);
   if (ipv4Match) {
-    const first = parseInt(ipv4Match[1]!, 10);
-    const second = parseInt(ipv4Match[2]!, 10);
+    const firstOctet = ipv4Match[1];
+    const secondOctet = ipv4Match[2];
+    if (firstOctet === undefined || secondOctet === undefined) {
+      throw new Error("IPv4 address matched without octet capture groups");
+    }
+    const first = parseInt(firstOctet, 10);
+    const second = parseInt(secondOctet, 10);
     return first === 100 && second >= 64 && second <= 127;
   }
   const cleaned = trimmed.replace(/^\[|\]$/g, "");

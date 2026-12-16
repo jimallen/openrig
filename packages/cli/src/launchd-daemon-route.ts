@@ -150,7 +150,8 @@ export function createLaunchdStartRoute(ports: LaunchdStartPorts): (options: Sta
     const label = launchdDaemonLabel(ports.home);
     if (!await ports.isLoaded(label)) { if (!requested.requireSupervisor) ports.announce("detached"); return null; }
     const job = await ports.readJob();
-    if (job.schema !== "openrig.launchd-supervisor/v1" || path.resolve(job.home) !== path.resolve(ports.home)) {
+    const jobSchema: string = job.schema;
+    if (jobSchema !== "openrig.launchd-supervisor/v1" || path.resolve(job.home) !== path.resolve(ports.home)) {
       throw new Error("The loaded launchd job configuration does not match this OpenRig home; repair the job before starting.");
     }
     for (const key of ["port", "host", "db", "skipKernelBoot"] as const) {

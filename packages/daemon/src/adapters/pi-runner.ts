@@ -76,8 +76,9 @@ export interface MirrorAndActivity {
 // Add only fixed setting/variable names; never inspect or repeat credential values.
 function piCredentialHint(message: string): string {
   const match = /^No API key found for ([a-z0-9-]+)\b/i.exec(message.trim());
-  if (!match) return "";
-  const provider = match[1]!.toLowerCase();
+  const rawProvider = match?.[1];
+  if (rawProvider === undefined) return "";
+  const provider = rawProvider.toLowerCase();
   const key = Object.hasOwn(PI_PROVIDER_ENV_VARS, provider) ? PI_PROVIDER_ENV_VARS[provider] : undefined;
   return key
     ? ` For managed Pi, set ${key} in the daemon environment and add ${key} to recovery.provider_auth_env_allowlist. Use model ${provider}/<id>, then have the operator restart the daemon and relaunch the seat. Default Pi logins are not automatically shared.`
@@ -684,7 +685,8 @@ export class RunnerCore {
 
   /** o9o.13: the restarted pi answered get_state. Same session file: the held blocks, or else the continue prompt, go to it. */
   private finishRestart(sessionFile: string | undefined): void {
-    const expected = this.restartingOn!;
+    const expected = this.restartingOn;
+    if (expected === null) throw new Error("finishRestart called without an active restart");
     this.restartingOn = null;
     const waiting = this.restartWaiting;
     this.restartWaiting = [];
@@ -1166,7 +1168,8 @@ export function piCodeModeExtensionPath(adaptersDir: string = import.meta.dirnam
 export function parseRunnerArgs(argv: string[]): RunnerArgs {
   const args: Partial<RunnerArgs> & { trust?: "approve" | "no-approve" } = {};
   for (let i = 0; i < argv.length; i++) {
-    const flag = argv[i]!;
+    const flag = argv[i];
+    if (flag === undefined) throw new Error("unreachable: argv index out of bounds");
     const next = () => {
       const value = argv[++i];
       if (value === undefined) throw new Error(`${flag} requires a value`);
@@ -1203,7 +1206,9 @@ export function parseRunnerArgs(argv: string[]): RunnerArgs {
         try { parsed = JSON.parse(next()); } catch { throw new Error("--model-overrides is not JSON"); }
         const errors = piModelOverridesErrors(parsed);
         if (errors.length > 0) throw new Error(`--model-overrides: ${errors.join("; ")}`);
-        args.modelOverrides = normalizePiModelOverrides(parsed)!;
+        const normalized = normalizePiModelOverrides(parsed);
+        if (normalized === null) throw new Error("--model-overrides could not be normalized after validation");
+        args.modelOverrides = normalized;
         break;
       }
       case "--operator-login-dir": {

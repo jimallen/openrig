@@ -6,6 +6,7 @@ import { daemonCommand } from "../src/commands/daemon.js";
 import { doctorLegs, type DoctorDeps } from "../src/commands/host.js";
 import { validateHostRegistry, resolveHost } from "../src/host-registry.js";
 import { asLifecycleDeps } from "./helpers/mock-lifecycle-deps.js";
+import { must } from "./helpers/must.js";
 import { claimTestPort } from "../../daemon/test/helpers/test-ports.js";
 
 it("keeps synthetic host URL userinfo out of doctor failure details", async () => {
@@ -87,7 +88,7 @@ it.each(["healthy", "unhealthy", "unverified", "stopped"] as const)(
         run, httpGet: () => { return Promise.reject(new Error("unused HTTP transport")); },
         tcpProbe: () => { return Promise.reject(new Error("unused TCP probe")); },
       });
-      const health = rows.find((row) => row.step === "remote-daemon-health")!;
+      const health = must(rows.find((row) => row.step === "remote-daemon-health"), "remote-daemon-health row");
       expect(health.status).toBe(mode === "healthy" ? "pass" : mode === "unverified" ? "unknown" : "fail");
       if (mode === "unverified") {
         expect(health.detail).not.toContain("not running");
@@ -98,7 +99,7 @@ it.each(["healthy", "unhealthy", "unverified", "stopped"] as const)(
     } finally {
       vi.unstubAllEnvs();
       server.closeAllConnections();
-      if (mode !== "stopped") await new Promise<void>((resolve) => server.close(() => resolve()));
+      if (mode !== "stopped") await new Promise<void>((resolve) => server.close(() => { resolve(); }));
     }
   },
 );

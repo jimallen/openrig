@@ -13,6 +13,7 @@ const unguardedFsOps = (ops: Omit<PodAssemblerFsOps, "readVendoredFile" | "resol
 import { parseGitHubBundleLink, selectGitHubBundleSource, prepareGitHubBundle, importGitHubBundle, bundleIdentityLines, bundleGit, authoredCompatibility } from "../src/lib/bundle-source.js";
 import { asDaemonClient } from "./helpers/mock-daemon-client.js";
 import { asLifecycleDeps } from "./helpers/mock-lifecycle-deps.js";
+import { must } from "./helpers/must.js";
 import { makeOwnedTemp, removeOwnedTemp } from "@openrig/daemon/owned-temp";
 
 const state = vi.hoisted(() => ({ host: undefined as string | undefined, origin: "local-instance", remote: "local-instance" }));
@@ -208,8 +209,8 @@ describe("GitHub bundle source", () => {
       readFile: file => fs.readFileSync(file, "utf8"), readFileBuffer: fs.readFileSync,
       exists: fs.existsSync, realpath: fs.realpathSync,
       mkdirp: dir => { fs.mkdirSync(dir, { recursive: true }); },
-      writeFile: (file, bytes) => fs.writeFileSync(file, bytes),
-      copyDir: (from, to) => fs.cpSync(from, to, { recursive: true }),
+      writeFile: (file, bytes) => { fs.writeFileSync(file, bytes); },
+      copyDir: (from, to) => { fs.cpSync(from, to, { recursive: true }); },
       listFiles: dir => fs.readdirSync(dir, { recursive: true }).map(String).filter(file => fs.statSync(path.join(dir, file)).isFile()),
     }) });
     const f = fixture();
@@ -327,7 +328,7 @@ describe("GitHub bundle source", () => {
     const f = fixture();
     const result = await importGitHubBundle(URL, f.deps, { minCliVersion: "0.6.6" }, f.prepare);
     expect(f.post).toHaveBeenCalledTimes(1);
-    expect(f.post.mock.calls[0]![1]).toMatchObject({ compatibility: { minDaemonVersion: "0.6.6", minCliVersion: "0.6.6" }, provenance: { source: f.prepared.source } });
+    expect(must(f.post.mock.calls[0], "post call")[1]).toMatchObject({ compatibility: { minDaemonVersion: "0.6.6", minCliVersion: "0.6.6" }, provenance: { source: f.prepared.source } });
     expect(fs.existsSync(f.prepared.checkoutDir)).toBe(false);
     expect(fs.existsSync(path.join(root, "build.json"))).toBe(true);
     expect(result.bundlePath).toBe(f.prepared.archivePath);

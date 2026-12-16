@@ -147,7 +147,8 @@ export function splitShellWords(command: string): string[] {
   let current = "";
   let inWord = false;
   for (let i = 0; i < command.length; i++) {
-    const c = command[i]!;
+    const c = command[i];
+    if (c === undefined) break;
     if (c === "'") {
       const end = command.indexOf("'", i + 1);
       if (end < 0) throw new Error("unterminated single quote");
@@ -157,12 +158,24 @@ export function splitShellWords(command: string): string[] {
     } else if (c === '"') {
       inWord = true;
       for (i++; i < command.length && command[i] !== '"'; i++) {
-        if (command[i] === "\\" && i + 1 < command.length && '"\\$`'.includes(command[i + 1]!)) i++;
-        current += command[i]!;
+        let ch = command[i];
+        if (ch === undefined) break;
+        const next = command[i + 1];
+        if (ch === "\\" && next !== undefined && '"\\$`'.includes(next)) {
+          i++;
+          ch = next;
+        }
+        current += ch;
       }
       if (i >= command.length) throw new Error("unterminated double quote");
-    } else if (c === "\\" && i + 1 < command.length) {
-      current += command[++i]!;
+    } else if (c === "\\") {
+      const next = command[i + 1];
+      if (next !== undefined) {
+        i++;
+        current += next;
+      } else {
+        current += c;
+      }
       inWord = true;
     } else if (/\s/.test(c)) {
       if (inWord) { words.push(current); current = ""; inWord = false; }
@@ -187,9 +200,10 @@ export function codexArgvDisablesUpdateCheck(argv: readonly string[]): boolean {
   const words = codexOptionWords(argv);
   let state: boolean | null = null;
   for (let i = 0; i < words.length; i++) {
-    const word = words[i]!;
+    const word = words[i];
+    if (word === undefined) continue;
     let override: string | undefined;
-    if ((word === "-c" || word === "--config") && i + 1 < words.length) override = words[++i]!;
+    if ((word === "-c" || word === "--config") && i + 1 < words.length) override = words[++i];
     else if (word.startsWith("--config=")) override = word.slice("--config=".length);
     if (override === undefined) continue;
     const eq = override.indexOf("=");

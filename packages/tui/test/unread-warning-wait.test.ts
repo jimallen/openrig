@@ -30,7 +30,7 @@ describe("unread-source warning wait", () => {
   it("returns the lifecycle screen without waiting for a warning when no failure is expected", async () => {
     const waits: string[] = [];
     const screen = await openMissionOverview({
-      keys: () => {},
+      keys: () => { /* noop */ },
       waitForScreen: (_match, _baseMs, what) => { waits.push(what); return Promise.resolve("LIFECYCLE unknown"); },
     }, 30_000);
     expect(screen).toBe("LIFECYCLE unknown");

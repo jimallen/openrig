@@ -49,14 +49,17 @@ const RUNTIME_WORDS = /claude|codex|terminal|tty/i;
 function explorerRowsFor(view: ReturnType<typeof createViewState>, s: FleetSnapshot) {
   const screen = renderScreen(view.get(), s, { cols: 140, rows: 34 });
   const styled = stylizeLines(screen, createStyle("truecolor"));
-  styled.forEach((l, i) => expect(stripAnsi(l)).toBe(screen.lines[i])); // strip-invariant holds throughout
+  styled.forEach((l, i) => { expect(stripAnsi(l)).toBe(screen.lines[i]); }); // strip-invariant holds throughout
   return AGENTS.map((a) => {
     const idx = screen.lines.findIndex((l) => l.includes(a.name));
     expect(idx, `explorer row for ${a.name}`).toBeGreaterThan(0);
     // scope to the EXPLORER cell (left of the pane border) — the content pane
     // legitimately renders marks on drill pages
-    const border = screen.lines[idx]!.indexOf("┃");
-    return { agent: a, plain: screen.lines[idx]!.slice(0, border), styledFull: styled[idx]! };
+    const line = screen.lines[idx];
+    const styledLine = styled[idx];
+    if (line === undefined || styledLine === undefined) throw new Error(`Expected explorer row for ${a.name}`);
+    const border = line.indexOf("┃");
+    return { agent: a, plain: line.slice(0, border), styledFull: styledLine };
   });
 }
 

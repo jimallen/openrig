@@ -118,7 +118,7 @@ async function run(command: Command, argv: string[]): Promise<{ output: string; 
   vi.spyOn(console, "error").mockImplementation((...line: unknown[]) => { printed.push(line.join(" ")); });
   const program = new Command();
   program.addCommand(command);
-  const returned = await runProgram(program, ["node", "rig", ...argv], { out: (l) => printed.push(l), err: (l) => printed.push(l), exit: () => {} });
+  const returned = await runProgram(program, ["node", "rig", ...argv], { out: (l) => printed.push(l), err: (l) => printed.push(l), exit: () => { /* noop */ } });
   // A command that catches its own error sets process.exitCode instead of throwing; the runner then returns 0.
   const code = returned !== 0 ? returned : Number(process.exitCode ?? 0);
   return { output: printed.join("\n"), code };

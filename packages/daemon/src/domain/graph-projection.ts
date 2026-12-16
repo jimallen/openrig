@@ -145,8 +145,9 @@ export function projectRigToGraph(input: RigGraphInput, inventoryOverlay?: Inven
 
     // Track pods
     if (node.podId) {
-      if (!podNodes.has(node.podId)) podNodes.set(node.podId, []);
-      podNodes.get(node.podId)!.push(node.id);
+      const existing = podNodes.get(node.podId);
+      if (existing) existing.push(node.id);
+      else podNodes.set(node.podId, [node.id]);
     }
 
     return {

@@ -51,7 +51,7 @@ function ProjectTreeRefreshHeader({ remoteReadonly }: { remoteReadonly: boolean 
           type="button"
           data-testid="project-tree-refresh"
           title="Refresh slice + file caches"
-          onClick={() => refresh.mutate()}
+          onClick={() => { refresh.mutate(); }}
           disabled={refresh.isPending}
           className="flex items-center gap-1 px-1 py-0.5 text-on-surface-variant hover:text-on-surface disabled:opacity-50"
         >
@@ -120,8 +120,7 @@ export function ProjectTreeView(): JSX.Element {
   const [expanded, setExpanded] = useState<Record<string, boolean>>({
     workspace: true,
   });
-  const toggle = (k: string) =>
-    setExpanded((p) => ({ ...p, [k]: !p[k] }));
+  const toggle = (k: string) => { setExpanded((p) => ({ ...p, [k]: !p[k] })); };
 
   const sliceList: SliceListEntry[] =
     slicesResp && "slices" in slicesResp ? slicesResp.slices : [];
@@ -139,8 +138,13 @@ export function ProjectTreeView(): JSX.Element {
     const buckets: Map<string, ProjectSliceRow[]> = new Map();
     for (const s of sliceList) {
       const key = s.missionId ?? s.railItem ?? "unsorted";
-      if (!buckets.has(key)) buckets.set(key, []);
-      buckets.get(key)!.push(projectSliceFromListEntry(s));
+      const row = projectSliceFromListEntry(s);
+      const bucket = buckets.get(key);
+      if (bucket) {
+        bucket.push(row);
+      } else {
+        buckets.set(key, [row]);
+      }
     }
     return buckets;
   }, [sliceList]);
@@ -260,11 +264,10 @@ export function ProjectTreeView(): JSX.Element {
           <button
             type="button"
             aria-label={`${missionExpanded ? "Collapse" : "Expand"} ${m.label}`}
-            onClick={() =>
-              setExpanded((p) => ({
+            onClick={() => { setExpanded((p) => ({
                 ...p,
                 [`mission-${m.id}`]: !missionExpanded,
-              }))
+              })); }
             }
             className="flex h-4 w-4 items-center justify-center"
             data-testid={`project-mission-toggle-${m.id}`}
@@ -334,7 +337,7 @@ export function ProjectTreeView(): JSX.Element {
           <div className="w-full flex items-center gap-1 px-2 py-1 hover:bg-surface-low text-left">
             <button
               type="button"
-              onClick={() => toggle("workspace")}
+              onClick={() => { toggle("workspace"); }}
               aria-expanded={isExpanded("workspace")}
               className="flex flex-1 min-w-0 items-center gap-1 text-left"
               data-testid="project-workspace-toggle"

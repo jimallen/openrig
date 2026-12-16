@@ -32,7 +32,7 @@ describe("socket commands query (I4)", () => {
       expect(res.ok).toBe(true);
       expect(res.commands.length).toBe(COMMAND_REGISTRY.length); // every entry, none hidden
       expect(res.commands.every((c) => typeof c.available === "boolean" && c.context.length > 0)).toBe(true);
-      expect(res.commands.find((c) => c.name === "help")!.available).toBe(true); // always-context
+      expect(res.commands.find((c) => c.name === "help")?.available).toBe(true); // always-context
       // parity with the serializer (the ONE projection — byte-deep equality)
       expect(res.commands).toEqual(JSON.parse(JSON.stringify(serializeCommands("standard"))));
     } finally {

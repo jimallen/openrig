@@ -30,7 +30,7 @@ async function closedLoopbackUrl(): Promise<string> {
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const address = server.address();
   if (!address || typeof address === "string") throw new Error("no port");
-  await new Promise<void>((resolve) => server.close(() => resolve()));
+  await new Promise<void>((resolve) => server.close(() => { resolve(); }));
   return `http://127.0.0.1:${String(address.port)}`;
 }
 
@@ -707,8 +707,12 @@ describe("Send CLI", () => {
     } finally { vi.useRealTimers(); }
     const bodies = postFn.mock.calls.map((c) => c[1] as { deliveryId: string; text: string });
     expect(bodies.map((b) => b.deliveryId)).toEqual(["job-1", "job-1"]);
-    expect(bodies[0]!.text).toBe(bodies[1]!.text);
-    expect(bodies[0]!.text).not.toContain("Sent:");
+    const [first, second] = bodies;
+    expect(first).toBeDefined();
+    expect(second).toBeDefined();
+    if (!first || !second) throw new Error("expected two send bodies");
+    expect(first.text).toBe(second.text);
+    expect(first.text).not.toContain("Sent:");
   });
 
   it("send without --id keeps its Sent stamp and a fresh id per run", async () => {
@@ -716,8 +720,12 @@ describe("Send CLI", () => {
     const deps = runningDeps(port, () => asDaemonClient({ post: postFn }));
     for (let i = 0; i < 2; i++) await captureLogs(async () => { await makeCmd(deps).parseAsync(["node", "rig", "send", "dev-impl@my-rig", "hello", "--json"]); });
     const bodies = postFn.mock.calls.map((c) => c[1] as { deliveryId: string; text: string });
-    expect(bodies[0]!.text).toContain("Sent:");
-    expect(bodies[0]!.deliveryId).not.toBe(bodies[1]!.deliveryId);
+    const [first, second] = bodies;
+    expect(first).toBeDefined();
+    expect(second).toBeDefined();
+    if (!first || !second) throw new Error("expected two send bodies");
+    expect(first.text).toContain("Sent:");
+    expect(first.deliveryId).not.toBe(second.deliveryId);
   });
 
   it("send --id reaches a fan-out, and the ssh relay's remote argv", async () => {
@@ -823,7 +831,7 @@ describe("Send CLI", () => {
       const w = wired(() => ({ status: 200, data: { outcome: "held", messageId: "m1", host: "sparky" } }));
       const out = await send(w.deps);
       expect(w.far()).toEqual([]);
-      expect(w.near()[0]!.body).toMatchObject({ host: "sparky", session: "dev@rig" });
+      expect(w.near()[0]?.body).toMatchObject({ host: "sparky", session: "dev@rig" });
       expect(out.stdout).toContain("Held by sparky (m1)");
       expect(out.stdout).not.toMatch(/^Sent to/m);
       expect(out.exitCode).toBeFalsy();
@@ -892,7 +900,7 @@ describe("Send CLI", () => {
     it.each([false, true])("q9sc F1: a different message id is not an acknowledgement (json=%s)", async (json) => {
       const w = wired(() => ({ status: 200, data: { outcome: "far_legacy" } }), { ok: true, messageId: "other", urgency: "urgent" });
       const out = await send(w.deps, "--urgent", "--id", "wanted", ...(json ? ["--json"] : []));
-      expect(w.far()[0]!.body["deliveryId"]).toBe("wanted");
+      expect(w.far()[0]?.body["deliveryId"]).toBe("wanted");
       expect(json ? (JSON.parse(out.stdout) as { urgency_warning: string }).urgency_warning : out.stderr).toContain("urgency unconfirmed");
     });
     it.each([[[] as string[]], [["--verify"]]])("45hp: --urgent %j on the far daemon's own route carries urgent: true", async (extra) => {
@@ -904,13 +912,16 @@ describe("Send CLI", () => {
     it("45hp (control): the far daemon's own route carries no urgency for a routine send", async () => {
       const w = wired(() => ({ status: 200, data: { outcome: "far_legacy", reason: "sparky has no accept route" } }));
       await send(w.deps);
-      expect(w.far()[0]!.body).not.toHaveProperty("urgent");
+      const firstFar = w.far()[0];
+      expect(firstFar).toBeDefined();
+      if (!firstFar) throw new Error("expected first far post");
+      expect(firstFar.body).not.toHaveProperty("urgent");
     });
 
     it("says accepted while the row is on its way, and carries --id", async () => {
       const w = wired(() => ({ status: 200, data: { outcome: "accepted", messageId: "job-1", host: "sparky" } }));
       const out = await send(w.deps, "--id", "job-1");
-      expect(w.near()[0]!.body["deliveryId"]).toBe("job-1");
+      expect(w.near()[0]?.body["deliveryId"]).toBe("job-1");
       expect(out.stdout).toContain("Accepted for dev@rig (job-1)");
       expect(w.far()).toEqual([]);
     });
@@ -956,7 +967,7 @@ describe("Send CLI", () => {
       const w = wired(() => { throw new PeerUidUnverifiedError("http://127.0.0.1:1"); });
       const errors: string[] = [];
       const code = await runProgram(makeCmd(w.deps), ["node", "rig", "send", "dev@rig", "hello", "--host", "sparky"], {
-        out: () => {}, err: (line) => errors.push(line), exit: () => {},
+        out: () => { /* noop */ }, err: (line) => errors.push(line), exit: () => { /* noop */ },
       });
       expect(w.near()).toHaveLength(1);
       expect(w.far()).toEqual([]);
@@ -1048,8 +1059,8 @@ describe("Send CLI", () => {
     expect(exitCode).toBeUndefined();
     expect(gets.some((g) => g.includes("/api/context-packs/library/by-ref/pieces?ref=") && g.includes(encodeURIComponent("packs/brief")))).toBe(true);
     expect(posts).toHaveLength(1);
-    expect(posts[0]!.body["session"]).toBe("dev@rig");
-    expect(posts[0]!.body["text"]).toBe("BRIEF-CONTENT"); // --raw → no From/To envelope
+    expect(posts[0]?.body["session"]).toBe("dev@rig");
+    expect(posts[0]?.body["text"]).toBe("BRIEF-CONTENT"); // --raw → no From/To envelope
   });
 
   it("send --context ABORTS (no send) when the pack has a missing/unreadable member", async () => {
@@ -1205,17 +1216,17 @@ describe("Send CLI", () => {
 
   // workspaces-45hp: over ssh the remote `rig send` is a single-seat local send there, so --urgent rides in its options, before the `--`.
   it.each([[["dev-impl@my-rig@vm-test"]], [["--host", "vm-test", "dev-impl@my-rig"]]])("45hp: send %j --urgent puts --urgent in the remote argv, before the end of options", async (target) => {
-    let captured: readonly string[] | null = null;
+    const capture: { argv: readonly string[] | null } = { argv: null };
     const deps: SendDeps = {
       ...runningDeps(port),
       hostRegistryLoader: () => ({ ok: true, registry: { hosts: [{ id: "vm-test", transport: "ssh", target: "vm.local" }] } }),
-      crossHostRun: (_host, argv) => { captured = argv; return Promise.resolve({ ok: true, failedStep: "none", stdout: "", stderr: "", remoteExitCode: 0 }); },
+      crossHostRun: (_host, argv) => { capture.argv = argv; return Promise.resolve({ ok: true, failedStep: "none", stdout: "", stderr: "", remoteExitCode: 0 }); },
     };
     const { exitCode } = await captureChannels(async () => {
       await makeCmd(deps).parseAsync(["node", "rig", "send", ...target, "stop now", "--urgent"]);
     });
     expect(exitCode).toBeFalsy();
-    const argv: readonly string[] = captured ?? [];
+    const argv: readonly string[] = capture.argv ?? [];
     expect(argv.indexOf("--urgent")).toBeGreaterThan(-1);
     expect(argv.indexOf("--urgent")).toBeLessThan(argv.indexOf("--"));
     expect(argv.slice(argv.indexOf("--") + 1)).toEqual(["dev-impl@my-rig", "stop now"]);
@@ -1460,10 +1471,13 @@ describe("Send CLI", () => {
         },
       });
       const args = fanout ? ["--to", "seat-a,seat-b", "hello there"] : ["seat-a", "hello there"];
-      const result = await captureLogs(() => makeCmd(runningDeps(port, () => client)).parseAsync(["node", "rig", "send", ...args, "--verify", "--raw", ...(json ? ["--json"] : [])]).then(() => {}));
+      const result = await captureLogs(() => makeCmd(runningDeps(port, () => client)).parseAsync(["node", "rig", "send", ...args, "--verify", "--raw", ...(json ? ["--json"] : [])]).then(() => { /* noop */ }));
       expect(result.logs.join("\n"), `${site} fanout=${String(fanout)} json=${String(json)}`).toContain(hint);
       if (json) {
-        const output = JSON.parse(result.logs[0]!) as { effectCheck?: { whatToDo?: string }; effectChecks?: { effect: { whatToDo?: string } }[] };
+        const firstLog = result.logs[0];
+        expect(firstLog).toBeDefined();
+        if (firstLog === undefined) throw new Error("expected JSON output log");
+        const output = JSON.parse(firstLog) as { effectCheck?: { whatToDo?: string }; effectChecks?: { effect: { whatToDo?: string } }[] };
         expect(fanout ? output.effectChecks?.[0]?.effect.whatToDo : output.effectCheck?.whatToDo).toBe(hint);
       }
       expect(sends).toBe(1);
@@ -1533,7 +1547,8 @@ describe("Send CLI", () => {
       const envelope = JSON.parse(logs.find((l) => l.trim().startsWith("{")) ?? "{}") as Record<string, unknown>;
       const effect = envelope["effectCheck"] as Record<string, unknown> | undefined;
       expect(effect).toBeDefined();
-      expect(effect!["state"]).toBe("staged");
+      if (!effect) throw new Error("expected effectCheck in envelope");
+      expect(effect["state"]).toBe("staged");
       expect(exitCode).toBe(1); // staged-not-cleared is not a silent success in JSON either
     });
 
@@ -1573,13 +1588,14 @@ describe("Send CLI", () => {
         await makeCmd().parseAsync(["node", "rig", "send", "--to", "staged-session,consumed-session", "hello there", "--verify", "--json"]);
       });
       const envelope = JSON.parse(logs.find((l) => l.trim().startsWith("{")) ?? "{}") as Record<string, unknown>;
-      const results = (envelope["results"] as Record<string, unknown>[]) ?? [];
+      const results = (envelope["results"] as Record<string, unknown>[] | undefined) ?? [];
       const stagedRow = results.find((r) => r["sessionName"] === "staged-session");
       expect(stagedRow).toBeDefined();
+      if (!stagedRow) throw new Error("expected staged-session row in results");
       // ONE verdict: the staged-unresolved row is not a delivery claim
-      expect(stagedRow!["ok"]).toBe(false);
-      expect(stagedRow!["outcome"]).toBe("staged-not-consumed");
-      expect(stagedRow!["verified"]).not.toBe(true);
+      expect(stagedRow["ok"]).toBe(false);
+      expect(stagedRow["outcome"]).toBe("staged-not-consumed");
+      expect(stagedRow["verified"]).not.toBe(true);
       // Round-3 (r2 row 00fb3a68): the AGGREGATE is derived from the classified
       // encoded outcomes — a staged-unresolved recipient is never counted sent.
       expect(envelope["sent"]).toBe(1); // RED at 57b69e405: raw transport sent:2
@@ -1998,7 +2014,7 @@ describe("Send CLI", () => {
           exists: vi.fn(() => false),
           readFile: vi.fn(() => null),
           fetch: vi.fn(() => { return Promise.reject(new Error("probe timed out")); }),
-          sleep: async () => {},
+          sleep: async () => { /* noop */ },
         },
         clientFactory,
       };
@@ -2028,7 +2044,7 @@ describe("Send CLI", () => {
             exists: vi.fn(() => false),
             readFile: vi.fn(() => null),
             fetch: fetchSpy,
-            sleep: async () => {},
+            sleep: async () => { /* noop */ },
           },
           clientFactory,
         },
@@ -2105,7 +2121,7 @@ describe("Send CLI", () => {
             ok: true,
             json: () => Promise.resolve({ eventLoop: { healthy: false, lagMeanMs: 9000, lagP99Ms: 9000, utilization: 1, lastTickAgeMs: 9000 } }),
           })),
-          sleep: async () => {},
+          sleep: async () => { /* noop */ },
         },
         clientFactory,
       });
@@ -2135,7 +2151,7 @@ describe("Send CLI", () => {
             ? JSON.stringify({ pid: 123, port, db: "test.sqlite", startedAt: "2026-04-01T00:00:00Z" })
             : null),
           fetch: vi.fn(() => { return Promise.reject(new Error("healthz timed out")); }),
-          sleep: async () => {},
+          sleep: async () => { /* noop */ },
           isProcessAlive: vi.fn(() => true),
         },
         clientFactory: rcHolder.factory,

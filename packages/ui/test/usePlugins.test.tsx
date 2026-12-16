@@ -33,7 +33,7 @@ function ListHarness({ runtime }: { runtime?: "claude" | "codex" }) {
   const { data, isPending, error } = usePlugins({ runtime });
   if (isPending) return <div data-testid="state">pending</div>;
   if (error) return <div data-testid="state">error: {error.message}</div>;
-  return <div data-testid="state">plugins: {data?.length ?? 0}</div>;
+  return <div data-testid="state">plugins: {data.length}</div>;
 }
 
 function DetailHarness({ id }: { id: string | null }) {
@@ -41,14 +41,14 @@ function DetailHarness({ id }: { id: string | null }) {
   if (id === null) return <div data-testid="state">null</div>;
   if (isPending) return <div data-testid="state">pending</div>;
   if (error) return <div data-testid="state">error: {error.message}</div>;
-  return <div data-testid="state">name: {data?.entry.name ?? "n/a"}</div>;
+  return <div data-testid="state">name: {data.entry.name}</div>;
 }
 
 function UsedByHarness({ id }: { id: string }) {
   const { data, isPending, error } = usePluginUsedBy(id);
   if (isPending) return <div data-testid="state">pending</div>;
   if (error) return <div data-testid="state">error: {error.message}</div>;
-  return <div data-testid="state">used-by: {data?.length ?? 0}</div>;
+  return <div data-testid="state">used-by: {data.length}</div>;
 }
 
 describe("usePlugins (list)", () => {

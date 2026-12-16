@@ -32,7 +32,7 @@ describe("HostConfigCard (OPR.0.4.6.MH1 FR-5)", () => {
   // This project's vitest setup has no RTL auto-cleanup (no test globals);
   // without this, containers accumulate and any testid every render
   // carries (host-own-name) throws multiple-match on the second query.
-  afterEach(() => cleanup());
+  afterEach(() => { cleanup(); });
 
   it("zero added hosts: own-host card + honest empty state + the add affordance (never blank)", () => {
     render(<HostConfigCard />);
@@ -82,7 +82,9 @@ describe("HostConfigCard (OPR.0.4.6.MH1 FR-5)", () => {
     fireEvent.click(screen.getByTestId("host-rename-button"));
     const input = screen.getByTestId<HTMLInputElement>("host-rename-input");
     fireEvent.change(input, { target: { value: "Studio M4" } });
-    fireEvent.submit(input.closest("form")!);
+    const form = input.closest("form");
+    if (!form) throw new Error("Expected host-rename-input to be inside a form");
+    fireEvent.submit(form);
     expect(mutateAsync).toHaveBeenCalledWith({ key: "host.name", value: "Studio M4" });
   });
 });

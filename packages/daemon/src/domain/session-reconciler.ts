@@ -508,9 +508,9 @@ export class SessionReconciler {
   private async expectedManagedSessionName(logicalId: LogicalId, podId: string | null, rigName: string): Promise<string> {
     const { deriveCanonicalSessionName, deriveSessionName } = await import("./session-name.js");
     if (podId) {
-      const parts = logicalId.split(".");
-      if (parts.length >= 2) {
-        return deriveCanonicalSessionName(parts[0]!, parts.slice(1).join("."), rigName);
+      const [podPart, ...memberParts] = logicalId.split(".");
+      if (podPart !== undefined && memberParts.length >= 1) {
+        return deriveCanonicalSessionName(podPart, memberParts.join("."), rigName);
       }
     }
     return deriveSessionName(rigName, logicalId);

@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { classifyScopeItem, sliceStatusIsActive, type ScopeAuditInput } from "../src/lib/scope/scope-audit.js";
+import { must } from "./helpers/must.js";
 
 function makeInput(overrides: Partial<ScopeAuditInput> = {}): ScopeAuditInput {
   return {
@@ -411,9 +412,8 @@ describe("OPR.0.4.4.23 convention-section advisories", () => {
       readmeContent: "# Slice\n## Goal\nold shape\n## Proof contract\n- [ ] x\n",
       implementationPrdContent: null,
     }));
-    const finding = result.findings.find((f) => f.kind === "missing_intent_section");
-    expect(finding).toBeDefined();
-    expect(finding!.severity).toBe("low");
+    const finding = must(result.findings.find((f) => f.kind === "missing_intent_section"), "missing_intent_section finding");
+    expect(finding.severity).toBe("low");
   });
 
   it("## Intent visual does NOT satisfy ## Intent (exact-heading match)", () => {
@@ -429,10 +429,9 @@ describe("OPR.0.4.4.23 convention-section advisories", () => {
       readmeContent: CONVENTION_README,
       implementationPrdContent: "# PRD\n## Intent\nx\n## Mini-requirements\n1. y\n",
     }));
-    const finding = result.findings.find((f) => f.kind === "proof_contract_missing_or_malformed");
-    expect(finding).toBeDefined();
-    expect(finding!.severity).toBe("low");
-    expect(finding!.path.endsWith("IMPLEMENTATION-PRD.md")).toBe(true);
+    const finding = must(result.findings.find((f) => f.kind === "proof_contract_missing_or_malformed"), "proof_contract_missing_or_malformed finding");
+    expect(finding.severity).toBe("low");
+    expect(finding.path.endsWith("IMPLEMENTATION-PRD.md")).toBe(true);
   });
 
   it("PRD absent (null): proof contract falls back to the README", () => {
@@ -440,9 +439,8 @@ describe("OPR.0.4.4.23 convention-section advisories", () => {
       readmeContent: "# Slice\n## Intent\nx\n",
       implementationPrdContent: null,
     }));
-    const finding = result.findings.find((f) => f.kind === "proof_contract_missing_or_malformed");
-    expect(finding).toBeDefined();
-    expect(finding!.path.endsWith("README.md")).toBe(true);
+    const finding = must(result.findings.find((f) => f.kind === "proof_contract_missing_or_malformed"), "proof_contract_missing_or_malformed finding");
+    expect(finding.path.endsWith("README.md")).toBe(true);
   });
 
   it("## Proof contract heading with no checkbox items is malformed", () => {
@@ -458,9 +456,8 @@ describe("OPR.0.4.4.23 convention-section advisories", () => {
       readmeContent: "# Slice\n## Intent\nx\n## Proof contract\n- [ ] the panel renders\n## Intent visual\nwill add later\n",
       implementationPrdContent: null,
     }));
-    const finding = result.findings.find((f) => f.kind === "ui_slice_missing_mockup");
-    expect(finding).toBeDefined();
-    expect(finding!.severity).toBe("info");
+    const finding = must(result.findings.find((f) => f.kind === "ui_slice_missing_mockup"), "ui_slice_missing_mockup finding");
+    expect(finding.severity).toBe("info");
   });
 
   it("visual slice with an image ref (or N/A marking) does not fire the mockup advisory", () => {
@@ -513,10 +510,9 @@ describe("OPR.0.4.4.23 rev1-r2 fixback — mini-requirements + mockup-ref tighte
       readmeContent: "# S\n## Intent\nx\n## Proof contract\n- [ ] y\n",
       implementationPrdContent: "# PRD\n## Intent\nx\n## Proof contract\n- [ ] y\n",
     }));
-    const finding = result.findings.find((f) => f.kind === "mini_requirements_missing_or_malformed");
-    expect(finding).toBeDefined();
-    expect(finding!.severity).toBe("low");
-    expect(finding!.path.endsWith("IMPLEMENTATION-PRD.md")).toBe(true);
+    const finding = must(result.findings.find((f) => f.kind === "mini_requirements_missing_or_malformed"), "mini_requirements_missing_or_malformed finding");
+    expect(finding.severity).toBe("low");
+    expect(finding.path.endsWith("IMPLEMENTATION-PRD.md")).toBe(true);
   });
 
   it("B1: ## Mini-requirements heading with prose-only body (no numbered item) is malformed", () => {
@@ -657,9 +653,8 @@ describe("PM dogfood #1 — authored README sections vs pristine scaffold PRD", 
       readmeContent: AUTHORED_README,
       implementationPrdContent: prd,
     }));
-    const mini = findings.find((f) => f.kind === "mini_requirements_missing_or_malformed");
-    expect(mini).toBeDefined();
-    expect(mini!.path.endsWith("IMPLEMENTATION-PRD.md")).toBe(true);
+    const mini = must(findings.find((f) => f.kind === "mini_requirements_missing_or_malformed"), "mini_requirements_missing_or_malformed finding");
+    expect(mini.path.endsWith("IMPLEMENTATION-PRD.md")).toBe(true);
   });
 
   it("PIN: PRD MISSING the mini section stays PRD-canonical — finding fires with the PRD path (missing is not pristine)", () => {
@@ -670,9 +665,8 @@ describe("PM dogfood #1 — authored README sections vs pristine scaffold PRD", 
       readmeContent: AUTHORED_README,
       implementationPrdContent: prd,
     }));
-    const mini = findings.find((f) => f.kind === "mini_requirements_missing_or_malformed");
-    expect(mini).toBeDefined();
-    expect(mini!.path.endsWith("IMPLEMENTATION-PRD.md")).toBe(true);
+    const mini = must(findings.find((f) => f.kind === "mini_requirements_missing_or_malformed"), "mini_requirements_missing_or_malformed finding");
+    expect(mini.path.endsWith("IMPLEMENTATION-PRD.md")).toBe(true);
   });
 
   it("PIN: README sections ALSO pristine (nothing authored anywhere) -> findings fire with the PRD path", () => {

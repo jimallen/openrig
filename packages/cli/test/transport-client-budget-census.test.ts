@@ -14,6 +14,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { broadcastCommand } from "../src/commands/broadcast.js";
 import { DaemonClient } from "../src/client.js";
 import { wireDaemonClient } from "./helpers/wire-daemon-client.js";
+import { must } from "./helpers/must.js";
 
 vi.mock("../src/daemon-lifecycle.js", async () => ({
   ...await vi.importActual<Record<string, unknown>>("../src/daemon-lifecycle.js"),
@@ -30,9 +31,9 @@ const read = (f: string) => fs.readFileSync(f, "utf8");
 /** The call expression text that starts at `index` (the literal inside the call), by walking out to the call's closing paren. */
 function callAround(text: string, index: number): string {
   let start = index; let depth = 0;
-  for (; start > 0; start--) { const ch = text[start]!; if (ch === ")") depth++; else if (ch === "(") { if (depth === 0) break; depth--; } }
+  for (; start > 0; start--) { const ch = text[start]; if (ch === ")") depth++; else if (ch === "(") { if (depth === 0) break; depth--; } }
   let end = start; depth = 0;
-  for (; end < text.length; end++) { const ch = text[end]!; if (ch === "(") depth++; else if (ch === ")") { depth--; if (depth === 0) break; } }
+  for (; end < text.length; end++) { const ch = text[end]; if (ch === "(") depth++; else if (ch === ")") { depth--; if (depth === 0) break; } }
   return text.slice(start, end + 1);
 }
 
@@ -117,11 +118,11 @@ describe("rig broadcast against a daemon that takes longer than 5 s", () => {
       await program.parseAsync(["broadcast", "--rig", "r", "--json", "hello"], { from: "user" });
       expect(Date.now() - started).toBeGreaterThan(5_900);
       expect({ posts, finished }).toEqual({ posts: 1, finished: 1 });
-      expect(JSON.parse(logs[0]!)).toMatchObject({ sent: 1 });
+      expect(JSON.parse(must(logs[0], "json log"))).toMatchObject({ sent: 1 });
       expect(process.exitCode).toBeUndefined();
     } finally {
       server.closeAllConnections();
-      await new Promise<void>((r) => server.close(() => r()));
+      await new Promise<void>((r) => server.close(() => { r(); }));
     }
   }, 30_000);
 });
@@ -142,7 +143,7 @@ describe("rig broadcast sends no token, with the shared fan-out wait (security M
     await program.parseAsync(["broadcast", "--rig", "r", "--json", "hello"], { from: "user" });
     expect(post).toHaveBeenCalledTimes(1);
     expect(seen.map((r) => r.path)).toEqual(["/api/transport/broadcast"]);
-    return { timeoutMs: post.mock.calls[0]?.[2]?.timeoutMs, authorization: seen[0]!.authorization };
+    return { timeoutMs: post.mock.calls[0]?.[2]?.timeoutMs, authorization: must(seen[0], "seen request").authorization };
   }
 
   it("no Authorization on the broadcast POST even with a leftover variable set, with the shared fan-out wait", async () => {

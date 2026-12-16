@@ -1,9 +1,15 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { useBundleInspect } from "../hooks/useBundles.js";
+import { useBundleInspect, type InspectResult } from "../hooks/useBundles.js";
 import { cn } from "@/lib/utils";
 import { WorkspacePage } from "./WorkspacePage.js";
 import type { JSX } from "react";
+
+function asIntegrityResult(
+  value: InspectResult["integrityResult"] | null | undefined,
+): InspectResult["integrityResult"] | null {
+  return value ?? null;
+}
 
 export function BundleInspector(): JSX.Element {
   const [bundlePath, setBundlePath] = useState("");
@@ -27,7 +33,7 @@ export function BundleInspector(): JSX.Element {
           data-testid="bundle-path-input"
           type="text"
           value={bundlePath}
-          onChange={(e) => setBundlePath(e.target.value)}
+          onChange={(e) => { setBundlePath(e.target.value); }}
           placeholder="/path/to/my-rig.rigbundle"
           className="w-full bg-transparent border-b border-foreground/20 py-spacing-2 text-body-md font-mono focus:outline-none focus:border-primary"
         />
@@ -159,32 +165,36 @@ export function BundleInspector(): JSX.Element {
           )}
 
           {/* Per-file integrity */}
-          {result.integrityResult && (
-            <>
-              <h2 className="text-headline-md uppercase mb-spacing-3">FILE INTEGRITY</h2>
-              <div className="space-y-spacing-1 mb-spacing-4" data-testid="file-integrity">
-                {Object.keys((result.manifest.packages ?? result.manifest.agents ?? []).length > 0 ? result.manifest.integrity?.files ?? {} : {}).map((file) => {
-                  const isMismatch = result.integrityResult.mismatches.includes(file);
-                  const isMissing = result.integrityResult.missing.includes(file);
-                  const status = isMismatch ? "MISMATCH" : isMissing ? "MISSING" : "OK";
-                  return (
+          {(() => {
+            const integrityResult = asIntegrityResult(result.integrityResult);
+            if (!integrityResult) return null;
+            return (
+              <>
+                <h2 className="text-headline-md uppercase mb-spacing-3">FILE INTEGRITY</h2>
+                <div className="space-y-spacing-1 mb-spacing-4" data-testid="file-integrity">
+                  {Object.keys((result.manifest.packages ?? result.manifest.agents ?? []).length > 0 ? result.manifest.integrity?.files ?? {} : {}).map((file) => {
+                    const isMismatch = integrityResult.mismatches.includes(file);
+                    const isMissing = integrityResult.missing.includes(file);
+                    const status = isMismatch ? "MISMATCH" : isMissing ? "MISSING" : "OK";
+                    return (
+                      <div key={file} className="flex items-center gap-spacing-3 text-label-sm font-mono" data-testid="file-row">
+                        <span className={cn("w-2 h-2", status === "OK" ? "bg-success" : "bg-destructive")} data-testid="file-dot" />
+                        <span>{file}</span>
+                        <span className="text-foreground-muted ml-auto">{status}</span>
+                      </div>
+                    );
+                  })}
+                  {integrityResult.extra.map((file) => (
                     <div key={file} className="flex items-center gap-spacing-3 text-label-sm font-mono" data-testid="file-row">
-                      <span className={cn("w-2 h-2", status === "OK" ? "bg-success" : "bg-destructive")} data-testid="file-dot" />
+                      <span className="w-2 h-2 bg-warning" data-testid="file-dot" />
                       <span>{file}</span>
-                      <span className="text-foreground-muted ml-auto">{status}</span>
+                      <span className="text-foreground-muted ml-auto">EXTRA</span>
                     </div>
-                  );
-                })}
-                {result.integrityResult.extra.map((file) => (
-                  <div key={file} className="flex items-center gap-spacing-3 text-label-sm font-mono" data-testid="file-row">
-                    <span className="w-2 h-2 bg-warning" data-testid="file-dot" />
-                    <span>{file}</span>
-                    <span className="text-foreground-muted ml-auto">EXTRA</span>
-                  </div>
-                ))}
-              </div>
-            </>
-          )}
+                  ))}
+                </div>
+              </>
+            );
+          })()}
 
           {/* Install button */}
           <Button variant="tactical" data-testid="install-btn" onClick={() => window.location.href = `/bundles/install?bundlePath=${encodeURIComponent(bundlePath)}`}>

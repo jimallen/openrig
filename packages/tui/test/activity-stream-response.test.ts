@@ -16,7 +16,7 @@ describe("activity stream response ownership", () => {
       const client = new DaemonClient({ baseUrl: `http://127.0.0.1:${String(address.port)}` });
       try {
         expect(await client.openFleetEvents(null)).toBeNull();
-        await vi.waitFor(() => expect(closed).toBe(true), { timeout: 1_000 });
+        await vi.waitFor(() => { expect(closed).toBe(true); }, { timeout: 1_000 });
       } finally { server.closeAllConnections(); server.close(); }
     });
   }
@@ -27,7 +27,8 @@ describe("activity stream response ownership", () => {
     const client = new DaemonClient({ fetchImpl: vi.fn<typeof fetch>(() => Promise.resolve(response)) });
     expect(await client.openFleetEvents(null)).toBe(response);
     expect(cancel).not.toHaveBeenCalled();
-    await response.body!.cancel();
+    if (!response.body) throw new Error("expected response body");
+    await response.body.cancel();
     expect(cancel).toHaveBeenCalledOnce();
   });
 
@@ -46,7 +47,7 @@ describe("activity stream response ownership", () => {
     const response = new Response(new ReadableStream({ cancel }), { status: 503 });
     const client = new DaemonClient({ fetchImpl: vi.fn<typeof fetch>(() => Promise.resolve(response)) });
     try {
-      const result = await Promise.race([client.openFleetEvents(null), new Promise(resolve => setTimeout(() => resolve("pending"), 100))]);
+      const result = await Promise.race([client.openFleetEvents(null), new Promise(resolve => setTimeout(() => { resolve("pending"); }, 100))]);
       expect(result).toBeNull();
       expect(cancel).toHaveBeenCalledOnce();
     } finally { finish(); }

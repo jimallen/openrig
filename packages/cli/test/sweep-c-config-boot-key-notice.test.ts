@@ -12,12 +12,12 @@ function runSet(key: string, value: string, daemonRunning: boolean) {
   const cmd = configCommand(path.join(dir, "config.json"), {
     probeDaemonRunning: () => Promise.resolve(daemonRunning),
   });
-  return cmd.parseAsync(["node", "rig", "set", key, value]).finally(() => fs.rmSync(dir, { recursive: true, force: true }));
+  return cmd.parseAsync(["node", "rig", "set", key, value]).finally(() => { fs.rmSync(dir, { recursive: true, force: true }); });
 }
 
 describe("SWEEP-c — boot-only config keys warn while the daemon runs", () => {
   let errSpy: MockInstance<typeof console.error>;
-  beforeEach(() => { errSpy = vi.spyOn(console, "error").mockImplementation(() => {}); vi.spyOn(console, "log").mockImplementation(() => {}); });
+  beforeEach(() => { errSpy = vi.spyOn(console, "error").mockImplementation(() => { /* noop */ }); vi.spyOn(console, "log").mockImplementation(() => { /* noop */ }); });
   afterEach(() => vi.restoreAllMocks());
 
   it("daemon.port with a RUNNING daemon prints the restart-required notice", async () => {

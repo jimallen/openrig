@@ -94,7 +94,8 @@ export function evaluateProtection(opts: EvidenceGuardOpts): ImageProtectionStat
   while (changed) {
     changed = false;
     for (const img of opts.images) {
-      const status = statuses.get(img.name)!;
+      const status = statuses.get(img.name);
+      if (!status) throw new Error(`Missing protection status for image ${img.name}`);
       if (status.protected) continue;
       // img's lineage lists ANCESTORS. We protect a DESCENDANT of a
       // protected image — meaning if any ancestor of `img` is
@@ -112,7 +113,11 @@ export function evaluateProtection(opts: EvidenceGuardOpts): ImageProtectionStat
     }
   }
 
-  return opts.images.map((img) => statuses.get(img.name)!);
+  return opts.images.map((img) => {
+    const status = statuses.get(img.name);
+    if (!status) throw new Error(`Missing protection status for image ${img.name}`);
+    return status;
+  });
 }
 
 /** Walk spec-library roots for YAML files and collect file paths that

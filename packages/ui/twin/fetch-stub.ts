@@ -62,7 +62,16 @@ function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 }
 
-const realFetch: typeof fetch | undefined = globalThis.fetch ? globalThis.fetch.bind(globalThis) : undefined;
+function decodeCapture(match: RegExpExecArray, index: number, routeLabel: string): string {
+  const value = match[index];
+  if (value === undefined) {
+    throw new Error(`Expected capture group ${String(index)} for ${routeLabel}`);
+  }
+  return decodeURIComponent(value);
+}
+
+const realFetch: typeof fetch | undefined =
+  typeof globalThis.fetch === "function" ? globalThis.fetch.bind(globalThis) : undefined;
 
 function route(pathname: string, search: URLSearchParams): Response {
   if (pathname === "/api/rigs/summary") return json(rigSummary);
@@ -134,12 +143,12 @@ function route(pathname: string, search: URLSearchParams): Response {
   // CORRECTIVE — the composed one-structure review contract (§3.1).
   let cr = /^\/api\/review\/slice\/([^/]+)$/.exec(pathname);
   if (cr) {
-    const v = correctiveReviewBySlice[decodeURIComponent(cr[1]!)];
+    const v = correctiveReviewBySlice[decodeCapture(cr, 1, "/api/review/slice/:id")];
     return v ? json(v) : json({ error: "not_found" }, 404);
   }
   cr = /^\/api\/review\/mission\/([^/]+)$/.exec(pathname);
   if (cr) {
-    const v = correctiveMissionReview[decodeURIComponent(cr[1]!)];
+    const v = correctiveMissionReview[decodeCapture(cr, 1, "/api/review/mission/:id")];
     return v ? json(v) : json({ error: "not_found" }, 404);
   }
   if (pathname === "/api/review/agents") {
@@ -154,13 +163,14 @@ function route(pathname: string, search: URLSearchParams): Response {
   // Slice-page prerequisite (useSliceDetail) — miss → the page's honest 404.
   cr = /^\/api\/slices\/([^/]+)$/.exec(pathname);
   if (cr) {
-    const v = correctiveDetailByName[decodeURIComponent(cr[1]!)] ?? proofDetailByName[decodeURIComponent(cr[1]!)];
+    const sliceName = decodeCapture(cr, 1, "/api/slices/:name");
+    const v = correctiveDetailByName[sliceName] ?? proofDetailByName[sliceName];
     return v ? json(v) : json({ error: "not_found" }, 404);
   }
   // useQueueItemMap — feed-card actionability + NeedsYou drill.
   cr = /^\/api\/queue\/([^/]+)$/.exec(pathname);
   if (cr) {
-    const v = correctiveQitemById[decodeURIComponent(cr[1]!)];
+    const v = correctiveQitemById[decodeCapture(cr, 1, "/api/queue/:id")];
     return v ? json(v) : json({ error: "not_found" }, 404);
   }
 
@@ -170,7 +180,7 @@ function route(pathname: string, search: URLSearchParams): Response {
   // useMission -> mission root path (Panel 2 reads MISSION_BRIEF.md relative to it).
   const mm = /^\/api\/missions\/([^/]+)$/.exec(pathname);
   if (mm) {
-    const missionId = decodeURIComponent(mm[1]!);
+    const missionId = decodeCapture(mm, 1, "/api/missions/:id");
     return json({ missionId, missionPath: `${TWIN_WORKSPACE_ROOT}/missions/${missionId}`, slices: [] });
   }
   // useFilesRoots -> a root that CONTAINS the mission path (so useScopeMarkdown resolves).
@@ -197,7 +207,7 @@ function route(pathname: string, search: URLSearchParams): Response {
   // Embedded terminal preview (session-keyed).
   let m = /^\/api\/sessions\/([^/]+)\/preview$/.exec(pathname);
   if (m) {
-    const name = decodeURIComponent(m[1]!);
+    const name = decodeCapture(m, 1, "/api/sessions/:name/preview");
     const lines = Number(search.get("lines") ?? 100);
     const fx = sessionPreviewByName[name];
     // Echo the requested line count; content is the same dummy regardless of N.
@@ -210,13 +220,13 @@ function route(pathname: string, search: URLSearchParams): Response {
 
   m = /^\/api\/rigs\/([^/]+)\/nodes\/([^/]+)$/.exec(pathname);
   if (m) {
-    const detail = nodeDetailByKey[`${decodeURIComponent(m[1]!)}::${decodeURIComponent(m[2]!)}`];
+    const detail = nodeDetailByKey[`${decodeCapture(m, 1, "/api/rigs/:rigId/nodes/:nodeId")}::${decodeCapture(m, 2, "/api/rigs/:rigId/nodes/:nodeId")}`];
     return detail ? json(detail) : json({ error: "not_found" }, 404);
   }
   m = /^\/api\/rigs\/([^/]+)\/nodes$/.exec(pathname);
-  if (m) return json(nodeInventoryByRig[decodeURIComponent(m[1]!)] ?? []);
+  if (m) return json(nodeInventoryByRig[decodeCapture(m, 1, "/api/rigs/:rigId/nodes")] ?? []);
   m = /^\/api\/rigs\/([^/]+)\/graph$/.exec(pathname);
-  if (m) return json(rigGraphByRig[decodeURIComponent(m[1]!)] ?? { nodes: [], edges: [] });
+  if (m) return json(rigGraphByRig[decodeCapture(m, 1, "/api/rigs/:rigId/graph")] ?? { nodes: [], edges: [] });
 
   // Benign default: graceful "unavailable", never a rejected fetch.
   return json({ unavailable: true, reason: "twin_offline" }, 404);

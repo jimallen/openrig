@@ -126,9 +126,10 @@ export async function aggregateAttention(deps: AttentionAggregatorDeps): Promise
   const workers = Array.from({ length: cap }, async () => {
     while (true) {
       const i = next;
-      if (i >= subs.length) return;
+      const sub = subs[i];
+      if (!sub) return;
       next += 1;
-      outcomes[i] = await readHostAttention(subs[i]!.hostId, reg, deps);
+      outcomes[i] = await readHostAttention(sub.hostId, reg, deps);
     }
   });
   await Promise.all(workers);

@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import { guidedRefusalDaemon } from "./helpers/guided-refusal-daemon.js";
+import { must } from "./helpers/must.js";
 
 const FULL_GUIDED_REFUSAL = {
   error: "outside_tailnet",
@@ -67,7 +68,8 @@ it.each(
   try {
     const result = await daemon.run(args, undefined, { json });
     expect(daemon.requests.some((req) => req.includes("/redirect-target"))).toBe(false);
-    expect(daemon.requests.some((req) => req.startsWith(target.split("?")[0]!))).toBe(true);
+    const targetPath = must(target.split("?")[0], "target path");
+    expect(daemon.requests.some((req) => req.startsWith(targetPath))).toBe(true);
     expect(result.exit).not.toBeNull();
     expect(result.exit).not.toBe(0);
     expect(result.stderr).toContain(FULL_GUIDED_REFUSAL.what_to_do);

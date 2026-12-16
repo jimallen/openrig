@@ -153,7 +153,7 @@ describe("FleetPage — the glance (locked twin fleet-glance-route-dark anatomy)
   it("renders the fleet union host-attributed with ▲ evidence+threshold inline and the seenFrom provenance line", async () => {
     stubFleetFetch(FLEET);
     const { getByTestId } = renderFleetPage();
-    await waitFor(() => expect(getByTestId("fleet-page")).toBeTruthy());
+    await waitFor(() => { expect(getByTestId("fleet-page")).toBeTruthy(); });
     // ● and ▲ rows, each host-chipped.
     const stuck = getByTestId("fleet-needs-you-vps-a|qi-a2|stuck|t0");
     expect(stuck.getAttribute("data-source")).toBe("derived");
@@ -176,8 +176,8 @@ describe("FleetPage — the glance (locked twin fleet-glance-route-dark anatomy)
       rollup: { needsYouCount: 7, exceptionCount: 9, exceptionsByKind: [{ kind: "stuck", count: 9 }], hostCount: 3, unreachableCount: 1 },
     });
     const { getByTestId } = renderFleetPage();
-    await waitFor(() => expect(getByTestId("fleet-rollup")).toBeTruthy());
-    const rollup = getByTestId("fleet-rollup").textContent ?? "";
+    await waitFor(() => { expect(getByTestId("fleet-rollup")).toBeTruthy(); });
+    const rollup = getByTestId("fleet-rollup").textContent;
     expect(rollup).toContain("● 7 need you");
     expect(rollup).toContain("▲ 9 exceptions");
     expect(rollup).toContain("3 hosts");
@@ -187,7 +187,7 @@ describe("FleetPage — the glance (locked twin fleet-glance-route-dark anatomy)
   it("HOSTS band: ok rows carry counts + seat/rig math + open →; header math is checkable against them", async () => {
     stubFleetFetch(FLEET);
     const { getByTestId } = renderFleetPage();
-    await waitFor(() => expect(getByTestId("fleet-hosts")).toBeTruthy());
+    await waitFor(() => { expect(getByTestId("fleet-hosts")).toBeTruthy(); });
     const vpsA = getByTestId("fleet-host-vps-a");
     expect(vpsA.textContent).toContain("▲ 1 overdue");
     expect(vpsA.textContent).toContain("▲ 1 stuck");
@@ -204,7 +204,7 @@ describe("FleetPage — unreachable honesty (absent-not-zero + a REAL refetch re
   it("a down host renders its structured status + the absent-not-zero line and NO counts", async () => {
     stubFleetFetch(FLEET);
     const { getByTestId } = renderFleetPage();
-    await waitFor(() => expect(getByTestId("fleet-hosts")).toBeTruthy());
+    await waitFor(() => { expect(getByTestId("fleet-hosts")).toBeTruthy(); });
     const vpsB = getByTestId("fleet-host-vps-b");
     expect(vpsB.textContent).toContain("unreachable — ECONNREFUSED");
     expect(vpsB.textContent).toContain("items absent from this glance, not zero");
@@ -215,7 +215,7 @@ describe("FleetPage — unreachable honesty (absent-not-zero + a REAL refetch re
   it("RETRY fires a REAL refetch (a second /api/review/fleet request — never a decorative button)", async () => {
     const urls = stubFleetFetch(FLEET);
     const { getByTestId } = renderFleetPage();
-    await waitFor(() => expect(getByTestId("fleet-host-vps-b-retry")).toBeTruthy());
+    await waitFor(() => { expect(getByTestId("fleet-host-vps-b-retry")).toBeTruthy(); });
     const before = urls.filter((u) => u.includes("/api/review/fleet")).length;
     fireEvent.click(getByTestId("fleet-host-vps-b-retry"));
     await waitFor(() => {
@@ -229,7 +229,7 @@ describe("FleetPage — ?open=<fleetKey> expanded drawer (locked twin fleet-exce
     window.history.replaceState({}, "", "/?open=vps-a|qi-a2|stuck|t0");
     stubFleetFetch(FLEET);
     const { getByTestId } = renderFleetPage();
-    await waitFor(() => expect(getByTestId("fleet-item-expanded-vps-a|qi-a2|stuck|t0")).toBeTruthy());
+    await waitFor(() => { expect(getByTestId("fleet-item-expanded-vps-a|qi-a2|stuck|t0")).toBeTruthy(); });
     const drawer = getByTestId("fleet-item-expanded-vps-a|qi-a2|stuck|t0");
     expect(drawer.textContent).toContain("identity: vps-a|qi-a2|stuck|t0");
     expect(drawer.textContent).toContain("evidence: idle 47m >= 30m default · holds 2");
@@ -242,7 +242,7 @@ describe("FleetPage — the loud registryError state", () => {
   it("an existing-but-unreadable registry renders the LOCAL-ONLY warning, never a silent fleet", async () => {
     stubFleetFetch({ ...FLEET, registryError: "failed to parse host registry YAML at ~/.openrig/hosts.yaml" });
     const { getByTestId } = renderFleetPage();
-    await waitFor(() => expect(getByTestId("fleet-registry-error")).toBeTruthy());
+    await waitFor(() => { expect(getByTestId("fleet-registry-error")).toBeTruthy(); });
     expect(getByTestId("fleet-registry-error").textContent).toContain("LOCAL-ONLY, not the fleet");
     expect(getByTestId("fleet-registry-error").textContent).toContain("failed to parse");
   });

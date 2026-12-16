@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeAll, afterAll, beforeEach, afterEach } from "vitest";
 import { stubChildProcess } from "./helpers/stub-child-process.js";
+import { must } from "./helpers/must.js";
 import path from "node:path";
 import { createProgram } from "../src/index.js";
 import http from "node:http";
@@ -56,7 +57,7 @@ function createDaemonServer(
 ) {
   const requested: string[] = [];
   const server = http.createServer((req, res) => {
-    const url = new URL(req.url!, "http://localhost");
+    const url = new URL(must(req.url, "req.url"), "http://localhost");
     requested.push(url.pathname);
 
     if (url.pathname === "/api/rigs/summary") {
@@ -84,7 +85,7 @@ function createDaemonServer(
     server,
     requested,
     port: 0,
-    close: () => new Promise<void>((resolve) => server.close(() => resolve())),
+    close: () => new Promise<void>((resolve) => server.close(() => { resolve(); })),
     listen: () => new Promise<number>((resolve) => {
       server.listen(0, "127.0.0.1", () => {
         const addr = server.address();
@@ -483,7 +484,7 @@ describe("rig status", () => {
 
     beforeAll(async () => {
       const server = http.createServer((req, res) => {
-        const url = new URL(req.url!, "http://localhost");
+        const url = new URL(must(req.url, "req.url"), "http://localhost");
         if (url.pathname === "/api/rigs/summary") {
           res.writeHead(500, { "Content-Type": "application/json" });
           res.end(JSON.stringify({ error: "internal" }));
@@ -501,7 +502,7 @@ describe("rig status", () => {
         server,
         requested: [],
         port: 0,
-        close: () => new Promise<void>((r) => server.close(() => r())),
+        close: () => new Promise<void>((r) => server.close(() => { r(); })),
         listen: () => new Promise<number>((r) => {
           server.listen(0, "127.0.0.1", () => {
             const addr = server.address();

@@ -47,9 +47,13 @@ function UnreportedSettingsRow({ label, settingKey, testIdPrefix }: Omit<Setting
   );
 }
 
+function formatSettingValue(value: string | number | boolean | null | undefined): string {
+  return String(value ?? "");
+}
+
 function ResolvedSettingsRow({ label, settingKey, resolved, testIdPrefix }: Omit<SettingsRowProps, "resolved"> & { resolved: ResolvedSetting }) {
   const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState(String(resolved.value ?? ""));
+  const [draft, setDraft] = useState(formatSettingValue(resolved.value));
   const [error, setError] = useState<string | null>(null);
   const setMutation = useSetSetting();
   const resetMutation = useResetSetting();
@@ -91,7 +95,7 @@ function ResolvedSettingsRow({ label, settingKey, resolved, testIdPrefix }: Omit
           <input
             data-testid={`${testIdPrefix}-${settingKey}-input`}
             value={draft}
-            onChange={(e) => setDraft(e.target.value)}
+            onChange={(e) => { setDraft(e.target.value); }}
             className="w-full border border-outline-variant bg-surface-lowest/80 px-2 py-1 font-mono text-[10px]"
           />
           <div className="flex gap-2">
@@ -104,7 +108,7 @@ function ResolvedSettingsRow({ label, settingKey, resolved, testIdPrefix }: Omit
               Save
             </button>
             <button
-              onClick={() => { setEditing(false); setDraft(String(resolved.value ?? "")); setError(null); }}
+              onClick={() => { setEditing(false); setDraft(formatSettingValue(resolved.value)); setError(null); }}
               className="font-mono text-[8px] uppercase text-on-surface-variant hover:text-on-surface"
             >
               Cancel
@@ -113,8 +117,8 @@ function ResolvedSettingsRow({ label, settingKey, resolved, testIdPrefix }: Omit
         </div>
       ) : (
         <div className="space-y-0.5">
-          <div className="font-mono text-[10px] text-on-surface break-all">{String(resolved.value ?? "")}</div>
-          <div className="font-mono text-[8px] text-on-surface-variant break-all">default: {String(resolved.defaultValue ?? "")}</div>
+          <div className="font-mono text-[10px] text-on-surface break-all">{formatSettingValue(resolved.value)}</div>
+          <div className="font-mono text-[8px] text-on-surface-variant break-all">default: {formatSettingValue(resolved.defaultValue)}</div>
           <div className="flex gap-1 pt-1">
             <button
               data-testid={`${testIdPrefix}-${settingKey}-edit`}

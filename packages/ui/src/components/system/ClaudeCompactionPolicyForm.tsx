@@ -168,7 +168,7 @@ function PolicyFormBody({ data, setSetting }: PolicyFormBodyProps) {
             type="checkbox"
             data-testid="claude-compaction-enabled"
             checked={form.enabled}
-            onChange={(e) => setForm((s) => ({ ...s, enabled: e.target.checked }))}
+            onChange={(e) => { setForm((s) => ({ ...s, enabled: e.target.checked })); }}
           />
           <span>Enable automatic pre-compaction trigger</span>
         </label>
@@ -184,7 +184,7 @@ function PolicyFormBody({ data, setSetting }: PolicyFormBodyProps) {
             inputMode="numeric"
             pattern="[0-9]*"
             value={form.thresholdPercent}
-            onChange={(e) => setForm((s) => ({ ...s, thresholdPercent: e.target.value }))}
+            onChange={(e) => { setForm((s) => ({ ...s, thresholdPercent: e.target.value })); }}
             className="border border-outline-variant bg-surface-lowest text-on-surface px-2 py-1 w-32 font-mono text-sm"
             aria-describedby="claude-compaction-threshold-hint"
           />
@@ -207,7 +207,7 @@ function PolicyFormBody({ data, setSetting }: PolicyFormBodyProps) {
             data-testid="claude-compaction-pre-compact-instruction"
             rows={4}
             value={form.preCompactInstruction}
-            onChange={(e) => setForm((s) => ({ ...s, preCompactInstruction: e.target.value }))}
+            onChange={(e) => { setForm((s) => ({ ...s, preCompactInstruction: e.target.value })); }}
             placeholder="Read the claude-compaction-restore skill and prepare for compaction."
             className="border border-outline-variant bg-surface-lowest text-on-surface px-2 py-1 font-mono text-sm"
           />
@@ -226,7 +226,7 @@ function PolicyFormBody({ data, setSetting }: PolicyFormBodyProps) {
             data-testid="claude-compaction-compact-instruction"
             rows={3}
             value={form.compactInstruction}
-            onChange={(e) => setForm((s) => ({ ...s, compactInstruction: e.target.value }))}
+            onChange={(e) => { setForm((s) => ({ ...s, compactInstruction: e.target.value })); }}
             placeholder="Optional. Sent as /compact <instruction> when OpenRig triggers compaction."
             className="border border-outline-variant bg-surface-lowest text-on-surface px-2 py-1 font-mono text-sm"
           />
@@ -245,7 +245,7 @@ function PolicyFormBody({ data, setSetting }: PolicyFormBodyProps) {
             data-testid="claude-compaction-message-inline"
             rows={4}
             value={form.messageInline}
-            onChange={(e) => setForm((s) => ({ ...s, messageInline: e.target.value }))}
+            onChange={(e) => { setForm((s) => ({ ...s, messageInline: e.target.value })); }}
             placeholder="Optional override. Leave blank to use the instruction file path below."
             className="border border-outline-variant bg-surface-lowest text-on-surface px-2 py-1 font-mono text-sm"
           />
@@ -265,7 +265,7 @@ function PolicyFormBody({ data, setSetting }: PolicyFormBodyProps) {
             data-testid="claude-compaction-message-file-path"
             type="text"
             value={form.messageFilePath}
-            onChange={(e) => setForm((s) => ({ ...s, messageFilePath: e.target.value }))}
+            onChange={(e) => { setForm((s) => ({ ...s, messageFilePath: e.target.value })); }}
             placeholder="Path read at hook-fire time for extra restore instructions."
             className="border border-outline-variant bg-surface-lowest text-on-surface px-2 py-1 font-mono text-sm"
           />
@@ -285,7 +285,7 @@ function PolicyFormBody({ data, setSetting }: PolicyFormBodyProps) {
             data-testid="claude-compaction-post-restore-audit-instruction"
             rows={4}
             value={form.postRestoreAuditInstruction}
-            onChange={(e) => setForm((s) => ({ ...s, postRestoreAuditInstruction: e.target.value }))}
+            onChange={(e) => { setForm((s) => ({ ...s, postRestoreAuditInstruction: e.target.value })); }}
             placeholder="Read the claude-compaction-restore skill and audit restore read depth."
             className="border border-outline-variant bg-surface-lowest text-on-surface px-2 py-1 font-mono text-sm"
           />

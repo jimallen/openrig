@@ -20,8 +20,8 @@ describe("workspaces-n2rl: external live database during destroy", () => {
       expect(String(ready[0])).toContain("ready");
       const deps: DestroyDeps = {
         stopDaemon: vi.fn(() => Promise.resolve()), inspectListener: vi.fn(() => Promise.resolve({ kind: "unreachable" as const })),
-        findListeningPid: () => null, killProcess: () => {}, exists: existsSync,
-        renamePath: renameSync, removePath: (p) => rmSync(p, { recursive: true, force: true }),
+        findListeningPid: () => null, killProcess: () => { /* noop */ }, exists: existsSync,
+        renamePath: renameSync, removePath: (p) => { rmSync(p, { recursive: true, force: true }); },
         mkdirp: (p) => { mkdirSync(p, { recursive: true }); }, listManagedTmuxSessions: () => [],
         listManagedHcSeats: () => [], killHcSeat: () => Promise.resolve("killed" as const), sleep: () => Promise.resolve(), now: () => new Date("2026-01-01T00:00:00Z"),
         claimDatabase: createClaimDatabaseWithoutWaiting(() => join(root, "owner-locks")), findOpenFileHolders: findOpenFileHoldersWithLsof,
@@ -47,8 +47,8 @@ describe("workspaces-n2rl: external live database during destroy", () => {
       expect(db.prepare("SELECT count(*) AS n FROM queue_transition_wakes").get()).toEqual({ n: 0 });
       const deps: DestroyDeps = {
         stopDaemon: vi.fn(() => Promise.resolve()), inspectListener: vi.fn(() => Promise.resolve({ kind: "unreachable" as const })),
-        findListeningPid: () => null, killProcess: () => {}, exists: existsSync,
-        renamePath: renameSync, removePath: (p) => rmSync(p, { recursive: true, force: true }),
+        findListeningPid: () => null, killProcess: () => { /* noop */ }, exists: existsSync,
+        renamePath: renameSync, removePath: (p) => { rmSync(p, { recursive: true, force: true }); },
         mkdirp: (p) => { mkdirSync(p, { recursive: true }); }, listManagedTmuxSessions: () => [],
         listManagedHcSeats: () => [], killHcSeat: () => Promise.resolve("killed" as const), sleep: () => Promise.resolve(), now: () => new Date("2026-01-01T00:00:00Z"),
         claimDatabase: createClaimDatabaseWithoutWaiting(() => join(root, "owner-locks")), findOpenFileHolders: findOpenFileHoldersWithLsof,

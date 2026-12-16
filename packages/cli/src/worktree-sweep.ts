@@ -114,7 +114,7 @@ export async function realpathOr(p: string): Promise<string> {
 async function dirSizeKiB(dir: string): Promise<number | null> {
   return new Promise((resolve) => {
     execFile("du", ["-sk", dir], (err, stdout) => {
-      if (err && !stdout) return resolve(null);
+      if (err && !stdout) { resolve(null); return; }
       const n = Number(String(stdout).split(/\s+/)[0]);
       resolve(Number.isFinite(n) ? n : null);
     });
@@ -246,8 +246,11 @@ async function sweepRepo(
   const markers = opts.owner === undefined ? null : await readOwnerMarkers(commonDir);
   const ownerPresence = worktreeOwnerPresence(commonDir, opts.seatInventory ?? localWorktreeSeatInventory);
 
-  for (let i = 0; i < linked.length; i++) {
-    const wt = linked[i]!;
+  for (const [i, wt] of linked.entries()) {
+    const wtReal = linkedReal[i];
+    if (wtReal === undefined) {
+      throw new Error(`Missing resolved realpath for linked worktree '${wt.path}' at index ${String(i)}.`);
+    }
     if (opts.owner !== undefined && markers !== null) {
       const owner = ownerScopeOf(ownerMarkerOf(markers, wt.path), opts.owner);
       if (owner.scope === "out") continue;
@@ -270,7 +273,7 @@ async function sweepRepo(
       outcome: reasons.length === 0 ? "would-remove" : "kept",
       reasons,
       sizeKiB: dirExists ? await dirSizeKiB(wt.path) : null,
-      ...(probe.result?.processes ? { processes: probe.result.processes.filter((p) => surelyWithin(linkedReal[i]!, p.cwd)) } : {}),
+      ...(probe.result?.processes ? { processes: probe.result.processes.filter((p) => surelyWithin(wtReal, p.cwd)) } : {}),
     };
 
     if (verdict.outcome === "would-remove" && opts.apply) {

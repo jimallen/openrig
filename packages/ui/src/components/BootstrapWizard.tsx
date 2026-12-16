@@ -121,7 +121,7 @@ export function BootstrapWizard(): JSX.Element {
             data-testid="spec-input"
             type="text"
             value={sourceRef}
-            onChange={(e) => setSourceRef(e.target.value)}
+            onChange={(e) => { setSourceRef(e.target.value); }}
             placeholder="/path/to/rig.yaml or /path/to/bundle.rigbundle"
             className="font-mono text-body-md"
           />
@@ -208,7 +208,7 @@ export function BootstrapWizard(): JSX.Element {
                 ))}
               </div>
               <label className="flex items-center gap-spacing-2 text-label-sm mb-spacing-4">
-                <input type="checkbox" checked={autoApprove} onChange={(e) => setAutoApprove(e.target.checked)} />
+                <input type="checkbox" checked={autoApprove} onChange={(e) => { setAutoApprove(e.target.checked); }} />
                 Auto-approve all trusted actions
               </label>
             </>

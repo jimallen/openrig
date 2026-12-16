@@ -105,7 +105,7 @@ export function FilesWorkspace(): JSX.Element {
               root={selectedRoot}
               path={selectedFile}
               editMode={editMode}
-              onToggleEditMode={() => setEditMode((v) => !v)}
+              onToggleEditMode={() => { setEditMode((v) => !v); }}
             />
           )}
         </section>
@@ -157,7 +157,7 @@ function RootSelector({
                 type="button"
                 data-testid={`files-root-${r.name}`}
                 data-active={selectedRoot === r.name}
-                onClick={() => onSelect(r.name)}
+                onClick={() => { onSelect(r.name); }}
                 className={`flex w-full items-center justify-between gap-2 px-2 py-1 text-left font-mono text-[10px] hover:bg-surface-low ${
                   selectedRoot === r.name ? "bg-surface-high/80 text-on-surface" : "text-on-surface"
                 }`}
@@ -178,13 +178,13 @@ function Breadcrumbs({ root, path, onNavigate }: { root: string; path: string; o
   const segments = path ? path.split("/") : [];
   return (
     <nav data-testid="files-breadcrumbs" className="flex flex-wrap items-baseline gap-1 border-b border-outline-variant px-2 py-1 font-mono text-[10px] text-on-surface">
-      <button type="button" onClick={() => onNavigate("")} className="font-bold hover:underline">{root}</button>
+      <button type="button" onClick={() => { onNavigate(""); }} className="font-bold hover:underline">{root}</button>
       {segments.map((seg, idx) => {
         const accumulated = segments.slice(0, idx + 1).join("/");
         return (
           <span key={accumulated}>
             <span className="mx-0.5 text-on-surface-variant">/</span>
-            <button type="button" onClick={() => onNavigate(accumulated)} className="hover:underline">
+            <button type="button" onClick={() => { onNavigate(accumulated); }} className="hover:underline">
               {seg}
             </button>
           </span>
@@ -209,7 +209,7 @@ function DirectoryTree({
 }) {
   const list = useFilesList(root, path);
   if (list.isLoading) return <div className="p-3 font-mono text-[10px] text-on-surface-variant">Loading…</div>;
-  if (list.isError) return <div data-testid="files-list-error" className="p-3 font-mono text-[10px] text-red-600">{(list.error)?.message ?? "Error loading directory."}</div>;
+  if (list.isError) return <div data-testid="files-list-error" className="p-3 font-mono text-[10px] text-red-600">{list.error.message || "Error loading directory."}</div>;
   if (!list.data || list.data.entries.length === 0) {
     return <div className="p-3 font-mono text-[10px] text-on-surface-variant">Empty directory.</div>;
   }
@@ -220,7 +220,7 @@ function DirectoryTree({
           <button
             type="button"
             data-testid="files-up"
-            onClick={() => onEnterDir(parentPath(path))}
+            onClick={() => { onEnterDir(parentPath(path)); }}
             className="block w-full px-2 py-1 text-left font-mono text-[10px] text-on-surface-variant hover:bg-surface-low"
           >
             ..
@@ -237,7 +237,7 @@ function DirectoryTree({
               type="button"
               data-testid={`files-entry-${rel}`}
               data-type={entry.type}
-              onClick={() => isFile ? onSelectFile(rel) : entry.type === "dir" ? onEnterDir(rel) : undefined}
+              onClick={() => { if (isFile) onSelectFile(rel); else if (entry.type === "dir") onEnterDir(rel); }}
               disabled={entry.type === "other"}
               className={`block w-full px-2 py-1 text-left font-mono text-[10px] ${
                 entry.type === "other"
@@ -294,7 +294,7 @@ function FileContentPanel({
       </header>
       <div className="flex-1 min-h-0 overflow-y-auto">
         {read.isLoading && <div className="p-4 font-mono text-[10px] text-on-surface-variant">Loading…</div>}
-        {read.isError && <div data-testid="files-read-error" className="p-4 font-mono text-[10px] text-red-600">{(read.error)?.message ?? "Error loading file."}</div>}
+        {read.isError && <div data-testid="files-read-error" className="p-4 font-mono text-[10px] text-red-600">{read.error.message || "Error loading file."}</div>}
         {read.data && (
           editMode
             ? <FileEditor root={root} path={path} read={read.data} />
@@ -400,7 +400,7 @@ function SpecValidationPanel({ kind, yaml }: { kind: "rig" | "agent"; yaml: stri
   if (review.isError) {
     return (
       <div data-testid="files-spec-validation-error" className="mb-3 border border-red-400 bg-red-50 px-3 py-2 font-mono text-[10px] text-red-900">
-        Validation failed to run: {(review.error)?.message ?? "unknown error"}
+        Validation failed to run: {review.error.message || "unknown error"}
       </div>
     );
   }
@@ -488,7 +488,7 @@ function FileEditor({ root, path, read }: { root: string; path: string; read: Fi
                     setConflict({ currentMtime: result.currentMtime, currentContentHash: result.currentContentHash });
                   } else {
                     setSavedIndicator(true);
-                    setTimeout(() => setSavedIndicator(false), 2000);
+                    setTimeout(() => { setSavedIndicator(false); }, 2000);
                   }
                 },
                 onError: (err) => {
@@ -538,7 +538,7 @@ function FileEditor({ root, path, read }: { root: string; path: string; read: Fi
       <textarea
         data-testid="files-editor-textarea"
         value={draft}
-        onChange={(e) => setDraft(e.target.value)}
+        onChange={(e) => { setDraft(e.target.value); }}
         className="flex-1 min-h-0 resize-none border-0 bg-background p-3 font-mono text-[11px] leading-relaxed text-on-surface outline-none"
         spellCheck={false}
       />

@@ -23,7 +23,7 @@ describe("TopologyViewModeTabs trailing slot — a11y structure", () => {
       <TopologyViewModeTabs
         tabs={tabs}
         active="a"
-        onSelect={() => {}}
+        onSelect={() => { /* noop */ }}
         testIdPrefix="t1"
       />,
     );
@@ -37,7 +37,7 @@ describe("TopologyViewModeTabs trailing slot — a11y structure", () => {
       <TopologyViewModeTabs
         tabs={tabs}
         active="a"
-        onSelect={() => {}}
+        onSelect={() => { /* noop */ }}
         testIdPrefix="t2"
         trailing={<button data-testid="my-action">Action</button>}
       />,
@@ -64,7 +64,7 @@ describe("TopologyViewModeTabs trailing slot — a11y structure", () => {
       <TopologyViewModeTabs
         tabs={tabs}
         active="a"
-        onSelect={() => {}}
+        onSelect={() => { /* noop */ }}
         testIdPrefix="t3"
         trailing={<span data-testid="placement-marker">x</span>}
       />,
@@ -78,7 +78,7 @@ describe("TopologyViewModeTabs trailing slot — a11y structure", () => {
       <TopologyViewModeTabs
         tabs={tabs}
         active="a"
-        onSelect={() => {}}
+        onSelect={() => { /* noop */ }}
         testIdPrefix="t4"
         trailing={<button data-testid="trailing-button">Trailing</button>}
       />,

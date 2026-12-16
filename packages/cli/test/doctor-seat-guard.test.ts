@@ -7,6 +7,7 @@ import { runDoctorChecks, type DoctorDeps } from "../src/commands/doctor.js";
 import type { SeatProcess } from "../src/seat-process-environments.js";
 import { claudeRigBodyGuardGroup, withRigBodyGuard } from "../../daemon/src/adapters/claude-rig-body-guard.js";
 import { stubConfigStore } from "./helpers/stub-config-store.js";
+import { must } from "./helpers/must.js";
 
 const HOME = "/home/u/.openrig";
 const NODE = "/opt/node-v22/bin/node";
@@ -25,8 +26,8 @@ function makeDeps(seats: SeatProcess[] | null, present: Set<string>): DoctorDeps
       transcripts: { enabled: true, path: "/tmp/openrig/transcripts", lines: 1000, pollIntervalSeconds: 2 },
     }),
     platform: "linux",
-    mkdirp: () => {},
-    checkWritable: () => {},
+    mkdirp: () => { /* noop */ },
+    checkWritable: () => { /* noop */ },
     readHcHello: () => Promise.resolve({ kind: "no_core", detail: "fixture: no core" }),
     pluginsDir: "/nonexistent-plugins",
     readSeatProcesses: () => seats,
@@ -107,7 +108,8 @@ describe.runIf(process.platform === "linux")("o9o.173: the seat's command line i
     // workspaces-o9o.185: the real /proc reader, given only this test's own child (never the rest of the host).
     const { readSeatProcesses } = await import("../src/seat-process-environments.js");
     const deps = makeDeps(null, new Set());
-    deps.readSeatProcesses = () => readSeatProcesses({ pids: [child.pid!] });
+    const childPid = must(child.pid, "child.pid");
+    deps.readSeatProcesses = () => readSeatProcesses({ pids: [childPid] });
     deps.seatGuardFiles = { isExecutable: (f) => f === process.execPath, isFile: (f) => f === process.execPath };
     const check = runDoctorChecks(deps).checks.find((c) => c.name === "running_seats_guard");
     expect(check?.message).toContain(`${session} (missing: guard script /gone/o9o173/rig-body-guard.cjs)`);

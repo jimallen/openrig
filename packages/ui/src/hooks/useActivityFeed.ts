@@ -128,7 +128,7 @@ export function useActivityFeed(): UseActivityFeedResult {
   }, [queryClient]);
 
   useEffect(() => {
-    const unsubscribeEvents = subscribeTopologyEvents((event) => addEvent(event));
+    const unsubscribeEvents = subscribeTopologyEvents((event) => { addEvent(event); });
     const unsubscribeStatus = subscribeTopologyEventStatus((status) => {
       setConnected(status.connected);
     });
@@ -232,7 +232,12 @@ export function eventSummary(event: ActivityEvent): string {
     case "restore.started":
       return rigTail ? `restore rig#${rigTail} started` : "restore started";
     case "restore.completed": {
-      const nodes = Array.isArray(p["result"]) ? p["result"] : ((p["result"] as Record<string, unknown>)?.["nodes"] as unknown[]) ?? [];
+      const res = p["result"];
+      const nodes = Array.isArray(res)
+        ? res
+        : res !== null && typeof res === "object" && "nodes" in res && Array.isArray(res.nodes)
+          ? res.nodes
+          : [];
       return rigTail ? `restore rig#${rigTail} ${String(nodes.length)} nodes restored` : `restore ${String(nodes.length)} nodes restored`;
     }
     case "node.launched":

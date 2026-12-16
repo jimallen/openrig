@@ -53,9 +53,9 @@ import { createTuiSessionStop } from "./session-stop.js";
 
 function replaceControlCharsWithSpace(text: string): string {
   let out = "";
-  for (let i = 0; i < text.length; i++) {
-    const code = text.charCodeAt(i);
-    out += code <= 0x1f || code === 0x7f ? " " : text[i]!;
+  for (const ch of text) {
+    const code = ch.charCodeAt(0);
+    out += code <= 0x1f || code === 0x7f ? " " : ch;
   }
   return out;
 }
@@ -84,7 +84,7 @@ async function run(): Promise<void> {
   const timeSetting: Promise<unknown> = new Promise((resolve) => {
     execFile(cliExecutable, cliArgs(["config", "get", "ui.timezone", "--json"]), { timeout: 5000, maxBuffer: 8192 }, (err, stdout, stderr) => {
       timeReadWarning = !!err || stderr.includes("ui.timezone");
-      if (err) return resolve(null);
+      if (err) { resolve(null); return; }
       try {
         const parsed: unknown = JSON.parse(stdout);
         resolve(parsed !== null && typeof parsed === "object" && "value" in parsed ? (parsed as { value?: unknown }).value : undefined);
@@ -97,8 +97,8 @@ async function run(): Promise<void> {
   // without it (an older CLI) stops the TUI here, before anything starts (F3); with no CLI entry at all the client sends no token.
   let home: HomeTokenTransport | null = null;
   if (cliEntry && !demo) home = await cliHomeTokenTransport(cliEntry, (moduleUrl) => import(moduleUrl));
-  let reportRefusal: (refusal: DaemonRefusal & { origin: RefusalOrigin; presentation: "caller" | "session" }) => void = () => {};
-  const client = demo ? null : homeTokenDaemonClient(argOf(args, "--url"), home, undefined, { report: refusal => reportRefusal(refusal) });
+  let reportRefusal: (refusal: DaemonRefusal & { origin: RefusalOrigin; presentation: "caller" | "session" }) => void = () => { /* bound once startup initializes */ };
+  const client = demo ? null : homeTokenDaemonClient(argOf(args, "--url"), home, undefined, { report: refusal => { reportRefusal(refusal); } });
   const publicDaemonError = (error: unknown): string =>
     redactHostUrlInText(error instanceof Error ? error.message : String(error), client?.baseUrl ?? "");
   let startup: StartupController | null = null;
@@ -149,7 +149,7 @@ async function run(): Promise<void> {
   const selectedRigName = (): string | null =>
     view.get().drill.find((part) => part.kind === "rig")?.name ?? null;
   const live = client
-    ? createLiveRefresh({ target: client.baseUrl, scopeKey: () => pageReadKey(view.get()), hydrate: (page, signal) => hydrateSnapshot(client.forPage(page, signal), reviewCache, view.get().scopesMission, selectedSliceDirectory(), selectedRigName(), view.get()), streamTail: () => readStreamTail(client), onFrame: () => draw(), now: () => Date.now() })
+    ? createLiveRefresh({ target: client.baseUrl, scopeKey: () => pageReadKey(view.get()), hydrate: (page, signal) => hydrateSnapshot(client.forPage(page, signal), reviewCache, view.get().scopesMission, selectedSliceDirectory(), selectedRigName(), view.get()), streamTail: () => readStreamTail(client), onFrame: () => { draw(); }, now: () => Date.now() })
     : null;
   let motionTimer: NodeJS.Timeout | null = null;
   // S19 AM-R18 — the open view updates ITSELF: oracle pushes drive the refresh owner.
@@ -166,6 +166,7 @@ async function run(): Promise<void> {
   let previousPage: { state: ReturnType<typeof view.get>; snapshot: FleetSnapshot } | undefined;
   let changeEvents: ReturnType<typeof subscribeEventStream> | null = null;
   let recoveryRefused = false;
+  const isRecoveryRefused = (): boolean => recoveryRefused;
   function stopRecovery(): void {
     if (recoveryRefused) return;
     recoveryRefused = true;
@@ -179,7 +180,7 @@ async function run(): Promise<void> {
     liveEnabled = true;
     // workspaces-di2: the daemon's durable change stream (every rig, replay on reconnect), translated by the adapter into the
     // view's own signals; each one re-reads the routes, none carries state.
-    changeEvents ??= subscribeEventStream({ open: (lastEventId) => client.openFleetEvents(lastEventId), translate: fleetSignalOf, onEvent: (signal) => { if (signal.kind === "proof") reviewCache.clear(); live.signal(signal.kind); }, onStatus: (status) => live.connectionStatus(status) });
+    changeEvents ??= subscribeEventStream({ open: (lastEventId) => client.openFleetEvents(lastEventId), translate: fleetSignalOf, onEvent: (signal) => { if (signal.kind === "proof") reviewCache.clear(); live.signal(signal.kind); }, onStatus: (status) => { live.connectionStatus(status); } });
     return true;
   }
   function commandContext() {
@@ -188,8 +189,8 @@ async function run(): Promise<void> {
 
   function draw(): void {
     if (nativeAttached || shuttingDown) return;
-    const cols = process.stdout.columns ?? 120;
-    const rows = process.stdout.rows ?? 32;
+    const cols = Number.isFinite(process.stdout.columns) ? process.stdout.columns : 120;
+    const rows = Number.isFinite(process.stdout.rows) ? process.stdout.rows : 32;
     const nowMs = Date.now();
     if (live) {
       const next = live.snapshot();
@@ -284,20 +285,20 @@ async function run(): Promise<void> {
       await live?.refresh();
       if (revision !== inputRevision) return;
       const current = live?.snapshot() ?? snapshot;
-      const host = current.hosts.find((host) => host.rigs.some((entry) => entry.id === rig?.rigId));
+      const host = rig ? current.hosts.find((host) => host.rigs.some((entry) => entry.id === rig.rigId)) : undefined;
       if (rig && host) {
         view.dispatch({ type: "drill", resource: "rig", name: rig.rigName, target: { host: host.name } });
         await live?.refresh();
       }
       if (revision !== inputRevision) return;
-      if (seat && host) view.dispatch({ type: "drill", resource: "agent", name: seat.observed.sessionName, target: { host: host.name, rig: rig!.rigName } });
+      if (seat && rig && host) view.dispatch({ type: "drill", resource: "agent", name: seat.observed.sessionName, target: { host: host.name, rig: rig.rigName } });
       draw();
     },
   });
   async function refreshCrashCart(origin: "ambient" | "action" = "action"): Promise<void> {
-    if (recoveryRefused) return;
+    if (isRecoveryRefused()) return;
     const probe = await probeCrashCart(runCrashCartVerb);
-    if (recoveryRefused) return;
+    if (isRecoveryRefused()) return;
     if (origin === "ambient" && probe.refusal) {
       reportRefusal({ ...probe.refusal, origin, presentation: "session" });
       return;
@@ -352,7 +353,7 @@ async function run(): Promise<void> {
     restoreCancelRequested = false;
     restoreScrollOffset = 0;
     new Promise<void>((resolve, reject) =>
-      execFile("rig", ["daemon", "start"], daemonStartExecOptions(process.env), (err) => (err ? reject(err instanceof Error ? err : new Error(err.message)) : resolve())),
+      execFile("rig", ["daemon", "start"], daemonStartExecOptions(process.env), (err) => { if (err) reject(err instanceof Error ? err : new Error(err.message)); else resolve(); }),
     )
       .then(() => { if (!recoveryRefused) pollRestore(daemonClient); })
       .catch((e: unknown) => {
@@ -381,14 +382,17 @@ async function run(): Promise<void> {
     }
     if (action === "start-daemon") {
       let startArgs: string[];
-      try { startArgs = daemonStartArgs(client!.baseUrl); }
+      try {
+        if (!client) throw new Error("start-daemon requires a daemon client");
+        startArgs = daemonStartArgs(client.baseUrl);
+      }
       catch (error) {
         crashCartOpts = { unavailable: publicDaemonError(error) };
         draw();
         return;
       }
       startingDaemon = true;
-      crashCartOpts = { ...crashCartOpts, starting: client!.baseUrl };
+      crashCartOpts = { ...crashCartOpts, starting: client.baseUrl };
       draw();
       execFile(cliExecutable, cliArgs(startArgs), daemonStartExecOptions(process.env), (error, stdout, stderr) => {
         if (recoveryRefused) return;

@@ -84,7 +84,7 @@ function InlineMedia({ media, ctx, full }: { media: ReviewMedia; ctx: EvidenceCo
           ref={(el) => {
             if (el && autoplay && el.paused) {
               el.muted = true;
-              void el.play().catch(() => {});
+              void el.play().catch(() => { /* autoplay blocked by browser policy */ });
             }
           }}
           onLoadedMetadata={(e) => {
@@ -103,11 +103,11 @@ function InlineMedia({ media, ctx, full }: { media: ReviewMedia; ctx: EvidenceCo
         alt={media.caption}
         loading="lazy"
         title="opens the large view"
-        onClick={() => setZoom(true)}
+        onClick={() => { setZoom(true); }}
         className="block w-full cursor-zoom-in border border-outline-variant"
       />
       <figcaption className="mt-0.5 font-mono text-[9px] uppercase text-on-surface-variant">{media.caption}</figcaption>
-      {zoom ? <Lightbox src={src} alt={media.caption} onClose={() => setZoom(false)} /> : null}
+      {zoom ? <Lightbox src={src} alt={media.caption} onClose={() => { setZoom(false); }} /> : null}
     </figure>
   );
 }
@@ -158,7 +158,7 @@ function DeliveredSection({ d, ctx, attributed }: { d: ComposedSliceReview["deli
               <button
                 type="button"
                 data-testid={`delivered-item-${String(i)}`}
-                onClick={() => setOpenIdx(open ? null : i)}
+                onClick={() => { setOpenIdx(open ? null : i); }}
                 className="flex w-full flex-col gap-y-1 px-3 py-2 text-left hover:bg-surface-variant/30 sm:flex-row sm:flex-wrap sm:items-baseline sm:gap-x-3"
               >
                 <span className="min-w-0 flex-1 text-[12px] leading-snug text-on-surface">{item.promised.text}</span>
@@ -329,31 +329,34 @@ export function SliceReviewTab({
         ) : null}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <LockStamp lock={data.plan.lock} label="plan-lock (this set gets built)" />
-          {data.plan.ssotPath ? (
-            <FileReferenceTrigger
-              testId="plan-full-prd"
-              className="font-mono text-[10px] uppercase text-on-surface-variant underline underline-offset-2 hover:text-on-surface"
-              data={{
-                path: data.plan.ssotPath,
-                kind: "markdown",
-                root: ctx.root ?? undefined,
-                // ssotPath is WORKSPACE-relative; the fetchable target under
-                // the resolved root is the slice-dir FILE. relPath "" is a
-                // LEGAL exact-root resolution -> the bare filename (the
-                // 23ca5031 over-prefix class); relPath null -> no root
-                // target, absolutePath is the fallback.
-                readPath:
-                  ctx.relPath !== null
-                    ? ctx.relPath
-                      ? `${ctx.relPath}/${data.plan.ssotPath.split("/").pop()!}`
-                      : data.plan.ssotPath.split("/").pop()!
-                    : undefined,
-                absolutePath: ctx.slicePath ? `${ctx.slicePath}/${data.plan.ssotPath.split("/").pop()!}` : null,
-              }}
-            >
-              full PRD →
-            </FileReferenceTrigger>
-          ) : null}
+          {data.plan.ssotPath ? (() => {
+            const ssotFileName = data.plan.ssotPath.slice(data.plan.ssotPath.lastIndexOf("/") + 1);
+            return (
+              <FileReferenceTrigger
+                testId="plan-full-prd"
+                className="font-mono text-[10px] uppercase text-on-surface-variant underline underline-offset-2 hover:text-on-surface"
+                data={{
+                  path: data.plan.ssotPath,
+                  kind: "markdown",
+                  root: ctx.root ?? undefined,
+                  // ssotPath is WORKSPACE-relative; the fetchable target under
+                  // the resolved root is the slice-dir FILE. relPath "" is a
+                  // LEGAL exact-root resolution -> the bare filename (the
+                  // 23ca5031 over-prefix class); relPath null -> no root
+                  // target, absolutePath is the fallback.
+                  readPath:
+                    ctx.relPath !== null
+                      ? ctx.relPath
+                        ? `${ctx.relPath}/${ssotFileName}`
+                        : ssotFileName
+                      : undefined,
+                  absolutePath: ctx.slicePath ? `${ctx.slicePath}/${ssotFileName}` : null,
+                }}
+              >
+                full PRD →
+              </FileReferenceTrigger>
+            );
+          })() : null}
         </div>
       </section>
 

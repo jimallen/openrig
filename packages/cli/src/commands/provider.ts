@@ -58,7 +58,7 @@ interface HostUsageAnomaly {
 
 interface HostUsageRow {
   provider?: string;
-  state: string;
+  state?: string;
   resetsAt?: string | null;
   unknownReason?: string | null;
   windows?: HostUsageWindow[];
@@ -582,7 +582,7 @@ export function providerCommand(depsOverride?: StatusDeps): Command {
         const providers = opts.provider ? [opts.provider] : ["codex", "claude"];
         const answered = await Promise.all(providers.map(async (provider) => ({
           provider,
-          answer: await client.post<UsageRefreshResponse>("/api/provider/usage/refresh", { provider }, { timeoutMs: 60_000 }),
+          answer: await client.post<UsageRefreshResponse | null | undefined>("/api/provider/usage/refresh", { provider }, { timeoutMs: 60_000 }),
         })));
         // Bare --refresh keeps main's Codex exit: Claude is read too, but where it doesn't apply on this host
         // (no claude, no login, not a subscription login), or the daemon has no Claude refresh (400/404, an
@@ -596,9 +596,10 @@ export function providerCommand(depsOverride?: StatusDeps): Command {
           return reason === "binary_not_found" || reason === "not_logged_in" || reason === "not_subscription_login";
         };
         const counted = answered.filter((a) => !notApplicable(a));
-        if (counted.length > 0 && counted.every((a) => a.answer.status === 409 && !isDaemonRefusal(a.answer))) {
+        const firstCounted = counted[0];
+        if (firstCounted && counted.every((a) => a.answer.status === 409 && !isDaemonRefusal(a.answer))) {
           // The switch is off: one line naming it (the first provider's message).
-          const p = counted[0]!.answer.data ?? {};
+          const p = firstCounted.answer.data ?? {};
           console.error(p.message ?? "Codex usage windows are off (provider.usage_windows)");
           process.exitCode = 1;
           return;
@@ -620,7 +621,7 @@ export function providerCommand(depsOverride?: StatusDeps): Command {
             refreshExit = Math.max(refreshExit, process.exitCode === 2 ? 2 : 1);
             continue;
           }
-          if (answer.data.refresh?.outcome === "failed") refreshExit = Math.max(refreshExit, 1);
+          if (!answer.data || answer.data.refresh?.outcome === "failed") refreshExit = Math.max(refreshExit, 1);
         }
         process.exitCode = undefined;
       }

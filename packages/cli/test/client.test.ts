@@ -2,11 +2,12 @@ import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import http from "node:http";
 import { DaemonClient, DaemonConnectionError, formatDaemonHostForUrl } from "../src/client.js";
 import { NO_HOME_DAEMON_URL } from "../src/home-daemon-address.js";
+import { must } from "./helpers/must.js";
 
 // Lightweight test server that echoes request info as JSON
 function createEchoServer(): { server: http.Server; port: number; close: () => Promise<void> } {
   const server = http.createServer((req, res) => {
-    const url = new URL(req.url!, `http://localhost`);
+    const url = new URL(must(req.url, "req.url"), `http://localhost`);
 
     // POST /api/conflict -> 409 (for non-2xx test)
     if (req.method === "POST" && url.pathname === "/api/conflict") {
@@ -49,7 +50,7 @@ function createEchoServer(): { server: http.Server; port: number; close: () => P
   return {
     server,
     port: 0,
-    close: () => new Promise<void>((resolve) => server.close(() => resolve())),
+    close: () => new Promise<void>((resolve) => server.close(() => { resolve(); })),
   };
 }
 

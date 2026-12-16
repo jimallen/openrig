@@ -95,5 +95,6 @@ export async function resolveDaemonState(deps: ResolveDaemonDeps): Promise<Daemo
     if (verdict.state !== "unverified" || verdict.lastProbe.result === "guided") return verdict;
     if (i < max - 1) await deps.sleep(delay);
   }
-  return verdict!;
+  if (verdict === undefined) throw new Error("resolveDaemonState: expected at least one probe");
+  return verdict;
 }

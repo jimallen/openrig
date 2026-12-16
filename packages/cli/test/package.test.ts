@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeAll, afterAll } from "vitest";
 import { stubChildProcess } from "./helpers/stub-child-process.js";
+import { must } from "./helpers/must.js";
 import http from "node:http";
 import { Command } from "commander";
 import { packageCommand } from "../src/commands/package.js";
@@ -74,7 +75,7 @@ let capturedBodies: Record<string, unknown>[] = [];
 
 function createMockDaemon() {
   const server = http.createServer((req, res) => {
-    const url = new URL(req.url!, "http://localhost");
+    const url = new URL(must(req.url, "req.url"), "http://localhost");
 
     // healthz
     if (url.pathname === "/healthz") {
@@ -110,7 +111,7 @@ function createMockDaemon() {
   function handleRoute(pathname: string, body: Record<string, unknown>, res: http.ServerResponse) {
     // POST /api/packages/validate
     if (pathname === "/api/packages/validate") {
-      const sourceRef = body["sourceRef"] as string ?? "";
+      const sourceRef = (body["sourceRef"] as string | undefined) ?? "";
       if (sourceRef.includes("invalid")) {
         res.writeHead(400, { "Content-Type": "application/json" });
         res.end(JSON.stringify({ valid: false, errors: ["name is required", "version is required"] }));
@@ -138,7 +139,7 @@ function createMockDaemon() {
 
     // POST /api/packages/plan
     if (pathname === "/api/packages/plan") {
-      const sourceRef = body["sourceRef"] as string ?? "";
+      const sourceRef = (body["sourceRef"] as string | undefined) ?? "";
       if (sourceRef.includes("conflict")) {
         res.writeHead(200, { "Content-Type": "application/json" });
         res.end(JSON.stringify({
@@ -173,7 +174,7 @@ function createMockDaemon() {
 
     // POST /api/packages/install
     if (pathname === "/api/packages/install") {
-      const sourceRef = body["sourceRef"] as string ?? "";
+      const sourceRef = (body["sourceRef"] as string | undefined) ?? "";
       if (sourceRef.includes("conflict")) {
         res.writeHead(409, { "Content-Type": "application/json" });
         res.end(JSON.stringify({
@@ -271,7 +272,7 @@ function createMockDaemon() {
 
   return {
     server,
-    close: () => new Promise<void>((r) => server.close(() => r())),
+    close: () => new Promise<void>((r) => server.close(() => { r(); })),
     listen: () => new Promise<number>((r) => {
       server.listen(0, "127.0.0.1", () => {
         const addr = server.address();
@@ -476,12 +477,11 @@ describe("rig package", () => {
     ]));
 
     // Find the install request body (last POST to /api/packages/install)
-    const installBody = capturedBodies[capturedBodies.length - 1];
-    expect(installBody).toBeTruthy();
-    expect(installBody!["sourceRef"]).toBe("/valid/path");
-    expect(installBody!["targetRoot"]).toBe("/my-repo");
-    expect(installBody!["runtime"]).toBe("codex");
-    expect(installBody!["roleName"]).toBe("worker");
-    expect(installBody!["allowMerge"]).toBe(true);
+    const installBody = must(capturedBodies.at(-1), "install request body");
+    expect(installBody["sourceRef"]).toBe("/valid/path");
+    expect(installBody["targetRoot"]).toBe("/my-repo");
+    expect(installBody["runtime"]).toBe("codex");
+    expect(installBody["roleName"]).toBe("worker");
+    expect(installBody["allowMerge"]).toBe(true);
   });
 });

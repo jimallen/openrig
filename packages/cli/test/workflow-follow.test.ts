@@ -70,7 +70,7 @@ function makeHarness(opts: HarnessOpts) {
   const io: FollowIo = {
     out: (line) => outLines.push(line),
     err: (line) => errLines.push(line),
-    sleep: async () => {},
+    sleep: async () => { /* noop */ },
     fetchImpl: () => {
       const body = opts.streams[Math.min(streamCall, opts.streams.length - 1)];
       streamCall += 1;
@@ -236,7 +236,7 @@ describe("workflow-follow (WF3 FR-1)", () => {
 };
     expect(await followInstance(h.client, "WF1", { json: true, io: h.io, maxReconnects: 0 })).toBe(EXIT_WORKFLOW_FAILED);
     expect(sleeps).toBe(1);
-    expect((JSON.parse(h.outLines.at(-1)!) as { status: string }).status).toBe("aborted");
+    expect((JSON.parse(must(h.outLines.at(-1), "final JSON output line")) as { status: string }).status).toBe("aborted");
   });
 
   it("drop → announced reconnect; exhausted reconnects → announced poll fallback that resolves the outcome", async () => {
@@ -311,7 +311,7 @@ describe("run proceeds to follow on the daemon's NESTED instantiate shape (walk-
           },
         }),
     };
-    const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+    const logSpy = vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
     const program = createProgram({ workflowDeps: deps });
     program.exitOverride();
     await program.parseAsync([

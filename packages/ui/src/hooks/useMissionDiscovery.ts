@@ -160,12 +160,21 @@ export function useMissionDiscovery(opts?: { enabled?: boolean }): UseMissionDis
     };
   }
 
+  if (!chosenRoot) {
+    return {
+      missions: [],
+      unavailable: false,
+      isLoading,
+      hint: null,
+    };
+  }
+
   const entries = listQuery.data?.entries ?? [];
   const missions: DiscoveredMission[] = entries
     .filter((e) => e.type === "dir")
     .map((e) => ({
       name: e.name,
-      root: chosenRoot!.name,
+      root: chosenRoot.name,
       path: missionsRelPath ? `${missionsRelPath}/${e.name}` : e.name,
     }))
     .sort((a, b) => a.name.localeCompare(b.name));

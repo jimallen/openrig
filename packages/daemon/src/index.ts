@@ -221,37 +221,41 @@ export function startWakeLadderScheduler(db: import("better-sqlite3").Database, 
   // engine — the port is built from the live gateway subsystem, which exists by
   // the time the scheduler starts (post-bind). Absence (a gateway-less daemon
   // variant) keeps the honest unwired floor, never a silent green.
-  const deliveryEngine = deps.gatewaySubsystem
+  const gatewaySubsystem = deps.gatewaySubsystem;
+  const deliveryEngine = gatewaySubsystem
     ? makeOperatorDeliveryEngine({
         humanFiles: nodeHumanRegistryFiles,
         bufferFiles: nodeDispatchBufferFiles,
         home: OPENRIG_HOME,
         slackFiles: nodeSlackConfigFiles,
         queueRepo,
-        dispatch: (op, ref, payload, opts) => deps.gatewaySubsystem!.dispatch(op, ref, payload, opts),
+        dispatch: (op, ref, payload, opts) => gatewaySubsystem.dispatch(op, ref, payload, opts),
       })
     : undefined;
   const scheduler = new WakeLadderScheduler({
-    runTick: () => composeRunWakeLadderTick({
-      settings: openSettingsStore(),
-      loadHumanRegistry: () => loadHumanRegistry(getOpenRigHome(), nodeHumanRegistryFiles),
-      wakeSuspendOverride: process.env[WAKE_SUSPEND_OVERRIDE_ENV],
-      db,
-      queueRepo,
-      status,
-      ...(deliveryEngine ? { deliveryEngine } : {}),
-      readPromptState: composePromptStateReader({
-        db, sessionNames: queueRepo.sessionNames,
-        getSeatState: (nodeId) => deps.seatActivityService?.getSeatState(nodeId),
-        getLatestHook: (sessionName) => deps.agentActivityStore?.getLatestForNode({ sessionName }),
-      }),
-      ...(deps.providerService
-        ? { getProviderReadModel: () => deps.providerService!.getReadModel() }
-        : {}),
-      ...(deps.usageLimitJitterSeconds !== undefined
-        ? { usageLimitJitterSeconds: deps.usageLimitJitterSeconds }
-        : {}),
-    }),
+    runTick: () => {
+      const providerService = deps.providerService;
+      return composeRunWakeLadderTick({
+        settings: openSettingsStore(),
+        loadHumanRegistry: () => loadHumanRegistry(getOpenRigHome(), nodeHumanRegistryFiles),
+        wakeSuspendOverride: process.env[WAKE_SUSPEND_OVERRIDE_ENV],
+        db,
+        queueRepo,
+        status,
+        ...(deliveryEngine ? { deliveryEngine } : {}),
+        readPromptState: composePromptStateReader({
+          db, sessionNames: queueRepo.sessionNames,
+          getSeatState: (nodeId) => deps.seatActivityService?.getSeatState(nodeId),
+          getLatestHook: (sessionName) => deps.agentActivityStore?.getLatestForNode({ sessionName }),
+        }),
+        ...(providerService
+          ? { getProviderReadModel: () => providerService.getReadModel() }
+          : {}),
+        ...(deps.usageLimitJitterSeconds !== undefined
+          ? { usageLimitJitterSeconds: deps.usageLimitJitterSeconds }
+          : {}),
+      });
+    },
     tickIntervalMs: resolveWakeRetryIntervalSeconds(openSettingsStore()) * 1000,
   });
   scheduler.start();

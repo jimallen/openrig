@@ -13,6 +13,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DaemonClient } from "../src/client.js";
+import { must } from "./helpers/must.js";
 
 afterEach(() => { vi.unstubAllEnvs(); });
 
@@ -97,7 +98,7 @@ async function server(handler: (req: IncomingMessage, res: ServerResponse) => vo
   const srv = createServer((req, res) => { seen.push({ path: req.url ?? "", auth: req.headers.authorization }); handler(req, res); });
   await new Promise<void>((resolve, reject) => srv.once("error", reject).listen(0, "127.0.0.1", resolve));
   const url = `http://127.0.0.1:${String((srv.address() as AddressInfo).port)}`;
-  return { url, seen, close: () => new Promise<void>((resolve) => { srv.closeAllConnections(); srv.close(() => resolve()); }) };
+  return { url, seen, close: () => new Promise<void>((resolve) => { srv.closeAllConnections(); srv.close(() => { resolve(); }); }) };
 }
 
 describe("workspaces-8m9u: DaemonClient.homeFetch on the wire", () => {
@@ -124,15 +125,15 @@ describe("workspaces-8m9u: DaemonClient.homeFetch on the wire", () => {
 
   it("returns a stream's Response before its body ends, the body unread", async () => {
     vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", TOKEN);
-    let finish: (() => void) | undefined;
-    const stream = await server((_req, res) => { res.writeHead(200, { "content-type": "text/event-stream" }); res.write("data: first\n\n"); finish = () => res.end("data: last\n\n"); });
+    const streamControl: { finish?: () => void } = {};
+    const stream = await server((_req, res) => { res.writeHead(200, { "content-type": "text/event-stream" }); res.write("data: first\n\n"); streamControl.finish = () => res.end("data: last\n\n"); });
     try {
       const res = await new DaemonClient(stream.url).homeFetch()(`${stream.url}/api/workflow/sse`, { headers: { Accept: "text/event-stream" } });
       expect(res.ok).toBe(true);
       expect(stream.seen).toEqual([{ path: "/api/workflow/sse", auth: undefined }]);
-      const reader = res.body!.getReader();
+      const reader = must(res.body, "res.body").getReader();
       expect(new TextDecoder().decode((await reader.read()).value)).toBe("data: first\n\n");
-      finish!();
+      must(streamControl.finish, "stream finish callback")();
       let rest = "";
       for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read()) rest += new TextDecoder().decode(chunk.value);
       expect(rest).toBe("data: last\n\n");

@@ -44,7 +44,7 @@ else if (process.argv[2] === 'up') {
     fileURLToPath(new URL("../src/main.ts", import.meta.url)), "--instance", "launch-signal", "--no-color",
     "--url", `http://127.0.0.1:${String(address.port)}`,
   ], { env, detached: true, stdio: ["pipe", "pipe", "pipe"] });
-  const exit: Promise<{ code: number | null; signal: string | null }> = new Promise(resolve => child.once("exit", (code, signal) => resolve({ code, signal })));
+  const exit: Promise<{ code: number | null; signal: string | null }> = new Promise(resolve => child.once("exit", (code, signal) => { resolve({ code, signal }); }));
   let output = "", errors = "";
   child.stdout.on("data", chunk => { output += String(chunk); });
   child.stderr.on("data", chunk => { errors += String(chunk); });
@@ -66,7 +66,8 @@ else if (process.argv[2] === 'up') {
     // Four tab targets precede Launch. Use the real keyboard path, not a mocked act.
     child.stdin.write("\x1b[C" + "\x1b[B".repeat(4) + "\r");
     await until(() => output.includes("FIXTURE_UP_READY"));
-    process.kill(-child.pid!, "SIGINT");
+    if (child.pid === undefined) throw new Error("expected spawned child pid");
+    process.kill(-child.pid, "SIGINT");
     await until(() => output.includes("Press Enter to return to OpenRig."));
     expect(child.exitCode).toBeNull();
     expect(child.signalCode).toBeNull();
@@ -75,15 +76,15 @@ else if (process.argv[2] === 'up') {
     child.stdin.write("\r");
     await until(() => output.slice(beforeReturn).includes("authored topology, not live status"));
     child.kill("SIGINT");
-    const ended = await Promise.race([exit, new Promise<never>((_, reject) => setTimeout(() => reject(new Error("normal SIGINT did not stop TUI")), 3000).unref())]);
+    const ended = await Promise.race([exit, new Promise<never>((_, reject) => setTimeout(() => { reject(new Error("normal SIGINT did not stop TUI")); }, 3000).unref())]);
     expect(ended).toEqual({ code: 0, signal: null });
   } finally {
     // Only the process group created by this fixture; no tmux or provider process.
     let killError: unknown;
-    try { process.kill(-child.pid!, "SIGKILL"); } catch (err) { if ((err as NodeJS.ErrnoException).code !== "ESRCH") killError = err; }
+    try { if (child.pid !== undefined) process.kill(-child.pid, "SIGKILL"); } catch (err) { if ((err as NodeJS.ErrnoException).code !== "ESRCH") killError = err; }
     await exit;
     server.closeAllConnections();
-    await new Promise<void>(resolve => server.close(() => resolve()));
+    await new Promise<void>(resolve => server.close(() => { resolve(); }));
     await rm(root, { recursive: true, force: true });
     if (killError) expect.fail(killError instanceof Error ? killError.message : JSON.stringify(killError));
   }

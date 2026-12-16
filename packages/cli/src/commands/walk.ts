@@ -31,8 +31,8 @@ import type { StatusDeps } from "./status.js";
 import { setOff, shellWord } from "@openrig/daemon/command-text";
 
 interface RefPiecesWire {
-  ref: string;
-  pieces: { path: string; content: string }[];
+  ref?: string;
+  pieces?: { path: string; content: string }[];
   missingFiles?: { path: string; role?: string }[];
   error?: string;
   message?: string;
@@ -179,7 +179,11 @@ initial record is explicitly reported as unverified delivery.`)
             process.exitCode = 1;
             return;
           }
-          const resolved = await resolveProfilePieces(deps, opts);
+          const resolved = await resolveProfilePieces(deps, {
+            ...opts,
+            throughProfile: opts.throughProfile,
+            situation: opts.situation,
+          });
           pieces = resolved.pieces;
           profileIdentity = resolved.identity;
         } else if (!opts.through) {
@@ -190,10 +194,11 @@ initial record is explicitly reported as unverified delivery.`)
         // --through is EITHER a raw file list (every item is an existing file) OR a
         // single context ref (a pack → its ordered member pieces). A mix is rejected.
         const items = opts.through;
+        const singleItem = items.length === 1 ? items[0] : undefined;
         if (items.length > 0 && items.every((it) => fileExists(it))) {
           pieces = items.map((it) => ({ label: it, content: readFile(it) }));
-        } else if (items.length === 1) {
-          pieces = await resolveRefPieces(deps, items[0]!);
+        } else if (singleItem !== undefined) {
+          pieces = await resolveRefPieces(deps, singleItem);
         } else {
           console.error("--through takes either a single context ref OR a list of existing files (not a mix).");
           process.exitCode = 1;
@@ -283,8 +288,7 @@ initial record is explicitly reported as unverified delivery.`)
             : { seat, deliveredPieces: i, totalPieces: pieces.length }
         );
 
-        for (let i = 0; i < pieces.length; i++) {
-          const piece = pieces[i]!;
+        for (const [i, piece] of pieces.entries()) {
           const head = normalize(piece.content).slice(0, 64); // staging hint only, never receipt evidence
 
           let preLen = 0;
@@ -310,7 +314,7 @@ initial record is explicitly reported as unverified delivery.`)
           // exactly the staged-text state and takes the single-Enter retry path.
           let sendOutcome: "ok" | "staged-suspect" | { hardError: string } ;
           try {
-            const res = await client.post<Record<string, unknown>>("/api/transport/send", {
+            const res = await client.post<Record<string, unknown> | null | undefined>("/api/transport/send", {
               session: seat,
               text: piece.content,
               deliveryId: randomUUID(),
@@ -367,7 +371,7 @@ initial record is explicitly reported as unverified delivery.`)
                   throw new GuidedWalkRefusalError(rec.status, recPayload, piecePartial(i));
                 }
                 if (rec.status !== 200) throw new Error(`Generation record became unavailable: ${String(rec.data.message ?? rec.data.error ?? rec.status)}. Consumption is unverified.`);
-                if (rec.status === 200 && typeof rec.data.generationId === "string") {
+                if (typeof rec.data.generationId === "string") {
                   if (rec.data.generationId !== preGen) return "generation-rolled";
                   if ((rec.data.totalBytes ?? -1) < preLen) return "generation-rolled";
                   if (analyzeWalkSuffix(rec.data.suffix ?? "", piece.content, { serverMatched: rec.data.pieceMatching === true }).consumed) return "consumed";
@@ -385,7 +389,7 @@ initial record is explicitly reported as unverified delivery.`)
             if (verdict === "timeout") {
               // Not consumed in the window. Staged? — one capture decides; staged takes EXACTLY ONE
               // submit retry (a guarded bare Enter), then one more verification window, then loud.
-              const cap = await client.post<Record<string, unknown>>("/api/transport/capture", { session: seat, lines: 50 });
+              const cap = await client.post<Record<string, unknown> | null | undefined>("/api/transport/capture", { session: seat, lines: 50 });
               if (handleWalkGuidedRefusal(cap, Boolean(opts.json), piecePartial(i))) return;
               const pane = (cap.data?.["content"] as string | undefined) ?? "";
               // Staged evidence: the piece's own head (short pastes render inline, truncated) OR
@@ -396,7 +400,7 @@ initial record is explicitly reported as unverified delivery.`)
                 /\[Pasted text #\d+ \+\d+ lines\]/.test(pane)
               );
               if (stagedEvidence) {
-                const enter = await client.post<Record<string, unknown>>("/api/transport/send", {
+                const enter = await client.post<Record<string, unknown> | null | undefined>("/api/transport/send", {
                   session: seat,
                   submitOnly: true,
                   expectedStagedText: piece.content, // FULL bytes — the transport checks the rendered literal residual for contiguous containment
@@ -430,7 +434,7 @@ initial record is explicitly reported as unverified delivery.`)
                 failPiece(i, piece.label, `generation record became unavailable while waiting for turn closure: ${String(rec.data.message ?? rec.data.error ?? rec.status)}.`);
                 return;
               }
-              if (rec.status === 200 && typeof rec.data.generationId === "string") {
+              if (typeof rec.data.generationId === "string") {
                 if (rec.data.generationId !== preGen || (rec.data.totalBytes ?? -1) < preLen) {
                   failPiece(i, piece.label, "the seat's generation rolled while waiting for its turn to close.");
                   return;
@@ -481,10 +485,10 @@ initial record is explicitly reported as unverified delivery.`)
 
   async function resolveProfilePieces(
     deps: WalkDeps,
-    opts: { throughProfile?: string; situation?: string; runtime?: string; profile?: string; rig?: string; seatGrant?: string; mission?: string; slice?: string; budget?: string },
+    opts: { throughProfile: string; situation: string; runtime?: string; profile?: string; rig?: string; seatGrant?: string; mission?: string; slice?: string; budget?: string },
   ): Promise<{ pieces: WalkPiece[]; identity: { atomId: string; address: string }[] }> {
     const client = await getClient(deps);
-    const params = new URLSearchParams({ ref: opts.throughProfile!, situation: opts.situation!, runtime: opts.runtime ?? "claude" });
+    const params = new URLSearchParams({ ref: opts.throughProfile, situation: opts.situation, runtime: opts.runtime ?? "claude" });
     if (opts.profile !== undefined) params.set("profile", opts.profile);
     if (opts.rig !== undefined) params.set("rig", opts.rig);
     if (opts.seatGrant !== undefined) params.set("seat", opts.seatGrant);
@@ -495,12 +499,12 @@ initial record is explicitly reported as unverified delivery.`)
       pieces?: { atomId: string; address: string; text: string }[];
       warnings?: string[];
       message?: string; error?: string;
-    }>(`/api/context-packs/library/by-ref/profile?${params.toString()}`);
+    } | null | undefined>(`/api/context-packs/library/by-ref/profile?${params.toString()}`);
     const profilePayload = decodeRefusalPayload(res.data);
     if (isGuidedRedirect(res) || refusalHintLine(profilePayload) !== null) {
       throw new GuidedWalkRefusalError(res.status, profilePayload);
     }
-    if (res.status !== 200) {
+    if (res.status !== 200 || !res.data) {
       throw new Error(res.data?.message ?? res.data?.error ?? `Daemon returned HTTP ${String(res.status)} composing the profile.`);
     }
     // A skipped piece (a post-compaction compose with no seat recap) is reported, never silent.
@@ -516,7 +520,7 @@ initial record is explicitly reported as unverified delivery.`)
 
   async function resolveRefPieces(deps: WalkDeps, ref: string): Promise<WalkPiece[]> {
     const client = await getClient(deps);
-    const res = await client.get<RefPiecesWire>(`/api/context-packs/library/by-ref/pieces?ref=${encodeURIComponent(ref)}`);
+    const res = await client.get<RefPiecesWire | null | undefined>(`/api/context-packs/library/by-ref/pieces?ref=${encodeURIComponent(ref)}`);
     const piecesPayload = decodeRefusalPayload(res.data);
     if (isGuidedRedirect(res) || refusalHintLine(piecesPayload) !== null) {
       throw new GuidedWalkRefusalError(res.status, piecesPayload);
@@ -527,7 +531,7 @@ initial record is explicitly reported as unverified delivery.`)
     if (res.status === 400) {
       throw new Error(res.data?.message ?? `Unsafe context ref '${ref}'.`);
     }
-    if (res.status !== 200) {
+    if (res.status !== 200 || !res.data) {
       throw new Error(`Daemon returned HTTP ${String(res.status)} resolving ref '${ref}'.`);
     }
     // One abort contract for both input forms: a missing/unreadable member is

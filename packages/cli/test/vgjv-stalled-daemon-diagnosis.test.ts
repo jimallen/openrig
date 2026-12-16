@@ -81,7 +81,7 @@ async function startServer(
     healthzHeaders: [],
     close: async () => {
       for (const s of openSockets) s.destroy();
-      await new Promise<void>((resolve, reject) => server.close((err) => (err ? reject(err) : resolve())));
+      await new Promise<void>((resolve, reject) => server.close((err) => { if (err) reject(err); else resolve(); }));
     },
   };
   const server = http.createServer((req, res) => {
@@ -136,7 +136,7 @@ function makeUnverifiedClient(
 describe("workspaces-vgjv: stalled daemon diagnosis on credential ownership refusal", () => {
   it("retries a provably unsent stalled send twice and delivers exactly once", async () => {
     stubSeatEnv();
-    const server = await startServer(() => {});
+    const server = await startServer(() => { /* noop */ });
     const messages: string[] = [];
     const oldLog = console.log;
     const oldError = console.error;
@@ -146,6 +146,7 @@ describe("workspaces-vgjv: stalled daemon diagnosis on credential ownership refu
     process.exitCode = undefined;
     console.log = (...args: unknown[]) => messages.push(args.join(" "));
     console.error = (...args: unknown[]) => messages.push(args.join(" "));
+    const readExitCode = () => process.exitCode;
     try {
       const client = new DaemonClient(server.url, {
         fetchImpl: (input, init) => fetch(input, init),
@@ -165,7 +166,7 @@ describe("workspaces-vgjv: stalled daemon diagnosis on credential ownership refu
       expect(ownerChecks).toBe(3);
       expect(server.sendHits).toBe(1);
       expect(messages.join("\n")).toContain("Sent to exec-cos@eztrack");
-      expect(process.exitCode ?? 0).toBe(0);
+      expect(readExitCode() ?? 0).toBe(0);
     } finally {
       console.log = oldLog;
       console.error = oldError;
@@ -176,7 +177,7 @@ describe("workspaces-vgjv: stalled daemon diagnosis on credential ownership refu
 
   it.each(["exhausted", "unknown", "contradictory", "different-cause"])("handles %s send outcome safely", async (scenario) => {
     stubSeatEnv();
-    const server = await startServer(() => {});
+    const server = await startServer(() => { /* noop */ });
     const oldLog = console.log;
     const oldError = console.error;
     const oldCode = process.exitCode;
@@ -243,7 +244,7 @@ describe("workspaces-vgjv: stalled daemon diagnosis on credential ownership refu
 
         const errLines: string[] = [];
         const rendered = renderDaemonTransportError(caught, {
-          out: () => {},
+          out: () => { /* noop */ },
           err: (line) => errLines.push(line),
           json: false,
         });
@@ -432,7 +433,7 @@ describe("workspaces-vgjv: stalled daemon diagnosis on credential ownership refu
   it("preserves unknown-outcome rendering for regular post-send DaemonTimeoutError while rendering provably-not-sent timeout honestly in json and human modes", () => {
     const postSend = new DaemonTimeoutError("The OpenRig daemon at http://127.0.0.1:7433 did not respond in time: timed out");
     const postSendLines: string[] = [];
-    expect(renderDaemonTransportError(postSend, { out: () => {}, err: (l) => postSendLines.push(l), json: false })).toBe(true);
+    expect(renderDaemonTransportError(postSend, { out: () => { /* noop */ }, err: (l) => postSendLines.push(l), json: false })).toBe(true);
     expect(postSendLines.join("\n")).toContain("outcome is UNKNOWN");
 
     const preSend = new DaemonTimeoutError(
@@ -441,7 +442,7 @@ describe("workspaces-vgjv: stalled daemon diagnosis on credential ownership refu
     );
     preSend.provablyNotSent = true;
     const jsonOut: string[] = [];
-    expect(renderDaemonTransportError(preSend, { out: (l) => jsonOut.push(l), err: () => {}, json: true })).toBe(true);
+    expect(renderDaemonTransportError(preSend, { out: (l) => jsonOut.push(l), err: () => { /* noop */ }, json: true })).toBe(true);
     const parsed: unknown = JSON.parse(jsonOut[0] ?? "");
     if (typeof parsed !== "object" || parsed === null || !("error" in parsed)) throw new Error("expected error JSON envelope");
     const errObj = parsed.error;
@@ -539,7 +540,7 @@ describe("workspaces-vgjv: stalled daemon diagnosis on credential ownership refu
         queueExit = await runProgram(prog, ["node", "rig", "queue", "update", "qitem-1", "--note", "hi"], {
           out: (l) => queueOut.push(l),
           err: (l) => queueStderr.push(l),
-          exit: () => {},
+          exit: () => { /* noop */ },
         });
       } finally {
         console.error = origErr2;
@@ -757,7 +758,7 @@ describe("workspaces-vgjv: stalled daemon diagnosis on credential ownership refu
         console.error = origErr;
         process.exitCode = origCode;
         for (const s of openSockets) s.destroy();
-        await new Promise<void>((resolve, reject) => srv.close((e) => (e ? reject(e) : resolve())));
+        await new Promise<void>((resolve, reject) => srv.close((e) => { if (e) reject(e); else resolve(); }));
       }
     }
 
@@ -816,7 +817,7 @@ describe("workspaces-vgjv: stalled daemon diagnosis on credential ownership refu
         console.error = origErr;
         process.exitCode = origCode;
         for (const s of openSockets) s.destroy();
-        await new Promise<void>((resolve, reject) => srv.close((e) => (e ? reject(e) : resolve())));
+        await new Promise<void>((resolve, reject) => srv.close((e) => { if (e) reject(e); else resolve(); }));
       }
     }
 

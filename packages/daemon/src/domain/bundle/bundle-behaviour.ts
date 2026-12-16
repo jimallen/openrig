@@ -113,8 +113,9 @@ export function describeBundleBehaviour(input: DescribeBundleInput): BundleBehav
   if (manifest["schema_version"] !== 2) return unavailable("A schema-1 archive has no pods or agent refs to describe.");
   try {
     const rigPath = memberPath("", text(manifest["rig_spec"]) ?? "rig.yaml");
-    if (!rigPath || !files.has(rigPath)) return unavailable("The rig spec is not readable inside this archive.");
-    const rig = object(parseYaml(files.get(rigPath)!));
+    const rigText = rigPath ? files.get(rigPath) : undefined;
+    if (!rigPath || rigText === undefined) return unavailable("The rig spec is not readable inside this archive.");
+    const rig = object(parseYaml(rigText));
     if (!Array.isArray(rig["pods"])) return unavailable("This archive has no pod-aware rig spec to describe.");
     const rigRoot = path.dirname(rigPath);
     const view: GeneratedBehaviour = {
@@ -281,7 +282,9 @@ export function describeBundleBehaviour(input: DescribeBundleInput): BundleBehav
                   : "Selected resource is not declared in the packaged AgentSpecs.", selectedRefs, seat);
                 continue;
               }
-              const { owner, resource } = candidates[0]!;
+              const [candidate] = candidates;
+              if (!candidate) throw new Error(`Expected single candidate for ${category} "${selected}"`);
+              const { owner, resource } = candidate;
               if ("runtime" in resource && resource.runtime !== runtime) continue;
               if (category === "plugins" && "pluginType" in resource &&
                 pluginTypeExcludes(resource.pluginType, runtime)) continue;

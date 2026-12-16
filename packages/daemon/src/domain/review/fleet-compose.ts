@@ -105,8 +105,8 @@ function distinctRigCount(agents: AgentRow[]): number {
 /** The worst line for a host — spoken-aloud, derived deterministically from
  *  its own deduped rows (already in total order; row 0 is the worst). */
 function hostTopLine(rows: FleetNeedsYouItem[]): string {
-  if (rows.length === 0) return "quiet";
-  const worst = rows[0]!;
+  const worst = rows[0];
+  if (!worst) return "quiet";
   return worst.derived ? `▲ ${worst.derived.kind} — ${worst.summary}` : `● ${worst.summary}`;
 }
 
@@ -133,8 +133,12 @@ export function unionFleet(
         }
         const row: FleetNeedsYouItem = { ...item, hostId: host.hostId, fleetKey, seenFrom: [scoped.scope] };
         seen.set(fleetKey, row);
-        if (!perHostRows.has(host.hostId)) perHostRows.set(host.hostId, []);
-        perHostRows.get(host.hostId)!.push(row);
+        let hostList = perHostRows.get(host.hostId);
+        if (!hostList) {
+          hostList = [];
+          perHostRows.set(host.hostId, hostList);
+        }
+        hostList.push(row);
       }
     }
   }
@@ -354,9 +358,10 @@ export async function composeFleet(deps: FleetComposeDeps): Promise<ComposedFlee
   const workers = Array.from({ length: cap }, async () => {
     while (true) {
       const i = next;
-      if (i >= hostIds.length) return;
+      const hostId = hostIds[i];
+      if (hostId === undefined) return;
       next += 1;
-      outcomes[i] = await readHostComposedRig(hostIds[i]!, reg, deps, deadline);
+      outcomes[i] = await readHostComposedRig(hostId, reg, deps, deadline);
     }
   });
   await Promise.all(workers);

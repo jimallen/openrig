@@ -39,9 +39,9 @@ function renderExplorerAt(surface: ExplorerSurface, initialPath: string) {
           component: () => (
             <Explorer
               open={true}
-              onClose={() => {}}
+              onClose={() => { /* noop */ }}
               selection={null}
-              onSelect={() => {}}
+              onSelect={() => { /* noop */ }}
               desktopMode="full"
               surface={surface}
               overlayMode="opaque"
@@ -94,8 +94,8 @@ describe("Explorer mobile drawer z-index layering (slice 26.B HG-8 OPT-B repair)
         // Discriminating layering invariant: pull the z-N class and
         // verify N > rail-tray-z. Without the repair this would be 20.
         const zMatch = /\bz-(\d+)\b/.exec(explorer.className);
-        expect(zMatch).toBeTruthy();
-        const explorerZ = Number(zMatch![1]);
+        if (!zMatch) throw new Error(`Expected z-N class on Explorer, got: ${explorer.className}`);
+        const explorerZ = Number(zMatch[1]);
         expect(explorerZ).toBeGreaterThan(MOBILE_RAIL_TRAY_Z);
         expect(explorerZ).toBe(EXPLORER_REPAIRED_OPAQUE_Z);
       });
@@ -113,9 +113,9 @@ describe("Explorer mobile drawer z-index layering (slice 26.B HG-8 OPT-B repair)
               component: () => (
                 <Explorer
                   open={true}
-                  onClose={() => {}}
+                  onClose={() => { /* noop */ }}
                   selection={null}
-                  onSelect={() => {}}
+                  onSelect={() => { /* noop */ }}
                   desktopMode="full"
                   surface="topology"
                   overlayMode="overlay"
@@ -158,7 +158,7 @@ describe("Explorer landmark name (workspaces-tzq)", () => {
         createAppTestRouter({
           initialPath: "/path-for-test",
           routes: [{ path: "/path-for-test", component: () => (
-            <Explorer open={true} onClose={() => {}} selection={null} onSelect={() => {}} desktopMode="full" surface={surface} overlayMode={overlayMode} />
+            <Explorer open={true} onClose={() => { /* noop */ }} selection={null} onSelect={() => { /* noop */ }} desktopMode="full" surface={surface} overlayMode={overlayMode} />
           ) }],
         }),
       );

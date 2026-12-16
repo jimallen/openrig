@@ -388,7 +388,7 @@ const NOOP_PROPS = {
 describe("SharedDetailDrawer (Phase 4) routes selection.type to the correct viewer", () => {
   it("selection=null renders nothing (default-closed contract — SC-6)", () => {
     const { container } = render(
-      <SharedDetailDrawer selection={null} onClose={() => {}} {...NOOP_PROPS} />,
+      <SharedDetailDrawer selection={null} onClose={() => { /* noop */ }} {...NOOP_PROPS} />,
     );
     expect(container.querySelector("[data-testid='shared-detail-drawer']")).toBeNull();
   });
@@ -399,7 +399,7 @@ describe("SharedDetailDrawer (Phase 4) routes selection.type to the correct view
       data: { qitemId: "qitem-routing-test", body: "x" },
     };
     const { getByTestId } = render(
-      <SharedDetailDrawer selection={selection} onClose={() => {}} {...NOOP_PROPS} />,
+      <SharedDetailDrawer selection={selection} onClose={() => { /* noop */ }} {...NOOP_PROPS} />,
     );
     expect(getByTestId("queue-item-viewer")).toBeTruthy();
   });
@@ -410,7 +410,7 @@ describe("SharedDetailDrawer (Phase 4) routes selection.type to the correct view
       data: { path: "x.md", kind: "markdown", content: "# h" },
     };
     const { getByTestId } = render(
-      <SharedDetailDrawer selection={selection} onClose={() => {}} {...NOOP_PROPS} />,
+      <SharedDetailDrawer selection={selection} onClose={() => { /* noop */ }} {...NOOP_PROPS} />,
     );
     expect(getByTestId("file-viewer")).toBeTruthy();
   });
@@ -421,7 +421,7 @@ describe("SharedDetailDrawer (Phase 4) routes selection.type to the correct view
       data: { specKind: "rig", specName: "openrig-velocity" },
     };
     const { getByTestId } = render(
-      <SharedDetailDrawer selection={selection} onClose={() => {}} {...NOOP_PROPS} />,
+      <SharedDetailDrawer selection={selection} onClose={() => { /* noop */ }} {...NOOP_PROPS} />,
     );
     expect(getByTestId("sub-spec-preview")).toBeTruthy();
   });
@@ -453,7 +453,7 @@ describe("SharedDetailDrawer (Phase 4) routes selection.type to the correct view
       data: { path: "x.md", kind: "markdown", content: "# h" },
     };
     const { getByTestId } = render(
-      <SharedDetailDrawer selection={selection} onClose={() => {}} {...NOOP_PROPS} />,
+      <SharedDetailDrawer selection={selection} onClose={() => { /* noop */ }} {...NOOP_PROPS} />,
     );
     const layer = getByTestId("shared-detail-drawer-layer");
     expect(layer.className).toContain("z-30");

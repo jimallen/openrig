@@ -150,19 +150,34 @@ describe("queue write receipt (output.compact)", () => {
         expect(plain.length).toBeLessThan(today(v.data, false).length);
         const jsonRows = rows.length === 2 ? [json["closed"] as Row, json["created"] as Row] : [json];
         jsonRows.forEach((jr, i) => {
-          expect(jr).toMatchObject({ qitemId: rows[i]!["qitemId"], state: rows[i]!["state"], destinationSession: rows[i]!["destinationSession"],
-            tsCreated: rows[i]!["tsCreated"], bodyBytes: Buffer.byteLength(BODY) });
+          const expectedRow = rows[i];
+          expect(expectedRow).toBeDefined();
+          if (!expectedRow) throw new Error(`expected row at index ${String(i)}`);
+          expect(jr).toMatchObject({ qitemId: expectedRow["qitemId"], state: expectedRow["state"], destinationSession: expectedRow["destinationSession"],
+            tsCreated: expectedRow["tsCreated"], bodyBytes: Buffer.byteLength(BODY) });
           expect(jr).not.toHaveProperty("body");
         });
         const receipt = json["receipt"] as Row;
         expect(receipt["omitted"]).toEqual(expect.arrayContaining([rows.length === 2 ? "created.body" : "body"]));
         if (rows.length === 2) expect(receipt["fullCommands"]).toHaveLength(2);
-        else expect(receipt["fullCommand"]).toBe(`rig queue show '${String(rows[0]!["qitemId"])}' --full --json`);
+        else {
+          const firstRow = rows[0];
+          expect(firstRow).toBeDefined();
+          if (!firstRow) throw new Error("expected first row");
+          expect(receipt["fullCommand"]).toBe(`rig queue show '${String(firstRow["qitemId"])}' --full --json`);
+        }
       });
     }
 
+    const requireVerb = (verb: string) => {
+      const found = VERBS.find((x) => x.verb === verb);
+      if (!found) throw new Error(`missing verb fixture: ${verb}`);
+      return found;
+    };
+
     it("lists every response field it does not show, nested waiting fields included", async () => {
-      const v = VERBS[0]!;
+      const v = VERBS[0];
+      if (!v) throw new Error("expected first verb fixture");
       const json = JSON.parse(await run([...v.argv, "--json"], { [v.route]: { status: v.status, data: v.data } })) as Row;
       const shown = new Set(Object.keys(json));
       const omitted = (json["receipt"] as Row)["omitted"] as string[];
@@ -201,7 +216,7 @@ describe("queue write receipt (output.compact)", () => {
     }
 
     it("a parked write shows the blocker and its timer backstop", async () => {
-      const v = VERBS.find((x) => x.verb === "block")!;
+      const v = requireVerb("block");
       const plain = await run(v.argv, { [v.route]: { status: v.status, data: v.data } });
       expect(plain).toContain("parked qitem-20261010180000-aaaa · blocked · owner worker@r");
       expect(plain).toContain("blocked on external:ci");
@@ -216,7 +231,7 @@ describe("queue write receipt (output.compact)", () => {
     });
 
     it("a handoff shows the closed row's closure and the new row", async () => {
-      const v = VERBS.find((x) => x.verb === "handoff")!;
+      const v = requireVerb("handoff");
       const plain = await run(v.argv, { [v.route]: { status: v.status, data: v.data } });
       expect(plain).toMatch(/^closed qitem-20261010180000-aaaa · handed-off · owner worker@r/m);
       expect(plain).toContain("closure: handed_off_to → next@r");
@@ -254,9 +269,16 @@ describe("queue write receipt (output.compact)", () => {
     });
 
     it("each write's --full help says the receipt's waiting keeps only blocker and nextBackstop", () => {
-      const queue = createProgram({ queueDeps: makeDeps({}) }).commands.find((c) => c.name() === "queue")!;
+      const queue = createProgram({ queueDeps: makeDeps({}) }).commands.find((c) => c.name() === "queue");
+      expect(queue).toBeDefined();
+      if (!queue) throw new Error("expected queue command");
       for (const v of VERBS) {
-        const full = queue.commands.find((c) => c.name() === v.verb)!.options.find((o) => o.long === "--full")!;
+        const sub = queue.commands.find((c) => c.name() === v.verb);
+        expect(sub, v.verb).toBeDefined();
+        if (!sub) throw new Error(`expected queue ${v.verb} command`);
+        const full = sub.options.find((o) => o.long === "--full");
+        expect(full, v.verb).toBeDefined();
+        if (!full) throw new Error(`expected --full option on queue ${v.verb}`);
         expect(full.description, v.verb).toContain("the receipt's waiting keeps only blocker and nextBackstop");
       }
     });
@@ -353,11 +375,14 @@ describe("queue write receipt (output.compact)", () => {
           "POST /api/queue/create": { status: 201, data: row() },
           [`GET /api/queue/${id}`]: { status: 200, data: { qitemId: id, deliveryOutcome: "posted" } },
         }),
-        deliveryVerify: { timeoutMs: 50, intervalMs: 0, sleep: async () => {} },
+        deliveryVerify: { timeoutMs: 50, intervalMs: 0, sleep: async () => { /* noop */ } },
       } });
       program.exitOverride();
       await program.parseAsync(["node", "rig", "queue", "create", "--destination", "worker@r", "--body", "b", "--summary", "s", "--verify", "--json"]);
-      const json = JSON.parse(logs.at(-1)!) as Row;
+      const lastLog = logs.at(-1);
+      expect(lastLog).toBeDefined();
+      if (lastLog === undefined) throw new Error("expected JSON output log");
+      const json = JSON.parse(lastLog) as Row;
       expect(json).toMatchObject({ qitemId: id, persisted: true, delivery: { outcome: "posted", connectorAccepted: true, humanReadership: "unknown", nextAction: null } });
       expect(json).not.toHaveProperty("body");
     });
@@ -370,14 +395,19 @@ describe("queue write receipt (output.compact)", () => {
           "POST /api/queue/create": { status: 201, data: row() },
           [`GET /api/queue/${id}`]: { status, data: { error: "outside_tailnet", what_to_do: hint } },
         }),
-        deliveryVerify: { timeoutMs: 50, intervalMs: 0, sleep: async () => {} },
+        deliveryVerify: { timeoutMs: 50, intervalMs: 0, sleep: async () => { /* noop */ } },
       } });
       program.exitOverride();
       await program.parseAsync(["node", "rig", "queue", "create", "--destination", "worker@r", "--body", "b", "--summary", "s", "--verify", ...(json ? ["--json"] : [])]);
       expect(process.exitCode).toBe(1);
       expect([...logs, ...errors].join("\n")).toContain("outside_tailnet");
       expect(errors.join("\n")).toContain(`what to do: ${hint}`);
-      if (json) expect(JSON.parse(logs.at(-1)!) as Row).toMatchObject({ ok: false, error: "outside_tailnet", what_to_do: hint, persisted: true, delivery: { outcome: "indeterminate", what_to_do: hint } });
+      if (json) {
+        const lastLog = logs.at(-1);
+        expect(lastLog).toBeDefined();
+        if (lastLog === undefined) throw new Error("expected JSON output log");
+        expect(JSON.parse(lastLog) as Row).toMatchObject({ ok: false, error: "outside_tailnet", what_to_do: hint, persisted: true, delivery: { outcome: "indeterminate", what_to_do: hint } });
+      }
     });
 
     it.each([false, true])("--verify exits nonzero on an unguided HTTP 403 receipt refusal (json=%s)", async (json) => {
@@ -387,7 +417,7 @@ describe("queue write receipt (output.compact)", () => {
           "POST /api/queue/create": { status: 201, data: row() },
           [`GET /api/queue/${id}`]: { status: 403, data: { error: "forbidden" } },
         }),
-        deliveryVerify: { timeoutMs: 50, intervalMs: 0, sleep: async () => {} },
+        deliveryVerify: { timeoutMs: 50, intervalMs: 0, sleep: async () => { /* noop */ } },
       } });
       program.exitOverride();
       await program.parseAsync(["node", "rig", "queue", "create", "--destination", "worker@r", "--body", "b", "--summary", "s", "--verify", ...(json ? ["--json"] : [])]);
@@ -404,7 +434,7 @@ describe("queue write receipt (output.compact)", () => {
             "POST /api/queue/create": { status: 201, data: row() },
             [`GET /api/queue/${id}`]: { status: 200, data: claimedRow },
           }),
-          deliveryVerify: { timeoutMs: 50, intervalMs: 0, sleep: async () => {} },
+          deliveryVerify: { timeoutMs: 50, intervalMs: 0, sleep: async () => { /* noop */ } },
         } });
         program.exitOverride();
         await program.parseAsync(["node", "rig", "queue", "create", "--destination", "worker@r", "--body", "b", "--summary", "s", "--verify", ...extra]);
@@ -433,7 +463,8 @@ describe("queue write receipt (output.compact)", () => {
 
     it("claim, unclaim, update and block start no wake: no wake line, and the row's earlier wake fields stay as data", async () => {
       for (const verb of ["claim", "unclaim", "update", "block"]) {
-        const w = VERBS.find((x) => x.verb === verb)!;
+        const w = VERBS.find((x) => x.verb === verb);
+        if (!w) throw new Error(`missing verb fixture: ${verb}`);
         const earlier = { ...(w.data as Row), lastNudgeResult: "verified", lastNudgeAttempt: "2026-10-10T18:00:01.000Z" };
         logs = [];
         const plain = await run(w.argv, { [w.route]: { status: w.status, data: earlier } });
@@ -441,7 +472,8 @@ describe("queue write receipt (output.compact)", () => {
         expect(plain, verb).not.toContain("verified");
         expect(plain, verb).not.toContain("2026-10-10T18:00:01.000Z");
       }
-      const v = VERBS.find((x) => x.verb === "claim")!;
+      const v = VERBS.find((x) => x.verb === "claim");
+      if (!v) throw new Error("missing verb fixture: claim");
       logs = [];
       const json = JSON.parse(await run([...v.argv, "--json"], { [v.route]: { status: v.status, data: v.data } })) as Row;
       expect(json).not.toHaveProperty("wake");
@@ -486,7 +518,8 @@ describe("queue write receipt (output.compact)", () => {
       const json = JSON.parse(await createVia(["--host", "far", "--json"], row(), { status: 503, data: {} })) as Row;
       expect(json["receipt"]).toMatchObject({ fullCommand: local, fullCommandOnHost: remote });
 
-      const v = VERBS.find((x) => x.verb === "handoff")!;
+      const v = VERBS.find((x) => x.verb === "handoff");
+      if (!v) throw new Error("missing verb fixture: handoff");
       const newId = ((v.data as Row)["created"] as Row)["qitemId"] as string;
       const routes = { [v.route]: { status: v.status, data: v.data }, "GET /healthz": { status: 503, data: {} } };
       logs = [];
@@ -535,7 +568,7 @@ describe("the output.compact switch: one resolution, the config store's", () => 
     expect(real.get("output.compact")).toBe(expected);
   };
 
-  it("is off by default", () => agree(false));
+  it("is off by default", () => { agree(false); });
   it("rig config set output.compact true / false turns it on and off", () => {
     real.set("output.compact", "true");
     agree(true);
@@ -571,7 +604,11 @@ describe("the output.compact switch: one resolution, the config store's", () => 
 });
 
 describe("review case: config file true + OPENRIG_OUTPUT_COMPACT=yes", () => {
-  const configPath = () => path.join(process.env["OPENRIG_HOME"]!, "config.json");
+  const configPath = () => {
+    const openrigHome = process.env["OPENRIG_HOME"];
+    if (!openrigHome) throw new Error("expected OPENRIG_HOME in test environment");
+    return path.join(openrigHome, "config.json");
+  };
   beforeEach(() => {
     vi.unstubAllEnvs();
     vi.stubEnv("OPENRIG_SESSION_NAME", "worker@r");
@@ -588,7 +625,8 @@ describe("review case: config file true + OPENRIG_OUTPUT_COMPACT=yes", () => {
     vi.stubEnv("OPENRIG_OUTPUT_COMPACT", "yes");
     const resolved = new ConfigStore().resolveWithSource("output.compact");
     expect(resolved).toMatchObject({ value: true, source: "file" });
-    const v = VERBS.find((x) => x.verb === "claim")!;
+    const v = VERBS.find((x) => x.verb === "claim");
+    if (!v) throw new Error("missing verb fixture: claim");
     const out = await run([...v.argv, "--json"], { [v.route]: { status: v.status, data: v.data } });
     expect(JSON.parse(out)).toHaveProperty("receipt"); // the receipt, as config get reports
     expect(stderr.join("")).toContain("env override for output.compact rejected");

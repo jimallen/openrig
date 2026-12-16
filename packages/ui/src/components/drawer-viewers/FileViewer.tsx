@@ -223,7 +223,7 @@ function FileViewerWithFetch(data: FileViewerData) {
     return (
       <EmptyState
         label="FILE UNAVAILABLE"
-        description={(read.error)?.message ?? `Could not load ${path}.`}
+        description={read.error.message || `Could not load ${path}.`}
         variant="card"
         testId="file-viewer-error"
       />

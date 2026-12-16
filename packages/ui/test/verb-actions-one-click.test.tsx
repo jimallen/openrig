@@ -86,12 +86,16 @@ describe("VerbActions — one-click approve (OPR.0.3.3.20)", () => {
     // No select step appeared — the confirm row never rendered.
     expect(queryByTestId("mc-verb-submit")).toBeNull();
 
-    await waitFor(() => expect(onOptimisticOutcome).toHaveBeenCalledTimes(1));
-    const outcome = onOptimisticOutcome.mock.calls[0]![0] as FeedActionOutcome;
+    await waitFor(() => { expect(onOptimisticOutcome).toHaveBeenCalledTimes(1); });
+    const firstOptimisticCall = onOptimisticOutcome.mock.calls[0];
+    if (!firstOptimisticCall) throw new Error("expected 1 onOptimisticOutcome call");
+    const outcome = firstOptimisticCall[0] as FeedActionOutcome;
     expect(outcome.verb).toBe("approve");
     expect(actionCalls).toHaveLength(1);
-    expect(actionCalls[0]!.verb).toBe("approve");
-    expect(actionCalls[0]!.qitemId).toBe("qitem-one-click");
+    const firstAction = actionCalls[0];
+    if (!firstAction) throw new Error("expected 1 action call");
+    expect(firstAction.verb).toBe("approve");
+    expect(firstAction.qitemId).toBe("qitem-one-click");
   });
 
   it("route and deny keep the controlled select+confirm flow (no one-click path)", () => {

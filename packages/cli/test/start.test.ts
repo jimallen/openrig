@@ -12,6 +12,7 @@ import { DaemonClient, DaemonConnectionError, DaemonTimeoutError } from "../src/
 import { STATE_FILE, type LifecycleDeps } from "../src/daemon-lifecycle.js";
 import { printedSeatLaunchCommands, runPrintedSeatCommand } from "./helpers/advised-command.js";
 import { HC_TESTED_VERSION } from "../src/tmux-health.js";
+import { must } from "./helpers/must.js";
 
 
 // workspaces-o9o.181: these rows exercise the configured-daemon fallback. The hermetic fixture home is not the default
@@ -121,7 +122,7 @@ describe("rig start (OPR.0.3.4.1)", () => {
           upBodies.push({ ...body, _rigIdRoute: rigUpMatch[1] });
           const handler = routes["/api/rigs/:id/up"] ?? routes["/api/up"];
           const data = handler ? handler(req, { ...body, _rigId: rigUpMatch[1] }) : {};
-          const httpStatus = (data as Record<string, unknown>)?.["_httpStatus"] as number | undefined;
+          const httpStatus = (data as Record<string, unknown> | null | undefined)?.["_httpStatus"] as number | undefined;
           res.writeHead(httpStatus ?? 200, { "Content-Type": "application/json" });
           const cleanData = { ...(data as Record<string, unknown>) };
           delete cleanData["_httpStatus"];
@@ -184,7 +185,7 @@ describe("rig start (OPR.0.3.4.1)", () => {
         ? JSON.stringify({ pid: 123, host: rawHost, port, db: "t.sqlite", startedAt: "2026-06-14T00:00:00Z" }) : null);
       d.clientFactory = () => new DaemonClient(`http://127.0.0.1:${String(port)}`);
       const program = new Command().exitOverride().addCommand(startCommand(d));
-      const { logs } = await captureLogs(() => program.parseAsync(["node", "rig", "start", "--last", ...(json ? ["--json"] : [])]).then(() => {}));
+      const { logs } = await captureLogs(() => program.parseAsync(["node", "rig", "start", "--last", ...(json ? ["--json"] : [])]).then(() => { /* noop */ }));
       const output = logs.join("\n");
       if (json) expect(output).toContain(`"uiUrl":"http://127.0.0.1:${String(port)}"`);
       else expect(output).toContain(`UI: http://127.0.0.1:${String(port)}`);
@@ -208,7 +209,7 @@ describe("rig start (OPR.0.3.4.1)", () => {
       lifecycleDeps, clientFactory: (url) => new DaemonClient(url), checkPort,
       preflightExec: (cmd) => Promise.resolve(cmd === "hc --version" ? `hc ${HC_TESTED_VERSION}` : ""),
     }));
-    const output = await captureLogs(() => prog.parseAsync(["node", "rig", "start", "--last"]).then(() => {}));
+    const output = await captureLogs(() => prog.parseAsync(["node", "rig", "start", "--last"]).then(() => { /* noop */ }));
     expect(checkPort).toHaveBeenCalledWith("127.0.0.1", 42762);
     expect(route).toHaveBeenCalledOnce();
     expect(output.logs.join("\n")).toContain("SUPERVISOR-REACHED");
@@ -250,7 +251,7 @@ describe("rig start (OPR.0.3.4.1)", () => {
   // OF-32 stage 3 review must-fix 1: rig start, which restores too, says where a fresh seat's startup files came from.
   it("rig start prints, under a seat the restore started fresh, where its startup files came from", async () => {
     setupCandidateRig("my-rig");
-    const restoreRoute = routes["/api/rigs/:id/up"]!;
+    const restoreRoute = must(routes["/api/rigs/:id/up"], "/api/rigs/:id/up route");
     routes["/api/rigs/:id/up"] = (req, body) => {
       const answer = restoreRoute(req, body) as Record<string, unknown>;
       if (body["plan"] === true) return answer;
@@ -276,7 +277,7 @@ describe("rig start (OPR.0.3.4.1)", () => {
     expect(prompt).not.toHaveBeenCalled();
     const applyBodies = upBodies.filter((b) => b["plan"] !== true && b["_rigIdRoute"]);
     expect(applyBodies.length).toBeGreaterThanOrEqual(1);
-    expect(applyBodies[0]!["_rigIdRoute"]).toBe("rig-1");
+    expect(must(applyBodies[0], "first apply body")["_rigIdRoute"]).toBe("rig-1");
     const output = logs.join("\n");
     expect(output).toContain("my-rig");
   });
@@ -295,7 +296,7 @@ describe("rig start (OPR.0.3.4.1)", () => {
   // OF-163: rig start prints a seat that came back by reattaching its adopted session as reattached, naming the session.
   it("a reattached seat prints as reattached", async () => {
     setupCandidateRig("my-rig");
-    const planOrApply = routes["/api/rigs/:id/up"]!;
+    const planOrApply = must(routes["/api/rigs/:id/up"], "/api/rigs/:id/up route");
     routes["/api/rigs/:id/up"] = (req, body) => body["plan"] === true ? planOrApply(req, body) : {
       status: "restored", rigId: "rig-1", rigName: "my-rig", rigResult: "fully_restored",
       nodes: [{ logicalId: "dev.impl", status: "resumed", reattached: { sessionId: "s-1", sessionName: "person-shell" } }, { logicalId: "dev.qa", status: "resumed" }],
@@ -332,7 +333,7 @@ describe("rig start (OPR.0.3.4.1)", () => {
     });
     const applyBodies = upBodies.filter((b) => b["plan"] !== true && b["_rigIdRoute"]);
     expect(applyBodies).toHaveLength(1);
-    expect(applyBodies[0]!["_rigIdRoute"]).toBe("rig-1");
+    expect(must(applyBodies[0], "first apply body")["_rigIdRoute"]).toBe("rig-1");
   });
 
   // ---- COMPOSE, NOT REIMPLEMENT ----
@@ -371,7 +372,7 @@ describe("rig start (OPR.0.3.4.1)", () => {
     expect(output).not.toMatch(/rig up .*--fresh/);
     const advised = printedSeatLaunchCommands(output);
     expect(advised, output).toEqual([`rig seat launch 'dev.impl@tokenless-rig' --fresh --reason "<why>"`]);
-    const posted = await runPrintedSeatCommand(advised[0]!);
+    const posted = await runPrintedSeatCommand(must(advised[0], "first advised seat command"));
     expect(posted.path).toBe("/api/seat/launch/dev.impl%40tokenless-rig");
     expect(posted.body).toMatchObject({ fresh: true });
   });
@@ -380,7 +381,7 @@ describe("rig start (OPR.0.3.4.1)", () => {
   // advice both name the restored rig by its id, so the launch cannot reach the other rig's seat.
   it("an accepted fresh start on a rig whose name another rig shares launches by the rig's id", async () => {
     setupCandidateRig("tokenless-rig", { hasToken: false });
-    const summary = routes["/api/rigs/summary"]!;
+    const summary = must(routes["/api/rigs/summary"], "/api/rigs/summary route");
     routes["/api/rigs/summary"] = (req, body) => [...(summary(req, body) as unknown[]), { id: "rig-2", name: "tokenless-rig", nodeCount: 1, lifecycleState: "running" }];
     await captureLogs(async () => {
       await makeCmd(vi.fn(() => Promise.resolve(true))).parseAsync(["node", "rig", "start", "--last"]);
@@ -392,7 +393,7 @@ describe("rig start (OPR.0.3.4.1)", () => {
   // dev.impl@tokenless-rig would name the archived rig; the launch goes by this rig's id. Only the archive-aware listing has it.
   it("an accepted fresh start on a rig named like an archived rig's id launches by the rig's id", async () => {
     setupCandidateRig("tokenless-rig", { hasToken: false });
-    const summary = routes["/api/rigs/summary"]!;
+    const summary = must(routes["/api/rigs/summary"], "/api/rigs/summary route");
     routes["/api/rigs/summary?includeArchived=true"] = (req, body) => [...(summary(req, body) as unknown[]),
       { id: "tokenless-rig", name: "elsewhere", nodeCount: 0, lifecycleState: "stopped", archivedAt: "2026-10-27T00:00:00Z" }];
     await captureLogs(async () => {
@@ -427,16 +428,15 @@ describe("rig start (OPR.0.3.4.1)", () => {
     });
     expect(seatPosts).toHaveLength(1);
     if (json) {
-      const output = logs.find((line) => line.startsWith("{"));
-      expect(output).toBeDefined();
-      const parsed = JSON.parse(output!) as { restoredRigs: { freshSeatOutcomes: { refusalBody: unknown }[] }[] };
+      const output = must(logs.find((line) => line.startsWith("{")), "JSON log line");
+      const parsed = JSON.parse(output) as { restoredRigs: { freshSeatOutcomes: { refusalBody: unknown }[] }[] };
       expect(parsed.restoredRigs[0]?.freshSeatOutcomes[0]?.refusalBody).toMatchObject(refusal);
     } else expect(logs.join("\n")).toContain(refusal.what_to_do);
   });
 
   it("keeps all accepted-seat outcomes in JSON when only one carries a refusal", async () => {
     setupCandidateRig("tokenless-rig", { hasToken: false });
-    const restore = routes["/api/rigs/:id/up"]!;
+    const restore = must(routes["/api/rigs/:id/up"], "/api/rigs/:id/up route");
     routes["/api/rigs/:id/up"] = (req, body) => {
       const answer = restore(req, body) as Record<string, unknown>;
       if (body["plan"] !== true) answer["nodes"] = [
@@ -450,9 +450,8 @@ describe("rig start (OPR.0.3.4.1)", () => {
       : { status: 200, data: { ok: true } };
     const { logs } = await captureLogs(async () => { await makeCmd(() => Promise.resolve(true)).parseAsync(["node", "rig", "start", "--last", "--json"]); });
     expect(seatPosts).toHaveLength(2);
-    const output = logs.find((line) => line.startsWith("{"));
-    expect(output).toBeDefined();
-    const parsed = JSON.parse(output!) as { restoredRigs: { freshSeatOutcomes: { logicalId: string; ok: boolean }[] }[] };
+    const output = must(logs.find((line) => line.startsWith("{")), "JSON log line");
+    const parsed = JSON.parse(output) as { restoredRigs: { freshSeatOutcomes: { logicalId: string; ok: boolean }[] }[] };
     expect(parsed.restoredRigs[0]?.freshSeatOutcomes.map((o) => [o.logicalId, o.ok]))
       .toEqual([["dev.impl", false], ["dev.qa", true]]);
   });
@@ -510,7 +509,7 @@ describe("rig start (OPR.0.3.4.1)", () => {
         id: "rig-1", name: "on-demand", nodeCount: 2,
         lifecycleState: "running", restoreLifecycleState: "degraded",
       }];
-      const preview = routes["/api/rigs/:id/up"]!;
+      const preview = must(routes["/api/rigs/:id/up"], "/api/rigs/:id/up route");
       routes["/api/rigs/:id/up"] = (req, body) => body["plan"] === true ? preview(req, body) : {
         _httpStatus: 409, code: "rig_not_stopped", error: "Rig still has live sessions",
       };
@@ -519,7 +518,7 @@ describe("rig start (OPR.0.3.4.1)", () => {
         await makeCmd().parseAsync(["node", "rig", "start", ...args, "--json"]);
       });
       expect(exitCode).toBe(1);
-      const result = JSON.parse(logs.find((line) => line.startsWith("{"))!) as {
+      const result = JSON.parse(must(logs.find((line) => line.startsWith("{")), "JSON log line")) as {
         candidates: unknown[];
         restoredRigs: unknown[];
       };
@@ -540,7 +539,7 @@ describe("rig start (OPR.0.3.4.1)", () => {
         await makeCmd().parseAsync(["node", "rig", "start", ...args, "--json"]);
       });
       expect(exitCode ?? 0).toBe(0);
-      const result = JSON.parse(logs.find((line) => line.startsWith("{"))!) as {
+      const result = JSON.parse(must(logs.find((line) => line.startsWith("{")), "JSON log line")) as {
         candidates: unknown[];
         restoredRigs: unknown[];
       };
@@ -608,7 +607,7 @@ describe("rig start (OPR.0.3.4.1)", () => {
     const client = new DaemonClient(`http://127.0.0.1:${String(port)}`);
     const original = client.post.bind(client);
     client.post = async (path, body, opts) => {
-      if (/^\/api\/rigs\/[^/]+\/up$/.test(path) && (body as Record<string, unknown>)?.["plan"] !== true) {
+      if (/^\/api\/rigs\/[^/]+\/up$/.test(path) && (body as Record<string, unknown> | undefined)?.["plan"] !== true) {
         const error = new DaemonConnectionError("connection refused (ECONNREFUSED)", "ECONNREFUSED");
         error.provablyNotSent = true;
         throw error;
@@ -616,13 +615,13 @@ describe("rig start (OPR.0.3.4.1)", () => {
       return original(path, body, opts);
     };
     const program = new Command().exitOverride().addCommand(startCommand({ ...deps(), clientFactory: () => client }));
-    const { logs, exitCode } = await captureLogs(() => program.parseAsync(["node", "rig", "start", "--last", ...(json ? ["--json"] : [])]).then(() => {}));
+    const { logs, exitCode } = await captureLogs(() => program.parseAsync(["node", "rig", "start", "--last", ...(json ? ["--json"] : [])]).then(() => { /* noop */ }));
     const output = logs.join("\n");
     expect(output).toMatch(/not sent/i);
     expect(output).toContain("ECONNREFUSED");
     expect(output).not.toMatch(/timed out|timeout/i);
     expect(exitCode).toBe(1);
-    if (json) expect(JSON.parse(logs.find((line) => line.startsWith("{"))!)).toMatchObject({ restoredRigs: [{ rigName: "refused-rig", status: "error", nodes: [] }] });
+    if (json) expect(JSON.parse(must(logs.find((line) => line.startsWith("{")), "JSON log line"))).toMatchObject({ restoredRigs: [{ rigName: "refused-rig", status: "error", nodes: [] }] });
   });
 
   it("reports a lost connection as an unknown outcome, not a timeout or unsent request", async () => {
@@ -630,7 +629,7 @@ describe("rig start (OPR.0.3.4.1)", () => {
     const client = new DaemonClient(`http://127.0.0.1:${String(port)}`);
     const original = client.post.bind(client);
     client.post = async (path, body, opts) => {
-      if (/^\/api\/rigs\/[^/]+\/up$/.test(path) && (body as Record<string, unknown>)?.["plan"] !== true) {
+      if (/^\/api\/rigs\/[^/]+\/up$/.test(path) && (body as Record<string, unknown> | undefined)?.["plan"] !== true) {
         const error = new DaemonConnectionError("connection reset (ECONNRESET)", "ECONNRESET");
         error.writeOutcome = "unknown";
         throw error;
@@ -638,7 +637,7 @@ describe("rig start (OPR.0.3.4.1)", () => {
       return original(path, body, opts);
     };
     const program = new Command().exitOverride().addCommand(startCommand({ ...deps(), clientFactory: () => client }));
-    const { logs, exitCode } = await captureLogs(() => program.parseAsync(["node", "rig", "start", "--last"]).then(() => {}));
+    const { logs, exitCode } = await captureLogs(() => program.parseAsync(["node", "rig", "start", "--last"]).then(() => { /* noop */ }));
     const output = logs.join("\n");
     expect(output).toContain("ECONNRESET");
     expect(output).toContain("may still be processing");
@@ -766,28 +765,28 @@ describe("rig start (OPR.0.3.4.1)", () => {
 
   it.each([false, true])("start lists refusal guidance when the summary is refused (json=%s)", async (json) => {
     summaryRefusal = { error: "outside tailnet", code: "outside_tailnet", what_to_do: "Connect to the trusted tailnet first" };
-    const { logs, exitCode } = await captureLogs(() => makeCmd().parseAsync(["node", "rig", "start", "--all", ...(json ? ["--json"] : [])]).then(() => {}));
+    const { logs, exitCode } = await captureLogs(() => makeCmd().parseAsync(["node", "rig", "start", "--all", ...(json ? ["--json"] : [])]).then(() => { /* noop */ }));
     expect(logs.join("\n")).toContain("Connect to the trusted tailnet first");
-    if (json) expect(JSON.parse(logs.find(line => line.startsWith("{"))!)).toMatchObject({ what_to_do: "Connect to the trusted tailnet first" });
+    if (json) expect(JSON.parse(must(logs.find(line => line.startsWith("{")), "JSON log line"))).toMatchObject({ what_to_do: "Connect to the trusted tailnet first" });
     expect(exitCode).toBe(1);
   });
 
   it.each([false, true])("start preserves refusal guidance from preview (json=%s)", async (json) => {
     setupCandidateRig("test-rig");
     routes["/api/rigs/:id/up"] = () => ({ _httpStatus: 403, error: "outside tailnet", code: "outside_tailnet", what_to_do: "Connect to the trusted tailnet first" });
-    const { logs, exitCode } = await captureLogs(() => makeCmd().parseAsync(["node", "rig", "start", "--all", ...(json ? ["--json"] : [])]).then(() => {}));
+    const { logs, exitCode } = await captureLogs(() => makeCmd().parseAsync(["node", "rig", "start", "--all", ...(json ? ["--json"] : [])]).then(() => { /* noop */ }));
     expect(logs.join("\n")).toContain("Connect to the trusted tailnet first");
-    if (json) expect(JSON.parse(logs.find(line => line.startsWith("{"))!)).toMatchObject({ previewErrors: [{ what_to_do: "Connect to the trusted tailnet first" }] });
+    if (json) expect(JSON.parse(must(logs.find(line => line.startsWith("{")), "JSON log line"))).toMatchObject({ previewErrors: [{ what_to_do: "Connect to the trusted tailnet first" }] });
     expect(exitCode).toBe(1);
   });
 
   it.each([false, true])("start preserves refusal guidance from restore (json=%s)", async (json) => {
     setupCandidateRig("test-rig");
-    const preview = routes["/api/rigs/:id/up"]!;
+    const preview = must(routes["/api/rigs/:id/up"], "/api/rigs/:id/up route");
     routes["/api/rigs/:id/up"] = (req, body) => body["plan"] ? preview(req, body) : ({ _httpStatus: 403, error: "outside tailnet", code: "outside_tailnet", what_to_do: "Connect to the trusted tailnet first" });
-    const { logs, exitCode } = await captureLogs(() => makeCmd().parseAsync(["node", "rig", "start", "--all", ...(json ? ["--json"] : [])]).then(() => {}));
+    const { logs, exitCode } = await captureLogs(() => makeCmd().parseAsync(["node", "rig", "start", "--all", ...(json ? ["--json"] : [])]).then(() => { /* noop */ }));
     expect(logs.join("\n")).toContain("Connect to the trusted tailnet first");
-    if (json) expect(JSON.parse(logs.find(line => line.startsWith("{"))!)).toMatchObject({ restoredRigs: [{ what_to_do: "Connect to the trusted tailnet first" }] });
+    if (json) expect(JSON.parse(must(logs.find(line => line.startsWith("{")), "JSON log line"))).toMatchObject({ restoredRigs: [{ what_to_do: "Connect to the trusted tailnet first" }] });
     expect(exitCode).toBe(1);
   });
 
@@ -805,9 +804,8 @@ describe("rig start (OPR.0.3.4.1)", () => {
     const { logs, exitCode } = await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "start", "--all", "--json"]);
     });
-    const jsonLine = logs.find((l) => l.startsWith("{"));
-    expect(jsonLine).toBeDefined();
-    const parsed = JSON.parse(jsonLine!) as {
+    const jsonLine = must(logs.find((l) => l.startsWith("{")), "JSON log line");
+    const parsed = JSON.parse(jsonLine) as {
       status: string;
       previewErrors: { rigName: string; code: string }[];
       candidates: unknown[];
@@ -815,8 +813,9 @@ describe("rig start (OPR.0.3.4.1)", () => {
     expect(parsed.status).toBe("started_with_errors");
     expect(parsed.previewErrors).toBeDefined();
     expect(parsed.previewErrors.length).toBe(1);
-    expect(parsed.previewErrors[0]!.rigName).toBe("broken-rig");
-    expect(parsed.previewErrors[0]!.code).toBe("restore_error");
+    const firstPreviewError = must(parsed.previewErrors[0], "first preview error");
+    expect(firstPreviewError.rigName).toBe("broken-rig");
+    expect(firstPreviewError.code).toBe("restore_error");
     expect(parsed.candidates).toHaveLength(0);
     expect(exitCode).toBe(1);
   });
@@ -848,9 +847,8 @@ describe("rig start (OPR.0.3.4.1)", () => {
     const { logs, exitCode } = await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "start", "--all", "--json"]);
     });
-    const jsonLine = logs.find((l) => l.startsWith("{"));
-    expect(jsonLine).toBeDefined();
-    const parsed = JSON.parse(jsonLine!) as {
+    const jsonLine = must(logs.find((l) => l.startsWith("{")), "JSON log line");
+    const parsed = JSON.parse(jsonLine) as {
       status: string;
       previewErrors: { rigName: string }[];
       restoredRigs: { rigName: string }[];
@@ -894,7 +892,7 @@ describe("rig start (OPR.0.3.4.1)", () => {
         const method = req.method ?? "GET";
         if (method === "GET" && url === "/healthz") { res.writeHead(200).end(JSON.stringify({ ok: true })); return; }
         if (method === "GET" && url === "/api/kernel/status") { res.writeHead(200).end(JSON.stringify({ kernel_state: "ready" })); return; }
-        if (method === "GET" && (url === "/api/rigs/summary" || url === "/api/rigs/summary?includeArchived=true")) { res.writeHead(200).end(JSON.stringify(routes["/api/rigs/summary"]!(req, body))); return; }
+        if (method === "GET" && (url === "/api/rigs/summary" || url === "/api/rigs/summary?includeArchived=true")) { res.writeHead(200).end(JSON.stringify(must(routes["/api/rigs/summary"], "/api/rigs/summary route")(req, body))); return; }
         if (method === "GET" && (/^\/api\/rigs\/[^/]+$/.exec(url))) { res.writeHead(200).end(JSON.stringify({ sessions: [] })); return; }
         const rigUpMatch2 = method === "POST" && (/^\/api\/rigs\/([^/]+)\/up$/.exec(url));
         if (rigUpMatch2) {
@@ -981,16 +979,15 @@ describe("rig start (OPR.0.3.4.1)", () => {
     const { logs } = await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "start", "--last", "--json"]);
     });
-    const jsonLine = logs.find((l) => l.startsWith("{"));
-    expect(jsonLine).toBeDefined();
-    const parsed = JSON.parse(jsonLine!) as {
+    const jsonLine = must(logs.find((l) => l.startsWith("{")), "JSON log line");
+    const parsed = JSON.parse(jsonLine) as {
       status: string;
       restoredRigs: { rigName: string }[];
     };
     expect(parsed.status).toBe("started");
     expect(parsed.restoredRigs).toBeDefined();
     expect(parsed.restoredRigs.length).toBeGreaterThanOrEqual(1);
-    expect(parsed.restoredRigs[0]!.rigName).toBe("json-rig");
+    expect(must(parsed.restoredRigs[0], "first restored rig").rigName).toBe("json-rig");
   });
 });
 

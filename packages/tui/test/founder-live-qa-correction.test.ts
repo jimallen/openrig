@@ -13,9 +13,18 @@ import type { Action, FleetSnapshot } from "../src/types.js";
 
 interface SemanticLine { text: string; action?: Action; segs?: { text: string; token?: string }[] }
 
+function must<T>(v: T | null | undefined, label = "value"): T {
+  if (v == null) throw new Error(`expected ${label}`);
+  return v;
+}
+
+function firstScope(snap: FleetSnapshot) {
+  return must(must(snap.scopes, "scopes")[0], "scope[0]");
+}
+
 function missionSnapshot(count = 14): FleetSnapshot {
   const base = demoSnapshot();
-  const scopeTemplate = base.scopes![0]!.slices[0]!;
+  const scopeTemplate = must(firstScope(base).slices[0], "slice[0]");
   const ids = Array.from({ length: count }, (_, i) => `OPR.0.5.9.${String(i + 1)}`);
   const slices = ids.map((id, i) => ({
     ...scopeTemplate,
@@ -52,7 +61,7 @@ function missionSnapshot(count = 14): FleetSnapshot {
       q1_lanes: q1,
       q2_sequencing: ids.map((slice, i) => ({
         slice_id: slice,
-        dir: slices[i]!.dirName,
+        dir: must(slices[i], "slice").dirName,
         depends_on: [],
         blocked_on_rows: [],
         next_up: i === 2,
@@ -61,7 +70,7 @@ function missionSnapshot(count = 14): FleetSnapshot {
       q3_care: ids.map((slice) => ({ slice_id: slice, build_wave: "production-system" })),
       q4_ladder: ids.map((slice, i) => ({
         slice_id: slice,
-        dir: slices[i]!.dirName,
+        dir: must(slices[i], "slice").dirName,
         locked: { value: true, basis: "plan lock" },
         built: i < 4 ? { candidate_sha: `candidate${String(i)}`, basis: "candidate row" } : { candidate_sha: "INDETERMINATE", basis: "no candidate row" },
         reviewed: i < 4 ? { value: true, basis: "review receipt" } : { value: "INDETERMINATE", basis: "no reachable repo context" },
@@ -112,7 +121,7 @@ describe("founder live-QA correction — mission dashboard", () => {
       expect(next, `${String(cols)}: NEXT follows NOW`).toBeGreaterThan(now);
       expect(progress, `${String(cols)}: PROGRESS follows NEXT`).toBeGreaterThan(next);
       expect(attention, `${String(cols)}: conditional attention`).toBeGreaterThan(progress);
-      expect(lines[attention]!.action).toEqual({ type: "execution-open", key: "slice:OPR.0.5.9.2" });
+      expect(must(lines[attention], "attention line").action).toEqual({ type: "execution-open", key: "slice:OPR.0.5.9.2" });
       expect(wave, `${String(cols)}: wave begins promptly`).toBeLessThan(cols === 84 ? 14 : 10);
       expect(body).not.toContain("declared in slice files");
       expect(body).not.toContain("live now:");
@@ -143,7 +152,7 @@ describe("founder live-QA correction — mission dashboard", () => {
       screen = renderScreen(view.get(), snap, { cols, rows });
       expect(screen.lines.join("\n"), `${String(cols)}: last slice reachable`).toContain("OPR.0.5.9.14");
       const styled = stylizeLines(screen, createStyle("truecolor"));
-      styled.forEach((line, i) => expect(stripAnsi(line), `${String(cols)}: strip line ${String(i)}`).toBe(screen.lines[i]));
+      styled.forEach((line, i) => { expect(stripAnsi(line), `${String(cols)}: strip line ${String(i)}`).toBe(screen.lines[i]); });
       expect(stylizeLines(screen, createStyle("none"))).toEqual(screen.lines);
     }
   });
@@ -158,18 +167,18 @@ describe("founder live-QA correction — truthful explorer disclosures", () => {
       if (pulse) view.dispatch({ type: "tab", tab: "pulse" });
       let screen = renderScreen(view.get(), snap, { cols: 120, rows: 34 });
       const rowIndex = screen.lines.findIndex((line) => line.slice(0, screen.explorerWidth).includes("release-0.5.9"));
-      const line = screen.lines[rowIndex]!;
+      const line = must(screen.lines[rowIndex], "mission row");
       const glyphX = line.indexOf("›") + 1;
       const labelX = line.indexOf("release-0.5.9") + 1;
       expect(hitAt(screen, glyphX, rowIndex + 1)?.action, `${String(pulse)}: glyph`).toEqual({ type: "toggle-expand", key: "scopes-mission:release-0.5.9" });
       expect(hitAt(screen, labelX, rowIndex + 1)?.action, `${String(pulse)}: label`).toEqual({ type: "scopes-mission-open", mission: "release-0.5.9" });
-      view.dispatch(hitAt(screen, glyphX, rowIndex + 1)!.action);
+      view.dispatch(must(hitAt(screen, glyphX, rowIndex + 1), "glyph hit").action);
       expect(view.get().scopesMission, `${String(pulse)}: glyph preserves content selection`).toBeNull();
       expect(view.get().expanded).toContain("scopes-mission:release-0.5.9");
       screen = renderScreen(view.get(), snap, { cols: 120, rows: 34 });
       expect(screen.lines.join("\n")).toContain("01-slice-1");
-      const openRow = screen.explorerRows.find((row) => row.key === "scopes-mission:release-0.5.9")!;
-      view.dispatch(openRow.disclosureAction!);
+      const openRow = must(screen.explorerRows.find((row) => row.key === "scopes-mission:release-0.5.9"), "openRow");
+      view.dispatch(must(openRow.disclosureAction, "disclosureAction"));
       expect(view.get().expanded).not.toContain("scopes-mission:release-0.5.9");
       expect(view.get().scopesMission, `${String(pulse)}: closing disclosure preserves content selection`).toBeNull();
       view.dispatch(openRow.action);
@@ -182,10 +191,10 @@ describe("founder live-QA correction — truthful explorer disclosures", () => {
     const snap = missionSnapshot();
     const view = createViewState({ instanceId: "truthful", getSnapshot: () => snap });
     const screen = renderScreen(view.get(), snap, { cols: 120, rows: 34 });
-    const topology = screen.lines.find((line) => line.slice(0, screen.explorerWidth).includes("TOPOLOGY"))!;
+    const topology = must(screen.lines.find((line) => line.slice(0, screen.explorerWidth).includes("TOPOLOGY")), "TOPOLOGY row");
     expect(topology.slice(0, screen.explorerWidth)).not.toMatch(/[⌄›]/);
     for (const row of screen.explorerRows) {
-      const text = screen.lines[row.y - 1]!.slice(0, screen.explorerWidth);
+      const text = must(screen.lines[row.y - 1], `line ${String(row.y - 1)}`).slice(0, screen.explorerWidth);
       if (/[⌄›]/.test(text)) expect(row.disclosureAction, row.key).toEqual(expect.objectContaining({ type: "toggle-expand" }));
     }
   });
@@ -195,9 +204,9 @@ describe("founder live-QA correction — truthful explorer disclosures", () => {
     const view = createViewState({ instanceId: "pod-disclosure", getSnapshot: () => snap });
     const screen = renderScreen(view.get(), snap, { cols: 120, rows: 34 });
     const rowIndex = screen.lines.findIndex((line) => line.slice(0, screen.explorerWidth).includes("dev50"));
-    const line = screen.lines[rowIndex]!;
-    const glyph = hitAt(screen, line.indexOf("›") + 1, rowIndex + 1)!;
-    const label = hitAt(screen, line.indexOf("dev50") + 1, rowIndex + 1)!;
+    const line = must(screen.lines[rowIndex], "dev50 row");
+    const glyph = must(hitAt(screen, line.indexOf("›") + 1, rowIndex + 1), "glyph hit");
+    const label = must(hitAt(screen, line.indexOf("dev50") + 1, rowIndex + 1), "label hit");
     expect(glyph.action).toEqual({ type: "toggle-expand", key: "pod:vm-host/openrig-build/dev50" });
     expect(label.action).toEqual({ type: "drill", resource: "pod", name: "dev50", target: { host: "vm-host", rig: "openrig-build" } });
     view.dispatch(glyph.action);
@@ -208,7 +217,10 @@ describe("founder live-QA correction — truthful explorer disclosures", () => {
 
 function agentZoomSnapshot(): FleetSnapshot {
   const snap = demoSnapshot();
-  const guard = snap.hosts[0]!.rigs[0]!.pods[0]!.agents.find((agent) => agent.name === "dev50.guard")!;
+  const guard = must(
+    must(must(must(snap.hosts[0], "host").rigs[0], "rig").pods[0], "pod").agents.find((agent) => agent.name === "dev50.guard"),
+    "dev50.guard",
+  );
   Object.assign(guard, {
     context: 69,
     contextWindowSize: 258400,
@@ -228,27 +240,28 @@ function agentZoomSnapshot(): FleetSnapshot {
       eventAt: "2026-09-03T22:20:25.862Z",
     },
   });
+  const guardSession = must(guard.session, "guard.session");
   snap.inProgress = [{
-    qitemId: "qitem-current-agent-zoom-abcdef", state: "in-progress", destinationSession: guard.session!, blockedOn: null,
+    qitemId: "qitem-current-agent-zoom-abcdef", state: "in-progress", destinationSession: guardSession, blockedOn: null,
     handedOffTo: null, tier: "deep", tags: ["slice:OPR.0.5.9.11"], summary: "Build the operational agent zoom", body: "",
     claimedAt: "2026-09-03T22:00:00.000Z", tsUpdated: "2026-09-03T22:20:00.000Z",
   }];
   snap.blocked = [{
-    qitemId: "qitem-blocked-agent-zoom-fedcba", state: "blocked", destinationSession: guard.session!, blockedOn: "qitem-upstream-runtime-slot",
+    qitemId: "qitem-blocked-agent-zoom-fedcba", state: "blocked", destinationSession: guardSession, blockedOn: "qitem-upstream-runtime-slot",
     blockerSession: "review-r2@openrig-build", handedOffTo: null, tier: "deep", tags: ["slice:OPR.0.5.9.11"],
     summary: "Waiting for the exact runtime slot verdict", body: "", claimedAt: "2026-09-03T21:00:00.000Z", tsUpdated: "2026-09-03T22:10:00.000Z",
   }];
   snap.pending = [{
-    qitemId: "qitem-next-agent-zoom-123456", state: "pending", destinationSession: guard.session!, blockedOn: null,
+    qitemId: "qitem-next-agent-zoom-123456", state: "pending", destinationSession: guardSession, blockedOn: null,
     handedOffTo: null, tier: "routine", tags: ["slice:OPR.0.5.9.12"], summary: "Run the next focused terminal proof", body: "",
     claimedAt: null, tsUpdated: "2026-09-03T22:15:00.000Z",
   }];
   snap.needs = [{
-    source: "agent", kind: "human-routed", target: guard.session!, detail: "Founder must choose the exact terminal action",
+    source: "agent", kind: "human-routed", target: guardSession, detail: "Founder must choose the exact terminal action",
     hostId: "vm-host", qitemId: "qitem-blocked-agent-zoom-fedcba", evidenceRef: "proof/founder-live-qa.md", unblocks: "qitem-current-agent-zoom-abcdef",
   }];
   snap.recentlyFinished = [{
-    qitemId: "qitem-recent-agent-zoom-654321", state: "done", destinationSession: guard.session!, blockedOn: null,
+    qitemId: "qitem-recent-agent-zoom-654321", state: "done", destinationSession: guardSession, blockedOn: null,
     handedOffTo: null, tier: "routine", tags: null, summary: "Previous terminal proof cleared", body: "",
     claimedAt: "2026-09-03T20:00:00.000Z", tsUpdated: "2026-09-03T20:30:00.000Z",
   }];
@@ -289,7 +302,7 @@ describe("founder live-QA correction — operational agent zoom", () => {
       expect(compact).toContain("unblocks qitem-current-agent-zoom-abcdef");
       expect(body).toContain("RECENTLY FINISHED · bounded window");
       expect(compact).toContain("qitem-recent-agent-zoom-654321");
-      screen.lines.forEach((line) => expect(stripAnsi(line).length).toBeLessThanOrEqual(cols));
+      screen.lines.forEach((line) => { expect(stripAnsi(line).length).toBeLessThanOrEqual(cols); });
     }
   });
 
@@ -336,7 +349,7 @@ describe("founder live-QA correction — rig-wide RECENT rail", () => {
       expect(body).not.toContain("next event");
       const event = screen.contentTargets.find((item) => item.action.type === "recent-open");
       expect(event).toBeDefined();
-      view.dispatch(event!.action);
+      view.dispatch(must(event, "recent-open event").action);
       const detail = renderScreen(view.get(), snap, { cols, rows: 80 });
       expect(detail.contentTargets.some((item) => item.action.type === "scopes-open" && item.action.slice === "11-slice-11")).toBe(true);
     }
@@ -353,7 +366,7 @@ describe("founder live-QA correction — rig-wide RECENT rail", () => {
 
   it("shortens canonical Claude model labels in the table only", () => {
     const snap = recentSnapshot();
-    const driver = snap.hosts[0]!.rigs[0]!.pods[0]!.agents[0]!;
+    const driver = must(must(must(must(snap.hosts[0], "host").rigs[0], "rig").pods[0], "pod").agents[0], "driver");
     driver.model = "claude-fable-5.1";
     const view = createViewState({ instanceId: "model-label", getSnapshot: () => snap });
     view.dispatch({ type: "drill", resource: "rig", name: "openrig-build", target: { host: "vm-host" } });
@@ -366,7 +379,7 @@ describe("founder live-QA correction — rig-wide RECENT rail", () => {
 });
 
 function longSlice(): SliceScopeSnap {
-  const base = demoSnapshot().scopes![0]!.slices[0]!;
+  const base = must(firstScope(demoSnapshot()).slices[0], "slice[0]");
   return {
     ...base,
     intent: "Make the first terminal screen answer what this slice is for without forcing the operator to decode raw Markdown or clipped prose.",
@@ -435,7 +448,7 @@ describe("founder live-QA correction — slice information architecture", () => 
     for (const { cols, rows } of [{ cols: 160, rows: 42 }, { cols: 120, rows: 34 }, { cols: 84, rows: 28 }]) {
       const snap = missionSnapshot();
       const scope = { ...longSlice(), id: "OPR.0.5.9.1", dirName: "01-slice-1", displayName: "Slice 01 — canonical detail" };
-      snap.scopes![0]!.slices[0] = scope;
+      firstScope(snap).slices[0] = scope;
       const view = openMission(snap);
       view.dispatch({ type: "scopes-open", mission: "release-0.5.9", slice: scope.dirName });
       let screen = renderScreen(view.get(), snap, { cols, rows });
@@ -446,7 +459,7 @@ describe("founder live-QA correction — slice information architecture", () => 
       expect(screen.lines.join("\n")).toContain("OWNERSHIP");
       expect(screen.lines.join("\n")).toContain("EVIDENCE · declared spec");
       const styled = stylizeLines(screen, createStyle("truecolor"));
-      styled.forEach((line, i) => expect(stripAnsi(line), `${String(cols)}: strip line ${String(i)}`).toBe(screen.lines[i]));
+      styled.forEach((line, i) => { expect(stripAnsi(line), `${String(cols)}: strip line ${String(i)}`).toBe(screen.lines[i]); });
       expect(stylizeLines(screen, createStyle("none"))).toEqual(screen.lines);
       if (screen.contentMaxOffset > 0) {
         view.dispatch({ type: "layout", contentMaxOffset: screen.contentMaxOffset, contentTargetCount: screen.contentTargets.length });
@@ -470,7 +483,7 @@ describe("founder live-QA correction — slice information architecture", () => 
   it("uses one canonical complete slice destination from mission graph and Explorer", () => {
     const snap = missionSnapshot();
     const scope = { ...longSlice(), id: "OPR.0.5.9.1", dirName: "01-slice-1", displayName: "Slice 01 — canonical detail" };
-    snap.scopes![0]!.slices[0] = scope;
+    firstScope(snap).slices[0] = scope;
     snap.sliceDetail = {
       name: scope.dirName,
       status: "active",
@@ -533,7 +546,7 @@ describe("founder live-QA correction — slice information architecture", () => 
     });
     const content = (unavailable: { part: string; message: string }[] | undefined, events = [claimed]): string => {
       const snap = missionSnapshot();
-      snap.scopes![0]!.slices[0] = scope;
+      firstScope(snap).slices[0] = scope;
       snap.sliceDetail = detail(unavailable, events);
       const view = openMission(snap);
       view.dispatch({ type: "execution-open", key: "slice:OPR.0.5.9.1" });
@@ -588,7 +601,7 @@ describe("founder live-QA correction — small filter lifecycle", () => {
     expect(resolveEscapeAction(escape, view.get(), true), "Esc while /replacement is being typed only cancels that edit").toBeNull();
     expect(view.get().filter).toBe("guard");
     expect(resolveEscapeAction(escape, view.get(), false)).toEqual({ type: "filter", text: "" });
-    view.dispatch(resolveEscapeAction(escape, view.get(), false)!);
+    view.dispatch(must(resolveEscapeAction(escape, view.get(), false), "escape action"));
     expect(view.get().filter).toBe("");
     expect(resolveEscapeAction(escape, view.get(), false), "unfiltered Escape keeps its prior meaning").toBeNull();
   });
@@ -610,7 +623,7 @@ describe("founder live-QA correction — small filter lifecycle", () => {
     const topology = renderScreen(view.get(), snap, { cols: 120, rows: 34 });
     expect(topology.lines.join("\n")).toContain("/ filter agents: dev50 · / replace · esc clear");
     const agentLine = topology.lines.findIndex((line) => line.includes("driver"));
-    const agentX = topology.lines[agentLine]!.indexOf("driver") + 1;
+    const agentX = must(topology.lines[agentLine], "agent line").indexOf("driver") + 1;
     expect(hitAt(topology, agentX, agentLine + 1)?.action).toEqual(expect.objectContaining({ type: "drill", resource: "agent" }));
 
     view.dispatch({ type: "jump", section: "specs" });

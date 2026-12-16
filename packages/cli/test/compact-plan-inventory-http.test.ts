@@ -5,12 +5,14 @@ import { DaemonClient } from "../src/client.js";
 import { STATE_FILE } from "../src/daemon-lifecycle.js";
 import { asLifecycleDeps } from "./helpers/mock-lifecycle-deps.js";
 import { asDaemonClient } from "./helpers/mock-daemon-client.js";
+import { must } from "./helpers/must.js";
 
 let server: http.Server | undefined;
 afterEach(async () => {
   if (server) {
-    server.closeAllConnections();
-    await new Promise<void>((resolve) => server!.close(() => resolve()));
+    const activeServer = server;
+    activeServer.closeAllConnections();
+    await new Promise<void>((resolve) => activeServer.close(() => { resolve(); }));
     server = undefined;
   }
   vi.restoreAllMocks();
@@ -35,7 +37,7 @@ it.each(["rigs", "nodes"].flatMap((route) => [false, true].map((json) => [route,
       fetch: () => Promise.resolve({ ok: true }),
     }),
   };
-  const log = vi.spyOn(console, "log").mockImplementation(() => {}), error = vi.spyOn(console, "error").mockImplementation(() => {});
+  const log = vi.spyOn(console, "log").mockImplementation(() => { /* noop */ }), error = vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
   await compactPlanCommand(deps).parseAsync(json ? ["--json"] : [], { from: "user" });
   expect(calls).toContain(route === "rigs" ? "/api/ps" : "/api/rigs/rig-a/nodes");
   expect(process.exitCode).toBe(1);
@@ -57,7 +59,7 @@ it.each([false, true])("hwzc: keeps selected rig node 403 refusal guidance (json
       fetch: () => Promise.resolve({ ok: true }),
     }),
   };
-  const log = vi.spyOn(console, "log").mockImplementation(() => {}), error = vi.spyOn(console, "error").mockImplementation(() => {});
+  const log = vi.spyOn(console, "log").mockImplementation(() => { /* noop */ }), error = vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
   await compactPlanCommand(deps).parseAsync(["--rig", "alpha", ...(json ? ["--json"] : [])], { from: "user" });
   expect(process.exitCode).toBe(1);
   expect(error.mock.calls.flat().join("\n")).toContain(`what to do: ${body.what_to_do}`);
@@ -77,8 +79,8 @@ it("marks partial native HTTP inventory while preserving healthy rigs", async ()
     contextUsage: { usedPercentage: 90, remainingPercentage: 10, contextWindowSize: 1_000_000,
       source: "claude_statusline_json", availability: "known", sampledAt: new Date().toISOString(), fresh: true },
   };
-  server = http.createServer((req, res) => {
-    requests.push({ method: req.method!, path: req.url! });
+  const httpServer = http.createServer((req, res) => {
+    requests.push({ method: must(req.method, "req.method"), path: must(req.url, "req.url") });
     if (req.url === failedRoute && status === 0) { req.socket.destroy(); return; }
     const code = req.url === failedRoute ? status : 200;
     const data = req.url === "/api/ps"
@@ -87,15 +89,16 @@ it("marks partial native HTTP inventory while preserving healthy rigs", async ()
     res.writeHead(code, { "Content-Type": "application/json" });
     res.end(JSON.stringify(data));
   });
-  await new Promise<void>((resolve) => server!.listen(0, "127.0.0.1", resolve));
-  const port = (server.address() as { port: number }).port;
+  server = httpServer;
+  await new Promise<void>((resolve) => httpServer.listen(0, "127.0.0.1", resolve));
+  const port = (httpServer.address() as { port: number }).port;
   const deps = { clientFactory: (base: string) => new DaemonClient(base), lifecycleDeps: asLifecycleDeps({
     exists: (p: string) => p === STATE_FILE,
     readFile: () => JSON.stringify({ pid: process.pid, port, db: "fixture.sqlite", startedAt: new Date().toISOString() }),
     isProcessAlive: () => true, fetch: () => Promise.resolve({ ok: true }),
   }) };
-  const log = vi.spyOn(console, "log").mockImplementation(() => {});
-  const error = vi.spyOn(console, "error").mockImplementation(() => {});
+  const log = vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
+  const error = vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
   for (const output of [[], ["--json"]]) {
     for (const route of ["/api/ps", "/api/rigs/rig-b/nodes"]) {
       for (const code of [401, 503]) {
@@ -125,7 +128,7 @@ it("marks partial native HTTP inventory while preserving healthy rigs", async ()
   malformedRigs = false; malformedNodes = true; process.exitCode = undefined; log.mockClear(); error.mockClear();
   await compactPlanCommand(deps).parseAsync(["--json"], { from: "user" });
   expect(process.exitCode).toBe(1);
-  expect((JSON.parse(String(log.mock.calls[0]![0])) as { incompleteRigs: unknown }).incompleteRigs).toEqual([{ rig: "beta", status: "invalid_inventory" }]);
+  expect((JSON.parse(String(must(log.mock.calls[0], "log.mock.calls[0]")[0])) as { incompleteRigs: unknown }).incompleteRigs).toEqual([{ rig: "beta", status: "invalid_inventory" }]);
   process.exitCode = undefined; log.mockClear(); error.mockClear();
   await compactPlanCommand(deps).parseAsync(["--rig", "beta", "--json"], { from: "user" });
   expect(process.exitCode).toBe(2); expect(log).not.toHaveBeenCalled();
@@ -137,14 +140,14 @@ it("marks partial native HTTP inventory while preserving healthy rigs", async ()
   expect(error.mock.calls.flat().join(" ")).toContain("HTTP 503");
   status = 0; process.exitCode = undefined; log.mockClear(); error.mockClear();
   await compactPlanCommand(deps).parseAsync(["--json"], { from: "user" });
-  const partial = JSON.parse(String(log.mock.calls[0]![0])) as { incompleteRigs: unknown; candidates: { session: string }[] };
+  const partial = JSON.parse(String(must(log.mock.calls[0], "log.mock.calls[0]")[0])) as { incompleteRigs: unknown; candidates: { session: string }[] };
   expect(process.exitCode).toBe(1);
   expect(partial.incompleteRigs).toEqual([{ rig: "beta", status: "request_failed" }]);
-  expect(partial.candidates[0]!.session).toBe("orch-lead@alpha");
+  expect(must(partial.candidates[0], "partial.candidates[0]").session).toBe("orch-lead@alpha");
   failedRoute = ""; process.exitCode = undefined; log.mockClear(); error.mockClear();
   await compactPlanCommand(deps).parseAsync(["--json"], { from: "user" });
   expect(process.exitCode).toBeUndefined(); expect(error).not.toHaveBeenCalled();
-  const cleanPlan = JSON.parse(String(log.mock.calls[0]![0])) as { summary: { candidateCount: number }; incompleteRigs: unknown };
+  const cleanPlan = JSON.parse(String(must(log.mock.calls[0], "log.mock.calls[0]")[0])) as { summary: { candidateCount: number }; incompleteRigs: unknown };
   expect(cleanPlan.summary.candidateCount).toBe(1);
   expect(cleanPlan.incompleteRigs).toEqual([]);
 });

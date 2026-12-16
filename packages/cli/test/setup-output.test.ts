@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { Command } from "commander";
 import { HC_TESTED_VERSION } from "../src/tmux-health.js";
 import { setupCommand, type SetupDeps, type SetupResult } from "../src/commands/setup.js";
+import { must } from "./helpers/must.js";
 
 // Exercise the real command/result path without probing or changing this host.
 vi.mock("../src/commands/doctor.js", () => ({
@@ -69,7 +70,7 @@ describe("setup conversation handoff output", () => {
         expect(process.exitCode).toBe(mode === "failed" ? 1 : undefined);
         if (json) {
           expect(logs).toHaveLength(1);
-          const result = JSON.parse(output) as SetupResult & { nextSteps: string[] };
+          const result = JSON.parse(output) as SetupResult & { nextSteps?: string[] };
           expect(result.ready).toBe(mode === "ready");
           expect(result.profile).toBe("core");
           expect(result.platform).toBe("darwin");
@@ -114,6 +115,6 @@ it.each([
   vi.spyOn(console, "log").mockImplementation((...args) => logs.push(args.map(String).join(" ")));
   const program = new Command().exitOverride().addCommand(setupCommand(fixture(false)));
   await program.parseAsync(["node", "rig", "setup", "--dry-run", "--json", ...flags]);
-  const result = JSON.parse(logs[0]!) as SetupResult;
+  const result = JSON.parse(must(logs[0], "setup dry-run JSON output")) as SetupResult;
   expect(result.steps.find(step => step.id === "ghostty_install")?.message).toContain(expected);
 });

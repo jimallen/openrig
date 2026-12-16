@@ -32,16 +32,17 @@ export function subscribeEventStream<T>(opts: SubscribeEventStreamOpts<T>): Even
   const baseDelayMs = opts.reconnectDelayMs ?? 1_000;
   let delayMs = baseDelayMs;
   let closed = false;
+  const isClosed = (): boolean => closed;
   let reconnectTimer: NodeJS.Timeout | null = null;
   let activeReader: ReadableStreamDefaultReader<Uint8Array> | null = null;
   // The id of the last frame fully received (committed when the frame is dispatched, never from a frame cut off mid-way).
   let lastEventId: string | null = null;
 
   const connect = async (): Promise<void> => {
-    if (closed) return;
+    if (isClosed()) return;
     try {
       const res = await opts.open(lastEventId);
-      if (closed) {
+      if (isClosed()) {
         await res?.body?.cancel();
         return;
       }
@@ -114,18 +115,18 @@ export function subscribeEventStream<T>(opts: SubscribeEventStreamOpts<T>): Even
     } catch {
       // Opening errors are temporary; read/parser errors on an established stream are drops. Start cancelling
       // its body before reconnecting, without waiting for underlying cleanup.
-      void activeReader?.cancel().catch(() => {});
+      void activeReader?.cancel().catch(() => { /* ignore reader cancel rejection */ });
     } finally {
       activeReader = null;
     }
-    if (!closed) {
+    if (!isClosed()) {
       opts.onStatus?.("dropped");
       reconnectTimer = setTimeout(() => {
         opts.onStatus?.("reconnecting");
         void connect();
       }, delayMs);
       delayMs = Math.min(delayMs * 2, RECONNECT_CAP_MS);
-      reconnectTimer.unref?.();
+      reconnectTimer.unref();
     }
   };
 
@@ -134,7 +135,7 @@ export function subscribeEventStream<T>(opts: SubscribeEventStreamOpts<T>): Even
     close: () => {
       closed = true;
       if (reconnectTimer) clearTimeout(reconnectTimer);
-      void activeReader?.cancel().catch(() => {});
+      void activeReader?.cancel().catch(() => { /* ignore reader cancel rejection */ });
     },
   };
 }

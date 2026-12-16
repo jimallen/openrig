@@ -27,9 +27,9 @@ it("exits after restoring the terminal when the required rig list is malformed",
   const outputPath = path.join(root, "output.txt");
   const outputFd = openSync(outputPath, "a");
   const child = spawn(process.execPath, ["--import", "tsx", fileURLToPath(new URL("../src/main.ts", import.meta.url)), "--instance", "opho", "--no-color", "--url", `http://127.0.0.1:${String(address.port)}`], { env, stdio: ["pipe", outputFd, outputFd] });
-  const exit: Promise<number | null> = new Promise(resolve => child.once("exit", code => resolve(code)));
+  const exit: Promise<number | null> = new Promise(resolve => child.once("exit", code => { resolve(code); }));
   try {
-    const code = await Promise.race([exit, new Promise<"timed out">(resolve => setTimeout(() => resolve("timed out"), 3000))]);
+    const code = await Promise.race([exit, new Promise<"timed out">(resolve => setTimeout(() => { resolve("timed out"); }, 3000))]);
     expect(requests).toContain("/api/rigs/summary");
     expect(code).toBe(1);
     const output = await readFile(outputPath, "utf8");
@@ -44,7 +44,7 @@ it("exits after restoring the terminal when the required rig list is malformed",
     await exit;
     closeSync(outputFd);
     server.closeAllConnections();
-    await new Promise<void>(resolve => server.close(() => resolve()));
+    await new Promise<void>(resolve => server.close(() => { resolve(); }));
     await rm(root, { recursive: true, force: true });
   }
 }, 15_000);

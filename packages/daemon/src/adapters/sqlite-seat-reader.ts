@@ -329,7 +329,8 @@ export class SqliteSeatReader implements SeatReader, SeatStartupEvidence, Sqlite
       return out;
     }
     for (const row of rows) {
-      const rig = rigId(row.rig_id!);
+      if (row.rig_id === undefined) throw new Error(`SqliteSeatReader: missing rig_id for logical_id ${row.logical_id}`);
+      const rig = rigId(row.rig_id);
       let seats = out.get(rig);
       if (!seats) { seats = new Map(); out.set(rig, seats); }
       seats.set(logicalId(row.logical_id), identityOf(row));

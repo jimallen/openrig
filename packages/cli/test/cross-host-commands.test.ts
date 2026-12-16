@@ -9,6 +9,12 @@ import type { LifecycleDeps } from "../src/daemon-lifecycle.js";
 import { asDaemonClient } from "./helpers/mock-daemon-client.js";
 import { asLifecycleDeps } from "./helpers/mock-lifecycle-deps.js";
 
+function requireDefined<T>(value: T | undefined, label: string): T {
+  expect(value, label).toBeDefined();
+  if (value === undefined) throw new Error(`Missing ${label}`);
+  return value;
+}
+
 // Capture stdout / stderr / exitCode for command actions.
 interface CapturedOutput {
   stdoutLines: string[];
@@ -103,7 +109,7 @@ describe("send --host (cross-host short-circuit)", () => {
       run: (_h, argv) => { captureCalls.argv = argv; return Promise.resolve({ ok: true, failedStep: "none", stdout: "", stderr: "", remoteExitCode: 0 }); },
     }));
     await cmd.parseAsync(["--host", "vm-a", "dev-impl@my-rig", "hi"], { from: "user" });
-    const argv = captureCalls.argv!;
+    const argv = requireDefined(captureCalls.argv, "captured argv");
     expect(argv).toContain("--from");
     expect(argv[argv.indexOf("--from") + 1]).toBe("orch-lead@rig-a");
   });
@@ -118,7 +124,7 @@ describe("send --host (cross-host short-circuit)", () => {
       run: (_h, argv) => { captureCalls.argv = argv; return Promise.resolve({ ok: true, failedStep: "none", stdout: "", stderr: "", remoteExitCode: 0 }); },
     }));
     await cmd.parseAsync(["--host", "vm-a", "dev-impl@my-rig", "hi", "--from", "worker@rig-a"], { from: "user" });
-    const argv = captureCalls.argv!;
+    const argv = requireDefined(captureCalls.argv, "captured argv");
     expect(argv[argv.indexOf("--from") + 1]).toBe("orch-lead@rig-a"); // the seat env, not the forged --from
     expect(argv).not.toContain("worker@rig-a"); // the --from override never rides the wire
   });
@@ -135,7 +141,7 @@ describe("send --host (cross-host short-circuit)", () => {
     }));
     await cmd.parseAsync(["--host", "vm-a", "dev-impl@my-rig", "hi"], { from: "user" });
     expect(captured.opts?.originTriple).toBe("orch-lead@rig-a@upstream-host"); // env-prefix identity, 3-part preserved verbatim
-    const argv = captured.argv!;
+    const argv = requireDefined(captured.argv, "captured argv");
     expect(argv).toContain("--from"); // STAYS (additive, P23-D1)
     expect(argv[argv.indexOf("--from") + 1]).toBe("orch-lead@rig-a@upstream-host"); // same origin on both surfaces
   });
@@ -169,7 +175,7 @@ describe("send --host (cross-host short-circuit)", () => {
       run: () => Promise.resolve({ ok: true, failedStep: "none", stdout: "{}", stderr: "", remoteExitCode: 0 }),
     }));
     await cmd.parseAsync(["--host", "vm-a", "s@r", "msg", "--json"], { from: "user" });
-    const out = JSON.parse(captured.stdoutLines[0]!) as { cross_host: unknown; result: { ok: boolean } };
+    const out = JSON.parse(requireDefined(captured.stdoutLines[0], "stdout JSON line")) as { cross_host: unknown; result: { ok: boolean } };
     expect(out.cross_host).toEqual({ host: "vm-a", target: "vm-a.local" });
     expect(out.result.ok).toBe(true);
   });
@@ -247,7 +253,7 @@ describe("send --host (cross-host short-circuit)", () => {
       run: () => Promise.resolve({ ok: false, failedStep: "permission-gate", sshStderr: "Permission denied", hint: "See keychain doc" }),
     }));
     await cmd.parseAsync(["--host", "vm-a", "s@r", "msg", "--json"], { from: "user" });
-    const out = JSON.parse(captured.stdoutLines[0]!) as { cross_host: unknown; result: { ok: boolean; failedStep: string; hint: string } };
+    const out = JSON.parse(requireDefined(captured.stdoutLines[0], "stdout JSON line")) as { cross_host: unknown; result: { ok: boolean; failedStep: string; hint: string } };
     expect(out.cross_host).toEqual({ host: "vm-a", target: "vm-a.local" });
     expect(out.result.ok).toBe(false);
     expect(out.result.failedStep).toBe("permission-gate");
@@ -266,7 +272,7 @@ describe("capture --host (cross-host short-circuit)", () => {
     const cmd = captureCommand(deps({ run: () => Promise.resolve({ ok: false, failedStep: "remote-command-failed", stdout: JSON.stringify(body), stderr: "", remoteExitCode: 1 }) }));
     await cmd.parseAsync(["dev@rig", "--host", "vm-a", "--json"], { from: "user" });
     expect(captured.stdoutLines).toHaveLength(1);
-    expect(JSON.parse(captured.stdoutLines[0]!)).toEqual({ ...body, ok: false });
+    expect(JSON.parse(requireDefined(captured.stdoutLines[0], "stdout JSON line"))).toEqual({ ...body, ok: false });
     expect(captured.stderrLines).toEqual([`what to do: ${body.what_to_do}`]);
     expect(process.exitCode).toBe(1);
   });
@@ -341,7 +347,7 @@ describe("capture --host (cross-host short-circuit)", () => {
       run: () => Promise.resolve({ ok: true, failedStep: "none", stdout: "{}", stderr: "", remoteExitCode: 0 }),
     }));
     await cmd.parseAsync(["--host", "vm-a", "s@r", "--json"], { from: "user" });
-    const out = JSON.parse(captured.stdoutLines[0]!) as { cross_host: unknown; result: { ok: boolean } };
+    const out = JSON.parse(requireDefined(captured.stdoutLines[0], "stdout JSON line")) as { cross_host: unknown; result: { ok: boolean } };
     expect(out.cross_host).toEqual({ host: "vm-a", target: "vm-a.local" });
     expect(out.result.ok).toBe(true);
   });
@@ -518,7 +524,7 @@ describe("ps --host (cross-host short-circuit)", () => {
       run: () => Promise.resolve({ ok: false, failedStep: "permission-gate", sshStderr: "Permission denied", hint: "See keychain doc" }),
     }));
     await cmd.parseAsync(["--host", "vm-a", "--json"], { from: "user" });
-    const out = JSON.parse(captured.stdoutLines[0]!) as { ok: boolean; cross_host: unknown; failedStep: string; hint?: string };
+    const out = JSON.parse(requireDefined(captured.stdoutLines[0], "stdout JSON line")) as { ok: boolean; cross_host: unknown; failedStep: string; hint?: string };
     expect(out.ok).toBe(false);
     expect(out.cross_host).toEqual({ host: "vm-a", target: "vm-a.local" });
     expect(out.failedStep).toBe("permission-gate");
@@ -651,7 +657,7 @@ describe("whoami --host (cross-host short-circuit)", () => {
       run: () => Promise.resolve({ ok: false, failedStep: "remote-daemon-unreachable", stdout: "", stderr: "Daemon not running", remoteExitCode: 1 }),
     }));
     await cmd.parseAsync(["--host", "vm-a", "--json"], { from: "user" });
-    const out = JSON.parse(captured.stdoutLines[0]!) as { ok: boolean; cross_host: unknown; failedStep: string; hint?: string };
+    const out = JSON.parse(requireDefined(captured.stdoutLines[0], "stdout JSON line")) as { ok: boolean; cross_host: unknown; failedStep: string; hint?: string };
     expect(out.ok).toBe(false);
     expect(out.cross_host).toEqual({ host: "vm-a", target: "vm-a.local" });
     expect(out.failedStep).toBe("remote-daemon-unreachable");

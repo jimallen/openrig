@@ -141,8 +141,9 @@ function appendEntryText(source: string, entry: { id: string; root: string; rigs
   if (rest.some((line) => /^[^\s#]/.test(line))) return null;
   const firstItem = rest.map((line) => /^(\s*)-(\s+)\S/.exec(line)).find((m): m is RegExpExecArray => m !== null);
   if (!firstItem) return null;
-  const dash = firstItem[1]!;
-  const gap = firstItem[2]!;
+  const dash = firstItem[1];
+  const gap = firstItem[2];
+  if (dash === undefined || gap === undefined) return null;
   const inner = " ".repeat(dash.length + 1 + gap.length);
   const text = [
     `${dash}-${gap}id: ${scalar(entry.id)}`,
@@ -166,16 +167,19 @@ function addRigText(source: string, projectId: string, rigName: string): string 
   const lines = source.split(/(?<=\n)/);
   const escaped = projectId.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const idLine = lines.findIndex((line) => new RegExp(`^\\s*(-\\s+)?id:\\s*["']?${escaped}["']?\\s*(#.*)?\\r?\\n?$`).test(line));
-  if (idLine < 0) return null;
-  const itemColumn = lines[idLine]!.search(/\S/);
+  const idLineText = lines[idLine];
+  if (idLine < 0 || idLineText === undefined) return null;
+  const itemColumn = idLineText.search(/\S/);
   let rigsLine = -1;
   for (let i = idLine + 1; i < lines.length; i++) {
-    const line = lines[i]!;
+    const line = lines[i];
+    if (line === undefined) continue;
     if (/^\S/.test(line) || (/^\s*-\s/.test(line) && line.search(/\S/) <= itemColumn)) break;
     if (/^\s*rigs:\s*\[[^\]]*\]\s*(#.*)?\r?\n?$/.test(line)) { rigsLine = i; break; }
   }
-  if (rigsLine < 0) return null;
-  lines[rigsLine] = lines[rigsLine]!.replace(/\[([^\]]*)\]/, (_m, inside: string) => `[${inside.trim() ? `${inside.trimEnd()}, ` : ""}${scalar(rigName)}]`);
+  const rigsLineText = lines[rigsLine];
+  if (rigsLine < 0 || rigsLineText === undefined) return null;
+  lines[rigsLine] = rigsLineText.replace(/\[([^\]]*)\]/, (_m, inside: string) => `[${inside.trim() ? `${inside.trimEnd()}, ` : ""}${scalar(rigName)}]`);
   const edited = lines.join("");
   const before = (parseDocument(source).toJS() as { projects?: Record<string, unknown>[] } | null)?.projects;
   const after = parseDocument(edited);
@@ -222,8 +226,9 @@ export function registerBundleProject(input: ProjectRegistrationInput): ProjectR
     catalogSnapshot = catalogRead.snapshot;
     existingText = decodeUtf8(catalogSnapshot.content);
     doc = parseDocument(existingText);
-    if (doc.errors.length > 0) {
-      return { ...base, status: "conflict", detail: `${input.catalogPath} does not parse (${doc.errors[0]!.message}); nothing was changed. Fix the file, then install the bundle again` };
+    const [firstError] = doc.errors;
+    if (firstError) {
+      return { ...base, status: "conflict", detail: `${input.catalogPath} does not parse (${firstError.message}); nothing was changed. Fix the file, then install the bundle again` };
     }
   } else {
     // A workspace with no catalog resolves every rig to the workspace root. Keep that for the user's

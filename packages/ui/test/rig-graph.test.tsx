@@ -7,6 +7,11 @@ import { RigNode } from "../src/components/RigNode.js";
 import { DrawerSelectionContext } from "../src/components/AppShell.js";
 import { createMockEventSourceClass, instances } from "./helpers/mock-event-source.js";
 
+function must<T>(v: T | null | undefined, label = "value"): T {
+  if (v == null) throw new Error(`expected ${label}`);
+  return v;
+}
+
 function createTestQueryClient() {
   return new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: 0 } },
@@ -265,7 +270,7 @@ describe("RigGraph", () => {
       expect(container.querySelector(".react-flow__node-podGroup")).not.toBeNull();
     });
 
-    fireEvent.click(container.querySelector(".react-flow__node-podGroup")!);
+    fireEvent.click(must(container.querySelector(".react-flow__node-podGroup"), "podGroup node"));
 
     // 'rig' kind retired in Phase 4 — pod-group click does NOT setSelection.
     expect(setSelection).not.toHaveBeenCalled();
@@ -305,7 +310,7 @@ describe("RigGraph", () => {
 
   it("loading state rendered when fetching", () => {
     // Never resolves — stays in loading
-    mockFetch.mockReturnValueOnce(new Promise(() => {}));
+    mockFetch.mockReturnValueOnce(new Promise(() => { /* noop */ }));
 
     render(<QueryWrapper><RigGraph rigId="rig-1" /></QueryWrapper>);
     expect(screen.getByTestId("graph-loading")).toBeDefined();
@@ -667,7 +672,7 @@ describe("Graph entrance animation", () => {
     const { rerender } = render(<QueryWrapper><RigGraph rigId="rig-1" /></QueryWrapper>);
 
     // Wait for first render with data
-    await waitFor(() => expect(screen.getByTestId("graph-view")).toBeDefined());
+    await waitFor(() => { expect(screen.getByTestId("graph-view")).toBeDefined(); });
 
     // Force a rerender (simulating data refresh)
     rerender(<QueryWrapper><RigGraph rigId="rig-1" /></QueryWrapper>);
@@ -690,7 +695,7 @@ describe("Graph entrance animation", () => {
   });
 
   it("loading state shows skeleton", async () => {
-    mockFetch.mockReturnValue(new Promise(() => {}));
+    mockFetch.mockReturnValue(new Promise(() => { /* noop */ }));
     render(<QueryWrapper><RigGraph rigId="rig-1" /></QueryWrapper>);
 
     await waitFor(() => {
@@ -712,14 +717,14 @@ describe("RigGraph SSE integration", () => {
 
     // Fire shared topology event message.
     act(() => {
-      const es = instances.find((i) => i.url === "/api/events")!;
+      const es = must(instances.find((i) => i.url === "/api/events"), "EventSource /api/events");
       es.simulateMessage('{"type":"node.added","rigId":"rig-1"}');
     });
 
     // Wait for debounced refetch
     await waitFor(() => {
       expect(mockFetch).toHaveBeenCalledTimes(2);
-      expect(mockFetch.mock.calls[1]![0]).toBe("/api/rigs/rig-1/graph");
+      expect(must(mockFetch.mock.calls[1], "second fetch call")[0]).toBe("/api/rigs/rig-1/graph");
     });
   });
 
@@ -727,7 +732,7 @@ describe("RigGraph SSE integration", () => {
     // First fetch: 1 node. Second fetch: 2 nodes.
     mockFetch
       .mockResolvedValueOnce(mockGraphResponse(
-        [sampleNodes()[0]!],
+        [must(sampleNodes()[0], "first sample node")],
         []
       ))
       .mockResolvedValueOnce(mockGraphResponse(sampleNodes(), sampleEdges()));
@@ -742,7 +747,7 @@ describe("RigGraph SSE integration", () => {
 
     // Fire shared topology event message to trigger refetch.
     act(() => {
-      const es = instances.find((i) => i.url === "/api/events")!;
+      const es = must(instances.find((i) => i.url === "/api/events"), "EventSource /api/events");
       es.simulateMessage('{"type":"node.added","rigId":"rig-1"}');
     });
 
@@ -758,10 +763,10 @@ describe("RigGraph SSE integration", () => {
 
     render(<QueryWrapper><RigGraph rigId="rig-1" /></QueryWrapper>);
 
-    await waitFor(() => expect(instances.length).toBeGreaterThan(0));
+    await waitFor(() => { expect(instances.length).toBeGreaterThan(0); });
 
     act(() => {
-      instances.find((i) => i.url === "/api/events")!.simulateError();
+      must(instances.find((i) => i.url === "/api/events"), "EventSource /api/events").simulateError();
     });
 
     await waitFor(() => {
@@ -774,12 +779,12 @@ describe("RigGraph SSE integration", () => {
 
     render(<QueryWrapper><RigGraph rigId="rig-1" /></QueryWrapper>);
 
-    await waitFor(() => expect(instances.length).toBeGreaterThan(0));
-    await waitFor(() => expect(mockFetch).toHaveBeenCalledTimes(1));
+    await waitFor(() => { expect(instances.length).toBeGreaterThan(0); });
+    await waitFor(() => { expect(mockFetch).toHaveBeenCalledTimes(1); });
 
     // Error
     act(() => {
-      instances.find((i) => i.url === "/api/events")!.simulateError();
+      must(instances.find((i) => i.url === "/api/events"), "EventSource /api/events").simulateError();
     });
 
     await waitFor(() => {
@@ -791,7 +796,7 @@ describe("RigGraph SSE integration", () => {
 
     // Reconnect (open event)
     act(() => {
-      instances.find((i) => i.url === "/api/events")!.simulateOpen();
+      must(instances.find((i) => i.url === "/api/events"), "EventSource /api/events").simulateOpen();
     });
 
     await waitFor(() => {
@@ -922,7 +927,7 @@ describe("RigGraph node selection (P5.1-2 navigate)", () => {
     });
 
     // Click the orchestrator node (n1)
-    const node = container.querySelector("[data-testid='rf__node-n1']")!;
+    const node = must(container.querySelector("[data-testid='rf__node-n1']"), "rf__node-n1");
     await act(() => {
       node.dispatchEvent(new MouseEvent("click", { bubbles: true }));
       return Promise.resolve();
@@ -980,7 +985,7 @@ describe("RigGraph node selection (P5.1-2 navigate)", () => {
     expect(container.querySelector("[data-testid='node-toolbar']")).toBeNull();
 
     // Click the bound orchestrator node (n1).
-    const node = container.querySelector("[data-testid='rf__node-n1']")!;
+    const node = must(container.querySelector("[data-testid='rf__node-n1']"), "rf__node-n1");
     await act(() => {
       node.dispatchEvent(new MouseEvent("click", { bubbles: true }));
       return Promise.resolve();
@@ -1006,7 +1011,7 @@ describe("RigGraph node selection (P5.1-2 navigate)", () => {
 
 // Task 7: RigNode spec hint rendering
 describe("RigNode spec hint", () => {
-  afterEach(() => cleanup());
+  afterEach(() => { cleanup(); });
 
   it("renders spec hint when resolvedSpecName is set", () => {
     render(
@@ -1130,7 +1135,7 @@ describe("RigNode spec hint", () => {
     );
 
     const badge = screen.getByTestId("context-badge-unknown");
-    expect(badge.textContent?.trim()).toBe("?");
+    expect(badge.textContent.trim()).toBe("?");
   });
 
   it("renders amber for warning-range context (60-80%)", () => {

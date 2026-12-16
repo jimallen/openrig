@@ -54,15 +54,18 @@ export function parseLogicalCheckboxes(block: string | null): LogicalCheckboxIte
     current = null;
   };
 
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i]!;
+  for (const [i, line] of lines.entries()) {
     const m = CHECKBOX_LINE.exec(line);
     if (m) {
+      const [, leadingIndent, tick, text] = m;
+      if (leadingIndent === undefined || tick === undefined || text === undefined) {
+        throw new Error("CHECKBOX_LINE matched without expected capture groups");
+      }
       flush();
       current = {
-        checked: m[2]!.toLowerCase() === "x",
-        parts: [m[3]!.trim()],
-        indent: m[1]!.length,
+        checked: tick.toLowerCase() === "x",
+        parts: [text.trim()],
+        indent: leadingIndent.length,
         sourceLine: i + 1,
       };
       continue;

@@ -15,7 +15,7 @@ async function serve(handler: http.RequestListener): Promise<string> {
   return `http://127.0.0.1:${String((server.address() as { port: number }).port)}`;
 }
 afterEach(async () => {
-  for (const s of servers.splice(0)) { s.closeAllConnections(); await new Promise<void>((r) => s.close(() => r())); }
+  for (const s of servers.splice(0)) { s.closeAllConnections(); await new Promise<void>((r) => s.close(() => { r(); })); }
 });
 
 describe("which fetch a budget gets", () => {
@@ -68,7 +68,7 @@ describe("httpFetch", () => {
   it("a closed port is fetch's own TypeError('fetch failed') with the system error as its cause", async () => {
     const base = await serve((_q, r) => r.end());
     const closed = base;
-    await Promise.all(servers.splice(0).map((s) => new Promise<void>((r) => s.close(() => r()))));
+    await Promise.all(servers.splice(0).map((s) => new Promise<void>((r) => s.close(() => { r(); }))));
     const err = await httpFetch(closed).then(() => null, (e: unknown) => e);
     expect(err).toBeInstanceOf(TypeError);
     expect((err as Error).message).toBe("fetch failed");
@@ -80,14 +80,14 @@ describe("httpFetch", () => {
     await expect(httpFetch(base, { signal: done.signal })).rejects.toThrow("already");
     const later = new AbortController();
     const pending = httpFetch(base, { signal: later.signal });
-    setTimeout(() => later.abort(new Error("while waiting")), 100);
+    setTimeout(() => { later.abort(new Error("while waiting")); }, 100);
     await expect(pending).rejects.toThrow("while waiting");
   });
   it("an abort after the headers fails the body read", async () => {
     const base = await serve((_q, res) => { res.writeHead(200); res.write("part"); /* and never ends */ });
     const ac = new AbortController();
     const res = await httpFetch(base, { signal: ac.signal });
-    setTimeout(() => ac.abort(new Error("cut")), 100);
+    setTimeout(() => { ac.abort(new Error("cut")); }, 100);
     await expect(res.text()).rejects.toBeDefined();
   });
 });
@@ -100,7 +100,7 @@ describe("through fetchWithTimeout and DaemonClient, for a budget that needs it"
     const external = new AbortController();
     const slow = await serve(() => { /* never answers */ });
     const aborted = fetchWithTimeout(globalThis.fetch, slow, { signal: external.signal }, { timeoutMs: 301_000, timeoutMessage: "t" });
-    setTimeout(() => external.abort(new Error("caller cancelled")), 100);
+    setTimeout(() => { external.abort(new Error("caller cancelled")); }, 100);
     await expect(aborted).rejects.toThrow("caller cancelled");
     void FetchTimeoutError;
   });
@@ -116,7 +116,7 @@ describe("through fetchWithTimeout and DaemonClient, for a budget that needs it"
   it("a DaemonClient with a 400 s budget: a JSON answer parses, and a closed port is still DaemonConnectionError with its code", async () => {
     const base = await serve((_q, res) => { res.writeHead(200, { "content-type": "application/json" }); res.end('{"hello":"world"}'); });
     expect(await new DaemonClient(base).post("/x", { a: 1 }, { timeoutMs: 400_000 })).toEqual({ status: 200, data: { hello: "world" } });
-    await Promise.all(servers.splice(0).map((s) => new Promise<void>((r) => s.close(() => r()))));
+    await Promise.all(servers.splice(0).map((s) => new Promise<void>((r) => s.close(() => { r(); }))));
     const err = await new DaemonClient(base).post("/x", {}, { timeoutMs: 400_000 }).then(() => null, (e: unknown) => e);
     expect(err).toBeInstanceOf(DaemonConnectionError);
     expect((err as DaemonConnectionError).causeCode).toBe("ECONNREFUSED");

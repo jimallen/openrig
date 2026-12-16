@@ -79,7 +79,7 @@ export function authCommand(depsOverride?: AuthCommandDeps): Command {
     .action((profile: string, opts: { runtime: string }) => {
       if (!ensureRuntime(opts.runtime)) return;
       const r = authSave(paths(), profile);
-      if (!r.ok) return fail(r.reason);
+      if (!r.ok) { fail(r.reason); return; }
       console.log(`saved_profile: ${r.name}`);
       console.log(`profile_path: ${r.path}`);
       console.log(`profile_mode: ${r.mode}`);
@@ -91,7 +91,7 @@ export function authCommand(depsOverride?: AuthCommandDeps): Command {
     .action((profile: string, opts: { runtime: string }) => {
       if (!ensureRuntime(opts.runtime)) return;
       const r = authSwitch(paths(), profile);
-      if (!r.ok) return fail(r.reason);
+      if (!r.ok) { fail(r.reason); return; }
       console.log(`activated_profile: ${r.name}`);
       console.log(`active_auth: ${r.activePath}`);
       console.log(`active_mode: ${r.mode}`);
@@ -103,7 +103,7 @@ export function authCommand(depsOverride?: AuthCommandDeps): Command {
     .action((profile: string, opts: { runtime: string }) => {
       if (!ensureRuntime(opts.runtime)) return;
       const r = authValidate(paths(), profile);
-      if (!r.ok) return fail(r.reason);
+      if (!r.ok) { fail(r.reason); return; }
       console.log(`profile_valid: ${r.name}`);
       console.log(`profile_path: ${r.path}`);
       console.log(`profile_mode: ${r.mode}`);
@@ -117,7 +117,7 @@ export function authCommand(depsOverride?: AuthCommandDeps): Command {
     .action((opts: { runtime: string }) => {
       if (!ensureRuntime(opts.runtime)) return;
       const listed = authSeatsListResult(paths());
-      if (!listed.ok) return fail(`${listed.reason}: ${listed.detail}`);
+      if (!listed.ok) { fail(`${listed.reason}: ${listed.detail}`); return; }
       for (const row of listed.rows) console.log(`${row.seat}\t${row.authProfile}\t${row.updatedTs}`);
       console.log(`# ${SEAT_REGISTRY_DISCLAIMER}`);
     });
@@ -127,7 +127,7 @@ export function authCommand(depsOverride?: AuthCommandDeps): Command {
     .action((seat: string, opts: { runtime: string }) => {
       if (!ensureRuntime(opts.runtime)) return;
       const r = authSeatShow(paths(), seat);
-      if (!r.ok) return fail(r.detail ? `${r.reason}: ${r.detail}` : r.reason);
+      if (!r.ok) { fail(r.detail ? `${r.reason}: ${r.detail}` : r.reason); return; }
       console.log(`seat: ${r.row.seat}`);
       console.log(`rig: ${r.row.rig}`);
       console.log(`runtime: ${r.row.runtime}`);
@@ -150,7 +150,7 @@ export function authCommand(depsOverride?: AuthCommandDeps): Command {
         { seat: opts.seat ?? "", rig: opts.rig ?? "", runtime: "codex", cwd: opts.cwd, authProfile: opts.profile },
         depsOverride?.now,
       );
-      if (!r.ok) return fail(r.detail ? `${r.reason}: ${r.detail}` : r.reason);
+      if (!r.ok) { fail(r.detail ? `${r.reason}: ${r.detail}` : r.reason); return; }
       console.log(`seat_upserted: ${r.seat}`);
       console.log(`registry_path: ${r.registryPath}`);
       console.log(`registry_mode: ${r.mode}`);

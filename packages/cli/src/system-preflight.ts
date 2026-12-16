@@ -93,7 +93,7 @@ export function buildWritableHomeCheck(
   deps: WritableHomeCheckDeps = {},
 ): PreflightCheck {
   const mkdirp = deps.mkdirp ?? ((dirPath: string) => mkdirSync(dirPath, { recursive: true }));
-  const checkWritable = deps.checkWritable ?? ((dirPath: string) => accessSync(dirPath, constants.W_OK));
+  const checkWritable = deps.checkWritable ?? ((dirPath: string) => { accessSync(dirPath, constants.W_OK); });
 
   const pathsToCheck = [
     { path: openrigHome, label: "OpenRig home" },

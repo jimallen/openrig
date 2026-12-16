@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import { runWake, type WakeRunner } from "../src/ask-wake.js";
+import { must } from "./helpers/must.js";
 
 describe("runWake — L3 headless one-shot wake", () => {
   it("wakes a claude session by raw token, one-shot, and returns the captured answer", async () => {
@@ -14,7 +15,7 @@ describe("runWake — L3 headless one-shot wake", () => {
     expect(out.timedOut).toBeFalsy();
 
     // command is claude, headless one-shot resume of the token, question present
-    const call = runner.mock.calls[0]!;
+    const call = must(runner.mock.calls[0], "runner call");
     expect(call[0]).toBe("claude");
     expect(call[1]).toContain("-p");
     expect(call[1]).toContain("--resume");
@@ -25,7 +26,7 @@ describe("runWake — L3 headless one-shot wake", () => {
   it("builds the codex headless resume command for runtime=codex", async () => {
     const runner = vi.fn<WakeRunner>(() => Promise.resolve({ stdout: "answer", stderr: "", code: 0, timedOut: false }));
     await runWake({ runner }, { question: "q?", token: "tok", runtime: "codex" });
-    const call = runner.mock.calls[0]!;
+    const call = must(runner.mock.calls[0], "runner call");
     expect(call[0]).toBe("codex");
     expect(call[1]).toContain("resume");
     expect(call[1]).toContain("tok");
@@ -44,7 +45,7 @@ describe("runWake — L3 headless one-shot wake", () => {
   it("passes the caller's bounded timeout through to the runner", async () => {
     const runner = vi.fn<WakeRunner>(() => Promise.resolve({ stdout: "a", stderr: "", code: 0, timedOut: false }));
     await runWake({ runner }, { question: "q?", token: "tok", runtime: "claude", timeoutMs: 42000 });
-    const call = runner.mock.calls[0]!;
+    const call = must(runner.mock.calls[0], "runner call");
     expect(call[2].timeoutMs).toBe(42000);
   });
 

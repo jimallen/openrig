@@ -177,7 +177,7 @@ function TerminalGrid({
           <button
             type="button"
             data-testid="topology-terminal-show-toggle"
-            onClick={() => setShowAll((s) => !s)}
+            onClick={() => { setShowAll((s) => !s); }}
             className="px-2 py-0.5 border border-outline-variant font-mono text-[9px] uppercase tracking-wide text-on-surface hover:bg-surface-low/60"
           >
             {showAll ? `show first ${String(SAFE_N)}` : `show all ${String(seats.length)}`}
@@ -239,7 +239,7 @@ function HostRigPicker({
             key={rig.id}
             type="button"
             data-testid={`topology-terminal-host-rig-${rig.id}`}
-            onClick={() => onSelectRig(rig.id)}
+            onClick={() => { onSelectRig(rig.id); }}
             className="flex items-center justify-between gap-2 border border-outline-variant bg-surface/70 px-3 py-2 text-left hover:bg-surface-low/70"
           >
             <span className="min-w-0">
@@ -306,7 +306,7 @@ export function TopologyTerminalView({ scope, rigId, podName }: TopologyTerminal
           <button
             type="button"
             data-testid="topology-terminal-host-back"
-            onClick={() => setSelectedHostRigId(null)}
+            onClick={() => { setSelectedHostRigId(null); }}
             className="font-mono text-[9px] uppercase tracking-[0.14em] text-on-surface-variant hover:text-on-surface"
           >
             Back to rigs

@@ -9,7 +9,7 @@ import { createViewState } from "../src/state.js";
 import { createControlSocket, MAX_SOCKET_PATH_BYTES, type ControlSocket } from "../src/socket-server.js";
 
 const socketRoot = fs.mkdtempSync(path.join(os.tmpdir(), "opr-sock-"));
-afterAll(() => fs.rmSync(socketRoot, { recursive: true, force: true }));
+afterAll(() => { fs.rmSync(socketRoot, { recursive: true, force: true }); });
 function socketPath(label: string) { return path.join(socketRoot, `${label}.sock`); }
 async function query(path: string): Promise<unknown> {
   const client = net.createConnection(path);
@@ -54,8 +54,8 @@ it("recovers the owned stale socket of a killed launcher", async () => {
   const child = spawn(process.execPath, ["-e", `require("node:net").createServer().listen(${JSON.stringify(path)}, () => console.log("ready"))`], { stdio: ["ignore", "pipe", "pipe"] });
   let control: ControlSocket | undefined;
   try {
-    await new Promise<void>((resolve, reject) => { child.stdout.once("data", () => resolve()); child.once("error", reject); });
-    const died: Promise<void> = new Promise((resolve) => child.once("close", () => resolve()));
+    await new Promise<void>((resolve, reject) => { child.stdout.once("data", () => { resolve(); }); child.once("error", reject); });
+    const died: Promise<void> = new Promise((resolve) => child.once("close", () => { resolve(); }));
     child.kill("SIGKILL");
     await died;
     expect(fs.lstatSync(path).isSocket()).toBe(true);

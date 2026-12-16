@@ -116,8 +116,9 @@ export interface RenderTrailRow {
 export function renderProjectAction(instanceId: string, packet: RenderFrontierPacket): string {
   const base = `rig workflow project --instance ${instanceId} --current-packet ${packet.packetId} --exit <handoff|waiting|done|failed> --actor-session ${packet.ownerSession ?? "<owner>"}${packet.receiptRequired ? " --evidence-ref <agent-judged-receipt>" : ""}`;
   if (!packet.acceptance) return base;
-  const verdict = packet.acceptance.verdicts.length === 1
-    ? packet.acceptance.verdicts[0]!
+  const [singleVerdict] = packet.acceptance.verdicts;
+  const verdict = packet.acceptance.verdicts.length === 1 && singleVerdict !== undefined
+    ? singleVerdict
     : `<${packet.acceptance.verdicts.join("|")}>`;
   return `${base} --acceptance-candidate ${shellQuote(packet.acceptance.candidate)} --acceptance-verdict ${shellQuote(verdict)} --acceptance-evidence-ref ${shellQuote(packet.acceptance.evidence_ref)}`;
 }
@@ -208,8 +209,7 @@ export function renderTraceTree(
   }
   const packetRows = instance.frontierPackets ?? [];
   if (packetRows.length > 0) {
-    for (let i = 0; i < packetRows.length; i++) {
-      const packet = packetRows[i]!;
+    for (const [i, packet] of packetRows.entries()) {
       const bar = i === packetRows.length - 1 ? "└─" : "├─";
       const step = packet.stepId ?? "INDETERMINATE";
       const owner = packet.ownerSession ?? "INDETERMINATE";
@@ -218,8 +218,8 @@ export function renderTraceTree(
       if (packet.blockedOn) lines.push(`  │    ↳ blocked on: ${packet.blockedOn}`);
     }
   } else if (instance.currentStepId) {
-    const owner = ""; // frontier owner is a queue-side fact; the frontier packet ids are what the payload carries
-    lines.push(`  └─ ▸ ${fitCell(instance.currentStepId, 20)}${fitCell(owner || "(current)", 28)}${fitCell("open", 10)}frontier=[${(instance.currentFrontier ?? []).join(", ")}]`);
+    const owner = "(current)"; // frontier owner is a queue-side fact; the frontier packet ids are what the payload carries
+    lines.push(`  └─ ▸ ${fitCell(instance.currentStepId, 20)}${fitCell(owner, 28)}${fitCell("open", 10)}frontier=[${(instance.currentFrontier ?? []).join(", ")}]`);
   } else if (trail.length === 0) {
     lines.push(`  (no steps closed yet)`);
   }
@@ -485,7 +485,8 @@ export function renderGraphRevision(view: NonNullable<RenderInstance["reconcilia
 
 function renderStepCell(instance: RenderInstance): string {
   const packets = instance.frontierPackets ?? [];
-  if (packets.length === 1) return packets[0]!.stepId ?? "INDETERMINATE";
+  const [singlePacket] = packets;
+  if (packets.length === 1 && singlePacket !== undefined) return singlePacket.stepId ?? "INDETERMINATE";
   if (packets.length > 1) return `${String(packets.length)} packets`;
   return instance.currentStepId ?? "-";
 }

@@ -34,15 +34,16 @@ it.each(cases.flatMap((entry) => [false, true].map((json) => ({ ...entry, json }
       }),
       clientFactory: () => new DaemonClient(`http://127.0.0.1:${String(address.port)}`),
     };
-    const output = vi.spyOn(console, "log").mockImplementation(() => {});
-    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const output = vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
+    const error = vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
     const previousExit = process.exitCode;
     process.exitCode = undefined;
+    const readExitCode = () => process.exitCode;
     try {
       const program = new Command();
       program.addCommand(envCommand(deps));
       await program.parseAsync(["node", "rig", "env", "status", "fixture", ...(json ? ["--json"] : [])]);
-      expect(process.exitCode ?? 0).toBe(exit);
+      expect(readExitCode() ?? 0).toBe(exit);
       if (json) expect(JSON.parse(String(output.mock.calls[0]?.[0]))).toEqual(data);
       else if (status >= 400) {
         expect(error).toHaveBeenCalledWith(data.error);
@@ -54,7 +55,7 @@ it.each(cases.flatMap((entry) => [false, true].map((json) => ({ ...entry, json }
     } finally {
       output.mockRestore(); error.mockRestore(); process.exitCode = previousExit;
       server.closeAllConnections();
-      await new Promise<void>((resolve, reject) => server.close((err) => err ? reject(err) : resolve()));
+      await new Promise<void>((resolve, reject) => server.close((err) => { if (err) reject(err); else resolve(); }));
     }
   },
 );

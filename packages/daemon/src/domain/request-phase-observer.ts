@@ -101,11 +101,12 @@ export class RequestPhaseObserver {
     if (trace.retired || trace.phases.has(phase)) return;
     if (trace.phases.size >= DIAGNOSTIC_LIMITS.phases) { this.observerErrors++; return; }
     trace.phases.add(phase);
+    const first = this.ticks[0];
     const last = this.ticks.at(-1);
     this.record(phase, { attemptId: trace.attemptId, serverRequestId: trace.serverRequestId, route: trace.route,
       requestElapsedMs: Math.max(0, this.clock.nowMs() - trace.started), ...fields,
-      ...(last ? { loop: { sampledAtMs: last.to - this.started, lastTickAgeMs: Math.max(0, this.clock.nowMs() - last.to),
-        windowStartMs: this.ticks[0]!.from - this.started, maxGapMs: Math.max(...this.ticks.map(t => t.to - t.from)), samples: this.ticks.length } } : {}) });
+      ...(first && last ? { loop: { sampledAtMs: last.to - this.started, lastTickAgeMs: Math.max(0, this.clock.nowMs() - last.to),
+        windowStartMs: first.from - this.started, maxGapMs: Math.max(...this.ticks.map(t => t.to - t.from)), samples: this.ticks.length } } : {}) });
   }
 
   /** Called by the HTTP edge's listener, before the framework sees the request. */

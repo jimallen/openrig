@@ -43,8 +43,8 @@ export function changedPathsFromPorcelain(status: string): string[] {
   const paths: string[] = [];
   const fields = status.split("\0");
   for (let i = 0; i < fields.length; i++) {
-    const field = fields[i]!;
-    if (field.length < 4) continue;
+    const field = fields[i];
+    if (field === undefined || field.length < 4) continue;
     paths.push(field.slice(3));
     if (/[RC]/.test(field.slice(0, 2))) paths.push(fields[++i] ?? "");
   }

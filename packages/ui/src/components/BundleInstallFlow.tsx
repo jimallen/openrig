@@ -58,12 +58,12 @@ export function BundleInstallFlow(): JSX.Element {
         <div data-testid="step-enter">
           <label className="text-label-md uppercase block mb-spacing-2">BUNDLE PATH</label>
           <input data-testid="bundle-input" type="text" value={bundlePath}
-            onChange={(e) => setBundlePath(e.target.value)}
+            onChange={(e) => { setBundlePath(e.target.value); }}
             placeholder="/path/to/my-rig.rigbundle"
             className="w-full bg-transparent border-b border-foreground/20 py-spacing-2 text-body-md font-mono focus:outline-none focus:border-primary mb-spacing-4" />
           <label className="text-label-md uppercase block mb-spacing-2">TARGET ROOT</label>
           <input data-testid="target-input" type="text" value={targetRoot}
-            onChange={(e) => setTargetRoot(e.target.value)}
+            onChange={(e) => { setTargetRoot(e.target.value); }}
             placeholder="/path/to/target/project"
             className="w-full bg-transparent border-b border-foreground/20 py-spacing-2 text-body-md font-mono focus:outline-none focus:border-primary mb-spacing-4" />
           <Button variant="tactical" onClick={() => { void handlePlan(); }} disabled={!bundlePath.trim()} data-testid="plan-btn">PLAN</Button>
@@ -103,7 +103,7 @@ export function BundleInstallFlow(): JSX.Element {
             <div className="text-label-sm font-mono" data-testid="result-rig-id">Rig: {planResult.rigId}</div>
           )}
           {planResult.rigId && (
-            <Button variant="tactical" className="mt-spacing-3" onClick={() => { void navigate({ to: "/rigs/$rigId", params: { rigId: planResult.rigId! } }); }}>VIEW RIG</Button>
+            <Button variant="tactical" className="mt-spacing-3" onClick={() => { if (planResult.rigId) void navigate({ to: "/rigs/$rigId", params: { rigId: planResult.rigId } }); }}>VIEW RIG</Button>
           )}
         </div>
       )}

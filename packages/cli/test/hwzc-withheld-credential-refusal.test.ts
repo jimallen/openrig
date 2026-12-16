@@ -117,7 +117,7 @@ afterEach(async () => {
   resetFetchAllowlist();
   for (const server of servers.splice(0)) {
     server.closeAllConnections();
-    await new Promise<void>((resolve) => server.close(() => resolve()));
+    await new Promise<void>((resolve) => server.close(() => { resolve(); }));
   }
   for (const home of tempHomes.splice(0)) {
     rmSync(home, { recursive: true, force: true });
@@ -129,7 +129,7 @@ describe("workspaces-hwzc R2: all 8 cli-communication commands preserve 401 with
   it.each([false, true])("proof show (json=%s)", async (json) => {
     const url = await startWithheldServer();
     vi.stubEnv("OPENRIG_URL", url);
-    const out = await captureCli(() => proofCommand().parseAsync(["node", "proof", "show", "m1", ...(json ? ["--json"] : [])]).then(() => {}));
+    const out = await captureCli(() => proofCommand().parseAsync(["node", "proof", "show", "m1", ...(json ? ["--json"] : [])]).then(() => { /* noop */ }));
     assertWithheldContract(out, json, `proof show json=${String(json)}`);
   });
 
@@ -139,7 +139,7 @@ describe("workspaces-hwzc R2: all 8 cli-communication commands preserve 401 with
       clientFactory: () => asDaemonClient({ get: () => Promise.resolve(WITHHELD_RESPONSE) }),
     };
     const prog = new Command().addCommand(queueCommand(deps));
-    const out = await captureCli(() => prog.parseAsync(["node", "rig", "queue", "list", ...(json ? ["--json"] : [])]).then(() => {}));
+    const out = await captureCli(() => prog.parseAsync(["node", "rig", "queue", "list", ...(json ? ["--json"] : [])]).then(() => { /* noop */ }));
     assertWithheldContract(out, json, `queue list json=${String(json)}`);
   });
 
@@ -169,11 +169,11 @@ describe("workspaces-hwzc R2: all 8 cli-communication commands preserve 401 with
         }),
         get: () => Promise.resolve(WITHHELD_RESPONSE),
       }),
-      deliveryVerify: { timeoutMs: 50, intervalMs: 0, sleep: async () => {} },
+      deliveryVerify: { timeoutMs: 50, intervalMs: 0, sleep: async () => { /* noop */ } },
     };
     const prog = new Command().addCommand(queueCommand(deps));
     const out = await captureCli(() =>
-      prog.parseAsync(["node", "rig", "queue", "create", "--destination", "worker@r", "--body", "b", "--summary", "s", "--verify", ...(json ? ["--json"] : [])]).then(() => {}),
+      prog.parseAsync(["node", "rig", "queue", "create", "--destination", "worker@r", "--body", "b", "--summary", "s", "--verify", ...(json ? ["--json"] : [])]).then(() => { /* noop */ }),
     );
     assertWithheldContract(out, json, `queue create --verify json=${String(json)}`);
   });
@@ -184,7 +184,7 @@ describe("workspaces-hwzc R2: all 8 cli-communication commands preserve 401 with
       clientFactory: () => asDaemonClient({ post: () => Promise.resolve(WITHHELD_RESPONSE) }),
     };
     const prog = new Command().addCommand(sendCommand(deps));
-    const out = await captureCli(() => prog.parseAsync(["node", "rig", "send", "seat-a", "hello", "--raw", ...(json ? ["--json"] : [])]).then(() => {}));
+    const out = await captureCli(() => prog.parseAsync(["node", "rig", "send", "seat-a", "hello", "--raw", ...(json ? ["--json"] : [])]).then(() => { /* noop */ }));
     assertWithheldContract(out, json, `send direct json=${String(json)}`);
   });
 
@@ -213,7 +213,7 @@ describe("workspaces-hwzc R2: all 8 cli-communication commands preserve 401 with
       };
       const prog = new Command().addCommand(sendCommand(deps));
       const out = await captureCli(() =>
-        prog.parseAsync(["node", "rig", "send", "seat-a", "hello there", "--verify", "--raw", ...(json ? ["--json"] : [])]).then(() => {}),
+        prog.parseAsync(["node", "rig", "send", "seat-a", "hello there", "--verify", "--raw", ...(json ? ["--json"] : [])]).then(() => { /* noop */ }),
       );
       assertWithheldContract(out, json, `send --verify ${site} json=${String(json)}`, { checkTopLevelJsonError: false });
       if (json) {
@@ -245,7 +245,7 @@ describe("workspaces-hwzc R2: all 8 cli-communication commands preserve 401 with
     };
     const prog = new Command().addCommand(sendCommand(deps));
     const out = await captureCli(() =>
-      prog.parseAsync(["node", "rig", "send", "--to", "seat-a,seat-b", "hello there", "--verify", "--raw", ...(json ? ["--json"] : [])]).then(() => {}),
+      prog.parseAsync(["node", "rig", "send", "--to", "seat-a,seat-b", "hello there", "--verify", "--raw", ...(json ? ["--json"] : [])]).then(() => { /* noop */ }),
     );
     expect(captures).toBe(1);
     assertWithheldContract(out, json, `send fanout --verify json=${String(json)}`, { checkTopLevelJsonError: false });
@@ -286,7 +286,7 @@ describe("workspaces-hwzc R2: all 8 cli-communication commands preserve 401 with
         post: () => Promise.resolve(WITHHELD_RESPONSE),
       }),
     };
-    const out = await captureCli(() => slackCommand(deps).parseAsync(["node", "slack", "status", ...(json ? ["--json"] : [])]).then(() => {}));
+    const out = await captureCli(() => slackCommand(deps).parseAsync(["node", "slack", "status", ...(json ? ["--json"] : [])]).then(() => { /* noop */ }));
     assertWithheldContract(out, json, `slack status json=${String(json)}`);
   });
 
@@ -298,7 +298,7 @@ describe("workspaces-hwzc R2: all 8 cli-communication commands preserve 401 with
       log: (msg) => { console.log(msg); },
       clientFactory: () => asDaemonClient({ post: () => Promise.resolve(WITHHELD_RESPONSE) }),
     };
-    const out = await captureCli(() => slackCommand(deps).parseAsync(["node", "slack", "enable"]).then(() => {}));
+    const out = await captureCli(() => slackCommand(deps).parseAsync(["node", "slack", "enable"]).then(() => { /* noop */ }));
     assertWithheldContract(out, false, "slack enable human");
   });
 
@@ -315,7 +315,7 @@ describe("workspaces-hwzc R2: all 8 cli-communication commands preserve 401 with
       const args = mode === "ask-wake"
         ? ["node", "rig", "ask", "my-rig", "question", "--wake", "dev-qa@my-rig", ...(json ? ["--json"] : [])]
         : ["node", "rig", "ask", "my-rig", "question", ...(json ? ["--json"] : [])];
-      const out = await captureCli(() => prog.parseAsync(args).then(() => {}));
+      const out = await captureCli(() => prog.parseAsync(args).then(() => { /* noop */ }));
       assertWithheldContract(out, json, `${mode} json=${String(json)}`);
     },
   );
@@ -326,7 +326,7 @@ describe("workspaces-hwzc R2: all 8 cli-communication commands preserve 401 with
       clientFactory: () => asDaemonClient({ get: () => Promise.resolve(WITHHELD_RESPONSE) }),
     };
     const prog = new Command().addCommand(chatroomCommand(deps));
-    const out = await captureCli(() => prog.parseAsync(["node", "rig", "chatroom", "history", "my-rig", ...(json ? ["--json"] : [])]).then(() => {}));
+    const out = await captureCli(() => prog.parseAsync(["node", "rig", "chatroom", "history", "my-rig", ...(json ? ["--json"] : [])]).then(() => { /* noop */ }));
     assertWithheldContract(out, json, `chatroom history json=${String(json)}`);
   });
 
@@ -335,7 +335,7 @@ describe("workspaces-hwzc R2: all 8 cli-communication commands preserve 401 with
       lifecycleDeps: runningLifecycleDeps(),
       clientFactory: () => asDaemonClient({ get: () => Promise.resolve(WITHHELD_RESPONSE) }),
     };
-    const out = await captureCli(() => compactPlanCommand(deps).parseAsync(json ? ["--json"] : [], { from: "user" }).then(() => {}));
+    const out = await captureCli(() => compactPlanCommand(deps).parseAsync(json ? ["--json"] : [], { from: "user" }).then(() => { /* noop */ }));
     assertWithheldContract(out, json, `compact-plan json=${String(json)}`);
   });
 
@@ -350,7 +350,7 @@ describe("workspaces-hwzc R2: all 8 cli-communication commands preserve 401 with
       sleep: () => Promise.resolve(),
     };
     const prog = new Command().addCommand(walkCommand(deps));
-    const out = await captureCli(() => prog.parseAsync(["node", "rig", "walk", "dev@rig", "--through", "packs/p", "--pace", "0ms", ...(json ? ["--json"] : [])]).then(() => {}));
+    const out = await captureCli(() => prog.parseAsync(["node", "rig", "walk", "dev@rig", "--through", "packs/p", "--pace", "0ms", ...(json ? ["--json"] : [])]).then(() => { /* noop */ }));
     assertWithheldContract(out, json, `walk json=${String(json)}`);
   });
 });

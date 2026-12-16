@@ -69,7 +69,7 @@ function extractArtifacts(body: string): string[] {
   return Array.from(new Set(matches)).slice(0, 6);
 }
 
-function bodyContext(body: string): string {
+function bodyContext(body: string | null | undefined): string {
   const trimmed = (body ?? "").trim();
   if (trimmed.length <= 240) return trimmed;
   return `${trimmed.slice(0, 237)}…`;
@@ -120,13 +120,12 @@ function isViewableArtifact(path: string): boolean {
 export function StoryGraph({ forest }: { forest: StoryForest }): JSX.Element {
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
 
-  const toggle = (id: string) =>
-    setExpanded((prev) => {
+  const toggle = (id: string) => { setExpanded((prev) => {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id);
       else next.add(id);
       return next;
-    });
+    }); };
 
   // Row layout (top -> bottom = most-recent -> origin). Each row owns a topline
   // (54px) plus, when expanded, a detail panel. Heights drive the gutter SVG so
@@ -233,7 +232,7 @@ export function StoryGraph({ forest }: { forest: StoryForest }): JSX.Element {
                   <button
                     type="button"
                     className="sg-topline"
-                    onClick={() => toggle(node.qitemId)}
+                    onClick={() => { toggle(node.qitemId); }}
                     aria-expanded={isExpanded}
                     data-testid={`story-row-${node.qitemId}`}
                   >
@@ -274,8 +273,11 @@ function StoryDetail({ node, forest }: { node: StoryNode; forest: StoryForest })
   const artifacts = extractArtifacts(node.body);
   const byId = useMemo(() => new Map(forest.nodes.map((n) => [n.qitemId, n])), [forest.nodes]);
   // Lineage chain: resolved ancestors (root->parent) -> self -> forward (handedOffTo / children).
-  const ancestors = node.chain.filter((id) => byId.has(id));
-  const children = forest.nodes.filter((n) => n.parentId === node.qitemId).map((n) => n.qitemId);
+  const ancestors = node.chain.flatMap((id) => {
+    const resolved = byId.get(id);
+    return resolved ? [resolved] : [];
+  });
+  const children = forest.nodes.filter((n) => n.parentId === node.qitemId);
 
   return (
     <div className="sg-detail" data-testid={`story-detail-${node.qitemId}`}>
@@ -284,15 +286,15 @@ function StoryDetail({ node, forest }: { node: StoryNode; forest: StoryForest })
         <div className="sg-bl">LINEAGE</div>
         <div className="sg-bc">
           <span className="sg-chain">
-            {ancestors.map((id) => (
-              <LineageRef key={id} node={byId.get(id)!} />
+            {ancestors.map((ancestor) => (
+              <LineageRef key={ancestor.qitemId} node={ancestor} />
             ))}
             {ancestors.length > 0 ? <span className="sg-carrow">→</span> : null}
             <span className="sg-cnode sg-self">◆ this</span>
-            {children.map((id) => (
-              <span key={id} style={{ display: "inline-flex", alignItems: "center", gap: 7 }}>
+            {children.map((child) => (
+              <span key={child.qitemId} style={{ display: "inline-flex", alignItems: "center", gap: 7 }}>
                 <span className="sg-carrow">→</span>
-                <LineageRef node={byId.get(id)!} />
+                <LineageRef node={child} />
               </span>
             ))}
           </span>

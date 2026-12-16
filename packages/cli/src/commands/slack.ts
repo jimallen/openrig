@@ -133,7 +133,7 @@ function resolveSecrets(surface: SlackSurface, cfg: SlackConnectorConfig): { bot
 }
 
 export function slackCommand(deps: SlackDeps = {}): Command {
-  const log = deps.log ?? ((m: string) => console.log(m));
+  const log = deps.log ?? ((m: string) => { console.log(m); });
   const loadSurface = deps.surface ?? (() => import("@openrig/daemon/gateway-slack"));
   const clientFactory = deps.clientFactory ?? (() => new DaemonClient());
   const homeNow = (): string => deps.home ?? getOpenRigHome();
@@ -231,8 +231,8 @@ export function slackCommand(deps: SlackDeps = {}): Command {
         // The outer deadline also bounds injected/old clients; this read starts no work.
         const client = deps.clientFactory?.() ?? new DaemonClient(undefined, { timeoutMs: 900 });
         const response = await Promise.race([
-          client.get?.<SlackStatusObservation>("/api/gateway/slack/status", { timeoutMs: 900 }),
-          new Promise<undefined>(resolve => { timer = setTimeout(() => resolve(undefined), 2000); }),
+          client.get?.<SlackStatusObservation | null>("/api/gateway/slack/status", { timeoutMs: 900 }),
+          new Promise<undefined>(resolve => { timer = setTimeout(() => { resolve(undefined); }, 2000); }),
         ]);
         if (response && (isGuidedRedirect(response) || refusalHintLine(response.data) !== null)) {
           refusalBody = response.data;
@@ -337,11 +337,14 @@ export function slackCommand(deps: SlackDeps = {}): Command {
         reason: opts.reason, action: "verify", subject: "slack", before: { digest: channelStateDigest(cfg) },
         run: async () => {
           const transport = deps.transport ?? surface.slackHttpTransport;
-          const scope = s.bot ? await surface.verifyScopes(s.bot, cfg.requiredScopes, transport) : null;
+          const botToken = s.bot;
+          const scope = botToken ? await surface.verifyScopes(botToken, cfg.requiredScopes, transport) : null;
           // #192: membership in every channel the connector uses — the default and each mapped one.
           const channels = [];
-          for (const c of s.bot ? surface.mappedChannels(cfg) : []) {
-            channels.push({ ...c, member: await surface.verifyChannelMembership(s.bot!, c.channel, transport) });
+          if (botToken) {
+            for (const c of surface.mappedChannels(cfg)) {
+              channels.push({ ...c, member: await surface.verifyChannelMembership(botToken, c.channel, transport) });
+            }
           }
           const member = channels.find((c) => c.isDefault)?.member ?? null;
           const ready = scope === null || scope.error || channels.some((c) => c.member.error) ? null
@@ -354,7 +357,10 @@ export function slackCommand(deps: SlackDeps = {}): Command {
         process.exitCode = 1;
         return;
       }
-      const scope = verification.value.scope!;
+      const scope = verification.value.scope;
+      if (scope === null) {
+        throw new Error("Slack scope verification returned null despite a resolved bot token.");
+      }
       const member = verification.value.member;
       const channels = verification.value.channels;
       const ready = scope.ok && member !== null && channels.every((c) => c.member.isMember);

@@ -62,7 +62,9 @@ async function produced(paneCommand: string) {
   };
   const fetchImpl: typeof fetch = (input) => Promise.resolve(route(new URL(input instanceof Request ? input.url : input.toString())));
   const client = new DaemonClient({ baseUrl: "http://fixture", fetchImpl });
-  const served: Record<string, unknown> & Partial<Record<"identityVerdict" | "sessionStatus" | "startupStatus" | "storedStartupStatus", unknown>> = ((await (await app.request(`/api/rigs/${rig.id}/nodes`)).json()) as Record<string, unknown>[])[0]!;
+  const firstNode = ((await (await app.request(`/api/rigs/${rig.id}/nodes`)).json()) as Record<string, unknown>[])[0];
+  if (!firstNode) throw new Error("expected served node from /api/rigs/:id/nodes");
+  const served: Record<string, unknown> & Partial<Record<"identityVerdict" | "sessionStatus" | "startupStatus" | "storedStartupStatus", unknown>> = firstNode;
 
   async function screen(viewTab: "table" | "graph" | "detail"): Promise<string[]> {
     const drill: ViewState["drill"] = [{ kind: "host", name: "fixture" }, { kind: "rig", name: rig.name },

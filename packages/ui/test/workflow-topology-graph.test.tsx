@@ -48,7 +48,7 @@ function handleVector(topology: Topology): Record<string, string> {
   return vec;
 }
 
-afterEach(() => cleanup());
+afterEach(() => { cleanup(); });
 
 describe("WF-4 Q-B: pure handle assignment", () => {
   it("computeStepDepths is shortest-path from entry (A=0, B=1, C=2)", () => {
@@ -80,8 +80,9 @@ describe("WF-4 Q-B: pure handle assignment", () => {
     // And a rotation.
     const rotated: Topology = {
       nodes: RECIPROCAL.nodes,
-      edges: [RECIPROCAL.edges[2]!, RECIPROCAL.edges[0]!, RECIPROCAL.edges[1]!],
+      edges: [...RECIPROCAL.edges.slice(2), ...RECIPROCAL.edges.slice(0, 2)],
     };
+    expect(rotated.edges).toHaveLength(3);
     expect(handleVector(rotated)).toEqual(original);
   });
 

@@ -69,9 +69,10 @@ export async function resolveSharedTerminal(seat: string, deps: SharedAttachDeps
     throw new Error("Cannot list hc terminals; run rig status, or hc server status.");
   }
   const addresses = terminals.map((t) => t.address).filter((a): a is string => typeof a === "string" && a.length > 0);
-  if (addresses.length === 0) throw new Error(`No live hc terminal carries the label ${SEAT_LABEL}=${seat}. Inspect rig ps --nodes --rig kernel; restore the existing terminal rather than launching another kernel.`);
+  const [address] = addresses;
+  if (address === undefined) throw new Error(`No live hc terminal carries the label ${SEAT_LABEL}=${seat}. Inspect rig ps --nodes --rig kernel; restore the existing terminal rather than launching another kernel.`);
   if (addresses.length > 1) throw new Error(`${String(addresses.length)} hc terminals carry the label ${SEAT_LABEL}=${seat} (${addresses.join(", ")}); attach one by hand with hc attach <address>.`);
-  return addresses[0]!;
+  return address;
 }
 
 /**
@@ -95,8 +96,12 @@ export async function attachSharedTui(target: string, deps: SharedAttachDeps = {
   return new Promise((resolve, reject) => {
     const child = spawn(hc, args, { stdio: "inherit" });
     child.once("error", reject);
-    child.once("exit", (code) => resolve(code ?? 1));
+    child.once("exit", (code) => { resolve(code ?? 1); });
   });
+}
+
+function execOutputText(value: unknown): string {
+  return typeof value === "string" ? value : "";
 }
 
 /** `hc ls` starts a core when none runs, in this caller's env (F6): with no listener it is not run, and reads as a failed list. */
@@ -105,7 +110,7 @@ async function runHc(hc: string, args: string[]): Promise<{ code: number; stdout
   return new Promise((resolve) => {
     execFile(hc, args, { encoding: "utf8", timeout: 10_000 }, (error, stdout) => {
       const code = error ? (typeof (error as { code?: unknown }).code === "number" ? (error as { code: number }).code : 1) : 0;
-      resolve({ code, stdout: String(stdout ?? "") });
+      resolve({ code, stdout: execOutputText(stdout) });
     });
   });
 }

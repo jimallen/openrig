@@ -83,7 +83,7 @@ async function withLoopbackServer(
     requests,
     close: async () => {
       server.closeAllConnections();
-      await new Promise<void>((resolve, reject) => server.close((err) => (err ? reject(err) : resolve())));
+      await new Promise<void>((resolve, reject) => server.close((err) => { if (err) reject(err); else resolve(); }));
     },
   };
 }
@@ -144,8 +144,10 @@ describe("workspaces-095g F2: rig crash-cart refuses guided /healthz redirects",
       });
       expect(exit).toBe(1);
       expect(srv.requests.map((r) => `${r.method} ${r.url}`)).toEqual(["GET /healthz"]);
-      expect(srv.requests[0]!.authorization).toBeUndefined();
-      expect(srv.requests[0]!.seatCredential).toBeUndefined();
+      const [req0] = srv.requests;
+      if (!req0) throw new Error("Expected recorded /healthz request");
+      expect(req0.authorization).toBeUndefined();
+      expect(req0.seatCredential).toBeUndefined();
 
       const parsed = JSON.parse(stdout) as {
         state: string;
@@ -198,8 +200,10 @@ describe("workspaces-095g F2: rig crash-cart refuses guided /healthz redirects",
       });
       expect(exit).toBe(1);
       expect(srv.requests.map((r) => `${r.method} ${r.url}`)).toEqual(["GET /healthz"]);
-      expect(srv.requests[0]!.authorization).toBeUndefined();
-      expect(srv.requests[0]!.seatCredential).toBeUndefined();
+      const [req0] = srv.requests;
+      if (!req0) throw new Error("Expected recorded /healthz request");
+      expect(req0.authorization).toBeUndefined();
+      expect(req0.seatCredential).toBeUndefined();
 
       const parsed = JSON.parse(stdout) as { state: string; refusal?: string; discovery?: unknown; what_to_do?: string };
       expect(parsed.state).toBe("down");
@@ -283,11 +287,13 @@ describe("workspaces-095g O1: DaemonClient loopback locality probe never follows
       await client.post("/write", {});
 
       expect(srv.requests.map((r) => `${r.method} ${r.url}`)).toEqual(["GET /healthz", "POST /write"]);
+      const [healthzReq, writeReq] = srv.requests;
+      if (!healthzReq || !writeReq) throw new Error("Expected recorded /healthz and /write requests");
       // Zero credentials on /healthz
-      expect(srv.requests[0]!.authorization).toBeUndefined();
-      expect(srv.requests[0]!.seatCredential).toBeUndefined();
+      expect(healthzReq.authorization).toBeUndefined();
+      expect(healthzReq.seatCredential).toBeUndefined();
       // Locality NOT falsely proved via redirect target -> carries qualified origin triple
-      expect(srv.requests[1]!.session).toBe("worker@rig@local-host-095g");
+      expect(writeReq.session).toBe("worker@rig@local-host-095g");
     } finally {
       await srv.close();
     }
@@ -325,9 +331,11 @@ describe("workspaces-095g O1: DaemonClient loopback locality probe never follows
       await client.post("/write", {});
 
       expect(srv.requests.map((r) => `${r.method} ${r.url}`)).toEqual(["GET /healthz", "POST /write"]);
-      expect(srv.requests[0]!.authorization).toBeUndefined();
-      expect(srv.requests[0]!.seatCredential).toBeUndefined();
-      expect(srv.requests[1]!.session).toBe("worker@rig");
+      const [healthzReq, writeReq] = srv.requests;
+      if (!healthzReq || !writeReq) throw new Error("Expected recorded /healthz and /write requests");
+      expect(healthzReq.authorization).toBeUndefined();
+      expect(healthzReq.seatCredential).toBeUndefined();
+      expect(writeReq.session).toBe("worker@rig");
     } finally {
       await srv.close();
     }
@@ -353,12 +361,16 @@ describe("workspaces-095g N3: unmocked guided-redirect behaviour rows for startu
     vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", PLANTED_BEARER);
     try {
       const { realDeps } = await import("../src/commands/daemon.js");
-      const res = await realDeps().fetchOwnedStartup!(`${srv.url}/healthz`);
+      const { fetchOwnedStartup } = realDeps();
+      if (!fetchOwnedStartup) throw new Error("Expected realDeps().fetchOwnedStartup");
+      const res = await fetchOwnedStartup(`${srv.url}/healthz`);
       expect(res.ok).toBe(false);
       expect(await res.json?.()).toEqual(GUIDED_BODY);
       expect(srv.requests.map((r) => `${r.method} ${r.url}`)).toEqual(["GET /healthz"]);
-      expect(srv.requests[0]!.authorization).toBeUndefined();
-      expect(srv.requests[0]!.seatCredential).toBeUndefined();
+      const [req0] = srv.requests;
+      if (!req0) throw new Error("Expected recorded /healthz request");
+      expect(req0.authorization).toBeUndefined();
+      expect(req0.seatCredential).toBeUndefined();
     } finally {
       await srv.close();
     }
@@ -378,7 +390,9 @@ describe("workspaces-095g N3: unmocked guided-redirect behaviour rows for startu
     vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", PLANTED_BEARER);
     try {
       const { realDeps } = await import("../src/commands/daemon.js");
-      const res = await realDeps().fetchOwnedStartup!(`${srv.url}/healthz`);
+      const { fetchOwnedStartup } = realDeps();
+      if (!fetchOwnedStartup) throw new Error("Expected realDeps().fetchOwnedStartup");
+      const res = await fetchOwnedStartup(`${srv.url}/healthz`);
       expect(res.ok).toBe(true);
       expect(await res.json?.()).toEqual({ pid: process.pid });
       expect(srv.requests.map((r) => `${r.method} ${r.url}`)).toEqual(["GET /healthz", "GET /startup-target"]);

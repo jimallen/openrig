@@ -28,7 +28,7 @@ describe("every /api/up request in the CLI source goes through buildUpBody", () 
   const ROUTE = /["']\/api\/up["']/g;
   const sites = files(SRC).flatMap((file) => {
     const text = fs.readFileSync(file, "utf-8");
-    return [...text.matchAll(ROUTE)].map((m) => ({ file: nodePath.relative(SRC, file), line: text.slice(0, m.index).split("\n").length, after: text.slice((m.index ?? 0) + m[0].length, (m.index ?? 0) + m[0].length + 80) }));
+    return [...text.matchAll(ROUTE)].map((m) => ({ file: nodePath.relative(SRC, file), line: text.slice(0, m.index).split("\n").length, after: text.slice(m.index + m[0].length, m.index + m[0].length + 80) }));
   });
 
   it("finds the request sites (positive control: the measured population, per file)", () => {

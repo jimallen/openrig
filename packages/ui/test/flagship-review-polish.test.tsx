@@ -23,7 +23,7 @@ const missionState: { data: ComposedMissionReview | null } = { data: null };
 vi.mock("../src/hooks/useReview.js", () => ({
   useSliceReview: () => ({ isLoading: false, isError: false, data: sliceState.data, error: null }),
   useMissionReview: () => ({ isLoading: false, isError: false, data: missionState.data, error: null }),
-  useInvalidateReview: () => () => {},
+  useInvalidateReview: () => () => { /* noop */ },
 }));
 vi.mock("../src/hooks/useScopeMarkdown.js", () => ({
   useScopeMarkdown: () => ({ resolved: null, isLoading: false }),
@@ -163,7 +163,7 @@ describe("flagship attempt-0003 Review polish", () => {
     expect(open.textContent).toMatch(/no media/i);
     expect(open.textContent).not.toMatch(/nothing delivered/i);
     expect(open.textContent).toContain("The comparison was kicked back; remediation is required.");
-    const badge = screen.getByTestId("delivered-item-0").textContent ?? "";
+    const badge = screen.getByTestId("delivered-item-0").textContent;
     expect(badge).toMatch(/no passing QA comparison/i);
     expect(badge).not.toMatch(/no recorded QA comparison/i);
   });

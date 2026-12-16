@@ -89,14 +89,14 @@ export function updateFrontmatter(
 ): void {
   const original = fs.existsSync(absPath) ? fs.readFileSync(absPath, "utf8") : "";
   const match = /^---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?=\r?\n|$)/.exec(original);
-  if (!match) {
+  const originalBlock = match?.[1];
+  if (!match || originalBlock === undefined) {
     const yaml = YAML.stringify(updates, { lineWidth: 0 }).trimEnd();
     const separator = original.startsWith("\n") ? "" : "\n";
     fs.writeFileSync(absPath, `---\n${yaml}\n---\n${separator}${original}`, "utf8");
     return;
   }
 
-  const originalBlock = match[1]!;
   const blockStart = original.indexOf("\n") + 1;
   const blockEnd = blockStart + originalBlock.length;
   const newline = original.slice(blockEnd, blockEnd + 2) === "\r\n" ? "\r\n" : "\n";
@@ -135,6 +135,10 @@ function updateFrontmatterLines(block: string, updates: Record<string, unknown>)
   return block;
 }
 
+function yamlNodeRange(node: { range?: readonly [number, number, number] | null }): readonly [number, number, number] | null | undefined {
+  return node.range;
+}
+
 function updateMappedFrontmatter(
   block: string,
   updates: Record<string, unknown>,
@@ -149,13 +153,13 @@ function updateMappedFrontmatter(
     if (flow) rendered = rendered.slice(1, -1).trim();
     const existing = mapping?.items.find((pair) => YAML.isScalar(pair.key) && pair.key.value === key);
     if (existing && YAML.isScalar(existing.key)) {
-      const start = existing.srcToken?.start.find((token) => token.type === "explicit-key-ind")?.offset ?? existing.key.range?.[0];
-      const end = YAML.isNode(existing.value) ? existing.value.range?.[1] : undefined;
+      const start = existing.srcToken?.start.find((token) => token.type === "explicit-key-ind")?.offset ?? yamlNodeRange(existing.key)?.[0];
+      const end = YAML.isNode(existing.value) ? yamlNodeRange(existing.value)?.[1] : undefined;
       if (start === undefined || end === undefined) refuseFrontmatterUpdate(absPath);
       const ending = block.slice(start, end).endsWith("\n") ? newline : "";
       block = block.slice(0, start) + rendered + ending + block.slice(end);
-    } else if (flow && mapping) {
-      const closing = mapping.range?.[1];
+    } else if (flow) {
+      const closing = yamlNodeRange(mapping)?.[1];
       if (closing === undefined || block[closing - 1] !== "}") refuseFrontmatterUpdate(absPath);
       const token = mapping.srcToken;
       const last = token?.type === "flow-collection" ? token.items.at(-1) : undefined;
@@ -309,8 +313,7 @@ export function listMissions(missionsRoot: string): MissionInfo[] {
     if (!entry.isDirectory()) continue;
     const absPath = path.join(missionsRoot, entry.name);
     const readmePath = resolveNodeFile(absPath);
-    const hasReadme = readmePath !== null;
-    if (!hasReadme) continue;
+    if (readmePath === null) continue;
     const frontmatter = readFrontmatter(readmePath);
     const slicesDir = path.join(absPath, "slices");
     const closedDir = path.join(absPath, "closed");
@@ -320,7 +323,7 @@ export function listMissions(missionsRoot: string): MissionInfo[] {
     out.push({
       name: entry.name,
       absPath,
-      readmePath: hasReadme ? readmePath : null,
+      readmePath,
       frontmatter,
       id,
       activeSliceCount,
@@ -457,7 +460,7 @@ export function buildMissionDependencyGraph(mission: MissionInfo): MissionDepend
 function buildSliceInfo(mission: MissionInfo, sliceRoot: string, dirName: string): SliceInfo {
   const m = SLICE_DIRNAME_RE.exec(dirName);
   const nn = m ? Number(m[1]) : null;
-  const slug = m ? m[2]! : null;
+  const slug = m?.[2] ?? null;
   const absPath = path.join(sliceRoot, dirName);
   const readmePath = resolveNodeFile(absPath);
   const frontmatter = readmePath ? readFrontmatter(readmePath) : {};

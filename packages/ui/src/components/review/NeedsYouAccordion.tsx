@@ -109,7 +109,7 @@ function ExpandedCard({
           data-testid="needs-you-chat"
           disabled={!chatSession}
           title={chatSession ? `Talk to ${chatSession} in the terminal` : "No owning agent session resolved for this item"}
-          onClick={() => setChatOpen((v) => !v)}
+          onClick={() => { setChatOpen((v) => !v); }}
           className="border border-outline px-3 py-1 font-mono text-[11px] uppercase hover:bg-surface-variant disabled:cursor-not-allowed disabled:opacity-50"
         >
           Chat
@@ -174,7 +174,7 @@ export function NeedsYouAccordion({
               <button
                 type="button"
                 data-testid={`needs-you-row-${item.identity}`}
-                onClick={() => setExpanded((cur) => (cur === item.identity ? null : item.identity))}
+                onClick={() => { setExpanded((cur) => (cur === item.identity ? null : item.identity)); }}
                 className="flex w-full items-center gap-2 px-2 py-1.5 text-left hover:bg-surface-variant/50"
               >
                 <span className={item.source === "derived" ? "text-amber-700" : "text-on-surface"} aria-hidden>

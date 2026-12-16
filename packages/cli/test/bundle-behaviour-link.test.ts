@@ -58,8 +58,8 @@ describe("prepared GitHub bundle view", () => {
 
   // workspaces-egy6.10 (review F1): `rig up <github link>` installs through /api/bundles/install, whose daemon judges min_cli_version against the version sent.
   it.each([[[], false], [["--skip-version-check"], true]] as const)("rig up %j sends the CLI version and skipVersionCheck=%s in the install body", async (flags, skip) => {
-    vi.spyOn(console, "log").mockImplementation(() => {});
-    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
+    vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
     const sent: [string, unknown][] = [];
     const post = vi.fn((url: string, body?: unknown) => {
       sent.push([url, body]);

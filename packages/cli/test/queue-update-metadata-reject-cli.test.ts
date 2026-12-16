@@ -31,7 +31,7 @@ import { SqliteRigEventLog } from "../../daemon/src/adapters/sqlite-rig-event-lo
 import { asLifecycleDeps } from "./helpers/mock-lifecycle-deps.js";
 import type { QueueDeps } from "../src/commands/queue.js";
 
-let db: Database.Database;
+let db: Database.Database | undefined;
 let bus: EventBus;
 let repo: ComposedQueueRepository;
 // The public read of a row the test just wrote (QueueRepository.getByIdOrThrow is private; this is the same lookup).
@@ -72,7 +72,8 @@ beforeAll(async () => {
 
 afterAll(async () => {
   restoreAmbient(); // belt: ensure ambient aliases are never left neutralized
-  if (server) await new Promise<void>((resolve) => { server!.close(() => resolve()); });
+  const activeServer = server;
+  if (activeServer) await new Promise<void>((resolve) => { activeServer.close(() => { resolve(); }); });
   db?.close();
 });
 
@@ -82,7 +83,7 @@ function deps(): QueueDeps {
   return {
     // state file carries an explicit 127.0.0.1 host + the fresh loopback port, so getDaemonUrl()
     // yields exactly loopbackUrl() (with the aliases neutralized during runCli).
-    lifecycleDeps: asLifecycleDeps({ fetch: () => Promise.resolve(({ ok: true })), kill: () => true, readFile: (p: string) => (p === STATE_FILE ? JSON.stringify({ pid: 1, port, host: "127.0.0.1", db: "x", startedAt: "x" }) : null), writeFile() {}, removeFile() {}, exists: (p: string) => p === STATE_FILE, mkdirp() {}, openForAppend: () => 3, isProcessAlive: () => true }),
+    lifecycleDeps: asLifecycleDeps({ fetch: () => Promise.resolve(({ ok: true })), kill: () => true, readFile: (p: string) => (p === STATE_FILE ? JSON.stringify({ pid: 1, port, host: "127.0.0.1", db: "x", startedAt: "x" }) : null), writeFile() { /* noop */ }, removeFile() { /* noop */ }, exists: (p: string) => p === STATE_FILE, mkdirp() { /* noop */ }, openForAppend: () => 3, isProcessAlive: () => true }),
     clientFactory: (url: string) => {
       // SAFETY GUARD: refuse any URL that is not this test's fresh loopback, BEFORE constructing a
       // client or touching the network — makes accidental canonical-daemon contact impossible.
@@ -105,8 +106,9 @@ async function runCli(args: string[]): Promise<{ out: string; exit: number | und
   return { out: out.join("\n"), exit };
 }
 
-const txnCount = (id: string) => (db.prepare("SELECT count(*) c FROM queue_transitions WHERE qitem_id = ?").get(id) as { c: number }).c;
-const eventCount = () => (db.prepare("SELECT count(*) c FROM events").get() as { c: number }).c;
+const requireDb = (): Database.Database => must(db, "test db");
+const txnCount = (id: string) => (requireDb().prepare("SELECT count(*) c FROM queue_transitions WHERE qitem_id = ?").get(id) as { c: number }).c;
+const eventCount = () => (requireDb().prepare("SELECT count(*) c FROM events").get() as { c: number }).c;
 
 describe("51-06 D2 — real CLI->loopback HTTP->queueRoutes/QueueRepository acceptance", () => {
   let id: string;
@@ -137,7 +139,7 @@ describe("51-06 D2 — real CLI->loopback HTTP->queueRoutes/QueueRepository acce
   });
 
   it.each([false, true])("a blank --summary is applied without it and reported as not stored (json=%s)", async (json) => {
-    db.prepare("UPDATE queue_items SET summary = ? WHERE qitem_id = ?").run("Original subject", id);
+    requireDb().prepare("UPDATE queue_items SET summary = ? WHERE qitem_id = ?").run("Original subject", id);
     const { out, exit } = await runCli(["update", id, "--state", "in-progress", "--summary", " ", ...(json ? ["--json"] : [])]);
     expect(exit).toBeFalsy();
     expect(getItem(id)).toMatchObject({ state: "in-progress", summary: "Original subject" });

@@ -51,7 +51,7 @@ function runningDeps(fetchImpl: (url: string) => Promise<{ ok: boolean; json?: (
 describe("getDaemonStatus — event-loop evidence", () => {
   it("returns an unhealthy status within the existing deadline when a 403 body never completes", async () => {
     let requests = 0;
-    let markClosed: () => void = () => {};
+    let markClosed: () => void = () => { /* noop */ };
     const closed: Promise<void> = new Promise((resolve) => { markClosed = resolve; });
     const server = createServer((_request, response) => {
       requests++;
@@ -76,7 +76,7 @@ describe("getDaemonStatus — event-loop evidence", () => {
       const raceGuardMs = 5_000 + Math.round(1_500 * scale);
       const result = await Promise.race([
         getDaemonStatus(deps).then((status) => ({ kind: "done" as const, status })),
-        new Promise<{ kind: "late" }>((resolve) => { timer = setTimeout(() => resolve({ kind: "late" }), raceGuardMs); }),
+        new Promise<{ kind: "late" }>((resolve) => { timer = setTimeout(() => { resolve({ kind: "late" }); }, raceGuardMs); }),
       ]);
       expect(result.kind).toBe("done");
       if (result.kind !== "done") throw new Error("The health body exceeded the deadline");
@@ -87,7 +87,7 @@ describe("getDaemonStatus — event-loop evidence", () => {
       try {
         const closedInTime = await Promise.race([
           closed.then(() => true),
-          new Promise<false>((resolve) => { closeTimer = setTimeout(() => resolve(false), Math.round(500 * scale)); }),
+          new Promise<false>((resolve) => { closeTimer = setTimeout(() => { resolve(false); }, Math.round(500 * scale)); }),
         ]);
         expect(closedInTime).toBe(true);
       } finally { if (closeTimer) clearTimeout(closeTimer); }
@@ -95,7 +95,7 @@ describe("getDaemonStatus — event-loop evidence", () => {
       if (timer) clearTimeout(timer);
       vi.unstubAllEnvs();
       server.closeAllConnections();
-      await new Promise<void>((resolve) => server.close(() => resolve()));
+      await new Promise<void>((resolve) => server.close(() => { resolve(); }));
     }
   }, 20_000);
   it.each(["explicit URL", "configured endpoint", "unknown PID", "alive PID"]) (
@@ -130,7 +130,7 @@ describe("getDaemonStatus — event-loop evidence", () => {
         exists: vi.fn((p: string) => hasState && p === STATE_FILE),
         readFile: vi.fn((p: string) => hasState && p === STATE_FILE ? JSON.stringify(RUNNING_STATE) : null),
         processLiveness: () => path === "unknown PID" ? "unknown" : "alive",
-        fetch: () => new Promise((resolve) => setTimeout(() => resolve({ ok, json: () => new Promise(() => {}), cancel }), 4000)),
+        fetch: () => new Promise((resolve) => setTimeout(() => { resolve({ ok, json: () => new Promise(() => { /* noop */ }), cancel }); }, 4000)),
       });
       try {
         let settled = false;
@@ -164,7 +164,7 @@ describe("getDaemonStatus — event-loop evidence", () => {
   });
 
   it("prints guided /healthz refusal and hint in human health-guard output, keeping exitCode 1 (workspaces-0c8n)", () => {
-    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const error = vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
     const previousExit = process.exitCode;
     try {
       const status = { state: "running" as const, healthy: false };

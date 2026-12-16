@@ -99,8 +99,8 @@ export function CardPreviewsLab(): JSX.Element {
           oneLiner: "All gates green; merge requires operator sign-off.",
           bodyPreview: "Triple-guard CLEAR. velocity-qa VM walk PASS. Ready for merge to main.",
           drillInHref: "/project/slice/auth-bearer-tailscale-trust",
-          onApprove: () => {},
-          onDeny: () => {},
+          onApprove: () => { /* preview stub */ },
+          onDeny: () => { /* preview stub */ },
         }}
       />
 

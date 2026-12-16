@@ -188,7 +188,7 @@ export function HostScopePage(): JSX.Element {
               <button
                 type="button"
                 data-testid="topology-remote-back-local"
-                onClick={() => selectHost.mutate({ hostId: LOCAL_HOST_ID })}
+                onClick={() => { selectHost.mutate({ hostId: LOCAL_HOST_ID }); }}
                 className="border border-outline-variant px-3 py-1 font-mono text-[10px] uppercase tracking-wide text-on-surface-variant hover:text-on-surface"
               >
                 Back to {ownName} (local)
@@ -356,7 +356,8 @@ function RigOverviewTab({ rigId, rigName }: { rigId: string; rigName: string | n
   // Match by rig name when available; some rigs may have one library
   // entry per name (operator-authored rig spec).
   const matches = rigName ? entries.filter((e) => e.name === rigName) : [];
-  const entryId = matches.length === 1 ? matches[0]!.id : null;
+  const singleMatch = matches.length === 1 ? matches[0] : undefined;
+  const entryId = singleMatch ? singleMatch.id : null;
   const { data: review, isLoading: reviewLoading } = useLibraryReview(entryId);
 
   if (entriesLoading || reviewLoading) {

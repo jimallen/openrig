@@ -71,7 +71,7 @@ import { isPluginType, PLUGIN_TYPES } from "./runtime.js";
 
 // -- Import validation --
 
-function validateImportRef(ref: string, index: number): string | null {
+function validateImportRef(ref: unknown, index: number): string | null {
   if (!ref || typeof ref !== "string") return `imports[${String(index)}].ref: must be a non-empty string`;
   const parsed = parseAgentRef(ref);
   return parsed.ok ? null : `imports[${String(index)}].ref: ${parsed.reason}`;
@@ -135,8 +135,7 @@ function validateLifecycle(raw: unknown, prefix: string): { errors: string[]; ad
 function validateResourcePaths(resources: { id: string; path: string }[], category: string): string[] {
   const errors: string[] = [];
   const ids: Set<string> = new Set();
-  for (let i = 0; i < resources.length; i++) {
-    const r = resources[i]!;
+  for (const [i, r] of resources.entries()) {
     if (!r.id || typeof r.id !== "string") {
       errors.push(`resources.${category}[${String(i)}].id: must be a non-empty string`);
     } else if (ids.has(r.id)) {
@@ -187,11 +186,13 @@ export function validateAgentSpec(raw: unknown): ValidationResult {
     if (!Array.isArray(obj["imports"])) {
       errors.push("imports: must be an array");
     } else {
-      for (let i = 0; i < (obj["imports"] as unknown[]).length; i++) {
-        const imp = (obj["imports"] as Record<string, unknown>[])[i]!;
-        const refErr = validateImportRef(imp["ref"] as string, i);
+      const rawImports: unknown[] = obj["imports"];
+      for (const [i, imp] of rawImports.entries()) {
+        const ref = typeof imp === "object" && imp !== null && "ref" in imp ? imp.ref : undefined;
+        const version = typeof imp === "object" && imp !== null && "version" in imp ? imp.version : undefined;
+        const refErr = validateImportRef(ref, i);
         if (refErr) errors.push(refErr);
-        const verErr = validateImportVersion(imp["version"], i);
+        const verErr = validateImportVersion(version, i);
         if (verErr) errors.push(verErr);
       }
     }
@@ -308,11 +309,11 @@ export function validateAgentSpec(raw: unknown): ValidationResult {
 
           // runtime_resources must have runtime field
           if (category === "runtime_resources") {
-            for (let i = 0; i < entries.length; i++) {
-              if (!entries[i]!["runtime"] || typeof entries[i]!["runtime"] !== "string") {
+            for (const [i, entry] of entries.entries()) {
+              if (!entry["runtime"] || typeof entry["runtime"] !== "string") {
                 errors.push(`resources.runtime_resources[${String(i)}].runtime: required non-empty string`);
               }
-              if (!entries[i]!["type"] || typeof entries[i]!["type"] !== "string") {
+              if (!entry["type"] || typeof entry["type"] !== "string") {
                 errors.push(`resources.runtime_resources[${String(i)}].type: required non-empty string`);
               }
             }
@@ -538,8 +539,7 @@ function normalizePluginResource(raw: Record<string, unknown>): PluginResource {
 function validatePluginResources(entries: Record<string, unknown>[]): string[] {
   const errors: string[] = [];
   const ids: Set<string> = new Set();
-  for (let i = 0; i < entries.length; i++) {
-    const entry = entries[i]!;
+  for (const [i, entry] of entries.entries()) {
     if (!entry["id"] || typeof entry["id"] !== "string") {
       errors.push(`resources.plugins[${String(i)}].id: must be a non-empty string`);
     } else if (ids.has(entry["id"])) {

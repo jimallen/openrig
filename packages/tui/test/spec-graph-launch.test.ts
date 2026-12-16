@@ -9,6 +9,11 @@ import { launchArgs, launchCommand } from "../src/specs/launch-command.js";
 import { launchProcess, runSpecLaunch } from "../src/specs/launch.js";
 import type { SpecEntry } from "../src/types.js";
 
+function must<T>(value: T | null | undefined, label = "value"): T {
+  if (value == null) throw new Error(`Expected ${label} to be defined`);
+  return value;
+}
+
 const spec: SpecEntry = { name: "custom-team", kind: "rig", graph: {
   nodes: [{ id: "dev.build", label: "Build", pod: "dev", runtime: "claude", kind: "agent" },
     { id: "dev.review", label: "Review", pod: "dev", runtime: "codex", kind: "agent" }],
@@ -58,7 +63,7 @@ describe("rig spec graph and Launch", () => {
     view.dispatch({ type: "cross", kind: "spec-of", name: "work.pm" });
     expect(renderScreen(view.get(), snap, { cols: 100, rows: 40 }).lines.join("\n")).toContain("agent spec pm");
     expect(view.dispatch(parseCommand("tab graph")).lastError).toContain("not available");
-    snap.specs = [snap.specs[0]!];
+    snap.specs = [must(snap.specs[0], "first spec")];
     expect(renderScreen(view.get(), snap, { cols: 100, rows: 40 }).lines.join("\n")).toContain("not in the current catalog");
   });
 
@@ -66,7 +71,7 @@ describe("rig spec graph and Launch", () => {
     const { view, screen } = setup();
     expect(view.get().viewTab).toBe("graph");
     const frame = screen();
-    const graph = specGraph(spec.graph!);
+    const graph = specGraph(must(spec.graph, "spec.graph"));
     const expected = renderGraphStyle("hatchet", graph, { host: "", rig: spec.name }, 87).plainLines();
     const text = frame.lines.join("\n");
     for (const line of expected.filter(s => s.trim())) expect(text).toContain(line.trimEnd());
@@ -77,10 +82,10 @@ describe("rig spec graph and Launch", () => {
   });
 
   it("keeps edge directions, pod grouping and null observations in the renderer input", () => {
-    const result = specGraph(spec.graph!);
+    const result = specGraph(must(spec.graph, "spec.graph"));
     expect(result.edges).toEqual([{ id: "spec-edge:0", source: "dev.build", target: "dev.review", label: "collaborates_with" }]);
-    expect(result.nodes[1]!.parentId).toBe(result.nodes[0]!.id);
-    expect(result.nodes[2]!.data).toMatchObject({ logicalId: "dev.review", runtime: "codex", contextUsedPercentage: null, startupStatus: null });
+    expect(must(result.nodes[1], "node 1").parentId).toBe(must(result.nodes[0], "node 0").id);
+    expect(must(result.nodes[2], "node 2").data).toMatchObject({ logicalId: "dev.review", runtime: "codex", contextUsedPercentage: null, startupStatus: null });
   });
 
   it("keyboard Enter opens Launch, requires a folder, shows exact choices, and Escape cancels", () => {
@@ -89,9 +94,9 @@ describe("rig spec graph and Launch", () => {
     let frame = screen();
     view.dispatch({ type: "layout", contentMaxOffset: frame.contentMaxOffset, contentTargetCount: frame.contentTargets.length });
     view.dispatch({ type: "content-select", index: frame.contentTargets.findIndex(t => t.action.type === "spec-launch") });
-    const open = resolveKeyAction({ type: "key", key: "enter", action: { type: "activate" } }, view.get(), frame, frame.explorerRows.length);
+    const open = must(resolveKeyAction({ type: "key", key: "enter", action: { type: "activate" } }, view.get(), frame, frame.explorerRows.length), "open action");
     expect(open).toEqual({ type: "spec-launch" });
-    view.dispatch(open!);
+    view.dispatch(open);
     expect(screen().lines.join("\n")).toContain("Working folder: not chosen");
     expect(screen().contentTargets.some(t => t.action.type === "act")).toBe(false);
     view.dispatch(parseCommand("launch-folder /work/My Team"));
@@ -160,9 +165,9 @@ describe("unchanged rig up invocation and terminal handoff", () => {
   it("restores input after spawn error, names uncertainty, and never retries", async () => {
     let runs = 0; let resumed = false; let notice = "";
     await runSpecLaunch({ command: { executable: "missing", args: [], env: {} }, run: () => { runs++; return Promise.reject(new Error("ENOENT")); },
-      terminal: { write() {}, setRawMode() {}, waitForEnter: () => Promise.resolve("enter") },
-      pauseInput() {}, resumeInput: () => { resumed = true; }, setSuspended() {}, isShuttingDown: () => false,
-      notice: s => { notice = s; }, draw() {},
+      terminal: { write() { /* noop */ }, setRawMode() { /* noop */ }, waitForEnter: () => Promise.resolve("enter") },
+      pauseInput() { /* noop */ }, resumeInput: () => { resumed = true; }, setSuspended() { /* noop */ }, isShuttingDown: () => false,
+      notice: s => { notice = s; }, draw() { /* noop */ },
     });
     expect(runs).toBe(1); expect(resumed).toBe(true); expect(notice).toContain("ENOENT"); expect(notice).toContain("Inspect rig ps");
   });

@@ -47,8 +47,9 @@ describe("resolveSlicePathToAllowlist (pure)", () => {
       "/Users/x/.openrig/shared-docs/internal-docs/missions/release-0.3.1/slices/06-storytelling-primitives",
     );
     expect(r).not.toBeNull();
-    expect(r!.rootName).toBe("workspace");
-    expect(r!.relPath).toBe("missions/release-0.3.1/slices/06-storytelling-primitives");
+    if (!r) throw new Error("expected allowlist resolution");
+    expect(r.rootName).toBe("workspace");
+    expect(r.relPath).toBe("missions/release-0.3.1/slices/06-storytelling-primitives");
   });
 
   it("returns null when no allowlist root contains the absolute path", () => {
@@ -101,7 +102,7 @@ describe("useSliceTimelineMarkdown — production wire calls /api/files/read wit
       { wrapper: makeWrapper() },
     );
 
-    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    await waitFor(() => { expect(result.current.isLoading).toBe(false); });
     expect(result.current.content).toContain("kind: incident-timeline");
     expect(result.current.resolved).toEqual({
       rootName: "workspace",
@@ -112,7 +113,8 @@ describe("useSliceTimelineMarkdown — production wire calls /api/files/read wit
     // are properly URL-encoded; the path is RELATIVE not absolute.
     const readCall = fetchSpy.mock.calls.find((c) => String(c[0]).startsWith("/api/files/read"));
     expect(readCall).toBeDefined();
-    const readUrl = new URL(`http://localhost${readCall![0]}`);
+    if (!readCall) throw new Error("expected /api/files/read call");
+    const readUrl = new URL(`http://localhost${readCall[0]}`);
     expect(readUrl.searchParams.get("root")).toBe("workspace");
     expect(readUrl.searchParams.get("path")).toBe("missions/release-0.3.1/slices/06-storytelling-primitives/timeline.md");
     // Negative: must NOT be the absolute path that the daemon would reject.
@@ -134,7 +136,7 @@ describe("useSliceTimelineMarkdown — production wire calls /api/files/read wit
       { wrapper: makeWrapper() },
     );
 
-    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    await waitFor(() => { expect(result.current.isLoading).toBe(false); });
     expect(result.current.unavailable).toBe(true);
     expect(result.current.content).toBeNull();
     expect(result.current.resolved).toBeNull();
@@ -160,7 +162,7 @@ describe("useSliceTimelineMarkdown — production wire calls /api/files/read wit
       () => useSliceTimelineMarkdown("/Users/example/.openrig/shared-docs/internal-docs/slices/some-slice"),
       { wrapper: makeWrapper() },
     );
-    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    await waitFor(() => { expect(result.current.isLoading).toBe(false); });
     expect(result.current.unavailable).toBe(true);
     expect(result.current.content).toBeNull();
   });

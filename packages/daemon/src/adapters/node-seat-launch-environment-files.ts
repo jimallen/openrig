@@ -20,7 +20,9 @@ export const nodeSeatLaunchEnvironmentFiles: SeatLaunchEnvironmentFiles = {
     const fd = openSync(filePath, "r");
     try {
       const bytes = Buffer.alloc(512);
-      return bytes.subarray(0, readSync(fd, bytes, 0, bytes.length, 0)).toString("utf8").split("\n")[0]!;
+      const text = bytes.subarray(0, readSync(fd, bytes, 0, bytes.length, 0)).toString("utf8");
+      const newline = text.indexOf("\n");
+      return newline === -1 ? text : text.slice(0, newline);
     } finally {
       closeSync(fd);
     }

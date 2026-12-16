@@ -67,14 +67,21 @@ export function parseClaudePermissionModes(help: string): string[] | null {
   const block = help.slice(start, start + 600);
   const choices = (/choices:\s*([^)]+)\)/.exec(block))?.[1];
   if (!choices) return null;
-  const values = [...choices.matchAll(/"([^"]+)"/g)].map((match) => match[1]!);
+  const values = [...choices.matchAll(/"([^"]+)"/g)].map((match) => {
+    const mode = match[1];
+    if (mode === undefined) {
+      throw new Error("Claude permission mode choices regex matched without capture group 1");
+    }
+    return mode;
+  });
   return values.length > 0 ? values : null;
 }
 
 export function observeClaudePermission(flag: string): AppliedLaunchObservation {
   const selected = /^--permission-mode ([A-Za-z][A-Za-z0-9]*)$/.exec(flag.trim());
-  if (selected) {
-    return { runtime: "claude-code", axis: "permission", state: "observed", value: selected[1]!,
+  const selectedMode = selected?.[1];
+  if (selectedMode !== undefined) {
+    return { runtime: "claude-code", axis: "permission", state: "observed", value: selectedMode,
       reason: "emitted_launch_arguments" };
   }
   if (flag.trim() === "--dangerously-skip-permissions") {

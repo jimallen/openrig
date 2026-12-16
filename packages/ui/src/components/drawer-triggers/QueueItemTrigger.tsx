@@ -23,7 +23,7 @@ export function QueueItemTrigger({ data, children, className, style, testId }: Q
     <button
       type="button"
       data-testid={testId ?? "queue-item-trigger"}
-      onClick={() => setSelection({ type: "qitem", data })}
+      onClick={() => { setSelection({ type: "qitem", data }); }}
       className={className ?? "text-left"}
       style={style}
     >

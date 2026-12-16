@@ -95,9 +95,11 @@ describe("Tailwind Foundation", () => {
     const config = readFileSync(resolve(__dirname, "../tailwind.config.ts"), "utf-8");
 
     const radiusMatch = /borderRadius:\s*\{([^}]+)\}/.exec(config);
-    expect(radiusMatch).not.toBeNull();
+    if (!radiusMatch || radiusMatch[1] === undefined) {
+      throw new Error("Expected borderRadius block in tailwind.config.ts");
+    }
 
-    const pairs = [...radiusMatch![1]!.matchAll(/(\w+):\s*"([^"]+)"/g)];
+    const pairs = [...radiusMatch[1].matchAll(/(\w+):\s*"([^"]+)"/g)];
     expect(pairs.length).toBeGreaterThanOrEqual(6);
     for (const [, key, value] of pairs) {
       if (key === "full") {

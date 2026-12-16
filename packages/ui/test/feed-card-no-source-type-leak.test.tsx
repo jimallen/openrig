@@ -34,7 +34,7 @@ function makeCard(overrides: Partial<FeedCardModel> = {}): FeedCardModel {
 }
 
 describe("FeedCard — no internal source.type leak (OPR.0.4.1.27 real-data fidelity)", () => {
-  afterEach(() => cleanup());
+  afterEach(() => { cleanup(); });
 
   it("needs-input synthetic card (no authorSession) does NOT render the raw source.type or 'synthetic'", () => {
     const { container } = withQueryClient(
@@ -47,7 +47,7 @@ describe("FeedCard — no internal source.type leak (OPR.0.4.1.27 real-data fide
         })}
       />,
     );
-    const text = container.textContent ?? "";
+    const text = container.textContent;
     expect(text).not.toMatch(/synthetic/i);
     expect(text).not.toContain("activity.needs_input.synthetic");
     // human title still renders
@@ -65,7 +65,7 @@ describe("FeedCard — no internal source.type leak (OPR.0.4.1.27 real-data fide
         })}
       />,
     );
-    const text = container.textContent ?? "";
+    const text = container.textContent;
     expect(text).not.toMatch(/synthetic/i);
     expect(text).not.toContain("queue.attention.synthetic");
     expect(text).toContain("Founder sign-off needed");
@@ -75,7 +75,7 @@ describe("FeedCard — no internal source.type leak (OPR.0.4.1.27 real-data fide
     const { container } = withQueryClient(
       <FeedCard card={makeCard({ kind: "shipped", title: "Slice merged", source: { seq: 7, type: "queue.transition.done", payload: {}, createdAt: new Date(1234567890 * 1000).toISOString(), receivedAt: 1234567890 } })} />,
     );
-    const text = container.textContent ?? "";
+    const text = container.textContent;
     expect(text).not.toMatch(/synthetic/i);
     // the real event token still surfaces (eventToken maps transition.done -> "Marked done")
     expect(text).toContain("Marked done");

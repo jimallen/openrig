@@ -4,12 +4,14 @@ import type { AddressInfo } from "node:net";
 import { Command } from "commander";
 import { runProgram } from "../src/cli-error.js";
 import { DaemonClient, DaemonConnectionError, DaemonResponseError, DaemonTimeoutError } from "../src/client.js";
+import { must } from "./helpers/must.js";
 
 let server: http.Server | undefined;
 afterEach(async () => {
-  if (!server) return;
-  server.closeAllConnections();
-  await new Promise<void>((resolve) => server!.close(() => resolve()));
+  const activeServer = server;
+  if (!activeServer) return;
+  activeServer.closeAllConnections();
+  await new Promise<void>((resolve) => activeServer.close(() => { resolve(); }));
   server = undefined;
 });
 
@@ -19,7 +21,7 @@ async function slowBodyServer(delayMs: number) {
   let response: http.ServerResponse | undefined;
   let markHeadersWritten: () => void;
   const headersWritten: Promise<void> = new Promise((resolve) => { markHeadersWritten = resolve; });
-  server = http.createServer((req, res) => { void (async () => {
+  const activeServer = http.createServer((req, res) => { void (async () => {
     for await (const chunk of req) { void chunk; /* consume the actual request body */ }
     requests++;
     response = res;
@@ -32,10 +34,11 @@ async function slowBodyServer(delayMs: number) {
       clearTimeout(timer);
     });
   })(); });
-  await new Promise<void>((resolve) => server!.listen(0, "127.0.0.1", resolve));
-  return { url: `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`,
+  server = activeServer;
+  await new Promise<void>((resolve) => activeServer.listen(0, "127.0.0.1", resolve));
+  return { url: `http://127.0.0.1:${String((activeServer.address() as AddressInfo).port)}`,
     requests: () => requests, closedBeforeEnd: () => closedBeforeEnd,
-    headersWritten, dropBody: () => response!.destroy() };
+    headersWritten, dropBody: () => must(response, "response").destroy() };
 }
 
 function observedFetch() {

@@ -62,16 +62,28 @@ export interface UseNodePreviewOpts {
   paused?: boolean | undefined;
 }
 
+type SettingsMap = NonNullable<ReturnType<typeof useSettings>["data"]>["settings"];
+
+function readSettingsMap(
+  response: { settings?: SettingsMap } | undefined,
+): SettingsMap | undefined {
+  return response?.settings;
+}
+
 export function useNodePreview(opts: UseNodePreviewOpts): UseQueryResult<NodePreviewResponse | NodePreviewUnavailable, Error> {
   const { data: settings } = useSettings();
-  const intervalSeconds = settings?.settings?.["ui.preview.refresh_interval_seconds"]?.value as number | undefined;
-  const defaultLines = settings?.settings?.["ui.preview.default_lines"]?.value as number | undefined;
+  const settingsMap = readSettingsMap(settings);
+  const intervalSeconds = settingsMap?.["ui.preview.refresh_interval_seconds"]?.value as number | undefined;
+  const defaultLines = settingsMap?.["ui.preview.default_lines"]?.value as number | undefined;
   const lines = opts.lines ?? defaultLines ?? 50;
   const refetchInterval = opts.paused ? false : ((intervalSeconds ?? 3) * 1000);
 
   return useQuery({
     queryKey: ["node-preview", opts.rigId, opts.logicalId, lines],
-    queryFn: () => fetchNodePreview(opts.rigId!, opts.logicalId!, lines),
+    queryFn: () => {
+      if (!opts.rigId || !opts.logicalId) throw new Error("useNodePreview requires rigId and logicalId");
+      return fetchNodePreview(opts.rigId, opts.logicalId, lines);
+    },
     enabled: !!opts.rigId && !!opts.logicalId && !opts.paused,
     refetchInterval: (query) => isNodePreviewUnavailable(query.state.data) && query.state.data.reason === OUTSIDE_TAILNET_REASON ? false : refetchInterval,
     refetchIntervalInBackground: false,
@@ -114,14 +126,18 @@ export function useSessionPreview(opts: {
   paused?: boolean | undefined;
 }): UseQueryResult<NodePreviewResponse | NodePreviewUnavailable, Error> {
   const { data: settings } = useSettings();
-  const intervalSeconds = settings?.settings?.["ui.preview.refresh_interval_seconds"]?.value as number | undefined;
-  const defaultLines = settings?.settings?.["ui.preview.default_lines"]?.value as number | undefined;
+  const settingsMap = readSettingsMap(settings);
+  const intervalSeconds = settingsMap?.["ui.preview.refresh_interval_seconds"]?.value as number | undefined;
+  const defaultLines = settingsMap?.["ui.preview.default_lines"]?.value as number | undefined;
   const lines = opts.lines ?? defaultLines ?? 50;
   const refetchInterval = opts.paused ? false : ((intervalSeconds ?? 3) * 1000);
 
   return useQuery({
     queryKey: ["session-preview", opts.sessionName, lines],
-    queryFn: () => fetchSessionPreview(opts.sessionName!, lines),
+    queryFn: () => {
+      if (!opts.sessionName) throw new Error("useSessionPreview requires sessionName");
+      return fetchSessionPreview(opts.sessionName, lines);
+    },
     enabled: !!opts.sessionName && !opts.paused,
     refetchInterval: (query) => isNodePreviewUnavailable(query.state.data) && query.state.data.reason === OUTSIDE_TAILNET_REASON ? false : refetchInterval,
     refetchIntervalInBackground: false,

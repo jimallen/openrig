@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { realDeps } from "../src/commands/daemon.js";
 import { startDaemon, STATE_FILE, type LifecycleDeps } from "../src/daemon-lifecycle.js";
+import { must } from "./helpers/must.js";
 
 interface ExecMockState {
   launchctl?: ((args: readonly string[] | undefined) => string) | undefined;
@@ -91,7 +92,7 @@ function makeLaunchdFixture(port: number) {
   );
   const origPlatform = Object.getOwnPropertyDescriptor(process, "platform");
   Object.defineProperty(process, "platform", { value: "darwin", configurable: true });
-  const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+  const errSpy = vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
   const writeDaemonState = (pid: number) => {
     writeFileSync(
       join(home, "daemon.json"),
@@ -231,10 +232,10 @@ describe("workspaces-3ctl — rig daemon start under load (launchd wait & startu
     try {
       const { createNodeLaunchdStartRoute } = await import("../src/node-launchd-daemon.js");
       const startAt = Date.now();
-      let rejectedAt: number | null = null;
+      const timing: { rejectedAt: number | null } = { rejectedAt: null };
       const startPromise = createNodeLaunchdStartRoute(fixture.home)({ port, host: "127.0.0.1", db: fixture.db });
       const settled = settle(startPromise, () => {
-        rejectedAt = Date.now() - startAt;
+        timing.rejectedAt = Date.now() - startAt;
       });
       await vi.advanceTimersByTimeAsync(35_000);
       const outcome = await settled;
@@ -242,8 +243,8 @@ describe("workspaces-3ctl — rig daemon start under load (launchd wait & startu
       if (!outcome.ok) {
         expect(String(outcome.error)).toContain("The launchd job did not publish a healthy daemon descended from its supervisor");
       }
-      expect(rejectedAt).not.toBeNull();
-      if (rejectedAt !== null) expect(rejectedAt).toBeLessThan(2_000);
+      expect(timing.rejectedAt).not.toBeNull();
+      if (timing.rejectedAt !== null) expect(timing.rejectedAt).toBeLessThan(2_000);
     } finally {
       clearTimeout(exitTimer);
       fixture.cleanup();
@@ -263,10 +264,10 @@ describe("workspaces-3ctl — rig daemon start under load (launchd wait & startu
     try {
       const { createNodeLaunchdStartRoute } = await import("../src/node-launchd-daemon.js");
       const startAt = Date.now();
-      let rejectedAt: number | null = null;
+      const timing: { rejectedAt: number | null } = { rejectedAt: null };
       const startPromise = createNodeLaunchdStartRoute(fixture.home)({ port, host: "127.0.0.1", db: fixture.db });
       const settled = settle(startPromise, () => {
-        rejectedAt = Date.now() - startAt;
+        timing.rejectedAt = Date.now() - startAt;
       });
       await vi.advanceTimersByTimeAsync(220_000);
       const outcome = await settled;
@@ -274,10 +275,10 @@ describe("workspaces-3ctl — rig daemon start under load (launchd wait & startu
       if (!outcome.ok) {
         expect(String(outcome.error)).toContain("The launchd job did not publish a healthy daemon descended from its supervisor");
       }
-      expect(rejectedAt).not.toBeNull();
-      if (rejectedAt !== null) {
-        expect(rejectedAt).toBeGreaterThanOrEqual(180_000);
-        expect(rejectedAt).toBeLessThanOrEqual(210_500);
+      expect(timing.rejectedAt).not.toBeNull();
+      if (timing.rejectedAt !== null) {
+        expect(timing.rejectedAt).toBeGreaterThanOrEqual(180_000);
+        expect(timing.rejectedAt).toBeLessThanOrEqual(210_500);
       }
     } finally {
       fixture.cleanup();
@@ -361,7 +362,7 @@ describe("workspaces-3ctl — rig daemon start under load (launchd wait & startu
         }),
       fetchListenerHealth: () =>
         new Promise((resolve) => {
-          setTimeout(() => resolve({ ok: true }), 2_800);
+          setTimeout(() => { resolve({ ok: true }); }, 2_800);
         }),
     });
 
@@ -390,7 +391,7 @@ describe("workspaces-3ctl — rig daemon start under load (launchd wait & startu
           return Promise.reject(Object.assign(new Error("connect ECONNREFUSED"), { code: "ECONNREFUSED" }));
         }
         // Started with ~1 s left before the 180 s ceiling: must be cut off at 180 s, not 184 s.
-        return new Promise(() => {});
+        return new Promise(() => { /* noop */ });
       },
     });
 
@@ -400,8 +401,7 @@ describe("workspaces-3ctl — rig daemon start under load (launchd wait & startu
     });
     // Advance just past the 180 s ceiling (well short of an unclamped 179 s + 5 s = 184 s probe).
     await vi.advanceTimersByTimeAsync(180_500);
-    expect(settledAt, "owned-start probe must be clamped to STARTUP_CEILING_MS").not.toBeNull();
-    expect(settledAt!).toBeLessThanOrEqual(180_250);
+    expect(must(settledAt, "owned-start probe settlement time (must be clamped to STARTUP_CEILING_MS)")).toBeLessThanOrEqual(180_250);
     const outcome = await settled;
     expect(outcome.ok).toBe(false);
     expect(written.has(STATE_FILE)).toBe(false);

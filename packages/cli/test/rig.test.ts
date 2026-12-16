@@ -5,6 +5,7 @@ import { Command } from "commander";
 import { rigCommand, type RigDeps } from "../src/commands/rig.js";
 import { DaemonClient } from "../src/client.js";
 import { STATE_FILE, type LifecycleDeps, type DaemonState } from "../src/daemon-lifecycle.js";
+import { must } from "./helpers/must.js";
 
 function mockLifecycleDeps(overrides?: Partial<LifecycleDeps>): LifecycleDeps {
   return { fetchListenerHealth: vi.fn(() => Promise.reject(new Error("unexpected listener health probe"))),
@@ -59,7 +60,7 @@ function runningLifecycleDeps(port: number): LifecycleDeps {
 
 function createMockDaemon() {
   const server = http.createServer((req, res) => {
-    const url = new URL(req.url!, "http://localhost");
+    const url = new URL(must(req.url, "req.url"), "http://localhost");
 
     if (url.pathname === "/healthz") {
       res.writeHead(200, { "Content-Type": "application/json" });
@@ -98,7 +99,7 @@ function createMockDaemon() {
 
   return {
     server,
-    close: () => new Promise<void>((r) => server.close(() => r())),
+    close: () => new Promise<void>((r) => server.close(() => { r(); })),
     listen: () => new Promise<number>((r) => {
       server.listen(0, "127.0.0.1", () => {
         const addr = server.address();
@@ -231,7 +232,7 @@ describe("rig spec", () => {
   });
 
   it("advertises local validation in command help", () => {
-    const validate = rigCommand().commands.find(command => command.name() === "validate")!;
+    const validate = must(rigCommand().commands.find(command => command.name() === "validate"), "validate command");
     expect(validate.helpInformation()).toContain("locally (no daemon required)");
   });
 
@@ -239,8 +240,9 @@ describe("rig spec", () => {
   function rigDepsMap(files: Record<string, string>): RigDeps {
     const read = vi.fn((p: string) => {
       const key = Object.keys(files).find((k) => p.endsWith(k));
-      if (key === undefined) throw new Error(`no such file: ${p}`);
-      return files[key]!;
+      const content = key !== undefined ? files[key] : undefined;
+      if (content === undefined) throw new Error(`no such file: ${p}`);
+      return content;
     });
     return {
       lifecycleDeps: runningLifecycleDeps(port),
@@ -259,9 +261,8 @@ describe("rig spec", () => {
     program.addCommand(rigCommand(deps));
     const { logs } = await captureLogs(() => program.parseAsync(["node", "rig", "spec", "audit", "/x/rig.yaml", "--json"]));
     const result = JSON.parse(logs.join("\n")) as { findings: { kind: string; message: string }[] };
-    const stale = result.findings.find((f) => f.kind === "stale_culture_seat_id");
-    expect(stale).toBeDefined();
-    expect(stale!.message).toContain("dev1.impl");
+    const stale = must(result.findings.find((f) => f.kind === "stale_culture_seat_id"), "stale finding");
+    expect(stale.message).toContain("dev1.impl");
   });
 
   it("rig spec audit: consistent culture ids → no stale finding; a file path is not a false positive", async () => {

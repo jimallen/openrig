@@ -16,8 +16,8 @@ type ParseResult = { ok: true; tokens: readonly GlobToken[] } | { ok: false; rea
 
 function hasControlChar(value: string): boolean {
   for (const ch of value) {
-    const cp = ch.codePointAt(0)!;
-    if (cp < 0x20 || cp === 0x7f || (cp >= 0x80 && cp < 0xa0)) return true;
+    const cp = ch.codePointAt(0);
+    if (cp !== undefined && (cp < 0x20 || cp === 0x7f || (cp >= 0x80 && cp < 0xa0))) return true;
   }
   return false;
 }
@@ -31,7 +31,8 @@ function parseBranchGlob(pattern: string): ParseResult {
   let i = 0;
   const len = pattern.length;
   while (i < len) {
-    const ch = pattern[i]!;
+    const ch = pattern[i];
+    if (ch === undefined) break;
     if (ch === "*") {
       let stars = 0;
       while (i < len && pattern[i] === "*") {
@@ -61,13 +62,17 @@ function parseBranchGlob(pattern: string): ParseResult {
       const chars: string[] = [];
       const ranges: [string, string][] = [];
       while (i < len && pattern[i] !== "]") {
-        const start = pattern[i]!;
+        const start = pattern[i];
+        if (start === undefined) break;
         i++;
         if (i + 1 < len && pattern[i] === "-" && pattern[i + 1] !== "]") {
           i++;
-          const end = pattern[i]!;
+          const end = pattern[i];
+          if (end === undefined) break;
           i++;
-          if (start.codePointAt(0)! > end.codePointAt(0)!) {
+          const startCp = start.codePointAt(0);
+          const endCp = end.codePointAt(0);
+          if (startCp !== undefined && endCp !== undefined && startCp > endCp) {
             return { ok: false, reason: `invalid character range '${start}-${end}'` };
           }
           ranges.push([start, end]);
@@ -90,11 +95,15 @@ function parseBranchGlob(pattern: string): ParseResult {
 function matchesCharClass(tok: Extract<GlobToken, { kind: "class" }>, ch: string): boolean {
   let hit = tok.chars.includes(ch);
   if (!hit) {
-    const cp = ch.codePointAt(0)!;
-    for (const [lo, hi] of tok.ranges) {
-      if (cp >= lo.codePointAt(0)! && cp <= hi.codePointAt(0)!) {
-        hit = true;
-        break;
+    const cp = ch.codePointAt(0);
+    if (cp !== undefined) {
+      for (const [lo, hi] of tok.ranges) {
+        const loCp = lo.codePointAt(0);
+        const hiCp = hi.codePointAt(0);
+        if (loCp !== undefined && hiCp !== undefined && cp >= loCp && cp <= hiCp) {
+          hit = true;
+          break;
+        }
       }
     }
   }
@@ -130,15 +139,16 @@ export function matchBranchGlob(branch: string, pattern: string): boolean {
         break;
       case "class":
         for (let j = 1; j <= n; j++) {
-          if (dp[j - 1] && branch[j - 1] !== "/" && matchesCharClass(tok, branch[j - 1]!)) next[j] = true;
+          const ch = branch[j - 1];
+          if (dp[j - 1] && ch !== undefined && ch !== "/" && matchesCharClass(tok, ch)) next[j] = true;
         }
         break;
       case "star": {
-        let seen = dp[0]!;
+        let seen = dp[0] === true;
         next[0] = seen;
         for (let j = 1; j <= n; j++) {
-          if (branch[j - 1] === "/") seen = dp[j]!;
-          else seen = seen || dp[j]!;
+          if (branch[j - 1] === "/") seen = dp[j] === true;
+          else seen = seen || dp[j] === true;
           next[j] = seen;
         }
         break;
@@ -146,7 +156,7 @@ export function matchBranchGlob(branch: string, pattern: string): boolean {
       case "globstar": {
         let seen = false;
         for (let j = 0; j <= n; j++) {
-          seen = seen || dp[j]!;
+          seen = seen || dp[j] === true;
           next[j] = seen;
         }
         break;
@@ -156,14 +166,14 @@ export function matchBranchGlob(branch: string, pattern: string): boolean {
         for (let j = 0; j <= n; j++) {
           if (dp[j]) next[j] = true;
           if (j > 0 && seen && branch[j - 1] === "/") next[j] = true;
-          seen = seen || dp[j]!;
+          seen = seen || dp[j] === true;
         }
         break;
       }
     }
     dp = next;
   }
-  return dp[n]!;
+  return dp[n] === true;
 }
 
 /** Return the first matching glob for `branch`, or null when detached HEAD (`branch === null`), unconfigured, or unmatched. */

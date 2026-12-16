@@ -17,6 +17,7 @@ import { EdgFileStore } from "../src/adapters/edg-file-store.js";
 import { EdgWorkingDirectory } from "../src/adapters/edg-working-directory.js";
 import { GRAPH_EXIT_COMPLETE, GRAPH_EXIT_REFUSED, type GraphDeps } from "../src/commands/graph.js";
 import { createProgram } from "../src/index.js";
+import { must } from "./helpers/must.js";
 
 interface RunCapture { exitCode: number | undefined; stdout: string; stderr: string }
 
@@ -100,7 +101,7 @@ describe("workspaces-q0ygw.6: rig graph refuses exec nodes the seat guard would 
       expect(out.ok).toBe(false);
       expect(out.code).toBe("guard_refused");
       expect(out.refusals.map((r) => r.step)).toEqual(["step"]);
-      expect(out.refusals[0]!.reason).toMatch(c.rule);
+      expect(must(out.refusals[0], "first refusal").reason).toMatch(c.rule);
       expect(existsSync(join(w.home, "graphs")) ? readdirSync(join(w.home, "graphs")) : []).toEqual([]);
     });
   }

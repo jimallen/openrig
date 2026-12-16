@@ -41,8 +41,8 @@ function ChangingRigHarness() {
   return (
     <div>
       <HookHarness rigId={rigId} />
-      <button onClick={() => setRigId("rig-2")}>change</button>
-      <button onClick={() => setRigId(null)}>clear</button>
+      <button onClick={() => { setRigId("rig-2"); }}>change</button>
+      <button onClick={() => { setRigId(null); }}>clear</button>
     </div>
   );
 }
@@ -54,8 +54,13 @@ function renderWithQuery(ui: React.ReactElement) {
   );
 }
 
+function must<T>(value: T | null | undefined, label = "value"): T {
+  if (value == null) throw new Error(`Expected ${label} to be defined`);
+  return value;
+}
+
 function getLastInstance(): MockEventSourceInstance {
-  return instances[instances.length - 1]!;
+  return must(instances[instances.length - 1], "last EventSource instance");
 }
 
 describe("useRigEvents hook", () => {
@@ -64,7 +69,7 @@ describe("useRigEvents hook", () => {
 
     await waitFor(() => {
       expect(instances).toHaveLength(1);
-      expect(instances[0]!.url).toBe("/api/events");
+      expect(must(instances[0], "EventSource instance 0").url).toBe("/api/events");
     });
   });
 
@@ -78,7 +83,7 @@ describe("useRigEvents hook", () => {
       </QueryClientProvider>
     );
 
-    await waitFor(() => expect(instances).toHaveLength(1));
+    await waitFor(() => { expect(instances).toHaveLength(1); });
     const es = getLastInstance();
 
     act(() => {
@@ -101,7 +106,7 @@ describe("useRigEvents hook", () => {
       </QueryClientProvider>
     );
 
-    await waitFor(() => expect(instances).toHaveLength(1));
+    await waitFor(() => { expect(instances).toHaveLength(1); });
     const es = getLastInstance();
 
     // Rapid fire — all within debounce window
@@ -127,7 +132,7 @@ describe("useRigEvents hook", () => {
   it("EventSource error -> reconnecting=true", async () => {
     renderWithQuery(<HookHarness rigId="rig-1" />);
 
-    await waitFor(() => expect(instances).toHaveLength(1));
+    await waitFor(() => { expect(instances).toHaveLength(1); });
     const es = getLastInstance();
 
     act(() => { es.simulateError(); });
@@ -141,7 +146,7 @@ describe("useRigEvents hook", () => {
   it("unmount -> EventSource.close() called", async () => {
     const { unmount } = renderWithQuery(<HookHarness rigId="rig-1" />);
 
-    await waitFor(() => expect(instances).toHaveLength(1));
+    await waitFor(() => { expect(instances).toHaveLength(1); });
     const es = getLastInstance();
 
     unmount();
@@ -151,8 +156,8 @@ describe("useRigEvents hook", () => {
   it("rigId change keeps the shared URL while resubscribing the rig filter", async () => {
     const { getByText } = renderWithQuery(<ChangingRigHarness />);
 
-    await waitFor(() => expect(instances).toHaveLength(1));
-    const first = instances[0]!;
+    await waitFor(() => { expect(instances).toHaveLength(1); });
+    const first = must(instances[0], "EventSource instance 0");
     expect(first.url).toBe("/api/events");
 
     act(() => { getByText("change").click(); });
@@ -160,7 +165,7 @@ describe("useRigEvents hook", () => {
     await waitFor(() => {
       expect(instances).toHaveLength(2);
       expect(first.readyState).toBe(2); // CLOSED
-      expect(instances[1]!.url).toBe("/api/events");
+      expect(must(instances[1], "EventSource instance 1").url).toBe("/api/events");
     });
   });
 
@@ -174,12 +179,12 @@ describe("useRigEvents hook", () => {
       </QueryClientProvider>
     );
 
-    await waitFor(() => expect(instances).toHaveLength(1));
+    await waitFor(() => { expect(instances).toHaveLength(1); });
     const es = getLastInstance();
 
     // Simulate error then reconnect
     act(() => { es.simulateError(); });
-    await waitFor(() => expect(screen.getByTestId("reconnecting").textContent).toBe("true"));
+    await waitFor(() => { expect(screen.getByTestId("reconnecting").textContent).toBe("true"); });
 
     act(() => { es.simulateOpen(); });
 
@@ -204,11 +209,11 @@ describe("useRigEvents hook", () => {
       </QueryClientProvider>
     );
 
-    await waitFor(() => expect(instances).toHaveLength(1));
+    await waitFor(() => { expect(instances).toHaveLength(1); });
     const es = getLastInstance();
 
     act(() => { es.simulateOpen(); });
-    await waitFor(() => expect(screen.getByTestId("connected").textContent).toBe("true"));
+    await waitFor(() => { expect(screen.getByTestId("connected").textContent).toBe("true"); });
 
     // No invalidation on initial open
     expect(invalidateSpy).not.toHaveBeenCalled();
@@ -217,11 +222,11 @@ describe("useRigEvents hook", () => {
   it("error on rig-1 then change to rig-2 -> reconnecting clears", async () => {
     const { getByText } = renderWithQuery(<ChangingRigHarness />);
 
-    await waitFor(() => expect(instances).toHaveLength(1));
-    const first = instances[0]!;
+    await waitFor(() => { expect(instances).toHaveLength(1); });
+    const first = must(instances[0], "EventSource instance 0");
 
     act(() => { first.simulateError(); });
-    await waitFor(() => expect(screen.getByTestId("reconnecting").textContent).toBe("true"));
+    await waitFor(() => { expect(screen.getByTestId("reconnecting").textContent).toBe("true"); });
 
     act(() => { getByText("change").click(); });
 

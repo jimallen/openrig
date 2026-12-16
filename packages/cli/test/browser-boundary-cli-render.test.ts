@@ -19,15 +19,15 @@ let port = 0;
 
 beforeAll(async () => {
   const daemon = new Hono();
-  daemon.use("/api/*", browserBoundary({ webUiEnabled: false, warn: () => {} }));
+  daemon.use("/api/*", browserBoundary({ webUiEnabled: false, warn: () => { /* noop */ } }));
   daemon.all("/api/*", (c) => c.json({ ok: true }));
   const res = await daemon.request("/api/ps", { headers: { Host: "unlisted.example:7433" } });
   refusalBody = await res.text();
   server = http.createServer((_req, res2) => { res2.writeHead(403, { "content-type": "application/json" }); res2.end(refusalBody); });
-  await new Promise<void>((r) => server.listen(0, "127.0.0.1", () => r()));
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", () => { r(); }));
   port = (server.address() as AddressInfo).port;
 });
-afterAll(async () => { await new Promise<void>((r) => server.close(() => r())); });
+afterAll(async () => { await new Promise<void>((r) => server.close(() => { r(); })); });
 afterEach(() => { process.exitCode = undefined; });
 
 function deps() {

@@ -47,13 +47,21 @@ export function originOf(host: unknown, sender: unknown, body: string, extraLabe
   }
   const seat = SEAT_OF_HOST.exec(sender);
   if (!seat || seat[2] !== host) return null;
+  const seatName = seat[1];
+  if (seatName === undefined) {
+    throw new Error(`SEAT_OF_HOST match for "${sender}" missing seat capture group`);
+  }
   // The seat is the sending daemon's claim, and it reaches a command line: only a name in the session-name grammar is taken as a seat.
-  return validateSessionName(seat[1]!) ? { host, seat: seat[1]!, label: envelopeLabel(body) } : { host, seat: null, label: null, invalidSeat: true };
+  return validateSessionName(seatName) ? { host, seat: seatName, label: envelopeLabel(body) } : { host, seat: null, label: null, invalidSeat: true };
 }
 
 /** The envelope's marker for a send with no sender, read off the daemon twin (wrapPaneEnvelope) so it is defined in one place. It names nobody,
  *  so it is never a label. */
-const NO_SENDER = wrapPaneEnvelope(undefined, "", "").split("\n")[0]!.replace(/^From: /, "");
+const NO_SENDER_FIRST_LINE = wrapPaneEnvelope(undefined, "", "").split("\n")[0];
+if (NO_SENDER_FIRST_LINE === undefined) {
+  throw new Error("wrapPaneEnvelope returned no lines");
+}
+const NO_SENDER = NO_SENDER_FIRST_LINE.replace(/^From: /, "");
 const NO_SENDER_REPLY = `↩ Reply: rig send ${NO_SENDER} '...'`;
 const FROM = "From: ";
 const REPLY = "↩ Reply";
@@ -96,7 +104,13 @@ export function envelopeLabel(body: string): string | null {
 
 /** Whether `body` has the envelope's shape: a From line first, a rule, and a reply line last. */
 function isEnvelope(lines: string[]): boolean {
-  return lines.length >= 5 && lines[0]!.startsWith(FROM) && lines.includes(RULE) && lines[lines.length - 1]!.startsWith(REPLY);
+  if (lines.length < 5) return false;
+  const first = lines[0];
+  const last = lines[lines.length - 1];
+  if (first === undefined || last === undefined) {
+    throw new Error("Expected first and last lines in envelope with at least 5 lines");
+  }
+  return first.startsWith(FROM) && lines.includes(RULE) && last.startsWith(REPLY);
 }
 
 /** The envelope's From label, only when `body` actually has the messaging envelope shape. */

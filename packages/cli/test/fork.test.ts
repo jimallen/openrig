@@ -9,6 +9,7 @@ import { forkCommand } from "../src/commands/fork.js";
 import { DaemonClient } from "../src/client.js";
 import { STATE_FILE, type LifecycleDeps } from "../src/daemon-lifecycle.js";
 import type { StatusDeps } from "../src/commands/status.js";
+import { must } from "./helpers/must.js";
 import http from "node:http";
 import { execFileSync } from "node:child_process";
 
@@ -129,7 +130,7 @@ describe("rig fork", () => {
   }
 
   it.each([false, true])("fork preserves daemon refusal guidance (json=%s)", async json => {
-    const { logs, stdout, stderr, exitCode } = await captureLogs(() => makeCmd().parseAsync(["node", "rig", "fork", "dev-impl@src", "--rig", "dst-rig", "--pod", "dev", "--member", "refused", ...(json ? ["--json"] : [])]).then(() => {}));
+    const { logs, stdout, stderr, exitCode } = await captureLogs(() => makeCmd().parseAsync(["node", "rig", "fork", "dev-impl@src", "--rig", "dst-rig", "--pod", "dev", "--member", "refused", ...(json ? ["--json"] : [])]).then(() => { /* noop */ }));
     if (json) { expect(JSON.parse(stdout.join("\n"))).toMatchObject({ ok: false, what_to_do: "Connect to the trusted tailnet first" }); expect(stderr.join("\n")).toContain("Connect to the trusted tailnet first"); }
     else expect(logs.join("\n")).toContain("Connect to the trusted tailnet first");
     expect(exitCode).toBe(1);
@@ -141,7 +142,7 @@ describe("rig fork", () => {
     });
     expect(exitCode).toBeUndefined();
     expect(capturedBody).toMatchObject({ sourceSession: "dev-impl@src", rigId: "dst-rig", pod: "dev", member: "forked" });
-    expect(capturedBody!["keepImage"]).toBeUndefined();
+    expect(must(capturedBody, "capturedBody")["keepImage"]).toBeUndefined();
     const out = logs.join("\n");
     expect(out).toContain("[OK] dev.forked");
     expect(out).toContain("forked@dst");

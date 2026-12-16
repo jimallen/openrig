@@ -25,11 +25,13 @@ interface ServedNode {
 
 describe.skipIf(!canRunTuiHarness())("a live stub seat keeps its last hook state past the hook window (workspaces-knd)", () => {
   let h: TuiHarness;
+  let stopHarness: (() => Promise<void>) | undefined;
   beforeAll(async () => {
     h = await startTuiHarness({ cols: 160, rows: 50, topology: FIXTURE });
+    stopHarness = () => h.stop();
     await h.waitForScreen(/scn-baton/, WAIT_MS, "the fixture rig in the Explorer");
   }, ROW_MS);
-  afterAll(async () => { await h?.stop(); }, ROW_MS);
+  afterAll(async () => { await stopHarness?.(); }, ROW_MS);
 
   /** The fixture seat as the daemon serves it to the TUI. */
   async function servedWorker(): Promise<ServedNode | undefined> {

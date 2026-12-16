@@ -11,6 +11,16 @@ import {
 import { AgentSpecDisplay } from "./AgentSpecDisplay.js";
 import type { JSX } from "react";
 
+function safeArrayLength(value: readonly unknown[] | null | undefined): number {
+  return Array.isArray(value) ? value.length : 0;
+}
+
+function safeSkillsLength(
+  resources: { skills?: readonly unknown[] | null } | null | undefined,
+): number {
+  return safeArrayLength(resources?.skills);
+}
+
 export function AgentSpecReview(): JSX.Element {
   const navigate = useNavigate();
   const { selectedAgentDraft, currentAgentDraft } = useSpecsWorkspace();
@@ -53,10 +63,10 @@ export function AgentSpecReview(): JSX.Element {
           <WorkflowSummaryGrid>
             <WorkflowSummaryCard label="Format" value="AgentSpec" testId="agent-spec-summary-format" />
             <WorkflowSummaryCard label="Version" value={review.version} testId="agent-spec-summary-version" />
-            <WorkflowSummaryCard label="Profiles" value={(review.profiles ?? []).length} testId="agent-spec-summary-profiles" />
+            <WorkflowSummaryCard label="Profiles" value={safeArrayLength(review.profiles)} testId="agent-spec-summary-profiles" />
             <WorkflowSummaryCard
               label="Skills"
-              value={(review.resources ?? { skills: [] }).skills.length}
+              value={safeSkillsLength(review.resources)}
               testId="agent-spec-summary-skills"
             />
           </WorkflowSummaryGrid>

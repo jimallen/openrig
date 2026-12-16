@@ -17,6 +17,7 @@ import { composeWorkflowRuntime } from "../../daemon/src/adapters/sqlite-workflo
 import { NO_CREDENTIAL_FILES } from "../../daemon/test/helpers/credential-files.js";
 import { workflowRoutes } from "../../daemon/src/routes/workflow.js";
 import { DaemonClient } from "../src/client.js";
+import { must } from "./helpers/must.js";
 import { realDeps } from "../src/commands/daemon.js";
 import { workflowCommand, type WorkflowDeps } from "../src/commands/workflow.js";
 import { SqliteRigEventLog } from "../../daemon/src/adapters/sqlite-rig-event-log.js";
@@ -49,7 +50,7 @@ const ACCEPTANCE_SPEC = `workflow:
 describe("workflow project typed acceptance — real CLI to HTTP boundary", () => {
   let db: Database.Database;
   let runtime: WorkflowRuntime;
-  let server: ReturnType<typeof serve>;
+  let server: ReturnType<typeof serve> | undefined;
   let url: string;
   let dir: string;
 
@@ -87,7 +88,9 @@ describe("workflow project typed acceptance — real CLI to HTTP boundary", () =
   afterEach(async () => {
     vi.unstubAllEnvs();
     process.exitCode = undefined;
-    if (server) await new Promise<void>((resolve) => server.close(() => resolve()));
+    const activeServer = server;
+    server = undefined;
+    if (activeServer) await new Promise<void>((resolve) => activeServer.close(() => { resolve(); }));
     db.close();
     rmSync(dir, { recursive: true, force: true });
   });
@@ -150,7 +153,7 @@ describe("workflow project typed acceptance — real CLI to HTTP boundary", () =
       exit: "handoff",
       actorSession: "producer@rig",
     });
-    const packetId = projected.nextQitemId!;
+    const packetId = must(projected.nextQitemId, "projected.nextQitemId");
 
     for (const acceptance of [
       { candidate: "wrong", verdict: "CLEAR", evidence: "proof/review.md" },

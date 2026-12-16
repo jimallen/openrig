@@ -134,7 +134,7 @@ export function copyOntoFresh(
   // O_NOFOLLOW fails the open closed if a final-component symlink was swapped in. (O_CLOEXEC is omitted:
   // it is undefined on macOS Node and absent from @types/node, and no child process is spawned during
   // this fd's synchronous lifetime, so close-on-exec would be a no-op here.)
-  const NOFOLLOW = fs.constants.O_NOFOLLOW ?? 0;
+  const NOFOLLOW = typeof fs.constants.O_NOFOLLOW === "number" ? fs.constants.O_NOFOLLOW : 0;
   let srcFd = -1;
   let destFd = -1;
   let data: Buffer | null = null;

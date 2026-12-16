@@ -250,7 +250,8 @@ export class SqliteWorkflowInstances implements WorkflowInstances {
       }
 
       const event = appendEventInTransaction(this.db, input.event);
-      const instance = this.findById(input.instanceId)!;
+      const instance = this.findById(input.instanceId);
+      if (!instance) throw new Error(`Workflow instance missing after lifecycle revision: ${input.instanceId}`);
       return { outcome: "committed", event, instance };
     })();
   }
@@ -263,8 +264,8 @@ export class SqliteWorkflowInstances implements WorkflowInstances {
         const hop = safeSqliteInteger(stored.hop_count, "workflow_instances.hop_count");
         if (change.bumpHopCount) safeSqliteInteger(hop + 1, "workflow_instances.hop_count");
         if (change.expectedVersion !== undefined && this.hasVersionColumn) {
-        if (!Number.isSafeInteger(change.expectedVersion) || !Number.isSafeInteger(stored.version)) return "version_conflict";
-        const version = stored.version!;
+          const version = stored.version;
+          if (!Number.isSafeInteger(change.expectedVersion) || typeof version !== "number" || !Number.isSafeInteger(version)) return "version_conflict";
           if (version === change.expectedVersion) safeSqliteInteger(version + 1, "workflow_instances.version");
         }
       }

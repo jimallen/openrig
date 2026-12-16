@@ -16,7 +16,7 @@ describe("buildLedgerExplorer — ledger-fed rig sidebar (honestly marked)", () 
     expect(led.note.toLowerCase()).toContain("ledger"); // honestly marked ledger-sourced
     expect(led.rows.map((r) => r.rigName)).toEqual(["openrig-pm", "kernel"]);
     expect(led.rows[0]).toMatchObject({ rigName: "openrig-pm", seatCount: 13 });
-    expect(led.rows[0]!.label).toContain("openrig-pm");
+    expect(led.rows[0]?.label).toContain("openrig-pm");
   });
 
   it("empty discovery → no rows, still honestly marked (first-run / no rigs)", () => {

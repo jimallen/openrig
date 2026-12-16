@@ -52,7 +52,9 @@ export class SqliteInstallRepository implements InstallRepository {
         .prepare("INSERT INTO package_installs (id, package_id, target_root, scope) VALUES (?, ?, ?, ?)")
         .run(id, packageId, targetRoot, scope);
     }
-    return this.getInstall(id)!;
+    const install = this.getInstall(id);
+    if (!install) throw new Error(`Package install missing after insert: ${id}`);
+    return install;
   }
 
   updateInstallStatus(installId: string, status: string): void {
@@ -133,7 +135,9 @@ export class SqliteInstallRepository implements InstallRepository {
         opts.afterHash ?? null, opts.status ?? "applied"
       );
 
-    return this.getJournalEntry(id)!;
+    const entry = this.getJournalEntry(id);
+    if (!entry) throw new Error(`Install journal entry missing after insert: ${id}`);
+    return entry;
   }
 
   getJournalEntries(installId: string): JournalEntry[] {

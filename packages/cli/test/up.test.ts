@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeAll, afterAll } from "vitest";
+import { must } from "./helpers/must.js";
 import { stubChildProcess } from "./helpers/stub-child-process.js";
 import { asDaemonClient } from "./helpers/mock-daemon-client.js";
 import http from "node:http";
@@ -189,7 +190,7 @@ describe("Up CLI", () => {
     const deps = { ...runningDeps(port), hostRegistryLoader: () => ({ ok: true as const, registry: { hosts: [{ id: "h1", transport: "http" as const, url: `http://127.0.0.1:${String(port)}` }] } }) };
     prog.addCommand(upCommand(deps));
     try {
-      const { logs, exitCode } = await captureLogs(() => prog.parseAsync(["node", "rig", "up", "/fixture/rig.yaml", ...(remote ? ["--host", "h1"] : [])]).then(() => {}));
+      const { logs, exitCode } = await captureLogs(() => prog.parseAsync(["node", "rig", "up", "/fixture/rig.yaml", ...(remote ? ["--host", "h1"] : [])]).then(() => { /* noop */ }));
       expect(logs.join("\n")).toContain("Connect to the trusted tailnet first");
       expect(exitCode).toBe(remote ? 1 : 2);
     } finally { refuseUp = false; }
@@ -202,7 +203,7 @@ describe("Up CLI", () => {
     const deps = { ...runningDeps(port), hostRegistryLoader: () => ({ ok: true as const, registry: { hosts: [{ id: "h1", transport: "http" as const, url: `http://127.0.0.1:${String(port)}` }] } }) };
     prog.addCommand(upCommand(deps));
     try {
-      const { stdout, stderr, exitCode } = await captureLogs(() => prog.parseAsync(["node", "rig", "up", "/fixture/rig.yaml", "--json", ...(remote ? ["--host", "h1"] : [])]).then(() => {}));
+      const { stdout, stderr, exitCode } = await captureLogs(() => prog.parseAsync(["node", "rig", "up", "/fixture/rig.yaml", "--json", ...(remote ? ["--host", "h1"] : [])]).then(() => { /* noop */ }));
       expect(JSON.parse(stdout.join("\n"))).toMatchObject(remote ? { ok: false, what_to_do: "Connect to the trusted tailnet first", data: { what_to_do: "Connect to the trusted tailnet first" } } : { ok: false, what_to_do: "Connect to the trusted tailnet first" });
       expect(stderr.join("\n")).toContain("what to do: Connect to the trusted tailnet first");
       expect(exitCode).toBe(1);
@@ -213,7 +214,7 @@ describe("Up CLI", () => {
     refusedSummaryPath = path;
     upRequests = 0;
     try {
-      const { logs, exitCode } = await captureRefusal(() => makeCmd().parseAsync(["node", "rig", "up", "my-rig"]).then(() => {}));
+      const { logs, exitCode } = await captureRefusal(() => makeCmd().parseAsync(["node", "rig", "up", "my-rig"]).then(() => { /* noop */ }));
       expect(logs.join("\n")).toContain("Connect to the trusted tailnet first");
       expect(exitCode).toBe(1);
       expect(upRequests).toBe(0);
@@ -224,15 +225,15 @@ describe("Up CLI", () => {
     refusedSummaryPath = path;
     upRequests = 0;
     try {
-      const { logs, exitCode } = await captureRefusal(() => makeCmd().parseAsync(["node", "rig", "up", "my-rig", "--json"]).then(() => {}));
-      expect(JSON.parse(logs.find(line => line.startsWith("{"))!)).toMatchObject({ what_to_do: "Connect to the trusted tailnet first" });
+      const { logs, exitCode } = await captureRefusal(() => makeCmd().parseAsync(["node", "rig", "up", "my-rig", "--json"]).then(() => { /* noop */ }));
+      expect(JSON.parse(must(logs.find(line => line.startsWith("{")), "JSON refusal line"))).toMatchObject({ what_to_do: "Connect to the trusted tailnet first" });
       expect(exitCode).toBe(1);
       expect(upRequests).toBe(0);
     } finally { refusedSummaryPath = null; }
   });
 
   it("local bundle reinstall renders errors[] and file disposition instead of unknown error", async () => {
-    const { logs, exitCode } = await captureLogs(() => makeCmd().parseAsync(["node", "rig", "up", "reinstall-cause.rigbundle"]).then(() => {}));
+    const { logs, exitCode } = await captureLogs(() => makeCmd().parseAsync(["node", "rig", "up", "reinstall-cause.rigbundle"]).then(() => { /* noop */ }));
     expect(exitCode).toBe(2);
     expect(logs.join("\n")).toContain("different content at README.md");
     expect(logs.join("\n")).toContain("Original files are kept at /fixture/backup");
@@ -240,7 +241,7 @@ describe("Up CLI", () => {
   });
 
   it.each(["validation_failed", "preflight_failed", "cycle_error", "generation_unconfirmed", "target_conflict"])("round 2: %s prints file disposition once", async code => {
-    const { logs, exitCode } = await captureLogs(() => makeCmd().parseAsync(["node", "rig", "up", `reinstall-cause-${code}.rigbundle`]).then(() => {}));
+    const { logs, exitCode } = await captureLogs(() => makeCmd().parseAsync(["node", "rig", "up", `reinstall-cause-${code}.rigbundle`]).then(() => { /* noop */ }));
     expect(exitCode).toBe(2);
     expect(logs.join("\n").match(/Original files are kept at \/fixture\/backup/g)).toHaveLength(1);
   });
@@ -278,7 +279,7 @@ describe("Up CLI", () => {
 
   it("help positions managed apps as first-class launch targets", () => {
     const logs: string[] = [];
-    const cmd = makeCmd().commands.find((c) => c.name() === "up")!;
+    const cmd = must(makeCmd().commands.find((c) => c.name() === "up"), "up subcommand");
     cmd.configureOutput({ writeOut: (str) => logs.push(str), writeErr: (str) => logs.push(str) });
     cmd.outputHelp();
     const help = logs.join("");
@@ -632,12 +633,12 @@ describe("Up CLI", () => {
       req.on("data", (chunk: string) => { body += chunk; });
       req.on("end", () => {
       const reply = (status: number, data: unknown) => { res.writeHead(status, { "Content-Type": "application/json" }); res.end(JSON.stringify(data)); };
-      if ((req.url ?? "").startsWith("/api/specs/library")) return reply(200, [{
+      if ((req.url ?? "").startsWith("/api/specs/library")) { reply(200, [{
         id: "builtin:rig:demo", kind: "rig", name: "demo", version: "0.0.0", sourceType: "builtin",
         sourcePath: "/install/@openrig/cli/daemon/specs/rigs/launch/demo/rig.yaml", relativePath: "rigs/launch/demo/rig.yaml", updatedAt: "2026-04-10T00:00:00Z",
-      }]);
-      if (req.url === "/api/rigs/summary") return reply(200, []);
-      if (req.url === "/api/up") { lastBody = JSON.parse(body) as Record<string, unknown>; return reply(201, { status: "completed", runId: "r", rigId: "g", stages: [], errors: [] }); }
+      }]); return; }
+      if (req.url === "/api/rigs/summary") { reply(200, []); return; }
+      if (req.url === "/api/up") { lastBody = JSON.parse(body) as Record<string, unknown>; reply(201, { status: "completed", runId: "r", rigId: "g", stages: [], errors: [] }); return; }
       reply(404, { error: "not found" });
           });
     });
@@ -1275,12 +1276,13 @@ describe("Up CLI", () => {
       if (exit) {
         expect(posts).toHaveLength(0);
         if (archived.length) expect(result.logs.join("\n")).toContain(`rig unarchive ${archived[0].id}`);
-        else expect(result.logs.join("\n")).toContain(`rig up ${active[0]!.name} --existing`);
+        else expect(result.logs.join("\n")).toContain(`rig up ${must(active[0], "active rig").name} --existing`);
       } else {
         expect(posts).toHaveLength(1);
-        expect(posts[0]!["sourceRef"]).toBe(existing ? "first-project" : "/builtin/starter/rig.yaml");
+        const firstPost = must(posts[0], "first /api/up post");
+        expect(firstPost["sourceRef"]).toBe(existing ? "first-project" : "/builtin/starter/rig.yaml");
         if (existing) expect(requests.some((url) => url.startsWith("/api/specs/library"))).toBe(false);
-        else expect(posts[0]!["cwdOverride"]).toBe(process.cwd());
+        else expect(firstPost["cwdOverride"]).toBe(process.cwd());
         expect(result.logs.filter((line) => line.startsWith("{")).map((line) => JSON.parse(line) as unknown)).toHaveLength(1);
       }
     } finally {
@@ -1311,9 +1313,9 @@ describe("Up CLI", () => {
       }
     });
     try {
-      const { logs, exitCode } = await captureRefusal(() => makeCmd().parseAsync(["node", "rig", "up", "first-project", "--json"]).then(() => {}));
+      const { logs, exitCode } = await captureRefusal(() => makeCmd().parseAsync(["node", "rig", "up", "first-project", "--json"]).then(() => { /* noop */ }));
       expect(archivedReads).toBe(2);
-      expect(JSON.parse(logs.find(line => line.startsWith("{"))!)).toMatchObject({ what_to_do: "Connect to the trusted tailnet first" });
+      expect(JSON.parse(must(logs.find(line => line.startsWith("{")), "JSON refusal line"))).toMatchObject({ what_to_do: "Connect to the trusted tailnet first" });
       expect(posts).toBe(0);
       expect(exitCode).toBe(1);
     } finally {
@@ -1872,16 +1874,18 @@ edges: []
         stages: { stage: string; status: string; detail?: Record<string, unknown> }[];
       };
       expect(parsed.status).toBe("planned");
-      const resolveStarter = parsed.stages.find((s) => s.stage === "resolve_starter");
-      expect(resolveStarter, "expected resolve_starter stage to surface in plan output").toBeDefined();
-      expect(resolveStarter!.status).toBe("ok");
-      const starterContent = (resolveStarter!.detail as { starterContent?: Record<string, unknown>[] })?.starterContent;
+      const resolveStarter = must(parsed.stages.find((s) => s.stage === "resolve_starter"), "resolve_starter stage");
+      expect(resolveStarter.status).toBe("ok");
+      const starterContent = resolveStarter.detail?.["starterContent"];
       expect(starterContent, "expected resolved starter contents in plan output").toBeDefined();
       expect(Array.isArray(starterContent)).toBe(true);
-      expect(starterContent!.length).toBeGreaterThan(0);
-      expect(starterContent![0]!["path"]).toBe("openrig-builder-base--claude-code.yaml");
-      expect(starterContent![0]!["deliveryHint"]).toBe("guidance_merge");
-      expect(starterContent![0]!["appliesOn"]).toEqual(["fresh_start"]);
+      if (!Array.isArray(starterContent)) throw new Error("expected starterContent array");
+      expect(starterContent.length).toBeGreaterThan(0);
+      const firstStarter: unknown = starterContent[0];
+      if (typeof firstStarter !== "object" || firstStarter === null) throw new Error("expected starter content entry");
+      expect("path" in firstStarter ? firstStarter.path : undefined).toBe("openrig-builder-base--claude-code.yaml");
+      expect("deliveryHint" in firstStarter ? firstStarter.deliveryHint : undefined).toBe("guidance_merge");
+      expect("appliesOn" in firstStarter ? firstStarter.appliesOn : undefined).toEqual(["fresh_start"]);
 
       // Belt-and-suspenders: argument forwarding still asserted so the
       // smoke also catches CLI request-shape regressions.

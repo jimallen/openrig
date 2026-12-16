@@ -5,6 +5,11 @@ import { PackageInstallFlow } from "../src/components/PackageInstallFlow.js";
 
 let fetchMock: ReturnType<typeof vi.fn>;
 
+function must<T>(value: T | null | undefined, label = "value"): T {
+  if (value == null) throw new Error(`Expected ${label} to be defined`);
+  return value;
+}
+
 beforeEach(() => {
   fetchMock = vi.fn();
   vi.stubGlobal("fetch", fetchMock);
@@ -92,30 +97,28 @@ async function advanceToStep(target: "validated" | "configure" | "planned" | "do
   renderFlow();
 
   // Enter path
-  await waitFor(() => expect(screen.getByTestId("source-path-input")).toBeTruthy());
+  await waitFor(() => { expect(screen.getByTestId("source-path-input")).toBeTruthy(); });
   act(() => { fireEvent.change(screen.getByTestId("source-path-input"), { target: { value: "/test/pkg" } }); });
 
-  if (target === "validated" || target === "configure" || target === "planned" || target === "done") {
-    mockValidateSuccess();
-    act(() => { fireEvent.click(screen.getByTestId("validate-btn")); });
-    await waitFor(() => expect(screen.getByTestId("manifest-summary")).toBeTruthy());
-  }
+  mockValidateSuccess();
+  act(() => { fireEvent.click(screen.getByTestId("validate-btn")); });
+  await waitFor(() => { expect(screen.getByTestId("manifest-summary")).toBeTruthy(); });
 
   if (target === "configure" || target === "planned" || target === "done") {
     act(() => { fireEvent.click(screen.getByTestId("configure-btn")); });
-    await waitFor(() => expect(screen.getByTestId("configure-step")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("configure-step")).toBeTruthy(); });
   }
 
   if (target === "planned" || target === "done") {
     mockPlanSuccess();
     act(() => { fireEvent.click(screen.getByTestId("plan-btn")); });
-    await waitFor(() => expect(screen.getByTestId("plan-preview")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("plan-preview")).toBeTruthy(); });
   }
 
   if (target === "done") {
     mockInstallSuccess();
     act(() => { fireEvent.click(screen.getByTestId("apply-btn")); });
-    await waitFor(() => expect(screen.getByTestId("install-result")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("install-result")).toBeTruthy(); });
   }
 }
 
@@ -185,9 +188,9 @@ describe("PackageInstallFlow", () => {
 
     const entries = screen.getAllByTestId("plan-entry");
     expect(entries.length).toBe(3);
-    expect(entries[0]!.getAttribute("data-policy-status")).toBe("approved");
-    expect(entries[1]!.getAttribute("data-policy-status")).toBe("rejected");
-    expect(entries[2]!.getAttribute("data-policy-status")).toBe("deferred");
+    expect(must(entries[0], "plan entry 0").getAttribute("data-policy-status")).toBe("approved");
+    expect(must(entries[1], "plan entry 1").getAttribute("data-policy-status")).toBe("rejected");
+    expect(must(entries[2], "plan entry 2").getAttribute("data-policy-status")).toBe("deferred");
   });
 
   // Test 6: Plan step shows deferred items with reasons
@@ -195,29 +198,29 @@ describe("PackageInstallFlow", () => {
     await advanceToStep("planned");
 
     const entries = screen.getAllByTestId("plan-entry");
-    const deferredEntry = entries[2]!;
+    const deferredEntry = must(entries[2], "deferred plan entry");
     expect(deferredEntry.textContent).toContain("Hooks deferred to Phase 5");
   });
 
   // Test 7: Plan step conflicts block Apply button
   it("conflicts block Apply button", async () => {
     renderFlow();
-    await waitFor(() => expect(screen.getByTestId("source-path-input")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("source-path-input")).toBeTruthy(); });
     act(() => { fireEvent.change(screen.getByTestId("source-path-input"), { target: { value: "/test/pkg" } }); });
 
     mockValidateSuccess();
     act(() => { fireEvent.click(screen.getByTestId("validate-btn")); });
-    await waitFor(() => expect(screen.getByTestId("manifest-summary")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("manifest-summary")).toBeTruthy(); });
 
     act(() => { fireEvent.click(screen.getByTestId("configure-btn")); });
-    await waitFor(() => expect(screen.getByTestId("configure-step")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("configure-step")).toBeTruthy(); });
 
     mockPlanSuccess({
       conflicts: 1,
       entries: [{ exportType: "skill", exportName: "tool", classification: "safe_projection", targetPath: "/x", deferred: false, policyStatus: "conflict", conflict: { existingPath: "/x", reason: "exists" } }],
     });
     act(() => { fireEvent.click(screen.getByTestId("plan-btn")); });
-    await waitFor(() => expect(screen.getByTestId("plan-preview")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("plan-preview")).toBeTruthy(); });
 
     expect(screen.getByTestId("conflict-warning")).toBeTruthy();
     expect(screen.getByTestId("apply-btn")).toHaveProperty("disabled", true);
@@ -236,31 +239,31 @@ describe("PackageInstallFlow", () => {
   // Test 9: Error with TRY AGAIN
   it("error at any step shows alert with TRY AGAIN", async () => {
     renderFlow();
-    await waitFor(() => expect(screen.getByTestId("source-path-input")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("source-path-input")).toBeTruthy(); });
     act(() => { fireEvent.change(screen.getByTestId("source-path-input"), { target: { value: "/bad" } }); });
 
     mockValidateFailure();
     act(() => { fireEvent.click(screen.getByTestId("validate-btn")); });
-    await waitFor(() => expect(screen.getByTestId("install-errors")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("install-errors")).toBeTruthy(); });
 
     expect(screen.getByTestId("try-again-btn")).toBeTruthy();
     act(() => { fireEvent.click(screen.getByTestId("try-again-btn")); });
 
-    await waitFor(() => expect(screen.getByTestId("source-path-input")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("source-path-input")).toBeTruthy(); });
   });
 
   // Test 10: Role dropdown populated + selecting role sends roleName in plan request
   it("role selection sends roleName in plan request", async () => {
     renderFlow();
-    await waitFor(() => expect(screen.getByTestId("source-path-input")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("source-path-input")).toBeTruthy(); });
     act(() => { fireEvent.change(screen.getByTestId("source-path-input"), { target: { value: "/test/pkg" } }); });
 
     mockValidateSuccess();
     act(() => { fireEvent.click(screen.getByTestId("validate-btn")); });
-    await waitFor(() => expect(screen.getByTestId("manifest-summary")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("manifest-summary")).toBeTruthy(); });
 
     act(() => { fireEvent.click(screen.getByTestId("configure-btn")); });
-    await waitFor(() => expect(screen.getByTestId("configure-step")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("configure-step")).toBeTruthy(); });
 
     // Verify role dropdown is populated
     const roleSelect = screen.getByTestId("role-select");
@@ -279,14 +282,15 @@ describe("PackageInstallFlow", () => {
       rejected: 0,
     });
     act(() => { fireEvent.click(screen.getByTestId("plan-btn")); });
-    await waitFor(() => expect(screen.getByTestId("plan-preview")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("plan-preview")).toBeTruthy(); });
 
     // Verify plan was called with roleName
     const planCall = fetchMock.mock.calls.find(
       (c: unknown[]) => typeof c[0] === "string" && (c[0]).includes("/api/packages/plan")
     );
     expect(planCall).toBeTruthy();
-    const planBody = JSON.parse((planCall![1] as { body: string }).body) as { roleName?: string };
+    if (!planCall) throw new Error("expected plan fetch call");
+    const planBody = JSON.parse((planCall[1] as { body: string }).body) as { roleName?: string };
     expect(planBody.roleName).toBe("dev");
 
     // Verify filtered entries rendered (only 1 entry, not the full 3)
@@ -297,15 +301,15 @@ describe("PackageInstallFlow", () => {
   // Test 11: Allow-merge toggle affects plan classification
   it("allow-merge toggle affects plan policy status", async () => {
     renderFlow();
-    await waitFor(() => expect(screen.getByTestId("source-path-input")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("source-path-input")).toBeTruthy(); });
     act(() => { fireEvent.change(screen.getByTestId("source-path-input"), { target: { value: "/test/pkg" } }); });
 
     mockValidateSuccess();
     act(() => { fireEvent.click(screen.getByTestId("validate-btn")); });
-    await waitFor(() => expect(screen.getByTestId("manifest-summary")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("manifest-summary")).toBeTruthy(); });
 
     act(() => { fireEvent.click(screen.getByTestId("configure-btn")); });
-    await waitFor(() => expect(screen.getByTestId("configure-step")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("configure-step")).toBeTruthy(); });
 
     // Enable allow-merge
     act(() => { fireEvent.click(screen.getByTestId("allow-merge-toggle")); });
@@ -320,10 +324,10 @@ describe("PackageInstallFlow", () => {
       rejected: 0,
     });
     act(() => { fireEvent.click(screen.getByTestId("plan-btn")); });
-    await waitFor(() => expect(screen.getByTestId("plan-preview")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("plan-preview")).toBeTruthy(); });
 
     const entries = screen.getAllByTestId("plan-entry");
-    expect(entries[1]!.getAttribute("data-policy-status")).toBe("approved");
+    expect(must(entries[1], "plan entry 1").getAttribute("data-policy-status")).toBe("approved");
   });
 
   // Test 12: Configure shows requirements

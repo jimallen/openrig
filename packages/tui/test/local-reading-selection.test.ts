@@ -15,7 +15,7 @@ function fixture() {
     if (request.op === "read") return Promise.resolve({ content: "fixture content" });
     return Promise.resolve({ entries: readdirSync(join(root, request.path ?? ""), { withFileTypes: true })
       .map((entry) => ({ label: entry.name, root: "fixture", path: join(request.path ?? "", entry.name), source: join(root, entry.name), kind: entry.isDirectory() ? "directory" : "file" })) });
-  }, () => {});
+  }, () => { /* noop */ });
   return { root, requests, controller };
 }
 describe("local reader listing selection", () => {
@@ -67,7 +67,7 @@ describe("local reader listing selection", () => {
   });
   it("does not change a newer selection when an old listing finishes late", async () => {
     let finish!: (result: LocalResult) => void;
-    const controller = new LocalReadingController(() => new Promise((resolve) => { finish = resolve; }), () => {});
+    const controller = new LocalReadingController(() => new Promise((resolve) => { finish = resolve; }), () => { /* noop */ });
     const pending = controller.load({ op: "list", root: "fixture", path: "old" });
     controller.close(); controller.state.selected = 4;
     finish({ entries: [] }); await pending;

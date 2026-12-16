@@ -100,8 +100,9 @@ export class ProviderServiceImpl implements ProviderService {
       now: () => asOf,
     });
     // Slice 01: memory only. A read never starts a native probe (the wake ladder reads this every tick).
-    const usage = this.usageWindowsEnabled() ? this.deps.usageWindows!.windows.project(asOf) : null;
-    if (!usage) return Promise.resolve(model);
+    const usageWindows = this.activeUsageWindows();
+    const usage = usageWindows ? usageWindows.windows.project(asOf) : null;
+    if (!usageWindows || !usage) return Promise.resolve(model);
     // The read covers only the login active in the daemon's CODEX_HOME: say so whenever saved rig auth
     // profiles exist, so a profile without a row never reads as fine.
     const profiles = model.accounts.filter((a) => a.provider === "codex").map((a) => a.accountId);
@@ -109,14 +110,14 @@ export class ProviderServiceImpl implements ProviderService {
       ? { names: profiles, note: "saved rig auth profiles: not read (usage unknown); this reading is only the login active in the daemon's CODEX_HOME" }
       : null;
     const codexRows = savedProfiles ? usage.map((row) => ({ ...row, savedProfiles })) : usage;
-    const allUsage = [...codexRows, ...(this.deps.usageWindows!.claude?.project(asOf) ?? [])];
+    const allUsage = [...codexRows, ...(usageWindows.claude?.project(asOf) ?? [])];
     // Each seat's configured account, from the same seat universe and registry metadata (names only), never
     // linked to a usage row.
     const seatAccounts = configuredSeatAccounts({
       seats: listSeats(),
       auth: readAuth(),
       usage: allUsage,
-      claudeSamples: this.deps.usageWindows!.claude?.seatSamples() ?? null,
+      claudeSamples: usageWindows.claude?.seatSamples() ?? null,
       codexHome,
       claudeConfigDir: env["CLAUDE_CONFIG_DIR"],
       home: env["HOME"] ?? this.deps.host.homeDir(),
@@ -126,22 +127,24 @@ export class ProviderServiceImpl implements ProviderService {
   }
 
   async refreshUsage(provider: ProviderKind): Promise<UsageRefreshResult | { disabled: true } | { unavailable: true }> {
-    if (!this.usageWindowsEnabled()) return { disabled: true };
+    const usageWindows = this.activeUsageWindows();
+    if (!usageWindows) return { disabled: true };
     if (provider === "claude") {
       // Each seat-owned Claude home's login too, one bounded read per distinct home, after the daemon's own.
-      const result = await (this.deps.usageWindows!.claude?.refresh() ?? Promise.resolve({ unavailable: true as const }));
+      const result = await (usageWindows.claude?.refresh() ?? Promise.resolve({ unavailable: true as const }));
       await this.refreshClaudeHomeLogins();
       return result;
     }
-    return this.deps.usageWindows!.windows.refresh();
+    return usageWindows.windows.refresh();
   }
 
-  private usageWindowsEnabled(): boolean {
-    if (!this.deps.usageWindows) return false;
+  private activeUsageWindows(): NonNullable<ProviderServiceImplDeps["usageWindows"]> | null {
+    const usageWindows = this.deps.usageWindows;
+    if (!usageWindows) return null;
     try {
-      return this.deps.usageWindows.enabled();
+      return usageWindows.enabled() ? usageWindows : null;
     } catch {
-      return false;
+      return null;
     }
   }
 
@@ -168,12 +171,13 @@ export class ProviderServiceImpl implements ProviderService {
     for (const rig of this.deps.listRigs()) {
       for (const entry of this.deps.inventory.ofRig(rig.id)) {
         if (!entry.canonicalSessionName) continue;
+        const claudeConfigDir = entry.runtime === "claude-code" ? this.seatClaudeHome(entry.nodeId) : null;
         seats.push({
           seatSession: entry.canonicalSessionName,
           rigName: entry.rigName ?? "",
           runtime: entry.runtime ?? "unknown",
           lifecycleState: entry.lifecycleState,
-          ...(entry.runtime === "claude-code" && this.seatClaudeHome(entry.nodeId) ? { claudeConfigDir: this.seatClaudeHome(entry.nodeId)! } : {}),
+          ...(claudeConfigDir ? { claudeConfigDir } : {}),
         });
       }
     }

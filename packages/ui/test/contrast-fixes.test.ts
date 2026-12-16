@@ -7,7 +7,8 @@ import path from "node:path";
 
 const src = (rel: string) => readFileSync(path.resolve(__dirname, "..", "src", "components", rel), "utf8");
 /** Every className="..." literal in a source file. */
-const classLists = (text: string) => [...text.matchAll(/className="([^"]*)"/g)].map((m) => m[1]!.split(/\s+/));
+const classLists = (text: string) =>
+  [...text.matchAll(/className="([^"]*)"/g)].flatMap((m) => (m[1] !== undefined ? [m[1].split(/\s+/)] : []));
 
 describe("contrast fixes (o9o.130 scan, o9o.155)", () => {
   it("LevelControl: the header's note uses the inverse foreground, dimmed (was the body's muted colour on the inverse header: 3.04 light, 1.93 dark)", () => {
@@ -27,7 +28,7 @@ describe("contrast fixes (o9o.130 scan, o9o.155)", () => {
       const s = src(rel);
       const controls = [...s.matchAll(/<(input|textarea|select)\b[\s\S]*?className="([^"]*)"/g)]
         .filter((m) => !m[0].includes('type="checkbox"'))
-        .map((m) => m[2]!.split(/\s+/));
+        .flatMap((m) => (m[2] !== undefined ? [m[2].split(/\s+/)] : []));
       expect(controls.length).toBe(n);
       for (const c of controls) {
         expect(c, c.join(" ")).toContain("bg-surface-lowest");

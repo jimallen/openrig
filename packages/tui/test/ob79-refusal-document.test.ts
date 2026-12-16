@@ -130,7 +130,7 @@ describe("workspaces-ob79.3: crash-cart pass-through follows the ob79 refusal do
     child.stderr.on("data", (chunk) => { errors += String(chunk); });
     try {
       const code = await new Promise<number | null>((resolve, reject) => {
-        const timer = setTimeout(() => reject(new Error(`TUI did not exit on ambient refusal; stderr=${errors} stdout=${output.slice(-500)}`)), 10_000 * MAX_LOAD_SCALE);
+        const timer = setTimeout(() => { reject(new Error(`TUI did not exit on ambient refusal; stderr=${errors} stdout=${output.slice(-500)}`)); }, 10_000 * MAX_LOAD_SCALE);
         child.once("exit", (c) => { clearTimeout(timer); resolve(c); });
       });
       expect(code).toBe(1);
@@ -166,7 +166,7 @@ describe("workspaces-ob79.3: crash-cart pass-through follows the ob79 refusal do
     let errors = "";
     child.stdout.on("data", (chunk) => { output += String(chunk); });
     child.stderr.on("data", (chunk) => { errors += String(chunk); });
-    const exit: Promise<number | null> = new Promise((resolve) => child.once("exit", (c) => resolve(c)));
+    const exit: Promise<number | null> = new Promise((resolve) => child.once("exit", (c) => { resolve(c); }));
     async function until(check: () => boolean): Promise<void> {
       const bound = waitBound(8_000);
       while (!check()) {
@@ -293,6 +293,7 @@ describe("workspaces-ob79.3: openTerminalInWindow follows the ob79 refusal docum
 
 describe.skipIf(!canRunTuiHarness())("workspaces-ob79.3: real-TUI row through startTuiHarness on 2xx guided-refusal document", () => {
   let h: TuiHarness;
+  let stopHarness: (() => Promise<void>) | undefined;
   let end: HcAttachEnd;
   const hint = "OB79 connect this host before continuing.";
   beforeAll(async () => {
@@ -304,13 +305,15 @@ describe.skipIf(!canRunTuiHarness())("workspaces-ob79.3: real-TUI row through st
         [HEALTHZ]: { status: 200, body: JSON.stringify({ ok: false, error: "outside_tailnet", what_to_do: hint }) },
       },
     });
+    stopHarness = () => h.stop();
     end = await h.waitForEnd(SCREEN_WAIT_MS);
   }, ROW_MS);
-  afterAll(async () => { await h?.stop(); }, ROW_MS);
+  afterAll(async () => { await stopHarness?.(); }, ROW_MS);
 
   it("restores the terminal, reports the 2xx guided-refusal hint once, and exits 1", () => {
-    expect(h.answers!.served(RIG_LIST)).toBeGreaterThan(0);
-    expect(h.answers!.served(HEALTHZ)).toBeGreaterThan(0);
+    if (!h.answers) throw new Error("expected daemon answer server on harness");
+    expect(h.answers.served(RIG_LIST)).toBeGreaterThan(0);
+    expect(h.answers.served(HEALTHZ)).toBeGreaterThan(0);
     expect(end).toMatchObject({ reason: "program_ended", exitCode: 1 });
     const output = h.output();
     expect(output.split(hint)).toHaveLength(2);

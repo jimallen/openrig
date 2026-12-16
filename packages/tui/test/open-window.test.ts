@@ -33,7 +33,7 @@ describe("TUI desktop terminal action", () => {
     const view = createViewState({ instanceId: "fixture", getSnapshot: () => snap });
     view.dispatch(parseCommand("rig openrig-build"));
     const action = renderScreen(view.get(), snap, { cols: 140, rows: 42 }).hitMap
-      .map(hit => hit.action).find(a => a?.type === "act" && a.act === "open-terminal" && a.view.startsWith(`${kind}:`));
+      .map(hit => hit.action).find(a => a.type === "act" && a.act === "open-terminal" && a.view.startsWith(`${kind}:`));
     if (action?.type !== "act" || action.act !== "open-terminal") throw new Error("direct terminal action missing");
     expect(view.get().section).not.toBe("terminals");
     const f = child({ ...opened, ok: false, opened: [], code: "herdr_unavailable",
@@ -105,7 +105,9 @@ describe("TUI desktop terminal action", () => {
     const f = child(partial);
     expect(await openTerminalInWindow("rig:team", "http://localhost:7433", f.entry)).toEqual(partial);
     expect(f.calls()).toHaveLength(1);
-    expect(f.calls()[0]!.args).not.toContain("--expected-plan");
+    const firstCall = f.calls()[0];
+    if (!firstCall) throw new Error("expected one CLI call");
+    expect(firstCall.args).not.toContain("--expected-plan");
   });
 
   it("preserves no-desktop and possible-viewer details on a nonzero result without replay", async () => {

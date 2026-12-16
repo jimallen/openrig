@@ -23,6 +23,14 @@ function renderWithClient(node: ReactNode) {
   return render(<QueryClientProvider client={queryClient}>{node}</QueryClientProvider>);
 }
 
+function urlOf(rawUrl: unknown): string {
+  if (typeof rawUrl === "string") return rawUrl;
+  if (typeof rawUrl === "object" && rawUrl !== null && "url" in rawUrl && typeof rawUrl.url === "string") {
+    return rawUrl.url;
+  }
+  return "";
+}
+
 function jsonResponse(body: unknown, status = 200) {
   return Promise.resolve({ ok: status < 400, status, json: () => Promise.resolve(body) });
 }
@@ -129,7 +137,7 @@ describe("RigStatusControl — compact modal-launch button (no inline card)", ()
     routeFetch({ ...RIG_STATUS_UP, status: "partial", seatsRunning: 5 });
     renderWithClient(<RigStatusControl rigId="r9" rigName="demo" />);
 
-    await waitFor(() => expect(screen.getByTestId("rig-primary-action-r9")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("rig-primary-action-r9")).toBeTruthy(); });
     // The compact contract: the giant card is GONE from this surface.
     expect(screen.queryByTestId("rig-status-card-r9")).toBeNull();
     const control = screen.getByTestId("rig-status-control-r9");
@@ -141,7 +149,7 @@ describe("RigStatusControl — compact modal-launch button (no inline card)", ()
   // workspaces-o9o.113: the control's box was a hard-coded white, so in the dark theme its seat count and button read
   // light-on-light. It takes the theme's surface and text colours, in every state.
   it("the control's box follows the theme (surface token, never a hard-coded white), loading and loaded", async () => {
-    let answer: (value: unknown) => void = () => {};
+    let answer: (value: unknown) => void = () => { /* noop */ };
     mockFetch.mockImplementation((url: unknown) =>
       String(url).includes("/status") ? new Promise((resolve) => { answer = resolve; }) : jsonResponse({}));
     renderWithClient(<RigStatusControl rigId="r9" rigName="demo" />);
@@ -149,7 +157,7 @@ describe("RigStatusControl — compact modal-launch button (no inline card)", ()
     expect(classesOf()).toContain("bg-surface-lowest");
     expect(classesOf().filter((c) => c.startsWith("bg-white"))).toEqual([]);
     await act(() => { answer({ ok: true, status: 200, json: () => Promise.resolve({ ...RIG_STATUS_UP, status: "partial", seatsRunning: 5 }) });  return Promise.resolve(); });
-    await waitFor(() => expect(screen.getByTestId("rig-primary-action-r9")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("rig-primary-action-r9")).toBeTruthy(); });
     expect(classesOf()).toContain("bg-surface-lowest");
     expect(classesOf().filter((c) => c.startsWith("bg-white"))).toEqual([]);
   });
@@ -158,10 +166,10 @@ describe("RigStatusControl — compact modal-launch button (no inline card)", ()
     routeFetch({ ...RIG_STATUS_UP, status: "down", seatsRunning: 0, recoverable: true });
     renderWithClient(<RigStatusControl rigId="r9" rigName="demo" />);
 
-    await waitFor(() => expect(screen.getByTestId("rig-primary-action-r9")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("rig-primary-action-r9")).toBeTruthy(); });
     fireEvent.click(screen.getByTestId("rig-primary-action-r9"));
 
-    await waitFor(() => expect(screen.getByTestId("launch-recovery-modal")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("launch-recovery-modal")).toBeTruthy(); });
     const planCalls = mockFetch.mock.calls.map(([u]) => String(u)).filter((u) => u.includes("/launch-plan"));
     expect(planCalls.length).toBeGreaterThan(0);
   });
@@ -170,11 +178,11 @@ describe("RigStatusControl — compact modal-launch button (no inline card)", ()
     routeFetch(RIG_STATUS_UP);
     renderWithClient(<RigStatusControl rigId="r9" rigName="demo" />);
 
-    await waitFor(() => expect(screen.getByTestId("rig-primary-action-r9")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("rig-primary-action-r9")).toBeTruthy(); });
     const primary = screen.getByTestId<HTMLButtonElement>("rig-primary-action-r9");
     expect(primary.disabled).toBe(false);
     fireEvent.click(primary);
-    await waitFor(() => expect(screen.getByTestId("launch-recovery-modal")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("launch-recovery-modal")).toBeTruthy(); });
   });
 
   // workspaces-o9o.114: a status request that fails used to leave the control on "Loading rig status…" for good (seen in the UI
@@ -184,7 +192,7 @@ describe("RigStatusControl — compact modal-launch button (no inline card)", ()
   it("a failed status request (404) says the status is unavailable, with the reason and a retry, not 'Loading' for good", async () => {
     mockFetch.mockImplementation(() => jsonResponse({ error: "rig not found" }, 404));
     renderWithClient(<RigStatusControl rigId="r9" rigName="demo" />);
-    await waitFor(() => expect(screen.getByTestId("rig-status-error-r9")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("rig-status-error-r9")).toBeTruthy(); });
     expect(screen.getByTestId("rig-status-error-r9").textContent).toContain("Rig status unavailable");
     expect(screen.getByTestId("rig-status-error-r9").textContent).toContain("HTTP 404");
     expect(screen.getByTestId("rig-status-control-r9").textContent).not.toContain("Loading");
@@ -199,11 +207,11 @@ describe("RigStatusControl — compact modal-launch button (no inline card)", ()
       return jsonResponse({});
     });
     renderWithClient(<RigStatusControl rigId="r9" rigName="demo" />);
-    await waitFor(() => expect(screen.getByTestId("rig-status-error-r9").textContent).toContain("HTTP 500"));
+    await waitFor(() => { expect(screen.getByTestId("rig-status-error-r9").textContent).toContain("HTTP 500"); });
     const before = statusCalls();
     answer = "ok";
     fireEvent.click(screen.getByTestId("rig-status-retry-r9"));
-    await waitFor(() => expect(screen.getByTestId("rig-primary-action-r9")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("rig-primary-action-r9")).toBeTruthy(); });
     expect(statusCalls()).toBe(before + 1);
     expect(screen.queryByTestId("rig-status-error-r9")).toBeNull();
     expect(screen.getByTestId("seats-r9").textContent).toBe("7/7");
@@ -212,13 +220,13 @@ describe("RigStatusControl — compact modal-launch button (no inline card)", ()
   it("an answer that is not a rig status (a 200 with the wrong shape) is unavailable too, never a crash or 'Loading' for good", async () => {
     mockFetch.mockImplementation(() => jsonResponse({ unexpected: true }));
     renderWithClient(<RigStatusControl rigId="r9" rigName="demo" />);
-    await waitFor(() => expect(screen.getByTestId("rig-status-error-r9")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("rig-status-error-r9")).toBeTruthy(); });
     expect(screen.getByTestId("rig-status-error-r9").textContent).toContain("not a rig status");
     expect(screen.getByTestId("rig-status-retry-r9")).toBeTruthy();
   });
 
   it("control: a request still in flight shows 'Loading rig status…' and no error, then the control once it answers", async () => {
-    let answer: (value: unknown) => void = () => {};
+    let answer: (value: unknown) => void = () => { /* noop */ };
     mockFetch.mockImplementation((url: unknown) =>
       String(url).includes("/status") ? new Promise((resolve) => { answer = resolve; }) : jsonResponse({}));
     renderWithClient(<RigStatusControl rigId="r9" rigName="demo" />);
@@ -227,7 +235,7 @@ describe("RigStatusControl — compact modal-launch button (no inline card)", ()
     expect(screen.queryByTestId("rig-status-error-r9")).toBeNull();
     expect(screen.getByTestId("rig-status-control-r9").textContent).toContain("Loading rig status");
     await act(() => { answer({ ok: true, status: 200, json: () => Promise.resolve(RIG_STATUS_UP) });  return Promise.resolve(); });
-    await waitFor(() => expect(screen.getByTestId("rig-primary-action-r9")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("rig-primary-action-r9")).toBeTruthy(); });
   });
 });
 
@@ -237,14 +245,14 @@ describe("LaunchRecoveryModal — plan-before-mutation + the LOCK + honesty", ()
 
   it("fetches the read-only plan on open; resumable seats stay resume-original while a missing-token seat is awaiting-decision + BLOCKS restore-original", async () => {
     mockFetch.mockImplementation((rawUrl?: unknown) => {
-      const url = typeof rawUrl === "string" ? rawUrl : String((rawUrl as { url?: string })?.url ?? "");
+      const url = urlOf(rawUrl);
       if (url.includes("/launch-plan")) return jsonResponse(MIXED_PLAN);
       return jsonResponse({});
     });
 
-    renderWithClient(<LaunchRecoveryModal rigId="rig1" rigName="openrig-delivery" open onOpenChange={() => {}} />);
+    renderWithClient(<LaunchRecoveryModal rigId="rig1" rigName="openrig-delivery" open onOpenChange={() => { /* noop */ }} />);
 
-    await waitFor(() => expect(screen.getByTestId("launch-plan-table")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("launch-plan-table")).toBeTruthy(); });
 
     // Plan-before-action: the fetch hit the read-only launch-plan route.
     expect(mockFetch.mock.calls.some((c) => String(c[0]).includes("/launch-plan"))).toBe(true);
@@ -278,11 +286,11 @@ describe("LaunchRecoveryModal — plan-before-mutation + the LOCK + honesty", ()
   });
   async function openWith(plan: unknown) {
     mockFetch.mockImplementation((rawUrl?: unknown) => {
-      const url = typeof rawUrl === "string" ? rawUrl : String((rawUrl as { url?: string })?.url ?? "");
+      const url = urlOf(rawUrl);
       return jsonResponse(url.includes("/launch-plan") ? plan : {});
     });
-    renderWithClient(<LaunchRecoveryModal rigId="rig1" rigName="openrig-delivery" open onOpenChange={() => {}} />);
-    await waitFor(() => expect(screen.getByTestId("launch-plan-table")).toBeTruthy());
+    renderWithClient(<LaunchRecoveryModal rigId="rig1" rigName="openrig-delivery" open onOpenChange={() => { /* noop */ }} />);
+    await waitFor(() => { expect(screen.getByTestId("launch-plan-table")).toBeTruthy(); });
   }
 
   it("a seat restore reports failed (removed since the snapshot) is listed as will-fail and leaves Restore original available", async () => {
@@ -315,9 +323,9 @@ describe("LaunchRecoveryModal — plan-before-mutation + the LOCK + honesty", ()
     expect(heads.length).toBe(4);
     for (const th of heads) {
       const classes = th.className.split(/\s+/);
-      expect(classes, th.textContent ?? "").toContain("text-label-md");
-      expect(classes, th.textContent ?? "").toContain("text-foreground-muted");
-      expect(classes.filter((c) => c.startsWith("text-[")), th.textContent ?? "").toEqual([]);
+      expect(classes, th.textContent).toContain("text-label-md");
+      expect(classes, th.textContent).toContain("text-foreground-muted");
+      expect(classes.filter((c) => c.startsWith("text-[")), th.textContent).toEqual([]);
     }
   });
 
@@ -349,14 +357,14 @@ describe("LaunchRecoveryModal — plan-before-mutation + the LOCK + honesty", ()
 
   it("the refusal holds under the fresh policy too (the pre-restore snapshot is taken either way)", async () => {
     mockFetch.mockImplementation((rawUrl?: unknown) => {
-      const url = typeof rawUrl === "string" ? rawUrl : String((rawUrl as { url?: string })?.url ?? "");
+      const url = urlOf(rawUrl);
       if (url.includes("/launch-plan")) return jsonResponse({ ...ALL_FRESH_PLAN, restoreRefusal: REFUSAL });
       return jsonResponse({});
     });
-    renderWithClient(<LaunchRecoveryModal rigId="rig1" rigName="openrig-delivery" open onOpenChange={() => {}} />);
-    await waitFor(() => expect(screen.getByTestId("launch-plan-table")).toBeTruthy());
+    renderWithClient(<LaunchRecoveryModal rigId="rig1" rigName="openrig-delivery" open onOpenChange={() => { /* noop */ }} />);
+    await waitFor(() => { expect(screen.getByTestId("launch-plan-table")).toBeTruthy(); });
     fireEvent.click(screen.getByTestId("launch-policy-fresh"));
-    await waitFor(() => expect(screen.getByTestId("launch-refused-banner")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("launch-refused-banner")).toBeTruthy(); });
     expect(screen.getByTestId<HTMLButtonElement>("launch-execute").disabled).toBe(true);
   });
 
@@ -375,7 +383,7 @@ describe("LaunchRecoveryModal — plan-before-mutation + the LOCK + honesty", ()
 
   it("choosing fresh re-fetches the forecast, labels it identity-changing, enables execute, and posts freshLogicalIds to /up", async () => {
     mockFetch.mockImplementation((rawUrl?: unknown, init?: RequestInit) => {
-      const url = typeof rawUrl === "string" ? rawUrl : String((rawUrl as { url?: string })?.url ?? "");
+      const url = urlOf(rawUrl);
       if (url.includes("/launch-plan")) {
         const body = (init?.body ? JSON.parse(init.body as string) : {}) as { freshLogicalIds?: string[] };
         return jsonResponse(body.freshLogicalIds ? ALL_FRESH_PLAN : MIXED_PLAN);
@@ -384,8 +392,8 @@ describe("LaunchRecoveryModal — plan-before-mutation + the LOCK + honesty", ()
       return jsonResponse({});
     });
 
-    renderWithClient(<LaunchRecoveryModal rigId="rig1" rigName="openrig-delivery" open onOpenChange={() => {}} />);
-    await waitFor(() => expect(screen.getByTestId("launch-plan-table")).toBeTruthy());
+    renderWithClient(<LaunchRecoveryModal rigId="rig1" rigName="openrig-delivery" open onOpenChange={() => { /* noop */ }} />);
+    await waitFor(() => { expect(screen.getByTestId("launch-plan-table")).toBeTruthy(); });
 
     // Switch to the fresh policy (explicit, labeled identity-changing choice).
     fireEvent.click(screen.getByTestId("launch-policy-fresh"));
@@ -401,7 +409,8 @@ describe("LaunchRecoveryModal — plan-before-mutation + the LOCK + honesty", ()
     await waitFor(() => {
       const upCall = mockFetch.mock.calls.find((c) => String(c[0]).endsWith("/up"));
       expect(upCall).toBeTruthy();
-      const body = JSON.parse((upCall![1] as RequestInit).body as string) as { freshLogicalIds?: string[] };
+      if (!upCall) throw new Error("expected /up fetch call");
+      const body = JSON.parse((upCall[1] as RequestInit).body as string) as { freshLogicalIds?: string[] };
       expect(body.freshLogicalIds).toEqual(["orch.advisor", "dev2.driver", "dev1.guard"]);
     });
   });
@@ -413,7 +422,7 @@ describe("KernelStatusCard — kernel-status not /healthz; consumes the kernel v
 
   it("reads /api/kernel/status, renders a down kernel non-green, and NEVER calls /healthz", async () => {
     mockFetch.mockImplementation((rawUrl?: unknown) => {
-      const url = typeof rawUrl === "string" ? rawUrl : String((rawUrl as { url?: string })?.url ?? "");
+      const url = urlOf(rawUrl);
       if (url.includes("/api/kernel/status")) {
         return jsonResponse({
           kernel_state: "auth_blocked",
@@ -443,7 +452,7 @@ describe("KernelStatusCard — kernel-status not /healthz; consumes the kernel v
 
   it("a 503 (tracker unavailable) renders unknown, never green", async () => {
     mockFetch.mockImplementation((rawUrl?: unknown) => {
-      const url = typeof rawUrl === "string" ? rawUrl : String((rawUrl as { url?: string })?.url ?? "");
+      const url = urlOf(rawUrl);
       if (url.includes("/api/kernel/status")) {
         return jsonResponse({ error: "kernel_boot_tracker_unavailable", message: "not wired" }, 503);
       }
@@ -470,7 +479,8 @@ describe("mutations — no useStartRig regression; useLaunchRig carries policy",
     });
     const upCall = mockFetch.mock.calls.find((c) => String(c[0]).endsWith("/up"));
     expect(upCall).toBeTruthy();
-    const init = (upCall![1] ?? {}) as RequestInit;
+    if (!upCall) throw new Error("expected /up fetch call");
+    const init = (upCall[1] ?? {}) as RequestInit;
     expect(init.method).toBe("POST");
     // The regression guard: useStartRig sends NO body.
     expect(init.body).toBeUndefined();
@@ -484,7 +494,8 @@ describe("mutations — no useStartRig regression; useLaunchRig carries policy",
     });
     const upCall = mockFetch.mock.calls.find((c) => String(c[0]).endsWith("/up"));
     expect(upCall).toBeTruthy();
-    const init = (upCall![1] ?? {}) as RequestInit;
+    if (!upCall) throw new Error("expected /up fetch call");
+    const init = (upCall[1] ?? {}) as RequestInit;
     const body = JSON.parse(init.body as string) as { freshLogicalIds?: string[] };
     expect(body.freshLogicalIds).toEqual(["a", "b"]);
   });

@@ -143,7 +143,7 @@ function TabNav<T extends string>({
           aria-selected={active === t.id}
           data-testid={`project-tab-${t.id}`}
           data-active={active === t.id}
-          onClick={() => onSelect(t.id)}
+          onClick={() => { onSelect(t.id); }}
           className={cn(
             "px-3 py-2 font-mono text-[10px] uppercase tracking-[0.18em] border-b-2 -mb-px shrink-0",
             active === t.id
@@ -433,6 +433,10 @@ function ScopeArtifactsRollup({
   );
 }
 
+function nullableString(value: string | null | undefined): string | null {
+  return value ?? null;
+}
+
 // Exported for focused unit coverage (OPR.0.4.1.18): the QA-blocking bug was
 // this mapper hardcoding summary: null, so the regression guard tests it directly.
 export function toStoryInput(item: QueueItemDetail): StoryQitemInput {
@@ -445,7 +449,7 @@ export function toStoryInput(item: QueueItemDetail): StoryQitemInput {
     state: item.state,
     closureReason: item.closureReason ?? null,
     closureTarget: item.closureTarget ?? null,
-    priority: item.priority ?? null,
+    priority: nullableString(item.priority),
     tier: item.tier ?? null,
     blockedOn: item.blockedOn ?? null,
     tags: item.tags ?? [],
@@ -498,16 +502,17 @@ function ScopeStoryRollup({
 }
 
 
-function aggregateTopology(detailsByName: Map<string, SliceDetail>): SliceDetail["topology"] {
+function aggregateTopology(detailsByName: ReadonlyMap<string, { topology?: SliceDetail["topology"] | null }>): SliceDetail["topology"] {
   const rigs: Map<string, { rigId: string; rigName: string; sessionNames: Set<string> }> = new Map();
   for (const detail of detailsByName.values()) {
     if (!detail.topology || !Array.isArray(detail.topology.affectedRigs)) continue;
     for (const rig of detail.topology.affectedRigs) {
       const key = rig.rigName || rig.rigId;
-      if (!rigs.has(key)) {
-        rigs.set(key, { rigId: rig.rigId, rigName: rig.rigName, sessionNames: new Set() });
+      let aggregate = rigs.get(key);
+      if (!aggregate) {
+        aggregate = { rigId: rig.rigId, rigName: rig.rigName, sessionNames: new Set() };
+        rigs.set(key, aggregate);
       }
-      const aggregate = rigs.get(key)!;
       rig.sessionNames.forEach((session) => aggregate.sessionNames.add(session));
     }
   }
@@ -573,7 +578,7 @@ export function WorkspaceScopePage(): JSX.Element {
       hostChip={isRemote ? selectedHost : null}
       tabs={SHARED_TABS}
       active={active}
-      onSelect={(id) => setActive(id as SharedTab)}
+      onSelect={(id) => { setActive(id as SharedTab); }}
     >
       {active === "overview" ? (
         // OPR.0.4.1.24 — the workspace parent altitude lands on the cross-mission
@@ -666,7 +671,7 @@ export function MissionScopePage(): JSX.Element {
       hostChip={isRemote ? selectedHost : null}
       tabs={MISSION_TABS}
       active={active}
-      onSelect={(id) => setActive(id as SharedTab)}
+      onSelect={(id) => { setActive(id as SharedTab); }}
     >
       {active === "steering" ? <SteeringTab missionId={missionId} /> : null}
       {active === "review" ? (
@@ -987,7 +992,7 @@ function SliceOverviewTab({ detail, remoteGated }: { detail: SliceDetail; remote
   // duplication section is dropped (the README itself + the Docs tab
   // tree are sufficient).
   // MH-2 guard-B1: remote slicePath never resolves against local roots.
-  const readmeMd = useScopeMarkdown(remoteGated ? null : (detail.slicePath ?? null), "README.md");
+  const readmeMd = useScopeMarkdown(remoteGated ? null : nullableString(detail.slicePath), "README.md");
 
   return (
     <div data-testid="slice-overview-tab" className="space-y-6">
@@ -1093,7 +1098,7 @@ export function SliceScopePage(): JSX.Element {
         title={sliceId}
         tabs={SLICE_TABS}
         active={active}
-        onSelect={(id) => setActive(id as SliceTab)}
+        onSelect={(id) => { setActive(id as SliceTab); }}
       >
         <EmptyState
           label="LOADING"
@@ -1112,7 +1117,7 @@ export function SliceScopePage(): JSX.Element {
         title={sliceId}
         tabs={SLICE_TABS}
         active={active}
-        onSelect={(id) => setActive(id as SliceTab)}
+        onSelect={(id) => { setActive(id as SliceTab); }}
       >
         <EmptyState
           label="SLICE NOT AVAILABLE"
@@ -1137,7 +1142,7 @@ export function SliceScopePage(): JSX.Element {
       title={detail.displayName || detail.name}
       tabs={SLICE_TABS}
       active={active}
-      onSelect={(id) => setActive(id as SliceTab)}
+      onSelect={(id) => { setActive(id as SliceTab); }}
     >
       {active === "review" ? (
         // guard-B1 round 2: the review COMPOSER reads LOCAL /api/review

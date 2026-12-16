@@ -97,41 +97,41 @@ function renderTab(missionId: string | null = "release-0.4.1") {
 
 describe("OPR.0.4.1.17 — Steering tab", () => {
   beforeEach(() => mockFetch.mockReset());
-  afterEach(() => cleanup());
+  afterEach(() => { cleanup(); });
 
   // --- Panel 1: STEERING.md ---
   it("AC-1: Panel 1 renders the STEERING.md content from /api/steering", async () => {
     mockFetch.mockImplementation(routeFetch());
     renderTab();
-    await waitFor(() => expect(screen.getByTestId("steering-panel-content")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("steering-panel-content")).toBeTruthy(); });
     expect(screen.getByTestId("steering-panel-content").textContent).toContain("observability-overhaul");
   });
 
   it("AC-2: Panel 1 surfaces the source path + mtime (traceable-to-source)", async () => {
     mockFetch.mockImplementation(routeFetch());
     renderTab();
-    await waitFor(() => expect(screen.getByTestId("steering-panel-source")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("steering-panel-source")).toBeTruthy(); });
     expect(screen.getByTestId("steering-panel-source").textContent).toContain("STEERING.md");
   });
 
   it("AC-3: the unavailable 503 sentinel renders a self-explanatory setup hint (no crash)", async () => {
     mockFetch.mockImplementation(routeFetch({ steeringStatus: 503 }));
     renderTab();
-    await waitFor(() => expect(screen.getByTestId("steering-panel-unavailable")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("steering-panel-unavailable")).toBeTruthy(); });
     expect(screen.getByTestId("steering-panel-unavailable").textContent).toContain("workspace.steering_path");
   });
 
   it("empty: priorityStack null renders the no-STEERING.md empty-state", async () => {
     mockFetch.mockImplementation(routeFetch({ steering: { ...STEERING_PAYLOAD, priorityStack: null } }));
     renderTab();
-    await waitFor(() => expect(screen.getByTestId("steering-panel-empty")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("steering-panel-empty")).toBeTruthy(); });
   });
 
   // --- Panel 2: MISSION_BRIEF.md (slice-16 contract) ---
   it("AC-4: Panel 2 renders the canonical brief sections with content", async () => {
     mockFetch.mockImplementation(routeFetch());
     renderTab();
-    await waitFor(() => expect(screen.getByTestId("brief-panel-content")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("brief-panel-content")).toBeTruthy(); });
     const panel = screen.getByTestId("brief-panel-content");
     expect(panel.textContent).toContain("What & why");
     expect(panel.textContent).toContain("Reshape the workspace UI");
@@ -143,14 +143,14 @@ describe("OPR.0.4.1.17 — Steering tab", () => {
   it("projection: a MISSING canonical section renders the header with a muted dash", async () => {
     mockFetch.mockImplementation(routeFetch()); // BRIEF_MD omits "## Pointers"
     renderTab();
-    await waitFor(() => expect(screen.getByTestId("brief-panel-content")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("brief-panel-content")).toBeTruthy(); });
     expect(screen.getByTestId("brief-section-Pointers-dash")).toBeTruthy();
   });
 
   it("projection: an UNKNOWN section is preserved and rendered AFTER the known sections", async () => {
     mockFetch.mockImplementation(routeFetch());
     renderTab();
-    await waitFor(() => expect(screen.getByTestId("brief-panel-content")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("brief-panel-content")).toBeTruthy(); });
     const html = screen.getByTestId("brief-panel-content").innerHTML;
     expect(html).toContain("Risks"); // unknown section not dropped
     expect(html.indexOf("Needs you")).toBeLessThan(html.indexOf("Risks")); // after the known ones
@@ -159,14 +159,14 @@ describe("OPR.0.4.1.17 — Steering tab", () => {
   it("AC-5: with no MISSION_BRIEF.md, Panel 2 shows a self-explanatory empty-state", async () => {
     mockFetch.mockImplementation(routeFetch({ briefContent: null }));
     renderTab();
-    await waitFor(() => expect(screen.getByTestId("brief-panel-empty")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("brief-panel-empty")).toBeTruthy(); });
   });
 
   // --- layout ---
   it("AC-6: panels stack Steering ABOVE Brief", async () => {
     mockFetch.mockImplementation(routeFetch());
     renderTab();
-    await waitFor(() => expect(screen.getByTestId("steering-panel-content")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("steering-panel-content")).toBeTruthy(); });
     const html = screen.getByTestId("steering-tab").innerHTML;
     expect(html.indexOf("steering-panel")).toBeLessThan(html.indexOf("brief-panel"));
   });

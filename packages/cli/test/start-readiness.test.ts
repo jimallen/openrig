@@ -4,6 +4,7 @@
 import { describe, expect, it } from "vitest";
 import { summarizeReadiness, type StartCandidate } from "../src/commands/start.js";
 import { stubOf } from "../../daemon/test/helpers/tmux-stub.js";
+import { must } from "./helpers/must.js";
 
 type PlanNode = NonNullable<StartCandidate["preview"]>["nodes"][number];
 
@@ -41,10 +42,11 @@ describe("rig start readiness label", () => {
       { logicalId: "b", intendedAction: "resume-original" },
       { logicalId: "damaged", intendedAction: "awaiting-decision", restoreStatus: "failed" },
     ]);
-    c.preview!.restoreRefusal = { reason: "restore would refuse the whole rig", seats: ["damaged"] };
+    const preview = must(c.preview, "candidate.preview");
+    preview.restoreRefusal = { reason: "restore would refuse the whole rig", seats: ["damaged"] };
     expect(summarizeReadiness(c)).toBe("[restore refused]");
     // Control: the same plan without the rig-level field is the removed-seat reading.
-    delete c.preview!.restoreRefusal;
+    delete preview.restoreRefusal;
     expect(summarizeReadiness(c)).toBe("[ready to resume]");
   });
   // z6 review F4: a rig whose every seat would be reattached (adopted sessions rig down left running) starts and resumes nothing.

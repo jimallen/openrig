@@ -64,10 +64,11 @@ export function missionsRoutes(): Hono {
     const missionId = c.req.param("missionId");
     const allSlices = indexer.list();
     const slices = allSlices.filter((s) => s.missionId === missionId);
-    if (slices.length === 0) {
+    const firstSlice = slices[0];
+    if (!firstSlice) {
       return c.json({ error: "mission_not_found", missionId }, 404);
     }
-    const missionPath = computeMissionPath(slices[0]!);
+    const missionPath = computeMissionPath(firstSlice);
     const store = c.get("missionStatusStore");
     const workflowSpec = readMissionWorkflowSpec(store, missionPath);
     const topology = computeMissionTopology(
@@ -100,10 +101,11 @@ export function missionsRoutes(): Hono {
     const missionId = c.req.param("missionId");
     const allSlices = indexer.list();
     const slices = allSlices.filter((s) => s.missionId === missionId);
-    if (slices.length === 0) {
+    const firstSlice = slices[0];
+    if (!firstSlice) {
       return c.json({ error: "mission_not_found", missionId }, 404);
     }
-    const missionPath = computeMissionPath(slices[0]!);
+    const missionPath = computeMissionPath(firstSlice);
     try {
       completeMission(c.get("missionStatusStore"), missionPath);
     } catch (err) {

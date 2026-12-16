@@ -3,6 +3,7 @@ import http from "node:http";
 import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
+import { must } from "./helpers/must.js";
 
 // `rig send --file -` reads the message from stdin. send.test.ts pins everything downstream of that read
 // through the `readStdin` seam, which by construction bypasses two pieces of production code:
@@ -29,14 +30,14 @@ function run(command: string, args: string[], env: NodeJS.ProcessEnv, feed?: (st
   return new Promise((resolve) => {
     const child = spawn(command, args, { cwd: cliRoot, env, stdio: [feed ? "pipe" : "ignore", "pipe", "pipe"] });
     let stdout = ""; let stderr = ""; let timedOut = false; let started = false;
-    child.stdout!.on("data", (d: Buffer) => {
+    must(child.stdout, "child.stdout").on("data", (d: Buffer) => {
       stdout += d.toString("utf8");
       if (!started && stdout.includes("DRIVER-READY")) {
         started = true;
-        if (feed) void feed(child.stdin!).catch(() => {});
+        if (feed) void feed(must(child.stdin, "child.stdin")).catch(() => { /* noop */ });
       }
     });
-    child.stderr!.on("data", (d: Buffer) => { stderr += d.toString("utf8"); });
+    must(child.stderr, "child.stderr").on("data", (d: Buffer) => { stderr += d.toString("utf8"); });
     // A command that blocks reading the terminal never exits on its own: that hang is the failure to detect.
     const timer = setTimeout(() => { timedOut = true; child.kill("SIGKILL"); }, 15000);
     child.on("close", (code) => { clearTimeout(timer); resolve({ code, stdout, stderr, timedOut }); });
@@ -65,7 +66,7 @@ describe("rig send --file - in a real child process (no readStdin seam)", () => 
     env = { ...Object.fromEntries(Object.entries(process.env).filter(([key]) => !["OPENRIG_URL", "OPENRIG_HOST", "OPENRIG_PORT"].includes(key))),
       SEND_DRIVER_PORT: String(port), OPENRIG_SESSION_NAME: "sender@my-rig", FORCE_COLOR: "0" };
   });
-  afterEach(async () => { await new Promise<void>((r) => server.close(() => r())); });
+  afterEach(async () => { await new Promise<void>((r) => server.close(() => { r(); })); });
 
   const sends = () => requests.filter((r) => r.url === "/api/transport/send").map((r) => JSON.parse(r.body) as { text: string });
   const node = (...a: string[]) => ["--import", "tsx", ...a];
@@ -84,7 +85,7 @@ describe("rig send --file - in a real child process (no readStdin seam)", () => 
     expect(out.timedOut, out.stderr).toBe(false);
     expect(out.code, out.stderr).toBe(0);
     expect(sends()).toHaveLength(1);
-    expect(sends()[0]!.text).toBe(text);
+    expect(must(sends()[0], "first send request").text).toBe(text);
   });
 
   it("decodes the WHOLE input as UTF-8: a multi-byte character split across two chunks survives", async () => {
@@ -99,7 +100,7 @@ describe("rig send --file - in a real child process (no readStdin seam)", () => 
     });
     expect(out.code, out.stderr).toBe(0);
     expect(sends()).toHaveLength(1);
-    expect(sends()[0]!.text).toBe(text);
+    expect(must(sends()[0], "first send request").text).toBe(text);
   });
 
   it("invalid UTF-8 on stdin is an error and nothing is sent", async () => {
@@ -122,7 +123,7 @@ describe("rig send --file - in a real child process (no readStdin seam)", () => 
   // A CI image without python3 must not silently lose the real-TTY pin: say so in the test name and the log.
   if (!hasPython) {
     console.warn("[send-file-process] python3 not found: the real-TTY guard pin for `rig send --file -` DID NOT RUN");
-    it.skip("SKIPPED (python3 not found): the real-TTY guard pin for `--file -` did NOT run", () => {});
+    it.skip("SKIPPED (python3 not found): the real-TTY guard pin for `--file -` did NOT run", () => { /* noop */ });
   }
 
   describe.skipIf(!hasPython)("with a real pseudo-terminal as stdin", () => {

@@ -68,7 +68,7 @@ it("uses a loopback TUI connection without inspecting ownership, and sends no Au
     expect(seen).toEqual([undefined, undefined]);
     expect(inspect).not.toHaveBeenCalled();
   } finally {
-    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+    await new Promise<void>((resolve, reject) => server.close((error) => { if (error) reject(error); else resolve(); }));
   }
 });
 

@@ -7,6 +7,7 @@ import { runRemoteHttpOp } from "../src/remote-host-ops.js";
 import { DaemonClient } from "../src/client.js";
 import { STATE_FILE } from "../src/daemon-lifecycle.js";
 import { asLifecycleDeps } from "./helpers/mock-lifecycle-deps.js";
+import { must } from "./helpers/must.js";
 
 vi.mock("../src/host-selection.js", () => ({ resolveEffectiveHost: (host?: string) => host }));
 vi.mock("../src/remote-host-ops.js", () => ({ runRemoteHttpOp: vi.fn() }));
@@ -57,14 +58,14 @@ describe("bundle view at the real CLI command boundary", () => {
       expect(events.indexOf("header")).toBeLessThan(events.indexOf("/api/bundles/install"));
       expect(stderr.join(" ")).toContain("Bundle view not generated");
       expect(stdout).toHaveLength(1);
-      expect(JSON.parse(stdout[0]!)).toMatchObject({ retained: true });
+      expect(JSON.parse(must(stdout[0], "stdout[0]"))).toMatchObject({ retained: true });
       expect(deps.forbidden).not.toHaveBeenCalled();
     } finally { process.exitCode = oldExit; }
   });
 
   it.each([false, true])("keeps local bundle up on /api/up after a failed view (plan=%s)", async (plan) => {
     const events: string[] = [];
-    const output = vi.spyOn(console, "log").mockImplementation(() => {});
+    const output = vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
     vi.spyOn(console, "error").mockImplementation(() => { events.push("header"); });
     const client = new DaemonClient("http://127.0.0.1:8123");
     const post = vi.spyOn(client, "post").mockImplementation(url => {
@@ -92,7 +93,7 @@ describe("bundle view at the real CLI command boundary", () => {
 
   it("describes the selected-host archive on that host before preserving remote up", async () => {
     const events: string[] = [];
-    const output = vi.spyOn(console, "log").mockImplementation(() => {});
+    const output = vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
     vi.spyOn(console, "error").mockImplementation(() => { events.push("header"); });
     vi.mocked(runRemoteHttpOp).mockImplementation((_host, _method, url) => {
       events.push(url);
@@ -114,8 +115,8 @@ describe("bundle view at the real CLI command boundary", () => {
   // workspaces-egy6.10 (re-review F1): the remote body is built apart from the local ones; the daemon judges min_cli_version against the version sent.
   it.each([[[], false], [["--skip-version-check"], true]] as const)("rig up --host %j sends the CLI version and skipVersionCheck=%s on the /api/up call", async (flags, skip) => {
     vi.mocked(runRemoteHttpOp).mockClear();
-    vi.spyOn(console, "log").mockImplementation(() => {});
-    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
+    vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
     vi.mocked(runRemoteHttpOp).mockImplementation((_host, _method, url) => Promise.resolve(
       url === "/api/bundles/inspect" ? { ok: false, failedStep: "remote-daemon-unreachable", error: "inspection unavailable" } : { ok: true, failedStep: "none", data: {} }));
     const program = new Command().exitOverride().addCommand(upCommand(runningDeps(new DaemonClient("http://127.0.0.1:8123"))));
@@ -125,8 +126,8 @@ describe("bundle view at the real CLI command boundary", () => {
   });
 
   it.each(["/tmp/rig.yaml", "existing-rig"])("does not inspect or print a bundle header for %s", async source => {
-    const output = vi.spyOn(console, "log").mockImplementation(() => {});
-    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const output = vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
+    const error = vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
     const client = new DaemonClient("http://127.0.0.1:8123");
     vi.spyOn(client, "get").mockResolvedValue({ status: 200, data: [{ id: "existing", name: "existing-rig" }] });
     const post = vi.spyOn(client, "post").mockResolvedValue({ status: 201, data: { status: "completed" } });

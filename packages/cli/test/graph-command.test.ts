@@ -24,6 +24,7 @@ import {
   type GraphDeps,
 } from "../src/commands/graph.js";
 import { createProgram } from "../src/index.js";
+import { must } from "./helpers/must.js";
 
 interface RunCapture {
   exitCode: number | undefined;
@@ -44,6 +45,7 @@ async function runGraphCli(
   let stdout = "";
   let stderr = "";
   let exitCode: number | undefined;
+  const stdinText = opts.stdinText;
   const graphDeps: GraphDeps = {
     ...(opts.useDefaultReporter ? {} : { reporter: null }),
     openRigHome: () => opts.openRigHome,
@@ -51,13 +53,13 @@ async function runGraphCli(
     stdout: (text) => { stdout += text; },
     stderr: (text) => { stderr += text; },
     setExitCode: (code) => { exitCode = code; },
-    ...(opts.stdinText !== undefined
+    ...(stdinText !== undefined
       ? {
           readStdin: (maxBytes: number) => {
-            if (Buffer.byteLength(opts.stdinText!, "utf8") > maxBytes) {
+            if (Buffer.byteLength(stdinText, "utf8") > maxBytes) {
               return Promise.reject(new Error(`graph input exceeds ${String(maxBytes)} byte limit`));
             }
-            return Promise.resolve(opts.stdinText!);
+            return Promise.resolve(stdinText);
           },
         }
       : {}),
@@ -200,10 +202,10 @@ describe("workspaces-q0ygw.1.4: rig graph CLI (real U3 adapters + real processes
       expect(okRun.stderr).toBe("");
       expect(requests).toEqual(["POST /api/graphs/record"]);
       expect(credHeaders).toEqual([credCanary]);
-      expect(bodies[0]).toBeDefined();
-      expect(bodies[0]).not.toContain(credCanary);
-      expect(bodies[0]).not.toContain(envCanary);
-      expect(graphSnapshotOf(JSON.parse(bodies[0]!) as unknown).graph.ownerSession).toBe("live-seat@rig");
+      const firstBody = must(bodies[0], "recorded graph body");
+      expect(firstBody).not.toContain(credCanary);
+      expect(firstBody).not.toContain(envCanary);
+      expect(graphSnapshotOf(JSON.parse(firstBody) as unknown).graph.ownerSession).toBe("live-seat@rig");
 
       requests.length = 0; credHeaders.length = 0; bodies.length = 0;
       responseStatus = 302;
@@ -252,7 +254,7 @@ describe("workspaces-q0ygw.1.4: rig graph CLI (real U3 adapters + real processes
         const address = server.address(); if (!address || typeof address === "string") throw new Error("fixture server did not bind");
         const url = `http://127.0.0.1:${String(address.port)}`;
         if (mode === "down") {
-          await new Promise<void>((resolve, reject) => { server.close(error => error ? reject(error) : resolve()); });
+          await new Promise<void>((resolve, reject) => { server.close(error => { if (error) reject(error); else resolve(); }); });
         }
         const reporter = new EdgHttpReporter(() => edgDaemonClient(url));
         const result = await runGraphCli(["run", "--stdin", "--json"], { openRigHome: dir, cwd: dir, stdinText: spec, deps: { reporter } });
@@ -344,7 +346,7 @@ describe("workspaces-q0ygw.1.4: rig graph CLI (real U3 adapters + real processes
       server.listen(0, "127.0.0.1"); await once(server, "listening");
       const address = server.address(); if (!address || typeof address === "string") throw new Error("fixture server did not bind");
       const url = `http://127.0.0.1:${String(address.port)}`;
-      await new Promise<void>((resolve, reject) => { server.close(error => error ? reject(error) : resolve()); });
+      await new Promise<void>((resolve, reject) => { server.close(error => { if (error) reject(error); else resolve(); }); });
       const reporter = new EdgHttpReporter(() => edgDaemonClient(url));
       const result = await runGraphCli(["run", "--stdin", "--json"], { openRigHome: dir, cwd: dir,
         stdinText: `version: 1\ngraph_id: report-down\nnodes:\n  - id: one\n    kind: exec\n    argv: [${JSON.stringify(process.execPath)}, "-e", "process.exit(0)"]\n`, deps: { reporter } });
@@ -751,9 +753,8 @@ describe("workspaces-q0ygw.1.4: rig graph CLI (real U3 adapters + real processes
 
   it("wires graph into createProgram() and preserves JSON error rendering through runProgram()", async () => {
     const program = createProgram();
-    const graph = program.commands.find((c) => c.name() === "graph");
-    expect(graph).toBeDefined();
-    expect(graph!.commands.map((c) => c.name()).sort()).toEqual(["inspect", "resume", "run", "validate"]);
+    const graph = must(program.commands.find((c) => c.name() === "graph"), "graph command");
+    expect(graph.commands.map((c) => c.name()).sort()).toEqual(["inspect", "resume", "run", "validate"]);
 
     const direct = graphCommand();
     expect(direct.name()).toBe("graph");
@@ -762,7 +763,7 @@ describe("workspaces-q0ygw.1.4: rig graph CLI (real U3 adapters + real processes
     let code: number | undefined;
     await runProgram(createProgram(), ["node", "rig", "graph", "resume", "g1", "--json"], {
       out: (line) => { out += `${line}\n`; },
-      err: () => {},
+      err: () => { /* noop */ },
       exit: (c) => { code = c; },
     });
     expect(code).toBe(1);
@@ -773,8 +774,7 @@ describe("workspaces-q0ygw.1.4: rig graph CLI (real U3 adapters + real processes
 
   it("exercises the real readBoundedStdin stream limit: >1 MiB exits 3 with nothing written, just under 1 MiB succeeds", async () => {
     const dir = mkdtempSync(join(tmpdir(), "openrig-u4-real-stdin-"));
-    const originalStdin = Object.getOwnPropertyDescriptor(process, "stdin");
-    expect(originalStdin).toBeDefined();
+    const originalStdin = must(Object.getOwnPropertyDescriptor(process, "stdin"), "process.stdin descriptor");
 
     const makeSizedValidYaml = (targetBytes: number, graphId: string): Buffer => {
       const header = [
@@ -823,7 +823,7 @@ describe("workspaces-q0ygw.1.4: rig graph CLI (real U3 adapters + real processes
         const res = await runGraphCli(args, { openRigHome: opts.openRigHome, cwd: opts.cwd });
         return { res, stream, bytesFed: offset };
       } finally {
-        Object.defineProperty(process, "stdin", originalStdin!);
+        Object.defineProperty(process, "stdin", originalStdin);
       }
     };
 

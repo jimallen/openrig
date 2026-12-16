@@ -153,7 +153,11 @@ export function codexNetworkDefaultReader(conversation: CodexAppServerConversati
           return undefined;
         }
         answers.set(message.id, message);
-        if (answers.has(2) && answers.has(3)) return decideCodexNetworkDefault(answers.get(2)!["result"], answers.get(3)!["result"]);
+        const configAnswer = answers.get(2);
+        const requirementsAnswer = answers.get(3);
+        if (configAnswer !== undefined && requirementsAnswer !== undefined) {
+          return decideCodexNetworkDefault(configAnswer["result"], requirementsAnswer["result"]);
+        }
         return undefined;
       },
       onEnd: (end) => {

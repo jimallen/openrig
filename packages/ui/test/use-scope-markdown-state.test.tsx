@@ -46,7 +46,7 @@ async function settle(scope: string | null) {
   const { result } = renderHook(() => useScopeMarkdown(scope, "PROGRESS.md"), {
     wrapper: makeWrapper(),
   });
-  await waitFor(() => expect(result.current.isLoading).toBe(false));
+  await waitFor(() => { expect(result.current.isLoading).toBe(false); });
   return result;
 }
 

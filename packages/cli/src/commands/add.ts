@@ -209,23 +209,27 @@ Examples:
         return;
       }
 
-      const node = data.result!.node;
+      const result = data.result;
+      if (!result) {
+        throw new Error("Add member response succeeded without a result payload.");
+      }
+      const node = result.node;
       const icon = node.status === "launched" ? "OK" : "FAIL";
       const session = node.sessionName ? ` (${node.sessionName})` : "";
       const error = node.error ? ` - ${node.error}` : "";
       console.log(`Added member to rig ${rigId === rigHandle ? rigId : `${rigHandle} (${rigId})`}`);
-      console.log(`  Pod: ${data.result!.podNamespace}`);
+      console.log(`  Pod: ${result.podNamespace}`);
       console.log(`  Member: [${icon}] ${node.logicalId}${session}${error}`);
 
-      const persistedEdges = data.result!.edges ?? [];
+      const persistedEdges = result.edges ?? [];
       if (persistedEdges.length > 0) {
         console.log("  Edges:");
         for (const e of persistedEdges) console.log(`    ${e.from} ${e.kind} ${e.to}`);
       }
 
-      if (data.result!.warnings && data.result!.warnings.length > 0) {
+      if (result.warnings && result.warnings.length > 0) {
         console.log("");
-        for (const w of data.result!.warnings) console.log(`  Warning: ${w}`);
+        for (const w of result.warnings) console.log(`  Warning: ${w}`);
       }
 
       if (node.status !== "launched") {

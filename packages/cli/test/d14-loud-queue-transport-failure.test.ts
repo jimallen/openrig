@@ -22,7 +22,7 @@ describe("D14 — queue transport failures are LOUD", () => {
     // P21 HERMETIC: the queue verb under test derives the actor from the seat env; stub a deterministic
     // seat so an env-less harness reaches the transport-failure path instead of aborting pre-POST.
     vi.stubEnv("OPENRIG_SESSION_NAME", "seat@rig");
-    errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    errSpy = vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
     process.exitCode = undefined;
   });
   afterEach(() => {
@@ -51,7 +51,7 @@ describe("D14 — queue transport failures are LOUD", () => {
       "node", "rig", "queue", "create",
       "--source", "a@rig", "--destination", "b@rig", "--body", "x",
       "--summary", "s", "--host", "downhost", "--no-nudge",
-    ], { out: () => {}, err: (l: string) => ioErr.push(l), exit: (c: number) => { ioExit = c; } });
+    ], { out: () => { /* noop */ }, err: (l: string) => ioErr.push(l), exit: (c: number) => { ioExit = c; } });
     const spyOut = errSpy.mock.calls.map((c) => c.join(" ")).join("\n");
     const all = spyOut + "\n" + ioErr.join("\n");
     expect(all.length).toBeGreaterThan(0); // NEVER silent

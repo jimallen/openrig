@@ -16,6 +16,11 @@ const srcFiles: Record<string, string> = Object.fromEntries(
     .map((f) => [path.join(SRC, f), readFileSync(path.join(SRC, f), "utf8")]),
 );
 
+function must<T>(value: T | null | undefined, label = "value"): T {
+  if (value == null) throw new Error(`Expected ${label} to be defined`);
+  return value;
+}
+
 describe("twin:a11y covers every route (o9o.130)", () => {
   it("every route in src/routes.tsx is scanned or listed as not scanned, with a reason", () => {
     const patterns = routePatterns(routesSource);
@@ -92,7 +97,7 @@ describe("twin:a11y covers every dialog (o9o.130, verify-qa2 finding 1)", () => 
       "dialog: file drawer (SharedDetailDrawer file)",
       "dialog: image lightbox (Lightbox)",
     ]));
-    expect(SURFACES.find((s) => s.id === "dialog: image lightbox (Lightbox)")!.route).toBe("/project/slice/EX.2.0.0.07");
+    expect(must(SURFACES.find((s) => s.id === "dialog: image lightbox (Lightbox)"), "lightbox surface").route).toBe("/project/slice/EX.2.0.0.07");
   });
 
   it("workspaces-tfl: the sub-spec drawer and both proof viewers are scanned; only openerless dialogs stay unscanned", () => {
@@ -104,13 +109,13 @@ describe("twin:a11y covers every dialog (o9o.130, verify-qa2 finding 1)", () => 
     ]));
     expect(DIALOGS_NOT_SCANNED.map((d) => d.dialog)).toEqual(["SharedDetailDrawer system", "ProofImageViewer (TestsVerificationTab)", "SnapshotPanel"]);
     // Each of those has no opener: nothing in src (outside comments and the component itself) mounts or selects it.
-    const code = (f: string) => srcFiles[f]!.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`])\/\/.*$/gm, "$1");
+    const code = (f: string) => must(srcFiles[f], f).replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`])\/\/.*$/gm, "$1");
     const others = (name: string) => Object.keys(srcFiles).filter((f) => !f.endsWith(`/${name}.tsx`) && !/\.test\.tsx?$/.test(f));
     expect(others("SnapshotPanel").filter((f) => /<SnapshotPanel\b/.test(code(f)))).toEqual([]);
     expect(others("TestsVerificationTab").filter((f) => /<TestsVerificationTab\b/.test(code(f)))).toEqual([]);
     // The drawer declares the "system" kind in its own selection type; nothing else sets one.
     expect(others("SharedDetailDrawer").filter((f) => /type:\s*"system"/.test(code(f)))).toEqual([]);
-    expect(/type:\s*"system"/.test(code(Object.keys(srcFiles).find((f) => f.endsWith("/SharedDetailDrawer.tsx"))!))).toBe(true);
+    expect(/type:\s*"system"/.test(code(must(Object.keys(srcFiles).find((f) => f.endsWith("/SharedDetailDrawer.tsx")), "SharedDetailDrawer.tsx")))).toBe(true);
   });
 
   it("the report lists the dialogs not scanned", () => {
@@ -150,13 +155,14 @@ describe("summarizeByRule (o9o.130)", () => {
   it("folds by rule: most severe first, then most elements; counts every element; keeps each hit", () => {
     const rules = summarizeByRule(records);
     expect(rules.map((r) => r.id)).toEqual(["button-name", "color-contrast", "region"]);
-    expect(rules.find((r) => r.id === "color-contrast")!.nodes).toBe(4);
-    expect(rules.find((r) => r.id === "color-contrast")!.hits.map((h) => `${h.surface}:${h.theme}:${String(h.nodes)}`)).toEqual(["/:light:3", "/:dark:1"]);
+    const colorContrast = must(rules.find((r) => r.id === "color-contrast"), "color-contrast rule");
+    expect(colorContrast.nodes).toBe(4);
+    expect(colorContrast.hits.map((h) => `${h.surface}:${h.theme}:${String(h.nodes)}`)).toEqual(["/:light:3", "/:dark:1"]);
   });
 
   // The worse impact (moderate) is reported second, so keeping the first one would fail this row.
   it("a rule's impact is the worst it was reported at", () => {
-    expect(summarizeByRule(records).find((r) => r.id === "region")!.impact).toBe("moderate");
+    expect(must(summarizeByRule(records).find((r) => r.id === "region"), "region rule").impact).toBe("moderate");
   });
 
   it("a failed scan contributes no violation, and an empty input gives an empty summary", () => {

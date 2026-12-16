@@ -118,8 +118,9 @@ export class OperatingPostureService {
     const ctx: OperatingContext = { ...input, phase: { value: null, source: null }, sources: [] };
     const rigIdentity = (value: string) => {
       const rigs = this.records.findRigIdsByIdOrName(value);
-      if (rigs.length !== 1) throw new Error("rig identity missing or ambiguous: " + value);
-      return rigs[0]!;
+      const rigId = rigs[0];
+      if (rigs.length !== 1 || rigId === undefined) throw new Error("rig identity missing or ambiguous: " + value);
+      return rigId;
     };
     for (const value of Object.values(input) as unknown[]) if (value !== undefined && (typeof value !== "string" || !value.trim())) throw new Error("empty scope identity");
     if (ctx.rigId) ctx.rigId = rigIdentity(ctx.rigId);
@@ -215,8 +216,9 @@ export class OperatingPostureService {
         if (typeof rawMissionsRoot !== "string") throw new Error("invalid missions.root in " + projectPath);
         const missions = inside(this.files, projectRoot, resolve(projectRoot, rawMissionsRoot));
         const matches = resolveWorkNodeDirs(missions, ctx.missionId, workNodeFiles);
-        if (matches.length !== 1) throw new Error("mission identity missing or ambiguous: " + ctx.missionId);
-        ctx.missionId = matches[0]!.dir;
+        const match = matches[0];
+        if (matches.length !== 1 || match === undefined) throw new Error("mission identity missing or ambiguous: " + ctx.missionId);
+        ctx.missionId = match.dir;
         const missionRoot = inside(this.files, projectRoot, join(missions, ctx.missionId));
         ctx.paths.mission = missionRoot;
         const missionPath = join(missionRoot, "mission.yaml");
@@ -232,8 +234,9 @@ export class OperatingPostureService {
           requiredSegment(ctx.workstreamId, "workstream");
           const slices = inside(this.files, projectRoot, join(missionRoot, "slices"));
           const matches = resolveWorkNodeDirs(slices, ctx.workstreamId, workNodeFiles);
-          if (matches.length !== 1) throw new Error("workstream must resolve to one authored slice");
-          const specPath = join(inside(this.files, projectRoot, join(slices, matches[0]!.dir)), "SPEC.md");
+          const sliceMatch = matches[0];
+          if (matches.length !== 1 || sliceMatch === undefined) throw new Error("workstream must resolve to one authored slice");
+          const specPath = join(inside(this.files, projectRoot, join(slices, sliceMatch.dir)), "SPEC.md");
           ctx.paths.workstream = dirname(specPath);
           const spec = this.files.readText(specPath);
           if (Buffer.byteLength(spec) > 65536) throw new Error("slice source exceeds 64 KiB");
@@ -282,18 +285,32 @@ export class OperatingPostureService {
   /** Canonicalize only deliberate operating-posture writes; legacy ergonomic modes keep their contract. */
   target(scope: OperatorContextScope, qualifier: string | null): string | null {
     if (scope === "global_host") return null;
-    const parts = (qualifier ?? "").split("/");
-    const input: OperatorContextReadContext = scope === "rig" ? { rigId: qualifier! }
-      : scope === "project" ? { projectId: qualifier! }
-      : scope === "qitem" ? { qitemId: qualifier! }
+    const rawQualifier = qualifier ?? "";
+    const parts = rawQualifier.split("/");
+    const input: OperatorContextReadContext = scope === "rig" ? { rigId: rawQualifier }
+      : scope === "project" ? { projectId: rawQualifier }
+      : scope === "qitem" ? { qitemId: rawQualifier }
       : { projectId: parts[0], missionId: parts[1], ...(scope === "workstream" ? { workstreamId: parts[2] } : {}) };
     if (scope === "mission" && parts.length !== 2 || scope === "workstream" && parts.length !== 3) throw new Error("use project/mission[/slice-id] qualifier");
     const ctx = this.context(input);
-    if (scope === "rig") return ctx.rigId!;
-    if (scope === "project") return ctx.projectId!;
-    if (scope === "mission") return missionModeQualifier(ctx.projectId!, ctx.missionId!);
-    if (scope === "workstream") return ctx.workstreamId!;
-    return ctx.qitemId!;
+    if (scope === "rig") {
+      if (ctx.rigId === undefined) throw new Error("rig identity missing");
+      return ctx.rigId;
+    }
+    if (scope === "project") {
+      if (ctx.projectId === undefined) throw new Error("project identity missing");
+      return ctx.projectId;
+    }
+    if (scope === "mission") {
+      if (ctx.projectId === undefined || ctx.missionId === undefined) throw new Error("mission identity missing");
+      return missionModeQualifier(ctx.projectId, ctx.missionId);
+    }
+    if (scope === "workstream") {
+      if (ctx.workstreamId === undefined) throw new Error("workstream identity missing");
+      return ctx.workstreamId;
+    }
+    if (ctx.qitemId === undefined) throw new Error("qitem identity missing");
+    return ctx.qitemId;
   }
 
   forHealth(record: HealthRecord): OperatingPosture {
@@ -311,6 +328,8 @@ export class OperatingPostureService {
     if (new Set(results.map(r => r.result.posture)).size !== 1) return { ...unknown("Finding spans different operating postures; inspect its exact members."), members };
     if (new Set(results.map(r => JSON.stringify([r.result.context?.projectId, r.result.context?.missionId, r.result.context?.workstreamId]))).size !== 1)
       return { ...unknown("Finding spans different work contexts; no single project authority is selected."), members };
-    return { ...results[0]!.result, members, reason: "All finding members resolve to " + results[0]!.result.posture + "; binding/source above describe the first member. Inspect members for each source." };
+    const first = results[0];
+    if (!first) return this.resolve(input);
+    return { ...first.result, members, reason: "All finding members resolve to " + first.result.posture + "; binding/source above describe the first member. Inspect members for each source." };
   }
 }

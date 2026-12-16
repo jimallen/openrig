@@ -8,6 +8,7 @@ import { ContextPackLibraryService } from "../../daemon/src/domain/context-packs
 import { STATE_FILE } from "../src/daemon-lifecycle.js";
 import { asDaemonClient } from "./helpers/mock-daemon-client.js";
 import { asLifecycleDeps } from "./helpers/mock-lifecycle-deps.js";
+import { must } from "./helpers/must.js";
 const failure = vi.hoisted(() => ({ enabled: false, observe: undefined as (() => void) | undefined }));
 vi.mock("node:fs", async (importOriginal) => {
   const fs = await importOriginal<typeof import("node:fs")>();
@@ -18,7 +19,7 @@ vi.mock("node:fs", async (importOriginal) => {
       failure.observe?.();
       throw Object.assign(new Error("fixture partial copy failed"), { code: "EIO" });
     }
-    return fs.cpSync(...args);
+    fs.cpSync(...args);
   } };
 });
 let root: string | undefined;
@@ -36,8 +37,8 @@ it("does not retain a partial local pack or sync it and allows a clean retry", a
     readFile: () => JSON.stringify({ pid: process.pid, port: 7433, db: "fixture", startedAt: new Date().toISOString() }),
     isProcessAlive: () => true, fetch: () => Promise.resolve({ ok: true }) }),
     clientFactory: () => asDaemonClient({ post }) };
-  vi.spyOn(console, "log").mockImplementation(() => {});
-  const error = vi.spyOn(console, "error").mockImplementation(() => {});
+  vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
+  const error = vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
   const discovery = new ContextPackLibraryService({ shelf: createNodeContextPackShelf(), roots: [{ path: library, sourceType: "user_file" }] });
   const visibleDuringCopy: string[] = [];
   const errorsDuringCopy: { source: string; error: string }[] = [];
@@ -64,8 +65,9 @@ it("does not retain a partial local pack or sync it and allows a clean retry", a
   const scan = discovery.scan();
   expect(scan.count).toBe(2);
   expect(scan.errors).toHaveLength(1);
-  expect(scan.errors[0]!.source).toBe(unrelatedInvalid);
-  expect(scan.errors[0]!.error).toContain("unsafe pack ref");
+  const firstError = must(scan.errors[0], "first scan error");
+  expect(firstError.source).toBe(unrelatedInvalid);
+  expect(firstError.error).toContain("unsafe pack ref");
 });
 
 it.skipIf(process.platform === "win32" || process.getuid?.() === 0)("installs into a writable library without requiring its parent to be writable", async () => {
@@ -80,8 +82,8 @@ it.skipIf(process.platform === "win32" || process.getuid?.() === 0)("installs in
     readFile: () => JSON.stringify({ pid: process.pid, port: 7433, db: "fixture", startedAt: new Date().toISOString() }),
     isProcessAlive: () => true, fetch: () => Promise.resolve({ ok: true }) }),
     clientFactory: () => asDaemonClient({ post }) };
-  vi.spyOn(console, "log").mockImplementation(() => {});
-  const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+  vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
+  const errors = vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
   chmodSync(root, 0o500);
   try {
     await contextCommand(deps).parseAsync(["add", source, "--json"], { from: "user" });

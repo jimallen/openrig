@@ -14,7 +14,8 @@ export function tokens(selector: ":root" | ".dark"): Record<string, Hsl> {
   const body = css.slice(start, css.indexOf("\n}", start) + 1);
   const out: Record<string, Hsl> = {};
   for (const m of body.matchAll(/^\s*--([a-z0-9-]+):\s*([\d.]+)\s+([\d.]+)%\s+([\d.]+)%\s*;/gm)) {
-    out[m[1]!] = [Number(m[2]), Number(m[3]), Number(m[4])];
+    const name = m[1];
+    if (name !== undefined) out[name] = [Number(m[2]), Number(m[3]), Number(m[4])];
   }
   return out;
 }
@@ -25,9 +26,9 @@ function rgb([h, s, l]: Hsl): [number, number, number] {
   return [f(0), f(8), f(4)].map((v) => Math.round(v * 255)) as [number, number, number];
 }
 
-function luminance(c: [number, number, number]): number {
-  const lin = c.map((v) => { const x = v / 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; });
-  return 0.2126 * lin[0]! + 0.7152 * lin[1]! + 0.0722 * lin[2]!;
+function luminance([r, g, b]: [number, number, number]): number {
+  const channel = (v: number) => { const x = v / 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; };
+  return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
 }
 
 export function contrast(a: Hsl, b: Hsl): number {

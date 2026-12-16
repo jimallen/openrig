@@ -140,7 +140,7 @@ describe("HG-7 — card drill-in routes correctly", () => {
 describe("HG-8 — mobile-first touch targets", () => {
   it("inline action buttons (approve/deny) carry min-h-[44px] for ≥44px tap targets", () => {
     const { getByTestId } = render(
-      <ApprovalCard source={{ qitemId: "q1", title: "x", oneLiner: "y", onApprove: () => {}, onDeny: () => {} }} />
+      <ApprovalCard source={{ qitemId: "q1", title: "x", oneLiner: "y", onApprove: () => { /* noop */ }, onDeny: () => { /* noop */ } }} />
     );
     expect(getByTestId("feed-card-approval-q1-approve").className).toMatch(/min-h-\[44px\]/);
     expect(getByTestId("feed-card-approval-q1-deny").className).toMatch(/min-h-\[44px\]/);

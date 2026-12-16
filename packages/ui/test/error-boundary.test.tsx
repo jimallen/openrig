@@ -10,7 +10,7 @@ function Boom(): never {
   throw new Error("kaboom");
 }
 
-afterEach(() => cleanup());
+afterEach(() => { cleanup(); });
 
 describe("OPR.0.4.1.13 ErrorBoundary", () => {
   it("renders children normally when nothing throws", () => {
@@ -23,7 +23,7 @@ describe("OPR.0.4.1.13 ErrorBoundary", () => {
   });
 
   it("contains a child render-throw + shows the default fallback (no white-screen)", () => {
-    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const spy = vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
     expect(() =>
       render(
         <ErrorBoundary label="Table view">
@@ -38,7 +38,7 @@ describe("OPR.0.4.1.13 ErrorBoundary", () => {
   });
 
   it("renders a provided fallback when given one", () => {
-    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const spy = vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
     render(
       <ErrorBoundary fallback={<div data-testid="custom-fallback">custom</div>}>
         <Boom />

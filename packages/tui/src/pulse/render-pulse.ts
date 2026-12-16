@@ -121,10 +121,12 @@ export function renderLanes(lanes: [PulseLane, PulseLane, PulseLane]): Line[] {
   const out: Line[] = [];
   const gutter: Seg = { text: LANE_GUTTER };
   for (let i = 0; i < rows; i += 1) {
-    const cells = [laneCell(lanes[0].rows[i], COL[0]), laneCell(lanes[1].rows[i], COL[1]), laneCell(lanes[2].rows[i], UP_NEXT_WIDTH)];
+    const c0 = laneCell(lanes[0].rows[i], COL[0]);
+    const c1 = laneCell(lanes[1].rows[i], COL[1]);
+    const c2 = laneCell(lanes[2].rows[i], UP_NEXT_WIDTH);
     // gutter reserved BETWEEN columns (never collapses on a full-width row); the
     // last column (UP NEXT) takes no trailing gutter.
-    out.push(line([...cells[0]!, gutter, ...cells[1]!, gutter, ...cells[2]!]));
+    out.push(line([...c0, gutter, ...c1, gutter, ...c2]));
   }
   return out;
 }
@@ -151,15 +153,20 @@ export function pulseLaneTargets(model: PulseModel): PulseLaneTarget[] {
   // renderPulseView layout: [tabStrip, blank] + exceptions + [blank, laneRule] + laneRows + footer
   const laneStart = 2 + (model.queueSampleNote ? 1 : 0) + exceptionLines + 2;
   const g = LANE_GUTTER.length;
-  const starts = [0, COL[0] + g, COL[0] + g + COL[1] + g]; // text col where each lane's cell begins
-  const widths = [COL[0], COL[1], UP_NEXT_WIDTH];
+  const laneLayout = [
+    { start: 0, width: COL[0] },
+    { start: COL[0] + g, width: COL[1] },
+    { start: COL[0] + g + COL[1] + g, width: UP_NEXT_WIDTH },
+  ]; // text col where each lane's cell begins and its width
   const out: PulseLaneTarget[] = [];
-  model.lanes.forEach((lane, li) =>
+  model.lanes.forEach((lane, li) => {
+    const layout = laneLayout[li];
+    if (!layout) throw new Error(`Unexpected pulse lane index: ${String(li)}`);
     lane.rows.forEach((row, ri) => {
       if (!row.action) return; // overflow marker / actionless rows are not targets
-      out.push({ lane: li, row: ri, lineIndex: laneStart + ri, x1: starts[li]! + 1, x2: starts[li]! + widths[li]!, action: row.action });
-    }),
-  );
+      out.push({ lane: li, row: ri, lineIndex: laneStart + ri, x1: layout.start + 1, x2: layout.start + layout.width, action: row.action });
+    });
+  });
   return out;
 }
 

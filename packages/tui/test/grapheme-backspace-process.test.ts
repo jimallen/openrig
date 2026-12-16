@@ -15,7 +15,7 @@ async function lineAfterKeys(keys: string, line: RegExp): Promise<string | undef
   let output = "", errors = "";
   child.stdout.on("data", (data) => { output += String(data); });
   child.stderr.on("data", (data) => { errors += String(data); });
-  const exited: Promise<void> = new Promise((resolve) => child.once("exit", () => resolve()));
+  const exited: Promise<void> = new Promise((resolve) => child.once("exit", () => { resolve(); }));
   const until = async (test: () => boolean) => {
     const bound = waitBound(8_000);
     while (!test()) {

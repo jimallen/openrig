@@ -3,6 +3,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { tmpdir } from "node:os";
 import { localRead } from "../src/local-reading.js";
+import { must } from "./helpers/must.js";
 
 const home = fs.mkdtempSync(path.join(tmpdir(), "rig-local-reading-"));
 afterEach(() => { vi.unstubAllEnvs(); fs.rmSync(home, { recursive: true, force: true }); });
@@ -30,7 +31,7 @@ it("reads configured local sources with the HTTP reader's containment, binary an
   for (const name of ["escape.md", "../outside.md", "absent.md"]) expect(() => read(name)).toThrow();
   expect(() => localRead({ op: "list", root: "workspace", path: "../" })).toThrow();
   vi.stubEnv("OPENRIG_FILES_ALLOWLIST", `other:${path.join(home, "elsewhere")}`);
-  expect((localRead({ op: "roots" }) as { entries: { error?: string }[] }).entries[0]!.error).toContain("outside files.allowlist");
+  expect(must((localRead({ op: "roots" }) as { entries: { error?: string }[] }).entries[0], "first root entry").error).toContain("outside files.allowlist");
 });
 
 it("workspaces-lxf5 R5: refuses the instance's credential files under a root that holds OPENRIG_HOME; an ordinary file beside them reads", () => {

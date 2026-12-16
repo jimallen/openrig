@@ -14,6 +14,7 @@ import {
   C1_ARTIFACT_TYPES,
   C1_VERDICTS,
 } from "../src/commands/proof.js";
+import { must } from "./helpers/must.js";
 
 describe("validateC1Header (pure)", () => {
   const valid = {
@@ -38,8 +39,8 @@ describe("validateC1Header (pure)", () => {
     const r = validateC1Header({ ...valid, artifact_type: "designer", verdict: "SHIP-IT" });
     expect(r.ok).toBe(false);
     expect(r.invalid).toHaveLength(2);
-    expect(r.invalid[0]!.allowed).toEqual(C1_ARTIFACT_TYPES);
-    expect(r.invalid[1]!.allowed).toEqual(C1_VERDICTS);
+    expect(must(r.invalid[0], "r.invalid[0]").allowed).toEqual(C1_ARTIFACT_TYPES);
+    expect(must(r.invalid[1], "r.invalid[1]").allowed).toEqual(C1_VERDICTS);
   });
 });
 
@@ -135,7 +136,7 @@ describe("rig proof add (fs-level, temp workspace)", () => {
     const target = path.join(sliceDir, "proof", "qa-clear.md");
     expect(fs.existsSync(target)).toBe(true);
     const content = fs.readFileSync(target, "utf8");
-    const fm = content.split("---")[1]!;
+    const fm = must(content.split("---")[1], "frontmatter section");
     const parsed = YAML.parse(fm) as Record<string, unknown>;
     expect(parsed["slice"]).toBe("OPR.X.19");
     expect(parsed["candidate_sha"]).toBe("abc1234");
@@ -342,7 +343,7 @@ describe("rig proof add --name traversal rejection (rev1-r2 fixback)", () => {
     fs.writeFileSync(path.join(workRoot, "missions", "release-x", "README.md"), "---\nid: OPR.X\n---\n# m\n");
     fs.writeFileSync(path.join(sliceDir, "README.md"), "---\nid: OPR.X.19\nstatus: building\n---\n# ORIGINAL README BODY\n");
     errs = [];
-    vi.spyOn(console, "log").mockImplementation(() => {});
+    vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
     vi.spyOn(console, "error").mockImplementation((...a: unknown[]) => { errs.push(a.join(" ")); });
     process.exitCode = undefined;
   });
@@ -420,7 +421,7 @@ describe("proof add — pristine-scaffold contract never canonical (KI-5.3-2 sec
     fs.writeFileSync(path.join(sliceDir, "README.md"), "---\nid: OPR.X.19\nstatus: building\n---\n# slice\n");
     logs = [];
     vi.spyOn(console, "log").mockImplementation((...a: unknown[]) => { logs.push(a.join(" ")); });
-    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
     process.exitCode = undefined;
   });
 
@@ -442,7 +443,7 @@ describe("proof add — pristine-scaffold contract never canonical (KI-5.3-2 sec
     fs.writeFileSync(path.join(sliceDir, "IMPLEMENTATION-PRD.md"), SCAFFOLD_PRD);
     fs.writeFileSync(path.join(sliceDir, "SPEC.md"), SPEC_WITH_SIX);
     await run(["--evidences", "2", "--self-check", "looked"]);
-    const out = JSON.parse(logs.find((l) => l.trim().startsWith("{"))!) as { contractItemsDeclared: number; contractItemsCovered?: string[]; advisories?: string[]; contractSource?: string };
+    const out = JSON.parse(must(logs.find((l) => l.trim().startsWith("{")), "JSON log line")) as { contractItemsDeclared: number; contractItemsCovered?: string[]; advisories?: string[]; contractSource?: string };
     expect(out.contractItemsDeclared).toBe(6);
     expect(out.contractSource).toBe("spec");
     expect((out.contractItemsCovered ?? []).join(" ")).toContain("BETA DOOR");
@@ -452,14 +453,14 @@ describe("proof add — pristine-scaffold contract never canonical (KI-5.3-2 sec
   it("FACE 2: scaffold PRD + no SPEC contract => degrades to NO contract (never the placeholder 1-item index)", async () => {
     fs.writeFileSync(path.join(sliceDir, "IMPLEMENTATION-PRD.md"), SCAFFOLD_PRD);
     await run([]);
-    const out = JSON.parse(logs.find((l) => l.trim().startsWith("{"))!) as { contractItemsDeclared: number };
+    const out = JSON.parse(must(logs.find((l) => l.trim().startsWith("{")), "JSON log line")) as { contractItemsDeclared: number };
     expect(out.contractItemsDeclared).toBe(0);
   });
 
   it("CONTROL: a genuinely authored legacy PRD stays readable when SPEC is absent", async () => {
     fs.writeFileSync(path.join(sliceDir, "IMPLEMENTATION-PRD.md"), "---\nid: x\n---\n# s\n\n## Proof contract\n\n- [ ] REAL ITEM ONE\n- [ ] REAL ITEM TWO\n");
     await run(["--evidences", "1", "--self-check", "looked"]);
-    const out = JSON.parse(logs.find((l) => l.trim().startsWith("{"))!) as { contractItemsDeclared: number; contractItemsCovered?: string[]; contractSource?: string };
+    const out = JSON.parse(must(logs.find((l) => l.trim().startsWith("{")), "JSON log line")) as { contractItemsDeclared: number; contractItemsCovered?: string[]; contractSource?: string };
     expect(out.contractItemsDeclared).toBe(2);
     expect(out.contractSource).toBe("prd");
     expect((out.contractItemsCovered ?? []).join(" ")).toContain("REAL ITEM ONE");
@@ -480,7 +481,7 @@ describe("rig proof add --replace swaps the entry and never writes through links
     fs.writeFileSync(path.join(workRoot, "missions", "release-x", "README.md"), "---\nid: OPR.X\n---\n# m\n");
     fs.writeFileSync(path.join(sliceDir, "README.md"), "---\nid: OPR.X.19\nstatus: building\n---\n# slice\n");
     errs = [];
-    vi.spyOn(console, "log").mockImplementation(() => {});
+    vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
     vi.spyOn(console, "error").mockImplementation((...a: unknown[]) => { errs.push(a.join(" ")); });
     process.exitCode = undefined;
   });
@@ -554,7 +555,7 @@ describe("rig proof add --replace swaps the entry and never writes through links
     fs.writeFileSync(target, "original\n");
     const foreign = path.join(proofDir, ".x.md.fixed.replace-tmp");
     fs.writeFileSync(foreign, "not ours\n");
-    expect(() => replaceArtifactFile(target, "new\n", "fixed")).toThrow(expect.objectContaining({ code: "EEXIST" }));
+    expect(() => { replaceArtifactFile(target, "new\n", "fixed"); }).toThrow(expect.objectContaining({ code: "EEXIST" }));
     expect(fs.readFileSync(foreign, "utf8")).toBe("not ours\n");
     expect(fs.readFileSync(target, "utf8")).toBe("original\n");
   });
@@ -565,7 +566,7 @@ describe("rig proof add --replace swaps the entry and never writes through links
     const real = fs.writeFileSync;
     vi.spyOn(fs, "writeFileSync").mockImplementation(((file: unknown, ...rest: unknown[]) => {
       if (typeof file === "number") throw Object.assign(new Error("no space left"), { code: "ENOSPC" });
-      return (real as (...a: unknown[]) => void)(file, ...rest);
+      ;(real as (...a: unknown[]) => void)(file, ...rest);
     }));
     await expect(add("w.md", ["--replace"])).rejects.toMatchObject({ code: "ENOSPC" });
     expect(fs.readFileSync(target, "utf8")).toBe("original\n");
@@ -615,7 +616,7 @@ describe("rig proof add --replace swaps the entry and never writes through links
     const realFchmod = fs.fchmodSync;
     vi.spyOn(fs, "fchmodSync").mockImplementation(((fd: number, mode: fs.Mode) => {
       createdModes.push(fs.fstatSync(fd).mode & 0o777); // the mode the exclusive open created, before narrowing
-      return realFchmod(fd, mode);
+      realFchmod(fd, mode);
     }));
     await add("tight.md", ["--replace"]);
     expect(process.exitCode).toBeUndefined();
@@ -640,7 +641,7 @@ describe("rig proof add --replace swaps the entry and never writes through links
     const realClose = fs.closeSync;
     vi.spyOn(fs, "writeFileSync").mockImplementation(((file: unknown, ...rest: unknown[]) => {
       if (typeof file === "number") throw Object.assign(new Error("no space left"), { code: "ENOSPC" });
-      return (realWrite as (...a: unknown[]) => void)(file, ...rest);
+      ;(realWrite as (...a: unknown[]) => void)(file, ...rest);
     }));
     vi.spyOn(fs, "closeSync").mockImplementation(((fd: number) => {
       realClose(fd);

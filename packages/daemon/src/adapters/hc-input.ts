@@ -139,7 +139,8 @@ function mapTmuxKey(key: string): string | null {
 export function bracketedPasteOn(painted: string): boolean {
   let on = false;
   for (const match of painted.matchAll(BRACKETED_PASTE_MODE)) {
-    if (match[1]!.split(";").includes("2004")) on = match[2] === "h";
+    const modes = match[1];
+    if (modes !== undefined && modes.split(";").includes("2004")) on = match[2] === "h";
   }
   return on;
 }
@@ -356,7 +357,10 @@ export class HcInput {
     try {
       if (node !== undefined) {
         if (!guard?.inputNode || !guard.checkInputNode || address === undefined) throw new DeliveryGuardError("guard_target_unknown", "Node-addressed input requires a node lease.");
-        return await guard.inputNode(node, address, () => op(() => { guard.checkInputNode!(node, address); }));
+        return await guard.inputNode(node, address, () => op(() => {
+          if (!guard.checkInputNode) throw new DeliveryGuardError("guard_target_unknown", "Node-addressed input requires a node lease.");
+          guard.checkInputNode(node, address);
+        }));
       }
       if (!guard) return await op(() => {});
       const admission = this.options.admission;

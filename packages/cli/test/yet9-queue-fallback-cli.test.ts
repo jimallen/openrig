@@ -28,7 +28,7 @@ function setup() {
 let errors: string[];
 beforeEach(() => {
   errors = [];
-  vi.spyOn(console, "log").mockImplementation(() => {});
+  vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
   vi.spyOn(console, "error").mockImplementation((...args) => errors.push(args.join(" ")));
   process.exitCode = undefined;
 });

@@ -23,7 +23,9 @@ export const NATIVE_INBOX_SETTINGS = { crossSessionInbound: "accept" } as const;
 export function withNativeInboxSettings(args: string[]): string[] {
   const at = args.indexOf("--settings");
   if (at === -1) return [...args, "--settings", JSON.stringify(NATIVE_INBOX_SETTINGS)];
-  const merged = { ...(JSON.parse(args[at + 1]!) as Record<string, unknown>), ...NATIVE_INBOX_SETTINGS };
+  const rawSettings = args[at + 1];
+  if (rawSettings === undefined) throw new Error("--settings flag is missing its JSON argument");
+  const merged = { ...(JSON.parse(rawSettings) as Record<string, unknown>), ...NATIVE_INBOX_SETTINGS };
   return [...args.slice(0, at + 1), JSON.stringify(merged), ...args.slice(at + 2)];
 }
 
@@ -35,7 +37,9 @@ export function withDisabledPluginsSettings(args: string[], pluginIds: readonly 
   for (const id of pluginIds) disabled[id] = false;
   const at = args.indexOf("--settings");
   if (at === -1) return [...args, "--settings", JSON.stringify({ enabledPlugins: disabled })];
-  const parsed = JSON.parse(args[at + 1]!) as Record<string, unknown>;
+  const rawSettings = args[at + 1];
+  if (rawSettings === undefined) throw new Error("--settings flag is missing its JSON argument");
+  const parsed = JSON.parse(rawSettings) as Record<string, unknown>;
   const existing = parsed["enabledPlugins"];
   const existingMap = typeof existing === "object" && existing !== null && !Array.isArray(existing)
     ? existing as Record<string, unknown>

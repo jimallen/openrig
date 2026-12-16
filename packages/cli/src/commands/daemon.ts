@@ -117,7 +117,7 @@ export function realDeps(): LifecycleDeps {
         body: res.body,
         text: () => res.text(),
         json: () => res.json(),
-        cancel: () => controller.abort(),
+        cancel: () => { controller.abort(); },
       };
     },
     fetchOwnedStartup: async (url) => {
@@ -141,9 +141,9 @@ export function realDeps(): LifecycleDeps {
     },
     isPortOccupied: (host, port) => new Promise((resolve) => {
       const server = createServer();
-      server.once("error", (error: NodeJS.ErrnoException) => resolve(error.code === "EADDRINUSE"));
+      server.once("error", (error: NodeJS.ErrnoException) => { resolve(error.code === "EADDRINUSE"); });
       try {
-        server.listen({ host, port, exclusive: true }, () => server.close(() => resolve(false)));
+        server.listen({ host, port, exclusive: true }, () => server.close(() => { resolve(false); }));
       } catch { resolve(false); }
     }),
     fileSize: (p) => { try { return fs.statSync(p).size; } catch { return 0; } },
@@ -199,7 +199,7 @@ export function realDeps(): LifecycleDeps {
       }
     },
     openForAppend: (p) => fs.openSync(p, "a"),
-    closeFile: (fd) => fs.closeSync(fd),
+    closeFile: (fd) => { fs.closeSync(fd); },
     isProcessAlive,
     // RULING 1ae863d2 — sibling-home scan (home-resolution honesty).
     listDir: (p) => { try { return fs.readdirSync(p); } catch { return []; } },

@@ -91,8 +91,14 @@ export function ThemeProvider({
       applyTheme("system");
       setResolved(resolveTheme("system"));
     };
-    mediaQuery.addEventListener?.("change", onChange);
-    return () => mediaQuery.removeEventListener?.("change", onChange);
+    if (typeof mediaQuery.addEventListener === "function") {
+      mediaQuery.addEventListener("change", onChange);
+    }
+    return () => {
+      if (typeof mediaQuery.removeEventListener === "function") {
+        mediaQuery.removeEventListener("change", onChange);
+      }
+    };
   }, [theme]);
 
   const value = useMemo<ThemeContextValue>(

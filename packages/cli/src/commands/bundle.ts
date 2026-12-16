@@ -496,14 +496,15 @@ const ROUTING_LABELS: [string, string][] = [
 
 /** Render the daemon's reason verbatim, including continuation guidance when available. */
 export function startupAttentionSummary(data: Record<string, unknown>): string[] {
-  const stages = data["stages"] as { detail?: { attentionNodes?: { sessionName?: string; logicalId?: string; reason?: string }[] } }[] | undefined;
+  const stages = data["stages"] as ({ detail?: { attentionNodes?: ({ sessionName?: string; logicalId?: string; reason?: string } | null | undefined)[] } } | null | undefined)[] | undefined;
   const lines: string[] = [];
   for (const stage of Array.isArray(stages) ? stages : []) {
     const nodes = stage?.detail?.attentionNodes;
     for (const node of Array.isArray(nodes) ? nodes : []) {
       const seat = node?.sessionName || node?.logicalId;
-      if (typeof seat === "string" && typeof node?.reason === "string") {
-        lines.push(`Startup attention (${seat}): ${node.reason}`);
+      const reason = node?.reason;
+      if (typeof seat === "string" && typeof reason === "string") {
+        lines.push(`Startup attention (${seat}): ${reason}`);
       }
     }
   }

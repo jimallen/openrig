@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { followInstance, type FollowIo } from "../src/commands/workflow-follow.js";
 import { asDaemonClient } from "./helpers/mock-daemon-client.js";
+import { must } from "./helpers/must.js";
 
 describe("workflow stream refusal guidance", () => {
   it.each(["initial", "retry"].flatMap(site => [200, 403, 401, 302, 503].flatMap(status => [false, true].map(json => ({ site, json, status })))))(
@@ -45,10 +46,10 @@ it("does not hold workflow follow on a stalled 403 body", async () => {
   try {
     const code = await followInstance(new DaemonClient(`http://127.0.0.1:${String(address.port)}`), "fixture", {
       json: true, streamConnectTimeoutMs: 100,
-      io: { out: () => {}, err: () => {}, sleep: () => Promise.resolve(), fetchImpl: fetch },
+      io: { out: () => { /* noop */ }, err: () => { /* noop */ }, sleep: () => Promise.resolve(), fetchImpl: fetch },
     });
     expect(code).toBe(0); expect(performance.now() - started).toBeLessThan(1000);
-  } finally { server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); }
+  } finally { server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => { resolve(); })); }
 });
 
 it.each([
@@ -59,7 +60,7 @@ it.each([
   const client = asDaemonClient({ baseUrl: "http://127.0.0.1:7777", get: () => Promise.resolve({ status: 200, data: { instance: { instanceId: "fixture", status: "completed" }, trail: [] } }) });
   const io: FollowIo = { out: line => { out.push(line); }, err: line => { err.push(line); }, sleep: () => Promise.resolve(), fetchImpl: () => Promise.resolve(new Response(body, { status })) };
   expect(await followInstance(client, "fixture", { json: true, io })).toBe(0);
-  expect(err).toEqual([]); expect(typeof (JSON.parse(out[0]!) as unknown)).toBe("object");
+  expect(err).toEqual([]); expect(typeof (JSON.parse(must(out[0], "JSON stdout line")) as unknown)).toBe("object");
 });
 
 it("reports a cross-origin redirect withholding from the stream on a non-403 error", async () => {

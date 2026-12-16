@@ -122,14 +122,20 @@ export function resolvePickupWindow(
   let anchorKind: PickupWindow["anchorKind"] = "claim";
   let anchorText = input.claimedAt;
   if (meaningfulAfterClaim && meaningfulMs >= anchorMs) {
+    if (input.lastMeaningfulAt === undefined) {
+      throw new Error("resolvePickupWindow: meaningfulMs was parsed without lastMeaningfulAt");
+    }
     anchorMs = meaningfulMs;
     anchorKind = "last meaningful transition";
-    anchorText = input.lastMeaningfulAt!;
+    anchorText = input.lastMeaningfulAt;
   }
   if (heartbeatAfterClaim && heartbeatMs >= anchorMs) {
+    if (input.lastHeartbeat == null) {
+      throw new Error("resolvePickupWindow: heartbeatMs was parsed without lastHeartbeat");
+    }
     anchorMs = heartbeatMs;
     anchorKind = "last heartbeat";
-    anchorText = input.lastHeartbeat!;
+    anchorText = input.lastHeartbeat;
   }
 
   return {

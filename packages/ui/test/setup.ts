@@ -18,9 +18,9 @@ afterEach(() => {
 
 // Polyfill ResizeObserver for jsdom (required by React Flow)
 globalThis.ResizeObserver = class ResizeObserver {
-  observe() {}
-  unobserve() {}
-  disconnect() {}
+  observe() { /* noop */ }
+  unobserve() { /* noop */ }
+  disconnect() { /* noop */ }
 };
 
 class MemoryStorage implements Storage {
@@ -51,7 +51,7 @@ class MemoryStorage implements Storage {
   }
 }
 
-function ensureStorage(target: typeof globalThis) {
+function ensureStorage(target: { localStorage?: Partial<Storage> | undefined }) {
   const storage = target.localStorage;
   if (storage && typeof storage.clear === "function" && typeof storage.setItem === "function") return;
   Object.defineProperty(target, "localStorage", {
@@ -66,31 +66,31 @@ if (typeof window !== "undefined") {
   ensureStorage(window);
   Object.defineProperty(window, "scrollTo", {
     configurable: true,
-    value: () => {},
+    value: () => { /* noop */ },
   });
-  if (!window.matchMedia) {
+  if (typeof window.matchMedia !== "function") {
     Object.defineProperty(window, "matchMedia", {
       configurable: true,
       value: (query: string) => ({
         matches: false,
         media: query,
         onchange: null,
-        addListener: () => {},
-        removeListener: () => {},
-        addEventListener: () => {},
-        removeEventListener: () => {},
+        addListener: () => { /* noop */ },
+        removeListener: () => { /* noop */ },
+        addEventListener: () => { /* noop */ },
+        removeEventListener: () => { /* noop */ },
         dispatchEvent: () => false,
       }),
     });
   }
 }
 
-if (typeof HTMLCanvasElement !== "undefined" && !HTMLCanvasElement.prototype.getContext) {
+if (typeof HTMLCanvasElement !== "undefined" && typeof HTMLCanvasElement.prototype.getContext !== "function") {
   HTMLCanvasElement.prototype.getContext = () => null;
 }
 
 // React Flow also needs DOMMatrixReadOnly
-if (!globalThis.DOMMatrixReadOnly) {
+if (typeof globalThis.DOMMatrixReadOnly !== "function") {
   class StubDOMMatrixReadOnly {
     m22: number;
     constructor() {

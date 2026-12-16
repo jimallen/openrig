@@ -33,9 +33,10 @@ export type RigReferenceResolution =
 
 export function resolveRigReference(rigs: RigRefLookup, ref: string): RigReferenceResolution {
   const matches = seatRefRigs(rigs, ref);
-  if (matches.length === 0) return { kind: "not_found" };
+  const [match] = matches;
+  if (match === undefined) return { kind: "not_found" };
   if (matches.length > 1) return { kind: "ambiguous", rigs: matches };
-  return { kind: "found", rig: matches[0]! };
+  return { kind: "found", rig: match };
 }
 
 /**
@@ -48,7 +49,7 @@ export function rigAdviceHandle(rigs: RigRefLookup, rigId: RigId, rigName: strin
   try {
     if (rigs.findRigById(rigName)) return rigId;
     const named = rigs.findUnarchivedRigsByName(rigName);
-    return named.length === 1 && named[0]!.id === rigId ? rigName : rigId;
+    return named.length === 1 && named[0]?.id === rigId ? rigName : rigId;
   } catch {
     return rigId;
   }

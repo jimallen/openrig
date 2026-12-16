@@ -54,7 +54,7 @@ export function reportContextResolutionError(error: unknown, json: boolean): voi
 }
 
 export async function resolveContextRef(client: Pick<DaemonClient, "get">, ref: string): Promise<ResolvedContext> {
-  const res = await client.get<RefPiecesWire>(
+  const res = await client.get<RefPiecesWire | null | undefined>(
     `/api/context-packs/library/by-ref/pieces?ref=${encodeURIComponent(ref)}`,
   );
   if (refusalHintLine(res.data) !== null) {
@@ -66,7 +66,7 @@ export async function resolveContextRef(client: Pick<DaemonClient, "get">, ref: 
   if (res.status === 400) {
     throw new Error(res.data?.message ?? `Unsafe context ref '${ref}'.`);
   }
-  if (res.status !== 200) {
+  if (res.status !== 200 || !res.data) {
     throw new Error(`Daemon returned HTTP ${String(res.status)} resolving context ref '${ref}'.`);
   }
   // All-or-nothing: a missing/unreadable member aborts before any delivery.

@@ -182,8 +182,8 @@ export function configLines(state: ViewState, snap: FleetSnapshot, width: number
     const field = /^( {2}[^:]+:\s+)(.*)$/.exec(line.text);
     // Settings/provenance prose is not an operational status. In particular,
     // "running application unverified" must not paint "running" as healthy.
-    return { ...line, segs: field
-      ? [{ text: field[1]!, token: "dim" as const }, { text: field[2]!, token: "bright" as const }]
+    return { ...line, segs: field && field[1] !== undefined && field[2] !== undefined
+      ? [{ text: field[1], token: "dim" as const }, { text: field[2], token: "bright" as const }]
       : [{ text: line.text, token: "bright" as const }] };
   });
 }
@@ -237,7 +237,11 @@ function configContentLines(state: ViewState, snap: FleetSnapshot, width: number
   if (category === "display") lines.push(...wrapDetailLines([{ text: `Client timezone: ${state.timeZone} (selected at TUI start)` }], width));
   lines.push({ text: `${count(entries.length, "setting")}${state.filter ? ` matching “${state.filter}”` : ""} · Enter opens full value/source` }, { text: "" });
   lines.push({ text: "  SETTING / VALUE / SOURCE · env > file > default" });
-  lines.push(...configListLines(entries, width).map((line, i) => ({ ...line, action: { type: "config-setting" as const, key: entries[i]!.key } })));
+  lines.push(...configListLines(entries, width).map((line, i) => {
+    const entry = entries[i];
+    if (!entry) throw new Error(`configListLines produced extra line at index ${String(i)}`);
+    return { ...line, action: { type: "config-setting" as const, key: entry.key } };
+  }));
   if (!entries.length) lines.push({ text: "No matching settings. Escape clears search." });
   return lines;
 }

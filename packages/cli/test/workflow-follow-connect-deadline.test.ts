@@ -46,7 +46,7 @@ it.each(["initial-stall", "retry-stall", "healthy-idle"] as const)(
     try {
       const exit = await followInstance(new DaemonClient(`http://127.0.0.1:${String(address.port)}`), "instance", {
         json: true, maxReconnects: 1, pollIntervalMs: 1, streamConnectTimeoutMs: 100,
-        io: { out: (line) => out.push(line), err: (line) => err.push(line), sleep: async () => {}, fetchImpl: fetch },
+        io: { out: (line) => out.push(line), err: (line) => err.push(line), sleep: async () => { /* noop */ }, fetchImpl: fetch },
       });
       expect(exit).toBe(0);
       const elapsed = performance.now() - started;
@@ -60,7 +60,7 @@ it.each(["initial-stall", "retry-stall", "healthy-idle"] as const)(
     } finally {
       for (const timer of timers) clearTimeout(timer);
       server.closeAllConnections();
-      await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+      await new Promise<void>((resolve, reject) => server.close((error) => { if (error) reject(error); else resolve(); }));
     }
   },
 );

@@ -151,7 +151,8 @@ export function HostMultiRigGraph(): JSX.Element {
     }[] = [];
 
     for (let i = 0; i < rigList.length; i++) {
-      const rig = rigList[i]!;
+      const rig = rigList[i];
+      if (!rig) continue;
       const isExpanded = isRigExpanded(rig.rigId);
       const queryResult = graphQueries[i];
 
@@ -198,8 +199,9 @@ export function HostMultiRigGraph(): JSX.Element {
     const nodes: Node[] = [];
     const edges: Edge[] = [];
     for (let i = 0; i < perRig.length; i++) {
-      const p = perRig[i]!;
-      const pack = packed[i]!;
+      const p = perRig[i];
+      const pack = packed[i];
+      if (!p || !pack) continue;
       const data: RigGroupNodeData = {
         rigId: p.rigId,
         rigName: p.rigName,
@@ -282,7 +284,7 @@ export function HostMultiRigGraph(): JSX.Element {
     return {
       ...node,
       data: {
-        ...(node.data ?? {}),
+        ...node.data,
         activityRing: topologyActivity.getNodeActivity(node.id, data),
         reducedMotion,
       },
@@ -314,7 +316,7 @@ export function HostMultiRigGraph(): JSX.Element {
     if (!rigId) return;
     if (node.type === "rigGroup") return; // body click handled by RigGroupNode
     if (node.type === "podGroup" || node.type === "group") {
-      const podName = data?.podNamespace ?? data?.podId;
+      const podName = data.podNamespace ?? data.podId;
       if (!podName) return;
       void navigate({
         to: "/topology/pod/$rigId/$podName",
@@ -322,7 +324,7 @@ export function HostMultiRigGraph(): JSX.Element {
       });
       return;
     }
-    if (data?.logicalId) {
+    if (data.logicalId) {
       void navigate({
         to: "/topology/seat/$rigId/$logicalId",
         params: { rigId, logicalId: encodeURIComponent(data.logicalId) },

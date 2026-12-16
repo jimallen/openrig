@@ -92,7 +92,7 @@ async function startProbeDaemon(responses: Record<string, Answer>) {
 
   async function close() {
     server.closeAllConnections();
-    await new Promise<void>((resolve, reject) => server.close((err) => (err ? reject(err) : resolve())));
+    await new Promise<void>((resolve, reject) => server.close((err) => { if (err) reject(err); else resolve(); }));
     await rm(home, { recursive: true, force: true });
   }
 
@@ -273,7 +273,7 @@ describe("workspaces-ob79.12: guided /healthz redirect with real Location is a r
       assertSentinelNeverPrinted(result);
     } finally {
       foreign.closeAllConnections();
-      await new Promise<void>((resolve, reject) => foreign.close((err) => (err ? reject(err) : resolve())));
+      await new Promise<void>((resolve, reject) => foreign.close((err) => { if (err) reject(err); else resolve(); }));
       await daemon.close();
     }
   }, 20_000);
@@ -302,7 +302,7 @@ describe("workspaces-ob79.12: guided /healthz redirect with real Location is a r
       expect(seen).toEqual([{ method: "GET", url: "/healthz", authorization: undefined, seatCredential: undefined }]);
     } finally {
       srv.closeAllConnections();
-      await new Promise<void>((resolve, reject) => srv.close((err) => (err ? reject(err) : resolve())));
+      await new Promise<void>((resolve, reject) => srv.close((err) => { if (err) reject(err); else resolve(); }));
     }
   });
 });

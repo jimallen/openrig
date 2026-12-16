@@ -23,7 +23,7 @@ function portOf(server: http.Server): number {
 }
 
 const servers: http.Server[] = [];
-const closeAll = async (): Promise<void> => { await Promise.all(servers.splice(0).map((s) => new Promise((r) => s.close(() => r(undefined))))); };
+const closeAll = async (): Promise<void> => { await Promise.all(servers.splice(0).map((s) => new Promise((r) => s.close(() => { r(undefined); })))); };
 afterEach(async () => { resetFetchAllowlist(); await closeAll(); });
 
 /** A stand-in daemon on loopback that answers the doctor's host request with one passing row, and records each request. */
@@ -35,7 +35,7 @@ async function startDaemon(): Promise<{ base: string; requests: string[] }> {
     res.end(JSON.stringify({ rows: [{ name: "seat_shell", status: "pass", message: "login shell starts" }] }));
   });
   servers.push(server);
-  await new Promise<void>((r) => server.listen(0, "127.0.0.1", () => r()));
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", () => { r(); }));
   const base = `http://127.0.0.1:${String(portOf(server))}`;
   allowFetchTarget(base);  // the suite's fetch guard (P37) refuses unregistered origins
   return { base, requests };
@@ -59,7 +59,7 @@ function deps(fetchHostRows: DoctorDeps["fetchHostRows"]): DoctorDeps {
       daemon: { port: 7433, host: "127.0.0.1" }, db: { path: "/tmp/openrig/openrig.sqlite" },
       transcripts: { enabled: true, path: "/tmp/openrig/transcripts", lines: 1000, pollIntervalSeconds: 2 },
     }),
-    platform: "darwin", mkdirp: () => {}, checkWritable: () => {},
+    platform: "darwin", mkdirp: () => { /* noop */ }, checkWritable: () => { /* noop */ },
     readHcHello: () => Promise.resolve({ kind: "no_core", detail: "fixture: no core" }),
     localHostFacts: facts, fetchHostRows,
   };
@@ -159,7 +159,7 @@ describe("workspaces-0xcq review: doctor checks exactly where rig send checks", 
     });
     server.on("connection", () => { connections++; });
     servers.push(server);
-    await new Promise<void>((r) => server.listen(0, "127.0.0.1", () => r()));
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", () => { r(); }));
     const base = `http://127.0.0.1:${String(portOf(server))}`;
     const requests: string[] = []; server.on("request", (req) => { requests.push(String(req.url)); });
     expect(await doctorOwnerVerdict(base, { addresses: NO_RECORDED_DAEMON })).toBeNull();
@@ -242,7 +242,7 @@ describe("workspaces-0xcq review R1: rig doctor's own wiring runs the owner chec
       recordedDaemonUrl: () => "http://127.0.0.1:7433",
       fetch: () => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ status: "ok" }) }),
       readHcHello: () => Promise.resolve({ kind: "no_core", detail: "fixture: no core" }),
-      localHostFacts: deps(() => Promise.resolve(null)).localHostFacts, mkdirp: () => {}, checkWritable: () => {},
+      localHostFacts: deps(() => Promise.resolve(null)).localHostFacts, mkdirp: () => { /* noop */ }, checkWritable: () => { /* noop */ },
     };
     const checks = await runDoctor(d);
     return { checks, probes, hostRequests, row: (n: string) => checks.find((c) => c.name === n) };
@@ -288,7 +288,7 @@ describe("workspaces-0xcq: the real rig doctor forwards the owner probe to its h
     const connections: object[] = [];
     server.on("connection", (socket) => { connections.push(socket); order.push(`connect ${String(connections.length)}`); });
     servers.push(server);
-    await new Promise<void>((r) => server.listen(0, "127.0.0.1", () => r()));
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", () => { r(); }));
     const base = `http://127.0.0.1:${String(portOf(server))}`;
     allowFetchTarget(base);
     const saved = process.env["OPENRIG_URL"];
@@ -301,7 +301,7 @@ describe("workspaces-0xcq: the real rig doctor forwards the owner probe to its h
       const program = new Command(); program.exitOverride();
       program.addCommand(doctorCommand(undefined, {
         readSeatProcesses: () => [], exec: host.exec, readHcHello: host.readHcHello, localHostFacts: host.localHostFacts,
-        exists: () => true, baseDir: "/install/cli/dist", mkdirp: () => {}, checkWritable: () => {},
+        exists: () => true, baseDir: "/install/cli/dist", mkdirp: () => { /* noop */ }, checkWritable: () => { /* noop */ },
       }));
       await program.parseAsync(["node", "rig", "doctor", "--json", "--no-seat-shell"]);
     } finally {
@@ -310,7 +310,9 @@ describe("workspaces-0xcq: the real rig doctor forwards the owner probe to its h
     }
     const empty = connections.filter((c) => (requestsOn.get(c) ?? 0) === 0);
     expect(empty, order.join(" | ")).toHaveLength(1);
-    const probeAt = order.indexOf(`connect ${String(connections.indexOf(empty[0]!) + 1)}`);
+    const [emptyConnection] = empty;
+    if (emptyConnection === undefined) throw new Error(`expected one empty probe connection: ${order.join(" | ")}`);
+    const probeAt = order.indexOf(`connect ${String(connections.indexOf(emptyConnection) + 1)}`);
     const hostAt = order.indexOf("POST /api/doctor/host");
     expect(hostAt, order.join(" | ")).toBeGreaterThan(probeAt);
   }, 60_000);

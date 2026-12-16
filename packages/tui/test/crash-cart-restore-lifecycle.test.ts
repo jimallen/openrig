@@ -26,7 +26,8 @@ function scriptedClient(statuses: RestoreFleetStatus[]): { client: RestoreLifecy
   const client: RestoreLifecycleClient = {
     restoreFleet: () => Promise.resolve({ fleetAttemptId: "fleet-xyz" }),
     restoreFleetStatus: () => {
-      const s = statuses[Math.min(i, statuses.length - 1)]!;
+      const s = statuses[Math.min(i, statuses.length - 1)];
+      if (!s) throw new Error("Expected scripted status");
       i++;
       box.gets++;
       return Promise.resolve(s);
@@ -110,7 +111,7 @@ describe("driveRestoreLifecycle", () => {
       },
       cancelRestoreFleet: () => Promise.resolve({}),
     };
-    const final = await driveRestoreLifecycle({ client, onFrame: () => {}, isCancelRequested: () => false, sleep: () => Promise.resolve() });
+    const final = await driveRestoreLifecycle({ client, onFrame: () => { /* noop */ }, isCancelRequested: () => false, sleep: () => Promise.resolve() });
     expect(final.phase).toBe("done"); // survived the blip and reached done — not detached, not thrown
     expect(final.done).toBe(true);
   });
@@ -122,14 +123,15 @@ describe("driveRestoreLifecycle", () => {
     const client: RestoreLifecycleClient = {
       restoreFleet: () => Promise.resolve({ fleetAttemptId: "fleet-s" }),
       restoreFleetStatus: () => {
-        const step = seq[Math.min(i, seq.length - 1)]!;
+        const step = seq[Math.min(i, seq.length - 1)];
+        if (!step) throw new Error("Expected scripted step");
         i++;
         if (step === "err") return Promise.reject(new Error("blip"));
         return Promise.resolve(status({ done: step === "done", verdict: "all_fully_restored", counts: { fully_restored: 1 } }));
       },
       cancelRestoreFleet: () => Promise.resolve({}),
     };
-    const final = await driveRestoreLifecycle({ client, onFrame: () => {}, isCancelRequested: () => false, sleep: () => Promise.resolve(), maxConsecutiveErrors: 2, maxPolls: 50 });
+    const final = await driveRestoreLifecycle({ client, onFrame: () => { /* noop */ }, isCancelRequested: () => false, sleep: () => Promise.resolve(), maxConsecutiveErrors: 2, maxPolls: 50 });
     expect(final.phase).toBe("done"); // reset-on-success: no 2-in-a-row streak, so never detaches
   });
 
@@ -139,7 +141,7 @@ describe("driveRestoreLifecycle", () => {
       restoreFleetStatus: () => Promise.reject(new Error("daemon gone")),
       cancelRestoreFleet: () => Promise.resolve({}),
     };
-    const final = await driveRestoreLifecycle({ client, onFrame: () => {}, isCancelRequested: () => false, sleep: () => Promise.resolve(), maxConsecutiveErrors: 3, maxPolls: 50 });
+    const final = await driveRestoreLifecycle({ client, onFrame: () => { /* noop */ }, isCancelRequested: () => false, sleep: () => Promise.resolve(), maxConsecutiveErrors: 3, maxPolls: 50 });
     expect(final.phase).toBe("detached");
   });
 
@@ -157,7 +159,9 @@ describe("driveRestoreLifecycle", () => {
     await driveRestoreLifecycle({ client, attemptId: "fleet-existing", onFrame: (f) => frames.push({ cancelled: f.cancelled }), isCancelRequested: () => true, sleep: () => Promise.resolve() });
     expect(cancelCalled).toBe(true); // the cancel POST reaches the endpoint on reattach
     expect(frames.length).toBeGreaterThan(0); // AND the resumed poll renders a frame — the operator SEES it
-    expect(frames[frames.length - 1]!.cancelled).toBe(true); // the frame shows the cancel took effect
+    const lastFrame = frames.at(-1);
+    if (!lastFrame) throw new Error("Expected rendered frame");
+    expect(lastFrame.cancelled).toBe(true); // the frame shows the cancel took effect
   });
 
   it("reattach (attemptId set): skips the kick and polls the existing attempt", async () => {
@@ -171,7 +175,7 @@ describe("driveRestoreLifecycle", () => {
       },
       cancelRestoreFleet: () => Promise.resolve({}),
     };
-    const final = await driveRestoreLifecycle({ client, attemptId: "fleet-existing", onFrame: () => {}, isCancelRequested: () => false, sleep: () => Promise.resolve() });
+    const final = await driveRestoreLifecycle({ client, attemptId: "fleet-existing", onFrame: () => { /* noop */ }, isCancelRequested: () => false, sleep: () => Promise.resolve() });
     expect(kickSpy).not.toHaveBeenCalled(); // reattach never re-kicks
     expect(final.attemptId).toBe("fleet-existing");
     expect(polledId).toBe("polled");

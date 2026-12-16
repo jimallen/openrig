@@ -220,8 +220,9 @@ export function inspectSkillDirectory(tree: CatalogTreeReads, root: string): { d
   const digest = sha256(Object.keys(files).sort(compareBytes)
     .map((path) => {
       const fileDigest = files[path];
-      if (fileDigest === undefined) throw new Error(`Missing digest for managed skill file: ${path}`);
-      return `${path}\0${fileModes[path]!.toString(8).padStart(3, "0")}\0${fileDigest}`;
+      const fileMode = fileModes[path];
+      if (fileDigest === undefined || fileMode === undefined) throw new Error(`Missing digest for managed skill file: ${path}`);
+      return `${path}\0${fileMode.toString(8).padStart(3, "0")}\0${fileDigest}`;
     })
     .join("\n"));
   return { digest, files };
@@ -1160,13 +1161,13 @@ export function reconcileSkillLoadout(input: {
     ...loadoutEntries.filter((entry) => entry.selectedBy.includes("topology")).map((entry) => entry.id),
     ...keptSkippedTopology,
   ])].sort(compareBytes);
-  for (const owner of Object.keys(manifest.topologySelections).sort(compareBytes)) {
-    if (owner !== topologyOwner) topologySelections[owner] = [...manifest.topologySelections[owner]!].sort(compareBytes);
+  for (const [owner, selection] of Object.entries(manifest.topologySelections).sort(([a], [b]) => compareBytes(a, b))) {
+    if (owner !== topologyOwner) topologySelections[owner] = [...selection].sort(compareBytes);
   }
   if (currentTopology.length > 0) topologySelections[topologyOwner] = currentTopology;
   const canonicalTopologySelections: Record<string, string[]> = Object.create(null) as Record<string, string[]>;
-  for (const owner of Object.keys(topologySelections).sort(compareBytes)) {
-    canonicalTopologySelections[owner] = topologySelections[owner]!;
+  for (const [owner, selection] of Object.entries(topologySelections).sort(([a], [b]) => compareBytes(a, b))) {
+    canonicalTopologySelections[owner] = selection;
   }
   const retainedTopology = new Set(Object.values(topologySelections).flat());
   const effectiveEntries = [...loadoutEntries];
@@ -1252,17 +1253,17 @@ export function reconcileSkillLoadout(input: {
   effectiveEntries.sort((a, b) => compareBytes(a.id, b.id));
 
   // An edit to OpenRig's own copy of a plugin skill is kept too, under the same record.
-  const keptOwned: Set<string> = new Set();
+  const keptOwned: Map<string, OwnedSkill> = new Map();
   for (const skill of effectiveEntries) {
     const target = nodePath.join(targetRoot, skill.id);
     const prior = owned.get(skill.id);
     let { status, detail } = classifySkillProjectionTarget(input.catalogTreeReads, skill, prior, target);
     if (status === "conflicting" && skill.pluginId && prior) {
-      keptOwned.add(skill.id);
+      keptOwned.set(skill.id, prior);
       status = "shadowed";
       detail = `${KEPT_DETAIL}this copy was changed after OpenRig projected it; plugin ${skill.pluginId}'s copy was not projected`;
     }
-    receipts.push({
+    const receipt: SkillProjectionReceipt = {
       id: skill.id,
       selectedBy: skill.selectedBy,
       sourceRoot: skill.sourceRoot,
@@ -1271,30 +1272,31 @@ export function reconcileSkillLoadout(input: {
       target,
       status,
       detail,
-    });
+    };
+    receipts.push(receipt);
     if (status === "missing" || status === "stale") {
       try {
         const source = inspectSkillDirectory(input.catalogTreeReads, skill.sourceDir);
         if (source.digest !== skill.digest) {
           status = "conflicting";
           detail = "selected source bytes no longer match the resolved loadout; resolve a fresh loadout before applying";
-          receipts[receipts.length - 1]!.status = status;
-          receipts[receipts.length - 1]!.detail = detail;
+          receipt.status = status;
+          receipt.detail = detail;
         }
       } catch (err) {
         status = "conflicting";
         detail = `selected source cannot be projected safely: ${(err as Error).message}`;
-        receipts[receipts.length - 1]!.status = status;
-        receipts[receipts.length - 1]!.detail = detail;
+        receipt.status = status;
+        receipt.detail = detail;
       }
       // A plugin copy OpenRig owns whose source moved on (an upgrade, or a moved plugin
       // folder) keeps its record and waits for a seat that selects the plugin to refresh it.
       if (status === "conflicting" && skill.pluginId && prior && pluginIdOf(prior.revision) === skill.pluginId) {
-        keptOwned.add(skill.id);
+        keptOwned.set(skill.id, prior);
         status = "shadowed";
         detail = `${KEPT_DETAIL}plugin ${skill.pluginId} changed or moved since OpenRig projected this copy; a seat that selects the plugin refreshes it at its next launch`;
-        receipts[receipts.length - 1]!.status = status;
-        receipts[receipts.length - 1]!.detail = detail;
+        receipt.status = status;
+        receipt.detail = detail;
       }
     }
     if (status === "conflicting") errors.push({ code: "target_conflict", message: `${skill.id}: ${detail}`, path: target });
@@ -1339,14 +1341,21 @@ export function reconcileSkillLoadout(input: {
   }
 
   if (errors.length > 0 || !input.apply) {
-    const topologySelection = { owner: topologyOwner, recorded: Object.hasOwn(manifest.topologySelections, topologyOwner) ? [...manifest.topologySelections[topologyOwner]!].sort(compareBytes) : [], planned: currentTopology };
+    const recordedSelection = Object.hasOwn(manifest.topologySelections, topologyOwner) ? manifest.topologySelections[topologyOwner] : undefined;
+    const topologySelection = { owner: topologyOwner, recorded: recordedSelection ? [...recordedSelection].sort(compareBytes) : [], planned: currentTopology };
     return { ok: errors.length === 0, applied: false, freshLaunchRequired: false, runtime: input.runtime, targetRoot, manifestPath, receipts, removed: [], errors, topologySelection };
   }
 
-  const changed = receipts.filter((receipt) => receipt.status === "missing" || receipt.status === "stale");
+  const effectiveById = new Map(effectiveEntries.map((entry) => [entry.id, entry]));
+  const changed = receipts.flatMap((receipt) => {
+    if (receipt.status !== "missing" && receipt.status !== "stale") return [];
+    const skill = effectiveById.get(receipt.id);
+    if (!skill) throw new Error(`Missing resolved skill entry for receipt '${receipt.id}'`);
+    return [{ receipt, skill }];
+  });
   const nextOwned = effectiveEntries
     .filter((skill) => keptOwned.has(skill.id) || receipts.find((receipt) => receipt.id === skill.id)?.status !== "shadowed")
-    .map((skill): OwnedSkill => keptOwned.has(skill.id) ? owned.get(skill.id)! : ({
+    .map((skill): OwnedSkill => keptOwned.get(skill.id) ?? ({
       id: skill.id,
       target: nodePath.join(targetRoot, skill.id),
       sourceDir: skill.sourceDir,
@@ -1401,8 +1410,7 @@ export function reconcileSkillLoadout(input: {
     const staged = makeStagedDirectory(ops, stagingRoot, rootEntry, "new", 0o700);
     const backups = makeStagedDirectory(ops, stagingRoot, rootEntry, "old", 0o700).path;
 
-    for (const receipt of changed) {
-      const skill = effectiveEntries.find((entry) => entry.id === receipt.id)!;
+    for (const { skill } of changed) {
       const target = makeStagedDirectory(ops, staged.path, staged.made, skill.id, 0o777);
       copyDirectoryExact(ops, skill.sourceDir, target.path, target.made);
     }
@@ -1413,7 +1421,7 @@ export function reconcileSkillLoadout(input: {
       applyGitIgnore(ops, plan);
     }
     ops.makeDirectories(targetRoot);
-    for (const receipt of changed) {
+    for (const { receipt } of changed) {
       const backup = pathEntryExists(input.catalogTreeReads, receipt.target) ? nodePath.join(backups, receipt.id) : null;
       if (backup) ops.rename(receipt.target, backup);
       ops.rename(nodePath.join(staged.path, receipt.id), receipt.target);
@@ -1463,8 +1471,7 @@ export function reconcileSkillLoadout(input: {
     for (const plan of appliedGitIgnores.reverse()) {
       try { restoreGitIgnore(ops, input.catalogTreeReads, plan); } catch { /* retain the original failure; rollback is best-effort */ }
     }
-    for (const receipt of changed) {
-      const skill = effectiveEntries.find((entry) => entry.id === receipt.id)!;
+    for (const { receipt, skill } of changed) {
       const restored = classifySkillProjectionTarget(input.catalogTreeReads, skill, owned.get(receipt.id), receipt.target);
       receipt.status = restored.status;
       receipt.detail = restored.detail;

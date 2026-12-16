@@ -31,8 +31,10 @@ describe("UI preview fetches carry no token", () => {
     const { fetchNodePreview } = await import("../src/hooks/useNodePreview.js");
     await fetchNodePreview("rig-1", "dev.impl", 20);
     expect(calls.length).toBe(1);
-    expect(calls[0]!.url).toContain("/preview");
-    expect(new Headers(calls[0]!.init?.headers).has("authorization")).toBe(false);
+    const call = calls[0];
+    if (!call) throw new Error("expected fetch call");
+    expect(call.url).toContain("/preview");
+    expect(new Headers(call.init?.headers).has("authorization")).toBe(false);
   });
 
   it("fetchSessionPreview sends no Authorization", async () => {
@@ -40,8 +42,10 @@ describe("UI preview fetches carry no token", () => {
     const { fetchSessionPreview } = await import("../src/hooks/useNodePreview.js");
     await fetchSessionPreview("dev-impl@test-rig", 20);
     expect(calls.length).toBe(1);
-    expect(calls[0]!.url).toContain("/preview");
-    expect(new Headers(calls[0]!.init?.headers).has("authorization")).toBe(false);
+    const call = calls[0];
+    if (!call) throw new Error("expected fetch call");
+    expect(call.url).toContain("/preview");
+    expect(new Headers(call.init?.headers).has("authorization")).toBe(false);
   });
 
   it("source guard: no UI source calls the removed cmux routes (open-cmux, cmux/launch, adapters/cmux)", async () => {

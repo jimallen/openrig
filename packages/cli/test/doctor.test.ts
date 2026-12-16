@@ -4,6 +4,7 @@ import { Command } from "commander";
 import { doctorCommand, runDoctorChecks, type DoctorDeps } from "../src/commands/doctor.js";
 import { HC_GENERATION, HC_TESTED_VERSION, type HcHelloOutcome } from "../src/tmux-health.js";
 import { stubConfigStore } from "./helpers/stub-config-store.js";
+import { must } from "./helpers/must.js";
 
 
 
@@ -34,8 +35,8 @@ function makeDeps(overrides?: Partial<DoctorDeps>): DoctorDeps {
     checkPort: () => Promise.resolve(true),
     configStore: configuredStore(defaultConfig),
     platform: "darwin",
-    mkdirp: () => {},
-    checkWritable: () => {},
+    mkdirp: () => { /* noop */ },
+    checkWritable: () => { /* noop */ },
     readHcHello: () => Promise.resolve({ kind: "no_core", detail: "fixture: no core" }),
     thisInstanceCore: () => ({ kind: "none", file: null }),
     ...overrides,
@@ -313,7 +314,7 @@ describe("runDoctorChecks", () => {
   // The check reads process.version, so the rows pin it: a runner on an unsupported major (e.g. Node 20 or an odd release) would
   // otherwise turn a "passes" row into a "fail"/"warn". Node 22, 24 and 26 are supported (workspaces-o9o.121).
   function withNodeVersion<T>(version: string, run: () => T): T {
-    const original = Object.getOwnPropertyDescriptor(process, "version")!;
+    const original = must(Object.getOwnPropertyDescriptor(process, "version"), "process.version descriptor");
     Object.defineProperty(process, "version", { value: version, configurable: true });
     try { return run(); } finally { Object.defineProperty(process, "version", original); }
   }
@@ -490,7 +491,7 @@ describe("rig doctor", () => {
     });
     const { portCheck, asyncChecks } = runDoctorChecks(deps);
     await portCheck;
-    await Promise.all(asyncChecks ?? []);
+    await Promise.all(asyncChecks);
     // checkPort must receive BOTH the configured port AND the configured host.
     expect(checkPortArgs).toContain(8999); // <-- RED: currently 7433
     expect(checkPortArgs).toContain("10.0.0.5"); // <-- RED: host is never passed to checkPort today

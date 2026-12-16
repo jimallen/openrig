@@ -51,7 +51,7 @@ describe("BundleInstallFlow", () => {
     });
 
     renderFlow();
-    await waitFor(() => expect(screen.getByTestId("bundle-install-flow")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("bundle-install-flow")).toBeTruthy(); });
 
     act(() => {
       fireEvent.change(screen.getByTestId("bundle-input"), { target: { value: "/tmp/pod.rigbundle" } });
@@ -59,7 +59,7 @@ describe("BundleInstallFlow", () => {
     });
 
     act(() => { fireEvent.click(screen.getByTestId("plan-btn")); });
-    await waitFor(() => expect(screen.getByTestId("step-planned")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("step-planned")).toBeTruthy(); });
 
     // Apply mock with pod_bundle source
     fetchMock.mockResolvedValueOnce({
@@ -77,7 +77,7 @@ describe("BundleInstallFlow", () => {
     });
 
     act(() => { fireEvent.click(screen.getByTestId("apply-btn")); });
-    await waitFor(() => expect(screen.getByTestId("step-done")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("step-done")).toBeTruthy(); });
 
     const label = screen.getByTestId("bundle-type-label");
     expect(label.textContent).toContain("Pod-aware bundle");
@@ -96,7 +96,7 @@ describe("BundleInstallFlow", () => {
     });
 
     renderFlow();
-    await waitFor(() => expect(screen.getByTestId("bundle-install-flow")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("bundle-install-flow")).toBeTruthy(); });
 
     act(() => {
       fireEvent.change(screen.getByTestId("bundle-input"), { target: { value: "/tmp/legacy.rigbundle" } });
@@ -104,7 +104,7 @@ describe("BundleInstallFlow", () => {
     });
 
     act(() => { fireEvent.click(screen.getByTestId("plan-btn")); });
-    await waitFor(() => expect(screen.getByTestId("step-planned")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("step-planned")).toBeTruthy(); });
 
     fetchMock.mockResolvedValueOnce({
       ok: true, status: 201,
@@ -118,7 +118,7 @@ describe("BundleInstallFlow", () => {
     });
 
     act(() => { fireEvent.click(screen.getByTestId("apply-btn")); });
-    await waitFor(() => expect(screen.getByTestId("step-done")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("step-done")).toBeTruthy(); });
 
     const label = screen.getByTestId("bundle-type-label");
     expect(label.textContent).toContain("Legacy bundle");

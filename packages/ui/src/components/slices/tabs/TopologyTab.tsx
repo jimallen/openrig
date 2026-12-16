@@ -107,16 +107,23 @@ function deriveRuntimeGraph(affectedRigs: SliceDetail["topology"]["affectedRigs"
     isCurrent: index === affectedRigs.length - 1,
     isTerminal: index === affectedRigs.length - 1,
   }));
+  const edges: SpecGraphPayload["edges"] = [];
+  for (let index = 0; index < nodes.length - 1; index += 1) {
+    const current = nodes[index];
+    const next = nodes[index + 1];
+    if (!current || !next) continue;
+    edges.push({
+      fromStepId: current.stepId,
+      toStepId: next.stepId,
+      routingType: "direct",
+      isLoopBack: false,
+    });
+  }
   return {
     specName: "runtime-handoff-map",
     specVersion: "derived",
     nodes,
-    edges: nodes.slice(0, -1).map((node, index) => ({
-      fromStepId: node.stepId,
-      toStepId: nodes[index + 1]!.stepId,
-      routingType: "direct",
-      isLoopBack: false,
-    })),
+    edges,
   };
 }
 
@@ -154,7 +161,7 @@ function SeatRow({ session }: { session: string }) {
       <button
         type="button"
         data-testid={`topology-seat-${session}-toggle`}
-        onClick={() => setOpen((o) => !o)}
+        onClick={() => { setOpen((o) => !o); }}
         className="flex w-full items-baseline gap-2 text-left font-mono text-[10px] text-on-surface hover:bg-background -mx-3 px-3 py-0.5"
       >
         <span className="flex-1 truncate">{session}</span>

@@ -590,7 +590,8 @@ export function findOpenFileHoldersWithLsof(paths: string[], scope: "files" | "t
   // Tree scans keep warnings: an incomplete traversal is not an empty scan. If it did find a holder, refuse even if it later failed.
   const args = scope === "tree" ? ["-t", "-x", "f", "+D", ...paths] : ["-t", "-w", "--", ...paths];
   const run = spawnSync("lsof", args, { encoding: "utf-8", timeout: 10_000 });
-  const pids = [...new Set((run.stdout ?? "").split(/\s+/).filter(Boolean).map((p) => Number.parseInt(p, 10)).filter((p) => Number.isInteger(p) && p > 0))];
+  const stdout = typeof run.stdout === "string" ? run.stdout : "";
+  const pids = [...new Set(stdout.split(/\s+/).filter(Boolean).map((p) => Number.parseInt(p, 10)).filter((p) => Number.isInteger(p) && p > 0))];
   if (scope === "tree" && pids.length > 0) return { kind: "found", pids };
   if (run.error) return { kind: "unavailable", reason: run.error.message };
   if (run.signal !== null || (run.status !== 0 && run.status !== 1)) {

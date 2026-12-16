@@ -95,7 +95,8 @@ export function mapXtermInput(data: string): WsMessage[] {
   };
 
   while (i < data.length) {
-    if (data[i] === "\x1b" && data[i + 1] === "[") {
+    const ch = data.charAt(i);
+    if (ch === "\x1b" && data[i + 1] === "[") {
       const rest = data.slice(i);
       let matched = false;
       for (const [seq, key] of Object.entries(ESCAPE_SEQ_MAP)) {
@@ -108,17 +109,17 @@ export function mapXtermInput(data: string): WsMessage[] {
         }
       }
       if (!matched) {
-        textBuf += data[i]!;
+        textBuf += ch;
         i++;
       }
     } else {
-      const key = SPECIAL_KEY_MAP[data[i]!];
+      const key = SPECIAL_KEY_MAP[ch];
       if (key) {
         flushText();
         messages.push({ type: "keys", keys: [key] });
         i++;
       } else {
-        textBuf += data[i]!;
+        textBuf += ch;
         i++;
       }
     }
@@ -333,7 +334,7 @@ export function FocusedTerminal({ sessionName, daemonBaseUrl, fit = "natural", i
       void (async () => {
         if (evt.code === 1006) {
           const abort = new AbortController();
-          const timeout = setTimeout(() => abort.abort(), 3000);
+          const timeout = setTimeout(() => { abort.abort(); }, 3000);
           try {
             const response = await fetch(`${base}/api/terminal-auth-check`, { signal: abort.signal, cache: "no-store" });
             if (response.status === 403 && mountedRef.current && generationRef.current === gen) {
@@ -366,8 +367,6 @@ export function FocusedTerminal({ sessionName, daemonBaseUrl, fit = "natural", i
 
     (() => {
       try {
-        if (cleanedUp) return;
-
         const term = new Terminal({
           cursorBlink: true,
           cols: LIVE_TERMINAL_COLS,
@@ -473,10 +472,10 @@ export function FocusedTerminal({ sessionName, daemonBaseUrl, fit = "natural", i
     if (fit === "natural") return undefined;
     const wrapper = fitWrapperRef.current;
     if (!wrapper || typeof ResizeObserver === "undefined") return undefined;
-    const ro = new ResizeObserver(() => applyFontSizeFit());
+    const ro = new ResizeObserver(() => { applyFontSizeFit(); });
     ro.observe(wrapper);
     applyFontSizeFit();
-    return () => ro.disconnect();
+    return () => { ro.disconnect(); };
   }, [fit, applyFontSizeFit]);
 
   if (error) {

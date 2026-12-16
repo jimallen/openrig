@@ -52,11 +52,12 @@ export function deriveVerifiedTrust(verified: unknown, now: Date = new Date()): 
     return { status: "missing_verified" };
   }
   const m = VERIFIED_RE.exec(verified.trim());
-  if (!m) {
+  const dateStr = m?.[1];
+  const rawSource = m?.[2];
+  if (!m || dateStr === undefined || rawSource === undefined) {
     return { status: "bare_verified" };
   }
-  const dateStr = m[1]!;
-  const source = m[2]!.trim();
+  const source = rawSource.trim();
   if (!isValidISODate(dateStr)) {
     return { status: "bare_verified", date: dateStr };
   }

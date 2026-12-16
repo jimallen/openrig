@@ -172,7 +172,8 @@ describe("RigChatPanel", () => {
     await screen.findByText("alice");
 
     // Simulate SSE message event
-    const esInstance = instances[0]!;
+    const esInstance = instances[0];
+    if (!esInstance) throw new Error("Expected EventSource instance");
     esInstance.simulateMessage(JSON.stringify({ id: "msg-3", sender: "charlie", body: "new message" }));
 
     // Wait for refetch to include the new message

@@ -29,7 +29,7 @@ function fixture(baseUrl = "http://127.0.0.1:17433") {
   const startDaemon = vi.fn(() => { probeState = "up"; return Promise.resolve(); });
   const onWork = vi.fn();
   const onNative = vi.fn(() => Promise.resolve());
-  const controller = new StartupController({ client, home: "/private/instance", startDaemon, onWork, onNative, onChange: () => {},
+  const controller = new StartupController({ client, home: "/private/instance", startDaemon, onWork, onNative, onChange: () => { /* noop */ },
     probe: () => Promise.resolve(JSON.stringify(probeState === "down" ? { state: "down", discovery: { header: { lastActivityAt: null }, foundOnHost: [], whereWorkStopped: [] } } : { state: probeState })),
   });
   return { controller, client, seat, posts, startDaemon, onWork, onNative, response: (fn: typeof response) => { response = fn; }, down: () => { probeState = "down"; } };
@@ -77,7 +77,9 @@ describe("TUI startup choices", () => {
         expect(screen.lines).toHaveLength(rows);
         expect(screen.lines.every(line => !/[\r\n]/.test(line) && line.length <= cols)).toBe(true);
         screen.lines.filter(line => line.includes("┃ ")).forEach((line, index) => {
-          const text = line.split("┃ ")[1]!.trim();
+          const after = line.split("┃ ")[1];
+          if (after === undefined) throw new Error(`expected separator in line: ${line}`);
+          const text = after.trim();
           if (!text.startsWith("scroll ↑/↓")) content.set(offset + index, text);
         });
         view.dispatch({ type: "content-scroll", delta: 1 });

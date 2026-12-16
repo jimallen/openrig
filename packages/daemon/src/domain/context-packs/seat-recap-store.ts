@@ -100,11 +100,9 @@ export type RecapContractFinding =
 export function validateRecapContract(content: string): RecapContractFinding[] {
   const findings: RecapContractFinding[] = [];
   const sections = parseMarkdownSections(content);
-  const hasDecisions = sections.some((s) => s.headerPath[s.headerPath.length - 1]!.includes("decision"));
+  const hasDecisions = sections.some((s) => s.headerPath.at(-1)?.includes("decision") === true);
   if (!hasDecisions) findings.push({ kind: "no-decisions-section" });
-  const lines = content.split("\n");
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i]!;
+  for (const [i, line] of content.split("\n").entries()) {
     if (/unverified/i.test(line) && !line.includes("UNVERIFIED:")) {
       findings.push({ kind: "nonstandard-unverified-marker", line: i });
     }

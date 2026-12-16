@@ -5,6 +5,7 @@ import type { QueueDeps } from "../src/commands/queue.js";
 import { createProgram } from "../src/index.js";
 import { asDaemonClient } from "./helpers/mock-daemon-client.js";
 import { asLifecycleDeps } from "./helpers/mock-lifecycle-deps.js";
+import { must } from "./helpers/must.js";
 
 vi.mock("../src/daemon-lifecycle.js", async () => {
   const actual = await vi.importActual<Record<string, unknown>>("../src/daemon-lifecycle.js");
@@ -81,8 +82,9 @@ describe("workspaces-ldf4.5 — CLI --adopt on rig queue claim / update and 409 
       data: { qitemId: "qitem-replaced-1", state: "done" },
     });
     expect(postCalls).toHaveLength(1);
-    expect(postCalls[0]!.path).toBe("/api/queue/qitem-replaced-1/update");
-    expect(postCalls[0]!.body).toMatchObject({
+    const call = must(postCalls[0], "postCalls[0]");
+    expect(call.path).toBe("/api/queue/qitem-replaced-1/update");
+    expect(call.body).toMatchObject({
       state: "done",
       closureReason: "no-follow-on",
       adopt: true,

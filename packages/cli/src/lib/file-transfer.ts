@@ -245,26 +245,27 @@ export function planFileCopy(rawSrc: string, rawDst: string, opts: { dryRun?: bo
     return { ok: false, error: "remote-to-remote is not in v0; pull then push (two explicit transfers — never a silent relay through this host)", code: "remote_to_remote" };
   }
 
-  const sides: CopySide[] = [];
-  for (const parsed of [srcParse.arg, dstParse.arg]) {
+  const resolveSide = (parsed: ParsedFileArg): { ok: true; side: CopySide } | { ok: false; error: string; code: string } => {
     if (parsed.kind === "remote") {
-      const side = resolveRemoteSide(parsed.hostId, parsed.path, { registryLoader });
-      if (!side.ok) return { ok: false, error: side.error, code: side.code };
-      sides.push(side.side);
-    } else {
-      const check = checkLocalPath(parsed.path);
-      if (!check.ok) return { ok: false, error: check.error, code: "denied_path" };
-      sides.push({ kind: "local", path: check.normalizedPath });
+      return resolveRemoteSide(parsed.hostId, parsed.path, { registryLoader });
     }
-  }
-  return { ok: true, plan: { src: sides[0]!, dst: sides[1]!, dryRun: opts.dryRun === true } };
+    const check = checkLocalPath(parsed.path);
+    if (!check.ok) return { ok: false, error: check.error, code: "denied_path" };
+    return { ok: true, side: { kind: "local", path: check.normalizedPath } };
+  };
+  const srcSide = resolveSide(srcParse.arg);
+  if (!srcSide.ok) return srcSide;
+  const dstSide = resolveSide(dstParse.arg);
+  if (!dstSide.ok) return dstSide;
+  return { ok: true, plan: { src: srcSide.side, dst: dstSide.side, dryRun: opts.dryRun === true } };
 }
 
 // ── the CLOSED argv builder ─────────────────────────────────────────────────
 
 function sideOperand(side: CopySide): string {
   if (side.kind === "local") return side.path;
-  return `${side.host!.target}:${side.path}`;
+  if (!side.host) throw new Error(`remote copy side '${side.path}' is missing host metadata`);
+  return `${side.host.target}:${side.path}`;
 }
 
 /** The ONLY place rsync arguments are assembled. Properties (test-asserted):
@@ -276,8 +277,9 @@ export function buildRsyncArgv(plan: CopyPlan): string[] {
   if (plan.dryRun) argv.push("--dry-run");
   const remote = plan.src.kind === "remote" ? plan.src : plan.dst.kind === "remote" ? plan.dst : null;
   if (remote) {
+    if (!remote.host) throw new Error(`remote copy side '${remote.path}' is missing host metadata`);
     const sshParts = ["ssh", "-o", "ConnectTimeout=10"];
-    if (remote.host!.user) sshParts.push("-l", remote.host!.user);
+    if (remote.host.user) sshParts.push("-l", remote.host.user);
     argv.push("-e", sshParts.join(" "));
   }
   argv.push("--", sideOperand(plan.src), sideOperand(plan.dst));
@@ -314,7 +316,7 @@ const CONNECTION_FAILURE_PATTERNS = [
 function parseStats(stdout: string): { bytesTransferred?: number | undefined; filesTransferred?: number | undefined } {
   const bytes = /Total transferred file size:\s*([\d,.]+)\s*(?:bytes|B)\b/i.exec(stdout);
   const files = /Number of (?:regular )?files transferred:\s*([\d,.]+)/i.exec(stdout);
-  const num = (m: RegExpMatchArray | null) => (m ? Number(m[1]!.replace(/[,.](?=\d{3})/g, "").replace(/,/g, "")) : undefined);
+  const num = (m: RegExpMatchArray | null) => (m?.[1] !== undefined ? Number(m[1].replace(/[,.](?=\d{3})/g, "").replace(/,/g, "")) : undefined);
   return { bytesTransferred: num(bytes), filesTransferred: num(files) };
 }
 
@@ -349,7 +351,6 @@ export async function runFileCopy(plan: CopyPlan, deps: { spawn?: SpawnFn } = {}
   let stderr = "";
   const stdoutDecoder = new StringDecoder("utf8");
   const stderrDecoder = new StringDecoder("utf8");
-  let spawnFailed: NodeJS.ErrnoException | null = null;
   child.stdout?.on("data", (chunk: Buffer | string) => {
     stdout += typeof chunk === "string" ? chunk : stdoutDecoder.write(chunk);
   });
@@ -357,17 +358,16 @@ export async function runFileCopy(plan: CopyPlan, deps: { spawn?: SpawnFn } = {}
     stderr += typeof chunk === "string" ? chunk : stderrDecoder.write(chunk);
   });
 
-  const exitCode: number | null = await new Promise((resolve) => {
+  const { exitCode, spawnFailed } = await new Promise<{ exitCode: number | null; spawnFailed: NodeJS.ErrnoException | null }>((resolve) => {
     child.on("error", (err: NodeJS.ErrnoException) => {
-      spawnFailed = err;
-      resolve(null);
+      resolve({ exitCode: null, spawnFailed: err });
     });
-    child.on("close", (code: number | null) => resolve(code));
+    child.on("close", (code: number | null) => { resolve({ exitCode: code, spawnFailed: null }); });
   });
 
   stdout += stdoutDecoder.end();
   stderr += stderrDecoder.end();
-  if (spawnFailed !== null && (spawnFailed as NodeJS.ErrnoException).code === "ENOENT") {
+  if (spawnFailed !== null && spawnFailed.code === "ENOENT") {
     return {
       ok: false,
       failedStep: "rsync-missing",

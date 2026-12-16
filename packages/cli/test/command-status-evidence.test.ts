@@ -22,7 +22,7 @@ describe("command daemon status evidence", () => {
   for (const [name, makeCommand, args] of entries) {
     it.each<DaemonStatus>([{ state: "unverified" }, { state: "running", healthy: false }])(`${name} preserves inconclusive status instead of asserting down`, async (status) => {
       vi.mocked(getDaemonStatus).mockResolvedValue(status);
-      const error = vi.spyOn(console, "error").mockImplementation(() => {});
+      const error = vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
       const clientFactory = vi.fn();
       await makeCommand({ lifecycleDeps: {} as LifecycleDeps, clientFactory }).parseAsync(["node", "rig", ...args]);
       expect(error.mock.calls.flat().join("\n")).toContain("state not confirmed");
@@ -33,7 +33,7 @@ describe("command daemon status evidence", () => {
 
     it(`${name} preserves positively stopped status`, async () => {
       vi.mocked(getDaemonStatus).mockResolvedValue({ state: "stopped" });
-      const error = vi.spyOn(console, "error").mockImplementation(() => {});
+      const error = vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
       const clientFactory = vi.fn();
       await makeCommand({ lifecycleDeps: {} as LifecycleDeps, clientFactory }).parseAsync(["node", "rig", ...args]);
       expect(error.mock.calls.flat().join("\n")).toContain("Daemon not running.");
@@ -43,7 +43,7 @@ describe("command daemon status evidence", () => {
 
     it(`${name} retains the selected home and live-sibling diagnostic`, async () => {
       vi.mocked(getDaemonStatus).mockResolvedValue({ state: "unverified", siblingHint: { resolvedHome: "selected-home", siblingHome: "live-sibling" } });
-      const error = vi.spyOn(console, "error").mockImplementation(() => {});
+      const error = vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
       const clientFactory = vi.fn();
       await makeCommand({ lifecycleDeps: {} as LifecycleDeps, clientFactory }).parseAsync(["node", "rig", ...args]);
       expect(error.mock.calls.flat().join("\n")).toContain("resolved selected-home, live sibling live-sibling");

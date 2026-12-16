@@ -31,7 +31,7 @@ import type { NeedsYouBand, NeedsYouItem } from "../src/hooks/useReview.js";
 import type { WorkflowInstanceWithDeadline } from "../src/hooks/useWorkflow.js";
 import type { EvidenceContext } from "../src/components/review/EvidenceOpener.js";
 
-afterEach(() => cleanup());
+afterEach(() => { cleanup(); });
 
 const item = (over: Partial<NeedsYouItem>): NeedsYouItem => ({
   source: "agent",
@@ -138,22 +138,24 @@ describe("WF-4 render-parity — the NEEDS-YOU deep-link across ALL FOUR kinds",
     const { getByTestId } = renderAccordion({ items: FOUR_KINDS, provenance: "test" });
     // TanStack Router resolves the route asynchronously; await the band before
     // querying rows (OPR.0.4.6.WF4 leg-8 test-only fix; pattern: discovery-overlay).
-    await waitFor(() => expect(getByTestId("needs-you-band")).toBeTruthy());
+    await waitFor(() => { expect(getByTestId("needs-you-band")).toBeTruthy(); });
     for (const row of FOUR_KINDS) {
       fireEvent.click(getByTestId(`needs-you-row-${row.identity}`));
       const link = getByTestId(`needs-you-workflow-link-${row.identity}`);
       const href = link.getAttribute("href") ?? "";
+      const workflow = row.workflow;
+      if (!workflow) throw new Error(`expected workflow ref on row ${row.identity}`);
       // SAME structure for every kind: an anchor to the instance route resolved
       // from item.workflow.instanceId (Q6-P3: never from prose).
-      expect(href).toContain(`/workflow/instance/${row.workflow!.instanceId}`);
-      if (row.workflow!.stepId) expect(href).toContain(`step=${row.workflow!.stepId}`);
+      expect(href).toContain(`/workflow/instance/${workflow.instanceId}`);
+      if (workflow.stepId) expect(href).toContain(`step=${workflow.stepId}`);
       expect(link.textContent).toContain("View Instance");
     }
   });
 
   it("a non-workflow row renders NO deep-link (omit-when-absent render-parity)", async () => {
     const { getByTestId, queryByTestId } = renderAccordion({ items: [item({ identity: "plain" })], provenance: "test" });
-    await waitFor(() => expect(getByTestId("needs-you-row-plain")).toBeTruthy());
+    await waitFor(() => { expect(getByTestId("needs-you-row-plain")).toBeTruthy(); });
     fireEvent.click(getByTestId("needs-you-row-plain"));
     expect(queryByTestId("needs-you-workflow-link-plain")).toBeNull();
   });
@@ -198,7 +200,7 @@ describe("WF-4 render-parity — the ExceptionBanner (overdue disclosed vs faile
   it("the OVERDUE banner (S2, production-unreachable) renders the SAME banner element a live overdue instance would", () => {
     const overdue = inst({ status: "active", deadline: { state: "overdue-unclaimed", evidence: EVIDENCE } });
     const { getByTestId } = render(
-      <ExceptionBanner instance={overdue} onResume={() => {}} resuming={false} resumeError={null} />,
+      <ExceptionBanner instance={overdue} onResume={() => { /* noop */ }} resuming={false} resumeError={null} />,
     );
     const banner = getByTestId("workflow-exception-banner");
     expect(banner.textContent).toContain("OVERDUE-UNCLAIMED");
@@ -208,7 +210,7 @@ describe("WF-4 render-parity — the ExceptionBanner (overdue disclosed vs faile
   it("the FAILED banner (live) renders + wires Resume (route-from-web omitted)", () => {
     const failed = inst({ status: "failed", currentStepId: null, deadline: { state: "healthy", evidence: null } });
     const { getByTestId, queryByTestId } = render(
-      <ExceptionBanner instance={failed} onResume={() => {}} resuming={false} resumeError={null} />,
+      <ExceptionBanner instance={failed} onResume={() => { /* noop */ }} resuming={false} resumeError={null} />,
     );
     expect(getByTestId("workflow-exception-banner").textContent).toContain("FAILED");
     expect(getByTestId("workflow-resume")).toBeTruthy();

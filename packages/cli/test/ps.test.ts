@@ -8,6 +8,7 @@ import { psCommand } from "../src/commands/ps.js";
 import { DaemonClient } from "../src/client.js";
 import { STATE_FILE, type LifecycleDeps } from "../src/daemon-lifecycle.js";
 import type { StatusDeps } from "../src/commands/status.js";
+import { must } from "./helpers/must.js";
 
 
 // workspaces-o9o.181: these rows exercise the configured-daemon fallback. The hermetic fixture home is not the default
@@ -111,18 +112,21 @@ describe("Ps CLI", () => {
       if (req.url?.startsWith("/api/ps") && req.method === "GET") {
         res.writeHead(200, { "Content-Type": "application/json" });
         res.end(JSON.stringify(psData));
-      } else if (req.url?.match(/^\/api\/rigs\/([^/]+)\/nodes(?:\?.*)?$/) && req.method === "GET") {
-        const rigId = decodeURIComponent(/^\/api\/rigs\/([^/]+)\/nodes(?:\?.*)?$/.exec(req.url)![1]!);
-        if (rigId in nodesData) {
-          res.writeHead(200, { "Content-Type": "application/json" });
-          res.end(JSON.stringify(nodesData[rigId]));
+      } else {
+        const nodesMatch = req.method === "GET" ? /^\/api\/rigs\/([^/]+)\/nodes(?:\?.*)?$/.exec(req.url ?? "") : null;
+        if (nodesMatch) {
+          const rigId = decodeURIComponent(must(nodesMatch[1], "rigId route param"));
+          if (rigId in nodesData) {
+            res.writeHead(200, { "Content-Type": "application/json" });
+            res.end(JSON.stringify(nodesData[rigId]));
+          } else {
+            res.writeHead(404, { "Content-Type": "application/json" });
+            res.end(JSON.stringify({ error: `Rig "${rigId}" not found` }));
+          }
         } else {
           res.writeHead(404, { "Content-Type": "application/json" });
-          res.end(JSON.stringify({ error: `Rig "${rigId}" not found` }));
+          res.end(JSON.stringify({ error: "not found" }));
         }
-      } else {
-        res.writeHead(404, { "Content-Type": "application/json" });
-        res.end(JSON.stringify({ error: "not found" }));
       }
     });
     await new Promise<void>((resolve) => { server.listen(0, "127.0.0.1", resolve); });
@@ -177,9 +181,9 @@ describe("Ps CLI", () => {
     const { logs } = await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "ps", flag]);
     });
-    const header = logs.find((line) => line.startsWith("RIG"))!;
-    const longRow = logs.find((line) => line.startsWith("demo-"))!;
-    const shortRow = logs.find((line) => line.startsWith("short"))!;
+    const header = must(logs.find((line) => line.startsWith("RIG")), "header line");
+    const longRow = must(logs.find((line) => line.startsWith("demo-")), "long row");
+    const shortRow = must(logs.find((line) => line.startsWith("short")), "short row");
     expect(longRow).toContain(longName);
     expect(longRow).toContain(longUptime);
     expect(longRow).not.toContain("…");
@@ -199,9 +203,9 @@ describe("Ps CLI", () => {
     const { logs } = await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "ps", ...(flag ? [flag] : [])]);
     });
-    const header = logs.find((line) => line.startsWith("RIG"))!;
-    const cjkRow = logs.find((line) => line.startsWith("演示"))!;
-    const shortRow = logs.find((line) => line.startsWith("short"))!;
+    const header = must(logs.find((line) => line.startsWith("RIG")), "header line");
+    const cjkRow = must(logs.find((line) => line.startsWith("演示")), "cjk row");
+    const shortRow = must(logs.find((line) => line.startsWith("short")), "short row");
     const nodeColumn = stringWidth(header.slice(0, header.indexOf("NODES")));
     expect(stringWidth(cjkRow.slice(0, cjkRow.indexOf("5")))).toBe(nodeColumn);
     expect(stringWidth(shortRow.slice(0, shortRow.indexOf("2")))).toBe(nodeColumn);
@@ -214,8 +218,8 @@ describe("Ps CLI", () => {
     const { logs } = await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "ps"]);
     });
-    const header = logs.find((line) => line.startsWith("RIG"))!;
-    const row = logs.find((line) => line.startsWith("demo-"))!;
+    const header = must(logs.find((line) => line.startsWith("RIG")), "header line");
+    const row = must(logs.find((line) => line.startsWith("demo-")), "truncated row");
     expect(row).toMatch(/… {2,}5/);
     expect(row.indexOf("5")).toBe(header.indexOf("NODES"));
   });
@@ -229,8 +233,8 @@ describe("Ps CLI", () => {
     const { logs } = await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "ps"]);
     });
-    const header = logs.find((line) => line.startsWith("RIG"))!;
-    const row = logs.find((line) => line.startsWith("short"))!;
+    const header = must(logs.find((line) => line.startsWith("RIG")), "header line");
+    const row = must(logs.find((line) => line.startsWith("short")), "short row");
     expect(stringWidth(header)).toBeLessThanOrEqual(100);
     expect(stringWidth(row)).toBeLessThanOrEqual(98);
   });
@@ -318,7 +322,7 @@ describe("Ps CLI", () => {
     });
     const parsed = JSON.parse(logs.join("")) as { rigId: string }[];
     expect(Array.isArray(parsed)).toBe(true);
-    expect(parsed[0]!.rigId).toBe("rig-1");
+    expect(must(parsed[0], "first ps entry").rigId).toBe("rig-1");
   });
 
   // T11: ps empty -> 'No rigs'
@@ -380,7 +384,7 @@ describe("Ps CLI", () => {
     });
     const prog = new Command().exitOverride().addCommand(psCommand({ lifecycleDeps: deps,
       clientFactory: (url) => new DaemonClient(url) }));
-    await captureLogs(() => prog.parseAsync(["node", "rig", "ps", ...(noCleanup ? ["--no-cleanup"] : [])]).then(() => {}));
+    await captureLogs(() => prog.parseAsync(["node", "rig", "ps", ...(noCleanup ? ["--no-cleanup"] : [])]).then(() => { /* noop */ }));
     if (noCleanup) expect(deps.removeFile).not.toHaveBeenCalled();
     else expect(deps.removeFile).toHaveBeenCalledWith(STATE_FILE);
   });
@@ -473,10 +477,11 @@ describe("Ps CLI", () => {
     });
     const parsed = JSON.parse(logs.join("")) as { restoreOutcome: string; nodeKind: string; podNamespace: string; agentActivity: unknown }[];
     expect(Array.isArray(parsed)).toBe(true);
-    expect(parsed[0]!.restoreOutcome).toBe("resumed");
-    expect(parsed[0]!.nodeKind).toBe("agent");
-    expect(parsed[0]!.podNamespace).toBe("dev");
-    expect(parsed[0]!.agentActivity).toMatchObject({
+    const firstNode = must(parsed[0], "first node");
+    expect(firstNode.restoreOutcome).toBe("resumed");
+    expect(firstNode.nodeKind).toBe("agent");
+    expect(firstNode.podNamespace).toBe("dev");
+    expect(firstNode.agentActivity).toMatchObject({
       state: "idle",
       reason: "idle_status_bar",
       evidenceSource: "pane_heuristic",
@@ -570,8 +575,9 @@ describe("Ps CLI", () => {
       await makeCmd().parseAsync(["node", "rig", "ps", "--nodes", "-A"]);
     });
     const lines = logs.join("\n").split("\n");
-    expect(lines[1]).toContain("…");
-    expect(lines[1]!.length).toBeLessThan(180);
+    const rowLine = must(lines[1], "node table row");
+    expect(rowLine).toContain("…");
+    expect(rowLine.length).toBeLessThan(180);
   });
 
   it("ps (no flag) still works backward compatible", async () => {
@@ -657,7 +663,7 @@ describe("Ps CLI", () => {
       await makeCmd().parseAsync(["node", "rig", "ps", "--json"]);
     });
     const parsed = JSON.parse(logs.join("")) as { lifecycleState: string }[];
-    expect(parsed[0]!.lifecycleState).toBe("recoverable");
+    expect(must(parsed[0], "first ps entry").lifecycleState).toBe("recoverable");
   });
 
   it("ps --nodes prints LIFECYCLE column with per-node abbreviated state", async () => {
@@ -710,7 +716,7 @@ describe("Ps CLI", () => {
       await makeCmd().parseAsync(["node", "rig", "ps", "--nodes", "-A", "--json"]);
     });
     const parsed = JSON.parse(logs.join("")) as { lifecycleState: string }[];
-    expect(parsed[0]!.lifecycleState).toBe("recoverable");
+    expect(must(parsed[0], "first node entry").lifecycleState).toBe("recoverable");
   });
 
   // L3-followup: trustworthy and scale-safe rig ps.
@@ -724,8 +730,9 @@ describe("Ps CLI", () => {
       });
       const parsed = JSON.parse(logs.join("")) as { name: string; rigName: string }[];
       expect(Array.isArray(parsed)).toBe(true);
-      expect(parsed[0]!.name).toBe("alpha");
-      expect(parsed[0]!.rigName).toBe("alpha");
+      const firstEntry = must(parsed[0], "first ps entry");
+      expect(firstEntry.name).toBe("alpha");
+      expect(firstEntry.rigName).toBe("alpha");
     });
 
     it("ps --json without flags emits a bare array (back-compat)", async () => {
@@ -767,8 +774,9 @@ describe("Ps CLI", () => {
       });
       const parsed = JSON.parse(logs.join("")) as { entries: { rigName: string; status: string; lifecycleState: string; nodeCount?: number }[] };
       // Envelope (because --fields specified)
-      expect(parsed.entries[0]).toEqual({ rigName: "alpha", status: "partial", lifecycleState: "degraded" });
-      expect(parsed.entries[0]!.nodeCount).toBeUndefined();
+      const firstEntry = must(parsed.entries[0], "first projected entry");
+      expect(firstEntry).toEqual({ rigName: "alpha", status: "partial", lifecycleState: "degraded" });
+      expect(firstEntry.nodeCount).toBeUndefined();
     });
 
     it("ps --json --summary emits aggregate-only shape", async () => {
@@ -800,7 +808,7 @@ describe("Ps CLI", () => {
       const parsed = JSON.parse(logs.join("")) as { entries: { name: string }[] };
       // Envelope because --filter specified
       expect(parsed.entries).toHaveLength(1);
-      expect(parsed.entries[0]!.name).toBe("a");
+      expect(must(parsed.entries[0], "first filtered entry").name).toBe("a");
     });
 
     it("ps --filter lifecycleState=attention_required narrows entries", async () => {
@@ -813,7 +821,7 @@ describe("Ps CLI", () => {
       });
       const parsed = JSON.parse(logs.join("")) as { entries: { lifecycleState: string }[] };
       expect(parsed.entries).toHaveLength(1);
-      expect(parsed.entries[0]!.lifecycleState).toBe("attention_required");
+      expect(must(parsed.entries[0], "first filtered entry").lifecycleState).toBe("attention_required");
     });
 
     it("ps --filter rejects unknown keys with actionable error and exits 1", async () => {

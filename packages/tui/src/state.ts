@@ -214,8 +214,9 @@ function reduce(state: ViewState, action: Action, snap: FleetSnapshot): ViewStat
       return syncSelection(resetContent({ ...next, section: "scopes", project: { id: project.id, root: project.root }, drill: [], scopesMission: null, scopesSelected: null, executionOpen: null, scopesNarrative: false, filter: "", expanded: [], viewTab: "table" }), snap);
     }
     case "project-source": {
-      if (!state.project || snap.projectRead?.id !== state.project.id || snap.projectRead?.root !== state.project.root) return { ...next, lastError: "Selected project read is pending" };
-      const entry = snap.projects?.projects.find(p => p.id === state.project!.id && p.root === state.project!.root);
+      const project = state.project;
+      if (!project || !snap.projectRead || snap.projectRead.id !== project.id || snap.projectRead.root !== project.root) return { ...next, lastError: "Selected project read is pending" };
+      const entry = snap.projects?.projects.find(p => p.id === project.id && p.root === project.root);
       const missionSource = state.scopesMission ? snap.projectSources?.[state.scopesMission] : null;
       const sliceDir = state.scopesSelected?.slice ?? snap.sliceDetailName;
       const source = sliceDir && state.scopesMission ? snap.scopes?.find(m => m.mission === state.scopesMission)?.slices.find(s => s.dirName === sliceDir)?.sourcePath : missionSource ?? entry?.sourcePath;
@@ -487,7 +488,7 @@ function syncSelection(state: ViewState, snap: FleetSnapshot): ViewState {
 
 export function findAgent(snap: FleetSnapshot, name: string, target?: { host: string; rig?: string | undefined; pod?: string | undefined }): LocatedSeat | null {
   const matches = agentMatches(snap, name, target);
-  return matches.length === 1 ? matches[0]! : null;
+  return matches.length === 1 ? (matches[0] ?? null) : null;
 }
 
 export function findSpec(snap: FleetSnapshot, name: string, kind?: SpecKind): SpecEntry | null {
@@ -504,7 +505,7 @@ export function findAgentBySession(snap: FleetSnapshot, session: string, hostId?
       for (const pod of rig.pods)
         for (const agent of pod.agents)
           if (agent.session === session && (!hostId || (host.id ?? host.name) === hostId)) matches.push({ host, rig, pod, agent });
-  return matches.length === 1 ? matches[0]! : null;
+  return matches.length === 1 ? (matches[0] ?? null) : null;
 }
 
 function rigMatches(snap: FleetSnapshot, name: string, hostName?: string) {
@@ -515,7 +516,7 @@ function rigMatches(snap: FleetSnapshot, name: string, hostName?: string) {
 
 export function findRig(snap: FleetSnapshot, name: string, hostName?: string): LocatedRig | null {
   const matches = rigMatches(snap, name, hostName);
-  return matches.length === 1 ? matches[0]! : null;
+  return matches.length === 1 ? (matches[0] ?? null) : null;
 }
 
 export function agentsRunningSpec(snap: FleetSnapshot, specName: string): string[] {
@@ -680,7 +681,7 @@ export function computeExplorerRows(state: ViewState, snap: FleetSnapshot): Expl
       if (snap.projects === undefined) rows.push(...scopesExplorerRows(snap.scopes, new Set(state.expanded), "  "));
       for (const project of snap.projects?.projects ?? []) {
         rows.push({ label: `  ${state.project?.id === project.id ? "●" : "○"} ${project.id}${project.error ? " !" : ""}`, key: `project:${project.id}`, action: { type: "project-select", id: project.id } });
-        if (state.project?.id === project.id && state.project.root === project.root && snap.projectRead?.id === project.id && snap.projectRead.root === project.root)
+        if (state.project && snap.projectRead && state.project.id === project.id && state.project.root === project.root && snap.projectRead.id === project.id && snap.projectRead.root === project.root)
           rows.push(...scopesExplorerRows(snap.scopes, new Set(state.expanded), "    "));
       }
       if (state.history?.length) rows.push({ label: "  Back", key: "project:back", action: { type: "back" } });

@@ -9,6 +9,7 @@ import { restoreCommand } from "../src/commands/restore.js";
 import { DaemonClient } from "../src/client.js";
 import { STATE_FILE, type LifecycleDeps, type DaemonState } from "../src/daemon-lifecycle.js";
 import type { StatusDeps } from "../src/commands/status.js";
+import { must } from "./helpers/must.js";
 
 function mockLifecycleDeps(overrides?: Partial<LifecycleDeps>): LifecycleDeps {
   return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
@@ -85,11 +86,11 @@ function unhealthyDeps(): StatusDeps {
 // Mock daemon server
 function createMockDaemon() {
   const server = http.createServer((req, res) => {
-    const url = new URL(req.url!, "http://localhost");
+    const url = new URL(req.url ?? "/", "http://localhost");
 
     // POST /api/rigs/:rigId/snapshots
     if (req.method === "POST" && (/^\/api\/rigs\/[^/]+\/snapshots$/.exec(url.pathname))) {
-      const rigId = url.pathname.split("/")[3]!;
+      const rigId = must(url.pathname.split("/")[3], "rigId segment");
       if (rigId === "missing") {
         res.writeHead(404, { "Content-Type": "application/json" });
         res.end(JSON.stringify({ error: "rig not found" }));
@@ -118,7 +119,7 @@ function createMockDaemon() {
     // POST /api/rigs/:rigId/restore/:snapshotId
     if (req.method === "POST" && (/^\/api\/rigs\/[^/]+\/restore\/[^/]+$/.exec(url.pathname))) {
       const parts = url.pathname.split("/");
-      const snapshotId = parts[5]!;
+      const snapshotId = must(parts[5], "snapshotId segment");
       if (snapshotId === "missing") {
         res.writeHead(404, { "Content-Type": "application/json" });
         res.end(JSON.stringify({ error: "snapshot not found" }));
@@ -233,7 +234,7 @@ function createMockDaemon() {
 
   return {
     server,
-    close: () => new Promise<void>((r) => server.close(() => r())),
+    close: () => new Promise<void>((r) => server.close(() => { r(); })),
     listen: () => new Promise<number>((r) => {
       server.listen(0, "127.0.0.1", () => {
         const addr = server.address();
@@ -327,8 +328,8 @@ describe("rig snapshot + restore", () => {
     const program = new Command();
     program.addCommand(snapshotCommand({ ...runningDeps(port), clientFactory: () => asDaemonClient({ get }) }));
     const logs = await captureLogs(() => program.parseAsync(["node", "rig", "snapshot", "list", "rig-1"]));
-    const goodLine = logs.find((l) => l.includes("snap-good"))!;
-    const badLine = logs.find((l) => l.includes("snap-bad"))!;
+    const goodLine = must(logs.find((l) => l.includes("snap-good")), "snap-good line");
+    const badLine = must(logs.find((l) => l.includes("snap-bad")), "snap-bad line");
     expect(goodLine).not.toContain("DAMAGED");
     expect(badLine).toContain("DAMAGED: its saved data is not JSON (cannot be restored)");
     expect(logs.join("\n")).toContain("Take a fresh one with 'rig snapshot rig-1'.");

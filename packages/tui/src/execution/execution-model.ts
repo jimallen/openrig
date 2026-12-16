@@ -61,6 +61,10 @@ function record(value: unknown): Record<string, unknown> {
     : {};
 }
 
+function list<T>(value: T[] | null | undefined): T[] {
+  return Array.isArray(value) ? value : [];
+}
+
 function rawStr(value: unknown): string {
   if (typeof value === "string" || typeof value === "number" || typeof value === "boolean" || typeof value === "bigint" || value === null || value === undefined) {
     return String(value);
@@ -148,14 +152,18 @@ function rungCell(ladder: Record<string, unknown>, rung: Rung): RungCell {
 
 /** Highest rung actually confirmed (true / built sha), 0 = nothing confirmed. */
 function reachedRank(cells: Record<Rung, RungCell>): number {
-  for (let i = RUNGS.length - 1; i >= 0; i--) if (cells[RUNGS[i]!].state === "yes") return i + 1;
+  for (let i = RUNGS.length - 1; i >= 0; i--) {
+    const rung = RUNGS[i];
+    if (rung !== undefined && cells[rung].state === "yes") return i + 1;
+  }
   return 0;
 }
 
 /** The evidence fact in words: the highest confirmed rung, or the reason nothing is. */
 function evidenceText(cells: Record<Rung, RungCell>, rank: number): string {
   if (rank === 0) return cells.built.state === "undetermined" ? "no candidate recorded" : "nothing confirmed";
-  const rung = RUNGS[rank - 1]!;
+  const rung = RUNGS[rank - 1];
+  if (rung === undefined) throw new Error(`Invalid rung rank: ${String(rank)}`);
   return rung === "built" ? `built ${shortSha(cells.built.value)}` : RUNG_WORD[rung];
 }
 
@@ -185,15 +193,16 @@ function sliceName(scope: SliceScopeSnap | null, dir: string): string {
 
 function sliceFacts(execution: ExecutionViewSnap, scopes: readonly MissionScopesSnap[] | undefined): SliceFacts[] {
   const missionScopes = scopes?.find((item) => item.mission === execution.mission);
-  const seq = execution.q2_sequencing ?? [];
+  const seq = list(execution.q2_sequencing);
   const care = execution.q3_care ?? [];
-  const lanes = execution.q1_lanes ?? [];
-  const parks = execution.q5_park ?? [];
-  return (execution.q4_ladder ?? []).map((ladder, index) => {
+  const lanes = list(execution.q1_lanes);
+  const parks = list(execution.q5_park);
+  return list(execution.q4_ladder).map((ladder, index) => {
     const id = str(ladder["slice_id"] ?? ladder["dir"]);
     const dir = str(ladder["dir"], id);
     const cells = Object.fromEntries(RUNGS.map((rung) => [rung, rungCell(ladder, rung)])) as Record<Rung, RungCell>;
     const seqIndex = seq.findIndex((item) => item["slice_id"] === id || item["dir"] === dir);
+    const sequencing = seqIndex >= 0 ? seq[seqIndex] ?? null : null;
     const scope = missionScopes?.slices.find((slice) => slice.id === id || slice.dirName === dir) ?? null;
     const lane = lanes.find((candidate) => candidate["slice"] === id) ?? null;
     return {
@@ -205,7 +214,7 @@ function sliceFacts(execution: ExecutionViewSnap, scopes: readonly MissionScopes
       readiness: execution.readiness?.slices.find(s => s.scope === dir)?.readiness ?? scope?.readiness ?? null,
       cells,
       rank: reachedRank(cells),
-      sequencing: seqIndex >= 0 ? seq[seqIndex]! : null,
+      sequencing,
       care: care.find((item) => item["slice_id"] === id) ?? null,
       scope,
       lane,
@@ -251,7 +260,10 @@ function problemText(slice: SliceFacts): string | null {
   const needs = record(activity["needs_input"]);
   if (Number(needs["count"] ?? 0) > 0) return `needs input: ${str(needs["reason"], String(needs["count"]))}`;
   const blocked = blockerText(slice.sequencing?.["blocked_on_rows"], "blocker");
-  if (blocked) return blocked.split(" · own row ")[0]!;
+  if (blocked) {
+    const [first = blocked] = blocked.split(" · own row ");
+    return first;
+  }
   const pickup = slice.park?.["pickup_state"];
   if (slice.park && pickup !== "working") {
     const age = slice.park["age_minutes"] != null ? ` ${rawStr(slice.park["age_minutes"])} min` : "";
@@ -368,7 +380,11 @@ function graphChunk(execution: ExecutionViewSnap, members: SliceFacts[], width: 
     const boxes = chunk.map(slice => graphNode(slice, nodeWidth));
     const zones = chunk.map((slice, index) => ({ start: index * (nodeWidth + gap), end: index * (nodeWidth + gap) + nodeWidth, action: sliceAction(execution, slice) }));
     for (let line = 0; line < 6; line++) {
-      const segs = boxes.flatMap((box, index) => [...(index ? [{ text: " ".repeat(gap) }] : []), ...box[line]!.segs!]);
+      const segs = boxes.flatMap((box, index) => {
+        const rowLine = box[line];
+        if (!rowLine?.segs) throw new Error(`graphNode missing segmented line ${String(line)}`);
+        return [...(index ? [{ text: " ".repeat(gap) }] : []), ...rowLine.segs];
+      });
       out.push({ text: segs.map(seg => seg.text).join(""), segs, zones });
     }
     if (start + perRow < members.length) out.push(semantic([{ text: "  ↓ next in plan order · dependencies above", token: "chrome" }], width));
@@ -379,12 +395,13 @@ function graphChunk(execution: ExecutionViewSnap, members: SliceFacts[], width: 
 function planningLines(execution: ExecutionViewSnap, width: number, wave?: string, expanded = false): ContentLine[] {
   const guidance = (execution.planning_guidance ?? []).filter(item => item.wave === wave &&
     (expanded || (wave ? item.label !== "Review" : item.label === "Integration decision")));
-  if (!guidance.length) return [];
+  const [firstGuidance] = guidance;
+  if (!firstGuidance) return [];
   return wrapDetailLines([
     sectionRule(`Authored guidance${wave ? " · " + wave : " · mission"}`, width),
     { text: "  Admission guides decisions. Executable dependencies, proof and custody are separate facts." },
     ...guidance.map(item => ({ text: `  ${item.label}: ${item.text}` })),
-    { text: `  Source: ${guidance[0]!.source.replace(/#.*$/s, "")} · arrangement${wave ? ".waves" : ""}` },
+    { text: `  Source: ${firstGuidance.source.replace(/#.*$/s, "")} · arrangement${wave ? ".waves" : ""}` },
   ], width);
 }
 
@@ -405,7 +422,7 @@ function warningLines(mark: string, body: string, width: number): ContentLine[] 
 }
 
 function unreadSourceLines(execution: ExecutionViewSnap, width: number): ContentLine[] {
-  const queueDb = record(execution.sources?.["queue_db"]);
+  const queueDb = record(record(execution.sources)["queue_db"]);
   const lines: ContentLine[] = [];
   for (const [field, label] of UNREAD_SOURCE_FIELDS) {
     const reason = queueDb[field];
@@ -448,7 +465,7 @@ function collectIndeterminate(execution: ExecutionViewSnap, slices: SliceFacts[]
     const first = RUNGS.find((rung) => slice.cells[rung].state === "undetermined");
     if (first) add(RUNG_WORD[first], slice.id, slice.cells[first].basis);
   }
-  for (const lane of execution.q1_lanes ?? []) {
+  for (const lane of list(execution.q1_lanes)) {
     const activity = record(lane["activity"]);
     if (activity["activity"] === INDETERMINATE) add("activity", str(lane["slice"] ?? lane["qitem_id"], "lane"), activity["basis"]);
   }
@@ -457,13 +474,15 @@ function collectIndeterminate(execution: ExecutionViewSnap, slices: SliceFacts[]
 
 function evidenceDetail(execution: ExecutionViewSnap, slices: SliceFacts[], width: number, timeZone = hostTimeZone()): ContentLine[] {
   const attributed = slices.filter(slice => slice.readiness?.configured);
-  const gitBasis = str(record(execution.sources?.["git"])["basis"], "(no git source cell)");
+  const gitBasis = str(record(record(execution.sources)["git"])["basis"], "(no git source cell)");
   const lines: ContentLine[] = [
     { text: `${execution.mission} · ${attributed.length ? "proof provenance" : "evidence gap"} · derived ${displayTime(execution.derived_at, timeZone) || "?"}` },
     { text: "" },
   ];
   if (attributed.length) {
-    lines.push(...wrapDetailLines([{ text: "  Mission proof revision: " + execution.readiness!.revision }], width));
+    const readiness = execution.readiness;
+    if (!readiness) throw new Error(`Mission ${execution.mission} has configured slice readiness without mission readiness`);
+    lines.push(...wrapDetailLines([{ text: "  Mission proof revision: " + readiness.revision }], width));
     for (const slice of attributed) lines.push(
       { text: "" }, listItem(slice.id + " · " + slice.name, open(`slice:${slice.id}`)),
       ...proofProvenanceLines(slice.readiness, width),
@@ -489,7 +508,7 @@ function overviewLines(execution: ExecutionViewSnap, scopes: readonly MissionSco
   const slices = sliceFacts(execution, scopes);
   const live = slices.filter(slice => stateWord(slice) === "working").length;
   const problems = slices.filter(slice => problemText(slice)).length;
-  const build = shortSha(record(execution.sources?.["build_info"])["commit"]);
+  const build = shortSha(record(record(execution.sources)["build_info"])["commit"]);
   const active = slices.filter(slice => slice.work.length || problemText(slice));
   const needsHuman = slices.filter(slice => problemText(slice)?.startsWith("needs input"));
   const attributed = slices.some(slice => slice.readiness?.configured);
@@ -523,10 +542,10 @@ function overviewLines(execution: ExecutionViewSnap, scopes: readonly MissionSco
   ], width)];
 
   lines.push(fact("NOW", nowText, active.length ? "ok" : "dim"));
-  if (active.length) {
-    const first = active[0]!;
-    const detail = problemText(first) ?? str(first.work[0]?.["summary"], "Open the slice for queue and activity evidence");
-    lines.push(semanticAction([{ text: "  " + detail, token: problemText(first) ? "warn" : "bright" }], sliceAction(execution, first), width));
+  const [firstActive] = active;
+  if (firstActive) {
+    const detail = problemText(firstActive) ?? str(firstActive.work[0]?.["summary"], "Open the slice for queue and activity evidence");
+    lines.push(semanticAction([{ text: "  " + detail, token: problemText(firstActive) ? "warn" : "bright" }], sliceAction(execution, firstActive), width));
   }
   lines.push(fact("NEXT", nextValue, next ? "accentBright" : "dim"));
   lines.push(fact("PROGRESS", progress, "bright"));
@@ -543,9 +562,13 @@ function overviewLines(execution: ExecutionViewSnap, scopes: readonly MissionSco
   for (const slice of slices) waves.set(waveOf(slice), [...(waves.get(waveOf(slice)) ?? []), slice]);
   for (const [wave, members] of waves) lines.push(...waveRows(execution, wave, members, width));
   const provenanceAction = attributed || unknown > 0 ? open("evidence") : open("sources");
+  const readinessState = execution.readiness?.state;
+  if (attributed && unknown === 0 && readinessState === undefined) {
+    throw new Error(`Mission ${execution.mission} has configured slice readiness without mission readiness`);
+  }
   const provenance: SemanticSeg[] = [
     { text: "  provenance · ", token: "dim" },
-    { text: attributed ? `proof judgments · ${String(done)}/${String(slices.length)} ready${unknown ? ` · ${String(unknown)} legacy unknown` : ""}` : unknown > 0 ? `evidence gap ${String(unknown)}/${String(slices.length)} unknown` : `daemon build ${build}`, token: unknown > 0 || (attributed && execution.readiness!.state === "unknown") ? "warn" : "dim" },
+    { text: attributed ? `proof judgments · ${String(done)}/${String(slices.length)} ready${unknown ? ` · ${String(unknown)} legacy unknown` : ""}` : unknown > 0 ? `evidence gap ${String(unknown)}/${String(slices.length)} unknown` : `daemon build ${build}`, token: unknown > 0 || (attributed && readinessState === "unknown") ? "warn" : "dim" },
   ];
   const localTime = displayTime(execution.derived_at, timeZone);
   if (provenance.reduce((n, s) => n + s.text.length, 0) + localTime.length + 3 <= width) {
@@ -781,8 +804,8 @@ function sliceDetail(
 }
 
 function laneDetail(execution: ExecutionViewSnap, key: string): ContentLine[] | null {
-  const lane = (execution.q1_lanes ?? []).find((item) => laneKey(item) === key);
-  const park = (execution.q5_park ?? []).find((item) => `lane:${str(item["qitem_id"])}` === key || `park:${str(item["qitem_id"])}` === key);
+  const lane = list(execution.q1_lanes).find((item) => laneKey(item) === key);
+  const park = list(execution.q5_park).find((item) => `lane:${str(item["qitem_id"])}` === key || `park:${str(item["qitem_id"])}` === key);
   if (!lane && !park) return null;
   const activity = record(lane?.["activity"]);
   const needs = record(activity["needs_input"]);
@@ -832,7 +855,7 @@ function laneDetail(execution: ExecutionViewSnap, key: string): ContentLine[] | 
 
 function sourcesDetail(execution: ExecutionViewSnap, timeZone = hostTimeZone(), width = 96): ContentLine[] {
   const lines: ContentLine[] = [{ text: `sources behind ${execution.mission} · derived ${displayTime(execution.derived_at, timeZone) || "?"}` }];
-  for (const [name, raw] of Object.entries(execution.sources ?? {})) {
+  for (const [name, raw] of Object.entries(record(execution.sources))) {
     const cell = record(raw);
     lines.push({ text: "" });
     lines.push(sectionRule(name));
@@ -898,8 +921,10 @@ export function executionSliceStripLines(
   if (!slice) return [{ text: "" }, sectionRule("EXECUTION · not in projection", width), { text: "  slice absent from the mission execution projection" }];
   const activity = record(slice.lane?.["activity"]);
   const problem = problemText(slice);
-  const unconfirmed = RUNGS.filter((rung) => slice.cells[rung].state === "undetermined").map((rung) => RUNG_WORD[rung]);
-  const evidence = `${evidenceText(slice.cells, slice.rank)}${unconfirmed.length ? ` · ${unconfirmed.join(" / ")} unconfirmed (${slice.cells[RUNGS.find((rung) => slice.cells[rung].state === "undetermined")!].basis})` : ""}`;
+  const unconfirmedRungs = RUNGS.filter((rung) => slice.cells[rung].state === "undetermined");
+  const [firstUnconfirmed] = unconfirmedRungs;
+  const unconfirmed = unconfirmedRungs.map((rung) => RUNG_WORD[rung]);
+  const evidence = `${evidenceText(slice.cells, slice.rank)}${firstUnconfirmed ? ` · ${unconfirmed.join(" / ")} unconfirmed (${slice.cells[firstUnconfirmed].basis})` : ""}`;
   const liveWord = slice.lane ? str(activity["activity"], "claimed") : "no claimed lane";
   const declaredWord = declared?.trim().toLowerCase() || "no declared status";
   const next = (DECLARED_DONE.has(declaredWord) || declaredWord === "retired" || declaredWord === "deferred" || declaredWord === "closed-deferred") && !slice.lane

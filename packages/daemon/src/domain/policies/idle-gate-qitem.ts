@@ -65,8 +65,9 @@ export function makeIdleGateQitemPolicy(deps: IdleGateQitemDeps): Policy {
       // these states, so it is excluded BY CONSTRUCTION → never fires
       // (AC: not-claimable → no wake).
       const rows = deps.queueItems.idleGateCandidates(seat);
-      const directoryFiltered = deps.seatDirectory
-        ? rows.filter((r) => !r.destinationTarget || !isPriorNodeDestination(classifyDestinationNodeViaDirectory(deps.seatDirectory!, seat, r.destinationTarget)))
+      const seatDirectory = deps.seatDirectory;
+      const directoryFiltered = seatDirectory
+        ? rows.filter((r) => !r.destinationTarget || !isPriorNodeDestination(classifyDestinationNodeViaDirectory(seatDirectory, seat, r.destinationTarget)))
         : rows;
       const candidateGates = directoryFiltered
         .map((r) => ({
@@ -105,7 +106,8 @@ export function makeIdleGateQitemPolicy(deps: IdleGateQitemDeps): Policy {
         );
         return !isPriorNodeDestination(status);
       });
-      if (gated.length === 0) {
+      const primary = gated[0];
+      if (!primary) {
         return { action: "skip", reason: "no_pending_gate" };
       }
       if (activity.needsInput.count > 0) {
@@ -164,7 +166,6 @@ export function makeIdleGateQitemPolicy(deps: IdleGateQitemDeps): Policy {
       // still recorded the receipt, and the seat was never woken again until an
       // unrelated transition released it. Suppression must rest on evidence the
       // wake ARRIVED, never on the decision to attempt one.
-      const primary = gated[0]!;
       const message =
         job.message ??
         buildIdleGateMessage({ seat, qitemId: primary.qitemId, roles: primary.roles, pendingCount: gated.length });

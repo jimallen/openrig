@@ -17,6 +17,7 @@ import { removeOwnedTemp } from "@openrig/daemon/owned-temp";
 import { upCommand } from "../src/commands/up.js";
 import { DaemonClient } from "../src/client.js";
 import { STATE_FILE, type LifecycleDeps } from "../src/daemon-lifecycle.js";
+import { must } from "./helpers/must.js";
 
 const REPO_ROOT = fileURLToPath(new URL("../../..", import.meta.url));
 const STARTER_DIR = nodePath.join(REPO_ROOT, "packages", "daemon", "specs", "rigs", "launch", "starter");
@@ -51,19 +52,20 @@ describe("HarnessTax 3B.1 (U7) — Declared configurations (--preset / --seat / 
   it("F6: starter ships a valid configurations.yaml with recommended, all-claude, and all-codex only (no all-pi / pi)", () => {
     const declared = readDeclaredConfigurations(STARTER_DIR);
     expect(declared).not.toBeNull();
+    const starterConfig = must(declared, "starter configurations");
     const authored = authoredMapping(STARTER_RIG);
-    expect(() => checkDeclaredConfigurations(declared!, authored)).not.toThrow();
+    expect(() => { checkDeclaredConfigurations(starterConfig, authored); }).not.toThrow();
 
-    expect(Object.keys(declared!.presets).sort()).toEqual(["all-claude", "all-codex", "recommended"]);
-    expect(Object.keys(declared!.seats["dev.build"]!.runtimes).sort()).toEqual(["claude-code", "codex"]);
-    expect(Object.keys(declared!.seats["dev.review"]!.runtimes).sort()).toEqual(["claude-code", "codex"]);
+    expect(Object.keys(starterConfig.presets).sort()).toEqual(["all-claude", "all-codex", "recommended"]);
+    expect(Object.keys(must(starterConfig.seats["dev.build"], "dev.build seat").runtimes).sort()).toEqual(["claude-code", "codex"]);
+    expect(Object.keys(must(starterConfig.seats["dev.review"], "dev.review seat").runtimes).sort()).toEqual(["claude-code", "codex"]);
 
-    const allClaude = resolveConfiguration(declared!, authored, { runtime: "claude-code" });
+    const allClaude = resolveConfiguration(starterConfig, authored, { runtime: "claude-code" });
     expect(allClaude.preset).toBe("all-claude");
     expect(allClaude.mapping).toEqual({ "dev.build": "claude-code", "dev.review": "claude-code" });
 
     // Starter does not declare pi -> refused loudly
-    expect(() => resolveConfiguration(declared!, authored, { runtime: "pi" })).toThrow(ConfigurationError);
+    expect(() => resolveConfiguration(starterConfig, authored, { runtime: "pi" })).toThrow(ConfigurationError);
   });
 
   it("--runtime maps all non-terminal seats, keeps terminal seats intact, and refuses undeclared runtimes loudly", () => {
@@ -117,7 +119,7 @@ presets:
     fs.writeFileSync(rigPath, rigYaml, "utf-8");
     fs.writeFileSync(nodePath.join(tmp, "configurations.yaml"), configWithoutModels, "utf-8");
 
-    const declared = readDeclaredConfigurations(tmp)!;
+    const declared = must(readDeclaredConfigurations(tmp), "declared configurations");
     const chosen = resolveConfiguration(declared, authoredMapping(rigPath), { preset: "all-claude" });
     expect(() => applyDeclaredConfigurationToYaml(rigYaml, declared, chosen)).toThrow(ConfigurationError);
     expect(() => applyDeclaredConfigurationToYaml(rigYaml, declared, chosen)).toThrow(/dev\.review.*gpt-6-astra.*claude-code/);
@@ -162,14 +164,15 @@ presets:
     fs.writeFileSync(rigPath, rigYaml, "utf-8");
     fs.writeFileSync(nodePath.join(tmp, "configurations.yaml"), configWithModels, "utf-8");
 
-    const declared = readDeclaredConfigurations(tmp)!;
+    const declared = must(readDeclaredConfigurations(tmp), "declared configurations");
     const allClaude = resolveConfiguration(declared, authoredMapping(rigPath), { preset: "all-claude" });
     const { stagingDir, rigSpecPath } = stageConfiguration(tmp, rigPath, declared, allClaude);
     try {
       const staged = parseYaml(fs.readFileSync(rigSpecPath, "utf-8")) as {
         pods: { members: { id: string; runtime: string; model?: string }[] }[];
       };
-      const review = staged.pods[0]!.members.find((m) => m.id === "review")!;
+      const firstStagedPod = must(staged.pods[0], "first staged pod");
+      const review = must(firstStagedPod.members.find((m) => m.id === "review"), "review member");
       expect(review.runtime).toBe("claude-code");
       expect(review.model).toBe("claude-opus-4-6");
     } finally {
@@ -181,17 +184,19 @@ presets:
     const transformed = parseYaml(applyDeclaredConfigurationToYaml(rigYaml, declared, seatOnly)) as {
       pods: { members: { id: string; runtime: string; model?: string }[] }[];
     };
-    expect(transformed.pods[0]!.members.find((m) => m.id === "build")?.model).toBe("gpt-6-astra");
-    expect(transformed.pods[0]!.members.find((m) => m.id === "review")?.model).toBe("gpt-6-astra");
+    const firstTransformedPod = must(transformed.pods[0], "first transformed pod");
+    expect(firstTransformedPod.members.find((m) => m.id === "build")?.model).toBe("gpt-6-astra");
+    expect(firstTransformedPod.members.find((m) => m.id === "review")?.model).toBe("gpt-6-astra");
 
     // Starter's explicit `claude-code: null` clears gpt-6-astra intentionally when switching dev.review to claude-code
-    const starterDecl = readDeclaredConfigurations(STARTER_DIR)!;
+    const starterDecl = must(readDeclaredConfigurations(STARTER_DIR), "starter declared configurations");
     const starterClaude = resolveConfiguration(starterDecl, authoredMapping(STARTER_RIG), { preset: "all-claude" });
     const starterTransformed = parseYaml(applyDeclaredConfigurationToYaml(fs.readFileSync(STARTER_RIG, "utf-8"), starterDecl, starterClaude)) as {
       pods: { members: { id: string; runtime: string; model?: string }[] }[];
     };
-    expect(starterTransformed.pods[0]!.members.find((m) => m.id === "review")?.runtime).toBe("claude-code");
-    expect(starterTransformed.pods[0]!.members.find((m) => m.id === "review")?.model).toBeUndefined();
+    const firstStarterPod = must(starterTransformed.pods[0], "first starter pod");
+    expect(firstStarterPod.members.find((m) => m.id === "review")?.runtime).toBe("claude-code");
+    expect(firstStarterPod.members.find((m) => m.id === "review")?.model).toBeUndefined();
   });
 
   it("U1 + F2 + F3: `rig up` on a local spec and on a library spec sends the real spec path, real specSourceRef, untouched cwdOverride, and configuration choice", async () => {
@@ -284,7 +289,7 @@ presets:
     });
     await cmdHost.parseAsync(["node", "rig", "starter", "--host", "sparky", "--preset", "all-claude", "--json"]);
     expect(process.exitCode).toBe(1);
-    expect(JSON.parse(logs[0]!)).toMatchObject({ ok: false, code: "configuration_not_supported_remote" });
+    expect(JSON.parse(must(logs[0], "JSON log output"))).toMatchObject({ ok: false, code: "configuration_not_supported_remote" });
 
     // F5: .rigbundle with --preset refuses loudly with configuration_not_applicable
     process.exitCode = undefined;
@@ -295,7 +300,7 @@ presets:
     const cmdBundle = upCommand({ lifecycleDeps: makeRunningLifecycleDeps(), clientFactory: () => fakeClient });
     await cmdBundle.parseAsync(["node", "rig", "/tmp/demo.rigbundle", "--preset", "all-claude", "--json"]);
     expect(process.exitCode).toBe(1);
-    expect(JSON.parse(logs[0]!)).toMatchObject({ ok: false, code: "configuration_not_applicable" });
+    expect(JSON.parse(must(logs[0], "JSON log output"))).toMatchObject({ ok: false, code: "configuration_not_applicable" });
     expect(logs[0]).toContain("rig bundle create --preset/--seat");
   });
 });

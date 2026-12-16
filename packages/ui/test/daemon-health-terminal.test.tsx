@@ -22,7 +22,7 @@ class MockWS {
     instances.push(this);
     setTimeout(() => this.onopen?.(), 0);
   }
-  send() {}
+  send() { /* noop */ }
   close() { this.closeCalled = true; this.readyState = 3; }
   static OPEN = 1;
 }
@@ -37,14 +37,14 @@ vi.mock("@xterm/xterm", () => ({
       this.child.className = "xterm";
       el.appendChild(this.child);
     }
-    write() {}
-    onData() {}
-    onResize() {}
-    focus() {}
-    scrollToBottom() {}
-    attachCustomWheelEventHandler() {}
+    write() { /* noop */ }
+    onData() { /* noop */ }
+    onResize() { /* noop */ }
+    focus() { /* noop */ }
+    scrollToBottom() { /* noop */ }
+    attachCustomWheelEventHandler() { /* noop */ }
     dispose() { this.child?.remove(); this.child = null; }
-    loadAddon() {}
+    loadAddon() { /* noop */ }
     cols = 80;
     rows = 24;
   },
@@ -83,11 +83,16 @@ const UNHEALTHY: DaemonHealthSignal = {
 };
 const HEALTHY: DaemonHealthSignal = { controlPlaneUnhealthy: false, evidence: null };
 
+function must<T>(value: T | null | undefined, label = "value"): T {
+  if (value == null) throw new Error(`Expected ${label} to be defined`);
+  return value;
+}
+
 describe("FocusedTerminal health-aware error disambiguation", () => {
   it("overrides the GENERIC broker-unavailable message when the control plane is unhealthy", async () => {
     const { getByTestId } = await renderWithHealth("dev@rig", UNHEALTHY);
     await act(() => {
-      instances[0]!.onclose?.({ code: 1011, reason: "terminal broker unavailable" });
+      must(instances[0], "MockWS instance").onclose?.({ code: 1011, reason: "terminal broker unavailable" });
       return Promise.resolve();
     });
     const el = getByTestId("focused-terminal-dev@rig");
@@ -98,7 +103,7 @@ describe("FocusedTerminal health-aware error disambiguation", () => {
   it("preserves the GENERIC broker-unavailable message when the control plane is healthy", async () => {
     const { getByTestId } = await renderWithHealth("dev@rig", HEALTHY);
     await act(() => {
-      instances[0]!.onclose?.({ code: 1011, reason: "terminal broker unavailable" });
+      must(instances[0], "MockWS instance").onclose?.({ code: 1011, reason: "terminal broker unavailable" });
       return Promise.resolve();
     });
     const el = getByTestId("focused-terminal-dev@rig");
@@ -109,7 +114,7 @@ describe("FocusedTerminal health-aware error disambiguation", () => {
   it("preserves a SPECIFIC session-missing error even when the control plane is unhealthy", async () => {
     const { getByTestId } = await renderWithHealth("dev@rig", UNHEALTHY);
     await act(() => {
-      instances[0]!.onclose?.({ code: 1008, reason: "session not found: dev@rig" });
+      must(instances[0], "MockWS instance").onclose?.({ code: 1008, reason: "session not found: dev@rig" });
       return Promise.resolve();
     });
     const el = getByTestId("focused-terminal-dev@rig");
@@ -120,7 +125,7 @@ describe("FocusedTerminal health-aware error disambiguation", () => {
   it("preserves a SPECIFIC pipe-pane failure even when the control plane is unhealthy", async () => {
     const { getByTestId } = await renderWithHealth("dev@rig", UNHEALTHY);
     await act(() => {
-      instances[0]!.onclose?.({ code: 1011, reason: "pipe-pane failed: boom" });
+      must(instances[0], "MockWS instance").onclose?.({ code: 1011, reason: "pipe-pane failed: boom" });
       return Promise.resolve();
     });
     const el = getByTestId("focused-terminal-dev@rig");

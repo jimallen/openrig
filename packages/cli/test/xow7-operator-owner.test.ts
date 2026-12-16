@@ -28,7 +28,7 @@ it("only sends a caller-supplied Authorization to a connection owned by the curr
     await host.get("/operator-probe", options);
     expect(seen).toEqual(["Bearer synthetic-operator-token", "Bearer synthetic-operator-token"]);
   } finally {
-    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+    await new Promise<void>((resolve, reject) => server.close((error) => { if (error) reject(error); else resolve(); }));
   }
 });
 
@@ -52,7 +52,7 @@ it("reports a write as unknown when a later redirect fails the ownership check",
     expect(requests).toBe(1);
     expect(checks).toBe(2);
   } finally {
-    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+    await new Promise<void>((resolve, reject) => server.close((error) => { if (error) reject(error); else resolve(); }));
   }
 });
 
@@ -99,7 +99,7 @@ it("refuses an unverified seat-origin POST before its body reaches the peer", as
     expect(proofAsks[0]?.body).not.toContain("orseat1_");
   } finally {
     vi.unstubAllEnvs();
-    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+    await new Promise<void>((resolve, reject) => server.close((error) => { if (error) reject(error); else resolve(); }));
   }
 });
 

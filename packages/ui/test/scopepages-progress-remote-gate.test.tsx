@@ -35,7 +35,7 @@ function install(hostMode: "local" | "remote-host" | "unknown") {
     }
     if (url.includes("/api/slices")) return Promise.resolve(json({ slices: [], totalCount: 0, filter: "all" }));
     const m = /\/api\/missions\/([^/?]+)/.exec(url);
-    if (m) return Promise.resolve(json({ missionId: decodeURIComponent(m[1]!), missionPath: "/ws/missions/m", slices: [], workflow_spec: null, topology: null }));
+    if (m?.[1] !== undefined) return Promise.resolve(json({ missionId: decodeURIComponent(m[1]), missionPath: "/ws/missions/m", slices: [], workflow_spec: null, topology: null }));
     if (url.includes("/api/files/roots")) return Promise.resolve(json({ roots: [{ name: "work", path: "/ws" }] }));
     if (url.includes("/api/files/read")) return Promise.resolve(json({ error: "not found" }, 404)); // genuine local absence
     return Promise.resolve(json({}, 404)); // scope-audit + everything else ⇒ data undefined (skips rail branch)
@@ -61,11 +61,11 @@ async function openProgressTab() {
   renderMissionProgress();
   const tab = await screen.findByTestId("project-tab-progress");
   fireEvent.click(tab);
-  await waitFor(() => expect(screen.getByTestId("mission-progress-panel")).toBeTruthy());
+  await waitFor(() => { expect(screen.getByTestId("mission-progress-panel")).toBeTruthy(); });
 }
 
 beforeEach(() => mockFetch.mockReset());
-afterEach(() => cleanup());
+afterEach(() => { cleanup(); });
 
 describe("R1 C4c — mission PROGRESS remote-gate (req-5, v1.2 known-remote-only)", () => {
   it("KNOWN-remote → LOCAL FILES NOT SHOWN, NOT 'NO PROGRESS YET', and zero /api/files/read", async () => {
@@ -83,8 +83,7 @@ describe("R1 C4c — mission PROGRESS remote-gate (req-5, v1.2 known-remote-only
     install("unknown");
     await openProgressTab();
     // the misleading gated flash must never appear during the unknown window
-    await waitFor(() =>
-      expect(screen.queryByTestId("mission-progress-empty") ?? screen.queryByTestId("mission-progress-panel")).toBeTruthy(),
+    await waitFor(() => { expect(screen.queryByTestId("mission-progress-empty") ?? screen.queryByTestId("mission-progress-panel")).toBeTruthy(); },
     );
     expect(screen.queryByTestId("mission-progress-remote-gated")).toBeNull();
   });

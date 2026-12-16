@@ -4,6 +4,7 @@ import { DaemonClient } from "../src/client.js";
 import { Command } from "commander";
 import { runProgram } from "../src/cli-error.js";
 import { verifiedHomeFetch } from "../src/verified-home-fetch.js";
+import { must } from "./helpers/must.js";
 import { SEAT_CREDENTIAL_ENV, SEAT_CREDENTIAL_HEADER } from "@openrig/daemon/seat-credential";
 
 // workspaces-06u5 (Jim, 2026-12-03: "writes and reads need no token"): the home terminal token is gone; the credential these refusals
@@ -34,7 +35,7 @@ it("explains when peer ownership cannot be proved before a write", async () => {
     expect(error.message).toMatch(/could not verify.*daemon/i);
     expect(seen).toEqual([]);
   } finally {
-    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+    await new Promise<void>((resolve, reject) => server.close((error) => { if (error) reject(error); else resolve(); }));
   }
 });
 
@@ -72,7 +73,7 @@ it("reports that an earlier redirect reached a server when the next peer cannot 
     expect(clientError).toMatchObject({ causeCode: "ERR_CREDENTIAL_REDIRECT_UNKNOWN", writeOutcome: "unknown" });
     expect(requests).toBe(2);
   } finally {
-    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+    await new Promise<void>((resolve, reject) => server.close((error) => { if (error) reject(error); else resolve(); }));
   }
 });
 
@@ -92,11 +93,11 @@ it.each([true, false])("reports the refusal through the CLI error path (json=%s)
     const program = new Command().option("--json").action(async () => { await client.post("/send", {}); });
     const out: string[] = [], err: string[] = [];
     const code = await runProgram(program, ["node", "rig", ...(json ? ["--json"] : [])], {
-      out: (line) => out.push(line), err: (line) => err.push(line), exit: () => {},
+      out: (line) => out.push(line), err: (line) => err.push(line), exit: () => { /* noop */ },
     });
     expect(code).toBe(1);
     expect(requests).toBe(0);
-    const parsed = json ? JSON.parse(out[0]!) as { error: { code: string; message: string } } : null;
+    const parsed = json ? JSON.parse(must(out[0], "JSON stdout line")) as { error: { code: string; message: string } } : null;
     const message = parsed ? parsed.error.message : err.join(" ");
     if (parsed) expect(parsed.error.code).toBe("ERR_CREDENTIAL_OWNER_UNVERIFIED");
     else expect(err.join(" ")).toContain("ERR_CREDENTIAL_OWNER_UNVERIFIED");
@@ -109,6 +110,6 @@ it.each([true, false])("reports the refusal through the CLI error path (json=%s)
     expect(message).toContain("credential and request were not sent");
     expect(message).toContain("Check the daemon's ownership");
   } finally {
-    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+    await new Promise<void>((resolve, reject) => server.close((error) => { if (error) reject(error); else resolve(); }));
   }
 });

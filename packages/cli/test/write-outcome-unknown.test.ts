@@ -141,7 +141,7 @@ describe("o9o.169: every queue write verb on one item says UNKNOWN and names the
   it.each(verbs)("rig queue %s", async (_verb, args) => {
     const daemon = await droppingDaemon();
     vi.stubEnv("OPENRIG_SESSION_NAME", "seat@rig");
-    vi.spyOn(console, "log").mockImplementation(() => {});
+    vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
     const printed: string[] = [];
     vi.spyOn(console, "error").mockImplementation((...line: unknown[]) => { printed.push(line.join(" ")); });
     const deps: QueueDeps = {
@@ -153,7 +153,7 @@ describe("o9o.169: every queue write verb on one item says UNKNOWN and names the
     const program = new Command();
     program.addCommand(queueCommand(deps));
     const code = await runProgram(program, ["node", "rig", "queue", ...args], {
-      out: (line) => printed.push(line), err: (line) => printed.push(line), exit: () => {},
+      out: (line) => printed.push(line), err: (line) => printed.push(line), exit: () => { /* noop */ },
     });
     const output = printed.join("\n");
 
@@ -167,7 +167,7 @@ describe("o9o.169: every queue write verb on one item says UNKNOWN and names the
   it("a queue write whose connection was refused was not delivered, and is not called indeterminate (control)", async () => {
     const url = await closedPort();
     vi.stubEnv("OPENRIG_SESSION_NAME", "seat@rig");
-    vi.spyOn(console, "log").mockImplementation(() => {});
+    vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
     const printed: string[] = [];
     vi.spyOn(console, "error").mockImplementation((...line: unknown[]) => { printed.push(line.join(" ")); });
     const deps: QueueDeps = {
@@ -176,7 +176,7 @@ describe("o9o.169: every queue write verb on one item says UNKNOWN and names the
     };
     const program = new Command();
     program.addCommand(queueCommand(deps));
-    await runProgram(program, ["node", "rig", "queue", "claim", ID], { out: (l) => printed.push(l), err: (l) => printed.push(l), exit: () => {} });
+    await runProgram(program, ["node", "rig", "queue", "claim", ID], { out: (l) => printed.push(l), err: (l) => printed.push(l), exit: () => { /* noop */ } });
     const output = printed.join("\n");
     expect(output).toContain("The command was not delivered.");
     expect(output).not.toContain("INDETERMINATE");

@@ -18,8 +18,14 @@ function tmpPath(): string {
   return join(d, "host-bindings.json");
 }
 afterEach(() => {
-  while (dirs.length) rmSync(dirs.pop()!, { recursive: true, force: true });
+  for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
 });
+
+function requireDefined<T>(value: T | undefined, label: string): T {
+  expect(value, label).toBeDefined();
+  if (value === undefined) throw new Error(`Missing ${label}`);
+  return value;
+}
 
 const fixedNow = () => new Date("2026-08-21T02:00:00.000Z");
 
@@ -42,7 +48,7 @@ describe("recordHostObservation — TOFU + loud-conflict", () => {
     const later = () => new Date("2026-08-22T03:00:00.000Z");
     const out = recordHostObservation({ alias: "mm2-host", observedHostId: "host-84c37990", now: later, path });
     expect(out.outcome).toBe("confirmed");
-    const b = loadHostBindings(path).bindings["mm2-host"]!;
+    const b = requireDefined(loadHostBindings(path).bindings["mm2-host"], "mm2-host binding");
     expect(b.firstObservedAt).toBe("2026-08-21T02:00:00.000Z");
     expect(b.lastObservedAt).toBe("2026-08-22T03:00:00.000Z");
   });
@@ -52,7 +58,7 @@ describe("recordHostObservation — TOFU + loud-conflict", () => {
     recordHostObservation({ alias: "mm2-host", observedHostId: "host-84c37990", now: fixedNow, path });
     const out = recordHostObservation({ alias: "mm2-host", observedHostId: "host-deadbeef", now: fixedNow, path });
     expect(out.outcome).toBe("conflict");
-    const b = loadHostBindings(path).bindings["mm2-host"]!;
+    const b = requireDefined(loadHostBindings(path).bindings["mm2-host"], "mm2-host binding");
     expect(b.hostId).toBe("host-84c37990"); // the silent flip is the one forbidden move
     expect(b.conflict).toEqual({ hostId: "host-deadbeef", observedAt: "2026-08-21T02:00:00.000Z" });
     expect(describeBindingConflict("mm2-host", b)).toContain("host-84c37990");
@@ -65,7 +71,7 @@ describe("recordHostObservation — TOFU + loud-conflict", () => {
     recordHostObservation({ alias: "h", observedHostId: "host-bbbb", now: fixedNow, path });
     const out = recordHostObservation({ alias: "h", observedHostId: "host-aaaa", now: fixedNow, path });
     expect(out.outcome).toBe("confirmed");
-    expect(loadHostBindings(path).bindings["h"]!.conflict?.hostId).toBe("host-bbbb");
+    expect(requireDefined(loadHostBindings(path).bindings["h"], "h binding").conflict?.hostId).toBe("host-bbbb");
   });
 });
 
@@ -186,10 +192,10 @@ describe("doctorLegs — Source-1 learning from the healthz body already in hand
       },
     });
     expect(calls).toEqual([["mm2-host", "host-84c37990"]]);
-    const row = rows.find((r) => r.step === "host-identity-binding");
+    const row = requireDefined(rows.find((r) => r.step === "host-identity-binding"), "host-identity-binding row");
     expect(row).toMatchObject({ status: "pass" });
-    expect(row!.detail).toContain("first contact");
-    expect(row!.detail).toContain("host-84c37990");
+    expect(row.detail).toContain("first contact");
+    expect(row.detail).toContain("host-84c37990");
   });
 
   it("contradiction: reports a LOUD fail row naming both ids with the re-learn fix", async () => {
@@ -202,11 +208,11 @@ describe("doctorLegs — Source-1 learning from the healthz body already in hand
         binding: { hostId: "host-84c37990", firstObservedAt: "x", lastObservedAt: "x", conflict: { hostId: id, observedAt: "y" } },
       }),
     });
-    const row = rows.find((r) => r.step === "host-identity-binding");
+    const row = requireDefined(rows.find((r) => r.step === "host-identity-binding"), "host-identity-binding row");
     expect(row).toMatchObject({ status: "fail" });
-    expect(row!.detail).toContain("host-84c37990");
-    expect(row!.detail).toContain("host-deadbeef");
-    expect(row!.fix).toContain("host-bindings.json");
+    expect(row.detail).toContain("host-84c37990");
+    expect(row.detail).toContain("host-deadbeef");
+    expect(row.fix).toContain("host-bindings.json");
   });
 
   it("fail-open: a healthz body without selfHostId (older daemon) learns nothing and adds no row", async () => {
@@ -258,7 +264,7 @@ describe("F2 — concurrency guard: conflict records survive concurrent writers"
         `import { recordHostObservation } from ${JSON.stringify(new URL("../src/host-bindings.ts", import.meta.url).href)};` +
         `recordHostObservation({ alias: ${JSON.stringify(alias)}, observedHostId: ${JSON.stringify(id)}, path: ${JSON.stringify(path)} });`,
       ], { cwd: new URL("..", import.meta.url).pathname, stdio: "ignore" });
-      child.on("exit", (code) => (code === 0 ? resolve() : reject(new Error(`writer ${alias} exited ${code !== null ? String(code) : "null"}`))));
+      child.on("exit", (code) => { if (code === 0) resolve(); else reject(new Error(`writer ${alias} exited ${code !== null ? String(code) : "null"}`)); });
       child.on("error", reject);
     });
     await Promise.all([

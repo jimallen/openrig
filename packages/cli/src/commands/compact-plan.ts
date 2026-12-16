@@ -470,8 +470,8 @@ Examples:
           return;
         }
 
-        if (opts.refresh && targetRigs.length > 0) {
-          const firstRig = targetRigs[0]!;
+        const firstRig = targetRigs[0];
+        if (opts.refresh && firstRig) {
           try {
             const refreshResult = await client.get(`/api/rigs/${firstRig.rigId}/nodes?refresh=true`);
             if (handleCompactPlanGuidedRefusal(refreshResult, Boolean(opts.json))) return;

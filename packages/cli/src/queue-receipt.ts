@@ -211,10 +211,10 @@ function rowLines(heading: string, r: Row): string[] {
   return lines;
 }
 
-function hostNote(ctx: ReceiptContext, what: string): string {
-  return ctx.remoteHostUnconfirmed
-    ? `${ctx.remoteHost!} (this daemon's own host id could not be read; if it is not ${ctx.remoteHost!}, ${what} lives on that daemon)`
-    : `${ctx.remoteHost!} (${what} lives on that daemon)`;
+function hostNote(remoteHost: string, unconfirmed: boolean | undefined, what: string): string {
+  return unconfirmed
+    ? `${remoteHost} (this daemon's own host id could not be read; if it is not ${remoteHost}, ${what} lives on that daemon)`
+    : `${remoteHost} (${what} lives on that daemon)`;
 }
 
 /** The read that returns a row in full. When `--host` locality is unconfirmed the
@@ -245,7 +245,9 @@ export function buildWriteReceipt(body: unknown, ctx: ReceiptContext): WriteRece
     if (!isRow(body["closed"]) || !isRow(body["created"])) return null;
     const closed = rowReceipt(body["closed"], ctx, false);
     const created = rowReceipt(body["created"], ctx, wakes);
-    const reads = [fullRead(String(body["closed"]["qitemId"]), ctx, false), fullRead(String(body["created"]["qitemId"]), ctx, true)];
+    const closedRead = fullRead(String(body["closed"]["qitemId"]), ctx, false);
+    const createdRead = fullRead(String(body["created"]["qitemId"]), ctx, true);
+    const reads = [closedRead, createdRead];
     const commands = reads.map((r) => r.command);
     const extraTop = Object.keys(body).filter((k) => k !== "closed" && k !== "created" && k !== "advisories");
     const omitted = [...closed.omitted.map((p) => `closed.${p}`), ...created.omitted.map((p) => `created.${p}`), ...extraTop];
@@ -254,12 +256,12 @@ export function buildWriteReceipt(body: unknown, ctx: ReceiptContext): WriteRece
       created: created.receipt,
       ...(Array.isArray(body["advisories"]) ? { advisories: body["advisories"] } : {}),
       ...(ctx.remoteHost ? { host: ctx.remoteHost, ...(ctx.remoteHostUnconfirmed ? { hostUnconfirmed: true } : {}) } : {}),
-      receipt: { omitted, fullCommands: commands, ...(reads[1]!.onHost ? { createdFullCommandOnHost: reads[1]!.onHost } : {}) },
+      receipt: { omitted, fullCommands: commands, ...(createdRead.onHost ? { createdFullCommandOnHost: createdRead.onHost } : {}) },
     };
     const text = [
       ...rowLines("closed", closed.receipt),
       ...rowLines("created", created.receipt),
-      ...(ctx.remoteHost ? [`  host: ${hostNote(ctx, "the new row")}`] : []),
+      ...(ctx.remoteHost ? [`  host: ${hostNote(ctx.remoteHost, ctx.remoteHostUnconfirmed, "the new row")}`] : []),
       ...(Array.isArray(body["advisories"]) ? body["advisories"].map((a) => `advisory: ${isRow(a) && typeof a["message"] === "string" ? a["message"] : JSON.stringify(a)}`) : []),
       footer(omitted, reads.map((r) => r.phrase), ctx.verb),
     ].join("\n");
@@ -272,7 +274,7 @@ export function buildWriteReceipt(body: unknown, ctx: ReceiptContext): WriteRece
     receipt: { omitted: one.omitted, fullCommand: read.command, ...(read.onHost ? { fullCommandOnHost: read.onHost } : {}) } };
   const text = [
     ...rowLines(PAST[ctx.verb], one.receipt),
-    ...(ctx.remoteHost ? [`  host: ${hostNote(ctx, "the row")}`] : []),
+    ...(ctx.remoteHost ? [`  host: ${hostNote(ctx.remoteHost, ctx.remoteHostUnconfirmed, "the row")}`] : []),
     footer(one.omitted, [read.phrase], ctx.verb),
   ].join("\n");
   return { json, text };

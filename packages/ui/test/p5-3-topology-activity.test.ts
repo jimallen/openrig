@@ -147,8 +147,9 @@ describe("P5.3 topology activity parser and resolver", () => {
   });
 
   it("uses shared constants for packet duration and retention", () => {
-    const source = resolveTopologySession(index, "orch.lead@openrig-a")!;
-    const target = resolveTopologySession(index, "dev.driver@openrig-b")!;
+    const source = resolveTopologySession(index, "orch.lead@openrig-a");
+    const target = resolveTopologySession(index, "dev.driver@openrig-b");
+    if (!source || !target) throw new Error("Expected source and target sessions to resolve");
     const crossRig = makeHotPotatoPacket({
       eventType: "queue.created",
       sourceSession: source,

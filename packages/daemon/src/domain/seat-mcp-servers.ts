@@ -91,7 +91,11 @@ export function readSeatMcpSelection(storage: SeatMcpStorage, nodeId: NodeId): S
     if (!Array.isArray(files) || !files.every(isValidMcpArgFilePin)) {
       return { ok: false, error: `stored server "${name}" has no pinned config files (it was switched on before they were pinned); switch it on again` };
     }
-    servers.push({ name, declaration: normalizeMcpServers({ [name]: entry.declaration })![name]!, specDir: entry.specDir, commandSha256: entry.commandSha256, argFiles: files });
+    const normalized = normalizeMcpServers({ [name]: entry.declaration })?.[name];
+    if (!normalized) {
+      throw new Error(`Expected normalized MCP server declaration for "${name}"`);
+    }
+    servers.push({ name, declaration: normalized, specDir: entry.specDir, commandSha256: entry.commandSha256, argFiles: files });
   }
   return { ok: true, servers };
 }
@@ -184,7 +188,7 @@ export function readTrustedSeatSpec(input: {
   hostSelector?: SpecHostSelector;
 }): TrustedSeatSpecRead {
   const operator = input.operatorSpecFile !== undefined;
-  const specSource = operator ? input.operatorSpecFile! : input.specSource;
+  const specSource = input.operatorSpecFile !== undefined ? input.operatorSpecFile : input.specSource;
   if (!specSource) {
     return { ok: false, kind: "unrecorded", message: "This rig has no recorded spec source (it was launched before OpenRig recorded one, or from text). Name the reviewed spec file with --spec <file>, or relaunch the rig from its spec file." };
   }

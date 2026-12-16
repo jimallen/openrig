@@ -9,7 +9,7 @@ import { render, screen, cleanup } from "@testing-library/react";
 import { MarkdownViewer } from "../src/components/markdown/MarkdownViewer.js";
 import { MAX_LOAD_SCALE } from "../../daemon/test/helpers/wait-timeout.js";
 
-afterEach(() => cleanup());
+afterEach(() => { cleanup(); });
 
 describe("UI Enhancement Pack v0 — MarkdownViewer", () => {
   it("renders YAML frontmatter as a metadata header above the body", () => {
@@ -151,9 +151,11 @@ describe("qitem-render-driver D2 — authored ordinals + continuation containmen
     const { container } = render(<MarkdownViewer content={"1. item\n    continued here"} hideFrontmatter hideRawToggle />);
     const items = Array.from(container.querySelectorAll("li"));
     expect(items, "the continuation must not open a second item").toHaveLength(1);
-    expect(items[0]!.textContent, "one li holds marker text AND its continuation").toContain("item");
-    expect(items[0]!.textContent, "one li holds marker text AND its continuation").toContain("continued here");
-    const strayParagraph = Array.from(container.querySelectorAll("p")).some((p) => (p.textContent ?? "").includes("continued here"));
+    const [item] = items;
+    if (!item) throw new Error("expected 1 list item");
+    expect(item.textContent, "one li holds marker text AND its continuation").toContain("item");
+    expect(item.textContent, "one li holds marker text AND its continuation").toContain("continued here");
+    const strayParagraph = Array.from(container.querySelectorAll("p")).some((p) => p.textContent.includes("continued here"));
     expect(strayParagraph, "no sibling <p> may carry the continuation").toBe(false);
   });
 
@@ -162,7 +164,7 @@ describe("qitem-render-driver D2 — authored ordinals + continuation containmen
   it("GREEN pin: bullets, nesting, and mixed ordered+unordered render without throw or content loss", () => {
     const mixed = "- alpha\n  - nested-alpha\n1. one\n- beta";
     const { container } = render(<MarkdownViewer content={mixed} hideFrontmatter hideRawToggle />);
-    const text = container.textContent ?? "";
+    const text = container.textContent;
     for (const token of ["alpha", "nested-alpha", "one", "beta"]) {
       expect(text, `mixed list content must not be dropped: ${token}`).toContain(token);
     }
@@ -177,7 +179,7 @@ describe("qitem-render-driver D2 — authored ordinals + continuation containmen
     // focused on ragged-but-terminating input.
     const ragged = "1.\n   \n2. real item\nplain trailing prose";
     const { container } = render(<MarkdownViewer content={ragged} hideFrontmatter hideRawToggle />);
-    const text = container.textContent ?? "";
+    const text = container.textContent;
     expect(text).toContain("real item");
     expect(text).toContain("plain trailing prose");
   });

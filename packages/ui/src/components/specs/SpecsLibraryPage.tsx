@@ -279,6 +279,12 @@ function SkillsSection({
   );
 }
 
+function estimatedSizeBytesOf(
+  stats: { estimatedSizeBytes?: number | null } | null | undefined,
+): number {
+  return typeof stats?.estimatedSizeBytes === "number" ? stats.estimatedSizeBytes : 0;
+}
+
 export function SpecsLibraryPage(): JSX.Element {
   const { data: specs = [], isLoading: specsLoading } = useSpecLibrary();
   const { data: contextPacks = [], isLoading: contextPacksLoading } = useContextPackLibrary();
@@ -300,7 +306,7 @@ export function SpecsLibraryPage(): JSX.Element {
   // Agent Images section header; no new data wiring, no phantom Steering panel.
   const agentImageBadge = useMemo(() => {
     const count = agentImages.length;
-    const totalBytes = agentImages.reduce((sum, e) => sum + (e.stats?.estimatedSizeBytes ?? 0), 0);
+    const totalBytes = agentImages.reduce((sum, e) => sum + estimatedSizeBytesOf(e.stats), 0);
     return `${String(count)} ${count === 1 ? "image" : "images"} · ${formatBytes(totalBytes)}`;
   }, [agentImages]);
 

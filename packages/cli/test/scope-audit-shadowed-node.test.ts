@@ -12,6 +12,7 @@ import os from "node:os";
 import path from "node:path";
 import { Command } from "commander";
 import { scopeCommand } from "../src/commands/scope.js";
+import { must } from "./helpers/must.js";
 
 let workspace: string;
 let missionsRoot: string;
@@ -21,7 +22,7 @@ beforeEach(() => {
   missionsRoot = path.join(workspace, "missions");
   fs.mkdirSync(missionsRoot, { recursive: true });
 });
-afterEach(() => fs.rmSync(workspace, { recursive: true, force: true }));
+afterEach(() => { fs.rmSync(workspace, { recursive: true, force: true }); });
 
 async function audit(mission: string): Promise<{ stdout: string; exitCode: number }> {
   const buf: string[] = [];
@@ -38,7 +39,7 @@ async function audit(mission: string): Promise<{ stdout: string; exitCode: numbe
   try {
     await program.parseAsync(["node", "rig", "scope", "audit", "--mission", mission, "--json", "--workspace", workspace]);
   } catch (err) {
-    const msg = (err as Error).message ?? "";
+    const msg = (err as { message?: string }).message ?? "";
     if (!msg.startsWith("__EXIT__")) buf.push(msg);
   } finally {
     process.stdout.write = origWrite;
@@ -73,11 +74,10 @@ describe("rig scope audit — shadowed node file advisory (CLI twin)", () => {
       slices: { name: string; findings: { kind: string; severity: string; message: string }[] }[];
     };
 
-    const m = report.mission.findings.find((f) => f.kind === "shadowed_node_file");
-    const sl = report.slices.find((x) => x.name === "01-both")!.findings.find((f) => f.kind === "shadowed_node_file");
-    expect(m, "mission advisory").toBeDefined();
-    expect(sl, "slice advisory").toBeDefined();
-    for (const f of [m!, sl!]) {
+    const m = must(report.mission.findings.find((f) => f.kind === "shadowed_node_file"), "mission advisory");
+    const slice = must(report.slices.find((x) => x.name === "01-both"), "01-both slice");
+    const sl = must(slice.findings.find((f) => f.kind === "shadowed_node_file"), "slice advisory");
+    for (const f of [m, sl]) {
       expect(f.severity).toBe("low");
       // It must say which file wins, or the operator cannot act on it.
       expect(f.message).toContain("SPEC.md");

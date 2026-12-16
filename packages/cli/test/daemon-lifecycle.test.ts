@@ -8,6 +8,7 @@ import { acquireDaemonStartLock } from "../src/daemon-start-lock.js";
 import { createLaunchdStartRoute } from "../src/launchd-daemon-route.js";
 import { EventEmitter } from "node:events";
 import type { ChildProcess } from "node:child_process";
+import { must } from "./helpers/must.js";
 import { stubChildProcess } from "./helpers/stub-child-process.js";
 import {
   startDaemon,
@@ -55,7 +56,7 @@ async function rejectionOf(promise: Promise<unknown>): Promise<Error> {
 }
 
 function neverFetch(): Promise<{ ok: boolean }> {
-  return new Promise(() => {});
+  return new Promise(() => { /* noop */ });
 }
 
 function startupHealth() {
@@ -117,7 +118,7 @@ describe("Daemon Lifecycle", () => {
     const spawnMock = vi.mocked(deps.spawn);
     expect(spawnMock).toHaveBeenCalledOnce();
 
-    const [cmd, args, opts] = spawnMock.mock.calls[0]!;
+    const [cmd, args, opts] = must(spawnMock.mock.calls[0], "spawn call");
     expect(cmd).toBe(process.execPath);
     expect(args[0]).toContain("daemon");
     expect(args[0]).toContain("dist/index.js");
@@ -135,8 +136,11 @@ describe("Daemon Lifecycle", () => {
     const supervise = vi.fn();
     await startDaemon({ port: 7433, db: "openrig.sqlite", superviseChild: supervise }, deps);
     const spawnMock = vi.mocked(deps.spawn);
-    const child = spawnMock.mock.results[0]!.value as ChildProcess;
-    expect(spawnMock.mock.calls[0]![2].detached).toBe(false);
+    const spawnResult = must(spawnMock.mock.results[0], "spawn result");
+    expect(spawnResult.type).toBe("return");
+    if (spawnResult.type !== "return") throw new Error("expected spawn to return");
+    const child: ChildProcess = spawnResult.value;
+    expect(must(spawnMock.mock.calls[0], "spawn call")[2].detached).toBe(false);
     expect(supervise).toHaveBeenCalledWith(child);
     expect(unref).not.toHaveBeenCalled();
     expect(writtenState(deps).pid).toBe(child.pid);
@@ -258,7 +262,7 @@ describe("Daemon Lifecycle", () => {
     const deps = startableDeps({ startViaSupervisor: route });
     await startDaemon({ port: 7433, db: "openrig.sqlite" }, deps);
     expect(route).toHaveBeenCalledOnce();
-    expect(vi.mocked(deps.spawn).mock.calls[0]![2].detached).toBe(true);
+    expect(must(vi.mocked(deps.spawn).mock.calls[0], "spawn call")[2].detached).toBe(true);
   });
 
   it("start: does not detach when a previously loaded supervisor disappears", async () => {
@@ -279,7 +283,7 @@ describe("Daemon Lifecycle", () => {
   it("start: spawns the daemon with an explicit cwd (home), never the caller's", async () => {
     const deps = startableDeps();
     await startDaemon({ port: 7433, db: "openrig.sqlite" }, deps);
-    const [, , opts] = vi.mocked(deps.spawn).mock.calls[0]!;
+    const [, , opts] = must(vi.mocked(deps.spawn).mock.calls[0], "spawn call");
     expect(opts.cwd).toBe(os.homedir());
   });
 
@@ -393,7 +397,7 @@ describe("Daemon Lifecycle", () => {
     const deps = startableDeps();
     const cwd = process.cwd();
     const state = await startDaemon({ port: 8000, db: "db/data.sqlite", transcriptsPath: "logs/tx",
-      ...(supervised ? { superviseChild: () => {} } : {}) }, deps);
+      ...(supervised ? { superviseChild: () => { /* noop */ } } : {}) }, deps);
     expect(state).toMatchObject({ launchCwd: cwd, resolvedDb: path.resolve(cwd, "db/data.sqlite"), transcriptsRoot: path.resolve(cwd, "logs/tx") });
     expect(writtenState(deps)).toMatchObject({ launchCwd: cwd, resolvedDb: path.resolve(cwd, "db/data.sqlite"), transcriptsRoot: path.resolve(cwd, "logs/tx") });
   });
@@ -505,11 +509,10 @@ describe("Daemon Lifecycle", () => {
   });
 
   it("explains which listener proves the child identity in daemon start help", () => {
-    const start = daemonCommand().commands.find((command) => command.name() === "start");
-    expect(start).toBeDefined();
+    const start = must(daemonCommand().commands.find((command) => command.name() === "start"), "daemon start command");
     let output = "";
-    start!.configureOutput({ writeOut: (chunk) => { output += chunk; } });
-    start!.outputHelp();
+    start.configureOutput({ writeOut: (chunk) => { output += chunk; } });
+    start.outputHelp();
     expect(output).toContain("verifies the spawned child PID over loopback when available");
   });
 
@@ -680,44 +683,47 @@ describe("Daemon Lifecycle", () => {
       expect(deps.writeFile).not.toHaveBeenCalled();
       expect(listener.listening).toBe(true);
     } finally {
-      await new Promise<void>((resolve, reject) => listener.close((error) => error ? reject(error) : resolve()));
+      await new Promise<void>((resolve, reject) => listener.close((error) => { if (error) reject(error); else resolve(); }));
     }
   });
 
   it("exclusive bind releases a free port and treats other bind failures as indeterminate", async () => {
     const deps = realDeps();
+    const isPortOccupied = must(deps.isPortOccupied, "realDeps.isPortOccupied");
     const listener = createServer();
     const port = await claimTestPort();   // free, and claimed so no other test process binds it meanwhile (workspaces-o9o.81)
-    expect(await deps.isPortOccupied!("127.0.0.1", port)).toBe(false);
+    expect(await isPortOccupied("127.0.0.1", port)).toBe(false);
     await new Promise<void>((resolve, reject) => {
       listener.once("error", reject);
       listener.listen(port, "127.0.0.1", resolve);
     });
-    await new Promise<void>((resolve) => listener.close(() => resolve()));
-    expect(await deps.isPortOccupied!("203.0.113.1", port)).toBe(false); // EADDRNOTAVAIL
-    expect(await deps.isPortOccupied!("127.0.0.1", -1)).toBe(false); // synchronous bind error
+    await new Promise<void>((resolve) => listener.close(() => { resolve(); }));
+    expect(await isPortOccupied("203.0.113.1", port)).toBe(false); // EADDRNOTAVAIL
+    expect(await isPortOccupied("127.0.0.1", -1)).toBe(false); // synchronous bind error
   });
 
   it("production log reads use a byte offset, preserve old-error absence and handle truncation", () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "openrig-start-log-"));
     const log = path.join(root, "daemon.log");
     const deps = realDeps();
+    const fileSize = must(deps.fileSize, "realDeps.fileSize");
+    const readFileFrom = must(deps.readFileFrom, "realDeps.readFileFrom");
     try {
       fs.writeFileSync(log, "Older 🐢 EADDRINUSE\n".repeat(10_000));
-      const offset = deps.fileSize!(log);
+      const offset = fileSize(log);
       expect(offset).toBe(fs.statSync(log).size);
-      expect(deps.readFileFrom!(log, offset)).toBe("");
+      expect(readFileFrom(log, offset)).toBe("");
       const appended = "New 🐢 unrelated failure\n";
       fs.appendFileSync(log, appended);
       const read = vi.spyOn(fs, "readSync");
       try {
-        expect(deps.readFileFrom!(log, offset)).toBe(appended);
+        expect(readFileFrom(log, offset)).toBe(appended);
         expect(read).toHaveBeenCalledWith(expect.any(Number), expect.any(Buffer), 0, Buffer.byteLength(appended), offset);
       } finally { read.mockRestore(); }
       fs.writeFileSync(log, "New EADDRINUSE\n");
-      expect(deps.readFileFrom!(log, offset)).toBe("New EADDRINUSE\n");
-      expect(deps.fileSize!(path.join(root, "absent"))).toBe(0);
-      expect(deps.readFileFrom!(path.join(root, "absent"), 0)).toBeNull();
+      expect(readFileFrom(log, offset)).toBe("New EADDRINUSE\n");
+      expect(fileSize(path.join(root, "absent"))).toBe(0);
+      expect(readFileFrom(path.join(root, "absent"), 0)).toBeNull();
     } finally { fs.rmSync(root, { recursive: true, force: true }); }
   });
 
@@ -913,8 +919,8 @@ describe("Daemon Lifecycle", () => {
     expect(state.port).toBe(9999);
 
     const spawnMock = vi.mocked(deps.spawn);
-    const env = spawnMock.mock.calls[0]![2].env;
-    expect(env?.["OPENRIG_PORT"]).toBe("9999");
+    const env = must(spawnMock.mock.calls[0], "spawn call")[2].env;
+    expect(env["OPENRIG_PORT"]).toBe("9999");
   });
 
   // Test 11: start invoked from different cwd -> still resolves correct daemon path
@@ -945,7 +951,7 @@ describe("Daemon Lifecycle", () => {
     const { Command } = await import("commander");
     const program = new Command();
     program.addCommand(daemonCommand(deps));
-    const output = vi.spyOn(console, "log").mockImplementation(() => {});
+    const output = vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
     try {
       await program.parseAsync(["node", "rig", "daemon", "logs"]);
       expect(output).toHaveBeenCalledWith(`${prefix}line\n`);
@@ -1194,12 +1200,12 @@ describe("Daemon Lifecycle", () => {
 
     // Should spawn tail -f on the log file
     expect(spawnFn).toHaveBeenCalledOnce();
-    const [cmd, args] = spawnFn.mock.calls[0]!;
+    const [cmd, args, opts] = must(spawnFn.mock.calls[0], "tail spawn call");
     expect(cmd).toBe("tail");
     expect(args).toContain("-f");
     expect(args).toContain(LOG_FILE);
     // OF-31: LifecycleDeps.spawn requires a cwd; tail gets a stable one too.
-    expect(spawnFn.mock.calls[0]![2].cwd).toBe(os.homedir());
+    expect(opts.cwd).toBe(os.homedir());
   });
 
   // Test 17: pid alive + healthz failure -> running with healthy=false, daemon.json preserved
@@ -1426,7 +1432,7 @@ describe("Daemon Lifecycle", () => {
     await startDaemon({ port: 7433, db: "openrig.sqlite" }, deps);
 
     const spawnMock = vi.mocked(deps.spawn);
-    const [cmd] = spawnMock.mock.calls[0]!;
+    const [cmd] = must(spawnMock.mock.calls[0], "spawn call");
     expect(cmd).toBe(process.execPath);
   });
 
@@ -1659,8 +1665,8 @@ describe("startDaemon env sanitization", () => {
       const deps = startableDeps();
       await startDaemon({ port: 7433, db: "/tmp/test.db" }, deps);
 
-      const spawnCall = vi.mocked(deps.spawn).mock.calls[0];
-      const spawnEnv = spawnCall![2].env;
+      const spawnCall = must(vi.mocked(deps.spawn).mock.calls[0], "spawn call");
+      const spawnEnv = spawnCall[2].env;
 
       // Scrubbed vars must NOT be in spawn env
       expect(spawnEnv["GHOSTTY_BIN_DIR"]).toBeUndefined();
@@ -2168,7 +2174,7 @@ describe("daemonNotRunningError / printDaemonNotRunning (AC-4 shared honest erro
       const deps = mockDeps({
         exists: vi.fn(() => false), // no daemon.json -> stateless branch
         // /healthz ANSWERS 200, but after 400ms — past the 250ms probe, within a sane budget.
-        fetch: vi.fn(() => new Promise<{ ok: boolean }>((resolve) => setTimeout(() => resolve({ ok: true }), 400))),
+        fetch: vi.fn(() => new Promise<{ ok: boolean }>((resolve) => setTimeout(() => { resolve({ ok: true }); }, 400))),
       });
       const statusPromise = getDaemonStatus(deps);
       await vi.runAllTimersAsync();
@@ -2205,7 +2211,7 @@ describe("daemonNotRunningError / printDaemonNotRunning (AC-4 shared honest erro
     vi.useFakeTimers();
     try {
       const deps = mockDeps({
-        fetch: vi.fn(() => new Promise<{ ok: boolean }>((resolve) => setTimeout(() => resolve({ ok: true }), 400))), // answers > 250ms probe
+        fetch: vi.fn(() => new Promise<{ ok: boolean }>((resolve) => setTimeout(() => { resolve({ ok: true }); }, 400))), // answers > 250ms probe
       });
       const statusPromise = getDaemonStatus(deps);
       await vi.runAllTimersAsync();

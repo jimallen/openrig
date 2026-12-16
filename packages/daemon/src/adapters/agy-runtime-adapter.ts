@@ -373,8 +373,12 @@ export class AgyRuntimeAdapter implements RuntimeAdapter {
       }
     }
     if (perSeatHomeActive) {
+      const daemonHome = this.daemonHome;
+      if (!daemonHome) {
+        throw new Error("perSeatHomeActive requires daemonHome");
+      }
       const homeCheck = preflightAgyPerSeatHome(this.fs, this.stateRoot, seat, {
-        daemonHome: this.daemonHome!,
+        daemonHome,
       });
       if (!homeCheck.ok) return homeCheck;
     } else {
@@ -450,13 +454,17 @@ export class AgyRuntimeAdapter implements RuntimeAdapter {
       ensureConfinedDir(this.fs, this.stateRoot, paths.daemonDir);
       writeConfinedFile(this.fs, this.stateRoot, paths.settingsPath, buildAgySettingsJson(binding.cwd, paths.workspaceDir, posture));
       if (perSeatHomeActive) {
+        const daemonHome = this.daemonHome;
+        if (!daemonHome) {
+          throw new Error("perSeatHomeActive requires daemonHome");
+        }
         perSeatHomeEnv = prepareAgyPerSeatHome(this.fs, this.stateRoot, paths, {
-          daemonHome: this.daemonHome!,
+          daemonHome,
           daemonXdgConfigHome: this.daemonXdgConfigHome,
         });
         if (opts.resumeToken) {
           copyAgyConversationIntoSeatHome(this.fs, this.stateRoot, paths, {
-            daemonHome: this.daemonHome!,
+            daemonHome,
             resumeToken: opts.resumeToken,
           });
         }
@@ -708,13 +716,14 @@ export class AgyRuntimeAdapter implements RuntimeAdapter {
     if (!binding.tmuxSession) return;
     const sessionName = binding.tmuxSession;
     const { agentsMdPath } = agySeatPaths(this.stateRoot, sessionName);
+    const isSharedCwdAgents = this.isSharedCwdAgents;
     stripShadowingCwdAgentsManagedBlocks(this.fs, {
       cwd: binding.cwd,
       workspaceAgentsMdPath: agentsMdPath,
       workspaceRepository: this.workspaceRepository,
       warnings,
-      isSharedCwdAgents: this.isSharedCwdAgents
-        ? (cwdAgentsPath) => this.isSharedCwdAgents!(cwdAgentsPath, sessionName)
+      isSharedCwdAgents: isSharedCwdAgents
+        ? (cwdAgentsPath) => isSharedCwdAgents(cwdAgentsPath, sessionName)
         : undefined,
     });
   }

@@ -129,8 +129,8 @@ export function computeLintWarnings(file: ProgressFileNode, hasChildFiles: boole
   let sectionNarrativeCount = 0;
   let sectionStartLine = 1;
   const flushSection = () => {
-    if (sectionCheckboxes.length >= 2 && sectionNarrativeCount >= 2) {
-      const first = sectionCheckboxes[0]!;
+    const first = sectionCheckboxes[0];
+    if (first && sectionCheckboxes.length >= 2 && sectionNarrativeCount >= 2) {
       warnings.push({
         ruleId: "narrative-mixed",
         line: first.line,
@@ -141,13 +141,14 @@ export function computeLintWarnings(file: ProgressFileNode, hasChildFiles: boole
     sectionCheckboxes = [];
     sectionNarrativeCount = 0;
   };
+  const isCheckboxKind = (kind: string): boolean => kind === "checkbox";
   for (const row of file.rows) {
     if (row.kind === "heading") {
       flushSection();
       sectionStartLine = row.line;
       continue;
     }
-    if (row.kind === "checkbox") {
+    if (isCheckboxKind(row.kind)) {
       sectionCheckboxes.push(row);
     }
   }

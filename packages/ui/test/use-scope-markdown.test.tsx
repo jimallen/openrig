@@ -49,8 +49,9 @@ describe("resolveScopePathToAllowlist (pure)", () => {
       "/Users/x/.openrig/shared-docs/internal-docs/missions/release-0.3.1",
     );
     expect(r).not.toBeNull();
-    expect(r!.rootName).toBe("workspace");
-    expect(r!.relPath).toBe("missions/release-0.3.1");
+    if (!r) throw new Error("expected allowlist resolution");
+    expect(r.rootName).toBe("workspace");
+    expect(r.relPath).toBe("missions/release-0.3.1");
   });
 
   it("returns null when no allowlist root contains the absolute path", () => {
@@ -90,11 +91,12 @@ describe("useScopeMarkdown — production wire honors arbitrary filename", () =>
       ),
       { wrapper: makeWrapper() },
     );
-    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    await waitFor(() => { expect(result.current.isLoading).toBe(false); });
     expect(result.current.content).toContain("# Getting Started");
     const readCall = fetchSpy.mock.calls.find((c) => String(c[0]).startsWith("/api/files/read"));
     expect(readCall).toBeDefined();
-    const url = new URL(`http://localhost${readCall![0]}`);
+    if (!readCall) throw new Error("expected /api/files/read call");
+    const url = new URL(`http://localhost${readCall[0]}`);
     expect(url.searchParams.get("root")).toBe("workspace");
     expect(url.searchParams.get("path")).toBe("missions/getting-started/README.md");
   });
@@ -129,7 +131,7 @@ describe("useScopeMarkdown — production wire honors arbitrary filename", () =>
       ),
       { wrapper: makeWrapper() },
     );
-    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    await waitFor(() => { expect(result.current.isLoading).toBe(false); });
     expect(result.current.content).toContain("## Done");
   });
 
@@ -142,7 +144,7 @@ describe("useScopeMarkdown — production wire honors arbitrary filename", () =>
       () => useScopeMarkdown(null, "README.md"),
       { wrapper: makeWrapper() },
     );
-    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    await waitFor(() => { expect(result.current.isLoading).toBe(false); });
     expect(result.current.unavailable).toBe(true);
     expect(result.current.content).toBeNull();
     expect(result.current.resolved).toBeNull();
@@ -166,7 +168,7 @@ describe("useScopeMarkdown — production wire honors arbitrary filename", () =>
       ),
       { wrapper: makeWrapper() },
     );
-    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    await waitFor(() => { expect(result.current.isLoading).toBe(false); });
     expect(result.current.unavailable).toBe(true);
     expect(result.current.content).toBeNull();
   });

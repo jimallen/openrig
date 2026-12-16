@@ -6,6 +6,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { asDaemonClient } from "./helpers/mock-daemon-client.js";
 import { asLifecycleDeps } from "./helpers/mock-lifecycle-deps.js";
+import { must } from "./helpers/must.js";
 import { sendCommand, type SendDeps } from "../src/commands/send.js";
 import { DaemonConnectionError, DaemonTimeoutError } from "../src/client.js";
 import type { HostRegistryLoadResult } from "../src/host-registry.js";
@@ -304,8 +305,8 @@ describe("pna8: an http host send with --verify runs the pane-effect check on th
       [REMOTE, "/api/transport/send", true],
       [REMOTE, "/api/transport/capture", false],
     ]);
-    const sent = String(r.calls[0]!.body["text"]);
-    const enter = r.calls[2]!.body;
+    const sent = String(must(r.calls[0], "calls[0]").body["text"]);
+    const enter = must(r.calls[2], "calls[2]").body;
     expect(enter).toMatchObject({ session: "cleared", submitOnly: true, expectedStagedText: sent, expectedStagedLineCount: sent.split("\n").length });
     expect(enter).not.toHaveProperty("text");
   });

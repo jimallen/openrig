@@ -9,6 +9,7 @@ import { ALL_MIGRATIONS } from "../../daemon/src/db/all-migrations.js";
 import { createTestApp } from "../../daemon/test/helpers/test-app.js";
 import { asDaemonClient } from "./helpers/mock-daemon-client.js";
 import { asLifecycleDeps } from "./helpers/mock-lifecycle-deps.js";
+import { must } from "./helpers/must.js";
 import { importGitHubBundle, prepareGitHubBundle } from "../src/lib/bundle-source.js";
 
 vi.mock("../src/local-origin.js", () => ({ readLocalOrigin: () => "synthetic-instance" }));
@@ -83,10 +84,11 @@ describe("GitHub legacy package containment", () => {
           expect(result?.res.status, JSON.stringify(result?.res.data)).toBe(201);
           expect(creates).toBe(1);
           expect(copied).toBe(true);
-          const inspected = await client.post("/api/bundles/inspect", { bundlePath: result!.bundlePath });
+          const imported = must(result, "importGitHubBundle result");
+          const inspected = await client.post("/api/bundles/inspect", { bundlePath: imported.bundlePath });
           expect(inspected.status).toBe(200);
           for (const key of ["source", "configurationId", "packageDigest", "archiveHash", "assembler"]) {
-            expect(inspected.data[key]).toEqual(result!.res.data[key]);
+            expect(inspected.data[key]).toEqual(imported.res.data[key]);
           }
         }
       } finally { db.close(); fs.rmSync(root, { recursive: true, force: true }); }

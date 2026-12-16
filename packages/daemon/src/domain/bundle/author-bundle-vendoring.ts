@@ -92,7 +92,8 @@ export function consumeAuthorBundleYaml(
     // A directory symlink that points back up the tree would otherwise be pushed forever.
     const visited: Set<string> = new Set();
     while (stack.length > 0) {
-      const cur = stack.pop()!;
+      const cur = stack.pop();
+      if (cur === undefined) break;
       if (visited.has(cur)) continue;
       visited.add(cur);
       let entries: ReturnType<VendoredTreeDeps["readDir"]>;

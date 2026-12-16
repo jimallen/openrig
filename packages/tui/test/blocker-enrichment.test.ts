@@ -52,7 +52,7 @@ function fixture(humanRefs: string[] = [], collide = false) {
       return Promise.reject(e instanceof Error ? e : new Error(String(e)));
     }
   }) });
-  const live = createLiveRefresh({ now: () => now, onFrame: () => {},
+  const live = createLiveRefresh({ now: () => now, onFrame: () => { /* noop */ },
     hydrate: (page, signal) => hydrateSnapshot(client.forPage(page, signal), undefined, undefined, undefined, undefined, state) });
   return { client, live, requests, setFailure: (route: string, mode: Failure) => { failure = { route, mode }; },
     recover: () => { failure = undefined; }, tick: () => { now += 1000; } };
@@ -126,7 +126,7 @@ describe("optional blocker enrichment through the production page composition", 
 
   it.each<Failure>([403, 404, 503, "timeout"])("direct detail %s still records failure even after optional reads of the same URL", async mode => {
     const f = fixture(); let direct = false; let now = 1000;
-    const live = createLiveRefresh({ now: () => now, onFrame: () => {}, hydrate: async (page, signal) => {
+    const live = createLiveRefresh({ now: () => now, onFrame: () => { /* noop */ }, hydrate: async (page, signal) => {
       const client = f.client.forPage(page, signal);
       if (!direct) return hydrateSnapshot(client, undefined, undefined, undefined, undefined, state);
       const result = await client.queueItem("qitem-present").catch(() => null);
@@ -160,7 +160,7 @@ it.each<Failure>([403, 404, 503, "timeout"])("required file %s preserves refusal
     catch (e) { return Promise.reject(e instanceof Error ? e : new Error(String(e))); }
   }) });
   const view = { ...state, file: { root: "workspace", path: "SPEC.md" } };
-  const live = createLiveRefresh({ now: () => now, onFrame: () => {},
+  const live = createLiveRefresh({ now: () => now, onFrame: () => { /* noop */ },
     hydrate: (page, signal) => hydrateSnapshot(client.forPage(page, signal), undefined, undefined, undefined, undefined, view) });
   try {
     await live.refresh(); failing = true; now = 2000; await live.refresh();

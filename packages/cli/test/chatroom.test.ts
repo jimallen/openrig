@@ -73,7 +73,11 @@ describe("Chatroom CLI", () => {
     const result = await captureLogs(async () => { await command.parseAsync(["node", "rig", "chatroom", ...args]); });
     expect(calls.some((path) => path.includes(endpoint))).toBe(true);
     expect(result.exitCode).toBe(1);
-    if (args.includes("--json")) expect(JSON.parse(result.logs[0]!) as Record<string, unknown>).toMatchObject({ ok: false, ...body });
+    if (args.includes("--json")) {
+      const [firstLog] = result.logs;
+      if (firstLog === undefined) throw new Error("Expected JSON log output");
+      expect(JSON.parse(firstLog)).toMatchObject({ ok: false, ...body });
+    }
     expect(result.logs.join("\n")).toContain(body.what_to_do);
   });
   it.each([
@@ -89,7 +93,11 @@ describe("Chatroom CLI", () => {
     const result = await captureLogs(async () => { await command.parseAsync(["node", "rig", "chatroom", ...args]); });
     expect(calls).toEqual(["/api/rigs/summary"]);
     expect(result.exitCode).toBe(1);
-    if (args.includes("--json")) expect(JSON.parse(result.logs[0]!) as Record<string, unknown>).toMatchObject({ ok: false, ...body });
+    if (args.includes("--json")) {
+      const [firstLog] = result.logs;
+      if (firstLog === undefined) throw new Error("Expected JSON log output");
+      expect(JSON.parse(firstLog)).toMatchObject({ ok: false, ...body });
+    }
     expect(result.logs.join("\n")).toContain(body.what_to_do);
   });
   let server: http.Server;
@@ -240,7 +248,9 @@ describe("Chatroom CLI", () => {
     });
     const parsed = JSON.parse(logs.join("\n")) as { sender: string }[];
     expect(Array.isArray(parsed)).toBe(true);
-    expect(parsed[0]!.sender).toBe("alice");
+    const [first] = parsed;
+    if (!first) throw new Error("Expected at least one history message");
+    expect(first.sender).toBe("alice");
   });
 
   it("chatroom topic creates marker", async () => {
@@ -350,7 +360,9 @@ describe("Chatroom CLI", () => {
       await captureLogs(async () => { await watchCmd(viaTmux.deps).parseAsync(["node", "rig", "chatroom", "watch", "my-rig", "--tmux"]); });
       expect(viaTmux.calls.length).toBe(1);
       expect(viaTmux.calls).toEqual(viaTerminal.calls);
-      const help = chatroomCommand(runningDeps(port), viaTmux.deps).commands.find((c) => c.name() === "watch")!.helpInformation();
+      const watchCmdObj = chatroomCommand(runningDeps(port), viaTmux.deps).commands.find((c) => c.name() === "watch");
+      if (!watchCmdObj) throw new Error("Expected watch subcommand");
+      const help = watchCmdObj.helpInformation();
       expect(help).toContain("--terminal");
       expect(help).not.toContain("--tmux");
     });
@@ -385,13 +397,15 @@ describe("Chatroom CLI", () => {
         res.writeHead(200, { "Content-Type": "application/json" });
         res.end(JSON.stringify([{ id: "rig-odd", name: odd, nodeCount: 1 }]));
       });
-      const oddPort = await new Promise<number>((resolve) => oddServer.listen(0, "127.0.0.1", () => resolve((oddServer.address() as { port: number }).port)));
+      const oddPort = await new Promise<number>((resolve) => oddServer.listen(0, "127.0.0.1", () => { resolve((oddServer.address() as { port: number }).port); }));
       const { calls, deps } = fakeHc();
       await captureLogs(async () => { await watchCmd(deps, oddPort).parseAsync(["node", "rig", "chatroom", "watch", odd, "--terminal"]); });
       oddServer.close();
-      expect(calls[0]!.at(-1)).toBe(odd);
-      expect(calls[0]!).toContain(`openrig.chatroom=${odd}`);
-      const name = calls[0]![calls[0]!.indexOf("--name") + 1]!;
+      const [firstCall] = calls;
+      if (!firstCall) throw new Error("Expected hc run call");
+      expect(firstCall.at(-1)).toBe(odd);
+      expect(firstCall).toContain(`openrig.chatroom=${odd}`);
+      const name = firstCall[firstCall.indexOf("--name") + 1];
       expect(name).toMatch(/^[a-z0-9_.-]{1,32}$/);
     });
 
@@ -479,7 +493,9 @@ describe("Chatroom CLI", () => {
 
     const parsed = JSON.parse(logs.join("")) as { sender: string }[];
     expect(parsed).toHaveLength(1);
-    expect(parsed[0]!.sender).toBe("alice");
+    const [first] = parsed;
+    if (!first) throw new Error("Expected filtered history message");
+    expect(first.sender).toBe("alice");
   });
 
   it.each([
@@ -498,7 +514,8 @@ describe("Chatroom CLI", () => {
     });
 
     expect(exitCode).toBe(1);
-    if (command === "history" && options.some((option) => option === "--json")) {
+    const isJson = options.some((option) => option === "--json");
+    if (command === "history" && isJson) {
       expect(JSON.parse(logs.join(""))).toEqual(body);
     } else {
       expect(logs.join("\n")).toContain(body && "error" in body ? body.error : `Failed (HTTP ${String(status)})`);
@@ -547,7 +564,7 @@ describe("Chatroom CLI", () => {
     const get = vi.spyOn(DaemonClient.prototype, "get")
       .mockResolvedValueOnce({ status: 200, data: rigSummary })
       .mockResolvedValue({ status: 200, data: [] });
-    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const error = vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
     const previousExitCode = process.exitCode;
     process.exitCode = undefined;
     try {
@@ -557,7 +574,8 @@ describe("Chatroom CLI", () => {
       ]).then(settled);
 
       await vi.advanceTimersByTimeAsync(49);
-      const secondCall = get.mock.calls[1]!;
+      const secondCall = get.mock.calls[1];
+      if (!secondCall) throw new Error("Expected second DaemonClient.get call");
       expect(secondCall[0]).toBe("/api/rigs/rig-1/chat/history?after=ZZZ");
       expect(secondCall[1]?.signal).toBeInstanceOf(AbortSignal);
       expect(settled).not.toHaveBeenCalled();
@@ -601,7 +619,11 @@ describe("Chatroom CLI", () => {
         () => Promise.reject(new DaemonTimeoutError("The OpenRig daemon did not respond in time")),
         () => Promise.resolve({ status: 200, data: [chatMessages[0]] }),
       ];
-      const { output, exitCode, polls } = await waitWithPolls("3600", () => results.shift()!(), 3000);
+      const { output, exitCode, polls } = await waitWithPolls("3600", () => {
+        const next = results.shift();
+        if (!next) throw new Error("Unexpected extra poll");
+        return next();
+      }, 3000);
       expect(polls).toBe(2);
       expect(output).toContain("A poll failed (The OpenRig daemon did not respond in time); retrying until the --timeout deadline.");
       expect(output).toContain("[alice] hello");
@@ -617,7 +639,11 @@ describe("Chatroom CLI", () => {
         new DaemonConnectionError("dropped", "UND_ERR_SOCKET"),
       ];
       let i = 0;
-      const { output, exitCode, polls } = await waitWithPolls("10", () => Promise.reject(failures[i++ % failures.length]!), 10_000);
+      const { output, exitCode, polls } = await waitWithPolls("10", () => {
+        const failure = failures[i++ % failures.length];
+        if (!failure) throw new Error("Expected failure fixture");
+        return Promise.reject(failure);
+      }, 10_000);
       expect(polls).toBe(4); // at 0, 3, 6 and 9 s; the deadline ends the last sleep at 10 s
       expect(output.match(/A poll failed/g)).toHaveLength(1);
       expect(output).toContain("Timed out after 10 seconds — no new messages matching filters.");
@@ -646,7 +672,7 @@ describe("Chatroom CLI", () => {
       const get = vi.spyOn(DaemonClient.prototype, "get")
         .mockResolvedValueOnce({ status: 200, data: rigSummary })
         .mockRejectedValue(failure);
-      const error = vi.spyOn(console, "error").mockImplementation(() => {});
+      const error = vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
       try {
         await expect(makeCmd().parseAsync([
           "node", "rig", "chatroom", "wait", "my-rig", "--after", "000", "--timeout", "3600",

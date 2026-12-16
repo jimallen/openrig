@@ -39,11 +39,16 @@ function record(input: {
   };
 }
 
+function must<T>(value: T | null | undefined, label = "value"): T {
+  if (value == null) throw new Error(`expected ${label} to be defined`);
+  return value;
+}
+
 function healthSnapshot(): FleetSnapshot {
   const snap = demoSnapshot();
-  const agents = snap.hosts[0]!.rigs[0]!.pods.flatMap((pod) => pod.agents);
-  Object.assign(agents.find((agent) => agent.name === "dev50.guard")!, { nodeId: "node-guard" });
-  Object.assign(agents.find((agent) => agent.name === "dev50.driver")!, { nodeId: "node-driver" });
+  const agents = must(must(snap.hosts[0], "host[0]").rigs[0], "rig[0]").pods.flatMap((pod) => pod.agents);
+  Object.assign(must(agents.find((agent) => agent.name === "dev50.guard"), "dev50.guard"), { nodeId: "node-guard" });
+  Object.assign(must(agents.find((agent) => agent.name === "dev50.driver"), "dev50.driver"), { nodeId: "node-driver" });
   Object.assign(snap, {
     health: {
       availability: "loaded",
@@ -91,7 +96,7 @@ describe("fleet/system health TUI", () => {
 
   it("retains notice and partial explanations beside health findings", () => {
     const snap = healthSnapshot();
-    snap.health!.coverage = [
+    must(snap.health, "snap.health").coverage = [
       { source: "seat-messaging", status: "notice", partial: false, reason: "Delivery could not be confirmed." },
       { source: "queue", unit: "items", limit: 1, total: 2, evaluated: 1, omitted: 1, partial: true, order: "oldest" },
     ];
@@ -103,7 +108,7 @@ describe("fleet/system health TUI", () => {
 
   it.each([129, 89, 58])("makes active severity, type counts, and indeterminate totals self-defining at content width %i", (width) => {
     const snap = healthSnapshot();
-    snap.health!.records.push(record({
+    must(snap.health, "snap.health").records.push(record({
       id: "health-indeterminate",
       seatId: "node-driver",
       status: "indeterminate",
@@ -132,7 +137,7 @@ describe("fleet/system health TUI", () => {
     expect(text).toMatch(/WARN\s*1/);
     expect(text).toMatch(/context\s*2/i);
     expect(table.contentTargets.some((target) => target.action.type === "tab" && target.action.tab === "health")).toBe(true);
-    table.lines.forEach((line) => expect(stripAnsi(line).length).toBeLessThanOrEqual(cols));
+    table.lines.forEach((line) => { expect(stripAnsi(line).length).toBeLessThanOrEqual(cols); });
 
     view.dispatch(parseCommand("tab health"));
     const health = renderScreen(view.get(), snap, { cols, rows, colorMode: "none", nowMs: 0 });
@@ -159,7 +164,7 @@ describe("fleet/system health TUI", () => {
       let screen = renderScreen(view.get(), snap, { cols: 160, rows: 80, colorMode: "none" });
       const target = screen.contentTargets.find((candidate) => candidate.action.type === "health-open" && candidate.action.findingId === "health-critical");
       expect(target, command).toBeDefined();
-      view.dispatch(target!.action);
+      view.dispatch(must(target, command).action);
       screen = renderScreen(view.get(), snap, { cols: 160, rows: 80, colorMode: "none" });
       const detail = screen.lines.join("\n");
       expect(detail).toContain("EXPLANATION");
@@ -186,7 +191,7 @@ describe("fleet/system health TUI", () => {
       /UNAVAILABLE.*remote instance/i,
     );
 
-    const guard = snap.hosts[0]!.rigs[0]!.pods.flatMap((pod) => pod.agents).find((agent) => agent.name === "dev50.guard")!;
+    const guard = must(must(must(snap.hosts[0], "host[0]").rigs[0], "rig[0]").pods.flatMap((pod) => pod.agents).find((agent) => agent.name === "dev50.guard"), "dev50.guard");
     delete guard.nodeId;
     expect(renderScreen(open(snap, "agent dev50.guard").get(), snap, { cols: 160, rows: 80, colorMode: "none" }).lines.join("\n")).toMatch(
       /UNAVAILABLE.*stable seat identity/i,
@@ -242,13 +247,13 @@ describe("fleet/system health TUI", () => {
       const content = screen.lines.slice(2, -3).map(line => line.slice(screen.explorerWidth + 2)).join(" ").replace(/\s+/g, " ");
       expect(content).toContain("no findings served; not a healthy verdict");
       expect(screen.lines.every(line => line.length <= cols)).toBe(true);
-      stylizeLines(screen, createStyle("truecolor")).forEach((line, index) => expect(stripAnsi(line)).toBe(screen.lines[index]));
+      stylizeLines(screen, createStyle("truecolor")).forEach((line, index) => { expect(stripAnsi(line)).toBe(screen.lines[index]); });
     }
   });
 
   it.each([129, 89, 58])("retains severity beside stale and indeterminate truth at content width %i", (width) => {
     const snap = healthSnapshot();
-    snap.health!.records = [
+    must(snap.health, "snap.health").records = [
       record({ id: "stale-critical", seatId: "node-guard", severity: "critical", freshness: "stale", summary: "Stale signal." }),
       record({ id: "unknown-warning", seatId: "node-driver", severity: "warning", status: "indeterminate", freshness: "contradictory", summary: "Unknown signal." }),
     ];
@@ -270,7 +275,7 @@ describe("fleet/system health TUI", () => {
     view.dispatch(parseCommand("tab health"));
     const plain = renderScreen(view.get(), snap, { cols: 120, rows: 34, colorMode: "none", nowMs: 0 });
     const styled = stylizeLines(plain, createStyle("truecolor"));
-    styled.forEach((line, index) => expect(stripAnsi(line)).toBe(plain.lines[index]));
+    styled.forEach((line, index) => { expect(stripAnsi(line)).toBe(plain.lines[index]); });
     process.env["OPENRIG_REDUCED_MOTION"] = "1";
     expect(renderScreen(view.get(), snap, { cols: 120, rows: 34, nowMs: 0 }).lines).toEqual(
       renderScreen(view.get(), snap, { cols: 120, rows: 34, nowMs: 800 }).lines,
@@ -279,12 +284,14 @@ describe("fleet/system health TUI", () => {
 });
 
  it.each([58, 89, 129])("renders posture source and phase without removing operational findings at width %i", (width) => {
-  const snap = healthSnapshot(), finding = snap.health!.records[0]!;
+  const snap = healthSnapshot();
+  const health = must(snap.health, "snap.health");
+  const finding = must(health.records[0], "health.records[0]");
   finding.operatingPosture = { posture: "human-led", source: "product-default", context: { rigId: "openrig-build", phase: { value: "planning", source: "mission.yaml" }, sources: ["mission.yaml"] }, binding: null, reason: "Process-only interruptions are quiet; operational health remains visible.", grantsAuthority: false };
   const lines = healthDetailLines(snap, finding.id, width);
   const text = lines.map(l => l.text).join("\n");
   expect(text).toContain("human-led"); expect(text).toContain("product default"); expect(text).toContain("planning");
-  expect(text).toContain("context.pressure"); expect(snap.health!.records).toHaveLength(2);
+  expect(text).toContain("context.pressure"); expect(health.records).toHaveLength(2);
   expect(lines.every(l => stripAnsi(l.text).length <= width)).toBe(true);
 });
 
@@ -292,8 +299,9 @@ describe("fleet/system health TUI", () => {
 it("names source failures with and without findings, including narrow empty views", () => {
   for (const hasFindings of [true, false]) {
     const snap = healthSnapshot();
-    if (!hasFindings) snap.health!.records = [];
-    snap.health!.coverage = [{ source: "passive-ceremony", status: "unavailable", partial: true, reason: "health_passive_queue_window_truncated" }];
+    const health = must(snap.health, "snap.health");
+    if (!hasFindings) health.records = [];
+    health.coverage = [{ source: "passive-ceremony", status: "unavailable", partial: true, reason: "health_passive_queue_window_truncated" }];
     const scope = { kind: "instance", local: true } as const;
     expect(healthSummaryLine(snap, scope, 70).text).toContain("PARTIAL");
     const text = healthListLines(snap, scope, 70).map(l => l.text).join("\n");

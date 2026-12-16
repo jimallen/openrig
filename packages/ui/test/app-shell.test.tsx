@@ -202,21 +202,21 @@ describe("AppShell — Phase 2 chrome", () => {
       const { container } = await renderAt("/topology");
       const explorer = container.querySelector("[data-testid='explorer']");
       if (!(explorer instanceof HTMLElement)) throw new Error("Expected explorer to be a HTMLElement");
-      expect(explorer?.getAttribute("data-surface")).toBe("topology");
+      expect(explorer.getAttribute("data-surface")).toBe("topology");
     });
 
     it("Project routes set surface=project", async () => {
       const { container } = await renderAt("/project");
       const explorer = container.querySelector("[data-testid='explorer']");
       if (!(explorer instanceof HTMLElement)) throw new Error("Expected explorer to be a HTMLElement");
-      expect(explorer?.getAttribute("data-surface")).toBe("project");
+      expect(explorer.getAttribute("data-surface")).toBe("project");
     });
 
     it("Specs routes set surface=specs", async () => {
       const { container } = await renderAt("/specs");
       const explorer = container.querySelector("[data-testid='explorer']");
       if (!(explorer instanceof HTMLElement)) throw new Error("Expected explorer to be a HTMLElement");
-      expect(explorer?.getAttribute("data-surface")).toBe("specs");
+      expect(explorer.getAttribute("data-surface")).toBe("specs");
     });
 
     it("Plugin detail routes keep the Library Explorer mounted", async () => {
@@ -225,15 +225,15 @@ describe("AppShell — Phase 2 chrome", () => {
       if (!(explorer instanceof HTMLElement)) throw new Error("Expected explorer to be a HTMLElement");
       const railSpecs = container.querySelector("[data-testid='rail-specs']");
       if (!(railSpecs instanceof HTMLAnchorElement)) throw new Error("Expected railSpecs to be a HTMLAnchorElement");
-      expect(explorer?.getAttribute("data-surface")).toBe("specs");
-      expect(railSpecs?.getAttribute("data-active")).toBe("true");
+      expect(explorer.getAttribute("data-surface")).toBe("specs");
+      expect(railSpecs.getAttribute("data-active")).toBe("true");
     });
 
     it("For You route sets surface=for-you", async () => {
       const { container } = await renderAt("/for-you");
       const explorer = container.querySelector("[data-testid='explorer']");
       if (!(explorer instanceof HTMLElement)) throw new Error("Expected explorer to be a HTMLElement");
-      expect(explorer?.getAttribute("data-surface")).toBe("for-you");
+      expect(explorer.getAttribute("data-surface")).toBe("for-you");
     });
   });
 
@@ -267,7 +267,7 @@ describe("AppShell — Phase 2 chrome", () => {
       if (!(indicator instanceof HTMLElement)) throw new Error("Expected indicator to be a HTMLElement");
       expect(indicator).toBeTruthy();
       expect(indicator.getAttribute("data-state")).toBe("local");
-      expect(indicator.textContent?.toLowerCase()).toContain("localhost");
+      expect(indicator.textContent.toLowerCase()).toContain("localhost");
     });
 
     it("hamburger button is mobile-only (lg:hidden) — preserved Phase 2 behavior", async () => {
@@ -364,15 +364,13 @@ describe("AppShell — Phase 2 chrome", () => {
 
     it("VellumSheet wide preset and AppShell workspaceRightOffset use the SAME literal", () => {
       // Pull the wide-preset width from VellumSheet source.
-      const vellumMatch = /wide:\s*"w-full\s+lg:w-\[(\d+rem)\]/.exec(VELLUM_SHEET_SRC);
-      expect(vellumMatch, "VellumSheet wide preset must declare lg:w-[Xrem]").toBeTruthy();
-      const vellumWide = vellumMatch![1];
+      const vellumWide = /wide:\s*"w-full\s+lg:w-\[(\d+rem)\]/.exec(VELLUM_SHEET_SRC)?.[1];
+      expect(vellumWide, "VellumSheet wide preset must declare lg:w-[Xrem]").toBeTruthy();
 
       // Pull the open-drawer offset from AppShell source.
-      const offsetMatch = /workspaceRightOffset\s*=\s*[^?]*\?\s*"(\d+rem)"\s*:/.exec(APP_SHELL_SRC);
-      expect(offsetMatch, "AppShell workspaceRightOffset must declare ternary 'Xrem' : '0rem'")
+      const offsetOpen = /workspaceRightOffset\s*=\s*[^?]*\?\s*"(\d+rem)"\s*:/.exec(APP_SHELL_SRC)?.[1];
+      expect(offsetOpen, "AppShell workspaceRightOffset must declare ternary 'Xrem' : '0rem'")
         .toBeTruthy();
-      const offsetOpen = offsetMatch![1];
 
       expect(offsetOpen, "AppShell workspaceRightOffset must equal VellumSheet wide preset width")
         .toBe(vellumWide);

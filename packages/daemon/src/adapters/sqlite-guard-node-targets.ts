@@ -30,6 +30,6 @@ export class SqliteGuardNodeTargets {
     if (!columns.some((column) => column.name === "terminal_address")) return false;
     const rows = this.db.prepare(`SELECT n.id AS nodeId FROM nodes n JOIN rigs r ON r.id=n.rig_id
       JOIN bindings b ON b.node_id=n.id WHERE r.archived_at IS NULL AND b.attachment_type='hc' AND b.terminal_address = ?`).all(address) as { nodeId: NodeId }[];
-    return rows.length === 1 && rows[0]!.nodeId === id;
+    return rows.length === 1 && rows[0]?.nodeId === id;
   }
 }

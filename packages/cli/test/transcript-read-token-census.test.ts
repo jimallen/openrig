@@ -1,4 +1,5 @@
 import { fakeTransportProtection } from "./helpers/wire-daemon-client.js";
+import { must } from "./helpers/must.js";
 // workspaces-omm9: every /api/transcripts route sits behind the daemon's terminal guard (daemon/src/routes/transcripts.ts), but
 // `rig transcript` (local) and `rig restore-packet write --source-session` sent no token, so a daemon with a terminal token (every
 // daemon that listens beyond loopback) refused them even when the CLI held the right one. Each row runs the real command through a
@@ -55,8 +56,8 @@ function daemon() {
 }
 
 beforeEach(() => {
-  vi.spyOn(console, "log").mockImplementation(() => {});
-  vi.spyOn(console, "error").mockImplementation(() => {});
+  vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
+  vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
 });
 afterEach(() => {
   vi.restoreAllMocks(); vi.unstubAllEnvs(); process.exitCode = undefined;
@@ -103,7 +104,7 @@ describe("workspaces-omm9, 06u5: the transcript reads reach the daemon and succe
 
   it.each(NAMES)("rig %s with a leftover token in the environment: still sent, 200", async (verb) => {
     vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", LEFTOVER_TOKEN);
-    target.url = SERVED[0]!;
+    target.url = must(SERVED[0], "first served URL");
     const d = daemon();
     const route = await VERBS[verb](d);
     expect(d.seen).toEqual([{ path: route, status: 200 }]);

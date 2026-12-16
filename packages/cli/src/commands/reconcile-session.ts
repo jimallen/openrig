@@ -94,7 +94,10 @@ reported as projection drift; conversation continuity is never claimed.`)
         return;
       }
 
-      const r = data.result!;
+      const r = data.result;
+      if (!r) {
+        throw new Error("Reconcile succeeded but daemon returned no result payload");
+      }
       console.log(`Reconciled ${r.sessionName} into rig ${r.rigName}`);
       console.log(`  Node: ${r.logicalId} (node id unchanged - no relaunch, no input sent)`);
       if (r.projectionDrift.length > 0) {

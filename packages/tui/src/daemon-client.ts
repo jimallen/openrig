@@ -42,7 +42,7 @@ async function eventRefusalBody(response: Response, timeoutMs: number): Promise<
   if (!response.body) return null;
   const reader = response.body.getReader() as ReadableStreamDefaultReader<Uint8Array>;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const cancel = () => { void reader.cancel().catch(() => {}); };
+  const cancel = () => { void reader.cancel().catch(() => { /* ignore reader cancel rejection */ }); };
   const read = async (): Promise<unknown> => {
     let size = 0;
     let text = "";
@@ -218,7 +218,7 @@ export class DaemonClient {
     if (!refusal) return;
     if (refusal.whatToDo !== null || required) {
       const origin = this.origin;
-      if (origin === "ambient" && !this.session.refusal) {
+      if (origin === "ambient") {
         this.session.refusal = refusal;
         this.session.controller.abort();
       }
@@ -256,8 +256,8 @@ export class DaemonClient {
    *  leg; opening timeouts and network errors reject, so the subscriber backs off and retries. */
   async openFleetEvents(lastEventId: string | null): Promise<Response | null> {
     const controller = new AbortController();
-    const deadline = setTimeout(() => controller.abort(), 5_000);
-    deadline.unref?.();
+    const deadline = setTimeout(() => { controller.abort(); }, 5_000);
+    deadline.unref();
     try {
       const res = await this.fetchImpl(`${this.baseUrl}/api/events${lastEventId === null ? "?since=latest" : ""}`, {
         headers: { ...this.headers, accept: "text/event-stream", ...(lastEventId === null ? {} : { "last-event-id": lastEventId }) },
@@ -270,7 +270,7 @@ export class DaemonClient {
           try { this.checkRefusal("GET", "/api/events", res.status, body); }
           catch (error) { if (!(error instanceof DaemonRefusalError)) throw error; }
         } else {
-          void res.body?.cancel().catch(() => {});
+          void res.body?.cancel().catch(() => { /* ignore body cancel rejection */ });
         }
         return null;
       }
@@ -331,7 +331,8 @@ export class DaemonClient {
     try {
       res = await this.fetchImpl(`${this.baseUrl}/api/config?view=browser`, { headers: this.headers, signal: AbortSignal.timeout(5_000) });
     } catch (error) {
-      const code = (error as { cause?: { code?: string } })?.cause?.code;
+      const cause = error !== null && typeof error === "object" && "cause" in error ? error.cause : undefined;
+      const code = cause !== null && typeof cause === "object" && "code" in cause && typeof cause.code === "string" ? cause.code : undefined;
       const reason = error instanceof Error && error.name === "TimeoutError" ? "Read timed out after 5 seconds."
         : code === "ECONNREFUSED" ? "Connection refused by the displayed daemon target."
         : code === "ENOTFOUND" ? "The displayed daemon hostname could not be resolved."
@@ -642,7 +643,7 @@ export class DaemonClient {
   async openTerminal(view: string, expectedPlan?: string): Promise<TerminalOpenResult> {
     const result = (await this.post(`/api/terminal/open`, { view, ...(expectedPlan !== undefined ? { expectedPlan } : {}) })) as TerminalOpenResult;
     if (!Array.isArray(result.opened) || result.opened.length === 0) {
-      throw new Error(`terminal open failed: ${result.error ?? result.code ?? ([...new Set(result.degraded?.map(m => m.reason))].join("; ") || "no tiles opened")}`);
+      throw new Error(`terminal open failed: ${result.error ?? result.code ?? ([...new Set(Array.isArray(result.degraded) ? result.degraded.map(m => m.reason) : [])].join("; ") || "no tiles opened")}`);
     }
     return result;
   }

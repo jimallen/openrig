@@ -21,7 +21,10 @@ function supportsPlan(version: unknown): boolean {
   if (!match) return false;
   const parts = match.slice(1, 4).map(Number);
   for (let i = 0; i < MIN.length; i++) {
-    if (parts[i]! !== MIN[i]!) return parts[i]! > MIN[i]!;
+    const part = parts[i];
+    const min = MIN[i];
+    if (part === undefined || min === undefined) return false;
+    if (part !== min) return part > min;
   }
   // A pre-release of the minimum itself (0.5.9-rc.1) sorts below it, so it may predate plan support.
   return match[4] === undefined;

@@ -9,6 +9,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { restoreGitFixtureEnv } from "./helpers/restore-git-fixture-env.js";
 import { hermeticGitEnv } from "./helpers/hermetic-git-env.js";
+import { must } from "./helpers/must.js";
 import { serve, type ServerType } from "@hono/node-server";
 import { createDaemon } from "../../daemon/src/startup.js";
 import { logicalId } from "../../daemon/src/domain/logical-id.js";
@@ -219,7 +220,7 @@ describe("workspaces-hcp4: rig worktree gc keeps", () => {
     for (const t of [dirty, locked, unmerged, inUse]) f.age(t);
     const sleeper = spawn("sleep", ["60"], { cwd: inUse, stdio: "ignore" });
     children.push(sleeper);
-    await new Promise<void>((resolve, reject) => { sleeper.once("spawn", () => resolve()); sleeper.once("error", reject); });
+    await new Promise<void>((resolve, reject) => { sleeper.once("spawn", () => { resolve(); }); sleeper.once("error", reject); });
     const res = await gc(["--repo", f.repo, "--merged", "--older-than", "24h", "--json"]);
     expect(codes(verdictOf(res.report, dirty))).toEqual(["uncommitted-changes"]);
     expect(codes(verdictOf(res.report, locked))).toEqual(["locked"]);
@@ -473,7 +474,7 @@ describe("workspaces-2kk9: gc rechecks owner presence", () => {
     vi.stubEnv("OPENRIG_URL", "http://192.0.2.1:7433");
     vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", "fixture-token");
     const daemon = await createDaemon({ dbPath: ":memory:" });
-    let server!: ServerType;
+    let server: ServerType | undefined;
     try {
       const rig = daemon.deps.rigRepo.createRig("khm-nits");
       const first = daemon.deps.rigRepo.addNode(rig.id, logicalId("k.l-m.n"), { cwd: f.repo });
@@ -488,7 +489,7 @@ describe("workspaces-2kk9: gc rechecks owner presence", () => {
       const dir = git(tree, "rev-parse", "--path-format=absolute", "--git-dir");
       fs.writeFileSync(path.join(dir, "openrig-owner"), "session=k-l-m.n@khm-nits\n");
       f.age(tree);
-      const port = await new Promise<number>((resolve) => { server = serve({ fetch: daemon.app.fetch, hostname: "127.0.0.1", port: 0 }, (info) => resolve(info.port)); });
+      const port = await new Promise<number>((resolve) => { server = serve({ fetch: daemon.app.fetch, hostname: "127.0.0.1", port: 0 }, (info) => { resolve(info.port); }); });
       fs.writeFileSync(path.join(home, "daemon.json"), JSON.stringify({ pid: process.pid, port, host: "127.0.0.1" }), { mode: 0o600 });
       const check = async () => verdictOf((await gc(["--repo", f.repo, "--merged", "--older-than", "24h", "--owner-gone", "--dry-run", "--json"], null)).report, tree);
       expect(codes(await check())).toContain("owner-present");
@@ -500,7 +501,10 @@ describe("workspaces-2kk9: gc rechecks owner presence", () => {
       expect((await check())?.outcome).toBe("would-remove");
       expect(fs.existsSync(tree)).toBe(true);
     } finally {
-      if (server) await new Promise<void>((resolve, reject) => server.close((err) => err ? reject(err) : resolve()));
+      if (server) {
+        const running = server;
+        await new Promise<void>((resolve, reject) => running.close((err) => { if (err) reject(err); else resolve(); }));
+      }
       daemon.contextMonitor.stop(); daemon.eventLoopMonitor.stop(); daemon.deps.seatActivityService?.stop(); daemon.db.close();
       vi.unstubAllEnvs();
     }
@@ -515,7 +519,7 @@ describe("workspaces-2kk9: gc rechecks owner presence", () => {
     vi.stubEnv("OPENRIG_URL", "http://192.0.2.1:7433");
     vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", "fixture-token");
     const daemon = await createDaemon({ dbPath: ":memory:" });
-    let server!: ServerType;
+    let server: ServerType | undefined;
     try {
       const rig = daemon.deps.rigRepo.createRig("khm-private");
       const node = daemon.deps.rigRepo.addNode(rig.id, logicalId("a.b.c"), { cwd: f.repo });
@@ -529,13 +533,14 @@ describe("workspaces-2kk9: gc rechecks owner presence", () => {
       const dir = git(tree, "rev-parse", "--path-format=absolute", "--git-dir");
       fs.writeFileSync(path.join(dir, "openrig-owner"), "session=a-b.c@khm-private\n");
       f.age(tree);
-      const port = await new Promise<number>((resolve) => { server = serve({ fetch: daemon.app.fetch, hostname: "127.0.0.1", port: 0 }, (info) => resolve(info.port)); });
+      const port = await new Promise<number>((resolve) => { server = serve({ fetch: daemon.app.fetch, hostname: "127.0.0.1", port: 0 }, (info) => { resolve(info.port); }); });
       fs.writeFileSync(path.join(home, "daemon.json"), JSON.stringify({ pid: process.pid, port, host: "127.0.0.1" }), { mode: 0o600 });
-      const sweep = await daemon.deps.worktreeSweep!.report({ rigId: rig.id, rigName: "khm-private", seatCwds: [f.repo] });
+      const worktreeSweep = must(daemon.deps.worktreeSweep, "daemon.deps.worktreeSweep");
+      const sweep = await worktreeSweep.report({ rigId: rig.id, rigName: "khm-private", seatCwds: [f.repo] });
       const sweepRow = sweep.repos.flatMap((repo) => repo.rows).find((row) => row.path === tree);
       const result = await gc(["--repo", f.repo, "--merged", "--older-than", "24h", "--owner-gone", "--dry-run", "--json"], null);
       const row = verdictOf(result.report, tree);
-      const seats = daemon.deps.worktreeSweep!.existingSeatInventory();
+      const seats = worktreeSweep.existingSeatInventory();
       fs.writeFileSync(path.join(dir, "openrig-owner"), "session=a-b.c@another-rig\n");
       const otherRig = await gc(["--repo", f.repo, "--merged", "--older-than", "24h", "--owner-gone", "--dry-run", "--json"], null);
       console.log("khm1 private result", JSON.stringify({ sweep: sweepRow, gc: row, otherRig: verdictOf(otherRig.report, tree) }));
@@ -547,7 +552,10 @@ describe("workspaces-2kk9: gc rechecks owner presence", () => {
       expect(verdictOf(otherRig.report, tree)?.outcome).toBe("would-remove");
       expect(fs.existsSync(tree)).toBe(true);
     } finally {
-      if (server) await new Promise<void>((resolve, reject) => server.close((err) => err ? reject(err) : resolve()));
+      if (server) {
+        const running = server;
+        await new Promise<void>((resolve, reject) => running.close((err) => { if (err) reject(err); else resolve(); }));
+      }
       daemon.contextMonitor.stop(); daemon.eventLoopMonitor.stop(); daemon.deps.seatActivityService?.stop(); daemon.db.close();
       vi.unstubAllEnvs();
     }
@@ -561,7 +569,7 @@ describe("workspaces-2kk9: gc rechecks owner presence", () => {
     vi.stubEnv("OPENRIG_NO_KERNEL", "1");
     vi.stubEnv("OPENRIG_URL", "http://192.0.2.1:7433");
     const daemon = await createDaemon({ dbPath: ":memory:" });
-    let server!: ServerType;
+    let server: ServerType | undefined;
     try {
       const activeRig = daemon.deps.rigRepo.createRig("active-gc");
       const active = daemon.deps.rigRepo.addNode(activeRig.id, logicalId("build.active"));
@@ -574,20 +582,24 @@ describe("workspaces-2kk9: gc rechecks owner presence", () => {
         fs.writeFileSync(path.join(dir, "openrig-owner"), `node=${owner.id}\n`);
         f.age(tree);
       }
-      const port = await new Promise<number>((resolve) => { server = serve({ fetch: daemon.app.fetch, hostname: "127.0.0.1", port: 0 }, (info) => resolve(info.port)); });
+      const port = await new Promise<number>((resolve) => { server = serve({ fetch: daemon.app.fetch, hostname: "127.0.0.1", port: 0 }, (info) => { resolve(info.port); }); });
       fs.writeFileSync(path.join(home, "daemon.json"), JSON.stringify({ pid: process.pid, port, host: "127.0.0.1" }), { mode: 0o600 });
       const kept = await gc(["--repo", f.repo, "--merged", "--older-than", "24h", "--owner-gone", "--json"], null);
       expect(codes(verdictOf(kept.report, activeTree))).toContain("owner-present");
       expect(codes(verdictOf(kept.report, archivedTree))).toContain("owner-present");
       expect(fs.existsSync(activeTree)).toBe(true);
       expect(fs.existsSync(archivedTree)).toBe(true);
-      expect((await daemon.deps.rigLifecycleService!.removeNode(activeRig.id, active.id)).ok).toBe(true);
-      expect((await daemon.deps.rigLifecycleService!.removeNode(archivedRig.id, archived.id)).ok).toBe(true);
+      const lifecycle = must(daemon.deps.rigLifecycleService, "daemon.deps.rigLifecycleService");
+      expect((await lifecycle.removeNode(activeRig.id, active.id)).ok).toBe(true);
+      expect((await lifecycle.removeNode(archivedRig.id, archived.id)).ok).toBe(true);
       const removed = await gc(["--repo", f.repo, "--merged", "--older-than", "24h", "--owner-gone", "--json"], null);
       expect(verdictOf(removed.report, activeTree)?.outcome).toBe("removed");
       expect(verdictOf(removed.report, archivedTree)?.outcome).toBe("removed");
     } finally {
-      if (server) await new Promise<void>((resolve, reject) => server.close((err) => err ? reject(err) : resolve()));
+      if (server) {
+        const running = server;
+        await new Promise<void>((resolve, reject) => running.close((err) => { if (err) reject(err); else resolve(); }));
+      }
       daemon.contextMonitor.stop(); daemon.eventLoopMonitor.stop(); daemon.deps.seatActivityService?.stop(); daemon.db.close();
       vi.unstubAllEnvs();
     }
@@ -747,7 +759,10 @@ describe("workspaces-48op owner presence through the worktree parser", () => {
     const log = console.log;
     const previousExit = process.exitCode;
     console.log = (...values: unknown[]) => void logs.push(values.join(" "));
-    process.exitCode = undefined;
+    const resetExitCode = (): void => {
+      process.exitCode = undefined;
+    };
+    resetExitCode();
     try {
       await p.parseAsync(["node", "rig", "worktree", ...args, "--repo", repo, "--json"]);
       expect(process.exitCode ?? 0).toBe(0);

@@ -9,6 +9,11 @@ import { stylizeLines } from "../src/stylize.js";
 import { createStyle, stripAnsi } from "../src/theme.js";
 import { demoSnapshot } from "../src/demo-data.js";
 
+function must<T>(v: T | null | undefined, label = "value"): T {
+  if (v == null) throw new Error(`expected ${label}`);
+  return v;
+}
+
 describe("motion primitives", () => {
   it("reducedMotion honors the env kill-switch", () => {
     expect(reducedMotion({ OPENRIG_REDUCED_MOTION: "1" })).toBe(true);
@@ -51,7 +56,7 @@ describe("motion wiring + region discipline", () => {
     const ESC = "\x1b";
     expect(body).not.toMatch(new RegExp(`${ESC}\\[(?:\\d+;)*5(?:;\\d+)*m`));
     expect(screen.motionActive).toBeFalsy();
-    styled.forEach((l, i) => expect(stripAnsi(l)).toBe(screen.lines[i]));
+    styled.forEach((l, i) => { expect(stripAnsi(l)).toBe(screen.lines[i]); });
   });
 
   it("the detail context line shows a quiet DETERMINATE bar for the real ctx fraction (and none when unknown)", () => {
@@ -69,7 +74,7 @@ describe("motion wiring + region discipline", () => {
     const s = createViewState({ instanceId: "m4", getSnapshot: () => snap });
     const screen = renderScreen(s.get(), snap, { cols: 140, rows: 34 }, "rig x");
     const styled = stylizeLines(screen, createStyle("truecolor"));
-    expect((styled[0]!.match(/\[[0-9;]*5;[0-9;]*m|\[5m/g) ?? []).length).toBe(0);
+    expect((must(styled[0], "first styled line").match(/\[[0-9;]*5;[0-9;]*m|\[5m/g) ?? []).length).toBe(0);
     expect(screen.commandMotionActive).toBe(false);
   });
 });
@@ -88,7 +93,7 @@ describe("motion rides the LOAD LIFECYCLE — guard round-5 finding 1 (spinner =
   it("IN-FLIGHT + unanswered graph: the spinner renders and ANIMATES, marking the screen motion-active", () => {
     const { s, noGraph } = graphTabStore();
     const at = (nowMs: number) =>
-      renderScreen(s.get(), noGraph, { cols: 140, rows: 34, nowMs, colorMode: "truecolor", load: LOADING }).lines.find((l) => l.includes("read pending"))!;
+      must(renderScreen(s.get(), noGraph, { cols: 140, rows: 34, nowMs, colorMode: "truecolor", load: LOADING }).lines.find((l) => l.includes("read pending")), "read pending line");
     const f0 = at(0);
     const f1 = at(500);
     expect(f0).toMatch(/[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] topology read pending/);
@@ -100,7 +105,7 @@ describe("motion rides the LOAD LIFECYCLE — guard round-5 finding 1 (spinner =
   it("SETTLED absence does NOT spin: proven-empty renders a static honest-empty line (default options = settled)", () => {
     const { s, noGraph } = graphTabStore();
     const screen = renderScreen(s.get(), noGraph, { cols: 140, rows: 34, nowMs: 0, colorMode: "truecolor" });
-    const line = screen.lines.find((l) => l.includes("topology graph"))!;
+    const line = must(screen.lines.find((l) => l.includes("topology graph")), "topology graph line");
     expect(line).toMatch(/no topology graph served/);
     expect(line).not.toMatch(/[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏·] /);
     expect(screen.motionActive).toBeFalsy(); // nothing animates over settled truth
@@ -110,7 +115,7 @@ describe("motion rides the LOAD LIFECYCLE — guard round-5 finding 1 (spinner =
     const { s, noGraph } = graphTabStore();
     noGraph.readErrors.push("graph(openrig-build): fetch failed");
     const screen = renderScreen(s.get(), noGraph, { cols: 140, rows: 34, nowMs: 0, colorMode: "truecolor" });
-    const line = screen.lines.find((l) => l.includes("topology graph"))!;
+    const line = must(screen.lines.find((l) => l.includes("topology graph")), "topology graph line");
     expect(line).toMatch(/✕ topology graph read failed/);
     expect(line).not.toMatch(/[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]/);
     expect(screen.motionActive).toBeFalsy();
@@ -141,7 +146,7 @@ describe("motion rides the LOAD LIFECYCLE — guard round-5 finding 1 (spinner =
     expect(loading).not.toContain("Unavailable:");
     expect(loading).not.toContain("No current items");
     const settled = renderScreen(s.get(), unprobed, { cols: 140, rows: 34, nowMs: 0, colorMode: "truecolor" });
-    const line = settled.lines.find((l) => l.includes("Unavailable: Feed"))!;
+    const line = must(settled.lines.find((l) => l.includes("Unavailable: Feed")), "unavailable feed line");
     expect(line).toContain("sources have not answered");
     expect(line).not.toMatch(/read pending|[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]/);
     expect(settled.motionActive).toBeFalsy();
@@ -149,12 +154,12 @@ describe("motion rides the LOAD LIFECYCLE — guard round-5 finding 1 (spinner =
 
   it("16-color in-flight renders the LINE spinner; reduced motion renders the honest static dot and no motion-active", () => {
     const { s, noGraph } = graphTabStore();
-    const line16 = renderScreen(s.get(), noGraph, { cols: 140, rows: 34, nowMs: 0, colorMode: "16", load: LOADING }).lines.find((l) => l.includes("read pending"))!;
+    const line16 = must(renderScreen(s.get(), noGraph, { cols: 140, rows: 34, nowMs: 0, colorMode: "16", load: LOADING }).lines.find((l) => l.includes("read pending")), "16-color read pending line");
     expect(line16).toMatch(/[|/\-\\] topology read pending/);
     process.env["OPENRIG_REDUCED_MOTION"] = "1";
     try {
       const reduced = renderScreen(s.get(), noGraph, { cols: 140, rows: 34, nowMs: 0, colorMode: "truecolor", load: LOADING });
-      expect(reduced.lines.find((l) => l.includes("read pending"))!).toMatch(/· topology read pending/);
+      expect(must(reduced.lines.find((l) => l.includes("read pending")), "reduced read pending line")).toMatch(/· topology read pending/);
       expect(reduced.motionActive).toBeFalsy();
     } finally {
       delete process.env["OPENRIG_REDUCED_MOTION"];
@@ -189,17 +194,17 @@ describe("fresh pane-output ROW FLASH — guard round-5 finding 2 (exact agent r
     const s = agentRowsStore();
     const screen = renderScreen(s.get(), snap, { cols: 140, rows: 34, nowMs: 1300, rowFlashes: [{ key: DRIVER_KEY, at: 1000 }] });
     expect(screen.flashRows).toHaveLength(1);
-    const y = screen.flashRows![0]!;
+    const y = must(must(screen.flashRows, "flashRows")[0], "first flashRow");
     expect(screen.explorerRows.find((row) => row.y === y)?.key).toBe(DRIVER_KEY); // exact-row targeting
     // round-6 (guard finding 2): the PLAIN layer carries the stable ack glyph
     // too — the event stays observable in NO_COLOR, never SGR-only
-    expect(screen.lines[y - 1]!.startsWith("≈")).toBe(true);
+    expect(must(screen.lines[y - 1], "flashed line").startsWith("≈")).toBe(true);
     expect(screen.motionActive).toBe(true); // the expiry redraw is scheduled off this
     const styled = stylizeLines(screen, createStyle("truecolor"));
-    expect(styled[y - 1]!, "flash = inverse video on the agent row").toMatch(INVERSE);
-    const guardRow = screen.explorerRows.find((row) => row.key?.endsWith("/dev50.guard"))!.y - 1;
-    expect(styled[guardRow]!).not.toMatch(INVERSE); // sibling rows untouched
-    styled.forEach((l, i) => expect(stripAnsi(l)).toBe(screen.lines[i]));
+    expect(must(styled[y - 1], "flashed styled line"), "flash = inverse video on the agent row").toMatch(INVERSE);
+    const guardRow = must(screen.explorerRows.find((row) => row.key?.endsWith("/dev50.guard")), "guard explorer row").y - 1;
+    expect(must(styled[guardRow], "guard styled line")).not.toMatch(INVERSE); // sibling rows untouched
+    styled.forEach((l, i) => { expect(stripAnsi(l)).toBe(screen.lines[i]); });
   });
 
   it("the flash is ONE-SHOT: past the window both the inverse and the ack glyph are gone", () => {
@@ -208,9 +213,9 @@ describe("fresh pane-output ROW FLASH — guard round-5 finding 2 (exact agent r
     expect(after.flashRows ?? []).toHaveLength(0);
     // the driver's OWN row is back to normal paint (the content-pane selection
     // bar legitimately uses inverse elsewhere — scope the pin to the row)
-    const driverIdx = after.explorerRows.find((row) => row.key === DRIVER_KEY)!.y - 1;
-    expect(stylizeLines(after, createStyle("truecolor"))[driverIdx]!).not.toMatch(INVERSE);
-    expect(after.lines[driverIdx]!.startsWith("≈")).toBe(false); // the ack expires cleanly too
+    const driverIdx = must(after.explorerRows.find((row) => row.key === DRIVER_KEY), "driver explorer row").y - 1;
+    expect(must(stylizeLines(after, createStyle("truecolor"))[driverIdx], "driver styled line")).not.toMatch(INVERSE);
+    expect(must(after.lines[driverIdx], "driver line").startsWith("≈")).toBe(false); // the ack expires cleanly too
   });
 
   it("reduced motion keeps a STABLE static fresh-output acknowledgement — plain-layer glyph, no SGR flash, no geometry drift (guard round-6 finding 2)", () => {
@@ -220,17 +225,19 @@ describe("fresh pane-output ROW FLASH — guard round-5 finding 2 (exact agent r
     try {
       const reduced = renderScreen(s.get(), snap, { cols: 140, rows: 34, nowMs: 1300, rowFlashes: [{ key: DRIVER_KEY, at: 1000 }] });
       expect(reduced.flashRows ?? []).toHaveLength(0); // no SGR animation under reduced motion…
-      const y = reduced.explorerRows.find((row) => row.key === DRIVER_KEY)!.y - 1;
-      expect(reduced.lines[y]!.startsWith("≈")).toBe(true); // …but the state SIGNAL survives as the stable marker-slot glyph
-      expect(reduced.lines[y]!.length).toBe(base.lines[y]!.length); // no geometry drift
-      expect(reduced.lines[y]!.slice(1)).toBe(base.lines[y]!.slice(1).replace(/[\u280b\u2819\u2839\u2838\u283c\u2834\u2826\u2827\u2807\u280f]/, "●")); // reduced motion also freezes the approved working mark
+      const y = must(reduced.explorerRows.find((row) => row.key === DRIVER_KEY), "driver explorer row").y - 1;
+      const reducedLine = must(reduced.lines[y], "reduced driver line");
+      const baseLine = must(base.lines[y], "base driver line");
+      expect(reducedLine.startsWith("≈")).toBe(true); // …but the state SIGNAL survives as the stable marker-slot glyph
+      expect(reducedLine.length).toBe(baseLine.length); // no geometry drift
+      expect(reducedLine.slice(1)).toBe(baseLine.slice(1).replace(/[\u280b\u2819\u2839\u2838\u283c\u2834\u2826\u2827\u2807\u280f]/, "●")); // reduced motion also freezes the approved working mark
       expect(reduced.hitMap).toEqual(base.hitMap); // no hit-map drift
       expect(reduced.motionActive).toBe(true); // one bounded expiry redraw is scheduled — the ack settles cleanly
       // NO_COLOR: the acknowledgement is glyph/text, never SGR-only
-      expect(stylizeLines(reduced, createStyle("none"))[y]!).toContain("≈");
+      expect(must(stylizeLines(reduced, createStyle("none"))[y], "no-color driver line")).toContain("≈");
       // expiry under reduced motion too
       const after = renderScreen(s.get(), snap, { cols: 140, rows: 34, nowMs: 1700, rowFlashes: [{ key: DRIVER_KEY, at: 1000 }] });
-      expect(after.lines[y]!.startsWith("≈")).toBe(false);
+      expect(must(after.lines[y], "after driver line").startsWith("≈")).toBe(false);
       expect(after.motionActive).toBeFalsy();
     } finally {
       delete process.env["OPENRIG_REDUCED_MOTION"];
@@ -246,14 +253,16 @@ describe("fresh pane-output ROW FLASH — guard round-5 finding 2 (exact agent r
     try {
       const base = renderScreen(s.get(), snap, { cols: 140, rows: 34, nowMs: 1300 });
       const ev = renderScreen(s.get(), snap, { cols: 140, rows: 34, nowMs: 1300, rowFlashes: [{ key: DRIVER_KEY, at: 1000 }] });
-      const y = ev.explorerRows.find((row) => row.key === DRIVER_KEY)!.y - 1;
-      expect(base.lines[y]!.startsWith("▶")).toBe(true); // baseline: G2 selection cue
-      expect(ev.lines[y]).not.toBe(base.lines[y]); // the event frame has a VISIBLE delta
-      expect(ev.lines[y]!.startsWith("◆")).toBe(true); // selection-preserving fresh-output cue
-      expect(ev.lines[y]!.slice(1)).toBe(base.lines[y]!.slice(1)); // ONLY the marker cell differs
-      expect(ev.lines[y]!.length).toBe(base.lines[y]!.length); // no geometry drift
+      const y = must(ev.explorerRows.find((row) => row.key === DRIVER_KEY), "driver explorer row").y - 1;
+      const baseLine = must(base.lines[y], "base driver line");
+      const evLine = must(ev.lines[y], "event driver line");
+      expect(baseLine.startsWith("▶")).toBe(true); // baseline: G2 selection cue
+      expect(evLine).not.toBe(baseLine); // the event frame has a VISIBLE delta
+      expect(evLine.startsWith("◆")).toBe(true); // selection-preserving fresh-output cue
+      expect(evLine.slice(1)).toBe(baseLine.slice(1)); // ONLY the marker cell differs
+      expect(evLine.length).toBe(baseLine.length); // no geometry drift
       expect(ev.hitMap).toEqual(base.hitMap); // no hit-map drift
-      expect(stylizeLines(ev, createStyle("none"))[y]!).toContain("◆"); // NO_COLOR observable
+      expect(must(stylizeLines(ev, createStyle("none"))[y], "no-color event line")).toContain("◆"); // NO_COLOR observable
       const after = renderScreen(s.get(), snap, { cols: 140, rows: 34, nowMs: 1700, rowFlashes: [{ key: DRIVER_KEY, at: 1000 }] });
       expect(after.lines[y]).toBe(base.lines[y]); // expiry returns EXACTLY to baseline
     } finally {
@@ -267,7 +276,7 @@ describe("fresh pane-output ROW FLASH — guard round-5 finding 2 (exact agent r
     const styled = stylizeLines(screen, createStyle("truecolor"));
     const footerIdx = screen.lines.findIndex((l) => l.startsWith("≋"));
     expect(footerIdx).toBeGreaterThan(0); // the ticker still renders
-    expect(styled[footerIdx]!).not.toMatch(INVERSE);
-    styled.forEach((l, i) => expect(stripAnsi(l)).toBe(screen.lines[i]));
+    expect(must(styled[footerIdx], "footer styled line")).not.toMatch(INVERSE);
+    styled.forEach((l, i) => { expect(stripAnsi(l)).toBe(screen.lines[i]); });
   });
 });

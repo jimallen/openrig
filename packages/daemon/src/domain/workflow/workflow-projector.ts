@@ -76,8 +76,9 @@ export function renderWorkflowProjectCommand(input: {
   const base = `rig workflow project --instance ${input.instanceId} --current-packet ${input.packetId} --exit <handoff|waiting|done|failed> --actor-session ${input.ownerSession}`;
   const acceptance = input.step?.acceptance;
   if (!acceptance) return base;
-  const verdict = acceptance.verdicts.length === 1
-    ? acceptance.verdicts[0]!
+  const [singleVerdict] = acceptance.verdicts;
+  const verdict = acceptance.verdicts.length === 1 && singleVerdict !== undefined
+    ? singleVerdict
     : `<${acceptance.verdicts.join("|")}>`;
   return `${base} --acceptance-candidate ${shellQuote(acceptance.candidate)} --acceptance-verdict ${shellQuote(verdict)} --acceptance-evidence-ref ${shellQuote(acceptance.evidence_ref)}`;
 }
@@ -1236,7 +1237,8 @@ export class WorkflowProjector {
       });
       resolvedOwnerPlans = ownerPlans;
 
-      const closureOwner = ownerPlans.length === 1 ? ownerPlans[0]!.owner : null;
+      const [singleOwnerPlan] = ownerPlans;
+      const closureOwner = ownerPlans.length === 1 && singleOwnerPlan !== undefined ? singleOwnerPlan.owner : null;
       const closure = effectiveExit === "handoff" && ownerPlans.length !== 1
         ? {
             state: "done" as const,
@@ -1357,7 +1359,8 @@ export class WorkflowProjector {
           const nextStatus: WorkflowInstance["status"] = nextFrontier.length > 0
             ? frontierPacketStates.every((state) => state === "blocked") ? "waiting" : "active"
             : unresolvedFailureCount > 0 ? "failed" : "completed";
-          const singletonStep = nextBindings.length === 1 ? nextBindings[0]!.stepId : null;
+          const [singleBinding] = nextBindings;
+          const singletonStep = nextBindings.length === 1 && singleBinding !== undefined ? singleBinding.stepId : null;
           const terminalEvent: DependencyGraphPostWriteDecision["terminalEvent"] =
             nextStatus === "completed"
               ? { type: "workflow.completed", instanceId: instance.instanceId, workflowName: instance.workflowName }
@@ -1934,7 +1937,8 @@ export function compileGate(
     );
   }
   const handlerTargets = role.preferred_targets ?? [];
-  if (handlerTargets.length === 0) {
+  const firstHandlerTarget = handlerTargets[0];
+  if (firstHandlerTarget === undefined) {
     // OPR.0.4.6.FAC1 (guard B3 row 2b — the branch that would silently
     // stay old-style if unthreaded): declared preferred_targets remain
     // the override tier byte-identically; when the handler role has NO
@@ -1983,7 +1987,7 @@ export function compileGate(
     }
     seat = match.session;
   } else {
-    seat = handlerTargets[0]!;
+    seat = firstHandlerTarget;
   }
   return {
     destinationSession: seat,

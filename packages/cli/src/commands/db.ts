@@ -48,8 +48,8 @@ export function dbCommand(deps?: DbCommandDeps): Command {
     .option("--dry-run", "Count prunable rows per retention lane without deleting anything")
     .option("--json", "Output JSON")
     .action(async (opts: { dryRun?: boolean; json?: boolean }) => {
-      const write = deps?.write ?? ((line: string) => console.log(line));
-      const writeErr = deps?.writeErr ?? ((line: string) => console.error(line));
+      const write = deps?.write ?? ((line: string) => { console.log(line); });
+      const writeErr = deps?.writeErr ?? ((line: string) => { console.error(line); });
 
       if (!opts.dryRun) {
         const message = "rig db prune supports --dry-run only (live retention runs in the daemon scheduler; to reclaim disk space offline, ask the operator to back up via VACUUM INTO and VACUUM the database while the daemon is stopped).";
@@ -75,7 +75,7 @@ export function dbCommand(deps?: DbCommandDeps): Command {
         client = new DaemonClient((deps?.getUrl ?? getDaemonUrl)(status));
       }
 
-      const res = await client.get<DryRunResponse>("/api/db/prune/dry-run");
+      const res = await client.get<DryRunResponse | null>("/api/db/prune/dry-run");
       if (opts.json && printJsonRefusal(res.data, {}, write, writeErr)) {
         const code = daemonResponseExitCode(res);
         process.exitCode = code === 0 ? 1 : code;

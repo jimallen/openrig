@@ -112,6 +112,14 @@ function handleAgentImageError(err: unknown, json?: boolean): void {
   process.exitCode = 1;
 }
 
+function errorFieldFromData(data: unknown, key: "error" | "message"): string | undefined {
+  if (typeof data !== "object" || data === null) return undefined;
+  if (key === "message") {
+    return "message" in data && typeof data.message === "string" ? data.message : undefined;
+  }
+  return "error" in data && typeof data.error === "string" ? data.error : undefined;
+}
+
 /** workspaces-p646: the `?root=` query naming which library root's copy an id means, or "" when none was given. */
 function rootQuery(root: string | undefined): string {
   return root === undefined ? "" : `?root=${encodeURIComponent(root)}`;
@@ -127,15 +135,16 @@ async function resolveImage(client: DaemonClient, nameOrId: string, root?: strin
     throwIfGuidedRefusal(res);
     if (res.status === 200) return res.data;
     if (res.status === 404) throw new Error(`Agent image '${nameOrId}' not found in library${root === undefined ? "" : ` root '${root}'`}. Run 'rig agent-image list' to see what's installed.`);
-    const data = (res.data ?? {}) as Partial<{ error: string; message: string }>;
-    if (res.status === 409 && data.message) throw new Error(`${data.message} Pass --root <library root> to name one.`);
+    const message = errorFieldFromData(res.data, "message");
+    if (res.status === 409 && message) throw new Error(`${message} Pass --root <library root> to name one.`);
     throw new Error(`Daemon returned HTTP ${String(res.status)} for /api/agent-images/library/${nameOrId}`);
   }
-  const res = await client.get<AgentImageEntryWire[]>("/api/agent-images/library");
+  const res = await client.get<AgentImageEntryWire[] | null | undefined>("/api/agent-images/library");
   throwIfGuidedRefusal(res);
   if (res.status !== 200) throw new Error(`Daemon returned HTTP ${String(res.status)} for /api/agent-images/library`);
   const matches = (res.data ?? []).filter((e) => e.name === nameOrId && (root === undefined || e.libraryRoot === root));
-  if (matches.length === 0) {
+  const [first] = matches;
+  if (first === undefined) {
     throw new Error(`Agent image '${nameOrId}' not found in library${root === undefined ? "" : ` root '${root}'`}. Run 'rig agent-image list' to see what's installed.`);
   }
   const ids = new Set(matches.map((m) => m.id));
@@ -145,9 +154,9 @@ async function resolveImage(client: DaemonClient, nameOrId: string, root?: strin
   }
   if (matches.length > 1) {
     const roots = matches.map((m) => m.libraryRoot).join(", ");
-    throw new Error(`Agent image '${matches[0]!.id}' is held by ${String(matches.length)} library roots (${roots}). Pass --root <library root> to name one.`);
+    throw new Error(`Agent image '${first.id}' is held by ${String(matches.length)} library roots (${roots}). Pass --root <library root> to name one.`);
   }
-  return matches[0]!;
+  return first;
 }
 
 export function agentImageCommand(depsOverride?: StatusDeps): Command {
@@ -189,7 +198,7 @@ Examples:
     .action(async (opts: { runtime?: string; json?: boolean }) => {
       try {
         const client = await getClient();
-        const res = await client.get<AgentImageEntryWire[]>("/api/agent-images/library");
+        const res = await client.get<AgentImageEntryWire[] | null | undefined>("/api/agent-images/library");
         throwIfGuidedRefusal(res);
         if (res.status !== 200) throw new Error(`Daemon returned HTTP ${String(res.status)}`);
         let entries = res.data ?? [];
@@ -262,8 +271,7 @@ Examples:
         throwIfGuidedRefusal(res);
         if (res.status !== 200) {
           // workspaces-jxz7: the id may have become shared since the lookup; the daemon's refusal names the roots.
-          const data = (res.data ?? {}) as Partial<{ error: string; message: string }>;
-          throw new Error(data.message ?? data.error ?? `Daemon returned HTTP ${String(res.status)}`);
+          throw new Error(errorFieldFromData(res.data, "message") ?? errorFieldFromData(res.data, "error") ?? `Daemon returned HTTP ${String(res.status)}`);
         }
         const preview = res.data;
         if (opts.json) {

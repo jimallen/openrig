@@ -3,19 +3,23 @@ import { workflowDetail } from "../src/execution/workflow-model.js";
 
 // #860: a blocker change writes the epoch to the wake's last evaluation as a wake-now marker.
 describe("a queued wake is not shown as a 1970 check", () => {
-  const detail = (lastEvaluationAt: string | null) => workflowDetail({
-    view: "execution",
-    mission: "m",
-    derived_at: "2026-10-07T12:00:00Z",
-    sources: {},
-    q1_lanes: [],
-    q2_sequencing: [],
-    q4_ladder: [],
-    q5_park: [],
-    lifecycle_instances: [{ instance_id: "run", status: "running", frontier_packets: [{
-      packet_id: "q", step_id: "work", wake_schedule: { policy: "periodic-reminder", interval_seconds: 600, last_evaluation_at: lastEvaluationAt },
-    }] }],
-  }, "packet:q", 100, "UTC")!.map((line) => line.text).join("\n");
+  const detail = (lastEvaluationAt: string | null) => {
+    const lines = workflowDetail({
+      view: "execution",
+      mission: "m",
+      derived_at: "2026-10-07T12:00:00Z",
+      sources: {},
+      q1_lanes: [],
+      q2_sequencing: [],
+      q4_ladder: [],
+      q5_park: [],
+      lifecycle_instances: [{ instance_id: "run", status: "running", frontier_packets: [{
+        packet_id: "q", step_id: "work", wake_schedule: { policy: "periodic-reminder", interval_seconds: 600, last_evaluation_at: lastEvaluationAt },
+      }] }],
+    }, "packet:q", 100, "UTC");
+    if (!lines) throw new Error("expected workflowDetail lines for packet:q");
+    return lines.map((line) => line.text).join("\n");
+  };
 
   it("says a wake is pending for the epoch marker", () => {
     const text = detail("1970-01-01T00:00:00.000Z");

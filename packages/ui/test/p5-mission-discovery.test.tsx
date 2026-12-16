@@ -339,7 +339,12 @@ describe("ProjectTreeView P5-5/P5-6 mission discovery", () => {
     expect(sliceLink.getAttribute("title")).toContain("42 qitems");
     expect(sliceLink.getAttribute("aria-label")).toContain("42 qitems");
     // workspaces-o9o.153 (WCAG 2.5.3): the label starts with exactly what the link shows: the slice name, then its count.
-    expect(sliceLink.getAttribute("aria-label")!.startsWith(`${sliceLink.firstElementChild!.textContent} 42 qitems · `)).toBe(true);
+    const ariaLabel = sliceLink.getAttribute("aria-label");
+    const labelText = sliceLink.firstElementChild?.textContent;
+    if (!ariaLabel || labelText === undefined) {
+      throw new Error("Expected aria-label and first child text on sliceLink");
+    }
+    expect(ariaLabel.startsWith(`${labelText} 42 qitems · `)).toBe(true);
     const meta = await findByTestId("project-slice-density-slice-meta");
     expect(meta.className).toMatch(/\bflex\b/);
     expect(meta.className).not.toMatch(/\bblock\b/);
@@ -490,13 +495,13 @@ describe("ProjectTreeView P5-5/P5-6 mission discovery", () => {
       ],
     });
     const badge = await findByTestId("project-slice-zero-slice-qitems");
-    const shown = (badge.textContent ?? "").trim();
+    const shown = badge.textContent.trim();
     // Exact visible zero — never empty, never the sibling/mission aggregate.
     expect(shown, "zero-count badge must render a visible 0").toBe("0");
     expect(badge.getAttribute("aria-label"), "accessible label must state 0 qitems").toBe("0 qitems");
     expect(badge.getAttribute("title")).toBe("0 qitems");
     const sibling = await findByTestId("project-slice-busy-sibling-qitems");
-    expect((sibling.textContent ?? "").trim(), "sibling keeps its own count").toBe("7");
+    expect(sibling.textContent.trim(), "sibling keeps its own count").toBe("7");
   });
 
 });

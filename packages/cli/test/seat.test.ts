@@ -245,10 +245,10 @@ describe("rig seat status", () => {
     const paths: string[] = [];
     const bodies: unknown[] = [];
     const command = makeCommand(makeDeps({ status: 200, data: { ok: true, revoked: 1 } }, paths, bodies));
-    const output = await captureLogs(() => command.parseAsync(["node", "rig", "seat", "revoke-credential", "dev-impl@seat-rig", "--json"]).then(() => {}));
+    const output = await captureLogs(() => command.parseAsync(["node", "rig", "seat", "revoke-credential", "dev-impl@seat-rig", "--json"]).then(() => { /* noop */ }));
     expect(paths).toEqual(["/api/seat/dev-impl%40seat-rig/credential/revoke"]);
     expect(bodies).toEqual([{}]);
-    expect(JSON.parse(output.logs[0]!)).toMatchObject({ ok: true, revoked: 1 });
+    expect(JSON.parse(must(output.logs[0], "JSON log output"))).toMatchObject({ ok: true, revoked: 1 });
   });
   afterEach(() => {
     vi.useRealTimers();
@@ -406,8 +406,8 @@ describe("rig seat status", () => {
 
     await captureLogs(async () => {
       const command = makeCommand(deps);
-      const seat = command.commands.find((candidate) => candidate.name() === "seat")!;
-      seat.commands.find((candidate) => candidate.name() === "launch")!.exitOverride();
+      const seat = must(command.commands.find((candidate) => candidate.name() === "seat"), "seat subcommand");
+      must(seat.commands.find((candidate) => candidate.name() === "launch"), "launch subcommand").exitOverride();
       try {
         await command.parseAsync([
           "node", "rig", "seat", "launch", "dev-impl@seat-rig",
@@ -445,10 +445,11 @@ describe("rig seat status", () => {
   it("launch waits for a ready response beyond the default five-second timeout", async () => {
     vi.useFakeTimers();
     const fetchImpl = vi.fn((_url: unknown, init?: RequestInit) => new Promise<Response>((resolve, reject) => {
-      const timer = setTimeout(() => resolve(Response.json(FRESH_LAUNCH_RESULT)), 6_000);
-      init!.signal!.addEventListener("abort", () => {
+      const timer = setTimeout(() => { resolve(Response.json(FRESH_LAUNCH_RESULT)); }, 6_000);
+      const signal = must(init?.signal, "request abort signal");
+      signal.addEventListener("abort", () => {
         clearTimeout(timer);
-        const reason: unknown = init!.signal!.reason;
+        const reason: unknown = signal.reason;
         reject(reason instanceof Error ? reason : new Error(String(reason)));
       }, { once: true });
     }));
@@ -471,8 +472,9 @@ describe("rig seat status", () => {
   it.each([false, true].flatMap(json => [false, true].map(plan => ({ json, plan }))))("launch reports an unknown outcome without retrying on timeout (%j)", async ({ json, plan }) => {
     vi.useFakeTimers();
     const fetchImpl = vi.fn((_url: unknown, init?: RequestInit) => new Promise<Response>((_resolve, reject) => {
-      init!.signal!.addEventListener("abort", () => {
-        const reason: unknown = init!.signal!.reason;
+      const signal = must(init?.signal, "request abort signal");
+      signal.addEventListener("abort", () => {
+        const reason: unknown = signal.reason;
         reject(reason instanceof Error ? reason : new Error(String(reason)));
       }, { once: true });
     }));
@@ -506,8 +508,9 @@ describe("rig seat status", () => {
   it.each([false, true])("default-path continue reports an unknown outcome without retrying on timeout (json=%s)", async json => {
     vi.useFakeTimers();
     const fetchImpl = vi.fn((_url: unknown, init?: RequestInit) => new Promise<Response>((_resolve, reject) => {
-      init!.signal!.addEventListener("abort", () => {
-        const reason: unknown = init!.signal!.reason;
+      const signal = must(init?.signal, "request abort signal");
+      signal.addEventListener("abort", () => {
+        const reason: unknown = signal.reason;
         reject(reason instanceof Error ? reason : new Error(String(reason)));
       }, { once: true });
     }));
@@ -692,7 +695,7 @@ describe("rig seat status", () => {
   it("handover human output prints each successor-launch warning (workspaces-o9o.10)", async () => {
     const warnings = ["tmux mouse default not applied: test", "/h/settings.json sets no model and the seat has none of its own"];
     const deps = makeDeps({ status: 200, data: { ...HANDOVER_RESULT, warnings } }, []);
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => { /* noop */ });
     try {
       const { exitCode } = await captureLogs(async () => {
         await makeCommand(deps).parseAsync(["node", "rig", "seat", "handover", "dev-impl@seat-rig", "--source", "discovered:disc-1", "--reason", "mvp-proof"]);
@@ -704,7 +707,7 @@ describe("rig seat status", () => {
 
   it("control: handover human output with no warnings prints none", async () => {
     const deps = makeDeps({ status: 200, data: HANDOVER_RESULT }, []);
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => { /* noop */ });
     try {
       await captureLogs(async () => {
         await makeCommand(deps).parseAsync(["node", "rig", "seat", "handover", "dev-impl@seat-rig", "--source", "discovered:disc-1", "--reason", "mvp-proof"]);
@@ -832,11 +835,10 @@ describe("rig seat status", () => {
 
   it("`rig seat handover` help describes the mutation and documents --dry-run for planning", () => {
     const seatCmd = seatCommand();
-    const handoverSubcmd = seatCmd.commands.find((c) => c.name() === "handover");
-    expect(handoverSubcmd).toBeDefined();
-    expect(handoverSubcmd!.description()).toContain("Hand a seat to a successor");
-    expect(handoverSubcmd!.description()).toContain("--dry-run");
-    expect(handoverSubcmd!.description()).not.toBe("Plan a safe two-phase seat handover");
+    const handoverSubcmd = must(seatCmd.commands.find((c) => c.name() === "handover"), "handover subcommand");
+    expect(handoverSubcmd.description()).toContain("Hand a seat to a successor");
+    expect(handoverSubcmd.description()).toContain("--dry-run");
+    expect(handoverSubcmd.description()).not.toBe("Plan a safe two-phase seat handover");
   });
 });
 
@@ -987,10 +989,11 @@ describe("seat request deadlines (#260)", () => {
 
   function slowClient(respondAfterMs: number | null, response: () => Response) {
     const fetchImpl = vi.fn((_url: unknown, init?: RequestInit) => new Promise<Response>((resolve, reject) => {
-      const timer = respondAfterMs === null ? undefined : setTimeout(() => resolve(response()), respondAfterMs);
-      init!.signal!.addEventListener("abort", () => {
+      const timer = respondAfterMs === null ? undefined : setTimeout(() => { resolve(response()); }, respondAfterMs);
+      const signal = must(init?.signal, "request abort signal");
+      signal.addEventListener("abort", () => {
         if (timer) clearTimeout(timer);
-        const reason: unknown = init!.signal!.reason;
+        const reason: unknown = signal.reason;
         reject(reason instanceof Error ? reason : new Error(String(reason)));
       }, { once: true });
     }));
@@ -1060,9 +1063,10 @@ describe("seat request deadlines (#260)", () => {
         expect(text).toContain("handover outcome is unknown");
         expect(text).toContain("rig seat status dev-impl@seat-rig");
         // OF-288: the status command is set off, so the full stop after it is not pasted with it.
-        const guidance = output.errors.find((l) => l.includes("rig seat status"))!;
-        expect(setOffCommands(guidance).map(rigWords)).toEqual([["seat", "status", "dev-impl@seat-rig"]]);
-        expect(closesCleanly(guidance, setOffCommands(guidance)[0]!)).toBe(true);
+        const guidance = must(output.errors.find((l) => l.includes("rig seat status")), "guidance line");
+        const commands = setOffCommands(guidance);
+        expect(commands.map(rigWords)).toEqual([["seat", "status", "dev-impl@seat-rig"]]);
+        expect(closesCleanly(guidance, must(commands[0], "first set-off command"))).toBe(true);
       }
       expect(text).toContain("may still be working");
       expect(text).not.toMatch(/cancel|handover failed|safe to retry/i);

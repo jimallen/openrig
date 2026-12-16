@@ -11,7 +11,7 @@ import {
   useParams,
 } from "@tanstack/react-router";
 
-afterEach(() => cleanup());
+afterEach(() => { cleanup(); });
 
 // Slice-03 Atom 5 — the context-pack entry id is `context-pack:<ref>` and a ref
 // can contain '/'. This proves the shared `/specs/library/$entryId` route
@@ -51,9 +51,9 @@ describe("context-pack id route round-trip (Atom 5)", () => {
 
   it("navigate(build) → useParams(read) preserves a slash-containing context-pack:<ref> id", async () => {
     render(<RouterProvider router={router()} />);
-    await waitFor(() => expect(screen.getByTestId("go")).toBeDefined());
+    await waitFor(() => { expect(screen.getByTestId("go")).toBeDefined(); });
     fireEvent.click(screen.getByTestId("go"));
-    await waitFor(() => expect(screen.getByTestId("entryid")).toBeDefined());
+    await waitFor(() => { expect(screen.getByTestId("entryid")).toBeDefined(); });
     expect(screen.getByTestId("entryid").textContent).toBe(ID);
   });
 
@@ -72,7 +72,7 @@ describe("context-pack id route round-trip (Atom 5)", () => {
       history: createMemoryHistory({ initialEntries: [`/specs/library/${encodeURIComponent(ID)}`] }),
     });
     render(<RouterProvider router={r} />);
-    await waitFor(() => expect(screen.getByTestId("entryid")).toBeDefined());
+    await waitFor(() => { expect(screen.getByTestId("entryid")).toBeDefined(); });
     expect(screen.getByTestId("entryid").textContent).toBe(ID);
   });
 });

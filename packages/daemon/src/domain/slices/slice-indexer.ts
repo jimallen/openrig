@@ -567,7 +567,7 @@ export class SliceIndexer implements SliceIndex {
 
   /** Mission candidates for an unqualified slice name, in stable order. */
   private missionsForSlice(name: string): string[] {
-    return [...new Set(this.readSliceLocations().filter((location) => location.name === name && location.missionId !== null).map((location) => location.missionId!))].sort();
+    return [...new Set(this.readSliceLocations().flatMap((location) => (location.name === name && location.missionId !== null ? [location.missionId] : [])))].sort();
   }
 
   private findSliceLocation(name: string, missionId?: string | null): SliceLocation | null {
@@ -720,13 +720,15 @@ export class SliceIndexer implements SliceIndex {
     if (typeof raw === "string") {
       // Strip array brackets if YAML parser dropped them as a string ("[PL-008]").
       const stripped = raw.replace(/^\[|\]$/g, "").trim();
-      if (stripped.length > 0) return stripped.split(",")[0]!.trim();
+      const [first] = stripped.split(",");
+      if (stripped.length > 0 && first !== undefined) return first.trim();
     }
     if (Array.isArray(raw) && raw.length > 0 && typeof raw[0] === "string") return raw[0];
     const related = frontmatter["related-rail-items"];
     if (typeof related === "string") {
       const stripped = related.replace(/^\[|\]$/g, "").trim();
-      if (stripped.length > 0) return stripped.split(",")[0]!.trim();
+      const [first] = stripped.split(",");
+      if (stripped.length > 0 && first !== undefined) return first.trim();
     }
     if (Array.isArray(related) && related.length > 0 && typeof related[0] === "string") return related[0];
     return null;
@@ -1002,8 +1004,8 @@ export class SliceIndexer implements SliceIndex {
         for (const m of matchers) {
           if (m.missionId !== null && !inMissionView(scope, m.missionId)) continue;
           if (m.re.test(hayBody) || (hayTags !== null && m.re.test(hayTags))) {
-            const bucket = localBuckets.get(m.key)!;
-            if (bucket.length < 500) bucket.push(r.qitemId);
+            const bucket = localBuckets.get(m.key);
+            if (bucket && bucket.length < 500) bucket.push(r.qitemId);
           }
         }
       }
@@ -1016,7 +1018,7 @@ export class SliceIndexer implements SliceIndex {
 
   private proofAmbiguity(location: SliceLocation, locations: SliceLocation[]): SliceProofAmbiguity | null {
     if (this.missionId || location.missionId === null) return null;
-    const missions = [...new Set(locations.filter((row) => row.name === location.name && row.missionId !== null).map((row) => row.missionId!))].sort();
+    const missions = [...new Set(locations.flatMap((row) => (row.name === location.name && row.missionId !== null ? [row.missionId] : [])))].sort();
     return missions.length > 1 ? { reason: "proof_ambiguous_across_missions", missions } : null;
   }
 
@@ -1047,9 +1049,9 @@ export class SliceIndexer implements SliceIndex {
       const mtime = this.files.statMtimeMs(path.join(this.dogfoodEvidenceRoot, dirent.name));
       if (mtime !== null && Number.isFinite(mtime) && !Number.isNaN(new Date(mtime).getTime())) matches.push({ dirent, mtime });
     }
-    if (matches.length === 0) return null;
     matches.sort((a, b) => b.mtime - a.mtime);
-    const winner = matches[0]!;
+    const [winner] = matches;
+    if (!winner) return null;
     const absPath = path.join(this.dogfoodEvidenceRoot, winner.dirent.name);
     return this.scanProofPacket(absPath, winner.dirent.name, winner.mtime);
   }

@@ -15,6 +15,7 @@ import { serve, type ServerType } from "@hono/node-server";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { restoreGitFixtureEnv } from "./helpers/restore-git-fixture-env.js";
 import { hermeticGitEnv } from "./helpers/hermetic-git-env.js";
+import { must } from "./helpers/must.js";
 import { createDaemon } from "../../daemon/src/startup.js";
 import { logicalId } from "../../daemon/src/domain/logical-id.js";
 import { sessionName } from "../../daemon/src/domain/session-name.js";
@@ -154,10 +155,11 @@ async function runCliAlone(args: string[], inventory?: WorktreeSeatInventory): P
   console.log = (...v: unknown[]) => void stdoutLines.push(v.join(" "));
   console.error = (...v: unknown[]) => void stderrLines.push(v.join(" "));
   process.exitCode = undefined;
+  const readExitCode = () => process.exitCode;
   let exitCode: number;
   try {
     await program.parseAsync(["node", "rig", "worktree", "gc", ...args]);
-    exitCode = Number(process.exitCode ?? 0);
+    exitCode = Number(readExitCode() ?? 0);
   } catch (err) {
     exitCode = Number((err as { exitCode?: number }).exitCode ?? process.exitCode ?? 1);
   } finally {
@@ -314,7 +316,7 @@ describe("workspaces-re00: rig worktree gc --self (live seat sweeps its own merg
     vi.stubEnv("OPENRIG_HOME", home);
     vi.stubEnv("OPENRIG_NO_KERNEL", "1");
     const daemon = await createDaemon({ dbPath: ":memory:" });
-    let server!: ServerType;
+    let server: ServerType | undefined;
     try {
       const rig = daemon.deps.rigRepo.createRig("re00-rig");
       const nodeA = daemon.deps.rigRepo.addNode(rig.id, logicalId("build.a"), { cwd: f.repo });
@@ -323,7 +325,10 @@ describe("workspaces-re00: rig worktree gc --self (live seat sweeps its own merg
       const sessB = daemon.deps.sessionRegistry.registerSession(nodeB.id, sessionName("build-b@re00-rig"), "initial", "gen-re00-b");
       forceSessionStatus(daemon.deps.sessionRegistry, sessA.id, "running");
       forceSessionStatus(daemon.deps.sessionRegistry, sessB.id, "running");
-      const credA = daemon.deps.seatCredentials!.mintForCurrent(nodeA.id)!.credential.reveal();
+      const credA = must(
+        must(daemon.deps.seatCredentials, "daemon.deps.seatCredentials").mintForCurrent(nodeA.id),
+        "minted credential for nodeA",
+      ).credential.reveal();
 
       const treeA = f.add("tree-a", { marker: `session=build-a@re00-rig\nnode=${nodeA.id}\n` });
       const treeB = f.add("tree-b", { marker: `session=build-b@re00-rig\nnode=${nodeB.id}\n` });
@@ -331,7 +336,7 @@ describe("workspaces-re00: rig worktree gc --self (live seat sweeps its own merg
       f.age(treeB);
 
       const port = await new Promise<number>((resolve) => {
-        server = serve({ fetch: daemon.app.fetch, hostname: "127.0.0.1", port: 0 }, (info) => resolve(info.port));
+        server = serve({ fetch: daemon.app.fetch, hostname: "127.0.0.1", port: 0 }, (info) => { resolve(info.port); });
       });
       fs.writeFileSync(path.join(home, "daemon.json"), JSON.stringify({ pid: process.pid, port, host: "127.0.0.1" }), { mode: 0o600 });
 
@@ -373,7 +378,8 @@ describe("workspaces-re00: rig worktree gc --self (live seat sweeps its own merg
       expect(fs.existsSync(treeA)).toBe(false);
       expect(fs.existsSync(treeB)).toBe(true);
     } finally {
-      if (server) await new Promise<void>((resolve, reject) => server.close((err) => (err ? reject(err) : resolve())));
+      const activeServer = server;
+      if (activeServer) await new Promise<void>((resolve, reject) => activeServer.close((err) => { if (err) reject(err); else resolve(); }));
       daemon.contextMonitor.stop();
       daemon.eventLoopMonitor.stop();
       daemon.deps.seatActivityService?.stop();

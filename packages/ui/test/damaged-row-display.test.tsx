@@ -86,13 +86,13 @@ describe("OF-136 workflow instance rows", () => {
     expect(instanceAttentionRank(instance({ status: "active" }))).toBe(3);
     const sorted = selectSpecInstances([instance({ instanceId: "A", status: "failed" }), instance({ instanceId: "B" }), instance({ instanceId: "D", unreadable: ["x_json"] })]);
     expect(sorted.map((i) => i.instanceId).slice(0, 2).sort()).toEqual(["A", "D"]);
-    expect(sorted[2]!.instanceId).toBe("B");
+    expect(sorted[2]?.instanceId).toBe("B");
   });
 
   it("the row says DAMAGED, names the columns and says position is unknown, instead of FAILED/ACTIVE and a step", async () => {
     const view = inRouter(<ul><WorkflowInstanceRow instance={{ ...DAMAGED, currentStepId: "build" }} /></ul>);
     const row = await waitFor(() => view.getByTestId(`workflow-instance-row-${DAMAGED.instanceId}`));
-    const text = row.textContent ?? "";
+    const text = row.textContent;
     expect(text).toContain("DAMAGED");
     expect(text).toContain("current_frontier_json unreadable");
     expect(text).toContain("do not act on it");
@@ -123,13 +123,13 @@ describe("OF-136 workflow instance rows", () => {
 
 describe("OF-136 the instance page", () => {
   it("ExceptionBanner on a damaged failed instance names the damage and offers no Resume", () => {
-    const view = render(<ExceptionBanner instance={DAMAGED} onResume={() => {}} resuming={false} resumeError={null} />);
+    const view = render(<ExceptionBanner instance={DAMAGED} onResume={() => { /* noop */ }} resuming={false} resumeError={null} />);
     expect(view.getByTestId("workflow-instance-damaged").textContent).toContain("current_frontier_json");
     expect(view.queryByTestId("workflow-resume")).toBeNull();
   });
 
   it("control: the same failed instance without the marker still offers Resume", () => {
-    const view = render(<ExceptionBanner instance={{ ...DAMAGED, unreadable: undefined }} onResume={() => {}} resuming={false} resumeError={null} />);
+    const view = render(<ExceptionBanner instance={{ ...DAMAGED, unreadable: undefined }} onResume={() => { /* noop */ }} resuming={false} resumeError={null} />);
     expect(view.getByTestId("workflow-resume")).toBeTruthy();
     expect(view.queryByTestId("workflow-instance-damaged")).toBeNull();
   });

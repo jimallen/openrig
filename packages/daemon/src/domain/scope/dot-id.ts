@@ -42,8 +42,12 @@ export function parseDotId(
   const trimmed = raw.trim();
   const m = DOT_ID_RE.exec(trimmed);
   if (!m) return null;
-  const project = m[1]!;
-  const segments = m[2]!.split(".");
+  const project = m[1];
+  const rawSegments = m[2];
+  if (project === undefined || rawSegments === undefined) {
+    throw new Error(`DOT_ID_RE match for "${trimmed}" missing expected capture groups`);
+  }
+  const segments = rawSegments.split(".");
   if (!tier) {
     return { project, version: segments.join("."), n: undefined, m: undefined };
   }
@@ -53,14 +57,20 @@ export function parseDotId(
   if (tier === "slice") {
     if (segments.length < 3) return null; // slice = ver(>=2) + n
     const verSegs = segments.slice(0, -1);
-    const nSeg = segments[segments.length - 1]!;
+    const nSeg = segments[segments.length - 1];
+    if (nSeg === undefined) {
+      throw new Error(`Expected trailing slice segment in dot-ID "${trimmed}"`);
+    }
     return { project, version: verSegs.join("."), n: Number(nSeg), m: undefined };
   }
   // sub-slice
   if (segments.length < 4) return null;
   const verSegs = segments.slice(0, -2);
-  const nSeg = segments[segments.length - 2]!;
-  const mSeg = segments[segments.length - 1]!;
+  const nSeg = segments[segments.length - 2];
+  const mSeg = segments[segments.length - 1];
+  if (nSeg === undefined || mSeg === undefined) {
+    throw new Error(`Expected trailing sub-slice segments in dot-ID "${trimmed}"`);
+  }
   return { project, version: verSegs.join("."), n: Number(nSeg), m: Number(mSeg) };
 }
 

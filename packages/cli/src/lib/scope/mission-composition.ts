@@ -171,7 +171,8 @@ function loadMissionComposition(missionPath: string): LoadedComposition | null {
   if (fs.lstatSync(manifestPath).isSymbolicLink()) fail(`Mission manifest may not be a symlink: ${manifestPath}.`);
   const original = fs.readFileSync(manifestPath, "utf8");
   const document = parseDocument(original);
-  if (document.errors.length > 0) fail(`Mission manifest is invalid YAML: ${document.errors[0]!.message}`);
+  const firstError = document.errors[0];
+  if (firstError) fail(`Mission manifest is invalid YAML: ${firstError.message}`);
   const root = document.toJS() as unknown;
   let members: MissionSliceMembership[];
   try {

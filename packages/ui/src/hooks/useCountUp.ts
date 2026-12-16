@@ -18,7 +18,11 @@ export function useCountUp(target: number, duration = 400): number {
     }
 
     // Check reduced motion preference
-    if (typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+    if (
+      typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    ) {
       hasAnimatedRef.current = true;
       setValue(target);
       return;
@@ -44,7 +48,7 @@ export function useCountUp(target: number, duration = 400): number {
 
     rafId = requestAnimationFrame(step);
 
-    return () => cancelAnimationFrame(rafId);
+    return () => { cancelAnimationFrame(rafId); };
   }, [target, duration]);
 
   return value;

@@ -62,16 +62,17 @@ function tui(mode: () => Mode = () => "serve") {
   const click = (matches: (a: Screen["hitMap"][number]["action"]) => boolean) => {
     const target = draw().hitMap.find((t) => matches(t.action));
     expect(target).toBeDefined();
-    view.dispatch(target!.action);
+    if (!target) throw new Error("expected matching hitMap target");
+    view.dispatch(target.action);
   };
   const openView = async () => {
     click((a) => a.type === "jump" && a.section === "system");
     click((a) => a.type === "jump" && a.section === "cost");
     await refresh();
   };
-  const live = (now: () => number) => createLiveRefresh({ now, scopeKey: () => pageReadKey(view.get()), onFrame: () => {},
+  const live = (now: () => number) => createLiveRefresh({ now, scopeKey: () => pageReadKey(view.get()), onFrame: () => { /* noop */ },
     hydrate: (page, signal) => hydrateSnapshot(client.forPage(page, signal), undefined, null, null, null, view.get()),
-    setTimeout: () => ({ unref() {} }), clearTimeout: () => {} });
+    setTimeout: () => ({ unref() { /* noop */ } }), clearTimeout: () => { /* noop */ } });
   return { client, trace, view, refresh, draw, click, openView, live, text: () => draw().lines.join("\n"), snap: () => snap };
 }
 
@@ -92,7 +93,7 @@ describe("System → Cost through the TUI", () => {
     const strings: string[] = [];
     const walk = (v: unknown, k = "") => {
       if (typeof v === "string" && ["kind", "source", "coverage", "reason", "note", "nativeSessionId", "piSessionId", "since", "asOf"].includes(k)) strings.push(localIfStamp(v, "Europe/London"));
-      else if (Array.isArray(v)) v.forEach((x) => walk(x, k));
+      else if (Array.isArray(v)) v.forEach((x) => { walk(x, k); });
       else if (v && typeof v === "object") for (const [kk, vv] of Object.entries(v)) walk(vv, kk);
     };
     walk(body);

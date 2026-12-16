@@ -8,6 +8,7 @@ import { NO_HOME_DAEMON_URL } from "../src/home-daemon-address.js";
 import { proofCommand } from "../src/commands/proof.js";
 import { parkedCommand } from "../src/commands/parked.js";
 import { allowFetchTarget, resetFetchAllowlist } from "./fetch-guard.js";
+import { must } from "./helpers/must.js";
 
 
 
@@ -17,8 +18,8 @@ describe("default client endpoint selection", () => {
   const servers: http.Server[] = [];
   const fallback = "http://configured.invalid:28123";
   const state = (port = 27451, extra = {}) => ({ pid: process.pid, port, host: "127.0.0.1", ...extra });
-  const writeState = (value: unknown, target = home) => fs.writeFileSync(path.join(target, "daemon.json"), JSON.stringify(value));
-  const configure = (target = home) => fs.writeFileSync(path.join(target, "config.json"), JSON.stringify({ daemon: { host: "configured.invalid", port: 28123 } }));
+  const writeState = (value: unknown, target = home) => { fs.writeFileSync(path.join(target, "daemon.json"), JSON.stringify(value)); };
+  const configure = (target = home) => { fs.writeFileSync(path.join(target, "config.json"), JSON.stringify({ daemon: { host: "configured.invalid", port: 28123 } })); };
 
   beforeEach(() => {
     root = fs.mkdtempSync(path.join(os.tmpdir(), "client-endpoint-"));
@@ -32,7 +33,7 @@ describe("default client endpoint selection", () => {
   afterEach(async () => {
     for (const server of servers.splice(0)) {
       server.closeAllConnections();
-      await new Promise<void>((resolve, reject) => server.close(e => e ? reject(e) : resolve()));
+      await new Promise<void>((resolve, reject) => server.close(e => { if (e) reject(e); else resolve(); }));
     }
     vi.restoreAllMocks();
     resetFetchAllowlist();
@@ -56,7 +57,7 @@ describe("default client endpoint selection", () => {
     const client = new DaemonClient("http://alice:synthetic-secret@remote.invalid:7433", {
       timeoutMs: 20,
       fetchImpl: (_url, init) => new Promise<Response>((_resolve, reject) => {
-        init?.signal?.addEventListener("abort", () => reject(new DOMException("request aborted", "AbortError")), { once: true });
+        init?.signal?.addEventListener("abort", () => { reject(new DOMException("request aborted", "AbortError")); }, { once: true });
       }),
     });
     client.remoteTarget = true;
@@ -164,7 +165,7 @@ describe("default client endpoint selection", () => {
     const client = remoteDaemonClient(url => new DaemonClient(url, { fetchImpl }), "http://remote.invalid:28006", "origin-fixture");
     await client.post("/api/proof/judge", { fixture: true });
     expect(fetchImpl).toHaveBeenCalledTimes(1);
-    const [calledUrl, calledInit] = fetchImpl.mock.calls[0]!;
+    const [calledUrl, calledInit] = must(fetchImpl.mock.calls[0], "fetch call");
     expect(calledUrl).toBe("http://remote.invalid:28006/api/proof/judge");
     expect(new Headers(calledInit?.headers).get("X-OpenRig-Session")).toBe("author@fixture@origin-fixture");
   });
@@ -179,7 +180,7 @@ describe("default client endpoint selection", () => {
           else if (typeof chunk === "string") chunks.push(Buffer.from(chunk, "utf8"));
         }
         const text = Buffer.concat(chunks).toString("utf8");
-        received.push({ server: name, method: req.method!, url: req.url!, body: text ? JSON.parse(text) : null, sender: req.headers["x-openrig-session"] as string | undefined });
+        received.push({ server: name, method: must(req.method, "req.method"), url: must(req.url, "req.url"), body: text ? JSON.parse(text) : null, sender: req.headers["x-openrig-session"] as string | undefined });
         res.setHeader("Content-Type", "application/json");
         res.end(JSON.stringify(req.url?.startsWith("/api/proof?")
           ? { items: [{ id: "fixture-item", index: 1, text: "fixture", revision: "r1", judgment: null }] }
@@ -199,7 +200,7 @@ describe("default client endpoint selection", () => {
     fs.writeFileSync(path.join(home, "config.json"), JSON.stringify({ daemon: { host: "127.0.0.1", port: b } }));
     fs.writeFileSync(path.join(other, "config.json"), JSON.stringify({ daemon: { host: "127.0.0.1", port: a } }));
     vi.stubEnv("OPENRIG_SESSION_NAME", "author@fixture");
-    vi.spyOn(console, "log").mockImplementation(() => {});
+    vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
     const selected: string[] = [];
     for (const target of [home, other]) {
       vi.stubEnv("OPENRIG_HOME", target);
@@ -223,9 +224,9 @@ describe("default client endpoint selection", () => {
     expect(received.every(r => r.sender === "author@fixture")).toBe(true);
 
     // S1: the recorded daemon stops while the configured other daemon remains up.
-    const stopped = servers.shift()!;
+    const stopped = must(servers.shift(), "first server");
     stopped.closeAllConnections();
-    await new Promise<void>((resolve, reject) => stopped.close(e => e ? reject(e) : resolve()));
+    await new Promise<void>((resolve, reject) => stopped.close(e => { if (e) reject(e); else resolve(); }));
     vi.stubEnv("OPENRIG_HOME", home);
     vi.spyOn(process, "kill").mockImplementation(() => { throw Object.assign(new Error("gone"), { code: "ESRCH" }); });
     const staleClient = new DaemonClient();

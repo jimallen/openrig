@@ -27,7 +27,7 @@ import type {
   SliceDetail,
 } from "../src/hooks/useSlices.js";
 
-afterEach(() => cleanup());
+afterEach(() => { cleanup(); });
 
 function event(overrides: Partial<StoryEvent>): StoryEvent {
   return {
@@ -240,7 +240,7 @@ describe("PL-slice-story-view-v1 TopologyTab", () => {
       ],
     };
     render(makeRouter(topologyShape(sg)));
-    await waitFor(() => expect(screen.getByTestId("topology-spec-graph")).toBeDefined());
+    await waitFor(() => { expect(screen.getByTestId("topology-spec-graph")).toBeDefined(); });
     expect(screen.getByTestId("topology-spec-graph").getAttribute("data-layout")).toBe("react-flow-dagre");
     expect(screen.getByTestId("slice-workflow-graph")).toBeDefined();
     expect(screen.getByTestId("topology-spec-name").textContent).toBe("test-loop");
@@ -262,7 +262,7 @@ describe("PL-slice-story-view-v1 TopologyTab", () => {
 
   it("renders a derived runtime graph when unbound but affected seats are present", async () => {
     render(makeRouter(topologyShape(null)));
-    await waitFor(() => expect(screen.getByTestId("topology-rig-demo")).toBeDefined());
+    await waitFor(() => { expect(screen.getByTestId("topology-rig-demo")).toBeDefined(); });
     expect(screen.getByTestId("topology-spec-graph").getAttribute("data-spec-name")).toBe("runtime-handoff-map");
     expect(screen.getByTestId("spec-node-demo")).toBeDefined();
   });
@@ -278,7 +278,7 @@ describe("PL-slice-story-view-v1 TopologyTab", () => {
       edges: [{ fromStepId: "a", toStepId: "b", routingType: "direct", isLoopBack: false }],
     };
     render(makeRouter(topologyShape(sg, false)));
-    await waitFor(() => expect(screen.getByTestId("spec-edge-a-b")).toBeDefined());
+    await waitFor(() => { expect(screen.getByTestId("spec-edge-a-b")).toBeDefined(); });
     const edge = screen.getByTestId("spec-edge-a-b");
     expect(edge.getAttribute("data-routing-type")).toBe("direct");
     expect(screen.getByTestId("spec-node-b-terminal-badge")).toBeDefined();
@@ -301,14 +301,14 @@ describe("PL-slice-story-view-v1 TopologyTab", () => {
       ],
     };
     render(makeRouter(topologyShape(sg)));
-    await waitFor(() => expect(screen.getByTestId("topology-spec-graph")).toBeDefined());
+    await waitFor(() => { expect(screen.getByTestId("topology-spec-graph")).toBeDefined(); });
     // Tab content header renamed Topology -> Workflow (slice 20). The legacy
     // capital-T "Topology" header word is gone (the lowercase "Open topology"
     // rig-listing link is unrelated and untouched).
     expect(screen.getByTestId("topology-tab").textContent).toContain("Workflow");
     expect(screen.getByTestId("topology-tab").textContent).not.toContain("Topology");
     // Read-only spec viz + reject->rework legend (a loop-back edge is present).
-    const panel = screen.getByTestId("topology-spec-graph").textContent?.toLowerCase() ?? "";
+    const panel = screen.getByTestId("topology-spec-graph").textContent.toLowerCase();
     expect(panel).toContain("read-only");
     expect(panel).toContain("reject");
     // Topology-grammar card: dark header carries the step ROLE; the state dot
@@ -321,7 +321,7 @@ describe("PL-slice-story-view-v1 TopologyTab", () => {
 
   it("renders empty state only when BOTH specGraph is null AND no rigs are present", async () => {
     render(makeRouter({ affectedRigs: [], totalSeats: 0, specGraph: null }));
-    await waitFor(() => expect(screen.getByTestId("topology-empty")).toBeDefined());
+    await waitFor(() => { expect(screen.getByTestId("topology-empty")).toBeDefined(); });
   });
 });
 

@@ -28,7 +28,7 @@ function fixture(open: string | null = null) {
     }] }));
     return Promise.resolve(Response.json({ roots: [] }));
   }) });
-  const live = createLiveRefresh({ now: () => now, scopeKey: () => pageReadKey(state), onFrame: () => {},
+  const live = createLiveRefresh({ now: () => now, scopeKey: () => pageReadKey(state), onFrame: () => { /* noop */ },
     hydrate: (page, signal) => hydrateSnapshot(client.forPage(page, signal), undefined, undefined, undefined, undefined, state) });
   return { live, setRead: (next: AttentionRead) => { read = next; }, read: () => read,
     advance: () => { now += 1000; }, status: (next: number) => { status = next; },
@@ -40,7 +40,8 @@ describe("declared Feed source failures", () => {
     const f = fixture();
     try {
       await f.live.refresh();
-      const failedId = ids[sources.indexOf(source)]!;
+      const failedId = ids[sources.indexOf(source)];
+      if (!failedId) throw new Error(`missing id for source ${source}`);
       f.setRead({ ...f.read(), items: ids.filter(id => id !== failedId).map(id => item(id, "Fresh " + id)),
         sources: sources.map(s => ({ source: s, state: s === source ? "unavailable" : "available", detail: "dependency read" })) });
       f.advance(); f.sibling("FYI two"); await f.live.refresh();

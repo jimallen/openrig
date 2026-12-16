@@ -74,7 +74,7 @@ describe("terminal open request budget", () => {
     command.addCommand(terminalCommand(deps));
     const originalExit = process.exitCode;
     process.exitCode = undefined;
-    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const log = vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
     const startedAt = Date.now();
     try {
       await command.parseAsync(["terminal", "open", "owned-rig", "--json"], { from: "user" });
@@ -90,7 +90,7 @@ describe("terminal open request budget", () => {
       process.exitCode = originalExit;
       log.mockRestore();
       if ("closeAllConnections" in httpServer) httpServer.closeAllConnections();
-      await new Promise<void>(resolve => httpServer.close(() => resolve()));
+      await new Promise<void>(resolve => httpServer.close(() => { resolve(); }));
     }
   }, 60_000);
 });

@@ -14,7 +14,7 @@ beforeEach(() => {
   home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "codexauth-guarded-")));
   paths = resolveCodexHome({ CODEX_HOME: home });
 });
-afterEach(() => fs.rmSync(home, { recursive: true, force: true }));
+afterEach(() => { fs.rmSync(home, { recursive: true, force: true }); });
 
 const ROWS = "seat\trig\truntime\tcwd\tauth_profile\tupdated_ts\nplanted@rig\trig\tcodex\t/x\tplanted\t2026-06-26T00:00:00Z\n";
 

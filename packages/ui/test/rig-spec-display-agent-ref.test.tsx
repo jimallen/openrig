@@ -7,7 +7,7 @@ import { DrawerSelectionContext } from "../src/components/AppShell.js";
 import { RigSpecDisplay } from "../src/components/RigSpecDisplay.js";
 import type { RigSpecReview } from "../src/hooks/useSpecReview.js";
 
-afterEach(() => cleanup());
+afterEach(() => { cleanup(); });
 
 function reviewWith(agentRef: string): RigSpecReview {
   return {
@@ -28,7 +28,9 @@ function selectionFor(agentRef: string): unknown {
   fireEvent.click(screen.getByTestId("tab-configuration"));
   fireEvent.click(screen.getByTestId("member-sub-spec-dev-impl"));
   expect(setSelection).toHaveBeenCalledTimes(1);
-  return setSelection.mock.calls[0]![0];
+  const firstCall = setSelection.mock.calls[0];
+  if (!firstCall) throw new Error("Expected setSelection call");
+  return firstCall[0];
 }
 
 describe("RigSpecDisplay: the member sub-spec trigger for each agent_ref scheme", () => {

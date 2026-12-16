@@ -11,6 +11,11 @@ import { createViewState, emptySnapshot } from "../src/state.js";
 import { renderScreen } from "../src/render.js";
 import type { FleetSnapshot } from "../src/types.js";
 
+function must<T>(value: T | null | undefined, label = "value"): T {
+  if (value == null) throw new Error(`Expected ${label} to be defined`);
+  return value;
+}
+
 const DRIVER_KEY = "agent:vm-host/openrig-build/dev50/dev50.driver";
 
 /** demo snapshot with per-agent served pane-activity (terminalActive verbatim) */
@@ -26,7 +31,7 @@ function snapWithPanes(panes: Record<string, boolean | null>): FleetSnapshot {
 
 function sequenced(snaps: FleetSnapshot[]): () => Promise<FleetSnapshot> {
   let i = 0;
-  return () => Promise.resolve(snaps[Math.min(i++, snaps.length - 1)]!);
+  return () => Promise.resolve(must(snaps[Math.min(i++, snaps.length - 1)], "sequenced snapshot"));
 }
 
 describe("refresh owner — load lifecycle (guard round-5 finding 1)", () => {
@@ -51,7 +56,7 @@ describe("refresh owner — load lifecycle (guard round-5 finding 1)", () => {
     let fail = true;
     const live = createLiveRefresh({
       hydrate: () => (fail ? Promise.reject(new Error("daemon unreachable")) : Promise.resolve(demoSnapshot())),
-      onFrame: () => {},
+      onFrame: () => { /* noop */ },
       now: () => 0,
     });
     await live.refresh(); // must resolve — never an unhandled rejection
@@ -72,7 +77,7 @@ describe("COLD START root topology through the OWNER — guard round-6 finding 1
         await page.fetch(() => Promise.reject(new TypeError("fetch failed")), signal)("https://host.invalid:7433/api/ps").catch(() => undefined);
         return emptySnapshot();
       },
-      onFrame: () => {}, now: () => 0,
+      onFrame: () => { /* noop */ }, now: () => 0,
     });
     await live.refresh();
     expect(live.load().unreachable?.target).toBe("https://host.invalid:7433");
@@ -91,26 +96,26 @@ describe("COLD START root topology through the OWNER — guard round-6 finding 1
   it("a real in-flight cold start renders the braille spinner at the root, ANIMATES across frames, and marks motion-active", async () => {
     let release!: (s: FleetSnapshot) => void;
     const gate: Promise<FleetSnapshot> = new Promise((r) => { release = r; });
-    const live = createLiveRefresh({ hydrate: () => gate, onFrame: () => {}, now: () => 0 });
+    const live = createLiveRefresh({ hydrate: () => gate, onFrame: () => { /* noop */ }, now: () => 0 });
     const done = live.refresh();
     const frame = composed(live);
     const f0 = frame(0);
-    const l0 = f0.lines.find((l) => l.includes("read pending"))!;
+    const l0 = must(f0.lines.find((l) => l.includes("read pending")), "read pending line");
     expect(l0).toMatch(BRAILLE);
-    expect(frame(500).lines.find((l) => l.includes("read pending"))!).not.toBe(l0); // approved 2 fps frame phase
+    expect(must(frame(500).lines.find((l) => l.includes("read pending")), "next frame read pending line")).not.toBe(l0); // approved 2 fps frame phase
     expect(f0.motionActive).toBe(true);
     // 16-color fallback renders the LINE spinner on the same real path
-    expect(composed(live, { colorMode: "16" })(0).lines.find((l) => l.includes("read pending"))!).toMatch(/[|/\-\\] topology read pending/);
+    expect(must(composed(live, { colorMode: "16" })(0).lines.find((l) => l.includes("read pending")), "16-color read pending line")).toMatch(/[|/\-\\] topology read pending/);
     release(demoSnapshot());
     await done;
     expect(frame(0).lines.join("\n")).not.toMatch(/read pending/); // settled rigs render, no pending claim
   });
 
   it("settle-success-EMPTY renders the static proven-no-rigs truth — never 'waiting', never a spinner", async () => {
-    const live = createLiveRefresh({ hydrate: () => Promise.resolve(emptySnapshot()), onFrame: () => {}, now: () => 0 });
+    const live = createLiveRefresh({ hydrate: () => Promise.resolve(emptySnapshot()), onFrame: () => { /* noop */ }, now: () => 0 });
     await live.refresh();
     const screen = composed(live)(0);
-    const line = screen.lines.find((l) => l.includes("no rigs"))!;
+    const line = must(screen.lines.find((l) => l.includes("no rigs")), "no rigs line");
     expect(line).toMatch(/no rigs served — proven empty/);
     expect(screen.lines.join("\n")).not.toMatch(/waiting|[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]/);
     expect(screen.motionActive).toBeFalsy();
@@ -119,10 +124,10 @@ describe("COLD START root topology through the OWNER — guard round-6 finding 1
   it("settle-NAMED-FAILURE renders the static rigs-summary failure — never 'waiting', never a spinner", async () => {
     const failed = emptySnapshot();
     failed.readErrors.push("rigs-summary: connect ECONNREFUSED");
-    const live = createLiveRefresh({ hydrate: () => Promise.resolve(failed), onFrame: () => {}, now: () => 0 });
+    const live = createLiveRefresh({ hydrate: () => Promise.resolve(failed), onFrame: () => { /* noop */ }, now: () => 0 });
     await live.refresh();
     const screen = composed(live)(0);
-    expect(screen.lines.find((l) => l.includes("rigs read"))!).toMatch(/✕ rigs read failed/);
+    expect(must(screen.lines.find((l) => l.includes("rigs read")), "rigs read line")).toMatch(/✕ rigs read failed/);
     expect(screen.lines.join("\n")).not.toMatch(/waiting|[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]/);
     expect(screen.motionActive).toBeFalsy();
   });
@@ -130,12 +135,12 @@ describe("COLD START root topology through the OWNER — guard round-6 finding 1
   it("reduced motion renders the honest STATIC loading mark on the in-flight cold start, with no motion-active", async () => {
     let release!: (s: FleetSnapshot) => void;
     const gate: Promise<FleetSnapshot> = new Promise((r) => { release = r; });
-    const live = createLiveRefresh({ hydrate: () => gate, onFrame: () => {}, now: () => 0 });
+    const live = createLiveRefresh({ hydrate: () => gate, onFrame: () => { /* noop */ }, now: () => 0 });
     const done = live.refresh();
     process.env["OPENRIG_REDUCED_MOTION"] = "1";
     try {
       const screen = composed(live)(0);
-      expect(screen.lines.find((l) => l.includes("read pending"))!).toMatch(/· topology read pending/);
+      expect(must(screen.lines.find((l) => l.includes("read pending")), "reduced motion read pending line")).toMatch(/· topology read pending/);
       expect(screen.motionActive).toBeFalsy();
     } finally {
       delete process.env["OPENRIG_REDUCED_MOTION"];
@@ -149,7 +154,7 @@ describe("refresh owner — fresh pane-output event identity (guard round-5 find
   it("the FIRST hydrate never flashes: a load is not fresh output", async () => {
     const live = createLiveRefresh({
       hydrate: () => Promise.resolve(snapWithPanes({ "dev50.driver": true, "dev50.guard": true })),
-      onFrame: () => {},
+      onFrame: () => { /* noop */ },
       now: () => 1000,
     });
     await live.refresh();
@@ -162,7 +167,7 @@ describe("refresh owner — fresh pane-output event identity (guard round-5 find
         snapWithPanes({ "dev50.driver": false, "dev50.guard": true, "dev50.qa": null }),
         snapWithPanes({ "dev50.driver": true, "dev50.guard": true, "dev50.qa": true }),
       ]),
-      onFrame: () => {},
+      onFrame: () => { /* noop */ },
       now: () => 5000,
     });
     await live.refresh();
@@ -174,7 +179,7 @@ describe("refresh owner — fresh pane-output event identity (guard round-5 find
     const base = snapWithPanes({ "dev50.driver": true });
     const streamed = structuredClone(base);
     streamed.stream.push({ tsEmitted: "2026-08-04T09:00:00Z", sourceSession: "someone@somewhere", body: "ambient chatter" });
-    const live = createLiveRefresh({ hydrate: sequenced([base, streamed]), onFrame: () => {}, now: () => 5000 });
+    const live = createLiveRefresh({ hydrate: sequenced([base, streamed]), onFrame: () => { /* noop */ }, now: () => 5000 });
     await live.refresh();
     await live.refresh();
     expect(live.flashes()).toEqual([]);
@@ -188,7 +193,7 @@ describe("refresh owner — fresh pane-output event identity (guard round-5 find
         snapWithPanes({ "dev50.driver": true }),
         snapWithPanes({ "dev50.driver": true }),
       ]),
-      onFrame: () => {},
+      onFrame: () => { /* noop */ },
       now: () => now,
     });
     await live.refresh();

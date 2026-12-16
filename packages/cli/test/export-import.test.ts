@@ -7,6 +7,7 @@ import { importCommand, type ImportDeps } from "../src/commands/import.js";
 import { DaemonClient } from "../src/client.js";
 import { STATE_FILE, type LifecycleDeps, type DaemonState } from "../src/daemon-lifecycle.js";
 import { asDaemonClient } from "./helpers/mock-daemon-client.js";
+import { must } from "./helpers/must.js";
 import { stubChildProcess } from "./helpers/stub-child-process.js";
 
 function mockLifecycleDeps(overrides?: Partial<LifecycleDeps>): LifecycleDeps {
@@ -82,11 +83,11 @@ let capturedImportPath = "";
 // Mock daemon for export/import
 function createMockDaemon() {
   const server = http.createServer((req, res) => {
-    const url = new URL(req.url!, "http://localhost");
+    const url = new URL(must(req.url, "req.url"), "http://localhost");
 
     // GET /api/rigs/:rigId/spec -> YAML
     if (req.method === "GET" && (/^\/api\/rigs\/[^/]+\/spec$/.exec(url.pathname))) {
-      const rigId = url.pathname.split("/")[3]!;
+      const rigId = must(url.pathname.split("/")[3], "rigId in pathname");
       if (rigId === "missing") {
         res.writeHead(404, { "Content-Type": "application/json" });
         res.end(JSON.stringify({ error: "rig not found" }));
@@ -190,7 +191,7 @@ function createMockDaemon() {
 
   return {
     server,
-    close: () => new Promise<void>((r) => server.close(() => r())),
+    close: () => new Promise<void>((r) => server.close(() => { r(); })),
     listen: () => new Promise<number>((r) => {
       server.listen(0, "127.0.0.1", () => {
         const addr = server.address();
@@ -243,7 +244,7 @@ describe("rig export + import", () => {
     const deps = importDeps("name: fixture\npods: []", { clientFactory: () => asDaemonClient({ postText }) });
     const originalExit = process.exitCode;
     process.exitCode = undefined;
-    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const error = vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
     try {
       await new Command().addCommand(importCommand(deps)).parseAsync(["node", "rig", "import", "rig.yaml", ...args]);
       expect(postText.mock.calls[0]?.[0]).toBe(expectedPath);
@@ -262,7 +263,7 @@ describe("rig export + import", () => {
     const deps = importDeps("name: fixture\npods: []", { clientFactory: () => asDaemonClient({ postText }) });
     const originalExit = process.exitCode;
     process.exitCode = undefined;
-    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const error = vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
     try {
       await new Command().addCommand(importCommand(deps)).parseAsync(["node", "rig", "import", "rig.yaml", mode]);
       expect(postText.mock.calls[0]?.[0]).toBe(path);

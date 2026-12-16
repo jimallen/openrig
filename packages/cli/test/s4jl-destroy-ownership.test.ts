@@ -11,6 +11,7 @@ import Database from "better-sqlite3";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as helpers from "../src/destroy-helpers.js";
 import { buildDestroyPlan, executeDestroy, type DestroyDeps, type DestroyScope } from "../src/destroy-helpers.js";
+import { must } from "./helpers/must.js";
 
 const adapterUrl = pathToFileURL(fileURLToPath(new URL("../../daemon/src/adapters/sqlite-database-ownership.ts", import.meta.url))).href;
 const cliRoot = fileURLToPath(new URL("..", import.meta.url));
@@ -79,8 +80,8 @@ setInterval(() => {}, 1 << 30);`;
   let stderr = "";
   child.stderr.on("data", (chunk) => { stderr += String(chunk); });
   const outcome: Promise<{ kind: string; at: number }> = new Promise((resolve, reject) => {
-    child.stdout.once("data", (chunk) => resolve(JSON.parse(String(chunk).trim()) as { kind: string; at: number }));
-    child.once("exit", (code) => reject(new Error(`daemon-like child exited (${code !== null ? String(code) : "null"}) before answering: ${stderr}`)));
+    child.stdout.once("data", (chunk) => { resolve(JSON.parse(String(chunk).trim()) as { kind: string; at: number }); });
+    child.once("exit", (code) => { reject(new Error(`daemon-like child exited (${code !== null ? String(code) : "null"}) before answering: ${stderr}`)); });
   });
   return { child, outcome };
 }
@@ -104,8 +105,8 @@ db.prepare("SELECT 1").get(); process.stdout.write("ready\\n"); ${forceCollect ?
 function deps(overrides: Partial<DestroyDeps> = {}): DestroyDeps {
   return {
     stopDaemon: vi.fn(() => Promise.resolve()), inspectListener: vi.fn(() => Promise.resolve({ kind: "unreachable" as const })),
-    findListeningPid: () => null, killProcess: () => {}, exists: existsSync,
-    renamePath: renameSync, removePath: (p) => rmSync(p, { recursive: true, force: true }),
+    findListeningPid: () => null, killProcess: () => { /* noop */ }, exists: existsSync,
+    renamePath: renameSync, removePath: (p) => { rmSync(p, { recursive: true, force: true }); },
     mkdirp: (p) => { mkdirSync(p, { recursive: true }); }, listManagedTmuxSessions: () => [],
     listManagedHcSeats: () => ["seat-a@demo"], killHcSeat: vi.fn(() => Promise.resolve("killed" as const)), sleep: () => Promise.resolve(),
     now: () => new Date("2031-05-06T07:08:09Z"),
@@ -123,13 +124,13 @@ describe("workspaces-s4jl: a daemon that starts while destroy moves its database
     "waits for destroy to finish instead of opening the database about to move (inside=%s, backup=%s)",
     async (inside, backup) => {
       const l = layout(inside);
-      const marker = join(roots[roots.length - 1]!, "claiming");
-      let starting: ReturnType<typeof startDaemonLike> | null = null;
+      const marker = join(must(roots[roots.length - 1], "latest root"), "claiming");
+      const daemonState: { starting: ReturnType<typeof startDaemonLike> | null } = { starting: null };
       let movedAt = 0;
       // After destroy's checks and before its first move, a daemon starts and begins its claim; the move then runs for real.
       const startDaemonThen = (move: () => void) => {
-        if (!starting) {
-          starting = startDaemonLike(l.dbPath, 20_000, marker);
+        if (!daemonState.starting) {
+          daemonState.starting = startDaemonLike(l.dbPath, 20_000, marker);
           for (let waited = 0; !existsSync(marker) && waited < 15_000; waited += 20) sleepSync(20);
           expect(existsSync(marker)).toBe(true);
           sleepSync(300);
@@ -138,13 +139,13 @@ describe("workspaces-s4jl: a daemon that starts while destroy moves its database
         movedAt = Date.now();
       };
       const d = deps({
-        renamePath: (from, to) => startDaemonThen(() => renameSync(from, to)),
-        removePath: (path) => startDaemonThen(() => rmSync(path, { recursive: true, force: true })),
+        renamePath: (from, to) => { startDaemonThen(() => { renameSync(from, to); }); },
+        removePath: (path) => { startDaemonThen(() => { rmSync(path, { recursive: true, force: true }); }); },
       });
       const result = await executeDestroy(plan("state", backup, l, d), d);
       const destroyedAt = Date.now();
       expect(movedAt).toBeGreaterThan(0);
-      const started = await starting!.outcome;
+      const started = await must(daemonState.starting, "starting daemon handle").outcome;
       // It got the lock, and only once destroy had let it go: it never opened the database that was moved.
       expect(started.kind).toBe("owned");
       expect(started.at).toBeGreaterThanOrEqual(destroyedAt - 5);

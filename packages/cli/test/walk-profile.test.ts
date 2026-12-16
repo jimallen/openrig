@@ -14,6 +14,7 @@ import { walkCommand } from "../src/commands/walk.js";
 import { DaemonClient } from "../src/client.js";
 import { STATE_FILE, type LifecycleDeps } from "../src/daemon-lifecycle.js";
 import type { WalkDeps } from "../src/commands/walk.js";
+import { must } from "./helpers/must.js";
 
 const PROFILE_RESPONSE = {
   ref: "packs/world",
@@ -75,7 +76,7 @@ async function runWalk(argv: string[], failTransportAt?: number, profileResponse
   const deps: WalkDeps = {
     lifecycleDeps: mockLifecycle(p),
     clientFactory: (baseUrl) => new DaemonClient(baseUrl),
-    sleep: async () => {},
+    sleep: async () => { /* noop */ },
   };
   const logs: string[] = [];
   const errLogs: string[] = [];
@@ -92,7 +93,7 @@ async function runWalk(argv: string[], failTransportAt?: number, profileResponse
     exitCode = typeof process.exitCode === "number" ? process.exitCode : undefined;
     process.exitCode = undefined;
     console.log = origLog; console.error = origErr;
-    await new Promise<void>((r) => { server.close(() => r()); });
+    await new Promise<void>((r) => { server.close(() => { r(); }); });
   }
   return { logs, errLogs, exitCode, transportPayloads, profileRequestUrls };
 }
@@ -103,7 +104,7 @@ describe("rig walk --through-profile — the walk/profile join (Test-A)", () => 
   it("IDENTITY EQUALITY: the delivered report equals the profile's piece identity list, in order, never hand-authored", async () => {
     const { logs, exitCode, transportPayloads } = await runWalk(ARGS);
     expect(exitCode ?? 0).toBe(0);
-    const report = JSON.parse(logs[logs.length - 1]!) as { delivered: { atomId: string; address: string }[] };
+    const report = JSON.parse(must(logs.at(-1), "report log")) as { delivered: { atomId: string; address: string }[] };
     expect(report.delivered).toEqual([
       { atomId: "welcome", address: "walk.md#welcome" },
       { atomId: "recap", address: "seat:RECAP.md#recent-decisions" },
@@ -132,7 +133,7 @@ describe("rig walk --through-profile — the walk/profile join (Test-A)", () => 
       "--slice", "10-work-install",
     ]);
     expect(exitCode ?? 0).toBe(0);
-    const request = new URL(profileRequestUrls[0]!, "http://localhost");
+    const request = new URL(must(profileRequestUrls[0], "profile request URL"), "http://localhost");
     expect(request.searchParams.get("mission")).toBe("release-0.5.7");
     expect(request.searchParams.get("slice")).toBe("10-work-install");
   });
@@ -143,7 +144,7 @@ describe("rig walk --through-profile — the walk/profile join (Test-A)", () => 
       "--profile", "codex-coverage",
     ]);
     expect(exitCode ?? 0).toBe(0);
-    const request = new URL(profileRequestUrls[0]!, "http://localhost");
+    const request = new URL(must(profileRequestUrls[0], "profile request URL"), "http://localhost");
     expect(request.searchParams.get("profile")).toBe("codex-coverage");
   });
 
@@ -152,7 +153,7 @@ describe("rig walk --through-profile — the walk/profile join (Test-A)", () => 
     expect(exitCode).toBe(1);
     const err = errLogs.join("\n");
     expect(err).toContain("recap"); // the aborted piece named by identity
-    const report = JSON.parse(logs[logs.length - 1]!) as { delivered: { atomId: string }[]; expected: { atomId: string }[] };
+    const report = JSON.parse(must(logs.at(-1), "report log")) as { delivered: { atomId: string }[]; expected: { atomId: string }[] };
     expect(report.delivered.map((d) => d.atomId)).toEqual(["welcome"]);
     expect(report.expected.map((d) => d.atomId)).toEqual(["welcome", "recap"]);
   });

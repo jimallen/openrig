@@ -108,10 +108,9 @@ export function createStyle(mode: ColorMode = detectColorMode()): Style {
  * styling can never change layout, widths, or hit coordinates. */
 export function stripAnsi(text: string): string {
   if (!text.includes("\x1b")) return text;
-  const parts = text.split("\x1b");
-  let out = parts[0]!;
-  for (let i = 1; i < parts.length; i++) {
-    const part = parts[i]!;
+  const [first = "", ...rest] = text.split("\x1b");
+  let out = first;
+  for (const part of rest) {
     const match = /^\[[0-9;]*m/.exec(part);
     out += match ? part.slice(match[0].length) : `\x1b${part}`;
   }

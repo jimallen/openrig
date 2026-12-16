@@ -273,7 +273,7 @@ export function PackageInstallFlow(): JSX.Element {
             data-testid="source-path-input"
             type="text"
             value={sourcePath}
-            onChange={(e) => setSourcePath(e.target.value)}
+            onChange={(e) => { setSourcePath(e.target.value); }}
             placeholder="/path/to/package"
             className="w-full bg-transparent border-b border-foreground/20 focus:border-foreground px-0 py-spacing-2 text-body-md font-mono outline-none transition-colors"
           />
@@ -324,7 +324,7 @@ export function PackageInstallFlow(): JSX.Element {
               </span>
             </div>
           </div>
-          <Button variant="tactical" data-testid="configure-btn" onClick={() => setStep("configure")}>
+          <Button variant="tactical" data-testid="configure-btn" onClick={() => { setStep("configure"); }}>
             CONFIGURE
           </Button>
         </div>
@@ -339,7 +339,7 @@ export function PackageInstallFlow(): JSX.Element {
               <select
                 data-testid="runtime-select"
                 value={runtime}
-                onChange={(e) => setRuntime(e.target.value)}
+                onChange={(e) => { setRuntime(e.target.value); }}
                 className="bg-transparent border-b border-foreground/20 py-spacing-1 text-body-md font-mono outline-none"
               >
                 {manifest.runtimes.map((rt) => (
@@ -354,7 +354,7 @@ export function PackageInstallFlow(): JSX.Element {
                 data-testid="target-root-input"
                 type="text"
                 value={targetRoot}
-                onChange={(e) => setTargetRoot(e.target.value)}
+                onChange={(e) => { setTargetRoot(e.target.value); }}
                 className="w-full bg-transparent border-b border-foreground/20 px-0 py-spacing-1 text-body-md font-mono outline-none"
               />
             </div>
@@ -365,7 +365,7 @@ export function PackageInstallFlow(): JSX.Element {
                 <select
                   data-testid="role-select"
                   value={roleName}
-                  onChange={(e) => setRoleName(e.target.value)}
+                  onChange={(e) => { setRoleName(e.target.value); }}
                   className="bg-transparent border-b border-foreground/20 py-spacing-1 text-body-md font-mono outline-none"
                 >
                   <option value="">All exports</option>
@@ -381,7 +381,7 @@ export function PackageInstallFlow(): JSX.Element {
                 data-testid="allow-merge-toggle"
                 type="checkbox"
                 checked={allowMerge}
-                onChange={(e) => setAllowMerge(e.target.checked)}
+                onChange={(e) => { setAllowMerge(e.target.checked); }}
                 className="accent-primary"
               />
               <label className="text-label-sm text-foreground-muted">

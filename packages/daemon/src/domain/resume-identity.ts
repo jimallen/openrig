@@ -141,12 +141,12 @@ export function decideResumeIdentity(facts: ResumeIdentityFacts, input: ResumeId
   if (input.runtime !== null && RUNNER_REPORTED_RUNTIMES.has(input.runtime)) {
     const refused = runnerGenerationRefusal(facts, input.generation);
     if (refused) return { action: "refuse", refused };
-  } else {
-    const standing = input.generation ? generationStanding(facts, input.generation) : "unknown";
+  } else if (input.generation) {
+    const standing = generationStanding(facts, input.generation);
     if (standing === "launching") {
       // Not a row yet: held for the registration that consumes the launch. Not persisted.
       if (input.token === null) return { action: "nothing" };
-      return { action: "hold", generation: input.generation!, identity: { runtime: input.runtime, type: input.type, token: input.token, ...(input.claude ? { claude: input.claude } : {}) } };
+      return { action: "hold", generation: input.generation, identity: { runtime: input.runtime, type: input.type, token: input.token, ...(input.claude ? { claude: input.claude } : {}) } };
     }
     if (standing === "superseded" || standing === "foreign") return { action: "nothing" };
   }

@@ -313,7 +313,7 @@ describe("round 3 through the CLI", () => {
     ];
     const good = await host("good");
     const hosts = await Promise.all(bad.map(([id, opts]) => host(id, opts)));
-    for (const h of [good, ...hosts]) await refreshDirect(h).catch(() => {});
+    for (const h of [good, ...hosts]) await refreshDirect(h).catch(() => { /* noop */ });
     const hub = await host("hub", { registry: [good.entry(), ...hosts.map((h) => h.entry())] });
     const got = await run(["status", "--all-hosts"], hub);
     expect([got.exitCode, got.err]).toEqual([undefined, ""]);

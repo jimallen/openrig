@@ -225,10 +225,10 @@ async function multiSelectPicker(items: { label: string; value: string; checked:
 
     const render = () => {
       process.stdout.write("\x1b[?25l");
-      for (let i = 0; i < state.length; i++) {
+      for (const [i, item] of state.entries()) {
         const prefix = i === cursor ? ">" : " ";
-        const check = state[i]!.checked ? "[x]" : "[ ]";
-        process.stdout.write(`\r${prefix} ${check} ${state[i]!.label}\n`);
+        const check = item.checked ? "[x]" : "[ ]";
+        process.stdout.write(`\r${prefix} ${check} ${item.label}\n`);
       }
       process.stdout.write(`\r  (space=toggle, enter=confirm, a=all, n=none)\n`);
       process.stdout.write(`\x1b[${String(state.length + 1)}A`);
@@ -255,7 +255,10 @@ async function multiSelectPicker(items: { label: string; value: string; checked:
     const onData = (buf: Buffer) => {
       const key = buf.toString();
       if (key === " ") {
-        state[cursor]!.checked = !state[cursor]!.checked;
+        const current = state[cursor];
+        if (current) {
+          current.checked = !current.checked;
+        }
         render();
       } else if (key === "\r" || key === "\n") {
         cleanup();
@@ -442,7 +445,7 @@ Examples:
       // ---- PHASE 3: list last-running candidates ----
       let allSummaries: RigSummary[];
       try {
-        const res = await client.get<RigSummary[]>("/api/rigs/summary");
+        const res = await client.get<RigSummary[] | null | undefined>("/api/rigs/summary");
         if (reportGuidedRedirect(res, Boolean(opts.json))) return;
         if (opts.json && printJsonRefusal(res.data)) return;
         if (refusalHintLine(res.data) !== null) {
@@ -493,10 +496,10 @@ Examples:
           if (classified.kind === "candidate") {
             let lastActivity: string | null = null;
             try {
-              const rigDetail = await client.get<{ sessions?: { lastSeenAt?: string | null }[] }>(`/api/rigs/${rig.id}`);
+              const rigDetail = await client.get<{ sessions?: { lastSeenAt?: string | null }[] } | null | undefined>(`/api/rigs/${rig.id}`);
               const sessions = rigDetail.data?.sessions ?? [];
               const dates = sessions.map((s) => s.lastSeenAt).filter((d): d is string => !!d).sort();
-              lastActivity = dates.length > 0 ? dates[dates.length - 1]! : null;
+              lastActivity = dates.at(-1) ?? null;
             } catch { /* degrade: lastActivity stays null */ }
 
             candidates.push({
@@ -553,8 +556,9 @@ Examples:
       if (opts.all || opts.last) {
         selectedCandidates = [...candidates];
       } else if (opts.rigs) {
-        selectedCandidates = candidates.filter((c) => opts.rigs!.includes(c.rigName));
-        const missing = opts.rigs.filter((n) => !candidates.some((c) => c.rigName === n));
+        const requestedRigs = opts.rigs;
+        selectedCandidates = candidates.filter((c) => requestedRigs.includes(c.rigName));
+        const missing = requestedRigs.filter((n) => !candidates.some((c) => c.rigName === n));
         if (missing.length > 0) {
           if (opts.json && previewRefusals.length > 0) {
             const matchingRefusals = previewRefusals.filter((r) => missing.includes(r.rigName));
@@ -697,7 +701,7 @@ Examples:
             if (!opts.json) {
               if (code === "pre_restore_validation_failed") {
                 console.error(`  ${rigName}: restore blocked (pre-validation failed)`);
-                const blockers = (res.data["blockers"] as { message: string; remediation: string }[]) ?? [];
+                const blockers = (res.data["blockers"] as { message: string; remediation: string }[] | undefined) ?? [];
                 for (const b of blockers) {
                   console.error(`    ${b.message}`);
                   console.error(`      fix: ${b.remediation}`);
@@ -713,7 +717,7 @@ Examples:
           }
 
           const resStatus = res.data["status"] as string;
-          const nodes = (res.data["nodes"] as { logicalId: string; status: string; error?: string; startupSource?: RestoreStartupSourceReport; reattached?: { sessionName: string } }[]) ?? [];
+          const nodes = (res.data["nodes"] as { logicalId: string; status: string; error?: string; startupSource?: RestoreStartupSourceReport; reattached?: { sessionName: string } }[] | undefined) ?? [];
           const rigResult = res.data["rigResult"] as string | undefined;
 
           if (!opts.json) {

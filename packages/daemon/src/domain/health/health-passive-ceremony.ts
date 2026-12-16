@@ -60,8 +60,11 @@ export class PassiveCeremonySource implements HealthObservationSource {
     const activity: Map<QitemId, number> = new Map();
     const cached: Map<QitemId, Member | null> = new Map();
     const get = (id: QitemId): Member | null => {
-      if (!cached.has(id)) cached.set(id, this.facts.lineageMember(id));
-      return cached.get(id)!;
+      const existing = cached.get(id);
+      if (existing !== undefined) return existing;
+      const member = this.facts.lineageMember(id);
+      cached.set(id, member);
+      return member;
     };
     for (const item of touched) {
       let row = get(item.qitemId); const seen: Set<QitemId> = new Set();
@@ -70,8 +73,12 @@ export class PassiveCeremonySource implements HealthObservationSource {
         seen.add(row.qitemId);
         if (!row.handedOffFrom) {
           roots.set(row.qitemId, row);
-          if (!members.has(row.qitemId)) members.set(row.qitemId, new Set());
-          members.get(row.qitemId)!.add(item.qitemId);
+          let family = members.get(row.qitemId);
+          if (!family) {
+            family = new Set();
+            members.set(row.qitemId, family);
+          }
+          family.add(item.qitemId);
           activity.set(row.qitemId, (activity.get(row.qitemId) ?? 0) + item.count);
           break;
         }
@@ -84,7 +91,7 @@ export class PassiveCeremonySource implements HealthObservationSource {
     // for a stable order) keeps every family that could qualify unless more than the
     // limit do. The rest are reported as omitted: unevaluated, never healthy.
     const selectedFamilies = new Set([...roots.keys()]
-      .sort((a, b) => activity.get(b)! - activity.get(a)! || (a < b ? -1 : a > b ? 1 : 0))
+      .sort((a, b) => (activity.get(b) ?? 0) - (activity.get(a) ?? 0) || (a < b ? -1 : a > b ? 1 : 0))
       .slice(0, familyLimit));
     this.lastCoverage = { source: "passive-ceremony", evaluatedAt: now, unit: "handoff families", limit: familyLimit,
       total: roots.size, evaluated: selectedFamilies.size, omitted: roots.size - selectedFamilies.size, partial: roots.size > familyLimit,
@@ -97,7 +104,7 @@ export class PassiveCeremonySource implements HealthObservationSource {
       if (!root || explicit.has(lineageId) || !selectedFamilies.has(lineageId)) continue;
       // Discovery already covered every touched qitem in this exact window.
       // Its parent joins give the complete family without rescanning dormant work.
-      const ids = [...members.get(lineageId)!];
+      const ids = [...(members.get(lineageId) ?? [])];
       if (ids.length > 1000) throw new Error("health_passive_family_member_limit");
       const transitions: ReturnType<QueueRepository["listTransitions"]> = [];
       for (const id of ids) {
@@ -106,7 +113,9 @@ export class PassiveCeremonySource implements HealthObservationSource {
       }
       transitions.sort((a, b) => a.transitionId - b.transitionId);
       if (transitions.length < p.thresholds.ceremonyTransitions) continue;
-      const rows = [...new Set(transitions.map((t) => t.qitemId))].map((id) => get(id)!);
+      const rows = [...new Set(transitions.map((t) => t.qitemId))]
+        .map((id) => get(id))
+        .filter((row): row is Member => row !== null);
       const tags = rows.flatMap((r) => r.tags ?? []);
       let missionId = one(tagged(tags, "mission:"));
       // Normal work linkage is explicit tags. Untagged work has no invented mission.
@@ -145,20 +154,25 @@ export class PassiveCeremonySource implements HealthObservationSource {
       if (remaining.length) segments.push(remaining);
       for (const segment of segments) {
         if (segment.length < p.thresholds.ceremonyTransitions) continue;
-        const segmentFirst = segment[0]!;
+        const segmentFirst = segment[0];
+        const segmentLast = segment.at(-1);
+        if (!segmentFirst || !segmentLast) continue;
         const resumed = cuts.some((cut) => cut < segmentFirst.transitionId);
         // The episode starts at a validated moment: the port's Instant, never the stored text (SQLite's UTC spelling has no zone, so Date.parse reads it in the host's).
         const episodeStartedAt = resumed ? segmentFirst.ts : first.ts;
         if (!episodeStartedAt) throw new Error("health_passive_episode_start_unavailable");
         const episodeKey = resumed ? `${lineageId}:${String(segmentFirst.transitionId)}` : lineageId;
-        const measuredEnd = boundaries.find((b) => b.transitionId === segment.at(-1)!.transitionId)?.endedAt ?? now;
+        const measuredEnd = boundaries.find((b) => b.transitionId === segmentLast.transitionId)?.endedAt ?? now;
         const scopeKey = healthHash({ scope, workspace });
-        if (!contexts.has(scopeKey)) contexts.set(scopeKey, scope.type === "mission" || scope.type === "slice"
-          ? this.context(scope, workspace, missionRoot)
-          : selected?.paths && resolved?.posture !== "unknown"
-            ? this.projectContext(workspace)
-            : [{ path: this.workspace, state: "unavailable", role: "Scope identity unresolved; inspect operatingPosture.reason" }]);
-        const context = contexts.get(scopeKey)!;
+        let context = contexts.get(scopeKey);
+        if (!context) {
+          context = scope.type === "mission" || scope.type === "slice"
+            ? this.context(scope, workspace, missionRoot)
+            : selected?.paths && resolved?.posture !== "unknown"
+              ? this.projectContext(workspace)
+              : [{ path: this.workspace, state: "unavailable", role: "Scope identity unresolved; inspect operatingPosture.reason" }];
+          contexts.set(scopeKey, context);
+        }
         const memberIds = [...new Set(segment.map((t) => t.qitemId))];
         const windowStartText = episodeStartedAt > start ? episodeStartedAt : start;
         const workflowReceipts = this.facts.workflowReceipts(memberIds, windowStartText, measuredEnd);
@@ -199,8 +213,11 @@ export class PassiveCeremonySource implements HealthObservationSource {
         try {
           const r = JSON.parse(t.transitionNote ?? "null") as { kind?: string; action?: string; episodeCleared?: boolean; finding?: { ceremony?: PassiveCeremony; window: { endedAt: string } } } | null;
           if (r?.kind !== "health-diagnosis" || r.action !== "disposition") continue;
-          const c = r.finding?.ceremony;
-          return r.episodeCleared && c?.lineageId === lineageId ? [{ transitionId: Math.max(...c.transitionIds), endedAt: r.finding!.window.endedAt }] : [];
+          const finding = r.finding;
+          const c = finding?.ceremony;
+          return r.episodeCleared && finding && c?.lineageId === lineageId
+            ? [{ transitionId: Math.max(...c.transitionIds), endedAt: finding.window.endedAt }]
+            : [];
         } catch { /* Not a typed disposition. */ }
       }
       return [];

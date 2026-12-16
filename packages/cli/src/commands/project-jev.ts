@@ -117,7 +117,7 @@ export class JevRun {
     const body = JSON.stringify({ model: JEV_MODEL, provider: { allow_fallbacks: false, max_price: { prompt: 0.05, completion: 0, request: 0 } }, state, questions });
     if (Buffer.byteLength(body) > MAX_REQUEST) return this.lastResult = { status: "unavailable", reason: "request exceeds 24 KiB; input was not truncated" };
     const controller = new AbortController();
-    const abort = () => controller.abort();
+    const abort = () => { controller.abort(); };
     signal?.addEventListener("abort", abort, { once: true });
     this.controller.signal.addEventListener("abort", abort, { once: true });
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -125,7 +125,7 @@ export class JevRun {
     const operation = (async () => {
       const res = await this.send(JEV_ENDPOINT, { method: "POST", redirect: "error", signal: controller.signal,
         headers: { Authorization: "Bearer " + this.key, "Content-Type": "application/json" }, body });
-      if (res.status !== 200 || !res.body) { void res.body?.cancel().catch(() => {}); throw Error("provider unavailable"); }
+      if (res.status !== 200 || !res.body) { void res.body?.cancel().catch(() => { /* ignore body cancel rejection */ }); throw Error("provider unavailable"); }
       const reader = res.body.getReader(); const chunks: Uint8Array[] = []; let bytes = 0;
       try {
         for (;;) {
@@ -136,13 +136,13 @@ export class JevRun {
           if (bytes > MAX_RESPONSE) throw Error("response exceeds byte limit");
           chunks.push(chunk);
         }
-      } finally { void reader.cancel().catch(() => {}); reader.releaseLock(); }
+      } finally { void reader.cancel().catch(() => { /* ignore reader cancel rejection */ }); reader.releaseLock(); }
       const value: unknown = JSON.parse(Buffer.concat(chunks).toString("utf8"));
       return validateJev(value, questions);
     })().finally(() => { this.pending = false; });
     try {
       const answers = await Promise.race([operation, new Promise<never>((_, reject) => {
-        const cancel = () => reject(Error("canceled"));
+        const cancel = () => { reject(Error("canceled")); };
         controller.signal.addEventListener("abort", cancel, { once: true });
         timer = setTimeout(() => { controller.abort(); }, this.config.timeoutMs);
       })]);
@@ -208,7 +208,9 @@ export function streamDecision(run: JevRun, prepared: Awaited<ReturnType<typeof 
     if (answer.status !== "answered") return { kind: "abstain", reason: answer.reason };
     const labels: Record<string, string | boolean | null> = {};
     for (const [field, target] of Object.entries({kind:"classificationType",area:"area",urgency:"classificationUrgency",maturity:"classificationMaturity",scope_ref:"scopeRef",destination:"classificationDestination",needs_human:"needsHuman"})) {
-      const value = answer.answers[field]!.choice;
+      const fieldAnswer = answer.answers[field];
+      if (!fieldAnswer) throw Error(`missing answer for ${field}`);
+      const value = fieldAnswer.choice;
       labels[target] = value === "__unknown__" ? null : field === "needs_human" ? value === "true" : value;
     }
     if (Object.values(labels).every(x => x === null)) return { kind: "abstain", reason: "all model answers unknown" };

@@ -98,12 +98,13 @@ export function mergeManagedBlock(
   const { blocks } = parseManagedBlockSpans(existing);
   const matched = blocks.filter((span) => replaceSet.has(span.id));
 
-  if (matched.length > 0) {
+  const firstMatched = matched[0];
+  if (firstMatched) {
     // Prefer updating an existing active block in place; when upgrading from a stale id
     // (e.g. CULTURE.md -> /path/to/CULTURE.md or using-openrig.md -> openrig-start.md),
     // replace the first matched block in place and cleanly excise every other stale/duplicate span
     // so non-culture blocks and user text remain byte-identical.
-    const keepSpan = matched.find((span) => span.id === blockId) ?? matched[0]!;
+    const keepSpan = matched.find((span) => span.id === blockId) ?? firstMatched;
     let out = "";
     let cursor = 0;
 
@@ -204,9 +205,13 @@ function parseManagedBlockSpans(content: string, onlyPrefix?: ManagedBlockPrefix
 
     const exact = STANDALONE_MARKER_LINE_PATTERN.exec(line);
     if (exact) {
+      const rawId = exact[3];
+      if (rawId === undefined) {
+        throw new Error("Standalone managed-block marker matched without block id capture group");
+      }
       const kind: "BEGIN" | "END" = exact[1] === "BEGIN" ? "BEGIN" : "END";
       const prefix: ManagedBlockPrefix = exact[2] === "OpenRig" ? "OpenRig" : "RIGGED";
-      const id = exact[3]!.trim();
+      const id = rawId.trim();
       if (!onlyPrefix || prefix === onlyPrefix) {
         if (kind === "BEGIN") {
           if (open !== null) {

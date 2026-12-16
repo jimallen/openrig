@@ -39,6 +39,15 @@ function buildPod(edges: GraphEdge[], members: [string, string][] = [["n-arch", 
 
 interface Cell { x: number; y: number }
 
+function must<T>(value: T | null | undefined, label = "value"): T {
+  if (value == null) throw new Error(`expected ${label} to be defined`);
+  return value;
+}
+
+function cellAt(plain: string[], x: number, y: number): string {
+  return must(must(plain[y], `plain[${String(y)}]`)[x], `plain[${String(y)}][${String(x)}]`);
+}
+
 /** every cell an edge of `token` drew: a connector or arrowhead character painted in that edge colour, outside every card */
 function edgeCells(canvas: GraphCanvas, cards: PlacedNode[], token: string): Cell[] {
   const plain = canvas.plainLines();
@@ -47,7 +56,7 @@ function edgeCells(canvas: GraphCanvas, cards: PlacedNode[], token: string): Cel
     let x = 0;
     for (const seg of segs) {
       for (let i = 0; i < seg.text.length; i++, x++) {
-        const ch = plain[y]![x]!;
+        const ch = cellAt(plain, x, y);
         if (seg.token !== token || !CONNECTOR.has(ch)) continue;
         if (cards.some((p) => x >= p.x && x < p.x + p.w && y >= p.y && y < p.y + p.h)) continue;
         cells.push({ x, y });
@@ -67,7 +76,8 @@ function reachable(cells: Cell[], from: PlacedNode): Cell[] {
   const queue = cells.filter((c) => touches(c, from));
   for (const c of queue) seen.set(key(c), c);
   while (queue.length) {
-    const c = queue.shift()!;
+    const c = queue.shift();
+    if (!c) break;
     for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
       const n = all.get(`${String(c.x + dx)},${String(c.y + dy)}`);
       if (n && !seen.has(key(n))) { seen.set(key(n), n); queue.push(n); }
@@ -79,8 +89,8 @@ function reachable(cells: Cell[], from: PlacedNode): Cell[] {
 function drawn(graph: RigGraph, style: string) {
   const layout = layoutGraph(graph, WIDTH, CTX.rig);
   const canvas = renderGraphStyle(style, graph, CTX, WIDTH);
-  const card = (logicalId: string) => layout.placed.find((p) => p.node.data.logicalId === logicalId)!;
-  const pod = layout.containers.find((c) => c.kind === "pod")!;
+  const card = (logicalId: string) => must(layout.placed.find((p) => p.node.data.logicalId === logicalId), logicalId);
+  const pod = must(layout.containers.find((c) => c.kind === "pod"), "pod container");
   return { layout, canvas, card, pod, plain: canvas.plainLines() };
 }
 
@@ -94,7 +104,7 @@ describe("workspaces-vzb: an edge between two cards of one pod column never runs
       const cells = edgeCells(canvas, layout.placed, "accent");
       expect(cells.filter((c) => touches(c, ux)), `no edge cell touches ux:\n${plain.join("\n")}`).toEqual([]);
       const path = reachable(cells, arch);
-      expect(path.some((c) => ARROWS.has(plain[c.y]![c.x]!) && touches(c, impl)), `a connected edge runs from arch to an arrowhead at impl:\n${plain.join("\n")}`).toBe(true);
+      expect(path.some((c) => ARROWS.has(cellAt(plain, c.x, c.y)) && touches(c, impl)), `a connected edge runs from arch to an arrowhead at impl:\n${plain.join("\n")}`).toBe(true);
       // the detour stays inside the pod container, clear of its border
       expect(path.every((c) => c.x > pod.x && c.x < pod.x + pod.w - 1 && c.y > pod.y && c.y < pod.y + pod.h - 1), plain.join("\n")).toBe(true);
     });
@@ -109,11 +119,11 @@ describe("workspaces-vzb: an edge between two cards of one pod column never runs
       expect(arch.y < ux.y && ux.y < impl.y, plain.join("\n")).toBe(true);
       const cells = edgeCells(canvas, layout.placed, "warn");
       expect(cells.filter((c) => touches(c, ux)), `no edge cell touches ux:\n${plain.join("\n")}`).toEqual([]);
-      expect(reachable(cells, impl).some((c) => ARROWS.has(plain[c.y]![c.x]!) && touches(c, arch)), plain.join("\n")).toBe(true);
+      expect(reachable(cells, impl).some((c) => ARROWS.has(cellAt(plain, c.x, c.y)) && touches(c, arch)), plain.join("\n")).toBe(true);
       // the delegation between the same two cards stays whole: the escalation enters arch on another row than the
       // delegation leaves it
       const delegation = edgeCells(canvas, layout.placed, "accent");
-      expect(reachable(delegation, arch).some((c) => ARROWS.has(plain[c.y]![c.x]!) && touches(c, impl)), plain.join("\n")).toBe(true);
+      expect(reachable(delegation, arch).some((c) => ARROWS.has(cellAt(plain, c.x, c.y)) && touches(c, impl)), plain.join("\n")).toBe(true);
     });
   }
 
@@ -131,14 +141,14 @@ describe("workspaces-vzb: an edge between two cards of one pod column never runs
     expect(cells.filter((c) => touches(c, bb)), `nothing touches bb:\n${plain.join("\n")}`).toEqual([]);
     const path = reachable(cells, aa);
     for (const target of [cc, dd])
-      expect(path.some((c) => ARROWS.has(plain[c.y]![c.x]!) && touches(c, target)), `an arrowhead at ${target.title}:\n${plain.join("\n")}`).toBe(true);
+      expect(path.some((c) => ARROWS.has(cellAt(plain, c.x, c.y)) && touches(c, target)), `an arrowhead at ${target.title}:\n${plain.join("\n")}`).toBe(true);
     // two lanes: the corridor columns (vertical runs beside the column) are distinct
-    const corridors = new Set(cells.filter((c) => plain[c.y]![c.x] === "│" && c.x >= aa.x + aa.w).map((c) => c.x));
+    const corridors = new Set(cells.filter((c) => cellAt(plain, c.x, c.y) === "│" && c.x >= aa.x + aa.w).map((c) => c.x));
     expect(corridors.size, plain.join("\n")).toBe(2);
     // the shorter edge takes the inner lane, so the runs nest without crossing, and the shared trunk out of aa branches
     // with a joined ┬ rather than one run overwriting the other
-    expect(cells.filter((c) => plain[c.y]![c.x] === "┼"), plain.join("\n")).toEqual([]);
-    expect(plain[aa.y + 1]!.slice(aa.x + aa.w), plain.join("\n")).toContain("┬");
+    expect(cells.filter((c) => cellAt(plain, c.x, c.y) === "┼"), plain.join("\n")).toEqual([]);
+    expect(must(plain[aa.y + 1], `plain[${String(aa.y + 1)}]`).slice(aa.x + aa.w), plain.join("\n")).toContain("┬");
   });
 
   for (const style of ["hatchet", "braille"] as const)
@@ -149,7 +159,7 @@ describe("workspaces-vzb: an edge between two cards of one pod column never runs
     ), style);
     const [arch, impl] = [card("build.arch"), card("build.impl")];
     const x = arch.x + Math.min(4, arch.w - 2);
-    expect(plain[impl.y - 1]![x], plain.join("\n")).toBe("▾");
+    expect(must(plain[impl.y - 1], `plain[${String(impl.y - 1)}]`)[x], plain.join("\n")).toBe("▾");
     // and nothing routes beside the column
     expect(edgeCells(canvas, layout.placed, "accent").every((c) => c.x === x), plain.join("\n")).toBe(true);
   });

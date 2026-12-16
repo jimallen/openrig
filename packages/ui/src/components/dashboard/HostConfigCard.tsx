@@ -25,7 +25,10 @@ import { useSettings, useSetSetting, type SettingsKey } from "../../hooks/useSet
 import { useHosts, usePairHost, usePairPoll, type HostRow } from "../../hooks/useHosts.js";
 import type { JSX } from "react";
 
-function settingValue(settings: ReturnType<typeof useSettings>["data"], key: SettingsKey): string {
+function settingValue(
+  settings: { settings?: NonNullable<ReturnType<typeof useSettings>["data"]>["settings"] } | undefined,
+  key: SettingsKey,
+): string {
   const raw = settings?.settings?.[key];
   return typeof raw?.value === "string" ? raw.value : "";
 }
@@ -92,11 +95,11 @@ export function HostConfigCard(): JSX.Element {
               data-testid="host-rename-input"
               className="df-hosts-input"
               value={nameDraft}
-              onChange={(e) => setNameDraft(e.target.value)}
+              onChange={(e) => { setNameDraft(e.target.value); }}
               autoFocus
             />
             <button type="submit" className="df-hosts-btn">Save</button>
-            <button type="button" className="df-hosts-btn" onClick={() => setRenaming(false)}>Cancel</button>
+            <button type="button" className="df-hosts-btn" onClick={() => { setRenaming(false); }}>Cancel</button>
           </form>
         ) : (
           <>
@@ -177,7 +180,7 @@ export function HostConfigCard(): JSX.Element {
             className="df-hosts-input"
             placeholder="http://host:7433 — pair a new host"
             value={addDraft}
-            onChange={(e) => setAddDraft(e.target.value)}
+            onChange={(e) => { setAddDraft(e.target.value); }}
           />
           <button type="submit" className="df-hosts-btn" data-testid="host-pair-button" disabled={pairHost.isPending}>
             Pair

@@ -53,8 +53,8 @@ function installMock(opts: { emptySlices?: boolean } = {}) {
       return Promise.resolve(json(opts.emptySlices ? { slices: [], totalCount: 0, filter: "all" } : SLICES));
     }
     const mission = /\/api\/missions\/([^/?]+)/.exec(url);
-    if (mission) {
-      const id = decodeURIComponent(mission[1]!);
+    if (mission?.[1] !== undefined) {
+      const id = decodeURIComponent(mission[1]);
       return Promise.resolve(json({ missionId: id, missionPath: `/ws/missions/${id}`, slices: [], workflow_spec: null, topology: null }));
     }
     if (url.includes("/api/files/roots")) return Promise.resolve(json({ roots: [{ name: "work", path: "/ws" }] }));
@@ -95,11 +95,11 @@ describe("OPR.0.4.1.24 — workspace portfolio", () => {
     installMock();
     calls = [];
   });
-  afterEach(() => cleanup());
+  afterEach(() => { cleanup(); });
 
   it("AC-1: derives missions from the slice index, COLLAPSED by default", async () => {
     renderPortfolio();
-    await waitFor(() => expect(screen.getByTestId("workspace-portfolio")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("workspace-portfolio")).toBeTruthy(); });
     expect(screen.getByTestId("portfolio-mission-alpha")).toBeTruthy();
     expect(screen.getByTestId("portfolio-mission-beta")).toBeTruthy();
     // collapsed by default — no glance, and (lazy) no per-mission brief fetch yet.
@@ -110,7 +110,7 @@ describe("OPR.0.4.1.24 — workspace portfolio", () => {
 
   it("AC-2: missions are sorted most-recently-modified (alpha before beta)", async () => {
     renderPortfolio();
-    await waitFor(() => expect(screen.getByTestId("portfolio-mission-alpha")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("portfolio-mission-alpha")).toBeTruthy(); });
     const order = Array.from(document.querySelectorAll("[data-testid^='portfolio-mission-']")).map(
       (el) => el.getAttribute("data-testid"),
     );
@@ -119,9 +119,9 @@ describe("OPR.0.4.1.24 — workspace portfolio", () => {
 
   it("AC-3: expanding a row LAZILY projects the mission's MISSION_BRIEF Building + Needs-you", async () => {
     renderPortfolio();
-    await waitFor(() => expect(screen.getByTestId("portfolio-toggle-alpha")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("portfolio-toggle-alpha")).toBeTruthy(); });
     fireEvent.click(screen.getByTestId("portfolio-toggle-alpha"));
-    await waitFor(() => expect(screen.getByTestId("portfolio-glance-alpha")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("portfolio-glance-alpha")).toBeTruthy(); });
     // the brief was fetched only on expand (lazy), and the Building/Needs-you prose rendered.
     expect(listFetched("/api/missions/alpha")).toBe(true);
     expect(listFetched("missions%2Falpha%2FMISSION_BRIEF.md")).toBe(true);
@@ -132,15 +132,15 @@ describe("OPR.0.4.1.24 — workspace portfolio", () => {
 
   it("AC-4: a mission with no MISSION_BRIEF.md shows a graceful empty glance on expand", async () => {
     renderPortfolio();
-    await waitFor(() => expect(screen.getByTestId("portfolio-toggle-beta")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("portfolio-toggle-beta")).toBeTruthy(); });
     fireEvent.click(screen.getByTestId("portfolio-toggle-beta"));
-    await waitFor(() => expect(screen.getByTestId("portfolio-glance-empty-beta")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("portfolio-glance-empty-beta")).toBeTruthy(); });
     expect(screen.getByTestId("portfolio-glance-empty-beta").textContent).toMatch(/no mission_brief/i);
   });
 
   it("AC-6: the collapsed row metric reads PROVEN (hasProofPacket), not done-status", async () => {
     renderPortfolio();
-    await waitFor(() => expect(screen.getByTestId("portfolio-mission-alpha")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("portfolio-mission-alpha")).toBeTruthy(); });
     const row = screen.getByTestId("portfolio-mission-alpha");
     // alpha: proven=2 (a1,a3 hasProofPacket), active=2 (a1,a3), slices=3, done=1 (a2).
     // The metric must report the PROVEN count, matching the founder-approved mockup.
@@ -155,6 +155,6 @@ describe("OPR.0.4.1.24 — workspace portfolio", () => {
     mockFetch.mockReset();
     installMock({ emptySlices: true });
     renderPortfolio();
-    await waitFor(() => expect(screen.getByTestId("portfolio-empty")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("portfolio-empty")).toBeTruthy(); });
   });
 });

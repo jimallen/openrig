@@ -33,7 +33,7 @@ describe("FeedCard dismiss surfaces", () => {
   });
 
   it("renders dismiss button (hover-X) when onDismiss is provided", () => {
-    render(<FeedCard card={makeCard()} onDismiss={() => {}} />);
+    render(<FeedCard card={makeCard()} onDismiss={() => { /* noop */ }} />);
     expect(screen.getByTestId("feed-card-dismiss")).toBeTruthy();
   });
 
@@ -97,7 +97,7 @@ describe("FeedCard dismiss surfaces", () => {
   });
 
   it("article has tabIndex=0 when onDismiss provided so it can receive focus", () => {
-    render(<FeedCard card={makeCard()} onDismiss={() => {}} />);
+    render(<FeedCard card={makeCard()} onDismiss={() => { /* noop */ }} />);
     const article = screen.getByTestId("feed-card-progress");
     expect(article.getAttribute("tabindex")).toBe("0");
   });

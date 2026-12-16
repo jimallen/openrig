@@ -71,7 +71,8 @@ function requireRegularFile(path: string, label: string): void {
 function assertTreeHasNoSymlinks(root: string): void {
   const stack = [root];
   while (stack.length > 0) {
-    const current = stack.pop()!;
+    const current = stack.pop();
+    if (current === undefined) break;
     for (const entry of readdirSync(current, { withFileTypes: true })) {
       const absPath = join(current, entry.name);
       if (entry.isSymbolicLink()) {
@@ -203,7 +204,7 @@ export async function resolveLibrarySpec(
   nameOrId: string,
   opts?: { kind?: LibraryEntry["kind"] },
 ): Promise<LibraryEntry> {
-  const res = await client.get<LibraryEntry[]>(opts?.kind ? `/api/specs/library?kind=${opts.kind}` : "/api/specs/library");
+  const res = await client.get<LibraryEntry[] | null | undefined>(opts?.kind ? `/api/specs/library?kind=${opts.kind}` : "/api/specs/library");
   const payload = decodeRefusalPayload(res.data);
   if (isGuidedRedirect(res) || isDaemonRefusal({ status: res.status, data: payload })) {
     throw new GuidedLibrarySpecRefusalError(res.status, payload);
@@ -219,7 +220,8 @@ export async function resolveLibrarySpec(
 
   // Try name match
   const byName = entries.filter((e) => e.name === nameOrId);
-  if (byName.length === 1) return byName[0]!;
+  const [singleByName] = byName;
+  if (byName.length === 1 && singleByName !== undefined) return singleByName;
 
   if (byName.length > 1) {
     const candidates = byName.map((e) => `  ${e.id} (${e.kind}) — ${e.sourcePath}`).join("\n");
@@ -234,9 +236,10 @@ export async function resolveLibrarySpec(
   if (nameOrId === "first-project" && (!opts?.kind || opts.kind === "rig")) {
     const starters = entries.filter((entry) =>
       entry.kind === "rig" && entry.name === "starter" && entry.sourceType === "builtin");
-    if (starters.length === 1) {
+    const [starter] = starters;
+    if (starters.length === 1 && starter !== undefined) {
       console.error("first-project is now starter (a Claude builder and a Codex reviewer); on a Codex-only machine, ask your OpenRig operator to adapt it");
-      return starters[0]!;
+      return starter;
     }
     if (starters.length > 1) {
       throw new Error("Spec alias 'first-project' is ambiguous — multiple built-in starter entries match. Use the ID instead.");
@@ -285,7 +288,7 @@ Examples:
       try {
         const client = await getClient();
         const url = opts.kind ? `/api/specs/library?kind=${opts.kind}` : "/api/specs/library";
-        const res = await client.get<LibraryEntry[]>(url);
+        const res = await client.get<LibraryEntry[] | null | undefined>(url);
         if (handleSpecsGuidedRefusal(res, Boolean(opts.json))) return;
         if (res.status !== 200) throw new Error(`Daemon returned HTTP ${String(res.status)}`);
         const entries = res.data ?? [];
@@ -428,7 +431,7 @@ Examples:
         const name = (res.data["name"] as string | undefined) ?? source.installName;
 
         // Sync and find the new entry
-        const syncRes = await client.post<LibraryEntry[]>("/api/specs/library/sync");
+        const syncRes = await client.post<LibraryEntry[] | null | undefined>("/api/specs/library/sync");
         if (handleSpecsGuidedRefusal(syncRes, Boolean(opts.json), { name, kind, path: dest })) return;
         const entries = syncRes.data ?? [];
         const newEntry = entries.find((e) => (
@@ -460,7 +463,7 @@ Examples:
     .action(async (opts: { json?: boolean }) => {
       try {
         const client = await getClient();
-        const res = await client.post<LibraryEntry[]>("/api/specs/library/sync");
+        const res = await client.post<LibraryEntry[] | null | undefined>("/api/specs/library/sync");
         if (handleSpecsGuidedRefusal(res, Boolean(opts.json))) return;
         const entries = res.data ?? [];
 

@@ -187,8 +187,9 @@ export class MissionControlFleetCliCapability {
     lastUpdate: string | null;
   } {
     const ownedSessions = this.queueItems.fleetRigQueueRows(rigName, RIG_ROWS_LIMIT);
+    const newest = ownedSessions[0];
 
-    if (ownedSessions.length === 0) {
+    if (!newest) {
       return {
         activityState: "idle",
         lifecycleState: null,
@@ -196,7 +197,7 @@ export class MissionControlFleetCliCapability {
         lastUpdate: this.now().toISOString(),
       };
     }
-    const lastUpdate = ownedSessions[0]!.updatedAt?.text ?? null;
+    const lastUpdate = newest.updatedAt?.text ?? null;
     const hasInProgress = ownedSessions.some((q) => q.state === "in-progress");
     const hasBlocked = ownedSessions.some((q) => q.state === "blocked");
     const hasFailed = ownedSessions.some((q) =>
@@ -218,7 +219,7 @@ export class MissionControlFleetCliCapability {
     }
     return {
       activityState,
-      lifecycleState: ownedSessions[0]!.state,
+      lifecycleState: newest.state,
       attentionReason,
       lastUpdate,
     };

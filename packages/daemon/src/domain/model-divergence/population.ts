@@ -83,8 +83,14 @@ function compareBinary(left: string, right: string): number {
   const encoder = new TextEncoder();
   const a = encoder.encode(left);
   const b = encoder.encode(right);
-  for (let i = 0; i < Math.min(a.length, b.length); i++) {
-    const difference = a[i]! - b[i]!;
+  const minLength = Math.min(a.length, b.length);
+  for (let i = 0; i < minLength; i++) {
+    const byteA = a[i];
+    const byteB = b[i];
+    if (byteA === undefined || byteB === undefined) {
+      throw new Error(`compareBinary byte index ${String(i)} out of bounds`);
+    }
+    const difference = byteA - byteB;
     if (difference !== 0) return difference;
   }
   return a.length - b.length;

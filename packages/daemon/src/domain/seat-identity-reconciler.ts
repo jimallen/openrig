@@ -342,11 +342,14 @@ export class SeatIdentityReconciler {
           return observed ? observed.pid : this.tmux.getPanePid(target);
         },
       });
-      return Promise.all(nativeSeats.map((seat) => (seat.runtime === "codex" ? observeCodexPaneProcess
-        : seat.resumeToken !== null && seat.resumeToken !== undefined ? observeClaudePaneProcess : observeClaudePaneRuntime)({
-        target: seat.tmuxPane!, tmux, expectedToken: seat.resumeToken, rotation: seat.resumeRotation ?? null,
-        listProcesses: listOnce,
-      })));
+      return Promise.all(nativeSeats.map((seat) => {
+        if (!seat.tmuxPane) throw new Error(`native seat ${seat.nodeId} missing tmuxPane`);
+        return (seat.runtime === "codex" ? observeCodexPaneProcess
+          : seat.resumeToken !== null && seat.resumeToken !== undefined ? observeClaudePaneProcess : observeClaudePaneRuntime)({
+          target: seat.tmuxPane, tmux, expectedToken: seat.resumeToken, rotation: seat.resumeRotation ?? null,
+          listProcesses: listOnce,
+        });
+      }));
     };
     const first = await sample(panes);
     if (generation !== this.generation) return;

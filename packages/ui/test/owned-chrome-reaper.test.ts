@@ -44,8 +44,9 @@ describe("the owner-death reaper (owned-chrome.ts reap-when-gone)", () => {
     // The stand-in Chrome carries no profile flag: only the identity on stdin names it.
     const chrome = spawn("sleep", ["120"], { stdio: "ignore" });
     started.push(chrome);
-    const exited: Promise<string | null> = new Promise((resolve) => chrome.once("exit", (_c, sig) => resolve(sig)));
-    const chromeStart = startToken(chrome.pid!);
+    const exited: Promise<string | null> = new Promise((resolve) => chrome.once("exit", (_c, sig) => { resolve(sig); }));
+    assert(chrome.pid !== undefined, "the stand-in chrome started");
+    const chromeStart = startToken(chrome.pid);
     expect(chromeStart, "positive control: the stand-in's start token is readable").not.toBe("");
     const owner = deadOwner();
 
@@ -55,9 +56,8 @@ describe("the owner-death reaper (owned-chrome.ts reap-when-gone)", () => {
     let stderr = "";
     reaper.stderr.on("data", (d: Buffer) => { stderr += d.toString(); });
     // The scanner's handover, already in the pipe before the reaper reads anything; then the scanner's end closes, as at its death.
-    assert(chrome.pid !== undefined, "the stand-in chrome started");
     reaper.stdin.end(`chrome ${String(chrome.pid)} ${chromeStart}\n`);
-    const reaperExit = await new Promise<number | null>((resolve) => reaper.once("exit", (code) => resolve(code)));
+    const reaperExit = await new Promise<number | null>((resolve) => reaper.once("exit", (code) => { resolve(code); }));
 
     expect(reaperExit, `the reaper exits 0 once it has reaped; stderr: ${stderr}`).toBe(0);
     // reap() TERMs, waits a second, KILLs: by its exit the stand-in has had its signal; its exit event follows.

@@ -59,10 +59,10 @@ interface TopologyOverlayContextValue {
 
 const TopologyOverlayContext = createContext<TopologyOverlayContextValue>({
   mode: "opaque",
-  setMode: () => {},
+  setMode: () => { /* default context no-op */ },
   expandedRigs: new Map(),
-  setRigExpanded: () => {},
-  toggleRig: () => {},
+  setRigExpanded: () => { /* default context no-op */ },
+  toggleRig: () => { /* default context no-op */ },
 });
 
 /** Parse an active-rig identifier from the topology pathname. Used by
@@ -72,11 +72,11 @@ const TopologyOverlayContext = createContext<TopologyOverlayContextValue>({
  *  route. */
 export function parseActiveRigId(pathname: string): string | null {
   const seat = /^\/topology\/seat\/([^/]+)\//.exec(pathname);
-  if (seat) return decodeURIComponent(seat[1]!);
+  if (seat?.[1]) return decodeURIComponent(seat[1]);
   const pod = /^\/topology\/pod\/([^/]+)\//.exec(pathname);
-  if (pod) return decodeURIComponent(pod[1]!);
+  if (pod?.[1]) return decodeURIComponent(pod[1]);
   const rig = /^\/topology\/rig\/([^/]+)$/.exec(pathname);
-  if (rig) return decodeURIComponent(rig[1]!);
+  if (rig?.[1]) return decodeURIComponent(rig[1]);
   return null;
 }
 

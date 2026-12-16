@@ -41,7 +41,7 @@ vi.mock("../src/hooks/useDaemonVersion.js", () => ({
 // field-environment wiring; the card has its own test).
 vi.mock("../src/hooks/useHosts.js", () => ({
   useHosts: () => ({ data: { ownName: "localhost", selected: "local", hosts: [] }, error: null }),
-  usePairHost: () => ({ mutateAsync: () => Promise.resolve({}), data: undefined, error: null, isPending: false, reset: () => {} }),
+  usePairHost: () => ({ mutateAsync: () => Promise.resolve({}), data: undefined, error: null, isPending: false, reset: () => { /* noop */ } }),
   usePairPoll: () => ({ data: undefined }),
 }));
 
@@ -75,7 +75,7 @@ describe("Dashboard route visual refresh (OPR.0.4.1.14)", () => {
   it("renders the launcher surface with greeting + field environment", async () => {
     renderDashboard();
     expect(await screen.findByTestId("dashboard-surface")).toBeTruthy();
-    expect(screen.getByTestId("dashboard-greeting").textContent?.toLowerCase()).toContain(
+    expect(screen.getByTestId("dashboard-greeting").textContent.toLowerCase()).toContain(
       "welcome back",
     );
     expect(screen.getByTestId("dashboard-field-environment")).toBeTruthy();
@@ -115,7 +115,7 @@ describe("Dashboard route visual refresh (OPR.0.4.1.14)", () => {
   it("wires real runtime data into the Field Environment (functional refinement)", async () => {
     renderDashboard();
     const fe = await screen.findByTestId("dashboard-field-environment");
-    const text = fe.textContent ?? "";
+    const text = fe.textContent;
     // RIGS + AGENTS are split onto their own lines as single live counts
     // (3 rigs, 23 agents from the mocked hooks); the active sub-count is dropped.
     expect(text).toContain("RIGS");

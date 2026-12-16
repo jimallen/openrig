@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { nodeRuntimeGate, readRuntimeRecord, RUNTIME_CHECK_RECORD, writeRuntimeRecord, type NodeRuntimeGateDeps } from "../src/node-runtime-gate.js";
+import { must } from "./helpers/must.js";
 
 function deps(over: Partial<NodeRuntimeGateDeps> = {}) {
   const calls = { load: 0, open: 0, written: [] as string[], errors: [] as string[] };
@@ -30,7 +31,8 @@ describe("nodeRuntimeGate", () => {
     expect(nodeRuntimeGate(first.d)).toEqual({ proceed: true });
     expect(first.calls).toMatchObject({ load: 1, open: 1, errors: [] });
     expect(first.calls.written).toEqual([`${JSON.stringify({ passed: "9.9.9 v22.1.0" })}\n`]);
-    const again = deps({ readRecord: () => first.calls.written[0]! });
+    const recorded = must(first.calls.written[0], "written runtime record");
+    const again = deps({ readRecord: () => recorded });
     expect(nodeRuntimeGate(again.d)).toEqual({ proceed: true });
     expect(again.calls).toMatchObject({ load: 0, open: 0, written: [], errors: [] });
   });
@@ -116,7 +118,7 @@ describe("the runtime check record is read and written as this user's own file",
   afterEach(() => { if (root) rmSync(root, { recursive: true, force: true }); root = ""; });
   const dir = () => { root = mkdtempSync(join(tmpdir(), "o9o180-record-")); return root; };
   const valid = `${JSON.stringify({ passed: "9.9.9 v22.1.0" })}\n`;
-  const gateWith = (file: string) => deps({ readRecord: () => readRuntimeRecord(file), writeRecord: (t) => writeRuntimeRecord(file, t) });
+  const gateWith = (file: string) => deps({ readRecord: () => readRuntimeRecord(file), writeRecord: (t) => { writeRuntimeRecord(file, t); } });
 
   it("a symlink to a valid record is not trusted: the native check runs, and nothing is written through the link", () => {
     const d = dir();

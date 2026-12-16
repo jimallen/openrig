@@ -114,8 +114,8 @@ describe("ATOM 2 — `context add` write boundary rejects unsafe install refs BE
     tmpSrcs.push(src);
     const origErr = console.error;
     const origLog = console.log;
-    console.error = () => {};
-    console.log = () => {};
+    console.error = () => { /* noop */ };
+    console.log = () => { /* noop */ };
     try {
       await makeCmd().parseAsync(["node", "rig", "context", "add", src, "--name", "packs/compaction-restore"]);
     } catch { /* daemon sync may fail against the mock-less port — the WRITE has already happened */ }

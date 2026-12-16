@@ -29,6 +29,15 @@ import { RigScopePage } from "../src/components/topology/ScopePages.js";
 import { TopologyTab } from "../src/components/slices/tabs/TopologyTab.js";
 import { LiveNodeDetails } from "../src/components/LiveNodeDetails.js";
 
+function must<T>(value: T | null | undefined, label = "value"): T {
+  if (value == null) throw new Error(`Expected ${label} to be defined`);
+  return value;
+}
+
+function isPostInit(init: unknown): boolean {
+  return typeof init === "object" && init !== null && "method" in init && init.method === "POST";
+}
+
 const mockFetch = vi.fn();
 globalThis.fetch = mockFetch;
 
@@ -116,7 +125,7 @@ describe("TopologyTreeView host level (FR-1)", () => {
   it("empty registry: single chip-less local node — today's tree shape (zero-regression)", async () => {
     wireFetch(); // no hosts
     renderWithRouter(() => <TopologyTreeView />);
-    await waitFor(() => expect(screen.getByTestId("topology-host-localhost")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("topology-host-localhost")).toBeTruthy(); });
     expect(screen.queryByTestId("topology-host-chip-local")).toBeNull();
     expect(screen.queryByTestId("topology-host-vps-a")).toBeNull();
   });
@@ -126,10 +135,10 @@ describe("TopologyTreeView host level (FR-1)", () => {
     // host.name SETTINGS key (the settings twins), not the hosts payload.
     wireFetch({ hosts: HOSTS_TWO, settings: { "host.name": { value: "Linkpix Proof Host" } } });
     renderWithRouter(() => <TopologyTreeView />);
-    await waitFor(() => expect(screen.getByTestId("topology-host-vps-a")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("topology-host-vps-a")).toBeTruthy(); });
     const local = screen.getByTestId("topology-host-localhost");
     expect(local.getAttribute("data-selected")).toBe("true");
-    await waitFor(() => expect(local.textContent).toContain("Linkpix Proof Host"));
+    await waitFor(() => { expect(local.textContent).toContain("Linkpix Proof Host"); });
     expect(screen.getByTestId("topology-host-chip-local").textContent).toBe("viewing");
     const vpsA = screen.getByTestId("topology-host-vps-a");
     expect(vpsA.getAttribute("data-selected")).toBe("false");
@@ -140,22 +149,22 @@ describe("TopologyTreeView host level (FR-1)", () => {
   it("clicking a collapsed host writes the ONE selection key (expand = select)", async () => {
     wireFetch({ hosts: HOSTS_TWO });
     renderWithRouter(() => <TopologyTreeView />);
-    await waitFor(() => expect(screen.getByTestId("topology-host-vps-a")).toBeTruthy());
-    fireEvent.click(screen.getByTestId("topology-host-vps-a").querySelector("button")!);
+    await waitFor(() => { expect(screen.getByTestId("topology-host-vps-a")).toBeTruthy(); });
+    fireEvent.click(must(screen.getByTestId("topology-host-vps-a").querySelector("button"), "vps-a button"));
     await waitFor(() => {
       const post = mockFetch.mock.calls.find(
-        ([url, init]) => String(url) === "/api/config/host.selected" && (init as RequestInit)?.method === "POST",
+        ([url, init]) => String(url) === "/api/config/host.selected" && isPostInit(init),
       );
       expect(post).toBeTruthy();
-      expect(JSON.parse((post![1] as RequestInit).body as string)).toEqual({ value: "vps-a" });
+      if (!post) throw new Error("expected POST call");
+      expect(JSON.parse((post[1] as RequestInit).body as string)).toEqual({ value: "vps-a" });
     });
   });
 
   it("remote selected: its node is the expanded one; Archive stays local-only", async () => {
     wireFetch({ hosts: { ...HOSTS_TWO, selected: "vps-a" } });
     renderWithRouter(() => <TopologyTreeView />);
-    await waitFor(() =>
-      expect(screen.getByTestId("topology-host-vps-a").getAttribute("data-selected")).toBe("true"),
+    await waitFor(() => { expect(screen.getByTestId("topology-host-vps-a").getAttribute("data-selected")).toBe("true"); },
     );
     expect(screen.getByTestId("topology-host-localhost").getAttribute("data-selected")).toBe("false");
     // the archived-rigs read is not allowlisted — no Archive under a remote host
@@ -167,17 +176,16 @@ describe("HostIndicator (FR-3 — truthful states)", () => {
   it("defaults to the quiet local state with no hosts payload", async () => {
     wireFetch();
     renderWithRouter(() => <HostIndicator />);
-    await waitFor(() => expect(screen.getByTestId("host-indicator")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("host-indicator")).toBeTruthy(); });
     const el = screen.getByTestId("host-indicator");
     expect(el.getAttribute("data-state")).toBe("local");
-    expect(el.textContent?.toLowerCase()).toContain("localhost");
+    expect(el.textContent.toLowerCase()).toContain("localhost");
   });
 
   it("local with an own-name renders the name (quiet register)", async () => {
     wireFetch({ hosts: HOSTS_TWO });
     renderWithRouter(() => <HostIndicator />);
-    await waitFor(() =>
-      expect(screen.getByTestId("host-indicator").textContent).toContain("Linkpix Proof Host"),
+    await waitFor(() => { expect(screen.getByTestId("host-indicator").textContent).toContain("Linkpix Proof Host"); },
     );
     expect(screen.getByTestId("host-indicator").getAttribute("data-state")).toBe("local");
   });
@@ -185,19 +193,17 @@ describe("HostIndicator (FR-3 — truthful states)", () => {
   it("remote selected renders the emphasized VIEWING chip naming the host", async () => {
     wireFetch({ hosts: { ...HOSTS_TWO, selected: "vps-a" } });
     renderWithRouter(() => <HostIndicator />);
-    await waitFor(() =>
-      expect(screen.getByTestId("host-indicator").getAttribute("data-state")).toBe("viewing"),
+    await waitFor(() => { expect(screen.getByTestId("host-indicator").getAttribute("data-state")).toBe("viewing"); },
     );
-    expect(screen.getByTestId("host-indicator").textContent?.toLowerCase()).toContain("vps-a");
+    expect(screen.getByTestId("host-indicator").textContent.toLowerCase()).toContain("vps-a");
   });
 
   it("a selected host whose registry probe reads unreachable renders the red state", async () => {
     wireFetch({ hosts: { ...HOSTS_TWO, selected: "vps-b" } });
     renderWithRouter(() => <HostIndicator />);
-    await waitFor(() =>
-      expect(screen.getByTestId("host-indicator").getAttribute("data-state")).toBe("unreachable"),
+    await waitFor(() => { expect(screen.getByTestId("host-indicator").getAttribute("data-state")).toBe("unreachable"); },
     );
-    expect(screen.getByTestId("host-indicator").textContent?.toLowerCase()).toContain("vps-b");
+    expect(screen.getByTestId("host-indicator").textContent.toLowerCase()).toContain("vps-b");
   });
 });
 
@@ -239,7 +245,7 @@ describe("guard-B1 files gate — a remote selection issues ZERO /api/files/* re
   it("ProjectTreeView: remote-selected → zero file requests; local control → discovery fires (non-vacuous)", async () => {
     wireFilesGateFetch("vps-a");
     renderWithRouter(() => <ProjectTreeView />);
-    await waitFor(() => expect(screen.getByTestId("project-host-vps-a")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("project-host-vps-a")).toBeTruthy(); });
     expect(filesCalls()).toEqual([]);
     cleanup();
     mockFetch.mockClear();
@@ -247,8 +253,8 @@ describe("guard-B1 files gate — a remote selection issues ZERO /api/files/* re
     // proving this harness would catch a gate violation.
     wireFilesGateFetch("local");
     renderWithRouter(() => <ProjectTreeView />);
-    await waitFor(() => expect(screen.getByTestId("project-workspace-node")).toBeTruthy());
-    await waitFor(() => expect(filesCalls().length).toBeGreaterThan(0));
+    await waitFor(() => { expect(screen.getByTestId("project-workspace-node")).toBeTruthy(); });
+    await waitFor(() => { expect(filesCalls().length).toBeGreaterThan(0); });
   });
 
   it("SliceScopePage default Review path: remote-selected → zero file requests; local control → PROOF.md roots fetch fires", async () => {
@@ -267,7 +273,7 @@ describe("guard-B1 files gate — a remote selection issues ZERO /api/files/* re
     );
     // Under remote the Review tab renders the honest gated state (the
     // composer reads LOCAL /api/review — same A-over-B class, API flavor).
-    await waitFor(() => expect(screen.getByTestId("slice-review-remote-gated")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("slice-review-remote-gated")).toBeTruthy(); });
     expect(filesCalls()).toEqual([]);
     expect(reviewCalls()).toEqual([]);
     cleanup();
@@ -287,10 +293,10 @@ describe("guard-B1 files gate — a remote selection issues ZERO /api/files/* re
         <RouterProvider router={router2} />
       </QueryClientProvider>,
     );
-    await waitFor(() => expect(filesCalls().length).toBeGreaterThan(0));
+    await waitFor(() => { expect(filesCalls().length).toBeGreaterThan(0); });
     // Local-positive /api/review control: the composer DOES fire when
     // known-local — proving the review-gate assertions are non-vacuous.
-    await waitFor(() => expect(reviewCalls().length).toBeGreaterThan(0));
+    await waitFor(() => { expect(reviewCalls().length).toBeGreaterThan(0); });
   });
 
   it("SliceScopePage Review under an UNKNOWN selection: pending state, zero /api/review (the race class)", async () => {
@@ -298,9 +304,10 @@ describe("guard-B1 files gate — a remote selection issues ZERO /api/files/* re
     // composer must not fire local reads on the local-presumed default.
     wireFilesGateFetch("vps-a");
     const base = mockFetch.getMockImplementation() as ((url: string, init?: RequestInit) => Promise<Response>) | undefined;
+    if (!base) throw new Error("expected base mockFetch implementation");
     mockFetch.mockImplementation((url: string, init?: RequestInit) => {
-      if (String(url) === "/api/hosts") return new Promise(() => {});
-      return base!(url, init);
+      if (String(url) === "/api/hosts") return new Promise(() => { /* noop */ });
+      return base(url, init);
     });
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
     const rootRoute = createRootRoute({ component: () => <Outlet /> });
@@ -314,7 +321,7 @@ describe("guard-B1 files gate — a remote selection issues ZERO /api/files/* re
         <RouterProvider router={router} />
       </QueryClientProvider>,
     );
-    await waitFor(() => expect(screen.getByTestId("slice-review-selection-pending")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("slice-review-selection-pending")).toBeTruthy(); });
     expect(reviewCalls()).toEqual([]);
     expect(filesCalls()).toEqual([]);
   });
@@ -327,7 +334,7 @@ describe("guard-B1 files gate — a remote selection issues ZERO /api/files/* re
     // fetch COUNT is what the control asserts).
     const wireMission = (selected: string) => {
       wireFilesGateFetch(selected);
-      const base = mockFetch.getMockImplementation()!;
+      const base = must(mockFetch.getMockImplementation(), "mockFetch implementation");
       mockFetch.mockImplementation((url: string, init?: RequestInit) => {
         const u = String(url);
         if (u.startsWith("/api/steering")) {
@@ -358,18 +365,18 @@ describe("guard-B1 files gate — a remote selection issues ZERO /api/files/* re
 
     wireMission("vps-a");
     mountMission(new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } }));
-    await waitFor(() => expect(screen.getByTestId("project-tab-review")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("project-tab-review")).toBeTruthy(); });
     fireEvent.click(screen.getByTestId("project-tab-review"));
-    await waitFor(() => expect(screen.getByTestId("mission-review-remote-gated")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("mission-review-remote-gated")).toBeTruthy(); });
     expect(reviewCalls()).toEqual([]);
     cleanup();
     mockFetch.mockClear();
 
     wireMission("local");
     mountMission(new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } }));
-    await waitFor(() => expect(screen.getByTestId("project-tab-review")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("project-tab-review")).toBeTruthy(); });
     fireEvent.click(screen.getByTestId("project-tab-review"));
-    await waitFor(() => expect(reviewCalls().length).toBeGreaterThan(0));
+    await waitFor(() => { expect(reviewCalls().length).toBeGreaterThan(0); });
   });
 });
 
@@ -414,7 +421,7 @@ describe("guard-B1 files gate round 2 — mission landing + portfolio glance (re
 
     wireMissionFetch("vps-a");
     mountAt(new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } }));
-    await waitFor(() => expect(screen.getByTestId("brief-panel-remote-gated")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("brief-panel-remote-gated")).toBeTruthy(); });
     expect(filesCalls2()).toEqual([]);
     cleanup();
     mockFetch.mockClear();
@@ -423,7 +430,7 @@ describe("guard-B1 files gate round 2 — mission landing + portfolio glance (re
     // resolver — proving the harness catches gate violations.
     wireMissionFetch("local");
     mountAt(new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } }));
-    await waitFor(() => expect(filesCalls2().length).toBeGreaterThan(0));
+    await waitFor(() => { expect(filesCalls2().length).toBeGreaterThan(0); });
   });
 
   it("WorkspacePortfolioPanel expanded MissionGlance: remote-selected → zero file requests (honest gated glance); local control → roots fires", async () => {
@@ -438,7 +445,7 @@ describe("guard-B1 files gate round 2 — mission landing + portfolio glance (re
     };
     const wire = (selected: string) => {
       wireMissionFetch(selected);
-      const base = mockFetch.getMockImplementation()!;
+      const base = must(mockFetch.getMockImplementation(), "mockFetch implementation");
       mockFetch.mockImplementation((url: string, init?: RequestInit) => {
         if (String(url).startsWith("/api/slices")) return Promise.resolve({ ok: true, json: () => Promise.resolve({ slices: [SLICE_ROW] }) });
         return Promise.resolve(base(url, init));
@@ -447,9 +454,9 @@ describe("guard-B1 files gate round 2 — mission landing + portfolio glance (re
 
     wire("vps-a");
     renderWithRouter(() => <WorkspacePortfolioPanel />);
-    await waitFor(() => expect(screen.getByTestId("portfolio-toggle-m1")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("portfolio-toggle-m1")).toBeTruthy(); });
     fireEvent.click(screen.getByTestId("portfolio-toggle-m1"));
-    await waitFor(() => expect(screen.getByTestId("portfolio-glance-remote-gated-m1")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("portfolio-glance-remote-gated-m1")).toBeTruthy(); });
     expect(filesCalls2()).toEqual([]);
     cleanup();
     mockFetch.mockClear();
@@ -457,9 +464,9 @@ describe("guard-B1 files gate round 2 — mission landing + portfolio glance (re
     // Local control: the expanded glance DOES read MISSION_BRIEF via roots.
     wire("local");
     renderWithRouter(() => <WorkspacePortfolioPanel />);
-    await waitFor(() => expect(screen.getByTestId("portfolio-toggle-m1")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("portfolio-toggle-m1")).toBeTruthy(); });
     fireEvent.click(screen.getByTestId("portfolio-toggle-m1"));
-    await waitFor(() => expect(filesCalls2().length).toBeGreaterThan(0));
+    await waitFor(() => { expect(filesCalls2().length).toBeGreaterThan(0); });
   });
 });
 
@@ -467,7 +474,7 @@ describe("SubscriptionToggleList HOSTS section (FR-5 — complete, don't rebuild
   it("no hosts + no subscription rows: NO hosts section — today's panel (zero-regression)", async () => {
     wireFetch();
     renderWithRouter(() => <SubscriptionToggleList />);
-    await waitFor(() => expect(screen.getByTestId("subscription-toggle-list")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("subscription-toggle-list")).toBeTruthy(); });
     expect(screen.queryByTestId("subscription-host-toggle-list")).toBeNull();
   });
 
@@ -480,7 +487,7 @@ describe("SubscriptionToggleList HOSTS section (FR-5 — complete, don't rebuild
       ],
     });
     renderWithRouter(() => <SubscriptionToggleList />);
-    await waitFor(() => expect(screen.getByTestId("subscription-host-toggle-list")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("subscription-host-toggle-list")).toBeTruthy(); });
     expect(screen.getByTestId("subscription-host-toggle-local").textContent).toContain("forced ON");
     expect(screen.getByTestId("subscription-host-toggle-vps-a").getAttribute("data-on")).toBe("true");
     expect(screen.getByTestId("subscription-host-toggle-vps-b").getAttribute("data-on")).toBe("false");
@@ -490,15 +497,16 @@ describe("SubscriptionToggleList HOSTS section (FR-5 — complete, don't rebuild
   it("toggling a host writes the SHIPPED per-host subscription key (a local config write, never read-through)", async () => {
     wireFetch({ hosts: HOSTS_TWO, feedHostSubscriptions: [{ hostId: "vps-a", enabled: true }] });
     renderWithRouter(() => <SubscriptionToggleList />);
-    await waitFor(() => expect(screen.getByTestId("subscription-host-toggle-vps-a-button")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("subscription-host-toggle-vps-a-button")).toBeTruthy(); });
     fireEvent.click(screen.getByTestId("subscription-host-toggle-vps-a-button"));
     await waitFor(() => {
       const post = mockFetch.mock.calls.find(
         ([url, init]) =>
-          String(url) === "/api/config/feed.subscriptions.vps-a.enabled" && (init as RequestInit)?.method === "POST",
+          String(url) === "/api/config/feed.subscriptions.vps-a.enabled" && isPostInit(init),
       );
       expect(post).toBeTruthy();
-      expect(JSON.parse((post![1] as RequestInit).body as string)).toEqual({ value: "false" });
+      if (!post) throw new Error("expected POST call");
+      expect(JSON.parse((post[1] as RequestInit).body as string)).toEqual({ value: "false" });
     });
   });
 });
@@ -611,7 +619,7 @@ describe("rev1-r2 B1/B2 — remote action gates (topology table / terminal grid 
   it("TopologyTableView remote: actions cell = honest read-only marker, NO terminal affordance, ZERO POSTs", async () => {
     wireB1Fetch();
     renderPrimed(() => <TopologyTableView />, "vps-a");
-    await waitFor(() => expect(screen.getByTestId("topology-table-actions-a1")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("topology-table-actions-a1")).toBeTruthy(); });
     expect(screen.getByTestId("topology-table-actions-a1").getAttribute("data-remote-readonly")).toBe("true");
     expect(screen.queryByTestId("topology-table-a1-terminal-open")).toBeNull();
     expect(postCalls()).toEqual([]);
@@ -620,7 +628,7 @@ describe("rev1-r2 B1/B2 — remote action gates (topology table / terminal grid 
   it("TopologyTableView local CONTROL: the terminal affordance renders (the harness catches violations)", async () => {
     wireB1Fetch();
     renderPrimed(() => <TopologyTableView />, LOCAL_HOST_ID);
-    await waitFor(() => expect(screen.getByTestId("topology-table-a1-terminal-open")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("topology-table-a1-terminal-open")).toBeTruthy(); });
     expect(screen.getByTestId("topology-table-actions-a1").getAttribute("data-remote-readonly")).toBeNull();
     expect(screen.queryByTestId("topology-table-cmux-a1")).toBeNull();
     // proves the trigger testid shape the remote negative asserts against
@@ -632,7 +640,7 @@ describe("rev1-r2 B1/B2 — remote action gates (topology table / terminal grid 
   it("TopologyTerminalView remote: honest gated state, NO terminal grid/picker mounts (zero local session reads)", async () => {
     wireB1Fetch();
     renderPrimed(() => <TopologyTerminalView scope="host" />, "vps-a");
-    await waitFor(() => expect(screen.getByTestId("topology-terminal-remote-gated")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("topology-terminal-remote-gated")).toBeTruthy(); });
     expect(screen.queryByTestId("topology-terminal-host-picker")).toBeNull();
     expect(screen.queryByTestId("topology-terminal-grid")).toBeNull();
     expect(postCalls()).toEqual([]);
@@ -641,7 +649,7 @@ describe("rev1-r2 B1/B2 — remote action gates (topology table / terminal grid 
   it("TopologyTerminalView local CONTROL: the rig picker renders", async () => {
     wireB1Fetch();
     renderPrimed(() => <TopologyTerminalView scope="host" />, LOCAL_HOST_ID);
-    await waitFor(() => expect(screen.getByTestId("topology-terminal-host-picker")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("topology-terminal-host-picker")).toBeTruthy(); });
     expect(screen.queryByTestId("topology-terminal-remote-gated")).toBeNull();
   });
 
@@ -654,7 +662,7 @@ describe("rev1-r2 B1/B2 — remote action gates (topology table / terminal grid 
   it("slice TopologyTab remote: seat rows read-only — NO preview toggle (click-to-live is a local session read)", async () => {
     wireB1Fetch();
     renderPrimed(() => <TopologyTab topology={SLICE_TOPOLOGY} />, "vps-a");
-    await waitFor(() => expect(screen.getByTestId("topology-seat-a1@rig-one")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("topology-seat-a1@rig-one")).toBeTruthy(); });
     expect(screen.getByTestId("topology-seat-a1@rig-one").getAttribute("data-remote-readonly")).toBe("true");
     expect(screen.queryByTestId("topology-seat-a1@rig-one-toggle")).toBeNull();
   });
@@ -662,13 +670,13 @@ describe("rev1-r2 B1/B2 — remote action gates (topology table / terminal grid 
   it("slice TopologyTab local CONTROL: the preview toggle renders", async () => {
     wireB1Fetch();
     renderPrimed(() => <TopologyTab topology={SLICE_TOPOLOGY} />, LOCAL_HOST_ID);
-    await waitFor(() => expect(screen.getByTestId("topology-seat-a1@rig-one-toggle")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("topology-seat-a1@rig-one-toggle")).toBeTruthy(); });
   });
 
   it("seat page remote (B1+B2): host-keyed detail fetch, NO bare local URL, actions row read-only, inline terminal gated, ZERO POSTs", async () => {
     wireB1Fetch();
     renderPrimed(() => <LiveNodeDetails rigId="r1" logicalId="a1" />, "vps-a");
-    await waitFor(() => expect(screen.getByTestId("live-node-actions-remote-readonly")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("live-node-actions-remote-readonly")).toBeTruthy(); });
     // B1: no local action affordances, terminal honestly gated
     expect(screen.queryByTestId("detail-copy-attach")).toBeNull();
     expect(screen.getByTestId("node-detail-terminal-remote-gated")).toBeTruthy();
@@ -682,7 +690,7 @@ describe("rev1-r2 B1/B2 — remote action gates (topology table / terminal grid 
   it("seat page local CONTROL: bare detail URL + the local actions row renders", async () => {
     wireB1Fetch();
     renderPrimed(() => <LiveNodeDetails rigId="r1" logicalId="a1" />, LOCAL_HOST_ID);
-    await waitFor(() => expect(screen.getByTestId("live-node-actions")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("live-node-actions")).toBeTruthy(); });
     expect(screen.queryByTestId("detail-cmux-open")).toBeNull();
     expect(screen.queryByTestId("live-node-actions-remote-readonly")).toBeNull();
     const detailCalls = mockFetch.mock.calls.map(([u]) => String(u)).filter((u) => u.includes("/nodes/a1"));
@@ -720,7 +728,7 @@ describe("rev1-r2 B1/B2 — remote action gates (topology table / terminal grid 
   it("rig-scope remote: NO restore/launch control (honest marker), NO rig-primary-action, NO bare local status read, ZERO POSTs", async () => {
     wireRigScopeFetch("vps-a");
     renderPrimed(() => <RigScopePage />, "vps-a", { path: "/topology/rig/$rigId", entry: "/topology/rig/r1" });
-    await waitFor(() => expect(screen.getByTestId("rig-status-remote-readonly")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("rig-status-remote-readonly")).toBeTruthy(); });
     expect(document.querySelector('[data-testid^="rig-primary-action"]')).toBeNull();
     const statusCalls = mockFetch.mock.calls.map(([u]) => String(u)).filter((u) => u.includes("/status"));
     expect(statusCalls).toEqual([]);
@@ -730,7 +738,7 @@ describe("rev1-r2 B1/B2 — remote action gates (topology table / terminal grid 
   it("rig-scope local CONTROL: RigStatusControl mounts — status read fires + the primary action renders", async () => {
     wireRigScopeFetch();
     renderPrimed(() => <RigScopePage />, LOCAL_HOST_ID, { path: "/topology/rig/$rigId", entry: "/topology/rig/r1" });
-    await waitFor(() => expect(screen.getByTestId("rig-primary-action-r1")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("rig-primary-action-r1")).toBeTruthy(); });
     expect(screen.queryByTestId("rig-status-remote-readonly")).toBeNull();
     const statusCalls = mockFetch.mock.calls.map(([u]) => String(u)).filter((u) => u.includes("/status"));
     expect(statusCalls).toContain("/api/rigs/r1/status");
@@ -739,7 +747,7 @@ describe("rev1-r2 B1/B2 — remote action gates (topology table / terminal grid 
   it("project tree remote: the local rescan (refresh) affordance never renders", async () => {
     wireB1Fetch("vps-a");
     renderPrimed(() => <ProjectTreeView />, "vps-a");
-    await waitFor(() => expect(screen.getByTestId("project-host-vps-a")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("project-host-vps-a")).toBeTruthy(); });
     expect(screen.queryByTestId("project-tree-refresh")).toBeNull();
     expect(postCalls()).toEqual([]);
   });
@@ -747,7 +755,7 @@ describe("rev1-r2 B1/B2 — remote action gates (topology table / terminal grid 
   it("project tree local CONTROL: the refresh affordance renders", async () => {
     wireB1Fetch();
     renderPrimed(() => <ProjectTreeView />, LOCAL_HOST_ID);
-    await waitFor(() => expect(screen.getByTestId("project-tree-refresh")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("project-tree-refresh")).toBeTruthy(); });
   });
 
   // ── rev1-r2 RE-RE-VERDICT B1 (stale placement/adopt) + GUARD tri-state
@@ -784,14 +792,14 @@ describe("rev1-r2 B1/B2 — remote action gates (topology table / terminal grid 
     mockFetch.mockImplementation(async (url: string, init?: RequestInit) => {
       if (init?.method === "POST") return { ok: true, json: () => Promise.resolve({ ok: true }) };
       const u = String(url);
-      if (u.startsWith("/api/hosts")) return new Promise(() => {}); // never resolves — selection stays UNKNOWN
+      if (u.startsWith("/api/hosts")) return new Promise(() => { /* noop */ }); // never resolves — selection stays UNKNOWN
       if (u.startsWith("/api/rigs/summary")) return { ok: true, json: () => Promise.resolve(RIG_SUMMARY) };
       if (u.includes("/status")) return { ok: true, json: () => Promise.resolve(RIG_STATUS) };
       if (u.includes("/graph")) return { ok: true, json: () => Promise.resolve({ nodes: [], edges: [] }) };
       return { ok: true, json: () => Promise.resolve({}) };
     });
     renderUnprimed(() => <RigScopePage />, { path: "/topology/rig/$rigId", entry: "/topology/rig/r1" });
-    await waitFor(() => expect(screen.getByTestId("rig-status-selection-pending")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("rig-status-selection-pending")).toBeTruthy(); });
     expect(document.querySelector('[data-testid^="rig-primary-action"]')).toBeNull();
     expect(document.querySelector('[data-testid^="rig-status-control"]')).toBeNull();
     expect(screen.queryByTestId("rig-status-remote-readonly")).toBeNull();

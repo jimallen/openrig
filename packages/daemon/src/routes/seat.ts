@@ -454,8 +454,9 @@ export function seatLifecycleService(
 ): SeatLifecycleService {
   const seatLeases = c.get("seatLeases") as SeatLeaseStore | undefined;
   const podInstantiator = (c.get("podInstantiator") as (SeatStartupSpecReader & { resolveSpecHostSelector?: SpecHostSelectorResolver }) | undefined) ?? undefined;
+  const resolveSpecHostSelector = podInstantiator?.resolveSpecHostSelector;
   const specHostSelector = specHostSelectorOverride
-    ?? (podInstantiator?.resolveSpecHostSelector ? () => podInstantiator.resolveSpecHostSelector!() : undefined);
+    ?? (resolveSpecHostSelector ? () => resolveSpecHostSelector.call(podInstantiator) : undefined);
   return new SeatLifecycleService({
     startupStore: c.get("startupReadPorts") as import("../domain/seat-startup-records.js").StartupReadPorts,
     inventory: seatInventoryOf(c),

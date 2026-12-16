@@ -128,10 +128,12 @@ startupRoutes.get("/:rigId", async (c) => {
   const history = records(c).sessionsOfRig(rig.rig.id);
   const seats = [];
   for (const node of rig.nodes) {
-    const forecast = plan.nodes.find((entry) => entry.logicalId === node.logicalId)!;
+    const forecast = plan.nodes.find((entry) => entry.logicalId === node.logicalId);
+    if (!forecast) throw new Error(`Restore plan missing forecast for node ${node.logicalId}`);
     const hasHistory = history.some((session) => session.nodeId === node.id);
     const available = runtimeAvailable(node.runtime, auth);
-    const observed = observedByNode.get(node.id)!;
+    const observed = observedByNode.get(node.id);
+    if (!observed) throw new Error(`Missing observed seat state for node ${node.id}`);
     seats.push({ ...forecast, hasHistory, nodeId: node.id, runtime: node.runtime, model: node.model,
       revision: consentRevision(startupPorts(c).consentState.read(node.id)), observed,
       contextPending: history.some((session) => session.nodeId === node.id && dep(c, "startupOrchestrator")?.canContinueFresh(node.id, session.id)),
@@ -167,7 +169,8 @@ async function resumeOf(c: Context, rig: RigWithRelations, node: SeatNode): Prom
     snapshot = captured.snapshot;
   }
   const snapshotId = snapshot.id;
-  const forecast = buildRestorePlanPreview(selectedRig, snapshot, previewSessionRows(dep(c, "sessionRegistry").sessionRecords, selectedRig, snapshot), undefined, Date.now(), {}, new Map(), previewContinuity(dep(c, "continuityStates"), selectedRig), rigAdviceHandle(repo(c), selectedRig.rig.id, selectedRig.rig.name), await restoreLeaseJudge(c, selectedRig), nodeCwdFs).nodes[0]!;
+  const forecast = buildRestorePlanPreview(selectedRig, snapshot, previewSessionRows(dep(c, "sessionRegistry").sessionRecords, selectedRig, snapshot), undefined, Date.now(), {}, new Map(), previewContinuity(dep(c, "continuityStates"), selectedRig), rigAdviceHandle(repo(c), selectedRig.rig.id, selectedRig.rig.name), await restoreLeaseJudge(c, selectedRig), nodeCwdFs).nodes[0];
+  if (!forecast) throw new Error(`Restore plan missing forecast for node ${node.logicalId}`);
   return { ok: true, intendedAction: forecast.intendedAction, freshRequired: forecast.freshRequired, reason: forecast.reason,
     launch: async () => ({ ...await dep(c, "restoreOrchestrator").launchSingleNode(rig.rig.id, node.logicalId, {
       snapshotId, adapters: dep(c, "runtimeAdapters"), fsOps: { exists: existsSync },

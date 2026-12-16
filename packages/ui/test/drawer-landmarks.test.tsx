@@ -22,7 +22,7 @@ function page(selection: DrawerSelection) {
     <>
       <header data-testid="page-top-bar">OpenRig</header>
       <main>Workspace</main>
-      <SharedDetailDrawer selection={selection} onClose={() => {}} events={[]} />
+      <SharedDetailDrawer selection={selection} onClose={() => { /* noop */ }} events={[]} />
     </>,
   );
 }

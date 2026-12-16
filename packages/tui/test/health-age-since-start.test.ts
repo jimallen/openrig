@@ -26,8 +26,11 @@ function finding(startedAt: string | null): FleetSnapshot {
 /** The AGE cell of the finding's row, by the header's own columns. */
 function ageCell(snap: FleetSnapshot, width: number): string {
   const lines = healthListLines(snap, { kind: "instance", local: true }, width);
-  const header = lines.find((line) => line.text.includes("SIGNAL") && line.text.includes("AGE"))!.text;
-  const row = lines.find((line) => line.text.startsWith("WARNING"))!.text;
+  const headerLine = lines.find((line) => line.text.includes("SIGNAL") && line.text.includes("AGE"));
+  const rowLine = lines.find((line) => line.text.startsWith("WARNING"));
+  if (!headerLine || !rowLine) throw new Error("Expected health table header and WARNING row");
+  const header = headerLine.text;
+  const row = rowLine.text;
   const from = header.indexOf("AGE");
   const next = header.slice(from + 3).search(/\S/);
   return row.slice(from, next < 0 ? undefined : from + 3 + next).trim();

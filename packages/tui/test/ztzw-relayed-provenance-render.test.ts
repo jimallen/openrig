@@ -9,7 +9,8 @@ import type { FleetSnapshot, RecentTransitionSnap, SliceDetailSnap } from "../sr
 
 function sliceSnapshot(detail: SliceDetailSnap): FleetSnapshot {
   const base = demoSnapshot();
-  const scopeTemplate = base.scopes![0]!.slices[0]!;
+  const scopeTemplate = base.scopes?.[0]?.slices[0];
+  if (!scopeTemplate) throw new Error("Expected scope slice template");
   const slice = {
     ...scopeTemplate,
     id: "OPR.0.5.9.1",
@@ -75,7 +76,9 @@ function renderRecent(rows: RecentTransitionSnap[], openId?: number): string {
   snap.recentTransitionsScope = { kind: "instance" };
   snap.recentTransitions = rows;
   const view = createViewState({ instanceId: "ztzw", getSnapshot: () => snap });
-  view.dispatch({ type: "drill", resource: "host", name: snap.hosts[0]!.name });
+  const host = snap.hosts[0];
+  if (!host) throw new Error("Expected first host");
+  view.dispatch({ type: "drill", resource: "host", name: host.name });
   view.dispatch(parseCommand("tab recent"));
   if (openId !== undefined) view.dispatch({ type: "recent-open", transitionId: openId });
   const screen = renderScreen(view.get(), snap, { cols: 160, rows: 80 });

@@ -54,7 +54,8 @@ export function archivedRigRefRefusal(rigs: ArchivedRigRefLookup, ref: string): 
   const archived = rigs.findRigsByName(ref);
   if (archived.length === 0) return null;
   const rigIds = archived.map((rig) => rig.id);
-  if (archived.length === 1) return { ...refusalFor(archived[0]!), rigIds };
+  const sole = archived.length === 1 ? archived[0] : undefined;
+  if (sole) return { ...refusalFor(sole), rigIds };
   return {
     code: "rig_archived",
     message: `Rigs named "${ref}" are all archived (${rigIds.join(", ")}), and an archived rig runs nothing. Bring back the one you want first with ${setOff("rig unarchive <rig-id>")}.`,

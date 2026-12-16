@@ -158,7 +158,10 @@ async function fetchSpecReview(kind: "rig" | "agent", yaml: string): Promise<Spe
 export function useSpecReview(kind: "rig" | "agent" | null, yaml: string | null): UseQueryResult<SpecReviewResponse, Error> {
   return useQuery({
     queryKey: ["spec-review", kind, yaml ? yaml.length : 0, yaml ? yaml.slice(0, 64) : ""],
-    queryFn: () => fetchSpecReview(kind!, yaml!),
+    queryFn: () => {
+      if (!kind || !yaml) throw new Error("useSpecReview requires kind and yaml");
+      return fetchSpecReview(kind, yaml);
+    },
     enabled: !!kind && !!yaml,
     staleTime: 60_000,
   });

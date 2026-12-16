@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeAll, afterAll } from "vitest";
 import { stubChildProcess } from "./helpers/stub-child-process.js";
+import { must } from "./helpers/must.js";
 import http from "node:http";
 import { Command } from "commander";
 import { restoreCommand } from "../src/commands/restore.js";
@@ -63,7 +64,7 @@ describe("Restore CLI (L3)", () => {
   beforeAll(async () => {
     server = http.createServer((req, res) => {
       lastRoutePath = req.url ?? null;
-      if (req.url?.startsWith("/api/rigs/") && req.url?.includes("/restore/") && (req.method === "POST" || req.method === "GET")) {
+      if (req.url?.startsWith("/api/rigs/") && req.url.includes("/restore/") && (req.method === "POST" || req.method === "GET")) {
         res.writeHead(routeResponse.status, { "Content-Type": "application/json" });
         res.end(JSON.stringify(routeResponse.body));
         return;
@@ -185,7 +186,7 @@ describe("Restore CLI (L3)", () => {
     routeResponse = { status: 200, body: { ok: true, originalResult: { warnings: ["unverified startup"] } } };
     const { logs, exitCode } = await captureLogs(() => makeCmd().parseAsync(["node", "rig", "restore", "status", "42", "--rig", "rig-1", "--json"]));
     expect(logs).toHaveLength(1);
-    expect((JSON.parse(logs[0]!) as { originalResult: { warnings: string[] } }).originalResult.warnings).toEqual(["unverified startup"]);
+    expect((JSON.parse(must(logs[0], "restore status JSON log")) as { originalResult: { warnings: string[] } }).originalResult.warnings).toEqual(["unverified startup"]);
     expect(exitCode).toBeUndefined();
   });
 

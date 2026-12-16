@@ -26,13 +26,13 @@ export async function checkBundleFolder(folder: string): Promise<BundleCheckRepo
     return result;
   };
   let root: string;
-  let spec: Record<string, unknown>;
+  let spec: Record<string, unknown> | null | undefined;
   try {
     root = fs.realpathSync(folder);
     const yaml = fs.readFileSync(path.join(root, "rig.yaml"), "utf8");
-    spec = parseYaml(yaml) as Record<string, unknown>;
+    spec = parseYaml(yaml) as Record<string, unknown> | null | undefined;
     const valid = validateRigSpecImport(yaml);
-    if (!valid.valid || !Array.isArray(spec?.["pods"])) {
+    if (!valid.valid || !spec || !Array.isArray(spec["pods"])) {
       add("pod_aware_rig", "finding", valid.errors.join("; ") || "The shared bundle standard uses a pod-aware rig.yaml.", "rig.yaml");
       return withoutRig();
     }
@@ -55,8 +55,8 @@ export async function checkBundleFolder(folder: string): Promise<BundleCheckRepo
     } catch { add("referenced_files", "finding", "Declared file is missing, unreadable or outside the bundle folder.", path.relative(root, path.resolve(base, relative))); return null; }
   };
   const docs = Array.isArray(spec["docs"]) ? spec["docs"] as { path?: string }[] : [];
-  const readme = docs.find(doc => typeof doc.path === "string" && /^readme(?:\.md)?$/i.test(path.basename(doc.path)));
-  add("readme_in_docs", readme && fileRead(readme.path!) ? "pass" : "finding", readme ? "README must be readable and included through docs." : "Declare the bundle README in rig.yaml docs.");
+  const readme = docs.find((doc): doc is { path: string } => typeof doc.path === "string" && /^readme(?:\.md)?$/i.test(path.basename(doc.path)));
+  add("readme_in_docs", readme && fileRead(readme.path) ? "pass" : "finding", readme ? "README must be readable and included through docs." : "Declare the bundle README in rig.yaml docs.");
   add("readme_coverage", "not_checked", "Read the README for purpose, seats, prerequisites, running, permissions, writes, stopping and cleanup; file presence cannot establish its completeness.");
   const beforeReferences = checks.length;
   for (const doc of docs) if (typeof doc.path === "string") fileRead(doc.path);

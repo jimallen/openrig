@@ -80,7 +80,7 @@ export function LevelControl(): JSX.Element {
               disabled={!interactive}
               data-testid={OPTION_TESTID[level]}
               data-active={active ? "true" : "false"}
-              onClick={() => setLevel(level)}
+              onClick={() => { setLevel(level); }}
               className={
                 "flex-1 -ml-px first:ml-0 border px-1 py-2 font-mono text-[9px] uppercase tracking-[0.06em] whitespace-nowrap " +
                 (active

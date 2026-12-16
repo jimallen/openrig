@@ -59,7 +59,7 @@ export function ProgressiveTerminal({
   const modeRef = useRef(mode);
   modeRef.current = mode;
 
-  const goStatic = useCallback(() => setMode("static"), []);
+  const goStatic = useCallback(() => { setMode("static"); }, []);
 
   // OPR.0.4.0.1: surface the live/static mode to the host so a popover can widen
   // its shell to the full live plate when live and stay compact when static.
@@ -78,7 +78,7 @@ export function ProgressiveTerminal({
   // release() is idempotent, so an eviction (which already removed the key) is safe.
   useEffect(() => {
     if (mode !== "live") return undefined;
-    return () => live.release(terminalKey);
+    return () => { live.release(terminalKey); };
   }, [mode, live, terminalKey]);
 
   // OPR.0.4.0.39 (founder spec): static and live are the SAME 90x27 geometry, both

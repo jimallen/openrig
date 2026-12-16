@@ -24,9 +24,15 @@ function getDeps(c: Context) {
   };
 }
 
+function requireRigId(c: Context) {
+  const rigIdParam = c.req.param("rigId");
+  if (!rigIdParam) throw new Error("Missing required :rigId route parameter");
+  return mintRigId(rigIdParam);
+}
+
 // POST /api/rigs/:rigId/snapshots
 snapshotsRoutes.post("/", async (c) => {
-  const rigId = mintRigId(c.req.param("rigId")!);
+  const rigId = requireRigId(c);
   const body: Record<string, unknown> = await c.req.json<Record<string, unknown>>().catch(() => ({}));
   const kind = typeof body["kind"] === "string" ? body["kind"] : "manual";
   const { snapshotCapture, resumeMetadataRefresher, sessionRecords, rigRepo } = getDeps(c);
@@ -75,7 +81,7 @@ snapshotsRoutes.post("/", async (c) => {
 
 // GET /api/rigs/:rigId/restore/status/:attemptId — derived, read-only receipt.
 restoreRoutes.get("/status/:attemptId", (c) => {
-  const rigId = mintRigId(c.req.param("rigId")!);
+  const rigId = requireRigId(c);
   const attemptId = Number(c.req.param("attemptId"));
   if (!Number.isSafeInteger(attemptId) || attemptId < 1) {
     return c.json({ error: "attemptId must be a positive integer", code: "invalid_attempt_id" }, 400);
@@ -93,14 +99,13 @@ restoreRoutes.get("/status/:attemptId", (c) => {
 
 // GET /api/rigs/:rigId/snapshots
 snapshotsRoutes.get("/", (c) => {
-  const rigId = mintRigId(c.req.param("rigId")!);
+  const rigId = requireRigId(c);
   const { snapshotRepo } = getDeps(c);
   return c.json(snapshotRepo.listSnapshots(rigId).map(snapshotListingEntryView));
 });
 
 // GET /api/rigs/:rigId/snapshots/:id
 snapshotsRoutes.get("/:id", (c) => {
-  const rigId = mintRigId(c.req.param("rigId")!);
   const id = c.req.param("id");
   const { snapshotRepo } = getDeps(c);
 
@@ -112,6 +117,7 @@ snapshotsRoutes.get("/:id", (c) => {
     if (err instanceof UnreadableSnapshotError) return c.json({ error: err.message, code: "snapshot_unreadable" }, 422);
     throw err;
   }
+  const rigId = requireRigId(c);
   if (!snapshot || snapshot.rigId !== rigId) {
     return c.json({ error: "Snapshot not found" }, 404);
   }
@@ -131,7 +137,6 @@ snapshotsRoutes.get("/:id", (c) => {
 // the original error payloads with appropriate HTTP status codes (404/409/500),
 // because in those cases no `restore.started` event was emitted.
 restoreRoutes.post("/:snapshotId", async (c) => {
-  const rigId = mintRigId(c.req.param("rigId")!);
   const snapshotId = c.req.param("snapshotId");
   const { snapshotRepo, restoreOrchestrator } = getDeps(c);
 
@@ -143,6 +148,7 @@ restoreRoutes.post("/:snapshotId", async (c) => {
     if (err instanceof UnreadableSnapshotError) return c.json({ error: err.message, code: "snapshot_unusable" }, 409);
     throw err;
   }
+  const rigId = requireRigId(c);
   if (!snapshot || snapshot.rigId !== rigId) {
     return c.json({ error: "Snapshot not found" }, 404);
   }

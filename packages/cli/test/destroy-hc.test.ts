@@ -23,6 +23,7 @@ import {
 } from "../src/destroy-helpers.js";
 import { destroyCommand } from "../src/commands/destroy.js";
 import { stubConfigStore } from "./helpers/stub-config-store.js";
+import { must } from "./helpers/must.js";
 
 // Restated here, not imported: the name is a durable address. A seat whose name changed across revisions would be
 // invisible to destroy and keep running after `rig destroy --all` reported success.
@@ -122,7 +123,7 @@ function deps(overrides: Partial<DestroyDeps> = {}) {
     stopDaemon: () => Promise.resolve(),
     inspectListener: () => Promise.resolve({ kind: "unreachable" }),
     findListeningPid: () => null,
-    killProcess: () => {},
+    killProcess: () => { /* noop */ },
     exists: () => true,
     renamePath: vi.fn(),
     removePath: vi.fn(),
@@ -133,7 +134,7 @@ function deps(overrides: Partial<DestroyDeps> = {}) {
     killHcSeat: vi.fn(() => Promise.resolve("killed" as const)),
     sleep: () => Promise.resolve(),
     now: () => new Date("2026-04-10T08:10:11Z"),
-    claimDatabase: (dbPath: string) => ({ kind: "owned" as const, lockPath: `${dbPath}.owner`, release: () => {} }),
+    claimDatabase: (dbPath: string) => ({ kind: "owned" as const, lockPath: `${dbPath}.owner`, release: () => { /* noop */ } }),
     findOpenFileHolders: () => ({ kind: "found" as const, pids: [] }),
     ...overrides,
   };
@@ -193,7 +194,7 @@ describe("executeDestroy with hc seats", () => {
 
   it("keeps the state for a refused seat even when others were unconfirmed or missing", async () => {
     const outcomes: Record<string, HcSeatOutcome> = { "a@r": "refused", "b@r": "unconfirmed", "c@r": "missing" };
-    const d = deps({ killHcSeat: (seat: string) => Promise.resolve(outcomes[seat]!) });
+    const d = deps({ killHcSeat: (seat: string) => Promise.resolve(must(outcomes[seat], `outcome for ${seat}`)) });
     const result = await executeDestroy(plan({ managedHcSeats: ["a@r", "b@r", "c@r"] }), d);
     expect(result).toMatchObject({ hcRefused: ["a@r"], hcUnconfirmed: ["b@r"], hcMissing: 1, stateRecreated: false });
     expect(d.removePath).not.toHaveBeenCalled();
@@ -317,7 +318,7 @@ describe("hcCallOverSocket", () => {
   let server: Server | undefined;
   beforeEach(() => { dir = mkdtempSync(join(tmpdir(), "destroy-sock-")); });
   afterEach(async () => {
-    await new Promise<void>((resolve) => (server ? server.close(() => resolve()) : resolve()));
+    await new Promise<void>((resolve) => { if (server) server.close(() => { resolve(); }); else resolve(); });
     server = undefined;
     rmSync(dir, { recursive: true, force: true });
   });
@@ -335,7 +336,7 @@ describe("hcCallOverSocket", () => {
           handler(line, (value) => socket.write(`${JSON.stringify(value)}\n`));
         }
       });
-      socket.on("error", () => {});
+      socket.on("error", () => { /* noop */ });
     });
     server.listen(path);
     return path;
@@ -349,7 +350,7 @@ describe("hcCallOverSocket", () => {
       seen.push({ method: req.method, params: req.params });
       write(req.method === "hello" ? hello(req.id) : { jsonrpc: "2.0", id: req.id, result: { address: "t1" } });
     });
-    await vi.waitFor(() => expect(server?.listening).toBe(true));
+    await vi.waitFor(() => { expect(server?.listening).toBe(true); });
     await expect(hcCallOverSocket(path)("terminal.get", { terminal: "x" })).resolves.toEqual({ address: "t1" });
     expect(seen).toEqual([
       { method: "hello", params: { generation: 1, framed: false } },
@@ -358,20 +359,20 @@ describe("hcCallOverSocket", () => {
   });
 
   it("reports a refusal with its kind", async () => {
-    const path = serve((req, write) => write(req.method === "hello" ? hello(req.id) : { jsonrpc: "2.0", id: req.id, error: { code: -32000, message: "not_found", data: { kind: "not_found" } } }));
-    await vi.waitFor(() => expect(server?.listening).toBe(true));
+    const path = serve((req, write) => { write(req.method === "hello" ? hello(req.id) : { jsonrpc: "2.0", id: req.id, error: { code: -32000, message: "not_found", data: { kind: "not_found" } } }); });
+    await vi.waitFor(() => { expect(server?.listening).toBe(true); });
     await expect(hcCallOverSocket(path)("terminal.get", {})).rejects.toMatchObject({ kind: "not_found" });
     await expect(hcCallOverSocket(path)("terminal.get", {})).rejects.toBeInstanceOf(HcDestroyRefusedError);
   });
 
   it("is unavailable when there is no socket, a foreign generation, or no reply", async () => {
     await expect(hcCallOverSocket(join(dir, "none.sock"))("terminal.get", {})).rejects.toBeInstanceOf(HcDestroyUnavailableError);
-    const wrong = serve((req, write) => write(hello(req.id, 2)));
-    await vi.waitFor(() => expect(server?.listening).toBe(true));
+    const wrong = serve((req, write) => { write(hello(req.id, 2)); });
+    await vi.waitFor(() => { expect(server?.listening).toBe(true); });
     await expect(hcCallOverSocket(wrong)("terminal.kill", { terminal: "t1" })).rejects.toBeInstanceOf(HcDestroyUnavailableError);
-    await new Promise<void>((resolve) => server!.close(() => resolve()));
-    const silent = serve(() => {});
-    await vi.waitFor(() => expect(server?.listening).toBe(true));
+    await new Promise<void>((resolve) => must(server, "hc socket server").close(() => { resolve(); }));
+    const silent = serve(() => { /* noop */ });
+    await vi.waitFor(() => { expect(server?.listening).toBe(true); });
     await expect(hcCallOverSocket(silent, 150)("terminal.get", {})).rejects.toBeInstanceOf(HcDestroyUnavailableError);
   });
 
@@ -381,7 +382,7 @@ describe("hcCallOverSocket", () => {
       seen.push(req.method);
       write({ jsonrpc: "2.0", id: req.id, error: { code: -32000, message: "unsupported_generation", data: { kind: "unsupported_generation" } } });
     });
-    await vi.waitFor(() => expect(server?.listening).toBe(true));
+    await vi.waitFor(() => { expect(server?.listening).toBe(true); });
     await expect(hcCallOverSocket(path)("terminal.kill", { terminal: "t1" })).rejects.toBeInstanceOf(HcDestroyUnavailableError);
     expect(seen).toEqual(["hello"]);
   });

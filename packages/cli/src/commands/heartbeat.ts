@@ -219,7 +219,10 @@ export function parseQueueFile(sharedDocsRoot: string, queueFile: string): Queue
   );
 
   for (const match of content.matchAll(entryPattern)) {
-    const id = match[1]!;
+    const id = match[1];
+    if (id === undefined) {
+      throw new Error(`Queue entry regex matched without an id in ${queueFile}`);
+    }
     const meta = parseMetadata(match[2] ?? "");
     meta["id"] = id;
     const body = match[3] ?? "";
@@ -354,7 +357,14 @@ function parseMetadata(text: string): Record<string, string> {
   const meta: Record<string, string> = {};
   for (const line of text.split("\n")) {
     const match = /^([A-Za-z0-9_-]+):\s*(.*)$/.exec(line);
-    if (match) meta[match[1]!.toLowerCase()] = match[2]!.trim();
+    if (match) {
+      const key = match[1];
+      const value = match[2];
+      if (key === undefined || value === undefined) {
+        throw new Error(`Metadata regex matched without key/value on line: ${line}`);
+      }
+      meta[key.toLowerCase()] = value.trim();
+    }
   }
   return meta;
 }
@@ -365,12 +375,18 @@ function normalizeState(state: string): string {
 
 function firstStateTransitionTimestamp(body: string, state: string): string | null {
   const pattern = new RegExp(`(${TIMESTAMP_PATTERN})\\s*[-\u2014]\\s*${escapeRegex(state).replace("-", "[- ]")}`, "gi");
-  const matches = Array.from(body.matchAll(pattern)).map((match) => match[1]!.replace("~", ""));
-  return matches.length > 0 ? matches[0]! : null;
+  for (const match of body.matchAll(pattern)) {
+    const ts = match[1];
+    if (ts === undefined) {
+      throw new Error(`State transition timestamp regex matched without a capture group for state '${state}'`);
+    }
+    return ts.replace("~", "");
+  }
+  return null;
 }
 
 function latestProof(body: string, now: Date): HeartbeatProof | null {
-  const proofs: HeartbeatProof[] = [];
+  const proofs: { proof: HeartbeatProof; timestampMs: number }[] = [];
   for (const rawLine of body.split("\n")) {
     const line = rawLine.trim();
     if (!/\bproof\b/i.test(line)) continue;
@@ -378,20 +394,27 @@ function latestProof(body: string, now: Date): HeartbeatProof | null {
     if (!timestamp) continue;
     const path = extractEvidencePath(line);
     if (!path) continue;
-    const age = ageSeconds(timestamp, now);
-    if (age == null) continue;
-    proofs.push({ at: timestamp, ageSeconds: age, line, path });
+    const parsedTimestamp = parseTimestamp(timestamp);
+    if (!parsedTimestamp) continue;
+    const age = Math.max(0, Math.floor((now.getTime() - parsedTimestamp.getTime()) / 1000));
+    proofs.push({
+      proof: { at: timestamp, ageSeconds: age, line, path },
+      timestampMs: parsedTimestamp.getTime(),
+    });
   }
 
-  proofs.sort((a, b) => parseTimestamp(a.at)!.getTime() - parseTimestamp(b.at)!.getTime());
-  return proofs.at(-1) ?? null;
+  proofs.sort((a, b) => a.timestampMs - b.timestampMs);
+  return proofs.at(-1)?.proof ?? null;
 }
 
 function extractEvidencePath(line: string): string | null {
-  const backtickPath = Array.from(line.matchAll(/`([^`]+)`/g))
-    .map((match) => match[1]!)
-    .find(looksLikePath);
-  if (backtickPath) return backtickPath;
+  for (const match of line.matchAll(/`([^`]+)`/g)) {
+    const candidate = match[1];
+    if (candidate === undefined) {
+      throw new Error(`Backtick path regex matched without a capture group on line: ${line}`);
+    }
+    if (looksLikePath(candidate)) return candidate;
+  }
 
   const tokenPath = line
     .split(/\s+/)
@@ -475,9 +498,11 @@ function deriveRigName(sharedDocsRoot: string, queueFile: string): string {
 function deriveOwner(queueFile: string): string {
   const parts = queueFile.split(nodePath.sep);
   const stateIndex = parts.lastIndexOf("state");
-  if (stateIndex < 0 || stateIndex + 2 >= parts.length) return nodePath.basename(queueFile, ".queue.md");
-  const pod = parts[stateIndex + 1]!;
-  const member = nodePath.basename(parts[stateIndex + 2]!, ".queue.md");
+  if (stateIndex < 0) return nodePath.basename(queueFile, ".queue.md");
+  const pod = parts[stateIndex + 1];
+  const memberFile = parts[stateIndex + 2];
+  if (pod === undefined || memberFile === undefined) return nodePath.basename(queueFile, ".queue.md");
+  const member = nodePath.basename(memberFile, ".queue.md");
   return `${pod}.${member}`;
 }
 

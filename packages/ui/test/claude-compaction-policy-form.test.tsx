@@ -27,7 +27,7 @@ beforeEach(() => {
   globalThis.fetch = mockFetch;
   mockFetch.mockReset();
 });
-afterEach(() => cleanup());
+afterEach(() => { cleanup(); });
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -93,7 +93,7 @@ describe("ClaudeCompactionPolicyForm — slice 27", () => {
 
     // Form body waits for data; assert on input presence to confirm data
     // has loaded before reading values.
-    await waitFor(() => expect(screen.getByTestId("claude-compaction-enabled")).toBeDefined());
+    await waitFor(() => { expect(screen.getByTestId("claude-compaction-enabled")).toBeDefined(); });
 
     const enabled = screen.getByTestId<HTMLInputElement>("claude-compaction-enabled");
     expect(enabled.checked).toBe(false);
@@ -145,7 +145,7 @@ describe("ClaudeCompactionPolicyForm — slice 27", () => {
     });
 
     render(createTestRouter({ component: () => <ClaudeCompactionPolicyForm />, path: "/" }));
-    await waitFor(() => expect(screen.getByTestId("claude-compaction-enabled")).toBeDefined());
+    await waitFor(() => { expect(screen.getByTestId("claude-compaction-enabled")).toBeDefined(); });
 
     fireEvent.click(screen.getByTestId("claude-compaction-enabled"));
     fireEvent.change(screen.getByTestId("claude-compaction-threshold"), { target: { value: "70" } });
@@ -184,13 +184,13 @@ describe("ClaudeCompactionPolicyForm — slice 27", () => {
     );
     expect(findKey("policies.claude_compaction.post_restore_audit_instruction")?.init?.body as string).toContain("Check every requested file.");
 
-    await waitFor(() => expect(screen.getByTestId("claude-compaction-policy-saved")).toBeDefined());
+    await waitFor(() => { expect(screen.getByTestId("claude-compaction-policy-saved")).toBeDefined(); });
   });
 
   it("HG-9: threshold field is directly editable while typing", async () => {
     mockFetch.mockResolvedValue(jsonResponse(makeSettingsResponse()));
     render(createTestRouter({ component: () => <ClaudeCompactionPolicyForm />, path: "/" }));
-    await waitFor(() => expect(screen.getByTestId("claude-compaction-enabled")).toBeDefined());
+    await waitFor(() => { expect(screen.getByTestId("claude-compaction-enabled")).toBeDefined(); });
 
     const threshold = screen.getByTestId<HTMLInputElement>("claude-compaction-threshold");
     fireEvent.change(threshold, { target: { value: "" } });
@@ -207,12 +207,12 @@ describe("ClaudeCompactionPolicyForm — slice 27", () => {
     });
 
     render(createTestRouter({ component: () => <ClaudeCompactionPolicyForm />, path: "/" }));
-    await waitFor(() => expect(screen.getByTestId("claude-compaction-enabled")).toBeDefined());
+    await waitFor(() => { expect(screen.getByTestId("claude-compaction-enabled")).toBeDefined(); });
 
     fireEvent.change(screen.getByTestId("claude-compaction-threshold"), { target: { value: "101" } });
     fireEvent.click(screen.getByTestId("claude-compaction-policy-submit"));
 
-    await waitFor(() => expect(screen.getByTestId("claude-compaction-threshold-error")).toBeDefined());
+    await waitFor(() => { expect(screen.getByTestId("claude-compaction-threshold-error")).toBeDefined(); });
     expect(calls.filter((c) => c.init?.method === "POST")).toEqual([]);
   });
 });

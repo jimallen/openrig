@@ -34,7 +34,7 @@ it("sends a loopback write with a seat credential despite an unsafe home token a
     expect(received).toEqual([{ auth: undefined, seat, body: '{"value":"ok"}' }]);
     expect(inspect).not.toHaveBeenCalled();
   } finally {
-    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+    await new Promise<void>((resolve, reject) => server.close((error) => { if (error) reject(error); else resolve(); }));
     rmSync(home, { recursive: true, force: true });
   }
 });
@@ -57,6 +57,6 @@ it("submits a loopback startup proof without inspecting the socket, and with no 
     expect(inspect).not.toHaveBeenCalled();
   } finally {
     inspect.mockRestore();
-    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+    await new Promise<void>((resolve, reject) => server.close((error) => { if (error) reject(error); else resolve(); }));
   }
 });

@@ -6,6 +6,7 @@ import { whoamiCommand, withOriginPeersCommand, type WhoamiDeps } from "../src/c
 import { DaemonClient } from "../src/client.js";
 import { shellQuote } from "../src/cross-host-executor.js";
 import { STATE_FILE, type LifecycleDeps } from "../src/daemon-lifecycle.js";
+import { must } from "./helpers/must.js";
 
 /**
  * Slice 15 (OPR.0.7.0.15) P5 over SSH `--host`: the remote bounds its peer list, and the note's full-list
@@ -59,7 +60,7 @@ function shellWords(line: string): string[] {
   let word = "";
   let inWord = false;
   for (let i = 0; i < line.length; i++) {
-    const c = line[i]!;
+    const c = line.charAt(i);
     if (c === "'") {
       const end = line.indexOf("'", i + 1);
       if (end < 0) throw new Error(`unterminated quote in: ${line}`);
@@ -162,7 +163,7 @@ interface WhoamiJson {
   error?: string;
 }
 const parseWhoami = (s: string): WhoamiJson => JSON.parse(s) as WhoamiJson;
-const hintOf = (stdout: string): string => /all: (rig whoami [^;]*);/.exec(parseWhoami(stdout).peersNote)![1]!;
+const hintOf = (stdout: string): string => must(/all: (rig whoami [^;]*);/.exec(parseWhoami(stdout).peersNote)?.[1], "whoami hint command");
 
 describe("rig whoami --json --host (SSH): the full-peer-list hint reaches the same host and identity", () => {
   it("main's hint (the remote's own command) queries the local host; the corrected hint reaches the remote seat's full list", async () => {
@@ -265,7 +266,7 @@ describe("rig whoami --json --host (SSH): the full-peer-list hint reaches the sa
     const body = { identity: { nodeId: "n" }, peersOmitted: 3, peersNote: `peers = 8 of 11; 3 not shown; all: ${remote}; edges = ...` };
     const out = withOriginPeersCommand(JSON.stringify(body), "vm-a", opts);
     expect(parseWhoami(out).peersNote).toBe(`peers = 8 of 11; 3 not shown; all: rig whoami --json --all-peers --host 'vm-a' --session ${shellQuote(opts.session)}; edges = ...`);
-    expect(shellWords(/all: ([^;]*);/.exec(parseWhoami(out).peersNote)![1]!)).toEqual(["rig", "whoami", "--json", "--all-peers", "--host", "vm-a", "--session", opts.session]);
+    expect(shellWords(must(/all: ([^;]*);/.exec(parseWhoami(out).peersNote)?.[1], "rewritten peers command"))).toEqual(["rig", "whoami", "--json", "--all-peers", "--host", "vm-a", "--session", opts.session]);
     const pretty = JSON.stringify(body, null, 2);
     expect(withOriginPeersCommand(pretty, "vm-a", opts)).toBe(pretty.replace(JSON.stringify(`all: ${remote};`).slice(1, -1),
       JSON.stringify(`all: rig whoami --json --all-peers --host 'vm-a' --session ${shellQuote(opts.session)};`).slice(1, -1)));

@@ -115,7 +115,10 @@ function hashYaml(yaml: string): number {
 export function useRigSpecReview(yaml: string | null, sourceState = "draft"): UseQueryResult<RigSpecReview, Error> {
   return useQuery({
     queryKey: ["spec-review", "rig", yaml ? hashYaml(yaml) : null, sourceState],
-    queryFn: () => fetchRigReview(yaml!, sourceState),
+    queryFn: () => {
+      if (!yaml) throw new Error("useRigSpecReview requires yaml");
+      return fetchRigReview(yaml, sourceState);
+    },
     enabled: !!yaml,
   });
 }
@@ -123,7 +126,10 @@ export function useRigSpecReview(yaml: string | null, sourceState = "draft"): Us
 export function useAgentSpecReview(yaml: string | null, sourceState = "draft"): UseQueryResult<AgentSpecReview, Error> {
   return useQuery({
     queryKey: ["spec-review", "agent", yaml ? hashYaml(yaml) : null, sourceState],
-    queryFn: () => fetchAgentReview(yaml!, sourceState),
+    queryFn: () => {
+      if (!yaml) throw new Error("useAgentSpecReview requires yaml");
+      return fetchAgentReview(yaml, sourceState);
+    },
     enabled: !!yaml,
   });
 }

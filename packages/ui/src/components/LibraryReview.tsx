@@ -55,6 +55,16 @@ interface LibraryReviewProps {
   entryId: string;
 }
 
+function asArray<T>(value: T[] | null | undefined): T[] {
+  return Array.isArray(value) ? value : [];
+}
+
+function asAgentResources(
+  resources: LibraryAgentReview["resources"] | null | undefined,
+): LibraryAgentReview["resources"] {
+  return resources ?? { skills: [], guidance: [], plugins: [], subagents: [] };
+}
+
 function ProvenanceBadge({ sourcePath, sourceState }: { sourcePath: string; sourceState: string }) {
   return (
     <div className="font-mono text-[9px] text-on-surface-variant" data-testid="library-provenance">
@@ -65,8 +75,8 @@ function ProvenanceBadge({ sourcePath, sourceState }: { sourcePath: string; sour
 
 function LibraryAgentReviewPage({ review }: { review: LibraryAgentReview }) {
   const navigate = useNavigate();
-  const profiles = review.profiles ?? [];
-  const resources = review.resources ?? { skills: [], guidance: [], plugins: [], subagents: [] };
+  const profiles = asArray(review.profiles);
+  const resources = asAgentResources(review.resources);
 
   return (
     <WorkspacePage>
@@ -104,7 +114,7 @@ function LibraryRigReviewContent({ review }: { review: LibraryRigReview }) {
   const { data: agentEntries = [] } = useSpecLibrary("agent");
   const reviewPods = review.pods ?? [];
   const reviewNodes = review.nodes ?? [];
-  const reviewEdges = review.edges ?? [];
+  const reviewEdges = asArray(review.edges);
 
   const resolveMemberAgent = (agentRef: string) => {
     // A shipped: ref names a persona in the running install's specs folder: its builtin entry, matched by path.
@@ -151,7 +161,7 @@ function LibraryRigReviewContent({ review }: { review: LibraryRigReview }) {
                     const copied = await copyText(text);
                     if (!copied) { setSetupCopyFailure({ text }); return; }
                     setSetupPromptCopied(true);
-                    window.setTimeout(() => setSetupPromptCopied(false), 2000);
+                    window.setTimeout(() => { setSetupPromptCopied(false); }, 2000);
                   })()}
                 >
                   {setupPromptCopied ? "Copied" : "Copy Setup Prompt"}
@@ -195,7 +205,7 @@ function LibraryRigReviewContent({ review }: { review: LibraryRigReview }) {
           <WorkflowSummaryCard
             label="Edges"
             value={reviewEdges.length + (review.format === "pod_aware"
-              ? reviewPods.reduce((sum, p) => sum + (p.edges?.length ?? 0), 0)
+              ? reviewPods.reduce((sum, p) => sum + asArray(p.edges).length, 0)
               : 0)}
             testId="lib-rig-edges"
           />
@@ -279,7 +289,10 @@ function LibraryWorkflowReviewPage({ review }: { review: LibraryWorkflowReview }
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const isThisLensActive = activeLens?.specName === review.name && activeLens?.specVersion === review.version;
+  const isThisLensActive =
+    activeLens != null &&
+    activeLens.specName === review.name &&
+    activeLens.specVersion === review.version;
 
   const activate = async () => {
     setBusy(true);
@@ -596,7 +609,7 @@ function AgentImageReviewBody({
     const ok = await copyText(preview.starterSnippet);
     if (ok) {
       setSnippetCopied(true);
-      window.setTimeout(() => setSnippetCopied(false), 2000);
+      window.setTimeout(() => { setSnippetCopied(false); }, 2000);
     } else setSnippetCopyFailure({ text: preview.starterSnippet });
   };
 

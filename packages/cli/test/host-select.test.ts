@@ -15,6 +15,7 @@ import { Command } from "commander";
 import { hostCommand } from "../src/commands/host.js";
 import { addHostEntry } from "../src/host-registry.js";
 import { setOffCommands, closesCleanly } from "../../daemon/test/helpers/shell-argv.js";
+import { must } from "./helpers/must.js";
 
 describe("rig host select (OPR.0.4.6.MH1 FR-1 command path)", () => {
   let dir: string;
@@ -119,9 +120,10 @@ describe("rig host select (OPR.0.4.6.MH1 FR-1 command path)", () => {
     const { out, exitCode } = await capture(() => run(["select", "vps-a"]));
     expect(exitCode).toBeUndefined();
     expect(writes).toHaveLength(1);
-    expect(writes[0]!.method).toBe("POST");
-    expect(writes[0]!.url).toBe("/api/config/host.selected");
-    expect(JSON.parse(writes[0]!.body)).toEqual({ value: "vps-a" });
+    const write = must(writes[0], "first write");
+    expect(write.method).toBe("POST");
+    expect(write.url).toBe("/api/config/host.selected");
+    expect(JSON.parse(write.body)).toEqual({ value: "vps-a" });
     expect(out.join("\n")).toContain("Selected host: vps-a");
   });
 
@@ -133,8 +135,9 @@ describe("rig host select (OPR.0.4.6.MH1 FR-1 command path)", () => {
     expect(errStr).toContain("cannot select 'nope'");
     expect(errStr).toContain("vps-a");
     // OF-288: the add command is set off; "(or select 'local')" after it is not pasted with it.
-    expect(setOffCommands(errStr)).toEqual(["rig host add --id nope --transport <ssh|http> ..."]);
-    expect(closesCleanly(errStr, setOffCommands(errStr)[0]!)).toBe(true);
+    const cmds = setOffCommands(errStr);
+    expect(cmds).toEqual(["rig host add --id nope --transport <ssh|http> ..."]);
+    expect(closesCleanly(errStr, must(cmds[0], "set-off command"))).toBe(true);
     expect(writes).toHaveLength(0);
   });
 
@@ -149,14 +152,14 @@ describe("rig host select (OPR.0.4.6.MH1 FR-1 command path)", () => {
     const { out, exitCode } = await capture(() => run(["select", "local"]));
     expect(exitCode).toBeUndefined();
     expect(writes).toHaveLength(1);
-    expect(JSON.parse(writes[0]!.body)).toEqual({ value: "local" });
+    expect(JSON.parse(must(writes[0], "first write").body)).toEqual({ value: "local" });
     expect(out.join("\n")).toContain("local (this host)");
   });
 
   it("daemon down surfaces the connection error (the PRD-named trade), exit 1", async () => {
     seedRegistry();
     // Point at the fixture server's port AFTER closing it: guaranteed dead.
-    await new Promise<void>((resolve) => server.close(() => resolve()));
+    await new Promise<void>((resolve) => server.close(() => { resolve(); }));
     const { err, exitCode } = await capture(() => run(["select", "vps-a"]));
     expect(exitCode).toBe(1);
     expect(err.join("\n").length).toBeGreaterThan(0);

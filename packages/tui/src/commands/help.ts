@@ -28,8 +28,8 @@ export function helpScreen(palette: NonNullable<ViewState["palette"]>, context: 
   // Reserve the guide, selected description, and footer before sizing the list.
   const count = Math.max(1, rows - content.length - detail.length - 3);
   const start = Math.max(0, selection - count + 1);
-  for (let i = start; i < Math.min(matches.length, start + count); i++) {
-    const row = matches[i]!;
+  for (const [offset, row] of matches.slice(start, start + count).entries()) {
+    const i = start + offset;
     const text = `${i === selection ? "›" : " "} ${row.entry.name}${row.entry.args ? " " + row.entry.args : ""}${row.available ? "" : " · unavailable here"}`.slice(0, cols);
     content.push({ text, segs: [{ text, token: row.available ? "bright" : "dim", ...(i === selection ? { bg: "selection" as const, bold: true } : {}) }] });
   }

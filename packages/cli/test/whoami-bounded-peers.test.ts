@@ -275,7 +275,7 @@ describe("output.whoami_peers: registered like output.compact", () => {
     store.set("output.whoami_peers", "12");
     expect(store.get("output.whoami_peers")).toBe(12);
     for (const raw of ["0", "-3", "2.5", "8junk", "many"]) {
-      expect(() => store.set("output.whoami_peers", raw)).toThrow(/output\.whoami_peers/);
+      expect(() => { store.set("output.whoami_peers", raw); }).toThrow(/output\.whoami_peers/);
     }
   });
 

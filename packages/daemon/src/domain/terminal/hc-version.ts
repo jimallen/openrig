@@ -16,7 +16,11 @@ export const HC_TESTED_VERSIONS = ["0.1.16", "0.1.17", "0.1.18", "0.1.22"] as co
 
 /** The newest tested release: the one install hints and fixes name ("Install hc ${HC_TESTED_VERSION}"), and the minor line the
  *  rule accepts. */
-export const HC_TESTED_VERSION: (typeof HC_TESTED_VERSIONS)[number] = HC_TESTED_VERSIONS[HC_TESTED_VERSIONS.length - 1]!;
+const newestTestedVersion = HC_TESTED_VERSIONS[HC_TESTED_VERSIONS.length - 1];
+if (newestTestedVersion === undefined) {
+  throw new Error("HC_TESTED_VERSIONS must not be empty");
+}
+export const HC_TESTED_VERSION: (typeof HC_TESTED_VERSIONS)[number] = newestTestedVersion;
 
 /** The tested set as prose for messages: "0.1.16, 0.1.17, 0.1.18 and 0.1.22". */
 const TESTED_SET_TEXT = `${HC_TESTED_VERSIONS.slice(0, -1).join(", ")} and ${HC_TESTED_VERSION}`;
@@ -44,8 +48,16 @@ function parse(version: string): readonly [number, number, number] | null {
   return parts.every((n) => Number.isSafeInteger(n)) ? parts : null;
 }
 
-const TESTED = parse(HC_TESTED_VERSION)!;
-const FLOOR = parse(HC_OLDEST_ACCEPTED_VERSION)!;
+function parseRequired(version: string, label: string): readonly [number, number, number] {
+  const parsed = parse(version);
+  if (parsed === null) {
+    throw new Error(`Invalid built-in ${label}: ${JSON.stringify(version)}`);
+  }
+  return parsed;
+}
+
+const TESTED = parseRequired(HC_TESTED_VERSION, "HC_TESTED_VERSION");
+const FLOOR = parseRequired(HC_OLDEST_ACCEPTED_VERSION, "HC_OLDEST_ACCEPTED_VERSION");
 
 export function judgeHcVersion(version: string): HcVersionJudgement {
   const parts = parse(version);

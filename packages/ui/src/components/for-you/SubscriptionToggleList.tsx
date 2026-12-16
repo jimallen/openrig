@@ -112,7 +112,7 @@ export function SubscriptionToggleList(): JSX.Element {
                   aria-checked={value}
                   disabled={!interactive || isMutating}
                   data-testid={`${row.testId}-button`}
-                  onClick={() => row.toggleKey && toggle(row.toggleKey)}
+                  onClick={() => { if (row.toggleKey) toggle(row.toggleKey); }}
                   className={
                     "shrink-0 px-2 py-0.5 border font-mono text-[9px] uppercase tracking-wide " +
                     (value
@@ -173,7 +173,7 @@ export function SubscriptionToggleList(): JSX.Element {
                     aria-checked={enabled}
                     disabled={!interactive || isMutating}
                     data-testid={`subscription-host-toggle-${hostId}-button`}
-                    onClick={() => setHostSubscription(hostId, !enabled)}
+                    onClick={() => { setHostSubscription(hostId, !enabled); }}
                     className={
                       "shrink-0 px-2 py-0.5 border font-mono text-[9px] uppercase tracking-wide " +
                       (enabled

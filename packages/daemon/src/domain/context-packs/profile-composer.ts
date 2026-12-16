@@ -185,7 +185,8 @@ export function composeProfile(input: ComposeInput): ComposedProfile {
   //    graph for this runtime — fail loud, never a quietly thinner walk.
   const queue = [...selected.keys()];
   while (queue.length > 0) {
-    const id = queue.pop()!;
+    const id = queue.pop();
+    if (id === undefined) break;
     for (const req of selected.get(id)?.requires ?? byId.get(id)?.requires ?? []) {
       if (selected.has(req)) continue;
       const dep = byId.get(req);

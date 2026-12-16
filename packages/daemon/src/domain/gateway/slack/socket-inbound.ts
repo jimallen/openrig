@@ -265,9 +265,10 @@ export function startSocketInbound(appToken: string, router: InboundRouter, deps
     for (const [ts, post] of expected) if (now - post.at > 10 * echoTimeoutMs) expected.delete(ts); // bound the map
     const overdue = [...expected.values()].map((post) => post.at).filter((at) => now - at > echoTimeoutMs).sort((a, b) => a - b);
     status.unechoedPosts = overdue.length;
-    if (conn.echoArmed && overdue.length >= 2) {
+    const earliestOverdue = overdue[0];
+    if (conn.echoArmed && overdue.length >= 2 && earliestOverdue !== undefined) {
       status.delivery = "events-missing";
-      status.eventsMissingSince = new Date(overdue[0]!).toISOString();
+      status.eventsMissingSince = new Date(earliestOverdue).toISOString();
       replace("events-missing");
     }
   }, deps.livenessCheckMs ?? 5_000);

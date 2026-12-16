@@ -119,7 +119,10 @@ export function useLibraryReview(id: string | null): UseQueryResult<LibraryRigRe
   const hostId = useSelectedHostId();
   return useQuery({
     queryKey: ["spec-library", "review", id, hostId],
-    queryFn: () => fetchLibraryReview(id!, hostId),
+    queryFn: () => {
+      if (!id) throw new Error("Missing spec library entry id");
+      return fetchLibraryReview(id, hostId);
+    },
     enabled: !!id,
     placeholderData: keepPreviousData,
   });

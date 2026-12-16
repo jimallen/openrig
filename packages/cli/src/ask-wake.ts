@@ -61,6 +61,10 @@ export function buildWakeCommand(runtime: Vendor, token: string, question: strin
   return { cmd: "claude", args: ["-p", "--resume", token, prompt] };
 }
 
+function execOutputText(value: unknown): string {
+  return typeof value === "string" ? value : "";
+}
+
 /** Default runner: execFile with a hard timeout. Resolving means the child
  *  exited (back-to-cold) — we never retain a handle. */
 export const defaultWakeRunner: WakeRunner = (cmd, args, opts) =>
@@ -69,8 +73,8 @@ export const defaultWakeRunner: WakeRunner = (cmd, args, opts) =>
       const e = err as (NodeJS.ErrnoException & { killed?: boolean; signal?: string }) | null;
       const timedOut = !!(e && e.killed && e.signal === "SIGTERM");
       resolve({
-        stdout: stdout ?? "",
-        stderr: stderr ?? "",
+        stdout: execOutputText(stdout),
+        stderr: execOutputText(stderr),
         code: e ? (typeof e.code === "number" ? e.code : null) : 0,
         timedOut,
       });

@@ -92,7 +92,7 @@ export interface FireDeliveryDeferralInput {
 function parseContext(specYaml: string): DeferralContext | null {
   const grab = (k: string): string | null => {
     const m = new RegExp(`${k}:\\s*"?([^"\\n]+)"?`).exec(specYaml);
-    return m ? m[1]! : null;
+    return m?.[1] ?? null;
   };
   const qitemId = grab("qitemId");
   const entityId = grab("entityId");

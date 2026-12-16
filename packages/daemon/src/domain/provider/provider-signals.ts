@@ -303,12 +303,16 @@ export function deriveUsageLimitPools(input: {
         : null;
     if (expiryMs === null) continue;
 
+    const firstSignal = pool.signals[0];
+    if (!firstSignal) throw new Error(`deriveUsageLimitPools: pool "${poolKey}" has no signals`);
     const seatSessions = pool.provider === "claude"
       ? input.signals
-          .filter((signal) => signal.provider === "claude" && typeof signal.seatSession === "string")
-          .map((signal) => signal.seatSession!)
+          .filter((signal): signal is ProviderSignal & { seatSession: string } =>
+            signal.provider === "claude" && typeof signal.seatSession === "string",
+          )
+          .map((signal) => signal.seatSession)
       : input.bindings
-          .filter((binding) => binding.accountId === pool.signals[0]!.accountRef)
+          .filter((binding) => binding.accountId === firstSignal.accountRef)
           .map((binding) => binding.seatSession);
     const uniqueSeats = [...new Set(seatSessions)].sort();
     if (uniqueSeats.length === 0) continue;

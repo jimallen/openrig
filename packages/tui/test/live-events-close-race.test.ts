@@ -31,7 +31,7 @@ it("cancels an HTTP activity stream that finishes opening after subscription shu
     let timer: ReturnType<typeof setTimeout> | undefined;
     const outcome = await Promise.race([
       closed.then(() => "closed"),
-      new Promise<string>((resolve) => { timer = setTimeout(() => resolve("leaked"), 500); }),
+      new Promise<string>((resolve) => { timer = setTimeout(() => { resolve("leaked"); }, 500); }),
     ]);
     clearTimeout(timer);
     expect(outcome).toBe("closed");
@@ -40,6 +40,6 @@ it("cancels an HTTP activity stream that finishes opening after subscription shu
   } finally {
     sub.close();
     server.closeAllConnections();
-    await new Promise<void>((resolve) => server.close(() => resolve()));
+    await new Promise<void>((resolve) => server.close(() => { resolve(); }));
   }
 });

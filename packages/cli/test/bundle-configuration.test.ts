@@ -8,6 +8,7 @@ import { parse as parseYaml } from "yaml";
 import {
   readDeclaredConfigurations, authoredMapping, resolveConfiguration, listConfigurations, checkDeclaredConfigurations, stageConfiguration, ConfigurationError,
 } from "../src/lib/bundle-configuration.js";
+import { must } from "./helpers/must.js";
 
 /** The host's shared tmp, read once before any row gives itself a private one. */
 const SHARED_TMP = os.tmpdir();
@@ -62,7 +63,7 @@ describe("bundle configurations", () => {
     for (const dir of [rigDir, privateTmp, ...staged]) fs.rmSync(dir, { recursive: true, force: true });
   });
 
-  const declared = () => readDeclaredConfigurations(rigDir)!;
+  const declared = () => must(readDeclaredConfigurations(rigDir), "declared configurations");
   const authored = () => authoredMapping(nodePath.join(rigDir, "rig.yaml"));
 
   it("no choice gives the authored rig.yaml, which the recommended preset matches", () => {
@@ -152,7 +153,7 @@ describe("bundle configurations", () => {
 
   it("the recommended preset must be rig.yaml as written", () => {
     fs.writeFileSync(nodePath.join(rigDir, "configurations.yaml"), CONFIGS.replace("recommended: recommended", "recommended: all-pi"));
-    expect(() => checkDeclaredConfigurations(declared(), authored())).toThrow(/the recommended preset 'all-pi' must be rig.yaml as written \(build\.impl=claude-code,build\.lead=claude-code,check\.qa=codex,check\.review=codex\)/);
+    expect(() => { checkDeclaredConfigurations(declared(), authored()); }).toThrow(/the recommended preset 'all-pi' must be rig.yaml as written \(build\.impl=claude-code,build\.lead=claude-code,check\.qa=codex,check\.review=codex\)/);
     expect(() => resolveConfiguration(declared(), authored(), { preset: "all-claude" })).toThrow(ConfigurationError);
   });
 
@@ -161,7 +162,7 @@ describe("bundle configurations", () => {
     fs.writeFileSync(nodePath.join(rigDir, "configurations.yaml"),
       CONFIGS.replace("build.impl: { runtimes: { claude-code: implementer, codex: implementer, pi: implementer-pi } }", "build.impl: { runtimes: { pi: implementer-pi } }"));
     expect(() => resolveConfiguration(declared(), authored(), { preset: "recommended" })).toThrow(/preset 'recommended': seat 'build\.impl' can't use 'claude-code'; it can use: pi/);
-    expect(() => checkDeclaredConfigurations(declared(), authored())).toThrow(/seat 'build\.impl' can't use 'claude-code'/);
+    expect(() => { checkDeclaredConfigurations(declared(), authored()); }).toThrow(/seat 'build\.impl' can't use 'claude-code'/);
   });
 
   it("a malformed configurations.yaml is named, not a crash", () => {

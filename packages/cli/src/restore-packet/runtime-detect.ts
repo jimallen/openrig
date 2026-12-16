@@ -48,15 +48,16 @@ export function detectRuntime(content: string): SourceRuntime | null {
     const line = rawLine.trim();
     if (!line) continue;
 
-    let record: { type?: unknown; payload?: { type?: unknown } };
+    let parsed: unknown;
     try {
-      record = JSON.parse(line) as { type?: unknown; payload?: { type?: unknown } };
+      parsed = JSON.parse(line);
     } catch {
       // Skip malformed JSON lines; they don't affect detection.
       continue;
     }
 
-    if (record === null || typeof record !== "object" || Array.isArray(record)) continue;
+    if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) continue;
+    const record = parsed as { type?: unknown; payload?: { type?: unknown } };
     const recordType = typeof record.type === "string" ? record.type : "";
 
     // Codex discriminators: type values + payload wrapper presence.

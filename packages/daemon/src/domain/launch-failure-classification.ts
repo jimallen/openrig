@@ -164,7 +164,8 @@ export function classifyLaunchFailurePane(
   const runnerErrorLine = runnerErrorLineForRuntime(runtime);
   const lines = cleanPaneLines(paneContent);
   for (let i = lines.length - 1; i >= 0; i -= 1) {
-    const line = lines[i]!;
+    const line = lines[i];
+    if (line === undefined) throw new Error(`classifyLaunchFailurePane: missing line at index ${String(i)}`);
     for (const rule of rules) {
       if (rule.pattern.test(line)) return rule.diagnosis;
     }

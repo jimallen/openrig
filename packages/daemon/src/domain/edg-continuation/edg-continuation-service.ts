@@ -513,7 +513,10 @@ export function buildAsyncCrossHostHandoffPlan(
   actor: string,
   selfHostId: string | null,
 ): AsyncCrossHostHandoffPlan {
-  const hostId = action.host!;
+  const hostId = action.host;
+  if (hostId === undefined) {
+    throw new Error("buildAsyncCrossHostHandoffPlan requires action.host to be defined");
+  }
   const successorId = deriveCrossHostSuccessorId(source.qitemId, action.to, hostId);
   const priority = toContinuationQueuePriority(action.priority);
   const inherited = inheritHandoffSuccessor(source, {
@@ -1187,7 +1190,10 @@ export function decideContinuationTransition(input: {
     };
   }
 
-  const chosen = eligible[0]!;
+  const chosen = eligible[0];
+  if (chosen === undefined) {
+    throw new Error("Expected single eligible continuation step");
+  }
   const resolved = resolveRigAction(chosen.action, (sid) => receiptsByStep.get(sid));
   if (!resolved.ok) {
     return {

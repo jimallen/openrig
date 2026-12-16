@@ -163,14 +163,14 @@ export function remoteHostsCheck(facts: LocalHostFacts): HostCheck {
 
 /** The runtimes a rig spec's seats use, or null when there is no spec or it cannot be read. */
 export function runtimesInSpec(spec: unknown): string[] | null {
-  const pods = (spec as { pods?: unknown })?.pods;
+  const pods = (spec as { pods?: unknown } | null | undefined)?.pods;
   if (!Array.isArray(pods)) return null;
   const runtimes: Set<string> = new Set();
   for (const pod of pods) {
-    const members = (pod as { members?: unknown })?.members;
+    const members = (pod as { members?: unknown } | null | undefined)?.members;
     if (!Array.isArray(members)) continue;
     for (const member of members) {
-      const runtime = (member as { runtime?: unknown })?.runtime;
+      const runtime = (member as { runtime?: unknown } | null | undefined)?.runtime;
       if (typeof runtime === "string") runtimes.add(runtime);
     }
   }

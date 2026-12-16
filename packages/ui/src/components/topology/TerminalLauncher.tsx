@@ -102,9 +102,18 @@ export function suggestLayout(n: number): PaneGridLayout {
   return { shown, cols, rows, paged: Math.max(0, n - shown) };
 }
 
-const PROVIDERS: { id: ProviderId; label: string; note: string; badge: string }[] = [
-  { id: "herdr", label: "herdr", note: "Single cross-platform binary · atomic layout apply", badge: "PRIMARY" },
-];
+interface ProviderMeta {
+  id: ProviderId;
+  label: string;
+  note: string;
+  badge: string;
+}
+
+const PROVIDER_BY_ID: Record<ProviderId, ProviderMeta> = {
+  herdr: { id: "herdr", label: "herdr", note: "Single cross-platform binary · atomic layout apply", badge: "PRIMARY" },
+};
+
+const PROVIDERS: ProviderMeta[] = [PROVIDER_BY_ID.herdr];
 
 const KIND_ICON: Record<ViewKind, typeof Server> = {
   rig: Server,
@@ -278,7 +287,8 @@ export function TerminalLauncher({ rigId, rigName }: TerminalLauncherProps): JSX
   const absent = selectedSeats.filter((s) => !s.live);
   const layout = suggestLayout(live.length);
   const readOnly = Boolean(selected?.crossRig);
-  const providerLabel = PROVIDERS.find((p) => p.id === provider)!.label;
+  const selectedProvider = PROVIDER_BY_ID[provider];
+  const providerLabel = selectedProvider.label;
 
   const openMut = useMutation({
     mutationFn: async (): Promise<OpenViewResult> => {
@@ -342,21 +352,19 @@ export function TerminalLauncher({ rigId, rigName }: TerminalLauncherProps): JSX
                     key={p.id}
                     type="button"
                     role="tab"
-                    aria-selected={provider === p.id}
+                    aria-selected={true}
                     data-testid={`launcher-provider-${p.id}`}
-                    onClick={() => setProvider(p.id)}
+                    onClick={() => { setProvider(p.id); }}
                     className={cn(
                       "-mb-px py-2 flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.18em] border-b-2",
-                      provider === p.id
-                        ? "border-on-surface text-on-surface"
-                        : "border-transparent text-on-surface-variant hover:text-on-surface",
+                      "border-on-surface text-on-surface",
                     )}
                   >
                     {p.label}
                     <span
                       className={cn(
                         "px-1 py-0.5 text-[8px] tracking-[0.12em] border",
-                        p.id === "herdr" ? "border-success/60 text-success-ink" : "border-outline text-on-surface-variant",
+                        "border-success/60 text-success-ink",
                       )}
                     >
                       {p.badge}
@@ -365,7 +373,7 @@ export function TerminalLauncher({ rigId, rigName }: TerminalLauncherProps): JSX
                 ))}
               </div>
               <p className="mt-2 font-mono text-[9px] text-on-surface-variant leading-relaxed">
-                {PROVIDERS.find((p) => p.id === provider)!.note}
+                {selectedProvider.note}
               </p>
             </section>
 
@@ -395,7 +403,7 @@ export function TerminalLauncher({ rigId, rigName }: TerminalLauncherProps): JSX
                             type="button"
                             data-testid={`launcher-view-${v.id}`}
                             aria-pressed={isSel}
-                            onClick={() => setSelectedId(v.id)}
+                            onClick={() => { setSelectedId(v.id); }}
                             className={cn(
                               "w-full text-left px-3 py-2 flex items-center gap-3 transition-colors",
                               isSel
@@ -518,7 +526,7 @@ export function TerminalLauncher({ rigId, rigName }: TerminalLauncherProps): JSX
                 type="button"
                 data-testid="launcher-open"
                 disabled={openMut.isPending || !selected}
-                onClick={() => openMut.mutate()}
+                onClick={() => { openMut.mutate(); }}
                 className="shrink-0 inline-flex items-center gap-2 bg-inverse-surface text-background px-4 py-2.5 font-headline font-bold uppercase tracking-widest text-[11px] hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 disabled:opacity-60"
               >
                 <Terminal className="h-3.5 w-3.5" aria-hidden="true" />

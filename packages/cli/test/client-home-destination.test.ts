@@ -11,6 +11,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { SEAT_CREDENTIAL_ENV, SEAT_CREDENTIAL_HEADER } from "@openrig/daemon/seat-credential";
 import { tailnetAddressAmong } from "@openrig/daemon/daemon-endpoint";
 import { DaemonClient, homeDaemonAddresses } from "../src/client.js";
+import { must } from "./helpers/must.js";
 
 const fakeProtection = { connectionOwnership: { ownedByCurrentUser: () => true }, protectFetch: (transport: typeof fetch) => transport };
 const CREDENTIAL = "synthetic-annq-seat-credential-value";
@@ -32,7 +33,7 @@ describe("workspaces-annq: the seat credential goes only to an address this home
     vi.stubEnv(SEAT_CREDENTIAL_ENV, CREDENTIAL);
     const { seen, fetchImpl } = recording();
     await new DaemonClient(url, { ...fakeProtection, fetchImpl, homeAddresses }).post("/api/queue/create", {});
-    return seen[0]!.credential;
+    return must(seen[0], "captured request").credential;
   }
 
   it("an unrelated host named directly (OPENRIG_URL) gets none", async () => {

@@ -35,9 +35,13 @@ import { damagedColumns } from "./damaged-row.js";
  * isAttentionItem; this adapter narrows the daemon's combined
  * attention set into the two UI-visible kinds.
  */
+function stringOrEmpty(value: string | null | undefined): string {
+  return value ?? "";
+}
+
 function attentionKindFor(item: AttentionQueueItem): "approval" | "action-required" {
   if (item.tier === "human-gate") return "approval";
-  if (isHumanSeatSessionRef(item.destinationSession ?? "")) return "action-required";
+  if (isHumanSeatSessionRef(stringOrEmpty(item.destinationSession))) return "action-required";
   // Fallback — daemon guarantees one of the two for items it returns
   // with attention=1; defensive default keeps the type union tight.
   return "action-required";
@@ -157,7 +161,7 @@ export function eventDerivedSeqsForPrune(rawCards: FeedCard[]): number[] {
 }
 
 function qitemIdFromCard(card: FeedCard): string | null {
-  const payload = (card.source.payload ?? {});
+  const payload = card.source.payload;
   const fromPayload =
     (typeof payload.qitemId === "string" && payload.qitemId.length > 0)
       ? payload.qitemId

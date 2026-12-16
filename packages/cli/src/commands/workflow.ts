@@ -272,7 +272,7 @@ Examples:
           replayed?: boolean;
           compilation?: { compiledInputDigest?: string };
           advisories?: string[];
-        }>("/api/workflow/instantiate-lifecycle", {
+        } | null | undefined>("/api/workflow/instantiate-lifecycle", {
           missionPath: resolve(missionPath),
           operationKey: opts.operationKey,
           rootObjective: opts.rootObjective,
@@ -324,7 +324,7 @@ Examples:
           entryQitemId?: string;
           entryOwnerSession?: string;
           advisories?: string[];
-        }>("/api/workflow/instantiate", {
+        } | null | undefined>("/api/workflow/instantiate", {
           specPath: resolveWorkflowSource(specPath),
           rootObjective: opts.rootObjective,
           createdBySession: opts.createdBy,
@@ -426,7 +426,7 @@ Examples:
       await withClient(deps, opts.json, async (client) => {
         let attention: { scope: string; revision: string } | undefined;
         if (opts.waitForProof) {
-          const proof = await client.get<{ attention?: { scope: string; revision: string } }>(`/api/proof?scope=${encodeURIComponent(opts.waitForProof)}`);
+          const proof = await client.get<{ attention?: { scope: string; revision: string } } | null | undefined>(`/api/proof?scope=${encodeURIComponent(opts.waitForProof)}`);
           if (handleWorkflowGuidedRefusal(proof, Boolean(opts.json))) return;
           if (isDaemonResponseError(proof)) { printResult(Boolean(opts.json), proof.data, proof.status); return; }
           attention = proof.data?.attention;
@@ -440,7 +440,7 @@ Examples:
           nextQitemId?: string | null;
           nextOwnerSession?: string | null;
           instance?: { status?: string };
-        }>("/api/workflow/project", {
+        } | null | undefined>("/api/workflow/project", {
           instanceId: opts.instance,
           currentPacketId: opts.currentPacket,
           exit: exitKind,
@@ -498,7 +498,7 @@ Examples:
       if (opts.status) params.set("status", opts.status);
       const qs = params.toString();
       await withClient(deps, opts.json, async (client) => {
-        const res = await client.get<unknown>(`/api/workflow/list${qs ? `?${qs}` : ""}`);
+        const res = await client.get<{ instances?: unknown[] } | unknown[] | null | undefined>(`/api/workflow/list${qs ? `?${qs}` : ""}`);
         if (handleWorkflowGuidedRefusal(res, Boolean(opts.json))) return;
         // WF3 FR-2: human mode renders the table; --json byte-identical (BR-2).
         if (opts.json || isDaemonResponseError(res)) {
@@ -507,7 +507,7 @@ Examples:
           if (isDaemonResponseOk(res)) warnDamagedRows("workflow instance", damagedRowsIn(res.data, "instances"));
           return;
         }
-        const body = res.data as { instances?: unknown[] } | unknown[];
+        const body = res.data;
         const rows = (Array.isArray(body) ? body : body?.instances ?? []) as Parameters<typeof renderInstanceList>[0];
         for (const line of renderInstanceList(rows)) console.log(line);
         warnDamagedRows("workflow instance", damagedRowsIn(rows));
@@ -532,11 +532,11 @@ Examples:
     .action(async (opts: { json?: boolean }) => {
       const deps = getDeps();
       await withClient(deps, opts.json, async (client) => {
-        const res = await client.get<{ specs: {
+        const res = await client.get<{ specs?: {
           name: string; version: string; purpose: string | null;
           targetRig: string | null; coordinationTerminalTurnRule: string;
           sourcePath: string; cachedAt: string; isBuiltIn: boolean; unreadable?: string[];
-        }[] }>("/api/workflow/specs");
+        }[] } | null | undefined>("/api/workflow/specs");
         if (handleWorkflowGuidedRefusal(res, Boolean(opts.json))) return;
         if (opts.json) {
           printResult(true, res.data, res.status);
@@ -545,6 +545,11 @@ Examples:
         }
         if (isDaemonResponseError(res)) {
           printResult(false, res.data, res.status);
+          return;
+        }
+        if (!res.data) {
+          console.error(`Daemon returned empty workflow specs response (HTTP ${String(res.status)}).`);
+          process.exitCode = 1;
           return;
         }
         const rows = res.data.specs ?? [];
@@ -625,7 +630,7 @@ Examples:
     .action(async (instanceId: string, opts: { json?: boolean }) => {
       const deps = getDeps();
       await withClient(deps, opts.json, async (client) => {
-        const res = await client.get<{ instance?: unknown; reconciliation?: unknown; trail?: unknown[]; frontier?: unknown[]; failures?: unknown[]; boundaryObligations?: unknown[]; unknowns?: string[] }>(
+        const res = await client.get<{ instance?: unknown; reconciliation?: unknown; trail?: unknown[]; frontier?: unknown[]; failures?: unknown[]; boundaryObligations?: unknown[]; unknowns?: string[] } | null | undefined>(
           `/api/workflow/${encodeURIComponent(instanceId)}/trace`,
         );
         if (handleWorkflowGuidedRefusal(res, Boolean(opts.json))) return;
@@ -696,7 +701,7 @@ Examples:
             targetedAction: "resume" | "none";
           }[];
           unknowns?: string[];
-        }>(`/api/workflow/${encodeURIComponent(instanceId)}/continue`, {}, { timeoutMs: transportWakingWriteBudgetMs() });
+        } | null | undefined>(`/api/workflow/${encodeURIComponent(instanceId)}/continue`, {}, { timeoutMs: transportWakingWriteBudgetMs() });
         if (handleWorkflowGuidedRefusal(res, Boolean(opts.json))) return;
         printResult(opts.json ?? false, res.data, res.status);
         const body = res.data ?? {};
@@ -704,12 +709,13 @@ Examples:
         const frontier = body.instance?.currentFrontier ?? [];
         const trailLen = body.trail?.length ?? 0;
         const frontierRows = body.frontier ?? [];
+        const singleFrontier = frontierRows.length === 1 ? frontierRows[0] : undefined;
         const unresolved = (body.failures ?? []).filter((failure) => failure.status === "unresolved");
         printOutcomeSummary(opts.json ?? false, res.status, {
           what: `Inspected instance ${instanceId} (read-only; no state changed)`,
           state: `status = ${status}; ${String(frontierRows.length)} frontier packet(s); ${String(unresolved.length)} unresolved failure(s); trail rows = ${String(trailLen)}`,
-          next: frontierRows.length === 1 && frontierRows[0]?.targetedAction !== "indeterminate"
-            ? `The frontier owner advances packet ${frontierRows[0]!.packetId}: ${renderProjectAction(instanceId, frontierRows[0]!)}`
+          next: singleFrontier !== undefined && singleFrontier.targetedAction !== "indeterminate"
+            ? `The frontier owner advances packet ${singleFrontier.packetId}: ${renderProjectAction(instanceId, singleFrontier)}`
             : frontierRows.length > 1 || unresolved.length > 0
               ? `Choose the exact packet or failure occurrence shown by: rig workflow show ${instanceId}`
               : frontier.length > 0
@@ -759,7 +765,7 @@ Examples:
           instanceId?: string;
           instance?: { instanceId?: string };
           advisories?: string[];
-        }>("/api/workflow/instantiate", {
+        } | null | undefined>("/api/workflow/instantiate", {
           specPath: resolveWorkflowSource(specPath),
           rootObjective: opts.rootObjective,
           createdBySession: opts.createdBy,
@@ -846,7 +852,7 @@ Examples:
           fromSession?: string;
           toSession?: string;
           instanceStatus?: string;
-        }>(`/api/workflow/${encodeURIComponent(instanceId)}/route`, {
+        } | null | undefined>(`/api/workflow/${encodeURIComponent(instanceId)}/route`, {
           toSession: opts.to,
           packetId: opts.packet,
           actorSession: opts.actorSession,
@@ -899,7 +905,7 @@ Examples:
           ownerSession?: string;
           resumeCount?: number;
           exceptionItemsClosed?: number;
-        }>(`/api/workflow/${encodeURIComponent(instanceId)}/resume`, {
+        } | null | undefined>(`/api/workflow/${encodeURIComponent(instanceId)}/resume`, {
           actorSession: opts.actorSession,
           occurrenceId: opts.occurrence,
           decision: opts.decision,
@@ -924,7 +930,7 @@ Examples:
     .action(async (instanceId: string, opts: { reason: string; actorSession: string; json?: boolean }) => {
       const deps = getDeps();
       await withClient(deps, opts.json, async (client) => {
-        const res = await client.post<{ closedPacketIds?: string[]; status?: string }>(
+        const res = await client.post<{ closedPacketIds?: string[]; status?: string } | null | undefined>(
           `/api/workflow/${encodeURIComponent(instanceId)}/abort`,
           { reason: opts.reason, actorSession: opts.actorSession },
          { timeoutMs: transportWakingWriteBudgetMs() });
@@ -963,13 +969,13 @@ Examples:
     .action(async (opts: { json?: boolean }) => {
       const deps = getDeps();
       await withClient(deps, opts.json, async (client) => {
-        const res = await client.get<unknown>("/api/workflow/list");
+        const res = await client.get<{ instances?: unknown[] } | unknown[] | null | undefined>("/api/workflow/list");
         if (handleWorkflowGuidedRefusal(res, Boolean(opts.json))) return;
         if (isDaemonResponseError(res)) {
           printResult(opts.json ?? false, res.data, res.status);
           return;
         }
-        const body = res.data as { instances?: unknown[] } | unknown[];
+        const body = res.data;
         const rows = (Array.isArray(body) ? body : body?.instances ?? []) as Parameters<typeof composeAttentionRollup>[0];
         const rollup = composeAttentionRollup(rows);
         if (opts.json) {

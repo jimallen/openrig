@@ -122,7 +122,7 @@ function asString(v: unknown): string | undefined {
 }
 
 function extractQitemViewerData(card: FeedCardModel): QueueItemViewerData | null {
-  const payload = (card.source.payload ?? {});
+  const payload = card.source.payload;
   const qitemId = asString(payload.qitem_id) ?? asString(payload.qitemId);
   if (!qitemId) return null;
   const tagsRaw = payload.tags;
@@ -579,7 +579,7 @@ export function FeedCard({
                 oneClickVerbs={["approve"]}
                 onOptimisticOutcome={
                   onOptimisticOutcome
-                    ? (outcome) => onOptimisticOutcome(qitemViewerData.qitemId, outcome)
+                    ? (outcome) => { onOptimisticOutcome(qitemViewerData.qitemId, outcome); }
                     : undefined
                 }
               />
@@ -588,7 +588,7 @@ export function FeedCard({
                 data-testid={`feed-card-chat-${card.id}`}
                 disabled={!terminalSession}
                 title={terminalSession ? `Chat with ${terminalSession}` : "No owning agent resolves for this card"}
-                onClick={() => setChatOpen((v) => !v)}
+                onClick={() => { setChatOpen((v) => !v); }}
                 className="border border-outline px-3 py-1 font-mono text-[11px] uppercase hover:bg-surface-variant disabled:opacity-50"
               >
                 ⌨ Chat
@@ -662,7 +662,7 @@ export function FeedCard({
         <ProofImageViewer
           sliceName={proofPreview.sliceName}
           relPath={selectedScreenshot}
-          onClose={() => setSelectedScreenshot(null)}
+          onClose={() => { setSelectedScreenshot(null); }}
         />
       ) : null}
     </article>

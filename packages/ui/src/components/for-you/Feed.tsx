@@ -107,7 +107,7 @@ function asStringArray(v: unknown): string[] {
 }
 
 function qitemIdForCard(card: FeedCardModel): string | null {
-  const payload = (card.source.payload ?? {});
+  const payload = card.source.payload;
   return asString(payload.qitemId) ?? asString(payload.qitem_id) ?? null;
 }
 
@@ -155,7 +155,7 @@ function actionOutcomeMap(rows: AuditEntry[]): Map<string, FeedActionOutcome> {
 }
 
 function queueTags(card: FeedCardModel, item: QueueItemDetail | undefined): string[] {
-  const payload = (card.source.payload ?? {});
+  const payload = card.source.payload;
   return [
     ...asStringArray(payload.tags),
     ...(item?.tags ?? []),
@@ -410,7 +410,7 @@ export function Feed(): JSX.Element {
             type="button"
             data-testid={`feed-lens-${c.id}`}
             data-active={lens === c.id}
-            onClick={() => setLens(c.id)}
+            onClick={() => { setLens(c.id); }}
             className={cn(
               "px-2 py-1 border font-mono text-[9px] uppercase tracking-wide",
               lens === c.id
@@ -439,7 +439,7 @@ export function Feed(): JSX.Element {
             type="button"
             data-testid="feed-host-all"
             data-active={hostFilter === null}
-            onClick={() => setHostFilter(null)}
+            onClick={() => { setHostFilter(null); }}
             className={cn(
               "px-2 py-1 border font-mono text-[9px] uppercase tracking-wide",
               hostFilter === null
@@ -456,7 +456,7 @@ export function Feed(): JSX.Element {
               data-testid={`feed-host-${h.hostId}`}
               data-active={hostFilter === h.hostId}
               data-host-status={h.status}
-              onClick={() => setHostFilter(hostFilter === h.hostId ? null : h.hostId)}
+              onClick={() => { setHostFilter(hostFilter === h.hostId ? null : h.hostId); }}
               className={cn(
                 "px-2 py-1 border font-mono text-[9px] uppercase tracking-wide",
                 hostFilter === h.hostId

@@ -7,6 +7,12 @@ import { createProgram } from "../src/index.js";
 // it via the narrow @openrig/daemon/gateway-human-registry subpath (the C3/crash-cart rail).
 import { humansDir, loadHumanRegistry } from "@openrig/daemon/gateway-human-registry";
 
+function requireDefined<T>(value: T | undefined, label: string): T {
+  expect(value, label).toBeDefined();
+  if (value === undefined) throw new Error(`Missing ${label}`);
+  return value;
+}
+
 // M1 A3 pt2 / A4b relocate — `rig gateway human add` verb integration. The verb lazy-imports
 // the relocated daemon surface; these tests drive the real command end-to-end.
 describe("rig gateway human add verb (post-relocate)", () => {
@@ -24,15 +30,12 @@ describe("rig gateway human add verb (post-relocate)", () => {
   });
 
   it("is wired via createProgram (gateway human add)", () => {
-    const gw = createProgram().commands.find((c) => c.name() === "gateway");
-    expect(gw).toBeDefined();
-    const human = gw!.commands.find((c) => c.name() === "human");
-    const addCmd = human!.commands.find((c) => c.name() === "add");
-    expect(addCmd).toBeDefined();
-    const bindingOpt = addCmd!.options.find((o) => o.name() === "binding");
-    expect(bindingOpt).toBeDefined();
-    expect(bindingOpt!.description).toContain("connectorRef and secretsRef are config/vault labels");
-    expect(bindingOpt!.description).toContain("tokens come from 'rig slack setup --secrets-env-file'");
+    const gw = requireDefined(createProgram().commands.find((c) => c.name() === "gateway"), "gateway command");
+    const human = requireDefined(gw.commands.find((c) => c.name() === "human"), "human command");
+    const addCmd = requireDefined(human.commands.find((c) => c.name() === "add"), "add command");
+    const bindingOpt = requireDefined(addCmd.options.find((o) => o.name() === "binding"), "binding option");
+    expect(bindingOpt.description).toContain("connectorRef and secretsRef are config/vault labels");
+    expect(bindingOpt.description).toContain("tokens come from 'rig slack setup --secrets-env-file'");
   });
 
   it("add writes a fragment + projection; address DERIVED; vault-pointer secretsRef (with ':') survives", async () => {
@@ -48,8 +51,10 @@ describe("rig gateway human add verb (post-relocate)", () => {
     const loaded = loadHumanRegistry(home);
     expect(loaded.ok).toBe(true);
     if (loaded.ok) {
-      expect(loaded.entities[0]!.address).toBe("mike@external");
-      expect(loaded.entities[0]!.connectorBindings[0]!.secretsRef).toBe("vault://slack/mike");
+      const entity = requireDefined(loaded.entities[0], "first human entity");
+      const binding = requireDefined(entity.connectorBindings[0], "first connector binding");
+      expect(entity.address).toBe("mike@external");
+      expect(binding.secretsRef).toBe("vault://slack/mike");
     }
   });
 
@@ -65,7 +70,8 @@ describe("rig gateway human add verb (post-relocate)", () => {
     const loaded = loadHumanRegistry(home);
     expect(loaded.ok).toBe(true);
     if (loaded.ok) {
-      const b = loaded.entities[0]!.connectorBindings[0]!;
+      const entity = requireDefined(loaded.entities[0], "first human entity");
+      const b = requireDefined(entity.connectorBindings[0], "first connector binding");
       expect(b.secretsRef).toBe("vault://slack/mike"); // the ':'-bearing pointer survived intact
       expect(b.handle).toBe("U012AB3CD");              // and the handle was extracted
     }

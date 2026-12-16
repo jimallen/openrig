@@ -188,7 +188,7 @@ describe("status verb wire behavior", () => {
   }
 
   it("status --json emits the rollup structurally (counts + attention)", async () => {
-    const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+    const logSpy = vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
     const program = createProgram({
       workflowDeps: makeDeps({ "GET /api/workflow/list": { status: 200, data: [FAILED, HEALTHY] } }),
     });
@@ -216,7 +216,7 @@ describe("status verb wire behavior", () => {
           post: () => Promise.resolve({ status: 200, data: {} }),
         }),
     };
-    const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+    const logSpy = vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
     const program = createProgram({ workflowDeps: deps });
     program.exitOverride();
     await program.parseAsync(["node", "rig", "workflow", "status"]);

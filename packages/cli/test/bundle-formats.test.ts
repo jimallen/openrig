@@ -38,7 +38,9 @@ function fixtures(kind: "valid" | "invalid"): { name: string; schema: string; da
   for (const dir of fs.readdirSync(nodePath.join(FIXTURES, kind))) {
     for (const file of fs.readdirSync(nodePath.join(FIXTURES, kind, dir))) {
       const text = fs.readFileSync(nodePath.join(FIXTURES, kind, dir, file), "utf-8");
-      out.push({ name: `${kind}/${dir}/${file}`, schema: SCHEMA_FOR[dir]!, data: file.endsWith(".json") ? JSON.parse(text) : parseYaml(text) });
+      const schema = SCHEMA_FOR[dir];
+      if (!schema) throw new Error(`Unknown fixture directory: ${dir}`);
+      out.push({ name: `${kind}/${dir}/${file}`, schema, data: file.endsWith(".json") ? JSON.parse(text) : parseYaml(text) });
     }
   }
   return out;
@@ -70,7 +72,11 @@ describe("bundle formats v1", () => {
   }
 
   it("v1 grows: open formats accept an unknown property; the status file, a package digest and a harness check's subject don't", () => {
-    const valid = (dir: string) => fixtures("valid").find((f) => f.name.startsWith(`valid/${dir}/`))!;
+    const valid = (dir: string) => {
+      const found = fixtures("valid").find((f) => f.name.startsWith(`valid/${dir}/`));
+      if (!found) throw new Error(`Missing valid fixture for ${dir}`);
+      return found;
+    };
     const withExtra = (data: unknown, at: (copy: Record<string, unknown>) => Record<string, unknown>) => {
       const copy = structuredClone(data) as Record<string, unknown>;
       at(copy)["futureOptional"] = "x";
@@ -86,9 +92,11 @@ describe("bundle formats v1", () => {
 
     const status = valid("status");
     expect(validate(status.schema, withExtra(status.data, (c) => c)).ok, "status top level").toBe(false);
-    const team = fixtures("valid").find((f) => f.name === "valid/run-record/team-pass.json")!;
+    const team = fixtures("valid").find((f) => f.name === "valid/run-record/team-pass.json");
+    if (!team) throw new Error("Missing valid/run-record/team-pass.json fixture");
     expect(validate(team.schema, withExtra(team.data, (c) => asObj(asObj(c["subject"])["packageDigest"]))).ok, "package digest").toBe(false);
-    const harness = fixtures("valid").find((f) => f.name === "valid/run-record/pi-harness-check-blocked.json")!;
+    const harness = fixtures("valid").find((f) => f.name === "valid/run-record/pi-harness-check-blocked.json");
+    if (!harness) throw new Error("Missing valid/run-record/pi-harness-check-blocked.json fixture");
     expect(validate(harness.schema, withExtra(harness.data, (c) => asObj(c["subject"]))).ok, "harness-check subject").toBe(false);
   });
 
@@ -119,7 +127,13 @@ describe("bundle formats v1", () => {
       }));
     const withdrawn = new Set([...records.values()].flatMap((r) => r.relations.withdraws));
     const passed = (r: RunRecordFixture) => r.outcome.steps.every((s) => s.result === "PASS");
-    const status = fixtures("valid").find((f) => f.schema === "bundle-status.v1")!.data as BundleStatusFixture;
+    const isBundleStatusFixture = (value: unknown): value is BundleStatusFixture =>
+      typeof value === "object" && value !== null && "bodyDigest" in value && "listings" in value && "harnessChecks" in value;
+    const statusFixture = fixtures("valid").find((f) => f.schema === "bundle-status.v1");
+    if (!statusFixture || !isBundleStatusFixture(statusFixture.data)) {
+      throw new Error("Missing valid bundle-status.v1 fixture");
+    }
+    const status = statusFixture.data;
 
     for (const listing of Object.values(status.listings)) {
       for (const [configurationId, config] of Object.entries(listing.configurations)) {
@@ -127,14 +141,15 @@ describe("bundle formats v1", () => {
           for (const id of result.recordIds) {
             const record = records.get(id);
             expect(record, id).toBeDefined();
+            if (!record) throw new Error(`Missing run-record fixture: ${id}`);
             expect(withdrawn.has(id), `${id} is withdrawn`).toBe(false);
-            expect(record!.subject.kind).toBe("team");
-            expect(record!.subject.configurationId).toBe(configurationId);
-            expect(`${record!.environment.platform}-${record!.environment.arch}`).toBe(platform);
-            expect(result.packageDigests).toContainEqual(record!.subject.packageDigest);
+            expect(record.subject.kind).toBe("team");
+            expect(record.subject.configurationId).toBe(configurationId);
+            expect(`${record.environment.platform}-${record.environment.arch}`).toBe(platform);
+            expect(result.packageDigests).toContainEqual(record.subject.packageDigest);
             if (result.label === "tested") {
-              expect(passed(record!), `${id} passed`).toBe(true);
-              expect(record!.outcome.assistance.count, `${id} needed no help`).toBe(0);
+              expect(passed(record), `${id} passed`).toBe(true);
+              expect(record.outcome.assistance.count, `${id} needed no help`).toBe(0);
             }
           }
         }
@@ -143,7 +158,8 @@ describe("bundle formats v1", () => {
     for (const [harness, platforms] of Object.entries(status.harnessChecks.harnesses)) {
       for (const [platform, result] of Object.entries(platforms)) {
         for (const id of result.recordIds) {
-          const record = records.get(id)!;
+          const record = records.get(id);
+          if (!record) throw new Error(`Missing run-record fixture: ${id}`);
           expect(record.subject).toEqual({ kind: "harness_check", harness });
           expect(`${record.environment.platform}-${record.environment.arch}`).toBe(platform);
           expect(record.outcome.steps.map((s) => s.result)).toContain(result.result);

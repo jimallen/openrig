@@ -9,6 +9,7 @@ import { contextCommand } from "../src/commands/context.js";
 import { prepareDaemonAutoStart } from "../src/daemon-auto-start.js";
 import { announceDaemonStartPath } from "../src/node-launchd-daemon.js";
 import { asDaemonClient } from "./helpers/mock-daemon-client.js";
+import { must } from "./helpers/must.js";
 import { stubChildProcess } from "./helpers/stub-child-process.js";
 import { STATE_FILE, type LifecycleDeps } from "../src/daemon-lifecycle.js";
 import { HC_TESTED_VERSION } from "../src/tmux-health.js";
@@ -32,8 +33,8 @@ describe("context add local auto-start", () => {
     vi.stubEnv("RIGGED_HOST", "");
     previousExit = process.exitCode;
     process.exitCode = undefined;
-    vi.spyOn(console, "log").mockImplementation(() => {});
-    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
+    vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
   });
   afterEach(() => {
     process.exitCode = previousExit;
@@ -142,14 +143,14 @@ describe("context add local auto-start", () => {
     await f.add();
     expect(process.exitCode).toBeUndefined();
     expect(f.lifecycleDeps.spawn).toHaveBeenCalledOnce();
-    const options = vi.mocked(f.lifecycleDeps.spawn).mock.calls[0]![2];
+    const options = must(vi.mocked(f.lifecycleDeps.spawn).mock.calls[0], "spawn call")[2];
     expect(options.env["OPENRIG_PORT"]).toBe("42761");
     expect(options.env["OPENRIG_DB"]).toBe(join(root, "state", "fixture.sqlite"));
     expect(options.env["OPENRIG_HOST"]).toBeUndefined(); // Routing is not bind intent.
     expect(f.clientFactory).toHaveBeenCalledWith("http://127.0.0.1:42761");
     expect(f.post).toHaveBeenCalledWith("/api/context-packs/library/sync");
     expect(readFileSync(join(root, "context", "fixture-pack", "NOTES.md"), "utf8")).toBe("fixture context\n");
-    expect(JSON.parse(String(vi.mocked(console.log).mock.calls[0]![0]))).toMatchObject({ count: 1 });
+    expect(JSON.parse(String(must(vi.mocked(console.log).mock.calls[0], "console.log call")[0]))).toMatchObject({ count: 1 });
   });
 
   it("uses a running daemon without a start or preflight", async () => {
@@ -213,7 +214,7 @@ describe("context add local auto-start", () => {
     expect(process.exitCode).toBeUndefined();
     expect(f.lifecycleDeps.spawn).toHaveBeenCalledOnce();
     expect(f.post).toHaveBeenCalledWith("/api/context-packs/library/sync");
-    const options = vi.mocked(f.lifecycleDeps.spawn).mock.calls[0]![2];
+    const options = must(vi.mocked(f.lifecycleDeps.spawn).mock.calls[0], "spawn call")[2];
     expect(options.env["OPENRIG_HOST"]).toBeUndefined();
   });
 
@@ -247,14 +248,16 @@ describe("context add local auto-start", () => {
   describe("the daemon-port probe is the test's own, never the network's", () => {
     let listener: Server | undefined;
     afterEach(async () => {
-      if (listener) await new Promise<void>((resolve) => listener!.close(() => resolve()));
+      const activeListener = listener;
+      if (activeListener) await new Promise<void>((resolve) => activeListener.close(() => { resolve(); }));
       listener = undefined;
     });
 
     it("a process that really listens on the daemon port does not stop an auto-start whose probe says the port is free", async () => {
-      listener = createServer();
-      await new Promise<void>((resolve) => listener!.listen(0, "127.0.0.1", resolve));
-      const address = listener.address();
+      const server = createServer();
+      listener = server;
+      await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+      const address = server.address();
       const port = typeof address === "object" && address ? address.port : 0;
       expect(port).toBeGreaterThan(0);
       vi.stubEnv("OPENRIG_PORT", String(port));

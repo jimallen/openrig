@@ -46,6 +46,15 @@ async function withSocket(snapshot: FleetSnapshot, load: LoadState | null, run: 
 
 const rigCount = (s: FleetSnapshot) => s.hosts.reduce((total, h) => total + h.rigs.length, 0);
 
+function must<T>(v: T | null | undefined, label = "value"): T {
+  if (v == null) throw new Error(`expected ${label}`);
+  return v;
+}
+const firstHost = (s: FleetSnapshot) => must(s.hosts[0], "host");
+const firstRig = (s: FleetSnapshot) => must(firstHost(s).rigs[0], "rig");
+const firstPod = (s: FleetSnapshot) => must(firstRig(s).pods[0], "pod");
+const firstAgent = (s: FleetSnapshot) => must(firstPod(s).agents[0], "agent");
+
 describe("the socket 'view' query (o9o.172)", () => {
   it("returns a digest of the snapshot: one row per rig the TUI holds, with its host and agents, and the hosts that are down", async () => {
     const snapshot = demoSnapshot();
@@ -56,8 +65,8 @@ describe("the socket 'view' query (o9o.172)", () => {
       const view = res.view as { rigs: { host: string; name: string; agents: { name: string; status: string }[] }[]; hostsDown: string[]; counts: { rigs: number; agents: number }; truncated: boolean };
       expect(view.rigs).toHaveLength(rigCount(snapshot));
       expect(view.rigs.map((r) => `${r.host}/${r.name}`)).toEqual(snapshot.hosts.flatMap((h) => h.rigs.map((r) => `${h.name}/${r.name}`)));
-      const first = snapshot.hosts[0]!.rigs[0]!;
-      expect(view.rigs[0]!.agents.map((a) => a.name)).toEqual(first.pods.flatMap((p) => p.agents.map((a) => a.name)));
+      const first = firstRig(snapshot);
+      expect(must(view.rigs[0], "view rig").agents.map((a) => a.name)).toEqual(first.pods.flatMap((p) => p.agents.map((a) => a.name)));
       expect(view.hostsDown).toEqual(snapshot.hostsDown.map((h) => h.hostId));
       expect(view.counts.rigs).toBe(rigCount(snapshot));
       expect(view.truncated).toBe(false);
@@ -76,7 +85,7 @@ describe("the socket 'view' query (o9o.172)", () => {
 
   it("carries names and status only: no pane text, paths or credentials, whatever the snapshot rows hold", async () => {
     const snapshot = demoSnapshot();
-    const agent = snapshot.hosts[0]!.rigs[0]!.pods[0]!.agents[0]!;
+    const agent = firstAgent(snapshot);
     const secretish = ["s3cr", "et-", "o9o172-", "sentinel"].join("");
     const pathish = ["/home", "/someone", "/o9o172-path-sentinel"].join("");
     const paneish = "o9o172 pane text sentinel";
@@ -129,18 +138,22 @@ describe("the socket 'view' query (o9o.172)", () => {
   it("every string is capped (100 characters) and says truncated", async () => {
     const snapshot = demoSnapshot();
     const long = "n".repeat(1_000_000);
-    const host = snapshot.hosts[0]!;
+    const host = firstHost(snapshot);
+    const rig = firstRig(snapshot);
+    const agent = firstAgent(snapshot);
     host.name = long;
-    host.rigs[0]!.name = long;
-    host.rigs[0]!.pods[0]!.agents[0]!.name = long;
-    host.rigs[0]!.pods[0]!.agents[0]!.status = long;
+    rig.name = long;
+    agent.name = long;
+    agent.status = long;
     snapshot.hostsDown = [{ hostId: long, status: "unreachable" }];
     await withSocket(snapshot, null, async (q) => {
       const res = await q("view");
       const raw = JSON.stringify(res);
       expect(raw.length).toBeLessThan(200_000);
       const view = res.view as { rigs: { host: string; name: string; agents: { name: string; status: string }[] }[]; hostsDown: string[]; truncated: boolean };
-      for (const s of [view.rigs[0]!.host, view.rigs[0]!.name, view.rigs[0]!.agents[0]!.name, view.rigs[0]!.agents[0]!.status, view.hostsDown[0]!]) expect(s.length).toBe(100);
+      const viewRig = must(view.rigs[0], "view rig");
+      const viewAgent = must(viewRig.agents[0], "view agent");
+      for (const s of [viewRig.host, viewRig.name, viewAgent.name, viewAgent.status, must(view.hostsDown[0], "hostsDown[0]")]) expect(s.length).toBe(100);
       expect(view.truncated).toBe(true);
     });
   });
@@ -154,10 +167,13 @@ describe("the socket 'view' query (o9o.172)", () => {
   it.each(fillers)("at the maximum counts with %s text, the whole reply line is at most 1,000,000 bytes and says truncated", async (_name, unit) => {
     const snapshot = demoSnapshot();
     const big = unit.repeat(5000);
-    const agent = { ...snapshot.hosts[0]!.rigs[0]!.pods[0]!.agents[0]!, name: big, session: big, status: big };
-    snapshot.hosts = [{ ...snapshot.hosts[0]!, name: big, rigs: Array.from({ length: 600 }, (_v, i) => ({ ...snapshot.hosts[0]!.rigs[0]!, id: big, name: `${String(i)}${big}`,
+    const host0 = firstHost(snapshot);
+    const rig0 = firstRig(snapshot);
+    const pod0 = firstPod(snapshot);
+    const agent = { ...firstAgent(snapshot), name: big, session: big, status: big };
+    snapshot.hosts = [{ ...host0, name: big, rigs: Array.from({ length: 600 }, (_v, i) => ({ ...rig0, id: big, name: `${String(i)}${big}`,
       inventoryNotLoaded: false, inventoryUnavailable: false,
-      pods: [{ ...snapshot.hosts[0]!.rigs[0]!.pods[0]!, agents: Array.from({ length: 300 }, () => agent) }] })) }];
+      pods: [{ ...pod0, agents: Array.from({ length: 300 }, () => agent) }] })) }];
     snapshot.hostsDown = Array.from({ length: 500 }, () => ({ hostId: big, status: "unreachable" }));
     await withSocket(snapshot, null, async (_q, _m, _v, qBytes) => {
       const line = await qBytes("view");
@@ -177,10 +193,13 @@ describe("the socket 'view' query (o9o.172)", () => {
   const maxSnapshot = (): FleetSnapshot => {
     const snapshot = demoSnapshot();
     const big = "\u6f22".repeat(5000);
-    const agent = { ...snapshot.hosts[0]!.rigs[0]!.pods[0]!.agents[0]!, name: big, session: big, status: big };
-    snapshot.hosts = [{ ...snapshot.hosts[0]!, name: big, rigs: Array.from({ length: 600 }, (_v, i) => ({ ...snapshot.hosts[0]!.rigs[0]!, id: big, name: `${String(i)}${big}`,
+    const host0 = firstHost(snapshot);
+    const rig0 = firstRig(snapshot);
+    const pod0 = firstPod(snapshot);
+    const agent = { ...firstAgent(snapshot), name: big, session: big, status: big };
+    snapshot.hosts = [{ ...host0, name: big, rigs: Array.from({ length: 600 }, (_v, i) => ({ ...rig0, id: big, name: `${String(i)}${big}`,
       inventoryNotLoaded: false, inventoryUnavailable: false,
-      pods: [{ ...snapshot.hosts[0]!.rigs[0]!.pods[0]!, agents: Array.from({ length: 300 }, () => agent) }] })) }];
+      pods: [{ ...pod0, agents: Array.from({ length: 300 }, () => agent) }] })) }];
     snapshot.hostsDown = Array.from({ length: 500 }, () => ({ hostId: big, status: "unreachable" }));
     return snapshot;
   };
@@ -248,7 +267,7 @@ describe("the socket 'view' query (o9o.172)", () => {
       child.stderr.on("data", (d: Buffer) => { stderr += d.toString("utf8"); });
       // A TUI that starts instead keeps running: stop it after 10 s, so the row fails on the exit code rather than hanging.
       const stop = setTimeout(() => child.kill("SIGTERM"), 10_000);
-      const code = await new Promise<number | null>((resolve) => child.on("exit", (c) => resolve(c))).finally(() => clearTimeout(stop));
+      const code = await new Promise<number | null>((resolve) => child.on("exit", (c) => { resolve(c); })).finally(() => { clearTimeout(stop); });
       expect(code).toBe(1);
       expect(stderr).toContain(`the instance id is ${String(ID_LIMIT + 1)} bytes; the limit is ${String(ID_LIMIT)} bytes (UTF-8)`);
       expect(fs.existsSync(socketPath)).toBe(false);
@@ -271,10 +290,12 @@ describe("the socket 'view' query (o9o.172)", () => {
   it("agent detail goes before rig rows: every rig keeps its row and its whole agentCount while agent lists are cut", async () => {
     const snapshot = demoSnapshot();
     const cjk = "\u6f22".repeat(5000);
-    const template = snapshot.hosts[0]!.rigs[0]!;
-    const agent = { ...template.pods[0]!.agents[0]!, name: cjk, session: cjk, status: cjk };
-    snapshot.hosts = [{ ...snapshot.hosts[0]!, rigs: Array.from({ length: 40 }, (_v, i) => ({ ...template, name: `rig-${String(i)}`, inventoryNotLoaded: false, inventoryUnavailable: false,
-      pods: [{ ...template.pods[0]!, agents: Array.from({ length: 50 }, () => agent) }] })) }];
+    const host0 = firstHost(snapshot);
+    const template = firstRig(snapshot);
+    const pod0 = must(template.pods[0], "pod");
+    const agent = { ...must(pod0.agents[0], "agent"), name: cjk, session: cjk, status: cjk };
+    snapshot.hosts = [{ ...host0, rigs: Array.from({ length: 40 }, (_v, i) => ({ ...template, name: `rig-${String(i)}`, inventoryNotLoaded: false, inventoryUnavailable: false,
+      pods: [{ ...pod0, agents: Array.from({ length: 50 }, () => agent) }] })) }];
     snapshot.hostsDown = [];
     await withSocket(snapshot, null, async (_q, _m, _v, qBytes) => {
       const line = await qBytes("view");
@@ -285,14 +306,14 @@ describe("the socket 'view' query (o9o.172)", () => {
       expect(view.rigs.every((r) => r.agentCount === 50)).toBe(true);
       expect(view.rigs.reduce((n, r) => n + r.agents.length, 0)).toBeLessThan(2000);
       // Cut from the last rig back: the first rig keeps its whole capped list.
-      expect(view.rigs[0]!.agents).toHaveLength(50);
+      expect(must(view.rigs[0], "view rig").agents).toHaveLength(50);
     });
   });
 
   it("a cap never splits a surrogate pair (a lone half is a 6-byte escape and not text)", () => {
     const snapshot = demoSnapshot();
-    snapshot.hosts[0]!.rigs[0]!.name = "a".repeat(99) + "\ud83d\ude00".repeat(10);
-    const name = describeView({ snapshot, load: null }).rigs[0]!.name;
+    firstRig(snapshot).name = "a".repeat(99) + "\ud83d\ude00".repeat(10);
+    const name = must(describeView({ snapshot, load: null }).rigs[0], "view rig").name;
     expect(name).toBe("a".repeat(99));
     expect(/[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/.test(name)).toBe(false);
   });
@@ -311,8 +332,8 @@ describe("the socket 'view' query (o9o.172)", () => {
 
   it("is bounded: past 500 rigs the digest stops and says truncated", async () => {
     const snapshot = demoSnapshot();
-    const host = snapshot.hosts[0]!;
-    const template = host.rigs[0]!;
+    const host = firstHost(snapshot);
+    const template = firstRig(snapshot);
     host.rigs = Array.from({ length: 600 }, (_v, i) => ({ ...template, name: `rig-${String(i)}`, pods: [] }));
     await withSocket(snapshot, null, async (q) => {
       const view = (await q("view")).view as { rigs: unknown[]; truncated: boolean; counts: { rigs: number } };
@@ -326,11 +347,14 @@ describe("the socket 'view' query (o9o.172)", () => {
   // snapshot with pods [] and the digest said agentCount 0. "Not read" must never read as "no agents".
   it("a rig whose seats the TUI has not read (or could not read) has agentCount null and says which, never 0", async () => {
     const snapshot = demoSnapshot();
-    const [read, notLoaded, unavailable] = [0, 1, 2].map((i) => ({ ...snapshot.hosts[0]!.rigs[0]!, name: `r${String(i)}` }));
-    snapshot.hosts[0]!.rigs = [read!, { ...notLoaded!, pods: [], inventoryNotLoaded: true }, { ...unavailable!, pods: [], inventoryUnavailable: true }];
+    const rig0 = firstRig(snapshot);
+    const read = { ...rig0, name: "r0" };
+    const notLoaded = { ...rig0, name: "r1" };
+    const unavailable = { ...rig0, name: "r2" };
+    firstHost(snapshot).rigs = [read, { ...notLoaded, pods: [], inventoryNotLoaded: true }, { ...unavailable, pods: [], inventoryUnavailable: true }];
     await withSocket(snapshot, null, async (q) => {
       const view = (await q("view")).view as { rigs: { name: string; inventory: string; agentCount: number | null }[] };
-      const want = read!.pods.reduce((n, p) => n + p.agents.length, 0);
+      const want = read.pods.reduce((n, p) => n + p.agents.length, 0);
       expect(want).toBeGreaterThan(0);
       expect(view.rigs.map((r) => [r.name, r.inventory, r.agentCount])).toEqual([
         ["r0", "read", want], ["r1", "not-loaded", null], ["r2", "unavailable", null],

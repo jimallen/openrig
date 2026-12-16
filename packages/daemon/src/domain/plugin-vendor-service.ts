@@ -135,13 +135,14 @@ export class PluginVendorService {
         parseNumericVersion(parsed.version, path);
         return parsed.version;
       });
-    if (versions.length === 0) {
+    const firstVersion = versions[0];
+    if (firstVersion === undefined) {
       throw new Error(`[plugin-vendor] no plugin manifest found under ${pluginDir}`);
     }
-    if (versions.some((version) => version !== versions[0])) {
+    if (versions.some((version) => version !== firstVersion)) {
       throw new Error(`[plugin-vendor] plugin manifests disagree under ${pluginDir}: ${versions.join(", ")}`);
     }
-    return versions[0]!;
+    return firstVersion;
   }
 
   /**
@@ -505,9 +506,10 @@ function hashContent(content: string): string {
  */
 export function skillVendoringPattern(skillMd: string): string | null {
   const block = /^---\r?\n([\s\S]*?)\r?\n---/.exec(skillMd);
-  if (!block) return null;
+  const frontmatter = block?.[1];
+  if (frontmatter === undefined) return null;
   let doc: unknown;
-  try { doc = parseYaml(block[1]!); } catch { return null; }
+  try { doc = parseYaml(frontmatter); } catch { return null; }
   const metadata = asRecord(doc)?.["metadata"];
   const openrig = asRecord(metadata)?.["openrig"];
   const vendoringPattern = asRecord(openrig)?.["vendoring_pattern"];

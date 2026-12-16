@@ -138,7 +138,8 @@ export function readWorkflowGuidance(input: GuidanceInput): WorkflowGuidance {
       const address = resolve(dirname(source.path), string(ref, source.path + ": spec"));
       const text = input.files.readText(address);
       const frontmatter = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(text);
-      const parsedFrontmatter = frontmatter ? asRecord(parse(frontmatter[1]!)) : undefined;
+      const frontmatterBody = frontmatter?.[1];
+      const parsedFrontmatter = frontmatterBody !== undefined ? asRecord(parse(frontmatterBody)) : undefined;
       const intent = parsedFrontmatter?.["intent"];
       stories.push({address: address + (typeof intent === "string" ? " (frontmatter intent)" : "#intent"),
         text: typeof intent === "string" ? intent : resolveAddress(text, ["intent"]).text});
@@ -166,11 +167,12 @@ export function readWorkflowGuidance(input: GuidanceInput): WorkflowGuidance {
       } else {
         // Existing library owns pack refs. Unmatched refs are paths relative
         // to the declaring manifest, never daemon cwd.
-        const entry = input.library?.list().filter(e => ref.startsWith(e.relativePath + "/")).sort((a,b) => b.relativePath.length - a.relativePath.length)[0];
-        if (entry) {
+        const library = input.library;
+        const entry = library?.list().filter(e => ref.startsWith(e.relativePath + "/")).sort((a,b) => b.relativePath.length - a.relativePath.length)[0];
+        if (library && entry) {
           const file = ref.slice(entry.relativePath.length + 1);
           if (!entry.files.some(f => f.path === file)) throw Error(ref + ": file is not declared by the context pack");
-          catalogPath = input.library!.resolveFileWithinPack(entry, file);
+          catalogPath = library.resolveFileWithinPack(entry, file);
         } else catalogPath = resolve(dirname(catalogSource), ref);
       }
       catalogPath = input.files.realpath(catalogPath);
@@ -180,8 +182,8 @@ export function readWorkflowGuidance(input: GuidanceInput): WorkflowGuidance {
       const sections = parseMarkdownSections(text).filter(s => headerPath.every((p,i) => s.headerPath[i] === p));
       for (const c of components) {
         const candidates = sections.filter(s => slugifyHeader(s.title) === slugifyHeader(c.id));
-        if (candidates.length !== 1) { unknowns.push(catalogAddress + ": component " + c.id + " missing or ambiguous"); continue; }
-        const section = candidates[0]!;
+        const [section] = candidates;
+        if (candidates.length !== 1 || !section) { unknowns.push(catalogAddress + ": component " + c.id + " missing or ambiguous"); continue; }
         teaching.push({...c, address: catalogPath + "#" + section.headerPath.join("/"), text: section.text});
       }
     } catch (error) { unknowns.push("SDLC catalog unavailable: " + String(error)); }

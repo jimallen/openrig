@@ -125,9 +125,6 @@ export function decideClosure(facts: {
   const found = mutableSource(facts.source, input.qitemId);
   if (!found.ok) return found;
   const source = found.source;
-  if ((input.verb === "route" || input.verb === "handoff") && !input.destinationSession) {
-    return refuse("destination_required", `verb=${input.verb} requires destinationSession`, { verb: input.verb });
-  }
   const evaluatedAt = facts.evaluatedAt;
   const closure = verbToClosure(input);
   if (!closure.ok) return closure;
@@ -331,13 +328,24 @@ function verbToClosure(input: MissionControlActionInput): { ok: true; closure: C
     case "deny":
       return { ok: true, closure: { state: "done", closureReason: "denied", closureTarget: input.reason ?? "operator denied" } };
     case "route":
-      return { ok: true, closure: { state: "handed-off", closureReason: "handed_off_to", closureTarget: input.destinationSession!, handedOffTo: input.destinationSession! } };
+    case "handoff": {
+      if (!input.destinationSession) {
+        return refuse("destination_required", `verb=${input.verb} requires destinationSession`, { verb: input.verb });
+      }
+      return { ok: true, closure: { state: "handed-off", closureReason: "handed_off_to", closureTarget: input.destinationSession, handedOffTo: input.destinationSession } };
+    }
     case "hold":
-      return { ok: true, closure: { state: "blocked", closureReason: "blocked_on", closureTarget: input.reason!, blockedOn: input.reason! } };
+      return {
+        ok: true,
+        closure: {
+          state: "blocked",
+          closureReason: "blocked_on",
+          closureTarget: input.reason ?? null,
+          ...(input.reason !== undefined ? { blockedOn: input.reason } : {}),
+        },
+      };
     case "drop":
-      return { ok: true, closure: { state: "done", closureReason: "canceled", closureTarget: input.reason! } };
-    case "handoff":
-      return { ok: true, closure: { state: "handed-off", closureReason: "handed_off_to", closureTarget: input.destinationSession!, handedOffTo: input.destinationSession! } };
+      return { ok: true, closure: { state: "done", closureReason: "canceled", closureTarget: input.reason ?? null } };
     case "annotate":
       // Should never reach here — annotate is decided by decideAnnotation().
       return refuse("internal_invariant", "annotate verb should have been routed to annotateOnly");

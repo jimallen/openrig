@@ -8,6 +8,7 @@ import { writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { mkTemp } from "./helpers/temp-roots.js";
+import { must } from "./helpers/must.js";
 
 function mockClient(responses: Record<string, { status: number; data: unknown }>) {
   return {
@@ -630,9 +631,9 @@ describe("rig launch: the request deadline fits a restore (workspaces-z79g)", ()
   }
 
   beforeEach(() => {
-    vi.spyOn(console, "log").mockImplementation(() => {});
-    vi.spyOn(console, "error").mockImplementation(() => {});
-    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
+    vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
+    vi.spyOn(console, "warn").mockImplementation(() => { /* noop */ });
     process.exitCode = undefined;
   });
 
@@ -640,7 +641,7 @@ describe("rig launch: the request deadline fits a restore (workspaces-z79g)", ()
     const { post, deps } = capturingDeps();
     await launchCommand(deps).parseAsync(["node", "rig", "rig-1", "dev.impl"]);
     expect(post).toHaveBeenCalledTimes(1);
-    const [url, , options] = post.mock.calls[0]!;
+    const [url, , options] = must(post.mock.calls[0], "first post call");
     expect(url).toBe("/api/rigs/rig-1/nodes/dev.impl/launch");
     expect(options?.timeoutMs ?? 5_000).toBeGreaterThanOrEqual(RESTORE_FITTING_MS);
   });
@@ -648,7 +649,7 @@ describe("rig launch: the request deadline fits a restore (workspaces-z79g)", ()
   it("a --seats launch waits for the restore too", async () => {
     const { post, deps } = capturingDeps();
     await launchCommand(deps).parseAsync(["node", "rig", "rig-1", "--seats", "dev.impl,dev.guard"]);
-    const [url, , options] = post.mock.calls[0]!;
+    const [url, , options] = must(post.mock.calls[0], "first post call");
     expect(url).toBe("/api/rigs/rig-1/nodes/launch-subset");
     expect(options?.timeoutMs ?? 5_000).toBeGreaterThanOrEqual(RESTORE_FITTING_MS);
   });
@@ -658,17 +659,16 @@ describe("rig launch: the request deadline fits a restore (workspaces-z79g)", ()
     const hostDeps = { ...deps, hostRegistryLoader: () => ({ ok: true as const, registry: { hosts: [{ id: "h1", transport: "http" as const, url: "http://h1.invalid:7433" }] } }) };
     await launchCommand(hostDeps).parseAsync(["node", "rig", "rig-1", "dev.impl", "--host", "h1"]);
     expect(post).toHaveBeenCalledTimes(1);
-    expect(post.mock.calls[0]![2]?.timeoutMs ?? 5_000).toBeGreaterThanOrEqual(RESTORE_FITTING_MS);
+    expect(must(post.mock.calls[0], "first post call")[2]?.timeoutMs ?? 5_000).toBeGreaterThanOrEqual(RESTORE_FITTING_MS);
   });
 
   // Controls: a --plan preview is read-only and answers at once, so it keeps the default deadline (as `rig seat launch --plan` does).
   it("control: a --plan preview keeps the default deadline", async () => {
     const { post, deps } = capturingDeps();
     post.mockResolvedValueOnce({ status: 200, data: { ok: true, planOnly: true, nonTargetEffects: { mode: "unchanged", reason: null, affected: [] } } });
-    await launchCommand(deps).parseAsync(["node", "rig", "rig-1", "--seats", "dev.impl", "--plan"]).catch(() => {});
-    const planCall = post.mock.calls.find(([url]) => url.includes("launch-subset"));
-    expect(planCall, "the plan request was sent").toBeDefined();
-    expect(planCall![2]?.timeoutMs).toBeUndefined();
+    await launchCommand(deps).parseAsync(["node", "rig", "rig-1", "--seats", "dev.impl", "--plan"]).catch(() => { /* noop */ });
+    const planCall = must(post.mock.calls.find(([url]) => url.includes("launch-subset")), "the plan request was sent");
+    expect(planCall[2]?.timeoutMs).toBeUndefined();
   });
 
   it("a launch that still times out names the re-read, so no operator retries blind", async () => {
@@ -716,7 +716,7 @@ describe("rig launch: the request deadline fits a restore (workspaces-z79g)", ()
       post.mockRejectedValueOnce(new DaemonTimeoutError("did not respond in time: fixture"));
       await launchCommand(hostDeps(deps)).parseAsync(["node", "rig", "rig-1", "dev.impl", "--host", "h1", "--json"]);
       const printed = vi.mocked(console.log).mock.calls.map((c) => String(c[0]));
-      const result = JSON.parse(printed[printed.length - 1]!) as { ok: boolean; outcomeUnknown?: boolean; recheck?: string };
+      const result = JSON.parse(must(printed.at(-1), "last printed JSON line")) as { ok: boolean; outcomeUnknown?: boolean; recheck?: string };
       expect(result.ok).toBe(false);
       expect(result.outcomeUnknown).toBe(true);
       expect(result.recheck).toBe("rig ps --host h1 --nodes -A");

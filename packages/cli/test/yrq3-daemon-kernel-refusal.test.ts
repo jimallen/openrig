@@ -28,7 +28,7 @@ it("reports the kernel refusal from daemon start's readiness wait", async () => 
   vi.stubEnv("RIGGED_SESSION_NAME", "");
   vi.stubEnv("OPENRIG_HC_NO_START_CORE", "1");
   const errors: string[] = [];
-  vi.spyOn(console, "log").mockImplementation(() => {});
+  vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
   vi.spyOn(console, "error").mockImplementation((...x: unknown[]) => { errors.push(x.join(" ")); });
   try {
     await daemonCommand(asLifecycleDeps({})).parseAsync(["start", "--wait-for-kernel", "--wait-for-kernel-ms", "150"], { from: "user" });
@@ -37,6 +37,6 @@ it("reports the kernel refusal from daemon start's readiness wait", async () => 
     expect(errors.join("\n")).toContain("Resolve kernel peer trust.");
   } finally {
     server.closeAllConnections();
-    await new Promise<void>((resolve) => server.close(() => resolve()));
+    await new Promise<void>((resolve) => server.close(() => { resolve(); }));
   }
 });

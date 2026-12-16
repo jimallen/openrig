@@ -106,11 +106,13 @@ export async function startDaemonAnswerServer(answers: ReadonlyMap<string, Daemo
     setAnswer: (route, answer) => {
       if (!currentAnswers.has(route)) throw new DaemonAnswersRefused(`tui harness: refused: daemonAnswers: ${route} was not preconfigured`);
       const checked = checkDaemonAnswers({ [route]: answer });
-      currentAnswers.set(route, checked.get(route)!);
+      const validated = checked.get(route);
+      if (validated === undefined) throw new DaemonAnswersRefused(`tui harness: refused: daemonAnswers: ${route} missing after validation`);
+      currentAnswers.set(route, validated);
     },
     close: () => {
       closed ??= new Promise<void>((resolve) => {
-        server.close(() => resolve());
+        server.close(() => { resolve(); });
         server.closeAllConnections();
       });
       return closed;

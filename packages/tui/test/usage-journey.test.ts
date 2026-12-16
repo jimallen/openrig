@@ -156,7 +156,8 @@ const text = () => draw().lines.join("\n");
 function click(screen: Screen, matches: (action: Screen["hitMap"][number]["action"]) => boolean) {
   const target = screen.hitMap.find((t) => matches(t.action));
   expect(target).toBeDefined();
-  view.dispatch(target!.action);
+  if (!target) throw new Error("Expected hit target");
+  view.dispatch(target.action);
 }
 async function openUsage() {
   click(draw(), (a) => a.type === "jump" && a.section === "system");
@@ -245,9 +246,11 @@ describe("System → Usage in the normal TUI journey", () => {
   });
 
   it("the seats label is the served seats value: a served value shows as served, a missing one reads unknown", async () => {
-    const withoutSeats: Record<string, unknown> = { ...USAGE[1]! };
+    const [usage0, usage1] = USAGE;
+    if (!usage0 || !usage1) throw new Error("Expected USAGE fixture entries");
+    const withoutSeats: Record<string, unknown> = { ...usage1 };
     delete withoutSeats["seats"];
-    model = { ...BASE, usage: [{ ...USAGE[0]!, seats: "fixture-served-seats" }, withoutSeats] };
+    model = { ...BASE, usage: [{ ...usage0, seats: "fixture-served-seats" }, withoutSeats] };
     await openUsage();
     expect(text()).toContain("codex  account acct-1 · bucket codex · a@x.example · plus · seats fixture-served-seats");
     expect(text()).toContain("claude  identity unresolved · bucket all models · email not reported · seats unknown");
@@ -303,9 +306,9 @@ describe("System → Usage through the live page reader", () => {
   it("a good read, then a 503: the previous model stays, marked retained; then a 404 drops it and says so", async () => {
     let now = 1_000;
     view.dispatch(parseCommand("usage"));
-    const live = createLiveRefresh({ now: () => now, scopeKey: () => pageReadKey(view.get()), onFrame: () => {},
+    const live = createLiveRefresh({ now: () => now, scopeKey: () => pageReadKey(view.get()), onFrame: () => { /* noop */ },
       hydrate: (page, signal) => hydrateSnapshot(client.forPage(page, signal), undefined, null, null, null, view.get()),
-      setTimeout: () => ({ unref() {} }), clearTimeout: () => {} });
+      setTimeout: () => ({ unref() { /* noop */ } }), clearTimeout: () => { /* noop */ } });
     const screen = () => renderScreen(view.get(), live.snapshot(), { cols: 400, rows: 400, load: live.load() }).lines.join("\n");
 
     await live.refresh();

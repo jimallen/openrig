@@ -32,8 +32,8 @@ export function healthDiagnosisRoutes(): Hono {
       if (body.apply !== undefined && typeof body.apply !== "boolean") throw new Error("apply must be a boolean");
       return c.json(await service.evaluate(sender.session, body.apply === true));
     }
-    if (route[1] === "disposition") return c.json(service.dispose(mintQitemId(route[0]!), sender.session, body.value, resolveRecordedProvenance(c, sender)));
-    if (route[1] === "notify") return c.json(await service.notify(mintQitemId(route[0]!), sender.session, resolveRecordedProvenance(c, sender)));
+    if (route[1] === "disposition") return c.json(service.dispose(mintQitemId(route[0] ?? ""), sender.session, body.value, resolveRecordedProvenance(c, sender)));
+    if (route[1] === "notify") return c.json(await service.notify(mintQitemId(route[0] ?? ""), sender.session, resolveRecordedProvenance(c, sender)));
     return c.json({ error: "not_found" }, 404);
   });
   return app;

@@ -367,7 +367,10 @@ export class ContextPackLibraryService {
       }
     }
 
-    const name = segments.at(-1)!;
+    const name = segments.at(-1);
+    if (name === undefined) {
+      throw new Error(`context pack ref '${opts.outRef}' has no name segment`);
+    }
     // OPR.0.5.6.10 — compose stamps a FIXED `mission` class (desk ruling on
     // qitem-20260828092429-d2f94323: true of every current compose consumer;
     // a caller-supplied taxonomy is DEFERRED to slice 08, where the second

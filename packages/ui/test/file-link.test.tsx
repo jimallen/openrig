@@ -20,7 +20,7 @@ beforeEach(() => {
 });
 
 function renderWithDrawerCtx(ui: React.ReactNode) {
-  const setSelection = vi.fn();
+  const setSelection = vi.fn<React.ContextType<typeof DrawerSelectionContext>["setSelection"]>();
   const utils = render(
     <DrawerSelectionContext.Provider value={{ selection: null, setSelection }}>
       {ui}
@@ -97,9 +97,11 @@ describe("FileLink primitive", () => {
       <FileLink path="cover.jpg" root="workspace" />,
     );
     fireEvent.click(getByTestId("file-link"));
-    const call = setSelection.mock.calls[0]![0] as { data: Record<string, unknown> };
-    const data: Partial<Record<"kind" | "path", unknown>> = call.data;
-    expect(data.kind).toBeUndefined();
-    expect(data.path).toBe("cover.jpg");
+    const firstCall = setSelection.mock.calls[0];
+    if (!firstCall) throw new Error("Expected setSelection to be called");
+    const call = firstCall[0];
+    if (!call || call.type !== "file") throw new Error("Expected file drawer selection");
+    expect(call.data.kind).toBeUndefined();
+    expect(call.data.path).toBe("cover.jpg");
   });
 });

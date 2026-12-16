@@ -40,24 +40,36 @@ function useActiveTopologyContext(): {
   // /topology/seat/$rigId/$logicalId
   const seatMatch = /^\/topology\/seat\/([^/]+)\/(.+)$/.exec(pathname);
   if (seatMatch) {
-    const rigId = decodeURIComponent(seatMatch[1]!);
-    const logicalId = decodeURIComponent(seatMatch[2]!);
+    const [, rawRigId, rawLogicalId] = seatMatch;
+    if (rawRigId === undefined || rawLogicalId === undefined) {
+      throw new Error("Expected seat route capture groups to be defined");
+    }
+    const rigId = decodeURIComponent(rawRigId);
+    const logicalId = decodeURIComponent(rawLogicalId);
     const podName = inferPodName(logicalId) ?? "default";
     return { rigId, podName, logicalId };
   }
   // /topology/pod/$rigId/$podName
   const podMatch = /^\/topology\/pod\/([^/]+)\/([^/]+)$/.exec(pathname);
   if (podMatch) {
+    const [, rawRigId, rawPodName] = podMatch;
+    if (rawRigId === undefined || rawPodName === undefined) {
+      throw new Error("Expected pod route capture groups to be defined");
+    }
     return {
-      rigId: decodeURIComponent(podMatch[1]!),
-      podName: decodeURIComponent(podMatch[2]!),
+      rigId: decodeURIComponent(rawRigId),
+      podName: decodeURIComponent(rawPodName),
       logicalId: null,
     };
   }
   // /topology/rig/$rigId
   const rigMatch = /^\/topology\/rig\/([^/]+)$/.exec(pathname);
   if (rigMatch) {
-    return { rigId: decodeURIComponent(rigMatch[1]!), podName: null, logicalId: null };
+    const [, rawRigId] = rigMatch;
+    if (rawRigId === undefined) {
+      throw new Error("Expected rig route capture group to be defined");
+    }
+    return { rigId: decodeURIComponent(rawRigId), podName: null, logicalId: null };
   }
   return { rigId: null, podName: null, logicalId: null };
 }
@@ -112,7 +124,7 @@ function PodBranch({ rigId, podName, seats, activeRigId, activePodName, activeLo
       <div className="w-full flex items-center gap-1 px-2 py-0.5 hover:bg-surface-low text-left">
         <button
           type="button"
-          onClick={() => setOpen((o) => !o)}
+          onClick={() => { setOpen((o) => !o); }}
           aria-label={`${open ? "Collapse" : "Expand"} ${displayPodName(podName)}`}
           aria-expanded={open}
           className="flex h-4 w-4 items-center justify-center"
@@ -167,8 +179,12 @@ function RigBranch({ rigId, rigName, activeRigId, activePodName, activeLogicalId
   const podsMap: Map<string, { logicalId: string; label: string; runtime?: string | null }[]> = new Map();
   for (const n of nodes ?? []) {
     const pod = inferPodName(n.logicalId) ?? "default";
-    if (!podsMap.has(pod)) podsMap.set(pod, []);
-    podsMap.get(pod)!.push({
+    let podSeats = podsMap.get(pod);
+    if (!podSeats) {
+      podSeats = [];
+      podsMap.set(pod, podSeats);
+    }
+    podSeats.push({
       logicalId: n.logicalId,
       label: n.canonicalSessionName ?? n.logicalId,
       runtime: n.runtime,
@@ -182,7 +198,7 @@ function RigBranch({ rigId, rigName, activeRigId, activePodName, activeLogicalId
       <div className="w-full flex items-center gap-1 px-2 py-1 hover:bg-surface-low text-left">
         <button
           type="button"
-          onClick={() => setOpen((o) => !o)}
+          onClick={() => { setOpen((o) => !o); }}
           aria-label={`${open ? "Collapse" : "Expand"} ${rigName}`}
           aria-expanded={open}
           className="flex h-4 w-4 items-center justify-center"
@@ -234,13 +250,14 @@ function ArchiveSection({ activeRigId, activePodName, activeLogicalId }: {
 }) {
   const [open, setOpen] = useState(false);
   const { data: archived } = useArchivedRigs({ enabled: open });
-  const count = archived?.length ?? 0;
+  const archivedList = archived ?? [];
+  const count = archivedList.length;
 
   return (
     <li data-testid="topology-archive-section">
       <button
         type="button"
-        onClick={() => setOpen((o) => !o)}
+        onClick={() => { setOpen((o) => !o); }}
         className="w-full flex items-center gap-1 px-2 py-1 hover:bg-surface-low text-left"
       >
         {open ? <ChevronDown className="h-3 w-3 text-on-surface-variant" /> : <ChevronRight className="h-3 w-3 text-on-surface-variant" />}
@@ -255,7 +272,7 @@ function ArchiveSection({ activeRigId, activePodName, activeLogicalId }: {
               No archived rigs.
             </li>
           ) : (
-            archived!.map((r) => (
+            archivedList.map((r) => (
               <RigBranch
                 key={r.id}
                 rigId={r.id}
@@ -364,7 +381,9 @@ export function TopologyTreeView(): JSX.Element {
   // OPR.0.4.6.MH1 FR-4: the own-host display name (one stored name, every
   // surface reads it). Default/unset renders "localhost" exactly as today.
   const { data: settingsData } = useSettings();
-  const ownHostNameRaw = settingsData?.settings?.["host.name"]?.value;
+  const settingsMap: NonNullable<ReturnType<typeof useSettings>["data"]>["settings"] | undefined =
+    settingsData?.settings;
+  const ownHostNameRaw = settingsMap?.["host.name"]?.value;
   const ownHostName = typeof ownHostNameRaw === "string" && ownHostNameRaw.trim() !== "" ? ownHostNameRaw : "localhost";
   // P5.1-2 auto-expand: pull active route context once at the tree root
   // and thread down through RigBranch + PodBranch.
@@ -439,7 +458,7 @@ export function TopologyTreeView(): JSX.Element {
               if (selected !== h.id) selectHost.mutate({ hostId: h.id });
             }}
             rigs={rigList}
-            rigsError={selected === h.id && rigsQueryError ? String((rigsQueryError).message ?? rigsQueryError) : null}
+            rigsError={selected === h.id && rigsQueryError ? (rigsQueryError.message || String(rigsQueryError)) : null}
             rigsLoading={rigsFetching}
           >
             {rigTree}

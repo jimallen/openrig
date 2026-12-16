@@ -38,7 +38,7 @@ const toneClass: Record<Tone, string> = {
   danger: "border-rose-300 bg-rose-50/75 text-rose-800",
 };
 
-const eventTokens: Token[] = [
+const eventTokens: readonly [Token, Token, Token, Token, Token, Token] = [
   { label: "Queue created", tone: "info", icon: CirclePlus },
   { label: "Handoff", tone: "neutral", icon: Send },
   { label: "Claimed", tone: "warning", icon: Clock },
@@ -184,9 +184,9 @@ function StoryTreatment() {
       <div className="absolute left-5 top-12 bottom-5 w-px bg-surface-highest" />
       <div className="relative space-y-5 pl-8">
         {[
-          { token: eventTokens[5]!, title: "Slice shipped with proof packet", body: "The triage slice closed with screenshots, queue context, and verification notes attached." },
-          { token: eventTokens[3]!, title: "Implementation completed", body: "Driver finished the UI pass and handed verification to guard and QA." },
-          { token: eventTokens[1]!, title: "Work routed for review", body: "The queue item moved from driver to guard with targeted checks." },
+          { token: eventTokens[5], title: "Slice shipped with proof packet", body: "The triage slice closed with screenshots, queue context, and verification notes attached." },
+          { token: eventTokens[3], title: "Implementation completed", body: "Driver finished the UI pass and handed verification to guard and QA." },
+          { token: eventTokens[1], title: "Work routed for review", body: "The queue item moved from driver to guard with targeted checks." },
         ].map((step) => {
           const Icon = step.token.icon ?? History;
           return (
@@ -212,9 +212,9 @@ function QueueTreatment() {
   return (
     <div className="divide-y divide-outline-variant border border-outline-variant bg-surface-lowest/55 backdrop-blur-sm">
       {[
-        { token: eventTokens[4]!, title: "Approval needed", body: "Review proof screenshots and approve release-readiness.", actor: "human@host" },
-        { token: eventTokens[2]!, title: "Claimed by QA", body: "VM verification is in progress with current worktree source.", actor: "qa@my-rig" },
-        { token: eventTokens[1]!, title: "Route to guard", body: "Run narrow advisory on UI-only diff and source scans.", actor: "guard@my-rig" },
+        { token: eventTokens[4], title: "Approval needed", body: "Review proof screenshots and approve release-readiness.", actor: "human@host" },
+        { token: eventTokens[2], title: "Claimed by QA", body: "VM verification is in progress with current worktree source.", actor: "qa@my-rig" },
+        { token: eventTokens[1], title: "Route to guard", body: "Run narrow advisory on UI-only diff and source scans.", actor: "guard@my-rig" },
       ].map((item) => (
         <div key={item.title} className="grid gap-3 p-3 sm:grid-cols-[auto_1fr_auto]">
           <Pill token={item.token} compact />

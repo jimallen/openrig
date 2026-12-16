@@ -50,7 +50,7 @@ export function RigSpecDisplay({ review, yaml, testIdPrefix = "", yamlTestId, sh
           <button
             key={tab}
             data-testid={`${prefix}tab-${tab}`}
-            onClick={() => setActiveTab(tab)}
+            onClick={() => { setActiveTab(tab); }}
             className={`px-3 py-1.5 font-mono text-[10px] uppercase tracking-wider transition-colors ${
               activeTab === tab
                 ? "border-b-2 border-on-surface text-on-surface font-bold"
@@ -93,7 +93,7 @@ export function RigSpecDisplay({ review, yaml, testIdPrefix = "", yamlTestId, sh
                               size="sm"
                               data-testid={`${prefix}member-open-agent-${pod.id}-${m.id}`}
                               className="h-6 px-2 font-mono text-[9px] uppercase tracking-[0.12em]"
-                              onClick={() => onMemberClick(pod.id, m)}
+                              onClick={() => { onMemberClick(pod.id, m); }}
                             >
                               Agent Spec
                             </Button>
@@ -183,7 +183,7 @@ export function RigSpecDisplay({ review, yaml, testIdPrefix = "", yamlTestId, sh
         </div>
       )}
 
-      {activeTab === "environment" && showEnv && review?.services && (
+      {activeTab === "environment" && showEnv && review.services && (
         <div className="space-y-4" data-testid={`${prefix}env-details`}>
           <div className="space-y-2">
             <div className="font-mono text-[8px] uppercase tracking-[0.16em] text-on-surface-variant">Services</div>

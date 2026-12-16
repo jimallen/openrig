@@ -22,8 +22,8 @@ it.each([
   writeFileSync(join(source, "manifest.yaml"), `${name}\nversion: 1\ntaxonomy: world\npurpose: fixture\nfiles:\n  - path: notes.md\n    role: notes\n`);
   writeFileSync(join(source, "notes.md"), "preserved bytes");
   vi.stubEnv("OPENRIG_CONTEXT_ROOT", target);
-  const output = vi.spyOn(console, "log").mockImplementation(() => {});
-  const error = vi.spyOn(console, "error").mockImplementation(() => {});
+  const output = vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
+  const error = vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
   const post = vi.fn(() => Promise.resolve({ status: 200, data: { count: 1, entries: [], errors: [] } }));
   const deps: StatusDeps = {
     lifecycleDeps: asLifecycleDeps({

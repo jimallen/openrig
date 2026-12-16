@@ -40,7 +40,8 @@ describe("Home and End decode to the top and bottom commands' actions", () => {
     const screen: Screen = { lines: [], hitMap: [], explorerRows: [], contentTargets: [], contentMaxOffset: 29, explorerWidth: 20 };
     const press = (bytes: string) => {
       const [event] = decodeInput(bytes) as Extract<InputEvent, { type: "key" }>[];
-      const action = resolveKeyAction(event!, view.get(), screen, 0);
+      if (!event) throw new Error(`expected key event for ${JSON.stringify(bytes)}`);
+      const action = resolveKeyAction(event, view.get(), screen, 0);
       if (action) view.dispatch(action);
     };
     press("\x1b[F");
@@ -58,7 +59,7 @@ describe("the local reading view takes Home and End", () => {
     const root = mkdtempSync(join(tmpdir(), "openrig-n7b-")); scratch.push(root);
     for (const name of ["a.md", "b.md", "c.md", "d.md"]) writeFileSync(join(root, name), name);
     const controller = new LocalReadingController(() => Promise.resolve({ entries: ["a.md", "b.md", "c.md", "d.md"]
-      .map((label) => ({ label, root: "fixture", path: label, source: join(root, label), kind: "file" as const })) }), () => {});
+      .map((label) => ({ label, root: "fixture", path: label, source: join(root, label), kind: "file" as const })) }), () => { /* noop */ });
     await controller.load({ op: "list", root: "fixture", path: "" });
     await controller.key("end");
     expect(controller.state.selected).toBe(3);
@@ -67,7 +68,7 @@ describe("the local reading view takes Home and End", () => {
   });
 
   it("in a file, End scrolls to the bottom (the TUI clamps it to the last screen) and Home to the top", async () => {
-    const controller = new LocalReadingController(() => Promise.resolve({ content: "one\ntwo\nthree" }), () => {});
+    const controller = new LocalReadingController(() => Promise.resolve({ content: "one\ntwo\nthree" }), () => { /* noop */ });
     await controller.load({ op: "read", root: "fixture", path: "f.md" });
     await controller.key("pagedown");
     await controller.key("end");

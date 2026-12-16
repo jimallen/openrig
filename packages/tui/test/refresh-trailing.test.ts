@@ -24,13 +24,13 @@ describe("Wave-O B3 — overlapping refreshes coalesce into ONE trailing hydrate
     let calls = 0;
     const hydrate = vi.fn((): Promise<FleetSnapshot> => {
       calls += 1;
-      if (calls === 1) return new Promise<FleetSnapshot>((r) => { release = () => r(snap("snapshot-1")); });
+      if (calls === 1) return new Promise<FleetSnapshot>((r) => { release = () => { r(snap("snapshot-1")); }; });
       return Promise.resolve(snap(`snapshot-${String(calls)}`));
     });
-    const live = createLiveRefresh({ hydrate, onFrame: () => {}, now: () => Date.now() });
+    const live = createLiveRefresh({ hydrate, onFrame: () => { /* noop */ }, now: () => Date.now() });
 
     const first = live.refresh();
-    await vi.waitFor(() => expect(calls).toBe(1)); // hydrate 1 is in flight, snapshot already read
+    await vi.waitFor(() => { expect(calls).toBe(1); }); // hydrate 1 is in flight, snapshot already read
     const pushed = live.refresh();                 // the oracle push's exact call path
     release();
     await Promise.all([first, pushed]);
@@ -44,12 +44,12 @@ describe("Wave-O B3 — overlapping refreshes coalesce into ONE trailing hydrate
     let calls = 0;
     const hydrate = vi.fn((): Promise<FleetSnapshot> => {
       calls += 1;
-      if (calls === 1) return new Promise<FleetSnapshot>((r) => { release = () => r(snap("snapshot-1")); });
+      if (calls === 1) return new Promise<FleetSnapshot>((r) => { release = () => { r(snap("snapshot-1")); }; });
       return Promise.resolve(snap(`snapshot-${String(calls)}`));
     });
-    const live = createLiveRefresh({ hydrate, onFrame: () => {}, now: () => Date.now() });
+    const live = createLiveRefresh({ hydrate, onFrame: () => { /* noop */ }, now: () => Date.now() });
     const first = live.refresh();
-    await vi.waitFor(() => expect(calls).toBe(1));
+    await vi.waitFor(() => { expect(calls).toBe(1); });
     const pushes = [live.refresh(), live.refresh(), live.refresh()];
     release();
     await Promise.all([first, ...pushes]);
@@ -58,7 +58,7 @@ describe("Wave-O B3 — overlapping refreshes coalesce into ONE trailing hydrate
 
   it("no trailing hydrate when nothing arrived mid-flight (zero idle work preserved)", async () => {
     const hydrate = vi.fn(() => Promise.resolve(snap("only")));
-    const live = createLiveRefresh({ hydrate, onFrame: () => {}, now: () => Date.now() });
+    const live = createLiveRefresh({ hydrate, onFrame: () => { /* noop */ }, now: () => Date.now() });
     await live.refresh();
     await new Promise((r) => setTimeout(r, 50));
     expect(hydrate).toHaveBeenCalledTimes(1);
@@ -69,12 +69,12 @@ describe("Wave-O B3 — overlapping refreshes coalesce into ONE trailing hydrate
     let calls = 0;
     const hydrate = vi.fn((): Promise<FleetSnapshot> => {
       calls += 1;
-      if (calls === 1) return new Promise<FleetSnapshot>((_r, rej) => { reject = () => rej(new Error("boom")); });
+      if (calls === 1) return new Promise<FleetSnapshot>((_r, rej) => { reject = () => { rej(new Error("boom")); }; });
       return Promise.resolve(snap("recovered"));
     });
-    const live = createLiveRefresh({ hydrate, onFrame: () => {}, now: () => Date.now() });
+    const live = createLiveRefresh({ hydrate, onFrame: () => { /* noop */ }, now: () => Date.now() });
     const first = live.refresh();
-    await vi.waitFor(() => expect(calls).toBe(1));
+    await vi.waitFor(() => { expect(calls).toBe(1); });
     const pushed = live.refresh();
     reject(new Error("boom"));
     await Promise.all([first, pushed]); // never rejects (owner contract)

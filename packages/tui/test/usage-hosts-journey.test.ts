@@ -46,7 +46,7 @@ function tuiOn(hub: UsageHost, opts: { gone?: () => boolean; hold?: () => boolea
     if (opts.gone?.() && u.pathname === "/api/provider/usage/hosts") return new Response("Not Found", { status: 404 });
     // A read that doesn't answer until its page is left (its signal aborts).
     if (opts.hold?.() && u.pathname === "/api/provider/usage/hosts") {
-      return new Promise<Response>((_resolve, reject) => init?.signal?.addEventListener("abort", () => reject(new Error("aborted")), { once: true }));
+      return new Promise<Response>((_resolve, reject) => init?.signal?.addEventListener("abort", () => { reject(new Error("aborted")); }, { once: true }));
     }
     return fetch(url, init);
   }) });
@@ -61,7 +61,8 @@ function tuiOn(hub: UsageHost, opts: { gone?: () => boolean; hold?: () => boolea
   const click = (matches: (a: Screen["hitMap"][number]["action"]) => boolean) => {
     const target = draw().hitMap.find((t) => matches(t.action));
     expect(target).toBeDefined();
-    view.dispatch(target!.action);
+    if (!target) throw new Error("expected matching hitMap target");
+    view.dispatch(target.action);
   };
   const openView = async () => {
     click((a) => a.type === "jump" && a.section === "system");
@@ -147,9 +148,9 @@ describe("System → Usage across hosts", () => {
     tui.view.dispatch(parseCommand("back"));
     tui.view.dispatch(parseCommand("usage-hosts"));
     await tui.refresh();
-    const live = createLiveRefresh({ now: () => 1_000, scopeKey: () => pageReadKey(tui.view.get()), onFrame: () => {},
+    const live = createLiveRefresh({ now: () => 1_000, scopeKey: () => pageReadKey(tui.view.get()), onFrame: () => { /* noop */ },
       hydrate: (page, signal) => hydrateSnapshot(tui.client.forPage(page, signal), undefined, null, null, null, tui.view.get()),
-      setTimeout: () => ({ unref() {} }), clearTimeout: () => {} });
+      setTimeout: () => ({ unref() { /* noop */ } }), clearTimeout: () => { /* noop */ } });
     for (let i = 0; i < 3; i++) await live.refresh();
     live.close();
     expect([hub, a, off].map((h) => [h.id, h.codexReads, h.claudeReads])).toEqual([["hub", 0, 0], ["a", 0, 0], ["off", 0, 0]]);
@@ -182,9 +183,9 @@ describe("System → Usage across hosts", () => {
     let now = 1_000;
     const tui = tuiOn(hub, { gone: () => gone });
     tui.view.dispatch(parseCommand("usage-hosts"));
-    const live = createLiveRefresh({ now: () => now, scopeKey: () => pageReadKey(tui.view.get()), onFrame: () => {},
+    const live = createLiveRefresh({ now: () => now, scopeKey: () => pageReadKey(tui.view.get()), onFrame: () => { /* noop */ },
       hydrate: (page, signal) => hydrateSnapshot(tui.client.forPage(page, signal), undefined, null, null, null, tui.view.get()),
-      setTimeout: () => ({ unref() {} }), clearTimeout: () => {} });
+      setTimeout: () => ({ unref() { /* noop */ } }), clearTimeout: () => { /* noop */ } });
     const screen = () => renderScreen(tui.view.get(), live.snapshot(), { cols: 1000, rows: 600, load: live.load() }).lines.join("\n");
 
     await live.refresh();
@@ -213,9 +214,9 @@ describe("System → Usage across hosts", () => {
     await refreshDirect(hub);
     const tui = tuiOn(hub, { hold: () => true });
     tui.view.dispatch(parseCommand("usage-hosts"));
-    const live = createLiveRefresh({ now: () => 1_000, scopeKey: () => pageReadKey(tui.view.get()), onFrame: () => {},
+    const live = createLiveRefresh({ now: () => 1_000, scopeKey: () => pageReadKey(tui.view.get()), onFrame: () => { /* noop */ },
       hydrate: (page, signal) => hydrateSnapshot(tui.client.forPage(page, signal), undefined, null, null, null, tui.view.get()),
-      setTimeout: () => ({ unref() {} }), clearTimeout: () => {} });
+      setTimeout: () => ({ unref() { /* noop */ } }), clearTimeout: () => { /* noop */ } });
     const stuck = live.refresh();
     await new Promise((r) => setTimeout(r, 50));
     expect(live.load().inFlight).toBe(true);

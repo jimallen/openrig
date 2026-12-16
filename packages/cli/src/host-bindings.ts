@@ -70,21 +70,21 @@ function parseHostBindings(text: string): HostBindingsFile {
       if (!b || typeof b !== "object") continue;
       const bb = b as Record<string, unknown>;
       if (typeof bb["hostId"] !== "string" || bb["hostId"].length === 0) continue;
+      const rawConflict = bb["conflict"];
+      let conflict: { hostId: string; observedAt: string } | undefined;
+      if (rawConflict && typeof rawConflict === "object" && "hostId" in rawConflict && typeof rawConflict.hostId === "string") {
+        conflict = {
+          hostId: rawConflict.hostId,
+          observedAt: "observedAt" in rawConflict && typeof rawConflict.observedAt === "string"
+            ? rawConflict.observedAt
+            : "",
+        };
+      }
       out[alias] = {
         hostId: bb["hostId"],
         firstObservedAt: typeof bb["firstObservedAt"] === "string" ? bb["firstObservedAt"] : "",
         lastObservedAt: typeof bb["lastObservedAt"] === "string" ? bb["lastObservedAt"] : "",
-        ...(bb["conflict"] && typeof bb["conflict"] === "object"
-          && typeof (bb["conflict"] as Record<string, unknown>)["hostId"] === "string"
-          ? {
-              conflict: {
-                hostId: (bb["conflict"] as Record<string, string>)["hostId"]!,
-                observedAt: typeof (bb["conflict"] as Record<string, unknown>)["observedAt"] === "string"
-                  ? (bb["conflict"] as Record<string, string>)["observedAt"]!
-                  : "",
-              },
-            }
-          : {}),
+        ...(conflict ? { conflict } : {}),
       };
     }
     return { version: 1, bindings: out };
@@ -173,7 +173,10 @@ function recordUnderLock(alias: string, observedHostId: string, at: string, path
     return JSON.stringify(file, null, 2) + "\n";
   }, { own: true, createMode: 0o644 });
   if (!rewrite.ok) return { outcome: "refused", message: rewrite.message };
-  return result!;
+  if (result === undefined) {
+    throw new Error(`rewriteGuardedFile succeeded without recording observation for ${path}`);
+  }
+  return result;
 }
 
 /** Apply one observation to `file` in place (TOFU + loud-conflict) and say what it did. */

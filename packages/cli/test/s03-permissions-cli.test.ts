@@ -9,6 +9,7 @@ import { STATE_FILE } from "../src/daemon-lifecycle.js";
 import { mkTemp } from "./helpers/temp-roots.js";
 import { asDaemonClient } from "./helpers/mock-daemon-client.js";
 import { asLifecycleDeps } from "./helpers/mock-lifecycle-deps.js";
+import { must } from "./helpers/must.js";
 
 afterEach(() => vi.restoreAllMocks());
 async function capture(command: Command, args: string[]) {
@@ -27,7 +28,7 @@ describe("S03 policy permissions compatibility", () => {
     writeFileSync(file, preimage); const old = await capture(policyCommand(), ["policy", ...args]); const oldBytes = readFileSync(file, "utf8");
     writeFileSync(file, preimage); const nested = await capture(policyCommand(), ["policy", "permissions", ...args]);
     expect(nested).toEqual(old); expect(readFileSync(file, "utf8")).toBe(oldBytes); expect(nested.exit).toBeUndefined();
-    expect(nested.logs).toHaveLength(1); expect(() => { JSON.parse(nested.logs[0]!); }).not.toThrow();
+    expect(nested.logs).toHaveLength(1); expect(() => { JSON.parse(must(nested.logs[0], "nested json log")); }).not.toThrow();
   });
   it("preserves refusal exit/output for unsupported policy refs", async () => {
     const args = ["show", "builtin:missing", "--json"];
@@ -36,10 +37,10 @@ describe("S03 policy permissions compatibility", () => {
     expect(old.exit).toBe(1);
   });
   it("discovers future-launch semantics without borrowing the held work namespace", () => {
-    const policy = policyCommand(); const permissions = policy.commands.find(c => c.name() === "permissions")!;
+    const policy = policyCommand(); const permissions = must(policy.commands.find(c => c.name() === "permissions"), "permissions command");
     expect(permissions.commands.map(c => c.name())).toEqual(["list", "show", "current", "apply"]);
     expect(policy.commands.some(c => c.name() === "work")).toBe(false);
-    const select = seatCommand().commands.find(c => c.name() === "set-permissions")!;
+    const select = must(seatCommand().commands.find(c => c.name() === "set-permissions"), "set-permissions command");
     expect(select.description()).toContain("future managed launches");
     expect(select.options.map(o => o.long)).toEqual(["--mode", "--reason", "--operator", "--json"]);
   });

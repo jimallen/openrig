@@ -11,7 +11,7 @@ const mockFetch = vi.fn();
 globalThis.fetch = mockFetch;
 
 beforeEach(() => mockFetch.mockReset());
-afterEach(() => cleanup());
+afterEach(() => { cleanup(); });
 
 function settingsResponse(values: Partial<Record<string, string | boolean>>) {
   return {
@@ -31,8 +31,8 @@ function mockHighlights(posted: Record<string, string>) {
   mockFetch.mockImplementation((url: unknown, init?: RequestInit) => {
     if (typeof url !== "string") return Promise.resolve(new Response("{}", { status: 200 }));
     const postMatch = /\/api\/config\/(.+)/.exec(url);
-    if (postMatch && init?.method === "POST") {
-      posted[decodeURIComponent(postMatch[1]!)] = (init?.body as string) ?? "";
+    if (postMatch?.[1] !== undefined && init?.method === "POST") {
+      posted[decodeURIComponent(postMatch[1])] = typeof init.body === "string" ? init.body : "";
       return Promise.resolve(new Response(JSON.stringify({ ok: true, resolved: { value: true, source: "file", defaultValue: false } })));
     }
     if (url.endsWith("/api/config")) {
@@ -77,7 +77,7 @@ describe("LevelControl (OPR.0.4.1.27 Unit 3)", () => {
     mockHighlights({});
     const { findByTestId } = withQC(<LevelControl />);
     const readout = await findByTestId("level-control-readout");
-    await waitFor(() => expect(readout.textContent ?? "").toMatch(/highlights/i));
+    await waitFor(() => { expect(readout.textContent).toMatch(/highlights/i); });
   });
 
   it("clicking a level calls setLevel → POSTs the changed keys (needs-you turns 3 off)", async () => {
@@ -85,7 +85,7 @@ describe("LevelControl (OPR.0.4.1.27 Unit 3)", () => {
     mockHighlights(posted);
     const { findByTestId } = withQC(<LevelControl />);
     const needsYou = await findByTestId("level-control-option-needs-you");
-    await waitFor(() => expect((needsYou as HTMLButtonElement).disabled).toBe(false));
+    await waitFor(() => { expect((needsYou as HTMLButtonElement).disabled).toBe(false); });
     fireEvent.click(needsYou);
     await waitFor(() => {
       expect(posted["feed.subscriptions.approvals"]).toContain("false");

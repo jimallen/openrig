@@ -19,7 +19,7 @@ function sseServer(): Promise<{ server: Server; url: string; push: (data: unknow
   return new Promise((resolve) => {
     const sockets: Set<import("node:http").ServerResponse> = new Set();
     const server = createServer((req, res) => {
-      if (!req.url!.endsWith("/api/events")) { res.writeHead(404); res.end(); return; }
+      if (!req.url?.endsWith("/api/events")) { res.writeHead(404); res.end(); return; }
       res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache" });
       res.write(": connected\n\n");
       sockets.add(res);
@@ -41,8 +41,8 @@ function until(cond: () => boolean, ms = 2_000): Promise<void> {
   return new Promise((resolve, reject) => {
     const t0 = Date.now();
     const tick = () => {
-      if (cond()) return resolve();
-      if (Date.now() - t0 > ms) return reject(new Error("condition not reached"));
+      if (cond()) { resolve(); return; }
+      if (Date.now() - t0 > ms) { reject(new Error("condition not reached")); return; }
       setTimeout(tick, 10);
     };
     tick();
@@ -130,14 +130,14 @@ describe("S19 AM-R18 — the subscription path", () => {
       res.writeHead(200, { "content-type": "application/json" });
       res.end("{}");
     });
-    await new Promise<void>((r) => server.listen(0, "127.0.0.1", () => r()));
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", () => { r(); }));
     const url = `http://127.0.0.1:${String((server.address() as { port: number }).port)}`;
     const statuses: string[] = [];
     const open = async () => {
       const res = await fetch(`${url}/api/events`, { headers: { accept: "text/event-stream" } });
       return (res.headers.get("content-type") ?? "").includes("text/event-stream") ? res : null;
     };
-    const sub = subscribeEventStream({ translate: notice,  open, onEvent: () => {}, onStatus: (s) => statuses.push(s), reconnectDelayMs: 20 });
+    const sub = subscribeEventStream({ translate: notice,  open, onEvent: () => { /* noop */ }, onStatus: (s) => statuses.push(s), reconnectDelayMs: 20 });
     try {
       await until(() => statuses.includes("unavailable"));
       await new Promise((r) => setTimeout(r, 200)); // plenty of reconnect windows
@@ -172,7 +172,7 @@ describe("standard SSE notification framing", () => {
   function controlledStream() {
     let controller!: ReadableStreamDefaultController<Uint8Array>;
     const body: ReadableStream<Uint8Array> = new ReadableStream({ start(c) { controller = c; } });
-    return { response: new Response(body), write: (s: string) => controller.enqueue(new TextEncoder().encode(s)) };
+    return { response: new Response(body), write: (s: string) => { controller.enqueue(new TextEncoder().encode(s)); } };
   }
 
   it("delivers multiline CRLF notifications through actual localhost HTTP", async () => {
@@ -232,7 +232,7 @@ describe("bounded activity stream frames", () => {
     let controller!: ReadableStreamDefaultController<Uint8Array>;
     const cancel = vi.fn(() => rejectCancel ? Promise.reject(new Error("cancel failed")) : undefined);
     const body: ReadableStream<Uint8Array> = new ReadableStream({ start(c) { controller = c; }, cancel });
-    return { response: new Response(body), cancel, write: (s: string) => controller.enqueue(new TextEncoder().encode(s)) };
+    return { response: new Response(body), cancel, write: (s: string) => { controller.enqueue(new TextEncoder().encode(s)); } };
   }
 
   it.each([
@@ -264,7 +264,7 @@ describe("bounded activity stream frames", () => {
     const stream = controlledStream(true);
     const statuses: string[] = [];
     const open = vi.fn(() => Promise.resolve(open.mock.calls.length === 1 ? stream.response : null));
-    const sub = subscribeEventStream({ translate: notice,  open, onEvent: () => {}, onStatus: s => statuses.push(s), reconnectDelayMs: 20 });
+    const sub = subscribeEventStream({ translate: notice,  open, onEvent: () => { /* noop */ }, onStatus: s => statuses.push(s), reconnectDelayMs: 20 });
     try {
       stream.write("x".repeat(limit + 1));
       await until(() => statuses.includes("unavailable"), 500);
@@ -295,7 +295,7 @@ describe("bounded activity stream frames", () => {
     const response = new Response(new ReadableStream<Uint8Array>({ start(c) { controller = c; }, cancel }));
     const statuses: string[] = [];
     const open = vi.fn(() => Promise.resolve(open.mock.calls.length === 1 ? response : null));
-    const sub = subscribeEventStream({ translate: notice,  open, onEvent: () => {}, onStatus: s => statuses.push(s), reconnectDelayMs: 20 });
+    const sub = subscribeEventStream({ translate: notice,  open, onEvent: () => { /* noop */ }, onStatus: s => statuses.push(s), reconnectDelayMs: 20 });
     try {
       controller.enqueue(new TextEncoder().encode("x".repeat(limit + 1)));
       await until(() => statuses.includes("unavailable"), 200);

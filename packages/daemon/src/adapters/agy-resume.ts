@@ -170,24 +170,29 @@ export class AgyResumeAdapter implements AgySeatResume {
     let perSeatHomeEnv: Record<string, string> | undefined;
 
     try {
+      const isSharedCwdAgents = this.options.isSharedCwdAgents;
       stripShadowingCwdAgentsManagedBlocks(this.fs, {
         cwd,
         workspaceAgentsMdPath: seat.agentsMdPath,
         workspaceRepository: this.options.workspaceRepository ?? UNAVAILABLE_WORKSPACE_REPOSITORY,
-        isSharedCwdAgents: this.options.isSharedCwdAgents
-          ? (cwdAgentsPath) => this.options.isSharedCwdAgents!(cwdAgentsPath, tmuxSessionName)
+        isSharedCwdAgents: isSharedCwdAgents
+          ? (cwdAgentsPath) => isSharedCwdAgents(cwdAgentsPath, tmuxSessionName)
           : undefined,
       });
       ensureConfinedDir(this.fs, this.paths.stateRoot, seat.skillsDir);
       ensureConfinedDir(this.fs, this.paths.stateRoot, seat.daemonDir);
       writeConfinedFile(this.fs, this.paths.stateRoot, seat.settingsPath, buildAgySettingsJson(cwd, seat.workspaceDir, posture));
       if (perSeatHomeActive) {
+        const daemonHome = this.options.daemonHome;
+        if (!daemonHome) {
+          throw new Error("per-seat HOME active without daemonHome");
+        }
         perSeatHomeEnv = prepareAgyPerSeatHome(this.fs, this.paths.stateRoot, seat, {
-          daemonHome: this.options.daemonHome!,
+          daemonHome,
           daemonXdgConfigHome: this.options.daemonXdgConfigHome,
         });
         copyAgyConversationIntoSeatHome(this.fs, this.paths.stateRoot, seat, {
-          daemonHome: this.options.daemonHome!,
+          daemonHome,
           resumeToken: validation.token,
         });
       }

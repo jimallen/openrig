@@ -82,7 +82,7 @@ describe("LibraryReview", () => {
 
     // Tab order: topology, configuration, environment, yaml
     const tabs = screen.getAllByTestId(/^lib-tab-/);
-    const tabNames = tabs.map((t) => t.textContent?.toLowerCase());
+    const tabNames = tabs.map((t) => t.textContent.toLowerCase());
     expect(tabNames).toEqual(["topology", "configuration", "environment", "yaml"]);
 
     // Click environment tab and verify stack details
@@ -127,7 +127,7 @@ describe("LibraryReview", () => {
 
     Object.defineProperty(navigator, "clipboard", { value: clipboardMock, configurable: true });
     fireEvent.click(copyBtn);
-    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    await waitFor(() => { expect(screen.queryByRole("alert")).toBeNull(); });
     Object.defineProperty(navigator, "clipboard", { value: undefined, configurable: true });
     fireEvent.click(copyBtn);
     expect((await screen.findByRole("alert")).textContent).toContain("Copy failed");
@@ -162,7 +162,7 @@ describe("LibraryReview", () => {
         { path: "/specs/library/image", component: () => <LibraryReview entryId={id} /> },
       ] }));
       const button = await screen.findByTestId("agent-image-copy-snippet");
-      await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false));
+      await waitFor(() => { expect((button as HTMLButtonElement).disabled).toBe(false); });
       fireEvent.click(button);
       expect((await screen.findByRole("alert")).textContent).toContain("Copy failed");
       const field = screen.getByLabelText<HTMLTextAreaElement>("Text to copy");
@@ -549,7 +549,7 @@ describe("LibraryReview", () => {
       ],
     }));
 
-    await waitFor(() => expect(screen.getByTestId("library-review-context-pack")).toBeDefined());
+    await waitFor(() => { expect(screen.getByTestId("library-review-context-pack")).toBeDefined(); });
     expect(screen.getByText("pl-005-priming")).toBeDefined();
     expect(screen.getByTestId("lib-pack-version").textContent).toContain("1");
     expect(screen.getByTestId("lib-pack-files").textContent).toContain("2");
@@ -563,7 +563,7 @@ describe("LibraryReview", () => {
     expect(missing.textContent).toContain("MISSING");
     // Bundle preview present + missing-file warning (preview is a
     // separate query; wait for it to resolve)
-    await waitFor(() => expect(screen.getByTestId("lib-pack-bundle-text")).toBeDefined());
+    await waitFor(() => { expect(screen.getByTestId("lib-pack-bundle-text")).toBeDefined(); });
     expect(screen.getByTestId("lib-pack-bundle-text").textContent).toContain("PRD body");
     expect(screen.getByTestId("lib-pack-missing-warning")).toBeDefined();
   });
@@ -607,7 +607,7 @@ describe("LibraryReview", () => {
       ],
     }));
 
-    await waitFor(() => expect(screen.getByTestId("library-review-context-pack")).toBeDefined());
+    await waitFor(() => { expect(screen.getByTestId("library-review-context-pack")).toBeDefined(); });
     expect(screen.queryByTestId("context-pack-send-button")).toBeNull();
     expect(screen.queryByTestId("context-pack-send-modal")).toBeNull();
     expect(fetchMock.mock.calls.map(([input]) => toUrl(input))).not.toContain("/api/mission-control/destinations");

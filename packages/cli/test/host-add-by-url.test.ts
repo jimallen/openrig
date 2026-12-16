@@ -10,6 +10,7 @@ import * as os from "node:os";
 import { Command } from "commander";
 import { hostCommand, type DoctorDeps } from "../src/commands/host.js";
 import { addHostEntry, loadHostRegistry } from "../src/host-registry.js";
+import { must } from "./helpers/must.js";
 
 describe("rig host: added by URL alone (workspaces-06u5 D4)", () => {
   let dir: string;
@@ -48,10 +49,10 @@ describe("rig host: added by URL alone (workspaces-06u5 D4)", () => {
   function run(argv: string[]) {
     const prog = new Command();
     prog.exitOverride();
-    prog.configureOutput({ writeErr: (s) => console.error(s), writeOut: (s) => console.log(s) });
+    prog.configureOutput({ writeErr: (s) => { console.error(s); }, writeOut: (s) => { console.log(s); } });
     prog.addCommand(hostCommand(deps));
     // exitOverride is not inherited by a command added with addCommand: set it on every command, so a refusal throws here.
-    const override = (c: Command): void => { c.exitOverride(); c.configureOutput({ writeErr: (t) => console.error(t), writeOut: (t) => console.log(t) }); c.commands.forEach(override); };
+    const override = (c: Command): void => { c.exitOverride(); c.configureOutput({ writeErr: (t) => { console.error(t); }, writeOut: (t) => { console.log(t); } }); c.commands.forEach(override); };
     override(prog);
     return prog.parseAsync(["node", "rig", "host", ...argv]);
   }
@@ -142,7 +143,7 @@ describe("rig host: added by URL alone (workspaces-06u5 D4)", () => {
     expect(json.exitCode).toBeUndefined();
     const rows = JSON.parse(json.out.join("")) as { id: string; selected: boolean; status: string }[];
     expect(rows).toHaveLength(1);
-    expect(rows[0]!.id).toBe("vps-a");
+    expect(must(rows[0], "host row").id).toBe("vps-a");
     expect(rows[0]).toHaveProperty("selected");
     expect(rows[0]).toHaveProperty("status");
     expect(rows[0]).not.toHaveProperty("bearer_env");

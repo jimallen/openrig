@@ -35,7 +35,7 @@ function SummaryHarness() {
   const { data, isPending, error } = useRigSummary();
   if (isPending) return <div data-testid="state">pending</div>;
   if (error) return <div data-testid="state">error: {error.message}</div>;
-  return <div data-testid="state">data: {data?.length}</div>;
+  return <div data-testid="state">data: {data.length}</div>;
 }
 
 // OPR.0.3.3.19 - harness for useArchivedRigs (archived-only section feed).
@@ -43,7 +43,7 @@ function ArchivedHarness({ enabled }: { enabled?: boolean }) {
   const { data, isPending, error } = useArchivedRigs({ enabled });
   if (error) return <div data-testid="state">error: {error.message}</div>;
   if (isPending) return <div data-testid="state">pending</div>;
-  return <div data-testid="state">archived: {data?.length}</div>;
+  return <div data-testid="state">archived: {data.length}</div>;
 }
 
 // Test harness for useRigGraph
@@ -51,7 +51,7 @@ function GraphHarness({ rigId }: { rigId: string }) {
   const { data, isPending, error } = useRigGraph(rigId);
   if (isPending) return <div data-testid="state">pending</div>;
   if (error) return <div data-testid="state">error: {error.message}</div>;
-  return <div data-testid="state">nodes: {data?.nodes.length}</div>;
+  return <div data-testid="state">nodes: {data.nodes.length}</div>;
 }
 
 // Test harness for useSnapshots
@@ -59,7 +59,7 @@ function SnapshotsHarness({ rigId }: { rigId: string }) {
   const { data, isPending, error } = useSnapshots(rigId);
   if (isPending) return <div data-testid="state">pending</div>;
   if (error) return <div data-testid="state">error: {error.message}</div>;
-  return <div data-testid="state">snaps: {data?.length}</div>;
+  return <div data-testid="state">snaps: {data.length}</div>;
 }
 
 // Mutation test harnesses
@@ -67,7 +67,7 @@ function CreateSnapshotHarness({ rigId }: { rigId: string }) {
   const mutation = useCreateSnapshot(rigId);
   return (
     <div>
-      <button data-testid="create" onClick={() => mutation.mutate()}>Create</button>
+      <button data-testid="create" onClick={() => { mutation.mutate(); }}>Create</button>
       <span data-testid="status">{mutation.isPending ? "pending" : mutation.isSuccess ? "success" : "idle"}</span>
     </div>
   );
@@ -77,7 +77,7 @@ function RestoreHarness({ rigId }: { rigId: string }) {
   const mutation = useRestoreSnapshot(rigId);
   return (
     <div>
-      <button data-testid="restore" onClick={() => mutation.mutate("snap-1")}>Restore</button>
+      <button data-testid="restore" onClick={() => { mutation.mutate("snap-1"); }}>Restore</button>
       <span data-testid="status">{mutation.isPending ? "pending" : mutation.isSuccess ? "success" : "idle"}</span>
     </div>
   );
@@ -87,7 +87,7 @@ function ImportHarness() {
   const mutation = useImportRig();
   return (
     <div>
-      <button data-testid="import" onClick={() => mutation.mutate({ yaml: "yaml content" })}>Import</button>
+      <button data-testid="import" onClick={() => { mutation.mutate({ yaml: "yaml content" }); }}>Import</button>
       <span data-testid="status">{mutation.isPending ? "pending" : mutation.isSuccess ? "success" : "idle"}</span>
     </div>
   );
@@ -98,7 +98,7 @@ describe("TanStack Query hooks", () => {
   it("component can use useQuery within QueryClientProvider", async () => {
     mockFetch.mockResolvedValue({ ok: true, json: () => Promise.resolve([]) });
     render(<Wrapper><SummaryHarness /></Wrapper>);
-    await waitFor(() => expect(screen.getByTestId("state").textContent).toBe("data: 0"));
+    await waitFor(() => { expect(screen.getByTestId("state").textContent).toBe("data: 0"); });
   });
 
   // Test 2: useRigSummary returns summary data
@@ -113,7 +113,7 @@ describe("TanStack Query hooks", () => {
     expect(screen.getByTestId("state").textContent).toBe("pending");
 
     // Then data
-    await waitFor(() => expect(screen.getByTestId("state").textContent).toBe("data: 1"));
+    await waitFor(() => { expect(screen.getByTestId("state").textContent).toBe("data: 1"); });
   });
 
   // OPR.0.3.3.19: useArchivedRigs hits the archived-only endpoint.
@@ -123,7 +123,7 @@ describe("TanStack Query hooks", () => {
       json: () => Promise.resolve([{ id: "r-arc", name: "tidy-me", nodeCount: 2, latestSnapshotAt: null, latestSnapshotId: null }]),
     });
     render(<Wrapper><ArchivedHarness /></Wrapper>);
-    await waitFor(() => expect(screen.getByTestId("state").textContent).toBe("archived: 1"));
+    await waitFor(() => { expect(screen.getByTestId("state").textContent).toBe("archived: 1"); });
     expect(mockFetch).toHaveBeenCalledWith("/api/rigs/summary?archived=only");
   });
 
@@ -133,7 +133,7 @@ describe("TanStack Query hooks", () => {
     mockFetch.mockResolvedValue({ ok: true, json: () => Promise.resolve([]) });
     render(<Wrapper><ArchivedHarness enabled={false} /></Wrapper>);
     // Give react-query a tick; the query must stay idle (no fetch).
-    await waitFor(() => expect(screen.getByTestId("state")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("state")).toBeTruthy(); });
     expect(mockFetch).not.toHaveBeenCalled();
   });
 
@@ -145,7 +145,7 @@ describe("TanStack Query hooks", () => {
     });
     render(<Wrapper><GraphHarness rigId="r1" /></Wrapper>);
 
-    await waitFor(() => expect(screen.getByTestId("state").textContent).toBe("nodes: 2"));
+    await waitFor(() => { expect(screen.getByTestId("state").textContent).toBe("nodes: 2"); });
     expect(mockFetch).toHaveBeenCalledWith("/api/rigs/r1/graph");
   });
 
@@ -157,7 +157,7 @@ describe("TanStack Query hooks", () => {
     });
     render(<Wrapper><SnapshotsHarness rigId="r1" /></Wrapper>);
 
-    await waitFor(() => expect(screen.getByTestId("state").textContent).toBe("snaps: 3"));
+    await waitFor(() => { expect(screen.getByTestId("state").textContent).toBe("snaps: 3"); });
     expect(mockFetch).toHaveBeenCalledWith("/api/rigs/r1/snapshots");
   });
 
@@ -171,7 +171,7 @@ describe("TanStack Query hooks", () => {
     render(<Wrapper><CreateSnapshotHarness rigId="r1" /></Wrapper>);
     act(() => { screen.getByTestId("create").click(); });
 
-    await waitFor(() => expect(screen.getByTestId("status").textContent).toBe("success"));
+    await waitFor(() => { expect(screen.getByTestId("status").textContent).toBe("success"); });
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["rig", "r1", "snapshots"] });
   });
 
@@ -183,7 +183,7 @@ describe("TanStack Query hooks", () => {
     render(<Wrapper><RestoreHarness rigId="r1" /></Wrapper>);
     act(() => { screen.getByTestId("restore").click(); });
 
-    await waitFor(() => expect(screen.getByTestId("status").textContent).toBe("success"));
+    await waitFor(() => { expect(screen.getByTestId("status").textContent).toBe("success"); });
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["rig", "r1"] });
   });
 
@@ -192,7 +192,7 @@ describe("TanStack Query hooks", () => {
     mockFetch.mockResolvedValue({ ok: false, status: 500 });
     render(<Wrapper><SummaryHarness /></Wrapper>);
 
-    await waitFor(() => expect(screen.getByTestId("state").textContent).toContain("error"));
+    await waitFor(() => { expect(screen.getByTestId("state").textContent).toContain("error"); });
   });
 
   // Test 9: useCreateSnapshot invalidates BOTH snapshots AND summary
@@ -203,7 +203,7 @@ describe("TanStack Query hooks", () => {
     render(<Wrapper><CreateSnapshotHarness rigId="r1" /></Wrapper>);
     act(() => { screen.getByTestId("create").click(); });
 
-    await waitFor(() => expect(screen.getByTestId("status").textContent).toBe("success"));
+    await waitFor(() => { expect(screen.getByTestId("status").textContent).toBe("success"); });
 
     const calls = invalidateSpy.mock.calls.map((c) => JSON.stringify(c[0]));
     expect(calls).toContain(JSON.stringify({ queryKey: ["rig", "r1", "snapshots"] }));
@@ -221,7 +221,7 @@ describe("TanStack Query hooks", () => {
     render(<Wrapper><ImportHarness /></Wrapper>);
     act(() => { screen.getByTestId("import").click(); });
 
-    await waitFor(() => expect(screen.getByTestId("status").textContent).toBe("success"));
+    await waitFor(() => { expect(screen.getByTestId("status").textContent).toBe("success"); });
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["rigs", "summary"] });
   });
 
@@ -236,7 +236,7 @@ describe("TanStack Query hooks", () => {
     render(<Wrapper><ImportHarness /></Wrapper>);
     act(() => { screen.getByTestId("import").click(); });
 
-    await waitFor(() => expect(screen.getByTestId("status").textContent).toBe("success"));
+    await waitFor(() => { expect(screen.getByTestId("status").textContent).toBe("success"); });
     expect(mockFetch).toHaveBeenCalledTimes(1);
     expect(mockFetch).toHaveBeenCalledWith("/api/rigs/import", {
       method: "POST",
@@ -258,7 +258,7 @@ describe("TanStack Query hooks", () => {
   }
 
   it("U2 regression: usePsEntries + useRigSummary forward the AbortSignal to fetch and honor cancel", async () => {
-    mockFetch.mockImplementation(() => new Promise(() => {})); // never resolves -> queries stay pending
+    mockFetch.mockImplementation(() => new Promise(() => { /* noop */ })); // never resolves -> queries stay pending
     render(<Wrapper><PsSummaryHarness /></Wrapper>);
 
     await waitFor(() => {

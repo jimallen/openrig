@@ -354,8 +354,12 @@ export function applyPiProjectSkillsSettings(opts: {
       return { ok: false, error: `${piDir} is not a directory; OpenRig will not write .pi/settings.json inside it.` };
     }
   } else {
+    if (io.mkdirDir === undefined && realPiSettingsFs.mkdirDir === undefined) {
+      throw new Error("pi settings fs missing mkdirDir");
+    }
     try {
-      (io.mkdirDir ?? realPiSettingsFs.mkdirDir!)(piDir);
+      if (io.mkdirDir !== undefined) io.mkdirDir(piDir);
+      else realPiSettingsFs.mkdirDir?.(piDir);
     } catch (err) {
       const code = err instanceof Error && "code" in err ? String(err.code) : "error";
       return { ok: false, error: `could not create ${piDir}: ${code}; pi.skills cannot be reconciled into .pi/settings.json` };

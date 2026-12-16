@@ -15,7 +15,7 @@ import { render, screen, fireEvent, cleanup } from "@testing-library/react";
 import { AcceptanceTab } from "../src/components/slices/tabs/AcceptanceTab.js";
 import type { SliceDetail } from "../src/hooks/useSlices.js";
 
-afterEach(() => cleanup());
+afterEach(() => { cleanup(); });
 
 function makeAcceptance(items: SliceDetail["acceptance"]["items"]): SliceDetail["acceptance"] {
   const done = items.filter((i) => i.done).length;

@@ -93,11 +93,15 @@ function multiRigSnapshot(): FleetSnapshot {
 // workspaces-9z6: an unset zone is the host's; these rows read the fixture's clock times ("16:01") and counts ("+N") in a named zone.
 const ZONE = "America/Los_Angeles";
 
+function must<T>(value: T | null | undefined, label = "value"): T {
+  if (value == null) throw new Error(`expected ${label} to be defined`);
+  return value;
+}
+
 function openInstance(snap: FleetSnapshot) {
   const view = createViewState({ instanceId: "tui-process-7", getSnapshot: () => snap , timeZone: ZONE });
-  const root = computeExplorerRows(view.get(), snap).find((row) => row.key === "host:mm2-openrig1");
-  expect(root).toBeDefined();
-  view.dispatch(root!.action);
+  const root = must(computeExplorerRows(view.get(), snap).find((row) => row.key === "host:mm2-openrig1"), "host row");
+  view.dispatch(root.action);
   return view;
 }
 
@@ -108,12 +112,13 @@ afterEach(() => {
 describe("S12 instance mission control", () => {
   it.each([[160, 42], [120, 34], [84, 28]])("renders every rig and seat with full scroll reach at %ix%i", (cols, rows) => {
     const snap = multiRigSnapshot();
-    const buildRig = snap.hosts[0]!.rigs[0]!;
-    buildRig.pods[0]!.agents.push(...Array.from({ length: 36 }, (_, index) =>
+    const host = must(snap.hosts[0], "first host");
+    const buildRig = must(host.rigs[0], "build rig");
+    must(buildRig.pods[0], "dev pod").agents.push(...Array.from({ length: 36 }, (_, index) =>
       agent(`dev.extra-${String(index)}`, `dev-extra-${String(index)}@build`, "active", 20 + index),
     ));
     const expectedAgents = new Set(
-      snap.hosts[0]!.rigs.flatMap((rig) => rig.pods.flatMap((pod) => pod.agents.map((candidate) => candidate.name))),
+      host.rigs.flatMap((rig) => rig.pods.flatMap((pod) => pod.agents.map((candidate) => candidate.name))),
     );
     const view = openInstance(snap);
     let screen = renderScreen(view.get(), snap, { cols, rows, nowMs: 0, colorMode: "none" });
@@ -147,7 +152,7 @@ describe("S12 instance mission control", () => {
     expect(whole).not.toMatch(/\+\d+|more hidden/i);
     expect(reached).toEqual(expectedAgents);
     expect(scrolledSeatRows).toBeGreaterThan(0);
-    screen.lines.forEach((line) => expect(stripAnsi(line).length).toBeLessThanOrEqual(cols));
+    screen.lines.forEach((line) => { expect(stripAnsi(line).length).toBeLessThanOrEqual(cols); });
   });
 
   it("shares one ordered event set between the instance TABLE tail and RECENT tab", () => {
@@ -182,18 +187,15 @@ describe("S12 instance mission control", () => {
 
     const bySurface = openInstance(snap);
     let screen = renderScreen(bySurface.get(), snap, { cols: 160, rows: 90 });
-    const recentTab = screen.hitMap.find((target) => target.action.type === "tab" && target.action.tab === "recent");
-    expect(recentTab).toBeDefined();
-    bySurface.dispatch(recentTab!.action);
+    const recentTab = must(screen.hitMap.find((target) => target.action.type === "tab" && target.action.tab === "recent"), "recent tab");
+    bySurface.dispatch(recentTab.action);
     expect(bySurface.get().viewTab).toBe("recent");
     screen = renderScreen(bySurface.get(), snap, { cols: 160, rows: 90 });
-    const event = screen.contentTargets.find((target) => target.action.type === "recent-open");
-    expect(event).toBeDefined();
-    bySurface.dispatch(event!.action);
+    const event = must(screen.contentTargets.find((target) => target.action.type === "recent-open"), "recent-open target");
+    bySurface.dispatch(event.action);
     screen = renderScreen(bySurface.get(), snap, { cols: 160, rows: 90 });
-    const slice = screen.contentTargets.find((target) => target.action.type === "scopes-open");
-    expect(slice).toBeDefined();
-    bySurface.dispatch(slice!.action);
+    const slice = must(screen.contentTargets.find((target) => target.action.type === "scopes-open"), "scopes-open target");
+    bySurface.dispatch(slice.action);
     expect(bySurface.get().section).toBe("scopes");
 
     const drill = openInstance(snap);
@@ -211,15 +213,16 @@ describe("S12 instance mission control", () => {
 
     const byMouse = openInstance(snap);
     let screen = renderScreen(byMouse.get(), snap, { cols: 120, rows: 34 });
-    const recentHit = screen.hitMap.find((target) => target.action.type === "tab" && target.action.tab === "recent");
-    expect(recentHit).toBeDefined();
-    const click = decodeInput(sgrClick(recentHit!.x1, recentHit!.y)).find((event) => event.type === "mouse");
+    const recentHit = must(screen.hitMap.find((target) => target.action.type === "tab" && target.action.tab === "recent"), "recent tab hit");
+    const click = decodeInput(sgrClick(recentHit.x1, recentHit.y)).find((event) => event.type === "mouse");
     expect(click?.type).toBe("mouse");
-    const clicked = click?.type === "mouse"
-      ? screen.hitMap.find((target) => target.y === click.y && click.x >= target.x1 && click.x <= target.x2)
-      : undefined;
-    expect(clicked).toBeDefined();
-    byMouse.dispatch(clicked!.action);
+    const clicked = must(
+      click?.type === "mouse"
+        ? screen.hitMap.find((target) => target.y === click.y && click.x >= target.x1 && click.x <= target.x2)
+        : undefined,
+      "clicked hit target",
+    );
+    byMouse.dispatch(clicked.action);
 
     const byKeyboard = openInstance(snap);
     screen = renderScreen(byKeyboard.get(), snap, { cols: 120, rows: 34 });
@@ -243,7 +246,7 @@ describe("S12 instance mission control", () => {
     const view = openInstance(snap);
     const plain = renderScreen(view.get(), snap, { cols: 120, rows: 34, nowMs: 0, colorMode: "none" });
     const styled = stylizeLines(plain, createStyle("truecolor"));
-    styled.forEach((line, index) => expect(stripAnsi(line)).toBe(plain.lines[index]));
+    styled.forEach((line, index) => { expect(stripAnsi(line)).toBe(plain.lines[index]); });
     process.env["OPENRIG_REDUCED_MOTION"] = "1";
     expect(renderScreen(view.get(), snap, { cols: 120, rows: 34, nowMs: 0 }).lines).toEqual(
       renderScreen(view.get(), snap, { cols: 120, rows: 34, nowMs: 500 }).lines,
@@ -256,8 +259,9 @@ describe("S12 instance mission control", () => {
     const docs = screen.lines.findIndex((line) => line.includes("docs") && line.includes("detached"));
     expect(docs).toBeGreaterThan(0);
     const styled = stylizeLines(screen, createStyle("truecolor"));
-    expect(styled[docs]).toContain("\x1b[");
-    expect(stripAnsi(styled[docs]!)).toBe(screen.lines[docs]);
+    const styledDocs = must(styled[docs], "styled docs line");
+    expect(styledDocs).toContain("\x1b[");
+    expect(stripAnsi(styledDocs)).toBe(screen.lines[docs]);
   });
 });
 

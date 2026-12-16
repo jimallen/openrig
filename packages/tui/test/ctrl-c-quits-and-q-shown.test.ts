@@ -79,8 +79,9 @@ describe("workspaces-bw8: q is shown in the hint bar at every width the views su
       const screen = renderScreen(view.get(), snap, { cols, rows });
       const hints = screen.lines.find((line) => line.includes("↑↓"));
       expect(hints, "the hint bar").toBeDefined();
-      expect(hints!.trimEnd().endsWith("q quit"), hints).toBe(true);
-      expect(hints!.length).toBeLessThanOrEqual(cols);
+      if (hints === undefined) throw new Error("Expected hint bar");
+      expect(hints.trimEnd().endsWith("q quit"), hints).toBe(true);
+      expect(hints.length).toBeLessThanOrEqual(cols);
     });
   }
 
@@ -91,13 +92,15 @@ describe("workspaces-bw8: q is shown in the hint bar at every width the views su
     expect(view.get().viewTab, "Pulse is open").toBe("pulse");
     const hints = renderScreen(view.get(), snap, { cols: 80, rows: 24 }).lines.find((line) => line.includes("↑↓"));
     expect(hints, "the hint bar").toBeDefined();
-    expect(hints!.trimEnd().endsWith("q quit"), hints).toBe(true);
+    if (hints === undefined) throw new Error("Expected hint bar");
+    expect(hints.trimEnd().endsWith("q quit"), hints).toBe(true);
   });
 
   it("control: at 160 columns every hint is shown, as before", () => {
     const snap = demoSnapshot();
     const view = createViewState({ instanceId: "tui-bw8", getSnapshot: () => snap });
-    const hints = renderScreen(view.get(), snap, { cols: 160, rows: 40 }).lines.find((line) => line.includes("↑↓"))!;
+    const hints = renderScreen(view.get(), snap, { cols: 160, rows: 40 }).lines.find((line) => line.includes("↑↓"));
+    if (hints === undefined) throw new Error("Expected hint bar");
     expect(hints).toContain("S startup · v select/copy · F footer · q quit");
   });
 });

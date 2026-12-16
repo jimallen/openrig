@@ -212,7 +212,11 @@ function flushCaptures(): void {
 /** One chained call, with a listing beside it. A session the batch left out reads per target. */
 async function captureBatch(adapter: TranscriptHost, lines: number, requests: CaptureRequest[]): Promise<void> {
   const perTarget = (r: CaptureRequest) => Promise.resolve().then(() => adapter.capturePaneContent(r.sessionName, lines, JOINED)).then(r.resolve, () => { r.resolve(null); });
-  if (requests.length === 1) return void perTarget(requests[0]!);
+  if (requests.length === 1) {
+    const only = requests[0];
+    if (only) void perTarget(only);
+    return;
+  }
   const panes = await Promise.resolve().then(() => adapter.capturePanesContent?.(requests.map((r) => r.sessionName), lines, undefined, JOINED) ?? null).catch(() => null);
   for (const r of requests) {
     const pane = panes?.get(r.sessionName);
@@ -458,11 +462,13 @@ export function startTranscriptRotation(
  *  is registered. */
 export function stopTranscriptRotation(sessionName: string): void {
   const step = activeSteps.get(sessionName);
-  const ticker = step === undefined ? undefined : tickers.get(step);
   activeSteps.delete(sessionName);
-  if (ticker) {
-    ticker.ticks.delete(sessionName);
-    if (ticker.ticks.size === 0) { clearInterval(ticker.timer); tickers.delete(step!); }
+  if (step !== undefined) {
+    const ticker = tickers.get(step);
+    if (ticker) {
+      ticker.ticks.delete(sessionName);
+      if (ticker.ticks.size === 0) { clearInterval(ticker.timer); tickers.delete(step); }
+    }
   }
   // Drop the liveness record: once rotation stops, capture really has stopped,
   // so getIngestHealth should fall back to mtime (which correctly reads stale).

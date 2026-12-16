@@ -21,7 +21,7 @@ beforeEach(() => {
   home = fs.mkdtempSync(path.join(os.tmpdir(), "codexauth-seats-"));
   paths = resolveCodexHome({ CODEX_HOME: home });
 });
-afterEach(() => fs.rmSync(home, { recursive: true, force: true }));
+afterEach(() => { fs.rmSync(home, { recursive: true, force: true }); });
 
 describe("auth seats registry (OPR.0.4.1.29)", () => {
   it("creates a 0600 registry with the product columns (NO resume_token) and upserts in place", () => {

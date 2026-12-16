@@ -6,7 +6,7 @@ import { DrawerSelectionContext } from "../src/components/AppShell.js";
 import type { DrawerSelection } from "../src/components/SharedDetailDrawer.js";
 import type { RigSpecReview, AgentSpecReview } from "../src/hooks/useSpecReview.js";
 
-afterEach(() => cleanup());
+afterEach(() => { cleanup(); });
 
 const POD_AWARE_REVIEW: RigSpecReview = {
   sourceState: "draft",

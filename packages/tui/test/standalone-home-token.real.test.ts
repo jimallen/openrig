@@ -36,17 +36,18 @@ it("a directly launched TUI reads from its daemon with no token, a leftover vari
     expect(reads).toBeGreaterThan(0);
     expect(tokened).toEqual([]);
   } finally {
-    if (child.exitCode === null && child.signalCode === null) {
-      const exited: Promise<void> = new Promise((done) => child.once("exit", () => done()));
+    const isRunning = (): boolean => child.exitCode === null && child.signalCode === null;
+    if (isRunning()) {
+      const exited: Promise<void> = new Promise((done) => child.once("exit", () => { done(); }));
       child.stdin.write("q");
       await Promise.race([exited, new Promise<void>((done) => setTimeout(done, 3000))]);
-      if (child.exitCode === null && child.signalCode === null) {
+      if (isRunning()) {
         child.kill("SIGTERM");
         await Promise.race([exited, new Promise<void>((done) => setTimeout(done, 3000))]);
       }
-      if (child.exitCode === null && child.signalCode === null) { child.kill("SIGKILL"); await exited; }
+      if (isRunning()) { child.kill("SIGKILL"); await exited; }
     }
-    await new Promise<void>((done) => server.close(() => done()));
+    await new Promise<void>((done) => server.close(() => { done(); }));
     rmSync(root, { recursive: true, force: true });
   }
 }, 90000);

@@ -85,9 +85,8 @@ describe("rig watchdog CLI (PL-004 Phase C)", () => {
   it("watchdog is registered with all v1 subcommands", () => {
     const { deps } = makeDeps();
     const program = createProgram({ watchdogDeps: deps });
-    const cmd = program.commands.find((c) => c.name() === "watchdog");
-    expect(cmd).toBeDefined();
-    const subs = cmd!.commands.map((c) => c.name()).sort();
+    const cmd = must(program.commands.find((c) => c.name() === "watchdog"), "watchdog command");
+    const subs = cmd.commands.map((c) => c.name()).sort();
     expect(subs).toContain("register");
     expect(subs).toContain("list");
     expect(subs).toContain("show");
@@ -128,9 +127,8 @@ describe("rig watchdog CLI (PL-004 Phase C)", () => {
       "ops@kernel",
       "--json",
     ]);
-    const call = calls.find((c) => c.path === "/api/watchdog/register");
-    expect(call).toBeDefined();
-    const body = call!.body as Record<string, unknown>;
+    const call = must(calls.find((c) => c.path === "/api/watchdog/register"), "watchdog register call");
+    const body = call.body as Record<string, unknown>;
     expect(body["policy"]).toBe("periodic-reminder");
     expect(body["specYaml"]).toBe(yaml);
     expect(body["targetSession"]).toBe("alice@rig");
@@ -175,9 +173,8 @@ describe("rig watchdog CLI (PL-004 Phase C)", () => {
       "ops@kernel",
       "--json",
     ]);
-    const call = calls.find((c) => c.path === "/api/watchdog/register");
-    expect(call).toBeDefined();
-    const body = call!.body as Record<string, unknown>;
+    const call = must(calls.find((c) => c.path === "/api/watchdog/register"), "watchdog register call");
+    const body = call.body as Record<string, unknown>;
     expect(body["policy"]).toBe("workflow-keepalive");
     // exit code unchanged since 201 is success.
     expect(process.exitCode).toBeUndefined();
@@ -187,10 +184,9 @@ describe("rig watchdog CLI (PL-004 Phase C)", () => {
     const { deps } = makeDeps();
     const program = createProgram({ watchdogDeps: deps });
     const watchdog = program.commands.find((c) => c.name() === "watchdog");
-    const register = watchdog?.commands.find((c) => c.name() === "register");
-    expect(register).toBeDefined();
-    expect(register!.helpInformation()).toContain("workflow-keepalive");
-    expect(register!.helpInformation()).toMatch(/queue block.*wake-watchdog/i);
+    const register = must(watchdog?.commands.find((c) => c.name() === "register"), "watchdog register command");
+    expect(register.helpInformation()).toContain("workflow-keepalive");
+    expect(register.helpInformation()).toMatch(/queue block.*wake-watchdog/i);
   });
 
   it("registers a context threshold without a spec file", async () => {
@@ -279,7 +275,7 @@ describe("rig watchdog CLI (PL-004 Phase C)", () => {
     program.exitOverride();
     await program.parseAsync(["node", "rig", "watchdog", "list", "--json"]);
 
-    const result = JSON.parse(logs.at(-1)!) as Record<string, unknown>[];
+    const result = JSON.parse(must(logs.at(-1), "last log line")) as Record<string, unknown>[];
     expect(result).toHaveLength(100);
     expect(result.every((job) => job["state"] === "active")).toBe(true);
     expect(result[0]).toEqual({
@@ -333,7 +329,7 @@ describe("rig watchdog CLI (PL-004 Phase C)", () => {
       "--json",
     ]);
 
-    expect(JSON.parse(logs.at(-1)!)).toEqual(jobs);
+    expect(JSON.parse(must(logs.at(-1), "last log line"))).toEqual(jobs);
   });
 
   it("show GETs /api/watchdog/:jobId", async () => {
@@ -379,8 +375,7 @@ describe("rig watchdog CLI (PL-004 Phase C)", () => {
       "tester stop",
       "--json",
     ]);
-    const call = calls.find((c) => c.path === "/api/watchdog/job-1/stop");
-    expect(call).toBeDefined();
-    expect((call!.body as { reason: string }).reason).toBe("tester stop");
+    const call = must(calls.find((c) => c.path === "/api/watchdog/job-1/stop"), "watchdog stop call");
+    expect((call.body as { reason: string }).reason).toBe("tester stop");
   });
 });

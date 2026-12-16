@@ -70,7 +70,7 @@ export function AcceptanceTab({ acceptance }: { acceptance: SliceDetail["accepta
                 type="button"
                 data-testid={`acceptance-filter-${f}`}
                 data-active={filter === f}
-                onClick={() => setFilter(f)}
+                onClick={() => { setFilter(f); }}
                 className={`border px-2 py-1 font-mono text-[9px] uppercase tracking-[0.10em] ${
                   filter === f
                     ? "border-on-surface bg-inverse-surface text-background"
@@ -198,7 +198,7 @@ function AcceptanceRow({ item, idx }: { item: AcceptanceItem; idx: number }) {
     >
       <button
         type="button"
-        onClick={() => setExpanded((v) => !v)}
+        onClick={() => { setExpanded((v) => !v); }}
         data-testid={`acceptance-item-${String(idx)}-toggle`}
         className="flex w-full items-start gap-2 py-1.5 text-left hover:bg-background"
       >
@@ -234,18 +234,21 @@ function AcceptanceRow({ item, idx }: { item: AcceptanceItem; idx: number }) {
 }
 
 function filterItems(items: AcceptanceItem[], filter: StatusFilter): AcceptanceItem[] {
-  if (filter === "all") return items;
-  if (filter === "done") return items.filter((i) => i.done);
-  if (filter === "active") return items.filter((i) => !i.done);
-  if (filter === "blocked") {
-    // v0's parser doesn't expose a "blocked" state separately; the
-    // blocked filter shows items whose text contains a "blocked" /
-    // "park" hint as a heuristic. When the parser graduates to
-    // `[~]` recognition the heuristic will degrade gracefully (the
-    // filter still works on text patterns).
-    return items.filter((i) => /\b(blocked|blocker|parked|park)\b/i.test(i.text));
+  switch (filter) {
+    case "all":
+      return items;
+    case "done":
+      return items.filter((i) => i.done);
+    case "active":
+      return items.filter((i) => !i.done);
+    case "blocked":
+      // v0's parser doesn't expose a "blocked" state separately; the
+      // blocked filter shows items whose text contains a "blocked" /
+      // "park" hint as a heuristic. When the parser graduates to
+      // `[~]` recognition the heuristic will degrade gracefully (the
+      // filter still works on text patterns).
+      return items.filter((i) => /\b(blocked|blocker|parked|park)\b/i.test(i.text));
   }
-  return items;
 }
 
 function pillStyle(done: boolean): { pillClass: string; pillIcon: string; pillLabel: string } {

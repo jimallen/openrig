@@ -510,11 +510,15 @@ activityRoutes.get("/parked", (c) => {
   let scope: { rig: string; resolvedFrom: "seat-coordinate" | "query-param" | "caller-session" } | null = null;
   if (rigParam) {
     scope = { rig: rigParam, resolvedFrom: "query-param" };
-  } else if (seatParam?.includes("@")) {
-    scope = { rig: seatParam.split("@")[1]!, resolvedFrom: "seat-coordinate" };
-  } else if (callerSession?.includes("@")) {
-    // Canonical local form name@rig; a cross-host stamp name@rig@host parses the same.
-    scope = { rig: callerSession.split("@")[1]!, resolvedFrom: "caller-session" };
+  } else {
+    const seatRig = seatParam?.split("@")[1];
+    const callerRig = callerSession?.split("@")[1];
+    if (seatRig !== undefined) {
+      scope = { rig: seatRig, resolvedFrom: "seat-coordinate" };
+    } else if (callerRig !== undefined) {
+      // Canonical local form name@rig; a cross-host stamp name@rig@host parses the same.
+      scope = { rig: callerRig, resolvedFrom: "caller-session" };
+    }
   }
   if (!scope) {
     return c.json({

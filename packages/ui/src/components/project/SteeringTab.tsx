@@ -39,7 +39,7 @@ function SteeringPanel() {
     body = (
       <EmptyState
         label="STEERING UNAVAILABLE"
-        description={(error)?.message ?? "Could not load /api/steering."}
+        description={error.message || "Could not load /api/steering."}
         variant="card"
         testId="steering-panel-error"
       />
@@ -112,13 +112,13 @@ function parseBrief(markdown: string): ParsedBrief {
   let sawTitle = false;
 
   for (const line of markdown.split("\n")) {
-    const h2 = /^##\s+(.+?)\s*$/.exec(line);
-    const h1 = /^#\s+(.+?)\s*$/.exec(line);
-    if (h2) {
-      current = { header: h2[1]!.trim(), body: [] };
+    const h2Header = /^##\s+(.+?)\s*$/.exec(line)?.[1];
+    const h1Header = /^#\s+(.+?)\s*$/.exec(line)?.[1];
+    if (h2Header !== undefined) {
+      current = { header: h2Header.trim(), body: [] };
       sections.push(current);
-    } else if (h1 && !sawTitle && !current) {
-      title = h1[1]!.trim();
+    } else if (h1Header !== undefined && !sawTitle && !current) {
+      title = h1Header.trim();
       sawTitle = true;
     } else if (current) {
       current.body.push(line);

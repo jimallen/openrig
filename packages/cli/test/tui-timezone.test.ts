@@ -32,8 +32,8 @@ describe("one persistent local-time preference", () => {
     const dir = mkdtempSync(join(tmpdir(), "zone-")); dirs.push(dir); const file = join(dir, "config.json");
     const cli = new ConfigStore(file); const daemon = openSettingsStore(file);
     for (const value of ["Mars/Olympus", "", "+02:00"]) {
-      expect(() => cli.set("ui.timezone", value)).toThrow(/IANA/);
-      expect(() => daemon.set("ui.timezone", value)).toThrow(/IANA/);
+      expect(() => { cli.set("ui.timezone", value); }).toThrow(/IANA/);
+      expect(() => { daemon.set("ui.timezone", value); }).toThrow(/IANA/);
     }
     const warning = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
     writeFileSync(file, JSON.stringify({ ui: { timezone: false } }));

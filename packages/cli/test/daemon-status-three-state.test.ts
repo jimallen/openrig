@@ -32,7 +32,7 @@ function baseDeps(over: Partial<LifecycleDeps> = {}): LifecycleDeps {
   };
 }
 
-const HANG: LifecycleDeps["fetch"] = () => new Promise(() => {}); // probe timeout path
+const HANG: LifecycleDeps["fetch"] = () => new Promise(() => { /* noop */ }); // probe timeout path
 const REFUSED: LifecycleDeps["fetch"] = () => {
   const err = new Error("fetch failed") as Error & { cause?: { code: string } };
   err.cause = { code: "ECONNREFUSED" };

@@ -42,8 +42,10 @@ describe("renderRestoreLifecycleView — done", () => {
     expect(body).toContain("choose fresh-prime or skip"); // the exact need, in full
     expect(body).toContain("take a snapshot"); // the not_attempted remediation, in full
     // and each need is on its OWN line (not one crammed footer)
-    const needLine = lines.find((l) => l.text.includes("choose fresh-prime or skip"))!;
-    const remedLine = lines.find((l) => l.text.includes("take a snapshot"))!;
+    const needLine = lines.find((l) => l.text.includes("choose fresh-prime or skip"));
+    const remedLine = lines.find((l) => l.text.includes("take a snapshot"));
+    expect(needLine).toBeDefined();
+    expect(remedLine).toBeDefined();
     expect(needLine).not.toBe(remedLine);
   });
 
@@ -88,12 +90,15 @@ describe("renderRestoreLifecycleView — detached (HIGH-1: honest, operable, nev
 });
 
 describe("renderRestoreLifecycleView — done header glyph matches the verdict (BLOCKER 2)", () => {
-  const header = (verdict: string) =>
-    renderRestoreLifecycleView(
+  const header = (verdict: string) => {
+    const first = renderRestoreLifecycleView(
       buildRestoreLifecycleVM(
         frame({ phase: "done", done: true, verdict, rollup: { counts: { fully_restored: 0, partially_restored: 0, failed: 1, not_attempted: 0 }, sequence: [], attention_required: [] } }),
       ),
-    )[0]!.text;
+    )[0];
+    if (!first) throw new Error("Expected header line");
+    return first.text;
+  };
 
   it("all_failed does NOT wear the success ✓ — it shows ✗", () => {
     const h = header("all_failed");

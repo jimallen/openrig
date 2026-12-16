@@ -189,7 +189,7 @@ export function pluginCommand(depsOverride?: StatusDeps): Command {
         if (opts.runtime) params.push(`runtime=${encodeURIComponent(opts.runtime)}`);
         if (opts.source) params.push(`source=${encodeURIComponent(opts.source)}`);
         const path = `/api/plugins${params.length > 0 ? `?${params.join("&")}` : ""}`;
-        const res = await client.get<PluginEntryWire[]>(path);
+        const res = await client.get<PluginEntryWire[] | null | undefined>(path);
         if (handlePluginGuidedRefusal(res, Boolean(opts.json))) return;
         if (res.status !== 200) throw new Error(`Daemon returned HTTP ${String(res.status)}`);
         const entries = res.data ?? [];
@@ -229,7 +229,7 @@ export function pluginCommand(depsOverride?: StatusDeps): Command {
     .action(async (id: string, opts: { json?: boolean }) => {
       try {
         const client = await getClient();
-        const res = await client.get<PluginDetailWire>(`/api/plugins/${encodeURIComponent(id)}`);
+        const res = await client.get<PluginDetailWire | null | undefined>(`/api/plugins/${encodeURIComponent(id)}`);
         if (handlePluginGuidedRefusal(res, Boolean(opts.json))) return;
         if (res.status === 404) {
           throw new Error(`Plugin not found: "${id}"`);
@@ -323,7 +323,7 @@ export function pluginCommand(depsOverride?: StatusDeps): Command {
     .action(async (id: string, opts: { json?: boolean }) => {
       try {
         const client = await getClient();
-        const res = await client.get<AgentReferenceWire[]>(`/api/plugins/${encodeURIComponent(id)}/used-by`);
+        const res = await client.get<AgentReferenceWire[] | null | undefined>(`/api/plugins/${encodeURIComponent(id)}/used-by`);
         if (handlePluginGuidedRefusal(res, Boolean(opts.json))) return;
         if (res.status === 404) throw new Error(`Plugin "${id}" not found`);
         if (res.status !== 200) {

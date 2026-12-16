@@ -48,14 +48,12 @@ interface PsEntry {
   isArchived?: boolean;
 }
 
-interface NodeEntry {
+interface NodeEntryBase {
   conversationSize?: { state: "known"; bytes: number } | { state: "unknown"; reason: string };
   /** The nodes-table row id the daemon serves beside `logicalId` (the pod.member
    *  address, e.g. "exec.em"). Optional: a daemon older than this field omits it. */
   nodeId?: string;
   seatCredentialReady?: boolean | null;
-  rigId: string;
-  rigName: string;
   logicalId: string;
   podId: string | null;
   podNamespace?: string | null;
@@ -138,6 +136,16 @@ interface NodeEntry {
    *  fallback when no agentActivity sample exists. */
   startupCompletedAt?: string | null;
   [key: string]: unknown;
+}
+
+interface NodeEntry extends NodeEntryBase {
+  rigId: string;
+  rigName: string;
+}
+
+interface WireNodeEntry extends NodeEntryBase {
+  rigId?: string;
+  rigName?: string;
 }
 
 // L3-followup: human-output budgets bound default terminal output for hosts
@@ -576,7 +584,6 @@ function fanOutNodesError(): string {
  */
 export function validatePsLadder(opts: PsCliOptions, callerRig: string | undefined): string | null {
   const isFanOut = !!(opts.allHosts || opts.hosts);
-  const isSingleRemote = !!opts.host;
 
   // SWEEP-b (shape f2576102) — `--session` is a --nodes filter; on the rig tier it was
   // accepted-and-dropped (silent all-rigs listing). Reject with the valid form taught.
@@ -611,9 +618,9 @@ export function validatePsLadder(opts: PsCliOptions, callerRig: string | undefin
     if (isFanOut) {
       return fanOutNodesError();
     }
-    if (isSingleRemote) {
+    if (opts.host) {
       // OF-289: the host is quoted (shellWord) and each command set off, so a paste of one is exactly its words.
-      const remoteNodes = `rig ps --host ${shellWord(opts.host!)} --nodes`;
+      const remoteNodes = `rig ps --host ${shellWord(opts.host)} --nodes`;
       return [
         `${setOff(remoteNodes)} has no target: the local session's rig is not a remote scope`,
         "(implicit scope defaults don't cross host boundaries; a same-named remote rig would silently misresolve).",
@@ -853,23 +860,25 @@ function summarizeNodes(entries: NodeEntry[]): {
 
 // Compact rig-level lifecycle codes for the rig table header (3-char fixed width).
 function abbrevRigLifecycle(state: PsEntry["lifecycleState"] | undefined): string {
-  if (!state) return "—";
-  if (state === "running") return "run";
-  if (state === "recoverable") return "rec";
-  if (state === "stopped") return "stp";
-  if (state === "degraded") return "deg";
-  if (state === "attention_required") return "att";
-  return "—";
+  switch (state) {
+    case "running": return "run";
+    case "recoverable": return "rec";
+    case "stopped": return "stp";
+    case "degraded": return "deg";
+    case "attention_required": return "att";
+    default: return "—";
+  }
 }
 
 // Compact per-node lifecycle codes for the nodes table.
 function abbrevNodeLifecycle(state: NodeEntry["lifecycleState"] | undefined): string {
-  if (!state) return "—";
-  if (state === "running") return "run";
-  if (state === "recoverable") return "rec";
-  if (state === "detached") return "det";
-  if (state === "attention_required") return "att";
-  return "—";
+  switch (state) {
+    case "running": return "run";
+    case "recoverable": return "rec";
+    case "detached": return "det";
+    case "attention_required": return "att";
+    default: return "—";
+  }
 }
 
 /**
@@ -1200,15 +1209,19 @@ Exit codes:
         e.uptime ?? "—",
         e.latestSnapshot ?? "—",
       ]);
-      const widths = [24, 7, 9, 8, 6, 6, 10, 11, 11];
+      let widths = [24, 7, 9, 8, 6, 6, 10, 11, 11];
       if (opts.full) {
         for (const row of rows) {
           for (let i = 0; i < widths.length; i++) {
-            widths[i] = Math.max(widths[i]!, stringWidth(row[i]!));
+            const width = widths[i];
+            const cell = row[i];
+            if (width !== undefined && cell !== undefined) {
+              widths[i] = Math.max(width, stringWidth(cell));
+            }
           }
         }
       } else {
-        for (let i = 0; i < widths.length; i++) widths[i] = widths[i]! - RIG_COLUMN_SEPARATOR.length;
+        widths = widths.map((w) => w - RIG_COLUMN_SEPARATOR.length);
       }
       console.log(padRigRow(headers, widths));
       for (const row of rows) console.log(padRigRow(row, widths));
@@ -1234,7 +1247,7 @@ Exit codes:
         console.log(`... and ${String(remaining)} more rig${remaining === 1 ? "" : "s"} (truncated at ${String(HUMAN_RIG_BUDGET)}).`);
         console.log("Run 'rig ps --full' to see all, or 'rig ps --filter lifecycleState=attention_required' to narrow.");
       } else if (truncated) {
-        const remaining = filtered.length - (limit ?? 0);
+        const remaining = filtered.length - limit;
         console.log(`... and ${String(remaining)} more rig${remaining === 1 ? "" : "s"} (--limit ${String(limit)}).`);
       }
     });
@@ -1275,7 +1288,7 @@ async function handleNodes(
   const nodesQuery = opts.full ? "?full=true" : "";
   const allNodes: NodeEntry[] = [];
   for (const rig of effectiveRigs) {
-    const nodesRes = await client.get<NodeEntry[]>(`/api/rigs/${encodeURIComponent(rig.rigId)}/nodes${nodesQuery}`, requestHeaders ? { headers: requestHeaders } : undefined);
+    const nodesRes = await client.get<WireNodeEntry[]>(`/api/rigs/${encodeURIComponent(rig.rigId)}/nodes${nodesQuery}`, requestHeaders ? { headers: requestHeaders } : undefined);
     const partial = allNodes.length > 0 ? { entries: allNodes } : undefined;
     if (reportGuidedRedirect(nodesRes, Boolean(opts.json), partial)) return;
     if (emitPsJsonRefusal(nodesRes, opts.json, partial)) return;
@@ -1398,7 +1411,7 @@ async function handleNodes(
     console.log(header);
     for (const n of humanList) {
       const parts = n.logicalId.split(".");
-      const pod = n.podNamespace ?? (parts.length > 1 ? parts[0]! : "—");
+      const pod = n.podNamespace ?? (parts.length > 1 ? (parts[0] ?? "—") : "—");
       const member = parts.length > 1 ? parts.slice(1).join(".") : n.logicalId;
       const rig = `${n.rigName}#${n.rigId}`;
       console.log(padNodeRow(
@@ -1445,7 +1458,7 @@ async function handleNodes(
     console.log(`... and ${String(remaining)} more node${remaining === 1 ? "" : "s"} (truncated at ${String(HUMAN_NODE_BUDGET)}).`);
     console.log("Run 'rig ps --nodes --full' to see all, or '--filter lifecycleState=attention_required' to narrow.");
   } else if (limitTruncated) {
-    const remaining = filtered.length - (limit ?? 0);
+    const remaining = filtered.length - limit;
     console.log(`... and ${String(remaining)} more node${remaining === 1 ? "" : "s"} (--limit ${String(limit)}).`);
   }
 }
@@ -1496,7 +1509,10 @@ function fitRigCell(value: string, width: number): string {
 }
 
 function padRigRow(cells: string[], widths: number[]): string {
-  return cells.map((cell, i) => i < widths.length ? fitRigCell(cell, widths[i]!) : cell).join(RIG_COLUMN_SEPARATOR);
+  return cells.map((cell, i) => {
+    const width = widths[i];
+    return width !== undefined ? fitRigCell(cell, width) : cell;
+  }).join(RIG_COLUMN_SEPARATOR);
 }
 
 export function padNodeRow(rig: string, pod: string, member: string, session: string, runtime: string, model: string, status: string, startup: string, oriented: string, lifecycle: string, terminal: string, work: string, activity: string, ctx: string, restore: string, error: string): string {
@@ -1815,7 +1831,7 @@ async function runFanOutPs(
         // --full (the invariant's last rung; validated as -A-only upstream).
         const nodes: NodeEntry[] = [];
         for (const rig of rigs) {
-          const nodesRes = await client.get<NodeEntry[]>(`/api/rigs/${encodeURIComponent(rig.rigId)}/nodes`);
+          const nodesRes = await client.get<WireNodeEntry[]>(`/api/rigs/${encodeURIComponent(rig.rigId)}/nodes`);
           const nodeDecoded = decodeRefusalPayload(nodesRes.data);
           const nodeRec = asPlainRecord(nodeDecoded);
           const nodeErrToken = typeof nodeRec?.["error"] === "string" && nodeRec["error"].trim() !== "" ? nodeRec["error"].trim() : null;
@@ -1860,7 +1876,7 @@ async function runFanOutPs(
         r.ok && r.nodes ? r.nodes.map((row) => ({ ...row, hostId: r.host })) : [],
       );
       if (opts.rig) {
-        narrowed = narrowed.filter((e) => {
+        narrowed = narrowed.filter((e: { rigName?: string | null; [key: string]: unknown }) => {
           const rowName = Object.entries(e).find(([k]) => k === "name")?.[1];
           return (e.rigName ?? (typeof rowName === "string" ? rowName : undefined)) === opts.rig;
         });

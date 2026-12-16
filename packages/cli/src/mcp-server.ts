@@ -384,20 +384,21 @@ export function createMcpServer(client: DaemonClient): McpServer {
     async ({ rigName, body }) => {
       try {
         // Resolve rig name → ID
-        const summaryRes = await client.get<{ id: string; name: string }[]>("/api/rigs/summary");
+        const summaryRes = await client.get<{ id: string; name: string }[] | null | undefined>("/api/rigs/summary");
         if (summaryRes.status >= 400 || isGuidedRedirect(summaryRes) || refusalHintLine(summaryRes.data) !== null || (summaryRes.data != null && !Array.isArray(summaryRes.data))) {
           return { ...mapResult(summaryRes), isError: true as const };
         }
         const matches = (summaryRes.data ?? []).filter((r) => r.name === rigName);
 
-        if (matches.length === 0) {
+        const [onlyMatch] = matches;
+        if (onlyMatch === undefined) {
           return { content: [{ type: "text" as const, text: JSON.stringify({ error: `Rig '${rigName}' not found` }) }], isError: true as const };
         }
         if (matches.length > 1) {
           return { content: [{ type: "text" as const, text: JSON.stringify({ error: `Rig '${rigName}' is ambiguous — ${String(matches.length)} rigs share that name` }) }], isError: true as const };
         }
 
-        const rigId = matches[0]!.id;
+        const rigId = onlyMatch.id;
         // P21: no body sender — the daemon derives it from the transport header (X-OpenRig-Session,
         // stamped by the MCP server's DaemonClient from its seat env). A hardcoded 'mcp' differing from the
         // header would be SUPERSEDED by it (transport:v1), not persisted (P18: the 409 mismatch is retired).
@@ -423,20 +424,21 @@ export function createMcpServer(client: DaemonClient): McpServer {
     async ({ rigName }) => {
       try {
         // Resolve rig name → ID
-        const summaryRes = await client.get<{ id: string; name: string }[]>("/api/rigs/summary");
+        const summaryRes = await client.get<{ id: string; name: string }[] | null | undefined>("/api/rigs/summary");
         if (summaryRes.status >= 400 || isGuidedRedirect(summaryRes) || refusalHintLine(summaryRes.data) !== null || (summaryRes.data != null && !Array.isArray(summaryRes.data))) {
           return { ...mapResult(summaryRes), isError: true as const };
         }
         const matches = (summaryRes.data ?? []).filter((r) => r.name === rigName);
 
-        if (matches.length === 0) {
+        const [onlyMatch] = matches;
+        if (onlyMatch === undefined) {
           return { content: [{ type: "text" as const, text: JSON.stringify({ error: `Rig '${rigName}' not found` }) }], isError: true as const };
         }
         if (matches.length > 1) {
           return { content: [{ type: "text" as const, text: JSON.stringify({ error: `Rig '${rigName}' is ambiguous — ${String(matches.length)} rigs share that name` }) }], isError: true as const };
         }
 
-        const rigId = matches[0]!.id;
+        const rigId = onlyMatch.id;
         const res = await client.get(`/api/rigs/${encodeURIComponent(rigId)}/chat/history?limit=20`);
         return mapResult(res);
       } catch (err) {

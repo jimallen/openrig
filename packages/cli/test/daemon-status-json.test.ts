@@ -30,7 +30,7 @@ function deps(mode: "running" | "stopped" | "unverified", state?: { pid: number;
   };
 }
 async function status(lifecycle: LifecycleDeps, json = true) {
-  const out = vi.spyOn(console, "log").mockImplementation(() => {});
+  const out = vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
   try { await new Command().addCommand(daemonCommand(lifecycle)).parseAsync(["node", "rig", "daemon", "status", ...(json ? ["--json"] : [])]); return out.mock.calls.map(x => x.join(" ")).join("\n"); }
   finally { out.mockRestore(); }
 }

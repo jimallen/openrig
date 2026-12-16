@@ -95,9 +95,9 @@ describe("PL-012 ps --filter contextUsage.* + CTX field", () => {
     nodesByRig = {};
     server = http.createServer((req, res) => {
       const m = req.url?.match(/^\/api\/rigs\/([^/]+)\/nodes(?:\?.*)?$/);
-      if (m && req.method === "GET") {
+      if (m?.[1] !== undefined && req.method === "GET") {
         res.writeHead(200, { "Content-Type": "application/json" });
-        res.end(JSON.stringify(nodesByRig[decodeURIComponent(m[1]!)] ?? []));
+        res.end(JSON.stringify(nodesByRig[decodeURIComponent(m[1])] ?? []));
       } else if (req.url === "/api/ps" && req.method === "GET") {
         res.writeHead(200, { "Content-Type": "application/json" });
         res.end(JSON.stringify([{ rigId: "rig-1", name: "demo", nodeCount: 4, runningCount: 4, status: "running", uptime: "1h", latestSnapshot: null }]));

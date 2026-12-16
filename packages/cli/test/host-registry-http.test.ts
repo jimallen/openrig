@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { transportHostUrl } from "@openrig/daemon/host-url-transport";
 import { remoteDaemonClientForHost, httpGetForHost } from "../src/host-registry-transport.js";
 import { DaemonClient } from "../src/client.js";
+import { must } from "./helpers/must.js";
 import {
   validateHostRegistry,
   resolveHost,
@@ -56,8 +57,10 @@ describe("host-registry HTTP transport validation", () => {
     }, "test.yaml");
     expect(r.ok).toBe(true);
     if (r.ok) {
-      expect(r.registry.hosts[0]!.transport).toBe("http");
-      expect((r.registry.hosts[0] as HttpHostEntry).url).toBe("http://192.168.64.97:7433");
+      const host = must(r.registry.hosts[0], "first host entry");
+      expect(host.transport).toBe("http");
+      if (host.transport !== "http") throw new Error("expected http host");
+      expect(host.url).toBe("http://192.168.64.97:7433");
     }
   });
 
@@ -103,13 +106,13 @@ describe("host-registry HTTP transport validation", () => {
 });
 
 describe("classifyHttpFailedStep", () => {
-  it("200 => none", () => expect(classifyHttpFailedStep(200)).toBe("none"));
-  it("201 => none", () => expect(classifyHttpFailedStep(201)).toBe("none"));
-  it("401 => permission-gate", () => expect(classifyHttpFailedStep(401)).toBe("permission-gate"));
-  it("403 => permission-gate", () => expect(classifyHttpFailedStep(403)).toBe("permission-gate"));
-  it("404 => remote-command-failed", () => expect(classifyHttpFailedStep(404)).toBe("remote-command-failed"));
-  it("500 => remote-command-failed", () => expect(classifyHttpFailedStep(500)).toBe("remote-command-failed"));
-  it("0 (connection error) => remote-daemon-unreachable", () => expect(classifyHttpFailedStep(0)).toBe("remote-daemon-unreachable"));
+  it("200 => none", () => { expect(classifyHttpFailedStep(200)).toBe("none"); });
+  it("201 => none", () => { expect(classifyHttpFailedStep(201)).toBe("none"); });
+  it("401 => permission-gate", () => { expect(classifyHttpFailedStep(401)).toBe("permission-gate"); });
+  it("403 => permission-gate", () => { expect(classifyHttpFailedStep(403)).toBe("permission-gate"); });
+  it("404 => remote-command-failed", () => { expect(classifyHttpFailedStep(404)).toBe("remote-command-failed"); });
+  it("500 => remote-command-failed", () => { expect(classifyHttpFailedStep(500)).toBe("remote-command-failed"); });
+  it("0 (connection error) => remote-daemon-unreachable", () => { expect(classifyHttpFailedStep(0)).toBe("remote-daemon-unreachable"); });
 });
 
 describe("classifyHttpError", () => {

@@ -3,6 +3,7 @@ import * as fs from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { ConfigStore } from "../src/config-store.js";
+import { must } from "./helpers/must.js";
 import { NOOP_DIAGNOSTIC_SINK } from "../../daemon/src/domain/diagnostic-sink.js";
 import { SettingsStore as DomainSettingsStore } from "../../daemon/src/domain/user-settings/settings-store.js";
 import { DEFAULT_OPENRIG_HOME, NodeSettingsFile } from "../../daemon/src/adapters/node-settings-file.js";
@@ -21,17 +22,17 @@ vi.mock("node:fs", async (original) => {
     return actual.openSync(...args);
   }, renameSync: (...args: Parameters<typeof fs.renameSync>) => {
     if (failure.renameCode) throw Object.assign(new Error("fixture replacement denied"), { code: failure.renameCode });
-    return actual.renameSync(...args);
+    actual.renameSync(...args);
   }, chownSync: (...args: Parameters<typeof fs.chownSync>) => {
     if (failure.ownership) throw Object.assign(new Error("fixture ownership denied"), { code: "EPERM" });
-    return actual.chownSync(...args);
+    actual.chownSync(...args);
   }, writeFileSync: (...args: Parameters<typeof fs.writeFileSync>) => {
     if (failure.active) {
       failure.active = false;
       actual.writeFileSync(args[0], "{");
       throw Object.assign(new Error("injected partial write: no space left"), { code: failure.writeCode });
     }
-    return actual.writeFileSync(...args);
+    actual.writeFileSync(...args);
   } };
 });
 let dir: string;
@@ -41,8 +42,8 @@ const stores = [ConfigStore, SettingsStore];
 it.each(stores)("%s preserves the previous native config after a partial failed set/reset", (Store) => {
   const file = join(dir, "config.json");
   const store = new Store(file);
-  for (const change of [() => store.set("transcripts.lines", "20"), () => store.reset("transcripts.lines"),
-    () => store.set("feed.subscriptions.remote.enabled", "true"), () => store.reset("feed.subscriptions.remote.enabled")]) {
+  for (const change of [() => { store.set("transcripts.lines", "20"); }, () => { store.reset("transcripts.lines"); },
+    () => { store.set("feed.subscriptions.remote.enabled", "true"); }, () => { store.reset("feed.subscriptions.remote.enabled"); }]) {
     fs.writeFileSync(file, JSON.stringify({ transcripts: { lines: 40 }, feed: { subscriptions: { remote: { enabled: false } } } }));
     const before = fs.readFileSync(file, "utf8");
     failure.active = true;
@@ -65,7 +66,7 @@ const alternateGroup = process.getgroups?.().find((gid) => gid !== process.getgi
 it.skipIf(process.platform === "win32" || alternateGroup === undefined).each(stores)("%s preserves actual nondefault POSIX group ownership and writes in place if preservation is denied", (Store) => {
   const file = join(dir, "config.json");
   fs.writeFileSync(file, "{}");
-  fs.chownSync(file, process.getuid!(), alternateGroup!);
+  fs.chownSync(file, must(process.getuid, "process.getuid")(), must(alternateGroup, "alternate group gid"));
   fs.chmodSync(file, 0o640);
   const owner = fs.statSync(file);
   new Store(file).set("transcripts.lines", "20");
@@ -100,7 +101,7 @@ it.skipIf(process.platform === "win32" || process.getuid?.() === 0).each(stores)
   fs.writeFileSync(file, JSON.stringify({ transcripts: { lines: 40 } }));
   fs.chmodSync(file, 0o444);
   const before = fs.readFileSync(file, "utf8"), inode = fs.statSync(file).ino;
-  for (const change of [() => new Store(file).set("transcripts.lines", "20"), () => new Store(file).reset("transcripts.lines")]) {
+  for (const change of [() => { new Store(file).set("transcripts.lines", "20"); }, () => { new Store(file).reset("transcripts.lines"); }]) {
     expect(change).toThrow();
     expect(fs.readFileSync(file, "utf8")).toBe(before);
     expect(fs.statSync(file).ino).toBe(inode);
@@ -124,7 +125,7 @@ for (const code of ["ENOSPC", "EIO"]) {
     const file = join(dir, "config.json");
     fs.writeFileSync(file, "{}");
     failure.renameCode = code;
-    expect(() => new Store(file).set("transcripts.lines", "20")).toThrow(/fixture replacement denied/);
+    expect(() => { new Store(file).set("transcripts.lines", "20"); }).toThrow(/fixture replacement denied/);
     expect(fs.readFileSync(file, "utf8")).toBe("{}");
     expect(fs.readdirSync(dir)).toEqual(["config.json"]);
   });
@@ -146,7 +147,7 @@ for (const code of ["EACCES", "EPERM", "EBUSY"]) {
     fs.writeFileSync(file, "{}");
     failure.writeCode = code;
     failure.active = true;
-    expect(() => new Store(file).set("transcripts.lines", "20")).toThrow(/injected partial write/);
+    expect(() => { new Store(file).set("transcripts.lines", "20"); }).toThrow(/injected partial write/);
     expect(fs.readFileSync(file, "utf8")).toBe("{}");
     expect(fs.readdirSync(dir)).toEqual(["config.json"]);
   });

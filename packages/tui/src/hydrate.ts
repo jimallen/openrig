@@ -531,8 +531,8 @@ export async function hydrateSnapshot(
   const focusedTopology = !!viewContext && wantsTopologyScope && viewContext.viewTab !== "pulse";
   const broadReads = !readingOnly && !focusedTopology && !wantsConnections;
   // Seat rows (Q / WORK / NOW) join these four lists: only a seat's page and the drilled table tab show them.
-  const seatQueueReads = broadReads || (focusedTopology && (topologyLeaf?.kind === "agent" || (!!topologyLeaf && viewContext?.viewTab === "table")));
-  const healthRequested = broadReads || viewContext?.viewTab === "health";
+  const seatQueueReads = broadReads || (focusedTopology && (topologyLeaf?.kind === "agent" || (!!topologyLeaf && viewContext.viewTab === "table")));
+  const healthRequested = broadReads || viewContext.viewTab === "health";
   const wantsGraph = wantsTopologyScope && (!viewContext || viewContext.viewTab === "graph");
   // A pending pod/agent address needs every rig's seats to resolve.
   const pendingInventory = viewContext?.pendingDrill?.resource === "pod" || viewContext?.pendingDrill?.resource === "agent";
@@ -552,7 +552,7 @@ export async function hydrateSnapshot(
     !seatQueueReads ? Promise.resolve(null) : safe<QueueItemRead[]>("queue-pending", () => client.queuePending()),
     !broadReads ? Promise.resolve(null) : safe<QueueItemRead[]>("queue-recently-finished", () => client.queueRecentlyFinished()),
     !broadReads ? Promise.resolve(null) : safe<{ missions: unknown[]; sourceObservation?: { state: string } }>("scopes", () => client.scopesDetailed() as Promise<{ missions: unknown[] }>),
-    !broadReads ? Promise.resolve(null) : safe<{ rows: unknown[] }>("execution", () => client.execution(executionMission ?? undefined) as Promise<{ rows: unknown[] }>),
+    !broadReads ? Promise.resolve(null) : safe<{ rows?: unknown[] }>("execution", () => client.execution(executionMission ?? undefined) as Promise<{ rows?: unknown[] }>),
     wantsConnections ? safe<ConnectionsRead>("connections", () => client.connections()) : Promise.resolve(null),
   ]);
 
@@ -563,8 +563,12 @@ export async function hydrateSnapshot(
     : null;
 
   // Optional: an older daemon has no manifest route; the page then points at the CLI instead.
+  const isSlackManifestRead = (value: unknown): value is SlackManifestRead =>
+    value !== null && typeof value === "object"
+    && "url" in value && typeof value.url === "string"
+    && "yaml" in value && typeof value.yaml === "string";
   const slackManifest = wantsConnections
-    ? await (client.slackManifest() as Promise<SlackManifestRead>).then((m) => (typeof m?.url === "string" && typeof m?.yaml === "string" ? m : null), (error: unknown) => { if (error instanceof DaemonRefusalError) throw error; return null; })
+    ? await client.slackManifest().then((m) => (isSlackManifestRead(m) ? m : null), (error: unknown) => { if (error instanceof DaemonRefusalError) throw error; return null; })
     : null;
 
   const agentSpecNames = new Set((library ?? []).filter((entry) => entry.kind === "agent").map((entry) => entry.name));
@@ -772,7 +776,7 @@ export async function hydrateSnapshot(
           ...(detail.edges ? { edges: detail.edges } : {}),
           ...(detail.graph ? { graph: detail.graph } : {}),
           ...(detail.raw ? { raw: detail.raw } : {}),
-          ...(detail.kind === "rig" && detail.format === "legacy" && detail.nodes ? { legacyNodes: detail.nodes } : {}),
+          ...(detail.format === "legacy" && detail.nodes ? { legacyNodes: detail.nodes } : {}),
         };
       }
       if (entry.kind === "agent") {
@@ -856,9 +860,9 @@ export async function hydrateSnapshot(
       : {}),
     attention: (attention ?? []).map(toQueueRead),
     queueCoverage: !seatQueueReads ? undefined
-      : [attention, blocked, inProgress, pending].some(rows => rows === null) ? "unavailable"
+      : attention === null || blocked === null || inProgress === null || pending === null ? "unavailable"
       // Existing /list defaults cap the first three reads at 100; pending requests 50.
-      : [attention, blocked, inProgress].some(rows => rows!.length >= 100) || pending!.length >= 50 ? "partial"
+      : attention.length >= 100 || blocked.length >= 100 || inProgress.length >= 100 || pending.length >= 50 ? "partial"
       : "complete",
     blocked: blockedResolved,
     inProgress: (inProgress ?? []).map(toQueueRead),

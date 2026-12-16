@@ -51,7 +51,7 @@ function makeDestroyDeps(overrides?: Partial<DestroyDeps>): DestroyDeps {
     killHcSeat: vi.fn(() => Promise.resolve("killed" as const)),
     sleep: vi.fn(() => Promise.resolve()),
     now: vi.fn(() => new Date("2026-04-10T08:10:11Z")),
-    claimDatabase: (dbPath: string) => ({ kind: "owned" as const, lockPath: `${dbPath}.owner`, release: () => {} }),
+    claimDatabase: (dbPath: string) => ({ kind: "owned" as const, lockPath: `${dbPath}.owner`, release: () => { /* noop */ } }),
     findOpenFileHolders: () => ({ kind: "found" as const, pids: [] }),
     ...overrides,
   };
@@ -221,7 +221,7 @@ describe("destroy helpers", () => {
 
     const deps = makeDestroyDeps({
       exists: (path: string) => existsSync(path),
-      renamePath: (from: string, to: string) => renameSync(from, to),
+      renamePath: (from: string, to: string) => { renameSync(from, to); },
       mkdirp: (path: string) => mkdirSync(path, { recursive: true }),
       listManagedTmuxSessions: listManagedTmuxSessionsFromDb,
       killTmuxSession: (sessionName: string) => sessionName !== "dev1-impl@demo",

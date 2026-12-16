@@ -6,6 +6,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { readSeatProcesses } from "../src/seat-process-environments.js";
+import { must } from "./helpers/must.js";
 
 const LIVE_SCAN = Symbol.for("openrig.test.liveSeatProcessScans");
 interface ScanCounter { [LIVE_SCAN]?: string[] }
@@ -28,7 +29,7 @@ describe("workspaces-o9o.185: a test never scans the live host's processes", () 
     const before = counter[LIVE_SCAN]?.length ?? 0;
     expect(() => readSeatProcesses()).toThrow(/workspaces-o9o\.185: a test reached readSeatProcesses\(\) with no options/);
     expect(counter[LIVE_SCAN]?.length).toBe(before + 1);
-    counter[LIVE_SCAN]!.pop();  // this row reached it on purpose; the file's own end-of-file check must not count it
+    must(counter[LIVE_SCAN], "liveSeatProcessScans counter").pop();  // this row reached it on purpose; the file's own end-of-file check must not count it
   });
 
   it("a fixture root is read: only numbered entries with OPENRIG_SESSION_NAME, PATH in order, OPENRIG_HOME and the command line", () => {

@@ -395,12 +395,14 @@ function summarizeDaemonStartFailure(healthzUrl: string, logContent: string | nu
   if (lines.length === 0) return generic;
 
   const recentLines = lines.slice(-20);
+  const lastLine = recentLines.at(-1);
+  if (lastLine === undefined) return generic;
   const recentBlock = recentLines.join("\n");
 
   if (/ERR_DLOPEN_FAILED|NODE_MODULE_VERSION|compiled against a different Node\.js version/i.test(recentBlock)) {
     const moduleName = /better[-_]?sqlite3/i.test(recentBlock) ? "better-sqlite3" : "the daemon's native module";
     const detail = recentLines.find((line) => /ERR_DLOPEN_FAILED|NODE_MODULE_VERSION|compiled against a different Node\.js version/i.test(line))
-      ?? recentLines[recentLines.length - 1]!;
+      ?? lastLine;
     return redactHostUrlInText([
       `Daemon failed to start under Node ${process.version} (${process.execPath}).`,
       `${moduleName} could not load because its native binary does not match the active Node runtime.`,
@@ -410,7 +412,7 @@ function summarizeDaemonStartFailure(healthzUrl: string, logContent: string | nu
   }
 
   const detail = [...recentLines].reverse().find((line) => /error|ERR_|failed|exception|cannot|disk full/i.test(line))
-    ?? recentLines[recentLines.length - 1]!;
+    ?? lastLine;
   return redactHostUrlInText(`${generic}. Recent daemon log: ${detail}`, healthzUrl);
 }
 
@@ -882,7 +884,7 @@ async function startOwnedDaemon(opts: StartOptions, deps: LifecycleDeps, lock: D
   const exited: Promise<void> = new Promise((resolve) => { resolveExit = resolve; });
   const failed: Promise<never> = new Promise((_, reject) => { rejectExit = reject; });
   // An error can arrive during synchronous publication/cleanup, between awaits.
-  void failed.catch(() => {});
+  void failed.catch(() => { /* rejection handled when awaited by caller */ });
   const onError = (error: Error): void => {
     childFailure = new Error(`Daemon child failed to spawn: ${error.message}`);
     rejectExit(childFailure);
@@ -921,7 +923,7 @@ async function startOwnedDaemon(opts: StartOptions, deps: LifecycleDeps, lock: D
       return await Promise.race([
         failed,
         new Promise<never>((_, reject) => {
-          timer = setTimeout(() => reject(new HealthProbeTimeoutError(url)), Math.max(0, Math.min(STARTUP_HEALTHZ_PROBE_TIMEOUT_MS, deadline - now())));
+          timer = setTimeout(() => { reject(new HealthProbeTimeoutError(url)); }, Math.max(0, Math.min(STARTUP_HEALTHZ_PROBE_TIMEOUT_MS, deadline - now())));
         }),
         (async () => {
           const res = await (deps.fetchOwnedStartup ?? deps.fetch)(url);
@@ -1027,7 +1029,7 @@ async function startOwnedDaemon(opts: StartOptions, deps: LifecycleDeps, lock: D
       try {
         const gone = await Promise.race([
           exited.then(() => true),
-          new Promise<boolean>((resolve) => { timer = setTimeout(() => resolve(false), DAEMON_STOP_WAIT_MS); }),
+          new Promise<boolean>((resolve) => { timer = setTimeout(() => { resolve(false); }, DAEMON_STOP_WAIT_MS); }),
         ]);
         if (!gone) throw new StartupChildPendingError(`${error instanceof Error ? error.message : String(error)}. Child PID ${String(pid)} exit is unconfirmed; startup reservation retained. Inspect daemon-start.lock and daemon.log before recovery.`);
       } finally { if (timer) clearTimeout(timer); }
@@ -1052,8 +1054,8 @@ function readShutdownReceipt(deps: LifecycleDeps, stateFile: string) {
   return { receipt, present: raw !== null || deps.exists(receiptPath), receiptPath };
 }
 
-function receiptMatchesState(receipt: DaemonShutdownReceipt | undefined, state: DaemonState, notBefore = Date.parse(state.startedAt)): boolean {
-  return receipt?.pid === state.pid && Date.parse(receipt.startedAt) >= notBefore;
+function receiptMatchesState(receipt: DaemonShutdownReceipt | undefined, state: DaemonState, notBefore = Date.parse(state.startedAt)): receipt is DaemonShutdownReceipt {
+  return receipt !== undefined && receipt.pid === state.pid && Date.parse(receipt.startedAt) >= notBefore;
 }
 
 function isCleanShutdown(receipt: DaemonShutdownReceipt | undefined): boolean {
@@ -1086,8 +1088,8 @@ export async function stopDaemon(deps: LifecycleDeps, opts: { endpoint?: string 
   const configuredUrl = "none" in configured ? undefined : `http://${formatDaemonHostForUrl(configured.host)}:${String(configured.port)}`;
   // A home that names no daemon has a state file or an explicit address here; it never reaches the configured target.
   const target = stateUrl ?? explicitUrl?.replace(/\/+$/, "") ?? configuredUrl ?? NO_HOME_DAEMON_URL;
-  if (stateUrl && explicitUrl && new URL(explicitUrl).origin !== new URL(stateUrl).origin) {
-    throw new Error(`Cannot stop safely: addressed ${explicitUrl}/healthz does not match local PID ${String(state!.pid)} at ${stateUrl}/healthz; no signal sent.`);
+  if (state && stateUrl && explicitUrl && new URL(explicitUrl).origin !== new URL(stateUrl).origin) {
+    throw new Error(`Cannot stop safely: addressed ${explicitUrl}/healthz does not match local PID ${String(state.pid)} at ${stateUrl}/healthz; no signal sent.`);
   }
   const check = `${target}/healthz`;
   const listener = async (abortOnGuided = false): Promise<"responding" | "refused" | "unavailable"> => {
@@ -1156,7 +1158,7 @@ export async function stopDaemon(deps: LifecycleDeps, opts: { endpoint?: string 
     throw new Error(`Daemon process stopped; ${observation}; drain completion unverified (no matching shutdown receipt); state preserved. Inspect ${path.join(path.dirname(stateFile), "daemon.log")}.`);
   }
   if (!isCleanShutdown(receipt)) {
-    throw new Error(`Daemon stopped with incomplete shutdown: ${receipt!.outcome}; phase=${receipt!.phase}; ${observation}. Pending effects are unverified; state preserved; inspect ${receiptPath}.`);
+    throw new Error(`Daemon stopped with incomplete shutdown: ${receipt.outcome}; phase=${receipt.phase}; ${observation}. Pending effects are unverified; state preserved; inspect ${receiptPath}.`);
   }
   removeMatchingState(deps, stateFile, state);
   return "stopped";
@@ -1491,7 +1493,7 @@ async function fetchDaemonProbe(deps: LifecycleDeps, url: string, timeoutMs: num
     return await Promise.race([
       deps.fetch(url),
       new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new HealthProbeTimeoutError(url)), timeoutMs);
+        timer = setTimeout(() => { reject(new HealthProbeTimeoutError(url)); }, timeoutMs);
       }),
     ]);
   } finally {

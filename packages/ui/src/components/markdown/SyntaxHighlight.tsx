@@ -101,15 +101,35 @@ const KEYWORDS_BY_LANG: Record<string, Set<string>> = {
 };
 
 function tokenize(code: string, lang: HighlightLanguage): Token[] {
-  if (lang === "" || lang === "text" || lang === "plain") return [token("plain", code)];
-  if (lang === "json") return tokenizeJson(code);
-  if (lang === "yaml" || lang === "yml") return tokenizeYaml(code);
-  if (lang === "md" || lang === "markdown") return tokenizeMarkdown(code);
-  if (lang === "py" || lang === "python") return tokenizeWithKeywordsAndComments(code, lang, "#");
-  if (lang === "sh" || lang === "bash") return tokenizeWithKeywordsAndComments(code, lang, "#");
-  if (lang === "ts" || lang === "tsx" || lang === "js" || lang === "jsx") return tokenizeWithKeywordsAndComments(code, lang, "//", "/*", "*/");
-  if (lang === "sql") return tokenizeWithKeywordsAndComments(code, lang, "--");
-  return [token("plain", code)];
+  switch (lang) {
+    case "":
+    case "text":
+    case "plain":
+      return [token("plain", code)];
+    case "json":
+      return tokenizeJson(code);
+    case "yaml":
+    case "yml":
+      return tokenizeYaml(code);
+    case "md":
+    case "markdown":
+      return tokenizeMarkdown(code);
+    case "py":
+    case "python":
+      return tokenizeWithKeywordsAndComments(code, lang, "#");
+    case "sh":
+    case "bash":
+      return tokenizeWithKeywordsAndComments(code, lang, "#");
+    case "ts":
+    case "tsx":
+    case "js":
+    case "jsx":
+      return tokenizeWithKeywordsAndComments(code, lang, "//", "/*", "*/");
+    case "sql":
+      return tokenizeWithKeywordsAndComments(code, lang, "--");
+    default:
+      return [token("plain", code)];
+  }
 }
 
 function tokenizeWithKeywordsAndComments(
@@ -196,12 +216,21 @@ function tokenizeYamlLineBody(line: string): Token[] {
   // Match leading indent + key + ": " + value.
   const m = /^(\s*)([\w.-]+)(:)(\s*)(.*)$/.exec(line);
   if (m) {
+    const [, indent, key, colon, space, rest] = m;
+    if (
+      indent === undefined ||
+      key === undefined ||
+      colon === undefined ||
+      space === undefined ||
+      rest === undefined
+    ) {
+      throw new Error("Expected YAML line match groups to be defined");
+    }
     const out: Token[] = [];
-    out.push(token("plain", m[1]!));
-    out.push(token("tag", m[2]!));
-    out.push(token("punctuation", m[3]!));
-    out.push(token("plain", m[4]!));
-    const rest = m[5]!;
+    out.push(token("plain", indent));
+    out.push(token("tag", key));
+    out.push(token("punctuation", colon));
+    out.push(token("plain", space));
     if (rest.startsWith('"') || rest.startsWith("'")) {
       out.push(token("string", rest));
     } else if (/^\d+(\.\d+)?$/.test(rest)) {

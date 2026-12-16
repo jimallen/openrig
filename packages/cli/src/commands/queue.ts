@@ -240,7 +240,7 @@ export async function waitForDeliveryOutcome(
   let row: QueueRow = {};
   for (;;) {
     try {
-      const response = await client.get<QueueRow>(`/api/queue/${encodeURIComponent(qitemId)}`);
+      const response = await client.get<QueueRow | null | undefined>(`/api/queue/${encodeURIComponent(qitemId)}`);
       const payload = decodeRefusalPayload(response.data);
       const hintLine = refusalHintLine(payload);
       if (response.status !== 200 || hintLine !== null) {
@@ -488,7 +488,7 @@ async function settleReceiptHost(client: DaemonClient, receipt: ReceiptContext):
   if (!receipt.remoteHost) return receipt;
   let selfHostId: string | undefined;
   try {
-    const health = await client.get<{ selfHostId?: unknown }>("/healthz", { timeoutMs: 1_000 });
+    const health = await client.get<{ selfHostId?: unknown } | null | undefined>("/healthz", { timeoutMs: 1_000 });
     if (health.status === 200 && typeof health.data?.selfHostId === "string" && health.data.selfHostId.trim()) selfHostId = health.data.selfHostId;
   } catch { /* An unreadable id must not change or fail the write's output. */ }
   if (selfHostId === receipt.remoteHost) return { ...receipt, remoteHost: undefined };
@@ -524,7 +524,7 @@ async function printQueueItemResult(
     if (!json && handleHumanQueueRefusal(body, status)) return;
     let selfHostId: string | undefined;
     try {
-      const health = await client.get<{ selfHostId?: unknown }>("/healthz", { timeoutMs: 1_000 });
+      const health = await client.get<{ selfHostId?: unknown } | null | undefined>("/healthz", { timeoutMs: 1_000 });
       if (health.status === 200 && typeof health.data?.selfHostId === "string" && health.data.selfHostId.trim()) {
         selfHostId = health.data.selfHostId;
       }
@@ -552,8 +552,9 @@ const SHOW_BODY_PREVIEW_MAX_CODEPOINTS = 512;
 const WAKE_DURATION_FORMAT = "must be a positive integer with an optional s, m or h suffix (for example 90s, 15m, 168h)";
 function wakeDurationSeconds(value: string): number {
   const match = /^(\d+)(s|m|h)?$/i.exec(value.trim());
-  if (!match) throw new InvalidArgumentError(`${WAKE_DURATION_FORMAT}; got '${value}'`);
-  const amount = Number.parseInt(match[1]!, 10);
+  const rawAmount = match?.[1];
+  if (!match || rawAmount === undefined) throw new InvalidArgumentError(`${WAKE_DURATION_FORMAT}; got '${value}'`);
+  const amount = Number.parseInt(rawAmount, 10);
   const factor = match[2]?.toLowerCase() === "h" ? 3600 : match[2]?.toLowerCase() === "m" ? 60 : 1;
   const seconds = amount * factor;
   if (!Number.isSafeInteger(seconds) || seconds <= 0) throw new InvalidArgumentError(`${WAKE_DURATION_FORMAT}; got '${value}'`);
@@ -618,7 +619,7 @@ export async function defaultStdinReader(): Promise<string> {
     let data = "";
     process.stdin.setEncoding("utf8");
     process.stdin.on("data", (chunk: string) => { data += chunk; });
-    process.stdin.on("end", () => resolve(data));
+    process.stdin.on("end", () => { resolve(data); });
     process.stdin.on("error", reject);
     if (process.stdin.isTTY) {
       // No pipe is connected to stdin; resolve immediately to empty
@@ -635,29 +636,32 @@ export async function resolveQueueBody(
   opts: ResolveBodyOpts,
   stdinReader: () => Promise<string> = defaultStdinReader,
 ): Promise<string> {
-  const hasInline = opts.body !== undefined && opts.body !== "";
-  const hasFile = opts.bodyFile !== undefined && opts.bodyFile !== "";
-  if (hasInline && hasFile) {
+  const inlineBody = opts.body !== undefined && opts.body !== "" ? opts.body : undefined;
+  const bodyFile = opts.bodyFile !== undefined && opts.bodyFile !== "" ? opts.bodyFile : undefined;
+  if (inlineBody !== undefined && bodyFile !== undefined) {
     const err = new Error("--body and --body-file are mutually exclusive.") as Error & { fact?: string; consequence?: string; action?: string };
     err.fact = "Both --body and --body-file were passed; the body source is ambiguous.";
     err.consequence = "The queue command did not run; the daemon was not contacted.";
     err.action = "Pass exactly one of --body or --body-file.";
     throw err;
   }
-  if (!hasInline && !hasFile) {
+  if (inlineBody === undefined && bodyFile === undefined) {
     const err = new Error("Missing required body input.") as Error & { fact?: string; consequence?: string; action?: string };
     err.fact = "Neither --body nor --body-file was provided.";
     err.consequence = "The queue command did not run; the daemon was not contacted.";
     err.action = "Pass the body via --body \"<text>\" or --body-file <path> (use - for stdin).";
     throw err;
   }
-  if (hasInline) {
-    if (opts.body === "-") return requireNonEmptyResolvedBody(await stdinReader(), "stdin (--body -)");
-    return opts.body!;
+  if (inlineBody !== undefined) {
+    if (inlineBody === "-") return requireNonEmptyResolvedBody(await stdinReader(), "stdin (--body -)");
+    return inlineBody;
   }
   // hasFile path
-  if (opts.bodyFile === "-") return requireNonEmptyResolvedBody(await stdinReader(), "stdin (--body-file -)");
-  const absPath = opts.bodyFile!;
+  if (bodyFile === undefined) {
+    throw new Error("resolveQueueBody reached file branch without --body-file");
+  }
+  if (bodyFile === "-") return requireNonEmptyResolvedBody(await stdinReader(), "stdin (--body-file -)");
+  const absPath = bodyFile;
   if (!fs.existsSync(absPath)) {
     const err = new Error(`--body-file path does not exist: ${absPath}`) as Error & { fact?: string; consequence?: string; action?: string };
     err.fact = `--body-file path does not exist: ${absPath}`;
@@ -988,7 +992,7 @@ export function queueCommand(depsOverride?: QueueDeps): Command {
         const receipt = writeReceipt(opts.full, {
           verb: "create", nudgeSuppressed: opts.nudge === false, idGiven: opts.id !== undefined, remoteHost: remoteHostOf(hostResolved.hostId),
         });
-        const res = await client.post<Record<string, unknown>>("/api/queue/create", {
+        const res = await client.post<Record<string, unknown> | null | undefined>("/api/queue/create", {
           ...(managedSource === undefined ? { sourceSession: source } : {}),
           qitemId,
           destinationSession: hostResolved.destination,
@@ -1042,6 +1046,11 @@ export function queueCommand(depsOverride?: QueueDeps): Command {
           if (reportGuidedRedirect(res, opts.json ?? false)) return;
           if ((opts.json ?? false) && printJsonRefusal(res.data)) return;
           if (!(opts.json ?? false) && handleHumanQueueRefusal(res.data, res.status)) return;
+          if (!res.data) {
+            console.error(`Daemon returned empty queue create response (HTTP ${String(res.status)}).`);
+            process.exitCode = 1;
+            return;
+          }
           const created = res.data;
           const qitemId = typeof created["qitemId"] === "string" ? created["qitemId"] : null;
           const delivery = qitemId

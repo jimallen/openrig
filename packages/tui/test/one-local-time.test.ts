@@ -32,7 +32,8 @@ describe("an unset timezone is the host's (workspaces-9z6)", () => {
     process.env["TZ"] = "Europe/Berlin";
     const snap = demoSnapshot();
     const view = createViewState({ instanceId: "z", getSnapshot: () => snap });
-    const header = renderScreen(view.get(), snap, { cols: 140, rows: 40, load: { inFlight: true, settled: true, lastSuccessAt: Date.parse("2026-11-20T14:06:35Z") } }).lines[0]!;
+    const header = renderScreen(view.get(), snap, { cols: 140, rows: 40, load: { inFlight: true, settled: true, lastSuccessAt: Date.parse("2026-11-20T14:06:35Z") } }).lines[0];
+    if (header === undefined) throw new Error("Expected header line");
     expect(header).toContain("last 2026-11-20 15:06:35 GMT+1");
     expect(header).not.toContain("PST");
   });
@@ -68,7 +69,8 @@ describe("the Feed prints its times in the local form (workspaces-9z6)", () => {
     const state = { ...createViewState({ instanceId: "z", timeZone: "Europe/Berlin", getSnapshot: () => snap }).get(), section: "needs" as const };
     const text = attentionLines(state, snap, 160).map((l) => l.text).join("\n");
     expect(text).toContain("2026-11-20 15:14:31 GMT+1");
-    expect(text).toContain(`Read at ${displayTime(snap.attentionRead!.readAt, "Europe/Berlin")}`);
+    if (!snap.attentionRead) throw new Error("Expected attentionRead");
+    expect(text).toContain(`Read at ${displayTime(snap.attentionRead.readAt, "Europe/Berlin")}`);
     expect(text, text).not.toMatch(RAW_ISO);
   });
 
@@ -83,7 +85,9 @@ describe("the Feed prints its times in the local form (workspaces-9z6)", () => {
 
   it("control: a served value that is not a time is shown as served, never as \"time unknown\"", () => {
     const snap = feed();
-    snap.attentionRead!.items[0]!.at = "pending";
+    const firstItem = snap.attentionRead?.items[0];
+    if (!firstItem) throw new Error("Expected first attention item");
+    firstItem.at = "pending";
     const state = { ...createViewState({ instanceId: "z", timeZone: "Europe/Berlin", getSnapshot: () => snap }).get(), section: "needs" as const };
     expect(attentionLines(state, snap, 160).map((l) => l.text).join("\n")).toContain("· pending");
   });

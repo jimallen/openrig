@@ -207,7 +207,10 @@ export class CrossHostContinuationObserver {
     const seenGraphsInTick: Set<string> = new Set();
 
     for (let offset = 0; offset < allWatches.length && selected.length < this.config.maxGraphsPerTick; offset += 1) {
-      const watch = allWatches[(startIdx + offset) % allWatches.length]!;
+      const watch = allWatches[(startIdx + offset) % allWatches.length];
+      if (watch === undefined) {
+        throw new Error("Expected active remote watch at computed poll index");
+      }
       if (this.inFlightGraphs.has(watch.graphId) || seenGraphsInTick.has(watch.graphId)) continue;
       const lastMs = this.lastPolledAtMs.get(watch.graphId);
       if (lastMs !== undefined && nowMs - lastMs < this.config.minPollSpacingMs) continue;
@@ -222,8 +225,11 @@ export class CrossHostContinuationObserver {
     const workerCount = Math.min(this.config.maxConcurrency, selected.length);
     const workers = Array.from({ length: workerCount }, async () => {
       while (nextIdx < selected.length) {
-        const watch = selected[nextIdx]!;
+        const watch = selected[nextIdx];
         nextIdx += 1;
+        if (watch === undefined) {
+          throw new Error("Expected selected remote watch at worker index");
+        }
         await this.pollSingleWatch(watch);
       }
     });

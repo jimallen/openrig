@@ -8,6 +8,7 @@ import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { hermeticGitEnv } from "./helpers/hermetic-git-env.js";
+import { must } from "./helpers/must.js";
 import { Command } from "commander";
 
 import { scopeCommand } from "../src/commands/scope.js";
@@ -53,7 +54,7 @@ async function run(args: string[], workspace: string): Promise<CaptureResult> {
   try {
     await program.parseAsync(["node", "rig", "scope", ...args, "--workspace", path.dirname(workspace)]);
   } catch (err) {
-    const msg = (err as Error).message ?? "";
+    const msg = (err as { message?: string }).message ?? "";
     if (!msg.startsWith("__EXIT__")) stderrBuf.push(msg + "\n");
   } finally {
     process.stdout.write = origWrite;
@@ -222,7 +223,7 @@ describe("rig scope repair (FR-6 backfill)", () => {
     expect(fs.existsSync(path.join(ghost, "PROGRESS.md"))).toBe(true);
     // readme-only slice was NOT forced a PROGRESS.md.
     const readmeOnlySlice = path.join(env.missionsRoot, "release-0.4.0", "slices");
-    const roDir = fs.readdirSync(readmeOnlySlice).find((d) => d.includes("small-one"))!;
+    const roDir = must(fs.readdirSync(readmeOnlySlice).find((d) => d.includes("small-one")), "small-one slice directory");
     expect(fs.existsSync(path.join(readmeOnlySlice, roDir, "PROGRESS.md"))).toBe(false);
   });
 

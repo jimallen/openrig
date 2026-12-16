@@ -40,7 +40,8 @@ describe("OPR.0.4.0.1 terminal styling polish", () => {
       </LiveTerminalProvider>,
     );
     // workspaces-o9o.153: the plate is the click-to-live button's container (the button is an empty overlay on it).
-    const staticBtn = screen.getByTestId("t-static").parentElement!;
+    const staticBtn = screen.getByTestId("t-static").parentElement;
+    if (!staticBtn) throw new Error("Expected parent plate element for t-static");
     // the bare-surface static view carries its OWN smoked-glass plate (FR-4) ...
     expect(staticBtn.className).toContain("bg-stone-950/85");
     expect(staticBtn.className).toContain("backdrop-blur-sm");

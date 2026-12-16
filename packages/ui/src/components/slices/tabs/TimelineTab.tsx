@@ -64,6 +64,12 @@ const PHASE_PALETTE: string[] = [
   "bg-cyan-100 text-cyan-800 border-cyan-300",
   "bg-orange-100 text-orange-800 border-orange-300",
 ];
+const PHASE_TONES: readonly ("warning" | "info" | "success" | "neutral")[] = [
+  "warning",
+  "info",
+  "success",
+  "neutral",
+];
 const UNTAGGED_CLASS = "bg-surface-low text-on-surface border-outline-variant";
 const PAGE_SIZE = 12;
 
@@ -86,10 +92,15 @@ export function TimelineTab({
     const map: Map<string, { label: string; colorClass: string; token: ProjectToken }> = new Map();
     if (phaseDefinitions) {
       phaseDefinitions.forEach((p, idx) => {
+        const colorClass = PHASE_PALETTE[idx % PHASE_PALETTE.length];
+        const tone = PHASE_TONES[idx % PHASE_TONES.length];
+        if (colorClass === undefined || tone === undefined) {
+          throw new Error(`Invalid phase palette index: ${String(idx)}`);
+        }
         map.set(p.id, {
           label: p.label,
-          colorClass: PHASE_PALETTE[idx % PHASE_PALETTE.length]!,
-          token: { label: p.label, tone: (["warning", "info", "success", "neutral"] as const)[idx % 4]! },
+          colorClass,
+          token: { label: p.label, tone },
         });
       });
     }
@@ -154,7 +165,7 @@ export function TimelineTab({
             type="button"
             data-testid="story-page-prev"
             disabled={safePage === 0}
-            onClick={() => setPage((current) => Math.max(0, current - 1))}
+            onClick={() => { setPage((current) => Math.max(0, current - 1)); }}
             className="border border-outline-variant px-2 py-1 disabled:opacity-40"
           >
             Newer
@@ -166,7 +177,7 @@ export function TimelineTab({
             type="button"
             data-testid="story-page-next"
             disabled={safePage >= totalPages - 1}
-            onClick={() => setPage((current) => Math.min(totalPages - 1, current + 1))}
+            onClick={() => { setPage((current) => Math.min(totalPages - 1, current + 1)); }}
             className="border border-outline-variant px-2 py-1 disabled:opacity-40"
           >
             Older

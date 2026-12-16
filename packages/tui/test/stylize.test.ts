@@ -40,9 +40,9 @@ describe("stylize invariant: strip(styled) === plain, every view, every mode", (
         const screen = screenFor(...commands);
         const styled = stylizeLines(screen, style);
         expect(styled.length, name).toBe(screen.lines.length);
-        for (let i = 0; i < styled.length; i++) {
-          expect(stripAnsi(styled[i]!), `${name} line ${String(i + 1)} (${mode})`).toBe(screen.lines[i]!);
-        }
+        styled.forEach((line, i) => {
+          expect(stripAnsi(line), `${name} line ${String(i + 1)} (${mode})`).toBe(screen.lines[i]);
+        });
       }
     });
   }
@@ -67,7 +67,8 @@ describe("treatment (mockup palette semantics)", () => {
     const styled = stylizeLines(screenFor(), style);
     const bar = styled.find((l) => l.includes("\x1b[1;38;2;111;168;255;48;2;34;52;82m"));
     expect(bar).toBeDefined();
-    expect(stripAnsi(bar!)).toMatch(/^▶/);
+    if (bar === undefined) throw new Error("Expected selection bar");
+    expect(stripAnsi(bar)).toMatch(/^▶/);
   });
 
   it("links/acts get the G2 accent (term ▸, open ▸, tabs)", () => {
@@ -85,7 +86,9 @@ describe("treatment (mockup palette semantics)", () => {
 
   it("chrome rules carry pane titles; hint bar and status line are styled", () => {
     const styled = stylizeLines(screenFor("rig openrig-build"), style);
-    expect(stripAnsi(styled[1]!)).toMatch(/EXPLORER.*╋.*TOPOLOGY/);
+    const header = styled[1];
+    if (header === undefined) throw new Error("Expected chrome header line");
+    expect(stripAnsi(header)).toMatch(/EXPLORER.*╋.*TOPOLOGY/);
     const hint = styled.find((l) => stripAnsi(l).includes("q quit"));
     expect(hint).toBeDefined();
     expect(hint).toContain("\x1b[");

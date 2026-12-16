@@ -57,9 +57,9 @@ export function streamCopyTerminal(stdin: InputStream, stdout: { write(text: str
         resolve(how);
       };
       const onData = (chunk: Buffer | string) => { if (/[\r\n]/.test(String(chunk))) done("enter"); };
-      const onEnd = () => done("end");
-      const onClose = () => done("close");
-      const onError = () => done("error");
+      const onEnd = () => { done("end"); };
+      const onClose = () => { done("close"); };
+      const onError = () => { done("error"); };
       stdin.on("data", onData); stdin.on("end", onEnd); stdin.on("close", onClose); stdin.on("error", onError);
     }),
   };

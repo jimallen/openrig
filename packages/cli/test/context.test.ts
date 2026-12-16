@@ -15,6 +15,7 @@ import { contextCommand } from "../src/commands/context.js";
 import { DaemonClient } from "../src/client.js";
 import { STATE_FILE, type LifecycleDeps } from "../src/daemon-lifecycle.js";
 import type { StatusDeps } from "../src/commands/status.js";
+import { must } from "./helpers/must.js";
 
 function mockLifecycleDeps(overrides?: Partial<LifecycleDeps>): LifecycleDeps {
   return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
@@ -138,19 +139,19 @@ describe("rig context CLI (PL-014)", () => {
             res.writeHead(status, { "Content-Type": "application/json" });
             res.end(JSON.stringify(payload));
           };
-          if (!ref) return json(400, { error: "ref_required" });
+          if (!ref) { json(400, { error: "ref_required" }); return; }
           const unsafe = ref.split("/").some((segment) => segment.length === 0 || segment === "." || segment === "..");
-          if (unsafe) return json(400, { error: "unsafe_ref", message: `unsafe pack ref '${ref}'` });
-          if (ref !== FIXTURE_PACK.relativePath) return json(404, { error: "pack_not_found", message: `Context pack '${ref}' not found in library` });
+          if (unsafe) { json(400, { error: "unsafe_ref", message: `unsafe pack ref '${ref}'` }); return; }
+          if (ref !== FIXTURE_PACK.relativePath) { json(404, { error: "pack_not_found", message: `Context pack '${ref}' not found in library` }); return; }
           if (parsedUrl.pathname === "/api/context-packs/library/by-ref/preview" && req.method === "GET") {
-            return json(200, FIXTURE_PREVIEW);
+            json(200, FIXTURE_PREVIEW); return;
           }
-          if (parsedUrl.pathname === "/api/context-packs/library/by-ref" && req.method === "GET") return json(200, FIXTURE_PACK);
+          if (parsedUrl.pathname === "/api/context-packs/library/by-ref" && req.method === "GET") { json(200, FIXTURE_PACK); return; }
           if (req.method === "DELETE") {
             deleteLog.push(ref);
-            return json(200, { removed: true, ref, removedPath: FIXTURE_PACK.sourcePath, count: 0 });
+            json(200, { removed: true, ref, removedPath: FIXTURE_PACK.sourcePath, count: 0 }); return;
           }
-          return json(405, { error: "method_not_allowed" });
+          json(405, { error: "method_not_allowed" }); return;
         }
         res.writeHead(404);
         res.end();
@@ -368,7 +369,7 @@ files:
       await makeCmd().parseAsync(["node", "rig", "context", "list", "--json"]);
     });
     const parsed = JSON.parse(logs.join("")) as { name: string }[];
-    expect(parsed[0]!.name).toBe("smoke");
+    expect(must(parsed[0], "first context pack").name).toBe("smoke");
   });
 
   it("show resolves by name", async () => {
@@ -508,7 +509,7 @@ files:
         res.end("not found");
       }
     });
-    await new Promise<void>((r) => srv.listen(0, "127.0.0.1", () => r()));
+    await new Promise<void>((r) => srv.listen(0, "127.0.0.1", () => { r(); }));
     const port2 = (srv.address() as { port: number }).port;
     return { baseUrl: `http://127.0.0.1:${String(port2)}/`, close: () => srv.close() };
   }
@@ -625,6 +626,56 @@ files:
       });
     } finally {
       pack.close();
+    }
+  });
+});
+
+describe("rig context get malformed HTTP 200 JSON null responses", () => {
+  it("fails non-zero with no stdout when resolve-address returns HTTP 200 + JSON null", async () => {
+    const nullServer = http.createServer((req, res) => {
+      const url = req.url ?? "";
+      if (url.startsWith("/api/context-packs/library/resolve-address")) {
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end("null");
+        return;
+      }
+      res.writeHead(404, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ error: "not_found" }));
+    });
+    await new Promise<void>((resolve) => nullServer.listen(0, "127.0.0.1", resolve));
+    const addr = nullServer.address();
+    if (!addr || typeof addr === "string") throw new Error("Expected numeric listen address");
+    const stdoutWrites: string[] = [];
+    const writeSpy = vi.spyOn(process.stdout, "write").mockImplementation((chunk) => {
+      stdoutWrites.push(typeof chunk === "string" ? chunk : Buffer.from(chunk).toString("utf8"));
+      return true;
+    });
+    try {
+      const makeCmd = () => {
+        const root = new Command("rig");
+        root.exitOverride();
+        root.addCommand(contextCommand(runningDeps(addr.port)));
+        return root;
+      };
+
+      const fragment = await captureLogs(async () => {
+        await makeCmd().parseAsync(["node", "rig", "context", "get", "packs/x#heading"]);
+      });
+      expect(fragment.exitCode).toBe(1);
+      expect(fragment.logs).toEqual([]);
+      expect(stdoutWrites.join("")).not.toContain("undefined");
+      expect(fragment.errLogs.join("\n")).toMatch(/malformed resolve-address response/i);
+
+      const wholeFile = await captureLogs(async () => {
+        await makeCmd().parseAsync(["node", "rig", "context", "get", "packs/x/file.md"]);
+      });
+      expect(wholeFile.exitCode).toBe(1);
+      expect(wholeFile.logs).toEqual([]);
+      expect(stdoutWrites.join("")).toBe("");
+      expect(wholeFile.errLogs.join("\n")).toMatch(/malformed resolve-address response/i);
+    } finally {
+      writeSpy.mockRestore();
+      await new Promise<void>((resolve) => { nullServer.close(() => { resolve(); }); });
     }
   });
 });

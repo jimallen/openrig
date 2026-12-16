@@ -107,7 +107,8 @@ function AgentSpecSection({ data }: { data: NodeDetailData }) {
       ? agentEntries.filter((entry) => entry.name === agentName)
       : [];
 
-  const entryId = matches.length === 1 ? matches[0]!.id : null;
+  const [onlyMatch] = matches;
+  const entryId = matches.length === 1 && onlyMatch ? onlyMatch.id : null;
   const { data: review, isLoading: reviewLoading } = useLibraryReview(entryId);
 
   return (
@@ -216,11 +217,13 @@ function ActionButtonsRow({ data }: { data: NodeDetailData }) {
       </div>
     );
   }
+  const attachCommand = data.tmuxAttachCommand;
+  const resumeCommand = data.resumeCommand;
   return (
     <div data-testid="live-node-actions" className="flex flex-wrap gap-2">
-      {data.tmuxAttachCommand && (
+      {attachCommand && (
         <button
-          onClick={() => { void handleCopy(data.tmuxAttachCommand!, "attach"); }}
+          onClick={() => { void handleCopy(attachCommand, "attach"); }}
           data-testid="detail-copy-attach"
           className="inline-flex min-h-11 items-center gap-1.5 px-3 py-2 border border-outline-variant bg-surface-lowest/30 font-mono text-[10px] uppercase tracking-wide text-on-surface hover:bg-surface-low/60"
         >
@@ -228,9 +231,9 @@ function ActionButtonsRow({ data }: { data: NodeDetailData }) {
           {copiedAction === "attach" ? "Copied" : "Copy tmux attach"}
         </button>
       )}
-      {data.resumeCommand && (
+      {resumeCommand && (
         <button
-          onClick={() => { void handleCopy(data.resumeCommand!, "resume"); }}
+          onClick={() => { void handleCopy(resumeCommand, "resume"); }}
           data-testid="detail-copy-resume"
           className="inline-flex min-h-11 items-center gap-1.5 px-3 py-2 border border-outline-variant bg-surface-lowest/30 font-mono text-[10px] uppercase tracking-wide text-on-surface hover:bg-surface-low/60"
         >
@@ -366,15 +369,22 @@ function StatusSection({ data }: { data: NodeDetailData }) {
 // was redundant and dropped from the Overview tab. Grep confirmed no
 // external callers in packages/ui/src/ at the time of removal.
 
+function asRecentEvents(
+  events: NodeDetailData["recentEvents"] | null | undefined,
+): NodeDetailData["recentEvents"] {
+  return Array.isArray(events) ? events : [];
+}
+
 function RecentEventsSection({ data }: { data: NodeDetailData }) {
-  if (!data.recentEvents || data.recentEvents.length === 0) return null;
+  const recentEvents = asRecentEvents(data.recentEvents);
+  if (recentEvents.length === 0) return null;
   return (
     <section data-testid="live-node-recent-events" className={SECTION_CLASS}>
       <div className="font-mono text-[8px] uppercase tracking-wider text-on-surface-variant mb-2">
         Recent Events
       </div>
       <div className="space-y-0.5">
-        {data.recentEvents.slice(0, 10).map((e, i) => (
+        {recentEvents.slice(0, 10).map((e, i) => (
           <div key={`${e.type}-${String(i)}`} className="font-mono text-[9px] flex justify-between gap-3">
             <span className="text-on-surface truncate">{e.type}</span>
             <span className="text-on-surface-variant ml-2 shrink-0">{e.createdAt}</span>
@@ -644,16 +654,17 @@ function TranscriptContent({ data }: { data: NodeDetailData }) {
     );
   }
 
+  const tailCommand = data.transcript.tailCommand;
   return (
     <div data-testid="live-transcript-section" className="space-y-4">
       <section data-testid="detail-transcript" className={SECTION_CLASS}>
         <div className="font-mono text-xs font-bold mb-2">Transcript</div>
         <div className="font-mono text-[10px] text-on-surface">{data.transcript.path ?? "enabled"}</div>
-        {data.transcript.tailCommand && (
+        {tailCommand && (
           <button
             type="button"
             onClick={() => { void (async () => {
-              const text = data.transcript.tailCommand!;
+              const text = tailCommand;
               setCopied(false);
               setCopyFailure(null);
               if (await copyText(text)) setCopied(true);
@@ -687,7 +698,7 @@ function TabNav({
           role="tab"
           aria-selected={activeTab === tab}
           data-testid={`live-tab-${tab}`}
-          onClick={() => onSelect(tab)}
+          onClick={() => { onSelect(tab); }}
           className={`min-h-11 px-3 py-2 font-mono text-[10px] uppercase tracking-wider transition-colors ${
             activeTab === tab
               ? "border-b-2 border-on-surface text-on-surface font-bold -mb-px"

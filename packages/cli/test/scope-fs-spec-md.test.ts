@@ -15,6 +15,7 @@ import os from "node:os";
 import path from "node:path";
 
 import { findMission, findSlice, listMissions, listSlices } from "../src/lib/scope/scope-fs.js";
+import { must } from "./helpers/must.js";
 
 let root: string;
 
@@ -73,11 +74,10 @@ describe("work-node resolution — SPEC.md first, README.md still valid", () => 
     const m = mission("m", "SPEC.md");
     write(path.join(m, "slices", "01-spec-slice", "SPEC.md"), "---\nid: OPR.9.9.9.1\nstatus: draft\n---\n\n# slice\n");
     const slices = listSlices(findMission(root, "m"), "active");
-    const found = slices.find((s) => s.name === "01-spec-slice");
-    expect(found).toBeDefined();
-    expect(found!.id).toBe("OPR.9.9.9.1");
-    expect(found!.status).toBe("draft");
-    expect(found!.readmePath).toBe(path.join(m, "slices", "01-spec-slice", "SPEC.md"));
+    const found = must(slices.find((s) => s.name === "01-spec-slice"), "01-spec-slice");
+    expect(found.id).toBe("OPR.9.9.9.1");
+    expect(found.status).toBe("draft");
+    expect(found.readmePath).toBe(path.join(m, "slices", "01-spec-slice", "SPEC.md"));
   });
 
   it("still resolves a README-only slice beside a SPEC-backed one", () => {
@@ -85,8 +85,8 @@ describe("work-node resolution — SPEC.md first, README.md still valid", () => 
     write(path.join(m, "slices", "01-spec", "SPEC.md"), "---\nid: OPR.9.9.9.1\n---\n\n# a\n");
     write(path.join(m, "slices", "02-legacy", "README.md"), "---\nid: OPR.9.9.9.2\n---\n\n# b\n");
     const byName = new Map(listSlices(findMission(root, "m"), "active").map((s) => [s.name, s]));
-    expect(byName.get("01-spec")!.readmePath).toBe(path.join(m, "slices", "01-spec", "SPEC.md"));
-    expect(byName.get("02-legacy")!.readmePath).toBe(path.join(m, "slices", "02-legacy", "README.md"));
+    expect(must(byName.get("01-spec"), "01-spec slice").readmePath).toBe(path.join(m, "slices", "01-spec", "SPEC.md"));
+    expect(must(byName.get("02-legacy"), "02-legacy slice").readmePath).toBe(path.join(m, "slices", "02-legacy", "README.md"));
   });
 
   it("resolves a slice directly by path when it is SPEC.md-backed", () => {

@@ -265,6 +265,8 @@ interface Observed {
 
 interface RestartProgress { stage: string; paneHeld: InPlaceRestartReport["paneHeld"] }
 
+type ExecutedInPlaceRestartReport = InPlaceRestartReport & { outcome: InPlaceRestartOutcome };
+
 export class CodexInPlaceRestart {
   private readonly deps: InPlaceRestartDeps;
   private readonly io: InPlaceRestartIo;
@@ -320,7 +322,7 @@ export class CodexInPlaceRestart {
     // otherwise refuse every later restart and preview of this seat.
     const priorHook = this.deps.activityStore?.getLatestForNode({ nodeId: seat.nodeId, sessionName }) ?? null;
     const progress: RestartProgress = { stage: "stop", paneHeld: undefined };
-    let result: InPlaceRestartReport;
+    let result: ExecutedInPlaceRestartReport;
     try {
       result = await this.restart(target, observed, progress, priorHook);
     } catch (error) {
@@ -346,7 +348,7 @@ export class CodexInPlaceRestart {
       : null;
     this.persist({
       type: RESTART_FINISHED, rigId: seat.rigId, nodeId: seat.nodeId, logicalId: seat.logicalId, sessionName,
-      outcome: result.outcome!, newPid: result.newProcess?.pid ?? null, newStartedAt: result.newProcess?.startedAt ?? null,
+      outcome: result.outcome, newPid: result.newProcess?.pid ?? null, newStartedAt: result.newProcess?.startedAt ?? null,
       codexHome: result.codexHome, paneHeld: result.paneHeld ? true : false, accountLinesAtRestart, finishedAt: this.now().toISOString(),
       cause: result.restartCause?.cause ?? null, causeDetail: result.restartCause?.detail ?? null,
     });
@@ -354,7 +356,7 @@ export class CodexInPlaceRestart {
   }
 
   /** The restart after its started event. Updates `progress` so a throw is reported at its stage. */
-  private async restart(target: InPlaceRestartTarget, observed: Observed, progress: RestartProgress, priorHook: AgentActivity | null): Promise<InPlaceRestartReport> {
+  private async restart(target: InPlaceRestartTarget, observed: Observed, progress: RestartProgress, priorHook: AgentActivity | null): Promise<ExecutedInPlaceRestartReport> {
     const { report, codexPid, codexStartedAt, panePid, relaunch, priorHoldSetting, cwd, oldExe } = observed;
     const { sessionName } = target;
     const pane = report.pane;
@@ -557,8 +559,7 @@ export class CodexInPlaceRestart {
     else return { ok: false, code: "resume_binding_unverified", message: "The running Codex could not be proven to be on the seat's stored conversation (checked: its argv, then its native logs). Nothing was stopped." };
 
     // Pane shape: the pane's root is Codex itself, or a shell whose child chain is Codex.
-    const chain = codexChain(rows, process, panePid);
-    const top = chain.at(-1)!;
+    const { chain, top } = codexChain(rows, process, panePid);
     const root = rows.find((row) => row.pid === panePid);
     let paneShape: PaneShape;
     // OpenRig types a Codex launch (and this restart's relaunch) as `/bin/sh <staged script>`, so a managed
@@ -618,7 +619,7 @@ export class CodexInPlaceRestart {
     }
     const relaunchHome = relaunch.socket ? relaunch.socket.home : envAssignment(relaunch.command, "CODEX_HOME")
       ?? (paneShape === "shell_backed"
-        ? codexHomeOfEnvironment(shellFacts!.env) ?? null
+        ? codexHomeOfEnvironment(shellFacts?.env) ?? null
         : (await this.deps.tmux.getSessionEnv(sessionName, "CODEX_HOME")) ?? null);
 
     // A socket seat: the running TUI against the relaunch's TUI, and the running server against the relaunch's server.
@@ -782,7 +783,7 @@ export class CodexInPlaceRestart {
     return last ? "stopped" : last === null ? "unknown" : "running";
   }
 
-  private async verifyReplacement(target: InPlaceRestartTarget, report: InPlaceRestartReport, oldExe: string | null, priorHook: AgentActivity | null): Promise<InPlaceRestartReport> {
+  private async verifyReplacement(target: InPlaceRestartTarget, report: InPlaceRestartReport, oldExe: string | null, priorHook: AgentActivity | null): Promise<ExecutedInPlaceRestartReport> {
     if (await runnerTerminalEnded(this.deps.tmux, target.sessionName)) {
       return {
         ...report, outcome: "incomplete",
@@ -859,7 +860,7 @@ export class CodexInPlaceRestart {
   /** A direct-native stop or respawn that failed: report what the pane and the original process are now,
    *  as observed, never an assumed state. A pane that is gone holds nothing. */
   private async afterFailedStop(target: InPlaceRestartTarget, report: InPlaceRestartReport, observed: Observed,
-    held: NonNullable<InPlaceRestartReport["paneHeld"]>, recoveryCommand: string, failure: string, progress: RestartProgress): Promise<InPlaceRestartReport> {
+    held: NonNullable<InPlaceRestartReport["paneHeld"]>, recoveryCommand: string, failure: string, progress: RestartProgress): Promise<ExecutedInPlaceRestartReport> {
     const seen = await this.observeAfterStop(target.sessionName, report.pane, observed.codexPid, observed.codexStartedAt);
     const observedAfterStop = { ...seen, detail: `pane ${seen.pane}, original Codex ${seen.process}` };
     const paneHeld = seen.pane === "gone" ? undefined : held;
@@ -895,7 +896,7 @@ export class CodexInPlaceRestart {
   }
 
   /** kox5 F1 re-review: a socket seat's unproven resume, with the cause its wrapper recorded (or that it recorded none). */
-  private socketRestartFailed(unproven: InPlaceRestartReport, seatHome: string, cwd: string, causeClear: RestartCauseClear | null, attempt: RestartCauseAttempt | null): InPlaceRestartReport {
+  private socketRestartFailed(unproven: ExecutedInPlaceRestartReport, seatHome: string, cwd: string, causeClear: RestartCauseClear | null, attempt: RestartCauseAttempt | null): ExecutedInPlaceRestartReport {
     const rest = unproven.remainingStep ?? "";
     // Round 3 (verify-qa2): a record this restart could not clear may be an earlier restart's; it is never read as this one's.
     if (causeClear && !causeClear.cleared) {
@@ -924,7 +925,7 @@ export class CodexInPlaceRestart {
   }
 
   private incomplete(report: InPlaceRestartReport, launch: Extract<HarnessLaunchResult, { ok: false }>, recoveryCommand: string | undefined,
-    paneHeld?: InPlaceRestartReport["paneHeld"]): InPlaceRestartReport {
+    paneHeld?: InPlaceRestartReport["paneHeld"]): ExecutedInPlaceRestartReport {
     const signIn = /sign in/i.test(launch.error)
       || (launch.recovery === "attention_required" && launch.error.startsWith("Codex could not refresh the stored access token"));
     const missing = launch.recovery === "retry_fresh";
@@ -1066,7 +1067,8 @@ const SH_RUNS_AS = new Set(["sh", "bash", "dash", "zsh"]);
 /** `/bin/sh <path>` running a launch script that OpenRig's tmux adapter staged, and nothing else. */
 function isStagedLaunchScript(row: NativeProcessRow): boolean {
   const argv = processArgv(row.command);
-  return SH_RUNS_AS.has(executableBase(row)) && argv.length === 2 && /^(?:\/bin\/)?sh$/.test(argv[0]!) && isStagedSendScriptPath(argv[1]!);
+  const [cmd, script] = argv;
+  return SH_RUNS_AS.has(executableBase(row)) && argv.length === 2 && cmd !== undefined && script !== undefined && /^(?:\/bin\/)?sh$/.test(cmd) && isStagedSendScriptPath(script);
 }
 
 /** OpenRig's socket seat wrapper (codex-seat-socket-launch.ts): `/bin/sh -c <script> openrig-codex-seat <entry>`. ps shows the
@@ -1084,11 +1086,12 @@ function socketSeat(rows: NativeProcessRow[], tui: NativeProcessRow, panePid: nu
   const root = rows.find((row) => row.pid === panePid);
   if (wrapper.pid !== panePid && !(wrapper.ppid === panePid && root && isStagedLaunchScript(root))) return null;
   const servers = rows.filter((row) => row.ppid === wrapper.pid && row.pid !== tui.pid && codexCommandIsAppServer(row.command));
-  return { wrapper, server: servers.length === 1 ? servers[0]! : null };
+  const [onlyServer] = servers;
+  return { wrapper, server: servers.length === 1 && onlyServer ? onlyServer : null };
 }
 
 /** The Codex process and its Codex launcher ancestors, deepest first, up to the pane root. */
-function codexChain(rows: NativeProcessRow[], deepest: NativeProcessRow, panePid: number): NativeProcessRow[] {
+function codexChain(rows: NativeProcessRow[], deepest: NativeProcessRow, panePid: number): { chain: NativeProcessRow[]; top: NativeProcessRow } {
   const byPid = new Map(rows.map((row) => [row.pid, row]));
   const chain = [deepest];
   let current = deepest;
@@ -1102,7 +1105,7 @@ function codexChain(rows: NativeProcessRow[], deepest: NativeProcessRow, panePid
     chain.push(parent);
     current = parent;
   }
-  return chain;
+  return { chain, top: current };
 }
 
 /** Processes under the Codex process, other than Codex itself. Reported, never refused. */
@@ -1116,8 +1119,7 @@ function descendants(rows: NativeProcessRow[], codexPid: number, chain: NativePr
   const found: NativeProcessRow[] = [];
   const queue = [...(byParent.get(codexPid) ?? [])];
   const seen: Set<number> = new Set();
-  while (queue.length > 0) {
-    const row = queue.shift()!;
+  for (let row = queue.shift(); row !== undefined; row = queue.shift()) {
     if (seen.has(row.pid)) continue;
     seen.add(row.pid);
     if (!own.has(row.pid)) found.push(row);
@@ -1137,9 +1139,11 @@ function runningLaunch(argv: string[]): RunningCodexLaunch {
   const addDirs: string[] = [];
   const configs: string[] = [];
   for (let index = 1; index < argv.length; index += 1) {
-    const arg = argv[index]!;
-    if (arg === "--add-dir" && argv[index + 1] !== undefined) addDirs.push(argv[++index]!);
-    else if ((arg === "-c" || arg === "--config") && argv[index + 1] !== undefined) configs.push(argv[++index]!);
+    const arg = argv[index];
+    if (arg === undefined) continue;
+    const next = argv[index + 1];
+    if (arg === "--add-dir" && next !== undefined) { addDirs.push(next); index += 1; }
+    else if ((arg === "-c" || arg === "--config") && next !== undefined) { configs.push(next); index += 1; }
     else if (arg.startsWith("--config=")) configs.push(arg.slice("--config=".length));
   }
   return { networkOverride: hasCodexNetworkDefaultOverride(configs), daemonOptOut: argv.includes("--no-daemon"), addDirs };
@@ -1149,7 +1153,8 @@ function runningLaunch(argv: string[]): RunningCodexLaunch {
 export function parseEffectiveSettings(argv: string[]): EffectiveSettings {
   const settings: EffectiveSettings = { model: null, profile: null, sandbox: null, approval: null, bypass: false, config: [] };
   for (let index = 1; index < argv.length; index += 1) {
-    let arg = argv[index]!;
+    let arg = argv[index];
+    if (arg === undefined) continue;
     let value: string | undefined;
     const eq = arg.startsWith("--") ? arg.indexOf("=") : -1;
     if (eq > 0) { value = arg.slice(eq + 1); arg = arg.slice(0, eq); }
@@ -1172,7 +1177,7 @@ function settingsDrift(running: EffectiveSettings, relaunch: EffectiveSettings, 
   const differs: string[] = [];
   for (const key of ["model", "profile", "sandbox", "approval"] as const) if (running[key] !== relaunch[key]) differs.push(key);
   if (running.bypass !== relaunch.bypass) differs.push("approval/sandbox bypass");
-  const configKey = (entry: string) => entry.split("=")[0]!;
+  const configKey = (entry: string) => entry.split("=")[0] ?? "";
   const a = new Set(running.config);
   const b = new Set(relaunch.config);
   const keys = new Set([...running.config.filter((entry) => !b.has(entry)), ...relaunch.config.filter((entry) => !a.has(entry))].map(configKey));
@@ -1186,7 +1191,7 @@ export function shellWords(command: string): string[] {
   let current = "";
   let has = false;
   for (let i = 0; i < command.length; i += 1) {
-    const char = command[i]!;
+    const char = command.charAt(i);
     if (char === "'") {
       const end = command.indexOf("'", i + 1);
       current += command.slice(i + 1, end < 0 ? command.length : end);

@@ -11,6 +11,7 @@ import { psCommand } from "../src/commands/ps.js";
 import { DaemonClient } from "../src/client.js";
 import { STATE_FILE, type LifecycleDeps } from "../src/daemon-lifecycle.js";
 import type { StatusDeps } from "../src/commands/status.js";
+import { must } from "./helpers/must.js";
 
 function lifecycleDeps(): LifecycleDeps {
   return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
@@ -78,7 +79,7 @@ describe("OF-286: rig ps marks a seat looping on model errors", () => {
 
   it("compact text: the reason leads with the loop line (count, last error, since); a plain seat has none; ACTIVITY is unchanged", async () => {
     const lines = await capture(async () => { await cmd().parseAsync(["node", "rig", "ps", "--nodes", "-A"]); });
-    const looping = line(lines, "lab-looping@q-rig")!;
+    const looping = must(line(lines, "lab-looping@q-rig"), "lab-looping@q-rig line");
     expect(looping, lines.join("\n")).toContain(LOOP.line);
     expect(looping).toMatch(/\brunning\b/);               // still working: the marker is in the reason, not in the activity
     expect(looping).not.toMatch(/needs-input/);
@@ -99,17 +100,18 @@ describe("OF-286: rig ps marks a seat looping on model errors", () => {
   it("--json (compact) carries modelErrorLoop whole on the seat that has it and leaves the key off every other row; the activity state stays running", async () => {
     const lines = await capture(async () => { await cmd().parseAsync(["node", "rig", "ps", "--nodes", "-A", "--json"]); });
     const nodes = JSON.parse(lines.join("")) as { canonicalSessionName: string; modelErrorLoop?: unknown; agentActivity: Record<string, string> }[];
-    const looping = nodes.find((n) => n.canonicalSessionName === "lab-looping@q-rig")!;
+    const looping = must(nodes.find((n) => n.canonicalSessionName === "lab-looping@q-rig"), "lab-looping@q-rig node");
+    const plain = must(nodes.find((n) => n.canonicalSessionName === "lab-plain@q-rig"), "lab-plain@q-rig node");
     expect(looping.modelErrorLoop).toEqual(LOOP);
     expect(looping.agentActivity["state"]).toBe("running");
     expect(looping.agentActivity).toHaveProperty("reason", "auto_retry"); // the compact row treats the loop as attention, as the daemon's ATTN count does
-    expect("reason" in (nodes.find((n) => n.canonicalSessionName === "lab-plain@q-rig")!.agentActivity)).toBe(false);
-    expect("modelErrorLoop" in nodes.find((n) => n.canonicalSessionName === "lab-plain@q-rig")!).toBe(false);
+    expect("reason" in plain.agentActivity).toBe(false);
+    expect("modelErrorLoop" in plain).toBe(false);
   });
 
   it("--fields modelErrorLoop selects it", async () => {
     const lines = await capture(async () => { await cmd().parseAsync(["node", "rig", "ps", "--nodes", "-A", "--json", "--fields", "canonicalSessionName,modelErrorLoop"]); });
     const envelope = JSON.parse(lines.join("")) as { entries: { canonicalSessionName: string; modelErrorLoop?: unknown }[] };
-    expect(envelope.entries.find((n) => n.canonicalSessionName === "lab-looping@q-rig")!.modelErrorLoop).toEqual(LOOP);
+    expect(must(envelope.entries.find((n) => n.canonicalSessionName === "lab-looping@q-rig"), "lab-looping@q-rig entry").modelErrorLoop).toEqual(LOOP);
   });
 });

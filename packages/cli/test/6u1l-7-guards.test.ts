@@ -276,8 +276,8 @@ describe("workspaces-6u1l.7: doctor.ts spec topology runtime guard", () => {
       readHcHello: () => Promise.resolve({ kind: "no_core", detail: "fixture: no core" }),
       checkPort: () => Promise.resolve(true),
       configStore: configStoreStub,
-      mkdirp: () => {},
-      checkWritable: () => {},
+      mkdirp: () => { /* noop */ },
+      checkWritable: () => { /* noop */ },
       specPath: "/specs/rig.yaml",
       fetchLiveLogicalIds: () => Promise.resolve(["orch.lead"]),
     };

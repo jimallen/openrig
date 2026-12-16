@@ -635,13 +635,18 @@ export function subsystemSlackDeliver(opts: SubsystemSlackDeliveryOpts): Subsyst
       ? (JSON.parse(Buffer.from(retained.slice(rootPrefix.length), "base64url").toString("utf8")) as { messageTs: string; threadTs?: string })
       : undefined;
     for (const [index, part] of parts.entries()) {
-      if (index > 0 && (!primary || primary.messageTs === "reconciled")) {
-        return { ok: false, class: "receipt-failed", detail: "Supplemental delivery requires the actual primary Slack timestamp; retain for reconciliation." };
+      let resolveThreadTs = opts.resolveThreadTs;
+      if (index > 0) {
+        if (!primary || primary.messageTs === "reconciled") {
+          return { ok: false, class: "receipt-failed", detail: "Supplemental delivery requires the actual primary Slack timestamp; retain for reconciliation." };
+        }
+        const primaryThreadTs = primary.threadTs ?? primary.messageTs;
+        resolveThreadTs = () => primaryThreadTs;
       }
       const outcome = await deliverSinglePart({
         ...planned,
         resolveMentionUserId: index === 0 ? planned.resolveMentionUserId : undefined,
-        resolveThreadTs: index === 0 ? opts.resolveThreadTs : () => primary!.threadTs ?? primary!.messageTs,
+        resolveThreadTs,
         // #192: a supplemental part goes where the primary went (its recorded channel), never to a
         // channel re-resolved after a remap; without a record, resolution as before.
         resolveChannel: index === 0

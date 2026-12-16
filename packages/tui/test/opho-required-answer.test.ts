@@ -24,7 +24,7 @@ describe("required startup answers", () => {
         const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
         return Promise.resolve(Response.json(new URL(url).pathname === "/api/rigs/summary" ? [{ id: "r1", name: "kernel" }] : { rigId: "r1", rigName: "kernel", seats: [seat] }));
       } });
-      const controller = new StartupController({ client, home: "/private/instance", startDaemon: async () => {}, onWork: () => {}, onChange: () => {}, probe: () => Promise.resolve("{}") });
+      const controller = new StartupController({ client, home: "/private/instance", startDaemon: async () => { /* noop */ }, onWork: () => { /* noop */ }, onChange: () => { /* noop */ }, probe: () => Promise.resolve("{}") });
       await controller.open(); await controller.key("enter");
       expect(report).toHaveBeenCalledOnce();
       expect(report).toHaveBeenCalledWith(expect.objectContaining({ origin: "action" }));
@@ -38,7 +38,7 @@ describe("required startup answers", () => {
       const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
       return Promise.resolve(Response.json(new URL(url).pathname === "/api/rigs/summary" ? [{ id: "r1", name: "kernel" }] : { rigId: "r1", rigName: "kernel", seats: [{ ...fullSeat, observed }] }));
     } });
-    const controller = new StartupController({ client, home: "/private/instance", startDaemon: async () => {}, onWork: () => {}, onChange: () => {}, probe: () => Promise.resolve("{}") });
+    const controller = new StartupController({ client, home: "/private/instance", startDaemon: async () => { /* noop */ }, onWork: () => { /* noop */ }, onChange: () => { /* noop */ }, probe: () => Promise.resolve("{}") });
     await controller.open(); await controller.key("enter");
     expect(report).toHaveBeenCalledOnce();
     expect(report).toHaveBeenCalledWith(expect.objectContaining({ origin: "action" }));
@@ -50,7 +50,7 @@ describe("required startup answers", () => {
       const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
         return Promise.resolve(Response.json(new URL(url).pathname === "/api/rigs/summary" ? [{ id: "r1", name: "kernel" }] : { rigId: "r1", rigName: "kernel", seats: [{ ...fullSeat, runtime: null }] }));
     } });
-    const controller = new StartupController({ client, home: "/private/instance", startDaemon: async () => {}, onWork: () => {}, onChange: () => {}, probe: () => Promise.resolve("{}") });
+    const controller = new StartupController({ client, home: "/private/instance", startDaemon: async () => { /* noop */ }, onWork: () => { /* noop */ }, onChange: () => { /* noop */ }, probe: () => Promise.resolve("{}") });
     await controller.open(); await controller.key("enter");
     expect(report).not.toHaveBeenCalled();
     expect(controller.state.page).toBe("seats");
@@ -68,7 +68,7 @@ describe("required startup answers", () => {
       const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
       return Promise.resolve(Response.json(new URL(url).pathname === "/api/rigs/summary" ? [{ id: "r1", name: "kernel" }] : rig));
     } });
-    const controller = new StartupController({ client, home: "/private/instance", startDaemon: async () => {}, onWork: () => {}, onChange: () => {}, probe: () => Promise.resolve("{}") });
+    const controller = new StartupController({ client, home: "/private/instance", startDaemon: async () => { /* noop */ }, onWork: () => { /* noop */ }, onChange: () => { /* noop */ }, probe: () => Promise.resolve("{}") });
     await controller.open();
     await controller.key("enter");
     expect(report).toHaveBeenCalledOnce();
@@ -85,7 +85,7 @@ describe("required startup answers", () => {
       calls.push(`${init?.method ?? "GET"} ${route}`);
       return Promise.resolve(Response.json(route === "/api/rigs/summary" ? [] : prerequisites));
     } });
-    const controller = new StartupController({ client, home: "/private/instance", startDaemon: async () => {}, onWork: () => {}, onChange: () => {}, probe: () => Promise.resolve("{}") });
+    const controller = new StartupController({ client, home: "/private/instance", startDaemon: async () => { /* noop */ }, onWork: () => { /* noop */ }, onChange: () => { /* noop */ }, probe: () => Promise.resolve("{}") });
     await controller.open(); await controller.key("k"); await controller.key("c");
     expect(calls).toEqual(["GET /api/rigs/summary", "GET /api/startup/prerequisites"]);
     expect(report).toHaveBeenCalledOnce();
@@ -101,7 +101,7 @@ describe("required startup answers", () => {
         return Promise.resolve(Response.json(route === "/api/rigs/summary" ? (kernelExists ? [{ id: "r1", name: "kernel" }] : [])
           : kernelExists ? { rigId: "r1", rigName: "kernel", seats: [] } : { codex: "ready", claudeCode: "ready" }));
       } });
-      const controller = new StartupController({ client, home: "/private/instance", startDaemon: async () => {}, onWork: () => {}, onChange: () => {}, probe: () => Promise.resolve("{}") });
+      const controller = new StartupController({ client, home: "/private/instance", startDaemon: async () => { /* noop */ }, onWork: () => { /* noop */ }, onChange: () => { /* noop */ }, probe: () => Promise.resolve("{}") });
       await controller.open(); await controller.key(kernelExists ? "enter" : "k");
       expect(controller.state.page).toBe(kernelExists ? "seats" : "kernel");
       expect(report).not.toHaveBeenCalled();
@@ -112,7 +112,7 @@ describe("required startup answers", () => {
     const fetchImpl = vi.fn(() => Promise.resolve(failure === "malformed" ? new Response("not json", { status: 200 }) : Response.json({})));
     const client = new DaemonClient({ baseUrl: "http://127.0.0.1:17433", fetchImpl, refusalSink: { report } });
     const probe = vi.fn(() => Promise.resolve(JSON.stringify({ state: "up" })));
-    const controller = new StartupController({ client, home: "/private/instance", startDaemon: async () => {}, onWork: () => {}, onChange: () => {}, probe });
+    const controller = new StartupController({ client, home: "/private/instance", startDaemon: async () => { /* noop */ }, onWork: () => { /* noop */ }, onChange: () => { /* noop */ }, probe });
     await controller.open();
     expect(fetchImpl).toHaveBeenCalledOnce();
     expect(report).toHaveBeenCalledOnce();
@@ -122,7 +122,7 @@ describe("required startup answers", () => {
     const report = vi.fn();
     const client = new DaemonClient({ baseUrl: "http://127.0.0.1:17433", fetchImpl: () => Promise.reject(new Error("offline")), refusalSink: { report } });
     const probe = vi.fn(() => Promise.resolve(JSON.stringify({ state: "up" })));
-    const controller = new StartupController({ client, home: "/private/instance", startDaemon: async () => {}, onWork: () => {}, onChange: () => {}, probe });
+    const controller = new StartupController({ client, home: "/private/instance", startDaemon: async () => { /* noop */ }, onWork: () => { /* noop */ }, onChange: () => { /* noop */ }, probe });
     await controller.open();
     expect(report).not.toHaveBeenCalled();
     expect(probe).toHaveBeenCalledOnce();
@@ -134,12 +134,12 @@ describe("required startup answers", () => {
       const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
       if (new URL(url).pathname === "/api/ps") {
         outstanding = init?.signal ?? undefined;
-        return new Promise<Response>(resolve => { finish = () => resolve(Response.json({})); });
+        return new Promise<Response>(resolve => { finish = () => { resolve(Response.json({})); }; });
       }
       return Promise.resolve(new Response("not json", { status: 200 }));
     } });
     const pending = client.ps().catch(() => undefined);
-    const controller = new StartupController({ client, home: "/private/instance", startDaemon: async () => {}, onWork: () => {}, onChange: () => {}, probe: () => Promise.resolve("{}") });
+    const controller = new StartupController({ client, home: "/private/instance", startDaemon: async () => { /* noop */ }, onWork: () => { /* noop */ }, onChange: () => { /* noop */ }, probe: () => Promise.resolve("{}") });
     await controller.open();
     const aborted = outstanding?.aborted;
     finish?.();
@@ -158,7 +158,7 @@ describe("required startup answers", () => {
         : failure === "non-success" ? Response.json({ error: "busy" }, { status: 503 }) : Response.json({ seats: "invalid" }));
     } });
     const probe = vi.fn(() => Promise.resolve(JSON.stringify({ state: "up" })));
-    const controller = new StartupController({ client, home: "/private/instance", startDaemon: async () => {}, onWork: () => {}, onChange: () => {}, probe });
+    const controller = new StartupController({ client, home: "/private/instance", startDaemon: async () => { /* noop */ }, onWork: () => { /* noop */ }, onChange: () => { /* noop */ }, probe });
     await controller.open();
     await controller.key("enter");
     expect(calls).toEqual(["/api/rigs/summary", "/api/startup/r1"]);

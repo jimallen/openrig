@@ -224,8 +224,8 @@ describe("workspaces-ob79.11: setup human verification refusal & mcp-server mapR
         },
         exists: () => true,
         readFile: () => "{}",
-        writeFile: () => {},
-        mkdirp: () => {},
+        writeFile: () => { /* noop */ },
+        mkdirp: () => { /* noop */ },
         readSeatProcesses: () => [],
       };
       const program = new Command();

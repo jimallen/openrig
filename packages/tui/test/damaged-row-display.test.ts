@@ -22,6 +22,11 @@ import { composeHumanUpdates, attentionLines, type DeliveredHumanUpdates } from 
 import type { FleetSnapshot, QueueRead, ViewState } from "../src/types.js";
 import { SqliteRigEventLog } from "../../daemon/src/adapters/sqlite-rig-event-log.js";
 
+function must<T>(value: T | null | undefined, label = "value"): T {
+  if (value == null) throw new Error(`Expected ${label} to be defined`);
+  return value;
+}
+
 const databases: ReturnType<typeof createDb>[] = [];
 afterEach(() => { for (const db of databases.splice(0)) db.close(); });
 
@@ -119,7 +124,7 @@ describe("OF-146 Pulse lists mark a damaged row", () => {
     f.seed({ state: "pending", tags: "{not json", body: "Queued work" });
     f.seed({ state: "pending", tags: '["a"]', body: "Healthy queued" });
     const snap = await f.read("rig");
-    const finished: QueueRead = { ...snap.pending.find(r => r.unreadable)!, qitemId: "dmg-fin", state: "done", summary: "Shipped work", tsUpdated: "2026-10-27T11:40:00.000Z" };
+    const finished: QueueRead = { ...must(snap.pending.find(r => r.unreadable), "unreadable pending item"), qitemId: "dmg-fin", state: "done", summary: "Shipped work", tsUpdated: "2026-10-27T11:40:00.000Z" };
     const live: FleetSnapshot = { ...snap,
       seatActivity: [{ session: `${SEAT}@${RIG}`, logicalId: SEAT, activity: "idle", lastActivityAt: "2026-10-27T11:00:00.000Z" }],
       parkedSeats: [{ session: `${SEAT}@${RIG}`, parked: true, reason: "idle-at-prompt with open obligations", openCount: 1, unhealthyHeldCount: 0 }],
@@ -134,7 +139,7 @@ describe("OF-146 Pulse lists mark a damaged row", () => {
 
   it("NOW lane: the damaged row's label leads with DAMAGED (the 30-column cell cuts it at the right)", async () => {
     const { live } = await laneFixture();
-    const now = pulseText({ ...live, seatActivity: [{ ...live.seatActivity[0]!, activity: "working" }] });
+    const now = pulseText({ ...live, seatActivity: [{ ...must(live.seatActivity[0], "seatActivity[0]"), activity: "working" }] });
     expect(lineWith(now, "● dev.worker")[0]).toContain("DAMAGED Strande");
   });
 
@@ -178,9 +183,9 @@ describe("OF-146 delivered updates feed marks a damaged row", () => {
     f.deliver(bad); f.deliver(ok);
     const served = await f.client.humanUpdates() as DeliveredHumanUpdates;
     expect(served.items.find(i => i.qitemId === bad)?.unreadable).toEqual(["tags"]);
-    const read = composeHumanUpdates(null, served, `human-update:${bad}`)!;
-    const badItem = read.items.find(i => i.id === `human-update:${bad}`)!;
-    const okItem = read.items.find(i => i.id === `human-update:${ok}`)!;
+    const read = must(composeHumanUpdates(null, served, `human-update:${bad}`), "composed human updates");
+    const badItem = must(read.items.find(i => i.id === `human-update:${bad}`), "bad item");
+    const okItem = must(read.items.find(i => i.id === `human-update:${ok}`), "ok item");
     expect(badItem.summary).toBe(`[${MARK}] Deployed the cover`);
     expect(badItem.scope).toBe("project unknown (saved tags unreadable)");
     expect(read.detail?.lines[0]).toContain(MARK);
@@ -208,7 +213,7 @@ describe("OF-146 the other TUI queue-row listings mark a damaged row", () => {
     const { live } = await (async () => {
       const f = fixture(); f.seed({ state: "pending", tags: "{not json", body: "Shipped work" });
       const snap = await f.read("agent");
-      return { live: { ...snap, recentlyFinished: [{ ...snap.pending[0]!, state: "done" }], pending: [] } as FleetSnapshot, f };
+      return { live: { ...snap, recentlyFinished: [{ ...must(snap.pending[0], "pending[0]"), state: "done" }], pending: [] } as FleetSnapshot, f };
     })();
     const f2 = fixture();
     const text = f2.render(live, "agent");

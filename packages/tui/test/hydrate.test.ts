@@ -185,6 +185,23 @@ function fixtureClient(overrides: Record<string, { status: number; body?: unknow
   return new DaemonClient({ baseUrl: "http://x", fetchImpl });
 }
 
+function must<T>(v: T | null | undefined, label = "value"): T {
+  if (v == null) throw new Error(`expected ${label}`);
+  return v;
+}
+
+function firstBaseNode(): Record<string, unknown> {
+  const nodes = FIXTURES["/api/rigs/01JRIG/nodes"];
+  if (!Array.isArray(nodes) || nodes.length === 0) throw new Error("expected base node fixture");
+  const first: unknown = nodes[0];
+  if (typeof first !== "object" || first === null) throw new Error("expected base node object");
+  return Object.fromEntries(Object.entries(first));
+}
+
+function firstPodAgents(snap: Awaited<ReturnType<typeof hydrateSnapshot>>) {
+  return must(must(must(snap.hosts[0], "host").rigs[0], "rig").pods[0], "pod").agents;
+}
+
 function expectIncompleteNeedsTruth(snap: Awaited<ReturnType<typeof hydrateSnapshot>>): void {
   const view = createViewState({ instanceId: "t", getSnapshot: () => snap });
   view.dispatch({ type: "jump", section: "needs" });
@@ -446,7 +463,7 @@ describe("snapshot hydration over the §4.A reads (Phase 2)", () => {
   });
 
   it("gives failed, attention, and needs-input truth precedence over terminal active/idle", async () => {
-    const base = (FIXTURES["/api/rigs/01JRIG/nodes"] as Record<string, unknown>[])[0]!;
+    const base = firstBaseNode();
 
     const nodes = [
       { ...base, logicalId: "dev.failed", startupStatus: "failed", lifecycleState: "attention_required", terminalActive: true },
@@ -457,7 +474,7 @@ describe("snapshot hydration over the §4.A reads (Phase 2)", () => {
       { ...base, logicalId: "dev.missing", startupStatus: "ready", lifecycleState: "attention_required", agentActivity: { state: "running" }, terminalActive: true, identityVerdict: { verdict: "pane_missing" } },
     ];
     const snap = await hydrateSnapshot(fixtureClient({}, { "/api/rigs/01JRIG/nodes": nodes }));
-    const statuses = Object.fromEntries(snap.hosts[0]!.rigs[0]!.pods[0]!.agents.map((agent) => [agent.name, agent.status]));
+    const statuses = Object.fromEntries(firstPodAgents(snap).map((agent) => [agent.name, agent.status]));
     expect(statuses).toEqual({
       "dev.failed": "failed",
       // workspaces-f4v: a launch that did not complete is launch_blocked (was attention_required).
@@ -467,7 +484,7 @@ describe("snapshot hydration over the §4.A reads (Phase 2)", () => {
       "dev.mismatch": "attention_required",
       "dev.missing": "attention_required",
     });
-    const byName = Object.fromEntries(snap.hosts[0]!.rigs[0]!.pods[0]!.agents.map((agent) => [agent.name, agent]));
+    const byName = Object.fromEntries(firstPodAgents(snap).map((agent) => [agent.name, agent]));
     expect(byName["dev.mismatch"]?.canRun).toBe(false);
     expect(byName["dev.missing"]?.canRun).toBe(false);
     const view = createViewState({ instanceId: "t", getSnapshot: () => snap });
@@ -477,7 +494,7 @@ describe("snapshot hydration over the §4.A reads (Phase 2)", () => {
     expect(output.lines.find((line) => /\bmissing\s/.test(line))).not.toContain("run ▸");
   });
   it("shows confirmed missing sessions as detached unless lifecycle still requires attention", async () => {
-    const base = (FIXTURES["/api/rigs/01JRIG/nodes"] as Record<string, unknown>[])[0]!;
+    const base = firstBaseNode();
     const nodes = [
       {
         ...base,
@@ -499,7 +516,7 @@ describe("snapshot hydration over the §4.A reads (Phase 2)", () => {
       },
     ];
     const snap = await hydrateSnapshot(fixtureClient({}, { "/api/rigs/01JRIG/nodes": nodes }));
-    const statuses = Object.fromEntries(snap.hosts[0]!.rigs[0]!.pods[0]!.agents.map((agent) => [agent.name, agent.status]));
+    const statuses = Object.fromEntries(firstPodAgents(snap).map((agent) => [agent.name, agent.status]));
     expect(statuses).toEqual({
       "dev.missing-session": "detached",
       // workspaces-f4v: its launch did not complete (startupStatus attention_required), so launch_blocked (was attention_required).
@@ -553,7 +570,7 @@ describe("snapshot hydration over the §4.A reads (Phase 2)", () => {
       { session: "dev-impl@myrig", parked: true, reason: "idle-at-prompt with 2 open obligation(s)", openCount: 2, unhealthyHeldCount: 1 },
       { session: "dev-qa@myrig", parked: "indeterminate", reason: "activity unknown", openCount: 0, unhealthyHeldCount: 0 },
     ]);
-    expect(snap.seatActivity.some((s) => s.session == null)).toBe(false); // infra seat (no session) excluded
+    expect(snap.seatActivity.some((s) => !s.session)).toBe(false); // infra seat (no session) excluded
 
     // in-progress read carried into the snapshot for the PARKED join
     expect(snap.inProgress.map((q) => q.qitemId)).toEqual(["qitem-p1"]);
@@ -583,7 +600,7 @@ describe("snapshot hydration over the §4.A reads (Phase 2)", () => {
     expect(snap.recentlyFinished.map((q) => q.qitemId)).toEqual(["qf1", "qf2"]);
     // hydratedAt is the TUI's own render-time completion stamp (not a daemon read) — a valid ISO
     expect(snap.hydratedAt).toBeDefined();
-    expect(Number.isNaN(Date.parse(snap.hydratedAt!))).toBe(false);
+    expect(Number.isNaN(Date.parse(must(snap.hydratedAt, "hydratedAt")))).toBe(false);
   });
 
   it("leaves a failed read honest-empty with a NAMED error; other sections still hydrate", async () => {
@@ -680,7 +697,7 @@ describe("S05 authored source and observed consumers", () => {
     const snap = await hydrateSnapshot(fixtureClient({}, {
       "/api/specs/library/a1/review": { ...(FIXTURES["/api/specs/library/a1/review"] as object), raw },
     }));
-    expect(snap.specs.find((s) => s.name === "myrig")!.description).toBe(summary);
+    expect(must(snap.specs.find((s) => s.name === "myrig"), "myrig spec").description).toBe(summary);
   });
 
   it.each([
@@ -695,15 +712,15 @@ describe("S05 authored source and observed consumers", () => {
     const snap = await hydrateSnapshot(fixtureClient({}, {
       "/api/specs/library/a1/review": { ...(FIXTURES["/api/specs/library/a1/review"] as object), raw },
     }));
-    expect(snap.specs.find((s) => s.name === "myrig")!.description).toBe(expected);
+    expect(must(snap.specs.find((s) => s.name === "myrig"), "myrig spec").description).toBe(expected);
   });
 
   it("separates library declarations from served rig and seat consumers", async () => {
     const snap = await hydrateSnapshot(fixtureClient({}, { "/api/specs/library/a1/review": { ...(FIXTURES["/api/specs/library/a1/review"] as object), raw: "name: myrig\ndescription: Build and review software" } }));
-    const rig = snap.specs.find((s) => s.name === "myrig")!;
+    const rig = must(snap.specs.find((s) => s.name === "myrig"), "myrig spec");
     expect(rig.description).toBe("Build and review software");
     expect(rig.consumers).toContainEqual(expect.objectContaining({ rig: "myrig", host: "mm2-openrig1" }));
-    const agent = snap.specs.find((s) => s.name === "implementer")!;
+    const agent = must(snap.specs.find((s) => s.name === "implementer"), "implementer spec");
     expect(agent.consumers).toEqual([expect.objectContaining({ agent: "dev.impl", rig: "myrig", runtime: "claude-code" })]);
     const view = createViewState({ instanceId: "proof", getSnapshot: () => snap });
     view.dispatch({ type: "jump", section: "specs" });
@@ -724,7 +741,7 @@ describe("S05 authored source and observed consumers", () => {
     const context = { section: "specs", viewTab: "configuration" as const, drill: [{ kind: "spec" as const, name: "myrig" }] };
     await hydrateSnapshot(fixtureClient(), cache, undefined, undefined, undefined, context);
     const changed = await hydrateSnapshot(fixtureClient({}, { "/api/specs/library/a1/review": { ...(FIXTURES["/api/specs/library/a1/review"] as object), raw: "summary: Changed on disk" } }), cache, undefined, undefined, undefined, context);
-    expect(changed.specs.find((s) => s.name === "myrig")!.description).toBe("Changed on disk");
+    expect(must(changed.specs.find((s) => s.name === "myrig"), "myrig spec").description).toBe("Changed on disk");
     const failed = await hydrateSnapshot(fixtureClient({ "/api/specs/library/a1/review": { status: 404 } }, { "/api/specs/library": [{ ...(FIXTURES["/api/specs/library"] as object[])[0], summary: "Stale index purpose" }] }), cache, undefined, undefined, undefined, context);
     const view = createViewState({ instanceId: "proof", getSnapshot: () => failed });
     view.dispatch({ type: "drill", resource: "spec", name: "myrig" });
@@ -733,7 +750,7 @@ describe("S05 authored source and observed consumers", () => {
     const body = screen.lines.join("\n");
     expect(body).toContain("Source unavailable");
     expect(body).not.toContain("Stale index purpose");
-    expect(failed.specs.find((s) => s.name === "myrig")!.description).toBeUndefined();
+    expect(must(failed.specs.find((s) => s.name === "myrig"), "myrig spec").description).toBeUndefined();
     expect(body).not.toContain("0 pods");
     expect(body).toContain("Observed consumers");
     expect(screen.lines.every((line) => line.length <= 90)).toBe(true);
@@ -743,7 +760,7 @@ describe("S05 authored source and observed consumers", () => {
 describe("a seat whose launch did not complete reads as blocked, with the daemon's reason and fix (workspaces-f4v)", () => {
   const REFUSED = "Harness launch requires attention: stub launch failed: the runner exited (code 1) — runner said: [stub-runner] ERROR f4v-refused no seat login; After resolving it in dev-launch@myrig, run: rig seat continue 'dev-launch@myrig'";
   async function launchSnap() {
-    const base = (FIXTURES["/api/rigs/01JRIG/nodes"] as Record<string, unknown>[])[0]!;
+    const base = firstBaseNode();
     const nodes = [
       // as served for a refused stub launch on a private daemon (zc4 survey, release-7 58ab4538b)
       { ...base, logicalId: "dev.launch", canonicalSessionName: "dev-launch@myrig", sessionStatus: "detached", startupStatus: "attention_required", lifecycleState: "attention_required",
@@ -776,7 +793,7 @@ describe("a seat whose launch did not complete reads as blocked, with the daemon
   it("the seat detail shows the daemon's latestError in full, fix command included", async () => {
     const snap = await launchSnap();
     const view = createViewState({ instanceId: "t", getSnapshot: () => snap });
-    view.dispatch({ type: "drill", resource: "agent", name: "dev.launch", target: { host: snap.hosts[0]!.name, rig: "myrig", pod: "dev" } });
+    view.dispatch({ type: "drill", resource: "agent", name: "dev.launch", target: { host: must(snap.hosts[0], "host").name, rig: "myrig", pod: "dev" } });
     const out = renderScreen(view.get(), snap, { cols: 120, rows: 60 }).lines.map((line) => line.split("┃").at(-1) ?? "").join("\n");
     const flat = out.replace(/\s+/g, " ");
     expect(out).toContain("LAUNCH");
@@ -793,10 +810,10 @@ describe("a seat whose launch did not complete reads as blocked, with the daemon
     view.dispatch({ type: "drill", resource: "rig", name: "myrig" });
     const table = renderScreen(view.get(), snap, { cols: 140, rows: 34 });
     const tableStyled = stylizeLines(table, style);
-    const row = tableStyled[table.lines.findIndex((line) => /\blaunch\s/.test(line))]!;
+    const row = must(tableStyled[table.lines.findIndex((line) => /\blaunch\s/.test(line))], "launch row");
     expect(row).toContain(style.paint("error", "blocked"));
     expect(row).not.toContain(style.paint("warn", "blocked"));
-    view.dispatch({ type: "drill", resource: "agent", name: "dev.launch", target: { host: snap.hosts[0]!.name, rig: "myrig", pod: "dev" } });
+    view.dispatch({ type: "drill", resource: "agent", name: "dev.launch", target: { host: must(snap.hosts[0], "host").name, rig: "myrig", pod: "dev" } });
     const detail = renderScreen(view.get(), snap, { cols: 120, rows: 60 });
     const detailStyled = stylizeLines(detail, style);
     const header = detail.lines.findIndex((line) => line.includes('agent dev.launch'));
@@ -813,16 +830,16 @@ describe("a seat whose launch did not complete reads as blocked, with the daemon
     const base = { logicalId: "x", podNamespace: "p", runtime: "codex", model: null, nodeKind: "agent" as const, contextUsedPercentage: null };
     expect(statusGlyph(servedGraphData({ ...base, status: "running", startupStatus: "attention_required", agentActivity: null }))).toMatchObject({ glyph: "✕", token: "error" });
     const snap = await launchSnap();
-    const launch = snap.hosts[0]!.rigs[0]!.pods[0]!.agents.find((agent) => agent.name === "dev.launch")!;
+    const launch = must(firstPodAgents(snap).find((agent) => agent.name === "dev.launch"), "dev.launch");
     expect(rowStatusGlyph(launch)).toEqual({ glyph: "✕", token: "error" });
-    const input = snap.hosts[0]!.rigs[0]!.pods[0]!.agents.find((agent) => agent.name === "dev.input")!;
+    const input = must(firstPodAgents(snap).find((agent) => agent.name === "dev.input"), "dev.input");
     expect(rowStatusGlyph(input)).toEqual({ glyph: "◐", token: "actAttention" });
   });
 });
 
 describe("a running seat whose activity is unknown reads unknown, never idle (workspaces-6j1)", () => {
   async function activitySnap() {
-    const base = (FIXTURES["/api/rigs/01JRIG/nodes"] as Record<string, unknown>[])[0]!;
+    const base = firstBaseNode();
     const running = { ...base, sessionStatus: "running", startupStatus: "ready", lifecycleState: "running" };
     const nodes = [
       // as served for a seat whose hooks cannot be tied to its launch (zc4 survey: generation_unverifiable)
@@ -838,7 +855,7 @@ describe("a running seat whose activity is unknown reads unknown, never idle (wo
 
   it("hydrate says unknown with no evidence, idle only on a hook or an observed quiet pane", async () => {
     const snap = await activitySnap();
-    const statuses = Object.fromEntries(snap.hosts[0]!.rigs[0]!.pods[0]!.agents.map((agent) => [agent.name, agent.status]));
+    const statuses = Object.fromEntries(firstPodAgents(snap).map((agent) => [agent.name, agent.status]));
     expect(statuses).toEqual({ "dev.nohook": "unknown", "dev.unread": "unknown", "dev.hookidle": "idle", "dev.quiet": "idle" });
   });
 
@@ -870,7 +887,7 @@ describe("a running seat whose activity is unknown reads unknown, never idle (wo
 
 describe("a seat stopped on purpose reads stopped, not unknown (workspaces-7nh)", () => {
   async function stoppedSnap() {
-    const base = (FIXTURES["/api/rigs/01JRIG/nodes"] as Record<string, unknown>[])[0]!;
+    const base = firstBaseNode();
     // as served after `rig down` (zc4 survey, rig-alpha): exited, unbound, intentionallyStopped true, startup still ready
     const exited = { ...base, sessionStatus: "exited", storedSessionStatus: "exited", startupStatus: "ready", lifecycleState: "detached",
       terminalActive: null, agentActivity: null, activityState: null, latestError: null };
@@ -884,7 +901,7 @@ describe("a seat stopped on purpose reads stopped, not unknown (workspaces-7nh)"
 
   it("hydrate gives the stopped seat status stopped, and leaves an unstopped exited seat as it was", async () => {
     const snap = await stoppedSnap();
-    const statuses = Object.fromEntries(snap.hosts[0]!.rigs[0]!.pods[0]!.agents.map((agent) => [agent.name, agent.status]));
+    const statuses = Object.fromEntries(firstPodAgents(snap).map((agent) => [agent.name, agent.status]));
     expect(statuses).toEqual({ "dev.halted": "stopped", "dev.gone": "exited" });
   });
 
@@ -899,7 +916,7 @@ describe("a seat stopped on purpose reads stopped, not unknown (workspaces-7nh)"
       expect(halted, `${String(cols)} cols`).not.toMatch(/\bunknown\b|\bdetached\b/);
       expect(lines.find((line) => /\bgone\s/.test(line)) ?? "", `${String(cols)} cols`).toMatch(/\? gone\b.*\bunknown\b/);
     }
-    view.dispatch({ type: "drill", resource: "agent", name: "dev.halted", target: { host: snap.hosts[0]!.name, rig: "myrig", pod: "dev" } });
+    view.dispatch({ type: "drill", resource: "agent", name: "dev.halted", target: { host: must(snap.hosts[0], "host").name, rig: "myrig", pod: "dev" } });
     expect(renderScreen(view.get(), snap, { cols: 120, rows: 40 }).lines.join("\n")).toContain("agent dev.halted · ○ stopped");
   });
 });
@@ -907,7 +924,7 @@ describe("a seat stopped on purpose reads stopped, not unknown (workspaces-7nh)"
 describe("the summaries count seats of unknown activity apart from those needing attention (workspaces-fr2)", () => {
   const PS_DOWNRIG = { rigId: "01JDOWN", name: "downrig", attentionCount: 0 };
   async function mixSnap(withUnknown: boolean) {
-    const base = (FIXTURES["/api/rigs/01JRIG/nodes"] as Record<string, unknown>[])[0]!;
+    const base = firstBaseNode();
     const running = { ...base, sessionStatus: "running", startupStatus: "ready", lifecycleState: "running", activityState: null, latestError: null };
     const nodes = [
       { ...running, logicalId: "dev.ask", canonicalSessionName: "dev-ask@myrig", agentActivity: { state: "needs_input" }, terminalActive: null },
@@ -927,11 +944,15 @@ describe("the summaries count seats of unknown activity apart from those needing
       const i = pane.findIndex((line) => start.test(line));
       if (i < 0) return "";
       const rows: string[] = [];
-      for (let k = i; k < pane.length && pane[k] !== ""; k += 1) rows.push(pane[k]!);
+      for (let k = i; k < pane.length; k += 1) {
+        const line = pane[k];
+        if (line === undefined || line === "") break;
+        rows.push(line);
+      }
       return rows.join(" ");
     };
     const rig = read(renderScreen(view.get(), snap, { cols, rows: 34 }).lines, /^\d+ seats · \d+ working/);
-    view.dispatch({ type: "drill", resource: "host", name: snap.hosts[0]!.name });
+    view.dispatch({ type: "drill", resource: "host", name: must(snap.hosts[0], "host").name });
     const host = read(renderScreen(view.get(), snap, { cols, rows: 34 }).lines, /^\d+ rigs · \d+ seats/);
     return { rig, host };
   }
@@ -947,7 +968,7 @@ describe("the summaries count seats of unknown activity apart from those needing
 
   // workspaces-egy6.6 (HEX-003): the count is the daemon's own (/api/ps attentionCount), never a regex over the TUI's status words.
   async function loopSnap(ps: unknown, asking = false) {
-    const base = (FIXTURES["/api/rigs/01JRIG/nodes"] as Record<string, unknown>[])[0]!;
+    const base = firstBaseNode();
     const running = { ...base, sessionStatus: "running", startupStatus: "ready", lifecycleState: "running", activityState: null, latestError: null };
     const nodes = [
       { ...running, logicalId: "dev.loop", canonicalSessionName: "dev-loop@myrig", agentActivity: { state: "running" }, terminalActive: null, modelErrorLoop: { failed: 5 } },
@@ -989,7 +1010,7 @@ describe("the summaries count seats of unknown activity apart from those needing
 describe("a blocked launch offers no run ▸, and its detail says where the daemon's fix runs (workspaces-daw)", () => {
   const REFUSED = "Harness launch requires attention: stub launch failed: the runner exited (code 1) — runner said: [stub-runner] ERROR daw-refused no seat login; After resolving it in dev-launch@myrig, run: rig seat continue 'dev-launch@myrig'";
   async function blockedSnap() {
-    const base = (FIXTURES["/api/rigs/01JRIG/nodes"] as Record<string, unknown>[])[0]!;
+    const base = firstBaseNode();
     const nodes = [
       // as served for a refused stub launch on a private daemon (daw probe, release-7 e7d9e7394): its session is gone
       { ...base, logicalId: "dev.launch", canonicalSessionName: "dev-launch@myrig", sessionStatus: "detached", startupStatus: "attention_required", lifecycleState: "attention_required",
@@ -1006,18 +1027,18 @@ describe("a blocked launch offers no run ▸, and its detail says where the daem
 
   it("the blocked rows offer term ▸ and no run ▸ (no run hit zone); the stopped seat still offers run ▸", async () => {
     const snap = await blockedSnap();
-    const agents = snap.hosts[0]!.rigs[0]!.pods[0]!.agents;
+    const agents = firstPodAgents(snap);
     expect(agents.find((agent) => agent.name === "dev.launch")).toMatchObject({ status: "launch_blocked", canRun: false });
     expect(agents.find((agent) => agent.name === "dev.held")).toMatchObject({ status: "launch_blocked", canRun: false });
     expect(agents.find((agent) => agent.name === "dev.halted")).toMatchObject({ status: "stopped", canRun: true });
     const view = createViewState({ instanceId: "t", getSnapshot: () => snap });
     view.dispatch({ type: "drill", resource: "rig", name: "myrig" });
     const screen = renderScreen(view.get(), snap, { cols: 140, rows: 34 });
-    const runRows = new Set(screen.hitMap.filter((hit) => hit.action?.type === "act" && "act" in hit.action && hit.action.act === "run").map((hit) => hit.y));
+    const runRows = new Set(screen.hitMap.filter((hit) => hit.action.type === "act" && "act" in hit.action && hit.action.act === "run").map((hit) => hit.y));
     for (const [seat, offersRun] of [["launch", false], ["held", false], ["halted", true]] as const) {
       const index = screen.lines.findIndex((line) => new RegExp(`\\b${seat}\\s`).test(line));
       expect(index, seat).toBeGreaterThan(-1);
-      const row = screen.lines[index]!;
+      const row = must(screen.lines[index], `row for ${seat}`);
       expect(row, seat).toContain("term ▸");
       expect(row.includes("run ▸"), seat).toBe(offersRun);
       expect(runRows.has(index + 1), seat).toBe(offersRun);
@@ -1028,7 +1049,7 @@ describe("a blocked launch offers no run ▸, and its detail says where the daem
     const snap = await blockedSnap();
     const view = createViewState({ instanceId: "t", getSnapshot: () => snap });
     const detail = (name: string) => {
-      view.dispatch({ type: "drill", resource: "agent", name, target: { host: snap.hosts[0]!.name, rig: "myrig", pod: "dev" } });
+      view.dispatch({ type: "drill", resource: "agent", name, target: { host: must(snap.hosts[0], "host").name, rig: "myrig", pod: "dev" } });
       return renderScreen(view.get(), snap, { cols: 120, rows: 60 }).lines.map((line) => line.split("┃").at(-1) ?? "").join("\n").replace(/\s+/g, " ");
     };
     const launch = detail("dev.launch");
@@ -1047,10 +1068,10 @@ describe("the seat detail's activity line says what the seat's runtime hook says
     rawEvent: "Notification", rawSubtype: "permission_prompt", runtime: "stub", fallback: false, stale: false, generationProvenance: "resolved" };
   const unarbitrated = { activity: "unknown", display: "unknown", needsInput: { count: 0, reason: null }, decidedBy: null };
   async function detail(nodes: Record<string, unknown>[], name: string) {
-    const base = (FIXTURES["/api/rigs/01JRIG/nodes"] as Record<string, unknown>[])[0]!;
+    const base = firstBaseNode();
     const snap = await hydrateSnapshot(fixtureClient({}, { "/api/rigs/01JRIG/nodes": nodes.map((node) => ({ ...base, sessionStatus: "running", startupStatus: "ready", lifecycleState: "running", terminalActive: null, ...node })) }));
     const view = createViewState({ instanceId: "t", getSnapshot: () => snap });
-    view.dispatch({ type: "drill", resource: "agent", name, target: { host: snap.hosts[0]!.name, rig: "myrig", pod: "dev" } });
+    view.dispatch({ type: "drill", resource: "agent", name, target: { host: must(snap.hosts[0], "host").name, rig: "myrig", pod: "dev" } });
     const lines = renderScreen(view.get(), snap, { cols: 140, rows: 80 }).lines.map((line) => line.split("┃").at(-1) ?? "");
     return { header: lines.find((line) => line.includes(`agent ${name} ·`)) ?? "", activity: lines.find((line) => /^\s+activity:/.test(line)) ?? "" };
   }
@@ -1067,5 +1088,41 @@ describe("the seat detail's activity line says what the seat's runtime hook says
     expect(arbitrated.activity).toMatch(/activity:\s+working\s*$/);
     const blind = await detail([{ logicalId: "dev.blind", canonicalSessionName: "dev-blind@myrig", agentActivity: { ...hook, state: "unknown", reason: "stale_runtime_hook" }, activityState: unarbitrated }], "dev.blind");
     expect(blind.activity).toMatch(/activity:\s+unknown\s*$/);
+  });
+});
+
+describe("malformed /api/scopes/projects entry without id does not crash before projectRead settles", () => {
+  it("renderScreen and project-source handle missing projectRead when selected project.id is undefined", async () => {
+    const client = fixtureClient({}, {
+      "/api/scopes/projects": {
+        catalogPath: "/projects/workspace.yaml",
+        projects: [{ name: "Broken", root: "/projects/broken", sourcePath: null, missionsRoot: "/projects/broken/missions" }],
+      },
+      "/api/files/roots": { roots: [] },
+    });
+    const snap = await hydrateSnapshot(client, undefined, null, null, null, {
+      section: "scopes",
+      viewTab: "table",
+      drill: [],
+      project: null,
+      file: null,
+      externalUrl: null,
+      terminalView: null,
+      attentionOpen: null,
+      pendingDrill: null,
+    });
+    const view = createViewState({ instanceId: "t", getSnapshot: () => snap });
+    view.dispatch({ type: "jump", section: "scopes" });
+    const catalogScreen = renderScreen(view.get(), snap, { cols: 120, rows: 40 });
+    const selectTarget = must(
+      catalogScreen.contentTargets.find((target) => target.action.type === "project-select"),
+      "project-select target",
+    );
+    view.dispatch(selectTarget.action);
+    expect(snap.projectRead).toBeNull();
+    const pendingScreen = renderScreen(view.get(), snap, { cols: 120, rows: 40 });
+    expect(pendingScreen.lines.join("\n")).toContain("Reading selected project…");
+    const afterSource = view.dispatch({ type: "project-source" });
+    expect(afterSource.lastError).toBe("Selected project read is pending");
   });
 });

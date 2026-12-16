@@ -20,6 +20,10 @@ import { useRigSummary } from "../hooks/useRigSummary.js";
 import type { RigAggStatus } from "../hooks/useRigStatus.js";
 import type { JSX } from "react";
 
+function kernelStateLabel(state: KernelState | undefined): string {
+  return state ?? "unknown";
+}
+
 function kernelToAggregate(state: KernelState | undefined): RigAggStatus {
   switch (state) {
     case "ready":
@@ -88,7 +92,7 @@ export function KernelStatusCard(): JSX.Element {
   const agents = Array.isArray(kernel.agents) ? kernel.agents : [];
   const readyAgents = agents.filter((a) => a.startup_status === "ready").length;
   const src = [
-    `kernel-status.kernel_state=${kernel.kernel_state ?? "unknown"}`,
+    `kernel-status.kernel_state=${kernelStateLabel(kernel.kernel_state)}`,
     ...(kernel.variant ? [`variant=${kernel.variant}`] : []),
     `agents ${String(readyAgents)}/${String(agents.length)} ready`,
     ...(kernel.detail ? [kernel.detail] : []),
@@ -111,7 +115,7 @@ export function KernelStatusCard(): JSX.Element {
         src={src}
         primaryLabel="Restore kernel ▸"
         primaryDisabled={restoreDisabled}
-        onPrimary={() => setModalOpen(true)}
+        onPrimary={() => { setModalOpen(true); }}
         testId="kernel-status-card"
       />
       {kernelRig ? (

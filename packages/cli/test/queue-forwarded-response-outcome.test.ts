@@ -3,6 +3,7 @@ import { once } from "node:events";
 import { Command } from "commander";
 import { Hono } from "hono";
 import { asLifecycleDeps } from "./helpers/mock-lifecycle-deps.js";
+import { must } from "./helpers/must.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DaemonClient } from "../src/client.js";
 import { queueCommand, type QueueDeps } from "../src/commands/queue.js";
@@ -43,7 +44,7 @@ describe("forwarded queue response outcomes reach the CLI", () => {
           setTimeout(() => res.destroy(), 50);
         } else {
           res.writeHead(mode === "success" ? 201 : 409, { "content-type": "application/json" });
-          res.end(JSON.stringify(mode === "success" ? { qitemId: requests[0]!.body["qitemId"] } : { error: "qitem_id_reuse" }));
+          res.end(JSON.stringify(mode === "success" ? { qitemId: must(requests[0], "requests[0]").body["qitemId"] } : { error: "qitem_id_reuse" }));
         }
       })();
     });
@@ -60,14 +61,14 @@ describe("forwarded queue response outcomes reach the CLI", () => {
     });
     app.route("/api/queue", queueRoutes());
     vi.stubEnv("OPENRIG_SESSION_NAME", "seat@rig");
-    const output = vi.spyOn(console, "log").mockImplementation(() => {});
-    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    const output = vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
+    const errors = vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
     const deps: QueueDeps = {
       lifecycleDeps: asLifecycleDeps({
         spawn: vi.fn(), fetch: vi.fn(() => Promise.resolve(({ ok: true }))), kill: vi.fn(() => true),
         readFile: vi.fn(() => null), writeFile: vi.fn(), removeFile: vi.fn(),
         exists: vi.fn(() => false), mkdirp: vi.fn(), openForAppend: vi.fn(() => 0),
-        isProcessAlive: vi.fn(() => false), sleep: async () => {},
+        isProcessAlive: vi.fn(() => false), sleep: async () => { /* noop */ },
       }),
       clientFactory: () => new DaemonClient("http://forwarder", {
         fetchImpl: ((url, init) => app.request(new Request(url, init))) as typeof fetch,
@@ -82,7 +83,7 @@ describe("forwarded queue response outcomes reach the CLI", () => {
     const response = JSON.parse(String(output.mock.calls[0]?.[0])) as { qitemId?: string; recovery?: string; outcome?: string };
     const stderr = errors.mock.calls.map((call) => call.join(" ")).join("\n");
     expect(requests).toHaveLength(1);
-    const id = requests[0]!.body["qitemId"];
+    const id = must(requests[0], "requests[0]").body["qitemId"];
     expect(typeof id).toBe("string");
     const idStr = String(id);
     expect(requests[0]).toMatchObject({ method: "POST", path: "/api/queue/create", body: { nudge: false } });

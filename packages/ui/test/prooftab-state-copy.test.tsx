@@ -29,7 +29,7 @@ function renderProof(slicePath: string | null = SLICE) {
 }
 
 beforeEach(() => mockFetch.mockReset());
-afterEach(() => cleanup());
+afterEach(() => { cleanup(); });
 
 describe("R1 C4a — ProofTab empty-state honest copy", () => {
   it("read_error → PROOF.MD READ FAILED (infra, not empty proof)", async () => {

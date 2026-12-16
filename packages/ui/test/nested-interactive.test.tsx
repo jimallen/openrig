@@ -17,7 +17,7 @@ function nestedInteractive(root: Element): string[] {
   const out: string[] = [];
   for (const el of root.querySelectorAll(INTERACTIVE)) {
     const outer = el.parentElement?.closest(INTERACTIVE);
-    if (outer && root.contains(outer)) out.push(`${el.tagName.toLowerCase()}[${el.getAttribute("data-testid") ?? el.textContent?.trim()}] in ${outer.tagName.toLowerCase()}[${outer.getAttribute("data-testid") ?? outer.getAttribute("aria-label") ?? ""}]`);
+    if (outer && root.contains(outer)) out.push(`${el.tagName.toLowerCase()}[${el.getAttribute("data-testid") ?? el.textContent.trim()}] in ${outer.tagName.toLowerCase()}[${outer.getAttribute("data-testid") ?? outer.getAttribute("aria-label") ?? ""}]`);
   }
   return out;
 }
@@ -65,10 +65,14 @@ describe("no interactive control nested in another (workspaces-o9o.152)", () => 
   it("the topology tree: the selected host, an expanded rig and an expanded pod keep toggle and link side by side", async () => {
     const { container } = renderWithRouter(() => <TopologyTreeView />);
     // Expanded through each row's first button, which every revision of the tree has, so the nesting is judged first.
-    await waitFor(() => expect(screen.getByTestId("topology-rig-rig_a")).toBeTruthy());
-    fireEvent.click(screen.getByTestId("topology-rig-rig_a").querySelector("button")!);
-    await waitFor(() => expect(screen.getByTestId("topology-pod-rig_a-lead")).toBeTruthy());
-    fireEvent.click(screen.getByTestId("topology-pod-rig_a-lead").querySelector("button")!);
+    await waitFor(() => { expect(screen.getByTestId("topology-rig-rig_a")).toBeTruthy(); });
+    const rigButton = screen.getByTestId("topology-rig-rig_a").querySelector("button");
+    if (!rigButton) throw new Error("Expected toggle button on topology-rig-rig_a");
+    fireEvent.click(rigButton);
+    await waitFor(() => { expect(screen.getByTestId("topology-pod-rig_a-lead")).toBeTruthy(); });
+    const podButton = screen.getByTestId("topology-pod-rig_a-lead").querySelector("button");
+    if (!podButton) throw new Error("Expected toggle button on topology-pod-rig_a-lead");
+    fireEvent.click(podButton);
     expect(nestedInteractive(container)).toEqual([]);
     expect(screen.getByRole("button", { name: "Collapse alpha" }).getAttribute("aria-expanded")).toBe("true");
     expect(screen.getByRole("button", { name: /^Collapse lead/ }).getAttribute("aria-expanded")).toBe("true");
@@ -79,7 +83,7 @@ describe("no interactive control nested in another (workspaces-o9o.152)", () => 
 
   it("the project tree's workspace row keeps its toggle and its open link side by side", async () => {
     const { container } = renderWithRouter(() => <ProjectTreeView />);
-    await waitFor(() => expect(screen.getByTestId("project-workspace-toggle")).toBeTruthy());
+    await waitFor(() => { expect(screen.getByTestId("project-workspace-toggle")).toBeTruthy(); });
     const toggle = screen.getByTestId("project-workspace-toggle");
     expect(toggle.contains(screen.getByTestId("project-workspace-link"))).toBe(false);
     expect(nestedInteractive(container)).toEqual([]);
@@ -87,7 +91,7 @@ describe("no interactive control nested in another (workspaces-o9o.152)", () => 
 
   it("a card's toggle is a button beside its inline actions, not around them", () => {
     const { container, getByTestId } = render(
-      <ApprovalCard source={{ qitemId: "q1", title: "Approve?", oneLiner: "one", onApprove: () => {}, onDeny: () => {}, drillInHref: "/queue/q1" }} />,
+      <ApprovalCard source={{ qitemId: "q1", title: "Approve?", oneLiner: "one", onApprove: () => { /* noop */ }, onDeny: () => { /* noop */ }, drillInHref: "/queue/q1" }} />,
     );
     const toggle = getByTestId("feed-card-approval-q1-toggle");
     expect(toggle.tagName).toBe("BUTTON");

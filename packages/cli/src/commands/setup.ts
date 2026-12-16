@@ -129,7 +129,7 @@ export function defaultDeps(): SetupDeps {
       }),
     readFile: (p: string) => { try { return readFileSync(p, "utf-8"); } catch { return null; } },
     readCodexConfig: (p: string) => readCredentialFile(p, CODEX_CONFIG_POLICY), // o9o.160: Codex config under the credential rule
-    writeFile: (p: string, c: string) => writeFileSync(p, c, "utf-8"),
+    writeFile: (p: string, c: string) => { writeFileSync(p, c, "utf-8"); },
     exists: (p: string) => existsSync(p),
     mkdirp: (p: string) => mkdirSync(p, { recursive: true }),
     readSeatProcesses: () => readSeatProcesses(),
@@ -331,13 +331,17 @@ export async function runSetup(deps: SetupDeps, opts: { dryRun?: boolean | undef
   const stepIds = opts.full ? [...CORE_STEP_IDS, ...FULL_EXTRA_STEP_IDS] : [...CORE_STEP_IDS];
   const steps: SetupStep[] = [];
   // No --providers: both are checked, as before. With it, only the chosen ones.
-  const selected = (provider: SetupProvider) => !opts.providers || opts.providers.includes(provider);
+  const chosenProviders = opts.providers;
 
   if (opts.dryRun) {
     for (const id of stepIds) {
       const provider = VENDORS.find((p) => id === `${p}_install` || id === `${p}_auth`);
-      if (provider && !selected(provider)) {
-        steps.push(notSelectedSteps(provider, opts.providers!).find((step) => step.id === id)!);
+      if (provider && chosenProviders && !chosenProviders.includes(provider)) {
+        const skippedStep = notSelectedSteps(provider, chosenProviders).find((step) => step.id === id);
+        if (!skippedStep) {
+          throw new Error(`Missing not-selected dry-run step '${id}' for provider '${provider}'`);
+        }
+        steps.push(skippedStep);
         continue;
       }
       const platformSkip = id === "herdr_install" && opts.herdr === false ? "Skipped: herdr installation declined (--no-herdr)."
@@ -414,7 +418,7 @@ export async function runSetup(deps: SetupDeps, opts: { dryRun?: boolean | undef
   steps.push(installGhostty(deps, platform, opts.ghostty));
 
   // 4. Claude Code runtime
-  if (!selected("claude")) steps.push(...notSelectedSteps("claude", opts.providers!));
+  if (chosenProviders && !chosenProviders.includes("claude")) steps.push(...notSelectedSteps("claude", chosenProviders));
   else {
     let claudeInstalled = false;
     try {
@@ -443,7 +447,7 @@ export async function runSetup(deps: SetupDeps, opts: { dryRun?: boolean | undef
   }
 
   // 5. Codex runtime
-  if (!selected("codex")) steps.push(...notSelectedSteps("codex", opts.providers!));
+  if (chosenProviders && !chosenProviders.includes("codex")) steps.push(...notSelectedSteps("codex", chosenProviders));
   else {
     let codexInstalled = false;
     try {
@@ -502,7 +506,7 @@ export async function runSetup(deps: SetupDeps, opts: { dryRun?: boolean | undef
 
   // Run doctor-backed verification if not dry-run and doctorDeps available
   let verification: SetupResult["verification"];
-  if (!opts.dryRun && opts.doctorDeps) {
+  if (opts.doctorDeps) {
     const doctorDeps = opts.doctorDeps;
     // Reuse the post-install facts above; do not repeat login probes during verification.
     const providerChecks = steps
@@ -552,14 +556,14 @@ export function buildDefaultDoctorDeps(setupDeps: SetupDeps): DoctorDeps {
       return new Promise<boolean>((resolve) => {
         const socket = new net.default.Socket();
         socket.once("connect", () => { socket.destroy(); resolve(false); });
-        socket.once("error", () => resolve(true));
+        socket.once("error", () => { resolve(true); });
         socket.connect(port, host);
       });
     },
     configStore: new ConfigStore(),
     platform,
     mkdirp: (p: string) => mkdirSync(p, { recursive: true }),
-    checkWritable: (p: string) => accessSync(p, constants.W_OK),
+    checkWritable: (p: string) => { accessSync(p, constants.W_OK); },
     fetch: redirectPolicyFetch(globalThis.fetch, guidedRedirectPolicy),
     readSeatProcesses: setupDeps.readSeatProcesses,
   };

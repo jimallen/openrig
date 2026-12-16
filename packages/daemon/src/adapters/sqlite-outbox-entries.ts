@@ -148,7 +148,7 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
           const row = this.getByIdRaw(id);
           const state = row ? parseDeliveryState(row.delivery_state) : null;
           if (row && mode === "direct" && this.hasSeatMessageColumns) {
-            const attempts = safeSqliteInteger(row.attempts!, "outbox_entries.attempts");
+            const attempts = safeSqliteInteger(row.attempts, "outbox_entries.attempts");
             safeSqliteInteger(attempts + 1, "outbox_entries.attempts");
           }
           if (!row || !state || state === "sending" || claim.run(id).changes !== 1) throw rejected;
@@ -383,9 +383,9 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
           throw new OutboxHandlerError(decision.code, decision.message);
         case "release_unreadable":
           this.markRetiredUnreadable(outboxId, actor, decision.reason);
-          return this.rowToEntry(this.getByIdRaw(outboxId)!, "mark");
+          return this.rowToEntry(this.getByIdRawOrThrow(outboxId), "mark");
         case "already_released":
-          return this.rowToEntry(this.getByIdRaw(outboxId)!, "mark");
+          return this.rowToEntry(this.getByIdRawOrThrow(outboxId), "mark");
         case "already_retired":
           return entry ?? this.getByIdOrThrow(outboxId);
         case "retire":
@@ -655,7 +655,10 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
       deliveryPath: raw.delivery_path ?? null, ackEvidence: raw.ack_evidence ?? null, dispatchedAtMs: parseSqliteUtcMs(raw.ts_dispatched),
     }, seat, actor, reason, nowMs);
     if (decision.kind === "refused") throw new OutboxHandlerError(decision.code, decision.message);
-    if (decision.kind === "already_retired") return this.rowToEntry(raw!, "mark");
+    if (decision.kind === "already_retired") {
+      if (!raw) throw new OutboxHandlerError("outbox_not_found", `outbox ${outboxId} not found`);
+      return this.rowToEntry(raw, "mark");
+    }
     const changed = this.db.prepare(`UPDATE outbox_entries SET delivery_state = 'retired', retired_at = ?, retired_by = ?, retirement_reason = ?
       WHERE outbox_id = ? AND delivery_state = 'indeterminate' AND delivery_path = 'hc' AND ack_evidence IN (${HC_UNSETTLED_EVIDENCE_SQL})`)
       .run(new Date(nowMs).toISOString(), actor, reason, outboxId).changes;
@@ -885,6 +888,12 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
     return this.db
       .prepare("SELECT * FROM outbox_entries WHERE outbox_id = ?")
       .get(outboxId) as OutboxEntryRow | undefined;
+  }
+
+  private getByIdRawOrThrow(outboxId: string): OutboxEntryRow {
+    const row = this.getByIdRaw(outboxId);
+    if (!row) throw new OutboxHandlerError("outbox_not_found", `outbox ${outboxId} not found`);
+    return row;
   }
 
   private getByIdOrThrow(outboxId: string): OutboxEntry {
@@ -1210,7 +1219,9 @@ export class MessageStore implements SeatMessages {
         WHERE outbox_id = ? AND message_state IS NULL`).run(input.occupantGeneration ?? null, input.lane ?? defaultLane(input.messageClass), input.messageClass ?? null, iso(input.firstAttemptAtMs ?? null), input.id);
       this.db.prepare("UPDATE outbox_entries SET message_pump_owned = 1 WHERE outbox_id = ? AND message_state IN ('accepted', 'attempting')").run(input.id);
       const supersession = input.replaceKey === undefined ? null : this.supersede(input.id, input.sender, input.seat, input.replaceKey);
-      return { ...toMessage(this.read(input.id)!), supersession };
+      const row = this.read(input.id);
+      if (!row) throw new OutboxHandlerError("outbox_not_found", `outbox ${input.id} not found after write`);
+      return { ...toMessage(row), supersession };
     }).immediate();
   }
 
@@ -1654,7 +1665,7 @@ export class MessageStore implements SeatMessages {
   /** Rows a drain claimed or still holds move to the pump, whole and together. A nudge in the content lane, unless the row says otherwise.
    *  More than one row is a wake group, named after its first: it goes out as one text. One row is no group, whatever an earlier run left. */
   adoptClaimed(ids: readonly MessageId[]): void {
-    const group = ids.length > 1 ? ids[0]! : null;
+    const group = ids.length > 1 ? (ids[0] ?? null) : null;
     const adopt = this.db.prepare(`UPDATE outbox_entries SET delivery_state = 'pending', message_state = 'accepted', message_id = coalesce(message_id, outbox_id),
         class = coalesce(class, 'nudge'), lane = coalesce(lane, ?), message_pump_owned = 1, message_group = ?
       WHERE outbox_id = ? AND delivery_state IN ('pending', 'sending') AND message_state IS NULL`);
@@ -1677,13 +1688,14 @@ export class MessageStore implements SeatMessages {
         row_number() OVER (PARTITION BY destination_session ORDER BY stored_instant_ms(ts_dispatched) ASC NULLS FIRST, outbox_id ASC) AS rn
       FROM outbox_entries WHERE ${OPEN}
     ) WHERE rn = 1 ORDER BY first_row`).all() as { seat: string; open: number; oldest: string; far_unbound_count: number }[];
-    return rows.map((r) => {
-      const head = this.headOf(r.seat)!;
+    return rows.flatMap((r) => {
+      const head = this.headOf(r.seat);
+      if (!head) return [];
       // The wait is the oldest open message's, not the head's: an urgent message at the head (workspaces-mn5k) is newer than the routine
       // ones behind it, and their age must not reset when it arrives.
-      return { seat: r.seat, open: r.open, farUnboundCount: r.far_unbound_count, headId: head.id, headAcceptedAt: head.acceptedAt, headAcceptedAtText: head.acceptedAtText, oldestAcceptedAt: storedInstantOrNull(r.oldest), oldestAcceptedAtText: r.oldest, attempts: head.attempts,
+      return [{ seat: r.seat, open: r.open, farUnboundCount: r.far_unbound_count, headId: head.id, headAcceptedAt: head.acceptedAt, headAcceptedAtText: head.acceptedAtText, oldestAcceptedAt: storedInstantOrNull(r.oldest), oldestAcceptedAtText: r.oldest, attempts: head.attempts,
         pauseReason: head.pauseReason, lastRefusal: head.lastRefusal, state: head.state,
-        ...(head.farBindingMode ? { farBindingMode: head.farBindingMode } : {}) };
+        ...(head.farBindingMode ? { farBindingMode: head.farBindingMode } : {}) }];
     });
   }
 

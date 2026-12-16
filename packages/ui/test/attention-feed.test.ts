@@ -118,8 +118,11 @@ describe("mergeAttentionIntoFeed — queue supersedes events for attention kinds
     const merged = mergeAttentionIntoFeed(eventDerived, queueDerived);
     // The event-derived card MUST be evicted from the merge result;
     // only the queue-derived version remains.
-    expect(merged.filter((c) => c.kind === "action-required")).toHaveLength(1);
-    expect(merged.find((c) => c.kind === "action-required")!.id).toMatch(/^queue-attention-/);
+    const actionCards = merged.filter((c) => c.kind === "action-required");
+    expect(actionCards).toHaveLength(1);
+    const [actionCard] = actionCards;
+    if (!actionCard) throw new Error("expected 1 action-required card");
+    expect(actionCard.id).toMatch(/^queue-attention-/);
     // The event card id is NOT present.
     expect(merged.some((c) => c.id === "queue.created-99")).toBe(false);
   });
@@ -133,8 +136,11 @@ describe("mergeAttentionIntoFeed — queue supersedes events for attention kinds
       attentionItemToFeedCard(makeAttention({ qitemId: sameQitem, tier: "human-gate" })),
     ];
     const merged = mergeAttentionIntoFeed(eventDerived, queueDerived);
-    expect(merged.filter((c) => c.kind === "approval")).toHaveLength(1);
-    expect(merged.find((c) => c.kind === "approval")!.id).toMatch(/^queue-attention-/);
+    const approvalCards = merged.filter((c) => c.kind === "approval");
+    expect(approvalCards).toHaveLength(1);
+    const [approvalCard] = approvalCards;
+    if (!approvalCard) throw new Error("expected 1 approval card");
+    expect(approvalCard.id).toMatch(/^queue-attention-/);
   });
 
   it("HG-6 no regression: non-attention event cards (shipped/progress/observation) are passed through unchanged", () => {
@@ -184,7 +190,9 @@ describe("mergeAttentionIntoFeed — queue supersedes events for attention kinds
     const merged = mergeAttentionIntoFeed(eventDerived, queueDerived);
     const attentionCards = merged.filter((c) => c.kind === "action-required");
     expect(attentionCards).toHaveLength(1);
-    expect(attentionCards[0]!.id).toContain("qitem-survives");
+    const [attentionCard] = attentionCards;
+    if (!attentionCard) throw new Error("expected 1 action-required card");
+    expect(attentionCard.id).toContain("qitem-survives");
   });
 });
 
@@ -240,7 +248,7 @@ describe("CLEANUP-1: eventDerivedSeqsForPrune isolates seq-prune from queue-deri
     const { result, rerender } = renderHook(({ seqs }) => useDismissedSeqs(seqs), {
       initialProps: { seqs: [50, 100, 200] },
     });
-    act(() => result.current.dismiss(50));
+    act(() => { result.current.dismiss(50); });
     expect(result.current.dismissedSeqs.has(50)).toBe(true);
 
     // The FIFO drops the older events: only newer ones remain.

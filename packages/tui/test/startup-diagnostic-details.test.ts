@@ -16,7 +16,7 @@ const UNVERIFIED = JSON.stringify({ state: "unverified", evidence: { pidState: "
 async function details(verdict: string): Promise<string[]> {
   const controller = new StartupController({
     client: new DaemonClient({ baseUrl: TARGET, fetchImpl: vi.fn(() => Promise.reject(refused())) }),
-    home: "/fixture-home", probe: () => Promise.resolve(verdict), onWork: () => {}, startDaemon: async () => {}, onChange: () => {},
+    home: "/fixture-home", probe: () => Promise.resolve(verdict), onWork: () => { /* noop */ }, startDaemon: async () => { /* noop */ }, onChange: () => { /* noop */ },
   });
   await controller.refresh();
   await controller.key("d");
@@ -45,7 +45,7 @@ it("the daemon answers and no seat is chosen: the details say none were served, 
   const fetchImpl: typeof fetch = () => Promise.resolve(Response.json([{ id: "r1", name: "work" }]));
   const controller = new StartupController({
     client: new DaemonClient({ baseUrl: TARGET, fetchImpl }),
-    home: "/fixture-home", probe: () => Promise.resolve(JSON.stringify({ state: "up" })), onWork: () => {}, startDaemon: async () => {}, onChange: () => {},
+    home: "/fixture-home", probe: () => Promise.resolve(JSON.stringify({ state: "up" })), onWork: () => { /* noop */ }, startDaemon: async () => { /* noop */ }, onChange: () => { /* noop */ },
   });
   await controller.open();
   await controller.key("d");

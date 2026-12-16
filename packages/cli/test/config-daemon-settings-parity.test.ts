@@ -35,7 +35,7 @@ describe("rig config accepts exactly the daemon's settings keys (workspaces-egy6
 
   it("retention.usage_samples_days keeps the daemon's validation: an integer of at least 8 (D6 7d lookback), default 14", () => {
     expect(store.get("retention.usage_samples_days")).toBe(14);
-    for (const bad of ["0", "1", "7", "-3", "1.5", "abc"]) expect(() => store.set("retention.usage_samples_days", bad), bad).toThrow(/usage_samples_days/);
+    for (const bad of ["0", "1", "7", "-3", "1.5", "abc"]) expect(() => { store.set("retention.usage_samples_days", bad); }, bad).toThrow(/usage_samples_days/);
     store.set("retention.usage_samples_days", "8");
     expect(store.get("retention.usage_samples_days")).toBe(8);
   });
@@ -77,7 +77,7 @@ describe("rig config accepts exactly the daemon's settings keys (workspaces-egy6
   it("rig config --help names both keys", () => {
     const cmd = configCommand(join(dir, "config.json"));
     let help = "";
-    cmd.configureOutput({ writeOut: (t) => { help += t; }, writeErr: () => {} });
+    cmd.configureOutput({ writeOut: (t) => { help += t; }, writeErr: () => { /* noop */ } });
     cmd.outputHelp();
     expect(help).toContain("max_live_terminals");
     expect(help).toContain("usage_samples_days");
@@ -87,7 +87,7 @@ describe("rig config accepts exactly the daemon's settings keys (workspaces-egy6
     expect(SETTINGS_VALID_KEYS.length).toBeGreaterThan(80); // control: the population is the real registry
     for (const key of SETTINGS_VALID_KEYS) {
       expect(() => store.resolveWithSource(key), key).not.toThrow();
-      expect(ENV_MAP[key]?.primary, key).toMatch(/^OPENRIG_/);
+      expect(ENV_MAP[key].primary, key).toMatch(/^OPENRIG_/);
     }
   });
 });

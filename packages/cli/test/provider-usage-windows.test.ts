@@ -5,6 +5,7 @@ import { DaemonClient } from "../src/client.js";
 import { STATE_FILE } from "../src/daemon-lifecycle.js";
 import type { StatusDeps } from "../src/commands/status.js";
 import { asLifecycleDeps } from "./helpers/mock-lifecycle-deps.js";
+import { must } from "./helpers/must.js";
 
 // Slice 01 (OPR.0.7.0.1) — `rig provider status` with Codex usage windows: the USAGE section only
 // when the daemon serves `usage` (switch on), level and freshness side by side, a failed refresh
@@ -71,12 +72,12 @@ describe("rig provider status — usage windows", () => {
       req.on("data", (c: string) => { body += c; });
       req.on("end", () => {
         const send = (status: number, data: unknown) => { res.writeHead(status, { "Content-Type": "application/json" }); res.end(JSON.stringify(data)); };
-        if (req.method === "GET" && req.url === "/api/provider/status") return send(200, model);
+        if (req.method === "GET" && req.url === "/api/provider/status") { send(200, model); return; }
         if (req.method === "POST" && req.url === "/api/provider/usage/refresh") {
           const parsed = JSON.parse(body || "{}") as { provider: string };
           posts.push(parsed);
           const reply = refreshByProvider[parsed.provider] ?? refreshReply;
-          return send(reply.status, reply.body);
+          send(reply.status, reply.body); return;
         }
         send(404, { error: "not found" });
       });
@@ -84,7 +85,7 @@ describe("rig provider status — usage windows", () => {
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
     port = (server.address() as { port: number }).port;
   });
-  afterAll(() => new Promise<void>((resolve) => server.close(() => resolve())));
+  afterAll(() => new Promise<void>((resolve) => server.close(() => { resolve(); })));
   beforeEach(() => { model = MODEL; posts.length = 0; refreshByProvider = {}; });
 
   it("switch off (no usage key): no USAGE section", async () => {
@@ -154,7 +155,7 @@ describe("rig provider status — usage windows", () => {
     expect(out.split("\n").filter((l) => l.includes("saved rig auth profiles"))).toEqual([
       "  saved rig auth profiles: not read (usage unknown); this reading is only the login active in the daemon's CODEX_HOME: personal, work",
     ]);
-    expect((JSON.parse((await run(["status", "--json"], port)).out) as { usage: { savedProfiles: unknown }[] }).usage[0]!.savedProfiles).toEqual(savedProfiles);
+    expect(must((JSON.parse((await run(["status", "--json"], port)).out) as { usage: { savedProfiles: unknown }[] }).usage[0], "usage[0]").savedProfiles).toEqual(savedProfiles);
     model = { ...MODEL, usage: [READING] };
     expect((await run(["status"], port)).out).not.toContain("saved rig auth profiles");
   });
@@ -240,7 +241,7 @@ describe("rig provider status — usage windows", () => {
     expect(r.err).toBe("claude usage windows are not available on this daemon");
     expect(r.out).toContain("USAGE");
     expect(r.exitCode).toBe(1);
-    refreshByProvider = { codex: { status: 500, body: { error: "boom" } }, claude: refreshByProvider["claude"]! };
+    refreshByProvider = { codex: { status: 500, body: { error: "boom" } }, claude: must(refreshByProvider["claude"], "refreshByProvider.claude") };
     const codexFails = await run(["status", "--refresh"], port);
     expect(codexFails.exitCode).toBe(2);
     expect(codexFails.out).toContain("USAGE");

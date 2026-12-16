@@ -19,7 +19,7 @@ export function SubSpecTrigger({ data, children, className, style, testId }: Sub
     <button
       type="button"
       data-testid={testId ?? "sub-spec-trigger"}
-      onClick={() => setSelection({ type: "sub-spec", data })}
+      onClick={() => { setSelection({ type: "sub-spec", data }); }}
       className={className ?? "text-left"}
       style={style}
     >

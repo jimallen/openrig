@@ -8,6 +8,7 @@ import { checkBundleFolder } from "../src/lib/bundle-check.js";
 import { bundleCommand } from "../src/commands/bundle.js";
 import type { StatusDeps } from "../src/commands/status.js";
 import { asLifecycleDeps } from "./helpers/mock-lifecycle-deps.js";
+import { must } from "./helpers/must.js";
 
 const SPEC = `version: "0.2"
 name: author-fixture
@@ -27,7 +28,7 @@ describe("advisory bundle check", () => {
     root = fs.mkdtempSync(path.join(os.tmpdir(), "bundle-check-test-"));
     fs.writeFileSync(path.join(root, "rig.yaml"), SPEC); fs.writeFileSync(path.join(root, "README.md"), "# Test team\n");
   });
-  afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
+  afterEach(() => { fs.rmSync(root, { recursive: true, force: true }); });
 
   it("checks mechanical rules while leaving prose and arbitrary secrets explicitly unverified", async () => {
     const result = await checkBundleFolder(root);
@@ -38,12 +39,12 @@ describe("advisory bundle check", () => {
   });
 
   it.each([
-    ["pod_aware_rig", () => fs.writeFileSync(path.join(root, "rig.yaml"), "not: a rig\n")],
-    ["readme_in_docs", () => fs.rmSync(path.join(root, "README.md"))],
-    ["portable_agents", () => fs.writeFileSync(path.join(root, "rig.yaml"), SPEC.replace("builtin:terminal", "path:/outside/agent").replace("runtime: terminal", "runtime: codex").replace("profile: none", "profile: default"))],
-    ["minimum_versions", () => fs.writeFileSync(path.join(root, "bundle.yaml"), "compatibility:\n  min_cli_version: false\n")],
-    ["configurations", () => fs.writeFileSync(path.join(root, "configurations.yaml"), "schema: wrong\n")],
-    ["credential_paths", () => fs.writeFileSync(path.join(root, ".env"), "FAKE_TEST_ONLY=placeholder\n")],
+    ["pod_aware_rig", () => { fs.writeFileSync(path.join(root, "rig.yaml"), "not: a rig\n"); }],
+    ["readme_in_docs", () => { fs.rmSync(path.join(root, "README.md")); }],
+    ["portable_agents", () => { fs.writeFileSync(path.join(root, "rig.yaml"), SPEC.replace("builtin:terminal", "path:/outside/agent").replace("runtime: terminal", "runtime: codex").replace("profile: none", "profile: default")); }],
+    ["minimum_versions", () => { fs.writeFileSync(path.join(root, "bundle.yaml"), "compatibility:\n  min_cli_version: false\n"); }],
+    ["configurations", () => { fs.writeFileSync(path.join(root, "configurations.yaml"), "schema: wrong\n"); }],
+    ["credential_paths", () => { fs.writeFileSync(path.join(root, ".env"), "FAKE_TEST_ONLY=placeholder\n"); }],
   ] as const)("reports a broken %s rule", async (rule, breakRule) => {
     breakRule();
     expect((await checkBundleFolder(root)).checks).toEqual(expect.arrayContaining([expect.objectContaining({ ruleId: rule, status: "finding" })]));
@@ -93,18 +94,18 @@ describe("advisory bundle check", () => {
 
   it("command does not resolve a daemon, create a bundle, or invoke preflight", async () => {
     const factory = vi.fn(() => { throw new Error("daemon must not be used"); });
-    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const log = vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
     try {
       const deps = { clientFactory: factory, lifecycleDeps: new Proxy(asLifecycleDeps({}), { get() { throw new Error("lifecycle must not be used"); } }) } as StatusDeps;
       await new Command().addCommand(bundleCommand(deps)).parseAsync(["bundle", "check", root, "--json"], { from: "user" });
       expect(factory).not.toHaveBeenCalled(); expect(log).toHaveBeenCalledTimes(1);
-      expect((JSON.parse(String(log.mock.calls[0]![0])) as { standardVersion: string }).standardVersion).toBe("openrig.bundle-standard/v1");
+      expect((JSON.parse(String(must(log.mock.calls[0], "log call")[0])) as { standardVersion: string }).standardVersion).toBe("openrig.bundle-standard/v1");
     } finally { log.mockRestore(); }
   });
 
   it("human output names the file a finding is about", async () => {
     fs.writeFileSync(path.join(root, "rig.yaml"), SPEC.replace("docs: [{path: README.md}]", "docs: [{path: README.md}, {path: docs/missing.md}]"));
-    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const log = vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
     const exitCode = process.exitCode;
     try {
       const deps: StatusDeps = { clientFactory: vi.fn(), lifecycleDeps: asLifecycleDeps({}) };

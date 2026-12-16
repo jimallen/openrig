@@ -4,6 +4,7 @@
 // verbatim, and the human render keeps the honest-unknown rail explicit.
 // RED-first: written before commands/usage.ts existed.
 import { describe, it, expect, vi, beforeAll, beforeEach, afterAll } from "vitest";
+import { must } from "./helpers/must.js";
 import { stubChildProcess } from "./helpers/stub-child-process.js";
 import http from "node:http";
 import { usageCommand } from "../src/commands/usage.js";
@@ -153,7 +154,7 @@ describe("rig usage CLI grammar (daemon-backed)", () => {
       else if ((req.url ?? "").includes("/api/graphs/summary")) res.end(JSON.stringify(EDG_SUMMARY_PAYLOAD));
       else res.end(JSON.stringify(SERIES_PAYLOAD));
     });
-    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", () => resolve()));
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", () => { resolve(); }));
     port = (server.address() as { port: number }).port;
   });
   afterAll(() => server.close());
@@ -162,9 +163,10 @@ describe("rig usage CLI grammar (daemon-backed)", () => {
     seen.length = 0;
     const { logs, exitCode } = await run(["top", "--window", "90m", "--top", "5", "--json"], runningDeps(port));
     expect(exitCode).toBeUndefined();
-    expect(seen[0]!.url).toContain("/api/telemetry/usage/top");
-    expect(seen[0]!.url).toContain("window_hours=1.5");
-    expect(seen[0]!.url).toContain("top=5");
+    const firstUrl = must(seen[0], "first usage top request").url;
+    expect(firstUrl).toContain("/api/telemetry/usage/top");
+    expect(firstUrl).toContain("window_hours=1.5");
+    expect(firstUrl).toContain("top=5");
     expect(JSON.parse(logs.join("\n"))).toEqual(TOP_PAYLOAD); // byte-faithful projection
   });
 
@@ -180,8 +182,9 @@ describe("rig usage CLI grammar (daemon-backed)", () => {
   it("usage series --seat a@r --json passes the seat through and serves rows verbatim", async () => {
     seen.length = 0;
     const { logs } = await run(["series", "--seat", "a@r", "--json"], runningDeps(port));
-    expect(seen[0]!.url).toContain("/api/telemetry/usage/series");
-    expect(seen[0]!.url).toContain("seat=a%40r");
+    const firstUrl = must(seen[0], "first usage series request").url;
+    expect(firstUrl).toContain("/api/telemetry/usage/series");
+    expect(firstUrl).toContain("seat=a%40r");
     expect(JSON.parse(logs.join("\n"))).toEqual(SERIES_PAYLOAD);
   });
 
@@ -203,10 +206,11 @@ describe("rig usage CLI grammar (daemon-backed)", () => {
     );
     expect(exitCode).toBeUndefined();
     expect(errors).toEqual([]);
-    expect(seen[0]!.url).toContain("/api/graphs/summary");
-    expect(seen[0]!.url).toContain("rig=openrig");
-    expect(seen[0]!.url).toContain("seat=impl%40openrig");
-    expect(seen[0]!.url).toContain("window_hours=1.5");
+    const firstUrl = must(seen[0], "first usage edg request").url;
+    expect(firstUrl).toContain("/api/graphs/summary");
+    expect(firstUrl).toContain("rig=openrig");
+    expect(firstUrl).toContain("seat=impl%40openrig");
+    expect(firstUrl).toContain("window_hours=1.5");
     expect(JSON.parse(logs.join("\n"))).toEqual(EDG_SUMMARY_PAYLOAD);
 
     seen.length = 0;
@@ -215,8 +219,9 @@ describe("rig usage CLI grammar (daemon-backed)", () => {
       runningDeps(port),
     );
     expect(r2.exitCode).toBeUndefined();
-    expect(seen[0]!.url).toContain("since=2026-12-15T10%3A00%3A00.000Z");
-    expect(seen[0]!.url).toContain("until=2026-12-15T12%3A00%3A00.000Z");
+    const secondUrl = must(seen[0], "second usage edg request").url;
+    expect(secondUrl).toContain("since=2026-12-15T10%3A00%3A00.000Z");
+    expect(secondUrl).toContain("until=2026-12-15T12%3A00%3A00.000Z");
   });
 
   it("usage edg human render shows factual bypasses by boundary, fallbacks, resumes, Jev calls & tokens, and per-rig/seat breakdown without synthetic tokens saved", async () => {
@@ -413,9 +418,10 @@ describe("rig usage CLI grammar (daemon-backed)", () => {
     seen.length = 0;
     const res = await run(["edg", "--rig", "openrig", "--code-mode", "code_mode"], runningDeps(port));
     expect(res.exitCode).toBeUndefined();
-    expect(seen[0]!.url).toContain("/api/graphs/summary");
-    expect(seen[0]!.url).toContain("rig=openrig");
-    expect(seen[0]!.url).toContain("code_mode=code_mode");
+    const firstUrl = must(seen[0], "first usage edg code-mode request").url;
+    expect(firstUrl).toContain("/api/graphs/summary");
+    expect(firstUrl).toContain("rig=openrig");
+    expect(firstUrl).toContain("code_mode=code_mode");
     const out = res.logs.join("\n");
     expect(out).toContain("by code mode:");
     expect(out).toContain("code_mode=code_mode");
@@ -519,7 +525,7 @@ describe("rig usage CLI grammar (daemon-backed)", () => {
         res.end(await response.text());
       })();
     });
-    await new Promise<void>((resolve) => liveServer.listen(0, "127.0.0.1", () => resolve()));
+    await new Promise<void>((resolve) => liveServer.listen(0, "127.0.0.1", () => { resolve(); }));
     const livePort = (liveServer.address() as { port: number }).port;
     try {
       const jsonRun = await run(["edg", "--rig", "openrig", "--window", "1h", "--json"], runningDeps(livePort));
@@ -543,7 +549,7 @@ describe("rig usage CLI grammar (daemon-backed)", () => {
       expect(out).toContain("resumes=1");
       expect(out).toContain("jev_selector_calls=1 (tokens: 250 measured)");
     } finally {
-      await new Promise<void>((resolve) => liveServer.close(() => resolve()));
+      await new Promise<void>((resolve) => liveServer.close(() => { resolve(); }));
       db.close();
     }
   });
@@ -561,7 +567,7 @@ describe("rig usage CLI grammar (daemon-backed)", () => {
       const { logs, errors, exitCode } = await run([command, "--json"], runningDeps(port));
 
       expect(logs).toHaveLength(1);
-      expect(JSON.parse(logs[0]!)).toEqual(failure.data);
+      expect(JSON.parse(must(logs[0], "JSON stdout line"))).toEqual(failure.data);
       expect(errors).toEqual([]);
       expect(exitCode).toBe(status >= 500 ? 2 : 1);
     });

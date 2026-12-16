@@ -7,6 +7,15 @@ import { must } from "./helpers/must.js";
 import { wireDaemonClient } from "./helpers/wire-daemon-client.js";
 import { getCliVersion } from "../src/commands/bundle.js";
 
+function firstText(content: unknown): string {
+  if (!Array.isArray(content)) throw new Error("expected content array");
+  const first: unknown = must(content[0], "first content block");
+  if (typeof first !== "object" || first === null || !("text" in first) || typeof first.text !== "string") {
+    throw new Error("expected first content block to have string text");
+  }
+  return first.text;
+}
+
 function mockClient(overrides?: {
   get?: (path: string) => Promise<DaemonResponse>;
   post?: (path: string, body?: unknown, options?: { timeoutMs?: number }) => Promise<DaemonResponse>;
@@ -22,7 +31,7 @@ function mockClient(overrides?: {
 describe("MCP Server", () => {
   let mcpClient: Client;
   let daemonClient: DaemonClient;
-  let cleanup: () => Promise<void>;
+  let cleanup: () => Promise<void> = async () => {};
 
   async function setup(clientOverrides?: Parameters<typeof mockClient>[0]) {
     daemonClient = mockClient(clientOverrides);
@@ -41,7 +50,7 @@ describe("MCP Server", () => {
   }
 
   afterAll(async () => {
-    if (cleanup) await cleanup();
+    await cleanup();
   });
 
   // workspaces-o9o.78: the transport routes take the terminal token whenever the daemon listens beyond loopback, so the MCP server sends
@@ -320,7 +329,7 @@ describe("MCP Server", () => {
     const content = result.content as { type: string; text: string }[];
     const parsed = JSON.parse(must(content[0], "the first content block").text) as { rigId: string }[];
     expect(Array.isArray(parsed)).toBe(true);
-    expect(parsed[0]!.rigId).toBe("rig-1");
+    expect(must(parsed[0], "first ps entry").rigId).toBe("rig-1");
     expect(result.isError).toBeFalsy();
     await cleanup();
   });
@@ -330,17 +339,17 @@ describe("MCP Server", () => {
     await setup();
     const result = await mcpClient.listTools();
 
-    const upTool = result.tools.find((t) => t.name === "rig_up")!;
+    const upTool = must(result.tools.find((t) => t.name === "rig_up"), "rig_up tool");
     expect(upTool.description).toBe("Bootstrap a rig from a spec or bundle");
     expect(upTool.inputSchema.required).toContain("sourceRef");
     expect(upTool.inputSchema.properties).toHaveProperty("plan");
     expect(upTool.inputSchema.properties).toHaveProperty("autoApprove");
 
-    const downTool = result.tools.find((t) => t.name === "rig_down")!;
+    const downTool = must(result.tools.find((t) => t.name === "rig_down"), "rig_down tool");
     expect(downTool.description).toBe("Tear down a rig");
     expect(downTool.inputSchema.required).toContain("rigId");
 
-    const restoreTool = result.tools.find((t) => t.name === "rig_restore")!;
+    const restoreTool = must(result.tools.find((t) => t.name === "rig_restore"), "rig_restore tool");
     expect(restoreTool.inputSchema.required).toContain("rigId");
     expect(restoreTool.inputSchema.required).toContain("snapshotId");
 
@@ -452,9 +461,9 @@ describe("MCP Server", () => {
     expect(names).toContain("rig_rig_validate");
 
     // Verify schema: both have required "yaml" input
-    const agentTool = result.tools.find((t) => t.name === "rig_agent_validate")!;
+    const agentTool = must(result.tools.find((t) => t.name === "rig_agent_validate"), "rig_agent_validate tool");
     expect(agentTool.inputSchema.required).toContain("yaml");
-    const rigTool = result.tools.find((t) => t.name === "rig_rig_validate")!;
+    const rigTool = must(result.tools.find((t) => t.name === "rig_rig_validate"), "rig_rig_validate tool");
     expect(rigTool.inputSchema.required).toContain("yaml");
 
     await cleanup();
@@ -521,9 +530,10 @@ describe("MCP Server", () => {
     const calledPath = must(getFn.mock.calls.find((c) => (c[0]).includes("/nodes")), "nodes request")[0];
     expect(calledPath).toBe("/api/rigs/rig-1/nodes");
     expect(result.isError).toBeUndefined();
-    const parsed = JSON.parse((result.content as { text: string }[])[0]!.text) as { nodeKind: string }[];
+    const parsed: unknown = JSON.parse(firstText(result.content));
     expect(Array.isArray(parsed)).toBe(true);
-    expect(parsed[0]!.nodeKind).toBe("agent");
+    if (!Array.isArray(parsed)) throw new Error("expected node array");
+    expect(must(parsed[0], "first node entry")).toMatchObject({ nodeKind: "agent" });
     await cleanup();
   });
 
@@ -543,9 +553,7 @@ describe("MCP Server", () => {
     expect(postFn).toHaveBeenCalled();
     expect(postFn.mock.calls[0]?.[2], "hc-w45: the shared send budget, not the client's 5 s read default").toEqual({ timeoutMs: 45_000 });
     expect(result.isError).toBeUndefined();
-    const parsed = JSON.parse((result.content as { text: string }[])[0]!.text) as { ok: boolean; sessionName: string };
-    expect(parsed.ok).toBe(true);
-    expect(parsed.sessionName).toBe("dev-impl@my-rig");
+    expect(JSON.parse(firstText(result.content))).toMatchObject({ ok: true, sessionName: "dev-impl@my-rig" });
     await cleanup();
   });
 
@@ -558,7 +566,7 @@ describe("MCP Server", () => {
     await setup({ post: postFn });
     const result = await mcpClient.callTool({ name: "rig_send", arguments: { session: "dev-impl@my-rig", text: "hello" } });
     expect(result.isError).toBe(true);
-    expect(JSON.parse((result.content as { text: string }[])[0]!.text)).toMatchObject({ ok: false, reason: "delivery_outcome_unknown" });
+    expect(JSON.parse(firstText(result.content))).toMatchObject({ ok: false, reason: "delivery_outcome_unknown" });
     await cleanup();
   });
 
@@ -601,8 +609,8 @@ describe("MCP Server", () => {
 
     expect(result.isError).toBe(true);
     expect(postFn).not.toHaveBeenCalled();
-    const parsed = JSON.parse((result.content as { text: string }[])[0]!.text) as { error: string };
-    expect(parsed.error).toContain("cannot be combined");
+    const parsed: unknown = JSON.parse(firstText(result.content));
+    expect(typeof parsed === "object" && parsed !== null && "error" in parsed ? parsed.error : undefined).toContain("cannot be combined");
     await cleanup();
   });
 
@@ -624,9 +632,7 @@ describe("MCP Server", () => {
     });
 
     expect(result.isError).toBeFalsy();
-    const parsed = JSON.parse((result.content as { text: string }[])[0]!.text) as { sender: string; body: string };
-    expect(parsed.sender).toBe("mcp");
-    expect(parsed.body).toBe("hello");
+    expect(JSON.parse(firstText(result.content))).toMatchObject({ sender: "mcp", body: "hello" });
     await cleanup();
   });
 
@@ -657,9 +663,10 @@ describe("MCP Server", () => {
     });
 
     expect(result.isError).toBeFalsy();
-    const parsed = JSON.parse((result.content as { text: string }[])[0]!.text) as { sender: string }[];
+    const parsed: unknown = JSON.parse(firstText(result.content));
     expect(Array.isArray(parsed)).toBe(true);
-    expect(parsed[0]!.sender).toBe("alice");
+    if (!Array.isArray(parsed)) throw new Error("expected chat history array");
+    expect(must(parsed[0], "first chat message")).toMatchObject({ sender: "alice" });
     await cleanup();
   });
 
@@ -676,7 +683,7 @@ describe("MCP Server", () => {
     try {
       const result = await mcpClient.callTool({ name: tool, arguments: args });
       expect(result.isError).toBe(true);
-      expect(JSON.parse((result.content as { text: string }[])[0]!.text)).toEqual(refusal);
+      expect(JSON.parse(firstText(result.content))).toEqual(refusal);
       expect(get).toHaveBeenCalledTimes(1);
       expect(get).toHaveBeenCalledWith("/api/rigs/summary");
       expect(post).not.toHaveBeenCalled();
@@ -693,7 +700,7 @@ describe("MCP Server", () => {
     try {
       const result = await mcpClient.callTool({ name: tool, arguments: args });
       expect(result.isError).toBe(true);
-      expect(JSON.parse((result.content as { text: string }[])[0]!.text)).toEqual(invalid);
+      expect(JSON.parse(firstText(result.content))).toEqual(invalid);
       expect(get).toHaveBeenCalledTimes(1);
     } finally { await cleanup(); }
   });
@@ -715,8 +722,8 @@ describe("MCP Server", () => {
     });
 
     expect(result.isError).toBe(true);
-    const parsed = JSON.parse((result.content as { text: string }[])[0]!.text) as { error: string };
-    expect(parsed.error).toContain("ambiguous");
+    const parsed: unknown = JSON.parse(firstText(result.content));
+    expect(typeof parsed === "object" && parsed !== null && "error" in parsed ? parsed.error : undefined).toContain("ambiguous");
     await cleanup();
   });
 
@@ -735,9 +742,7 @@ describe("MCP Server", () => {
 
     expect(postFn).toHaveBeenCalled();
     expect(result.isError).toBeUndefined();
-    const parsed = JSON.parse((result.content as { text: string }[])[0]!.text) as { ok: boolean; content: string };
-    expect(parsed.ok).toBe(true);
-    expect(parsed.content).toBe("pane output");
+    expect(JSON.parse(firstText(result.content))).toMatchObject({ ok: true, content: "pane output" });
     await cleanup();
   });
 });

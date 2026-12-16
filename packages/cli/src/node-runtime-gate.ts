@@ -59,7 +59,7 @@ function recordKey(cliVersion: string, nodeVersion: string): string {
 export function nodeRuntimeGate(deps: NodeRuntimeGateDeps): NodeRuntimeGateResult {
   const report = reportsOnly(deps.argv);
   // Phase 1 only: the version range. A no-op loader keeps native code out of every run.
-  const range = checkAbi({ nodeVersion: deps.nodeVersion, loadNativeAddon: () => {} });
+  const range = checkAbi({ nodeVersion: deps.nodeVersion, loadNativeAddon: () => { /* range-only check skips native addon load */ } });
   if (!range.ok) {
     deps.err(range.message);
     return report ? { proceed: true } : { proceed: false, exitCode: 1 };
@@ -130,7 +130,7 @@ export function runNodeRuntimeGate(argv: readonly string[], cliVersion: string, 
     cliVersion,
     argv,
     readRecord: () => readRuntimeRecord(file),
-    writeRecord: (text) => writeRuntimeRecord(file, text),
+    writeRecord: (text) => { writeRuntimeRecord(file, text); },
     canWriteRecord: () => configuredPathConflict(openrigHome, nodeInstancePrivacy()) === null,
     loadNativeAddon: () => { require("better-sqlite3"); },
     openNativeDatabase: () => openInChildProcess(require.resolve("better-sqlite3"), spawnSync),

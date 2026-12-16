@@ -57,9 +57,10 @@ function stringLiteralText(node: ts.Node | undefined): string | null {
 export function normalizeFlag(flagsArg: string): string | null {
   const tokens = flagsArg.split(/[\s,]+/).filter(Boolean);
   const longs = tokens.filter((t) => t.startsWith("--"));
-  if (longs.length > 0) return longs[longs.length - 1]!;
+  const lastLong = longs[longs.length - 1];
+  if (lastLong !== undefined) return lastLong;
   const shorts = tokens.filter((t) => /^-[^-]/.test(t));
-  return shorts.length > 0 ? shorts[0]! : null;
+  return shorts[0] ?? null;
 }
 
 function unwrap(e: ts.Expression): ts.Expression {
@@ -90,7 +91,8 @@ function extractFile(fileName: string, text: string): CmdNode[] {
   const inProgress: Set<string> = new Set();
 
   function rootOfFunction(name: string): CmdNode | null {
-    if (fnRoots.has(name)) return fnRoots.get(name)!;
+    const cached = fnRoots.get(name);
+    if (cached !== undefined) return cached;
     if (inProgress.has(name)) return null; // cycle guard
     const decl = fnDecls.get(name);
     if (!decl || !decl.body) {

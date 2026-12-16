@@ -25,6 +25,7 @@ import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { censusTimeout } from "../../daemon/test/helpers/wait-timeout.js";
+import { must } from "./helpers/must.js";
 
 function isDaemonMethod(source: string, owner: string | undefined, method: string | undefined): boolean {
   return owner === "DaemonClient" &&
@@ -92,11 +93,12 @@ function buildProgramEvaluator(
     });
     parsedConfigsCache.set(root, parsed);
   }
+  const compilerOptions = must(parsed[0], "parsed cli tsconfig").options;
   let baseProgram = baseProgramCache.get(root);
   if (!baseProgram) {
     const baseRootNames = [...new Set(parsed.flatMap((p) => p.fileNames))];
-    const baseHost = ts.createCompilerHost(parsed[0]!.options);
-    baseProgram = ts.createProgram(baseRootNames, parsed[0]!.options, baseHost);
+    const baseHost = ts.createCompilerHost(compilerOptions);
+    baseProgram = ts.createProgram(baseRootNames, compilerOptions, baseHost);
     baseProgramCache.set(root, baseProgram);
     programCache.set(JSON.stringify([root, "", "", ""]), baseProgram);
   }
@@ -112,10 +114,10 @@ function buildProgramEvaluator(
           path.join(root, "packages/cli/src/host-registry.ts"),
         ])]
       : [...new Set(parsed.flatMap((p) => p.fileNames))];
-    const host = ts.createCompilerHost(parsed[0]!.options);
+    const host = ts.createCompilerHost(compilerOptions);
     const readFile = host.readFile.bind(host);
     const overlayAbs = overlay ? path.resolve(root, overlay.file) : null;
-    host.readFile = (file) => overlayAbs !== null && path.resolve(file) === overlayAbs ? overlay!.text : readFile(file);
+    host.readFile = (file) => overlay && overlayAbs !== null && path.resolve(file) === overlayAbs ? overlay.text : readFile(file);
     const origGetSourceFile = host.getSourceFile.bind(host);
     host.getSourceFile = (fileName, languageVersionOrOptions, onError, shouldCreateNewSourceFile) => {
       if (!shouldCreateNewSourceFile && path.resolve(fileName) !== overlayAbs) {
@@ -124,7 +126,7 @@ function buildProgramEvaluator(
       }
       return origGetSourceFile(fileName, languageVersionOrOptions, onError, shouldCreateNewSourceFile);
     };
-    program = ts.createProgram(rootNames, parsed[0]!.options, host, baseProgram);
+    program = ts.createProgram(rootNames, compilerOptions, host, baseProgram);
     programCache.set(programKey, program);
   }
   const checker = program.getTypeChecker();
@@ -186,14 +188,21 @@ function buildProgramEvaluator(
     }
     return false;
   };
+  const getDeclName = (decl: ts.SignatureDeclaration | ts.JSDocSignature): string | undefined =>
+    (ts.isFunctionDeclaration(decl) || ts.isFunctionExpression(decl) || ts.isMethodDeclaration(decl) ||
+      ts.isMethodSignature(decl) || ts.isGetAccessorDeclaration(decl) || ts.isSetAccessorDeclaration(decl)
+      ? decl.name?.getText()
+      : undefined);
+  const parentOf = (n: ts.Node): ts.Node | undefined => (ts.isSourceFile(n) ? undefined : n.parent);
   for (const file of scanFiles) {
     const collect = (node: ts.Node): void => {
-      if ((ts.isVariableDeclaration(node) || ts.isParameter(node) || ts.isPropertyDeclaration(node) || ts.isPropertySignature(node)) && node.name) {
+      if (ts.isVariableDeclaration(node) || ts.isParameter(node) || ts.isPropertyDeclaration(node) || ts.isPropertySignature(node)) {
         const target = symbolOf(node.name);
-        if (target && ((node.type && hasFetchType(node.type)) || ("initializer" in node && node.initializer &&
-            ts.isIdentifier(node.initializer) && node.initializer.text === "fetch" &&
-            checker.getSymbolAtLocation(node.initializer)?.declarations?.some((declaration) => declaration.getSourceFile().isDeclarationFile)))) storedFetch.add(target);
-        if (target && "initializer" in node && node.initializer) assignments.push({ target, value: node.initializer });
+        const initializer = ts.isPropertySignature(node) ? undefined : node.initializer;
+        if (target && ((node.type && hasFetchType(node.type)) || (initializer &&
+            ts.isIdentifier(initializer) && initializer.text === "fetch" &&
+            checker.getSymbolAtLocation(initializer)?.declarations?.some((declaration) => declaration.getSourceFile().isDeclarationFile)))) storedFetch.add(target);
+        if (target && initializer) assignments.push({ target, value: initializer });
       }
       if (ts.isBindingElement(node) && ts.isObjectBindingPattern(node.parent) && ts.isIdentifier(node.name)) {
         const owner = node.parent.parent;
@@ -250,7 +259,7 @@ function buildProgramEvaluator(
             const supplied = checker.getResolvedSignature(argument)?.declaration;
             const owner = supplied?.parent;
             const source = supplied ? path.relative(root, supplied.getSourceFile().fileName).split(path.sep).join("/") : "";
-            const method = supplied && "name" in supplied ? supplied.name?.getText() : undefined;
+            const method = supplied ? getDeclName(supplied) : undefined;
             if (!isDaemonMethod(source, owner && ts.isClassDeclaration(owner) ? owner.name?.text : undefined, method) || method !== "homeFetch") return;
             const parameter = target.parameters[index];
             const symbol = parameter && symbolOf(parameter.name);
@@ -329,7 +338,7 @@ function buildProgramEvaluator(
         if (declaration) {
           const owner = declaration.parent;
           const source = path.relative(root, declaration.getSourceFile().fileName).split(path.sep).join("/");
-          const method = "name" in declaration ? declaration.name?.getText() : undefined;
+          const method = getDeclName(declaration);
           const alias = ts.isIdentifier(node.expression) ? checker.getSymbolAtLocation(node.expression) : undefined;
           let structuralClient = false;
           let invoked: ts.Expression = node.expression;
@@ -341,7 +350,7 @@ function buildProgramEvaluator(
           }
           const direct = (alias !== undefined && homeFetchAliases.has(alias)) ||
               structuralClient ||
-              isDaemonMethod(source, owner && ts.isClassDeclaration(owner) ? owner.name?.text : undefined, method) ||
+              isDaemonMethod(source, ts.isClassDeclaration(owner) ? owner.name?.text : undefined, method) ||
               isRemoteDaemonOp(source, method);
           calls.push({ node, declaration, direct, source: relative });
           if (direct) reached.add(containing);
@@ -382,9 +391,9 @@ function buildProgramEvaluator(
           reached.add(containing);
         }
       }
-      ts.forEachChild(node, (child) => visit(child, containing));
+      ts.forEachChild(node, (child) => { visit(child, containing); });
     };
-    ts.forEachChild(file, (child) => visit(child, file));
+    ts.forEachChild(file, (child) => { visit(child, file); });
   }
   let changed = true;
   while (changed) {
@@ -399,18 +408,21 @@ function buildProgramEvaluator(
   const baseFiles = new Set([...reached].map((node) => path.relative(root, node.getSourceFile().fileName).split(path.sep).join("/")));
   const baseSites: Map<string, number> = new Map();
   function recordSiteInto(targetSites: Map<string, number>, node: ts.Node, source: string, method: string): void {
-    let enclosing: ts.Node | undefined = node.parent;
+    let enclosing: ts.Node | undefined = parentOf(node);
     let name = "<module>";
     while (enclosing) {
-      if (ts.isFunctionLike(enclosing) && "name" in enclosing && enclosing.name) {
-        name = enclosing.name.getText();
-        break;
+      if (ts.isFunctionLike(enclosing)) {
+        const fnName = getDeclName(enclosing);
+        if (fnName) {
+          name = fnName;
+          break;
+        }
       }
       if ((ts.isArrowFunction(enclosing) || ts.isFunctionExpression(enclosing)) && ts.isVariableDeclaration(enclosing.parent)) {
         name = enclosing.parent.name.getText();
         break;
       }
-      enclosing = enclosing.parent;
+      enclosing = parentOf(enclosing);
     }
     const key = `${source}:${name}:${method}`;
     targetSites.set(key, (targetSites.get(key) ?? 0) + 1);
@@ -420,8 +432,7 @@ function buildProgramEvaluator(
     let invoked: ts.Expression = node.expression;
     while (ts.isParenthesizedExpression(invoked) || ts.isAsExpression(invoked) || ts.isTypeAssertionExpression(invoked) ||
       ts.isNonNullExpression(invoked) || ts.isSatisfiesExpression(invoked)) invoked = invoked.expression;
-    const method = "name" in declaration ? declaration.name?.getText() ?? (ts.isPropertyAccessExpression(invoked) ? invoked.name.text : invoked.getText()) :
-      ts.isPropertyAccessExpression(invoked) ? invoked.name.text : invoked.getText();
+    const method = getDeclName(declaration) ?? (ts.isPropertyAccessExpression(invoked) ? invoked.name.text : invoked.getText());
     recordSiteInto(baseSites, node, source, method);
   }
   // A reference cannot replace a call's count: that would hide the newly injected site.
@@ -431,7 +442,7 @@ function buildProgramEvaluator(
   // listed in KNOWN_NON_DAEMON_API_ORIGINS (or non-/api routes and opaque non-daemon params) are excluded.
   const daemonWrappers: Set<ts.Node> = new Set();
   const isClient = (node: ts.Node): boolean => {
-    for (let current: ts.Node | undefined = node; current; current = current.parent) {
+    for (let current: ts.Node | undefined = node; current; current = parentOf(current)) {
       if (ts.isClassDeclaration(current)) {
         const source = path.relative(root, current.getSourceFile().fileName).split(path.sep).join("/");
         return current.name?.text === "DaemonClient" && /packages\/(cli\/src\/client|tui\/src\/daemon-client)\.ts$/.test(source);
@@ -444,25 +455,25 @@ function buildProgramEvaluator(
         (ts.isCallExpression(node.parent) && node.parent.expression === node && node.parent.arguments.some((arg) => arg.getText().includes("/api/"))))) daemonWrappers.add(declaration);
   }
   const inDaemonWrapper = (node: ts.Node): boolean => {
-    for (let current: ts.Node | undefined = node.parent; current; current = current.parent) {
+    for (let current: ts.Node | undefined = parentOf(node); current; current = parentOf(current)) {
       if (daemonWrappers.has(current)) return true;
       if (ts.isVariableDeclaration(current) && current.initializer && ts.isArrowFunction(current.initializer) &&
           current.type && hasFetchType(current.type)) {
         const symbol = symbolOf(current.name);
         // A callback installed as a daemon client's fetch is invoked by that client.
         const file = current.getSourceFile();
-        let installed = false;
+        const installState = { installed: false };
         const findInstall = (n: ts.Node): void => {
           if (ts.isNewExpression(n) && n.expression.getText() === "DaemonClient" &&
               n.arguments?.some((arg) => {
                 let found = false;
                 const find = (child: ts.Node): void => { if (symbolOf(child) === symbol) found = true; ts.forEachChild(child, find); };
                 find(arg); return found;
-              })) installed = true;
+              })) installState.installed = true;
           ts.forEachChild(n, findInstall);
         };
         findInstall(file);
-        if (installed) return true;
+        if (installState.installed) return true;
       }
     }
     return false;
@@ -570,12 +581,14 @@ function buildProgramEvaluator(
       return out;
     }
     if (isNewUrlExpr(cur) && cur.arguments && cur.arguments.length >= 1) {
-      const first = resolveStaticString(cur.arguments[0]!, nextVisited);
+      const [arg0, arg1] = cur.arguments;
+      if (!arg0) return null;
+      const first = resolveStaticString(arg0, nextVisited);
       if (first === null) return null;
-      if (cur.arguments.length === 1) {
+      if (!arg1) {
         try { return new URL(first).href; } catch { return first; }
       }
-      const second = resolveStaticString(cur.arguments[1]!, nextVisited);
+      const second = resolveStaticString(arg1, nextVisited);
       if (second === null) return null;
       try { return new URL(first, second).href; } catch { return hasSchemeOrProtocolRelative(first) ? first : `${second}${first}`; }
     }
@@ -683,7 +696,7 @@ function buildProgramEvaluator(
     if (ts.isPropertyAccessExpression(cur) && (cur.name.text === "OPENRIG_URL" || cur.name.text === "RIGGED_URL")) {
       return isEnvObj(cur.expression);
     }
-    if (ts.isElementAccessExpression(cur) && cur.argumentExpression && ts.isStringLiteralLike(cur.argumentExpression) &&
+    if (ts.isElementAccessExpression(cur) && ts.isStringLiteralLike(cur.argumentExpression) &&
         (cur.argumentExpression.text === "OPENRIG_URL" || cur.argumentExpression.text === "RIGGED_URL")) {
       return isEnvObj(cur.expression);
     }
@@ -840,22 +853,24 @@ function buildProgramEvaluator(
     const staticFull = resolveStaticString(cur);
     if (staticFull !== null) return classifyStaticUrl(staticFull);
     if (isNewUrlExpr(cur) && cur.arguments && cur.arguments.length >= 1) {
-      if (cur.arguments.length === 1) return classifyArg(cur.arguments[0]!, contextFile, nextVisited);
-      const firstStatic = resolveStaticString(cur.arguments[0]!);
+      const [arg0, arg1] = cur.arguments;
+      if (!arg0) return "forwarded";
+      if (!arg1) return classifyArg(arg0, contextFile, nextVisited);
+      const firstStatic = resolveStaticString(arg0);
       if (firstStatic !== null) {
         if (hasSchemeOrProtocolRelative(firstStatic)) return classifyStaticUrl(firstStatic);
         const normalizedPath = firstStatic.startsWith("/") ? firstStatic : `/${firstStatic}`;
-        return classifyDynamicBase(cur.arguments[1]!, normalizedPath, contextFile, nextVisited);
+        return classifyDynamicBase(arg1, normalizedPath, contextFile, nextVisited);
       }
-      const firstSynthetic = materializeSyntheticString(cur.arguments[0]!, nextVisited);
+      const firstSynthetic = materializeSyntheticString(arg0, nextVisited);
       if (firstSynthetic !== null && !firstSynthetic.startsWith("__dyn__")) {
         if (hasSchemeOrProtocolRelative(firstSynthetic)) return classifyStaticUrl(firstSynthetic);
         const normalizedPath = firstSynthetic.startsWith("/") ? firstSynthetic : `/${firstSynthetic}`;
-        return classifyDynamicBase(cur.arguments[1]!, normalizedPath, contextFile, nextVisited);
+        return classifyDynamicBase(arg1, normalizedPath, contextFile, nextVisited);
       }
-      const firstVerdict = classifyArg(cur.arguments[0]!, contextFile, nextVisited);
+      const firstVerdict = classifyArg(arg0, contextFile, nextVisited);
       if (firstVerdict === "counted") return "counted";
-      const baseVerdict = classifyDynamicBase(cur.arguments[1]!, "/api/__dyn__", contextFile, nextVisited);
+      const baseVerdict = classifyDynamicBase(arg1, "/api/__dyn__", contextFile, nextVisited);
       if (baseVerdict === "counted" || baseVerdict === "excluded-allowlisted") return baseVerdict;
       return "forwarded";
     }
@@ -881,7 +896,9 @@ function buildProgramEvaluator(
     }
     if (ts.isBinaryExpression(cur) && cur.operatorToken.kind === ts.SyntaxKind.PlusToken) {
       const parts = flattenPlus(cur);
-      const firstStatic = resolveStaticString(parts[0]!);
+      const firstPart = parts[0];
+      if (!firstPart) return "excluded-non-api";
+      const firstStatic = resolveStaticString(firstPart);
       const suffix = parts.slice(1).map((p) => materializeSyntheticString(p, nextVisited) ?? "__dyn__").join("");
       if (firstStatic !== null) {
         if (isRelativeApiPrefix(firstStatic)) return "counted";
@@ -894,8 +911,8 @@ function buildProgramEvaluator(
         }
         return "excluded-non-api";
       }
-      if (isApiSuffix(suffix)) return classifyDynamicBase(parts[0]!, suffix, contextFile, nextVisited);
-      const firstSynthetic = materializeSyntheticString(parts[0]!, nextVisited);
+      if (isApiSuffix(suffix)) return classifyDynamicBase(firstPart, suffix, contextFile, nextVisited);
+      const firstSynthetic = materializeSyntheticString(firstPart, nextVisited);
       if (firstSynthetic !== null && !firstSynthetic.startsWith("__dyn__")) {
         const combined = firstSynthetic + suffix;
         if (isRelativeApiPrefix(combined)) return "counted";
@@ -1097,7 +1114,7 @@ describe("workspaces-cmkn: a refused terminal-class verb prints the daemon's wha
     const d = daemon();
     const out = await run(() => reconcileSessionCommand(d.deps).parseAsync(["node", "reconcile-session", "dev@my-rig"]));
     expect(d.seen).toContainEqual({ path: "/api/sessions/dev%40my-rig/reconcile", status: 403 });
-    expectHintUnder(out.stderr, String(BODY["message"]).split(":")[0]!);
+    expectHintUnder(out.stderr, must(String(BODY["message"]).split(":")[0], "refusal message prefix"));
     expect(out.exitCode).toBe(1);
   });
 
@@ -1115,7 +1132,7 @@ describe("workspaces-cmkn: a refused terminal-class verb prints the daemon's wha
     const d = daemon();
     const out = await run(() => seatCommand({ ...d.deps, readStdin: () => Promise.resolve("synthetic-resume") }).parseAsync(["node", "seat", "set-resume-token", "dev@my-rig", "--token-stdin", "--reason", "checked"]));
     expect(d.seen).toContainEqual({ path: "/api/sessions/dev%40my-rig/resume-token", status: 403 });
-    expectHintUnder(out.stderr, `error: ${String(BODY["message"]).split(":")[0]!}`);
+    expectHintUnder(out.stderr, `error: ${must(String(BODY["message"]).split(":")[0], "refusal message prefix")}`);
     expect(out.exitCode).toBe(1);
   });
 
@@ -1123,7 +1140,7 @@ describe("workspaces-cmkn: a refused terminal-class verb prints the daemon's wha
     const d = daemon();
     const human = await run(() => seatCommand(d.deps).parseAsync(["node", "seat", "set-env-passthrough", "dev@my-rig", "--env", "TYPESAFE_API_KEY", "--reason", "qfjq"]));
     expect(d.seen).toContainEqual({ path: "/api/seat/set-env-passthrough/dev%40my-rig", status: 403 });
-    expectHintUnder(human.stderr, String(BODY["message"]).split(":")[0]!);
+    expectHintUnder(human.stderr, must(String(BODY["message"]).split(":")[0], "refusal message prefix"));
     expect(human.exitCode).toBe(1);
 
     const json = await run(() => seatCommand(d.deps).parseAsync(["node", "seat", "set-env-passthrough", "dev@my-rig", "--env", "TYPESAFE_API_KEY", "--reason", "qfjq", "--json"]));
@@ -1136,7 +1153,7 @@ describe("workspaces-cmkn: a refused terminal-class verb prints the daemon's wha
     const d = daemon();
     const human = await run(() => seatCommand(d.deps).parseAsync(["node", "seat", "set-code-mode", "dev@my-rig", "on", "--reason", "q0ygw5"]));
     expect(d.seen).toContainEqual({ path: "/api/seat/set-code-mode/dev%40my-rig", status: 403 });
-    expectHintUnder(human.stderr, String(BODY["message"]).split(":")[0]!);
+    expectHintUnder(human.stderr, must(String(BODY["message"]).split(":")[0], "refusal message prefix"));
     expect(human.exitCode).toBe(1);
 
     const json = await run(() => seatCommand(d.deps).parseAsync(["node", "seat", "set-code-mode", "dev@my-rig", "on", "--reason", "q0ygw5", "--json"]));
@@ -1657,6 +1674,19 @@ describe("workspaces-yvkm: classify daemon callers and guard the existing call-s
     const sites = daemonCalls(root, fixture).sites;
     expect(sites.get(`${fixture}:wrappedCalls:${method}`)).toBe(1);
     expect(sites.has(`${fixture}:wrappedCalls:${method}#reference`)).toBe(false);
+  });
+  it("counts a NonNullExpression-wrapped call once without inventing a reference", () => {
+    const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
+    const fixture = "packages/cli/test/fixtures/refusal-hint-reference.ts";
+    const text = [
+      "import { DaemonClient } from \"../../src/client.js\";",
+      "export function wrappedNonNull(client: DaemonClient) {",
+      "  return (client.getText as typeof client.getText | undefined)!(\"/nonnull\");",
+      "}",
+    ].join("\n");
+    const sites = daemonCalls(root, fixture, { file: fixture, text }).sites;
+    expect(sites.get(`${fixture}:wrappedNonNull:getText`)).toBe(1);
+    expect(sites.has(`${fixture}:wrappedNonNull:getText#reference`)).toBe(false);
   });
   // Retain the historical route and wrapper census alongside the typed daemon-call census.
   const SENDS_TOKEN = /\b(homeFetch|transportBroadcastOptions)\b/;

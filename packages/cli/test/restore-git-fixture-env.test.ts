@@ -11,7 +11,7 @@ it("restores every supported Git fixture key to its saved value or absence", () 
     const saved = Object.fromEntries(GIT_FIXTURE_ENV_KEYS.map((key) => [key, `saved-${key}`]));
     restoreGitFixtureEnv(saved);
     for (const key of GIT_FIXTURE_ENV_KEYS) expect(process.env[key]).toBe(saved[key]);
-    expect(() => restoreGitFixtureEnv({ UNLISTED_GIT_KEY: undefined })).toThrow(/Unknown Git fixture environment keys/);
+    expect(() => { restoreGitFixtureEnv({ UNLISTED_GIT_KEY: undefined }); }).toThrow(/Unknown Git fixture environment keys/);
   } finally {
     restoreGitFixtureEnv(original);
   }

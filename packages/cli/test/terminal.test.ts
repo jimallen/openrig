@@ -7,6 +7,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { asDaemonClient } from "./helpers/mock-daemon-client.js";
 import type { TerminalDeps } from "../src/commands/terminal.js";
 import { createProgram } from "../src/index.js";
+import { must } from "./helpers/must.js";
 
 vi.mock("../src/daemon-lifecycle.js", async () => {
   const actual = await vi.importActual<Record<string, unknown>>("../src/daemon-lifecycle.js");
@@ -60,16 +61,15 @@ describe("rig terminal CLI", () => {
   beforeEach(() => {
     logs = [];
     vi.spyOn(console, "log").mockImplementation((...a) => logs.push(a.join(" ")));
-    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
     process.exitCode = undefined;
   });
 
   it("registers open/views/status subcommands", () => {
     const { deps } = makeDeps();
     const program = createProgram({ terminalDeps: deps });
-    const cmd = program.commands.find((c) => c.name() === "terminal");
-    expect(cmd).toBeDefined();
-    expect(cmd!.commands.map((c) => c.name()).sort()).toEqual(["open", "status", "views"]);
+    const cmd = must(program.commands.find((c) => c.name() === "terminal"), "terminal command");
+    expect(cmd.commands.map((c) => c.name()).sort()).toEqual(["open", "status", "views"]);
   });
 
   it("open POSTs /api/terminal/open with view + provider", async () => {
@@ -79,8 +79,8 @@ describe("rig terminal CLI", () => {
     const program = createProgram({ terminalDeps: deps });
     program.exitOverride();
     await program.parseAsync(["node", "rig", "terminal", "open", "acme-build", "--provider", "herdr", "--json"]);
-    const call = calls.find((c) => c.path === "/api/terminal/open");
-    expect(call!.body).toEqual({ view: "acme-build", provider: "herdr", viewportColumns: TEST_COLUMNS });
+    const call = must(calls.find((c) => c.path === "/api/terminal/open"), "POST /api/terminal/open call");
+    expect(call.body).toEqual({ view: "acme-build", provider: "herdr", viewportColumns: TEST_COLUMNS });
   });
 
   it("open with a partial (some opened, some named) is a SUCCESS — exit 0", async () => {
@@ -102,7 +102,7 @@ describe("rig terminal CLI", () => {
     const { deps } = makeDeps({
       routes: { "POST /api/terminal/open": { status: 200, data: { ...opened(["a-seat"]), notes: ['A workspace named "acme-build" already exists, so this one is "acme-build (2)".'] } } },
     });
-    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const log = vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
     try {
       const program = createProgram({ terminalDeps: deps });
       program.exitOverride();
@@ -129,7 +129,7 @@ describe("rig terminal CLI", () => {
     program.exitOverride();
     await program.parseAsync(["node", "rig", "terminal", "open", "saved:kernel", "--provider", "herdr", ...(json ? ["--json"] : [])]);
     expect(process.exitCode).toBe(1);
-    if (json) expect(JSON.parse(logs[0]!)).toEqual(result);
+    if (json) expect(JSON.parse(must(logs[0], "first JSON log line"))).toEqual(result);
     else expect(logs.join("\n")).toContain(command);
   });
 
@@ -152,7 +152,7 @@ describe("rig terminal CLI", () => {
     expect(process.exitCode).toBe(2);
     const output = [...logs, ...vi.mocked(console.error).mock.calls.map(args => args.join(" "))].join("\n");
     expect(output).toContain("terminal_service_unavailable");
-    if (json) expect(JSON.parse(logs[0]!)).toEqual({ error: "terminal_service_unavailable" });
+    if (json) expect(JSON.parse(must(logs[0], "first JSON log line"))).toEqual({ error: "terminal_service_unavailable" });
   });
 
   it.each([404, 409])("keeps structured %s open errors human-readable", async (status) => {
@@ -184,7 +184,7 @@ describe("rig terminal CLI", () => {
     const program = createProgram({ terminalDeps: deps });
     program.exitOverride();
     await program.parseAsync(["node", "rig", "terminal", "status", "--provider", "herdr", "--json"]);
-    const call = calls.find((c) => c.method === "GET" && c.path.startsWith("/api/terminal/status"));
-    expect(call!.path).toContain("provider=herdr");
+    const call = must(calls.find((c) => c.method === "GET" && c.path.startsWith("/api/terminal/status")), "GET /api/terminal/status call");
+    expect(call.path).toContain("provider=herdr");
   });
 });

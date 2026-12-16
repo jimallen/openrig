@@ -249,7 +249,8 @@ export function validateReadOnlyRigArgs(args: readonly string[]): RigValidationR
   if (v0 === "ps") {
     const out = ["ps"];
     for (let i = 1; i < args.length; i++) {
-      const flag = args[i]!;
+      const flag = args[i];
+      if (flag === undefined) break;
       if (flag === "--all") {
         out.push("--all");
       } else if (flag === "--rig") {
@@ -266,17 +267,19 @@ export function validateReadOnlyRigArgs(args: readonly string[]): RigValidationR
 
   // 2. `seat status <seatRef>`
   if (v0 === "seat" && v1 === "status") {
-    if (args.length !== 3 || rejectUnsafeValue(args[2]!)) {
+    const seatRef = args[2];
+    if (args.length !== 3 || seatRef === undefined || rejectUnsafeValue(seatRef)) {
       return { ok: false, code: "rig_arg_denied", reason: "seat status requires exactly one <seatRef> argument" };
     }
-    return { ok: true, verb: "seat status", safeArgv: ["seat", "status", args[2]!, "--json"] };
+    return { ok: true, verb: "seat status", safeArgv: ["seat", "status", seatRef, "--json"] };
   }
 
   // 3. `queue list` [--to <session>] [--state <state>] [--limit <1..50>]
   if (v0 === "queue" && v1 === "list") {
     const out = ["queue", "list"];
     for (let i = 2; i < args.length; i++) {
-      const flag = args[i]!;
+      const flag = args[i];
+      if (flag === undefined) break;
       if (flag === "--to" || flag === "--state") {
         const val = args[++i];
         if (!val || rejectUnsafeValue(val)) return { ok: false, code: "rig_arg_denied", reason: `queue list ${flag} requires a value` };
@@ -302,7 +305,8 @@ export function validateReadOnlyRigArgs(args: readonly string[]): RigValidationR
     }
     const out = ["queue", "transitions", qitemId];
     for (let i = 3; i < args.length; i++) {
-      const flag = args[i]!;
+      const flag = args[i];
+      if (flag === undefined) break;
       if (flag === "--limit") {
         const val = args[++i];
         const parsed = val ? parseBoundedLimit(val) : null;
@@ -318,25 +322,28 @@ export function validateReadOnlyRigArgs(args: readonly string[]): RigValidationR
 
   // 5. `graph inspect <graphId>`
   if (v0 === "graph" && v1 === "inspect") {
-    if (args.length !== 3 || rejectUnsafeValue(args[2]!)) {
+    const graphId = args[2];
+    if (args.length !== 3 || graphId === undefined || rejectUnsafeValue(graphId)) {
       return { ok: false, code: "rig_arg_denied", reason: "graph inspect requires exactly one <graphId> argument" };
     }
-    return { ok: true, verb: "graph inspect", safeArgv: ["graph", "inspect", args[2]!, "--json"] };
+    return { ok: true, verb: "graph inspect", safeArgv: ["graph", "inspect", graphId, "--json"] };
   }
 
   // 6. `workflow inspect <instanceId>`
   if (v0 === "workflow" && v1 === "inspect") {
-    if (args.length !== 3 || rejectUnsafeValue(args[2]!)) {
+    const instanceId = args[2];
+    if (args.length !== 3 || instanceId === undefined || rejectUnsafeValue(instanceId)) {
       return { ok: false, code: "rig_arg_denied", reason: "workflow inspect requires exactly one <instanceId> argument" };
     }
-    return { ok: true, verb: "workflow inspect", safeArgv: ["workflow", "inspect", args[2]!, "--json"] };
+    return { ok: true, verb: "workflow inspect", safeArgv: ["workflow", "inspect", instanceId, "--json"] };
   }
 
   // 7. `usage` [--rig <ref>] [--since <window>]
   if (v0 === "usage") {
     const out = ["usage"];
     for (let i = 1; i < args.length; i++) {
-      const flag = args[i]!;
+      const flag = args[i];
+      if (flag === undefined) break;
       if (flag === "--rig" || flag === "--since") {
         const val = args[++i];
         if (!val || rejectUnsafeValue(val)) return { ok: false, code: "rig_arg_denied", reason: `usage ${flag} requires a value` };

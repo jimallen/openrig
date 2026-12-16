@@ -61,14 +61,14 @@ import { TopologyTableView } from "../src/components/topology/TopologyTableView.
 
 describe("TopologyTableView P0-1 regression: no rules-of-hooks crash on first-render-before-rigs-resolved", () => {
   it("mounts cleanly when /api/rigs/summary has not yet resolved (mobile P5-9 first-render path)", async () => {
-    let resolveSummary: ((value: unknown) => void) | null = null;
+    const summaryGate: { resolve: ((value: unknown) => void) | null } = { resolve: null };
     mockFetch.mockImplementation(async (url: string) => {
       if (url.includes("/api/rigs/summary")) {
         // Hold the summary promise so first render sees rigs=undefined,
         // then resolve it → second render sees rigs=[N]. Pre-fix, this
         // sequence crashed (hook count 0 → N).
         return new Promise((resolve) => {
-          resolveSummary = (value) => {
+          summaryGate.resolve = (value) => {
             resolve(new Response(JSON.stringify(value)));
           };
         });
@@ -86,7 +86,9 @@ describe("TopologyTableView P0-1 regression: no rules-of-hooks crash on first-re
 
     // Now resolve the summary with multiple rigs — hook count would
     // change under the old shape; under the fix (useQueries) it stays at 1.
-    resolveSummary!([
+    const resolveSummary = summaryGate.resolve;
+    if (!resolveSummary) throw new Error("Expected /api/rigs/summary fetch to have started");
+    resolveSummary([
       { id: "rig-1", name: "rig-1" },
       { id: "rig-2", name: "rig-2" },
       { id: "rig-3", name: "rig-3" },

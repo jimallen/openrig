@@ -5,7 +5,7 @@ import { statusGuardMessage, daemonStatusGuard } from "../src/daemon-lifecycle.j
 
 describe("B8-1b — epistemic-matched precheck language (the ONE helper)", () => {
   let errSpy: MockInstance<typeof console.error>;
-  beforeEach(() => { errSpy = vi.spyOn(console, "error").mockImplementation(() => {}); process.exitCode = undefined; });
+  beforeEach(() => { errSpy = vi.spyOn(console, "error").mockImplementation(() => { /* noop */ }); process.exitCode = undefined; });
   afterEach(() => { errSpy.mockRestore(); process.exitCode = undefined; });
 
   it("UNVERIFIED renders may-be-busy-or-stopped — NEVER 'not running' (down ≠ busy)", () => {
@@ -68,8 +68,8 @@ import { DaemonTimeoutError, DaemonConnectionError } from "../src/client.js";
 
 describe("B8-2 — send transport honesty (indeterminate ≠ failed)", () => {
   let errSpy2: MockInstance<typeof console.error>;
-  beforeEach(() => { errSpy2 = vi.spyOn(console, "error").mockImplementation(() => {}); });
-  afterEach(() => errSpy2.mockRestore());
+  beforeEach(() => { errSpy2 = vi.spyOn(console, "error").mockImplementation(() => { /* noop */ }); });
+  afterEach(() => { errSpy2.mockRestore(); });
 
   it("a TIMEOUT renders delivery-unconfirmed + reconcile-by-effect — NEVER 'was not sent'", () => {
     printTransportFailureForTest(new DaemonTimeoutError("Request to /api/transport/send timed out after 5000ms"));

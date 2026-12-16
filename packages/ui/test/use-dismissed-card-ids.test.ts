@@ -46,7 +46,7 @@ describe("useDismissedCardIds — string-keyed dismissal", () => {
 
   it("dismiss(id) adds id to the set and persists", () => {
     const { result } = renderHook(() => useDismissedCardIds(["a", "b"]));
-    act(() => result.current.dismiss("a"));
+    act(() => { result.current.dismiss("a"); });
     expect(result.current.dismissedIds.has("a")).toBe(true);
     const stored = JSON.parse(localStorage.getItem(DISMISSED_CARD_IDS_STORAGE_KEY) ?? "[]") as string[];
     expect(stored).toContain("a");
@@ -55,7 +55,7 @@ describe("useDismissedCardIds — string-keyed dismissal", () => {
   it("undismiss(id) removes id from the set and persists", () => {
     localStorage.setItem(DISMISSED_CARD_IDS_STORAGE_KEY, JSON.stringify(["a", "b"]));
     const { result } = renderHook(() => useDismissedCardIds(["a", "b"]));
-    act(() => result.current.undismiss("a"));
+    act(() => { result.current.undismiss("a"); });
     expect(result.current.dismissedIds.has("a")).toBe(false);
     expect(result.current.dismissedIds.has("b")).toBe(true);
   });
@@ -66,7 +66,7 @@ describe("useDismissedCardIds — string-keyed dismissal", () => {
     const { result } = renderHook(() =>
       useDismissedCardIds(["queue-attention-q1", "queue-attention-q2", "queue-attention-q3"]),
     );
-    act(() => result.current.dismiss("queue-attention-q1"));
+    act(() => { result.current.dismiss("queue-attention-q1"); });
     expect(result.current.dismissedIds.has("queue-attention-q1")).toBe(true);
     expect(result.current.dismissedIds.has("queue-attention-q2")).toBe(false);
     expect(result.current.dismissedIds.has("queue-attention-q3")).toBe(false);
@@ -91,8 +91,8 @@ describe("useDismissedCardIds — string-keyed dismissal", () => {
 
   it("dismiss is idempotent — calling twice doesn't double-add or churn storage", () => {
     const { result } = renderHook(() => useDismissedCardIds(["a"]));
-    act(() => result.current.dismiss("a"));
-    act(() => result.current.dismiss("a"));
+    act(() => { result.current.dismiss("a"); });
+    act(() => { result.current.dismiss("a"); });
     expect(result.current.dismissedIds.size).toBe(1);
   });
 

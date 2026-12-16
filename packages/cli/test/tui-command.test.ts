@@ -19,7 +19,7 @@ describe("rig tui — alias of the bare-rig front-door mission-control path (no 
   it("daemon UP + TTY stdout → delegates to the SAME launch path (launchTui called, exits its code)", async () => {
     const launchTui = vi.fn(() => Promise.resolve(0));
     const exit = vi.fn();
-    await run({ stdoutIsTTY: true, probeDaemon: () => Promise.resolve(true), launchTui, exit, err: () => {} });
+    await run({ stdoutIsTTY: true, probeDaemon: () => Promise.resolve(true), launchTui, exit, err: () => { /* noop */ } });
     expect(launchTui).toHaveBeenCalledTimes(1);
     expect(exit).toHaveBeenCalledWith(0);
   });
@@ -37,7 +37,7 @@ describe("rig tui — alias of the bare-rig front-door mission-control path (no 
   it("stdout NOT a TTY → degrades (same TTY-awareness on stdout), never launches into a pipe", async () => {
     const launchTui = vi.fn(() => Promise.resolve(0));
     const exit = vi.fn();
-    await run({ stdoutIsTTY: false, probeDaemon: () => Promise.resolve(true), launchTui, exit, err: () => {} });
+    await run({ stdoutIsTTY: false, probeDaemon: () => Promise.resolve(true), launchTui, exit, err: () => { /* noop */ } });
     expect(launchTui).not.toHaveBeenCalled();
     expect(exit).toHaveBeenCalledWith(1);
   });

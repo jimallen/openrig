@@ -86,13 +86,13 @@ describe.skipIf(!HC)("rig destroy --all against a private hc core", () => {
     db.close();
     const removed: string[] = [];
     const deps: DestroyDeps = {
-      stopDaemon: () => Promise.resolve(), inspectListener: () => Promise.resolve({ kind: "unreachable" }), findListeningPid: () => null, killProcess: () => {},
-      exists: () => true, renamePath: () => {}, removePath: (p) => { removed.push(p); }, mkdirp: () => {},
+      stopDaemon: () => Promise.resolve(), inspectListener: () => Promise.resolve({ kind: "unreachable" }), findListeningPid: () => null, killProcess: () => { /* noop */ },
+      exists: () => true, renamePath: () => { /* noop */ }, removePath: (p) => { removed.push(p); }, mkdirp: () => { /* noop */ },
       listManagedTmuxSessions: listManagedTmuxSessionsFromDb,  // real: hc-bound seats are not tmux-bound, so it lists none (a throwing stub here was swallowed as a warning until a failed list stopped the run)
       killTmuxSession: () => { throw new Error("tmux must not be run"); },
       listManagedHcSeats: listManagedHcSeatsFromDb, killHcSeat: (seat) => killHcSeat(seat, call),
       sleep: () => Promise.resolve(), now: () => new Date("2026-04-10T08:10:11Z"),
-      claimDatabase: (dbPath: string) => ({ kind: "owned" as const, lockPath: `${dbPath}.owner`, release: () => {} }),
+      claimDatabase: (dbPath: string) => ({ kind: "owned" as const, lockPath: `${dbPath}.owner`, release: () => { /* noop */ } }),
       findOpenFileHolders: () => ({ kind: "found" as const, pids: [] }),
     };
     const plan = buildDestroyPlan("all", false, { stateRoot: join(root, "state"), dbPath, transcriptsPath: join(root, "state", "t"), daemonHost: "127.0.0.1", daemonPort: 7433 }, deps);

@@ -62,7 +62,7 @@ export function TopologyViewModeTabs<T extends string>({
           aria-selected={active === t.id}
           data-testid={`${testIdPrefix}-tab-${t.id}`}
           data-active={active === t.id}
-          onClick={() => onSelect(t.id)}
+          onClick={() => { onSelect(t.id); }}
           className={cn(
             "py-3 font-mono text-[10px] uppercase tracking-[0.18em] border-b-2",
             active === t.id

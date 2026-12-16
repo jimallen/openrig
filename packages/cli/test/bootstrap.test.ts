@@ -8,6 +8,7 @@ import { STATE_FILE, type LifecycleDeps, type DaemonState } from "../src/daemon-
 import type { StatusDeps } from "../src/commands/status.js";
 import { asDaemonClient } from "./helpers/mock-daemon-client.js";
 import { stubChildProcess } from "./helpers/stub-child-process.js";
+import { must } from "./helpers/must.js";
 
 function mockLifecycleDeps(overrides?: Partial<LifecycleDeps>): LifecycleDeps {
   return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
@@ -139,7 +140,7 @@ describe("Bootstrap CLI", () => {
     expect(human.exitCode).toBeUndefined();
     const json = await captureLogs(() => makeCmd().parseAsync(["node", "rig", "bootstrap", "/tmp/rig.yaml", "--yes", "--json"]));
     expect(json.logs).toHaveLength(1);
-    expect((JSON.parse(json.logs[0]!) as { warnings: string[] }).warnings).toEqual(["Startup submission unverified in worker@fixture"]);
+    expect((JSON.parse(must(json.logs[0], "json log")) as { warnings: string[] }).warnings).toEqual(["Startup submission unverified in worker@fixture"]);
     expect(json.exitCode).toBeUndefined();
   });
 
@@ -165,7 +166,7 @@ describe("Bootstrap CLI", () => {
   it.each([false, true])("archive plan=%s uses bundle install and the caller's stable target", async (plan) => {
     const args = ["node", "rig", "bootstrap", "relative/team.rigbundle", "--json", "--yes"];
     if (plan) args.push("--plan");
-    const { exitCode } = await captureLogs(() => makeCmd().parseAsync(args).then(() => {}));
+    const { exitCode } = await captureLogs(() => makeCmd().parseAsync(args).then(() => { /* noop */ }));
     expect(exitCode).toBeUndefined();
     expect(lastReq.url).toBe("/api/bundles/install");
     const body = JSON.parse(lastReq.body) as { cliVersion: string; [key: string]: unknown };
@@ -174,7 +175,7 @@ describe("Bootstrap CLI", () => {
   });
 
   it("keeps the archive install target separate from its work cwd", async () => {
-    await captureLogs(() => makeCmd().parseAsync(["node", "rig", "bootstrap", "team.rigbundle", "--target", "installed", "--cwd", "project", "--yes"]).then(() => {}));
+    await captureLogs(() => makeCmd().parseAsync(["node", "rig", "bootstrap", "team.rigbundle", "--target", "installed", "--cwd", "project", "--yes"]).then(() => { /* noop */ }));
     expect(lastReq.url).toBe("/api/bundles/install");
     expect(JSON.parse(lastReq.body)).toMatchObject({ targetRoot: nodePath.resolve("installed"), cwdOverride: nodePath.resolve("project") });
   });
@@ -182,19 +183,19 @@ describe("Bootstrap CLI", () => {
   it.each([false, true])("forwards explicit archive overrides for plan=%s", async (plan) => {
     const args = ["node", "rig", "bootstrap", "team.rigbundle", "--skip-version-check", "--force", "--json"];
     if (plan) args.push("--plan");
-    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const log = vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
     try { await makeCmd().parseAsync(args); }
     finally { log.mockRestore(); }
     expect(JSON.parse(lastReq.body)).toMatchObject({ plan, skipVersionCheck: true, force: true });
   });
 
   it("archive plan handles a response beyond the default five-second budget", async () => {
-    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const log = vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
     try {
       await makeCmd().parseAsync(["node", "rig", "bootstrap", "slow.rigbundle", "--plan", "--json"]);
       expect(lastReq.url).toBe("/api/bundles/install");
       expect((JSON.parse(lastReq.body) as { plan: boolean }).plan).toBe(true);
-      expect((JSON.parse(log.mock.calls[0]![0] as string) as { status: string }).status).toBe("planned");
+      expect((JSON.parse(String(must(log.mock.calls[0], "log call")[0])) as { status: string }).status).toBe("planned");
     } finally { log.mockRestore(); }
   }, 15_000);
 
@@ -203,9 +204,10 @@ describe("Bootstrap CLI", () => {
     const client = deps.clientFactory(`http://127.0.0.1:${String(port)}`);
     const post = vi.spyOn(client, "post");
     const prog = new Command().addCommand(bootstrapCommand({ ...deps, clientFactory: () => client }));
-    await captureLogs(() => prog.parseAsync(["node", "rig", "bootstrap", "rig.yaml", "--plan", "--json"]).then(() => {}));
-    expect(post.mock.calls[0]![0]).toBe("/api/bootstrap/plan");
-    expect(post.mock.calls[0]![2]).toBeUndefined();
+    await captureLogs(() => prog.parseAsync(["node", "rig", "bootstrap", "rig.yaml", "--plan", "--json"]).then(() => { /* noop */ }));
+    const firstCall = must(post.mock.calls[0], "post call");
+    expect(firstCall[0]).toBe("/api/bootstrap/plan");
+    expect(firstCall[2]).toBeUndefined();
   });
 
   it("bootstrap blocked returns exit code 1", async () => {

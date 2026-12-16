@@ -18,6 +18,7 @@ import {
   type LocalHostFacts,
 } from "../src/host-readiness.js";
 import { stubConfigStore } from "./helpers/stub-config-store.js";
+import { must } from "./helpers/must.js";
 
 function localFacts(over: Partial<LocalHostFacts> = {}): LocalHostFacts {
   return {
@@ -55,8 +56,8 @@ function makeDeps(overrides: Partial<DoctorDeps> = {}): DoctorDeps {
       transcripts: { enabled: true, path: "/tmp/openrig/transcripts", lines: 1000, pollIntervalSeconds: 2 },
     }),
     platform: "darwin",
-    mkdirp: () => {},
-    checkWritable: () => {},
+    mkdirp: () => { /* noop */ },
+    checkWritable: () => { /* noop */ },
     readHcHello: () => Promise.resolve({ kind: "no_core", detail: "fixture: no core" }),
     localHostFacts: localFacts(),
     fetchHostRows: () => Promise.resolve({ status: 200, rows: [{ name: "seat_shell", status: "pass", message: "ok" }] }),
@@ -180,7 +181,7 @@ describe("rig doctor's host section", () => {
     const hostRows = daemonHostRows(response, true);
     expect(hostRows).toHaveLength(1);
     expect(hostRows[0]).toMatchObject({ name: "host_daemon_checks", status: "fail" });
-    expect(hostRows[0]!.message).toContain("HTTP 401");
+    expect(must(hostRows[0], "host_daemon_checks row").message).toContain("HTTP 401");
   });
 
   it("rig setup's checks never start a probe shell", () => {

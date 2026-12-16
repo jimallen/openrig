@@ -49,7 +49,7 @@ it.each([80, 140])("joins delivered FYIs without making a decision and retains p
     return Promise.reject(new Error(`unexpected read ${u.toString()}`));
   }) });
   const view = createViewState({ instanceId: "s03" }); view.dispatch(parseCommand("attention"));
-  const live = createLiveRefresh({ hydrate: (page, signal) => hydrateSnapshot(client.forPage(page, signal), undefined, null, null, null, view.get()), scopeKey: () => pageReadKey(view.get()), now: () => now, onFrame: () => {} });
+  const live = createLiveRefresh({ hydrate: (page, signal) => hydrateSnapshot(client.forPage(page, signal), undefined, null, null, null, view.get()), scopeKey: () => pageReadKey(view.get()), now: () => now, onFrame: () => { /* noop */ } });
   await live.refresh();
   let snap = live.snapshot();
   expect(snap.attentionRead?.items.map(i => i.summary)).toContain("Book proof ready");

@@ -97,14 +97,21 @@ describe("SnapshotPanel", () => {
     });
 
     render(<QueryWrapper><SnapshotPanel rigId="r1" /></QueryWrapper>);
-    await waitFor(() => expect(screen.getByText(/CREATE/)).toBeDefined());
+    await waitFor(() => { expect(screen.getByText(/CREATE/)).toBeDefined(); });
 
     const createBtn = screen.getAllByText(/CREATE/).find((el) => el.closest("button"));
-    fireEvent.click(createBtn!);
+    if (!createBtn) throw new Error("Expected CREATE button");
+    fireEvent.click(createBtn);
 
     await waitFor(() => {
       const postCall = mockFetch.mock.calls.find(
-        (c: unknown[]) => typeof c[0] === "string" && (c[0]).includes("/snapshots") && (c[1] as RequestInit)?.method === "POST"
+        (c: unknown[]) =>
+          typeof c[0] === "string" &&
+          c[0].includes("/snapshots") &&
+          typeof c[1] === "object" &&
+          c[1] !== null &&
+          "method" in c[1] &&
+          c[1].method === "POST"
       );
       expect(postCall).toBeDefined();
     });
@@ -127,7 +134,7 @@ describe("SnapshotPanel", () => {
     });
 
     render(<QueryWrapper><SnapshotPanel rigId="r1" /></QueryWrapper>);
-    await waitFor(() => expect(screen.getByTestId("restore-btn-snap-1")).toBeDefined());
+    await waitFor(() => { expect(screen.getByTestId("restore-btn-snap-1")).toBeDefined(); });
 
     fireEvent.click(screen.getByTestId("restore-btn-snap-1"));
 
@@ -154,7 +161,7 @@ describe("SnapshotPanel", () => {
     });
 
     render(<QueryWrapper><SnapshotPanel rigId="r1" /></QueryWrapper>);
-    await waitFor(() => expect(screen.getByTestId("snap-damaged-snap-bad")).toBeDefined());
+    await waitFor(() => { expect(screen.getByTestId("snap-damaged-snap-bad")).toBeDefined(); });
     expect(screen.getByTestId("snap-damaged-snap-bad").textContent).toContain("DAMAGED: its saved data is not JSON");
     expect(screen.getByTestId("snap-damaged-snap-bad").textContent).toContain("cannot be restored");
     expect(screen.queryByTestId("restore-btn-snap-bad")).toBeNull();
@@ -180,10 +187,10 @@ describe("SnapshotPanel", () => {
     });
 
     render(<QueryWrapper><SnapshotPanel rigId="r1" /></QueryWrapper>);
-    await waitFor(() => expect(screen.getByTestId("restore-btn-snap-1")).toBeDefined());
+    await waitFor(() => { expect(screen.getByTestId("restore-btn-snap-1")).toBeDefined(); });
 
     fireEvent.click(screen.getByTestId("restore-btn-snap-1"));
-    await waitFor(() => expect(screen.getByTestId("confirm-restore-snap-1")).toBeDefined());
+    await waitFor(() => { expect(screen.getByTestId("confirm-restore-snap-1")).toBeDefined(); });
     fireEvent.click(screen.getByTestId("confirm-restore-snap-1"));
 
     await waitFor(() => {
@@ -216,9 +223,9 @@ describe("SnapshotPanel", () => {
     });
 
     render(<QueryWrapper><SnapshotPanel rigId="r1" /></QueryWrapper>);
-    await waitFor(() => expect(screen.getByTestId("restore-btn-snap-1")).toBeDefined());
+    await waitFor(() => { expect(screen.getByTestId("restore-btn-snap-1")).toBeDefined(); });
     fireEvent.click(screen.getByTestId("restore-btn-snap-1"));
-    await waitFor(() => expect(screen.getByTestId("confirm-restore-snap-1")).toBeDefined());
+    await waitFor(() => { expect(screen.getByTestId("confirm-restore-snap-1")).toBeDefined(); });
     fireEvent.click(screen.getByTestId("confirm-restore-snap-1"));
 
     await waitFor(() => {
@@ -256,7 +263,7 @@ describe("SnapshotPanel", () => {
     });
 
     render(<QueryWrapper><SnapshotPanel rigId="r1" /></QueryWrapper>);
-    await waitFor(() => expect(screen.getByTestId("restore-btn-snap-1")).toBeDefined());
+    await waitFor(() => { expect(screen.getByTestId("restore-btn-snap-1")).toBeDefined(); });
 
     const restoreBtn = screen.getByTestId<HTMLButtonElement>("restore-btn-snap-1");
 
@@ -280,7 +287,7 @@ describe("SnapshotPanel", () => {
   it("empty state shows 'No snapshots' in muted text", async () => {
     mockFetch.mockImplementation(() => Promise.resolve(mockSnapshotList([])));
     render(<QueryWrapper><SnapshotPanel rigId="r1" /></QueryWrapper>);
-    await waitFor(() => expect(screen.getByText(/no snapshots/i)).toBeDefined());
+    await waitFor(() => { expect(screen.getByText(/no snapshots/i)).toBeDefined(); });
   });
 
   // Test 8: Cancel -> no POST
@@ -295,10 +302,10 @@ describe("SnapshotPanel", () => {
     });
 
     render(<QueryWrapper><SnapshotPanel rigId="r1" /></QueryWrapper>);
-    await waitFor(() => expect(screen.getByTestId("restore-btn-snap-1")).toBeDefined());
+    await waitFor(() => { expect(screen.getByTestId("restore-btn-snap-1")).toBeDefined(); });
 
     fireEvent.click(screen.getByTestId("restore-btn-snap-1"));
-    await waitFor(() => expect(screen.getByTestId("cancel-restore-snap-1")).toBeDefined());
+    await waitFor(() => { expect(screen.getByTestId("cancel-restore-snap-1")).toBeDefined(); });
     fireEvent.click(screen.getByTestId("cancel-restore-snap-1"));
 
     const restoreCalls = mockFetch.mock.calls.filter(
@@ -309,10 +316,10 @@ describe("SnapshotPanel", () => {
 
   // Test 9: Restore loading indicator
   it("shows loading indicator during restore", async () => {
-    let resolveRestore: ((v: unknown) => void) | null = null;
+    const restoreGate: { resolve: ((v: unknown) => void) | null } = { resolve: null };
     mockFetch.mockImplementation((url: string, opts?: RequestInit) => {
       if (typeof url === "string" && url.includes("/restore/") && opts?.method === "POST") {
-        return new Promise((r) => { resolveRestore = r; });
+        return new Promise((r) => { restoreGate.resolve = r; });
       }
       if (typeof url === "string" && url.includes("/snapshots")) {
         return Promise.resolve(mockSnapshotList([
@@ -323,16 +330,18 @@ describe("SnapshotPanel", () => {
     });
 
     render(<QueryWrapper><SnapshotPanel rigId="r1" /></QueryWrapper>);
-    await waitFor(() => expect(screen.getByTestId("restore-btn-snap-1")).toBeDefined());
+    await waitFor(() => { expect(screen.getByTestId("restore-btn-snap-1")).toBeDefined(); });
 
     fireEvent.click(screen.getByTestId("restore-btn-snap-1"));
-    await waitFor(() => expect(screen.getByTestId("confirm-restore-snap-1")).toBeDefined());
+    await waitFor(() => { expect(screen.getByTestId("confirm-restore-snap-1")).toBeDefined(); });
     fireEvent.click(screen.getByTestId("confirm-restore-snap-1"));
 
-    await waitFor(() => expect(screen.getByTestId("restore-loading")).toBeDefined());
+    await waitFor(() => { expect(screen.getByTestId("restore-loading")).toBeDefined(); });
 
-    resolveRestore!(mockRestoreResult([]));
-    await waitFor(() => expect(screen.queryByTestId("restore-loading")).toBeNull());
+    const resolveRestore = restoreGate.resolve;
+    if (!resolveRestore) throw new Error("Expected restore POST to have started");
+    resolveRestore(mockRestoreResult([]));
+    await waitFor(() => { expect(screen.queryByTestId("restore-loading")).toBeNull(); });
   });
 
   // Test 10: Restore error Alert
@@ -350,9 +359,9 @@ describe("SnapshotPanel", () => {
     });
 
     render(<QueryWrapper><SnapshotPanel rigId="r1" /></QueryWrapper>);
-    await waitFor(() => expect(screen.getByTestId("restore-btn-snap-1")).toBeDefined());
+    await waitFor(() => { expect(screen.getByTestId("restore-btn-snap-1")).toBeDefined(); });
     fireEvent.click(screen.getByTestId("restore-btn-snap-1"));
-    await waitFor(() => expect(screen.getByTestId("confirm-restore-snap-1")).toBeDefined());
+    await waitFor(() => { expect(screen.getByTestId("confirm-restore-snap-1")).toBeDefined(); });
     fireEvent.click(screen.getByTestId("confirm-restore-snap-1"));
 
     await waitFor(() => {
@@ -400,7 +409,7 @@ describe("SnapshotPanel", () => {
 
   // Test 12: Loading skeleton with pulse
   it("loading state shows pulse skeleton", async () => {
-    mockFetch.mockReturnValue(new Promise(() => {}));
+    mockFetch.mockReturnValue(new Promise(() => { /* noop */ }));
     render(<QueryWrapper><SnapshotPanel rigId="r1" /></QueryWrapper>);
 
     await waitFor(() => {

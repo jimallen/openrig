@@ -62,7 +62,7 @@ function stoppedDeps() {
     mkdirp: vi.fn(),
     openForAppend: vi.fn(() => 3),
     isProcessAlive: vi.fn(() => false),
-    sleep: async () => {},
+    sleep: async () => { /* noop */ },
   };
   const clientFactory = vi.fn((baseUrl: string) => new DaemonClient(baseUrl));
   const preflightExec = vi.fn((cmd: string) => Promise.resolve(cmd === "hc --version" ? `hc ${HC_TESTED_VERSION}` : ""));
@@ -111,7 +111,7 @@ describe.each(SITES)("%s with the daemon stopped", (_name, run) => {
       expect(d.checkPort).toHaveBeenCalledWith("127.0.0.1", port);
       expect(d.lifecycleDeps.spawn).toHaveBeenCalledTimes(1);
     } finally {
-      await new Promise<void>((resolve) => listener.close(() => resolve()));
+      await new Promise<void>((resolve) => listener.close(() => { resolve(); }));
     }
   });
 });

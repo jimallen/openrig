@@ -12,6 +12,11 @@ import { renderScreen } from "../src/render.js";
 import type { FleetSignal, FleetSnapshot } from "../src/types.js";
 import { MAX_LOAD_SCALE, waitBound, waitTimedOut } from "../../daemon/test/helpers/wait-timeout.js";
 
+function must<T>(value: T | null | undefined, label = "value"): T {
+  if (value == null) throw new Error(`Expected ${label} to be defined`);
+  return value;
+}
+
 // workspaces-di2 (+ 9ll, azi): the TUI learned of a stopped seat, a question and its answer, queue items and seat additions
 // only on its 30 s re-read, because its push came from a relay that forwards activity alone. It now listens to the daemon's
 // durable change stream (/api/events), translated into its own signals, and re-reads on each.
@@ -28,7 +33,7 @@ function rigEventTypes(): string[] {
   const body = source.slice(start, end).split("\n").filter((line) => !/^\s*(\/\/|\/\*|\*)/.test(line)).join("\n");
   const types: Set<string> = new Set();
   for (const match of body.matchAll(/\btype:\s*((?:"[^"]+"\s*\|?\s*)+)/g))
-    for (const literal of match[1]!.matchAll(/"([^"]+)"/g)) types.add(literal[1]!);
+    for (const literal of must(match[1], "type union").matchAll(/"([^"]+)"/g)) types.add(must(literal[1], "type literal"));
   return [...types].sort();
 }
 
@@ -122,11 +127,11 @@ describe("the change stream resumes where it left off", () => {
         open.add(res);
         req.on("close", () => open.delete(res));
       });
-      server.listen(0, "127.0.0.1", () => resolve({
+      server.listen(0, "127.0.0.1", () => { resolve({
         server, url: `http://127.0.0.1:${String((server.address() as { port: number }).port)}`, opens,
         write: (frame) => { for (const res of open) res.write(frame); },
         drop: () => { for (const res of open) res.destroy(); open.clear(); },
-      }));
+      }); });
     });
   }
   async function until(what: string, cond: () => boolean): Promise<void> {
@@ -144,7 +149,7 @@ describe("the change stream resumes where it left off", () => {
       translate: fleetSignalOf, onEvent: (signal) => seen.push(signal), reconnectDelayMs: 10 });
     try {
       await until("the stream opened", () => s.opens.length === 1);
-      expect(s.opens[0]!["last-event-id"]).toBeUndefined();
+      expect(must(s.opens[0], "first open")["last-event-id"]).toBeUndefined();
       s.write(`id: 7\ndata: ${JSON.stringify({ type: "stream.ready", seq: 7 })}\n\n`);
       s.write(`id: 8\ndata: ${JSON.stringify({ type: "session.stopped", rigId: "r" })}\n\n`);
       await until("two signals", () => seen.length === 2);
@@ -152,7 +157,7 @@ describe("the change stream resumes where it left off", () => {
       await new Promise((r) => setTimeout(r, 50));
       s.drop();
       await until("the reconnect", () => s.opens.length === 2);
-      expect(s.opens[1]!["last-event-id"]).toBe("8");
+      expect(must(s.opens[1], "second open")["last-event-id"]).toBe("8");
       expect(seen).toEqual([{ kind: "resync" }, { kind: "seat-lifecycle" }]);
     } finally { sub.close(); s.server.closeAllConnections(); s.server.close(); }
   }, 3_000 * MAX_LOAD_SCALE + 5_000);
@@ -171,7 +176,7 @@ describe("the change stream resumes where it left off", () => {
       } });
     const seen: FleetSignal[] = [];
     const sub = subscribeEventStream({ open: (lastEventId) => fetch(`${s.url}/api/events`, { headers: lastEventId === null ? {} : { "last-event-id": lastEventId } }),
-      translate: fleetSignalOf, onEvent: (signal) => { seen.push(signal); live.signal(signal.kind); }, onStatus: (status) => live.connectionStatus(status),
+      translate: fleetSignalOf, onEvent: (signal) => { seen.push(signal); live.signal(signal.kind); }, onStatus: (status) => { live.connectionStatus(status); },
       reconnectDelayMs: 10 });
     try {
       await until("the stream opened", () => s.opens.length === 1);
@@ -200,7 +205,7 @@ describe("the change stream resumes where it left off", () => {
       await until("one signal", () => seen.length === 1);
       s.drop();
       await until("the reconnect", () => s.opens.length === 2);
-      expect(s.opens[1]!["last-event-id"]).toBe("13");
+      expect(must(s.opens[1], "second open")["last-event-id"]).toBe("13");
       expect(seen).toEqual([{ kind: "membership" }]);
     } finally { sub.close(); s.server.closeAllConnections(); s.server.close(); }
   }, 3_000 * MAX_LOAD_SCALE + 5_000);
@@ -216,7 +221,7 @@ describe("signals re-read the view, coalesced, and staleness is honest", () => {
   it("a signal marks the view stale at once; a burst of them is one re-read after the coalescing window", async () => {
     vi.useFakeTimers();
     const hydrate = vi.fn(() => Promise.resolve(emptySnapshot()));
-    const live = createLiveRefresh({ hydrate, onFrame: () => {}, now: () => Date.now() });
+    const live = createLiveRefresh({ hydrate, onFrame: () => { /* noop */ }, now: () => Date.now() });
     live.connectionStatus("connected");
     await vi.advanceTimersByTimeAsync(0);
     const before = hydrate.mock.calls.length;
@@ -235,7 +240,7 @@ describe("signals re-read the view, coalesced, and staleness is honest", () => {
   it("busy ceiling: activity signals every 100 ms for 10 s re-read the view about once a second, never more", async () => {
     vi.useFakeTimers();
     const hydrate = vi.fn(() => Promise.resolve(emptySnapshot()));
-    const live = createLiveRefresh({ hydrate, onFrame: () => {}, now: () => Date.now() });
+    const live = createLiveRefresh({ hydrate, onFrame: () => { /* noop */ }, now: () => Date.now() });
     live.connectionStatus("connected");
     await vi.advanceTimersByTimeAsync(0);
     const before = hydrate.mock.calls.length;
@@ -250,7 +255,7 @@ describe("signals re-read the view, coalesced, and staleness is honest", () => {
   it("while activity is busy, a stop, a question or a queue change still re-reads within the short window", async () => {
     vi.useFakeTimers();
     const hydrate = vi.fn(() => Promise.resolve(emptySnapshot()));
-    const live = createLiveRefresh({ hydrate, onFrame: () => {}, now: () => Date.now() });
+    const live = createLiveRefresh({ hydrate, onFrame: () => { /* noop */ }, now: () => Date.now() });
     live.connectionStatus("connected");
     await vi.advanceTimersByTimeAsync(0);
     for (const kind of ["seat-lifecycle", "attention", "queue", "membership"] as const) {
@@ -279,7 +284,7 @@ describe("signals re-read the view, coalesced, and staleness is honest", () => {
     live.connectionStatus("connected");          // the stream is live only from here
     frames.length = 0;
     first.resolve(emptySnapshot());
-    await vi.waitFor(() => expect(hydrate).toHaveBeenCalledTimes(2));   // the trailing read, started after the connect
+    await vi.waitFor(() => { expect(hydrate).toHaveBeenCalledTimes(2); });   // the trailing read, started after the connect
     expect(frames).toEqual([true]);              // the early read settled, and did not clear stale
     second.resolve(emptySnapshot());
     await early;
@@ -289,7 +294,7 @@ describe("signals re-read the view, coalesced, and staleness is honest", () => {
 
   it("while the stream is down, even a successful read is stale", async () => {
     const hydrate = vi.fn(() => Promise.resolve(emptySnapshot()));
-    const live = createLiveRefresh({ hydrate, onFrame: () => {}, now: () => Date.now() });
+    const live = createLiveRefresh({ hydrate, onFrame: () => { /* noop */ }, now: () => Date.now() });
     live.connectionStatus("dropped");
     await live.refresh();
     expect(hydrate).toHaveBeenCalled();
@@ -300,7 +305,7 @@ describe("signals re-read the view, coalesced, and staleness is honest", () => {
   it("an unconfirmed read is stale after one quiet window plus margin, not after a minute", async () => {
     let now = 1_000_000;
     const hydrate = vi.fn(() => Promise.resolve(emptySnapshot()));
-    const live = createLiveRefresh({ hydrate, onFrame: () => {}, now: () => now, setTimeout: () => ({}), clearTimeout: () => {} });
+    const live = createLiveRefresh({ hydrate, onFrame: () => { /* noop */ }, now: () => now, setTimeout: () => ({}), clearTimeout: () => { /* noop */ } });
     await live.refresh();
     expect(STALE_AFTER_MS).toBe(QUIET_REFRESH_MS + 5_000);
     now += STALE_AFTER_MS;
@@ -347,7 +352,7 @@ describe("a stale view is drawn at once and says why (verify-qa's FAIL at 9819d8
 
   // workspaces-di2 (verify-qa review 2): one row per cause, each in words true for it.
   function liveWith(hydrate: () => Promise<FleetSnapshot>, now: () => number = () => Date.now()) {
-    return createLiveRefresh({ hydrate, onFrame: () => {}, now, setTimeout: () => ({}), clearTimeout: () => {} });
+    return createLiveRefresh({ hydrate, onFrame: () => { /* noop */ }, now, setTimeout: () => ({}), clearTimeout: () => { /* noop */ } });
   }
 
   it("read-failed: a read that fails says Could not refresh", async () => {
@@ -366,8 +371,8 @@ describe("a stale view is drawn at once and says why (verify-qa's FAIL at 9819d8
     const live = liveWith(() => Promise.resolve(emptySnapshot()));
     let opens = 0;
     const sub = subscribeEventStream({ open: () => { opens += 1; return Promise.resolve(null); }, translate: fleetSignalOf,
-      onEvent: () => {}, onStatus: (status) => live.connectionStatus(status), reconnectDelayMs: 5 });
-    await vi.waitFor(() => expect(live.load().connection).toBe("unavailable"));
+      onEvent: () => { /* noop */ }, onStatus: (status) => { live.connectionStatus(status); }, reconnectDelayMs: 5 });
+    await vi.waitFor(() => { expect(live.load().connection).toBe("unavailable"); });
     await live.refresh();
     await new Promise((r) => setTimeout(r, 50));
     expect(opens).toBe(1);
@@ -393,10 +398,10 @@ describe("a stale view is drawn at once and says why (verify-qa's FAIL at 9819d8
     vi.useFakeTimers();
     let release: ((s: FleetSnapshot) => void) | null = null;
     const live = createLiveRefresh({ hydrate: () => release === null ? Promise.resolve(emptySnapshot()) : new Promise((r) => { release = r; }),
-      onFrame: () => {}, now: () => Date.now() });
+      onFrame: () => { /* noop */ }, now: () => Date.now() });
     live.connectionStatus("connected");
     await vi.advanceTimersByTimeAsync(0);
-    release = () => {};                                   // from here a read waits until released
+    release = () => { /* noop */ };                                   // from here a read waits until released
     live.signal("queue");
     expect(screenLine(live)).toContain("Change reported · refreshing…");   // scheduled
     await vi.advanceTimersByTimeAsync(SIGNAL_COALESCE_MS);
@@ -412,7 +417,7 @@ describe("a stale view is drawn at once and says why (verify-qa's FAIL at 9819d8
   it("resync (workspaces-zed): re-reads the view saying Refreshing, not Change reported, and leaves an outstanding change outstanding", async () => {
     vi.useFakeTimers();
     let reads = 0;
-    const live = createLiveRefresh({ hydrate: () => { reads += 1; return Promise.resolve(emptySnapshot()); }, onFrame: () => {}, now: () => Date.now() });
+    const live = createLiveRefresh({ hydrate: () => { reads += 1; return Promise.resolve(emptySnapshot()); }, onFrame: () => { /* noop */ }, now: () => Date.now() });
     live.connectionStatus("connected");
     await vi.advanceTimersByTimeAsync(0);
     const before = reads;
@@ -455,7 +460,7 @@ describe("a stale view is drawn at once and says why (verify-qa's FAIL at 9819d8
     live.connectionStatus("connected");
     lines.length = 0;
     first.resolve(emptySnapshot());
-    await vi.waitFor(() => expect(calls).toBe(2));
+    await vi.waitFor(() => { expect(calls).toBe(2); });
     expect(lines).toHaveLength(1);
     expect(lines[0]).toMatch(/^pending .*Refreshing…/);
     expect(lines[0]).not.toContain("Could not refresh");

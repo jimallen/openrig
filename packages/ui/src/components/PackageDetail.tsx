@@ -16,9 +16,18 @@ import {
   useJournalEntries,
   useRollbackInstall,
   type InstallSummary,
+  type PackageInfo,
 } from "../hooks/usePackageDetail.js";
 import { WorkspacePage } from "./WorkspacePage.js";
 import type { JSX } from "react";
+
+function asPackageInfo(value: PackageInfo | null | undefined): PackageInfo | null {
+  return value ?? null;
+}
+
+function asArray<T>(value: T[] | null | undefined): T[] {
+  return Array.isArray(value) ? value : [];
+}
 
 function statusBadgeColor(status: string): string {
   switch (status) {
@@ -82,7 +91,8 @@ function JournalSubList({ installId }: { installId: string }) {
     );
   }
 
-  if (!entries || entries.length === 0) {
+  const safeEntries = asArray(entries);
+  if (safeEntries.length === 0) {
     return (
       <div className="pl-spacing-6 py-spacing-2 text-label-sm text-foreground-muted">
         No journal entries
@@ -92,7 +102,7 @@ function JournalSubList({ installId }: { installId: string }) {
 
   return (
     <div className="pl-spacing-6 py-spacing-2 space-y-spacing-1" data-testid="journal-entries">
-      {entries.map((entry) => (
+      {safeEntries.map((entry) => (
         <div
           key={entry.id}
           data-testid="journal-entry"
@@ -154,7 +164,7 @@ function InstallRow({
             variant="tactical"
             size="sm"
             data-testid="expand-btn"
-            onClick={() => setExpanded(!expanded)}
+            onClick={() => { setExpanded(!expanded); }}
           >
             {expanded ? "COLLAPSE" : "EXPAND"}
           </Button>
@@ -163,7 +173,7 @@ function InstallRow({
               variant="tactical"
               size="sm"
               data-testid="rollback-btn"
-              onClick={() => onRollback(install.id)}
+              onClick={() => { onRollback(install.id); }}
             >
               ROLLBACK
             </Button>
@@ -242,28 +252,29 @@ export function PackageDetail(): JSX.Element {
   }
 
   // API returns installs newest-first with deterministic tiebreaker
-  const sortedInstalls = installs ?? [];
+  const packageInfo = asPackageInfo(pkg);
+  const sortedInstalls = asArray(installs);
 
   return (
     <WorkspacePage>
     <div>
       {/* Package header */}
-      {pkg && (
+      {packageInfo && (
         <div className="card-dark p-spacing-6 mb-spacing-6" data-testid="package-header">
           <div className="flex items-baseline justify-between mb-spacing-2">
-            <h1 className="text-headline-lg uppercase">{pkg.name} (Legacy)</h1>
+            <h1 className="text-headline-lg uppercase">{packageInfo.name} (Legacy)</h1>
             <span className="text-label-md font-mono text-foreground-muted-on-dark">
-              v{pkg.version}
+              v{packageInfo.version}
             </span>
           </div>
           <div className="text-label-sm text-foreground-muted-on-dark mb-spacing-2">
             SOURCE{" "}
             <span className="font-mono text-foreground-on-dark" data-testid="package-source">
-              {pkg.sourceRef}
+              {packageInfo.sourceRef}
             </span>
           </div>
-          {pkg.summary && (
-            <p className="text-body-sm text-foreground-muted-on-dark">{pkg.summary}</p>
+          {packageInfo.summary && (
+            <p className="text-body-sm text-foreground-muted-on-dark">{packageInfo.summary}</p>
           )}
         </div>
       )}
@@ -299,7 +310,7 @@ export function PackageDetail(): JSX.Element {
           </DialogHeader>
           {rollbackMutation.isError && (
             <p className="text-destructive text-label-sm" data-testid="rollback-error">
-              Rollback failed: {rollbackMutation.error?.message ?? "Unknown error"}
+              Rollback failed: {rollbackMutation.error.message || "Unknown error"}
             </p>
           )}
           <DialogFooter>

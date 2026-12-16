@@ -30,7 +30,7 @@ it.each(failures.flatMap((failure) => ["status", "logs", "down"].map((operation)
     }),
     clientFactory: () => new DaemonClient(`http://127.0.0.1:${String(address.port)}`),
   };
-  const error = vi.spyOn(console, "error").mockImplementation(() => {});
+  const error = vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
   const previousExit = process.exitCode;
   process.exitCode = undefined;
   try {
@@ -42,6 +42,6 @@ it.each(failures.flatMap((failure) => ["status", "logs", "down"].map((operation)
   } finally {
     error.mockRestore(); process.exitCode = previousExit;
     server.closeAllConnections();
-    await new Promise<void>((resolve, reject) => server.close((err) => err ? reject(err) : resolve()));
+    await new Promise<void>((resolve, reject) => server.close((err) => { if (err) reject(err); else resolve(); }));
   }
 });

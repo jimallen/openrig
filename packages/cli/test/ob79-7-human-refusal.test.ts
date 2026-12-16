@@ -192,7 +192,7 @@ async function withLoopbackServer(handler: (req: IncomingMessage, res: ServerRes
     requests,
     close: async () => {
       server.closeAllConnections();
-      await new Promise<void>((resolve, reject) => server.close((err) => err ? reject(err) : resolve()));
+      await new Promise<void>((resolve, reject) => server.close((err) => { if (err) reject(err); else resolve(); }));
     },
   };
 }
@@ -334,6 +334,7 @@ describe("workspaces-ob79.7: human-mode CLI commands refuse guided daemon answer
         );
         try {
           if (sleeper.pid === undefined) throw new Error("expected sleeper PID");
+          const sleeperPid = sleeper.pid;
           const stateRoot = join(daemon.home, ".openrig");
           mkdirSync(stateRoot, { recursive: true });
           const sentinel = join(stateRoot, "keep-me.txt");
@@ -361,7 +362,7 @@ describe("workspaces-ob79.7: human-mode CLI commands refuse guided daemon answer
           );
           expect(sleeper.exitCode).toBeNull();
           expect(sleeper.signalCode).toBeNull();
-          expect(() => process.kill(sleeper.pid!, 0)).not.toThrow();
+          expect(() => process.kill(sleeperPid, 0)).not.toThrow();
           expect(daemon.requests).toEqual(["GET /healthz"]);
           expect(result.exit).toBe(1);
           expect(result.stderr).toContain(HINT_LINE);
@@ -371,7 +372,7 @@ describe("workspaces-ob79.7: human-mode CLI commands refuse guided daemon answer
           sleeper.kill("SIGKILL");
           await new Promise<void>((resolve) => {
             if (sleeper.exitCode !== null || sleeper.signalCode !== null) resolve();
-            else sleeper.once("close", () => resolve());
+            else sleeper.once("close", () => { resolve(); });
           });
           await daemon.close();
         }
@@ -399,7 +400,7 @@ describe("workspaces-ob79.7: human-mode CLI commands refuse guided daemon answer
           vi.stubEnv("OPENRIG_PORT", String(srv.port));
           vi.stubEnv("OPENRIG_SESSION_NAME", "");
           const stderr: string[] = [];
-          vi.spyOn(console, "log").mockImplementation(() => {});
+          vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
           vi.spyOn(console, "error").mockImplementation((...args: unknown[]) => {
             stderr.push(args.map(String).join(" "));
           });
@@ -421,7 +422,7 @@ describe("workspaces-ob79.7: human-mode CLI commands refuse guided daemon answer
             killHcSeat: () => Promise.resolve("missing"),
             sleep: () => Promise.resolve(),
             now: () => new Date("2026-12-07T00:00:00Z"),
-            claimDatabase: (dbPath: string) => ({ kind: "owned", lockPath: `${dbPath}.owner`, release: () => {} }),
+            claimDatabase: (dbPath: string) => ({ kind: "owned", lockPath: `${dbPath}.owner`, release: () => { /* noop */ } }),
             findOpenFileHolders: () => ({ kind: "found", pids: [] }),
           };
           process.exitCode = undefined;
@@ -473,7 +474,7 @@ describe("workspaces-ob79.7: human-mode CLI commands refuse guided daemon answer
           const stderr: string[] = [];
           vi.spyOn(console, "log").mockImplementation((...args: unknown[]) => { stdout.push(args.map(String).join(" ")); });
           vi.spyOn(console, "error").mockImplementation((...args: unknown[]) => { stderr.push(args.map(String).join(" ")); });
-          const exec = vi.fn(async () => {});
+          const exec = vi.fn(async () => { /* noop */ });
           const deps: UiDeps = {
             lifecycleDeps: realDeps(),
             exec,
@@ -511,9 +512,9 @@ describe("workspaces-ob79.7: human-mode CLI commands refuse guided daemon answer
         vi.stubEnv("OPENRIG_URL", srv.url);
         vi.stubEnv("OPENRIG_UI_URL", "");
         const stderr: string[] = [];
-        vi.spyOn(console, "log").mockImplementation(() => {});
+        vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
         vi.spyOn(console, "error").mockImplementation((...args: unknown[]) => { stderr.push(args.map(String).join(" ")); });
-        const exec = vi.fn(async () => {});
+        const exec = vi.fn(async () => { /* noop */ });
         process.exitCode = undefined;
         await new Command().addCommand(uiCommand({ lifecycleDeps: realDeps(), exec })).parseAsync(["node", "rig", "ui", "open"]);
         expect(process.exitCode).toBe(1);

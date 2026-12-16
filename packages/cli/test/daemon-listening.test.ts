@@ -15,6 +15,7 @@ import { statusCommand, type StatusDeps } from "../src/commands/status.js";
 import { hostCommand, type DoctorDeps } from "../src/commands/host.js";
 import { DaemonClient } from "../src/client.js";
 import { STATE_FILE, type LifecycleDeps } from "../src/daemon-lifecycle.js";
+import { must } from "./helpers/must.js";
 
 const WAITING: DaemonBindHealth = { mode: "default", hosts: [], tailscaleDetected: false, tailnet: "waiting" };
 const BOUND: DaemonBindHealth = { mode: "default", hosts: ["100.64.7.8"], tailscaleDetected: true, tailnet: "bound" };
@@ -65,7 +66,7 @@ describe("workspaces-annq: rig status shows where the daemon listens", () => {
   let healthBody: unknown = {};
   let port = 0;
   const server = http.createServer((req, res) => {
-    const url = new URL(req.url!, "http://localhost");
+    const url = new URL(must(req.url, "req.url"), "http://localhost");
     res.writeHead(200, { "Content-Type": "application/json" });
     if (url.pathname === "/api/rigs/summary") { res.end("[]"); return; }
     if (url.pathname === "/api/kernel/status") { res.end(JSON.stringify({ kernel_state: "ready" })); return; }
@@ -77,7 +78,7 @@ describe("workspaces-annq: rig status shows where the daemon listens", () => {
     port = typeof addr === "object" && addr ? addr.port : 0;
     resolve();
   })));
-  afterAll(() => new Promise<void>((resolve) => server.close(() => resolve())));
+  afterAll(() => new Promise<void>((resolve) => server.close(() => { resolve(); })));
   beforeEach(() => { vi.stubEnv("OPENRIG_PORT", "7433"); });
   afterEach(() => { vi.unstubAllEnvs(); });
 

@@ -27,7 +27,7 @@ const missionState: { data: ComposedMissionReview | null } = { data: null };
 vi.mock("../src/hooks/useReview.js", () => ({
   useSliceReview: () => ({ isLoading: false, isError: false, data: sliceState.data, error: null }),
   useMissionReview: () => ({ isLoading: false, isError: false, data: missionState.data, error: null }),
-  useInvalidateReview: () => () => {},
+  useInvalidateReview: () => () => { /* noop */ },
 }));
 vi.mock("../src/hooks/useScopeMarkdown.js", () => ({ useScopeMarkdown: () => ({ resolved: null, isLoading: false }) }));
 
@@ -91,8 +91,12 @@ function sliceReview(over: Partial<ComposedSliceReview> = {}): ComposedSliceRevi
 function lastApprovePath(): string {
   const approves = posted.filter((p) => p.url.includes("/api/scope/approve"));
   const last = approves[approves.length - 1];
-  expect(last, "no POST to /api/scope/approve captured").toBeTruthy();
-  return String((last!.body as { scopePath?: string }).scopePath);
+  if (!last) throw new Error("no POST to /api/scope/approve captured");
+  const body = last.body;
+  if (typeof body !== "object" || body === null || !("scopePath" in body)) {
+    throw new Error("Expected scopePath in approve request body");
+  }
+  return String(body["scopePath"]);
 }
 
 describe("slice-04 REV6 — nested Approve posts missions-root-relative scopePath", () => {
@@ -109,7 +113,7 @@ describe("slice-04 REV6 — nested Approve posts missions-root-relative scopePat
     render(withQuery(<MissionReviewTab missionId={MISSION} />));
     fireEvent.click(screen.getByTestId(`board-row-${SLICE}`));
     fireEvent.click(await screen.findByTestId(`board-approve-${SLICE}`));
-    await waitFor(() => expect(posted.some((p) => p.url.includes("/api/scope/approve"))).toBe(true));
+    await waitFor(() => { expect(posted.some((p) => p.url.includes("/api/scope/approve"))).toBe(true); });
     expect(lastApprovePath()).toBe(`${MISSION}/slices/${SLICE}`);
     expect(lastApprovePath().startsWith("/")).toBe(false);
   });
@@ -120,7 +124,7 @@ describe("slice-04 REV6 — nested Approve posts missions-root-relative scopePat
     render(withQuery(<MissionReviewTab missionId={MISSION} />));
     fireEvent.click(screen.getByTestId(`board-row-${SLICE}`));
     fireEvent.click(await screen.findByTestId(`board-approve-${SLICE}`));
-    await waitFor(() => expect(posted.some((p) => p.url.includes("/api/scope/approve"))).toBe(true));
+    await waitFor(() => { expect(posted.some((p) => p.url.includes("/api/scope/approve"))).toBe(true); });
     expect(lastApprovePath()).toBe(SLICE);
   });
 
@@ -130,7 +134,7 @@ describe("slice-04 REV6 — nested Approve posts missions-root-relative scopePat
     render(withQuery(<SliceReviewTab sliceName={SLICE} slicePath={`/abs/host/missions/${MISSION}/slices/${SLICE}`} />));
     fireEvent.click(screen.getByTestId("needs-you-row-n1"));
     fireEvent.click(await screen.findByTestId("needs-you-approve"));
-    await waitFor(() => expect(posted.some((p) => p.url.includes("/api/scope/approve"))).toBe(true));
+    await waitFor(() => { expect(posted.some((p) => p.url.includes("/api/scope/approve"))).toBe(true); });
     expect(lastApprovePath()).toBe(`${MISSION}/slices/${SLICE}`);
     expect(lastApprovePath()).not.toContain("/abs/host");
     expect(lastApprovePath().startsWith("/")).toBe(false);
@@ -141,7 +145,7 @@ describe("slice-04 REV6 — nested Approve posts missions-root-relative scopePat
     render(withQuery(<SliceReviewTab sliceName={SLICE} slicePath={null} />));
     fireEvent.click(screen.getByTestId("needs-you-row-n1"));
     fireEvent.click(await screen.findByTestId("needs-you-approve"));
-    await waitFor(() => expect(posted.some((p) => p.url.includes("/api/scope/approve"))).toBe(true));
+    await waitFor(() => { expect(posted.some((p) => p.url.includes("/api/scope/approve"))).toBe(true); });
     expect(lastApprovePath()).toBe(SLICE);
   });
 });

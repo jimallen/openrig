@@ -84,7 +84,7 @@ describe("Specs CLI", () => {
 
   it("specs help calls out managed apps in the library", () => {
     const logs: string[] = [];
-    const cmd = makeCmd().commands.find((c) => c.name() === "specs")!;
+    const cmd = must(makeCmd().commands.find((c) => c.name() === "specs"), "specs subcommand");
     cmd.configureOutput({ writeOut: (str) => logs.push(str), writeErr: (str) => logs.push(str) });
     cmd.outputHelp();
     const help = logs.join("");
@@ -212,7 +212,7 @@ describe("Specs CLI", () => {
         const program = new Command().addCommand(specsCommand(runningDeps((previewServer.address() as { port: number }).port)));
         const { logs, exitCode } = await captureLogs(() => program.parseAsync([
           "node", "rig", "specs", "preview", entry.id, "--kind", String(kind), ...(json ? ["--json"] : []),
-        ]).then(() => {}));
+        ]).then(() => { /* noop */ }));
         expect(exitCode).toBeUndefined();
         const output = logs.join("\n");
         if (guided) {
@@ -232,7 +232,7 @@ describe("Specs CLI", () => {
         }
       }
     } finally {
-      await new Promise<void>(resolve => { previewServer.close(() => resolve()); });
+      await new Promise<void>(resolve => { previewServer.close(() => { resolve(); }); });
     }
   });
 

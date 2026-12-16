@@ -83,8 +83,8 @@ describe("useFeedSubscriptions.setLevel (OPR.0.4.1.27 Unit 2)", () => {
   function mockHighlightsSettingsCapturingPosts(posted: Record<string, string>) {
     mockFetch.mockImplementation((url: string, init?: RequestInit) => {
       const postMatch = /\/api\/config\/(.+)/.exec(url);
-      if (postMatch && init?.method === "POST") {
-        posted[decodeURIComponent(postMatch[1]!)] = (init?.body as string) ?? "";
+      if (postMatch?.[1] !== undefined && init?.method === "POST") {
+        posted[decodeURIComponent(postMatch[1])] = typeof init.body === "string" ? init.body : "";
         return Promise.resolve(new Response(JSON.stringify({ ok: true, resolved: { value: true, source: "file", defaultValue: false } })));
       }
       if (url.endsWith("/api/config")) {
@@ -109,8 +109,8 @@ describe("useFeedSubscriptions.setLevel (OPR.0.4.1.27 Unit 2)", () => {
     const posted: Record<string, string> = {};
     mockHighlightsSettingsCapturingPosts(posted);
     const { result } = renderHook(() => useFeedSubscriptions(), { wrapper });
-    await waitFor(() => expect(result.current.unavailable).toBe(false));
-    act(() => result.current.setLevel("needs-you"));
+    await waitFor(() => { expect(result.current.unavailable).toBe(false); });
+    act(() => { result.current.setLevel("needs-you"); });
     await waitFor(() => {
       expect(posted["feed.subscriptions.approvals"]).toContain("false");
       expect(posted["feed.subscriptions.shipped"]).toContain("false");
@@ -125,9 +125,9 @@ describe("useFeedSubscriptions.setLevel (OPR.0.4.1.27 Unit 2)", () => {
     const posted: Record<string, string> = {};
     mockHighlightsSettingsCapturingPosts(posted);
     const { result } = renderHook(() => useFeedSubscriptions(), { wrapper });
-    await waitFor(() => expect(result.current.unavailable).toBe(false));
-    act(() => result.current.setLevel("all-activity"));
-    await waitFor(() => expect(posted["feed.subscriptions.audit_log"]).toContain("true"));
+    await waitFor(() => { expect(result.current.unavailable).toBe(false); });
+    act(() => { result.current.setLevel("all-activity"); });
+    await waitFor(() => { expect(posted["feed.subscriptions.audit_log"]).toContain("true"); });
     // approvals/shipped/progress already ON (match all-activity) → no writes.
     expect(posted["feed.subscriptions.approvals"]).toBeUndefined();
     expect(posted["feed.subscriptions.shipped"]).toBeUndefined();
@@ -176,9 +176,9 @@ describe("SubscriptionToggleList P5-3 wiring", () => {
     mockFetch.mockImplementation((url: string, init?: RequestInit) => {
       // POST to /api/config/<key> takes precedence over GET /api/config.
       const postMatch = /\/api\/config\/(.+)/.exec(url);
-      if (postMatch && init?.method === "POST") {
-        postedKey = decodeURIComponent(postMatch[1]!);
-        postedBody = (init?.body as string) ?? "";
+      if (postMatch?.[1] !== undefined && init?.method === "POST") {
+        postedKey = decodeURIComponent(postMatch[1]);
+        postedBody = typeof init.body === "string" ? init.body : "";
         return Promise.resolve(new Response(
           JSON.stringify({ ok: true, resolved: { value: true, source: "file", defaultValue: false } }),
         ));

@@ -12,7 +12,7 @@ let home: string;
 beforeEach(() => {
   home = fs.mkdtempSync(path.join(os.tmpdir(), "codexauth-cmd-"));
 });
-afterEach(() => fs.rmSync(home, { recursive: true, force: true }));
+afterEach(() => { fs.rmSync(home, { recursive: true, force: true }); });
 
 // Capture stdout/stderr + the resulting process.exitCode for one invocation, never poisoning the runner.
 async function run(subArgs: string[]): Promise<{ out: string; code: number | undefined }> {
