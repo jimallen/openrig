@@ -199,22 +199,23 @@ export function listedRefusalRemedy(
   const rigName = rig ? rigAdviceHandle(deps.rigNames.refs, input.rigId, rig.rig.name) : input.rigId;
   const routes: string[] = [];
   const best = live ? newestUsableSnapshotCopy(deps.startupRecords, input.rigId, input.logicalId, live.runtime ?? null) : null;
-  if (best && input.startupFrom !== `snapshot:${best.snapshotId}`
-    && startupInputFindings({ id: live!.id, logicalId: input.logicalId }, best.context, input.exists, true).blockers.length === 0) {
+  if (live && best && input.startupFrom !== `snapshot:${best.snapshotId}`
+    && startupInputFindings({ id: live.id, logicalId: input.logicalId }, best.context, input.exists, true).blockers.length === 0) {
     const others = input.freshLogicalIds.length > 1 ? " (--startup-from applies to every seat listed with --fresh)" : "";
     routes.push(`start ${input.logicalId} from snapshot ${best.snapshotId}'s copy of its startup files (${best.kind}, taken ${best.createdAt}): rig up ${quote(rigName)} --existing --fresh ${quote(input.logicalId)} --startup-from snapshot:${best.snapshotId}${others}${unreadableSnapshotsNote(best)}`);
   }
   let leaveOutRefusal: string | null = null;
   if (input.snapshot) {
+    const snapshot = input.snapshot;
     const unlisted = input.freshLogicalIds.filter((id) => id !== input.logicalId);
-    const validation = validatePreRestore(input.snapshot, {
+    const validation = validatePreRestore(snapshot, {
       fsOps: { exists: input.exists },
       freshLogicalIds: unlisted,
       // F2: the live seat facts restore validates with, so this remedy refuses exactly what that restore would refuse.
-      seatGateInputs: liveSeatGateInputs(deps, { rigId: input.rigId, fallbackRigName: input.snapshot.rig?.name ?? "" }),
+      seatGateInputs: liveSeatGateInputs(deps, { rigId: input.rigId, fallbackRigName: snapshot.rig?.name ?? "" }),
       freshSeatStartup: (node) => startupToValidateForSeat(deps, {
         rigId: input.rigId, logicalId: node.logicalId, adapters: deps.runtimeAdapters, freshLogicalIds: unlisted,
-        startupFrom: input.startupFrom, selectedCopy: input.snapshot!.nodeStartupContext?.[node.id] ?? null,
+        startupFrom: input.startupFrom, selectedCopy: snapshot.nodeStartupContext?.[node.id] ?? null,
       }),
     });
     const blocker = validation.blockers.find((candidate) => candidate.logicalId === input.logicalId);
@@ -252,9 +253,9 @@ export async function predictListedSeatRefusals(
     } else {
       try { snapshotCopy = deps.startupRecords.ownSnapshot( live.id); } catch { /* not JSON: the capture holds no copy */ }
     }
-    const parts = logicalId.split(".");
-    const sessionName = live.podId && parts.length >= 2
-      ? deriveCanonicalSessionName(parts[0]!, parts.slice(1).join("."), rig.rig.name)
+    const [podPrefix, ...memberParts] = logicalId.split(".");
+    const sessionName = live.podId && podPrefix !== undefined && memberParts.length > 0
+      ? deriveCanonicalSessionName(podPrefix, memberParts.join("."), rig.rig.name)
       : deriveSessionName(rig.rig.name, logicalId);
     const decision = await decideListedFreshSeat(deps, {
       rigId: input.rigId, nodeId: live.id, logicalId, rigName: rigAdviceHandle(deps.rigNames.refs, input.rigId, rig.rig.name), runtime, cwd: live.cwd ?? ".",

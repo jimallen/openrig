@@ -409,18 +409,19 @@ export class NodeLauncher {
       // mechanism). Failures inside individual rotation ticks are silent
       // (best-effort); only the transcript directory not being writable
       // surfaces a launch warning.
-      if (this.transcriptStore?.enabled) {
-        const dirOk = this.transcriptStore.ensureTranscriptDir(rig.rig.name);
+      const transcriptStore = this.transcriptStore;
+      if (transcriptStore?.enabled) {
+        const dirOk = transcriptStore.ensureTranscriptDir(rig.rig.name);
         if (dirOk) {
-          const transcriptPath = this.transcriptStore.getTranscriptPath(rig.rig.name, sessionName);
+          const transcriptPath = transcriptStore.getTranscriptPath(rig.rig.name, sessionName);
           startTranscriptRotation(
-            this.transcriptStore.files,
+            transcriptStore.files,
             this.tmuxAdapter,
             sessionName,
             transcriptPath,
-            getTranscriptRotationOptionsFromEnv(this.transcriptStore.settings),
-            this.transcriptStore.loopYield,
-            () => getTranscriptRotationOptionsFromEnv(this.transcriptStore!.settings),
+            getTranscriptRotationOptionsFromEnv(transcriptStore.settings),
+            transcriptStore.loopYield,
+            () => getTranscriptRotationOptionsFromEnv(transcriptStore.settings),
           );
         } else {
           launchWarnings.push(`Transcript directory creation failed for rig ${rig.rig.name}`);
@@ -478,13 +479,19 @@ export class NodeLauncher {
 
       // 6. Fetch the created session + binding for the caller
       const { session, binding } = this.storage.readLaunchedSession(rigId, node.id, createdSessionId);
+      if (!session) {
+        throw new Error(`NodeLauncher: committed launch ${createdSessionId} for ${logicalId} missing session`);
+      }
+      if (!binding) {
+        throw new Error(`NodeLauncher: committed launch ${createdSessionId} for ${logicalId} missing binding`);
+      }
 
       launched = true;
       return {
         ok: true,
         sessionName,
-        session: session!,
-        binding: binding!,
+        session,
+        binding,
         warnings: launchWarnings.length > 0 ? launchWarnings : undefined,
       };
     } finally {

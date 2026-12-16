@@ -115,6 +115,11 @@ function hasPathTraversal(source: string): boolean {
   return source.includes("../") || source === ".." || source.endsWith("/..");
 }
 
+function lastPathSegment(value: string): string {
+  const slash = value.lastIndexOf("/");
+  return slash === -1 ? value : value.slice(slash + 1);
+}
+
 const PACKAGE_NAME_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9._-]*$/;
 
 export function validateManifest(raw: unknown): ValidationResult {
@@ -226,7 +231,7 @@ export function validateManifest(raw: unknown): ValidationResult {
 
         // Derive name for uniqueness check
         const name = (g["name"] as string | undefined) ??
-          (g["source"] ? (g["source"] as string).split("/").pop()! : "");
+          (typeof g["source"] === "string" ? lastPathSegment(g["source"]) : "");
         if (name && guidanceNames.has(name)) {
           errors.push(`Duplicate guidance name: '${name}'`);
         }
@@ -255,7 +260,7 @@ export function validateManifest(raw: unknown): ValidationResult {
           errors.push(`Agent export source must not contain path traversal: '${a["source"]}'`);
         }
         const agentName = (a["name"] as string | undefined) ??
-          (a["source"] ? (a["source"] as string).replace(/\.[^.]+$/, "").split("/").pop()! : "");
+          (typeof a["source"] === "string" ? lastPathSegment(a["source"].replace(/\.[^.]+$/, "")) : "");
         if (agentName && agentNames.has(agentName)) {
           errors.push(`Duplicate agent name: '${agentName}'`);
         }
@@ -374,14 +379,17 @@ export function normalizeManifest(raw: unknown): PackageManifest {
     defaultScope: (s["default_scope"] as string | undefined) ?? "project_shared",
   }));
 
-  const guidance: GuidanceExport[] = (Array.isArray(exportsRaw["guidance"]) ? exportsRaw["guidance"] : []).map((g: Record<string, unknown>) => ({
-    source: g["source"] as string,
-    name: (g["name"] as string | undefined) ?? (g["source"] as string).split("/").pop()!,
-    kind: g["kind"] as string,
-    supportedScopes: (g["supported_scopes"] as string[] | undefined) ?? ["project_shared"],
-    defaultScope: (g["default_scope"] as string | undefined) ?? "project_shared",
-    mergeStrategy: g["merge_strategy"] as string,
-  }));
+  const guidance: GuidanceExport[] = (Array.isArray(exportsRaw["guidance"]) ? exportsRaw["guidance"] : []).map((g: Record<string, unknown>) => {
+    const source = g["source"] as string;
+    return {
+      source,
+      name: (g["name"] as string | undefined) ?? lastPathSegment(source),
+      kind: g["kind"] as string,
+      supportedScopes: (g["supported_scopes"] as string[] | undefined) ?? ["project_shared"],
+      defaultScope: (g["default_scope"] as string | undefined) ?? "project_shared",
+      mergeStrategy: g["merge_strategy"] as string,
+    };
+  });
 
   const agents: AgentExport[] = (Array.isArray(exportsRaw["agents"]) ? exportsRaw["agents"] : []).map((a: Record<string, unknown>) => ({
     source: a["source"] as string,

@@ -72,7 +72,8 @@ export class SqliteRigMaterializationStore implements RigMaterializationStore {
           this.rigs.setRigPolicyProvenance(rigId, { origin: attachment.origin, resolvedTarget: attachment.resolvedTarget ?? null,
             declaringDir: attachment.origin === "custom" ? plan.rigPolicy.declaringDir : null, launchPosture: attachment.launchPosture });
         }
-        const current = this.rigs.getRig(rigId)!;
+        const current = this.rigs.getRig(rigId);
+        if (!current) throw new Error(`RigMaterializationStore: rig not found: ${rigId}`);
         const preConflict = decideTopologyPreWriteConflict({
           rigName: current.rig.name,
           existingLogicalIds: current.nodes.map((node) => node.logicalId),
@@ -204,7 +205,14 @@ export class SqliteRigMaterializationStore implements RigMaterializationStore {
       if (input.nonInterruptive !== undefined) this.rigs.setRigNonInterruptive(rig.id, input.nonInterruptive);
       const nodeIds: Record<string, NodeId> = {};
       for (const node of input.nodes) nodeIds[node.logicalId] = this.rigs.addNode(rig.id, node.logicalId, node.options).id;
-      for (const edge of input.edges) this.rigs.addEdge(rig.id, nodeIds[edge.from]!, nodeIds[edge.to]!, edge.kind);
+      for (const edge of input.edges) {
+        const fromId = nodeIds[edge.from];
+        const toId = nodeIds[edge.to];
+        if (fromId === undefined || toId === undefined) {
+          throw new Error(`RigMaterializationStore: unknown edge endpoint (${edge.from} -> ${edge.to})`);
+        }
+        this.rigs.addEdge(rig.id, fromId, toId, edge.kind);
+      }
       return { rigId: rig.id, nodeIds };
     })();
   }

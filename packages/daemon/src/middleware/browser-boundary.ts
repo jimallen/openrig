@@ -68,8 +68,8 @@ export function normalizeName(name: string): string {
 export function parseHostHeader(value: string | undefined): ParsedHost {
   if (value === undefined) return { kind: "absent" };
   const match = HOST_HEADER.exec(value);
-  if (!match) return { kind: "malformed" };
-  const rawName = match[1]!;
+  const rawName = match?.[1];
+  if (!match || rawName === undefined) return { kind: "malformed" };
   if (rawName.startsWith("[") && isIP(rawName.slice(1, -1)) !== 6) return { kind: "malformed" };
   const port = match[2] ?? "80";
   if (Number(port) < 1 || Number(port) > 65535) return { kind: "malformed" };
@@ -104,7 +104,8 @@ function isLoopbackOrIp(hostname: string): boolean {
 export function osOwnNames(hostName: () => string = osHostname): string[] {
   const full = normalizeName(hostName() || "");
   if (!full) return [];
-  const label = full.split(".")[0]!;
+  const dot = full.indexOf(".");
+  const label = dot === -1 ? full : full.slice(0, dot);
   return [...new Set([full, label, `${label}.local`])];
 }
 
@@ -114,7 +115,8 @@ function namesWithShortForm(names: string[]): string[] {
     const name = normalizeName(raw);
     if (!DNS_NAME.test(name)) continue;
     out.add(name);
-    out.add(name.split(".")[0]!);
+    const dot = name.indexOf(".");
+    out.add(dot === -1 ? name : name.slice(0, dot));
   }
   return [...out];
 }
@@ -195,8 +197,9 @@ export function rawHeaderOf(raw: readonly unknown[], name: "host" | "origin"): s
   for (let i = 0; i + 1 < raw.length; i += 2) {
     if (String(raw[i]).toLowerCase() === name) values.push(String(raw[i + 1]));
   }
-  if (values.length === 0) return undefined;
-  return values.length === 1 ? values[0]! : null;
+  const [first] = values;
+  if (first === undefined) return undefined;
+  return values.length === 1 ? first : null;
 }
 
 /** workspaces-o9o.125: whether a WebSocket upgrade's Host must be decided here before the Node adapter sees it. @hono/node-server 2

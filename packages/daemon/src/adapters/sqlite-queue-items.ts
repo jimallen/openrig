@@ -186,7 +186,8 @@ export class SqliteQueueItems implements QueueItems {
         )
         SELECT *, (SELECT text_rows FROM floor) AS __created_text_rows FROM candidates
         ORDER BY ${order} LIMIT ?`).all(...params, n, ...params, ...params, n) as (QueueItemRow & { __created_text_rows: number })[];
-      const missable = rows.length > 0 && rows[0]!.__created_text_rows === n
+      const firstRow = rows[0];
+      const missable = firstRow !== undefined && firstRow.__created_text_rows === n
         && rows.filter((row) => storedInstantMs(row.ts_created) !== null).length < n;
       return missable ? full(clauses, n) : rows;
     };
@@ -675,7 +676,8 @@ export class SqliteQueueItems implements QueueItems {
       SELECT destination_session, state, ts_updated, blocked_on, (SELECT text_rows FROM floor) AS text_rows FROM queue_items
        WHERE ${where} AND (ts_updated >= (SELECT day FROM floor) OR ts_updated < '0') ${order}`)
       .all({ like, limit }) as { destination_session: string; state: string; ts_updated: string | null; blocked_on: string | null; text_rows: number }[];
-    const missable = bounded.length > 0 && bounded[0]!.text_rows === limit
+    const firstBounded = bounded[0];
+    const missable = firstBounded !== undefined && firstBounded.text_rows === limit
       && bounded.filter(row => storedInstantMs(row.ts_updated) !== null).length < limit;
     const rows = missable
       ? this.db.prepare(`SELECT destination_session, state, ts_updated, blocked_on FROM queue_items WHERE ${where} ${order}`)
@@ -1270,7 +1272,10 @@ export class SqliteQueueItems implements QueueItems {
   ): CurrentQueueItem[] {
     if (sessionNames.length === 0) return [];
     const placeholders = sessionNames.map(() => "?").join(",");
-    const filterByNode = Boolean(liveNodeBySession && liveNodeBySession.size > 0 && this.hasDestinationNodeColumns);
+    const activeNodeBySession = liveNodeBySession && liveNodeBySession.size > 0 && this.hasDestinationNodeColumns
+      ? liveNodeBySession
+      : undefined;
+    const filterByNode = activeNodeBySession !== undefined;
     const destNodeCols = this.hasDestinationNodeColumns ? ", destination_node_id, destination_node_recorded" : "";
     const limitSql = !filterByNode && limit !== undefined ? " LIMIT ?" : "";
     const params: unknown[] = !filterByNode && limit !== undefined ? [...sessionNames, limit] : sessionNames;
@@ -1283,9 +1288,9 @@ export class SqliteQueueItems implements QueueItems {
       qitem_id: string; destination_session: string; body: string; tier: string | null;
       destination_node_id?: string | null; destination_node_recorded?: number;
     }[];
-    const filtered = filterByNode
+    const filtered = activeNodeBySession
       ? rows.filter((row) => {
-          const liveNodeId = liveNodeBySession!.get(row.destination_session);
+          const liveNodeId = activeNodeBySession.get(row.destination_session);
           if (!liveNodeId) return true;
           const target = decodeDestinationTarget(row);
           const status = classifyDestinationNode(target, liveNodeId, target.kind === "node" && target.nodeId === liveNodeId);

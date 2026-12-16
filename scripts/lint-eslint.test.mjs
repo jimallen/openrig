@@ -165,7 +165,7 @@ test("oi4t.23.60: no-confusing-void-expression is enabled at error on its positi
 
 test("oi4t.23.4: no-non-null-assertion is enabled at error on cohort files, off on JS, and detects a non-null assertion", async () => {
   const rule = "@typescript-eslint/no-non-null-assertion";
-  assert.ok(NO_NON_NULL_ASSERTION_FILES.length >= 216, "cohort positive scope must list at least the 120 enrolled files");
+  assert.ok(NO_NON_NULL_ASSERTION_FILES.length >= 246, "cohort positive scope must list at least the 120 enrolled files");
   const eslint = new ESLint({ cwd: ROOT });
   const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
   assert.ok(javascript.rules[rule] === undefined || OFF.has(severity(javascript.rules[rule])), `${rule} must stay off JavaScript`);
@@ -266,6 +266,41 @@ test("oi4t.23.4: no-non-null-assertion is enabled at error on cohort files, off 
   ];
   for (const relPath of slice_workspaces_oi4t_23_104_files) {
     assert.ok(NO_NON_NULL_ASSERTION_FILES.includes(relPath), `workspaces-oi4t.23.104 file missing from NO_NON_NULL_ASSERTION_FILES: ${relPath}`);
+  }
+  const slice_workspaces_oi4t_23_7_files = [
+    "packages/daemon/src/adapters/agy-resume.ts",
+    "packages/daemon/src/adapters/bounded-probe-exec.ts",
+    "packages/daemon/src/adapters/hc-identity.ts",
+    "packages/daemon/src/adapters/node-verified-process-signaler.ts",
+    "packages/daemon/src/adapters/node-worktree-removal-facts.ts",
+    "packages/daemon/src/adapters/pi-model-overrides.ts",
+    "packages/daemon/src/adapters/sqlite-queue-items.ts",
+    "packages/daemon/src/adapters/sqlite-rig-materialization-store.ts",
+    "packages/daemon/src/daemon-shutdown.ts",
+    "packages/daemon/src/domain/bundle/package-manifest.ts",
+    "packages/daemon/src/domain/fresh-seat-restore-decision.ts",
+    "packages/daemon/src/domain/health/health-context.ts",
+    "packages/daemon/src/domain/model-divergence/effective-model-readers.ts",
+    "packages/daemon/src/domain/node-launcher.ts",
+    "packages/daemon/src/domain/policies/delivery-digest-flush.ts",
+    "packages/daemon/src/domain/proof/proof-target-selection.ts",
+    "packages/daemon/src/domain/provider/claude/claude-lsp-wrapper.ts",
+    "packages/daemon/src/domain/review/fleet-compose.ts",
+    "packages/daemon/src/domain/rig-chief-of-staff.ts",
+    "packages/daemon/src/domain/runner-vocabulary.ts",
+    "packages/daemon/src/domain/seat-launch-environment.ts",
+    "packages/daemon/src/domain/seat-mcp-servers.ts",
+    "packages/daemon/src/domain/slices/slice-detail-projector.ts",
+    "packages/daemon/src/domain/terminal/hc-version.ts",
+    "packages/daemon/src/domain/terminal/herdr-app-provider.ts",
+    "packages/daemon/src/domain/user-settings/settings-store.ts",
+    "packages/daemon/src/domain/workflow/workflow-projector.ts",
+    "packages/daemon/src/domain/workflow/workflow-validator.ts",
+    "packages/daemon/src/middleware/browser-boundary.ts",
+    "packages/daemon/src/routes/queue.ts",
+  ];
+  for (const relPath of slice_workspaces_oi4t_23_7_files) {
+    assert.ok(NO_NON_NULL_ASSERTION_FILES.includes(relPath), `workspaces-oi4t.23.7 file missing from NO_NON_NULL_ASSERTION_FILES: ${relPath}`);
   }
   for (const relPath of NO_NON_NULL_ASSERTION_FILES) {
     const absPath = join(ROOT, relPath);

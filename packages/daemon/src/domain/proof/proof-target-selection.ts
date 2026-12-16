@@ -27,15 +27,24 @@ export function selectProofTarget<Owner extends { slicesRoot: string }>(
   const { rawScope, project, expectedRoot } = input;
   if (project !== undefined && typeof project !== "string") throw new JudgmentError("judgment_invalid", "Project must be a catalog project id");
   if (expectedRoot !== undefined && typeof expectedRoot !== "string") throw new JudgmentError("judgment_invalid", "projectRoot must be the root a prepared read returned");
-  let qualified = rawScope === undefined || path.win32.isAbsolute(rawScope) ? null : QUALIFIED_SCOPE.exec(rawScope);
-  if (qualified) {
-    const flagged = project !== undefined ? facts.catalogued(project) : null;
-    const literalRoot = flagged ? flagged.missionsRoot : project === undefined ? facts.workspaceRoot() : null;
-    if (facts.scopeExists(literalRoot, rawScope!) || !facts.catalogued(qualified[1]!)) qualified = null;
+  let qualified: { projectId: string; scope: string } | null = null;
+  if (rawScope !== undefined && !path.win32.isAbsolute(rawScope)) {
+    const match = QUALIFIED_SCOPE.exec(rawScope);
+    if (match) {
+      const [, qualifiedProject, qualifiedScope] = match;
+      if (qualifiedProject === undefined || qualifiedScope === undefined) {
+        throw new Error(`selectProofTarget: QUALIFIED_SCOPE match missing capture groups for "${rawScope}"`);
+      }
+      const flagged = project !== undefined ? facts.catalogued(project) : null;
+      const literalRoot = flagged ? flagged.missionsRoot : project === undefined ? facts.workspaceRoot() : null;
+      if (!facts.scopeExists(literalRoot, rawScope) && facts.catalogued(qualifiedProject)) {
+        qualified = { projectId: qualifiedProject, scope: qualifiedScope };
+      }
+    }
   }
-  const id = qualified?.[1] ?? project;
-  if (qualified && qualified[1] !== undefined && project !== undefined && project !== qualified[1]) throw new JudgmentError("project_conflict", `Scope names project ${qualified[1]} but --project names ${project}; select one project`);
-  const scope = qualified ? qualified[2]! : rawScope;
+  const id = qualified?.projectId ?? project;
+  if (qualified && project !== undefined && project !== qualified.projectId) throw new JudgmentError("project_conflict", `Scope names project ${qualified.projectId} but --project names ${project}; select one project`);
+  const scope = qualified ? qualified.scope : rawScope;
   if (id === undefined) {
     const owner = facts.workspaceOwner();
     return { root: owner.slicesRoot, evidenceRoot: path.dirname(owner.slicesRoot), scope, owner, project: null };

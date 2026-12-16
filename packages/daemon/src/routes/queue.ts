@@ -731,11 +731,14 @@ export function queueRoutes(): Hono {
     }
 
     try {
+      if (!body.destinationSession || !body.body) {
+        throw new Error("queue create invariant violated: createInputRefusal must require destinationSession and body");
+      }
       const item = await getRepo(c).create({
         qitemId: body.qitemId,
         sourceSession,
-        destinationSession: body.destinationSession!, // required by createInputRefusal
-        body: body.body!,
+        destinationSession: body.destinationSession,
+        body: body.body,
         priority: body.priority,
         tier: body.tier,
         tags: body.tags,
@@ -1113,8 +1116,9 @@ export function queueRoutes(): Hono {
   app.get("/whoami", (c) => {
     const session = c.req.query("session");
     if (!session) return c.json({ error: "session is required" }, 400);
-    const recentLimit = c.req.query("recentLimit")
-      ? Number.parseInt(c.req.query("recentLimit")!, 10)
+    const rawRecentLimit = c.req.query("recentLimit");
+    const recentLimit = rawRecentLimit
+      ? Number.parseInt(rawRecentLimit, 10)
       : undefined;
     // whoami clamps any number to 1..200, but NaN passes the clamp and reaches SQL.
     if (Number.isNaN(recentLimit)) {
@@ -1387,15 +1391,18 @@ export function queueRoutes(): Hono {
     if (scopeKind && scopeKind !== "instance" && scopeKind !== "rig") {
       return c.json({ error: "invalid_scope", message: "scope must be instance or rig" }, 400);
     }
-    if (scopeKind !== "instance" && !rig) {
-      return c.json({ error: "rig_required", message: "rig is required for a rig RECENT read" }, 400);
+    let scope: { readonly kind: "instance" } | { readonly kind: "rig"; readonly rig: string };
+    if (scopeKind === "instance") {
+      scope = { kind: "instance" };
+    } else {
+      if (!rig) {
+        return c.json({ error: "rig_required", message: "rig is required for a rig RECENT read" }, 400);
+      }
+      scope = { kind: "rig", rig };
     }
     const raw = c.req.query("limit");
     const parsed = raw == null ? 20 : Number.parseInt(raw, 10);
     const limit = Number.isInteger(parsed) && parsed > 0 ? parsed : 20;
-    const scope = scopeKind === "instance"
-      ? { kind: "instance" } as const
-      : { kind: "rig", rig: rig! } as const;
     return c.json(getRepo(c).listRecentTransitions(scope, limit));
   });
 

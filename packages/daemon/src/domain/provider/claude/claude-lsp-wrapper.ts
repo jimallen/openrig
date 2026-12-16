@@ -153,11 +153,12 @@ export function resolveSeatWorkspaceRunDir(cwd: string): string | null {
  */
 export function parseMarketplacePluginId(pluginId: string): MarketplacePluginId | null {
   const parts = pluginId.split("@");
-  if (parts.length !== 2) return null;
-  const pluginName = parts[0]!.trim();
-  const marketplaceName = parts[1]!.trim();
+  const [rawPluginName, rawMarketplaceName] = parts;
+  if (parts.length !== 2 || rawPluginName === undefined || rawMarketplaceName === undefined) return null;
+  const pluginName = rawPluginName.trim();
+  const marketplaceName = rawMarketplaceName.trim();
   if (!pluginName || !marketplaceName) return null;
-  if (pluginName !== parts[0] || marketplaceName !== parts[1]) return null;
+  if (pluginName !== rawPluginName || marketplaceName !== rawMarketplaceName) return null;
   if (/[\\/\0]/.test(pluginName) || /[\\/\0]/.test(marketplaceName)) return null;
   if (pluginName === "." || pluginName === ".." || marketplaceName === "." || marketplaceName === "..") {
     return null;
@@ -296,7 +297,10 @@ export function buildClaudeLspWrapperPlan(opts: {
   for (const { pluginId, parsed, servers } of candidates) {
     wrappedPluginIds.push(pluginId);
     for (const serverName of Object.keys(servers).sort()) {
-      const cfg = servers[serverName]!;
+      const cfg = servers[serverName];
+      if (!cfg) {
+        throw new Error(`buildClaudeLspWrapperPlan: missing server config for ${pluginId}:${serverName}`);
+      }
       let key = serverName;
       if ((serverNameCount.get(serverName) ?? 0) > 1) {
         const pluginScoped = `${parsed.pluginName}:${serverName}`;
