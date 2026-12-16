@@ -1600,5 +1600,11 @@
   "kind": "runIf",
   "task": "workspaces-q0ygw.5: Cross-Harness Code Mode (read-only V1, C1-C6) > q0ygw.9b: ws.gitRead is the in-process confined reader and never runs a git process",
   "when": "process.platform === \"linux\""
+ },
+ {
+  "file": "packages/daemon/test/zaev5-homebrew-mcp-trust.test.ts",
+  "kind": "runIf",
+  "task": "workspaces-zaev5: darwin Homebrew MCP binary trust check (Rule A + Option B1) > positive control (live macOS host): real NODE_PATH_JUDGE_IO accepts Homebrew node on Apple Silicon macOS",
+  "when": "process.platform === \"darwin\""
  }
 ]

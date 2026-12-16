@@ -171,14 +171,17 @@ describe("workspaces-zaev5: darwin Homebrew MCP binary trust check (Rule A + Opt
       .toContain("/usr/local/bin is writable by group or others");
   });
 
-  it("positive control (live macOS host): real NODE_PATH_JUDGE_IO accepts Homebrew node on Apple Silicon macOS", () => {
-    if (process.platform === "darwin" && fs.existsSync("/opt/homebrew/.git")) {
+  it.runIf(process.platform === "darwin")(
+    "positive control (live macOS host): real NODE_PATH_JUDGE_IO accepts Homebrew node on Apple Silicon macOS",
+    () => {
+      expect(fs.existsSync("/opt/homebrew/.git")).toBe(true);
       expect(mcpServerPlacementProblem({ command: process.execPath }, {}, { requireExecutable: true }, NODE_PATH_JUDGE_IO)).toBeNull();
-      if (fs.existsSync("/opt/homebrew/bin/node")) {
-        expect(mcpServerPlacementProblem({ command: "/opt/homebrew/bin/node" }, {}, { requireExecutable: true }, NODE_PATH_JUDGE_IO)).toBeNull();
-      }
-    }
-    // Always verify live NODE_PATH_JUDGE_IO exposes the host platform accurately on both macOS and Linux.
+      expect(fs.existsSync("/opt/homebrew/bin/node")).toBe(true);
+      expect(mcpServerPlacementProblem({ command: "/opt/homebrew/bin/node" }, {}, { requireExecutable: true }, NODE_PATH_JUDGE_IO)).toBeNull();
+    },
+  );
+
+  it("live NODE_PATH_JUDGE_IO exposes the host platform accurately", () => {
     expect(NODE_PATH_JUDGE_IO.platform?.()).toBe(process.platform);
   });
 
