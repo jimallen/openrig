@@ -6,6 +6,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { deriveCurrentWork } from "../src/domain/current-work.js";
 import { nodeCurrentWorkFiles } from "../src/adapters/node-current-work-files.js";
+import { hostLoad, loadScale } from "./helpers/wait-timeout.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const HOOK = resolve(HERE, "../assets/plugins/openrig-core/hooks/scripts/refocus.cjs");
@@ -620,6 +621,11 @@ exit 1
     // workspaces-4kk1: the 5 s is the hook's OWN time (its fixed call timeouts and the budget it counts from process start). Process startup (node,
     // python, the fake rig) is not the hook's to govern, and a loaded host stretches it past the whole 5 s (12 to 22 s measured in two gates, the hook
     // itself unchanged). So the same hook runs first with every call answering at once, and the assertion is on what the HANGING adds to that.
+    // workspaces-ikmp6: keep the strict 5 s budget at idle (scale=1.00) and allow up to 1.5 s of extra
+    // multi-child scheduling skew under heavy gate load (total test hit 4,851 ms in g90 at load 14.20);
+    // still strictly below RIG_HANG=8 s even at 4x load.
+    const hookBudgetCeilingMs = (): number => 5_000 + Math.round(500 * (loadScale(hostLoad()) - 1));
+
     it("delivers within the 5 s hook kill when every rig call hangs", () => {
       const f = fixture();
       const overhead = elapsedOf(() => hook(f, {}));
@@ -627,12 +633,12 @@ exit 1
       const result = hook(f, { RIG_HANG: "8" });
       const elapsed = Date.now() - started;
       expect(result.status).toBe(0);
-      expect(elapsed - overhead, `the hung run took ${String(elapsed)} ms, the same hook with instant calls ${String(overhead)} ms`).toBeLessThan(5_000);
+      expect(elapsed - overhead, `the hung run took ${String(elapsed)} ms, the same hook with instant calls ${String(overhead)} ms`).toBeLessThan(hookBudgetCeilingMs());
       expect(result.context).toContain("REFOCUS (on demand)");
       expect(result.context).toContain("TRACE GAP");
       expect(result.calls[0]).toBe("queue whoami --json");
       expect(result.calls.filter((call) => call === "config --json").length).toBeLessThanOrEqual(1);
-    }, 20_000);
+    }, 30_000);
 
     // With a content ref, `rig context get` runs after python. Every call here answers, just slowly:
     // main delivers this fire well under 5 s, so the config read must not spend the time the
@@ -650,11 +656,11 @@ exit 1
       });
       const elapsed = Date.now() - started;
       expect(result.status).toBe(0);
-      expect(elapsed - overhead, `the slow run took ${String(elapsed)} ms, the same fire with instant calls ${String(overhead)} ms`).toBeLessThan(5_000);
+      expect(elapsed - overhead, `the slow run took ${String(elapsed)} ms, the same fire with instant calls ${String(overhead)} ms`).toBeLessThan(hookBudgetCeilingMs());
       expect(result.context).toContain("REFOCUS CONTENT SOURCE: OPENRIG_REFOCUS_CONTENT_REF=packs/slow-ref");
       expect(result.context).toContain("slow configured content for packs/slow-ref");
       expect(result.calls).not.toContain("config --json");
-    }, 20_000);
+    }, 30_000);
 
     // A queue whoami past the hook's 2 s budget must reach the trace as UNKNOWN (#484 review LOW-1).
     it("passes a queue whoami that outlives its 2 s budget as UNKNOWN to the real trace", () => {

@@ -5,6 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { hostLoad, loadScale } from "./helpers/wait-timeout.js";
 import {
   groupUsageAcrossHosts,
   isSeat,
@@ -525,7 +526,9 @@ describe("round 2: linkage evidence, a partial answer, and what a host can send 
     });
     const started = Date.now();
     const { status, body } = await view(hub);
-    expect(Date.now() - started).toBeLessThan(1_000);
+    // workspaces-ikmp6: scale the scheduling slack above the 600 ms viewDeadlineMs with host load
+    // (1,000 ms idle, up to 2,200 ms at 4x load; previously an unscaled 400 ms slack under load 50+).
+    expect(Date.now() - started).toBeLessThan(600 + Math.round(400 * loadScale(hostLoad())));
     expect(status).toBe(200);
     expect(body.hosts.map((h) => [h.hostId, h.status, h.usage, h.usageReason ?? null])).toEqual([
       ["local", "ok", "served", null],

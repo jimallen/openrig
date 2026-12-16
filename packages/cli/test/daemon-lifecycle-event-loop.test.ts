@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { stubChildProcess } from "./helpers/stub-child-process.js";
 import { createServer } from "node:http";
+import { hostLoad, loadScale } from "../../daemon/test/helpers/wait-timeout.js";
 import { realDeps } from "../src/commands/daemon.js";
 import {
   getDaemonStatus,
@@ -68,9 +69,14 @@ describe("getDaemonStatus — event-loop evidence", () => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       const deps = mockDeps({ fetch: realDeps().fetch });
+      // workspaces-ikmp6: scale the overhead slack above STATUS_PROBE_DEADLINE_MS (5,000 ms) with host load.
+      // An unscaled 5,500 ms race left only 394 ms of slack in g83 (5,106 ms at load 40.46); 5,000 + 1,500*scale
+      // (6.5 s idle, up to 11 s at 4x load) still fails if the 5 s fetch deadline is dropped.
+      const scale = loadScale(hostLoad());
+      const raceGuardMs = 5_000 + Math.round(1_500 * scale);
       const result = await Promise.race([
         getDaemonStatus(deps).then((status) => ({ kind: "done" as const, status })),
-        new Promise<{ kind: "late" }>((resolve) => { timer = setTimeout(() => resolve({ kind: "late" }), 5500); }),
+        new Promise<{ kind: "late" }>((resolve) => { timer = setTimeout(() => resolve({ kind: "late" }), raceGuardMs); }),
       ]);
       expect(result.kind).toBe("done");
       if (result.kind !== "done") throw new Error("The health body exceeded the deadline");
@@ -81,7 +87,7 @@ describe("getDaemonStatus — event-loop evidence", () => {
       try {
         const closedInTime = await Promise.race([
           closed.then(() => true),
-          new Promise<false>((resolve) => { closeTimer = setTimeout(() => resolve(false), 500); }),
+          new Promise<false>((resolve) => { closeTimer = setTimeout(() => resolve(false), Math.round(500 * scale)); }),
         ]);
         expect(closedInTime).toBe(true);
       } finally { if (closeTimer) clearTimeout(closeTimer); }
@@ -91,7 +97,7 @@ describe("getDaemonStatus — event-loop evidence", () => {
       server.closeAllConnections();
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }
-  }, 10_000);
+  }, 20_000);
   it.each(["explicit URL", "configured endpoint", "unknown PID", "alive PID"]) (
     "%s keeps guided health refusal for its caller", async (path) => {
       const refusal = { error: "outside_tailnet", what_to_do: "Connect to the trusted tailnet.", detail: "health" };

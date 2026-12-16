@@ -4,6 +4,7 @@ import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { hermeticGitEnv } from "./helpers/hermetic-git-env.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { hostLoad, loadScale } from "./helpers/wait-timeout.js";
 import { CodexRuntimeAdapter } from "../src/adapters/codex-runtime-adapter.js";
 import { ClaudeCodeAdapter } from "../src/adapters/claude-code-adapter.js";
 import { mergeManagedBlock } from "../src/domain/managed-blocks.js";
@@ -418,9 +419,11 @@ catch(e) { process.stderr.write(e.stderr||''); process.exit(e.status||1); }
       process.env["PATH"] = bin + path.delimiter + beforePath;
       warnings = excludeNewGeneratedFiles(createNodeWorkspaceRepository(), repo, [file]);
     } finally { process.env["PATH"] = beforePath; }
-    expect(performance.now() - start).toBeLessThan(6500);
+    // workspaces-ikmp6: scale the overhead slack above the 5,000 ms overall Git deadline with host load
+    // (6.5 s idle, up to 11 s at 4x load; previously unscaled 6.5 s / 10 s timeout hit 5,146 ms in g92 at load 20.56).
+    expect(performance.now() - start).toBeLessThan(5_000 + Math.round(1_500 * loadScale(hostLoad())));
     expect(warnings.join(" ")).toContain("generated_file_exclude_skipped");
     expect(fs.readFileSync(excludePath(repo))).toEqual(before);
-  }, 10000);
+  }, 20_000);
 
 });
