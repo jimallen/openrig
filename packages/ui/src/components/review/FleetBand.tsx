@@ -52,7 +52,8 @@ export function FleetBand(): JSX.Element | null {
   // registry (a successful hosts read with zero rows — the single-host
   // operator) keeps the fetch gated.
   const { data: hostsData, isError: hostsUnavailable } = useHosts();
-  const fleetExists = (hostsData?.hosts?.length ?? 0) > 0;
+  const hostsList: readonly unknown[] | undefined = hostsData?.hosts;
+  const fleetExists = Array.isArray(hostsList) && hostsList.length > 0;
   const { data } = useFleet({ enabled: fleetExists || hostsUnavailable });
   // Single-host operator: no fleet read fired, nothing rendered — the page
   // below stays byte-identical pre-MH5.

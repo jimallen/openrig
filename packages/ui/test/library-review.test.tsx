@@ -82,7 +82,7 @@ describe("LibraryReview", () => {
 
     // Tab order: topology, configuration, environment, yaml
     const tabs = screen.getAllByTestId(/^lib-tab-/);
-    const tabNames = tabs.map((t) => t.textContent?.toLowerCase());
+    const tabNames = tabs.map((t) => t.textContent.toLowerCase());
     expect(tabNames).toEqual(["topology", "configuration", "environment", "yaml"]);
 
     // Click environment tab and verify stack details

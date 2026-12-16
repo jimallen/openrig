@@ -70,7 +70,7 @@ function extractArtifacts(body: string): string[] {
 }
 
 function bodyContext(body: string): string {
-  const trimmed = (body ?? "").trim();
+  const trimmed = body.trim();
   if (trimmed.length <= 240) return trimmed;
   return `${trimmed.slice(0, 237)}…`;
 }

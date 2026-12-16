@@ -17,7 +17,7 @@ function nestedInteractive(root: Element): string[] {
   const out: string[] = [];
   for (const el of root.querySelectorAll(INTERACTIVE)) {
     const outer = el.parentElement?.closest(INTERACTIVE);
-    if (outer && root.contains(outer)) out.push(`${el.tagName.toLowerCase()}[${el.getAttribute("data-testid") ?? el.textContent?.trim()}] in ${outer.tagName.toLowerCase()}[${outer.getAttribute("data-testid") ?? outer.getAttribute("aria-label") ?? ""}]`);
+    if (outer && root.contains(outer)) out.push(`${el.tagName.toLowerCase()}[${el.getAttribute("data-testid") ?? el.textContent.trim()}] in ${outer.tagName.toLowerCase()}[${outer.getAttribute("data-testid") ?? outer.getAttribute("aria-label") ?? ""}]`);
   }
   return out;
 }

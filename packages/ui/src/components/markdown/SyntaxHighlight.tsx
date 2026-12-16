@@ -101,15 +101,35 @@ const KEYWORDS_BY_LANG: Record<string, Set<string>> = {
 };
 
 function tokenize(code: string, lang: HighlightLanguage): Token[] {
-  if (lang === "" || lang === "text" || lang === "plain") return [token("plain", code)];
-  if (lang === "json") return tokenizeJson(code);
-  if (lang === "yaml" || lang === "yml") return tokenizeYaml(code);
-  if (lang === "md" || lang === "markdown") return tokenizeMarkdown(code);
-  if (lang === "py" || lang === "python") return tokenizeWithKeywordsAndComments(code, lang, "#");
-  if (lang === "sh" || lang === "bash") return tokenizeWithKeywordsAndComments(code, lang, "#");
-  if (lang === "ts" || lang === "tsx" || lang === "js" || lang === "jsx") return tokenizeWithKeywordsAndComments(code, lang, "//", "/*", "*/");
-  if (lang === "sql") return tokenizeWithKeywordsAndComments(code, lang, "--");
-  return [token("plain", code)];
+  switch (lang) {
+    case "":
+    case "text":
+    case "plain":
+      return [token("plain", code)];
+    case "json":
+      return tokenizeJson(code);
+    case "yaml":
+    case "yml":
+      return tokenizeYaml(code);
+    case "md":
+    case "markdown":
+      return tokenizeMarkdown(code);
+    case "py":
+    case "python":
+      return tokenizeWithKeywordsAndComments(code, lang, "#");
+    case "sh":
+    case "bash":
+      return tokenizeWithKeywordsAndComments(code, lang, "#");
+    case "ts":
+    case "tsx":
+    case "js":
+    case "jsx":
+      return tokenizeWithKeywordsAndComments(code, lang, "//", "/*", "*/");
+    case "sql":
+      return tokenizeWithKeywordsAndComments(code, lang, "--");
+    default:
+      return [token("plain", code)];
+  }
 }
 
 function tokenizeWithKeywordsAndComments(

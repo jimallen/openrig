@@ -219,10 +219,8 @@ export function WorkflowInstancePage({
 
   const { instance, trail } = trace;
   const { visited, edgeKeys } = takenFromTrail(trail, instance.currentStepId);
-  const workflowReview =
-    specReview && (specReview as LibraryWorkflowReview).kind === "workflow"
-      ? (specReview as LibraryWorkflowReview)
-      : null;
+  const workflowReview: LibraryWorkflowReview | null =
+    specReview?.kind === "workflow" ? specReview : null;
   const statusLabel = instance.deadline.state !== "healthy" ? instance.deadline.state : instance.status;
 
   return (

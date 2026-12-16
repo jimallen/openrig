@@ -28,7 +28,8 @@ function basename(p: string): string {
 export function useWorkspaceName(): WorkspaceNameResult {
   const { data, isLoading, error } = useSettings();
 
-  if (error || !data || !data.settings || typeof data.settings !== "object") {
+  const settings = data?.settings;
+  if (error || !settings || typeof settings !== "object") {
     return {
       name: null,
       root: null,
@@ -37,7 +38,7 @@ export function useWorkspaceName(): WorkspaceNameResult {
     };
   }
 
-  const resolved = data.settings["workspace.root"];
+  const resolved = settings["workspace.root"];
   const rawValue = resolved?.value;
   const root = typeof rawValue === "string" && rawValue.length > 0 ? rawValue : null;
 

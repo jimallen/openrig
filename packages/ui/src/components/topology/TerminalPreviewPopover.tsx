@@ -141,8 +141,12 @@ export function TerminalPreviewPopover({
     // single-open behavior.
     if (progressive) return undefined;
     const handleOpen = (event: Event) => {
-      const detail = (event as CustomEvent<TerminalPreviewEventDetail>).detail;
-      const nextOpen = detail?.key === key;
+      const rawDetail: unknown = event instanceof CustomEvent ? event.detail : null;
+      const detailKey =
+        rawDetail !== null && typeof rawDetail === "object" && "key" in rawDetail
+          ? rawDetail.key
+          : undefined;
+      const nextOpen = detailKey === key;
       setOpen(nextOpen);
       if (nextOpen) {
         const nextAnchor = rectFromElement(rootRef.current);

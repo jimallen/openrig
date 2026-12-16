@@ -14,7 +14,9 @@ export function usePreviewPins(): {
   isPinned: (rigId: string, logicalId: string) => boolean;
 } {
   const { data: settings } = useSettings();
-  const settingMaxPins = settings?.settings?.["ui.preview.max_pins"]?.value as number | undefined;
+  const settingsMap: NonNullable<ReturnType<typeof useSettings>["data"]>["settings"] | undefined =
+    settings?.settings;
+  const settingMaxPins = settingsMap?.["ui.preview.max_pins"]?.value as number | undefined;
 
   // Sync max-pins from settings whenever it changes.
   useEffect(() => {
