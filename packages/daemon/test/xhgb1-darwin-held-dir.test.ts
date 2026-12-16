@@ -15,6 +15,7 @@ import { ConfinedWorkTreeFiles } from "../src/adapters/confined-work-tree-files.
 import { getDarwinHeldDir } from "../src/adapters/darwin-held-dir.js";
 import { readsHeldDirectories } from "../src/adapters/held-directory.js";
 import { GitReadError } from "../src/domain/code-mode-exec/git-read/git-objects.js";
+import { makeOwnedTemp, removeOwnedTemp } from "../src/owned-temp-surface.js";
 
 const ON_DARWIN = process.platform === "darwin";
 const MARK = "XHGB1_OUTSIDE_SECRET_4b7e";
@@ -60,8 +61,10 @@ describe("workspaces-xhgb1: platform & fail-closed held-directory dispatch", () 
 
 describe.runIf(ON_DARWIN)("workspaces-xhgb1: darwin held-directory race-free pins, root-ancestor swap, strict case equality, budget stop, and FD census (darwin only)", () => {
   it("deterministic swap-in-window pins (onHeldHook): listDir, stat, readLink, and listGitDir never leak outside entries/bytes/targets", () => {
-    const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "xhgb1-pin-")));
-    const outside = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "xhgb1-out-")));
+    const rootRaw = makeOwnedTemp(path.join(os.tmpdir(), "xhgb1-pin-"));
+    const outsideRaw = makeOwnedTemp(path.join(os.tmpdir(), "xhgb1-out-"));
+    const root = fs.realpathSync.native(rootRaw);
+    const outside = fs.realpathSync.native(outsideRaw);
     const d = path.join(root, "d");
     const dParked = path.join(root, "d.parked");
     try {
@@ -136,14 +139,16 @@ describe.runIf(ON_DARWIN)("workspaces-xhgb1: darwin held-directory race-free pin
       expect(h3.count()).toBe(1);
       expect(linkTarget?.toString("utf8")).toBe("inside-target");
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
-      fs.rmSync(outside, { recursive: true, force: true });
+      removeOwnedTemp(rootRaw);
+      removeOwnedTemp(outsideRaw);
     }
   });
 
   it("Condition 1: explicit root-fd F_GETPATH proof catches root-ancestor swap on rel='' and every op (listDir, stat, readLink, open)", () => {
-    const parent = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "xhgb1-ranc-")));
-    const outside = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "xhgb1-ranc-out-")));
+    const parentRaw = makeOwnedTemp(path.join(os.tmpdir(), "xhgb1-ranc-"));
+    const outsideRaw = makeOwnedTemp(path.join(os.tmpdir(), "xhgb1-ranc-out-"));
+    const parent = fs.realpathSync.native(parentRaw);
+    const outside = fs.realpathSync.native(outsideRaw);
     const holder = path.join(parent, "holder");
     const holderParked = path.join(parent, "holder.real");
     const root = path.join(holder, "ws");
@@ -202,13 +207,14 @@ describe.runIf(ON_DARWIN)("workspaces-xhgb1: darwin held-directory race-free pin
         fs.renameSync(holderParked, holder);
       }
     } finally {
-      fs.rmSync(parent, { recursive: true, force: true });
-      fs.rmSync(outside, { recursive: true, force: true });
+      removeOwnedTemp(parentRaw);
+      removeOwnedTemp(outsideRaw);
     }
   });
 
   it("Condition 2: canonical root via realpathSync.native works for differently-cased workspaceRoot, while case-mismatched subpath fails closed (directory_moved)", async () => {
-    const parent = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "xhgb1-case-")));
+    const parentRaw = makeOwnedTemp(path.join(os.tmpdir(), "xhgb1-case-"));
+    const parent = fs.realpathSync.native(parentRaw);
     const root = path.join(parent, "MixedRoot");
     try {
       fs.mkdirSync(path.join(root, "SubDir"), { recursive: true });
@@ -245,12 +251,13 @@ describe.runIf(ON_DARWIN)("workspaces-xhgb1: darwin held-directory race-free pin
         expect(caught instanceof Error ? caught.message : "").toContain("directory_moved");
       }
     } finally {
-      fs.rmSync(parent, { recursive: true, force: true });
+      removeOwnedTemp(parentRaw);
     }
   });
 
   it("budget stop in C (maxEntries + 1) and FD-leak census (fdopendir ownership + refused + addon-load-failure paths)", () => {
-    const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "xhgb1-fds-")));
+    const rootRaw = makeOwnedTemp(path.join(os.tmpdir(), "xhgb1-fds-"));
+    const root = fs.realpathSync.native(rootRaw);
     try {
       git(root, ["init", "-q", "-b", "main"]);
       git(root, ["config", "user.email", "p@example.invalid"]);
@@ -289,7 +296,7 @@ describe.runIf(ON_DARWIN)("workspaces-xhgb1: darwin held-directory race-free pin
       }
       expect(countOpenFds()).toBe(fdsBefore);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeOwnedTemp(rootRaw);
     }
   });
 });

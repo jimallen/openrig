@@ -153,7 +153,7 @@ function shippedFiles() {
 test('the shipped roots are derived from the CLI manifest and the build scripts, as tracked sources', () => {
   assert.deepEqual(SHIPPED_ROOTS, [
     'LICENSE', 'docs/reference', 'packages/cli/scripts', 'packages/cli/src', 'packages/daemon/assets',
-    'packages/daemon/context-packs-src', 'packages/daemon/policies', 'packages/daemon/specs', 'packages/daemon/specs/agents/shared/skills',
+    'packages/daemon/context-packs-src', 'packages/daemon/native/darwin-held-dir/prebuilt', 'packages/daemon/policies', 'packages/daemon/specs', 'packages/daemon/specs/agents/shared/skills',
     'packages/daemon/src', 'packages/tui/src', 'packages/ui/index.html', 'packages/ui/public', 'packages/ui/src',
     'scripts/generate-context-packs.mjs', 'skills/rigs',
   ]);
