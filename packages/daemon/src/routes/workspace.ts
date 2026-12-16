@@ -131,13 +131,14 @@ export function workspaceRoutes(): Hono {
       // source="env" so check #3's fix-hint targets the right
       // remediation channel.
       const allowlistResolved = store.resolveOne("files.allowlist");
-      const usingAllowlistOverride =
-        typeof body.filesAllowlistOverride === "string"
-        && body.filesAllowlistOverride.length > 0;
-      const allowlistValue = usingAllowlistOverride
-        ? body.filesAllowlistOverride!
+      const allowlistOverride =
+        typeof body.filesAllowlistOverride === "string" && body.filesAllowlistOverride.length > 0
+          ? body.filesAllowlistOverride
+          : undefined;
+      const allowlistValue = allowlistOverride !== undefined
+        ? allowlistOverride
         : (allowlistResolved.value as string);
-      const allowlistSource: WorkspaceRootSource = usingAllowlistOverride
+      const allowlistSource: WorkspaceRootSource = allowlistOverride !== undefined
         ? "env"
         : (allowlistResolved.source);
 
