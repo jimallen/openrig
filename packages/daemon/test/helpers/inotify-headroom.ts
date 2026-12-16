@@ -5,7 +5,6 @@
 // message. They read only symlink targets and /proc/<pid>/fdinfo (never an fd itself) and never throw.
 
 import * as fs from "node:fs";
-import * as os from "node:os";
 
 /** "inotify watches held by uid N: used of max (headroom h)", or why it could not be read. Linux only. */
 export function inotifyWatchHeadroom(): string {
@@ -16,7 +15,7 @@ export function inotifyWatchHeadroom(): string {
   } catch (err) {
     return `inotify headroom: could not read max_user_watches (${err instanceof Error ? err.message : String(err)})`;
   }
-  const uid = os.userInfo().uid;
+  const uid = typeof process.getuid === "function" ? process.getuid() : -1; // this process's uid; account reads stay in trusted-scaffold.ts
   let used = 0;
   let pids: string[];
   try {
