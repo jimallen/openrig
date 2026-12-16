@@ -293,11 +293,15 @@ export class ClaudeUsageWindows {
     } else {
       const windows = live.map((p) => windowRow(p, now, false));
       const resolved = identity.source !== "unresolved";
+      const latestObservedAt = live.map((p) => p.observedAt.text).sort().at(-1);
+      if (latestObservedAt === undefined) {
+        throw new Error("Expected at least one live Claude usage window observation");
+      }
       rows.push({
         provider: "claude",
         identity,
         source,
-        observedAt: live.map((p) => p.observedAt.text).sort().at(-1)!,
+        observedAt: latestObservedAt,
         seats: "unknown",
         windows,
         limitEvidence: null,

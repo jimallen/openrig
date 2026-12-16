@@ -93,7 +93,10 @@ export class RigExpansionService {
     }
 
     // 4. Find the newly created pod and nodes
-    const updatedRig = this.deps.rigRepo.getRig(request.rigId)!;
+    const updatedRig = this.deps.rigRepo.getRig(request.rigId);
+    if (!updatedRig) {
+      throw new Error(`Rig "${request.rigId}" not found after expansion materialization`);
+    }
     const newNodes = materializeResult.result.nodes;
     const newPod = updatedRig.nodes
       .filter((n) => newNodes.some((nn) => nn.logicalId === n.logicalId))

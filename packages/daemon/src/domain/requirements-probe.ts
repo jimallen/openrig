@@ -83,7 +83,8 @@ export class RequirementsProbeRegistry {
     const cmd = `brew list --versions ${shellQuote(name)}`;
     const outcome = await this.execWithTimeout(cmd, "brew");
     const parts = outcome.kind === "present" ? outcome.output.trim().split(/\s+/) : [];
-    const version = parts.length > 1 ? parts[parts.length - 1]! : null;
+    const lastPart = parts.at(-1);
+    const version = parts.length > 1 && lastPart !== undefined ? lastPart : null;
     return {
       name, kind: "system_package",
       status: outcome.kind === "present" ? "installed" : outcome.kind,

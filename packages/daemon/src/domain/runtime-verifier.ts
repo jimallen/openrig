@@ -36,9 +36,8 @@ export const PI_NODE_ENGINE_FLOOR = "22.19.0";
 export function meetsPiNodeEngineFloor(version: string): boolean {
   const parts = version.replace(/^v/, "").split(".").map((p) => parseInt(p, 10));
   const floor = PI_NODE_ENGINE_FLOOR.split(".").map((p) => parseInt(p, 10));
-  for (let i = 0; i < floor.length; i++) {
+  for (const [i, need] of floor.entries()) {
     const have = parts[i] ?? 0;
-    const need = floor[i]!;
     if (have > need) return true;
     if (have < need) return false;
   }

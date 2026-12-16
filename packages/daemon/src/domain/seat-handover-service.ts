@@ -1212,7 +1212,8 @@ export class SeatHandoverService {
    * delivers it to the process in the pane, which is the successor the packet was written for, unless a later tenure ended it first.
    */
   private async deliverThroughPump(seat: string, text: string, kind: PacketKind, successor: string, current: string | null): Promise<{ ok: true } | { ok: false; message: string }> {
-    const handOff = this.tmuxAdapter.messageHandOff!;
+    const handOff = this.tmuxAdapter.messageHandOff;
+    if (!handOff) throw new Error("deliverThroughPump requires messageHandOff");
     const id = messageId(handoverTextId(successor, kind));
     const accepted = handOff.accept({
       id, seat, sender: HANDOVER_PACKET_SENDER, body: text, messageClass: "lifecycle", occupantGeneration: current, identityProvenance: "transport:v1",

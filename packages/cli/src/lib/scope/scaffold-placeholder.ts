@@ -39,8 +39,8 @@ export function isScaffoldPlaceholderText(text: string): boolean {
 export function hasAuthoredNumberedItem(body: string | null): boolean {
   if (body === null) return false;
   for (const line of body.split("\n")) {
-    const m = /^\s*\d+[.)]\s+(.+)$/.exec(line);
-    if (m && !isScaffoldPlaceholderText(m[1]!.trim())) return true;
+    const item = /^\s*\d+[.)]\s+(.+)$/.exec(line)?.[1];
+    if (item !== undefined && !isScaffoldPlaceholderText(item.trim())) return true;
   }
   return false;
 }

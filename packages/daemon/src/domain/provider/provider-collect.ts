@@ -89,7 +89,7 @@ export function collectFourBlockReadModel(deps: ProviderCollectDeps): FourBlockR
     signal.provider !== "claude" || !signal.seatSession || liveClaudeSeats.has(signal.seatSession),
   );
   const signaledClaudeSeats = new Set(
-    signals.filter((signal) => signal.provider === "claude" && signal.seatSession).map((signal) => signal.seatSession!),
+    signals.flatMap((signal) => (signal.provider === "claude" && signal.seatSession ? [signal.seatSession] : [])),
   );
   // Cache discovery is never the seat-discovery authority. Every live Claude seat must have a
   // row even before its first statusline payload (or when its cache is malformed/absent).
