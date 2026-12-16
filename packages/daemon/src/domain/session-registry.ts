@@ -69,7 +69,8 @@ function launchedProcess(json: string | null | undefined): (ClaudeLaunchedProces
   try {
     const process = JSON.parse(json ?? "null") as ({ pid?: number; startedAt?: string; token?: unknown }) | null;
     const startedAt = processStartStampOrNull(process?.startedAt);
-    return process && Number.isInteger(process.pid) && startedAt ? { pid: process.pid!, startedAt, token: process.token } : null;
+    const pid = process?.pid;
+    return process && typeof pid === "number" && Number.isInteger(pid) && startedAt ? { pid, startedAt, token: process.token } : null;
   } catch { return null; }
 }
 

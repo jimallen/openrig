@@ -97,14 +97,15 @@ const FRONTMATTER_RE = /^---\s*\n([\s\S]*?)\n---\s*\n?([\s\S]*)$/;
  *  fields, plus a non-empty body. */
 export function parseSkillFrontmatter(content: string): ParseResult {
   const match = FRONTMATTER_RE.exec(content);
-  if (!match) {
+  const fmText = match?.[1];
+  const body = match?.[2];
+  if (fmText === undefined) {
     return { ok: false, reason: "no YAML frontmatter delimited by --- lines" };
   }
-  const [, fmText, body] = match;
 
   let parsed: unknown;
   try {
-    parsed = parseYaml(fmText!);
+    parsed = parseYaml(fmText);
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     return { ok: false, reason: `frontmatter YAML parse error: ${msg}` };

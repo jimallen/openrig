@@ -327,7 +327,8 @@ export function missionControlRoutes(): Hono {
     const rawUntil = c.req.query("until") || undefined;
     const since = rawSince ? timeTextOf(rawSince) : undefined;
     const until = rawUntil ? timeTextOf(rawUntil) : undefined;
-    const limit = c.req.query("limit") ? Number.parseInt(c.req.query("limit")!, 10) : undefined;
+    const rawLimit = c.req.query("limit");
+    const limit = rawLimit ? Number.parseInt(rawLimit, 10) : undefined;
     const beforeId = c.req.query("before_id") || undefined;
     // OPR.0.4.4.19 FR-9 — scope-approval target filters (pinned
     // audit_notes_json read path).

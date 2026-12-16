@@ -16,6 +16,8 @@ export function parseSeatTasksCommand(raw: unknown): SeatTasksCommandSetting {
   if (!Array.isArray(parsed) || parsed.length === 0 || !parsed.every((a): a is string => typeof a === "string")) return { kind: "invalid", error: "seat_tasks.command must be a non-empty JSON array of strings" };
   const argv: string[] = parsed;
   if (argv.some((a) => a.includes("\0"))) return { kind: "invalid", error: "seat_tasks.command must not contain a NUL character" };
-  if (!argv[0]!.startsWith("/")) return { kind: "invalid", error: `seat_tasks.command's first element must be an absolute path, got ${JSON.stringify(argv[0])}` };
+  const [executable] = argv;
+  if (executable === undefined) return { kind: "invalid", error: "seat_tasks.command must be a non-empty JSON array of strings" };
+  if (!executable.startsWith("/")) return { kind: "invalid", error: `seat_tasks.command's first element must be an absolute path, got ${JSON.stringify(executable)}` };
   return { kind: "argv", argv };
 }

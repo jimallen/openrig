@@ -42,8 +42,8 @@ export class HcUnsettledHealthSource implements HealthObservationSource {
       .map((r) => ({ ...r, sinceMs: parseSqliteUtcMs(r.since) }))
       .filter((r) => Number.isFinite(r.sinceMs) && nowMs - r.sinceMs > HC_UNSETTLED_ESCALATE_AFTER_MS)
       .sort((a, b) => a.sinceMs - b.sinceMs || a.outboxId.localeCompare(b.outboxId));
-    if (overdue.length === 0) return [];
-    const oldest = overdue[0]!;
+    const [oldest] = overdue;
+    if (!oldest) return [];
     const lost = overdue.filter((r) => r.lost === true);
     const minutes = Math.floor((nowMs - oldest.sinceMs) / 60_000);
     return [{

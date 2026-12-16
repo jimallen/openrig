@@ -220,8 +220,9 @@ export class WhoamiService {
       // Find sessions matching this name — check for ambiguity across rigs. Live rigs answer
       // before archived ones (session-name lookup).
       const sessionRows = this.sessionNames.matches(query.sessionName);
+      const sess = sessionRows[0];
 
-      if (sessionRows.length === 0) return null;
+      if (!sess) return null;
 
       // Multiple nodes are ambiguous even if they belong to the same rig.
       const rigIds = sessionNameRigIds(sessionRows);
@@ -235,7 +236,6 @@ export class WhoamiService {
         );
       }
 
-      const sess = sessionRows[0]!;
       nodeRow = this.records.getNodeById(sess.nodeId);
       if (!nodeRow) return null;
       resolvedBy = "session_name";
