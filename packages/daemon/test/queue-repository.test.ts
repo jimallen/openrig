@@ -76,6 +76,36 @@ describe("QueueRepository", () => {
     expect(captured.filter((event) => "qitemId" in event && event.qitemId === id)).toHaveLength(0);
   });
 
+  it("writes create summary inside the transaction and rolls back when summary persistence fails (workspaces-39r49 L159)", async () => {
+    const summaryDb = createDb();
+    try {
+      migrate(summaryDb, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, queueItemSummarySchema, outboxEntriesSchema, outboxTargetNodeSchema]);
+      const summaryBus = new EventBus(new SqliteRigEventLog(summaryDb));
+      const ports = sqliteQueuePorts(summaryDb);
+      const originalSetSummary = ports.items.setSummary.bind(ports.items);
+      const subject = composeQueueRepositoryFromPorts(summaryDb, summaryBus, ports);
+      subject.attachOutbox(new OutboxHandler(summaryDb), fixtureSeatDirectory);
+
+      const inTx = summaryDb.transaction(() => subject.createWithinTransaction({
+        sourceSession: "alice@rig", destinationSession: "bob@rig", body: "work", summary: "tx summary", nudge: false,
+      }))();
+      expect(subject.getById(inTx.qitemId)?.summary).toBe("tx summary");
+
+      const summarySpy = vi.spyOn(ports.items, "setSummary").mockImplementation((qitemId, value) => {
+        originalSetSummary(qitemId, value);
+        throw new Error("summary write failed");
+      });
+      await expect(subject.create({
+        sourceSession: "alice@rig", destinationSession: "bob@rig", body: "work 2", summary: "rolled back", nudge: false,
+      })).rejects.toThrow("summary write failed");
+      expect(summarySpy).toHaveBeenCalledOnce();
+      expect(summaryDb.prepare("SELECT count(*) AS n FROM queue_items").get()).toEqual({ n: 1 });
+      expect(summaryDb.prepare("SELECT count(*) AS n FROM queue_transitions").get()).toEqual({ n: 1 });
+    } finally {
+      summaryDb.close();
+    }
+  });
+
   it("refuses an invalid destination before the writer and retains idempotent and conflicting retries", async () => {
     const strict = composeQueueRepository(db, bus, { validateRig: () => false });
     const writer = vi.spyOn(strict["items"], "insertCreatedItem");
