@@ -79,7 +79,7 @@ export function RigSpecReview(): JSX.Element {
             <WorkflowSummaryCard
               label="Edges"
               value={reviewEdges.length + (review.format === "pod_aware"
-                ? reviewPods.reduce((sum, p) => sum + (p.edges?.length ?? 0), 0)
+                ? reviewPods.reduce((sum, p) => sum + p.edges.length, 0)
                 : 0)}
               testId="rig-spec-summary-edges"
             />

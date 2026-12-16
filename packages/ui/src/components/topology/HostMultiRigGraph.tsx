@@ -284,7 +284,7 @@ export function HostMultiRigGraph(): JSX.Element {
     return {
       ...node,
       data: {
-        ...(node.data ?? {}),
+        ...node.data,
         activityRing: topologyActivity.getNodeActivity(node.id, data),
         reducedMotion,
       },
@@ -316,7 +316,7 @@ export function HostMultiRigGraph(): JSX.Element {
     if (!rigId) return;
     if (node.type === "rigGroup") return; // body click handled by RigGroupNode
     if (node.type === "podGroup" || node.type === "group") {
-      const podName = data?.podNamespace ?? data?.podId;
+      const podName = data.podNamespace ?? data.podId;
       if (!podName) return;
       void navigate({
         to: "/topology/pod/$rigId/$podName",
@@ -324,7 +324,7 @@ export function HostMultiRigGraph(): JSX.Element {
       });
       return;
     }
-    if (data?.logicalId) {
+    if (data.logicalId) {
       void navigate({
         to: "/topology/seat/$rigId/$logicalId",
         params: { rigId, logicalId: encodeURIComponent(data.logicalId) },

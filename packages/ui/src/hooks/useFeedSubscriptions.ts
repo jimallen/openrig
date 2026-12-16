@@ -95,23 +95,23 @@ export function useFeedSubscriptions(): UseFeedSubscriptionsResult {
     ? DEFAULTS
     : {
         actionRequired: readBool(
-          settings?.["feed.subscriptions.action_required"]?.value,
+          settings["feed.subscriptions.action_required"]?.value,
           DEFAULTS.actionRequired,
         ),
         approvals: readBool(
-          settings?.["feed.subscriptions.approvals"]?.value,
+          settings["feed.subscriptions.approvals"]?.value,
           DEFAULTS.approvals,
         ),
         shipped: readBool(
-          settings?.["feed.subscriptions.shipped"]?.value,
+          settings["feed.subscriptions.shipped"]?.value,
           DEFAULTS.shipped,
         ),
         progress: readBool(
-          settings?.["feed.subscriptions.progress"]?.value,
+          settings["feed.subscriptions.progress"]?.value,
           DEFAULTS.progress,
         ),
         auditLog: readBool(
-          settings?.["feed.subscriptions.audit_log"]?.value,
+          settings["feed.subscriptions.audit_log"]?.value,
           DEFAULTS.auditLog,
         ),
       };

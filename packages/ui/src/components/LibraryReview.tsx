@@ -65,8 +65,8 @@ function ProvenanceBadge({ sourcePath, sourceState }: { sourcePath: string; sour
 
 function LibraryAgentReviewPage({ review }: { review: LibraryAgentReview }) {
   const navigate = useNavigate();
-  const profiles = review.profiles ?? [];
-  const resources = review.resources ?? { skills: [], guidance: [], plugins: [], subagents: [] };
+  const profiles = review.profiles;
+  const resources = review.resources;
 
   return (
     <WorkspacePage>
@@ -104,7 +104,7 @@ function LibraryRigReviewContent({ review }: { review: LibraryRigReview }) {
   const { data: agentEntries = [] } = useSpecLibrary("agent");
   const reviewPods = review.pods ?? [];
   const reviewNodes = review.nodes ?? [];
-  const reviewEdges = review.edges ?? [];
+  const reviewEdges = review.edges;
 
   const resolveMemberAgent = (agentRef: string) => {
     // A shipped: ref names a persona in the running install's specs folder: its builtin entry, matched by path.
@@ -195,7 +195,7 @@ function LibraryRigReviewContent({ review }: { review: LibraryRigReview }) {
           <WorkflowSummaryCard
             label="Edges"
             value={reviewEdges.length + (review.format === "pod_aware"
-              ? reviewPods.reduce((sum, p) => sum + (p.edges?.length ?? 0), 0)
+              ? reviewPods.reduce((sum, p) => sum + p.edges.length, 0)
               : 0)}
             testId="lib-rig-edges"
           />
@@ -279,7 +279,7 @@ function LibraryWorkflowReviewPage({ review }: { review: LibraryWorkflowReview }
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const isThisLensActive = activeLens?.specName === review.name && activeLens?.specVersion === review.version;
+  const isThisLensActive = activeLens?.specName === review.name && activeLens.specVersion === review.version;
 
   const activate = async () => {
     setBusy(true);

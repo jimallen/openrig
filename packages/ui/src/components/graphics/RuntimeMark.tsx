@@ -376,7 +376,7 @@ export function RuntimeBadge({
     <span
       className={cn(
         "inline-flex min-w-0 items-center font-mono uppercase tracking-[0.10em]",
-        isInline ? inlineSizeClass[size ?? "sm"] : badgeSizeClass[size ?? "sm"],
+        isInline ? inlineSizeClass[size] : badgeSizeClass[size],
         isInline ? inlineToneClass[id] : cn("border", toneClass[id]),
         className,
       )}
@@ -440,7 +440,7 @@ export function ToolBadge({
     <span
       className={cn(
         "inline-flex min-w-0 items-center border font-mono uppercase tracking-[0.10em]",
-        badgeSizeClass[size ?? "sm"],
+        badgeSizeClass[size],
         toolToneClass[id],
         className,
       )}

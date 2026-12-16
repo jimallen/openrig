@@ -352,21 +352,19 @@ export function TerminalLauncher({ rigId, rigName }: TerminalLauncherProps): JSX
                     key={p.id}
                     type="button"
                     role="tab"
-                    aria-selected={provider === p.id}
+                    aria-selected={true}
                     data-testid={`launcher-provider-${p.id}`}
                     onClick={() => setProvider(p.id)}
                     className={cn(
                       "-mb-px py-2 flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.18em] border-b-2",
-                      provider === p.id
-                        ? "border-on-surface text-on-surface"
-                        : "border-transparent text-on-surface-variant hover:text-on-surface",
+                      "border-on-surface text-on-surface",
                     )}
                   >
                     {p.label}
                     <span
                       className={cn(
                         "px-1 py-0.5 text-[8px] tracking-[0.12em] border",
-                        p.id === "herdr" ? "border-success/60 text-success-ink" : "border-outline text-on-surface-variant",
+                        "border-success/60 text-success-ink",
                       )}
                     >
                       {p.badge}

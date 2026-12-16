@@ -53,10 +53,10 @@ export function AgentSpecReview(): JSX.Element {
           <WorkflowSummaryGrid>
             <WorkflowSummaryCard label="Format" value="AgentSpec" testId="agent-spec-summary-format" />
             <WorkflowSummaryCard label="Version" value={review.version} testId="agent-spec-summary-version" />
-            <WorkflowSummaryCard label="Profiles" value={(review.profiles ?? []).length} testId="agent-spec-summary-profiles" />
+            <WorkflowSummaryCard label="Profiles" value={review.profiles.length} testId="agent-spec-summary-profiles" />
             <WorkflowSummaryCard
               label="Skills"
-              value={(review.resources ?? { skills: [] }).skills.length}
+              value={review.resources.skills.length}
               testId="agent-spec-summary-skills"
             />
           </WorkflowSummaryGrid>
