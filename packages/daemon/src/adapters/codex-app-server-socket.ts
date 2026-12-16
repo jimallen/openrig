@@ -64,8 +64,9 @@ export class CodexAppServerSocket implements CodexSeatServer {
         if (metadata.thread.ephemeral === true && metadata.thread.threadSource === "thread_title" && metadata.thread.path === null) continue;
         candidates.push({ id, metadata: metadata.thread });
       }
-      if (candidates.length !== 1) throw new Error("ambiguous loaded threads");
-      const { id } = candidates[0]!;
+      const candidate = candidates[0];
+      if (candidates.length !== 1 || candidate === undefined) throw new Error("ambiguous loaded threads");
+      const { id } = candidate;
       const queued: string[] = []; let cursor: string | null = null; const seen: Set<string> = new Set();
       do {
         if (seen.size >= 256) throw new Error("queue exceeds page limit");

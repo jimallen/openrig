@@ -93,7 +93,7 @@ export function registerTerminalWs(
   app.get(
     "/api/terminal/:sessionName",
     upgradeWebSocket((c) => {
-      const sessionName = mintSessionName(c.req.param("sessionName")!);
+      const sessionName = mintSessionName(c.req.param("sessionName") ?? "");
       let broker: TerminalSessionBroker | null = null;
       let subscriber: TerminalSubscriber | null = null;
       // The WebSocket can close DURING the async attach (before the broker
@@ -174,8 +174,9 @@ export function registerTerminalWs(
             // broker does not retain a dead subscriber (detach is idempotent).
             if (closed) { b.detach(sub); return; }
             // Drain any frames that arrived while attach was in flight, in order.
-            while (earlyFrames.length > 0 && !closed) {
-              const next = earlyFrames.shift()!;
+            while (!closed) {
+              const next = earlyFrames.shift();
+              if (next === undefined) break;
               earlyFrameBytes -= Buffer.byteLength(next, "utf8");
               await handleFrame(next);
             }

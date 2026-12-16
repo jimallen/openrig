@@ -34,7 +34,8 @@ export function parseMcpProxyArgs(argv: string[]): McpProxyArgs {
   const serverArgs: string[] = [];
 
   for (let i = 0; i < argv.length; i++) {
-    const flag = argv[i]!;
+    const flag = argv[i];
+    if (flag === undefined) throw new Error(`missing argument at index ${String(i)}`);
     const next = (): string => {
       const value = argv[++i];
       if (value === undefined) throw new Error(`${flag} requires a value`);

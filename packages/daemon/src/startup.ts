@@ -932,7 +932,9 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // exec <OPENRIG_HOME>/rig-bin/git on every git call, so without this a deploy reaches them only when some seat launches
   // on that host (stu and mbp ran the pre-o9o.2 shim after releases 1 and 2). Same OPENRIG_HOME the seats get.
   try {
-    const shimRefresh = await refreshGitWorktreeShim(launchSessionEnv["OPENRIG_HOME"]!, nodeShimFiles);
+    const shimHome = launchSessionEnv["OPENRIG_HOME"];
+    if (shimHome === undefined) throw new Error("launchSessionEnv.OPENRIG_HOME is missing");
+    const shimRefresh = await refreshGitWorktreeShim(shimHome, nodeShimFiles);
     if (shimRefresh.kind === "refused") {
       console.error(`[openrig] ${describeShimRefresh(shimRefresh)}; running seats keep whatever is there`);
     } else {
@@ -2819,7 +2821,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
         workflowInstances: workflowInstancesStore,
         queueRepo: queueRepoForWorkflow,
         resolveRoute: (name, version, cls, boundRig) =>
-          workflowRuntime!.resolveExceptionRouteFor(name, version, cls, boundRig),
+          wiredWorkflowRuntime.resolveExceptionRouteFor(name, version, cls, boundRig),
         humanFallbackSeat: () => resolveWorkflowHumanDestination(openSettingsStore(), () => loadHumanRegistry(getOpenRigHome(), nodeHumanRegistryFiles)),
         log: (line) => { console.log(line); },
       });

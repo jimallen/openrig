@@ -44,7 +44,8 @@ function safeComposerPaint(paint: string): string | null {
   const suffixOsc = new RegExp(`^${esc}\\][^${bel}${esc}]*(?:${bel}|${esc}\\\\)$`);
   const suffixCursor = new RegExp(`^${esc}\\[[0-9;]*[ABCDEFGHf\x60ade]$`);
   for (let i = rows.length - 1; i >= 0; i--) {
-    const row = rows[i]!;
+    const row = rows[i];
+    if (row === undefined) throw new Error("row index out of bounds");
     const text = row.replace(sgr, "");
     if (/^\s*[❯›]/.test(row.replace(control, ""))) {
       let hasControl = false;

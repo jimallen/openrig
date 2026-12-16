@@ -36,7 +36,7 @@ export function rigSpecSourceRoutes(): Hono {
   router.get("/", (c) => {
     const svc = service(c);
     if (!svc) return c.json(unconfigured, 503);
-    const result = svc.show(mintRigId(c.req.param("rigId")!));
+    const result = svc.show(mintRigId(c.req.param("rigId") ?? ""));
     return c.json(result, result.ok ? 200 : 404);
   });
 
@@ -47,7 +47,7 @@ export function rigSpecSourceRoutes(): Hono {
     const svc = service(c);
     if (!svc) return c.json(unconfigured, 503);
     const result = svc.set({
-      rigId: mintRigId(c.req.param("rigId")!),
+      rigId: mintRigId(c.req.param("rigId") ?? ""),
       path: typeof body["path"] === "string" ? body["path"] : "",
       operator,
       operatorIdentity: transport ? "transport:v1" : "claimed:v1",

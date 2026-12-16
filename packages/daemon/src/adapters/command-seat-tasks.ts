@@ -82,7 +82,9 @@ function runBounded(argv: readonly string[], extra: readonly string[], options: 
   return new Promise<RunResult>((resolve) => {
     let child: ReturnType<typeof spawn>;
     try {
-      child = spawnFn(argv[0]!, [...argv.slice(1), ...extra], { shell: false, stdio: ["ignore", "pipe", "pipe"], detached: true });
+      const command = argv[0];
+      if (command === undefined) throw new Error("empty argv");
+      child = spawnFn(command, [...argv.slice(1), ...extra], { shell: false, stdio: ["ignore", "pipe", "pipe"], detached: true });
     } catch (err) {
       resolve({ ok: false, reason: `the command could not start: ${err instanceof Error ? err.message : String(err)}` });
       return;

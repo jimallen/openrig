@@ -162,7 +162,7 @@ test("oi4t.23.60: no-confusing-void-expression is enabled at error on its positi
 
 test("oi4t.23.4+: no-non-null-assertion is enabled at error on cohort files, off on JS, and detects a non-null assertion", async () => {
   const rule = "@typescript-eslint/no-non-null-assertion";
-  assert.ok(NO_NON_NULL_ASSERTION_FILES.length >= 252, "cohort positive scope must list at least the 252 enrolled no-non-null-assertion files");
+  assert.ok(NO_NON_NULL_ASSERTION_FILES.length >= 282, "cohort positive scope must list at least the 282 enrolled no-non-null-assertion files");
   const cohort2Files = [
     "packages/daemon/src/adapters/agy-protocol.ts",
     "packages/daemon/src/adapters/claude-code-adapter.ts",
@@ -445,6 +445,41 @@ test("oi4t.23.4+: no-non-null-assertion is enabled at error on cohort files, off
   ];
   for (const relPath of cohort5Slice3Files) {
     assert.ok(NO_NON_NULL_ASSERTION_FILES.includes(relPath), `oi4t.23.111 file missing from NO_NON_NULL_ASSERTION_FILES: ${relPath}`);
+  }
+  const cohort4Slice4Files = [
+    "packages/daemon/src/domain/startup-validation.ts",
+    "packages/daemon/src/domain/terminal/terminal-grid.ts",
+    "packages/daemon/src/domain/transcript-rotation.ts",
+    "packages/daemon/src/domain/workflow/workflow-instance-store.ts",
+    "packages/daemon/src/domain/workflow/workflow-reconciliation.ts",
+    "packages/daemon/src/domain/workspace/frontmatter-validator.ts",
+    "packages/daemon/src/index.ts",
+    "packages/daemon/src/routes/activity.ts",
+    "packages/daemon/src/routes/attention.ts",
+    "packages/daemon/src/routes/health-diagnosis.ts",
+    "packages/daemon/src/routes/missions.ts",
+    "packages/daemon/src/routes/rig-spec-source.ts",
+    "packages/daemon/src/routes/terminal-ws.ts",
+    "packages/daemon/src/startup.ts",
+    "packages/daemon/src/adapters/code-mode-mcp-server.ts",
+    "packages/daemon/src/adapters/codex-app-server-socket.ts",
+    "packages/daemon/src/adapters/command-seat-tasks.ts",
+    "packages/daemon/src/adapters/hc-capture.ts",
+    "packages/daemon/src/adapters/mcp-tool-filter-proxy.ts",
+    "packages/daemon/src/adapters/node-agent-image-shelf.ts",
+    "packages/daemon/src/adapters/node-codex-app-server.ts",
+    "packages/daemon/src/adapters/node-edg-process-executor.ts",
+    "packages/daemon/src/adapters/node-in-place-restart-io.ts",
+    "packages/daemon/src/adapters/node-seat-launch-environment-files.ts",
+    "packages/daemon/src/adapters/owned-temp.ts",
+    "packages/daemon/src/adapters/pi-resume.ts",
+    "packages/daemon/src/adapters/pi-runner-protocol.ts",
+    "packages/daemon/src/adapters/pi-settings.ts",
+    "packages/daemon/src/adapters/skill-catalog-git-reads.ts",
+    "packages/daemon/src/adapters/sqlite-classification-attempts.ts",
+  ];
+  for (const relPath of cohort4Slice4Files) {
+    assert.ok(NO_NON_NULL_ASSERTION_FILES.includes(relPath), `oi4t.23.107 file missing from NO_NON_NULL_ASSERTION_FILES: ${relPath}`);
   }
   const eslint = new ESLint({ cwd: ROOT });
   const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));

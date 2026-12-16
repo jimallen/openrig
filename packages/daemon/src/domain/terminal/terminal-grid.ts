@@ -31,13 +31,15 @@ export type HerdrLayoutNode = HerdrPaneNode | HerdrSplitNode;
  * N=7 a 4×2 layout with one double-width cell instead of the promised 3×3).
  */
 export function equalStrip(nodes: HerdrLayoutNode[], direction: "right" | "down"): HerdrLayoutNode {
-  if (nodes.length === 1) return nodes[0]!;
+  const [first, ...rest] = nodes;
+  if (!first) throw new Error("equalStrip requires at least one node");
+  if (rest.length === 0) return first;
   return {
     type: "split",
     direction,
     ratio: 1 / nodes.length,
-    first: nodes[0]!,
-    second: equalStrip(nodes.slice(1), direction),
+    first,
+    second: equalStrip(rest, direction),
   };
 }
 

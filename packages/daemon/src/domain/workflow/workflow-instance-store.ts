@@ -206,7 +206,11 @@ export class WorkflowInstanceStore {
       hopsBaseline: input.hopsBaseline ?? 0,
       createdAt: instantOf(this.now()),
     });
-    return this.getFrontierBinding(input.instanceId, input.packetId)!;
+    const binding = this.getFrontierBinding(input.instanceId, input.packetId);
+    if (!binding) {
+      throw new Error(`inserted frontier binding ${input.packetId} missing for instance ${input.instanceId}`);
+    }
+    return binding;
   }
 
   removeFrontierBinding(instanceId: string, packetId: QitemId): void {
@@ -244,7 +248,11 @@ export class WorkflowInstanceStore {
       failureReason: input.failureReason ?? null,
       failedAt: instantOf(this.now()),
     });
-    return this.getFailureOccurrence(input.instanceId, input.failedPacketId)!;
+    const occurrence = this.getFailureOccurrence(input.instanceId, input.failedPacketId);
+    if (!occurrence) {
+      throw new Error(`inserted failure occurrence ${input.failedPacketId} missing for instance ${input.instanceId}`);
+    }
+    return occurrence;
   }
 
   getFailureOccurrence(instanceId: string, occurrenceId: string): WorkflowFailureOccurrence | null {

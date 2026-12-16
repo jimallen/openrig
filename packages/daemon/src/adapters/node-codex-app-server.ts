@@ -95,7 +95,11 @@ async function groupGone(pid: number, withinMs: number): Promise<boolean> {
   }
 }
 
-const firstLine = (error: unknown) => String(error instanceof Error ? error.message : error).split("\n")[0]!;
+const firstLine = (error: unknown): string => {
+  const message = String(error instanceof Error ? error.message : error);
+  const newline = message.indexOf("\n");
+  return newline === -1 ? message : message.slice(0, newline);
+};
 
 export function createNodeCodexAppServer(): CodexAppServerConversation {
   return { converse };

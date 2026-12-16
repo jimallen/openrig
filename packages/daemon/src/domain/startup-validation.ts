@@ -123,6 +123,10 @@ export function validateStartupAction(raw: Record<string, unknown>, index: numbe
   return errors;
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
 /**
  * Validate a startup block (files + actions).
  * @param raw - parsed startup object
@@ -134,21 +138,33 @@ export function validateStartupBlock(raw: unknown, prefix: string): string[] {
   if (typeof raw !== "object") return [`${prefix}: must be an object`];
   const obj = raw as Record<string, unknown>;
   const errors: string[] = [];
-  if (obj["files"] !== undefined) {
-    if (!Array.isArray(obj["files"])) {
+  const rawFiles = obj["files"];
+  if (rawFiles !== undefined) {
+    if (!Array.isArray(rawFiles)) {
       errors.push(`${prefix}.files: must be an array`);
     } else {
-      for (let i = 0; i < (obj["files"] as unknown[]).length; i++) {
-        errors.push(...validateStartupFile((obj["files"] as Record<string, unknown>[])[i]!, i, `${prefix}.`));
+      for (let i = 0; i < rawFiles.length; i++) {
+        const entry: unknown = rawFiles[i];
+        if (!isRecord(entry)) {
+          errors.push(`${prefix}.files[${String(i)}]: must be an object`);
+        } else {
+          errors.push(...validateStartupFile(entry, i, `${prefix}.`));
+        }
       }
     }
   }
-  if (obj["actions"] !== undefined) {
-    if (!Array.isArray(obj["actions"])) {
+  const rawActions = obj["actions"];
+  if (rawActions !== undefined) {
+    if (!Array.isArray(rawActions)) {
       errors.push(`${prefix}.actions: must be an array`);
     } else {
-      for (let i = 0; i < (obj["actions"] as unknown[]).length; i++) {
-        errors.push(...validateStartupAction((obj["actions"] as Record<string, unknown>[])[i]!, i, `${prefix}.`));
+      for (let i = 0; i < rawActions.length; i++) {
+        const entry: unknown = rawActions[i];
+        if (!isRecord(entry)) {
+          errors.push(`${prefix}.actions[${String(i)}]: must be an object`);
+        } else {
+          errors.push(...validateStartupAction(entry, i, `${prefix}.`));
+        }
       }
     }
   }
