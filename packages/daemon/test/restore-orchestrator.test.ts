@@ -7109,4 +7109,24 @@ describe("RestoreOrchestrator", () => {
       expect(calls[0]).not.toHaveProperty("continuesConversation");
     });
   });
+
+  // workspaces-39r49 L631 (M5): survivingSeatSessions must ignore non-running session rows even when their tmux terminal is still live.
+  describe("survivingSeatSessions (workspaces-39r49 L631)", () => {
+    it("filters out non-running sessions even when tmux reports their session live", async () => {
+      const rig = rigRepo.createRig("surviving-filter-rig");
+      const nodeRunning = rigRepo.addNode(rig.id, mintLogicalId("seat-live"), { role: "worker", runtime: "claude-code", cwd: "/" });
+      const nodeDetached = rigRepo.addNode(rig.id, mintLogicalId("seat-detached"), { role: "worker", runtime: "claude-code", cwd: "/" });
+      db.prepare("INSERT INTO sessions (id, node_id, session_name, status) VALUES ('s-live', ?, 'seat-live@surviving-filter-rig', 'running')").run(nodeRunning.id);
+      db.prepare("INSERT INTO sessions (id, node_id, session_name, status) VALUES ('s-det', ?, 'seat-detached@surviving-filter-rig', 'detached')").run(nodeDetached.id);
+      const tmux = mockTmux({ hasSession: () => Promise.resolve(true) });
+      const nodeLauncher = composeNodeLauncher(composeRigRepository(db), { cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles, seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, sessionRegistry, sessionRecords, eventBus, tmuxAdapter: tmux, host: launchHostOf(tmux), db });
+      const orch = composeRestoreOrchestrator(withSeatEffortReads({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), startupSleep: () => Promise.resolve(), outboxPorts: testOutboxPorts(db),
+        db, composedRigRepo, sessionRecords, eventBus, snapshotRepo, snapshotCapture, checkpointStore, nodeLauncher, tmuxAdapter: tmux, host: hostOfAdapter(tmux),
+        claudeResume: mockClaudeResume(), codexResume: mockCodexResume(),
+      })).orchestrator;
+
+      const survivors = await orch.survivingSeatSessions(rig.id);
+      expect(survivors).toEqual([{ sessionName: "seat-live@surviving-filter-rig", nodeId: nodeRunning.id }]);
+    });
+  });
 });
