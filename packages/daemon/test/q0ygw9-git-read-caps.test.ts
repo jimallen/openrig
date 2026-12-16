@@ -3,9 +3,10 @@
 // (an injected clock, so no test waits on wall time).
 import { readdirSync, statSync } from "node:fs";
 import path from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { runConfinedGitRead } from "../src/adapters/confined-repository-files.js";
 import { GitReadError, ObjectId } from "../src/domain/code-mode-exec/git-read/git-objects.js";
+import { applyDelta } from "../src/domain/code-mode-exec/git-read/packs.js";
 import { Repository } from "../src/domain/code-mode-exec/git-read/repository.js";
 import { dirRepositoryFiles, makeFixtureRepo, testBudget, versionedText, type FixtureRepo } from "./helpers/git-read-fixture.js";
 
@@ -114,5 +115,48 @@ describe("q0ygw.9a git reader caps", () => {
       expect(read(deepest.depth - 1)).toBe("git_budget_exceeded");
       expect(read(deepest.depth)).toBe("ok");
     });
+  });
+
+  // workspaces-39r49 L716 (q0ygw.9a verify-sec survivors A9 & A10): pin the memory bounds themselves, not just later size checks.
+  it("A9: applyDelta refuses an oversized delta target before calling Buffer.allocUnsafe (L716)", () => {
+    const encodeVarint = (n: number): number[] => {
+      const bytes: number[] = [];
+      let v = n;
+      do {
+        let byte = v & 0x7f;
+        v = Math.floor(v / 128);
+        if (v > 0) byte |= 0x80;
+        bytes.push(byte);
+      } while (v > 0);
+      return bytes;
+    };
+    const makeCopyDelta = (baseLen: number, targetLen: number): Buffer => {
+      const chunks: number[] = [...encodeVarint(baseLen), ...encodeVarint(targetLen)];
+      let remaining = targetLen;
+      while (remaining > 0) {
+        const take = Math.min(baseLen, remaining);
+        // Copy from offset 0 with 1-byte size (0x80 | 0x10 = 0x90).
+        chunks.push(0x90, take);
+        remaining -= take;
+      }
+      return Buffer.from(chunks);
+    };
+
+    const maxBytes = 64;
+    const base = Buffer.alloc(maxBytes, 0x41);
+    const oversizedDelta = makeCopyDelta(maxBytes, 4096);
+    const atCapDelta = makeCopyDelta(maxBytes, maxBytes);
+
+    const allocSpy = vi.spyOn(Buffer, "allocUnsafe");
+    try {
+      expect(outcome(() => applyDelta(base, oversizedDelta, maxBytes))).toBe("git_budget_exceeded");
+      expect(allocSpy).not.toHaveBeenCalled();
+
+      // Positive control: a delta at the exact cap allocates and produces the expected buffer.
+      const atCap = applyDelta(base, atCapDelta, maxBytes);
+      expect(atCap.equals(base)).toBe(true);
+    } finally {
+      allocSpy.mockRestore();
+    }
   });
 });
