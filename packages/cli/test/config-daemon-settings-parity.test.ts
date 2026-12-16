@@ -35,7 +35,7 @@ describe("rig config accepts exactly the daemon's settings keys (workspaces-egy6
 
   it("retention.usage_samples_days keeps the daemon's validation: an integer of at least 8 (D6 7d lookback), default 14", () => {
     expect(store.get("retention.usage_samples_days")).toBe(14);
-    for (const bad of ["0", "1", "7", "-3", "1.5", "abc"]) expect(() => store.set("retention.usage_samples_days", bad), bad).toThrow(/usage_samples_days/);
+    for (const bad of ["0", "1", "7", "-3", "1.5", "abc"]) expect(() => { store.set("retention.usage_samples_days", bad); }, bad).toThrow(/usage_samples_days/);
     store.set("retention.usage_samples_days", "8");
     expect(store.get("retention.usage_samples_days")).toBe(8);
   });

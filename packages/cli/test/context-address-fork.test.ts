@@ -122,7 +122,7 @@ describe("rig context — address fork + profile verb (Atom 4d)", () => {
     port = (server.address() as { port: number }).port;
   });
 
-  afterAll(async () => { await new Promise<void>((r) => { server.close(() => r()); }); });
+  afterAll(async () => { await new Promise<void>((r) => { server.close(() => { r(); }); }); });
 
   it("FORK PIN: exact refs preview; bare files fall through; fragments route directly; invalid files fail loud", async () => {
     hits.length = 0;

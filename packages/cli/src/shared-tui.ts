@@ -96,7 +96,7 @@ export async function attachSharedTui(target: string, deps: SharedAttachDeps = {
   return new Promise((resolve, reject) => {
     const child = spawn(hc, args, { stdio: "inherit" });
     child.once("error", reject);
-    child.once("exit", (code) => resolve(code ?? 1));
+    child.once("exit", (code) => { resolve(code ?? 1); });
   });
 }
 

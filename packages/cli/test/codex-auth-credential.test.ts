@@ -15,7 +15,7 @@ beforeEach(() => {
   fs.mkdirSync(path.join(root, "home"), { mode: 0o700 });
   paths = resolveCodexHome({ CODEX_HOME: path.join(root, "home") });
 });
-afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
+afterEach(() => { fs.rmSync(root, { recursive: true, force: true }); });
 
 const PROFILE = JSON.stringify({ auth_mode: "chatgpt", tokens: { note: "fake-profile-body" } });
 function profile(mode: number, dir = paths.profileDir): void {

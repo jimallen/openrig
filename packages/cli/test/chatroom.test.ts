@@ -397,7 +397,7 @@ describe("Chatroom CLI", () => {
         res.writeHead(200, { "Content-Type": "application/json" });
         res.end(JSON.stringify([{ id: "rig-odd", name: odd, nodeCount: 1 }]));
       });
-      const oddPort = await new Promise<number>((resolve) => oddServer.listen(0, "127.0.0.1", () => resolve((oddServer.address() as { port: number }).port)));
+      const oddPort = await new Promise<number>((resolve) => oddServer.listen(0, "127.0.0.1", () => { resolve((oddServer.address() as { port: number }).port); }));
       const { calls, deps } = fakeHc();
       await captureLogs(async () => { await watchCmd(deps, oddPort).parseAsync(["node", "rig", "chatroom", "watch", odd, "--terminal"]); });
       oddServer.close();

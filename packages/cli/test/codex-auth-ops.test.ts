@@ -13,7 +13,7 @@ beforeEach(() => {
   home = fs.mkdtempSync(path.join(os.tmpdir(), "codexauth-"));
   paths = resolveCodexHome({ CODEX_HOME: home });
 });
-afterEach(() => fs.rmSync(home, { recursive: true, force: true }));
+afterEach(() => { fs.rmSync(home, { recursive: true, force: true }); });
 
 function writeAuth(content: string, mode = 0o600) {
   fs.writeFileSync(paths.activeAuth, content, { mode });

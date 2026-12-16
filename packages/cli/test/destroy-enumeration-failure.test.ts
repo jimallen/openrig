@@ -107,7 +107,7 @@ describe("rig destroy --all command with a database that cannot be read", () => 
   // A real ConfigStore over a scratch file, so the fixture needs no cast: only db.path is stated, the rest are its defaults.
   const scratch = mkdtempSync(join(tmpdir(), "destroy-enum-cfg-"));
   writeFileSync(join(scratch, "config.json"), JSON.stringify({ db: { path: "/tmp/destroy-enum-db" } }));
-  afterAll(() => rmSync(scratch, { recursive: true, force: true }));
+  afterAll(() => { rmSync(scratch, { recursive: true, force: true }); });
   const configStore = new ConfigStore(join(scratch, "config.json"));
   async function run(destroyDeps: DestroyDeps): Promise<{ out: string; exitCode: number | undefined }> {
     const program = new Command();

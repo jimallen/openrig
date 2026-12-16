@@ -249,7 +249,7 @@ describe("context add local auto-start", () => {
     let listener: Server | undefined;
     afterEach(async () => {
       const activeListener = listener;
-      if (activeListener) await new Promise<void>((resolve) => activeListener.close(() => resolve()));
+      if (activeListener) await new Promise<void>((resolve) => activeListener.close(() => { resolve(); }));
       listener = undefined;
     });
 

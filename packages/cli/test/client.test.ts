@@ -50,7 +50,7 @@ function createEchoServer(): { server: http.Server; port: number; close: () => P
   return {
     server,
     port: 0,
-    close: () => new Promise<void>((resolve) => server.close(() => resolve())),
+    close: () => new Promise<void>((resolve) => server.close(() => { resolve(); })),
   };
 }
 

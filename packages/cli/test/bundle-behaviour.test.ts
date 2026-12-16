@@ -166,7 +166,7 @@ describe("before-action bundle view", () => {
     const start = lines.indexOf("Permission posture:");
     expect(start).toBeGreaterThan(0);
     expect(lines[start + 1]).toBe("Permission prompts: off for all seats (archive declaration).");
-    declarations.forEach((declaration, index) => expect(lines[start + index + 2]).toContain(declaration));
+    declarations.forEach((declaration, index) => { expect(lines[start + index + 2]).toContain(declaration); });
     expect(lines[start + 5]).toContain("subject to runtime and host policy");
     expect(actual.unknownBeforeLaunch.some(item => item.subject === "host and native settings")).toBe(true);
   });

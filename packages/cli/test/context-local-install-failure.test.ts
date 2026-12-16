@@ -19,7 +19,7 @@ vi.mock("node:fs", async (importOriginal) => {
       failure.observe?.();
       throw Object.assign(new Error("fixture partial copy failed"), { code: "EIO" });
     }
-    return fs.cpSync(...args);
+    fs.cpSync(...args);
   } };
 });
 let root: string | undefined;

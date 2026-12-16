@@ -100,7 +100,7 @@ describe("bootstrap source paths respect the daemon target", () => {
     vi.unstubAllEnvs();
     process.exitCode = priorExitCode;
     server.closeAllConnections();
-    await new Promise<void>((resolve) => server.close(() => resolve()));
+    await new Promise<void>((resolve) => server.close(() => { resolve(); }));
     fs.rmSync(root, { recursive: true, force: true });
   });
 
