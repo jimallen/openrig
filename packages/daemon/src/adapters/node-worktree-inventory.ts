@@ -125,26 +125,26 @@ export async function mapBounded<T, R>(items: readonly T[], limit: number, fn: (
   const workerCount = Math.max(1, Math.min(limit, items.length));
   const out: R[] = new Array<R>(items.length);
   const queue = items.entries();
-  let failed = false;
-  let firstError: unknown;
+  const state: { failed: boolean; firstError: unknown } = { failed: false, firstError: undefined };
+  const hasFailed = (): boolean => state.failed;
   const workers = Array.from({ length: workerCount }, async () => {
-    while (!failed) {
+    while (!hasFailed()) {
       const step = queue.next();
       if (step.done) break;
       const [index, item] = step.value;
       try {
         out[index] = await fn(item);
       } catch (err) {
-        if (!failed) {
-          failed = true;
-          firstError = err;
+        if (!hasFailed()) {
+          state.failed = true;
+          state.firstError = err;
         }
         break;
       }
     }
   });
   await Promise.all(workers);
-  if (failed) throw firstError;
+  if (hasFailed()) throw state.firstError;
   return out;
 }
 

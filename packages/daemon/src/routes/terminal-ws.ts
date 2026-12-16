@@ -145,7 +145,7 @@ export function registerTerminalWs(
             subscriber = sub;
             let b: TerminalSessionBroker;
             const asBrokerTmux = (adapter: TmuxAdapter): BrokerTmux => ({
-              ...(adapter.humanInput ? { humanInput: <T>(name: string, fn: () => Promise<T>) => adapter.humanInput ? adapter.humanInput(name, fn) : fn() } : {}),
+              ...(typeof adapter.humanInput === "function" ? { humanInput: <T>(name: string, fn: () => Promise<T>) => adapter.humanInput(name, fn) } : {}),
               hasSession: (name) => adapter.hasSession(name),
               setWindowOption: (name, option, value) => adapter.setWindowOption(name, option, value),
               resizeWindow: (name, cols, rows) => adapter.resizeWindow(name, cols, rows),
@@ -170,11 +170,12 @@ export function registerTerminalWs(
               return;
             }
             broker = b;
+            const isClosed = (): boolean => closed;
             // If the socket closed while attach was in flight, detach now so the
             // broker does not retain a dead subscriber (detach is idempotent).
-            if (closed) { b.detach(sub); return; }
+            if (isClosed()) { b.detach(sub); return; }
             // Drain any frames that arrived while attach was in flight, in order.
-            while (!closed) {
+            while (!isClosed()) {
               const next = earlyFrames.shift();
               if (next === undefined) break;
               earlyFrameBytes -= Buffer.byteLength(next, "utf8");

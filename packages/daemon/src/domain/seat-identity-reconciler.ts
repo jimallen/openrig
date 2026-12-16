@@ -329,11 +329,11 @@ export class SeatIdentityReconciler {
       }
     }
     // A process table that could not be read leaves the native proof unknown; it must never read as "no such process".
-    let processTableUnavailable = false;
+    const processTableState = { unavailable: false };
     const sample = async (observations: Map<string, PaneObservation>) => {
       let snapshot: ReturnType<NativeProcessLister> | undefined;
       const listOnce = () => snapshot ??= Promise.resolve().then(() => this.listProcesses())
-        .catch((err: unknown) => { processTableUnavailable = true; throw err; });
+        .catch((err: unknown) => { processTableState.unavailable = true; throw err; });
       // Two fresh process snapshots, each paired with its own pane observation.
       // The first uses the selection batch; the second starts after it settles.
       const tmux = Object.assign(Object.create(this.tmux) as typeof this.tmux, {
@@ -355,8 +355,11 @@ export class SeatIdentityReconciler {
     if (generation !== this.generation) return;
     const second = nativeSeats.length > 0 ? await sample(await readPanes()) : [];
     if (generation !== this.generation) return;
-    const nativeProofs = new Map(nativeSeats.map((seat, index) => [seat.nodeId,
-      first[index] && first[index]?.fingerprint === second[index]?.fingerprint ? (second[index] ?? null) : null]));
+    const nativeProofs = new Map(nativeSeats.map((seat, index) => {
+      const firstSample = first[index];
+      return [seat.nodeId,
+        firstSample && firstSample.fingerprint === second[index]?.fingerprint ? (second[index] ?? null) : null];
+    }));
     if (nativeSeats.length > 0) {
       // Native proof crossed awaits: final verdicts must not reuse the initial
       // command/PID (including a direct seat that became a shell meanwhile).
@@ -366,7 +369,7 @@ export class SeatIdentityReconciler {
     for (const seat of seats) {
       try {
         const verdict = await this.computeVerdict(seat, liveSessions, observedAt, nativeProofs.get(seat.nodeId) ?? null, panes,
-          processTableUnavailable && nativeSeats.includes(seat));
+          processTableState.unavailable && nativeSeats.includes(seat));
         if (generation !== this.generation) return;
         // OF-235: while a lifecycle lease holds the seat, a missing terminal is the operation's (a respawn, `rig down`, restart, handover or restore can
         // leave it absent for far longer than two polls). Nothing is recorded and no count is kept: the lease's end restarts the two-poll rule.
@@ -525,9 +528,7 @@ export class SeatIdentityReconciler {
         this.log(`seat identity reconcile failed: ${error instanceof Error ? error.message : String(error)}`);
       });
     }, intervalMs);
-    if (this.timer && typeof this.timer === "object" && "unref" in this.timer) {
-      this.timer.unref();
-    }
+    this.timer.unref();
   }
 
   /** Stop the scheduler. Safe to call before start or multiple times. */

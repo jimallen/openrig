@@ -683,11 +683,11 @@ export async function runPiTuiRunner(argv: string[] = process.argv.slice(2)): Pr
     readFile: readMetadata,
     statId: (file) => {
       try { const st = fs.statSync(file); return `${String(st.dev)}:${String(st.ino)}:${String(st.size)}:${String(st.mtimeMs)}`; }
-      catch (error) { if ((error as NodeJS.ErrnoException)?.code === "ENOENT") return "absent"; throw error; }
+      catch (error) { if (typeof error === "object" && error !== null && (error as NodeJS.ErrnoException).code === "ENOENT") return "absent"; throw error; }
     },
     listDir: (dir) => {
       try { return fs.readdirSync(dir); }
-      catch (error) { if ((error as NodeJS.ErrnoException)?.code === "ENOENT") return []; throw error; }
+      catch (error) { if (typeof error === "object" && error !== null && (error as NodeJS.ErrnoException).code === "ENOENT") return []; throw error; }
     },
   });
   const credSource = piCredentialSource({ model: args.model, agentDir: paths.agentDir, env: plan.env, readFile: readMetadata });

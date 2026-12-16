@@ -112,7 +112,7 @@ function extractVerified(frontmatter: Record<string, unknown>, skillPath: string
     return { status: "bare_verified", date: dateStr };
   }
 
-  const rawSource = openrig?.["source_evidence"] ?? openrig?.["sourced_from"];
+  const rawSource = openrig["source_evidence"] ?? openrig["sourced_from"];
   const realSource = extractRealSource(rawSource, skillPath);
   if (!realSource) {
     return { status: "bare_verified", date: dateStr };
@@ -248,7 +248,7 @@ export function auditSkills(
   opts: { files: SkillAuditFiles; mirrorDrift?: MirrorDriftResult | undefined; bundledSources?: BundledSkillSource[] },
 ): SkillAuditResult {
   const mirrorDriftFindings: AuditFinding[] = [];
-  if (opts?.mirrorDrift?.stale) {
+  if (opts.mirrorDrift?.stale) {
     for (const change of opts.mirrorDrift.changes) {
       mirrorDriftFindings.push({
         class: "mirror_drift",

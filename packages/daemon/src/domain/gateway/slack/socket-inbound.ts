@@ -304,8 +304,10 @@ export function startSocketInbound(appToken: string, router: InboundRouter, deps
         backoff = Math.min(backoff * 2, 60000);
       });
     };
+    const isStopped = (): boolean => stopped;
+    const isDisabledBySlack = (): boolean => disabledBySlack;
     const connect = async (): Promise<void> => {
-      if (stopped || disabledBySlack) { resolve(); return; }
+      if (isStopped() || isDisabledBySlack()) { resolve(); return; }
       connects++;
       status.generation = connects;
       status.reconnects = Math.max(0, connects - 1);
@@ -313,7 +315,7 @@ export function startSocketInbound(appToken: string, router: InboundRouter, deps
       receipt({ generation: connects, status: "connect-attempt" });
       const open = await openSocketConnection(appToken, deps.transport);
       // Slack may have disabled Socket Mode while the open was in flight.
-      if (stopped || disabledBySlack) { resolve(); return; }
+      if (isStopped() || isDisabledBySlack()) { resolve(); return; }
       if (!open.ok || !open.url) {
         log(typeof open.error === "string" ? `connect failed: ${open.error}`
           : open.ok ? "connect failed: response did not contain a URL" : "connect failed without a reported reason");
@@ -322,7 +324,7 @@ export function startSocketInbound(appToken: string, router: InboundRouter, deps
           status.disconnectedAt = stamp();
         }
         receipt({ generation: connects, status: "connect-failed", reason: "connection-open-failed" });
-        if (disabledBySlack || (deps.inboundMaxConnects && connects >= deps.inboundMaxConnects)) { resolve(); return; }
+        if (isDisabledBySlack() || (deps.inboundMaxConnects && connects >= deps.inboundMaxConnects)) { resolve(); return; }
         pendingTimer = time.defer(connectFromTimer, backoff);
         backoff = Math.min(backoff * 2, 60000);
         return;

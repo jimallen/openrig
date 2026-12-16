@@ -56,10 +56,14 @@ export function withAskInModalGuard(args: string[], scriptPath: string = askInMo
   const hooks = { ...((rawHooks ?? {}) as Record<string, unknown>) };
   const rawStop = hooks["Stop"];
   if (rawStop !== undefined && !Array.isArray(rawStop)) throw new Error("the --settings hooks.Stop of a Claude launch is not an array; not launching Claude without the ask-in-modal guard");
-  const existing = (rawStop ?? []) as { hooks?: { command?: string }[] }[];
+  const existing = (rawStop ?? []) as unknown[];
   const guardCommand = group.hooks[0]?.command;
   if (guardCommand === undefined) throw new Error("unreachable: ask-in-modal guard group has no hook command");
-  const already = existing.some((g) => !!g && typeof g === "object" && Array.isArray(g.hooks) && g.hooks.some((h) => !!h && h.command === guardCommand));
+  const already = existing.some((g) => {
+    if (!g || typeof g !== "object") return false;
+    const inner = (g as { hooks?: unknown }).hooks;
+    return Array.isArray(inner) && inner.some((h) => !!h && typeof h === "object" && (h as { command?: unknown }).command === guardCommand);
+  });
   hooks["Stop"] = already ? existing : [...existing, group];
   const json = JSON.stringify({ ...settings, hooks });
   return equalsForm ? [...args.slice(0, at), `${SETTINGS_EQ}${json}`, ...args.slice(at + 1)] : [...args.slice(0, at + 1), json, ...args.slice(at + 2)];

@@ -104,7 +104,7 @@ export class ChannelRecovery {
       this.save(channel, coverage);
     }
     let entries = 0;
-    for (let pages = 0; pages < 4 && !this.stopped && this.now() < deadline; pages++) {
+    for (let pages = 0; pages < 4 && !this.isStopped() && this.now() < deadline; pages++) {
       const c = { ...coverage };
       const pending = c.pending;
       if (!pending) return;
@@ -117,7 +117,7 @@ export class ChannelRecovery {
         channel, oldest: slackTimestamp(lower > 0n ? lower - 1n : 0n),
         latest: pending.nextLatest, inclusive: false, limit: Math.min(25, 100 - entries),
       }, this.opts.transport, Math.min(5000, deadline - this.now()));
-      if (this.stopped) return;
+      if (this.isStopped()) return;
       if (!r.ok) {
         const known = ["missing_scope", "not_in_channel", "channel_not_found", "invalid_auth", "token_revoked"];
         this.reason = r.status === 429 ? "rate-limited" : known.includes(r.error ?? "") ? r.error : "history-api-unavailable";
@@ -157,15 +157,15 @@ export class ChannelRecovery {
       // qualification with the next durable page boundary rather than stalling forever.
       if (r.json["is_limited"] === true) c.historyLimited = true;
       for (const { message } of ordered) {
-        if (this.stopped) return;
+        if (this.isStopped()) return;
         if (this.now() >= deadline || entries >= 100) { this.state = "incomplete"; this.reason = "pass-budget"; return; }
         entries++;
         const ev: SlackEvent = { ...message, channel, recoveredAfterGap: true };
         // Broadcast replies are channel history too; preserve their thread routing.
         if (ev.thread_ts && ev.thread_ts !== ev.ts && ev.subtype !== "thread_broadcast") continue;
         if (!ingestDecision(ev).ingest) continue;
-        const landed = await this.opts.router.route(ev, 0, () => !this.stopped);
-        if (this.stopped) return;
+        const landed = await this.opts.router.route(ev, 0, () => !this.isStopped());
+        if (this.isStopped()) return;
         if (landed.reason === "inflight" || landed.reason === "inactive") {
           this.state = "incomplete"; this.reason = "landing-in-progress"; return;
         }
@@ -181,6 +181,10 @@ export class ChannelRecovery {
       this.save(channel, coverage);
       if (entries >= 100) break;
     }
-    if (!this.stopped) { this.state = "incomplete"; this.reason = "pass-budget"; }
+    if (!this.isStopped()) { this.state = "incomplete"; this.reason = "pass-budget"; }
+  }
+
+  private isStopped(): boolean {
+    return this.stopped;
   }
 }

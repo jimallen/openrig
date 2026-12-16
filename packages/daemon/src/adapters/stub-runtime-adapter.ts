@@ -276,13 +276,13 @@ export class StubRuntimeAdapter implements RuntimeAdapter {
     // sidecar/record does NOT prove current liveness on its own: a dead runner
     // leaves the pane at a shell, and a stale sidecar can outlive it.
     if (this.fsOps) {
-      if (typeof this.tmux?.hasSession === "function") {
+      if (typeof this.tmux.hasSession === "function") {
         if (!(await this.tmux.hasSession(sessionName))) {
           if (await runnerTerminalEnded(this.tmux, sessionName)) return { ready: false, reason: "stub-runner exited: its terminal has ended", code: "runner_exited" };
           return { ready: false, reason: "tmux session not responsive" };
         }
       }
-      if (typeof this.tmux?.getPaneCommand === "function") {
+      if (typeof this.tmux.getPaneCommand === "function") {
         const paneCommand = (await this.tmux.getPaneCommand(sessionName)) ?? "";
         if (SHELL_COMMANDS.has(paneCommand)) {
           return { ready: false, reason: "stub readiness is stale; the pane is back at a shell", code: "runner_exited" };

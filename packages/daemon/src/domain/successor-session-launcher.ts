@@ -267,8 +267,8 @@ export class SuccessorSessionLauncher {
         }
         const seatHome = await ensureCodexSeatHome(departingSession, {
           host: this.host,
-          openrigHome: this.sessionEnv?.["OPENRIG_HOME"],
-          sharedCodexHome: this.sessionEnv?.["CODEX_HOME"],
+          openrigHome: this.sessionEnv["OPENRIG_HOME"],
+          sharedCodexHome: this.sessionEnv["CODEX_HOME"],
           ...(this.codexConfigWritePolicy ? { configWritePolicy: this.codexConfigWritePolicy } : {}),
           credentialFiles: this.credentialFiles,
           fs: this.codexSeatHomeFs,
@@ -615,7 +615,7 @@ export class SuccessorSessionLauncher {
     let delay = 1000;
     const maxDelay = 16_000;
 
-    while (true) {
+    for (;;) {
       const result = await adapter.checkReady(binding);
       if (result.ready) return result;
       if (isAttentionRequiredReadinessCode(result.code)) return result;

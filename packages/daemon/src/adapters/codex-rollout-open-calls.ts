@@ -19,9 +19,10 @@ export const CODEX_ROLLOUT_TAIL_BYTES: number = 256 * 1024;
  * A line it cannot read (cut by the tail window, or still being written) is no event.
  */
 export function codexRolloutEvent(line: string): SeatTurnEvent | null {
-  let record: { timestamp?: unknown; type?: unknown; payload?: { type?: unknown; call_id?: unknown; name?: unknown } | null };
-  try { record = JSON.parse(line) as typeof record; } catch { return null; }
-  if (!record || typeof record !== "object") return null;
+  let parsed: unknown;
+  try { parsed = JSON.parse(line); } catch { return null; }
+  if (!parsed || typeof parsed !== "object") return null;
+  const record = parsed as { timestamp?: unknown; type?: unknown; payload?: { type?: unknown; call_id?: unknown; name?: unknown } | null };
   const payload = record.payload && typeof record.payload === "object" ? record.payload : null;
   const kind = payload?.type;
   if (record.type === "event_msg") return kind === "task_started" ? { kind: "turn_started" } : kind === "task_complete" ? { kind: "turn_ended" } : null;
@@ -66,7 +67,7 @@ export class CodexRolloutOpenCalls implements SeatOpenCallsSource {
  */
 function tailLines(path: string, bytes: number): string[] | null {
   if (!fs.lstatSync(path).isFile()) return null;
-  const fd = fs.openSync(path, fs.constants.O_RDONLY | fs.constants.O_NONBLOCK | (fs.constants.O_NOFOLLOW ?? 0));
+  const fd = fs.openSync(path, fs.constants.O_RDONLY | fs.constants.O_NONBLOCK | fs.constants.O_NOFOLLOW);
   try {
     const stat = fs.fstatSync(fd);
     if (!stat.isFile()) return null;

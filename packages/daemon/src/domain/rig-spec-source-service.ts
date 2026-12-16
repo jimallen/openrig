@@ -90,7 +90,7 @@ function loadSpec(files: SpecSourceFiles, specSource: string, reanchor = true, h
     const found = specMemberForSeat(spec.pods, logicalId);
     if (!found) return null;
     const { member } = found;
-    return { runtime: member.runtime ?? null, agentRef: member.agentRef ?? null, profile: member.profile ?? null };
+    return { runtime: member.runtime, agentRef: member.agentRef, profile: member.profile };
   };
   return { ok: true, resolvedPath, specName: spec.name, raw: effectiveRaw, matchedHost, declared };
 }

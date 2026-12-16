@@ -18,8 +18,6 @@ export function claudeRigBodyGuardRefusal(scriptPath: string = claudeRigBodyGuar
   return exists(scriptPath) ? null : `the rig-body guard hook script is missing (${scriptPath}); not launching Claude without it`;
 }
 
-interface HookGroup { matcher?: string; hooks?: { type?: string; command?: string }[] }
-
 /** Seconds the wrapper gives the guard before it stops it and falls to the degraded check. Shorter than the hook timeout below (Claude Code runs the command unguarded on a hook timeout). */
 export const RIG_BODY_GUARD_WATCHDOG_SECONDS = 3;
 const HOOK_TIMEOUT_SECONDS = 5;
@@ -199,10 +197,14 @@ export function withRigBodyGuard(args: string[], scriptPath: string = claudeRigB
   const hooks = { ...((rawHooks ?? {}) as Record<string, unknown>) };
   const rawPre = hooks["PreToolUse"];
   if (rawPre !== undefined && !Array.isArray(rawPre)) throw new Error("the --settings hooks.PreToolUse of a Claude launch is not an array; not replacing it, not launching Claude without the rig-body guard");
-  const existing = (rawPre ?? []) as HookGroup[];
+  const existing = (rawPre ?? []) as unknown[];
   const guardCommand = group.hooks[0]?.command;
   if (guardCommand === undefined) throw new Error("unreachable: rig-body guard group has no hook command");
-  const already = existing.some((g) => !!g && typeof g === "object" && Array.isArray(g.hooks) && g.hooks.some((h) => !!h && h.command === guardCommand));
+  const already = existing.some((g) => {
+    if (!g || typeof g !== "object") return false;
+    const inner = (g as { hooks?: unknown }).hooks;
+    return Array.isArray(inner) && inner.some((h) => !!h && typeof h === "object" && (h as { command?: unknown }).command === guardCommand);
+  });
   hooks["PreToolUse"] = already ? existing : [...existing, group];
   const json = JSON.stringify({ ...settings, hooks });
   return equalsForm ? [...args.slice(0, at), `${SETTINGS_EQ}${json}`, ...args.slice(at + 1)] : [...args.slice(0, at + 1), json, ...args.slice(at + 2)];

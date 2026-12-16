@@ -227,7 +227,7 @@ export class AgentImageLibraryService {
       };
     const entry = this.exactEntry(id, opts.choice);
     const statsPath = join(entry.sourcePath, STATS_FILENAME);
-    let current: AgentImageStats = { ...entry.stats };
+    let current: Partial<AgentImageStats> = { ...entry.stats };
     try {
       const raw = this.shelf.readStatsText(entry.sourcePath);
       if (raw !== null) {

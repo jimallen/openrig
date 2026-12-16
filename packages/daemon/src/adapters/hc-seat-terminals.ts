@@ -21,8 +21,16 @@ export function hcSeatTerminals(client: Pick<HcClient, "call"> | undefined, time
       }
       const terminals = (listed as { terminals?: unknown } | null)?.terminals;
       if (!Array.isArray(terminals)) return { kind: "unknown", reason: "the hc core's terminal list is unreadable" };
-      const byName: Map<string, HcTerminal> = new Map();
-      for (const t of terminals as HcTerminal[]) if (t && typeof t.name === "string") byName.set(t.name, t);
+      const byName: Map<string, { labels?: Record<string, unknown>; address?: unknown }> = new Map();
+      for (const raw of terminals as unknown[]) {
+        if (!raw || typeof raw !== "object") continue;
+        const entry = raw as { name?: unknown; labels?: unknown; address?: unknown };
+        if (typeof entry.name !== "string") continue;
+        byName.set(entry.name, {
+          ...(entry.labels && typeof entry.labels === "object" ? { labels: entry.labels as Record<string, unknown> } : {}),
+          address: entry.address,
+        });
+      }
       const addressOf: Map<string, string> = new Map();
       for (const seat of seats) {
         const t = byName.get(hcTerminalName(seat.sessionName));

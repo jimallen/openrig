@@ -141,10 +141,12 @@ export function enableRealSimctlIfAllowed(
 }
 
 export function parseSimctlDevices(stdout: string): SimulatorDevice[] {
-  const parsed = JSON.parse(stdout) as { devices?: Record<string, unknown> };
-  if (!parsed || typeof parsed.devices !== "object" || parsed.devices === null) throw new Error("simctl list: no devices map");
+  const parsed: unknown = JSON.parse(stdout);
+  if (!parsed || typeof parsed !== "object") throw new Error("simctl list: no devices map");
+  const devices = (parsed as { devices?: unknown }).devices;
+  if (!devices || typeof devices !== "object") throw new Error("simctl list: no devices map");
   const out: SimulatorDevice[] = [];
-  for (const group of Object.values(parsed.devices)) {
+  for (const group of Object.values(devices as Record<string, unknown>)) {
     if (!Array.isArray(group)) continue;
     for (const raw of group) {
       const d = raw as Record<string, unknown>;
@@ -323,7 +325,7 @@ export class SimulatorLifecycle {
     const tick = (): void => { void this.sweepOverCap(); };
     tick();
     const timer = setInterval(tick, intervalMs);
-    timer.unref?.();
+    timer.unref();
     return timer;
   }
 
