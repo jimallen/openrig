@@ -3,8 +3,8 @@
 export {
   CODE_MODE_LIMITS,
   WORKSPACE_SKIP_DIRS,
-  buildWorkerPermissionArgs,
-  buildWorkerStrippedEnv,
+  buildWorkerEnvironmentGrant,
+  buildWorkerSandboxGrant,
   capCodeModeExecOutput,
   clampCodeModeTimeout,
   isSecretPath,
@@ -19,6 +19,8 @@ export {
   validateWorkspaceRelativePath,
   type PathCheckResult,
   type RigValidationResult,
+  type WorkerEnvironmentGrant,
+  type WorkerSandboxGrant,
 } from "./policy.js";
 
 export interface CodeModeExecRequest {

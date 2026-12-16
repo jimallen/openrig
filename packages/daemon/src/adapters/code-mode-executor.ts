@@ -16,8 +16,8 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { createRequire } from "node:module";
 import {
   CODE_MODE_LIMITS,
-  buildWorkerPermissionArgs,
-  buildWorkerStrippedEnv,
+  buildWorkerEnvironmentGrant,
+  buildWorkerSandboxGrant,
   capCodeModeExecOutput,
   clampCodeModeTimeout,
   isSecretPath,
@@ -32,6 +32,7 @@ import {
   type CodeModeExecRequest,
   type CodeModeExecResult,
   type CodeModeExecutorPort,
+  type WorkerSandboxGrant,
 } from "../domain/code-mode-exec/ports.js";
 import { GitReadError } from "../domain/code-mode-exec/git-read/git-objects.js";
 import { GIT_READ_LIMITS, runConfinedGitRead } from "./confined-repository-files.js";
@@ -61,6 +62,52 @@ export function resolveCodeModeWorkerScriptPath(): string {
 
 export function resolveCodeModeMcpServerPath(): string {
   return path.resolve(import.meta.dirname, "code-mode-mcp-server.js");
+}
+
+const WORKER_CODEGEN_FLAG: Record<WorkerSandboxGrant["codeGenerationFromStrings"], string> = {
+  disallow: "--disallow-code-generation-from-strings",
+};
+
+const WORKER_PERMISSION_MODEL_FLAG: Record<WorkerSandboxGrant["permissionModel"], string> = {
+  enforced: "--permission",
+};
+
+/**
+ * C3: Map the domain `WorkerSandboxGrant` to the exact Node CLI argv for launching the isolated worker.
+ * - `--disallow-code-generation-from-strings`: blocks host-realm `Function`/`eval` escapes while `vm.Script` remains functional.
+ * - `--allow-fs-read=${workerScriptReal}` ONLY (zero workspace fs-read — all `ws.*` reads execute on the parent host over IPC).
+ * - Never grants `--allow-fs-write`, `--allow-child-process`, `--allow-worker`, or `--allow-addons`.
+ * - Documented C3 residual: Node's `--permission` model does not gate network sockets or `process.kill`
+ *   (same-UID OS signaling / broad kill, threat-line class 1); a process-level escape past Layer 1
+ *   (`vm.Context` + `--disallow-code-generation-from-strings`) would retain those two primitives until
+ *   hard timeout / process-group teardown fires.
+ */
+export function buildWorkerPermissionArgs(workerScriptReal: string): readonly string[] {
+  const grant = buildWorkerSandboxGrant(workerScriptReal);
+  // Denied capabilities (`fsWrite`, `childProcess`, `workerThreads`, `nativeAddons`) translate to the absence of `--allow-*` flags.
+  const deniedCapabilities: readonly ["deny", "deny", "deny", "deny"] = [
+    grant.fsWrite,
+    grant.childProcess,
+    grant.workerThreads,
+    grant.nativeAddons,
+  ];
+  void deniedCapabilities;
+  return [
+    `--max-old-space-size=${String(grant.heapLimitMb)}`,
+    WORKER_CODEGEN_FLAG[grant.codeGenerationFromStrings],
+    WORKER_PERMISSION_MODEL_FLAG[grant.permissionModel],
+    ...grant.fsReadPaths.map((readPath) => `--allow-fs-read=${readPath}`),
+    grant.workerEntrypoint,
+  ];
+}
+
+export function buildWorkerStrippedEnv(): Readonly<Record<string, string>> {
+  const grant = buildWorkerEnvironmentGrant();
+  return {
+    NODE_ENV: grant.environment,
+    LC_ALL: grant.locale,
+    TZ: grant.timezone,
+  };
 }
 
 let cachedGuard: RigBodyGuardModule | null | undefined;
