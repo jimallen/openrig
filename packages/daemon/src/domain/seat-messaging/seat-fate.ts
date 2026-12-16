@@ -39,9 +39,11 @@ export function resolveSeatFate(seat: string, target: Parameters<SeatDirectory["
   if (history.some(h => h.hadSeat) && history.some(h => !h.hadSeat)) return { kind: "ambiguous" };
   const removedRig = history.find(h => h.hadSeat)?.rig;
   if (removedRig) return { kind: "gone", reason: `seat ${seat} was removed from rig ${removedRig.name}`, removedFromRig: removedRig.name };
-  if (live.length === 0 && liveRigs.length === 0 && rows.length > 0) return { kind: "gone", reason: `rig ${rows[0]!.rig} is archived` };
+  const firstRow = rows[0];
+  if (live.length === 0 && liveRigs.length === 0 && firstRow !== undefined) return { kind: "gone", reason: `rig ${firstRow.rig} is archived` };
+  const singleLive = live.length === 1 ? live[0] : undefined;
   if (target) {
-    const currentNode = live.length === 1 ? live[0]!.nodeId : null;
+    const currentNode = singleLive ? singleLive.nodeId : null;
     if (target.admitted && target.admitted.kind !== "unrecorded") {
       if (target.admitted.kind === "node" && !nonempty(target.admitted.nodeId)) return { kind: "ambiguous" };
       if (absentTargetWasReplaced(target.admitted, live.length > 0)) return { kind: "removed", reason: `the node for ${seat} was not present at admission` };
@@ -66,8 +68,9 @@ export function resolveSeatFate(seat: string, target: Parameters<SeatDirectory["
     const admitted = live.find(row => row.nodeId === admittedNodeId);
     if (admitted) return { kind: "live", occupantGeneration: admitted.occupant, conversation: admitted.conversation, nodeId: admitted.nodeId };
   }
-  if (live.length === 1) return { kind: "live", occupantGeneration: live[0]!.occupant, conversation: live[0]!.conversation, nodeId: live[0]!.nodeId };
+  if (singleLive) return { kind: "live", occupantGeneration: singleLive.occupant, conversation: singleLive.conversation, nodeId: singleLive.nodeId };
   if (live.length > 1) return { kind: "ambiguous" };
-  if (liveRigs.length > 0) return { kind: "gone", reason: `no seat ${seat} in rig ${liveRigs[0]!.name}` };
+  const firstLiveRig = liveRigs[0];
+  if (firstLiveRig !== undefined) return { kind: "gone", reason: `no seat ${seat} in rig ${firstLiveRig.name}` };
   return { kind: "gone", reason: `no seat ${seat} exists` };
 }

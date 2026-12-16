@@ -43,8 +43,8 @@ const INPUT_LINE_RE = /^\s*›(?:\s|$)/;
 export function detectCodexLimitBanner(paneContent: string): CodexLimitBanner | null {
   const lines = paneContent.split("\n");
   for (let i = 0; i < lines.length; i++) {
-    const line = lines[i]!;
-    if (!BANNER_LINE_RE.test(line)) continue;
+    const line = lines[i];
+    if (line === undefined || !BANNER_LINE_RE.test(line)) continue;
     if (isFenced(lines, i)) continue;
     // Once a banner is established, its following user blocks cannot supply
     // output or alter quote boundaries. Keep initial banner recognition intact.
@@ -66,8 +66,9 @@ export function detectCodexLimitBanner(paneContent: string): CodexLimitBanner | 
     const window = lines.slice(i, blockEnd + 1).join("\n");
     const reset = RESET_RE.exec(window);
     if (!isMostRecent(lines, blockEnd)) continue;
+    const resetText = reset?.[1]?.trim() ?? null;
     return {
-      resetText: reset ? reset[1]!.trim() : null,
+      resetText,
       evidence: line.trim().slice(0, 200),
     };
   }
@@ -93,7 +94,8 @@ function withoutPromptContinuations(lines: string[]): string[] {
 function isFenced(lines: string[], index: number): boolean {
   let fenced = false;
   for (let i = 0; i < index; i++) {
-    if (FENCE_RE.test(lines[i]!)) fenced = !fenced;
+    const line = lines[i];
+    if (line !== undefined && FENCE_RE.test(line)) fenced = !fenced;
   }
   return fenced;
 }
@@ -103,10 +105,18 @@ function isMostRecent(lines: string[], index: number): boolean {
   // A live turn-status row after that prompt proves it was submitted history,
   // not an input boundary. Keep indented draft continuations as user text.
   const after = lines.slice(index + 1);
-  let inputAt = after.length - 1;
-  while (inputAt >= 0 && !INPUT_LINE_RE.test(after[inputAt]!)) inputAt--;
-  if (inputAt >= 0) {
-    const indent = after[inputAt]!.search(/\S/);
+  let inputAt = -1;
+  let inputLine: string | undefined;
+  for (let i = after.length - 1; i >= 0; i--) {
+    const candidate = after[i];
+    if (candidate !== undefined && INPUT_LINE_RE.test(candidate)) {
+      inputAt = i;
+      inputLine = candidate;
+      break;
+    }
+  }
+  if (inputLine !== undefined) {
+    const indent = inputLine.search(/\S/);
     if (after.slice(inputAt + 1).some((line, offset) => {
       const text = line.trimStart();
       return line.length - text.length <= indent && CODEX_TURN_STATUS_PATTERN.test(text) &&

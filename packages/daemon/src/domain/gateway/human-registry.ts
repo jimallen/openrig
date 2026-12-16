@@ -478,13 +478,14 @@ export function parseBindingSpec(spec: string):
   const all = spec.split(":");
   const handleTokens = all.filter((p) => p.startsWith("handle="));
   if (handleTokens.length > 1) return { ok: false, error: `binding spec must carry at most one handle= token (got "${spec}")` };
-  const handle = handleTokens.length === 1 ? handleTokens[0]!.slice("handle=".length) : undefined;
+  const [handleToken] = handleTokens;
+  const handle = handleToken !== undefined ? handleToken.slice("handle=".length) : undefined;
   if (handle !== undefined && handle.length === 0) return { ok: false, error: `binding handle= must be non-empty (got "${spec}")` };
   const parts = all.filter((p) => !p.startsWith("handle="));
   if (parts.length < 4) return { ok: false, error: `binding spec must be kind:connectorRef:secretsRef:role[:handle=<id>] (got "${spec}")` };
-  const kind = parts[0]!;
-  const connectorRef = parts[1]!;
-  const role = parts[parts.length - 1]!;
+  const kind = parts[0];
+  const connectorRef = parts[1];
+  const role = parts[parts.length - 1];
   const secretsRef = parts.slice(2, -1).join(":");
   if (!kind || !connectorRef || !secretsRef || !role) {
     return { ok: false, error: `binding spec fields must be non-empty: kind:connectorRef:secretsRef:role[:handle=<id>] (got "${spec}")` };
@@ -513,9 +514,13 @@ function unknownHumanError(entityId: string, home: string, files: HumanRegistryF
 export function listHumans(home: string, files: HumanRegistryFiles): ListHumansResult {
   const proj = projectHumans(home, files);
   if (!proj.ok) return { ok: false, error: proj.error };
-  const humans: HumanSummary[] = proj.entities.map((e) => {
-    const primary = e.connectorBindings.find((b) => b.role === "primary")!;
-    return {
+  const humans: HumanSummary[] = [];
+  for (const e of proj.entities) {
+    const primary = e.connectorBindings.find((b) => b.role === "primary");
+    if (!primary) {
+      return { ok: false, error: `human "${e.entityId}" has no primary connectorBinding` };
+    }
+    humans.push({
       entityId: e.entityId,
       displayName: e.displayName,
       address: e.address,
@@ -527,8 +532,8 @@ export function listHumans(home: string, files: HumanRegistryFiles): ListHumansR
         inboundResolvable: e.connectorBindings.some((b) => b.handle !== undefined),
       },
       fragmentPath: fragmentPathFor(e.entityId, home),
-    };
-  });
+    });
+  }
   return humans.length > 1 ? { ok: true, humans, advisory: MULTI_HUMAN_ADVISORY } : { ok: true, humans };
 }
 

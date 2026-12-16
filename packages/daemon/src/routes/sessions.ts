@@ -75,7 +75,7 @@ async function resumeLaunchOpts(c: Context): Promise<{
 
 // GET /api/rigs/:rigId/sessions
 sessionsRoutes.get("/", (c) => {
-  const rigId = mintRigId(c.req.param("rigId")!);
+  const rigId = mintRigId(c.req.param("rigId") ?? "");
   const { sessionRecords } = getDeps(c);
   return c.json(sessionRecords.sessionsOfRig(rigId));
 });
@@ -83,7 +83,7 @@ sessionsRoutes.get("/", (c) => {
 // GET /api/rigs/:rigId/nodes — node inventory projection
 // ?refresh=true triggers a context-monitor re-sample before responding
 nodesRoutes.get("/", observeInventoryHandler, async (c) => {
-  const rigId = mintRigId(c.req.param("rigId")!);
+  const rigId = mintRigId(c.req.param("rigId") ?? "");
   const deps = getDeps(c);
   const rig = deps.rigRepo.getRig(rigId);
   if (!rig) return c.json({ error: `Rig "${rigId}" not found. List rigs with: rig ps` }, 404);
@@ -165,7 +165,7 @@ nodesRoutes.get("/", observeInventoryHandler, async (c) => {
 
 // GET /api/rigs/:rigId/nodes/:logicalId — node detail
 nodesRoutes.get("/:logicalId", async (c) => {
-  const rigId = mintRigId(c.req.param("rigId")!);
+  const rigId = mintRigId(c.req.param("rigId") ?? "");
   const logicalId = mintLogicalId(c.req.param("logicalId"));
   const deps = getDeps(c);
   const rig = deps.rigRepo.getRig(rigId);
@@ -237,7 +237,7 @@ nodesRoutes.get("/:logicalId", async (c) => {
 
 // POST /api/rigs/:rigId/nodes/:logicalId/launch
 nodesRoutes.post("/:logicalId/launch", async (c) => {
-  const rigId = mintRigId(c.req.param("rigId")!);
+  const rigId = mintRigId(c.req.param("rigId") ?? "");
   const seatRef = c.req.param("logicalId");
   const { rigRepo, nodeLauncher } = getDeps(c);
 
@@ -335,7 +335,7 @@ nodesRoutes.post("/:logicalId/launch", async (c) => {
 
 // POST /api/rigs/:rigId/nodes/launch-subset — multi-target managed subset launch
 nodesRoutes.post("/launch-subset", async (c) => {
-  const rigId = mintRigId(c.req.param("rigId")!);
+  const rigId = mintRigId(c.req.param("rigId") ?? "");
   const { restoreOrchestrator } = getDeps(c);
   if (!restoreOrchestrator) {
     return c.json({ ok: false, code: "internal_error", error: "Restore orchestrator not available" }, 500);
@@ -373,7 +373,7 @@ nodesRoutes.post("/launch-subset", async (c) => {
 // this as "preview unavailable on this rig"). Returns 503 when
 // SessionTransport is missing from context (degraded daemon).
 nodesRoutes.get("/:logicalId/preview", async (c) => {
-  const rigId = mintRigId(c.req.param("rigId")!);
+  const rigId = mintRigId(c.req.param("rigId") ?? "");
   const seatRef = c.req.param("logicalId");
   const deps = getDeps(c);
   const sessionTransport = c.get("sessionTransport");
@@ -431,7 +431,7 @@ nodesRoutes.get("/:logicalId/preview", async (c) => {
 
 // DELETE /api/rigs/:rigId/nodes/:logicalId
 nodesRoutes.delete("/:logicalId", async (c) => {
-  const rigId = mintRigId(c.req.param("rigId")!);
+  const rigId = mintRigId(c.req.param("rigId") ?? "");
   const nodeRef = c.req.param("logicalId");
   const fallbackDestination = c.req.query("fallback");
   const { rigLifecycleService } = getDeps(c);
@@ -619,10 +619,10 @@ sessionAdminRoutes.get("/:sessionName/generation-record", async (c) => {
   const runtime = context?.runtime ?? "claude-code";
   let transcriptPath: string | null;
   let sessionId: string | null;
-  if (runtime === "codex") {
+  if (context && runtime === "codex") {
     // The domain resolver verifies the occupant, live thread and rollout header;
     // this route supplies observations and renders each refusal as a 409.
-    const nodeId = context!.nodeId;
+    const nodeId = context.nodeId;
     const binding = sessionRecords.bindingOf(nodeId);
     const identity = checkedGenerationIdentity(seatInventoryOf(c), registry, nodeId);
     const getPanePid = async (pane: string): Promise<number | null> => (await tmuxAdapter?.getPanePid?.(pane)) ?? null;

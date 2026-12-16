@@ -146,9 +146,10 @@ function conflicts(observations: UsageObservation[]): string[] {
   const byWindow: Map<string, { hostId: string; resetsAt: string; ms: number }[]> = new Map();
   for (const o of observations) {
     for (const w of o.row.windows) {
-      const ms = w.resetsAt === null ? NaN : Date.parse(w.resetsAt);
-      if (w.freshness !== "fresh" || !Number.isFinite(ms)) continue;
-      byWindow.set(w.window, [...(byWindow.get(w.window) ?? []), { hostId: o.hostId, resetsAt: w.resetsAt!, ms }]);
+      if (w.freshness !== "fresh" || w.resetsAt === null) continue;
+      const ms = Date.parse(w.resetsAt);
+      if (!Number.isFinite(ms)) continue;
+      byWindow.set(w.window, [...(byWindow.get(w.window) ?? []), { hostId: o.hostId, resetsAt: w.resetsAt, ms }]);
     }
   }
   const notes: string[] = [];
@@ -164,7 +165,7 @@ function conflicts(observations: UsageObservation[]): string[] {
 
 export function groupUsageAcrossHosts(observations: UsageObservation[]): UsageAllowanceGroup[] {
   const unlinked: UsageAllowanceGroup[] = [];
-  const linked: Map<string, { key: string; observations: UsageObservation[] }> = new Map();
+  const linked: Map<string, { key: string; observations: [UsageObservation, ...UsageObservation[]] }> = new Map();
   for (const o of observations) {
     const key = allowanceKey(o.row);
     if (key === null) {
@@ -172,18 +173,19 @@ export function groupUsageAcrossHosts(observations: UsageObservation[]): UsageAl
       continue;
     }
     const link = crossHostLinkKey(o.row, key, o.hostId);
-    const group = linked.get(link) ?? { key, observations: [] };
-    group.observations.push(o);
-    linked.set(link, group);
+    const group = linked.get(link);
+    if (group) group.observations.push(o);
+    else linked.set(link, { key, observations: [o] });
   }
   // Groups that share an allowance key but not a link key: the same id under different logins on different hosts.
-  const linksPerKey: Map<string, { key: string; observations: UsageObservation[] }[]> = new Map();
+  const linksPerKey: Map<string, { key: string; observations: [UsageObservation, ...UsageObservation[]] }[]> = new Map();
   for (const g of linked.values()) linksPerKey.set(g.key, [...(linksPerKey.get(g.key) ?? []), g]);
 
   const groups: UsageAllowanceGroup[] = [];
   for (const [key, siblings] of [...linksPerKey.entries()].sort(([a], [b]) => a.localeCompare(b))) {
     for (const g of siblings) {
-      const provider = g.observations[0]!.row.provider;
+      const firstRow = g.observations[0].row;
+      const provider = firstRow.provider;
       const hosts = new Set(g.observations.map((o) => o.hostId));
       const notes: string[] = [];
       let linkage: UsageLinkage = hosts.size > 1 ? "same" : "single";
@@ -192,10 +194,10 @@ export function groupUsageAcrossHosts(observations: UsageObservation[]): UsageAl
         // The link to those other hosts is unknown; the hosts inside this group still share one login and id.
         if (hosts.size === 1) linkage = "unknown";
         const email = (row: ProviderUsageAllowance) => (row.identity as UsageAllowanceIdentity).email;
-        const how = !email(g.observations[0]!.row)
+        const how = !email(firstRow)
           ? "; no login email was reported here"
           : others.some((o) => !email(o.row)) ? " under another login email or with none reported" : " under another login email";
-        const label = idLabel(g.observations[0]!.row);
+        const label = idLabel(firstRow);
         notes.push(`${label === null ? "The Codex allowance identity could not be read; an observation with the same grouping key" : `the same Codex ${label}`} is also observed on ${[...new Set(others.map((o) => o.hostId))].join(", ")}`
           + `${how}; the source can't tell one allowance from a workspace whose members have their own limits, so these `
           + "observations are not merged");
@@ -247,11 +249,12 @@ export function selectUsageHosts(deps: Pick<UsageHostsDeps, "loadRegistry" | "se
     };
   }
   const all = loaded.registry.hosts;
-  if (deps.only && deps.only.length > 0) {
-    const unknown = deps.only.filter((id) => !all.some((h) => h.id === id));
+  const only = deps.only;
+  if (only && only.length > 0) {
+    const unknown = only.filter((id) => !all.some((h) => h.id === id));
     if (unknown.length > 0) return { ok: false, error: `unknown host ids: ${unknown.join(", ")}` };
   }
-  const wanted = deps.only && deps.only.length > 0 ? all.filter((h) => deps.only!.includes(h.id)) : all;
+  const wanted = only && only.length > 0 ? all.filter((h) => only.includes(h.id)) : all;
   const skipped: UsageAcrossHosts["skipped"] = [];
   const remotes: HostEntry[] = [];
   for (const h of wanted) {
@@ -509,7 +512,9 @@ export async function readUsageAcrossHosts(
     while (!expired && next < remotes.length) {
       const i = next;
       next += 1;
-      const read = await readHostContained(remotes[i]!, deps, now);
+      const host = remotes[i];
+      if (!host) continue;
+      const read = await readHostContained(host, deps, now);
       if (!expired) reads[i] = read;
     }
   }));
@@ -540,13 +545,16 @@ export async function readUsageAcrossHosts(
     seats: local.seatAccounts ?? null,
   };
   const all = [localRead, ...remotes.map((host, i) => reads[i] ?? late(host))];
-  const observations = all.flatMap((r) => r.rows.map((row) => ({ hostId: r.status.hostId, readAt: r.status.readAt!, row })));
+  const observations = all.flatMap((r) => {
+    const readAt = r.status.readAt;
+    return readAt === null ? [] : r.rows.map((row) => ({ hostId: r.status.hostId, readAt, row }));
+  });
   return {
     items: groupUsageAcrossHosts(observations),
     hosts: all.map((r) => withRefresh(r.status)),
     skipped: selection.skipped,
     registry: selection.registry,
-    seatAccounts: all.filter((r) => r.seats !== null).map((r) => ({ hostId: r.status.hostId, seats: r.seats! })),
+    seatAccounts: all.flatMap((r) => (r.seats === null ? [] : [{ hostId: r.status.hostId, seats: r.seats }])),
     asOf,
   };
 }

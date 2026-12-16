@@ -316,8 +316,7 @@ export const RigSpecSchema = {
       if (pods.length === 0) errors.push("pods: must contain at least one pod");
 
       const podIds: Set<string> = new Set();
-      for (let pi = 0; pi < pods.length; pi++) {
-        const pod = pods[pi]!;
+      for (const [pi, pod] of pods.entries()) {
         errors.push(...validatePod(pod, pi, podIds, advisories));
       }
 
@@ -346,8 +345,7 @@ export const RigSpecSchema = {
         if (!Array.isArray(obj["edges"])) {
           errors.push("edges: must be an array");
         } else {
-          for (let ei = 0; ei < (obj["edges"] as unknown[]).length; ei++) {
-            const edge = (obj["edges"] as Record<string, unknown>[])[ei]!;
+          for (const [ei, edge] of obj["edges"].entries()) {
             errors.push(...validateCrossPodEdge(edge, ei, allQualifiedIds));
           }
         }
@@ -560,8 +558,8 @@ function validatePod(pod: Record<string, unknown>, index: number, podIds: Set<st
   } else {
     const members = pod["members"] as Record<string, unknown>[];
     const memberIds: Set<string> = new Set();
-    for (let mi = 0; mi < members.length; mi++) {
-      errors.push(...validateMember(members[mi]!, mi, `${prefix}`, memberIds, advisories));
+    for (const [mi, member] of members.entries()) {
+      errors.push(...validateMember(member, mi, `${prefix}`, memberIds, advisories));
     }
 
     // Pod-local edges
@@ -569,8 +567,7 @@ function validatePod(pod: Record<string, unknown>, index: number, podIds: Set<st
       if (!Array.isArray(pod["edges"])) {
         errors.push(`${prefix}.edges: must be an array`);
       } else {
-        for (let ei = 0; ei < (pod["edges"] as unknown[]).length; ei++) {
-          const edge = (pod["edges"] as Record<string, unknown>[])[ei]!;
+        for (const [ei, edge] of pod["edges"].entries()) {
           errors.push(...validatePodLocalEdge(edge, ei, `${prefix}`, memberIds));
         }
       }
@@ -1117,7 +1114,7 @@ function validateRebuildSessionSource(ss: Record<string, unknown>, prefix: strin
   return errors;
 }
 
-function validatePodLocalEdge(edge: Record<string, unknown>, index: number, podPrefix: string, memberIds: Set<string>): string[] {
+function validatePodLocalEdge(edge: unknown, index: number, podPrefix: string, memberIds: Set<string>): string[] {
   const errors: string[] = [];
   const prefix = `${podPrefix}.edges[${String(index)}]`;
   if (!isMapping(edge)) return [`${prefix}: must be an object`];
@@ -1147,7 +1144,7 @@ function validatePodLocalEdge(edge: Record<string, unknown>, index: number, podP
   return errors;
 }
 
-function validateCrossPodEdge(edge: Record<string, unknown>, index: number, allQualifiedIds: Set<string>): string[] {
+function validateCrossPodEdge(edge: unknown, index: number, allQualifiedIds: Set<string>): string[] {
   const errors: string[] = [];
   const prefix = `edges[${String(index)}]`;
   if (!isMapping(edge)) return [`${prefix}: must be an object`];
@@ -1237,8 +1234,8 @@ function validateServicesBlock(raw: unknown, prefix: string): string[] {
     if (!Array.isArray(obj["wait_for"])) {
       errors.push(`${prefix}.wait_for: must be an array`);
     } else {
-      for (let i = 0; i < (obj["wait_for"] as unknown[]).length; i++) {
-        errors.push(...validateWaitTarget((obj["wait_for"] as Record<string, unknown>[])[i]!, i, prefix));
+      for (const [i, target] of obj["wait_for"].entries()) {
+        errors.push(...validateWaitTarget(target, i, prefix));
       }
     }
   }
@@ -1254,7 +1251,8 @@ function validateServicesBlock(raw: unknown, prefix: string): string[] {
   return errors;
 }
 
-function validateWaitTarget(raw: Record<string, unknown>, index: number, prefix: string): string[] {
+function validateWaitTarget(rawInput: unknown, index: number, prefix: string): string[] {
+  const raw: Record<string, unknown> = isMapping(rawInput) ? rawInput : {};
   const errors: string[] = [];
   const targetPrefix = `${prefix}.wait_for[${String(index)}]`;
   const hasService = typeof raw["service"] === "string" && raw["service"];
@@ -1292,8 +1290,8 @@ function validateSurfaces(raw: unknown, prefix: string): string[] {
     if (!Array.isArray(obj["urls"])) {
       errors.push(`${prefix}.surfaces.urls: must be an array`);
     } else {
-      for (let i = 0; i < (obj["urls"] as unknown[]).length; i++) {
-        const url = (obj["urls"] as Record<string, unknown>[])[i]!;
+      for (const [i, rawUrl] of obj["urls"].entries()) {
+        const url = isMapping(rawUrl) ? rawUrl : {};
         if (!url["name"] || typeof url["name"] !== "string") {
           errors.push(`${prefix}.surfaces.urls[${String(i)}].name: required non-empty string`);
         }
@@ -1308,8 +1306,8 @@ function validateSurfaces(raw: unknown, prefix: string): string[] {
     if (!Array.isArray(obj["commands"])) {
       errors.push(`${prefix}.surfaces.commands: must be an array`);
     } else {
-      for (let i = 0; i < (obj["commands"] as unknown[]).length; i++) {
-        const command = (obj["commands"] as Record<string, unknown>[])[i]!;
+      for (const [i, rawCommand] of obj["commands"].entries()) {
+        const command = isMapping(rawCommand) ? rawCommand : {};
         if (!command["name"] || typeof command["name"] !== "string") {
           errors.push(`${prefix}.surfaces.commands[${String(i)}].name: required non-empty string`);
         }

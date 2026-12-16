@@ -91,9 +91,11 @@ export function judgeBackgroundHeldSeats(seats: readonly WatchedSeat[], sessions
     if (!group.some((seat) => seat.pane === "gone")) continue;
     const ordered = [...group].sort(byName);
     const listed = [...found].sort(byId);
+    const [seat] = ordered;
+    const [session] = listed;
     if (ordered.length > 1) verdicts.push({ kind: "unknown", reason: "shared_cwd", seats: ordered, sessions: listed });
     else if (listed.length > 1) verdicts.push({ kind: "unknown", reason: "several_sessions", seats: ordered, sessions: listed });
-    else verdicts.push({ kind: "held", seat: ordered[0]!, session: listed[0]! });
+    else if (seat && session) verdicts.push({ kind: "held", seat, session });
   }
   return verdicts;
 }
@@ -143,14 +145,16 @@ export function backgroundHeldSeatNotice(verdict: BackgroundHeldVerdict): Backgr
       seats: [seat],
     };
   }
+  const [firstSeat] = verdict.seats;
+  if (!firstSeat) throw new Error("backgroundHeldSeatNotice: unknown verdict must include at least one seat");
   const seatNames = verdict.seats.map((s) => `${s.logicalId} (${s.sessionName})`);
   const sessionNames = verdict.sessions.map((s) => `${shown(s.id)} (session ${shown(s.sessionId)})`);
   const why = verdict.reason === "shared_cwd"
-    ? `${String(verdict.seats.length)} seats share the folder ${verdict.seats[0]!.cwd}, so OpenRig cannot say which one the background session belongs to`
-    : `${String(verdict.sessions.length)} Claude background sessions run in the folder ${verdict.seats[0]!.cwd}, so OpenRig cannot say which one holds the seat's conversation`;
+    ? `${String(verdict.seats.length)} seats share the folder ${firstSeat.cwd}, so OpenRig cannot say which one the background session belongs to`
+    : `${String(verdict.sessions.length)} Claude background sessions run in the folder ${firstSeat.cwd}, so OpenRig cannot say which one holds the seat's conversation`;
   return {
     itemId: `bg-held-unknown-${shortHash([...verdict.seats.map((s) => s.sessionName), ...verdict.sessions.map((s) => s.id)])}`,
-    summary: `UNKNOWN: a Claude background session may hold ${verdict.seats.map((s) => s.logicalId).join(", ")} of ${verdict.seats[0]!.rigName}`,
+    summary: `UNKNOWN: a Claude background session may hold ${verdict.seats.map((s) => s.logicalId).join(", ")} of ${firstSeat.rigName}`,
     body: [
       `UNKNOWN which seat is held: ${why}.`,
       `Seats: ${seatNames.join(", ")}. Background sessions: ${sessionNames.join(", ")}.`,
