@@ -384,7 +384,7 @@ describe("Ps CLI", () => {
     });
     const prog = new Command().exitOverride().addCommand(psCommand({ lifecycleDeps: deps,
       clientFactory: (url) => new DaemonClient(url) }));
-    await captureLogs(() => prog.parseAsync(["node", "rig", "ps", ...(noCleanup ? ["--no-cleanup"] : [])]).then(() => {}));
+    await captureLogs(() => prog.parseAsync(["node", "rig", "ps", ...(noCleanup ? ["--no-cleanup"] : [])]).then(() => { /* noop */ }));
     if (noCleanup) expect(deps.removeFile).not.toHaveBeenCalled();
     else expect(deps.removeFile).toHaveBeenCalledWith(STATE_FILE);
   });

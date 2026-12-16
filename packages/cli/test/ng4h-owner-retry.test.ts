@@ -113,7 +113,7 @@ describe("workspaces-ng4h: CLI DaemonClient owner-check recovery and bounded ref
       const rc = await runProgram(program, ["node", "rig", ...(json ? ["--json"] : [])], {
         out: (s) => out.push(s),
         err: (s) => err.push(s),
-        exit: () => {},
+        exit: () => { /* noop */ },
       });
       expect(rc).toBe(1);
       expect(calls).toBeGreaterThanOrEqual(2);

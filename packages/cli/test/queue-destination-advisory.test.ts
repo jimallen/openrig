@@ -18,7 +18,7 @@ describe("queue destination advisory through CLI and route", () => {
     process.env["OPENRIG_NO_KERNEL"] = "1";
     process.env["OPENRIG_SESSION_NAME"] = "sender-ba@advisory-source";
     const daemon = await createDaemon({ tmuxExec: () => Promise.resolve("") });
-    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const log = vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
     try {
       const source = daemon.deps.rigRepo.createRig("advisory-source");
       daemon.deps.rigRepo.addNode(source.id, mintLogicalId("sender.ba"));

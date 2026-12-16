@@ -88,7 +88,7 @@ describe("rig heartbeat", () => {
     const content = queue([entry({ id: "waiting", state: "in-progress", title: "Authored task", body: "**State transitions:**\n- 2026-04-24T08:00:00Z - in-progress (accepted)" })]).replace(/\n/g, newline);
     const file = writeQueue(root, "alpha", "dev", "impl", content);
     const cmd = heartbeatCommand({ sharedDocsRoot: root, now: () => NOW });
-    const captured = await captureLogs(() => cmd.parseAsync(["node", "rig", "--rig", "alpha", "--json"]).then(() => {}));
+    const captured = await captureLogs(() => cmd.parseAsync(["node", "rig", "--rig", "alpha", "--json"]).then(() => { /* noop */ }));
     const report = JSON.parse(must(captured.logs[0], "heartbeat json output")) as { summary: unknown; items: unknown[] };
     expect(report.summary).toMatchObject({ total: 1, unproven: 1 });
     expect(report.items[0]).toMatchObject({ id: "waiting", title: "Authored task", owner: "dev.impl", session: "dev-impl@alpha" });

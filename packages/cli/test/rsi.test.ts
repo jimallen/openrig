@@ -13,7 +13,7 @@ describe("rig rsi", () => {
   });
 
   it("says so when rig-here can't run", async () => {
-    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const error = vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
     const run = vi.fn(() => ({ status: null, error: new Error("spawn rig-here ENOENT") }));
     await rsiCommand({ run }).parseAsync([], { from: "user" });
     expect(error).toHaveBeenCalledWith(expect.stringContaining("could not run rig-here"));

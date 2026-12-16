@@ -52,7 +52,7 @@ beforeEach(() => {
   vi.stubEnv("OPENRIG_SESSION_NAME", "seat@rig");
   output = [];
   vi.spyOn(console, "log").mockImplementation((...args) => output.push(args.join(" ")));
-  vi.spyOn(console, "error").mockImplementation(() => {});
+  vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
   vi.spyOn(process.stderr, "write").mockImplementation(() => true);
   process.exitCode = undefined;
 });

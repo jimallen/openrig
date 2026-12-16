@@ -30,7 +30,7 @@ describe("workspaces-tvpn: CLI displays waitReason in queued listing and outbox-
     vi.spyOn(console, "log").mockImplementation((...args: unknown[]) => {
       stdout.push(args.join(" "));
     });
-    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
     process.exitCode = undefined;
   });
 

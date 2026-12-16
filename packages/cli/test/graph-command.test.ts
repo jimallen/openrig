@@ -763,7 +763,7 @@ describe("workspaces-q0ygw.1.4: rig graph CLI (real U3 adapters + real processes
     let code: number | undefined;
     await runProgram(createProgram(), ["node", "rig", "graph", "resume", "g1", "--json"], {
       out: (line) => { out += `${line}\n`; },
-      err: () => {},
+      err: () => { /* noop */ },
       exit: (c) => { code = c; },
     });
     expect(code).toBe(1);

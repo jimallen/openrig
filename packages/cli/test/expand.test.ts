@@ -141,7 +141,7 @@ describe("rig expand", () => {
     const body = { ok: false, error: "outside tailnet", code: "outside_tailnet", what_to_do: "Connect to the trusted tailnet first" };
     const post = vi.fn(() => Promise.resolve({ status: 403, data: body }));
     const deps = { ...runningDeps(), clientFactory: () => asDaemonClient({ post }) };
-    const { logs, stdout, stderr, exitCode } = await captureLogs(() => makeCmd(deps).parseAsync(["node", "rig", "expand", "rig-123", fragmentPath, ...(json ? ["--json"] : [])]).then(() => {}));
+    const { logs, stdout, stderr, exitCode } = await captureLogs(() => makeCmd(deps).parseAsync(["node", "rig", "expand", "rig-123", fragmentPath, ...(json ? ["--json"] : [])]).then(() => { /* noop */ }));
     if (json) { expect(JSON.parse(stdout.join("\n"))).toMatchObject(body); expect(stderr.join("\n")).toContain(body.what_to_do); }
     else expect(logs.join("\n")).toContain(body.what_to_do);
     expect(post).toHaveBeenCalledOnce();

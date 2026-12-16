@@ -47,7 +47,7 @@ function fixture() {
   let oldHeartbeat = false;
   const writes: Record<string,unknown>[] = [], attempts: Map<string,ClassificationAttempt> = new Map(), done: Set<string> = new Set();
   const requests: {url:string; method:string; sender:string|null; body:string}[] = [];
-  let hook: (url:string)=>void = () => {};
+  let hook: (url:string)=>void = () => { /* noop */ };
   let refusalPath: string | null = null;
   let refusalSkip = 0;
   let refusalStatus = 403;

@@ -33,7 +33,7 @@ describe("installer and diagnostics agree", () => {
   it.each(MATRIX)("%s: checkAbi outcome matches %s", (version, kind) => {
     const abi = checkAbi({
       nodeVersion: version,
-      loadNativeAddon: () => {},
+      loadNativeAddon: () => { /* noop */ },
       openNativeDatabase: () => ({ ok: true }),
     });
     if (kind === "supported") expect(abi).toEqual({ ok: true });

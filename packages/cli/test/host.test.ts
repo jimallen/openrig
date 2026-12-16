@@ -351,7 +351,7 @@ describe("rig host doctor — stepwise distinct errors + three-valued posture", 
     const prog = new Command();
     prog.exitOverride();
     prog.addCommand(hostCommand());
-    const ol = console.log; console.log = () => {};
+    const ol = console.log; console.log = () => { /* noop */ };
     try { await prog.parseAsync(["node", "rig", "host", "add", "--id", "seeded", "--transport", "ssh", "--target", "s.host"]); } finally { console.log = ol; }
   }
 });
