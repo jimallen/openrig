@@ -36,6 +36,7 @@ import { testHostRegistryPath } from "./helpers/host-environment.js";
 import { noSeatRecordsDirectory } from "./helpers/outbox-ports.js";
 import { workflowStores } from "./helpers/workflow-stores.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
+import { must } from "./helpers/must.js";
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {
@@ -404,7 +405,7 @@ describe("workspaces-81xl: workflow identity provenance across all 7 routes, run
     // Advance clock past overdue threshold (30h > default stuck threshold) and trigger daemon-initiated overdue escalation.
     clockMs += 30 * 60 * 60 * 1000;
     const storedInst = new WorkflowInstanceStore(new SqliteWorkflowInstances(w.db)).getByIdOrThrow(created.instance.instanceId);
-    const verdict = evaluateStepDeadline(storedInst, [w.queue.getById(qitemId(created.entryQitemId))!], new Date(clockMs));
+    const verdict = evaluateStepDeadline(storedInst, [must(w.queue.getById(qitemId(created.entryQitemId)))], new Date(clockMs));
     expect(verdict.state).toBe("overdue-unclaimed");
     const ensureStuck = makeEnsureStuckExceptionItem({
       workflowInstances: new SqliteWorkflowInstances(w.db),
@@ -424,7 +425,7 @@ describe("workspaces-81xl: workflow identity provenance across all 7 routes, run
       verdict,
     });
     expect(escalated.outcome).toBe("created");
-    const excId = escalated.qitemId!;
+    const excId = must(escalated.qitemId);
     expect(w.transitionsFor(excId)[0]).toMatchObject({
       actor_session: "creator@rig",
       identity_provenance: null,

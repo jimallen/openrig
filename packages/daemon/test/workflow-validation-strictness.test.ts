@@ -22,6 +22,7 @@ import {
   WORKFLOW_STEP_KEYS,
 } from "../src/domain/workflow/workflow-spec-cache.js";
 import { WorkflowValidator } from "../src/domain/workflow/workflow-validator.js";
+import { must } from "./helpers/must.js";
 
 const BASE = `workflow:
   id: strictness
@@ -179,7 +180,7 @@ describe("FR-7 graph validation over the REAL resolution semantics", () => {
 `;
     const result = validateYaml(yaml);
     expect(result.ok).toBe(false);
-    const issue = result.issues.find((i) => i.code === "step_unreachable")!;
+    const issue = must(result.issues.find((i) => i.code === "step_unreachable"));
     expect(issue).toBeDefined();
     expect(issue.message).toContain('"orphan"');
     // OPR.0.4.6.WF2: reachability is a graph walk (structural ∪ branch
@@ -217,7 +218,7 @@ describe("FR-7 graph validation over the REAL resolution semantics", () => {
 `;
     const unguarded = validateYaml(cyclic);
     expect(unguarded.ok).toBe(false);
-    const issue = unguarded.issues.find((i) => i.code === "cycle_without_max_hops")!;
+    const issue = must(unguarded.issues.find((i) => i.code === "cycle_without_max_hops"));
     expect(issue).toBeDefined();
     expect(issue.message).toContain("ping-step → pong-step → ping-step");
     expect(issue.message).toContain("loop_guards.max_hops");
@@ -356,7 +357,7 @@ describe("guard blocker 3: steps[0] is THE entry authority — a disagreeing ent
     const yaml = BASE.replace("    role: worker", "    role: next");
     const result = validateYaml(yaml);
     expect(result.ok).toBe(false);
-    const issue = result.issues.find((i) => i.code === "entry_role_mismatch")!;
+    const issue = must(result.issues.find((i) => i.code === "entry_role_mismatch"));
     expect(issue).toBeDefined();
     expect(issue.message).toContain('steps[0]');
     expect(issue.message).toContain('"next"');

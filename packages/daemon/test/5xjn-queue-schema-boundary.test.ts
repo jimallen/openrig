@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import ts from "typescript";
+import { must } from "./helpers/must.js";
 
 const path = new URL("../src/domain/queue-items.ts", import.meta.url);
 const source = ts.createSourceFile(path.pathname, readFileSync(path, "utf8"), ts.ScriptTarget.Latest, true);
@@ -26,9 +27,9 @@ describe("queue domain ports keep storage schema decisions inside the adapter", 
     const port = source.statements.find((item): item is ts.InterfaceDeclaration => ts.isInterfaceDeclaration(item) && item.name.text === "QueueItems");
     expect(port).toBeDefined();
     for (const name of ["recordClaim", "recordUnclaim"]) {
-      const method = port!.members.find(member => member.name?.getText(source) === name);
+      const method = must(port).members.find(member => member.name?.getText(source) === name);
       expect(method).toBeDefined();
-      expect(method!.getText(source)).not.toContain("hasGeneration");
+      expect(must(method).getText(source)).not.toContain("hasGeneration");
     }
   });
   it("keeps cached schema flags and projection SQL out of the repository", () => {

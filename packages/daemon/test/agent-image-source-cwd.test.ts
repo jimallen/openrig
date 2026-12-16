@@ -45,6 +45,7 @@ import { ulid } from "ulid";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { nodeImageShelf, nodeSpecLibrary } from "./helpers/agent-image-shelves.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { must } from "./helpers/must.js";
 
 let tmp: string;
 let userRoot: string;
@@ -367,8 +368,8 @@ files: []
 
     const res = await app.request("/api/agent-images/library");
     const body = await res.json() as { name: string; sourceCwd: string | null }[];
-    const withCwd = body.find((e) => e.name === "with-cwd")!;
-    const withoutCwd = body.find((e) => e.name === "no-cwd")!;
+    const withCwd = must(body.find((e) => e.name === "with-cwd"));
+    const withoutCwd = must(body.find((e) => e.name === "no-cwd"));
     expect(withCwd.sourceCwd).toBe("/Users/op/code");
     expect(withoutCwd.sourceCwd).toBeNull();
   });

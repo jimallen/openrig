@@ -39,6 +39,7 @@ import { inventoryOver } from "./helpers/seat-inventory.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { testHostRegistryPath } from "./helpers/host-environment.js";
+import { must } from "./helpers/must.js";
 
 const LINEAR_SPEC = `workflow:
   id: s19-linear
@@ -323,7 +324,7 @@ describe("S19 (workspaces-pocg.9.65): WorkflowProjector persistence boundary", (
     const linearBeforeFail = db.serialize();
     await expect(runtime.project({
       instanceId: linear.instance.instanceId,
-      currentPacketId: step1.nextQitemId!,
+      currentPacketId: must(step1.nextQitemId),
       exit: "done",
       actorSession: "owner@rig",
     })).rejects.toThrow("s19-linear-event-fail");
@@ -478,7 +479,7 @@ describe("S19 (workspaces-pocg.9.65): WorkflowProjector persistence boundary", (
     const seqBeforeLinearFail = maxSeq();
     const linearFail = await runtime.project({
       instanceId: linear.instance.instanceId,
-      currentPacketId: linearHandoff.nextQitemId!,
+      currentPacketId: must(linearHandoff.nextQitemId),
       exit: "failed",
       resultNote: "linear step boom",
       actorSession: "qa-rev@rig",
@@ -569,7 +570,7 @@ describe("S19 (workspaces-pocg.9.65): WorkflowProjector persistence boundary", (
     // AND fail root of dag (so nextStatus becomes failed -> exercises exact DAG failed event order).
     await runtime.project({
       instanceId: dagHandoffInst.instance.instanceId,
-      currentPacketId: dagHandoff.nextQitemId!,
+      currentPacketId: must(dagHandoff.nextQitemId),
       exit: "failed",
       resultNote: "branch_1 boom",
       actorSession: "owner@rig",

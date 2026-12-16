@@ -8,6 +8,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { claudeRigBodyGuardGroup } from "../src/adapters/claude-rig-body-guard.js";
+import { must } from "./helpers/must.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const pluginRoot = join(here, "..", "assets", "plugins", "openrig-core");
@@ -134,7 +135,7 @@ describe("hookDecision: run_in_background", () => {
 });
 
 describe("end to end: the launch hook command (sh wrapper, node, guard) on stdin", () => {
-  const command = claudeRigBodyGuardGroup(guardPath).hooks[0]!.command;
+  const command = must(claudeRigBodyGuardGroup(guardPath).hooks[0]).command;
   const run = (input: string) => spawnSync("/bin/sh", ["-c", command], { input, encoding: "utf8", timeout: 20_000 });
   const event = (cmd: string, extra: Record<string, unknown> = {}) => JSON.stringify({ hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: { command: cmd, ...extra } });
 
@@ -160,6 +161,6 @@ describe("Pi is out of scope", () => {
   it("the Pi extension does not refuse a background job", async () => {
     let handler: ((e: unknown) => Promise<unknown>) | undefined;
     piExtension({ on: (_event, h) => { handler = h; } });
-    expect(await handler!({ toolName: "bash", input: { command: "sleep 30 &" } })).toBeUndefined();
+    expect(await must(handler)({ toolName: "bash", input: { command: "sleep 30 &" } })).toBeUndefined();
   });
 });

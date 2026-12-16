@@ -11,6 +11,7 @@ import { connectionOwnership, lsofListening, procListening } from "../src/adapte
 import { listenersFor } from "../src/domain/connection-ownership.js";
 import type { ConnectionOwnership, InspectionResult, ListenerObservation } from "../src/domain/connection-ownership.js";
 import { SEAT_CREDENTIAL_HEADER } from "../src/domain/seat-identity/seat-credential.js";
+import { must } from "./helpers/must.js";
 
 /** The port a listening server bound, without a cast. */
 function portOf(server: http.Server): number {
@@ -163,8 +164,8 @@ describe("workspaces-0xcq: the listener lookup (diagnostic only)", () => {
 function scripted(script: readonly InspectionResult[], listeners?: Listeners): ConnectionOwnership & { calls: number; listenerCalls: number } {
   const o = {
     calls: 0, listenerCalls: 0,
-    ownedByCurrentUser: () => { const r = script[Math.min(o.calls, script.length - 1)]!; o.calls++; return r.ok; },
-    inspect: () => script[Math.min(Math.max(0, o.calls - 1), script.length - 1)]!,
+    ownedByCurrentUser: () => { const r = must(script[Math.min(o.calls, script.length - 1)]); o.calls++; return r.ok; },
+    inspect: () => must(script[Math.min(Math.max(0, o.calls - 1), script.length - 1)]),
     ...(listeners ? { listeners: (peer: { address: string; port: number }, t?: number) => { o.listenerCalls++; return listeners(peer, t); } } : {}),
   };
   return o;

@@ -20,6 +20,7 @@ import {
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { storedTimeOf } from "../src/domain/time-values.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { must } from "./helpers/must.js";
 
 describe("ViewProjector (PL-004 Phase B; L5 read-only projections)", () => {
   let db: Database.Database;
@@ -175,7 +176,7 @@ describe("ViewProjector (PL-004 Phase B; L5 read-only projections)", () => {
   it("show founder returns critical-priority OR fast/critical-tier qitems", () => {
     const result = projector.show("founder");
     expect(result.rowCount).toBe(1); // only the critical/fast qitem
-    expect(result.rows[0]!["priority"]).toBe("critical");
+    expect(must(result.rows[0])["priority"]).toBe("critical");
   });
 
   it("show pod-load groups counts by destination_session", () => {
@@ -189,7 +190,7 @@ describe("ViewProjector (PL-004 Phase B; L5 read-only projections)", () => {
   it("show held returns blocked qitems", () => {
     const result = projector.show("held");
     expect(result.rowCount).toBe(1);
-    expect(result.rows[0]!["state"]).toBe("blocked");
+    expect(must(result.rows[0])["state"]).toBe("blocked");
   });
 
   it("show escalations returns qitems with closure_reason='escalation'", () => {
@@ -389,7 +390,7 @@ describe("ViewProjector (PL-004 Phase B; L5 read-only projections)", () => {
       "execution",
     ]);
     expect(result.custom).toHaveLength(1);
-    expect(result.custom[0]!.viewName).toBe("my-view");
+    expect(must(result.custom[0]).viewName).toBe("my-view");
   });
 
   it("notifyViewChanged persists view.changed for the enclosing drain without direct delivery", () => {

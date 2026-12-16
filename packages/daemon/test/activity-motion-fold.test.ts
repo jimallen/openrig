@@ -41,6 +41,7 @@ import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { must } from "./helpers/must.js";
 
 function mkTmux(counter: { captures: number }): TmuxAdapter {
   return stubOf<TmuxAdapter>({
@@ -108,7 +109,7 @@ const store = (activity: AgentActivity | null): AgentActivityStore => stubOf<Age
 
 async function activityOf(deps: Omit<AttachDeps, "host" | "now">, runtime = "claude-code"): Promise<AgentActivity> {
   const out = await attachAgentActivity(entries("s@rig", runtime), { host: fixedHostEnvironment(), now: NOW, ...deps });
-  return out[0]!.agentActivity!;
+  return must(must(out[0]).agentActivity);
 }
 
 describe("ACTIVITY D1+D2 — motion folded into the ladder", () => {

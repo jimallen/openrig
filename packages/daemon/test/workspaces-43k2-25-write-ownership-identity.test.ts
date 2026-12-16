@@ -42,6 +42,7 @@ import { withSeatEffortReads } from "./helpers/seat-effort-reads.js";
 import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { fixedHostEnvironment, testSharedDocsRigsRoot } from "./helpers/host-environment.js";
+import { must } from "./helpers/must.js";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SRC_DIR = path.resolve(HERE, "../src");
@@ -194,12 +195,12 @@ describe("workspaces-43k2.25 F135 — PodRigInstantiator routes effort_choice cl
         recordSpy.mockRestore();
       }
 
-      const refreshed = rigRepo.getRig(rig.id)!.nodes.find((n) => n.id === node.id)!;
+      const refreshed = must(must(rigRepo.getRig(rig.id)).nodes.find((n) => n.id === node.id));
       expect(refreshed.effort).toBe("low");
       expect(refreshed.effortChoice ?? null).toBeNull();
       const events = db.prepare("SELECT payload FROM events WHERE type = 'node.effort_changed' AND node_id = ?").all(node.id) as { payload: string }[];
       expect(events).toHaveLength(1);
-      expect(JSON.parse(events[0]!.payload)).toMatchObject({ from: "high", to: null });
+      expect(JSON.parse(must(events[0]).payload)).toMatchObject({ from: "high", to: null });
     } finally {
       db.close();
     }

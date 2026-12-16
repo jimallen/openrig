@@ -10,6 +10,7 @@ import { agentImagesRoutes } from "../src/routes/agent-images.js";
 import type { SnapshotCapturer } from "../src/domain/agent-images/snapshot-capturer.js";
 import { nodeImageShelf, nodeSpecLibrary } from "./helpers/agent-image-shelves.js";
 import { stubOf } from "./helpers/tmux-stub.js";
+import { must } from "./helpers/must.js";
 
 function writeImage(root: string, name: string, manifest: string, files: Record<string, string> = {}) {
   const dir = join(root, name);
@@ -68,8 +69,8 @@ files: []
     const res = await app.request("/api/agent-images/library");
     expect(res.status).toBe(200);
     const body = await res.json() as { name: string; sourceResumeToken: string }[];
-    expect(body[0]!.name).toBe("smoke");
-    expect(body[0]!.sourceResumeToken).toBe("(redacted)");
+    expect(must(body[0]).name).toBe("smoke");
+    expect(must(body[0]).sourceResumeToken).toBe("(redacted)");
     expect(JSON.stringify(body)).not.toContain("REAL-TOKEN-MUST-NOT-LEAK");
   });
 

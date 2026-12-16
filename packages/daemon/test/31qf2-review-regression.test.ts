@@ -8,6 +8,7 @@ import { logicalId } from "../src/domain/logical-id.js";
 import { sessionName } from "../src/domain/session-name.js";
 import { codexSeatHomePath } from "../src/domain/provider/codex/codex-seat-home.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { must } from "./helpers/must.js";
 
 it("uses the current Codex seat home even when the shared home has a conflicting thread", async () => {
   const fixture = process.env["OPENRIG_HOME"];
@@ -40,7 +41,7 @@ it("uses the current Codex seat home even when the shared home has a conflicting
     forceSessionStatus(daemon.deps.sessionRegistry, current.id, "running");
     daemon.db.prepare("UPDATE sessions SET resume_token = ? WHERE id = ?").run("qa-thread", current.id);
     const read = async () => {
-      const res = await daemon!.app.request(`/api/rigs/${rig.id}/nodes`);
+      const res = await must(daemon).app.request(`/api/rigs/${rig.id}/nodes`);
       return (await res.json() as { conversationSize: unknown }[])[0]?.conversationSize;
     };
     expect(await read()).toEqual({ state: "known", bytes: 7 });
@@ -83,7 +84,7 @@ it("does not assign a predecessor Pi sidecar to a fresh session", async () => {
     forceSessionStatus(daemon.deps.sessionRegistry, prior.id, "running");
     daemon.db.prepare("UPDATE sessions SET resume_token = ?, resume_provenance = 'scrape' WHERE id = ?").run(record, prior.id);
     const read = async () => {
-      const res = await daemon!.app.request(`/api/rigs/${rig.id}/nodes`);
+      const res = await must(daemon).app.request(`/api/rigs/${rig.id}/nodes`);
       return (await res.json() as { conversationSize: { state: string; bytes?: number } }[])[0]?.conversationSize;
     };
     expect(await read()).toEqual({ state: "known", bytes: 8 });

@@ -9,6 +9,7 @@ import { logicalId } from "../src/domain/logical-id.js";
 import { sessionName } from "../src/domain/session-name.js";
 import { createDaemon } from "../src/startup.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { must } from "./helpers/must.js";
 
 // The private daemon uses an explicit empty process snapshot; the host process
 // table is outside this fixture and must not determine its verdict.
@@ -65,7 +66,7 @@ describe("worktree sweep: owner removed", () => {
         const dir = git(wt(name), "rev-parse", "--path-format=absolute", "--git-dir").trim();
         for (const file of ["HEAD", "index", "logs/HEAD"]) utimesSync(path.join(dir, file), old, old);
       }
-      const removed = await deps.rigLifecycleService!.removeNode(rig.id, gone.id);
+      const removed = await must(deps.rigLifecycleService).removeNode(rig.id, gone.id);
       expect(removed.ok).toBe(true);
       const response = await app.request("/api/worktree/seat-inventory");
       expect(response.status).toBe(200);
@@ -89,11 +90,11 @@ describe("worktree sweep: owner removed", () => {
         const liveSeats = await allowed.json() as { sessions: string[]; nodeIds: string[] };
         expect(liveSeats.nodeIds).toContain(archived.id);
         expect(liveSeats.nodeIds).not.toContain(gone.id);
-        const inventory = vi.spyOn(deps.worktreeSweep!, "existingSeatInventory").mockImplementation(() => { throw new Error("database unavailable"); });
+        const inventory = vi.spyOn(must(deps.worktreeSweep), "existingSeatInventory").mockImplementation(() => { throw new Error("database unavailable"); });
         try { expect((await fetch(url)).status).toBe(503); }
         finally { inventory.mockRestore(); }
       } finally { await new Promise<void>((resolve, reject) => { server.close((err) => { if (err) reject(err); else resolve(); }); }); }
-      const result = await deps.worktreeSweep!.report({ rigId: rig.id, rigName: "sweep-private", seatCwds: [root] });
+      const result = await must(deps.worktreeSweep).report({ rigId: rig.id, rigName: "sweep-private", seatCwds: [root] });
       const rows = new Map(result.repos.flatMap((r) => r.rows).map((r) => [path.basename(r.path), r]));
       expect(rows.get("gone-merged")?.cls, JSON.stringify(rows.get("gone-merged"))).toBe("SAFE_TO_REMOVE");
       expect(rows.get("bad-utf8")?.cls).toBe("UNREADABLE");

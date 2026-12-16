@@ -20,6 +20,7 @@ import { UNATTRIBUTED_OPERATOR } from "../src/routes/transport.js";
 import { NOOP_DIAGNOSTIC_SINK } from "../src/domain/diagnostic-sink.js";
 import { SettingsStore } from "../src/domain/user-settings/settings-store.js";
 import type { SettingsFile } from "../src/domain/user-settings/settings-file.js";
+import { must } from "./helpers/must.js";
 
 /** config.json in memory, naming the operator seat when one is given: the one setting these routes read. */
 function settingsWith(operatorSeat: string): SettingsStore {
@@ -69,7 +70,7 @@ function fixture(operatorSeat = "") {
     db.prepare("UPDATE outbox_entries SET message_state = 'received', delivery_state = 'delivered', gate_recorded_at = '2026-11-17T22:00:00.000Z' WHERE outbox_id = ?").run(original);
     const carried = store.handOverFromRetiringOccupant(seat, parseInstant("2026-11-17T00:00:00.000Z"), "abcd1234", targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), seat)).carried.find((c) => c.original === original);
     expect(carried?.id).toBe(carryIdOf(original, "abcd1234"));
-    return carried!.id;
+    return must(carried).id;
   };
   const open = (id: string, seat = "worker@test", sender = "lead@test") => { store.accept({ messageClass: "content", id: messageId(id), seat, sender, body: `body ${id}` }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), seat)); return id; };
   const row = (id: string) => db.prepare("SELECT message_state AS state, retired_by AS by, retirement_reason AS why FROM outbox_entries WHERE outbox_id = ?").get(id) as { state: string; by: string | null; why: string | null };
@@ -166,7 +167,7 @@ describe("workspaces-ulss: a re-delivery is known by the provenance the carry pa
     // the class, not the SeatMessages port declared above it (workspaces-pocg.9 U11a-1): the writer is the class's statement
     const cls = store.indexOf("export class MessageStore");
     const carry = store.slice(store.indexOf("  handOverFromRetiringOccupant(", cls), store.indexOf("  countTakenSince(", cls));
-    expect(carry).toContain(writes[0]!.trim());
+    expect(carry).toContain(must(writes[0]).trim());
   });
 
   it("workspaces-jif0: the message the pump reads carries its provenance from the column: a carry row names its original, a caller-shaped id names nothing", () => {

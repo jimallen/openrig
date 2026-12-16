@@ -13,6 +13,7 @@ import {
 import type { PersistedEvent } from "../src/domain/rig-event-types.js";
 import { leasesOn } from "./helpers/classification-stores.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { must } from "./helpers/must.js";
 
 describe("ClassifierLeaseManager (PL-004 Phase B; L2 lease lifecycle)", () => {
   let db: Database.Database;
@@ -90,7 +91,7 @@ describe("ClassifierLeaseManager (PL-004 Phase B; L2 lease lifecycle)", () => {
     m.acquire("alice@rig");
     const result = m.evaluateDeadness();
     expect(result).not.toBeNull();
-    expect(result!.state).toBe("expired");
+    expect(must(result).state).toBe("expired");
     expect(captured.some((e) => e.type === "classifier.lease_expired")).toBe(true);
     expect(captured.some((e) => e.type === "classifier.dead")).toBe(true);
   });
@@ -105,7 +106,7 @@ describe("ClassifierLeaseManager (PL-004 Phase B; L2 lease lifecycle)", () => {
     t += 200; // advance past TTL
     const result = m.evaluateDeadness();
     expect(result).not.toBeNull();
-    expect(result!.state).toBe("expired");
+    expect(must(result).state).toBe("expired");
     expect(captured.some((e) => e.type === "classifier.lease_expired")).toBe(true);
     expect(captured.some((e) => e.type === "classifier.dead")).toBe(false);
   });
