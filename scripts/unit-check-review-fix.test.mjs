@@ -23,6 +23,11 @@ test("censuses are discovered from the requested tree at execution time", async 
     const dir = join(root, "packages", "daemon", "test");
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, "existing-census.test.ts"), "");
+    for (const pkg of ["cli", "tui"]) {
+      const packageDir = join(root, "packages", pkg, "test");
+      mkdirSync(packageDir, { recursive: true });
+      writeFileSync(join(packageDir, "existing-census.test.ts"), "");
+    }
     const opts = parseArgs(["--skip-build", "--skip-lint", "--censuses"]);
     writeFileSync(join(dir, "added-census.test.ts"), "");
     writeFileSync(join(dir, "not-census.test.js"), "");
@@ -34,6 +39,11 @@ test("censuses are discovered from the requested tree at execution time", async 
     const stage = receipt.stages.find((s) => s.name === "daemon");
     assert.deepEqual(stage.files, ["test/added-census.test.ts", "test/existing-census.test.ts", "test/link-census.test.ts"]);
     assert.deepEqual(calls.find((c) => c.stage === "daemon").args.slice(-3), stage.files);
+    for (const pkg of ["cli", "tui"]) {
+      const packageStage = receipt.stages.find((s) => s.name === pkg);
+      assert.deepEqual(packageStage.files, ["test/existing-census.test.ts"]);
+      assert.deepEqual(calls.find((c) => c.stage === pkg).args.slice(-1), packageStage.files);
+    }
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
