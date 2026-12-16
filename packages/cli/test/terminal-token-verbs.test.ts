@@ -48,7 +48,7 @@ function daemon() {
 }
 
 describe("workspaces-ulss, 06u5: seat verbs and rig ask reach the daemon's real routers with no token", () => {
-  const quiet = () => { vi.spyOn(console, "log").mockImplementation(() => {}); vi.spyOn(console, "error").mockImplementation(() => {}); };
+  const quiet = () => { vi.spyOn(console, "log").mockImplementation(() => { /* noop */ }); vi.spyOn(console, "error").mockImplementation(() => { /* noop */ }); };
 
   it.each([
     ["cancel-message", ["seat", "cancel-message", "dev@my-rig", "m1", "--reason", "stale"], "/api/transport/cancel-message/dev%40my-rig/m1"],

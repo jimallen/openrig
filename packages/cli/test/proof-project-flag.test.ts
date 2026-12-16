@@ -22,13 +22,13 @@ vi.mock("../src/client.js", () => ({
 const { proofCommand } = await import("../src/commands/proof.js");
 
 const run = (args: string[]) => proofCommand().parseAsync(["node", "proof", ...args]);
-beforeEach(() => { calls.length = 0; readExtra = {}; refused = null; vi.spyOn(console, "log").mockImplementation(() => {}); });
+beforeEach(() => { calls.length = 0; readExtra = {}; refused = null; vi.spyOn(console, "log").mockImplementation(() => { /* noop */ }); });
 afterEach(() => { process.exitCode = undefined; vi.restoreAllMocks(); });
 
 describe("rig proof --project (#132)", () => {
   it.each(["show", "judge-read", "judge-post"].flatMap((site) => [false, true].map((json) => [site, json] as const)))("%s preserves refusal guidance (json=%s)", async (site, json) => {
     refused = site === "judge-post" ? "post" : "get";
-    const log = vi.mocked(console.log), error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const log = vi.mocked(console.log), error = vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
     const args = site === "show" ? ["show", "m"] : ["judge", "m#i1", "--verdict", "accept", "--reason", "seen"];
     await run([...args, ...(json ? ["--json"] : [])]);
     expect(calls.at(-1)?.method).toBe(site === "judge-post" ? "POST" : "GET");

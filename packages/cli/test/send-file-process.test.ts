@@ -34,7 +34,7 @@ function run(command: string, args: string[], env: NodeJS.ProcessEnv, feed?: (st
       stdout += d.toString("utf8");
       if (!started && stdout.includes("DRIVER-READY")) {
         started = true;
-        if (feed) void feed(must(child.stdin, "child.stdin")).catch(() => {});
+        if (feed) void feed(must(child.stdin, "child.stdin")).catch(() => { /* noop */ });
       }
     });
     must(child.stderr, "child.stderr").on("data", (d: Buffer) => { stderr += d.toString("utf8"); });
@@ -123,7 +123,7 @@ describe("rig send --file - in a real child process (no readStdin seam)", () => 
   // A CI image without python3 must not silently lose the real-TTY pin: say so in the test name and the log.
   if (!hasPython) {
     console.warn("[send-file-process] python3 not found: the real-TTY guard pin for `rig send --file -` DID NOT RUN");
-    it.skip("SKIPPED (python3 not found): the real-TTY guard pin for `--file -` did NOT run", () => {});
+    it.skip("SKIPPED (python3 not found): the real-TTY guard pin for `--file -` did NOT run", () => { /* noop */ });
   }
 
   describe.skipIf(!hasPython)("with a real pseudo-terminal as stdin", () => {

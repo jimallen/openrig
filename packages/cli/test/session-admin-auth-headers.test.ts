@@ -39,8 +39,8 @@ function makeDeps(response: { status: number; data: Record<string, unknown> }, p
 
 describe("session-admin CLI callers send no token (OPR.0.4.3.02, workspaces-06u5)", () => {
   beforeEach(() => {
-    vi.spyOn(console, "log").mockImplementation(() => {});
-    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
+    vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
     process.exitCode = undefined;
   });
 

@@ -31,8 +31,8 @@ function fixture(opts: { survives?: boolean; unknownProbe?: boolean; receipt?: s
 }
 async function stop(deps: LifecycleDeps) {
   process.exitCode = undefined;
-  const out = vi.spyOn(console, "log").mockImplementation(() => {}).mockClear();
-  const err = vi.spyOn(console, "error").mockImplementation(() => {}).mockClear();
+  const out = vi.spyOn(console, "log").mockImplementation(() => { /* noop */ }).mockClear();
+  const err = vi.spyOn(console, "error").mockImplementation(() => { /* noop */ }).mockClear();
   const p = new Command().addCommand(daemonCommand(deps)).parseAsync(["node", "rig", "daemon", "stop"]);
   await vi.runAllTimersAsync(); await p;
   return { out: out.mock.calls.flat().join(" "), err: err.mock.calls.flat().join(" "), code: process.exitCode };

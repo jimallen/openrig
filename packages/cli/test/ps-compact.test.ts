@@ -406,12 +406,12 @@ describe("OPR.0.4.0.25 — rig ps token-safe defaults", () => {
     } as typeof original.agentActivity;
     if (failed) Object.assign(node, { startupStatus: "failed", latestError: "startup failure" });
     try {
-      const json = await captureLogs(() => makeCmd().parseAsync(["node", "rig", "ps", "--nodes", "--rig", "openrig-comms", "--json"]).then(() => {}));
+      const json = await captureLogs(() => makeCmd().parseAsync(["node", "rig", "ps", "--nodes", "--rig", "openrig-comms", "--json"]).then(() => { /* noop */ }));
       const firstRow = must((JSON.parse(json.logs.join("")) as PsCompactNodeJson[])[0], "first ps json row");
       const activity = must(firstRow.agentActivity, "first ps json row agentActivity");
       expect(activity.state).toBe("unknown");
       expect.soft(activity.reason).toBe(stale ? undefined : "usage_limit");
-      const text = await captureLogs(() => makeCmd().parseAsync(["node", "rig", "ps", "--nodes", "--rig", "openrig-comms"]).then(() => {}));
+      const text = await captureLogs(() => makeCmd().parseAsync(["node", "rig", "ps", "--nodes", "--rig", "openrig-comms"]).then(() => { /* noop */ }));
       expect(text.logs.join("\n").includes("usage_limit")).toBe(!stale && !failed);
       if (failed) expect(text.logs.join("\n")).toContain("startup failure");
     } finally {

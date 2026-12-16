@@ -95,8 +95,8 @@ describe("rig queue cross-host CLI wiring (C3)", () => {
     // P21 HERMETIC: cross-host queue verbs derive the origin/actor from the seat env (X-OpenRig-Session);
     // stub a deterministic seat so an env-less harness doesn't abort pre-POST (was masked by the ambient env).
     vi.stubEnv("OPENRIG_SESSION_NAME", "seat@rig");
-    vi.spyOn(console, "log").mockImplementation(() => {});
-    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
+    vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
     vi.spyOn(process.stderr, "write").mockImplementation(() => true);
     process.exitCode = undefined;
   });

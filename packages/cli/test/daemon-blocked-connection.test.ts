@@ -195,8 +195,8 @@ describe("status probe keeps the cause; the precheck guard agrees with the trans
   });
 
   it("the guard renders blocked guidance for an EPERM probe and carries causeCode in JSON", () => {
-    const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
-    const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+    const errSpy = vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
+    const logSpy = vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
     try {
       expect(daemonStatusGuard({ state: "unverified", probeErrorCode: "EPERM" })).toBe(false);
       const human = errSpy.mock.calls.map((c) => c.join(" ")).join("\n");

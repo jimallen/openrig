@@ -8,8 +8,8 @@ afterEach(() => vi.restoreAllMocks());
 
 describe("first-project compatibility alias", () => {
   it("resolves the built-in starter without creating a second library entry, with a stderr notice", async () => {
-    const stderr = vi.spyOn(console, "error").mockImplementation(() => {});
-    const stdout = vi.spyOn(console, "log").mockImplementation(() => {});
+    const stderr = vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
+    const stdout = vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
     expect(await resolveLibrarySpec(clientFor([starter]), "first-project", { kind: "rig" })).toEqual(starter);
     expect(stderr).toHaveBeenCalledWith("first-project is now starter (a Claude builder and a Codex reviewer); on a Codex-only machine, ask your OpenRig operator to adapt it");
     expect(stdout).not.toHaveBeenCalled();

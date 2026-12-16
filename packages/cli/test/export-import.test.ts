@@ -244,7 +244,7 @@ describe("rig export + import", () => {
     const deps = importDeps("name: fixture\npods: []", { clientFactory: () => asDaemonClient({ postText }) });
     const originalExit = process.exitCode;
     process.exitCode = undefined;
-    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const error = vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
     try {
       await new Command().addCommand(importCommand(deps)).parseAsync(["node", "rig", "import", "rig.yaml", ...args]);
       expect(postText.mock.calls[0]?.[0]).toBe(expectedPath);
@@ -263,7 +263,7 @@ describe("rig export + import", () => {
     const deps = importDeps("name: fixture\npods: []", { clientFactory: () => asDaemonClient({ postText }) });
     const originalExit = process.exitCode;
     process.exitCode = undefined;
-    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const error = vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
     try {
       await new Command().addCommand(importCommand(deps)).parseAsync(["node", "rig", "import", "rig.yaml", mode]);
       expect(postText.mock.calls[0]?.[0]).toBe(path);

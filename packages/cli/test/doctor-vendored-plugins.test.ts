@@ -25,8 +25,8 @@ function makeDeps(pluginsDir: string): DoctorDeps {
       transcripts: { enabled: true, path: "/tmp/openrig/transcripts", lines: 1000, pollIntervalSeconds: 2 },
     }),
     platform: "linux",
-    mkdirp: () => {},
-    checkWritable: () => {},
+    mkdirp: () => { /* noop */ },
+    checkWritable: () => { /* noop */ },
     readHcHello: () => Promise.resolve({ kind: "no_core", detail: "fixture: no core" }),
     pluginsDir,
   };

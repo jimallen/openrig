@@ -32,8 +32,8 @@ it.each(Object.keys(libraries) as (keyof typeof libraries)[])("%s inventory reje
     exists: (p: string) => p === STATE_FILE, readFile: () => JSON.stringify({ pid: process.pid, port, db: "fixture.sqlite", startedAt: new Date().toISOString() }),
     isProcessAlive: () => true, fetch: () => Promise.resolve(({ ok: true })),
   }) };
-  const log = vi.spyOn(console, "log").mockImplementation(() => {});
-  const error = vi.spyOn(console, "error").mockImplementation(() => {});
+  const log = vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
+  const error = vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
   for (const output of [[], ["--json"]]) {
     for (const code of [401, 503]) {
       status = code; process.exitCode = undefined; log.mockClear(); error.mockClear();

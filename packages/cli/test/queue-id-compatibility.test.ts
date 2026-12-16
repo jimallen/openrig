@@ -17,8 +17,8 @@ afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers(); vi.unstubAllEnvs(); 
 
 it("preallocates timestamp/64-bit-hex IDs recognized by the existing lint, sort and last-eight consumers", async () => {
   vi.stubEnv("OPENRIG_SESSION_NAME", "writer@fixture");
-  vi.spyOn(console, "log").mockImplementation(() => {});
-  vi.spyOn(console, "error").mockImplementation(() => {});
+  vi.spyOn(console, "log").mockImplementation(() => { /* noop */ });
+  vi.spyOn(console, "error").mockImplementation(() => { /* noop */ });
   vi.useFakeTimers({ toFake: ["Date"] });
   const ids: string[] = [];
   const deps: QueueDeps = {

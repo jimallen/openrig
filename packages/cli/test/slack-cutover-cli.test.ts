@@ -19,7 +19,7 @@ const homes: string[] = [];
 afterEach(() => { homes.splice(0).forEach((home) => { rmSync(home, { recursive: true, force: true }); }); });
 
 function run(cmd: ReturnType<typeof slackCommand>, argv: string[]): Promise<void> {
-  return cmd.parseAsync(["node", "slack", ...argv]).then(() => {});
+  return cmd.parseAsync(["node", "slack", ...argv]).then(() => { /* noop */ });
 }
 
 function makeDeps(overrides: Partial<SlackDeps> = {}): { deps: SlackDeps; logs: string[]; posts: { path: string }[] } {
@@ -242,7 +242,7 @@ describe("Slack status separates local configuration from bounded daemon observa
   it.each(["offline","malformed","slow"])("keeps configuration and labels live state unknown when %s",async mode=>{
     vi.useFakeTimers();
     try {
-      const get=vi.fn<DaemonClient["get"]>(async<T>()=>{if(mode==="offline")throw new Error("offline");if(mode==="slow")return new Promise<never>(()=>{});return {status:200,data:{unexpected:true} as T};});
+      const get=vi.fn<DaemonClient["get"]>(async<T>()=>{if(mode==="offline")throw new Error("offline");if(mode==="slow")return new Promise<never>(()=>{ /* noop */ });return {status:200,data:{unexpected:true} as T};});
       const {deps,logs}=makeDeps({clientFactory:()=>asDaemonClient({get,post:vi.fn()})});
       const pass=run(slackCommand(deps),["status","--json"]);await vi.advanceTimersByTimeAsync(2000);await pass;
       expect(JSON.parse(must(logs[0], "logs[0]"))).toMatchObject({config:{channel:"C1"},observation:{state:"unknown",reason:"daemon-unavailable"}});

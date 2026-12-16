@@ -215,7 +215,7 @@ describe("readHcHello over a socket", () => {
       ["not JSON", (_l: string, s: Socket) => { s.write("{{{\n"); }, 3000],
       ["no generation", (_l: string, s: Socket) => { s.write(`${JSON.stringify({ id: 1, result: { version: "0.1.16" } })}\n`); }, 3000],
       ["hangs up", (_l: string, s: Socket) => { s.end(); }, 3000],
-      ["silent", () => {}, 150],
+      ["silent", () => { /* noop */ }, 150],
     ] as const) {
       const activeServer = server;
       if (activeServer) { for (const s of sockets) s.destroy(); await new Promise<void>((done) => activeServer.close(() => { done(); })); }
@@ -231,7 +231,7 @@ describe("readHcHello over a socket", () => {
 
   it("is no_core when nothing listens: a socket never made and one whose listener has gone", async () => {
     expect(await readHcHello(join(dir, "none.sock"))).toMatchObject({ kind: "no_core" });
-    await core(() => {});
+    await core(() => { /* noop */ });
     for (const s of sockets) s.destroy();
     const activeServer = must(server, "core server");
     await new Promise<void>((done) => activeServer.close(() => { done(); }));
