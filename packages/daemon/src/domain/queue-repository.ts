@@ -493,7 +493,7 @@ export function matchesRecordedHandoffTarget(
   const legacy = /^(.+)@([A-Za-z0-9][A-Za-z0-9._-]*)$/.exec(closureTarget);
   if (legacy?.[1] === handedOffTo) return true;
   const foreign = /^(qitem-[^@]+)@([^@]+)$/.exec(closureTarget);
-  return foreign !== null && foreign[1] === deriveCrossHostSuccessorId(qitemId, handedOffTo, foreign[2]!);
+  return foreign?.[2] !== undefined && foreign[1] === deriveCrossHostSuccessorId(qitemId, handedOffTo, foreign[2]);
 }
 
 /**
@@ -1298,14 +1298,17 @@ export class QueueRepository {
   private async deliverWakeIntent(
     outboxId: string,
   ): Promise<"delivered" | "indeterminate" | "failed" | "skipped" | "retained"> {
-    if (!this.outbox) return "skipped";
+    const outbox = this.outbox;
+    if (!outbox) return "skipped";
     if (!this.transport) return "skipped"; // no transport → stays pending for a later drain
-    const alreadyHeld = this.outbox.getById(outboxId);
+    const alreadyHeld = outbox.getById(outboxId);
     if (alreadyHeld?.deliveryState === "retained" || alreadyHeld?.deliveryState === "retired") {
       // The pump takes a held row when the guard lifts, so on a seat it serves the ladder has no retry to run.
       if (alreadyHeld.auditPointer) this.recordNudgeAttempt(mintQitemId(alreadyHeld.auditPointer), this.messageHandOff?.takes(alreadyHeld.destinationSession) ? "retained:pump" : "retained:typing_guard");
       return "retained";
     }
+    const seatDirectory = this.seatDirectory;
+    if (!seatDirectory) return "skipped";
     // MF3: CLAIM (pending→sending) BEFORE the external send so overlapping drains
     // cannot both send. A losing claim — the row is no longer `pending` (already
     // resolved, in-flight under another drainer, or claimed) — simply skips: no
@@ -1317,7 +1320,7 @@ export class QueueRepository {
     const replacementWakeIds: string[] = [];
     const sealedReturns: { item: import("./seat-messaging/ports.js").ReplacementReturnItem; event: PersistedEvent }[] = [];
     const actionable = (entry: import("./outbox-handler.js").OutboxEntry): boolean => {
-      const fate = this.seatDirectory!.fate(entry.destinationSession, {
+      const fate = seatDirectory.fate(entry.destinationSession, {
         generation: entry.occupantGeneration ?? null, acceptedAt: storedInstantOf(entry.tsDispatched), admitted: entry.targetNode,
         previousOccupant: entry.previousOccupant, guardNodeId: entry.guardBinding?.nodeId ?? null,
       });
@@ -1326,9 +1329,9 @@ export class QueueRepository {
       if (wanted && fate.kind === "gone" && fate.removedFromRig === undefined) return true;
       const decision = settleRetiredTarget({ wanted, wake: true, fate, receipt: () => ({ kind: "unknown", cause: "wake" }) });
       if (decision.kind === "supersede") {
-        const changed = this.outbox!.failSupersededWake(entry.outboxId, [...(entry.tags ?? []), "queue:wake-superseded"]);
+        const changed = outbox.failSupersededWake(entry.outboxId, [...(entry.tags ?? []), "queue:wake-superseded"]);
         if (changed) {
-          this.outbox!.labelOutcome(entry.outboxId, { path: "none", evidence: "superseded" });
+          outbox.labelOutcome(entry.outboxId, { path: "none", evidence: "superseded" });
           if (decision.rewake) {
             if (entry.senderSession.split("@").length === 3 && entry.auditPointer) {
               const qitemId = mintQitemId(entry.auditPointer);
@@ -1359,15 +1362,15 @@ export class QueueRepository {
     };
     // One driver per row: a row the pump has stays `pending` while it carries it, and a claim here would take it out of the pump's hands for good.
     const notPumped = this.messageHandOff ? " AND message_state IS NULL" : "";
-    const isPumped = (id: string) => notPumped !== "" && this.outbox!.isCarriedByPump(id);
+    const isPumped = (id: string) => notPumped !== "" && outbox.isCarriedByPump(id);
     const group = this.transaction(() => {
-      const candidate = this.outbox!.getById(outboxId);
+      const candidate = outbox.getById(outboxId);
       if (!candidate || candidate.deliveryState !== "pending" || isPumped(outboxId) || !actionable(candidate)) return null;
       const first = candidate;
       const intents = [first];
       const correlation = first.tags?.find(tag => tag.startsWith("queue:return:"));
       if (correlation) {
-        const { carrying: peers, unreadableTags: skippedPeers } = this.outbox!.pendingWakePeers(first.destinationSession, WAKE_INTENT_PREFIX, correlation, notPumped !== "");
+        const { carrying: peers, unreadableTags: skippedPeers } = outbox.pendingWakePeers(first.destinationSession, WAKE_INTENT_PREFIX, correlation, notPumped !== "");
         // OF-168: a pending peer of the same wake group whose saved tags are not JSON cannot say it carries the correlation, so it is
         // not coalesced into this group (it is delivered on its own later). It is named, not silently left out of the grouping.
         nameRowsThrottled(`wake-peers:${correlation}`, skippedPeers, (due, total) => {
@@ -1375,15 +1378,16 @@ export class QueueRepository {
         });
         for (const peer of peers) {
           if (peer === outboxId) continue;
-          const entry = this.outbox!.getById(peer)!;
+          const entry = outbox.getById(peer);
+          if (!entry) continue;
           const sameTarget = entry.targetNode.kind === first.targetNode.kind && (entry.targetNode.kind !== "node" || (first.targetNode.kind === "node" && entry.targetNode.nodeId === first.targetNode.nodeId));
           if (actionable(entry) && sameTarget) intents.push(entry);
         }
       }
       // OF-190: one text, written in staging order whichever row started the delivery; the tmux resend of a failed-over
       // native write is rebuilt from the rows in the same order (nothing else of the order is stored).
-      const entries = this.outbox!.inStagingOrder(intents);
-      const custody = this.outbox!.claimDelivery(entries.map(entry => entry.outboxId), "wake");
+      const entries = outbox.inStagingOrder(intents);
+      const custody = outbox.claimDelivery(entries.map(entry => entry.outboxId), "wake");
       return custody ? { entries, custody } : null;
     })();
     for (const event of returnedEvents) this.events.publishCommitted(event);
@@ -1399,24 +1403,28 @@ export class QueueRepository {
     // no longer refuses those), or a successor already swept — is finalized
     // `failed`, never sent as a real wake.
     if (!intent.auditPointer || !this.getById(mintQitemId(intent.auditPointer))) {
-      this.outbox.finalizeClaimed(custody, outboxId, "failed", { path: "none", evidence: "no_qitem" });
+      outbox.finalizeClaimed(custody, outboxId, "failed", { path: "none", evidence: "no_qitem" });
       return "failed";
     }
-    const qitemId = mintQitemId(intent.auditPointer ?? outboxId);
+    const qitemId = mintQitemId(intent.auditPointer);
     // MF4: send the FROZEN envelope stored on the intent verbatim (no re-resolution).
     const outcome = await this.performWakeSend(
       qitemId, intent.destinationSession, intent.senderSession, undefined, entries.map(entry => entry.body).join("\n"), entries.map(entry => entry.outboxId),
       intent.targetNode.kind === "node" ? intent.targetNode.nodeId : undefined, custody,
     );
     if (outcome.classified === "retry") {
-      this.outbox.releaseDelivery(custody);
+      outbox.releaseDelivery(custody);
       return "skipped";
     }
     const finalState = outcome.classified === "verified" ? "delivered" : outcome.classified === "native-pending" ? "indeterminate" : outcome.classified;
     const settleHere = outcome.classified !== "native-pending";
     for (const member of entries) {
       const intent = member;
-      const qitemId = mintQitemId(intent.auditPointer!);
+      if (!intent.auditPointer) {
+        if (settleHere) outbox.finalizeClaimed(custody, intent.outboxId, finalState, outcome.label);
+        continue;
+      }
+      const qitemId = mintQitemId(intent.auditPointer);
       const blockerRef = intent.tags?.includes(AUTO_UNPARK_WAKE_TAG)
         ? intent.tags
             .find((tag) => tag.startsWith(AUTO_UNPARK_BLOCKER_TAG_PREFIX))
@@ -1424,7 +1432,7 @@ export class QueueRepository {
         : undefined;
       const wakeEvent = this.transaction(() => {
         this.recordNudgeAttempt(qitemId, outcome.nudgeResult, outcome.failure);
-        if (settleHere) this.outbox!.finalizeClaimed(custody, intent.outboxId, finalState, outcome.label);
+        if (settleHere) outbox.finalizeClaimed(custody, intent.outboxId, finalState, outcome.label);
         if (!blockerRef) return null;
 
         const item = this.getByIdOrThrow(qitemId);
@@ -1714,8 +1722,12 @@ export class QueueRepository {
       // Same logical nudge reuses its original frozen envelope, not a new timestamp.
       text = held.body;
     }
+    const transport = this.transport;
+    if (!transport) {
+      return { classified: "failed", nudgeResult: "failed: no transport configured", label: { path: "none", evidence: "send_failed", detail: "no_transport" } };
+    }
     try {
-      const res = await this.transport!.send(destinationSession, text, { verify: true, stampISO, actorSession: sourceSession, committedOutboxIds, deliveryCustody, deliveryId: committedOutboxIds ? undefined : deliveryId, auditPointer: qitemId, messageClass: "nudge", freezeBody: true, expectedNodeId });
+      const res = await transport.send(destinationSession, text, { verify: true, stampISO, actorSession: sourceSession, committedOutboxIds, deliveryCustody, deliveryId: committedOutboxIds ? undefined : deliveryId, auditPointer: qitemId, messageClass: "nudge", freezeBody: true, expectedNodeId });
       if (committedOutboxIds && expectedNodeId && !res.ok && res.sent === false && (res.reason === "guard_target_unknown" || res.reason === "guard_target_changed" || res.reason === "guard_unavailable")) {
         return { classified: "retry", nudgeResult: "pending:target-unknown", label: { path: "none", evidence: "send_failed", detail: res.reason } };
       }
@@ -2503,7 +2515,13 @@ export class QueueRepository {
   } {
     const limit = Math.max(1, Math.min(opts?.recentLimit ?? 25, 200));
     // Keep the selected rows on one read snapshot, as the former single SELECT did.
-    const recentRows = this.items.withReadSnapshot(() => this.items.recentActiveIdsForDestination(session, limit).map((id) => this.items.itemById(id)!));
+    const recentRows = this.items.withReadSnapshot(() =>
+      this.items.recentActiveIdsForDestination(session, limit)
+        .flatMap((id) => {
+          const item = this.items.itemById(id);
+          return item === undefined ? [] : [item];
+        }),
+    );
     const sourceTotal = this.items.countSource(session);
     // workspaces-pocg.34 F603: the seat's current work is decided here, under the ldf4 rule countOpenFor applies; the route only shapes it.
     const recent = splitByDestinationNode(this.labelDestinationNodes(this.rowsToItems(recentRows, true, "mark")));
@@ -2814,8 +2832,8 @@ export class QueueRepository {
       );
     }
     const hasNote = typeof input.transitionNote === "string" && input.transitionNote.trim().length > 0;
-    const hasValidSummary = typeof input.summary === "string" && input.summary.trim().length > 0;
-    const hasValidEvidenceRef = typeof input.evidenceRef === "string" && input.evidenceRef.trim().length > 0;
+    const validSummary = typeof input.summary === "string" && input.summary.trim().length > 0 ? input.summary : null;
+    const validEvidenceRef = typeof input.evidenceRef === "string" && input.evidenceRef.trim().length > 0 ? input.evidenceRef : null;
     const isGuardedTerminal = (["done", "canceled", "handed-off"] as const).includes(
       qitem.state as "done" | "canceled" | "handed-off",
     );
@@ -3099,8 +3117,8 @@ export class QueueRepository {
     }
 
     if (isHumanPark) {
-      const effectiveSummary = hasValidSummary ? input.summary! : qitem.summary;
-      const effectiveEvidenceRef = hasValidEvidenceRef ? input.evidenceRef! : qitem.evidenceRef;
+      const effectiveSummary = validSummary ?? qitem.summary;
+      const effectiveEvidenceRef = validEvidenceRef ?? qitem.evidenceRef;
       const park = validateHumanPark({
         blockedOn: effectiveBlockedOn,
         summary: effectiveSummary,
@@ -3213,8 +3231,8 @@ export class QueueRepository {
     // Packet 2 and to every reader of the row. Only non-blank values are
     // stored, on a park on a person too: a blank one would erase the row's
     // subject or evidence link, and the route reports it as not stored.
-    if (hasValidSummary) this.persistSummary(input.qitemId, input.summary!);
-    if (hasValidEvidenceRef) this.persistEvidenceRef(input.qitemId, input.evidenceRef!);
+    if (validSummary !== null) this.persistSummary(input.qitemId, validSummary);
+    if (validEvidenceRef !== null) this.persistEvidenceRef(input.qitemId, validEvidenceRef);
 
     const transition = this.transitions.append({
       qitemId: input.qitemId,
@@ -3350,7 +3368,8 @@ export class QueueRepository {
       const closed = this.getById(input.qitemId);
       const successors = input.terminalState === "handed-off"
         ? this.items.handoffSuccessorIdsOf(input.qitemId, closed?.handedOffTo ?? "") : [];
-      const successor = successors.length === 1 ? this.getById(successors[0]!) : null;
+      const singleSuccessor = successors.length === 1 ? successors[0] : undefined;
+      const successor = singleSuccessor !== undefined ? this.getById(singleSuccessor) : null;
       if (successor && isBlockerLive(successor.state) && successor.destinationSession !== r.destinationSession) {
         // Onward custody is a changed blocker. Returning to the waiting owner
         // below is the result arrival that actually resumes its continuation.
@@ -3761,12 +3780,15 @@ export class QueueRepository {
    * happens before LIMIT; no prose/tier classifier and no second event store. */
   listDeliveredHumanUpdates(opts: { limit?: number } = {}): (QueueItem & { deliveredAt: string; deliveryReceipt: string })[] {
     if (!this.items.offers("notification")) return [];
-    const limit = Number.isFinite(opts.limit) ? Math.max(1, Math.min(101, Math.floor(opts.limit!))) : 20;
+    const limit = typeof opts.limit === "number" && Number.isFinite(opts.limit) ? Math.max(1, Math.min(101, Math.floor(opts.limit))) : 20;
     const includeArchive = this.transitionLog.archivePresent();
     const classify = this.listingDestinationClassifier();
-    return this.items.withReadSnapshot(() => this.items.deliveredHumanUpdateReceipts(limit, includeArchive).map((receipt) => ({
-      ...this.rowToItem(this.items.itemById(receipt.qitemId)!, true, "mark", classify), deliveredAt: receipt.deliveredAt, deliveryReceipt: receipt.receipt,
-    })));
+    return this.items.withReadSnapshot(() => this.items.deliveredHumanUpdateReceipts(limit, includeArchive).flatMap((receipt) => {
+      const row = this.items.itemById(receipt.qitemId);
+      return row === undefined ? [] : [{
+        ...this.rowToItem(row, true, "mark", classify), deliveredAt: receipt.deliveredAt, deliveryReceipt: receipt.receipt,
+      }];
+    }));
   }
 
   listAttention(opts?: {
@@ -3823,9 +3845,10 @@ export class QueueRepository {
    */
   recordClosureOverdue(qitemId: QitemId, opts?: { now?: string }): PersistedEvent | null {
     const qitem = this.getById(qitemId);
-    if (!qitem || qitem.state !== "in-progress" || !qitem.closureRequiredAt) return null;
+    const closureRequiredAt = qitem?.closureRequiredAt ?? null;
+    if (!qitem || qitem.state !== "in-progress" || closureRequiredAt === null) return null;
     // workspaces-8vpk S2: the deadline decision reads the stored time's Instant (an unreadable deadline is never judged overdue).
-    if (overdueDeadlineMs(qitem.closureRequiredAt, Date.parse(opts?.now ?? new Date().toISOString())) === null) return null;
+    if (overdueDeadlineMs(closureRequiredAt, Date.parse(opts?.now ?? new Date().toISOString())) === null) return null;
     const claimSince = qitem.claimedAt ?? qitem.tsCreated;
     const hasTransitionHistory = this.transitionLog.offers("transition-history");
     if (hasTransitionHistory) {
@@ -3860,8 +3883,8 @@ export class QueueRepository {
         type: "qitem.closure_overdue",
         qitemId,
         destinationSession: qitem.destinationSession,
-        closureRequiredAt: qitem.closureRequiredAt!,
-        overdueSince: qitem.closureRequiredAt!,
+        closureRequiredAt,
+        overdueSince: closureRequiredAt,
       });
     });
     const persisted = txn();

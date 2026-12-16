@@ -60,34 +60,37 @@ export const CLAUDE_SPOOL_ROUTE = false;
 export { LONG_INLINE_AFTER_MS };
 
 /** A long message's head row cut into inline parts. */
-interface InlineCut { readonly row: SeatMessage; readonly parts: readonly string[] }
+interface InlineCut { readonly row: SeatMessage; readonly parts: readonly string[]; readonly nonce: string }
 
 /** The row a long group is cut for: the group's first row, alone. Null when the rows are not known apart. */
 function headRowOf(message: SeatMessage): SeatMessage | null {
   if (message.ids.length === 1) return message;
   if (message.bodies === undefined) return null;
-  const first = message.bodies[0]!;
+  const first = message.bodies[0];
+  if (first === undefined) return null;
   return { ...message, ids: [message.ids[0]], body: first, bodies: [first] };
 }
 
 /** workspaces-7w59 (a): the row's body cut into parts that each paste whole within the limit. The cut never sees the previous-occupant label, and
  *  always leaves room for it, so a label that appears after the first part moves no cut. Null with no nonce, or when no cut holds. */
-function cutInline(row: SeatMessage, rows: Pick<HopRows, "nonceOf">): readonly string[] | null {
+function cutInline(row: SeatMessage, rows: Pick<HopRows, "nonceOf">): { readonly parts: readonly string[]; readonly nonce: string } | null {
   const id = row.ids[0];
   const nonce = rows.nonceOf(id);
   if (nonce === null) return null;
   const reserve = (total: number) => Buffer.byteLength(`${PREVIOUS_OCCUPANT_LABEL}\n${inlinePartNote(total, total)}\n\n${nativeMarker(partId(id, total, total), nonce)}`);
   const parts = inlineParts(withoutPreviousOccupantLabel(row.body), PASTE_LIMIT, reserve);
-  return parts !== null && parts.length >= 2 ? parts : null;
+  return parts !== null && parts.length >= 2 ? { parts, nonce } : null;
 }
 
 /** One inline part as it is typed: the label if the row carries one, the part note, the part's text, and the part's own marker. The body is in
  *  the prompt, so a gate record of the part means the part arrived (the decision-39 argument), and the spool is never used. */
-function inlinePartText(cut: InlineCut, index: number, rows: Pick<HopRows, "nonceOf">): string {
+function inlinePartText(cut: InlineCut, index: number): string {
   const id = cut.row.ids[0];
   const total = cut.parts.length;
+  const part = cut.parts[index - 1];
+  if (part === undefined) throw new RangeError(`inline part ${String(index)} out of range (1..${String(total)})`);
   const label = cut.row.body.startsWith(`${PREVIOUS_OCCUPANT_LABEL} `) ? `${PREVIOUS_OCCUPANT_LABEL}\n` : "";
-  return `${label}${inlinePartNote(index, total)}\n${cut.parts[index - 1]!}\n${nativeMarker(partId(id, index, total), rows.nonceOf(id)!)}`;
+  return `${label}${inlinePartNote(index, total)}\n${part}\n${nativeMarker(partId(id, index, total), cut.nonce)}`;
 }
 
 /** The short paste that stands for a long message, when one is due: the text this attempt types. The spool is written and the row marked first,
@@ -96,15 +99,18 @@ function inlinePartText(cut: InlineCut, index: number, rows: Pick<HopRows, "nonc
 function prepareLongPaste(message: SeatMessage, text: string, rows: Pick<HopRows, "nonceOf" | "partsOf" | "markParts">, spool: SeatSpool | undefined): string {
   if (Buffer.byteLength(text) <= PASTE_LIMIT || spool === undefined || (spool.declaredVersion(message.seat) ?? 0) < SPOOL_GATE_VERSION) return text;
   const id = message.ids[0];
-  const nonce = rows.nonceOf(id)!;
+  const nonce = rows.nonceOf(id);
+  if (nonce === null) return text;
   // Cut without the label: a label added between two parts (the seat changed hands after the first went) would shift every later cut and
   // repeat or drop text. Every part's note carries the label (shortPaste), so the text the agent reads still says who it was sent to.
   const parts = splitLongMessage(withoutPreviousOccupantLabel(message.body));
   const total = parts.length;
   if (rows.partsOf(id) !== total) rows.markParts(id, total);
   const index = Math.min(message.part ?? 1, total);
+  const part = parts[index - 1];
+  if (part === undefined) return text;
   const marker = { id: total === 1 ? id : partId(id, index, total), nonce };
-  spool.spool(message.seat, marker, parts[index - 1]!);
+  spool.spool(message.seat, marker, part);
   // The label only for a relay that reads it: a seat that declared an older gate is sent the same resend without it.
   const labelled = (spool.declaredVersion(message.seat) ?? 0) >= RESEND_LABEL_GATE_VERSION && (spool.resentOf?.(message.seat, marker) ?? 0) > 0;
   return shortPaste(message, marker, index, total, labelled);
@@ -123,7 +129,8 @@ function pasteHead(message: SeatMessage, rows: Pick<HopRows, "nonceOf">): SeatMe
   if (message.ids.length === 1 || message.bodies === undefined) return message;
   const whole = markedText(message, rows);
   if (whole === null || Buffer.byteLength(whole) <= PASTE_LIMIT) return message;
-  const first = message.bodies[0]!;
+  const first = message.bodies[0];
+  if (first === undefined) return message;
   return { ...message, ids: [message.ids[0]], body: first, bodies: [first] };
 }
 
@@ -311,13 +318,23 @@ const RULE_LINE = /^[─═-]{10,}$/;
 export function readClaudeComposer(screen: string): string | null {
   const lines = screen.replace(/\n+$/, "").split("\n");
   let start = lines.length - 1;
-  while (start >= 0 && !lines[start]!.trimStart().startsWith("❯")) start -= 1;
+  while (start >= 0) {
+    const line = lines[start];
+    if (line !== undefined && line.trimStart().startsWith("❯")) break;
+    start -= 1;
+  }
   if (start < 0) return null;
+  const startLine = lines[start];
+  if (startLine === undefined) return null;
   // Down to the screen's last rule: a body may hold a rule-like line of its own.
   let end = lines.length;
-  while (end > start + 1 && !RULE_LINE.test(lines[end - 1]!.trim())) end -= 1;
+  while (end > start + 1) {
+    const candidate = lines[end - 1];
+    if (candidate !== undefined && RULE_LINE.test(candidate.trim())) break;
+    end -= 1;
+  }
   const below = end > start + 1 ? lines.slice(start + 1, end - 1) : lines.slice(start + 1);
-  return [lines[start]!.trimStart().slice(1).trim(), ...below.map((line) => line.trim())].join("\n").trim();
+  return [startLine.trimStart().slice(1).trim(), ...below.map((line) => line.trim())].join("\n").trim();
 }
 
 export interface ClaudeHopDeps {
@@ -339,11 +356,13 @@ export interface ClaudeHopDeps {
 }
 
 /** What a long message's last paste looked like, so a blocked repeat of it can be recognised. Writes nothing. */
-function stagedLongPaste(message: SeatMessage, rows: Pick<HopRows, "nonceOf" | "partsOf">): string {
+function stagedLongPaste(message: SeatMessage, rows: Pick<HopRows, "nonceOf" | "partsOf">): string | null {
   const id = message.ids[0];
+  const nonce = rows.nonceOf(id);
+  if (nonce === null) return null;
   const total = rows.partsOf(id) ?? 1;
   const index = Math.min(message.part ?? total, total);
-  return shortPaste(message, { id: total === 1 ? id : partId(id, index, total), nonce: rows.nonceOf(id)! }, index, total);
+  return shortPaste(message, { id: total === 1 ? id : partId(id, index, total), nonce }, index, total);
 }
 
 /** The socket where a seat is eligible (a person's draft stays untouched, M3), the paste where it is not. `decideClaudeRetry` decides. */
@@ -367,8 +386,8 @@ export class ClaudeSeatHop implements LastHop {
     const total = this.deps.rows.partsOf(message.ids[0]);
     if (total === null || total < 2) return "none";
     const row = headRowOf(message);
-    const parts = row === null ? null : cutInline(row, this.deps.rows);
-    return row !== null && parts !== null && parts.length === total ? { row, parts } : "stuck";
+    const cut = row === null ? null : cutInline(row, this.deps.rows);
+    return row !== null && cut !== null && cut.parts.length === total ? { row, parts: cut.parts, nonce: cut.nonce } : "stuck";
   }
 
   /** The cut, once the row has waited `inlineAfterMs` with no socket; null until then, or when it cannot be cut. */
@@ -378,8 +397,8 @@ export class ClaudeSeatHop implements LastHop {
     const since = this.deps.rows.startNoSocketWait(id, this.now());
     if (this.now() - since < this.inlineAfterMs) return null;
     const row = headRowOf(message);
-    const parts = row === null ? null : cutInline(row, this.deps.rows);
-    return row !== null && parts !== null ? { row, parts } : null;
+    const cut = row === null ? null : cutInline(row, this.deps.rows);
+    return row !== null && cut !== null ? { row, parts: cut.parts, nonce: cut.nonce } : null;
   }
 
   /** The socket under the lifecycle exclusion (workspaces-o9o.7): a result, or why the socket did not take it. */
@@ -398,7 +417,7 @@ export class ClaudeSeatHop implements LastHop {
 
   /** One inline part: the one the pump asks for (from 1), by socket when the seat has one, else pasted whole. */
   private async attemptPart(message: SeatMessage, cut: InlineCut): Promise<LastHopResult> {
-    const text = inlinePartText(cut, Math.min(message.part ?? 1, cut.parts.length), this.deps.rows);
+    const text = inlinePartText(cut, Math.min(message.part ?? 1, cut.parts.length));
     const socket = await this.trySocket(cut.row, text);
     if (typeof socket !== "string") return carrying(socket, cut.row, message);
     return carrying(await this.paste(cut.row, text), cut.row, message);
@@ -406,10 +425,11 @@ export class ClaudeSeatHop implements LastHop {
 
   /** The text of a paste this attempt may make, or null when it may make none. Off, the spool is never used, so a paste always carries its body
    *  in the prompt: a group goes a row at a time, and a row over the limit does not go. Startup and handover text alone may paste long: see `pastesWhole`. */
-  private pasteable(message: SeatMessage): SeatMessage | null {
-    if (this.spoolRoute || pastesWhole(message.ids[0])) return message;
+  private pasteable(message: SeatMessage, wholeText: string): { row: SeatMessage; text: string } | null {
+    if (this.spoolRoute || pastesWhole(message.ids[0])) return { row: message, text: wholeText };
     const head = pasteHead(message, this.deps.rows);
-    return Buffer.byteLength(markedText(head, this.deps.rows)!) <= PASTE_LIMIT ? head : null;
+    const headText = head === message ? wholeText : markedText(head, this.deps.rows);
+    return headText !== null && Buffer.byteLength(headText) <= PASTE_LIMIT ? { row: head, text: headText } : null;
   }
 
   async attempt(message: SeatMessage): Promise<LastHopResult> {
@@ -424,15 +444,15 @@ export class ClaudeSeatHop implements LastHop {
     const socket = await this.trySocket(message, text);
     if (typeof socket !== "string") return socket;
     // The paste stays outside the exclusion: it queues on the guard's serial lease, which a lifecycle holds while it waits for socket writes to end.
-    const pasted = this.pasteable(message);
+    const pasted = this.pasteable(message, text);
     if (pasted === null) {
       // workspaces-7w59 (a): past the wait, the row goes in parts pasted whole, body in the prompt. The cut is recorded before the first byte.
       const cut = this.inlineDue(message);
       if (cut === null) return { kind: "paused", reason: "long_no_socket", socketRefusal: socket };
       this.deps.rows.markInlineParts(cut.row.ids[0], cut.parts.length);
-      return carrying(await this.paste(cut.row, inlinePartText(cut, 1, this.deps.rows)), cut.row, message);
+      return carrying(await this.paste(cut.row, inlinePartText(cut, 1)), cut.row, message);
     }
-    return carrying(await this.paste(pasted, markedText(pasted, this.deps.rows)!), pasted, message);
+    return carrying(await this.paste(pasted.row, pasted.text), pasted.row, message);
   }
 
   /** The socket attempt: a result, or, when the socket wrote nothing and the paste should be tried, why it did not (workspaces-7w59: a row that
@@ -503,7 +523,9 @@ export class ClaudeSeatHop implements LastHop {
       if (seat.status === "blocked") return { kind: "paused", reason: "blocked" };
       const spool = this.spoolRoute && !pastesWhole(message.ids[0]) ? this.deps.spool : undefined;
       const one = longGroupHead(message, this.deps.rows, spool);
-      const text = prepareLongPaste(one, one === message ? whole : markedText(one, this.deps.rows)!, this.deps.rows, spool);
+      const oneText = one === message ? whole : markedText(one, this.deps.rows);
+      if (oneText === null) return unmarked;
+      const text = prepareLongPaste(one, oneText, this.deps.rows, spool);
       const step = decideClaudeRetry({
         text, socketEligible: false, nowMs: this.now(), lastSocketAttemptMs: null, gateSeen: false,
         atRest: seat.status !== null && AT_REST.has(seat.status), composer: readClaudeComposer(seat.screen),
@@ -524,12 +546,13 @@ export class ClaudeSeatHop implements LastHop {
     if (committed !== "none") {
       // The part that arrived: the one named, or, for the whole message, its last.
       const index = Math.min(sentMessage.part ?? committed.parts.length, committed.parts.length);
-      return this.clearRepeat(committed.row, inlinePartText(committed, index, this.deps.rows));
+      return this.clearRepeat(committed.row, inlinePartText(committed, index));
     }
     const message = this.spoolRoute ? longGroupHead(sentMessage, this.deps.rows, this.deps.spool) : pasteHead(sentMessage, this.deps.rows);
     const whole = markedText(message, this.deps.rows);
     if (whole === null) return;
     const text = this.deps.rows.partsOf(message.ids[0]) === null ? whole : stagedLongPaste(message, this.deps.rows);
+    if (text === null) return;
     return this.clearRepeat(message, text);
   }
 
@@ -589,9 +612,10 @@ export class CodexSeatHop implements LastHop {
       try { socketTargetsNode = this.deps.guard.target(whole.seat).nodeId === whole.expectedNodeId; }
       catch (error) { if ((error as { code?: string }).code !== "guard_target_unknown") throw error; }
     }
-    if (socketTargetsNode && this.deps.socket && this.deps.inRollout && whole.part === undefined && this.deps.rows.partsOf(whole.ids[0]) === null) {
+    const { socket, inRollout } = this.deps;
+    if (socketTargetsNode && socket && inRollout && whole.part === undefined && this.deps.rows.partsOf(whole.ids[0]) === null) {
       const busy = (): Promise<LastHopResult> => Promise.resolve({ kind: "paused", reason: "busy" });
-      const run = (clear: () => boolean) => this.socketAttempt(whole, text, clear);
+      const run = (clear: () => boolean) => this.socketAttempt(whole, text, clear, socket, inRollout);
       let result: LastHopResult | { kind: "fallback"; reason: string };
       try {
         result = this.deps.guard.outsideLifecycle
@@ -613,10 +637,12 @@ export class CodexSeatHop implements LastHop {
       const seat = await readSeat(this.deps.client, message.seat, "codex", this.deps.foregroundGroup, target);
       if ("kind" in seat) return seat;
       // A marker can arrive after the pump's gate check, including while the socket attempt is failing.
-      if (socketFallback) {
+      if (socketFallback && inRollout) {
         const recorded = whole.ids.map((id) => {
-          const marker = { id, nonce: this.deps.rows.nonceOf(id)! };
-          return this.deps.inGate?.(whole.seat, marker) === true || this.deps.inRollout!(whole.seat, marker) === true;
+          const nonce = this.deps.rows.nonceOf(id);
+          if (nonce === null) return false;
+          const marker = { id, nonce };
+          return this.deps.inGate?.(whole.seat, marker) === true || inRollout(whole.seat, marker) === true;
         });
         if (recorded.every(Boolean)) return { kind: "sent" };
         if (recorded.some(Boolean)) return { kind: "paused", reason: "busy" };
@@ -630,23 +656,32 @@ export class CodexSeatHop implements LastHop {
 
   }
 
-  private async socketAttempt(message: SeatMessage, text: string, clear: () => boolean): Promise<LastHopResult | { kind: "fallback"; reason: string }> {
-    const server = this.deps.socket!;
+  private async socketAttempt(
+    message: SeatMessage,
+    text: string,
+    clear: () => boolean,
+    server: CodexSeatServer,
+    inRollout: (seat: string, marker: SeatMarker) => boolean | null,
+  ): Promise<LastHopResult | { kind: "fallback"; reason: string }> {
     const holds = this.pendingSocket.get(message.seat);
     const identity = (): SocketHold["identity"] => {
       try { const target = this.deps.guard.target(message.seat); return { nodeId: target.nodeId, occupant: target.occupant }; }
       catch (error) { if ((error as { code?: string }).code === "guard_target_unknown") return null; throw error; }
     };
+    const markers: { marker: SeatMarker; key: string }[] = [];
+    for (const id of message.ids) {
+      const nonce = this.deps.rows.nonceOf(id);
+      if (nonce === null) return unmarked;
+      markers.push({ marker: { id, nonce }, key: nativeMarker(id, nonce) });
+    }
     const current = identity();
     if (message.nodeAddressed && (current === null || current.nodeId !== message.expectedNodeId)) return { kind: "paused", reason: "target_ambiguous" };
     // A hold must be bound to a known generation or a same-node relaunch could never prove replacement.
     if (current?.occupant == null || current.occupant.trim() === "") {
-      return message.ids.some((id) => holds?.has(nativeMarker(id, this.deps.rows.nonceOf(id)!))) ? { kind: "paused", reason: "busy" } : { kind: "fallback", reason: "occupant_unknown" };
+      return markers.some(({ key }) => holds?.has(key)) ? { kind: "paused", reason: "busy" } : { kind: "fallback", reason: "occupant_unknown" };
     }
-    const records = () => message.ids.map((id) => {
-      const marker = { id, nonce: this.deps.rows.nonceOf(id)! };
-      const key = nativeMarker(id, marker.nonce);
-      const onFile = this.deps.inGate?.(message.seat, marker) === true ? true : this.deps.inRollout!(message.seat, marker);
+    const records = () => markers.map(({ marker, key }) => {
+      const onFile = this.deps.inGate?.(message.seat, marker) === true ? true : inRollout(message.seat, marker);
       if (onFile === true) holds?.delete(key);
       return { marker, key, onFile };
     });
@@ -654,11 +689,17 @@ export class CodexSeatHop implements LastHop {
       const before = records();
       if (holds.size === 0) this.pendingSocket.delete(message.seat);
       if (before.every((r) => r.onFile === true)) return { kind: "sent" };
-      if (before.some((r) => decideCodexSocketAttempt({ conversation: null, marker: r.key, inRollout: r.onFile,
-        urgency: message.urgency ?? "routine", steerPending: holds.get(r.key)?.kind === "steer" && !changedOccupant(holds.get(r.key)!.identity, current) }).kind === "wait")) return { kind: "paused", reason: "busy" };
+      if (before.some((r) => {
+        const hold = holds.get(r.key);
+        return decideCodexSocketAttempt({
+          conversation: null, marker: r.key, inRollout: r.onFile,
+          urgency: message.urgency ?? "routine",
+          steerPending: hold?.kind === "steer" && !changedOccupant(hold.identity, current),
+        }).kind === "wait";
+      })) return { kind: "paused", reason: "busy" };
     }
     const found = await server.look(message.seat);
-    if (found.kind !== "open") return message.ids.some((id) => holds?.has(nativeMarker(id, this.deps.rows.nonceOf(id)!))) ? { kind: "paused", reason: "busy" } : { kind: "fallback", reason: "socket_unreachable" };
+    if (found.kind !== "open") return markers.some(({ key }) => holds?.has(key)) ? { kind: "paused", reason: "busy" } : { kind: "fallback", reason: "socket_unreachable" };
     if (holds && current !== null) {
       // Only a reachable seat, outside a lifecycle lease, can prove the replacement is seated.
       if (!clear()) return { kind: "paused", reason: "busy" };
@@ -682,7 +723,8 @@ export class CodexSeatHop implements LastHop {
     if (holds?.size === 0) this.pendingSocket.delete(message.seat);
     if (!clear()) return { kind: "paused", reason: "busy" };
     if (message.expectedNodeId !== undefined && this.deps.guard.target(message.seat).nodeId !== message.expectedNodeId) return message.nodeAddressed ? { kind: "paused", reason: "target_ambiguous" } : { kind: "target_replaced", reason: "the recorded target node was replaced" };
-    const step = decisions[0]!;
+    const step = decisions[0];
+    if (!step) return { kind: "paused", reason: "busy" };
     const beforeWrite = message.nodeAddressed ? () => {
       try {
         const target = identity();
@@ -701,7 +743,7 @@ export class CodexSeatHop implements LastHop {
     if (written === "target_changed") return { kind: "paused", reason: "target_ambiguous" };
     if (written !== "nothing_written") {
       const held = this.pendingSocket.get(message.seat) ?? new Map<string, SocketHold>();
-      for (const id of message.ids) held.set(nativeMarker(id, this.deps.rows.nonceOf(id)!), { kind: writeKind === "steer" ? "steer" : written === "written" ? "enqueue_written" : "enqueue_unknown", identity: current });
+      for (const { key } of markers) held.set(key, { kind: writeKind === "steer" ? "steer" : written === "written" ? "enqueue_written" : "enqueue_unknown", identity: current });
       this.pendingSocket.set(message.seat, held);
     }
     return written === "written" ? { kind: "sent", delivery: { path: "native" } } : written === "outcome_unknown" ? { kind: "paused", reason: "busy", writeUncertain: true } : { kind: "fallback", reason: "socket_wrote_nothing" };
@@ -770,11 +812,14 @@ export class PiSeatHop implements LastHop {
       if (!runnerReadsInput(state, seat.argv)) return { kind: "paused", reason: "runner_starting" };
       // OF-214: the runner already holds every id of this text (Pi took it mid-turn and shows it when the turn's tool calls end, which can be
       // a long while). A copy would print in the pane and be dropped: wait without typing. A text with one id the runner has not met still goes.
-      if (message.ids.every((id) => this.deps.inFlight(message.seat, { id, nonce: this.deps.rows.nonceOf(id)! }))) return { kind: "paused", reason: "runner_held" };
+      if (message.ids.every((id) => {
+        const nonce = this.deps.rows.nonceOf(id);
+        return nonce !== null && this.deps.inFlight(message.seat, { id, nonce });
+      })) return { kind: "paused", reason: "runner_held" };
       if (state.pasteOpen) return { kind: "paused", reason: "busy" };
       if (state.pasteLeftover) {
         // Staged text with its Enter lost (M8): this message's marker on the line means Enter alone. Anything else is not ours to send.
-        const lastMarker = text.split("\n").pop()!;
+        const lastMarker = text.split("\n").pop() ?? "";
         if (!seat.screen.replace(/\s+/g, "").includes(lastMarker.replace(/\s+/g, ""))) return { kind: "paused", reason: "draft" };
         return sentOrRefused(await this.deps.input.sendKeys(message.seat, ["Enter"], target), !!target);
       }

@@ -315,7 +315,7 @@ function readLadder(transitions: LadderHistory, qitemId: QitemId, after = transi
     if (isRung && /^escalation-rung:\s*operator dispatched-to-engine/.test(note)) {
       view.opEngineDispatched = true;
       const keyMatch = /notification_key=(\S+)/.exec(note);
-      if (keyMatch) view.opEngineKey = keyMatch[1]!;
+      if (keyMatch?.[1] !== undefined) view.opEngineKey = keyMatch[1];
       // R2 003f4786: the key derives BEFORE any resolution note counts — a
       // receipt that PRECEDES this dispatch belongs to an older episode, so
       // any provisional resolution seen so far is discarded here.
@@ -498,31 +498,34 @@ export function readWakeLadderBackstop(handoverAt: (nodeId: NodeId) => string | 
     lastNudgeAttempt: facts.lastNudgeAttempt?.text ?? null, tsCreated: facts.tsCreated.text };
   const recovery = findWakeRecovery(transitions, items, qitemId);
   const disposition = recovery ? items.recoveryDispositionOf(recovery.qitemId) ?? undefined : null;
-  const recoveryBackstop = (): WaitingView["nextBackstop"] => {
+  const recoveryBackstop = (
+    activeRecovery: NonNullable<typeof recovery>,
+    activeDisposition: typeof disposition,
+  ): WaitingView["nextBackstop"] => {
     // Preserve the previous missing-row error when a recovery vanishes between reads.
-    if (disposition === undefined) throw new TypeError("Cannot read properties of undefined (reading 'destination_session')");
+    if (!activeDisposition) throw new TypeError("Cannot read properties of undefined (reading 'destination_session')");
     return {
-      owner: disposition!.destinationSession, mechanism: `queue-recovery:${["pending", "in-progress", "blocked"].includes(recovery!.state) ? "delegated" : "resolved"}`,
-      dueAt: null, intervalSeconds: null, recovery: { qitemId: recovery!.qitemId, state: recovery!.state, ...(recovery!.unreadable ? { unreadable: true as const } : {}) },
+      owner: activeDisposition.destinationSession, mechanism: `queue-recovery:${["pending", "in-progress", "blocked"].includes(activeRecovery.state) ? "delegated" : "resolved"}`,
+      dueAt: null, intervalSeconds: null, recovery: { qitemId: activeRecovery.qitemId, state: activeRecovery.state, ...(activeRecovery.unreadable ? { unreadable: true as const } : {}) },
       note: "Current recovery disposition owns the continuation; inspect that row. New source evidence is evaluated afresh.",
     };
   };
-  if (isPriorNode?.(qitemId, facts.destinationSession)) return recovery ? recoveryBackstop() : null;
-  if (recovery && !["pending", "in-progress", "blocked"].includes(recovery.state)) return recoveryBackstop();
-  if (recovery && disposition && (readStoredJsonStrings(disposition.tags) ?? []).includes(PROMPT_ALERT_TAG)) return recoveryBackstop();
+  if (isPriorNode?.(qitemId, facts.destinationSession)) return recovery ? recoveryBackstop(recovery, disposition) : null;
+  if (recovery && !["pending", "in-progress", "blocked"].includes(recovery.state)) return recoveryBackstop(recovery, disposition);
+  if (recovery && disposition && (readStoredJsonStrings(disposition.tags) ?? []).includes(PROMPT_ALERT_TAG)) return recoveryBackstop(recovery, disposition);
   const mode = unclaimedWakeMode(row);
   const eligible = (row.state === "pending" && !row.claimedAt && row.handedOffFrom)
     || (row.state === "in-progress" && row.claimedAt && mode === "failed" && transitions.hasParkedOwnerWakeFailure(qitemId));
-  if (!eligible || !mode || (mode === "unconfirmed" && hasPickupEvidence(transitions, row))) return recovery ? recoveryBackstop() : null;
+  if (!eligible || !mode || (mode === "unconfirmed" && hasPickupEvidence(transitions, row))) return recovery ? recoveryBackstop(recovery, disposition) : null;
   const ladder = readLadder(transitions, qitemId);
-  if (ladder.exhausted) return recovery ? recoveryBackstop() : {
+  if (ladder.exhausted) return recovery ? recoveryBackstop(recovery, disposition) : {
     owner: recoveryOwner.resolve(row.destinationSession) ?? row.destinationSession,
     mechanism: "queue-wake-ladder:exhausted; queue-stuck-sweep:undelivered", dueAt: null, intervalSeconds: null,
     note: "No further ladder retry. Inspect the retained exhaustion and delivery evidence; the stuck sweep is the safety net.",
   };
   const interval = resolveWakeRetryIntervalSeconds(settings), cap = resolveWakeRetryCap(settings), now = new Date();
   const retry = mode === "failed" && ladder.attempts < cap;
-  if (!retry && recovery && !(readStoredJsonStrings(disposition!.tags) ?? []).includes(WAKE_ESCALATION_TAG)) return recoveryBackstop();
+  if (!retry && recovery && !(readStoredJsonStrings(disposition?.tags ?? null) ?? []).includes(WAKE_ESCALATION_TAG)) return recoveryBackstop(recovery, disposition);
   // workspaces-8vpk S12: the face reads the same Instants the ladder decides on (S7, S8, S9, S10).
   const last = ladder.lastMarkerTs ?? storedInstantMs(row.lastNudgeAttempt);
   let due = last === null ? now.getTime() : last + interval * 1000;
@@ -536,7 +539,8 @@ export function readWakeLadderBackstop(handoverAt: (nodeId: NodeId) => string | 
     // Same per-destination attempt budget as the executing ladder. An attempt
     // exactly on the lower bound still counts, hence the one millisecond edge.
     const attempts = destinationAttemptsSince(transitions, row.destinationSession, now.getTime() - interval * 1000).sort((a, b) => b - a);
-    if (attempts.length >= cap) due = Math.max(due, attempts[cap - 1]! + interval * 1000 + 1);
+    const capBoundary = attempts[cap - 1];
+    if (attempts.length >= cap && capBoundary !== undefined) due = Math.max(due, capBoundary + interval * 1000 + 1);
   }
   const suspension = readSuspension(handoverAt, sessionNames, row.destinationSession, resolveWakeSwapGraceSeconds(settings), now, wakeSuspendOverride);
   if (suspension) due = Math.max(due, Date.parse(suspension.until));
@@ -606,7 +610,9 @@ async function ensureUsageLimitBlocker(
     if (wake?.kind === "timer" && wake.live) return blocker;
     if (wake) throw new Error(`usage-limit blocker ${blocker.qitemId} has a non-live timer`);
   } else {
-    const rig = rigOf(pool.seatSessions[0]!);
+    const firstSeatSession = pool.seatSessions[0];
+    if (firstSeatSession === undefined) throw new Error(`usage-limit pool ${pool.poolKey} has no seat sessions`);
+    const rig = rigOf(firstSeatSession);
     blocker = await deps.queueRepo.create({
       sourceSession: LADDER_ACTOR,
       destinationSession: `wake-ladder@${rig}`,
@@ -628,7 +634,9 @@ async function ensureUsageLimitBlocker(
     transitionNote: `usage-limit cause=${pool.source} pool=${pool.poolKey} reset=${pool.expiresAt} wake=${new Date(wakeAtMs).toISOString()}`,
     wakeAfterSeconds,
   });
-  return deps.queueRepo.getById(blocker.qitemId)!;
+  const updated = deps.queueRepo.getById(blocker.qitemId);
+  if (!updated) throw new Error(`usage-limit blocker ${blocker.qitemId} disappeared after update`);
+  return updated;
 }
 
 /**
@@ -765,10 +773,11 @@ export async function runWakeLadderTick(deps: WakeLadderDeps): Promise<WakeLadde
     let activeLadders = 0;
 
     const budgetFor = (dest: string): number => {
-      if (!windowBudget.has(dest)) {
-        windowBudget.set(dest, destinationAttemptsSince(deps.queueRepo.transitionLog, dest, now.getTime() - intervalS * 1000).length);
-      }
-      return windowBudget.get(dest)!;
+      const existing = windowBudget.get(dest);
+      if (existing !== undefined) return existing;
+      const computed = destinationAttemptsSince(deps.queueRepo.transitionLog, dest, now.getTime() - intervalS * 1000).length;
+      windowBudget.set(dest, computed);
+      return computed;
     };
 
     for (const { qitem_id } of [...batonRows, ...parkedOwnerFailureRows]) {
@@ -901,13 +910,19 @@ export async function runWakeLadderTick(deps: WakeLadderDeps): Promise<WakeLadde
           ? `wake failed ${String(view.attempts)} times over ${String(minutesSince(view.firstMarkerTs ?? row.tsCreated, now))} min`
           : `unconfirmed delivery with no pickup evidence over ${String(minutesSince(row.tsCreated, now))} min`;
       const dest = row.destinationSession;
-      if (!escalating.has(dest)) escalating.set(dest, []);
-      escalating.get(dest)!.push({ row, view, mode, reason, due, suspended });
+      let destMembers = escalating.get(dest);
+      if (!destMembers) {
+        destMembers = [];
+        escalating.set(dest, destMembers);
+      }
+      destMembers.push({ row, view, mode, reason, due, suspended });
     }
 
     // F3 — per-destination aggregation: ONE escalation carrying the row list, refreshed
     // not duplicated (the S02 idempotency shape), and rung markers on every member baton.
     for (const [dest, members] of escalating) {
+      const firstMember = members[0];
+      if (!firstMember) continue;
       const orch = resolveOrch(dest);
 
       // F3 — the aggregate refresh is detection-gated (the S02 idempotency shape): a
@@ -918,9 +933,10 @@ export async function runWakeLadderTick(deps: WakeLadderDeps): Promise<WakeLadde
 
       const actionable = members.filter((m) => m.due && !m.suspended);
       const needsOrchRung = actionable.filter((m) => !m.view.orchRung);
-      const reason = needsOrchRung[0]?.reason ?? members[0]!.reason;
+      const firstOrchMember = needsOrchRung[0];
+      const reason = firstOrchMember?.reason ?? firstMember.reason;
 
-      if (needsOrchRung.length > 0) {
+      if (firstOrchMember) {
         if (orch === null || orch === dest) {
           // F4: rung 1 self-skips when it resolves to the destination itself (or nowhere)
           // — never escalate INTO the dead seat; fall through to the operator rung now.
@@ -928,7 +944,7 @@ export async function runWakeLadderTick(deps: WakeLadderDeps): Promise<WakeLadde
           // per-destination escalation row exists (addressed to the operator seat, else
           // the obligation's own creator) so the escalations view and the health count
           // expose it — it stays open past the batons' exhaustion.
-          const floorDest = resolveOperatorSeat(deps.settings ?? DEFAULT_SETTINGS) ?? needsOrchRung[0]!.row.sourceSession;
+          const floorDest = resolveOperatorSeat(deps.settings ?? DEFAULT_SETTINGS) ?? firstOrchMember.row.sourceSession;
           if (!(await ensureEscalationRow(deps, dest, floorDest, needsOrchRung, reason))) continue;
           for (const m of needsOrchRung) {
             appendMarker(
@@ -1178,11 +1194,13 @@ async function advancePromptRefusals(
     for (const row of selfRecoveries.values()) {
       if (!group.rows.has(row.qitemId)) members.push({ row, reason: "recovery fallback also targets the prompt-blocked seat" });
     }
+    const firstPromptMember = members[0];
+    if (!firstPromptMember) continue;
     const orch = resolveOrch(dest);
     const toOperator = orch === null || orch === dest;
     const reason = "interactive prompt blocks outstanding work; no input was sent";
     const aggregate = await ensureEscalationRow(deps, dest,
-      toOperator ? resolveOperatorSeat(deps.settings ?? DEFAULT_SETTINGS) ?? members[0]!.row.sourceSession : orch, members, reason,
+      toOperator ? resolveOperatorSeat(deps.settings ?? DEFAULT_SETTINGS) ?? firstPromptMember.row.sourceSession : orch, members, reason,
       `prompt-destination:${dest}`, [PROMPT_ALERT_TAG, ...group.keys]);
     if (!aggregate) continue;
     const row = readOrName(deps, aggregate.qitemId);
@@ -1381,12 +1399,14 @@ async function ensureEscalationRow(
     `stuck batons (${String(members.length)}):\n` +
     members.map((m) => `- ${m.row.qitemId}: ${m.row.summary ?? "outstanding work"} (${m.reason})`).join("\n") +
     `\nThe rows above still carry their obligations exactly-once; this escalation is the wake, not the content.`;
+  const leadMember = members[0];
+  if (!leadMember) return null;
   const created = await deps.queueRepo.create({
-    sourceSession: members[0]!.row.sourceSession,
+    sourceSession: leadMember.row.sourceSession,
     destinationSession: orch,
     body,
     summary: `Wake escalation: ${String(members.length)} baton(s) stuck at ${dest} — ${reason}`,
-    ...(isHumanSeatSessionRef(orch) ? { evidenceRef: `rig queue show ${members[0]!.row.qitemId}${members.length > 1 ? `; ${String(members.length - 1)} more member item(s) listed in the body` : ""}` } : {}),
+    ...(isHumanSeatSessionRef(orch) ? { evidenceRef: `rig queue show ${leadMember.row.qitemId}${members.length > 1 ? `; ${String(members.length - 1)} more member item(s) listed in the body` : ""}` } : {}),
     tags: [WAKE_ESCALATION_TAG, dedupTag, ...extraTags, ...members.map(m => recoveryTag(m.row.qitemId))],
     nudge: false, // delivery is the ladder's own rung attempt, recorded with its outcome
   });

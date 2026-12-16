@@ -91,7 +91,8 @@ function tokens(command: string): string[] {
       ? token.slice(1, -1) : token);
   };
   for (let index = 0; index < command.length; index += 1) {
-    const char = command[index]!;
+    const char = command[index];
+    if (char === undefined) break;
     if (quote !== null) {
       if (quote === '"' && char === "\\") { index += 1; continue; }
       if (char === quote) quote = null;
@@ -156,7 +157,8 @@ function claudeProcess(row: NativeProcessRow, selectedExecutable?: string): bool
   const path = row.executablePath;
   if (!needsClaudeExecutablePath(row) || !path) return false;
   if (claudeExecutable(path, selectedExecutable) && executableName(path) === executableName(osName)) return true;
-  return nixWrappedClaudeExecutable(path, selectedExecutable) && osNameIs(osName, path.split("/").pop()!);
+  const baseName = path.split("/").pop();
+  return nixWrappedClaudeExecutable(path, selectedExecutable) && baseName !== undefined && osNameIs(osName, baseName);
 }
 
 function needsClaudeExecutablePath(row: NativeProcessRow): boolean {
@@ -176,7 +178,8 @@ function commandUsesExpectedToken(command: string, runtime: NativeRuntime, expec
   const args = argv.slice(executableIndex + 1);
   if (runtime === "claude-code") {
     for (let index = 0; index < args.length; index += 1) {
-      const arg = args[index]!;
+      const arg = args[index];
+      if (arg === undefined) continue;
       if ((arg === "--resume" || arg === "--session-id") && args[index + 1] === expectedToken) return true;
       if (arg === `--resume=${expectedToken}` || arg === `--session-id=${expectedToken}`) return true;
     }
@@ -197,7 +200,8 @@ const CODEX_TOP_LEVEL_VALUE_OPTIONS = new Set([
 /** The index of a Codex argv's subcommand (`resume`, `app-server`, a prompt...): its first word that is neither an option nor an option's value. */
 function codexSubcommandIndex(args: string[]): number {
   for (let index = 0; index < args.length; index += 1) {
-    const arg = args[index]!;
+    const arg = args[index];
+    if (arg === undefined) continue;
     if (CODEX_TOP_LEVEL_VALUE_OPTIONS.has(arg)) { index += 1; continue; }
     if (arg.startsWith("-")) continue;
     return index;
@@ -220,7 +224,8 @@ function codexResumeToken(args: string[]): string | null | undefined {
   const resumeArgs = args.slice(resumeIndex + 1);
   let index = 0;
   while (index < resumeArgs.length) {
-    const arg = resumeArgs[index]!;
+    const arg = resumeArgs[index];
+    if (arg === undefined) break;
     if (arg === "--add-dir") { index += 2; continue; }
     if (arg.startsWith("-")) { index += 1; continue; }
     return arg;
@@ -295,7 +300,8 @@ function claudeSessionIdentity(args: string[]): string | null | { unparsed: true
   const ids: ClaudeArgvIds = { resume: null, "session-id": null };
   let fork = false;
   for (let index = 0; index < args.length; index += 1) {
-    const arg = args[index]!;
+    const arg = args[index];
+    if (arg === undefined) continue;
     if (index === 0 && /^\(\d+\.\d+\.\d+[^)]*\)$/.test(arg)) continue;
     if (CLAUDE_VALUE_FLAGS.has(arg)) {
       const value = args[++index];
@@ -303,7 +309,8 @@ function claudeSessionIdentity(args: string[]): string | null | { unparsed: true
       continue;
     }
     if (arg === "--remote-control") {
-      if (args[index + 1] && !args[index + 1]!.startsWith("-")) index += 1;
+      const nextArg = args[index + 1];
+      if (nextArg && !nextArg.startsWith("-")) index += 1;
       continue;
     }
     if (CLAUDE_BOOLEAN_FLAGS.has(arg) || arg.startsWith("--remote-control=")) continue;
@@ -418,8 +425,8 @@ export function findExactNativeResumeProcess(
   const queue = [panePid];
   const visited: Set<number> = new Set();
   while (queue.length > 0) {
-    const pid = queue.shift()!;
-    if (visited.has(pid)) continue;
+    const pid = queue.shift();
+    if (pid === undefined || visited.has(pid)) continue;
     visited.add(pid);
     const process = byPid.get(pid);
     if (process && commandUsesExpectedToken(process.command, runtime, expectedToken)) {
@@ -440,7 +447,7 @@ export function findExactNativeResumeProcess(
     // #1077: a recorded rotation, as a separate clause. Only a process that does not name the stored
     // token reaches it (the clause above returns or refuses every one that does), and it is
     // accepted only as the launch-observed process with no Claude runtime beneath it.
-    if (process && rotationProcess(process, rotation) && commandUsesExpectedToken(process.command, runtime, rotation!.token)
+    if (process && rotation && rotationProcess(process, rotation) && commandUsesExpectedToken(process.command, runtime, rotation.token)
       && !claudeBeneath(process, byParent)) return process;
     for (const child of byParent.get(pid) ?? []) queue.push(child.pid);
   }
@@ -453,8 +460,8 @@ function claudeBeneath(top: NativeProcessRow, byParent: Map<number, NativeProces
   const queue = [...(byParent.get(top.pid) ?? [])];
   const seen: Set<number> = new Set([top.pid]);
   while (queue.length > 0) {
-    const row = queue.shift()!;
-    if (seen.has(row.pid)) continue;
+    const row = queue.shift();
+    if (row === undefined || seen.has(row.pid)) continue;
     seen.add(row.pid);
     // An unknown process group may be the foreground one; a foreground group of -1 or 0 is unknown.
     const foreground = row.pgid === undefined || top.tpgid === undefined || top.tpgid <= 0 || row.pgid === top.tpgid;
@@ -493,7 +500,12 @@ export async function listNativeProcesses(table: ProcessTable): Promise<NativePr
       // ucomm (16 bytes at most) is too short to contain such a date, so matching ucomm lazily
       // up to the first date is exact.
       const match = /^(\d+)\s+(\d+)\s+(-?\d+)\s+(-?\d+)\s+(.+?)\s+(\w{3}\s+\w{3}\s+\d+\s+\d{2}:\d{2}:\d{2}\s+\d{4})\s+(.+)$/.exec(line.trim());
-      return match ? [{ pid: Number(match[1]), ppid: Number(match[2]), pgid: Number(match[3]), tpgid: Number(match[4]), executableName: match[5]!, startedAt: match[6]!, command: match[7]! }] : [];
+      const executableName = match?.[5];
+      const startedAt = match?.[6];
+      const command = match?.[7];
+      return match && executableName !== undefined && startedAt !== undefined && command !== undefined
+        ? [{ pid: Number(match[1]), ppid: Number(match[2]), pgid: Number(match[3]), tpgid: Number(match[4]), executableName, startedAt, command }]
+        : [];
     });
     rows = await withTrueStartTimes(rows);
     const candidates = rows.filter(needsClaudeExecutablePath);
@@ -588,8 +600,8 @@ function selectNativeProcess(rows: NativeProcessRow[], panePid: number, expected
   const matches = nativeProcessCandidates(rows, panePid, runtime, selectedExecutable);
   // #1079: a Codex launcher that spawns Codex is one runtime on one chain.
   const chain = runtime === "codex" ? launcherChain(matches, rows) : matches;
-  if (!chain || chain.length === 0 || (runtime !== "codex" && chain.length !== 1)) return null;
-  const observation = chain[0]!;
+  const observation = chain?.[0];
+  if (!chain || observation === undefined || (runtime !== "codex" && chain.length !== 1)) return null;
   const { process } = observation;
   if (runtime === "claude-code") {
     if (!expectedToken) return null;
@@ -707,7 +719,7 @@ export async function observeClaudePaneRuntime(input: Omit<Parameters<typeof obs
     const pid = await input.tmux.getPanePid(input.target);
     if (!pid) return null;
     const candidates = nativeProcessCandidates(await (input.listProcesses ?? UNAVAILABLE_NATIVE_LISTER)(), pid, "claude-code", input.selectedExecutable);
-    return candidates.length === 1 ? candidates[0]! : null;
+    return candidates.length === 1 && candidates[0] !== undefined ? candidates[0] : null;
   } catch { return null; }
 }
 
@@ -775,7 +787,7 @@ function launcherChain(candidates: NativeProcessObservation[], rows: NativeProce
   // On one chain every link has a distinct depth; order them all by it, so an
   // ancestor's identity is never read ahead of a deeper link's.
   const depth = new Map(candidates.map((candidate) => [candidate, ancestors(candidate).size]));
-  return [...candidates].sort((a, b) => depth.get(b)! - depth.get(a)!);
+  return [...candidates].sort((a, b) => (depth.get(b) ?? 0) - (depth.get(a) ?? 0));
 }
 
 export interface ClaudeDeliveryObservation {
@@ -810,8 +822,10 @@ export async function observeClaudeDelivery(
           // A Claude can start a fork of its own conversation, and ancestry in one foreground group doesn't show which
           // of them receives input. When only a --fork-session link names the second conversation, keep the warn-and-send
           // that held before forks were read, without verifying either.
-          const unforked = new Set(identities.filter((value, index): value is string =>
-            typeof value === "string" && !tokens(chain[index]!.process.command).includes("--fork-session")));
+          const unforked = new Set(identities.filter((value, index): value is string => {
+            const link = chain[index];
+            return typeof value === "string" && link !== undefined && !tokens(link.process.command).includes("--fork-session");
+          }));
           if (unforked.size <= 1) return { state: "unknown", detail: "A Claude process and a fork of a conversation share the bound foreground; current conversation is unverified", fingerprint };
           return { state: "conflict", detail: "Claude processes in the bound foreground name different conversations", fingerprint };
         }
@@ -824,8 +838,11 @@ export async function observeClaudeDelivery(
         // separate. A shim's token is never inherited by an opaque child.
         // The one exception is a launch token the runtime itself reported resuming
         // into the stored one, named by the process that reported it (rotation).
-        const launchedAs = (index: number) => identities[index] === input.expectedToken
-          || (identities[index] === input.rotation?.token && rotationProcess(chain[index]!.process, input.rotation));
+        const launchedAs = (index: number) => {
+          const link = chain[index];
+          return identities[index] === input.expectedToken
+            || (link !== undefined && identities[index] === input.rotation?.token && rotationProcess(link.process, input.rotation));
+        };
         if (named.size === 1 && !chain.some((_link, index) => launchedAs(index))) {
           return { state: "unknown", detail: "Claude launch identity differs from the stored conversation; current conversation is unverified", fingerprint };
         }

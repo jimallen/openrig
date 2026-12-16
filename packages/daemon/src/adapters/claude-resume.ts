@@ -115,7 +115,7 @@ export class ClaudeResumeAdapter implements ClaudeSeatResume {
     codeMode?: boolean,
     chrome?: boolean,
   ): Promise<ResumeResult> {
-    if (!this.canResume(resumeType, resumeToken)) {
+    if (!this.canResume(resumeType, resumeToken) || resumeToken === null) {
       return { ok: false, code: "no_resume", message: "Claude resume not available" };
     }
     if (claudeRemoteControlNameMissing(remoteControl, tmuxSessionName)) {
@@ -141,10 +141,16 @@ export class ClaudeResumeAdapter implements ClaudeSeatResume {
     const modelArg = model ? ` --model ${shellQuote(model)}` : "";
     const effortArg = effort ? ` --effort ${shellQuote(effort)}` : "";
     let managed: Awaited<ReturnType<ClaudeManagedLaunch["prepare"]>> | undefined;
+    let managedPermissionMode = "";
     if (selectedPermissionMode !== undefined) {
       try {
-        if (!nodeId || !this.options.claudeManagedLaunch) await unresolvedClaudePermissionModes();
-        managed = await this.options.claudeManagedLaunch!.prepare({ nodeId: nodeId!, cwd, session: tmuxSessionName }, selectedPermissionMode);
+        const managedLauncher = this.options.claudeManagedLaunch;
+        if (!nodeId || !managedLauncher) {
+          await unresolvedClaudePermissionModes();
+          throw new Error("Claude managed launch unavailable for selected permission mode");
+        }
+        managed = await managedLauncher.prepare({ nodeId, cwd, session: tmuxSessionName }, selectedPermissionMode);
+        managedPermissionMode = selectedPermissionMode;
       } catch (error) { return { ok: false, code: "permission_selection_refused", message: (error as Error).message }; }
     }
     const codeModeWarnings: string[] = [];
@@ -210,8 +216,8 @@ export class ClaudeResumeAdapter implements ClaudeSeatResume {
         mcpArg = ` --mcp-config ${shellQuote(configPath)} --strict-mcp-config${allowed ? ` --allowedTools ${shellQuote(allowed)}` : ""}`;
       }
     }
-    const cmd = managed ? managed.command(["--permission-mode", selectedPermissionMode!, ...operationalLaunchArgs("claude-code", choice), ...(model ? ["--model", model] : []), ...(effort ? ["--effort", effort] : []), ...claudeRemoteControlArgs(remoteControl, tmuxSessionName), ...(chrome ? ["--chrome"] : []), ...mcpArgv, ...lspArgv, "--resume", resumeToken!], { ...claudeResumeLaunchEnv(resumeToken!), ...claudeCodeModeEnv(codeMode) })
-      : `${claudeResumeLaunchPrefix(resumeToken!)}${claudeClassicRendererEnvPrefix(process.env)}${claudeCodeModePrefix(codeMode)}claude ${permissionMode}${modelArg}${effortArg}${claudeRemoteControlArg(remoteControl, tmuxSessionName)}${chrome ? " --chrome" : ""}${mcpArg}${lspArg} --resume ${shellQuote(resumeToken!)}`;
+    const cmd = managed ? managed.command(["--permission-mode", managedPermissionMode, ...operationalLaunchArgs("claude-code", choice), ...(model ? ["--model", model] : []), ...(effort ? ["--effort", effort] : []), ...claudeRemoteControlArgs(remoteControl, tmuxSessionName), ...(chrome ? ["--chrome"] : []), ...mcpArgv, ...lspArgv, "--resume", resumeToken], { ...claudeResumeLaunchEnv(resumeToken), ...claudeCodeModeEnv(codeMode) })
+      : `${claudeResumeLaunchPrefix(resumeToken)}${claudeClassicRendererEnvPrefix(process.env)}${claudeCodeModePrefix(codeMode)}claude ${permissionMode}${modelArg}${effortArg}${claudeRemoteControlArg(remoteControl, tmuxSessionName)}${chrome ? " --chrome" : ""}${mcpArg}${lspArg} --resume ${shellQuote(resumeToken)}`;
 
     // Every branch stages the command: only the source line is typed into the pane shell, and
     // sendShellCommand owns the Enter and its C-c cleanup.
@@ -223,7 +229,7 @@ export class ClaudeResumeAdapter implements ClaudeSeatResume {
       return { ok: false, code: "resume_failed", message: textResult.message };
     }
 
-    const result = await this.verifyResume(tmuxSessionName, resumeToken!).catch((error: unknown): ResumeResult => ({
+    const result = await this.verifyResume(tmuxSessionName, resumeToken).catch((error: unknown): ResumeResult => ({
       ok: false,
       code: "attention_required",
       message: `Claude resume observation unavailable; launch retained: ${error instanceof Error ? error.message : String(error)}`,

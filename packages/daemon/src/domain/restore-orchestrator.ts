@@ -629,15 +629,15 @@ export class RestoreOrchestrator {
       return { ok: false, code: "no_matching_nodes", message: `No nodes match logical ids: ${logicalIds.join(", ")}` };
     }
     const nonTargetMode = opts?.nonTargetMode ?? "detach_and_hold";
-    const reason = nonTargetMode === "unchanged" ? null : (opts?.holdReason ?? "excluded_from_subset");
+    const holdReason = opts?.holdReason ?? "excluded_from_subset";
     const nonTargetEffects: NarrowLaunchResult["nonTargetEffects"] = nonTargetMode === "unchanged"
       ? { mode: "unchanged", reason: null, affected: [] }
       : {
         mode: "detach_and_hold",
-        reason,
+        reason: holdReason,
         affected: rig.nodes
           .filter((node) => !targetIds.has(node.logicalId) && !targetNodeIds.has(node.id))
-          .map((node) => ({ nodeId: node.id, logicalId: node.logicalId, reason: reason! })),
+          .map((node) => ({ nodeId: node.id, logicalId: node.logicalId, reason: holdReason })),
         condition: "applies only to non-target seats proven not live at execution time",
       };
     return {
@@ -730,7 +730,7 @@ export class RestoreOrchestrator {
             // A preserved shell is not a running agent. Reuse the process-lineage
             // check's positive idle-shell evidence; opaque wrappers stay untouched.
             isLive = true;
-            const binding = this.sessionRecords.bindingOf(liveId!);
+            const binding = liveId !== null ? this.sessionRecords.bindingOf(liveId) : null;
             const pane = binding?.tmuxSession === session.sessionName ? registeredPaneOf(binding) : null;
             const runtime = liveTarget?.runtime ?? node.runtime;
             // Launch needs consistent positive evidence: both samples idle with the same fingerprint, and the
@@ -1016,19 +1016,20 @@ export class RestoreOrchestrator {
     const queue = nodeIds
       .filter((id) => (inDegree[id] ?? 0) === 0)
       .sort((a, b) => {
-        const na = nodeById.get(a)!.logicalId;
-        const nb = nodeById.get(b)!.logicalId;
+        const na = nodeById.get(a)?.logicalId ?? "";
+        const nb = nodeById.get(b)?.logicalId ?? "";
         return na.localeCompare(nb);
       });
 
     const order: NodeId[] = [];
     while (queue.length > 0) {
-      const current = queue.shift()!;
+      const current = queue.shift();
+      if (current === undefined) break;
       order.push(current);
 
       const neighbors = (adjacency[current] ?? []).slice().sort((a, b) => {
-        const na = nodeById.get(a)!.logicalId;
-        const nb = nodeById.get(b)!.logicalId;
+        const na = nodeById.get(a)?.logicalId ?? "";
+        const nb = nodeById.get(b)?.logicalId ?? "";
         return na.localeCompare(nb);
       });
 
@@ -1036,10 +1037,14 @@ export class RestoreOrchestrator {
         inDegree[neighbor] = (inDegree[neighbor] ?? 1) - 1;
         if ((inDegree[neighbor] ?? 0) === 0) {
           // Insert in sorted position
-          const logicalId = nodeById.get(neighbor)!.logicalId;
+          const neighborNode = nodeById.get(neighbor);
+          if (!neighborNode) continue;
+          const logicalId = neighborNode.logicalId;
           let inserted = false;
           for (let i = 0; i < queue.length; i++) {
-            if (nodeById.get(queue[i]!)!.logicalId.localeCompare(logicalId) > 0) {
+            const qId = queue[i];
+            const qNode = qId !== undefined ? nodeById.get(qId) : undefined;
+            if (qNode && qNode.logicalId.localeCompare(logicalId) > 0) {
               queue.splice(i, 0, neighbor);
               inserted = true;
               break;
@@ -1050,9 +1055,10 @@ export class RestoreOrchestrator {
       }
     }
 
-    return order.map((id) => ({
-      node: nodeById.get(id)!,
-    }));
+    return order.flatMap((id) => {
+      const node = nodeById.get(id);
+      return node ? [{ node }] : [];
+    });
   }
 
   /**
@@ -1097,8 +1103,9 @@ export class RestoreOrchestrator {
       if (!progress.launchReturned && progress.nodeId && progress.knownSessionIds) {
         try {
           const nodeId = progress.nodeId;
+          const knownSessionIds = progress.knownSessionIds;
           launchedSessionLeft = this.sessionRecords.sessionsOfRig(rigId)
-            .some((session) => session.nodeId === nodeId && !progress.knownSessionIds!.has(session.id));
+            .some((session) => session.nodeId === nodeId && !knownSessionIds.has(session.id));
         } catch {
           // Cannot tell: fall back to the launch-did-not-return reading and compensate.
         }
@@ -1274,10 +1281,9 @@ export class RestoreOrchestrator {
     if (!pinnedTargetUsed) {
       if (node.podId && rig) {
         // Pod-aware: derive {pod}-{member}@{rigName} from node identity
-        const parts = node.logicalId.split(".");
-        if (parts.length >= 2) {
-          const podPart = parts[0]!;
-          const memberPart = parts.slice(1).join(".");
+        const [podPart, ...memberParts] = node.logicalId.split(".");
+        if (podPart !== undefined && memberParts.length >= 1) {
+          const memberPart = memberParts.join(".");
           const { deriveCanonicalSessionName } = await import("./session-name.js");
           expectedSessionName = deriveCanonicalSessionName(podPart, memberPart, rig.rig.name);
           launchOpts = { ...launchOpts, sessionName: expectedSessionName };
@@ -1318,8 +1324,10 @@ export class RestoreOrchestrator {
       if (carried && !this.snapshotRepo.hasSnapshot(carried.snapshotId)) {
         this.restoreNodeState(nodeId, priorState, rigId, node.logicalId);
         // Re-check G3: the pre-validation warning said this seat replays that copy; it does not.
-        const said = carried.warning ? warnings?.indexOf(carried.warning) ?? -1 : -1;
-        if (said >= 0) warnings!.splice(said, 1);
+        if (carried.warning && warnings) {
+          const said = warnings.indexOf(carried.warning);
+          if (said >= 0) warnings.splice(said, 1);
+        }
         const rigName = rigAdviceHandle(this.rigRepo.rigRefs, rigId, rig?.rig.name ?? data.rig.name);
         const now = newestUsableSnapshotCopy(this.startupRecords, rigId, node.logicalId, seatRuntime);
         const quote = (value: string) => `'${value.replace(/'/g, `'"'"'`)}'`;
@@ -1351,12 +1359,13 @@ export class RestoreOrchestrator {
       const rigName = rig?.rig.name ?? data.rig.name;
       // The decision itself (source, snapshot-copy fallback, refusal text) is shared with restore-check and the plan,
       // which ask the same function what this restore would refuse (fresh-seat-restore-decision.ts).
+      const fsOps = opts.fsOps;
       const { decided, chosen, refusal: decidedRefusal, warnings: findingWarnings, copyFromSnapshotId } = await decideListedFreshSeat(
         { startupRecords: this.startupRecords, rigNames: this.rigNames, rigRepo: this.rigRepo, specReader: this.seatStartupSource, runtimeAdapters: opts.adapters },
         {
           rigId, nodeId, logicalId: node.logicalId, rigName, runtime: seatRuntime, cwd: node.cwd ?? ".",
           sessionName: expectedSessionName ?? node.logicalId, startupFrom: opts.startupFrom ?? "spec",
-          snapshotCopy: data.nodeStartupContext?.[node.id] ?? null, exists: opts.fsOps ? (p: string) => opts.fsOps!.exists(p) : () => true,
+          snapshotCopy: data.nodeStartupContext?.[node.id] ?? null, exists: fsOps ? (p: string) => fsOps.exists(p) : () => true,
         },
       );
       // Pre-restore validation may already have reported the same warning for the snapshot's copy.
@@ -1850,7 +1859,8 @@ export class RestoreOrchestrator {
         const adapter = opts.adapters[replaySource.runtime];
         if (adapter) {
           // Prefilter: check which files/entries still exist
-          const existsFn = opts.fsOps ? (p: string) => opts.fsOps!.exists(p) : () => true;
+          const fsOps = opts.fsOps;
+          const existsFn = fsOps ? (p: string) => fsOps.exists(p) : () => true;
           const sourceEntries = replayContained ? [] : replaySource.projectionEntries.map((e) => reanchorShippedProjectionEntry(e, undefined, existsFn));
           // #261: recognized built-in startup files follow the running install.
           const sourceFiles = replayContained ? [] : replaySource.resolvedStartupFiles.map((f) => reanchorBuiltinStartupFile(f, undefined, undefined, existsFn));

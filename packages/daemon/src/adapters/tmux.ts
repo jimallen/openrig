@@ -317,12 +317,15 @@ function parseSessionLine(line: string): TmuxSession | null {
   if (parts.length < 4) return null;
   // Only the final three fields are metadata; a literal session name may
   // itself contain the printable separator, just like pane paths/window names.
-  const windows = parseInt(parts.at(-3)!, 10);
+  const windowsRaw = parts.at(-3);
+  const created = parts.at(-2);
+  if (windowsRaw === undefined || created === undefined) return null;
+  const windows = parseInt(windowsRaw, 10);
   if (isNaN(windows)) return null;
   return {
     name: parts.slice(0, -3).join(TMUX_FIELD_SEPARATOR),
     windows,
-    created: parts.at(-2)!,
+    created,
     attached: parts.at(-1) === "1",
   };
 }
@@ -359,12 +362,17 @@ function parseWindowLine(line: string): TmuxWindow | null {
 function parsePaneLine(line: string): TmuxPane | null {
   const parts = line.split(TMUX_FIELD_SEPARATOR);
   if (parts.length < 6) return null;
-  const index = parseInt(parts[1]!, 10);
-  const width = parseInt(parts.at(-3)!, 10);
-  const height = parseInt(parts.at(-2)!, 10);
+  const id = parts[0];
+  const indexRaw = parts[1];
+  const widthRaw = parts.at(-3);
+  const heightRaw = parts.at(-2);
+  if (id === undefined || indexRaw === undefined || widthRaw === undefined || heightRaw === undefined) return null;
+  const index = parseInt(indexRaw, 10);
+  const width = parseInt(widthRaw, 10);
+  const height = parseInt(heightRaw, 10);
   if (isNaN(index) || isNaN(width) || isNaN(height)) return null;
   return {
-    id: parts[0]!,
+    id,
     index,
     cwd: parts.slice(2, -3).join(TMUX_FIELD_SEPARATOR),
     width,
@@ -421,7 +429,7 @@ export class TmuxAdapter implements LaunchLineObservation, SeatDelivery, PaneObs
     try {
       const out = await this.exec(`tmux new-session -d -P -F ${shellQuote("#{session_id} #{session_created}")} -s ${shellQuote(name)}${cwd != null ? ` -c ${shellQuote(cwd)}` : ""}`);
       const match = /^(\$\d+) (\d+)$/.exec(out.trim());
-      created = match ? { id: match[1]!, at: match[2]! } : null;
+      created = match?.[1] !== undefined && match[2] !== undefined ? { id: match[1], at: match[2] } : null;
     } catch (err) {
       return classifyWriteError(err);
     }
@@ -429,7 +437,7 @@ export class TmuxAdapter implements LaunchLineObservation, SeatDelivery, PaneObs
     let pane: string | null = null;
     try {
       const panes = await this.listPanes(name);
-      pane = panes.length === 1 ? panes[0]!.id : null;
+      pane = panes.length === 1 && panes[0] !== undefined ? panes[0].id : null;
       // #188: a fresh tmux server reuses pane ids, so a stale seat binding can name the new pane. That
       // probe could not be cleaned up safely later, so it is not used.
       if (pane && this.deliveryGuard?.maybeTarget(pane)) message = "New probe pane is named by a managed record; no input written.";
@@ -467,7 +475,7 @@ export class TmuxAdapter implements LaunchLineObservation, SeatDelivery, PaneObs
       const probePane = this.freshProbes.get(target);
       if (probePane && !guard.maybeTarget(target)) {
         const panes = await this.listPanes(target);
-        if (panes.length !== 1 || panes[0]!.id !== probePane) throw new Error("Private probe target changed; no input written.");
+        if (panes.length !== 1 || panes[0]?.id !== probePane) throw new Error("Private probe target changed; no input written.");
         // Awaited so a refusal inside the write (#188: the probe kill) returns as a result, not a throw.
         return await write(probePane, () => {});
       }
@@ -498,7 +506,7 @@ export class TmuxAdapter implements LaunchLineObservation, SeatDelivery, PaneObs
           throw error;
         }
         const pane = fresh ? created.pane : bound.pane;
-        if (!pane || panes.length !== 1 || panes[0]!.id !== pane) throw new Error("Managed pane identity unavailable or changed; no input written.");
+        if (!pane || panes.length !== 1 || panes[0]?.id !== pane) throw new Error("Managed pane identity unavailable or changed; no input written.");
         // Revalidate registry/occupant after the asynchronous observation. Write
         // to the immutable pane ID, not a session name which could be recycled.
         return guard.input(identity, () => write(pane, () => guard.checkInput(identity)));
@@ -669,7 +677,7 @@ export class TmuxAdapter implements LaunchLineObservation, SeatDelivery, PaneObs
     if (result.ok && this.deliveryGuard && env?.["OPENRIG_NODE_ID"]) {
       try {
         const panes = await this.listPanes(name);
-        if (panes.length === 1) this.freshManaged.set(name, {nodeId: mintNodeId(env["OPENRIG_NODE_ID"]), pane: panes[0]!.id});
+        if (panes.length === 1 && panes[0] !== undefined) this.freshManaged.set(name, {nodeId: mintNodeId(env["OPENRIG_NODE_ID"]), pane: panes[0].id});
       } catch { /* no fresh pane proof: subsequent writes remain refused */ }
     }
     return result;
@@ -1087,7 +1095,8 @@ export class TmuxAdapter implements LaunchLineObservation, SeatDelivery, PaneObs
   }
 
   async killSession(name: string): Promise<TmuxResult> {
-    if (this.deliveryGuard) {
+    const guard = this.deliveryGuard;
+    if (guard) {
       return this.guardedInput(name, async pane => {
         const stdout = await this.run(["tmux", "display-message", "-p", "-t", pane, "#{session_id}"], `tmux display-message -p -t ${shellQuote(pane)} '#{session_id}'`);
         const sessionId = stdout.trim();
@@ -1097,8 +1106,8 @@ export class TmuxAdapter implements LaunchLineObservation, SeatDelivery, PaneObs
           if (result.ok) { this.freshProbes.delete(name); this.freshProbes.delete(pane); this.freshManaged.delete(name); this.forgetLaunch(name); this.forgetLaunchesInPane(pane); }
           return result;
         };
-        if (this.freshProbes.get(name) === pane && !this.deliveryGuard!.maybeTarget(name) && !this.deliveryGuard!.maybeTarget(pane)) return kill();
-        return this.deliveryGuard!.input(this.freshManaged.get(name)?.nodeId ?? name, kill);
+        if (this.freshProbes.get(name) === pane && !guard.maybeTarget(name) && !guard.maybeTarget(pane)) return kill();
+        return guard.input(this.freshManaged.get(name)?.nodeId ?? name, kill);
       }, true);
     }
     return this.killSessionUnchecked(name);
@@ -1518,8 +1527,9 @@ export class TmuxAdapter implements LaunchLineObservation, SeatDelivery, PaneObs
         this.liveEscapeProbeKeys.delete(key);
       }
     }
-    if (confirmed.length !== 1) throw new Error("Cannot tell how this tmux prints '$' in the session environment.");
-    return confirmed[0]!;
+    const onlyConfirmed = confirmed[0];
+    if (confirmed.length !== 1 || onlyConfirmed === undefined) throw new Error("Cannot tell how this tmux prints '$' in the session environment.");
+    return onlyConfirmed;
   }
 
   /** Unset one scratch variable. A failure is named (the key only, never a value) and left for the next sweep. */
@@ -1713,7 +1723,7 @@ export class TmuxAdapter implements LaunchLineObservation, SeatDelivery, PaneObs
           cur = Number(m[1]);
           segments[cur] = [];
         } else if (cur >= 0) {
-          segments[cur]!.push(line);
+          segments[cur]?.push(line);
         }
       }
       chunk.forEach((t, k) => {

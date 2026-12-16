@@ -332,11 +332,13 @@ export class LiveContextHealthSource implements HealthObservationSource {
         const usage = usageByNode.get(node.id);
         if (!usage) continue;
         const currentEvidence = adaptContextUsageEvidence(node.id, usage, 0);
-        const liveSession = liveByNode.get(node.id)!;
+        const liveSession = liveByNode.get(node.id);
+        if (!liveSession) continue;
         const tenureStartedAt = this.deps.sessionRecords.currentTenureOf(node.id)?.bootAt.text ?? startedAt;
+        const usageSampledAt = usage.sampledAt;
         const evidence = usage.availability === "known"
           && usage.usedPercentage !== null
-          && usage.sampledAt !== null
+          && usageSampledAt !== null
           ? selectContextEpisodeEvidence([
               ...queryUsageSeries(this.deps.usageSamples, {
                 seatSession: liveSession.sessionName,
@@ -344,19 +346,25 @@ export class LiveContextHealthSource implements HealthObservationSource {
                 sinceIso: timeTextOf(startedAt),
                 limit: 10_000,
               })
-                .filter((sample) => sample.nodeId === node.id
-                  && sample.sampledAt !== null
-                  && Date.parse(sample.sampledAt.text) >= parseSqliteUtcMs(tenureStartedAt)
-                  && Date.parse(sample.sampledAt.text) <= Date.parse(usage.sampledAt!))
-                .map((sample, sourceOrder): HealthEvidenceReference => ({
+                .flatMap((sample) => {
+                  const sampleAt = sample.sampledAt;
+                  if (sample.nodeId !== node.id
+                    || sampleAt === null
+                    || Date.parse(sampleAt.text) < parseSqliteUtcMs(tenureStartedAt)
+                    || Date.parse(sampleAt.text) > Date.parse(usageSampledAt)) {
+                    return [];
+                  }
+                  return [{ sample, sampleAt }];
+                })
+                .map(({ sample, sampleAt }, sourceOrder): HealthEvidenceReference => ({
                   type: "context-usage",
                   sourceOrder,
-                  observedAt: sample.sampledAt?.text ?? null,
+                  observedAt: sampleAt.text,
                   nodeId: node.id,
                   sessionId: liveSession.sessionId,
                   usedPercentage: typeof sample.usedPercentage === "number" ? sample.usedPercentage : null,
                   available: sample.usedPercentage === null || typeof sample.usedPercentage === "number",
-                  fresh: Date.parse(evaluatedAt) - Date.parse(sample.sampledAt!.text)
+                  fresh: Date.parse(evaluatedAt) - Date.parse(sampleAt.text)
                     <= LIVE_CONTEXT_FRESHNESS_SECONDS * 1000,
                 })),
               { ...currentEvidence, sourceOrder: Number.MAX_SAFE_INTEGER },
@@ -395,33 +403,50 @@ function selectContextEpisodeEvidence(
   evidence: readonly HealthEvidenceReference[],
   warningPercent = CONTEXT_PRESSURE_PERCENT,
 ): HealthEvidenceReference[] {
-  const byTimestamp: Map<string, Extract<HealthEvidenceReference, { type: "context-usage" }>> = new Map();
+  type DatedContextSample = Extract<HealthEvidenceReference, { type: "context-usage" }> & {
+    observedAt: string;
+    usedPercentage: number;
+  };
+  const byTimestamp: Map<string, DatedContextSample> = new Map();
   for (const item of evidence) {
     if (item.type === "context-usage"
       && item.available
       && item.usedPercentage !== null
-      && item.observedAt !== null) byTimestamp.set(item.observedAt, item);
+      && item.observedAt !== null) {
+      byTimestamp.set(item.observedAt, {
+        ...item,
+        observedAt: item.observedAt,
+        usedPercentage: item.usedPercentage,
+      });
+    }
   }
   const samples = [...byTimestamp.values()]
-    .sort((a, b) => a.observedAt!.localeCompare(b.observedAt!, "en-US"));
+    .sort((a, b) => a.observedAt.localeCompare(b.observedAt, "en-US"));
   const latest = samples.at(-1);
-  if (!latest || latest.usedPercentage === null) return latest ? [latest] : [];
+  if (!latest) return [];
 
   let episodeEnd = latest.usedPercentage >= warningPercent ? samples.length - 1 : samples.length - 2;
-  while (episodeEnd >= 0 && (samples[episodeEnd]!.usedPercentage ?? -Infinity) < warningPercent) {
+  while (episodeEnd >= 0) {
+    const candidate = samples[episodeEnd];
+    if (!candidate || candidate.usedPercentage >= warningPercent) break;
     episodeEnd -= 1;
   }
   if (episodeEnd < 0) return [latest];
   let episodeStart = episodeEnd;
-  while (episodeStart > 0 && (samples[episodeStart - 1]!.usedPercentage ?? -Infinity) >= warningPercent) {
+  while (episodeStart > 0) {
+    const prev = samples[episodeStart - 1];
+    if (!prev || prev.usedPercentage < warningPercent) break;
     episodeStart -= 1;
   }
-  let peak = samples[episodeStart]!;
+  const startSample = samples[episodeStart];
+  if (!startSample) return [latest];
+  let peak = startSample;
   for (let index = episodeStart + 1; index <= episodeEnd; index += 1) {
-    if ((samples[index]!.usedPercentage ?? -Infinity) > (peak.usedPercentage ?? -Infinity)) peak = samples[index]!;
+    const candidate = samples[index];
+    if (candidate && candidate.usedPercentage > peak.usedPercentage) peak = candidate;
   }
-  return [...new Set([samples[episodeStart]!, peak, latest])]
-    .sort((a, b) => a.observedAt!.localeCompare(b.observedAt!, "en-US"))
+  return [...new Set([startSample, peak, latest])]
+    .sort((a, b) => a.observedAt.localeCompare(b.observedAt, "en-US"))
     .map((item, sourceOrder) => ({ ...item, sourceOrder }));
 }
 
@@ -528,7 +553,7 @@ function evaluateCoordination(
   observation: Extract<HealthDetectorObservation, { kind: "coordination-lineage" }>,
   policy: HealthPolicy,
 ): HealthRecord[] {
-  if (observation.ceremony) return [evaluatePassiveCeremony(observation, policy)];
+  if (observation.ceremony) return [evaluatePassiveCeremony(observation, observation.ceremony, policy)];
   const records: HealthRecord[] = [];
   const ratio = observation.productStateChanges === null ? null
     : observation.coordinationTransitions / Math.max(observation.productStateChanges, 1);
@@ -566,24 +591,28 @@ function evaluateCoordination(
   return records;
 }
 
-function evaluatePassiveCeremony(o: Extract<HealthDetectorObservation, { kind: "coordination-lineage" }>, policy: HealthPolicy): HealthRecord {
-  const c = structuredClone(o.ceremony!);
+function evaluatePassiveCeremony(
+  o: Extract<HealthDetectorObservation, { kind: "coordination-lineage" }>,
+  ceremony: NonNullable<Extract<HealthDetectorObservation, { kind: "coordination-lineage" }>["ceremony"]>,
+  policy: HealthPolicy,
+): HealthRecord {
+  const c = structuredClone(ceremony);
   const result = c.assessment?.result;
   const current = o.source.freshness.state === "fresh";
   const complete = c.missingFacts.length === 0 && !result?.missingFacts.length;
-  const known = current && complete && result?.conclusion === "established" && result.boundedAuthority !== null;
-  const ratio = known ? o.coordinationTransitions / Math.max(result.outcomes.length, 1) : null;
-  const cleared = current && complete && (result?.conclusion === "false-positive" || (known && (result.boundedAuthority || ratio! < policy.thresholds.ceremonyRatio)));
-  c.stage = cleared ? "cleared" : known ? "confirmed" : !current || c.assessment || c.missingFacts.length ? "indeterminate" : "needs-diagnosis";
+  const established = current && complete && result?.conclusion === "established" && result.boundedAuthority !== null ? result : null;
+  const ratio = established !== null ? o.coordinationTransitions / Math.max(established.outcomes.length, 1) : null;
+  const cleared = current && complete && (result?.conclusion === "false-positive" || (established !== null && ratio !== null && (established.boundedAuthority === true || ratio < policy.thresholds.ceremonyRatio)));
+  c.stage = cleared ? "cleared" : established !== null ? "confirmed" : !current || c.assessment || c.missingFacts.length ? "indeterminate" : "needs-diagnosis";
   const count = `${String(o.coordinationTransitions)} coordination transitions in the declared ${o.lineageId} handoff family`;
-  const explanation = ratio === null ? `${count}; no ratio is computed. Product progress and the selected SDLC boundary require agent judgment.`
-    : `${count} for ${String(result!.outcomes.length)} attributed meaningful product outcomes (${ratio.toFixed(1)}:1). Bounded authority: ${String(result!.boundedAuthority)}.`;
+  const explanation = ratio === null || established === null ? `${count}; no ratio is computed. Product progress and the selected SDLC boundary require agent judgment.`
+    : `${count} for ${String(established.outcomes.length)} attributed meaningful product outcomes (${ratio.toFixed(1)}:1). Bounded authority: ${String(established.boundedAuthority)}.`;
   return record({ ...o, ceremony: c, conditionCleared: cleared }, {
     detector: "process.ceremony-amplification", category: "process", severity: c.stage === "confirmed" ? "warning" : "info",
     status: c.stage === "confirmed" ? "active" : cleared ? "cleared" : "indeterminate", confidence: "medium",
     summary: `${c.stage === "needs-diagnosis" ? "Needs diagnosis: suspected ceremony amplification" : c.stage === "confirmed" ? "Confirmed ceremony signal from attributed progress" : cleared ? "Ceremony suspicion cleared by agent assessment" : "Ceremony assessment is indeterminate"} for ${o.lineageId}.`,
     threshold: `Candidate: coordinationTransitions >= ${String(policy.thresholds.ceremonyTransitions)}; confirmation requires attributed outcomes, ratio >= ${String(policy.thresholds.ceremonyRatio)}, and boundedAuthority = false. Counts alone never confirm.`,
-    explanation: `${explanation}${c.assessment ? ` Assessed by ${c.assessment.actor} at ${c.assessment.at}, transition ${String(c.assessment.transitionId)}. Boundary: ${result!.boundary}.` : ""} Missing facts: ${[...c.missingFacts, ...result?.missingFacts ?? [], ...(!current ? [`source freshness is ${o.source.freshness.state}`] : [])].join("; ") || (result ? "none declared by assessor" : "semantic outcome/boundary assessment pending")}.`,
+    explanation: `${explanation}${c.assessment && result ? ` Assessed by ${c.assessment.actor} at ${c.assessment.at}, transition ${String(c.assessment.transitionId)}. Boundary: ${result.boundary}.` : ""} Missing facts: ${[...c.missingFacts, ...result?.missingFacts ?? [], ...(!current ? [`source freshness is ${o.source.freshness.state}`] : [])].join("; ") || (result ? "none declared by assessor" : "semantic outcome/boundary assessment pending")}.`,
     suggestedInspection: `Read the normal scope/proof/workflow evidence and current authority; extend beyond this packet. Record a progress assessment with the existing diagnosis disposition for ${o.lineageId}.`,
   });
 }
@@ -660,20 +689,25 @@ function evaluateContext(
     .filter((item): item is typeof item & { usedPercentage: number; observedAt: string } =>
       item.available && item.usedPercentage != null && item.observedAt != null)
     .sort((a, b) => a.sourceOrder - b.sourceOrder || a.observedAt.localeCompare(b.observedAt, "en-US"));
-  if (samples.length === 0) return [];
+  const latest = samples.at(-1);
+  if (!latest) return [];
   const warningPercent = observation.warningPercent ?? CONTEXT_PRESSURE_PERCENT;
   const criticalPercent = observation.criticalPercent ?? CONTEXT_CRITICAL_PERCENT;
-  const latest = samples.at(-1)!;
   const active = latest.usedPercentage >= warningPercent;
   let pressureIndex = active ? samples.length - 1 : samples.length - 2;
-  while (pressureIndex >= 0 && samples[pressureIndex]!.usedPercentage < warningPercent) {
+  while (pressureIndex >= 0) {
+    const candidate = samples[pressureIndex];
+    if (!candidate || candidate.usedPercentage >= warningPercent) break;
     pressureIndex -= 1;
   }
   if (pressureIndex < 0) return [];
-  while (pressureIndex > 0 && samples[pressureIndex - 1]!.usedPercentage >= warningPercent) {
+  while (pressureIndex > 0) {
+    const prev = samples[pressureIndex - 1];
+    if (!prev || prev.usedPercentage < warningPercent) break;
     pressureIndex -= 1;
   }
-  const firstPressure = samples[pressureIndex]!;
+  const firstPressure = samples[pressureIndex];
+  if (!firstPressure) return [];
   const status: HealthStatus = active ? "active" : "cleared";
   const severity: HealthSeverity = Math.max(...samples.slice(pressureIndex).map((sample) => sample.usedPercentage)) >= criticalPercent
     ? "critical"

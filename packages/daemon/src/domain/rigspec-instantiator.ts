@@ -185,7 +185,7 @@ export class RigInstantiator {
     const instantiateWarnings: string[] = [];
 
     for (const logicalId of launchOrder) {
-      const result = await this.nodeLauncher.launchNode(rigId!, logicalId);
+      const result = await this.nodeLauncher.launchNode(rigId, logicalId);
       if (result.ok) {
         nodeResults.push({ logicalId, status: "launched" });
         launchedSessionNames.push(result.sessionName);
@@ -207,7 +207,7 @@ export class RigInstantiator {
             if (!stopped.ok) return; // Preserve custody when termination was refused/unverified.
           }
         }
-        deleteRigRecord({ transitions: this.rigRecordTransitions, broadcast: broadcastOver(this.eventBus) }, rigId!);
+        deleteRigRecord({ transitions: this.rigRecordTransitions, broadcast: broadcastOver(this.eventBus) }, rigId);
       };
       const guard = this.tmuxAdapter?.deliveryGuard;
       if (guard) await guard.lifecycle(Object.values(nodeIdMap), cleanup);
@@ -223,7 +223,7 @@ export class RigInstantiator {
     try {
       for (const specNode of spec.nodes) {
         const restorePolicy = specNode.restorePolicy ?? "resume_if_possible";
-        const sessions = this.sessionRecords.sessionsOfRig(rigId!);
+        const sessions = this.sessionRecords.sessionsOfRig(rigId);
         const nodeDbId = nodeIdMap[specNode.id];
         const session = sessions.find((s) => s.nodeId === nodeDbId);
         if (session) {
@@ -235,13 +235,13 @@ export class RigInstantiator {
     }
 
     // 6. Record the import: the roster and rig.imported in one commit (workspaces-43k2.34). The import stands if it fails, and says so.
-    const importWarning = recordRigImport(this.rigRecordTransitions, this.eventBus, rigId!, Object.values(nodeIdMap), { name: spec.name, version: spec.version });
+    const importWarning = recordRigImport(this.rigRecordTransitions, this.eventBus, rigId, Object.values(nodeIdMap), { name: spec.name, version: spec.version });
     if (importWarning) instantiateWarnings.push(importWarning);
 
     return {
       ok: true,
       result: {
-        rigId: rigId!,
+        rigId,
         specName: spec.name,
         specVersion: spec.version,
         nodes: nodeResults,
@@ -277,8 +277,9 @@ export class RigInstantiator {
         to = edge.from;
       }
 
-      if (adjacency[from]) {
-        adjacency[from]!.push(to);
+      const fromAdj = adjacency[from];
+      if (fromAdj) {
+        fromAdj.push(to);
         inDegree[to] = (inDegree[to] ?? 0) + 1;
       }
     }
@@ -290,7 +291,8 @@ export class RigInstantiator {
 
     const order: string[] = [];
     while (queue.length > 0) {
-      const current = queue.shift()!;
+      const current = queue.shift();
+      if (current === undefined) break;
       order.push(current);
 
       const neighbors = (adjacency[current] ?? []).slice().sort();
@@ -300,7 +302,8 @@ export class RigInstantiator {
           // Insert sorted
           let inserted = false;
           for (let i = 0; i < queue.length; i++) {
-            if (queue[i]!.localeCompare(neighbor) > 0) {
+            const existing = queue[i];
+            if (existing !== undefined && existing.localeCompare(neighbor) > 0) {
               queue.splice(i, 0, neighbor);
               inserted = true;
               break;
@@ -871,6 +874,7 @@ export class PodRigInstantiator {
     }
 
     try {
+      const rigPermissionPolicy = rigSpec.permissionPolicy;
       const plan: TopologyMaterialization = {
         name: rigSpec.name,
         version: rigSpec.version,
@@ -879,10 +883,10 @@ export class PodRigInstantiator {
         suppressSummaryEvent: opts?.suppressSummaryEvent,
         workspace: rigSpec.workspace,
         managedBlocks: rigSpec.managedBlocks,
-        ...(rigSpec.permissionPolicy ? { rigPolicy: {
-          ref: rigSpec.permissionPolicy,
+        ...(rigPermissionPolicy ? { rigPolicy: {
+          ref: rigPermissionPolicy,
           declaringDir: rigRoot,
-          attachment: deferMaterialization(() => resolvePermissionPolicyAttachment(rigSpec.permissionPolicy!, rigRoot, { readFile: (p) => this.deps.fsOps.readFile(p) })),
+          attachment: deferMaterialization(() => resolvePermissionPolicyAttachment(rigPermissionPolicy, rigRoot, { readFile: (p) => this.deps.fsOps.readFile(p) })),
         } } : {}),
         pods: rigSpec.pods.map((pod) => ({
           id: pod.id,
@@ -891,10 +895,11 @@ export class PodRigInstantiator {
           continuityPolicy: pod.continuityPolicy,
           members: pod.members.map((member) => {
             const qualifiedId = qualifyLogicalId(pod.id, member.id);
+            const taskRef = opts?.memberTasks?.get(qualifiedId);
             return {
               logicalId: qualifiedId,
               options: deferMaterialization(() => this.materializedMemberOptions({ qualifiedId, member, rigRoot, cwdOverride: opts?.cwdOverride,
-                ...(opts?.memberTasks?.has(qualifiedId) ? { taskRef: opts.memberTasks.get(qualifiedId)! } : {}) })),
+                ...(taskRef !== undefined ? { taskRef } : {}) })),
               attachment: deferMaterialization(() => this.resolveMemberPolicyAttachment(member.permissionPolicy, rigSpec.permissionPolicy, rigRoot)),
             };
           }),
@@ -1176,7 +1181,11 @@ export class PodRigInstantiator {
     }
     const rigSpec = resolved.spec;
     if (absoluteCulture && cultureFile !== undefined) rigSpec.cultureFile = cultureFile;
-    const member = rigSpec.pods[0]!.members[0]!;
+    const targetPod = rigSpec.pods[0];
+    const member = targetPod?.members[0];
+    if (!targetPod || !member) {
+      return { ok: false, code: "validation_failed", errors: ["Validated pod spec must contain a pod and member."] };
+    }
     const qualifiedId = qualifyLogicalId(podNamespace, member.id);
 
     // 5. KEEP the per-member duplicate-logical-id guard (AC-3). The pod-exists
@@ -1262,7 +1271,7 @@ export class PodRigInstantiator {
     // 8. Feed the already-validated member and edges to the ONE creation
     // effect. Pod-local edges may name existing pod-mates, so they are checked
     // above against the live topology, then attached after schema validation.
-    rigSpec.pods[0]!.edges = declaredEdges;
+    targetPod.edges = declaredEdges;
     const materialized = await this.materializeValidatedSpec(rigSpec, rigRoot, preflight.warnings, {
       targetRigId: rigId,
       suppressSummaryEvent: true,
@@ -1376,8 +1385,9 @@ export class PodRigInstantiator {
     const resolvedSpec = resolveRigSpecForHost(rawSpec, this.resolveSpecHostSelector());
     if (!resolvedSpec.ok) return refuse(resolvedSpec.message);
     const rigSpec = resolvedSpec.spec;
-    const pod = rigSpec.pods[0]!;
-    const member = pod.members[0]!;
+    const pod = rigSpec.pods[0];
+    const member = pod?.members[0];
+    if (!pod || !member) return refuse("Validated retry spec must contain a pod and member.");
     // These overrides were not retained on the old node. Refuse to guess them or
     // introduce new startup/session-source behavior in a recovery request.
     // OF-45: a damaged saved session source is not "no source": the seat may have been declared fork/rebuild/agent_image,
@@ -1519,8 +1529,8 @@ export class PodRigInstantiator {
       const refusal = goneGenerationRefusal(this.deps.runningNameFacts, this.deps.rigRepo, rigSpec.name, priorGenerations);
       if (refusal) return { ok: false, code: "generation_unconfirmed", message: refusal.message };
     }
-    if (priorGenerations.length > 0) {
-      const stopped = await confirmStoppedGenerations(this.deps.runningNameFacts, this.deps.inventory, priorGenerations, tmuxProbe!, lifecycleHeldOf(this.deps.tmuxAdapter));
+    if (tmuxProbe && priorGenerations.length > 0) {
+      const stopped = await confirmStoppedGenerations(this.deps.runningNameFacts, this.deps.inventory, priorGenerations, tmuxProbe, lifecycleHeldOf(this.deps.tmuxAdapter));
       if (!stopped.ok) {
         return {
           ok: false,
@@ -1545,6 +1555,7 @@ export class PodRigInstantiator {
     let archivedCommits: { rigId: RigId; committed: Committed }[];
     try {
       const nonInterruptive = opts?.nonInterruptive ?? rigSpec.nonInterruptive;
+      const rigPermissionPolicy = rigSpec.permissionPolicy;
       const created = this.deps.materialization.createRigGeneration({
         name: rigSpec.name,
         installRoot: opts?.installRoot,
@@ -1553,10 +1564,10 @@ export class PodRigInstantiator {
         questionAutoAnswerMinutes: rigSpec.questionPolicy?.autoAnswerAfter,
         workspace: rigSpec.workspace,
         managedBlocks: rigSpec.managedBlocks,
-        ...(rigSpec.permissionPolicy ? { rigPolicy: {
-          ref: rigSpec.permissionPolicy,
+        ...(rigPermissionPolicy ? { rigPolicy: {
+          ref: rigPermissionPolicy,
           declaringDir: rigRoot,
-          attachment: deferMaterialization(() => resolvePermissionPolicyAttachment(rigSpec.permissionPolicy!, rigRoot, {
+          attachment: deferMaterialization(() => resolvePermissionPolicyAttachment(rigPermissionPolicy, rigRoot, {
             readFile: (p) => this.deps.fsOps.readFile(p),
           })),
         } } : {}),
@@ -1973,14 +1984,17 @@ export class PodRigInstantiator {
     const queue = allIds.filter((id) => inDegree[id] === 0).sort();
     const order: string[] = [];
     while (queue.length > 0) {
-      const current = queue.shift()!;
+      const current = queue.shift();
+      if (current === undefined) break;
       order.push(current);
       for (const neighbor of (adjacency[current] ?? []).sort()) {
-        inDegree[neighbor]! -= 1;
-        if (inDegree[neighbor] === 0) {
+        const nextInDegree = (inDegree[neighbor] ?? 0) - 1;
+        inDegree[neighbor] = nextInDegree;
+        if (nextInDegree === 0) {
           let inserted = false;
           for (let i = 0; i < queue.length; i++) {
-            if (queue[i]!.localeCompare(neighbor) > 0) { queue.splice(i, 0, neighbor); inserted = true; break; }
+            const existing = queue[i];
+            if (existing !== undefined && existing.localeCompare(neighbor) > 0) { queue.splice(i, 0, neighbor); inserted = true; break; }
           }
           if (!inserted) queue.push(neighbor);
         }

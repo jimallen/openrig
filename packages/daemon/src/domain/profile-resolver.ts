@@ -234,15 +234,15 @@ export function resolveNodeConfig(ctx: ResolutionContext): ResolutionResult {
 
   // 3. Resolve profile uses against the augmented pool
   const selectedResult = resolveProfileUses(profile, pool, errors, skippedTopology);
-  if (errors.length > 0) {
+  if (errors.length > 0 || selectedResult === null) {
     // Augment "skills: \"<id>\" not found in resource pool" errors
     // with the structural-rejection reason when the basename matches
     // a discovered-but-rejected SKILL.md directory. Operators see
     // exactly what to fix instead of a vague pool miss.
     const enhanced = errors.map((err) => {
       const m = /^Profile uses skills: "([^"]+)" not found in resource pool$/.exec(err);
-      if (!m) return err;
-      const ref = m[1]!;
+      const ref = m?.[1];
+      if (!m || ref === undefined) return err;
       const rejection = rejectedSkillsByBasename.get(ref);
       if (!rejection) return err;
       return `Profile uses skills: "${ref}" rejected — ${rejection.reason} (at ${rejection.path})`;
@@ -259,13 +259,14 @@ export function resolveNodeConfig(ctx: ResolutionContext): ResolutionResult {
   // folder, so a skipped folder's bytes could still reach the adapter through the profile's selection. Drop a
   // selection whose source is a skipped folder or inside one; a source elsewhere, such as a rig bundle, keeps it.
   const skippedDirs = skips.map((skip) => ({ real: realDir(ctx.catalogTreeReads, skip.sourceDir), dir: skip.sourceDir }));
-  for (let i = selectedResult!.skills.length - 1; i >= 0 && skippedDirs.length > 0; i--) {
-    const entry = selectedResult!.skills[i]!;
+  for (let i = selectedResult.skills.length - 1; i >= 0 && skippedDirs.length > 0; i--) {
+    const entry = selectedResult.skills[i];
+    if (entry === undefined) continue;
     const resource = entry.resource as SkillResource;
     const source = realDir(ctx.catalogTreeReads, nodePath.isAbsolute(resource.path) ? resource.path : nodePath.resolve(entry.sourcePath, resource.path));
     const skipped = skippedDirs.find(({ real }) => source === real || isWithin(real, source));
     if (!skipped) continue;
-    selectedResult!.skills.splice(i, 1);
+    selectedResult.skills.splice(i, 1);
     if (!skips.some((skip) => skip.id === entry.effectiveId && skip.selectedBy.length > 0)) {
       skillWarnings.push(`selected_skill_skipped: '${entry.effectiveId}' (selected by topology) is inside ${skipped.dir}, which has uncommitted content; a copy already projected is kept as it was, and the new content is not projected until it is committed or restored`);
     }
@@ -277,9 +278,9 @@ export function resolveNodeConfig(ctx: ResolutionContext): ResolutionResult {
       sourcePath: managed.sourceRoot,
       resource: { id: managed.id, path: nodePath.relative(managed.sourceRoot, managed.sourceDir) },
     };
-    const index = selectedResult!.skills.findIndex((entry) => entry.effectiveId === managed.id);
-    if (index >= 0) {
-      const existing = selectedResult!.skills[index]!;
+    const index = selectedResult.skills.findIndex((entry) => entry.effectiveId === managed.id);
+    const existing = index >= 0 ? selectedResult.skills[index] : undefined;
+    if (existing !== undefined) {
       const resource = existing.resource as SkillResource;
       const existingPath = nodePath.isAbsolute(resource.path)
         ? resource.path
@@ -329,15 +330,15 @@ export function resolveNodeConfig(ctx: ResolutionContext): ResolutionResult {
           errors: [`skill_identity_conflict: cannot compare topology selection '${managed.id}' at ${existingPath}: ${(err as Error).message}`],
         };
       }
-      selectedResult!.skills[index] = qualified;
+      selectedResult.skills[index] = qualified;
     }
-    else selectedResult!.skills.push(qualified);
+    else selectedResult.skills.push(qualified);
   }
-  selectedResult!.skills.sort((a, b) => a.effectiveId < b.effectiveId ? -1 : a.effectiveId > b.effectiveId ? 1 : 0);
+  selectedResult.skills.sort((a, b) => a.effectiveId < b.effectiveId ? -1 : a.effectiveId > b.effectiveId ? 1 : 0);
 
   // `uses.plugin_skills` narrows which of a selected plugin's skills the seat gets. The names are checked here for
   // every runtime, so a misspelt name fails preflight and launch with the plugin's real skill names, not silently.
-  const pluginSkillSelection = resolvePluginSkillSelection(ctx.catalogTreeReads, profileName, profile, pool, selectedResult!.plugins, runtime, ctx.homedir, ctx.pluginHome);
+  const pluginSkillSelection = resolvePluginSkillSelection(ctx.catalogTreeReads, profileName, profile, pool, selectedResult.plugins, runtime, ctx.homedir, ctx.pluginHome);
   if (!pluginSkillSelection.ok) return { ok: false, errors: pluginSkillSelection.errors };
 
   // A selected plugin's skills reach Claude Code and Codex seats through the managed
@@ -346,8 +347,8 @@ export function resolveNodeConfig(ctx: ResolutionContext): ResolutionResult {
   // A plugin_skills selection filters only this loadout; the plugin folder (its hooks and
   // every file they read) is still projected whole by the projection plan.
   if (runtime === "claude-code" || runtime === "codex") {
-    const selectedIds = new Set(selectedResult!.skills.map((skill) => skill.effectiveId));
-    for (const plugin of selectedResult!.plugins) {
+    const selectedIds = new Set(selectedResult.skills.map((skill) => skill.effectiveId));
+    for (const plugin of selectedResult.plugins) {
       const resource = plugin.resource as PluginResource;
       const include = pluginSkillSelection.byPlugin.get(plugin.effectiveId);
       const pluginSkills = resolvePluginSkills({
@@ -409,7 +410,7 @@ export function resolveNodeConfig(ctx: ResolutionContext): ResolutionResult {
       compactionStrategy: compactionResult.strategy,
       mechanic: mechanicResult.mechanic,
       lifecycle,
-      selectedResources: selectedResult!,
+      selectedResources: selectedResult,
       startup,
       resolvedSpecName: spec.name,
       resolvedSpecVersion: spec.version,
@@ -442,7 +443,8 @@ function resolvePluginSkillSelection(
   const field = `Profile "${profileName}" uses.plugin_skills`;
   for (const [ref, names] of Object.entries(profile.uses.pluginSkills ?? {})) {
     const pooled = pool.plugins.get(ref);
-    const plugin = pooled?.length === 1 ? selectedPlugins.find((selected) => selected.effectiveId === pooled[0]!.effectiveId) : undefined;
+    const singlePooled = pooled?.length === 1 ? pooled[0] : undefined;
+    const plugin = singlePooled !== undefined ? selectedPlugins.find((selected) => selected.effectiveId === singlePooled.effectiveId) : undefined;
     if (!plugin) {
       errors.push(`${field}: "${ref}" is not a plugin this profile selects in uses.plugins`);
       continue;
@@ -539,10 +541,10 @@ function buildResourcePool(base: ResolvedAgentSpec, imports: ResolvedAgentSpec[]
         // so a single import's resource can be referenced without qualification.
         // If a base resource exists, the base owns the unqualified id (no collision).
         // If multiple imports share the same unqualified id (no base), it's ambiguous.
-        if (!pool[cat].has(r.id)) {
+        const existing = pool[cat].get(r.id);
+        if (existing === undefined) {
           pool[cat].set(r.id, [{ effectiveId: r.id, sourceSpec: imp.spec.name, sourcePath: imp.sourcePath, resource: r as PoolEntry["resource"] }]);
         } else {
-          const existing = pool[cat].get(r.id)!;
           // Only add for ambiguity if the existing entry is NOT from the base spec
           const hasBase = existing.some((e) => e.sourceSpec === base.spec.name);
           if (!hasBase) {
@@ -595,11 +597,13 @@ function resolveProfileUses(
         errors.push(`Profile uses ${cat}: "${ref}" is ambiguous (declared in: ${sources}). Use a qualified id like "specname:${ref}"`);
         continue;
       }
+      const onlyEntry = entries[0];
+      if (onlyEntry === undefined) continue;
       result[cat].push({
-        effectiveId: entries[0]!.effectiveId,
-        sourceSpec: entries[0]!.sourceSpec,
-        sourcePath: entries[0]!.sourcePath,
-        resource: entries[0]!.resource,
+        effectiveId: onlyEntry.effectiveId,
+        sourceSpec: onlyEntry.sourceSpec,
+        sourcePath: onlyEntry.sourcePath,
+        resource: onlyEntry.resource,
       });
     }
   }

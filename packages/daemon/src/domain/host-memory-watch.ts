@@ -307,8 +307,8 @@ export function parseMemoryWatchProcessTable(raw: string): ProcessTableParseResu
   if (firstNonEmptyIdx === -1) {
     return { ok: false, reason: "empty_output" };
   }
-  const header = lines[firstNonEmptyIdx]!;
-  if (!PS_HEADER_RE.test(header)) {
+  const header = lines[firstNonEmptyIdx];
+  if (header === undefined || !PS_HEADER_RE.test(header)) {
     return { ok: false, reason: "invalid_header" };
   }
   const rows: ProcessMemoryRow[] = [];
@@ -321,10 +321,14 @@ export function parseMemoryWatchProcessTable(raw: string): ProcessTableParseResu
     }
   };
   for (let i = firstNonEmptyIdx + 1; i < lines.length; i += 1) {
-    const trimmed = lines[i]!.trim();
+    const rawLine = lines[i];
+    if (rawLine === undefined) continue;
+    const trimmed = rawLine.trim();
     if (trimmed.length === 0) continue;
     const match = PS_MEMORY_WATCH_ROW_RE.exec(trimmed);
-    if (!match) {
+    const rawUcomm = match?.[5];
+    const rawStartedAt = match?.[6];
+    if (!match || rawUcomm === undefined || rawStartedAt === undefined) {
       if (PS_TRAILING_ARGV_ROW_RE.test(trimmed)) {
         return { ok: false, reason: `malformed_row_at_line_${String(i + 1)}` };
       }
@@ -336,8 +340,8 @@ export function parseMemoryWatchProcessTable(raw: string): ProcessTableParseResu
     const rawUid = Number(match[3]);
     const uid = rawUid === 0 ? 0 : rawUid;
     const rssKiB = Number(match[4]);
-    const ucomm = match[5]!.trim();
-    const startedAt = match[6]!.trim();
+    const ucomm = rawUcomm.trim();
+    const startedAt = rawStartedAt.trim();
     // F1 (workspaces-x7u4): if lazy ucomm swallowed an earlier lstart + argv up to a trailing date token,
     // fail the ENTIRE snapshot closed so argv secrets can never be logged.
     if (PS_LSTART_FRAGMENT_RE.test(ucomm)) {
@@ -367,8 +371,9 @@ export function parseMemoryWatchProcessTable(raw: string): ProcessTableParseResu
     return { ok: false, reason: "unexpected_trailing_column_in_header" };
   }
   if (rows.length === 0) {
-    if (skippedReasons.length > 0) {
-      return { ok: false, reason: skippedReasons[0]! };
+    const firstSkippedReason = skippedReasons[0];
+    if (firstSkippedReason !== undefined) {
+      return { ok: false, reason: firstSkippedReason };
     }
     return { ok: false, reason: "zero_process_rows" };
   }
@@ -410,12 +415,22 @@ export function parseDarwinSwapUsage(raw: string): { readonly ok: true; readonly
   const totalMatch = /\btotal\s*=\s*([0-9]+(?:\.[0-9]+)?)\s*([BKMGT](?:i?B)?)\b/i.exec(raw);
   const usedMatch = /\bused\s*=\s*([0-9]+(?:\.[0-9]+)?)\s*([BKMGT](?:i?B)?)\b/i.exec(raw);
   const freeMatch = /\bfree\s*=\s*([0-9]+(?:\.[0-9]+)?)\s*([BKMGT](?:i?B)?)\b/i.exec(raw);
-  if (!totalMatch || !usedMatch || !freeMatch) {
+  const totalNum = totalMatch?.[1];
+  const totalUnit = totalMatch?.[2];
+  const usedNum = usedMatch?.[1];
+  const usedUnit = usedMatch?.[2];
+  const freeNum = freeMatch?.[1];
+  const freeUnit = freeMatch?.[2];
+  if (
+    totalNum === undefined || totalUnit === undefined
+    || usedNum === undefined || usedUnit === undefined
+    || freeNum === undefined || freeUnit === undefined
+  ) {
     return { ok: false, reason: "unparseable_darwin_swapusage" };
   }
-  const total = parseByteUnit(totalMatch[1]!, totalMatch[2]!);
-  const used = parseByteUnit(usedMatch[1]!, usedMatch[2]!);
-  const free = parseByteUnit(freeMatch[1]!, freeMatch[2]!);
+  const total = parseByteUnit(totalNum, totalUnit);
+  const used = parseByteUnit(usedNum, usedUnit);
+  const free = parseByteUnit(freeNum, freeUnit);
   if (total === null || used === null || free === null) {
     return { ok: false, reason: "invalid_darwin_swapusage_numbers" };
   }
@@ -464,8 +479,8 @@ export function parseLinuxMeminfo(raw: string): HostMemoryObservation {
   const valuesKiB: Map<string, number> = new Map();
   for (const line of raw.split(/\r?\n/)) {
     const match = /^([A-Za-z0-9_()]+):\s+(\d+)\s*(kB)?$/.exec(line);
-    if (!match) continue;
-    const key = match[1]!;
+    const key = match?.[1];
+    if (!match || key === undefined) continue;
     const num = Number(match[2]);
     if (Number.isSafeInteger(num) && num >= 0) valuesKiB.set(key, num);
   }
@@ -678,13 +693,14 @@ function matchPathToOwner(
 ): ProcessOwnerAttribution | null {
   // 3a. Seat cwd match (longest matching cwd first; ambiguous across distinct seats -> skip to worktree/repo check).
   const seatHits = ctx.seats
-    .filter((s) => s.cwd !== null && s.cwd.length > 0 && surelyWithin(s.cwd, targetPath))
-    .sort((a, b) => (b.cwd?.length ?? 0) - (a.cwd?.length ?? 0));
-  if (seatHits.length > 0) {
-    const bestLen = seatHits[0]!.cwd!.length;
-    const tied = seatHits.filter((s) => s.cwd!.length === bestLen);
-    if (tied.length === 1) {
-      const winner = tied[0]!;
+    .flatMap((s) => (s.cwd !== null && s.cwd.length > 0 && surelyWithin(s.cwd, targetPath) ? [{ ...s, cwd: s.cwd }] : []))
+    .sort((a, b) => b.cwd.length - a.cwd.length);
+  const bestSeatHit = seatHits[0];
+  if (bestSeatHit !== undefined) {
+    const bestLen = bestSeatHit.cwd.length;
+    const tied = seatHits.filter((s) => s.cwd.length === bestLen);
+    const winner = tied.length === 1 ? tied[0] : undefined;
+    if (winner !== undefined) {
       // workspaces-a5487: if the matched seat's live panePid is present in rowsByPid yet pane_lineage did not match,
       // this non-orphan process is outside the seat's process tree (e.g. a child of a detached daemon) -> unowned.
       if (!isBuildOrphan && winner.panePid !== null && winner.panePid > 1 && ctx.rowsByPid.has(winner.panePid)) {
@@ -698,11 +714,12 @@ function matchPathToOwner(
   const wtHits = ctx.worktrees
     .filter((w) => w.path.length > 0 && surelyWithin(w.path, targetPath))
     .sort((a, b) => b.path.length - a.path.length);
-  if (wtHits.length > 0) {
-    const bestLen = wtHits[0]!.path.length;
+  const bestWtHit = wtHits[0];
+  if (bestWtHit !== undefined) {
+    const bestLen = bestWtHit.path.length;
     const tied = wtHits.filter((w) => w.path.length === bestLen);
-    if (tied.length === 1) {
-      const winner = tied[0]!;
+    const winner = tied.length === 1 ? tied[0] : undefined;
+    if (winner !== undefined) {
       return { rigId: winner.rigId, rigName: winner.rigName, seat: winner.seat, basis: "worktree_owner" };
     }
   }
@@ -711,12 +728,13 @@ function matchPathToOwner(
   const repoHits = ctx.repoRoots
     .filter((r) => r.repoRoot.length > 0 && surelyWithin(r.repoRoot, targetPath))
     .sort((a, b) => b.repoRoot.length - a.repoRoot.length);
-  if (repoHits.length > 0) {
-    const bestLen = repoHits[0]!.repoRoot.length;
+  const bestRepoHit = repoHits[0];
+  if (bestRepoHit !== undefined) {
+    const bestLen = bestRepoHit.repoRoot.length;
     const tied = repoHits.filter((r) => r.repoRoot.length === bestLen);
     const distinctRigs = new Set(tied.map((r) => r.rigId));
-    if (distinctRigs.size === 1) {
-      const winner = tied[0]!;
+    const winner = distinctRigs.size === 1 ? tied[0] : undefined;
+    if (winner !== undefined) {
       return { rigId: winner.rigId, rigName: winner.rigName, seat: null, basis: "rig_repo" };
     }
   }

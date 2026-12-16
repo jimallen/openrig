@@ -68,7 +68,9 @@ export class ChannelRecovery {
   run(): Promise<void> {
     if (this.pass) return this.pass;
     if (this.stopped || !this.coverage || !this.opts.token || !this.opts.channel) return Promise.resolve();
-    const pass = this.scan().catch(() => {
+    const { coverage } = this;
+    const { token, channel } = this.opts;
+    const pass = this.scan(coverage, token, channel).catch(() => {
       if (!this.stopped) { this.state = "incomplete"; this.reason = "storage-or-routing-failed"; }
     });
     this.pass = pass;
@@ -76,39 +78,52 @@ export class ChannelRecovery {
     return pass;
   }
 
-  private save(next: ChannelCoverage): void {
+  private save(channel: string, next: ChannelCoverage): void {
     if (this.stopped) return;
-    this.store.save(this.opts.channel!, next);
+    this.store.save(channel, next);
     this.coverage = next; // publish only after the atomic write succeeds
   }
 
-  private async scan(): Promise<void> {
-    if (this.coverage!.nextRetryAt && this.coverage!.nextRetryAt > this.now()) { this.state = "backoff"; return; }
+  private async scan(initialCoverage: ChannelCoverage, token: string, channel: string): Promise<void> {
+    let coverage = initialCoverage;
+    if (coverage.nextRetryAt && coverage.nextRetryAt > this.now()) { this.state = "backoff"; return; }
     const deadline = this.now() + 15_000;
     this.lastScanAt = new Date(this.now()).toISOString();
     this.state = "scanning"; this.reason = undefined;
-    if (!this.coverage!.pending) {
+    if (!coverage.pending) {
       // Leave recent posts for the next interval so ordinary visibility lag/clock skew
       // does not mark their timestamps covered before history can expose them.
       const upper = slackTimestamp(BigInt(Math.max(0, this.now() - 5000)) * 1000n);
-      if (slackMicros(upper)! <= slackMicros(this.coverage!.coveredThrough)!) { this.state = "pending"; return; }
-      this.save({ ...this.coverage!, nextRetryAt: undefined, pending: { upper, nextLatest: upper } });
+      const upperMicros = slackMicros(upper);
+      const coveredMicros = slackMicros(coverage.coveredThrough);
+      if (upperMicros === null || coveredMicros === null) {
+        this.state = "incomplete"; this.reason = "invalid-coverage-timestamp"; return;
+      }
+      if (upperMicros <= coveredMicros) { this.state = "pending"; return; }
+      coverage = { ...coverage, nextRetryAt: undefined, pending: { upper, nextLatest: upper } };
+      this.save(channel, coverage);
     }
     let entries = 0;
     for (let pages = 0; pages < 4 && !this.stopped && this.now() < deadline; pages++) {
-      const c = { ...this.coverage! };
-      const lower = slackMicros(c.coveredThrough)!;
-      const latest = slackMicros(c.pending!.nextLatest)!;
-      const r = await callWebApi("conversations.history", this.opts.token!, {
-        channel: this.opts.channel, oldest: slackTimestamp(lower > 0n ? lower - 1n : 0n),
-        latest: c.pending!.nextLatest, inclusive: false, limit: Math.min(25, 100 - entries),
+      const c = { ...coverage };
+      const pending = c.pending;
+      if (!pending) return;
+      const lower = slackMicros(c.coveredThrough);
+      const latest = slackMicros(pending.nextLatest);
+      if (lower === null || latest === null) {
+        this.state = "incomplete"; this.reason = "invalid-coverage-timestamp"; return;
+      }
+      const r = await callWebApi("conversations.history", token, {
+        channel, oldest: slackTimestamp(lower > 0n ? lower - 1n : 0n),
+        latest: pending.nextLatest, inclusive: false, limit: Math.min(25, 100 - entries),
       }, this.opts.transport, Math.min(5000, deadline - this.now()));
       if (this.stopped) return;
       if (!r.ok) {
         const known = ["missing_scope", "not_in_channel", "channel_not_found", "invalid_auth", "token_revoked"];
         this.reason = r.status === 429 ? "rate-limited" : known.includes(r.error ?? "") ? r.error : "history-api-unavailable";
         const retrySeconds = r.retryAfterSeconds ?? (r.status === 0 || r.status >= 500 ? 5 : 300);
-        this.save({ ...c, nextRetryAt: this.now() + retrySeconds * 1000 });
+        coverage = { ...c, nextRetryAt: this.now() + retrySeconds * 1000 };
+        this.save(channel, coverage);
         this.state = "backoff"; return;
       }
       const messages = r.json["messages"];
@@ -126,20 +141,26 @@ export class ChannelRecovery {
           !(messages as unknown[]).every(isValidHistoryMessage)) {
         this.state = "incomplete"; this.reason = "invalid-history-page"; return;
       }
-      const validMessages: HistoryMessage[] = (messages as unknown[]).filter(isValidHistoryMessage);
-      const ordered = [...validMessages].sort((a, b) => slackMicros(a.ts)! < slackMicros(b.ts)! ? -1 : 1);
+      const ordered = (messages as unknown[])
+        .filter(isValidHistoryMessage)
+        .flatMap((message) => {
+          const micros = slackMicros(message.ts);
+          return micros === null ? [] : [{ message, micros }];
+        })
+        .sort((a, b) => (a.micros < b.micros ? -1 : 1));
       const more = r.json["has_more"] === true || (typeof cursor === "string" && cursor.length > 0);
-      if (more && (!validMessages.length || slackMicros(ordered[0]?.ts)! <= lower)) {
+      const oldestInPage = ordered[0];
+      if (more && (!oldestInPage || oldestInPage.micros <= lower)) {
         this.state = "incomplete"; this.reason = "history-page-no-progress"; return;
       }
       // The page is valid; the flag describes unreachable older history. Retain that
       // qualification with the next durable page boundary rather than stalling forever.
       if (r.json["is_limited"] === true) c.historyLimited = true;
-      for (const message of ordered) {
+      for (const { message } of ordered) {
         if (this.stopped) return;
         if (this.now() >= deadline || entries >= 100) { this.state = "incomplete"; this.reason = "pass-budget"; return; }
         entries++;
-        const ev: SlackEvent = { ...message, channel: this.opts.channel!, recoveredAfterGap: true };
+        const ev: SlackEvent = { ...message, channel, recoveredAfterGap: true };
         // Broadcast replies are channel history too; preserve their thread routing.
         if (ev.thread_ts && ev.thread_ts !== ev.ts && ev.subtype !== "thread_broadcast") continue;
         if (!ingestDecision(ev).ingest) continue;
@@ -151,11 +172,13 @@ export class ChannelRecovery {
         if (landed.disposition === "accepted") this.accepted++;
         if (landed.disposition === "dead-lettered") this.deadLettered++;
       }
-      if (!more) {
-        this.save({ ...c, coveredThrough: c.pending!.upper, pending: undefined, nextRetryAt: undefined });
+      if (!more || !oldestInPage) {
+        coverage = { ...c, coveredThrough: pending.upper, pending: undefined, nextRetryAt: undefined };
+        this.save(channel, coverage);
         this.state = "scanned"; return;
       }
-      this.save({ ...c, pending: { upper: c.pending!.upper, nextLatest: ordered[0]!.ts }, nextRetryAt: undefined });
+      coverage = { ...c, pending: { upper: pending.upper, nextLatest: oldestInPage.message.ts }, nextRetryAt: undefined };
+      this.save(channel, coverage);
       if (entries >= 100) break;
     }
     if (!this.stopped) { this.state = "incomplete"; this.reason = "pass-budget"; }

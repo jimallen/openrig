@@ -59,6 +59,25 @@ export const NO_CONFUSING_VOID_EXPRESSION_FILES = [
   "packages/daemon/src/startup.ts",
 ];
 
+/** Monotone positive scope for @typescript-eslint/no-non-null-assertion (workspaces-oi4t.23.4+):
+ *  each cohort appends its files here until every typed file is covered and the rule moves into openrig/pattern-rules. */
+export const NO_NON_NULL_ASSERTION_FILES = [
+  "packages/daemon/src/adapters/claude-resume.ts",
+  "packages/daemon/src/adapters/seat-hops.ts",
+  "packages/daemon/src/adapters/tmux.ts",
+  "packages/daemon/src/domain/gateway/slack/channel-recovery.ts",
+  "packages/daemon/src/domain/health/health-detectors.ts",
+  "packages/daemon/src/domain/host-memory-watch.ts",
+  "packages/daemon/src/domain/native-process-lineage.ts",
+  "packages/daemon/src/domain/profile-resolver.ts",
+  "packages/daemon/src/domain/queue-repository.ts",
+  "packages/daemon/src/domain/queue-wake-ladder.ts",
+  "packages/daemon/src/domain/restore-orchestrator.ts",
+  "packages/daemon/src/domain/rigspec-instantiator.ts",
+  "packages/daemon/src/domain/session-transport.ts",
+  "packages/daemon/src/domain/usage-series.ts",
+];
+
 export default defineConfig(
   {
     name: "openrig/ignores",
@@ -127,6 +146,13 @@ export default defineConfig(
       "@typescript-eslint/no-non-null-asserted-nullish-coalescing": "error",
       "@typescript-eslint/no-useless-constructor": "error",
       "@typescript-eslint/prefer-literal-enum-member": "error",
+    },
+  },
+  {
+    name: "openrig/no-non-null-assertion-cohort",
+    files: NO_NON_NULL_ASSERTION_FILES,
+    rules: {
+      "@typescript-eslint/no-non-null-assertion": "error",
     },
   },
   {

@@ -3,7 +3,7 @@
 // taking effect again, a file left out of every group, a stale, ignored or raised debt record, a killed run read as a pass.
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import { ESLint } from "eslint";
 import tseslint from "typescript-eslint";
-import config, { NO_CONFUSING_VOID_EXPRESSION_FILES } from "../eslint.config.mjs";
+import config, { NO_CONFUSING_VOID_EXPRESSION_FILES, NO_NON_NULL_ASSERTION_FILES } from "../eslint.config.mjs";
 import {
   BASE_ENV, DAEMON_TEST_SHARDS_ENV, DAEMON_TEST_SHARD_MIN_FILES, DEFAULT_DAEMON_TEST_SHARDS, DEFAULT_MEMORY_GB, GROUPS, MEMORY_ENV,
   REST_PEAK_GB, SUPPRESSIONS_FILE, WIDE_CAP_DAEMON_TEST_SHARDS, baseRef, cacheKey, checkRecord, daemonTestShardsCount, eslintExtraArgs,
@@ -157,6 +157,30 @@ test("oi4t.23.60: no-confusing-void-expression is enabled at error on its positi
   assert.ok(
     result.messages.some((m) => m.ruleId === ruleName),
     `${ruleName} control must fire on concise void-returning arrow`,
+  );
+});
+
+test("oi4t.23.4: no-non-null-assertion is enabled at error on cohort files, off on JS, and detects a non-null assertion", async () => {
+  const rule = "@typescript-eslint/no-non-null-assertion";
+  assert.ok(NO_NON_NULL_ASSERTION_FILES.length >= 14, "cohort positive scope must list at least the 14 daemon_src cohort-1 files");
+  const eslint = new ESLint({ cwd: ROOT });
+  const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
+  assert.ok(javascript.rules[rule] === undefined || OFF.has(severity(javascript.rules[rule])), `${rule} must stay off JavaScript`);
+  for (const relPath of NO_NON_NULL_ASSERTION_FILES) {
+    const absPath = join(ROOT, relPath);
+    assert.ok(existsSync(absPath), `cohort file must exist on disk: ${relPath}`);
+    const cfg = await eslint.calculateConfigForFile(absPath);
+    assert.equal(severity(cfg.rules[rule]), 2, `${rule} must be enabled at error on cohort file ${relPath}`);
+  }
+  const samplePath = join(ROOT, NO_NON_NULL_ASSERTION_FILES[0]);
+  const original = readFileSync(samplePath, "utf8");
+  const [result] = await eslint.lintText(
+    `${original}\nconst oi4tMaybe: string | undefined = undefined;\nexport const oi4tBang: string = oi4tMaybe!;\n`,
+    { filePath: samplePath },
+  );
+  assert.ok(
+    result.messages.some((m) => m.ruleId === rule),
+    `${rule} control must fire on a non-null assertion in ${NO_NON_NULL_ASSERTION_FILES[0]} (got: ${result.messages.map((m) => m.ruleId).join(", ")})`,
   );
 });
 

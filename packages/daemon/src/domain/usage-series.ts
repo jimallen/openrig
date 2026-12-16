@@ -119,11 +119,13 @@ export function computeTopBurn(samples: UsageSamples, q: TopBurnQuery): TopBurnR
       }
       previousByNode.set(row.nodeId, cur);
     }
-    if (pairs === 0) {
+    const firstCtx = ctx[0];
+    const lastCtx = ctx.at(-1);
+    if (pairs === 0 || !firstCtx || !lastCtx) {
       unknown.push({ seatSession: seat, reason: "insufficient_samples" });
       continue;
     }
-    const spanHours = hoursBetween(ctx[0]!.capturedAt.text, ctx[ctx.length - 1]!.capturedAt.text);
+    const spanHours = hoursBetween(firstCtx.capturedAt.text, lastCtx.capturedAt.text);
     const tokensPerHour = spanHours > 0 ? tokensDelta / spanHours : 0;
 
     const windows: WindowVelocity[] = [];
@@ -136,9 +138,9 @@ export function computeTopBurn(samples: UsageSamples, q: TopBurnQuery): TopBurnR
       const rows = providerRows.filter(
         (r) => r.window === w,
       );
-      if (rows.length === 0) continue;
-      const first = rows[0]!;
-      const last = rows[rows.length - 1]!;
+      const first = rows[0];
+      const last = rows.at(-1);
+      if (!first || !last) continue;
       const wSpan = hoursBetween(first.capturedAt.text, last.capturedAt.text);
       const firstPercent = typeof first.windowUsedPercent === "number" ? first.windowUsedPercent : null;
       const lastPercent = typeof last.windowUsedPercent === "number" ? last.windowUsedPercent : null;
@@ -285,7 +287,8 @@ export function computeCostView(samples: UsageSamples, pi: PiUsage, q: { nowIso:
   const staleAfter = q.staleAfterMs ?? COST_STALE_AFTER_MS;
   const seats: SeatCost[] = [];
   for (const [seatSession, seatRows] of bySeat) {
-    const latest = seatRows[seatRows.length - 1]!;
+    const latest = seatRows.at(-1);
+    if (!latest) continue;
     if (seatRows.some((row) => (row.totalInputTokens !== null && typeof row.totalInputTokens !== "number") ||
       (row.totalOutputTokens !== null && typeof row.totalOutputTokens !== "number"))) {
       seats.push({ seatSession, runtime: null, status: "unknown", reason: "stored_numeric_unavailable" });
@@ -311,7 +314,9 @@ export function computeCostView(samples: UsageSamples, pi: PiUsage, q: { nowIso:
     }
     const estimates = session ? seatRows.filter((r): r is ContextCostSample & { clientCostEstimateUsd: number } =>
       r.nativeSessionId === session && typeof r.clientCostEstimateUsd === "number") : [];
-    if (estimates.length === 0) {
+    const firstEstimate = estimates[0];
+    const last = estimates.at(-1);
+    if (!session || !firstEstimate || !last) {
       seats.push({ seatSession, runtime: "claude-code", status: "absent",
         reason: !withCost ? "this daemon's usage series has no cost columns yet"
           : !session ? "the latest sample names no native session"
@@ -320,20 +325,21 @@ export function computeCostView(samples: UsageSamples, pi: PiUsage, q: { nowIso:
       continue;
     }
     let resets = 0;
-    let since = (estimates[0]!.sampledAt ?? estimates[0]!.capturedAt).text;
+    let since = (firstEstimate.sampledAt ?? firstEstimate.capturedAt).text;
     for (let i = 1; i < estimates.length; i += 1) {
-      if (estimates[i]!.clientCostEstimateUsd < estimates[i - 1]!.clientCostEstimateUsd) {
+      const curEstimate = estimates[i];
+      const prevEstimate = estimates[i - 1];
+      if (curEstimate && prevEstimate && curEstimate.clientCostEstimateUsd < prevEstimate.clientCostEstimateUsd) {
         resets += 1;
-        since = (estimates[i]!.sampledAt ?? estimates[i]!.capturedAt).text;
+        since = (curEstimate.sampledAt ?? curEstimate.capturedAt).text;
       }
     }
-    const last = estimates[estimates.length - 1]!;
     const lastAt = (last.sampledAt ?? last.capturedAt).text;
     const age = Number.isNaN(now) || Number.isNaN(Date.parse(lastAt)) ? null : Math.max(0, Math.round((now - Date.parse(lastAt)) / 1000));
     seats.push({
       seatSession, runtime: "claude-code", status: "reported", kind: "client-side estimate", source: "Claude statusline cost.total_cost_usd",
       costUsd: last.clientCostEstimateUsd,
-      window: { nativeSessionId: session!, since, asOf: lastAt },
+      window: { nativeSessionId: session, since, asOf: lastAt },
       coverage: "this native Claude session since its last reset, as Claude's client estimates it; not an invoice, and not the seat's other sessions",
       resets, stale: age === null ? true : age * 1000 > staleAfter, ageSeconds: age,
       tokens: { input: typeof last.totalInputTokens === "number" ? last.totalInputTokens : null,
@@ -369,7 +375,7 @@ function providerChargeView(pi: PiUsage, seat: string, piSession: string): PiPro
     : charged.length > 0 ? "partial"
     : !looked ? "none"
     : pending > 0 ? "pending" : "unavailable";
-  const priced = charged.filter((row) => row.costTotal !== null);
+  const priced = charged.filter((row): row is (typeof charged)[number] & { costTotal: number } => row.costTotal !== null);
   const distinct = (values: (string | null)[]) => [...new Set(values.filter((v): v is string => !!v))].sort();
   return {
     kind: "provider charge",
@@ -377,8 +383,8 @@ function providerChargeView(pi: PiUsage, seat: string, piSession: string): PiPro
     coverage: PI_PROVIDER_CHARGE_COVERAGE,
     status,
     ...(charged.length > 0 ? {
-      costUsd: charged.reduce((t, row) => t + row.totalCostUsd!, 0),
-      estimateForChargedUsd: priced.length === charged.length ? priced.reduce((t, row) => t + row.costTotal!, 0) : null,
+      costUsd: charged.reduce((t, row) => t + (row.totalCostUsd ?? 0), 0),
+      estimateForChargedUsd: priced.length === charged.length ? priced.reduce((t, row) => t + row.costTotal, 0) : null,
     } : {}),
     requests: {
       openRouter: rows.length, covered: covered.length, charged: charged.length, pending,
@@ -398,8 +404,8 @@ function providerChargeView(pi: PiUsage, seat: string, piSession: string): PiPro
 function piSeatCosts(pi: PiUsage, seatSession?: string): SeatCost[] {
   const latest = pi.latestSessions(seatSession);
   const sum = (rows: PiUsageEntry[]): number | null => {
-    const priced = rows.filter((r) => r.costTotal !== null);
-    return priced.length ? priced.reduce((total, r) => total + r.costTotal!, 0) : null;
+    const priced = rows.filter((r): r is PiUsageEntry & { costTotal: number } => r.costTotal !== null);
+    return priced.length ? priced.reduce((total, r) => total + r.costTotal, 0) : null;
   };
   return latest.map(({ seatSession: seat, piSessionId: piSession }) => {
     try {

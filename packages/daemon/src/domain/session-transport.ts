@@ -188,8 +188,8 @@ function truncateEvidence(text: string): string {
 
 function findPatternEvidence(lines: string[], patterns: RegExp[]): string | null {
   for (let i = lines.length - 1; i >= 0; i--) {
-    const line = lines[i]!;
-    if (patterns.some((pattern) => pattern.test(line))) return truncateEvidence(line);
+    const line = lines[i];
+    if (line !== undefined && patterns.some((pattern) => pattern.test(line))) return truncateEvidence(line);
   }
   return null;
 }
@@ -201,7 +201,8 @@ function findCurrentClaudeQuestion(paneContent: string): string | null {
   const lines = paneContent.split("\n").map(line => line.trimEnd()).filter(line => line.length > 0);
   if (lines.at(-1) !== CLAUDE_QUESTION_FOOTER) return null;
   for (let i = lines.length - 2; i >= 0; i--) {
-    const line = lines[i]!;
+    const line = lines[i];
+    if (line === undefined) break;
     if (/^❯ \d+\.\s+\S/.test(line)) return truncateEvidence(line);
     if (!/^(?: {2}\d+\.\s+\S| {5}\S|─{3,}$)/.test(line)) break;
   }
@@ -242,9 +243,10 @@ function findClaudeComposer(paneContent: string, options: ClassifyPaneOptions = 
   const lines = captured
     .map((line) => line.trimEnd()).filter((line) => line.trim().length > 0);
   let bar = lines.length - 1;
-  while (bar >= 0 && CLAUDE_STATUS_WARNINGS.some((pattern) => pattern.test(lines[bar]!.trim()))) bar--;
-  const supportedWarningFooter = lines[bar]?.trim() === "⏵⏵ accept edits on (shift+tab to cycle) · ← for agents";
-  const modeFooter = CLAUDE_MODE_FOOTER.test(lines[bar]?.trim() ?? "");
+  while (bar >= 0 && CLAUDE_STATUS_WARNINGS.some((pattern) => pattern.test((lines[bar] ?? "").trim()))) bar--;
+  const barTrimmed = lines[bar]?.trim() ?? "";
+  const supportedWarningFooter = barTrimmed === "⏵⏵ accept edits on (shift+tab to cycle) · ← for agents";
+  const modeFooter = CLAUDE_MODE_FOOTER.test(barTrimmed);
   let indent = /^([ \t]*)─{3,}$/.exec(lines[bar - 1] ?? "")?.[1];
   const framed = indent !== undefined;
   let prompt: string;
@@ -252,7 +254,7 @@ function findClaudeComposer(paneContent: string, options: ClassifyPaneOptions = 
   if (indent === undefined) {
     // The unframed Claude prompt has the same current status/task block.
     // Keep Codex footers and a bare prompt with no visible block on their old path.
-    if (bar < 2 || !CLAUDE_ANCHORED_MODE_FOOTER.test(lines[bar]!.trim())) return null;
+    if (bar < 2 || !CLAUDE_ANCHORED_MODE_FOOTER.test(barTrimmed)) return null;
     prompt = lines[bar - 1] ?? "";
     indent = /^([ \t]*)❯\s*$/.exec(prompt)?.[1];
     if (indent === undefined) return null;
@@ -260,7 +262,8 @@ function findClaudeComposer(paneContent: string, options: ClassifyPaneOptions = 
   } else {
     let upperAt = bar - 3;
     for (; upperAt >= 0; upperAt--) {
-      const upper = lines[upperAt]!;
+      const upper = lines[upperAt];
+      if (upper === undefined) continue;
       const input = lines[upperAt + 1] ?? "";
       if (upper.startsWith(indent) && /^─{3,}(?: .+ ─+)?$/.test(upper.slice(indent.length)) &&
           input.startsWith(`${indent}❯`) && /^❯(?:\s|$)/.test(input.slice(indent.length))) break;
@@ -269,13 +272,13 @@ function findClaudeComposer(paneContent: string, options: ClassifyPaneOptions = 
       // A visible empty prompt establishes an empty composer in a clipped pane;
       // otherwise the missing upper border can conceal a tall draft.
       const visibleInput = lines.slice(0, bar - 1);
-      if (!CLAUDE_ANCHORED_MODE_FOOTER.test(lines[bar]?.trim() ?? "")) return null;
+      if (!CLAUDE_ANCHORED_MODE_FOOTER.test(barTrimmed)) return null;
       const emptyPrompt = visibleInput.at(-1);
       if (emptyPrompt !== undefined && emptyPrompt.startsWith(indent) && /^❯\s*$/.test(emptyPrompt.slice(indent.length))) {
-        return { text: emptyPrompt.slice(indent.length), bar: lines[bar]!.trim(), framed, hasWarnings: bar < lines.length - 1,
+        return { text: emptyPrompt.slice(indent.length), bar: barTrimmed, framed, hasWarnings: bar < lines.length - 1,
           supportedWarningFooter, modeFooter, headSeen: true, liveStatus: null, clippedDraft: false };
       }
-      return { text: visibleInput.join("\n") || lines[bar - 1]!, bar: lines[bar]!.trim(), framed, hasWarnings: bar < lines.length - 1,
+      return { text: visibleInput.join("\n") || (lines[bar - 1] ?? ""), bar: barTrimmed, framed, hasWarnings: bar < lines.length - 1,
         supportedWarningFooter, modeFooter, headSeen: false, liveStatus: null, clippedDraft: true };
     }
     prompt = lines.slice(upperAt + 1, bar - 1).join("\n");
@@ -285,8 +288,9 @@ function findClaudeComposer(paneContent: string, options: ClassifyPaneOptions = 
   let liveStatus: string | null = null;
   let headSeen = false;
   for (let i = statusStart; i >= Math.max(0, lines.length - 20); i--) {
-    if (!lines[i]!.startsWith(indent)) break;
-    const line = lines[i]!.slice(indent.length);
+    const rawLine = lines[i];
+    if (rawLine === undefined || !rawLine.startsWith(indent)) break;
+    const line = rawLine.slice(indent.length);
     const livePatterns = options.timerlessStatusIsLive
       ? [CLAUDE_LIVE_STATUS_PATTERN, CLAUDE_TIMERLESS_STATUS_PATTERN, ...MID_WORK_PATTERNS]
       : [CLAUDE_LIVE_STATUS_PATTERN, ...MID_WORK_PATTERNS];
@@ -299,23 +303,25 @@ function findClaudeComposer(paneContent: string, options: ClassifyPaneOptions = 
     // or completed status ends this block; do not revive an older work row.
     if (!/^\s/.test(line)) { headSeen = true; break; }
   }
-  return { text: prompt.slice(indent.length), bar: lines[bar]!.trim(), framed, hasWarnings: bar < lines.length - 1, supportedWarningFooter, modeFooter, headSeen, liveStatus, clippedDraft: false };
+  return { text: prompt.slice(indent.length), bar: barTrimmed, framed, hasWarnings: bar < lines.length - 1, supportedWarningFooter, modeFooter, headSeen, liveStatus, clippedDraft: false };
 }
 
 function findPromptDraftBeforeFooter(paneContent: string): string | null {
   const rawLines = paneContent.split("\n").map((line) => line.trimEnd());
   let lastLineIndex = rawLines.length - 1;
-  while (lastLineIndex >= 0 && rawLines[lastLineIndex]!.trim().length === 0) {
+  while (lastLineIndex >= 0 && (rawLines[lastLineIndex] ?? "").trim().length === 0) {
     lastLineIndex--;
   }
   if (lastLineIndex <= 0) return null;
 
-  const footerLine = rawLines[lastLineIndex]!.trim();
+  const lastRawLine = rawLines[lastLineIndex];
+  if (lastRawLine === undefined) return null;
+  const footerLine = lastRawLine.trim();
   const footerIsIdle = IDLE_STATUS_BAR_PATTERNS.some((pattern) => pattern.test(footerLine));
   if (!footerIsIdle) return null;
 
-  const priorLine = rawLines[lastLineIndex - 1]!;
-  if (priorLine.trim().length === 0) return null;
+  const priorLine = rawLines[lastLineIndex - 1];
+  if (priorLine === undefined || priorLine.trim().length === 0) return null;
 
   const priorTrimmed = priorLine.trim();
   const looksLikeDraft = PROMPT_DRAFT_PATTERNS.some((pattern) => pattern.test(priorTrimmed));
@@ -346,10 +352,12 @@ function styledLines(styledPane: string): StyledCell[][] {
     for (const match of raw.matchAll(STYLED_ANSI_RE)) {
       for (const ch of raw.slice(offset, match.index)) cells.push({ ch, faint });
       offset = match.index + match[0].length;
-      if (match[3] !== "m" || match[2] !== "" || !/^[0-9;:]*$/.test(match[1] ?? "")) continue;
-      const codes = match[1]!.split(";");
+      const params = match[1];
+      if (match[3] !== "m" || match[2] !== "" || params === undefined || !/^[0-9;:]*$/.test(params)) continue;
+      const codes = params.split(";");
       for (let i = 0; i < codes.length; i++) {
-        const code = codes[i]!;
+        const code = codes[i];
+        if (code === undefined) continue;
         if (code === "38" || code === "48" || code === "58") { i += codes[i + 1] === "5" ? 2 : codes[i + 1] === "2" ? 4 : 0; continue; }
         if (code === "2") faint = true;
         else if (code === "" || code === "0" || code === "22") faint = false;
@@ -362,7 +370,10 @@ function styledLines(styledPane: string): StyledCell[][] {
 
 /** The last line that starts with a prompt glyph (`❯` or `›`), or -1. */
 function lastPromptLine(lines: string[]): number {
-  for (let i = lines.length - 1; i >= 0; i--) if (/^\s*[❯›]/.test(lines[i]!)) return i;
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const line = lines[i];
+    if (line !== undefined && /^\s*[❯›]/.test(line)) return i;
+  }
   return -1;
 }
 
@@ -371,9 +382,10 @@ function lastPromptLine(lines: string[]): number {
 export function promptTextIsFaint(styledPane: string): boolean {
   const lines = styledLines(styledPane);
   const last = lastPromptLine(lines.map((cells) => cells.map((cell) => cell.ch).join("")));
-  if (last < 0) return false;
-  const glyph = lines[last]!.findIndex((cell) => cell.ch === "❯" || cell.ch === "›");
-  const text = lines[last]!.slice(glyph + 1).filter((cell) => !/\s/.test(cell.ch));
+  const lastLine = last >= 0 ? lines[last] : undefined;
+  if (!lastLine) return false;
+  const glyph = lastLine.findIndex((cell) => cell.ch === "❯" || cell.ch === "›");
+  const text = lastLine.slice(glyph + 1).filter((cell) => !/\s/.test(cell.ch));
   return text.length > 0 && text.every((cell) => cell.faint);
 }
 
@@ -387,7 +399,10 @@ export function classifyStyledFrame(styledPane: string, options: ClassifyPaneOpt
   const composer = draftComposerLine(lines, asIs);
   if (composer === null || !promptTextIsFaint(styledPane)) return { frame, asIs, composer, suggestion: null };
   const last = lastPromptLine(lines);
-  lines[last] = /^\s*[❯›]/.exec(lines[last]!)![0];
+  const lastLine = last >= 0 ? lines[last] : undefined;
+  const prefixMatch = lastLine !== undefined ? /^\s*[❯›]/.exec(lastLine) : null;
+  if (!prefixMatch) return { frame, asIs, composer, suggestion: null };
+  lines[last] = prefixMatch[0];
   return { frame, asIs, composer, suggestion: classifyPaneActivity(lines.join("\n"), options) };
 }
 
@@ -395,8 +410,9 @@ export function classifyStyledFrame(styledPane: string, options: ClassifyPaneOpt
  *  line; otherwise null. Evidence is compacted and truncated, so callers compare this instead. */
 function draftComposerLine(lines: string[], verdict: PaneActivityClassification): string | null {
   const last = lastPromptLine(lines);
-  if (verdict.reason !== "prompt_draft" || last < 0 || verdict.evidence !== truncateEvidence(lines[last]!)) return null;
-  return lines[last]!.trim();
+  const lastLine = last >= 0 ? lines[last] : undefined;
+  if (verdict.reason !== "prompt_draft" || lastLine === undefined || verdict.evidence !== truncateEvidence(lastLine)) return null;
+  return lastLine.trim();
 }
 
 /** Recheck a Claude draft against its own styled frame, preserving the original on doubt. */
@@ -429,11 +445,17 @@ const CLAUDE_WRAPPED_REMOTE_CONTROL_TRAILER = /^\s*\/rc\s*$/;
 function withoutWrappedRemoteControlTrailer(paneContent: string): string {
   const lines = paneContent.split("\n");
   let last = lines.length - 1;
-  while (last >= 0 && (lines[last]!.trim().length === 0 || CLAUDE_STATUS_WARNINGS.some((pattern) => pattern.test(lines[last]!.trim())))) last--;
-  if (last < 1 || !CLAUDE_WRAPPED_REMOTE_CONTROL_TRAILER.test(lines[last]!)) return paneContent;
+  while (last >= 0) {
+    const trimmed = (lines[last] ?? "").trim();
+    if (trimmed.length !== 0 && !CLAUDE_STATUS_WARNINGS.some((pattern) => pattern.test(trimmed))) break;
+    last--;
+  }
+  const lastLine = last >= 1 ? lines[last] : undefined;
+  if (lastLine === undefined || !CLAUDE_WRAPPED_REMOTE_CONTROL_TRAILER.test(lastLine)) return paneContent;
   let footer = last - 1;
-  while (footer >= 0 && lines[footer]!.trim().length === 0) footer--;
-  if (footer < 0 || !CLAUDE_MODE_FOOTER.test(lines[footer]!.trim())) return paneContent;
+  while (footer >= 0 && (lines[footer] ?? "").trim().length === 0) footer--;
+  const footerLine = footer >= 0 ? lines[footer] : undefined;
+  if (footerLine === undefined || !CLAUDE_MODE_FOOTER.test(footerLine.trim())) return paneContent;
   return [...lines.slice(0, last), ...lines.slice(last + 1)].join("\n");
 }
 
@@ -632,11 +654,13 @@ const CODEX_JOB_ROW = /^(\d+) background terminals? running\b.*\/ps to view\b.*\
 export function detectBackgroundJobs(paneContent: string): BackgroundJobs | null {
   const lines = trimPaneLines(paneContent).slice(-PROMPT_SCAN_LINES);
   for (let i = lines.length - 1; i >= 0; i--) {
-    const line = lines[i]!;
+    const line = lines[i];
+    if (line === undefined) continue;
     const codex = CODEX_JOB_ROW.exec(line);
     if (codex) {
       const count = Number(codex[1]);
-      return count > 0 ? { count, evidence: truncateEvidence(line.split(" · ")[0]!.replace(/ running$/, "")) } : null;
+      const head = line.split(" · ")[0] ?? line;
+      return count > 0 ? { count, evidence: truncateEvidence(head.replace(/ running$/, "")) } : null;
     }
     if (!CLAUDE_MODE_FOOTER.test(line)) continue;
     // A right-aligned trailing status (`/rc`, `⚠ 2 warnings`, both) follows the chip after a run of 2+
@@ -904,9 +928,11 @@ function countEnvelopeOccurrences(transcript: string, expected: string, promptCl
     if (block?.join("\n").replace(/\s+/g, " ").trim() === expected) count++;
     block = null;
   };
+  const leadingWhitespace = (text: string): string => /^[ \t]*/.exec(text)?.[0] ?? "";
   for (let i = 0; i < lines.length; i++) {
-    const line = lines[i]!;
-    const indent = /^[ \t]*/.exec(line)![0].length;
+    const line = lines[i];
+    if (line === undefined) continue;
+    const indent = leadingWhitespace(line).length;
     const prompted = promptPrefix.test(line.slice(indent));
     const header = line.slice(indent).replace(promptPrefix, "");
     const atBoundary = (!block && !inAgentOutput) || indent <= blockIndent;
@@ -918,7 +944,7 @@ function countEnvelopeOccurrences(transcript: string, expected: string, promptCl
       blockIndent = indent;
       // Flat historical captures have no role columns; retain whole-block
       // equality there instead of treating their own header/body as output.
-      blockPrompted = prompted && /^[ \t]*/.exec(lines[i + 1] ?? "")![0].length > indent;
+      blockPrompted = prompted && leadingWhitespace(lines[i + 1] ?? "").length > indent;
       inAgentOutput = false;
     } else if (atBoundary && blockPrompted && line.trim().length > 0) {
       // Any nonblank boundary line is outside an indented user block. Deeper
@@ -939,28 +965,33 @@ function countEnvelopeOccurrences(transcript: string, expected: string, promptCl
  * continuation lines as submitted transcript, in either capture. If a capture
  * ends at a historical prompt with no later input marker, leave it unconfirmed. */
 function verificationTranscript(content: string | null, promptClass: string): string {
+  const leadingWhitespace = (text: string): string => /^[ \t]*/.exec(text)?.[0] ?? "";
   const indentedPrompt = new RegExp(`^([ \\t]*)[${promptClass}]`);
   const lines = (content ?? "").replace(/\r\n/g, "\n").split("\n");
   let inputAt = findComposerInputLineIndex(lines, promptClass);
   if (inputAt >= 0) {
-    let indent = /^[ \t]*/.exec(lines[inputAt]!)![0].length;
+    let indent = leadingWhitespace(lines[inputAt] ?? "").length;
     // Claude indents draft continuation lines. A quoted prompt on one of them
     // belongs to the enclosing input, not a new transcript/composer boundary.
     for (let i = inputAt - 1; i >= 0; i--) {
-      const prompt = indentedPrompt.exec(lines[i]!);
-      if (prompt && prompt[1]!.length < indent) {
+      const line = lines[i];
+      if (line === undefined) continue;
+      const prompt = indentedPrompt.exec(line);
+      const promptIndent = prompt?.[1];
+      if (promptIndent !== undefined && promptIndent.length < indent) {
         inputAt = i;
-        indent = prompt[1]!.length;
+        indent = promptIndent.length;
       }
     }
   }
   // A visible framed composer starts at its upper rule, not its prompt.
   // Keep quoted/indented rules in the message; require a matching lower frame.
   if (inputAt > 0) {
-    const indent = /^[ \t]*/.exec(lines[inputAt]!)![0];
+    const indent = leadingWhitespace(lines[inputAt] ?? "");
     const frame = (line: string) => line.startsWith(indent) &&
       /^─{3,}(?: .+ ─+)?$/.test(line.slice(indent.length).trimEnd());
-    if (frame(lines[inputAt - 1]!) && lines.slice(inputAt + 1).some(frame)) inputAt--;
+    const upperLine = lines[inputAt - 1];
+    if (upperLine !== undefined && frame(upperLine) && lines.slice(inputAt + 1).some(frame)) inputAt--;
   }
   return (inputAt < 0 ? lines : lines.slice(0, inputAt)).join("\n");
 }
@@ -1017,13 +1048,15 @@ export function hasExpectedStagedText(pane: string | null, expected: string, run
     // Unknown runtime: a composer block that mixes glyph kinds has no runtime to
     // say which line is live, so fail closed exactly as the pre-union check did.
     if (composerPromptIsAmbiguous(paneLines, currentInputAt, promptClass)) return false;
-    const inputLine = paneLines[currentInputAt]!.trimStart();
+    const rawInputLine = paneLines[currentInputAt];
+    if (rawInputLine === undefined) return false;
+    const inputLine = rawInputLine.trimStart();
     // The region is the last composer-marker line through the input box's closing separator
     // (a box-drawing line) or pane end — wrapped input continues below the marker; everything
     // ABOVE the marker is history and everything below the separator is hint-bar chrome.
     let regionEnd = paneLines.length;
     for (let i = currentInputAt + 1; i < paneLines.length; i++) {
-      const t = paneLines[i]!.trim();
+      const t = (paneLines[i] ?? "").trim();
       if (t.length >= 10 && /^[─═-]+$/.test(t)) { regionEnd = i; break; }
     }
     const region = paneLines.slice(currentInputAt, regionEnd).join("\n");
@@ -1070,7 +1103,7 @@ export function hasExpectedStagedText(pane: string | null, expected: string, run
           let acc = 0;
           boundary = 0;
           for (let i = srcLines.length - 1; i >= 0; i--) {
-            acc += norm(srcLines[i]!).length;
+            acc += norm(srcLines[i] ?? "").length;
             if (acc >= residual.length) { boundary = i; break; }
           }
         }
@@ -1094,8 +1127,9 @@ function promptAnswerStaged(pane: string | null, answer: string, runtime: string
   // Only the LAST prompt line of this runtime's glyph set can be the current input;
   // everything above it is transcript history, and another harness's glyph is not ours.
   const inputIndex = findComposerInputLineIndex(lines, promptClass);
-  if (inputIndex < 0) return false;
-  const input = lines[inputIndex]!.trimStart();
+  const rawInput = inputIndex >= 0 ? lines[inputIndex] : undefined;
+  if (rawInput === undefined) return false;
+  const input = rawInput.trimStart();
   // A numbered choice (`.` or `)`), e.g. `» 1)` or `❯ 1.`, is a menu selection, never the answer.
   if (composerNumberedChoicePattern(promptClass).test(input)) return false;
   // Where the input ends: Codex closes the composer on a blank line, Claude Code on a rule line.
@@ -1622,7 +1656,9 @@ export class SessionTransport {
     // Live rigs answer before archived ones (session-name lookup).
     const sessionRows = this.sessionNames.matches(sessionName);
 
-    if (sessionRows.length === 0) {
+    // The rows are newest first: the newest node holding the name answers, as in whoami.
+    const answer = sessionRows[0];
+    if (!answer) {
       return {
         ok: false,
         code: "not_found",
@@ -1633,18 +1669,19 @@ export class SessionTransport {
     // OF-209 + workspaces-k5id (Jim, 2026-12-07 "Return at once"): the name is only an ARCHIVED rig's seat while a live rig
     // carries that rig name. Whether the live rig never had the seat or removed it (`rig remove` / `rig shrink`), no seat
     // answers there now: refuse, queue nothing, with the true reason.
-    if (this.sessionNames.isNodeArchived(sessionRows[0]!.nodeId)) {
+    if (this.sessionNames.isNodeArchived(answer.nodeId)) {
       const history = this.seatHistory;
       if (!history) return { ok: false, code: "unavailable", error: "SessionTransport: seatHistory unavailable. Nothing was queued." };
       const liveRigs = history.liveRigsNamedBy(sessionName);
-      if (liveRigs.length > 0) {
+      const firstLiveRig = liveRigs[0];
+      if (firstLiveRig) {
         const removedRig = liveRigs.find((rig) => history.rigHadSeat(rig.id, sessionName));
         return {
           ok: false,
           code: "not_found",
           error: removedRig
             ? `seat ${sessionName} was removed from rig ${removedRig.name}. Nothing was queued. Check seat names with: rig ps --nodes`
-            : `no seat ${sessionName} in rig ${liveRigs[0]!.name} (only an archived rig of that name had it). Nothing was queued. Check seat names with: rig ps --nodes`,
+            : `no seat ${sessionName} in rig ${firstLiveRig.name} (only an archived rig of that name had it). Nothing was queued. Check seat names with: rig ps --nodes`,
         };
       }
     }
@@ -1658,8 +1695,6 @@ export class SessionTransport {
       };
     }
 
-    // The rows are newest first: the newest node holding the name answers, as in whoami.
-    const answer = sessionRows[0]!;
     const nodeRow = this.seatInventoryFacts.seatOfNode(answer.nodeId);
     const rig = nodeRow ? this.rigRepo.getRig(nodeRow.rig) : null;
     if (!nodeRow || !rig) {
@@ -1888,7 +1923,8 @@ export class SessionTransport {
     // A committed wake can be handed to the pump as well as sent directly.
     // Both paths must first establish that this caller owns every row.
     const wakeIds = opts?.ownsOutboxRow ? null : opts?.committedOutboxIds?.length ? opts.committedOutboxIds : opts?.deliveryId?.startsWith(WAKE_INTENT_PREFIX) ? [opts.deliveryId] : null;
-    if (wakeIds && (!opts?.deliveryCustody || wakeIds.some(id => !opts.deliveryCustody!.ids.includes(id)))) {
+    const wakeCustody = opts?.deliveryCustody;
+    if (wakeIds && (!wakeCustody || wakeIds.some(id => !wakeCustody.ids.includes(id)))) {
       return { ok: false, sessionName, sent: false, reason: "delivery_in_flight", error: "The wake does not hold delivery custody; no input was sent." };
     }
     const handOff = this.tmuxAdapter.messageHandOff?.takes(sessionName) ? this.tmuxAdapter.messageHandOff : null;
@@ -2465,7 +2501,8 @@ export class SessionTransport {
   /** Native comms step 3: the native attempt, or null to use tmux. */
   /** `clear` is read with no await before the write: false means a lifecycle lease arrived while this was deciding, so nothing is written. */
   private async sendNative(sessionName: string, text: string, custody: DeliveryCustody, opts: SendOpts | undefined, clear: () => boolean, writePossible: (possible: boolean) => void): Promise<SendResult | null> {
-    const inbox = this.nativeInbox!;
+    const inbox = this.nativeInbox;
+    if (!inbox) return null;
     const eligible = await inbox.eligibility(sessionName, opts?.expectedNodeId).catch(() => ({ ok: false as const, reason: "eligibility_error" }));
     if (!eligible.ok || !clear()) return null;
     const replayIds = opts?.committedOutboxIds ?? (opts?.deliveryId ? [opts.deliveryId] : []);
@@ -2998,11 +3035,12 @@ export class SessionTransport {
     // never retried from here (see HcDelivery). An audited prompt answer is the exception: it must reach a dialog that
     // `terminal.send` refuses, so it keeps the staged text, the check and the Enter, each with `blocked: "allow"`.
     // Until a daemon wires HcDelivery the adapter in hand is tmux's, so an hc-labelled row keeps the tmux-shaped calls.
+    const hcDelivery = this.hcDelivery;
     const hcSeat = sessionMeta.attachmentType === "hc" && this.hcDelivery !== undefined;
     const viaHc = hcSeat && !promptOverride;
     const hcPath = hcSeat ? { path: "hc" as const } : {};
     let hcVerified = false;
-    if (viaHc) {
+    if (viaHc && hcDelivery) {
       // Exactly once: an agent seat's message carries a short token derived from its delivery identity, so a send whose reply
       // was lost is settled by finding it on the screen and a retry of the same message finds its first landing (see
       // hc-delivery-token). Other seats (a plain terminal) take the text as it is. workspaces-aykx: so does a command-led text (a
@@ -3012,7 +3050,7 @@ export class SessionTransport {
       if (observed) observed.sentHash = hashSentText(hcText);
       const hcOutcome = await this.runStage(
         "session_transport.hc_submit",
-        () => { opts?.beforeWrite?.(); return this.hcDelivery!.deliver(sessionName, hcText, { ...(hcToken ? { token: hcToken } : {}), ...(pasteEchoes ? { pasteEchoes: true } : {}), ...(opts?.beforeWrite ? { beforeInput: opts.beforeWrite } : {}) }); },
+        () => { opts?.beforeWrite?.(); return hcDelivery.deliver(sessionName, hcText, { ...(hcToken ? { token: hcToken } : {}), ...(pasteEchoes ? { pasteEchoes: true } : {}), ...(opts?.beforeWrite ? { beforeInput: opts.beforeWrite } : {}) }); },
         (result) => result.state === "delivered" ? "ok" : "failed",
       );
       const refused = hcRefusal(sessionName, hcOutcome, waitMode ? waitEvidence : {});
@@ -3257,7 +3295,7 @@ export class SessionTransport {
     const unknown = { state: "unknown" as const, detail: "Claude runtime observation or older launch binding is unavailable" };
     try {
       const panes = await this.tmuxAdapter.listPanes(sessionName);
-      if (panes.length > 1 || (pane && panes.length === 1 && panes[0]!.id !== pane)) {
+      if (panes.length > 1 || (pane && panes.length === 1 && panes[0]?.id !== pane)) {
         return { state: "conflict", detail: "The session does not have the single expected bound pane" };
       }
       if (!pane || panes.length === 0) return unknown;
@@ -3267,7 +3305,7 @@ export class SessionTransport {
       // Refusal already has positive evidence; a later failed read cannot erase it.
       if (observation.state === "conflict" || observation.state === "idle_shell") return observation;
       const after = await this.tmuxAdapter.listPanes(sessionName);
-      if (after.length > 1 || (after.length === 1 && after[0]!.id !== pane)) return { state: "conflict", detail: "The bound pane changed during delivery verification" };
+      if (after.length > 1 || (after.length === 1 && after[0]?.id !== pane)) return { state: "conflict", detail: "The bound pane changed during delivery verification" };
       const currentPid = await this.tmuxAdapter.getPanePid(pane);
       if (panePid && currentPid && panePid !== currentPid) return { state: "conflict", detail: "The bound pane process changed during delivery verification" };
       return after.length === 0 || !sessionPid || !panePid || !currentPid ? unknown : observation;
@@ -3740,7 +3778,8 @@ export class SessionTransport {
         const indexes = queue[next++];
         if (indexes === undefined) return;
         for (const index of indexes) {
-          const session = resolved.sessions[index]!;
+          const session = resolved.sessions[index];
+          if (!session) continue;
           try {
             // (h) thread the resolved stampISO so send()'s delivered-latency calc measures from the SAME compose stamp the envelope carries.
             results[index] = await this.send(session.sessionName, perRecipientText(session.sessionName), { ...opts, stampISO,
