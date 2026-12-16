@@ -51,6 +51,7 @@ import { SqliteSeatCredentialStore, cryptoSeatCredentialSource } from "../src/ad
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 import { nodeLoopYield } from "../src/adapters/node-loop-yield.js";
+import { must } from "./helpers/must.js";
 function setupDb(): Database.Database {
   return createFullTestDb();
 }
@@ -251,12 +252,12 @@ describe("NodeLauncher", () => {
     // DB: session exists
     const sessions = sessionRegistry.getSessionsForRig(rig.id);
     expect(sessions).toHaveLength(1);
-    expect(sessions[0]!.status).toBe("running");
+    expect(must(sessions[0]).status).toBe("running");
 
     // DB: binding exists
     const fullRig = rigRepo.getRig(rig.id);
-    const launchedNode = fullRig!.nodes.find((n) => n.logicalId === "dev1-impl");
-    expect(launchedNode!.binding).not.toBeNull();
+    const launchedNode = must(fullRig).nodes.find((n) => n.logicalId === "dev1-impl");
+    expect(must(launchedNode).binding).not.toBeNull();
 
     // DB: event exists
     const events = db
@@ -266,7 +267,7 @@ describe("NodeLauncher", () => {
 
     // Subscriber notified
     expect(notifications).toHaveLength(1);
-    expect(notifications[0]!.type).toBe("node.launched");
+    expect(must(notifications[0]).type).toBe("node.launched");
   });
 
   // OF-183: the seat's CODEX_HOME symlinks the host-wide config.toml, so a launch used to mirror hook trust into it.
@@ -317,12 +318,12 @@ describe("NodeLauncher", () => {
       // long session names hash-compact to respect the SUN_LEN socket limit —
       // expect via the same helper, not the raw name
       expect(codexEnv?.["CODEX_HOME"]).toBe(
-        codexSeatHomePath(process.env["OPENRIG_HOME"]!, codexSession),
+        codexSeatHomePath(must(process.env["OPENRIG_HOME"]), codexSession),
       );
       // identity stamps still present alongside the new CODEX_HOME
       expect(codexEnv?.["OPENRIG_SESSION_NAME"]).toBe(codexSession);
       // the seat home is real and carries the shared auth by symlink
-      const auth = await fs.lstat(path.join(codexEnv!["CODEX_HOME"]!, "auth.json"));
+      const auth = await fs.lstat(path.join(must(must(codexEnv)["CODEX_HOME"]), "auth.json"));
       expect(auth.isSymbolicLink()).toBe(true);
 
       const claudeLaunch = await launcher.launchNode(rig.id, mintLogicalId("build-impl"));
@@ -405,8 +406,8 @@ describe("NodeLauncher", () => {
       const writer = new RecordingWriter(db, sessionRegistry);
       expect((await launcherWith(writer, failingPanes()).launchNode(rig.id, mintLogicalId("dev1-impl"))).ok).toBe(true);
       expect(writer.verdicts).toHaveLength(1);
-      expect(writer.verdicts[0]!.id).toEqual(seatId(rig.id, mintLogicalId("dev1-impl")));
-      expect(JSON.stringify(writer.verdicts[0]!.identity)).not.toContain(node.id);
+      expect(must(writer.verdicts[0]).id).toEqual(seatId(rig.id, mintLogicalId("dev1-impl")));
+      expect(JSON.stringify(must(writer.verdicts[0]).identity)).not.toContain(node.id);
       expect(db.prepare("SELECT COUNT(*) AS n FROM seat_identity_verdicts WHERE node_id = ?").get(node.id)).toEqual({ n: 1 });
     });
 
@@ -464,7 +465,7 @@ describe("NodeLauncher", () => {
 
     await launcher.launchNode(rig.id, mintLogicalId("dev1-impl"));
 
-    expect(createSpy.mock.calls[0]![0]).toBe("r01-dev1-impl");
+    expect(must(createSpy.mock.calls[0])[0]).toBe("r01-dev1-impl");
   });
 
   it("passes runtime hook env to tmux session creation without putting it in provider config", async () => {
@@ -482,7 +483,7 @@ describe("NodeLauncher", () => {
 
     await launcher.launchNode(rig.id, mintLogicalId("dev-qa"));
 
-    const launchedEnv = createSpy.mock.calls[0]![2]!;
+    const launchedEnv = must(must(createSpy.mock.calls[0])[2]);
     expect(Object.keys(launchedEnv).sort()).toEqual([
       "BEADS_ACTOR",
       "CODEX_HOME",
@@ -618,7 +619,7 @@ describe("NodeLauncher", () => {
 
     await launcher.launchNode(rig.id, mintLogicalId("dev1-impl"), { sessionName: mintSessionName("r99-custom1-worker") });
 
-    expect(createSpy.mock.calls[0]![0]).toBe("r99-custom1-worker");
+    expect(must(createSpy.mock.calls[0])[0]).toBe("r99-custom1-worker");
   });
 
   it("valid logical IDs 'orchestrator' and 'worker' produce launchable names", async () => {
@@ -634,8 +635,8 @@ describe("NodeLauncher", () => {
 
     expect(r1.ok).toBe(true);
     expect(r2.ok).toBe(true);
-    expect(createSpy.mock.calls[0]![0]).toBe("r01-orchestrator");
-    expect(createSpy.mock.calls[1]![0]).toBe("r01-worker");
+    expect(must(createSpy.mock.calls[0])[0]).toBe("r01-orchestrator");
+    expect(must(createSpy.mock.calls[1])[0]).toBe("r01-worker");
   });
 
   it("non-managed rig name is normalized to a managed session name", async () => {
@@ -648,7 +649,7 @@ describe("NodeLauncher", () => {
     const result = await launcher.launchNode(rig.id, mintLogicalId("worker"));
 
     expect(result.ok).toBe(true);
-    expect(createSpy.mock.calls[0]![0]).toBe("r00-badname-worker");
+    expect(must(createSpy.mock.calls[0])[0]).toBe("r00-badname-worker");
   });
 
   it("node not found -> error", async () => {
@@ -699,8 +700,8 @@ describe("NodeLauncher", () => {
     const sessions = sessionRegistry.getSessionsForRig(rig.id);
     expect(sessions).toHaveLength(0);
     const fullRig = rigRepo.getRig(rig.id);
-    const node = fullRig!.nodes.find((n) => n.logicalId === "dev1-impl");
-    expect(node!.binding).toBeNull();
+    const node = must(fullRig).nodes.find((n) => n.logicalId === "dev1-impl");
+    expect(must(node).binding).toBeNull();
     const events = db
       .prepare("SELECT * FROM events WHERE type = 'node.launched'")
       .all();
@@ -754,7 +755,7 @@ describe("NodeLauncher", () => {
       .prepare("SELECT * FROM events WHERE type = 'node.launched' AND rig_id = ?")
       .all(rig.id) as { payload: string }[];
     expect(events).toHaveLength(1);
-    const payload = JSON.parse(events[0]!.payload) as { type: string; rigId: string; logicalId: string };
+    const payload = JSON.parse(must(events[0]).payload) as { type: string; rigId: string; logicalId: string };
     expect(payload.type).toBe("node.launched");
     expect(payload.rigId).toBe(rig.id);
     expect(payload.logicalId).toBe("dev1-impl");
@@ -769,7 +770,7 @@ describe("NodeLauncher", () => {
     await launcher.launchNode(rig.id, mintLogicalId("dev1-impl"));
 
     expect(notifications).toHaveLength(1);
-    const event = notifications[0]!;
+    const event = must(notifications[0]);
     expect(event.type).toBe("node.launched");
     if (event.type === "node.launched") {
       expect(event.rigId).toBe(rig.id);
@@ -786,9 +787,9 @@ describe("NodeLauncher", () => {
     await launcher.launchNode(rig.id, mintLogicalId("dev1-impl"));
 
     const fullRig = rigRepo.getRig(rig.id);
-    const node = fullRig!.nodes.find((n) => n.logicalId === "dev1-impl");
-    expect(node!.binding).not.toBeNull();
-    expect(node!.binding!.tmuxSession).toBe("r01-dev1-impl");
+    const node = must(fullRig).nodes.find((n) => n.logicalId === "dev1-impl");
+    expect(must(node).binding).not.toBeNull();
+    expect(must(must(node).binding).tmuxSession).toBe("r01-dev1-impl");
   });
 
   it("after launch, getSessionsForRig shows session with correct name", async () => {
@@ -799,7 +800,7 @@ describe("NodeLauncher", () => {
 
     const sessions = sessionRegistry.getSessionsForRig(rig.id);
     expect(sessions).toHaveLength(1);
-    expect(sessions[0]!.sessionName).toBe("r01-dev1-impl");
+    expect(must(sessions[0]).sessionName).toBe("r01-dev1-impl");
   });
 
   it("returns the newly created session when older sessions already exist for the node", async () => {
@@ -851,12 +852,12 @@ describe("NodeLauncher", () => {
     });
 
     expect(result.ok).toBe(true);
-    expect(createSpy.mock.calls[0]![0]).toBe("dev-impl@auth-feats");
+    expect(must(createSpy.mock.calls[0])[0]).toBe("dev-impl@auth-feats");
 
     // Session persisted with canonical name
     const sessions = sessionRegistry.getSessionsForRig(rig.id);
     expect(sessions).toHaveLength(1);
-    expect(sessions[0]!.sessionName).toBe("dev-impl@auth-feats");
+    expect(must(sessions[0]).sessionName).toBe("dev-impl@auth-feats");
   });
 
   it("constructor throws if services use mismatched db handles", () => {
@@ -982,8 +983,8 @@ describe("NodeLauncher", () => {
       expect(result.ok).toBe(true);
       if (result.ok) {
         expect(result.warnings).toBeDefined();
-        expect(result.warnings!.length).toBe(1);
-        expect(result.warnings![0]).toContain("Transcript directory creation failed");
+        expect(must(result.warnings).length).toBe(1);
+        expect(must(result.warnings)[0]).toContain("Transcript directory creation failed");
       }
     });
   });
@@ -1000,7 +1001,7 @@ describe("NodeLauncher", () => {
         );
         expect(result.ok).toBe(true);
         if (!result.ok) throw new Error(result.message);
-        expect(createSession.mock.calls[0]![2]?.["BEADS_ACTOR"]).toBe(result.sessionName);
+        expect(must(createSession.mock.calls[0])[2]?.["BEADS_ACTOR"]).toBe(result.sessionName);
       }
     });
 
@@ -1011,7 +1012,7 @@ describe("NodeLauncher", () => {
       const result = await createLauncher(mockTmuxAdapter({ createSession }), { BEADS_ACTOR: "operator-choice" })
         .launchNode(rig.id, mintLogicalId("dev1-impl"));
       expect(result.ok).toBe(true);
-      expect(result.ok && createSession.mock.calls[0]![2]?.["BEADS_ACTOR"]).toBe(result.ok && result.sessionName);
+      expect(result.ok && must(createSession.mock.calls[0])[2]?.["BEADS_ACTOR"]).toBe(result.ok && result.sessionName);
     });
 
     it("honors an explicitly injected runtime-specific Beads actor", async () => {
@@ -1022,7 +1023,7 @@ describe("NodeLauncher", () => {
       const launcher = composeNodeLauncher(composeRigRepository(db), { cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles, seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, sessionRegistry, sessionRecords: new SqliteSessionRecords(db), eventBus, tmuxAdapter: tmux, host: hostOfAdapter(tmux), sessionEnv: { BEADS_ACTOR: "parent-seat" }, runtimeSessionEnv: { "claude-code": { BEADS_ACTOR: "operator-choice" } }, db });
       const result = await launcher.launchNode(rig.id, mintLogicalId("dev1-impl"));
       expect(result.ok).toBe(true);
-      expect(createSession.mock.calls[0]![2]?.["BEADS_ACTOR"]).toBe("operator-choice");
+      expect(must(createSession.mock.calls[0])[2]?.["BEADS_ACTOR"]).toBe("operator-choice");
     });
 
     it("passes OPENRIG_NODE_ID and OPENRIG_SESSION_NAME to createSession", async () => {
@@ -1036,10 +1037,10 @@ describe("NodeLauncher", () => {
       expect(result.ok).toBe(true);
       expect(createSpy).toHaveBeenCalledOnce();
 
-      const envArg = createSpy.mock.calls[0]![2];
+      const envArg = must(createSpy.mock.calls[0])[2];
       expect(envArg).toBeDefined();
-      expect(envArg!["OPENRIG_NODE_ID"]).toBe(node.id);
-      expect(envArg!["OPENRIG_SESSION_NAME"]).toContain("dev1-impl");
+      expect(must(envArg)["OPENRIG_NODE_ID"]).toBe(node.id);
+      expect(must(envArg)["OPENRIG_SESSION_NAME"]).toContain("dev1-impl");
     });
   });
 
@@ -1169,7 +1170,7 @@ describe("NodeLauncher", () => {
       const result = await launchWith("codex", home, createSession);
       expect(result.ok).toBe(true);
       if (!result.ok) throw new Error(result.message);
-      expect(createSession.mock.calls[0]![2]?.["CODEX_HOME"]).toBe(codexSeatHomePath(home, result.sessionName));
+      expect(must(createSession.mock.calls[0])[2]?.["CODEX_HOME"]).toBe(codexSeatHomePath(home, result.sessionName));
       expect((result.warnings ?? []).some((w) => w.includes(CODEX_MARKER))).toBe(false);
     });
 
@@ -1295,7 +1296,7 @@ describe("NodeLauncher", () => {
       expect(!result.ok && result.message).toContain(`Create the folder ${gone}, then launch it again.`);
       expect(createSpy).not.toHaveBeenCalled();
       expect(sessionRegistry.getSessionsForRig(rig.id)).toHaveLength(0);
-      expect(rigRepo.getRig(rig.id)!.nodes[0]!.binding).toBeNull();
+      expect(must(must(rigRepo.getRig(rig.id)).nodes[0]).binding).toBeNull();
     });
 
     it("a seat folder that is a file is refused with what is wrong, not told to create it", async () => {
@@ -1345,7 +1346,7 @@ describe("NodeLauncher", () => {
 
         expect(result.ok).toBe(true);
         expect((await fs.stat(seatDir)).isDirectory()).toBe(true);
-        expect(createSpy.mock.calls[0]![1]).toBe(seatDir);
+        expect(must(createSpy.mock.calls[0])[1]).toBe(seatDir);
       });
 
       const refused: [string, () => { rigName: string; project: string; seatDir: string }][] = [
@@ -1382,7 +1383,7 @@ describe("NodeLauncher", () => {
       const withDir = seatWithCwd(scratch);
       const createSpy = vi.fn<(name: string, cwd?: string) => Promise<TmuxResult>>().mockResolvedValue({ ok: true });
       expect((await createLauncher(mockTmuxAdapter({ createSession: createSpy })).launchNode(withDir.id, mintLogicalId("dev1-impl"))).ok).toBe(true);
-      expect(createSpy.mock.calls[0]![1]).toBe(scratch);
+      expect(must(createSpy.mock.calls[0])[1]).toBe(scratch);
 
       db.close();
       db = setupDb();
@@ -1392,7 +1393,7 @@ describe("NodeLauncher", () => {
       const noCwd = seatWithCwd(undefined);
       const secondSpy = vi.fn<(name: string, cwd?: string) => Promise<TmuxResult>>().mockResolvedValue({ ok: true });
       expect((await createLauncher(mockTmuxAdapter({ createSession: secondSpy })).launchNode(noCwd.id, mintLogicalId("dev1-impl"))).ok).toBe(true);
-      expect(secondSpy.mock.calls[0]![1]).toBeUndefined();
+      expect(must(secondSpy.mock.calls[0])[1]).toBeUndefined();
     });
   });
 

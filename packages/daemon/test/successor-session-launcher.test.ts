@@ -28,6 +28,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { codexSeatHomePath } from "../src/domain/provider/codex/codex-seat-home.js";
 import { fixedHostEnvironment, launchHostOf } from "./helpers/host-environment.js";
 import { stubOf } from "./helpers/tmux-stub.js";
+import { must } from "./helpers/must.js";
 
 // The private-pane regression below requires local tmux and zsh; no live server is contacted.
 const ZSH = spawnSync("sh", ["-c", "command -v zsh"], { encoding: "utf8" }).stdout.trim();
@@ -148,7 +149,7 @@ describe("SuccessorSessionLauncher", () => {
       departingSessionName: mintSessionName("dev-impl@rig"),
     });
     expect(result.ok).toBe(true);
-    expect((respawnPane.mock.calls[0]![2] as { env: Record<string, string> }).env["BEADS_ACTOR"]).toBe("operator-choice");
+    expect((must(respawnPane.mock.calls[0])[2] as { env: Record<string, string> }).env["BEADS_ACTOR"]).toBe("operator-choice");
   });
 
   it("uses the filtered provider environment for the successor", async () => {
@@ -160,7 +161,7 @@ describe("SuccessorSessionLauncher", () => {
       departingSessionName: mintSessionName("dev-impl@rig"),
     });
     expect(result.ok).toBe(true);
-    const env = respawnPane.mock.calls[0]![2]!.env;
+    const env = must(must(respawnPane.mock.calls[0])[2]).env;
     expect(env).toMatchObject({ OPENAI_API_KEY: "synthetic" });
     expect(env).not.toHaveProperty("OPENAI_API_KEY_EXTRA");
     expect(env).not.toHaveProperty("openai_api_key");
@@ -176,7 +177,7 @@ describe("SuccessorSessionLauncher", () => {
         departingSessionName: mintSessionName("dev-impl@rig"),
       });
       expect(res.ok).toBe(true);
-      expect(launchHarness.mock.calls[0]![0]).toMatchObject(expected);
+      expect(must(launchHarness.mock.calls[0])[0]).toMatchObject(expected);
     });
 
   it("MONEY PROOF (0.5.2-07): the successor's launch binding carries the SPEC-pinned model, not the runtime default", async () => {
@@ -190,7 +191,7 @@ describe("SuccessorSessionLauncher", () => {
     });
     expect(res.ok).toBe(true);
     expect(launchHarness).toHaveBeenCalledTimes(1);
-    const binding = launchHarness.mock.calls[0]![0] as { model?: string };
+    const binding = must(launchHarness.mock.calls[0])[0] as { model?: string };
     expect(binding.model).toBe("gpt-5.4-cheap");
   });
 
@@ -202,7 +203,7 @@ describe("SuccessorSessionLauncher", () => {
       node: { id: mintNodeId("node-1"), runtime: "claude-code", cwd: "/w", claudeConfigDir: seatHomes },
       departingSessionName: mintSessionName("dev-impl@rig"), occupantGeneration: "gen-2", seatCredential: credential,
     })).ok).toBe(true);
-    const opts = respawnPane.mock.calls[0]![2] as { env: Record<string, string>; unsetEnv?: string[] };
+    const opts = must(respawnPane.mock.calls[0])[2] as { env: Record<string, string>; unsetEnv?: string[] };
     expect(opts.env["OPENRIG_SEAT_CREDENTIAL"]).toBe(credential);
     expect(opts.env["OPENRIG_OCCUPANT_GENERATION"]).toBe("gen-2");
     expect(opts).not.toHaveProperty("unsetEnv");
@@ -216,18 +217,18 @@ describe("SuccessorSessionLauncher", () => {
       departingSessionName: mintSessionName("dev-impl@rig"),
     });
     expect(ok.ok).toBe(true);
-    expect((respawnPane.mock.calls[0]![2] as { env: Record<string, string> }).env["CLAUDE_CONFIG_DIR"]).toBe(seatHomes);
+    expect((must(respawnPane.mock.calls[0])[2] as { env: Record<string, string> }).env["CLAUDE_CONFIG_DIR"]).toBe(seatHomes);
     // workspaces-8en0: this successor carries no seat credential, so the retiree's is unset (the only name unset here).
-    expect((respawnPane.mock.calls[0]![2] as { unsetEnv?: string[] }).unsetEnv).toEqual(["OPENRIG_SEAT_CREDENTIAL"]);
+    expect((must(respawnPane.mock.calls[0])[2] as { unsetEnv?: string[] }).unsetEnv).toEqual(["OPENRIG_SEAT_CREDENTIAL"]);
 
     respawnPane.mockClear();
     await launcher(undefined, "/daemon-codex", { runtimeAdapters: claude }).createSuccessor({ beforeReplacement: () => {},
       node: { id: mintNodeId("node-1"), runtime: "claude-code", cwd: "/w" },
       departingSessionName: mintSessionName("dev-impl@rig"),
     });
-    expect((respawnPane.mock.calls[0]![2] as { env: Record<string, string> }).env).not.toHaveProperty("CLAUDE_CONFIG_DIR");
+    expect((must(respawnPane.mock.calls[0])[2] as { env: Record<string, string> }).env).not.toHaveProperty("CLAUDE_CONFIG_DIR");
     // A seat with no home of its own (e.g. after set-claude-home --clear) removes the session's earlier value (tmux keeps it).
-    expect((respawnPane.mock.calls[0]![2] as { unsetEnv?: string[] }).unsetEnv).toEqual(["CLAUDE_CONFIG_DIR", "OPENRIG_SEAT_CREDENTIAL"]);
+    expect((must(respawnPane.mock.calls[0])[2] as { unsetEnv?: string[] }).unsetEnv).toEqual(["CLAUDE_CONFIG_DIR", "OPENRIG_SEAT_CREDENTIAL"]);
 
     respawnPane.mockClear(); signalPaneProcess.mockClear();
     const refused = await launcher(undefined, "/daemon-codex", {
@@ -258,7 +259,7 @@ describe("SuccessorSessionLauncher", () => {
       expect(res.ok).toBe(true);
       const found = res.ok ? noModel(res.warnings) : [];
       expect(found).toHaveLength(1);
-      expect(found[0]!.startsWith(`${settings} sets no model and the seat has none of its own, `)).toBe(true);
+      expect(must(found[0]).startsWith(`${settings} sets no model and the seat has none of its own, `)).toBe(true);
       expect(found[0]).toContain("Pin one with: rig seat set-model dev-impl@rig --model <model>");
     }
 
@@ -417,7 +418,7 @@ describe("SuccessorSessionLauncher", () => {
       departingSessionName: mintSessionName("dev-impl@kernel"),
     });
     expect(res.ok).toBe(true);
-    expect(launchHarness.mock.calls[0]![0]).toMatchObject({ kernelAuthority: true, launchPosture: "full_bypass" });
+    expect(must(launchHarness.mock.calls[0])[0]).toMatchObject({ kernelAuthority: true, launchPosture: "full_bypass" });
   });
 
   it("the successor keeps the saved non-interruptive rig choice", async () => {
@@ -427,7 +428,7 @@ describe("SuccessorSessionLauncher", () => {
       departingSessionName: mintSessionName("dev-impl@rig"),
     });
     expect(res.ok).toBe(true);
-    expect(launchHarness.mock.calls[0]![0]).toMatchObject({ nonInterruptive: true, launchPosture: "full_bypass" });
+    expect(must(launchHarness.mock.calls[0])[0]).toMatchObject({ nonInterruptive: true, launchPosture: "full_bypass" });
   });
 
   it("#75: the successor's launch binding carries the configured effort", async () => {
@@ -438,7 +439,7 @@ describe("SuccessorSessionLauncher", () => {
     });
     expect(res.ok).toBe(true);
     expect(launchHarness).toHaveBeenCalledTimes(1);
-    const binding = launchHarness.mock.calls[0]![0] as { effort?: string };
+    const binding = must(launchHarness.mock.calls[0])[0] as { effort?: string };
     expect(binding.effort).toBe("high");
   });
 
@@ -449,10 +450,10 @@ describe("SuccessorSessionLauncher", () => {
       departingSessionName: mintSessionName("dev-impl@rig"),
     });
     expect(res.ok).toBe(true);
-    const binding = launchHarness.mock.calls[0]![0];
+    const binding = must(launchHarness.mock.calls[0])[0];
     if (remoteControl) expect(binding.remoteControl).toBe(true);
     else expect("remoteControl" in binding).toBe(false);
-    const opts = respawnPane.mock.calls[0]![2]!;
+    const opts = must(must(respawnPane.mock.calls[0])[2]);
     if (remoteControl) expect(opts.remoteControl).toBe(true);
     else expect("remoteControl" in opts).toBe(false);
   });
@@ -464,7 +465,7 @@ describe("SuccessorSessionLauncher", () => {
       departingSessionName: mintSessionName("dev-impl@rig"),
     });
     expect(res.ok).toBe(true);
-    const binding = launchHarness.mock.calls[0]![0];
+    const binding = must(launchHarness.mock.calls[0])[0];
     if (codeMode) expect(binding.codeMode).toBe(true);
     else expect("codeMode" in binding).toBe(false);
   });
@@ -476,7 +477,7 @@ describe("SuccessorSessionLauncher", () => {
       departingSessionName: mintSessionName("dev-impl@rig"),
     });
     expect(res.ok).toBe(true);
-    expect(launchHarness.mock.calls[0]![0].chrome).toBe(chrome);
+    expect(must(launchHarness.mock.calls[0])[0].chrome).toBe(chrome);
   });
 
   it.each([[true], [undefined]])("the successor's launch binding carries the seat's ask_in_modal declaration (%s)", async (askInModal) => {
@@ -486,7 +487,7 @@ describe("SuccessorSessionLauncher", () => {
       departingSessionName: mintSessionName("dev-impl@rig"),
     });
     expect(res.ok).toBe(true);
-    const binding = launchHarness.mock.calls[0]![0];
+    const binding = must(launchHarness.mock.calls[0])[0];
     if (askInModal) expect(binding.askInModal).toBe(true);
     else expect("askInModal" in binding).toBe(false);
   });
@@ -511,7 +512,7 @@ describe("SuccessorSessionLauncher", () => {
     // The DEPARTING session's pane is resolved (to take it over), then respawned in place.
     expect(listPanes).toHaveBeenCalledWith("dev-impl@rig");
     expect(respawnPane).toHaveBeenCalledTimes(1);
-    const [paneTarget, command, opts] = respawnPane.mock.calls[0]!;
+    const [paneTarget, command, opts] = must(respawnPane.mock.calls[0]);
     expect(paneTarget).toBe("%42");
     // KI-14: EXPLICIT blank shell — an undefined command re-runs the pane's creation command,
     // which on adopted panes is a full `codex … resume <old-token>` invocation.
@@ -537,13 +538,13 @@ describe("SuccessorSessionLauncher", () => {
     expect(holdPane).toHaveBeenCalledWith("%42");
     expect(signalPaneProcess).toHaveBeenCalledWith("%42", "TERM");
     expect(signalPaneProcess).not.toHaveBeenCalledWith("%42", "KILL");
-    expect(holdPane.mock.invocationCallOrder[0]!).toBeLessThan(signalPaneProcess.mock.invocationCallOrder[0]!);
-    expect(respawnPane.mock.invocationCallOrder[0]!).toBeGreaterThan(signalPaneProcess.mock.invocationCallOrder[0]!);
+    expect(must(holdPane.mock.invocationCallOrder[0])).toBeLessThan(must(signalPaneProcess.mock.invocationCallOrder[0]));
+    expect(must(respawnPane.mock.invocationCallOrder[0])).toBeGreaterThan(must(signalPaneProcess.mock.invocationCallOrder[0]));
 
     // launchHarness drives the harness into the SAME preserved session/pane; readiness ran; the
     // launch resume token is captured + returned (persisted at commit by the composer, never here).
     expect(launchHarness).toHaveBeenCalledTimes(1);
-    const [binding, launchOpts] = launchHarness.mock.calls[0]!;
+    const [binding, launchOpts] = must(launchHarness.mock.calls[0]);
     expect(binding).toMatchObject({ tmuxSession: "dev-impl@rig", tmuxPane: "%42", cwd: "/w" });
     expect(launchOpts).toMatchObject({ name: "dev-impl@rig" });
     expect(checkReady).toHaveBeenCalled();
@@ -552,8 +553,8 @@ describe("SuccessorSessionLauncher", () => {
     expect(res.tmuxSession).toBe("dev-impl@rig");
     expect(res.tmuxPane).toBe("%42");
     // Order: resolve departing pane → terminate → respawn in place → launch the harness into it.
-    expect(respawnPane.mock.invocationCallOrder[0]!).toBeGreaterThan(listPanes.mock.invocationCallOrder[0]!);
-    expect(launchHarness.mock.invocationCallOrder[0]!).toBeGreaterThan(respawnPane.mock.invocationCallOrder[0]!);
+    expect(must(respawnPane.mock.invocationCallOrder[0])).toBeGreaterThan(must(listPanes.mock.invocationCallOrder[0]));
+    expect(must(launchHarness.mock.invocationCallOrder[0])).toBeGreaterThan(must(respawnPane.mock.invocationCallOrder[0]));
 
     // Recorded as an ACTIVE, UNMANAGED discovery candidate on the PRESERVED name (commit rebinds to it);
     // no binding/session rows are created here — the commit is the sole rebind.
@@ -601,7 +602,7 @@ describe("SuccessorSessionLauncher", () => {
     });
 
     expect(result.ok).toBe(true);
-    expect(respawnPane.mock.calls[0]![2]?.env?.["OPENRIG_OCCUPANT_GENERATION"]).toBe("reserved-generation");
+    expect(must(respawnPane.mock.calls[0])[2]?.env?.["OPENRIG_OCCUPANT_GENERATION"]).toBe("reserved-generation");
   });
 
   it("CUTOVER forced fallback: retiree survives graceful SIGTERM → bounded SIGKILL, then respawns", async () => {
@@ -668,7 +669,7 @@ describe("SuccessorSessionLauncher", () => {
 
     expect(result).toMatchObject({ ok: false, replacementStarted: true });
     expect(replacementStarted).toHaveBeenCalledTimes(1);
-    expect(replacementStarted.mock.invocationCallOrder[0]!).toBeLessThan(respawnPane.mock.invocationCallOrder[0]!);
+    expect(must(replacementStarted.mock.invocationCallOrder[0])).toBeLessThan(must(respawnPane.mock.invocationCallOrder[0]));
   });
 
   it("UNWIND INVARIANT: a failed successor launch NEVER kills the retiree's preserved session — it stays re-wakeable from its session file", async () => {
@@ -916,10 +917,10 @@ describe("SuccessorSessionLauncher", () => {
       listPanes.mockResolvedValueOnce(pane("t5")).mockResolvedValue(pane("t6"));
       const res = await launcher().createSuccessor({ beforeReplacement: () => {}, node: { id: mintNodeId("n"), runtime: "codex", cwd: "/w" }, departingSessionName: mintSessionName("dev-impl@rig") });
       expect(res).toMatchObject({ ok: true, tmuxPane: "t6", tmuxSession: "dev-impl@rig" });
-      expect(respawnPane.mock.calls[0]![0], "the respawn is aimed at the retiree's pane").toBe("t5");
+      expect(must(respawnPane.mock.calls[0])[0], "the respawn is aimed at the retiree's pane").toBe("t5");
       expect(holdPane.mock.calls.map((c) => c[0]), "the retiree is held and stopped by its own id").toEqual(["t5"]);
       expect(getPaneCommand.mock.calls.map((c) => c[0]), "the blank-shell check reads the new pane").toEqual(["t6"]);
-      const binding = launchHarness.mock.calls[0]![0] as { tmuxPane?: string | null };
+      const binding = must(launchHarness.mock.calls[0])[0] as { tmuxPane?: string | null };
       expect(binding.tmuxPane).toBe("t6");
       expect(discoveryRepo.listDiscovered()[0]).toMatchObject({ tmuxSession: "dev-impl@rig", tmuxPane: "t6" });
     });
@@ -1093,7 +1094,7 @@ describe("SuccessorSessionLauncher", () => {
       });
       expect(res.ok).toBe(true);
       // The whole defect: `undefined` here delegates the successor's identity to pane history.
-      const [, command] = respawnPane.mock.calls[0]!;
+      const [, command] = must(respawnPane.mock.calls[0]);
       expect(command).toBe("/bin/zsh");
       // And the launch only proceeded because the pane was VERIFIED to be a shell.
       expect(getPaneCommand).toHaveBeenCalled();
@@ -1130,7 +1131,7 @@ describe("SuccessorSessionLauncher", () => {
         departingSessionName: mintSessionName("dev-guard@rig"),
       });
       expect(res.ok).toBe(true);
-      const [, command] = respawnPane.mock.calls[0]!;
+      const [, command] = must(respawnPane.mock.calls[0]);
       expect(command).toBe("/bin/tcsh");
       expect(launchHarness).toHaveBeenCalledTimes(1);
     });
@@ -1166,7 +1167,7 @@ describe("SuccessorSessionLauncher", () => {
         departingSessionName: mintSessionName("dev-guard@rig"),
       });
       expect(res.ok).toBe(true);
-      const [, command] = respawnPane.mock.calls[0]!;
+      const [, command] = must(respawnPane.mock.calls[0]);
       expect(command).toBe("/bin/sh");
     });
   });
@@ -1214,7 +1215,7 @@ describe("SuccessorSessionLauncher", () => {
       const probe = (cwd: string) => { judged.push(cwd); return null; };
       expect((await launcherWith(probe).createSuccessor({ beforeReplacement: () => {}, node: { id: mintNodeId("n"), runtime: "codex", cwd: "/w" }, departingSessionName: mintSessionName("a@r") })).ok).toBe(true);
       expect(judged).toEqual(["/w"]);
-      expect(respawnPane.mock.calls[0]![2]!.cwd).toBe("/w");
+      expect(must(must(respawnPane.mock.calls[0])[2]).cwd).toBe("/w");
       judged.length = 0;
       expect((await launcherWith(probe).createSuccessor({ beforeReplacement: () => {}, node: { id: mintNodeId("n"), runtime: "codex", cwd: null }, departingSessionName: mintSessionName("b@r") })).ok).toBe(true);
       expect(judged).toEqual([]);
@@ -1239,7 +1240,7 @@ describe("SuccessorSessionLauncher", () => {
   // Measured at base 936abf41b and at 792305f6: the respawn PATH was the daemon's own (/usr/bin:/bin), no <home>/rig-bin.
   describe("the git worktree shim at a handover (workspaces-o9o.50)", () => {
     const shimEnv = () => ({ OPENRIG_HOME: seatHomes, HOME: "/daemon-home", CODEX_HOME: "/daemon-codex", PATH: "/usr/bin:/bin" });
-    const respawnPath = () => (respawnPane.mock.calls[0]![2] as { env: Record<string, string> }).env["PATH"];
+    const respawnPath = () => (must(respawnPane.mock.calls[0])[2] as { env: Record<string, string> }).env["PATH"];
     const handOver = (overrides: Partial<ConstructorParameters<typeof SuccessorSessionLauncher>[2]>) =>
       launcher(undefined, "/daemon-codex", { sessionEnv: shimEnv(), ...overrides }).createSuccessor({ beforeReplacement: () => {},
         node: { id: mintNodeId("node-1"), runtime: "codex", cwd: "/w" },

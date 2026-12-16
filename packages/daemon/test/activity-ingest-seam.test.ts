@@ -14,6 +14,7 @@ import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteSeatLookup } from "../src/adapters/sqlite-seat-lookup.js";
 import { setContextValue } from "./helpers/context.js";
+import { must } from "./helpers/must.js";
 
 // OPR.0.5.5.19 A4 — ingest unification: hook events reach the ONE oracle through the
 // adapter seam; AgentActivityStore is reduced to the raw-event recorder. The store's
@@ -105,18 +106,18 @@ describe("S19 A4 — the mapping: store-normalized state → oracle evidence (on
   });
 
   it("running → working on the lifecycle-hooks rung", () => {
-    const ev = evidenceFromHookActivity({ ...base, activity: activity("running", AT) })!;
+    const ev = must(evidenceFromHookActivity({ ...base, activity: activity("running", AT) }));
     expect(ev.rung).toBe("lifecycle-hooks");
     expect(ev.activity).toBe("working");
     expect(ev.sourceId).toBe("claude-code:hooks");
   });
 
   it("idle → idle-at-prompt (a turn boundary, exactly-once semantics live at the source)", () => {
-    expect(evidenceFromHookActivity({ ...base, activity: activity("idle", AT) })!.activity).toBe("idle-at-prompt");
+    expect(must(evidenceFromHookActivity({ ...base, activity: activity("idle", AT) })).activity).toBe("idle-at-prompt");
   });
 
   it("needs_input → needs-input COUNT+reason on the hooks rung, never an activity value", () => {
-    const ev = evidenceFromHookActivity({ ...base, activity: activity("needs_input", AT, "permission prompt") })!;
+    const ev = must(evidenceFromHookActivity({ ...base, activity: activity("needs_input", AT, "permission prompt") }));
     expect(ev.activity).toBeUndefined();
     expect(ev.needsInput).toEqual({ count: 1, reason: "permission prompt" });
   });
@@ -132,10 +133,10 @@ describe("S19 A4 — the route feeds the ONE oracle (trace: one arbitration poin
     const { svc, post } = makeApp(clock);
     const res = await post("UserPromptSubmit", "running");
     expect(res.status).toBe(200);
-    expect(svc.getSeatState(SEAT)!.activity).toBe("working");
-    expect(svc.getSeatState(SEAT)!.decidedBy).toBe("lifecycle-hooks");
+    expect(must(svc.getSeatState(SEAT)).activity).toBe("working");
+    expect(must(svc.getSeatState(SEAT)).decidedBy).toBe("lifecycle-hooks");
     await post("Stop", "idle");
-    expect(svc.getSeatState(SEAT)!.activity).toBe("idle-at-prompt"); // turn boundary — instant, no debounce
+    expect(must(svc.getSeatState(SEAT)).activity).toBe("idle-at-prompt"); // turn boundary — instant, no debounce
   });
 
   it("a PermissionRequest-shaped hook surfaces needs-input beside the activity (authoritative rung)", async () => {
@@ -143,19 +144,19 @@ describe("S19 A4 — the route feeds the ONE oracle (trace: one arbitration poin
     const { svc, post } = makeApp(clock);
     await post("UserPromptSubmit", "running");
     await post("Notification", "needs_input");
-    const s = svc.getSeatState(SEAT)!;
+    const s = must(svc.getSeatState(SEAT));
     expect(s.activity).toBe("working"); // the turn is still in flight
     expect(s.needsInput.count).toBe(1);
     // A later turn boundary clears it:
     await post("Stop", "idle");
-    expect(svc.getSeatState(SEAT)!.needsInput.count).toBe(0);
+    expect(must(svc.getSeatState(SEAT)).needsInput.count).toBe(0);
   });
 
   it("KILLED RELAY (the supplement's risk specimen): hook silence goes rung-stale and sampling decides — never idle-forever", async () => {
     const clock = { now: 2_000_000 };
     const { svc, post } = makeApp(clock);
     await post("Stop", "idle"); // the relay's last words before dying
-    expect(svc.getSeatState(SEAT)!.activity).toBe("idle-at-prompt");
+    expect(must(svc.getSeatState(SEAT)).activity).toBe("idle-at-prompt");
     // The seat starts a new turn; the dead relay reports nothing. Sampling sees output.
     clock.now += HOOK_AUTHORITY_WINDOW_MS + 1_000;
     svc.reportEvidence({
@@ -163,7 +164,7 @@ describe("S19 A4 — the route feeds the ONE oracle (trace: one arbitration poin
       sourceId: "tmux:window-activity", seq: 999, observedAt: new Date(clock.now).toISOString(),
       activity: "working",
     });
-    const s = svc.getSeatState(SEAT)!;
+    const s = must(svc.getSeatState(SEAT));
     expect(s.activity).toBe("working");
     expect(s.decidedBy).toBe("window-sampling"); // rung-stale = fell through; the relay's death never freezes state
   });
@@ -181,6 +182,6 @@ describe("S19 A4 — the route feeds the ONE oracle (trace: one arbitration poin
       sourceId: "tmux:chrome", seq: 500, observedAt: new Date(clock.now).toISOString(),
       needsInput: { count: 2, reason: "usage limit" },
     });
-    expect(svc.getSeatState(SEAT)!.needsInput).toEqual({ count: 2, reason: "usage limit" });
+    expect(must(svc.getSeatState(SEAT)).needsInput).toEqual({ count: 2, reason: "usage limit" });
   });
 });

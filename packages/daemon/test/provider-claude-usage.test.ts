@@ -24,6 +24,7 @@ import { SqliteUsageSamples } from "../src/adapters/sqlite-usage-samples.js";
 import { nodeRunClaudeAuthStatus } from "../src/adapters/node-claude-auth-status.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { storedTimeOf } from "../src/domain/time-values.js";
+import { must } from "./helpers/must.js";
 
 function requiredPath(): string {
   const value = process.env["PATH"];
@@ -50,18 +51,18 @@ const authOk = (auth: Record<string, unknown> = {}, observedAt = NOW): UsageRead
 
 function windowsWith(samples: () => ClaudeWindowSample[], reads: UsageReadOutcome<ClaudeAuthAnswer>[] = []) {
   let n = 0;
-  return new ClaudeUsageWindows({ readIdentity: () => Promise.resolve(reads[Math.min(n++, reads.length - 1)]!), listSamples: samples, now: () => NOW });
+  return new ClaudeUsageWindows({ readIdentity: () => Promise.resolve(must(reads[Math.min(n++, reads.length - 1)])), listSamples: samples, now: () => NOW });
 }
 
 describe("Claude windows: the seats' status-line samples", () => {
   it("each window is the freshest sample across seats, observed at the sample's own time, naming its seat", () => {
     const samples = [sample("a@rig", "five_hour", 20, at(-3)), sample("b@rig", "five_hour", 25, at(-1)), sample("a@rig", "weekly", 85, at(-3))];
     const [row] = windowsWith(() => samples).project(NOW);
-    expect(row!.windows.map((w) => [w.window, w.usedPercent, w.observedAt, w.seatSession, w.level, w.freshness])).toEqual([
+    expect(must(row).windows.map((w) => [w.window, w.usedPercent, w.observedAt, w.seatSession, w.level, w.freshness])).toEqual([
       ["five_hour", 25, at(-1), "b@rig", "ok", "fresh"],
       ["weekly", 85, at(-3), "a@rig", "nearing", "fresh"],
     ]);
-    expect(row!.source).toEqual({ kind: "claude_statusline_samples", host: "local" });
+    expect(must(row).source).toEqual({ kind: "claude_statusline_samples", host: "local" });
   });
 
   it("ranks an unreadable sampledAt below any readable sample and keeps deterministic order among unreadable samples (workspaces-xi405)", () => {
@@ -69,8 +70,8 @@ describe("Claude windows: the seats' status-line samples", () => {
     const good = sample("z@rig", "weekly", 25, at(-1));
     for (const ordered of [[bad, good], [good, bad]]) {
       const [row] = windowsWith(() => ordered).project(NOW);
-      expect(row!.windows).toHaveLength(1);
-      expect(row!.windows[0]).toMatchObject({
+      expect(must(row).windows).toHaveLength(1);
+      expect(must(row).windows[0]).toMatchObject({
         window: "weekly",
         seatSession: "z@rig",
         usedPercent: 25,
@@ -82,35 +83,35 @@ describe("Claude windows: the seats' status-line samples", () => {
     // Even a stale readable sample outranks an unreadable one on an earlier seat name.
     const staleReadable = sample("z@rig", "weekly", 40, at(-30));
     const [staleRow] = windowsWith(() => [bad, staleReadable]).project(NOW);
-    expect(staleRow!.windows[0]).toMatchObject({ seatSession: "z@rig", observedAt: at(-30), freshness: "stale" });
+    expect(must(staleRow).windows[0]).toMatchObject({ seatSession: "z@rig", observedAt: at(-30), freshness: "stale" });
 
     // Two unreadable samples keep a deterministic seat-name order independent of input order.
     const badA = sample("a@rig", "weekly", 10, "garbage-a");
     const badZ = sample("z@rig", "weekly", 90, "garbage-z");
     for (const ordered of [[badZ, badA], [badA, badZ]]) {
       const [unreadableRow] = windowsWith(() => ordered).project(NOW);
-      expect(unreadableRow!.windows[0]).toMatchObject({ seatSession: "a@rig", observedAt: "garbage-a", freshness: "unavailable" });
+      expect(must(unreadableRow).windows[0]).toMatchObject({ seatSession: "a@rig", observedAt: "garbage-a", freshness: "unavailable" });
     }
   });
 
   it("an idle seat stops advancing, so its windows age to stale", () => {
     const [row] = windowsWith(() => [sample("a@rig", "weekly", 40, at(-20))]).project(NOW);
-    expect(row!.windows[0]).toMatchObject({ freshness: "stale", freshnessReason: "observed 20 min ago (fresh for 15 min)" });
-    expect(row!.currentAvailability).toBe("unknown");
+    expect(must(row).windows[0]).toMatchObject({ freshness: "stale", freshnessReason: "observed 20 min ago (fresh for 15 min)" });
+    expect(must(row).currentAvailability).toBe("unknown");
   });
 
   it("seats with different fresh windows (possibly different logins) make the level unknown; nothing is merged", () => {
     const samples = [sample("a@rig", "weekly", 10, at(-1), at(2000)), sample("b@rig", "weekly", 90, at(-2), at(5000))];
     const [row] = windowsWith(() => samples).project(NOW);
-    expect(row!.windows).toHaveLength(1);
-    expect(row!.windows[0]).toMatchObject({ usedPercent: 10, seatSession: "a@rig", level: "unknown",
+    expect(must(row).windows).toHaveLength(1);
+    expect(must(row).windows[0]).toMatchObject({ usedPercent: 10, seatSession: "a@rig", level: "unknown",
       levelReason: "Claude seats report different windows (possibly different logins): a@rig, b@rig",
       // Each disagreeing seat's own numbers, so which login is where reads from the row.
       disagreeingSeats: [{ seatSession: "b@rig", usedPercent: 90, resetsAt: at(5000), observedAt: at(-2) }] });
     // A stale disagreeing seat doesn't count.
     const [later] = windowsWith(() => [sample("a@rig", "weekly", 10, at(-1), at(2000)), sample("b@rig", "weekly", 90, at(-30), at(5000))]).project(NOW);
-    expect(later!.windows[0]!.level).toBe("ok");
-    expect(later!.windows[0]).not.toHaveProperty("disagreeingSeats");
+    expect(must(must(later).windows[0]).level).toBe("ok");
+    expect(must(later).windows[0]).not.toHaveProperty("disagreeingSeats");
   });
 
   it("treats two fresh seats with the same unparseable resets_at text as agreeing (workspaces-39r49 L141)", () => {
@@ -120,10 +121,10 @@ describe("Claude windows: the seats' status-line samples", () => {
       sample("b@rig", "weekly", 20, at(-2), unparseable),
     ];
     const [row] = windowsWith(() => samples).project(NOW);
-    expect(row!.windows).toHaveLength(1);
-    expect(row!.windows[0]!.level).toBe("ok");
-    expect(row!.windows[0]!.resetsAt).toBe(unparseable);
-    expect(row!.windows[0]).not.toHaveProperty("disagreeingSeats");
+    expect(must(row).windows).toHaveLength(1);
+    expect(must(must(row).windows[0]).level).toBe("ok");
+    expect(must(must(row).windows[0]).resetsAt).toBe(unparseable);
+    expect(must(row).windows[0]).not.toHaveProperty("disagreeingSeats");
   });
 
   // workspaces-pocg.15: each time is stored without milliseconds, the same moment as its canonical spelling, so the level and freshness are
@@ -132,17 +133,17 @@ describe("Claude windows: the seats' status-line samples", () => {
     const T = { aSampled: "2026-10-12T11:59:00Z", aReset: "2026-10-13T20:00:00Z", bSampled: "2026-10-12T11:58:00Z", bReset: "2026-10-15T00:00:00Z" };
     const samples = [sample("a@rig", "weekly", 10, T.aSampled, T.aReset), sample("b@rig", "weekly", 90, T.bSampled, T.bReset)];
     const [row] = windowsWith(() => samples).project(NOW);
-    expect(row!.observedAt).toBe(T.aSampled);
-    expect(row!.windows[0]).toMatchObject({ resetsAt: T.aReset, observedAt: T.aSampled });
-    expect(row!.windows[0]!.disagreeingSeats).toEqual([{ seatSession: "b@rig", usedPercent: 90, resetsAt: T.bReset, observedAt: T.bSampled }]);
-    expect(Object.keys(row!.windows[0]!.disagreeingSeats![0]!)).toEqual(["seatSession", "usedPercent", "resetsAt", "observedAt"]);
+    expect(must(row).observedAt).toBe(T.aSampled);
+    expect(must(row).windows[0]).toMatchObject({ resetsAt: T.aReset, observedAt: T.aSampled });
+    expect(must(must(row).windows[0]).disagreeingSeats).toEqual([{ seatSession: "b@rig", usedPercent: 90, resetsAt: T.bReset, observedAt: T.bSampled }]);
+    expect(Object.keys(must(must(must(must(row).windows[0]).disagreeingSeats)[0]))).toEqual(["seatSession", "usedPercent", "resetsAt", "observedAt"]);
     // A row frozen by a later login keeps its windows' times as the text too.
     let live = [sample("a@rig", "weekly", 50, T.aSampled, T.aReset)];
     const w = windowsWith(() => live, [authOk(), authOk({ email: "e***@example.test" }, at(5))]);
     await w.refresh();
     live = [sample("a@rig", "weekly", 70, at(4))];
     await w.refresh();
-    const frozen = w.project(at(5))[1]!;
+    const frozen = must(w.project(at(5))[1]);
     expect(frozen.observedAt).toBe(T.aSampled);
     expect(frozen.windows[0]).toMatchObject({ resetsAt: T.aReset, observedAt: T.aSampled });
   });
@@ -215,7 +216,7 @@ describe("Claude identity: claude auth status on refresh, joined and labelled, n
       latestFromSource: true,
       currentAvailability: "known",
     });
-    expect(row!.windows.map((w) => w.observedAt)).toEqual([at(-1), at(-1)]);
+    expect(must(row).windows.map((w) => w.observedAt)).toEqual([at(-1), at(-1)]);
     expect(row).not.toHaveProperty("unresolved");
   });
 
@@ -234,12 +235,12 @@ describe("Claude identity: claude auth status on refresh, joined and labelled, n
     live = [sample("a@rig", "weekly", 70, at(4))];
     await w.refresh();
     const rows = w.project(at(5));
-    expect(rows.map((r) => [(r.identity as { email: string }).email, r.windows[0]!.usedPercent, r.latestFromSource, r.windows[0]!.freshness])).toEqual([
+    expect(rows.map((r) => [(r.identity as { email: string }).email, must(r.windows[0]).usedPercent, r.latestFromSource, must(r.windows[0]).freshness])).toEqual([
       ["e***@example.test", 70, true, "fresh"],
       ["d***@example.test", 50, false, "stale"],
     ]);
-    expect(rows[1]!.windows[0]!.freshnessReason).toBe("a later read exists");
-    expect(rows[1]!.identityNote).toBe(`identity: the daemon's Claude login as of the refresh at ${NOW}; a refresh at ${at(5)} reported another login; windows as they were at ${NOW} (from a@rig)`);
+    expect(must(must(rows[1]).windows[0]).freshnessReason).toBe("a later read exists");
+    expect(must(rows[1]).identityNote).toBe(`identity: the daemon's Claude login as of the refresh at ${NOW}; a refresh at ${at(5)} reported another login; windows as they were at ${NOW} (from a@rig)`);
   });
 
   it("switching back to the earlier login makes its row current again; one email in two organisations is two rows", async () => {
@@ -257,7 +258,7 @@ describe("Claude identity: claude auth status on refresh, joined and labelled, n
     expect((await w.refresh()).refresh).toMatchObject({ outcome: "failed", reason: "not_logged_in" });
     const [row] = w.project(at(1));
     expect(row).toMatchObject({ identity: { orgId: "org-1" }, lastRefresh: { outcome: "failed", reason: "not_logged_in" } });
-    expect(row!.windows.every((x) => x.freshness === "fresh")).toBe(true);
+    expect(must(row).windows.every((x) => x.freshness === "fresh")).toBe(true);
   });
 
   it("overlapping refreshes share one identity read", async () => {
@@ -276,12 +277,12 @@ describe("LOW-4: a row a later read superseded ages to stale", () => {
       { ok: true as const, observedAt: at(1), account: ACCOUNT_ANSWER, rateLimits: rateLimitsAnswer({ accountId: "acct-2" }) },
     ];
     let n = 0;
-    const windows = new CodexUsageWindows({ now: () => NOW, read: () => Promise.resolve(outcomes[n++]!) });
+    const windows = new CodexUsageWindows({ now: () => NOW, read: () => Promise.resolve(must(outcomes[n++])) });
     await windows.refresh();
     await windows.refresh();
     const [older, latest] = windows.project(at(2));
-    expect(older!.windows.every((w) => w.freshness === "stale" && w.freshnessReason === "a later read exists")).toBe(true);
-    expect(latest!.windows.every((w) => w.freshness === "fresh")).toBe(true);
+    expect(must(older).windows.every((w) => w.freshness === "stale" && w.freshnessReason === "a later read exists")).toBe(true);
+    expect(must(latest).windows.every((w) => w.freshness === "fresh")).toBe(true);
   });
 });
 
@@ -379,8 +380,8 @@ describe("claudeAuthStatusReader against a fake claude", () => {
       await claudeAuthStatusReader((request) => { seen.push(request.env); return Promise.resolve({ code: 0, stdout: "", timedOut: false }); },
         createNodeHostEnvironment(() => "tmux"), { isExecutableFile: () => true }, { launchPath: "/opt/pin-bin", home: "/h", now: () => "t" })();
       expect(seen).toHaveLength(1);
-      expect(seen[0]!["PIN_43K2_KEEP"]).toBe("k");
-      expect(Object.keys(seen[0]!).filter((k) => k === "TMUX" || k === "TMUX_PANE")).toEqual([]);
+      expect(must(seen[0])["PIN_43K2_KEEP"]).toBe("k");
+      expect(Object.keys(must(seen[0])).filter((k) => k === "TMUX" || k === "TMUX_PANE")).toEqual([]);
     } finally {
       vi.unstubAllEnvs();
     }
