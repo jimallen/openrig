@@ -14,6 +14,7 @@ import { buildSlackAppManifest, FEATURE_SCOPES, BASELINE_REQUIRED_SCOPES } from 
 import { slackSurfaceStub, type SlackSurface } from "./helpers/slack-surface.js";
 import type { DaemonClient } from "../src/client.js";
 import { asDaemonClient } from "./helpers/mock-daemon-client.js";
+import { must } from "./helpers/must.js";
 const homes: string[] = [];
 afterEach(() => homes.splice(0).forEach((home) => rmSync(home, { recursive: true, force: true })));
 
@@ -113,7 +114,7 @@ describe("S10 CLI cutover — admin verbs route to the daemon", () => {
   it("refuses a shutdown without a reason before contacting the daemon", async () => {
     const { deps, posts } = makeDeps();
     const cmd = slackCommand(deps);
-    cmd.commands.find((command) => command.name() === "disable")!.exitOverride();
+    must(cmd.commands.find((command) => command.name() === "disable"), "disable command").exitOverride();
     await expect(run(cmd, ["disable"])).rejects.toThrow(/reason/);
     expect(posts).toHaveLength(0);
   });
@@ -121,7 +122,7 @@ describe("S10 CLI cutover — admin verbs route to the daemon", () => {
   it("records unavailable verification honestly with no credential value", async () => {
     const { deps } = makeDeps();
     await run(slackCommand(deps), ["verify", "--json"]);
-    const rows = readFileSync(join(deps.home!, "state", "human-channel-operations.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line) as Record<string, unknown>);
+    const rows = readFileSync(join(must(deps.home, "deps.home"), "state", "human-channel-operations.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line) as Record<string, unknown>);
     expect(rows.at(-1)).toMatchObject({ action: "verify", effect: "observed", after: { ready: null }, provenance: "claimed:v1" });
     expect(process.exitCode).toBe(1);
     process.exitCode = 0;
@@ -183,7 +184,7 @@ describe("Slack verify reports optional capabilities from granted scopes", () =>
       vi.stubEnv("SLACK_BOT_TOKEN", "xox" + "b-local-fixture-only");
       const requests: string[] = [];
       const server = createServer((request, response) => {
-        const pathname = new URL(request.url!, "http://fixture").pathname;
+        const pathname = new URL(must(request.url, "request.url"), "http://fixture").pathname;
         requests.push(`${request.method ?? ""} ${pathname}`);
         response.setHeader("content-type", "application/json");
         if (grants !== null) response.setHeader("x-oauth-scopes", grants.join(", "));
@@ -204,9 +205,9 @@ describe("Slack verify reports optional capabilities from granted scopes", () =>
         }) }), json ? ["verify", "--json"] : ["verify"]);
         expect(process.exitCode).toBe(ready ? 0 : 1);
         expect(requests).toEqual(["POST /api/auth.test", "GET /api/conversations.info"]);
-        const missing = known ? FEATURE_SCOPES.filter(f => !grants!.includes(f.scope)) : null;
+        const missing = known ? FEATURE_SCOPES.filter(f => !must(grants, "grants").includes(f.scope)) : null;
         if (json) {
-          expect(JSON.parse(logs[0]!)).toMatchObject({ ready, missingFeatures: missing });
+          expect(JSON.parse(must(logs[0], "logs[0]"))).toMatchObject({ ready, missingFeatures: missing });
         } else {
           expect(logs.at(-1)).toBe(ready ? "READY" : "NOT ready");
           const warnings = logs.filter(line => line.startsWith("⚠"));
@@ -234,7 +235,7 @@ describe("Slack status separates local configuration from bounded daemon observa
     const fetchTransport=vi.fn(()=>{return Promise.reject(new Error("no Slack call"));});
     const {deps,logs,posts}=makeDeps({transport:slackTransportFromFetch(fetchTransport),clientFactory:()=>asDaemonClient({get,post:vi.fn()})});
     await run(slackCommand(deps),["status","--json"]);
-    expect(JSON.parse(logs[0]!)).toMatchObject({config:{enabled:false},readiness:[],permWarning:null,next:null,
+    expect(JSON.parse(must(logs[0], "logs[0]"))).toMatchObject({config:{enabled:false},readiness:[],permWarning:null,next:null,
       observation:{state:"active",connector:{configurationDigest:"observed-digest",recovery:{state:"incomplete"}}}});
     expect(posts).toEqual([]);expect(fetchTransport).not.toHaveBeenCalled();
   });
@@ -244,7 +245,7 @@ describe("Slack status separates local configuration from bounded daemon observa
       const get=vi.fn<DaemonClient["get"]>(async<T>()=>{if(mode==="offline")throw new Error("offline");if(mode==="slow")return new Promise<never>(()=>{});return {status:200,data:{unexpected:true} as T};});
       const {deps,logs}=makeDeps({clientFactory:()=>asDaemonClient({get,post:vi.fn()})});
       const pass=run(slackCommand(deps),["status","--json"]);await vi.advanceTimersByTimeAsync(2000);await pass;
-      expect(JSON.parse(logs[0]!)).toMatchObject({config:{channel:"C1"},observation:{state:"unknown",reason:"daemon-unavailable"}});
+      expect(JSON.parse(must(logs[0], "logs[0]"))).toMatchObject({config:{channel:"C1"},observation:{state:"unknown",reason:"daemon-unavailable"}});
     } finally {vi.useRealTimers();}
   });
 });
@@ -265,7 +266,7 @@ describe("Slack recovery status times", () => {
     expect(text).toContain("Retry after: 1970-01-01T00:16:55.000Z");
     expect(text).toContain("Slack plan limit");
     logs.length = 0; await run(slackCommand(deps), ["status", "--json"]);
-    const statusJson = JSON.parse(logs[0]!) as { observation: { connector: { recovery: { coverage: unknown } } } };
+    const statusJson = JSON.parse(must(logs[0], "logs[0]")) as { observation: { connector: { recovery: { coverage: unknown } } } };
     expect(statusJson.observation.connector.recovery.coverage).toEqual(coverage);
   });
 });

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeAll, afterAll } from "vitest";
 import { stubChildProcess } from "./helpers/stub-child-process.js";
+import { must } from "./helpers/must.js";
 import http from "node:http";
 import { Command } from "commander";
 import { packageCommand } from "../src/commands/package.js";
@@ -74,7 +75,7 @@ let capturedBodies: Record<string, unknown>[] = [];
 
 function createMockDaemon() {
   const server = http.createServer((req, res) => {
-    const url = new URL(req.url!, "http://localhost");
+    const url = new URL(must(req.url, "req.url"), "http://localhost");
 
     // healthz
     if (url.pathname === "/healthz") {
@@ -476,12 +477,11 @@ describe("rig package", () => {
     ]));
 
     // Find the install request body (last POST to /api/packages/install)
-    const installBody = capturedBodies[capturedBodies.length - 1];
-    expect(installBody).toBeTruthy();
-    expect(installBody!["sourceRef"]).toBe("/valid/path");
-    expect(installBody!["targetRoot"]).toBe("/my-repo");
-    expect(installBody!["runtime"]).toBe("codex");
-    expect(installBody!["roleName"]).toBe("worker");
-    expect(installBody!["allowMerge"]).toBe(true);
+    const installBody = must(capturedBodies.at(-1), "install request body");
+    expect(installBody["sourceRef"]).toBe("/valid/path");
+    expect(installBody["targetRoot"]).toBe("/my-repo");
+    expect(installBody["runtime"]).toBe("codex");
+    expect(installBody["roleName"]).toBe("worker");
+    expect(installBody["allowMerge"]).toBe(true);
   });
 });

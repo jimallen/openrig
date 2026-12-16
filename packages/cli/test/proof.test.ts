@@ -14,6 +14,7 @@ import {
   C1_ARTIFACT_TYPES,
   C1_VERDICTS,
 } from "../src/commands/proof.js";
+import { must } from "./helpers/must.js";
 
 describe("validateC1Header (pure)", () => {
   const valid = {
@@ -38,8 +39,8 @@ describe("validateC1Header (pure)", () => {
     const r = validateC1Header({ ...valid, artifact_type: "designer", verdict: "SHIP-IT" });
     expect(r.ok).toBe(false);
     expect(r.invalid).toHaveLength(2);
-    expect(r.invalid[0]!.allowed).toEqual(C1_ARTIFACT_TYPES);
-    expect(r.invalid[1]!.allowed).toEqual(C1_VERDICTS);
+    expect(must(r.invalid[0], "r.invalid[0]").allowed).toEqual(C1_ARTIFACT_TYPES);
+    expect(must(r.invalid[1], "r.invalid[1]").allowed).toEqual(C1_VERDICTS);
   });
 });
 
@@ -135,7 +136,7 @@ describe("rig proof add (fs-level, temp workspace)", () => {
     const target = path.join(sliceDir, "proof", "qa-clear.md");
     expect(fs.existsSync(target)).toBe(true);
     const content = fs.readFileSync(target, "utf8");
-    const fm = content.split("---")[1]!;
+    const fm = must(content.split("---")[1], "frontmatter section");
     const parsed = YAML.parse(fm) as Record<string, unknown>;
     expect(parsed["slice"]).toBe("OPR.X.19");
     expect(parsed["candidate_sha"]).toBe("abc1234");
@@ -442,7 +443,7 @@ describe("proof add — pristine-scaffold contract never canonical (KI-5.3-2 sec
     fs.writeFileSync(path.join(sliceDir, "IMPLEMENTATION-PRD.md"), SCAFFOLD_PRD);
     fs.writeFileSync(path.join(sliceDir, "SPEC.md"), SPEC_WITH_SIX);
     await run(["--evidences", "2", "--self-check", "looked"]);
-    const out = JSON.parse(logs.find((l) => l.trim().startsWith("{"))!) as { contractItemsDeclared: number; contractItemsCovered?: string[]; advisories?: string[]; contractSource?: string };
+    const out = JSON.parse(must(logs.find((l) => l.trim().startsWith("{")), "JSON log line")) as { contractItemsDeclared: number; contractItemsCovered?: string[]; advisories?: string[]; contractSource?: string };
     expect(out.contractItemsDeclared).toBe(6);
     expect(out.contractSource).toBe("spec");
     expect((out.contractItemsCovered ?? []).join(" ")).toContain("BETA DOOR");
@@ -452,14 +453,14 @@ describe("proof add — pristine-scaffold contract never canonical (KI-5.3-2 sec
   it("FACE 2: scaffold PRD + no SPEC contract => degrades to NO contract (never the placeholder 1-item index)", async () => {
     fs.writeFileSync(path.join(sliceDir, "IMPLEMENTATION-PRD.md"), SCAFFOLD_PRD);
     await run([]);
-    const out = JSON.parse(logs.find((l) => l.trim().startsWith("{"))!) as { contractItemsDeclared: number };
+    const out = JSON.parse(must(logs.find((l) => l.trim().startsWith("{")), "JSON log line")) as { contractItemsDeclared: number };
     expect(out.contractItemsDeclared).toBe(0);
   });
 
   it("CONTROL: a genuinely authored legacy PRD stays readable when SPEC is absent", async () => {
     fs.writeFileSync(path.join(sliceDir, "IMPLEMENTATION-PRD.md"), "---\nid: x\n---\n# s\n\n## Proof contract\n\n- [ ] REAL ITEM ONE\n- [ ] REAL ITEM TWO\n");
     await run(["--evidences", "1", "--self-check", "looked"]);
-    const out = JSON.parse(logs.find((l) => l.trim().startsWith("{"))!) as { contractItemsDeclared: number; contractItemsCovered?: string[]; contractSource?: string };
+    const out = JSON.parse(must(logs.find((l) => l.trim().startsWith("{")), "JSON log line")) as { contractItemsDeclared: number; contractItemsCovered?: string[]; contractSource?: string };
     expect(out.contractItemsDeclared).toBe(2);
     expect(out.contractSource).toBe("prd");
     expect((out.contractItemsCovered ?? []).join(" ")).toContain("REAL ITEM ONE");

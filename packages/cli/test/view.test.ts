@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { asDaemonClient } from "./helpers/mock-daemon-client.js";
+import { must } from "./helpers/must.js";
 import type { ViewDeps } from "../src/commands/view.js";
 import { createProgram } from "../src/index.js";
 
@@ -54,9 +55,8 @@ describe("rig view CLI (PL-004 Phase B)", () => {
   it("view is registered with list/show/register subcommands", () => {
     const { deps } = makeDeps();
     const program = createProgram({ viewDeps: deps });
-    const cmd = program.commands.find((c) => c.name() === "view");
-    expect(cmd).toBeDefined();
-    const subs = cmd!.commands.map((c) => c.name()).sort();
+    const cmd = must(program.commands.find((c) => c.name() === "view"), "view command");
+    const subs = cmd.commands.map((c) => c.name()).sort();
     expect(subs).toContain("list");
     expect(subs).toContain("show");
     expect(subs).toContain("register");
@@ -85,9 +85,9 @@ describe("rig view CLI (PL-004 Phase B)", () => {
       "--limit", "50",
       "--json",
     ]);
-    const call = calls.find((c) => c.method === "GET" && c.path.startsWith("/api/views/recently-active"));
-    expect(call!.path).toContain("rig=product-lab");
-    expect(call!.path).toContain("limit=50");
+    const call = must(calls.find((c) => c.method === "GET" && c.path.startsWith("/api/views/recently-active")), "recently-active call");
+    expect(call.path).toContain("rig=product-lab");
+    expect(call.path).toContain("limit=50");
   });
 
   it("show execution passes project and mission scopes to the daemon", async () => {
@@ -106,7 +106,7 @@ describe("rig view CLI (PL-004 Phase B)", () => {
     const call = calls.find((c) => c.method === "GET" && c.path.startsWith("/api/views/execution"));
     expect(call?.path).toContain("project=alpha");
     expect(call?.path).toContain("mission=release-next");
-    expect(JSON.parse(logs.at(-1)!)).toEqual(document);
+    expect(JSON.parse(must(logs.at(-1), "last log line"))).toEqual(document);
   });
 
   it("show without query params constructs path without ?", async () => {
@@ -117,10 +117,9 @@ describe("rig view CLI (PL-004 Phase B)", () => {
     program.exitOverride();
     // Note: --limit has a default of "100"; so this test needs explicit limit empty OR we accept default.
     await program.parseAsync(["node", "rig", "view", "show", "founder"]);
-    const call = calls.find((c) => c.method === "GET" && c.path.startsWith("/api/views/founder"));
-    expect(call).toBeDefined();
+    const call = must(calls.find((c) => c.method === "GET" && c.path.startsWith("/api/views/founder")), "founder call");
     // Default limit appended.
-    expect(call!.path).toContain("limit=100");
+    expect(call.path).toContain("limit=100");
   });
 
   it("show with view_not_found 404 surfaces error + non-zero exit", async () => {
@@ -150,8 +149,8 @@ describe("rig view CLI (PL-004 Phase B)", () => {
       "--session", "operator@rig",
       "--json",
     ]);
-    const call = calls.find((c) => c.path === "/api/views/custom/register");
-    const body = call!.body as Record<string, unknown>;
+    const call = must(calls.find((c) => c.path === "/api/views/custom/register"), "custom view register call");
+    const body = call.body as Record<string, unknown>;
     expect(body["viewName"]).toBe("my-view");
     expect(body["definition"]).toBe("SELECT 1");
     expect(body["registeredBySession"]).toBe("operator@rig");

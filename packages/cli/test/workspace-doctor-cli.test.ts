@@ -18,6 +18,7 @@ import {
   type WorkspaceDeps,
 } from "../src/commands/workspace.js";
 import type { LifecycleDeps } from "../src/daemon-lifecycle.js";
+import { must } from "./helpers/must.js";
 
 vi.mock("../src/daemon-lifecycle.js", async () => {
   const actual = await vi.importActual<Record<string, unknown>>(
@@ -143,7 +144,7 @@ describe("rig workspace doctor — request shape", () => {
     } finally {
       out.restore();
     }
-    const [, body] = post.mock.calls[0]!;
+    const [, body] = must(post.mock.calls[0], "post.mock.calls[0]");
     const sent = body as { workspaceRoot: string };
     expect(sent.workspaceRoot.startsWith("/")).toBe(true);
     expect(sent.workspaceRoot.endsWith("/local-ws")).toBe(true);
@@ -166,7 +167,7 @@ describe("rig workspace doctor — request shape", () => {
       if (original === undefined) delete process.env["OPENRIG_FILES_ALLOWLIST"];
       else process.env["OPENRIG_FILES_ALLOWLIST"] = original;
     }
-    const [, body] = post.mock.calls[0]!;
+    const [, body] = must(post.mock.calls[0], "post.mock.calls[0]");
     const sent = body as { workspaceRoot?: string; filesAllowlistOverride?: string };
     expect(sent.filesAllowlistOverride).toBe("workspace:.");
   });
@@ -186,7 +187,7 @@ describe("rig workspace doctor — request shape", () => {
       if (original === undefined) delete process.env["OPENRIG_FILES_ALLOWLIST"];
       else process.env["OPENRIG_FILES_ALLOWLIST"] = original;
     }
-    const [, body] = post.mock.calls[0]!;
+    const [, body] = must(post.mock.calls[0], "post.mock.calls[0]");
     const sent = body as { filesAllowlistOverride?: string };
     expect(sent.filesAllowlistOverride).toBeUndefined();
   });
@@ -207,7 +208,7 @@ describe("rig workspace doctor — request shape", () => {
       if (original === undefined) delete process.env["OPENRIG_FILES_ALLOWLIST"];
       else process.env["OPENRIG_FILES_ALLOWLIST"] = original;
     }
-    const [, body] = post.mock.calls[0]!;
+    const [, body] = must(post.mock.calls[0], "post.mock.calls[0]");
     const sent = body as { filesAllowlistOverride?: string };
     expect(sent.filesAllowlistOverride).toBeUndefined();
   });
@@ -224,7 +225,7 @@ describe("rig workspace doctor — output formatters", () => {
       out.restore();
     }
     expect(out.logs).toHaveLength(1);
-    const parsed = JSON.parse(out.logs[0]!) as DoctorReportFixture;
+    const parsed = JSON.parse(must(out.logs[0], "out.logs[0]")) as DoctorReportFixture;
     expect(parsed.summary).toEqual({ ok: 8, warn: 0, fail: 0 });
     expect(parsed.checks).toHaveLength(8);
   });
@@ -326,7 +327,7 @@ describe("rig workspace doctor — exit-code semantics", () => {
   // --strict.
   it("exits 1 when summary has at least one fail (default mode)", async () => {
     const failing = healthyReport();
-    failing.checks[0]!.status = "fail";
+    must(failing.checks[0], "failing.checks[0]").status = "fail";
     failing.summary = { ok: 6, warn: 0, fail: 1 };
     const { deps } = makeDeps({ status: 200, data: failing });
     const out = captureStdout();
@@ -341,7 +342,7 @@ describe("rig workspace doctor — exit-code semantics", () => {
   // Discriminator-flip: warns are NOT failures in default mode.
   it("exits 0 when summary has warns but no fails (default mode)", async () => {
     const warning = healthyReport();
-    warning.checks[6]!.status = "warn";
+    must(warning.checks[6], "warning.checks[6]").status = "warn";
     warning.summary = { ok: 6, warn: 1, fail: 0 };
     const { deps } = makeDeps({ status: 200, data: warning });
     const out = captureStdout();
@@ -356,7 +357,7 @@ describe("rig workspace doctor — exit-code semantics", () => {
   // Discriminator-flip: --strict turns warns into exit-1.
   it("exits 1 when summary has warns and --strict is set", async () => {
     const warning = healthyReport();
-    warning.checks[6]!.status = "warn";
+    must(warning.checks[6], "warning.checks[6]").status = "warn";
     warning.summary = { ok: 6, warn: 1, fail: 0 };
     const { deps } = makeDeps({ status: 200, data: warning });
     const out = captureStdout();

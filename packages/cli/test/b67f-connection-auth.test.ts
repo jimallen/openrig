@@ -3,6 +3,7 @@ import { Socket } from "node:net";
 import { afterEach, expect, it, vi } from "vitest";
 import { SEAT_CREDENTIAL_ENV, SEAT_CREDENTIAL_HEADER } from "@openrig/daemon/seat-credential";
 import { DaemonClient } from "../src/client.js";
+import { must } from "./helpers/must.js";
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -167,9 +168,12 @@ it("verifies ownership of a live loopback TCP peer through the host OS inspector
     acceptedReady,
   ]);
   try {
-    const verdict = localConnectionOwnership.inspect!({
-      local: { address: client.localAddress!, port: client.localPort! },
-      peer: { address: client.remoteAddress!, port: client.remotePort! },
+    if (!localConnectionOwnership.inspect) {
+      throw new Error("expected localConnectionOwnership.inspect to be defined");
+    }
+    const verdict = localConnectionOwnership.inspect({
+      local: { address: must(client.localAddress, "client.localAddress"), port: must(client.localPort, "client.localPort") },
+      peer: { address: must(client.remoteAddress, "client.remoteAddress"), port: must(client.remotePort, "client.remotePort") },
     });
     expect(verdict).toEqual({ ok: true });
   } finally {

@@ -14,6 +14,7 @@ import { ProgressIndexer } from "../../daemon/src/domain/progress/progress-index
 import { createNodeFileIo } from "../../daemon/src/adapters/node-file-io.js";
 import { renderMissionProgressTemplate, renderSliceProgressTemplate } from "../src/lib/scope/templates.js";
 import { addProgressRow, setProgressRow } from "../src/lib/scope/progress-edit.js";
+import { must } from "./helpers/must.js";
 
 let root: string;
 beforeEach(() => { root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "rig-ui-conf-"))); });
@@ -29,8 +30,7 @@ describe("FR-4 — scaffold output parses into the expected UI tree", () => {
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir, "PROGRESS.md"), renderMissionProgressTemplate("Mission A"), "utf8");
 
-    const file = indexerFor().scan().files.find((f) => f.relPath.includes("mission-a"))!;
-    expect(file).toBeDefined();
+    const file = must(indexerFor().scan().files.find((f) => f.relPath.includes("mission-a")), "mission-a progress file");
     expect(file.title).toBe("Progress — Mission A"); // from the FIRST H1, not frontmatter
     expect(file.rows.some((r) => r.kind === "heading" && r.text === "Acceptance")).toBe(true);
     expect(file.counts.total).toBe(4);
@@ -43,7 +43,7 @@ describe("FR-4 — scaffold output parses into the expected UI tree", () => {
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir, "PROGRESS.md"), renderSliceProgressTemplate("Slice X"), "utf8");
 
-    const file = indexerFor().scan().files.find((f) => f.relPath.includes("01-x"))!;
+    const file = must(indexerFor().scan().files.find((f) => f.relPath.includes("01-x")), "01-x progress file");
     expect(file.title).toBe("Progress — Slice X");
     expect(file.rows.some((r) => r.kind === "heading" && r.text === "Current state")).toBe(true);
     expect(file.rows.some((r) => r.kind === "heading" && r.text === "Outcomes")).toBe(true);
@@ -64,13 +64,13 @@ describe("FR-4 — verb output parses into the expected UI tree", () => {
     content = addProgressRow(content, { section: "Rail", text: "Blocked thing", status: "blocked" }).content;
     fs.writeFileSync(path.join(dir, "PROGRESS.md"), content, "utf8");
 
-    const file = indexerFor().scan().files.find((f) => f.relPath.includes("02-updated"))!;
+    const file = must(indexerFor().scan().files.find((f) => f.relPath.includes("02-updated")), "02-updated progress file");
     expect(file.title).toBe("Progress — Slice Updated");
 
-    const byText = (t: string) => file.rows.find((r) => r.kind === "checkbox" && r.text === t);
-    expect(byText("API behavior verified")!.status).toBe("done");
-    expect(byText("Active thing")!.status).toBe("active");
-    expect(byText("Blocked thing")!.status).toBe("blocked");
+    const byText = (t: string) => must(file.rows.find((r) => r.kind === "checkbox" && r.text === t), `checkbox row '${t}'`);
+    expect(byText("API behavior verified").status).toBe("done");
+    expect(byText("Active thing").status).toBe("active");
+    expect(byText("Blocked thing").status).toBe("blocked");
     // The verb created a `## Rail` heading node.
     expect(file.rows.some((r) => r.kind === "heading" && r.text === "Rail")).toBe(true);
     expect(file.counts.done).toBe(1);
