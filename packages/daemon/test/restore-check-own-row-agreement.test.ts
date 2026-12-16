@@ -27,6 +27,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
+import { must } from "./helpers/must.js";
 
 type Outcome = "ok" | "awaiting-decision" | "failed" | "restore-ended";
 
@@ -42,7 +43,7 @@ describe("restore-check and restore agree about a seat's own saved startup row (
   async function runCheck(listed: boolean) {
     const service = createRestoreCheckService(h.rigRepo, new SqliteSessionRecords(h.db), inventoryOver(h.db), h.snapshotRepo, new SqliteRigEventLog(h.db), undefined, { ...testSeatStartupPorts(h.db), runtimeAdapters: { "claude-code": h.adapter }, specReader: h.inst, sessionRecords: new SqliteSessionRecords(h.db) });
     const result = await service.checkWithLiveness({ rig: "team", noQueue: true, noHooks: true, ...(listed ? { freshLogicalIds: [mintLogicalId(SEAT)] } : {}) });
-    const pre = result.checks.find((c) => c.check === "rig.team.restore-preconditions")!;
+    const pre = must(result.checks.find((c) => c.check === "rig.team.restore-preconditions"));
     return { status: pre.status, evidence: pre.evidence };
   }
 
@@ -60,7 +61,7 @@ describe("restore-check and restore agree about a seat's own saved startup row (
       if (out.code !== "pre_restore_validation_failed") throw new Error(`restore ended with ${out.code}: ${out.message}`);
       return { outcome: "restore-ended", error: null, warned: warned(out.result?.warnings ?? []), warnings: out.result?.warnings ?? [] };
     }
-    const node = out.result.nodes.find((n) => n.logicalId === SEAT)!;
+    const node = must(out.result.nodes.find((n) => n.logicalId === SEAT));
     return { outcome: node.status === "failed" || node.status === "awaiting-decision" ? node.status : "ok", error: node.error ?? null, warned: warned(out.result.warnings), warnings: out.result.warnings };
   }
 
@@ -206,7 +207,7 @@ describe("restore-check and restore agree about a seat's own saved startup row (
     expect(chosenSnapshotId(seat.rigId), "the snapshot both read").toBe(ids["S1"]);
 
     const check = await runCheck(mode.listed);
-    const restore = await runRestore(ids["S1"]!, mode.listed);
+    const restore = await runRestore(must(ids["S1"]), mode.listed);
 
     // A seat listed with --fresh that cannot be given a usable copy is refused on its own ("Fresh start refused": the seat
     // fails, the other seats are restored); an unlisted one makes pre-restore validation refuse the whole restore.
@@ -217,15 +218,15 @@ describe("restore-check and restore agree about a seat's own saved startup row (
     // other (the evidence starts with the snapshot checked, S1, which is not necessarily the one replayed).
     const body = check.evidence.replace(/^Snapshot \w+: /, "");
     if (supplier) {
-      expect(restore.warnings.join(" ")).toContain(ids[supplier]!);
+      expect(restore.warnings.join(" ")).toContain(must(ids[supplier]));
       // Known divergence (OF-52, see checkGreenWhereRestoreWarns): for a listed seat the check does not warn of the replayed
       // copy where restore does, so a listed row that comes up has no snapshot to name in the check's evidence. A listed row that
       // is refused names it through restore's own error.
-      if (!(mode.listed && restore.outcome === "ok")) expect(body).toContain(ids[supplier]!);
+      if (!(mode.listed && restore.outcome === "ok")) expect(body).toContain(must(ids[supplier]));
     } else {
       expect(restore.warned, "no snapshot copy is substituted").toBe(false);
     }
-    for (const other of ["S1", "S2", "S3"].filter((id) => id !== supplier)) expect(body).not.toContain(ids[other]!);
+    for (const other of ["S1", "S2", "S3"].filter((id) => id !== supplier)) expect(body).not.toContain(must(ids[other]));
   });
 
   // F2 (review of 336cd7e6): the check and the `--fresh` remedy validate with the same live seat facts restore does.
@@ -277,7 +278,7 @@ describe("restore-check and restore agree about a seat's own saved startup row (
     policyFresh(seat.nodeId); // the seat starts fresh, so its startup files would be read if it were launched
     const snapshotId = await h.down(seat.rigId);
     removeStartupFile();
-    const snapshot = h.snapshotRepo.getSnapshot(snapshotId)!.data;
+    const snapshot = must(h.snapshotRepo.getSnapshot(snapshotId)).data;
     h.db.prepare("DELETE FROM bindings WHERE node_id = ?").run(seat.nodeId);
     h.db.prepare("DELETE FROM nodes WHERE id = ?").run(seat.nodeId);
 

@@ -13,6 +13,7 @@ import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { findHc, startHcScratch } from "./helpers/hc-scratch.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { must } from "./helpers/must.js";
 
 const cleanups: (() => Promise<void>)[] = [];
 afterEach(async () => { for (const cleanup of cleanups.splice(0)) await cleanup(); });
@@ -76,18 +77,18 @@ describe.runIf(findHc() !== null)("seat oracle retirement", () => {
     const f = fixture();
     await f.add(1, "node-a", "a@fixture"); await f.add(2, "node-b", "b@fixture");
     await f.svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(f.db));
-    const before = f.svc.getSeatState(mintNodeId("node-a"))!;
-    expect(f.waiting("a@fixture")!.liveness.confidence).toBe("oracle");
+    const before = must(f.svc.getSeatState(mintNodeId("node-a")));
+    expect(must(f.waiting("a@fixture")).liveness.confidence).toBe("oracle");
     const nextState = f.svc.waitForSeatState(mintNodeId("node-a"), { afterSeq: before.seq, timeoutMs: 1000 });
     await f.kill("a@fixture");
     f.db.prepare("UPDATE sessions SET status = 'exited' WHERE node_id = 'node-a'").run();
     await f.svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(f.db));
     expect(await f.adapter.hasSession("a@fixture")).toBe(false);
     expect(f.svc.getSeatActivity("a@fixture")).toBeNull();
-    expect(f.waiting("a@fixture")!.liveness).toMatchObject({ activity: "unknown", confidence: "unknown" });
+    expect(must(f.waiting("a@fixture")).liveness).toMatchObject({ activity: "unknown", confidence: "unknown" });
     expect(await nextState).toMatchObject({ activity: "unknown", decidedBy: null });
     expect(f.svc.getSeatStateBySession("a@fixture")).toBeNull();
-    expect(f.waiting("b@fixture")!.liveness).toMatchObject({ activity: "idle-at-prompt", confidence: "oracle" });
+    expect(must(f.waiting("b@fixture")).liveness).toMatchObject({ activity: "idle-at-prompt", confidence: "oracle" });
   });
 
   it("a revived same-name seat gets fresh sampler evidence after retirement", async () => {
@@ -96,7 +97,7 @@ describe.runIf(findHc() !== null)("seat oracle retirement", () => {
     await f.kill("a@fixture");
     f.db.prepare("UPDATE sessions SET status = 'exited'").run();
     await f.svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(f.db));
-    expect(f.svc.getSeatState(mintNodeId("node-a"))!.activity).toBe("unknown");
+    expect(must(f.svc.getSeatState(mintNodeId("node-a"))).activity).toBe("unknown");
     await f.add(2, "node-a", "a@fixture");
     await f.svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(f.db));
     expect(f.svc.getSeatStateBySession("a@fixture")).toMatchObject({ activity: "idle-at-prompt", decidedBy: "window-sampling" });
@@ -133,9 +134,9 @@ describe.runIf(findHc() !== null)("seat oracle retirement", () => {
       sourceId: "tmux:window-activity", rung: "window-sampling", seq, observedAt: new Date().toISOString(), activity: "idle-at-prompt" }); };
     f.svc.declareRungInventory({ seatNodeId: mintNodeId("node-a"), sessionName: mintSessionName("old@fixture") }, runtimeRungInventory(null));
     report("old@fixture", 1); f.svc.forgetSeat("old@fixture");
-    expect(f.svc.getSeatState(mintNodeId("node-a"))!.activity).toBe("unknown");
+    expect(must(f.svc.getSeatState(mintNodeId("node-a"))).activity).toBe("unknown");
     f.svc.declareRungInventory({ seatNodeId: mintNodeId("node-a"), sessionName: mintSessionName("new@fixture") }, runtimeRungInventory(null));
     report("new@fixture", 1); f.svc.forgetSeat("old@fixture");
-    expect(f.svc.getSeatStateBySession("new@fixture")!.activity).toBe("idle-at-prompt");
+    expect(must(f.svc.getSeatStateBySession("new@fixture")).activity).toBe("idle-at-prompt");
   });
 });

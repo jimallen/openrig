@@ -13,6 +13,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
+import { must } from "./helpers/must.js";
 
 describe("o9o.71: rig up --existing --fresh judges each fresh seat's leases", () => {
   let db: Database.Database;
@@ -51,7 +52,7 @@ describe("o9o.71: rig up --existing --fresh judges each fresh seat's leases", ()
       db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, '[]', '[]', '[]', 'claude-code')").run(node.id);
       return node;
     });
-    return { rig, impl: nodes[0]!, qa: nodes[1]! };
+    return { rig, impl: must(nodes[0]), qa: must(nodes[1]) };
   }
 
   it("a held lease on one of two seats: that seat is refused with relaunch_check_held, the other is launched", async () => {
@@ -92,7 +93,7 @@ describe("o9o.71: rig up --existing --fresh judges each fresh seat's leases", ()
 
   it("a seat the restore resumes is not judged: its conversation continues, nothing is replaced", async () => {
     const { rig, impl } = seed("resume-rig");
-    const session = setup.sessionRegistry.getSessionsForRig(rig.id).find((row) => row.nodeId === impl.id)!;
+    const session = must(setup.sessionRegistry.getSessionsForRig(rig.id).find((row) => row.nodeId === impl.id));
     updateResumeToken(setup.sessionRegistry, session.id, "claude_id", "00000000-0000-4000-8000-0000000000aa", "hook");
     await leases.acquire("dev-impl@resume-rig", { holder: "ui-test-host", pid: process.pid });
 
@@ -128,8 +129,8 @@ describe("o9o.71: rig up --existing --fresh judges each fresh seat's leases", ()
     expect(createSession).not.toHaveBeenCalled();
     const forecast = Object.fromEntries(plan.nodes.map((node) => [node.logicalId, node]));
     expect(forecast["dev.impl"]).toMatchObject({ intendedAction: "awaiting-decision", restoreStatus: "failed" });
-    expect(forecast["dev.impl"]!.reason).toContain("relaunch_check_held");
-    expect(forecast["dev.impl"]!.reason).toContain("ui-test-host");
+    expect(must(forecast["dev.impl"]).reason).toContain("relaunch_check_held");
+    expect(must(forecast["dev.impl"]).reason).toContain("ui-test-host");
     expect(forecast["dev.qa"]).toMatchObject({ intendedAction: "fresh-primed" });
 
     const applied: unknown = await (await up(rig, { freshLogicalIds: ["dev.impl", "dev.qa"] })).json();
@@ -161,11 +162,11 @@ describe("o9o.71: rig up --existing --fresh judges each fresh seat's leases", ()
     const forecast = Object.fromEntries(plan.nodes.map((node) => [node.logicalId, node]));
     expect(forecast["dev.impl"]).toMatchObject({ intendedAction: "fresh-primed" });
     expect(forecast["dev.qa"]).toMatchObject({ intendedAction: "fresh-primed" });
-    expect(forecast["dev.qa"]!.warning).toBeUndefined();
+    expect(must(forecast["dev.qa"]).warning).toBeUndefined();
 
     const applied: unknown = await (await up(rig, { freshLogicalIds: ["dev.impl", "dev.qa"] })).json();
     const reported = stringsWith(applied, "its leases were not judged");
     expect(reported).toHaveLength(1);
-    expect(forecast["dev.impl"]!.warning).toBe(reported[0]);
+    expect(must(forecast["dev.impl"]).warning).toBe(reported[0]);
   });
 });

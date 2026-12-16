@@ -28,6 +28,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { must } from "./helpers/must.js";
 /** Fully-instrumented tmux adapter: records every call by method name. */
 function spyTmux(overrides?: Partial<TmuxAdapter>) {
   const calls: Record<string, unknown[][]> = {};
@@ -87,7 +88,7 @@ describe("SessionReconciler.reconcileSession (OPR.0.3.4.3)", () => {
     const rig = setup.rigRepo.createRig("test-rig");
     const expanded = await setup.rigExpansionService.expand({ task: TEST_SEAT_TASK_ID, rigId: rig.id, pod: terminalPodFragment(podId, memberId) });
     expect(expanded.ok).toBe(true);
-    const node = setup.rigRepo.getRig(rig.id)!.nodes.find((n) => n.logicalId === `${podId}.${memberId}`)!;
+    const node = must(must(setup.rigRepo.getRig(rig.id)).nodes.find((n) => n.logicalId === `${podId}.${memberId}`));
     const sessionName = `${podId}-${memberId}@test-rig`;
     const sessions = setup.sessionRegistry.getSessionsForRig(rig.id).filter((s) => s.nodeId === node.id);
     for (const s of sessions) setup.sessionRegistry.markDetached(s.id);
@@ -117,9 +118,9 @@ describe("SessionReconciler.reconcileSession (OPR.0.3.4.3)", () => {
     // Binding points at the live canonical session.
     expect(setup.sessionRegistry.getBindingForNode(node.id)?.tmuxSession).toBe(sessionName);
     // Node table unchanged: no new node minted.
-    const nodes = setup.rigRepo.getRig(rig.id)!.nodes;
+    const nodes = must(setup.rigRepo.getRig(rig.id)).nodes;
     expect(nodes).toHaveLength(1);
-    expect(nodes[0]!.id).toBe(node.id);
+    expect(must(nodes[0]).id).toBe(node.id);
     // The adopted session is marked with its seat through the domain verb (43k2.55); which tmux options carry it is the adapter's.
     expect(tmuxCalls["markSeatIdentity"]).toEqual([[sessionName, { nodeId: node.id, sessionName, rigId: rig.id, rigName: rig.name, logicalId: "infra.server" }]]);
   });
@@ -171,7 +172,7 @@ describe("SessionReconciler.reconcileSession (OPR.0.3.4.3)", () => {
     const rig = local.rigRepo.createRig("test-rig");
     const expanded = await local.rigExpansionService.expand({ task: TEST_SEAT_TASK_ID, rigId: rig.id, pod: terminalPodFragment() });
     expect(expanded.ok).toBe(true);
-    const node = local.rigRepo.getRig(rig.id)!.nodes.find((candidate) => candidate.logicalId === "infra.server")!;
+    const node = must(must(local.rigRepo.getRig(rig.id)).nodes.find((candidate) => candidate.logicalId === "infra.server"));
     const sessions = local.sessionRegistry.getSessionsForRig(rig.id).filter((session) => session.nodeId === node.id);
     for (const session of sessions) local.sessionRegistry.markDetached(session.id);
     localDb.prepare("UPDATE bindings SET tmux_pane = NULL WHERE node_id = ?").run(node.id);
@@ -213,7 +214,7 @@ describe("SessionReconciler.reconcileSession (OPR.0.3.4.3)", () => {
 
     const events = db.prepare("SELECT payload FROM events WHERE type = 'node.reconciled'").all() as { payload: string }[];
     expect(events).toHaveLength(1);
-    const payload = JSON.parse(events[0]!.payload) as { nodeId: string; sessionName: string };
+    const payload = JSON.parse(must(events[0]).payload) as { nodeId: string; sessionName: string };
     expect(payload.nodeId).toBe(node.id);
     expect(payload.sessionName).toBe(sessionName);
     expect(db.prepare("SELECT 1 FROM events WHERE type = 'node.claimed'").all()).toHaveLength(0);

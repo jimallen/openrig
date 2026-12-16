@@ -38,6 +38,7 @@ import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repositor
 import { stubOf } from "./helpers/tmux-stub.js";
 
 import { clearSeatBinding, seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 interface FakeTmux {
   adapter: TmuxAdapter;
   killed: string[];
@@ -165,7 +166,7 @@ describe("SeatLifecycleService", () => {
     expect(result.to).toBe("claude-fable-5");
     expect(result.changed).toBe(true);
 
-    const persisted = rigRepo.getRig(rig.id)!.nodes.find((n) => n.id === node.id)!;
+    const persisted = must(must(rigRepo.getRig(rig.id)).nodes.find((n) => n.id === node.id));
     expect(persisted.model).toBe("claude-fable-5");
 
     const events = eventsOfType(db, "node.model_changed");
@@ -260,7 +261,7 @@ describe("SeatLifecycleService", () => {
     expect(ambiguous.matches?.length).toBe(2);
 
     // No mutation happened anywhere along the refusals.
-    const persisted = rigRepo.getRig(rig.id)!.nodes.find((n) => n.id === node.id)!;
+    const persisted = must(must(rigRepo.getRig(rig.id)).nodes.find((n) => n.id === node.id));
     expect(persisted.model).toBe("fable");
     expect(eventsOfType(db, "node.model_changed")).toHaveLength(0);
   });
@@ -292,7 +293,7 @@ describe("SeatLifecycleService", () => {
 
   describe("intentional stop in the rig lifecycle", () => {
     function summary(rigId: string) {
-      return new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db) }).getEntries().find((entry) => entry.rigId === rigId)!;
+      return must(new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db) }).getEntries().find((entry) => entry.rigId === rigId));
     }
 
     it("keeps a rig running after stopping an on-demand seat, with truthful process counts", async () => {
@@ -417,7 +418,7 @@ describe("SeatLifecycleService", () => {
       db.exec("CREATE TRIGGER test_fail_events BEFORE INSERT ON events BEGIN SELECT RAISE(ABORT, 'audit unavailable'); END;");
 
       await expect(service.stopSeat({ seatRef: stopped.sessionName, reason: "pause review" })).rejects.toThrow("audit unavailable");
-      const entry = inventoryOver(db).ofRig(stopped.rig.id).find((node) => node.nodeId === stopped.node.id)!;
+      const entry = must(inventoryOver(db).ofRig(stopped.rig.id).find((node) => node.nodeId === stopped.node.id));
       expect(entry.sessionStatus).toBe("running");
       expect(entry.intentionallyStopped).not.toBe(true);
       expect(sessionRegistry.getBindingForNode(stopped.node.id)).not.toBeNull();
@@ -463,7 +464,7 @@ describe("SeatLifecycleService", () => {
     expect(probeResult.code).toBe("terminal_probe_failed");
     expect(tmux.killed).toEqual([]);
 
-    const rig = rigRepo.findRigsByName("s5-rig")[0]!;
+    const rig = must(rigRepo.findRigsByName("s5-rig")[0]);
     rigRepo.addNode(rig.id, mintLogicalId("dev.bare"), { runtime: "claude-code" });
     const bare = await service.stopSeat({ seatRef: "dev.bare", reason: "x" });
     expect(bare.ok).toBe(false);

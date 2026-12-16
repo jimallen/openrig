@@ -32,6 +32,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 // The open ship-authorizing AskUserQuestion from the 2026-06-20 incident (highlighted default first).
 const SHIP_PROMPT = [
   "Authorize the 0.4.0 release?",
@@ -167,8 +168,8 @@ describe("OPR.0.4.1.10 rig send prompt/permission guard (keystone)", () => {
     expect(r.reason).toBe("target_needs_input");
     expect(r.activity?.state).toBe("needs_input");
     // OF-288: the override command is set off (in backticks: it holds '), so the "." after it is not pasted with it.
-    expect(setOffCommands(r.error!).map(rigWords)).toEqual([["send", "dev-impl@my-rig", "<text>", "--dangerously-interact", "--reason", "<why>"]]);
-    expect(closesCleanly(r.error!, setOffCommands(r.error!)[0]!)).toBe(true);
+    expect(setOffCommands(must(r.error)).map(rigWords)).toEqual([["send", "dev-impl@my-rig", "<text>", "--dangerously-interact", "--reason", "<why>"]]);
+    expect(closesCleanly(must(r.error), must(setOffCommands(must(r.error))[0]))).toBe(true);
     expect(sendText).not.toHaveBeenCalled();
     expect(sendKeys).not.toHaveBeenCalled();
   });
@@ -217,8 +218,8 @@ describe("OPR.0.4.1.10 rig send prompt/permission guard (keystone)", () => {
       overrideReason: "unblock stuck release prompt",
     });
     // overrideReason (caller) is distinct from detectedReason (classifier) — not overloaded.
-    expect(typeof events[0]!["detectedReason"]).toBe("string");
-    expect(events[0]!["detectedReason"]).not.toBe(events[0]!["overrideReason"]);
+    expect(typeof must(events[0])["detectedReason"]).toBe("string");
+    expect(must(events[0])["detectedReason"]).not.toBe(must(events[0])["overrideReason"]);
   });
 
   // K-5: Codex approval prompt via the capture-pane fallback (Codex has no needs_input hook).

@@ -6,6 +6,7 @@ import path from "node:path";
 import { LinuxProcStartClock, createProcessStartClock, parseStatStartTicks } from "../src/adapters/linux-proc-start-clock.js";
 import { FileBootInstantStore } from "../src/adapters/boot-instant-file-store.js";
 import type { BootInstantStore } from "../src/domain/process-start-clock.js";
+import { must } from "./helpers/must.js";
 
 // Field 22 is 3 000 ticks (30 s) after boot. Field 2 holds spaces and parentheses, as a process may name itself.
 const statWith = (ticks: number, comm = "node (vitest 1)") =>
@@ -52,7 +53,7 @@ describe("LinuxProcStartClock", () => {
   it("keeps its boot instant across uptime read jitter so a start's second cannot flip between two reads", async () => {
     let uptime = "100.00 0";
     const clock = new LinuxProcStartClock(io({ uptime: () => uptime, stats: { 4242: statWith(3000) }, now: () => NOW }));
-    const first = (await clock.startedAtMs([4242])).get(4242)!;
+    const first = must((await clock.startedAtMs([4242])).get(4242));
     uptime = "100.01 0"; // 10 ms of jitter
     expect((await clock.startedAtMs([4242])).get(4242)).toBe(first);
   });
@@ -60,7 +61,7 @@ describe("LinuxProcStartClock", () => {
   it("measures the boot instant again when the wall clock has stepped by more than the hysteresis", async () => {
     let now = NOW;
     const clock = new LinuxProcStartClock(io({ uptime: () => "100.00 0", stats: { 4242: statWith(3000) }, now: () => now }));
-    const first = (await clock.startedAtMs([4242])).get(4242)!;
+    const first = must((await clock.startedAtMs([4242])).get(4242));
     // The threshold is pinned by its value, not by the constant under test (OF-230 c): 500 ms is jitter, 501 ms is a step.
     now = NOW + 500;
     expect((await clock.startedAtMs([4242])).get(4242)).toBe(first);
@@ -122,9 +123,9 @@ describe("LinuxProcStartClock keeps its boot instant per boot", () => {
 
   it("a second daemon on the same boot names the same instant for a process, though its own uptime read is 10 ms off", async () => {
     const { store } = memoryStore();
-    const first = (await daemon({ bootId: BOOT_A, uptime: "100.00", now: NOW }, store).startedAtMs([4242])).get(4242)!;
+    const first = must((await daemon({ bootId: BOOT_A, uptime: "100.00", now: NOW }, store).startedAtMs([4242])).get(4242));
     // Without the kept instant this daemon would measure NOW - 99 990 ms, 10 ms later than the first.
-    const second = (await daemon({ bootId: BOOT_A, uptime: "100.01", now: NOW }, store).startedAtMs([4242])).get(4242)!;
+    const second = must((await daemon({ bootId: BOOT_A, uptime: "100.01", now: NOW }, store).startedAtMs([4242])).get(4242));
     expect(second).toBe(first);
     expect(first).toBe(NOW - 100_000 + 30_000);
   });
@@ -134,7 +135,7 @@ describe("LinuxProcStartClock keeps its boot instant per boot", () => {
     await daemon({ bootId: BOOT_A, uptime: "100.00", now: NOW }, store).startedAtMs([4242]);
     // A reboot 3 days later: boot instant differs by far more than the jitter, and so does the id.
     const later = NOW + 3 * 86_400_000;
-    const after = (await daemon({ bootId: BOOT_B, uptime: "50.00", now: later }, store).startedAtMs([4242])).get(4242)!;
+    const after = must((await daemon({ bootId: BOOT_B, uptime: "50.00", now: later }, store).startedAtMs([4242])).get(4242));
     expect(after).toBe(later - 50_000 + 30_000);
     expect(kept.get(BOOT_B)).toBe(later - 50_000);
     expect(kept.has(BOOT_A)).toBe(false);
@@ -144,14 +145,14 @@ describe("LinuxProcStartClock keeps its boot instant per boot", () => {
     const { store } = memoryStore();
     await daemon({ bootId: BOOT_A, uptime: "100.00", now: NOW }, store).startedAtMs([4242]);
     // Same boot instant to within 5 ms, but another boot: the instant is measured, not read from the other boot's record.
-    const other = (await daemon({ bootId: BOOT_B, uptime: "100.005", now: NOW }, store).startedAtMs([4242])).get(4242)!;
+    const other = must((await daemon({ bootId: BOOT_B, uptime: "100.005", now: NOW }, store).startedAtMs([4242])).get(4242));
     expect(other).toBe(NOW - 100_005 + 30_000);
   });
 
   it("re-measures and replaces the kept instant when the wall clock stepped while the daemon was down", async () => {
     const { store, kept } = memoryStore();
     await daemon({ bootId: BOOT_A, uptime: "100.00", now: NOW }, store).startedAtMs([4242]);
-    const stepped = (await daemon({ bootId: BOOT_A, uptime: "100.00", now: NOW + 2_000 }, store).startedAtMs([4242])).get(4242)!;
+    const stepped = must((await daemon({ bootId: BOOT_A, uptime: "100.00", now: NOW + 2_000 }, store).startedAtMs([4242])).get(4242));
     expect(stepped).toBe(NOW + 2_000 - 100_000 + 30_000);
     expect(kept.get(BOOT_A)).toBe(NOW + 2_000 - 100_000);
   });

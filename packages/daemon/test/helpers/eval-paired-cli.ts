@@ -27,6 +27,7 @@ import {
   type PairedEvalBudgetConfig,
 } from "./eval-paired-runner.js";
 import { SUPPORTED_PAIRED_RUNTIMES, type PairedEvalRuntime } from "./eval-paired-schema.js";
+import { must } from "./must.js";
 
 /** JSON bundle format accepted by `run-evals.mjs --paired --provider fake --fixtures <json>`. */
 export interface FakePairedBundle {
@@ -68,7 +69,7 @@ function readOptStrict(argv: readonly string[], name: string, def: string | null
 function readRuntimesRaw(argv: readonly string[]): string | null {
   const matches: string[] = [];
   for (let i = 0; i < argv.length; i++) {
-    const tok = argv[i]!;
+    const tok = must(argv[i]);
     if (tok === "--runtimes") {
       const next = argv[i + 1];
       if (next === undefined || next.startsWith("--")) {
@@ -84,7 +85,7 @@ function readRuntimesRaw(argv: readonly string[]): string | null {
   if (matches.length > 1) {
     throw new Error("--runtimes: specified more than once");
   }
-  return matches[0]!;
+  return must(matches[0]);
 }
 
 /**
@@ -126,7 +127,7 @@ export function parseRuntimesOption(raw: string | null): readonly PairedEvalRunt
 function readCodeModeRaw(argv: readonly string[]): string | null {
   const matches: string[] = [];
   for (let i = 0; i < argv.length; i++) {
-    const tok = argv[i]!;
+    const tok = must(argv[i]);
     if (tok === "--code-mode") {
       const next = argv[i + 1];
       if (next === undefined || next.startsWith("--")) {
@@ -142,7 +143,7 @@ function readCodeModeRaw(argv: readonly string[]): string | null {
   if (matches.length > 1) {
     throw new Error("--code-mode: specified more than once");
   }
-  return matches[0]!;
+  return must(matches[0]);
 }
 
 /**
@@ -251,13 +252,13 @@ export async function runPairedEvalCli(
   const projectedTokensPerRunByRuntime: Partial<Record<PairedEvalRuntime, number>> = {};
 
   try {
-    providerName = readOptStrict(argv, "--provider", "fake")!;
-    casesDir = readOptStrict(argv, "--cases-dir", defaults.defaultCasesDir)!;
+    providerName = must(readOptStrict(argv, "--provider", "fake"));
+    casesDir = must(readOptStrict(argv, "--cases-dir", defaults.defaultCasesDir));
     fixturesPath = readOptStrict(argv, "--fixtures", null);
     outPath = readOptStrict(argv, "--out", null);
     reportPath = readOptStrict(argv, "--report", null);
     modelsJson = readOptStrict(argv, "--models", null);
-    fixtureReposRoot = readOptStrict(argv, "--fixture-repos-root", defaults.defaultFixtureReposRoot)!;
+    fixtureReposRoot = must(readOptStrict(argv, "--fixture-repos-root", defaults.defaultFixtureReposRoot));
     includedRuntimes = parseRuntimesOption(readRuntimesRaw(argv));
     includedCodeModes = parseCodeModeOption(readCodeModeRaw(argv));
 

@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { annotatePackagePlan, applyPolicy } from "../src/domain/install-policy.js";
 import type { InstallPlanEntry } from "../src/domain/install-planner.js";
 import type { RefinedInstallPlan } from "../src/domain/conflict-detector.js";
+import { must } from "./helpers/must.js";
 
 function makeEntry(overrides: Partial<InstallPlanEntry>): InstallPlanEntry {
   return {
@@ -37,7 +38,7 @@ describe("package plan entry annotation", () => {
   const present = makeEntry({});
   const rejected = { entry: present, reason: "fixture" };
   const annotate = (entry: InstallPlanEntry, noOps: InstallPlanEntry[], conflicts: InstallPlanEntry[], approved: InstallPlanEntry[], rejections: typeof rejected[]) =>
-    annotatePackagePlan({ ...makePlan([], conflicts, noOps), entries: [entry] }, { approved, rejected: rejections })[0]!;
+    must(annotatePackagePlan({ ...makePlan([], conflicts, noOps), entries: [entry] }, { approved, rejected: rejections })[0]);
 
   it("prefers no-op over conflict, deferred, approved and rejected", () => {
     expect(annotate(deferred, [present], [present], [present], [rejected]).policyStatus).toBe("noop");
@@ -89,7 +90,7 @@ describe("InstallPolicy", () => {
 
     expect(result.approved).toHaveLength(0);
     expect(result.rejected).toHaveLength(1);
-    expect(result.rejected[0]!.reason).toContain("allowMerge");
+    expect(must(result.rejected[0]).reason).toContain("allowMerge");
   });
 
   // Test 3: managed_merge with allowMerge -> approved
@@ -110,7 +111,7 @@ describe("InstallPolicy", () => {
 
     expect(result.approved).toHaveLength(0);
     expect(result.rejected).toHaveLength(1);
-    expect(result.rejected[0]!.reason).toContain("Phase 5");
+    expect(must(result.rejected[0]).reason).toContain("Phase 5");
   });
 
   // Test 5: Mixed plan -> correct split
@@ -123,7 +124,7 @@ describe("InstallPolicy", () => {
 
     // safe approved, merge + mutation rejected
     expect(result.approved).toHaveLength(1);
-    expect(result.approved[0]!.exportName).toBe("safe-skill");
+    expect(must(result.approved[0]).exportName).toBe("safe-skill");
     expect(result.rejected).toHaveLength(2);
   });
 
@@ -138,7 +139,7 @@ describe("InstallPolicy", () => {
 
     expect(result.approved).toHaveLength(0);
     expect(result.rejected).toHaveLength(1);
-    expect(result.rejected[0]!.reason).toContain("Conflicts must be resolved");
+    expect(must(result.rejected[0]).reason).toContain("Conflicts must be resolved");
   });
 
   // Test 7: external_install -> rejected 'deferred to Phase 5'
@@ -149,7 +150,7 @@ describe("InstallPolicy", () => {
 
     expect(result.approved).toHaveLength(0);
     expect(result.rejected).toHaveLength(1);
-    expect(result.rejected[0]!.reason).toContain("Phase 5");
+    expect(must(result.rejected[0]).reason).toContain("Phase 5");
   });
 
   // Test 8: Conflict in both actionable + conflicts -> no double-rejection
@@ -168,6 +169,6 @@ describe("InstallPolicy", () => {
       (r) => r.entry.exportName === "overlapping"
     );
     expect(overlappingRejections).toHaveLength(1);
-    expect(overlappingRejections[0]!.reason).toContain("Conflicts must be resolved");
+    expect(must(overlappingRejections[0]).reason).toContain("Conflicts must be resolved");
   });
 });

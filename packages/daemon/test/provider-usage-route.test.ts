@@ -10,6 +10,7 @@ import { providerRoutes } from "../src/routes/provider.js";
 import type { ProviderService } from "../src/domain/provider/provider-service.js";
 import type { FourBlockReadModel } from "../src/domain/provider/provider-types.js";
 import type { HostUsageRow } from "../src/domain/provider/host-usage-rollup.js";
+import { must } from "./helpers/must.js";
 
 const AS_OF = "2026-08-03T12:00:00.000Z";
 const PROVENANCE = {
@@ -68,24 +69,24 @@ describe("GET /api/provider/usage — S-B external status contract", () => {
     expect(res.status).toBe(200);
     const body = await readUsageBody(res);
     expect(body.hostUsage).toEqual(HOST_USAGE); // SERVED verbatim — no derivation, no re-shape
-    const codexLimited = body.hostUsage.find((r) => r.provider === "codex" && r.state === "limited")!;
+    const codexLimited = must(body.hostUsage.find((r) => r.provider === "codex" && r.state === "limited"));
     expect(codexLimited.resetsAt).toBe("2026-08-03T13:00:00.000Z");
-    expect(codexLimited.windows[0]!.usedPercent).toBe(100);
-    expect(body.hostUsage[0]!.provenance.basis).toBe("one_account_per_host_deployment_invariant");
+    expect(must(codexLimited.windows[0]).usedPercent).toBe(100);
+    expect(must(body.hostUsage[0]).provenance.basis).toBe("one_account_per_host_deployment_invariant");
   });
 
   it("renders the conflict anomaly (both-facts-visible), never a silent merge", async () => {
     const body = await readUsageBody(await appWith(svc(HOST_USAGE_CONFLICT)).request("/api/provider/usage"));
-    const row = body.hostUsage[0]!;
+    const row = must(body.hostUsage[0]);
     expect(row.state).toBe("explicit_unknown");
     expect(row.anomalies).toHaveLength(1);
-    expect(row.anomalies[0]!.kind).toBe("conflicting_seat_windows");
-    expect(row.anomalies[0]!.seats).toEqual(["a@rig", "b@rig"]);
+    expect(must(row.anomalies[0]).kind).toBe("conflicting_seat_windows");
+    expect(must(row.anomalies[0]).seats).toEqual(["a@rig", "b@rig"]);
   });
 
   it("passes an explicit_unknown row through unchanged (state + unknownReason)", async () => {
     const body = await readUsageBody(await appWith(svc(HOST_USAGE)).request("/api/provider/usage"));
-    const unknown = body.hostUsage.find((r) => r.state === "explicit_unknown")!;
+    const unknown = must(body.hostUsage.find((r) => r.state === "explicit_unknown"));
     expect(unknown.unknownReason).toBe("codex profile present but no usage meter");
     expect(unknown.windows).toEqual([]);
   });

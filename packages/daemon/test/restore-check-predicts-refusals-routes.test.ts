@@ -7,6 +7,7 @@ import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { must } from "./helpers/must.js";
 
 interface UpPlanBody {
   mutated: boolean;
@@ -59,9 +60,9 @@ describe("refusal prediction through the routes", () => {
     expect(res.status).toBe(200);
     const body = (await res.json()) as UpPlanBody;
     expect(body.mutated).toBe(false);
-    expect(body.nodes[0]!.logicalId).toBe("worker");
-    expect(body.nodes[0]!.wouldRefuse).toContain("/nonexistent-of32/rig.yaml");
-    expect(body.nodes[0]!.wouldRefuse).toContain("the file (or a link on its path) no longer exists");
+    expect(must(body.nodes[0]).logicalId).toBe("worker");
+    expect(must(body.nodes[0]).wouldRefuse).toContain("/nonexistent-of32/rig.yaml");
+    expect(must(body.nodes[0]).wouldRefuse).toContain("the file (or a link on its path) no longer exists");
     expect(body.refusalPredictionError).toBeUndefined();
     expect(restoreSpy).not.toHaveBeenCalled();
     expect(db.prepare("SELECT * FROM sessions ORDER BY id").all()).toEqual(sessionsBefore);
@@ -71,20 +72,20 @@ describe("refusal prediction through the routes", () => {
     // The seat has no saved startup context in this fixture, so the stored source falls back to the snapshot's copy.
     const body = (await (await plan({ freshLogicalIds: ["worker"], startupFrom: "stored" })).json()) as UpPlanBody;
 
-    expect(body.nodes[0]!.wouldRefuse).toBeUndefined();
+    expect(must(body.nodes[0]).wouldRefuse).toBeUndefined();
   });
 
   it("a plan that lists no seat names no refusal", async () => {
     const body = (await (await plan({})).json()) as UpPlanBody;
 
-    expect(body.nodes[0]!.wouldRefuse).toBeUndefined();
+    expect(must(body.nodes[0]).wouldRefuse).toBeUndefined();
   });
 
   it("GET /api/restore-check?fresh=<seat> is red with the refusal; without fresh it is not", async () => {
     const listed = (await (await setup.app.request("/api/restore-check?rig=pred-rig&noQueue=true&noHooks=true&fresh=worker")).json()) as RestoreCheckBody;
     const plain = (await (await setup.app.request("/api/restore-check?rig=pred-rig&noQueue=true&noHooks=true")).json()) as RestoreCheckBody;
 
-    const pre = (result: { checks: { check: string; status: string; evidence: string }[] }) => result.checks.find((c) => c.check === "rig.pred-rig.restore-preconditions")!;
+    const pre = (result: { checks: { check: string; status: string; evidence: string }[] }) => must(result.checks.find((c) => c.check === "rig.pred-rig.restore-preconditions"));
     expect(pre(listed).status).toBe("red");
     expect(pre(listed).evidence).toContain("fresh_start_refused: Fresh start refused for worker:");
     expect(pre(listed).evidence).toContain("the file (or a link on its path) no longer exists");
@@ -111,7 +112,7 @@ describe("refusal prediction through the routes", () => {
     // anything, and the status route folds that refusal.
     const snap = db.prepare("SELECT id, data FROM snapshots WHERE rig_id = ?").get(rig.id) as { id: string; data: string };
     const data = JSON.parse(snap.data) as SnapshotDataShape;
-    data.nodeStartupContext[node.id]!.resolvedStartupFiles = [null];
+    must(data.nodeStartupContext[node.id]).resolvedStartupFiles = [null];
     db.prepare("UPDATE snapshots SET data = ? WHERE id = ?").run(JSON.stringify(data), snap.id);
 
     expect(await status()).toContain("restore-check: blocked");

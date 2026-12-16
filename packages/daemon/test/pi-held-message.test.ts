@@ -31,6 +31,7 @@ import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repositor
 import { stubOf } from "./helpers/tmux-stub.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 const MIN = 60_000;
 const T0 = Date.parse("2026-11-03T13:58:58.000Z");
 const SEAT = "verify-sec@eztrack";
@@ -115,7 +116,7 @@ describe("a Pi seat that holds a message through a long turn (OF-214)", () => {
     expect(dropped, "the runner dropped nothing").toBe(0);
     expect(store.headOf(SEAT)).toMatchObject({ attempts: 1, pauseReason: "runner_held" });
     // 14:29:51Z: Pi's message_start for it. The runner records it; the next pass sees the record.
-    gate.seen(open[0]!, "message_start");
+    gate.seen(must(open[0]), "message_start");
     now += 5 * MIN;
     await pump.tick();
     expect(store.outcomeOf(messageId("6a82166e"))).toBe("received");
@@ -126,7 +127,7 @@ describe("a Pi seat that holds a message through a long turn (OF-214)", () => {
     accept("m-refused", "try me");
     await pump.tick();
     expect(typed).toHaveLength(1);
-    gate.clear(open[0]!, "refused_by_runtime");
+    gate.clear(must(open[0]), "refused_by_runtime");
     now += 1 * MIN;
     await pump.tick();
     expect(typed).toHaveLength(1);  // the first backoff (2 min) has not run out
@@ -164,7 +165,7 @@ describe("a Pi seat that holds a message through a long turn (OF-214)", () => {
   // directly: a log that exists and cannot be read proves nothing about the runner, and the hop types as it did before OF-214.
   const heldBy = (id: string) => {
     store.accept({ messageClass: "content", id: messageId(id), seat: SEAT, sender: "exec-cos@eztrack", body: "x" }, targetNodeAtAdmission(testOutboxPorts(db).seatDirectory, SEAT));
-    const head = store.headOf(SEAT)!;
+    const head = must(store.headOf(SEAT));
     store.claimAttempts([head], 0);
     return { ids: [messageId(id)] as [ReturnType<typeof messageId>], seat: SEAT, body: "x", messageClass: "content" as const, lane: 2 as const };
   };
@@ -173,16 +174,16 @@ describe("a Pi seat that holds a message through a long turn (OF-214)", () => {
     rmSync(log);
     mkdirSync(log);
     gate = SeatGateStore.open(join(home, "elsewhere.log"));  // the simulated runner keeps its own log; the daemon's path is the directory
-    await expect(ports.hopFor(SEAT)!.attempt(heldBy("m-dir"), testPumpCustody([messageId("m-dir")]))).resolves.toEqual({ kind: "sent" });
+    await expect(must(ports.hopFor(SEAT)).attempt(heldBy("m-dir"), testPumpCustody([messageId("m-dir")]))).resolves.toEqual({ kind: "sent" });
     expect(typed).toHaveLength(1);
   });
   it("a gate log that exists but cannot be read (mode 000) is not held: the hop types", async () => {
     const log = seatGateLogPath(piSeatPaths(join(home, "pi"), SEAT).seatRoot);
     const message = heldBy("m-000");
-    gate.admit([{ id: "m-000", nonce: store.nonceOf(message.ids[0])! }], "x", null);  // the intent is in the file: only the unreadable mode hides it
+    gate.admit([{ id: "m-000", nonce: must(store.nonceOf(message.ids[0])) }], "x", null);  // the intent is in the file: only the unreadable mode hides it
     chmodSync(log, 0o000);
     try {
-      await expect(ports.hopFor(SEAT)!.attempt(message, testPumpCustody(message.ids))).resolves.toEqual({ kind: "sent" });
+      await expect(must(ports.hopFor(SEAT)).attempt(message, testPumpCustody(message.ids))).resolves.toEqual({ kind: "sent" });
       expect(typed).toHaveLength(1);
     } finally { chmodSync(log, 0o600); }
   });
@@ -194,7 +195,7 @@ describe("a Pi seat that holds a message through a long turn (OF-214)", () => {
     now += 10 * MIN;
     await pump.tick();
     expect(typed).toHaveLength(1);
-    gate.seen(open[0]!, "message_start");
+    gate.seen(must(open[0]), "message_start");
     now += 20_000;
     await pump.tick();
     now += 20_000;

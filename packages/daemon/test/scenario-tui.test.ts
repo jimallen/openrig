@@ -11,6 +11,7 @@ import {
   TuiProvisioningError,
   type TuiProcessLike,
 } from "./helpers/scenario-tui.js";
+import { must } from "./helpers/must.js";
 
 // 51-02 delta D7 (guard binding) — the TUI readiness BOUNDARY.
 //
@@ -103,8 +104,8 @@ describe("D7 — EARLY EXIT fails named, and tears down", () => {
       });
     } catch (e) { err = e as TuiProvisioningError; }
     expect(err).toBeInstanceOf(TuiProvisioningError);
-    expect(err!.reason).toBe("early_exit");
-    expect(err!.message).toContain("exited");
+    expect(must(err).reason).toBe("early_exit");
+    expect(must(err).message).toContain("exited");
     expect(proc.hasExited()).toBe(true);
   });
 });
@@ -126,7 +127,7 @@ describe("D7 — a socket that NEVER listens times out named, and tears down", (
       });
     } catch (e) { err = e as TuiProvisioningError; }
     expect(err).toBeInstanceOf(TuiProvisioningError);
-    expect(err!.reason).toBe("readiness_timeout");
+    expect(must(err).reason).toBe("readiness_timeout");
     expect(proc.killed).toBe(true); // teardown ran on the failure path
   });
 });
@@ -192,7 +193,7 @@ describe("D7 — provisioning is wired THROUGH runScenarioFile (opt-in, torn dow
       spawnTui: (env) => {
         spawnedWith = env;
         // start answering `state` immediately at the path the pipeline chose
-        void listenStateServer(env["OPENRIG_TUI_SOCKET"]!);
+        void listenStateServer(must(env["OPENRIG_TUI_SOCKET"]));
         return proc;
       },
       deps: { defaults: { withinMs: 2000, pollIntervalMs: 20 } },
@@ -283,7 +284,7 @@ describe("D7 — the FAILURE matrix crosses runScenarioFile (named outcome + tea
       tuiReadiness: { readinessTimeoutMs: 5_000, probeIntervalMs: 20 },
       spawnTui: (env) => {
         // starts listening only after a real delay — the race that aborted #10
-        setTimeout(() => { void listenStateServer(env["OPENRIG_TUI_SOCKET"]!); }, 150);
+        setTimeout(() => { void listenStateServer(must(env["OPENRIG_TUI_SOCKET"])); }, 150);
         return proc;
       },
       deps: { defaults: { withinMs: 3000, pollIntervalMs: 25 } },
@@ -310,7 +311,7 @@ describe("D7 — the FAILURE matrix crosses runScenarioFile (named outcome + tea
       });
     } catch (e) { err = e as TuiProvisioningError; }
     expect(err).toBeInstanceOf(TuiProvisioningError);
-    expect(err!.reason).toBe("early_exit");
+    expect(must(err).reason).toBe("early_exit");
     expect(dae.stopped()).toBe(1); // finally-block teardown on the failure path
   }, 60_000);
 
@@ -330,7 +331,7 @@ describe("D7 — the FAILURE matrix crosses runScenarioFile (named outcome + tea
       });
     } catch (e) { err = e as TuiProvisioningError; }
     expect(err).toBeInstanceOf(TuiProvisioningError);
-    expect(err!.reason).toBe("readiness_timeout");
+    expect(must(err).reason).toBe("readiness_timeout");
     expect(proc.killed).toBe(true);
     expect(dae.stopped()).toBe(1);
   }, 60_000);

@@ -13,6 +13,7 @@ import { createStuckSweepStatus, runStuckSweep } from "../src/domain/queue/queue
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { testHostRegistryPath } from "./helpers/host-environment.js";
+import { must } from "./helpers/must.js";
 
 const INDEX = "idx_queue_items_recovery_tags";
 // The pre-099 statement, kept here as the reference the new one must agree with.
@@ -50,8 +51,8 @@ describe("recovery and dedup lookups use the partial tag index (migration 099)",
     row("source", "pending");
     const [sql] = preparedDuring(isRecoveryLookup, () => findQueueRecovery(sqliteQueuePorts(db).items, sqliteQueuePorts(db).transitions, mintQitemId("source")));
     expect(sql).toBeDefined();
-    expect(plan(sql!, recoveryTag(mintQitemId("source")))).toContain(LINK_SEARCH);
-    expect(plan(sql!, recoveryTag(mintQitemId("source")))).not.toMatch(/SCAN/);
+    expect(plan(must(sql), recoveryTag(mintQitemId("source")))).toContain(LINK_SEARCH);
+    expect(plan(must(sql), recoveryTag(mintQitemId("source")))).not.toMatch(/SCAN/);
   });
 
   it("the projection path (getById of a pending row, and so list and whoami) searches the link table", () => {
@@ -70,7 +71,7 @@ describe("recovery and dedup lookups use the partial tag index (migration 099)",
       isRegisteredHost: () => false, unclaimedAgeMinutes: 60, log: () => {} });
     vi.restoreAllMocks();
     expect(seen.length).toBeGreaterThan(0);
-    expect(plan(seen[0]!, `%"stuck-sweep:unclaimed-obligation:stuck"%`)).toContain(INDEX);
+    expect(plan(must(seen[0]), `%"stuck-sweep:unclaimed-obligation:stuck"%`)).toContain(INDEX);
   });
 
   it("finds a recovery tag the wake ladder appends to an existing row", () => {
@@ -119,16 +120,16 @@ describe("recovery and dedup lookups use the partial tag index (migration 099)",
       (t: string[]) => JSON.stringify(Object.fromEntries(t.map((v, i) => [`k${String(i)}`, v]))), () => "{not json", () => null];
     const states = ["pending", "in-progress", "blocked", "done", "canceled"];
     for (let i = 0; i < 400; i++) {
-      const tags = Array.from({ length: 1 + Math.floor(rnd() * 3) }, () => (rnd() < 0.6 ? recoveryTag(mintQitemId(ids[Math.floor(rnd() * ids.length)]!)) : `stuck-sweep:k:${String(i)}`));
-      const encode = encodings[Math.floor(rnd() * encodings.length)]!;
+      const tags = Array.from({ length: 1 + Math.floor(rnd() * 3) }, () => (rnd() < 0.6 ? recoveryTag(mintQitemId(must(ids[Math.floor(rnd() * ids.length)]))) : `stuck-sweep:k:${String(i)}`));
+      const encode = must(encodings[Math.floor(rnd() * encodings.length)]);
       row(`r-${String(i)}`, states[Math.floor(rnd() * states.length)], encode(tags), `2026-10-0${String(1 + Math.floor(rnd() * 8))}T00:00:00.000Z`);
     }
-    const [indexed] = preparedDuring(isRecoveryLookup, () => findQueueRecovery(sqliteQueuePorts(db).items, sqliteQueuePorts(db).transitions, mintQitemId(ids[1]!)));
+    const [indexed] = preparedDuring(isRecoveryLookup, () => findQueueRecovery(sqliteQueuePorts(db).items, sqliteQueuePorts(db).transitions, mintQitemId(must(ids[1]))));
     let compared = 0;
     for (const id of [...ids, "absent"]) {
       const reference = db.prepare(UNINDEXED).get(recoveryTag(mintQitemId(id))) as { qitem_id: string; state: string } | undefined;
       // The chosen row, open or closed, is identical; the later transition check is shared code.
-      const candidates = db.prepare(indexed!).all(recoveryTag(mintQitemId(id)));
+      const candidates = db.prepare(must(indexed)).all(recoveryTag(mintQitemId(id)));
       if (reference) expect(candidates).toContainEqual(reference);
       else expect(candidates).toEqual([]);
       expect(findQueueRecovery(sqliteQueuePorts(db).items, sqliteQueuePorts(db).transitions, mintQitemId(id))).toEqual(

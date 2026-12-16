@@ -68,6 +68,7 @@ import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 const blockFs = {
   exists: (p: string) => fs.existsSync(p),
   readFile: (p: string) => fs.readFileSync(p, "utf-8"),
@@ -236,7 +237,7 @@ describe("OF-32 stage 3: a seat restored fresh re-reads the rig's spec source", 
     });
     expect(outcome.ok, JSON.stringify(outcome)).toBe(true);
     if (!outcome.ok) throw new Error("launch failed");
-    const node = rigRepo.getRig(outcome.result.rigId)!.nodes[0]!;
+    const node = must(must(rigRepo.getRig(outcome.result.rigId)).nodes[0]);
     delivered = [];
     return { rigId: outcome.result.rigId, nodeId: node.id, sessionName: "dev-impl@team" };
   }
@@ -245,7 +246,7 @@ describe("OF-32 stage 3: a seat restored fresh re-reads the rig's spec source", 
     .filter((f) => f.path === "guidance/role.md" || f.path === "CULTURE.md")
     .map((f) => {
       const sha = ["aaaaaaa", "bbbbbbb", "ccccccc"].find((s) => f.absolutePath.includes(`${path.sep}${s}${path.sep}`));
-      return `${f.path}:${sha ? sha[0]!.toUpperCase() : f.absolutePath}`;
+      return `${f.path}:${sha ? must(sha[0]).toUpperCase() : f.absolutePath}`;
     })
     .sort();
   const storedFiles = (nodeId: string) => JSON.parse((db.prepare("SELECT resolved_files_json FROM node_startup_context WHERE node_id = ?").get(nodeId) as { resolved_files_json: string }).resolved_files_json) as ResolvedStartupFile[];
@@ -255,7 +256,7 @@ describe("OF-32 stage 3: a seat restored fresh re-reads the rig's spec source", 
     const result = await new RigTeardownOrchestrator({ platform: process.platform, sessionRecords: new SqliteSessionRecords(db), storage: new SqliteRigTeardownStorage(db), files: nodeRigTeardownFiles, rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo), tmuxAdapter: tmux, snapshotCapture, eventBus }).teardown(mintRigId(rigId));
     expect(result.snapshotId, JSON.stringify(result)).toBeTruthy();
     delivered = [];
-    return result.snapshotId!;
+    return must(result.snapshotId);
   };
   const restoreFrom = (snapshotId: string, opts: { fresh?: boolean; startupFrom?: StartupFrom } = {}) => restore.restore(snapshotId, {
     adapters: { "claude-code": adapter },
@@ -266,13 +267,13 @@ describe("OF-32 stage 3: a seat restored fresh re-reads the rig's spec source", 
   /** The seat's entry in the last restore.completed event: what anything reading events sees. */
   const eventSeat = () => {
     const row = db.prepare("SELECT payload FROM events WHERE type = 'restore.completed' ORDER BY seq DESC LIMIT 1").get() as { payload: string };
-    return ((JSON.parse(row.payload) as { result: { nodes: { logicalId: string; startupSource?: unknown }[] } }).result.nodes).find((n) => n.logicalId === "dev.impl")!;
+    return must(((JSON.parse(row.payload) as { result: { nodes: { logicalId: string; startupSource?: unknown }[] } }).result.nodes).find((n) => n.logicalId === "dev.impl"));
   };
   const specB = () => ({ kind: "spec", specSource: linkSpec, specPath: path.join(root, "releases", "bbbbbbb", "rigs", "team", "rig.yaml"), previousSpecVersion: "1.0.0", specVersion: "2.0.0" });
   const seatResult = (outcome: Awaited<ReturnType<RestoreOrchestrator["restore"]>>) => {
     expect(outcome.ok, JSON.stringify(outcome)).toBe(true);
     if (!outcome.ok) throw new Error("restore refused");
-    return outcome.result.nodes.find((n) => n.logicalId === "dev.impl")!;
+    return must(outcome.result.nodes.find((n) => n.logicalId === "dev.impl"));
   };
 
   it("`rig up --existing --fresh <seat>` delivers the release the library link points at now, and records it", async () => {
@@ -850,7 +851,7 @@ describe("OF-32 stage 3: a seat restored fresh re-reads the rig's spec source", 
     const launched = await launchWithoutFresh(seat.rigId);
 
     expect(launched.ok, JSON.stringify(launched)).toBe(true);
-    expect(launched.ok && launched.launched!.map((n) => n.startupSource)).toEqual([{ kind: "snapshot", reason: "saved_context_unreadable" }]);
+    expect(launched.ok && must(launched.launched).map((n) => n.startupSource)).toEqual([{ kind: "snapshot", reason: "saved_context_unreadable" }]);
     expect(releaseOf(delivered.flat())).toEqual(["CULTURE.md:A", "guidance/role.md:A"]);
     expect(storedReads(seat.nodeId)).toBe("ok");
   });

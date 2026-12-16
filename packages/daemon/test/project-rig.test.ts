@@ -9,6 +9,7 @@ import { applyProjectRig, prepareProjectRigWorkspaces, projectRigSlug, projectRi
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
 import { nodeProjectRigFiles } from "../src/adapters/node-project-rig-files.js";
+import { must } from "./helpers/must.js";
 
 const SPEC = `version: "0.2"
 name: team
@@ -65,9 +66,9 @@ describe("applyProjectRig", () => {
     };
     expect(out.name).toBe("my-project-v2");
     expect(out.project_rig).toBeUndefined();
-    expect(out.pods[0]!.members[0]!.cwd).toBe("/work/My Project.v2/.workspaces/exec-cos");
-    expect(out.pods[1]!.members[0]!.cwd).toBe("/work/My Project.v2/.workspaces/build-impl");
-    expect(out.pods[1]!.members[0]!.runtime).toBe("codex");
+    expect(must(must(out.pods[0]).members[0]).cwd).toBe("/work/My Project.v2/.workspaces/exec-cos");
+    expect(must(must(out.pods[1]).members[0]).cwd).toBe("/work/My Project.v2/.workspaces/build-impl");
+    expect(must(must(out.pods[1]).members[0]).runtime).toBe("codex");
   });
 
   it("resolves a relative project folder", () => {
@@ -129,7 +130,7 @@ describe("prepareProjectRigWorkspaces", () => {
   it("creates the folders without git", () => {
     const dirs = [path.join(tmp, ".workspaces", "a-b")];
     prepareProjectRigWorkspaces(createNodeWorkspaceRepository(), tmp, dirs, nodeProjectRigFiles);
-    expect(fs.statSync(dirs[0]!).isDirectory()).toBe(true);
+    expect(fs.statSync(must(dirs[0])).isDirectory()).toBe(true);
   });
 
   it("hides the workspaces from git status, once, at the project's own path", () => {

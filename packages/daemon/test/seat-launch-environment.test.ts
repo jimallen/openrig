@@ -20,6 +20,7 @@ import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { createNodeCliProbe } from "../src/adapters/node-cli-probe.js";
+import { must } from "./helpers/must.js";
 
 // Only private fake executables, a loopback fixture and memory SQLite. No daemon,
 // provider, native account, tmux server, startup/config bootstrap or global homes.
@@ -93,7 +94,7 @@ function fixture() {
       const [owned, shim, ...rest] = observed.PATH.split(":");
       expect(shim).toBe(path.join(env.OPENRIG_HOME, "rig-bin"));
       expect(rest.join(":")).toBe(`${userBin}:${bin}:/usr/bin:/bin`);
-      expect(readlinkSync(path.join(owned!, "rig"))).toBe(path.join(bin, "rig"));
+      expect(readlinkSync(path.join(must(owned), "rig"))).toBe(path.join(bin, "rig"));
     }
     return observed;
   }
@@ -107,7 +108,7 @@ describe.skipIf(process.platform === "win32")("seat launch environment after she
     vi.spyOn(Object(adapter) as { verifyResumeLaunch: (...args: unknown[]) => Promise<{ ok: true }> }, "verifyResumeLaunch").mockResolvedValue({ ok: true });
     const result = await adapter.launchHarness(f.binding, { name: mintSessionName("seat"), ...(kind === "resume" ? { resumeToken: "old-id" } : kind === "fork" ? { forkSource: { kind: "native_id" as const, value: "parent-id" } } : {}) });
     expect(result.ok).toBe(true); expect(f.commands).toHaveLength(1);
-    await f.execute(f.commands[0]!);
+    await f.execute(must(f.commands[0]));
     expect(f.sendKeys).not.toHaveBeenCalled(); // staged helper owns the one submit
   });
   it.each(["fresh", "resume", "fork"] as const)("Codex %s pins its probed executable but preserves the child tool PATH", async kind => {
@@ -125,14 +126,14 @@ describe.skipIf(process.platform === "win32")("seat launch environment after she
     const result = await adapter.launchHarness(f.binding, { name: mintSessionName("seat"), ...(kind === "resume" ? { resumeToken: "old-id" } : kind === "fork" ? { forkSource: { kind: "native_id" as const, value: "parent-id" } } : {}) });
     expect(result.ok).toBe(true); expect(f.commands).toHaveLength(1);
     expect(f.commands[0]).toContain(`${shellQuote(path.join(f.bin, "codex"))} --no-daemon`);
-    await f.execute(f.commands[0]!);
+    await f.execute(must(f.commands[0]));
   });
   it.each(["claude", "codex"] as const)("legacy %s resume uses the same correction", async runtime => {
     const f = fixture(); await f.serve();
     const adapter = runtime === "claude" ? new ClaudeResumeAdapter(f.tmux, { settleMs: 1, seatLaunchEnvironment: f.launch }) : new CodexResumeAdapter(f.tmux, { settleMs: 1, seatLaunchEnvironment: f.launch, launchPath: f.env.PATH });
     vi.spyOn(Object(adapter) as { verifyResume: (...args: unknown[]) => Promise<{ ok: true }> }, "verifyResume").mockResolvedValue({ ok: true });
     expect((await adapter.resume(mintSessionName("seat@rig"), runtime === "claude" ? "claude_id" : "codex_id", "native-id", f.binding.cwd)).ok).toBe(true);
-    await f.execute(f.commands[0]!);
+    await f.execute(must(f.commands[0]));
   });
   it("managed Claude has the same public-channel override defect, without changing its bound native environment", async () => {
     const f = fixture(); await f.serve();
@@ -147,7 +148,7 @@ describe.skipIf(process.platform === "win32")("seat launch environment after she
     const observed = await f.execute(prepared.command(["--permission-mode", "auto"]), true);
     // The managed `env -i` PATH starts with the same seat PATH head, then the bound daemon PATH, unchanged.
     expect(observed.HOME).toBe(f.env.HOME); expect(observed.PATH).toBe([...f.launch.pathHead(), f.env.PATH].join(":"));
-    expect(readlinkSync(path.join(observed.PATH.split(":")[0]!, "rig"))).toBe(path.join(f.bin, "rig"));
+    expect(readlinkSync(path.join(must(observed.PATH.split(":")[0]), "rig"))).toBe(path.join(f.bin, "rig"));
     expect(observed.PATH.split(":")[1]).toBe(path.join(f.env.OPENRIG_HOME, "rig-bin"));
     expect(observed.generation).toBe("current-generation");
   });
@@ -161,7 +162,7 @@ describe.skipIf(process.platform === "win32")("seat launch environment after she
     const prepared = await composeClaudeManagedLaunch(db, f.env, {}, () => { throw Error("synthetic-head-secret"); }, createNodeCliProbe()).prepare({ nodeId: mintNodeId("node-current"), session: "seat@rig", pane: "%1" }, "auto");
     expect(prepared.command(["--permission-mode", "auto"])).toContain(shellQuote(`PATH=${f.env.PATH}`));
     expect(warn).toHaveBeenCalledTimes(1);
-    expect(String(warn.mock.calls[0]![0])).toContain("(seat_bin_unavailable)");
+    expect(String(must(warn.mock.calls[0])[0])).toContain("(seat_bin_unavailable)");
     expect(JSON.stringify(warn.mock.calls)).not.toContain("synthetic-head-secret");
   });
   it("managed Claude keeps a non-public URL on its inherited channel without changing the native context", async () => {
@@ -185,7 +186,7 @@ describe.skipIf(process.platform === "win32")("seat launch environment after she
     const f = fixture(); await f.serve(); f.identity["OPENRIG_OCCUPANT_GENERATION"] = "predecessor-generation"; f.identity["OPENRIG_RUNTIME"] = "codex";
     const adapter = new ClaudeCodeAdapter({ tmux: f.tmux, fsOps: f.fsOps, seatLaunchEnvironment: f.launch });
     expect((await adapter.launchHarness({ ...f.binding, launchGeneration: "successor-generation" }, { name: mintSessionName("seat") })).ok).toBe(true);
-    expect((await f.execute(f.commands[0]!)).runtime).toBe("claude-code");
+    expect((await f.execute(must(f.commands[0]))).runtime).toBe("claude-code");
     expect(await f.launch.command("seat@rig", "claude", { nodeId: mintNodeId("different-node") })).toBe("claude");
   });
   it("preserves the previous command if the metadata transport is unavailable", async () => {

@@ -22,6 +22,7 @@ import { createNodeProcessTable } from "../src/adapters/node-process-table.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 // Real daemon, CLI, SQLite and a private hc core (the daemon finds it through HC_SOCKET). The scripted process exits
 // normally on /exit; this checks terminal preservation, not provider authentication.
 // process.title / foreground-process evidence here is bound to Linux.
@@ -33,10 +34,10 @@ it.runIf(process.platform === "linux" && !!findHc())("launch does not call an ex
   let db: Database.Database | undefined;
   let shellPid: number | undefined;
   const name = "dev-build@launch-exit";
-  const terminal = () => scratch!.client().call<{ address: string; pid: number; foreground?: { name?: string } | null }>("terminal.get", { terminal: hcTerminalName(name) });
+  const terminal = () => must(scratch).client().call<{ address: string; pid: number; foreground?: { name?: string } | null }>("terminal.get", { terminal: hcTerminalName(name) });
   /** The terminal's foreground program as hc reports it on its sweep; the shell itself while no child holds the tty. */
   const foreground = async () => (await terminal()).foreground?.name;
-  const type = (text: string) => scratch!.client().call("terminal.send", { terminal: hcTerminalName(name), text });
+  const type = (text: string) => must(scratch).client().call("terminal.send", { terminal: hcTerminalName(name), text });
   async function until(predicate: () => boolean | Promise<boolean>) {
     const bound = waitBound(200 * 50);
     for (let i = 0; i < bound.attempts(200); i++) {
@@ -72,7 +73,7 @@ createInterface({input:process.stdin}).on('line',line=>{if(line==='/exit')proces
     seedSeatBinding(sessions, node.id, { attachmentType: "hc", tmuxSession: name, terminalAddress: pane });
     type SnapPayload = Parameters<SqliteSnapshotRepository["createSnapshot"]>[2];
     const snapshot = new SqliteSnapshotRepository(db).createSnapshot(rig.id, "manual", stubOf<SnapPayload>({
-      rig: stubOf<SnapPayload["rig"]>({ id: rig.id, name: rig.name }), nodes: rigs.getRig(rig.id)!.nodes,
+      rig: stubOf<SnapPayload["rig"]>({ id: rig.id, name: rig.name }), nodes: must(rigs.getRig(rig.id)).nodes,
       sessions: sessions.getSessionsForRig(rig.id), edges: [], checkpoints: {},
     }));
     const args = ["launch", rig.id, "--seats", node.logicalId, "--snapshot-id", snapshot.id, "--json"];
@@ -87,10 +88,10 @@ createInterface({input:process.stdin}).on('line',line=>{if(line==='/exit')proces
     // hc's sweep reports the shell as the foreground again a moment after the agent is gone.
     await until(async () => (await foreground()) === "bash");
     expect(await foreground()).toBe("bash");
-    const observed = await observeClaudeDelivery({ target: pane, tmux: { getPanePid: (target) => new HcAdapter(scratch!.client()).getPanePid(target) }, listProcesses: nativeProcessListerOf(createNodeProcessTable()) });
+    const observed = await observeClaudeDelivery({ target: pane, tmux: { getPanePid: (target) => new HcAdapter(must(scratch).client()).getPanePid(target) }, listProcesses: nativeProcessListerOf(createNodeProcessTable()) });
     const rows = await listNativeProcesses(createNodeProcessTable());
     const root = rows.find(row => row.pid === shellPid);
-    expect(observed.state, JSON.stringify({ observed, root, children: rows.filter(row => row.ppid === shellPid || row.pgid === root?.tpgid), binding: sessions.getBindingForNode(node.id), node: rigs.getRig(rig.id)!.nodes[0] })).toBe("idle_shell");
+    expect(observed.state, JSON.stringify({ observed, root, children: rows.filter(row => row.ppid === shellPid || row.pgid === root?.tpgid), binding: sessions.getBindingForNode(node.id), node: must(rigs.getRig(rig.id)).nodes[0] })).toBe("idle_shell");
     const exited = await runRig(args, daemon.readEnv, rigBin);
     console.log("EXITED_AGENT_RECEIPT", JSON.stringify({ live, exited, pane, agentPid }));
     expect(exited.code, JSON.stringify(exited)).not.toBe(0);
@@ -110,9 +111,9 @@ createInterface({input:process.stdin}).on('line',line=>{if(line==='/exit')proces
       if (shellPid) {
         // Let the preserved fixture shell finish its exit/history writes before
         // the helper removes HOME. No production pane is touched by this test.
-        await new HcAdapter(scratch!.client()).killSession(name);
+        await new HcAdapter(must(scratch).client()).killSession(name);
         await until(() => {
-          try { process.kill(shellPid!, 0); return false; } catch { return true; }
+          try { process.kill(must(shellPid), 0); return false; } catch { return true; }
         });
       }
     } finally {

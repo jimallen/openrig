@@ -31,6 +31,7 @@ import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { must } from "./helpers/must.js";
 
 const dbs: Database.Database[] = [];
 afterEach(() => { for (const db of dbs.splice(0)) db.close(); });
@@ -44,11 +45,11 @@ describe("the spec member field", () => {
 
   it("a pi member with overrides is valid and they reach the normalised member", () => {
     expect(PodRigSpecSchema.validate(spec({ model_overrides: LUNA })).errors).toEqual([]);
-    expect(PodRigSpecSchema.normalize(spec({ model_overrides: LUNA })).pods[0]!.members[0]!.modelOverrides).toEqual(LUNA);
+    expect(must(must(PodRigSpecSchema.normalize(spec({ model_overrides: LUNA })).pods[0]).members[0]).modelOverrides).toEqual(LUNA);
   });
 
   it("control: a pi member without the field has none", () => {
-    expect(PodRigSpecSchema.normalize(spec({})).pods[0]!.members[0]!.modelOverrides).toBeUndefined();
+    expect(must(must(PodRigSpecSchema.normalize(spec({})).pods[0]).members[0]).modelOverrides).toBeUndefined();
   });
 
   it("round-trips through serialize and parse (a bundle or draft keeps them)", () => {
@@ -156,14 +157,14 @@ describe("both launch paths pass the seat's overrides to the runner", () => {
   const FLAG = `--model-overrides '{"openai-codex":{"gpt-6-luna":{"contextWindow":820000}}}'`;
   function memFs(files: Record<string, string> = {}): PiAdapterFsOps & { files: Record<string, string> } {
     const dirs: Set<string> = new Set();
-    return { files, readFile: (p) => { if (!(p in files)) throw new Error(`ENOENT: ${p}`); return files[p]!; },
+    return { files, readFile: (p) => { if (!(p in files)) throw new Error(`ENOENT: ${p}`); return must(files[p]); },
       writeFile: (p, c) => { files[p] = c; }, exists: (p) => p in files || dirs.has(p), mkdirp: (p) => { dirs.add(p); }, listFiles: () => [] };
   }
   function tmuxTyping(fs: ReturnType<typeof memFs>, typed: string[]): TmuxAdapter {
     const tmux = new TmuxAdapter(() => { return Promise.reject(new Error("no tmux in this test")); });
     vi.spyOn(tmux, "sendShellCommand").mockImplementation((_t, text) => {
       typed.push(text);
-      const launchId = /--launch-id '([^']+)'/.exec(text)![1];
+      const launchId = must(/--launch-id '([^']+)'/.exec(text))[1];
       fs.files[piSeatPaths(STATE_ROOT, SESSION).runnerStatePath] = JSON.stringify({ ready: true, launchId, sessionFile: SESSION_FILE, sessionId: "s", updatedAt: "2026-10-31T10:00:00Z" });
       return Promise.resolve({ ok: true });
     });
@@ -251,7 +252,7 @@ describe("instantiating a spec stores the overrides on the node, on both creatio
   const stored = (logicalId: string) => {
     const row = db.prepare<[string], { id: string }>("SELECT id FROM nodes WHERE logical_id = ?").get(logicalId);
     expect(row, `node ${logicalId} should exist`).toBeDefined();
-    return new RigRepository(new SqliteRigRepositoryRecords(db)).getNodeModelOverrides(mintNodeId(row!.id));
+    return new RigRepository(new SqliteRigRepositoryRecords(db)).getNodeModelOverrides(mintNodeId(must(row).id));
   };
 
   it("materialize (createMemberNode)", async () => {

@@ -25,6 +25,7 @@ import { nodeId as mintNodeId, type NodeId } from "../src/domain/node-id.js";
 import type { PersistedEvent, RigEvent } from "../src/domain/rig-event-types.js";
 import { parseInstant, storedTimeOf, type Instant, type StoredTime } from "../src/domain/time-values.js";
 import { readSeatSkillDrift } from "../src/domain/seat-skill-drift.js";
+import { must } from "./helpers/must.js";
 
 const sqliteDb = (): Database.Database => { const db = createDb(); migrate(db, [coreSchema, eventsSchema]); return db; };
 const RIG = mintRigId("rig-1");
@@ -180,7 +181,7 @@ describe("one contract table over the fake and the SQLite log", () => {
       expect(log.eventsAfter(1).map((row) => row.seq)).toEqual([2, 3]);
       expect(log.eventsForRigAfter(RIG, 0).map((row) => row.seq)).toEqual([1, 3]);
       expect(log.eventsForRigAfter(RIG, 1).map((row) => row.seq)).toEqual([3]);
-      const stored = log.eventsAfter(1)[0]!;
+      const stored = must(log.eventsAfter(1)[0]);
       expect(stored.createdAt, "the time a read row carries is the time the append returned").toEqual(storedTimeOf(b.createdAt));
       expect(stored).toMatchObject({ seq: 2, rigId: mintRigId("rig-2"), nodeId: "node-1", type: "node.removed" });
       expect(JSON.parse(stored.payload)).toMatchObject({ type: "node.removed", nodeId: "node-1" });
@@ -480,8 +481,8 @@ describe("placement and the transitional seam", () => {
   it.each(CONVERTED_READERS)("converted reader %s holds no events table name", (path) => {
     const file = SOURCES.find((candidate) => candidate.path === path.split("/").join(sep));
     expect(file, `${path} exists`).toBeDefined();
-    expect(EVENTS_TABLE.test(code(file!.text)), `${path} still names the events table`).toBe(false);
-    expect(EVENTS_TABLE.test(code(SOURCES.find((file) => file.path === join("adapters", "sqlite-rig-event-log.ts"))!.text))).toBe(true);
+    expect(EVENTS_TABLE.test(code(must(file).text)), `${path} still names the events table`).toBe(false);
+    expect(EVENTS_TABLE.test(code(must(SOURCES.find((file) => file.path === join("adapters", "sqlite-rig-event-log.ts"))).text))).toBe(true);
   });
   const EVENTS_TABLE_HOLDERS: Record<string, string> = {
     // workspaces-4h0f: the units that empty this list. R1a: the seat-startup read model; R1b: host telemetry and crash-cart facts (finite-telemetry keeps
@@ -495,19 +496,19 @@ describe("placement and the transitional seam", () => {
     for (const [path, owner] of Object.entries(EVENTS_TABLE_HOLDERS)) expect(owner, path).toMatch(/^U\d/);
   });
   it("the event bus contains no events SQL, while the SQLite event log contains the insert and timestamp read", () => {
-    const adapter = code(SOURCES.find((file) => file.path === join("adapters", "sqlite-rig-event-log.ts"))!.text);
+    const adapter = code(must(SOURCES.find((file) => file.path === join("adapters", "sqlite-rig-event-log.ts"))).text);
     expect(adapter).toMatch(/INSERT INTO events/);
     expect(adapter).toMatch(/SELECT created_at FROM events WHERE seq = \?/);
     expect(adapter).toMatch(/FROM events WHERE seq > \?/);
     expect(adapter).toMatch(/SELECT MAX\(seq\)/);
-    const bus = code(SOURCES.find((file) => file.path === join("domain", "event-bus.ts"))!.text);
+    const bus = code(must(SOURCES.find((file) => file.path === join("domain", "event-bus.ts"))).text);
     expect(EVENTS_TABLE.test(bus), "the event bus has no events table SQL").toBe(false);
     expect(/\bSELECT\b/.test(bus), "the event bus has no SELECT SQL").toBe(false);
     expect(/\.prepare\s*\(/.test(bus), "the event bus prepares no SQL").toBe(false);
     expect(/\bINSERT\b/i.test(bus), "the event bus inserts no SQL").toBe(false);
   });
   it("startup builds the bus over a log on the same connection", () => {
-    expect(SOURCES.find((file) => file.path === "startup.ts")!.text).toMatch(/new EventBus\(new SqliteRigEventLog\(db\)\)/);
+    expect(must(SOURCES.find((file) => file.path === "startup.ts")).text).toMatch(/new EventBus\(new SqliteRigEventLog\(db\)\)/);
   });
   // TRANSITIONAL SEAM, ONLY-FALLS (build-arch, 2026-11-23): eventBus.persistWithinTransaction is the in-transaction path for domain files that open their
   // own transaction and are not ported yet. It converges only if callers move OFF it and none is added. A new caller fails here; a caller that moved
@@ -609,7 +610,7 @@ describe("placement and the transitional seam", () => {
     for (const rel of cleanDomainFiles) {
       const file = SOURCES.find((f) => f.path === rel);
       expect(file, `missing ${rel}`).toBeDefined();
-      const stripped = code(file!.text);
+      const stripped = code(must(file).text);
       for (const sym of forbidden) {
         if (new RegExp(`\\b${sym}\\b`).test(stripped)) {
           hits.push(`${rel.split("\\").join("/")}:${sym}`);

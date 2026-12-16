@@ -36,6 +36,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 import type { ProjectionPlan } from "../src/domain/projection-planner.js";
 import { stubOf } from "./helpers/tmux-stub.js";
+import { must } from "./helpers/must.js";
 
 const dbs: ReturnType<typeof createFullTestDb>[] = [];
 afterEach(() => { for (const db of dbs.splice(0)) db.close(); vi.unstubAllEnvs(); });
@@ -65,7 +66,7 @@ function assertGrant(command: string, runtime: string) {
     expect(command).not.toContain("skipDangerousModePermissionPrompt");
     const args = operationalLaunchArgs("claude-code", { kernelAuthority: true });
     expect(command).toContain(args.map(arg => ` ${shellQuote(arg)}`).join(""));
-    const settings = JSON.parse(args[1]!) as {
+    const settings = JSON.parse(must(args[1])) as {
       permissions: { allow: string[] };
       hooks: { PreToolUse: { matcher: string; hooks: { command: string }[] }[] };
     };
@@ -76,8 +77,8 @@ function assertGrant(command: string, runtime: string) {
       "Bash(command -v:*)", "Bash(python3:*)", "Bash(cd:*)", "Bash(sort:*)", "Bash(wc:*)",
     ]));
     expect(settings.permissions.allow).not.toContain("Bash");
-    expect(settings.hooks.PreToolUse[0]!.matcher).toBe("Bash");
-    expect(settings.hooks.PreToolUse[0]!.hooks[0]!.command).toContain("claude-team-permissions.cjs");
+    expect(must(settings.hooks.PreToolUse[0]).matcher).toBe("Bash");
+    expect(must(must(settings.hooks.PreToolUse[0]).hooks[0]).command).toContain("claude-team-permissions.cjs");
   } else {
     expect(command).toContain("-s danger-full-access -a never");
     expect(command).toContain("notice.hide_full_access_warning=true");
@@ -100,7 +101,7 @@ describe("kernel operational launch default", () => {
         const adapter = member.runtime === "claude-code" ? new ClaudeCodeAdapter(t) : new CodexRuntimeAdapter(t);
         await adapter.launchHarness(b, { name: mintSessionName("seat"), ...(mode === "resume" ? { resumeToken: "original" } : {}),
           ...(mode === "fork" ? { forkSource: { kind: "native_id" as const, value: "original" } } : {}) });
-        assertGrant(t.send.mock.calls[0]![1], member.runtime);
+        assertGrant(must(t.send.mock.calls[0])[1], member.runtime);
         expect(b.kernelAuthority).toBe(true);
         expect(f.store.resolve(f.node.id, member.runtime).source).toBe("kernel_default");
         expect(t.fsOps.writeFile).not.toHaveBeenCalled();
@@ -112,7 +113,7 @@ describe("kernel operational launch default", () => {
     const b = f.store.apply({ ...f.binding, kernelAuthority: true }, runtime);
     expect(b.kernelAuthority).toBe(false); expect(b.launchPosture).toBe("floor");
     const adapter = runtime === "codex" ? new CodexRuntimeAdapter(t) : new ClaudeCodeAdapter(t);
-    await adapter.launchHarness(b, { name: mintSessionName("seat") }); const cmd = t.send.mock.calls[0]![1];
+    await adapter.launchHarness(b, { name: mintSessionName("seat") }); const cmd = must(t.send.mock.calls[0])[1];
     if (runtime === "claude-code") {
       expect(cmd).toContain("claude-team-permissions.cjs");
       expect(cmd).not.toContain("Bash(tmux:*)");
@@ -177,7 +178,7 @@ describe("kernel operational launch default", () => {
     const attemptResume: unknown = Reflect.get(RestoreOrchestrator.prototype, "attemptResume");
     if (typeof attemptResume !== "function") throw new Error("missing attemptResume");
     await (Reflect.apply(attemptResume, ctx, [f.node.id, "seat", runtime === "codex" ? "codex_id" : "claude_id", "original", "/inert", null, "model", "floor"]) as Promise<unknown>);
-    assertGrant(t.send.mock.calls[0]![1], runtime);
+    assertGrant(must(t.send.mock.calls[0])[1], runtime);
   });
   it.each(["--settings", "--settings --unknown"])("strict identity rejects malformed settings value: %s", async settings => {
     const row = { pid: 10, ppid: 1, pgid: 10, tpgid: 10, executableName: "claude", startedAt: "start",
