@@ -13,6 +13,7 @@ import {
   loadDarwinHeldDir,
   parseDarwinAddonManifest,
 } from "../src/adapters/darwin-held-dir.js";
+import { makeOwnedTemp, removeOwnedTemp } from "../src/owned-temp-surface.js";
 
 const ON_DARWIN = process.platform === "darwin";
 const MARK = "RLAH5_OUTSIDE_SECRET_9f2a";
@@ -54,7 +55,8 @@ describe("workspaces-rlah5: darwin prebuilt native addon provenance & fail-close
   });
 
   it("loader refuses tampered binary (SHA-256 mismatch) and dlopen failure with 0 leaked fds", () => {
-    const tmp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "rlah5-tamper-")));
+    const tmpRaw = makeOwnedTemp(path.join(os.tmpdir(), "rlah5-tamper-"));
+    const tmp = fs.realpathSync.native(tmpRaw);
     try {
       const srcRoot = darwinHeldDirNativeRoot();
       const targetDir = path.join(tmp, "prebuilt", `darwin-${process.arch}`);
@@ -100,12 +102,13 @@ describe("workspaces-rlah5: darwin prebuilt native addon provenance & fail-close
 
       expect(countOpenFds()).toBe(fdsBefore);
     } finally {
-      fs.rmSync(tmp, { recursive: true, force: true });
+      removeOwnedTemp(tmpRaw);
     }
   });
 
   it("openWorkspaceFileC4 fails closed on darwin when the darwin addon is unavailable (no leaky path fallback)", () => {
-    const tmp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "rlah5-no-addon-")));
+    const tmpRaw = makeOwnedTemp(path.join(os.tmpdir(), "rlah5-no-addon-"));
+    const tmp = fs.realpathSync.native(tmpRaw);
     try {
       fs.writeFileSync(path.join(tmp, "ok.txt"), "inside\n");
       const fdsBefore = countOpenFds();
@@ -117,13 +120,15 @@ describe("workspaces-rlah5: darwin prebuilt native addon provenance & fail-close
       ).toThrow(/fd_verification_failed|held_directory_unsupported/);
       expect(countOpenFds()).toBe(fdsBefore);
     } finally {
-      fs.rmSync(tmp, { recursive: true, force: true });
+      removeOwnedTemp(tmpRaw);
     }
   });
 
   it("Linux /proc/self/fd branch is unaffected and refuses an outside descriptor target", () => {
-    const tmp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "rlah5-linux-")));
-    const outside = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "rlah5-linux-out-")));
+    const tmpRaw = makeOwnedTemp(path.join(os.tmpdir(), "rlah5-linux-"));
+    const outsideRaw = makeOwnedTemp(path.join(os.tmpdir(), "rlah5-linux-out-"));
+    const tmp = fs.realpathSync.native(tmpRaw);
+    const outside = fs.realpathSync.native(outsideRaw);
     try {
       fs.mkdirSync(path.join(tmp, "d"));
       fs.writeFileSync(path.join(tmp, "d", "x.txt"), "inside\n");
@@ -136,16 +141,18 @@ describe("workspaces-rlah5: darwin prebuilt native addon provenance & fail-close
         }),
       ).toThrow(/fd_verification_failed/);
     } finally {
-      fs.rmSync(tmp, { recursive: true, force: true });
-      fs.rmSync(outside, { recursive: true, force: true });
+      removeOwnedTemp(tmpRaw);
+      removeOwnedTemp(outsideRaw);
     }
   });
 });
 
 describe.runIf(ON_DARWIN)("workspaces-rlah5: deterministic macOS dir-swap & root-ancestor swap pins (darwin only)", () => {
   it("dir swapped to symlink(outside) before open and restored before realpathSync NEVER leaks outside content", () => {
-    const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "rlah5-swap-")));
-    const outside = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "rlah5-out-")));
+    const rootRaw = makeOwnedTemp(path.join(os.tmpdir(), "rlah5-swap-"));
+    const outsideRaw = makeOwnedTemp(path.join(os.tmpdir(), "rlah5-out-"));
+    const root = fs.realpathSync.native(rootRaw);
+    const outside = fs.realpathSync.native(outsideRaw);
     const d = path.join(root, "d");
     const parked = path.join(root, "d.real");
     let swapped = false;
@@ -191,14 +198,16 @@ describe.runIf(ON_DARWIN)("workspaces-rlah5: deterministic macOS dir-swap & root
         try { fs.unlinkSync(d); } catch { /* ignore */ }
         try { fs.renameSync(parked, d); } catch { /* ignore */ }
       }
-      fs.rmSync(root, { recursive: true, force: true });
-      fs.rmSync(outside, { recursive: true, force: true });
+      removeOwnedTemp(rootRaw);
+      removeOwnedTemp(outsideRaw);
     }
   });
 
   it("openFileAt refuses when d is swapped to symlink(outside) before open or during onHeldHook (root-ancestor swap too)", () => {
-    const parent = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "rlah5-anc-parent-")));
-    const outside = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "rlah5-anc-out-")));
+    const parentRaw = makeOwnedTemp(path.join(os.tmpdir(), "rlah5-anc-parent-"));
+    const outsideRaw = makeOwnedTemp(path.join(os.tmpdir(), "rlah5-anc-out-"));
+    const parent = fs.realpathSync.native(parentRaw);
+    const outside = fs.realpathSync.native(outsideRaw);
     const rootHolder = path.join(parent, "holder");
     const rootHolderParked = path.join(parent, "holder.real");
     const root = path.join(rootHolder, "ws");
@@ -251,8 +260,8 @@ describe.runIf(ON_DARWIN)("workspaces-rlah5: deterministic macOS dir-swap & root
         fs.renameSync(rootHolderParked, rootHolder);
       }
     } finally {
-      fs.rmSync(parent, { recursive: true, force: true });
-      fs.rmSync(outside, { recursive: true, force: true });
+      removeOwnedTemp(parentRaw);
+      removeOwnedTemp(outsideRaw);
     }
   });
 });
