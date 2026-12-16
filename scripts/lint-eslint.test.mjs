@@ -162,7 +162,7 @@ test("oi4t.23.60: no-confusing-void-expression is enabled at error on its positi
 
 test("oi4t.23.4+: no-non-null-assertion is enabled at error on cohort files, off on JS, and detects a non-null assertion", async () => {
   const rule = "@typescript-eslint/no-non-null-assertion";
-  assert.ok(NO_NON_NULL_ASSERTION_FILES.length >= 622, "cohort positive scope must list at least the 622 enrolled no-non-null-assertion files");
+  assert.ok(NO_NON_NULL_ASSERTION_FILES.length >= 628, "cohort positive scope must list at least the 628 enrolled no-non-null-assertion files");
   const cohort2Files = [
     "packages/daemon/src/adapters/agy-protocol.ts",
     "packages/daemon/src/adapters/claude-code-adapter.ts",
@@ -890,6 +890,17 @@ test("oi4t.23.4+: no-non-null-assertion is enabled at error on cohort files, off
   ];
   for (const relPath of cliCohort6Slice3Files) {
     assert.ok(NO_NON_NULL_ASSERTION_FILES.includes(relPath), `oi4t.23.144 file missing from NO_NON_NULL_ASSERTION_FILES: ${relPath}`);
+  }
+  const cliCohort6Slice4Files = [
+    "packages/cli/test/workflow-acceptance-cli.test.ts",
+    "packages/cli/test/workflow-command-refusal-hint.test.ts",
+    "packages/cli/test/workflow-follow-refusal-hint.test.ts",
+    "packages/cli/test/workflow-follow.test.ts",
+    "packages/cli/test/workflow-ux.test.ts",
+    "packages/cli/test/workspaces-3ctl-start-under-load.test.ts",
+  ];
+  for (const relPath of cliCohort6Slice4Files) {
+    assert.ok(NO_NON_NULL_ASSERTION_FILES.includes(relPath), `oi4t.23.145 file missing from NO_NON_NULL_ASSERTION_FILES: ${relPath}`);
   }
   const eslint = new ESLint({ cwd: ROOT });
   const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));

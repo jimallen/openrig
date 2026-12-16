@@ -16,6 +16,7 @@ import {
   printOutcomeSummary,
   type OutcomeSummary,
 } from "../src/commands/workflow.js";
+import { must } from "./helpers/must.js";
 
 describe("rig workflow --help carries examples on every command (HG-4)", () => {
   const expectedVerbs = [
@@ -52,9 +53,8 @@ describe("rig workflow --help carries examples on every command (HG-4)", () => {
         `\\.command\\("${verb}[ "(<]([\\s\\S]*?)\\.action\\(`,
         "m",
       );
-      const match = verbBlockRe.exec(workflowSrc);
-      expect(match, `couldn't locate builder for "${verb}"`).toBeTruthy();
-      const block = match![0];
+      const match = must(verbBlockRe.exec(workflowSrc), `builder for "${verb}"`);
+      const block = match[0];
       expect(block).toMatch(/\.addHelpText\("after",/);
       expect(block).toMatch(/Examples?:/i);
       expect(block).toMatch(/\$ rig workflow /); // at least one concrete example invocation

@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { realDeps } from "../src/commands/daemon.js";
 import { startDaemon, STATE_FILE, type LifecycleDeps } from "../src/daemon-lifecycle.js";
+import { must } from "./helpers/must.js";
 
 interface ExecMockState {
   launchctl?: ((args: readonly string[] | undefined) => string) | undefined;
@@ -400,8 +401,7 @@ describe("workspaces-3ctl — rig daemon start under load (launchd wait & startu
     });
     // Advance just past the 180 s ceiling (well short of an unclamped 179 s + 5 s = 184 s probe).
     await vi.advanceTimersByTimeAsync(180_500);
-    expect(settledAt, "owned-start probe must be clamped to STARTUP_CEILING_MS").not.toBeNull();
-    expect(settledAt!).toBeLessThanOrEqual(180_250);
+    expect(must(settledAt, "owned-start probe settlement time (must be clamped to STARTUP_CEILING_MS)")).toBeLessThanOrEqual(180_250);
     const outcome = await settled;
     expect(outcome.ok).toBe(false);
     expect(written.has(STATE_FILE)).toBe(false);

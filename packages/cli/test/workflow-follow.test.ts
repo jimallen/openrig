@@ -236,7 +236,7 @@ describe("workflow-follow (WF3 FR-1)", () => {
 };
     expect(await followInstance(h.client, "WF1", { json: true, io: h.io, maxReconnects: 0 })).toBe(EXIT_WORKFLOW_FAILED);
     expect(sleeps).toBe(1);
-    expect((JSON.parse(h.outLines.at(-1)!) as { status: string }).status).toBe("aborted");
+    expect((JSON.parse(must(h.outLines.at(-1), "final JSON output line")) as { status: string }).status).toBe("aborted");
   });
 
   it("drop → announced reconnect; exhausted reconnects → announced poll fallback that resolves the outcome", async () => {
