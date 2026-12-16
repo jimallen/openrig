@@ -11,9 +11,8 @@ import type { MonotonicClock } from "./monotonic-clock.js";
  * loop stops firing the interval, so `lastTickAgeMs` grows without bound — the
  * deterministic stall signal.
  *
- * Host instrumentation (`node:perf_hooks`) lives in `src/adapters/node-event-loop-probe.ts`
- * and `src/adapters/node-monotonic-clock.ts`, wired at `src/startup.ts`.
- * Exposed via the existing `/healthz` surface.
+ * Runtime instrumentation is supplied behind the {@link EventLoopProbe} and
+ * {@link MonotonicClock} outbound ports. Exposed via the existing `/healthz` surface.
  */
 
 // ---------------------------------------------------------------------------

@@ -16,7 +16,7 @@ export interface TranscriptStoreOpts {
   staleAfterMs?: number;
   /** The daemon's settings (transcript lines and poll interval for rotation); DEFAULT_SETTINGS when absent (workspaces-6ul). */
   settings?: SettingsReader;
-  /** Outbound event-loop yield port for batched transcript rotation (`src/adapters/node-loop-yield.ts` in the daemon; workspaces-4irw9). */
+  /** Outbound event-loop yield port for batched transcript rotation (workspaces-4irw9). */
   loopYield?: LoopYield;
 }
 
