@@ -174,8 +174,8 @@ describe("OPR.0.4.1.23 — PROOF tab", () => {
     await waitFor(() => expect(screen.getByTestId("proof-verdict-OPR.0.4.1.16")).toBeTruthy());
     // the inline `![capture](proof/real-live-a.png)` inside the rendered PROOF.md
     const inline = container.querySelector<HTMLImageElement>('img[alt="capture"]');
-    expect(inline).toBeTruthy();
-    const src = inline!.getAttribute("src") ?? "";
+    if (!inline) throw new Error('Expected inline img[alt="capture"]');
+    const src = inline.getAttribute("src") ?? "";
     expect(src).toContain("/api/files/asset");
     // resolved against the slice-root asset base -> the proof/ path, NOT a bare route-relative "proof/..."
     expect(src).toContain("16-brief");
@@ -333,8 +333,8 @@ describe("PROOF tab — proof file opens in the in-app drawer (founder fix e8db7
     expect(screen.getByTestId("proof-thumb-shot.png")).toBeTruthy();
     // inline PROOF.md image still resolves under /api/files/asset (guard fcf1126f invariant).
     const inline = container.querySelector<HTMLImageElement>('img[alt="cap"]');
-    expect(inline).toBeTruthy();
-    expect(inline!.getAttribute("src") ?? "").toContain("/api/files/asset");
+    if (!inline) throw new Error('Expected inline img[alt="cap"]');
+    expect(inline.getAttribute("src") ?? "").toContain("/api/files/asset");
     // and the guard.md control never triggered a read (drawer stays closed here).
     expect(calls.some((c) => c.includes("/api/files/read") && c.includes("guard.md"))).toBe(false);
   });

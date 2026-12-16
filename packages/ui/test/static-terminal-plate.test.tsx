@@ -50,7 +50,8 @@ describe("StaticTerminalPlate (OPR.0.4.0.39 FR-1)", () => {
     expect(btn.textContent).toBe("");
     expect(btn.childElementCount).toBe(0);
     expect(btn.className.split(" ")).toEqual(expect.arrayContaining(["absolute", "inset-0", "cursor-pointer"]));
-    const plate = btn.parentElement!;
+    const plate = btn.parentElement;
+    if (!plate) throw new Error("Expected plate parent element");
     expect(plate.className.split(" ")).toEqual(expect.arrayContaining(["relative", "w-max"]));
     expect(plate.contains(screen.getByTestId("pt-preview-pane"))).toBe(true);
     expect(btn.contains(screen.getByTestId("pt-preview-pane"))).toBe(false);
@@ -72,7 +73,9 @@ describe("StaticTerminalPlate (OPR.0.4.0.39 FR-1)", () => {
     const btn = screen.getByTestId("pt-static");
     expect(btn.tagName).toBe("BUTTON");
     // workspaces-o9o.153: the plate is the button's container; the button is the empty overlay that fills it.
-    expect(btn.parentElement!.className).toContain("bg-stone-950/85");
+    const plate = btn.parentElement;
+    if (!plate) throw new Error("Expected plate parent element");
+    expect(plate.className).toContain("bg-stone-950/85");
     expect(btn.getAttribute("aria-label")).toBe("go live");
     fireEvent.click(btn);
     expect(onClick).toHaveBeenCalledOnce();

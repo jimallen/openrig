@@ -139,8 +139,13 @@ export function ProjectTreeView(): JSX.Element {
     const buckets: Map<string, ProjectSliceRow[]> = new Map();
     for (const s of sliceList) {
       const key = s.missionId ?? s.railItem ?? "unsorted";
-      if (!buckets.has(key)) buckets.set(key, []);
-      buckets.get(key)!.push(projectSliceFromListEntry(s));
+      const row = projectSliceFromListEntry(s);
+      const bucket = buckets.get(key);
+      if (bucket) {
+        bucket.push(row);
+      } else {
+        buckets.set(key, [row]);
+      }
     }
     return buckets;
   }, [sliceList]);

@@ -50,7 +50,10 @@ async function fetchRigStatus(rigId: string): Promise<RigStatusObject> {
 export function useRigStatus(rigId: string | undefined): UseQueryResult<RigStatusObject, Error> {
   return useQuery({
     queryKey: ["rig", rigId, "status"],
-    queryFn: () => fetchRigStatus(rigId!),
+    queryFn: () => {
+      if (!rigId) throw new Error("Missing rig id");
+      return fetchRigStatus(rigId);
+    },
     enabled: !!rigId,
     // Status folds restore-check (some filesystem probing) — poll gently, not
     // at the 3s ps cadence.

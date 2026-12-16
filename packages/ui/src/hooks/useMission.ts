@@ -72,7 +72,10 @@ export function useMission(missionId: string | null): UseQueryResult<MissionData
   const hostId = useSelectedHostId();
   return useQuery({
     queryKey: ["mission", "detail", missionId, hostId],
-    queryFn: () => fetchMission(missionId!, hostId),
+    queryFn: () => {
+      if (!missionId) throw new Error("Missing mission id");
+      return fetchMission(missionId, hostId);
+    },
     enabled: !!missionId,
     placeholderData: keepPreviousData,
     staleTime: 30_000,

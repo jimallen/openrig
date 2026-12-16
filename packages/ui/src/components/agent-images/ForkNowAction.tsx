@@ -43,7 +43,7 @@ export function ForkNowAction({ entry }: { entry: AgentImageEntry }): JSX.Elemen
   const rigs = psQuery.data ?? [];
   const nodes = nodesQuery.data ?? [];
 
-  const pods = [...new Set(nodes.filter((n) => n.podId).map((n) => n.podNamespace ?? n.podId!))];
+  const pods = [...new Set(nodes.flatMap((n) => (n.podId ? [n.podNamespace ?? n.podId] : [])))];
   const podNodes = selectedPod
     ? nodes.filter((n) => (n.podNamespace ?? n.podId) === selectedPod && n.runtime === entry.runtime && !!n.agentRef && !!n.profile)
     : [];

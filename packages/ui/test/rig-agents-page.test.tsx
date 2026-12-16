@@ -201,7 +201,9 @@ describe("AgentsBandView grouping (extension in the one home)", () => {
       })),
     );
     render(<AgentsBandView band={band()} itemRef="x" grouping="slice" />);
-    fireEvent.click(screen.getAllByTestId("agent-drill-dev44-driver2@openrig-delivery")[0]!);
+    const firstDrill = screen.getAllByTestId("agent-drill-dev44-driver2@openrig-delivery")[0];
+    if (!firstDrill) throw new Error("Expected agent-drill button");
+    fireEvent.click(firstDrill);
     expect(await screen.findAllByTestId("transcript-drill-dev44-driver2@openrig-delivery")).toHaveLength(1);
   });
 });
@@ -237,9 +239,11 @@ describe("NeedsYouAccordion showApprove (slice-terminal act stays at slice altit
   });
 
   it("rig-scope evidence refs render as non-openable pointers without slice context", () => {
+    const firstItem = nyBand.items[0];
+    if (!firstItem) throw new Error("Expected nyBand fixture item");
     renderWithClient(
       <NeedsYouAccordion
-        band={{ ...nyBand, items: [{ ...nyBand.items[0]!, evidenceRef: "proof/evidence.md" }] }}
+        band={{ ...nyBand, items: [{ ...firstItem, evidenceRef: "proof/evidence.md" }] }}
         slice="rig"
         missionId={null}
         actorSession="human@host"

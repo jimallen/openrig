@@ -107,16 +107,23 @@ function deriveRuntimeGraph(affectedRigs: SliceDetail["topology"]["affectedRigs"
     isCurrent: index === affectedRigs.length - 1,
     isTerminal: index === affectedRigs.length - 1,
   }));
+  const edges: SpecGraphPayload["edges"] = [];
+  for (let index = 0; index < nodes.length - 1; index += 1) {
+    const current = nodes[index];
+    const next = nodes[index + 1];
+    if (!current || !next) continue;
+    edges.push({
+      fromStepId: current.stepId,
+      toStepId: next.stepId,
+      routingType: "direct",
+      isLoopBack: false,
+    });
+  }
   return {
     specName: "runtime-handoff-map",
     specVersion: "derived",
     nodes,
-    edges: nodes.slice(0, -1).map((node, index) => ({
-      fromStepId: node.stepId,
-      toStepId: nodes[index + 1]!.stepId,
-      routingType: "direct",
-      isLoopBack: false,
-    })),
+    edges,
   };
 }
 
