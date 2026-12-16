@@ -112,7 +112,7 @@ describe("createDaemon startup composition", () => {
   // V0.3.1 slice 05 kernel-rig-as-default — startup tests construct
   // the daemon without booting the kernel rig. The kernel-boot path
   // is exercised separately in kernel-boot.test.ts (unit) +
-  // kernel-rig-spec-validate.test.ts (variant gate); these tests
+  // kernel-rig-spec-validate-census.test.ts (variant gate); these tests
   // assert the surrounding daemon-composition contract, so the
   // OPENRIG_NO_KERNEL=1 escape hatch keeps them fast + deterministic
   // regardless of the host's runtime-auth state.

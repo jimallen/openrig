@@ -96,6 +96,7 @@ const OUTSIDE_THE_SET: Readonly<Record<string, { readonly class: CensusClass; re
   "packages/daemon/test/restore-orchestrator.test.ts": { class: "not-a-repo-scan", why: "readdirSync of tmpDir snapshot cwd and transcript folders" },
   "packages/daemon/test/rig-add-culture.test.ts": { class: "not-a-repo-scan", why: "listFiles fsOps readdirSync over temp home" },
   "packages/daemon/test/rig-expansion-route.test.ts": { class: "module-local", why: "one constant's entries (MEMBER_KEYS)" },
+  "packages/daemon/test/rig-graph-skill-projection.test.ts": { class: "not-a-repo-scan", why: "readdirSync injected as adapter listFiles/readdir fsOps over mkdtemp seat dirs; reads one named shipped skill" },
   "packages/daemon/test/rigs-global-skill.test.ts": { class: "feature-folder", why: "recursive readdirSync of repo skills/rigs vs assets copy" },
   "packages/daemon/test/runner-interrupt-orphans.real.test.ts": { class: "not-a-repo-scan", why: "readdirSync of /proc to find run processes" },
   "packages/daemon/test/runner-line-echo.real.test.ts": { class: "not-a-repo-scan", why: "readdirSync of temp cache folder for tsx- entries" },
