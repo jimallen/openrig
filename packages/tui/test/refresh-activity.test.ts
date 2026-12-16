@@ -34,7 +34,7 @@ async function stop(child: ChildProcessWithoutNullStreams): Promise<void> {
   if (child.exitCode != null) return;
   child.stdin.write("q");
   await Promise.race([
-    new Promise<void>((resolve) => child.once("exit", () => resolve())),
+    new Promise<void>((resolve) => child.once("exit", () => { resolve(); })),
     new Promise<void>((resolve) => setTimeout(() => {
       child.kill("SIGTERM");
       resolve();
@@ -113,7 +113,7 @@ esac
       expect(activeReads, "operator input must request fresh data").toBeGreaterThan(idleReads);
     } finally {
       await stop(child);
-      await new Promise<void>((resolve) => server.close(() => resolve()));
+      await new Promise<void>((resolve) => server.close(() => { resolve(); }));
     }
   }, 12_000 * MAX_LOAD_SCALE);   // the only bound on the event waits: a real hang ends here, scaled up to MAX_LOAD_SCALE under load (workspaces-tg3o)
 });

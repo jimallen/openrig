@@ -192,7 +192,7 @@ describe("file-tree re-skin (Direction B navigator)", () => {
     const styled = stylizeLines(screen, createStyle("truecolor"));
     const joined = styled.join("\n");
     expect(joined, "terminal card mark carries the dark bg").toMatch(/48;2;12;10;9[^m]*m>/);
-    styled.forEach((line, j) => expect(stripAnsi(line), `line ${String(j)}`).toBe(screen.lines[j]));
+    styled.forEach((line, j) => { expect(stripAnsi(line), `line ${String(j)}`).toBe(screen.lines[j]); });
   });
 
   it("the clawd card mark paints eye-on-terracotta (fg #181818 on bg #ad6755) through the seg channel", () => {
@@ -206,7 +206,7 @@ describe("file-tree re-skin (Direction B navigator)", () => {
     const styled = stylizeLines(screen, createStyle("truecolor"));
     const joined = styled.join("\n");
     expect(joined).toMatch(/38;2;24;24;24;48;2;173;103;85m></); // picks-v4 inward squinty eyes on the terracotta field
-    styled.forEach((line, j) => expect(stripAnsi(line), `line ${String(j)}`).toBe(screen.lines[j]));
+    styled.forEach((line, j) => { expect(stripAnsi(line), `line ${String(j)}`).toBe(screen.lines[j]); });
   });
 
   it("an expanded namespaced spec folder renders its child ONE level deeper, never a sibling (guard finding 2)", () => {
@@ -284,7 +284,7 @@ describe("file-tree re-skin (Direction B navigator)", () => {
     const ESC = "\x1b";
     const line = must(styled[i], `styled[${String(i)}]`);
     expect(line).toMatch(new RegExp(`${ESC}\\[1;38;2;111;168;255;48;2;34;52;82m▶[^${ESC}]*┣━[^${ESC}]*· guard`)); // workspaces-5ny: an idle seat reads ·
-    styled.forEach((l, j) => expect(stripAnsi(l), `line ${String(j)}`).toBe(screen.lines[j]));
+    styled.forEach((l, j) => { expect(stripAnsi(l), `line ${String(j)}`).toBe(screen.lines[j]); });
   });
 
   it("explorer agent status derives from SERVED truth — all four states visibly distinct in compiled output (guard round-4 finding 4)", () => {
@@ -308,7 +308,7 @@ describe("file-tree re-skin (Direction B navigator)", () => {
     expect(styledRow("guard"), "idle → actIdle").toMatch(/38;2;110;142;170m·/);
     expect(styledRow("qa"), "unknown → actDetached (honest)").toMatch(/38;2;109;116;128m○/);
     expect(styledRow("lead"), "needs-attention → actAttention").toMatch(/38;2;230;181;110m◐/);
-    styled.forEach((l, i) => expect(stripAnsi(l), `line ${String(i)}`).toBe(screen.lines[i]));
+    styled.forEach((l, i) => { expect(stripAnsi(l), `line ${String(i)}`).toBe(screen.lines[i]); });
   });
 
   it("stylize keeps the strip-invariant over the re-skinned labels", () => {
@@ -316,6 +316,6 @@ describe("file-tree re-skin (Direction B navigator)", () => {
     s.dispatch({ type: "drill", resource: "pod", name: "dev50", target: { host: "vm-host", rig: "openrig-build" } });
     const screen = renderScreen(s.get(), snap, { cols: 120, rows: 32 });
     const styled = stylizeLines(screen, createStyle("truecolor"));
-    styled.forEach((line, i) => expect(stripAnsi(line), `line ${String(i)}`).toBe(screen.lines[i]));
+    styled.forEach((line, i) => { expect(stripAnsi(line), `line ${String(i)}`).toBe(screen.lines[i]); });
   });
 });

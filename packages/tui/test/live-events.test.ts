@@ -41,8 +41,8 @@ function until(cond: () => boolean, ms = 2_000): Promise<void> {
   return new Promise((resolve, reject) => {
     const t0 = Date.now();
     const tick = () => {
-      if (cond()) return resolve();
-      if (Date.now() - t0 > ms) return reject(new Error("condition not reached"));
+      if (cond()) { resolve(); return; }
+      if (Date.now() - t0 > ms) { reject(new Error("condition not reached")); return; }
       setTimeout(tick, 10);
     };
     tick();
@@ -130,7 +130,7 @@ describe("S19 AM-R18 — the subscription path", () => {
       res.writeHead(200, { "content-type": "application/json" });
       res.end("{}");
     });
-    await new Promise<void>((r) => server.listen(0, "127.0.0.1", () => r()));
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", () => { r(); }));
     const url = `http://127.0.0.1:${String((server.address() as { port: number }).port)}`;
     const statuses: string[] = [];
     const open = async () => {
@@ -172,7 +172,7 @@ describe("standard SSE notification framing", () => {
   function controlledStream() {
     let controller!: ReadableStreamDefaultController<Uint8Array>;
     const body: ReadableStream<Uint8Array> = new ReadableStream({ start(c) { controller = c; } });
-    return { response: new Response(body), write: (s: string) => controller.enqueue(new TextEncoder().encode(s)) };
+    return { response: new Response(body), write: (s: string) => { controller.enqueue(new TextEncoder().encode(s)); } };
   }
 
   it("delivers multiline CRLF notifications through actual localhost HTTP", async () => {
@@ -232,7 +232,7 @@ describe("bounded activity stream frames", () => {
     let controller!: ReadableStreamDefaultController<Uint8Array>;
     const cancel = vi.fn(() => rejectCancel ? Promise.reject(new Error("cancel failed")) : undefined);
     const body: ReadableStream<Uint8Array> = new ReadableStream({ start(c) { controller = c; }, cancel });
-    return { response: new Response(body), cancel, write: (s: string) => controller.enqueue(new TextEncoder().encode(s)) };
+    return { response: new Response(body), cancel, write: (s: string) => { controller.enqueue(new TextEncoder().encode(s)); } };
   }
 
   it.each([

@@ -130,7 +130,7 @@ describe("workspaces-ob79.3: crash-cart pass-through follows the ob79 refusal do
     child.stderr.on("data", (chunk) => { errors += String(chunk); });
     try {
       const code = await new Promise<number | null>((resolve, reject) => {
-        const timer = setTimeout(() => reject(new Error(`TUI did not exit on ambient refusal; stderr=${errors} stdout=${output.slice(-500)}`)), 10_000 * MAX_LOAD_SCALE);
+        const timer = setTimeout(() => { reject(new Error(`TUI did not exit on ambient refusal; stderr=${errors} stdout=${output.slice(-500)}`)); }, 10_000 * MAX_LOAD_SCALE);
         child.once("exit", (c) => { clearTimeout(timer); resolve(c); });
       });
       expect(code).toBe(1);
@@ -166,7 +166,7 @@ describe("workspaces-ob79.3: crash-cart pass-through follows the ob79 refusal do
     let errors = "";
     child.stdout.on("data", (chunk) => { output += String(chunk); });
     child.stderr.on("data", (chunk) => { errors += String(chunk); });
-    const exit: Promise<number | null> = new Promise((resolve) => child.once("exit", (c) => resolve(c)));
+    const exit: Promise<number | null> = new Promise((resolve) => child.once("exit", (c) => { resolve(c); }));
     async function until(check: () => boolean): Promise<void> {
       const bound = waitBound(8_000);
       while (!check()) {
