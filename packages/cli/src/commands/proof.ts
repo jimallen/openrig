@@ -92,7 +92,8 @@ export function parseProofContract(prdContent: string): string[] | null {
   if (start === -1) return null;
   let end = lines.length;
   for (let i = start + 1; i < lines.length; i++) {
-    if (/^##\s/.test(lines[i]!)) { end = i; break; } // next section
+    const line = lines[i];
+    if (line !== undefined && /^##\s/.test(line)) { end = i; break; } // next section
   }
   // KI-5.3-2 — ONE grammar: the review composer's logical-checkbox relation
   // (CHECKBOX rows only, deeper continuations JOINED). This makes a 1-based
@@ -400,9 +401,17 @@ checkboxes do not accept an item under the selected proof policy.
         // — the same per-item skip the review composer's extractProofContract
         // applies — so a MIXED placeholder+authored body does not shift a 1-based
         // evidence index onto a placeholder row (the silent one-position mispair).
-        let contractItems = contractSource === null
+        const selectedDoc = contractSource === null
           ? null
-          : parseProofContract(contractSource === "prd" ? prdDoc! : contractSource === "spec" ? specDoc! : readmeDoc!);
+          : contractSource === "prd"
+            ? prdDoc
+            : contractSource === "spec"
+              ? specDoc
+              : readmeDoc;
+        if (contractSource !== null && selectedDoc === null) {
+          throw new Error(`selectProofContractBody selected '${contractSource}' without a backing document`);
+        }
+        let contractItems = selectedDoc === null ? null : parseProofContract(selectedDoc);
         if (contractItems) contractItems = contractItems.filter((it) => !isScaffoldPlaceholderText(it));
         if (contractSource !== null && contractSource !== "spec") {
           advisories.push(

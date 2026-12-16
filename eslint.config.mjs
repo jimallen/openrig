@@ -1351,6 +1351,28 @@ export const NO_NON_NULL_ASSERTION_FILES = [
   "packages/cli/src/queue-receipt.ts",
   "packages/cli/test/b67f-connection-auth.test.ts",
   "packages/cli/test/context-auto-start.test.ts",
+  // cli cohort 4/6 slice 2/2 (workspaces-oi4t.23.139)
+  "packages/cli/test/graph-command.test.ts",
+  "packages/cli/test/hc-health.real.test.ts",
+  "packages/cli/test/host-select.test.ts",
+  "packages/cli/test/launch.test.ts",
+  "packages/cli/test/mission-composition.test.ts",
+  "packages/cli/test/ps-model-error-loop.test.ts",
+  "packages/cli/test/queue-cross-host-cli.test.ts",
+  "packages/cli/test/queue-destination-advisory.test.ts",
+  "packages/cli/test/scope-approve-workspace.test.ts",
+  "packages/cli/test/scope-fs-spec-md.test.ts",
+  "packages/cli/test/send-file-process.test.ts",
+  "packages/cli/test/slack-channel-map-cli.test.ts",
+  "packages/cli/test/snapshot-restore.test.ts",
+  "packages/cli/test/terminal.test.ts",
+  "packages/cli/test/whoami-host-hint.test.ts",
+  "packages/cli/src/commands/proof.ts",
+  "packages/cli/src/commands/scope.ts",
+  "packages/cli/src/commands/setup.ts",
+  "packages/cli/src/commands/up.ts",
+  "packages/cli/src/commands/walk.ts",
+  "packages/cli/src/commands/queue.ts",
 ];
 
 export default defineConfig(

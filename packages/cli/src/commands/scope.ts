@@ -803,8 +803,8 @@ function buildMissionShowCommand(): Command {
           out.write(`  active slices: ${String(mission.activeSliceCount)}\n`);
           out.write(`  closed slices: ${String(mission.closedSliceCount)}\n`);
           out.write(`  path: ${mission.absPath}\n`);
-          if (readme) {
-            out.write(`\n--- ${path.basename(mission.readmePath!)} ---\n`);
+          if (readme && mission.readmePath) {
+            out.write(`\n--- ${path.basename(mission.readmePath)} ---\n`);
             out.write(readme);
             if (!readme.endsWith("\n")) out.write("\n");
           }
@@ -1295,7 +1295,7 @@ function buildAuditCommand(): Command {
 function extractFrontmatterRaw(content: string): string | null {
   if (!content.startsWith("---")) return null;
   const match = /^---\s*\n([\s\S]*?)\n---/.exec(content);
-  return match ? match[1]! : null;
+  return match?.[1] ?? null;
 }
 
 function directoryHasEntries(dir: string): boolean {
@@ -1382,8 +1382,10 @@ function runProgressUpdate(
   out: Stdout,
   json: boolean,
 ): void {
-  const hasAdd = typeof opts.add === "string";
-  const hasSet = typeof opts.set === "string";
+  const addText = opts.add;
+  const setText = opts.set;
+  const hasAdd = typeof addText === "string";
+  const hasSet = typeof setText === "string";
   if (hasAdd === hasSet) {
     throw new ScopeCliError({
       fact: hasAdd
@@ -1399,16 +1401,18 @@ function runProgressUpdate(
 
   let result: { content: string; changed: boolean };
   let operation: "add" | "set";
-  if (hasAdd) {
+  if (typeof addText === "string") {
     operation = "add";
     result = addProgressRow(before, {
       section: opts.section ?? DEFAULT_PROGRESS_SECTION,
-      text: opts.add!,
+      text: addText,
       status,
     });
-  } else {
+  } else if (typeof setText === "string") {
     operation = "set";
-    result = setProgressRow(before, { text: opts.set!, status });
+    result = setProgressRow(before, { text: setText, status });
+  } else {
+    throw new Error("runProgressUpdate reached update branch without --add or --set");
   }
 
   if (result.changed) fs.writeFileSync(targetPath, result.content, "utf8");

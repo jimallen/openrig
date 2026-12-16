@@ -449,19 +449,20 @@ release rather than from the repository.
               // the name is ambiguous across multiple archived rigs, surface the
               // id list rather than guessing a single target.
               const ids = archivedMatches.map((r) => r.id);
+              const singleId = ids.length === 1 ? ids[0] : undefined;
               if (opts.json) {
                 console.log(JSON.stringify({
                   error: "rig_archived",
                   rig: name,
                   archivedRigIds: ids,
                   // OF-288: a lone command is the whole value; with a sentence after it, it is set off.
-                  action: ids.length === 1
-                    ? `rig unarchive ${shellWord(ids[0]!)}`
+                  action: singleId !== undefined
+                    ? `rig unarchive ${shellWord(singleId)}`
                     : `${setOff("rig unarchive <rigId>")} (archived rigs named '${name}': ${ids.join(", ")})`,
                 }));
-              } else if (ids.length === 1) {
+              } else if (singleId !== undefined) {
                 console.error(`Rig "${name}" is archived, so it is hidden from 'rig up' name resolution.`);
-                console.error(`  Bring it back first: ${setOff(`rig unarchive ${shellWord(ids[0]!)}`)}`);
+                console.error(`  Bring it back first: ${setOff(`rig unarchive ${shellWord(singleId)}`)}`);
                 console.error(`  Then power it on:    ${setOff(`rig up ${shellWord(name)}`)}`);
               } else {
                 console.error(`${String(ids.length)} archived rigs are named "${name}"; they are hidden from 'rig up' name resolution.`);
@@ -496,8 +497,9 @@ release rather than from the repository.
             console.error(`  To launch the library spec: ${setOff(`rig up ${shellPath(entry.sourcePath)}`)}`);
             console.error(`  The rig-name match refers to a stopped rig / snapshot-backed restore path.`);
             // OF-135: rigs that share the name are reached by id.
-            const recover = rigMatches.length === 1
-              ? setOff(`rig up ${shellWord(rigMatches[0]!.name)} --existing`)
+            const singleMatch = rigMatches.length === 1 ? rigMatches[0] : undefined;
+            const recover = singleMatch !== undefined
+              ? setOff(`rig up ${shellWord(singleMatch.name)} --existing`)
               : `${setOff("rig up <rig-id> --existing")}, with one of: ${rigMatches.map((r) => r.id).join(", ")}`;
             console.error(`  To recover the existing rig instead of importing a starter: ${recover}`);
             process.exitCode = 1;
@@ -640,7 +642,7 @@ release rather than from the repository.
           }
         : undefined;
       let chosenConfiguration: { id: string; preset?: string } | undefined;
-      if (hasConfigChoice) {
+      if (configurationChoice !== undefined) {
         if (opts.existing || (isRigName && sourceRef === source)) {
           const msg = "--preset/--seat/--runtime only apply when launching a spec, not when restoring an existing rig.";
           if (opts.json) console.log(JSON.stringify({ ok: false, error: msg, code: "configuration_not_applicable" }));
@@ -663,7 +665,7 @@ release rather than from the repository.
               throw new ConfigurationError(`This spec has no configurations.yaml beside ${sourceRef}; add configurations.yaml or launch without --preset/--seat/--runtime.`);
             }
             const rawSpecText = readFileSync(sourceRef, "utf-8");
-            const chosen = resolveConfiguration(declared, authoredMapping(sourceRef), configurationChoice!);
+            const chosen = resolveConfiguration(declared, authoredMapping(sourceRef), configurationChoice);
             applyDeclaredConfigurationToYaml(rawSpecText, declared, chosen);
             chosenConfiguration = { id: chosen.configurationId, ...(chosen.preset ? { preset: chosen.preset } : {}) };
             if (!opts.json) {

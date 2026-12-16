@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { slackCommand, type SlackDeps } from "../src/commands/slack.js";
 import { DEFAULT_CONFIG, loadConfig, saveConfig } from "@openrig/daemon/gateway-slack";
 import { slackTransportFromFetch } from "../../daemon/src/adapters/slack-http-transport.js";
+import { must } from "./helpers/must.js";
 
 const homes: string[] = [];
 afterEach(() => { homes.splice(0).forEach((home) => rmSync(home, { recursive: true, force: true })); process.exitCode = 0; vi.unstubAllEnvs(); });
@@ -106,7 +107,7 @@ describe("rig slack channel-map", () => {
     expect(logs).toEqual(["default -> C0DEFAULT", "my-rig -> C0EXAMPLE1", "pr@my-rig -> C0EXAMPLE2"]);
     logs.length = 0;
     await run(["channel-map", "list", "--json"]);
-    expect(JSON.parse(logs[0]!)).toEqual({
+    expect(JSON.parse(must(logs[0], "first JSON log line"))).toEqual({
       default: "C0DEFAULT",
       entries: [{ match: "my-rig", channel: "C0EXAMPLE1" }, { match: "pr@my-rig", channel: "C0EXAMPLE2" }],
     });
@@ -160,7 +161,7 @@ describe("rig slack verify with a channel map", () => {
     vi.stubEnv("SLACK_BOT_TOKEN", "xox" + "b-local-fixture-only");
     const mapped = setup(map);
     await mapped.run(["verify", "--json"], slack({ C0DEFAULT: true, C0EXAMPLE1: false, C0EXAMPLE2: true }, []));
-    const out = JSON.parse(mapped.logs[0]!) as {
+    const out = JSON.parse(must(mapped.logs[0], "first mapped JSON log line")) as {
       ready: boolean;
       channels: { channel: string; isDefault: boolean; matches: string[]; member: { isMember: boolean } }[];
     };
@@ -173,7 +174,7 @@ describe("rig slack verify with a channel map", () => {
     process.exitCode = 0;
     const plain = setup();
     await plain.run(["verify", "--json"], slack({ C0DEFAULT: true }, []));
-    const single: unknown = JSON.parse(plain.logs[0]!);
+    const single: unknown = JSON.parse(must(plain.logs[0], "first plain JSON log line"));
     expect(single).not.toHaveProperty("channels");
     expect(single).toMatchObject({ ready: true, member: { isMember: true } });
   });
@@ -189,7 +190,7 @@ describe("rig slack status with a channel map", () => {
     writeFileSync(join(home, "slack-connector.json"), JSON.stringify({ ...loadConfig(home), channelMap: [{ match: "my-rig", channel: "C0EXAMPLE1", inbound: "lead@my-rig" }] }));
     logs.length = 0;
     await slackCommand({ home, log: (m) => logs.push(m), clientFactory: offline }).parseAsync(["node", "slack", "status", "--json"]);
-    const out = JSON.parse(logs[0]!) as { readiness: { label: string; ok: boolean; detail: string }[] };
+    const out = JSON.parse(must(logs[0], "first JSON log line")) as { readiness: { label: string; ok: boolean; detail: string }[] };
     expect(out.readiness.find((r) => r.label === "channel-map")).toMatchObject({ ok: false });
     expect(out.readiness.find((r) => r.label === "channel-map")?.detail).toContain("IGNORED unsupported field(s) channelMap[0].inbound");
   });
@@ -202,7 +203,7 @@ describe("rig slack status with a channel map", () => {
       channelMap: [{ match: "my-rig", channel: "C0EXAMPLE1", inbound: "lead@my-rig" }] }));
     const logs: string[] = [];
     await slackCommand({ home, log: (m) => logs.push(m), clientFactory: offline }).parseAsync(["node", "slack", "status", "--json"]);
-    const out = JSON.parse(logs[0]!) as { readiness: { label: string; ok: boolean }[]; next: string | null };
+    const out = JSON.parse(must(logs[0], "first JSON log line")) as { readiness: { label: string; ok: boolean }[]; next: string | null };
     expect(out.readiness.filter((r) => !r.ok).map((r) => r.label)).toEqual(["channel-map"]);
     expect(out.next).toBeNull();
     expect(JSON.stringify(out)).not.toContain("xox" + "b-local-fixture-only");

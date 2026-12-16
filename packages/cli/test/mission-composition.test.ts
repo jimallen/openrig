@@ -6,6 +6,7 @@ import {
   applyMissionCompositionEdits,
   planMissionMembershipAdd,
 } from "../src/lib/scope/mission-composition.js";
+import { must } from "./helpers/must.js";
 
 let root: string;
 beforeEach(() => { root = fs.mkdtempSync(path.join(os.tmpdir(), "mission-composition-")); });
@@ -27,8 +28,8 @@ const read = (dir: string) => fs.readFileSync(path.join(dir, "mission.yaml"), "u
 describe("mission composition planning snapshots", () => {
   it("refuses a stale plan without dropping another writer's member; a fresh retry preserves both", () => {
     const dir = mission("single");
-    const stale = planMissionMembershipAdd(dir, "slices/01-first/slice.yaml", 10)!;
-    const concurrent = planMissionMembershipAdd(dir, "slices/02-second/slice.yaml", 20)!;
+    const stale = must(planMissionMembershipAdd(dir, "slices/01-first/slice.yaml", 10), "stale edit plan");
+    const concurrent = must(planMissionMembershipAdd(dir, "slices/02-second/slice.yaml", 20), "concurrent edit plan");
     applyMissionCompositionEdits([concurrent]);
     const newer = read(dir);
 
@@ -36,7 +37,7 @@ describe("mission composition planning snapshots", () => {
     expect(read(dir)).toBe(newer);
     expect(fs.readdirSync(dir).some((name) => name.endsWith(".tmp"))).toBe(false);
 
-    applyMissionCompositionEdits([planMissionMembershipAdd(dir, "slices/01-first/slice.yaml", 10)!]);
+    applyMissionCompositionEdits([must(planMissionMembershipAdd(dir, "slices/01-first/slice.yaml", 10), "retry edit plan")]);
     expect(read(dir)).toContain("slices/01-first/slice.yaml");
     expect(read(dir)).toContain("slices/02-second/slice.yaml");
   });
@@ -44,8 +45,8 @@ describe("mission composition planning snapshots", () => {
   it("checks all originals before publishing any member of a multi-mission batch", () => {
     const first = mission("first");
     const second = mission("second");
-    const edits = [first, second].map((dir) => planMissionMembershipAdd(dir, "slices/01-first/slice.yaml", 10)!);
-    applyMissionCompositionEdits([planMissionMembershipAdd(second, "slices/02-second/slice.yaml", 20)!]);
+    const edits = [first, second].map((dir) => must(planMissionMembershipAdd(dir, "slices/01-first/slice.yaml", 10), "batch edit plan"));
+    applyMissionCompositionEdits([must(planMissionMembershipAdd(second, "slices/02-second/slice.yaml", 20), "concurrent second edit plan")]);
     const firstBefore = read(first);
     const secondBefore = read(second);
 
