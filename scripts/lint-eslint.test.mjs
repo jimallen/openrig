@@ -162,7 +162,7 @@ test("oi4t.23.60: no-confusing-void-expression is enabled at error on its positi
 
 test("oi4t.23.4+: no-non-null-assertion is enabled at error on cohort files, off on JS, and detects a non-null assertion", async () => {
   const rule = "@typescript-eslint/no-non-null-assertion";
-  assert.ok(NO_NON_NULL_ASSERTION_FILES.length >= 764, "cohort positive scope must list at least the 764 enrolled no-non-null-assertion files");
+  assert.ok(NO_NON_NULL_ASSERTION_FILES.length >= 790, "cohort positive scope must list at least the 790 enrolled no-non-null-assertion files");
   const cohort2Files = [
     "packages/daemon/src/adapters/agy-protocol.ts",
     "packages/daemon/src/adapters/claude-code-adapter.ts",
@@ -1072,6 +1072,37 @@ test("oi4t.23.4+: no-non-null-assertion is enabled at error on cohort files, off
   ];
   for (const relPath of tuiCohort4Slice2Files) {
     assert.ok(NO_NON_NULL_ASSERTION_FILES.includes(relPath), `oi4t.23.152 file missing from NO_NON_NULL_ASSERTION_FILES: ${relPath}`);
+  }
+  const uiCohort1Files = [
+    "packages/ui/test/storytelling-feed-adapter.test.ts",
+    "packages/ui/test/package-detail.test.tsx",
+    "packages/ui/test/focused-terminal-reconnect.test.tsx",
+    "packages/ui/test/story-graph-model.test.ts",
+    "packages/ui/test/p5-2-host-multi-rig-graph.test.tsx",
+    "packages/ui/test/twin-a11y-scan-cleanup.test.ts",
+    "packages/ui/src/components/markdown/MarkdownViewer.tsx",
+    "packages/ui/test/storytelling-primitives.test.ts",
+    "packages/ui/test/terminal-launcher.test.tsx",
+    "packages/ui/twin/fetch-stub.ts",
+    "packages/ui/test/rig-graph.test.tsx",
+    "packages/ui/test/warning-ink-contrast.test.ts",
+    "packages/ui/test/bootstrap-wizard.test.tsx",
+    "packages/ui/test/install-plan-noop-contrast.test.ts",
+    "packages/ui/test/install-stepper-contrast.test.ts",
+    "packages/ui/src/lib/graph-layout.ts",
+    "packages/ui/test/feed-multi-host.test.tsx",
+    "packages/ui/test/focused-terminal-initial-text.test.tsx",
+    "packages/ui/test/p5-slice-scope.test.tsx",
+    "packages/ui/src/components/topology/TopologyTreeView.tsx",
+    "packages/ui/src/components/workflow/WorkflowsPage.tsx",
+    "packages/ui/test/activity-feed.test.tsx",
+    "packages/ui/test/focused-terminal-size.test.tsx",
+    "packages/ui/test/package-list.test.tsx",
+    "packages/ui/test/use-activity-feed-attention-invalidation.test.tsx",
+    "packages/ui/src/components/markdown/SyntaxHighlight.tsx",
+  ];
+  for (const relPath of uiCohort1Files) {
+    assert.ok(NO_NON_NULL_ASSERTION_FILES.includes(relPath), `oi4t.23.54 file missing from NO_NON_NULL_ASSERTION_FILES: ${relPath}`);
   }
   const eslint = new ESLint({ cwd: ROOT });
   const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));

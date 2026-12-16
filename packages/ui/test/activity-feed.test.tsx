@@ -140,8 +140,15 @@ afterEach(() => {
   cleanup();
 });
 
+function must<T>(value: T | null | undefined, label: string): T {
+  if (value === null || value === undefined) {
+    throw new Error(`Expected ${label} to be defined`);
+  }
+  return value;
+}
+
 function getLastInstance(): MockEventSourceInstance {
-  return instances[instances.length - 1]!;
+  return must(instances[instances.length - 1], "last EventSource instance");
 }
 
 describe("Activity Feed", () => {
@@ -159,7 +166,9 @@ describe("Activity Feed", () => {
       const entries = screen.getAllByTestId("feed-entry");
       expect(entries).toHaveLength(3);
       // First entry should be the newest (seq 3)
-      expect(entries[0]!.querySelector("[data-testid='feed-summary']")!.textContent).toContain("pkg-c");
+      const firstEntry = must(entries[0], "first feed entry");
+      const firstSummary = must(firstEntry.querySelector("[data-testid='feed-summary']"), "first feed summary");
+      expect(firstSummary.textContent).toContain("pkg-c");
     });
   });
 
@@ -193,9 +202,9 @@ describe("Activity Feed", () => {
     await waitFor(() => {
       const dots = screen.getAllByTestId("feed-dot");
       expect(dots).toHaveLength(3);
-      expect(dots[0]!.className).toContain("bg-primary"); // package.*
-      expect(dots[1]!.className).toContain("bg-accent"); // rig.*
-      expect(dots[2]!.className).toContain("bg-destructive"); // session.detached
+      expect(must(dots[0], "first feed dot").className).toContain("bg-primary"); // package.*
+      expect(must(dots[1], "second feed dot").className).toContain("bg-accent"); // rig.*
+      expect(must(dots[2], "third feed dot").className).toContain("bg-destructive"); // session.detached
     });
   });
 
@@ -343,7 +352,7 @@ describe("Activity Feed", () => {
 
     await waitFor(() => {
       expect(instances).toHaveLength(1);
-      expect(instances[0]!.url).toBe("/api/events");
+      expect(must(instances[0], "first EventSource instance").url).toBe("/api/events");
     });
   });
 

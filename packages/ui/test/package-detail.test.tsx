@@ -15,8 +15,13 @@ const MOCK_PACKAGE: PackageInfo = {
   createdAt: "2026-03-25 10:00:00",
 };
 
+function must<T>(v: T | null | undefined, label = "value"): T {
+  if (v == null) throw new Error(`expected ${label}`);
+  return v;
+}
+
 // API returns newest-first (deterministic ordering by created_at DESC, rowid DESC)
-const MOCK_INSTALLS: InstallSummary[] = [
+const MOCK_INSTALLS: [InstallSummary, InstallSummary] = [
   {
     id: "inst-2",
     packageId: "pkg-1",
@@ -147,16 +152,16 @@ describe("PackageDetail", () => {
 
     const rows = screen.getAllByTestId("install-row");
     // inst-2 (2026-03-25 12:00:00) should appear before inst-1 (2026-03-25 10:00:00)
-    expect(rows[0]!.textContent).toContain("/repo-b");
-    expect(rows[1]!.textContent).toContain("/repo-a");
+    expect(must(rows[0], "rows[0]").textContent).toContain("/repo-b");
+    expect(must(rows[1], "rows[1]").textContent).toContain("/repo-a");
   });
 
   // Test 3: Status badges have correct colors
   it("status badges have correct colors", async () => {
     const threeInstalls: InstallSummary[] = [
-      { ...MOCK_INSTALLS[0]!, status: "applied", createdAt: "2026-03-25 13:00:00" },
-      { ...MOCK_INSTALLS[1]!, id: "inst-3", status: "rolled_back", createdAt: "2026-03-25 12:00:00" },
-      { ...MOCK_INSTALLS[1]!, id: "inst-4", status: "failed", createdAt: "2026-03-25 11:00:00" },
+      { ...MOCK_INSTALLS[0], status: "applied", createdAt: "2026-03-25 13:00:00" },
+      { ...MOCK_INSTALLS[1], id: "inst-3", status: "rolled_back", createdAt: "2026-03-25 12:00:00" },
+      { ...MOCK_INSTALLS[1], id: "inst-4", status: "failed", createdAt: "2026-03-25 11:00:00" },
     ];
     mockFetch({ pkg: MOCK_PACKAGE, installs: threeInstalls });
     renderDetail();
@@ -167,18 +172,18 @@ describe("PackageDetail", () => {
     });
 
     const badges = screen.getAllByTestId("install-status-badge");
-    expect(badges[0]!.className).toContain("bg-success");
-    expect(badges[1]!.className).toContain("bg-warning");
+    expect(must(badges[0], "badges[0]").className).toContain("bg-success");
+    expect(must(badges[1], "badges[1]").className).toContain("bg-warning");
     // workspaces-o9o.115: the rolled-back label sits on the amber fill, so it takes the on-amber text colour, and the badge
     // keeps its size (a text colour merged into the same cn() call drops text-label-sm).
     const labels = screen.getAllByTestId("install-status-label");
-    expect(labels[1]!.className.split(/\s+/)).toContain("text-on-warning");
-    expect(labels[0]!.className.split(/\s+/)).not.toContain("text-on-warning");
+    expect(must(labels[1], "labels[1]").className.split(/\s+/)).toContain("text-on-warning");
+    expect(must(labels[0], "labels[0]").className.split(/\s+/)).not.toContain("text-on-warning");
     for (const badge of badges) expect(badge.className.split(/\s+/)).toContain("text-label-sm");
-    expect(badges[2]!.className).toContain("bg-destructive");
+    expect(must(badges[2], "badges[2]").className).toContain("bg-destructive");
     // workspaces-o9o.117: APPLIED and FAILED sit on solid success and destructive fills and take their on-tone inks.
-    expect(labels[0]!.className.split(/\s+/)).toContain("text-on-success");
-    expect(labels[2]!.className.split(/\s+/)).toContain("text-on-tertiary");
+    expect(must(labels[0], "labels[0]").className.split(/\s+/)).toContain("text-on-success");
+    expect(must(labels[2], "labels[2]").className.split(/\s+/)).toContain("text-on-tertiary");
   });
 
   // Test 4: Expand install shows journal entries
@@ -192,7 +197,7 @@ describe("PackageDetail", () => {
 
     // Click expand on the second row (inst-1, which has appliedCount: 3)
     const expandBtns = screen.getAllByTestId("expand-btn");
-    act(() => { fireEvent.click(expandBtns[1]!); });
+    act(() => { fireEvent.click(must(expandBtns[1], "expandBtns[1]")); });
 
     await waitFor(() => {
       expect(screen.getByTestId("journal-entries")).toBeTruthy();
@@ -216,7 +221,7 @@ describe("PackageDetail", () => {
     const rollbackBtns = screen.getAllByTestId("rollback-btn");
     expect(rollbackBtns.length).toBeGreaterThan(0);
 
-    act(() => { fireEvent.click(rollbackBtns[0]!); });
+    act(() => { fireEvent.click(must(rollbackBtns[0], "rollbackBtns[0]")); });
 
     await waitFor(() => {
       expect(screen.getByTestId("rollback-dialog")).toBeTruthy();
@@ -226,7 +231,7 @@ describe("PackageDetail", () => {
   // Test 6: Rollback success updates status
   it("rollback success updates status", async () => {
     const appliedOnly: InstallSummary[] = [
-      { ...MOCK_INSTALLS[0]!, status: "applied" },
+      { ...MOCK_INSTALLS[0], status: "applied" },
     ];
     mockFetch({ pkg: MOCK_PACKAGE, installs: appliedOnly, rollbackOk: true });
     renderDetail();
@@ -270,7 +275,7 @@ describe("PackageDetail", () => {
   it("install row shows appliedCount and deferred placeholder (deferredCount not yet persisted)", async () => {
     const installWithCounts: InstallSummary[] = [
       {
-        ...MOCK_INSTALLS[0]!,
+        ...MOCK_INSTALLS[0],
         appliedCount: 3,
         deferredCount: null,
       },
@@ -333,7 +338,7 @@ describe("PackageDetail", () => {
 
     // Expand the second row (inst-1, applied) to trigger journal fetch
     const expandBtns = screen.getAllByTestId("expand-btn");
-    act(() => { fireEvent.click(expandBtns[1]!); });
+    act(() => { fireEvent.click(must(expandBtns[1], "expandBtns[1]")); });
 
     await waitFor(() => {
       expect(screen.getByTestId("journal-error")).toBeTruthy();
@@ -345,7 +350,7 @@ describe("PackageDetail", () => {
   // Test 11: Rollback failure shows error in dialog (R2-M6)
   it("rollback failure shows error in dialog, dialog stays open", async () => {
     const appliedOnly: InstallSummary[] = [
-      { ...MOCK_INSTALLS[0]!, status: "applied" },
+      { ...MOCK_INSTALLS[0], status: "applied" },
     ];
     mockFetch({ pkg: MOCK_PACKAGE, installs: appliedOnly, rollbackOk: false });
     renderDetail();
@@ -376,7 +381,7 @@ describe("PackageDetail", () => {
   // Test 12: Rollback confirm button disabled during pending (R2-M6)
   it("rollback confirm button disabled during pending state", async () => {
     const appliedOnly: InstallSummary[] = [
-      { ...MOCK_INSTALLS[0]!, status: "applied" },
+      { ...MOCK_INSTALLS[0], status: "applied" },
     ];
     // Return a never-resolving promise so the mutation stays pending
     fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
@@ -416,7 +421,7 @@ describe("PackageDetail", () => {
   // Test 13: Dialog non-dismissible during pending rollback (R2-M6 regression)
   it("dialog cannot be dismissed via Escape or overlay during pending rollback", async () => {
     const appliedOnly: InstallSummary[] = [
-      { ...MOCK_INSTALLS[0]!, status: "applied" },
+      { ...MOCK_INSTALLS[0], status: "applied" },
     ];
     fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
       if (init?.method === "POST" && typeof url === "string" && url.includes("/rollback")) {
@@ -459,7 +464,7 @@ describe("PackageDetail", () => {
   // Test 14: Close-after-error clears stale error on reopen (R2-M6 regression)
   it("cancel after rollback error clears error on dialog reopen", async () => {
     const appliedOnly: InstallSummary[] = [
-      { ...MOCK_INSTALLS[0]!, status: "applied" },
+      { ...MOCK_INSTALLS[0], status: "applied" },
     ];
     mockFetch({ pkg: MOCK_PACKAGE, installs: appliedOnly, rollbackOk: false });
     renderDetail();
@@ -498,7 +503,7 @@ describe("PackageDetail", () => {
   // Test 15: Rollback mutation invalidates journal cache (R2-M4)
   it("rollback mutation invalidates journal queries on success", async () => {
     const appliedOnly: InstallSummary[] = [
-      { ...MOCK_INSTALLS[0]!, status: "applied" },
+      { ...MOCK_INSTALLS[0], status: "applied" },
     ];
     // Track fetch calls to detect journal refetch
     let journalFetchCount = 0;

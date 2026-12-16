@@ -38,6 +38,11 @@ import {
   type OpenViewResult,
 } from "../src/components/topology/TerminalLauncher.js";
 
+function must<T>(v: T | null | undefined, label = "value"): T {
+  if (v == null) throw new Error(`expected ${label}`);
+  return v;
+}
+
 const node = (partial: Partial<NodeInventoryEntry>): NodeInventoryEntry => ({
   rigId: "rig-1",
   rigName: "acme",
@@ -73,9 +78,10 @@ describe("buildLauncherViews — the view library", () => {
       slices: [],
       savedViews: [],
     });
-    expect(views[0]).toMatchObject({ id: "rig:rig-1", kind: "rig", label: "acme" });
-    expect(views[0]!.crossRig).toBeUndefined(); // a rig view is interactive
-    expect(views[0]!.seats).toHaveLength(1); // infra excluded
+    const firstView = must(views[0], "views[0]");
+    expect(firstView).toMatchObject({ id: "rig:rig-1", kind: "rig", label: "acme" });
+    expect(firstView.crossRig).toBeUndefined(); // a rig view is interactive
+    expect(firstView.seats).toHaveLength(1); // infra excluded
   });
 
   it.each([null, ""])(
@@ -90,8 +96,9 @@ describe("buildLauncherViews — the view library", () => {
         savedViews: [],
       });
 
-      expect(views[0]!.label).toBe("v-openrig-build");
-      expect(views[0]!.label).not.toContain(rigId);
+      const firstView = must(views[0], "views[0]");
+      expect(firstView.label).toBe("v-openrig-build");
+      expect(firstView.label).not.toContain(rigId);
     },
   );
 
@@ -105,7 +112,7 @@ describe("buildLauncherViews — the view library", () => {
       savedViews: [],
     });
 
-    expect(views[0]!.label).toBe("summary-name");
+    expect(must(views[0], "views[0]").label).toBe("summary-name");
   });
 
   it("uses the exact honest unavailable label for mismatched or blank node names", () => {
@@ -121,7 +128,7 @@ describe("buildLauncherViews — the view library", () => {
       savedViews: [],
     });
 
-    expect(views[0]!.label).toBe("Rig name unavailable");
+    expect(must(views[0], "views[0]").label).toBe("Rig name unavailable");
   });
 
   it("groups agents into pod views by podNamespace and names absent seats", () => {
@@ -135,11 +142,11 @@ describe("buildLauncherViews — the view library", () => {
       slices: [],
       savedViews: [],
     });
-    const dev = views.find((v) => v.id === "pod:rig-1/dev");
-    expect(dev).toBeTruthy();
-    expect(dev!.seats).toHaveLength(2);
-    expect(dev!.seats!.filter((s) => s.live)).toHaveLength(1); // d2 has no session → absent
-    expect(dev!.seats!.find((s) => !s.live)!.reason).toBe("not launched");
+    const dev = must(views.find((v) => v.id === "pod:rig-1/dev"), "pod:rig-1/dev view");
+    const devSeats = must(dev.seats, "pod:rig-1/dev seats");
+    expect(devSeats).toHaveLength(2);
+    expect(devSeats.filter((s) => s.live)).toHaveLength(1); // d2 has no session → absent
+    expect(must(devSeats.find((s) => !s.live), "absent seat").reason).toBe("not launched");
     expect(views.some((v) => v.id === "pod:rig-1/orch")).toBe(true);
   });
 
@@ -159,7 +166,7 @@ describe("buildLauncherViews — the view library", () => {
   it("a saved view with an interactive member is NOT read-only", () => {
     const mixed = [{ id: "mix", name: "Mix", members: [{ seat: "a@r", readOnly: true }, { seat: "b@r" }] }];
     const views = buildLauncherViews({ nodes: [], rigId: "rig-1", slices: [], savedViews: mixed });
-    expect(views.find((v) => v.id === "mix")!.crossRig).toBe(false);
+    expect(must(views.find((v) => v.id === "mix"), "mix view").crossRig).toBe(false);
   });
 });
 

@@ -7,6 +7,11 @@ import { SpecsWorkspaceProvider, SPECS_WORKSPACE_STORAGE_KEYS } from "../src/com
 
 let fetchMock: ReturnType<typeof vi.fn<(url: string, init?: RequestInit) => Promise<unknown>>>;
 
+function must<T>(v: T | null | undefined, label = "value"): T {
+  if (v == null) throw new Error(`expected ${label}`);
+  return v;
+}
+
 beforeEach(() => {
   fetchMock = vi.fn();
   vi.stubGlobal("fetch", fetchMock);
@@ -121,16 +126,16 @@ describe("BootstrapWizard", () => {
 
     const dots = screen.getAllByTestId("requirement-dot");
     expect(dots).toHaveLength(4);
-    expect(dots[0]!.className).toContain("bg-success");
-    expect(dots[1]!.className).toContain("bg-destructive");
-    expect(dots[2]!.className).toContain("bg-warning");
-    expect(dots[3]!.className).toContain("bg-warning");
+    expect(must(dots[0], "dots[0]").className).toContain("bg-success");
+    expect(must(dots[1], "dots[1]").className).toContain("bg-destructive");
+    expect(must(dots[2], "dots[2]").className).toContain("bg-warning");
+    expect(must(dots[3], "dots[3]").className).toContain("bg-warning");
 
     const statuses = screen.getAllByTestId("requirement-status");
-    expect(statuses[0]!.textContent).toContain("OK");
-    expect(statuses[1]!.textContent).toContain("MISSING");
-    expect(statuses[2]!.textContent).toContain("MANUAL");
-    expect(statuses[3]!.textContent).toContain("UNKNOWN");
+    expect(must(statuses[0], "statuses[0]").textContent).toContain("OK");
+    expect(must(statuses[1], "statuses[1]").textContent).toContain("MISSING");
+    expect(must(statuses[2], "statuses[2]").textContent).toContain("MANUAL");
+    expect(must(statuses[3], "statuses[3]").textContent).toContain("UNKNOWN");
   });
 
   // T4: apply sends approvedActionKeys in POST body
@@ -150,7 +155,7 @@ describe("BootstrapWizard", () => {
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
 
-    const applyCall = fetchMock.mock.calls[1]!;
+    const applyCall = must(fetchMock.mock.calls[1], "second fetch call");
     const rawBody = applyCall[1]?.body;
     const body = JSON.parse(typeof rawBody === "string" ? rawBody : "{}") as { approvedActionKeys?: string[] };
     expect(body.approvedActionKeys).toEqual(["external_install:cli_tool:rg"]);

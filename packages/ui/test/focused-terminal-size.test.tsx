@@ -54,11 +54,18 @@ vi.mock("@xterm/xterm", () => ({ Terminal: class extends MockTerminal {} }));
 
 import { FocusedTerminal, MAX_TERMINAL_CELLS, parseTerminalSizeFrame } from "../src/components/terminal/FocusedTerminal.js";
 
+function must<T>(value: T | null | undefined, label: string): T {
+  if (value === null || value === undefined) {
+    throw new Error(`Expected ${label} to be defined`);
+  }
+  return value;
+}
+
 async function mount() {
   render(<FocusedTerminal sessionName="dev-a@rig" />);
   await act(async () => { await vi.runOnlyPendingTimersAsync(); });
-  const ws = instances[0]!;
-  const term = terminals[0]!;
+  const ws = must(instances[0], "WebSocket instance");
+  const term = must(terminals[0], "Terminal instance");
   const deliver = (data: unknown) => act(() => { ws.onmessage?.({ data });  return Promise.resolve(); });
   return { ws, term, deliver };
 }
@@ -146,20 +153,22 @@ describe("FocusedTerminal font fit follows the grid", () => {
   it("scales the natural size with the grid: half the width at 90 columns is a quarter of it at 180", async () => {
     render(<FocusedTerminal sessionName="dev-a@rig" fit="width" />);
     await act(async () => { await vi.advanceTimersByTimeAsync(50); });
-    const term = terminals[0]!;
+    const term = must(terminals[0], "Terminal instance");
+    const ws = must(instances[0], "WebSocket instance");
     expect(term.options.fontSize).toBe(6);  // 450 / 900 of the base 12
-    await act(() => { instances[0]!.onmessage?.({ data: '{"type":"size","cols":180,"rows":27}' });  return Promise.resolve(); });
+    await act(() => { ws.onmessage?.({ data: '{"type":"size","cols":180,"rows":27}' });  return Promise.resolve(); });
     expect(term.options.fontSize).toBe(3);  // the natural width is now 1800 px
-    await act(() => { instances[0]!.onmessage?.({ data: '{"type":"size","cols":45,"rows":27}' });  return Promise.resolve(); });
+    await act(() => { ws.onmessage?.({ data: '{"type":"size","cols":45,"rows":27}' });  return Promise.resolve(); });
     expect(term.options.fontSize).toBe(12);  // 450 px natural: it fits at the base font, and never upscales in "width"
   });
 
   it("scales the natural height with the rows, in the mode that fits both axes", async () => {
     render(<FocusedTerminal sessionName="dev-a@rig" fit="contain" />);
     await act(async () => { await vi.advanceTimersByTimeAsync(50); });
-    const term = terminals[0]!;
+    const term = must(terminals[0], "Terminal instance");
+    const ws = must(instances[0], "WebSocket instance");
     expect(term.options.fontSize).toBe(6);  // min(2, 450/900, 250/500) of the base 12
-    await act(() => { instances[0]!.onmessage?.({ data: '{"type":"size","cols":90,"rows":54}' });  return Promise.resolve(); });
+    await act(() => { ws.onmessage?.({ data: '{"type":"size","cols":90,"rows":54}' });  return Promise.resolve(); });
     expect(term.options.fontSize).toBe(3);  // the natural height is now 1000 px: 250/1000
   });
 });

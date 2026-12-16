@@ -14,6 +14,11 @@ import {
   type KindName,
 } from "../src/components/markdown/storytelling-primitives.js";
 
+function must<T>(v: T | null | undefined, label = "value"): T {
+  if (v == null) throw new Error(`expected ${label}`);
+  return v;
+}
+
 describe("extractKind", () => {
   it("returns null when frontmatter is null", () => {
     expect(extractKind(null)).toBeNull();
@@ -60,9 +65,11 @@ describe("parseTimelineBlock", () => {
     expect(result.ok).toBe(true);
     if (result.ok) {
       expect(result.entries).toHaveLength(2);
-      expect(result.entries[0]!.status).toBe("success");
-      expect(result.entries[0]!.title).toBe("Plugin primitive design landed");
-      expect(result.entries[1]!.status).toBe("warning");
+      const entry0 = must(result.entries[0], "entries[0]");
+      const entry1 = must(result.entries[1], "entries[1]");
+      expect(entry0.status).toBe("success");
+      expect(entry0.title).toBe("Plugin primitive design landed");
+      expect(entry1.status).toBe("warning");
     }
   });
 
@@ -86,7 +93,7 @@ describe("parseTimelineBlock", () => {
   body: y`;
     const result = parseTimelineBlock(body);
     expect(result.ok).toBe(true);
-    if (result.ok) expect(result.entries[0]!.status).toBe("info");
+    if (result.ok) expect(must(result.entries[0], "entries[0]").status).toBe("info");
   });
 });
 
@@ -101,11 +108,13 @@ describe("parseStatsBlock", () => {
     expect(result.ok).toBe(true);
     if (result.ok) {
       expect(result.entries).toHaveLength(2);
-      expect(result.entries[0]!.label).toBe("Slices in 0.3.1");
-      expect(result.entries[0]!.value).toBe("10");
-      expect(result.entries[0]!.trend).toBe("up");
+      const entry0 = must(result.entries[0], "entries[0]");
+      const entry1 = must(result.entries[1], "entries[1]");
+      expect(entry0.label).toBe("Slices in 0.3.1");
+      expect(entry0.value).toBe("10");
+      expect(entry0.trend).toBe("up");
       // trend omitted on second entry → undefined
-      expect(result.entries[1]!.trend).toBeUndefined();
+      expect(entry1.trend).toBeUndefined();
     }
   });
 
@@ -114,7 +123,7 @@ describe("parseStatsBlock", () => {
   value: 42`;
     const result = parseStatsBlock(body);
     expect(result.ok).toBe(true);
-    if (result.ok) expect(result.entries[0]!.value).toBe("42");
+    if (result.ok) expect(must(result.entries[0], "entries[0]").value).toBe("42");
   });
 
   it("returns ok:false on unparseable input", () => {
@@ -137,8 +146,9 @@ describe("parseRiskTableBlock", () => {
     expect(result.ok).toBe(true);
     if (result.ok) {
       expect(result.entries).toHaveLength(2);
-      expect(result.entries[0]!.probability).toBe("low");
-      expect(result.entries[0]!.impact).toBe("high");
+      const entry0 = must(result.entries[0], "entries[0]");
+      expect(entry0.probability).toBe("low");
+      expect(entry0.impact).toBe("high");
     }
   });
 
@@ -150,8 +160,9 @@ describe("parseRiskTableBlock", () => {
     const result = parseRiskTableBlock(body);
     expect(result.ok).toBe(true);
     if (result.ok) {
-      expect(result.entries[0]!.probability).toBe("med");
-      expect(result.entries[0]!.impact).toBe("med");
+      const entry0 = must(result.entries[0], "entries[0]");
+      expect(entry0.probability).toBe("med");
+      expect(entry0.impact).toBe("med");
     }
   });
 });
@@ -169,8 +180,9 @@ rows:
     if (result.ok) {
       expect(result.columns).toEqual(["Old approach", "New approach"]);
       expect(result.rows).toHaveLength(2);
-      expect(result.rows[0]!.label).toBe("Editability");
-      expect(result.rows[0]!.values).toEqual(["Easy with HTML editor", "Easy with any text editor"]);
+      const row0 = must(result.rows[0], "rows[0]");
+      expect(row0.label).toBe("Editability");
+      expect(row0.values).toEqual(["Easy with HTML editor", "Easy with any text editor"]);
     }
   });
 

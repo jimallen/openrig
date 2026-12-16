@@ -12,6 +12,13 @@ import { createMockEventSourceClass, instances } from "./helpers/mock-event-sour
 
 let OriginalEventSource: typeof EventSource | undefined;
 
+function must<T>(value: T | null | undefined, label: string): T {
+  if (value === null || value === undefined) {
+    throw new Error(`Expected ${label} to be defined`);
+  }
+  return value;
+}
+
 function createTestQueryClient() {
   return new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: 0 } },
@@ -44,12 +51,12 @@ describe("useActivityFeed — attention-items invalidation on queue events (QA B
 
     // Wait for the EventSource subscription to be created.
     await act(() => Promise.resolve());
-    const source = instances[0];
+    const source = must(instances[0], "EventSource instance");
     expect(source).toBeDefined();
 
     // Simulate the daemon emitting a queue.created event.
     act(() => {
-      source!.simulateMessage(JSON.stringify({
+      source.simulateMessage(JSON.stringify({
         seq: 1,
         type: "queue.created",
         qitemId: "qitem-test-live-1",
@@ -70,7 +77,7 @@ describe("useActivityFeed — attention-items invalidation on queue events (QA B
     renderHook(() => useActivityFeed(), { wrapper: wrapper(client) });
 
     await act(() => Promise.resolve());
-    const source = instances[0]!;
+    const source = must(instances[0], "EventSource instance");
 
     for (const type of ["queue.handed_off", "queue.updated", "queue.claimed", "queue.unclaimed"]) {
       act(() => {
@@ -96,7 +103,7 @@ describe("useActivityFeed — attention-items invalidation on queue events (QA B
     renderHook(() => useActivityFeed(), { wrapper: wrapper(client) });
 
     await act(() => Promise.resolve());
-    const source = instances[0]!;
+    const source = must(instances[0], "EventSource instance");
 
     for (const type of ["qitem.fallback_routed", "qitem.closure_overdue"]) {
       act(() => {
@@ -121,7 +128,7 @@ describe("useActivityFeed — attention-items invalidation on queue events (QA B
     renderHook(() => useActivityFeed(), { wrapper: wrapper(client) });
 
     await act(() => Promise.resolve());
-    const source = instances[0]!;
+    const source = must(instances[0], "EventSource instance");
 
     for (const type of ["inbox.absorbed", "inbox.denied"]) {
       act(() => {
@@ -145,7 +152,7 @@ describe("useActivityFeed — attention-items invalidation on queue events (QA B
     renderHook(() => useActivityFeed(), { wrapper: wrapper(client) });
 
     await act(() => Promise.resolve());
-    const source = instances[0]!;
+    const source = must(instances[0], "EventSource instance");
 
     act(() => {
       source.simulateMessage(JSON.stringify({
@@ -165,7 +172,7 @@ describe("useActivityFeed — attention-items invalidation on queue events (QA B
     renderHook(() => useActivityFeed(), { wrapper: wrapper(client) });
 
     await act(() => Promise.resolve());
-    const source = instances[0]!;
+    const source = must(instances[0], "EventSource instance");
 
     act(() => {
       source.simulateMessage(JSON.stringify({
@@ -185,7 +192,7 @@ describe("useActivityFeed — attention-items invalidation on queue events (QA B
     renderHook(() => useActivityFeed(), { wrapper: wrapper(client) });
 
     await act(() => Promise.resolve());
-    const source = instances[0]!;
+    const source = must(instances[0], "EventSource instance");
 
     for (const type of ["rig.imported", "snapshot.created", "session.discovered", "chat.message"]) {
       act(() => {

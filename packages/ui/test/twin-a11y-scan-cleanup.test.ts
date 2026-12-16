@@ -12,6 +12,11 @@ const UI = path.resolve(__dirname, "..");
 const TSX = path.join(UI, "node_modules", ".bin", "tsx");
 const TSX_ROOT = path.join(UI, "..", "..", "node_modules", ".bin", "tsx");
 
+function must<T>(v: T | null | undefined, label = "value"): T {
+  if (v == null) throw new Error(`expected ${label}`);
+  return v;
+}
+
 let dir: string;
 beforeEach(() => { dir = mkdtempSync(path.join(os.tmpdir(), "a11y-cleanup-test-")); });
 /**
@@ -91,9 +96,9 @@ describe("twin:a11y start-up failure leaves nothing behind (o9o.130)", () => {
         expect(alive(pid)).toBe(false);
         // The profile it was given was created in the private TMPDIR and is gone; no twin-a11y- entry is left (tsx keeps
         // its own cache there, which is not the scanner's).
-        const profile = profileOf(name);
-        expect(profile?.startsWith(path.join(dir, "tmp", "twin-a11y-"))).toBe(true);
-        expect(existsSync(profile!)).toBe(false);
+        const profile = must(profileOf(name), "profile path");
+        expect(profile.startsWith(path.join(dir, "tmp", "twin-a11y-"))).toBe(true);
+        expect(existsSync(profile)).toBe(false);
         expect(readdirSync(path.join(dir, "tmp")).filter((n) => n.startsWith("twin-a11y-"))).toEqual([]);
         expect(existsSync(path.join(dir, "out", "a11y-report.json"))).toBe(false);
         // Then how it ends: promptly, exit 1, saying why.
@@ -163,19 +168,20 @@ async function fakeDevtools(silent: string): Promise<{ url: string; close: () =>
       buf = Buffer.concat([buf, d]);
       if (!open) {
         const end = buf.indexOf("\r\n\r\n"); if (end < 0) return;
-        const key = /Sec-WebSocket-Key: (\S+)/i.exec(buf.subarray(0, end).toString())![1]!;
+        const keyMatch = must(/Sec-WebSocket-Key: (\S+)/i.exec(buf.subarray(0, end).toString()), "Sec-WebSocket-Key header");
+        const key = must(keyMatch[1], "Sec-WebSocket-Key value");
         const accept = createHash("sha1").update(key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").digest("base64");
         sock.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`);
         buf = buf.subarray(end + 4); open = true;
       }
       while (buf.length >= 2) {
-        let len = buf[1]! & 0x7f; let off = 2;
+        let len = buf.readUInt8(1) & 0x7f; let off = 2;
         if (len === 126) { if (buf.length < 4) return; len = buf.readUInt16BE(2); off = 4; }
         else if (len === 127) { if (buf.length < 10) return; len = Number(buf.readBigUInt64BE(2)); off = 10; }
         if (buf.length < off + 4 + len) return;
         const mask = buf.subarray(off, off + 4);
-        const body = Buffer.from(buf.subarray(off + 4, off + 4 + len).map((b, i) => b ^ mask[i % 4]!));
-        const opcode = buf[0]! & 0x0f;
+        const body = Buffer.from(buf.subarray(off + 4, off + 4 + len).map((b, i) => b ^ mask.readUInt8(i % 4)));
+        const opcode = buf.readUInt8(0) & 0x0f;
         buf = buf.subarray(off + 4 + len);
         if (opcode !== 1) continue;
         const msg = JSON.parse(body.toString()) as { id: number; method: string };
@@ -234,7 +240,7 @@ describe("twin:a11y leaves nothing behind when the scanner itself dies, or a hel
       const name = "chrome-owner-death";
       const r = await runScan2(standInWithHelper(name, `DevTools listening on ws://127.0.0.1:${String(port)}/devtools/browser/x`, false), ["--start-timeout-ms", "20000", "--only", "/"], { killAfterPid: name });
       expect(r.signal).toBe("SIGKILL");
-      const pid = pidOf(name), helper = helperPidOf(name), profile = profileOf(name)!;
+      const pid = pidOf(name), helper = helperPidOf(name), profile = must(profileOf(name), "profile path");
       // Positive control: the scan had started its Chrome and the helper (both pids recorded), and given them a profile.
       expect(pid).toBeGreaterThan(0);
       expect(helper).toBeGreaterThan(0);
@@ -257,7 +263,7 @@ describe("twin:a11y leaves nothing behind when the scanner itself dies, or a hel
         ["--start-timeout-ms", "20000", "--only", "/"]);
       expect(r.signal).toBe("SIGKILL");
       await until(() => existsSync(path.join(dir, `${name}.helper.pid`)), 5_000, "positive control: the helper started");
-      const pid = pidOf(name), helper = helperPidOf(name), profile = profileOf(name)!;
+      const pid = pidOf(name), helper = helperPidOf(name), profile = must(profileOf(name), "profile path");
       await until(() => !alive(pid) && !alive(helper) && !existsSync(profile), 10_000, "Chrome, its helper and the profile are gone");
     } finally {
       for (const s of held) s.destroy();
@@ -292,7 +298,7 @@ describe("twin:a11y leaves nothing behind when the scanner itself dies, or a hel
     expect(r.stderr).toMatch(/did not start within 800 ms/);
     expect(r.code).toBe(1);
     await until(() => !alive(helperPidOf(name)), 5_000, "the busy helper is stopped");
-    expect(existsSync(profileOf(name)!)).toBe(false);
+    expect(existsSync(must(profileOf(name), "profile path"))).toBe(false);
   }, 45_000 * MAX_LOAD_SCALE);
 
   for (const [label, silent, hang, message] of [
@@ -320,7 +326,7 @@ describe("owned-chrome: the profile boundary (o9o.184)", () => {
   it("names each way a path is not this run's profile, and passes the real one", async () => {
     const mod = await import("../twin/capture/owned-chrome.js").catch(() => null);
     expect(mod?.profileProblem, "owned-chrome.ts exports profileProblem").toBeTypeOf("function");
-    const { profileProblem } = mod!;
+    const { profileProblem } = must(mod, "owned-chrome module");
     const root = path.join(dir, "tmproot");
     mkdirSync(root, { recursive: true });
     const real = mkdtempSync(path.join(root, "twin-a11y-"));
@@ -340,16 +346,17 @@ describe("owned-chrome: the profile boundary (o9o.184)", () => {
   it("a signal goes only to the same process: a changed start time, or a missing exact profile flag, sends nothing", async () => {
     const mod = await import("../twin/capture/owned-chrome.js").catch(() => null);
     expect(mod?.signalIfStill, "owned-chrome.ts exports signalIfStill").toBeTypeOf("function");
-    const { signalIfStill, startToken } = mod!;
+    const { signalIfStill, startToken } = must(mod, "owned-chrome module");
     const child = spawn("bash", ["-c", "exec -a \"x --user-data-dir=/nowhere/twin-a11y-AAAAAA\" sleep 60"], { stdio: "ignore" });
     try {
       await new Promise((r) => setTimeout(r, 300));
-      const real = { pid: child.pid!, start: startToken(child.pid!) };
+      const childPid = must(child.pid, "child.pid");
+      const real = { pid: childPid, start: startToken(childPid) };
       expect(real.start, "positive control: the start token is readable").not.toBe("");
       expect(signalIfStill({ ...real, start: `${real.start}0` }, "SIGTERM", null), "a different start time").toBe(false);
       expect(signalIfStill(real, "SIGTERM", "/nowhere/twin-a11y-BBBBBB"), "another profile").toBe(false);
       expect(signalIfStill(real, "SIGTERM", "/nowhere/twin-a11y-AAAAA"), "a prefix of the profile").toBe(false);
-      expect(alive(child.pid!)).toBe(true);
+      expect(alive(childPid)).toBe(true);
       expect(signalIfStill(real, "SIGTERM", "/nowhere/twin-a11y-AAAAAA"), "the same process, the exact flag").toBe(true);
     } finally { child.kill("SIGKILL"); }
   });
@@ -357,6 +364,7 @@ describe("owned-chrome: the profile boundary (o9o.184)", () => {
   it("reap refuses a profile that is not this run's: nothing is signalled, nothing is removed", async () => {
     const mod = await import("../twin/capture/owned-chrome.js").catch(() => null);
     expect(mod?.reap, "owned-chrome.ts exports reap").toBeTypeOf("function");
+    const ownedChrome = must(mod, "owned-chrome module");
     const root = path.join(dir, "tmproot2");
     mkdirSync(root, { recursive: true });
     // A process carrying the EXACT flag for the would-be profile: a refusal must not signal it.
@@ -364,12 +372,12 @@ describe("owned-chrome: the profile boundary (o9o.184)", () => {
     try {
       await new Promise((r) => setTimeout(r, 300));
       for (const profile of ["", root, dir]) {
-        const r = mod!.reap({ profile, tmpRoot: path.dirname(root) });
+        const r = ownedChrome.reap({ profile, tmpRoot: path.dirname(root) });
         expect(r.refused, `refused: ${profile}`).not.toBeNull();
         expect(r.signalled).toBe(0);
       }
       expect(existsSync(root)).toBe(true);
-      expect(alive(victim.pid!)).toBe(true);
+      expect(alive(must(victim.pid, "victim.pid"))).toBe(true);
     } finally { victim.kill("SIGKILL"); }
   });
 });
