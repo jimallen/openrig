@@ -1,4 +1,4 @@
-import { monitorEventLoopDelay, performance, type EventLoopUtilization } from "node:perf_hooks";
+import type { MonotonicClock } from "./monotonic-clock.js";
 
 /**
  * OPR.0.4.3.21 — daemon event-loop health instrumentation.
@@ -6,13 +6,14 @@ import { monitorEventLoopDelay, performance, type EventLoopUtilization } from "n
  * A daemon can be alive + listening (PID up, port bound) yet have a WEDGED /
  * starved event loop (~100% CPU) so it cannot service requests — `/healthz`
  * goes silent because it runs on the same loop. This monitor is the cheap
- * wedge detector: a continuously-enabled libuv-timer delay histogram
- * (monitorEventLoopDelay) plus a `lastTickAt` timestamp refreshed by a cheap
- * unref'd interval. A starving loop stops firing the interval, so
- * `lastTickAgeMs` grows without bound — the deterministic stall signal.
+ * wedge detector: a scheduling-delay and utilization probe ({@link EventLoopProbe})
+ * plus a `lastTickAt` timestamp refreshed by a cheap unref'd interval. A starving
+ * loop stops firing the interval, so `lastTickAgeMs` grows without bound — the
+ * deterministic stall signal.
  *
- * Reuse-first (ponytail): all instrumentation is Node's own `perf_hooks`; no
- * new external primitive. Exposed via the existing `/healthz` surface.
+ * Host instrumentation (`node:perf_hooks`) lives in `src/adapters/node-event-loop-probe.ts`
+ * and `src/adapters/node-monotonic-clock.ts`, wired at `src/startup.ts`.
+ * Exposed via the existing `/healthz` surface.
  */
 
 // ---------------------------------------------------------------------------
@@ -77,10 +78,29 @@ export function evaluateEventLoopHealthy(input: EventLoopHealthInput): boolean {
     && input.lastTickAgeMs < LAST_TICK_STALE_MS;
 }
 
+/** Point-in-time event-loop scheduling delay summary in milliseconds. */
+export interface LoopDelaySample {
+  readonly meanMs: number;
+  readonly p99Ms: number;
+}
+
+/**
+ * Outbound port: host event-loop scheduling delay and utilization probe (workspaces-4irw9).
+ *
+ * The domain monitor owns the health thresholds, tick cadence, last-tick staleness,
+ * and diagnostic tick fan-out; an adapter owns the runtime instrumentation primitive.
+ */
+export interface EventLoopProbe {
+  start(): void;
+  stop(): void;
+  readDelay(): LoopDelaySample;
+  readUtilization(): number;
+}
+
 export interface EventLoopSnapshot {
-  /** Mean event-loop delay in ms (histogram mean, ns→ms). */
+  /** Mean event-loop delay in ms. */
   lagMeanMs: number;
-  /** p99 event-loop delay in ms (ns→ms). */
+  /** p99 event-loop delay in ms. */
   lagP99Ms: number;
   /** Event-loop utilization ratio (0..1) over the monitor's lifetime. */
   utilization: number;
@@ -91,58 +111,52 @@ export interface EventLoopSnapshot {
 }
 
 export interface EventLoopMonitorOptions {
-  /** Injectable clock for deterministic tests. Defaults to Date.now. */
+  /** Outbound event-loop scheduling delay and utilization probe. */
+  probe: EventLoopProbe;
+  /** Outbound monotonic elapsed-time clock for tick intervals. */
+  monotonicClock: MonotonicClock;
+  /** Injectable wall clock for deterministic tests. Defaults to Date.now. */
   now?: () => number;
-  /** Histogram resolution (ms). Defaults to {@link EVENT_LOOP_DELAY_RESOLUTION_MS}. */
-  resolutionMs?: number;
   /** lastTick refresh interval (ms). Defaults to {@link EVENT_LOOP_TICK_INTERVAL_MS}. */
   tickIntervalMs?: number;
   /**
-   * Start the histogram + tick interval immediately. Default true. Tests pass
-   * false to drive `recordTick()` + an injected clock deterministically.
+   * Start the probe + tick interval immediately. Default true. Tests pass
+   * false to drive `recordTick()` + injected clocks deterministically.
    */
   autoStart?: boolean;
   /** Optional diagnostic observation on the existing tick; never a new timer. */
   onTick?: (at: number, previous: number) => void;
-  monotonicNow?: () => number;
 }
 
-const NS_PER_MS = 1_000_000;
-
 export class EventLoopMonitor {
-  private readonly histogram: ReturnType<typeof monitorEventLoopDelay>;
+  private readonly probe: EventLoopProbe;
+  private readonly monotonicClock: MonotonicClock;
   private readonly now: () => number;
   private readonly tickIntervalMs: number;
   private timer: ReturnType<typeof setInterval> | null = null;
   private lastTickAt: number;
-  private eluBaseline: EventLoopUtilization;
   private started = false;
   private monotonicTick: number;
-  private readonly monotonicNow: () => number;
   private readonly onTick: ((at: number, previous: number) => void) | undefined;
 
-  constructor(opts: EventLoopMonitorOptions = {}) {
+  constructor(opts: EventLoopMonitorOptions) {
+    this.probe = opts.probe;
+    this.monotonicClock = opts.monotonicClock;
     this.now = opts.now ?? Date.now;
-    this.monotonicNow = opts.monotonicNow ?? (() => performance.now());
-    this.monotonicTick = this.monotonicNow();
+    this.monotonicTick = this.monotonicClock.nowMs();
     this.onTick = opts.onTick;
     this.tickIntervalMs = opts.tickIntervalMs ?? EVENT_LOOP_TICK_INTERVAL_MS;
-    this.histogram = monitorEventLoopDelay({
-      resolution: opts.resolutionMs ?? EVENT_LOOP_DELAY_RESOLUTION_MS,
-    });
     this.lastTickAt = this.now();
-    this.eluBaseline = performance.eventLoopUtilization();
     if (opts.autoStart !== false) this.start();
   }
 
-  /** Enable the histogram and start the tick interval (unref'd — never holds the process open). */
+  /** Enable the probe and start the tick interval (unref'd — never holds the process open). */
   start(): void {
     if (this.started) return;
     this.started = true;
-    this.histogram.enable();
-    this.eluBaseline = performance.eventLoopUtilization();
+    this.probe.start();
     this.lastTickAt = this.now();
-    this.monotonicTick = this.monotonicNow();
+    this.monotonicTick = this.monotonicClock.nowMs();
     this.timer = setInterval(() => this.recordTick(), this.tickIntervalMs);
     // A monitor tick must never keep the daemon alive on its own.
     this.timer.unref?.();
@@ -152,32 +166,33 @@ export class EventLoopMonitor {
   recordTick(): void {
     this.lastTickAt = this.now();
     const previous = this.monotonicTick;
-    this.monotonicTick = this.monotonicNow();
+    this.monotonicTick = this.monotonicClock.nowMs();
     try { this.onTick?.(this.monotonicTick, previous); } catch { /* Health never depends on diagnostics. */ }
   }
 
   snapshot(): EventLoopSnapshot {
-    const lagMeanMs = Number.isFinite(this.histogram.mean) ? this.histogram.mean / NS_PER_MS : 0;
-    const lagP99Ms = this.histogram.percentile(99) / NS_PER_MS;
-    const elu = performance.eventLoopUtilization(this.eluBaseline);
+    const delay = this.probe.readDelay();
+    const lagMeanMs = Number.isFinite(delay.meanMs) ? delay.meanMs : 0;
+    const lagP99Ms = Number.isFinite(delay.p99Ms) ? delay.p99Ms : 0;
+    const utilization = this.probe.readUtilization();
     const lastTickAgeMs = Math.max(0, this.now() - this.lastTickAt);
     return {
       lagMeanMs,
       lagP99Ms,
-      utilization: elu.utilization,
+      utilization,
       lastTickAgeMs,
       healthy: evaluateEventLoopHealthy({ lagMeanMs, lastTickAgeMs }),
     };
   }
 
-  /** Disable the histogram and clear the tick interval. Idempotent. */
+  /** Disable the probe and clear the tick interval. Idempotent. */
   stop(): void {
     if (this.timer) {
       clearInterval(this.timer);
       this.timer = null;
     }
     if (this.started) {
-      this.histogram.disable();
+      this.probe.stop();
       this.started = false;
     }
   }

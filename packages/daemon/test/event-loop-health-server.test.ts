@@ -3,6 +3,8 @@ import { performance } from "node:perf_hooks";
 import type Database from "better-sqlite3";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { EventLoopMonitor, HEALTHZ_RESPONSIVENESS_BUDGET_MS } from "../src/domain/event-loop-monitor.js";
+import { createNodeEventLoopProbe } from "../src/adapters/node-event-loop-probe.js";
+import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import { RouteTimingRecorder } from "../src/domain/route-timing-recorder.js";
 
 function seedRigWithNodes(db: Database.Database, name: string, nodeCount: number): string {
@@ -29,7 +31,7 @@ describe("OPR.0.4.3.21 — /healthz enrichment", () => {
 
   it("surfaces event-loop evidence + route timings when the monitor is wired", async () => {
     const db = createFullTestDb();
-    const monitor = new EventLoopMonitor();
+    const monitor = new EventLoopMonitor({ probe: createNodeEventLoopProbe(), monotonicClock: nodeMonotonicClock });
     const routeTimingRecorder = new RouteTimingRecorder();
     const { app } = createTestApp(db, { eventLoopMonitor: monitor, routeTimingRecorder });
 
@@ -58,7 +60,7 @@ describe("OPR.0.4.3.21 — backend stress proof (the gate)", () => {
     "keeps /healthz within the proven responsiveness budget under topology route load, and captures route + event-loop evidence",
     async () => {
       const db = createFullTestDb();
-      const monitor = new EventLoopMonitor();
+      const monitor = new EventLoopMonitor({ probe: createNodeEventLoopProbe(), monotonicClock: nodeMonotonicClock });
       const routeTimingRecorder = new RouteTimingRecorder();
       const { app } = createTestApp(db, { eventLoopMonitor: monitor, routeTimingRecorder });
 
