@@ -173,7 +173,7 @@ export function isHumanSeat(session: string | undefined): boolean {
 }
 
 function classifyEvent(evt: ActivityEvent): FeedCard | null {
-  const payload = (evt.payload ?? {});
+  const payload = evt.payload;
   const author = pickString(
     payload,
     "actor_session",

@@ -6,9 +6,14 @@ import { librarySkillToken } from "../../lib/library-skills-routing.js";
 import type { JSX } from "react";
 
 function formatSkillSource(source: LibrarySkillEntry["source"]): string {
-  if (source === "workspace") return "Workspace";
-  if (source === "openrig-managed") return "OpenRig managed";
-  return source;
+  switch (source) {
+    case "workspace":
+      return "Workspace";
+    case "openrig-managed":
+      return "OpenRig managed";
+    default:
+      return source;
+  }
 }
 
 export function SkillsIndexPage(): JSX.Element {

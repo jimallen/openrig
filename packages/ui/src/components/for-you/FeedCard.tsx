@@ -122,7 +122,7 @@ function asString(v: unknown): string | undefined {
 }
 
 function extractQitemViewerData(card: FeedCardModel): QueueItemViewerData | null {
-  const payload = (card.source.payload ?? {});
+  const payload = card.source.payload;
   const qitemId = asString(payload.qitem_id) ?? asString(payload.qitemId);
   if (!qitemId) return null;
   const tagsRaw = payload.tags;

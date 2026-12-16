@@ -147,9 +147,7 @@ export function computeLintWarnings(file: ProgressFileNode, hasChildFiles: boole
       sectionStartLine = row.line;
       continue;
     }
-    if (row.kind === "checkbox") {
-      sectionCheckboxes.push(row);
-    }
+    sectionCheckboxes.push(row);
   }
   flushSection();
   // Narrative count: we don't have non-checkbox/non-heading rows in the

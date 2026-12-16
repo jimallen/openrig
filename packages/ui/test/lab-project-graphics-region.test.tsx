@@ -22,7 +22,7 @@ describe("the project graphics preview (lab) can be reached and scrolled from th
     const heading = getByRole("heading", { level: 1 });
     expect(region.getAttribute("aria-labelledby")).toBe(heading.id);
     expect(heading.id).not.toBe("");
-    expect(getByRole("region", { name: heading.textContent ?? "" })).toBe(region);
+    expect(getByRole("region", { name: heading.textContent })).toBe(region);
   });
 
   it("axe finds no ARIA violation on the page (default rules)", async () => {

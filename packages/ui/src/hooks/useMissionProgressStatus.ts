@@ -69,7 +69,7 @@ export function useMissionProgressStatus(
     status: parseMissionStatus(readQuery.data.content),
     isLoading: false,
     unavailable: false,
-    mtime: readQuery.data.mtime ?? null,
+    mtime: readQuery.data.mtime,
     reason: null,
   };
 }
