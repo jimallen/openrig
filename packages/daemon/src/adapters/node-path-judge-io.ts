@@ -34,6 +34,7 @@ export function nodePathJudgeIo(host: Pick<HostEnvironment, "tempDir"> | null): 
     realpath: (p) => osRealPath(p),
     resolve: (p) => readResultOf(() => osRealPath(p)),
     uid: () => (typeof process.getuid === "function" ? process.getuid() : undefined),
+    platform: () => process.platform,
     tempRoots: () => pathJudgeTempRoots(host),
     exists: (p) => existsSync(p),
     isExecutable: (p) => { try { accessSync(p, constants.X_OK); return true; } catch { return false; } },

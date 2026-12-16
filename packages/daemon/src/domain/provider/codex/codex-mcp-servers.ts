@@ -3,7 +3,15 @@ import { createHash } from "node:crypto";
 import nodePath from "node:path";
 import { parse as parseToml } from "smol-toml";
 import { otherInstallSpecsRoot, runningShippedSpecsRoot } from "../../builtin-startup-files.js";
-import { unprotectedChainProblem, type PathJudgeIo, type PathStat, type UntrustedRule } from "../../path-trust.js";
+import {
+  linkFreeDirectoryIdentity,
+  unprotectedChainProblem,
+  verifiedDarwinHomebrewRootIds,
+  type PathJudgeIo,
+  type PathStat,
+  type UntrustedRule,
+  type VerifiedDarwinHomebrewRoots,
+} from "../../path-trust.js";
 export { unprotectedChainProblem, type PathJudgeIo, type PathStat, type UntrustedRule };
 
 /**
@@ -182,24 +190,46 @@ export function serializeMcpServer(d: CodexMcpServerDeclaration): Record<string,
  * Returns null when trusted; `missing` when the path does not resolve. An untrusted answer names the rule it broke.
  */
 
+function judgePathTrust(
+  file: string,
+  what: string,
+  roots: { seatCwd?: string | null; specDir?: string | null; runningInstall?: string | null },
+  io: PathJudgeIo,
+  allowDarwinHomebrewBinary: boolean,
+): { kind: "missing" } | { kind: "untrusted"; why: string; rule: UntrustedRule } | null {
+  const written = nodePath.resolve(file);
+  let real: string;
+  try { real = io.realpath(file); } catch { return { kind: "missing" }; }
+  const homebrewRoots = allowDarwinHomebrewBinary ? verifiedDarwinHomebrewRootIds(io) : undefined;
+  const located = deniedLocation([written, real], file, what, roots, io, homebrewRoots);
+  if (located) return { kind: "untrusted", why: located, rule: "location" };
+  return unprotectedChainProblem(
+    file,
+    what,
+    written,
+    real,
+    io,
+    homebrewRoots && homebrewRoots.ids.size > 0 ? { darwinHomebrewRoots: homebrewRoots } : undefined,
+  );
+}
+
 export function untrustedPathProblem(
   file: string,
   what: string,
   roots: { seatCwd?: string | null; specDir?: string | null; runningInstall?: string | null },
   io: PathJudgeIo,
 ): { kind: "missing" } | { kind: "untrusted"; why: string; rule: UntrustedRule } | null {
-  const written = nodePath.resolve(file);
-  let real: string;
-  try { real = io.realpath(file); } catch { return { kind: "missing" }; }
-  const located = deniedLocation([written, real], file, what, roots, io);
-  if (located) return { kind: "untrusted", why: located, rule: "location" };
-  return unprotectedChainProblem(file, what, written, real, io);
+  return judgePathTrust(file, what, roots, io, false);
 }
 
 /**
  * Where a declared server's executable may be: the trust judgement above, plus (with `requireExecutable`, at
  * the switch and every launch) an existing executable regular file. Spec preflight passes
  * `requireExecutable: false` and leaves a missing binary to a warning, since a declared server is off by default.
+ * workspaces-zaev5: MCP server binaries on darwin may live inside a verified link-free Homebrew prefix
+ * (`/opt/homebrew`, `/usr/local/Homebrew`): the prefix root's own `.git` is exempt (Rule A; nested `.git`
+ * below or enclosing `.git` above remain refused) and `0775` `admin`-group (gid 80) components strictly
+ * inside the prefix owned by this user or root without `o+w` are accepted (Rule B1).
  */
 export function mcpServerPlacementProblem(
   server: Pick<CodexMcpServerDeclaration, "command">,
@@ -208,12 +238,12 @@ export function mcpServerPlacementProblem(
   io: PathJudgeIo,
 ): string | null {
   const what = "its command";
-  const judged = untrustedPathProblem(server.command, what, roots, io);
+  const judged = judgePathTrust(server.command, what, roots, io, true);
   if (judged?.kind === "missing") {
     if (opts.requireExecutable) return `its command ${server.command} does not exist`;
     // Not installed yet: judge the places the path names (by identity of the directories that exist), so a
     // declaration pointing into a seat's folder or a temp root is refused at preflight before the binary exists.
-    return deniedLocation([nodePath.resolve(server.command)], server.command, what, roots, io);
+    return deniedLocation([nodePath.resolve(server.command)], server.command, what, roots, io, verifiedDarwinHomebrewRootIds(io));
   }
   if (judged) return judged.why;
   if (opts.requireExecutable) {
@@ -236,7 +266,14 @@ export function mcpServerPlacementProblem(
  * dev/ino is among them. `.workspaces` is matched case-insensitively and `.git` by existence, both of which
  * hold under any spelling of the ancestors.
  */
-function deniedLocation(paths: string[], file: string, what: string, roots: { seatCwd?: string | null; specDir?: string | null; runningInstall?: string | null }, io: PathJudgeIo): string | null {
+function deniedLocation(
+  paths: string[],
+  file: string,
+  what: string,
+  roots: { seatCwd?: string | null; specDir?: string | null; runningInstall?: string | null },
+  io: PathJudgeIo,
+  homebrewRoots?: VerifiedDarwinHomebrewRoots,
+): string | null {
   const ids: Set<string> = new Set();
   for (const p of paths) for (const id of ancestorIdentities(p, io)) ids.add(id);
   const chooses = what === "its command" ? "the program" : "what runs";
@@ -256,7 +293,7 @@ function deniedLocation(paths: string[], file: string, what: string, roots: { se
     // a link anywhere in a typed path (a checkout's link to the install's package folder, say) would reach the install's own
     // dev:ino and stop the walk early. A path whose resolved form differs from itself contains a link, and is judged unwaived.
     const linkFree = (() => { try { return io.realpath(p) === nodePath.resolve(p); } catch { return false; } })();
-    const tree = controlledTree(p, linkFree ? installId : null, io);
+    const tree = controlledTree(p, linkFree ? installId : null, homebrewRoots, io);
     if (tree) return `${what} ${file} lies inside ${tree}, so content there could choose ${chooses}`;
   }
   return null;
@@ -289,12 +326,23 @@ function ancestorIdentities(p: string, io: PathJudgeIo): string[] {
 /** The nearest enclosing git work tree or `.workspaces` directory (any letter case) of a path; null when none. The walk stops at
  *  the running install's daemon folder (`installId`, its dev:ino): what encloses the install does not count (o9o.91). The caller
  *  passes `installId` only for a path with no link in it, since lstat would follow a link in an earlier component. */
-function controlledTree(p: string, installId: string | null = null, io: PathJudgeIo): string | null {
+function controlledTree(
+  p: string,
+  installId: string | null = null,
+  homebrewRoots: VerifiedDarwinHomebrewRoots | undefined,
+  io: PathJudgeIo,
+): string | null {
   let d = nodePath.dirname(p);
   for (;;) {
     if (installId !== null && unfollowedIdentityOf(d, io) === installId) return null;
     if (nodePath.basename(d).toLowerCase() === ".workspaces") return `the seat workspaces directory ${d}`;
-    if (io.exists(nodePath.join(d, ".git"))) return `the git work tree ${d}`;
+    if (io.exists(nodePath.join(d, ".git"))) {
+      // workspaces-zaev5 (Rule A): skip ONLY the verified link-free Homebrew prefix's own `.git`,
+      // continuing upward so any enclosing `.git` above it or nested `.git` below it is still refused.
+      const linkFreeId = homebrewRoots && homebrewRoots.ids.size > 0 ? linkFreeDirectoryIdentity(d, io) : null;
+      const isVerifiedHomebrewRoot = linkFreeId !== null && homebrewRoots !== undefined && homebrewRoots.ids.has(linkFreeId);
+      if (!isVerifiedHomebrewRoot) return `the git work tree ${d}`;
+    }
     const up = nodePath.dirname(d);
     if (up === d) return null;
     d = up;
