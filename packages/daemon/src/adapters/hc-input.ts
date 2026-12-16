@@ -356,12 +356,12 @@ export class HcInput {
     try {
       if (node !== undefined) {
         if (!guard?.inputNode || !guard.checkInputNode || address === undefined) throw new DeliveryGuardError("guard_target_unknown", "Node-addressed input requires a node lease.");
-        return await guard.inputNode(node, address, () => op(() => guard.checkInputNode!(node, address)));
+        return await guard.inputNode(node, address, () => op(() => { guard.checkInputNode!(node, address); }));
       }
       if (!guard) return await op(() => {});
       const admission = this.options.admission;
       if (admission?.needsAdmission(target)) return await admission.admitted<T | Failure>(target, op, { madeHere: true });
-      return await guard.input(target, () => op(() => guard.checkInput(target)));
+      return await guard.input(target, () => op(() => { guard.checkInput(target); }));
     } catch (err) {
       return classify(err);
     }
@@ -397,7 +397,7 @@ export class HcInput {
     try {
       attachment = await this.attach.open(
         { terminal: terminal.address, cols: terminal.cols, rows: terminal.rows },
-        { onData: (bytes) => painted.add(bytes), onEnd: (end) => { state.ended = end; painted.stop(); } },
+        { onData: (bytes) => { painted.add(bytes); }, onEnd: (end) => { state.ended = end; painted.stop(); } },
       );
     } catch (err) {
       painted.stop();
@@ -461,7 +461,7 @@ class Paint {
    *  end that already settled it, leaves nothing to wait for. */
   start(): void {
     if (this.seen || this.finished || this.first) return;
-    this.first = setTimeout(() => this.release(false), this.timing.paintFirstMs);
+    this.first = setTimeout(() => { this.release(false); }, this.timing.paintFirstMs);
   }
 
   add(bytes: Buffer): void {
@@ -469,10 +469,10 @@ class Paint {
     if (!this.seen) {
       this.seen = true;
       if (this.first) clearTimeout(this.first);
-      this.max = setTimeout(() => this.release(true), this.timing.paintMaxMs);
+      this.max = setTimeout(() => { this.release(true); }, this.timing.paintMaxMs);
     }
     if (this.quiet) clearTimeout(this.quiet);
-    this.quiet = setTimeout(() => this.release(true), this.timing.paintSettleMs);
+    this.quiet = setTimeout(() => { this.release(true); }, this.timing.paintSettleMs);
   }
 
   settled(): Promise<boolean> { return this.done; }

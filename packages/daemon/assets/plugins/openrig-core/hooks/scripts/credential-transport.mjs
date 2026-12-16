@@ -652,10 +652,19 @@ function connectedFetch(url, init, headers, ownership, locality, trustLoopback =
   return new Promise((resolve, reject) => {
     const signal = init.signal ?? void 0;
     const abortError = () => signal?.reason instanceof Error ? signal.reason : Object.assign(new Error("The operation was aborted."), { name: "AbortError" });
-    if (signal?.aborted) return reject(abortError());
-    if (url.protocol !== "http:" && url.protocol !== "https:") return reject(new TypeError("Unsupported protocol"));
+    if (signal?.aborted) {
+      reject(abortError());
+      return;
+    }
+    if (url.protocol !== "http:" && url.protocol !== "https:") {
+      reject(new TypeError("Unsupported protocol"));
+      return;
+    }
     const body = init.body === void 0 || init.body === null ? void 0 : typeof init.body === "string" ? Buffer.from(init.body) : init.body instanceof Uint8Array ? Buffer.from(init.body) : null;
-    if (body === null) return reject(new TypeError("verifiedHomeFetch carries a string or byte body only"));
+    if (body === null) {
+      reject(new TypeError("verifiedHomeFetch carries a string or byte body only"));
+      return;
+    }
     const host = url.hostname.replace(/^\[|\]$/g, "");
     const port = url.port ? Number(url.port) : url.protocol === "https:" ? 443 : 80;
     const socket = connect({ host, port });
@@ -671,11 +680,19 @@ function connectedFetch(url, init, headers, ownership, locality, trustLoopback =
       reject(abortError());
     };
     signal?.addEventListener("abort", abort, { once: true });
-    socket.once("error", (cause) => reject(new TypeError("fetch failed", { cause })));
+    socket.once("error", (cause) => {
+      reject(new TypeError("fetch failed", { cause }));
+    });
     socket.once("connect", () => {
       const finish = (verified, reason, timing, proven) => {
-        if (signal?.aborted) return abort();
-        if (socket.destroyed) return reject(new TypeError("fetch failed"));
+        if (signal?.aborted) {
+          abort();
+          return;
+        }
+        if (socket.destroyed) {
+          reject(new TypeError("fetch failed"));
+          return;
+        }
         if (!verified && locality) {
           socket.destroy();
           signal?.removeEventListener("abort", abort);
@@ -704,7 +721,9 @@ function connectedFetch(url, init, headers, ownership, locality, trustLoopback =
           const agent = held ?? (url.protocol === "https:" ? new https.Agent({ keepAlive: false }) : new http.Agent({ keepAlive: false }));
           if (!held) agent.createConnection = () => connected;
           request = (url.protocol === "https:" ? https : http).request(url, { method: init.method ?? "GET", headers: Object.fromEntries(headers.entries()), agent }, (response) => {
-            if (held) response.once("close", () => held.destroy());
+            if (held) response.once("close", () => {
+              held.destroy();
+            });
             const out = new Headers();
             for (const [key, value] of Object.entries(response.headers)) {
               if (Array.isArray(value)) for (const item of value) out.append(key, item);
@@ -720,7 +739,9 @@ function connectedFetch(url, init, headers, ownership, locality, trustLoopback =
             const responseBody = empty ? null : Readable.toWeb(decoder ? response.pipe(decoder) : response);
             resolve(new Response(responseBody, { status, statusText: response.statusMessage ?? "", headers: out }));
           });
-          request.once("error", (cause) => reject(new TypeError("fetch failed", { cause })));
+          request.once("error", (cause) => {
+            reject(new TypeError("fetch failed", { cause }));
+          });
           request.end(body);
         };
         if (proven) send(proven.connected, proven.agent);
@@ -730,7 +751,9 @@ function connectedFetch(url, init, headers, ownership, locality, trustLoopback =
         verifyOwnershipWithinBudget(socket, host, ownership, locality, trust, retryBudgetMs, {
           aborted: () => signal?.aborted === true,
           onAbort: abort,
-          onSocketGone: () => reject(new TypeError("fetch failed")),
+          onSocketGone: () => {
+            reject(new TypeError("fetch failed"));
+          },
           setRetryTimer: (timer) => {
             retryTimer = timer;
           },
@@ -775,8 +798,12 @@ function establish(url, host, socket, reject, then) {
     return;
   }
   const secure = connectTls({ socket, ...isIP2(host) ? {} : { servername: host } });
-  secure.once("error", (cause) => reject(new TypeError("fetch failed", { cause })));
-  secure.once("secureConnect", () => then(secure));
+  secure.once("error", (cause) => {
+    reject(new TypeError("fetch failed", { cause }));
+  });
+  secure.once("secureConnect", () => {
+    then(secure);
+  });
 }
 function proofConnection(url, connected) {
   const options = { keepAlive: true, maxSockets: 1 };
@@ -824,7 +851,9 @@ function requestPeerProof(proof, url, socket, key, done) {
       }
       chunks.push(chunk);
     });
-    response.once("error", () => settle({ kind: "failed" }));
+    response.once("error", () => {
+      settle({ kind: "failed" });
+    });
     response.once("end", () => {
       let parsed;
       try {
@@ -839,7 +868,9 @@ function requestPeerProof(proof, url, socket, key, done) {
     request.destroy();
     settle({ kind: "failed" });
   });
-  request.once("error", () => settle({ kind: "failed" }));
+  request.once("error", () => {
+    settle({ kind: "failed" });
+  });
   request.end(body);
 }
 function dominantReason(counts, finalReason) {
@@ -873,8 +904,14 @@ function verifyOwnershipWithinBudget(socket, host, ownership, locality, trustLoo
   };
   const verify = (attempt) => {
     hooks.setRetryTimer(void 0);
-    if (hooks.aborted()) return hooks.onAbort();
-    if (socket.destroyed) return hooks.onSocketGone();
+    if (hooks.aborted()) {
+      hooks.onAbort();
+      return;
+    }
+    if (socket.destroyed) {
+      hooks.onSocketGone();
+      return;
+    }
     const remainingMs = remainingInspectionTimeoutMs(Date.now() - startedAt, budgetMs);
     if (attempt > 0 && remainingMs <= 0) {
       finishUnverified(lastReason);
@@ -891,7 +928,9 @@ function verifyOwnershipWithinBudget(socket, host, ownership, locality, trustLoo
     if (isTransientOwnershipReason(reason)) {
       const delayMs = nextNoMatchingSocketRetryDelayMs(attempt, Date.now() - startedAt, budgetMs);
       if (delayMs !== null) {
-        const timer = setTimeout(() => verify(attempt + 1), delayMs);
+        const timer = setTimeout(() => {
+          verify(attempt + 1);
+        }, delayMs);
         timer.unref?.();
         hooks.setRetryTimer(timer);
         return;

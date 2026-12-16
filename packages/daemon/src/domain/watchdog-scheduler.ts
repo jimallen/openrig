@@ -68,8 +68,8 @@ export class WatchdogScheduler {
     this.tickIntervalMs = deps.tickIntervalMs ?? 1000;
     this.now = deps.now ?? (() => new Date());
     this.setTimer = deps.setTimer ?? ((cb, ms) => setTimeout(cb, ms));
-    this.clearTimer = deps.clearTimer ?? ((handle) => clearTimeout(handle));
-    this.onTickError = deps.onTickError ?? ((err) => console.error("[watchdog] tick error", err));
+    this.clearTimer = deps.clearTimer ?? ((handle) => { clearTimeout(handle); });
+    this.onTickError = deps.onTickError ?? ((err) => { console.error("[watchdog] tick error", err); });
   }
 
   start(): void {
@@ -122,8 +122,8 @@ export class WatchdogScheduler {
     if (this.shuttingDown) return;
     this.timer = this.setTimer(() => {
       void this.runTickNow()
-        .catch((err: unknown) => this.onTickError(err))
-        .finally(() => this.scheduleNextTick());
+        .catch((err: unknown) => { this.onTickError(err); })
+        .finally(() => { this.scheduleNextTick(); });
     }, this.tickIntervalMs);
   }
 

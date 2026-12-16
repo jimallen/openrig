@@ -24,7 +24,7 @@ const AUDITED_SAFE: Record<string, string> = {
   "src/startup.ts|void nativeSweep();": "nativeSweep is one try/catch/finally that logs",
   "src/startup.ts|void hcSweep();": "hcSweep ends in .catch that logs",
   "src/adapters/node-claude-auth-status.ts|void finish({ code: null, signal: null });": "finish's cleanup is in try/catch and it always resolves",
-  "src/adapters/bounded-probe-exec.ts|void end().catch(() => undefined).then(() => reject(new ProbeTimeoutError(cmd, timeoutMs)));": "end() failure is caught first; the last link only calls reject() and constructs an Error, neither of which throws",
+  "src/adapters/bounded-probe-exec.ts|void end().catch(() => undefined).then(() => { reject(new ProbeTimeoutError(cmd, timeoutMs)); });": "end() failure is caught first; the last link only calls reject() and constructs an Error, neither of which throws",
   "src/domain/seat-identity-reconciler.ts|void this.reconcileAll();": "pocg.10.5.1 N1 adds the catch (not on this base); drop this entry when it lands",
 };
 

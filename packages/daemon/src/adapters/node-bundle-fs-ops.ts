@@ -38,8 +38,8 @@ export function createNodeAssemblerFsOps(): AssemblerFsOps {
     readFile: (p) => fs.readFileSync(p, "utf-8"),
     exists: (p) => fs.existsSync(p),
     mkdirp: (p) => fs.mkdirSync(p, { recursive: true }),
-    writeFile: (p, c) => fs.writeFileSync(p, c, "utf-8"),
-    copyDir: (s, d) => fs.cpSync(s, d, { recursive: true }),
+    writeFile: (p, c) => { fs.writeFileSync(p, c, "utf-8"); },
+    copyDir: (s, d) => { fs.cpSync(s, d, { recursive: true }); },
   };
 }
 
@@ -54,7 +54,7 @@ export function createNodeIntegrityFsOps(): IntegrityFsOps {
       }
       return fs.readFileSync(p);
     },
-    writeFile: (p, c) => fs.writeFileSync(p, c, "utf-8"),
+    writeFile: (p, c) => { fs.writeFileSync(p, c, "utf-8"); },
     exists: (p) => fs.existsSync(p),
     walkFiles: walkDirectoryFiles,
   };
@@ -103,7 +103,7 @@ export function createNodePodAssemblerFsOps(pathJudgeIo: PathJudgeIo | undefined
 /** Real BundleAuditFsOps backed by node:fs. */
 export function createNodeBundleAuditFsOps(): BundleAuditFsOps {
   return {
-    appendFile: (p, c) => fs.appendFileSync(p, c, "utf-8"),
+    appendFile: (p, c) => { fs.appendFileSync(p, c, "utf-8"); },
     readFile: (p) => fs.readFileSync(p, "utf-8"),
     exists: (p) => fs.existsSync(p),
     mkdirp: (p) => fs.mkdirSync(p, { recursive: true }),

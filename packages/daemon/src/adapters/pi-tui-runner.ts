@@ -216,7 +216,7 @@ function resetPiTuiActivityLog(logPath: string): void {
 async function defaultPostPiTuiActivity(postUrl: string, payload: Record<string, unknown>): Promise<boolean> {
   if (typeof fetch !== "function") return false;
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 1500);
+  const timeout = setTimeout(() => { controller.abort(); }, 1500);
   try {
     const res = await safeCredentialFetch()(postUrl, {
       method: "POST",
@@ -558,7 +558,7 @@ export async function syncPiTuiUsageFacts(opts: {
   let posted = 0;
   for (const [index, chunk] of chunks.entries()) {
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 3000);
+    const timeout = setTimeout(() => { controller.abort(); }, 3000);
     let reply: false | { charged: string[]; rejected?: number } | { refused: string };
     try {
       const res = await doFetch(opts.postUrl, {
@@ -733,7 +733,7 @@ export async function runPiTuiRunner(argv: string[] = process.argv.slice(2)): Pr
       postCharges: async (piSessionId, charges) => {
         if (typeof fetch !== "function") return false;
         const controller = new AbortController();
-        const timeout = setTimeout(() => controller.abort(), 3000);
+        const timeout = setTimeout(() => { controller.abort(); }, 3000);
         return safeCredentialFetch()(new URL("/api/activity/pi-usage-charges", endpoint.baseUrl).toString(), {
           method: "POST",
           headers: { "content-type": "application/json" },
@@ -744,7 +744,7 @@ export async function runPiTuiRunner(argv: string[] = process.argv.slice(2)): Pr
             charges,
           }),
           signal: controller.signal,
-        }).then(interpretChargesReply, () => false as const).finally(() => clearTimeout(timeout));
+        }).then(interpretChargesReply, () => false as const).finally(() => { clearTimeout(timeout); });
       },
       schedule: (fn, ms) => { setTimeout(fn, ms).unref(); },
       notice: (line) => { process.stdout.write(`${sanitizeForPane(line)}\n`); },
@@ -818,8 +818,8 @@ export async function runPiTuiRunner(argv: string[] = process.argv.slice(2)): Pr
     const forward = (sig: NodeJS.Signals): void => {
       try { child.kill(sig); } catch { /* ignore */ }
     };
-    process.on("SIGTERM", () => forward("SIGTERM"));
-    process.on("SIGHUP", () => forward("SIGHUP"));
+    process.on("SIGTERM", () => { forward("SIGTERM"); });
+    process.on("SIGHUP", () => { forward("SIGHUP"); });
   });
 
   if (usageTimer) clearInterval(usageTimer);

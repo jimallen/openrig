@@ -1791,8 +1791,7 @@ export class QueueRepository {
         try {
           // A savepoint removes any partial intent when staging fails, while
           // preserving ordinary create's existing acceptance of the task.
-          this.queuePorts.unitOfWork.executeSavepoint(() =>
-            this.stageWakeIntent(created.qitemId, input.sourceSession, input.destinationSession, input.identityProvenance ?? null, input.nudge, input.steer),
+          this.queuePorts.unitOfWork.executeSavepoint(() => { this.stageWakeIntent(created.qitemId, input.sourceSession, input.destinationSession, input.identityProvenance ?? null, input.nudge, input.steer); },
           );
           wakeStaged = true;
         } catch (err) {
@@ -2272,7 +2271,7 @@ export class QueueRepository {
    * strictly after the enclosing transaction commits.
    */
   handoffWithinTransaction(input: QueueHandoffInput): QueueHandoffTransactionResult {
-    return this.executeHandoffInTransaction(input, "handed-off", (args) => this.items.insertHandoffSuccessor(args));
+    return this.executeHandoffInTransaction(input, "handed-off", (args) => { this.items.insertHandoffSuccessor(args); });
   }
 
   /**
@@ -2296,7 +2295,7 @@ export class QueueRepository {
    * strictly after the enclosing transaction commits.
    */
   handoffAndCompleteWithinTransaction(input: QueueHandoffAndCompleteInput): QueueHandoffTransactionResult {
-    return this.executeHandoffInTransaction(input, "done", (args) => this.items.insertHandoffSuccessor(args));
+    return this.executeHandoffInTransaction(input, "done", (args) => { this.items.insertHandoffSuccessor(args); });
   }
 
   /**
@@ -2401,7 +2400,7 @@ export class QueueRepository {
       at: Instant,
       toSession: string,
       closureTarget: string,
-    ) => void = (id, state, at, to, target) => this.items.recordHandoff(id, state, at, to, target),
+    ) => void = (id, state, at, to, target) => { this.items.recordHandoff(id, state, at, to, target); },
   ): { item: QueueItem; absorbed: boolean; persistedEvents: PersistedEvent[] } {
     const source = this.getById(input.qitemId);
     if (!source) {
@@ -2476,8 +2475,7 @@ export class QueueRepository {
     transitionNote?: string | undefined;
   }): { item: QueueItem; absorbed: boolean } {
     const result = this.transaction(() =>
-      this.closeCrossHostHandoffSourceWithinTransaction(input, (id, state, at, to, target) =>
-        this.items.recordHandoff(id, state, at, to, target),
+      this.closeCrossHostHandoffSourceWithinTransaction(input, (id, state, at, to, target) => { this.items.recordHandoff(id, state, at, to, target); },
       ),
     )();
     for (const e of result.persistedEvents) {

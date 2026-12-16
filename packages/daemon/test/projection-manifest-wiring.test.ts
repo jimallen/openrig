@@ -72,7 +72,7 @@ describe("P20 record-at-apply wiring pin — startup wires recordProjection to t
   it("passes recordProjection that records the written hash to that store (the enable path)", () => {
     // recordProjection -> projectionManifestStore.record({ ..., lastHash: hashContent(content), ... }).
     // A drop means the manifest never populates (silent degrade to P17-forever).
-    expect(src).toMatch(/recordProjection:\s*\([^)]*\)\s*=>\s*projectionManifestStore\.record\(/);
+    expect(src).toMatch(/recordProjection:\s*\([^)]*\)\s*=>\s*\{?\s*projectionManifestStore\.record\(/);
     expect(src).toMatch(/lastHash:\s*hashContent\(content\)/);
   });
 

@@ -85,7 +85,7 @@ export async function drainSlowOpRecorderOnShutdown(
 ): Promise<number> {
   const drain = recorder?.close ?? recorder?.flush;
   if (!recorder || !drain) return 0;
-  const log = opts?.log ?? ((message: string, error?: unknown) => console.error(message, error));
+  const log = opts?.log ?? ((message: string, error?: unknown) => { console.error(message, error); });
   const timeoutMs = opts?.timeoutMs ?? SLOW_OP_SHUTDOWN_DRAIN_TIMEOUT_MS;
 
   let drainError: unknown;
@@ -529,7 +529,7 @@ export async function startServer(port?: number, opts?: { realSimctl?: boolean }
     observeTailnetIp: detectTailscaleInterface,
     openListener: (host) => new Promise<boolean>((resolve) => {
       const srv = listen(host);
-      srv.once("listening", () => resolve(true));
+      srv.once("listening", () => { resolve(true); });
       srv.once("error", (err: Error) => {
         console.error(`[bind] the tailnet listener on ${host} failed: ${err.message}`);
         servers.splice(servers.indexOf(srv), 1);
@@ -573,7 +573,7 @@ export async function startServer(port?: number, opts?: { realSimctl?: boolean }
       ["periodic-snapshot", () => deps.periodicSnapshotScheduler?.stop()],
       ["gateway", () => deps.gatewaySubsystem?.stop()],
       ["wake-ladder", () => wakeLadderScheduler?.stop()],
-      ["event-loop-monitor", () => eventLoopMonitor.stop()],
+      ["event-loop-monitor", () => { eventLoopMonitor.stop(); }],
       // The watch holds a socket and reconnect timers; stopping it is not a statement about the core or its seats.
       ["hc-core-watch", () => hcCoreWatch?.stop()],
       // workspaces-wcwk: a seat's open AskUserQuestion holds POST /api/activity/question-wait 55 s at a time; its hook asks again, so it hears `wait` now.
@@ -590,11 +590,11 @@ export async function startServer(port?: number, opts?: { realSimctl?: boolean }
     // A timeout during connections names what was still open (workspaces-wcwk).
     openWork: (phase) => (phase === "connections" ? servers.flatMap((srv) => openHttpRequests(srv)) : []),
     // A service failure, open connection, or lost recorder drain is never clean.
-    markClean: () => deps.daemonLifecycleStore.recordStop(deps.daemonBootEpoch, instantOf(new Date())),
+    markClean: () => { deps.daemonLifecycleStore.recordStop(deps.daemonBootEpoch, instantOf(new Date())); },
   });
   // Repeated signals join the first shutdown instead of bypassing its evidence.
-  process.on("SIGINT", () => shutdown("SIGINT"));
-  process.on("SIGTERM", () => shutdown("SIGTERM"));
+  process.on("SIGINT", () => { shutdown("SIGINT"); });
+  process.on("SIGTERM", () => { shutdown("SIGTERM"); });
 
   // Backward-compatible single-server return (callers that just need a handle reference; multi-bind shutdown is wired via signal
   // handlers). workspaces-06u5: null while a default bind waits for its tailnet address (no listener yet).

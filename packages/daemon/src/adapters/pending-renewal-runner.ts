@@ -15,16 +15,16 @@ export class PendingRenewalRunner {
 
   bind(ports: Pick<PendingRenewalPorts, "hold" | "handover">): void {
     this.sweep = new PendingRenewalSweep({
-      pending: () => this.store.pending(), now: () => new Date(), expireDue: (now) => this.store.expireDue(now), observe: this.observe,
+      pending: () => this.store.pending(), now: () => new Date(), expireDue: (now) => { this.store.expireDue(now); }, observe: this.observe,
       hold: ports.hold, handover: ports.handover,
-      claim: (id, now) => this.store.claim(id, now), defer: (id, detail) => this.store.defer(id, detail), failPending: (id, detail) => this.store.failPending(id, detail),
-      finish: (id, state, detail) => this.store.finish(id, state, detail),
+      claim: (id, now) => this.store.claim(id, now), defer: (id, detail) => { this.store.defer(id, detail); }, failPending: (id, detail) => { this.store.failPending(id, detail); },
+      finish: (id, state, detail) => { this.store.finish(id, state, detail); },
     });
   }
   async tick(): Promise<void> { await this.sweep?.sweep(); }
   start(): void {
     if (this.timer) return;
-    this.timer = setInterval(() => { void this.tick().catch((error: unknown) => console.warn("[pending-renewal]", error)); }, 60_000);
+    this.timer = setInterval(() => { void this.tick().catch((error: unknown) => { console.warn("[pending-renewal]", error); }); }, 60_000);
     this.timer.unref?.();
   }
   stop(): void { if (this.timer) clearInterval(this.timer); this.timer = null; }

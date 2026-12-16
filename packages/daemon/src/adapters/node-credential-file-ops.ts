@@ -44,8 +44,8 @@ export function credentialFileOpsFrom(fs: NodeFsLike, currentUid: () => number):
       return { isFile: st.isFile(), nlink: st.nlink, uid: st.uid, mode: st.mode, size: st.size };
     },
     read: (fd, buf, offset, length) => fs.readSync(fd, buf, offset, length, null),
-    fchmod: (fd, mode) => fs.fchmodSync(fd, mode),
-    close: (fd) => fs.closeSync(fd),
+    fchmod: (fd, mode) => { fs.fchmodSync(fd, mode); },
+    close: (fd) => { fs.closeSync(fd); },
     nameAt: (path): NameAt => {
       try {
         return fs.lstatSync(path).isSymbolicLink() ? "link" : "not_link";
@@ -91,10 +91,10 @@ export function guardedFileOpsFrom(fs: NodeFsWriteLike, currentUid: () => number
       }
     },
     createExclusive: (path, mode) => fs.openSync(path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, mode),
-    writeAll: (fd, content) => fs.writeFileSync(fd, content, "utf-8"),
-    fsync: (fd) => fs.fsyncSync(fd),
-    rename: (from, to) => fs.renameSync(from, to),
-    removeQuiet: (path) => fs.rmSync(path, { force: true }),
+    writeAll: (fd, content) => { fs.writeFileSync(fd, content, "utf-8"); },
+    fsync: (fd) => { fs.fsyncSync(fd); },
+    rename: (from, to) => { fs.renameSync(from, to); },
+    removeQuiet: (path) => { fs.rmSync(path, { force: true }); },
     randomSuffix,
     pid,
     fdIdentity: (fd) => {

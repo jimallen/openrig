@@ -126,7 +126,7 @@ export class HcAttach implements HcAttachOpener {
     return new Promise((resolve, reject) => {
       const socket = createConnection(this.socketPath);
       socket.once("connect", () => { socket.removeAllListeners("error"); resolve(socket); });
-      socket.once("error", (err) => reject(new HcUnavailableError(`hc core not reachable at ${this.socketPath}: ${err.message}`, err)));
+      socket.once("error", (err) => { reject(new HcUnavailableError(`hc core not reachable at ${this.socketPath}: ${err.message}`, err)); });
     });
   }
 }
@@ -146,9 +146,9 @@ class Wire {
   constructor(socket: Socket, handlers: HcAttachHandlers) {
     this.socket = socket;
     this.handlers = handlers;
-    socket.on("data", (chunk: Buffer) => this.onBytes(chunk));
+    socket.on("data", (chunk: Buffer) => { this.onBytes(chunk); });
     socket.on("error", () => {});
-    socket.on("close", () => this.onGone());
+    socket.on("close", () => { this.onGone(); });
   }
 
   async hello(timeoutMs: number, socketPath: string): Promise<void> {
@@ -217,7 +217,7 @@ class Wire {
     if (this.concluded) { this.socket.destroy(); return Promise.resolve(this.concluded); }
     return new Promise((resolve) => {
       const finish = (end: HcAttachEnd): void => { clearTimeout(timer); this.detaching = null; this.concluded ??= end; this.socket.destroy(); resolve(end); };
-      const timer = setTimeout(() => finish({ reason: "no_answer" }), timeoutMs);
+      const timer = setTimeout(() => { finish({ reason: "no_answer" }); }, timeoutMs);
       this.detaching = { done: finish };
       try { this.socket.write(encodeFrame(channel, FRAME_CLOSE)); } catch { finish({ reason: "core_lost" }); }
     });

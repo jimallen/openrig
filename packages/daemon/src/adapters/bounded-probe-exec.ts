@@ -48,7 +48,7 @@ export function boundedProbeExec(
     let settled = false;
     const exited: Promise<void> = new Promise((r) => {
       if (child.exitCode !== null || child.signalCode !== null) r();
-      else child.once("exit", () => r());
+      else child.once("exit", () => { r(); });
     });
     // The group first; then, where group signals don't reach (Windows), the probe process itself, waiting (bounded)
     // for its exit. Then let the pipes end by themselves, bounded, so output still in them is read before they're
@@ -62,7 +62,7 @@ export function boundedProbeExec(
         clearTimeout(t);
       }
       const ends = [child.stdout, child.stderr].filter((stream) => stream && !stream.readableEnded)
-        .map((stream) => new Promise<void>((r) => { stream!.once("end", () => r()); stream!.once("close", () => r()); }));
+        .map((stream) => new Promise<void>((r) => { stream!.once("end", () => { r(); }); stream!.once("close", () => { r(); }); }));
       let t: ReturnType<typeof setTimeout> | undefined;
       await Promise.race([Promise.all(ends), new Promise((r) => { t = setTimeout(r, graceMs); })]);
       clearTimeout(t);
@@ -73,7 +73,7 @@ export function boundedProbeExec(
       if (settled) return;
       settled = true;
       // workspaces-8w5l: whether or not ending the group fails, the probe still answers its timeout (a rejection here would be unhandled and the probe never settle).
-      void end().catch(() => undefined).then(() => reject(new ProbeTimeoutError(cmd, timeoutMs)));
+      void end().catch(() => undefined).then(() => { reject(new ProbeTimeoutError(cmd, timeoutMs)); });
     }, timeoutMs);
     child.once("error", (err) => {
       if (settled) return;

@@ -542,7 +542,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
         keep: opts?.preMigrationBackupKeep ?? process.env[PRE_MIGRATION_BACKUP_KEEP_ENV],
       },
       new SqliteMigrationBackupAdapter(db),
-      (line) => logStartupPhase(line),
+      (line) => { logStartupPhase(line); },
     );
   } catch (err) {
     try { db.close(); } catch { /* best-effort close on backup failure */ }
@@ -740,7 +740,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const watchdogAutoRegistration = composeWatchdogAutoRegistration(db, {
     jobsRepo: watchdogJobsRepoInstance,
     settingsStore: openSettingsStore(),
-    warn: (message) => console.warn(message),
+    warn: (message) => { console.warn(message); },
   });
   watchdogSlot.observer = watchdogAutoRegistration;
   // Existing sessions predate the structural mint hook. Audit them at every
@@ -1124,7 +1124,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const piLaunchMode = resolvePiLaunchMode({ env: process.env });
   const piResume = new PiResumeAdapter(
     tmuxAdapter,
-    { readFile: (p: string) => fs.readFileSync(p, "utf-8"), writeFile: (p: string, c: string) => fs.writeFileSync(p, c, "utf-8"), exists: (p: string) => fs.existsSync(p), mkdirp: (p: string) => fs.mkdirSync(p, { recursive: true }) },
+    { readFile: (p: string) => fs.readFileSync(p, "utf-8"), writeFile: (p: string, c: string) => { fs.writeFileSync(p, c, "utf-8"); }, exists: (p: string) => fs.existsSync(p), mkdirp: (p: string) => fs.mkdirSync(p, { recursive: true }) },
     { stateRoot: piStateRoot, runnerEntryPath: piRunnerEntryPath },
     { seatLaunchEnvironment, usageFactsEnabled: piUsageFactsEnabled, openRouterChargeEnabled: piOpenRouterChargeEnabled, envPassthroughFor: piEnvPassthroughFor, modelOverridesFor: piModelOverridesFor, operatorLoginDirFor: piOperatorLoginDir, linkOperatorModelsFor: piLinkOperatorModelsFor, piSkillsFor, launchMode: piLaunchMode, readSeatMcpServersFor: readSeatMcpBySession, mcpTrustIo: pathJudgeIo },
   );
@@ -1149,7 +1149,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     fs.mkdirSync(p, { mode: 0o700 });
     fs.chmodSync(p, 0o700);
   };
-  const writeFileAtomic0600 = (p: string, c: string | Uint8Array, mode = 0o600): void => writeFileAtomicWithMode(p, c, mode);
+  const writeFileAtomic0600 = (p: string, c: string | Uint8Array, mode = 0o600): void => { writeFileAtomicWithMode(p, c, mode); };
   const agyStateRoot = nodePath.join(OPENRIG_HOME, "state", "agy");
   const agyStatusHookPath = nodePath.resolve(import.meta.dirname, "../assets/agy-status-hook.mjs");
   const agyPreToolUseGuardBridgePath = nodePath.resolve(import.meta.dirname, "../assets/agy-pre-tool-use-guard.mjs");
@@ -1176,7 +1176,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const isSharedCwdAgents = (cwdAgentsPath: string): boolean => isCwdAgentsSharedByOtherRuntime(rigRepo, cwdAgentsPath);
   const agyResume = new AgyResumeAdapter(
     tmuxAdapter,
-    { readFile: (p: string) => fs.readFileSync(p, "utf-8"), readFileBytes: (p: string) => fs.readFileSync(p), writeFile: (p: string, c: string) => fs.writeFileSync(p, c, "utf-8"), exists: (p: string) => fs.existsSync(p), mkdirp: (p: string) => fs.mkdirSync(p, { recursive: true, mode: 0o700 }), readdir: (dir: string) => fs.readdirSync(dir), removeFile: (p: string) => fs.unlinkSync(p), removeEmptyDir: removeEmptyAgySkillDir, realpath: (p: string) => fs.realpathSync(p), statMode: (p: string) => fs.statSync(p).mode, chmod: (p: string, m: number) => fs.chmodSync(p, m), lstat: lstatKind, mkdir0700, writeFileAtomic: writeFileAtomic0600, writeFileBytesAtomic: writeFileAtomic0600, guardedRead: nodeGuardedReadOps },
+    { readFile: (p: string) => fs.readFileSync(p, "utf-8"), readFileBytes: (p: string) => fs.readFileSync(p), writeFile: (p: string, c: string) => { fs.writeFileSync(p, c, "utf-8"); }, exists: (p: string) => fs.existsSync(p), mkdirp: (p: string) => fs.mkdirSync(p, { recursive: true, mode: 0o700 }), readdir: (dir: string) => fs.readdirSync(dir), removeFile: (p: string) => { fs.unlinkSync(p); }, removeEmptyDir: removeEmptyAgySkillDir, realpath: (p: string) => fs.realpathSync(p), statMode: (p: string) => fs.statSync(p).mode, chmod: (p: string, m: number) => { fs.chmodSync(p, m); }, lstat: lstatKind, mkdir0700, writeFileAtomic: writeFileAtomic0600, writeFileBytesAtomic: writeFileAtomic0600, guardedRead: nodeGuardedReadOps },
     { stateRoot: agyStateRoot, statusHookPath: agyStatusHookPath },
     { seatLaunchEnvironment, operatorGeminiConfigDir, daemonHome, daemonXdgConfigHome: process.env["XDG_CONFIG_HOME"], explicitSkillSources: agyExplicitSkillSources, preToolUseGuardBridgePath: agyPreToolUseGuardBridgePath, preToolUseGuard: readAgyPreToolUseGuardSetting, preToolUseGuardProbe: nodeAgyPreToolUseGuardBinaryProbe, workspaceRepository, isSharedCwdAgents },
   );
@@ -1204,7 +1204,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const composedRestore = composeRestoreOrchestrator({ launchObservations, seatEffortReads: new SqliteSeatReader(db), seatInventoryFacts, seatHistory, startupStore, continuityStates: new SqliteContinuityStates(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter, outboxPorts, workspaceRepository, listProcesses: nativeListProcesses, personaLaunchWriter, personaDeliveryEvidence, activityStore: activityStorePort,
     settings: daemonSettings,
     // workspaces-l6g3: a restore that leaves a seat failed, awaiting a decision or parked tells the rig's Chief of Staff and the operator.
-    notifyHeldSeats: restoreHeldSeatNotifier({ topology: rigTopologyFacts, queue: queueRepoInstance, rigNameOf: (rigId) => rigRepo.getRig(rigId)?.rig.name ?? null, log: (line) => console.log(line) }),
+    notifyHeldSeats: restoreHeldSeatNotifier({ topology: rigTopologyFacts, queue: queueRepoInstance, rigNameOf: (rigId) => rigRepo.getRig(rigId)?.rig.name ?? null, log: (line) => { console.log(line); } }),
     db, composedRigRepo, sessionRecords, eventBus, snapshotRepo, snapshotCapture,
     checkpointStore, nodeLauncher, tmuxAdapter, host: hostEnvironment, launchLines: tmuxAdapter, claudeResume, codexResume, piResume, agyResume,
     piIdentityReader: (sessionName) => piAdapter.readLiveIdentity(sessionName),
@@ -1299,11 +1299,11 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const installRepo = new SqliteInstallRepository(db);
   const engineFsOps = {
     readFile: (p: string) => fs.readFileSync(p, "utf-8"),
-    writeFile: (p: string, content: string) => fs.writeFileSync(p, content, "utf-8"),
+    writeFile: (p: string, content: string) => { fs.writeFileSync(p, content, "utf-8"); },
     exists: (p: string) => fs.existsSync(p),
     mkdirp: (p: string) => fs.mkdirSync(p, { recursive: true }),
-    copyFile: (src: string, dest: string) => fs.copyFileSync(src, dest),
-    deleteFile: (p: string) => fs.unlinkSync(p),
+    copyFile: (src: string, dest: string) => { fs.copyFileSync(src, dest); },
+    deleteFile: (p: string) => { fs.unlinkSync(p); },
   };
   const installEngine = new InstallEngine(installRepo, engineFsOps);
   const verifierFsOps = {
@@ -1372,20 +1372,20 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
 
   const startupOrchestrator = composeStartupOrchestrator(composedRigRepo, { launchObservations, seatInventoryFacts, seatHistory, seatWriter, outboxPorts, listProcesses: nativeListProcesses, readinessSettings: daemonSettings, db, nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), sessionRecords, eventBus, tmuxAdapter, host: hostEnvironment, launchLines: tmuxAdapter, readFile: (p: string) => fs.readFileSync(p, "utf-8"), guardedRead: nodeGuardedReadOps, personaLaunchWriter, personaDeliveryEvidence, activityStore: activityStorePort });
   const runtimeSettings = openSettingsStore().resolveConfig();
-  const claudeAdapter = new ClaudeCodeAdapter({ workspaceRepository, listProcesses: nativeListProcesses, tmux: tmuxAdapter, seatLaunchEnvironment, claudeManagedLaunch, fsOps: { readFile: (p: string) => fs.readFileSync(p, "utf-8"), readFileBytes: (p: string) => fs.readFileSync(p), readPersonaRole: readPersonaRoleBytes, writeFile: (p: string, c: string) => fs.writeFileSync(p, c, "utf-8"), rewriteGuarded: (p: string, policy, mutate, options) => rewriteGuardedFile(p, policy, mutate, options), exists: (p: string) => fs.existsSync(p), mkdirp: (p: string) => fs.mkdirSync(p, { recursive: true }), copyFile: replaceFile, listFiles: (dir: string) => { const r: string[] = []; /** Collect relative file paths recursively. */ function w(d: string, pre: string) { for (const e of fs.readdirSync(d, { withFileTypes: true })) { if (e.isDirectory()) w(nodePath.join(d, e.name), nodePath.join(pre, e.name)); else r.push(pre ? nodePath.join(pre, e.name) : e.name); } } w(dir, ""); return r; }, readdir: (dir: string) => fs.readdirSync(dir), statMode: (p: string) => fs.statSync(p).mode, chmod: (p: string, m: number) => fs.chmodSync(p, m), homedir: os.homedir(), lstat: lstatKind, removeFile: (p: string) => fs.unlinkSync(p) }, stateDir: OPENRIG_HOME, collectorAssetPath: nodePath.resolve(import.meta.dirname, "../assets/claude-statusline-context.cjs"), autoDriveProviderPrompts: runtimeSettings.recoveryAutoDriveProviderPrompts, nativeInboxEnabled: nativeClaudeEnabled, activityRelayPath: nodePath.resolve(import.meta.dirname, "../assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs"), claudeHooksManifestPath: nodePath.resolve(import.meta.dirname, "../assets/plugins/openrig-core/hooks/claude.json"), recordProjection: (targetPath: string, content: string) => projectionManifestStore.record({ targetPath, lastHash: hashContent(content), writtenAt: timeTextOf(new Date().toISOString()) }), projectionLedger: projectionManifestStore, pluginCopyClaims, readSeatMcpServers: (nodeId: NodeId) => readSeatMcpServers(db, nodeId), mcpTrustIo: pathJudgeIo, mcpConfigRoot: claudeMcpConfigRoot, lspWrapperRoot: claudeLspWrapperRoot });
+  const claudeAdapter = new ClaudeCodeAdapter({ workspaceRepository, listProcesses: nativeListProcesses, tmux: tmuxAdapter, seatLaunchEnvironment, claudeManagedLaunch, fsOps: { readFile: (p: string) => fs.readFileSync(p, "utf-8"), readFileBytes: (p: string) => fs.readFileSync(p), readPersonaRole: readPersonaRoleBytes, writeFile: (p: string, c: string) => { fs.writeFileSync(p, c, "utf-8"); }, rewriteGuarded: (p: string, policy, mutate, options) => rewriteGuardedFile(p, policy, mutate, options), exists: (p: string) => fs.existsSync(p), mkdirp: (p: string) => fs.mkdirSync(p, { recursive: true }), copyFile: replaceFile, listFiles: (dir: string) => { const r: string[] = []; /** Collect relative file paths recursively. */ function w(d: string, pre: string) { for (const e of fs.readdirSync(d, { withFileTypes: true })) { if (e.isDirectory()) w(nodePath.join(d, e.name), nodePath.join(pre, e.name)); else r.push(pre ? nodePath.join(pre, e.name) : e.name); } } w(dir, ""); return r; }, readdir: (dir: string) => fs.readdirSync(dir), statMode: (p: string) => fs.statSync(p).mode, chmod: (p: string, m: number) => { fs.chmodSync(p, m); }, homedir: os.homedir(), lstat: lstatKind, removeFile: (p: string) => { fs.unlinkSync(p); } }, stateDir: OPENRIG_HOME, collectorAssetPath: nodePath.resolve(import.meta.dirname, "../assets/claude-statusline-context.cjs"), autoDriveProviderPrompts: runtimeSettings.recoveryAutoDriveProviderPrompts, nativeInboxEnabled: nativeClaudeEnabled, activityRelayPath: nodePath.resolve(import.meta.dirname, "../assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs"), claudeHooksManifestPath: nodePath.resolve(import.meta.dirname, "../assets/plugins/openrig-core/hooks/claude.json"), recordProjection: (targetPath: string, content: string) => { projectionManifestStore.record({ targetPath, lastHash: hashContent(content), writtenAt: timeTextOf(new Date().toISOString()) }); }, projectionLedger: projectionManifestStore, pluginCopyClaims, readSeatMcpServers: (nodeId: NodeId) => readSeatMcpServers(db, nodeId), mcpTrustIo: pathJudgeIo, mcpConfigRoot: claudeMcpConfigRoot, lspWrapperRoot: claudeLspWrapperRoot });
   // workspaces-hfdb.3: codexSocket is `transport.codex_socket`, read at each launch (a changed setting reaches the next launch).
-  const codexAdapter = new CodexRuntimeAdapter({ codexSocket: { enabled: () => openSettingsStore().resolveOne("transport.codex_socket").value === true, files: new NodeCodexSeatSocketFiles(OPENRIG_HOME) }, mcpTrustIo: pathJudgeIo, workspaceRepository, resolveHomeDirByPid: resolveHomeByPid, resolveCodexHomeByPid, listProcesses: nativeListProcesses, reconcileSeatGate: reconcileCodexSeat, prepareTeamWorkspace, tmux: tmuxAdapter, seatLaunchEnvironment, fsOps: { readFile: (p: string) => fs.readFileSync(p, "utf-8"), readFileBytes: (p: string) => fs.readFileSync(p), readPersonaRole: readPersonaRoleBytes, writeFile: (p: string, c: string) => fs.writeFileSync(p, c, "utf-8"), exists: (p: string) => fs.existsSync(p), mkdirp: (p: string) => fs.mkdirSync(p, { recursive: true }), listFiles: (dir: string) => { const r: string[] = []; /** Collect relative file paths recursively. */ function w(d: string, pre: string) { for (const e of fs.readdirSync(d, { withFileTypes: true })) { if (e.isDirectory()) w(nodePath.join(d, e.name), nodePath.join(pre, e.name)); else r.push(pre ? nodePath.join(pre, e.name) : e.name); } } w(dir, ""); return r; }, statMode: (p: string) => fs.statSync(p).mode, chmod: (p: string, m: number) => fs.chmodSync(p, m), homedir: daemonHome, lstat: lstatKind, removeFile: (p: string) => fs.unlinkSync(p), writeFileAtomic: writeFileAtomicWithMode, rewriteGuarded: (p, policy, mutate, options) => rewriteGuardedFile(p, policy, mutate, options) }, codexHome: configuredCodexHome, stateDir: OPENRIG_HOME, launchPath: process.env["PATH"], detectDaemonSupport: codexDaemonSupportProbe(cliProbe, process.env["PATH"], undefined, configuredCodexHome), detectVersion: codexVersionProbe(process.env["PATH"], undefined, configuredCodexHome), readNetworkDefault: readCodexNetworkDefault, readSeatMcpServers: (nodeId: NodeId) => readSeatMcpServers(db, nodeId), existingMcpServerNames, activityRelayPath: nodePath.resolve(import.meta.dirname, "../assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs"), configWritePolicy: codexConfigWritePolicy, projectionLedger: projectionManifestStore, pluginCopyClaims,
-    recordProjection: (targetPath: string, content: string) => projectionManifestStore.record({ targetPath, lastHash: hashContent(content), writtenAt: timeTextOf(new Date().toISOString()) }) });
+  const codexAdapter = new CodexRuntimeAdapter({ codexSocket: { enabled: () => openSettingsStore().resolveOne("transport.codex_socket").value === true, files: new NodeCodexSeatSocketFiles(OPENRIG_HOME) }, mcpTrustIo: pathJudgeIo, workspaceRepository, resolveHomeDirByPid: resolveHomeByPid, resolveCodexHomeByPid, listProcesses: nativeListProcesses, reconcileSeatGate: reconcileCodexSeat, prepareTeamWorkspace, tmux: tmuxAdapter, seatLaunchEnvironment, fsOps: { readFile: (p: string) => fs.readFileSync(p, "utf-8"), readFileBytes: (p: string) => fs.readFileSync(p), readPersonaRole: readPersonaRoleBytes, writeFile: (p: string, c: string) => { fs.writeFileSync(p, c, "utf-8"); }, exists: (p: string) => fs.existsSync(p), mkdirp: (p: string) => fs.mkdirSync(p, { recursive: true }), listFiles: (dir: string) => { const r: string[] = []; /** Collect relative file paths recursively. */ function w(d: string, pre: string) { for (const e of fs.readdirSync(d, { withFileTypes: true })) { if (e.isDirectory()) w(nodePath.join(d, e.name), nodePath.join(pre, e.name)); else r.push(pre ? nodePath.join(pre, e.name) : e.name); } } w(dir, ""); return r; }, statMode: (p: string) => fs.statSync(p).mode, chmod: (p: string, m: number) => { fs.chmodSync(p, m); }, homedir: daemonHome, lstat: lstatKind, removeFile: (p: string) => { fs.unlinkSync(p); }, writeFileAtomic: writeFileAtomicWithMode, rewriteGuarded: (p, policy, mutate, options) => rewriteGuardedFile(p, policy, mutate, options) }, codexHome: configuredCodexHome, stateDir: OPENRIG_HOME, launchPath: process.env["PATH"], detectDaemonSupport: codexDaemonSupportProbe(cliProbe, process.env["PATH"], undefined, configuredCodexHome), detectVersion: codexVersionProbe(process.env["PATH"], undefined, configuredCodexHome), readNetworkDefault: readCodexNetworkDefault, readSeatMcpServers: (nodeId: NodeId) => readSeatMcpServers(db, nodeId), existingMcpServerNames, activityRelayPath: nodePath.resolve(import.meta.dirname, "../assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs"), configWritePolicy: codexConfigWritePolicy, projectionLedger: projectionManifestStore, pluginCopyClaims,
+    recordProjection: (targetPath: string, content: string) => { projectionManifestStore.record({ targetPath, lastHash: hashContent(content), writtenAt: timeTextOf(new Date().toISOString()) }); } });
   // OPR.0.4.6.PI1 — the RPC-first Pi adapter (runner-in-a-pane). Same fsOps
   // shape as the Codex adapter; seat isolation roots under piStateRoot.
-  const piAdapter = new PiRuntimeAdapter({ workspaceRepository, tmux: tmuxAdapter, seatLaunchEnvironment, fsOps: { readFile: (p: string) => fs.readFileSync(p, "utf-8"), readFileBytes: (p: string) => fs.readFileSync(p), readPersonaRole: readPersonaRoleBytes, writeFile: (p: string, c: string) => fs.writeFileSync(p, c, "utf-8"), exists: (p: string) => fs.existsSync(p), mkdirp: (p: string) => fs.mkdirSync(p, { recursive: true }), listFiles: (dir: string) => { const r: string[] = []; /** Collect relative file paths recursively. */ function w(d: string, pre: string) { for (const e of fs.readdirSync(d, { withFileTypes: true })) { if (e.isDirectory()) w(nodePath.join(d, e.name), nodePath.join(pre, e.name)); else r.push(pre ? nodePath.join(pre, e.name) : e.name); } } w(dir, ""); return r; }, statMode: (p: string) => fs.statSync(p).mode, chmod: (p: string, m: number) => fs.chmodSync(p, m) }, stateRoot: piStateRoot, runnerEntryPath: piRunnerEntryPath, usageFactsEnabled: piUsageFactsEnabled, openRouterChargeEnabled: piOpenRouterChargeEnabled, envPassthroughFor: piEnvPassthroughFor, modelOverridesFor: piModelOverridesFor, operatorLoginDirFor: piOperatorLoginDir, linkOperatorModelsFor: piLinkOperatorModelsFor, piSkillsFor, launchMode: piLaunchMode, readSeatMcpServers: (nodeId: NodeId) => readSeatMcpServers(db, nodeId), mcpTrustIo: pathJudgeIo });
-  const agyAdapter = new AgyRuntimeAdapter({ workspaceRepository, tmux: tmuxAdapter, seatLaunchEnvironment, fsOps: { readFile: (p: string) => fs.readFileSync(p, "utf-8"), readFileBytes: (p: string) => fs.readFileSync(p), readPersonaRole: readPersonaRoleBytes, writeFile: (p: string, c: string) => fs.writeFileSync(p, c, "utf-8"), exists: (p: string) => fs.existsSync(p), mkdirp: (p: string) => fs.mkdirSync(p, { recursive: true, mode: 0o700 }), readdir: (dir: string) => fs.readdirSync(dir), listFiles: (dir: string) => { const r: string[] = []; /** Collect relative file paths recursively. */ function w(d: string, pre: string) { for (const e of fs.readdirSync(d, { withFileTypes: true })) { if (e.isDirectory()) w(nodePath.join(d, e.name), nodePath.join(pre, e.name)); else r.push(pre ? nodePath.join(pre, e.name) : e.name); } } w(dir, ""); return r; }, removeFile: (p: string) => fs.unlinkSync(p), removeEmptyDir: removeEmptyAgySkillDir, realpath: (p: string) => fs.realpathSync(p), statMode: (p: string) => fs.statSync(p).mode, chmod: (p: string, m: number) => fs.chmodSync(p, m), lstat: lstatKind, mkdir0700, writeFileAtomic: writeFileAtomic0600, writeFileBytesAtomic: writeFileAtomic0600, guardedRead: nodeGuardedReadOps }, stateRoot: agyStateRoot, statusHookPath: agyStatusHookPath, preToolUseGuardBridgePath: agyPreToolUseGuardBridgePath, preToolUseGuard: readAgyPreToolUseGuardSetting, preToolUseGuardProbe: nodeAgyPreToolUseGuardBinaryProbe, operatorGeminiConfigDir, daemonHome, daemonXdgConfigHome: process.env["XDG_CONFIG_HOME"], explicitSkillSources: agyExplicitSkillSources, isSharedCwdAgents });
+  const piAdapter = new PiRuntimeAdapter({ workspaceRepository, tmux: tmuxAdapter, seatLaunchEnvironment, fsOps: { readFile: (p: string) => fs.readFileSync(p, "utf-8"), readFileBytes: (p: string) => fs.readFileSync(p), readPersonaRole: readPersonaRoleBytes, writeFile: (p: string, c: string) => { fs.writeFileSync(p, c, "utf-8"); }, exists: (p: string) => fs.existsSync(p), mkdirp: (p: string) => fs.mkdirSync(p, { recursive: true }), listFiles: (dir: string) => { const r: string[] = []; /** Collect relative file paths recursively. */ function w(d: string, pre: string) { for (const e of fs.readdirSync(d, { withFileTypes: true })) { if (e.isDirectory()) w(nodePath.join(d, e.name), nodePath.join(pre, e.name)); else r.push(pre ? nodePath.join(pre, e.name) : e.name); } } w(dir, ""); return r; }, statMode: (p: string) => fs.statSync(p).mode, chmod: (p: string, m: number) => { fs.chmodSync(p, m); } }, stateRoot: piStateRoot, runnerEntryPath: piRunnerEntryPath, usageFactsEnabled: piUsageFactsEnabled, openRouterChargeEnabled: piOpenRouterChargeEnabled, envPassthroughFor: piEnvPassthroughFor, modelOverridesFor: piModelOverridesFor, operatorLoginDirFor: piOperatorLoginDir, linkOperatorModelsFor: piLinkOperatorModelsFor, piSkillsFor, launchMode: piLaunchMode, readSeatMcpServers: (nodeId: NodeId) => readSeatMcpServers(db, nodeId), mcpTrustIo: pathJudgeIo });
+  const agyAdapter = new AgyRuntimeAdapter({ workspaceRepository, tmux: tmuxAdapter, seatLaunchEnvironment, fsOps: { readFile: (p: string) => fs.readFileSync(p, "utf-8"), readFileBytes: (p: string) => fs.readFileSync(p), readPersonaRole: readPersonaRoleBytes, writeFile: (p: string, c: string) => { fs.writeFileSync(p, c, "utf-8"); }, exists: (p: string) => fs.existsSync(p), mkdirp: (p: string) => fs.mkdirSync(p, { recursive: true, mode: 0o700 }), readdir: (dir: string) => fs.readdirSync(dir), listFiles: (dir: string) => { const r: string[] = []; /** Collect relative file paths recursively. */ function w(d: string, pre: string) { for (const e of fs.readdirSync(d, { withFileTypes: true })) { if (e.isDirectory()) w(nodePath.join(d, e.name), nodePath.join(pre, e.name)); else r.push(pre ? nodePath.join(pre, e.name) : e.name); } } w(dir, ""); return r; }, removeFile: (p: string) => { fs.unlinkSync(p); }, removeEmptyDir: removeEmptyAgySkillDir, realpath: (p: string) => fs.realpathSync(p), statMode: (p: string) => fs.statSync(p).mode, chmod: (p: string, m: number) => { fs.chmodSync(p, m); }, lstat: lstatKind, mkdir0700, writeFileAtomic: writeFileAtomic0600, writeFileBytesAtomic: writeFileAtomic0600, guardedRead: nodeGuardedReadOps }, stateRoot: agyStateRoot, statusHookPath: agyStatusHookPath, preToolUseGuardBridgePath: agyPreToolUseGuardBridgePath, preToolUseGuard: readAgyPreToolUseGuardSetting, preToolUseGuardProbe: nodeAgyPreToolUseGuardBinaryProbe, operatorGeminiConfigDir, daemonHome, daemonXdgConfigHome: process.env["XDG_CONFIG_HOME"], explicitSkillSources: agyExplicitSkillSources, isSharedCwdAgents });
   // OPR.0.5.1.1 — the stub runtime adapter (Pi-shaped node-script runner in a pane).
   // Same fsOps shape as Pi; the compiled runner entry lives in the daemon dist.
   const { StubRuntimeAdapter } = await import("./adapters/stub-runtime-adapter.js");
   const stubRunnerEntryPath = nodePath.resolve(import.meta.dirname, "./adapters/stub-runner.js");
   // workspaces-o9o.136: the stub preseeds under the same daemonHome every seat is given as HOME (launchSessionEnv).
-  const stubAdapter = new StubRuntimeAdapter({ workspaceRepository, daemonHome, tmux: tmuxAdapter, fsOps: { readFile: (p: string) => fs.readFileSync(p, "utf-8"), readPersonaRole: readPersonaRoleBytes, writeFile: (p: string, c: string) => fs.writeFileSync(p, c, "utf-8"), exists: (p: string) => fs.existsSync(p), mkdirp: (p: string) => fs.mkdirSync(p, { recursive: true }), listFiles: (dir: string) => { const r: string[] = []; /** Collect relative file paths recursively. */ function w(d: string, pre: string) { for (const e of fs.readdirSync(d, { withFileTypes: true })) { if (e.isDirectory()) w(nodePath.join(d, e.name), nodePath.join(pre, e.name)); else r.push(pre ? nodePath.join(pre, e.name) : e.name); } } w(dir, ""); return r; } }, runnerEntryPath: stubRunnerEntryPath });
+  const stubAdapter = new StubRuntimeAdapter({ workspaceRepository, daemonHome, tmux: tmuxAdapter, fsOps: { readFile: (p: string) => fs.readFileSync(p, "utf-8"), readPersonaRole: readPersonaRoleBytes, writeFile: (p: string, c: string) => { fs.writeFileSync(p, c, "utf-8"); }, exists: (p: string) => fs.existsSync(p), mkdirp: (p: string) => fs.mkdirSync(p, { recursive: true }), listFiles: (dir: string) => { const r: string[] = []; /** Collect relative file paths recursively. */ function w(d: string, pre: string) { for (const e of fs.readdirSync(d, { withFileTypes: true })) { if (e.isDirectory()) w(nodePath.join(d, e.name), nodePath.join(pre, e.name)); else r.push(pre ? nodePath.join(pre, e.name) : e.name); } } w(dir, ""); return r; } }, runnerEntryPath: stubRunnerEntryPath });
   const runtimeAdapterMap: Record<string, RuntimeAdapter> = { "claude-code": claudeAdapter, "codex": codexAdapter, "pi": piAdapter, "agy": agyAdapter, "stub": stubAdapter, "terminal": new (await import("./adapters/terminal-adapter.js")).TerminalAdapter() };
 
   // plugin-primitive Phase 3a slice 3.5 — ensure Codex feature flag
@@ -1439,7 +1439,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     const realFs = nodePluginVendorFs();
     const fetchClient = async (url: string, opts?: { timeoutMs?: number }) => {
       const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), opts?.timeoutMs ?? 5000);
+      const timer = setTimeout(() => { ctrl.abort(); }, opts?.timeoutMs ?? 5000);
       try {
         const resp = await fetch(url, { signal: ctrl.signal });
         return { ok: resp.ok, status: resp.status };
@@ -1457,13 +1457,13 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       userPluginsDir,
       fs: realFs,
       httpClient,
-      logger: (...args) => console.log("[openrig]", ...args),
-      errorLogger: (...args) => console.error("[openrig]", ...args),
+      logger: (...args) => { console.log("[openrig]", ...args); },
+      errorLogger: (...args) => { console.error("[openrig]", ...args); },
     });
     // workspaces-o9o.55: a failed plugin refresh leaves the installed copy as it was and does not skip the seeds.
     await refreshPluginAndSeeds(vendorService, "openrig-core", ["openrig-skills", "refocusing"],
       [nodePath.join(os.homedir(), ".claude", "skills"), nodePath.join(os.homedir(), ".agents", "skills")],
-      (message) => console.error(`[openrig] ${message}`));
+      (message) => { console.error(`[openrig] ${message}`); });
     // `rigs` is the person-facing guide (skills/rigs, the skills.sh front door), for a session that isn't on a
     // team yet, so it isn't a plugin skill: that would put it in every seat's loadout. Its packaged copy
     // installs under OpenRig's own version, so each upgrade refreshes it; a copy installed another way has no
@@ -2065,16 +2065,16 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
         .list({ destinationSession: destination, sourceSession: WORKTREE_SWEEP_SOURCE, tag: WORKTREE_SWEEP_TAG, state: ["done", "canceled"], limit: 50 })
         .map((item) => item.body),
     file: async (notice) => { await queueRepoInstance.create(notice); },
-    subscribe: (listener) => eventBus.subscribe((event) => listener({
+    subscribe: (listener) => eventBus.subscribe((event) => { listener({
       type: event.type, rigId: "rigId" in event ? event.rigId : undefined, ...(event.type === "node.removed" && event.cwd ? { cwd: event.cwd } : {}),
-    })),
+    }); }),
     defer: (run, ms) => {
       const timer = setTimeout(run, ms);
       timer.unref();
-      return { cancel: () => clearTimeout(timer) };
+      return { cancel: () => { clearTimeout(timer); } };
     },
     now: () => new Date(),
-    log: (line) => console.warn(line),
+    log: (line) => { console.warn(line); },
   });
   // workspaces-goc1 U1+U2: host-wide memory/swap watch (load + hourly; narrow kill authority on by default, OPENRIG_HOST_MEMORY_WATCH_KILL=0 disables).
   // Reuses processTable, hostProcessCwds, nodeWorktreeInventory, and rigChiefOfStaff; started post-bind by index.ts.
@@ -2168,15 +2168,15 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     defer: (run, ms) => {
       const timer = setTimeout(run, ms);
       timer.unref();
-      return { cancel: () => clearTimeout(timer) };
+      return { cancel: () => { clearTimeout(timer); } };
     },
     scheduleInterval: (run, ms) => {
       const timer = setInterval(run, ms);
       timer.unref();
-      return { cancel: () => clearInterval(timer) };
+      return { cancel: () => { clearInterval(timer); } };
     },
     now: () => new Date(),
-    log: (line) => console.warn(line),
+    log: (line) => { console.warn(line); },
   });
   // workspaces-rpg53: host inotify WATCH headroom (load + every 5 min, report-only): warns the top holders' seats and their rigs'
   // Chief of Staff at 70% / 85% of fs.inotify.max_user_watches. Shares the memory watch's owner lookup and queue sink.
@@ -2304,7 +2304,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       makeResultDir: () => makeOwnedTemp(nodePath.join(os.tmpdir(), "openrig-doctor-")),  // workspaces-42t: removeDir takes only this
       nonce: () => randomBytes(16).toString("hex"),
       readText: (p: string) => { try { return fs.readFileSync(p, "utf-8"); } catch { return null; } },
-      removeDir: (p: string) => removeOwnedTemp(p),
+      removeDir: (p: string) => { removeOwnedTemp(p); },
       sleep: (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)),
       now: () => Date.now(),
       shell: () => process.env["SHELL"] || "/bin/sh",
@@ -2323,8 +2323,8 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // The notice goes through tmux once the transport exists (bound below).
   const nativeNotice: { send?: (to: string, text: string) => Promise<unknown> } = {};
   const nativeSettlementDeps = {
-    recordNudgeAttempt: (qitemId: QitemId, result: string, failure?: NudgeFailureEvidence) => queueRepoInstance.recordNudgeAttempt(qitemId, result, failure),
-    recordNativeTargetReplaced: (qitemId: QitemId) => queueRepoInstance.recordNativeTargetReplaced(qitemId),
+    recordNudgeAttempt: (qitemId: QitemId, result: string, failure?: NudgeFailureEvidence) => { queueRepoInstance.recordNudgeAttempt(qitemId, result, failure); },
+    recordNativeTargetReplaced: (qitemId: QitemId) => { queueRepoInstance.recordNativeTargetReplaced(qitemId); },
     sendNotice: (to: string, text: string) => nativeNotice.send?.(to, text) ?? Promise.resolve(undefined),
     isAgentSeat: (sender: string) => !sender.endsWith("@system") && sender !== "daemon@kernel" && claudeNativeInbox.isNativeSender(sender),
   };
@@ -2338,7 +2338,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     onGateCleared: (_seat, marker) => { if (messagePumpEnabled) seatMessages.reopenCleared(messageId(marker.id), marker.nonce); },
     onSettled: createNativeSettlementHandler(nativeSettlementDeps),
     // OF-180 N2: a row unacked past the deadline with no prompt boundary since is named in the daemon log, once.
-    onStalled: (row, ageMs) => console.warn(`[native-inbox] ${row.outboxId} to ${row.destinationSession} was written natively ${String(Math.round(ageMs / 1000))}s ago and the seat has had no prompt boundary since. The seat may be busy, or it may be holding the message behind a prompt (for example a managed or policy setting that overrides crossSessionInbound; not measured).`),
+    onStalled: (row, ageMs) => { console.warn(`[native-inbox] ${row.outboxId} to ${row.destinationSession} was written natively ${String(Math.round(ageMs / 1000))}s ago and the seat has had no prompt boundary since. The seat may be busy, or it may be holding the message behind a prompt (for example a managed or policy setting that overrides crossSessionInbound; not measured).`); },
     outbox: outboxHandlerInstance,
     enabled: nativeClaudeEnabled,
     panePid: async (session) => {
@@ -2821,7 +2821,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
         resolveRoute: (name, version, cls, boundRig) =>
           workflowRuntime!.resolveExceptionRouteFor(name, version, cls, boundRig),
         humanFallbackSeat: () => resolveWorkflowHumanDestination(openSettingsStore(), () => loadHumanRegistry(getOpenRigHome(), nodeHumanRegistryFiles)),
-        log: (line) => console.log(line),
+        log: (line) => { console.log(line); },
       });
     }
 
@@ -3066,9 +3066,9 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     if (sliceIndexer.isReady()) {
       const { watchProofSources } = await import("./domain/proof/source-watch.js");
       const { nodeSourceTreeWatcher } = await import("./adapters/proof-source-watcher.js");
-      deps.proofSourceWatch = watchProofSources(sliceIndexer.slicesRoot, () => sliceIndexer.invalidate(), eventBus, {
+      deps.proofSourceWatch = watchProofSources(sliceIndexer.slicesRoot, () => { sliceIndexer.invalidate(); }, eventBus, {
         watcher: nodeSourceTreeWatcher(),
-        log: (message) => console.error("[openrig]", message),
+        log: (message) => { console.error("[openrig]", message); },
       });
     }
     deps.sliceDetailProjector = sliceDetailProjector;
@@ -3289,7 +3289,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       outbox: outboxHandlerInstance,
       handOff: () => tmuxAdapter.messageHandOff ?? null,
       occupantGenerationOf: (s) => sessionRecords.currentGenerationOfSessionName(s),
-      log: (line) => console.warn(line),
+      log: (line) => { console.warn(line); },
       timing: opts?.postRestartTiming,
     });
     messageObligations.register("post-restart-", postRestart.notifier.whyNoLongerWanted);
@@ -3308,7 +3308,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
         const { fallbacks } = claudeNativeInbox.sweep();
         // OF-180 N7: a wake group goes out once, as the one text it was written as; every row of it settles on the result.
         await failOverToTmux(nativeSettlementDeps, {
-          reportHandlerError: (id, error) => console.warn(`[native-inbox] settlement handler failed for ${id}`, error),
+          reportHandlerError: (id, error) => { console.warn(`[native-inbox] settlement handler failed for ${id}`, error); },
           seatDirectory,
           send: (f) => sessionTransport.send(f.sessionName, f.body, { forceTmux: true, ownsOutboxRow: true, verify: true, actorSession: f.senderSession, auditPointer: f.auditPointer ?? undefined, expectedNodeId: f.expectedNodeId }),
           labelFor: labelForTmuxSend,
@@ -3352,7 +3352,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       const hcSweepCursor = { offset: 0 };  // walks the window along the list, so rows that never settle cannot starve newer ones
       const hcSweep = () => sweepHcUnsettled({
         outbox: outboxHandlerInstance, verify: (pending) => hcDelivery.verify(pending),
-        recordNudgeAttempt: (qitemId, result) => queueRepoInstance.recordNudgeAttempt(qitemId, result),
+        recordNudgeAttempt: (qitemId, result) => { queueRepoInstance.recordNudgeAttempt(qitemId, result); },
       }, 200, hcSweepCursor).catch((err: unknown) => { console.warn(`[hc-delivery] sweep failed: ${(err as Error).message}`); });
       void hcSweep();
       setInterval(() => { void hcSweep(); }, 15_000).unref();
@@ -3364,19 +3364,19 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       // workspaces-7w59 (c): a seat held by a pause only someone can end is pushed to its senders and the human inbox, once per head.
       const blockedSeatNotices = new BlockedSeatNotices({
         store: seatMessages, teller: new QueueBlockedSeatTeller(queueRepoInstance), human: LOCAL_HUMAN_INBOX_ADDRESS,
-        log: (line) => console.warn(`[seat-messaging] ${line}`),
+        log: (line) => { console.warn(`[seat-messaging] ${line}`); },
       });
-      setInterval(() => { blockedSeatNotices.pass().catch((err: unknown) => console.warn(`[seat-messaging] blocked-seat notices: ${err instanceof Error ? err.message : String(err)}`)); }, 60_000).unref();
+      setInterval(() => { blockedSeatNotices.pass().catch((err: unknown) => { console.warn(`[seat-messaging] blocked-seat notices: ${err instanceof Error ? err.message : String(err)}`); }); }, 60_000).unref();
       // workspaces-1ozn: a Pi/OMP seat holding messages behind a hung tool call (runner_held) escalates proactively to its rig Chief of Staff.
       const runnerHeldEscalations = new RunnerHeldEscalations({
         store: seatMessages, teller: new QueueRunnerHeldEscalationTeller(queueRepoInstance),
         seatRef: seatMessagingSeatRef, chiefOfStaff: (rigId) => rigChiefOfStaff(rigTopologyFacts, rigId),
-        human: LOCAL_HUMAN_INBOX_ADDRESS, log: (line) => console.warn(`[seat-messaging] ${line}`),
+        human: LOCAL_HUMAN_INBOX_ADDRESS, log: (line) => { console.warn(`[seat-messaging] ${line}`); },
       });
-      setInterval(() => { runnerHeldEscalations.pass().catch((err: unknown) => console.warn(`[seat-messaging] runner-held escalations: ${err instanceof Error ? err.message : String(err)}`)); }, 60_000).unref();
+      setInterval(() => { runnerHeldEscalations.pass().catch((err: unknown) => { console.warn(`[seat-messaging] runner-held escalations: ${err instanceof Error ? err.message : String(err)}`); }); }, 60_000).unref();
     }
     // After the hand-off is wired, so a gated seat's prompt is re-accepted on the pump's path and never takes the ungated loop.
-    void postRestart.rederiveFromLog().catch((err: unknown) => console.warn(`[post-restart] ${err instanceof Error ? err.message : String(err)}`));
+    void postRestart.rederiveFromLog().catch((err: unknown) => { console.warn(`[post-restart] ${err instanceof Error ? err.message : String(err)}`); });
     queueRepoInstance.attachActivityReader((session) => {
       const nodeId = resolveSessionNodeId(sessionNameLookup, session);
       return nodeId ? seatActivityService.getSeatState(nodeId) : null;
@@ -3516,8 +3516,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
               });
               return { ok: true };
             },
-            recordNudgeResult: (qitemId: QitemId, result: string, failure: NudgeFailureEvidence) =>
-              queueRepoInstance.recordNudgeAttempt(qitemId, result, failure),
+            recordNudgeResult: (qitemId: QitemId, result: string, failure: NudgeFailureEvidence) => { queueRepoInstance.recordNudgeAttempt(qitemId, result, failure); },
             listOpenIds: (destinationSession: string) => {
               const listed = queueRepoInstance.list({ destinationSession, state: ["pending", "in-progress", "blocked"], limit: 500 });
               const destTargets = queueRepoInstance.destinationTargetsByIds(listed.map((r) => r.qitemId));
@@ -3729,7 +3728,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
           instanceStore: workflowRuntime.instanceStore,
           queueRepo: queueRepoForWorkflow,
           watchdogJobsRepo: watchdogJobsRepoInstance,
-          log: (line) => console.log(line),
+          log: (line) => { console.log(line); },
           // OPR.0.4.6.WF5 FR-2 class (b): the sweep leg of detection.
           ensureStuckExceptionItem: workflowExceptionEnsurer,
           reconcileStuckExceptions: () => workflowRuntime?.reconcileStuckExceptions() ?? 0,
@@ -3845,7 +3844,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     watchdog: occupantInvalidatorWatchdog(watchdogJobsRepoInstance),
     // (e/Class-B) queue store — in-progress items claimed by the retiring generation release to pending.
     queue: occupantInvalidatorQueue(queueRepoInstance),
-    log: (msg) => console.warn(msg),
+    log: (msg) => { console.warn(msg); },
   });
 
   // OPR.0.3.4.9 — periodic snapshot scheduler (crash-insurance floor).
@@ -3923,9 +3922,9 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       socket: slackSocketPort,
       socketTime: nodeSlackSocketTime,
       resolveHumanReply: makeHumanReplyResolver(queueRepoInstance, deps.missionControlWriteContract),
-      log: (m) => console.log(`[gateway] ${m}`),
+      log: (m) => { console.log(`[gateway] ${m}`); },
     }),
-    log: (m) => console.log(`[gateway] ${m}`),
+    log: (m) => { console.log(`[gateway] ${m}`); },
   });
   gatewaySubsystem.start();
   deps.gatewaySubsystem = gatewaySubsystem;

@@ -319,7 +319,7 @@ export function buildSlackGatewayWire(opts: SlackWireOpts): GatewayWire {
       ].join("\n"),
       evidenceRef: `rig queue show ${p.qitemId}`,
       tags: ["slack-undeliverable"],
-    }).catch((e: unknown) => log(`undeliverable notice FAILED for ${p.qitemId}: ${(e as Error).message}`));
+    }).catch((e: unknown) => { log(`undeliverable notice FAILED for ${p.qitemId}: ${(e as Error).message}`); });
   };
 
   const recordTransportFailed = (p: OutboundPostPayload, failureClass: string, detail: string, partlyPosted?: boolean): void => {
@@ -421,7 +421,7 @@ export function buildSlackGatewayWire(opts: SlackWireOpts): GatewayWire {
         delivered,
         attempted,
         outboundSeen,
-        release: (q) => releaseRef(q),
+        release: (q) => { releaseRef(q); },
         // Thread reuse is durable-conversation scoped, not merely human+seat scoped.
         // Slack replies identify only the root thread. Giving two qitems the same root
         // would make an inbound reply ambiguous and could resume the wrong human gate.
@@ -703,12 +703,12 @@ export function buildSlackGatewayWire(opts: SlackWireOpts): GatewayWire {
       intervalMs: opts.outboundIntervalMs,
       log,
     });
-    releaseRef = (q) => driver.release(q);
+    releaseRef = (q) => { driver.release(q); };
     starts.push(() => {
       driver.start();
       log("slack outbound driver started (subsystem path)");
     });
-    stops.push(() => driver.stop());
+    stops.push(() => { driver.stop(); });
   }
 
   // Hoisted out of the inbound block so status() can report the durable backlog.

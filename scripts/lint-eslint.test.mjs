@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import { ESLint } from "eslint";
 import tseslint from "typescript-eslint";
-import config from "../eslint.config.mjs";
+import config, { NO_CONFUSING_VOID_EXPRESSION_FILES } from "../eslint.config.mjs";
 import {
   BASE_ENV, DAEMON_TEST_SHARDS_ENV, DAEMON_TEST_SHARD_MIN_FILES, DEFAULT_DAEMON_TEST_SHARDS, DEFAULT_MEMORY_GB, GROUPS, MEMORY_ENV,
   REST_PEAK_GB, SUPPRESSIONS_FILE, WIDE_CAP_DAEMON_TEST_SHARDS, baseRef, cacheKey, checkRecord, daemonTestShardsCount, eslintExtraArgs,
@@ -136,6 +136,28 @@ test("oi4t.23.3: eight zero-finding strict typed rules are enabled at error on T
       `${name} control must fire on its forbidden construct (got: ${result.messages.map((m) => m.ruleId).join(", ")})`,
     );
   }
+});
+
+test("oi4t.23.60: no-confusing-void-expression is enabled at error on its positive cohort, off on JS, and fires on a void arrow", async () => {
+  const eslint = new ESLint({ cwd: ROOT });
+  const ruleName = "@typescript-eslint/no-confusing-void-expression";
+  const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
+  assert.ok(javascript.rules[ruleName] === undefined || OFF.has(severity(javascript.rules[ruleName])), `${ruleName} must stay off JavaScript`);
+  assert.ok(NO_CONFUSING_VOID_EXPRESSION_FILES.length >= 30);
+  for (const rel of NO_CONFUSING_VOID_EXPRESSION_FILES) {
+    const cfg = await eslint.calculateConfigForFile(join(ROOT, rel));
+    assert.equal(severity(cfg.rules[ruleName]), 2, `${ruleName} must be enabled at error on ${rel}`);
+  }
+  const probeFile = join(ROOT, NO_CONFUSING_VOID_EXPRESSION_FILES[0]);
+  const original = readFileSync(probeFile, "utf8");
+  const [result] = await eslint.lintText(
+    `${original}\nfunction oi4tVoidTarget(): void {}\nexport const oi4tVoidArrow = (): void => oi4tVoidTarget();\n`,
+    { filePath: probeFile },
+  );
+  assert.ok(
+    result.messages.some((m) => m.ruleId === ruleName),
+    `${ruleName} control must fire on concise void-returning arrow`,
+  );
 });
 
 test("every file goes to exactly one group, by folder, the rest to `rest`; a group with no files is not run", () => {

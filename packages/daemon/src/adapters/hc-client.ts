@@ -392,7 +392,7 @@ export class HcClient {
         socket.removeAllListeners("error");
         resolve(new Connection(socket));
       });
-      socket.once("error", (err) => reject(new HcUnavailableError(`hc core not reachable at ${this.socketPath}: ${err.message}`, err)));
+      socket.once("error", (err) => { reject(new HcUnavailableError(`hc core not reachable at ${this.socketPath}: ${err.message}`, err)); });
     });
   }
 }
@@ -411,15 +411,18 @@ class Connection {
   constructor(socket: Socket) {
     this.socket = socket;
     socket.setEncoding("utf8");
-    socket.on("data", (chunk: string) => this.onData(chunk));
-    socket.on("error", (err) => this.fail(err.message));
-    socket.on("close", () => this.fail("the core closed the connection"));
+    socket.on("data", (chunk: string) => { this.onData(chunk); });
+    socket.on("error", (err) => { this.fail(err.message); });
+    socket.on("close", () => { this.fail("the core closed the connection"); });
   }
 
   request<T>(method: string, params: Record<string, unknown>, timeoutMs: number, hold?: HcHold): Promise<T> {
     return new Promise<T>((resolve, reject) => {
       const id = this.nextId++;
-      const timer = setTimeout(() => (hold ? this.hold(hold, timeoutMs) : this.fail(`no reply in ${String(timeoutMs)} ms`)), timeoutMs);
+      const timer = setTimeout(() => {
+        if (hold) this.hold(hold, timeoutMs);
+        else this.fail(`no reply in ${String(timeoutMs)} ms`);
+      }, timeoutMs);
       this.pending = { id, method, resolve: resolve as (value: unknown) => void, reject, timer };
       this.socket.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`);
     });
@@ -434,7 +437,7 @@ class Connection {
     const pending = this.pending;
     if (!pending) return;
     this.held = hold;
-    this.capTimer = setTimeout(() => this.endHeld({ kind: "cap" }), hold.capMs);
+    this.capTimer = setTimeout(() => { this.endHeld({ kind: "cap" }); }, hold.capMs);
     hold.onHold?.();
     pending.reject(new HcOutcomeUnknownError(`${pending.method}: no reply in ${String(timeoutMs)} ms (the connection is held open for the core's answer)`, pending.method));
   }

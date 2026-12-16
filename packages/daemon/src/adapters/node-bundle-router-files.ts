@@ -11,18 +11,18 @@ export function createNodeBundleRouterFiles(): BundleRouterFiles {
   return {
     skills: {
       exists: (p) => fs.existsSync(p),
-      copyFile: (s, d) => fs.copyFileSync(s, d),
+      copyFile: (s, d) => { fs.copyFileSync(s, d); },
       mkdirp: (p) => fs.mkdirSync(p, { recursive: true }),
     },
     plugins: {
       exists: (p) => fs.existsSync(p),
       isDirectory,
       mkdirp: (p) => fs.mkdirSync(p, { recursive: true }),
-      copyDir: (s, d) => fs.cpSync(s, d, { recursive: true }),
+      copyDir: (s, d) => { fs.cpSync(s, d, { recursive: true }); },
     },
     workflowSpecs: {
       exists: (p) => fs.existsSync(p),
-      copyFile: (s, d) => fs.copyFileSync(s, d),
+      copyFile: (s, d) => { fs.copyFileSync(s, d); },
       mkdirp: (p) => fs.mkdirSync(p, { recursive: true }),
     },
     contextPacks: {
@@ -43,13 +43,13 @@ export function createNodeBundleRouterFiles(): BundleRouterFiles {
         return files;
       },
       mkdirp: (p) => fs.mkdirSync(p, { recursive: true }),
-      copyDir: (s, d) => fs.cpSync(s, d, { recursive: true }),
+      copyDir: (s, d) => { fs.cpSync(s, d, { recursive: true }); },
     },
     agentImages: {
       exists: (p) => fs.existsSync(p),
       isDirectory,
       mkdirp: (p) => fs.mkdirSync(p, { recursive: true }),
-      copyDir: (s, d) => fs.cpSync(s, d, { recursive: true }),
+      copyDir: (s, d) => { fs.cpSync(s, d, { recursive: true }); },
     },
   };
 }

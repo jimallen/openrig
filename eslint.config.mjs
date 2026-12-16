@@ -25,6 +25,40 @@ export const TYPED_FILES = [
   "scripts/**/*.{mts,cts}",
 ];
 
+/** Monotone positive scope for @typescript-eslint/no-confusing-void-expression (workspaces-oi4t.23.60+). */
+export const NO_CONFUSING_VOID_EXPRESSION_FILES = [
+  "packages/daemon/src/adapters/bounded-probe-exec.ts",
+  "packages/daemon/src/adapters/hc-attach.ts",
+  "packages/daemon/src/adapters/hc-capture.ts",
+  "packages/daemon/src/adapters/hc-client.ts",
+  "packages/daemon/src/adapters/hc-core-watch.ts",
+  "packages/daemon/src/adapters/hc-input.ts",
+  "packages/daemon/src/adapters/hc-viewer.ts",
+  "packages/daemon/src/adapters/node-bundle-fs-ops.ts",
+  "packages/daemon/src/adapters/node-bundle-router-files.ts",
+  "packages/daemon/src/adapters/node-codex-app-server.ts",
+  "packages/daemon/src/adapters/node-credential-file-ops.ts",
+  "packages/daemon/src/adapters/node-slack-socket.ts",
+  "packages/daemon/src/adapters/node-transcript-files.ts",
+  "packages/daemon/src/adapters/pending-renewal-runner.ts",
+  "packages/daemon/src/adapters/pi-runner.ts",
+  "packages/daemon/src/adapters/pi-tui-runner.ts",
+  "packages/daemon/src/adapters/plugin-vendor-fs.ts",
+  "packages/daemon/src/adapters/remote-daemon-http.ts",
+  "packages/daemon/src/adapters/stub-runner.ts",
+  "packages/daemon/src/adapters/verified-credential-fetch.ts",
+  "packages/daemon/src/domain/gateway/slack/slack-subsystem.ts",
+  "packages/daemon/src/domain/gateway/slack/socket-inbound.ts",
+  "packages/daemon/src/domain/queue-repository.ts",
+  "packages/daemon/src/domain/queue-wake-ladder.ts",
+  "packages/daemon/src/domain/request-phase-observer.ts",
+  "packages/daemon/src/domain/rig-repository.ts",
+  "packages/daemon/src/domain/watchdog-scheduler.ts",
+  "packages/daemon/src/index.ts",
+  "packages/daemon/src/routes/views.ts",
+  "packages/daemon/src/startup.ts",
+];
+
 export default defineConfig(
   {
     name: "openrig/ignores",
@@ -137,6 +171,13 @@ export default defineConfig(
     },
     languageOptions: {
       parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname },
+    },
+  },
+  {
+    name: "openrig/no-confusing-void-expression",
+    files: NO_CONFUSING_VOID_EXPRESSION_FILES,
+    rules: {
+      "@typescript-eslint/no-confusing-void-expression": "error",
     },
   },
 );

@@ -141,7 +141,7 @@ export class CoreSizeSource implements SizeSource {
       };
       const arm = (what: string): void => {
         clear();
-        timer = setTimeout(() => fail(new HcUnavailableError(`${what}: no reply in ${String(timeoutMs)} ms`)), timeoutMs);
+        timer = setTimeout(() => { fail(new HcUnavailableError(`${what}: no reply in ${String(timeoutMs)} ms`)); }, timeoutMs);
       };
       const lose = (cause: string): void => {
         if (done) return;
@@ -152,7 +152,7 @@ export class CoreSizeSource implements SizeSource {
       };
       const quiet = (): void => {
         clear();
-        timer = setTimeout(() => lose(`no heartbeat or event in ${String(heartbeatMs)} ms`), heartbeatMs);
+        timer = setTimeout(() => { lose(`no heartbeat or event in ${String(heartbeatMs)} ms`); }, heartbeatMs);
       };
       const send = (id: number, method: string, params: Record<string, unknown>): void => {
         socket.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`);
@@ -369,7 +369,7 @@ export class HcViewer {
     const painted = new PaintCollector(this.paint);
     let attachment: HcAttachment;
     try {
-      attachment = await this.opener.open({ terminal: ref, ...OBSERVER_ASK, observe: true }, { onData: (bytes) => painted.add(bytes), onEnd: () => painted.stop() });
+      attachment = await this.opener.open({ terminal: ref, ...OBSERVER_ASK, observe: true }, { onData: (bytes) => { painted.add(bytes); }, onEnd: () => { painted.stop(); } });
     } catch (err) {
       painted.stop();
       if (isHcFailure(err)) return null;
@@ -523,14 +523,14 @@ class Following implements HcLiveView {
     const onData = (bytes: Buffer): void => {
       if (generation !== this.generation || this.closed) return;
       this.tracker.feed(bytes);
-      if (open) this.guard(() => this.handlers.onData(bytes));
+      if (open) this.guard(() => { this.handlers.onData(bytes); });
       else early.push(bytes);  // the first paint can arrive with the reply, before the size is known
     };
     let attachment: HcAttachment;
     try {
       attachment = await this.deps.opener.open(
         { terminal: this.terminal, ...OBSERVER_ASK, observe: true },
-        { onData, onEnd: (end) => this.attachEnded(generation, end) },
+        { onData, onEnd: (end) => { this.attachEnded(generation, end); } },
       );
     } catch (err) {
       return this.classify(err);
@@ -542,10 +542,10 @@ class Following implements HcLiveView {
     const previous = this.attachment;
     this.attachment = attachment;
     if (previous) void previous.detach(500);
-    this.guard(() => this.handlers.onPaint());
+    this.guard(() => { this.handlers.onPaint(); });
     this.report(attachment.terminal);
     open = true;
-    for (const bytes of early) this.guard(() => this.handlers.onData(bytes));
+    for (const bytes of early) this.guard(() => { this.handlers.onData(bytes); });
     void this.follow(generation, attachment.terminal.address);
     return { kind: "ok" };
   }
@@ -553,7 +553,7 @@ class Following implements HcLiveView {
   private report(size: ViewSize): void {
     if (sameSize(this.last, size)) return;
     this.last = { cols: size.cols, rows: size.rows };
-    this.guard(() => this.handlers.onSize({ cols: size.cols, rows: size.rows }));
+    this.guard(() => { this.handlers.onSize({ cols: size.cols, rows: size.rows }); });
   }
 
   private async follow(generation: number, address: string): Promise<void> {
@@ -608,7 +608,7 @@ class Following implements HcLiveView {
     const attachment = this.attachment;
     this.attachment = null;
     void attachment?.detach(200);
-    this.guard(() => this.handlers.onEnd(end));
+    this.guard(() => { this.handlers.onEnd(end); });
   }
 
   private async classify(err: unknown): Promise<Attempt> {
@@ -653,7 +653,7 @@ class PaintCollector {
   /** Starts the first-paint clock once the attach has OPENED (workspaces-jd09): armed at construction it also counted the handshake. */
   start(): void {
     if (this.seen || this.finished || this.first) return;
-    this.first = setTimeout(() => this.release(false), this.timing.firstMs);
+    this.first = setTimeout(() => { this.release(false); }, this.timing.firstMs);
   }
 
   add(bytes: Buffer): void {
@@ -661,10 +661,10 @@ class PaintCollector {
     if (!this.seen) {
       this.seen = true;
       if (this.first) clearTimeout(this.first);
-      this.max = setTimeout(() => this.release(true), this.timing.maxMs);
+      this.max = setTimeout(() => { this.release(true); }, this.timing.maxMs);
     }
     if (this.quiet) clearTimeout(this.quiet);
-    this.quiet = setTimeout(() => this.release(true), this.timing.settleMs);
+    this.quiet = setTimeout(() => { this.release(true); }, this.timing.settleMs);
   }
 
   settled(): Promise<boolean> { return this.done; }

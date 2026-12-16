@@ -637,7 +637,7 @@ async function ensureUsageLimitBlocker(
  * and the log, because a silent skip is the exact class this slice kills.
  */
 export async function runWakeLadderTick(deps: WakeLadderDeps): Promise<WakeLadderTickResult> {
-  const log = deps.log ?? ((line: string) => console.error(line));
+  const log = deps.log ?? ((line: string) => { console.error(line); });
   const status = deps.status;
   try {
     const now = deps.now ?? new Date();
@@ -1309,7 +1309,7 @@ function readOrName(deps: Pick<WakeLadderDeps, "queueRepo" | "log">, qitemId: Qi
     return deps.queueRepo.getById(qitemId);
   } catch (err) {
     if (!isUnreadableRowError(err)) throw err;
-    (deps.log ?? ((line: string) => console.error(line)))(`[wake-ladder] ${qitemId} skipped: its saved ${err.columns.join(", ")} is not readable JSON (repair or remove the row)`);
+    (deps.log ?? ((line: string) => { console.error(line); }))(`[wake-ladder] ${qitemId} skipped: its saved ${err.columns.join(", ")} is not readable JSON (repair or remove the row)`);
     return UNREADABLE;
   }
 }
@@ -1347,13 +1347,12 @@ function refreshEscalationRowIfExists(
     },
     {
       itemWrites: deps.queueRepo.itemWrites,
-      recordMarker: (entry) =>
-        deps.queueRepo.recordWakeLadderMarker(
+      recordMarker: (entry) => { deps.queueRepo.recordWakeLadderMarker(
           { qitemId: entry.qitemId, state: entry.state },
           entry.actorSession,
           entry.transitionNote,
           { includeRetainedClaimBlocker: entry.includeRetainedClaimBlocker },
-        ),
+        ); },
     },
   );
   return true;
@@ -1448,8 +1447,8 @@ export class WakeLadderScheduler {
     const ms = this.deps.tickIntervalMs ?? DEFAULT_WAKE_RETRY_INTERVAL_SECONDS * 1000;
     this.timer = (this.deps.setTimer ?? setTimeout)(() => {
       void this.runTickNow()
-        .catch((err: unknown) => (this.deps.onTickError ?? console.error)(err))
-        .finally(() => this.scheduleNext());
+        .catch((err: unknown) => { (this.deps.onTickError ?? console.error)(err); })
+        .finally(() => { this.scheduleNext(); });
     }, ms);
   }
 }

@@ -265,7 +265,7 @@ export async function remoteJsonRequest(host: HttpHostEntry, path: string, opts:
   const fetchImpl = safeCredentialFetch(opts.fetchImpl ?? fetch, opts.protection);
   const url = `${transportHostUrl(host).replace(/\/$/, "")}${path}`;
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), opts.timeoutMs);
+  const timer = setTimeout(() => { controller.abort(); }, opts.timeoutMs);
 
   let res: Response;
   try {
@@ -294,7 +294,7 @@ export async function remoteJsonRequest(host: HttpHostEntry, path: string, opts:
 
   // Body parse under the SAME still-armed deadline, raced explicitly.
   const abortRace: Promise<never> = new Promise((_resolve, reject) => {
-    const onAbort = () => reject(new Error("body read aborted"));
+    const onAbort = () => { reject(new Error("body read aborted")); };
     if (controller.signal.aborted) onAbort();
     else controller.signal.addEventListener("abort", onAbort, { once: true });
   });
@@ -362,7 +362,7 @@ export async function remoteRawRequest(host: HttpHostEntry, path: string, opts: 
   const fetchImpl = safeCredentialFetch(opts.fetchImpl ?? fetch, opts.protection);
   const url = `${transportHostUrl(host).replace(/\/$/, "")}${path}`;
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), opts.timeoutMs);
+  const timer = setTimeout(() => { controller.abort(); }, opts.timeoutMs);
 
   let res: Response;
   try {
@@ -377,7 +377,7 @@ export async function remoteRawRequest(host: HttpHostEntry, path: string, opts: 
   }
 
   const abortRace: Promise<never> = new Promise((_resolve, reject) => {
-    const onAbort = () => reject(new Error("body read aborted"));
+    const onAbort = () => { reject(new Error("body read aborted")); };
     if (controller.signal.aborted) onAbort();
     else controller.signal.addEventListener("abort", onAbort, { once: true });
   });

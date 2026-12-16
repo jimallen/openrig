@@ -603,7 +603,7 @@ export class RunnerCore {
     this.pasteOpen = false; // the `exited` record is the last word; an open paste cannot outlive the runner's answer
     this.io.mirrorLine(`[${this.runtime}-runner] EXITED ${this.runtime} exited (code ${String(code ?? "unknown")})`);
     this.writeSidecar({ exited: { code, at: this.io.now() } });
-    void this.io.postActivity(this.activityPayload("Stop", `${this.runtime}_exited`));
+    this.io.postActivity(this.activityPayload("Stop", `${this.runtime}_exited`));
   }
 
   /** o9o.13: the new pi child's RPC stream is up (main calls this after restartChild). Its get_state answer finishes the restart. */
@@ -887,7 +887,7 @@ export class RunnerCore {
     if (this.attention === next && this.attentionIsLatest) return;
     this.attention = next;
     this.attentionIsLatest = true;
-    void this.io.postActivity(this.activityPayload("Notification", next));
+    this.io.postActivity(this.activityPayload("Notification", next));
   }
 
   private clearAttention(): void {
@@ -987,7 +987,7 @@ export class RunnerCore {
       if (!this.attentionIsLatest) this.raiseAttention(this.attention);
     } else {
       this.attentionIsLatest = false;
-      void this.io.postActivity(this.activityPayload(mapped.activity.hookEvent, mapped.activity.subtype, mapped.activity.toolCallId));
+      this.io.postActivity(this.activityPayload(mapped.activity.hookEvent, mapped.activity.subtype, mapped.activity.toolCallId));
     }
   }
 
@@ -1102,7 +1102,7 @@ export function wirePiRunnerInput(
   output: NodeJS.WriteStream,
   frame?: PaneFrame | null,
 ): readline.Interface {
-  return createRunnerInput(input, output, (block) => core.handleUserBlock(block), {
+  return createRunnerInput(input, output, (block) => { core.handleUserBlock(block); }, {
     interruptInsidePaste: "content",
     ...(frame ? { frame } : {}),
     // OF-148: `rig send` refuses while this is true (PiRuntimeAdapter.sendReadiness).
@@ -1123,7 +1123,7 @@ export function openPaneFrame(ruleLabel: string, stdout: FrameStream = process.s
   frame.start();
   frame.wrap(stdout);
   frame.wrap(stderr);
-  process.once("exit", () => frame.stop());
+  process.once("exit", () => { frame.stop(); });
   for (const signal of ["SIGTERM", "SIGHUP"] as const) {
     process.once(signal, () => { frame.stop(); process.kill(process.pid, signal); });
   }
@@ -1388,7 +1388,7 @@ export function main(argv: string[] = process.argv.slice(2)): Promise<void> {
   const { catchUpSince } = prepareRunnerSidecar(
     {
       readFile: (p) => fs.readFileSync(p, "utf8"),
-      writeFile: (p, c) => fs.writeFileSync(p, c),
+      writeFile: (p, c) => { fs.writeFileSync(p, c); },
       exists: (p) => fs.existsSync(p),
     },
     paths.runnerStatePath,
@@ -1565,13 +1565,13 @@ export function main(argv: string[] = process.argv.slice(2)): Promise<void> {
     postCharges: async (piSessionId, charges) => {
       if (!endpoint || typeof fetch !== "function") return false;
       const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 3000);
+      const timeout = setTimeout(() => { controller.abort(); }, 3000);
       return safeCredentialFetch()(new URL("/api/activity/pi-usage-charges", endpoint.baseUrl).toString(), {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ sessionName: args.sessionName, nodeId: process.env["OPENRIG_NODE_ID"], piSessionId, charges }),
         signal: controller.signal,
-      }).then(interpretChargesReply, () => false as const).finally(() => clearTimeout(timeout));
+      }).then(interpretChargesReply, () => false as const).finally(() => { clearTimeout(timeout); });
     },
     schedule: (fn, ms) => { setTimeout(fn, ms).unref(); },
     notice: (line) => { process.stdout.write(`${sanitizeForPane(line)}\n`); },
@@ -1589,16 +1589,16 @@ export function main(argv: string[] = process.argv.slice(2)): Promise<void> {
     postActivity: (payload) => {
       if (!endpoint || typeof fetch !== "function") return;
       const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 1500);
+      const timeout = setTimeout(() => { controller.abort(); }, 1500);
       safeCredentialFetch()(new URL("/api/activity/hooks", endpoint.baseUrl).toString(), {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify(payload),
         signal: controller.signal,
-      }).catch(() => { /* best-effort — never blocks the loop */ }).finally(() => clearTimeout(timeout));
+      }).catch(() => { /* best-effort — never blocks the loop */ }).finally(() => { clearTimeout(timeout); });
     },
-    writeSidecar: (state) => writeSidecarAtomic(
-      { writeFile: (p, c) => fs.writeFileSync(p, c), rename: (a, b) => fs.renameSync(a, b) }, paths.runnerStatePath, state),
+    writeSidecar: (state) => { writeSidecarAtomic(
+      { writeFile: (p, c) => { fs.writeFileSync(p, c); }, rename: (a, b) => { fs.renameSync(a, b); } }, paths.runnerStatePath, state); },
     now: () => new Date().toISOString(),
     stopChild: () => { child.kill(); },
     restartChild: (sessionFile: string) => { restartPi(sessionFile); },
@@ -1606,17 +1606,16 @@ export function main(argv: string[] = process.argv.slice(2)): Promise<void> {
     postUsageFacts: async (payload) => {
       if (!endpoint || typeof fetch !== "function") return false;
       const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 3000);
+      const timeout = setTimeout(() => { controller.abort(); }, 3000);
       return safeCredentialFetch()(new URL("/api/activity/pi-usage", endpoint.baseUrl).toString(), {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify(payload),
         signal: controller.signal,
-      }).then(interpretUsageFactsReply, () => false /* best-effort: a later refresh re-sends what wasn't stored */).finally(() => clearTimeout(timeout));
+      }).then(interpretUsageFactsReply, () => false /* best-effort: a later refresh re-sends what wasn't stored */).finally(() => { clearTimeout(timeout); });
     },
     ...(args.openRouterCharge === true ? {
-      enqueueChargeLookups: (piSessionId: string, items: { fact: PiUsageFact; provenance: ChargeProvenance }[], charged: ReadonlySet<string>) =>
-        chargeLookup.enqueue(piSessionId, items, charged),
+      enqueueChargeLookups: (piSessionId: string, items: { fact: PiUsageFact; provenance: ChargeProvenance }[], charged: ReadonlySet<string>) => { chargeLookup.enqueue(piSessionId, items, charged); },
       credentialEvidence,
     } : {}),
     readFirstLine: (path) => {

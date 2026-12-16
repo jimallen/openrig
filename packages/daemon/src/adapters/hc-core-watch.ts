@@ -441,7 +441,7 @@ function openStream(socketPath: string, params: Record<string, unknown>, helloTi
     };
     const armTimer = (what: string) => {
       if (timer) clearTimeout(timer);
-      timer = setTimeout(() => settleFail(new HcUnavailableError(`${what}: no reply in ${String(helloTimeoutMs)} ms`)), helloTimeoutMs);
+      timer = setTimeout(() => { settleFail(new HcUnavailableError(`${what}: no reply in ${String(helloTimeoutMs)} ms`)); }, helloTimeoutMs);
     };
     const send = (id: number, method: string, body: Record<string, unknown>) => socket.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params: body })}\n`);
 
@@ -715,7 +715,7 @@ export class HcCoreWatch {
         // A new connection's seq counts from its own start: the snapshot replaces the view, seq included.
         this.apply({ kind: "snapshot", seq, terminals });
       },
-      onNotification: (method, params) => this.onNotification(generation, method, params),
+      onNotification: (method, params) => { this.onNotification(generation, method, params); },
       onActivity: () => {
         if (!ended && generation === this.generation) this.heard = (this.options.now ?? Date.now)();
         if (watchdog) clearTimeout(watchdog);
@@ -725,7 +725,7 @@ export class HcCoreWatch {
           end(`no heartbeat or event in ${String(heartbeatMs)} ms`);
         }, heartbeatMs);
       },
-      onClose: (why) => end(why),
+      onClose: (why) => { end(why); },
     };
     const stream = await openStream(socketPath, this.options.labels ? { labels: this.options.labels } : {}, helloTimeoutMs, handlers).catch((err: unknown) => {
       if (err instanceof HcError && err.kind === "unsupported_generation") throw new HcCoreRefusedError(err.message, "unsupported_generation");
@@ -820,7 +820,7 @@ export function pinCallsToCore(socketPath: string, watch: Pick<HcCoreWatch, "pin
       throw err;
     }
   });
-  return () => setHcHelloCheck(socketPath, null);
+  return () => { setHcHelloCheck(socketPath, null); };
 }
 
 /** What the watch knows of its core starts: the cause of the latest refused or failed one, null while they go through. One per
@@ -847,7 +847,7 @@ function loggingRefusals(start: () => Promise<void>, log: (message: string) => v
  *  trying, seats read transport_unavailable, and nothing is archived (OF-177). */
 export async function connectHcCore(options: ConnectHcCoreOptions): Promise<HcCoreWatch> {
   const env = options.env ?? process.env;
-  const log = options.log ?? ((message: string) => console.warn(`[hc] ${message}`));
+  const log = options.log ?? ((message: string) => { console.warn(`[hc] ${message}`); });
   const startState: CoreStartState = { why: null };
   const report = (why: string | null): void => { try { options.onCoreStartFailure?.(why); } catch { /* a listener never breaks the watch */ } };
   const startCore = env["OPENRIG_HC_NO_START_CORE"] === "1" ? undefined : options.startCore ?? loggingRefusals(startCoreWithCli({ env }), log, startState, report);
@@ -855,7 +855,7 @@ export async function connectHcCore(options: ConnectHcCoreOptions): Promise<HcCo
     socketPath: options.socketPath,
     // workspaces-o9o.165: the core at this socket must be the one this instance's state dir names (the daemon's env, as resolveHcSocket).
     thisInstanceCore: () => readThisInstanceCore(env),
-    warn: (message) => log(JSON.stringify({ kind: "core_identity_unverified", why: message })),
+    warn: (message) => { log(JSON.stringify({ kind: "core_identity_unverified", why: message })); },
     ...(startCore ? { startCore } : {}),
     ...(options.pin ? { pin: options.pin } : {}),
     onNotice: (notice) => {

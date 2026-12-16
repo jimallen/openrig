@@ -128,12 +128,12 @@ export class RequestPhaseObserver {
         return { status: state.status, headersSent: state.headSent, writableFinished: state.fullyWritten };
       };
       const stopWatching = request.watch({
-        responseCompleted: () => this.safe(() => this.emit(trace, "response_finish", fields())),
-        responseEnded: () => this.safe(() => {
+        responseCompleted: () => { this.safe(() => { this.emit(trace, "response_finish", fields()); }); },
+        responseEnded: () => { this.safe(() => {
           this.emit(trace, "response_close", fields()); trace.closed = true;
           if (trace.exited || !trace.entered) this.retire(trace);
-        }),
-        abandoned: () => this.safe(() => this.emit(trace, "request_aborted")),
+        }); },
+        abandoned: () => { this.safe(() => { this.emit(trace, "request_aborted"); }); },
       });
       trace.detach = () => { stopWatching(); this.traces.delete(request.handle); };
       this.traces.set(request.handle, trace); this.active.add(trace);
@@ -151,14 +151,14 @@ export class RequestPhaseObserver {
     const trace = this.traces.get(handle);
     if (!trace) return undefined;
     return {
-      enter: () => this.safe(() => { trace.entered = true; this.emit(trace, "hono_enter"); }),
-      exit: (fields) => this.safe(() => {
+      enter: () => { this.safe(() => { trace.entered = true; this.emit(trace, "hono_enter"); }); },
+      exit: (fields) => { this.safe(() => {
         this.emit(trace, "hono_exit", fields); trace.exited = true;
         if (trace.closed) this.retire(trace);
-      }),
-      handlerEnter: () => this.safe(() => this.emit(trace, "handler_enter")),
-      handlerExit: (fields) => this.safe(() => this.emit(trace, "handler_exit", fields)),
-      query: (phase, failed) => this.safe(() => this.emit(trace, phase === "begin" ? "sql_begin" : "sql_end", { failed: Boolean(failed) })),
+      }); },
+      handlerEnter: () => { this.safe(() => { this.emit(trace, "handler_enter"); }); },
+      handlerExit: (fields) => { this.safe(() => { this.emit(trace, "handler_exit", fields); }); },
+      query: (phase, failed) => { this.safe(() => { this.emit(trace, phase === "begin" ? "sql_begin" : "sql_end", { failed: Boolean(failed) }); }); },
     };
   }
 

@@ -155,7 +155,7 @@ export class RigRepository {
   /** OF-32: record where this rig's spec came from, as the operator named it (a library link keeps its
    *  link spelling). Resolved again at each use; never a substitute for the startup context itself. */
   setRigSpecSource(rigId: RigId, specSourcePath: string): void {
-    return this.records.setRigSpecSource(rigId, specSourcePath);
+    this.records.setRigSpecSource(rigId, specSourcePath);
   }
 
   /** OF-32: the recorded spec source, or null when none was recorded (older rigs, specs without a file). */
@@ -170,7 +170,7 @@ export class RigRepository {
 
   /** OF-278: the rig's `question_policy.auto_answer_after`, in minutes (0 = off). null clears it back to the default wait. */
   setRigQuestionAutoAnswerMinutes(rigId: RigId, minutes: number | null): void {
-    return this.records.setRigQuestionAutoAnswerMinutes(rigId, minutes);
+    this.records.setRigQuestionAutoAnswerMinutes(rigId, minutes);
   }
 
   /** The stored wait in minutes, or null for the default. */
@@ -179,7 +179,7 @@ export class RigRepository {
   }
 
   setRigNonInterruptive(rigId: RigId, enabled: boolean): void {
-    return this.records.setRigNonInterruptive(rigId, enabled);
+    this.records.setRigNonInterruptive(rigId, enabled);
   }
 
   /** workspaces-mo3k: the continuity of the node's CURRENT occupant, as its launch computed it. A fork launch records 'forked' when
@@ -187,7 +187,7 @@ export class RigRepository {
    *  when it succeeds, so 'forked' means the current occupant was forked (sl1's fork-only rule reads it). The handover and
    *  lifecycle services record their own outcomes. */
   recordNodeContinuityOutcome(nodeId: NodeId, outcome: "resumed" | "fresh" | "forked" | "rebuilt" | null): void {
-    return this.records.recordNodeContinuityOutcome(nodeId, outcome);
+    this.records.recordNodeContinuityOutcome(nodeId, outcome);
   }
 
   getRigNonInterruptive(rigId: RigId): boolean {
@@ -197,7 +197,7 @@ export class RigRepository {
   /** OPR.0.4.8.3 Seam B — persist a rig's attached permission_policy REF (builtin:<name> or a
    *  spec-relative custom path), or null to clear. Mirrors setRigWorkspace (migration 056). */
   setRigPermissionPolicy(rigId: RigId, permissionPolicy: string | null): void {
-    return this.records.setRigPermissionPolicy(rigId, permissionPolicy);
+    this.records.setRigPermissionPolicy(rigId, permissionPolicy);
   }
 
   /** OPR.0.4.8.3 Seam B — read the persisted rig-level permission_policy REF (null when none). */
@@ -208,7 +208,7 @@ export class RigRepository {
   /** #25 — persist the rig's selected Claude managed-block file (migration 085), or null for
    *  the CLAUDE.md default. Mirrors setRigPermissionPolicy. */
   setRigClaudeManagedBlockFile(rigId: RigId, file: ClaudeManagedBlockFile | null): void {
-    return this.records.setRigClaudeManagedBlockFile(rigId, file);
+    this.records.setRigClaudeManagedBlockFile(rigId, file);
   }
 
   /** #25 — the rig's selected Claude managed-block file, or null when it uses the default. */
@@ -218,7 +218,7 @@ export class RigRepository {
 
   /** #64 — persist the rig's selected Codex or Pi managed-block destination (`AGENTS.md` or `seat_home`). */
   setRigManagedBlockDestination(rigId: RigId, runtime: "codex" | "pi", destination: AgentsManagedBlockDestination | null): void {
-    return this.records.setRigManagedBlockDestination(rigId, runtime, destination);
+    this.records.setRigManagedBlockDestination(rigId, runtime, destination);
   }
 
   /** #64 — the rig's selected Codex or Pi managed-block destination, or null for the AGENTS.md default. */
@@ -238,7 +238,7 @@ export class RigRepository {
       launchPosture: "floor" | "full_bypass" | "auto";
     },
   ): void {
-    return this.records.setRigPolicyProvenance(rigId, provenance);
+    this.records.setRigPolicyProvenance(rigId, provenance);
   }
 
   /** Seam B Guard-F1 — read the rig-level resolved attachment provenance (null when none). */
@@ -266,7 +266,7 @@ export class RigRepository {
       launchPosture: "floor" | "full_bypass" | "auto";
     },
   ): void {
-    return this.records.setNodePolicyProvenance(nodeId, provenance);
+    this.records.setNodePolicyProvenance(nodeId, provenance);
   }
 
   /** Seam B (R2) — read a node's persisted policy provenance; null when none attached
@@ -514,11 +514,11 @@ export class RigRepository {
   }
 
   deleteRig(rigId: RigId): void {
-    return this.records.deleteRig(rigId);
+    this.records.deleteRig(rigId);
   }
 
   deleteNode(nodeId: NodeId): void {
-    return this.records.deleteNode(nodeId);
+    this.records.deleteNode(nodeId);
   }
 
   setServicesRecord(rigId: RigId, record: RigServicesRecordInput): RigServicesRecord {

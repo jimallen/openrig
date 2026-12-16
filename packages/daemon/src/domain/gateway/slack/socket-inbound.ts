@@ -199,7 +199,7 @@ export function startSocketInbound(appToken: string, router: InboundRouter, deps
 
   const retryDeadLetters = (): void => {
     if (stopped) return;
-    void deps.recovery?.run().catch(() => log("channel recovery failed; checkpoint retained"));
+    void deps.recovery?.run().catch(() => { log("channel recovery failed; checkpoint retained"); });
     void router.retryDeadLetters().catch((error: unknown) => {
       log(`dead-letter retry failed: ${(error as Error).message}`);
     });
@@ -297,14 +297,14 @@ export function startSocketInbound(appToken: string, router: InboundRouter, deps
     const connectFromTimer = (): void => {
       connect().catch((error: unknown) => {
         log(`connect threw: ${error instanceof Error ? error.message : String(error)}; reconnect in ${String(backoff)}ms`);
-        if (stopped || disabledBySlack) return resolve();
-        if (deps.inboundMaxConnects && connects >= deps.inboundMaxConnects) return resolve();
+        if (stopped || disabledBySlack) { resolve(); return; }
+        if (deps.inboundMaxConnects && connects >= deps.inboundMaxConnects) { resolve(); return; }
         pendingTimer = time.defer(connectFromTimer, backoff);
         backoff = Math.min(backoff * 2, 60000);
       });
     };
     const connect = async (): Promise<void> => {
-      if (stopped || disabledBySlack) return resolve();
+      if (stopped || disabledBySlack) { resolve(); return; }
       connects++;
       status.generation = connects;
       status.reconnects = Math.max(0, connects - 1);
@@ -312,7 +312,7 @@ export function startSocketInbound(appToken: string, router: InboundRouter, deps
       receipt({ generation: connects, status: "connect-attempt" });
       const open = await openSocketConnection(appToken, deps.transport);
       // Slack may have disabled Socket Mode while the open was in flight.
-      if (stopped || disabledBySlack) return resolve();
+      if (stopped || disabledBySlack) { resolve(); return; }
       if (!open.ok || !open.url) {
         log(typeof open.error === "string" ? `connect failed: ${open.error}`
           : open.ok ? "connect failed: response did not contain a URL" : "connect failed without a reported reason");
@@ -321,7 +321,7 @@ export function startSocketInbound(appToken: string, router: InboundRouter, deps
           status.disconnectedAt = stamp();
         }
         receipt({ generation: connects, status: "connect-failed", reason: "connection-open-failed" });
-        if (disabledBySlack || (deps.inboundMaxConnects && connects >= deps.inboundMaxConnects)) return resolve();
+        if (disabledBySlack || (deps.inboundMaxConnects && connects >= deps.inboundMaxConnects)) { resolve(); return; }
         pendingTimer = time.defer(connectFromTimer, backoff);
         backoff = Math.min(backoff * 2, 60000);
         return;
@@ -345,17 +345,17 @@ export function startSocketInbound(appToken: string, router: InboundRouter, deps
           status.disconnectedAt = stamp();
         }
         receipt({ generation: conn.generation, status: "connect-failed", reason });
-        if (disabledBySlack || (deps.inboundMaxConnects && connects >= deps.inboundMaxConnects)) return resolve();
+        if (disabledBySlack || (deps.inboundMaxConnects && connects >= deps.inboundMaxConnects)) { resolve(); return; }
         pendingTimer = time.defer(connectFromTimer, backoff);
         backoff = Math.min(backoff * 2, 60000);
       };
-      openTimer = time.defer(() => abandon("socket-open-timeout"), openTimeoutMs);
+      openTimer = time.defer(() => { abandon("socket-open-timeout"); }, openTimeoutMs);
       ws.onopen = () => {
         conn.opened = true;
         cancelTimer(openTimer);
         openTimer = undefined;
         if (stopped) return;
-        if (disabledBySlack) return closeConn(conn); // opened after Slack disabled Socket Mode
+        if (disabledBySlack) { closeConn(conn); return; } // opened after Slack disabled Socket Mode
         backoff = 1000;
         log("socket connected");
         const previous = current;
@@ -435,17 +435,17 @@ export function startSocketInbound(appToken: string, router: InboundRouter, deps
         }
         void handleEnvelope(
           env,
-          () => env.envelope_id && ws.send(JSON.stringify({ envelope_id: env.envelope_id })),
+          () => { if (env.envelope_id) ws.send(JSON.stringify({ envelope_id: env.envelope_id })); },
           router,
           log,
-          () => receipt({
+          () => { receipt({
             generation: conn.generation,
             status: "received",
             envelopeId: env.envelope_id,
             eventTs: ev?.ts,
             channel: ev?.channel,
             ...(typeof helloCount === "number" ? { connections: helloCount } : {}),
-          }),
+          }); },
         )
           .then((disposition) => {
             status.lastDisposition = disposition.status;
@@ -488,15 +488,15 @@ export function startSocketInbound(appToken: string, router: InboundRouter, deps
         if (retryTimer) cancelTimer(retryTimer);
         status.state = stopped ? "stopped" : "disconnected";
         status.disconnectedAt = stamp();
-        if (stopped) return resolve();
-        if (disabledBySlack) return resolve();
+        if (stopped) { resolve(); return; }
+        if (disabledBySlack) { resolve(); return; }
         log(`socket closed; reconnect in ${String(backoff)}ms`);
-        if (deps.inboundMaxConnects && connects >= deps.inboundMaxConnects) return resolve();
+        if (deps.inboundMaxConnects && connects >= deps.inboundMaxConnects) { resolve(); return; }
         pendingTimer = time.defer(connectFromTimer, backoff);
         backoff = Math.min(backoff * 2, 60000);
       };
       ws.onerror = () => {
-        if (!conn.opened) return abandon("socket-open-error");
+        if (!conn.opened) { abandon("socket-open-error"); return; }
         try {
           ws.close();
         } catch {
@@ -530,7 +530,7 @@ export function startSocketInbound(appToken: string, router: InboundRouter, deps
       const early = recentEvents.get(messageTs);
       // The echo beat the registration: it counts for the connection that received it, and
       // forgives only posts registered before it arrived, not ones registered since.
-      if (early) return echoed(early.conn, early.seq);
+      if (early) { echoed(early.conn, early.seq); return; }
       expected.set(messageTs, { at: time.now(), seq: ++registrations });
     },
   };

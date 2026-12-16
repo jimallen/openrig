@@ -344,7 +344,7 @@ export async function runStubRunner(args: StubRunnerArgs): Promise<void> {
     paneLine(STUB_RUNNER_EXIT_MARKER);
   };
   // workspaces-knd: this seat's alive stamp, written when it is ready (or held) and on every tick after.
-  const alive = () => writeAlive(args.cwd, args.sessionName, { launchId: args.launchId, aliveAt: aliveIso() });
+  const alive = () => { writeAlive(args.cwd, args.sessionName, { launchId: args.launchId, aliveAt: aliveIso() }); };
   if (script?.readiness === "exit") {
     // A runner that refuses before ready: its say lines, its own ERROR line (what o9o.3 surfaces in the launch
     // failure), the exit recorded for THIS launch, then exit. It never reports ready and posts no activity.
@@ -395,7 +395,7 @@ export async function runStubRunner(args: StubRunnerArgs): Promise<void> {
     generation: process.env["OPENRIG_OCCUPANT_GENERATION"] };
   const endpoint = resolveStubActivityEndpoint(process.env);
   const io: StubRunnerIO = {
-    mirrorLine: (line) => console.log(line),
+    mirrorLine: (line) => { console.log(line); },
     fireCompaction: () => fireCompaction({
       hookScriptPath: resolveStubHookScriptPath(),
       sessionName: args.sessionName,
@@ -417,13 +417,13 @@ export async function runStubRunner(args: StubRunnerArgs): Promise<void> {
     postActivity: (payload) => {
       if (!endpoint || typeof fetch !== "function") return;
       const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 1500);
+      const timeout = setTimeout(() => { controller.abort(); }, 1500);
       safeCredentialFetch()(new URL("/api/activity/hooks", endpoint.baseUrl).toString(), {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify(payload),
         signal: controller.signal,
-      }).catch(() => { /* best-effort — never blocks the loop */ }).finally(() => clearTimeout(timeout));
+      }).catch(() => { /* best-effort — never blocks the loop */ }).finally(() => { clearTimeout(timeout); });
     },
     die: (code) => {
       // Record the honest exit, as every stop does: the exited sidecar (never a stale ready), the exit in this seat's

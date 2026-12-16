@@ -35,19 +35,18 @@ function listen<T>(child: ReturnType<typeof spawn>, request: AppServerRequest, s
     };
     // The script hears of the end once: a later event (more output after the bound, an exit after a deadline) is not passed on.
     const end = (reason: AppServerEnd) => { if (!settled) finish(script.onEnd(reason)); };
-    const deadline = setTimeout(() => end({ kind: "deadline" }), request.deadlineMs);
+    const deadline = setTimeout(() => { end({ kind: "deadline" }); }, request.deadlineMs);
     const send = (message: CodexMessageRecord) => {
       if (child.stdin?.writable) child.stdin.write(`${JSON.stringify(message)}\n`);
     };
-    child.on("error", (error: NodeJS.ErrnoException) =>
-      end({ kind: "spawn_failed", cause: programStartFailureKindOf(error), message: firstLine(error) }));
-    child.on("exit", (code, signal) => end({ kind: "exited", code, signal }));
-    child.stdin?.on("error", () => end({ kind: "input_closed" }));
+    child.on("error", (error: NodeJS.ErrnoException) => { end({ kind: "spawn_failed", cause: programStartFailureKindOf(error), message: firstLine(error) }); });
+    child.on("exit", (code, signal) => { end({ kind: "exited", code, signal }); });
+    child.stdin?.on("error", () => { end({ kind: "input_closed" }); });
     child.stdout?.setEncoding("utf8");
     child.stdout?.on("data", (chunk: string) => {
       if (settled) return;
       received += Buffer.byteLength(chunk);
-      if (received > request.maxOutputBytes) return end({ kind: "output_too_large" });
+      if (received > request.maxOutputBytes) { end({ kind: "output_too_large" }); return; }
       buffered += chunk;
       let newline: number;
       while ((newline = buffered.indexOf("\n")) >= 0) {
@@ -59,7 +58,7 @@ function listen<T>(child: ReturnType<typeof spawn>, request: AppServerRequest, s
         // Only responses to our own requests: notifications and server requests carry a method.
         if (!isRecord(message) || typeof message.id !== "number" || "method" in message) continue;
         const answer = script.onResponse(message as AppServerResponse, send);
-        if (answer !== undefined) return finish(answer);
+        if (answer !== undefined) { finish(answer); return; }
       }
     });
     script.start(send);
@@ -73,7 +72,7 @@ export async function stopGroup(child: ReturnType<typeof spawn>, graceMs: number
   if (pid === undefined) return;
   const reaped: Promise<void> = new Promise((resolve) => {
     if (child.exitCode !== null || child.signalCode !== null) resolve();
-    else child.once("exit", () => resolve());
+    else child.once("exit", () => { resolve(); });
   });
   for (const signal of [null, "SIGTERM", "SIGKILL"] as const) {
     if (signal) {

@@ -98,18 +98,18 @@ export class ObserverStyledPaint {
     let accepting = true;
     let finish: (ok: boolean) => void = () => {};
     const settled: Promise<boolean> = new Promise((resolve) => { finish = resolve; });
-    const first = setTimeout(() => finish(false), this.timing.firstMs);
+    const first = setTimeout(() => { finish(false); }, this.timing.firstMs);
     const clear = (): void => { for (const timer of [first, quiet, max]) if (timer) clearTimeout(timer); };
     const onData = (bytes: Buffer): void => {
       if (!accepting) return;
       size += bytes.length;
       if (size > 1_000_000) { finish(false); return; }
       paint += decoder.write(bytes);
-      if (max === null) { clearTimeout(first); max = setTimeout(() => finish(false), this.timing.maxMs); }
+      if (max === null) { clearTimeout(first); max = setTimeout(() => { finish(false); }, this.timing.maxMs); }
       if (quiet) clearTimeout(quiet);
-      quiet = setTimeout(() => finish(true), this.timing.settleMs);
+      quiet = setTimeout(() => { finish(true); }, this.timing.settleMs);
     };
-    const opening = Promise.resolve().then(() => this.opener.open({ terminal, ...OBSERVER_ASK, observe: true }, { onData, onEnd: () => finish(false) }));
+    const opening = Promise.resolve().then(() => this.opener.open({ terminal, ...OBSERVER_ASK, observe: true }, { onData, onEnd: () => { finish(false); } }));
     const attachment = await Promise.race([opening.catch(() => null), settled.then(() => null)]);
     if (attachment === null) {
       accepting = false;
@@ -150,17 +150,17 @@ export class ObserverModeProbe implements ModeSource {
     const settled: Promise<boolean> = new Promise((resolve) => { release = resolve; });
     let quiet: NodeJS.Timeout | null = null;
     let max: NodeJS.Timeout | null = null;
-    const first = setTimeout(() => release(false), this.paint.firstMs);
+    const first = setTimeout(() => { release(false); }, this.paint.firstMs);
     const stop = (): void => { for (const timer of [first, quiet, max]) if (timer) clearTimeout(timer); release(seen); };
     const onData = (bytes: Buffer): void => {
       tracker.feed(bytes);
       if (!seen) {
         seen = true;
         clearTimeout(first);
-        max = setTimeout(() => release(true), this.paint.maxMs);
+        max = setTimeout(() => { release(true); }, this.paint.maxMs);
       }
       if (quiet) clearTimeout(quiet);
-      quiet = setTimeout(() => release(true), this.paint.settleMs);
+      quiet = setTimeout(() => { release(true); }, this.paint.settleMs);
     };
     let attachment: HcAttachment;
     try {
