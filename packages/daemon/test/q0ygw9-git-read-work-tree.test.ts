@@ -683,6 +683,24 @@ describe("q0ygw.9b F1: a work-tree directory is read through a held descriptor, 
     }
   });
 
+  it("every held descriptor is closed: 200 reads of each kind, refused ones included, leave the process's descriptor count as it was", () => {
+    const sw = makeSwap();
+    try {
+      const files = new ConfinedWorkTreeFiles(sw.rootReal);
+      const moved = new ConfinedWorkTreeFiles(sw.rootReal, { readlinkSync: () => sw.outside });
+      const before = fs.readdirSync("/proc/self/fd").length;
+      for (let i = 0; i < 200; i++) {
+        files.listDir("d", 100);
+        files.stat("d/f.txt");
+        files.readLink("d/lnk");
+        expect(() => moved.listDir("d", 100)).toThrow(GitReadError);
+      }
+      expect(fs.readdirSync("/proc/self/fd").length).toBe(before);
+    } finally {
+      sw.cleanup();
+    }
+  });
+
   it("without /proc/self/fd every directory read is refused, never done by path", () => {
     const sw = makeSwap();
     try {
