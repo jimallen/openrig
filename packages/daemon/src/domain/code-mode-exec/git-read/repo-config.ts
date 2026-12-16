@@ -32,8 +32,8 @@ export interface WorkTreeConfig {
   /** color.status or color.ui set to always: -s would colour its output, so -s is refused. */
   readonly colorAlways: boolean;
   /** branch.<name>.remote and branch.<name>.merge, for status -b. */
-  readonly upstreams: ReadonlyMap<string, { readonly remote: string; readonly merge: string }>;
-  /** remote.<name>.fetch refspecs, for mapping an upstream to its tracking ref. */
+  readonly branchMerges: ReadonlyMap<string, { readonly remote: string; readonly merge: string }>;
+  /** remote.<name>.fetch refspecs, for mapping a branch's merge ref to its remote-tracking ref. */
   readonly fetchSpecs: ReadonlyMap<string, readonly string[]>;
 }
 
@@ -147,14 +147,14 @@ function readWorkTreeConfig(entries: readonly ConfigEntry[], last: (section: str
     throw new GitReadError("git_repo_unsupported", `${section}.${key} has a value the reader does not read`);
   };
   const always = (section: string): boolean => last(section, "ui")?.value?.toLowerCase() === "always" || last(section, "status")?.value?.toLowerCase() === "always";
-  const upstreams: Map<string, { remote: string; merge: string }> = new Map();
+  const branchMerges: Map<string, { remote: string; merge: string }> = new Map();
   const fetchSpecs: Map<string, string[]> = new Map();
   for (const entry of entries) {
     if (entry.section.startsWith("branch.")) {
       const name = entry.section.slice("branch.".length);
       const remote = last(entry.section, "remote")?.value;
       const merge = last(entry.section, "merge")?.value;
-      if (remote && merge) upstreams.set(name, { remote, merge });
+      if (remote && merge) branchMerges.set(name, { remote, merge });
     }
     if (entry.section.startsWith("remote.") && entry.key === "fetch" && entry.value !== null) {
       const name = entry.section.slice("remote.".length);
@@ -171,7 +171,7 @@ function readWorkTreeConfig(entries: readonly ConfigEntry[], last: (section: str
     statusBranch: bool("status", "branch", false),
     aheadBehindSet: last("status", "aheadbehind") !== undefined,
     colorAlways: always("color"),
-    upstreams,
+    branchMerges,
     fetchSpecs,
   };
 }
