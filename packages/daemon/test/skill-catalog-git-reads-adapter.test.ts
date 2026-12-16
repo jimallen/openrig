@@ -90,6 +90,49 @@ describe("the catalog git reads adapter answers as git and the file system do (w
     const laterPhrase = gitDirectoryFailure({ status: 128, stderr: "fatal: bad config line 7\nfatal: not a git repository\n", message: "Command failed" });
     expect(laterPhrase).toEqual({ kind: "failed", reason: "fatal: bad config line 7" });
   });
+
+  it("forces LC_ALL=C when invoking git rev-parse so a non-English host locale still classifies a plain folder as not_repository (L577)", () => {
+    const root = scratch();
+    const binDir = join(root, "bin");
+    const plain = join(root, "plain");
+    mkdirSync(binDir);
+    mkdirSync(plain);
+    const fakeGit = join(binDir, "git");
+    writeFileSync(
+      fakeGit,
+      [
+        "#!/bin/sh",
+        'if [ "$LC_ALL" != "C" ]; then',
+        '  printf "fatal: kein Git-Repository (oder irgendein Elternverzeichnis): .git\\n" >&2',
+        "  exit 128",
+        "fi",
+        'printf "fatal: not a git repository (or any of the parent directories): .git\\n" >&2',
+        "exit 128",
+        "",
+      ].join("\n"),
+      { mode: 0o755 },
+    );
+    const savedPath = process.env["PATH"];
+    const savedLcAll = process.env["LC_ALL"];
+    const savedLang = process.env["LANG"];
+    const savedLanguage = process.env["LANGUAGE"];
+    process.env["PATH"] = `${binDir}:${savedPath ?? ""}`;
+    process.env["LC_ALL"] = "de_DE.UTF-8";
+    process.env["LANG"] = "de_DE.UTF-8";
+    process.env["LANGUAGE"] = "de";
+    try {
+      const answer = NODE_CATALOG_GIT_READS.gitDirectories(plain);
+      expect(answer.kind).toBe("not_repository");
+      if (answer.kind === "not_repository") {
+        expect(answer.reason).toMatch(/^fatal: not a git repository\b/);
+      }
+    } finally {
+      if (savedPath === undefined) delete process.env["PATH"]; else process.env["PATH"] = savedPath;
+      if (savedLcAll === undefined) delete process.env["LC_ALL"]; else process.env["LC_ALL"] = savedLcAll;
+      if (savedLang === undefined) delete process.env["LANG"]; else process.env["LANG"] = savedLang;
+      if (savedLanguage === undefined) delete process.env["LANGUAGE"]; else process.env["LANGUAGE"] = savedLanguage;
+    }
+  });
 });
 
 // workspaces-vo33: the adapter's answers to the repository questions the catalog reader and the git-ignore planner put, over real
