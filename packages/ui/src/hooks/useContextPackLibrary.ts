@@ -72,7 +72,10 @@ async function fetchContextPackPreview(ref: string): Promise<ContextPackPreview>
 export function useContextPackPreview(ref: string | null): UseQueryResult<ContextPackPreview, Error> {
   return useQuery({
     queryKey: ["context-packs", "preview", ref],
-    queryFn: () => fetchContextPackPreview(ref!),
+    queryFn: () => {
+      if (!ref) throw new Error("Missing context pack ref");
+      return fetchContextPackPreview(ref);
+    },
     enabled: !!ref,
     staleTime: 30_000,
   });

@@ -65,7 +65,7 @@ describe("VerbActions — optimistic outcome (demo-bug fix #1)", () => {
   });
 
   it("fires onOptimisticOutcome on Approve success with the correct shape", async () => {
-    const onOptimisticOutcome = vi.fn();
+    const onOptimisticOutcome = vi.fn<(outcome: FeedActionOutcome) => void>();
     const { getByTestId } = renderVerbActions({
       qitemId: "qitem-abc",
       actorSession: "human@host",
@@ -76,7 +76,8 @@ describe("VerbActions — optimistic outcome (demo-bug fix #1)", () => {
     fireEvent.click(getByTestId("mc-verb-submit"));
 
     await waitFor(() => expect(onOptimisticOutcome).toHaveBeenCalledTimes(1));
-    const outcome = onOptimisticOutcome.mock.calls[0]![0] as FeedActionOutcome;
+    const outcome = onOptimisticOutcome.mock.calls[0]?.[0];
+    if (!outcome) throw new Error("Expected onOptimisticOutcome call argument");
     expect(outcome.verb).toBe("approve");
     expect(outcome.actorSession).toBe("human@host");
     expect(outcome.destinationSession).toBeNull();
@@ -86,7 +87,7 @@ describe("VerbActions — optimistic outcome (demo-bug fix #1)", () => {
   });
 
   it("fires onOptimisticOutcome on Route success with destinationSession populated", async () => {
-    const onOptimisticOutcome = vi.fn();
+    const onOptimisticOutcome = vi.fn<(outcome: FeedActionOutcome) => void>();
     // Override the destinations fetch to return an empty list so the
     // component falls into manual-entry mode (much simpler to drive in
     // jsdom than a controlled <select>).
@@ -131,7 +132,8 @@ describe("VerbActions — optimistic outcome (demo-bug fix #1)", () => {
     fireEvent.click(getByTestId("mc-verb-submit"));
 
     await waitFor(() => expect(onOptimisticOutcome).toHaveBeenCalledTimes(1));
-    const outcome = onOptimisticOutcome.mock.calls[0]![0] as FeedActionOutcome;
+    const outcome = onOptimisticOutcome.mock.calls[0]?.[0];
+    if (!outcome) throw new Error("Expected onOptimisticOutcome call argument");
     expect(outcome.verb).toBe("route");
     expect(outcome.destinationSession).toBe("orch-lead@rig");
   });

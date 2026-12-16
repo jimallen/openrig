@@ -504,10 +504,11 @@ function aggregateTopology(detailsByName: Map<string, SliceDetail>): SliceDetail
     if (!detail.topology || !Array.isArray(detail.topology.affectedRigs)) continue;
     for (const rig of detail.topology.affectedRigs) {
       const key = rig.rigName || rig.rigId;
-      if (!rigs.has(key)) {
-        rigs.set(key, { rigId: rig.rigId, rigName: rig.rigName, sessionNames: new Set() });
+      let aggregate = rigs.get(key);
+      if (!aggregate) {
+        aggregate = { rigId: rig.rigId, rigName: rig.rigName, sessionNames: new Set() };
+        rigs.set(key, aggregate);
       }
-      const aggregate = rigs.get(key)!;
       rig.sessionNames.forEach((session) => aggregate.sessionNames.add(session));
     }
   }

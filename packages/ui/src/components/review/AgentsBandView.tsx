@@ -22,11 +22,13 @@ import { TranscriptDrillPanel } from "./TranscriptDrillPanel.js";
 import { buildChatPreamble } from "./chat.js";
 import type { JSX } from "react";
 
+const UNKNOWN_GLYPH = { char: "◌", cls: "text-on-surface-variant", label: "unknown (telemetry down)" };
+
 const GLYPH: Record<string, { char: string; cls: string; label: string }> = {
   active: { char: "●", cls: "text-emerald-700", label: "active" },
   parked: { char: "◐", cls: "text-amber-700", label: "parked" },
   idle: { char: "○", cls: "text-on-surface-variant", label: "idle" },
-  unknown: { char: "◌", cls: "text-on-surface-variant", label: "unknown (telemetry down)" },
+  unknown: UNKNOWN_GLYPH,
 };
 
 function ageLabel(iso: string | null): string {
@@ -47,7 +49,7 @@ function AgentRowItem({
   itemRef: string;
 }) {
   const [openChat, setOpenChat] = useState(false);
-  const glyph = GLYPH[row.stateGlyph] ?? GLYPH["unknown"]!;
+  const glyph = GLYPH[row.stateGlyph] ?? UNKNOWN_GLYPH;
 
   return (
     <li className="px-2 py-1.5">

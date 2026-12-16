@@ -41,8 +41,9 @@ export function useDismissedSeqs(currentSeqs: number[]): UseDismissedSeqsResult 
   const [dismissedSeqs, setDismissedSeqs] = useState<Set<number>>(() => readDismissedFromStorage());
 
   const minCurrentSeq = useMemo(() => {
-    if (currentSeqs.length === 0) return null;
-    let min = currentSeqs[0]!;
+    const first = currentSeqs[0];
+    if (first === undefined) return null;
+    let min = first;
     for (const seq of currentSeqs) {
       if (seq < min) min = seq;
     }

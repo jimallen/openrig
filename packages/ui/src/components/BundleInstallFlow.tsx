@@ -103,7 +103,7 @@ export function BundleInstallFlow(): JSX.Element {
             <div className="text-label-sm font-mono" data-testid="result-rig-id">Rig: {planResult.rigId}</div>
           )}
           {planResult.rigId && (
-            <Button variant="tactical" className="mt-spacing-3" onClick={() => { void navigate({ to: "/rigs/$rigId", params: { rigId: planResult.rigId! } }); }}>VIEW RIG</Button>
+            <Button variant="tactical" className="mt-spacing-3" onClick={() => { if (planResult.rigId) void navigate({ to: "/rigs/$rigId", params: { rigId: planResult.rigId } }); }}>VIEW RIG</Button>
           )}
         </div>
       )}

@@ -100,7 +100,8 @@ describe("SnapshotPanel", () => {
     await waitFor(() => expect(screen.getByText(/CREATE/)).toBeDefined());
 
     const createBtn = screen.getAllByText(/CREATE/).find((el) => el.closest("button"));
-    fireEvent.click(createBtn!);
+    if (!createBtn) throw new Error("Expected CREATE button");
+    fireEvent.click(createBtn);
 
     await waitFor(() => {
       const postCall = mockFetch.mock.calls.find(
@@ -309,10 +310,10 @@ describe("SnapshotPanel", () => {
 
   // Test 9: Restore loading indicator
   it("shows loading indicator during restore", async () => {
-    let resolveRestore: ((v: unknown) => void) | null = null;
+    const restoreGate: { resolve: ((v: unknown) => void) | null } = { resolve: null };
     mockFetch.mockImplementation((url: string, opts?: RequestInit) => {
       if (typeof url === "string" && url.includes("/restore/") && opts?.method === "POST") {
-        return new Promise((r) => { resolveRestore = r; });
+        return new Promise((r) => { restoreGate.resolve = r; });
       }
       if (typeof url === "string" && url.includes("/snapshots")) {
         return Promise.resolve(mockSnapshotList([
@@ -331,7 +332,9 @@ describe("SnapshotPanel", () => {
 
     await waitFor(() => expect(screen.getByTestId("restore-loading")).toBeDefined());
 
-    resolveRestore!(mockRestoreResult([]));
+    const resolveRestore = restoreGate.resolve;
+    if (!resolveRestore) throw new Error("Expected restore POST to have started");
+    resolveRestore(mockRestoreResult([]));
     await waitFor(() => expect(screen.queryByTestId("restore-loading")).toBeNull());
   });
 
