@@ -566,13 +566,15 @@ export function pickLatestByOrdering<T extends { activity?: OrderingActivity } |
     .filter((p) => p?.activity && isAsync(p) && Number.isFinite(time(p)))
     .reverse() // oldest arrival first: a stable sort below keeps arrival order among equal times
     .sort((x, y) => time(x) - time(y));
-  const base = baseIndex === -1 ? null : newestFirst[baseIndex]!;
+  const base = baseIndex === -1 ? null : (newestFirst[baseIndex] ?? null);
   let best: T | null = base;
   for (const candidate of asyncCandidates) {
+    const candidateActivity = candidate?.activity;
+    if (!candidateActivity) continue;
     const t = time(candidate);
     const bestTime = best ? time(best) : -Infinity;
     if (best !== null && !(t > (Number.isFinite(bestTime) ? bestTime : Infinity))) continue;
-    if (best?.activity?.state === "needs_input" && !promptClearedBy(best.activity, candidate!.activity!, t, bestTime, questions)) continue;
+    if (best?.activity?.state === "needs_input" && !promptClearedBy(best.activity, candidateActivity, t, bestTime, questions)) continue;
     best = candidate;
   }
   return best ?? newestFirst[0] ?? null;
@@ -622,10 +624,10 @@ export function openToolCallsIn(newestFirst: ({ activity?: AgentActivity } | nul
 /** workspaces-o9o.4 F3: the AskUserQuestion calls of the current turn (the same turn the open-call read uses), by call id. */
 export function questionCallsIn(newestFirst: ({ activity?: OrderingActivity } | null)[]): QuestionCalls {
   const { turn, started, open } = turnCalls(newestFirst);
-  const ids = (rows: OrderingActivity[]) => new Set(rows.filter((a) => a.rawSubtype === QUESTION_DIALOG_TOOL).map((a) => a.toolCallId!));
+  const ids = (rows: OrderingActivity[]) => new Set(rows.flatMap((a) => a.rawSubtype === QUESTION_DIALOG_TOOL && a.toolCallId ? [a.toolCallId] : []));
   const asked = turn.filter((a) => a.rawEvent === "PermissionRequest" && a.rawSubtype === QUESTION_DIALOG_TOOL);
   const ended = turn.filter((a) => (a.rawEvent === "PostToolUse" || a.rawEvent === "PostToolUseFailure") && a.rawSubtype === QUESTION_DIALOG_TOOL);
-  const endIds = new Set(ended.filter((a) => a.toolCallId).map((a) => a.toolCallId!));
+  const endIds = new Set(ended.flatMap((a) => a.toolCallId ? [a.toolCallId] : []));
   return {
     started: ids(started),
     open: ids(open),
@@ -668,8 +670,9 @@ function questionsAsked(asked: OrderingActivity[]): number {
  *  because an async start can arrive after its own end; a start stamped before the boundary is not counted), and those not yet ended. */
 function turnCalls<A extends OrderingActivity>(newestFirst: ({ activity?: A } | null)[]): { turn: A[]; started: A[]; open: A[] } {
   const rows = newestFirst.map((r) => r?.activity).filter((a): a is A => !!a);
-  if (rows.length === 0) return { turn: [], started: [], open: [] };
-  const generation = rows[0]!.generation ?? null;
+  const first = rows[0];
+  if (!first) return { turn: [], started: [], open: [] };
+  const generation = first.generation ?? null;
   const turn: A[] = [];
   let boundaryMs = Number.NEGATIVE_INFINITY;
   for (const a of rows) {
@@ -677,9 +680,9 @@ function turnCalls<A extends OrderingActivity>(newestFirst: ({ activity?: A } | 
     if (isTurnBoundary(a)) { boundaryMs = a.eventAt ? Date.parse(a.eventAt) : boundaryMs; break; }
     turn.push(a);
   }
-  const ended = new Set(turn.filter((a) => (a.rawEvent === "PostToolUse" || a.rawEvent === "PostToolUseFailure") && a.toolCallId).map((a) => a.toolCallId!));
+  const ended = new Set(turn.flatMap((a) => (a.rawEvent === "PostToolUse" || a.rawEvent === "PostToolUseFailure") && a.toolCallId ? [a.toolCallId] : []));
   const started = turn.filter((a) => a.rawEvent === "PreToolUse" && a.toolCallId && a.eventAt && !(Date.parse(a.eventAt) < boundaryMs));
-  return { turn, started, open: started.filter((a) => !ended.has(a.toolCallId!)) };
+  return { turn, started, open: started.filter((a) => (a.toolCallId ? !ended.has(a.toolCallId) : false)) };
 }
 
 /** The activity a runtime hook event means, before freshness or generation checks. The one mapping behind

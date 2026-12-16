@@ -32,12 +32,20 @@ const WRAPPER_CLOSE = /^<\/(?:cross-session-message|pasted_content(?: id="[^"]*"
 export function trailingMarkers(prompt: string): SeatMarker[] {
   const lines = prompt.split("\n").map((line) => line.replace(/\r$/, ""));
   let end = lines.length;
-  while (end > 0 && (lines[end - 1]!.trim() === "" || WRAPPER_CLOSE.test(lines[end - 1]!.trim()))) end -= 1;
+  while (end > 0) {
+    const trimmed = lines[end - 1]?.trim();
+    if (trimmed === undefined || (trimmed !== "" && !WRAPPER_CLOSE.test(trimmed))) break;
+    end -= 1;
+  }
   const markers: SeatMarker[] = [];
   while (end > 0) {
-    const match = MARKER_LINE.exec(lines[end - 1]!.trim());
+    const line = lines[end - 1];
+    if (line === undefined) break;
+    const match = MARKER_LINE.exec(line.trim());
     if (!match) break;
-    markers.unshift({ id: match[1]!, nonce: match[2]! });
+    const [, id, nonce] = match;
+    if (id === undefined || nonce === undefined) break;
+    markers.unshift({ id, nonce });
     end -= 1;
   }
   return markers;
@@ -61,11 +69,16 @@ const SPOOLED_NOTE = /^OpenRig: long message(?:, part \d+ of \d+)?(?:, resent: n
 /** `trailingMarkers`, each saying whether its prompt is a long message's short paste. A record of a prompt uses this one. */
 export function promptMarkers(prompt: string): SeatMarker[] {
   const markers = trailingMarkers(prompt);
-  if (markers.length !== 1) return markers;
+  const marker = markers[0];
+  if (markers.length !== 1 || marker === undefined) return markers;
   const lines = prompt.split("\n").map((line) => line.replace(/\r$/, "").trim());
   let end = lines.length;
-  while (end > 0 && (lines[end - 1] === "" || WRAPPER_CLOSE.test(lines[end - 1]!))) end -= 1;
-  return SPOOLED_NOTE.exec(lines[end - 2] ?? "")?.[1] === spooledTag(markers[0]!) ? [{ ...markers[0]!, spooled: true }] : markers;
+  while (end > 0) {
+    const line = lines[end - 1];
+    if (line === undefined || (line !== "" && !WRAPPER_CLOSE.test(line))) break;
+    end -= 1;
+  }
+  return SPOOLED_NOTE.exec(lines[end - 2] ?? "")?.[1] === spooledTag(marker) ? [{ ...marker, spooled: true }] : markers;
 }
 
 /** The text a gate passes on, and the markers it found. Only the block's trailing lines count: a marker quoted inside a message is
@@ -73,16 +86,28 @@ export function promptMarkers(prompt: string): SeatMarker[] {
 export function splitMarkedBlock(block: string): { text: string; markers: SeatMarker[] } {
   const lines = block.split("\n");
   let end = lines.length;
-  while (end > 0 && lines[end - 1]!.trim() === "") end -= 1;
+  while (end > 0) {
+    const line = lines[end - 1];
+    if (line === undefined || line.trim() !== "") break;
+    end -= 1;
+  }
   const markers: SeatMarker[] = [];
   let start = end;
   while (start > 0) {
-    const match = MARKER_LINE.exec(lines[start - 1]!.replace(/\r$/, ""));
+    const line = lines[start - 1];
+    if (line === undefined) break;
+    const match = MARKER_LINE.exec(line.replace(/\r$/, ""));
     if (!match) break;
-    markers.unshift({ id: match[1]!, nonce: match[2]! });
+    const [, id, nonce] = match;
+    if (id === undefined || nonce === undefined) break;
+    markers.unshift({ id, nonce });
     start -= 1;
   }
   if (markers.length === 0) return { text: block, markers };
-  while (start > 0 && lines[start - 1]!.trim() === "") start -= 1;
+  while (start > 0) {
+    const line = lines[start - 1];
+    if (line === undefined || line.trim() !== "") break;
+    start -= 1;
+  }
   return { text: lines.slice(0, start).join("\n"), markers };
 }

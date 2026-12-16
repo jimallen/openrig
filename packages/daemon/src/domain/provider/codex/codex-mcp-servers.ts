@@ -466,13 +466,15 @@ export function mcpArgFilePins(
     } catch { return null; }
     try { return { realPath: real, sha256: createHash("sha256").update(io.readBytes(real)).digest("hex") }; } catch { return "unreadable"; }
   };
-  for (let i = 0; i < args.length; i++) {
-    const arg = args[i]!;
+  let prevArg: string | undefined;
+  for (const arg of args) {
     const eq = /^(--[^=]+)=(.*)$/s.exec(arg);
     const short = /^-c(=?)(.+)$/s.exec(arg); // -c=<v> and -c<v>; "-c" alone is the flag
-    const value = eq ? eq[2]! : short ? short[2]! : arg;
-    const afterFlag = i > 0 && MCP_CONFIG_FLAGS.includes(args[i - 1]!);
-    const mustBeFile = afterFlag || short !== null || (eq !== null && MCP_CONFIG_FLAGS.includes(eq[1]!));
+    const value = eq?.[2] ?? short?.[2] ?? arg;
+    const afterFlag = prevArg !== undefined && MCP_CONFIG_FLAGS.includes(prevArg);
+    const eqFlag = eq?.[1];
+    const mustBeFile = afterFlag || short !== null || (eqFlag !== undefined && MCP_CONFIG_FLAGS.includes(eqFlag));
+    prevArg = arg;
     const hit = regularFile(value);
     if (hit === "unreadable") return { ok: false, error: `the file argument ${value} cannot be read to pin its checksum` };
     if (hit && "linked" in hit) return { ok: false, error: `the file argument ${value} has ${String(hit.linked)} hard links; a link elsewhere could change it after it is pinned` };
@@ -503,8 +505,11 @@ export function mcpArgFileProblem(args: string[], pinned: McpArgFilePin[], io: P
     return `the files its arguments name now resolve differently (switched on: ${show(pinned)}; now: ${show(now.pins)})`;
   }
   for (let i = 0; i < pinned.length; i++) {
-    if (now.pins[i]!.sha256 !== pinned[i]!.sha256) {
-      return `the file ${pinned[i]!.arg} (${pinned[i]!.realPath}) now has sha256 ${now.pins[i]!.sha256}, not the ${pinned[i]!.sha256} switched on`;
+    const expected = pinned[i];
+    const actual = now.pins[i];
+    if (!expected || !actual) continue;
+    if (actual.sha256 !== expected.sha256) {
+      return `the file ${expected.arg} (${expected.realPath}) now has sha256 ${actual.sha256}, not the ${expected.sha256} switched on`;
     }
   }
   return null;

@@ -251,20 +251,20 @@ function resolveRow(
   files: Pick<CurrentWorkFiles, "readdir" | "readText">,
 ): { ok: true; value: Candidate } | { ok: false; reason: string } {
   const missionMatches = resolveWorkNodeDirs(missionsRoot, mission, files);
-  if (missionMatches.length !== 1) {
+  const [missionMatch] = missionMatches;
+  if (missionMatches.length !== 1 || !missionMatch) {
     return {
       ok: false,
       reason: `mission ${mission} resolves to ${String(missionMatches.length)} directories`,
     };
   }
-  const missionMatch = missionMatches[0]!;
 
   const slicesRoot = path.join(missionsRoot, missionMatch.dir, "slices");
   const sliceMatches = resolveWorkNodeDirs(slicesRoot, slice, files);
-  if (sliceMatches.length !== 1) {
+  const [sliceMatch] = sliceMatches;
+  if (sliceMatches.length !== 1 || !sliceMatch) {
     return { ok: false, reason: `slice ${slice} resolves to ${String(sliceMatches.length)} directories` };
   }
-  const sliceMatch = sliceMatches[0]!;
 
   return {
     ok: true,
@@ -300,7 +300,9 @@ export function deriveCurrentWork(
     const slices = tagValues(tags, SLICE_TAG);
     // A row missing either prefix is not a typed baton at all, so it is not this
     // derivation's business and never contributes a conflict.
-    if (missions.length === 0 || slices.length === 0) continue;
+    const [mission] = missions;
+    const [slice] = slices;
+    if (mission === undefined || slice === undefined) continue;
     // Values are sorted for the message too, not just deduped: an order-dependent
     // explanation of an order-independence refusal would still be leaking array position.
     if (missions.length > 1) {
@@ -315,7 +317,7 @@ export function deriveCurrentWork(
       );
       continue;
     }
-    typed.push({ mission: missions[0]!, slice: slices[0]!, qitemId: r.qitemId });
+    typed.push({ mission, slice, qitemId: r.qitemId });
   }
 
   // Conflicts outrank a usable sibling for the same reason an unresolved row does: the
@@ -432,12 +434,16 @@ const BLOCK_SCALAR = new Set(["|", ">", "|-", ">-", "|+", ">+"]);
  */
 export function frontmatterIntent(raw: string): string | null {
   const match = /^---\s*\n([\s\S]*?)\n---(?:\s*\n|$)/.exec(raw);
-  if (!match) return null;
-  const lines = match[1]!.split("\n");
+  const body = match?.[1];
+  if (body === undefined) return null;
+  const lines = body.split("\n");
   for (let index = 0; index < lines.length; index++) {
-    const found = /^intent:\s*(.*)$/.exec(lines[index]!);
-    if (!found) continue;
-    const value = found[1]!.trim();
+    const line = lines[index];
+    if (line === undefined) continue;
+    const found = /^intent:\s*(.*)$/.exec(line);
+    const rawValue = found?.[1];
+    if (rawValue === undefined) continue;
+    const value = rawValue.trim();
     if (BLOCK_SCALAR.has(value)) {
       const block: string[] = [];
       for (const later of lines.slice(index + 1)) {
@@ -474,20 +480,22 @@ function resolveTagged(
   Pick<WorkCandidate, "workNodePath" | "intent" | "unresolved"> {
   if (!missionsRoot) return { workNodePath: null, intent: null, unresolved: "no missions root configured" };
   const missions = resolveWorkNodeDirs(missionsRoot, mission, files);
-  if (missions.length !== 1) {
+  const [missionMatch] = missions;
+  if (missions.length !== 1 || !missionMatch) {
     return { workNodePath: null, intent: null,
       unresolved: `mission ${mission} resolves to ${String(missions.length)} directories on this host` };
   }
-  const missionPath = path.join(missionsRoot, missions[0]!.dir);
+  const missionPath = path.join(missionsRoot, missionMatch.dir);
   if (!slice) return { workNodePath: missionPath, intent: readIntent(missionPath, files), unresolved: null };
   const slicesRoot = path.join(missionPath, "slices");
   const slices = resolveWorkNodeDirs(slicesRoot, slice, files);
-  if (slices.length !== 1) {
+  const [sliceMatch] = slices;
+  if (slices.length !== 1 || !sliceMatch) {
     // The mission is the slice's own parent, not a substitute: its intent is still the work's.
     return { workNodePath: missionPath, intent: readIntent(missionPath, files),
-      unresolved: `slice ${slice} resolves to ${String(slices.length)} directories under ${missions[0]!.dir}` };
+      unresolved: `slice ${slice} resolves to ${String(slices.length)} directories under ${missionMatch.dir}` };
   }
-  const slicePath = path.join(slicesRoot, slices[0]!.dir);
+  const slicePath = path.join(slicesRoot, sliceMatch.dir);
   return { workNodePath: slicePath, intent: readIntent(slicePath, files), unresolved: null };
 }
 
@@ -544,7 +552,7 @@ export function deriveWorkCandidates(
       const slices = tagValues(tags, SLICE_TAG);
       // One slice tag belongs to its mission; anything else is shown without a slice rather
       // than paired by array position.
-      const slice = missions.length === 1 && slices.length === 1 ? slices[0]! : null;
+      const slice = missions.length === 1 && slices.length === 1 ? (slices[0] ?? null) : null;
       for (const mission of [...missions].sort()) {
         add({ kind: "tag", qitemId, mission, slice,
           ...resolveTagged(missionsRoot, mission, slice, files),

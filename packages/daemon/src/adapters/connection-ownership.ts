@@ -13,17 +13,21 @@ export function canonicalAddress(address: string): string {
   if (family !== 6) throw new Error("Invalid socket address");
   const normalized = new URL(`http://[${ip}]/`).hostname.slice(1, -1);
   const mapped = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(normalized);
-  if (!mapped) return normalized;
-  const a = Number.parseInt(mapped[1]!, 16), b = Number.parseInt(mapped[2]!, 16);
+  const [, highHex, lowHex] = mapped ?? [];
+  if (highHex === undefined || lowHex === undefined) return normalized;
+  const a = Number.parseInt(highHex, 16), b = Number.parseInt(lowHex, 16);
   return `${String(a >> 8)}.${String(a & 255)}.${String(b >> 8)}.${String(b & 255)}`;
 }
 
 function procEndpoint(value: string, byteOrder: "LE" | "BE"): SocketEndpoint {
   const match = /^([0-9a-fA-F]{8}|[0-9a-fA-F]{32}):([0-9a-fA-F]{4})$/.exec(value);
-  if (!match) throw new Error("Invalid proc socket endpoint");
-  const hex = match[1]!;
-  const bytes = hex.match(/.{8}/g)!.flatMap((word) => {
-    const octets = word.match(/.{2}/g)!;
+  const [, hex, portHex] = match ?? [];
+  if (hex === undefined || portHex === undefined) throw new Error("Invalid proc socket endpoint");
+  const words = hex.match(/.{8}/g);
+  if (!words) throw new Error("Invalid proc socket endpoint");
+  const bytes = words.flatMap((word) => {
+    const octets = word.match(/.{2}/g);
+    if (!octets) throw new Error("Invalid proc socket endpoint");
     return byteOrder === "LE" ? octets.reverse() : octets;
   });
   const address = bytes.length === 4 ? bytes.map((part) => Number.parseInt(part, 16)).join(".")
@@ -32,7 +36,7 @@ function procEndpoint(value: string, byteOrder: "LE" | "BE"): SocketEndpoint {
       if (high === undefined || low === undefined) throw new Error("Invalid proc socket endpoint");
       return `${high}${low}`;
     }).join(":");
-  return { address: canonicalAddress(address), port: Number.parseInt(match[2]!, 16) };
+  return { address: canonicalAddress(address), port: Number.parseInt(portHex, 16) };
 }
 
 export function procEstablished(tables: readonly string[], byteOrder: "LE" | "BE" = endianness()): ObservedSocket[] {
@@ -42,10 +46,11 @@ export function procEstablished(tables: readonly string[], byteOrder: "LE" | "BE
     if (!lines.shift()?.includes("local_address")) throw new Error("Unrecognized socket table");
     for (const line of lines) {
       const fields = line.trim().split(/\s+/);
-      if (fields.length < 4 || !/^[0-9A-Fa-f]{2}$/.test(fields[3] ?? "")) throw new Error("Malformed socket row");
-      if (fields[3] !== "01") continue;
-      if (fields.length < 10 || !/^\d+$/.test(fields[7] ?? "")) throw new Error("Missing socket uid");
-      rows.push({ local: procEndpoint(fields[1]!, byteOrder), remote: procEndpoint(fields[2]!, byteOrder), uid: Number(fields[7]) });
+      const [, localField, remoteField, stateField, , , , uidField] = fields;
+      if (fields.length < 4 || localField === undefined || remoteField === undefined || !/^[0-9A-Fa-f]{2}$/.test(stateField ?? "")) throw new Error("Malformed socket row");
+      if (stateField !== "01") continue;
+      if (fields.length < 10 || !/^\d+$/.test(uidField ?? "")) throw new Error("Missing socket uid");
+      rows.push({ local: procEndpoint(localField, byteOrder), remote: procEndpoint(remoteField, byteOrder), uid: Number(uidField) });
     }
   }
   return rows;
@@ -59,9 +64,10 @@ export function procListening(tables: readonly string[], byteOrder: "LE" | "BE" 
     if (!lines.shift()?.includes("local_address")) throw new Error("Unrecognized socket table");
     for (const line of lines) {
       const fields = line.trim().split(/\s+/);
-      if (fields.length < 10 || fields[3] !== "0A" || !/^\d+$/.test(fields[7] ?? "")) continue;
-      const local = procEndpoint(fields[1]!, byteOrder);
-      rows.push({ address: local.address, port: local.port, uid: Number(fields[7]) });
+      const [, localField, , stateField, , , , uidField] = fields;
+      if (fields.length < 10 || localField === undefined || stateField !== "0A" || !/^\d+$/.test(uidField ?? "")) continue;
+      const local = procEndpoint(localField, byteOrder);
+      rows.push({ address: local.address, port: local.port, uid: Number(uidField) });
     }
   }
   return rows;
@@ -76,20 +82,23 @@ export function lsofListening(output: string): ListeningSocket[] {
     if (/^u\d+$/.test(line)) { uid = Number(line.slice(1)); continue; }
     if (!line.startsWith("n") || uid === undefined || line.includes("->")) continue;
     const match = /^(?:\[([^\]]+)\]|([^:]+)):(\d+)$/.exec(line.slice(1));
-    if (!match) continue;
-    const raw = match[1] ?? match[2]!;
+    const [, ipv6, host, portStr] = match ?? [];
+    const raw = ipv6 ?? host;
+    if (raw === undefined || portStr === undefined) continue;
     const address = raw === "*" ? "*" : canonicalAddress(raw);
-    rows.push({ address, port: Number(match[3]), uid, ...(pid === undefined ? {} : { pid }) });
+    rows.push({ address, port: Number(portStr), uid, ...(pid === undefined ? {} : { pid }) });
   }
   return rows;
 }
 
 function lsofEndpoint(value: string): SocketEndpoint {
   const match = /^(?:\[([^\]]+)\]|([^:]+)):(\d+)$/.exec(value);
-  if (!match) throw new Error("Invalid lsof endpoint");
-  const port = Number(match[3]);
+  const [, ipv6, host, portStr] = match ?? [];
+  const raw = ipv6 ?? host;
+  if (raw === undefined || portStr === undefined) throw new Error("Invalid lsof endpoint");
+  const port = Number(portStr);
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("Invalid lsof port");
-  return { address: canonicalAddress(match[1] ?? match[2]!), port };
+  return { address: canonicalAddress(raw), port };
 }
 
 export function lsofEstablished(output: string): ObservedSocket[] {
@@ -110,8 +119,9 @@ export function lsofEstablished(output: string): ObservedSocket[] {
     if (/^f\d+$/.test(line) && uid !== undefined && !fdOpen) { fdOpen = true; continue; }
     if (line.startsWith("n") && uid !== undefined) {
       const parts = line.slice(1).split("->");
-      if (parts.length !== 2) throw new Error("Invalid lsof socket");
-      rows.push({ local: lsofEndpoint(parts[0]!), remote: lsofEndpoint(parts[1]!), uid });
+      const [localPart, remotePart] = parts;
+      if (parts.length !== 2 || localPart === undefined || remotePart === undefined) throw new Error("Invalid lsof socket");
+      rows.push({ local: lsofEndpoint(localPart), remote: lsofEndpoint(remotePart), uid });
       fdOpen = false;
       continue;
     }

@@ -161,10 +161,11 @@ const ISO_INSTANT = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.\d{
 export function handOverSinceInstant(text: string): string | null {
   const parts = ISO_INSTANT.exec(text);
   if (!parts) return null;
-  const [year, month, day, hour, minute, second, offsetHour, offsetMinute] = parts.slice(1).map((part) => (part === undefined ? 0 : Number(part)));
-  const calendar = new Date(Date.UTC(year!, month! - 1, day));
-  if (calendar.getUTCFullYear() !== year || calendar.getUTCMonth() !== month! - 1 || calendar.getUTCDate() !== day) return null;
-  if (hour! > 23 || minute! > 59 || second! > 59 || offsetHour! > 23 || offsetMinute! > 59) return null;
+  const [year = 0, month = 0, day = 0, hour = 0, minute = 0, second = 0, offsetHour = 0, offsetMinute = 0] =
+    parts.slice(1).map((part) => (part === undefined ? 0 : Number(part)));
+  const calendar = new Date(Date.UTC(year, month - 1, day));
+  if (calendar.getUTCFullYear() !== year || calendar.getUTCMonth() !== month - 1 || calendar.getUTCDate() !== day) return null;
+  if (hour > 23 || minute > 59 || second > 59 || offsetHour > 23 || offsetMinute > 59) return null;
   const at = Date.parse(text);
   return Number.isFinite(at) ? new Date(at).toISOString() : null;
 }
@@ -1305,8 +1306,14 @@ export class SeatLifecycleService {
     try {
       const dynamic = runtime === "claude-code" && !["floor", "full_bypass", "inherit"].includes(input.mode);
       const managed = this.runtimeAdapters["claude-code"]?.claudeManagedLaunch;
-      if (dynamic && !managed) await unresolvedClaudePermissionModes();
-      const launch = dynamic ? await managed!.prepare({ nodeId: seat.nodeId, cwd: resolved.entry.cwd ?? undefined }, input.mode) : null;
+      const prepareDynamicLaunch = async () => {
+        if (!managed) {
+          await unresolvedClaudePermissionModes();
+          throw new Error("Claude seat launch context is unresolved.");
+        }
+        return managed.prepare({ nodeId: seat.nodeId, cwd: resolved.entry.cwd ?? undefined }, input.mode);
+      };
+      const launch = dynamic ? await prepareDynamicLaunch() : null;
       const to = input.mode === "inherit" ? null : dynamic ? { runtime: "claude-code" as const, mode: input.mode }
         : validateNativePermissionSelection(runtime, input.mode);
       // One command: the managed-launch validation runs inside its transaction, before the runtime re-check and any read or write (CoS 02:25Z).
@@ -1612,7 +1619,8 @@ export class SeatLifecycleService {
 
   /** The refusal for a seat whose own Claude home is gone; judged, like the folder, before anything is stopped. */
   private claudeHomeRefusal(logicalId: LogicalId, dir: string | null | undefined) {
-    const refusal = this.cwdFs ? claudeConfigDirLaunchRefusal(dir, (p) => getSeatCwdFault(p, this.cwdFs!)) : null;
+    const cwdFs = this.cwdFs;
+    const refusal = cwdFs ? claudeConfigDirLaunchRefusal(dir, (p) => getSeatCwdFault(p, cwdFs)) : null;
     if (!refusal) return null;
     return {
       ok: false as const,
@@ -1655,7 +1663,7 @@ export class SeatLifecycleService {
     // FreshStartupRefusal's codes are a subset of SeatRefusal's.
     if (!decided.ok) return decided satisfies SeatRefusal as SeatRefusal;
     const context: ParsedStartupContext = decided.context;
-    const adapter = this.runtimeAdapters[node.runtime!];
+    const adapter = typeof node.runtime === "string" ? this.runtimeAdapters[node.runtime] : undefined;
     if (!adapter) {
       const reportedRuntime = node.runtime;
       return {
@@ -1878,8 +1886,13 @@ export class SeatLifecycleService {
         message: "Explicit fresh launch requires fresh=true (--fresh); no continuity mode is inferred.",
       };
     }
-    if (input.handOverSince !== undefined && handOverSinceInstant(input.handOverSince) === null) {
-      return { ok: false, code: "invalid_hand_over_since", message: `--hand-over-since takes an ISO 8601 time with its zone, such as 2026-11-15T23:06:06Z (got "${input.handOverSince}").` };
+    let handOverInstant: string | undefined;
+    if (input.handOverSince !== undefined) {
+      const parsed = handOverSinceInstant(input.handOverSince);
+      if (parsed === null) {
+        return { ok: false, code: "invalid_hand_over_since", message: `--hand-over-since takes an ISO 8601 time with its zone, such as 2026-11-15T23:06:06Z (got "${input.handOverSince}").` };
+      }
+      handOverInstant = parsed;
     }
     const unknownDespite = (input.despite ?? []).filter((name) => !RELAUNCH_CHECK_NAMES.includes(name));
     if (unknownDespite.length > 0) {
@@ -2061,8 +2074,8 @@ export class SeatLifecycleService {
     // workspaces-o9o.7: the old session is gone, so nothing more can reach it or be recorded by it, and the new one has not started.
     const seatHandover = stoppedOccupant || input.handOverSince !== undefined ? this.retiringOccupantHandover(node.cwd, retiringTenure?.bootAt.text ?? null, seatSettings.settings) : { file: null };
     const handoverFile = seatHandover.file;
-    const handOver = stoppedOccupant || input.handOverSince !== undefined
-      ? this.handOverFromRetiringOccupant(canonicalSessionName, input.handOverSince, launchBeganAt, retiringGeneration, handoverFile,
+    const handOver = stoppedOccupant || handOverInstant !== undefined
+      ? this.handOverFromRetiringOccupant(canonicalSessionName, handOverInstant, launchBeganAt, retiringGeneration, handoverFile,
         (since) => freshSeatLaunchCommand(seat.logicalId, rigAdviceHandle(this.rigRepo, seat.rigId, seat.rigName), input.startupFrom, { stop: true, handOverSince: since }))
       : undefined;
     const checkWarningList = [...(seatSettings.warning ? [seatSettings.warning] : []), ...(relaunchChecks ? checkWarnings(relaunchChecks) : []), ...(seatHandover.warning ? [seatHandover.warning] : [])];
@@ -2421,7 +2434,7 @@ export class SeatLifecycleService {
       ...(handoverFile && !fileBeyondReach ? [{ at: handoverFile.modifiedAt, source: "handover_file" as const }] : []),
     ];
     const chosen = handOverSince !== undefined
-      ? { at: handOverSinceInstant(handOverSince)!, source: "hand_over_since" as const }
+      ? { at: handOverSince, source: "hand_over_since" as const }
       : defaults.reduce((a, b) => (b.at < a.at ? b : a));
     const since = chosen.at;
     const base = { since, sinceSource: chosen.source, ...(handoverFile ? { handoverFile: handoverFile.path, handoverFileWrittenAt: handoverFile.modifiedAt } : {}) };
@@ -2717,7 +2730,8 @@ export class SeatLifecycleService {
       const running = matches.filter((m) => m.sessionStatus === "running");
       if (running.length === 1) matches = running;
     }
-    if (matches.length === 0) {
+    const [entry] = matches;
+    if (!entry) {
       return {
         ok: false,
         code: "seat_not_found",
@@ -2731,15 +2745,14 @@ export class SeatLifecycleService {
         code: "seat_ambiguous",
         message: `Seat "${ref}" matched multiple nodes`,
         guidance: SEAT_LOOKUP_GUIDANCE,
-        matches: matches.map((entry) => ({
-          rig_name: entry.rigName,
-          logical_id: entry.logicalId,
-          current_occupant: entry.canonicalSessionName,
+        matches: matches.map((match) => ({
+          rig_name: match.rigName,
+          logical_id: match.logicalId,
+          current_occupant: match.canonicalSessionName,
         })),
       };
     }
 
-    const entry = matches[0]!;
     // The node row at the matched position NOW, through the inventory's port (workspaces-pocg.9.25b1): read at this point, as the base did,
     // so a seat deleted since the inventory read is refused and one recreated there resolves to its new row.
     const nodeId = this.inventory.nodeIdOf(entry.rigId, entry.logicalId);

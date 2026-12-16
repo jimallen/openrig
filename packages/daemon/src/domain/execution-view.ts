@@ -354,7 +354,8 @@ function lifecycleProjectAction(input: {
   const verdicts = Array.isArray(input.acceptance["verdicts"])
     ? input.acceptance["verdicts"].filter((value): value is string => typeof value === "string")
     : [];
-  const verdict = verdicts.length === 1 ? verdicts[0]! : `<${verdicts.join("|")}>`;
+  const singleVerdict = verdicts.length === 1 ? verdicts[0] : undefined;
+  const verdict = singleVerdict !== undefined ? singleVerdict : `<${verdicts.join("|")}>`;
   return `${base} --acceptance-candidate ${shellQuote(String(input.acceptance["candidate"]))} --acceptance-verdict ${shellQuote(verdict)} --acceptance-evidence-ref ${shellQuote(String(input.acceptance["evidence_ref"]))}`;
 }
 
@@ -402,7 +403,8 @@ function readLifecycleExecutions(items: ExecutionViewDeps["queueItems"], jobs: P
         last_evaluation_at: jobSchedule.lastEvaluationAt?.text ?? null } : null;
       if (matches.length !== 1) unknowns.push(`frontier packet ${packetId} has ${String(matches.length)} step bindings`);
       if (!packet) unknowns.push(`frontier packet ${packetId} has no queue row`);
-      const stepId = matches.length === 1 ? matches[0]!.stepId : null;
+      const singleMatch = matches.length === 1 ? matches[0] : undefined;
+      const stepId = singleMatch ? singleMatch.stepId : null;
       const step = stepId ? steps.find((candidate) => candidate["id"] === stepId) : undefined;
       const acceptance = step && isRecord(step["acceptance"]) ? step["acceptance"] : null;
       return {
@@ -577,6 +579,7 @@ function readArrangement(missionsRoot: string, mission: string, slices: SliceFac
         : facts && facts.id !== INDETERMINATE
           ? waveBySlice.get(facts.id)
           : undefined;
+      const reviewModel = wave ? waveReview.get(wave) : undefined;
       const entry: ArrangementSlice = {
         plannedOwners: (() => {
           const sdlc = sliceManifest["sdlc"];
@@ -588,7 +591,7 @@ function readArrangement(missionsRoot: string, mission: string, slices: SliceFac
         path: resolved,
         order: member.order,
         ...(wave ? { wave } : {}),
-        ...(wave && waveReview.has(wave) ? { reviewModel: waveReview.get(wave)! } : {}),
+        ...(reviewModel !== undefined ? { reviewModel } : {}),
         ...(dependsRaw ? { dependsOn: dependsRaw as string[] } : {}),
       };
       byDir.set(dir, entry);
@@ -701,7 +704,8 @@ export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { missi
   let mission: string = opts?.mission ?? INDETERMINATE;
   if (mission !== INDETERMINATE && missionsRoot) {
     const matches = resolveWorkNodeDirs(missionsRoot, mission, workNodeFiles);
-    if (matches.length === 1) mission = matches[0]!.dir;
+    const match = matches[0];
+    if (matches.length === 1 && match !== undefined) mission = match.dir;
   }
   if (mission === INDETERMINATE && missionsRoot) {
     const active = deps.queueItems.executionActiveMissionRows();
@@ -710,12 +714,13 @@ export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { missi
       const tag = parseTags(row.tags).find((value) => value.startsWith("mission:"));
       // Canonical tags win; the conventional handoff line keeps older/body-only batons visible.
       const bodyMissions = [...new Set(
-        [...(row.body?.matchAll(/^Mission:[ \t]+(\S+)[ \t]*$/gm) ?? [])].map((match) => match[1]!),
+        [...(row.body?.matchAll(/^Mission:[ \t]+(\S+)[ \t]*$/gm) ?? [])].flatMap((match) => match[1] !== undefined ? [match[1]] : []),
       )];
       const candidate = tag?.slice("mission:".length) ?? (bodyMissions.length === 1 ? bodyMissions[0] : undefined);
       const matches = candidate ? resolveWorkNodeDirs(missionsRoot, candidate, workNodeFiles) : [];
-      if (matches.length === 1) {
-        mission = matches[0]!.dir;
+      const match = matches[0];
+      if (matches.length === 1 && match !== undefined) {
+        mission = match.dir;
         break;
       }
     }
@@ -765,9 +770,10 @@ export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { missi
       if (m?.[1]) return m[1];
     }
     const bodySlices = [...new Set(
-      [...(r.body?.matchAll(/^Slice:[ \t]+(\S+)[ \t]*$/gm) ?? [])].map((match) => match[1]!),
+      [...(r.body?.matchAll(/^Slice:[ \t]+(\S+)[ \t]*$/gm) ?? [])].flatMap((match) => match[1] !== undefined ? [match[1]] : []),
     )];
-    return bodySlices.length === 1 ? bodySlices[0]! : null;
+    const singleSlice = bodySlices.length === 1 ? bodySlices[0] : undefined;
+    return singleSlice ?? null;
   };
 
   // ---- Q1: who is on what, where ----
@@ -929,13 +935,14 @@ export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { missi
     // Candidate identity is COMMIT-AWARE: the tag token resolves to a full
     // commit id through the repo context; raw prefix string equality is never
     // commit identity.
+    const activeRepoCtx = repoCtx;
     const builtToken = extractShaToken(candidateSha);
-    const builtResolved = builtToken && repoCtx ? await resolveCommit(repository, repoCtx, builtToken, commitCache) : null;
+    const builtResolved = builtToken && activeRepoCtx ? await resolveCommit(repository, activeRepoCtx, builtToken, commitCache) : null;
     const built = candidateSha && candidateRow !== null
       ? {
           candidate_sha: builtToken ?? candidateSha,
           resolved_commit: builtResolved ?? INDETERMINATE,
-          basis: `candidate:* tag on row ${candidateRow}${builtResolved ? " (resolved to full commit via repo context)" : repoCtx ? " (token did not resolve to a commit)" : " (no repo context to resolve through)"}`,
+          basis: `candidate:* tag on row ${candidateRow}${builtResolved ? " (resolved to full commit via repo context)" : activeRepoCtx ? " (token did not resolve to a commit)" : " (no repo context to resolve through)"}`,
         }
       : { candidate_sha: INDETERMINATE, basis: "no candidate:* tag on any row bound to this slice (unbuilt and unrecorded are indistinguishable here)" };
     // reviewed: registry artifacts naming this slice, SCOPED TO THE BUILT COMMIT —
@@ -949,10 +956,10 @@ export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { missi
       reviewed = { value: INDETERMINATE, basis: opts?.project ? `slice-local review-artifact root unreadable (${path.dirname(facts.specPath)}/proof)` : `review-artifact roots unreadable (slice proof/ and ${rigsRoot})`, legs: [] };
     } else if (!candidateSha || !builtToken) {
       reviewed = { value: INDETERMINATE, basis: "no built candidate token to scope review legs to", legs: [] };
-    } else if (!builtResolved) {
+    } else if (!builtResolved || !activeRepoCtx) {
       reviewed = {
         value: INDETERMINATE,
-        basis: repoCtx
+        basis: activeRepoCtx
           ? `built token ${builtToken} did not resolve to a commit — identity join impossible`
           : "no repo context to resolve candidate identity through",
         legs: [],
@@ -966,7 +973,7 @@ export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { missi
           excluded.push({ path: a.path, reason: "malformed candidate_sha (no sha token)" });
           continue;
         }
-        const resolved = await resolveCommit(repository, repoCtx!, token, commitCache);
+        const resolved = await resolveCommit(repository, activeRepoCtx, token, commitCache);
         if (!resolved) {
           excluded.push({ path: a.path, reason: `token ${token} did not resolve to a commit` });
           continue;
@@ -1005,8 +1012,11 @@ export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { missi
   const ladderCache: Map<string, Record<string, unknown>> = new Map();
   const ladderFor = async (facts: SliceFacts): Promise<Record<string, unknown>> => {
     const key = facts.specPath;
-    if (!ladderCache.has(key)) ladderCache.set(key, await ladderOf(facts));
-    return ladderCache.get(key)!;
+    const cached = ladderCache.get(key);
+    if (cached !== undefined) return cached;
+    const computed = await ladderOf(facts);
+    ladderCache.set(key, computed);
+    return computed;
   };
 
   // Keep Git children serial and bounded per call; caches belong to this read,
@@ -1100,6 +1110,7 @@ export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { missi
   // ---- Q3 care dial ----
   const q3 = slices.map((s) => {
     const wave = typeof s.id === "string" ? waveOfSlice(s.id) : null;
+    const arranged = typeof s.id === "string" ? arrangementSlice(s.id, s.dir) : null;
     const dial = typeof s.frontmatter["approved-spec-dial"] === "string"
       ? s.frontmatter["approved-spec-dial"]
       : INDETERMINATE;
@@ -1110,9 +1121,7 @@ export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { missi
       planning_dial: dial,
       source: {
         wave_map_row: waveMap.rowId,
-        ...(typeof s.id === "string" && arrangementSlice(s.id, s.dir)
-          ? { arrangement_path: arrangementSlice(s.id, s.dir)!.path }
-          : {}),
+        ...(arranged ? { arrangement_path: arranged.path } : {}),
         dial: dial === INDETERMINATE ? "no approved-spec-dial frontmatter field" : `frontmatter approved-spec-dial at ${s.specPath}`,
       },
     };
@@ -1171,12 +1180,13 @@ export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { missi
   // live working lanes `superseded` on the real board).
   let idleSeats: number | Indeterminate = INDETERMINATE;
   let idleBasis = "seat-activity oracle not wired on this deps set";
-  if (deps.seatActivity) {
+  const seatActivity = deps.seatActivity;
+  if (seatActivity) {
     try {
       const roster = deps.sessions.listDistinctSessionNames();
       idleSeats = roster.filter((sessionName) => {
         if (inProgressSeats.has(sessionName)) return false;
-        const a = deps.seatActivity!.getSeatStateBySession(sessionName);
+        const a = seatActivity.getSeatStateBySession(sessionName);
         // Capacity = arbitrated idle-at-prompt with NOTHING demanding input —
         // a needs-input seat is waiting on someone, not available.
         return !!a && a.activity === "idle-at-prompt" && a.needsInput.count === 0;
@@ -1205,11 +1215,13 @@ export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { missi
   const readPolicy = createProofPolicyRead();
   const proofIo = proofFsFromExecutionFiles(deps.files);
   const readiness = missionsRoot && mission !== INDETERMINATE ? readMissionReadiness(path.join(missionsRoot, mission), proofIo, readPolicy) : null;
-  for (const sequenced of q2) {
-    const derived = readiness?.slices.find(s => s.scope === sequenced.dir);
-    if (!derived?.readiness.configured) continue;
-    sequenced.next_up = derived.eligible === null ? INDETERMINATE : derived.eligible && derived.readiness.state !== "ready" && sequenced.work_rows.length === 0;
-    sequenced.next_up_basis = `Attributed proof readiness ${readiness!.revision}; dependency eligibility ${derived.eligible === null ? "unknown" : String(derived.eligible)}`;
+  if (readiness) {
+    for (const sequenced of q2) {
+      const derived = readiness.slices.find(s => s.scope === sequenced.dir);
+      if (!derived?.readiness.configured) continue;
+      sequenced.next_up = derived.eligible === null ? INDETERMINATE : derived.eligible && derived.readiness.state !== "ready" && sequenced.work_rows.length === 0;
+      sequenced.next_up_basis = `Attributed proof readiness ${readiness.revision}; dependency eligibility ${derived.eligible === null ? "unknown" : String(derived.eligible)}`;
+    }
   }
   const q6 = {
     lanes_live: lanes.length,
