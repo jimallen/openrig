@@ -7,11 +7,16 @@ import { demoSnapshot } from "../src/demo-data.js";
 import { createViewState } from "../src/state.js";
 import type { FleetSnapshot } from "../src/types.js";
 
+function must<T>(value: T | null | undefined, label: string): T {
+  if (value == null) throw new Error(`Expected ${label}`);
+  return value;
+}
+
 /** The demo fleet (pod dev50: driver, guard, qa; pod orch: lead), plus orch.qa, so the member name "qa" names two seats. */
 function snapshot(): FleetSnapshot {
   const snap = demoSnapshot();
-  const orch = snap.hosts[0]!.rigs[0]!.pods.find((pod) => pod.name === "orch")!;
-  const lead = orch.agents.find((agent) => agent.name === "orch.lead")!;
+  const orch = must(must(must(snap.hosts[0], "host").rigs[0], "rig").pods.find((pod) => pod.name === "orch"), "orch pod");
+  const lead = must(orch.agents.find((agent) => agent.name === "orch.lead"), "orch.lead agent");
   orch.agents.push({ ...lead, name: "orch.qa", session: "orch-qa@openrig-build", spec: "qa-agent" });
   // A logical id joined to its pod with "-" shows as the member too (orch-sec in pod orch → sec).
   orch.agents.push({ ...lead, name: "orch-sec", session: "orch-sec@openrig-build", spec: "lead-agent" });

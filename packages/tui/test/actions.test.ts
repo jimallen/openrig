@@ -16,6 +16,11 @@ function drilledScreen() {
   return { store: s, screen: renderScreen(s.get(), snap, { cols: 140, rows: 32 }) };
 }
 
+function must<T>(value: T | null | undefined, label = "value"): T {
+  if (value == null) throw new Error(`Expected ${label}`);
+  return value;
+}
+
 function hitAt(screen: ReturnType<typeof renderScreen>, x: number, y: number) {
   return screen.hitMap.find((h) => h.y === y && x >= h.x1 && x <= h.x2);
 }
@@ -24,7 +29,7 @@ describe("ACTIONS column = real drive-structure acts (BR-9)", () => {
   it("running row offers ONLY term ▸ (no per-seat run contract exists → no false run affordance)", () => {
     const { screen } = drilledScreen();
     const rowIdx = screen.lines.findIndex((l) => l.includes("┃ dev50") && l.includes("driver"));
-    const row = screen.lines[rowIdx]!;
+    const row = must(screen.lines[rowIdx], "running row");
     expect(row).toMatch(/term ▸/);
     expect(row).not.toMatch(/run ▸/);
   });
@@ -32,7 +37,7 @@ describe("ACTIONS column = real drive-structure acts (BR-9)", () => {
   it("non-running row offers run ▸ wired to the existing per-seat launch contract", () => {
     const { screen } = drilledScreen();
     const rowIdx = screen.lines.findIndex((l) => /\? qa\s/.test(l));
-    const row = screen.lines[rowIdx]!;
+    const row = must(screen.lines[rowIdx], "runnable row");
     const x = row.indexOf("run ▸") + 1;
     const hit = hitAt(screen, x, rowIdx + 1);
     expect(hit?.action).toEqual({ type: "act", act: "run", rigId: "openrig-build", agent: "dev50.qa" });
@@ -41,7 +46,7 @@ describe("ACTIONS column = real drive-structure acts (BR-9)", () => {
   it("term ▸ zone dispatches open-terminal for the row's pod; clicking elsewhere still drills", () => {
     const { screen } = drilledScreen();
     const rowIdx = screen.lines.findIndex((l) => /· guard\s/.test(l));
-    const row = screen.lines[rowIdx]!;
+    const row = must(screen.lines[rowIdx], "guard row");
     const termHit = hitAt(screen, row.indexOf("term ▸") + 1, rowIdx + 1);
     expect(termHit?.action).toEqual({ type: "act", act: "open-terminal", view: "pod:openrig-build/dev50" });
     const cellHit = hitAt(screen, row.indexOf("gpt-5.6") + 1, rowIdx + 1);
@@ -97,7 +102,7 @@ describe("ACTIONS column = real drive-structure acts (BR-9)", () => {
       expect(acts.length, `act count at ${String(cols)}`).toBeGreaterThan(0);
       expect(acts.every((target) => target.x1 >= 1 && target.x2 <= cols), `act bounds at ${String(cols)}`).toBe(true);
       const runY = screen.lines.findIndex((line) => /\? qa\s/.test(line)) + 1;
-      const runX = runnableRow!.indexOf("run ▸") + 1;
+      const runX = must(runnableRow, "runnable row").indexOf("run ▸") + 1;
       expect(hitAt(screen, runX, runY)?.action).toEqual({ type: "act", act: "run", rigId: "openrig-build", agent: "dev50.qa" });
     }
     const s = createViewState({ instanceId: "t", getSnapshot: () => snap });

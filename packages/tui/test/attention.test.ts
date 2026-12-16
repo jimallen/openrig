@@ -31,10 +31,13 @@ it.each([140, 80])("keeps readable summaries, passive exact source navigation an
   expect(text).toContain("Human requests"); expect(text).toContain("Updates");
   expect(text.replace(/\s+/g, " ")).toContain(item.summary);
   expect(lines.every(l => l.text.length <= width - 33)).toBe(true);
-  view.dispatch(lines.find(l => l.action?.type === "attention-open")!.action!); await refresh();
+  const openAction = lines.find(l => l.action?.type === "attention-open")?.action;
+  if (!openAction) throw new Error("Expected attention-open action");
+  view.dispatch(openAction); await refresh();
   expect(view.get().attentionOpen).toBe(item.id);
   expect(attentionLines(view.get(), snap, width).map(l => l.text).join("\n")).toContain("Full original request");
-  const retained = { ...snap, attentionRead: { ...snap.attentionRead!, items: [] } };
+  if (!snap.attentionRead) throw new Error("Expected attentionRead on snapshot");
+  const retained = { ...snap, attentionRead: { ...snap.attentionRead, items: [] } };
   const resolved = attentionLines(view.get(), retained, width).map(l => l.text).join("\n");
   expect(resolved).toContain("Source record"); expect(resolved).not.toContain("Human requests");
   const caller = view.get();

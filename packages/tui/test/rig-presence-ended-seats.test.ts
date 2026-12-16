@@ -37,7 +37,8 @@ describe("workspaces-qtwx: the Explorer marks a rig of ended seats not live, thr
       const view = createViewState({ instanceId: "fixture", getSnapshot: () => snap });
       snap = await hydrateSnapshot(client, undefined, null, null, null, view.get());
 
-      const host = snap.hosts[0]!;
+      const host = snap.hosts[0];
+      if (!host) throw new Error("Expected local host");
       expect(host.reachable).toBe(true);
       const served = Object.fromEntries(host.rigs.map((r) => [r.name, r.hasLiveAgents]));
       expect(served).toEqual({ "failed-launch": false, "detached-seat": false, "unknown-seat": null, "live-seat": true });
@@ -46,7 +47,10 @@ describe("workspaces-qtwx: the Explorer marks a rig of ended seats not live, thr
       const line = (name: string) => {
         const row = screen.explorerRows.find((r) => r.key === `rig:${host.name}/${name}`);
         expect(row, `${name} in the Explorer`).toBeDefined();
-        return screen.lines[row!.y - 1]!.slice(0, screen.explorerWidth); // the Explorer column only, not the content pane
+        if (!row) throw new Error(`Expected ${name} in the Explorer`);
+        const rendered = screen.lines[row.y - 1];
+        if (rendered === undefined) throw new Error(`Expected rendered line for ${name}`);
+        return rendered.slice(0, screen.explorerWidth); // the Explorer column only, not the content pane
       };
       for (const name of ["failed-launch", "detached-seat", "live-seat"]) {
         expect(line(name), name).toContain("▦");

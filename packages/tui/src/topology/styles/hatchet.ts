@@ -40,7 +40,7 @@ export function drawNodeBox(canvas: GraphCanvas, p: PlacedNode, ctx: StyleContex
   let mx = p.x + 2;
   for (const seg of runtimeMarkSegs(p.node.data.runtime)) {
     canvas.text(mx, p.y + 2, seg.text, seg.token, seg.bold, );
-    if (seg.bg) for (let i = 0; i < seg.text.length; i++) canvas.set(mx + i, p.y + 2, seg.text[i]!, seg.token, seg.bold, seg.bg);
+    if (seg.bg) for (let i = 0; i < seg.text.length; i++) canvas.set(mx + i, p.y + 2, seg.text.charAt(i), seg.token, seg.bold, seg.bg);
     mx += seg.text.length;
   }
   const ctxText = ` ${p.node.data.contextUsedPercentage == null ? "—" : `${String(Math.round(p.node.data.contextUsedPercentage))}%`}`;
@@ -152,13 +152,18 @@ export function drawDetour(canvas: GraphCanvas, from: PlacedNode, to: PlacedNode
  * entry row, as drawDetour draws it) takes the innermost lane, so nested runs (one edge's span inside another's, the
  * same span in both directions included) draw without a crossing. Runs that only overlap may still cross, as ┼. */
 export function detourLanes(layout: GraphLayout): Map<string, number> {
+  const placedNode = (id: string): PlacedNode => {
+    const node = layout.byId.get(id);
+    if (!node) throw new Error(`Missing placed node in layout: ${id}`);
+    return node;
+  };
   const byColumn: Map<number, GraphEdge[]> = new Map();
   for (const e of detourEdges(layout)) {
-    const x = layout.byId.get(e.source)!.x;
+    const x = placedNode(e.source).x;
     byColumn.set(x, [...(byColumn.get(x) ?? []), e]);
   }
   const span = (e: GraphEdge) => {
-    const { sy, ty } = detourRows(layout.byId.get(e.source)!, layout.byId.get(e.target)!);
+    const { sy, ty } = detourRows(placedNode(e.source), placedNode(e.target));
     return Math.abs(ty - sy);
   };
   const lanes: Map<string, number> = new Map();

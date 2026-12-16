@@ -16,7 +16,7 @@ function replaceControlCharsWithSpace(text: string): string {
   let out = "";
   for (let i = 0; i < text.length; i++) {
     const code = text.charCodeAt(i);
-    out += code <= 0x1f || code === 0x7f ? " " : text[i]!;
+    out += code <= 0x1f || code === 0x7f ? " " : text.charAt(i);
   }
   return out;
 }
@@ -125,7 +125,9 @@ function parseText(text: string, final: boolean, skipLF = false): { events: Inpu
       i += 1;
       continue;
     }
-    const char = String.fromCodePoint(text.codePointAt(i)!);
+    const codePoint = text.codePointAt(i);
+    if (codePoint === undefined) throw new Error(`Expected code point at index ${String(i)}`);
+    const char = String.fromCodePoint(codePoint);
     if (char >= " ") events.push({ type: "char", ch: char });
     i += char.length;
   }
