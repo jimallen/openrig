@@ -5,6 +5,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { GitReadError } from "../domain/code-mode-exec/git-read/git-objects.js";
+import { hasEdgeWhiteSpaceComponent } from "../domain/code-mode-exec/git-read/repository-files.js";
 import { isWorkTreePath, type WorkTreeEntry, type WorkTreeFiles, type WorkTreeKind, type WorkTreePath, type WorkTreeStat } from "../domain/code-mode-exec/git-read/work-tree-files.js";
 import { openWorkspaceFileC4, walkSafePathUnderRoot } from "./code-mode-executor.js";
 
@@ -56,8 +57,10 @@ export class ConfinedWorkTreeFiles implements WorkTreeFiles {
 
   private checked(rel: WorkTreePath): string {
     if (!isWorkTreePath(rel)) throw new GitReadError("git_repo_denied", `work-tree path ${rel} is not a plain relative path`);
-    // The workspace walker trims its argument, so a name that starts or ends with white space would name a different file.
-    if (rel.trim() !== rel) throw new GitReadError("git_repo_unsupported", `work-tree path ${JSON.stringify(rel)} starts or ends with white space`);
+    // The workspace walker trims what it is given, so a component that starts or ends with white space would name a different file.
+    if (hasEdgeWhiteSpaceComponent(rel)) {
+      throw new GitReadError("git_repo_unsupported", `work-tree path ${JSON.stringify(rel)} has a component that starts or ends with white space`);
+    }
     return rel;
   }
 
