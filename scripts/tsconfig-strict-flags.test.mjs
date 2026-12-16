@@ -51,3 +51,13 @@ test("every project tsconfig resolves verbatimModuleSyntax: true (no package ove
     assert.equal(resolvedOptionsOf(project).verbatimModuleSyntax, true, `${project} must resolve verbatimModuleSyntax: true`);
   }
 });
+
+// workspaces-39r49 (L436, ce4d M3): no project tsconfig may override any of the shared strict flags back off.
+test("every project tsconfig resolves all shared strict compiler flags (no package override)", () => {
+  for (const project of projectTsconfigs) {
+    const resolved = resolvedOptionsOf(project);
+    for (const [option, value] of Object.entries(expected)) {
+      assert.equal(resolved[option], value, `${project} must resolve ${option}: ${String(value)}`);
+    }
+  }
+});
