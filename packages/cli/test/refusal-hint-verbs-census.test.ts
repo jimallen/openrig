@@ -188,14 +188,21 @@ function buildProgramEvaluator(
     }
     return false;
   };
+  const getDeclName = (decl: ts.SignatureDeclaration | ts.JSDocSignature): string | undefined =>
+    (ts.isFunctionDeclaration(decl) || ts.isFunctionExpression(decl) || ts.isMethodDeclaration(decl) ||
+      ts.isMethodSignature(decl) || ts.isGetAccessorDeclaration(decl) || ts.isSetAccessorDeclaration(decl)
+      ? decl.name?.getText()
+      : undefined);
+  const parentOf = (n: ts.Node): ts.Node | undefined => (ts.isSourceFile(n) ? undefined : n.parent);
   for (const file of scanFiles) {
     const collect = (node: ts.Node): void => {
-      if ((ts.isVariableDeclaration(node) || ts.isParameter(node) || ts.isPropertyDeclaration(node) || ts.isPropertySignature(node)) && node.name) {
+      if (ts.isVariableDeclaration(node) || ts.isParameter(node) || ts.isPropertyDeclaration(node) || ts.isPropertySignature(node)) {
         const target = symbolOf(node.name);
-        if (target && ((node.type && hasFetchType(node.type)) || ("initializer" in node && node.initializer &&
-            ts.isIdentifier(node.initializer) && node.initializer.text === "fetch" &&
-            checker.getSymbolAtLocation(node.initializer)?.declarations?.some((declaration) => declaration.getSourceFile().isDeclarationFile)))) storedFetch.add(target);
-        if (target && "initializer" in node && node.initializer) assignments.push({ target, value: node.initializer });
+        const initializer = ts.isPropertySignature(node) ? undefined : node.initializer;
+        if (target && ((node.type && hasFetchType(node.type)) || (initializer &&
+            ts.isIdentifier(initializer) && initializer.text === "fetch" &&
+            checker.getSymbolAtLocation(initializer)?.declarations?.some((declaration) => declaration.getSourceFile().isDeclarationFile)))) storedFetch.add(target);
+        if (target && initializer) assignments.push({ target, value: initializer });
       }
       if (ts.isBindingElement(node) && ts.isObjectBindingPattern(node.parent) && ts.isIdentifier(node.name)) {
         const owner = node.parent.parent;
@@ -252,7 +259,7 @@ function buildProgramEvaluator(
             const supplied = checker.getResolvedSignature(argument)?.declaration;
             const owner = supplied?.parent;
             const source = supplied ? path.relative(root, supplied.getSourceFile().fileName).split(path.sep).join("/") : "";
-            const method = supplied && "name" in supplied ? supplied.name?.getText() : undefined;
+            const method = supplied ? getDeclName(supplied) : undefined;
             if (!isDaemonMethod(source, owner && ts.isClassDeclaration(owner) ? owner.name?.text : undefined, method) || method !== "homeFetch") return;
             const parameter = target.parameters[index];
             const symbol = parameter && symbolOf(parameter.name);
@@ -331,7 +338,7 @@ function buildProgramEvaluator(
         if (declaration) {
           const owner = declaration.parent;
           const source = path.relative(root, declaration.getSourceFile().fileName).split(path.sep).join("/");
-          const method = "name" in declaration ? declaration.name?.getText() : undefined;
+          const method = getDeclName(declaration);
           const alias = ts.isIdentifier(node.expression) ? checker.getSymbolAtLocation(node.expression) : undefined;
           let structuralClient = false;
           let invoked: ts.Expression = node.expression;
@@ -343,7 +350,7 @@ function buildProgramEvaluator(
           }
           const direct = (alias !== undefined && homeFetchAliases.has(alias)) ||
               structuralClient ||
-              isDaemonMethod(source, owner && ts.isClassDeclaration(owner) ? owner.name?.text : undefined, method) ||
+              isDaemonMethod(source, ts.isClassDeclaration(owner) ? owner.name?.text : undefined, method) ||
               isRemoteDaemonOp(source, method);
           calls.push({ node, declaration, direct, source: relative });
           if (direct) reached.add(containing);
@@ -401,18 +408,21 @@ function buildProgramEvaluator(
   const baseFiles = new Set([...reached].map((node) => path.relative(root, node.getSourceFile().fileName).split(path.sep).join("/")));
   const baseSites: Map<string, number> = new Map();
   function recordSiteInto(targetSites: Map<string, number>, node: ts.Node, source: string, method: string): void {
-    let enclosing: ts.Node | undefined = node.parent;
+    let enclosing: ts.Node | undefined = parentOf(node);
     let name = "<module>";
     while (enclosing) {
-      if (ts.isFunctionLike(enclosing) && "name" in enclosing && enclosing.name) {
-        name = enclosing.name.getText();
-        break;
+      if (ts.isFunctionLike(enclosing)) {
+        const fnName = getDeclName(enclosing);
+        if (fnName) {
+          name = fnName;
+          break;
+        }
       }
       if ((ts.isArrowFunction(enclosing) || ts.isFunctionExpression(enclosing)) && ts.isVariableDeclaration(enclosing.parent)) {
         name = enclosing.parent.name.getText();
         break;
       }
-      enclosing = enclosing.parent;
+      enclosing = parentOf(enclosing);
     }
     const key = `${source}:${name}:${method}`;
     targetSites.set(key, (targetSites.get(key) ?? 0) + 1);
@@ -422,8 +432,7 @@ function buildProgramEvaluator(
     let invoked: ts.Expression = node.expression;
     while (ts.isParenthesizedExpression(invoked) || ts.isAsExpression(invoked) || ts.isTypeAssertionExpression(invoked) ||
       ts.isNonNullExpression(invoked) || ts.isSatisfiesExpression(invoked)) invoked = invoked.expression;
-    const method = "name" in declaration ? declaration.name?.getText() ?? (ts.isPropertyAccessExpression(invoked) ? invoked.name.text : invoked.getText()) :
-      ts.isPropertyAccessExpression(invoked) ? invoked.name.text : invoked.getText();
+    const method = getDeclName(declaration) ?? (ts.isPropertyAccessExpression(invoked) ? invoked.name.text : invoked.getText());
     recordSiteInto(baseSites, node, source, method);
   }
   // A reference cannot replace a call's count: that would hide the newly injected site.
@@ -433,7 +442,7 @@ function buildProgramEvaluator(
   // listed in KNOWN_NON_DAEMON_API_ORIGINS (or non-/api routes and opaque non-daemon params) are excluded.
   const daemonWrappers: Set<ts.Node> = new Set();
   const isClient = (node: ts.Node): boolean => {
-    for (let current: ts.Node | undefined = node; current; current = current.parent) {
+    for (let current: ts.Node | undefined = node; current; current = parentOf(current)) {
       if (ts.isClassDeclaration(current)) {
         const source = path.relative(root, current.getSourceFile().fileName).split(path.sep).join("/");
         return current.name?.text === "DaemonClient" && /packages\/(cli\/src\/client|tui\/src\/daemon-client)\.ts$/.test(source);
@@ -446,25 +455,25 @@ function buildProgramEvaluator(
         (ts.isCallExpression(node.parent) && node.parent.expression === node && node.parent.arguments.some((arg) => arg.getText().includes("/api/"))))) daemonWrappers.add(declaration);
   }
   const inDaemonWrapper = (node: ts.Node): boolean => {
-    for (let current: ts.Node | undefined = node.parent; current; current = current.parent) {
+    for (let current: ts.Node | undefined = parentOf(node); current; current = parentOf(current)) {
       if (daemonWrappers.has(current)) return true;
       if (ts.isVariableDeclaration(current) && current.initializer && ts.isArrowFunction(current.initializer) &&
           current.type && hasFetchType(current.type)) {
         const symbol = symbolOf(current.name);
         // A callback installed as a daemon client's fetch is invoked by that client.
         const file = current.getSourceFile();
-        let installed = false;
+        const installState = { installed: false };
         const findInstall = (n: ts.Node): void => {
           if (ts.isNewExpression(n) && n.expression.getText() === "DaemonClient" &&
               n.arguments?.some((arg) => {
                 let found = false;
                 const find = (child: ts.Node): void => { if (symbolOf(child) === symbol) found = true; ts.forEachChild(child, find); };
                 find(arg); return found;
-              })) installed = true;
+              })) installState.installed = true;
           ts.forEachChild(n, findInstall);
         };
         findInstall(file);
-        if (installed) return true;
+        if (installState.installed) return true;
       }
     }
     return false;
@@ -687,7 +696,7 @@ function buildProgramEvaluator(
     if (ts.isPropertyAccessExpression(cur) && (cur.name.text === "OPENRIG_URL" || cur.name.text === "RIGGED_URL")) {
       return isEnvObj(cur.expression);
     }
-    if (ts.isElementAccessExpression(cur) && cur.argumentExpression && ts.isStringLiteralLike(cur.argumentExpression) &&
+    if (ts.isElementAccessExpression(cur) && ts.isStringLiteralLike(cur.argumentExpression) &&
         (cur.argumentExpression.text === "OPENRIG_URL" || cur.argumentExpression.text === "RIGGED_URL")) {
       return isEnvObj(cur.expression);
     }

@@ -83,7 +83,10 @@ function handleGatewayGuidedRefusal(
 export async function daemonHumanReadiness(entityId: string): Promise<HumanReadinessView> {
   try {
     const { DaemonClient } = await import("../client.js");
-    const response = await new DaemonClient().get<{ ok?: boolean; readiness?: HumanReadinessView; error?: unknown; message?: unknown }>(
+    type WireHumanReadiness = Omit<HumanReadinessView, "connector"> & {
+      connector?: { kind: string; ref: string } | null;
+    };
+    const response = await new DaemonClient().get<{ ok?: boolean; readiness?: WireHumanReadiness | null; error?: unknown; message?: unknown } | null>(
       `/api/gateway/human/${encodeURIComponent(entityId)}/readiness`,
     );
     if (isGuidedRedirect(response) || isDaemonRefusal(response)) {
@@ -94,17 +97,28 @@ export async function daemonHumanReadiness(entityId: string): Promise<HumanReadi
       throw new Error(`HTTP ${String(response.status)}: ${detail || "readiness request refused"}`);
     }
     const readiness = response.data?.readiness;
+    const connector = readiness?.connector;
     if (response.data?.ok !== true || !readiness
       || !["ready", "not-ready", "indeterminate"].includes(readiness.state)
       || [readiness.configured, readiness.enabled, readiness.active].some((value) => value !== null && typeof value !== "boolean")
       || readiness.ready !== (readiness.state === "ready")
       || typeof readiness.reason !== "string" || !readiness.reason.trim()
       || (readiness.nextAction !== null && typeof readiness.nextAction !== "string")
-      || (readiness.connector !== undefined && (!readiness.connector || typeof readiness.connector.kind !== "string" || typeof readiness.connector.ref !== "string"))
+      || (connector !== undefined && (!connector || typeof connector.kind !== "string" || typeof connector.ref !== "string"))
       || (readiness.checkedAt !== undefined && typeof readiness.checkedAt !== "string")) {
       throw new Error("HTTP 200: malformed delivery readiness response");
     }
-    return readiness;
+    return {
+      state: readiness.state,
+      configured: readiness.configured,
+      enabled: readiness.enabled,
+      active: readiness.active,
+      ready: readiness.ready,
+      ...(connector ? { connector } : {}),
+      reason: readiness.reason,
+      nextAction: readiness.nextAction,
+      ...(readiness.checkedAt !== undefined ? { checkedAt: readiness.checkedAt } : {}),
+    };
   } catch (error) {
     if (error instanceof GuidedGatewayRefusalError) throw error;
     return {

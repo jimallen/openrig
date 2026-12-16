@@ -48,14 +48,12 @@ interface PsEntry {
   isArchived?: boolean;
 }
 
-interface NodeEntry {
+interface NodeEntryBase {
   conversationSize?: { state: "known"; bytes: number } | { state: "unknown"; reason: string };
   /** The nodes-table row id the daemon serves beside `logicalId` (the pod.member
    *  address, e.g. "exec.em"). Optional: a daemon older than this field omits it. */
   nodeId?: string;
   seatCredentialReady?: boolean | null;
-  rigId: string;
-  rigName: string;
   logicalId: string;
   podId: string | null;
   podNamespace?: string | null;
@@ -138,6 +136,16 @@ interface NodeEntry {
    *  fallback when no agentActivity sample exists. */
   startupCompletedAt?: string | null;
   [key: string]: unknown;
+}
+
+interface NodeEntry extends NodeEntryBase {
+  rigId: string;
+  rigName: string;
+}
+
+interface WireNodeEntry extends NodeEntryBase {
+  rigId?: string;
+  rigName?: string;
 }
 
 // L3-followup: human-output budgets bound default terminal output for hosts
@@ -852,23 +860,25 @@ function summarizeNodes(entries: NodeEntry[]): {
 
 // Compact rig-level lifecycle codes for the rig table header (3-char fixed width).
 function abbrevRigLifecycle(state: PsEntry["lifecycleState"] | undefined): string {
-  if (!state) return "—";
-  if (state === "running") return "run";
-  if (state === "recoverable") return "rec";
-  if (state === "stopped") return "stp";
-  if (state === "degraded") return "deg";
-  if (state === "attention_required") return "att";
-  return "—";
+  switch (state) {
+    case "running": return "run";
+    case "recoverable": return "rec";
+    case "stopped": return "stp";
+    case "degraded": return "deg";
+    case "attention_required": return "att";
+    default: return "—";
+  }
 }
 
 // Compact per-node lifecycle codes for the nodes table.
 function abbrevNodeLifecycle(state: NodeEntry["lifecycleState"] | undefined): string {
-  if (!state) return "—";
-  if (state === "running") return "run";
-  if (state === "recoverable") return "rec";
-  if (state === "detached") return "det";
-  if (state === "attention_required") return "att";
-  return "—";
+  switch (state) {
+    case "running": return "run";
+    case "recoverable": return "rec";
+    case "detached": return "det";
+    case "attention_required": return "att";
+    default: return "—";
+  }
 }
 
 /**
@@ -1237,7 +1247,7 @@ Exit codes:
         console.log(`... and ${String(remaining)} more rig${remaining === 1 ? "" : "s"} (truncated at ${String(HUMAN_RIG_BUDGET)}).`);
         console.log("Run 'rig ps --full' to see all, or 'rig ps --filter lifecycleState=attention_required' to narrow.");
       } else if (truncated) {
-        const remaining = filtered.length - (limit ?? 0);
+        const remaining = filtered.length - limit;
         console.log(`... and ${String(remaining)} more rig${remaining === 1 ? "" : "s"} (--limit ${String(limit)}).`);
       }
     });
@@ -1278,7 +1288,7 @@ async function handleNodes(
   const nodesQuery = opts.full ? "?full=true" : "";
   const allNodes: NodeEntry[] = [];
   for (const rig of effectiveRigs) {
-    const nodesRes = await client.get<NodeEntry[]>(`/api/rigs/${encodeURIComponent(rig.rigId)}/nodes${nodesQuery}`, requestHeaders ? { headers: requestHeaders } : undefined);
+    const nodesRes = await client.get<WireNodeEntry[]>(`/api/rigs/${encodeURIComponent(rig.rigId)}/nodes${nodesQuery}`, requestHeaders ? { headers: requestHeaders } : undefined);
     const partial = allNodes.length > 0 ? { entries: allNodes } : undefined;
     if (reportGuidedRedirect(nodesRes, Boolean(opts.json), partial)) return;
     if (emitPsJsonRefusal(nodesRes, opts.json, partial)) return;
@@ -1448,7 +1458,7 @@ async function handleNodes(
     console.log(`... and ${String(remaining)} more node${remaining === 1 ? "" : "s"} (truncated at ${String(HUMAN_NODE_BUDGET)}).`);
     console.log("Run 'rig ps --nodes --full' to see all, or '--filter lifecycleState=attention_required' to narrow.");
   } else if (limitTruncated) {
-    const remaining = filtered.length - (limit ?? 0);
+    const remaining = filtered.length - limit;
     console.log(`... and ${String(remaining)} more node${remaining === 1 ? "" : "s"} (--limit ${String(limit)}).`);
   }
 }
@@ -1821,7 +1831,7 @@ async function runFanOutPs(
         // --full (the invariant's last rung; validated as -A-only upstream).
         const nodes: NodeEntry[] = [];
         for (const rig of rigs) {
-          const nodesRes = await client.get<NodeEntry[]>(`/api/rigs/${encodeURIComponent(rig.rigId)}/nodes`);
+          const nodesRes = await client.get<WireNodeEntry[]>(`/api/rigs/${encodeURIComponent(rig.rigId)}/nodes`);
           const nodeDecoded = decodeRefusalPayload(nodesRes.data);
           const nodeRec = asPlainRecord(nodeDecoded);
           const nodeErrToken = typeof nodeRec?.["error"] === "string" && nodeRec["error"].trim() !== "" ? nodeRec["error"].trim() : null;
@@ -1868,7 +1878,7 @@ async function runFanOutPs(
       if (opts.rig) {
         narrowed = narrowed.filter((e) => {
           const rowName = Object.entries(e).find(([k]) => k === "name")?.[1];
-          return (e.rigName ?? (typeof rowName === "string" ? rowName : undefined)) === opts.rig;
+          return (e.rigName || (typeof rowName === "string" ? rowName : undefined)) === opts.rig;
         });
       }
       if (opts.session) narrowed = narrowed.filter((n) => n.canonicalSessionName === opts.session);

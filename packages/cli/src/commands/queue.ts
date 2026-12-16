@@ -240,7 +240,7 @@ export async function waitForDeliveryOutcome(
   let row: QueueRow = {};
   for (;;) {
     try {
-      const response = await client.get<QueueRow>(`/api/queue/${encodeURIComponent(qitemId)}`);
+      const response = await client.get<QueueRow | null | undefined>(`/api/queue/${encodeURIComponent(qitemId)}`);
       const payload = decodeRefusalPayload(response.data);
       const hintLine = refusalHintLine(payload);
       if (response.status !== 200 || hintLine !== null) {
@@ -488,7 +488,7 @@ async function settleReceiptHost(client: DaemonClient, receipt: ReceiptContext):
   if (!receipt.remoteHost) return receipt;
   let selfHostId: string | undefined;
   try {
-    const health = await client.get<{ selfHostId?: unknown }>("/healthz", { timeoutMs: 1_000 });
+    const health = await client.get<{ selfHostId?: unknown } | null | undefined>("/healthz", { timeoutMs: 1_000 });
     if (health.status === 200 && typeof health.data?.selfHostId === "string" && health.data.selfHostId.trim()) selfHostId = health.data.selfHostId;
   } catch { /* An unreadable id must not change or fail the write's output. */ }
   if (selfHostId === receipt.remoteHost) return { ...receipt, remoteHost: undefined };
@@ -524,7 +524,7 @@ async function printQueueItemResult(
     if (!json && handleHumanQueueRefusal(body, status)) return;
     let selfHostId: string | undefined;
     try {
-      const health = await client.get<{ selfHostId?: unknown }>("/healthz", { timeoutMs: 1_000 });
+      const health = await client.get<{ selfHostId?: unknown } | null | undefined>("/healthz", { timeoutMs: 1_000 });
       if (health.status === 200 && typeof health.data?.selfHostId === "string" && health.data.selfHostId.trim()) {
         selfHostId = health.data.selfHostId;
       }
@@ -992,7 +992,7 @@ export function queueCommand(depsOverride?: QueueDeps): Command {
         const receipt = writeReceipt(opts.full, {
           verb: "create", nudgeSuppressed: opts.nudge === false, idGiven: opts.id !== undefined, remoteHost: remoteHostOf(hostResolved.hostId),
         });
-        const res = await client.post<Record<string, unknown>>("/api/queue/create", {
+        const res = await client.post<Record<string, unknown> | null | undefined>("/api/queue/create", {
           ...(managedSource === undefined ? { sourceSession: source } : {}),
           qitemId,
           destinationSession: hostResolved.destination,
@@ -1046,7 +1046,7 @@ export function queueCommand(depsOverride?: QueueDeps): Command {
           if (reportGuidedRedirect(res, opts.json ?? false)) return;
           if ((opts.json ?? false) && printJsonRefusal(res.data)) return;
           if (!(opts.json ?? false) && handleHumanQueueRefusal(res.data, res.status)) return;
-          const created = res.data;
+          const created = res.data ?? {};
           const qitemId = typeof created["qitemId"] === "string" ? created["qitemId"] : null;
           const delivery = qitemId
             ? await waitForDeliveryOutcome(client, qitemId, deps.deliveryVerify, { destinationSession: hostResolved.destination, nudge: opts.nudge })

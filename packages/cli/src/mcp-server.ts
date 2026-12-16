@@ -384,7 +384,7 @@ export function createMcpServer(client: DaemonClient): McpServer {
     async ({ rigName, body }) => {
       try {
         // Resolve rig name → ID
-        const summaryRes = await client.get<{ id: string; name: string }[]>("/api/rigs/summary");
+        const summaryRes = await client.get<{ id: string; name: string }[] | null | undefined>("/api/rigs/summary");
         if (summaryRes.status >= 400 || isGuidedRedirect(summaryRes) || refusalHintLine(summaryRes.data) !== null || (summaryRes.data != null && !Array.isArray(summaryRes.data))) {
           return { ...mapResult(summaryRes), isError: true as const };
         }
@@ -424,7 +424,7 @@ export function createMcpServer(client: DaemonClient): McpServer {
     async ({ rigName }) => {
       try {
         // Resolve rig name → ID
-        const summaryRes = await client.get<{ id: string; name: string }[]>("/api/rigs/summary");
+        const summaryRes = await client.get<{ id: string; name: string }[] | null | undefined>("/api/rigs/summary");
         if (summaryRes.status >= 400 || isGuidedRedirect(summaryRes) || refusalHintLine(summaryRes.data) !== null || (summaryRes.data != null && !Array.isArray(summaryRes.data))) {
           return { ...mapResult(summaryRes), isError: true as const };
         }

@@ -474,7 +474,7 @@ describe("workspaces-2kk9: gc rechecks owner presence", () => {
     vi.stubEnv("OPENRIG_URL", "http://192.0.2.1:7433");
     vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", "fixture-token");
     const daemon = await createDaemon({ dbPath: ":memory:" });
-    let server!: ServerType;
+    let server: ServerType | undefined;
     try {
       const rig = daemon.deps.rigRepo.createRig("khm-nits");
       const first = daemon.deps.rigRepo.addNode(rig.id, logicalId("k.l-m.n"), { cwd: f.repo });
@@ -501,7 +501,10 @@ describe("workspaces-2kk9: gc rechecks owner presence", () => {
       expect((await check())?.outcome).toBe("would-remove");
       expect(fs.existsSync(tree)).toBe(true);
     } finally {
-      if (server) await new Promise<void>((resolve, reject) => server.close((err) => err ? reject(err) : resolve()));
+      if (server) {
+        const running = server;
+        await new Promise<void>((resolve, reject) => running.close((err) => err ? reject(err) : resolve()));
+      }
       daemon.contextMonitor.stop(); daemon.eventLoopMonitor.stop(); daemon.deps.seatActivityService?.stop(); daemon.db.close();
       vi.unstubAllEnvs();
     }
@@ -516,7 +519,7 @@ describe("workspaces-2kk9: gc rechecks owner presence", () => {
     vi.stubEnv("OPENRIG_URL", "http://192.0.2.1:7433");
     vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", "fixture-token");
     const daemon = await createDaemon({ dbPath: ":memory:" });
-    let server!: ServerType;
+    let server: ServerType | undefined;
     try {
       const rig = daemon.deps.rigRepo.createRig("khm-private");
       const node = daemon.deps.rigRepo.addNode(rig.id, logicalId("a.b.c"), { cwd: f.repo });
@@ -549,7 +552,10 @@ describe("workspaces-2kk9: gc rechecks owner presence", () => {
       expect(verdictOf(otherRig.report, tree)?.outcome).toBe("would-remove");
       expect(fs.existsSync(tree)).toBe(true);
     } finally {
-      if (server) await new Promise<void>((resolve, reject) => server.close((err) => err ? reject(err) : resolve()));
+      if (server) {
+        const running = server;
+        await new Promise<void>((resolve, reject) => running.close((err) => err ? reject(err) : resolve()));
+      }
       daemon.contextMonitor.stop(); daemon.eventLoopMonitor.stop(); daemon.deps.seatActivityService?.stop(); daemon.db.close();
       vi.unstubAllEnvs();
     }
@@ -563,7 +569,7 @@ describe("workspaces-2kk9: gc rechecks owner presence", () => {
     vi.stubEnv("OPENRIG_NO_KERNEL", "1");
     vi.stubEnv("OPENRIG_URL", "http://192.0.2.1:7433");
     const daemon = await createDaemon({ dbPath: ":memory:" });
-    let server!: ServerType;
+    let server: ServerType | undefined;
     try {
       const activeRig = daemon.deps.rigRepo.createRig("active-gc");
       const active = daemon.deps.rigRepo.addNode(activeRig.id, logicalId("build.active"));
@@ -590,7 +596,10 @@ describe("workspaces-2kk9: gc rechecks owner presence", () => {
       expect(verdictOf(removed.report, activeTree)?.outcome).toBe("removed");
       expect(verdictOf(removed.report, archivedTree)?.outcome).toBe("removed");
     } finally {
-      if (server) await new Promise<void>((resolve, reject) => server.close((err) => err ? reject(err) : resolve()));
+      if (server) {
+        const running = server;
+        await new Promise<void>((resolve, reject) => running.close((err) => err ? reject(err) : resolve()));
+      }
       daemon.contextMonitor.stop(); daemon.eventLoopMonitor.stop(); daemon.deps.seatActivityService?.stop(); daemon.db.close();
       vi.unstubAllEnvs();
     }
@@ -750,7 +759,10 @@ describe("workspaces-48op owner presence through the worktree parser", () => {
     const log = console.log;
     const previousExit = process.exitCode;
     console.log = (...values: unknown[]) => void logs.push(values.join(" "));
-    process.exitCode = undefined;
+    const resetExitCode = (): void => {
+      process.exitCode = undefined;
+    };
+    resetExitCode();
     try {
       await p.parseAsync(["node", "rig", "worktree", ...args, "--repo", repo, "--json"]);
       expect(process.exitCode ?? 0).toBe(0);

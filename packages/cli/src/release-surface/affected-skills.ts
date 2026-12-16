@@ -46,13 +46,13 @@ export function toSegments(token: string): string[] {
  */
 export function expandChangedSurface(diff: SurfaceDiff): Set<string> {
   const set: Set<string> = new Set();
-  for (const cmd of diff.added_commands ?? []) {
+  for (const cmd of diff.added_commands) {
     if (cmd.name) set.add(cmd.name);
-    for (const sub of cmd.subcommands ?? []) {
+    for (const sub of cmd.subcommands) {
       if (sub) set.add(`${cmd.name} ${sub}`);
     }
   }
-  for (const entry of diff.added_flags ?? []) {
+  for (const entry of diff.added_flags) {
     if (entry.command) set.add(entry.command);
     for (const sub of entry.subcommands ?? []) {
       if (sub) set.add(`${entry.command} ${sub}`);
@@ -104,7 +104,7 @@ export function computeAffectedSkills(diff: SurfaceDiff, skills: SkillIndexEntry
   const changed = expandChangedSurface(diff);
   const affected: Set<string> = new Set();
   for (const skill of skills) {
-    const hit = (skill.cliSurfacesReferenced ?? []).some((token) =>
+    const hit = skill.cliSurfacesReferenced.some((token) =>
       skillTokenMatches(token, changed),
     );
     if (hit) affected.add(skill.name);
@@ -127,7 +127,7 @@ export function parseCliSurfaces(skillMarkdown: string): string[] {
   } catch {
     return [];
   }
-  const field = (meta as { metadata?: { cli_surfaces_referenced?: unknown } })
+  const field = (meta as { metadata?: { cli_surfaces_referenced?: unknown } } | null | undefined)
     ?.metadata?.cli_surfaces_referenced;
   if (!Array.isArray(field)) return [];
   return field.filter((value): value is string => typeof value === "string");

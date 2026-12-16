@@ -171,14 +171,13 @@ function emitFollowGuidedRefusal(
 }
 
 async function readStreamGuidedRefusal(
-  response: Response,
+  response: Pick<Response, "ok"> & Partial<Pick<Response, "status" | "headers" | "text" | "clone">>,
 ): Promise<{ status: number; body: unknown } | null> {
   const status = typeof response.status === "number" ? response.status : (response.ok ? 200 : 500);
   const contentType = typeof response.headers?.get === "function" ? (response.headers.get("content-type") ?? "") : "";
   const mayBeJsonRefusal = !response.ok || /\bjson\b/i.test(contentType) || contentType.includes("text/plain");
   if (!mayBeJsonRefusal || typeof response.text !== "function") return null;
-  const readable = response.ok && typeof response.clone === "function" ? response.clone() : response;
-  const text = await readable.text().catch(() => "");
+  const text = await (response.ok && typeof response.clone === "function" ? response.clone().text() : response.text()).catch(() => "");
   const payload = decodeRefusalPayload(text);
   if (isGuidedRedirect({ status, data: payload }) || isDaemonRefusal({ status, data: payload })) {
     return { status, body: payload };
@@ -190,7 +189,7 @@ async function fetchSnapshot(
   client: DaemonClient,
   instanceId: string,
 ): Promise<{ ok: true; snapshot: SnapshotResult } | { ok: false; status: number; body: unknown }> {
-  const res = await client.get<{ instance?: FollowInstanceView; trail?: FollowTrailRow[] }>(
+  const res = await client.get<{ instance?: FollowInstanceView; trail?: FollowTrailRow[] } | null>(
     `/api/workflow/${encodeURIComponent(instanceId)}/trace`,
   );
   const payload = decodeRefusalPayload(res.data);
@@ -246,14 +245,15 @@ export async function followInstance(
     //    the snapshot has rendered.
     const sseUrl = `${client.baseUrl}/api/workflow/sse`;
     // workspaces-8m9u: through DaemonClient, the one chokepoint to this home's daemon (no token since workspaces-06u5), on the same transport (io.fetchImpl, verified).
-    const streamFetch = new DaemonClient(client.baseUrl, io.fetchImpl ? { fetchImpl: io.fetchImpl } : undefined).homeFetch();
+    const streamFetch = new DaemonClient(client.baseUrl, { fetchImpl: io.fetchImpl }).homeFetch();
     const streamHeaders = { Accept: "text/event-stream" };
     let streamRes: Response | null = null;
-    let streamRefusalExit: number | null = null;
+    const streamRefusal: { exit: number | null } = { exit: null };
+    const getStreamRefusalExit = (): number | null => streamRefusal.exit;
     const consumeStreamRefusal = async (response: Response): Promise<void> => {
       const refusal = await readStreamGuidedRefusal(response);
       if (refusal) {
-        streamRefusalExit = emitFollowGuidedRefusal(refusal.status, refusal.body, opts.json, io);
+        streamRefusal.exit = emitFollowGuidedRefusal(refusal.status, refusal.body, opts.json, io);
       }
     };
     try {
@@ -261,12 +261,14 @@ export async function followInstance(
         headers: streamHeaders,
         signal: aborter.signal,
       }, { timeoutMs: streamConnectTimeoutMs, timeoutMessage: "Workflow stream connection timed out.", consumeResponse: consumeStreamRefusal });
-      if (streamRefusalExit !== null) return streamRefusalExit;
+      const initialRefusalExit = getStreamRefusalExit();
+      if (initialRefusalExit !== null) return initialRefusalExit;
       if (!streamRes.ok || !streamRes.body) streamRes = null;
     } catch {
       streamRes = null;
     }
-    if (streamRefusalExit !== null) return streamRefusalExit;
+    const postConnectRefusalExit = getStreamRefusalExit();
+    if (postConnectRefusalExit !== null) return postConnectRefusalExit;
 
     // 2. Snapshot + render.
     const snap = await fetchSnapshot(client, instanceId);
@@ -287,7 +289,7 @@ export async function followInstance(
 
     let reconnectsLeft = maxReconnects;
     // 3. Stream loop with honest degradation.
-    while (true) {
+    for (;;) {
       if (streamRes?.body) {
         const outcome = await consumeStream(streamRes.body, instanceId, seenClosures, io, opts.json);
         if (outcome !== null) return outcome;
@@ -302,7 +304,8 @@ export async function followInstance(
             headers: streamHeaders,
             signal: aborter.signal,
           }, { timeoutMs: streamConnectTimeoutMs, timeoutMessage: "Workflow stream connection timed out.", consumeResponse: consumeStreamRefusal });
-          if (streamRefusalExit !== null) return streamRefusalExit;
+          const retryRefusalExit = getStreamRefusalExit();
+          if (retryRefusalExit !== null) return retryRefusalExit;
           if (retry.ok && retry.body) {
             streamRes = retry;
             continue;
@@ -310,12 +313,13 @@ export async function followInstance(
         } catch {
           // fall through to next reconnect / poll fallback
         }
-        if (streamRefusalExit !== null) return streamRefusalExit;
+        const postRetryRefusalExit = getStreamRefusalExit();
+        if (postRetryRefusalExit !== null) return postRetryRefusalExit;
         continue;
       }
     // 4. Poll fallback — announced, never silent (the chatroom rule).
     io.err(`stream unavailable — degrading to poll fallback every ${String(Math.round(pollIntervalMs / 1000))}s`);
-    while (true) {
+    for (;;) {
       await io.sleep(pollIntervalMs);
       const poll = await fetchSnapshot(client, instanceId);
       if (!poll.ok) {
@@ -361,7 +365,7 @@ async function consumeStream(
   const decoder = new TextDecoder();
   let buffer = "";
   try {
-    while (true) {
+    for (;;) {
       const { done, value } = await reader.read();
       if (done) return null;
       buffer += decoder.decode(value, { stream: true });

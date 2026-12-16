@@ -163,7 +163,7 @@ async function fetchSourceTranscriptViaDaemon(
   // that adds the daemon route.
   const path = `/api/transcripts/${encodeURIComponent(session)}/full`;
   // workspaces-omm9: /api/transcripts is behind the terminal guard; DaemonClient sends this home's token (workspaces-1tob).
-  const response = await client.get<{ content: string; cwd?: string | null }>(path);
+  const response = await client.get<{ content?: string | null; cwd?: string | null } | null | undefined>(path);
   const payload = decodeRefusalPayload(response.data);
   const hint = refusalHintLine(payload);
   if (isGuidedRedirect(response) || hint !== null) {

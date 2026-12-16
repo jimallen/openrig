@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import { ESLint } from "eslint";
 import tseslint from "typescript-eslint";
-import config, { NO_CONFUSING_VOID_EXPRESSION_FILES, NO_NON_NULL_ASSERTION_FILES } from "../eslint.config.mjs";
+import config, { NO_CONFUSING_VOID_EXPRESSION_FILES, NO_NON_NULL_ASSERTION_FILES, NO_UNNECESSARY_CONDITION_FILES } from "../eslint.config.mjs";
 import {
   BASE_ENV, DAEMON_TEST_SHARDS_ENV, DAEMON_TEST_SHARD_MIN_FILES, DEFAULT_DAEMON_TEST_SHARDS, DEFAULT_MEMORY_GB, GROUPS, MEMORY_ENV,
   REST_PEAK_GB, SUPPRESSIONS_FILE, WIDE_CAP_DAEMON_TEST_SHARDS, baseRef, cacheKey, checkRecord, daemonTestShardsCount, eslintExtraArgs,
@@ -160,6 +160,63 @@ test("oi4t.23.60: no-confusing-void-expression is enabled at error on its positi
   assert.ok(
     result.messages.some((m) => m.ruleId === ruleName),
     `${ruleName} control must fire on concise void-returning arrow`,
+  );
+});
+
+test("oi4t.23.88+: no-unnecessary-condition is enabled at error on cohort files, off on JS, and detects a violation", async () => {
+  const eslint = new ESLint({ cwd: ROOT });
+  const ruleName = "@typescript-eslint/no-unnecessary-condition";
+  const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
+  assert.ok(javascript.rules[ruleName] === undefined || OFF.has(severity(javascript.rules[ruleName])), `${ruleName} must stay off JavaScript`);
+  assert.ok(NO_UNNECESSARY_CONDITION_FILES.length >= 30);
+  const slice_workspaces_oi4t_23_88_files = [
+    "packages/cli/src/commands/workflow.ts",
+    "packages/cli/src/commands/up.ts",
+    "packages/cli/src/commands/walk.ts",
+    "packages/cli/test/refusal-hint-verbs-census.test.ts",
+    "packages/cli/src/commands/context.ts",
+    "packages/cli/src/commands/workflow-follow.ts",
+    "packages/cli/src/commands/bootstrap.ts",
+    "packages/cli/src/commands/ps.ts",
+    "packages/cli/src/cli-error.ts",
+    "packages/cli/src/commands/host.ts",
+    "packages/cli/src/commands/send.ts",
+    "packages/cli/src/lib/scope/scope-fs.ts",
+    "packages/cli/src/commands/chatroom.ts",
+    "packages/cli/src/commands/gateway.ts",
+    "packages/cli/src/commands/queue.ts",
+    "packages/cli/src/commands/whoami.ts",
+    "packages/cli/src/release-surface/affected-skills.ts",
+    "packages/cli/src/commands/agent-image.ts",
+    "packages/cli/src/commands/bundle.ts",
+    "packages/cli/src/commands/provider.ts",
+    "packages/cli/src/commands/restore-check.ts",
+    "packages/cli/src/commands/specs.ts",
+    "packages/cli/src/commands/start.ts",
+    "packages/cli/src/mcp-server.ts",
+    "packages/cli/test/worktree-gc.test.ts",
+    "packages/cli/src/commands/env.ts",
+    "packages/cli/src/commands/plugin.ts",
+    "packages/cli/src/commands/project-worker.ts",
+    "packages/cli/src/commands/restore-packet.ts",
+    "packages/cli/src/commands/rig.ts",
+  ];
+  for (const relPath of slice_workspaces_oi4t_23_88_files) {
+    assert.ok(NO_UNNECESSARY_CONDITION_FILES.includes(relPath), `workspaces-oi4t.23.88 file missing from NO_UNNECESSARY_CONDITION_FILES: ${relPath}`);
+  }
+  for (const rel of NO_UNNECESSARY_CONDITION_FILES) {
+    const cfg = await eslint.calculateConfigForFile(join(ROOT, rel));
+    assert.equal(severity(cfg.rules[ruleName]), 2, `${ruleName} must be enabled at error on ${rel}`);
+  }
+  const probeFile = join(ROOT, NO_UNNECESSARY_CONDITION_FILES[0]);
+  const original = readFileSync(probeFile, "utf8");
+  const [result] = await eslint.lintText(
+    `${original}\nexport function oi4tUcProbe(x: { a: number }): number { return x ? x.a : 0; }\n`,
+    { filePath: probeFile },
+  );
+  assert.ok(
+    result.messages.some((m) => m.ruleId === ruleName),
+    `${ruleName} control must fire on always-truthy object condition`,
   );
 });
 
