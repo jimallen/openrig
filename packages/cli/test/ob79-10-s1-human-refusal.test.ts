@@ -125,20 +125,21 @@ async function initGitRepoWithWorktree(root: string): Promise<string> {
     execFileSync("git", ["-c", "core.hooksPath=/dev/null", ...args], {
       cwd,
       encoding: "utf8",
-      env: hermeticGitEnv({
-        ...process.env,
+      env: {
+        ...hermeticGitEnv(),
         GIT_AUTHOR_NAME: "Test",
         GIT_AUTHOR_EMAIL: "test@example.com",
         GIT_AUTHOR_DATE: "2020-01-01T00:00:00Z",
         GIT_COMMITTER_NAME: "Test",
         GIT_COMMITTER_EMAIL: "test@example.com",
         GIT_COMMITTER_DATE: "2020-01-01T00:00:00Z",
-      }),
+      },
     }).trim();
   git(["init", "-b", "main"]);
   await writeFile(join(repo, "README.md"), "hello\n");
   git(["add", "README.md"]);
   git(["commit", "-m", "init"]);
+  expect(git(["log", "-1", "--format=%an|%ae|%at|%cn|%ce|%ct"])).toBe("Test|test@example.com|1577836800|Test|test@example.com|1577836800");
   git(["worktree", "add", "-b", "feat/wt-1", wt]);
   const wtGitDir = git(["rev-parse", "--path-format=absolute", "--git-dir"], wt);
   await writeFile(join(wtGitDir, "openrig-owner"), "session=build-impl@demo\nnode=\n");

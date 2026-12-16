@@ -545,16 +545,17 @@ describe("workspaces-cit5 — the parked-owner consumer's diagnosis reads the re
     fs.writeFileSync(validSpecPath, makeSpecYaml("m7-valid", realSafeGate), "utf8");
     fs.writeFileSync(shellAliasSpecPath, makeSpecYaml("m7-shell-alias", shellAlias), "utf8");
 
-    const gitEnv = hermeticGitEnv({
-      ...process.env,
+    const gitEnv = {
+      ...hermeticGitEnv(),
       GIT_AUTHOR_NAME: "Test",
       GIT_AUTHOR_EMAIL: "test@example.com",
       GIT_COMMITTER_NAME: "Test",
       GIT_COMMITTER_EMAIL: "test@example.com",
-    });
+    };
     execFileSync("git", ["init", "-q", "-b", "main"], { cwd: repoDir, env: gitEnv });
     execFileSync("git", ["add", "specs/workflows/m7-valid.yaml", "specs/workflows/m7-shell-alias.yaml"], { cwd: repoDir, env: gitEnv });
     execFileSync("git", ["commit", "-q", "--no-gpg-sign", "-m", "commit m7 guarded_exec specs"], { cwd: repoDir, env: gitEnv });
+    expect(execFileSync("git", ["log", "-1", "--format=%an|%ae|%cn|%ce"], { cwd: repoDir, env: gitEnv, encoding: "utf8" }).trim()).toBe("Test|test@example.com|Test|test@example.com");
 
     const prevSpecsRoot = process.env["OPENRIG_WORKSPACE_SPECS_ROOT"];
     const prevGuardedEnabled = process.env["OPENRIG_POLICIES_EDG_GUARDED_EXEC_ENABLED"];

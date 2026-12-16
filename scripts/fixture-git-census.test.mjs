@@ -13,6 +13,20 @@ function unsafeFixtureCalls(source, file) {
   const calls = [];
   const assignments = [];
   const unsafeNames = new Set();
+  const promisified = new Set();
+  const gitBindings = new Set();
+  function isGitPath(value) {
+    return /(?:^|[\\/])git$/.test(value);
+  }
+  function shellInvokesGit(value) {
+    if (/^\s*command\s+-v\s+(?:[^\s]*[\\/])?git\s*$/.test(value)) return false;
+    return /(?:^|[\s;&|])(?:[^\s;&|]*[\\/])?git(?:\s|$)/.test(value);
+  }
+  function shellText(node) {
+    if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) return node.text;
+    if (ts.isTemplateExpression(node)) return node.head.text + node.templateSpans.map(span => ` ${span.literal.text}`).join("");
+    return "";
+  }
   function unsafeValue(value) {
     if (ts.isCallExpression(value) && ts.isIdentifier(value.expression) && value.expression.text === "hermeticGitEnv") return false;
     if (value.getText(syntax) === "process.env") return true;
@@ -22,21 +36,33 @@ function unsafeFixtureCalls(source, file) {
     return ts.forEachChild(value, unsafeValue) === true;
   }
   function visit(node) {
-    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) assignments.push([node.name.text, node.initializer]);
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) {
+      assignments.push([node.name.text, node.initializer]);
+      if (ts.isStringLiteral(node.initializer) && isGitPath(node.initializer.text)) gitBindings.add(node.name.text);
+      if (ts.isCallExpression(node.initializer) && ts.isIdentifier(node.initializer.expression)
+        && node.initializer.expression.text === "promisify" && node.initializer.arguments.some(arg => ts.isIdentifier(arg) && /^(?:execFile|exec)$/.test(arg.text))) promisified.add(node.name.text);
+    }
     if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken && ts.isIdentifier(node.left)) assignments.push([node.left.text, node.right]);
     if (ts.isCallExpression(node)) {
       const args = node.arguments;
+      const callee = ts.isIdentifier(node.expression) ? node.expression.text : ts.isPropertyAccessExpression(node.expression) ? node.expression.name.text : "";
+      const command = args[0];
+      const executor = /^(?:execSync|exec|execFileSync|execFile|spawnSync|spawn)$/.test(callee) || promisified.has(callee);
+      const directGit = command && ((ts.isStringLiteral(command) && isGitPath(command.text)) || (ts.isIdentifier(command) && (/^(?:git|realGit|gitBin|gitExe|gitExecutable|gitPath)$/i.test(command.text) || gitBindings.has(command.text))) || (ts.isCallExpression(command) && command.arguments.some(arg => ts.isStringLiteral(arg) && isGitPath(arg.text))));
+      const shellGit = command && !isGitPath(shellText(command)) && shellInvokesGit(shellText(command));
+      const interpreterGit = command && ts.isStringLiteral(command) && /(?:^|[\\/])(?:sh|bash)$/.test(command.text) && args[1] && ts.isArrayLiteralExpression(args[1]) && args[1].elements.some(arg => shellInvokesGit(shellText(arg)));
+      if (executor && (directGit || shellGit || interpreterGit)) calls.push(node);
+      if (ts.isIdentifier(node.expression) && /(?:fixture.*repo|repo.*fixture|^(?:make|create|init|setup|build|open)[a-z]*(?:repo|repository)(?:with[a-z]*)?$)/i.test(node.expression.text)) createsFixture = true;
       if (ts.isIdentifier(node.expression) && /git/i.test(node.expression.text) && args.some(arg => (ts.isStringLiteral(arg) && ["init", "clone"].includes(arg.text)) || (ts.isArrayLiteralExpression(arg) && arg.elements.some(item => ts.isStringLiteral(item) && ["init", "clone"].includes(item.text))))) createsFixture = true;
-      if (args.length >= 2 && /^(?:execFileSync|execFile|spawnSync|spawn)$/.test(ts.isIdentifier(node.expression) ? node.expression.text : ts.isPropertyAccessExpression(node.expression) ? node.expression.name.text : "") && ((ts.isStringLiteral(args[0]) && args[0].text === "git") || (ts.isIdentifier(args[0]) && /^(?:git|realGit|gitBin|gitExe|gitExecutable|gitPath)$/.test(args[0].text)) || (ts.isCallExpression(args[0]) && args[0].arguments.some(arg => ts.isStringLiteral(arg) && arg.text === "git")))) calls.push(node);
+      if (executor && directGit && args[1] && ts.isArrayLiteralExpression(args[1])) {
+        const words = args[1].elements.filter(ts.isStringLiteral).map(arg => arg.text);
+        if ((words.includes("init") && !words.includes("commit")) || words.includes("clone")) createsFixture = true;
+      }
+      if (executor && (shellGit || interpreterGit) && args.some(arg => /(?:^|\s)(?:init|clone)(?:\s|$)/.test(shellText(arg)) || (ts.isArrayLiteralExpression(arg) && arg.elements.some(item => /(?:^|\s)(?:init|clone)(?:\s|$)/.test(shellText(item)))))) createsFixture = true;
     }
     ts.forEachChild(node, visit);
   }
   visit(syntax);
-  createsFixture ||= calls.some(call => {
-    const argv = call.arguments[1];
-    const literals = ts.isArrayLiteralExpression(argv) ? argv.elements.filter(ts.isStringLiteral).map(arg => arg.text) : [];
-    return (literals.includes("init") && !literals.includes("commit")) || literals.includes("clone");
-  });
   for (let changed = true; changed;) {
     changed = false;
     for (const [name, value] of assignments) {
@@ -55,12 +81,9 @@ function unsafeFixtureCalls(source, file) {
     if (!importsScrub || !callsScrub) issues.push(`${file}:missing-standalone-scrub`);
   }
   issues.push(...calls.flatMap(call => {
+    if (!createsFixture) return [];
     const args = call.arguments;
-    const argv = args[1];
-    const literals = ts.isArrayLiteralExpression(argv) ? argv.elements.filter(ts.isStringLiteral).map(arg => arg.text) : [];
-    const init = literals.includes("init") && !literals.includes("commit");
-    if (!createsFixture && !init && !literals.includes("clone")) return [];
-    const options = args[2];
+    const options = args[1] && ts.isObjectLiteralExpression(args[1]) ? args[1] : args[2];
     const env = options && ts.isObjectLiteralExpression(options) ? options.properties.find(property => property.name?.getText(syntax) === "env") : undefined;
     const value = env && ts.isPropertyAssignment(env) ? env.initializer : env && ts.isShorthandPropertyAssignment(env) ? env.name : undefined;
     if (value && !unsafeValue(value)) return [];
@@ -78,7 +101,28 @@ test("fixture Git census detects inherited process environments", () => {
   assert.deepEqual(unsafeFixtureCalls('execFileSync("git", ["init"], { env: hermeticGitEnv() });', "scripts/example.test.mjs"), ["scripts/example.test.mjs:missing-standalone-scrub"]);
   assert.deepEqual(unsafeFixtureCalls('import { scrubInheritedGitEnv } from "./hermetic-fixture-git-env.mjs"; scrubInheritedGitEnv(); execFileSync("git", ["init"], { env: hermeticGitEnv() });', "scripts/example.test.mjs"), []);
   assert.deepEqual(unsafeFixtureCalls('execFileSync("git", ["commit", "-m", "init"]);', "message.mjs"), []);
+  assert.deepEqual(unsafeFixtureCalls('execFileSync("sh", ["-c", "command -v git"]);', "lookup.mjs"), []);
+  assert.deepEqual(unsafeFixtureCalls('const r = makeFixtureRepo(); execFileSync("git", ["config", "user.name", "x"], { cwd: r.root, env: hermeticGitEnv() });', "safe-helper.mjs"), []);
+  assert.deepEqual(unsafeFixtureCalls('execSync("git init -q /tmp/fixture", { env: hermeticGitEnv() });', "safe-shell.mjs"), []);
 });
+
+for (const [name, source] of [
+  ["execSync shell", 'execSync("git init -q /tmp/fixture", { cwd: "/tmp" });'],
+  ["exec shell", 'exec("git init -q /tmp/fixture", () => {});'],
+  ["absolute git", 'spawn("/usr/bin/git", ["init", "-q", "/tmp/fixture"]);'],
+  ["promisified execFile", 'const execFileAsync = promisify(execFile); execFileAsync("git", ["init", "-q", "/tmp/fixture"]);'],
+  ["helper-created fixture", 'const r = makeFixtureRepo(); execFileSync("git", ["config", "user.name", "x"], { cwd: r.root });'],
+  ["temporary repository helper", 'const r = createTempRepo(); execFileSync("git", ["config", "user.name", "x"], { cwd: r.root });'],
+  ["repository helper", 'const r = buildRepo(); execFileSync("git", ["config", "user.name", "x"], { cwd: r.root });'],
+  ["shell interpreter", 'execFileSync("sh", ["-c", "cd /tmp/fixture && git init -q"]);'],
+  ["interpolated shell interpreter", 'execFileSync("sh", ["-c", `cd ${dir} && git init -q`]);'],
+  ["uppercase git binding", 'const GIT = "/usr/bin/git"; execFileSync(GIT, ["init", "-q", "/tmp/fixture"]);'],
+  ["promisified binding", 'const exec = promisify(execFile); const git = "/usr/bin/git"; exec(git, ["init", "-q", "/tmp/fixture"]);'],
+]) {
+  test(`fixture Git census detects ${name}`, () => {
+    assert.deepEqual(unsafeFixtureCalls(source, "bad.mjs"), ["bad.mjs:1"]);
+  });
+}
 
 test("fixture Git calls do not implicitly inherit the test process environment", () => {
   const tracked = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard", "-z", "--", "scripts", "packages", "test"], { encoding: "utf8", env: hermeticGitEnv() });
