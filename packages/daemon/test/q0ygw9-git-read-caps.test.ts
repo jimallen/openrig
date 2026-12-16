@@ -11,6 +11,11 @@ import { applyDelta } from "../src/domain/code-mode-exec/git-read/packs.js";
 import { Repository } from "../src/domain/code-mode-exec/git-read/repository.js";
 import { dirRepositoryFiles, makeFixtureRepo, testBudget, versionedText, type FixtureRepo } from "./helpers/git-read-fixture.js";
 
+// ws.gitRead reads only on Linux: it reads directories through /proc/self/fd and refuses everywhere else (Jim, 2026-12-16; the
+// macOS route is workspaces-xhgb1). Describes that drive the real reader run only on Linux, NOT RUN elsewhere (never-skip allow-list);
+// the off-Linux refusal is pinned in an ungated describe.
+const ON_LINUX = process.platform === "linux";
+
 function outcome(run: () => unknown): string {
   try {
     run();
@@ -52,7 +57,7 @@ function deltaEntries(repo: FixtureRepo): PackEntry[] {
   return entries;
 }
 
-describe("q0ygw.9a git reader caps", () => {
+describe.runIf(ON_LINUX)("q0ygw.9a git reader caps", () => {
   let repo: FixtureRepo;
   beforeAll(() => {
     repo = makeFixtureRepo();

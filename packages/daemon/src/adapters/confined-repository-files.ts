@@ -10,7 +10,7 @@ import { hasEdgeWhiteSpaceComponent, isDeniedRepositoryPath, isGitRelPath, type 
 import { runGitRead, type GitReadResult } from "../domain/code-mode-exec/git-read/verbs.js";
 import { openWorkspaceFileC4, walkSafePathUnderRoot } from "./code-mode-executor.js";
 import { ConfinedWorkTreeFiles } from "./confined-work-tree-files.js";
-import { withHeldDirectory } from "./held-directory.js";
+import { readsHeldDirectories, withHeldDirectory } from "./held-directory.js";
 
 export interface ConfinedRepositoryFilesOptions {
   readonly platform?: NodeJS.Platform | undefined;
@@ -47,6 +47,12 @@ export class ConfinedRepositoryFiles implements RepositoryFiles {
 
   /** The workspace's own repository, or a refusal naming why it cannot be read. */
   static open(workspaceRootReal: string, opts: ConfinedRepositoryFilesOptions = {}): ConfinedRepositoryFiles {
+    // Off Linux every verb is refused here, up front, so no verb answers from the files it can reach without a directory read
+    // (Jim, 2026-12-16: Linux only; the macOS route is workspaces-xhgb1).
+    const platform = opts.platform ?? process.platform;
+    if (!readsHeldDirectories(platform)) {
+      throw new GitReadError("git_repo_unsupported", `git reads run only on Linux: the reader reads directories through /proc/self/fd, which ${platform} does not provide`);
+    }
     let stat: fs.Stats;
     try {
       stat = fs.lstatSync(path.join(workspaceRootReal, ".git"));
