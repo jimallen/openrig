@@ -570,7 +570,8 @@ export class TerminalSessionBroker {
     // Keep at least the most recent chunk so a single large burst is never
     // fully discarded; otherwise drop oldest until within the cap.
     while (this.historyBytes > this.maxHistoryBytes && this.history.length > 1) {
-      const dropped = this.history.shift()!;
+      const dropped = this.history.shift();
+      if (dropped === undefined) break;
       this.historyBytes -= Buffer.byteLength(dropped, "utf-8");
     }
   }

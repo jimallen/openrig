@@ -328,7 +328,8 @@ upRoutes.post("/", async (c) => {
       // text; this route only adds its own next step.
       const archived = archivedRigRefRefusal(rigRepo, sourceRef);
       if (archived) {
-        const next = archived.rigIds.length === 1 ? shellWord(archived.rigIds[0]!) : "<rig-id>";
+        const onlyRigId = archived.rigIds[0];
+        const next = archived.rigIds.length === 1 && onlyRigId !== undefined ? shellWord(onlyRigId) : "<rig-id>";
         return c.json({ error: `${archived.message} Then run ${setOff(`rig up ${next} --existing`)}.`, code: archived.code, archivedRigIds: archived.rigIds }, 409);
       }
       const reference = resolveRigReference(rigRepo, sourceRef);

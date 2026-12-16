@@ -392,10 +392,12 @@ export function transportRoutes(opts?: { hosts?: HostDirectory }): Hono {
     }>();
 
     // Multi-target: rig or pod
-    if (body.rig || body.pod) {
-      const target: TargetSpec = body.pod
-        ? { pod: body.pod, rig: body.rig }
-        : { rig: body.rig! };
+    const target: TargetSpec | null = body.pod
+      ? { pod: body.pod, rig: body.rig }
+      : body.rig
+        ? { rig: body.rig }
+        : null;
+    if (target) {
 
       const transport = requireSessionTransport(c);
       const resolved = await transport.resolveSessions(target);
