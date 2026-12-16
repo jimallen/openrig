@@ -53,7 +53,7 @@ export function simulatorNoticeBody(rigName: string, notice: SimulatorErasedNoti
 }
 
 export function makeSimulatorErasedNotifier(deps: { topology: RigTopologyFacts; queue: NoticeQueue; log?: (line: string) => void }): SimulatorErasedNotifier {
-  const log = deps.log ?? ((line: string) => console.warn(line));
+  const log = deps.log ?? ((line: string) => { console.warn(line); });
   return async (notice) => {
     try {
       if (notice.reason === "rig_deleted" || notice.devices.length === 0) return;

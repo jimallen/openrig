@@ -178,7 +178,7 @@ export function streamRoutes(): Hono {
       });
 
       const aborted: Promise<void> = new Promise((resolve) => {
-        stream.onAbort(() => resolve());
+        stream.onAbort(() => { resolve(); });
       });
 
       try {

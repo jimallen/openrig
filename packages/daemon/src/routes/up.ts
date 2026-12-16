@@ -385,7 +385,7 @@ upRoutes.post("/", async (c) => {
       // (guard F1) — launchLocal receives the already-resolved ref.
       resolveLocalRef: resolveEntrySource,
       tryAcquire: (ref) => bootstrapOrchestrator.tryAcquire(ref),
-      release: (ref) => bootstrapOrchestrator.release(ref),
+      release: (ref) => { bootstrapOrchestrator.release(ref); },
       launchLocal: async (entryRef) => {
         let entryKind: string;
         try {

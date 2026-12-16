@@ -121,7 +121,7 @@ export function classifySessionLiveness(
   context?: SeatLivenessContext,
 ): Promise<SessionLiveness> {
   return new Promise<SessionLiveness>((resolve) => {
-    const timer = setTimeout(() => resolve("unreadable"), deadlineMs);
+    const timer = setTimeout(() => { resolve("unreadable"); }, deadlineMs);
     // probeSession may throw synchronously (a test double, a bad adapter) as well as reject.
     Promise.resolve().then(async (): Promise<SessionLiveness> => {
       const presence = await probePresence(tmux, host, sessionName);

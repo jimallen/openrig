@@ -253,7 +253,7 @@ export class WatchdogPolicyEngine {
     this.resolveTargetGeneration = deps.resolveTargetGeneration;
     this.resolvePreDeliveryTerminalReason = deps.resolvePreDeliveryTerminalReason;
     this.onWakeAttempt = deps.onWakeAttempt;
-    this.log = deps.log ?? ((line) => console.warn(line));
+    this.log = deps.log ?? ((line) => { console.warn(line); });
     this.resolveQueueWait = deps.resolveQueueWait;
     this.isParkGeneratedTimer = deps.isParkGeneratedTimer;
     this.parseSpec = deps.parseSpec ?? parseWatchdogSpec;

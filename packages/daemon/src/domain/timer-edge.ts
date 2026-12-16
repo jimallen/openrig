@@ -3,7 +3,7 @@
 // async work goes through here (or catches on its own) so the failure is logged and the next tick still runs.
 
 /** Start `task` from a timer callback. A rejection, or a throw before the promise exists, is logged under `label` and goes no further. */
-export function runTimerTask(label: string, task: () => Promise<unknown>, log: (line: string) => void = (line) => console.warn(line)): void {
+export function runTimerTask(label: string, task: () => Promise<unknown>, log: (line: string) => void = (line) => { console.warn(line); }): void {
   const failed = (err: unknown): void => {
     try { log(`[${label}] timer task failed: ${err instanceof Error ? err.message : String(err)}`); } catch { /* a logger that throws must not undo this guard */ }
   };

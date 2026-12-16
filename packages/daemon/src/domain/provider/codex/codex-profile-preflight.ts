@@ -22,7 +22,7 @@ export async function verifyCodexProfileLoads(
     await Promise.race([
       exec(cmd),
       new Promise<never>((_, reject) =>
-        setTimeout(() => reject(new Error(`Codex profile probe timed out after ${String(timeoutMs)}ms`)), timeoutMs),
+        setTimeout(() => { reject(new Error(`Codex profile probe timed out after ${String(timeoutMs)}ms`)); }, timeoutMs),
       ),
     ]);
     return { ok: true, profile };

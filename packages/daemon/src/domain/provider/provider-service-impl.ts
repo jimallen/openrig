@@ -84,7 +84,7 @@ export class ProviderServiceImpl implements ProviderService {
         now: asOf,
         freshnessMs: AGENT_ACTIVITY_FRESHNESS_MS,
       });
-      const warn = this.deps.warn ?? ((message: string) => console.warn(message));
+      const warn = this.deps.warn ?? ((message: string) => { console.warn(message); });
       for (const disposition of [...result.triggers, ...result.discards]) {
         warn(`[provider-reactive-tap] ${JSON.stringify(disposition)}`);
       }

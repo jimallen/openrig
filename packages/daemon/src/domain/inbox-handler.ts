@@ -104,7 +104,7 @@ export class InboxHandler {
    */
   absorb(inboxId: string, receiverSession: string, identityProvenance?: string | null): Promise<{ entry: InboxEntry; qitemId: QitemId }> {
     // Callers await it, so it still answers with a promise (a refusal is a rejection); the work itself is synchronous and starts now.
-    return new Promise((resolve) => resolve(this.absorbNow(inboxId, receiverSession, identityProvenance)));
+    return new Promise((resolve) => { resolve(this.absorbNow(inboxId, receiverSession, identityProvenance)); });
   }
 
   private absorbNow(inboxId: string, receiverSession: string, identityProvenance?: string | null): { entry: InboxEntry; qitemId: QitemId } {

@@ -176,7 +176,7 @@ export class SeatLaunchEnvironment {
     // (HcClient.call sends a hello, then the request, each with its own 10 s default).
     const read = this.tmux.getPaneCommand(session, { timeoutMs: Math.max(1, withinMs) });
     try {
-      return await Promise.race([read, new Promise<null>(resolve => { timer = setTimeout(() => resolve(null), Math.max(0, withinMs)); })]);
+      return await Promise.race([read, new Promise<null>(resolve => { timer = setTimeout(() => { resolve(null); }, Math.max(0, withinMs)); })]);
     } finally {
       clearTimeout(timer);
       read.catch(() => { /* abandoned at the deadline: its outcome no longer matters */ });

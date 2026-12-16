@@ -351,7 +351,7 @@ function evidenceBody(transitions: QueueTransitionReads, c: Candidate): string {
  * slice exists to kill.
  */
 export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepResult> {
-  const log = deps.log ?? ((line: string) => console.error(line));
+  const log = deps.log ?? ((line: string) => { console.error(line); });
   const status = deps.status;
   const settings = deps.settings ?? DEFAULT_SETTINGS;
   try {

@@ -83,7 +83,7 @@ export class SeatModelErrorLoopNotifier {
 
   constructor(deps: ModelErrorLoopNoticeDeps) {
     this.deps = deps;
-    this.log = deps.log ?? ((line) => console.warn(line));
+    this.log = deps.log ?? ((line) => { console.warn(line); });
   }
 
   start(): void {

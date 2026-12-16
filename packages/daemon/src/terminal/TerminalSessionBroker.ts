@@ -321,8 +321,7 @@ export class TerminalSessionBroker {
   private teardownUnwatched(): void {
     // Reached from the tail timer too (startTail -> fanout -> detach), so a rejection here has no caller to
     // hand it to: teardown catches its own pipe stop and file removal, which leaves a throwing onEmpty (workspaces-zqai).
-    this.teardown().catch((err: unknown) =>
-      console.warn(`[terminal-broker] teardown of ${this.sessionName} failed: ${err instanceof Error ? err.message : String(err)}`));
+    this.teardown().catch((err: unknown) => { console.warn(`[terminal-broker] teardown of ${this.sessionName} failed: ${err instanceof Error ? err.message : String(err)}`); });
   }
 
   /** Close a subscriber that resumed after teardown, with the remembered reason. */

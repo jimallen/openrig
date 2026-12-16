@@ -75,7 +75,7 @@ export class MessagePump {
     this.deps = deps;
     this.timing = { tickMs: PUMP_TICK_MS, pauseRecheckMs: PUMP_PAUSE_RECHECK_MS, backoffMs: ATTEMPT_BACKOFF_MS, ...deps.timing };
     this.clock = deps.clock ?? Date.now;
-    this.log = deps.log ?? ((line) => console.warn(`[message-pump] ${line}`));
+    this.log = deps.log ?? ((line) => { console.warn(`[message-pump] ${line}`); });
   }
 
   /** At boot: a pass at once, then the one timer. It does not keep the process alive. */

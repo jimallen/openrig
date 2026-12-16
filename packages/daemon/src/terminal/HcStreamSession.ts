@@ -112,7 +112,7 @@ export class HcStreamSession {
           this.detach(sub);  // a throwing send means a dead socket
         }
       },
-      onEnd: (end) => this.ended(end),
+      onEnd: (end) => { this.ended(end); },
     };
     this.attaching.set(sub, seat);
     let withdrawn: boolean;

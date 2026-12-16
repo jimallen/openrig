@@ -1425,7 +1425,7 @@ export function queueRoutes(): Hono {
 
       try {
         await new Promise<void>((resolve) => {
-          stream.onAbort(() => resolve());
+          stream.onAbort(() => { resolve(); });
         });
       } finally {
         unsubscribe();

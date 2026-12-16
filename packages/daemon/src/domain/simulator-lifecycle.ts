@@ -234,7 +234,7 @@ export class SimulatorLifecycle {
     this.capGb = deps.capGb ?? (() => SIMULATOR_SIZE_CAP_DEFAULT_GB);
     this.claimDirs = deps.claimDirs ?? (() => []);
     this.platform = deps.platform ?? process.platform;
-    this.log = deps.log ?? ((line) => console.warn(line));
+    this.log = deps.log ?? ((line) => { console.warn(line); });
     this.notifyErased = deps.notifyErased ?? null;
   }
 

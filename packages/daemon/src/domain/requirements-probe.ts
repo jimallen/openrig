@@ -156,7 +156,7 @@ export class RequirementsProbeRegistry {
       return await Promise.race([
         this.exec(cmd, provider),
         new Promise<RequirementProbeOutcome>((resolve) => {
-          timer = setTimeout(() => resolve({ kind: "unknown", error: "probe timed out" }), this.timeoutMs);
+          timer = setTimeout(() => { resolve({ kind: "unknown", error: "probe timed out" }); }, this.timeoutMs);
         }),
       ]);
     } finally {

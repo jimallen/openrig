@@ -114,7 +114,7 @@ export function gatewayRoutes(opts: {
         });
       },
       saveConfig: (config) => saveConfig(config, home),
-      restart: () => subsystem.restart(),
+      restart: () => { subsystem.restart(); },
       ledger: nodeChannelOperationsLedger,
     });
     return c.json({ ok: true, ...result.value, receipt: result.receipt, subsystem: subsystem.status() });

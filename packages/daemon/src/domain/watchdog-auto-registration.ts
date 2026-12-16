@@ -52,7 +52,7 @@ export class WatchdogAutoRegistration {
 
   constructor(deps: WatchdogAutoRegistrationDeps) {
     this.deps = deps;
-    this.warn = deps.warn ?? ((message) => console.warn(message));
+    this.warn = deps.warn ?? ((message) => { console.warn(message); });
   }
 
   /** Named exclusions: flat legacy and noncanonical/external seats cannot own qitems. */

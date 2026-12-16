@@ -257,7 +257,7 @@ export class StreamClassificationWorker {
   }
   private async decide(request: ClassificationRequest): Promise<ClassificationDecision> {
     const controller = new AbortController();
-    const abort = () => controller.abort();
+    const abort = () => { controller.abort(); };
     this.options.signal?.addEventListener("abort", abort, { once: true });
     if (this.options.signal?.aborted) abort();
     this.pending = true;

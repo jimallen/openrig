@@ -78,7 +78,7 @@ export function wirePostRestartPrompt(o: PostRestartWiringOptions): PostRestartW
   o.eventBus.subscribe((event: PersistedEvent) => {
     if (event.type !== "restore.completed") return;
     void run({ seq: event.seq, rigId: event.rigId, result: event.result, createdAt: event.createdAt })
-      .catch((err: unknown) => o.log(`[post-restart] ${err instanceof Error ? err.message : String(err)}`));
+      .catch((err: unknown) => { o.log(`[post-restart] ${err instanceof Error ? err.message : String(err)}`); });
   });
 
   const windowMs = o.timing?.windowMs ?? DEFAULT_WINDOW_MS;
