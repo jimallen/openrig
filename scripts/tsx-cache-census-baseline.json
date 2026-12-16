@@ -70,7 +70,7 @@
   "packages/daemon/test/seat-posture-startup.real.test.ts:b0114907e98c9d77f92a1b91821660ca91ab014def62fb7426f70110f4b40665",
   "packages/daemon/test/seat-recap-durability.test.ts:996d8adf152444dd4956a100336478f4cfa97fc32a99d7aca974d3f4a93d5c13",
   "packages/daemon/test/slow-op-recorder-shutdown.test.ts:80b026c9618478171a60fbc763adfe67f7994470488b1e451e50a3a962f6505f",
-  "packages/daemon/test/slow-op-recorder.test.ts:fc444600c142048817e55321cb7889f186a09f6cb62d026666a846f56ccf3f58",
+  "packages/daemon/test/slow-op-recorder.test.ts:fd5d09dab63f793f5becd0c61568f20ce7e4c1d01ca49f196019d2c9a5eb424c",
   "packages/daemon/test/startup-pump.real.test.ts:b0114907e98c9d77f92a1b91821660ca91ab014def62fb7426f70110f4b40665",
   "packages/daemon/test/stub-clock-announcement.test.ts:655cb306cf47b59779a14453678ba4ff3a41495e82dc7cc0fbcf31dddb657399",
   "packages/daemon/test/stub-launch-failure.test.ts:4e6f348e30b4b52adae22b9d11a8d73069180f58c441bad88bfa867387832205",
