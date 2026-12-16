@@ -65,7 +65,7 @@ function startStub(path: string, opts: { ackAll: boolean; sendCap?: boolean; fai
   });
   return new Promise((resolve, reject) => {
     server.on("error", reject);
-    server.listen(path, () => resolve({ server, received, sockets }));
+    server.listen(path, () => { resolve({ server, received, sockets }); });
   });
 }
 
@@ -73,7 +73,7 @@ function startStub(path: string, opts: { ackAll: boolean; sendCap?: boolean; fai
 // server-side sockets first (otherwise a still-open client wedges the close forever).
 const closeStub = (s: Stub): Promise<void> => new Promise((res) => {
   for (const sk of s.sockets) { try { sk.destroy(); } catch { /* best-effort */ } }
-  s.server.close(() => res());
+  s.server.close(() => { res(); });
 });
 function waitFor(pred: () => boolean, ms = 3000): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -104,7 +104,7 @@ describe("A4a gateway transport e2e (real unix socket)", () => {
     const stub = await startStub(sockPath, { ackAll: true });
     const buf = new DispatchBuffer(home, nodeDispatchBufferFiles);
     const conn = connectGateway({ socketPath: sockPath, dial: dialConnectorSocket, buffer: buf });
-    cleanup.push(() => conn.close());
+    cleanup.push(() => { conn.close(); });
     await waitFor(() => conn.dispatcher.connectorId === "slack-1"); // handshake landed
 
     const r = conn.dispatcher.dispatch("delete_workspace", "mike#slack-1", {});
@@ -121,7 +121,7 @@ describe("A4a gateway transport e2e (real unix socket)", () => {
     const stub = await startStub(sockPath, { ackAll: true });
     const buf = new DispatchBuffer(home, nodeDispatchBufferFiles);
     const conn = connectGateway({ socketPath: sockPath, dial: dialConnectorSocket, buffer: buf, newDecisionId: () => "d1" });
-    cleanup.push(() => conn.close());
+    cleanup.push(() => { conn.close(); });
     await waitFor(() => conn.dispatcher.connectorId === "slack-1");
 
     const r = conn.dispatcher.dispatch("post_message", "mike#slack-1", { text: "hi" });
@@ -152,7 +152,7 @@ describe("A4a gateway transport e2e (real unix socket)", () => {
     // -> acks -> drain. No loss across the outage.
     const stub2 = await startStub(sockPath, { ackAll: true });
     const conn2 = connectGateway({ socketPath: sockPath, dial: dialConnectorSocket, buffer: new DispatchBuffer(home, nodeDispatchBufferFiles) });
-    cleanup.push(() => conn2.close());
+    cleanup.push(() => { conn2.close(); });
     await waitFor(() => stub2.received.some((x) => x.decisionId === "d1")); // replayed on reconnect
     await waitFor(() => buf.pending().length === 0); // acked + drained
     conn2.close();
@@ -171,7 +171,7 @@ describe("A4a gateway transport e2e (real unix socket)", () => {
       socketPath: sockPath, dial: dialConnectorSocket, buffer: buf, newDecisionId: () => "d1",
       onError: (e) => { failErr = e.message; },
     });
-    cleanup.push(() => conn1.close());
+    cleanup.push(() => { conn1.close(); });
     await waitFor(() => conn1.dispatcher.connectorId === "slack-1");
     conn1.dispatcher.dispatch("post_message", "mike#slack-1", { text: "hi" });
     await waitFor(() => stub1.received.length === 1);
@@ -187,7 +187,7 @@ describe("A4a gateway transport e2e (real unix socket)", () => {
     // -> drained. End-to-end: a failed delivery is never lost.
     const stub2 = await startStub(sockPath, { ackAll: true });
     const conn2 = connectGateway({ socketPath: sockPath, dial: dialConnectorSocket, buffer: new DispatchBuffer(home, nodeDispatchBufferFiles) });
-    cleanup.push(() => conn2.close());
+    cleanup.push(() => { conn2.close(); });
     await waitFor(() => stub2.received.some((x) => x.decisionId === "d1")); // replayed after the failure
     await waitFor(() => buf.pending().length === 0); // finally delivered + drained
     conn2.close();

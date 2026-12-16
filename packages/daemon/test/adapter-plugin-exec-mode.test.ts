@@ -37,10 +37,10 @@ function mockTmux(): TmuxAdapter {
 function realFsOps() {
   return {
     readFile: (p: string) => fs.readFileSync(p, "utf-8"),
-    writeFile: (p: string, c: string) => fs.writeFileSync(p, c, "utf-8"),
+    writeFile: (p: string, c: string) => { fs.writeFileSync(p, c, "utf-8"); },
     exists: (p: string) => fs.existsSync(p),
     mkdirp: (p: string) => { fs.mkdirSync(p, { recursive: true }); },
-    copyFile: (src: string, dest: string) => fs.copyFileSync(src, dest),
+    copyFile: (src: string, dest: string) => { fs.copyFileSync(src, dest); },
     listFiles: (dir: string) => {
       const r: string[] = [];
       const walk = (d: string, pre: string) => {
@@ -53,7 +53,7 @@ function realFsOps() {
       return r;
     },
     statMode: (p: string) => fs.statSync(p).mode,
-    chmod: (p: string, mode: number) => fs.chmodSync(p, mode),
+    chmod: (p: string, mode: number) => { fs.chmodSync(p, mode); },
   };
 }
 

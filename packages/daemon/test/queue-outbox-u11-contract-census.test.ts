@@ -798,20 +798,18 @@ describe("workspaces-pocg.9 U11 Slice 2 contract (Queue/Outbox seam-first)", () 
     expect(outboxErr.message).toBe(
       "attachOutbox requires an OutboxHandler bound to the SAME database connection as the queue repository — a split DB breaks the atomic close+intent seam",
     );
-    expect(() => composed.attachWatchdogJobsRepository(new SqliteWatchdogJobs(other))).toThrow(
+    expect(() => { composed.attachWatchdogJobsRepository(new SqliteWatchdogJobs(other)); }).toThrow(
       "QueueRepository: watchdog jobs must use the same database connection as db",
     );
     // Same-DB controls succeed.
-    expect(() => composed.attachWatchdogJobsRepository(new SqliteWatchdogJobs(db))).not.toThrow();
-    expect(() => composed.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory)).not.toThrow();
+    expect(() => { composed.attachWatchdogJobsRepository(new SqliteWatchdogJobs(db)); }).not.toThrow();
+    expect(() => { composed.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory); }).not.toThrow();
 
     // 3. OutboxPorts guard moved to adapters/sqlite-outbox-ports.ts with verbatim text.
-    expect(() => assertSqliteOutboxPortsShare(db, testOutboxPorts(db), "Owner")).not.toThrow();
-    expect(() =>
-      assertSqliteOutboxPortsShare(db, { ...testOutboxPorts(db), outbox: new OutboxHandler(other) }, "Owner"),
+    expect(() => { assertSqliteOutboxPortsShare(db, testOutboxPorts(db), "Owner"); }).not.toThrow();
+    expect(() => { assertSqliteOutboxPortsShare(db, { ...testOutboxPorts(db), outbox: new OutboxHandler(other) }, "Owner"); },
     ).toThrow("Owner requires outboxPorts bound to the SAME database connection as its own db: a split DB breaks the atomic outbox writes");
-    expect(() =>
-      assertSqliteOutboxPortsShare(db, { ...testOutboxPorts(db), seatMessages: new MessageStore(other) }, "Owner"),
+    expect(() => { assertSqliteOutboxPortsShare(db, { ...testOutboxPorts(db), seatMessages: new MessageStore(other) }, "Owner"); },
     ).toThrow("Owner requires outboxPorts bound to the SAME database connection as its own db: a split DB breaks the atomic outbox writes");
 
     // 4. AttentionBoard connection guard via ComposedQueueRepository.isConnectionSharedBy (servesRepository retired).
@@ -1238,7 +1236,7 @@ describe("workspaces-pocg.9 U11 Slice 2 contract (Queue/Outbox seam-first)", () 
       expect(repo.listTransitions(abortItem.qitemId)).toHaveLength(transitionsBeforeAbort);
       expect(eventCount()).toBe(eventsBeforeAbort);
 
-      expect(() => repo.recordForeignWakeReturn(abortItem.qitemId, "wake-abort", "replaced")).toThrow(
+      expect(() => { repo.recordForeignWakeReturn(abortItem.qitemId, "wake-abort", "replaced"); }).toThrow(
         "s30 events insert aborted",
       );
       expect(repo.listTransitions(abortItem.qitemId)).toHaveLength(transitionsBeforeAbort);

@@ -38,14 +38,14 @@ function withPrepareTap(db: Database.Database) {
     seen.push(String(sql).replace(/\s+/g, " ").trim().toLowerCase());
     return real(sql);
   });
-  return { seen, restore: () => spy.mockRestore() };
+  return { seen, restore: () => { spy.mockRestore(); } };
 }
 const countHas = (seen: string[], frag: string) => seen.filter((s) => s.includes(frag)).length;
 
 function waitExit(c: ChildProcess, ms: number): Promise<boolean> {
   return new Promise((res) => {
-    if (c.exitCode !== null || c.signalCode !== null) return res(true);
-    const to = setTimeout(() => res(false), ms);
+    if (c.exitCode !== null || c.signalCode !== null) { res(true); return; }
+    const to = setTimeout(() => { res(false); }, ms);
     c.once("exit", () => { clearTimeout(to); res(true); });
   });
 }
@@ -59,9 +59,9 @@ function tcpClosed(host: string, port: number, timeoutMs: number): Promise<boole
     let settled = false;
     const done = (v: boolean) => { if (settled) return; settled = true; try { sock.destroy(); } catch { /* noop */ } resolve(v); };
     sock.setTimeout(timeoutMs);
-    sock.once("connect", () => done(false));                                        // still serving
-    sock.once("timeout", () => done(false));                                        // indeterminate, NOT closed
-    sock.once("error", (e: NodeJS.ErrnoException) => done(e.code === "ECONNREFUSED")); // refused => closed
+    sock.once("connect", () => { done(false); });                                        // still serving
+    sock.once("timeout", () => { done(false); });                                        // indeterminate, NOT closed
+    sock.once("error", (e: NodeJS.ErrnoException) => { done(e.code === "ECONNREFUSED"); }); // refused => closed
   });
 }
 
@@ -210,7 +210,7 @@ describe("slice-04 ps/summary event-loop regression", () => {
 
       port = await new Promise<number>((resolve, reject) => {
         const bound = waitBound(150_000);
-        const to = setTimeout(() => reject(waitTimedOut("no READY within 150s; stderr=" + err, bound)), bound.ms);
+        const to = setTimeout(() => { reject(waitTimedOut("no READY within 150s; stderr=" + err, bound)); }, bound.ms);
         child!.stdout!.on("data", () => {
           const m = /READY (\d+)/.exec(out);
           if (m) { clearTimeout(to); resolve(Number(m[1])); }
