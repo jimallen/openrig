@@ -109,11 +109,13 @@ function scanHeaders(lines: string[]): HeaderScan {
   const hits: HeaderHit[] = [];
   let fence: { marker: string; length: number; line: number } | null = null;
   for (let i = 0; i < lines.length; i++) {
-    const line = lines[i]!;
+    const line = lines[i];
+    if (line === undefined) continue;
     const fenceMatch = /^\s{0,3}(`{3,}|~{3,})/.exec(line);
-    if (fenceMatch) {
-      const marker = fenceMatch[1]![0]!;
-      const length = fenceMatch[1]!.length;
+    const fenceRun = fenceMatch?.[1];
+    const marker = fenceRun?.[0];
+    if (fenceMatch && fenceRun && marker) {
+      const length = fenceRun.length;
       if (!fence) {
         // Backticks in an opener's info string prevent a fenced block.
         // Do not let inline code spans hide the following real headings.
@@ -128,7 +130,8 @@ function scanHeaders(lines: string[]): HeaderScan {
     if (fence) continue;
     // Empty ATX headings still end spans and change the parent scope.
     const header = /^ {0,3}(#{1,6})(?:\s+(.*\S))?\s*$/.exec(line);
-    if (header) hits.push({ level: header[1]!.length, title: header[2] ?? "", line: i });
+    const hashes = header?.[1];
+    if (header && hashes) hits.push({ level: hashes.length, title: header[2] ?? "", line: i });
   }
   return { hits, unterminatedFenceLine: fence?.line ?? null };
 }
@@ -144,7 +147,8 @@ export function parseMarkdownSections(text: string): MarkdownSection[] {
   const sections: MarkdownSection[] = [];
   let currentH2: string | null = null;
   for (let idx = 0; idx < headers.length; idx++) {
-    const h = headers[idx]!;
+    const h = headers[idx];
+    if (!h) continue;
     if (h.level < MIN_LEVEL || h.level > MAX_LEVEL) {
       if (h.level < MIN_LEVEL) currentH2 = h.title.length === 0 ? "" : null; // a blank H1 keeps children unaddressable
       continue;
@@ -191,7 +195,8 @@ export function resolveAddress(text: string, headerPath: string[]): MarkdownSect
         `serving any one of them would be a silent wrong answer.`,
     );
   }
-  if (hits.length === 1) return hits[0]!;
+  const [singleHit] = hits;
+  if (hits.length === 1 && singleHit) return singleHit;
   const parentPath = headerPath.slice(0, -1).join("/");
   const candidates = sections
     .filter((s) => s.headerPath.slice(0, -1).join("/") === parentPath)
@@ -227,14 +232,16 @@ export function validateMarkdownAddressability(text: string): AddressabilityFind
   let blankParentScope = false;
   let headerIndex = 0;
   for (const s of sections) {
-    while (headerIndex < headers.length && headers[headerIndex]!.line <= s.headerLine) {
-      const header = headers[headerIndex++]!;
+    while (headerIndex < headers.length) {
+      const header = headers[headerIndex];
+      if (!header || header.line > s.headerLine) break;
+      headerIndex++;
       if (header.level <= 2) blankParentScope = header.title.length === 0;
     }
     // Blank headings are scope boundaries, not names to validate. Preserve
     // recap-write compatibility for their content without promoting children
     // into a preceding section or the top-level address space.
-    if (s.title.length === 0 || (blankParentScope && s.headerPath.length === 2 && s.headerPath[1]!.length > 0)) continue;
+    if (s.title.length === 0 || (blankParentScope && s.headerPath.length === 2 && (s.headerPath[1]?.length ?? 0) > 0)) continue;
     // r1 F2 family rule: for remaining named headers, any empty segment makes
     // the section unreachable by a legal address — flag parent AND children.
     if (s.headerPath.some((segment) => segment.length === 0)) {

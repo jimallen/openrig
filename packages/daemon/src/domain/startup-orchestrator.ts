@@ -933,10 +933,11 @@ export class StartupOrchestrator {
     }
     if (readyWritten) this.eventBus.emit({ type: "node.startup_ready", rigId: input.rigId, nodeId: input.nodeId, ...(submission ? { submission } : {}) });
 
+    const deliveredPersona = deliveredPersonas.length === 1 ? deliveredPersonas[0] : undefined;
     if (!input.skipHarnessLaunch && !input.resumeToken && !input.forkSource && !withholdStartup && personaNonce && launchGeneration
-      && roleEvidenceComplete && deliveredRoles.length === 1 && deliveredPersonas.length === 1 && deliveredRoles[0] === deliveredPersonas[0]!.absolutePath) {
+      && roleEvidenceComplete && deliveredRoles.length === 1 && deliveredPersona && deliveredRoles[0] === deliveredPersona.absolutePath) {
       try {
-        const evidence = this.personaDeliveryEvidence?.fromDelivered(deliveredPersonas[0]!);
+        const evidence = this.personaDeliveryEvidence?.fromDelivered(deliveredPersona);
         if (evidence) this.personaLaunchWriter?.recordDelivered(input.nodeId, personaNonce, { ...evidence, occupantGeneration: launchGeneration });
       } catch (error) { console.error(`[openrig] persona provenance unavailable: ${error instanceof Error ? error.message : String(error)}`); }
     }
@@ -1166,11 +1167,11 @@ export class StartupOrchestrator {
     }
 
     const firstSendTextIndex = postLaunchFiles.findIndex((file) => file.deliveryHint === "send_text");
+    const firstSendText = firstSendTextIndex !== -1 ? postLaunchFiles[firstSendTextIndex] : undefined;
     let prompt = identityAction.value;
     let remainingFiles = postLaunchFiles;
 
-    if (firstSendTextIndex !== -1) {
-      const firstSendText = postLaunchFiles[firstSendTextIndex]!;
+    if (firstSendText) {
       try {
         const content = this.readStartupFile(firstSendText);
         if (content.length > 0) {
@@ -1221,8 +1222,8 @@ export class StartupOrchestrator {
     let remainingFiles = postLaunchFiles;
 
     const firstSendTextIndex = postLaunchFiles.findIndex((file) => file.deliveryHint === "send_text");
-    if (firstSendTextIndex !== -1) {
-      const firstSendText = postLaunchFiles[firstSendTextIndex]!;
+    const firstSendText = firstSendTextIndex !== -1 ? postLaunchFiles[firstSendTextIndex] : undefined;
+    if (firstSendText) {
       try {
         const content = this.readStartupFile(firstSendText);
         if (content.length > 0) {
@@ -1275,7 +1276,8 @@ export class StartupOrchestrator {
     // meaningful in prose. OF-169 widened this to every control except TAB/LF/CR (inertStartupText).
     // The evidence checks below compare the STRIPPED text, matching the pane.
     text = inertStartupText(text);
-    const tmuxSession = input.binding.tmuxSession!;
+    const tmuxSession = input.binding.tmuxSession;
+    if (!tmuxSession) return { error: "No tmux session for startup text delivery" };
     // OF-161: a resumed Claude that exited after the settle read must not have startup text typed into its shell.
     if (input.guardShellForeground && input.guardRuntime) {
       const state = await this.foregroundState(input.binding, input.guardRuntime, input.foregroundMemo);
@@ -1298,7 +1300,7 @@ export class StartupOrchestrator {
     const sendOrder = ++input.sendOrder;
     input.lastSubmissionConfirmed = false;
     if (input.pumpStopped) return { error: input.pumpStopped };
-    if (input.occupantGeneration && this.tmuxAdapter.messageHandOff?.takes(tmuxSession)) return this.sendThroughPump(input, text, input.occupantGeneration, sendOrder);
+    if (input.occupantGeneration && this.tmuxAdapter.messageHandOff?.takes(tmuxSession)) return this.sendThroughPump(input, tmuxSession, text, input.occupantGeneration, sendOrder);
     const textResult = await this.tmuxAdapter.sendMessage(tmuxSession, text);
     if (!textResult.ok) {
       return { error: (textResult as { message?: string }).message ?? "unknown" };
@@ -1379,15 +1381,21 @@ export class StartupOrchestrator {
    * reach the agent after the failure, and its record then finds the row closed and changes nothing (QA F9, accepted). The id names the attempt too: a startup run again on the same occupant is new text for a new process.
    * A daemon that dies during the wait leaves the row open, and the pump delivers it to that occupant, or ends it.
    */
-  private async sendThroughPump(input: StartupDeliveryInput, text: string, occupantGeneration: string, sendOrder: number): Promise<StartupSendFailure | null> {
-    const handOff = this.tmuxAdapter.messageHandOff!;
-    const seat = input.binding.tmuxSession!;
+  private async sendThroughPump(
+    input: StartupDeliveryInput,
+    seat: SessionName,
+    text: string,
+    occupantGeneration: string,
+    sendOrder: number,
+  ): Promise<StartupSendFailure | null> {
+    const handOff = this.tmuxAdapter.messageHandOff;
+    if (!handOff) throw new Error("sendThroughPump called without tmuxAdapter.messageHandOff");
     const id = messageId(startupTextId(occupantGeneration, input.startupAttemptId, sendOrder));
     const accepted = handOff.accept({ id, seat, sender: STARTUP_TEXT_SENDER, body: text, messageClass: "lifecycle", occupantGeneration, identityProvenance: "transport:v1" });
     if (accepted.kind === "conflict") return { error: `message ${id} already names other text` };
     if (accepted.kind === "ambiguous") return { error: accepted.reason };
     if (accepted.kind === "ended") return accepted.received ? null : { error: accepted.unverifiable ? `message ${id} delivery is unverifiable` : `message ${id} ended without arriving` };
-    let outcome = await this.awaitStartupText(input, id, text);
+    let outcome = await this.awaitStartupText(input, handOff, seat, id, text);
     // A record can land between the wait's last read and this cancel; a cancel that finds the row closed asks again.
     if (outcome === "open" && !handOff.cancel(id, "the startup stopped waiting for this text")) outcome = await handOff.awaitReceived(id, 0);
     if (outcome === "received") { input.lastSubmissionConfirmed = true; return null; }
@@ -1396,8 +1404,13 @@ export class StartupOrchestrator {
     return { error: input.pumpStopped };
   }
 
-  private async awaitStartupText(input: StartupDeliveryInput, id: MessageId, text: string): ReturnType<NonNullable<StartupTerminal["messageHandOff"]>["awaitReceived"]> {
-    const handOff = this.tmuxAdapter.messageHandOff!;
+  private async awaitStartupText(
+    input: StartupDeliveryInput,
+    handOff: NonNullable<StartupTerminal["messageHandOff"]>,
+    seat: SessionName,
+    id: MessageId,
+    text: string,
+  ): ReturnType<NonNullable<StartupTerminal["messageHandOff"]>["awaitReceived"]> {
     const claude = input.adapter.runtime === "claude-code";
     let entered = false;
     for (let left = this.startupTextWaitMs; ;) {
@@ -1408,14 +1421,13 @@ export class StartupOrchestrator {
       // Claude collapses a paste, so the hop cannot tell ours from a person's and leaves it. Here the exact text is known. Startup text always
       // pastes whole (decision 35), so the body is in the prompt however long it is.
       const staged = claude && !entered ? handOff.stagedPaste(id, text) : null;
-      if (staged !== null) entered = await this.submitStagedPaste(input, staged);
-      handOff.drive(input.binding.tmuxSession!);
+      if (staged !== null) entered = await this.submitStagedPaste(input, seat, staged);
+      handOff.drive(seat);
     }
   }
 
   /** True when the guarded Enter went: one Enter, as on an ungated seat, and only onto exactly this text, which the transport checks. */
-  private async submitStagedPaste(input: StartupDeliveryInput, marked: string): Promise<boolean> {
-    const seat = input.binding.tmuxSession!;
+  private async submitStagedPaste(input: StartupDeliveryInput, seat: SessionName, marked: string): Promise<boolean> {
     const sent = await this.guardedEnter(seat, marked).catch((error: unknown) => {
       input.warnings.push(`${seat}: the guarded Enter on staged startup text failed: ${(error as Error).message}`);
       return null;

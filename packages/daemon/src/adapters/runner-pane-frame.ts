@@ -73,8 +73,11 @@ function inRanges(ranges: readonly number[], codePoint: number): boolean {
   let high = ranges.length / 2 - 1;
   while (low <= high) {
     const mid = (low + high) >> 1;
-    if (codePoint < ranges[mid * 2]!) high = mid - 1;
-    else if (codePoint > ranges[mid * 2 + 1]!) low = mid + 1;
+    const start = ranges[mid * 2];
+    const end = ranges[mid * 2 + 1];
+    if (start === undefined || end === undefined) return false;
+    if (codePoint < start) high = mid - 1;
+    else if (codePoint > end) low = mid + 1;
     else return true;
   }
   return false;
@@ -94,6 +97,11 @@ export function charWidth(codePoint: number): number {
   return 1;
 }
 
+function charDisplayWidth(char: string): number {
+  const cp = char.codePointAt(0);
+  return cp === undefined ? 0 : charWidth(cp);
+}
+
 interface Token { text: string; width: number; start: number }
 
 /** The editor's line as display tokens: a newline (and CRLF) as `⏎`, any other control, DEL or C1 character as `·`. `start` is the
@@ -102,7 +110,8 @@ function tokens(line: string): Token[] {
   const out: Token[] = [];
   let i = 0;
   while (i < line.length) {
-    const cp = line.codePointAt(i)!;
+    const cp = line.codePointAt(i);
+    if (cp === undefined) break;
     const len = cp > 0xffff ? 2 : 1;
     let text = String.fromCodePoint(cp);
     let consumed = len;
@@ -127,7 +136,12 @@ export function inputView(line: string, cursor: number, width: number): { text: 
   const end = Math.min(toks.length, at + 1);
   let start = end;
   let used = ELLIPSIS.length;
-  while (start > 0 && used + toks[start - 1]!.width <= width) { start--; used += toks[start]!.width; }
+  while (start > 0) {
+    const prev = toks[start - 1];
+    if (!prev || used + prev.width > width) break;
+    start--;
+    used += prev.width;
+  }
   const shown = toks.slice(start, end);
   const column = ELLIPSIS.length + toks.slice(start, Math.min(at, end)).reduce((n, t) => n + t.width, 0);
   return { text: ELLIPSIS + shown.map((t) => t.text).join(""), cursorColumn: column };
@@ -136,7 +150,7 @@ export function inputView(line: string, cursor: number, width: number): { text: 
 /** The rule row's text for `columns` columns: the label, then rule characters to the edge. */
 export function ruleText(label: string, columns: number): string {
   const chars = Array.from(sanitizeForPane(label));
-  const widthOf = (cs: string[]) => cs.reduce((n, c) => n + charWidth(c.codePointAt(0)!), 0);
+  const widthOf = (cs: string[]) => cs.reduce((n, c) => n + charDisplayWidth(c), 0);
   while (chars.length > 0 && widthOf(chars) > columns) chars.pop();
   const used = widthOf(chars);
   return chars.join("") + (used < columns ? ` ${"─".repeat(Math.max(0, columns - used - 1))}` : "");
@@ -145,7 +159,7 @@ export function ruleText(label: string, columns: number): string {
 /** Cells a drawn string takes (the rule and the input row hold no control characters). */
 function textWidth(text: string): number {
   let width = 0;
-  for (const char of text) width += charWidth(char.codePointAt(0)!);
+  for (const char of text) width += charDisplayWidth(char);
   return width;
 }
 
@@ -158,7 +172,7 @@ export function reflowedRows(text: string, columns: number): number {
   let rows = 1;
   let used = 0;
   for (const char of text) {
-    const width = charWidth(char.codePointAt(0)!);
+    const width = charDisplayWidth(char);
     if (width === 0) continue;
     if (used + width > columns) { rows++; used = 0; }
     used += width;
