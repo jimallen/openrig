@@ -11,10 +11,9 @@ import { makeOwnedTemp, removeOwnedTemp } from "../src/adapters/owned-temp.js";
 import { GitReadError } from "../src/domain/code-mode-exec/git-read/git-objects.js";
 import { makeFixtureRepo, type FixtureRepo } from "./helpers/git-read-fixture.js";
 
-// ws.gitRead reads only on Linux: it reads directories through /proc/self/fd and refuses everywhere else (Jim, 2026-12-16; the
-// macOS route is workspaces-xhgb1). Describes that drive the real reader run only on Linux, NOT RUN elsewhere (never-skip allow-list);
-// the off-Linux refusal is pinned in an ungated describe.
+// ws.gitRead runs on Linux (/proc/self/fd) and macOS (verified darwin held-directory native module, workspaces-xhgb1).
 const ON_LINUX = process.platform === "linux";
+const CAN_READ_GIT = process.platform === "linux" || process.platform === "darwin";
 
 const OUTSIDE = "OUTSIDE-REPO-CONTENT-q0ygw9";
 const INSIDE = "inside workspace notes";
@@ -51,7 +50,7 @@ function expectRefusedWithoutOutside(result: ReturnType<typeof read>, code: stri
   expect(JSON.stringify(result)).not.toContain(OUTSIDE);
 }
 
-describe.runIf(ON_LINUX)("q0ygw.9a confinement: static layouts (R6, R7, R8, R12, R13, R14, R15, F3)", () => {
+describe.runIf(CAN_READ_GIT)("q0ygw.9a confinement: static layouts (R6, R7, R8, R12, R13, R14, R15, F3)", () => {
   let layout: Layout;
   afterEach(() => {
     layout.workspace.cleanup();
@@ -203,61 +202,90 @@ describe.runIf(ON_LINUX)("q0ygw.9a confinement: static layouts (R6, R7, R8, R12,
     // Positive control: the unswapped directory lists normally.
     expect(ConfinedRepositoryFiles.open(rootReal).listGitDir("refs/heads", 100)).toEqual(["main"]);
 
-    // The /proc/self/fd link is read after the open and before the readdir: change the directory exactly there.
-    function swappedAfterOpen(change: () => void): (p: string) => string {
-      let fired = false;
-      return (p: string) => {
-        const target = fs.readlinkSync(p);
-        if (!fired && target === headsDir) {
-          fired = true;
-          change();
-        }
-        return target;
-      };
-    }
-
-    // Case 1 (verify-sec's toggler, made deterministic): around the readdir, refs/heads is swapped for a link to the outside
-    // repository's refs/heads and restored. A read by path lists outside-only; the held descriptor lists the inside names.
-    const original = fs.readdirSync;
-    let swaps = 0;
-    const toggler = vi.spyOn(fs, "readdirSync").mockImplementation((...args) => {
-      swaps += 1;
-      renameSync(headsDir, parked);
-      symlinkSync(outsideHeads, headsDir);
-      try {
-        return original(...args);
-      } finally {
-        unlinkSync(headsDir);
-        renameSync(parked, headsDir);
+    if (ON_LINUX) {
+      // The /proc/self/fd link is read after the open and before the readdir: change the directory exactly there.
+      function swappedAfterOpen(change: () => void): (p: string) => string {
+        let fired = false;
+        return (p: string) => {
+          const target = fs.readlinkSync(p);
+          if (!fired && target === headsDir) {
+            fired = true;
+            change();
+          }
+          return target;
+        };
       }
-    });
-    let listed: readonly string[] | null;
-    try {
-      listed = ConfinedRepositoryFiles.open(rootReal).listGitDir("refs/heads", 100);
-    } finally {
-      toggler.mockRestore();
-      restoreParkedObjects(headsDir, parked);
-    }
-    expect(swaps).toBe(1);
-    expect(listed).toEqual(["main"]);
 
-    // Case 2: moved away; the held directory is still the one listed.
-    try {
-      const files = ConfinedRepositoryFiles.open(rootReal, { readlinkSync: swappedAfterOpen(() => { renameSync(headsDir, parked); }) });
-      expect(files.listGitDir("refs/heads", 100)).toEqual(["main"]);
-    } finally {
-      restoreParkedObjects(headsDir, parked);
-    }
+      // Case 1 (verify-sec's toggler, made deterministic): around the readdir, refs/heads is swapped for a link to the outside
+      // repository's refs/heads and restored. A read by path lists outside-only; the held descriptor lists the inside names.
+      const original = fs.readdirSync;
+      let swaps = 0;
+      const toggler = vi.spyOn(fs, "readdirSync").mockImplementation((...args) => {
+        swaps += 1;
+        renameSync(headsDir, parked);
+        symlinkSync(outsideHeads, headsDir);
+        try {
+          return original(...args);
+        } finally {
+          unlinkSync(headsDir);
+          renameSync(parked, headsDir);
+        }
+      });
+      let listed: readonly string[] | null;
+      try {
+        listed = ConfinedRepositoryFiles.open(rootReal).listGitDir("refs/heads", 100);
+      } finally {
+        toggler.mockRestore();
+        restoreParkedObjects(headsDir, parked);
+      }
+      expect(swaps).toBe(1);
+      expect(listed).toEqual(["main"]);
 
-    // Case 3: a descriptor that is not the walked directory (swapped between the walk and the open) is refused.
-    let movedErr: unknown;
-    try {
-      ConfinedRepositoryFiles.open(rootReal, { readlinkSync: () => outsideHeads }).listGitDir("refs/heads", 100);
-    } catch (error) {
-      movedErr = error;
+      // Case 2: moved away; the held directory is still the one listed.
+      try {
+        const files = ConfinedRepositoryFiles.open(rootReal, { readlinkSync: swappedAfterOpen(() => { renameSync(headsDir, parked); }) });
+        expect(files.listGitDir("refs/heads", 100)).toEqual(["main"]);
+      } finally {
+        restoreParkedObjects(headsDir, parked);
+      }
+
+      // Case 3: a descriptor that is not the walked directory (swapped between the walk and the open) is refused.
+      let movedErr: unknown;
+      try {
+        ConfinedRepositoryFiles.open(rootReal, { readlinkSync: () => outsideHeads }).listGitDir("refs/heads", 100);
+      } catch (error) {
+        movedErr = error;
+      }
+      expect(movedErr instanceof GitReadError ? movedErr.code : String(movedErr)).toBe("git_repo_denied");
+      expect(movedErr instanceof Error ? movedErr.message : "").toContain("directory_moved");
+    } else {
+      // Darwin route (workspaces-xhgb1): onHeldHook swaps refs/heads after openat + F_GETPATH and right before fdopendir/readdir.
+      let swaps = 0;
+      let listed: readonly string[] | null;
+      try {
+        listed = ConfinedRepositoryFiles.open(rootReal).listGitDir("refs/heads", 100);
+        expect(listed).toEqual(["main"]);
+        const repoWithHook = ConfinedRepositoryFiles.open(rootReal);
+        const files = ConfinedRepositoryFiles.open(rootReal, {
+          onHeldHook: () => {
+            if (swaps === 0) {
+              swaps += 1;
+              renameSync(headsDir, parked);
+              symlinkSync(outsideHeads, headsDir);
+            }
+          },
+        });
+        // Note: open() invokes onHeldHook once on root/.git; reset swaps before listGitDir.
+        void repoWithHook;
+        restoreParkedObjects(headsDir, parked);
+        swaps = 0;
+        listed = files.listGitDir("refs/heads", 100);
+      } finally {
+        restoreParkedObjects(headsDir, parked);
+      }
+      expect(swaps).toBe(1);
+      expect(listed).toEqual(["main"]);
     }
-    expect(movedErr instanceof GitReadError ? movedErr.code : String(movedErr)).toBe("git_repo_denied");
-    expect(movedErr instanceof Error ? movedErr.message : "").toContain("directory_moved");
 
     // The entry budget: at the limit it lists, one over it refuses rather than truncating.
     writeFileSync(path.join(headsDir, "second"), `${layout.outsideCommit}\n`);
@@ -271,18 +299,20 @@ describe.runIf(ON_LINUX)("q0ygw.9a confinement: static layouts (R6, R7, R8, R12,
     expect(budgetErr instanceof GitReadError ? budgetErr.code : String(budgetErr)).toBe("git_budget_exceeded");
     unlinkSync(path.join(headsDir, "second"));
 
-    // Case 4: without /proc/self/fd the read is refused, never done by path.
-    let unsupportedErr: unknown;
-    try {
-      ConfinedRepositoryFiles.open(rootReal, { platform: "darwin" }).listGitDir("refs/heads", 100);
-    } catch (error) {
-      unsupportedErr = error;
+    // Case 4: without a verified held-directory mechanism (win32 or darwin without addon), refused up front.
+    for (const badOpts of [{ platform: "win32" as const }, { platform: "darwin" as const, darwinAddon: null }]) {
+      let unsupportedErr: unknown;
+      try {
+        ConfinedRepositoryFiles.open(rootReal, badOpts).listGitDir("refs/heads", 100);
+      } catch (error) {
+        unsupportedErr = error;
+      }
+      expect(unsupportedErr instanceof GitReadError ? unsupportedErr.code : String(unsupportedErr)).toBe("git_repo_unsupported");
     }
-    expect(unsupportedErr instanceof GitReadError ? unsupportedErr.code : String(unsupportedErr)).toBe("git_repo_unsupported");
   });
 });
 
-describe.runIf(ON_LINUX)("q0ygw.9a confinement: no repository-configured program runs (F1, F2, T6, T7)", () => {
+describe.runIf(CAN_READ_GIT)("q0ygw.9a confinement: no repository-configured program runs (F1, F2, T6, T7)", () => {
   let layout: Layout;
   afterEach(() => {
     layout.workspace.cleanup();
@@ -342,7 +372,7 @@ describe.runIf(ON_LINUX)("q0ygw.9a confinement: no repository-configured program
   });
 });
 
-describe.runIf(ON_LINUX)("q0ygw.9a confinement: C2, a secret path is invisible (no name, no content)", () => {
+describe.runIf(CAN_READ_GIT)("q0ygw.9a confinement: C2, a secret path is invisible (no name, no content)", () => {
   // Secret paths in the fixture: a secret file name (.env), a secret name in a plain directory (config/secrets.yaml), and a plain
   // name inside a secret directory (secrets/prod.yaml). The oracle is git itself with those paths excluded by pathspec.
   const SECRET_PATHS = [".env", "config/secrets.yaml", "secrets/prod.yaml"];
@@ -385,7 +415,11 @@ describe.runIf(ON_LINUX)("q0ygw.9a confinement: C2, a secret path is invisible (
 
   it.each(COMMITS.flatMap((rev) => OUTPUTS.map((out) => [rev, out] as const)))("show %s %j equals git's with the secret paths excluded", (rev, out) => {
     const result = read(layout.workspace.root, ["show", ...out, rev]);
-    expect(result.ok ? result.stdout : result.code).toBe(layout.workspace.git(["show", ...out, rev, ...EXCLUDED]));
+    const gitOut = layout.workspace.git(["show", ...out, rev, ...EXCLUDED]);
+    // Git >= 2.44 prunes a commit from `show <rev> -- <pathspec>` when every changed path is excluded,
+    // whereas the confined reader keeps the commit header with an empty diff (matching `show -s <rev>` and git 2.43).
+    const expected = gitOut === "" && rev === "HEAD~1" ? layout.workspace.git(["show", "-s", rev]) : gitOut;
+    expect(result.ok ? result.stdout : result.code).toBe(expected);
     expectInvisible(result);
   });
 
@@ -555,7 +589,7 @@ function startToggler(body: string): ChildProcess {
   return spawn(process.execPath, ["-e", body], { stdio: "ignore" });
 }
 
-describe.runIf(ON_LINUX)("q0ygw.9a confinement: racing togglers (T1 alternates, T2 commondir, T3 objects swapped for a symlink)", () => {
+describe.runIf(CAN_READ_GIT)("q0ygw.9a confinement: racing togglers (T1 alternates, T2 commondir, T3 objects swapped for a symlink)", () => {
   let layout: Layout;
   let toggler: ChildProcess | null = null;
   afterEach(() => {
@@ -663,7 +697,7 @@ function lstatOrNull(target: string): Stats | null {
   }
 }
 
-describe.runIf(ON_LINUX)("q0ygw.9a confinement: under Node's permission model (no child process; fs-read only the code and the workspace)", () => {
+describe.runIf(CAN_READ_GIT)("q0ygw.9a confinement: under Node's permission model (no child process; fs-read only the code and the workspace)", () => {
   let layout: Layout;
   beforeAll(() => {
     layout = makeLayout();
@@ -682,7 +716,16 @@ describe.runIf(ON_LINUX)("q0ygw.9a confinement: under Node's permission model (n
     // Bundled here (this process may spawn), so the probe itself runs on plain node with no loader and no child process.
     madeDir = makeOwnedTemp(path.join(tmpdir(), "q0ygw9-probe-"));
     bundleDir = realpathSync(madeDir);
-    bundle = path.join(bundleDir, "probe.mjs");
+    const outDir = path.join(bundleDir, "dist", "adapters");
+    fs.mkdirSync(outDir, { recursive: true });
+    bundle = path.join(outDir, "probe.mjs");
+    if (process.platform === "darwin") {
+      fs.cpSync(
+        path.resolve(import.meta.dirname, "..", "native", "darwin-held-dir"),
+        path.join(bundleDir, "native", "darwin-held-dir"),
+        { recursive: true },
+      );
+    }
     buildSync({ entryPoints: [probe], bundle: true, platform: "node", format: "esm", outfile: bundle, logLevel: "error" });
   });
   afterAll(() => {
@@ -691,7 +734,15 @@ describe.runIf(ON_LINUX)("q0ygw.9a confinement: under Node's permission model (n
 
   function underPermission(args: readonly string[]): string[] {
     const workspace = realpathSync(layout.workspace.root);
-    const result = spawnSync(process.execPath, ["--permission", `--allow-fs-read=${bundleDir}`, `--allow-fs-read=${workspace}`, "--allow-fs-read=/proc/self/fd", bundle, ...args], {
+    const permArgs = [
+      "--permission",
+      `--allow-fs-read=${bundleDir}`,
+      `--allow-fs-read=${workspace}`,
+      ...(process.platform === "linux" ? ["--allow-fs-read=/proc/self/fd"] : ["--allow-addons"]),
+      bundle,
+      ...args,
+    ];
+    const result = spawnSync(process.execPath, permArgs, {
       cwd: bundleDir,
       encoding: "utf8",
       env: { PATH: process.env["PATH"] ?? "", HOME: path.dirname(workspace) },
@@ -720,19 +771,23 @@ describe.runIf(ON_LINUX)("q0ygw.9a confinement: under Node's permission model (n
   });
 });
 
-describe("q0ygw.9b off Linux: ws.gitRead refuses every verb up front, by name", () => {
-  it("rev-parse HEAD, which needs no directory read, is refused on darwin, win32 and freebsd before the repository is opened", () => {
+describe("q0ygw.9b unsupported platforms / missing darwin addon: ws.gitRead refuses every verb up front, by name", () => {
+  it("rev-parse HEAD, which needs no directory read, is refused on win32, freebsd, and darwin-without-addon before the repository is opened", () => {
     const layout = makeLayout();
     try {
-      for (const platform of ["darwin", "win32", "freebsd"] as const) {
+      for (const badOpts of [
+        { platform: "win32" as const },
+        { platform: "freebsd" as const },
+        { platform: "darwin" as const, darwinAddon: null },
+      ]) {
         let caught: unknown;
         try {
-          runConfinedGitRead(realpathSync(layout.workspace.root), ["rev-parse", "HEAD"], { platform });
+          runConfinedGitRead(realpathSync(layout.workspace.root), ["rev-parse", "HEAD"], badOpts);
         } catch (error) {
           caught = error;
         }
         expect(caught instanceof GitReadError ? caught.code : String(caught)).toBe("git_repo_unsupported");
-        expect(caught instanceof Error ? caught.message : "").toBe(`git reads run only on Linux: the reader reads directories through /proc/self/fd, which ${platform} does not provide`);
+        expect(caught instanceof Error ? caught.message : "").toContain(`git reads are unavailable on ${badOpts.platform}:`);
       }
     } finally {
       layout.workspace.cleanup();

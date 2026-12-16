@@ -1539,55 +1539,55 @@
   "file": "packages/daemon/test/q0ygw9-git-read-caps.test.ts",
   "kind": "runIf",
   "task": "q0ygw.9a git reader caps",
-  "when": "process.platform === \"linux\""
+  "when": "process.platform === \"linux\" || process.platform === \"darwin\""
  },
  {
   "file": "packages/daemon/test/q0ygw9-git-read-confinement.test.ts",
   "kind": "runIf",
   "task": "q0ygw.9a confinement: static layouts (R6, R7, R8, R12, R13, R14, R15, F3)",
-  "when": "process.platform === \"linux\""
+  "when": "process.platform === \"linux\" || process.platform === \"darwin\""
  },
  {
   "file": "packages/daemon/test/q0ygw9-git-read-confinement.test.ts",
   "kind": "runIf",
   "task": "q0ygw.9a confinement: no repository-configured program runs (F1, F2, T6, T7)",
-  "when": "process.platform === \"linux\""
+  "when": "process.platform === \"linux\" || process.platform === \"darwin\""
  },
  {
   "file": "packages/daemon/test/q0ygw9-git-read-confinement.test.ts",
   "kind": "runIf",
   "task": "q0ygw.9a confinement: C2, a secret path is invisible (no name, no content)",
-  "when": "process.platform === \"linux\""
+  "when": "process.platform === \"linux\" || process.platform === \"darwin\""
  },
  {
   "file": "packages/daemon/test/q0ygw9-git-read-confinement.test.ts",
   "kind": "runIf",
   "task": "q0ygw.9a confinement: racing togglers (T1 alternates, T2 commondir, T3 objects swapped for a symlink)",
-  "when": "process.platform === \"linux\""
+  "when": "process.platform === \"linux\" || process.platform === \"darwin\""
  },
  {
   "file": "packages/daemon/test/q0ygw9-git-read-confinement.test.ts",
   "kind": "runIf",
   "task": "q0ygw.9a confinement: under Node's permission model (no child process; fs-read only the code and the workspace)",
-  "when": "process.platform === \"linux\""
+  "when": "process.platform === \"linux\" || process.platform === \"darwin\""
  },
  {
   "file": "packages/daemon/test/q0ygw9-git-read-work-tree.test.ts",
   "kind": "runIf",
   "task": "q0ygw.9b work-tree verbs match git",
-  "when": "process.platform === \"linux\""
+  "when": "process.platform === \"linux\" || process.platform === \"darwin\""
  },
  {
   "file": "packages/daemon/test/q0ygw9-git-read-work-tree.test.ts",
   "kind": "runIf",
   "task": "q0ygw.9b refusals, each by name",
-  "when": "process.platform === \"linux\""
+  "when": "process.platform === \"linux\" || process.platform === \"darwin\""
  },
  {
   "file": "packages/daemon/test/q0ygw9-git-read-work-tree.test.ts",
   "kind": "runIf",
   "task": "q0ygw.9b confinement and secrets",
-  "when": "process.platform === \"linux\""
+  "when": "process.platform === \"linux\" || process.platform === \"darwin\""
  },
  {
   "file": "packages/daemon/test/q0ygw9-git-read-work-tree.test.ts",
@@ -1599,7 +1599,7 @@
   "file": "packages/daemon/test/code-mode-cross-harness.test.ts",
   "kind": "runIf",
   "task": "workspaces-q0ygw.5: Cross-Harness Code Mode (read-only V1, C1-C6) > q0ygw.9b: ws.gitRead is the in-process confined reader and never runs a git process",
-  "when": "process.platform === \"linux\""
+  "when": "process.platform === \"linux\" || process.platform === \"darwin\""
  },
  {
   "file": "packages/daemon/test/zaev5-homebrew-mcp-trust.test.ts",
@@ -1611,6 +1611,12 @@
   "file": "packages/daemon/test/rlah5-macos-c4-open.test.ts",
   "kind": "runIf",
   "task": "workspaces-rlah5: deterministic macOS dir-swap & root-ancestor swap pins (darwin only)",
+  "when": "process.platform === \"darwin\""
+ },
+ {
+  "file": "packages/daemon/test/xhgb1-darwin-held-dir.test.ts",
+  "kind": "runIf",
+  "task": "workspaces-xhgb1: darwin held-directory race-free pins, root-ancestor swap, strict case equality, budget stop, and FD census (darwin only)",
   "when": "process.platform === \"darwin\""
  }
 ]

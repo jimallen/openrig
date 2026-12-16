@@ -122,6 +122,8 @@ export interface NodeCodeModeExecutorOptions {
   readonly platform?: NodeJS.Platform | undefined;
   /** Optional custom readlink implementation for testing C4 `/proc/self/fd/<n>` verification. */
   readonly readlinkSync?: ((p: string) => string) | undefined;
+  /** Optional darwin held-directory addon override (pass `null` to pin fail-closed refusal). */
+  readonly darwinAddon?: DarwinHeldDirAddon | null | undefined;
 }
 
 /**
@@ -330,7 +332,11 @@ export function grepWorkspaceFilesC4(
   workspaceRootReal: string,
   pattern: string,
   rawRelDir = ".",
-  opts?: { platform?: NodeJS.Platform | undefined; readlinkSync?: ((p: string) => string) | undefined },
+  opts?: {
+    platform?: NodeJS.Platform | undefined;
+    readlinkSync?: ((p: string) => string) | undefined;
+    darwinAddon?: DarwinHeldDirAddon | null | undefined;
+  },
 ): { file: string; line: number; text: string }[] {
   const patternCheck = validateGrepPattern(pattern);
   if (!patternCheck.ok) {
@@ -432,6 +438,7 @@ export class NodeCodeModeExecutor implements CodeModeExecutorPort {
   private readonly rigReadRunner: RigReadRunner | undefined;
   private readonly platform: NodeJS.Platform | undefined;
   private readonly readlinkSync: ((p: string) => string) | undefined;
+  private readonly darwinAddon: DarwinHeldDirAddon | null | undefined;
 
   constructor(opts: NodeCodeModeExecutorOptions = {}) {
     this.nodeBinary = opts.nodeBinary ?? process.execPath;
@@ -439,6 +446,7 @@ export class NodeCodeModeExecutor implements CodeModeExecutorPort {
     this.rigReadRunner = opts.rigReadRunner;
     this.platform = opts.platform;
     this.readlinkSync = opts.readlinkSync;
+    this.darwinAddon = opts.darwinAddon;
   }
 
   async execute(req: CodeModeExecRequest): Promise<CodeModeExecResult> {
@@ -653,7 +661,7 @@ export class NodeCodeModeExecutor implements CodeModeExecutorPort {
     payload: Record<string, unknown>,
     remainingMs: number,
   ): Promise<unknown> {
-    const c4Opts = { platform: this.platform, readlinkSync: this.readlinkSync };
+    const c4Opts = { platform: this.platform, readlinkSync: this.readlinkSync, darwinAddon: this.darwinAddon };
     switch (kind) {
       case "readText": {
         const relPath = payload["relPath"];

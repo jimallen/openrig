@@ -16,10 +16,9 @@ import type { WorkTreeFiles } from "../src/domain/code-mode-exec/git-read/work-t
 import { dirRepositoryFiles, fixtureEnv, makeFixtureRepo, testBudget, type FixtureRepo } from "./helpers/git-read-fixture.js";
 import { nodeZlibInflater } from "../src/adapters/node-zlib-inflater.js";
 
-// ws.gitRead reads only on Linux: it reads directories through /proc/self/fd and refuses everywhere else (Jim, 2026-12-16; the
-// macOS route is workspaces-xhgb1). Describes that drive the real reader run only on Linux, NOT RUN elsewhere (never-skip allow-list);
-// the off-Linux refusal is pinned in an ungated describe.
+// ws.gitRead runs on Linux (/proc/self/fd) and macOS (verified darwin held-directory native module, workspaces-xhgb1).
 const ON_LINUX = process.platform === "linux";
+const CAN_READ_GIT = process.platform === "linux" || process.platform === "darwin";
 
 const KEPT: readonly (readonly string[])[] = [
   ["status", "--porcelain"],
@@ -184,7 +183,7 @@ function buildDirtyTree(repo: FixtureRepo): void {
   repo.write("nested/n.txt", "nested\n");
 }
 
-describe.runIf(ON_LINUX)("q0ygw.9b work-tree verbs match git", () => {
+describe.runIf(CAN_READ_GIT)("q0ygw.9b work-tree verbs match git", () => {
   for (const format of ["sha1", "sha256"] as const) {
     for (const indexVersion of ["2", "4"] as const) {
       it(`gives git's output for every kept form (${format}, index v${indexVersion})`, () => {
@@ -276,7 +275,7 @@ describe.runIf(ON_LINUX)("q0ygw.9b work-tree verbs match git", () => {
   });
 });
 
-describe.runIf(ON_LINUX)("q0ygw.9b refusals, each by name", () => {
+describe.runIf(CAN_READ_GIT)("q0ygw.9b refusals, each by name", () => {
   let repo: FixtureRepo;
   beforeAll(() => {
     repo = makeFixtureRepo();
@@ -452,7 +451,7 @@ describe.runIf(ON_LINUX)("q0ygw.9b refusals, each by name", () => {
   });
 });
 
-describe.runIf(ON_LINUX)("q0ygw.9b confinement and secrets", () => {
+describe.runIf(CAN_READ_GIT)("q0ygw.9b confinement and secrets", () => {
   it("never follows a symlink out of the root: a linked directory is one untracked entry, a tracked link diffs as its target text", () => {
     const outside = mkdtempSync(path.join(tmpdir(), "q0ygw9b-outside-"));
     const repo = makeFixtureRepo();
@@ -735,18 +734,20 @@ describe("q0ygw.9b off Linux: every work-tree directory read is refused", () => 
     return { rootReal, cleanup: () => rmSync(rootReal, { recursive: true, force: true }) };
   }
 
-  it("without /proc/self/fd every directory read is refused, never done by path", () => {
+  it("without a verified held-directory route (win32 or darwin without addon) every directory read is refused, never done by path", () => {
     const sw = makeSwapOffLinux();
     try {
-      const files = new ConfinedWorkTreeFiles(sw.rootReal, { platform: "darwin" });
-      for (const read of [() => files.listDir("", 100), () => files.stat("d/f.txt"), () => files.readLink("d/lnk")]) {
-        let caught: unknown;
-        try {
-          read();
-        } catch (error) {
-          caught = error;
+      for (const badOpts of [{ platform: "win32" as const }, { platform: "darwin" as const, darwinAddon: null }]) {
+        const files = new ConfinedWorkTreeFiles(sw.rootReal, badOpts);
+        for (const read of [() => files.listDir("", 100), () => files.stat("d/f.txt"), () => files.readLink("d/lnk")]) {
+          let caught: unknown;
+          try {
+            read();
+          } catch (error) {
+            caught = error;
+          }
+          expect(caught instanceof GitReadError ? caught.code : String(caught)).toBe("git_repo_unsupported");
         }
-        expect(caught instanceof GitReadError ? caught.code : String(caught)).toBe("git_repo_unsupported");
       }
     } finally {
       sw.cleanup();
