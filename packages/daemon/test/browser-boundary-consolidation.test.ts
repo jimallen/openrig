@@ -34,7 +34,7 @@ describe("one browser boundary on the production API and terminal routes", () =>
     });
   });
   afterAll(async () => {
-    await new Promise<void>((resolve) => server.close(() => resolve()));
+    await new Promise<void>((resolve) => server.close(() => { resolve(); }));
     db.close();
     vi.unstubAllEnvs();
   });
@@ -47,7 +47,7 @@ describe("one browser boundary on the production API and terminal routes", () =>
           "Sec-WebSocket-Key": Buffer.from("fixture-key-1234").toString("base64"), ...headers,
         },
       });
-      req.on("response", (response) => { response.resume(); response.on("end", () => resolve(response.statusCode!)); });
+      req.on("response", (response) => { response.resume(); response.on("end", () => { resolve(response.statusCode!); }); });
       req.on("upgrade", (response, socket) => { socket.destroy(); resolve(response.statusCode!); });
       req.on("error", reject);
       req.setTimeout(3000, () => req.destroy(new Error("fixture upgrade timeout")));

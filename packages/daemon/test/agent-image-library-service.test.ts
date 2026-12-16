@@ -34,7 +34,7 @@ describe("AgentImageLibraryService", () => {
     mkdirSync(userRoot, { recursive: true });
     mkdirSync(workspaceRoot, { recursive: true });
   });
-  afterEach(() => rmSync(tmp, { recursive: true, force: true }));
+  afterEach(() => { rmSync(tmp, { recursive: true, force: true }); });
 
   it("refuses a direct non-force discard of a pinned image before touching its directory", () => {
     writeImage(userRoot, "pinned", `
@@ -75,7 +75,7 @@ files: []
     lib.scan();
     lib.pin(agentImageId("pinned", "1"));
 
-    expect(() => lib.discardPending({ imagePath: join(userRoot, "pinned") })).toThrow();
+    expect(() => { lib.discardPending({ imagePath: join(userRoot, "pinned") }); }).toThrow();
     expect(existsSync(join(userRoot, "pinned", "manifest.yaml"))).toBe(true);
     expect(existsSync(join(userRoot, "pinned", ".pinned"))).toBe(true);
   });

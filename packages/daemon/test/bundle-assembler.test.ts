@@ -23,8 +23,8 @@ function realFsOps(): AssemblerFsOps {
     readFile: (p) => fs.readFileSync(p, "utf-8"),
     exists: (p) => fs.existsSync(p),
     mkdirp: (p) => fs.mkdirSync(p, { recursive: true }),
-    writeFile: (p, c) => fs.writeFileSync(p, c, "utf-8"),
-    copyDir: (src, dest) => fs.cpSync(src, dest, { recursive: true }),
+    writeFile: (p, c) => { fs.writeFileSync(p, c, "utf-8"); },
+    copyDir: (src, dest) => { fs.cpSync(src, dest, { recursive: true }); },
   };
 }
 

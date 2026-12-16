@@ -176,10 +176,10 @@ describe("workspaces-x0hp3 — domain policy & settings contract", () => {
       raw: validArgv,
     });
 
-    expect(() => store.set("runtime.agy.pre_tool_use_guard", "/home/op/.local/bin/bash-guard --rules=kill-narrow")).toThrow(
+    expect(() => { store.set("runtime.agy.pre_tool_use_guard", "/home/op/.local/bin/bash-guard --rules=kill-narrow"); }).toThrow(
       /Invalid value for runtime\.agy\.pre_tool_use_guard/,
     );
-    expect(() => store.set("runtime.agy.pre_tool_use_guard", '["bash-guard"]')).toThrow(
+    expect(() => { store.set("runtime.agy.pre_tool_use_guard", '["bash-guard"]'); }).toThrow(
       /absolute path/,
     );
   });

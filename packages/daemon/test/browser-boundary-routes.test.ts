@@ -38,14 +38,14 @@ describe("browser boundary on the real route table", () => {
     home = fs.mkdtempSync(path.join(os.tmpdir(), "bb-routes-"));
     spyHits = 0;
     spy = http.createServer((_req, res) => { spyHits++; res.writeHead(200, { "content-type": "application/json" }); res.end("[]"); });
-    await new Promise<void>((r) => spy.listen(0, "127.0.0.1", () => r()));
+    await new Promise<void>((r) => spy.listen(0, "127.0.0.1", () => { r(); }));
     const port = (spy.address() as AddressInfo).port;
     fs.writeFileSync(path.join(home, "hosts.yaml"), `hosts:\n  - id: peer\n    transport: http\n    url: http://127.0.0.1:${String(port)}\n`);
     process.env["OPENRIG_HOME"] = home;
   });
   afterEach(async () => {
     if (savedHome === undefined) delete process.env["OPENRIG_HOME"]; else process.env["OPENRIG_HOME"] = savedHome;
-    await new Promise<void>((r) => spy.close(() => r()));
+    await new Promise<void>((r) => spy.close(() => { r(); }));
     db.close();
     fs.rmSync(home, { recursive: true, force: true });
   });

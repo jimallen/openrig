@@ -55,7 +55,7 @@ async function daemon(): Promise<{ url: string; live: string; revoked: string; c
   const { app } = createTestApp(db, { seatCredentials: creds });
   const server = serve({ fetch: app.fetch, hostname: "127.0.0.1", port: 0 });
   await new Promise<void>((resolve) => server.once("listening", resolve));
-  closers.push(() => new Promise<void>((resolve) => { if (server instanceof http.Server) server.closeAllConnections(); server.close(() => resolve()); }));
+  closers.push(() => new Promise<void>((resolve) => { if (server instanceof http.Server) server.closeAllConnections(); server.close(() => { resolve(); }); }));
   return { url: `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`, live, revoked, creds, app };
 }
 
@@ -69,7 +69,7 @@ async function ask(url: string, body: unknown): Promise<{ status: number; json: 
       ends = { client: plain(socket.localAddress), clientPort: socket.localPort ?? 0, server: plain(socket.remoteAddress), serverPort: socket.remotePort ?? 0 };
       let raw = "";
       response.on("data", (chunk: Buffer) => { raw += chunk.toString(); });
-      response.on("end", () => resolve({ status: response.statusCode ?? 0, json: JSON.parse(raw) as unknown, ends: ends! }));
+      response.on("end", () => { resolve({ status: response.statusCode ?? 0, json: JSON.parse(raw) as unknown, ends: ends! }); });
     });
     request.once("error", reject);
     request.end(JSON.stringify(body));
