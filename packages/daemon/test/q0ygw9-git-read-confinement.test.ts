@@ -139,7 +139,7 @@ describe("q0ygw.9a confinement: static layouts (R6, R7, R8, R12, R13, R14, R15, 
     process.env["GIT_ALTERNATE_OBJECT_DIRECTORIES"] = path.join(layout.outside.gitDir, "objects");
     try {
       expect(read(layout.workspace.root, ["show", "HEAD:notes.txt"])).toEqual({ ok: true, stdout: `${INSIDE}\n`, exitCode: 0 });
-      expectRefusedWithoutOutside(read(layout.workspace.root, ["show", `${layout.outsideCommit}:notes.txt`]), "git_object_missing");
+      expectRefusedWithoutOutside(read(layout.workspace.root, ["show", `${layout.outsideCommit}:notes.txt`]), "git_rev_invalid");
     } finally {
       if (saved.dir === undefined) delete process.env["GIT_DIR"];
       else process.env["GIT_DIR"] = saved.dir;
@@ -250,6 +250,8 @@ describe("q0ygw.9a confinement: C2, a secret path is invisible (no name, no cont
     layout.workspace.commit("rotate", 1_700_000_330);
     layout.workspace.git(["tag", "-a", "blobtag", "-m", "tag of a blob", "HEAD:.env"]);
     layout.workspace.git(["tag", "-a", "treetag", "-m", "tag of a tree", "HEAD:secrets"]);
+    layout.workspace.git(["tag", "lightblob", "HEAD:.env"]);
+    layout.workspace.git(["tag", "lighttree", "HEAD:secrets"]);
     // HEAD: a plain change on top.
     layout.workspace.write("readme.txt", "plain\n");
     layout.workspace.commit("a plain change on top", 1_700_000_360);
@@ -331,7 +333,7 @@ describe("q0ygw.9a confinement: C2, a secret path is invisible (no name, no cont
     // an object named without a path cannot be checked against the denylist
     [["show", "blobtag"], "git_verb_refused"],
     [["show", "treetag"], "git_verb_refused"],
-    [["show", "treetag^{tree}"], "git_verb_refused"],
+    [["show", "treetag^{tree}"], "git_rev_invalid"],
   ] as const)("refuses %j", (argv, code) => {
     const result = read(layout.workspace.root, argv);
     expect(result.ok ? result.stdout : result.code).toBe(code);
@@ -342,9 +344,82 @@ describe("q0ygw.9a confinement: C2, a secret path is invisible (no name, no cont
     for (const spec of ["HEAD:.env", "HEAD:secrets"]) {
       const id = layout.workspace.git(["rev-parse", spec]).trim();
       const result = read(layout.workspace.root, ["show", id]);
-      expect(result.ok ? result.stdout : result.code, spec).toBe("git_verb_refused");
+      expect(result.ok ? result.stdout : result.code, spec).toBe("git_rev_invalid");
       expectInvisible(result);
     }
+  });
+
+  // verify-sec N1: an object named by id, by short id, by ref or by peeling a tag never yields a secret blob's or tree's id,
+  // and a hidden object is refused exactly like an absent one, so a guessed content's hash cannot be confirmed.
+  function refusal(argv: readonly string[]): { readonly code: string; readonly message: string } | { readonly stdout: string } {
+    try {
+      return { stdout: runConfinedGitRead(realpathSync(layout.workspace.root), argv).stdout };
+    } catch (error) {
+      if (error instanceof GitReadError) return { code: error.code, message: error.message };
+      throw error;
+    }
+  }
+
+  it("N1: no id, short id, ref or peeled tag reveals a secret blob's or tree's id", () => {
+    const secretIds = ["HEAD:.env", "HEAD:secrets", "HEAD:config/secrets.yaml", "blobtag^{}", "treetag^{}"].map((spec) =>
+      layout.workspace.git(["rev-parse", spec]).trim(),
+    );
+    const revs = [
+      "lightblob",
+      "lighttree",
+      "blobtag^{}",
+      "blobtag^{blob}",
+      "treetag^{}",
+      "treetag^{tree}",
+      ...secretIds.flatMap((id) => [id.slice(0, 4), id.slice(0, 7), id.slice(0, 12), `${id.slice(0, 7)}^{}`]),
+    ];
+    let checked = 0;
+    for (const rev of revs) {
+      for (const argv of [["rev-parse", rev], ["rev-parse", "--verify", rev], ["rev-parse", "--short", rev], ["show", rev], ["log", "-n", "1", rev]]) {
+        const text = JSON.stringify(refusal(argv));
+        for (const id of secretIds) expect(text, `${argv.join(" ")} names ${id}`).not.toContain(id.slice(0, 13));
+        checked++;
+      }
+    }
+    expect(checked).toBe(revs.length * 5);
+  });
+
+  it("N1: a secret blob or tree named by its full id is refused exactly like an absent object", () => {
+    const absent = "0123456789abcdef0123456789abcdef01234567";
+    expect(() => layout.workspace.git(["cat-file", "-e", absent]), "the absent id is absent").toThrow();
+    for (const spec of ["HEAD:.env", "HEAD:secrets", "HEAD:config/secrets.yaml"]) {
+      const id = layout.workspace.git(["rev-parse", spec]).trim();
+      for (const form of [(x: string) => ["show", x], (x: string) => ["rev-parse", "--verify", x], (x: string) => ["log", "-n", "1", x], (x: string) => ["show", `${x}~1`], (x: string) => ["rev-parse", `${x}^{}`], (x: string) => ["show", `${x}:a.txt`]]) {
+        const hidden = JSON.stringify(refusal(form(id))).replaceAll(id, "<id>");
+        const missing = JSON.stringify(refusal(form(absent))).replaceAll(absent, "<id>");
+        expect(hidden, `${spec}: ${form("<id>").join(" ")}`).toBe(missing);
+        expect(hidden).toContain("git_rev_invalid");
+      }
+    }
+  });
+
+  it("N1: a secret blob's or tree's short id answers exactly like a prefix that matches nothing", () => {
+    const absent = "0123456789ab";
+    expect(layout.workspace.git(["rev-parse", "--disambiguate=0123456"]).trim(), "the absent prefix matches nothing").toBe("");
+    for (const spec of ["HEAD:.env", "HEAD:secrets", "HEAD:config/secrets.yaml"]) {
+      const id = layout.workspace.git(["rev-parse", spec]).trim();
+      for (const length of [7, 12]) {
+        for (const form of [(x: string) => ["rev-parse", x], (x: string) => ["show", x], (x: string) => ["log", "-n", "1", `${x}^{}`]]) {
+          const hidden = JSON.stringify(refusal(form(id.slice(0, length)))).replaceAll(id.slice(0, length), "<p>");
+          const missing = JSON.stringify(refusal(form(absent.slice(0, length)))).replaceAll(absent.slice(0, length), "<p>");
+          expect(hidden, `${spec} at ${String(length)}: ${form("<p>").join(" ")}`).toBe(missing);
+        }
+      }
+    }
+  });
+
+  it("N1 controls: commits and tags still resolve by short id, and a commit's root tree by ^{tree}", () => {
+    for (const rev of ["HEAD", "HEAD~2", "blobtag", "treetag"]) {
+      const full = layout.workspace.git(["rev-parse", rev]).trim();
+      expect(refusal(["rev-parse", full.slice(0, 7)]), rev).toEqual({ stdout: `${full}\n` });
+    }
+    expect(refusal(["rev-parse", "HEAD^{tree}"])).toEqual({ stdout: layout.workspace.git(["rev-parse", "HEAD^{tree}"]) });
+    expect(refusal(["rev-parse", "HEAD:config/app.yaml"])).toEqual({ stdout: layout.workspace.git(["rev-parse", "HEAD:config/app.yaml"]) });
   });
 
   it("controls: a plain path at the same revision reads, through show and rev-parse", () => {

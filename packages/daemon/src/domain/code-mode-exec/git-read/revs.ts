@@ -8,6 +8,8 @@ import { refuseSecretPath } from "./visible-paths.js";
 const MIN_SHORT_HEX = 4;
 const MAX_REV_CHARS = 512;
 const MAX_STEP = 10_000;
+const MAX_PREFIX_CANDIDATES = 64;
+const NAMED_BY_ID: ReadonlySet<string> = new Set(["commit", "tag"]);
 
 /** Resolve the base of a revision: a full id, a ref, or a unique short id (refs win over short ids, as in git). */
 export function resolveBase(repo: Repository, text: string): ObjectId {
@@ -21,11 +23,27 @@ export function resolveBase(repo: Repository, text: string): ObjectId {
     return id;
   }
   if (name.length >= MIN_SHORT_HEX && /^[0-9a-fA-F]+$/.test(name)) {
-    const matches = repo.objects.idsWithPrefix(name.toLowerCase(), 2);
-    if (matches.length === 1 && matches[0]) return matches[0];
-    if (matches.length > 1) throw new GitReadError("git_rev_invalid", `short object id ${text} is ambiguous`);
+    // C2: a short id expands only to a commit or a tag, so a prefix can never recover a blob's or a tree's full id.
+    const matches = repo.objects.idsWithPrefix(name.toLowerCase(), MAX_PREFIX_CANDIDATES);
+    const named = matches.filter((id) => NAMED_BY_ID.has(repo.read(id).type));
+    if (matches.length >= MAX_PREFIX_CANDIDATES || named.length > 1) throw new GitReadError("git_rev_invalid", `short object id ${text} is ambiguous`);
+    if (named.length === 1 && named[0]) return named[0];
   }
   throw new GitReadError("git_rev_invalid", `unknown revision ${text}`);
+}
+
+/**
+ * workspaces-q0ygw.9a, C2 (verify-sec N1): a blob or a tree is read only through `<rev>:<path>`, where the secret-file
+ * denylist checks the path, or as a commit's root tree. An id, a ref or a peeled tag that names anything else - a blob, a
+ * tree, or no object at all - gets this one refusal, so the answer does not tell a hidden object from an absent one.
+ */
+function hiddenObject(text: string): GitReadError {
+  return new GitReadError("git_rev_invalid", `${text} names no commit or tag; a blob or a tree is read as <rev>:<path>`);
+}
+
+function namedObject(repo: Repository, id: ObjectId, text: string): ObjectId {
+  if (!repo.objects.has(id) || !NAMED_BY_ID.has(repo.read(id).type)) throw hiddenObject(text);
+  return id;
 }
 
 const PEEL_TYPES = ["commit", "tree", "blob", "tag", ""] as const;
@@ -62,8 +80,10 @@ function splitRev(text: string): { base: string; steps: Step[] } {
 /** Resolve a revision expression to an object id. */
 export function resolveRev(repo: Repository, text: string): ObjectId {
   const { base, steps } = splitRev(text);
-  let id = resolveBase(repo, base);
+  let id = namedObject(repo, resolveBase(repo, base), text);
+  let before = id;
   for (const step of steps) {
+    before = id;
     if (step.op === "peel") {
       if (step.type === "") id = repo.peel(id).id;
       else if (step.type === "commit") id = repo.peelToCommit(id);
@@ -89,6 +109,9 @@ export function resolveRev(repo: Repository, text: string): ObjectId {
       }
     }
   }
+  const type = repo.read(id).type;
+  if (type === "blob") throw hiddenObject(text);
+  if (type === "tree" && repo.peel(before).object.type !== "commit") throw hiddenObject(text);
   return id;
 }
 
