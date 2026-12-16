@@ -65,9 +65,9 @@ export function nodeClaudeLspWrapperFsOps(): ClaudeLspWrapperFsOps {
   return {
     exists: (p: string) => fs.existsSync(p),
     readFile: (p: string) => fs.readFileSync(p, "utf-8"),
-    writeFile: (p: string, content: string) => fs.writeFileSync(p, content, "utf-8"),
+    writeFile: (p: string, content: string) => { fs.writeFileSync(p, content, "utf-8"); },
     mkdirp: (p: string) => fs.mkdirSync(p, { recursive: true }),
-    chmod: (p: string, mode: number) => fs.chmodSync(p, mode),
+    chmod: (p: string, mode: number) => { fs.chmodSync(p, mode); },
     lstat: (p: string): ClaudeLspLstatKind => {
       try {
         const st = fs.lstatSync(p);

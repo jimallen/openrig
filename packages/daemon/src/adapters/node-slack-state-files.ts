@@ -7,8 +7,8 @@ export const nodeStateFs: StateFsOps = {
   readFileSync: (p) => fs.readFileSync(p, "utf8"),
   readFileIfPresent: (p) => presentOrNull(() => fs.readFileSync(p, "utf8")),
   // Separate an interrupted final record before appending, without rereading the log.
-  appendFileSync: (p, d) => fs.appendFileSync(p, "\n" + d),
-  writeFileSync: (p, d) => fs.writeFileSync(p, d),
-  rename: (from, to) => fs.renameSync(from, to),
+  appendFileSync: (p, d) => { fs.appendFileSync(p, "\n" + d); },
+  writeFileSync: (p, d) => { fs.writeFileSync(p, d); },
+  rename: (from, to) => { fs.renameSync(from, to); },
   mkdirp: (dir) => { fs.mkdirSync(dir, { recursive: true }); },
 };

@@ -139,8 +139,8 @@ export class KernelBootTracker {
     this.scheduleDegradedTimer();
 
     bootstrapPromise
-      .then((result) => this.onBootstrapComplete(result))
-      .catch((err: unknown) => this.onBootstrapError(err));
+      .then((result) => { this.onBootstrapComplete(result); })
+      .catch((err: unknown) => { this.onBootstrapError(err); });
   }
 
   /** Read current status. Computes agents[] live from the sessions
@@ -293,7 +293,7 @@ export class KernelBootTracker {
     const ms = this.deps.degradedTimeoutMs ?? 90_000;
     if (ms <= 0) return;
     this.cancelTimer();
-    this.degradedTimer = setTimeout(() => this.checkDegraded(), ms);
+    this.degradedTimer = setTimeout(() => { this.checkDegraded(); }, ms);
     // Allow the daemon to exit cleanly without waiting on the timer.
     this.degradedTimer.unref?.();
   }

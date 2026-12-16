@@ -40,9 +40,9 @@ export function arrivalOfNodeRequest(input: unknown, output: unknown): ArrivingR
     method: request.method, url: request.url, headers: diagnosticHeaders(request.rawHeaders), handle,
     responseState: () => ({ status: response.statusCode, headSent: response.headersSent, fullyWritten: response.writableFinished }),
     watch: (lifecycle) => {
-      const finish = () => lifecycle.responseCompleted();
-      const close = () => lifecycle.responseEnded();
-      const aborted = () => lifecycle.abandoned();
+      const finish = () => { lifecycle.responseCompleted(); };
+      const close = () => { lifecycle.responseEnded(); };
+      const aborted = () => { lifecycle.abandoned(); };
       response.once("finish", finish); response.once("close", close); request.once("aborted", aborted);
       return () => { request.removeListener("aborted", aborted); response.removeListener("finish", finish); response.removeListener("close", close); };
     },

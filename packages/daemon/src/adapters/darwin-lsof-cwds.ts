@@ -57,10 +57,10 @@ export function systemCommandRunner(
       const tracked: { pid: number | undefined } = { pid: undefined };
       const done = (err: Error | null, stdout: string, stderr: string): void => {
         if (typeof tracked.pid === "number" && tracked.pid > 0) trackedProbePids.delete(tracked.pid);
-        if (!err) return resolve({ code: 0, stdout, stderr, error: null });
-        if ((err as Error & { killed?: boolean }).killed) return resolve({ code: null, stdout, stderr, error: "inspection-timeout" });
+        if (!err) { resolve({ code: 0, stdout, stderr, error: null }); return; }
+        if ((err as Error & { killed?: boolean }).killed) { resolve({ code: null, stdout, stderr, error: "inspection-timeout" }); return; }
         const code = (err as Error & { code?: unknown }).code;
-        if (typeof code === "number") return resolve({ code, stdout, stderr, error: null });
+        if (typeof code === "number") { resolve({ code, stdout, stderr, error: null }); return; }
         resolve({ code: null, stdout, stderr, error: typeof code === "string" ? `${code}: ${err.message}` : err.message });
       };
       const child = command === "lsof" ? execFile("lsof", [...args], options, done) : execFile("ps", [...args], options, done);

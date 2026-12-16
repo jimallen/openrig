@@ -42,12 +42,12 @@ export function codexVersionProbe(
     const env = { ...process.env, ...(launchPath ? { PATH: launchPath } : {}), ...(codexHome ? { CODEX_HOME: codexHome } : {}) };
     let deadline: ReturnType<typeof setTimeout> | undefined;
     return new Promise<string>((resolve, reject) => {
-      deadline = setTimeout(() => reject(new Error(`timed out after ${String(timeoutMs)} ms`)), timeoutMs);
+      deadline = setTimeout(() => { reject(new Error(`timed out after ${String(timeoutMs)} ms`)); }, timeoutMs);
       execFile("codex", ["--version"], { cwd, env, timeout: timeoutMs, killSignal: "SIGKILL", encoding: "utf-8" }, (error, stdout) => {
         if (error) reject(error.killed ? new Error(`timed out after ${String(timeoutMs)} ms`) : error);
         else resolve(stdout);
       });
-    }).finally(() => clearTimeout(deadline));
+    }).finally(() => { clearTimeout(deadline); });
   }, minimum);
 }
 

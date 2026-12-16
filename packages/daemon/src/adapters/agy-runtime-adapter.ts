@@ -796,8 +796,8 @@ export class AgyRuntimeAdapter implements RuntimeAdapter {
       ? {
           exists: (p: string) => this.fs.exists(p),
           readFile: (p: string) => this.fs.readFile(p),
-          writeFile: (p: string, c: string) => writeConfinedFile(this.fs, this.stateRoot, p, c),
-          mkdirp: (d: string) => ensureConfinedDir(this.fs, this.stateRoot, d),
+          writeFile: (p: string, c: string) => { writeConfinedFile(this.fs, this.stateRoot, p, c); },
+          mkdirp: (d: string) => { ensureConfinedDir(this.fs, this.stateRoot, d); },
         }
       : this.fs;
     mergeManagedBlock(mergeFs, targetPath, blockId, content, {

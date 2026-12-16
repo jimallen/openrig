@@ -41,9 +41,9 @@ export const realPiOperatorLoginFs: PiOperatorLoginFs = {
   realpath: (p) => fs.realpathSync.native(p),
   readlink: (p) => fs.readlinkSync(p),
   readSeatStub: (p) => readOwnFile(p, PI_AUTH_POLICY),
-  symlink: (target, p) => fs.symlinkSync(target, p),
-  rename: (a, b) => fs.renameSync(a, b),
-  unlink: (p) => fs.unlinkSync(p),
+  symlink: (target, p) => { fs.symlinkSync(target, p); },
+  rename: (a, b) => { fs.renameSync(a, b); },
+  unlink: (p) => { fs.unlinkSync(p); },
   inspectCredential: (p, policy) => inspectCredentialFile(p, policy),
 };
 

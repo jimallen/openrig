@@ -238,7 +238,7 @@ export class PassiveCeremonySource implements HealthObservationSource {
     const result = this.projectContext(workspace, missionRoot);
     const add = (path: string, role: string) => { const r = readHealthArtifact(this.files, workspace, join(workspace, path), 65536); result.push({ ...r, role }); };
     const missionDir = relative(workspace, missionRoot);
-    ["SPEC.md", "mission.yaml", "PROGRESS.md"].forEach((name) => add(join(missionDir, name), "mission authority / selected SDLC / progress"));
+    ["SPEC.md", "mission.yaml", "PROGRESS.md"].forEach((name) => { add(join(missionDir, name), "mission authority / selected SDLC / progress"); });
     const manifestPath = join(missionDir, "mission.yaml");
     const manifest = readHealthArtifact(this.files, workspace, manifestPath, 65536, true);
     if (scope.type === "slice" && manifest.content) {
@@ -253,12 +253,12 @@ export class PassiveCeremonySource implements HealthObservationSource {
         const spec = readHealthArtifact(this.files, workspace, join(dir, "SPEC.md"), 65536, true);
         const fm = spec.content?.match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/)?.[1];
         if (!fm || (parseYaml(fm) as { id?: string })?.id !== scope.sliceId) continue;
-        ["SPEC.md", "slice.yaml", "PROGRESS.md", "PROOF.md"].forEach((name) => add(join(dir, name), "slice authority / selected SDLC / progress / proof"));
+        ["SPEC.md", "slice.yaml", "PROGRESS.md", "PROOF.md"].forEach((name) => { add(join(dir, name), "slice authority / selected SDLC / progress / proof"); });
         const entries = this.files.proofEntries(join(workspace, dir, "proof"));
         if (entries !== null) {
           const proofs = entries.filter((entry) => entry.isFile && entry.name.endsWith(".md"));
           if (proofs.length > 100) throw new Error("health_passive_proof_directory_limit");
-          proofs.sort((a, b) => a.name.localeCompare(b.name)).forEach((f) => add(join(dir, "proof", f.name), "proof artifact to inspect, not accepted-outcome count"));
+          proofs.sort((a, b) => a.name.localeCompare(b.name)).forEach((f) => { add(join(dir, "proof", f.name), "proof artifact to inspect, not accepted-outcome count"); });
         }
       }
     }

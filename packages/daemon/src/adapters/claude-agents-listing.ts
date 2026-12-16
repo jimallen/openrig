@@ -57,7 +57,10 @@ export function parseClaudeAgentsJson(stdout: string, home: string): ClaudeSessi
 export type ExecFileLike = (file: string, args: readonly string[], options: { env: NodeJS.ProcessEnv; timeout: number; maxBuffer: number; cwd: string }) => Promise<string>;
 
 const realExecFile: ExecFileLike = (file, args, options) => new Promise((resolve, reject) => {
-  execFile(file, [...args], { ...options, encoding: "utf8", windowsHide: true }, (err, stdout) => (err ? reject(new Error(err.message)) : resolve(stdout)));
+  execFile(file, [...args], { ...options, encoding: "utf8", windowsHide: true }, (err, stdout) => {
+    if (err) reject(new Error(err.message));
+    else resolve(stdout);
+  });
 });
 
 export interface ClaudeAgentsListingOptions {

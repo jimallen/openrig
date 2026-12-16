@@ -14,7 +14,7 @@ function toolHelp(request: ToolHelpRequest): Promise<string> {
   return new Promise<string>((resolve, reject) => {
     // execFile closes its pipes on timeout, but can report success if a wrapper already exited zero while a descendant kept them open. The decision is bounded
     // separately; execFile still owns pipe and direct-child cleanup, not the whole tree.
-    deadline = setTimeout(() => reject(new CliProbeTimeoutError(request.timeoutMs)), request.timeoutMs);
+    deadline = setTimeout(() => { reject(new CliProbeTimeoutError(request.timeoutMs)); }, request.timeoutMs);
     execFile(request.executable, ["--help"], {
       ...(request.cwd !== undefined ? { cwd: request.cwd } : {}),
       ...(request.inheritEnvironment ? { env: { ...process.env, ...request.env } } : request.env !== undefined ? { env: request.env } : {}),
@@ -27,7 +27,7 @@ function toolHelp(request: ToolHelpRequest): Promise<string> {
       const failure: Error = error;
       reject(error.killed ? new CliProbeTimeoutError(request.timeoutMs) : failure);
     });
-  }).finally(() => clearTimeout(deadline));
+  }).finally(() => { clearTimeout(deadline); });
 }
 
 /** OPR.0.4.6.02 S1: the default `command -v <bin>` probe (a POSIX shell builtin). Bounded (workspaces-6rya): fails closed with SyncChildTimeoutError on timeout; other failures read as absent. */

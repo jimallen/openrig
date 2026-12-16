@@ -60,7 +60,7 @@ export const realPiSettingsFs: PiSettingsFs = {
     try { fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
   },
   readlink: (p) => fs.readlinkSync(p),
-  mkdirDir: (p) => fs.mkdirSync(p, { mode: 0o700 }),
+  mkdirDir: (p) => { fs.mkdirSync(p, { mode: 0o700 }); },
   createExclusive: (p, data) => {
     const fd = fs.openSync(p, "wx", 0o600);
     try {
@@ -74,8 +74,8 @@ export const realPiSettingsFs: PiSettingsFs = {
     }
     fs.closeSync(fd);
   },
-  rename: (a, b) => fs.renameSync(a, b),
-  unlink: (p) => fs.unlinkSync(p),
+  rename: (a, b) => { fs.renameSync(a, b); },
+  unlink: (p) => { fs.unlinkSync(p); },
 };
 
 export type ApplyPiSkillsSettingsResult =

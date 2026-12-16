@@ -55,10 +55,10 @@ const nodeExec: HerdrAppExec = (file, args, timeoutMs) => new Promise((resolve) 
     };
     void stopGroup(child, GROUP_GRACE_MS).then(end, end);
   };
-  const timer = setTimeout(() => cut("timedOut"), timeoutMs);
+  const timer = setTimeout(() => { cut("timedOut"); }, timeoutMs);
   const take = (into: "out" | "err") => (chunk: string) => {
     bytes += Buffer.byteLength(chunk);
-    if (bytes > OUTPUT_MAX_BYTES) return cut("overflow");
+    if (bytes > OUTPUT_MAX_BYTES) { cut("overflow"); return; }
     if (into === "out") stdout += chunk;
     else stderr += chunk;
   };
@@ -69,7 +69,7 @@ const nodeExec: HerdrAppExec = (file, args, timeoutMs) => new Promise((resolve) 
   child.once("error", (err: NodeJS.ErrnoException) => {
     answer(err.code === "ENOENT" ? { code: null, stdout: "", stderr: "", missing: true } : { code: null, stdout: "", stderr: err.message });
   });
-  child.once("close", (code) => answer({ code, stdout, stderr }));
+  child.once("close", (code) => { answer({ code, stdout, stderr }); });
 });
 
 /** Why a run gave no answer, in words, or null when it answered. */

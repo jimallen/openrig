@@ -12,16 +12,16 @@ export interface BundlePrecondition {
 export function normalizePreconditionsBlock(raw: unknown, onMalformed?: (reason: string) => void): BundlePrecondition[] | undefined {
   const invalid = (reason: string) => { onMalformed?.(reason); return undefined; };
   if (raw === undefined) return undefined;
-  if (!Array.isArray(raw)) return invalid("preconditions must be an array");
+  if (!Array.isArray(raw)) { invalid("preconditions must be an array"); return; }
   const result: BundlePrecondition[] = [];
   for (const [index, entry] of (raw as unknown[]).entries()) {
     const p = entry as Partial<BundlePrecondition> | null;
     if (!p || typeof p !== "object" || Array.isArray(p) || typeof p.name !== "string" || !p.name.trim()) {
-      return invalid(`preconditions[${String(index)}].name must be non-empty text`);
+      invalid(`preconditions[${String(index)}].name must be non-empty text`); return;
     }
     if (p.commands !== undefined && (!Array.isArray(p.commands) || p.commands.some(command =>
       typeof command !== "string" || !command.trim() || /[\r\n]/.test(command)))) {
-      return invalid(`preconditions[${String(index)}].commands must be an array of non-empty, single-line strings`);
+      invalid(`preconditions[${String(index)}].commands must be an array of non-empty, single-line strings`); return;
     }
     result.push({ name: p.name, ...(p.commands !== undefined ? { commands: [...p.commands] } : {}) });
   }

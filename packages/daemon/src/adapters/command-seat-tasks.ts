@@ -97,20 +97,20 @@ function runBounded(argv: readonly string[], extra: readonly string[], options: 
       // Whatever the outcome, nothing the command started outlives the reading.
       const ended = endGroup ? stopGroup(child, STOP_GRACE_MS).catch(() => undefined) : Promise.resolve();
       // The reading resolves even if releasing the pipes throws: the chain ends in a two-argument then that resolves either way.
-      const answer = (): void => resolve(result);
+      const answer = (): void => { resolve(result); };
       ended.then(() => {
         child.stdout?.destroy();
         child.stderr?.destroy();
       }).then(answer, answer);
     };
-    const timer = setTimeout(() => finish({ ok: false, reason: `the command gave no answer within ${String(timeoutMs)} ms` }, true), timeoutMs);
+    const timer = setTimeout(() => { finish({ ok: false, reason: `the command gave no answer within ${String(timeoutMs)} ms` }, true); }, timeoutMs);
     child.stdout?.on("data", (chunk: Buffer) => {
       bytes += chunk.length;
       if (bytes > cap) { finish({ ok: false, reason: `the command wrote more than ${String(cap)} bytes` }, true); return; }
       chunks.push(chunk);
     });
     child.stderr?.on("data", () => undefined);
-    child.once("error", (err) => finish({ ok: false, reason: `the command could not start: ${err.message}` }, true));
+    child.once("error", (err) => { finish({ ok: false, reason: `the command could not start: ${err.message}` }, true); });
     // `close`: the process exited AND its pipes ended. A descendant that keeps a pipe open holds this back until the timeout ends the group.
     child.once("close", (code, signal) => {
       if (signal !== null) finish({ ok: false, reason: `the command ended on ${signal}` }, true);

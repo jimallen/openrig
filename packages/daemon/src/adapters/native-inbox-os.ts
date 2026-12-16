@@ -43,8 +43,8 @@ export function writeSocketLines(socketPath: string, lines: unknown[], timeoutMs
         setTimeout(() => socket.destroy(), 2_000).unref();
       });
     });
-    socket.on("error", () => finish(connected ? (flushed ? "all" : "partial") : "none"));
-    socket.on("close", () => finish(connected ? (flushed ? "all" : "partial") : "none"));
+    socket.on("error", () => { finish(connected ? (flushed ? "all" : "partial") : "none"); });
+    socket.on("close", () => { finish(connected ? (flushed ? "all" : "partial") : "none"); });
     socket.on("data", () => { /* the inbox replies with nothing; ignore anything */ });
   });
 }
