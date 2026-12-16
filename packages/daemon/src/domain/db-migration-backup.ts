@@ -126,8 +126,9 @@ export function isManagedPreMigrationBackupFile(fileName: string): boolean {
  */
 export function parsePreMigrationStagingPid(fileName: string): number | null {
   const match = MANAGED_BACKUP_STAGING_FILE_RE.exec(fileName);
-  if (!match) return null;
-  const pid = Number.parseInt(match[1]!, 10);
+  const pidToken = match?.[1];
+  if (pidToken === undefined) return null;
+  const pid = Number.parseInt(pidToken, 10);
   if (!Number.isSafeInteger(pid) || pid <= 0 || pid > MAX_POSIX_PID) return null;
   return pid;
 }
@@ -196,10 +197,10 @@ export function planPreMigrationBackup(input: {
   if (input.appliedCount <= 0) {
     return { action: "skip", reason: "fresh_db" };
   }
-  if (input.pendingNames.length === 0) {
+  const firstPending = input.pendingNames[0];
+  if (firstPending === undefined) {
     return { action: "skip", reason: "no_pending_migrations" };
   }
-  const firstPending = input.pendingNames[0]!;
   const backupDir = preMigrationBackupDirForDb(input.dbPath);
   const stamp = formatPreMigrationBackupTimestamp(input.now);
   const stem = sanitizeMigrationStem(firstPending);

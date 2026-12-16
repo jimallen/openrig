@@ -658,7 +658,11 @@ export class HcCoreWatch {
     // workspaces-o9o.165 (verify-sec F1): an identity file that cannot be read refuses before anything else, a core start included:
     // a core started here would write a new core.json beside it, or adopt holders, before the refusal.
     const known = this.options.thisInstanceCore?.();
-    if (known?.kind === "unreadable") throw new HcCoreRefusedError(notThisInstanceCore(known, "")!, "core_not_this_instance");
+    if (known?.kind === "unreadable") {
+      const refusal = notThisInstanceCore(known, "");
+      if (refusal === null) throw new Error(`unreadable core identity ${known.file} produced no refusal reason`);
+      throw new HcCoreRefusedError(refusal, "core_not_this_instance");
+    }
     let presence = await probeCore(socketPath, { helloTimeoutMs });
     if ((presence.state === "stale_socket" || presence.state === "absent") && this.options.startCore) {
       await this.options.startCore();
@@ -681,7 +685,11 @@ export class HcCoreWatch {
       // An older hc that reports no core id cannot be verified. An unreadable file still refuses (o9o.165 F4). workspaces-87f (CoS
       // ruling): such a core is joined, with the warning, ONLY while no id has ever been known for this core; once one is known
       // (this instance's core.json, or an earlier hello that carried one), a core without an id is refused as core_changed.
-      if (instance?.kind === "unreadable") throw new HcCoreRefusedError(notThisInstanceCore(instance, "")!, "core_not_this_instance");
+      if (instance?.kind === "unreadable") {
+        const refusal = notThisInstanceCore(instance, "");
+        if (refusal === null) throw new Error(`unreadable core identity ${instance.file} produced no refusal reason`);
+        throw new HcCoreRefusedError(refusal, "core_not_this_instance");
+      }
       const known = this.coreId ?? (instance?.kind === "id" ? instance.id : undefined);
       if (known !== undefined) {
         throw new HcCoreRefusedError(`refusing the hc core at ${socketPath}: it reports no id, but this instance's core is ${known}`

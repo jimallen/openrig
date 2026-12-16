@@ -110,7 +110,7 @@ export function selectRoleSeat(input: {
   candidates: RoleSeatCandidateFacts[];
 }): RoleSelectionResult {
   const disqualified: RoleCandidateVerdict[] = [];
-  const qualified: RoleSeatCandidateFacts[] = [];
+  const qualified: RoleSelectionResult["qualified"] = [];
 
   for (const c of input.candidates) {
     // Infrastructure/terminal nodes are not agent seats — schema
@@ -142,7 +142,11 @@ export function selectRoleSeat(input: {
       );
       continue;
     }
-    qualified.push(c);
+    qualified.push({
+      coordinate: c.coordinate,
+      logicalId: c.logicalId,
+      pendingWorkCount: c.pendingWorkCount,
+    });
   }
 
   // Capacity ordering: least unclaimed backlog first; tiebreak by the
@@ -151,18 +155,14 @@ export function selectRoleSeat(input: {
     if (a.pendingWorkCount !== b.pendingWorkCount) {
       return a.pendingWorkCount - b.pendingWorkCount;
     }
-    const ka = a.coordinate!;
-    const kb = b.coordinate!;
+    const ka = a.coordinate;
+    const kb = b.coordinate;
     return ka < kb ? -1 : ka > kb ? 1 : 0;
   });
 
   return {
     seat: qualified[0]?.coordinate ?? null,
     disqualified,
-    qualified: qualified.map((c) => ({
-      coordinate: c.coordinate!,
-      logicalId: c.logicalId,
-      pendingWorkCount: c.pendingWorkCount,
-    })),
+    qualified,
   };
 }

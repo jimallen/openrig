@@ -62,18 +62,19 @@ export class LinuxProcStartClock implements ProcessStartClock {
     const after = this.io.now();
     if (!Number.isFinite(uptime)) return null;
     const measured = (before + after) / 2 - uptime * 1000;
-    const bootId = this.store ? await this.currentBootId() : null;
-    if (this.bootMs === null && bootId !== null) {
+    const store = this.store;
+    const bootId = store ? await this.currentBootId() : null;
+    if (this.bootMs === null && store !== null && bootId !== null) {
       // First read of this daemon: the instant kept for this boot, if any, stands in for a fresh measurement.
       try {
-        const kept = await this.store!.read(bootId);
+        const kept = await store.read(bootId);
         if (kept !== null && Number.isFinite(kept)) this.bootMs = kept;
       } catch { /* unreadable record: measure */ }
     }
     if (this.bootMs === null || Math.abs(measured - this.bootMs) > BOOT_REMEASURE_MS) {
       this.bootMs = measured;
-      if (bootId !== null) {
-        try { await this.store!.write(bootId, measured); } catch { /* not kept: the next daemon measures again */ }
+      if (store !== null && bootId !== null) {
+        try { await store.write(bootId, measured); } catch { /* not kept: the next daemon measures again */ }
       }
     }
     return this.bootMs;

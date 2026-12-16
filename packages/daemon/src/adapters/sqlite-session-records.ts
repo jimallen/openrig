@@ -478,7 +478,8 @@ export class SqliteSessionRecords implements SessionRecords {
         FROM bindings b LEFT JOIN occupant_tenures o ON o.node_id=b.node_id
         AND o.generation_ordinal=(SELECT MAX(generation_ordinal) FROM occupant_tenures WHERE node_id=b.node_id)
         WHERE b.node_id=? AND b.tmux_session=? LIMIT 2`).all(seat, session) as { pane: string | null; occupant: string | null }[];
-    return rows.length === 1 ? rows[0]! : null;
+    const [only] = rows;
+    return rows.length === 1 && only !== undefined ? only : null;
   }
 
   bindingOf(seat: NodeId): Binding | null {
@@ -789,7 +790,8 @@ export class SqliteSessionRecords implements SessionRecords {
   nodeOfGeneration(generation: string): NodeId | null {
     const rows = this.db.prepare("SELECT DISTINCT node_id AS nodeId FROM occupant_tenures WHERE generation_uuid = ? OR conversation_uuid = ? LIMIT 2")
       .all(generation, generation) as { nodeId: NodeId }[];
-    return rows.length === 1 ? rows[0]!.nodeId : null;
+    const [only] = rows;
+    return rows.length === 1 && only !== undefined ? only.nodeId : null;
   }
 
   private tenureBootRow(seat: NodeId, generation: string): { boot_at: string } | undefined {

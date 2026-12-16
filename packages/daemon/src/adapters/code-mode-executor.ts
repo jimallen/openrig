@@ -301,8 +301,9 @@ export function listWorkspaceFilesC4(workspaceRootReal: string, rawRelDir = ".")
   }
   const results: string[] = [];
   const stack: string[] = [startDir];
-  while (stack.length > 0 && results.length < CODE_MODE_LIMITS.maxListEntries) {
-    const current = stack.pop()!;
+  while (results.length < CODE_MODE_LIMITS.maxListEntries) {
+    const current = stack.pop();
+    if (current === undefined) break;
     let entries: fs.Dirent[];
     try {
       entries = fs.readdirSync(current, { withFileTypes: true });
@@ -354,9 +355,8 @@ export function grepWorkspaceFilesC4(
       continue;
     }
     const lines = text.split("\n");
-    for (let idx = 0; idx < lines.length; idx++) {
+    for (const [idx, line] of lines.entries()) {
       if (matches.length >= CODE_MODE_LIMITS.maxGrepMatches) break;
-      const line = lines[idx]!;
       if (re.test(line)) {
         matches.push({ file: rel, line: idx + 1, text: line.slice(0, CODE_MODE_LIMITS.maxGrepLineChars) });
       }

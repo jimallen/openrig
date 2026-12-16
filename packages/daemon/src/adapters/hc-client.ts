@@ -66,7 +66,8 @@ export function hcSocketSpelling(env: NodeJS.ProcessEnv = process.env, home?: st
   if (env["XDG_RUNTIME_DIR"]) return `${env["XDG_RUNTIME_DIR"]}/herdr-core/${hcSocketFileName(session)}`;
   // The env names the location or there is none (OF-199): os.homedir() reads the passwd entry when HOME is unset, which is the
   // account's real home, so a daemon started without a HOME joined the account's real core. An empty value is no value.
-  const base = env["XDG_STATE_HOME"] || (home || env["HOME"] ? `${home || env["HOME"]!}/.local/state` : "");
+  const homeDir = home || env["HOME"];
+  const base = env["XDG_STATE_HOME"] || (homeDir ? `${homeDir}/.local/state` : "");
   if (!base) throw new HcUnavailableError("refusing to resolve an hc socket: none of HC_SOCKET, XDG_RUNTIME_DIR, XDG_STATE_HOME or HOME is set, so there is no named location (the account's home is not assumed)");
   return `${base}/herdr-core/${session}/${hcSocketFileName(session)}`;
 }
@@ -76,7 +77,8 @@ export function hcSocketSpelling(env: NodeJS.ProcessEnv = process.env, home?: st
  *  with hc 0.1.18: the file holds `{ id, name, machine_id }`, its `id` is the one `hello` answers with, it stays the same across
  *  restarts of that state dir's core, and a core started with another state dir has another, even at the same socket. */
 export function hcCoreIdentityFile(env: NodeJS.ProcessEnv = process.env, home?: string): string | null {
-  const base = env["XDG_STATE_HOME"] || (home || env["HOME"] ? join(home || env["HOME"]!, ".local", "state") : "");
+  const homeDir = home || env["HOME"];
+  const base = env["XDG_STATE_HOME"] || (homeDir ? join(homeDir, ".local", "state") : "");
   if (!base) return null;
   const session = env["HC_SESSION"] || "default";
   return join(base, "herdr-core", session, "core.json");
