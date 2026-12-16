@@ -3,9 +3,10 @@
 // (an injected clock, so no test waits on wall time).
 import { readdirSync, statSync } from "node:fs";
 import path from "node:path";
+import { deflateSync } from "node:zlib";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { runConfinedGitRead } from "../src/adapters/confined-repository-files.js";
-import { GitReadError, ObjectId } from "../src/domain/code-mode-exec/git-read/git-objects.js";
+import { GitReadError, ObjectId, inflateBounded, parseLooseObject } from "../src/domain/code-mode-exec/git-read/git-objects.js";
 import { applyDelta } from "../src/domain/code-mode-exec/git-read/packs.js";
 import { Repository } from "../src/domain/code-mode-exec/git-read/repository.js";
 import { dirRepositoryFiles, makeFixtureRepo, testBudget, versionedText, type FixtureRepo } from "./helpers/git-read-fixture.js";
@@ -158,5 +159,20 @@ describe("q0ygw.9a git reader caps", () => {
     } finally {
       allocSpy.mockRestore();
     }
+  });
+
+  it("A10: inflateBounded enforces maxOutputLength on zlib inflation before returning oversized output (L716)", () => {
+    const maxBytes = 64;
+    const oversizedStream = deflateSync(Buffer.alloc(4096, 0x41));
+    expect(outcome(() => inflateBounded(oversizedStream, maxBytes))).toBe("git_budget_exceeded");
+
+    // Lying loose-object header (claims 10 bytes, inflates to 4096+ bytes): must be stopped by inflateBounded's
+    // maxOutputLength with git_budget_exceeded, not inflated fully into a later size-mismatch git_read_failed.
+    const lyingLoose = deflateSync(Buffer.concat([Buffer.from("blob 10\0"), Buffer.alloc(4096, 0x41)]));
+    expect(outcome(() => parseLooseObject(lyingLoose, { maxObjectBytes: maxBytes }))).toBe("git_budget_exceeded");
+
+    // Positive control: a stream at the exact cap inflates cleanly.
+    const atCap = inflateBounded(deflateSync(Buffer.alloc(maxBytes, 0x42)), maxBytes);
+    expect(atCap.length).toBe(maxBytes);
   });
 });
