@@ -30,9 +30,10 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import type { SessionTransportTerminal } from "../src/domain/session-transport.js";
 import type { ArbitratedSeatState } from "../src/domain/activity-taxonomy.js";
+import { must } from "./helpers/must.js";
 
 const opened: Database.Database[] = [];
-afterEach(() => { while (opened.length > 0) opened.pop()!.close(); });
+afterEach(() => { while (opened.length > 0) must(opened.pop()).close(); });
 
 function fixture(fixedNow: Date) {
   const db = createDb();
@@ -83,7 +84,7 @@ describe("workspaces-pocg.27 Slice 10 — AgentActivity.sampledAt & eventAt valu
     expect(normalized.ok).toBe(true);
     if (!normalized.ok) throw new Error("expected ok");
     expect(parseInstant(normalized.activity.sampledAt)).toBe("2026-12-07T22:10:00.250Z");
-    expect(parseInstant(normalized.activity.eventAt!)).toBe("2026-12-07T22:09:55.000Z");
+    expect(parseInstant(must(normalized.activity.eventAt))).toBe("2026-12-07T22:09:55.000Z");
 
     const invalidFallback = store.recordHookEvent({
       sessionName,
@@ -94,7 +95,7 @@ describe("workspaces-pocg.27 Slice 10 — AgentActivity.sampledAt & eventAt valu
     expect(invalidFallback.ok).toBe(true);
     if (!invalidFallback.ok) throw new Error("expected ok");
     expect(parseInstant(invalidFallback.activity.sampledAt)).toBe("2026-12-07T22:10:00.250Z");
-    expect(parseInstant(invalidFallback.activity.eventAt!)).toBe("2026-12-07T22:10:00.250Z");
+    expect(parseInstant(must(invalidFallback.activity.eventAt))).toBe("2026-12-07T22:10:00.250Z");
   });
 
   it("AgentActivityStore deserializes legacy/damaged JSON rows without throwing and preserves verbatim text", () => {
@@ -124,17 +125,17 @@ describe("workspaces-pocg.27 Slice 10 — AgentActivity.sampledAt & eventAt valu
     }));
     const recorded = store.getLatestRecorded(node.id);
     expect(recorded).not.toBeNull();
-    expect(recorded!.sampledAt).toBe("legacy-sampled-text");
-    expect(recorded!.eventAt).toBe("not-a-timestamp");
+    expect(must(recorded).sampledAt).toBe("legacy-sampled-text");
+    expect(must(recorded).eventAt).toBe("not-a-timestamp");
 
     // Read-time freshness check fails closed (unknown/stale, never fresh) when timestamps are unparseable, emitting canonical Instant sampledAt.
     const latest = store.getLatestForNode({ nodeId: node.id, now: fixedNow });
     expect(latest).not.toBeNull();
-    expect(latest!.state).toBe("unknown");
-    expect(latest!.reason).toBe("stale_runtime_hook");
-    expect(latest!.stale).toBe(true);
-    expect(parseInstant(latest!.sampledAt)).toBe("2026-12-07T22:15:00.000Z");
-    expect(latest!.eventAt).toBe("not-a-timestamp");
+    expect(must(latest).state).toBe("unknown");
+    expect(must(latest).reason).toBe("stale_runtime_hook");
+    expect(must(latest).stale).toBe(true);
+    expect(parseInstant(must(latest).sampledAt)).toBe("2026-12-07T22:15:00.000Z");
+    expect(must(latest).eventAt).toBe("not-a-timestamp");
 
     // Non-canonical ISO eventAt stays byte-identical on read (not rewritten to .000Z).
     insertRaw(JSON.stringify({
@@ -150,8 +151,8 @@ describe("workspaces-pocg.27 Slice 10 — AgentActivity.sampledAt & eventAt valu
       },
     }));
     const nonCanon = store.getLatestRecorded(node.id);
-    expect(nonCanon!.sampledAt).toBe("2026-12-07T22:14:00Z");
-    expect(nonCanon!.eventAt).toBe("2026-12-07T22:14:00Z");
+    expect(must(nonCanon).sampledAt).toBe("2026-12-07T22:14:00Z");
+    expect(must(nonCanon).eventAt).toBe("2026-12-07T22:14:00Z");
 
     // O1 pin: damaged rows with missing, non-string, or empty sampledAt (even with numeric or recent eventAt)
     // degrade safely on getLatestRecorded AND are NEVER treated as fresh activity by staleness checks.
@@ -168,14 +169,14 @@ describe("workspaces-pocg.27 Slice 10 — AgentActivity.sampledAt & eventAt valu
       );
       const rawRecorded = isolated.store.getLatestRecorded(isolated.node.id);
       expect(rawRecorded).not.toBeNull();
-      expect(rawRecorded!.sampledAt).toBe("");
-      if (damaged.eventAt === null) expect(rawRecorded!.eventAt).toBeNull();
-      if (typeof damaged.eventAt === "number") expect(rawRecorded!.eventAt).toBeUndefined();
+      expect(must(rawRecorded).sampledAt).toBe("");
+      if (damaged.eventAt === null) expect(must(rawRecorded).eventAt).toBeNull();
+      if (typeof damaged.eventAt === "number") expect(must(rawRecorded).eventAt).toBeUndefined();
       const evaluated = isolated.store.getLatestForNode({ nodeId: isolated.node.id, now: fixedNow });
       expect(evaluated).not.toBeNull();
-      expect(evaluated!.state).toBe("unknown");
-      expect(evaluated!.reason).toBe("stale_runtime_hook");
-      expect(evaluated!.stale).toBe(true);
+      expect(must(evaluated).state).toBe("unknown");
+      expect(must(evaluated).reason).toBe("stale_runtime_hook");
+      expect(must(evaluated).stale).toBe(true);
       if (damaged.eventAt === null || typeof damaged.eventAt === "number") {
         expect(idleSpellStart([rawRecorded])).toBeNull();
       }
@@ -236,7 +237,7 @@ describe("workspaces-pocg.27 Slice 10 — AgentActivity.sampledAt & eventAt valu
       activityStore: store,
       now: fixedNow,
     });
-    const cheapActivity: AgentActivity = cheap[0]!.agentActivity!;
+    const cheapActivity: AgentActivity = must(must(cheap[0]).agentActivity);
     expect(parseInstant(cheapActivity.sampledAt)).toBe("2026-12-07T22:20:00.000Z");
 
     // eb33 Pi self-report rung: brands lastEvidenceAt cleanly and preserves JSON string wire shape.
@@ -257,9 +258,9 @@ describe("workspaces-pocg.27 Slice 10 — AgentActivity.sampledAt & eventAt valu
         }),
       },
     });
-    expect(piSelfReported[0]!.agentActivity?.reason).toBe("runner_sidecar_idle");
-    expect(parseInstant(piSelfReported[0]!.agentActivity!.sampledAt)).toBe(selfReportTime);
-    expect(JSON.parse(JSON.stringify(piSelfReported[0]!.agentActivity))).toMatchObject({
+    expect(must(piSelfReported[0]).agentActivity?.reason).toBe("runner_sidecar_idle");
+    expect(parseInstant(must(must(piSelfReported[0]).agentActivity).sampledAt)).toBe(selfReportTime);
+    expect(JSON.parse(JSON.stringify(must(piSelfReported[0]).agentActivity))).toMatchObject({
       sampledAt: selfReportTime,
       evidenceSource: "runner_sidecar",
     });

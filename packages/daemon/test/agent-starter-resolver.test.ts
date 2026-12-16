@@ -10,12 +10,13 @@ import {
   AgentStarterCredentialScanFailedError,
 } from "../src/domain/agent-starter-resolver.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { must } from "./helpers/must.js";
 
 function makeFs(files: Record<string, string>) {
   const exists = (p: string) => Object.prototype.hasOwnProperty.call(files, p);
   const readFile = (p: string) => {
     if (!exists(p)) throw new Error(`ENOENT: ${p}`);
-    return files[p]!;
+    return must(files[p]);
   };
   return { exists, readFile };
 }
@@ -103,7 +104,7 @@ describe("AgentStarterResolver (M1)", () => {
     const result = resolver.resolveStarter("fixture-clean");
     expect(result.registryPath).toBe("/registry/fixture-clean.yaml");
     expect(result.files).toHaveLength(1);
-    const file = result.files[0]!;
+    const file = must(result.files[0]);
     expect(file.path).toBe("fixture-clean.yaml");
     expect(file.absolutePath).toBe("/registry/fixture-clean.yaml");
     expect(file.ownerRoot).toBe("/registry");
@@ -128,11 +129,11 @@ describe("AgentStarterResolver (M1)", () => {
       else throw err;
     }
     expect(caught).toBeDefined();
-    expect(caught!.reason).toContain("credential_path_disallowed");
+    expect(must(caught).reason).toContain("credential_path_disallowed");
     // R2-3 redaction: error message MUST NOT echo the matched line content.
-    expect(caught!.reason).toContain("content redacted");
-    expect(caught!.reason).not.toContain(".credentials.json");
-    expect(caught!.message).not.toContain(".credentials.json");
+    expect(must(caught).reason).toContain("content redacted");
+    expect(must(caught).reason).not.toContain(".credentials.json");
+    expect(must(caught).message).not.toContain(".credentials.json");
   });
 
   it("THROWS AgentStarterCredentialScanFailedError on credential-content match (api_key)", () => {
@@ -148,14 +149,14 @@ describe("AgentStarterResolver (M1)", () => {
       else throw err;
     }
     expect(caught).toBeDefined();
-    expect(caught!.starterName).toBe("fixture-mal2");
-    expect(caught!.reason).toContain("credential_content_disallowed");
+    expect(must(caught).starterName).toBe("fixture-mal2");
+    expect(must(caught).reason).toContain("credential_content_disallowed");
     // R2-3 redaction: error MUST NOT contain the fixture secret string.
-    expect(caught!.reason).toContain("content redacted");
-    expect(caught!.reason).not.toContain("example-not-real");
-    expect(caught!.message).not.toContain("example-not-real");
-    expect(caught!.reason).not.toContain("api_key");
-    expect(caught!.message).not.toContain("api_key");
+    expect(must(caught).reason).toContain("content redacted");
+    expect(must(caught).reason).not.toContain("example-not-real");
+    expect(must(caught).message).not.toContain("example-not-real");
+    expect(must(caught).reason).not.toContain("api_key");
+    expect(must(caught).message).not.toContain("api_key");
   });
 
   it("THROWS on case-insensitive credential marker (API_KEY uppercase)", () => {
@@ -172,11 +173,11 @@ describe("AgentStarterResolver (M1)", () => {
     }
     expect(caught).toBeDefined();
     // R2-3 redaction: uppercase marker also must not leak.
-    expect(caught!.reason).toContain("content redacted");
-    expect(caught!.reason).not.toContain("API_KEY");
-    expect(caught!.message).not.toContain("API_KEY");
-    expect(caught!.reason).not.toContain("uppercase-not-real");
-    expect(caught!.message).not.toContain("uppercase-not-real");
+    expect(must(caught).reason).toContain("content redacted");
+    expect(must(caught).reason).not.toContain("API_KEY");
+    expect(must(caught).message).not.toContain("API_KEY");
+    expect(must(caught).reason).not.toContain("uppercase-not-real");
+    expect(must(caught).message).not.toContain("uppercase-not-real");
   });
 
   // R2-3 leak negative: token-shaped secrets MUST NOT appear in error message.
@@ -195,11 +196,11 @@ describe("AgentStarterResolver (M1)", () => {
       else throw err;
     }
     expect(caught).toBeDefined();
-    expect(caught!.reason).toContain("credential_content_disallowed");
-    expect(caught!.reason).toContain("content redacted");
+    expect(must(caught).reason).toContain("credential_content_disallowed");
+    expect(must(caught).reason).toContain("content redacted");
     // The token-shaped substring MUST NOT appear in either field.
-    expect(caught!.reason).not.toContain("sk-" + "fakefakefakefakefakefakefakefake");
-    expect(caught!.message).not.toContain("sk-" + "fakefakefakefakefakefakefakefake");
+    expect(must(caught).reason).not.toContain("sk-" + "fakefakefakefakefakefakefakefake");
+    expect(must(caught).message).not.toContain("sk-" + "fakefakefakefakefakefakefakefake");
   });
 
   // R2-3 diagnostic preservation: refusal code, line number, and file
@@ -217,9 +218,9 @@ describe("AgentStarterResolver (M1)", () => {
       else throw err;
     }
     expect(caught).toBeDefined();
-    expect(caught!.reason).toMatch(/credential_content_disallowed/);
-    expect(caught!.reason).toMatch(/line \d+/);
-    expect(caught!.reason).toContain("/registry/fixture-mal-diag.yaml");
+    expect(must(caught).reason).toMatch(/credential_content_disallowed/);
+    expect(must(caught).reason).toMatch(/line \d+/);
+    expect(must(caught).reason).toContain("/registry/fixture-mal-diag.yaml");
   });
 
   it("allowlist exception: transcript_path under ~/.claude/projects/ is accepted", () => {

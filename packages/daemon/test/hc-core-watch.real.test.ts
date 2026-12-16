@@ -7,6 +7,7 @@ import { HcCoreWatch, lossReason, probeCore, startCoreWithCli, type HcNotice, ty
 import { judgeHcVersion } from "../src/adapters/hc-version.js";
 import { HC, PrivateCore, until } from "./hc-private-core.js";
 import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
+import { must } from "./helpers/must.js";
 
 const linux = process.platform === "linux";
 const SEAT = { "openrig.seat": "w@rig" };
@@ -53,41 +54,41 @@ describe.skipIf(!HC)("HcCoreWatch against a private hc core", () => {
     // The real core's own version, read from its real hello, is one the rule accepts (the host's hc may be 0.1.15 or the tested 0.1.16).
     expect(presence.state === "present" ? judgeHcVersion(presence.hello.version).verdict : "absent").not.toBe("refused");
     await expect(startWatch({ pin: { versions: ["0.0.0"] } })).rejects.toMatchObject({ kind: "unsupported_version" });
-    expect(watch!.state()).toBe("refused");
+    expect(must(watch).state()).toBe("refused");
   });
 
   it("follows a real terminal through created, status, turn, title, labels and finished, and agrees with terminal.get", async () => {
     await startWatch();
     await run("s-w", ["sh", "-c", "printf '\\033]7501;state=working:app=stub\\033\\\\'; sleep 1; printf '\\033]7501;state=done:app=stub\\033\\\\'; printf '\\033]2;mytitle\\007'; exec sleep 300"]);
-    await until(() => watch!.view().terminals.get("t1"), (t) => t?.turn === 1 && t.status?.state === "done", "the turn to be completed in the view");
+    await until(() => must(watch).view().terminals.get("t1"), (t) => t?.turn === 1 && t.status?.state === "done", "the turn to be completed in the view");
     await core.client.call("terminal.label", { terminal: "s-w", labels: { extra: "1" } });
-    await until(() => watch!.view().terminals.get("t1")?.labels, (l) => l?.["extra"] === "1", "the label event");
-    await until(() => watch!.view(), (v) => v.stale.size === 0 && v.terminals.get("t1")?.title === "mytitle", "the title, re-read after an event the reducer does not model");
+    await until(() => must(watch).view().terminals.get("t1")?.labels, (l) => l?.["extra"] === "1", "the label event");
+    await until(() => must(watch).view(), (v) => v.stale.size === 0 && v.terminals.get("t1")?.title === "mytitle", "the title, re-read after an event the reducer does not model");
     const truth = await core.client.call<HcViewTerminal>("terminal.get", { terminal: "t1" });
-    const seen = watch!.view().terminals.get("t1")!;
+    const seen = must(must(watch).view().terminals.get("t1"));
     for (const key of ["labels", "turn", "status", "state", "pid", "title", "screen", "name"] as const) expect(seen[key], key).toEqual(truth[key]);
     await core.client.call("terminal.kill", { terminal: "t1" });
-    await until(() => watch!.view().terminals.get("t1"), (t) => t?.state === "finished", "the finish");
+    await until(() => must(watch).view().terminals.get("t1"), (t) => t?.state === "finished", "the finish");
     expect(notices).toContainEqual({ kind: "finished", address: "t1", reason: "killed", seat: "w@rig" });
-    expect(watch!.view().terminals.get("t1")).toMatchObject({ reason: "killed", exit_code: null, signal: 1 });
+    expect(must(watch).view().terminals.get("t1")).toMatchObject({ reason: "killed", exit_code: null, signal: 1 });
   }, 20_000 * MAX_LOAD_SCALE);
 
   it("reconnects after `hc server restart`: programs live, the same core, a fresh snapshot with seq from zero", async () => {
     const seat = await run("s-w", ["sleep", "300"]);
     await startWatch();
     await core.client.call("terminal.label", { terminal: "s-w", labels: { a: "1" } });
-    await until(() => watch!.view().seq, (seq) => seq >= 1, "an event on the first connection");
-    const coreId = watch!.pinnedCoreId();
+    await until(() => must(watch).view().seq, (seq) => seq >= 1, "an event on the first connection");
+    const coreId = must(watch).pinnedCoreId();
     core.restart();
     await until(() => connected(), (n) => n >= 2, "the second connection");
     expect(notices).toContainEqual(expect.objectContaining({ kind: "disconnected" }));
     expect(starts).toBe(0);
-    const after = watch!.view().terminals.get(seat.address)!;
+    const after = must(must(watch).view().terminals.get(seat.address));
     expect(after).toMatchObject({ state: "live", pid: seat.pid, screen: "exact" });
-    expect(watch!.view().seq).toBe(0);
-    expect(watch!.pinnedCoreId()).toBe(coreId);
+    expect(must(watch).view().seq).toBe(0);
+    expect(must(watch).pinnedCoreId()).toBe(coreId);
     await core.client.call("terminal.label", { terminal: "s-w", labels: { b: "2" } });
-    await until(() => watch!.view().terminals.get(seat.address)?.labels, (l) => l?.["b"] === "2", "an event on the new connection");
+    await until(() => must(watch).view().terminals.get(seat.address)?.labels, (l) => l?.["b"] === "2", "an event on the new connection");
   }, 20_000 * MAX_LOAD_SCALE);
 
   it.skipIf(!linux)("reads a SIGKILLed core as a stale socket that nothing restarts, then starts it and re-verifies it: programs live, screen inexact", async () => {
@@ -120,7 +121,7 @@ describe.skipIf(!HC)("HcCoreWatch against a private hc core", () => {
     expect(starts).toBe(1);
     expect(notices).toContainEqual({ kind: "core_started" });
     expect(notices).toContainEqual({ kind: "screen_inexact", address: seat.address });
-    expect(watch!.view().terminals.get(seat.address)).toMatchObject({ state: "live", pid: seat.pid, screen: "inexact" });
+    expect(must(watch).view().terminals.get(seat.address)).toMatchObject({ state: "live", pid: seat.pid, screen: "inexact" });
   }, 20_000 * MAX_LOAD_SCALE);
 
   it.skipIf(!linux)("reads holder loss as a lost seat with hc's reason, and the lifecycle agrees", async () => {
@@ -130,9 +131,9 @@ describe.skipIf(!HC)("HcCoreWatch against a private hc core", () => {
     const holder = await core.holderPid();
     expect(core.isMine(holder)).toBe(true);
     process.kill(holder, "SIGKILL");
-    const lost = await until(() => watch!.view().terminals.get(seat.address), (t) => t?.state === "finished", "holder loss in the view", 20000);
+    const lost = await until(() => must(watch).view().terminals.get(seat.address), (t) => t?.state === "finished", "holder loss in the view", 20000);
     expect(lost).toMatchObject({ reason: "holder_lost" });
-    expect(lossReason(lost!)).toBe("holder_lost");
+    expect(lossReason(must(lost))).toBe("holder_lost");
     expect(notices).toContainEqual({ kind: "finished", address: seat.address, reason: "holder_lost", seat: "w@rig" });
     expect(starts).toBe(0);  // the core itself never went down
     await expect(new HcLifecycle(core.client).isPaneDead("w@rig")).resolves.toBe(true);
@@ -157,8 +158,8 @@ describe.skipIf(!HC)("HcCoreWatch against a private hc core", () => {
     const seat = await run("s-w", ["sleep", "300"]);
     await startWatch();
     await run("s-gone", ["sleep", "300"], { x: "1" });
-    await until(() => watch!.view().terminals.size, (n) => n === 2, "the second terminal");
-    watch!.pause();
+    await until(() => must(watch).view().terminals.size, (n) => n === 2, "the second terminal");
+    must(watch).pause();
     const big = "v".repeat(4000);
     for (let batch = 0; batch < 40; batch++) {
       await Promise.all(Array.from({ length: 50 }, (_, i) => core.client.call("terminal.label", { terminal: "s-w", labels: { churn: `${String(batch * 50 + i)}${big}` } })));
@@ -166,12 +167,12 @@ describe.skipIf(!HC)("HcCoreWatch against a private hc core", () => {
     await core.client.call("terminal.kill", { terminal: "s-gone" });
     await core.client.call("terminal.rm", { terminal: "s-gone" });
     await core.client.call("terminal.label", { terminal: "s-w", labels: { churn: "last" } });
-    watch!.resume();
+    must(watch).resume();
     await until(() => notices.some((n) => n.kind === "missed"), (m) => m, "the core's `missed`", 20_000);
-    await until(() => watch!.view().terminals.get(seat.address)?.labels["churn"], (c) => c === "last", "the last label value", 20_000);
-    expect([...watch!.view().terminals.keys()]).toEqual([seat.address]);  // the terminal removed while behind is gone: replacement, not merge
-    expect(watch!.view().seq).toBeGreaterThan(2000);
+    await until(() => must(watch).view().terminals.get(seat.address)?.labels["churn"], (c) => c === "last", "the last label value", 20_000);
+    expect([...must(watch).view().terminals.keys()]).toEqual([seat.address]);  // the terminal removed while behind is gone: replacement, not merge
+    expect(must(watch).view().seq).toBeGreaterThan(2000);
     await core.client.call("terminal.label", { terminal: "s-w", labels: { after: "1" } });
-    await until(() => watch!.view().terminals.get(seat.address)?.labels["after"], (a) => a === "1", "an event after the missed recovery");
+    await until(() => must(watch).view().terminals.get(seat.address)?.labels["after"], (a) => a === "1", "an event after the missed recovery");
   }, 90_000);
 });

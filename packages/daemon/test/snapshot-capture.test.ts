@@ -30,6 +30,7 @@ import { updateResumeToken } from "./helpers/update-resume-token.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 function setupDb(): Database.Database {
   return createFullTestDb();
 }
@@ -99,7 +100,7 @@ describe("SnapshotCapture", () => {
     const snap = capture.captureSnapshot(rig.id, "manual");
     sessionRegistry.registerSession(n1.id, mintSessionName("r99-demo1-later"));
     const neverRead = { previewSessionsOfNodes: () => { throw new Error("snapshot preview read live records"); } };
-    const rows = previewSessionRows(neverRead, rigRepo.getRig(rig.id)!, snap);
+    const rows = previewSessionRows(neverRead, must(rigRepo.getRig(rig.id)), snap);
     expect(rows.map((row) => row.id)).toEqual([captured.id]);
   });
 
@@ -114,10 +115,10 @@ describe("SnapshotCapture", () => {
     sessionRegistry.markDetached(old.id);
     sessionRegistry.markDetached(successor.id);
     updateResumeToken(sessionRegistry, successor.id, "claude_id", "native-successor", "hook");
-    const generation = sessionRegistry.currentOccupantTenure(n1.id)!.generationUuid;
+    const generation = must(sessionRegistry.currentOccupantTenure(n1.id)).generationUuid;
     const event = { nodeId: n1.id, sessionId: successor.id, newGeneration: generation };
     db.prepare("INSERT INTO events (rig_id, type, payload) VALUES (?, 'seat.fresh_launched', ?)").run(rig.id, JSON.stringify(event));
-    const current = rigRepo.getRig(rig.id)!;
+    const current = must(rigRepo.getRig(rig.id));
     const snapshot = capture.captureSnapshot(rig.id, "auto-rehydrate");
     expect(snapshot.data.activeOccupantsByNode?.[n1.id]).toEqual({ kind: "resolved", sessionId: successor.id });
     expect(matchesSnapshotOccupants(new SqliteRehydrateSnapshotFacts(db), new SqliteRigEventLog(db), current, snapshot, new SqliteSessionRecords(db))).toBe(true);
@@ -138,7 +139,7 @@ describe("SnapshotCapture", () => {
     const successor = sessionRegistry.registerSession(n1.id, mintSessionName("r99-demo1-lead"), "fresh");
     forceSessionStatus(sessionRegistry, successor.id, "running");
     updateResumeToken(sessionRegistry, successor.id, "claude_id", "native-successor", "hook");
-    const event = { nodeId: n1.id, sessionId: successor.id, newGeneration: sessionRegistry.currentOccupantTenure(n1.id)!.generationUuid };
+    const event = { nodeId: n1.id, sessionId: successor.id, newGeneration: must(sessionRegistry.currentOccupantTenure(n1.id)).generationUuid };
     db.prepare("INSERT INTO events (rig_id, type, payload) VALUES (?, 'seat.fresh_launched', ?)").run(rig.id, JSON.stringify(event));
     const snapshot = capture.captureSnapshot(rig.id, "auto-pre-down");
     forceSessionStatus(sessionRegistry, successor.id, state === "superseded" ? "superseded" : "exited");
@@ -148,7 +149,7 @@ describe("SnapshotCapture", () => {
     if (state === "dangling") db.prepare("UPDATE events SET payload = ? WHERE type = 'seat.fresh_launched'").run(JSON.stringify({ ...event, sessionId: "missing" }));
     if (state === "conflicting") db.prepare("INSERT INTO events (rig_id, type, payload) VALUES (?, 'seat.fresh_launched', ?)").run(rig.id, JSON.stringify({ ...event, sessionId: old.id }));
 
-    expect(matchesSnapshotOccupants(new SqliteRehydrateSnapshotFacts(db), new SqliteRigEventLog(db), rigRepo.getRig(rig.id)!, state === "older session" ? oldSnapshot : snapshot, new SqliteSessionRecords(db))).toBe(state === "matching");
+    expect(matchesSnapshotOccupants(new SqliteRehydrateSnapshotFacts(db), new SqliteRigEventLog(db), must(rigRepo.getRig(rig.id)), state === "older session" ? oldSnapshot : snapshot, new SqliteSessionRecords(db))).toBe(state === "matching");
   });
 
   it("does not let exited history make a legacy detached occupant ambiguous", () => {
@@ -159,7 +160,7 @@ describe("SnapshotCapture", () => {
     sessionRegistry.markDetached(current.id);
     const snapshot = capture.captureSnapshot(rig.id, "auto-rehydrate");
 
-    expect(matchesSnapshotOccupants(new SqliteRehydrateSnapshotFacts(db), new SqliteRigEventLog(db), rigRepo.getRig(rig.id)!, snapshot, new SqliteSessionRecords(db))).toBe(true);
+    expect(matchesSnapshotOccupants(new SqliteRehydrateSnapshotFacts(db), new SqliteRigEventLog(db), must(rigRepo.getRig(rig.id)), snapshot, new SqliteSessionRecords(db))).toBe(true);
   });
 
   it("stores rig, edge and binding time text verbatim in snapshot JSON", () => {
@@ -176,8 +177,8 @@ describe("SnapshotCapture", () => {
     expect(data.rig.createdAt).toBe("2026-01-02 03:04:05");
     expect(data.rig.updatedAt).toBe("bad rig time");
     expect(data.edges).toHaveLength(1);
-    expect(data.edges[0]!.createdAt).toBe("edge time as stored");
-    expect(data.nodes.find((node) => node.id === n1.id)!.binding!.updatedAt).toBe("binding time as stored");
+    expect(must(data.edges[0]).createdAt).toBe("edge time as stored");
+    expect(must(must(data.nodes.find((node) => node.id === n1.id)).binding).updatedAt).toBe("binding time as stored");
   });
 
   it("assembles correct SnapshotData (rig + nodes + edges + bindings)", () => {
@@ -188,11 +189,11 @@ describe("SnapshotCapture", () => {
     expect(snap.data.rig.name).toBe("r01");
     expect(snap.data.nodes).toHaveLength(2);
     expect(snap.data.edges).toHaveLength(1);
-    expect(snap.data.edges[0]!.kind).toBe("delegates_to");
+    expect(must(snap.data.edges[0]).kind).toBe("delegates_to");
     // n1 has binding
     const orchNode = snap.data.nodes.find((n) => n.logicalId === "orchestrator");
-    expect(orchNode!.binding).not.toBeNull();
-    expect(orchNode!.binding!.tmuxSession).toBe("r99-demo1-lead");
+    expect(must(orchNode).binding).not.toBeNull();
+    expect(must(must(orchNode).binding).tmuxSession).toBe("r99-demo1-lead");
   });
 
   it("includes sessions with resume metadata", () => {
@@ -205,9 +206,9 @@ describe("SnapshotCapture", () => {
     const snap = capture.captureSnapshot(rig.id, "manual");
 
     expect(snap.data.sessions).toHaveLength(1);
-    expect(snap.data.sessions[0]!.resumeType).toBe("claude_name");
-    expect(snap.data.sessions[0]!.resumeToken).toBe("my-token");
-    expect(snap.data.sessions[0]!.restorePolicy).toBe("resume_if_possible");
+    expect(must(snap.data.sessions[0]).resumeType).toBe("claude_name");
+    expect(must(snap.data.sessions[0]).resumeToken).toBe("my-token");
+    expect(must(snap.data.sessions[0]).restorePolicy).toBe("resume_if_possible");
   });
 
   it("persists a versioned intended roster and explicit three-state occupant truth", () => {
@@ -276,7 +277,7 @@ describe("SnapshotCapture", () => {
     const snap = capture.captureSnapshot(rig.id, "manual");
 
     expect(snap.data.checkpoints[n1.id]).not.toBeNull();
-    expect(snap.data.checkpoints[n1.id]!.summary).toBe("latest checkpoint");
+    expect(must(snap.data.checkpoints[n1.id]).summary).toBe("latest checkpoint");
   });
 
   it("node with no checkpoint -> null in checkpoints map", () => {
@@ -297,8 +298,8 @@ describe("SnapshotCapture", () => {
 
     const fetched = snapshotRepo.getSnapshot(snap.id);
     expect(fetched).not.toBeNull();
-    expect(fetched!.id).toBe(snap.id);
-    expect(fetched!.data.rig.name).toBe("r01");
+    expect(must(fetched).id).toBe(snap.id);
+    expect(must(fetched).data.rig.name).toBe("r01");
   });
 
   // workspaces-pocg.15.2: continuity times are SQLite's own datetime text and hand-written ISO without milliseconds; a new snapshot
@@ -361,11 +362,12 @@ describe("SnapshotCapture", () => {
 
     // Subscriber received event
     expect(notifications).toHaveLength(1);
-    expect(notifications[0]!.type).toBe("snapshot.created");
-    if (notifications[0]!.type === "snapshot.created") {
-      expect(notifications[0]!.rigId).toBe(rig.id);
-      expect(notifications[0]!.snapshotId).toBe(snap.id);
-      expect(notifications[0]!.kind).toBe("manual");
+    const notification = must(notifications[0]);
+    expect(notification.type).toBe("snapshot.created");
+    if (notification.type === "snapshot.created") {
+      expect(notification.rigId).toBe(rig.id);
+      expect(notification.snapshotId).toBe(snap.id);
+      expect(notification.kind).toBe("manual");
     }
 
     // Event persisted in DB
@@ -373,7 +375,7 @@ describe("SnapshotCapture", () => {
       .prepare("SELECT type, payload FROM events WHERE type = 'snapshot.created'")
       .all() as { type: string; payload: string }[];
     expect(events).toHaveLength(1);
-    const payload = JSON.parse(events[0]!.payload) as { rigId: string; snapshotId: string; kind: string };
+    const payload = JSON.parse(must(events[0]).payload) as { rigId: string; snapshotId: string; kind: string };
     expect(payload.rigId).toBe(rig.id);
     expect(payload.snapshotId).toBe(snap.id);
     expect(payload.kind).toBe("manual");

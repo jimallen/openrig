@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { routeAgentImages, type AgentImagesRouterFsOps, type RouteAgentImagesInput } from "../src/domain/bundle/bundle-agent-images-router.js";
+import { must } from "./helpers/must.js";
 
 // Item 6 / slice-05 Checkpoint 7.3g step 2: bundle-agent-images-router
 // pure-function tests. PRD line 197: declared paths are agent-image
@@ -66,8 +67,8 @@ describe("routeAgentImages", () => {
       fs,
     );
     expect(result.routedCount).toBe(1);
-    expect(result.records[0]!.status).toBe("routed");
-    expect(result.records[0]!.installedAt).toBe(`${TARGET}/seat-a`);
+    expect(must(result.records[0]).status).toBe("routed");
+    expect(must(result.records[0]).installedAt).toBe(`${TARGET}/seat-a`);
     expect(fs._copyCalls).toHaveLength(1);
     expect(fs._copyCalls[0]).toEqual({
       src: `${BUNDLE_ROOT}/agent-images/seat-a`,
@@ -105,8 +106,8 @@ describe("routeAgentImages", () => {
       fs,
     );
     expect(result.routedCount).toBe(0);
-    expect(result.records[0]!.status).toBe("missing");
-    expect(result.records[0]!.detail).toContain("not present");
+    expect(must(result.records[0]).status).toBe("missing");
+    expect(must(result.records[0]).detail).toContain("not present");
     expect(fs._copyCalls).toHaveLength(0);
   });
 
@@ -117,8 +118,8 @@ describe("routeAgentImages", () => {
       makeInput({ declaredAgentImages: ["../escape"] }),
       fs,
     );
-    expect(result.records[0]!.status).toBe("unsafe");
-    expect(result.records[0]!.detail).toContain("escapes bundle workspace");
+    expect(must(result.records[0]).status).toBe("unsafe");
+    expect(must(result.records[0]).detail).toContain("escapes bundle workspace");
     expect(fs._copyCalls).toHaveLength(0);
   });
 
@@ -131,8 +132,8 @@ describe("routeAgentImages", () => {
       makeInput({ declaredAgentImages: ["agent-images/seat-as-file"] }),
       fs,
     );
-    expect(result.records[0]!.status).toBe("not_directory");
-    expect(result.records[0]!.detail).toContain("not a directory");
+    expect(must(result.records[0]).status).toBe("not_directory");
+    expect(must(result.records[0]).detail).toContain("not a directory");
     expect(fs._copyCalls).toHaveLength(0);
   });
 
@@ -147,8 +148,8 @@ describe("routeAgentImages", () => {
       makeInput({ declaredAgentImages: ["agent-images/halfimage"] }),
       fs,
     );
-    expect(result.records[0]!.status).toBe("not_manifest");
-    expect(result.records[0]!.detail).toContain("missing manifest.yaml");
+    expect(must(result.records[0]).status).toBe("not_manifest");
+    expect(must(result.records[0]).detail).toContain("missing manifest.yaml");
     expect(fs._copyCalls).toHaveLength(0);
   });
 
@@ -166,8 +167,8 @@ describe("routeAgentImages", () => {
       makeInput({ declaredAgentImages: ["agent-images/dirmanifest"] }),
       fs,
     );
-    expect(result.records[0]!.status).toBe("not_manifest");
-    expect(result.records[0]!.detail).toContain("directory");
+    expect(must(result.records[0]).status).toBe("not_manifest");
+    expect(must(result.records[0]).detail).toContain("directory");
     expect(fs._copyCalls).toHaveLength(0);
   });
 
@@ -193,13 +194,13 @@ describe("routeAgentImages", () => {
     expect(result.records).toHaveLength(2);
     expect(result.routedCount).toBe(1);
     expect(result.rejectedCount).toBe(1);
-    expect(result.records[0]!.status).toBe("routed");
-    expect(result.records[0]!.installedAt).toBe(`${TARGET}/seat-a`);
-    expect(result.records[1]!.status).toBe("conflict");
-    expect(result.records[1]!.detail).toContain("seat-a");
-    expect(result.records[1]!.detail).toContain("collides");
+    expect(must(result.records[0]).status).toBe("routed");
+    expect(must(result.records[0]).installedAt).toBe(`${TARGET}/seat-a`);
+    expect(must(result.records[1]).status).toBe("conflict");
+    expect(must(result.records[1]).detail).toContain("seat-a");
+    expect(must(result.records[1]).detail).toContain("collides");
     expect(fs._copyCalls).toHaveLength(1);
-    expect(fs._copyCalls[0]!.src).toBe(`${BUNDLE_ROOT}/a/seat-a`);
+    expect(must(fs._copyCalls[0]).src).toBe(`${BUNDLE_ROOT}/a/seat-a`);
   });
 
   // A10: mixed list — routed + missing + unsafe + not_directory +
@@ -236,12 +237,12 @@ describe("routeAgentImages", () => {
     expect(result.records).toHaveLength(7);
     expect(result.routedCount).toBe(2);
     expect(result.rejectedCount).toBe(5);
-    expect(result.records[0]!.status).toBe("routed");
-    expect(result.records[1]!.status).toBe("missing");
-    expect(result.records[2]!.status).toBe("unsafe");
-    expect(result.records[3]!.status).toBe("not_directory");
-    expect(result.records[4]!.status).toBe("not_manifest");
-    expect(result.records[5]!.status).toBe("routed");
-    expect(result.records[6]!.status).toBe("conflict");
+    expect(must(result.records[0]).status).toBe("routed");
+    expect(must(result.records[1]).status).toBe("missing");
+    expect(must(result.records[2]).status).toBe("unsafe");
+    expect(must(result.records[3]).status).toBe("not_directory");
+    expect(must(result.records[4]).status).toBe("not_manifest");
+    expect(must(result.records[5]).status).toBe("routed");
+    expect(must(result.records[6]).status).toBe("conflict");
   });
 });

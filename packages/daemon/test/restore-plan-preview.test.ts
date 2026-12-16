@@ -13,6 +13,7 @@ import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
 import { timeTextOf } from "../src/domain/time-values.js";
+import { must } from "./helpers/must.js";
 
 type SnapshotSession = Snapshot["data"]["sessions"][number];
 type StartupCtxEntry = NonNullable<NonNullable<Snapshot["data"]["nodeStartupContext"]>[string]>;
@@ -68,9 +69,9 @@ describe("FR-6 restore-plan token state", () => {
   ])("forecasts %s with %s and fresh=%s as %s", (runtime, resumeType, fresh, action) => {
     const rig = rigWith([{ id: "n1", logicalId: "a", runtime }]);
     const forecast = buildRestorePlanPreview(rig, null, [row("n1", { resumeType })], fresh ? [mintLogicalId("a")] : undefined);
-    expect(forecast.nodes[0]!.intendedAction).toBe(action);
+    expect(must(forecast.nodes[0]).intendedAction).toBe(action);
     if (runtime === "omp" || runtime === "pda") {
-      expect(forecast.nodes[0]!.reason).toBe(`Unsupported runtime '${runtime}' for a.`);
+      expect(must(forecast.nodes[0]).reason).toBe(`Unsupported runtime '${runtime}' for a.`);
     }
   });
 
@@ -81,7 +82,7 @@ describe("FR-6 restore-plan token state", () => {
       sessions: rows.map(snapSession), activeSessionIdByNode: { n1: "s-n1" },
       nodeStartupContext: { n1: stubOf<StartupCtxEntry>({ runtime: "codex" }) },
     }) });
-    const result = buildRestorePlanPreview(rig, snapshot, rows, fresh ? [mintLogicalId("a")] : undefined).nodes[0]!;
+    const result = must(buildRestorePlanPreview(rig, snapshot, rows, fresh ? [mintLogicalId("a")] : undefined).nodes[0]);
     expect(result.intendedAction).toBe("awaiting-decision");
     expect(result.reason).toBe("No session was started for this seat. Restore a snapshot whose saved startup runtime matches the seat's current runtime.");
   });
@@ -93,7 +94,7 @@ describe("FR-6 restore-plan token state", () => {
       sessions: rows.map(snapSession), activeSessionIdByNode: { n1: "s-n1" },
       nodeStartupContext: Object.fromEntries([["n1", context ? Object(context) as StartupCtxEntry : context]]) as Snapshot["data"]["nodeStartupContext"],
     }) });
-    expect(buildRestorePlanPreview(rig, snapshot, rows).nodes[0]!.intendedAction).toBe("resume-original");
+    expect(must(buildRestorePlanPreview(rig, snapshot, rows).nodes[0]).intendedAction).toBe("resume-original");
   });
 
   it.each([
@@ -129,7 +130,7 @@ describe("FR-6 restore-plan token state", () => {
 
   it("presents a never-occupied current seat as new, without a history warning", () => {
     const rig = rigWith([{ id: "n1", logicalId: "a", runtime: "codex" }]);
-    const result = buildRestorePlanPreview(rig, null, []).nodes[0]!;
+    const result = must(buildRestorePlanPreview(rig, null, []).nodes[0]);
     expect(result).toMatchObject({ hasHistory: false, intendedAction: "fresh-primed" });
     expect(result.reason).toBeUndefined();
   });
@@ -140,7 +141,7 @@ describe("FR-6 restore-plan token state", () => {
       sessions: rows.map(snapSession), activeSessionIdByNode: { n1: "s-n1" },
       activeOccupantsByNode: { n1: { kind: "ambiguous", candidateIds: ["s-n1", "other"] } },
     }) });
-    const result = buildRestorePlanPreview(rig, snapshot, rows).nodes[0]!;
+    const result = must(buildRestorePlanPreview(rig, snapshot, rows).nodes[0]);
     expect(result.intendedAction).toBe("awaiting-decision");
     expect(result.freshRequired).toBe(false);
     expect(result.reason).toContain("multiple live occupant");
@@ -150,23 +151,23 @@ describe("FR-6 restore-plan token state", () => {
   it("no snapshot: a superseded row beside the one detached occupant does not make the seat ambiguous", () => {
     const rig = rigWith([{ id: "n1", logicalId: "a", runtime: "claude-code" }]);
     const rows = [row("n1", { id: "s-old", status: "superseded", resumeToken: "old" }), row("n1", { id: "s-new", status: "detached" })];
-    const seat = buildRestorePlanPreview(rig, null, rows, undefined, NOW).nodes[0]!;
+    const seat = must(buildRestorePlanPreview(rig, null, rows, undefined, NOW).nodes[0]);
     expect(seat).toMatchObject({ intendedAction: "resume-original", occupantSessionId: "s-new" });
     expect(seat.restoreStatus).toBeUndefined();
   });
   it("missing: no token → freshRequired, --fresh would be needed", () => {
     const rig = rigWith([{ id: "n1", logicalId: "a", runtime: "claude-code" }]);
     const p = buildRestorePlanPreview(rig, null, [row("n1", { resumeToken: null, resumeType: null, resumeProvenance: null })], undefined, NOW);
-    expect(p.nodes[0]!.tokenState).toBe("missing");
-    expect(p.nodes[0]!.freshRequired).toBe(true);
+    expect(must(p.nodes[0]).tokenState).toBe("missing");
+    expect(must(p.nodes[0]).freshRequired).toBe(true);
     expect(p.mutated).toBe(false);
   });
 
   it("unverified: a present token that was never probed", () => {
     const rig = rigWith([{ id: "n1", logicalId: "a", runtime: "claude-code" }]);
     const p = buildRestorePlanPreview(rig, null, [row("n1", { resumeLastVerified: null, resumeLastProbeStatus: null })], undefined, NOW);
-    expect(p.nodes[0]!.tokenState).toBe("unverified");
-    expect(p.nodes[0]!.freshRequired).toBe(false);
+    expect(must(p.nodes[0]).tokenState).toBe("unverified");
+    expect(must(p.nodes[0]).freshRequired).toBe(false);
   });
 
   // OF-162: an id whose conversation Claude never persisted (no first message submitted) is not "present".
@@ -174,17 +175,17 @@ describe("FR-6 restore-plan token state", () => {
     const rig = rigWith([{ id: "n1", logicalId: "a", runtime: "claude-code" }]);
     for (const resumeLastVerified of [null, FRESH]) {
       const p = buildRestorePlanPreview(rig, null, [row("n1", { resumeLastVerified, resumeLastProbeStatus: "unproven" })], undefined, NOW);
-      expect(p.nodes[0]!.tokenState).toBe("unverified");
+      expect(must(p.nodes[0]).tokenState).toBe("unverified");
     }
   });
 
   it("present: probe resumable + verified within the freshness threshold", () => {
     const rig = rigWith([{ id: "n1", logicalId: "a", runtime: "claude-code" }]);
     const p = buildRestorePlanPreview(rig, null, [row("n1", { resumeLastVerified: FRESH, resumeLastProbeStatus: "resumable" })], undefined, NOW);
-    expect(p.nodes[0]!.tokenState).toBe("present");
-    expect(p.nodes[0]!.provenance).toBe("adoption");
-    expect(p.nodes[0]!.lastVerified).toBe(FRESH);
-    expect(p.nodes[0]!.runtimePrompt).toMatch(/Claude session picker/);
+    expect(must(p.nodes[0]).tokenState).toBe("present");
+    expect(must(p.nodes[0]).provenance).toBe("adoption");
+    expect(must(p.nodes[0]).lastVerified).toBe(FRESH);
+    expect(must(p.nodes[0]).runtimePrompt).toMatch(/Claude session picker/);
   });
 
   // THE survival-critical case (§2.4): a present token whose last probe returned
@@ -193,27 +194,27 @@ describe("FR-6 restore-plan token state", () => {
   it("stale (failed probe): present + not_resumable renders STALE, not missing", () => {
     const rig = rigWith([{ id: "n1", logicalId: "a", runtime: "claude-code" }]);
     const p = buildRestorePlanPreview(rig, null, [row("n1", { resumeLastVerified: FRESH, resumeLastProbeStatus: "not_resumable" })], undefined, NOW);
-    expect(p.nodes[0]!.tokenState).toBe("stale");
-    expect(p.nodes[0]!.tokenState).not.toBe("missing");
-    expect(p.nodes[0]!.freshRequired).toBe(false); // still has a token to try
+    expect(must(p.nodes[0]).tokenState).toBe("stale");
+    expect(must(p.nodes[0]).tokenState).not.toBe("missing");
+    expect(must(p.nodes[0]).freshRequired).toBe(false); // still has a token to try
   });
 
   it("stale (age): a resumable token verified past the threshold renders STALE", () => {
     const rig = rigWith([{ id: "n1", logicalId: "a", runtime: "claude-code" }]);
     const p = buildRestorePlanPreview(rig, null, [row("n1", { resumeLastVerified: OLD, resumeLastProbeStatus: "resumable" })], undefined, NOW);
-    expect(p.nodes[0]!.tokenState).toBe("stale");
+    expect(must(p.nodes[0]).tokenState).toBe("stale");
   });
 
   it("stale (age): an already-zoned ISO last-verified stamp is aged too, not skipped as unparseable", () => {
     const rig = rigWith([{ id: "n1", logicalId: "a", runtime: "claude-code" }]);
     const p = buildRestorePlanPreview(rig, null, [row("n1", { resumeLastVerified: "2026-07-02T10:00:00.000Z", resumeLastProbeStatus: "resumable" })], undefined, NOW);
-    expect(p.nodes[0]!.tokenState).toBe("stale");
+    expect(must(p.nodes[0]).tokenState).toBe("stale");
   });
 
   it("codex runtime prompt surfaced for a resumable Codex seat", () => {
     const rig = rigWith([{ id: "n1", logicalId: "a", runtime: "codex" }]);
     const p = buildRestorePlanPreview(rig, null, [row("n1", { resumeType: "codex_id", resumeLastProbeStatus: "resumable", resumeLastVerified: FRESH })], undefined, NOW);
-    expect(p.nodes[0]!.runtimePrompt).toMatch(/Codex auth/);
+    expect(must(p.nodes[0]).runtimePrompt).toMatch(/Codex auth/);
   });
 
   it("read-only: mutated stays false across all seat states", () => {
@@ -234,7 +235,7 @@ describe("FR-6 restore-plan token state", () => {
     // Simulate an old snapshot row lacking the FR-6 fields entirely.
     const legacy = stubOf<PreviewSessionRow>({ nodeId: mintNodeId("n1"), id: "s-n1", restorePolicy: "resume_if_possible", resumeType: "claude_id", resumeToken: "tok", status: "running" });
     const p = buildRestorePlanPreview(rig, null, [legacy], undefined, NOW);
-    expect(p.nodes[0]!.tokenState).toBe("unverified");
+    expect(must(p.nodes[0]).tokenState).toBe("unverified");
   });
 });
 
@@ -252,7 +253,7 @@ describe("FR-6 live path — DB → previewSessionRows → plan state", () => {
     reg.markResumeProbeResult(s.id, "not_resumable");              // mark stale, keep the token
     const rig = stubOf<RigWithRelations>({ rig: stubOf<Rig>({ id: mintRigId("rig-1"), name: "t" }), nodes: [stubOf<RigWithRelations["nodes"][number]>({ id: mintNodeId("n1"), logicalId: mintLogicalId("a"), runtime: "claude-code", binding: null })], edges: [] });
     const rows = previewSessionRows(new SqliteSessionRecords(db), rig, null);
-    const r = rows.find((x) => x.nodeId === "n1")!;
+    const r = must(rows.find((x) => x.nodeId === "n1"));
     // the live SELECT carries provenance + freshness columns from the DB
     expect(r.resumeToken).toBe("tok-1");
     expect(r.resumeProvenance).toBe("adoption");
@@ -260,7 +261,7 @@ describe("FR-6 live path — DB → previewSessionRows → plan state", () => {
     expect(r.resumeLastVerified).not.toBeNull();
     // and the plan surfaces it as stale-present (survives, not nulled)
     const p = buildRestorePlanPreview(rig, null, rows);
-    expect(p.nodes[0]!.tokenState).toBe("stale");
+    expect(must(p.nodes[0]).tokenState).toBe("stale");
     expect(p.mutated).toBe(false);
     db.close();
   });

@@ -3,6 +3,7 @@ import nodePath from "node:path";
 import realFs from "node:fs";
 import os from "node:os";
 import { routeWorkflowSpecs, type WorkflowSpecsRouterFsOps, type RouteWorkflowSpecsInput } from "../src/domain/bundle/bundle-workflow-specs-router.js";
+import { must } from "./helpers/must.js";
 
 // Item 6 / slice-05 Checkpoint 7.3e step 2: bundle-workflow-specs-router
 // pure-function tests. Mirrors the bundle-skills-router test pattern with
@@ -64,11 +65,11 @@ describe("routeWorkflowSpecs", () => {
     const result = routeWorkflowSpecs(makeInput({ declaredWorkflowSpecs: ["workflows/onboarding.yaml"] }), fs);
     expect(result.routedCount).toBe(1);
     expect(result.rejectedCount).toBe(0);
-    expect(result.records[0]!.status).toBe("routed");
+    expect(must(result.records[0]).status).toBe("routed");
     // Basename-only: declared "workflows/onboarding.yaml" → target/onboarding.yaml
     // (scanner-reachability contract: spec-library-workflow-scanner reads only
     // top-level YAML; nested paths would be invisible).
-    expect(result.records[0]!.installedAt).toBe(`${TARGET}/onboarding.yaml`);
+    expect(must(result.records[0]).installedAt).toBe(`${TARGET}/onboarding.yaml`);
     expect(fs._written.get(`${TARGET}/onboarding.yaml`)).toBe("name: onboarding\nversion: 1.0");
   });
 
@@ -104,8 +105,8 @@ describe("routeWorkflowSpecs", () => {
     );
     expect(result.routedCount).toBe(0);
     expect(result.rejectedCount).toBe(1);
-    expect(result.records[0]!.status).toBe("missing");
-    expect(result.records[0]!.detail).toContain("not present");
+    expect(must(result.records[0]).status).toBe("missing");
+    expect(must(result.records[0]).detail).toContain("not present");
   });
 
   // W5: unsafe source path escaping bundle workspace rejected
@@ -117,8 +118,8 @@ describe("routeWorkflowSpecs", () => {
     );
     expect(result.routedCount).toBe(0);
     expect(result.rejectedCount).toBe(1);
-    expect(result.records[0]!.status).toBe("unsafe");
-    expect(result.records[0]!.detail).toContain("escapes bundle workspace");
+    expect(must(result.records[0]).status).toBe("unsafe");
+    expect(must(result.records[0]).detail).toContain("escapes bundle workspace");
   });
 
   // W6: mixed list — routed + missing + unsafe in one call
@@ -135,9 +136,9 @@ describe("routeWorkflowSpecs", () => {
     expect(result.records).toHaveLength(3);
     expect(result.routedCount).toBe(1);
     expect(result.rejectedCount).toBe(2);
-    expect(result.records[0]!.status).toBe("routed");
-    expect(result.records[1]!.status).toBe("missing");
-    expect(result.records[2]!.status).toBe("unsafe");
+    expect(must(result.records[0]).status).toBe("routed");
+    expect(must(result.records[1]).status).toBe("missing");
+    expect(must(result.records[2]).status).toBe("unsafe");
   });
 
   // W7: target-side escape attempt lands SAFELY at basename (structural
@@ -155,9 +156,9 @@ describe("routeWorkflowSpecs", () => {
     );
     expect(result.routedCount).toBe(1);
     expect(result.rejectedCount).toBe(0);
-    expect(result.records[0]!.status).toBe("routed");
+    expect(must(result.records[0]).status).toBe("routed");
     // basename("workflows/../outside/spec.yaml") = "spec.yaml" → lands safely.
-    expect(result.records[0]!.installedAt).toBe(`${TARGET}/spec.yaml`);
+    expect(must(result.records[0]).installedAt).toBe(`${TARGET}/spec.yaml`);
     expect(fs._written.get(`${TARGET}/spec.yaml`)).toBe("would-have-escaped-target");
     // Confirm: no write outside target dir.
     expect(fs._written.has(`${TARGET}/../outside/spec.yaml`)).toBe(false);
@@ -176,7 +177,7 @@ describe("routeWorkflowSpecs", () => {
     );
     expect(result.routedCount).toBe(1);
     // basename("custom/path/spec.yaml") = "spec.yaml" → top-level under target.
-    expect(result.records[0]!.installedAt).toBe(`${TARGET}/spec.yaml`);
+    expect(must(result.records[0]).installedAt).toBe(`${TARGET}/spec.yaml`);
     expect(fs._written.has(`${TARGET}/custom/path/spec.yaml`)).toBe(false);
   });
 
@@ -195,11 +196,11 @@ describe("routeWorkflowSpecs", () => {
     expect(result.records).toHaveLength(2);
     expect(result.routedCount).toBe(1);
     expect(result.rejectedCount).toBe(1);
-    expect(result.records[0]!.status).toBe("routed");
-    expect(result.records[0]!.installedAt).toBe(`${TARGET}/onboarding.yaml`);
-    expect(result.records[1]!.status).toBe("conflict");
-    expect(result.records[1]!.detail).toContain("basename");
-    expect(result.records[1]!.detail).toContain("collides");
+    expect(must(result.records[0]).status).toBe("routed");
+    expect(must(result.records[0]).installedAt).toBe(`${TARGET}/onboarding.yaml`);
+    expect(must(result.records[1]).status).toBe("conflict");
+    expect(must(result.records[1]).detail).toContain("basename");
+    expect(must(result.records[1]).detail).toContain("collides");
     // Crucially: first content survives (no silent overwrite).
     expect(fs._written.get(`${TARGET}/onboarding.yaml`)).toBe("a-content");
   });
@@ -218,17 +219,17 @@ describe("routeWorkflowSpecs", () => {
     );
     expect(result.records).toHaveLength(2);
     expect(result.routedCount).toBe(1);
-    expect(result.records[0]!.status).toBe("unsafe");
-    expect(result.records[0]!.detail).toContain("not a .yaml/.yml");
-    expect(result.records[1]!.status).toBe("routed");
-    expect(result.records[1]!.installedAt).toBe(`${TARGET}/good.yaml`);
+    expect(must(result.records[0]).status).toBe("unsafe");
+    expect(must(result.records[0]).detail).toContain("not a .yaml/.yml");
+    expect(must(result.records[1]).status).toBe("routed");
+    expect(must(result.records[1]).installedAt).toBe(`${TARGET}/good.yaml`);
     // .txt file never written even though source exists in bundle
     expect(fs._written.has(`${TARGET}/readme.txt`)).toBe(false);
     // Also covers .yml as accepted suffix
     const fs2 = mockFs({ [`${BUNDLE_ROOT}/workflows/short.yml`]: "yml-too" });
     const r2 = routeWorkflowSpecs(makeInput({ declaredWorkflowSpecs: ["workflows/short.yml"] }), fs2);
     expect(r2.routedCount).toBe(1);
-    expect(r2.records[0]!.status).toBe("routed");
+    expect(must(r2.records[0]).status).toBe("routed");
   });
 });
 
@@ -246,7 +247,7 @@ describe("routeWorkflowSpecs copies bytes through the real filesystem", () => {
         { exists: realFs.existsSync, mkdirp: (p) => realFs.mkdirSync(p, { recursive: true }), copyFile: realFs.copyFileSync },
       );
       expect(result.routedCount).toBe(1);
-      const installedAt = result.records[0]!.installedAt!;
+      const installedAt = must(must(result.records[0]).installedAt);
       expect(realFs.readFileSync(installedAt).equals(bytes)).toBe(true);
     } finally {
       realFs.rmSync(root, { recursive: true, force: true });

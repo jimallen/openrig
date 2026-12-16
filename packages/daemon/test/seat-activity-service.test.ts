@@ -12,6 +12,7 @@ import { describe, it, expect, vi } from "vitest";
 import { SeatActivityService } from "../src/domain/seat-activity-service.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { stubOf } from "./helpers/tmux-stub.js";
+import { must } from "./helpers/must.js";
 
 // Slice 15 — tmux adapter mock keyed by canonical session name.
 // Map value: Unix epoch seconds of last activity (number), or null to
@@ -22,7 +23,7 @@ function makeTmuxAdapter(
 ): TmuxAdapter {
   return stubOf<TmuxAdapter>({
     readPaneLastActivity: vi.fn((paneId: string) => Promise.resolve().then(() => (Object.prototype.hasOwnProperty.call(lastActivityBySession, paneId)
-        ? lastActivityBySession[paneId]!
+        ? must(lastActivityBySession[paneId])
         : null))),
   });
 }
@@ -47,10 +48,10 @@ describe("SeatActivityService", () => {
     const observed = await svc.pollSeat("claude@rig");
 
     expect(observed).not.toBeNull();
-    expect(observed!.paneId).toBe("claude@rig");
-    expect(observed!.isActiveWithinWindow).toBe(true);
-    expect(observed!.silenceWindowSeconds).toBe(3);
-    expect(observed!.lastObservedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+    expect(must(observed).paneId).toBe("claude@rig");
+    expect(must(observed).isActiveWithinWindow).toBe(true);
+    expect(must(observed).silenceWindowSeconds).toBe(3);
+    expect(must(observed).lastObservedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
   });
 
   it("pollSeat records IDLE observation when window_activity is older than the silence window", async () => {
@@ -60,8 +61,8 @@ describe("SeatActivityService", () => {
 
     const observed = await svc.pollSeat("claude@rig");
 
-    expect(observed!.isActiveWithinWindow).toBe(false);
-    expect(observed!.silenceWindowSeconds).toBe(5);
+    expect(must(observed).isActiveWithinWindow).toBe(false);
+    expect(must(observed).silenceWindowSeconds).toBe(5);
   });
 
   it("HG-7 DISCRIMINATOR — same activity timestamp, different window: window=3 → idle; window=20 → active", async () => {
@@ -73,8 +74,8 @@ describe("SeatActivityService", () => {
     const tightObs = await tight.pollSeat("claude@rig");
     const looseObs = await loose.pollSeat("claude@rig");
 
-    expect(tightObs!.isActiveWithinWindow).toBe(false); // 10s > 3s
-    expect(looseObs!.isActiveWithinWindow).toBe(true);  // 10s < 20s
+    expect(must(tightObs).isActiveWithinWindow).toBe(false); // 10s > 3s
+    expect(must(looseObs).isActiveWithinWindow).toBe(true);  // 10s < 20s
   });
 
   it("pollSeat returns null when tmux read returns null (no observation; consumer treats as 'unknown')", async () => {
@@ -93,7 +94,7 @@ describe("SeatActivityService", () => {
 
     const stored = svc.getSeatActivity("claude@rig");
     expect(stored).not.toBeNull();
-    expect(stored!.isActiveWithinWindow).toBe(true);
+    expect(must(stored).isActiveWithinWindow).toBe(true);
   });
 
   it("getSeatActivity is keyed per-seat; observations don't leak across seats", async () => {
@@ -107,8 +108,8 @@ describe("SeatActivityService", () => {
     await svc.pollSeat("a@rig");
     await svc.pollSeat("b@rig");
 
-    expect(svc.getSeatActivity("a@rig")!.isActiveWithinWindow).toBe(false);
-    expect(svc.getSeatActivity("b@rig")!.isActiveWithinWindow).toBe(true);
+    expect(must(svc.getSeatActivity("a@rig")).isActiveWithinWindow).toBe(false);
+    expect(must(svc.getSeatActivity("b@rig")).isActiveWithinWindow).toBe(true);
   });
 
   it("pollSeat with a per-seat override honors the override; default is the fallback", async () => {
@@ -117,12 +118,12 @@ describe("SeatActivityService", () => {
     const svc = new SeatActivityService({ tmux, defaultWindowSeconds: 3, now: () => FIXED_NOW });
 
     const observed = await svc.pollSeat("claude@rig", { silenceWindowSeconds: 10 });
-    expect(observed!.silenceWindowSeconds).toBe(10);
-    expect(observed!.isActiveWithinWindow).toBe(true); // 5s < 10s
+    expect(must(observed).silenceWindowSeconds).toBe(10);
+    expect(must(observed).isActiveWithinWindow).toBe(true); // 5s < 10s
 
     const observed2 = await svc.pollSeat("claude@rig"); // no override → default 3s
-    expect(observed2!.silenceWindowSeconds).toBe(3);
-    expect(observed2!.isActiveWithinWindow).toBe(false); // 5s > 3s
+    expect(must(observed2).silenceWindowSeconds).toBe(3);
+    expect(must(observed2).isActiveWithinWindow).toBe(false); // 5s > 3s
   });
 
   it("absorbs tmux errors so polling failures never crash the daemon loop", async () => {
@@ -161,9 +162,9 @@ describe("SeatActivityService", () => {
       const observed = await svc.pollSeat("claude@rig");
 
       // The fact is the tmux activity TIME, not when we observed it.
-      expect(observed!.lastActivityAt).toBe(new Date((FIXED_NOW_EPOCH - 10) * 1000).toISOString());
-      expect(observed!.lastObservedAt).toBe(FIXED_NOW.toISOString());
-      expect(observed!.lastActivityAt).not.toBe(observed!.lastObservedAt);
+      expect(must(observed).lastActivityAt).toBe(new Date((FIXED_NOW_EPOCH - 10) * 1000).toISOString());
+      expect(must(observed).lastObservedAt).toBe(FIXED_NOW.toISOString());
+      expect(must(observed).lastActivityAt).not.toBe(must(observed).lastObservedAt);
     });
 
     it("C2 raw fact, NO clamping — skew putting activity AHEAD of the observation clock is preserved, not floored", async () => {
@@ -175,8 +176,8 @@ describe("SeatActivityService", () => {
 
       // Surfaced verbatim — AHEAD of lastObservedAt. The projection never
       // clamps/floors; renderers clamp for display only.
-      expect(observed!.lastActivityAt).toBe(new Date((FIXED_NOW_EPOCH + 5) * 1000).toISOString());
-      expect(Date.parse(observed!.lastActivityAt)).toBeGreaterThan(Date.parse(observed!.lastObservedAt));
+      expect(must(observed).lastActivityAt).toBe(new Date((FIXED_NOW_EPOCH + 5) * 1000).toISOString());
+      expect(Date.parse(must(observed).lastActivityAt)).toBeGreaterThan(Date.parse(must(observed).lastObservedAt));
     });
 
     it("C1 absent-when-no-signal — a null tmux read yields NO record (the fact is absent, never fabricated)", async () => {
@@ -256,8 +257,8 @@ describe("SeatActivityService", () => {
 
         await svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(db));
 
-        expect(svc.getSeatActivity("dev@rig")!.isActiveWithinWindow).toBe(true);
-        expect(svc.getSeatActivity("qa@rig")!.isActiveWithinWindow).toBe(false);
+        expect(must(svc.getSeatActivity("dev@rig")).isActiveWithinWindow).toBe(true);
+        expect(must(svc.getSeatActivity("qa@rig")).isActiveWithinWindow).toBe(false);
         expect(readSpy).toHaveBeenCalledTimes(2);
       } finally {
         db.close();
