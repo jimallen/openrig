@@ -11,7 +11,7 @@ it("classifies all ten daemon transport boundaries and has no outside direct fet
   const expected = ["openFleetEvents", "get", "post", "configBrowser", "readFile", "providerStatus", "usageAcrossHosts", "usageCost", "graphsSummary", "startupRequest"];
   const counts: Map<string, { fetch: number; classify: number }> = new Map();
   const visit = (node: ts.Node): void => {
-    if (ts.isMethodDeclaration(node) && node.name && expected.includes(node.name.getText(client))) {
+    if (ts.isMethodDeclaration(node) && expected.includes(node.name.getText(client))) {
       const count = { fetch: 0, classify: 0 };
       const scan = (child: ts.Node): void => {
         if (ts.isCallExpression(child)) {

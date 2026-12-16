@@ -166,6 +166,7 @@ async function run(): Promise<void> {
   let previousPage: { state: ReturnType<typeof view.get>; snapshot: FleetSnapshot } | undefined;
   let changeEvents: ReturnType<typeof subscribeEventStream> | null = null;
   let recoveryRefused = false;
+  const isRecoveryRefused = (): boolean => recoveryRefused;
   function stopRecovery(): void {
     if (recoveryRefused) return;
     recoveryRefused = true;
@@ -188,8 +189,8 @@ async function run(): Promise<void> {
 
   function draw(): void {
     if (nativeAttached || shuttingDown) return;
-    const cols = process.stdout.columns ?? 120;
-    const rows = process.stdout.rows ?? 32;
+    const cols = Number.isFinite(process.stdout.columns) ? process.stdout.columns : 120;
+    const rows = Number.isFinite(process.stdout.rows) ? process.stdout.rows : 32;
     const nowMs = Date.now();
     if (live) {
       const next = live.snapshot();
@@ -295,9 +296,9 @@ async function run(): Promise<void> {
     },
   });
   async function refreshCrashCart(origin: "ambient" | "action" = "action"): Promise<void> {
-    if (recoveryRefused) return;
+    if (isRecoveryRefused()) return;
     const probe = await probeCrashCart(runCrashCartVerb);
-    if (recoveryRefused) return;
+    if (isRecoveryRefused()) return;
     if (origin === "ambient" && probe.refusal) {
       reportRefusal({ ...probe.refusal, origin, presentation: "session" });
       return;

@@ -12,10 +12,12 @@ const BODY = "fut footer row: suite green";
 
 describe.skipIf(!canRunTuiHarness())("the ≋ footer is reachable in the real TUI (workspaces-fut)", () => {
   let h: TuiHarness;
+  let stopHarness: (() => Promise<void>) | undefined;
   beforeAll(async () => {
     h = await startTuiHarness({ cols: 120, rows: 40 });
+    stopHarness = () => h.stop();
   }, ROW_MS);
-  afterAll(async () => { await h?.stop(); }, ROW_MS);
+  afterAll(async () => { await stopHarness?.(); }, ROW_MS);
 
   it("an empty stream says so, an emitted item shows, and F hides it with a notice", async () => {
     await h.waitForScreen(/^≋ rig stream: no items yet/m, WAIT_MS, "the empty footer");

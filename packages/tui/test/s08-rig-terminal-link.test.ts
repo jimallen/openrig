@@ -34,9 +34,9 @@ describe("rig detail — Open terminals link", () => {
       for (const row of first.lines) expect(row.length).toBeLessThanOrEqual(size.cols);
       key("right");
       let enter: Action | null = null;
-      for (let i = 0; i < 60 && !enter; i++) {
+      for (let i = 0; i < 60; i++) {
         const sc = draw();
-        const ix = sc.contentTargets.findIndex((t) => t.action?.type === "act" && (t.action as { view?: string }).view === `rig:${RIG}`);
+        const ix = sc.contentTargets.findIndex((t) => t.action.type === "act" && (t.action as { view?: string }).view === `rig:${RIG}`);
         if (ix >= 0) {
           for (let z = 0; z < 12 && v.get().contentSelection !== ix; z++) key(v.get().contentSelection > ix ? "up" : "down");
           if (v.get().contentSelection === ix) enter = resolve("enter");
@@ -52,9 +52,9 @@ describe("rig detail — Open terminals link", () => {
     const v = drilled();
     const sc = renderScreen(v.get(), snap, { cols: 140, rows: 32 });
     const y = sc.lines.findIndex((l) => l.includes(`Open terminals ▸ rig ${RIG}`)) + 1;
-    const rigHits = sc.hitMap.filter((h) => h.y === y && h.action?.type === "act");
+    const rigHits = sc.hitMap.filter((h) => h.y === y && h.action.type === "act");
     expect(rigHits.map((h) => h.action)).toContainEqual(RIG_ACT);
-    const podActs = sc.hitMap.filter((h) => h.action?.type === "act" && (h.action as { view?: string }).view?.startsWith(`pod:${RIG}/`));
+    const podActs = sc.hitMap.filter((h) => h.action.type === "act" && (h.action as { view?: string }).view?.startsWith(`pod:${RIG}/`));
     expect(podActs.length).toBeGreaterThan(0);
   });
 });

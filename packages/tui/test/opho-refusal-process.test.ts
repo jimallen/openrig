@@ -35,6 +35,7 @@ async function refusalExits({ surface, status, guided }: RefusalCase, startDelay
   const afterRefusal: string[] = [];
   const pendingRefusals: ServerResponse[] = [];
   let answeredRefusal = false;
+  const hasAnsweredRefusal = (): boolean => answeredRefusal;
   const server = createServer((req, res) => {
     requests.push(req.url ?? "");
     if (answeredRefusal) afterRefusal.push(req.url ?? "");
@@ -73,7 +74,7 @@ async function refusalExits({ surface, status, guided }: RefusalCase, startDelay
   const tick = () => new Promise<void>(resolve => setTimeout(resolve, 25));
   try {
     const start = waitBound(START_BASE_MS);
-    while (!answeredRefusal && !exited) {
+    while (!hasAnsweredRefusal() && !exited) {
       start.observe(requests.length);
       if (start.expired()) throw waitTimedOut(`opho ${surface} HTTP ${String(status)}: the TUI never reached its refusal`, start, JSON.stringify(requests));
       await tick();

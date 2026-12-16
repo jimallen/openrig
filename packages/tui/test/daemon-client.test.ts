@@ -34,8 +34,11 @@ it("keeps URL userinfo out of nested fetch causes while retaining refusal classi
   expect(error).toBeInstanceOf(DaemonUnreachableError);
   expect(error?.withAddress).toContain("connection refused");
   expect(error?.withAddress).not.toContain("synthetic-secret");
-  expect((error?.cause as Error)?.cause).toBeInstanceOf(Error);
-  expect(((error?.cause as Error)?.cause as Error).message).not.toContain("synthetic-secret");
+  const cause = error?.cause;
+  expect(cause).toBeInstanceOf(Error);
+  const inner = cause instanceof Error ? cause.cause : undefined;
+  expect(inner).toBeInstanceOf(Error);
+  expect(inner instanceof Error ? inner.message : "").not.toContain("synthetic-secret");
 });
 
 // FR-8 / R7 no-new-data: the TUI's entire daemon surface is this ONE module,

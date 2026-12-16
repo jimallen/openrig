@@ -174,10 +174,11 @@ export class StartupController {
     }
     if (s.page === "down" && ["s", "enter"].includes(key)) {
       let confirmed = false;
+      const isConfirmed = (): boolean => confirmed;
       await this.run(async () => { s.notice = "Starting this daemon only… seats will be selected next."; this.changed(); await this.deps.startDaemon(); confirmed = true; });
       const failure = s.notice;
       const refreshError = await this.refresh("action");
-      if (!confirmed && !(refreshError instanceof DaemonRefusalError)) { s.notice = failure; s.detail = failure; this.changed(); }
+      if (!isConfirmed() && !(refreshError instanceof DaemonRefusalError)) { s.notice = failure; s.detail = failure; this.changed(); }
       return;
     }
     if (s.page === "rigs" && key === "k" && !s.rigs.some((r) => r.name === "kernel")) {

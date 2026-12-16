@@ -218,7 +218,7 @@ export class DaemonClient {
     if (!refusal) return;
     if (refusal.whatToDo !== null || required) {
       const origin = this.origin;
-      if (origin === "ambient" && !this.session.refusal) {
+      if (origin === "ambient") {
         this.session.refusal = refusal;
         this.session.controller.abort();
       }
@@ -257,7 +257,7 @@ export class DaemonClient {
   async openFleetEvents(lastEventId: string | null): Promise<Response | null> {
     const controller = new AbortController();
     const deadline = setTimeout(() => controller.abort(), 5_000);
-    deadline.unref?.();
+    deadline.unref();
     try {
       const res = await this.fetchImpl(`${this.baseUrl}/api/events${lastEventId === null ? "?since=latest" : ""}`, {
         headers: { ...this.headers, accept: "text/event-stream", ...(lastEventId === null ? {} : { "last-event-id": lastEventId }) },
@@ -331,7 +331,8 @@ export class DaemonClient {
     try {
       res = await this.fetchImpl(`${this.baseUrl}/api/config?view=browser`, { headers: this.headers, signal: AbortSignal.timeout(5_000) });
     } catch (error) {
-      const code = (error as { cause?: { code?: string } })?.cause?.code;
+      const cause = error !== null && typeof error === "object" && "cause" in error ? error.cause : undefined;
+      const code = cause !== null && typeof cause === "object" && "code" in cause && typeof cause.code === "string" ? cause.code : undefined;
       const reason = error instanceof Error && error.name === "TimeoutError" ? "Read timed out after 5 seconds."
         : code === "ECONNREFUSED" ? "Connection refused by the displayed daemon target."
         : code === "ENOTFOUND" ? "The displayed daemon hostname could not be resolved."
@@ -642,7 +643,7 @@ export class DaemonClient {
   async openTerminal(view: string, expectedPlan?: string): Promise<TerminalOpenResult> {
     const result = (await this.post(`/api/terminal/open`, { view, ...(expectedPlan !== undefined ? { expectedPlan } : {}) })) as TerminalOpenResult;
     if (!Array.isArray(result.opened) || result.opened.length === 0) {
-      throw new Error(`terminal open failed: ${result.error ?? result.code ?? ([...new Set(result.degraded?.map(m => m.reason))].join("; ") || "no tiles opened")}`);
+      throw new Error(`terminal open failed: ${result.error ?? result.code ?? ([...new Set(Array.isArray(result.degraded) ? result.degraded.map(m => m.reason) : [])].join("; ") || "no tiles opened")}`);
     }
     return result;
   }

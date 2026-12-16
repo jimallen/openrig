@@ -376,7 +376,7 @@ function agentDetailLines(
   const blocked = agent.blockedWorkCount ?? currentRows.filter((row) => row.state === "blocked").length;
   const context = agent.context;
   const meterWidth = Math.max(10, Math.min(36, contentWidth - 24));
-  const rtName = agent.runtime ?? "unknown";
+  const rtName = (({ runtime }: { runtime?: string | null }) => runtime ?? "unknown")(agent);
   const rtSegs = [
     { text: "  " },
     { text: "runtime:", token: "dim" as const },
@@ -1412,15 +1412,15 @@ function contentLines(state: ViewState, snap: FleetSnapshot, contentWidth: numbe
     if (!state.project && catalog !== undefined) return wrapDetailLines([
       { text: "PROJECTS · select a project" },
       { text: catalog ? `Catalog: ${catalog.catalogPath}` : "Project catalog unavailable or loading" },
-      ...(snap.readErrors ?? []).map(text => ({ text })),
+      ...snap.readErrors.map(text => ({ text })),
       ...(catalog?.projects ?? []).flatMap(p => [listItem(`${p.name} · ${p.id}`, { type: "project-select", id: p.id }), { text: p.root }, ...(p.error ? [{ text: `Unavailable: ${p.error}` }] : [])]),
       ...(catalog?.projects.length === 0 ? [{ text: "No projects declared in this catalog." }] : []),
     ], contentWidth);
     const project = state.project;
     const identity = project ? wrapDetailLines([{ text: `PROJECT ${project.id}` }, { text: project.root }], contentWidth) : [];
-    if (project && (snap.projectRead?.id !== project.id || snap.projectRead?.root !== project.root)) return [...identity, { text: "Reading selected project…" }];
+    if (project && (snap.projectRead?.id !== project.id || snap.projectRead.root !== project.root)) return [...identity, { text: "Reading selected project…" }];
     const entry = project ? catalog?.projects.find(p => p.id === project.id && p.root === project.root) : undefined;
-    const errors = (snap.readErrors ?? []).map(text => ({ text: `Unavailable: ${text}` }));
+    const errors = snap.readErrors.map(text => ({ text: `Unavailable: ${text}` }));
     const missionOverview = !!state.scopesMission && !state.scopesSelected && !state.executionOpen;
     const projectHeader = project ? missionOverview
       ? [{ text: `PROJECT ${project.id}`, action: { type: "project-source" as const } }, ...wrapDetailLines(errors, contentWidth)]
@@ -1752,10 +1752,10 @@ function renderPulseScreen(state: ViewState, snap: FleetSnapshot, options: Rende
     for (const t of allTargets) {
       if (t.lane !== 0) continue;
       const a = t.action;
-      if (a.type !== "drill" || a.resource !== "agent" || !a.target?.rig || !a.target?.pod) continue;
+      if (a.type !== "drill" || a.resource !== "agent" || !a.target?.rig || !a.target.pod) continue;
       const key = `agent:${a.target.host}/${a.target.rig}/${a.target.pod}/${a.name}`;
       if (liveFlashes.some((f) => f.key === key)) {
-        const row = model.lanes[t.lane]?.rows[t.row];
+        const row = model.lanes[t.lane].rows[t.row];
         if (!row) throw new Error(`pulse flash target lane ${String(t.lane)} row ${String(t.row)} out of range`);
         row.flashed = true;
       }
@@ -1856,7 +1856,7 @@ function wrapContentLines(content: PaneContentLine[], width: number): PaneConten
   const out: PaneContentLine[] = [];
   const indent = "     ";
   for (const item of content) {
-    const text = item.text ?? "";
+    const text = item.text;
     if (text.length <= width) {
       out.push(item);
       continue;
