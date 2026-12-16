@@ -1,0 +1,214 @@
+// workspaces-r5ix2: the merge gate as chained Executable Decision Graphs.
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import test from "node:test";
+import { PARTS, PART_WALL_MS, buildGateGraph, chainContinues, gateOptionProblems } from "./merge-gate-graph-core.mjs";
+
+const REPO_ROOT = resolve(import.meta.dirname, "..");
+const RUNNER = join(REPO_ROOT, "scripts", "merge-gate-graph.mjs");
+const SHA = "5499bd91f1c94f1b4392d698f38528238855a194";
+const BASE = { sha: SHA, label: "g999", worktree: "/w/cos-release7", logDir: "/w/gates/g999-tip", heavyRun: "/w/heavy-run", workers: 6 };
+
+const byId = (spec) => Object.fromEntries(spec.nodes.map((n) => [n.id, n]));
+
+test("r5ix2: each part is the gate's stages in today's order, every stage through heavy-run's priority lane", () => {
+  const expected = {
+    setup: ["verify-head", "build", "python-setup", "lint", "test-repo", "head-after", "green"],
+    daemon: ["verify-head", "suite-daemon", "census", "head-after", "green"],
+    clitui: ["verify-head", "suite-cli", "suite-tui", "head-after", "green"],
+  };
+  assert.deepEqual(PARTS, ["setup", "daemon", "clitui"]);
+  for (const part of PARTS) {
+    const spec = buildGateGraph({ ...BASE, part });
+    assert.deepEqual(spec.nodes.map((n) => n.id), expected[part]);
+    assert.equal(spec.graph_id, `g999-${part}`);
+    assert.equal(spec.conflict_policy, "fail_closed");
+    assert.deepEqual(spec.limits, { max_wall_ms: PART_WALL_MS, default_timeout_ms: PART_WALL_MS, max_output_bytes: 16_384 });
+    for (const node of spec.nodes) {
+      if (node.id === "green") { assert.deepEqual(node.argv, ["true"]); continue; }
+      if (node.id === "verify-head" || node.id === "head-after") {
+        assert.deepEqual(node.argv, ["bash", "scripts/run-merge-gate.sh", "--stage", "verify-head", "--expect-head", SHA,
+          "--worktree", BASE.worktree, "--log-dir", BASE.logDir]);
+        continue;
+      }
+      assert.deepEqual(node.argv, ["env", "HEAVY_RUN_PRIORITY=1", BASE.heavyRun, "bash", "scripts/run-merge-gate.sh", "--stage", node.id,
+        "--worktree", BASE.worktree, "--log-dir", BASE.logDir, "--workers", "6"]);
+    }
+  }
+});
+
+test("r5ix2: setup stages chain fail-fast; test stages need only verify-head; only cli and tui run in parallel", () => {
+  const setup = byId(buildGateGraph({ ...BASE, part: "setup" }));
+  assert.deepEqual(setup.build.depends_on, ["verify-head"]);
+  assert.deepEqual(setup["python-setup"].depends_on, ["build"]);
+  assert.deepEqual(setup.lint.depends_on, ["python-setup"]);
+  assert.deepEqual(setup["test-repo"].depends_on, ["lint"]);
+  for (const id of ["build", "python-setup", "lint", "test-repo"]) assert.equal(setup[id].guard, undefined, id); // default: all deps exit 0
+  const daemon = byId(buildGateGraph({ ...BASE, part: "daemon" }));
+  assert.deepEqual(daemon["suite-daemon"].depends_on, ["verify-head"]);
+  assert.deepEqual(daemon.census.depends_on, ["suite-daemon"]);
+  assert.deepEqual(daemon.census.guard, { op: "exit_code", node: "verify-head", eq: 0 }); // runs whatever the suite's exit
+  const clitui = byId(buildGateGraph({ ...BASE, part: "clitui" }));
+  for (const id of ["suite-cli", "suite-tui"]) {
+    assert.deepEqual(clitui[id].depends_on, ["verify-head"]);
+    assert.equal(clitui[id].parallel_safe, true);
+  }
+  for (const part of PARTS) {
+    const spec = buildGateGraph({ ...BASE, part });
+    const nodes = byId(spec);
+    assert.deepEqual(spec.nodes.filter((n) => n.parallel_safe).map((n) => n.id), part === "clitui" ? ["suite-cli", "suite-tui"] : []);
+    assert.deepEqual(nodes["head-after"].guard, { op: "always" });
+    const stages = nodes["head-after"].depends_on;
+    assert.deepEqual(nodes.green.depends_on, [...stages, "head-after"]);
+    assert.deepEqual(nodes.green.guard, { op: "all_deps_exit_code", eq: 0 });
+  }
+});
+
+test("r5ix2: the chain stops after setup only when a fail-fast stage is not green", () => {
+  const green = { build: 0, "python-setup": 0, lint: 0 };
+  assert.equal(chainContinues("setup", green), true); // a red test-repo still lets the suites run
+  assert.equal(chainContinues("setup", { ...green, build: 1 }), false);
+  assert.equal(chainContinues("setup", { ...green, "python-setup": 7 }), false);
+  assert.equal(chainContinues("setup", { ...green, lint: 2 }), false);
+  assert.equal(chainContinues("setup", { ...green, lint: null }), false); // never ran (verify-head refused, or halted)
+  assert.equal(chainContinues("daemon", {}), true);
+  assert.equal(chainContinues("clitui", {}), true);
+});
+
+test("r5ix2: gate options are refused unless sha, label, paths and workers are exact", () => {
+  assert.deepEqual(gateOptionProblems({ ...BASE, part: "setup" }), []);
+  const bad = [
+    [{ part: "suites" }, /part must be one of/],
+    [{ sha: SHA.slice(0, 12) }, /sha must be a full 40-hex/],
+    [{ label: "-g1" }, /label must match/],
+    [{ label: "g 1" }, /label must match/],
+    [{ worktree: "cos-release7" }, /worktree must be an absolute path/],
+    [{ logDir: "gates/g1" }, /logDir must be an absolute path/],
+    [{ heavyRun: "heavy-run" }, /heavyRun must be an absolute path/],
+    [{ workers: 0 }, /workers must be an integer in 1..6/],
+    [{ workers: 7 }, /workers must be an integer in 1..6/],
+  ];
+  for (const [change, message] of bad) {
+    const problems = gateOptionProblems({ ...BASE, part: "setup", ...change });
+    assert.equal(problems.length, 1, JSON.stringify(change));
+    assert.match(problems[0], message);
+    assert.throws(() => buildGateGraph({ ...BASE, part: "setup", ...change }), message);
+  }
+});
+
+test("r5ix2: every part passes the real EDG validator (packages/daemon dist) within its limits", async () => {
+  const validator = join(REPO_ROOT, "packages", "daemon", "dist", "domain", "edg", "edg-validator.js");
+  assert.ok(existsSync(validator), "build packages/daemon first (test:repo does)");
+  const { validateGraph } = await import(validator);
+  for (const part of PARTS) {
+    const result = validateGraph(buildGateGraph({ ...BASE, part }));
+    assert.equal(result.ok, true, `${part}: ${JSON.stringify(result.refusals ?? result)}`);
+  }
+  const over = { ...buildGateGraph({ ...BASE, part: "daemon" }), limits: { max_wall_ms: PART_WALL_MS + 1 } };
+  assert.equal(validateGraph(over).ok, false); // the 30-minute ceiling is EDG's, and each part sits exactly on it
+});
+
+// A fake `rig` that records each call and plays a scripted outcome per part: it writes the <stage>.exit files the
+// real stages would, then exits as `rig graph run` would (0 complete, 2 halted).
+function fakeRig(root, outcomes) {
+  const script = join(root, "fake-rig.cjs");
+  writeFileSync(script, `
+const fs = require("node:fs"); const path = require("node:path");
+const spec = JSON.parse(fs.readFileSync(process.argv[5], "utf8"));
+const part = spec.graph_id.split("-").pop();
+fs.appendFileSync(${JSON.stringify(join(root, "calls.txt"))}, [process.cwd(), ...process.argv.slice(2)].join(" ") + "\\n");
+const outcome = ${JSON.stringify(outcomes)}[part];
+const logDir = spec.nodes[0].argv[spec.nodes[0].argv.indexOf("--log-dir") + 1];
+for (const [stage, code] of Object.entries(outcome.exits)) fs.writeFileSync(path.join(logDir, stage + ".exit"), code + "\\n");
+console.log("packet " + spec.graph_id + (outcome.rc ? " halted\\nresume: rig graph resume " + spec.graph_id + " --from " + outcome.from : " complete"));
+process.exit(outcome.rc);
+`.trimStart());
+  const bin = join(root, "rig");
+  writeFileSync(bin, `#!/bin/sh\nexec node "${script}" "$@"\n`);
+  chmodSync(bin, 0o755);
+  return bin;
+}
+
+function runChain(root, outcomes, logDir = join(root, "gate")) {
+  const worktree = join(root, "wt");
+  mkdirSync(worktree, { recursive: true });
+  const r = spawnSync(process.execPath, [RUNNER, "run", "--sha", SHA, "--label", "g999", "--worktree", worktree, "--log-dir", logDir,
+    "--heavy-run", "/w/heavy-run", "--workers", "6"], {
+    encoding: "utf8", env: { PATH: process.env.PATH ?? "", MERGE_GATE_RIG: fakeRig(root, outcomes) },
+  });
+  const calls = existsSync(join(root, "calls.txt")) ? readFileSync(join(root, "calls.txt"), "utf8").trim().split("\n") : [];
+  return { r, calls, worktree, logDir };
+}
+
+const GREEN_SETUP = { rc: 0, exits: { build: 0, "python-setup": 0, lint: 0, "test-repo": 0 } };
+
+test("r5ix2 runner: a green gate runs setup, daemon and clitui from the worktree and exits 0", () => {
+  const root = mkdtempSync(join(tmpdir(), "openrig-r5ix2-chain-"));
+  try {
+    const { r, calls, worktree, logDir } = runChain(root, { setup: GREEN_SETUP, daemon: { rc: 0, exits: {} }, clitui: { rc: 0, exits: {} } });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.deepEqual(calls, PARTS.map((p) => `${worktree} graph run --file ${join(logDir, `graph-${p}.json`)}`));
+    for (const p of PARTS) {
+      assert.match(r.stdout, new RegExp(`^graph g999-${p} exit=0  `, "m"));
+      assert.deepEqual(JSON.parse(readFileSync(join(logDir, `graph-${p}.json`), "utf8")), buildGateGraph({ ...BASE, worktree, logDir, part: p }));
+      assert.match(readFileSync(join(logDir, `graph-${p}.out`), "utf8"), new RegExp(`packet g999-${p} complete`));
+    }
+    assert.match(r.stdout, /^graph-gate exit=0$/m);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("r5ix2 runner: a red lint stops the chain before the suites; a red test-repo or suite still runs every suite", () => {
+  const root = mkdtempSync(join(tmpdir(), "openrig-r5ix2-chain-"));
+  try {
+    const lintRed = runChain(join(root, "a"), { setup: { rc: 2, from: "lint", exits: { build: 0, "python-setup": 0, lint: 1 } } });
+    assert.equal(lintRed.r.status, 1, lintRed.r.stdout + lintRed.r.stderr);
+    assert.equal(lintRed.calls.length, 1);
+    assert.match(lintRed.r.stdout, /resume: rig graph resume g999-setup --from lint/);
+    assert.match(lintRed.r.stdout, /graph-gate: setup failed \(build=0 python-setup=0 lint=1\); the suites were not started/);
+    assert.match(lintRed.r.stdout, /^graph-gate exit=1$/m);
+
+    const headRefused = runChain(join(root, "b"), { setup: { rc: 2, from: "verify-head", exits: {} } });
+    assert.equal(headRefused.r.status, 1);
+    assert.equal(headRefused.calls.length, 1);
+    assert.match(headRefused.r.stdout, /setup failed \(build=not run python-setup=not run lint=not run\)/);
+
+    const repoRed = runChain(join(root, "c"), {
+      setup: { rc: 2, from: "test-repo", exits: { build: 0, "python-setup": 0, lint: 0, "test-repo": 1 } },
+      daemon: { rc: 2, from: "suite-daemon", exits: {} }, clitui: { rc: 0, exits: {} },
+    });
+    assert.equal(repoRed.r.status, 1, repoRed.r.stdout + repoRed.r.stderr);
+    assert.equal(repoRed.calls.length, 3);
+    assert.match(repoRed.r.stdout, /^graph g999-setup exit=2 /m);
+    assert.match(repoRed.r.stdout, /^graph g999-daemon exit=2 /m);
+    assert.match(repoRed.r.stdout, /^graph g999-clitui exit=0 /m);
+    assert.match(repoRed.r.stdout, /^graph-gate exit=1$/m);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("r5ix2 runner: refuses a used log dir and bad options before running any graph", () => {
+  const root = mkdtempSync(join(tmpdir(), "openrig-r5ix2-chain-"));
+  try {
+    const used = join(root, "gate");
+    mkdirSync(used);
+    writeFileSync(join(used, "lint.exit"), "0\n");
+    const r = runChain(root, { setup: GREEN_SETUP }, used);
+    assert.equal(r.r.status, 2, r.r.stdout + r.r.stderr);
+    assert.match(r.r.stderr, /is not empty; each gate needs a fresh one/);
+    assert.deepEqual(r.calls, []);
+    const bad = spawnSync(process.execPath, [RUNNER, "run", "--sha", "abc", "--label", "g1", "--worktree", "/w", "--log-dir", "/l", "--heavy-run", "/h"], { encoding: "utf8" });
+    assert.equal(bad.status, 2);
+    assert.match(bad.stderr, /sha must be a full 40-hex commit id/);
+    const unknown = spawnSync(process.execPath, [RUNNER, "run", "--merge", "yes"], { encoding: "utf8" });
+    assert.equal(unknown.status, 2);
+    assert.match(unknown.stderr, /unknown or incomplete argument: --merge/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

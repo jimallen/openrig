@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test from "node:test";
@@ -649,6 +649,159 @@ test("workspaces-qlw7 F1: selector non-zero exit or corrupt gate-selection.json 
         `${label}: every package must stay unnarrowed when JSON parse fails`,
       );
     }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+// workspaces-r5ix2: --stage runs exactly one stage, so an Executable Decision Graph can run the gate a stage per node.
+function runStage(wt, logs, stage, envExtra = {}, extraArgs = [], workers = "6") {
+  return spawnSync("bash", [SCRIPT, "--worktree", wt, "--log-dir", logs, "--workers", workers, "--stage", stage, ...extraArgs], {
+    encoding: "utf8",
+    env: { PATH: process.env.PATH ?? "", HOME: process.env.HOME ?? "", ...envExtra },
+  });
+}
+
+function markerCmds(root) {
+  const cmds = {};
+  for (const [name, key] of [["build", "MERGE_GATE_BUILD_CMD"], ["python-setup", "MERGE_GATE_PYTHON_SETUP_CMD"], ["lint", "MERGE_GATE_LINT_CMD"],
+    ["test-repo", "MERGE_GATE_TEST_REPO_CMD"], ["suite-daemon", "MERGE_GATE_DAEMON_CMD"], ["suite-cli", "MERGE_GATE_CLI_CMD"], ["suite-tui", "MERGE_GATE_TUI_CMD"]]) {
+    cmds[key] = `touch "${join(root, `ran-${name}`)}"; echo "${name}-output"`;
+  }
+  return cmds;
+}
+
+test("workspaces-r5ix2: --stage runs exactly that stage, logs it as the full gate does, and records its exit code", () => {
+  const root = mkdtempSync(join(tmpdir(), "openrig-r5ix2-stage-"));
+  try {
+    const { wt } = makeFixtureRepo(root);
+    const all = ["build", "python-setup", "lint", "test-repo", "suite-daemon", "suite-cli", "suite-tui"];
+    for (const stage of all) {
+      const logs = join(root, `logs-${stage}`);
+      const result = runStage(wt, logs, stage, markerCmds(root));
+      assert.equal(result.status, 0, `${stage}: ${result.stdout}${result.stderr}`);
+      assert.match(result.stdout, new RegExp(`^${stage} exit=0  `, "m"));
+      assert.match(readFileSync(join(logs, `${stage}.log`), "utf8"), new RegExp(`${stage}-output`));
+      assert.equal(readFileSync(join(logs, `${stage}.exit`), "utf8"), "0\n");
+      for (const other of all) assert.equal(existsSync(join(root, `ran-${other}`)), other === stage, `${stage} ran ${other}`);
+      rmSync(join(root, `ran-${stage}`));
+    }
+    const failing = runStage(wt, join(root, "logs-fail"), "lint", { ...markerCmds(root), MERGE_GATE_LINT_CMD: "echo lint-broke; exit 5" });
+    assert.equal(failing.status, 5, failing.stdout + failing.stderr);
+    assert.match(failing.stdout, /^lint exit=5 {2}/m);
+    assert.equal(readFileSync(join(root, "logs-fail", "lint.exit"), "utf8"), "5\n");
+    const suite = runStage(wt, join(root, "logs-suite"), "suite-daemon", { ...markerCmds(root), MERGE_GATE_DAEMON_CMD: "echo ' FAIL  test/x.test.ts > broke'; echo '      Tests  1 failed (1)'; exit 1" });
+    assert.equal(suite.status, 1, suite.stdout + suite.stderr);
+    assert.match(suite.stdout, /^suite-daemon exit=1 {2}/m);
+    assert.match(suite.stdout, /^ +Tests {2}1 failed \(1\)$/m);
+    assert.match(suite.stdout, /^FAIL {2}test\/x\.test\.ts > broke$/m);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("workspaces-r5ix2: --stage suite-cli and suite-tui each take their half of --workers, as the full gate's parallel block", () => {
+  const root = mkdtempSync(join(tmpdir(), "openrig-r5ix2-workers-"));
+  try {
+    const { wt } = makeFixtureRepo(root);
+    const env = { MERGE_GATE_CLI_CMD: 'echo "w=$VITEST_MAX_WORKERS f=$VITEST_MAX_FORKS"', MERGE_GATE_TUI_CMD: 'echo "w=$VITEST_MAX_WORKERS f=$VITEST_MAX_FORKS"' };
+    for (const [workers, cli, tui] of [["6", "3", "3"], ["5", "2", "3"], ["1", "1", "1"]]) {
+      const c = runStage(wt, join(root, `c${workers}`), "suite-cli", env, [], workers);
+      const t = runStage(wt, join(root, `t${workers}`), "suite-tui", env, [], workers);
+      assert.equal(c.status, 0, c.stdout + c.stderr);
+      assert.equal(t.status, 0, t.stdout + t.stderr);
+      assert.match(readFileSync(join(root, `c${workers}`, "suite-cli.log"), "utf8"), new RegExp(`w=${cli} f=${cli}`));
+      assert.match(readFileSync(join(root, `t${workers}`, "suite-tui.log"), "utf8"), new RegExp(`w=${tui} f=${tui}`));
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("workspaces-r5ix2: --stage census checks the census set from the log dir's suite-daemon.log", () => {
+  const root = mkdtempSync(join(tmpdir(), "openrig-r5ix2-census-"));
+  try {
+    const { wt } = makeFixtureRepo(root, ["a-census.test.ts", "b-census.test.ts"]);
+    const logs = join(root, "logs");
+    mkdirSync(logs);
+    writeFileSync(join(logs, "suite-daemon.log"), " ✓ test/a-census.test.ts (1 test) 5ms\n ✓ test/b-census.test.ts (1 test) 5ms\n");
+    const ok = runStage(wt, logs, "census");
+    assert.equal(ok.status, 0, ok.stdout + ok.stderr);
+    assert.match(ok.stdout, /census files in the daemon run: 2 {2}of 2 on disk/);
+    writeFileSync(join(logs, "suite-daemon.log"), " ✓ test/a-census.test.ts (1 test) 5ms\n");
+    const short = runStage(wt, logs, "census");
+    assert.equal(short.status, 1, short.stdout + short.stderr);
+    assert.match(short.stdout, /census check FAIL: observed distinct set \(1\) does not match disk set \(2\)/);
+    assert.equal(readFileSync(join(logs, "census.exit"), "utf8"), "1\n");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("workspaces-r5ix2: --stage verify-head passes only at the expected sha with no status lines", () => {
+  const root = mkdtempSync(join(tmpdir(), "openrig-r5ix2-head-"));
+  try {
+    const { wt } = makeFixtureRepo(root);
+    const logs = join(root, "logs");
+    const head = execFileSync("git", ["rev-parse", "HEAD"], { cwd: wt, encoding: "utf8" }).trim();
+    const ok = runStage(wt, logs, "verify-head", {}, ["--expect-head", head]);
+    assert.equal(ok.status, 0, ok.stdout + ok.stderr);
+    assert.match(ok.stdout, new RegExp(`verify-head ok: ${head}, clean`));
+    const other = "0".repeat(40);
+    const wrong = runStage(wt, logs, "verify-head", {}, ["--expect-head", other]);
+    assert.equal(wrong.status, 1, wrong.stdout + wrong.stderr);
+    assert.match(wrong.stdout, new RegExp(`verify-head FAIL: HEAD ${head} is not the expected ${other}`));
+    writeFileSync(join(wt, "stray.txt"), "x\n");
+    const dirty = runStage(wt, logs, "verify-head", {}, ["--expect-head", head]);
+    assert.equal(dirty.status, 1, dirty.stdout + dirty.stderr);
+    assert.match(dirty.stdout, /verify-head FAIL: the worktree has status lines/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("workspaces-r5ix2: --stage refuses an unknown stage, a verify-head without a full sha, a stray --expect-head and --reach-only", () => {
+  const root = mkdtempSync(join(tmpdir(), "openrig-r5ix2-args-"));
+  try {
+    const { wt, logs } = makeFixtureRepo(root);
+    const cases = [
+      [["--stage", "deploy"], /unknown --stage: deploy/],
+      [["--stage", "verify-head"], /--stage verify-head needs --expect-head/],
+      [["--stage", "verify-head", "--expect-head", "abc123"], /--stage verify-head needs --expect-head/],
+      [["--stage", "lint", "--expect-head", "0".repeat(40)], /--expect-head is only for --stage verify-head/],
+      [["--stage", "lint", "--reach-only"], /--stage does not support --reach-only/],
+    ];
+    for (const [args, message] of cases) {
+      const r = spawnSync("bash", [SCRIPT, "--worktree", wt, "--log-dir", logs, ...args], {
+        encoding: "utf8", env: { PATH: process.env.PATH ?? "", HOME: process.env.HOME ?? "", MERGE_GATE_LINT_CMD: `touch "${join(root, "ran")}"` },
+      });
+      assert.equal(r.status, 2, `${args.join(" ")}: ${r.stdout}${r.stderr}`);
+      assert.match(r.stderr, message);
+      assert.equal(existsSync(join(root, "ran")), false, args.join(" "));
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("workspaces-r5ix2: without --stage the gate writes no <stage>.exit files and keeps its full-gate output", () => {
+  const root = mkdtempSync(join(tmpdir(), "openrig-r5ix2-full-"));
+  try {
+    const { wt, logs } = makeFixtureRepo(root);
+    const result = runGate(wt, logs, {
+      MERGE_GATE_BUILD_CMD: "true", MERGE_GATE_PYTHON_SETUP_CMD: "true", MERGE_GATE_LINT_CMD: "true", MERGE_GATE_TEST_REPO_CMD: "true",
+      MERGE_GATE_DAEMON_CMD: 'echo "✓ test/sample-census.test.ts (1 test) 5ms"', MERGE_GATE_CLI_CMD: "true", MERGE_GATE_TUI_CMD: "true",
+    });
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    const order = ["HEAD before:", "build exit=0", "python-setup exit=0", "lint exit=0", "test-repo exit=0", "suite-daemon exit=0",
+      "suite-cli exit=0", "suite-tui exit=0", "census files in the daemon run: 1  of 1 on disk", "HEAD after:"];
+    let at = -1;
+    for (const line of order) {
+      const next = result.stdout.indexOf(line);
+      assert.ok(next > at, `${line} out of order in:\n${result.stdout}`);
+      at = next;
+    }
+    assert.deepEqual(readdirSync(logs).filter((f) => f.endsWith(".exit")), []);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

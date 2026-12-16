@@ -19,6 +19,14 @@
 # Usage:
 #   scripts/run-merge-gate.sh --worktree <W> --log-dir <D> [--workers 1..6] \
 #     [--reach-only] [--base <ref>] [--nightly-dir <dir>]
+#     [--stage <name> [--expect-head <sha>]]
+#
+# One stage at a time (workspaces-r5ix2): --stage runs exactly one of build, python-setup, lint,
+#   test-repo, suite-daemon, suite-cli, suite-tui, census or verify-head and exits with its code,
+#   writing the same <stage>.log and lines as the full gate. suite-cli and suite-tui each take their
+#   half of --workers. census reads <log-dir>/suite-daemon.log. verify-head needs --expect-head <sha>
+#   and fails unless HEAD is that sha with no status lines. Without --stage the gate is unchanged.
+#   scripts/merge-gate-graph.mjs builds the Executable Decision Graphs that run the gate this way.
 #
 # Opt-in reaching-only slow-test selector (workspaces-qlw7 Parts 2-3):
 #   Ships OFF by default so run-merge-gate.sh runs the exact full suite unchanged.
@@ -36,6 +44,8 @@ WORKERS="${MERGE_GATE_WORKERS:-6}"
 REACH_ONLY="${MERGE_GATE_REACH_ONLY:-0}"
 BASE_REF="${MERGE_GATE_BASE:-}"
 NIGHTLY_DIR="${MERGE_GATE_NIGHTLY_DIR:-}"
+STAGE=""
+EXPECT_HEAD=""
 
 while [[ "$#" -gt 0 ]]; do
   case "$1" in
@@ -45,8 +55,10 @@ while [[ "$#" -gt 0 ]]; do
     --reach-only)  REACH_ONLY="1"; shift ;;
     --base)        BASE_REF="$2"; shift 2 ;;
     --nightly-dir) NIGHTLY_DIR="$2"; shift 2 ;;
+    --stage)       STAGE="$2"; shift 2 ;;
+    --expect-head) EXPECT_HEAD="$2"; shift 2 ;;
     -h|--help)
-      sed -n '2,31p' "$0"
+      sed -n '2,39p' "$0"
       exit 0 ;;
     *)
       echo "run-merge-gate.sh: unknown argument: $1" >&2
@@ -58,6 +70,23 @@ case "${REACH_ONLY}" in
   0|1) ;;
   *) echo "run-merge-gate.sh: MERGE_GATE_REACH_ONLY must be 0 or 1, got ${REACH_ONLY}" >&2; exit 2 ;;
 esac
+
+case "${STAGE}" in
+  ''|build|python-setup|lint|test-repo|suite-daemon|suite-cli|suite-tui|census|verify-head) ;;
+  *) echo "run-merge-gate.sh: unknown --stage: ${STAGE}" >&2; exit 2 ;;
+esac
+if [[ "${STAGE}" = "verify-head" ]] && ! [[ "${EXPECT_HEAD}" =~ ^[0-9a-f]{40}$ ]]; then
+  echo "run-merge-gate.sh: --stage verify-head needs --expect-head <full 40-hex sha>" >&2
+  exit 2
+fi
+if [[ -n "${EXPECT_HEAD}" ]] && [[ "${STAGE}" != "verify-head" ]]; then
+  echo "run-merge-gate.sh: --expect-head is only for --stage verify-head" >&2
+  exit 2
+fi
+if [[ -n "${STAGE}" ]] && [[ "${REACH_ONLY}" = "1" ]]; then
+  echo "run-merge-gate.sh: --stage does not support --reach-only (the selector belongs to the full gate)" >&2
+  exit 2
+fi
 
 if [[ -z "${W}" ]]; then
   W="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
@@ -238,68 +267,169 @@ print_head_after() {
   echo
 }
 
+# Stage functions (workspaces-r5ix2). The full gate below calls them in today's order; --stage <name> runs exactly
+# one of them, so an Executable Decision Graph can run the gate a stage per node and resume from a failed stage
+# without repeating the green ones. Every stage writes the same log file and prints the same lines in both modes.
+
+# A setup stage (build, python-setup, lint): run, log to <name>.log, print the exit line and the log's tail.
+run_setup_stage() {
+  local name=$1 cmd=$2 rc timestamp load log_tail
+  run_scrubbed "${cmd}" > "${D}/${name}.log" 2>&1
+  rc=$?
+  timestamp=$(date -u +%TZ)
+  load=$(load1)
+  echo "${name} exit=${rc}  ${timestamp}  load ${load}"
+  log_tail=$(tail -4 "${D}/${name}.log")
+  printf '%s\n' "${log_tail}" | cut -c1-220
+  return "${rc}"
+}
+
+# Test stage 1: test-repo runs SERIALLY before daemon/CLI/TUI (build-testbed-cli-pack.test.mjs invokes
+# build-package.sh and rewrites dist/).
+run_test_repo_stage() {
+  local rc timestamp load log_tail
+  ( cd "${W}" || exit 9; run_scrubbed "${TEST_REPO_CMD}" ) > "${D}/test-repo.log" 2>&1
+  rc=$?
+  timestamp=$(date -u +%TZ)
+  load=$(load1)
+  echo "test-repo exit=${rc}  ${timestamp}  load ${load}"
+  log_tail=$(tail -4 "${D}/test-repo.log")
+  printf '%s\n' "${log_tail}" | cut -c1-220
+  return "${rc}"
+}
+
+# The exit line, vitest counts and FAIL lines of one finished suite log.
+report_suite() {
+  local name=$1 rc=$2 ts=$3 ld=$4
+  echo "${name} exit=${rc}  ${ts}  load ${ld}"
+  grep -E '^ +(Test Files|Tests) ' "${D}/${name}.log" || true
+  grep -E ' FAIL ' "${D}/${name}.log" | sed 's/^ *//' | sort -u | cut -c1-220 | head -20 || true
+}
+
+# Test stage 2: suite-daemon (runs with full WORKERS budget; NEVER aborts remaining test suites on failure)
+run_daemon_stage() {
+  local rc timestamp load
+  ( cd "${W}/packages/daemon" || exit 9; run_scrubbed "${DAEMON_CMD}" ) > "${D}/suite-daemon.log" 2>&1
+  rc=$?
+  timestamp=$(date -u +%TZ)
+  load=$(load1)
+  report_suite suite-daemon "${rc}" "${timestamp}" "${load}"
+  return "${rc}"
+}
+
+# One of the CLI or TUI suites on its own, with its share of the worker budget (CLI_WORKERS / TUI_WORKERS), so two
+# graph nodes running them side by side together use at most WORKERS, as the full gate's parallel block does.
+run_one_suite_stage() {
+  local name=$1 pkg=$2 workers=$3 cmd=$4 rc timestamp load
+  ( cd "${W}/packages/${pkg}" || exit 9; VITEST_MAX_WORKERS="${workers}" VITEST_MAX_FORKS="${workers}" run_scrubbed "${cmd}" ) > "${D}/${name}.log" 2>&1
+  rc=$?
+  timestamp=$(date -u +%TZ)
+  load=$(load1)
+  report_suite "${name}" "${rc}" "${timestamp}" "${load}"
+  return "${rc}"
+}
+
+# F3: compare the EXACT SET of distinct observed census file paths against the set on disk.
+# Strip ANSI SGR sequences first so colored vitest output never hides a census file line,
+# and sort both sets with LC_ALL=C so locale collation (e.g. en_US.UTF-8 ignoring `-`) never
+# disagrees with JS UTF-16 code-point order (host-wiring vs hosts-registry).
+run_census_stage() {
+  local observed_set disk_set census_ran census_disk
+  observed_set="$(node -e '
+    const fs = require("node:fs");
+    const text = fs.readFileSync(process.argv[1], "utf8").replace(/\x1b\[[0-9;]*m/g, "");
+    const matches = new Set();
+    for (const line of text.split("\n")) {
+      const m = /(?:✓|❯|×)\s+(test\/\S*census\S*\.test\.ts)\b/.exec(line);
+      if (m) matches.add(m[1]);
+    }
+    for (const file of [...matches].sort()) console.log(file);
+  ' "${D}/suite-daemon.log" 2>/dev/null | LC_ALL=C sort -u || true)"
+  disk_set="$(cd "${W}/packages/daemon" && command ls test/*census*.test.ts 2>/dev/null | LC_ALL=C sort -u || true)"
+  census_ran="$(printf '%s\n' "${observed_set}" | awk 'NF { n++ } END { print n + 0 }')"
+  census_disk="$(printf '%s\n' "${disk_set}" | awk 'NF { n++ } END { print n + 0 }')"
+  echo "census files in the daemon run: ${census_ran}  of ${census_disk} on disk"
+  if [[ "${census_disk}" -eq 0 ]] || [[ "${observed_set}" != "${disk_set}" ]]; then
+    echo "census check FAIL: observed distinct set (${census_ran}) does not match disk set (${census_disk})"
+    return 1
+  fi
+  return 0
+}
+
+# verify-head: the worktree is at exactly --expect-head with no status lines. A graph runs it first and last in
+# each part, so a part that starts on the wrong commit, or a tree that a stage changed, halts the graph.
+run_verify_head_stage() {
+  local head status
+  head_status now || { echo "verify-head FAIL: HEAD or status unreadable"; return 1; }
+  echo
+  head=$(git rev-parse HEAD) || return 1
+  status=$(git status --porcelain) || return 1
+  if [[ "${head}" != "${EXPECT_HEAD}" ]]; then
+    echo "verify-head FAIL: HEAD ${head} is not the expected ${EXPECT_HEAD}"
+    return 1
+  fi
+  if [[ -n "${status}" ]]; then
+    echo "verify-head FAIL: the worktree has status lines"
+    return 1
+  fi
+  echo "verify-head ok: ${head}, clean"
+  return 0
+}
+
 cd "${W}" || exit 9
+
+if [[ -n "${STAGE}" ]]; then
+  case "${STAGE}" in
+    build)        run_setup_stage build "${BUILD_CMD}" ;;
+    python-setup) run_setup_stage python-setup "${PYTHON_SETUP_CMD}" ;;
+    lint)         run_setup_stage lint "${LINT_CMD}" ;;
+    test-repo)    run_test_repo_stage ;;
+    suite-daemon) run_daemon_stage ;;
+    suite-cli)    run_one_suite_stage suite-cli cli "${CLI_WORKERS}" "${CLI_CMD}" ;;
+    suite-tui)    run_one_suite_stage suite-tui tui "${TUI_WORKERS}" "${TUI_CMD}" ;;
+    census)       run_census_stage ;;
+    verify-head)  run_verify_head_stage ;;
+    *)            exit 2 ;;  # unreachable: the stage name was checked before any stage ran
+  esac
+  rc_stage=$?
+  # <stage>.exit lets the chain runner (scripts/merge-gate-graph.mjs) see a stage's code without parsing receipts.
+  printf '%s\n' "${rc_stage}" > "${D}/${STAGE}.exit"
+  exit "${rc_stage}"
+fi
+
 head_status before || printf 'HEAD before: unavailable'
 load=$(load_str) || exit 9
 printf '  load %s\n' "${load}"
 
 # Setup stage 1: build (fail-fast)
-run_scrubbed "${BUILD_CMD}" > "${D}/build.log" 2>&1
+run_setup_stage build "${BUILD_CMD}"
 rc_build=$?
-timestamp=$(date -u +%TZ)
-load=$(load1)
-echo "build exit=${rc_build}  ${timestamp}  load ${load}"
-log_tail=$(tail -4 "${D}/build.log")
-printf '%s\n' "${log_tail}" | cut -c1-220
 if [[ "${rc_build}" -ne 0 ]]; then
   print_head_after
   exit "${rc_build}"
 fi
 
 # Setup stage 2: prime the hash-locked Python wheelhouse before offline checks.
-run_scrubbed "${PYTHON_SETUP_CMD}" > "${D}/python-setup.log" 2>&1
+run_setup_stage python-setup "${PYTHON_SETUP_CMD}"
 rc_python_setup=$?
-timestamp=$(date -u +%TZ)
-load=$(load1)
-echo "python-setup exit=${rc_python_setup}  ${timestamp}  load ${load}"
-log_tail=$(tail -4 "${D}/python-setup.log")
-printf '%s\n' "${log_tail}" | cut -c1-220
 if [[ "${rc_python_setup}" -ne 0 ]]; then
   print_head_after
   exit "${rc_python_setup}"
 fi
 
 # Setup stage 3: lint (fail-fast; covers all package/test typechecks, ESLint, ShellCheck, and Python checks)
-run_scrubbed "${LINT_CMD}" > "${D}/lint.log" 2>&1
+run_setup_stage lint "${LINT_CMD}"
 rc_lint=$?
-timestamp=$(date -u +%TZ)
-load=$(load1)
-echo "lint exit=${rc_lint}  ${timestamp}  load ${load}"
-log_tail=$(tail -4 "${D}/lint.log")
-printf '%s\n' "${log_tail}" | cut -c1-220
 if [[ "${rc_lint}" -ne 0 ]]; then
   print_head_after
   exit "${rc_lint}"
 fi
 
-# Test stage 1: test-repo runs SERIALLY before daemon/CLI/TUI (build-testbed-cli-pack.test.mjs invokes
-# build-package.sh and rewrites dist/).
-( cd "${W}" || exit 9; run_scrubbed "${TEST_REPO_CMD}" ) > "${D}/test-repo.log" 2>&1
+run_test_repo_stage
 rc_repo=$?
-timestamp=$(date -u +%TZ)
-load=$(load1)
-echo "test-repo exit=${rc_repo}  ${timestamp}  load ${load}"
-log_tail=$(tail -4 "${D}/test-repo.log")
-printf '%s\n' "${log_tail}" | cut -c1-220
 
-# Test stage 2: suite-daemon (runs with full WORKERS budget; NEVER aborts remaining test suites on failure)
-( cd "${W}/packages/daemon" || exit 9; run_scrubbed "${DAEMON_CMD}" ) > "${D}/suite-daemon.log" 2>&1
+run_daemon_stage
 rc_daemon=$?
-timestamp=$(date -u +%TZ)
-load=$(load1)
-echo "suite-daemon exit=${rc_daemon}  ${timestamp}  load ${load}"
-grep -E '^ +(Test Files|Tests) ' "${D}/suite-daemon.log" || true
-grep -E ' FAIL ' "${D}/suite-daemon.log" | sed 's/^ *//' | sort -u | cut -c1-220 | head -20 || true
 
 # Test stage 3: suite-cli and suite-tui run in parallel when WORKERS >= 2 (CLI_WORKERS + TUI_WORKERS = WORKERS),
 # or serially when WORKERS == 1 so total active workers never exceeds WORKERS.
@@ -342,37 +472,11 @@ else
   ts_tui="$(date -u +%TZ)"; ld_tui="$(load1)"
 fi
 
-echo "suite-cli exit=${rc_cli}  ${ts_cli}  load ${ld_cli}"
-grep -E '^ +(Test Files|Tests) ' "${D}/suite-cli.log" || true
-grep -E ' FAIL ' "${D}/suite-cli.log" | sed 's/^ *//' | sort -u | cut -c1-220 | head -20 || true
+report_suite suite-cli "${rc_cli}" "${ts_cli}" "${ld_cli}"
+report_suite suite-tui "${rc_tui}" "${ts_tui}" "${ld_tui}"
 
-echo "suite-tui exit=${rc_tui}  ${ts_tui}  load ${ld_tui}"
-grep -E '^ +(Test Files|Tests) ' "${D}/suite-tui.log" || true
-grep -E ' FAIL ' "${D}/suite-tui.log" | sed 's/^ *//' | sort -u | cut -c1-220 | head -20 || true
-
-# F3: compare the EXACT SET of distinct observed census file paths against the set on disk.
-# Strip ANSI SGR sequences first so colored vitest output never hides a census file line,
-# and sort both sets with LC_ALL=C so locale collation (e.g. en_US.UTF-8 ignoring `-`) never
-# disagrees with JS UTF-16 code-point order (host-wiring vs hosts-registry).
-observed_set="$(node -e '
-  const fs = require("node:fs");
-  const text = fs.readFileSync(process.argv[1], "utf8").replace(/\x1b\[[0-9;]*m/g, "");
-  const matches = new Set();
-  for (const line of text.split("\n")) {
-    const m = /(?:✓|❯|×)\s+(test\/\S*census\S*\.test\.ts)\b/.exec(line);
-    if (m) matches.add(m[1]);
-  }
-  for (const file of [...matches].sort()) console.log(file);
-' "${D}/suite-daemon.log" 2>/dev/null | LC_ALL=C sort -u || true)"
-disk_set="$(cd "${W}/packages/daemon" && command ls test/*census*.test.ts 2>/dev/null | LC_ALL=C sort -u || true)"
-census_ran="$(printf '%s\n' "${observed_set}" | awk 'NF { n++ } END { print n + 0 }')"
-census_disk="$(printf '%s\n' "${disk_set}" | awk 'NF { n++ } END { print n + 0 }')"
-echo "census files in the daemon run: ${census_ran}  of ${census_disk} on disk"
-rc_census=0
-if [[ "${census_disk}" -eq 0 ]] || [[ "${observed_set}" != "${disk_set}" ]]; then
-  echo "census check FAIL: observed distinct set (${census_ran}) does not match disk set (${census_disk})"
-  rc_census=1
-fi
+run_census_stage
+rc_census=$?
 
 print_head_after
 
