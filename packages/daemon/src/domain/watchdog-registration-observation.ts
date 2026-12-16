@@ -26,7 +26,7 @@ export function observeWatchdogRegistration(observer: WatchdogRegistrationObserv
   if (!observer) return;
   if (observer.isEligibleSessionName?.(sessionName) === false) {
     if (kind === "handover" && observer.reconcileHandover) {
-      runEnsure(nodeId, sessionName, () => observer.reconcileHandover!(nodeId, sessionName));
+      runEnsure(nodeId, sessionName, () => observer.reconcileHandover?.(nodeId, sessionName));
     }
     return;
   }

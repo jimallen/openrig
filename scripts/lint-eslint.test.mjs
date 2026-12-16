@@ -165,7 +165,7 @@ test("oi4t.23.60: no-confusing-void-expression is enabled at error on its positi
 
 test("oi4t.23.4: no-non-null-assertion is enabled at error on cohort files, off on JS, and detects a non-null assertion", async () => {
   const rule = "@typescript-eslint/no-non-null-assertion";
-  assert.ok(NO_NON_NULL_ASSERTION_FILES.length >= 336, "cohort positive scope must list at least the 120 enrolled files");
+  assert.ok(NO_NON_NULL_ASSERTION_FILES.length >= 366, "cohort positive scope must list at least the 120 enrolled files");
   const eslint = new ESLint({ cwd: ROOT });
   const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
   assert.ok(javascript.rules[rule] === undefined || OFF.has(severity(javascript.rules[rule])), `${rule} must stay off JavaScript`);
@@ -406,6 +406,41 @@ test("oi4t.23.4: no-non-null-assertion is enabled at error on cohort files, off 
   ];
   for (const relPath of slice_workspaces_oi4t_23_8_files) {
     assert.ok(NO_NON_NULL_ASSERTION_FILES.includes(relPath), `workspaces-oi4t.23.8 file missing from NO_NON_NULL_ASSERTION_FILES: ${relPath}`);
+  }
+  const slice_workspaces_oi4t_23_110_files = [
+    "packages/daemon/src/domain/seat-status-service.ts",
+    "packages/daemon/src/domain/seat-structural-activity-service.ts",
+    "packages/daemon/src/domain/seat-switch-client-service.ts",
+    "packages/daemon/src/domain/seat-tasks/seat-tasks-command.ts",
+    "packages/daemon/src/domain/session-reconciler.ts",
+    "packages/daemon/src/domain/session-registry.ts",
+    "packages/daemon/src/domain/shadow-capture.ts",
+    "packages/daemon/src/domain/skill/skill-discovery.ts",
+    "packages/daemon/src/domain/snapshot-repository.ts",
+    "packages/daemon/src/domain/spec-library-service.ts",
+    "packages/daemon/src/domain/stream-store.ts",
+    "packages/daemon/src/domain/surge-seat.ts",
+    "packages/daemon/src/domain/terminal/hc-unsettled-health.ts",
+    "packages/daemon/src/domain/terminal/pane-binding-observation.ts",
+    "packages/daemon/src/domain/terminal/terminal-service.ts",
+    "packages/daemon/src/domain/transcript-store.ts",
+    "packages/daemon/src/domain/view-projector.ts",
+    "packages/daemon/src/domain/wake-resolver.ts",
+    "packages/daemon/src/domain/watchdog-registration-observation.ts",
+    "packages/daemon/src/domain/whoami-service.ts",
+    "packages/daemon/src/domain/workflow/slice-workflow-binding.ts",
+    "packages/daemon/src/domain/workflow/workflow-boot-sweep.ts",
+    "packages/daemon/src/domain/workflow/workflow-exception-router.ts",
+    "packages/daemon/src/domain/workflow/workflow-human-destination.ts",
+    "packages/daemon/src/domain/worktree-sweep-service.ts",
+    "packages/daemon/src/domain/worktree/worktree-process-classification.ts",
+    "packages/daemon/src/routes/gateway.ts",
+    "packages/daemon/src/routes/mission-control.ts",
+    "packages/daemon/src/routes/projects.ts",
+    "packages/daemon/src/routes/proof.ts",
+  ];
+  for (const relPath of slice_workspaces_oi4t_23_110_files) {
+    assert.ok(NO_NON_NULL_ASSERTION_FILES.includes(relPath), `workspaces-oi4t.23.110 file missing from NO_NON_NULL_ASSERTION_FILES: ${relPath}`);
   }
   for (const relPath of NO_NON_NULL_ASSERTION_FILES) {
     const absPath = join(ROOT, relPath);

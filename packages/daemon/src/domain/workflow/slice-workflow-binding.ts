@@ -53,8 +53,9 @@ export function findSliceWorkflowBinding(
   if (qitemIds.length === 0) return { primary: null, additionalInstanceIds: [] };
   // The store answers newest first; the first is the primary and the rest are the "+N more".
   const rows = instances.findInstancesTouchingPackets(qitemIds);
-  if (rows.length === 0) return { primary: null, additionalInstanceIds: [] };
-  const primary = rowToBinding(rows[0]!);
+  const first = rows[0];
+  if (!first) return { primary: null, additionalInstanceIds: [] };
+  const primary = rowToBinding(first);
   const additional = rows.slice(1).map((r) => r.instanceId);
   return { primary, additionalInstanceIds: additional };
 }

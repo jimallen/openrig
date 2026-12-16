@@ -143,12 +143,13 @@ export function isRestoreUsableSnapshotData(data: unknown): data is SnapshotData
     if (roster.intendedNodeIds.some((nodeId) => !nodeIds.has(nodeId))) return false;
   }
   if (d.activeOccupantsByNode !== undefined) {
-    if (!d.activeOccupantsByNode || typeof d.activeOccupantsByNode !== "object" || Array.isArray(d.activeOccupantsByNode)) return false;
+    const activeOccupantsByNode = d.activeOccupantsByNode;
+    if (!activeOccupantsByNode || typeof activeOccupantsByNode !== "object" || Array.isArray(activeOccupantsByNode)) return false;
     const intendedNodeIds = d.topologyRoster?.intendedNodeIds ?? [...nodeIds];
-    if (intendedNodeIds.some((nodeId) => !(nodeId in d.activeOccupantsByNode!))) return false;
-    if (Object.keys(d.activeOccupantsByNode).some((nodeId) => !nodeIds.has(nodeId))) return false;
+    if (intendedNodeIds.some((nodeId) => !(nodeId in activeOccupantsByNode))) return false;
+    if (Object.keys(activeOccupantsByNode).some((nodeId) => !nodeIds.has(nodeId))) return false;
     const sessionsById = new Map(d.sessions.map((session) => [session.id, session]));
-    for (const [nodeId, state] of Object.entries(d.activeOccupantsByNode)) {
+    for (const [nodeId, state] of Object.entries(activeOccupantsByNode)) {
       if (!state || typeof state !== "object") return false;
       if (state.kind === "absent") continue;
       if (state.kind === "resolved" && typeof state.sessionId === "string" && state.sessionId.length > 0) {

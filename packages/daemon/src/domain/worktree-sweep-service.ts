@@ -220,7 +220,8 @@ export class WorktreeSweepService {
             rows.push({ ...row, cls: "UNREADABLE" as const, why: `the existing seats could not be read (${existing.reason}), so owner absence is unknown` });
             continue;
           }
-          const tree = listing.trees.find((candidate) => candidate.path === row.path)!;
+          const tree = listing.trees.find((candidate) => candidate.path === row.path);
+          if (!tree) throw new Error(`Missing worktree listing entry for ${row.path}`);
           const owner = tree.ownerMarker === null ? null : parseOwnerMarker(tree.ownerMarker);
           if (!owner || (owner.node !== null && existing.nodeIds.has(owner.node)) || (owner.session !== null && existing.sessions.has(owner.session))) {
             rows.push(row);
