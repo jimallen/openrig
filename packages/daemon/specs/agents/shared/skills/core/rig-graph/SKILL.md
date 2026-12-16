@@ -1,6 +1,6 @@
 ---
 name: rig-graph
-description: "Use when you already know 2 or more literal shell commands to run in sequence or parallel with receipt-based gating (such as build, lint, test, and queue handoff) and want OpenRig to run the chain locally in one turn. Do NOT use for exploration, debugging unknown failures, or deciding what command to run next."
+description: "Use when you already know 2 or more literal shell commands to run in sequence or parallel with receipt-based gating (such as build, lint, test, and queue handoff) and want OpenRig to run the chain locally in one turn, including a chain whose steps may fail: a failed step halts the run, you fix the cause, and the printed rig graph resume command reruns from that step. Do NOT use for exploration, for investigating a failure, or for deciding what command to run next."
 metadata:
   cli_surfaces_referenced:
     - rig graph run
@@ -23,7 +23,8 @@ Use `rig graph` to execute a known chain of literal commands locally with receip
 ## When to use — and when NOT to use
 
 - **Use `rig graph run`** when you already have **2 or more known literal commands** whose next step depends only on observable receipts (exit codes, bounded stdout/stderr patterns, or JSON fields) — for example: `build` → `lint` + `test` → `rig queue handoff`.
-- **NEVER use `rig graph run`** for exploration, reading unfamiliar code to figure out what to do next, chasing an unknown test failure (use `skills/process/systematic-debugging` instead), or running a single one-off command.
+- **A known chain that may fail is still a graph.** When a step fails, the run halts; fix the cause outside the graph, then run the exact `rig graph resume <id> --from <step>` command the halted packet prints. Earlier steps keep their receipts (see the example below).
+- **NEVER use `rig graph run`** for exploration, reading unfamiliar code to figure out what to do next, investigating a failure (the graph does not debug: use `skills/process/systematic-debugging`, then resume), or running a single one-off command.
 
 ## CLI surface and exit codes
 
