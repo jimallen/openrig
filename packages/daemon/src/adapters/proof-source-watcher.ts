@@ -26,6 +26,13 @@
 // non-searchable directory, an unreadable /proc) means the evidence is incomplete, so unwatched() throws and the domain
 // reports "unavailable" with that cause (verify-qa, o9o.38 review: a symlink to a file behind a non-searchable directory
 // was skipped and the claim stayed "watching" while its edits gave no event).
+// workspaces-mmgii: on macOS (measured on macOS 27.2 / Node v26.13.0), Node's fs.watch(dir) uses libuv FSEvents for
+// both recursive and non-recursive directory watches, which stalls or drops events entirely when multiple watches exist,
+// after a watcher is closed, or on in-place file writes. By contrast, fs.watch(file) uses kqueue (EVFILT_VNODE) and
+// fires reliably in ~2 ms. So on darwin this adapter never opens a directory fs.watch: it combines bounded per-file
+// kqueue watches (for instant push on edits/renames/deletes) with an unref'd adaptive tree-stat reconciler (for new
+// files, new subdirectories, symlink retargets, zero-delay replacements, and any files beyond the FD cap). If the root
+// or a watched subdirectory becomes unreadable, onError is called so the domain fails closed to "unavailable".
 import * as fs from "node:fs";
 import nodePath from "node:path";
 import type { SourceTreeWatch, SourceTreeWatcher } from "../domain/proof/source-watch.js";
@@ -205,12 +212,234 @@ function isGoneOrMissing(path: string): boolean {
   try { fs.lstatSync(path); return false; } catch (err) { return isGone(err); }
 }
 
+const MAX_DARWIN_FILE_WATCHES = 128;
+const DARWIN_POLL_MIN_MS = 200;
+const DARWIN_POLL_MAX_MS = 2_000;
+
+interface DarwinTreeScan {
+  /** Relative path ("" for root) -> stat/link fingerprint string. */
+  entries: Map<string, string>;
+  /** Watchable regular files and symlinks-to-files in BFS order (shallow files first). */
+  fileTargets: string[];
+}
+
+function darwinFileIdentity(filePath: string): string | null {
+  let st: fs.BigIntStats;
+  try { st = fs.statSync(filePath, { bigint: true }); } catch { return null; }
+  if (!st.isFile()) return null;
+  return `${String(st.dev)}:${String(st.ino)}:${st.birthtimeNs !== 0n ? `b${String(st.birthtimeNs)}` : `c${String(st.ctimeNs)}`}`;
+}
+
+function darwinEntryFingerprint(entryPath: string): { fp: string; kind: "directory" | "symlink" | "file" | "other"; watchableFile: boolean } | null {
+  let lst: fs.BigIntStats;
+  try { lst = fs.lstatSync(entryPath, { bigint: true }); } catch (err) {
+    if (isGone(err)) return null;
+    throw new Error(`could not stat ${entryPath}: ${errorCode(err)}`, { cause: err });
+  }
+  if (lst.isDirectory()) {
+    return {
+      fp: `d:${String(lst.dev)}:${String(lst.ino)}:${lst.birthtimeNs !== 0n ? `b${String(lst.birthtimeNs)}` : `c${String(lst.ctimeNs)}`}`,
+      kind: "directory",
+      watchableFile: false,
+    };
+  }
+  if (lst.isSymbolicLink()) {
+    let target: string;
+    try { target = fs.readlinkSync(entryPath); } catch (err) {
+      if (isGone(err)) return null;
+      throw new Error(`could not read link ${entryPath}: ${errorCode(err)}`, { cause: err });
+    }
+    try {
+      const tst = fs.statSync(entryPath, { bigint: true });
+      const tKind = tst.isDirectory() ? "d" : tst.isFile() ? "f" : "o";
+      return {
+        fp: `l:${target}:${tKind}:${String(tst.dev)}:${String(tst.ino)}:${String(tst.size)}:${String(tst.mtimeNs)}:${String(tst.ctimeNs)}`,
+        kind: "symlink",
+        watchableFile: tst.isFile(),
+      };
+    } catch (err) {
+      if (isGone(err)) return { fp: `l:${target}:dangling`, kind: "symlink", watchableFile: false };
+      throw new Error(`could not inspect symlink target ${entryPath}: ${errorCode(err)}`, { cause: err });
+    }
+  }
+  if (lst.isFile()) {
+    return {
+      fp: `f:${String(lst.dev)}:${String(lst.ino)}:${String(lst.size)}:${String(lst.mtimeNs)}:${String(lst.ctimeNs)}`,
+      kind: "file",
+      watchableFile: true,
+    };
+  }
+  return {
+    fp: `o:${String(lst.dev)}:${String(lst.ino)}:${String(lst.ctimeNs)}`,
+    kind: "other",
+    watchableFile: false,
+  };
+}
+
+function scanDarwinTree(root: string, recursive: boolean): DarwinTreeScan {
+  const entries: Map<string, string> = new Map();
+  const fileTargets: string[] = [];
+  let rootSt: fs.BigIntStats;
+  try { rootSt = fs.statSync(root, { bigint: true }); } catch (err) {
+    throw new Error(`watched directory is unavailable: ${root}: ${errorCode(err)}`, { cause: err });
+  }
+  if (!rootSt.isDirectory()) throw new Error(`watched path is not a directory: ${root}`);
+  entries.set("", `d:${String(rootSt.dev)}:${String(rootSt.ino)}:${rootSt.birthtimeNs !== 0n ? `b${String(rootSt.birthtimeNs)}` : `c${String(rootSt.ctimeNs)}`}`);
+
+  const queue: string[] = [root];
+  for (const dir of queue) {
+    let dirents: fs.Dirent[];
+    try {
+      dirents = fs.readdirSync(dir, { withFileTypes: true });
+    } catch (err) {
+      if (dir !== root && isGone(err)) continue;
+      throw new Error(`could not list ${dir}: ${errorCode(err)}`, { cause: err });
+    }
+    dirents.sort((a, b) => a.name.localeCompare(b.name));
+    for (const d of dirents) {
+      const full = nodePath.join(dir, d.name);
+      const rel = nodePath.relative(root, full);
+      const inspected = darwinEntryFingerprint(full);
+      if (inspected === null) continue;
+      entries.set(rel, inspected.fp);
+      if (inspected.watchableFile) fileTargets.push(full);
+      if (recursive && inspected.kind === "directory") queue.push(full);
+    }
+  }
+  return { entries, fileTargets };
+}
+
+/**
+ * workspaces-mmgii: macOS tree watcher built from bounded per-file kqueue watches (fs.watch on regular files /
+ * file-symlinks, never directories) plus an unref'd adaptive tree-stat reconciler.
+ */
+function darwinTreeWatch(
+  root: string,
+  recursive: boolean,
+  onChange: (filename: string | null) => void,
+  onError: (err: Error) => void,
+): SourceTreeWatch {
+  // Fail synchronously on initial arm if root cannot be listed (matches fs.watch(dir) contract).
+  const initial = scanDarwinTree(root, recursive);
+  let snapshot = initial.entries;
+  const fileWatches: Map<string, { watcher: fs.FSWatcher; identity: string }> = new Map();
+  let closed = false;
+  let pollTimer: NodeJS.Timeout | undefined;
+
+  const forget = (filePath: string) => {
+    const held = fileWatches.get(filePath);
+    if (!held) return;
+    held.watcher.close();
+    fileWatches.delete(filePath);
+  };
+
+  const armFile = (filePath: string) => {
+    if (closed) return;
+    const identity = darwinFileIdentity(filePath);
+    const held = fileWatches.get(filePath);
+    if (held && identity !== null && held.identity === identity) return;
+    forget(filePath);
+    if (identity === null) return;
+    let w: fs.FSWatcher;
+    try {
+      w = fs.watch(filePath, { persistent: false }, () => {
+        if (closed) return;
+        const rel = nodePath.relative(root, filePath);
+        try {
+          const inspected = darwinEntryFingerprint(filePath);
+          if (inspected === null) {
+            forget(filePath);
+            snapshot.delete(rel);
+          } else {
+            snapshot.set(rel, inspected.fp);
+            if (inspected.watchableFile) armFile(filePath);
+            else forget(filePath);
+          }
+        } catch (err) {
+          forget(filePath);
+          onError(err instanceof Error ? err : new Error(String(err)));
+          return;
+        }
+        onChange(rel);
+      });
+    } catch {
+      // EMFILE/EACCES/gone: stat reconciler still tracks the path; never throw uncaught.
+      return;
+    }
+    const entry = { watcher: w, identity };
+    w.on("error", () => {
+      w.close();
+      if (fileWatches.get(filePath) === entry) fileWatches.delete(filePath);
+      if (!closed) onChange(nodePath.relative(root, filePath));
+    });
+    fileWatches.set(filePath, entry);
+  };
+
+  const syncFileWatches = (targets: string[]) => {
+    const desired = new Set(targets.slice(0, MAX_DARWIN_FILE_WATCHES));
+    for (const watched of [...fileWatches.keys()]) {
+      if (!desired.has(watched)) forget(watched);
+    }
+    for (const target of desired) armFile(target);
+  };
+
+  const pollOnce = () => {
+    if (closed) return;
+    const started = Date.now();
+    let next: DarwinTreeScan;
+    try {
+      next = scanDarwinTree(root, recursive);
+    } catch (err) {
+      closed = true;
+      for (const { watcher } of fileWatches.values()) watcher.close();
+      fileWatches.clear();
+      onError(err instanceof Error ? err : new Error(String(err)));
+      return;
+    }
+    const changed: string[] = [];
+    for (const [rel, fp] of next.entries) {
+      if (snapshot.get(rel) !== fp) changed.push(rel);
+    }
+    for (const rel of snapshot.keys()) {
+      if (!next.entries.has(rel)) changed.push(rel);
+    }
+    snapshot = next.entries;
+    syncFileWatches(next.fileTargets);
+    for (const rel of changed) {
+      if (closed) return;
+      onChange(rel === "" ? null : rel);
+    }
+    const delay = Math.max(DARWIN_POLL_MIN_MS, Math.min(DARWIN_POLL_MAX_MS, (Date.now() - started) * 10));
+    schedulePoll(delay);
+  };
+
+  const schedulePoll = (ms: number) => {
+    if (closed) return;
+    pollTimer = setTimeout(() => { pollTimer = undefined; pollOnce(); }, ms);
+    pollTimer.unref();
+  };
+
+  syncFileWatches(initial.fileTargets);
+  schedulePoll(DARWIN_POLL_MIN_MS);
+
+  return {
+    close: () => {
+      closed = true;
+      if (pollTimer) { clearTimeout(pollTimer); pollTimer = undefined; }
+      for (const { watcher } of fileWatches.values()) watcher.close();
+      fileWatches.clear();
+      snapshot.clear();
+    },
+  };
+}
+
 /** `procSelf` is where this process's /proc entries are read; tests point it elsewhere to prove a failed read fails closed. */
 export function nodeSourceTreeWatcher(platform: NodeJS.Platform = process.platform, procSelf = "/proc/self"): SourceTreeWatcher {
   return {
     proofFs: nodeProofFs,
     watch(dir, options, onChange, onError): SourceTreeWatch {
       if (platform === "linux" && options.recursive) return linuxTreeWatch(dir, onChange);
+      if (platform === "darwin") return darwinTreeWatch(dir, options.recursive, onChange, onError);
       const watcher = fs.watch(dir, { recursive: options.recursive, persistent: false }, (_event, filename) => {
         onChange(filename === null ? null : filename.toString());
       });
