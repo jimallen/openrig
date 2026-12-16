@@ -84,6 +84,12 @@ describe("the axes my one-sided falsification could not reach", () => {
     expect(msg).toContain("nosuchfield");
   });
 
+  // workspaces-39r49 L649 (projection_count_diagnostic): ProjectionError message reports the non-empty surface item count.
+  it("reports the non-empty item count in ProjectionError.message", () => {
+    expect(() => projectSurface([{ other: 1 }, { other: 2 }], { pluck: "name" }, "ps"))
+      .toThrow(/\(2 item\(s\)\)/);
+  });
+
   it("empty-from-EMPTY stays legal — a surface may honestly hold nothing", () => {
     const n = buildDeclarativeNormalizer({ queue: { pluck: "destinationSession", rig: true } });
     expect(n("queue", [])).toEqual([]);
