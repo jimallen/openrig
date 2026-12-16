@@ -62,7 +62,7 @@ function stoppedDeps() {
     mkdirp: vi.fn(),
     openForAppend: vi.fn(() => 3),
     isProcessAlive: vi.fn(() => false),
-    sleep: async () => {},
+    sleep: async () => { /* noop */ },
   };
   const clientFactory = vi.fn((baseUrl: string) => new DaemonClient(baseUrl));
   const preflightExec = vi.fn((cmd: string) => Promise.resolve(cmd === "hc --version" ? `hc ${HC_TESTED_VERSION}` : ""));

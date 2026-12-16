@@ -108,7 +108,7 @@ describe("frontmatter parser", () => {
     const dir = mktemp();
     const file = path.join(dir, "README.md");
     const original = `---\n${block}\n---\n\n# owned body\n`;
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => { /* noop */ });
     try {
       writeFile(file, original);
       expect(() => { updateFrontmatter(file, { status: "closed" }); }).not.toThrow();

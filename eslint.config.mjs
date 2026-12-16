@@ -1989,6 +1989,22 @@ export const NO_EMPTY_FUNCTION_FILES = [
   "packages/cli/test/queue.test.ts",
   "packages/cli/test/rsi.test.ts",
   "packages/cli/test/s4jl-destroy-ownership.test.ts",
+  // cli cohort 2/2 slice 5/5 (workspaces-oi4t.23.201)
+  "packages/cli/test/scope-commands.test.ts",
+  "packages/cli/test/scope-fs.test.ts",
+  "packages/cli/test/seat-auto-start-guard.test.ts",
+  "packages/cli/test/slack-verify-transport.test.ts",
+  "packages/cli/test/specs-refusal-hint.test.ts",
+  "packages/cli/test/specs.test.ts",
+  "packages/cli/test/terminal-open-budget.test.ts",
+  "packages/cli/test/up-pane-tail-render.test.ts",
+  "packages/cli/test/up-running-name-render.test.ts",
+  "packages/cli/test/wake-after-invalid-duration.test.ts",
+  "packages/cli/test/walk-profile.test.ts",
+  "packages/cli/test/workflow-follow-connect-deadline.test.ts",
+  "packages/cli/test/write-outcome-reads-and-wrappers.test.ts",
+  "packages/cli/test/yet9-queue-fallback-cli.test.ts",
+  "packages/cli/test/yrq3-daemon-kernel-refusal.test.ts",
 ];
 
 export default defineConfig(

@@ -87,7 +87,7 @@ describe("rig up rendering — rig_name_running teaching refusal (S5b F1)", () =
         preflightExec: () => Promise.resolve("tmux 3.6a"),
       };
       prog.addCommand(upCommand(deps));
-      await prog.parseAsync(["node", "rig", "up", "somespec.yaml"]).catch(() => {});
+      await prog.parseAsync(["node", "rig", "up", "somespec.yaml"]).catch(() => { /* noop */ });
     } finally {
       vi.restoreAllMocks();
     }

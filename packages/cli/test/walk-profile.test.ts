@@ -76,7 +76,7 @@ async function runWalk(argv: string[], failTransportAt?: number, profileResponse
   const deps: WalkDeps = {
     lifecycleDeps: mockLifecycle(p),
     clientFactory: (baseUrl) => new DaemonClient(baseUrl),
-    sleep: async () => {},
+    sleep: async () => { /* noop */ },
   };
   const logs: string[] = [];
   const errLogs: string[] = [];

@@ -63,7 +63,7 @@ describe("rig up prints the pane tail of a seat that never became ready (workspa
       prog.exitOverride();
       prog.addCommand(upCommand({ lifecycleDeps: mockLifecycleDeps(port), clientFactory: (baseUrl: string) => new DaemonClient(baseUrl),
         preflightExec: () => Promise.resolve("tmux 3.6a") }));
-      await prog.parseAsync(["node", "rig", "up", "somespec.yaml"]).catch(() => {});
+      await prog.parseAsync(["node", "rig", "up", "somespec.yaml"]).catch(() => { /* noop */ });
     } finally {
       vi.restoreAllMocks();
       process.exitCode = originalExit;
