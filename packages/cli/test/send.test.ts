@@ -842,6 +842,28 @@ describe("Send CLI", () => {
       return error;
     }
 
+    it("backs off between attempts when a cross-host send is provably unsent", async () => {
+      vi.useFakeTimers();
+      const w = wired(() => { throw unsentStall(); });
+      try {
+        const pending = send(w.deps);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(w.near()).toHaveLength(1);
+        await vi.advanceTimersByTimeAsync(99);
+        expect(w.near()).toHaveLength(1);
+        await vi.advanceTimersByTimeAsync(1);
+        expect(w.near()).toHaveLength(2);
+        await vi.advanceTimersByTimeAsync(249);
+        expect(w.near()).toHaveLength(2);
+        await vi.advanceTimersByTimeAsync(1);
+        const out = await pending;
+        expect(w.near()).toHaveLength(3);
+        expect(out.exitCode).toBe(75);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
     it("retries an exhausted cross-host stall without falling through to a direct send", async () => {
       const w = wired(() => { throw unsentStall(); });
       const out = await send(w.deps);
