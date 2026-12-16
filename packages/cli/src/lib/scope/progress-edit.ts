@@ -53,11 +53,19 @@ export function parseStatus(raw: string): ProgressStatus {
 const ROW_RE = /^(\s*)(?:[-*]\s+)?\[([ xX~])\]\s+(.+?)\s*$/;
 const HEADING_RE = /^(#{1,6})\s+(.+?)\s*$/;
 
+function lineAt(lines: readonly string[], index: number): string {
+  const line = lines[index];
+  if (line === undefined) {
+    throw new Error(`progress-edit invariant violated: missing line at index ${String(index)}`);
+  }
+  return line;
+}
+
 /** Index of the first body line (after any leading YAML frontmatter). */
 function bodyStartIndex(lines: string[]): number {
   if ((lines[0] ?? "").trim() !== "---") return 0;
   for (let i = 1; i < lines.length; i++) {
-    if (lines[i]!.trim() === "---") return i + 1;
+    if (lineAt(lines, i).trim() === "---") return i + 1;
   }
   return 0; // unterminated frontmatter — treat as no frontmatter
 }
@@ -96,14 +104,23 @@ export function addProgressRow(
   // Locate the target section heading.
   let sectionIdx = -1;
   for (let i = start; i < lines.length; i++) {
-    const h = HEADING_RE.exec((lines[i]!));
-    if (h && h[1] === "##" && h[2]!.trim() === section) { sectionIdx = i; break; }
+    const h = HEADING_RE.exec(lineAt(lines, i));
+    if (h && h[1] === "##") {
+      const headingText = h[2];
+      if (headingText === undefined) {
+        throw new Error(`progress-edit invariant violated: heading match missing text at line ${String(i)}`);
+      }
+      if (headingText.trim() === section) {
+        sectionIdx = i;
+        break;
+      }
+    }
   }
 
   if (sectionIdx === -1) {
     // Create the section, appended after the last existing content.
     let end = lines.length;
-    while (end > start && lines[end - 1]!.trim() === "") end--;
+    while (end > start && lineAt(lines, end - 1).trim() === "") end--;
     const head = lines.slice(0, end);
     const rebuilt = [...head, "", `## ${section}`, "", newRow, ""].join("\n");
     return { content: rebuilt, changed: true };
@@ -112,27 +129,34 @@ export function addProgressRow(
   // Section block = [sectionIdx+1, nextHeadingOrEOF).
   let blockEnd = lines.length;
   for (let i = sectionIdx + 1; i < lines.length; i++) {
-    if (HEADING_RE.test(lines[i]!)) { blockEnd = i; break; }
+    if (HEADING_RE.test(lineAt(lines, i))) { blockEnd = i; break; }
   }
 
   // Idempotency / conflict scan within the section.
   for (let i = sectionIdx + 1; i < blockEnd; i++) {
-    const cb = ROW_RE.exec((lines[i]!));
-    if (cb && cb[3]!.trim() === text) {
-      const current = indicatorToStatus(cb[2]!);
-      if (current === opts.status) return { content, changed: false };
-      throw new ScopeCliError({
-        fact: `A row "${text}" already exists in section "${section}" with status ${current}.`,
-        consequence: "Refusing to add a conflicting duplicate row.",
-        action: `Use: rig scope ... progress --set "${text}" --status ${opts.status} to change its status.`,
-      });
+    const cb = ROW_RE.exec(lineAt(lines, i));
+    if (cb) {
+      const indicator = cb[2];
+      const rowText = cb[3];
+      if (indicator === undefined || rowText === undefined) {
+        throw new Error(`progress-edit invariant violated: row match missing captures at line ${String(i)}`);
+      }
+      if (rowText.trim() === text) {
+        const current = indicatorToStatus(indicator);
+        if (current === opts.status) return { content, changed: false };
+        throw new ScopeCliError({
+          fact: `A row "${text}" already exists in section "${section}" with status ${current}.`,
+          consequence: "Refusing to add a conflicting duplicate row.",
+          action: `Use: rig scope ... progress --set "${text}" --status ${opts.status} to change its status.`,
+        });
+      }
     }
   }
 
   // Insert after the last non-blank line in the section block.
   let insertAt = sectionIdx + 1;
   for (let i = sectionIdx + 1; i < blockEnd; i++) {
-    if (lines[i]!.trim() !== "") insertAt = i + 1;
+    if (lineAt(lines, i).trim() !== "") insertAt = i + 1;
   }
   lines.splice(insertAt, 0, newRow);
   return { content: lines.join("\n"), changed: true };
@@ -158,8 +182,14 @@ export function setProgressRow(
 
   const matches: number[] = [];
   for (let i = start; i < lines.length; i++) {
-    const cb = ROW_RE.exec((lines[i]!));
-    if (cb && cb[3]!.trim() === text) matches.push(i);
+    const cb = ROW_RE.exec(lineAt(lines, i));
+    if (cb) {
+      const rowText = cb[3];
+      if (rowText === undefined) {
+        throw new Error(`progress-edit invariant violated: row match missing text at line ${String(i)}`);
+      }
+      if (rowText.trim() === text) matches.push(i);
+    }
   }
 
   if (matches.length === 0) {
@@ -177,11 +207,19 @@ export function setProgressRow(
     });
   }
 
-  const i = matches[0]!;
-  const indMatch = /\[([ xX~])\]/.exec((lines[i]!))!;
-  if (indicatorToStatus(indMatch[1]!) === opts.status) {
+  const i = matches[0];
+  if (i === undefined) {
+    throw new Error("progress-edit invariant violated: expected exactly one matched row index");
+  }
+  const targetLine = lineAt(lines, i);
+  const indMatch = /\[([ xX~])\]/.exec(targetLine);
+  const currentIndicator = indMatch?.[1];
+  if (currentIndicator === undefined) {
+    throw new Error(`progress-edit invariant violated: matched row at line ${String(i)} has no status indicator`);
+  }
+  if (indicatorToStatus(currentIndicator) === opts.status) {
     return { content, changed: false };
   }
-  lines[i] = lines[i]!.replace(/\[([ xX~])\]/, `[${statusIndicator(opts.status)}]`);
+  lines[i] = targetLine.replace(/\[([ xX~])\]/, `[${statusIndicator(opts.status)}]`);
   return { content: lines.join("\n"), changed: true };
 }

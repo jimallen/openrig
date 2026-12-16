@@ -319,14 +319,14 @@ describe("M2 restore-packet CLI command shell + mutual-exclusion", () => {
     const cmd = restorePacketCommand();
     const readCmd = cmd.commands.find((c) => c.name() === "read");
     expect(readCmd).toBeDefined();
-    expect(readCmd!.description()).toMatch(/render|packet/i);
+    expect(readCmd?.description()).toMatch(/render|packet/i);
   });
 
   it("validate subcommand exists as M2a stub (full implementation in M3)", () => {
     const cmd = restorePacketCommand();
     const validateCmd = cmd.commands.find((c) => c.name() === "validate");
     expect(validateCmd).toBeDefined();
-    expect(validateCmd!.description()).toMatch(/validate|schema/i);
+    expect(validateCmd?.description()).toMatch(/validate|schema/i);
   });
 });
 
@@ -527,10 +527,10 @@ describe("M2b codex-jsonl-parser", () => {
     expect(result.sessionMeta?.cwd).toBe("/Users/example/code/projects/openrig-hub");
     expect(result.sessionMeta?.sessionId).toBe("abc-123");
     expect(result.messageCount).toBe(2);
-    expect(result.messages[0]!.role).toBe("user");
-    expect(result.messages[0]!.text).toBe("Hello world");
-    expect(result.messages[1]!.role).toBe("assistant");
-    expect(result.messages[1]!.text).toBe("Hi back");
+    expect(result.messages[0]?.role).toBe("user");
+    expect(result.messages[0]?.text).toBe("Hello world");
+    expect(result.messages[1]?.role).toBe("assistant");
+    expect(result.messages[1]?.text).toBe("Hi back");
     expect(result.lineCount).toBe(3);
   });
 
@@ -558,8 +558,11 @@ describe("M2b codex-jsonl-parser", () => {
   it("redacts credential patterns in message content", () => {
     const content = `{"type":"response_item","payload":{"type":"message","role":"user","content":"my token is sk-AbCdEfGhIjKlMnOpQrStUv now"}}`;
     const result = parseCodexJsonl(content);
-    expect(result.messages[0]!.text).toContain("[REDACTED]");
-    expect(result.messages[0]!.text).not.toContain("sk-AbCdEfGhIjKlMnOpQrStUv");
+    const firstMsg = result.messages[0];
+    expect(firstMsg).toBeDefined();
+    if (!firstMsg) throw new Error("expected first parsed message");
+    expect(firstMsg.text).toContain("[REDACTED]");
+    expect(firstMsg.text).not.toContain("sk-AbCdEfGhIjKlMnOpQrStUv");
     expect(result.omittedCounts.redacted_secrets).toBe(1);
   });
 
@@ -589,10 +592,10 @@ describe("M2b claude-transcript-parser", () => {
 {"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"hi back"}]},"cwd":"/x","sessionId":"sess-1","timestamp":"2026-05-02T01:00:01Z"}`;
     const result = parseClaudeTranscript(content);
     expect(result.messageCount).toBe(2);
-    expect(result.messages[0]!.role).toBe("user");
-    expect(result.messages[0]!.text).toBe("hello");
-    expect(result.messages[1]!.role).toBe("assistant");
-    expect(result.messages[1]!.text).toBe("hi back");
+    expect(result.messages[0]?.role).toBe("user");
+    expect(result.messages[0]?.text).toBe("hello");
+    expect(result.messages[1]?.role).toBe("assistant");
+    expect(result.messages[1]?.text).toBe("hi back");
   });
 
   it("captures sessionMeta from the first record carrying cwd + sessionId", () => {
@@ -614,7 +617,7 @@ describe("M2b claude-transcript-parser", () => {
   it("redacts credential patterns in message content", () => {
     const content = `{"type":"user","message":{"role":"user","content":"my token is ghp_AbCdEfGhIjKlMnOpQrStUvWxYz0 now"},"cwd":"/x","sessionId":"s"}`;
     const result = parseClaudeTranscript(content);
-    expect(result.messages[0]!.text).toContain("[REDACTED]");
+    expect(result.messages[0]?.text).toContain("[REDACTED]");
     expect(result.omittedCounts.redacted_secrets).toBe(1);
   });
 
@@ -662,9 +665,9 @@ describe("M2b interaction: parse → redact → omitted-records counter chain", 
     expect(result.omittedCounts.raw_tool_outputs).toBe(1);
     expect(result.omittedCounts.redacted_secrets).toBe(1);
     // The user message is redacted but kept.
-    expect(result.messages[0]!.text).toContain("[REDACTED]");
+    expect(result.messages[0]?.text).toContain("[REDACTED]");
     // The assistant message is unchanged.
-    expect(result.messages[1]!.text).toBe("clean reply");
+    expect(result.messages[1]?.text).toBe("clean reply");
   });
 });
 
@@ -782,8 +785,8 @@ describe("M2b R2 Claude parser nested-content-part handling", () => {
     });
     const r = parseClaudeTranscript(content);
     expect(r.messageCount).toBe(1);
-    expect(r.messages[0]!.text).toContain("I'll run a command:");
-    expect(r.messages[0]!.text).toContain("and report back");
+    expect(r.messages[0]?.text).toContain("I'll run a command:");
+    expect(r.messages[0]?.text).toContain("and report back");
     expect(r.omittedCounts.function_call_output).toBe(1);
   });
 
@@ -2050,7 +2053,8 @@ describe("M3 restore-packet read + validate", () => {
     const program = createProgram();
     const restorePacket = program.commands.find((c) => c.name() === "restore-packet");
     expect(restorePacket).toBeDefined();
-    const helpText = restorePacket!.helpInformation();
+    if (!restorePacket) throw new Error("expected restore-packet command");
+    const helpText = restorePacket.helpInformation();
     expect(helpText).toContain("write");
     expect(helpText).toContain("read");
     expect(helpText).toContain("validate");

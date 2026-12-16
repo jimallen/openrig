@@ -162,7 +162,7 @@ test("oi4t.23.60: no-confusing-void-expression is enabled at error on its positi
 
 test("oi4t.23.4+: no-non-null-assertion is enabled at error on cohort files, off on JS, and detects a non-null assertion", async () => {
   const rule = "@typescript-eslint/no-non-null-assertion";
-  assert.ok(NO_NON_NULL_ASSERTION_FILES.length >= 329, "cohort positive scope must list at least the 329 enrolled no-non-null-assertion files");
+  assert.ok(NO_NON_NULL_ASSERTION_FILES.length >= 346, "cohort positive scope must list at least the 346 enrolled no-non-null-assertion files");
   const cohort2Files = [
     "packages/daemon/src/adapters/agy-protocol.ts",
     "packages/daemon/src/adapters/claude-code-adapter.ts",
@@ -542,6 +542,28 @@ test("oi4t.23.4+: no-non-null-assertion is enabled at error on cohort files, off
   ];
   for (const relPath of cliCohort1Files) {
     assert.ok(NO_NON_NULL_ASSERTION_FILES.includes(relPath), `oi4t.23.48 file missing from NO_NON_NULL_ASSERTION_FILES: ${relPath}`);
+  }
+  const cliCohort2Files = [
+    "packages/cli/test/worktree-sweep-adapters.test.ts",
+    "packages/cli/test/daemon-lifecycle.test.ts",
+    "packages/cli/test/host.test.ts",
+    "packages/cli/test/refusal-hint-verbs.test.ts",
+    "packages/cli/test/preflight.test.ts",
+    "packages/cli/test/remote-http-ops.test.ts",
+    "packages/cli/test/seat-lifecycle-verbs.test.ts",
+    "packages/cli/test/mcp-server.test.ts",
+    "packages/cli/test/queue-write-receipt.test.ts",
+    "packages/cli/test/restore-packet.test.ts",
+    "packages/cli/test/gateway-human-lifecycle-verb.test.ts",
+    "packages/cli/test/send.test.ts",
+    "packages/cli/src/lib/scope/progress-edit.ts",
+    "packages/cli/test/policy.test.ts",
+    "packages/cli/test/project-worker-entry.test.ts",
+    "packages/cli/test/create-grow.test.ts",
+    "packages/cli/test/compact-plan.test.ts",
+  ];
+  for (const relPath of cliCohort2Files) {
+    assert.ok(NO_NON_NULL_ASSERTION_FILES.includes(relPath), `oi4t.23.49 file missing from NO_NON_NULL_ASSERTION_FILES: ${relPath}`);
   }
   const eslint = new ESLint({ cwd: ROOT });
   const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));

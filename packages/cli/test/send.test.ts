@@ -788,8 +788,12 @@ describe("Send CLI", () => {
     } finally { vi.useRealTimers(); }
     const bodies = postFn.mock.calls.map((c) => c[1] as { deliveryId: string; text: string });
     expect(bodies.map((b) => b.deliveryId)).toEqual(["job-1", "job-1"]);
-    expect(bodies[0]!.text).toBe(bodies[1]!.text);
-    expect(bodies[0]!.text).not.toContain("Sent:");
+    const [first, second] = bodies;
+    expect(first).toBeDefined();
+    expect(second).toBeDefined();
+    if (!first || !second) throw new Error("expected two send bodies");
+    expect(first.text).toBe(second.text);
+    expect(first.text).not.toContain("Sent:");
   });
 
   it("send without --id keeps its Sent stamp and a fresh id per run", async () => {
@@ -797,8 +801,12 @@ describe("Send CLI", () => {
     const deps = runningDeps(port, () => asDaemonClient({ post: postFn }));
     for (let i = 0; i < 2; i++) await captureLogs(async () => { await makeCmd(deps).parseAsync(["node", "rig", "send", "dev-impl@my-rig", "hello", "--json"]); });
     const bodies = postFn.mock.calls.map((c) => c[1] as { deliveryId: string; text: string });
-    expect(bodies[0]!.text).toContain("Sent:");
-    expect(bodies[0]!.deliveryId).not.toBe(bodies[1]!.deliveryId);
+    const [first, second] = bodies;
+    expect(first).toBeDefined();
+    expect(second).toBeDefined();
+    if (!first || !second) throw new Error("expected two send bodies");
+    expect(first.text).toContain("Sent:");
+    expect(first.deliveryId).not.toBe(second.deliveryId);
   });
 
   it("send --id reaches a fan-out, and the ssh relay's remote argv", async () => {
@@ -904,7 +912,7 @@ describe("Send CLI", () => {
       const w = wired(() => ({ status: 200, data: { outcome: "held", messageId: "m1", host: "sparky" } }));
       const out = await send(w.deps);
       expect(w.far()).toEqual([]);
-      expect(w.near()[0]!.body).toMatchObject({ host: "sparky", session: "dev@rig" });
+      expect(w.near()[0]?.body).toMatchObject({ host: "sparky", session: "dev@rig" });
       expect(out.stdout).toContain("Held by sparky (m1)");
       expect(out.stdout).not.toMatch(/^Sent to/m);
       expect(out.exitCode).toBeFalsy();
@@ -973,7 +981,7 @@ describe("Send CLI", () => {
     it.each([false, true])("q9sc F1: a different message id is not an acknowledgement (json=%s)", async (json) => {
       const w = wired(() => ({ status: 200, data: { outcome: "far_legacy" } }), { ok: true, messageId: "other", urgency: "urgent" });
       const out = await send(w.deps, "--urgent", "--id", "wanted", ...(json ? ["--json"] : []));
-      expect(w.far()[0]!.body["deliveryId"]).toBe("wanted");
+      expect(w.far()[0]?.body["deliveryId"]).toBe("wanted");
       expect(json ? (JSON.parse(out.stdout) as { urgency_warning: string }).urgency_warning : out.stderr).toContain("urgency unconfirmed");
     });
     it.each([[[] as string[]], [["--verify"]]])("45hp: --urgent %j on the far daemon's own route carries urgent: true", async (extra) => {
@@ -985,13 +993,16 @@ describe("Send CLI", () => {
     it("45hp (control): the far daemon's own route carries no urgency for a routine send", async () => {
       const w = wired(() => ({ status: 200, data: { outcome: "far_legacy", reason: "sparky has no accept route" } }));
       await send(w.deps);
-      expect(w.far()[0]!.body).not.toHaveProperty("urgent");
+      const firstFar = w.far()[0];
+      expect(firstFar).toBeDefined();
+      if (!firstFar) throw new Error("expected first far post");
+      expect(firstFar.body).not.toHaveProperty("urgent");
     });
 
     it("says accepted while the row is on its way, and carries --id", async () => {
       const w = wired(() => ({ status: 200, data: { outcome: "accepted", messageId: "job-1", host: "sparky" } }));
       const out = await send(w.deps, "--id", "job-1");
-      expect(w.near()[0]!.body["deliveryId"]).toBe("job-1");
+      expect(w.near()[0]?.body["deliveryId"]).toBe("job-1");
       expect(out.stdout).toContain("Accepted for dev@rig (job-1)");
       expect(w.far()).toEqual([]);
     });
@@ -1129,8 +1140,8 @@ describe("Send CLI", () => {
     expect(exitCode).toBeUndefined();
     expect(gets.some((g) => g.includes("/api/context-packs/library/by-ref/pieces?ref=") && g.includes(encodeURIComponent("packs/brief")))).toBe(true);
     expect(posts).toHaveLength(1);
-    expect(posts[0]!.body["session"]).toBe("dev@rig");
-    expect(posts[0]!.body["text"]).toBe("BRIEF-CONTENT"); // --raw → no From/To envelope
+    expect(posts[0]?.body["session"]).toBe("dev@rig");
+    expect(posts[0]?.body["text"]).toBe("BRIEF-CONTENT"); // --raw → no From/To envelope
   });
 
   it("send --context ABORTS (no send) when the pack has a missing/unreadable member", async () => {
@@ -1544,7 +1555,10 @@ describe("Send CLI", () => {
       const result = await captureLogs(() => makeCmd(runningDeps(port, () => client)).parseAsync(["node", "rig", "send", ...args, "--verify", "--raw", ...(json ? ["--json"] : [])]).then(() => {}));
       expect(result.logs.join("\n"), `${site} fanout=${String(fanout)} json=${String(json)}`).toContain(hint);
       if (json) {
-        const output = JSON.parse(result.logs[0]!) as { effectCheck?: { whatToDo?: string }; effectChecks?: { effect: { whatToDo?: string } }[] };
+        const firstLog = result.logs[0];
+        expect(firstLog).toBeDefined();
+        if (firstLog === undefined) throw new Error("expected JSON output log");
+        const output = JSON.parse(firstLog) as { effectCheck?: { whatToDo?: string }; effectChecks?: { effect: { whatToDo?: string } }[] };
         expect(fanout ? output.effectChecks?.[0]?.effect.whatToDo : output.effectCheck?.whatToDo).toBe(hint);
       }
       expect(sends).toBe(1);
@@ -1614,7 +1628,8 @@ describe("Send CLI", () => {
       const envelope = JSON.parse(logs.find((l) => l.trim().startsWith("{")) ?? "{}") as Record<string, unknown>;
       const effect = envelope["effectCheck"] as Record<string, unknown> | undefined;
       expect(effect).toBeDefined();
-      expect(effect!["state"]).toBe("staged");
+      if (!effect) throw new Error("expected effectCheck in envelope");
+      expect(effect["state"]).toBe("staged");
       expect(exitCode).toBe(1); // staged-not-cleared is not a silent success in JSON either
     });
 
@@ -1657,10 +1672,11 @@ describe("Send CLI", () => {
       const results = (envelope["results"] as Record<string, unknown>[]) ?? [];
       const stagedRow = results.find((r) => r["sessionName"] === "staged-session");
       expect(stagedRow).toBeDefined();
+      if (!stagedRow) throw new Error("expected staged-session row in results");
       // ONE verdict: the staged-unresolved row is not a delivery claim
-      expect(stagedRow!["ok"]).toBe(false);
-      expect(stagedRow!["outcome"]).toBe("staged-not-consumed");
-      expect(stagedRow!["verified"]).not.toBe(true);
+      expect(stagedRow["ok"]).toBe(false);
+      expect(stagedRow["outcome"]).toBe("staged-not-consumed");
+      expect(stagedRow["verified"]).not.toBe(true);
       // Round-3 (r2 row 00fb3a68): the AGGREGATE is derived from the classified
       // encoded outcomes — a staged-unresolved recipient is never counted sent.
       expect(envelope["sent"]).toBe(1); // RED at 57b69e405: raw transport sent:2

@@ -44,7 +44,8 @@ function seedSecondHuman(name: string, home: string): void {
 function stubQueueDaemon(total: number): Promise<{ server: Server; url: string }> {
   return new Promise((resolve) => {
     const server = createServer((req, res) => {
-      const u = new URL(req.url!, "http://x");
+      if (!req.url) { res.writeHead(400); res.end("{}"); return; }
+      const u = new URL(req.url, "http://x");
       if (!u.pathname.endsWith("/api/queue/list")) { res.writeHead(404); res.end("{}"); return; }
       const limit = Number.parseInt(u.searchParams.get("limit") ?? "100", 10);
       const n = Math.min(limit, total);
@@ -104,9 +105,20 @@ describe("rig gateway human lifecycle verbs (S12)", () => {
     process.exitCode = undefined;
   });
 
+  const lastLogLine = (): string => {
+    const lastCall = logSpy.mock.calls.at(-1);
+    expect(lastCall).toBeDefined();
+    if (!lastCall) throw new Error("expected console.log call");
+    return String(lastCall[0]);
+  };
+
   it("is wired via createProgram: list, show, set, remove all exist under gateway human", () => {
-    const gw = program().commands.find((c) => c.name() === "gateway")!;
-    const human = gw.commands.find((c) => c.name() === "human")!;
+    const gw = program().commands.find((c) => c.name() === "gateway");
+    expect(gw).toBeDefined();
+    if (!gw) throw new Error("expected gateway command");
+    const human = gw.commands.find((c) => c.name() === "human");
+    expect(human).toBeDefined();
+    if (!human) throw new Error("expected gateway human command");
     for (const verb of ["list", "show", "set", "remove"]) {
       expect(human.commands.find((c) => c.name() === verb), `gateway human ${verb}`).toBeDefined();
     }
@@ -119,7 +131,10 @@ describe("rig gateway human lifecycle verbs (S12)", () => {
     expect(reg.ok).toBe(true);
     if (!reg.ok) return;
     expect(reg.entities).toHaveLength(1);
-    expect(reg.entities[0]!.connectorBindings.map((b) => [b.connectorRef, b.role])).toEqual([
+    const entity = reg.entities[0];
+    expect(entity).toBeDefined();
+    if (!entity) throw new Error("expected first human entity");
+    expect(entity.connectorBindings.map((b) => [b.connectorRef, b.role])).toEqual([
       ["main", "primary"],
       ["backup", "secondary"],
     ]);
@@ -130,12 +145,15 @@ describe("rig gateway human lifecycle verbs (S12)", () => {
     p.exitOverride();
     await p.parseAsync(["node", "rig", "gateway", "human", "list", "--json"]);
     expect(process.exitCode).toBeUndefined();
-    const out = JSON.parse(logSpy.mock.calls.at(-1)![0] as string) as { ok: boolean; humans: Record<string, unknown>[] };
+    const out = JSON.parse(lastLogLine()) as { ok: boolean; humans: Record<string, unknown>[] };
     expect(out.ok).toBe(true);
     expect(out.humans).toHaveLength(1);
-    expect(out.humans[0]!["entityId"]).toBe("mike");
-    expect(out.humans[0]!["deliveryClass"]).toBe("B");
-    expect(out.humans[0]!["deliveryReadiness"]).toMatchObject({ state: "ready", configured: true, enabled: true, active: true, ready: true });
+    const firstHuman = out.humans[0];
+    expect(firstHuman).toBeDefined();
+    if (!firstHuman) throw new Error("expected first human record");
+    expect(firstHuman["entityId"]).toBe("mike");
+    expect(firstHuman["deliveryClass"]).toBe("B");
+    expect(firstHuman["deliveryReadiness"]).toMatchObject({ state: "ready", configured: true, enabled: true, active: true, ready: true });
   });
 
   it("preserves readiness uncertainty through real HTTP in list/show JSON and human output", async () => {
@@ -177,7 +195,10 @@ describe("rig gateway human lifecycle verbs (S12)", () => {
                 humans?: { deliveryReadiness: { reason?: string } }[];
                 record?: { deliveryReadiness: { reason?: string } };
               };
-              const readiness = (command[0] === "list" ? result.humans![0]! : result.record!).deliveryReadiness;
+              const subject = command[0] === "list" ? result.humans?.[0] : result.record;
+              expect(subject).toBeDefined();
+              if (!subject) throw new Error(`expected JSON subject for ${command.join(" ")}`);
+              const readiness = subject.deliveryReadiness;
               if (!entry.detail) expect(readiness).toEqual(valid);
               else {
                 expect(readiness).toMatchObject({ state: "indeterminate", configured: null, enabled: null, active: null, ready: false, nextAction: "rig status" });
@@ -206,7 +227,7 @@ describe("rig gateway human lifecycle verbs (S12)", () => {
     const p = program();
     p.exitOverride();
     await p.parseAsync(["node", "rig", "gateway", "human", "list", "--json"]);
-    const out = JSON.parse(logSpy.mock.calls.at(-1)![0] as string) as { ok: boolean; humans: unknown[]; advisory?: string };
+    const out = JSON.parse(lastLogLine()) as { ok: boolean; humans: unknown[]; advisory?: string };
     expect(out.ok).toBe(true);
     expect(out.humans).toHaveLength(2); // honest display
     expect(out.advisory).toContain("one configured human"); // never a management surface
@@ -216,7 +237,7 @@ describe("rig gateway human lifecycle verbs (S12)", () => {
     const p = program();
     p.exitOverride();
     await p.parseAsync(["node", "rig", "gateway", "human", "show", "mike", "--json"]);
-    const out = JSON.parse(logSpy.mock.calls.at(-1)![0] as string) as { ok: boolean; record: { prefs: { away: { source: string } }; fragmentPath: string; deliveryReadiness: Record<string, unknown> } };
+    const out = JSON.parse(lastLogLine()) as { ok: boolean; record: { prefs: { away: { source: string } }; fragmentPath: string; deliveryReadiness: Record<string, unknown> } };
     expect(out.ok).toBe(true);
     expect(out.record.prefs.away.source).toBe("default");
     expect(out.record.fragmentPath).toContain("mike.yaml");
@@ -230,7 +251,7 @@ describe("rig gateway human lifecycle verbs (S12)", () => {
     expect(process.exitCode).toBeUndefined();
     const loaded = loadHumanRegistry(home);
     expect(loaded.ok).toBe(true);
-    if (loaded.ok) expect(loaded.entities[0]!.prefs.deliveryClass).toBe("D");
+    if (loaded.ok) expect(loaded.entities[0]?.prefs.deliveryClass).toBe("D");
   });
 
   it("set with a bad enum exits 1 and names the allowed set", async () => {
@@ -308,7 +329,7 @@ describe("rig gateway human lifecycle verbs (S12)", () => {
     expect(process.exitCode).toBeUndefined();
     const loaded = loadHumanRegistry(home);
     expect(loaded.ok).toBe(true);
-    if (loaded.ok) expect(loaded.entities[0]!.displayName).toBe("Mike Replaced");
+    if (loaded.ok) expect(loaded.entities[0]?.displayName).toBe("Mike Replaced");
   });
 
   it.each([
@@ -388,10 +409,11 @@ describe("rig gateway human lifecycle verbs (S12)", () => {
       gw.exitOverride();
       await gw.parseAsync(["node", "gateway", "human", "remove", "mike", "--force"], { from: "node" });
       expect(process.exitCode).toBeUndefined();
-      const out = JSON.parse(logSpy.mock.calls.at(-1)![0] as string) as { ok: boolean; orphanRecordPath?: string };
+      const out = JSON.parse(lastLogLine()) as { ok: boolean; orphanRecordPath?: string };
       expect(out.ok).toBe(true);
       expect(out.orphanRecordPath).toBeDefined();
-      const orphans = JSON.parse(readFileSync(out.orphanRecordPath!, "utf8")) as { orphaned: { id: string }[] };
+      if (!out.orphanRecordPath) throw new Error("expected orphanRecordPath");
+      const orphans = JSON.parse(readFileSync(out.orphanRecordPath, "utf8")) as { orphaned: { id: string }[] };
       expect(orphans.orphaned).toHaveLength(501);
       const ids = new Set(orphans.orphaned.map((o) => o.id));
       expect(ids.has("qitem-load-0")).toBe(true);
@@ -409,7 +431,7 @@ describe("rig gateway human lifecycle verbs (S12)", () => {
     await gw.parseAsync(["node", "gateway", "human", "remove", "mike"], { from: "node" });
     expect(process.exitCode).toBeUndefined();
     expect(existsSync(join(humansDir(home), "mike.yaml"))).toBe(false);
-    const out = JSON.parse(logSpy.mock.calls.at(-1)![0] as string) as { ok: boolean; archivedPath: string };
+    const out = JSON.parse(lastLogLine()) as { ok: boolean; archivedPath: string };
     expect(out.ok).toBe(true);
     expect(existsSync(out.archivedPath)).toBe(true);
   });

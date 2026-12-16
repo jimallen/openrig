@@ -25,6 +25,7 @@ import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { censusTimeout } from "../../daemon/test/helpers/wait-timeout.js";
+import { must } from "./helpers/must.js";
 
 function isDaemonMethod(source: string, owner: string | undefined, method: string | undefined): boolean {
   return owner === "DaemonClient" &&
@@ -92,11 +93,12 @@ function buildProgramEvaluator(
     });
     parsedConfigsCache.set(root, parsed);
   }
+  const compilerOptions = must(parsed[0], "parsed cli tsconfig").options;
   let baseProgram = baseProgramCache.get(root);
   if (!baseProgram) {
     const baseRootNames = [...new Set(parsed.flatMap((p) => p.fileNames))];
-    const baseHost = ts.createCompilerHost(parsed[0]!.options);
-    baseProgram = ts.createProgram(baseRootNames, parsed[0]!.options, baseHost);
+    const baseHost = ts.createCompilerHost(compilerOptions);
+    baseProgram = ts.createProgram(baseRootNames, compilerOptions, baseHost);
     baseProgramCache.set(root, baseProgram);
     programCache.set(JSON.stringify([root, "", "", ""]), baseProgram);
   }
@@ -112,10 +114,10 @@ function buildProgramEvaluator(
           path.join(root, "packages/cli/src/host-registry.ts"),
         ])]
       : [...new Set(parsed.flatMap((p) => p.fileNames))];
-    const host = ts.createCompilerHost(parsed[0]!.options);
+    const host = ts.createCompilerHost(compilerOptions);
     const readFile = host.readFile.bind(host);
     const overlayAbs = overlay ? path.resolve(root, overlay.file) : null;
-    host.readFile = (file) => overlayAbs !== null && path.resolve(file) === overlayAbs ? overlay!.text : readFile(file);
+    host.readFile = (file) => overlay && overlayAbs !== null && path.resolve(file) === overlayAbs ? overlay.text : readFile(file);
     const origGetSourceFile = host.getSourceFile.bind(host);
     host.getSourceFile = (fileName, languageVersionOrOptions, onError, shouldCreateNewSourceFile) => {
       if (!shouldCreateNewSourceFile && path.resolve(fileName) !== overlayAbs) {
@@ -124,7 +126,7 @@ function buildProgramEvaluator(
       }
       return origGetSourceFile(fileName, languageVersionOrOptions, onError, shouldCreateNewSourceFile);
     };
-    program = ts.createProgram(rootNames, parsed[0]!.options, host, baseProgram);
+    program = ts.createProgram(rootNames, compilerOptions, host, baseProgram);
     programCache.set(programKey, program);
   }
   const checker = program.getTypeChecker();
@@ -570,12 +572,14 @@ function buildProgramEvaluator(
       return out;
     }
     if (isNewUrlExpr(cur) && cur.arguments && cur.arguments.length >= 1) {
-      const first = resolveStaticString(cur.arguments[0]!, nextVisited);
+      const [arg0, arg1] = cur.arguments;
+      if (!arg0) return null;
+      const first = resolveStaticString(arg0, nextVisited);
       if (first === null) return null;
-      if (cur.arguments.length === 1) {
+      if (!arg1) {
         try { return new URL(first).href; } catch { return first; }
       }
-      const second = resolveStaticString(cur.arguments[1]!, nextVisited);
+      const second = resolveStaticString(arg1, nextVisited);
       if (second === null) return null;
       try { return new URL(first, second).href; } catch { return hasSchemeOrProtocolRelative(first) ? first : `${second}${first}`; }
     }
@@ -840,22 +844,24 @@ function buildProgramEvaluator(
     const staticFull = resolveStaticString(cur);
     if (staticFull !== null) return classifyStaticUrl(staticFull);
     if (isNewUrlExpr(cur) && cur.arguments && cur.arguments.length >= 1) {
-      if (cur.arguments.length === 1) return classifyArg(cur.arguments[0]!, contextFile, nextVisited);
-      const firstStatic = resolveStaticString(cur.arguments[0]!);
+      const [arg0, arg1] = cur.arguments;
+      if (!arg0) return "forwarded";
+      if (!arg1) return classifyArg(arg0, contextFile, nextVisited);
+      const firstStatic = resolveStaticString(arg0);
       if (firstStatic !== null) {
         if (hasSchemeOrProtocolRelative(firstStatic)) return classifyStaticUrl(firstStatic);
         const normalizedPath = firstStatic.startsWith("/") ? firstStatic : `/${firstStatic}`;
-        return classifyDynamicBase(cur.arguments[1]!, normalizedPath, contextFile, nextVisited);
+        return classifyDynamicBase(arg1, normalizedPath, contextFile, nextVisited);
       }
-      const firstSynthetic = materializeSyntheticString(cur.arguments[0]!, nextVisited);
+      const firstSynthetic = materializeSyntheticString(arg0, nextVisited);
       if (firstSynthetic !== null && !firstSynthetic.startsWith("__dyn__")) {
         if (hasSchemeOrProtocolRelative(firstSynthetic)) return classifyStaticUrl(firstSynthetic);
         const normalizedPath = firstSynthetic.startsWith("/") ? firstSynthetic : `/${firstSynthetic}`;
-        return classifyDynamicBase(cur.arguments[1]!, normalizedPath, contextFile, nextVisited);
+        return classifyDynamicBase(arg1, normalizedPath, contextFile, nextVisited);
       }
-      const firstVerdict = classifyArg(cur.arguments[0]!, contextFile, nextVisited);
+      const firstVerdict = classifyArg(arg0, contextFile, nextVisited);
       if (firstVerdict === "counted") return "counted";
-      const baseVerdict = classifyDynamicBase(cur.arguments[1]!, "/api/__dyn__", contextFile, nextVisited);
+      const baseVerdict = classifyDynamicBase(arg1, "/api/__dyn__", contextFile, nextVisited);
       if (baseVerdict === "counted" || baseVerdict === "excluded-allowlisted") return baseVerdict;
       return "forwarded";
     }
@@ -881,7 +887,9 @@ function buildProgramEvaluator(
     }
     if (ts.isBinaryExpression(cur) && cur.operatorToken.kind === ts.SyntaxKind.PlusToken) {
       const parts = flattenPlus(cur);
-      const firstStatic = resolveStaticString(parts[0]!);
+      const firstPart = parts[0];
+      if (!firstPart) return "excluded-non-api";
+      const firstStatic = resolveStaticString(firstPart);
       const suffix = parts.slice(1).map((p) => materializeSyntheticString(p, nextVisited) ?? "__dyn__").join("");
       if (firstStatic !== null) {
         if (isRelativeApiPrefix(firstStatic)) return "counted";
@@ -894,8 +902,8 @@ function buildProgramEvaluator(
         }
         return "excluded-non-api";
       }
-      if (isApiSuffix(suffix)) return classifyDynamicBase(parts[0]!, suffix, contextFile, nextVisited);
-      const firstSynthetic = materializeSyntheticString(parts[0]!, nextVisited);
+      if (isApiSuffix(suffix)) return classifyDynamicBase(firstPart, suffix, contextFile, nextVisited);
+      const firstSynthetic = materializeSyntheticString(firstPart, nextVisited);
       if (firstSynthetic !== null && !firstSynthetic.startsWith("__dyn__")) {
         const combined = firstSynthetic + suffix;
         if (isRelativeApiPrefix(combined)) return "counted";
@@ -1097,7 +1105,7 @@ describe("workspaces-cmkn: a refused terminal-class verb prints the daemon's wha
     const d = daemon();
     const out = await run(() => reconcileSessionCommand(d.deps).parseAsync(["node", "reconcile-session", "dev@my-rig"]));
     expect(d.seen).toContainEqual({ path: "/api/sessions/dev%40my-rig/reconcile", status: 403 });
-    expectHintUnder(out.stderr, String(BODY["message"]).split(":")[0]!);
+    expectHintUnder(out.stderr, must(String(BODY["message"]).split(":")[0], "refusal message prefix"));
     expect(out.exitCode).toBe(1);
   });
 
@@ -1115,7 +1123,7 @@ describe("workspaces-cmkn: a refused terminal-class verb prints the daemon's wha
     const d = daemon();
     const out = await run(() => seatCommand({ ...d.deps, readStdin: () => Promise.resolve("synthetic-resume") }).parseAsync(["node", "seat", "set-resume-token", "dev@my-rig", "--token-stdin", "--reason", "checked"]));
     expect(d.seen).toContainEqual({ path: "/api/sessions/dev%40my-rig/resume-token", status: 403 });
-    expectHintUnder(out.stderr, `error: ${String(BODY["message"]).split(":")[0]!}`);
+    expectHintUnder(out.stderr, `error: ${must(String(BODY["message"]).split(":")[0], "refusal message prefix")}`);
     expect(out.exitCode).toBe(1);
   });
 
@@ -1123,7 +1131,7 @@ describe("workspaces-cmkn: a refused terminal-class verb prints the daemon's wha
     const d = daemon();
     const human = await run(() => seatCommand(d.deps).parseAsync(["node", "seat", "set-env-passthrough", "dev@my-rig", "--env", "TYPESAFE_API_KEY", "--reason", "qfjq"]));
     expect(d.seen).toContainEqual({ path: "/api/seat/set-env-passthrough/dev%40my-rig", status: 403 });
-    expectHintUnder(human.stderr, String(BODY["message"]).split(":")[0]!);
+    expectHintUnder(human.stderr, must(String(BODY["message"]).split(":")[0], "refusal message prefix"));
     expect(human.exitCode).toBe(1);
 
     const json = await run(() => seatCommand(d.deps).parseAsync(["node", "seat", "set-env-passthrough", "dev@my-rig", "--env", "TYPESAFE_API_KEY", "--reason", "qfjq", "--json"]));
@@ -1136,7 +1144,7 @@ describe("workspaces-cmkn: a refused terminal-class verb prints the daemon's wha
     const d = daemon();
     const human = await run(() => seatCommand(d.deps).parseAsync(["node", "seat", "set-code-mode", "dev@my-rig", "on", "--reason", "q0ygw5"]));
     expect(d.seen).toContainEqual({ path: "/api/seat/set-code-mode/dev%40my-rig", status: 403 });
-    expectHintUnder(human.stderr, String(BODY["message"]).split(":")[0]!);
+    expectHintUnder(human.stderr, must(String(BODY["message"]).split(":")[0], "refusal message prefix"));
     expect(human.exitCode).toBe(1);
 
     const json = await run(() => seatCommand(d.deps).parseAsync(["node", "seat", "set-code-mode", "dev@my-rig", "on", "--reason", "q0ygw5", "--json"]));

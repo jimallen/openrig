@@ -8,6 +8,7 @@ import { runRemoteHttpOp, type RemoteHostDeps } from "../src/remote-host-ops.js"
 import type { StatusDeps } from "../src/commands/status.js";
 import { asDaemonClient } from "./helpers/mock-daemon-client.js";
 import { asLifecycleDeps } from "./helpers/mock-lifecycle-deps.js";
+import { must } from "./helpers/must.js";
 
 function mockClient(responses: Record<string, { status: number; data: unknown }>): DaemonClient & { _calls: { method: string; path: string; body?: unknown; headers?: Record<string, string> | undefined; timeoutMs?: number | undefined }[] } {
   const calls: { method: string; path: string; body?: unknown; headers?: Record<string, string> | undefined; timeoutMs?: number | undefined }[] = [];
@@ -99,9 +100,10 @@ describe("rig up --host HTTP", () => {
     });
     const postCalls = client._calls.filter((c) => c.method === "POST" && c.path === "/api/up");
     expect(postCalls.length).toBe(1);
-    expect(postCalls[0]!.body).toMatchObject({ sourceRef: "my-rig.yaml", autoApprove: true, cwdOverride: "/work" });
-    expect(postCalls[0]!.headers?.["Authorization"]).toBeUndefined(); // workspaces-06u5: the stubbed HOST_B_TOKEN is never sent
-    expect(postCalls[0]!.timeoutMs).toBe(120_000);
+    const postCall = must(postCalls[0], "POST /api/up call");
+    expect(postCall.body).toMatchObject({ sourceRef: "my-rig.yaml", autoApprove: true, cwdOverride: "/work" });
+    expect(postCall.headers?.["Authorization"]).toBeUndefined(); // workspaces-06u5: the stubbed HOST_B_TOKEN is never sent
+    expect(postCall.timeoutMs).toBe(120_000);
   });
 
   it("sends all body fields including plan/targetRoot/existing/freshLogicalIds", async () => {
@@ -161,8 +163,9 @@ describe("rig down --host HTTP", () => {
     });
     const downCalls = client._calls.filter((c) => c.method === "POST" && c.path === "/api/down");
     expect(downCalls.length).toBe(1);
-    expect(downCalls[0]!.body).toMatchObject({ rigId: "rig-abc" });
-    expect(downCalls[0]!.headers?.["Authorization"]).toBeUndefined(); // workspaces-06u5: the stubbed HOST_B_TOKEN is never sent
+    const downCall = must(downCalls[0], "POST /api/down call");
+    expect(downCall.body).toMatchObject({ rigId: "rig-abc" });
+    expect(downCall.headers?.["Authorization"]).toBeUndefined(); // workspaces-06u5: the stubbed HOST_B_TOKEN is never sent
   });
 
   it("ambiguous name exits nonzero with no /api/down request", async () => {
@@ -207,7 +210,7 @@ describe("rig down --host HTTP", () => {
     });
     const downCalls = client._calls.filter((c) => c.path === "/api/down");
     expect(downCalls.length).toBe(1);
-    expect((downCalls[0]!.body as Record<string, unknown>)["rigId"]).toBe("my-rig");
+    expect(must(downCalls[0], "POST /api/down call").body).toMatchObject({ rigId: "my-rig" });
   });
 
   it("no token anywhere (workspaces-06u5): the remote read still goes out, with no Authorization", async () => {
@@ -251,8 +254,8 @@ describe("rig whoami --host HTTP", () => {
     expect(parsed.host).toBe("host-b");
     expect(parsed.installRoot).toBe("/opt/openrig");
     expect(parsed.rigs).toEqual([{ id: "r1", name: "my-rig" }]);
-    const infoCalls = client._calls.filter((c) => c.path === "/api/info");
-    expect(infoCalls[0]!.headers?.["Authorization"]).toBeUndefined(); // workspaces-06u5: the stubbed HOST_B_TOKEN is never sent
+    const infoCall = must(client._calls.find((c) => c.path === "/api/info"), "GET /api/info call");
+    expect(infoCall.headers?.["Authorization"]).toBeUndefined(); // workspaces-06u5: the stubbed HOST_B_TOKEN is never sent
   });
 
   it("non-2xx /api/info fails without fake identity", async () => {
@@ -397,8 +400,9 @@ describe("rig whoami --all-hosts fan-out", () => {
     const parsed = JSON.parse(stdout.join("")) as { hosts: { ok: boolean; identity: { installRoot: string } }[] };
     expect(parsed.hosts).toBeDefined();
     expect(parsed.hosts.length).toBe(2);
-    expect(parsed.hosts[0]!.ok).toBe(true);
-    expect(parsed.hosts[0]!.identity.installRoot).toBe("/opt/openrig");
+    const firstHost = must(parsed.hosts[0], "first host entry");
+    expect(firstHost.ok).toBe(true);
+    expect(firstHost.identity.installRoot).toBe("/opt/openrig");
   });
 
   it("ssh-only host in --hosts gets failure entry", async () => {
@@ -422,9 +426,8 @@ describe("rig whoami --all-hosts fan-out", () => {
       await prog.parseAsync(["node", "rig", "whoami", "--hosts", "ssh-host", "--json"]);
     });
     const parsed = JSON.parse(stdout.join("")) as { hosts?: { host: string; ok: boolean }[] };
-    const ssh = parsed.hosts?.find((h) => h.host === "ssh-host");
-    expect(ssh).toBeDefined();
-    expect(ssh!.ok).toBe(false);
+    const ssh = must(parsed.hosts?.find((h) => h.host === "ssh-host"), "ssh-host entry");
+    expect(ssh.ok).toBe(false);
   });
 
   it("unknown --hosts id returns error", async () => {
@@ -463,8 +466,9 @@ describe("rig launch --host HTTP", () => {
     });
     const launchCalls = client._calls.filter((c) => c.path.includes("/launch"));
     expect(launchCalls.length).toBe(1);
-    expect(launchCalls[0]!.path).toBe("/api/rigs/rig-1/nodes/dev.impl/launch");
-    expect(launchCalls[0]!.headers?.["Authorization"]).toBeUndefined(); // workspaces-06u5: the stubbed HOST_B_TOKEN is never sent
+    const launchCall = must(launchCalls[0], "launch call");
+    expect(launchCall.path).toBe("/api/rigs/rig-1/nodes/dev.impl/launch");
+    expect(launchCall.headers?.["Authorization"]).toBeUndefined(); // workspaces-06u5: the stubbed HOST_B_TOKEN is never sent
   });
 
   it("single-node launch with --hold-reason refuses before remote mutation", async () => {
@@ -503,7 +507,7 @@ describe("rig launch --host HTTP", () => {
     });
     const subsetCalls = client._calls.filter((c) => c.path.includes("launch-subset"));
     expect(subsetCalls.length).toBe(1);
-    expect(subsetCalls[0]!.body).toMatchObject({ seats: ["dev.impl", "dev.qa"] });
+    expect(must(subsetCalls[0], "launch-subset call").body).toMatchObject({ seats: ["dev.impl", "dev.qa"] });
   });
 
   function remoteLaunch(responses: Record<string, { status: number; data: unknown }>) {
@@ -533,7 +537,7 @@ describe("rig launch --host HTTP", () => {
       await prog.parseAsync(["node", "rig", "launch", "rig-1", "--seats", "dev.impl", "--plan", "--host", "host-b", "--json"]);
     });
     expect(client._calls.every((c) => c.method === "GET")).toBe(true);
-    expect(client._calls[0]!.path).toBe(HEALTH);
+    expect(must(client._calls[0], "first health call").path).toBe(HEALTH);
     expect(exitCode).toBe(1);
     expect(stderr.join("\n")).toContain("0.5.9 or later");
     expect(stdout).toEqual([]);
@@ -550,7 +554,7 @@ describe("rig launch --host HTTP", () => {
       await prog.parseAsync(["node", "rig", "launch", "rig-1", "--seats", "dev.impl", "--plan", "--host", "host-b", "--json"]);
     });
     expect(client._calls.map((c) => `${c.method} ${c.path}`)).toEqual([`GET ${HEALTH}`, `POST ${SUBSET}`]);
-    expect(client._calls[1]!.body).toMatchObject({ seats: ["dev.impl"], plan: true });
+    expect(must(client._calls[1], "POST launch-subset call").body).toMatchObject({ seats: ["dev.impl"], plan: true });
     expect(exitCode).toBeUndefined();
     expect(JSON.parse(stdout.join(""))).toMatchObject({ ok: true, data: { planOnly: true } });
   });
@@ -604,7 +608,7 @@ describe("rig launch --host HTTP", () => {
     });
     const subsetCalls = client._calls.filter((c) => c.path.includes("launch-subset"));
     expect(subsetCalls.length).toBe(1);
-    expect(subsetCalls[0]!.body).toMatchObject({ seats: ["dev.impl"], plan: true, nonTargetMode: "unchanged" });
+    expect(must(subsetCalls[0], "launch-subset call").body).toMatchObject({ seats: ["dev.impl"], plan: true, nonTargetMode: "unchanged" });
     expect(exitCode).toBeUndefined();
   });
 
@@ -683,9 +687,8 @@ describe("runRemoteHttpOp — anonymous (URL-only) host omits Authorization", ()
       hostRegistryLoader: mockRegistry([{ id: "anon-b", transport: "http", url: "http://anon-b:7433" }]),
     }, {});
     expect(res.ok).toBe(true);
-    const call = client._calls.find((c) => c.path === "/api/ps");
-    expect(call).toBeDefined();
-    expect(call!.headers && "Authorization" in call!.headers).toBeFalsy();
+    const call = must(client._calls.find((c) => c.path === "/api/ps"), "GET /api/ps call");
+    expect(call.headers && "Authorization" in call.headers).toBeFalsy();
   });
 
   // workspaces-06u5 (Jim, 2026-12-03: "no tokens"): there is no configured bearer any more. A token sitting in the environment
@@ -700,9 +703,8 @@ describe("runRemoteHttpOp — anonymous (URL-only) host omits Authorization", ()
         hostRegistryLoader: mockRegistry([{ id: "cfg-b", transport: "http", url: "http://cfg-b:7433" }]),
       }, {});
       expect(res.ok).toBe(true);
-      const call = client._calls.find((c) => c.path === "/api/ps");
-      expect(call).toBeDefined();
-      expect(JSON.stringify(call!.headers ?? {})).not.toMatch(/authorization|tok-xyz|tok-operator/i);
+      const call = must(client._calls.find((c) => c.path === "/api/ps"), "GET /api/ps call");
+      expect(JSON.stringify(call.headers ?? {})).not.toMatch(/authorization|tok-xyz|tok-operator/i);
     } finally { vi.unstubAllEnvs(); }
   });
 });

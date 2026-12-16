@@ -88,7 +88,7 @@ describe("#729 startup warnings", () => {
     expect(exitCode).toBe(status === 200 ? undefined : 1);
     if (json) {
       expect(logs).toHaveLength(1);
-      expect((JSON.parse(logs[0]!) as { warnings: string[] }).warnings).toEqual([warning]);
+      expect(JSON.parse(must(logs[0], "json output"))).toMatchObject({ warnings: [warning] });
       expect(warn).not.toHaveBeenCalled();
     } else expect(warn).toHaveBeenCalledWith(`Warning: ${warning}`);
     expect(calls).toHaveLength(1);
@@ -233,7 +233,7 @@ describe("default-path rig seat continue", () => {
     expect(data).toEqual(original);
     if (json) {
       expect(logs).toHaveLength(1);
-      expect(JSON.parse(logs[0]!)).toEqual(original);
+      expect(JSON.parse(must(logs[0], "json output"))).toEqual(original);
       expect(errors).toEqual([]);
     } else {
       expect(errors.join("\n")).toContain("No verified pending fresh-context delivery exists");
@@ -253,7 +253,7 @@ describe("default-path rig seat continue", () => {
     expect(exitCode).toBe(status === 200 ? undefined : 1);
     if (json) {
       expect(logs).toHaveLength(1);
-      expect(JSON.parse(logs[0]!)).toEqual(data);
+      expect(JSON.parse(must(logs[0], "json output"))).toEqual(data);
       expect(warn).not.toHaveBeenCalled();
     } else {
       expect(warn).toHaveBeenCalledWith("Warning: Submission unverified");
@@ -287,8 +287,9 @@ describe("rig seat set-model", () => {
     const { logs, exitCode } = await captureLogs(async () => {
       await makeCommand(deps).parseAsync(["node", "rig", "seat", "set-model", "dev-impl@seat-rig", "--model", "claude-fable-5", "--reason", "alias migration", "--operator", "op@rig"]);
     });
-    expect(calls[0]!.path).toBe("/api/seat/set-model/dev-impl%40seat-rig");
-    expect(calls[0]!.body).toEqual({ model: "claude-fable-5", reason: "alias migration", operator: "op@rig" });
+    const call = must(calls[0], "set-model call");
+    expect(call.path).toBe("/api/seat/set-model/dev-impl%40seat-rig");
+    expect(call.body).toEqual({ model: "claude-fable-5", reason: "alias migration", operator: "op@rig" });
     expect(exitCode).toBeUndefined();
     expect(logs.join("\n")).toContain("fable -> claude-fable-5");
   });
@@ -336,8 +337,9 @@ describe("rig seat set-effort", () => {
     const { logs, exitCode } = await captureLogs(async () => {
       await makeCommand(deps).parseAsync(["node", "rig", "seat", "set-effort", "dev-impl@seat-rig", "--effort", "high", "--reason", "long refactor"]);
     });
-    expect(calls[0]!.path).toBe("/api/seat/set-effort/dev-impl%40seat-rig");
-    expect(calls[0]!.body).toEqual({ effort: "high", reason: "long refactor" });
+    const call = must(calls[0], "set-effort call");
+    expect(call.path).toBe("/api/seat/set-effort/dev-impl%40seat-rig");
+    expect(call.body).toEqual({ effort: "high", reason: "long refactor" });
     expect(exitCode).toBeUndefined();
     const out = logs.join("\n");
     expect(out).toContain("Effort for dev.impl@seat-rig: high (this seat's choice).");
@@ -358,7 +360,7 @@ describe("rig seat set-effort", () => {
     const { logs } = await captureLogs(async () => {
       await makeCommand(deps).parseAsync(["node", "rig", "seat", "set-effort", "dev.impl", "--clear", "--reason", "back"]);
     });
-    expect(calls[0]!.body).toEqual({ clear: true, reason: "back" });
+    expect(must(calls[0], "set-effort --clear call").body).toEqual({ clear: true, reason: "back" });
     expect(logs.join("\n")).toContain("no effort flag (runtime default)");
     expect(logs.join("\n")).toContain("running state unknown (probe failed)");
   });
@@ -393,8 +395,9 @@ describe("rig seat set-claude-home", () => {
     const { logs, exitCode } = await captureLogs(async () => {
       await makeCommand(deps).parseAsync(["node", "rig", "seat", "set-claude-home", "build-impl@eztrack", "--dir", "~/.claude-cel", "--reason", "cel account"]);
     });
-    expect(calls[0]!.path).toBe("/api/seat/set-claude-home/build-impl%40eztrack");
-    expect(calls[0]!.body).toEqual({ dir: "~/.claude-cel", reason: "cel account" });
+    const call = must(calls[0], "set-claude-home call");
+    expect(call.path).toBe("/api/seat/set-claude-home/build-impl%40eztrack");
+    expect(call.body).toEqual({ dir: "~/.claude-cel", reason: "cel account" });
     expect(exitCode).toBeUndefined();
     const out = logs.join("\n");
     expect(out).toContain("Claude home for build.impl@eztrack: /Users/jim/.claude-cel.");
@@ -408,7 +411,7 @@ describe("rig seat set-claude-home", () => {
     const { logs } = await captureLogs(async () => {
       await makeCommand(deps).parseAsync(["node", "rig", "seat", "set-claude-home", "build.impl", "--clear", "--reason", "back"]);
     });
-    expect(calls[0]!.body).toEqual({ clear: true, reason: "back" });
+    expect(must(calls[0], "set-claude-home --clear call").body).toEqual({ clear: true, reason: "back" });
     expect(logs.join("\n")).toContain("Claude home for build.impl@eztrack: the daemon's own Claude home.");
   });
 
@@ -450,7 +453,7 @@ describe("rig seat set-mcp", () => {
     await captureLogs(async () => {
       await makeCommand(deps).parseAsync(["node", "rig", "seat", "set-mcp", "verify-ops@eztrack", "lsp", "on", "--reason", "x", "--operator", "o@h", "--spec", "rigs/rig.yaml"]);
     });
-    expect(calls[0]!.body).toEqual({ server: "lsp", state: "on", reason: "x", operator: "o@h", specFile: `${process.cwd()}/rigs/rig.yaml` });
+    expect(must(calls[0], "set-mcp call").body).toEqual({ server: "lsp", state: "on", reason: "x", operator: "o@h", specFile: `${process.cwd()}/rigs/rig.yaml` });
     const { errors, exitCode } = await captureLogs(async () => {
       await makeCommand(deps).parseAsync(["node", "rig", "seat", "set-mcp", "verify-ops@eztrack", "lsp", "off", "--reason", "x", "--spec", "rigs/rig.yaml"]);
     });
@@ -500,7 +503,7 @@ describe("rig seat effort", () => {
     const { logs, exitCode } = await captureLogs(async () => {
       await makeCommand(deps).parseAsync(["node", "rig", "seat", "effort", "dev-impl@seat-rig"]);
     });
-    expect(calls[0]!.path).toBe("/api/seat/effort/dev-impl%40seat-rig");
+    expect(must(calls[0], "effort call").path).toBe("/api/seat/effort/dev-impl%40seat-rig");
     expect(exitCode).toBeUndefined();
     const out = logs.join("\n");
     expect(out).toContain('Requested: high at 2026-10-13 05:50:00 ("long refactor")');
@@ -530,8 +533,9 @@ describe("rig seat stop", () => {
     const { logs } = await captureLogs(async () => {
       await makeCommand(deps).parseAsync(["node", "rig", "seat", "stop", "dev-impl@seat-rig", "--reason", "wave boundary"]);
     });
-    expect(calls[0]!.path).toBe("/api/seat/stop/dev-impl%40seat-rig");
-    expect(calls[0]!.body).toEqual({ reason: "wave boundary", operator: undefined });
+    const call = must(calls[0], "stop call");
+    expect(call.path).toBe("/api/seat/stop/dev-impl%40seat-rig");
+    expect(call.body).toEqual({ reason: "wave boundary", operator: undefined });
     expect(logs.join("\n")).toContain("Stopped dev-impl@seat-rig");
     expect(logs.join("\n")).toContain("siblings untouched");
   });
@@ -602,7 +606,7 @@ describe("rig seat clean", () => {
     const { logs } = await captureLogs(async () => {
       await makeCommand(deps).parseAsync(["node", "rig", "seat", "clean", "dev-impl@seat-rig", "--reason", "clean exit observed"]);
     });
-    expect(calls[0]!.path).toBe("/api/seat/clean/dev-impl%40seat-rig");
+    expect(must(calls[0], "clean call").path).toBe("/api/seat/clean/dev-impl%40seat-rig");
     expect(logs.join("\n")).toContain("Sessions marked exited: dev-impl@seat-rig");
     expect(logs.join("\n")).toContain("binding cleared: yes");
     expect(logs.join("\n")).toContain("launchable again");
@@ -664,7 +668,7 @@ describe("fresh launch preview", () => {
       "node", "rig", "seat", "launch", "dev@fixture", "--fresh", "--startup-from", "stored", ...mode, "--json",
     ]).then(() => undefined));
     expect(calls).toHaveLength(1);
-    expect(calls[0]!.body).toMatchObject({ fresh: true, startupFrom: "stored" });
+    expect(must(calls[0], "launch call").body).toMatchObject({ fresh: true, startupFrom: "stored" });
   });
 
   it("refuses an unknown --startup-from before contacting the daemon", async () => {
@@ -788,7 +792,7 @@ describe("OPR.0.7.0.5 rig seat restart --keep-conversation", () => {
       "node", "rig", "seat", "restart", seat, "--keep-conversation", "--reason", "x", "--json"]).then(() => undefined));
     const { guidance } = JSON.parse(output.logs.join("\n")) as { guidance: string };
     expect(setOffCommands(guidance).map(rigWords)).toEqual([["seat", "restart", seat, "--keep-conversation", "--plan"]]);
-    expect(closesCleanly(guidance, setOffCommands(guidance)[0]!)).toBe(true);
+    expect(closesCleanly(guidance, must(setOffCommands(guidance)[0], "set-off command"))).toBe(true);
   });
 
   it("verify posts the expected account and prints the outcome", async () => {
@@ -842,7 +846,7 @@ describe("rig seat apply-spec", () => {
       await makeCommand(makeDeps({ status: 200, data: wrote }, calls))
         .parseAsync(["node", "rig", "seat", "apply-spec", "verify-ops@eztrack", "--yes", "--reason", "release c84c5ba3", "--operator", "jim@host", "--spec", "rigs/rig.yaml"]);
     });
-    expect(calls[0]!.body).toEqual({ yes: true, reason: "release c84c5ba3", operator: "jim@host", specFile: `${process.cwd()}/rigs/rig.yaml` });
+    expect(must(calls[0], "apply-spec call").body).toEqual({ yes: true, reason: "release c84c5ba3", operator: "jim@host", specFile: `${process.cwd()}/rigs/rig.yaml` });
     expect(logs.join("\n")).toContain("Applied to verify.ops@eztrack");
     expect(logs.join("\n")).toContain("next launch");
   });

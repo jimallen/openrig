@@ -555,6 +555,24 @@ export const NO_NON_NULL_ASSERTION_FILES = [
   "packages/cli/test/start.test.ts",
   "packages/cli/test/seat.test.ts",
   "packages/cli/test/harnesstax-declared-configurations.test.ts",
+  // cli cohort 2/6 (workspaces-oi4t.23.49)
+  "packages/cli/test/worktree-sweep-adapters.test.ts",
+  "packages/cli/test/daemon-lifecycle.test.ts",
+  "packages/cli/test/host.test.ts",
+  "packages/cli/test/refusal-hint-verbs.test.ts",
+  "packages/cli/test/preflight.test.ts",
+  "packages/cli/test/remote-http-ops.test.ts",
+  "packages/cli/test/seat-lifecycle-verbs.test.ts",
+  "packages/cli/test/mcp-server.test.ts",
+  "packages/cli/test/queue-write-receipt.test.ts",
+  "packages/cli/test/restore-packet.test.ts",
+  "packages/cli/test/gateway-human-lifecycle-verb.test.ts",
+  "packages/cli/test/send.test.ts",
+  "packages/cli/src/lib/scope/progress-edit.ts",
+  "packages/cli/test/policy.test.ts",
+  "packages/cli/test/project-worker-entry.test.ts",
+  "packages/cli/test/create-grow.test.ts",
+  "packages/cli/test/compact-plan.test.ts",
 ];
 
 export default defineConfig(
