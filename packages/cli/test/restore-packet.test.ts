@@ -1369,6 +1369,33 @@ describe("M2c-CLI R2 --source-jsonl provenance from parsed session_meta", () => 
     expect(fs.existsSync(path.join(target, "transcript.md"))).toBe(true);
   });
 
+  // workspaces-39r49 (L485, oi4t.10): repeatable --caveat accumulates all supplied values in order.
+  it("collects multiple repeatable --caveat flags in order into restore-summary.json", async () => {
+    const { createProgram } = await import("../src/index.js");
+    const fs = await import("node:fs");
+    const path = await import("node:path");
+    const src = path.join(tmpRoot, "caveats-source.jsonl");
+    fs.writeFileSync(src, jsonlWithSessionMeta(), "utf8");
+    const target = path.join(tmpRoot, "caveats-packet");
+
+    const program = createProgram();
+    program.exitOverride();
+    await program.parseAsync([
+      "node", "rig", "restore-packet", "write",
+      "--source-jsonl", src,
+      "--target", target,
+      "--target-rig", "openrig-velocity-claude",
+      "--target-runtime", "claude-code",
+      "--current-work-summary", "repeatable caveat collector test.",
+      "--authority-boundaries", "test-only.",
+      "--caveat", "first caveat",
+      "--caveat", "second caveat",
+    ]);
+
+    const summary = JSON.parse(fs.readFileSync(path.join(target, "restore-summary.json"), "utf-8")) as RestoreSummaryJson;
+    expect(summary["caveats"]).toEqual(["first caveat", "second caveat"]);
+  });
+
   it("without --target-rig or --role-pointer, restores the seat to its own rig and points at its notes", async () => {
     const { createProgram } = await import("../src/index.js");
     const fs = await import("node:fs");

@@ -112,6 +112,19 @@ describe("rig gateway human lifecycle verbs (S12)", () => {
     }
   });
 
+  // workspaces-39r49 (L485, oi4t.10): repeatable --binding accumulates all supplied values instead of overwriting earlier ones.
+  it("gateway human add collects multiple repeatable --binding flags in order", async () => {
+    await runAdd("mike", ["--replace", "--binding", "slack:backup:vault://slack/mike-backup:secondary"]);
+    const reg = loadHumanRegistry(home);
+    expect(reg.ok).toBe(true);
+    if (!reg.ok) return;
+    expect(reg.entities).toHaveLength(1);
+    expect(reg.entities[0]!.connectorBindings.map((b) => [b.connectorRef, b.role])).toEqual([
+      ["main", "primary"],
+      ["backup", "secondary"],
+    ]);
+  });
+
   it("list --json emits the complete records", async () => {
     const p = program();
     p.exitOverride();
