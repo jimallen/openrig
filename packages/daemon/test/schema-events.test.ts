@@ -4,6 +4,7 @@ import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { coreSchema } from "../src/db/migrations/001_core_schema.js";
 import { eventsSchema } from "../src/db/migrations/003_events.js";
+import { must } from "./helpers/must.js";
 
 describe("003_events", () => {
   let db: Database.Database;
@@ -58,8 +59,8 @@ describe("003_events", () => {
       .prepare("SELECT seq FROM events ORDER BY seq")
       .all() as { seq: number }[];
     expect(events).toHaveLength(3);
-    expect(events[0]!.seq).toBeLessThan(events[1]!.seq);
-    expect(events[1]!.seq).toBeLessThan(events[2]!.seq);
+    expect(must(events[0]).seq).toBeLessThan(must(events[1]).seq);
+    expect(must(events[1]).seq).toBeLessThan(must(events[2]).seq);
   });
 
   it("primary invariant: query WHERE seq > N returns correct replay set", () => {
@@ -72,7 +73,7 @@ describe("003_events", () => {
     const allEvents = db
       .prepare("SELECT seq FROM events ORDER BY seq")
       .all() as { seq: number }[];
-    const seq2 = allEvents[1]!.seq; // second event
+    const seq2 = must(allEvents[1]).seq; // second event
 
     // Replay after seq2: should get events 3, 4, 5 (indices 2, 3, 4)
     const replay = db
@@ -82,13 +83,13 @@ describe("003_events", () => {
       .all("rig-1", seq2) as { seq: number; type: string; payload: string }[];
 
     expect(replay).toHaveLength(3);
-    expect(JSON.parse(replay[0]!.payload)).toEqual({ index: 2 });
-    expect(JSON.parse(replay[1]!.payload)).toEqual({ index: 3 });
-    expect(JSON.parse(replay[2]!.payload)).toEqual({ index: 4 });
+    expect(JSON.parse(must(replay[0]).payload)).toEqual({ index: 2 });
+    expect(JSON.parse(must(replay[1]).payload)).toEqual({ index: 3 });
+    expect(JSON.parse(must(replay[2]).payload)).toEqual({ index: 4 });
 
     // Monotonic order
-    expect(replay[0]!.seq).toBeLessThan(replay[1]!.seq);
-    expect(replay[1]!.seq).toBeLessThan(replay[2]!.seq);
+    expect(must(replay[0]).seq).toBeLessThan(must(replay[1]).seq);
+    expect(must(replay[1]).seq).toBeLessThan(must(replay[2]).seq);
   });
 
   it("query by rig_id filters correctly", () => {
@@ -110,8 +111,8 @@ describe("003_events", () => {
       .prepare("SELECT * FROM events WHERE rig_id = ? ORDER BY seq")
       .all("rig-1") as { type: string }[];
     expect(rig1Events).toHaveLength(2);
-    expect(rig1Events[0]!.type).toBe("event.a");
-    expect(rig1Events[1]!.type).toBe("event.c");
+    expect(must(rig1Events[0]).type).toBe("event.a");
+    expect(must(rig1Events[1]).type).toBe("event.c");
   });
 
   it("node_id is nullable — rig-level events work", () => {
@@ -167,10 +168,10 @@ describe("003_events", () => {
       .prepare("SELECT node_id, type FROM events WHERE node_id = ? ORDER BY seq")
       .all("node-1") as { node_id: string; type: string }[];
     expect(events).toHaveLength(2);
-    expect(events[0]!.node_id).toBe("node-1");
-    expect(events[0]!.type).toBe("node.added");
-    expect(events[1]!.node_id).toBe("node-1");
-    expect(events[1]!.type).toBe("session.status_changed");
+    expect(must(events[0]).node_id).toBe("node-1");
+    expect(must(events[0]).type).toBe("node.added");
+    expect(must(events[1]).node_id).toBe("node-1");
+    expect(must(events[1]).type).toBe("session.status_changed");
   });
 
   it("events survive rig deletion (audit trail preserved)", () => {
@@ -188,8 +189,8 @@ describe("003_events", () => {
       .prepare("SELECT rig_id, type FROM events ORDER BY seq")
       .all() as { rig_id: string; type: string }[];
     expect(events).toHaveLength(2);
-    expect(events[0]!.rig_id).toBe("rig-1");
-    expect(events[1]!.rig_id).toBe("rig-1");
+    expect(must(events[0]).rig_id).toBe("rig-1");
+    expect(must(events[1]).rig_id).toBe("rig-1");
   });
 
   it("allows event with rig_id referencing nonexistent rig (orphan refs)", () => {

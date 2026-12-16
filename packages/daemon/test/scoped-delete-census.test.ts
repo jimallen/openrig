@@ -563,7 +563,7 @@ const LISTED_TESTS: Record<string, { count: number; why: string }> = {
   "daemon/test/hc-version-swap.real.test.ts|begin|bin(version)": { count: 1, why: "an hc release binary (<BINS>/bin-<version>/herdr-core); the command word is a variable, so it is listed (CoS ruling 2)" },
   "daemon/test/hc-version-swap.real.test.ts|swapTo|bin(version)": { count: 1, why: "an hc release binary (<BINS>/bin-<version>/herdr-core); the command word is a variable, so it is listed (CoS ruling 2)" },
   "daemon/test/helpers/eval-rig-session.ts|<anonymous>|rigBin": { count: 1, why: "the rig CLI (rigBin, default \"rig\"); the command word is a variable, so it is listed (CoS ruling 2)" },
-  "daemon/test/helpers/eval-rig-session.ts|withRetry(callback)|[\"down\", spawnedRig!]": { count: 1, why: "the eval session's exec helper (the rig CLI) with `down`; a bare spawn name counts (fail closed)" },
+  "daemon/test/helpers/eval-rig-session.ts|withRetry(callback)|[\"down\", must(spawnedRig)]": { count: 1, why: "the eval session's exec helper (the rig CLI) with `down`; a bare spawn name counts (fail closed)" },
   "daemon/test/helpers/eval-rig-session.ts|withRetry(callback)|[\"down\", spawnedRig]": { count: 1, why: "the eval session's exec helper (the rig CLI) with `down`; a bare spawn name counts (fail closed)" },
   "daemon/test/helpers/eval-rig-session.ts|withRetry(callback)|[\"send\", \"--raw\", sessionName, prompt]": { count: 1, why: "the eval session's exec helper (the rig CLI) with `send --raw`; a bare spawn name counts (fail closed)" },
   "daemon/test/helpers/eval-rig-session.ts|withRetry(callback)|[\"up\", spec, \"--json\"]": { count: 1, why: "the eval session's exec helper (the rig CLI) with `up`; a bare spawn name counts (fail closed)" },

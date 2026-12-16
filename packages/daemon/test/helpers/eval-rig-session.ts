@@ -40,6 +40,7 @@
 import { execFile } from "node:child_process";
 import type { RigSeatSession } from "./eval-rig-provider.js";
 import { waitBound, waitTimedOut } from "./wait-timeout.js";
+import { must } from "./must.js";
 
 export type RigExec = (args: string[]) => Promise<string>;
 
@@ -88,7 +89,7 @@ function normalized(raw: string): { text: string; map: number[] } {
   const chars: string[] = [];
   const map: number[] = [];
   for (let i = 0; i < raw.length; i++) {
-    const c = raw[i]!;
+    const c = must(raw[i]);
     if (/\s/.test(c)) continue;
     chars.push(c);
     map.push(i);
@@ -112,7 +113,7 @@ function newLinesSince(pre: string, post: string): string[] {
   const dp: number[][] = Array.from({ length: n + 1 }, () => new Array<number>(m + 1).fill(0));
   for (let i = n - 1; i >= 0; i--) {
     for (let j = m - 1; j >= 0; j--) {
-      dp[i]![j] = a[i] === b[j] ? dp[i + 1]![j + 1]! + 1 : Math.max(dp[i + 1]![j]!, dp[i]![j + 1]!);
+      must(dp[i])[j] = a[i] === b[j] ? must(must(dp[i + 1])[j + 1]) + 1 : Math.max(must(must(dp[i + 1])[j]), must(must(dp[i])[j + 1]));
     }
   }
   // Backtrack: mark which `b` (post) lines are matched into the LCS.
@@ -124,14 +125,14 @@ function newLinesSince(pre: string, post: string): string[] {
       matched[j] = true;
       i++;
       j++;
-    } else if (dp[i + 1]![j]! >= dp[i]![j + 1]!) {
+    } else if (must(must(dp[i + 1])[j]) >= must(must(dp[i])[j + 1])) {
       i++;
     } else {
       j++;
     }
   }
   const out: string[] = [];
-  for (let k = 0; k < m; k++) if (!matched[k]) out.push(b[k]!);
+  for (let k = 0; k < m; k++) if (!matched[k]) out.push(must(b[k]));
   return out;
 }
 
@@ -155,7 +156,7 @@ export function sliceAfterPrompt(rawCapture: string, prompt: string, preSendCapt
     const at = hay.text.indexOf(needle);
     if (at >= 0) {
       const endNorm = at + needle.length - 1;
-      let rawEnd = hay.map[endNorm]! + 1;
+      let rawEnd = must(hay.map[endNorm]) + 1;
       // On a PARTIAL (truncated-echo) match, skip the rest of the echo line.
       if (needle !== fullNeedle) {
         const nl = region.indexOf("\n", rawEnd);
@@ -290,7 +291,7 @@ export function createRigCliSession(options: RigCliSessionOptions): { spawn: () 
       // If ANY post-up step fails, retire the rig we created.
       const cleanupOnFailure = async (err: unknown): Promise<never> => {
         if (spawnedRig !== undefined) {
-          await withRetry(() => exec(["down", spawnedRig!])).catch(() => {});
+          await withRetry(() => exec(["down", must(spawnedRig)])).catch(() => {});
         }
         throw err;
       };
@@ -303,10 +304,10 @@ export function createRigCliSession(options: RigCliSessionOptions): { spawn: () 
         if (up.status !== "completed" || !m) {
           await cleanupOnFailure(new Error(`rig up did not launch a seat (status=${up.status ?? "?"}, attach=${JSON.stringify(attach)})`));
         }
-        sessionName = m![1]!;
+        sessionName = must(must(m)[1]);
         spawnedRig = spawnedRig ?? sessionName.split("@").pop();
       } else {
-        sessionName = seat!;
+        sessionName = must(seat);
       }
 
       // ALL identity validation is inside cleanupOnFailure's reach: a successful
@@ -438,7 +439,7 @@ export function createRigCliSession(options: RigCliSessionOptions): { spawn: () 
             // assistant record before it. Anything less keeps polling to the deadline.
             let closureAt = -1;
             for (let i = records.length - 1; i >= 0; i--) {
-              if (records[i]!.type === "system" && records[i]!.subtype === "turn_duration") { closureAt = i; break; }
+              if (must(records[i]).type === "system" && must(records[i]).subtype === "turn_duration") { closureAt = i; break; }
             }
             if (closureAt >= 0) {
               const turn = records.slice(0, closureAt);

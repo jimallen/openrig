@@ -58,6 +58,7 @@ import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 // OF-69: launch refuses a seat folder that does not exist, so the fixture seats get a real one.
 const SEAT_DIR = existingRigRoot("project");
 
@@ -222,8 +223,8 @@ describe("SeatLifecycleService.launchFresh", () => {
     listProcesses = observe;
     const result = await service.launchFresh({ seatRef: seat.sessionName, fresh: true, stop: true, reason: "fresh occupant" });
     expect(result.ok).toBe(mode === "valid");
-    const current = sessionRegistry.getSessionsForRig(seat.rig.id).find(s => s.status === "running")!;
-    expect(current.id).not.toBe(seat.session!.id);
+    const current = must(sessionRegistry.getSessionsForRig(seat.rig.id).find(s => s.status === "running"));
+    expect(current.id).not.toBe(must(seat.session).id);
     expect(current.startupStatus).toBe(mode === "valid" ? "ready" : "attention_required");
     expect(new SqliteSeatReader(db).identityForNode(seat.node.id)?.verdict).toBe(mode === "valid" ? "verified" : "mismatch");
     expect(alive.has(seat.sessionName)).toBe(true);
@@ -298,14 +299,14 @@ describe("SeatLifecycleService.launchFresh", () => {
     const seat = seedSeat();
     alive.delete(seat.sessionName);
     livePanes.delete(seat.sessionName);
-    sessionRegistry.markDetached(seat.session!.id);
+    sessionRegistry.markDetached(must(seat.session).id);
     const result = await service.launchFresh({ seatRef: seat.sessionName, fresh: true, reason: "explicit fresh after process loss" });
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.supersededSessionIds).toContain(seat.session!.id);
+    expect(result.supersededSessionIds).toContain(must(seat.session).id);
     sessionRegistry.markDetached(result.sessionId);
     const history = sessionRegistry.getSessionsForRig(seat.rig.id);
-    expect(history.find((row) => row.id === seat.session!.id)?.status).toBe("superseded");
+    expect(history.find((row) => row.id === must(seat.session).id)?.status).toBe("superseded");
     expect(deriveRehydrateSessionIdByNode(history, [seat.node.id])[seat.node.id]).toBe(result.sessionId);
   });
 
@@ -316,7 +317,7 @@ describe("SeatLifecycleService.launchFresh", () => {
     if (!result.ok) return;
     // Reproduce the old build's unsuperseded detached predecessor after reboot. The predecessor is superseded now, and the guard keeps it so,
     // so the old build's row is put back by the fixture setter; the successor's move to detached is a legal one.
-    forceSessionStatus(sessionRegistry, seat.session!.id, "detached");
+    forceSessionStatus(sessionRegistry, must(seat.session).id, "detached");
     sessionRegistry.markDetached(result.sessionId);
     const history = sessionRegistry.getSessionsForRig(seat.rig.id);
     const recorded = readFreshOccupantRelations(new SqliteSessionRecords(db), new SqliteRigEventLog(db), seat.rig.id);
@@ -695,7 +696,7 @@ describe("SeatLifecycleService.launchFresh", () => {
 
   it.each(["probe failure", "collision"])("keeps a refused replacement degraded after stopping its occupant: %s", async (mode) => {
     const seat = seedSeat();
-    forceStartupStatus(sessionRegistry, seat.session!.id, "ready");
+    forceStartupStatus(sessionRegistry, must(seat.session).id, "ready");
     const sibling = rigRepo.addNode(seat.rig.id, mintLogicalId("dev.qa"), { runtime: "claude-code", cwd: SEAT_DIR });
     const siblingSession = sessionRegistry.registerSession(sibling.id, mintSessionName("dev-qa@fresh-rig"));
     forceSessionStatus(sessionRegistry, siblingSession.id, "running");
@@ -734,7 +735,7 @@ describe("SeatLifecycleService.launchFresh", () => {
   // new-session and startServer() each bring a server back.
   function modelServerLifetime() {
     const server = { up: true, starts: 0 };
-    const createSession = tmuxMocks.createSession.getMockImplementation()!;
+    const createSession = must(tmuxMocks.createSession.getMockImplementation());
     tmuxMocks.createSession.mockImplementation(async (...args) => {
       server.up = true;
       return createSession(...args);
@@ -764,7 +765,7 @@ describe("SeatLifecycleService.launchFresh", () => {
   describe("when stopping the managed occupant ends the tmux server", () => {
     it.each(["sole", "pair"] as const)("continues the requested fresh launch for a %s seat", async (shape) => {
       const seat = seedSeat();
-      const retiringGeneration = sessionRegistry.currentOccupantTenure(seat.node.id)!.generationUuid;
+      const retiringGeneration = must(sessionRegistry.currentOccupantTenure(seat.node.id)).generationUuid;
       if (shape === "pair") alive.add("dev-qa@fresh-rig");
       const server = modelServerLifetime();
 
@@ -777,7 +778,7 @@ describe("SeatLifecycleService.launchFresh", () => {
       expect(tmuxMocks.createSession).toHaveBeenCalledTimes(1);
       expect(alive.has(seat.sessionName)).toBe(true);
       expect(result.generation).not.toBe(retiringGeneration);
-      expect(result.supersededSessionIds).toContain(seat.session!.id);
+      expect(result.supersededSessionIds).toContain(must(seat.session).id);
       expect(sessionRegistry.getBindingForNode(seat.node.id)?.tmuxPane).toBe("%fresh");
     });
 
@@ -843,7 +844,7 @@ describe("SeatLifecycleService.launchFresh", () => {
     ])("keeps the transport refusal when %s", async (_label, afterStop) => {
       const seat = seedSeat();
       const server = modelServerLifetime();
-      const probe = tmuxMocks.probeSession.getMockImplementation()!;
+      const probe = must(tmuxMocks.probeSession.getMockImplementation());
       tmuxMocks.probeSession.mockImplementation(async (name: string) => {
         if (!server.up) afterStop();
         return probe(name);
@@ -884,7 +885,7 @@ describe("SeatLifecycleService.launchFresh", () => {
 
   it("stops exactly the managed pod-aware occupant, launches fresh, and preserves sibling/work state", async () => {
     const seat = seedSeat();
-    const retiringGeneration = sessionRegistry.currentOccupantTenure(seat.node.id)!.generationUuid;
+    const retiringGeneration = must(sessionRegistry.currentOccupantTenure(seat.node.id)).generationUuid;
     const sibling = rigRepo.addNode(seat.rig.id, mintLogicalId("dev.qa"), { runtime: "claude-code", cwd: SEAT_DIR });
     const siblingName = "dev-qa@fresh-rig";
     const siblingSession = sessionRegistry.registerSession(sibling.id, mintSessionName(siblingName));
@@ -1168,7 +1169,7 @@ describe("SeatLifecycleService.launchFresh", () => {
     const result = await service.launchFresh({ seatRef: "dev.impl", fresh: true, reason: "discard all history" });
     expect(result.ok).toBe(true);
     if (!result.ok) throw new Error(result.message);
-    expect(result.supersededSessionIds.sort()).toEqual([seat.session!.id, second.id].sort());
+    expect(result.supersededSessionIds.sort()).toEqual([must(seat.session).id, second.id].sort());
     expect(launchOpts).toEqual({ name: seat.sessionName, resumeToken: undefined });
   });
 
@@ -1251,21 +1252,21 @@ describe("SeatLifecycleService.launchFresh", () => {
 
   it("OF-30: a failed fresh launch is marked, so a later failed launch cannot read past it into the conversation it superseded", async () => {
     const seat = seedSeat();
-    forceStartupStatus(sessionRegistry, seat.session!.id, "ready", "2020-01-02T03:04:05.000Z");
-    updateResumeToken(sessionRegistry, seat.session!.id, "claude_id", "conversation-before-the-fresh-choice", "hook");
+    forceStartupStatus(sessionRegistry, must(seat.session).id, "ready", "2020-01-02T03:04:05.000Z");
+    updateResumeToken(sessionRegistry, must(seat.session).id, "claude_id", "conversation-before-the-fresh-choice", "hook");
     harnessResult = { ok: false, error: "binary missing" };
     const result = await service.launchFresh({ seatRef: seat.sessionName, fresh: true, stop: true, reason: "fresh that fails" });
     expect(result).toMatchObject({ ok: false, code: "startup_failed" });
-    const failedFresh = sessionRegistry.getSessionsForRig(seat.rig.id).find((row) => row.id !== seat.session!.id)!;
+    const failedFresh = must(sessionRegistry.getSessionsForRig(seat.rig.id).find((row) => row.id !== must(seat.session).id));
     expect(failedFresh).toMatchObject({ status: "exited", startupStatus: "failed", freshStart: true });
-    expect(sessionRegistry.getSessionsForRig(seat.rig.id).find((row) => row.id === seat.session!.id)).toMatchObject({ status: "superseded" });
+    expect(sessionRegistry.getSessionsForRig(seat.rig.id).find((row) => row.id === must(seat.session).id)).toMatchObject({ status: "superseded" });
 
     // ... then an ordinary launch that fails before ready and leaves no token.
     const later = sessionRegistry.registerSession(seat.node.id, mintSessionName(seat.sessionName));
     forceStartupStatus(sessionRegistry, later.id, "failed");
     forceSessionStatus(sessionRegistry, later.id, "running");
-    const rig = rigRepo.getRig(seat.rig.id)!;
-    const forecast = buildRestorePlanPreview(rig, null, previewSessionRows(new SqliteSessionRecords(db), rig, null), undefined, Date.now(), readFreshOccupantRelations(new SqliteSessionRecords(db), new SqliteRigEventLog(db), rig.rig.id)).nodes[0]!;
+    const rig = must(rigRepo.getRig(seat.rig.id));
+    const forecast = must(buildRestorePlanPreview(rig, null, previewSessionRows(new SqliteSessionRecords(db), rig, null), undefined, Date.now(), readFreshOccupantRelations(new SqliteSessionRecords(db), new SqliteRigEventLog(db), rig.rig.id)).nodes[0]);
     expect(forecast.intendedAction).toBe("awaiting-decision");
   });
 

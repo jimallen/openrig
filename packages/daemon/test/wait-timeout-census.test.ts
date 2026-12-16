@@ -659,7 +659,7 @@ describe("workspaces-o9o.179: no daemon test wait gives up without its evidence"
     expect(at(rows, "unscaled")).toEqual([]);   // part 3: every give-up asks a load-scaled bound, never the raw clock or a fixed count
     expect(at(rows, "evidenced").length).toBeGreaterThanOrEqual(40);   // the give-ups found, so a clean result is not a blind scanner
     // Rethrows hand back the failure the wait last saw (an assertion's diff; the CLI's own error after its retries), kept as it is.
-    expect(at(rows, "rethrow").sort()).toEqual(["helpers/eval-rig-session.ts:284", "pi-usage-cost.test.ts:175"]);
+    expect(at(rows, "rethrow").sort()).toEqual(["helpers/eval-rig-session.ts:285", "pi-usage-cost.test.ts:175"]);
     // workspaces-ktm: every wait that gives up throws waitTimedOut; what still falls through is exactly the named dwells, by file and
     // count (per file, so an edit that only moves lines does not break the pin).
     expect(fileCounts(at(rows, "fallthrough"))).toEqual(Object.fromEntries(Object.entries(DAEMON_DWELLS).map(([f, d]) => [f, d.count])));

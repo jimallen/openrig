@@ -23,6 +23,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 function setupDb(): Database.Database {
   const db = createFullTestDb();
   migrate(db, [workspacePrimitiveSchema]);
@@ -98,19 +99,19 @@ describe("RigSpecExporter", () => {
     const spec = exportLegacy(rig.id);
 
     // Node ids should be logical_ids like "orchestrator", not ULIDs
-    expect(spec.nodes[0]!.id).toBe("orchestrator");
-    expect(spec.nodes[1]!.id).toBe("worker");
+    expect(must(spec.nodes[0]).id).toBe("orchestrator");
+    expect(must(spec.nodes[1]).id).toBe("worker");
     // Definitely not DB primary keys
-    expect(spec.nodes[0]!.id).not.toBe(n1.id);
+    expect(must(spec.nodes[0]).id).not.toBe(n1.id);
   });
 
   it("exported edges use logical_ids for from/to", () => {
     const { rig } = seedRig();
     const spec = exportLegacy(rig.id);
 
-    expect(spec.edges[0]!.from).toBe("orchestrator");
-    expect(spec.edges[0]!.to).toBe("worker");
-    expect(spec.edges[0]!.kind).toBe("delegates_to");
+    expect(must(spec.edges[0]).from).toBe("orchestrator");
+    expect(must(spec.edges[0]).to).toBe("worker");
+    expect(must(spec.edges[0]).kind).toBe("delegates_to");
   });
 
   it("export excludes session IDs, resume tokens, binding data", () => {
@@ -134,7 +135,7 @@ describe("RigSpecExporter", () => {
     const { rig } = seedRig();
     const spec = exportLegacy(rig.id);
 
-    const orch = spec.nodes.find((n) => n.id === "orchestrator")!;
+    const orch = must(spec.nodes.find((n) => n.id === "orchestrator"));
     expect(orch.role).toBe("orchestrator");
     expect(orch.runtime).toBe("claude-code");
     expect(orch.model).toBe("opus");
@@ -154,7 +155,7 @@ describe("RigSpecExporter", () => {
     ).run("sess-new", n1.id, "r99-orchestrator", "running", "checkpoint_only", "2026-03-23 02:00:00");
 
     const spec = exportLegacy(rig.id);
-    const orch = spec.nodes.find((n) => n.id === "orchestrator")!;
+    const orch = must(spec.nodes.find((n) => n.id === "orchestrator"));
     expect(orch.restorePolicy).toBe("checkpoint_only"); // newest session wins
   });
 
@@ -166,7 +167,7 @@ describe("RigSpecExporter", () => {
     });
 
     const spec = exportLegacy(rig.id);
-    expect(spec.nodes[0]!.restorePolicy).toBe("relaunch_fresh");
+    expect(must(spec.nodes[0]).restorePolicy).toBe("relaunch_fresh");
   });
 
   it("export with multiple sessions: latest by createdAt wins", () => {
@@ -182,7 +183,7 @@ describe("RigSpecExporter", () => {
     ).run("s3", n2.id, "r99-worker", "idle", "resume_if_possible", "2026-03-23 02:00:00");
 
     const spec = exportLegacy(rig.id);
-    const worker = spec.nodes.find((n) => n.id === "worker")!;
+    const worker = must(spec.nodes.find((n) => n.id === "worker"));
     expect(worker.restorePolicy).toBe("relaunch_fresh"); // s2 is newest
   });
 
@@ -198,7 +199,7 @@ describe("RigSpecExporter", () => {
     ).run("ZZZZ_sess_second", n1.id, "r99-orchestrator", "running", "checkpoint_only", "2026-03-23 05:00:00");
 
     const spec = exportLegacy(rig.id);
-    const orch = spec.nodes.find((n) => n.id === "orchestrator")!;
+    const orch = must(spec.nodes.find((n) => n.id === "orchestrator"));
     // ZZZZ sorts after AAAA, so checkpoint_only should win
     expect(orch.restorePolicy).toBe("checkpoint_only");
   });
@@ -294,11 +295,11 @@ describe("RigSpecExporter (pod-aware)", () => {
     expect(spec.version).toBe("0.2");
     expect(spec.workspace).toBeUndefined();
     expect(spec.pods).toHaveLength(2);
-    const devPod = spec.pods.find((p) => p.id === "dev")!;
+    const devPod = must(spec.pods.find((p) => p.id === "dev"));
     expect(devPod).toBeDefined();
     expect(devPod.members).toHaveLength(2);
     expect(devPod.members.map((m) => m.id).sort()).toEqual(["impl", "qa"]);
-    expect(devPod.members[0]!.agentRef).toContain("agents/");
+    expect(must(devPod.members[0]).agentRef).toContain("agents/");
   });
 
   it("exports the persisted workspace declaration", () => {
@@ -325,18 +326,18 @@ describe("RigSpecExporter (pod-aware)", () => {
   it("pod-local edges use member-local ids", () => {
     const { rig } = seedPodRig();
     const spec = exporter.exportRig(rig.id) as import("../src/domain/rigspec-types.js").RigSpec;
-    const devPod = spec.pods.find((p) => p.id === "dev")!;
+    const devPod = must(spec.pods.find((p) => p.id === "dev"));
     expect(devPod.edges).toHaveLength(1);
-    expect(devPod.edges[0]!.from).toBe("impl");
-    expect(devPod.edges[0]!.to).toBe("qa");
+    expect(must(devPod.edges[0]).from).toBe("impl");
+    expect(must(devPod.edges[0]).to).toBe("qa");
   });
 
   it("cross-pod edges use qualified podId.memberId", () => {
     const { rig } = seedPodRig();
     const spec = exporter.exportRig(rig.id) as import("../src/domain/rigspec-types.js").RigSpec;
     expect(spec.edges).toHaveLength(1);
-    expect(spec.edges[0]!.from).toBe("dev.impl");
-    expect(spec.edges[0]!.to).toBe("arch.reviewer");
+    expect(must(spec.edges[0]).from).toBe("dev.impl");
+    expect(must(spec.edges[0]).to).toBe("arch.reviewer");
   });
 
   it("exports empty pods using persisted pod namespace instead of pod ULID", () => {
@@ -345,8 +346,8 @@ describe("RigSpecExporter (pod-aware)", () => {
 
     const spec = exporter.exportRig(rig.id) as import("../src/domain/rigspec-types.js").RigSpec;
     expect(spec.pods).toHaveLength(1);
-    expect(spec.pods[0]!.id).toBe("research");
-    expect(spec.pods[0]!.id).not.toBe(pod.id);
+    expect(must(spec.pods[0]).id).toBe("research");
+    expect(must(spec.pods[0]).id).not.toBe(pod.id);
   });
 
   it("round-trip: export -> serialize -> parse -> validate passes", () => {

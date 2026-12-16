@@ -26,6 +26,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
+import { must } from "./helpers/must.js";
 
 interface RestoreCheckJson {
   verdict: string;
@@ -162,7 +163,7 @@ describe("Restore check routes", () => {
 
   // These fixtures isolate other diagnostics from snapshot-availability/occupant failures.
   function seedCurrentSnapshot(rigId: string) {
-    const rig = rigRepo.getRig(mintRigId(rigId))!;
+    const rig = must(rigRepo.getRig(mintRigId(rigId)));
     const sessions = sessionRegistry.getSessionsForRig(mintRigId(rigId));
     return snapshotRepo.createSnapshot(mintRigId(rigId), "auto-pre-down", {
       rig: rig.rig, nodes: rig.nodes, edges: rig.edges, sessions, checkpoints: {},
@@ -198,7 +199,7 @@ describe("Restore check routes", () => {
     const before = db.prepare("SELECT COUNT(*) AS n FROM snapshots").get();
     const response = await app.request("/api/restore-check?rig=service-rig&compact=1&noQueue=true&noHooks=true");
     const body = (await response.json()) as RestoreCheckJson;
-    const check = body.checks.find((c: { check: string }) => c.check === "rig.service-rig.restore-preconditions")!;
+    const check = must(body.checks.find((c: { check: string }) => c.check === "rig.service-rig.restore-preconditions"));
     expect(response.status).toBe(200);
     expect(check.status).toBe("red");
     expect(check.evidence).toContain(`Snapshot ${selected.id}`);
@@ -217,10 +218,10 @@ describe("Restore check routes", () => {
     const before = db.prepare("SELECT COUNT(*) AS n FROM snapshots").get();
     const body = (await (await app.request("/api/restore-check?rig=changed-occupant&noQueue=true&noHooks=true")).json()) as RestoreCheckJson;
     expect(body.recovery.status).toBe("actionable");
-    const input = body.checks.find((c: { check: string }) => c.check.endsWith(".restore-preconditions"))!;
+    const input = must(body.checks.find((c: { check: string }) => c.check.endsWith(".restore-preconditions")));
     expect(input.status).toBe("yellow");
     expect(input.evidence).toContain("older occupant");
-    expect(body.recovery.actions[0]!.command).toBe("rig up --existing changed-occupant");
+    expect(must(body.recovery.actions[0]).command).toBe("rig up --existing changed-occupant");
     expect(db.prepare("SELECT COUNT(*) AS n FROM snapshots").get()).toEqual(before);
   });
 
@@ -311,7 +312,7 @@ describe("Restore check routes", () => {
       const res = await app.request("/api/restore-check?rig=outside-rig&noQueue=true&noHooks=true");
       expect(res.status).toBe(200);
       const body = (await res.json()) as RestoreCheckJson;
-      const spec = body.checks.find((c: { check: string }) => c.check === "rig.outside-rig.spec-present")!;
+      const spec = must(body.checks.find((c: { check: string }) => c.check === "rig.outside-rig.spec-present"));
       expect(spec).toEqual(expect.objectContaining({ status: "yellow", remediationSafe: true }));
       expect(spec.evidence).toContain("Not checked: no launch spec location could be established");
       expect(spec.evidence).toContain(path.join(sharedDocs, "rigs", "outside-rig", "rig.yaml"));
@@ -372,7 +373,7 @@ describe("Restore check routes", () => {
     const body = (await res.json()) as RestoreCheckJson;
 
     expect(body.verdict).toBe("not_restorable");
-    const notFound = body.checks.find((c: { check: string }) => c.check.includes("nonexistent"))!;
+    const notFound = must(body.checks.find((c: { check: string }) => c.check.includes("nonexistent")));
     expect(notFound).toBeDefined();
     expect(notFound.status).toBe("red");
   });
@@ -431,7 +432,7 @@ describe("Restore check routes", () => {
     try {
       const res = await app.request("/api/restore-check?rig=hooked-rig");
       const body = (await res.json()) as RestoreCheckJson;
-      const hook = body.checks.find((c: { check: string }) => c.check.includes(".hooks"))!;
+      const hook = must(body.checks.find((c: { check: string }) => c.check.includes(".hooks")));
 
       expect(res.status).toBe(200);
       expect(hook).toEqual(expect.objectContaining({
@@ -493,7 +494,7 @@ describe("Restore check routes", () => {
     expect(res.status).toBe(200);
 
     const body = (await res.json()) as RestoreCheckJson;
-    const startup = body.checks.find((c: { check: string }) => c.check === "seat.dev-impl@recoverable-rig.startup-context")!;
+    const startup = must(body.checks.find((c: { check: string }) => c.check === "seat.dev-impl@recoverable-rig.startup-context"));
 
     expect(startup).toEqual(expect.objectContaining({
       status: "red",
@@ -530,7 +531,7 @@ describe("Restore check routes", () => {
     expect(res.status).toBe(200);
 
     const body = (await res.json()) as RestoreCheckJson;
-    const startup = body.checks.find((c: { check: string }) => c.check === "seat.dev-impl@malformed-startup-rig.startup-context")!;
+    const startup = must(body.checks.find((c: { check: string }) => c.check === "seat.dev-impl@malformed-startup-rig.startup-context"));
 
     expect(startup).toEqual(expect.objectContaining({
       status: "yellow",
@@ -555,10 +556,10 @@ describe("Restore check routes", () => {
     const res = await app.request("/api/restore-check?rig=malformed-selection-rig&noQueue=true");
     expect(res.status).toBe(200);
     const body = (await res.json()) as RestoreCheckJson;
-    const hook = body.checks.find((c: { check: string }) => c.check === "seat.dev-impl@malformed-selection-rig.hooks")!;
+    const hook = must(body.checks.find((c: { check: string }) => c.check === "seat.dev-impl@malformed-selection-rig.hooks"));
     expect(hook.status).toBe("yellow");
     expect(hook.evidence).not.toContain("not selected");
-    expect(body.checks.find((c: { check: string }) => c.check.endsWith(".startup-context"))!.evidence).toContain("projection_entries_json");
+    expect(must(body.checks.find((c: { check: string }) => c.check.endsWith(".startup-context"))).evidence).toContain("projection_entries_json");
   });
 
   it("GET /api/restore-check does not false-green malformed startup_actions_json", async () => {
@@ -576,7 +577,7 @@ describe("Restore check routes", () => {
     expect(res.status).toBe(200);
 
     const body = (await res.json()) as RestoreCheckJson;
-    const startup = body.checks.find((c: { check: string }) => c.check === "seat.dev-impl@malformed-startup-actions-rig.startup-context")!;
+    const startup = must(body.checks.find((c: { check: string }) => c.check === "seat.dev-impl@malformed-startup-actions-rig.startup-context"));
 
     expect(startup).toBeDefined();
     expect(startup.status).not.toBe("green");
@@ -595,7 +596,7 @@ describe("Restore check routes", () => {
     const res = await app.request("/api/restore-check");
     const body = (await res.json()) as RestoreCheckJson;
 
-    const daemon = body.checks.find((c: { check: string }) => c.check === "daemon.reachable")!;
+    const daemon = must(body.checks.find((c: { check: string }) => c.check === "daemon.reachable"));
     expect(daemon).toBeDefined();
     expect(daemon.status).toBe("green");
     expect(daemon.evidence).toContain("Daemon running");
@@ -655,7 +656,7 @@ describe("Restore check routes", () => {
     expect(res.status).toBe(200);
 
     const body = (await res.json()) as RestoreCheckJson;
-    const check = body.checks.find((entry: { check: string }) => entry.check === "host.bootstrap-autostart.declaration")!;
+    const check = must(body.checks.find((entry: { check: string }) => entry.check === "host.bootstrap-autostart.declaration"));
     expect(check).toEqual(expect.objectContaining({
       status: "green",
     }));
@@ -681,7 +682,7 @@ describe("Restore check routes", () => {
     expect(res.status).toBe(200);
 
     const body = (await res.json()) as RestoreCheckJson;
-    const check = body.checks.find((entry: { check: string }) => entry.check === "host.bootstrap-autostart.declaration")!;
+    const check = must(body.checks.find((entry: { check: string }) => entry.check === "host.bootstrap-autostart.declaration"));
     expect(check).toEqual(expect.objectContaining({
       status: "green",
     }));
@@ -706,7 +707,7 @@ describe("Restore check routes", () => {
     expect(res.status).toBe(200);
 
     const body = (await res.json()) as RestoreCheckJson;
-    const check = body.checks.find((entry: { check: string }) => entry.check === "host.bootstrap-autostart.declaration")!;
+    const check = must(body.checks.find((entry: { check: string }) => entry.check === "host.bootstrap-autostart.declaration"));
     expect(check).toEqual(expect.objectContaining({
       status: "yellow",
     }));
@@ -724,7 +725,7 @@ describe("Restore check routes", () => {
     expect(res.status).toBe(200);
 
     const body = (await res.json()) as RestoreCheckJson;
-    const check = body.checks.find((entry: { check: string }) => entry.check === "host.bootstrap-autostart.declaration")!;
+    const check = must(body.checks.find((entry: { check: string }) => entry.check === "host.bootstrap-autostart.declaration"));
     expect(body.verdict).toBe("not_restorable");
     expect(check).toEqual(expect.objectContaining({
       status: "yellow",
@@ -744,7 +745,7 @@ describe("Restore check routes", () => {
     expect(res.status).toBe(200);
 
     const body = (await res.json()) as RestoreCheckJson;
-    const check = body.checks.find((entry: { check: string }) => entry.check === "host.bootstrap-autostart.declaration")!;
+    const check = must(body.checks.find((entry: { check: string }) => entry.check === "host.bootstrap-autostart.declaration"));
     expect(body.verdict).toBe("not_restorable");
     expect(check).toEqual(expect.objectContaining({
       status: "green",
@@ -786,7 +787,7 @@ describe("Restore check routes", () => {
         status: "red",
         remediation: "Check daemon logs with: rig daemon logs",
       }));
-      expect(body.checks[0]!.evidence).toContain("route boom");
+      expect(must(body.checks[0]).evidence).toContain("route boom");
       expect(body.repairPacket).toEqual([{
         step: 1,
         command: "Check daemon logs with: rig daemon logs",
@@ -807,7 +808,7 @@ describe("Restore check routes", () => {
 
     expect(body.verdict).toBe("not_restorable");
     expect(body.repairPacket).toBeInstanceOf(Array);
-    const blocker = body.repairPacket.find((s: { blocking: boolean }) => s.blocking)!;
+    const blocker = must(body.repairPacket.find((s: { blocking: boolean }) => s.blocking));
     expect(blocker).toBeDefined();
     expect(blocker.command).toContain("rig ps");
   });

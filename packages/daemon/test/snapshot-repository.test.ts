@@ -14,6 +14,7 @@ import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-repository.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { must } from "./helpers/must.js";
 
 function setupDb(): Database.Database {
   const db = createDb();
@@ -61,10 +62,10 @@ describe("SnapshotRepository", () => {
     const fetched = repo.getSnapshot(created.id);
 
     expect(fetched).not.toBeNull();
-    expect(fetched!.id).toBe(created.id);
-    expect(fetched!.status).toBe("complete");
-    expect(fetched!.createdAt).toBe(created.createdAt);
-    expect(fetched!.data.rig.name).toBe("r01");
+    expect(must(fetched).id).toBe(created.id);
+    expect(must(fetched).status).toBe("complete");
+    expect(must(fetched).createdAt).toBe(created.createdAt);
+    expect(must(fetched).data.rig.name).toBe("r01");
   });
 
   it("getSnapshot nonexistent -> null", () => {
@@ -84,7 +85,7 @@ describe("SnapshotRepository", () => {
 
     const latest = repo.getLatestSnapshot(mintRigId("rig-1"));
     expect(latest).not.toBeNull();
-    expect(latest!.id).toBe("snap-new");
+    expect(must(latest).id).toBe("snap-new");
   });
 
   it("same-second snapshots select and retain the last inserted capture", () => {
@@ -220,7 +221,7 @@ describe("SnapshotRepository", () => {
       const phase = vi.spyOn(selectionRepo, "findLatestRestoreUsable").mockImplementation((rigId) => {
         const actual = select(rigId);
         expect(actual?.id).toBe("selected");
-        writer.prepare("DELETE FROM snapshots WHERE id = ?").run(actual!.id);
+        writer.prepare("DELETE FROM snapshots WHERE id = ?").run(must(actual).id);
         return actual;
       });
       restorePhase = () => { phase.mockRestore(); };
@@ -289,7 +290,7 @@ describe("SnapshotRepository", () => {
 
     const preRestore = repo.listSnapshots(mintRigId("rig-1"), { kind: "pre_restore" });
     expect(preRestore).toHaveLength(1);
-    expect(preRestore[0]!.id).toBe("s2");
+    expect(must(preRestore[0]).id).toBe("s2");
   });
 
   it("listSnapshots with limit returns newest N in order", () => {
@@ -359,8 +360,8 @@ describe("SnapshotRepository", () => {
 
       const result = repo.findLatestRestoreUsable(mintRigId("rig-1"));
       expect(result).not.toBeNull();
-      expect(result!.id).toBe(auto.id);
-      expect(result!.kind).toBe("auto-pre-down");
+      expect(must(result).id).toBe(auto.id);
+      expect(must(result).kind).toBe("auto-pre-down");
     });
 
     it("returns latest manual when no auto-pre-down exists", () => {
@@ -368,8 +369,8 @@ describe("SnapshotRepository", () => {
 
       const result = repo.findLatestRestoreUsable(mintRigId("rig-1"));
       expect(result).not.toBeNull();
-      expect(result!.id).toBe(m.id);
-      expect(result!.kind).toBe("manual");
+      expect(must(result).id).toBe(m.id);
+      expect(must(result).kind).toBe("manual");
     });
 
     it("returns latest manual when multiple manuals exist (created_at DESC, id DESC)", () => {
@@ -378,7 +379,7 @@ describe("SnapshotRepository", () => {
       insertRaw("s3", "rig-1", "manual", JSON.stringify(dataWithSession()), "2026-04-28 09:00:00");
 
       const result = repo.findLatestRestoreUsable(mintRigId("rig-1"));
-      expect(result!.id).toBe("s2"); // newest by created_at
+      expect(must(result).id).toBe("s2"); // newest by created_at
     });
 
     it("prefers auto-pre-down over a newer manual snapshot", () => {
@@ -386,8 +387,8 @@ describe("SnapshotRepository", () => {
       insertRaw("manual-new", "rig-1", "manual", JSON.stringify(dataWithSession()), "2026-04-28 10:00:00");
 
       const result = repo.findLatestRestoreUsable(mintRigId("rig-1"));
-      expect(result!.id).toBe("auto-old");
-      expect(result!.kind).toBe("auto-pre-down");
+      expect(must(result).id).toBe("auto-old");
+      expect(must(result).kind).toBe("auto-pre-down");
     });
 
     it("selects an exact usable snapshot and discloses a newer alternative", () => {
@@ -473,29 +474,29 @@ describe("SnapshotRepository", () => {
 
       const result = repo.findLatestRestoreUsable(mintRigId("rig-1"));
       expect(result).not.toBeNull();
-      expect(result!.id).toBe(good.id);
+      expect(must(result).id).toBe(good.id);
     });
 
     it("skips a snapshot with missing sessionName on a session and considers next", () => {
       const broken = JSON.parse(JSON.stringify(dataWithSession())) as { sessions: { sessionName?: string }[] };
-      broken.sessions[0]!.sessionName = "";
+      must(broken.sessions[0]).sessionName = "";
       insertRaw("s-no-session-name", "rig-1", "manual", JSON.stringify(broken), "2026-04-28 11:00:00");
       const good = repo.createSnapshot(mintRigId("rig-1"), "manual", dataWithSession());
       db.prepare("UPDATE snapshots SET created_at = ? WHERE id = ?").run("2026-04-28 10:00:00", good.id);
 
       const result = repo.findLatestRestoreUsable(mintRigId("rig-1"));
-      expect(result!.id).toBe(good.id);
+      expect(must(result).id).toBe(good.id);
     });
 
     it("skips a snapshot with missing nodeId on a session and considers next", () => {
       const broken = JSON.parse(JSON.stringify(dataWithSession())) as { sessions: { nodeId?: string }[] };
-      delete broken.sessions[0]!.nodeId;
+      delete must(broken.sessions[0]).nodeId;
       insertRaw("s-no-node-id", "rig-1", "manual", JSON.stringify(broken), "2026-04-28 11:00:00");
       const good = repo.createSnapshot(mintRigId("rig-1"), "manual", dataWithSession());
       db.prepare("UPDATE snapshots SET created_at = ? WHERE id = ?").run("2026-04-28 10:00:00", good.id);
 
       const result = repo.findLatestRestoreUsable(mintRigId("rig-1"));
-      expect(result!.id).toBe(good.id);
+      expect(must(result).id).toBe(good.id);
     });
 
     it("returns null when no snapshot has restore-usable structural metadata", () => {
@@ -516,7 +517,7 @@ describe("SnapshotRepository", () => {
 
       const result = repo.findLatestRestoreUsable(mintRigId("rig-1"));
       expect(result).not.toBeNull();
-      expect(result!.id).toBe(s.id);
+      expect(must(result).id).toBe(s.id);
     });
 
     it("regression: findLatestAutoPreDown unchanged (still returns auto-pre-down only, no kind fallback)", () => {

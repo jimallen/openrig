@@ -18,6 +18,7 @@ import { execFileSync } from "node:child_process";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { stubOf } from "./helpers/tmux-stub.js";
+import { must } from "./helpers/must.js";
 
 // Verbatim 250-byte Codex 0.160.0 menu capture, SHA-256
 // 45c70fc01c7d33f4652c9d42523f631734c62aac76f449ff0f2c15e99680ac9b.
@@ -71,9 +72,9 @@ function mockTmux(overrides?: Partial<TmuxAdapter>): TmuxAdapter {
 function mockFs(files?: Record<string, string>): CodexAdapterFsOps & { _store: Record<string, string> } {
   const store: Record<string, string> = { ...files };
   return {
-    readFile: (p: string) => { if (p in store) return store[p]!; throw new Error(`Not found: ${p}`); },
-    readFileBytes: (p: string) => { if (p in store) return Buffer.from(store[p]!); throw new Error(`Not found: ${p}`); },
-    readPersonaRole: (p: string) => { if (!(p in store)) throw new Error(`Not found: ${p}`); const raw = Buffer.from(store[p]!); return { content: raw.toString("utf8"), raw, realPath: p }; },
+    readFile: (p: string) => { if (p in store) return must(store[p]); throw new Error(`Not found: ${p}`); },
+    readFileBytes: (p: string) => { if (p in store) return Buffer.from(must(store[p])); throw new Error(`Not found: ${p}`); },
+    readPersonaRole: (p: string) => { if (!(p in store)) throw new Error(`Not found: ${p}`); const raw = Buffer.from(must(store[p])); return { content: raw.toString("utf8"), raw, realPath: p }; },
     writeFile: (p: string, c: string) => { store[p] = c; },
     exists: (p: string) => p in store,
     mkdirp: () => {},
@@ -200,7 +201,7 @@ describe("Codex runtime adapter", () => {
       const tmux = mockTmux();
       const adapter = new CodexRuntimeAdapter({ tmux, fsOps: mockFs(), launchPath: selected + ":/usr/bin:/bin", sleep: async () => {} });
       await adapter.launchHarness(makeBinding(), { name: mintSessionName("operator@example-rig") });
-      const command = spyOf(tmux, "sendText").mock.calls[0]![1];
+      const command = must(spyOf(tmux, "sendText").mock.calls[0])[1];
       const output = execFileSync("/bin/sh", ["-c", command], { env: { ...process.env, PATH: stale + ":/usr/bin:/bin" }, encoding: "utf8" });
       expect(output).toBe("selected");
     } finally { fs.rmSync(root, { recursive: true, force: true }); }
@@ -448,7 +449,7 @@ describe("Codex runtime adapter", () => {
     const adapter = new CodexRuntimeAdapter({ tmux: mockTmux(), fsOps: fs });
     const result = await adapter.listInstalled(makeBinding());
     expect(result.length).toBeGreaterThan(0);
-    expect(result[0]!.category).toBe("skill");
+    expect(must(result[0]).category).toBe("skill");
   });
 
   // T10: deliverStartup does NOT execute startup actions
@@ -490,7 +491,7 @@ describe("Codex runtime adapter", () => {
     await adapter.deliverStartup([file], makeBinding());
 
     const store = fs._store;
-    const content = store["/project/AGENTS.md"]!;
+    const content = must(store["/project/AGENTS.md"]);
     expect(content).toContain("BEGIN OpenRig MANAGED BLOCK: openrig-start.md");
     expect(content).not.toContain("BEGIN OpenRig MANAGED BLOCK: using-openrig.md");
     expect(content).toContain("New guidance");
@@ -506,8 +507,8 @@ describe("Codex runtime adapter", () => {
     };
     const result = await adapter.deliverStartup([file], makeBinding());
     expect(result.failed).toHaveLength(1);
-    expect(result.failed[0]!.path).toBe("missing.md");
-    expect(result.failed[0]!.error).toContain("Not found");
+    expect(must(result.failed[0]).path).toBe("missing.md");
+    expect(must(result.failed[0]).error).toContain("Not found");
   });
 
   it("hands send_text startup files to the one send, and types nothing itself", async () => {
@@ -583,7 +584,7 @@ describe("Codex runtime adapter", () => {
     await adapter.deliverStartup([file], makeBinding());
 
     const store = fs._store;
-    const content = store["/project/AGENTS.md"]!;
+    const content = must(store["/project/AGENTS.md"]);
     const blockCount = (content.match(/BEGIN OpenRig MANAGED BLOCK/g) ?? []).length;
     expect(blockCount).toBe(1); // exactly one block, not two
   });
@@ -1541,9 +1542,9 @@ describe("Codex runtime adapter", () => {
     const content = store["/home/tester/.codex/config.toml"];
     expect(content).toContain('[projects."/tmp/workspace"]');
     expect(content).toContain('trust_level = "trusted"');
-    expect(content!.match(/\[mcp_servers\.exa\]/g)?.length ?? 0).toBe(1);
-    expect(content!.match(/\[mcp_servers\.context7\]/g)?.length ?? 0).toBe(1);
-    expect(content!.match(/BEGIN OPENRIG MANAGED CODEX CONFIG FRAGMENT: codex-default-config/g)?.length ?? 0).toBe(1);
+    expect(must(content).match(/\[mcp_servers\.exa\]/g)?.length ?? 0).toBe(1);
+    expect(must(content).match(/\[mcp_servers\.context7\]/g)?.length ?? 0).toBe(1);
+    expect(must(content).match(/BEGIN OPENRIG MANAGED CODEX CONFIG FRAGMENT: codex-default-config/g)?.length ?? 0).toBe(1);
   });
 
   // --- OPR.0.5.8.12: user-owned Codex tables survive projection ---
@@ -1583,7 +1584,7 @@ describe("Codex runtime adapter", () => {
     };
     const store = fsWithHome._store;
     const project = () => adapter.project(plan, makeBinding("/tmp/workspace"));
-    return Promise.resolve({ project, read: () => store["/home/tester/.codex/config.toml"]! });
+    return Promise.resolve({ project, read: () => must(store["/home/tester/.codex/config.toml"]) });
   }
 
   it("keeps a user-owned MCP table and its values when the fragment names the same table", async () => {
@@ -1654,7 +1655,7 @@ describe("Codex runtime adapter", () => {
 
     expect(afterSecond).toBe(afterFirst);
     expect(() => parseToml(afterSecond)).not.toThrow();
-    expect(afterSecond.match(/BEGIN OPENRIG MANAGED CODEX CONFIG FRAGMENT: codex-default-config/g)!.length).toBe(1);
+    expect(must(afterSecond.match(/BEGIN OPENRIG MANAGED CODEX CONFIG FRAGMENT: codex-default-config/g)).length).toBe(1);
     expect(parseCodexToml(afterSecond).mcp_servers?.["exa"]?.url)
       .toBe("https://exa.internal.example/mcp");
   });
@@ -1671,7 +1672,7 @@ describe("Codex runtime adapter", () => {
 
     expect(afterSecond).toBe(afterFirst);
     expect(afterSecond.startsWith(userConfig)).toBe(true);
-    expect(afterSecond.match(/BEGIN OPENRIG MANAGED CODEX CONFIG FRAGMENT: codex-default-config/g)!.length).toBe(1);
+    expect(must(afterSecond.match(/BEGIN OPENRIG MANAGED CODEX CONFIG FRAGMENT: codex-default-config/g)).length).toBe(1);
     expect(parseCodexToml(afterSecond).mcp_servers?.["dollar"]?.command).toBe("echo $$ $& $` $'");
   });
 
@@ -1768,8 +1769,8 @@ describe("Codex runtime adapter", () => {
     const result = await project();
     expect(result.projected).toEqual([]);
     expect(result.failed).toHaveLength(1);
-    expect(result.failed[0]!.error).toMatch(/root-level keys before its first table header/);
-    expect(result.failed[0]!.error).toMatch(/open a table first/);   // names the author's fix
+    expect(must(result.failed[0]).error).toMatch(/root-level keys before its first table header/);
+    expect(must(result.failed[0]).error).toMatch(/open a table first/);   // names the author's fix
     expect(read()).toBe(original);                                   // byte-unchanged
   });
 
@@ -1826,7 +1827,7 @@ describe("Codex runtime adapter", () => {
     const result = await project();
     expect(result.projected).toEqual([]);            // zero projected
     expect(result.failed).toHaveLength(1);           // one failed projection
-    expect(result.failed[0]!.error).toMatch(/not valid TOML on its own/);
+    expect(must(result.failed[0]).error).toMatch(/not valid TOML on its own/);
     expect(read()).toBe(original);                   // user file byte-unchanged
   });
 
@@ -1891,7 +1892,7 @@ describe("Codex runtime adapter", () => {
     const result = await project();
     expect(result.projected).toEqual([]);
     expect(result.failed).toHaveLength(1);
-    expect(result.failed[0]!.error).toMatch(/left unchanged/);
+    expect(must(result.failed[0]).error).toMatch(/left unchanged/);
     expect(read()).toBe(original);
   });
 

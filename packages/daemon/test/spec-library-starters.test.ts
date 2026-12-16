@@ -14,6 +14,7 @@ import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
+import { must } from "./helpers/must.js";
 
 const SPECS_ROOT = resolve(import.meta.dirname, "../specs");
 
@@ -161,7 +162,7 @@ function assertAcyclicLaunchDependencyGraph(file: string, parsed: Record<string,
   const queue = allIds.filter((id) => inDegree[id] === 0).sort();
   const visited: string[] = [];
   while (queue.length > 0) {
-    const current = queue.shift()!;
+    const current = must(queue.shift());
     visited.push(current);
     for (const next of (adjacency[current] ?? []).sort()) {
       inDegree[next] = (inDegree[next] ?? 1) - 1;
@@ -223,9 +224,9 @@ describe("Starter specs", () => {
     const starter = rigs.find((entry) => entry.name === "starter");
 
     expect(secretsManager).toBeDefined();
-    expect(secretsManager!.hasServices).toBe(true);
+    expect(must(secretsManager).hasServices).toBe(true);
     expect(starter).toBeDefined();
-    expect(starter!.hasServices).toBeFalsy();
+    expect(must(starter).hasServices).toBeFalsy();
   });
 
   it("secrets-manager rig uses canonical vault.specialist topology", () => {
@@ -234,14 +235,14 @@ describe("Starter specs", () => {
     const pods = parsed["pods"] as Record<string, unknown>[];
     expect(pods).toHaveLength(1);
 
-    const pod = pods[0]!;
+    const pod = must(pods[0]);
     expect(pod["id"]).toBe("vault");
     expect(pod["label"]).toBeDefined();
 
     const members = pod["members"] as Record<string, unknown>[];
     expect(members).toHaveLength(1);
-    expect(members[0]!["id"]).toBe("specialist");
-    expect(members[0]!["agent_ref"]).toContain("vault-specialist");
+    expect(must(members[0])["id"]).toBe("specialist");
+    expect(must(members[0])["agent_ref"]).toContain("vault-specialist");
 
     // Summary must explicitly mention the specialist
     const summary = (parsed["summary"] as string).toLowerCase();
@@ -325,13 +326,13 @@ describe("Starter specs", () => {
       const resources = (raw["resources"] ?? {}) as Record<string, unknown>;
       const guidance = resources["guidance"] as { path: string }[] | undefined;
       expect(guidance).toBeDefined();
-      expect(guidance!.length).toBeGreaterThan(0);
+      expect(must(guidance).length).toBeGreaterThan(0);
 
-      const roleEntry = guidance!.find((g) => g.path.includes("role.md"));
+      const roleEntry = must(guidance).find((g) => g.path.includes("role.md"));
       expect(roleEntry).toBeDefined();
 
       // Check the file exists on disk
-      const rolePath = join(agentDir, roleEntry!.path);
+      const rolePath = join(agentDir, must(roleEntry).path);
       expect(existsSync(rolePath)).toBe(true);
 
       // Check guidance/role.md is also wired through startup.files as required
@@ -339,8 +340,8 @@ describe("Starter specs", () => {
       const startupFiles = (startup["files"] as { path: string; required?: boolean; delivery_hint?: string }[]) ?? [];
       const startupRoleEntry = startupFiles.find((f) => f.path.includes("role.md"));
       expect(startupRoleEntry).toBeDefined();
-      expect(startupRoleEntry!.required).toBe(true);
-      expect(startupRoleEntry!.delivery_hint).toBe("send_text");
+      expect(must(startupRoleEntry).required).toBe(true);
+      expect(must(startupRoleEntry).delivery_hint).toBe("send_text");
     }
   });
 
@@ -403,7 +404,7 @@ describe("Starter specs", () => {
     for (const skillId of expectedSharedSkills) {
       const skill = sharedSkills.find((entry) => entry.id === skillId);
       expect(skill).toBeDefined();
-      expect(existsSync(join(SPECS_ROOT, "agents/shared", skill!.path, "SKILL.md"))).toBe(true);
+      expect(existsSync(join(SPECS_ROOT, "agents/shared", must(skill).path, "SKILL.md"))).toBe(true);
     }
     const deprecatedHaSkill = ["mental", "model", "ha"].join("-");
     expect(sharedSkills.map((entry) => entry.id)).not.toContain(deprecatedHaSkill);
@@ -424,10 +425,10 @@ describe("Starter specs", () => {
     for (const resourceId of ["claude-default-settings", "claude-default-mcp", "codex-default-config"]) {
       const resource = sharedRuntimeResources.find((entry) => entry.id === resourceId);
       expect(resource).toBeDefined();
-      expect(existsSync(join(SPECS_ROOT, "agents/shared", resource!.path))).toBe(true);
+      expect(existsSync(join(SPECS_ROOT, "agents/shared", must(resource).path))).toBe(true);
     }
     const claudeSettingsResource = sharedRuntimeResources.find((entry) => entry.id === "claude-default-settings");
-    const claudeSettings = JSON.parse(readFileSync(join(SPECS_ROOT, "agents/shared", claudeSettingsResource!.path), "utf-8")) as {
+    const claudeSettings = JSON.parse(readFileSync(join(SPECS_ROOT, "agents/shared", must(claudeSettingsResource).path), "utf-8")) as {
       permissions: { allow?: unknown; ask?: unknown; deny?: unknown; defaultMode?: string };
     };
     // OPR.0.4.8.2 agnostic rip-out: the fragment's 13-entry allow-list (assessment C1b) and the
@@ -606,7 +607,7 @@ describe("Starter specs", () => {
       function walk(node: unknown, idx: number): boolean {
         if (idx >= segments.length) return node !== undefined;
         if (!node || typeof node !== "object" || Array.isArray(node)) return false;
-        const seg = segments[idx]!;
+        const seg = must(segments[idx]);
         const map = node as Record<string, unknown>;
         if (seg === "*") {
           for (const v of Object.values(map)) {
@@ -746,18 +747,18 @@ describe("Starter specs", () => {
     const startupFiles = (startup["files"] as { path: string; required?: boolean; delivery_hint?: string }[]) ?? [];
     const roleStartup = startupFiles.find((f) => f.path.includes("role.md"));
     expect(roleStartup).toBeDefined();
-    expect(roleStartup!.required).toBe(true);
-    expect(roleStartup!.delivery_hint).toBe("send_text");
+    expect(must(roleStartup).required).toBe(true);
+    expect(must(roleStartup).delivery_hint).toBe("send_text");
     const contextStartup = startupFiles.find((f) => f.path.includes("context.md"));
     expect(contextStartup).toBeDefined();
-    expect(contextStartup!.required).toBe(true);
-    expect(contextStartup!.delivery_hint).toBe("send_text");
+    expect(must(contextStartup).required).toBe(true);
+    expect(must(contextStartup).delivery_hint).toBe("send_text");
 
     // Guidance references role.md
     const resources = (raw["resources"] ?? {}) as Record<string, unknown>;
     const guidance = resources["guidance"] as { path: string }[] | undefined;
     expect(guidance).toBeDefined();
-    const roleGuidance = guidance!.find((g) => g.path.includes("role.md"));
+    const roleGuidance = must(guidance).find((g) => g.path.includes("role.md"));
     expect(roleGuidance).toBeDefined();
 
     // Files exist on disk

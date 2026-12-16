@@ -17,6 +17,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 import { nodeLoopYield } from "../src/adapters/node-loop-yield.js";
+import { must } from "./helpers/must.js";
 interface SessionListItem {
   sessionName?: string;
   nodeId?: string;
@@ -97,7 +98,7 @@ describe("Session routes", () => {
     expect(res.status).toBe(200);
     const body = await readJson<SessionListItem[]>(res);
     expect(body).toHaveLength(1);
-    expect(body[0]!.sessionName).toBe("r01-dev1-impl");
+    expect(must(body[0]).sessionName).toBe("r01-dev1-impl");
   });
 
 
@@ -526,7 +527,7 @@ describe("Session routes", () => {
     // Verify restore.subset_completed emitted with both nodes
     const events = db.prepare("SELECT payload FROM events WHERE type = 'restore.subset_completed'").all() as { payload: string }[];
     expect(events).toHaveLength(1);
-    const payload = JSON.parse(events[0]!.payload) as { result: { nodes: { logicalId: string }[] } };
+    const payload = JSON.parse(must(events[0]).payload) as { result: { nodes: { logicalId: string }[] } };
     const eventIds = payload.result.nodes.map((n: { logicalId: string }) => n.logicalId).sort();
     expect(eventIds).toEqual(["dev.driver", "dev.guard"]);
   });
@@ -600,7 +601,7 @@ describe("Session routes", () => {
     const body = await readJson(res);
     expect(body.ok).toBe(false);
     const driver = body.launched.find((n: { logicalId: string; status: string }) => n.logicalId === "dev.driver");
-    expect(driver!.status).toBe("awaiting-decision");
+    expect(must(driver).status).toBe("awaiting-decision");
   });
 
   it("POST .../nodes/launch-subset rejects empty seats array", async () => {
@@ -655,10 +656,10 @@ describe("Session routes", () => {
     const body = await readJson<SessionListItem[]>(res);
     expect(Array.isArray(body)).toBe(true);
     expect(body).toHaveLength(1);
-    expect(body[0]!.nodeId).toBe(node.id);
-    expect(body[0]!.logicalId).toBe("dev.impl");
-    expect(body[0]!.nodeKind).toBe("agent");
-    expect(body[0]!.canonicalSessionName).toBe("dev-impl@test-rig");
+    expect(must(body[0]).nodeId).toBe(node.id);
+    expect(must(body[0]).logicalId).toBe("dev.impl");
+    expect(must(body[0]).nodeKind).toBe("agent");
+    expect(must(body[0]).canonicalSessionName).toBe("dev-impl@test-rig");
   });
 
   it("keeps permission observation off the fleet list and attaches it only to single-node detail", async () => {
@@ -676,7 +677,7 @@ describe("Session routes", () => {
 
     const list = await app.request(`/api/rigs/${rig.id}/nodes?full=true`);
     expect(list.status).toBe(200);
-    expect((await readJson<SessionListItem[]>(list))[0]!.permissionDrift).toBeUndefined();
+    expect(must((await readJson<SessionListItem[]>(list))[0]).permissionDrift).toBeUndefined();
     expect(diagnose).not.toHaveBeenCalled();
 
     const detail = await app.request(`/api/rigs/${rig.id}/nodes/${encodeURIComponent("dev.impl")}`);
@@ -704,13 +705,13 @@ describe("Session routes", () => {
 
     expect(res.status).toBe(200);
     const body = await readJson<SessionListItem[]>(res);
-    expect(body[0]!.agentActivity).toMatchObject({
+    expect(must(body[0]).agentActivity).toMatchObject({
       state: "running",
       reason: "mid_work_pattern",
       evidenceSource: "pane_heuristic",
       fallback: true,
     });
-    expect(typeof body[0]!.agentActivity.sampledAt).toBe("string");
+    expect(typeof must(body[0]).agentActivity.sampledAt).toBe("string");
     expect(capturePaneContent).toHaveBeenCalledWith("dev-impl@test-rig", 20);
   });
 
@@ -744,7 +745,7 @@ describe("Session routes", () => {
 
     expect(res.status).toBe(200);
     const body = await readJson<SessionListItem[]>(res);
-    expect(body[0]!.agentActivity).toMatchObject({
+    expect(must(body[0]).agentActivity).toMatchObject({
       state: "needs_input",
       reason: "permission_prompt",
       evidenceSource: "runtime_hook",
@@ -785,7 +786,7 @@ describe("Session routes", () => {
 
     expect(res.status).toBe(200);
     const body = await readJson<SessionListItem[]>(res);
-    expect(body[0]!.agentActivity).toMatchObject({
+    expect(must(body[0]).agentActivity).toMatchObject({
       state: "unknown",
       reason: "stale_runtime_hook",
       evidenceSource: "runtime_hook",
@@ -809,7 +810,7 @@ describe("Session routes", () => {
 
     expect(res.status).toBe(200);
     const body = await readJson<SessionListItem[]>(res);
-    expect(body[0]!.agentActivity).toMatchObject({
+    expect(must(body[0]).agentActivity).toMatchObject({
       state: "unknown",
       reason: "unsupported_attachment",
       evidenceSource: "external_cli",
@@ -833,7 +834,7 @@ describe("Session routes", () => {
 
     expect(res.status).toBe(200);
     const body = await readJson<SessionListItem[]>(res);
-    expect(body[0]!.agentActivity).toMatchObject({
+    expect(must(body[0]).agentActivity).toMatchObject({
       state: "unknown",
       reason: "no_runtime_hook",
       evidenceSource: "session_registry",
@@ -953,9 +954,9 @@ describe("Session routes", () => {
     expect(res.status).toBe(200);
     const body = await readJson(res);
     expect(body.peers).toHaveLength(1);
-    expect(body.peers[0]!.logicalId).toBe("dev.qa");
-    expect(body.peers[0]!.canonicalSessionName).toBe("dev-qa@test");
-    expect(body.peers[0]!.runtime).toBe("codex");
+    expect(must(body.peers[0]).logicalId).toBe("dev.qa");
+    expect(must(body.peers[0]).canonicalSessionName).toBe("dev-qa@test");
+    expect(must(body.peers[0]).runtime).toBe("codex");
   });
 
   it("node detail returns outgoing and incoming edges", async () => {
@@ -970,15 +971,15 @@ describe("Session routes", () => {
     const res = await app.request(`/api/rigs/${rig.id}/nodes/${encodeURIComponent("dev.impl")}`);
     const body = await readJson(res);
     expect(body.edges.outgoing).toHaveLength(1);
-    expect(body.edges.outgoing[0]!.kind).toBe("delegates_to");
-    expect(body.edges.outgoing[0]!.to.logicalId).toBe("dev.qa");
+    expect(must(body.edges.outgoing[0]).kind).toBe("delegates_to");
+    expect(must(body.edges.outgoing[0]).to.logicalId).toBe("dev.qa");
     expect(body.edges.incoming).toHaveLength(0);
 
     // Check from qa perspective
     const res2 = await app.request(`/api/rigs/${rig.id}/nodes/${encodeURIComponent("dev.qa")}`);
     const body2 = await readJson(res2);
     expect(body2.edges.incoming).toHaveLength(1);
-    expect(body2.edges.incoming[0]!.from.logicalId).toBe("dev.impl");
+    expect(must(body2.edges.incoming[0]).from.logicalId).toBe("dev.impl");
     expect(body2.edges.outgoing).toHaveLength(0);
   });
 

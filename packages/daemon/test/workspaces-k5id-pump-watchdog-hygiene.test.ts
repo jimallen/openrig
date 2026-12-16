@@ -55,6 +55,7 @@ import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { must } from "./helpers/must.js";
 const T0 = 9_000_000;
 const SEAT = "build-impl5@openrig";
 
@@ -372,7 +373,7 @@ describe("workspaces-k5id Claim 2 — stopped and archived rigs are not polled b
   });
 
   it("terminates pre-existing active jobs for stopped and archived rigs on boot, skips polling them, and re-arms on restart while honoring operator opt-out", async () => {
-    const dbPath = process.env["OPENRIG_DB"]!;
+    const dbPath = must(process.env["OPENRIG_DB"]);
     // Seed a database BEFORE daemon boot, mirroring a host with running, stopped, archived, empty, and opt-out rigs.
     const seed = createDb(dbPath);
     migrate(seed, ALL_MIGRATIONS);
@@ -402,7 +403,7 @@ describe("workspaces-k5id Claim 2 — stopped and archived rigs are not polled b
 
     const daemon = await createDaemon({ tmuxExec: () => Promise.resolve(""), dbPath });
     try {
-      const activeAnchors = () => daemon.deps.watchdogJobsRepo!
+      const activeAnchors = () => must(daemon.deps.watchdogJobsRepo)
         .listActive()
         .filter((j) => j.policy === PARKED_OWNER_POLICY_NAME)
         .map((j) => j.targetSession)
@@ -410,28 +411,28 @@ describe("workspaces-k5id Claim 2 — stopped and archived rigs are not polled b
 
       // At boot: ONLY active-rig is armed. Stopped, archived, empty, and operator-opted-out rigs have no active job.
       expect(activeAnchors()).toEqual([makeRigAnchor("active-rig")]);
-      expect(daemon.deps.watchdogJobsRepo!.getById("job-stop-stale")).toMatchObject({ state: "terminal", terminalReason: "rig_stopped" });
-      expect(daemon.deps.watchdogJobsRepo!.getById("job-arch-stale")).toMatchObject({ state: "terminal", terminalReason: "rig_stopped" });
-      expect(daemon.deps.watchdogJobsRepo!.getById("job-optout")).toMatchObject({ state: "stopped", terminalReason: "operator_stopped" });
+      expect(must(daemon.deps.watchdogJobsRepo).getById("job-stop-stale")).toMatchObject({ state: "terminal", terminalReason: "rig_stopped" });
+      expect(must(daemon.deps.watchdogJobsRepo).getById("job-arch-stale")).toMatchObject({ state: "terminal", terminalReason: "rig_stopped" });
+      expect(must(daemon.deps.watchdogJobsRepo).getById("job-optout")).toMatchObject({ state: "stopped", terminalReason: "operator_stopped" });
 
       // Scheduler tick polls ONLY active-rig; stopped/archived jobs never get last_evaluation_at stamped.
-      await daemon.deps.watchdogScheduler!.runTickNow();
-      expect(daemon.deps.watchdogJobsRepo!.getById("job-stop-stale")?.lastEvaluationAt).toBeNull();
-      expect(daemon.deps.watchdogJobsRepo!.getById("job-arch-stale")?.lastEvaluationAt).toBeNull();
-      const liveJob = daemon.deps.watchdogJobsRepo!.listActive().find((j) => j.targetSession === makeRigAnchor("active-rig"));
+      await must(daemon.deps.watchdogScheduler).runTickNow();
+      expect(must(daemon.deps.watchdogJobsRepo).getById("job-stop-stale")?.lastEvaluationAt).toBeNull();
+      expect(must(daemon.deps.watchdogJobsRepo).getById("job-arch-stale")?.lastEvaluationAt).toBeNull();
+      const liveJob = must(daemon.deps.watchdogJobsRepo).listActive().find((j) => j.targetSession === makeRigAnchor("active-rig"));
       expect(liveJob?.lastEvaluationAt).not.toBeNull();
 
       // Stopping active-rig's last seat terminates its parked-owner job before the next tick polls it.
       daemon.db.prepare("UPDATE sessions SET status = 'exited' WHERE id = 's-live'").run();
-      await daemon.deps.watchdogScheduler!.runTickNow();
+      await must(daemon.deps.watchdogScheduler).runTickNow();
       expect(activeAnchors()).toEqual([]);
-      expect(daemon.deps.watchdogJobsRepo!.getById(liveJob!.jobId)).toMatchObject({ state: "terminal", terminalReason: "rig_stopped" });
+      expect(must(daemon.deps.watchdogJobsRepo).getById(must(liveJob).jobId)).toMatchObject({ state: "terminal", terminalReason: "rig_stopped" });
 
       // Starting pda-qual again re-arms a fresh active parked-owner-consumer job, while optout-rig stays opted out.
       daemon.db.prepare("INSERT INTO sessions (id, node_id, session_name, status) VALUES ('s-stop-2', 'n-stop', 'dev-a@pda-qual', 'running')").run();
-      await daemon.deps.watchdogScheduler!.runTickNow();
+      await must(daemon.deps.watchdogScheduler).runTickNow();
       expect(activeAnchors()).toEqual([makeRigAnchor("pda-qual")]);
-      expect(daemon.deps.watchdogJobsRepo!.getById("job-optout")).toMatchObject({ state: "stopped", terminalReason: "operator_stopped" });
+      expect(must(daemon.deps.watchdogJobsRepo).getById("job-optout")).toMatchObject({ state: "stopped", terminalReason: "operator_stopped" });
 
       // Lifecycle events (rig.stopped) reconcile immediately without waiting for a scheduler tick.
       daemon.db.prepare("UPDATE sessions SET status = 'exited' WHERE id = 's-stop-2'").run();
@@ -440,14 +441,14 @@ describe("workspaces-k5id Claim 2 — stopped and archived rigs are not polled b
 
       // workspaces-ac3z: a partial stop (some sessions could not be killed) reconciles immediately too: the ones it ended are gone.
       daemon.db.prepare("INSERT INTO sessions (id, node_id, session_name, status) VALUES ('s-stop-3', 'n-stop', 'dev-a@pda-qual', 'running')").run();
-      await daemon.deps.watchdogScheduler!.runTickNow();
+      await must(daemon.deps.watchdogScheduler).runTickNow();
       expect(activeAnchors()).toEqual([makeRigAnchor("pda-qual")]);
       daemon.db.prepare("UPDATE sessions SET status = 'exited' WHERE id = 's-stop-3'").run();
       daemon.deps.eventBus.emit({ type: "rig.stop_partial", rigId: mintRigId("r-stop"), killFailures: 1 });
       expect(activeAnchors()).toEqual([]);
 
       // Archived namesake rig with stale status='running' does not keep a rig running or visible to diagnoseRig.
-      const policy = daemon.deps.watchdogPolicyEngine!.resolvePolicy(PARKED_OWNER_POLICY_NAME)!;
+      const policy = must(must(daemon.deps.watchdogPolicyEngine).resolvePolicy(PARKED_OWNER_POLICY_NAME));
       const archEval = await policy.evaluate(stubOf<PolicyJob>({ jobId: "probe-arch", policy: PARKED_OWNER_POLICY_NAME, target: { session: makeRigAnchor("old-rig") } }));
       expect(archEval).toMatchObject({ action: "skip", reason: "no-parked-owner" });
     } finally {
@@ -458,7 +459,7 @@ describe("workspaces-k5id Claim 2 — stopped and archived rigs are not polled b
   }, 60_000);
 
   it("workspaces-2frq (M16): node.launched event re-arms parked-owner-consumer immediately without waiting for a scheduler tick", async () => {
-    const dbPath = process.env["OPENRIG_DB"]!;
+    const dbPath = must(process.env["OPENRIG_DB"]);
     const seed = createDb(dbPath);
     migrate(seed, ALL_MIGRATIONS);
     seed.exec(`
@@ -470,7 +471,7 @@ describe("workspaces-k5id Claim 2 — stopped and archived rigs are not polled b
 
     const daemon = await createDaemon({ tmuxExec: () => Promise.resolve(""), dbPath });
     try {
-      const activeAnchors = () => daemon.deps.watchdogJobsRepo!
+      const activeAnchors = () => must(daemon.deps.watchdogJobsRepo)
         .listActive()
         .filter((j) => j.policy === PARKED_OWNER_POLICY_NAME)
         .map((j) => j.targetSession)
@@ -506,7 +507,7 @@ describe("workspaces-k5id Claim 2 — stopped and archived rigs are not polled b
     const jobsRepo = stubOf<WatchdogJobs>({
       listActive: () => activeJobs,
       markTerminal: (jobId, reason) => { terminated.push([jobId, reason]); },
-      findAutoRegistration: (_policy, target) => target === makeRigAnchor("live-rig") ? activeJobs[1]! : null,
+      findAutoRegistration: (_policy, target) => target === makeRigAnchor("live-rig") ? must(activeJobs[1]) : null,
       ensureAutoRegistration: (input) => {
         expect(input.intervalSeconds).toBe(PARKED_OWNER_INTERVAL_SECONDS);
         registered.push(input.targetSession);

@@ -23,6 +23,7 @@ import {
   parseWorkflowLibraryId,
 } from "../src/domain/spec-library-workflow-scanner.js";
 import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
+import { must } from "./helpers/must.js";
 
 const SAMPLE_SPEC = (id: string) => `workflow:
   id: ${id}
@@ -93,7 +94,7 @@ describe("scanWorkflowSpecs (Workflows in Spec Library v0)", () => {
 
     const entries = scanWorkflowSpecs({ specs: new SqliteWorkflowSpecs(db), workflowBuiltinSpecsDir: builtinDir });
     expect(entries).toHaveLength(1);
-    const entry = entries[0]!;
+    const entry = must(entries[0]);
     expect(entry.kind).toBe("workflow");
     expect(entry.name).toBe("alpha");
     expect(entry.sourceType).toBe("builtin");
@@ -111,8 +112,8 @@ describe("scanWorkflowSpecs (Workflows in Spec Library v0)", () => {
 
     const entries = scanWorkflowSpecs({ specs: new SqliteWorkflowSpecs(db), workflowBuiltinSpecsDir: builtinDir });
     expect(entries).toHaveLength(1);
-    expect(entries[0]!.sourceType).toBe("user_file");
-    expect(entries[0]!.isBuiltIn).toBe(false);
+    expect(must(entries[0]).sourceType).toBe("user_file");
+    expect(must(entries[0]).isBuiltIn).toBe(false);
   });
 
   it("treats sibling directory as NOT under builtin (path.sep boundary check)", () => {
@@ -127,7 +128,7 @@ describe("scanWorkflowSpecs (Workflows in Spec Library v0)", () => {
     cache.readThrough(path);
 
     const entries = scanWorkflowSpecs({ specs: new SqliteWorkflowSpecs(db), workflowBuiltinSpecsDir: builtinDir });
-    const entry = entries.find((e) => e.name === "sibling")!;
+    const entry = must(entries.find((e) => e.name === "sibling"));
     expect(entry.sourceType).toBe("user_file");
   });
 
@@ -137,8 +138,8 @@ describe("scanWorkflowSpecs (Workflows in Spec Library v0)", () => {
     cache.readThrough(path);
 
     const entries = scanWorkflowSpecs({ specs: new SqliteWorkflowSpecs(db), workflowBuiltinSpecsDir: null });
-    expect(entries[0]!.isBuiltIn).toBe(false);
-    expect(entries[0]!.sourceType).toBe("user_file");
+    expect(must(entries[0]).isBuiltIn).toBe(false);
+    expect(must(entries[0]).sourceType).toBe("user_file");
   });
 
   it("returns empty array gracefully when workflow_specs table is absent", () => {
@@ -193,9 +194,9 @@ describe("getWorkflowReview (Workflows in Spec Library v0)", () => {
       version: "1",
     });
     expect(review).not.toBeNull();
-    expect(review!.topology.nodes).toHaveLength(2);
-    expect(review!.topology.edges).toHaveLength(1);
-    expect(review!.topology.edges[0]).toEqual({
+    expect(must(review).topology.nodes).toHaveLength(2);
+    expect(must(review).topology.edges).toHaveLength(1);
+    expect(must(review).topology.edges[0]).toEqual({
       fromStepId: "step-1",
       toStepId: "step-2",
       routingType: "direct",
@@ -213,8 +214,8 @@ describe("getWorkflowReview (Workflows in Spec Library v0)", () => {
       name: "entry-terminal",
       version: "1",
     });
-    const step1 = review!.topology.nodes.find((n) => n.stepId === "step-1")!;
-    const step2 = review!.topology.nodes.find((n) => n.stepId === "step-2")!;
+    const step1 = must(must(review).topology.nodes.find((n) => n.stepId === "step-1"));
+    const step2 = must(must(review).topology.nodes.find((n) => n.stepId === "step-2"));
     expect(step1.isEntry).toBe(true);
     expect(step1.isTerminal).toBe(false);
     expect(step2.isEntry).toBe(false);
@@ -262,7 +263,7 @@ describe("getWorkflowReview — WF-4 C1 branch/terminal/optional-field projectio
     // builtin YAMLs are `id: <name>` version 1
     const review = getWorkflowReview({ specs: new SqliteWorkflowSpecs(db), workflowBuiltinSpecsDir: null, name, version: "1" });
     expect(review, `builtin ${name} projected`).not.toBeNull();
-    return review!;
+    return must(review);
   }
 
   it("SYNTHETIC branch: a step with next_hop.on is NOT terminal and emits a labeled 'branch' edge", () => {
@@ -290,9 +291,9 @@ describe("getWorkflowReview — WF-4 C1 branch/terminal/optional-field projectio
     const p = join(tmp, "c1-branch.yaml");
     writeFileSync(p, spec);
     cache.readThrough(p);
-    const review = getWorkflowReview({ specs: new SqliteWorkflowSpecs(db), workflowBuiltinSpecsDir: null, name: "c1-branch", version: "1" })!;
+    const review = must(getWorkflowReview({ specs: new SqliteWorkflowSpecs(db), workflowBuiltinSpecsDir: null, name: "c1-branch", version: "1" }));
 
-    const build = review.topology.nodes.find((n) => n.stepId === "build")!;
+    const build = must(review.topology.nodes.find((n) => n.stepId === "build"));
     expect(build.isTerminal).toBe(false); // the false-terminal defect, fixed
     const branchEdges = review.topology.edges.filter((e) => e.routingType === "branch");
     expect(branchEdges).toEqual([
@@ -336,17 +337,17 @@ describe("getWorkflowReview — WF-4 C1 branch/terminal/optional-field projectio
         { fromStepId: "verify", toStepId: "remediate", routingType: "branch", branchOn: "failed" },
       ]),
     );
-    const build = review.topology.nodes.find((n) => n.stepId === "build")!;
-    const verify = review.topology.nodes.find((n) => n.stepId === "verify")!;
+    const build = must(review.topology.nodes.find((n) => n.stepId === "build"));
+    const verify = must(review.topology.nodes.find((n) => n.stepId === "verify"));
     expect(build.isTerminal).toBe(false);
     expect(verify.isTerminal).toBe(false);
   });
 
   it("BUILTIN gated-release: projects the gate + harness node fields (present-when-declared)", () => {
     const review = reviewBuiltin("gated-release");
-    const signoff = review.topology.nodes.find((n) => n.stepId === "ship-signoff")!;
+    const signoff = must(review.topology.nodes.find((n) => n.stepId === "ship-signoff"));
     expect(signoff.gate).toBeDefined();
-    const build = review.topology.nodes.find((n) => n.stepId === "build")!;
+    const build = must(review.topology.nodes.find((n) => n.stepId === "build"));
     expect(build.harness).toBe("claude-code");
     // a node without a gate still omits the key entirely
     expect(Object.keys(build)).not.toContain("gate");
