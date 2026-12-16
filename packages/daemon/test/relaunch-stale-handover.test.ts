@@ -282,4 +282,14 @@ describe("workspaces-ulss: a handover file written more than a day before a fres
     expect(launched.handOver?.staleHandoverFile).toBeUndefined();
     expect(launched.handOver?.handoverFile).toBeUndefined();
   });
+
+  // workspaces-39r49 (L499, 865n): seat-lifecycle-service handover pointer declares messageClass "content".
+  it("handover pointer written on fresh relaunch records messageClass content", async () => {
+    launchOk = true;
+    writeHandover(HOUR);
+    const launched = await relaunch();
+    expect(launched.ok).toBe(true);
+    const rows = db.prepare("SELECT class FROM outbox_entries WHERE outbox_id LIKE 'handover-pointer-%'").all() as { class: string | null }[];
+    expect(rows).toEqual([{ class: "content" }]);
+  });
 });

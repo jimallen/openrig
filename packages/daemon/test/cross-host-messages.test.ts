@@ -300,6 +300,17 @@ describe("the far daemon's accept", () => {
     expect(rowCount(far.db)).toBe(1);
   });
 
+  // workspaces-39r49 (L499, 865n): /accept-bound sets targetNode.required=true so an unbound stored row conflicts instead of matching.
+  it("/accept-bound refuses a replay whose stored row has no bound target node", async () => {
+    const node = far.db.prepare("SELECT id FROM nodes WHERE logical_id = 'dev'").get() as { id: string };
+    const first = await post(far.app, "/api/messages/accept-bound", originBody({ targetNodeId: node.id }));
+    expect(first.status).toBe(200);
+    far.db.prepare("UPDATE outbox_entries SET target_node_id = NULL").run();
+    const replayBound = await post(far.app, "/api/messages/accept-bound", originBody({ targetNodeId: node.id }));
+    expect(replayBound.status).toBe(409);
+    expect(await replayBound.json()).toMatchObject({ code: "delivery_identity_conflict" });
+  });
+
   it("reads back an accepted id after its seat node has gone, without re-admitting it", async () => {
     const binding = await (await far.app.fetch(new Request(`http://far/api/messages/accept-bound?seat=${encodeURIComponent(FAR_SEAT)}`))).json() as { nodeId: string };
     const body = originBody({ targetNodeId: binding.nodeId });

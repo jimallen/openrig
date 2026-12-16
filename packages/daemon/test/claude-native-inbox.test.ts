@@ -735,6 +735,20 @@ describe("eligibility: every condition, or tmux (criteria 4 and 5)", () => {
     expect(f.writes).toHaveLength(1);
   });
 
+  // workspaces-39r49 (L499, 865n): ClaudeNativeInbox.deliver records the caller's declared messageClass on the claimed outbox row.
+  it("records the declared messageClass on the native delivery outbox row", async () => {
+    const f = make({ enabled: () => true });
+    await register(f);
+    const res = await f.inbox.deliver({
+      messageClass: "content", sessionName: SEAT, senderSession: SENDER, text: "class check",
+      endpoint: f.inbox.endpointFor(mintNodeId("node-a"))!,
+    });
+    expect(res).toMatchObject({ kind: "written" });
+    if (res.kind !== "written") return;
+    const stored = f.db.prepare("SELECT class FROM outbox_entries WHERE outbox_id = ?").get(res.outboxIds[0]!) as { class: string | null } | undefined;
+    expect(stored).toEqual({ class: "content" });
+  });
+
   it("isNativeSender still tells a person from an agent, for the sender notice", () => {
     const f = make();
     expect([f.inbox.isNativeSender(SENDER), f.inbox.isNativeSender("watchdog@system"), f.inbox.isNativeSender("operator-human@rig1"), f.inbox.isNativeSender(null)]).toEqual([true, true, false, false]);

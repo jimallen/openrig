@@ -417,6 +417,19 @@ it("refuses a repeated direct send whose recorded node has been removed", async 
   f.db.close();
 });
 
+// workspaces-39r49 (L499, 865n): transport held-row readback fails closed when the stored row's class is unreadable (storedIdentityOf returns null).
+it("the held-row readback fails closed on a row whose stored class is unreadable", async () => {
+  const f = queueFixture();
+  await f.guard.set(mintNodeId("a"), true, "person", "draft");
+  expect(await f.transport.send("worker@test", "body", { deliveryId: "held-unreadable-class", actorSession: "sender@test" }))
+    .toMatchObject({ ok: true, outcome: "retained" });
+  f.db.prepare("UPDATE outbox_entries SET class = 'unreadable-class' WHERE outbox_id = 'held-unreadable-class'").run();
+  expect(await f.transport.send("worker@test", "body", { deliveryId: "held-unreadable-class", actorSession: "sender@test", ownsOutboxRow: true }))
+    .toMatchObject({ ok: false, sent: false, reason: "delivery_identity_conflict" });
+  expect(f.writes).toEqual([]);
+  f.db.close();
+});
+
 describe("real queue transaction and retained delivery",()=>{
   async function createWithFullHeldQuota() {
     const f=queueFixture();

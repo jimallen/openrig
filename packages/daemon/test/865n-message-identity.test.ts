@@ -3,10 +3,15 @@
 // one difference gets one answer everywhere.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type Database from "better-sqlite3";
+import { Hono } from "hono";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { MessageStore, OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
+import { composeQueueRepository } from "../src/adapters/sqlite-queue-ports.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { EventBus } from "../src/domain/event-bus.js";
+import { queueRoutes } from "../src/routes/queue.js";
 import { decideMessageAcceptance, type AcceptInput, type PriorAcceptedMessage } from "../src/domain/seat-messaging/message-ledger.js";
 import {
   isSameMessage, storedIdentityOf, type ClaimedMessageIdentity, type StoredMessageIdentity,
@@ -146,6 +151,59 @@ describe("the outbox adapter's entry paths ask the rule (workspaces-865n)", () =
     outbox.retain({ outboxId: "r1", senderSession: "lead@rig", destinationSession: "dev@rig", body: "held", messageClass: "content" }, binding);
     expect(() => outbox.retain({ outboxId: "r1", senderSession: "lead@rig", destinationSession: "dev@rig", body: "held", messageClass: "nudge" }, binding))
       .toThrow(expect.objectContaining({ code: "delivery_identity_conflict" }));
+  });
+
+  // workspaces-39r49 (L499, 865n): pin MessageStore.accept required-node & far-binding terms and OutboxHandler.retain guard-binding term.
+  it("the pump's accept: requireTargetNode refuses a replay against an unbound stored row", () => {
+    store.accept({
+      id: messageId("m-req"), seat: "dev@rig", sender: "watchdog@system", body: "the alert", messageClass: "content",
+    }, targetNode.noLocalNode());
+    expect(() => store.accept({
+      id: messageId("m-req"), seat: "dev@rig", sender: "watchdog@system", body: "the alert", messageClass: "content",
+      requireTargetNode: true,
+    }, targetNode.node(mintNodeId("n-1")))).toThrow(expect.objectContaining({ code: "delivery_identity_conflict" }));
+  });
+
+  it("the pump's accept: farBinding refuses a replay naming a different farRequestedSeat", () => {
+    store.accept({
+      id: messageId("m-far"), seat: "dev@rig", sender: "watchdog@system", body: "the alert", messageClass: "content",
+      farRequestedSeat: "dev@far", farBindingMode: "far_unbound",
+    }, targetNode.noLocalNode());
+    expect(() => store.accept({
+      id: messageId("m-far"), seat: "dev@rig", sender: "watchdog@system", body: "the alert", messageClass: "content",
+      farRequestedSeat: "other@far", farBindingMode: "far_unbound",
+    }, targetNode.noLocalNode())).toThrow(expect.objectContaining({ code: "delivery_identity_conflict" }));
+  });
+
+  it("retention: a replay differing only in guardBinding is a delivery_identity_conflict", () => {
+    const bindingA = { nodeId: mintNodeId("n-1"), session: "dev@rig", occupant: "g1", pane: "%1" };
+    const bindingB = { nodeId: mintNodeId("n-1"), session: "dev@rig", occupant: "g2", pane: "%2" };
+    outbox.retain({ outboxId: "r-guard", senderSession: "lead@rig", destinationSession: "dev@rig", body: "held", messageClass: "content" }, bindingA);
+    expect(() => outbox.retain({ outboxId: "r-guard", senderSession: "lead@rig", destinationSession: "dev@rig", body: "held", messageClass: "content" }, bindingB))
+      .toThrow(expect.objectContaining({ code: "delivery_identity_conflict" }));
+  });
+
+  // workspaces-39r49 (L499, 865n): POST /api/queue/outbox/record declares messageClass "content".
+  it("POST /api/queue/outbox/record records messageClass content on the stored outbox row", async () => {
+    const bus = new EventBus(new SqliteRigEventLog(db));
+    const queueRepo = composeQueueRepository(db, bus);
+    queueRepo.attachOutbox(outbox, { fate: () => ({ kind: "gone" as const, reason: "fixture has no seat bindings" }) });
+    const app = new Hono();
+    app.use("*", async (c, next) => {
+      c.set("eventBus", bus);
+      c.set("queueRepo", queueRepo);
+      c.set("outboxHandler", outbox);
+      await next();
+    });
+    app.route("/api/queue", queueRoutes());
+    const res = await app.request("/api/queue/outbox/record", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-OpenRig-Session": "lead@rig" },
+      body: JSON.stringify({ destinationSession: "dev@rig", body: "manual audit row" }),
+    });
+    expect(res.status).toBe(201);
+    const rows = db.prepare("SELECT class FROM outbox_entries WHERE sender_session = 'lead@rig'").all() as { class: string | null }[];
+    expect(rows).toEqual([{ class: "content" }]);
   });
 
   describe("the read mapping: the anti-corruption step for a stored class", () => {
