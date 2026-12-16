@@ -76,7 +76,9 @@ export interface SeatGuardContext {
 /**
  * Outbound port: would the seat's installed guard refuse this argv if the seat typed it as a direct Bash command? A graph exec step
  * must be held to the same rules as the seat that writes it (the guard sees only `rig graph run …`, never a step's argv). An
- * implementation that cannot reach its guard refuses: the port never answers `allowed` without having asked. Asynchronous because
+ * implementation that cannot reach its guard refuses. The guard a composition root installs never answers `allowed` without having
+ * asked a guard; an optional guard that is not configured may allow, and is installed only composed beside one that always asks
+ * (workspaces-vqugr: the PreToolUse guard beside the rig-body guard). Asynchronous because
  * an implementation may run a guard process (workspaces-vqugr), which must not block the daemon.
  */
 export interface SeatGuard {

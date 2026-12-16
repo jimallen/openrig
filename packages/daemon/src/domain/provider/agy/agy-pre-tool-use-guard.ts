@@ -145,21 +145,26 @@ export function resolveAgyPreToolUseGuardForLaunch(opts: {
   readonly seatHome?: string | undefined;
   readonly daemonHome?: string | undefined;
   readonly forbiddenRoots?: readonly AgyPreToolUseGuardForbiddenRoot[] | undefined;
+  /** How refusals name the guard (workspaces-vqugr: the EDG seat guard reuses this check under its own name). */
+  readonly label?: string | undefined;
+  /** The bridge's inner timeout; agy's own by default (workspaces-vqugr: the EDG seat guard sets its own). */
+  readonly innerTimeoutMs?: number | undefined;
 }): AgyPreToolUseGuardResolution {
+  const label = opts.label ?? "agy PreToolUse guard";
   if (opts.setting.kind === "off") {
     return { ok: true, guard: null };
   }
   if (opts.setting.kind === "invalid") {
-    return { ok: false, error: `agy PreToolUse guard misconfigured: ${opts.setting.error}` };
+    return { ok: false, error: `${label} misconfigured: ${opts.setting.error}` };
   }
   if (!opts.bridgeScriptPath || !opts.bridgeScriptPath.startsWith("/")) {
-    return { ok: false, error: "agy PreToolUse guard bridge script path is missing or not absolute" };
+    return { ok: false, error: `${label} bridge script path is missing or not absolute` };
   }
   const bridgeCheck = opts.probe.checkReadableFile(opts.bridgeScriptPath);
   if (!bridgeCheck.ok) {
     return {
       ok: false,
-      error: `agy PreToolUse guard bridge "${opts.bridgeScriptPath}" is unavailable: ${bridgeCheck.reason}`,
+      error: `${label} bridge "${opts.bridgeScriptPath}" is unavailable: ${bridgeCheck.reason}`,
     };
   }
   const guardBinary = opts.setting.argv[0];
@@ -167,7 +172,7 @@ export function resolveAgyPreToolUseGuardForLaunch(opts: {
   if (!binaryCheck.ok) {
     return {
       ok: false,
-      error: `agy PreToolUse guard binary "${guardBinary}" is unavailable: ${binaryCheck.reason}`,
+      error: `${label} binary "${guardBinary}" is unavailable: ${binaryCheck.reason}`,
     };
   }
   const guardRealPath = binaryCheck.realPath ?? guardBinary;
@@ -184,7 +189,7 @@ export function resolveAgyPreToolUseGuardForLaunch(opts: {
   if (violation) {
     return {
       ok: false,
-      error: `agy PreToolUse guard binary "${guardBinary}" (resolved "${nodePath.resolve(guardRealPath)}") is inside seat-writable ${violation.label} "${violation.rootPath}" — refused`,
+      error: `${label} binary "${guardBinary}" (resolved "${nodePath.resolve(guardRealPath)}") is inside seat-writable ${violation.label} "${violation.rootPath}" — refused`,
     };
   }
   return {
@@ -192,7 +197,7 @@ export function resolveAgyPreToolUseGuardForLaunch(opts: {
     guard: {
       bridgeScriptPath: opts.bridgeScriptPath,
       guardArgv: opts.setting.argv,
-      innerTimeoutMs: AGY_PRE_TOOL_USE_GUARD_INNER_TIMEOUT_MS,
+      innerTimeoutMs: opts.innerTimeoutMs ?? AGY_PRE_TOOL_USE_GUARD_INNER_TIMEOUT_MS,
       hookTimeoutSec: AGY_PRE_TOOL_USE_GUARD_HOOK_TIMEOUT_SEC,
       ...(opts.seatHome && opts.daemonHome ? { seatHome: opts.seatHome, daemonHome: opts.daemonHome } : {}),
     },

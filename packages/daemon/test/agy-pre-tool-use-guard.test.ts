@@ -295,6 +295,19 @@ describe("workspaces-x0hp3 — domain policy & settings contract", () => {
     expect(AGY_PRE_TOOL_USE_GUARD_HOOK_TIMEOUT_SEC * 1000).toBeGreaterThan(AGY_PRE_TOOL_USE_GUARD_INNER_TIMEOUT_MS);
   });
 
+  it("names the agy guard and uses agy's timeout by default; a caller reusing the check passes its own (workspaces-vqugr)", () => {
+    const argvSetting: AgyPreToolUseGuardSetting = { kind: "argv", argv: ["/opt/bin/bash-guard"] };
+    const missing = makeFakeProbe({ checkExecutable: () => ({ ok: false, reason: "ENOENT" }) });
+    const agyDefault = resolveAgyPreToolUseGuardForLaunch({ setting: { kind: "invalid", error: "bad json" }, bridgeScriptPath: "/b.mjs", probe: makeFakeProbe() });
+    expect(agyDefault).toEqual({ ok: false, error: "agy PreToolUse guard misconfigured: bad json" });
+    const labelled = resolveAgyPreToolUseGuardForLaunch({ setting: argvSetting, bridgeScriptPath: "/b.mjs", probe: missing, label: "EDG PreToolUse guard" });
+    expect(labelled).toEqual({ ok: false, error: 'EDG PreToolUse guard binary "/opt/bin/bash-guard" is unavailable: ENOENT' });
+    const agyTimed = resolveAgyPreToolUseGuardForLaunch({ setting: argvSetting, bridgeScriptPath: "/b.mjs", probe: makeFakeProbe() });
+    expect(agyTimed.ok && agyTimed.guard?.innerTimeoutMs).toBe(AGY_PRE_TOOL_USE_GUARD_INNER_TIMEOUT_MS);
+    const ownTimed = resolveAgyPreToolUseGuardForLaunch({ setting: argvSetting, bridgeScriptPath: "/b.mjs", probe: makeFakeProbe(), innerTimeoutMs: 1234 });
+    expect(ownTimed.ok && ownTimed.guard?.innerTimeoutMs).toBe(1234);
+  });
+
   it("buildAgyHooksJson omits PreToolUse when unset and injects shell-quoted run_command hook when configured", () => {
     const withoutGuard = JSON.parse(buildAgyHooksJson({
       hookScriptPath: "/assets/agy-status-hook.mjs",

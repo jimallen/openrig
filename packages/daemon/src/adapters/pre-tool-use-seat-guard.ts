@@ -6,11 +6,14 @@
 //   - the setting is read with `parseAgyPreToolUseGuardCommand`, the parser `rig config set` validates with;
 //   - the guard is resolved with `resolveAgyPreToolUseGuardForLaunch`: the bridge must be readable, the guard binary executable,
 //     not group- or world-writable, and not inside the step's working directory;
+//     it names the guard as the EDG PreToolUse guard and takes this adapter's own inner timeout, so EDG refusals carry no agy
+//     wording and agy's hook timing can change without moving EDG's;
 //   - the guard is run by the bridge asset `agy-pre-tool-use-guard.mjs`: `shell: false`, a bounded inner timeout, and every
 //     failure of the guard (spawn error, timeout, non-zero exit, malformed output) answered as a deny.
 // The bridge's stdin is its own `run_command` shape, carrying the step's argv as one POSIX command line and the step's cwd.
 //
-// Unset: this guard asks nothing and allows; the rig-body guard composed beside it still applies (today's behaviour).
+// Unset: this guard asks nothing and allows. It is therefore only ever installed through `edgSeatGuard`, beside the rig-body guard,
+// which always asks (the SeatGuard port contract holds for the composed guard; today's behaviour).
 // Set but not runnable (invalid value, missing bridge, unusable binary, unreadable setting): every step is refused.
 // Anything the adapter cannot read from the bridge, or a bridge that does not answer in time, refuses the step.
 import { spawn } from "node:child_process";
@@ -28,6 +31,10 @@ import { posixCommandLine, RigBodySeatGuard } from "./rig-body-seat-guard.js";
 /** The settings key this guard reads. */
 export const EDG_PRE_TOOL_USE_GUARD_KEY = "policies.edg.pre_tool_use_guard";
 
+/** How refusals name this guard. */
+const EDG_PRE_TOOL_USE_GUARD_LABEL = "EDG PreToolUse guard";
+/** The bridge's own limit on one guard run. Set here, not borrowed from agy's hook timing, so tuning one leaves the other alone. */
+export const EDG_PRE_TOOL_USE_GUARD_INNER_TIMEOUT_MS = 5_000;
 /** Extra time the outer wait allows past the bridge's own inner timeout, so a slow guard is answered by the bridge first. */
 const OUTER_MARGIN_MS = 5_000;
 /** The bridge answers with one small JSON line; anything longer is not an answer this adapter reads. */
@@ -156,6 +163,8 @@ export class PreToolUseSeatGuard implements SeatGuard {
       bridgeScriptPath: this.opts.bridgeScriptPath,
       probe: this.opts.probe,
       forbiddenRoots: context.cwd !== null ? [{ label: "step working directory", path: context.cwd }] : [],
+      label: EDG_PRE_TOOL_USE_GUARD_LABEL,
+      innerTimeoutMs: EDG_PRE_TOOL_USE_GUARD_INNER_TIMEOUT_MS,
     });
     if (!resolution.ok) return refused(`${EDG_PRE_TOOL_USE_GUARD_KEY}: ${resolution.error}; graph exec steps are refused while the guard cannot run`);
     if (resolution.guard === null) return refused(`${EDG_PRE_TOOL_USE_GUARD_KEY} resolved to no guard although it is set; refused`);

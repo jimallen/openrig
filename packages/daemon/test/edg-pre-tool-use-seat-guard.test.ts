@@ -130,10 +130,19 @@ describe("PreToolUseSeatGuard: set but not runnable refuses every step", () => {
       const replaced = new PreToolUseSeatGuard({ ...c.make(), runner });
       const verdict = await replaced.verdictOn(harmless, noCwd);
       expect(verdict.kind).toBe("refused");
-      if (verdict.kind === "refused") expect(verdict.reason).toMatch(c.reason);
+      if (verdict.kind === "refused") {
+        expect(verdict.reason).toMatch(c.reason);
+        // DDD review F001: the EDG guard reuses the agy checks, but its refusals name the EDG setting, never agy.
+        expect(verdict.reason).not.toMatch(/agy/i);
+      }
       expect(runner.calls).toHaveLength(0);
     });
   }
+
+  it("names itself the EDG PreToolUse guard when the guard cannot run", async () => {
+    const verdict = await new PreToolUseSeatGuard({ ...optionsWith(JSON.stringify(["/nonexistent/vq-guard"])), runner: recordingRunner() }).verdictOn(harmless, noCwd);
+    expect(verdict.kind === "refused" ? verdict.reason : verdict.kind).toMatch(/^policies\.edg\.pre_tool_use_guard: EDG PreToolUse guard binary "\/nonexistent\/vq-guard" is unavailable/);
+  });
 
   it("refuses a guard inside the step's own working directory (the seat could rewrite it)", async () => {
     const cwd = mkdtempSync(path.join(tmpdir(), "vq-cwd-"));
@@ -153,8 +162,8 @@ describe("PreToolUseSeatGuard: set but not runnable refuses every step", () => {
     writeFileSync(file, "#!/bin/sh\nexit 3\n", { mode: 0o755 });
     chmodSync(file, 0o755);
     const verdict = await guardWith(JSON.stringify([file])).verdictOn(harmless, noCwd);
-    expect(verdict.kind).toBe("refused");
-    if (verdict.kind === "refused") expect(verdict.reason).toMatch(/exited with status 3/);
+    // The reason itself is asserted (allowed would print "allowed"), so a failure shows what the bridge answered.
+    expect(verdict.kind === "refused" ? verdict.reason : verdict.kind).toMatch(/exited with status 3/);
   });
 
   it("refuses an empty argv", async () => {
