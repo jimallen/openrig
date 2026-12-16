@@ -174,7 +174,7 @@ describe("A/B. every tmux the test tree starts passes -f /dev/null (workspaces-4
   // workspaces-4bq: the named exceptions no instrument above can read. A real-adapter test hands the product TmuxAdapter a real exec, so
   // its tmux commands are the adapter's own, built at run time, and its new-session carries no -f. Each is right without it because its
   // environment comes from privateTmuxEnv (HOME, XDG_CONFIG_HOME and TMUX_TMPDIR inside its own root, checked before any tmux starts),
-  // pinned per file by real-tmux-private-env.test.ts. The list is REAL_ADAPTER_TESTS, shared with that file, and exact.
+  // pinned per file by real-tmux-private-env-census.test.ts. The list is REAL_ADAPTER_TESTS, shared with that file, and exact.
   it("D. a test whose tmux commands are the product adapter's runs them under a pinned private env, and the list is exact", () => {
     const found = files.filter((f) => isRealAdapterTest(read(f))).sort();
     expect(found.length, "positive control: the real-adapter tests").toBeGreaterThanOrEqual(4);

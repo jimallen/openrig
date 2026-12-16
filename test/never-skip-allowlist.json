@@ -1350,7 +1350,7 @@
   "when": "findHc() !== null"
  },
  {
-  "file": "packages/daemon/test/test-tmux-no-user-config.test.ts",
+  "file": "packages/daemon/test/test-tmux-no-user-config-census.test.ts",
   "kind": "skipIf",
   "task": "C. a server the scaffold's wrapper starts loads no config planted in its HOME (workspaces-4bm)",
   "when": "!TMUX_BIN"

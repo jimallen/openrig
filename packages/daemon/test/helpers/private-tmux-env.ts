@@ -10,8 +10,8 @@ import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
 
 /**
  * Every test file whose tmux server the product TmuxAdapter starts with a real exec, repo-relative, with how many tmux environments
- * (one per describe that starts a server) it builds through privateTmuxEnv. Read by real-tmux-private-env.test.ts (each builds every
- * env here, before any tmux call) and by the tmux census (test-tmux-no-user-config.test.ts), which cannot read the adapter's
+ * (one per describe that starts a server) it builds through privateTmuxEnv. Read by real-tmux-private-env-census.test.ts (each builds every
+ * env here, before any tmux call) and by the tmux census (test-tmux-no-user-config-census.test.ts), which cannot read the adapter's
  * commands: they are built at run time and carry no -f. Both check the population against this list exactly.
  */
 export const REAL_ADAPTER_TESTS: Readonly<Record<string, number>> = {

@@ -31,7 +31,7 @@ function waitGoneCalls(file: string): { line: string; bound: string }[] {
 }
 
 describe("every waitGone caller takes a load-scaled bound", () => {
-  const files = sources(TEST_DIR).filter((f) => !f.endsWith("orphan-reaper-bounds.test.ts"));
+  const files = sources(TEST_DIR).filter((f) => !f.endsWith("orphan-reaper-bounds-census.test.ts"));
   const calls = files.flatMap((f) => waitGoneCalls(f).map((c) => ({ file: f.slice(TEST_DIR.length), ...c })));
 
   it("the reader finds a literal bound and a scaled one (positive and negative control), and the census population is printed", () => {
