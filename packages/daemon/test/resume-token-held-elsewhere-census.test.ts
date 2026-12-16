@@ -320,7 +320,7 @@ describe("restore: a snapshot whose seats would resume one shared token is refus
   const shared = (r: ReturnType<typeof validatePreRestore>) => r.blockers.filter((b) => b.code === "shared_resume_token");
 
   it("two seats share a token: one blocker naming both seats and the remedy", () => {
-    const { data } = captured((w) => share(w, w.a.sessionId, w.b.sessionId));
+    const { data } = captured((w) => { share(w, w.a.sessionId, w.b.sessionId); });
     expect(shared(validatePreRestore(data, {}))).toEqual([{
       code: "shared_resume_token", severity: "critical", target: "snapshot.sessions",
       message: "Restore refused: seats dev.a and dev.b would resume the same conversation (they share one resume token).",
@@ -364,12 +364,12 @@ describe("restore: a snapshot whose seats would resume one shared token is refus
   });
 
   it("one of them listed with --fresh: nothing shared is resumed, no blocker", () => {
-    const { data } = captured((w) => share(w, w.a.sessionId, w.b.sessionId));
+    const { data } = captured((w) => { share(w, w.a.sessionId, w.b.sessionId); });
     expect(shared(validatePreRestore(data, { freshLogicalIds: [mintLogicalId("dev.b")] }))).toEqual([]);
   });
 
   it("different tokens, or a token held by one seat: no blocker", () => {
-    expect(shared(validatePreRestore(captured((w) => share(w, w.a.sessionId)).data, {}))).toEqual([]);
+    expect(shared(validatePreRestore(captured((w) => { share(w, w.a.sessionId); }).data, {}))).toEqual([]);
     const { data } = captured((w) => {
       share(w, w.a.sessionId);
       w.db.prepare("UPDATE sessions SET resume_type = 'codex_id', resume_token = ? WHERE id = ?").run(OTHER, w.b.sessionId);

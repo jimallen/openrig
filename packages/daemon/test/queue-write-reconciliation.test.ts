@@ -236,9 +236,9 @@ describe("queue unknown-write reconciliation", () => {
       await Promise.all(requests);
       // Delivery can finish after the response; keep the fixture DB open for it.
       const deliveredId = recipientId ?? h.rows().find((r) => r.qitem_id !== "qitem-source")?.qitem_id;
-      if (deliveredId) await vi.waitFor(() => expect(h.repo.getById(mintQitemId(deliveredId))?.lastNudgeResult).toBe("verified"));
+      if (deliveredId) await vi.waitFor(() => { expect(h.repo.getById(mintQitemId(deliveredId))?.lastNudgeResult).toBe("verified"); });
       server.closeAllConnections();
-      await new Promise<void>((resolve) => server.close(() => resolve()));
+      await new Promise<void>((resolve) => server.close(() => { resolve(); }));
     }
   });
 
@@ -367,7 +367,7 @@ describe("queue unknown-write reconciliation", () => {
       else expect(first.stdout).toEqual([]);
     } finally {
       server.closeAllConnections();
-      await new Promise<void>((resolve) => server.close(() => resolve()));
+      await new Promise<void>((resolve) => server.close(() => { resolve(); }));
     }
   });
 

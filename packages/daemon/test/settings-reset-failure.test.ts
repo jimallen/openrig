@@ -5,13 +5,13 @@ import path from "node:path";
 import { openSettingsStore } from "../src/adapters/node-settings-file.js";
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "opr-reset-"));
-afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
+afterEach(() => { fs.rmSync(root, { recursive: true, force: true }); });
 
 it("propagates a real filesystem reset failure without deleting the retained entry", () => {
   const config = path.join(root, "config.json");
   fs.mkdirSync(config, { recursive: true });
   fs.writeFileSync(path.join(config, "retained"), "keep");
-  expect(() => openSettingsStore(config).reset()).toThrow();
+  expect(() => { openSettingsStore(config).reset(); }).toThrow();
   expect(fs.readFileSync(path.join(config, "retained"), "utf8")).toBe("keep");
 });
 
@@ -22,5 +22,5 @@ it("still resets an existing file and treats a missing file as already reset", (
   const store = openSettingsStore(config);
   store.reset();
   expect(fs.existsSync(config)).toBe(false);
-  expect(() => store.reset()).not.toThrow();
+  expect(() => { store.reset(); }).not.toThrow();
 });

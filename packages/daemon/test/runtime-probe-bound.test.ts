@@ -417,7 +417,7 @@ describe("a row that fails before its own last lines still leaves nothing behind
     const dir = fixtureDir("runtime-probe-bound-reuse-");
     // A process that does not name the directory: only its record could select it.
     const other = spawn("sleep", ["60"], { stdio: "ignore" });
-    const exited: Promise<string | null> = new Promise((resolve) => other.once("exit", (_code, signal) => resolve(signal)));
+    const exited: Promise<string | null> = new Promise((resolve) => other.once("exit", (_code, signal) => { resolve(signal); }));
     const otherPid = requiredFixturePid(other.pid, "fixture process did not start");
     const token = realToken(otherPid);
     expect(token, "positive control: its start token is readable").not.toBe("");
@@ -435,7 +435,7 @@ describe("a row that fails before its own last lines still leaves nothing behind
     const dir = fixtureDir("runtime-probe-bound-flip-");
     // Named by its arguments (the directory), not recorded: only the check right before the signal can refuse it.
     const named = spawn(process.execPath, ["-e", "setInterval(()=>{},1000)", dir], { stdio: "ignore" });
-    const exited: Promise<string | null> = new Promise((resolve) => named.once("exit", (_code, signal) => resolve(signal)));
+    const exited: Promise<string | null> = new Promise((resolve) => named.once("exit", (_code, signal) => { resolve(signal); }));
     const token = realToken(named.pid!);
     expect(token, "positive control: its start token is readable").not.toBe("");
     let reads = 0;
@@ -588,7 +588,7 @@ describe("the after-row cleanup stops every fixture process whatever the host's 
     const loop = spawn("/bin/sh", ["-c", LOOP, "n4p", dirs[1]!], { stdio: "ignore" });
     expect(namedPids(dirs[1]!), "positive control: the second directory's fixture runs").toEqual([loop.pid]);
     const failFirst = (dir: string) => { if (dir === dirs[0]) throw new Error("the first directory's cleanup failed"); return stopFixtureProcesses(dir); };
-    expect(() => stopEveryFixture(dirs, failFirst)).toThrow(/failed for 1 of 2 fixture directories/);
+    expect(() => { stopEveryFixture(dirs, failFirst); }).toThrow(/failed for 1 of 2 fixture directories/);
     await untilNone(() => namedPids(dirs[1]!), "the second directory's fixture");
   });
 

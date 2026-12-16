@@ -438,7 +438,7 @@ describe("S19 (workspaces-pocg.9.65): WorkflowProjector persistence boundary", (
     };
     runtime.instanceStore.updateFrontier = (...args) => {
       linearOps.push(`updateFrontier:inTxn=${String(db.inTransaction)}`);
-      return origUpdateFrontier(...args);
+      origUpdateFrontier(...args);
     };
 
     subscriberTypes.length = 0;
@@ -513,7 +513,7 @@ describe("S19 (workspaces-pocg.9.65): WorkflowProjector persistence boundary", (
     };
     runtime.instanceStore.updateFrontier = (...args) => {
       dagHandoffOps.push("updateFrontier");
-      return origUpdateFrontier(...args);
+      origUpdateFrontier(...args);
     };
     subscriberTypes.length = 0;
     const seqBeforeDagHandoff = maxSeq();
@@ -550,7 +550,7 @@ describe("S19 (workspaces-pocg.9.65): WorkflowProjector persistence boundary", (
     };
     runtime.instanceStore.updateFrontier = (...args) => {
       dagOps.push("updateFrontier");
-      return origUpdateFrontier(...args);
+      origUpdateFrontier(...args);
     };
     runtime.instanceStore.listFailureOccurrences = (...args) => {
       inTxnReads.push({ fn: "listFailureOccurrences", inTxn: db.inTransaction });

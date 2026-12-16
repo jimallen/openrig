@@ -60,7 +60,7 @@ function runHook(path: string, payload: Record<string, unknown>, asPlugin: boole
     let out = "";
     child.stdout.on("data", (c: Buffer | string) => { out += typeof c === "string" ? c : c.toString("utf8"); });
     child.on("error", fail);
-    child.on("close", () => done(out));
+    child.on("close", () => { done(out); });
     child.stdin.end(JSON.stringify({ session_id: "claude-session-o9o33", cwd: project, ...payload }));
   });
 }
@@ -106,14 +106,14 @@ beforeEach(async () => {
       res.end(JSON.stringify(req.url === "/api/activity/question-wait" ? { ok: true, action: "none", why: "test" } : { ok: true }));
     });
   });
-  await new Promise<void>((r) => server.listen(0, "127.0.0.1", () => r()));
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", () => { r(); }));
   const address = server.address();
   if (!address || typeof address === "string") throw new Error("expected a TCP listener");
   baseUrl = `http://127.0.0.1:${String(address.port)}`;
 });
 
 afterEach(async () => {
-  await new Promise<void>((r) => server.close(() => r()));
+  await new Promise<void>((r) => server.close(() => { r(); }));
   rmSync(root, { recursive: true, force: true });
 });
 

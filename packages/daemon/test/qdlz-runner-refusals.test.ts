@@ -26,7 +26,7 @@ async function waitUntil(predicate: () => boolean, output: () => string) {
 }
 async function stop(child: ChildProcess) {
   if (child.exitCode !== null || child.signalCode !== null) return;
-  const exited: Promise<void> = new Promise(resolveExit => child.once("exit", () => resolveExit()));
+  const exited: Promise<void> = new Promise(resolveExit => child.once("exit", () => { resolveExit(); }));
   child.kill("SIGTERM");
   await exited;
 }
@@ -77,7 +77,7 @@ for (const runner of ["stub", "pi"] as const) {
       await stop(denied);
     } finally {
       for (const child of children) await stop(child);
-      await new Promise<void>((resolveClose, reject) => server.close(error => error ? reject(error) : resolveClose()));
+      await new Promise<void>((resolveClose, reject) => { server.close(error => { if (error) reject(error); else resolveClose(); }); });
       rmSync(home, { recursive: true, force: true });
     }
   }, 60_000 * MAX_LOAD_SCALE);

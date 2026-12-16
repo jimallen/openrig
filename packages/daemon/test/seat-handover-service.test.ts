@@ -418,7 +418,7 @@ describe("SeatHandoverService", () => {
         return { checks: { lease: judgeLeases(await readLeasesOnce(() => leases.leases(SEAT)), input.despite), children: children(input.despite) }, warnings };
       },
     });
-    const heldLease = async () => expect((await leases.acquire(SEAT, { holder: "ui-test-host", pid: process.pid, reason: "UI tests" })).ok).toBe(true);
+    const heldLease = async () => { expect((await leases.acquire(SEAT, { holder: "ui-test-host", pid: process.pid, reason: "UI tests" })).ok).toBe(true); };
     const handover = (svc: SeatHandoverService, extra: Partial<Parameters<SeatHandoverService["handover"]>[0]> = {}) =>
       svc.handover({ seatRef: SEAT, reason: "context-wall", source: "fresh", operator: "orch-lead@seat-rig", ...extra });
 
@@ -985,7 +985,7 @@ describe("SeatHandoverService", () => {
       ["activityOracle.declareOccupantSwap", () => { declareOccupantSwap.mockImplementation(() => throwAfterCommit("oracle")); return newService(); }],
       ["eventBus.notifySubscribers", () => {
         const original = eventBus.notifySubscribers.bind(eventBus);
-        vi.spyOn(eventBus, "notifySubscribers").mockImplementation((event) => event.type === "seat.handover_completed" ? throwAfterCommit("notify") : original(event));
+        vi.spyOn(eventBus, "notifySubscribers").mockImplementation((event) => { if (event.type === "seat.handover_completed") throwAfterCommit("notify"); else original(event); });
         return newService();
       }],
       ["statusService.getStatus", () => {
@@ -1759,7 +1759,7 @@ describe("SeatHandoverService", () => {
     });
 
     const pending = service.handover({ seatRef: "dev-impl@seat-rig", reason: "context-wall", source: "fresh" });
-    await vi.waitFor(() => expect(checkReady).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => { expect(checkReady).toHaveBeenCalledTimes(1); });
     expect(store.readCurrent(node.id)).toBeNull();
     expect(store.recordGeneration(generation, observeCodexSandbox(" -s danger-full-access"))).toBe(false);
     releaseReady();

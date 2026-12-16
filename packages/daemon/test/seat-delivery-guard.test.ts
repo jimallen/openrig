@@ -135,7 +135,7 @@ describe("delivery pause and durable custody", () => {
     const { db, targets, outbox } = fixture();
     for(let i=0;i<100;i++) outbox.retain({ messageClass: "content", outboxId: `h${String(i)}`, senderSession: "s", destinationSession:"a", body:`body${String(i)}` },targets["a"]!);
     const next={outboxId:"next",senderSession:"s",destinationSession:"a",body:"new",messageClass:"content" as const};
-    expect(() => db.transaction(() => { outbox.retain(next,targets["a"]!); })()).toThrow("quota");
+    expect(() => { db.transaction(() => { outbox.retain(next,targets["a"]!); })(); }).toThrow("quota");
     expect(outbox.getById("next")).toBeNull();
     for(const id of ["committed1","committed2"]) { outbox.record({...next,outboxId:id,body:id}, targetNode.node(mintNodeId("a")));outbox.claimForDelivery(id);outbox.retain({...next,outboxId:id,body:id},targets["a"]!,true); }
     expect(outbox.heldForNode(mintNodeId("a"),100).total).toBe(102);expect(outbox.heldForNode(mintNodeId("a"),100).truncated).toBe(true);
@@ -471,7 +471,7 @@ describe("real queue transaction and retained delivery",()=>{
     await f.guard.set(mintNodeId("a"),true,"person","draft");
     const {created,closed}=await f.repo.handoff({qitemId:source.qitemId,fromSession:"relay@test",toSession:"worker@test"});
     expect(closed.state).toBe("handed-off");expect(created.state).toBe("pending");
-    await vi.waitFor(()=>expect(f.repo.getById(created.qitemId)!.lastNudgeResult).toBe("retained:typing_guard"));
+    await vi.waitFor(()=> { expect(f.repo.getById(created.qitemId)!.lastNudgeResult).toBe("retained:typing_guard"); });
     const held=f.outbox.heldForNode(mintNodeId("a"));expect(held.total).toBe(1);
     expect(held.items[0]).toMatchObject({outboxId:`wake-intent-${created.qitemId}`,auditPointer:created.qitemId,deliveryState:"retained",deliveredAt:null,guardBinding:{nodeId:"a",occupant:"g1",pane:"%1"}});
     expect(held.items[0]!.body).toContain(created.qitemId);
@@ -488,7 +488,7 @@ describe("real queue transaction and retained delivery",()=>{
     const off=f.bus.subscribe(event=>{if(event.type==="queue.handed_off") activation=f.guard.set(mintNodeId("a"),true,"person","postcommit");});
     const {created,closed}=await f.repo.handoff({qitemId:source.qitemId,fromSession:"relay@test",toSession:"worker@test"});
     await activation;off();expect(closed.state).toBe("handed-off");
-    await vi.waitFor(()=>expect(f.repo.getById(created.qitemId)!.lastNudgeResult).toBe("retained:typing_guard"));
+    await vi.waitFor(()=> { expect(f.repo.getById(created.qitemId)!.lastNudgeResult).toBe("retained:typing_guard"); });
     expect(f.outbox.heldForNode(mintNodeId("a")).total).toBe(101);expect(f.outbox.getById(`wake-intent-${created.qitemId}`)!.body).toContain(created.qitemId);
     expect(f.writes).toEqual([]);f.db.close();
   });

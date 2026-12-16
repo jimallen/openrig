@@ -493,7 +493,7 @@ describe("OF-153 Pi/OMP runner: the sidecar carries pasteLeftover only while the
       postActivity: () => undefined, writeSidecar: (s) => sidecars.push(s), now: () => iso(clock.t),
     };
     const c = new RunnerCore(io, { sessionName: "dev-pi@my-rig", launchId: "l1" }, { runtime });
-    const ready = () => c.handlePiLine(JSON.stringify({ type: "response", id: "pi-runner-get-state", data: { sessionFile: SESSION_FILE, sessionId: "s" } }));
+    const ready = () => { c.handlePiLine(JSON.stringify({ type: "response", id: "pi-runner-get-state", data: { sessionFile: SESSION_FILE, sessionId: "s" } })); };
     return { c, sidecars, ready };
   }
 
@@ -585,8 +585,7 @@ describe("OF-153 daemon: rig send to a runner seat whose line holds a recovered 
   });
   afterEach(() => { db.close(); fs.rmSync(dir, { recursive: true, force: true }); });
 
-  const piSidecar = (seat: string, over: Record<string, unknown> = {}) =>
-    fs.writeFileSync(piSeatPaths(piRoot, seat).runnerStatePath, JSON.stringify({ ready: true, launchId: "l1", updatedAt: iso(NOW), aliveAt: iso(NOW), busy: false, ...over }));
+  const piSidecar = (seat: string, over: Record<string, unknown> = {}) => { fs.writeFileSync(piSeatPaths(piRoot, seat).runnerStatePath, JSON.stringify({ ready: true, launchId: "l1", updatedAt: iso(NOW), aliveAt: iso(NOW), busy: false, ...over })); };
 
   function setup(options: { clock?: { t: number } } = {}) {
     const clock = options.clock ?? { t: NOW };
@@ -613,7 +612,7 @@ describe("OF-153 daemon: rig send to a runner seat whose line holds a recovered 
   }
 
   const SEATS = [
-    ["pi", PI_SEAT, (over: Record<string, unknown> = {}) => piSidecar(PI_SEAT, over)],
+    ["pi", PI_SEAT, (over: Record<string, unknown> = {}) => { piSidecar(PI_SEAT, over); }],
   ] as const;
 
   describe.each(SEATS)("%s seat", (_runtime, seat, write) => {

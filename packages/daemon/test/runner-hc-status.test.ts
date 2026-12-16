@@ -80,7 +80,7 @@ describe("the sink", () => {
   });
   it("survives a pane that throws on write", () => {
     const sink = createRunnerHcStatusSink({ HC_TERMINAL_ID: "t1" }, () => { throw new Error("EPIPE"); }, "pi-runner")!;
-    expect(() => sink("idle")).not.toThrow();
+    expect(() => { sink("idle"); }).not.toThrow();
   });
 });
 
@@ -97,7 +97,7 @@ describe("the Pi runner core", () => {
     const core = new RunnerCore(io, { sessionName: "s", nodeId: "n", launchId: "l", generation: "g" }, { runtime });
     core.start();
     const feed = (...events: Record<string, unknown>[]) => { for (const e of events) core.handlePiLine(JSON.stringify(e)); };
-    const ready = () => feed({ type: "response", id: "pi-runner-get-state", data: { sessionFile: SESSION_FILE, sessionId: "s1" } });
+    const ready = () => { feed({ type: "response", id: "pi-runner-get-state", data: { sessionFile: SESSION_FILE, sessionId: "s1" } }); };
     return { states, feed, ready };
   }
 
@@ -149,6 +149,6 @@ describe("the Pi runner core", () => {
     const io: RunnerIo = { sendRpc: () => undefined, mirrorLine: () => undefined, mirrorAppend: () => undefined, postActivity: () => undefined, writeSidecar: () => undefined, now: () => "t" };
     const core = new RunnerCore(io, { sessionName: "s" });
     core.start();
-    expect(() => core.handlePiLine(JSON.stringify({ type: "agent_start" }))).not.toThrow();
+    expect(() => { core.handlePiLine(JSON.stringify({ type: "agent_start" })); }).not.toThrow();
   });
 });

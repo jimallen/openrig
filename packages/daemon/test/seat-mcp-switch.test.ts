@@ -486,8 +486,8 @@ describe("rig seat set-mcp: one seat instance, from the rig's recorded spec", ()
   });
 
   describe("a seat that is not full_bypass: allowed, with a warning (Jim, 2026-10-20)", () => {
-    const fullBypass = (rigId: string) => rigRepo.setRigPolicyProvenance(mintRigId(rigId),
-      { origin: "builtin", resolvedTarget: "policies/builtin/yolo.policy.md", declaringDir: null, launchPosture: "full_bypass" });
+    const fullBypass = (rigId: string) => { rigRepo.setRigPolicyProvenance(mintRigId(rigId),
+      { origin: "builtin", resolvedTarget: "policies/builtin/yolo.policy.md", declaringDir: null, launchPosture: "full_bypass" }); };
     const WARN = 'Codex MCP server "lsp" runs outside Codex\'s sandbox with your full user rights';
 
     it("switch-on on a floor seat succeeds, says so, and the audit event records the warning", async () => {
@@ -582,7 +582,7 @@ describe("rig seat set-mcp: one seat instance, from the rig's recorded spec", ()
     const sha = (p: string) => createHash("sha256").update(fs.readFileSync(p)).digest("hex");
     const AGAIN = "if the change is intended, check the config file and switch it on again ('rig seat set-mcp <seat> lsp on --reason ...')";
     let cfg: string;
-    const withArgs = (args: string[]) => writeSpec(lspBlock().replace('["--workspace-trust", "untrusted"]', JSON.stringify(args)));
+    const withArgs = (args: string[]) => { writeSpec(lspBlock().replace('["--workspace-trust", "untrusted"]', JSON.stringify(args))); };
     const on = (s: ReturnType<typeof seat>) => service.setMcpServer({ seatRef: s.ref, server: "lsp", state: "on", reason: "pilot", actor: "a@r" });
     beforeEach(() => {
       cfg = join(root, "opt", "mcpls.toml");
@@ -704,7 +704,7 @@ describe("rig seat set-mcp: one seat instance, from the rig's recorded spec", ()
 
   describe("config files: placement, the -c spellings, --config-file, a dangling flag (OF-50 review N1-N4)", () => {
     let cfg: string;
-    const withArgs = (args: string[]) => writeSpec(lspBlock().replace('["--workspace-trust", "untrusted"]', JSON.stringify(args)));
+    const withArgs = (args: string[]) => { writeSpec(lspBlock().replace('["--workspace-trust", "untrusted"]', JSON.stringify(args))); };
     const on = (s: ReturnType<typeof seat>) => service.setMcpServer({ seatRef: s.ref, server: "lsp", state: "on", reason: "pilot", actor: "a@r" });
     const refusedOn = async (args: string[], name: string) => {
       withArgs(args);

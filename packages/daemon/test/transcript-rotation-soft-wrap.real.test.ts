@@ -45,7 +45,7 @@ describe.skipIf(!HAS_TMUX || process.platform === "win32")("transcript rotation 
       () => Promise.reject(new Error("shell path unused")),
       undefined,
       (argv) => new Promise((resolve, reject) => {
-        execFile(argv[0]!, argv.slice(1), { env: privateEnv, encoding: "utf8" }, (error, stdout, stderr) => (error ? reject(new Error(`${stderr}${error.message}`)) : resolve(stdout)));
+        execFile(argv[0]!, argv.slice(1), { env: privateEnv, encoding: "utf8" }, (error, stdout, stderr) => { if (error) reject(new Error(`${stderr}${error.message}`)); else resolve(stdout); });
       }),
     );
     const script = join(root, "print.sh");
@@ -72,7 +72,7 @@ describe.skipIf(!HAS_TMUX || process.platform === "win32")("transcript rotation 
 
   const rotateAndRead = async (host: TranscriptHost, sessions: string[]): Promise<string[]> => {
     const files = sessions.map((s) => join(base!, `${s}.log`));
-    sessions.forEach((s, i) => startTranscriptRotation(nodeTranscriptFiles(), host, s, files[i]!, { lines: 50, pollIntervalMs: 60_000 }, nodeLoopYield));
+    sessions.forEach((s, i) => { startTranscriptRotation(nodeTranscriptFiles(), host, s, files[i]!, { lines: 50, pollIntervalMs: 60_000 }, nodeLoopYield); });
     for (let i = 0; i < 100 && !files.every((f) => existsSync(f)); i++) await new Promise((r) => setTimeout(r, 50));
     return files.map((f) => readFileSync(f, "utf8"));
   };

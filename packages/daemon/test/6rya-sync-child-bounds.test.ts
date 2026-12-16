@@ -225,13 +225,13 @@ describe("workspaces-6rya: bounded sync child processes fail closed with SyncChi
       mkdirRecursive: (dir) => fs.mkdirSync(dir, { recursive: true }),
       realpath: (p) => fs.realpathSync(p),
       readText: (p) => fs.readFileSync(p, "utf8"),
-      appendText: (p, text) => fs.appendFileSync(p, text, "utf8"),
+      appendText: (p, text) => { fs.appendFileSync(p, text, "utf8"); },
       kindFollowingLinks: nodeKindFollowingLinks,
       kindOfEntry: nodeKindOfEntry,
     };
 
     expectBoundedTimeout(
-      () => prepareProjectRigWorkspaces(repo, projectRoot, [seatWorkspace], files),
+      () => { prepareProjectRigWorkspaces(repo, projectRoot, [seatWorkspace], files); },
       "git",
     );
 

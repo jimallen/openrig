@@ -1337,7 +1337,7 @@ describe("SessionTransport", () => {
     let t = 1_000_000;
     const spy = vi.spyOn(Date, "now").mockImplementation(() => t);
     const slept: number[] = [];
-    return { sleep: (ms: number) => { slept.push(ms); t += ms;  return Promise.resolve(); }, slept, restore: () => spy.mockRestore() };
+    return { sleep: (ms: number) => { slept.push(ms); t += ms;  return Promise.resolve(); }, slept, restore: () => { spy.mockRestore(); } };
   }
   const IDLE_PANE = "› Use /skills to list available skills\n\n  gpt-5.5 high · Context [████ ] · ~/code/projects/openrig";
   const BUSY_PANE = "Working on task...\n⠋ Processing files\nesc to interrupt";
@@ -1483,7 +1483,7 @@ describe("SessionTransport", () => {
     // instant, which is late by exactly the stall the loop suffered.
     const waitMs = 500;
     const t0 = performance.now();
-    const control: Promise<number> = new Promise((resolve) => setTimeout(() => resolve(performance.now() - t0), waitMs));
+    const control: Promise<number> = new Promise((resolve) => setTimeout(() => { resolve(performance.now() - t0); }, waitMs));
     const result = await transport.send("dev-impl@my-rig", "hello", { waitForIdleMs: waitMs });
     const wall = performance.now() - t0;
     const controlWall = await control;
@@ -2888,7 +2888,7 @@ describe("SessionTransport", () => {
       // Flip early enough that the slow read still resolves in-budget.
       capturePaneContent: async () =>
         Date.now() - started >= 2700
-          ? new Promise<string>((resolve) => setTimeout(() => resolve(IDLE_PANE), 200))
+          ? new Promise<string>((resolve) => setTimeout(() => { resolve(IDLE_PANE); }, 200))
           : BUSY_PANE,
       get sendMessage() { return senderAlias(this, "sendText"); },
       sendText: sendTextSpy,

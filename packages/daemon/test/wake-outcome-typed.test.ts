@@ -78,13 +78,13 @@ async function wakeThenLadderRetry(failAt: "enter" | "paste" | "throw-before-pas
   if (failAt === "throw-before-paste") {
     // The transport answers a throw before any write with a typed refusal (guard_unavailable); the drain releases the row,
     // unsettled, exactly as at base. No nudge result is recorded, so nothing marks it delivered or unconfirmed.
-    await vi.waitFor(() => expect(injected).toBe(true));
-    await vi.waitFor(() => expect(outbox.getById(`wake-intent-${item.qitemId}`)!.deliveryState).toBe("pending"));
+    await vi.waitFor(() => { expect(injected).toBe(true); });
+    await vi.waitFor(() => { expect(outbox.getById(`wake-intent-${item.qitemId}`)!.deliveryState).toBe("pending"); });
     const pastesAfterWake = pastes.length;
     const firstResult = repo.getById(item.qitemId)!.lastNudgeResult;
     return { wakeRow: outbox.getById(`wake-intent-${item.qitemId}`), firstResult, ladderMode: null, pastesAfterWake, pastes: pastes.length, tick: null };
   }
-  await vi.waitFor(() => expect(repo.getById(item.qitemId)!.lastNudgeResult).toMatch(/^(failed|indeterminate):/));
+  await vi.waitFor(() => { expect(repo.getById(item.qitemId)!.lastNudgeResult).toMatch(/^(failed|indeterminate):/); });
   const wakeRow = outbox.getById(`wake-intent-${item.qitemId}`);
   const firstResult = repo.getById(item.qitemId)!.lastNudgeResult;
   const pastesAfterWake = pastes.length;

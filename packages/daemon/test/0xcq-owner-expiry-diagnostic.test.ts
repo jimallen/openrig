@@ -20,13 +20,13 @@ function portOf(server: http.Server): number {
 }
 
 const servers: http.Server[] = [];
-afterEach(async () => { await Promise.all(servers.splice(0).map((s) => new Promise((r) => s.close(() => r(undefined))))); });
+afterEach(async () => { await Promise.all(servers.splice(0).map((s) => new Promise((r) => s.close(() => { r(undefined); })))); });
 
 async function daemon(): Promise<{ base: string; requests: number[] }> {
   const requests: number[] = [];
   const server = http.createServer((_req, res) => { requests.push(Date.now()); res.end("ok"); });
   servers.push(server);
-  await new Promise<void>((r) => server.listen(0, "127.0.0.1", () => r()));
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", () => { r(); }));
   return { base: `http://127.0.0.1:${String(portOf(server))}`, requests };
 }
 

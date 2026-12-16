@@ -76,7 +76,7 @@ describe("worktree sweep: owner removed", () => {
       expect(seats.sessions).toContain("build-other@other-private");
       let server!: ServerType;
       const port = await new Promise<number>((resolve) => {
-        server = serve({ fetch: app.fetch, hostname: "127.0.0.1", port: 0 }, (info) => resolve(info.port));
+        server = serve({ fetch: app.fetch, hostname: "127.0.0.1", port: 0 }, (info) => { resolve(info.port); });
       });
       try {
         const url = `http://127.0.0.1:${String(port)}/api/worktree/seat-inventory`;
@@ -91,7 +91,7 @@ describe("worktree sweep: owner removed", () => {
         const inventory = vi.spyOn(deps.worktreeSweep!, "existingSeatInventory").mockImplementation(() => { throw new Error("database unavailable"); });
         try { expect((await fetch(url)).status).toBe(503); }
         finally { inventory.mockRestore(); }
-      } finally { await new Promise<void>((resolve, reject) => server.close((err) => err ? reject(err) : resolve())); }
+      } finally { await new Promise<void>((resolve, reject) => { server.close((err) => { if (err) reject(err); else resolve(); }); }); }
       const result = await deps.worktreeSweep!.report({ rigId: rig.id, rigName: "sweep-private", seatCwds: [root] });
       const rows = new Map(result.repos.flatMap((r) => r.rows).map((r) => [path.basename(r.path), r]));
       expect(rows.get("gone-merged")?.cls, JSON.stringify(rows.get("gone-merged"))).toBe("SAFE_TO_REMOVE");

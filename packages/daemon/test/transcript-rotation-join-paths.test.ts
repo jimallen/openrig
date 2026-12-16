@@ -19,7 +19,7 @@ const waitFor = async (cond: () => boolean) => {
 // workspaces-pocg.2 (2c): CAPTURE_BATCH is the domain's number now (domain/seat-terminal.ts). Rotation reads at most that many sessions in one
 // chained capture; a session left over from a full chunk reads on its own.
 describe("transcript rotation: one batch reads at most CAPTURE_BATCH sessions", () => {
-  afterEach(() => clearAllTranscriptRotationsForTest());
+  afterEach(() => { clearAllTranscriptRotationsForTest(); });
 
   it("CAPTURE_BATCH + 1 sessions in one tick: one full batch, and the odd one out read alone", async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pocg2-batch-"));
@@ -48,7 +48,7 @@ describe("transcript rotation: one batch reads at most CAPTURE_BATCH sessions", 
 });
 
 describe("transcript rotation: the unlisted per-target read joins wrapped rows too", () => {
-  afterEach(() => clearAllTranscriptRotationsForTest());
+  afterEach(() => { clearAllTranscriptRotationsForTest(); });
 
   it("a session the batch marked missing is read alone next time, with joinWrappedLines", async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "o9o28-join-"));
@@ -86,7 +86,7 @@ describe("transcript rotation: the unlisted per-target read joins wrapped rows t
 // workspaces-43k2.55 (F423): which targets a batch can read is the host's answer (readsInCaptureBatch), not the domain's
 // reading of a target's grammar. The domain asks per target and reads alone every target the host says it cannot batch.
 describe("transcript rotation asks the host which targets a batch can read", () => {
-  afterEach(() => clearAllTranscriptRotationsForTest());
+  afterEach(() => { clearAllTranscriptRotationsForTest(); });
 
   it("a target the host answers false for is read alone; the rest share the batch", async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "43k2-55-batch-"));

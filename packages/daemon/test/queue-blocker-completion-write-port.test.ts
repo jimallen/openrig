@@ -9,7 +9,7 @@ const t1 = parseInstant("2026-05-04T10:01:00.000Z");
 const t2 = parseInstant("2026-05-04T10:02:00.000Z");
 
 const opened: ReturnType<typeof createDb>[] = [];
-afterEach(() => opened.splice(0).forEach(db => db.close()));
+afterEach(() => { opened.splice(0).forEach(db => db.close()); });
 function fixture() {
   const db = createDb(); opened.push(db);
   db.exec(`CREATE TABLE queue_items (qitem_id TEXT, state TEXT, blocked_on TEXT, ts_updated TEXT);
@@ -41,7 +41,7 @@ describe("Queue blocker completion writes", () => {
       { blocked_on: "other", state: "blocked", ts_updated: "other-time" },
     ]);
     db.exec("DROP TABLE queue_items");
-    expect(() => items.retargetBlocker(qitemId("a"), qitemId("next"), t1)).toThrow();
-    expect(() => items.resumeBlockedItem(qitemId("a"), t2)).toThrow();
+    expect(() => { items.retargetBlocker(qitemId("a"), qitemId("next"), t1); }).toThrow();
+    expect(() => { items.resumeBlockedItem(qitemId("a"), t2); }).toThrow();
   });
 });

@@ -7,7 +7,7 @@ import { qitemId } from "../src/domain/qitem-id.js";
 import { instantOf } from "../src/domain/time-values.js";
 
 const opened: ReturnType<typeof createDb>[] = [];
-afterEach(() => opened.splice(0).forEach(db => { if (db.open) db.close(); }));
+afterEach(() => { opened.splice(0).forEach(db => { if (db.open) db.close(); }); });
 const time = instantOf(new Date("2026-01-01T00:00:00.000Z"));
 function fixture() {
   const db = createDb(); opened.push(db);
@@ -36,7 +36,7 @@ describe("Queue nudge attempt writer", () => {
     expect(db.prepare("SELECT count(*) AS n FROM queue_items").get()).toEqual({ n: 2 });
   });
   it("participates in the caller's transaction and propagates store errors", () => {
-    const { db, items } = fixture(); const write = () => items.recordNudgeAttempt(qitemId("a"), time, "sent", null);
+    const { db, items } = fixture(); const write = () => { items.recordNudgeAttempt(qitemId("a"), time, "sent", null); };
     expect(() => db.transaction(() => { write(); throw new Error("rollback"); })()).toThrow("rollback");
     expect(db.prepare("SELECT last_nudge_attempt, last_nudge_result FROM queue_items WHERE qitem_id = 'a'").get()).toEqual({ last_nudge_attempt: "old-time", last_nudge_result: "old-result" });
     db.exec("DROP TABLE queue_items"); expect(write).toThrow();
@@ -59,6 +59,6 @@ describe("Queue nudge attempt writer", () => {
   it("propagates a closed connection error", () => {
     const { db, items } = fixture();
     db.close();
-    expect(() => items.recordNudgeAttempt(qitemId("a"), time, "sent", null)).toThrow("The database connection is not open");
+    expect(() => { items.recordNudgeAttempt(qitemId("a"), time, "sent", null); }).toThrow("The database connection is not open");
   });
 });

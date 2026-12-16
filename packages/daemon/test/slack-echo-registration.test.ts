@@ -59,16 +59,16 @@ describe("echo registration for every post", () => {
         return ws;
       },
     });
-    stops.push(() => wire.stop());
+    stops.push(() => { wire.stop(); });
     wire.startServices?.();
-    await vi.waitFor(() => expect(sockets).toHaveLength(1));
+    await vi.waitFor(() => { expect(sockets).toHaveLength(1); });
     sockets[0]!.onopen!();
     const inbound = () => Reflect.get(wire.status?.() ?? {}, "inbound") as { delivery?: string };
     expect(inbound().delivery).toBe("unknown");
 
     const [alert] = await makeQueuePorts(repo, { loadHumanRegistry: () => registry }).listHumanAlerts({});
     expect(wire.dispatcher.dispatch("post_message", request.destinationSession, alert)).toMatchObject({ ok: true });
-    await vi.waitFor(() => expect(repo.getById(item.qitemId)?.state).toBe("done"));
+    await vi.waitFor(() => { expect(repo.getById(item.qitemId)?.state).toBe("done"); });
     expect(posts, "a primary and one supplemental part").toBe(2);
 
     // Only the supplemental part (ts 2.000001, in the primary's thread) comes back.

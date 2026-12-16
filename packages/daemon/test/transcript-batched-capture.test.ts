@@ -78,7 +78,7 @@ function fakeTmux() {
     add: (name: string, text = `${name} output\n`) => sessions.set(name, { text, activity: 1 }),
     write: (name: string, text: string) => { const s = sessions.get(name)!; s.text = text; s.activity += 1; },
     hold: () => { gate = new Promise((resolve) => { release = () => { gate = null; resolve(); }; }); },
-    release: () => release(),
+    release: () => { release(); },
   };
 }
 
@@ -97,7 +97,7 @@ let root: string;
 const live = { lines: 1000, pollIntervalMs: 2000 };
 const resolve = () => live;
 const file = (name: string) => path.join(root, `${name}.log`);
-const start = (t: ReturnType<typeof fakeTmux>, name: string) => startTranscriptRotation(nodeTranscriptFiles(), t.adapter, name, file(name), { ...live }, nodeLoopYield, resolve);
+const start = (t: ReturnType<typeof fakeTmux>, name: string) => { startTranscriptRotation(nodeTranscriptFiles(), t.adapter, name, file(name), { ...live }, nodeLoopYield, resolve); };
 const names = (n: number, prefix = "seat") => Array.from({ length: n }, (_, i) => `${prefix}-${String(i)}@rig`);
 
 beforeEach(() => {
@@ -380,7 +380,7 @@ describe("batched transcript capture (#161)", () => {
     const fresh = alive.map((n) => getLastCaptureAt(n)!);
     await advance(6000);
     for (const n of alive) expect(fs.readFileSync(file(n), "utf8")).toBe(`${n} after kill\n`);
-    alive.forEach((n, i) => expect(getLastCaptureAt(n)).toBeGreaterThan(fresh[i]!));
+    alive.forEach((n, i) => { expect(getLastCaptureAt(n)).toBeGreaterThan(fresh[i]!); });
   });
 
   it("the server dies right after the listing: no split, no per-target retries, one failure per session", async () => {

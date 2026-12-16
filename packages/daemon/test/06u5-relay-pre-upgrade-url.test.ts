@@ -22,7 +22,7 @@ afterEach(() => { for (const cleanup of cleanups.splice(0)) cleanup(); });
 
 function home(recorded?: string): string {
   const dir = mkdtempSync(join(tmpdir(), "06u5-relay-"));
-  cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
+  cleanups.push(() => { rmSync(dir, { recursive: true, force: true }); });
   if (recorded) writeFileSync(join(dir, "activity-endpoint.json"), JSON.stringify({ baseUrl: recorded }), { mode: 0o600 });
   return dir;
 }
@@ -64,7 +64,7 @@ describe("06u5 R2: a pre-upgrade seat's relay process acks a native delivery at 
         res.end(JSON.stringify(req.url === "/api/activity/native-ack" ? { ok: true, acked: ["outbox-1"], block: false } : { ok: true }));
       });
     });
-    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", () => resolve()));
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", () => { resolve(); }));
     cleanups.push(() => server.close());
     return { server, port: (server.address() as { port: number }).port, seen };
   }

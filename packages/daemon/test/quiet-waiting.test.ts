@@ -50,10 +50,10 @@ describe("quiet waits and bounded recovery on existing domain seams", () => {
     jobs = new WatchdogJobsRepository(db); queue.attachWatchdogJobsRepository(jobs);
     stop = queue.startWaitReminders();
     const historyLog = new WatchdogHistoryLog(db);
-    scheduler = new WatchdogScheduler({ jobsRepo: jobs, beforeTick: () => queue.reconcileWaitReminders(), policyEngine: new WatchdogPolicyEngine({
+    scheduler = new WatchdogScheduler({ jobsRepo: jobs, beforeTick: () => { queue.reconcileWaitReminders(); }, policyEngine: new WatchdogPolicyEngine({
       jobsRepo: jobs, historyLog, evaluationUnitOfWork: new SqliteWatchdogEvaluationUnitOfWork(db, { jobsRepo: jobs, historyLog, eventBus: bus }),
       resolveQueueWait: input => queue.evaluateWaitReminder(input),
-      onWakeAttempt: ({ jobId, deliveryStatus }) => queue.recordWatchdogWakeAttempt(jobId, deliveryStatus),
+      onWakeAttempt: ({ jobId, deliveryStatus }) => { queue.recordWatchdogWakeAttempt(jobId, deliveryStatus); },
       deliver: ({ targetSession: target, message }, source) => {
         sends.push({ target, message, cause: source.policy }); return Promise.resolve({ status: failed ? "failed" : "ok" });
       },
@@ -175,7 +175,7 @@ describe("quiet waits and bounded recovery on existing domain seams", () => {
     const policy = makeParkedOwnerConsumerPolicy({
       diagnoseRig: () => ({ seats: [{ sessionName: mintSessionName("worker@rig"), parked: true, activity: { value: "idle-at-prompt", needsInput: { count: 0, reason: null } }, obligations: { items: queue.list({ destinationSession: "worker@rig" }).map(r => ({ qitemId: r.qitemId, state: r.state, summary: r.summary })), held: [] } }] }),
       history: { listForJob: () => [], countForJob: () => 0 },
-      rows: { listTransitions: id => queue.listTransitions(id).map((t) => ({ ...t, ts: t.tsText })), appendNote: () => ({ ok: true }), recordNudgeResult: (id, result) => queue.recordNudgeAttempt(id, result), listOpenIds: () => [handoff.created.qitemId, independently.qitemId], recoveryOwnsWake: id => queueRecoveryOwnsWake(db, queue.transitionLog, sqliteQueuePorts(db).items, queue.getById(id)) },
+      rows: { listTransitions: id => queue.listTransitions(id).map((t) => ({ ...t, ts: t.tsText })), appendNote: () => ({ ok: true }), recordNudgeResult: (id, result) => { queue.recordNudgeAttempt(id, result); }, listOpenIds: () => [handoff.created.qitemId, independently.qitemId], recoveryOwnsWake: id => queueRecoveryOwnsWake(db, queue.transitionLog, sqliteQueuePorts(db).items, queue.getById(id)) },
     });
     const job = jobs.register({ policy: policy.name, specYaml: "{}", targetSession: "parked-owner-consumer@rig", intervalSeconds: 120, registeredBySession: "daemon@kernel" });
     const result = await policy.evaluate({ ...job, intervalSeconds: job.intervalSeconds!, target: { session: job.targetSession }, context: {}, occupantGeneration: null, currentGenerationTranscriptPending: false, requiredReceiptSatisfied: false, requiredReceiptDeferred: false });

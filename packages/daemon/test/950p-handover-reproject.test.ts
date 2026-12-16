@@ -194,8 +194,8 @@ function makePrivateFixture(opts: { managedBlockLine?: string } = {}) {
         fs.writeFileSync(p, c, "utf8");
       },
       mkdirp: (p) => fs.mkdirSync(p, { recursive: true }),
-      copyFile: (src, dest) => fs.copyFileSync(src, dest),
-      chmod: (p, mode) => fs.chmodSync(p, mode),
+      copyFile: (src, dest) => { fs.copyFileSync(src, dest); },
+      chmod: (p, mode) => { fs.chmodSync(p, mode); },
       listFiles: (dir) => {
         const out: string[] = [];
         const walk = (d: string, pre: string) => {

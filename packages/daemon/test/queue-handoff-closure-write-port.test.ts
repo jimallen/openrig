@@ -7,7 +7,7 @@ import { parseInstant } from "../src/domain/time-values.js";
 const handoffAt = parseInstant("2026-05-04T10:00:00.000Z");
 
 const opened: ReturnType<typeof createDb>[] = [];
-afterEach(() => opened.splice(0).forEach(db => db.close()));
+afterEach(() => { opened.splice(0).forEach(db => db.close()); });
 function fixture() {
   const db = createDb(); opened.push(db);
   db.exec(`CREATE TABLE queue_items (qitem_id TEXT, state TEXT, ts_updated TEXT, handed_off_to TEXT, closure_reason TEXT, closure_target TEXT, body TEXT);
@@ -26,7 +26,7 @@ describe("Queue handoff closure writer", () => {
     const { db, items } = fixture();
     expect(() => db.transaction(() => { items.recordHandoff(qitemId("a"), "done", handoffAt, "dest", "target"); throw new Error("rollback"); })()).toThrow("rollback");
     expect(db.prepare("SELECT state FROM queue_items WHERE qitem_id = 'a'").get()).toEqual({ state: "pending" });
-    db.exec("DROP TABLE queue_items"); expect(() => items.recordHandoff(qitemId("a"), "done", handoffAt, "dest", "target")).toThrow();
-    db.exec("CREATE TABLE queue_items (qitem_id TEXT)"); expect(() => items.recordHandoff(qitemId("a"), "done", handoffAt, "dest", "target")).toThrow();
+    db.exec("DROP TABLE queue_items"); expect(() => { items.recordHandoff(qitemId("a"), "done", handoffAt, "dest", "target"); }).toThrow();
+    db.exec("CREATE TABLE queue_items (qitem_id TEXT)"); expect(() => { items.recordHandoff(qitemId("a"), "done", handoffAt, "dest", "target"); }).toThrow();
   });
 });
