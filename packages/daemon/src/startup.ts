@@ -99,6 +99,7 @@ import { nodeHistoryQueryFiles } from "./adapters/node-history-query-files.js";
 import { nodeTranscriptSearch } from "./adapters/node-history-query-search.js";
 import { nodeTerminalViewsFiles } from "./adapters/node-terminal-views-files.js";
 import { nodeActiveLensFiles } from "./adapters/node-active-lens-files.js";
+import { NodeDeliveryLeaseScope } from "./adapters/node-delivery-lease-scope.js";
 import { composeSeatDeliveryGuard, resolveGuardTarget } from "./adapters/sqlite-seat-delivery-guard.js";
 import { SqliteGuardNodeTargets } from "./adapters/sqlite-guard-node-targets.js";
 import { resolveStoredSeatName } from "./adapters/sqlite-seat-name-resolver.js";
@@ -788,7 +789,13 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // An injected exec has no server of its own: printed attach commands stay in the default form.
   setDaemonTmuxServer(opts?.tmuxExec || hcAdapter ? [] : tmuxServerArgs(process.env));
   const guardNodeTargets = new SqliteGuardNodeTargets(db, sessionRecords);
-  const deliveryGuard = composeSeatDeliveryGuard(db, target => db.transaction(() => resolveGuardTarget(db, target, resolveStoredSeatName(db, target)))(), id => guardNodeTargets.targetOfNode(id), (id, address) => guardNodeTargets.terminalAddressIsUnique(id, address));
+  const deliveryGuard = composeSeatDeliveryGuard(
+    db,
+    target => db.transaction(() => resolveGuardTarget(db, target, resolveStoredSeatName(db, target)))(),
+    id => guardNodeTargets.targetOfNode(id),
+    (id, address) => guardNodeTargets.terminalAddressIsUnique(id, address),
+    new NodeDeliveryLeaseScope(),
+  );
   deliveryGuard.recoverActivation();
   tmuxAdapter.deliveryGuard = deliveryGuard;
 

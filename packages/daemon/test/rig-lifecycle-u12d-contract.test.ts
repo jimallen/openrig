@@ -23,6 +23,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { EventBus } from "../src/domain/event-bus.js";
+import { NodeDeliveryLeaseScope } from "../src/adapters/node-delivery-lease-scope.js";
 import { SeatDeliveryGuard } from "../src/domain/seat-delivery-guard.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
@@ -249,7 +250,7 @@ describe("workspaces-pocg.9.56 (S13): RigLifecycleService.unclaimSession over pu
       preference: (nodeId) => ({ nodeId, desired: false, effective: false, pending: false }),
       recordPreferenceChange: () => 1,
       activatePreferenceChange: () => undefined,
-    }, () => ({ nodeId: baseClaimed.nodeId, session: baseClaimed.sessionName, occupant: null, pane: "pane-1" }));
+    }, () => ({ nodeId: baseClaimed.nodeId, session: baseClaimed.sessionName, occupant: null, pane: "pane-1" }), new NodeDeliveryLeaseScope());
     let unblock!: () => void;
     let entered!: () => void;
     const blocked: Promise<void> = new Promise((resolve) => { unblock = resolve; });
@@ -285,7 +286,7 @@ describe("workspaces-pocg.9.56 (S13): RigLifecycleService.unclaimSession over pu
       preference: (nodeId) => ({ nodeId, desired: false, effective: false, pending: false }),
       recordPreferenceChange: () => 1,
       activatePreferenceChange: () => undefined,
-    }, () => ({ nodeId: baseClaimed.nodeId, session: baseClaimed.sessionName, occupant: null, pane: "pane-1" }));
+    }, () => ({ nodeId: baseClaimed.nodeId, session: baseClaimed.sessionName, occupant: null, pane: "pane-1" }), new NodeDeliveryLeaseScope());
     let unblock!: () => void;
     let entered!: () => void;
     const blocked: Promise<void> = new Promise((resolve) => { unblock = resolve; });

@@ -12,8 +12,8 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import ts from "typescript";
 import {
-  BASELINE_PATH, DAEMON_ROOT, DOMAIN_DIR, FORK_BASE, GLOBAL_FETCH, GLOBAL_REQUEST, GLOBAL_RESPONSE, RULE_DOC, SYNC_COMMAND, attributeToUpstream, chooseUpstreamRef, classifyEdge, compareToBaseline,
-  describeComparison, isForkUrl,
+  ALLOWED_DOMAIN_NODE_BUILTINS, BASELINE_PATH, DAEMON_ROOT, DOMAIN_DIR, FORK_BASE, GLOBAL_FETCH, GLOBAL_REQUEST, GLOBAL_RESPONSE, INFRASTRUCTURE_MODULES, RULE_DOC, SYNC_COMMAND, attributeToUpstream, chooseUpstreamRef, classifyEdge, compareToBaseline,
+  describeComparison, isForbiddenInfrastructureSpecifier, isForkUrl,
   formatBaseline, parseBaseline, planSync, scanDomain, scanGlobalFetch, scanImports, violationKey, violationsInSource, type BaselineEntry, type Violation,
 } from "./helpers/fork-hexagonal-boundary.js";
 
@@ -293,12 +293,60 @@ describe("the rule: which targets a domain file may not import", () => {
     expect(classifyEdge("src/domain/gateway/b.ts", "../../adapters/hc-client.js")).toEqual({ target: "src/adapters/hc-client.js", rule: "domain-imports-adapter" });
     expect(classifyEdge("src/domain/a.ts", "../db/connection.js")).toEqual({ target: "src/db/connection.js", rule: "domain-imports-db" });
     expect(classifyEdge("src/domain/a.ts", "../db/migrations/001_x.js")?.rule).toBe("domain-imports-db");
-    for (const spec of ["better-sqlite3", "fs", "node:fs", "fs/promises", "node:fs/promises", "child_process", "node:child_process", "net", "node:net", "http", "node:http", "os", "node:os", "worker_threads", "node:worker_threads"]) {
+    for (const spec of [
+      "better-sqlite3", "fs", "node:fs", "fs/promises", "node:fs/promises", "child_process", "node:child_process",
+      "net", "node:net", "http", "node:http", "https", "node:https", "os", "node:os", "worker_threads", "node:worker_threads",
+      "async_hooks", "node:async_hooks", "dns", "node:dns", "dns/promises", "node:dns/promises", "tls", "node:tls",
+      "dgram", "node:dgram", "cluster", "node:cluster", "vm", "node:vm", "v8", "node:v8", "inspector", "node:inspector",
+      "readline", "node:readline", "tty", "node:tty", "process", "node:process", "module", "node:module", "timers", "node:timers",
+    ]) {
       expect(classifyEdge("src/domain/a.ts", spec)?.rule, spec).toBe("domain-imports-infrastructure");
+      expect(isForbiddenInfrastructureSpecifier(spec), spec).toBe(true);
     }
+    // Any explicit node:* specifier outside the closed allowlist is refused by default (including future builtins).
+    expect(classifyEdge("src/domain/a.ts", "node:future_builtin")?.rule).toBe("domain-imports-infrastructure");
     expect(classifyEdge("src/domain/a.ts", "fs")?.target).toBe("node:fs");
-    for (const spec of ["./types.js", "../lib/pane-envelope.js", "node:path", "node:crypto", "yaml", "ulid", "../adapters-like/x.js"]) {
+    expect(classifyEdge("src/domain/a.ts", "async_hooks")?.target).toBe("node:async_hooks");
+    expect(INFRASTRUCTURE_MODULES.has("node:async_hooks")).toBe(true);
+    expect([...ALLOWED_DOMAIN_NODE_BUILTINS].sort()).toEqual([
+      "node:buffer", "node:crypto", "node:path", "node:path/posix", "node:perf_hooks",
+      "node:string_decoder", "node:timers/promises", "node:url", "node:util",
+    ]);
+    for (const spec of ["./types.js", "../lib/pane-envelope.js", "node:path", "path", "node:crypto", "crypto", "yaml", "ulid", "../adapters-like/x.js"]) {
       expect(classifyEdge("src/domain/a.ts", spec), spec).toBeNull();
+    }
+  });
+
+  it("workspaces-j8q5z: default-deny Node builtin census prints the allowed domain population and rejects planted node:http / node:async_hooks", () => {
+    const byModule: Map<string, number> = new Map();
+    for (const file of scan.files) {
+      const { edges } = scanImports(file, readFileSync(path.join(DAEMON_ROOT, file), "utf8"));
+      for (const edge of edges) {
+        if (edge.specifier.startsWith(".")) continue;
+        const norm = edge.specifier.startsWith("node:") ? edge.specifier : `node:${edge.specifier}`;
+        if (ALLOWED_DOMAIN_NODE_BUILTINS.has(norm)) {
+          byModule.set(norm, (byModule.get(norm) ?? 0) + 1);
+        }
+      }
+    }
+    const summary = [...byModule.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([m, n]) => `${m}=${String(n)}`).join(", ");
+    console.log(`[j8q5z] domain Node builtin population across ${String(scan.files.length)} files: ${summary}`);
+    expect([...byModule.keys()].every((m) => ALLOWED_DOMAIN_NODE_BUILTINS.has(m))).toBe(true);
+
+    // Prove the allowlist is closed: adding node:http or bare async_hooks to a domain file fails the census.
+    const root = mkdtempSync(path.join(tmpdir(), "j8q5z-closed-allowlist-"));
+    try {
+      const domain = path.join(root, "src/domain");
+      mkdirSync(domain, { recursive: true });
+      writeFileSync(path.join(domain, "probe-http.ts"), 'import http from "node:http";\nexport const x = http;\n');
+      writeFileSync(path.join(domain, "probe-async.ts"), 'import { AsyncLocalStorage } from "async_hooks";\nexport const y = AsyncLocalStorage;\n');
+      const probed = scanDomain(root);
+      expect(probed.violations.map(violationKey)).toEqual([
+        "src/domain/probe-async.ts node:async_hooks value",
+        "src/domain/probe-http.ts node:http value",
+      ]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
     }
   });
 

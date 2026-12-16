@@ -8,6 +8,7 @@ import { composeRigLifecycleService } from "../src/adapters/sqlite-lifecycle-b-c
 // Nothing here touches a real tmux: the harness tmux is an in-memory table of live session names.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import { NodeDeliveryLeaseScope } from "../src/adapters/node-delivery-lease-scope.js";
 import { resolveGuardTarget } from "../src/adapters/sqlite-seat-delivery-guard.js";
 import { SeatDeliveryGuard } from "../src/domain/seat-delivery-guard.js";
 import { createRestoreHarness, type RestoreHarness } from "./helpers/restore-fresh-harness.js";
@@ -85,7 +86,7 @@ describe("rig unclaim of an adopted row that is not its seat's latest (OF-144)",
       preference: (nodeId) => ({ nodeId, desired: false, effective: false, pending: false }),
       recordPreferenceChange: () => 1,
       activatePreferenceChange: () => undefined,
-    }, (target) => resolveGuardTarget(h.db, target));
+    }, (target) => resolveGuardTarget(h.db, target), new NodeDeliveryLeaseScope());
     const binding = h.sessionRegistry.getBindingForNode(mintNodeId(seat.nodeId));
     expect(await lifecycle().unclaimSession(olderId)).toMatchObject({ ok: true, sessionId: olderId });
     expect(h.sessionRegistry.getBindingForNode(mintNodeId(seat.nodeId))).toEqual(binding);

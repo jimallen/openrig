@@ -4,9 +4,12 @@ import { bindSqliteConnection } from "./sqlite-connection-identity.js";
 import type { NodeId } from "../domain/node-id.js";
 import type { SeatNameResolution } from "../domain/seat-name-resolution.js";
 import type { Instant } from "../domain/time-values.js";
+import { NodeDeliveryLeaseScope } from "./node-delivery-lease-scope.js";
 import {
   SeatDeliveryGuard,
   selectGuardTarget,
+  type DeliveryLease,
+  type DeliveryLeaseScope,
   type GuardPreference,
   type GuardTarget,
   type GuardTargetCandidate,
@@ -78,10 +81,12 @@ export function composeSeatDeliveryGuard(
   resolve: (target: string) => GuardTarget | null,
   resolveNode?: (id: NodeId) => GuardTarget | null,
   uniqueTerminal?: (id: NodeId, address: string) => boolean,
+  leaseScope: DeliveryLeaseScope<DeliveryLease> = new NodeDeliveryLeaseScope(),
 ): SeatDeliveryGuard {
   return new SeatDeliveryGuard(
     new SqliteSeatDeliveryGuardStorage(db),
     resolve,
+    leaseScope,
     resolveNode,
     uniqueTerminal,
   );

@@ -32,8 +32,12 @@ A file in `packages/daemon/src/domain/` must not import:
 1. **an adapter**: any module under `packages/daemon/src/adapters/` or `packages/daemon/src/middleware/` (rule `domain-imports-adapter`);
 2. **the database layer**: any module under `packages/daemon/src/db/` (rule `domain-imports-db`);
 3. **an infrastructure module** (rule `domain-imports-infrastructure`): `better-sqlite3` (and its subpaths), `hono` (plus `hono/*` and `@hono/*`, workspaces-ktio),
-   `node:fs`, `node:fs/promises`, `node:child_process`, `node:net`, `node:http`, `node:os`, `node:worker_threads` (`workspaces-pocg.32.7`). The bare names (`fs`, `os`, `worker_threads`, ...)
-   are the same modules.
+   and every Node built-in module in `module.builtinModules` (`node:` and bare forms, including subpaths) **except** the closed allowlist
+   `ALLOWED_DOMAIN_NODE_BUILTINS` (`node:buffer`, `node:crypto`, `node:path`, `node:path/posix`, `node:perf_hooks`,
+   `node:string_decoder`, `node:timers/promises`, `node:url`, `node:util`) (`workspaces-j8q5z`). Everything else — including
+   `node:fs`, `node:fs/promises`, `node:child_process`, `node:net`, `node:http`, `node:os`, `node:worker_threads`,
+   `node:async_hooks`, and every other Node builtin — is refused by default. The bare names (`fs`, `os`, `async_hooks`,
+   `worker_threads`, ...) are normalized to their `node:` form and treated as the same modules.
 4. **the global `fetch`** (rule `domain-uses-global-fetch`, workspaces-o9o.183): HTTP from the domain needs no import, so the
    import rules alone let it pass. A domain file that reaches the global `fetch` as a value is a violation, recorded as the
    pseudo-target `global:fetch` with kind `value`: a call `fetch(...)`, passing or storing it (`opts.fetchImpl ?? fetch`,
@@ -125,10 +129,12 @@ over synthetic probes.
   the module one hop away. The two paths this list held at `eb2fe398` are closed: no domain file imports
   `src/openrig-compat.ts` at `14205b91c`, and `src/domain/project-classifier.ts` no longer type-imports a route (see the
   routes rule).
-- **Modules allowed for now.** At `eb2fe398` the domain also imports `node:perf_hooks`
-  (4) and `tar` (1, which reads and writes files). `hono` (previously allowed at `eb2fe398`) is now forbidden domain-wide
-  under rule 3 above (`workspaces-ktio`, baseline 0), and `node:worker_threads` (1 statement at `eb2fe398`) is now forbidden
-  domain-wide under rule 3 above (`workspaces-pocg.32.7`, baseline 0).
+- **Modules allowed for now.** Under rule 3's default-deny Node built-in policy (`workspaces-j8q5z`), only the closed 9-module
+  allowlist `ALLOWED_DOMAIN_NODE_BUILTINS` is permitted in the domain: `node:buffer`, `node:crypto`, `node:path`, `node:path/posix`,
+  `node:perf_hooks` (3 sites, deferred to follow-up `workspaces-4irw9`), `node:string_decoder`, `node:timers/promises` (1 site,
+  deferred to follow-up `workspaces-4irw9`), `node:url`, and `node:util`. Non-builtin `tar` (1 site) also remains for now.
+  `hono` (`workspaces-ktio`), `node:worker_threads` (`workspaces-pocg.32.7`), and `node:async_hooks` (`workspaces-j8q5z`, moved behind
+  `DeliveryLeaseScope` to `src/adapters/node-delivery-lease-scope.ts`) are forbidden domain-wide under rule 3 (baseline 0).
 - **Code the scanner cannot see.** The `String.raw` worker in `src/domain/slow-op-recorder.ts` moved behind the `SlowOpSink`
   port to `src/adapters/slow-op-worker-sink.ts` (`workspaces-pocg.32.7`), leaving 0 forbidden modules named inside strings
   in the domain. Two forms remain invisible to the static import scanner and not reported as unresolvable: a `require` made

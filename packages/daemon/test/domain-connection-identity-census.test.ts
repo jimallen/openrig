@@ -45,6 +45,7 @@ import { MessageStore, OutboxHandler } from "../src/adapters/sqlite-outbox-entri
 import { assertSqliteOutboxPortsShare } from "../src/adapters/sqlite-outbox-ports.js";
 import { composeMessageLedger } from "../src/adapters/sqlite-message-ledger-composition.js";
 import { assertNativeInboxConnections } from "../src/adapters/native-inbox-connections.js";
+import { NodeDeliveryLeaseScope } from "../src/adapters/node-delivery-lease-scope.js";
 import { SqliteSeatDeliveryGuardStorage, composeSeatDeliveryGuard, resolveGuardTarget } from "../src/adapters/sqlite-seat-delivery-guard.js";
 import { SqliteQueuedMessages } from "../src/adapters/sqlite-queued-messages.js";
 import { composeSessionTransport } from "../src/adapters/sqlite-session-transport-composition.js";
@@ -807,7 +808,7 @@ describe("workspaces-pocg.30 domain connection/store-identity predicate census (
 
       // createApp guards: unknown instances fail closed in both directions (real vs unknown, unknown vs real, unknown vs unknown).
       const setup = createTestApp(db, { tmux });
-      const unknownGuard = new SeatDeliveryGuard(unknownGuardStorage, () => null);
+      const unknownGuard = new SeatDeliveryGuard(unknownGuardStorage, () => null, new NodeDeliveryLeaseScope());
       const tmuxWithUnknownGuard = new TmuxAdapter(() => Promise.resolve(""));
       tmuxWithUnknownGuard.deliveryGuard = unknownGuard;
       const setupUnknownGuard = createTestApp(db, { tmux: tmuxWithUnknownGuard });

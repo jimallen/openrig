@@ -1,4 +1,3 @@
-import { AsyncLocalStorage } from "node:async_hooks";
 import type { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";
 import type { SeatNameResolution } from "./seat-name-resolution.js";
@@ -12,11 +11,19 @@ export interface GuardTarget {
   pane: string | null;
 }
 
-interface Lease {
+export interface DeliveryLease {
   target: GuardTarget;
   active: boolean;
   origin: "automatic" | "human";
   lifecycle?: boolean;
+}
+
+/** Outbound port carrying active per-seat delivery leases across nested async work.
+ * Callers running outside a lease's async execution context (such as timer-driven pollers)
+ * must observe `undefined` from `current(nodeId)` while the lease is active elsewhere. */
+export interface DeliveryLeaseScope<TLease = DeliveryLease> {
+  current(nodeId: NodeId): TLease | undefined;
+  withLease<TResult>(nodeId: NodeId, lease: TLease, fn: () => Promise<TResult>): Promise<TResult>;
 }
 
 export class DeliveryGuardError extends Error {
@@ -49,29 +56,31 @@ export interface GuardTargetCandidate extends GuardTarget {
 }
 
 /** One serialization domain for preference activation, delivery and writing lifecycle.
- * No timer drains held messages. Async context carries a lease through nested adapters;
+ * No timer drains held messages. The injected lease scope carries a lease through nested adapters;
  * active=false prevents a detached task from retaining permission after its operation ends.
  */
 export class SeatDeliveryGuard {
   private readonly storage: SeatDeliveryGuardStorage;
   private readonly resolve: (target: string) => GuardTarget | null;
+  private readonly leaseScope: DeliveryLeaseScope<DeliveryLease>;
   private readonly resolveNode: (id: NodeId) => GuardTarget | null;
   private readonly uniqueTerminal: (id: NodeId, address: string) => boolean;
   private readonly tails: Map<string, Promise<void>> = new Map();
-  private readonly scope: AsyncLocalStorage<Map<string, Lease>> = new AsyncLocalStorage();
-  private readonly lifecycleLeases: Map<string, Lease> = new Map();
-  private readonly humanLeases: Set<Lease> = new Set();
+  private readonly lifecycleLeases: Map<string, DeliveryLease> = new Map();
+  private readonly humanLeases: Set<DeliveryLease> = new Set();
   /** Socket writes in flight per seat (workspaces-o9o.7): a lifecycle lease waits for these to finish before its body runs. */
   private readonly socketWrites: Map<string, { count: number; drained: (() => void)[] }> = new Map();
 
   constructor(
     storage: SeatDeliveryGuardStorage,
     resolve: (target: string) => GuardTarget | null,
+    leaseScope: DeliveryLeaseScope<DeliveryLease>,
     resolveNode: (id: NodeId) => GuardTarget | null = (id) => resolve(id),
     uniqueTerminal: (id: NodeId, address: string) => boolean = () => false,
   ) {
     this.storage = storage;
     this.resolve = resolve;
+    this.leaseScope = leaseScope;
     this.resolveNode = resolveNode;
     this.uniqueTerminal = uniqueTerminal;
   }
@@ -153,7 +162,7 @@ export class SeatDeliveryGuard {
       return target;
     };
     const bound = resolve();
-    const inherited = this.scope.getStore()?.get(bound.nodeId);
+    const inherited = this.leaseScope.current(bound.nodeId);
     if (inherited?.active && inherited.target.nodeId === bound.nodeId) {
       if (!inherited.active || !this.same(inherited.target, resolve())) throw new DeliveryGuardError("guard_target_changed", "Input target/occupant changed; no input written.");
       return fn();
@@ -166,8 +175,8 @@ export class SeatDeliveryGuard {
         if (held) return held(bound);
         throw new DeliveryGuardError("typing_guard_enabled", "Automatic input is paused for this seat. Disable its typing guard explicitly before this writing operation.");
       }
-      const lease: Lease = { target: bound, active: true, origin: "automatic" };
-      try { return await this.scope.run(new Map([...(this.scope.getStore() ?? []), [lease.target.nodeId, lease]]), fn); }
+      const lease: DeliveryLease = { target: bound, active: true, origin: "automatic" };
+      try { return await this.leaseScope.withLease(lease.target.nodeId, lease, fn); }
       finally { lease.active = false; }
     });
   }
@@ -178,7 +187,7 @@ export class SeatDeliveryGuard {
   leaseOrigin(name: string): "automatic" | "human" | null {
     const target = this.maybeTarget(name);
     if (!target) return null;
-    const lease = this.scope.getStore()?.get(target.nodeId);
+    const lease = this.leaseScope.current(target.nodeId);
     return lease?.active ? lease.origin : null;
   }
 
@@ -186,17 +195,18 @@ export class SeatDeliveryGuard {
    *  back, as the pump's passes can, asks this first rather than queue for it. */
   heldByAnotherLifecycle(name: string): boolean {
     const target = this.maybeTarget(name);
-    const lease = target ? this.lifecycleLeases.get(target.nodeId) : undefined;
-    return lease !== undefined && this.scope.getStore()?.get(target!.nodeId) !== lease;
+    if (!target) return false;
+    const lease = this.lifecycleLeases.get(target.nodeId);
+    return lease !== undefined && this.leaseScope.current(target.nodeId) !== lease;
   }
 
   heldByAnotherLifecycleNode(id: NodeId): boolean {
     const lease = this.lifecycleLeases.get(id);
-    return lease !== undefined && this.scope.getStore()?.get(id) !== lease;
+    return lease !== undefined && this.leaseScope.current(id) !== lease;
   }
 
   /** A lifecycle lease holds this seat right now, whoever asks. `ownsLifecycle` answers only for code running inside the lease's
-   *  async context (it reads the AsyncLocalStorage), so a timer-driven poller such as the identity reconciler always gets false
+   *  async context (it reads the injected `DeliveryLeaseScope`), so a timer-driven poller such as the identity reconciler always gets false
    *  from it. This one reads the lease table itself: true from the moment `lifecycle` holds the seat until it releases it. */
   lifecycleHeld(nodeId: NodeId): boolean {
     return this.lifecycleLeases.get(nodeId)?.active === true;
@@ -210,7 +220,7 @@ export class SeatDeliveryGuard {
   }
 
   ownsLifecycle(nodeId: NodeId): boolean {
-    const lease = this.scope.getStore()?.get(nodeId);
+    const lease = this.leaseScope.current(nodeId);
     if (!lease?.active || !lease.lifecycle) return false;
     this.assertCurrent(nodeId, lease);
     return true;
@@ -224,7 +234,8 @@ export class SeatDeliveryGuard {
       const id = ids[index]; if (!id) return fn();
       if (this.ownsLifecycle(id)) return acquire(index + 1);
       return this.operation(id, async () => {
-        const lease = this.scope.getStore()!.get(id)!;
+        const lease = this.leaseScope.current(id);
+        if (!lease) throw new DeliveryGuardError("guard_lease_required", "Lifecycle operation requires an active operation lease.");
         lease.lifecycle = true;
         this.lifecycleLeases.set(id, lease);
         try {
@@ -251,7 +262,7 @@ export class SeatDeliveryGuard {
     const target = expectedNodeId === undefined ? this.maybeTarget(name) : this.targetOfNode(expectedNodeId);
     if (!target || target.session !== name) return expectedNodeId === undefined ? fn(() => true) : held();
     const nodeId = target.nodeId;
-    const inherited = this.scope.getStore()?.get(nodeId);
+    const inherited = this.leaseScope.current(nodeId);
     if (inherited?.active) {
       if (expectedNodeId === undefined) return fn(() => true);
       if (!this.same(inherited.target, target)) return held();
@@ -281,12 +292,12 @@ export class SeatDeliveryGuard {
   /** Called only after an intentional lifecycle binding change, under its lease.
    * Ordinary sends cannot adopt a replacement occupant or recycled pane. */
   rebindLifecycle(nodeId: NodeId): void {
-    const lease = this.scope.getStore()?.get(nodeId);
+    const lease = this.leaseScope.current(nodeId);
     if (!lease?.active || !lease.lifecycle) throw new DeliveryGuardError("guard_lease_required", "Binding changes require the complete lifecycle lease.");
     lease.target = this.target(nodeId);
   }
 
-  private assertCurrent(name: string, lease: Lease): void {
+  private assertCurrent(name: string, lease: DeliveryLease): void {
     if (!lease.active || !this.same(lease.target, this.target(name))) {
       throw new DeliveryGuardError("guard_target_changed", "Input target/occupant changed; no input written.");
     }
@@ -295,14 +306,14 @@ export class SeatDeliveryGuard {
   /** Synchronous final-effect check: no await between this and issuing the write. */
   checkInput(name: string): void {
     const target = this.target(name);
-    const lease = this.scope.getStore()?.get(target.nodeId);
+    const lease = this.leaseScope.current(target.nodeId);
     if (!lease) throw new DeliveryGuardError("guard_lease_required", "Input requires an active operation lease.");
     this.assertCurrent(name, lease);
   }
 
   checkInputNode(id: NodeId, address: string): void {
     const target = this.targetOfNode(id);
-    const lease = this.scope.getStore()?.get(id);
+    const lease = this.leaseScope.current(id);
     if (!lease?.active || !this.same(lease.target, target)) throw new DeliveryGuardError("guard_target_changed", "Input target/occupant changed; no input written.");
     if (target.pane !== address) throw new DeliveryGuardError("guard_target_changed", "The node address changed; no input written.");
     if (!this.terminalAddressIsUnique(id, address)) throw new DeliveryGuardError("guard_target_unknown", "The node address is unavailable or shared; no input written.");
@@ -332,7 +343,7 @@ export class SeatDeliveryGuard {
 
   async input<T>(name: string, fn: () => Promise<T>): Promise<T> {
     const target = this.target(name);
-    const lease = this.scope.getStore()?.get(target.nodeId);
+    const lease = this.leaseScope.current(target.nodeId);
     if (lease?.active) { this.assertCurrent(name, lease); return fn(); }
     return this.operation(name, fn);
   }
@@ -340,9 +351,9 @@ export class SeatDeliveryGuard {
   /** Internal broker path only; never an option accepted by the send HTTP route. */
   async humanInput<T>(name: string, fn: () => Promise<T>): Promise<T> {
     const target = this.target(name);
-    const lease: Lease = { target, active: true, origin: "human" };
+    const lease: DeliveryLease = { target, active: true, origin: "human" };
     this.humanLeases.add(lease);
-    try { return await this.scope.run(new Map([...(this.scope.getStore() ?? []), [lease.target.nodeId, lease]]), fn); }
+    try { return await this.leaseScope.withLease(lease.target.nodeId, lease, fn); }
     finally { lease.active = false; this.humanLeases.delete(lease); }
   }
 }

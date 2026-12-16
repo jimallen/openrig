@@ -22,6 +22,7 @@
  */
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
+import { builtinModules } from "node:module";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import ts from "typescript";
@@ -167,10 +168,50 @@ function importBinds(decl: ts.ImportDeclaration, name: string): boolean {
   return ts.isNamespaceImport(nb) ? nb.name.text === name : nb.elements.some((e) => e.name.text === name);
 }
 
-/** Infrastructure modules the domain may not import, by the name the scan normalises a specifier to. */
-export const INFRASTRUCTURE_MODULES: ReadonlySet<string> = new Set([
-  "better-sqlite3", "hono", "node:fs", "node:fs/promises", "node:child_process", "node:net", "node:http", "node:os", "node:worker_threads",
+/** Closed allowlist of Node built-in modules permitted in src/domain (workspaces-j8q5z).
+ *  Every other Node built-in (`node:*` or bare form from `module.builtinModules`) is forbidden by default as
+ *  infrastructure (`domain-imports-infrastructure`). `node:perf_hooks` (3 files) and `node:timers/promises` (1 file)
+ *  are scheduled for removal in follow-up workspaces-4irw9. */
+export const ALLOWED_DOMAIN_NODE_BUILTINS: ReadonlySet<string> = new Set([
+  "node:path",
+  "node:path/posix",
+  "node:crypto",
+  "node:buffer",
+  "node:string_decoder",
+  "node:util",
+  "node:url",
+  "node:perf_hooks",
+  "node:timers/promises",
 ]);
+
+const ALL_NODE_BUILTINS: ReadonlySet<string> = new Set(
+  builtinModules.map((m) => (m.startsWith("node:") ? m : `node:${m}`)),
+);
+
+const INFRASTRUCTURE_PACKAGES: ReadonlySet<string> = new Set([
+  "better-sqlite3",
+  "hono",
+]);
+
+/** Infrastructure modules the domain may not import, by the name the scan normalises a specifier to:
+ *  `better-sqlite3`, `hono`, and every Node built-in outside `ALLOWED_DOMAIN_NODE_BUILTINS`. */
+export const INFRASTRUCTURE_MODULES: ReadonlySet<string> = new Set([
+  ...INFRASTRUCTURE_PACKAGES,
+  ...[...ALL_NODE_BUILTINS].filter((m) => !ALLOWED_DOMAIN_NODE_BUILTINS.has(m)),
+]);
+
+/** True when a raw non-relative import specifier names a forbidden infrastructure package or Node built-in.
+ *  Default-deny over all `node:` specifiers and all bare Node built-ins (`module.builtinModules`) outside
+ *  `ALLOWED_DOMAIN_NODE_BUILTINS`. */
+export function isForbiddenInfrastructureSpecifier(specifier: string): boolean {
+  const bare = normaliseBareSpecifier(specifier);
+  if (INFRASTRUCTURE_PACKAGES.has(bare)) return true;
+  if (ALLOWED_DOMAIN_NODE_BUILTINS.has(bare)) return false;
+  if (specifier.startsWith("node:")) return true;
+  if (ALL_NODE_BUILTINS.has(bare)) return true;
+  const root = specifier.split("/")[0] ?? "";
+  return root.length > 0 && ALL_NODE_BUILTINS.has(`node:${root}`);
+}
 
 export type BoundaryRule =
   | "domain-imports-adapter"
@@ -289,8 +330,9 @@ export function classifyEdge(file: string, specifier: string): { target: string;
     if (isRoutesTarget(target)) return { target, rule: "domain-imports-routes" };
     return null;
   }
-  const bare = normaliseBareSpecifier(specifier);
-  return INFRASTRUCTURE_MODULES.has(bare) ? { target: bare, rule: "domain-imports-infrastructure" } : null;
+  return isForbiddenInfrastructureSpecifier(specifier)
+    ? { target: normaliseBareSpecifier(specifier), rule: "domain-imports-infrastructure" }
+    : null;
 }
 
 export interface Violation {
@@ -404,8 +446,8 @@ export function scanDomain(daemonRoot = DAEMON_ROOT): DomainScan {
     const known = reachedBy.get(module);
     if (known) return known;
     const { edges } = scanImports(module, readFileSync(path.join(daemonRoot, module), "utf8"));
-    const infra = [...new Set(edges.filter((e) => e.kind === "value" && !e.specifier.startsWith("."))
-      .map((e) => normaliseBareSpecifier(e.specifier)).filter((m) => INFRASTRUCTURE_MODULES.has(m)))].sort();
+    const infra = [...new Set(edges.filter((e) => e.kind === "value" && !e.specifier.startsWith(".") && isForbiddenInfrastructureSpecifier(e.specifier))
+      .map((e) => normaliseBareSpecifier(e.specifier)))].sort();
     reachedBy.set(module, infra);
     return infra;
   };

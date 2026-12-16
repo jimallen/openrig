@@ -23,6 +23,7 @@ import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { TmuxAdapter, type SessionProbe, type TmuxPane } from "../src/adapters/tmux.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
+import { NodeDeliveryLeaseScope } from "../src/adapters/node-delivery-lease-scope.js";
 import { SeatDeliveryGuard } from "../src/domain/seat-delivery-guard.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import {
@@ -269,6 +270,7 @@ describe("U12b (workspaces-pocg.9): SessionReconciler persistence boundary", () 
         activatePreferenceChange: () => undefined,
       },
       () => ({ nodeId: node.id, session: sessionName, occupant: null, pane: "t9" }),
+      new NodeDeliveryLeaseScope(),
     );
     const origReconcileBinding = guard.reconcileBinding.bind(guard);
     vi.spyOn(guard, "reconcileBinding").mockImplementation((expected, commit) => {

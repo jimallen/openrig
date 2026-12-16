@@ -44,6 +44,7 @@ import { seatId, type SeatId, type SeatIdentity } from "../src/domain/seat/seat.
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SeatCredentials } from "../src/domain/seat-identity/seat-credentials.js";
+import { NodeDeliveryLeaseScope } from "../src/adapters/node-delivery-lease-scope.js";
 import { SeatDeliveryGuard } from "../src/domain/seat-delivery-guard.js";
 import { SEAT_CREDENTIAL_ENV } from "../src/domain/seat-identity/seat-credential.js";
 import { SqliteSeatCredentialStore, cryptoSeatCredentialSource } from "../src/adapters/sqlite-seat-credentials.js";
@@ -150,7 +151,7 @@ describe("NodeLauncher", () => {
       preference: (id) => ({ nodeId: id, desired: false, effective: false, pending: false }),
       recordPreferenceChange: () => 1,
       activatePreferenceChange: () => undefined,
-    }, () => ({ nodeId: node.id, session: "worker@identity-wait", pane: null, occupant: null }));
+    }, () => ({ nodeId: node.id, session: "worker@identity-wait", pane: null, occupant: null }), new NodeDeliveryLeaseScope());
     const tmux = mockTmuxAdapter();
     tmux.deliveryGuard = guard;
     const createSession = vi.spyOn(tmux, "createSession");
