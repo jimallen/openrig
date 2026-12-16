@@ -16,6 +16,11 @@ import { renderScreen } from "../src/render.js";
 import { resolveKeyAction, resolveEscapeAction, resolveMouseAction } from "../src/input.js";
 import type { FleetSnapshot, InputEvent, ViewStateStore, Screen } from "../src/types.js";
 
+function must<T>(value: T | null | undefined, label = "value"): T {
+  if (value == null) throw new Error(`Expected ${label} to be defined`);
+  return value;
+}
+
 let home: string, settings: SettingsStore, client: DaemonClient, snap: FleetSnapshot, view: ViewStateStore;
 let trace: string[], external: ReturnType<typeof vi.fn>, fail: boolean;
 const secret = "fixture-private-config-credential";
@@ -65,9 +70,8 @@ function key(key: "up" | "down" | "left" | "right" | "enter", screen = draw()) {
 }
 function escape() { const action = resolveEscapeAction({ type: "key", key: "escape" }, view.get()); if (action) view.dispatch(action); }
 function click(screen: Screen, matches: (action: Screen["hitMap"][number]["action"]) => boolean) {
-  const target = screen.hitMap.find((t) => matches(t.action));
-  expect(target).toBeDefined();
-  view.dispatch(target!.action);
+  const target = must(screen.hitMap.find((t) => matches(t.action)), "hitMap target");
+  view.dispatch(target.action);
 }
 
 describe("CONFIG in the normal TUI journey", () => {
@@ -87,7 +91,7 @@ describe("CONFIG in the normal TUI journey", () => {
     escape();
     click(draw(), (a) => a.type === "config-category" && a.category === "slack");
     expect(draw().lines.join("\n")).toContain("disabled");
-    expect(snap.config!.entries.filter((e) => e.group === "general").map((e) => e.key)).toEqual(expect.arrayContaining([...SETTINGS_VALID_KEYS]));
+    expect(must(snap.config, "snap.config").entries.filter((e) => e.group === "general").map((e) => e.key)).toEqual(expect.arrayContaining([...SETTINGS_VALID_KEYS]));
     while (["config", "system"].includes(view.get().section)) escape();
     expect(view.get()).toMatchObject({ section: work.section, selection: work.selection, filter: work.filter, contentOffset: work.contentOffset });
     expect(new Set(trace)).toEqual(new Set(["GET /api/config?view=browser", "GET /healthz", "GET /api/gateway/connections"]));
@@ -113,7 +117,7 @@ describe("CONFIG in the normal TUI journey", () => {
       key("down", screen);
     }
     expect(seen.join(" ")).toContain("exact-tail");
-    expect(snap.config!.entries.find((e) => e.key === "workspace.root")!.value).toBe(longPath);
+    expect(must(must(snap.config, "snap.config").entries.find((e) => e.key === "workspace.root"), "workspace.root entry").value).toBe(longPath);
     view.dispatch(parseCommand("select-text")); expect(view.get().copyMode).toBe(true);
     // Search clears before back; explicit back restores the exact list frame.
     view.dispatch(parseCommand("back"));
@@ -127,7 +131,7 @@ describe("CONFIG in the normal TUI journey", () => {
     await refresh();
     expect(view.get().configKey).toBe("ui.timezone");
     expect(draw(120, 40).lines.join("\n")).toContain("America/New_York");
-    expect(snap.config!.sources.find((s) => s.id === "slack")!.state).toBe("malformed");
+    expect(must(must(snap.config, "snap.config").sources.find((s) => s.id === "slack"), "slack source").state).toBe("malformed");
     fail = true; await refresh();
     expect(snap.config).toBeNull();
     expect(draw().lines.join("\n")).toContain("unavailable after refresh");
@@ -137,8 +141,8 @@ describe("CONFIG in the normal TUI journey", () => {
   it("wheel scrolls the content and a removed setting has an honest detail", async () => {
     view.dispatch(parseCommand("config all")); await refresh();
     const screen = draw();
-    const wheel = resolveMouseAction({ type: "mouse", button: 65, x: 70, y: 10 }, view.get(), screen, 20);
-    view.dispatch(wheel!);
+    const wheel = must(resolveMouseAction({ type: "mouse", button: 65, x: 70, y: 10 }, view.get(), screen, 20), "wheel action");
+    view.dispatch(wheel);
     expect(view.get().contentOffset).toBe(3);
     view.dispatch(parseCommand("setting removed.setting"));
     expect(draw().lines.join("\n")).toContain("unavailable after refresh");

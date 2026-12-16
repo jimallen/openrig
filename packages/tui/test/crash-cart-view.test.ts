@@ -8,6 +8,11 @@ import {
 } from "../src/crash-cart/crash-cart-model.js";
 import { renderCrashCartView } from "../src/crash-cart/render-crash-cart.js";
 
+function must<T>(value: T | null | undefined, label = "value"): T {
+  if (value == null) throw new Error(`Expected ${label} to be defined`);
+  return value;
+}
+
 // Crash-cart cockpit VIEW (5.2 Wave B, plan c015d9ed §C3). Mock-verbatim (approved mock 3d3c90a0):
 // exact-string layout assertions (the byte-truth mechanism used across this package) + seg-paint
 // intent (bold text must carry a color token or it renders plain — the no-op class). PM ruling:
@@ -57,27 +62,27 @@ describe("renderCrashCartView — seg-paint intent (bold carries a token; select
   const lines = renderCrashCartView(demoCrashCartModel());
 
   it("the daemon-down glyph/label is warn", () => {
-    const header = lines.find((l) => l.text.startsWith("◌ daemon not running"))!;
-    const warnSeg = header.segs!.find((s) => s.text.includes("daemon not running"));
+    const header = must(lines.find((l) => l.text.startsWith("◌ daemon not running")), "header line");
+    const warnSeg = must(header.segs, "header segs").find((s) => s.text.includes("daemon not running"));
     expect(warnSeg?.token).toBe("warn");
   });
 
   it("the rig name seg carries a color token AND bold (never bold-only → never a paint no-op)", () => {
-    const rigLine = lines.find((l) => l.text.includes("openrig-pm"))!;
-    const nameSeg = rigLine.segs!.find((s) => s.text === "openrig-pm")!;
+    const rigLine = must(lines.find((l) => l.text.includes("openrig-pm")), "rig line");
+    const nameSeg = must(must(rigLine.segs, "rigLine segs").find((s) => s.text === "openrig-pm"), "name seg");
     expect(nameSeg.bold).toBe(true);
     expect(nameSeg.token).toBeTruthy(); // has a color → won't render plain
   });
 
   it("the RESTORE EVERYTHING row is selected and paints an accent background", () => {
-    const restore = lines.find((l) => l.text.includes("RESTORE EVERYTHING"))!;
+    const restore = must(lines.find((l) => l.text.includes("RESTORE EVERYTHING")), "restore line");
     expect(restore.selected).toBe(true);
-    expect(restore.segs!.some((s) => s.bg === "accent")).toBe(true);
+    expect(must(restore.segs, "restore segs").some((s) => s.bg === "accent")).toBe(true);
   });
 
   it("the idle-clean line's ✓ is ok-toned", () => {
-    const idle = lines.find((l) => l.text.includes("everything else idle-clean"))!;
-    expect(idle.segs!.find((s) => s.text.includes("✓"))?.token).toBe("ok");
+    const idle = must(lines.find((l) => l.text.includes("everything else idle-clean")), "idle line");
+    expect(must(idle.segs, "idle segs").find((s) => s.text.includes("✓"))?.token).toBe("ok");
   });
 });
 

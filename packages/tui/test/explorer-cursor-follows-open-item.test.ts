@@ -9,14 +9,20 @@ import { computeExplorerRows, createViewState, refreshedSelection } from "../src
 import { demoSnapshot } from "../src/demo-data.js";
 import type { FleetSnapshot } from "../src/types.js";
 
+function must<T>(value: T | null | undefined, label = "value"): T {
+  if (value == null) throw new Error(`Expected ${label} to be defined`);
+  return value;
+}
+
 const selectedKey = (state: ReturnType<ReturnType<typeof createViewState>["get"]>, snap: FleetSnapshot) =>
   computeExplorerRows(state, snap)[state.selection]?.key;
 
 describe("workspaces-2si: the Explorer cursor follows the open item", () => {
   it("(a) RED: a filter, and clearing it, leave the cursor on the open rig", () => {
     const snap = demoSnapshot();
-    const host = snap.hosts[0]!.name;
-    const rig = snap.hosts[0]!.rigs[0]!.name;
+    const firstHost = must(snap.hosts[0], "host");
+    const host = firstHost.name;
+    const rig = must(firstHost.rigs[0], "rig").name;
     const view = createViewState({ instanceId: "tui-2si", getSnapshot: () => snap });
     view.dispatch({ type: "drill", resource: "rig", name: rig });
     expect(selectedKey(view.get(), snap), "opening the rig puts the cursor on it").toBe(`rig:${host}/${rig}`);
@@ -45,7 +51,7 @@ describe("workspaces-2si: the Explorer cursor follows the open item", () => {
       const before = computeExplorerRows(view.get(), snap);
       const oldKey = before[view.get().selection]?.key;
       expect(oldKey, "the cursor is on the open seat").toMatch(/^agent:.*\/dev50\.driver$/);
-      const [, host = "", rig = "", pod = ""] = /^agent:([^/]+)\/([^/]+)\/([^/]+)\//.exec(oldKey!)!;
+      const [, host = "", rig = "", pod = ""] = must(/^agent:([^/]+)\/([^/]+)\/([^/]+)\//.exec(must(oldKey, "oldKey")), "agent key match");
       const after = computeExplorerRows(view.get(), without(snap, "dev50.driver", podToo));
       const index = refreshedSelection(after, oldKey, view.get().selection);
       expect(after[index]?.key).toBe(podToo ? `rig:${host}/${rig}` : `pod:${host}/${rig}/${pod}`);
@@ -57,7 +63,7 @@ describe("workspaces-2si: the Explorer cursor follows the open item", () => {
     const view = createViewState({ instanceId: "tui-2si", getSnapshot: () => snap });
     view.dispatch({ type: "drill", resource: "agent", name: "dev50.driver" });
     const before = computeExplorerRows(view.get(), snap);
-    const oldKey = before[view.get().selection]!.key;
+    const oldKey = must(before[view.get().selection], "selected row").key;
     const after = [{ label: "moved in front", action: { type: "noop" as const }, key: "section:extra" }, ...before];
     expect(after[refreshedSelection(after, oldKey, view.get().selection)]?.key).toBe(oldKey);
   });

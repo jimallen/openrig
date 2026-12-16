@@ -5,11 +5,16 @@ import { createViewState } from "../src/state.js";
 import { describeState } from "../src/socket-server.js";
 import { demoSnapshot } from "../src/demo-data.js";
 
+function must<T>(value: T | null | undefined, label = "value"): T {
+  if (value == null) throw new Error(`Expected ${label} to be defined`);
+  return value;
+}
+
 function factory() {
   const snap = demoSnapshot();
-  const driver = snap.hosts[0]!.rigs[0]!.pods[0]!.agents[0]!;
+  const driver = must(must(must(must(snap.hosts[0], "host").rigs[0], "rig").pods[0], "pod").agents[0], "driver");
   driver.model = "fable-5.1";
-  snap.blocked[0]!.tags = ["mission:release-0.5.9", "slice:OPR.0.5.9.11"];
+  must(snap.blocked[0], "blocked[0]").tags = ["mission:release-0.5.9", "slice:OPR.0.5.9.11"];
   snap.blocked = snap.blocked.filter((row) => row.destinationSession !== "dev50-qa@openrig-build");
   snap.pending = snap.pending.filter((row) => row.destinationSession !== "dev50-qa@openrig-build");
   const view = createViewState({ instanceId: "production-composed", getSnapshot: () => snap });
@@ -30,7 +35,7 @@ describe("founder-approved G2/L2 production composition", () => {
     const { snap, view } = factory();
     const screen = renderScreen(view.get(), snap, { cols, rows: cols === 84 ? 28 : 42 });
     expect(screen.explorerWidth).toBe(expected);
-    expect(screen.lines[1]![expected]).toBe("╋");
+    expect(must(screen.lines[1], "second screen line")[expected]).toBe("╋");
     expect(screen.lines.slice(2, -3).some((line) => line[expected] === "┃")).toBe(true);
   });
 
@@ -48,7 +53,7 @@ describe("founder-approved G2/L2 production composition", () => {
   it("defers MODEL, NOW, and ACTIONS at 84 columns and says where they went", () => {
     const { snap, view } = factory();
     const body = renderScreen(view.get(), snap, { cols: 84, rows: 28 }).lines.join("\n");
-    const header = body.split("\n").find((line) => /POD\s+SEAT\s+RT/.test(line))!;
+    const header = must(body.split("\n").find((line) => /POD\s+SEAT\s+RT/.test(line)), "header line");
     expect(header).toMatch(/CTX\s+STATE\s+Q\s+WORK/);
     expect(header).not.toMatch(/MODEL|NOW|ACTIONS/);
     expect(body).toContain("MODEL/NOW/ACTIONS on drill");

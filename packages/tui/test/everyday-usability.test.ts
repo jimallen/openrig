@@ -10,6 +10,11 @@ import { healthDetailLines } from "../src/health/health-model.js";
 import { workflowDetail } from "../src/execution/workflow-model.js";
 import { demoSnapshot } from "../src/demo-data.js";
 
+function must<T>(value: T | null | undefined, label = "value"): T {
+  if (value == null) throw new Error(`Expected ${label} to be defined`);
+  return value;
+}
+
 function fixture() {
   const snapshot = demoSnapshot();
   snapshot.stream = [];
@@ -20,7 +25,7 @@ function fixture() {
     { transitionId: 33, qitemId: "q-three", ts: "malformed", actorSession: "dev-worker@build", change: "completed", summary: "Keep this recorded outcome attributed", rig: "build", targetKind: "qitem" as const, target: "q-three" },
   ];
   const view = createViewState({ instanceId: "proof", getSnapshot: () => snapshot });
-  view.dispatch({ type: "drill", resource: "host", name: snapshot.hosts[0]!.name });
+  view.dispatch({ type: "drill", resource: "host", name: must(snapshot.hosts[0], "host").name });
   view.dispatch(parseCommand("tab recent"));
   return { snapshot, view };
 }
@@ -69,8 +74,8 @@ describe("registry-backed command completion", () => {
   });
   it("qualifies duplicate seats rather than choosing a twin", () => {
     const { snapshot, view } = fixture();
-    const h = snapshot.hosts[0]!; const r = h.rigs[0]!;
-    const a = r.pods[0]!.agents[0]!;
+    const h = must(snapshot.hosts[0], "host"); const r = must(h.rigs[0], "rig");
+    const a = must(must(r.pods[0], "pod").agents[0], "agent");
     snapshot.hosts.push({ ...h, name: "second-host" });
     const candidates = completeCommand("agent ", { snapshot, state: view.get() }).candidates;
     expect(candidates).not.toContain(a.name);
@@ -128,8 +133,8 @@ describe("Recent play-by-play", () => {
     const screen = renderScreen(view.get(), snapshot, { cols: 140, rows: 45 });
     expect(screen.lines.join("\n")).toContain("2026-01-15T20:00:00Z");
     expect(screen.lines.join("\n")).toContain("result unconfirmed");
-    const back = resolveEscapeAction({ type: "key", key: "escape" }, view.get());
-    expect(back).toEqual({ type: "back" }); view.dispatch(back!);
+    const back = must(resolveEscapeAction({ type: "key", key: "escape" }, view.get()), "back action");
+    expect(back).toEqual({ type: "back" }); view.dispatch(back);
     expect(view.get()).toMatchObject({ recentOpen: null, viewTab: "recent", contentOffset: 7 });
     view.dispatch(parseCommand("recent 31")); expect(view.get().lastError).toContain("outside");
   });
@@ -166,7 +171,7 @@ describe("named local time", () => {
       q5_park: [],
       lifecycle_instances: [{ instance_id: "run", status: "running", frontier_packets: [{ packet_id: "q", step_id: "work", latest_transition: { ts } }] }],
     };
-    expect(workflowDetail(ex, "packet:q", 100, "Europe/London")!.map((l) => l.text).join("\n")).toContain("21:00:00 GMT+1");
+    expect(must(workflowDetail(ex, "packet:q", 100, "Europe/London"), "workflow detail").map((l) => l.text).join("\n")).toContain("21:00:00 GMT+1");
     snapshot.health = {
       availability: "loaded",
       evaluatedAt: ts,

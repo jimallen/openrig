@@ -4,18 +4,24 @@ import { createInputDecoder, resolveEscapeAction } from "../src/input.js";
 import { createViewState, defaultSections } from "../src/state.js";
 import { scopesExplorerRows } from "../src/scopes/scopes-model.js";
 
+function must<T>(value: T | null | undefined, label = "value"): T {
+  if (value == null) throw new Error(`Expected ${label} to be defined`);
+  return value;
+}
+
 describe("founder-corrected Slice 4 entry point", () => {
   it("has no standalone execution section and opens execution from a SCOPES mission row", () => {
     expect(defaultSections().map((section) => section.name)).not.toContain("execution");
-    const mission = demoSnapshot().scopes![0]!.mission;
-    const row = scopesExplorerRows(demoSnapshot().scopes, new Set(), "").find((item) => item.key === `scopes-mission:${mission}`)!;
+    const mission = must(must(demoSnapshot().scopes, "scopes")[0], "scope").mission;
+    const row = must(scopesExplorerRows(demoSnapshot().scopes, new Set(), "").find((item) => item.key === `scopes-mission:${mission}`), "mission row");
     expect(row.action).toEqual({ type: "scopes-mission-open", mission });
   });
 
   it("returns from rich slice detail to the selected mission overview on bare Escape", () => {
     const snap = demoSnapshot();
-    const mission = snap.scopes![0]!.mission;
-    const slice = snap.scopes![0]!.slices[0]!.dirName;
+    const firstScope = must(must(snap.scopes, "scopes")[0], "scope");
+    const mission = firstScope.mission;
+    const slice = must(firstScope.slices[0], "slice").dirName;
     const view = createViewState({ instanceId: "s04-escape", getSnapshot: () => snap });
     view.dispatch({ type: "scopes-mission-open", mission });
     view.dispatch({ type: "scopes-open", mission, slice });
@@ -26,9 +32,9 @@ describe("founder-corrected Slice 4 entry point", () => {
     expect(escape).toEqual({ type: "key", key: "escape" });
 
     if (escape?.type !== "key") throw new Error("expected a key event from the decoder flush");
-    const action = resolveEscapeAction(escape, view.get());
+    const action = must(resolveEscapeAction(escape, view.get()), "escape action");
     expect(action).toEqual({ type: "back" });
-    view.dispatch(action!);
+    view.dispatch(action);
     expect(view.get().scopesSelected).toBeNull();
     expect(view.get().scopesMission).toBe(mission);
   });

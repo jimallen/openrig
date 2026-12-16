@@ -4,6 +4,11 @@ import { describe, it, expect } from "vitest";
 import { COMMAND_REGISTRY, serializeCommands, evaluateAvailability, currentCommandContext } from "../src/commands/registry.js";
 import { filterPalette } from "../src/commands/palette.js";
 
+function must<T>(value: T | null | undefined, label = "value"): T {
+  if (value == null) throw new Error(`Expected ${label} to be defined`);
+  return value;
+}
+
 describe("detector-state → command context (I5)", () => {
   it("maps C3 states: up/absent=standard, down=crash-cart, unverified=unverified", () => {
     expect(currentCommandContext(null)).toBe("standard");
@@ -17,14 +22,14 @@ describe("detector-state → command context (I5)", () => {
     const socketRows = serializeCommands(ctx);
     const paletteRows = filterPalette("", COMMAND_REGISTRY, ctx);
     for (const e of COMMAND_REGISTRY) {
-      const s = socketRows.find((r) => r.name === e.name)!;
-      const p = paletteRows.find((r) => r.entry.name === e.name)!;
+      const s = must(socketRows.find((r) => r.name === e.name), `socket row ${e.name}`);
+      const p = must(paletteRows.find((r) => r.entry.name === e.name), `palette row ${e.name}`);
       expect(p.available).toBe(s.available); // IDENTICAL across surfaces
       expect(p.reason).toBe(s.reason);
       expect(evaluateAvailability(e, ctx).available).toBe(s.available); // one rule
     }
-    expect(socketRows.find((r) => r.name === "help")!.available).toBe(true);
-    expect(socketRows.find((r) => r.name === "graph")!.available).toBe(false);
-    expect(socketRows.find((r) => r.name === "graph")!.reason).toMatch(/standard/);
+    expect(must(socketRows.find((r) => r.name === "help"), "help row").available).toBe(true);
+    expect(must(socketRows.find((r) => r.name === "graph"), "graph row").available).toBe(false);
+    expect(must(socketRows.find((r) => r.name === "graph"), "graph row").reason).toMatch(/standard/);
   });
 });

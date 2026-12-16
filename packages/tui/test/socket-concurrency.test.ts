@@ -7,6 +7,11 @@ import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { MAX_LOAD_SCALE, waitBound, waitTimedOut } from "../../daemon/test/helpers/wait-timeout.js";
 
+function must<T>(value: T | null | undefined, label = "value"): T {
+  if (value == null) throw new Error(`Expected ${label} to be defined`);
+  return value;
+}
+
 async function line(child: ChildProcessWithoutNullStreams): Promise<string> {
   return new Promise((resolve, reject) => {
     const onData = (data: Buffer) => { cleanup(); resolve(data.toString().trim()); };
@@ -114,7 +119,7 @@ it("two standalone TUIs stay usable and expose the second control path without r
       stdio: ["pipe", "pipe", "pipe"],
     });
     launched.push(child); outputs.set(child, "");
-    for (const stream of [child.stdout, child.stderr]) stream.on("data", (data: Buffer) => outputs.set(child, outputs.get(child)! + data.toString()));
+    for (const stream of [child.stdout, child.stderr]) stream.on("data", (data: Buffer) => outputs.set(child, (outputs.get(child) ?? "") + data.toString()));
     return child;
   };
   const waitFor = async (child: ChildProcessWithoutNullStreams, predicate: () => boolean) => {
@@ -137,15 +142,15 @@ it("two standalone TUIs stay usable and expose the second control path without r
       alternate = fs.readdirSync(path.dirname(socketPath)).find(name => name.endsWith(".sock") && name !== path.basename(socketPath));
       return !!alternate;
     });
-    const secondPath = path.join(root, "run", alternate!);
-    await waitFor(second, () => outputs.get(second)!.includes(`socket: [copy] ${secondPath}`));
+    const secondPath = path.join(root, "run", must(alternate, "alternate socket"));
+    await waitFor(second, () => (outputs.get(second) ?? "").includes(`socket: [copy] ${secondPath}`));
     expect(second.exitCode).toBeNull();
     expect(fs.lstatSync(socketPath).ino).toBe(original.ino);
     expect(await query(socketPath)).toBe("tui-1");
     expect(await query(secondPath)).toBe("tui-1");
     // Send a genuine SGR mouse click on the status copy label through stdin.
     second.stdin.write("\x1b[<0;10;32M");
-    await waitFor(second, () => outputs.get(second)!.includes(`\r\nControl socket\r\n\r\n${secondPath}\r\n`));
+    await waitFor(second, () => (outputs.get(second) ?? "").includes(`\r\nControl socket\r\n\r\n${secondPath}\r\n`));
     second.stdin.write("\n");
     await stop(second);
     expect(await query(socketPath)).toBe("tui-1");
@@ -281,9 +286,8 @@ it("recovers after a process is killed while reclaiming an abandoned reservation
     await stop(owner);
     const reclaimer = launcher("reclaimer", "claim");
     expect(await line(reclaimer)).toBe("claimed");
-    const claim = fs.readdirSync(root).find(name => name.startsWith(".tui-reclaim-") && name.endsWith(".lock"));
-    expect(claim).toBeDefined();
-    expect(Number(fs.readFileSync(path.join(root, claim!), "utf8").trim())).toBe(reclaimer.pid);
+    const claim = must(fs.readdirSync(root).find(name => name.startsWith(".tui-reclaim-") && name.endsWith(".lock")), "reclaim lock");
+    expect(Number(fs.readFileSync(path.join(root, claim), "utf8").trim())).toBe(reclaimer.pid);
     await stop(reclaimer);
     const survivor = launcher("survivor", "none");
     expect(await line(survivor)).toBe("ready");

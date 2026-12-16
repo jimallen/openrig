@@ -7,6 +7,11 @@ import { createStyle, stripAnsi } from "../src/theme.js";
 import { DaemonClient } from "../src/daemon-client.js";
 import { hydrateSnapshot } from "../src/hydrate.js";
 
+function must<T>(value: T | null | undefined, label = "value"): T {
+  if (value == null) throw new Error(`Expected ${label} to be defined`);
+  return value;
+}
+
 const style = createStyle("truecolor");
 describe("rig presence survives clipping, selection and lifecycle text", () => {
   for (const [cols, rows] of [[80, 24], [140, 42]] as const) {
@@ -22,7 +27,7 @@ describe("rig presence survives clipping, selection and lifecycle text", () => {
             const screen = renderScreen(state, snap, { cols, rows, colorMode: "truecolor" });
             const painted = stylizeLines(screen, style);
             painted.forEach((line, i) => expect(stripAnsi(line)).toBe(screen.lines[i]));
-            const y = screen.explorerRows.find(row => row.key === `rig:host/${name}`)!.y;
+            const y = must(screen.explorerRows.find(row => row.key === `rig:host/${name}`), "rig explorer row").y;
             const glyph = presence === null ? "?" : "▦";
             expect(painted[y - 1]).toContain(style.paint(presence === true ? "bright" : "dim", glyph,
               selected ? { bg: "selection", bold: focused } : {}));
@@ -34,10 +39,10 @@ describe("rig presence survives clipping, selection and lifecycle text", () => {
   }
 
   it("unreachable host overrides stale positive presence with unknown, not stopped", () => {
-    const snap = demoSnapshot(); snap.hosts[0]!.reachable = false;
+    const snap = demoSnapshot(); must(snap.hosts[0], "host").reachable = false;
     const view = createViewState({ instanceId: "t", getSnapshot: () => snap });
     const screen = renderScreen(view.get(), snap, { cols: 140, rows: 42 });
-    const y = screen.explorerRows.find(row => row.key === "rig:vm-host/openrig-build")!.y;
+    const y = must(screen.explorerRows.find(row => row.key === "rig:vm-host/openrig-build"), "rig explorer row").y;
     expect(screen.lines[y - 1]).toContain("? openrig-build");
     expect(screen.lines[y - 1]).not.toContain("▦");
   });
@@ -45,7 +50,7 @@ describe("rig presence survives clipping, selection and lifecycle text", () => {
   it.each([[80, 24], [140, 42]])("landing at %ix%i keeps instance context and the prompt without repeating the Explorer list", (cols, rows) => {
     const snap = demoSnapshot();
     snap.stream = [];
-    snap.hosts[0]!.rigs.push({ name: "stopped-rig", pods: [], hasLiveAgents: false, lifecycleState: "stopped" });
+    must(snap.hosts[0], "host").rigs.push({ name: "stopped-rig", pods: [], hasLiveAgents: false, lifecycleState: "stopped" });
     const view = createViewState({ instanceId: "t", getSnapshot: () => snap });
     const screen = renderScreen(view.get(), snap, { cols, rows });
     const body = screen.lines.map(line => line.slice(screen.explorerWidth + 2)).join("\n");
@@ -71,7 +76,7 @@ describe("rig presence survives clipping, selection and lifecycle text", () => {
     }) as typeof fetch });
     const view = createViewState({ instanceId: "t", getSnapshot: demoSnapshot });
     const snap = await hydrateSnapshot(client, new Map(), null, null, null, view.get());
-    expect(snap.hosts[0]!.rigs.map(r => r.hasLiveAgents)).toEqual([true, false, null]);
+    expect(must(snap.hosts[0], "host").rigs.map(r => r.hasLiveAgents)).toEqual([true, false, null]);
     expect(seen.filter(path => path === "/api/rigs/summary")).toHaveLength(1);
     expect(seen.filter(path => /^\/api\/rigs\/[^/]+\//.test(path))).toEqual([]);
   });

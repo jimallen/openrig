@@ -3,6 +3,11 @@ import { DaemonClient } from "../src/daemon-client.js";
 import { createLiveRefresh } from "../src/live.js";
 import { emptySnapshot } from "../src/state.js";
 
+function must<T>(value: T | null | undefined, label = "value"): T {
+  if (value == null) throw new Error(`Expected ${label} to be defined`);
+  return value;
+}
+
 const denial = () => Response.json({ error: "outside_tailnet", what_to_do: "Connect first." }, { status: 403 });
 const errorOf = (promise: Promise<unknown>): Promise<{ value?: unknown; error?: unknown }> =>
   promise.then(value => ({ value }), (error: unknown) => ({ error }));
@@ -41,9 +46,9 @@ describe("ambient refusal and in-flight work", () => {
       return new Promise<Response>(resolve => { deliver = resolve; });
     } });
     const late = errorOf(client.ps());
-    expect(deliver).toBeDefined();
+    const deliverResponse = must(deliver, "deliver callback");
     await errorOf(client.rigsSummary());
-    deliver!(Response.json({ success: "late data must not render" }));
+    deliverResponse(Response.json({ success: "late data must not render" }));
     expect((await late).error).toBeInstanceOf(Error);
   });
   it("rejects a late event stream even if its transport ignores abort", async () => {
@@ -53,9 +58,9 @@ describe("ambient refusal and in-flight work", () => {
       return new Promise<Response>(resolve => { deliver = resolve; });
     } });
     const late = errorOf(client.openFleetEvents(null));
-    expect(deliver).toBeDefined();
+    const deliverResponse = must(deliver, "deliver callback");
     await errorOf(client.rigsSummary());
-    deliver!(new Response("data: late\n\n", { status: 200, headers: { "content-type": "text/event-stream" } }));
+    deliverResponse(new Response("data: late\n\n", { status: 200, headers: { "content-type": "text/event-stream" } }));
     expect((await late).error).toBeInstanceOf(Error);
   });
   it("rejects a successful body that completes after refusal detection", async () => {
@@ -65,9 +70,9 @@ describe("ambient refusal and in-flight work", () => {
       Promise.resolve(new URL((typeof url === "string" ? url : url instanceof URL ? url.href : url.url)).pathname === "/api/rigs/summary" ? denial() : new Response(stream, { status: 200 })) });
     const late = errorOf(client.ps());
     await errorOf(client.rigsSummary());
-    expect(body).toBeDefined();
-    body!.enqueue(new TextEncoder().encode('{"success":"late body must not render"}'));
-    body!.close();
+    const controller = must(body, "stream controller");
+    controller.enqueue(new TextEncoder().encode('{"success":"late body must not render"}'));
+    controller.close();
     expect((await late).error).toBeInstanceOf(Error);
   });
   it("does not render or apply late data after the session stops", async () => {
@@ -89,10 +94,10 @@ describe("ambient refusal and in-flight work", () => {
     } });
     const before = live.snapshot();
     const pending = live.refresh();
-    expect(deliver).toBeDefined();
+    const deliverResponse = must(deliver, "deliver callback");
     await errorOf(client.rigsSummary());
     expect(framesAtRefusal).toBeGreaterThanOrEqual(0);
-    deliver!(Response.json({ success: "late" }));
+    deliverResponse(Response.json({ success: "late" }));
     await pending;
     expect(applied).toBe(false);
     expect(frames).toBe(framesAtRefusal);

@@ -55,7 +55,8 @@ export function workflowDetail(execution: ExecutionViewSnap, key: string, width:
   const instance = packetId ? instances.find((i) => packets(i).some((p) => p.packet_id === packetId)) : instances.find((i) => `workflow:${idText(i.instance_id)}` === key);
   if (!instance) return null;
   const identity: Fields<"project"> = row(instance.identity);
-  const packet = packetId ? packets(instance).find((p) => p.packet_id === packetId)! : null;
+  const packet = packetId ? packets(instance).find((p) => p.packet_id === packetId) ?? null : null;
+  if (packetId && !packet) throw new Error(`Missing packet ${packetId} in matched workflow instance`);
   const lines: ContentLine[] = [
     { text: packet ? `Work · ${words(packet.step_id)}` : `${title(instance)} · ${text(instance.status)}` },
     field("mission", execution.mission, { type: "scopes-mission-open", mission: execution.mission }),
@@ -216,8 +217,7 @@ function actionLines(action: string, width: number): ContentLine[] {
   const parts = shellWords(action);
   const lines: ContentLine[] = [];
   let current = `${firstIndent}${parts.shift() ?? ""}`;
-  for (let index = 0; index < parts.length; index++) {
-    const part = parts[index]!;
+  for (const [index, part] of parts.entries()) {
     const more = index < parts.length - 1;
     if (current && `${current} ${part}${more ? " \\" : ""}`.length <= room) {
       current += ` ${part}`;
@@ -226,10 +226,11 @@ function actionLines(action: string, width: number): ContentLine[] {
     if (current) lines.push({ text: `${current} \\` });
     const chunks = splitQuotedWord(part, room - 2);
     if (chunks && `${nextIndent}${part}${more ? " \\" : ""}`.length > room) {
-      for (let chunkIndex = 0; chunkIndex < chunks.length - 1; chunkIndex++) {
-        lines.push({ text: `${chunks[chunkIndex]!}\\` });
+      for (const chunk of chunks.slice(0, -1)) {
+        lines.push({ text: `${chunk}\\` });
       }
-      const last = chunks[chunks.length - 1]!;
+      const last = chunks.at(-1);
+      if (last === undefined) throw new Error("Unreachable: splitQuotedWord returned empty chunks");
       if (more) {
         lines.push({ text: `${last} \\` });
         current = "";
