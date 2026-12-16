@@ -486,7 +486,7 @@ function statusPath(path: string): string {
   return quoted === path && path.includes(" ") ? `"${path}"` : quoted;
 }
 
-/** The tracking ref an upstream maps to through the remote's fetch refspecs (or the merge ref itself for remote "."). */
+/** The remote-tracking ref a branch's merge ref maps to through the remote's fetch refspecs (or the merge ref itself for remote "."). */
 function trackingRef(repo: Repository, remote: string, merge: string): string {
   if (remote === ".") return merge;
   for (const spec of repo.config.workTree.fetchSpecs.get(remote) ?? []) {
@@ -503,7 +503,7 @@ function trackingRef(repo: Repository, remote: string, merge: string): string {
       return `${dstHead}${merge.slice(srcHead.length, merge.length - srcTail.length)}${dstTail}`;
     }
   }
-  return refuse(`status: the upstream ${merge} of remote ${remote} matches none of its fetch refspecs`);
+  return refuse(`status: the merge ref ${merge} of remote ${remote} matches none of its fetch refspecs`);
 }
 
 function shortRefName(name: string): string {
@@ -517,10 +517,10 @@ function branchLine(repo: Repository): string {
   if (head.kind === "detached") return "## HEAD (no branch)\n";
   const name = head.target.startsWith("refs/heads/") ? head.target.slice(11) : head.target;
   if (head.id === null) return `## No commits yet on ${name}\n`;
-  const upstream = repo.config.workTree.upstreams.get(name);
-  if (upstream === undefined) return `## ${name}\n`;
+  const branchMerge = repo.config.workTree.branchMerges.get(name);
+  if (branchMerge === undefined) return `## ${name}\n`;
   if (repo.config.workTree.aheadBehindSet) refuse("status: -b with status.aheadBehind set is not read");
-  const tracking = trackingRef(repo, upstream.remote, upstream.merge);
+  const tracking = trackingRef(repo, branchMerge.remote, branchMerge.merge);
   const trackingId = repo.refs.resolve(tracking);
   const shown = `## ${name}...${shortRefName(tracking)}`;
   if (trackingId === null) return `${shown} [gone]\n`;
