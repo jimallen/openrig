@@ -48,6 +48,7 @@ import {
   NODE_PROJECTION_FILE_OPS,
   reconcileSkillLoadout,
   resolveSkillLoadout,
+  systemClock,
   type ReconcileSkillLoadoutResult,
   type SkillLoadout,
 } from "@openrig/daemon/skill-loadout";
@@ -409,6 +410,7 @@ Examples:
           catalogGitReads: NODE_CATALOG_GIT_READS,
           catalogTreeReads: NODE_CATALOG_TREE_READS,
           fileOps: NODE_PROJECTION_FILE_OPS,
+          clock: systemClock,
         });
         if (!skillProjection.ok) process.exitCode = 1;
       }

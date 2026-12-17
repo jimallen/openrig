@@ -22,6 +22,7 @@ import { createRouteApp } from "../middleware/json-body-error.js";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { nodeSkillAuditFiles } from "../adapters/node-skill-audit-files.js";
+import { systemClock } from "../adapters/system-clock.js";
 import type { SkillLibraryDiscoveryService } from "../domain/skill/skill-library-discovery.js";
 import {
   PathSafety,
@@ -213,7 +214,7 @@ export function skillsRoutes(): Hono {
       mirrorDriftError = `Mirror drift check unavailable: ${err instanceof Error ? err.message : String(err)}`;
     }
 
-    const auditResult = auditSkills(allSkills, { files: nodeSkillAuditFiles, mirrorDrift, bundledSources: listBundledSkillSources(pluginsDir, nodeSkillAuditFiles) });
+    const auditResult = auditSkills(allSkills, { files: nodeSkillAuditFiles, clock: systemClock, mirrorDrift, bundledSources: listBundledSkillSources(pluginsDir, nodeSkillAuditFiles) });
     const totalFindings = auditResult.entries.filter((e) => !e.shadowed).reduce((sum, e) => sum + e.findings.length, 0)
       + auditResult.mirrorDriftFindings.length;
     const rejected = [...claudeResult.rejected, ...codexResult.rejected];

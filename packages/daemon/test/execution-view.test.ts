@@ -53,6 +53,7 @@ import { TRANSITIONS_UNREADABLE_REASON } from "../src/domain/queue-transition-lo
 import { SqliteQueueTransitions } from "../src/adapters/sqlite-queue-transitions.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 
 const MISSION = "release-9.9";
 const SEAT_A = "builder-a@exec-fixture";
@@ -204,7 +205,7 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
       queueTransitionWakesSchema,
       viewsCustomSchema,
     ]);
-    projector = composeViewProjector(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items);
+    projector = composeViewProjector(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, { clock: systemClock });
     arbitratedBySession = new Map([
       [SEAT_A, { activity: "working", needsInput: { count: 0, reason: null }, decidedBy: "self-report", changedAt: "2026-08-29T21:59:00.000Z" }],
       [SEAT_B, { activity: "working", needsInput: { count: 0, reason: null }, decidedBy: "lifecycle-hooks", changedAt: "2026-08-29T21:59:00.000Z" }],

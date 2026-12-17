@@ -23,6 +23,7 @@ import { filesRoutes } from "../src/routes/files.js";
 import { pluginsRoutes } from "../src/routes/plugins.js";
 import { skillsRoutes } from "../src/routes/skills.js";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 
 /** The home's default database, every sidecar SQLite keeps beside it, and the ownership lock with its journal (workspaces-s4jl). */
 const DATABASE_FILES = [
@@ -190,7 +191,7 @@ describe("workspaces-lxf5 R5: the instance's credential files are refused under 
   describe("through the routes", () => {
     const filesApp = (protectedPaths: ProtectedPaths | null) => {
       const roots = homeRoot();
-      const writeService = new FileWriteService({ pathSafety: new PathSafety(roots, io().reader, protectedPaths ?? NO_PROTECTED_PATHS), io: io(), auditFilePath: join(dir, "audit.jsonl") });
+      const writeService = new FileWriteService({ pathSafety: new PathSafety(roots, io().reader, protectedPaths ?? NO_PROTECTED_PATHS), io: io(), auditFilePath: join(dir, "audit.jsonl"), clock: systemClock });
       const app: Hono<FilesVars> = new Hono();
       app.use("*", async (c, next) => {
         c.set("filesAllowlist", roots);

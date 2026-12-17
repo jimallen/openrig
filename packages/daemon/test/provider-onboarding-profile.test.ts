@@ -10,6 +10,7 @@ import { contextPacksRoutes } from "../src/routes/context-packs.js";
 import { nodeContextPackShelf } from "./helpers/context-pack-shelves.js";
 import type { ProfileSourceShelf } from "../src/domain/context-packs/profile-source-ports.js";
 import { must } from "./helpers/must.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 
 /** The route's context, typed, so the test sets it without cast escapes. */
 interface ProfileRouteEnv { Variables: { contextPackLibrary: ContextPackLibraryService; profileSourceShelf: ProfileSourceShelf; libraryProfileSource: ProfileSourceShelf } }
@@ -122,7 +123,7 @@ missions:
     process.env["OPENRIG_WORKSPACE_SLICES_ROOT"] = join(workspace, "missions");
     process.env["OPENRIG_TOPOLOGY_ROOT"] = join(tmp, "topology");
 
-    const lib = new ContextPackLibraryService({ shelf: nodeContextPackShelf, roots: [{ path: libRoot, sourceType: "user_file" }] });
+    const lib = new ContextPackLibraryService({ shelf: nodeContextPackShelf, roots: [{ path: libRoot, sourceType: "user_file" }], clock: systemClock });
     lib.scan();
     app = new Hono<ProfileRouteEnv>();
     app.use("*", async (c, next) => {
@@ -242,7 +243,7 @@ missions:
     ].join("\n"), "");
     const manifestPath = join(tmp, "lib", "world", "install", "manifest.yaml");
     writeFileSync(manifestPath, negative);
-    const lib = new ContextPackLibraryService({ shelf: nodeContextPackShelf, roots: [{ path: join(tmp, "lib"), sourceType: "user_file" }] });
+    const lib = new ContextPackLibraryService({ shelf: nodeContextPackShelf, roots: [{ path: join(tmp, "lib"), sourceType: "user_file" }], clock: systemClock });
     lib.scan();
     const negativeApp: Hono<ProfileRouteEnv> = new Hono();
     negativeApp.use("*", async (c, next) => {

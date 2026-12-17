@@ -11,6 +11,7 @@ import type {
   ContextPackShelf, NamespaceSegment, PackEntry, PackFileFacts, PackPlacement, PackPlacementResult, PackPlan, PackSourceRead, RootPlace,
 } from "../src/domain/context-packs/context-pack-ports.js";
 import { must } from "./helpers/must.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 
 /** In-memory shelf: absolute path -> content, directories implied by their files and `dirs`. */
 class FakeShelf implements ContextPackShelf {
@@ -64,7 +65,7 @@ describe("ContextPackLibraryService on the in-memory shelf", () => {
     shelf.files.set("/lib/packs/alpha/a.md", "12345678");
     shelf.files.set("/lib/packs/alpha/inner/manifest.yaml", MANIFEST);
     shelf.files.set("/lib/.tmp-add-x/manifest.yaml", MANIFEST);
-    const lib = new ContextPackLibraryService({ roots, shelf });
+    const lib = new ContextPackLibraryService({ roots, shelf, clock: systemClock });
     expect(lib.scan()).toEqual({ count: 1, errors: [] });
     expect(lib.getByRef("packs/alpha")).toMatchObject({ id: "context-pack:packs/alpha", sourcePath: "/lib/packs/alpha", files: [{ path: "a.md", bytes: 8, absolutePath: "/lib/packs/alpha/a.md" }] });
     expect(lib.getByRef("packs/alpha")?.updatedAt).toBe(new Date(5000).toISOString());
@@ -73,7 +74,7 @@ describe("ContextPackLibraryService on the in-memory shelf", () => {
   it("composes through placePack (members, manifest), refuses an existing ref, and reports a failed placement as pack_write_failed", () => {
     const shelf = new FakeShelf();
     shelf.files.set("/src/a.md", "A");
-    const lib = new ContextPackLibraryService({ roots, shelf });
+    const lib = new ContextPackLibraryService({ roots, shelf, clock: systemClock });
     const made = lib.composeFromFiles({ outRef: "packs/new", sources: [{ path: "/src/a.md", label: "a.md" }] });
     expect(made.entry.sourcePath).toBe("/lib/packs/new");
     expect(shelf.files.get("/lib/packs/new/source-0001.md")).toBe("A");
@@ -90,7 +91,7 @@ describe("ContextPackLibraryService on the in-memory shelf", () => {
     const shelf = new FakeShelf();
     shelf.files.set("/src/a.md", "A");
     shelf.placePack = () => ({ kind: "exists" });
-    const lib = new ContextPackLibraryService({ roots, shelf });
+    const lib = new ContextPackLibraryService({ roots, shelf, clock: systemClock });
     let failure: unknown;
     try { lib.composeFromFiles({ outRef: "packs/race", sources: [{ path: "/src/a.md", label: "a.md" }] }); } catch (err) { failure = err; }
     expect(failure).toMatchObject({ code: "pack_exists" });
@@ -99,7 +100,7 @@ describe("ContextPackLibraryService on the in-memory shelf", () => {
   it("refuses a missing source, an unreadable source and a link in the namespace before placing anything", () => {
     const shelf = new FakeShelf();
     shelf.links.add("/lib/linked");
-    const lib = new ContextPackLibraryService({ roots, shelf });
+    const lib = new ContextPackLibraryService({ roots, shelf, clock: systemClock });
     expect(() => lib.composeFromFiles({ outRef: "packs/x", sources: [{ path: "/src/none.md", label: "n.md" }] })).toThrow(expect.objectContaining({ code: "missing_files" }));
     shelf.files.set("/src/a.md", "A");
     expect(() => lib.composeFromFiles({ outRef: "linked/x", sources: [{ path: "/src/a.md", label: "a.md" }] })).toThrow(expect.objectContaining({ code: "unsafe_ref_namespace" }));
@@ -110,7 +111,7 @@ describe("ContextPackLibraryService on the in-memory shelf", () => {
     const shelf = new FakeShelf();
     shelf.files.set("/lib/packs/alpha/manifest.yaml", MANIFEST);
     shelf.files.set("/b/packs/beta/manifest.yaml", MANIFEST);
-    const lib = new ContextPackLibraryService({ roots: [{ path: "/b", sourceType: "builtin" }, ...roots], shelf });
+    const lib = new ContextPackLibraryService({ roots: [{ path: "/b", sourceType: "builtin" }, ...roots], shelf, clock: systemClock });
     lib.scan();
     expect(lib.removeByRef("packs/alpha")).toMatchObject({ removed: true, removedPath: "/lib/packs/alpha" });
     expect(shelf.removed).toEqual(["/lib/packs/alpha"]);
@@ -121,7 +122,7 @@ describe("ContextPackLibraryService on the in-memory shelf", () => {
     const shelf = new FakeShelf();
     shelf.files.set("/lib/packs/alpha/manifest.yaml", MANIFEST);
     shelf.files.set("/lib/packs/alpha/a.md", "BODY");
-    const lib = new ContextPackLibraryService({ roots, shelf });
+    const lib = new ContextPackLibraryService({ roots, shelf, clock: systemClock });
     lib.scan();
     const bundle = assembleBundle({ packEntry: must(lib.getByRef("packs/alpha")), readFile: (p) => shelf.readFileText(p) });
     expect(bundle.text).toContain("BODY");

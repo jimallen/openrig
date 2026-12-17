@@ -10,7 +10,9 @@ import { AgentImageLibraryService } from "../src/domain/agent-images/agent-image
 import type { AgentImageShelf, ImageFileFacts, ImageInstallPlan, ImageInstallResult, SpecLibrarySource } from "../src/domain/agent-images/agent-image-ports.js";
 import { evaluateProtection } from "../src/domain/agent-images/evidence-guard.js";
 import type { AgentImageManifest } from "../src/domain/agent-images/agent-image-types.js";
+import { parseInstant } from "../src/domain/time-values.js";
 import { must } from "./helpers/must.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 
 /** An in-memory shelf: a map of absolute path -> text, directories implied. `failInstallWith` makes the next install fail after removing its own partial directory. */
 class FakeShelf implements AgentImageShelf {
@@ -51,7 +53,7 @@ describe("AgentImageLibraryService on the in-memory shelf", () => {
 
   it("installs, scans, pins and records consumption without touching a disk", () => {
     const shelf = new FakeShelf();
-    const lib = new AgentImageLibraryService({ roots, shelf });
+    const lib = new AgentImageLibraryService({ roots, shelf, clock: systemClock });
     const dir = lib.install("/lib", manifest(), new Map([["n.md", "hello"]]));
     expect(dir).toBe("/lib/snap");
     expect(lib.scan()).toEqual({ count: 1, errors: [] });
@@ -61,28 +63,28 @@ describe("AgentImageLibraryService on the in-memory shelf", () => {
     expect(shelf.isPinned("/lib/snap")).toBe(true);
     lib.unpin(id);
     expect(shelf.isPinned("/lib/snap")).toBe(false);
-    lib.recordConsumption(id, { now: () => new Date("2026-11-27T01:00:00.000Z") });
+    lib.recordConsumption(id, { clock: { now: () => parseInstant("2026-11-27T01:00:00.000Z") } });
     expect(JSON.parse(must(shelf.files.get("/lib/snap/stats.json")))).toMatchObject({ forkCount: 1, lastUsedAt: "2026-11-27T01:00:00.000Z" });
   });
 
   it("refuses an existing directory as image_referenced, before and when another creator wins", () => {
     const shelf = new FakeShelf();
     shelf.dirs.add("/lib/snap");
-    const lib = new AgentImageLibraryService({ roots, shelf });
+    const lib = new AgentImageLibraryService({ roots, shelf, clock: systemClock });
     expect(() => lib.install("/lib", manifest(), new Map())).toThrow(expect.objectContaining({ code: "image_referenced" }));
   });
 
   it("rethrows the disk's own error when the shelf reports a failed install, and publishes nothing", () => {
     const shelf = new FakeShelf();
     shelf.failInstallWith = new Error("fixture disk full");
-    const lib = new AgentImageLibraryService({ roots, shelf });
+    const lib = new AgentImageLibraryService({ roots, shelf, clock: systemClock });
     expect(() => lib.install("/lib", manifest(), new Map())).toThrow("fixture disk full");
     expect(shelf.dirs.size).toBe(0);
   });
 
   it("discardPending removes only its owned new image and refuses a forged path", () => {
     const shelf = new FakeShelf();
-    const lib = new AgentImageLibraryService({ roots, shelf });
+    const lib = new AgentImageLibraryService({ roots, shelf, clock: systemClock });
     const receipt = lib.installPending("/lib", manifest(), new Map([["n.md", "hello"]]));
     lib.install("/lib", manifest("keep"), new Map());
     lib.scan();
@@ -99,7 +101,7 @@ describe("AgentImageLibraryService on the in-memory shelf", () => {
 
   it("pinPending / unpinPending act on that new image alone and refuse a forged receipt", () => {
     const shelf = new FakeShelf();
-    const lib = new AgentImageLibraryService({ roots: [{ path: "/lib", sourceType: "user_file" }, { path: "/ws", sourceType: "workspace" }], shelf });
+    const lib = new AgentImageLibraryService({ roots: [{ path: "/lib", sourceType: "user_file" }, { path: "/ws", sourceType: "workspace" }], shelf, clock: systemClock });
     lib.install("/ws", manifest(), new Map());
     const receipt = lib.installPending("/lib", manifest(), new Map());
     lib.scan();
@@ -121,7 +123,7 @@ describe("AgentImageLibraryService on the in-memory shelf", () => {
 
   it("rejects a member path that climbs out of the image before asking the shelf", () => {
     const shelf = new FakeShelf();
-    const lib = new AgentImageLibraryService({ roots, shelf });
+    const lib = new AgentImageLibraryService({ roots, shelf, clock: systemClock });
     expect(() => lib.install("/lib", manifest(), new Map([["../evil", "x"]]))).toThrow(expect.objectContaining({ code: "manifest_invalid" }));
     expect(shelf.dirs.size).toBe(0);
   });
@@ -140,7 +142,7 @@ describe("evaluateProtection on an in-memory spec library", () => {
 
   it("protects the image a readable spec names, and skips an unreadable or unrelated file", () => {
     const shelf = new FakeShelf();
-    const lib = new AgentImageLibraryService({ roots: [{ path: "/lib", sourceType: "user_file" }], shelf });
+    const lib = new AgentImageLibraryService({ roots: [{ path: "/lib", sourceType: "user_file" }], shelf, clock: systemClock });
     lib.install("/lib", manifest("snap"), new Map());
     lib.install("/lib", manifest("free"), new Map());
     lib.scan();

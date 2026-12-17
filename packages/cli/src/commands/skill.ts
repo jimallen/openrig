@@ -22,6 +22,7 @@ import {
   NODE_PROJECTION_FILE_OPS,
   reconcileSkillLoadout,
   resolveSkillLoadout,
+  systemClock,
 } from "@openrig/daemon/skill-loadout";
 import type { PathJudgeIo } from "@openrig/daemon/skill-loadout";
 import { OPENRIG_HOME } from "../openrig-compat.js";
@@ -123,7 +124,7 @@ export function skillCommand(depsOverride?: StatusDeps, options?: { catalogPathJ
       const skippedSkills = resolved.loadout.skipped ?? [];
       if (!opts.json) for (const skip of skippedSkills) console.error(`Warning: ${skip.message}`);
       if (skippedSkills.some((skip) => skip.selectedBy.length > 0)) process.exitCode = 1;
-      const projection = reconcileSkillLoadout({ loadout: resolved.loadout, runtime, cwd, apply: opts.apply === true, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, fileOps: NODE_PROJECTION_FILE_OPS });
+      const projection = reconcileSkillLoadout({ loadout: resolved.loadout, runtime, cwd, apply: opts.apply === true, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, fileOps: NODE_PROJECTION_FILE_OPS, clock: systemClock });
       if (opts.json) {
         console.log(JSON.stringify({ ...resolved, projection }, null, 2));
       } else {

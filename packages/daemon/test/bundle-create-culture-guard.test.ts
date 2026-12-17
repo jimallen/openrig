@@ -22,6 +22,7 @@ import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { createTestApp } from "./helpers/test-app.js";
 import { PodBundleAssembler, type PodAssemblerFsOps } from "../src/domain/pod-bundle-assembler.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 
 
 const MARKER = "BUNDLE-CULTURE-MARKER";
@@ -129,7 +130,7 @@ describe("bundle create: the culture file is read through the culture-file guard
       listFiles: () => [],
     });
     const out = path.join(tmpDir, "staged");
-    new PodBundleAssembler({ fsOps: realFs }).assemble({ rigRoot: tmpDir, rigSpecPath: path.join(tmpDir, "rig-terminal.yaml"), outputDir: out, bundleName: "b", bundleVersion: "1.0.0" });
+    new PodBundleAssembler({ fsOps: realFs, clock: systemClock }).assemble({ rigRoot: tmpDir, rigSpecPath: path.join(tmpDir, "rig-terminal.yaml"), outputDir: out, bundleName: "b", bundleVersion: "1.0.0" });
     expect(fs.readFileSync(path.join(out, "culture.md")).equals(bytes)).toBe(true);
   });
 });

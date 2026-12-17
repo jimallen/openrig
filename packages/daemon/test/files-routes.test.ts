@@ -25,6 +25,7 @@ import { filesRoutes } from "../src/routes/files.js";
 import { FileWriteService } from "../src/domain/files/file-write-service.js";
 import { PathSafety, type AllowlistRoot, NO_PROTECTED_PATHS } from "../src/domain/files/path-safety.js";
 import { must } from "./helpers/must.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 
 interface IdentityFixture { enforce: boolean; answer: SeatCredentialAnswer }
 
@@ -69,6 +70,7 @@ describe("UI Enhancement Pack v0 — /api/files routes", () => {
       pathSafety: new PathSafety(allowlist, createNodeFileIo().reader, NO_PROTECTED_PATHS),
       io: createNodeFileIo(),
       auditFilePath: join(tempDir, "audit.jsonl"),
+      clock: systemClock,
     });
     app = buildApp({ allowlist, writeService });
   });

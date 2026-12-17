@@ -3,6 +3,7 @@
 import { existsSync } from "node:fs";
 import nodePath from "node:path";
 import { createNodeContextPackShelf } from "./adapters/node-context-pack-shelf.js";
+import { systemClock } from "./adapters/system-clock.js";
 import {
   ContextPackLibraryService,
   type ContextPackLibraryRoot,
@@ -32,5 +33,6 @@ export function auditContextPackRoots(roots: ContextPackLibraryRoot[]): Escaping
   return new ContextPackLibraryService({
     roots,
     shelf: createNodeContextPackShelf(),
+    clock: systemClock,
   }).auditEscapingAtoms();
 }

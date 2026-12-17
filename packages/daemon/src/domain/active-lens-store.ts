@@ -18,6 +18,8 @@
 // workspace-surface reconciliation cycle and re-appear before the
 // next read.
 
+import type { Clock } from "./time-values.js";
+
 export interface ActiveLensFiles {
   readUtf8(filePath: string): string | null;
   writeAtomically(filePath: string, content: string): void;
@@ -37,19 +39,19 @@ export interface ActiveLensStoreOpts {
    *  the lens stays isolated per host. */
   filePath: string;
   files: ActiveLensFiles;
-  /** Test seam — defaults to () => new Date(). */
-  now?: () => Date;
+  /** Wall clock for lens activation timestamps. */
+  clock: Clock;
 }
 
 export class ActiveLensStore {
   private readonly filePath: string;
   private readonly files: ActiveLensFiles;
-  private readonly now: () => Date;
+  private readonly clock: Clock;
 
   constructor(opts: ActiveLensStoreOpts) {
     this.filePath = opts.filePath;
     this.files = opts.files;
-    this.now = opts.now ?? (() => new Date());
+    this.clock = opts.clock;
   }
 
   get(): ActiveLens | null {
@@ -61,7 +63,7 @@ export class ActiveLensStore {
       return {
         specName: parsed.specName,
         specVersion: parsed.specVersion,
-        activatedAt: typeof parsed.activatedAt === "string" ? parsed.activatedAt : this.now().toISOString(),
+        activatedAt: typeof parsed.activatedAt === "string" ? parsed.activatedAt : this.clock.now(),
       };
     } catch {
       // Malformed file → treat as no lens. Operator can `rm` to recover.
@@ -73,7 +75,7 @@ export class ActiveLensStore {
     const lens: ActiveLens = {
       specName,
       specVersion,
-      activatedAt: this.now().toISOString(),
+      activatedAt: this.clock.now(),
     };
     this.files.writeAtomically(this.filePath, JSON.stringify(lens));
     return lens;

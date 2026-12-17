@@ -19,6 +19,7 @@ import { contextPacksRoutes } from "../src/routes/context-packs.js";
 import { nodeContextPackShelf } from "./helpers/context-pack-shelves.js";
 import type { ProfileSourceShelf } from "../src/domain/context-packs/profile-source-ports.js";
 import { must } from "./helpers/must.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 
 /** The route's context, typed, so the test sets it without cast escapes. */
 interface ProfileRouteEnv { Variables: { contextPackLibrary: ContextPackLibraryService; profileSourceShelf: ProfileSourceShelf; libraryProfileSource: ProfileSourceShelf } }
@@ -64,7 +65,7 @@ describe("GET /library/by-ref/profile — situation-composed delivery (Atom 4b)"
     mkdirSync(seatDir, { recursive: true });
     writeFileSync(join(seatDir, "RECAP.md"), "## Recent Decisions\nwe chose X because Y");
     process.env["OPENRIG_TOPOLOGY_ROOT"] = join(tmp, "topology");
-    const lib = new ContextPackLibraryService({ shelf: nodeContextPackShelf, roots: [{ path: libRoot, sourceType: "user_file" }] });
+    const lib = new ContextPackLibraryService({ shelf: nodeContextPackShelf, roots: [{ path: libRoot, sourceType: "user_file" }], clock: systemClock });
     lib.scan();
     app = new Hono<ProfileRouteEnv>();
     app.use("*", async (c, next) => {
@@ -649,7 +650,7 @@ describe("synthetic world graph — the seat RECAP composes through the real rou
       mkdirSync(join(tmp, "topology", "rigs", "r1", "seats", "s1"), { recursive: true });
     }
     process.env["OPENRIG_TOPOLOGY_ROOT"] = join(tmp, "topology");
-    const lib = new ContextPackLibraryService({ shelf: nodeContextPackShelf, roots: [{ path: libRoot, sourceType: "builtin" }] });
+    const lib = new ContextPackLibraryService({ shelf: nodeContextPackShelf, roots: [{ path: libRoot, sourceType: "builtin" }], clock: systemClock });
     lib.scan();
     app = new Hono<ProfileRouteEnv>();
     app.use("*", async (c, next) => {

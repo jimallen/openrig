@@ -25,6 +25,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
 import { must } from "./helpers/must.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 
 const PLUGIN_ROOT = nodePath.resolve(import.meta.dirname, "../assets/plugins/openrig-core");
 
@@ -130,7 +131,7 @@ describe("uses.plugin_skills keeps every file the openrig-core hooks read", () =
       expect(fs.existsSync(nodePath.join(cwd, pluginHome, "plugins", "openrig-core", file)), file).toBe(true);
     }
 
-    const skills = reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: must(resolved.config.skillLoadout), runtime, cwd, topologyOwner: "impl@proj", apply: true });
+    const skills = reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: must(resolved.config.skillLoadout), runtime, cwd, topologyOwner: "impl@proj", apply: true, clock: systemClock });
     expect(skills).toMatchObject({ ok: true, applied: true });
     const skillDir = nodePath.join(cwd, runtime === "claude-code" ? ".claude" : ".agents", "skills");
     expect(fs.readdirSync(skillDir).filter((name) => name !== ".gitignore")).toEqual(["messaging-the-human"]);

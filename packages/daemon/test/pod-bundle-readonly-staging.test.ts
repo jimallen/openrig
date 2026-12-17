@@ -6,6 +6,7 @@ import { guardedAgentRefFsOps } from "../src/adapters/node-guarded-file-reader.j
 import { checkVendoredFile } from "../src/adapters/node-guarded-file-reader.js";
 import { vendoredFileModeOf, vendoredRealPathOf } from "../src/adapters/node-vendored-read-answers.js";
 import { PodBundleAssembler, type PodAssemblerFsOps } from "../src/domain/pod-bundle-assembler.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 
 // Root bypasses POSIX write checks; Windows does not implement these mode bits.
 describe.skipIf(process.platform === "win32" || process.getuid?.() === 0)("read-only bundle sources", () => {
@@ -61,7 +62,7 @@ edges: []
       listFiles,
     };
     try {
-      const assembler = new PodBundleAssembler({ fsOps });
+      const assembler = new PodBundleAssembler({ fsOps, clock: systemClock });
       assembler.assemble({ rigRoot, rigSpecPath, outputDir, bundleName: "readonly", bundleVersion: "1.0.0" });
       // Reusing staging exercises repeated writes, including already-vendored files.
       assembler.assemble({ rigRoot, rigSpecPath, outputDir, bundleName: "readonly", bundleVersion: "1.0.0" });

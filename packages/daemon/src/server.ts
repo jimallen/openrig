@@ -7,6 +7,7 @@ import { specSourceTrustOf } from "./domain/recorded-spec-source-judge.js";
 import { resolveSharedDocsRigsRoot } from "./openrig-compat.js";
 import { composeSeatStatusService } from "./adapters/sqlite-seat-services-composition.js";
 import { SqlitePermissionDriftFacts } from "./adapters/sqlite-permission-drift-facts.js";
+import { systemClock } from "./adapters/system-clock.js";
 import { rigId as mintRigId } from "./domain/rig-id.js";
 import { SqliteManualCompactionSessions } from "./adapters/sqlite-manual-compaction-sessions.js";
 import { SqliteTranscriptSessions } from "./adapters/sqlite-transcript-sessions.js";
@@ -811,7 +812,7 @@ export function createApp(deps: CreateAppDeps): Hono {
   // Outside every route and every route-level catch-all: a write that waited out SQLite's busy_timeout answers one named, retryable 503.
   app.use("*", upgradeBusyToRetryable);
   const permissionDriftObserver = deps.permissionDriftObserver
-    ?? new PermissionDriftObserver({ facts: new SqlitePermissionDriftFacts(rigDb), fs: createNodePermissionDriftFs({ env: process.env }) });
+    ?? new PermissionDriftObserver({ facts: new SqlitePermissionDriftFacts(rigDb), fs: createNodePermissionDriftFs({ env: process.env }), clock: systemClock });
 
   // Inject dependencies into context for all routes
   app.use("*", async (c, next) => {

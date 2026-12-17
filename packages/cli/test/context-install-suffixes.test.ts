@@ -6,6 +6,7 @@ import { validateContextPackManifestForInstall } from "../src/lib/context-instal
 import { parseManifest } from "../../daemon/src/domain/context-packs/manifest-parser.js";
 import { createNodeContextPackShelf } from "../../daemon/src/adapters/node-context-pack-shelf.js";
 import { ContextPackLibraryService } from "../../daemon/src/domain/context-packs/context-pack-library-service.js";
+import { systemClock } from "../../daemon/src/adapters/system-clock.js";
 import { stubOf } from "../../daemon/test/helpers/tmux-stub.js";
 import { must } from "./helpers/must.js";
 
@@ -49,7 +50,7 @@ describe("context file dots are names unless a whole segment traverses", () => {
       writeFileSync(manifestPath, raw);
       expect(() => { validateContextPackManifestForInstall(manifestPath); }).not.toThrow();
       expect(must(parseManifest(raw, manifestPath).files[0], "manifest file").path).toBe(relativePath);
-      const service = new ContextPackLibraryService({ shelf: createNodeContextPackShelf(), roots: [{ path: libraryRoot, sourceType: "user_file" }] });
+      const service = new ContextPackLibraryService({ shelf: createNodeContextPackShelf(), roots: [{ path: libraryRoot, sourceType: "user_file" }], clock: systemClock });
       expect(service.scan()).toEqual({ count: 1, errors: [] });
       const entry = must(service.getByRef("pack"), "pack entry");
       expect(must(entry.files[0], "entry file").bytes).toBe(Buffer.byteLength(text));
@@ -65,7 +66,7 @@ describe("context file dots are names unless a whole segment traverses", () => {
       writeFileSync(manifestPath, raw);
       expect(() => { validateContextPackManifestForInstall(manifestPath); }).toThrow(/relative path inside the pack/);
       expect(() => parseManifest(raw, manifestPath)).toThrow(/relative path inside the pack/);
-      const service = new ContextPackLibraryService({ shelf: createNodeContextPackShelf(), roots: [] });
+      const service = new ContextPackLibraryService({ shelf: createNodeContextPackShelf(), roots: [], clock: systemClock });
       expect(() => service.resolveFileWithinPack(stubOf<Parameters<ContextPackLibraryService["resolveFileWithinPack"]>[0]>({ id: "context-pack:owned", sourcePath: root }), relativePath)).toThrow(/inside the pack/);
     } finally { rmSync(root, { recursive: true, force: true }); }
   });

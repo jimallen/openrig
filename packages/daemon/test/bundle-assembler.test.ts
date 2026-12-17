@@ -8,6 +8,7 @@ import { LegacyBundleAssembler as BundleAssembler, type AssemblerFsOps } from ".
 import { parseLegacyBundleManifest as parseBundleManifest, validateLegacyBundleManifest as validateBundleManifest, normalizeLegacyBundleManifest as normalizeBundleManifest, type BundleProvenance, type BundleCompatibility } from "../src/domain/bundle/bundle-types.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { must } from "./helpers/must.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 
 const VALID_SPEC = `
 schema_version: 1
@@ -62,7 +63,7 @@ describe("BundleAssembler", () => {
     const specPath = writeSpec();
     const pkgDir = writePkg("review-kit", { "package.yaml": "name: review-kit", "skills/deep/SKILL.md": "# Deep" });
     const outputDir = path.join(tmpDir, "staging");
-    const assembler = new BundleAssembler({ fsOps: realFsOps() });
+    const assembler = new BundleAssembler({ fsOps: realFsOps(), clock: systemClock });
 
     assembler.assemble({
       specPath, outputDir, bundleName: "test-bundle", bundleVersion: "0.1.0",
@@ -80,7 +81,7 @@ describe("BundleAssembler", () => {
     const specPath = writeSpec();
     const pkgDir = writePkg("pkg", { "package.yaml": "name: pkg" });
     const outputDir = path.join(tmpDir, "staging");
-    const assembler = new BundleAssembler({ fsOps: realFsOps() });
+    const assembler = new BundleAssembler({ fsOps: realFsOps(), clock: systemClock });
 
     assembler.assemble({
       specPath, outputDir, bundleName: "b", bundleVersion: "1.0",
@@ -95,7 +96,7 @@ describe("BundleAssembler", () => {
     const specPath = writeSpec();
     const pkgDir = writePkg("tools", { "package.yaml": "pkg", "skills/a/SKILL.md": "A", "hooks/pre.sh": "echo hi" });
     const outputDir = path.join(tmpDir, "staging");
-    const assembler = new BundleAssembler({ fsOps: realFsOps() });
+    const assembler = new BundleAssembler({ fsOps: realFsOps(), clock: systemClock });
 
     assembler.assemble({
       specPath, outputDir, bundleName: "b", bundleVersion: "1.0",
@@ -111,7 +112,7 @@ describe("BundleAssembler", () => {
     const specPath = writeSpec();
     const pkgDir = writePkg("kit", { "package.yaml": "name: kit" });
     const outputDir = path.join(tmpDir, "staging");
-    const assembler = new BundleAssembler({ fsOps: realFsOps() });
+    const assembler = new BundleAssembler({ fsOps: realFsOps(), clock: systemClock });
 
     const manifest = assembler.assemble({
       specPath, outputDir, bundleName: "my-bundle", bundleVersion: "2.0",
@@ -128,7 +129,7 @@ describe("BundleAssembler", () => {
     const specPath = writeSpec();
     const pkgDir = writePkg("pkg", { "package.yaml": "name: pkg" });
     const outputDir = path.join(tmpDir, "staging");
-    const assembler = new BundleAssembler({ fsOps: realFsOps() });
+    const assembler = new BundleAssembler({ fsOps: realFsOps(), clock: systemClock });
 
     const manifest = assembler.assemble({
       specPath, outputDir, bundleName: "b", bundleVersion: "1.0",
@@ -142,7 +143,7 @@ describe("BundleAssembler", () => {
   it("missing package directory throws", () => {
     const specPath = writeSpec();
     const outputDir = path.join(tmpDir, "staging");
-    const assembler = new BundleAssembler({ fsOps: realFsOps() });
+    const assembler = new BundleAssembler({ fsOps: realFsOps(), clock: systemClock });
 
     expect(() => assembler.assemble({
       specPath, outputDir, bundleName: "b", bundleVersion: "1.0",
@@ -153,7 +154,7 @@ describe("BundleAssembler", () => {
   // T7: Missing rig spec -> throws
   it("missing rig spec throws", () => {
     const outputDir = path.join(tmpDir, "staging");
-    const assembler = new BundleAssembler({ fsOps: realFsOps() });
+    const assembler = new BundleAssembler({ fsOps: realFsOps(), clock: systemClock });
 
     expect(() => assembler.assemble({
       specPath: "/nonexistent/rig.yaml", outputDir, bundleName: "b", bundleVersion: "1.0",
@@ -168,7 +169,7 @@ describe("BundleAssembler", () => {
     fs.writeFileSync(specPath, badSpec);
     const pkgDir = writePkg("pkg", { "package.yaml": "name: pkg" });
     const outputDir = path.join(tmpDir, "staging");
-    const assembler = new BundleAssembler({ fsOps: realFsOps() });
+    const assembler = new BundleAssembler({ fsOps: realFsOps(), clock: systemClock });
 
     expect(() => assembler.assemble({
       specPath, outputDir, bundleName: "b", bundleVersion: "1.0",
@@ -182,7 +183,7 @@ describe("BundleAssembler", () => {
     const pkg1 = writePkg("alpha", { "package.yaml": "name: alpha" });
     const pkg2 = writePkg("beta", { "package.yaml": "name: beta", "skills/b/SKILL.md": "B" });
     const outputDir = path.join(tmpDir, "staging");
-    const assembler = new BundleAssembler({ fsOps: realFsOps() });
+    const assembler = new BundleAssembler({ fsOps: realFsOps(), clock: systemClock });
 
     const manifest = assembler.assemble({
       specPath, outputDir, bundleName: "multi", bundleVersion: "1.0",
@@ -203,7 +204,7 @@ describe("BundleAssembler", () => {
     const pkg1 = writePkg("dup", { "package.yaml": "v1" });
     const pkg2 = writePkg("dup2", { "package.yaml": "v2" });
     const outputDir = path.join(tmpDir, "staging");
-    const assembler = new BundleAssembler({ fsOps: realFsOps() });
+    const assembler = new BundleAssembler({ fsOps: realFsOps(), clock: systemClock });
 
     expect(() => assembler.assemble({
       specPath, outputDir, bundleName: "b", bundleVersion: "1.0",
@@ -219,7 +220,7 @@ describe("BundleAssembler", () => {
     const specPath = writeSpec();
     const pkgDir = writePkg("shared", { "package.yaml": "name: shared" });
     const outputDir = path.join(tmpDir, "staging");
-    const assembler = new BundleAssembler({ fsOps: realFsOps() });
+    const assembler = new BundleAssembler({ fsOps: realFsOps(), clock: systemClock });
 
     const manifest = assembler.assemble({
       specPath, outputDir, bundleName: "b", bundleVersion: "1.0",
@@ -240,7 +241,7 @@ describe("BundleAssembler", () => {
     const parsed = parseBundleManifest(diskYaml);
     const validation = validateBundleManifest(parsed, { requireIntegrity: false });
     expect(validation.valid).toBe(true);
-    const normalized = normalizeBundleManifest(parsed);
+    const normalized = normalizeBundleManifest(parsed, systemClock);
     expect(must(normalized.packages[0]).originalSources).toEqual(["local:./a", "local:./b"]);
   });
 
@@ -249,7 +250,7 @@ describe("BundleAssembler", () => {
     const specPath = writeSpec();
     const pkgDir = writePkg("pkg", { "package.yaml": "name: pkg" });
     const outputDir = path.join(tmpDir, "staging");
-    const assembler = new BundleAssembler({ fsOps: realFsOps() });
+    const assembler = new BundleAssembler({ fsOps: realFsOps(), clock: systemClock });
 
     const provenance: BundleProvenance = {
       sourceHost: "test-host.local",
@@ -280,7 +281,7 @@ describe("BundleAssembler", () => {
     const parsed = parseBundleManifest(diskYaml);
     const validation = validateBundleManifest(parsed, { requireIntegrity: false });
     expect(validation.valid).toBe(true);
-    const normalized = normalizeBundleManifest(parsed);
+    const normalized = normalizeBundleManifest(parsed, systemClock);
     expect(normalized.provenance?.sourceHost).toBe("test-host.local");
     expect(normalized.provenance?.notes).toBe("checkpoint-2-part-2 fixture");
   });
@@ -289,7 +290,7 @@ describe("BundleAssembler", () => {
     const specPath = writeSpec();
     const pkgDir = writePkg("pkg", { "package.yaml": "name: pkg" });
     const outputDir = path.join(tmpDir, "staging");
-    const assembler = new BundleAssembler({ fsOps: realFsOps() });
+    const assembler = new BundleAssembler({ fsOps: realFsOps(), clock: systemClock });
 
     const fixedCreatedAt = "2026-01-01T00:00:00Z";
     const manifest = assembler.assemble({
@@ -307,7 +308,7 @@ describe("BundleAssembler", () => {
     const specPath = writeSpec();
     const pkgDir = writePkg("pkg", { "package.yaml": "name: pkg" });
     const outputDir = path.join(tmpDir, "staging");
-    const assembler = new BundleAssembler({ fsOps: realFsOps() });
+    const assembler = new BundleAssembler({ fsOps: realFsOps(), clock: systemClock });
 
     const manifest = assembler.assemble({
       specPath, outputDir, bundleName: "test", bundleVersion: "1.0",
@@ -325,7 +326,7 @@ describe("BundleAssembler", () => {
     const specPath = writeSpec();
     const pkgDir = writePkg("pkg", { "package.yaml": "name: pkg" });
     const outputDir = path.join(tmpDir, "staging");
-    const assembler = new BundleAssembler({ fsOps: realFsOps() });
+    const assembler = new BundleAssembler({ fsOps: realFsOps(), clock: systemClock });
 
     const compatibility: BundleCompatibility = {
       minDaemonVersion: "0.3.2",
@@ -348,7 +349,7 @@ describe("BundleAssembler", () => {
     const parsed = parseBundleManifest(diskYaml);
     const validation = validateBundleManifest(parsed, { requireIntegrity: false });
     expect(validation.valid).toBe(true);
-    const normalized = normalizeBundleManifest(parsed);
+    const normalized = normalizeBundleManifest(parsed, systemClock);
     expect(normalized.compatibility?.minDaemonVersion).toBe("0.3.2");
     expect(normalized.compatibility?.minCliVersion).toBe("0.3.2");
   });
@@ -357,7 +358,7 @@ describe("BundleAssembler", () => {
     const specPath = writeSpec();
     const pkgDir = writePkg("pkg", { "package.yaml": "name: pkg" });
     const outputDir = path.join(tmpDir, "staging");
-    const assembler = new BundleAssembler({ fsOps: realFsOps() });
+    const assembler = new BundleAssembler({ fsOps: realFsOps(), clock: systemClock });
 
     const manifest = assembler.assemble({
       specPath, outputDir, bundleName: "test", bundleVersion: "1.0",

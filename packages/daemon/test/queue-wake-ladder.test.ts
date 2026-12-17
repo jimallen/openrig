@@ -56,6 +56,7 @@ import { createNodeCodexAppServer } from "../src/adapters/node-codex-app-server.
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { testHostRegistryPath } from "./helpers/host-environment.js";
 import { must } from "./helpers/must.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 
 function requiredPath(): string {
   const value = process.env["PATH"];
@@ -374,7 +375,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
       await tick();
       ageMarkers(baton.qitemId, 10);
     }
-    const projector = composeViewProjector(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items);
+    const projector = composeViewProjector(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, { clock: systemClock });
     const view = projector.show("escalations");
     const escRows = await escalationRowsFor("worker@r");
     expect(escRows).toHaveLength(1);
@@ -1254,7 +1255,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
     expect(escRows).toHaveLength(1);
     expect(must(escRows[0]).state).toBe("pending");
     expect(must(escRows[0]).destinationSession).not.toBe("worker-c3@r"); // never INTO the dead seat
-    const view = composeViewProjector(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items).show("escalations");
+    const view = composeViewProjector(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, { clock: systemClock }).show("escalations");
     expect(view.rows.map((r) => r["qitem_id"])).toContain(must(escRows[0]).qitemId);
     expect(status.snapshot().escalationsOpen).toBeGreaterThanOrEqual(1);
   });

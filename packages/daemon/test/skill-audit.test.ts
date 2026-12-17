@@ -5,12 +5,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { auditSkills as runAuditSkills, listBundledSkillSources as listBundled } from "../src/domain/skill/skill-audit.js";
 import { nodeSkillAuditFiles } from "../src/adapters/node-skill-audit-files.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 import type { SkillProvenanceEntry, SkillFrontmatter } from "../src/domain/skill/skill-discovery.js";
 
 const auditSkills = (
   entries: SkillProvenanceEntry[],
-  opts?: Omit<Parameters<typeof runAuditSkills>[1], "files">,
-) => runAuditSkills(entries, { files: nodeSkillAuditFiles, ...opts });
+  opts?: Omit<Parameters<typeof runAuditSkills>[1], "files" | "clock"> & { clock?: Parameters<typeof runAuditSkills>[1]["clock"] },
+) => runAuditSkills(entries, { files: nodeSkillAuditFiles, clock: systemClock, ...opts });
 const listBundledSkillSources = (pluginsDir: string) => listBundled(pluginsDir, nodeSkillAuditFiles);
 
 function makeEntry(overrides: Partial<SkillProvenanceEntry> & { fmOverrides?: Record<string, unknown> }): SkillProvenanceEntry {

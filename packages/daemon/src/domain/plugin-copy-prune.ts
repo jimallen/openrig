@@ -6,7 +6,7 @@
 // plugin folder (verify-sec review). Pure policy over three ports: the filesystem, the manifest and the claims.
 import nodePath from "node:path";
 import { hashContent } from "./conflict-detector.js";
-import { instantOf, type Instant } from "./time-values.js";
+import type { Clock, Instant } from "./time-values.js";
 
 /** What OpenRig recorded writing (projection_manifest, through ProjectionManifest). */
 export interface ProjectionLedger {
@@ -63,12 +63,12 @@ export function pruneDroppedPluginFiles(input: {
   ledger?: ProjectionLedger | undefined;
   claims?: PluginCopyClaims | undefined;
   fs: PluginCopyPruneFs;
-  now?: () => Instant;
+  clock: Clock;
 }): string[] {
-  const { cwd, targetDir, wanted, owner, ledger, claims, fs } = input;
+  const { cwd, targetDir, wanted, owner, ledger, claims, fs, clock } = input;
   if (!owner || !ledger || !claims || !fs.lstat || !fs.removeFile || !inside(cwd, targetDir)) return [];
   const previous = claims.claimedUnder(targetDir, owner);
-  claims.setClaims(targetDir, owner, wanted, (input.now ?? (() => instantOf(new Date())))());
+  claims.setClaims(targetDir, owner, wanted, clock.now());
   const warnings: string[] = [];
   for (const targetPath of previous) {
     if (wanted.has(targetPath) || !inside(targetDir, targetPath)) continue;

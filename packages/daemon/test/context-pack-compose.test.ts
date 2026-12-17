@@ -16,6 +16,7 @@ import { ContextPackLibraryService } from "../src/domain/context-packs/context-p
 import { ContextPackError } from "../src/domain/context-packs/context-pack-types.js";
 import { createNodeContextPackShelf } from "../src/adapters/node-context-pack-shelf.js";
 import { nodeContextPackShelf } from "./helpers/context-pack-shelves.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 
 function writePack(root: string, ref: string, name = "existing"): void {
   const dir = join(root, ref);
@@ -83,6 +84,7 @@ describe("ATOM 3 — durable compose into the Atom-2 ref store", () => {
     return new ContextPackLibraryService({ shelf: nodeContextPackShelf,
       roots: [{ path: userRoot, sourceType: "user_file" }],
       ...extra,
+      clock: systemClock,
     });
   }
 
@@ -188,6 +190,7 @@ describe("ATOM 3 — durable compose into the Atom-2 ref store", () => {
         { path: userRoot, sourceType: "user_file" },
         { path: workspaceRoot, sourceType: "workspace" },
       ],
+      clock: systemClock,
     });
     const err = captureError(() => lib.composeFromFiles({
       outRef: "packs/taken",
@@ -208,6 +211,7 @@ describe("ATOM 3 — durable compose into the Atom-2 ref store", () => {
         { path: userRoot, sourceType: "user_file" },
         { path: workspaceRoot, sourceType: "workspace" },
       ],
+      clock: systemClock,
     });
 
     const err = captureError(() => lib.composeFromFiles({

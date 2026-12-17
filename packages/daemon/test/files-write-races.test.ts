@@ -6,6 +6,7 @@ import type { FileIo } from "../src/domain/files/files-ports.js";
 import { createNodeFileIo, NodeFileWriter } from "../src/adapters/node-file-io.js";
 import { FileWriteService, WriteConflictError, sha256Hex } from "../src/domain/files/file-write-service.js";
 import { PathSafety, NO_PROTECTED_PATHS } from "../src/domain/files/path-safety.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 
 describe("file writes do not act on state that changed after path validation", () => {
   let tempRoot: string | undefined;
@@ -45,6 +46,7 @@ describe("file writes do not act on state that changed after path validation", (
       pathSafety: new PathSafety([{ name: "workspace", canonicalPath: tempRoot }], io.reader, NO_PROTECTED_PATHS),
       io,
       auditFilePath: join(tempRoot, "audit.jsonl"),
+      clock: systemClock,
     });
     const facts = baseline.snapshot;
 

@@ -52,6 +52,7 @@ import { nodeRuntimeProbeExec } from "../src/adapters/node-runtime-probe-failure
 import { nodeBootstrapSpecFile } from "../src/adapters/node-bootstrap-spec-file.js";
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
 import { must } from "./helpers/must.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 
 type BootstrapOrchestratorDeps = ConstructorParameters<typeof BootstrapOrchestrator>[0];
 
@@ -195,7 +196,7 @@ describe("v2 bundle apply: launch root lifetime and --target", () => {
       }),
       rigInstantiator: stubOf<BootstrapOrchestratorDeps["rigInstantiator"]>({ instantiate: vi.fn() }),
       fsOps: realFsOps(),
-      bundleSourceResolver: new LegacyBundleSourceResolver({ host: fixedHostEnvironment(), fsOps: realFsOps(), ...resolverIo }),
+      bundleSourceResolver: new LegacyBundleSourceResolver({ host: fixedHostEnvironment(), fsOps: realFsOps(), ...resolverIo, clock: systemClock }),
       podBundleSourceResolver: new PodBundleSourceResolver({ host: fixedHostEnvironment(), ...resolverIo }),
       podInstantiator,
       ...overrides,

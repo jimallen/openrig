@@ -25,6 +25,7 @@
 // per PRD § Item 4 (rotation is a future concern).
 
 import { createHash } from "node:crypto";
+import type { Clock } from "../time-values.js";
 import type { FileIo } from "./files-ports.js";
 import type { PathSafety } from "./path-safety.js";
 
@@ -95,8 +96,8 @@ export interface FileWriteServiceOpts {
   /** Where the edit audit rows are appended. The composition root names it (the OpenRig home's file-edit-audit.jsonl); the service has no default of its own
    *  (workspaces-ilu0: it used to build one from $HOME at module load). */
   auditFilePath: string;
-  /** Override Date.now() for tests (returns ISO timestamp). */
-  now?: () => Date;
+  /** Wall clock for edit audit row timestamps. */
+  clock: Clock;
 }
 
 // Residual, accepted 2026-11-16 by OpenRig's auto-answer under Jim's 2026-11-08 rule (queue record qa-f5c084b1679e94516e44aff1e88a8361):
@@ -108,13 +109,13 @@ export class FileWriteService {
   private readonly pathSafety: PathSafety;
   private readonly io: FileIo;
   private readonly auditFilePath: string;
-  private readonly now: () => Date;
+  private readonly clock: Clock;
 
   constructor(opts: FileWriteServiceOpts) {
     this.pathSafety = opts.pathSafety;
     this.io = opts.io;
     this.auditFilePath = opts.auditFilePath;
-    this.now = opts.now ?? (() => new Date());
+    this.clock = opts.clock;
   }
 
   /**
@@ -188,7 +189,7 @@ export class FileWriteService {
     // NOT undo the write — the user's edit landed; we don't want
     // audit-system flakes to revert canon edits.
     const auditRow = {
-      ts: this.now().toISOString(),
+      ts: this.clock.now(),
       actor: req.actor,
       identity_provenance: req.identityProvenance ?? null, // P21 §4 era-stamp (null = claimed-era / UI deferral)
       root: req.rootName,
@@ -258,7 +259,7 @@ export class FileWriteService {
     const newContentHash = sha256Hex(newContent);
 
     const auditRow = {
-      ts: this.now().toISOString(),
+      ts: this.clock.now(),
       actor: req.actor,
       identity_provenance: req.identityProvenance ?? null, // P21 §4 era-stamp (null = claimed-era / UI deferral)
       root: req.rootName,

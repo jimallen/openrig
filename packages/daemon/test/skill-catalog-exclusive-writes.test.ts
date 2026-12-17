@@ -7,6 +7,7 @@ import { hermeticGitEnv } from "./helpers/hermetic-git-env.js";
 import * as nodePath from "node:path";
 import * as os from "node:os";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { systemClock } from "../src/adapters/system-clock.js";
 
 const plant = vi.hoisted(() => ({ victim: "", site: "", fired: 0 }));
 vi.mock("node:fs", async (importOriginal) => {
@@ -84,7 +85,7 @@ function project(site: "" | "staged" | "manifest"): { result: ReturnType<typeof 
   if (!resolved.ok) throw new Error("fixture: the loadout did not resolve");
   plant.victim = victim;
   plant.site = site;
-  const result = reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: resolved.loadout, runtime: "codex", cwd, apply: true });
+  const result = reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: resolved.loadout, runtime: "codex", cwd, apply: true, clock: systemClock });
   plant.victim = "";
   plant.site = "";
   return { result, victim, manifest: nodePath.join(cwd, ".openrig", "skill-loadouts", "codex.json") };

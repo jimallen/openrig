@@ -19,6 +19,6 @@ export function composeSnapshotCapturer(deps: SnapshotCapturerCompositionDeps): 
     resumeFacts: deps.resumeFacts,
     agentImageLibrary: deps.agentImageLibrary,
     targetRoot: deps.targetRoot,
-    now: deps.now,
+    clock: deps.clock,
   });
 }

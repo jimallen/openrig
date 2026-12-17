@@ -7,6 +7,7 @@ import {
   type PermissionDriftFs,
 } from "./permission-drift.js";
 import type { NodeId } from "./node-id.js";
+import type { Clock } from "./time-values.js";
 
 export interface PermissionDriftReader {
   diagnose(nodeId: NodeId): PermissionDriftDiagnostic | null;
@@ -62,21 +63,21 @@ export class PermissionDriftObserver implements PermissionDriftReader {
   private readonly input: {
       facts: PermissionDriftFacts;
       fs: PermissionDriftFs;
-      now?: () => Date;
+      clock: Clock;
     };
   private readonly fs: PermissionDriftFs;
-  private readonly now: (() => Date) | undefined;
+  private readonly clock: Clock;
 
   constructor(
     input: {
       facts: PermissionDriftFacts;
       fs: PermissionDriftFs;
-      now?: () => Date;
+      clock: Clock;
     },
   ) {
     this.input = input;
     this.fs = input.fs;
-    this.now = input.now;
+    this.clock = input.clock;
   }
 
   diagnose(nodeId: NodeId): PermissionDriftDiagnostic | null {
@@ -87,7 +88,7 @@ export class PermissionDriftObserver implements PermissionDriftReader {
       cwd: node.cwd,
       applied: node.applied,
       fs: this.fs,
-      now: this.now,
+      clock: this.clock,
     });
   }
 }

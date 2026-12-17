@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ContextPackLibraryService } from "../src/domain/context-packs/context-pack-library-service.js";
 import { NodeContextPackShelf } from "../src/adapters/node-context-pack-shelf.js";
 import { must } from "./helpers/must.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 
 let scratch: string;
 beforeEach(() => { scratch = mkdtempSync(join(tmpdir(), "context-pack-root-spelling-")); });
@@ -45,7 +46,7 @@ describe("a context-pack root that names two folders is refused, so rm cannot re
   it("refuses a link/.. root at scan, naming both readings, and indexes nothing under it", () => {
     const { spelled, lexical, physical } = splitRoot();
     const { shelf } = recordingShelf();
-    const svc = new ContextPackLibraryService({ roots: [{ path: spelled, sourceType: "user_file" }], shelf });
+    const svc = new ContextPackLibraryService({ roots: [{ path: spelled, sourceType: "user_file" }], shelf, clock: systemClock });
     const scan = svc.scan();
     expect(scan.count).toBe(0);
     expect(scan.errors).toHaveLength(1);
@@ -58,7 +59,7 @@ describe("a context-pack root that names two folders is refused, so rm cannot re
   it("rm of a pack seen only through the lexical reading is pack_not_found, and nothing is removed", () => {
     const { spelled } = splitRoot();
     const { shelf, removed } = recordingShelf();
-    const svc = new ContextPackLibraryService({ roots: [{ path: spelled, sourceType: "user_file" }], shelf });
+    const svc = new ContextPackLibraryService({ roots: [{ path: spelled, sourceType: "user_file" }], shelf, clock: systemClock });
     svc.scan();
     expect(() => svc.removeByRef("p")).toThrow(/not found/);
     expect(removed).toEqual([]);
@@ -69,7 +70,7 @@ describe("a context-pack root that names two folders is refused, so rm cannot re
     symlinkSync(join(root, "gone"), join(root, "dangling"));
     const spelled = join(root, "dangling", "packs");
     const { shelf } = recordingShelf();
-    const scan = new ContextPackLibraryService({ roots: [{ path: spelled, sourceType: "user_file" }], shelf }).scan();
+    const scan = new ContextPackLibraryService({ roots: [{ path: spelled, sourceType: "user_file" }], shelf, clock: systemClock }).scan();
     expect(scan.count).toBe(0);
     expect(scan.errors).toHaveLength(1);
     expect(must(scan.errors[0]).source).toBe(spelled);
@@ -83,7 +84,7 @@ describe("a context-pack root that names two folders is refused, so rm cannot re
     pack(join(root, "real", "p"));
     symlinkSync(join(root, "real"), join(root, "alias"));
     const { shelf, removed } = recordingShelf();
-    const svc = new ContextPackLibraryService({ roots: [{ path: join(root, "alias"), sourceType: "user_file" }], shelf });
+    const svc = new ContextPackLibraryService({ roots: [{ path: join(root, "alias"), sourceType: "user_file" }], shelf, clock: systemClock });
     expect(svc.scan()).toEqual({ count: 1, errors: [] });
     svc.removeByRef("p");
     expect(removed).toEqual([join(root, "alias", "p")]);
@@ -91,7 +92,7 @@ describe("a context-pack root that names two folders is refused, so rm cannot re
 
   it("control: a root that does not exist yet is skipped without an error, as before", () => {
     const { shelf } = recordingShelf();
-    const scan = new ContextPackLibraryService({ roots: [{ path: join(scratch, "not-yet"), sourceType: "user_file" }], shelf }).scan();
+    const scan = new ContextPackLibraryService({ roots: [{ path: join(scratch, "not-yet"), sourceType: "user_file" }], shelf, clock: systemClock }).scan();
     expect(scan).toEqual({ count: 0, errors: [] });
   });
 });

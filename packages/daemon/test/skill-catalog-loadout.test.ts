@@ -11,6 +11,7 @@ import { UNJUDGED_CATALOG_ROOT } from "./helpers/catalog-root-trust.js";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
 import { NODE_CATALOG_TREE_READS, NODE_PROJECTION_FILE_OPS } from "../src/adapters/skill-catalog-tree-reads.js";
 import { must } from "./helpers/must.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 
 const roots: string[] = [];
 
@@ -181,7 +182,7 @@ describe("managed skill catalog and composable loadouts", () => {
     const first = resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, pathJudgeIo: UNJUDGED_CATALOG_ROOT, catalogRoot: f.catalog, projectSkills: ["known", "edited"] });
     expect(first.ok).toBe(true);
     if (!first.ok) return;
-    expect(reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: first.loadout, runtime: "codex", cwd: f.project, apply: true }).ok).toBe(true);
+    expect(reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: first.loadout, runtime: "codex", cwd: f.project, apply: true, clock: systemClock }).ok).toBe(true);
     const target = join(f.project, ".agents", "skills", "edited");
     const projected = readFileSync(join(target, "SKILL.md"), "utf8");
 
@@ -189,7 +190,7 @@ describe("managed skill catalog and composable loadouts", () => {
     const dirty = resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, pathJudgeIo: UNJUDGED_CATALOG_ROOT, catalogRoot: f.catalog, projectSkills: ["known", "edited"] });
     expect(dirty.ok).toBe(true);
     if (!dirty.ok) return;
-    const kept = reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: dirty.loadout, runtime: "codex", cwd: f.project, apply: true });
+    const kept = reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: dirty.loadout, runtime: "codex", cwd: f.project, apply: true, clock: systemClock });
     expect(kept).toMatchObject({ ok: true, removed: [] });
     expect(kept.receipts.find((receipt) => receipt.id === "edited")?.status).toBe("current");
     expect(readFileSync(join(target, "SKILL.md"), "utf8")).toBe(projected);
@@ -198,7 +199,7 @@ describe("managed skill catalog and composable loadouts", () => {
     const committed = resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, pathJudgeIo: UNJUDGED_CATALOG_ROOT, catalogRoot: f.catalog, projectSkills: ["known", "edited"] });
     expect(committed.ok).toBe(true);
     if (!committed.ok) return;
-    expect(reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: committed.loadout, runtime: "codex", cwd: f.project, apply: true }).ok).toBe(true);
+    expect(reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: committed.loadout, runtime: "codex", cwd: f.project, apply: true, clock: systemClock }).ok).toBe(true);
     expect(readFileSync(join(target, "SKILL.md"), "utf8")).toContain("# draft");
   });
 
@@ -211,7 +212,7 @@ describe("managed skill catalog and composable loadouts", () => {
     const dirty = resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, pathJudgeIo: UNJUDGED_CATALOG_ROOT, catalogRoot: f.catalog, projectSkills: ["known", "edited"] });
     expect(dirty.ok).toBe(true);
     if (!dirty.ok) return;
-    const projection = reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: dirty.loadout, runtime: "codex", cwd: f.project, apply: true });
+    const projection = reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: dirty.loadout, runtime: "codex", cwd: f.project, apply: true, clock: systemClock });
     expect(projection.ok).toBe(true);
     expect(existsSync(join(f.project, ".agents", "skills", "known", "SKILL.md"))).toBe(true);
     expect(existsSync(join(f.project, ".agents", "skills", "edited"))).toBe(false);
@@ -264,7 +265,7 @@ describe("managed skill catalog and composable loadouts", () => {
     const reconcile = (owner: string, topologySkills: string[]) => {
       const resolved = resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, pathJudgeIo: UNJUDGED_CATALOG_ROOT, catalogRoot: f.catalog, topologySkills });
       if (!resolved.ok) throw new Error(JSON.stringify(resolved.errors));
-      return reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: resolved.loadout, runtime: "codex", cwd: f.project, topologyOwner: owner, apply: true });
+      return reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: resolved.loadout, runtime: "codex", cwd: f.project, topologyOwner: owner, apply: true, clock: systemClock });
     };
     expect(reconcile("a@rig", ["edited"]).ok).toBe(true);
     const target = join(f.project, ".agents", "skills", "edited", "SKILL.md");
@@ -302,17 +303,17 @@ describe("managed skill catalog and composable loadouts", () => {
     const first = resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, pathJudgeIo: UNJUDGED_CATALOG_ROOT, catalogRoot: f.catalog, projectSkills: ["one", "two"] });
     expect(first.ok).toBe(true);
     if (!first.ok) return;
-    const planned = reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: first.loadout, runtime, cwd: f.project });
+    const planned = reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: first.loadout, runtime, cwd: f.project, clock: systemClock });
     expect(planned.receipts.map((receipt) => receipt.status)).toEqual(["missing", "missing"]);
     expect(readFileSync(join(f.catalog, "two", "SKILL.md"), "utf8")).not.toBe("");
 
-    const applied = reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: first.loadout, runtime, cwd: f.project, apply: true });
+    const applied = reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: first.loadout, runtime, cwd: f.project, apply: true, clock: systemClock });
     expect(applied.ok).toBe(true);
     expect(applied.freshLaunchRequired).toBe(true);
     expect(applied.receipts.every((receipt) => receipt.status === "current")).toBe(true);
     expect(readFileSync(join(f.project, harnessDir, "skills", "two", "helper.sh"), "utf8")).toBe("#!/bin/sh\necho two\n");
 
-    const idempotent = reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: first.loadout, runtime, cwd: f.project, apply: true });
+    const idempotent = reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: first.loadout, runtime, cwd: f.project, apply: true, clock: systemClock });
     expect(idempotent.ok).toBe(true);
     expect(idempotent.applied).toBe(false);
     expect(idempotent.freshLaunchRequired).toBe(false);
@@ -322,7 +323,7 @@ describe("managed skill catalog and composable loadouts", () => {
     const switched = resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, pathJudgeIo: UNJUDGED_CATALOG_ROOT, catalogRoot: f.catalog, projectSkills: ["two"] });
     expect(switched.ok).toBe(true);
     if (!switched.ok) return;
-    const switchedApply = reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: switched.loadout, runtime, cwd: f.project, apply: true });
+    const switchedApply = reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: switched.loadout, runtime, cwd: f.project, apply: true, clock: systemClock });
     expect(switchedApply.ok).toBe(true);
     expect(switchedApply.removed).toEqual(["one"]);
     expect(() => readFileSync(join(f.project, harnessDir, "skills", "one", "SKILL.md"), "utf8")).toThrow();
@@ -349,7 +350,7 @@ describe("managed skill catalog and composable loadouts", () => {
     expect(selected.ok).toBe(true);
     if (!selected.ok) return;
 
-    const first = reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: selected.loadout, runtime, cwd: f.project, apply: true });
+    const first = reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: selected.loadout, runtime, cwd: f.project, apply: true, clock: systemClock });
     expect(first.errors).toEqual([]);
     expect(first).toMatchObject({ ok: true, applied: true });
     expect(git(f.root, "status", "--porcelain=v1", "--untracked-files=all")).toBe("");
@@ -360,18 +361,18 @@ describe("managed skill catalog and composable loadouts", () => {
 
     rmSync(join(f.project, harnessDir, "skills", ".gitignore"));
     expect(git(f.root, "status", "--porcelain=v1", "--untracked-files=all")).not.toBe("");
-    const healed = reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: selected.loadout, runtime, cwd: f.project, apply: true });
+    const healed = reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: selected.loadout, runtime, cwd: f.project, apply: true, clock: systemClock });
     expect(healed).toMatchObject({ ok: true, applied: true, freshLaunchRequired: false });
     expect(git(f.root, "status", "--porcelain=v1", "--untracked-files=all")).toBe("");
 
-    const idempotent = reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: selected.loadout, runtime, cwd: f.project, apply: true });
+    const idempotent = reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: selected.loadout, runtime, cwd: f.project, apply: true, clock: systemClock });
     expect(idempotent).toMatchObject({ ok: true, applied: false, freshLaunchRequired: false });
     expect(git(f.root, "status", "--porcelain=v1", "--untracked-files=all")).toBe("");
 
     const empty = resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, pathJudgeIo: UNJUDGED_CATALOG_ROOT, catalogRoot: f.catalog, projectSkills: [] });
     expect(empty.ok).toBe(true);
     if (!empty.ok) return;
-    expect(reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: empty.loadout, runtime, cwd: f.project, apply: true }))
+    expect(reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: empty.loadout, runtime, cwd: f.project, apply: true, clock: systemClock }))
       .toMatchObject({ ok: true, removed: ["managed"] });
     expect(() => git(f.root, "check-ignore", "--no-index", join(f.project, harnessDir, "skills", "managed", "SKILL.md"))).toThrow();
     expect(readFileSync(excludePath, "utf8")).toBe(operatorExclude);
@@ -391,8 +392,8 @@ describe("managed skill catalog and composable loadouts", () => {
     const selected = resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, pathJudgeIo: UNJUDGED_CATALOG_ROOT, catalogRoot: f.catalog, projectSkills: ["managed"] });
     expect(selected.ok).toBe(true);
     if (!selected.ok) return;
-    const result = reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: selected.loadout, runtime: "codex", cwd: f.project, apply: true });
-    const repeated = reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: selected.loadout, runtime: "codex", cwd: f.project, apply: true });
+    const result = reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: selected.loadout, runtime: "codex", cwd: f.project, apply: true, clock: systemClock });
+    const repeated = reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: selected.loadout, runtime: "codex", cwd: f.project, apply: true, clock: systemClock });
 
     expect(result).toMatchObject({ ok: false, applied: false, errors: [{ code: "git_exclusion_failed" }] });
     expect(repeated).toMatchObject({ ok: false, applied: false, errors: [{ code: "git_exclusion_failed" }] });
@@ -412,7 +413,7 @@ describe("managed skill catalog and composable loadouts", () => {
     const first = resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, pathJudgeIo: UNJUDGED_CATALOG_ROOT, catalogRoot: f.catalog, projectSkills: ["managed"] });
     expect(first.ok).toBe(true);
     if (!first.ok) return;
-    expect(reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: first.loadout, runtime: "codex", cwd: f.project, apply: true })).toMatchObject({ ok: true });
+    expect(reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: first.loadout, runtime: "codex", cwd: f.project, apply: true, clock: systemClock })).toMatchObject({ ok: true });
     // The managed .gitignore moves to a dotfiles copy at 0644 and is linked back in its place.
     const ignorePath = join(f.project, ".agents", "skills", ".gitignore");
     const dotfiles = join(f.root, "dotfiles");
@@ -426,7 +427,7 @@ describe("managed skill catalog and composable loadouts", () => {
     const both = resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, pathJudgeIo: UNJUDGED_CATALOG_ROOT, catalogRoot: f.catalog, projectSkills: ["managed", "second"] });
     expect(both.ok).toBe(true);
     if (!both.ok) return;
-    const result = reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: both.loadout, runtime: "codex", cwd: f.project, apply: true });
+    const result = reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: both.loadout, runtime: "codex", cwd: f.project, apply: true, clock: systemClock });
 
     // The reported symptom first: what the path names (followed) must not be writable by others.
     expect((statSync(ignorePath).mode & 0o777).toString(8)).not.toBe("777");
@@ -455,7 +456,7 @@ describe("managed skill catalog and composable loadouts", () => {
     const selected = resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, pathJudgeIo: UNJUDGED_CATALOG_ROOT, catalogRoot: f.catalog, projectSkills: ["managed"] });
     expect(selected.ok).toBe(true);
     if (!selected.ok) return;
-    expect(reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: selected.loadout, runtime: "codex", cwd: f.project, apply: true }))
+    expect(reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: selected.loadout, runtime: "codex", cwd: f.project, apply: true, clock: systemClock }))
       .toMatchObject({ ok: true, applied: true });
 
     expect(git(f.root, "status", "--porcelain=v1", "--untracked-files=all")).toBe("");
@@ -470,11 +471,11 @@ describe("managed skill catalog and composable loadouts", () => {
     expect(selected.ok).toBe(true);
     if (!selected.ok) return;
 
-    expect(reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: selected.loadout, runtime: "codex", cwd: f.project, apply: true }))
+    expect(reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: selected.loadout, runtime: "codex", cwd: f.project, apply: true, clock: systemClock }))
       .toMatchObject({ ok: true, applied: true });
-    expect(reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: selected.loadout, runtime: "claude-code", cwd: f.project, apply: true }))
+    expect(reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: selected.loadout, runtime: "claude-code", cwd: f.project, apply: true, clock: systemClock }))
       .toMatchObject({ ok: true, applied: true });
-    expect(reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: selected.loadout, runtime: "codex", cwd: f.project, apply: true }))
+    expect(reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: selected.loadout, runtime: "codex", cwd: f.project, apply: true, clock: systemClock }))
       .toMatchObject({ ok: true, applied: false });
 
     const manifestIgnore = readFileSync(join(f.project, ".openrig", "skill-loadouts", ".gitignore"), "utf8");
@@ -493,9 +494,9 @@ describe("managed skill catalog and composable loadouts", () => {
     expect(selected.ok).toBe(true);
     if (!selected.ok) return;
 
-    expect(reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: selected.loadout, runtime: "codex", cwd, apply: true }))
+    expect(reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: selected.loadout, runtime: "codex", cwd, apply: true, clock: systemClock }))
       .toMatchObject({ ok: true, applied: true });
-    expect(reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: selected.loadout, runtime: "codex", cwd, apply: true }))
+    expect(reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: selected.loadout, runtime: "codex", cwd, apply: true, clock: systemClock }))
       .toMatchObject({ ok: true, applied: false });
     expect(readFileSync(join(cwd, ".agents", "skills", "managed", "SKILL.md"), "utf8")).toContain("name: managed");
     expect(existsSync(join(cwd, ".git"))).toBe(false);
@@ -514,17 +515,17 @@ describe("managed skill catalog and composable loadouts", () => {
     const selected = resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, pathJudgeIo: UNJUDGED_CATALOG_ROOT, catalogRoot: f.catalog, projectSkills: ["executable"] });
     expect(selected.ok).toBe(true);
     if (!selected.ok) return;
-    expect(reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: selected.loadout, runtime, cwd: f.project, apply: true }).ok).toBe(true);
+    expect(reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: selected.loadout, runtime, cwd: f.project, apply: true, clock: systemClock }).ok).toBe(true);
 
     const target = join(f.project, harnessDir, "skills", "executable");
     const helper = join(target, "helper.sh");
     chmodSync(helper, 0o644);
-    const inspection = reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: selected.loadout, runtime, cwd: f.project });
+    const inspection = reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: selected.loadout, runtime, cwd: f.project, clock: systemClock });
 
     const empty = resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, pathJudgeIo: UNJUDGED_CATALOG_ROOT, catalogRoot: f.catalog, projectSkills: [] });
     expect(empty.ok).toBe(true);
     if (!empty.ok) return;
-    const deselected = reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: empty.loadout, runtime, cwd: f.project, apply: true });
+    const deselected = reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: empty.loadout, runtime, cwd: f.project, apply: true, clock: systemClock });
 
     expect({
       inspectionStatus: inspection.receipts[0]?.status,
@@ -553,13 +554,13 @@ describe("managed skill catalog and composable loadouts", () => {
     const selected = resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, pathJudgeIo: UNJUDGED_CATALOG_ROOT, catalogRoot: f.catalog, projectSkills: ["owned"] });
     expect(selected.ok).toBe(true);
     if (!selected.ok) return;
-    expect(reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: selected.loadout, runtime: "codex", cwd: f.project, apply: true }).ok).toBe(true);
+    expect(reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: selected.loadout, runtime: "codex", cwd: f.project, apply: true, clock: systemClock }).ok).toBe(true);
     writeFileSync(join(f.project, ".agents", "skills", "owned", "SKILL.md"), "operator edit\n");
 
     const empty = resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, pathJudgeIo: UNJUDGED_CATALOG_ROOT, catalogRoot: f.catalog, projectSkills: [] });
     expect(empty.ok).toBe(true);
     if (!empty.ok) return;
-    const refused = reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: empty.loadout, runtime: "codex", cwd: f.project, apply: true });
+    const refused = reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: empty.loadout, runtime: "codex", cwd: f.project, apply: true, clock: systemClock });
     expect(refused).toMatchObject({ ok: false, applied: false, errors: [{ code: "stale_target_modified" }] });
     expect(readFileSync(join(f.project, ".agents", "skills", "owned", "SKILL.md"), "utf8")).toBe("operator edit\n");
 
@@ -572,7 +573,7 @@ describe("managed skill catalog and composable loadouts", () => {
     const shadow = resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, pathJudgeIo: UNJUDGED_CATALOG_ROOT, catalogRoot: f.catalog, projectSkills: ["shadow"] });
     expect(shadow.ok).toBe(true);
     if (!shadow.ok) return;
-    const observed = reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: shadow.loadout, runtime: "codex", cwd: f.project });
+    const observed = reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: shadow.loadout, runtime: "codex", cwd: f.project, clock: systemClock });
     expect(must(observed.receipts[0]).status).toBe("shadowed");
   });
 
@@ -591,7 +592,7 @@ describe("managed skill catalog and composable loadouts", () => {
     });
     expect(noProject.ok).toBe(true);
     if (!noProject.ok) return;
-    expect(reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: noProject.loadout, runtime: "codex", cwd: f.project, apply: true }).ok).toBe(true);
+    expect(reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: noProject.loadout, runtime: "codex", cwd: f.project, apply: true, clock: systemClock }).ok).toBe(true);
     const systemBefore = readFileSync(join(f.project, ".agents", "skills", "system-skill", "SKILL.md"));
     const topologyBefore = readFileSync(join(f.project, ".agents", "skills", "topology-skill", "SKILL.md"));
 
@@ -602,7 +603,7 @@ describe("managed skill catalog and composable loadouts", () => {
     });
     expect(projectA.ok).toBe(true);
     if (!projectA.ok) return;
-    expect(reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: projectA.loadout, runtime: "codex", cwd: f.project, apply: true }))
+    expect(reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: projectA.loadout, runtime: "codex", cwd: f.project, apply: true, clock: systemClock }))
       .toMatchObject({ ok: true, removed: [] });
 
     const projectB = resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, pathJudgeIo: UNJUDGED_CATALOG_ROOT,
@@ -612,7 +613,7 @@ describe("managed skill catalog and composable loadouts", () => {
     });
     expect(projectB.ok).toBe(true);
     if (!projectB.ok) return;
-    expect(reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: projectB.loadout, runtime: "codex", cwd: f.project, apply: true }))
+    expect(reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: projectB.loadout, runtime: "codex", cwd: f.project, apply: true, clock: systemClock }))
       .toMatchObject({ ok: true, removed: ["project-a"] });
 
     expect(readFileSync(join(f.project, ".agents", "skills", "system-skill", "SKILL.md"))).toEqual(systemBefore);
@@ -631,7 +632,7 @@ describe("managed skill catalog and composable loadouts", () => {
     const installed = resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, pathJudgeIo: UNJUDGED_CATALOG_ROOT, catalogRoot: f.catalog, projectSkills: ["project-skill"] });
     expect(installed.ok).toBe(true);
     if (!installed.ok) return;
-    expect(reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: installed.loadout, runtime: "codex", cwd: f.project, apply: true }).ok).toBe(true);
+    expect(reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: installed.loadout, runtime: "codex", cwd: f.project, apply: true, clock: systemClock }).ok).toBe(true);
 
     const startupWithoutProject = resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, pathJudgeIo: UNJUDGED_CATALOG_ROOT,
       catalogRoot: f.catalog,
@@ -647,6 +648,7 @@ describe("managed skill catalog and composable loadouts", () => {
       cwd: f.project,
       topologyOwner: "seat-a",
       apply: true,
+      clock: systemClock,
     });
     expect(preserved).toMatchObject({ ok: true, applied: false, removed: [] });
     expect(preserved.receipts.find((receipt) => receipt.id === "project-skill")?.selectedBy).toEqual(["project"]);
@@ -656,7 +658,7 @@ describe("managed skill catalog and composable loadouts", () => {
     expect(explicitEmpty.ok).toBe(true);
     if (!explicitEmpty.ok) return;
     expect(explicitEmpty.loadout.projectSelectionDeclared).toBe(true);
-    const cleared = reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: explicitEmpty.loadout, runtime: "codex", cwd: f.project, apply: true });
+    const cleared = reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: explicitEmpty.loadout, runtime: "codex", cwd: f.project, apply: true, clock: systemClock });
     expect(cleared).toMatchObject({ ok: true, removed: ["project-skill"] });
     expect(existsSync(join(f.project, ".agents", "skills", "project-skill", "SKILL.md"))).toBe(false);
   });
@@ -673,14 +675,14 @@ describe("managed skill catalog and composable loadouts", () => {
     writeSkill(external, "selected");
     mkdirSync(join(f.project, ".agents", "skills"), { recursive: true });
     symlinkSync(join(external, "selected"), join(f.project, ".agents", "skills", "selected"));
-    const linked = reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: selected.loadout, runtime: "codex", cwd: f.project, apply: true });
+    const linked = reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: selected.loadout, runtime: "codex", cwd: f.project, apply: true, clock: systemClock });
     expect(linked).toMatchObject({ ok: false, applied: false, errors: [{ code: "target_conflict" }] });
 
     rmSync(join(f.project, ".agents"), { recursive: true, force: true });
     mkdirSync(join(f.project, ".agents", "skills"), { recursive: true });
     mkdirSync(join(f.project, ".openrig"), { recursive: true });
     writeFileSync(join(f.project, ".openrig", "skill-loadouts"), "not a directory\n");
-    const failed = reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: selected.loadout, runtime: "codex", cwd: f.project, apply: true });
+    const failed = reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: selected.loadout, runtime: "codex", cwd: f.project, apply: true, clock: systemClock });
     expect(failed).toMatchObject({ ok: false, applied: false, errors: [{ code: "projection_failed" }] });
     expect(failed.receipts).toMatchObject([{
       id: "selected",
@@ -698,7 +700,7 @@ describe("managed skill catalog and composable loadouts", () => {
     const initial = resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, pathJudgeIo: UNJUDGED_CATALOG_ROOT, catalogRoot: prior.catalog, projectSkills: ["selected"] });
     expect(initial.ok).toBe(true);
     if (!initial.ok) return;
-    expect(reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: initial.loadout, runtime: "codex", cwd: prior.project, apply: true }).ok).toBe(true);
+    expect(reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: initial.loadout, runtime: "codex", cwd: prior.project, apply: true, clock: systemClock }).ok).toBe(true);
 
     writeSkill(prior.catalog, "selected", "selected", "# replacement bytes\n");
     writeSkill(prior.catalog, "new-skill");
@@ -711,7 +713,7 @@ describe("managed skill catalog and composable loadouts", () => {
     chmodSync(manifestDirectory, 0o555);
     let rolledBack;
     try {
-      rolledBack = reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: replacement.loadout, runtime: "codex", cwd: prior.project, apply: true });
+      rolledBack = reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: replacement.loadout, runtime: "codex", cwd: prior.project, apply: true, clock: systemClock });
     } finally {
       chmodSync(manifestDirectory, 0o755);
     }
@@ -734,20 +736,20 @@ describe("managed skill catalog and composable loadouts", () => {
     expect(loadoutA.ok).toBe(true);
     expect(loadoutB.ok).toBe(true);
     if (!loadoutA.ok || !loadoutB.ok) return;
-    expect(reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: loadoutA.loadout, runtime: "codex", cwd: f.project, topologyOwner: "seat-a", apply: true }).ok).toBe(true);
-    expect(reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: loadoutB.loadout, runtime: "codex", cwd: f.project, topologyOwner: "seat-b", apply: true }).ok).toBe(true);
+    expect(reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: loadoutA.loadout, runtime: "codex", cwd: f.project, topologyOwner: "seat-a", apply: true, clock: systemClock }).ok).toBe(true);
+    expect(reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: loadoutB.loadout, runtime: "codex", cwd: f.project, topologyOwner: "seat-b", apply: true, clock: systemClock }).ok).toBe(true);
     expect(existsSync(join(f.project, ".agents", "skills", "role-a", "SKILL.md"))).toBe(true);
     expect(existsSync(join(f.project, ".agents", "skills", "role-b", "SKILL.md"))).toBe(true);
 
     const systemOnly = resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, pathJudgeIo: UNJUDGED_CATALOG_ROOT, catalogRoot: f.catalog, topologySkills: [] });
     expect(systemOnly.ok).toBe(true);
     if (!systemOnly.ok) return;
-    const clearedA = reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: systemOnly.loadout, runtime: "codex", cwd: f.project, topologyOwner: "seat-a", apply: true });
+    const clearedA = reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: systemOnly.loadout, runtime: "codex", cwd: f.project, topologyOwner: "seat-a", apply: true, clock: systemClock });
     expect(clearedA).toMatchObject({ ok: true, removed: ["role-a"] });
     expect(existsSync(join(f.project, ".agents", "skills", "role-a", "SKILL.md"))).toBe(false);
     expect(existsSync(join(f.project, ".agents", "skills", "role-b", "SKILL.md"))).toBe(true);
 
-    const clearedB = reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: systemOnly.loadout, runtime: "codex", cwd: f.project, topologyOwner: "seat-b", apply: true });
+    const clearedB = reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: systemOnly.loadout, runtime: "codex", cwd: f.project, topologyOwner: "seat-b", apply: true, clock: systemClock });
     expect(clearedB).toMatchObject({ ok: true, removed: ["role-b"] });
     expect(existsSync(join(f.project, ".agents", "skills", "role-b", "SKILL.md"))).toBe(false);
     expect(existsSync(join(f.project, ".agents", "skills", "system-skill", "SKILL.md"))).toBe(true);
@@ -767,10 +769,11 @@ describe("managed skill catalog and composable loadouts", () => {
       cwd: f.project,
       topologyOwner: "__proto__",
       apply: true,
+      clock: systemClock,
     });
     expect(unsafeOwner).toMatchObject({ ok: false, errors: [{ code: "topology_owner_invalid" }] });
 
-    expect(reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: selected.loadout, runtime: "codex", cwd: f.project, apply: true }).ok).toBe(true);
+    expect(reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: selected.loadout, runtime: "codex", cwd: f.project, apply: true, clock: systemClock }).ok).toBe(true);
     const manifestPath = join(f.project, ".openrig", "skill-loadouts", "codex.json");
     const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as { skills: { target: string }[] };
     const external = join(f.root, "must-survive");
@@ -782,7 +785,7 @@ describe("managed skill catalog and composable loadouts", () => {
     const empty = resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, pathJudgeIo: UNJUDGED_CATALOG_ROOT, catalogRoot: f.catalog, topologySkills: [] });
     expect(empty.ok).toBe(true);
     if (!empty.ok) return;
-    const refused = reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: empty.loadout, runtime: "codex", cwd: f.project, apply: true });
+    const refused = reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: empty.loadout, runtime: "codex", cwd: f.project, apply: true, clock: systemClock });
     expect(refused).toMatchObject({ ok: false, errors: [{ code: "ownership_manifest_invalid" }] });
     expect(readFileSync(join(external, "marker"), "utf8")).toBe("preserved\n");
   });
@@ -794,14 +797,14 @@ describe("managed skill catalog and composable loadouts", () => {
     const selected = resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, pathJudgeIo: UNJUDGED_CATALOG_ROOT, catalogRoot: f.catalog, topologySkills: ["owned"] });
     expect(selected.ok).toBe(true);
     if (!selected.ok) return;
-    expect(reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: selected.loadout, runtime: "codex", cwd: f.project, apply: true }).ok).toBe(true);
+    expect(reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: selected.loadout, runtime: "codex", cwd: f.project, apply: true, clock: systemClock }).ok).toBe(true);
 
     const manifestPath = join(f.project, ".openrig", "skill-loadouts", "codex.json");
     const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as { skills: { selectedBy: string[] }[] };
     must(manifest.skills[0]).selectedBy = ["rogue"];
     writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
 
-    const refused = reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: selected.loadout, runtime: "codex", cwd: f.project, apply: true });
+    const refused = reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: selected.loadout, runtime: "codex", cwd: f.project, apply: true, clock: systemClock });
     expect(refused).toMatchObject({ ok: false, errors: [{ code: "ownership_manifest_invalid" }] });
   });
 });
@@ -890,7 +893,7 @@ describe("plugin skills in the managed loadout", () => {
     const resolve = (include?: string[]) =>
       loadoutOf(resolvePluginSkills({ tree: NODE_CATALOG_TREE_READS, pluginId: "core", pluginRoot: plugin, runtime: "claude-code", ...(include ? { include } : {}) }).entries, f.root);
     const reconcile = (loadout: SkillLoadout) =>
-      reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout, runtime: "claude-code", cwd: f.project, topologyOwner: "build-impl@proj", apply: true });
+      reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout, runtime: "claude-code", cwd: f.project, topologyOwner: "build-impl@proj", apply: true, clock: systemClock });
 
     // The user's own skill, which OpenRig never projected.
     mkdirSync(join(skillsDir, "mine"), { recursive: true });
@@ -947,7 +950,7 @@ describe("plugin skills in the managed loadout", () => {
     const plugin = writePlugin(f.root, [".claude-plugin", ".codex-plugin"], ["queue-handoff", "delegating-work"]);
     const loadout = loadoutOf(resolvePluginSkills({ tree: NODE_CATALOG_TREE_READS, pluginId: "core", pluginRoot: plugin, runtime }).entries, f.root);
 
-    expect(reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout, runtime, cwd: f.project, topologyOwner: "seat-a", apply: true }))
+    expect(reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout, runtime, cwd: f.project, topologyOwner: "seat-a", apply: true, clock: systemClock }))
       .toMatchObject({ ok: true, applied: true });
     for (const id of ["queue-handoff", "delegating-work"]) {
       expect(readFileSync(join(f.project, harnessDir, "skills", id, "SKILL.md"), "utf8"))
@@ -960,7 +963,7 @@ describe("plugin skills in the managed loadout", () => {
       ["delegating-work", "plugin:core@1.2.3"],
       ["queue-handoff", "plugin:core@1.2.3"],
     ]);
-    expect(reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout, runtime, cwd: f.project, topologyOwner: "seat-a", apply: true }))
+    expect(reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout, runtime, cwd: f.project, topologyOwner: "seat-a", apply: true, clock: systemClock }))
       .toMatchObject({ ok: true, applied: false });
   });
 
@@ -973,7 +976,7 @@ describe("plugin skills in the managed loadout", () => {
     commit(f.root);
     const loadout = loadoutOf(resolvePluginSkills({ tree: NODE_CATALOG_TREE_READS, pluginId: "core", pluginRoot: plugin, runtime: "codex" }).entries, f.root);
 
-    const result = reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout, runtime: "codex", cwd: f.project, topologyOwner: "seat-a", apply: true });
+    const result = reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout, runtime: "codex", cwd: f.project, topologyOwner: "seat-a", apply: true, clock: systemClock });
     expect(result).toMatchObject({ ok: true, applied: true, errors: [] });
     expect(readFileSync(join(own, "SKILL.md"), "utf8")).toContain("The repository's own copy.");
     expect(git(f.root, "status", "--porcelain", "--untracked-files=no")).toBe("");
@@ -989,7 +992,7 @@ describe("plugin skills in the managed loadout", () => {
     expect(manifest.topologySelections).toEqual({ "seat-a": ["delegating-work"] });
 
     // A seat that shares this folder without the plugin is not blocked by the kept skill.
-    expect(reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: loadoutOf([], f.root), runtime: "codex", cwd: f.project, topologyOwner: "seat-b", apply: true }))
+    expect(reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: loadoutOf([], f.root), runtime: "codex", cwd: f.project, topologyOwner: "seat-b", apply: true, clock: systemClock }))
       .toMatchObject({ ok: true, errors: [] });
   });
 
@@ -997,10 +1000,10 @@ describe("plugin skills in the managed loadout", () => {
     const f = fixture([]);
     const plugin = writePlugin(f.root, [".claude-plugin"], ["queue-handoff"]);
     const resolve = () => loadoutOf(resolvePluginSkills({ tree: NODE_CATALOG_TREE_READS, pluginId: "core", pluginRoot: plugin, runtime: "claude-code" }).entries, f.root);
-    expect(reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: resolve(), runtime: "claude-code", cwd: f.project, apply: true }).ok).toBe(true);
+    expect(reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: resolve(), runtime: "claude-code", cwd: f.project, apply: true, clock: systemClock }).ok).toBe(true);
 
     writeSkill(join(plugin, "skills"), "queue-handoff", "queue-handoff", "# newer plugin bytes\n");
-    const refreshed = reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: resolve(), runtime: "claude-code", cwd: f.project, apply: true });
+    const refreshed = reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: resolve(), runtime: "claude-code", cwd: f.project, apply: true, clock: systemClock });
     expect(refreshed).toMatchObject({ ok: true, applied: true });
     expect(refreshed.receipts.find((receipt) => receipt.id === "queue-handoff")?.status).toBe("current");
     expect(readFileSync(join(f.project, ".claude", "skills", "queue-handoff", "SKILL.md"), "utf8")).toContain("newer plugin bytes");
@@ -1010,14 +1013,14 @@ describe("plugin skills in the managed loadout", () => {
     const f = fixture([]);
     const plugin = writePlugin(f.root, [".claude-plugin"], ["queue-handoff"]);
     const resolve = () => loadoutOf(resolvePluginSkills({ tree: NODE_CATALOG_TREE_READS, pluginId: "core", pluginRoot: plugin, runtime: "claude-code" }).entries, f.root);
-    expect(reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: resolve(), runtime: "claude-code", cwd: f.project, apply: true }).ok).toBe(true);
+    expect(reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: resolve(), runtime: "claude-code", cwd: f.project, apply: true, clock: systemClock }).ok).toBe(true);
     const manifestPath = join(f.project, ".openrig", "skill-loadouts", "claude-code.json");
     const ownedBefore = readFileSync(manifestPath, "utf8");
     const target = join(f.project, ".claude", "skills", "queue-handoff", "SKILL.md");
     writeFileSync(target, "operator edit\n");
 
     writeSkill(join(plugin, "skills"), "queue-handoff", "queue-handoff", "# newer plugin bytes\n");
-    const kept = reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: resolve(), runtime: "claude-code", cwd: f.project, apply: true });
+    const kept = reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: resolve(), runtime: "claude-code", cwd: f.project, apply: true, clock: systemClock });
     expect(kept).toMatchObject({ ok: true, errors: [] });
     expect(kept.receipts[0]).toMatchObject({ id: "queue-handoff", status: "shadowed" });
     expect(kept.receipts[0]?.detail).toMatch(/^kept: .*changed after OpenRig projected it/);
@@ -1029,11 +1032,11 @@ describe("plugin skills in the managed loadout", () => {
     const f = fixture([]);
     const plugin = writePlugin(f.root, [".codex-plugin"], ["queue-handoff"]);
     const loadout = loadoutOf(resolvePluginSkills({ tree: NODE_CATALOG_TREE_READS, pluginId: "core", pluginRoot: plugin, runtime: "codex" }).entries, f.root);
-    expect(reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout, runtime: "codex", cwd: f.project, topologyOwner: "seat-a", apply: true }).ok).toBe(true);
+    expect(reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout, runtime: "codex", cwd: f.project, topologyOwner: "seat-a", apply: true, clock: systemClock }).ok).toBe(true);
     const target = join(f.project, ".agents", "skills", "queue-handoff", "SKILL.md");
     writeFileSync(target, "operator edit\n");
 
-    const other = reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: loadoutOf([], f.root), runtime: "codex", cwd: f.project, topologyOwner: "seat-b", apply: true });
+    const other = reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: loadoutOf([], f.root), runtime: "codex", cwd: f.project, topologyOwner: "seat-b", apply: true, clock: systemClock });
     expect(other).toMatchObject({ ok: true, errors: [] });
     expect(other.receipts[0]).toMatchObject({ id: "queue-handoff", status: "shadowed" });
     expect(other.receipts[0]?.detail).toMatch(/^kept: /);
@@ -1044,11 +1047,11 @@ describe("plugin skills in the managed loadout", () => {
     const f = fixture([]);
     const plugin = writePlugin(f.root, [".claude-plugin"], ["queue-handoff", "delegating-work"]);
     const loadout = loadoutOf(resolvePluginSkills({ tree: NODE_CATALOG_TREE_READS, pluginId: "core", pluginRoot: plugin, runtime: "claude-code" }).entries, f.root);
-    expect(reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout, runtime: "claude-code", cwd: f.project, apply: true }).ok).toBe(true);
+    expect(reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout, runtime: "claude-code", cwd: f.project, apply: true, clock: systemClock }).ok).toBe(true);
     const edited = join(f.project, ".claude", "skills", "queue-handoff", "SKILL.md");
     writeFileSync(edited, "operator edit\n");
 
-    const deselected = reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: loadoutOf([], f.root), runtime: "claude-code", cwd: f.project, apply: true });
+    const deselected = reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: loadoutOf([], f.root), runtime: "claude-code", cwd: f.project, apply: true, clock: systemClock });
     expect(deselected).toMatchObject({ ok: true, applied: true, removed: ["delegating-work"], errors: [] });
     const queueDeselected = deselected.receipts.find((receipt) => receipt.id === "queue-handoff");
     expect(queueDeselected?.status).toBe("shadowed");
@@ -1064,7 +1067,7 @@ describe("plugin skills in the managed loadout", () => {
     const plugin = writePlugin(f.root, [".claude-plugin"], ["queue-handoff", "delegating-work"]);
     const full = resolvePluginSkills({ tree: NODE_CATALOG_TREE_READS, pluginId: "core", pluginRoot: plugin, runtime: "claude-code" }).entries;
     const reconcile = (entries: SkillLoadout["entries"], owner: string) =>
-      reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: loadoutOf(entries, f.root), runtime: "claude-code", cwd: f.project, topologyOwner: owner, apply: true });
+      reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: loadoutOf(entries, f.root), runtime: "claude-code", cwd: f.project, topologyOwner: owner, apply: true, clock: systemClock });
     const edited = join(f.project, ".claude", "skills", "queue-handoff", "SKILL.md");
 
     expect(reconcile(full, "dev-a")).toMatchObject({ ok: true, applied: true });
@@ -1087,7 +1090,7 @@ describe("plugin skills in the managed loadout", () => {
     writeFileSync(join(own, "SKILL.md"), "---\nname: Queue-Handoff\ndescription: The user's own.\n---\n");
     const loadout = loadoutOf(resolvePluginSkills({ tree: NODE_CATALOG_TREE_READS, pluginId: "core", pluginRoot: plugin, runtime: "claude-code" }).entries, f.root);
 
-    const result = reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout, runtime: "claude-code", cwd: f.project, apply: true });
+    const result = reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout, runtime: "claude-code", cwd: f.project, apply: true, clock: systemClock });
     expect(result).toMatchObject({ ok: true, errors: [] });
     expect(result.receipts).toHaveLength(1);
     expect(result.receipts[0]).toMatchObject({ id: "queue-handoff", status: "shadowed", target: own });
@@ -1100,7 +1103,7 @@ describe("plugin skills in the managed loadout", () => {
     const f = fixture([]);
     const plugin = writePlugin(f.root, [".claude-plugin"], ["queue-handoff"]);
     const resolve = () => loadoutOf(resolvePluginSkills({ tree: NODE_CATALOG_TREE_READS, pluginId: "core", pluginRoot: plugin, runtime: "claude-code" }).entries, f.root);
-    expect(reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: resolve(), runtime: "claude-code", cwd: f.project, topologyOwner: "dev-a", apply: true }).ok).toBe(true);
+    expect(reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: resolve(), runtime: "claude-code", cwd: f.project, topologyOwner: "dev-a", apply: true, clock: systemClock }).ok).toBe(true);
     const manifestPath = join(f.project, ".openrig", "skill-loadouts", "claude-code.json");
     const ownedBefore = (JSON.parse(readFileSync(manifestPath, "utf8")) as { skills: unknown[] }).skills;
     // An upgrade changes the plugin's bytes, and the ignored copy is cleaned away.
@@ -1110,7 +1113,7 @@ describe("plugin skills in the managed loadout", () => {
     renameSync(copy, join(f.root, "cleaned", "queue-handoff"));
 
     // Seat B shares the folder and does not select the plugin.
-    const other = reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: loadoutOf([], f.root), runtime: "claude-code", cwd: f.project, topologyOwner: "dev-b", apply: true });
+    const other = reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: loadoutOf([], f.root), runtime: "claude-code", cwd: f.project, topologyOwner: "dev-b", apply: true, clock: systemClock });
     expect(other).toMatchObject({ ok: true, errors: [] });
     expect(other.receipts).toHaveLength(1);
     expect(other.receipts[0]).toMatchObject({ id: "queue-handoff", status: "shadowed" });
@@ -1119,7 +1122,7 @@ describe("plugin skills in the managed loadout", () => {
     expect((JSON.parse(readFileSync(manifestPath, "utf8")) as { skills: unknown[] }).skills).toEqual(ownedBefore);
 
     // Seat A's next launch projects the new bytes and refreshes the record.
-    const owner = reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: resolve(), runtime: "claude-code", cwd: f.project, topologyOwner: "dev-a", apply: true });
+    const owner = reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: resolve(), runtime: "claude-code", cwd: f.project, topologyOwner: "dev-a", apply: true, clock: systemClock });
     expect(owner).toMatchObject({ ok: true, applied: true, errors: [] });
     expect(readFileSync(join(copy, "SKILL.md"), "utf8")).toContain("newer plugin bytes");
   });
@@ -1131,12 +1134,12 @@ describe("plugin skills in the managed loadout", () => {
     const selected = resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, pathJudgeIo: UNJUDGED_CATALOG_ROOT, catalogRoot: f.catalog, topologySkills: ["managed"] });
     expect(selected.ok).toBe(true);
     if (!selected.ok) return;
-    expect(reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: selected.loadout, runtime: "codex", cwd: f.project, topologyOwner: "dev-a", apply: true }).ok).toBe(true);
+    expect(reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: selected.loadout, runtime: "codex", cwd: f.project, topologyOwner: "dev-a", apply: true, clock: systemClock }).ok).toBe(true);
     writeFileSync(join(f.catalog, "managed", "SKILL.md"), "---\nname: managed\ndescription: Use when testing managed.\n---\n\n# changed\n");
     mkdirSync(join(f.root, "cleaned"));
     renameSync(join(f.project, ".agents", "skills", "managed"), join(f.root, "cleaned", "managed"));
 
-    const other = reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: loadoutOf([], f.root), runtime: "codex", cwd: f.project, topologyOwner: "dev-b", apply: true });
+    const other = reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: loadoutOf([], f.root), runtime: "codex", cwd: f.project, topologyOwner: "dev-b", apply: true, clock: systemClock });
     expect(other).toMatchObject({ ok: false, errors: [{ code: "target_conflict" }] });
   });
 
@@ -1147,7 +1150,7 @@ describe("plugin skills in the managed loadout", () => {
     const catalog = resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, pathJudgeIo: UNJUDGED_CATALOG_ROOT, catalogRoot: f.catalog, topologySkills: ["queue-handoff"] });
     expect(catalog.ok).toBe(true);
     if (!catalog.ok) return;
-    expect(reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: catalog.loadout, runtime: "codex", cwd: f.project, topologyOwner: "dev-a", apply: true }).ok).toBe(true);
+    expect(reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: catalog.loadout, runtime: "codex", cwd: f.project, topologyOwner: "dev-a", apply: true, clock: systemClock }).ok).toBe(true);
     const target = join(f.project, ".agents", "skills", "queue-handoff", "SKILL.md");
     const catalogBytes = readFileSync(target, "utf8");
 
@@ -1156,7 +1159,7 @@ describe("plugin skills in the managed loadout", () => {
     writeSkill(join(plugin, "skills"), "queue-handoff", "queue-handoff", "# the plugin's own bytes\n");
     const entries = resolvePluginSkills({ tree: NODE_CATALOG_TREE_READS, pluginId: "core", pluginRoot: plugin, runtime: "codex" }).entries;
     writeSkill(join(plugin, "skills"), "queue-handoff", "queue-handoff", "# changed after resolve\n");
-    const other = reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: loadoutOf(entries, f.root), runtime: "codex", cwd: f.project, topologyOwner: "dev-b", apply: true });
+    const other = reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: loadoutOf(entries, f.root), runtime: "codex", cwd: f.project, topologyOwner: "dev-b", apply: true, clock: systemClock });
     expect(other).toMatchObject({ ok: false, errors: [{ code: "target_conflict" }] });
     expect(readFileSync(target, "utf8")).toBe(catalogBytes);
   });

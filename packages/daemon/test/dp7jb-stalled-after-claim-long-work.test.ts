@@ -20,6 +20,7 @@ import type { QitemId } from "../src/domain/qitem-id.js";
 import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { testHostRegistryPath } from "./helpers/host-environment.js";
 import { must } from "./helpers/must.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 
 describe("workspaces-dp7jb: healthy long work does not raise repeated stalled-after-claim recoveries", () => {
   let db: Database.Database;
@@ -269,6 +270,7 @@ describe("workspaces-dp7jb: healthy long work does not raise repeated stalled-af
     const ports = sqliteQueuePorts(db);
     const projector = composeViewProjector(db, ports.transitions, ports.items, {
       settings: openSettingsStore(),
+      clock: systemClock,
     });
     const pickupView = projector.show("pickup");
     const projected = pickupView.rows.find((r) => r["qitem_id"] === row.qitemId);

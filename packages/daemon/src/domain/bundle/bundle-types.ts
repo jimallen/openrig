@@ -1,5 +1,6 @@
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import { type RigId, rigId as mintRigId } from "../rig-id.js";
+import type { Clock } from "../time-values.js";
 
 // -- Shared types --
 
@@ -704,7 +705,7 @@ export function parseLegacyBundleManifest(yaml: string): unknown {
 }
 
 /** Normalize raw parsed manifest to typed LegacyBundleManifest */
-export function normalizeLegacyBundleManifest(raw: unknown): LegacyBundleManifest {
+export function normalizeLegacyBundleManifest(raw: unknown, clock: Clock): LegacyBundleManifest {
   const m = raw as Record<string, unknown>;
   const pkgs = (m["packages"] as Record<string, unknown>[]).map((p) => {
     const entry: LegacyBundlePackageEntry = {
@@ -723,7 +724,7 @@ export function normalizeLegacyBundleManifest(raw: unknown): LegacyBundleManifes
     schemaVersion: (m["schema_version"] as number | undefined) ?? 1,
     name: m["name"] as string,
     version: m["version"] as string,
-    createdAt: (m["created_at"] as string | undefined) ?? new Date().toISOString(),
+    createdAt: (m["created_at"] as string | undefined) ?? clock.now(),
     rigSpec: m["rig_spec"] as string,
     packages: pkgs,
   };

@@ -102,6 +102,7 @@ import {
   violationKey,
   violationsInSource,
 } from "./helpers/fork-hexagonal-boundary.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 
 const ROUTES_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../src/routes");
 const CUSTOM_ON_ERROR_ROUTE_FILES = ["health-diagnosis.ts", "proof.ts", "scopes.ts"] as const;
@@ -337,7 +338,7 @@ describe("workspaces-ktio: DeliveryGuardError (409) and UnreadableRowError (422)
     const watchdogJobsRepo = new SqliteWatchdogJobs(db);
     const watchdogHistoryLog = new SqliteWatchdogHistory(db);
     const queuePorts = sqliteQueuePorts(db);
-    const viewProjector = composeViewProjector(db, queuePorts.transitions, queuePorts.items);
+    const viewProjector = composeViewProjector(db, queuePorts.transitions, queuePorts.items, { clock: systemClock });
     const streamStore = new StreamStore(new SqliteStreamItems(db, h.eventBus), h.eventBus);
     const missionControlReadLayer = new MissionControlReadLayer({
       queueRepo: h.queueRepo,

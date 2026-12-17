@@ -10,6 +10,7 @@ import type { ContextPackShelf } from "../src/domain/context-packs/context-pack-
 import { createLibraryProfileSource } from "../src/adapters/library-profile-source.js";
 import { createNodeProfileSourceShelf } from "../src/adapters/node-profile-source-shelf.js";
 import type { ProfileSourceShelf } from "../src/domain/context-packs/profile-source-ports.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 
 interface RoutesEnv { Variables: { contextPackLibrary: ContextPackLibraryService; profileSourceShelf: ProfileSourceShelf; libraryProfileSource: ProfileSourceShelf } }
 
@@ -46,7 +47,7 @@ function shelfHolding(memberText: string, manifestText: string = MANIFEST): Cont
 
 function appOver(shelf: ContextPackShelf): Hono<RoutesEnv> {
   // The profile route reads library atoms over the same shelf the library service holds; tree atoms through the node shelf.
-  const library = new ContextPackLibraryService({ roots: [{ path: ROOT, sourceType: "user_file" }], shelf });
+  const library = new ContextPackLibraryService({ roots: [{ path: ROOT, sourceType: "user_file" }], shelf, clock: systemClock });
   library.scan();
   const app: Hono<RoutesEnv> = new Hono();
   app.use("*", async (c, next) => {

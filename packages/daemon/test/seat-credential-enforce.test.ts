@@ -45,6 +45,7 @@ import { ReviewGatherer } from "../src/domain/review/gather.js";
 import { SqliteReviewRecords } from "../src/adapters/sqlite-review-records.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 import { must } from "./helpers/must.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 
 const open: Database.Database[] = [];
 const scratch: string[] = [];
@@ -111,7 +112,7 @@ function world(enforce: ReadonlySet<SeatActingRoute>) {
   const dir = mkdtempSync(join(tmpdir(), "5oqa-credentials-"));
   scratch.push(dir);
   const fileIo = createNodeFileIo();
-  const fileWriteService = new FileWriteService({ pathSafety: new PathSafety([], fileIo.reader, NO_PROTECTED_PATHS), io: fileIo, auditFilePath: join(dir, "audit.jsonl") });
+  const fileWriteService = new FileWriteService({ pathSafety: new PathSafety([], fileIo.reader, NO_PROTECTED_PATHS), io: fileIo, auditFilePath: join(dir, "audit.jsonl"), clock: systemClock });
   const indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot: dir, additionalSliceRoots: [], dogfoodEvidenceRoot: null });
   const reviewGatherer = new ReviewGatherer({ files: nodeReviewFiles, queueTransitions: new SqliteQueueTransitions(db), queueItems: new SqliteQueueItems(db), repository: createNodeWorkspaceRepository(), records: new SqliteReviewRecords(db), indexer, actionQuestions: new SqliteMissionControlAuditSearch(db) });
   const { app } = createTestApp(db, { seatCredentials: creds, seatCredentialEnforce: enforce, appDeps: { seatMessages: messages, queuedMessages, outboxHandler, inboxHandler, fileWriteService, filesAllowlist: [], reviewGatherer } });

@@ -12,6 +12,7 @@ import { ContextPackLibraryService } from "../src/domain/context-packs/context-p
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
 import { nodeContextPackShelf } from "./helpers/context-pack-shelves.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 
 const roots: string[] = [];
 afterEach(() => { for (const root of roots.splice(0)) rmSync(root, {recursive:true, force:true}); });
@@ -112,7 +113,7 @@ describe("selected workflow guidance",()=>{
     expect(readWorkflowGuidance(f.input).catalogPath).toBe(realpathSync(f.catalog));
     const pack=join(f.root,"packs/editorial");f.write(join(pack,"manifest.yaml"),{name:"Editorial",version:1,taxonomy:"world",files:[{path:"method.md",role:"teaching"}]});
     f.write(join(pack,"method.md"),readFileSync(f.catalog,"utf8"));
-    const library=new ContextPackLibraryService({ shelf: nodeContextPackShelf,roots:[{path:join(f.root,"packs"),sourceType:"user_file"}]});expect(library.scan().errors).toEqual([]);
+    const library=new ContextPackLibraryService({ shelf: nodeContextPackShelf,roots:[{path:join(f.root,"packs"),sourceType:"user_file"}], clock: systemClock});expect(library.scan().errors).toEqual([]);
     f.write(f.mission,{sdlc:{catalog:{address:"editorial/method.md#components"}}});
     expect(readWorkflowGuidance({...f.input,library}).catalogPath).toBe(realpathSync(join(pack,"method.md")));
   });

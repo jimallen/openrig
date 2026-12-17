@@ -11,6 +11,7 @@ import type { SnapshotCapturer } from "../src/domain/agent-images/snapshot-captu
 import { nodeImageShelf, nodeSpecLibrary } from "./helpers/agent-image-shelves.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import { must } from "./helpers/must.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 
 function writeImage(root: string, name: string, manifest: string, files: Record<string, string> = {}) {
   const dir = join(root, name);
@@ -36,6 +37,7 @@ describe("agent-images routes (PL-016)", () => {
     mkdirSync(specRoot, { recursive: true });
     lib = new AgentImageLibraryService({ shelf: nodeImageShelf,
       roots: [{ path: libRoot, sourceType: "user_file" }],
+      clock: systemClock,
     });
     capturer = { capture: vi.fn<SnapshotCapturer["capture"]>() };
   });

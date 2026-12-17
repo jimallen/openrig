@@ -16,6 +16,8 @@ export type { PathJudgeIo } from "./domain/provider/codex/codex-mcp-servers.js";
 export { NODE_CATALOG_GIT_READS } from "./adapters/skill-catalog-git-reads.js";
 // workspaces-je62: the file tree's reads and the projection's file port, for the CLI to pass (the domain holds no node default).
 export { NODE_CATALOG_TREE_READS, NODE_PROJECTION_FILE_OPS } from "./adapters/skill-catalog-tree-reads.js";
+// workspaces-43k2.76 C10: the host wall clock for CLI reconcileSkillLoadout calls.
+export { systemClock } from "./adapters/system-clock.js";
 export type { CatalogRepositoryReads } from "./domain/skill/skill-catalog-repository-reads.js";
 
 export type {

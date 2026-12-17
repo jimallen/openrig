@@ -44,6 +44,7 @@ import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import { logicalId } from "../src/domain/logical-id.js";
 import { must } from "./helpers/must.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 
 const tempDirs: string[] = [];
 
@@ -296,6 +297,7 @@ function makePrivateFixture(runtime: NonClaudeRuntime, opts: { managedBlockLine?
       catalogGitReads: NODE_CATALOG_GIT_READS,
       catalogTreeReads: NODE_CATALOG_TREE_READS,
       fileOps: NODE_PROJECTION_FILE_OPS,
+      clock: systemClock,
     }),
     catalogPathJudgeIo: PERMISSIVE_JUDGE_IO,
     catalogGitReads: NODE_CATALOG_GIT_READS,

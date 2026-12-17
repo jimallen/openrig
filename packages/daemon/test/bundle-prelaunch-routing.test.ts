@@ -52,6 +52,7 @@ import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repositor
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { nodeRuntimeProbeExec } from "../src/adapters/node-runtime-probe-failure.js";
 import { nodeBootstrapSpecFile } from "../src/adapters/node-bootstrap-spec-file.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 
 const RIG_YAML = `
 version: "0.2"
@@ -204,7 +205,7 @@ describe("bundle contents are routed before any seat launches", () => {
       }),
       rigInstantiator: stubOf<ConstructorParameters<typeof BootstrapOrchestrator>[0]["rigInstantiator"]>({ instantiate: vi.fn() }),
       fsOps: realFsOps(),
-      bundleSourceResolver: new LegacyBundleSourceResolver({ host: fixedHostEnvironment(), fsOps: realFsOps(), ...resolverIo }),
+      bundleSourceResolver: new LegacyBundleSourceResolver({ host: fixedHostEnvironment(), fsOps: realFsOps(), ...resolverIo, clock: systemClock }),
       podBundleSourceResolver: new PodBundleSourceResolver({ host: fixedHostEnvironment(), ...resolverIo }),
       podInstantiator: stubOf<NonNullable<ConstructorParameters<typeof BootstrapOrchestrator>[0]["podInstantiator"]>>({
         instantiate: podInstantiator.instantiate as NonNullable<ConstructorParameters<typeof BootstrapOrchestrator>[0]["podInstantiator"]>["instantiate"],
@@ -278,7 +279,7 @@ describe("bundle contents are routed before any seat launches", () => {
 
   it("a pack the live library rejects is reported, not counted as usable", async () => {
     const badBundle = await buildBundleWithPack(fs.mkdtempSync(path.join(workDir, "bad-")), "name: demo\ntaxonomy: world\nfiles:\n  - path: intro.md\n    role: overview\n");
-    const library = new ContextPackLibraryService({ shelf: nodeContextPackShelf, roots: [{ path: contextRoot, sourceType: "user_file" }] });
+    const library = new ContextPackLibraryService({ shelf: nodeContextPackShelf, roots: [{ path: contextRoot, sourceType: "user_file" }], clock: systemClock });
 
     const result = await orchestrator((p) => routeBundleContents(p, { ...bundleIo, fileIo: createNodeFileIo(), host: fixedHostEnvironment(), settings: openSettingsStore(), onContextPacksRouted: () => library.scan() })).bootstrap({
       mode: "apply", sourceRef: badBundle, sourceKind: "rig_bundle", targetRoot: path.join(workDir, "target-bad"),

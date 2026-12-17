@@ -9,6 +9,7 @@
  */
 import { createHash } from "node:crypto";
 import nodePath from "node:path";
+import type { Clock } from "../time-values.js";
 import { verifyIntegrity, type IntegrityFsOps } from "./bundle-integrity.js";
 import type { ArchiveEntryKind, BundleArchiveStore, BundleFileReader, BundleFileWriter } from "./bundle-ports.js";
 // TODO: AS-T12 — migrate to pod-aware bundle types
@@ -68,8 +69,8 @@ const DETERMINISTIC_ARCHIVE_TIME = new Date("2026-01-01T00:00:00Z");
  * composition root (workspaces-egy6.1): there is no module-level default instance.
  */
 export class BundleArchive {
-  private readonly deps: { archive: BundleArchiveStore; reader: BundleFileReader; writer: BundleFileWriter };
-  constructor(deps: { archive: BundleArchiveStore; reader: BundleFileReader; writer: BundleFileWriter }) {
+  private readonly deps: { archive: BundleArchiveStore; reader: BundleFileReader; writer: BundleFileWriter; clock: Clock };
+  constructor(deps: { archive: BundleArchiveStore; reader: BundleFileReader; writer: BundleFileWriter; clock: Clock }) {
     this.deps = deps;
   }
 
@@ -166,7 +167,7 @@ export class BundleArchive {
       }
     } else {
       // Legacy bundle: parse as v1
-      const manifest = normalizeBundleManifest(raw);
+      const manifest = normalizeBundleManifest(raw, this.deps.clock);
       integrity = manifest.integrity;
     }
 

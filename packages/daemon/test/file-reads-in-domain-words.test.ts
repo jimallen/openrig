@@ -22,6 +22,7 @@ import { readSpecSource, readSpecSourceWith } from "../src/domain/recorded-spec-
 import type { GuardedReadOps } from "../src/domain/credential-file.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import { bootstrapOrchestratorDeps, refusingBundleInstallFacts } from "./helpers/bootstrap-orchestrator-deps.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 
 /** What a pre-ca02.3 port threw for a missing file in a fake: a message, and no errno code. */
 const codeless = (): never => { throw new Error("missing"); };
@@ -33,6 +34,7 @@ describe("permission drift reads the settings file in the domain's words", () =>
   const diagnose = (readFile: PermissionDriftFs["readFile"]) => diagnoseRuntimePosture({
     runtime: "claude-code", cwd, applied: observeClaudePermission("--permission-mode acceptEdits"),
     fs: { readFile, cwdReadable: () => true, commandAvailable: () => true, claudePermissionModes: () => ["acceptEdits", "manual"] },
+    clock: systemClock,
   });
   it("absent is settings_missing", () => {
     expect(diagnose(() => absent()).configuration).toMatchObject({ comparison: "unknown", reason: "settings_missing" });
@@ -208,6 +210,7 @@ describe("a port that throws instead of answering is a refusal at every site, ne
     const configuration = diagnoseRuntimePosture({
       runtime: "claude-code", cwd: "/tmp/ca023-project", applied: observeClaudePermission("--permission-mode acceptEdits"),
       fs: { readFile: boom, cwdReadable: () => true, commandAvailable: () => true, claudePermissionModes: () => ["acceptEdits"] },
+      clock: systemClock,
     }).configuration;
     expect(configuration).toMatchObject({ comparison: "unknown", reason: "settings_unreadable" });
   });

@@ -11,6 +11,7 @@ import { contextPacksRoutes } from "../src/routes/context-packs.js";
 import { nodeContextPackShelf } from "./helpers/context-pack-shelves.js";
 import { setContextValue } from "./helpers/context.js";
 import { must } from "./helpers/must.js";
+import { systemClock } from "../src/adapters/system-clock.js";
 
 interface FakeSendResult {
   ok: boolean;
@@ -49,6 +50,7 @@ describe("context-packs routes (PL-014)", () => {
     mkdirSync(libRoot, { recursive: true });
     lib = new ContextPackLibraryService({ shelf: nodeContextPackShelf,
       roots: [{ path: libRoot, sourceType: "user_file" }],
+      clock: systemClock,
     });
     transport = new FakeSessionTransport();
   });
@@ -380,7 +382,7 @@ files:
   - path: notes.md
     role: notes
 `, { "notes.md": "x" });
-    const builtinLib = new ContextPackLibraryService({ shelf: nodeContextPackShelf, roots: [{ path: builtinRoot, sourceType: "builtin" }] });
+    const builtinLib = new ContextPackLibraryService({ shelf: nodeContextPackShelf, roots: [{ path: builtinRoot, sourceType: "builtin" }], clock: systemClock });
     builtinLib.scan();
     const app = new Hono();
     app.use("*", async (c, next) => { setContextValue(c, "contextPackLibrary", builtinLib); await next(); });

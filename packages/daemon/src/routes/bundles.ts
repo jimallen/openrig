@@ -24,6 +24,7 @@ import { vendorContextPackDir } from "../domain/bundle/bundle-carried-context-pa
 import { vendorProjectDir } from "../domain/bundle/bundle-carried-project.js";
 import { assertShippableStagingTree, consumeAuthorBundleYaml } from "../domain/bundle/author-bundle-vendoring.js";
 import { getDaemonVersion } from "../adapters/node-daemon-version.js";
+import { systemClock } from "../adapters/system-clock.js";
 import { inspectBundleBehaviour } from "../domain/bundle/bundle-behaviour-inspect.js";
 import type { BundleBehaviour } from "../domain/bundle/bundle-behaviour.js";
 import { checkBundleCompatibility } from "../domain/bundle/bundle-compatibility.js";
@@ -303,7 +304,7 @@ bundleRoutes.post("/create", async (c) => {
       const effectiveRigRoot = rigRoot ? nodePath.resolve(rigRoot) : nodePath.dirname(nodePath.resolve(specPath));
       const tmpStaging = bundleIo.writer.makeUniqueDirectory(bundleIo.tempDir(), "pod-bundle-create-");
       try {
-        const assembler = new PodBundleAssembler({ fsOps: bundleIo.fsOps.podAssembler(c.get("pathJudgeIo")) });
+        const assembler = new PodBundleAssembler({ fsOps: bundleIo.fsOps.podAssembler(c.get("pathJudgeIo")), clock: systemClock });
         const result = assembler.assemble({ rigRoot: effectiveRigRoot, rigSpecPath: nodePath.resolve(specPath), outputDir: tmpStaging, bundleName, bundleVersion, provenance, compatibility });
 
         // Item 6 / Checkpoint 7.5 (QA-20260601 A2 repair): auto-detect
@@ -372,7 +373,7 @@ bundleRoutes.post("/create", async (c) => {
 
     const tmpStaging = bundleIo.writer.makeUniqueDirectory(bundleIo.tempDir(), "bundle-create-");
     try {
-      const assembler = new BundleAssembler({ fsOps: bundleIo.fsOps.assembler });
+      const assembler = new BundleAssembler({ fsOps: bundleIo.fsOps.assembler, clock: systemClock });
       const manifest = assembler.assemble({
         specPath: nodePath.resolve(specPath), packages, outputDir: tmpStaging, bundleName, bundleVersion, provenance, compatibility,
       });
@@ -393,7 +394,7 @@ bundleRoutes.post("/create", async (c) => {
       bundleIo.writer.writeFile(nodePath.join(tmpStaging, "bundle.yaml"), serializeLegacyBundleManifest(manifest));
 
       const integrity = computeIntegrity(tmpStaging, bundleIo.fsOps.integrity);
-      writeIntegrity(tmpStaging, integrity, bundleIo.fsOps.integrity);
+      writeIntegrity(tmpStaging, integrity, bundleIo.fsOps.integrity, systemClock);
       manifest.integrity = integrity;
 
       assertShippableStagingTree(tmpStaging, bundleIo.reader);
@@ -543,7 +544,7 @@ bundleRoutes.post("/inspect", async (c) => {
       return c.json({ ...identity, manifest: podManifest, digestValid, integrityResult, behaviour }, 200);
     }
 
-    const manifest = normalizeBundleManifest(parseBundleManifest(manifestYaml));
+    const manifest = normalizeBundleManifest(parseBundleManifest(manifestYaml), systemClock);
     const integrityResult = manifest.integrity
       ? verifyIntegrity(tmpDir, manifest, bundleIo.fsOps.integrity)
       : { passed: false, mismatches: [], missing: [], extra: [], errors: ["no integrity section"] };

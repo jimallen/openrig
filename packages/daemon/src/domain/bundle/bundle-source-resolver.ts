@@ -1,4 +1,5 @@
 import type { HostEnvironment } from "../host-environment.js";
+import type { Clock } from "../time-values.js";
 import nodePath from "node:path";
 import type { BundleArchive } from "./bundle-archive.js";
 import type { BundleFileReader, BundleFileWriter } from "./bundle-ports.js";
@@ -57,13 +58,15 @@ export class LegacyBundleSourceResolver {
   private readonly archive: BundleArchive;
   private readonly reader: BundleFileReader;
   private readonly writer: BundleFileWriter;
+  private readonly clock: Clock;
 
-  constructor(deps: { fsOps: FsOps; host: Pick<HostEnvironment, "tempDir">; archive: BundleArchive; reader: BundleFileReader; writer: BundleFileWriter }) {
+  constructor(deps: { fsOps: FsOps; host: Pick<HostEnvironment, "tempDir">; archive: BundleArchive; reader: BundleFileReader; writer: BundleFileWriter; clock: Clock }) {
     this.fsOps = deps.fsOps;
     this.host = deps.host;
     this.archive = deps.archive;
     this.reader = deps.reader;
     this.writer = deps.writer;
+    this.clock = deps.clock;
   }
 
   /**
@@ -92,7 +95,7 @@ export class LegacyBundleSourceResolver {
         throw new Error(`Invalid bundle manifest: ${validation.errors.join("; ")}`);
       }
 
-      const manifest = normalizeBundleManifest(raw);
+      const manifest = normalizeBundleManifest(raw, this.clock);
 
       // Locate rig spec — ensure resolved path stays within tempDir
       const specPath = nodePath.resolve(tempDir, manifest.rigSpec);
