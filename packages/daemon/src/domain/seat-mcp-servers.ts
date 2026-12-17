@@ -16,7 +16,7 @@ import {
 import { qualifyLogicalId, type LogicalId } from "./logical-id.js";
 import { readOrRefuse } from "./files/ports.js";
 import type { NodeId } from "./node-id.js";
-import type { Instant } from "./time-values.js";
+import type { Clock, Instant } from "./time-values.js";
 
 /**
  * One seat instance's switched-on MCP servers (`nodes.seat_mcp_servers`, JSON; migrated from
@@ -305,7 +305,7 @@ export function readDeclaredMcpServer(input: {
   rigName: string;
   server: string;
   node: { logicalId: LogicalId; runtime: string | null; agentRef: string | null; profile: string | null; cwd: string | null };
-  now: () => Instant;
+  clock: Clock;
   /** Roots an operator-named spec must lie under (released copies, spec library); the recorded spec directory
    *  is added here. Empty: no --spec file is accepted. */
   trustedSpecRoots?: string[];
@@ -350,7 +350,7 @@ export function readDeclaredMcpServer(input: {
   if (!commandSha256) return { ok: false, code: "mcp_server_unusable", message: `MCP server "${input.server}" cannot be switched on: its command ${declaration.command} cannot be read to pin its checksum.` };
   const argFiles = mcpArgFilePins(declaration.args, input.io, { seatCwd: node.cwd });
   if (!argFiles.ok) return { ok: false, code: "mcp_server_unusable", message: `MCP server "${input.server}" cannot be switched on: ${argFiles.error}.` };
-  return { ok: true, entry: { declaration: serializeMcpServer(declaration), specDir, declaredIn: specPath, switchedOnAt: input.now(),
+  return { ok: true, entry: { declaration: serializeMcpServer(declaration), specDir, declaredIn: specPath, switchedOnAt: input.clock.now(),
     commandPath: input.io.realpath(declaration.command), commandSha256, argFiles: argFiles.pins, specSource: operator ? "operator" : "recorded", specSha256 } };
 }
 

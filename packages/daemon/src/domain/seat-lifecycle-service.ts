@@ -876,7 +876,7 @@ export class SeatLifecycleService {
         ...(mcpTrust.runningInstall ? { runningInstall: mcpTrust.runningInstall } : {}),
         ...(this.specHostSelector ? { hostSelector: this.specHostSelector() } : {}),
         node: { logicalId: seat.logicalId, runtime: node.runtime, agentRef: node.agentRef, profile: node.profile, cwd: node.cwd },
-        now: () => this.clock.now(),
+        clock: this.clock,
       });
       if (!read.ok) return { ok: false, code: read.code, message: read.message };
       entry = read.entry;
