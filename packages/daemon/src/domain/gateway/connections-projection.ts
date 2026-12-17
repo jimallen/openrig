@@ -107,7 +107,7 @@ export function readConnectionConfiguration(home: string, credentialFiles: Crede
 
 /** Passive evidence only. No provider client, queue writer, or service activation. */
 export function connectionsProjection(audit: ConnectionAuditLog, humans: HumanRegistryFiles, credentialFiles: CredentialFileReader, slackFiles: SlackConnectorFiles, env: Record<string, string | undefined>, home: string, gateway: Record<string, unknown> | null, settings: SettingsStore | undefined,
-  read: ConnectionConfigurationRead | undefined, identity: { pid: number; observedAt: string }): ConnectionsProjection {
+  read: ConnectionConfigurationRead | undefined, identity: { pid: number; now: () => number }): ConnectionsProjection {
   const { cfg, configPath, configState, sourceState, bot, app, secretsAvailable, text } = read ?? readConnectionConfiguration(home, credentialFiles, env, slackFiles);
   const connector = gateway?.["connector"] as Record<string, unknown> | undefined;
   const inbound = connector?.["inbound"] as Record<string, unknown> | undefined;
@@ -144,7 +144,7 @@ export function connectionsProjection(audit: ConnectionAuditLog, humans: HumanRe
   const instance = ["host.name", "workspace.root", "workspace.operator_seat_name"] as const;
   const browserKey = (value: string) => createHash("sha256").update(value).digest("hex").slice(0, 16);
   return {
-    observedAt: identity.observedAt, home: text(home), pid: identity.pid,
+    observedAt: new Date(identity.now()).toISOString(), home: text(home), pid: identity.pid,
     settingsSource: text(settings?.configPath),
     settings: instance.map((key) => {
       try {

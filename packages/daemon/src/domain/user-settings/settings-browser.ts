@@ -122,7 +122,7 @@ export function settingsBrowser(
   gateway: Record<string, unknown> | null,
   home: string,
   sourceFile: SettingsSourceFileReader,
-  identity: { pid: number; observedAt: string },
+  identity: { pid: number; now: () => number },
 ): SettingsBrowserView {
   const read = readConnectionConfiguration(home, credentialFiles, env, slackFiles);
   const redact = read.text;

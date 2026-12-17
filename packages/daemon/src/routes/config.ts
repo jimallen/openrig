@@ -49,7 +49,7 @@ export function configRoutes(opts: { home?: string; persistence?: import("../ser
       const gateway = c.get("gatewaySubsystem") as { status(): Record<string, unknown> } | undefined;
       let observed: Record<string, unknown> | null = null;
       try { observed = gateway?.status() ?? null; } catch { /* configuration still browsable */ }
-      return c.json(settingsBrowser(opts.persistence?.audit ?? nodeConnectionAuditLog, opts.persistence?.humans ?? nodeHumanRegistryFiles, nodeCredentialFileReader, nodeSlackConfigFiles, process.env, store, observed, opts.home ?? getOpenRigHome(), readNodeSettingsSourceFile, { pid: process.pid, observedAt: new Date().toISOString() }));
+      return c.json(settingsBrowser(opts.persistence?.audit ?? nodeConnectionAuditLog, opts.persistence?.humans ?? nodeHumanRegistryFiles, nodeCredentialFileReader, nodeSlackConfigFiles, process.env, store, observed, opts.home ?? getOpenRigHome(), readNodeSettingsSourceFile, { pid: process.pid, now: Date.now }));
     }
     // OPR.0.4.4.15: dynamic-class enumeration rides ADDITIVELY beside the
     // static settings map (existing consumers of `settings` unaffected).
