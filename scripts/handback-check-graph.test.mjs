@@ -2,7 +2,7 @@
 // and paired harness-usage token comparison against Jim's 60% saving target.
 import { hermeticGitEnv, scrubInheritedGitEnv } from "./hermetic-fixture-git-env.mjs";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -12,11 +12,15 @@ import {
   HANDBACK_WALL_MS,
   buildHandbackGraph,
   buildStepPackGraph,
+  discoverReachingTests,
+  groupTestFilesByRunner,
   handbackGraphIdOf,
   handbackOptionProblems,
+  parseTestCountOutput,
   stepPackGraphIdOf,
   stepPackOptionProblems,
   typecheckProjectsForFiles,
+  validateCensusOutput,
 } from "./handback-check-graph-core.mjs";
 import {
   DEFAULT_TARGET_SAVING_PCT,
@@ -42,12 +46,12 @@ const BASE_HANDBACK = {
   worktree: "/w/stu-hq6or",
   logDir: "/w/logs/hq6or",
   dddReport: "/w/logs/ddd-report.json",
-  reaching: ["scripts/handback-check-graph.test.mjs"],
 };
 
 const BASE_STEP = {
   label: "hq6or",
   step: "step-1",
+  base: BASE_SHA,
   worktree: "/w/stu-hq6or",
   logDir: "/w/logs/step-1",
   tests: ["packages/daemon/test/snapshot-data-boundary.test.ts"],
@@ -56,7 +60,7 @@ const BASE_STEP = {
 
 const byId = (spec) => Object.fromEntries(spec.nodes.map((n) => [n.id, n]));
 
-test("hq6or: hand-back graph builds exact fail-fast DAG with head-after and green gates", () => {
+test("hq6or: hand-back graph builds fail-fast DAG with diff-based reaching, pinned censuses, and standard FIFO heavy-run (N1)", () => {
   const spec = buildHandbackGraph({ ...BASE_HANDBACK, heavyRun: "/w/heavy-run" });
   assert.equal(spec.version, 1);
   assert.equal(spec.graph_id, handbackGraphIdOf("hq6or"));
@@ -82,41 +86,106 @@ test("hq6or: hand-back graph builds exact fail-fast DAG with head-after and gree
   assert.deepEqual(nodes.green.guard, { op: "all_deps_exit_code", eq: 0 });
   assert.deepEqual(nodes.green.argv, ["true"]);
 
-  // Heavy stages wrapped with heavyRun; lightweight verify-head/ddd-diff/head-after stay direct.
+  // Heavy stages use standard FIFO heavy-run without HEAVY_RUN_PRIORITY=1 (reserved for CoS merge gate).
   assert.deepEqual(nodes["verify-head"].argv.slice(0, 4), ["node", "scripts/run-handback-check.mjs", "--stage", "verify-head"]);
-  assert.deepEqual(nodes.build.argv.slice(0, 3), ["env", "HEAVY_RUN_PRIORITY=1", "/w/heavy-run"]);
-  assert.deepEqual(nodes.censuses.argv.slice(0, 3), ["env", "HEAVY_RUN_PRIORITY=1", "/w/heavy-run"]);
-  assert.deepEqual(nodes["ddd-diff"].argv.slice(0, 4), ["node", "scripts/run-handback-check.mjs", "--stage", "ddd-diff"]);
+  assert.deepEqual(nodes.build.argv.slice(0, 2), ["/w/heavy-run", "node"]);
+  assert.deepEqual(nodes.censuses.argv.slice(0, 2), ["/w/heavy-run", "node"]);
+  for (const node of spec.nodes) {
+    assert.ok(!node.argv.includes("HEAVY_RUN_PRIORITY=1"), `node ${node.id} must not use merge-gate priority lane`);
+  }
+  assert.ok(nodes.reaching.argv.includes("--base") && nodes.reaching.argv.includes(BASE_SHA));
+  assert.ok(nodes.reaching.argv.includes("--expect-head") && nodes.reaching.argv.includes(SHA));
+  assert.ok(nodes.censuses.argv.includes("--expect-head") && nodes.censuses.argv.includes(SHA));
+
+  // Explicit --reaching-none mode passes flag + reason through to reaching stage.
+  const docsSpec = buildHandbackGraph({ ...BASE_HANDBACK, reachingNone: true, reachingNoneReason: "docs-only update" });
+  const docsReachingArgv = byId(docsSpec).reaching.argv;
+  assert.ok(docsReachingArgv.includes("--reaching-none"));
+  assert.ok(docsReachingArgv.includes("docs-only update"));
 });
 
-test("hq6or: step-pack acceptance graph builds per-step build/tests/lint/typecheck/green DAG and maps touched tsconfigs", () => {
-  const spec = buildStepPackGraph({ ...BASE_STEP, sha: SHA });
+test("hq6or F001 + F004: step-pack graph requires step-red before build/tests and emits real package test/tsconfig.json paths", () => {
+  const spec = buildStepPackGraph({ ...BASE_STEP, sha: SHA, heavyRun: "/w/heavy-run" });
   assert.equal(spec.graph_id, stepPackGraphIdOf("hq6or", "step-1"));
-  assert.deepEqual(spec.nodes.map((n) => n.id), ["verify-head", "build", "step-tests", "step-lint", "step-typecheck", "green"]);
+  assert.deepEqual(spec.nodes.map((n) => n.id), ["verify-head", "step-red", "build", "step-tests", "step-lint", "step-typecheck", "green"]);
+  const nodes = byId(spec);
+  assert.deepEqual(nodes["step-red"].depends_on, ["verify-head"]);
+  assert.deepEqual(nodes.build.depends_on, ["step-red"]);
+  assert.ok(nodes["step-red"].argv.includes("--base") && nodes["step-red"].argv.includes(BASE_SHA));
+  for (const node of spec.nodes) {
+    assert.ok(!node.argv.includes("HEAVY_RUN_PRIORITY=1"), `step node ${node.id} must not use merge-gate priority lane`);
+  }
 
   const noShaSkipBuild = buildStepPackGraph({ ...BASE_STEP, skipBuild: true });
-  assert.deepEqual(noShaSkipBuild.nodes.map((n) => n.id), ["step-tests", "step-lint", "step-typecheck", "green"]);
-  assert.equal(byId(noShaSkipBuild)["step-tests"].depends_on, undefined);
+  assert.deepEqual(noShaSkipBuild.nodes.map((n) => n.id), ["step-red", "step-tests", "step-lint", "step-typecheck", "green"]);
+  assert.equal(byId(noShaSkipBuild)["step-red"].depends_on, undefined);
+  assert.deepEqual(byId(noShaSkipBuild)["step-tests"].depends_on, ["step-red"]);
 
-  assert.deepEqual(typecheckProjectsForFiles([
+  // F001: every mapped package test tsconfig must be the real packages/<pkg>/test/tsconfig.json on disk.
+  const plan = typecheckProjectsForFiles([
     "packages/daemon/src/domain/stored-json.ts",
     "packages/daemon/test/snapshot-data-boundary.test.ts",
+    "packages/daemon/assets/plugins/openrig-core/hooks/scripts/check.mjs",
     "packages/cli/src/commands/graph.ts",
+    "packages/cli/test/queue.test.ts",
+    "packages/cli/scripts/gen.mts",
+    "packages/ui/src/App.tsx",
+    "packages/ui/test/app.test.ts",
     "packages/ui/twin/capture/a11y-scan.ts",
+    "packages/tui/src/index.ts",
+    "packages/tui/test/app.test.ts",
     "scripts/seat-path.d.mts",
-  ]), {
+  ]);
+  assert.deepEqual(plan, {
     projects: [
+      "packages/cli/scripts/tsconfig.json",
+      "packages/cli/test/tsconfig.json",
       "packages/cli/tsconfig.json",
+      "packages/daemon/assets/plugins/openrig-core/hooks/scripts/tsconfig.json",
       "packages/daemon/tsconfig.json",
+      "packages/tui/test/tsconfig.json",
+      "packages/tui/tsconfig.json",
+      "packages/ui/test/tsconfig.json",
+      "packages/ui/tsconfig.json",
       "packages/ui/tsconfig.twin.json",
       "scripts/tsconfig.json",
     ],
     daemonTests: true,
   });
+  for (const proj of plan.projects) {
+    assert.ok(existsSync(join(REPO_ROOT, proj)), `mapped tsconfig must exist on disk: ${proj}`);
+  }
 });
 
-test("hq6or: option validators reject malformed shas, traversal paths, overlong labels, and missing inputs", () => {
+test("hq6or F001 runner: step-typecheck runs only targeted tsc --project without invoking run-typechecks.mjs", () => {
+  const root = mkdtempSync(join(tmpdir(), "openrig-hq6or-f001-"));
+  try {
+    const wt = join(root, "wt");
+    const logs = join(root, "logs");
+    const binDir = join(root, "bin");
+    const callsLog = join(root, "npx-calls.log");
+    mkdirSync(wt, { recursive: true });
+    mkdirSync(binDir, { recursive: true });
+
+    const fakeNpx = join(binDir, "npx");
+    writeFileSync(fakeNpx, `#!/bin/sh\necho "$@" >> "${callsLog}"\nexit 0\n`);
+    chmodSync(fakeNpx, 0o755);
+
+    const r = spawnSync(process.execPath, [
+      STAGE_RUNNER, "--stage", "step-typecheck",
+      "--worktree", wt, "--log-dir", logs,
+      "--touched", "packages/cli/test/queue.test.ts",
+    ], { encoding: "utf8", env: { ...process.env, PATH: `${binDir}:${process.env.PATH ?? ""}` } });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.equal(readFileSync(callsLog, "utf8").trim(), "tsc --noEmit --project packages/cli/test/tsconfig.json");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("hq6or: option validators reject malformed shas, missing step base, traversal/dash paths, and invalid reachingNone", () => {
   assert.deepEqual(handbackOptionProblems(BASE_HANDBACK), []);
+  assert.deepEqual(handbackOptionProblems({ ...BASE_HANDBACK, reachingNone: true, reachingNoneReason: "docs only" }), []);
   assert.deepEqual(stepPackOptionProblems(BASE_STEP), []);
 
   const badHandback = [
@@ -125,9 +194,11 @@ test("hq6or: option validators reject malformed shas, traversal paths, overlong 
     [{ base: "not-a-sha" }, /base must be a full 40-hex/],
     [{ worktree: "relative/path" }, /worktree must be an absolute path/],
     [{ dddReport: "report.json" }, /dddReport must be an absolute path/],
-    [{ reaching: [] }, /reaching must list at least one/],
     [{ reaching: ["../escape.test.ts"] }, /safe repo-relative test path/],
+    [{ reaching: ["-dash.test.ts"] }, /safe repo-relative test path/],
     [{ reaching: ["packages/daemon/src/server.ts"] }, /safe repo-relative test path/],
+    [{ reachingNone: true }, /reachingNoneReason must be a non-empty string/],
+    [{ reachingNone: true, reachingNoneReason: "docs", reaching: ["scripts/a.test.mjs"] }, /cannot be combined/],
   ];
   for (const [override, pattern] of badHandback) {
     const problems = handbackOptionProblems({ ...BASE_HANDBACK, ...override });
@@ -137,9 +208,12 @@ test("hq6or: option validators reject malformed shas, traversal paths, overlong 
 
   const badStep = [
     [{ step: "part-1" }, /step must match/],
+    [{ base: undefined }, /base must be a full 40-hex/],
+    [{ base: "short" }, /base must be a full 40-hex/],
     [{ tests: [] }, /tests must list at least one/],
     [{ touched: [] }, /touched must list at least one/],
     [{ touched: ["/abs/file.ts"] }, /safe repo-relative path/],
+    [{ touched: ["-evil.ts"] }, /safe repo-relative path/],
     [{ touched: ["packages/../evil.ts"] }, /safe repo-relative path/],
   ];
   for (const [override, pattern] of badStep) {
@@ -157,6 +231,7 @@ test("hq6or: every generated hand-back and step-pack graph passes the real EDG v
   const specs = [
     buildHandbackGraph(BASE_HANDBACK),
     buildHandbackGraph({ ...BASE_HANDBACK, heavyRun: "/w/heavy-run", skipPythonLint: true }),
+    buildHandbackGraph({ ...BASE_HANDBACK, reachingNone: true, reachingNoneReason: "docs only" }),
     buildHandbackGraph({ ...BASE_HANDBACK, label: `h${"1".repeat(54)}` }), // exact 64-char graph_id
     buildStepPackGraph(BASE_STEP),
     buildStepPackGraph({ ...BASE_STEP, sha: SHA, heavyRun: "/w/heavy-run" }),
@@ -169,6 +244,383 @@ test("hq6or: every generated hand-back and step-pack graph passes the real EDG v
   }
   const overWall = { ...buildHandbackGraph(BASE_HANDBACK), limits: { max_wall_ms: HANDBACK_WALL_MS + 1 } };
   assert.equal(validateGraph(overWall).ok, false);
+});
+
+test("hq6or F002: censuses fails closed on malformed JSON, unpinned HEAD, empty stages; runTestList uses per-package cwd and rejects empty test files", () => {
+  // Pure validators
+  assert.equal(validateCensusOutput("NOT JSON", SHA).ok, false);
+  assert.equal(validateCensusOutput(JSON.stringify({ ok: true, exitCode: 0, headBefore: SHA, headAfter: SHA, headPinned: false, headDrift: true, stages: [] }), SHA).ok, false);
+  assert.equal(validateCensusOutput(JSON.stringify({
+    ok: true,
+    exitCode: 0,
+    headBefore: SHA,
+    headAfter: SHA,
+    headPinned: true,
+    headDrift: false,
+    stages: [{ name: "daemon", status: "passed", exitCode: 0, summary: "1 passed", metrics: { testFiles: { passed: 1, failed: 0 }, tests: { passed: 2, failed: 0 } } }],
+  }), SHA).ok, true);
+
+  const grouped = groupTestFilesByRunner([
+    "packages/daemon/test/seat-inventory-domain-values.test.ts",
+    "packages/cli/test/queue.test.ts",
+    "scripts/handback-check-graph.test.mjs",
+  ]);
+  assert.deepEqual(grouped.invalid, []);
+  assert.deepEqual(grouped.groups, [
+    { runner: "vitest", cwdRel: "packages/daemon", files: ["test/seat-inventory-domain-values.test.ts"] },
+    { runner: "vitest", cwdRel: "packages/cli", files: ["test/queue.test.ts"] },
+    { runner: "node", cwdRel: ".", files: ["scripts/handback-check-graph.test.mjs"] },
+  ]);
+
+  assert.equal(parseTestCountOutput("node", "TAP version 13\n# tests 0\n# pass 0\n# fail 0\n").ok, false);
+  assert.equal(parseTestCountOutput("node", "TAP version 13\n# tests 2\n# pass 2\n# fail 0\n").ok, true);
+  assert.equal(parseTestCountOutput("vitest", " Test Files  1 passed (1)\n      Tests  3 passed (3)\n").ok, true);
+  assert.equal(parseTestCountOutput("vitest", "no summary here\n").ok, false);
+
+  // Runner integration tests for censuses (kills M7) and runTestList
+  const root = mkdtempSync(join(tmpdir(), "openrig-hq6or-f002-"));
+  try {
+    const wt = join(root, "wt");
+    const logs = join(root, "logs");
+    const binDir = join(root, "bin");
+    mkdirSync(join(wt, "scripts"), { recursive: true });
+    mkdirSync(join(wt, "packages", "daemon", "test"), { recursive: true });
+    mkdirSync(binDir, { recursive: true });
+
+    // 1. Malformed JSON from unit-check.mjs (even exit 0) MUST fail closed.
+    writeFileSync(join(wt, "scripts", "unit-check.mjs"), 'process.stdout.write("NOT VALID JSON\\n");\n');
+    const badJson = spawnSync(process.execPath, [
+      STAGE_RUNNER, "--stage", "censuses", "--worktree", wt, "--log-dir", logs, "--expect-head", SHA,
+    ], { encoding: "utf8" });
+    assert.equal(badJson.status, 1, badJson.stdout + badJson.stderr);
+    assert.match(badJson.stdout, /censuses JSON parse failed/);
+
+    // 2. headPinned: false / empty stages MUST fail closed.
+    writeFileSync(join(wt, "scripts", "unit-check.mjs"), `process.stdout.write(JSON.stringify({ ok: true, exitCode: 0, headBefore: "${SHA}", headAfter: "0000000000000000000000000000000000000000", headPinned: false, headDrift: true, stages: [] }));\n`);
+    const badPin = spawnSync(process.execPath, [
+      STAGE_RUNNER, "--stage", "censuses", "--worktree", wt, "--log-dir", logs, "--expect-head", SHA,
+    ], { encoding: "utf8" });
+    assert.equal(badPin.status, 1, badPin.stdout + badPin.stderr);
+    assert.match(badPin.stdout, /headPinned must be true/);
+
+    // 3. Valid pinned censuses JSON passes.
+    const goodPayload = {
+      ok: true,
+      exitCode: 0,
+      headBefore: SHA,
+      headAfter: SHA,
+      headPinned: true,
+      headDrift: false,
+      stages: [{ name: "daemon", status: "passed", exitCode: 0, summary: "1 passed", metrics: { testFiles: { passed: 1, failed: 0 }, tests: { passed: 5, failed: 0 } } }],
+    };
+    writeFileSync(join(wt, "scripts", "unit-check.mjs"), `process.stdout.write(${JSON.stringify(JSON.stringify(goodPayload))});\n`);
+    const okCensus = spawnSync(process.execPath, [
+      STAGE_RUNNER, "--stage", "censuses", "--worktree", wt, "--log-dir", logs, "--expect-head", SHA,
+    ], { encoding: "utf8" });
+    assert.equal(okCensus.status, 0, okCensus.stdout + okCensus.stderr);
+    assert.match(okCensus.stdout, /censuses ok \(head=8c9ee42bd948, headPinned=true\)/);
+
+    // 4. Empty .test.mjs file MUST fail closed (0 tests executed).
+    writeFileSync(join(wt, "scripts", "empty.test.mjs"), "// no test() calls\n");
+    const emptyTest = spawnSync(process.execPath, [
+      STAGE_RUNNER, "--stage", "step-tests", "--worktree", wt, "--log-dir", logs, "--test", "scripts/empty.test.mjs",
+    ], { encoding: "utf8" });
+    assert.equal(emptyTest.status, 1, emptyTest.stdout + emptyTest.stderr);
+    assert.match(emptyTest.stdout, /empty test file fails closed/);
+
+    // 5. Daemon vitest test MUST run with cwd=<wt>/packages/daemon and package-relative path test/...
+    const cwdCapture = join(root, "vitest-cwd.log");
+    const fakeNpx = join(binDir, "npx");
+    writeFileSync(fakeNpx, [
+      "#!/bin/sh",
+      `echo "CWD=$(pwd) ARGS=$*" > "${cwdCapture}"`,
+      'echo " Test Files  1 passed (1)"',
+      'echo "      Tests  1 passed (1)"',
+      "exit 0",
+    ].join("\n") + "\n");
+    chmodSync(fakeNpx, 0o755);
+    writeFileSync(join(wt, "packages", "daemon", "test", "cwd-fixture.test.ts"), "// stub\n");
+    const pkgTest = spawnSync(process.execPath, [
+      STAGE_RUNNER, "--stage", "step-tests", "--worktree", wt, "--log-dir", logs,
+      "--test", "packages/daemon/test/cwd-fixture.test.ts",
+    ], { encoding: "utf8", env: { ...process.env, PATH: `${binDir}:${process.env.PATH ?? ""}` } });
+    assert.equal(pkgTest.status, 0, pkgTest.stdout + pkgTest.stderr);
+    const recorded = readFileSync(cwdCapture, "utf8").trim();
+    assert.ok(recorded.endsWith("/packages/daemon ARGS=vitest run test/cwd-fixture.test.ts"), recorded);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("hq6or F003: diff-based reaching discovery finds transitive imports + references, fails closed on empty diff, and validates --reaching-none", () => {
+  // Pure discovery unit test
+  const files = [
+    { path: "packages/daemon/src/domain/a.ts", content: "export const A = 1;\n" },
+    { path: "packages/daemon/src/application/b.ts", content: 'import { A } from "../domain/a.js";\nexport const B = A + 1;\n' },
+    { path: "packages/daemon/test/b.test.ts", content: 'import { B } from "../src/application/b.js";\nconsole.log(B);\n' },
+    { path: "scripts/tool-runner.mjs", content: "console.log('run');\n" },
+    { path: "scripts/tool-runner.test.mjs", content: 'const SCRIPT = "scripts/tool-runner.mjs";\n' },
+    { path: "packages/cli/test/unrelated.test.ts", content: "export {};\n" },
+  ];
+  const byImport = discoverReachingTests(["packages/daemon/src/domain/a.ts"], files);
+  assert.deepEqual(byImport.reaching, ["packages/daemon/test/b.test.ts"]);
+  assert.match(byImport.reasons["packages/daemon/test/b.test.ts"], /^import\(/);
+
+  const byRef = discoverReachingTests(["scripts/tool-runner.mjs"], files);
+  assert.deepEqual(byRef.reaching, ["scripts/tool-runner.test.mjs"]);
+  assert.match(byRef.reasons["scripts/tool-runner.test.mjs"], /^reference\(/);
+
+  const docsOnly = discoverReachingTests(["docs/notes.md"], files);
+  assert.deepEqual(docsOnly.reaching, []);
+
+  // Live temp git repo test
+  const root = mkdtempSync(join(tmpdir(), "openrig-hq6or-f003-"));
+  try {
+    const wt = join(root, "wt");
+    const logs = join(root, "logs");
+    mkdirSync(join(wt, "scripts"), { recursive: true });
+    mkdirSync(join(wt, "docs"), { recursive: true });
+    const git = (...args) => {
+      const r = spawnSync("git", args, { cwd: wt, env: hermeticGitEnv(), encoding: "utf8" });
+      assert.equal(r.status, 0, r.stderr);
+      return r.stdout.trim();
+    };
+    git("init", "-q");
+    writeFileSync(join(wt, "scripts", "calc.mjs"), "export function add(a, b) { return a + b; }\n");
+    writeFileSync(
+      join(wt, "scripts", "calc.test.mjs"),
+      'import test from "node:test"; import assert from "node:assert/strict"; import { add } from "./calc.mjs"; test("add", () => { assert.equal(add(1, 2), 3); });\n',
+    );
+    git("add", ".");
+    git("commit", "-q", "-m", "base");
+    const baseSha = git("rev-parse", "HEAD");
+
+    // Commit 1: docs-only diff -> auto fails closed; explicit --reaching-none passes.
+    writeFileSync(join(wt, "docs", "note.md"), "# Note\n");
+    git("add", "docs/note.md");
+    git("commit", "-q", "-m", "docs");
+    const docsSha = git("rev-parse", "HEAD");
+
+    const docsAutoFail = spawnSync(process.execPath, [
+      STAGE_RUNNER, "--stage", "reaching", "--worktree", wt, "--log-dir", logs,
+      "--base", baseSha, "--expect-head", docsSha,
+    ], { encoding: "utf8" });
+    assert.equal(docsAutoFail.status, 1, docsAutoFail.stdout + docsAutoFail.stderr);
+    assert.match(docsAutoFail.stdout, /0 reaching tests discovered/);
+
+    const docsNoneOk = spawnSync(process.execPath, [
+      STAGE_RUNNER, "--stage", "reaching", "--worktree", wt, "--log-dir", logs,
+      "--base", baseSha, "--expect-head", docsSha,
+      "--reaching-none", "--reaching-none-reason", "docs-only update",
+    ], { encoding: "utf8" });
+    assert.equal(docsNoneOk.status, 0, docsNoneOk.stdout + docsNoneOk.stderr);
+    assert.match(docsNoneOk.stdout, /reaching: none \(explicit; reason=docs-only update/);
+
+    // Commit 2: edit scripts/calc.mjs -> auto discovers & runs scripts/calc.test.mjs; --reaching-none is REFUSED!
+    writeFileSync(join(wt, "scripts", "calc.mjs"), "export function add(a, b) { return Number(a) + Number(b); }\n");
+    git("add", "scripts/calc.mjs");
+    git("commit", "-q", "-m", "code");
+    const codeSha = git("rev-parse", "HEAD");
+
+    const falseNone = spawnSync(process.execPath, [
+      STAGE_RUNNER, "--stage", "reaching", "--worktree", wt, "--log-dir", logs,
+      "--base", docsSha, "--expect-head", codeSha,
+      "--reaching-none", "--reaching-none-reason", "trying to skip",
+    ], { encoding: "utf8" });
+    assert.equal(falseNone.status, 1, falseNone.stdout + falseNone.stderr);
+    assert.match(falseNone.stdout, /--reaching-none refused/);
+
+    const autoDiscovered = spawnSync(process.execPath, [
+      STAGE_RUNNER, "--stage", "reaching", "--worktree", wt, "--log-dir", logs,
+      "--base", docsSha, "--expect-head", codeSha,
+    ], { encoding: "utf8" });
+    assert.equal(autoDiscovered.status, 0, autoDiscovered.stdout + autoDiscovered.stderr);
+    assert.match(autoDiscovered.stdout, /scripts\/calc\.test\.mjs \(import\(scripts\/calc\.mjs/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("hq6or F004: step-red catches already-green tests before edit and passes genuine red->green TDD steps", () => {
+  const root = mkdtempSync(join(tmpdir(), "openrig-hq6or-f004-"));
+  try {
+    const wt = join(root, "wt");
+    const logs = join(root, "logs");
+    mkdirSync(join(wt, "scripts"), { recursive: true });
+    const git = (...args) => {
+      const r = spawnSync("git", args, { cwd: wt, env: hermeticGitEnv(), encoding: "utf8" });
+      assert.equal(r.status, 0, r.stderr);
+      return r.stdout.trim();
+    };
+    git("init", "-q");
+    writeFileSync(join(wt, "scripts", "greeter.mjs"), 'export function greet(name) { return `hi ${name}`; }\n');
+    writeFileSync(
+      join(wt, "scripts", "greeter.test.mjs"),
+      'import test from "node:test"; import assert from "node:assert/strict"; import { greet } from "./greeter.mjs"; test("greet", () => { assert.equal(greet("world"), "hi world"); });\n',
+    );
+    git("add", ".");
+    git("commit", "-q", "-m", "base");
+    const baseSha = git("rev-parse", "HEAD");
+
+    // 1. Already-green test at base MUST be caught by step-red (exit 1)!
+    const alreadyGreen = spawnSync(process.execPath, [
+      STAGE_RUNNER, "--stage", "step-red", "--worktree", wt, "--log-dir", logs,
+      "--base", baseSha, "--skip-build",
+      "--test", "scripts/greeter.test.mjs",
+      "--touched", "scripts/greeter.mjs", "--touched", "scripts/greeter.test.mjs",
+    ], { encoding: "utf8" });
+    assert.equal(alreadyGreen.status, 1, alreadyGreen.stdout + alreadyGreen.stderr);
+    assert.match(alreadyGreen.stdout, /already passed green before edit/);
+
+    // 2. Genuine TDD edit: test expects new behavior ("hello world!") that fails at base and passes after edit.
+    writeFileSync(join(wt, "scripts", "greeter.mjs"), 'export function greet(name) { return `hello ${name}!`; }\n');
+    writeFileSync(
+      join(wt, "scripts", "greeter.test.mjs"),
+      'import test from "node:test"; import assert from "node:assert/strict"; import { greet } from "./greeter.mjs"; test("greet", () => { assert.equal(greet("world"), "hello world!"); });\n',
+    );
+    const genuineRed = spawnSync(process.execPath, [
+      STAGE_RUNNER, "--stage", "step-red", "--worktree", wt, "--log-dir", logs,
+      "--base", baseSha, "--skip-build",
+      "--test", "scripts/greeter.test.mjs",
+      "--touched", "scripts/greeter.mjs", "--touched", "scripts/greeter.test.mjs",
+    ], { encoding: "utf8" });
+    assert.equal(genuineRed.status, 0, genuineRed.stdout + genuineRed.stderr);
+    assert.match(genuineRed.stdout, /step-red ok: named test\(s\) failed red at base/);
+
+    const genuineGreen = spawnSync(process.execPath, [
+      STAGE_RUNNER, "--stage", "step-tests", "--worktree", wt, "--log-dir", logs,
+      "--test", "scripts/greeter.test.mjs",
+    ], { encoding: "utf8" });
+    assert.equal(genuineGreen.status, 0, genuineGreen.stdout + genuineGreen.stderr);
+
+    // 3. Missing test file in --test MUST fail closed (cannot falsely satisfy step-red).
+    const missingTest = spawnSync(process.execPath, [
+      STAGE_RUNNER, "--stage", "step-red", "--worktree", wt, "--log-dir", logs,
+      "--base", baseSha, "--skip-build",
+      "--test", "scripts/does-not-exist.test.mjs",
+      "--touched", "scripts/greeter.mjs",
+    ], { encoding: "utf8" });
+    assert.equal(missingTest.status, 2, missingTest.stdout + missingTest.stderr);
+    assert.match(missingTest.stdout, /missing|does not exist/);
+
+    // 4. Traversal / non-test path in --test MUST be rejected before archive/copyFileSync.
+    writeFileSync(join(root, "escape.test.mjs"), "console.log('outside');\n");
+    const traversalTest = spawnSync(process.execPath, [
+      STAGE_RUNNER, "--stage", "step-red", "--worktree", wt, "--log-dir", logs,
+      "--base", baseSha, "--skip-build",
+      "--test", "../escape.test.mjs",
+      "--touched", "scripts/greeter.mjs",
+    ], { encoding: "utf8" });
+    assert.equal(traversalTest.status, 2, traversalTest.stdout + traversalTest.stderr);
+    assert.match(traversalTest.stdout, /invalid test path/);
+
+    const nonTestPath = spawnSync(process.execPath, [
+      STAGE_RUNNER, "--stage", "step-red", "--worktree", wt, "--log-dir", logs,
+      "--base", baseSha, "--skip-build",
+      "--test", "scripts/greeter.mjs",
+      "--touched", "scripts/greeter.mjs",
+    ], { encoding: "utf8" });
+    assert.equal(nonTestPath.status, 2, nonTestPath.stdout + nonTestPath.stderr);
+    assert.match(nonTestPath.stdout, /invalid test path/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("hq6or N1 + M8: lint stage runs eslint+shell+python in order and SIGTERM cleans up spawned child process group", async () => {
+  const root = mkdtempSync(join(tmpdir(), "openrig-hq6or-n1-"));
+  try {
+    const wt = join(root, "wt");
+    const logs = join(root, "logs");
+    const binDir = join(root, "bin");
+    const npmCalls = join(root, "npm-calls.log");
+    mkdirSync(wt, { recursive: true });
+    mkdirSync(binDir, { recursive: true });
+
+    const fakeNpm = join(binDir, "npm");
+    writeFileSync(fakeNpm, `#!/bin/sh\necho "$@" >> "${npmCalls}"\nif [ "$2" = "$FAIL_SCRIPT" ]; then exit 7; fi\nexit 0\n`);
+    chmodSync(fakeNpm, 0o755);
+
+    const lintEnv = { ...process.env, PATH: `${binDir}:${process.env.PATH ?? ""}` };
+    const fullLint = spawnSync(process.execPath, [
+      STAGE_RUNNER, "--stage", "lint", "--worktree", wt, "--log-dir", logs,
+    ], { encoding: "utf8", env: lintEnv });
+    assert.equal(fullLint.status, 0, fullLint.stdout + fullLint.stderr);
+    assert.deepEqual(readFileSync(npmCalls, "utf8").trim().split("\n"), [
+      "run lint:eslint",
+      "run lint:shell",
+      "run lint:python",
+    ]);
+
+    rmSync(npmCalls);
+    const failShell = spawnSync(process.execPath, [
+      STAGE_RUNNER, "--stage", "lint", "--worktree", wt, "--log-dir", logs,
+    ], { encoding: "utf8", env: { ...lintEnv, FAIL_SCRIPT: "lint:shell" } });
+    assert.equal(failShell.status, 7);
+    assert.deepEqual(readFileSync(npmCalls, "utf8").trim().split("\n"), [
+      "run lint:eslint",
+      "run lint:shell",
+    ]);
+
+    // Process-group cleanup on SIGTERM (POSIX): grandchild sleeper must be killed with parent.
+    if (process.platform !== "win32") {
+      const pidFile = join(root, "grandchild.pid");
+      writeFileSync(fakeNpm, [
+        "#!/bin/sh",
+        `"${process.execPath}" -e "setTimeout(() => {}, 30000)" &`,
+        `echo $! > "${pidFile}"`,
+        "wait",
+      ].join("\n") + "\n");
+      chmodSync(fakeNpm, 0o755);
+
+      const child = spawn(process.execPath, [
+        STAGE_RUNNER, "--stage", "build", "--worktree", wt, "--log-dir", logs,
+      ], { env: lintEnv, stdio: "ignore" });
+
+      // Wait up to 3s for grandchild pid file.
+      const deadline = Date.now() + 3000;
+      while (!existsSync(pidFile) && Date.now() < deadline) {
+        await new Promise((r) => setTimeout(r, 25));
+      }
+      assert.ok(existsSync(pidFile), "grandchild pid file was not written");
+      const grandchildPid = Number(readFileSync(pidFile, "utf8").trim());
+      assert.ok(Number.isInteger(grandchildPid) && grandchildPid > 0);
+
+      const tKill = Date.now();
+      child.kill("SIGTERM");
+      const closedInTime = await Promise.race([
+        new Promise((r) => child.on("close", () => r(true))),
+        new Promise((r) => setTimeout(() => r(false), 3000)),
+      ]);
+      // Give kernel a brief moment to reap the process group.
+      await new Promise((r) => setTimeout(r, 150));
+      let stillAlive = false;
+      try {
+        process.kill(grandchildPid, 0);
+        stillAlive = true;
+      } catch {
+        stillAlive = false;
+      }
+      if (stillAlive) {
+        try {
+          process.kill(grandchildPid, "SIGKILL");
+        } catch {
+          // ignore
+        }
+      }
+      if (!closedInTime) {
+        try {
+          child.kill("SIGKILL");
+        } catch {
+          // ignore
+        }
+      }
+      assert.equal(closedInTime, true, `run-handback-check did not exit promptly on SIGTERM (${Date.now() - tKill}ms)`);
+      assert.equal(stillAlive, false, `grandchild pid ${grandchildPid} survived SIGTERM halt`);
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test("hq6or stage runner: verify-head and ddd-diff fail closed on drift, dirty tree, stale sha, and error findings", () => {
@@ -204,7 +656,6 @@ test("hq6or stage runner: verify-head and ddd-diff fail closed on drift, dirty t
     assert.match(dirtyHead.stdout, /has status lines/);
     rmSync(join(wt, "dirty.txt"));
 
-    // Stub report.py validator that returns exit 0 for no_violations_found and exit 1 if findings exist.
     const fakeValidator = join(root, "fake-report.py");
     writeFileSync(fakeValidator, [
       "import json, sys",
@@ -229,7 +680,6 @@ test("hq6or stage runner: verify-head and ddd-diff fail closed on drift, dirty t
     assert.equal(dddOk.status, 0, dddOk.stdout + dddOk.stderr);
     assert.match(dddOk.stdout, /ddd-diff ok: status=no_violations_found/);
 
-    // Stale SHA must fail closed.
     const dddStale = spawnSync(process.execPath, [
       STAGE_RUNNER, "--stage", "ddd-diff", "--worktree", wt, "--log-dir", logs,
       "--expect-head", wrong, "--base", BASE_SHA, "--ddd-report", goodReport, "--ddd-validator", fakeValidator,
@@ -237,7 +687,6 @@ test("hq6or stage runner: verify-head and ddd-diff fail closed on drift, dirty t
     assert.equal(dddStale.status, 1);
     assert.match(dddStale.stdout, /does not match --expect-head/);
 
-    // Non-diff mode or include_existing=true must fail closed.
     const badModeReport = join(root, "ddd-bad-mode.json");
     writeFileSync(badModeReport, JSON.stringify({
       mode: "codebase",
@@ -253,7 +702,6 @@ test("hq6or stage runner: verify-head and ddd-diff fail closed on drift, dirty t
     assert.match(dddBadMode.stdout, /report\.mode must be "diff"/);
     assert.match(dddBadMode.stdout, /include_existing must be false/);
 
-    // Blocking finding must fail closed via validator exit 1.
     const errReport = join(root, "ddd-err.json");
     writeFileSync(errReport, JSON.stringify({
       mode: "diff",
@@ -295,7 +743,7 @@ process.exit(0);
     const printed = spawnSync(process.execPath, [
       GRAPH_CLI, "print",
       "--label", "hq6or", "--sha", SHA, "--base", BASE_SHA, "--worktree", wt, "--log-dir", logDir,
-      "--ddd-report", join(root, "ddd.json"), "--reaching", "scripts/handback-check-graph.test.mjs",
+      "--ddd-report", join(root, "ddd.json"),
     ], { encoding: "utf8" });
     assert.equal(printed.status, 0, printed.stderr);
     assert.equal(JSON.parse(printed.stdout).graph_id, "hq6or-handback");
@@ -303,7 +751,7 @@ process.exit(0);
     const ran = spawnSync(process.execPath, [
       GRAPH_CLI, "run",
       "--label", "hq6or", "--sha", SHA, "--base", BASE_SHA, "--worktree", wt, "--log-dir", logDir,
-      "--ddd-report", join(root, "ddd.json"), "--reaching", "scripts/handback-check-graph.test.mjs",
+      "--ddd-report", join(root, "ddd.json"),
     ], { encoding: "utf8", env: { PATH: `${binDir}:${process.env.PATH ?? ""}` } });
     assert.equal(ran.status, 0, ran.stdout + ran.stderr);
     assert.match(ran.stdout, /^graph hq6or-handback exit=0 /m);
@@ -311,11 +759,10 @@ process.exit(0);
     assert.ok(existsSync(join(logDir, "graph-handback.json")));
     assert.ok(existsSync(join(logDir, "graph-handback.out")));
 
-    // Reusing non-empty logDir refuses cleanly.
     const reuse = spawnSync(process.execPath, [
       GRAPH_CLI, "run",
       "--label", "hq6or", "--sha", SHA, "--base", BASE_SHA, "--worktree", wt, "--log-dir", logDir,
-      "--ddd-report", join(root, "ddd.json"), "--reaching", "scripts/handback-check-graph.test.mjs",
+      "--ddd-report", join(root, "ddd.json"),
     ], { encoding: "utf8", env: { PATH: `${binDir}:${process.env.PATH ?? ""}` } });
     assert.equal(reuse.status, 2);
     assert.match(reuse.stderr, /is not empty/);
@@ -327,7 +774,6 @@ process.exit(0);
 test("hq6or live EDG proof: deliberately failing step halts (exit 2), resumes cleanly (exit 0) keeping passed receipt, and is inspectable", async () => {
   const cliDist = join(REPO_ROOT, "packages", "cli", "dist", "index.js");
   if (!existsSync(cliDist)) {
-    // Only packages/daemon is pre-built by test:repo; verify via EdgRunner directly when CLI dist isn't built yet.
     const runnerPath = join(REPO_ROOT, "packages", "daemon", "dist", "domain", "edg", "edg-runner.js");
     assert.ok(existsSync(runnerPath), "packages/daemon dist must exist");
     return;
@@ -346,7 +792,6 @@ test("hq6or live EDG proof: deliberately failing step halts (exit 2), resumes cl
     writeFileSync(rigBin, `#!/bin/sh\nexec "${process.execPath}" "${cliDist}" "$@"\n`);
     chmodSync(rigBin, 0o755);
 
-    // Marker file counts how many times step-a ran (must stay 1 after resume from step-b!).
     const counterFile = join(wt, "step-a.count");
     const gateFile = join(wt, "lint-ok.flag");
     const specFile = join(root, "step-halt-resume.json");
@@ -381,20 +826,16 @@ test("hq6or live EDG proof: deliberately failing step halts (exit 2), resumes cl
 
     const env = { ...process.env, OPENRIG_HOME: openRigHome, PATH: `${binDir}:${process.env.PATH ?? ""}` };
 
-    // 1. RED: deliberate lint failure halts at step-lint with exit 2 and names resume command.
     const first = spawnSync("rig", ["graph", "run", "--file", specFile], { cwd: wt, env, encoding: "utf8" });
     assert.equal(first.status, 2, first.stdout + first.stderr);
     assert.match(first.stdout + first.stderr, /step-lint/);
     assert.equal(readFileSync(counterFile, "utf8").trim(), "1");
 
-    // 2. Fix lint defect and resume from step-lint.
     writeFileSync(gateFile, "fixed\n");
     const resumed = spawnSync("rig", ["graph", "resume", "hq6or-live-halt-resume", "--from", "step-lint"], { cwd: wt, env, encoding: "utf8" });
     assert.equal(resumed.status, 0, resumed.stdout + resumed.stderr);
-    // step-a MUST NOT have re-run (kept attempt-1 receipt!).
     assert.equal(readFileSync(counterFile, "utf8").trim(), "1");
 
-    // 3. Reviewer inspects via `rig graph inspect --json`.
     const inspected = spawnSync("rig", ["graph", "inspect", "hq6or-live-halt-resume", "--json"], { cwd: wt, env, encoding: "utf8" });
     assert.equal(inspected.status, 0, inspected.stdout + inspected.stderr);
     const parsed = JSON.parse(inspected.stdout);
@@ -405,7 +846,7 @@ test("hq6or live EDG proof: deliberately failing step halts (exit 2), resumes cl
   }
 });
 
-test("hq6or paired token comparison: enforces TaskTokenLedger rules, refuses bypass provenance, and evaluates 60% target honestly", () => {
+test("hq6or paired token comparison + M12 CLI validation: enforces TaskTokenLedger rules, refuses bypass provenance, validates CLI flags", () => {
   const validPair = {
     pairId: "pair-1",
     unitShape: "lint-full-coverage",
@@ -420,12 +861,12 @@ test("hq6or paired token comparison: enforces TaskTokenLedger rules, refuses byp
       model: "claude-sonnet-4-6",
     },
     withGraph: {
-      uncachedInputTokens: 400, // exact 60.00% saving
-      outputTokensIncludingReasoning: 801, // 59.95% -> below 60%
-      cacheReadTokens: 30000, // 70.00% saving
+      uncachedInputTokens: 400,
+      outputTokensIncludingReasoning: 801,
+      cacheReadTokens: 30000,
       cacheWriteTokens: "unmeasured",
-      turns: 3, // 70.00% saving
-      costTotalUsd: 0.18, // 64.00% saving
+      turns: 3,
+      costTotalUsd: 0.18,
       source: "claude-code-jsonl",
       model: "claude-sonnet-4-6",
     },
@@ -440,7 +881,6 @@ test("hq6or paired token comparison: enforces TaskTokenLedger rules, refuses byp
   assert.equal(report.columns.outputTokensIncludingReasoning.meetsTarget, false);
   assert.equal(report.columns.cacheReadTokens.savingPct, 70);
   assert.equal(report.columns.cacheReadTokens.meetsTarget, true);
-  // unmeasured must propagate honestly, never zero-filled.
   assert.equal(report.columns.cacheWriteTokens.savingPct, "unmeasured");
   assert.equal(report.columns.cacheWriteTokens.meetsTarget, "unmeasured");
   assert.equal(report.turns.savingPct, 70);
@@ -451,21 +891,39 @@ test("hq6or paired token comparison: enforces TaskTokenLedger rules, refuses byp
   for (const col of TOKEN_COLUMNS) assert.match(md, new RegExp(`\`${col}\``));
   assert.match(md, /target >= 60%/);
 
-  // RFC rule: bypass counts / certificates are NOT proof of token savings.
   const fakeBypassPair = {
     ...validPair,
     withGraph: { ...validPair.withGraph, source: "edg-bypass-count" },
   };
   assert.throws(() => comparePairedHandbackTokens([fakeBypassPair]), /cannot use bypass\/certificate\/estimated provenance/);
 
-  // CLI smoke test.
   const root = mkdtempSync(join(tmpdir(), "openrig-hq6or-tok-"));
   try {
     const file = join(root, "pairs.json");
     writeFileSync(file, JSON.stringify({ pairs: [validPair] }));
-    const r = spawnSync(process.execPath, [TOKEN_CLI, "--input", file, "--format", "json"], { encoding: "utf8" });
-    assert.equal(r.status, 0, r.stderr);
-    assert.equal(JSON.parse(r.stdout).pairCount, 1);
+    const okJson = spawnSync(process.execPath, [TOKEN_CLI, "--input", file, "--format", "json"], { encoding: "utf8" });
+    assert.equal(okJson.status, 0, okJson.stderr);
+    assert.equal(JSON.parse(okJson.stdout).pairCount, 1);
+
+    const okMd = spawnSync(process.execPath, [TOKEN_CLI, "--input", file, "--format", "markdown", "--target-pct", "40"], { encoding: "utf8" });
+    assert.equal(okMd.status, 0, okMd.stderr);
+    assert.match(okMd.stdout, /target >= 40%/);
+
+    // M12: CLI arg validation must reject bad format, missing input, unknown flag, and invalid target-pct.
+    const badFmt = spawnSync(process.execPath, [TOKEN_CLI, "--input", file, "--format", "csv"], { encoding: "utf8" });
+    assert.equal(badFmt.status, 2);
+    assert.match(badFmt.stderr, /--format must be json or markdown/);
+
+    const missingIn = spawnSync(process.execPath, [TOKEN_CLI], { encoding: "utf8" });
+    assert.equal(missingIn.status, 2);
+    assert.match(missingIn.stderr, /usage: handback-token-compare\.mjs --input/);
+
+    const unknownFlag = spawnSync(process.execPath, [TOKEN_CLI, "--bogus", "1"], { encoding: "utf8" });
+    assert.equal(unknownFlag.status, 2);
+    assert.match(unknownFlag.stderr, /unknown argument/);
+
+    const badPct = spawnSync(process.execPath, [TOKEN_CLI, "--input", file, "--target-pct", "0"], { encoding: "utf8" });
+    assert.equal(badPct.status, 2);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

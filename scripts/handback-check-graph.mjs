@@ -5,11 +5,12 @@
 // Usage:
 //   node scripts/handback-check-graph.mjs print|run \
 //     --label <id> --sha <40-hex> --base <40-hex> --worktree <abs> --log-dir <abs> \
-//     --ddd-report <abs> --reaching <rel> [--reaching <rel>...] \
+//     --ddd-report <abs> [--reaching <rel>...] \
+//     [--reaching-none --reaching-none-reason <text>] \
 //     [--ddd-validator <abs>] [--heavy-run <abs>] [--skip-python-lint]
 //
 //   node scripts/handback-check-graph.mjs print-step|run-step \
-//     --label <id> --step <step-N> --worktree <abs> --log-dir <abs> \
+//     --label <id> --step <step-N> --base <40-hex> --worktree <abs> --log-dir <abs> \
 //     --test <rel> [--test <rel>...] --touched <rel> [--touched <rel>...] \
 //     [--sha <40-hex>] [--heavy-run <abs>] [--skip-build]
 //
@@ -28,8 +29,8 @@ import {
 
 const USAGE = [
   "usage:",
-  "  handback-check-graph.mjs print|run --label <id> --sha <40-hex> --base <40-hex> --worktree <abs> --log-dir <abs> --ddd-report <abs> --reaching <rel> [--heavy-run <abs>] [--ddd-validator <abs>] [--skip-python-lint]",
-  "  handback-check-graph.mjs print-step|run-step --label <id> --step <step-N> --worktree <abs> --log-dir <abs> --test <rel> --touched <rel> [--sha <40-hex>] [--heavy-run <abs>] [--skip-build]",
+  "  handback-check-graph.mjs print|run --label <id> --sha <40-hex> --base <40-hex> --worktree <abs> --log-dir <abs> --ddd-report <abs> [--reaching <rel>] [--reaching-none --reaching-none-reason <text>] [--heavy-run <abs>] [--ddd-validator <abs>] [--skip-python-lint]",
+  "  handback-check-graph.mjs print-step|run-step --label <id> --step <step-N> --base <40-hex> --worktree <abs> --log-dir <abs> --test <rel> --touched <rel> [--sha <40-hex>] [--heavy-run <abs>] [--skip-build]",
 ].join("\n");
 
 function parseArgs(argv) {
@@ -45,6 +46,10 @@ function parseArgs(argv) {
       opts.skipBuild = true;
       continue;
     }
+    if (flag === "--reaching-none") {
+      opts.reachingNone = true;
+      continue;
+    }
     const val = rest[i + 1];
     if (val === undefined) return { error: `unknown or incomplete argument: ${flag}` };
     i += 1;
@@ -57,6 +62,7 @@ function parseArgs(argv) {
     else if (flag === "--ddd-report") opts.dddReport = val;
     else if (flag === "--ddd-validator") opts.dddValidator = val;
     else if (flag === "--heavy-run") opts.heavyRun = val;
+    else if (flag === "--reaching-none-reason") opts.reachingNoneReason = val;
     else if (flag === "--reaching") opts.reaching.push(...val.split(",").filter(Boolean));
     else if (flag === "--test") opts.tests.push(...val.split(",").filter(Boolean));
     else if (flag === "--touched") opts.touched.push(...val.split(",").filter(Boolean));
