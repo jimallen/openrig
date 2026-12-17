@@ -435,4 +435,34 @@ describe("rig gateway human lifecycle verbs (S12)", () => {
     expect(out.ok).toBe(true);
     expect(existsSync(out.archivedPath)).toBe(true);
   });
+
+  it("daemonQueueRows coerces non-string daemon JSON fields with String(...) parity (R49)", async () => {
+    const server = createServer((_req, res) => {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify([
+        { qitemId: 123, state: 456, summary: 789 },
+        { qitemId: false, state: true, summary: 0 },
+        { qitemId: null, state: undefined, summary: null },
+        { qitemId: "q-1", state: "pending", summary: "ok" },
+      ]));
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const previousUrl = process.env["OPENRIG_URL"];
+    process.env["OPENRIG_URL"] = `http://127.0.0.1:${String((server.address() as { port: number }).port)}`;
+    try {
+      const res = await daemonQueueRows("mike@external");
+      expect(res).toEqual({
+        ok: true,
+        rows: [
+          { id: "123", state: "456", summary: "789" },
+          { id: "false", state: "true" },
+          { id: "(unknown-id)", state: "(unknown-state)" },
+          { id: "q-1", state: "pending", summary: "ok" },
+        ],
+      });
+    } finally {
+      if (previousUrl === undefined) delete process.env["OPENRIG_URL"]; else process.env["OPENRIG_URL"] = previousUrl;
+      await new Promise<void>((resolve) => server.close(() => { resolve(); }));
+    }
+  });
 });

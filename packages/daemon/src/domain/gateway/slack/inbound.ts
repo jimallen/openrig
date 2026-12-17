@@ -182,7 +182,8 @@ export class InboundRouter {
   }
 
   private summaryOf(ev: SlackEvent, sourceTimestamp: string, transfer?: InboundFileResult | null, correlationQitemId?: QitemId): { summary: string; body: string } {
-    const text = (ev.text ?? "");
+    const rawText: unknown = ev.text ?? "";
+    const text = String(rawText);
     const channel = ev.channel?.trim() ? ev.channel : "(unavailable)";
     const user = ev.user?.trim() ? ev.user : "(unavailable)";
     const meta = `slack channel=${channel} user=${user} ts=${sourceTimestamp}`;
@@ -263,7 +264,8 @@ export class InboundRouter {
           stored: [],
           failed: fileMetas.map((f, i) => {
             const m = (f ?? {}) as { name?: unknown; id?: unknown };
-            return { name: typeof m.name === "string" ? m.name : typeof m.id === "string" ? m.id : `file-${String(i + 1)}`, error };
+            const rawName: unknown = m.name ?? m.id ?? `file-${String(i + 1)}`;
+            return { name: String(rawName), error };
           }),
         });
         if (!this.deps.files) {
@@ -307,10 +309,11 @@ export class InboundRouter {
       let replyResolution: "resolved" | "already-resolved" | "not-applicable" | undefined;
       if (route.correlationQitemId && this.deps.resolveHumanReply) {
         try {
+          const rawReplyText: unknown = ev.text ?? "";
           replyResolution = await this.deps.resolveHumanReply({
             qitemId: route.correlationQitemId,
             actorSession: who.source,
-            decision: (ev.text ?? "").trim() || "[file reply]",
+            decision: String(rawReplyText).trim() || "[file reply]",
           });
         } catch (e) {
           this.deps.log?.(`human reply continuation failed qitem=${route.correlationQitemId} ts=${ts}: ${(e as Error).message}`);

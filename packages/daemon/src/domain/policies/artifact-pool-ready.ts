@@ -17,7 +17,7 @@ import type { ArtifactPoolSource } from "./policy-ports.js";
 interface ArtifactPoolReadyContext {
   pools?: ArtifactPoolSpec | ArtifactPoolSpec[];
   label?: string;
-  max_items?: number;
+  max_items?: unknown;
 }
 
 const POC_POOL_READY_TRAILER =
@@ -42,7 +42,7 @@ export function makeArtifactPoolReadyPolicy(pools: ArtifactPoolSource): Policy {
         return { action: "skip", reason: "no_actionable_artifacts" };
       }
       const label = context.label ?? "artifact pool";
-      const maxItems = (context.max_items ?? 5);
+      const maxItems = Number(context.max_items ?? 5);
       const list = formatArtifactList(artifacts, maxItems);
       const hiddenCount = Math.max(0, artifacts.length - maxItems);
       const suffix = hiddenCount > 0 ? `\n- ... ${String(hiddenCount)} more` : "";

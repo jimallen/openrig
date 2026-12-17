@@ -287,7 +287,11 @@ export async function fetchRecentMessageTexts(
     if (!response.ok) return incomplete(response.error ?? "reconcile request failed");
     usablePages++;
     const pageMessages = (response.json["messages"] ?? []) as { text?: unknown; ts?: unknown }[];
-    messages.push(...pageMessages.map((message) => ({ text: typeof message.text === "string" ? message.text : "", ts: typeof message.ts === "string" ? message.ts : "" })));
+    messages.push(...pageMessages.map((message) => {
+      const rawText: unknown = message.text ?? "";
+      const rawTs: unknown = message.ts ?? "";
+      return { text: String(rawText), ts: String(rawTs) };
+    }));
     if (reconcileMarker && messages.some((message) => message.text.includes(reconcileMarker))) return result(true);
     const metadata = response.json["response_metadata"] as { next_cursor?: unknown } | undefined;
     const nextCursor = typeof metadata?.next_cursor === "string" ? metadata.next_cursor.trim() : "";

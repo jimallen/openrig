@@ -213,7 +213,8 @@ Examples:
         }
         for (const e of entries) {
           const pinned = e.pinned ? " 📌" : "";
-          console.log(`${e.name.padEnd(28)} v${e.version.padEnd(6)} ${e.runtime.padEnd(12)} forks: ${String(e.stats.forkCount).padStart(3)}  ~${String(e.derivedEstimatedTokens).padStart(6)} tokens  ${e.sourceType}${pinned}`);
+          const rawVersion: unknown = e.version;
+          console.log(`${e.name.padEnd(28)} v${String(rawVersion).padEnd(6)} ${e.runtime.padEnd(12)} forks: ${String(e.stats.forkCount).padStart(3)}  ~${String(e.derivedEstimatedTokens).padStart(6)} tokens  ${e.sourceType}${pinned}`);
         }
       } catch (err) {
         handleAgentImageError(err, opts.json);

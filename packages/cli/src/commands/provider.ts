@@ -153,7 +153,7 @@ interface UsageRow {
   seats?: number | string | null;
   latestFromSource?: boolean;
   identityNote?: string | null;
-  unresolved?: { keptReads?: number; droppedReads?: number };
+  unresolved?: { keptReads?: number; droppedReads?: unknown };
   windows?: UsageWindowRow[];
   limitEvidence?: string | null;
   lastRefresh?: RefreshLeg | null;
@@ -406,7 +406,7 @@ export function providerCommand(depsOverride?: StatusDeps): Command {
     if (r.identityNote) console.log(`${pad}  ${r.identityNote}`);
     const unresolved = r.unresolved;
     if (unresolved) {
-      const dropped = (unresolved.droppedReads ?? 0);
+      const dropped = Number(unresolved.droppedReads ?? 0);
       const kept = unresolved.keptReads !== undefined ? String(unresolved.keptReads) : "?";
       console.log(`${pad}  not matched to, merged with or replacing any other row; kept from the ${kept} most recent unresolved reads${dropped > 0 ? ` (${String(dropped)} older dropped)` : ""}`);
     }

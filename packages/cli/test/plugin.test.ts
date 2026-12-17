@@ -811,4 +811,36 @@ describe("rig plugin CLI (slice 3.4)", () => {
       expect(err).toMatch(/manifest|object/);
     });
   });
+
+  it("plugin list coerces numeric version from daemon JSON without crashing (R49)", async () => {
+    const srv = http.createServer((_req, res) => {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify([{
+        id: "plug-1",
+        name: "plug",
+        version: 2,
+        description: null,
+        source: "vendored",
+        sourceLabel: "vendored",
+        runtimes: ["codex"],
+        path: "/tmp/plug",
+        lastSeenAt: null,
+      }]));
+    });
+    await new Promise<void>((resolve) => { srv.listen(0, "127.0.0.1", () => { resolve(); }); });
+    const addr = srv.address() as { port: number };
+    try {
+      const program = new Command();
+      program.exitOverride();
+      program.addCommand(pluginCommand(runningDeps(addr.port)));
+      const { logs, errLogs, exitCode } = await captureLogs(async () => {
+        await program.parseAsync(["node", "rig", "plugin", "list"]);
+      });
+      expect(exitCode).toBeUndefined();
+      expect(errLogs).toEqual([]);
+      expect(logs.join("\n")).toContain("v2");
+    } finally {
+      await new Promise<void>((resolve) => { srv.close(() => { resolve(); }); });
+    }
+  });
 });
