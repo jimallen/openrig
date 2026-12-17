@@ -3238,6 +3238,12 @@ describe("a Claude prompt suggestion is not a person's draft", () => {
     expect(captures).toEqual([false]);
   });
 
+  it("i7zx4/R61b: a composer after a plain TAB stays a draft through classifyStyledFrame and recheckClaudeDraft (the TAB is not a measured separator)", async () => {
+    expect(classifyStyledFrame(framedLayout("❯\t\x1b[2myes run\x1b[0m")).suggestion).toBeNull();
+    expect(await probe(framedLayout("❯\tyes run"), framedLayout("❯\t\x1b[2myes run\x1b[0m")))
+      .toMatchObject({ state: "needs_input", reason: "prompt_draft" });
+  });
+
   it("i7zx4: faint words split by a PLAIN space stay a draft for the probe", async () => {
     expect(await probe(framedLayout("❯\u00a0yes run"), framedLayout("❯\u00a0\x1b[2myes\x1b[0m \x1b[2mrun\x1b[0m")))
       .toMatchObject({ state: "needs_input", reason: "prompt_draft" });
