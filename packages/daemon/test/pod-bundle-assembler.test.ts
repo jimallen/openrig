@@ -38,7 +38,7 @@ function mockFs(files: Record<string, string | Uint8Array>, modes: Record<string
       written[p] = content;
       if (mode !== undefined) writtenModes[p] = mode;
     },
-    copyDir: () => {},
+    copyDir: () => { return; },
     listFiles: (dirPath: string) => {
       const result: string[] = [];
       for (const key of Object.keys(files)) {

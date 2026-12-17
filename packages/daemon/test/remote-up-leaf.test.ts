@@ -93,7 +93,7 @@ describe("remoteUpLeaf — the shipped POST /api/up transport", () => {
     // forever unless the leaf bounds the parse itself.
     const stalledBody = (() =>
       Promise.resolve(
-        new Response(new ReadableStream({ start() {} }), {
+        new Response(new ReadableStream({ start() { return; } }), {
           status: 500,
           headers: { "Content-Type": "application/json" },
         }),

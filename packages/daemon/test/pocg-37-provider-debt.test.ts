@@ -49,7 +49,7 @@ function makeOperatorPort(overrides: Partial<PiOperatorLoginPort> = {}): PiOpera
     inspectCredential: () => ({ ok: true }),
     createSymlink: () => ({ ok: true }),
     rename: () => ({ ok: true }),
-    unlink: () => {},
+    unlink: () => { return; },
     nextTempSuffix: () => "stub-tmp",
     ...overrides,
   };

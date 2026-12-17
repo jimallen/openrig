@@ -266,7 +266,7 @@ describe("MH-3 C1 — cross-host queue create (route)", () => {
   it("reports the exact body-timeout and empty HTTP-refusal diagnostics", async () => {
     let started: (() => void) | undefined;
     const fetchStarted: Promise<void> = new Promise((resolve) => { started = resolve; });
-    const stalled = makeApp({ db, bus, fetchImpl: () => { started?.(); return Promise.resolve(new Response(new ReadableStream({ start() {} }), { status: 503 })); } });
+    const stalled = makeApp({ db, bus, fetchImpl: () => { started?.(); return Promise.resolve(new Response(new ReadableStream({ start() { return; } }), { status: 503 })); } });
     vi.useFakeTimers();
     try {
       const pending = post(stalled, { ...BASE, hostId: "vps-b" });

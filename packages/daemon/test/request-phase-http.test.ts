@@ -106,7 +106,7 @@ it("records premature response close then late handler completion without callin
   const app = new Hono(); app.use("*", requestPhaseMiddleware(observer));
   app.get("/api/rigs", observeInventoryHandler, async c => { entered.resolve(); await release.promise; return c.json([]); });
   const url = await listen(app, observer);
-  const request = get(url + "/api/rigs", { headers: { [header]: token } }); request.on("error", () => {});
+  const request = get(url + "/api/rigs", { headers: { [header]: token } }); request.on("error", () => { return; });
   await entered.promise; request.destroy();
   await vi.waitFor(() => { expect(records.find(r => r["phase"] === "response_close")).toMatchObject({ writableFinished: false, headersSent: false }); });
   expect(records.some(r => r["phase"] === "response_finish")).toBe(false);

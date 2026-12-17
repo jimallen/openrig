@@ -46,7 +46,7 @@ describe("recorded legacy cross-host custody", () => {
     });
     app.route("/api/queue", queueRoutes());
     const sweep = () => runStuckSweep({ hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, queueRepo: repo, resolveOrchestrator: () => null,
-      isRegisteredHost: () => true, unclaimedAgeMinutes: 60, log: () => {} });
+      isRegisteredHost: () => true, unclaimedAgeMinutes: 60, log: () => { return; } });
     return { repo, app, sweep };
   }
 

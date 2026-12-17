@@ -242,7 +242,7 @@ describe("boundedProbeExec where a process group can't be signalled, and with a 
   it("Windows-like: the group stop reaches nothing, so the probe process itself is killed", async () => {
     const fake = fakeRuntime("hangy", "hang", "ok");
     // A group stop that kills nothing, as on Windows where kill(-pid) throws and stopGroup gives up.
-    const noGroupKill = async () => {};
+    const noGroupKill = async () => { await Promise.resolve(); };
     const bound = fakeProbeBoundMs();
     const started = performance.now();
     // exec, so the probe process is the fake itself, not a shell around it.

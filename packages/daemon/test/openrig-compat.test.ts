@@ -28,7 +28,7 @@ describe("openrig-compat", () => {
   it("getOpenRigHome falls back to RIGGED_HOME with warning", async () => {
     delete process.env["OPENRIG_HOME"];
     process.env["RIGGED_HOME"] = "/tmp/legacy-rigged-home";
-    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => { return; });
 
     const mod = await import("../src/openrig-compat.js");
 

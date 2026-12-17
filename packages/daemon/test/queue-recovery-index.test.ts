@@ -68,7 +68,7 @@ describe("recovery and dedup lookups use the partial tag index (migration 099)",
     const prepare = db.prepare.bind(db); const seen: string[] = [];
     vi.spyOn(db, "prepare").mockImplementation((sql: string) => { if (sql.includes("tags LIKE ?") && sql.includes("stuck-sweep:%")) seen.push(sql); return prepare(sql); });
     await runStuckSweep({ hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, queueRepo: repo, status: createStuckSweepStatus(), resolveOrchestrator: () => null,
-      isRegisteredHost: () => false, unclaimedAgeMinutes: 60, log: () => {} });
+      isRegisteredHost: () => false, unclaimedAgeMinutes: 60, log: () => { return; } });
     vi.restoreAllMocks();
     expect(seen.length).toBeGreaterThan(0);
     expect(plan(must(seen[0]), `%"stuck-sweep:unclaimed-obligation:stuck"%`)).toContain(INDEX);
