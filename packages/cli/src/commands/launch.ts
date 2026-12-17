@@ -43,10 +43,10 @@ export const LAUNCH_REQUEST_TIMEOUT_MS = 120_000;
 const LAUNCH_RECHECK = "rig ps --nodes -A";
 
 /** A launch request that waits for the restore, and says how to check the seat if it still times out. A plan preview is sent as before. */
-async function postLaunch<T>(client: DaemonClient, path: string, body: unknown, plan: boolean): Promise<{ status: number; data: T }> {
-  if (plan) return client.post<T>(path, body);
+async function postLaunch(client: DaemonClient, path: string, body: unknown, plan: boolean): Promise<{ status: number; data: LaunchResponse | null | undefined }> {
+  if (plan) return client.post<LaunchResponse | null | undefined>(path, body);
   try {
-    return await client.post<T>(path, body, { timeoutMs: LAUNCH_REQUEST_TIMEOUT_MS });
+    return await client.post<LaunchResponse | null | undefined>(path, body, { timeoutMs: LAUNCH_REQUEST_TIMEOUT_MS });
   } catch (err) {
     if (err instanceof DaemonConnectionError) err.recheck = LAUNCH_RECHECK;
     throw err;
@@ -199,12 +199,10 @@ export function launchCommand(depsOverride?: StatusDeps): Command {
           console.error(`Host ${opts.host}: ${notAPlanMessage(opts.host)}`);
           process.exitCode = 1;
         }
-        const singleNodePlanModeMismatch = Boolean(
-          isSingleNodePlan &&
+        const singleNodePlanModeMismatch = (isSingleNodePlan &&
           result.ok &&
           isPlanAnswer(result.data) &&
-          (result.data as { nonTargetEffects?: { mode?: string } }).nonTargetEffects?.mode !== "unchanged"
-        );
+          (result.data as { nonTargetEffects?: { mode?: string } }).nonTargetEffects?.mode !== "unchanged");
         if (singleNodePlanModeMismatch) {
           console.error(`Host ${opts.host}: ${SINGLE_SEAT_PLAN_MODE_ERROR}`);
           process.exitCode = 1;
@@ -248,7 +246,7 @@ export function launchCommand(depsOverride?: StatusDeps): Command {
           const refusal = await planSupportRefusal(async (path) => {
             if (refusalBody !== undefined) return undefined;
             try {
-              const read = await client.get<unknown>(path);
+              const read = await client.get(path);
               if (read.status !== 200) readError = `HTTP ${String(read.status)}`;
               if (refusalHintLine(read.data) !== null) {
                 refusalBody = read.data;
@@ -272,7 +270,7 @@ export function launchCommand(depsOverride?: StatusDeps): Command {
           }
           body.plan = true;
         }
-        const res = await postLaunch<LaunchResponse | null | undefined>(client, `/api/rigs/${encodeURIComponent(rigId)}/nodes/launch-subset`, body, Boolean(opts.plan));
+        const res = await postLaunch(client, `/api/rigs/${encodeURIComponent(rigId)}/nodes/launch-subset`, body, Boolean(opts.plan));
         if (reportGuidedRedirect(res, Boolean(opts.json))) return;
         if (opts.json && printJsonRefusal(res.data)) return;
         if (!opts.json && !isDaemonResponseError(res) && refusalHintLine(res.data) !== null) {
@@ -373,7 +371,7 @@ export function launchCommand(depsOverride?: StatusDeps): Command {
       const body: Record<string, unknown> = retryBody ?? {};
       if (opts.snapshotId) body["snapshotId"] = opts.snapshotId;
 
-      const res = await postLaunch<LaunchResponse>(client, `/api/rigs/${encodeURIComponent(rigId)}/nodes/${encodeURIComponent(nodeRef)}/launch`, body, false);
+      const res = await postLaunch(client, `/api/rigs/${encodeURIComponent(rigId)}/nodes/${encodeURIComponent(nodeRef)}/launch`, body, false);
       if (reportGuidedRedirect(res, Boolean(opts.json))) return;
       if (opts.json && printJsonRefusal(res.data)) return;
       if (!opts.json && !isDaemonResponseError(res) && refusalHintLine(res.data) !== null) {
@@ -388,26 +386,27 @@ export function launchCommand(depsOverride?: StatusDeps): Command {
         return;
       }
 
-      if (isDaemonResponseError(res) || !res.data.ok) {
-        console.error(res.data.error ?? res.data.message ?? `Launch failed (HTTP ${String(res.status)})`);
-        printRefusalHint(res.data);
+      const data = res.data;
+      if (isDaemonResponseError(res) || !data?.ok) {
+        console.error(data?.error ?? data?.message ?? `Launch failed (HTTP ${String(res.status)})`);
+        printRefusalHint(data);
         process.exitCode = 1;
         return;
       }
 
-      const logicalId = res.data.logicalId ?? nodeRef;
-      printSnapshotSelection(res.data.snapshotSelection);
+      const logicalId = data.logicalId ?? nodeRef;
+      printSnapshotSelection(data.snapshotSelection);
       // OPR.0.4.3.28 correction — proceed-with-warning: print non-blocking launch warnings (e.g.
       // liveness_probe_unknown) WITHOUT setting a non-zero exit.
       const printLaunchWarnings = () => {
-        for (const w of res.data.warnings ?? []) console.warn(`Warning: ${w}`);
+        for (const w of data.warnings ?? []) console.warn(`Warning: ${w}`);
       };
-      if (res.data.code === "already_running" || (res.data.alreadyRunning && res.data.alreadyRunning.length > 0)) {
+      if (data.code === "already_running" || (data.alreadyRunning && data.alreadyRunning.length > 0)) {
         console.log(`Node ${logicalId} is already running in rig ${rigId} (not relaunched)`);
         printLaunchWarnings();
         return;
       }
-      const sessionSuffix = res.data.sessionName ? ` (${res.data.sessionName})` : "";
+      const sessionSuffix = data.sessionName ? ` (${data.sessionName})` : "";
       console.log(`Launched node ${logicalId} in rig ${rigId}${sessionSuffix}`);
       printLaunchWarnings();
     });

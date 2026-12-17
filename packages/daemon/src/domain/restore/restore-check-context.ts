@@ -13,12 +13,12 @@ import { liveSeatGateInputs, predictSeatStops } from "./restore-seat-gates.js";
 import { activeOccupantAmbiguityError, deriveRehydrateOccupantsByNode } from "../active-occupant.js";
 import { markDeliberateStops, readFreshOccupantRelations } from "../fresh-occupant-relation.js";
 
-function classifyStartupContextField<T>(
+function classifyStartupContextField(
   field: RestoreContextField,
   fieldName: string,
   nodeId: NodeId,
-): { ok: true; value: T } | { ok: false; evidence: string } {
-  return field.ok ? { ok: true, value: field.value as T } : {
+): { ok: true; value: unknown } | { ok: false; evidence: string } {
+  return field.ok ? { ok: true, value: field.value } : {
     ok: false,
     evidence: `Persisted startup context JSON parse failed for node ${nodeId} field ${fieldName}: ${field.reason}`,
   };
@@ -34,7 +34,7 @@ export function probeStoredStartupContext(records: Pick<SeatStartupRecords, "res
       };
     }
 
-    const resolvedFiles = classifyStartupContextField<unknown[]>(fields.resolvedFiles, "resolved_files_json", nodeId);
+    const resolvedFiles = classifyStartupContextField(fields.resolvedFiles, "resolved_files_json", nodeId);
     if (!resolvedFiles.ok) {
       return { status: "malformed", evidence: resolvedFiles.evidence };
     }
@@ -45,7 +45,7 @@ export function probeStoredStartupContext(records: Pick<SeatStartupRecords, "res
       };
     }
 
-    const projectionEntries = classifyStartupContextField<unknown[]>(fields.projectionEntries, "projection_entries_json", nodeId);
+    const projectionEntries = classifyStartupContextField(fields.projectionEntries, "projection_entries_json", nodeId);
     if (!projectionEntries.ok) {
       return { status: "malformed", evidence: projectionEntries.evidence };
     }
@@ -63,7 +63,7 @@ export function probeStoredStartupContext(records: Pick<SeatStartupRecords, "res
       return { status: "malformed", evidence: `Persisted startup context field projection_entries_json contains an invalid selection member for node ${nodeId}` };
     }
 
-    const startupActions = classifyStartupContextField<unknown[]>(fields.startupActions, "startup_actions_json", nodeId);
+    const startupActions = classifyStartupContextField(fields.startupActions, "startup_actions_json", nodeId);
     if (!startupActions.ok) {
       return { status: "malformed", evidence: startupActions.evidence };
     }

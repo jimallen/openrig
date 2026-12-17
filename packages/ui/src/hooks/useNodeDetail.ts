@@ -104,7 +104,7 @@ async function fetchNodeDetail(rigId: string, logicalId: string, hostId: string)
   return (await res.json()) as NodeDetailData;
 }
 
-export function useNodeDetail(rigId: string | null, logicalId: string | null): UseQueryResult<NodeDetailData, Error> {
+export function useNodeDetail(rigId: string | null, logicalId: string | null): UseQueryResult<NodeDetailData> {
   const hostId = useSelectedHostId();
   return useQuery({
     queryKey: ["rig", rigId, "nodes", logicalId, hostId],

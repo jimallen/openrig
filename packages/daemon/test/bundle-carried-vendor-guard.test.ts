@@ -79,8 +79,8 @@ describe("bundle create: carried project and context pack use the guarded reader
       { encoding: "utf-8", timeout: 25000, killSignal: "SIGKILL", cwd: path.join(import.meta.dirname, "..") });
     // ETIMEDOUT is the regression: the read blocked.
     expect(r.error, `child did not finish: ${r.error?.message ?? "undefined"} ${r.stderr}`).toBeUndefined();
-    expect(r.status, String(r.stderr)).toBe(0);
-    return JSON.parse(must(String(r.stdout).trim().split("\n").pop())) as { ok: boolean; refused?: boolean; message?: string; fired: boolean };
+    expect(r.status, r.stderr).toBe(0);
+    return JSON.parse(must(r.stdout.trim().split("\n").pop())) as { ok: boolean; refused?: boolean; message?: string; fired: boolean };
   };
   const bigFile = (p: string, bytes: number) => { fs.writeFileSync(p, ""); fs.truncateSync(p, bytes); };
   const stagedHas = (needle: string) => fs.existsSync(staging) && walk(staging).some((f) => fs.readFileSync(path.join(staging, f)).includes(needle));

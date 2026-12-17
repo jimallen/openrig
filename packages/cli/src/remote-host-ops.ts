@@ -76,8 +76,8 @@ export async function runRemoteHttpOp(
 
   try {
     const res = method === "POST"
-      ? await client.post<unknown>(apiPath, body, requestOptions)
-      : await client.get<unknown>(apiPath, requestOptions);
+      ? await client.post(apiPath, body, requestOptions)
+      : await client.get(apiPath, requestOptions);
 
     const failedStep = classifyHttpFailedStep(res.status);
     if (failedStep !== "none") {

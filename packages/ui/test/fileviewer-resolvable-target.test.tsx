@@ -97,7 +97,7 @@ describe("FileViewer — resolvable-target honesty (retro-demo fixback)", () => 
 
   it("fetches and RENDERS the 200 /api/files/read content for an explicit root target", async () => {
     vi.stubGlobal("fetch", (url: string) => {
-      if (String(url).startsWith("/api/files/read")) {
+      if (url.startsWith("/api/files/read")) {
         return Promise.resolve(new Response(JSON.stringify({ content: "# Proof body from read API", truncated: false }), {
           status: 200,
           headers: { "Content-Type": "application/json" },

@@ -180,7 +180,7 @@ Examples:
     .action(async (specPath: string, opts: { json?: boolean }) => {
       const deps = getDeps();
       await withClient(deps, opts.json, async (client) => {
-        const res = await client.post<unknown>("/api/workflow/validate", { specPath: resolve(specPath) });
+        const res = await client.post("/api/workflow/validate", { specPath: resolve(specPath) });
         printResult(opts.json ?? false, res.data, res.status);
       });
     });
@@ -194,7 +194,7 @@ Examples:
     .action(async (missionPath: string, opts: { operationKey?: string; json?: boolean }) => {
       const deps = getDeps();
       await withClient(deps, opts.json, async (client) => {
-        const res = await client.post<unknown>("/api/workflow/compile", {
+        const res = await client.post("/api/workflow/compile", {
           missionPath: resolve(missionPath),
           operationKey: opts.operationKey,
         });
@@ -221,10 +221,10 @@ Examples:
       }
       await withClient(getDeps(), opts.json, async client => {
         const route = "/api/workflow/" + encodeURIComponent(instanceId) + "/revision";
-        const res = applyOperationKey ? await client.post<unknown>(route, {
+        const res = applyOperationKey ? await client.post(route, {
           expectedVersion: Number(opts.expectedVersion), expectedDigest: opts.expectedDigest,
           operationKey: applyOperationKey, actorSession: opts.actorSession, reason: opts.reason,
-        }, { timeoutMs: transportWakingWriteBudgetMs() }) : await client.get<unknown>(route);
+        }, { timeoutMs: transportWakingWriteBudgetMs() }) : await client.get(route);
         if (handleWorkflowGuidedRefusal(res, Boolean(opts.json))) return;
         if (opts.json || applyOperationKey || isDaemonResponseError(res)) printResult(opts.json ?? false, res.data, res.status);
         else for (const line of renderGraphRevision(res.data as Parameters<typeof renderGraphRevision>[0])) console.log(line);
@@ -242,7 +242,7 @@ Examples:
     .option("--json", "Complete original receipt and current instance")
     .action(async (key: string, opts: { json?: boolean }) => {
       await withClient(getDeps(), opts.json, async client => {
-        const res = await client.get<unknown>("/api/workflow/operations/" + encodeURIComponent(key));
+        const res = await client.get("/api/workflow/operations/" + encodeURIComponent(key));
         printResult(opts.json ?? false, res.data, res.status);
       });
     });
@@ -607,7 +607,7 @@ exception routes only. Existing obligations keep their owners and evidence.
     .action(async (instanceId: string, opts: { json?: boolean }) => {
       const deps = getDeps();
       await withClient(deps, opts.json, async (client) => {
-        const res = await client.get<unknown>(`/api/workflow/${encodeURIComponent(instanceId)}`);
+        const res = await client.get(`/api/workflow/${encodeURIComponent(instanceId)}`);
         if (handleWorkflowGuidedRefusal(res, Boolean(opts.json))) return;
         // WF3 FR-2: human summary headed by the status line; --json byte-identical (BR-2).
         if (opts.json || isDaemonResponseError(res)) {

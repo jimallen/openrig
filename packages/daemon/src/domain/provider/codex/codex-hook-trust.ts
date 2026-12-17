@@ -219,7 +219,7 @@ export function upsertCodexHookTrust(content: string, key: string, hash: string)
     lines.splice(table.headerIndex + 1, 0, trustLine);
   }
 
-  return `${lines.join("\n").replace(/\n*$/, "\n")}`;
+  return lines.join("\n").replace(/\n*$/, "\n");
 }
 
 /**

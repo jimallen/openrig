@@ -36,7 +36,7 @@ function withPrepareTap(db: Database.Database) {
   const seen: string[] = [];
   const real = db.prepare.bind(db);
   const spy = vi.spyOn(db, "prepare").mockImplementation((sql: string) => {
-    seen.push(String(sql).replace(/\s+/g, " ").trim().toLowerCase());
+    seen.push(sql.replace(/\s+/g, " ").trim().toLowerCase());
     return real(sql);
   });
   return { seen, restore: () => { spy.mockRestore(); } };

@@ -447,4 +447,17 @@ describe("rig provider status — usage windows", () => {
     model = { ...MODEL, usage: [READING] };
     expect((await run(["status"], port)).out).not.toContain("SEATS");
   });
+
+  it("coerces non-number unresolved.droppedReads with Number(...) parity (R49)", async () => {
+    model = {
+      ...MODEL,
+      usage: [
+        { ...READING, unresolved: { keptReads: 2, droppedReads: "03" } },
+        { ...READING, unresolved: { keptReads: 2, droppedReads: true } },
+      ],
+    };
+    const out = (await run(["status"], port)).out;
+    expect(out).toContain("(3 older dropped)");
+    expect(out).toContain("(1 older dropped)");
+  });
 });

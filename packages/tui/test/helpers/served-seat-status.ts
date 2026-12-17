@@ -84,6 +84,6 @@ export function servedGraphData<T extends { status?: unknown }>(data: T): T & { 
 }
 
 /** A whole graph with each node's data served (see servedGraphData). */
-export function servedGraph<N extends { data: { status?: unknown } }, G extends { nodes: N[] }>(graph: G): G {
+export function servedGraph<G extends { nodes: { data: { status?: unknown } }[] }>(graph: G): G {
   return { ...graph, nodes: graph.nodes.map((node) => ({ ...node, data: servedGraphData(node.data) })) };
 }

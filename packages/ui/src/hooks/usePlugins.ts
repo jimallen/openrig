@@ -105,7 +105,7 @@ async function fetchPluginUsedBy(id: string): Promise<PluginAgentReference[]> {
   return res.json() as Promise<PluginAgentReference[]>;
 }
 
-export function usePlugins(opts: UsePluginsOpts = {}): UseQueryResult<PluginEntry[], Error> {
+export function usePlugins(opts: UsePluginsOpts = {}): UseQueryResult<PluginEntry[]> {
   return useQuery<PluginEntry[]>({
     queryKey: ["plugins", "list", opts.runtime ?? "all", opts.source ?? "all"],
     queryFn: () => fetchPlugins(opts),
@@ -113,7 +113,7 @@ export function usePlugins(opts: UsePluginsOpts = {}): UseQueryResult<PluginEntr
   });
 }
 
-export function usePlugin(id: string | null): UseQueryResult<PluginDetail, Error> {
+export function usePlugin(id: string | null): UseQueryResult<PluginDetail> {
   return useQuery<PluginDetail>({
     queryKey: ["plugins", "detail", id],
     queryFn: () => {
@@ -125,7 +125,7 @@ export function usePlugin(id: string | null): UseQueryResult<PluginDetail, Error
   });
 }
 
-export function usePluginUsedBy(id: string | null): UseQueryResult<PluginAgentReference[], Error> {
+export function usePluginUsedBy(id: string | null): UseQueryResult<PluginAgentReference[]> {
   return useQuery<PluginAgentReference[]>({
     queryKey: ["plugins", "used-by", id],
     queryFn: () => {

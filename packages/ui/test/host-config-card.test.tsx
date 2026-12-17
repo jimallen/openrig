@@ -10,6 +10,7 @@ const mutateAsync = vi.fn(() => Promise.resolve({}));
 
 let settingsData: Record<string, { value: unknown }> = {};
 let hostsData: { ownName: string; selected: string; hosts: unknown[] } = { ownName: "localhost", selected: "local", hosts: [] };
+let hostsErrorMock: unknown = null;
 
 vi.mock("../src/hooks/useSettings.js", () => ({
   useSettings: () => ({ data: { settings: settingsData } }),
@@ -17,7 +18,7 @@ vi.mock("../src/hooks/useSettings.js", () => ({
 }));
 
 vi.mock("../src/hooks/useHosts.js", () => ({
-  useHosts: () => ({ data: hostsData, error: null }),
+  useHosts: () => ({ data: hostsData, error: hostsErrorMock }),
   usePairHost: () => ({ mutateAsync: vi.fn(), data: undefined, error: null, isPending: false, reset: vi.fn() }),
   usePairPoll: () => ({ data: undefined }),
 }));
@@ -27,6 +28,7 @@ describe("HostConfigCard (OPR.0.4.6.MH1 FR-5)", () => {
     mutateAsync.mockClear();
     settingsData = {};
     hostsData = { ownName: "localhost", selected: "local", hosts: [] };
+    hostsErrorMock = null;
   });
 
   // This project's vitest setup has no RTL auto-cleanup (no test globals);
@@ -86,5 +88,22 @@ describe("HostConfigCard (OPR.0.4.6.MH1 FR-5)", () => {
     if (!form) throw new Error("Expected host-rename-input to be inside a form");
     fireEvent.submit(form);
     expect(mutateAsync).toHaveBeenCalledWith({ key: "host.name", value: "Studio M4" });
+  });
+
+  it("R49c: coerces non-string hostsError.message across all input classes without crashing React", () => {
+    const cases: { value: unknown; expected: string }[] = [
+      { value: 123, expected: "123" },
+      { value: true, expected: "true" },
+      { value: { x: 1 }, expected: "[object Object]" },
+      { value: null, expected: "null" },
+      { value: undefined, expected: "undefined" },
+      { value: "disk offline", expected: "disk offline" },
+    ];
+    for (const c of cases) {
+      hostsErrorMock = { message: c.value };
+      const view = render(<HostConfigCard />);
+      expect(view.container.textContent).toContain(`host registry unreadable: ${c.expected}`);
+      view.unmount();
+    }
   });
 });

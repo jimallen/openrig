@@ -687,7 +687,7 @@ function remoteRefusalPartial(hostId: string, status: number): Record<string, un
   return failedStep !== "none" ? { cross_host: { host: hostId }, failedStep } : { cross_host: { host: hostId } };
 }
 
-function selectFields<T extends object>(entries: readonly T[], fields: string[]): Record<string, unknown>[] {
+function selectFields(entries: readonly object[], fields: string[]): Record<string, unknown>[] {
   return entries.map((e) => {
     const record: Record<string, unknown> = Object.fromEntries(Object.entries(e));
     const out: Record<string, unknown> = {};
@@ -696,7 +696,7 @@ function selectFields<T extends object>(entries: readonly T[], fields: string[])
   });
 }
 
-function selectFanOutFields<T extends { hostId: string }>(entries: readonly T[], fields: string[]): Record<string, unknown>[] {
+function selectFanOutFields(entries: readonly { hostId: string }[], fields: string[]): Record<string, unknown>[] {
   return entries.map((e) => {
     const [selected] = selectFields([e], fields);
     return { ...selected, hostId: e.hostId };
@@ -1566,7 +1566,7 @@ function formatTerminalActive(t: boolean | null | undefined): string {
 function formatHasWork(has: boolean | undefined, count: number | undefined): string {
   if (has === undefined) return "—";
   if (!has) return "no";
-  if (typeof count === "number" && count > 1) return `${String(count)}`;
+  if (typeof count === "number" && count > 1) return String(count);
   return "yes";
 }
 
@@ -1806,7 +1806,7 @@ async function runFanOutPs(
       const client = remoteDaemonClientForHost(deps.clientFactory, httpHost, originSelfHostId);
       try {
         const psQuery = opts.includeArchived ? "?includeArchived=true" : "";
-        const res = await client.get<unknown>(`/api/ps${psQuery}`);
+        const res = await client.get(`/api/ps${psQuery}`);
         const decoded = decodeRefusalPayload(res.data);
         const rec = asPlainRecord(decoded);
         const errToken = typeof rec?.["error"] === "string" && rec["error"].trim() !== "" ? rec["error"].trim() : null;

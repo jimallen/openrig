@@ -6,7 +6,7 @@ import { isOwnHostUrl } from "./own-daemon-endpoint.js";
 
 interface SharedTuiClient {
   readonly baseUrl?: string;
-  get<T>(path: string): Promise<{ status: number; data: T }>;
+  get(path: string): Promise<{ status: number; data: unknown }>;
 }
 
 /** Resolve the terminal on the selected instance, not a remembered terminal address. */
@@ -15,24 +15,26 @@ export async function sharedTuiTarget(client: SharedTuiClient = new DaemonClient
   if (client.baseUrl && !isOwnHostUrl(client.baseUrl)) {
     throw new Error("Shared attachment uses the local hc core. Run rig tui --shared on the selected daemon's machine; standalone rig tui can use this remote connection.");
   }
-  const rigs = await client.get<{ rigId: string; rigName?: string; name?: string }[]>("/api/ps");
+  const rigs = await client.get("/api/ps");
   const rigsHint = refusalHintLine(rigs.data);
   if (rigs.status >= 400 || rigsHint !== null) {
     throw new Error(`Cannot read rigs (HTTP ${String(rigs.status)}); run rig status.${rigsHint ? `\n${rigsHint}` : ""}`);
   }
-  const kernels = rigs.data.filter((r) => (r.rigName ?? r.name) === "kernel");
+  const rigList = rigs.data as { rigId: string; rigName?: string; name?: string }[];
+  const kernels = rigList.filter((r) => (r.rigName ?? r.name) === "kernel");
   if (kernels.length > 1) throw new Error("Multiple kernels are registered. Inspect rig ps and reconcile the intended binding before shared attachment.");
   const kernel = kernels[0];
   if (!kernel) throw new Error("No kernel is registered on this instance. Run rig status; complete runtime authentication before starting the daemon. Standalone: rig tui.");
-  const nodes = await client.get<{
-    logicalId: string; runtime: string | null;
-    canonicalSessionName: string | null; tmuxAttachCommand: string | null;
-  }[]>(`/api/rigs/${encodeURIComponent(kernel.rigId)}/nodes`);
+  const nodes = await client.get(`/api/rigs/${encodeURIComponent(kernel.rigId)}/nodes`);
   const nodesHint = refusalHintLine(nodes.data);
   if (nodes.status >= 400 || nodesHint !== null) {
     throw new Error(`Cannot read kernel terminals (HTTP ${String(nodes.status)}); run rig status.${nodesHint ? `\n${nodesHint}` : ""}`);
   }
-  const terminal = nodes.data.find((n) => n.logicalId === "operator.human" && n.runtime === "terminal");
+  const nodeList = nodes.data as {
+    logicalId: string; runtime: string | null;
+    canonicalSessionName: string | null; tmuxAttachCommand: string | null;
+  }[];
+  const terminal = nodeList.find((n) => n.logicalId === "operator.human" && n.runtime === "terminal");
   if (!terminal?.canonicalSessionName || !terminal.tmuxAttachCommand) {
     throw new Error("The kernel has no bound shared terminal. Inspect rig ps --nodes --rig kernel; restore the existing terminal rather than launching another kernel. Standalone: rig tui.");
   }

@@ -112,7 +112,7 @@ describe("committed-before-heard", () => {
     queue.recordForeignWakeReturn(item.qitemId, "wake", "replaced");
     expect(reports).toBeGreaterThan(0);
     expect(queue.listTransitions(item.qitemId).some(t => t.transitionNote?.includes("Wake target replaced"))).toBe(true);
-    expect(seen.some(x => String(x.event.type) === "seat.activity_changed")).toBe(true);
+    expect(seen.some(x => x.event.type === "seat.activity_changed")).toBe(true);
     expect(seen.every(x => !x.inTransaction)).toBe(true);
   });
   it("P11 delivers a queued committed row after rollback and advances its watermark", async () => {

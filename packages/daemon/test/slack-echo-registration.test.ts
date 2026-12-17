@@ -50,8 +50,8 @@ describe("echo registration for every post", () => {
     const wire = buildSlackGatewayWire({ bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles, credentialFiles: TMP_CREDENTIAL_FILES, env: {},
       home, queueRepo: repo, registry: { loadHumanRegistry: () => registry, resolveSlackHandle },
       transport: slackTransportFromFetch((url) => {
-        if (String(url).endsWith("apps.connections.open")) return Promise.resolve(reply({ ok: true, url: "wss://example.invalid/socket" }));
-        if (String(url).endsWith("chat.postMessage")) { posts += 1; return Promise.resolve(reply({ ok: true, ts: `${String(posts)}.000001` })); }
+        if (url.endsWith("apps.connections.open")) return Promise.resolve(reply({ ok: true, url: "wss://example.invalid/socket" }));
+        if (url.endsWith("chat.postMessage")) { posts += 1; return Promise.resolve(reply({ ok: true, ts: `${String(posts)}.000001` })); }
         return Promise.resolve(reply({ ok: true, messages: [] }));
       }),
       wsFactory: () => {

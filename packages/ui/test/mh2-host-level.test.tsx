@@ -222,7 +222,7 @@ describe("guard-B1 files gate — a remote selection issues ZERO /api/files/* re
 
   function wireFilesGateFetch(selected: string) {
     mockFetch.mockImplementation((url: string, init?: RequestInit) => {
-      const u = String(url);
+      const u = url;
       if (init?.method === "POST") return Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true }) });
       if (u === "/api/hosts") return Promise.resolve({ ok: true, json: () => Promise.resolve({ ...HOSTS_TWO, selected }) });
       if (u === "/api/config") return Promise.resolve({ ok: true, json: () => Promise.resolve({ settings: { "workspace.root": { value: "/local/ws" } }, feedHostSubscriptions: [] }) });
@@ -306,7 +306,7 @@ describe("guard-B1 files gate — a remote selection issues ZERO /api/files/* re
     const base = mockFetch.getMockImplementation() as ((url: string, init?: RequestInit) => Promise<Response>) | undefined;
     if (!base) throw new Error("expected base mockFetch implementation");
     mockFetch.mockImplementation((url: string, init?: RequestInit) => {
-      if (String(url) === "/api/hosts") return new Promise(() => { /* noop */ });
+      if (url === "/api/hosts") return new Promise(() => { /* noop */ });
       return base(url, init);
     });
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
@@ -336,7 +336,7 @@ describe("guard-B1 files gate — a remote selection issues ZERO /api/files/* re
       wireFilesGateFetch(selected);
       const base = must(mockFetch.getMockImplementation(), "mockFetch implementation");
       mockFetch.mockImplementation((url: string, init?: RequestInit) => {
-        const u = String(url);
+        const u = url;
         if (u.startsWith("/api/steering")) {
           return Promise.resolve({
             ok: true,
@@ -388,7 +388,7 @@ describe("guard-B1 files gate round 2 — mission landing + portfolio glance (re
 
   function wireMissionFetch(selected: string) {
     mockFetch.mockImplementation((url: string, init?: RequestInit) => {
-      const u = String(url);
+      const u = url;
       if (init?.method === "POST") return Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true }) });
       if (u === "/api/hosts") return Promise.resolve({ ok: true, json: () => Promise.resolve({ ...HOSTS_TWO, selected }) });
       if (u === "/api/config") return Promise.resolve({ ok: true, json: () => Promise.resolve({ settings: { "workspace.root": { value: "/local/ws" } }, feedHostSubscriptions: [] }) });
@@ -447,7 +447,7 @@ describe("guard-B1 files gate round 2 — mission landing + portfolio glance (re
       wireMissionFetch(selected);
       const base = must(mockFetch.getMockImplementation(), "mockFetch implementation");
       mockFetch.mockImplementation((url: string, init?: RequestInit) => {
-        if (String(url).startsWith("/api/slices")) return Promise.resolve({ ok: true, json: () => Promise.resolve({ slices: [SLICE_ROW] }) });
+        if (url.startsWith("/api/slices")) return Promise.resolve({ ok: true, json: () => Promise.resolve({ slices: [SLICE_ROW] }) });
         return Promise.resolve(base(url, init));
       });
     };
@@ -569,7 +569,7 @@ describe("rev1-r2 B1/B2 — remote action gates (topology table / terminal grid 
   function wireB1Fetch(hostsSelected: string = LOCAL_HOST_ID) {
     mockFetch.mockImplementation((url: string, init?: RequestInit) => {
       if (init?.method === "POST") return Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true }) });
-      const u = String(url);
+      const u = url;
       if (u.startsWith("/api/hosts")) {
         return Promise.resolve({ ok: true, json: () => Promise.resolve(hostsPayload(hostsSelected)) });
       }
@@ -714,7 +714,7 @@ describe("rev1-r2 B1/B2 — remote action gates (topology table / terminal grid 
   function wireRigScopeFetch(hostsSelected: string = LOCAL_HOST_ID) {
     mockFetch.mockImplementation((url: string, init?: RequestInit) => {
       if (init?.method === "POST") return Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true }) });
-      const u = String(url);
+      const u = url;
       if (u.startsWith("/api/hosts")) return Promise.resolve({ ok: true, json: () => Promise.resolve(hostsPayload(hostsSelected)) });
       if (u.startsWith("/api/rigs/summary")) return Promise.resolve({ ok: true, json: () => Promise.resolve(RIG_SUMMARY) });
       if (u.includes("/status")) return Promise.resolve({ ok: true, json: () => Promise.resolve(RIG_STATUS) });
@@ -791,7 +791,7 @@ describe("rev1-r2 B1/B2 — remote action gates (topology table / terminal grid 
   it("rig-scope UNKNOWN selection (never-resolving /api/hosts): NO local lifecycle controls, NO bare status read, pending marker only (guard tri-state)", async () => {
     mockFetch.mockImplementation(async (url: string, init?: RequestInit) => {
       if (init?.method === "POST") return { ok: true, json: () => Promise.resolve({ ok: true }) };
-      const u = String(url);
+      const u = url;
       if (u.startsWith("/api/hosts")) return new Promise(() => { /* noop */ }); // never resolves — selection stays UNKNOWN
       if (u.startsWith("/api/rigs/summary")) return { ok: true, json: () => Promise.resolve(RIG_SUMMARY) };
       if (u.includes("/status")) return { ok: true, json: () => Promise.resolve(RIG_STATUS) };

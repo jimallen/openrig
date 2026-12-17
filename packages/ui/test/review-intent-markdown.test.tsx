@@ -154,7 +154,7 @@ describe("qitem-render-driver D1 — INTENT surfaces render markdown like PLAN",
     });
     render(withQuery(<MissionReviewTab missionId="m" />));
     fireEvent.click(screen.getByTestId("board-row-s"));
-    const row = screen.getByTestId<HTMLElement>("board-expansion-s");
+    const row = screen.getByTestId("board-expansion-s");
     expectRenderedMarkdown(row, "board-row INTENT");
     expectPlanParityChrome(row, "board-row INTENT");
   });

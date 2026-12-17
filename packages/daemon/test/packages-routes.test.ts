@@ -18,8 +18,8 @@ async function jsonOf<T>(res: Response): Promise<T> {
   return (await res.json()) as T;
 }
 
-function parseJson<T>(raw: string): T {
-  return JSON.parse(raw) as T;
+function parseJson(raw: string): PackageEventPayload {
+  return JSON.parse(raw) as PackageEventPayload;
 }
 
 interface ValidateManifestSummary {
@@ -1009,7 +1009,7 @@ requirements:
 
     const events = getEvents(db).filter((e) => e.type === "package.installed");
     expect(events.length).toBe(1);
-    const payload = parseJson<PackageEventPayload>(must(events[0]).payload);
+    const payload = parseJson(must(events[0]).payload);
     expect(payload.type).toBe("package.installed");
     expect(payload.packageName).toBe("test-pkg");
     expect(payload.packageVersion).toBe("1.0.0");
@@ -1033,7 +1033,7 @@ requirements:
 
     const events = getEvents(db).filter((e) => e.type === "package.rolledback");
     expect(events.length).toBe(1);
-    const payload = parseJson<PackageEventPayload>(must(events[0]).payload);
+    const payload = parseJson(must(events[0]).payload);
     expect(payload.installId).toBe(installId);
     expect(typeof payload.restored).toBe("number");
   });
@@ -1055,7 +1055,7 @@ requirements:
 
     const events = getEvents(db).filter((e) => e.type === "package.install_failed");
     expect(events.length).toBe(1);
-    const payload = parseJson<PackageEventPayload>(must(events[0]).payload);
+    const payload = parseJson(must(events[0]).payload);
     expect(payload.code).toBe("conflict_blocked");
     expect(payload.packageName).toBe("test-pkg");
   });
@@ -1116,11 +1116,11 @@ requirements:
 
     // Find the package.installed event in the SSE stream
     const installedEvents = sseEvents.filter((e) => {
-      const parsed = parseJson<PackageEventPayload>(e.data);
+      const parsed = parseJson(e.data);
       return parsed.type === "package.installed";
     });
     expect(installedEvents.length).toBeGreaterThanOrEqual(1);
-    const parsed = parseJson<PackageEventPayload>(must(installedEvents[0]).data);
+    const parsed = parseJson(must(installedEvents[0]).data);
     expect(parsed.packageName).toBe("test-pkg");
   });
 
@@ -1136,7 +1136,7 @@ requirements:
 
     const events = getEvents(db).filter((e) => e.type === "package.validated");
     expect(events.length).toBe(1);
-    const payload = parseJson<PackageEventPayload>(must(events[0]).payload);
+    const payload = parseJson(must(events[0]).payload);
     expect(payload.packageName).toBe("test-pkg");
     expect(payload.valid).toBe(true);
   });
@@ -1153,7 +1153,7 @@ requirements:
 
     const events = getEvents(db).filter((e) => e.type === "package.planned");
     expect(events.length).toBe(1);
-    const payload = parseJson<PackageEventPayload>(must(events[0]).payload);
+    const payload = parseJson(must(events[0]).payload);
     expect(payload.packageName).toBe("test-pkg");
     expect(typeof payload.actionable).toBe("number");
     expect(typeof payload.deferred).toBe("number");
@@ -1206,7 +1206,7 @@ requirements:
     reader.cancel().catch(() => { return; });
 
     // Should have rig.created, but NOT package.validated
-    const types = sseEvents.map((e) => parseJson<PackageEventPayload>(e.data).type);
+    const types = sseEvents.map((e) => parseJson(e.data).type);
     expect(types).toContain("rig.created");
     expect(types).not.toContain("package.validated");
   });
@@ -1241,9 +1241,9 @@ requirements:
 
     // Verify event was emitted
     const events = getEvents(db).filter((e) => e.type === "package.install_failed");
-    const hashMismatchEvents = events.filter((e) => parseJson<PackageEventPayload>(e.payload).code === "manifest_hash_mismatch");
+    const hashMismatchEvents = events.filter((e) => parseJson(e.payload).code === "manifest_hash_mismatch");
     expect(hashMismatchEvents.length).toBe(1);
-    const payload = parseJson<PackageEventPayload>(must(hashMismatchEvents[0]).payload);
+    const payload = parseJson(must(hashMismatchEvents[0]).payload);
     expect(payload.packageName).toBe("test-pkg");
     expect(payload.code).toBe("manifest_hash_mismatch");
   });
@@ -1271,7 +1271,7 @@ requirements:
     // Event must match response — actionable:0, not pre-policy 1
     const events = getEvents(db).filter((e) => e.type === "package.planned");
     expect(events.length).toBe(1);
-    const eventPayload = parseJson<PackageEventPayload>(must(events[0]).payload);
+    const eventPayload = parseJson(must(events[0]).payload);
     expect(eventPayload.actionable).toBe(body.actionable);
   });
 
@@ -1354,7 +1354,7 @@ requirements:
     });
     expect(res.status).toBe(500);
     expect(await res.json()).toEqual({ error: "Disk full", code: "apply_error" });
-    const failed = getEvents(db).filter((e) => e.type === "package.install_failed").map((e) => parseJson<PackageEventPayload>(e.payload));
+    const failed = getEvents(db).filter((e) => e.type === "package.install_failed").map((e) => parseJson(e.payload));
     expect(failed.map((p) => [p.code, p.message])).toEqual([["apply_error", "Disk full"]]);
     vi.restoreAllMocks();
   });

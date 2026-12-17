@@ -16,7 +16,7 @@ async function fetchGraph(rigId: string, hostId: string): Promise<GraphData> {
   return (await res.json()) as GraphData;
 }
 
-export function useRigGraph(rigId: string): UseQueryResult<GraphData, Error> {
+export function useRigGraph(rigId: string): UseQueryResult<GraphData> {
   const hostId = useSelectedHostId();
   return useQuery({
     queryKey: ["rig", rigId, "graph", hostId],

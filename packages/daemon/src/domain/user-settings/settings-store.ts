@@ -872,7 +872,7 @@ const KEY_CONSTRAINTS: Partial<Record<SettingsValidKey, (raw: string, coerced: s
   },
   "pi.operator_login_dir": (raw, value) => {
     if (typeof value !== "string" || (value !== "" && (!path.isAbsolute(value) || value !== value.trim() || value.includes("\0") || value.split(path.sep).includes("..")))) {
-      throw new Error(`Invalid pi.operator_login_dir: use "" (unset) or an absolute folder path with no ".." part, got "${String(raw)}"`);
+      throw new Error(`Invalid pi.operator_login_dir: use "" (unset) or an absolute folder path with no ".." part, got "${raw}"`);
     }
   },
   "ui.timezone": (_raw, value) => {

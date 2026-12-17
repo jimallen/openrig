@@ -26,7 +26,7 @@ export class RestoreError extends Error {
   }
 }
 
-export function useCreateSnapshot(rigId: string): UseMutationResult<unknown, Error, void, unknown> {
+export function useCreateSnapshot(rigId: string): UseMutationResult<unknown, Error, void> {
   const queryClient = useQueryClient();
 
   return useMutation({
@@ -45,7 +45,7 @@ export function useCreateSnapshot(rigId: string): UseMutationResult<unknown, Err
   });
 }
 
-export function useRestoreSnapshot(rigId: string): UseMutationResult<unknown, Error, string, unknown> {
+export function useRestoreSnapshot(rigId: string): UseMutationResult<unknown, Error, string> {
   const queryClient = useQueryClient();
 
   return useMutation({
@@ -70,7 +70,7 @@ export interface TeardownRigResult {
   sessionsKilled?: number;
 }
 
-export function useTeardownRig(rigId: string): UseMutationResult<TeardownRigResult, Error, void, unknown> {
+export function useTeardownRig(rigId: string): UseMutationResult<TeardownRigResult, Error, void> {
   const queryClient = useQueryClient();
 
   return useMutation({
@@ -102,7 +102,7 @@ export interface StartRigResult {
   error?: string;
 }
 
-export function useStartRig(rigId: string): UseMutationResult<StartRigResult, Error, void, unknown> {
+export function useStartRig(rigId: string): UseMutationResult<StartRigResult, Error, void> {
   const queryClient = useQueryClient();
 
   return useMutation({
@@ -138,7 +138,7 @@ export interface LaunchRigResult {
   code?: string;
 }
 
-export function useLaunchRig(rigId: string): UseMutationResult<LaunchRigResult, Error, string[] | undefined, unknown> {
+export function useLaunchRig(rigId: string): UseMutationResult<LaunchRigResult, Error, string[] | undefined> {
   const queryClient = useQueryClient();
 
   return useMutation({
@@ -169,7 +169,7 @@ export interface ImportRigRequest {
   rigRoot?: string | undefined;
 }
 
-export function useImportRig(): UseMutationResult<unknown, Error, ImportRigRequest, unknown> {
+export function useImportRig(): UseMutationResult<unknown, Error, ImportRigRequest> {
   const queryClient = useQueryClient();
 
   return useMutation({
@@ -215,7 +215,7 @@ export interface ExpandRigRequest {
   crossPodEdges?: unknown[];
 }
 
-export function useExpandRig(): UseMutationResult<ExpandRigResult, Error, ExpandRigRequest, unknown> {
+export function useExpandRig(): UseMutationResult<ExpandRigResult, Error, ExpandRigRequest> {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ rigId, pod, crossPodEdges }: ExpandRigRequest) => {
@@ -244,7 +244,7 @@ export interface LibrarySpecChangeResult {
   error?: string;
 }
 
-export function useRemoveLibrarySpec(): UseMutationResult<LibrarySpecChangeResult, Error, string, unknown> {
+export function useRemoveLibrarySpec(): UseMutationResult<LibrarySpecChangeResult, Error, string> {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (entryId: string) => {
@@ -267,7 +267,7 @@ export interface RenameLibrarySpecRequest {
   name: string;
 }
 
-export function useRenameLibrarySpec(): UseMutationResult<LibrarySpecChangeResult, Error, RenameLibrarySpecRequest, unknown> {
+export function useRenameLibrarySpec(): UseMutationResult<LibrarySpecChangeResult, Error, RenameLibrarySpecRequest> {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ entryId, name }: RenameLibrarySpecRequest) => {

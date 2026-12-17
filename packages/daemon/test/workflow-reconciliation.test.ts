@@ -354,4 +354,25 @@ describe("one preserved running graph and recoverable revision decision", () => 
     expect(notified[0]).toMatchObject({ type: "workflow.revised", instanceId: run.instanceId, operationKey: "rev-pure-notify" });
   });
 
+  it("inspectGraph preserves String(mode ?? 'unbound') coercion for non-string persisted graphSource.mode (R49)", async () => {
+    const run = await progressed();
+    const row = db.prepare("SELECT lifecycle_binding_json FROM workflow_instances WHERE instance_id = ?").get(run.instanceId) as { lifecycle_binding_json: string };
+    const parsed = JSON.parse(row.lifecycle_binding_json) as Record<string, unknown>;
+    const freshCache = () => new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles);
+    db.prepare("UPDATE workflow_instances SET lifecycle_binding_json = ? WHERE instance_id = ?")
+      .run(JSON.stringify({ ...parsed, graphSource: { mode: 123 } }), run.instanceId);
+    const numView = inspectGraph(instanceStoreOf(db), run.instanceId, freshCache(), nodeLifecycleFiles);
+    expect(numView.composition.mode).toBe("123");
+
+    db.prepare("UPDATE workflow_instances SET lifecycle_binding_json = ? WHERE instance_id = ?")
+      .run(JSON.stringify({ ...parsed, graphSource: { mode: true } }), run.instanceId);
+    const boolView = inspectGraph(instanceStoreOf(db), run.instanceId, freshCache(), nodeLifecycleFiles);
+    expect(boolView.composition.mode).toBe("true");
+
+    db.prepare("UPDATE workflow_instances SET lifecycle_binding_json = ? WHERE instance_id = ?")
+      .run(JSON.stringify({ ...parsed, graphSource: { mode: null } }), run.instanceId);
+    const nullView = inspectGraph(instanceStoreOf(db), run.instanceId, freshCache(), nodeLifecycleFiles);
+    expect(nullView.composition.mode).toBe("unbound");
+  });
+
 });

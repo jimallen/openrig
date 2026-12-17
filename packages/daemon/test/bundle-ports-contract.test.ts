@@ -92,7 +92,7 @@ describe.each([["the in-memory fake", fakeHarness], ["the node adapters", nodeHa
     expect(h.reader.kind(`${h.root}/l`)).toBe("link");
     expect(h.reader.kind(`${h.root}/l`, { followLinks: true })).toBe("file");
     expect(h.reader.kind(`${h.root}/f`)).toBe("file");
-    expect(h.reader.kind(`${h.root}`)).toBe("directory");
+    expect(h.reader.kind(h.root)).toBe("directory");
     expect(h.reader.kind(`${h.root}/nope`)).toBe("absent");
     expect(h.reader.kind(`${h.root}/f/below-a-file`)).toBe("absent");
   });

@@ -564,7 +564,7 @@ describe("B6 — idle-gate auto-registration default-off / opt-in gate", () => {
   });
 
   it("a seat named in opt_in_sessions gets exactly its job while the mode is off", () => {
-    const { db, node, sessionName, unit } = build("off", ` other@rig , ${"dev-qa@gate-rig"} `);
+    const { db, node, sessionName, unit } = build("off", ` other@rig , dev-qa@gate-rig `);
     try {
       const job = unit.ensure(node.id, mintSessionName(sessionName));
       expect(job).not.toBeNull();

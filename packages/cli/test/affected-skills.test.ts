@@ -29,8 +29,8 @@ import {
 function repoPath(rel: string): string {
   return fileURLToPath(new URL(`../${rel}`, import.meta.url));
 }
-function readYaml<T>(rel: string): T {
-  return parseYaml(fs.readFileSync(repoPath(rel), "utf8")) as T;
+function readYaml(rel: string): SurfaceDiff {
+  return parseYaml(fs.readFileSync(repoPath(rel), "utf8")) as SurfaceDiff;
 }
 
 const SAMPLE_DIFF = "src/release-surface/release-surface-diff.v0.3.1-v0.3.2.yaml";
@@ -63,7 +63,7 @@ describe("affected-skills - toSegments / pathsMatch (the ratified match rule)", 
 
 describe("affected-skills - AC-3a normalization vs 13.1's shipped sample diff", () => {
   it("expandChangedSurface expands added_commands + added_flags to the full section-3 set", () => {
-    const diff = readYaml<SurfaceDiff>(SAMPLE_DIFF);
+    const diff = readYaml(SAMPLE_DIFF);
     const got = [...expandChangedSurface(diff)].sort();
     const expected = [
       // added_commands: policy + subs
@@ -81,7 +81,7 @@ describe("affected-skills - AC-3a normalization vs 13.1's shipped sample diff", 
   });
 
   it("a deep skill token (scope slice create) matches the diff even though the diff also lists bare `scope`", () => {
-    const diff = readYaml<SurfaceDiff>(SAMPLE_DIFF);
+    const diff = readYaml(SAMPLE_DIFF);
     const changed = expandChangedSurface(diff);
     // the exact deep path is present
     expect(skillTokenMatches("scope slice create", changed)).toBe(true);
@@ -96,7 +96,7 @@ describe("affected-skills - AC-3a normalization vs 13.1's shipped sample diff", 
 });
 
 describe("affected-skills - AC-3b output (inline fixtures) + AC-4 determinism", () => {
-  const diff = (): SurfaceDiff => readYaml<SurfaceDiff>(SAMPLE_DIFF);
+  const diff = (): SurfaceDiff => readYaml(SAMPLE_DIFF);
   const skills: SkillIndexEntry[] = [
     { name: "queue-handoff", cliSurfacesReferenced: ["queue create", "send"] },
     { name: "openrig-work-codemap", cliSurfacesReferenced: ["scope slice create", "scope mission show"] },

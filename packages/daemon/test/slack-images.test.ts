@@ -326,4 +326,54 @@ describe("#47 — a non-image https evidenceRef never becomes a Block Kit image 
     expect(must(images[0]).image_url).toBe("https://example.invalid/board.png?width=800");
     expect((must(calls[0]).body as { text: string }).text).not.toContain("Evidence:");
   });
+
+  it("R49c: deliverSinglePart coerces non-string outbound_decision payload fields and evidenceRef across all input classes", async () => {
+    const cases: { label: string; value: unknown; expectedReadRef: string | null; expectedAlt: string }[] = [
+      { label: "number", value: 123, expectedReadRef: "123", expectedAlt: "123" },
+      { label: "boolean", value: true, expectedReadRef: "true", expectedAlt: "true" },
+      { label: "object", value: { x: 1 }, expectedReadRef: "[object Object]", expectedAlt: "[object Object]" },
+      { label: "null", value: null, expectedReadRef: null, expectedAlt: "attachment" },
+      { label: "undefined", value: undefined, expectedReadRef: null, expectedAlt: "attachment" },
+      { label: "string", value: "/tmp/plain.md", expectedReadRef: "/tmp/plain.md", expectedAlt: "/tmp/plain.md" },
+    ];
+    for (const c of cases) {
+      const { transport, calls } = slackFetch();
+      const seenRefs: string[] = [];
+      const fsx = memFs();
+      const deliver = subsystemSlackDeliver({
+        botToken: "xox" + "b-EXAMPLE-fake",
+        channel: "C-TEST",
+        sourceLabel: "vm",
+        transport,
+        delivered: new SeenStore("/del.jsonl", fsx, clock),
+        attempted: new SeenStore("/att.jsonl", fsx, clock),
+        outboundSeen: new SeenStore("/seen.jsonl", fsx, clock),
+        readLocalImage: (p) => { seenRefs.push(p); return null; },
+        log: () => { return; },
+      });
+      const outbound: OutboundDecision = {
+        kind: "outbound_decision",
+        decisionId: `dec-r49c-${c.label}`,
+        op: "post_message",
+        entityBindingRef: "mike#slack",
+        payload: {
+          qitemId: `qitem-r49c-${c.label}`,
+          summary: c.value,
+          body: c.value,
+          evidenceRef: c.value,
+          destinationSession: "human@kernel",
+          media: [
+            { imageUrl: "https://example.invalid/a.png", altText: c.value },
+            { imageUrl: c.value, altText: "non-https" },
+          ],
+        },
+      };
+      const out = await deliver(outbound);
+      expect(out, c.label).toEqual({ ok: true });
+      const postBody = must(calls[0]).body as { blocks: { type: string; alt_text?: string }[] };
+      const img = must(postBody.blocks.find((b) => b.type === "image"));
+      expect(img.alt_text, c.label).toBe(c.expectedAlt);
+      expect(seenRefs, c.label).toEqual(c.expectedReadRef === null ? [] : [c.expectedReadRef]);
+    }
+  });
 });

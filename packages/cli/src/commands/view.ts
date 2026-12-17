@@ -75,7 +75,7 @@ export function viewCommand(depsOverride?: ViewDeps): Command {
     .action(async (opts: { json?: boolean }) => {
       const deps = getDeps();
       await withClient(deps, opts.json, async (client) => {
-        const res = await client.get<unknown>("/api/views/list");
+        const res = await client.get("/api/views/list");
         printResult(opts.json ?? false, res.data, res.status);
       });
     });
@@ -100,7 +100,7 @@ export function viewCommand(depsOverride?: ViewDeps): Command {
       const query = params.toString();
       await withClient(deps, opts.json, async (client) => {
         const path = `/api/views/${encodeURIComponent(viewName)}${query ? `?${query}` : ""}`;
-        const res = await client.get<unknown>(path);
+        const res = await client.get(path);
         printResult(opts.json ?? false, res.data, res.status);
       });
     });
@@ -115,7 +115,7 @@ export function viewCommand(depsOverride?: ViewDeps): Command {
     .action(async (opts: { name: string; definition: string; session: string; json?: boolean }) => {
       const deps = getDeps();
       await withClient(deps, opts.json, async (client) => {
-        const res = await client.post<unknown>("/api/views/custom/register", {
+        const res = await client.post("/api/views/custom/register", {
           viewName: opts.name,
           definition: opts.definition,
           registeredBySession: opts.session,

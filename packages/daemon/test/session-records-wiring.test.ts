@@ -439,7 +439,7 @@ describe("every production construction of an ownership reader hands it the sess
   it("startup.ts builds the adapter once, over the one db and the one registry, and the app deps carry it", () => {
     // seed.ts is the demo-database script: its own connection, one registry built for one binding write, nothing held at module level.
     const builds = constructionsOf("SqliteSessionRecords");
-    expect(builds.map((s) => `${s.rel}`).sort()).toEqual(["adapters/sqlite-running-name-composition.ts", "seed.ts", "startup.ts"]);
+    expect(builds.map((s) => s.rel).sort()).toEqual(["adapters/sqlite-running-name-composition.ts", "seed.ts", "startup.ts"]);
     const policyWriter = must(builds.find((s) => s.rel === "adapters/sqlite-running-name-composition.ts"));
     expect(policyWriter.node.arguments?.map((a) => a.getText(policyWriter.source))).toEqual(["db"]);
     const compositions = constructionsOf("ComposedRigInstantiator");

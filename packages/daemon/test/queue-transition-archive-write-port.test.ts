@@ -52,7 +52,7 @@ describe("Queue transition archive writer", () => {
     const before = rows(db, "queue_transitions");
     expect(archiveAgedTerminalTransitions(db, { nowIso: now, batchSize: 1 }, transitions)).toEqual({ archivedQitems: 1, archivedRows: 1 });
     const archive = rows(db, "queue_transitions_archive"); const live = rows(db, "queue_transitions");
-    expect([...archive, ...live].sort((a, b) => Number((a as {transition_id: number}).transition_id) - Number((b as {transition_id: number}).transition_id))).toEqual(before);
+    expect([...archive, ...live].sort((a, b) => (a as {transition_id: number}).transition_id - (b as {transition_id: number}).transition_id)).toEqual(before);
     console.log("MIXED_ROWS", JSON.stringify({ archive, live }));
     expect(archive).toEqual([before[0]]); expect(live).toEqual(before.slice(1));
     expect(db.prepare("SELECT archived_at FROM queue_transitions_archive").get()).toEqual({ archived_at: now });

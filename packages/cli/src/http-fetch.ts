@@ -54,7 +54,7 @@ const FOLLOW_ALL_REDIRECTS: RedirectPolicy = { stopAt: () => Promise.resolve(fal
 function headerPairs(headers: RequestInit["headers"]): [string, string][] {
   if (headers === undefined) return [];
   if (headers instanceof Headers) return [...headers.entries()];
-  if (Array.isArray(headers)) return (headers as [string, string][]).map(([k, v]): [string, string] => [String(k), String(v)]);
+  if (Array.isArray(headers)) return (headers as [unknown, unknown][]).map(([k, v]): [string, string] => [String(k), String(v)]);
   return Object.entries(headers as Record<string, string>);
 }
 

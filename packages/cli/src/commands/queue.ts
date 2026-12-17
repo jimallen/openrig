@@ -1094,7 +1094,7 @@ export function queueCommand(depsOverride?: QueueDeps): Command {
       if (!requireSeatSession("destination")) return;
       const deps = getDeps();
       await withItemClient(qitemId, deps, async (client) => {
-        const res = await client.post<unknown>(`/api/queue/${encodeURIComponent(qitemId)}/claim`, opts.adopt ? { adopt: true } : {});
+        const res = await client.post(`/api/queue/${encodeURIComponent(qitemId)}/claim`, opts.adopt ? { adopt: true } : {});
         await printQueueItemResult(client, qitemId, opts.json ?? false, res.data, res.status, writeReceipt(opts.full, { verb: "claim" }));
       }, { json: opts.json });
     });
@@ -1112,7 +1112,7 @@ export function queueCommand(depsOverride?: QueueDeps): Command {
       if (!requireSeatSession("destination")) return;
       const deps = getDeps();
       await withItemClient(qitemId, deps, async (client) => {
-        const res = await client.post<unknown>(`/api/queue/${encodeURIComponent(qitemId)}/unclaim`, {
+        const res = await client.post(`/api/queue/${encodeURIComponent(qitemId)}/unclaim`, {
           reason: opts.reason,
         });
         await printQueueItemResult(client, qitemId, opts.json ?? false, res.data, res.status, writeReceipt(opts.full, { verb: "unclaim" }));
@@ -1158,7 +1158,7 @@ export function queueCommand(depsOverride?: QueueDeps): Command {
       if (!requireSeatSession("actor")) return;
       const deps = getDeps();
       await withItemClient(qitemId, deps, async (client) => {
-        const res = await client.post<unknown>(`/api/queue/${encodeURIComponent(qitemId)}/update`, {
+        const res = await client.post(`/api/queue/${encodeURIComponent(qitemId)}/update`, {
           state: opts.state,
           reopen: opts.reopen,
           closureReason: opts.closureReason,
@@ -1222,7 +1222,7 @@ workspace home that is deferred/not-imminent belongs in its mission/slice.`)
       if (!requireSeatSession("actor")) return;
       const deps = getDeps();
       await withItemClient(qitemId, deps, async (client) => {
-        const res = await client.post<unknown>(`/api/queue/${encodeURIComponent(qitemId)}/update`, {
+        const res = await client.post(`/api/queue/${encodeURIComponent(qitemId)}/update`, {
           state: "blocked",
           blockedOn: opts.on,
           summary: opts.summary,
@@ -1260,7 +1260,7 @@ workspace home that is deferred/not-imminent belongs in its mission/slice.`)
       if (!requireSeatSession("actor")) return;
       const deps = getDeps();
       await withItemClient(qitemId, deps, async (client) => {
-        const res = await client.post<unknown>(
+        const res = await client.post(
           "/api/mission-control/action",
           {
             verb: "resolve",
@@ -1376,7 +1376,7 @@ workspace home that is deferred/not-imminent belongs in its mission/slice.`)
       const dedupedTags = mergedTags.filter((t) => { if (seenTags.has(t)) return false; seenTags.add(t); return true; });
       const tags = dedupedTags.length > 0 ? dedupedTags : undefined;
       await withItemClient(qitemId, deps, async (client) => {
-        const res = await client.post<unknown>(`/api/queue/${encodeURIComponent(qitemId)}/handoff`, {
+        const res = await client.post(`/api/queue/${encodeURIComponent(qitemId)}/handoff`, {
           toSession: hostResolved.destination,
           body: resolvedBody,
           summary: opts.summary,
@@ -1498,7 +1498,7 @@ workspace home that is deferred/not-imminent belongs in its mission/slice.`)
       const dedupedTags = mergedTags.filter((t) => { if (seenTags.has(t)) return false; seenTags.add(t); return true; });
       const tags = dedupedTags.length > 0 ? dedupedTags : undefined;
       await withItemClient(qitemId, deps, async (client) => {
-        const res = await client.post<unknown>(`/api/queue/${encodeURIComponent(qitemId)}/handoff-and-complete`, {
+        const res = await client.post(`/api/queue/${encodeURIComponent(qitemId)}/handoff-and-complete`, {
           toSession: hostResolved.destination,
           body: resolvedBody,
           summary: opts.summary,
@@ -1536,7 +1536,7 @@ workspace home that is deferred/not-imminent belongs in its mission/slice.`)
       });
       if (opts.workCandidates) params.set("candidates", "1");
       await withClient(deps, async (client) => {
-        const res = await client.get<unknown>(`/api/queue/whoami?${params.toString()}`);
+        const res = await client.get(`/api/queue/whoami?${params.toString()}`);
         if (printResult(opts.json ?? false, res.data, res.status)) return;
         // OF-136: the recent active items are a listing; a damaged one is served flagged.
         if (isDaemonResponseOk(res)) {
@@ -1558,7 +1558,7 @@ workspace home that is deferred/not-imminent belongs in its mission/slice.`)
       if (!requireSeatSession()) return;
       const deps = getDeps();
       await withItemClient(qitemId, deps, async (client) => {
-        const res = await client.post<unknown>(`/api/queue/${encodeURIComponent(qitemId)}/fallback`, {
+        const res = await client.post(`/api/queue/${encodeURIComponent(qitemId)}/fallback`, {
           fallbackDestination: opts.destination,
           reason: opts.reason,
         });
@@ -1574,7 +1574,7 @@ workspace home that is deferred/not-imminent belongs in its mission/slice.`)
     .action(async (qitemId: string, opts: { full?: boolean; json?: boolean }) => {
       const deps = getDeps();
       await withClient(deps, async (client) => {
-        const res = await client.get<unknown>(`/api/queue/${encodeURIComponent(qitemId)}`);
+        const res = await client.get(`/api/queue/${encodeURIComponent(qitemId)}`);
         const json = opts.json ?? false;
         const item = res.data;
         if (reportGuidedRedirect(res, json)) return;
@@ -1624,7 +1624,7 @@ workspace home that is deferred/not-imminent belongs in its mission/slice.`)
     .action(async (qitemId: string, opts: { json?: boolean; full?: boolean }) => {
       const deps = getDeps();
       await withClient(deps, async (client) => {
-        const res = await client.get<unknown>(`/api/queue/${encodeURIComponent(qitemId)}/transitions`);
+        const res = await client.get(`/api/queue/${encodeURIComponent(qitemId)}/transitions`);
         if (reportGuidedRedirect(res, opts.json ?? false)) return;
         if ((opts.json ?? false) && printJsonRefusal(res.data)) return;
         if (!(opts.json ?? false) && handleHumanQueueRefusal(res.data, res.status)) return;
@@ -1731,9 +1731,9 @@ Examples:
       if (opts.source) params.set("sourceSession", opts.source);
       if (opts.state) params.set("state", opts.state);
       if (opts.targetRepo) params.set("targetRepo", opts.targetRepo);
-      if (opts.limit) params.set("limit", String(opts.limit));
+      if (opts.limit) params.set("limit", opts.limit);
       await withClient(deps, async (client) => {
-        const res = await client.get<unknown>(`/api/queue/list?${params.toString()}`);
+        const res = await client.get(`/api/queue/list?${params.toString()}`);
         const useJson = Boolean(opts.json) || opts.o === "json";
         printListResult(useJson, res.data, res.status, "queue item");
         if (!useJson && isDaemonResponseOk(res)) {
@@ -1765,7 +1765,7 @@ Examples:
       if (!opts.full) params.set("compact", "1"); // body-free by default
       if (opts.limit) params.set("limit", String(opts.limit));
       await withClient(deps, async (client) => {
-        const res = await client.get<unknown>(`/api/queue/overdue?${params.toString()}`);
+        const res = await client.get(`/api/queue/overdue?${params.toString()}`);
         printListResult(opts.json ?? false, res.data, res.status, "queue item");
       }, { json: opts.json });
     });
@@ -1792,7 +1792,7 @@ Examples:
       if (!opts.full) params.set("compact", "1");
       if (opts.limit) params.set("limit", String(opts.limit));
       await withClient(deps, async (client) => {
-        const res = await client.get<unknown>(`/api/queue/undelivered?${params.toString()}`);
+        const res = await client.get(`/api/queue/undelivered?${params.toString()}`);
         printListResult(opts.json ?? false, res.data, res.status, "queue item");
       }, { json: opts.json });
     });
@@ -1837,7 +1837,7 @@ Examples:
       await withClient(deps, async (client) => {
         // P18: the sender is the transport-derived identity header (stamped once by DaemonClient from
         // the seat env), NOT a body claim/flag — the daemon ignores any body-supplied sender.
-        const res = await client.post<unknown>("/api/queue/inbox/drop", {
+        const res = await client.post("/api/queue/inbox/drop", {
           inboxId: opts.id,
           destinationSession,
           body: resolvedBody,
@@ -1857,7 +1857,7 @@ Examples:
     .action(async (inboxId: string, opts: { receiver: string; json?: boolean }) => {
       const deps = getDeps();
       await withClient(deps, async (client) => {
-        const res = await client.post<unknown>(`/api/queue/inbox/${encodeURIComponent(inboxId)}/absorb`, {
+        const res = await client.post(`/api/queue/inbox/${encodeURIComponent(inboxId)}/absorb`, {
           receiverSession: opts.receiver,
         });
         printResult(opts.json ?? false, res.data, res.status);
@@ -1873,7 +1873,7 @@ Examples:
     .action(async (inboxId: string, opts: { receiver: string; reason: string; json?: boolean }) => {
       const deps = getDeps();
       await withClient(deps, async (client) => {
-        const res = await client.post<unknown>(`/api/queue/inbox/${encodeURIComponent(inboxId)}/deny`, {
+        const res = await client.post(`/api/queue/inbox/${encodeURIComponent(inboxId)}/deny`, {
           receiverSession: opts.receiver,
           reason: opts.reason,
         });
@@ -1889,7 +1889,7 @@ Examples:
       const deps = getDeps();
       const params = new URLSearchParams({ destinationSession });
       await withClient(deps, async (client) => {
-        const res = await client.get<unknown>(`/api/queue/inbox/pending?${params.toString()}`);
+        const res = await client.get(`/api/queue/inbox/pending?${params.toString()}`);
         printListResult(opts.json ?? false, res.data, res.status, "inbox entry");
       }, { json: opts.json });
     });
@@ -1935,7 +1935,7 @@ Examples:
       const deps = getDeps();
       const tags = opts.tags ? opts.tags.split(",").map((s) => s.trim()).filter(Boolean) : undefined;
       await withClient(deps, async (client) => {
-        const res = await client.post<unknown>("/api/queue/outbox/record", {
+        const res = await client.post("/api/queue/outbox/record", {
           outboxId: opts.id,
           destinationSession: opts.destination,
           body: resolvedBody,
@@ -1956,7 +1956,7 @@ Examples:
       const deps = getDeps();
       const params = new URLSearchParams({ senderSession, limit: opts.limit });
       await withClient(deps, async (client) => {
-        const res = await client.get<unknown>(`/api/queue/outbox/list?${params.toString()}`);
+        const res = await client.get(`/api/queue/outbox/list?${params.toString()}`);
         printListResult(opts.json ?? false, res.data, res.status, "outbox entry");
       }, { json: opts.json });
     });

@@ -28,7 +28,7 @@ async function fetchCliCapabilities(): Promise<FleetRollup> {
   return (await res.json()) as FleetRollup;
 }
 
-export function useMissionControlCliCapabilities(): UseQueryResult<FleetRollup, Error> {
+export function useMissionControlCliCapabilities(): UseQueryResult<FleetRollup> {
   return useQuery({
     queryKey: ["mission-control", "cli-capabilities"],
     queryFn: fetchCliCapabilities,

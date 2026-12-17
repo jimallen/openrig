@@ -483,7 +483,7 @@ describe("OPR.0.5.6.1 §4 — the C/D digest flush (v3: transport truth first, r
         // Instrument fix (visible, W9 HOLD): count only REAL chat.postMessage
         // posts — the replay path's reconcile-by-marker channel SEARCH also
         // rides this fetch and must never inflate the post count.
-        if (String(url).includes("chat.postMessage")) {
+        if (url.includes("chat.postMessage")) {
           posts.push(JSON.parse(typeof init?.body === "string" ? init.body : "{}") as Record<string, unknown>);
           return Promise.resolve(new Response(JSON.stringify({ ok: true, ts: `1724.9${String(posts.length)}` }), { status: 200, headers: { "content-type": "application/json" } }));
         }

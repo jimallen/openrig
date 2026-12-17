@@ -75,6 +75,6 @@ describe("useMissionProgressStatus — reason split (R1)", () => {
     const r = await settle(null, "/x/missions/m");
     expect(r.current.unavailable).toBe(true);
     expect(r.current.reason).toBeNull();
-    expect(fetchSpy.mock.calls.filter(([u]) => String(u).startsWith("/api/files/"))).toEqual([]);
+    expect(fetchSpy.mock.calls.filter(([u]) => u.startsWith("/api/files/"))).toEqual([]);
   });
 });

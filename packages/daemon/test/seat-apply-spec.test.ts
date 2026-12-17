@@ -283,7 +283,7 @@ describe("rig seat apply-spec: a Pi seat takes its retained spec fields from the
     });
 
     it("a write records exactly one event: the seat, the fields that changed, the env names added and removed, who and why; names only", async () => {
-      writeSpec(envLines(["KEEP_ME", "OPENAI_API_KEY"]) + "");
+      writeSpec(envLines(["KEEP_ME", "OPENAI_API_KEY"]));
       const s = seat("eztrack", { env: ["KEEP_ME", "DROP_ME"] });
       await apply(s.ref, { yes: true, actor: "jim@host", reason: "release c84c5ba3" });
       expect(events()).toEqual([{ type: "node.spec_fields_applied", rigId: s.rig.id, nodeId: s.node.id, logicalId: "verify.ops", fields: ["env_passthrough"],
@@ -350,7 +350,7 @@ describe("rig seat apply-spec: a Pi seat takes its retained spec fields from the
       const s = seat("eztrack");
       const other = join(root, "spec", "elsewhere-rig.yaml");
       writeSpec(envLines(NEW_ENV), "pi", other);
-      writeFileSync(other, `${(await import("node:fs")).readFileSync(other, "utf-8")}`.replace("name: jims-team", "name: some-other-rig"));
+      writeFileSync(other, (await import("node:fs")).readFileSync(other, "utf-8").replace("name: jims-team", "name: some-other-rig"));
       expect(await apply(s.ref, { specFile: other })).toMatchObject({ ok: false, code: "apply_spec_rig_mismatch" });
     });
 
@@ -378,7 +378,7 @@ describe("rig seat apply-spec: a Pi seat takes its retained spec fields from the
     });
 
     it("a refused name refuses the WHOLE apply: the valid fields in the same spec are not written either", async () => {
-      writeSpec(envLines(["OPENAI_API_KEY", "PATH"]) + "");
+      writeSpec(envLines(["OPENAI_API_KEY", "PATH"]));
       const s = seat("eztrack", { env: ["OLD_NAME"] });
       const result = await apply(s.ref, { yes: true, actor: "jim@host" });
       expect(result).toMatchObject({ ok: false });

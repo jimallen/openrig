@@ -199,7 +199,7 @@ function runFile(file: string, args: string[], env: NodeJS.ProcessEnv, timeout: 
     execFile(file, args, { env, timeout }, (err, _stdout, stderr) => {
       if (err) {
         const failure: Error & { execStderr?: string } = err;
-        failure.execStderr = String(stderr);
+        failure.execStderr = stderr;
         reject(failure);
       } else resolve();
     });

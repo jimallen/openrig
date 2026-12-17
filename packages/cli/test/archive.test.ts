@@ -40,7 +40,7 @@ async function captureLogs(fn: () => Promise<void>): Promise<{ logs: string[]; e
   console.error = (...args: unknown[]) => logs.push(args.join(" "));
   const origWrite = process.stderr.write.bind(process.stderr);
   // archive.ts writes the 3-part error via process.stderr.write
-  (process.stderr as { write: unknown }).write = (chunk: string) => { logs.push(String(chunk)); return true; };
+  (process.stderr as { write: unknown }).write = (chunk: string) => { logs.push(chunk); return true; };
   try { await fn(); } finally {
     console.log = origLog;
     console.error = origErr;

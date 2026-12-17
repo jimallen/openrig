@@ -54,15 +54,15 @@ describe("genz: reads project activity; the timer decides elapsed time", () => {
     f.clock.now += 2_000;
     f.svc.reArbitrateAllSeats();
     expect(await waiter).toMatchObject({ activity: "unknown", seq: f.before.seq + 1 });
-    expect(f.seen.filter((event) => String(event.type) === "seat.activity_changed")).toHaveLength(1);
+    expect(f.seen.filter((event) => event.type === "seat.activity_changed")).toHaveLength(1);
   });
 
   it("a timer tick expires a non-terminal seat within one interval", async () => {
     vi.useFakeTimers(); const f = makeFixture(); f.svc.start(f.seats);
     f.clock.now += 1_000; await vi.advanceTimersByTimeAsync(1_000);
-    expect(f.seen.filter((event) => String(event.type) === "seat.activity_changed")).toHaveLength(0);
+    expect(f.seen.filter((event) => event.type === "seat.activity_changed")).toHaveLength(0);
     f.clock.now += 1_000; await vi.advanceTimersByTimeAsync(1_000);
-    expect(f.seen.filter((event) => String(event.type) === "seat.activity_changed")).toHaveLength(1);
+    expect(f.seen.filter((event) => event.type === "seat.activity_changed")).toHaveLength(1);
     expect(f.svc.getSeatState(SEAT)).toMatchObject({ activity: "unknown", seq: f.before.seq + 1 });
   });
 
@@ -79,7 +79,7 @@ describe("genz: reads project activity; the timer decides elapsed time", () => {
     expect(f.svc.getSeatState(SEAT)).toMatchObject({ activity: "working", decidedBy: "lifecycle-hooks", seq: f.before.seq });
     f.svc.start(f.seats); f.clock.now += 2_000; await vi.advanceTimersByTimeAsync(1_000);
     expect(f.svc.getSeatState(SEAT)).toMatchObject({ activity: "working", decidedBy: "window-sampling", seq: f.before.seq });
-    expect(f.seen.filter((event) => String(event.type) === "seat.activity_changed")).toHaveLength(0);
+    expect(f.seen.filter((event) => event.type === "seat.activity_changed")).toHaveLength(0);
   });
 
   it("a held tmux sweep cannot stall another seat's timer expiry", async () => {
@@ -88,7 +88,7 @@ describe("genz: reads project activity; the timer decides elapsed time", () => {
     f.svc.start(seats); f.clock.now += 1_000; await vi.advanceTimersByTimeAsync(1_000);
     expect(never).toHaveBeenCalledTimes(1); f.seen.length = 0;
     f.clock.now += 1_000; await vi.advanceTimersByTimeAsync(1_000);
-    expect(f.seen.filter((event) => String(event.type) === "seat.activity_changed" && Reflect.get(event, "seatNodeId") === SEAT)).toHaveLength(1);
+    expect(f.seen.filter((event) => event.type === "seat.activity_changed" && Reflect.get(event, "seatNodeId") === SEAT)).toHaveLength(1);
     expect(f.svc.getSeatState(SEAT)).toMatchObject({ activity: "unknown", seq: f.before.seq + 1 });
   });
 
@@ -110,10 +110,10 @@ describe("genz: reads project activity; the timer decides elapsed time", () => {
     app.use("*", async (c, next) => { c.set("queueRepo", queue); await next(); }); app.route("/api/queue", queueRoutes());
     f.svc.start(f.seats); f.seen.length = 0; f.clock.now += 2_000;
     expect((await app.request(`/api/queue/${item.qitemId}`)).status).toBe(200);
-    expect(f.seen.filter((event) => String(event.type) === "seat.activity_changed")).toHaveLength(0);
+    expect(f.seen.filter((event) => event.type === "seat.activity_changed")).toHaveLength(0);
     await vi.advanceTimersByTimeAsync(1_000);
-    expect(f.seen.filter((event) => String(event.type) === "seat.activity_changed")).toHaveLength(1);
+    expect(f.seen.filter((event) => event.type === "seat.activity_changed")).toHaveLength(1);
     expect((await app.request(`/api/queue/${item.qitemId}`)).status).toBe(200);
-    expect(f.seen.filter((event) => String(event.type) === "seat.activity_changed")).toHaveLength(1);
+    expect(f.seen.filter((event) => event.type === "seat.activity_changed")).toHaveLength(1);
   });
 });

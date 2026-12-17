@@ -888,5 +888,16 @@ describe("workspaces-q0ygw.5: Cross-Harness Code Mode (read-only V1, C1-C6)", ()
         db.close();
       }
     });
+
+    it("R49c: capCodeModeExecOutput coerces non-string rawLogs entries across all input classes without throwing", () => {
+      const rawLogs: unknown = [123, true, { x: 1 }, null, undefined, "plain.log"];
+      const capped = capCodeModeExecOutput(
+        { ok: true },
+        rawLogs as readonly string[],
+        false,
+      );
+      expect(capped.logs).toEqual(["123", "true", "[object Object]", "null", "undefined", "plain.log"]);
+      expect(capped.truncated).toBe(false);
+    });
   });
 });

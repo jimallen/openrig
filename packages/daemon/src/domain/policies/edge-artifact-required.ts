@@ -25,7 +25,7 @@ interface EdgeArtifactRequiredContext {
   source?: ArtifactPoolSpec & { paths?: string[] };
   target?: ArtifactPoolSpec & { paths?: string[] };
   edge_label?: string;
-  max_items?: number;
+  max_items?: unknown;
 }
 
 function targetContainsKey(targets: ScannedArtifact[], key: string): boolean {

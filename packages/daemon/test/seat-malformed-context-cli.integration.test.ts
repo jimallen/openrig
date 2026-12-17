@@ -80,7 +80,7 @@ describe.runIf(findHc() !== null)("N-C2 spec recorded: the named `rig seat launc
     ["not JSON", "resolved_files_json", "{not json"],
   ];
   for (const [name, column, value] of variants) {
-    it(`${name}`, async () => {
+    it(name, async () => {
       t.corrupt(column, value);
       const refused = await t.refuse();
       expect(refused.code).not.toBe(0);

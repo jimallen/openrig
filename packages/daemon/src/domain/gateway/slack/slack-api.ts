@@ -286,8 +286,12 @@ export async function fetchRecentMessageTexts(
     const response = await callWebApi(method, token, body, transport, remainingMs);
     if (!response.ok) return incomplete(response.error ?? "reconcile request failed");
     usablePages++;
-    const pageMessages = (response.json["messages"] ?? []) as { text?: string; ts?: string }[];
-    messages.push(...pageMessages.map((message) => ({ text: String(message.text ?? ""), ts: String(message.ts ?? "") })));
+    const pageMessages = (response.json["messages"] ?? []) as { text?: unknown; ts?: unknown }[];
+    messages.push(...pageMessages.map((message) => {
+      const rawText: unknown = message.text ?? "";
+      const rawTs: unknown = message.ts ?? "";
+      return { text: String(rawText), ts: String(rawTs) };
+    }));
     if (reconcileMarker && messages.some((message) => message.text.includes(reconcileMarker))) return result(true);
     const metadata = response.json["response_metadata"] as { next_cursor?: unknown } | undefined;
     const nextCursor = typeof metadata?.next_cursor === "string" ? metadata.next_cursor.trim() : "";

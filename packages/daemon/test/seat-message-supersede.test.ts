@@ -37,9 +37,8 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 import { seedSeatBinding } from "./helpers/test-seat-binding.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 import { must } from "./helpers/must.js";
-/** The same object, read as the narrow part of `T` the test gives it. */
-const view = <T,>(fake: object): T => fake as T;
 
 const SEAT = "dev@rig";
 const SENDER = "lead@rig";
@@ -311,7 +310,7 @@ describe("rule 5: a replace key is honoured where the pump accepts, and refused 
       takes: () => pumped,
       accept: (input) => { handed.push(input); return { kind: "accepted", id: input.id, supersession: { key: KEY, superseded: [messageId("old")], notSuperseded: [] } }; },
     };
-    const tmux = view<TmuxAdapter>({
+    const tmux = stubOf<TmuxAdapter>({
       hasSession: () => Promise.resolve(true),
       probeSession: () => Promise.resolve({ state: "present" }),
       capturePaneContent: () => Promise.resolve("idle\n❯ "),
@@ -320,7 +319,7 @@ describe("rule 5: a replace key is honoured where the pump accepts, and refused 
       sendText: (_s: string, text: string) => { typed.push(text); return Promise.resolve({ ok: true }); },
       get submitInput() { return submitAlias(this); },
       sendKeys: () => Promise.resolve({ ok: true }),
-      messageHandOff: handOff,
+      messageHandOff: stubOf<MessageHandOff>(handOff),
     });
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));

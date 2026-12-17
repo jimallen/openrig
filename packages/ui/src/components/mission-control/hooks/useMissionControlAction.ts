@@ -62,7 +62,7 @@ async function postAction(input: MissionControlActionInput): Promise<MissionCont
   return body as MissionControlActionResult;
 }
 
-export function useMissionControlAction(): UseMutationResult<MissionControlActionResult, Error, MissionControlActionInput, unknown> {
+export function useMissionControlAction(): UseMutationResult<MissionControlActionResult, Error, MissionControlActionInput> {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: postAction,

@@ -416,4 +416,25 @@ describe("ScopeApproveService (OPR.0.4.4.19 FR-9)", () => {
     expect(frontmatterOf(readmePath)["approved-spec-by"]).toBeUndefined();
     expect(auditBrowse.query({ scopeId: "OPR.X.19" }).rows).toHaveLength(0);
   });
+
+  it("R49c: explicit lockedArtifacts coerces non-string entries across all input classes instead of throwing TypeError", () => {
+    seedAuthoredSpec();
+    const sliceDir = path.dirname(readmePath);
+    for (const name of ["123", "true", "[object Object]", "null", "undefined"]) {
+      fs.writeFileSync(path.join(sliceDir, name), `# ${name}\n`);
+    }
+    const rawLocked: unknown = [123, true, { x: 1 }, null, undefined, "SPEC.md"];
+    service().approve({
+      ...specInput,
+      lockedArtifacts: rawLocked as string[],
+    });
+    expect((lockedOf(readmePath) ?? []).map((a) => a["path"])).toEqual([
+      "123",
+      "true",
+      "[object Object]",
+      "null",
+      "undefined",
+      "SPEC.md",
+    ]);
+  });
 });

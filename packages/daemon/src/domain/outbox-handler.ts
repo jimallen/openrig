@@ -1,7 +1,7 @@
 import type { NativeClaim, NativeClaimRequest } from "./native-custody.js";
 
 import type { MessageId, SeatMessageClass, SeatMessageLane, MessagePauseReason, MessageWaitReason, TargetNode, MessageLedger } from "./seat-messaging/ports.js";
-import type { NodeId } from "./node-id.js";
+import { nodeId, type NodeId } from "./node-id.js";
 import type { Instant, StoredTime } from "./time-values.js";
 
 /**
@@ -462,4 +462,22 @@ export interface OutboxUnsettledQuestions {
   unsettledGroups(lookbackFrom: string, staleBefore: string): OutboxUnsettledGroup[];
   /** The un-retired rows whose tags are not readable JSON, by id, in row order. */
   unreadableTagRows(): string[];
+}
+
+function isPlainGuardObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** Decode a stored `guard_binding` JSON value; returns `null` when shape does not match `OutboxEntry["guardBinding"]`. */
+export function decodeGuardBinding(value: unknown): NonNullable<OutboxEntry["guardBinding"]> | null {
+  if (!isPlainGuardObject(value)) return null;
+  const rawNodeId = value["nodeId"];
+  const session = value["session"];
+  const occupant = value["occupant"];
+  const pane = value["pane"];
+  if (typeof rawNodeId !== "string" || rawNodeId.length === 0) return null;
+  if (typeof session !== "string") return null;
+  if (occupant !== null && typeof occupant !== "string") return null;
+  if (pane !== null && typeof pane !== "string") return null;
+  return { nodeId: nodeId(rawNodeId), session, occupant, pane };
 }

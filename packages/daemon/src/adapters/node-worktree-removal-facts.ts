@@ -26,7 +26,7 @@ export function git(args: string[], cwd: string): Promise<GitResult> {
   return new Promise((resolve) => {
     execFile("git", args, { cwd, env, maxBuffer: 64 * 1024 * 1024 }, (err, stdout, stderr) => {
       const code = err ? (typeof err.code === "number" ? err.code : 127) : 0;
-      resolve({ code, stdout: String(stdout), stderr: String(stderr) });
+      resolve({ code, stdout: stdout, stderr: stderr });
     });
   });
 }
@@ -59,7 +59,7 @@ const LSOF_MAX_BUFFER = 64 * 1024 * 1024;
 function runLsof(maxBuffer: number): Promise<LsofRun> {
   return new Promise((resolve) => {
     execFile("lsof", ["-d", "cwd", "-Fn"], { maxBuffer }, (err, stdout) => {
-      resolve({ stdout: String(stdout), error: err ? { code: err.code, message: err.message } : null });
+      resolve({ stdout: stdout, error: err ? { code: err.code, message: err.message } : null });
     });
   });
 }

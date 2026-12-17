@@ -88,7 +88,7 @@ describe("stub-runner FULL determinism pin (PRD §5, R3)", () => {
       pane: paneNorm,
       events: sink.filter((c) => c.run === run).map((c) => c.body),
       markerCreatedAt: marker.createdAt,
-      outStamp: String(marker.outputDir ?? "").split("/").pop() ?? "",
+      outStamp: (marker.outputDir ?? "").split("/").pop() ?? "",
     };
   }
 

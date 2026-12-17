@@ -84,7 +84,7 @@ describe("run ▸ for a seat stopped with rig seat stop, in a rig never taken do
     expect(body.code).not.toBe("no_usable_snapshot");
     expect(res.status).toBe(409);
     expect(body).toMatchObject({ ok: false, code: "awaiting-decision" });
-    expect(body.error).toContain(`rig seat launch '${"dev.worker"}@${RIG}' --fresh --reason`);
+    expect(body.error).toContain(`rig seat launch 'dev.worker@${RIG}' --fresh --reason`);
     // No conversation is replaced, and the other running seat is exactly as it was.
     expect(JSON.stringify(h.effects.createSession.mock.calls)).not.toContain(h.worker.name);
     expect(h.effects.killSession).not.toHaveBeenCalled();

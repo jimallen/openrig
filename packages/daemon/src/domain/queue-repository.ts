@@ -31,7 +31,7 @@ import { isHumanSeatSession, validateHumanPark, validateHumanRoute } from "./hum
 import type { WatchdogJobsRepository } from "./watchdog-jobs-repository.js";
 import { RowColumnReader } from "./unreadable-row.js";
 import { namedRows, nameRowsThrottled } from "./named-rows.js";
-import { parseHumanQuestions, unansweredQuestions, describeTypedReplyPlacement, type HumanQuestion, type HumanAnswers, type TypedHumanReply, type RecordHumanAnswerResult } from "./human-questions.js";
+import { parseHumanQuestions, decodeStoredHumanQuestions, decodeHumanAnswers, unansweredQuestions, describeTypedReplyPlacement, type HumanQuestion, type HumanAnswers, type TypedHumanReply, type RecordHumanAnswerResult } from "./human-questions.js";
 import type { UnmatchedDestinationSeat } from "./seat-destination.js";
 
 /**
@@ -4336,8 +4336,8 @@ export class QueueRepository {
     const columns = new RowColumnReader("queue_items", row.qitemId);
     const tags = columns.strings("tags", row.tags);
     const chainOfRecord = columns.strings("chain_of_record", (row.projection === "full" ? row.chainOfRecord : null));
-    const humanQuestions = columns.json<HumanQuestion[]>("human_questions", (row.projection === "full" ? row.humanQuestions : null));
-    const humanAnswers = columns.json<HumanAnswers>("human_answers", (row.projection === "full" ? row.humanAnswers : null));
+    const humanQuestions = columns.decoded("human_questions", (row.projection === "full" ? row.humanQuestions : null), decodeStoredHumanQuestions);
+    const humanAnswers = columns.decoded("human_answers", (row.projection === "full" ? row.humanAnswers : null), decodeHumanAnswers);
     if (damage === "refuse") columns.refuseIfDamaged();
     // S04 — derive the pickup receipt at the ONE shared projection point (list/show/overdue
     // all flow through here), so the park-vs-strand question is answered by the row face.

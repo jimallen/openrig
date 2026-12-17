@@ -175,7 +175,7 @@ describe("rig host doctor — stepwise distinct errors + three-valued posture", 
 
   it("posture: UNKNOWN is never pass — unreadable sshd/ufw report unknown WITH fixes", async () => {
     const deps = depsFromScript((argv) => {
-      const cmd = String(argv[2] ?? "");
+      const cmd = (argv[2] ?? "");
       if (cmd.startsWith("id -u")) return okRun("1001");
       return okRun(""); // sshd -T, ufw, tailscale, ss all unreadable
     });
@@ -202,7 +202,7 @@ describe("rig host doctor — stepwise distinct errors + three-valued posture", 
   // R2-B1 regressions — the two false-green classes, pinned.
   it("posture: a DENY rule on tailscale0 must NOT pass the ingress item", async () => {
     const deps = depsFromScript((argv) => {
-      const cmd = String(argv[2] ?? "");
+      const cmd = (argv[2] ?? "");
       if (cmd.includes("ufw status")) return okRun("Status: active\nDefault: deny (incoming), allow (outgoing)\nAnywhere on tailscale0 DENY IN Anywhere\n");
       return okRun("");
     });
@@ -214,7 +214,7 @@ describe("rig host doctor — stepwise distinct errors + three-valued posture", 
 
   it("posture: daemon bound to a SPECIFIC public IP fails exactly like a wildcard", async () => {
     const deps = depsFromScript((argv) => {
-      const cmd = String(argv[2] ?? "");
+      const cmd = (argv[2] ?? "");
       if (cmd.includes("ss -tln")) return okRun("LISTEN 0 511 148.113.200.37:7433 0.0.0.0:*");
       return okRun("");
     });
@@ -226,7 +226,7 @@ describe("rig host doctor — stepwise distinct errors + three-valued posture", 
 
   it("posture: tailnet CGNAT bind (100.64/10) passes; out-of-range 100.x fails", async () => {
     const mk = (addr: string) => depsFromScript((argv) => {
-      const cmd = String(argv[2] ?? "");
+      const cmd = (argv[2] ?? "");
       if (cmd.includes("ss -tln")) return okRun(`LISTEN 0 511 ${addr}:7433 0.0.0.0:*`);
       return okRun("");
     });
@@ -238,7 +238,7 @@ describe("rig host doctor — stepwise distinct errors + three-valued posture", 
 
   it("posture: multi-listener where ONE is public fails, naming the offender", async () => {
     const deps = depsFromScript((argv) => {
-      const cmd = String(argv[2] ?? "");
+      const cmd = (argv[2] ?? "");
       if (cmd.includes("ss -tln")) return okRun("LISTEN 0 511 127.0.0.1:7433 0.0.0.0:*\nLISTEN 0 511 203.0.113.9:7433 0.0.0.0:*");
       return okRun("");
     });
@@ -251,7 +251,7 @@ describe("rig host doctor — stepwise distinct errors + three-valued posture", 
 
   it("posture: Tailscale SSH enabled FAILS the minimal-trust item", async () => {
     const deps = depsFromScript((argv) => {
-      const cmd = String(argv[2] ?? "");
+      const cmd = (argv[2] ?? "");
       if (cmd.includes("tailscale status")) return okRun(JSON.stringify({ Self: { PrimaryRoutes: [] } }));
       if (cmd.includes("tailscale debug prefs")) return okRun(JSON.stringify({ RunSSH: true }));
       return okRun("");
@@ -265,7 +265,7 @@ describe("rig host doctor — stepwise distinct errors + three-valued posture", 
 
   it("posture: green path parses real-shaped outputs", async () => {
     const deps = depsFromScript((argv) => {
-      const cmd = String(argv[2] ?? "");
+      const cmd = (argv[2] ?? "");
       if (cmd.startsWith("id -u")) return okRun("1001");
       if (cmd.includes("sshd -T")) return okRun("permitrootlogin no\npasswordauthentication no\n");
       if (cmd.includes("ufw status")) return okRun("Status: active\nDefault: deny (incoming), allow (outgoing)\nAnywhere on tailscale0 ALLOW IN Anywhere\n");

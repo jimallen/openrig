@@ -49,7 +49,7 @@ async function fetchProgressTree(): Promise<ProgressTreeResult | ProgressUnavail
   return (await res.json()) as ProgressTreeResult;
 }
 
-export function useProgressTree(): UseQueryResult<ProgressTreeResult | ProgressUnavailable, Error> {
+export function useProgressTree(): UseQueryResult<ProgressTreeResult | ProgressUnavailable> {
   return useQuery({
     queryKey: ["progress", "tree"],
     queryFn: fetchProgressTree,

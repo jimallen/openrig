@@ -128,12 +128,12 @@ afterAll(() => {
 });
 
 /** Reach the monitor's private deps, as startup-wiring-pins.test.ts does. */
-function priv<T>(obj: unknown, key: string): T {
-  return (obj as Record<string, T>)[key] as T;
+function priv(obj: unknown, key: string): unknown {
+  return (obj as Record<string, unknown>)[key];
 }
 
 function readEffectiveModel(seat: CodexSeat): Promise<EffectiveModelRead> {
-  return priv<{ readEffectiveModel: (seat: CodexSeat) => Promise<EffectiveModelRead> }>(must(deps).modelDivergenceMonitor, "deps").readEffectiveModel(seat);
+  return (priv(must(deps).modelDivergenceMonitor, "deps") as { readEffectiveModel: (seat: CodexSeat) => Promise<EffectiveModelRead> }).readEffectiveModel(seat);
 }
 
 /** A running Codex seat bound to its canonical pane, with its current occupant generation. */

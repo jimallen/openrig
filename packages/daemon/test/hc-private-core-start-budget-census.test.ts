@@ -104,7 +104,8 @@ describe("private-core starts and restarts go through hcServerUntilUp", () => {
   });
 
   it("control: the scan sees a bare spawn where one is (the harness itself spawns `server` through its argument list)", () => {
-    expect(`execFileSync(HC, ["server", ${'"restart"'}], { env })`).toMatch(bareServerSpawn);
+    const verb = "restart";
+    expect(`execFileSync(HC, ["server", "${verb}"], { env })`).toMatch(bareServerSpawn);
     expect(source("helpers/hc-scratch.ts")).toMatch(/const args = \["server", attempt === 1 \? verb : "start"\];/);
   });
 });

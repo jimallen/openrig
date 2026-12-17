@@ -2586,7 +2586,7 @@ export class SeatLifecycleService {
       };
     }
     // Stopped on purpose only when the stop was asked for and the kill confirmed; an internal replacement stop or an unconfirmed kill still exits.
-    const persisted: PersistedEvent = this.seatWriter.recordManagedStop(seatId(seat.rigId, seat.logicalId), session.id, Boolean(recordStopIntent && kill.ok), {
+    const persisted: PersistedEvent = this.seatWriter.recordManagedStop(seatId(seat.rigId, seat.logicalId), session.id, (recordStopIntent && kill.ok), {
       type: "session.stopped",
       rigId: seat.rigId,
       nodeId: seat.nodeId,

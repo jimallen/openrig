@@ -463,7 +463,7 @@ describe("S14 owner notifications — system notices, not remembered tags", () =
         }));
       }
       postCalls++;
-      landedText = String((JSON.parse(typeof init?.body === "string" ? init.body : "{}") as { text?: string }).text ?? "");
+      landedText = ((JSON.parse(typeof init?.body === "string" ? init.body : "{}") as { text?: string }).text ?? "");
       return Promise.resolve(new Response(JSON.stringify({ ok: true }), {
         status: 200,
         headers: { "content-type": "application/json" },

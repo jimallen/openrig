@@ -5601,7 +5601,7 @@ describe("RestoreOrchestrator", () => {
       const tmux = mockTmuxForReconciler();
       vi.mocked(mockOf(tmux, "hasSession")).mockResolvedValue(true);
       vi.mocked(mockOf(tmux, "getPaneCommand")).mockResolvedValue("bash");
-      vi.mocked(mockOf(tmux, "capturePaneContent")).mockResolvedValue(String(content));
+      vi.mocked(mockOf(tmux, "capturePaneContent")).mockResolvedValue(content);
       const seeded = seedFailedAttempt({ runtime: "codex", restoreOutcome: "attention_required", withResumeToken: true });
       const oldEvent = db.prepare("SELECT payload FROM events WHERE type = 'restore.completed'").get();
       const listProcesses = () => Promise.resolve([
@@ -5624,7 +5624,7 @@ describe("RestoreOrchestrator", () => {
       const tmux = mockTmuxForReconciler();
       vi.mocked(mockOf(tmux, "hasSession")).mockResolvedValue(true);
       vi.mocked(mockOf(tmux, "getPaneCommand")).mockResolvedValue("sh");
-      vi.mocked(mockOf(tmux, "capturePaneContent")).mockResolvedValue(String(content));
+      vi.mocked(mockOf(tmux, "capturePaneContent")).mockResolvedValue(content);
       const seeded = seedFailedAttempt({ restoreOutcome: "attention_required", withResumeToken: true });
       const oldEvent = db.prepare("SELECT payload FROM events WHERE type = 'restore.completed'").get();
       const result = await createOrchestrator({ tmux, listProcesses: () => Promise.resolve(managedClaudeRows("tok-abc-123")) }).reconcileNodeRuntimeTruth(seeded.rig.id, seeded.nodeId);
@@ -6387,7 +6387,7 @@ describe("RestoreOrchestrator", () => {
       expect(result.ok).toBe(true);
       if (!result.ok) return;
       expect(must(result.result.nodes[0]).status).toBe("resumed");
-      const allSent = vi.mocked(mockOf(tmux, "sendText")).mock.calls.map((c) => String(c[1]));
+      const allSent = vi.mocked(mockOf(tmux, "sendText")).mock.calls.map((c) => c[1]);
       expect(allSent.every((s) => !s.includes("OpenRig session identity:"))).toBe(true);
       expect((db.prepare("SELECT startup_actions_json FROM node_startup_context WHERE node_id=?").get(node.id) as {startup_actions_json:string}).startup_actions_json).toContain("guard03-test-identity");
     });

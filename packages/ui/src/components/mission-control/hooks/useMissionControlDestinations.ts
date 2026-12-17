@@ -22,7 +22,7 @@ async function fetchDestinations(): Promise<MissionControlDestinationsResult> {
   return (await res.json()) as MissionControlDestinationsResult;
 }
 
-export function useMissionControlDestinations(enabled: boolean): UseQueryResult<MissionControlDestinationsResult, Error> {
+export function useMissionControlDestinations(enabled: boolean): UseQueryResult<MissionControlDestinationsResult> {
   return useQuery({
     queryKey: ["mission-control", "destinations"],
     queryFn: fetchDestinations,

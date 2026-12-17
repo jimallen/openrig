@@ -390,7 +390,7 @@ describe("OPR.0.5.6.14 — the delivery ledger is universal and consulted", () =
         // must appear in later reconcile scans (that is the whole repair story).
         try {
           const body = JSON.parse(typeof init?.body === "string" ? init.body : "{}") as { text?: string };
-          postedTexts.push({ text: String(body.text ?? ""), ts: "1234.5678" });
+          postedTexts.push({ text: (body.text ?? ""), ts: "1234.5678" });
         } catch { /* non-JSON body: scan stays empty */ }
         return Promise.resolve(new Response(JSON.stringify({ ok: true, ts: "1234.5678", channel: "C1" }), { status: 200, headers: { "content-type": "application/json" } }));
       }

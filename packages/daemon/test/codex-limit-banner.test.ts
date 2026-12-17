@@ -23,6 +23,7 @@ import { activityTimeOf, instantOf, parseInstant, timeTextOf } from "../src/doma
 import type Database from "better-sqlite3";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { psCommand, type PsDeps } from "../../cli/src/commands/ps.js";
+import { DaemonClient } from "../../cli/src/client.js";
 import { STATE_FILE } from "../../cli/src/daemon-lifecycle.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import type { NodeInventoryEntry } from "../src/domain/node-inventory-types.js";
@@ -586,9 +587,15 @@ describe("codex-limit-banner — store mapping and seat status", () => {
             readFile: () => JSON.stringify({ pid: 1, port: 1, db: "fixture.sqlite", startedAt: NOW.toISOString() }),
             isProcessAlive: () => true, fetch: () => Promise.resolve(stubOf<Response>({ ok: true })),
           }),
-          clientFactory: () => stubOf<ReturnType<NonNullable<PsDeps["clientFactory"]>>>({ get: <T = unknown>(path: string) => Promise.resolve({ status: 200, data: (path.includes("/nodes")
-            ? [{ canonicalSessionName: sessionName, logicalId: "dev.qa", agentActivity: must(out[0]).agentActivity }]
-            : [{ rigId: "fixture", rigName: "test-rig", status: "running" }]) as T }) }),
+          clientFactory: () => new DaemonClient("http://127.0.0.1:1", {
+            fetchImpl: (input) => {
+              const reqUrl = new URL(typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url);
+              const payload = reqUrl.pathname.includes("/nodes")
+                ? [{ canonicalSessionName: sessionName, logicalId: "dev.qa", agentActivity: must(out[0]).agentActivity }]
+                : [{ rigId: "fixture", rigName: "test-rig", status: "running" }];
+              return Promise.resolve(new Response(JSON.stringify(payload), { status: 200, headers: { "Content-Type": "application/json" } }));
+            },
+          }),
         }).parseAsync(["node", "rig", "--nodes", "--active", "--json", "--rig", "test-rig"]);
         expect.soft(JSON.parse(String(must(log.mock.calls[0])[0]))).toMatchObject(limit
           ? { totalNodes: 0, entries: [] } : { totalNodes: 1, entries: [{ canonicalSessionName: sessionName }] });
@@ -646,9 +653,15 @@ describe("codex-limit-banner — store mapping and seat status", () => {
             readFile: () => JSON.stringify({ pid: 1, port: 1, db: "fixture.sqlite", startedAt: NOW.toISOString() }),
             isProcessAlive: () => true, fetch: () => Promise.resolve(stubOf<Response>({ ok: true })),
           }),
-          clientFactory: () => stubOf<ReturnType<NonNullable<PsDeps["clientFactory"]>>>({ get: <T = unknown>(path: string) => Promise.resolve({ status: 200, data: (path.includes("/nodes")
-            ? [{ canonicalSessionName: sessionName, logicalId: "dev.qa", agentActivity: recovered }]
-            : [{ rigId: "fixture", rigName: "test-rig", status: "running" }]) as T }) }),
+          clientFactory: () => new DaemonClient("http://127.0.0.1:1", {
+            fetchImpl: (input) => {
+              const reqUrl = new URL(typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url);
+              const payload = reqUrl.pathname.includes("/nodes")
+                ? [{ canonicalSessionName: sessionName, logicalId: "dev.qa", agentActivity: recovered }]
+                : [{ rigId: "fixture", rigName: "test-rig", status: "running" }];
+              return Promise.resolve(new Response(JSON.stringify(payload), { status: 200, headers: { "Content-Type": "application/json" } }));
+            },
+          }),
         }).parseAsync(["node", "rig", "--nodes", "--active", "--json", "--rig", "test-rig"]);
         expect.soft(JSON.parse(String(must(log.mock.calls[0])[0]))).toMatchObject({ totalNodes: 1, entries: [{ canonicalSessionName: sessionName, agentActivity: { state: "running" } }] });
       } finally { log.mockRestore(); }

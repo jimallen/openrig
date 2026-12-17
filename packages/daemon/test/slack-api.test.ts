@@ -5,6 +5,7 @@ import {
   verifyScopes,
   verifyChannelMembership,
   openSocketConnection,
+  fetchRecentMessageTexts,
   type SlackTransport,
 } from "../src/domain/gateway/slack/slack-api.js";
 import { slackTransportFromFetch } from "../src/adapters/slack-http-transport.js";
@@ -110,5 +111,33 @@ describe("Slice-11 slack-api — channel membership + socket (item 5, inbound)",
     const r = await openSocketConnection("xoxb-wrong", transport);
     expect(r.ok).toBe(false);
     expect(r.error).toBe("not_allowed_token_type");
+  });
+
+  it("fetchRecentMessageTexts preserves String(text/ts ?? '') coercion for non-string Slack JSON primitives (R49 F2)", async () => {
+    const transport = fakeSlack({
+      methods: {
+        "conversations.history": {
+          json: {
+            ok: true,
+            messages: [
+              { text: 123, ts: 456 },
+              { text: false, ts: true },
+              { text: null, ts: undefined },
+              { text: "plain", ts: "1700.1" },
+            ],
+            has_more: false,
+          },
+        },
+      },
+    });
+    const r = await fetchRecentMessageTexts("xoxb-t", "C1", undefined, transport, 10);
+    expect(r.ok).toBe(true);
+    expect(r.texts).toEqual(["123", "false", "", "plain"]);
+    expect(r.messages).toEqual([
+      { text: "123", ts: "456" },
+      { text: "false", ts: "true" },
+      { text: "", ts: "" },
+      { text: "plain", ts: "1700.1" },
+    ]);
   });
 });

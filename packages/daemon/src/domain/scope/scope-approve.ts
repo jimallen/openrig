@@ -300,7 +300,10 @@ export class ScopeApproveService {
     let lockedArtifacts: ReturnType<typeof derivePlanLockArtifacts> | undefined;
     if (isPlanLock) {
       const explicit = Array.isArray(input.lockedArtifacts)
-        ? input.lockedArtifacts.map((p) => String(p).trim()).filter((p) => p.length > 0)
+        ? input.lockedArtifacts.map((p) => {
+          const rawP: unknown = p;
+          return String(rawP).trim();
+        }).filter((p) => p.length > 0)
         : [];
       if (explicit.length > 0) {
         lockedArtifacts = resolveExplicitPlanLockArtifacts(this.deps.fileIo.reader, explicit, resolved, input.scopePath);

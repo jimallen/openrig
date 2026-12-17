@@ -1476,7 +1476,7 @@ function upsertCodexProjectTrust(content: string, projectPath: string): string {
     lines.splice(headerIndex + 1, 0, 'trust_level = "trusted"');
   }
 
-  return `${lines.join("\n").replace(/\n*$/, "\n")}`;
+  return lines.join("\n").replace(/\n*$/, "\n");
 }
 
 export function isCodex013xOrLater(version: string): boolean {

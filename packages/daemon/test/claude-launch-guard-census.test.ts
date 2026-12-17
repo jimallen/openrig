@@ -173,8 +173,8 @@ describe("OF-250 census: every Claude launch command is built through operationa
   });
 
   it("the population is the 7 launch sites: 3 managed (fork, fresh/resume, restore) and 4 classic (fork, resume, fresh, restore)", () => {
-    expect(launchSites.filter((s) => s.kind === "managed").map((s) => `${s.file}`).sort()).toEqual(["adapters/claude-code-adapter.ts", "adapters/claude-code-adapter.ts", "adapters/claude-resume.ts"]);
-    expect(launchSites.filter((s) => s.kind === "classic").map((s) => `${s.file}`).sort()).toEqual(["adapters/claude-code-adapter.ts", "adapters/claude-code-adapter.ts", "adapters/claude-code-adapter.ts", "adapters/claude-resume.ts"]);
+    expect(launchSites.filter((s) => s.kind === "managed").map((s) => s.file).sort()).toEqual(["adapters/claude-code-adapter.ts", "adapters/claude-code-adapter.ts", "adapters/claude-resume.ts"]);
+    expect(launchSites.filter((s) => s.kind === "classic").map((s) => s.file).sort()).toEqual(["adapters/claude-code-adapter.ts", "adapters/claude-code-adapter.ts", "adapters/claude-code-adapter.ts", "adapters/claude-resume.ts"]);
   });
 
   it("every launch site is built from operationalLaunchArg(s)", () => {

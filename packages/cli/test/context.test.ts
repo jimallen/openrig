@@ -678,4 +678,40 @@ describe("rig context get malformed HTTP 200 JSON null responses", () => {
       await new Promise<void>((resolve) => { nullServer.close(() => { resolve(); }); });
     }
   });
+
+  it("context list coerces numeric version from daemon JSON without crashing (R49)", async () => {
+    const srv = http.createServer((_req, res) => {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify([{
+        id: "pack-1",
+        kind: "context-pack",
+        name: "starter",
+        version: 2,
+        purpose: null,
+        taxonomy: "guide",
+        sourceType: "builtin",
+        sourcePath: "/tmp/pack",
+        relativePath: "packs/starter",
+        updatedAt: "2026-05-04T00:00:00Z",
+        manifestEstimatedTokens: null,
+        derivedEstimatedTokens: 100,
+        files: [],
+      }]));
+    });
+    await new Promise<void>((resolve) => { srv.listen(0, "127.0.0.1", () => { resolve(); }); });
+    const addr = srv.address() as { port: number };
+    try {
+      const root = new Command("rig");
+      root.exitOverride();
+      root.addCommand(contextCommand(runningDeps(addr.port)));
+      const res = await captureLogs(async () => {
+        await root.parseAsync(["node", "rig", "context", "list"]);
+      });
+      expect(res.exitCode).toBeUndefined();
+      expect(res.errLogs).toEqual([]);
+      expect(res.logs.join("\n")).toContain("v2");
+    } finally {
+      await new Promise<void>((resolve) => { srv.close(() => { resolve(); }); });
+    }
+  });
 });

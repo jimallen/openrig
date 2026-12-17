@@ -211,7 +211,7 @@ describe("Specs CLI", () => {
       for (const json of [false, true]) {
         const program = new Command().addCommand(specsCommand(runningDeps((previewServer.address() as { port: number }).port)));
         const { logs, exitCode } = await captureLogs(() => program.parseAsync([
-          "node", "rig", "specs", "preview", entry.id, "--kind", String(kind), ...(json ? ["--json"] : []),
+          "node", "rig", "specs", "preview", entry.id, "--kind", kind, ...(json ? ["--json"] : []),
         ]).then(() => { /* noop */ }));
         expect(exitCode).toBeUndefined();
         const output = logs.join("\n");

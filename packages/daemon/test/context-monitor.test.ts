@@ -274,7 +274,7 @@ describe("ContextMonitor", () => {
     writeUsage(90, now - 600_001); // the pre-compact reading, never refreshed
     for (let i = 0; i < 4; i++) await monitor.pollOnce();
     expect(send).toHaveBeenCalledTimes(5);
-    const texts = send.mock.calls.slice(2).map((call) => String(call[1]));
+    const texts = send.mock.calls.slice(2).map((call) => call[1]);
     expect(texts[0]).toContain("OpenRig post-compaction turn boundary.");
     expect(texts[1]).toContain("restoring this Claude session after compaction");
     expect(texts[2]).toContain("Now audit your compaction restore");

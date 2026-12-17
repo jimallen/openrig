@@ -68,7 +68,7 @@ async function fetchMission(missionId: string, hostId: string): Promise<MissionD
   return (await res.json()) as MissionDataResponse;
 }
 
-export function useMission(missionId: string | null): UseQueryResult<MissionDataResponse | MissionUnavailable, Error> {
+export function useMission(missionId: string | null): UseQueryResult<MissionDataResponse | MissionUnavailable> {
   const hostId = useSelectedHostId();
   return useQuery({
     queryKey: ["mission", "detail", missionId, hostId],

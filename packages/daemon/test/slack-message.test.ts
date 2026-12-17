@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { buildOutboundMessage, buildImageBlocks, containsSecret, redactSecrets, SLACK_SECTION_CAP, SLACK_TEXT_CAP } from "../src/domain/gateway/slack/message.js";
+import { buildOutboundMessage, buildImageBlocks, containsSecret, redactSecrets, reconcileToken, SLACK_SECTION_CAP, SLACK_TEXT_CAP } from "../src/domain/gateway/slack/message.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { must } from "./helpers/must.js";
 
@@ -337,5 +337,106 @@ describe("#1013 — a workflow gate parked on a human seat renders the question,
     const m = buildOutboundMessage(gateRow, opts);
     expect(m.text).toContain("Workflow tianqi-mission · instance 01M4EXAMPLEINSTANCE");
     expect(m.text).not.toContain("step ");
+  });
+});
+
+describe("R49c outbound Slack rendering coercion parity on non-string payload fields", () => {
+  const opts = { sourceLabel: "vm-openrig-build" };
+  const inputCases: { label: string; value: unknown; expectedStr: string; expectedFallback: (fb: string) => string }[] = [
+    { label: "number", value: 123, expectedStr: "123", expectedFallback: () => "123" },
+    { label: "boolean", value: true, expectedStr: "true", expectedFallback: () => "true" },
+    { label: "object", value: { x: 1 }, expectedStr: "[object Object]", expectedFallback: () => "[object Object]" },
+    { label: "null", value: null, expectedStr: "null", expectedFallback: (fb) => fb },
+    { label: "undefined", value: undefined, expectedStr: "undefined", expectedFallback: (fb) => fb },
+    { label: "string", value: "plain.txt", expectedStr: "plain.txt", expectedFallback: () => "plain.txt" },
+  ];
+
+  it("buildImageBlocks coerces non-string imageUrl and altText across all input classes without throwing", () => {
+    for (const c of inputCases) {
+      const blocks = buildImageBlocks([
+        { imageUrl: "https://example.invalid/pic.png", altText: c.value as string },
+        { imageUrl: c.value as string, altText: "bad-url" },
+      ]);
+      expect(blocks, c.label).toHaveLength(1);
+      expect((blocks[0] as { alt_text: string }).alt_text, c.label).toBe(c.expectedFallback("attachment"));
+    }
+    const rawUrlObj: unknown = new URL("https://example.invalid/obj.png");
+    const objBlocks = buildImageBlocks([{ imageUrl: rawUrlObj as string, altText: "url-obj" }]);
+    expect(objBlocks).toHaveLength(1);
+    expect((objBlocks[0] as { image_url: unknown }).image_url).toBe("https://example.invalid/obj.png");
+  });
+
+  it("reconcileToken coerces non-string decisionId across all input classes without throwing", () => {
+    for (const c of inputCases) {
+      expect(reconcileToken(c.value as string), c.label).toBe(`(or-mark:${c.expectedStr})`);
+    }
+  });
+
+  it("buildOutboundMessage coerces non-string summary and body across all input classes without throwing", () => {
+    for (const c of inputCases) {
+      const m = buildOutboundMessage(
+        {
+          qitemId: mintQitemId("qitem-r49c"),
+          summary: c.value as string,
+          body: c.value as string,
+          destinationSession: "human@kernel",
+        },
+        opts,
+      );
+      expect(m.text, `${c.label} summary`).toContain(`*${c.expectedFallback("(no summary)")}*`);
+      if (c.value !== null && c.value !== undefined) {
+        expect(m.text, `${c.label} body`).toContain(c.expectedStr);
+      }
+    }
+  });
+
+  it("buildOutboundMessage coerces non-string human-gate summary and evidenceRef without throwing", () => {
+    const gateTags = ["workflow", "gate", "workflow:demo", "instance:01M4DEMO"];
+    for (const c of inputCases) {
+      const m = buildOutboundMessage(
+        {
+          qitemId: mintQitemId("qitem-r49c-gate"),
+          summary: c.value as string,
+          body: "Workflow step: approve\nInstance: 01M4DEMO",
+          state: "blocked",
+          evidenceRef: c.value as string,
+          tags: gateTags,
+          destinationSession: "human@kernel",
+        },
+        opts,
+      );
+      expect(m.text, `${c.label} gate summary`).toContain(`*${c.expectedFallback("(no summary)")}*`);
+      if (c.value !== null && c.value !== undefined) {
+        expect(m.text, `${c.label} gate context`).toContain("Workflow demo · instance 01M4DEMO");
+        expect(m.text, `${c.label} gate evidence`).toContain(`Evidence: ${c.expectedStr}`);
+      } else {
+        expect(m.text, `${c.label} non-gate fallback`).not.toContain("Evidence:");
+      }
+    }
+  });
+
+  it("R49d F1: buildOutboundMessage preserves original-base behavior for opts.attribution.session across all input classes", () => {
+    const baseRow = { qitemId: mintQitemId("qitem-r49d"), summary: "ok", body: "b", destinationSession: "human@kernel" };
+    // Truthy non-strings threw out.replace is not a function at base 1558a472c8 (no String() wrapper on attribution.session).
+    for (const bad of [123, true, { x: 1 }] as unknown[]) {
+      expect(() => buildOutboundMessage(baseRow, {
+        sourceLabel: "vm-fallback",
+        attribution: { seat: "dev-impl", session: bad as string },
+      })).toThrow(/replace is not a function/);
+    }
+    // Falsy values fall back to opts.sourceLabel.
+    for (const falsy of [0, false, null, undefined, ""] as unknown[]) {
+      const m = buildOutboundMessage(baseRow, {
+        sourceLabel: "vm-fallback",
+        attribution: { seat: "dev-impl", session: falsy as string },
+      });
+      expect(m.text).toContain("from vm-fallback");
+    }
+    // Ordinary non-empty string renders verbatim.
+    const ok = buildOutboundMessage(baseRow, {
+      sourceLabel: "vm-fallback",
+      attribution: { seat: "dev-impl", session: "dev-impl@openrig" },
+    });
+    expect(ok.text).toContain("from dev-impl@openrig");
   });
 });

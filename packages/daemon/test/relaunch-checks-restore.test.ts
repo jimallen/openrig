@@ -66,7 +66,7 @@ describe("o9o.71: rig up --existing --fresh judges each fresh seat's leases", ()
     });
     const answer: unknown = await res.json();
 
-    const started = createSession.mock.calls.map((call) => String(call[0]));
+    const started = createSession.mock.calls.map((call) => call[0]);
     expect(started).not.toContain("dev-impl@lease-rig");
     expect(started).toContain("dev-qa@lease-rig");
     // The leased seat's own row says why: the restore's refusal, not some other failure carrying the same words.
@@ -87,7 +87,7 @@ describe("o9o.71: rig up --existing --fresh judges each fresh seat's leases", ()
     });
     const body = JSON.stringify(await res.json());
 
-    expect(createSession.mock.calls.map((call) => String(call[0]))).toContain("dev-impl@unread-rig");
+    expect(createSession.mock.calls.map((call) => call[0])).toContain("dev-impl@unread-rig");
     expect(body).toContain("its leases were not judged");
   });
 
@@ -134,7 +134,7 @@ describe("o9o.71: rig up --existing --fresh judges each fresh seat's leases", ()
     expect(forecast["dev.qa"]).toMatchObject({ intendedAction: "fresh-primed" });
 
     const applied: unknown = await (await up(rig, { freshLogicalIds: ["dev.impl", "dev.qa"] })).json();
-    const started = createSession.mock.calls.map((call) => String(call[0]));
+    const started = createSession.mock.calls.map((call) => call[0]);
     expect(started).not.toContain(leased);
     expect(started).toContain(`dev-qa@${rig.name}`);
     expect(seatRow(applied, "dev.impl")).toMatchObject({ status: "failed", errorCode: "relaunch_check_held" });

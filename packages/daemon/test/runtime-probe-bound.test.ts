@@ -211,8 +211,8 @@ describe("boundedProbeExec", () => {
     const failed: unknown = await exec("printf oops >&2; exit 3").catch((e: unknown) => e);
     expect(failed).toBeInstanceOf(Error);
     expect(failed).not.toBeInstanceOf(ProbeTimeoutError);
-    expect(String((failed as Error).message)).toContain("exit 3");
-    expect(String((failed as Error).message)).toContain("oops");
+    expect((failed as Error).message).toContain("exit 3");
+    expect((failed as Error).message).toContain("oops");
   });
 
   it("closes stdin: a probe that waits for input reads EOF instead of hanging", async () => {

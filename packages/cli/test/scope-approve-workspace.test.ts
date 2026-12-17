@@ -28,7 +28,7 @@ vi.mock("../src/client.js", async () => {
   return {
     ...actual,
     DaemonClient: class {
-      post<T>(p: string, body: Record<string, unknown>): Promise<{ status: number; data: T }> {
+      post(p: string, body: Record<string, unknown>): Promise<{ status: number; data: Record<string, unknown> }> {
         posted.push({ path: p, body });
         return Promise.resolve({
           status: 201,
@@ -41,7 +41,7 @@ vi.mock("../src/client.js", async () => {
             approvedAt: "2026-10-08T00:00:00.000Z",
             onBehalfOf: null,
             actionId: "act-1",
-          } as T,
+          },
         });
       }
     },

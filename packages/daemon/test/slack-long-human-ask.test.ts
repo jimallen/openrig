@@ -45,9 +45,9 @@ type ChannelPost = Post & { channel: string; ts: string };
 type PostedPartFn = (item: { qitemId: string }, ts: string, rootTs: string, channel?: string) => void;
 type TransportFailedFn = NonNullable<Parameters<typeof subsystemSlackDeliver>[0]["onTransportFailed"]>;
 
-function parseBody<T>(init?: RequestInit): T {
+function parseBody(init?: RequestInit): Post {
   const raw = typeof init?.body === "string" ? init.body : "";
-  return JSON.parse(raw) as T;
+  return JSON.parse(raw) as Post;
 }
 
 describe("long human asks (#897)", () => {
@@ -63,7 +63,7 @@ describe("long human asks (#897)", () => {
   const decision = (id: string, payload: Record<string, unknown>): OutboundDecision =>
     ({ kind: "outbound_decision", decisionId: id, op: "post_message", entityBindingRef: request.destinationSession, payload: { ...request, qitemId: `q-${id}`, ...payload } });
   const recorder = (posts: Post[]): SlackTransport => slackTransportFromFetch((_url, init) => {
-    posts.push(parseBody<Post>(init));
+    posts.push(parseBody(init));
     return Promise.resolve(reply({ ok: true, ts: `${String(posts.length)}.1` }));
   });
 
@@ -122,7 +122,7 @@ describe("long human asks (#897)", () => {
       if (!url.endsWith("chat.postMessage")) return Promise.resolve(reply({ ok: true, messages: posted }));
       calls++;
       if (calls === 3) return Promise.reject(new Error("synthetic timeout"));
-      const msg: PostedMsg = { ...parseBody<Post>(init), ts: `${String(calls)}.1` };
+      const msg: PostedMsg = { ...parseBody(init), ts: `${String(calls)}.1` };
       posted.push(msg);
       return Promise.resolve(reply({ ok: true, ts: msg.ts }));
     });
@@ -141,7 +141,7 @@ describe("long human asks (#897)", () => {
       if (!url.endsWith("chat.postMessage")) return Promise.resolve(reply({ ok: true, messages: posted }));
       calls++;
       if (calls === 3) return Promise.reject(new Error("synthetic 429"));
-      const msg: PostedMsg = { ...parseBody<Post>(init), ts: `${String(calls)}.1` };
+      const msg: PostedMsg = { ...parseBody(init), ts: `${String(calls)}.1` };
       posted.push(msg);
       return Promise.resolve(reply({ ok: true, ts: msg.ts }));
     });
@@ -183,7 +183,7 @@ describe("long human asks (#897)", () => {
     const posted: Post[] = [];
     const transport: SlackTransport = slackTransportFromFetch((url, init) => {
       if (!url.endsWith("chat.postMessage")) return Promise.resolve(reply({ ok: true, messages: posted }));
-      const msg: PostedMsg = { ...parseBody<Post>(init), ts: `${String(posted.length + 1)}.1` };
+      const msg: PostedMsg = { ...parseBody(init), ts: `${String(posted.length + 1)}.1` };
       posted.push(msg);
       return Promise.resolve(reply({ ok: true, ts: msg.ts }));
     });
@@ -209,7 +209,7 @@ describe("long human asks (#897)", () => {
     const transport: SlackTransport = slackTransportFromFetch((url, init) => {
       if (!url.endsWith("chat.postMessage")) return Promise.resolve(reply({ ok: true, messages: posted }));
       if (++calls === 1) return Promise.reject(new Error("synthetic timeout before the post landed"));
-      const msg: PostedMsg = { ...parseBody<Post>(init), ts: `${String(calls)}.1` };
+      const msg: PostedMsg = { ...parseBody(init), ts: `${String(calls)}.1` };
       posted.push(msg);
       return Promise.resolve(reply({ ok: true, ts: msg.ts }));
     });
@@ -248,7 +248,7 @@ describe("long human asks (#897)", () => {
     const transport: SlackTransport = slackTransportFromFetch((url, init) => {
       if (!url.endsWith("chat.postMessage")) return Promise.resolve(reply({ ok: true, messages: posted }));
       if (++calls === 1) return Promise.reject(new Error("synthetic timeout before the post landed"));
-      const msg: PostedMsg = { ...parseBody<Post>(init), ts: `${String(calls)}.1` };
+      const msg: PostedMsg = { ...parseBody(init), ts: `${String(calls)}.1` };
       posted.push(msg);
       return Promise.resolve(reply({ ok: true, ts: msg.ts }));
     });
@@ -269,7 +269,7 @@ describe("long human asks (#897)", () => {
     let calls = 0;
     const transport: SlackTransport = slackTransportFromFetch((url, init) => {
       if (!url.endsWith("chat.postMessage")) return Promise.resolve(reply({ ok: true, messages: posted }));
-      const msg: PostedMsg = { ...parseBody<Post>(init), ts: `${String(++calls)}.1` };
+      const msg: PostedMsg = { ...parseBody(init), ts: `${String(++calls)}.1` };
       posted.push(msg);
       if (calls === 1) return Promise.reject(new Error("synthetic timeout after the post landed"));
       return Promise.resolve(reply({ ok: true, ts: msg.ts }));
@@ -356,7 +356,7 @@ describe("long human asks (#897)", () => {
       // One readable page that says there is more, with no cursor: the scan can't rule the message in or out.
       if (!url.endsWith("chat.postMessage")) return Promise.resolve(reply({ ok: true, messages: [], has_more: true }));
       if (++calls === 1) return Promise.reject(new Error("synthetic timeout; the post may or may not have landed"));
-      const msg: PostedMsg = { ...parseBody<Post>(init), ts: `${String(calls)}.1` };
+      const msg: PostedMsg = { ...parseBody(init), ts: `${String(calls)}.1` };
       posted.push(msg);
       return Promise.resolve(reply({ ok: true, ts: msg.ts }));
     });
@@ -378,7 +378,7 @@ describe("long human asks (#897)", () => {
     const transport: SlackTransport = slackTransportFromFetch((url, init) => {
       if (!url.endsWith("chat.postMessage")) return Promise.resolve(reply({ ok: true, messages: posted }));
       if (++calls === 2) return Promise.reject(new Error("synthetic timeout before the reply landed"));
-      const msg: PostedMsg = { ...parseBody<Post>(init), ts: `${String(calls)}.1` };
+      const msg: PostedMsg = { ...parseBody(init), ts: `${String(calls)}.1` };
       posted.push(msg);
       return Promise.resolve(reply({ ok: true, ts: msg.ts }));
     });
@@ -425,7 +425,7 @@ describe("long human asks (#897)", () => {
     let calls = 0;
     const lostResponse: SlackTransport = slackTransportFromFetch((url, init) => {
       if (!url.endsWith("chat.postMessage")) return Promise.resolve(reply({ ok: true, messages: landed }));
-      const msg: PostedMsg = { ...parseBody<Post>(init), ts: `${String(++calls)}.1` };
+      const msg: PostedMsg = { ...parseBody(init), ts: `${String(++calls)}.1` };
       landed.push(msg);
       if (calls === 1) return Promise.reject(new Error("synthetic timeout after the post landed"));
       return Promise.resolve(reply({ ok: true, ts: msg.ts }));
@@ -450,7 +450,7 @@ describe("long human asks (#897)", () => {
     const transport: SlackTransport = slackTransportFromFetch((url, init) => {
       if (!url.endsWith("chat.postMessage")) return Promise.resolve(reply({ ok: true, messages: posted }));
       if (++calls === 2) return Promise.reject(new Error("synthetic timeout before the reply landed"));
-      const msg: PostedMsg = { ...parseBody<Post>(init), ts: `${String(calls)}.1` };
+      const msg: PostedMsg = { ...parseBody(init), ts: `${String(calls)}.1` };
       posted.push(msg);
       return Promise.resolve(reply({ ok: true, ts: msg.ts }));
     });

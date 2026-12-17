@@ -39,7 +39,7 @@ async function fetchRoots(): Promise<FilesRootsResponse | FilesUnavailable> {
   return (await res.json()) as FilesRootsResponse;
 }
 
-export function useFilesRoots(opts?: { enabled?: boolean | undefined }): UseQueryResult<FilesRootsResponse | FilesUnavailable, Error> {
+export function useFilesRoots(opts?: { enabled?: boolean | undefined }): UseQueryResult<FilesRootsResponse | FilesUnavailable> {
   return useQuery({
     queryKey: ["files", "roots"],
     queryFn: fetchRoots,
@@ -73,7 +73,7 @@ async function fetchList(root: string, path: string): Promise<FilesListResponse>
   return (await res.json()) as FilesListResponse;
 }
 
-export function useFilesList(root: string | null, path: string | null): UseQueryResult<FilesListResponse, Error> {
+export function useFilesList(root: string | null, path: string | null): UseQueryResult<FilesListResponse> {
   return useQuery({
     queryKey: ["files", "list", root, path],
     queryFn: () => {
@@ -146,7 +146,7 @@ async function fetchRead(root: string, path: string): Promise<FilesReadResponse>
   return (await res.json()) as FilesReadResponse;
 }
 
-export function useFilesRead(root: string | null, path: string | null): UseQueryResult<FilesReadResponse, Error> {
+export function useFilesRead(root: string | null, path: string | null): UseQueryResult<FilesReadResponse> {
   return useQuery({
     queryKey: ["files", "read", root, path],
     queryFn: () => {
@@ -209,7 +209,7 @@ async function postWrite(req: FileWriteRequest): Promise<FileWriteResult> {
   return (await res.json()) as FileWriteSuccess;
 }
 
-export function useFilesWrite(): UseMutationResult<FileWriteResult, Error, FileWriteRequest, unknown> {
+export function useFilesWrite(): UseMutationResult<FileWriteResult, Error, FileWriteRequest> {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: postWrite,

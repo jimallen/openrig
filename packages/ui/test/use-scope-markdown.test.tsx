@@ -93,7 +93,7 @@ describe("useScopeMarkdown — production wire honors arbitrary filename", () =>
     );
     await waitFor(() => { expect(result.current.isLoading).toBe(false); });
     expect(result.current.content).toContain("# Getting Started");
-    const readCall = fetchSpy.mock.calls.find((c) => String(c[0]).startsWith("/api/files/read"));
+    const readCall = fetchSpy.mock.calls.find((c) => c[0].startsWith("/api/files/read"));
     expect(readCall).toBeDefined();
     if (!readCall) throw new Error("expected /api/files/read call");
     const url = new URL(`http://localhost${readCall[0]}`);
@@ -148,7 +148,7 @@ describe("useScopeMarkdown — production wire honors arbitrary filename", () =>
     expect(result.current.unavailable).toBe(true);
     expect(result.current.content).toBeNull();
     expect(result.current.resolved).toBeNull();
-    expect(fetchSpy.mock.calls.filter(([u]) => String(u).startsWith("/api/files/"))).toEqual([]);
+    expect(fetchSpy.mock.calls.filter(([u]) => u.startsWith("/api/files/"))).toEqual([]);
   });
 
   it("returns unavailable=true when file is missing on disk (404 from /api/files/read)", async () => {

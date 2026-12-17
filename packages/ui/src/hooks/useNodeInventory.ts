@@ -92,7 +92,7 @@ async function fetchNodeInventory(rigId: string, hostId: string): Promise<NodeIn
   return (await res.json()) as NodeInventoryEntry[];
 }
 
-export function useNodeInventory(rigId: string | null): UseQueryResult<NodeInventoryEntry[], Error> {
+export function useNodeInventory(rigId: string | null): UseQueryResult<NodeInventoryEntry[]> {
   const hostId = useSelectedHostId();
   return useQuery({
     queryKey: ["rig", rigId, "nodes", hostId],

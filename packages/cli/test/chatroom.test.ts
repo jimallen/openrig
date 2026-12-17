@@ -596,7 +596,7 @@ describe("Chatroom CLI", () => {
 
   describe("chatroom wait across a slow or restarting daemon", () => {
     // Polls are mocked and timers faked, so the 3 s cadence and the deadline are exact.
-    async function waitWithPolls(timeout: string, poll: () => Promise<DaemonResponse<unknown>>, advanceMs: number) {
+    async function waitWithPolls(timeout: string, poll: () => Promise<DaemonResponse>, advanceMs: number) {
       vi.useFakeTimers();
       const get = vi.spyOn(DaemonClient.prototype, "get")
         .mockResolvedValueOnce({ status: 200, data: rigSummary })
@@ -615,7 +615,7 @@ describe("Chatroom CLI", () => {
     }
 
     it("retries a timed-out poll and returns what the next poll finds", async () => {
-      const results: (() => Promise<DaemonResponse<unknown>>)[] = [
+      const results: (() => Promise<DaemonResponse>)[] = [
         () => Promise.reject(new DaemonTimeoutError("The OpenRig daemon did not respond in time")),
         () => Promise.resolve({ status: 200, data: [chatMessages[0]] }),
       ];

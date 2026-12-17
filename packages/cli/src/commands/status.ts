@@ -102,7 +102,7 @@ export function statusCommand(depsOverride?: StatusDeps): Command {
     } | null>("/api/kernel/status").catch(() => null);
     if (kernelRes && handleStatusGuidedRefusal(kernelRes)) return;
 
-    const healthRes = await client.get<unknown>("/healthz").catch(() => null);
+    const healthRes = await client.get("/healthz").catch(() => null);
     if (healthRes && handleStatusGuidedRefusal(healthRes)) return;
 
     console.log(status.port !== undefined ? `Daemon running on port ${String(status.port)}` : "Daemon running");

@@ -107,7 +107,7 @@ function fitEncoded(digest: ViewDigest, maxBytes: number): ViewDigest {
   let total = jsonBytes(digest);
   if (total <= maxBytes) return digest;
   if (!digest.truncated) { digest.truncated = true; total = jsonBytes(digest); }
-  const dropLast = <T>(list: T[]): void => {
+  const dropLast = (list: unknown[]): void => {
     const item = list.pop();
     if (item === undefined) throw new Error("dropLast called on empty list");
     total -= jsonBytes(item) + (list.length > 0 ? 1 : 0);

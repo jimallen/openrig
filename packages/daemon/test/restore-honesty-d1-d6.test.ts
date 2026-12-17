@@ -235,7 +235,7 @@ describe("OPR.0.5.7.1 repair child — D1 four-way occupant truth + D6a uncondit
     if (result.ok) {
       const seat = result.result.nodes.find((n) => n.logicalId === "seat");
       expect(seat?.status).toBe("failed");
-      const err = seat && "error" in seat ? String(seat.error) : "";
+      const err = seat && "error" in seat ? seat.error : "";
       expect(err.length).toBeGreaterThan(0);
       for (const term of naming ?? []) expect(err).toContain(term);
     }

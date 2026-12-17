@@ -132,7 +132,7 @@ const respawnOriginal = tmux.respawnPane.bind(tmux);
 Object.defineProperty(tmux, "respawnPane", {
   configurable: true, writable: true,
   value: async (...args: Parameters<HcAdapter["respawnPane"]>) => {
-    const target = String(args[0]);
+    const target = args[0];
     const before = await originalCall<{ labels: Labels; state: string }>("terminal.get", { terminal: target }).catch(() => null);
     const seat = before?.labels["openrig.seat"] ?? target;
     note({ kind: "respawn-begin", seat, state: before?.state ?? null, held: held(before ? nodeOfLabels(before.labels) : null) });
