@@ -208,7 +208,7 @@ export class ComposeServicesAdapter implements ComposeServicesPort {
     const results: ComposeServiceStatus[] = [];
     for (const line of trimmed.split("\n")) {
       const l = line.trim();
-      if (!l?.startsWith("{")) continue;
+      if (!l.startsWith("{")) continue;
       try {
         const obj = JSON.parse(l) as Record<string, unknown>;
         results.push(this.mapServiceStatus(obj));
