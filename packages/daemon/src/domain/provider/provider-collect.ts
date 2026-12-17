@@ -13,6 +13,7 @@ import { assembleFourBlock, type RawSeatBinding } from "./provider-read-model.js
 import { claudeStatuslineSignals } from "./provider-signals.js";
 import type { FourBlockReadModel, ProviderAccount, ProviderSignal } from "./provider-types.js";
 import type { NodeLifecycleState } from "../lifecycle-state-types.js";
+import type { Instant } from "../time-values.js";
 
 /** One seat in the fleet (the universe to bind), sourced from node-inventory across rigs. */
 export interface ProviderSeat {
@@ -31,12 +32,12 @@ export interface ProviderCollectDeps {
   listSeats: () => ProviderSeat[];
   /** signals[] — empty until the live Codex/Claude/reactive collection lane is wired. */
   collectSignals?: (() => ProviderSignal[]) | undefined;
-  /** A real caller-provided clock; the read model's asOf (anomalies borrow it, never invented). */
-  now: () => string;
+  /** Single-snapshot wall-clock instant read by the caller (anomalies borrow it, never invented). */
+  asOf: Instant;
 }
 
 export function collectFourBlockReadModel(deps: ProviderCollectDeps): FourBlockReadModel {
-  const asOf = deps.now();
+  const { asOf } = deps;
   const { profiles, seats } = deps.readCodexAuth();
   const seatUniverse = deps.listSeats();
 

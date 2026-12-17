@@ -98,7 +98,7 @@ export class ProviderServiceImpl implements ProviderService {
         ...(this.deps.collectClaudeSignals?.() ?? []),
         ...collectReactiveSignals(),
       ],
-      now: () => asOf,
+      asOf,
     });
     // Slice 01: memory only. A read never starts a native probe (the wake ladder reads this every tick).
     const usageWindows = this.activeUsageWindows();

@@ -19,6 +19,7 @@ import { sqliteProviderSeatClaudeHome } from "../src/adapters/sqlite-provider-se
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { ensureCodexSeatHome } from "../src/domain/provider/codex/codex-seat-home.js";
+import { collectFourBlockReadModel } from "../src/domain/provider/provider-collect.js";
 import { ProviderServiceImpl } from "../src/domain/provider/provider-service-impl.js";
 import { CodexUsageWindows } from "../src/domain/provider/codex-usage-windows.js";
 import { ClaudeUsageWindows } from "../src/domain/provider/claude-usage-windows.js";
@@ -37,6 +38,7 @@ const DAEMON_ROOT = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
 
 const C6_FILES: readonly string[] = [
   "src/domain/provider/codex/codex-seat-home.ts",
+  "src/domain/provider/provider-collect.ts",
   "src/domain/provider/provider-service-impl.ts",
   "src/domain/provider/claude-auth-status-reader.ts",
   "src/domain/provider/claude-usage-reader.ts",
@@ -297,9 +299,53 @@ describe("43k2.76 C6: F106 fake-clock tests for no-seam provider sites", () => {
       db.close();
     }
   });
+
+  it("R98 F1: collectFourBlockReadModel takes asOf: Instant and ProviderServiceImpl.getReadModel reads Clock once per snapshot", async () => {
+    const fixedAsOf = parseInstant("2025-03-04T05:06:07.890Z");
+    const direct = collectFourBlockReadModel({
+      readCodexAuth: () => ({ profiles: ["work"], seats: [] }),
+      listSeats: () => [],
+      asOf: fixedAsOf,
+    });
+    expect(direct.accounts).toEqual([
+      { accountId: "work", label: "work", provider: "codex", authState: "unknown", profileRef: "work", asOf: fixedAsOf },
+    ]);
+
+    const tmp = await fs.mkdtemp(path.join(os.tmpdir(), "c6-r98-f1-"));
+    temps.push(tmp);
+    const codexHome = path.join(tmp, ".codex");
+    await fs.mkdir(codexHome, { recursive: true });
+    const db = createFullTestDb();
+    try {
+      const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
+      const rig = rigRepo.createRig("rig-c6-r98");
+      let reads = 0;
+      const instants = [parseInstant("2025-03-04T05:06:07.890Z"), parseInstant("2025-03-04T05:07:08.901Z")];
+      const clock: Clock = {
+        now: () => {
+          const picked = instants[Math.min(reads, instants.length - 1)] ?? fixedAsOf;
+          reads++;
+          return picked;
+        },
+      };
+      const svc = new ProviderServiceImpl({
+        codexAuthFiles: nodeCodexAuthFiles,
+        host: fixedHostEnvironment({ homeDir: tmp }),
+        seatClaudeHome: sqliteProviderSeatClaudeHome(db),
+        inventory: inventoryOver(db),
+        listRigs: () => [{ id: rig.id }],
+        env: { CODEX_HOME: codexHome, HOME: tmp },
+        clock,
+      });
+      await svc.getReadModel();
+      expect(reads).toBe(1);
+    } finally {
+      db.close();
+    }
+  });
 });
 
-describe("43k2.76 C6: TypeScript AST census over all 9 C6 provider domain files", () => {
+describe("43k2.76 C6: TypeScript AST census over all 10 C6 provider domain files", () => {
   it("positive control: catches re-added `= () => new Date()`, `Date.now()`, `?? (() => new Date())`, optional `now?`, and `process.pid`/`process.stderr`", () => {
     const synthetic = [
       "export interface Opts { now?: () => string; clock?: Clock }",
@@ -332,8 +378,8 @@ describe("43k2.76 C6: TypeScript AST census over all 9 C6 provider domain files"
     expect(scanAmbientClockAndProcess("clean.ts", clean)).toEqual([]);
   });
 
-  it("holds 0 ambient clock/process calls and 0 hidden clock defaults across all 9 C6 files", () => {
-    expect(C6_FILES).toHaveLength(9);
+  it("holds 0 ambient clock/process calls and 0 hidden clock defaults across all 10 C6 files", () => {
+    expect(C6_FILES).toHaveLength(10);
     const allHits = C6_FILES.flatMap((rel) =>
       scanAmbientClockAndProcess(rel, readFileSync(path.join(DAEMON_ROOT, rel), "utf8")));
     expect(allHits.map(formatHit)).toEqual([]);
