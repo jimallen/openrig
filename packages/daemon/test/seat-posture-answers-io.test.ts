@@ -29,7 +29,7 @@ describe("seat-posture answers file atomic write and partial-write reader", () =
         env: { ...process.env, OUT: out },
         stdio: ["ignore", "ignore", "pipe"],
       });
-      child.stderr?.on("data", (chunk: Buffer) => { stderr.push(chunk.toString()); });
+      child.stderr.on("data", (chunk: Buffer) => { stderr.push(chunk.toString()); });
 
       const answers = parseSeatPostureAnswers(
         await waitForAnswersJson(out, child, () => stderr.join(""), until, "partial-write answers", 3_000),
@@ -104,7 +104,7 @@ describe("seat-posture answers file atomic write and partial-write reader", () =
         env: { ...process.env, OUT: out },
         stdio: ["ignore", "ignore", "pipe"],
       });
-      child.stderr?.on("data", (chunk: Buffer) => { stderr.push(chunk.toString()); });
+      child.stderr.on("data", (chunk: Buffer) => { stderr.push(chunk.toString()); });
 
       await expect(
         waitForAnswersJson(out, child, () => stderr.join(""), until, "crashed daemon answers", 3_000),

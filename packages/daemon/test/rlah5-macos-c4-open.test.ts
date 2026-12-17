@@ -254,7 +254,7 @@ describe.runIf(ON_DARWIN)("workspaces-rlah5: deterministic macOS dir-swap & root
     const outside = fs.realpathSync.native(outsideRaw);
     const d = path.join(root, "d");
     const parked = path.join(root, "d.real");
-    let swapped = false;
+    const state = { swapped: false };
     try {
       fs.mkdirSync(d);
       fs.writeFileSync(path.join(d, "x.txt"), "inside\n");
@@ -267,18 +267,18 @@ describe.runIf(ON_DARWIN)("workspaces-rlah5: deterministic macOS dir-swap & root
       const origOpen = fs.openSync;
       const origRealpath = fs.realpathSync;
       const openSpy = vi.spyOn(fs, "openSync").mockImplementation((...args) => {
-        if (!swapped && typeof args[0] === "string" && args[0] === path.join(d, "x.txt")) {
+        if (!state.swapped && typeof args[0] === "string" && args[0] === path.join(d, "x.txt")) {
           fs.renameSync(d, parked);
           fs.symlinkSync(outside, d);
-          swapped = true;
+          state.swapped = true;
         }
         return origOpen(...args);
       });
       const realpathSpy = vi.spyOn(fs, "realpathSync").mockImplementation((...args) => {
-        if (swapped && typeof args[0] === "string" && args[0] === d) {
+        if (state.swapped && typeof args[0] === "string" && args[0] === d) {
           fs.unlinkSync(d);
           fs.renameSync(parked, d);
-          swapped = false;
+          state.swapped = false;
         }
         return origRealpath(...args);
       });
@@ -293,7 +293,7 @@ describe.runIf(ON_DARWIN)("workspaces-rlah5: deterministic macOS dir-swap & root
         realpathSpy.mockRestore();
       }
     } finally {
-      if (swapped) {
+      if (state.swapped) {
         try { fs.unlinkSync(d); } catch { /* ignore */ }
         try { fs.renameSync(parked, d); } catch { /* ignore */ }
       }

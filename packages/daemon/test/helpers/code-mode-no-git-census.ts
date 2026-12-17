@@ -114,7 +114,7 @@ function parseFileAst(rel: string, text: string): ts.SourceFile {
 
 function unwrapExpr(node: ts.Expression): ts.Expression {
   let cur: ts.Expression = node;
-  while (true) {
+  for (;;) {
     if (ts.isParenthesizedExpression(cur)) cur = cur.expression;
     else if (ts.isAsExpression(cur)) cur = cur.expression;
     else if (ts.isTypeAssertionExpression(cur)) cur = cur.expression;
@@ -554,7 +554,7 @@ function analyzeFileBindings(
   };
 
   for (let pass = 0; pass < 16; pass++) {
-    let changed = false;
+    const pass = { changed: false };
 
     const visit = (node: ts.Node): void => {
       if (ts.isImportDeclaration(node) && isRuntimeImportDecl(node)) {
@@ -566,17 +566,17 @@ function analyzeFileBindings(
               modVal.kind === "local_module"
                 ? (lookupExport(exportTable, modVal.targetRel, "default") ?? modVal)
                 : modVal;
-            if (setBinding(node.importClause.name.text, defVal)) changed = true;
+            if (setBinding(node.importClause.name.text, defVal)) pass.changed = true;
           }
           const named = node.importClause.namedBindings;
           if (named && ts.isNamespaceImport(named)) {
-            if (setBinding(named.name.text, modVal)) changed = true;
+            if (setBinding(named.name.text, modVal)) pass.changed = true;
           } else if (named && ts.isNamedImports(named)) {
             for (const el of named.elements) {
               if (el.isTypeOnly) continue;
               const importedName = el.propertyName ? moduleExportNameText(el.propertyName) : el.name.text;
               const propVal = resolveProperty(modVal, importedName, exportTable);
-              if (propVal && setBinding(el.name.text, propVal)) changed = true;
+              if (propVal && setBinding(el.name.text, propVal)) pass.changed = true;
             }
           }
         }
@@ -621,17 +621,17 @@ function analyzeFileBindings(
         const init = unwrapExpr(node.initializer);
         if ((ts.isArrowFunction(init) || ts.isFunctionExpression(init)) && ts.isIdentifier(node.name)) {
           if (functionBodyForwardsParamToLoader(init, daemonRoot, rel, bindings, exportTable)) {
-            if (setBinding(node.name.text, { kind: "require_fn" })) changed = true;
+            if (setBinding(node.name.text, { kind: "require_fn" })) pass.changed = true;
           } else if (functionBodyForwardsParamToSpawn(init, daemonRoot, rel, bindings, exportTable)) {
-            if (setBinding(node.name.text, { kind: "spawn_wrapper", wrapperName: node.name.text })) changed = true;
+            if (setBinding(node.name.text, { kind: "spawn_wrapper", wrapperName: node.name.text })) pass.changed = true;
           }
         } else {
           const val = resolveExpr(init, daemonRoot, rel, bindings, exportTable);
-          if (val && bindPattern(node.name, val, bindings, exportTable)) changed = true;
+          if (val && bindPattern(node.name, val, bindings, exportTable)) pass.changed = true;
         }
         // Exported variable declarations: `export const run = ...`
         const varList = node.parent;
-        const varStmt = varList && ts.isVariableDeclarationList(varList) ? varList.parent : undefined;
+        const varStmt = ts.isVariableDeclarationList(varList) ? varList.parent : undefined;
         const isExported =
           varStmt !== undefined &&
           ts.isVariableStatement(varStmt) &&
@@ -643,9 +643,9 @@ function analyzeFileBindings(
       } else if (ts.isFunctionDeclaration(node) && node.name) {
         const fnName = node.name.text;
         if (functionBodyForwardsParamToLoader(node, daemonRoot, rel, bindings, exportTable)) {
-          if (setBinding(fnName, { kind: "require_fn" })) changed = true;
+          if (setBinding(fnName, { kind: "require_fn" })) pass.changed = true;
         } else if (functionBodyForwardsParamToSpawn(node, daemonRoot, rel, bindings, exportTable)) {
-          if (setBinding(fnName, { kind: "spawn_wrapper", wrapperName: fnName })) changed = true;
+          if (setBinding(fnName, { kind: "spawn_wrapper", wrapperName: fnName })) pass.changed = true;
         }
         const isExported = node.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword) === true;
         if (isExported) {
@@ -660,7 +660,7 @@ function analyzeFileBindings(
         const val = resolveExpr(node.right, daemonRoot, rel, bindings, exportTable);
         if (val) {
           if (ts.isIdentifier(left)) {
-            if (setBinding(left.text, val)) changed = true;
+            if (setBinding(left.text, val)) pass.changed = true;
           } else if (ts.isPropertyAccessExpression(left)) {
             const obj = unwrapExpr(left.expression);
             if (ts.isIdentifier(obj) && obj.text === "module" && left.name.text === "exports") {
@@ -700,7 +700,7 @@ function analyzeFileBindings(
           const cb = node.arguments[0] ? unwrapExpr(node.arguments[0]) : undefined;
           if (promiseVal && cb && (ts.isArrowFunction(cb) || ts.isFunctionExpression(cb))) {
             const param0 = cb.parameters[0];
-            if (param0 && bindPattern(param0.name, promiseVal, bindings, exportTable)) changed = true;
+            if (param0 && bindPattern(param0.name, promiseVal, bindings, exportTable)) pass.changed = true;
           }
         }
       }
@@ -708,7 +708,7 @@ function analyzeFileBindings(
       ts.forEachChild(node, visit);
     };
     visit(sf);
-    if (!changed) break;
+    if (!pass.changed) break;
   }
 
   return { bindings, exportsChanged };

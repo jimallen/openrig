@@ -346,7 +346,7 @@ export function attentionRowsFromNodes(rigId: RigId, nodes: RestoreNodeLite[]): 
         // carries its text in `error`, and calling it a live prompt would send the operator to the wrong fix.
         need: n.attentionEvidence
           ? `live runtime prompt — ${n.attentionEvidence}`
-          : n.error !== null && n.error !== undefined && n.error.length > 0
+          : n.error !== undefined && n.error.length > 0
             ? n.error
             : "live runtime prompt (resume selection / auth) — needs operator",
       });
@@ -357,7 +357,7 @@ export function attentionRowsFromNodes(rigId: RigId, nodes: RestoreNodeLite[]): 
       rows.push({
         rigId,
         seat: n.logicalId,
-        need: n.error !== null && n.error !== undefined && n.error.length > 0
+        need: n.error !== undefined && n.error.length > 0
           ? n.error
           : "original session not resumable and no --fresh — choose fresh-prime or skip",
       });

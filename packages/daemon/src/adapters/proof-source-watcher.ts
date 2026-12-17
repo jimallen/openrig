@@ -323,6 +323,7 @@ function darwinTreeWatch(
   let snapshot = initial.entries;
   const fileWatches: Map<string, { watcher: fs.FSWatcher; identity: string }> = new Map();
   let closed = false;
+  const isClosed = (): boolean => closed;
   let pollTimer: NodeJS.Timeout | undefined;
 
   const forget = (filePath: string) => {
@@ -415,7 +416,7 @@ function darwinTreeWatch(
     snapshot = next.entries;
     syncFileWatches(next.fileTargets);
     for (const rel of changed) {
-      if (closed) return;
+      if (isClosed()) return;
       onChange(rel === "" ? null : rel);
     }
     const delay = Math.max(DARWIN_POLL_MIN_MS, Math.min(DARWIN_POLL_MAX_MS, (Date.now() - started) * 10));

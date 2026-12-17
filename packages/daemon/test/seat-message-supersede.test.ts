@@ -383,7 +383,7 @@ describe("two-connection supersede atomicity (workspaces-39r49 L220)", () => {
         accept("old", KEY);
         if (kind === "group") accept("other");
         const before = must(sb.headOf(SEAT));
-        let claimed = false;
+        const state = { claimed: false };
         const originalPrepare = a.prepare.bind(a);
         vi.spyOn(a, "prepare").mockImplementation((sql: string) => {
           const stmt = originalPrepare(sql);
@@ -392,13 +392,13 @@ describe("two-connection supersede atomicity (workspaces-39r49 L220)", () => {
             vi.spyOn(stmt, "all").mockImplementation((...args: Parameters<typeof stmt.all>) => {
               const rows = originalAll(...args);
               try {
-                claimed = (kind === "single"
+                state.claimed = (kind === "single"
                   ? sb.claimAttempts([before], T)
                   : sb.claimAttempts([before, { ...before, id: messageId("other") }], T)) !== null;
               } catch (err) {
                 const code = typeof err === "object" && err !== null && "code" in err ? err.code : undefined;
                 if (code !== "SQLITE_BUSY") throw err;
-                claimed = false;
+                state.claimed = false;
               }
               return rows;
             });
@@ -410,7 +410,7 @@ describe("two-connection supersede atomicity (workspaces-39r49 L220)", () => {
           state: string;
           superseded_by: string | null;
         };
-        if (claimed) expect(old).toEqual({ state: "attempting", superseded_by: null });
+        if (state.claimed) expect(old).toEqual({ state: "attempting", superseded_by: null });
         else expect(old).toEqual({ state: "undeliverable", superseded_by: "new" });
       } finally {
         vi.restoreAllMocks();
