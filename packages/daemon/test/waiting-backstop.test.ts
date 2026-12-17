@@ -51,7 +51,7 @@ describe("waiting face names the next action the existing ladder can actually ta
     return id;
   }
   const view = (id: string) => must(queue["getByIdOrThrow"](mintQitemId(id)).waiting);
-  const tick = () => runWakeLadderTick({ settings: openSettingsStore(), db, queueRepo: queue, ...(suspendOverride ? { wakeSuspendOverride: suspendOverride } : {}), now: new Date(), resolveOrchestrator: () => null, log: () => {} });
+  const tick = () => runWakeLadderTick({ settings: openSettingsStore(), db, queueRepo: queue, ...(suspendOverride ? { wakeSuspendOverride: suspendOverride } : {}), now: new Date(), resolveOrchestrator: () => null, log: () => { return; } });
 
   it.each([
     ["missing at construction", "ownership"], ["missing at construction", "backstop"],

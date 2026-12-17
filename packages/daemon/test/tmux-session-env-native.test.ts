@@ -34,7 +34,7 @@ describe.skipIf(!findHc())("hc seat launch environment, read back by exact name"
     const cli = path.join(home, "rig-fixture");
     fs.writeFileSync(cli, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
     const launch = new SeatLaunchEnvironment(adapter, { OPENRIG_HOME: home }, home, nodeSeatLaunchEnvironmentFiles, cli);
-    const warning = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const warning = vi.spyOn(console, "warn").mockImplementation(() => { return; });
     try {
       // The ordinary launch caller must retain its previous command when its target has gone, without reasserting a neighbor's identity.
       expect(await launch.command("worker", "printf fixture")).toBe("printf fixture");

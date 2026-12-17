@@ -4403,6 +4403,20 @@ export const NO_EMPTY_FUNCTION_FILES = [
   "packages/daemon/test/startup-pump.test.ts",
   "packages/daemon/test/startup-route.test.ts",
   "packages/daemon/test/terminal-pipe-utf8.test.ts",
+  // daemon_test cohort 5/5 slice 4/4 (workspaces-oi4t.23.196)
+  "packages/daemon/test/test-daemon-loopback-census.test.ts",
+  "packages/daemon/test/tmux-launch-secret-channel.test.ts",
+  "packages/daemon/test/tmux-poll-load.test.ts",
+  "packages/daemon/test/tmux-session-env-native.test.ts",
+  "packages/daemon/test/topology-defaults-door.e2e.test.ts",
+  "packages/daemon/test/vendored-file-guard.test.ts",
+  "packages/daemon/test/vyp3-boot-sweep.test.ts",
+  "packages/daemon/test/waiting-backstop.test.ts",
+  "packages/daemon/test/wake-ladder-refusal-instant-hxz2.test.ts",
+  "packages/daemon/test/wake-outcome-typed.test.ts",
+  "packages/daemon/test/workflow-deadline.test.ts",
+  "packages/daemon/test/zylv-codex-socket-race.test.ts",
+  "packages/daemon/test/zylv-socket-guard-races.test.ts",
 ];
 
 export default defineConfig(

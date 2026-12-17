@@ -64,7 +64,7 @@ describe("hxz2 S24: the wake ladder reads a refusal's stored time as its Instant
       const result = await runWakeLadderTick({ settings: openSettingsStore(), db, queueRepo: repo, resolveOrchestrator: () => null,
         readPromptState: (_dest, refusedAt) => { seen.push(refusedAt); return classifyPromptAfterRefusal(observed, refusedAt); }, now: at(second),
         deliveryEngine: { dispatchEscalation: () => Promise.resolve({ decision: "undeliverable:no-registered-human", resolved: false }) },
-        attemptWake: (qitemId) => { repo.recordNudgeAttempt(qitemId, "failed:fixture"); return Promise.resolve("failed:fixture"); }, log: () => {},
+        attemptWake: (qitemId) => { repo.recordNudgeAttempt(qitemId, "failed:fixture"); return Promise.resolve("failed:fixture"); }, log: () => { return; },
       });
       expect(result.outcome).not.toBe("failed");
     };

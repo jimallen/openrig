@@ -115,7 +115,7 @@ describe("assembler seam over a real filesystem", () => {
     exists: (p: string) => fs.existsSync(p),
     mkdirp: (p: string) => { fs.mkdirSync(p, { recursive: true }); },
     writeFile: (p: string, c: string | Uint8Array) => { fs.writeFileSync(p, c); },
-    copyDir: () => {},
+    copyDir: () => { return; },
     listFiles: (dir: string) => walk(dir),
   });
   const assemble = (withSeam: boolean) => new PodBundleAssembler({ fsOps: fsOps(withSeam) }).assemble({ rigRoot: tmp, rigSpecPath: path.join(tmp, "rig.yaml"), outputDir: path.join(tmp, "staged"), bundleName: "b", bundleVersion: "1.0.0" });

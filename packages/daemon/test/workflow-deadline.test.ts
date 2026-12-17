@@ -565,7 +565,7 @@ describe("legacy pre-050 rehydration degrades VISIBLY, never a silent no-guards 
     try {
       resetLegacyRehydrationWarnings();
       cache.readThrough(legacySpecPath);
-      const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+      const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => { return; });
       const row = cache.getByNameVersion("fr6-cycle", "1");
       // Honest degrade: guards absent AND the advisory fired.
       expect(row?.spec.loop_guards).toBeUndefined();

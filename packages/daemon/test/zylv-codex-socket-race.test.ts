@@ -24,7 +24,7 @@ it.each([false,true])("QA: recorded-A socket send with name switch during connec
  await new Promise<void>(resolve=>http.listen(path,resolve));
  try {
   const target=()=>({nodeId:current,session:"dev@rig",occupant:"gen",pane:"pane"});
-  const deps:CodexHopDeps={rows:{nonceOf:()=>"0123456789abcdef",partsOf:()=>null,markParts:()=>{}},guard:{target,operation:(_s,fn)=>fn(),outsideLifecycle:(_s,fn)=>fn(()=>true)},client:{call:<T,>()=>Promise.resolve({} as T)},input:{submitText:()=>Promise.resolve({ok:true as const}),sendKeys:()=>Promise.resolve({ok:true as const})},socket:new CodexAppServerSocket(()=>path),inRollout:()=>false};
+  const deps:CodexHopDeps={rows:{nonceOf:()=>"0123456789abcdef",partsOf:()=>null,markParts:()=>{ return; }},guard:{target,operation:(_s,fn)=>fn(),outsideLifecycle:(_s,fn)=>fn(()=>true)},client:{call:<T,>()=>Promise.resolve({} as T)},input:{submitText:()=>Promise.resolve({ok:true as const}),sendKeys:()=>Promise.resolve({ok:true as const})},socket:new CodexAppServerSocket(()=>path),inRollout:()=>false};
   const hop = new CodexSeatHop(deps);
   const message: SeatMessage = {ids:[messageId("m1")],seat:"dev@rig",body:"recorded A",messageClass:"content",lane:2,expectedNodeId:nodeId("A"),nodeAddressed:true};
   const result=await hop.attempt(message);
