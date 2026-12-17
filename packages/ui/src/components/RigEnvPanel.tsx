@@ -151,7 +151,7 @@ export function RigEnvPanel({ rigId, envData }: RigEnvPanelProps): JSX.Element {
       )}
 
       {/* Surfaces */}
-      {surfaces && (surfaces.urls?.length || surfaces.commands?.length) && (
+      {surfaces && ((surfaces.urls?.length ?? 0) > 0 || (surfaces.commands?.length ?? 0) > 0) && (
         <section className="px-4 py-3 border-b border-outline-variant">
           <div className="font-mono text-[8px] text-on-surface-variant uppercase tracking-wider mb-2">Surfaces</div>
           <div className="space-y-1">

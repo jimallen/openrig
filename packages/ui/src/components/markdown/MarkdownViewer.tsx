@@ -148,7 +148,7 @@ function parseMarkdown(content: string): ParsedDocument {
     // slice 06 fenced-block grammars like `risk-table` parse cleanly.
     const fence = /^```([\w-]*)\s*$/.exec(line);
     if (fence) {
-      const language = fence[1] || null;
+      const language = fence[1] !== undefined && fence[1].length > 0 ? fence[1] : null;
       const isMermaid = language?.toLowerCase() === "mermaid";
       const start = i + 1;
       let end = start;

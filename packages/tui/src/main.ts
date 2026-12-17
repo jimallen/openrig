@@ -235,7 +235,10 @@ async function run(): Promise<void> {
     new Promise((resolve, reject) => {
       execFile(cliExecutable, cliArgs(["crash-cart", "--json"]), { timeout: 5000, maxBuffer: 16 * 1024 * 1024 }, (err, stdout, stderr) => {
         if (stdout && stdout.trim()) resolve(stdout);
-        else reject(new Error(publicDaemonError(stderr.trim() || err || "crash-cart: no output")));
+        else {
+          const trimmedStderr = stderr.trim();
+          reject(new Error(publicDaemonError((trimmedStderr.length > 0 ? trimmedStderr : undefined) ?? err ?? "crash-cart: no output")));
+        }
       });
     });
   if (client) startup = new StartupController({

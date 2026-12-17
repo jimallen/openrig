@@ -43,7 +43,7 @@ class MemoryStreamItems implements StreamItems {
   }
   getById(id: string): StoredStreamItem | null { return this.rows.find((row) => row.streamItemId === id) ?? null; }
   list(options: StreamListQuery = {}): StoredStreamItem[] {
-    let rows = this.rows.filter((row) => (options.includeArchived || row.archivedAt === null)
+    let rows = this.rows.filter((row) => (Boolean(options.includeArchived) || row.archivedAt === null)
       && (!options.sourceSession || options.sourceSession === row.sourceSession)
       && (!options.hintDestination || options.hintDestination === row.hintDestination)
       && (!options.hintTag || row.hintTags?.includes(options.hintTag))

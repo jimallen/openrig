@@ -2627,7 +2627,7 @@ test("oi4t.23.99+: prefer-nullish-coalescing is enabled at error on cohort files
   const ruleName = "@typescript-eslint/prefer-nullish-coalescing";
   const javascript = await eslint.calculateConfigForFile(join(ROOT, "scripts/lint-eslint.mjs"));
   assert.ok(javascript.rules[ruleName] === undefined || OFF.has(severity(javascript.rules[ruleName])), `${ruleName} must stay off JavaScript`);
-  assert.ok(PREFER_NULLISH_COALESCING_FILES.length >= 119);
+  assert.ok(PREFER_NULLISH_COALESCING_FILES.length >= 136);
   const slice_workspaces_oi4t_23_99_files = [
     "packages/cli/src/commands/daemon.ts",
     "packages/cli/src/commands/ps.ts",
@@ -2766,6 +2766,28 @@ test("oi4t.23.99+: prefer-nullish-coalescing is enabled at error on cohort files
   ];
   for (const relPath of slice_workspaces_oi4t_23_234_files) {
     assert.ok(PREFER_NULLISH_COALESCING_FILES.includes(relPath), `workspaces-oi4t.23.234 file missing from PREFER_NULLISH_COALESCING_FILES: ${relPath}`);
+  }
+  const slice_workspaces_oi4t_23_235_files = [
+    "packages/daemon/test/helpers/fixture-optional-text.ts",
+    "packages/daemon/test/helpers/hc-scratch.ts",
+    "packages/daemon/test/helpers/restore-fresh-harness.ts",
+    "packages/daemon/test/helpers/scoped-delete-census.ts",
+    "packages/daemon/test/refocus-work-packet.test.ts",
+    "packages/daemon/test/scope-audit-parity-census.test.ts",
+    "packages/daemon/test/stream-store-ports.test.ts",
+    "packages/daemon/test/tmux-exact-target.test.ts",
+    "packages/tui/src/crash-cart/restore-lifecycle.ts",
+    "packages/tui/src/main.ts",
+    "packages/tui/test/ztzw-relayed-provenance-real.test.ts",
+    "packages/ui/src/components/BundleInspector.tsx",
+    "packages/ui/src/components/RigEnvPanel.tsx",
+    "packages/ui/src/components/SpecsWorkspace.tsx",
+    "packages/ui/src/components/graphics/RuntimeMark.tsx",
+    "packages/ui/src/components/markdown/MarkdownViewer.tsx",
+    "packages/ui/src/components/mission-control/components/CompactStatusRow.tsx",
+  ];
+  for (const relPath of slice_workspaces_oi4t_23_235_files) {
+    assert.ok(PREFER_NULLISH_COALESCING_FILES.includes(relPath), `workspaces-oi4t.23.235 file missing from PREFER_NULLISH_COALESCING_FILES: ${relPath}`);
   }
   for (const rel of PREFER_NULLISH_COALESCING_FILES) {
     const cfg = await eslint.calculateConfigForFile(join(ROOT, rel));

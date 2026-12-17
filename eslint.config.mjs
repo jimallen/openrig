@@ -5263,6 +5263,24 @@ export const PREFER_NULLISH_COALESCING_FILES = [
   "packages/daemon/test/claude-activity-hook-delivery.test.ts",
   "packages/daemon/test/hc-adapter.test.ts",
   "packages/daemon/test/helpers/eval-paired-live-arm.ts",
+  // workspaces-oi4t.23.235
+  "packages/daemon/test/helpers/fixture-optional-text.ts",
+  "packages/daemon/test/helpers/hc-scratch.ts",
+  "packages/daemon/test/helpers/restore-fresh-harness.ts",
+  "packages/daemon/test/helpers/scoped-delete-census.ts",
+  "packages/daemon/test/refocus-work-packet.test.ts",
+  "packages/daemon/test/scope-audit-parity-census.test.ts",
+  "packages/daemon/test/stream-store-ports.test.ts",
+  "packages/daemon/test/tmux-exact-target.test.ts",
+  "packages/tui/src/crash-cart/restore-lifecycle.ts",
+  "packages/tui/src/main.ts",
+  "packages/tui/test/ztzw-relayed-provenance-real.test.ts",
+  "packages/ui/src/components/BundleInspector.tsx",
+  "packages/ui/src/components/RigEnvPanel.tsx",
+  "packages/ui/src/components/SpecsWorkspace.tsx",
+  "packages/ui/src/components/graphics/RuntimeMark.tsx",
+  "packages/ui/src/components/markdown/MarkdownViewer.tsx",
+  "packages/ui/src/components/mission-control/components/CompactStatusRow.tsx",
 ];
 export default defineConfig(
   {

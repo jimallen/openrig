@@ -551,7 +551,7 @@ function declarationScope(id: ts.Identifier): { scope: ts.Node; block: ts.Node |
   if (ts.isParameter(decl)) return { scope: decl.parent, block: null };
   const scope = ts.findAncestor(ts.isFunctionDeclaration(p) || ts.isClassDeclaration(p) ? p.parent : decl, isScopeNode) ?? id.getSourceFile();
   const list = ts.isVariableDeclaration(decl) ? decl.parent : undefined;
-  const blockScoped = (list && ts.isVariableDeclarationList(list) && (list.flags & (ts.NodeFlags.Let | ts.NodeFlags.Const)) !== 0)
+  const blockScoped = Boolean(list && ts.isVariableDeclarationList(list) && (list.flags & (ts.NodeFlags.Let | ts.NodeFlags.Const)) !== 0)
     || ts.isClassDeclaration(p) || ts.isFunctionDeclaration(p) || (ts.isVariableDeclaration(decl) && ts.isCatchClause(decl.parent));
   if (!blockScoped) return { scope, block: null };
   const block = ts.findAncestor(decl.parent, (a) => ts.isBlock(a) || ts.isCaseBlock(a) || ts.isForStatement(a) || ts.isForOfStatement(a)

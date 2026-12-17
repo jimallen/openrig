@@ -476,7 +476,7 @@ export function ActorMark({
   title?: string;
   decorative?: boolean;
 }): JSX.Element {
-  const label = title ?? (actor ? actor : "Operator");
+  const label = title ?? (actor !== null && actor !== undefined && actor.length > 0 ? actor : "Operator");
   const cls = cn(sizeClass[size], "shrink-0", className);
   if (isHumanActor(actor)) return <OperatorGlyph className={cls} title={label} decorative={decorative} />;
   if (normalizeRuntimeBrandId(actor) !== "unknown") {

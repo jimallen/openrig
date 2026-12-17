@@ -239,7 +239,7 @@ exec "$OPENRIG_TEST_NODE" "$OPENRIG_TEST_SCOPE_LAUNCHER" "$@"
     fs.chmodSync(rig, 0o755);
     const baseEnv = {
       ...process.env,
-      PATH: `${bin}:${process.env["PATH"] || ""}`,
+      PATH: `${bin}:${process.env["PATH"] ?? ""}`,
       OPENRIG_TEST_NODE: process.execPath,
       OPENRIG_TEST_SCOPE_COMMAND: scopeCommandModule,
       OPENRIG_TEST_SCOPE_LAUNCHER: launcher,

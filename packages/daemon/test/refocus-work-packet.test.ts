@@ -73,7 +73,7 @@ exit 1
   chmodSync(rig, 0o755);
   const env: NodeJS.ProcessEnv = {
     ...process.env,
-    PATH: `${bin}:${process.env["PATH"] || ""}`,
+    PATH: `${bin}:${process.env["PATH"] ?? ""}`,
     OPENRIG_TOPOLOGY_ROOT: topology,
     OPENRIG_WORKSPACE_ROOT: workspace,
     OPENRIG_REFOCUS_WORK_NODE: undefined,

@@ -81,7 +81,7 @@ function runTmux(argv: string[], sessions: Sessions): string {
 function shellToArgv(cmd: string): string[] {
   const argv: string[] = [];
   for (const m of cmd.matchAll(/'((?:[^']|'"'"')*)'|"([^"]*)"|(\S+)/g)) {
-    argv.push(m[1] !== undefined ? m[1].replace(/'"'"'/g, "'") : m[2] !== undefined ? m[2] : must(m[3]));
+    argv.push(m[1] !== undefined ? m[1].replace(/'"'"'/g, "'") : (m[2] ?? must(m[3])));
   }
   return argv;
 }
