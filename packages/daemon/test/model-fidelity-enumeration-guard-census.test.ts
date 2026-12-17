@@ -117,8 +117,8 @@ describe("0.5.2-07 A2-3 — model-fidelity enumeration guard", () => {
     // starts calling it, this fence fails and buildNativeResumeCommand must then thread the model.
     const launchCallers = callers.filter((c) => LAUNCH_MODULES.has(c));
     expect(launchCallers, `buildNativeResumeCommand must not be called from a seat-launch module: ${launchCallers.join(", ")}`).toEqual([]);
-    // And it IS still used by the metadata/inventory surface (classification is live, not dead).
-    expect(callers.sort()).toEqual(["node-inventory.ts", "resume-metadata-refresher.ts"]);
+    // And it IS still used by the metadata/inventory surface (classification is live, not dead; workspaces-nh8w removed resume-metadata-refresher.ts).
+    expect(callers.sort()).toEqual(["node-inventory.ts"]);
   });
 
   // 0.5.2-07 A4-profile — extend the fence to the codex_config_profile field. The codex adapter already

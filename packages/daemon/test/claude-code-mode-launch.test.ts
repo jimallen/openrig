@@ -5,7 +5,7 @@ import { mockShellCommand } from "./helpers/shell-command-mock.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { ClaudeCodeAdapter, type ClaudeAdapterFsOps } from "../src/adapters/claude-code-adapter.js";
 import { ClaudeResumeAdapter } from "../src/adapters/claude-resume.js";
-import { claudeProbeCommand, ResumeMetadataRefresher } from "../src/domain/resume-metadata-refresher.js";
+import { ResumeMetadataRefresher, claudeProjectSlug } from "../src/domain/resume-metadata-refresher.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 
@@ -426,16 +426,39 @@ describe("ClaudeResumeAdapter.resume (the restore path): code_mode is applied on
   });
 });
 
-describe("the resumability probe types the variable for a code_mode seat", () => {
-  // Without it, the probe's throwaway `claude --resume` of a Code Mode session exits 1 and the seat reads as not resumable.
-  it("code_mode seat", () => {
-    expect(claudeProbeCommand("tok-1", mintSessionName(SEAT), null, true)).toBe(`${CM} claude --resume 'tok-1' --name='${SEAT}'`);
-    expect(claudeProbeCommand("tok-1", mintSessionName(SEAT), "/seat/home", true)).toBe(`CLAUDE_CONFIG_DIR=/seat/home ${CM} claude --resume 'tok-1' --name='${SEAT}'`);
-  });
-
-  it("other seats: unchanged", () => {
-    expect(claudeProbeCommand("tok-1", mintSessionName(SEAT), null)).toBe(`claude --resume 'tok-1' --name='${SEAT}'`);
-    expect(claudeProbeCommand("tok-1", mintSessionName(SEAT), null, false)).toBe(`claude --resume 'tok-1' --name='${SEAT}'`);
+describe("workspaces-nh8w: a code_mode seat's resumability check reads its conversation JSONL without spawning claude", () => {
+  it.each([[true], [false]])("codeMode=%s verifies via read-only file check with zero tmux spawns", async (codeMode) => {
+    const db = createFullTestDb();
+    try {
+      const inspected: string[] = [];
+      const createSession = vi.fn(() => Promise.resolve({ ok: true as const }));
+      const sendText = vi.fn(() => Promise.resolve({ ok: true as const }));
+      const tmux = tmuxStub({ createSession, sendText });
+      const refresher = new ResumeMetadataRefresher({
+        workingDirectory: () => "/repo",
+        claudeConfigDir: "/seat/home",
+        host: fixedHostEnvironment(),
+        sessionRecords: new SqliteSessionRecords(db),
+        tmuxAdapter: tmux,
+        files: {
+          readBoundedSessionFile: () => undefined,
+          inspectClaudeConversationFile: (file) => {
+            inspected.push(file);
+            return { kind: "present", sizeBytes: 18, head: '{"type":"user"}\n' };
+          },
+        },
+        sleep: () => Promise.resolve(),
+        sessionCodeMode: () => codeMode,
+      });
+      await refresher.refresh([
+        { sessionId: "sess-cm", sessionName: mintSessionName(SEAT), runtime: "claude-code", resumeType: "claude_id", resumeToken: "tok-1", cwd: "/repo" },
+      ]);
+      expect(inspected).toEqual([`/seat/home/projects/${claudeProjectSlug("/repo")}/tok-1.jsonl`]);
+      expect(createSession).not.toHaveBeenCalled();
+      expect(sendText).not.toHaveBeenCalled();
+    } finally {
+      db.close();
+    }
   });
 });
 

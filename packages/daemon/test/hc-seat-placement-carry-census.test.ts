@@ -452,8 +452,8 @@ describe("census of the code that makes a seat's terminal (OF-280)", () => {
     expect(lifecycle).not.toContain("...before.labels");
   });
 
-  it("a seat's session is created only by NodeLauncher (the metadata probe's fallback is a probe, not a seat)", () => {
-    expect(sitesOf(/\.createSession\(/)).toEqual(["adapters/hc-adapter.ts", "domain/node-launcher.ts", "domain/resume-metadata-refresher.ts"]);
+  it("a seat's session is created only by NodeLauncher (workspaces-nh8w removed the metadata probe's session)", () => {
+    expect(sitesOf(/\.createSession\(/)).toEqual(["adapters/hc-adapter.ts", "domain/node-launcher.ts"]);
     expect(readFileSync(join(src, "domain/node-launcher.ts"), "utf8").match(/\.createSession\(/g)).toHaveLength(1);
   });
 

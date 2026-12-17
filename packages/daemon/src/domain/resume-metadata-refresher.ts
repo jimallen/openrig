@@ -1,22 +1,15 @@
-import { claudeCodeModePrefix } from "./provider/ports.js";
 import type { HostEnvironment } from "./host-environment.js";
 import { UNAVAILABLE_PROCESS_TABLE, type ProcessTable } from "./process-table.js";
 import nodePath from "node:path";
 import type { SessionRecords } from "./session-records.js";
 import { describeResumeTokenRefusal, resumeTokenNotRecorded } from "./session-registry.js";
 import type { ResumeTokenWrite } from "./resume-token-policy.js";
-import { typedShellLine } from "./typed-shell-line.js";
 import {
   CodexThreadIdResolver,
   UNAVAILABLE_HOME_RESOLVER,
   type CodexThreadLogStore,
   type ResolveHomeDirByPid,
 } from "./codex-thread-id.js";
-import {
-  assessNativeResumeProbe,
-  buildNativeResumeCommand,
-  isProbeShellReady,
-} from "./native-resume-probe.js";
 import { runAsyncSite } from "./sync-site-wrap.js";
 import { withTrueStartTimes } from "./process-start-clock.js";
 import { claudeSidecarAge, type ResumeTokenCaptureDeps } from "./resume-token-capture.js";
@@ -38,8 +31,18 @@ export interface ResumeRefreshSession {
   cwd?: string | null;
 }
 
+/** Read-only inspection outcome of a Claude conversation JSONL file (workspaces-nh8w). */
+export type ClaudeConversationFileCheck =
+  | { kind: "present"; sizeBytes: number; head: string }
+  | { kind: "absent" }
+  | { kind: "unreadable"; reason: string };
+
+/** Bounded prefix read from a Claude conversation JSONL file to validate it is non-empty JSONL. */
+const CLAUDE_CONVERSATION_HEAD_BYTES = 64 * 1024;
+
 export interface ResumeMetadataFiles {
   readBoundedSessionFile(file: string, minMtimeMs: number, maxBytes: number): string | undefined;
+  inspectClaudeConversationFile(file: string, maxHeadBytes: number): ClaudeConversationFileCheck;
 }
 
 interface ResumeMetadataRefresherDeps {
@@ -127,7 +130,7 @@ export class ResumeMetadataRefresher {
     // through the named ungated escape hatch — never a silent fallback (r1 owed item 3).
     this.readCodexThreadIdByPid = deps.readCodexThreadIdByPid
       ?? ((pid, identity) => identity === undefined ? threadIdResolver.resolveUngatedLegacy(pid) : threadIdResolver.resolve(pid, identity));
-    this.probeClaudeResume = deps.probeClaudeResume ?? ((sessionName, resumeToken, cwd, seatHome, codeMode) => this.defaultProbeClaudeResume(sessionName, resumeToken, cwd, seatHome, codeMode));
+    this.probeClaudeResume = deps.probeClaudeResume ?? ((sessionName, resumeToken, cwd, seatHome) => Promise.resolve(this.defaultProbeClaudeResume(sessionName, resumeToken, cwd, seatHome)));
     this.seatClaudeConfigDir = (session) => deps.seatClaudeConfigDir?.(session) ?? null;
     this.sessionCodeMode = (session) => deps.sessionCodeMode?.(session) === true;
     this.sleep = deps.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
@@ -357,95 +360,39 @@ export class ResumeMetadataRefresher {
     return false;
   }
 
-  private async defaultProbeClaudeResume(
+  /** workspaces-nh8w (Option B): read-only resumability check of Claude's conversation JSONL file
+   *  (<seat CLAUDE_CONFIG_DIR>/projects/<cwd-slug>/<token>.jsonl). Never spawns `claude`, never creates
+   *  a tmux session, and never writes to the transcript or config directory. */
+  private defaultProbeClaudeResume(
     sessionName: SessionName,
     resumeToken: string,
     cwd?: string | null,
     seatClaudeConfigDir?: string | null,
-    codeMode?: boolean,
-  ): Promise<"resumable" | "not_resumable" | "inconclusive"> {
-    // OF-75: the line below is typed into a pane, so a seat name or token outside the typed-word set is not probed.
-    if (!isTypedResumeWord(sessionName) || !isTypedResumeWord(resumeToken)) {
+  ): "resumable" | "not_resumable" | "inconclusive" {
+    // OF-75 / OF-108 / OF-160: reject malformed or path-hostile names/tokens before any filesystem read.
+    if (
+      !isTypedResumeWord(sessionName)
+      || !isTypedResumeWord(resumeToken)
+      || resumeToken === "."
+      || resumeToken === ".."
+      || !validateResumeToken("claude-code", resumeToken).ok
+    ) {
       return "inconclusive";
     }
-    const command = claudeProbeCommand(resumeToken, sessionName, seatClaudeConfigDir, codeMode);
-    if (command === "untyped_home") return "inconclusive";
-    if (!command) {
-      return "not_resumable";
-    }
-
-    const probeSession = `rigged-refresh-${this.tmuxAdapter.sessionNameFrom(sessionName)}-${Date.now().toString(36)}`;
-    const create = this.tmuxAdapter.deliveryGuard
-      ? await this.tmuxAdapter.createProbeSession(probeSession, resolveProbeCwd(cwd, this.workingDirectory))
-      : await this.tmuxAdapter.createSession(probeSession, resolveProbeCwd(cwd, this.workingDirectory));
-    if (!create.ok) {
+    const resolvedCwd = resolveProbeCwd(cwd, this.workingDirectory);
+    if (!this.files) {
       return "inconclusive";
     }
-
+    const configDir = seatClaudeConfigDir
+      ? nodePath.resolve(resolvedCwd, seatClaudeConfigDir)
+      : nodePath.resolve(resolvedCwd, this.claudeConfigDir);
+    const conversationFile = claudeConversationFilePath(configDir, resolvedCwd, resumeToken);
     try {
-      const shellReady = await this.waitForProbeShellReady(probeSession);
-      if (!shellReady) {
-        return "inconclusive";
-      }
-
-      // Typed as it stands, not staged: the verdict below reads the pane's foreground command, and a
-      // sourced subshell keeps the pane shell in front of claude, so every resumable session would
-      // read as "returned to shell". The line holds only shell-quoted words, which an autopair
-      // widget overtypes (OF-64 review, real zsh-autopair).
-      // workspaces-sgoa: led by a space, like every typed shell line: a probe shell whose startup is still reading the terminal
-      // eats the space, not the `c` of claude.
-      const send = await this.tmuxAdapter.sendMessage(probeSession, typedShellLine(command));
-      if (!send.ok) {
-        return "inconclusive";
-      }
-      const enter = await this.tmuxAdapter.submitInput(probeSession);
-      if (!enter.ok) {
-        return "inconclusive";
-      }
-
-      const attempts = 24;
-      for (let attempt = 0; attempt < attempts; attempt++) {
-        const paneCommand = await this.tmuxAdapter.getPaneCommand(probeSession);
-        const paneContent = (await this.tmuxAdapter.capturePaneContent(probeSession, 80)) ?? "";
-        const result = assessNativeResumeProbe({
-          runtime: "claude-code",
-          paneCommand,
-          paneContent,
-        });
-
-        if (result.status === "resumed") {
-          return "resumable";
-        }
-        if (result.status === "failed") {
-          return "not_resumable";
-        }
-
-        if (attempt < attempts - 1) {
-          await this.sleep(250);
-        }
-      }
-
+      const check = this.files.inspectClaudeConversationFile(conversationFile, CLAUDE_CONVERSATION_HEAD_BYTES);
+      return evaluateClaudeConversationFile(check, CLAUDE_CONVERSATION_HEAD_BYTES);
+    } catch {
       return "inconclusive";
-    } finally {
-      await this.tmuxAdapter.killSession(probeSession);
     }
-  }
-
-  private async waitForProbeShellReady(sessionName: string): Promise<boolean> {
-    const attempts = 16;
-
-    for (let attempt = 0; attempt < attempts; attempt++) {
-      const paneCommand = await this.tmuxAdapter.getPaneCommand(sessionName);
-      const paneContent = (await this.tmuxAdapter.capturePaneContent(sessionName, 20)) ?? "";
-      if (isProbeShellReady({ paneCommand, paneContent })) {
-        return true;
-      }
-      if (attempt < attempts - 1) {
-        await this.sleep(250);
-      }
-    }
-
-    return false;
   }
 }
 
@@ -542,14 +489,46 @@ function resolveProbeCwd(cwd: string | null | undefined, workingDirectory: () =>
   return cwd;
 }
 
-/** The line the resumability probe types: `claude --resume …`, prefixed with the seat's own Claude home when it has one
- *  (its conversation lives there), and for a code_mode seat with CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1 (a Code Mode session exits 1
- *  without it, which would read as not resumable; workspaces-o9o.123). A home outside the plain-path set is never typed
- *  (`untyped_home`); null when there is no resume command. */
-export function claudeProbeCommand(resumeToken: string, sessionName: SessionName, seatClaudeConfigDir?: string | null, codeMode?: boolean): string | null {
-  if (seatClaudeConfigDir && !/^\/[A-Za-z0-9._/-]+$/.test(seatClaudeConfigDir)) return "untyped_home";
-  const resume = buildNativeResumeCommand("claude-code", resumeToken, sessionName);
-  if (!resume) return resume;
-  const line = `${claudeCodeModePrefix(codeMode)}${resume}`;
-  return seatClaudeConfigDir ? `CLAUDE_CONFIG_DIR=${seatClaudeConfigDir} ${line}` : line;
+/** Claude Code's project directory slug under `<CLAUDE_CONFIG_DIR>/projects/<slug>/`.
+ *  Empirically derived on Claude Code 2.1.351 (workspaces-nh8w):
+ *    /tmp/nh-JGFn8I/work -> -tmp-nh-JGFn8I-work
+ *    /tmp/nh-slug-UNRyoV/Work/.workspaces/my_dir@rig.09 -> -tmp-nh-slug-UNRyoV-Work--workspaces-my-dir-rig-09
+ *  Every non-ASCII-alphanumeric character becomes `-`, preserving ASCII letter case and digits after
+ *  stripping trailing path separators (root `/` stays `-`). */
+export function claudeProjectSlug(cwd: string): string {
+  const normalized = nodePath.posix.normalize(cwd);
+  const trimmed = normalized.length > 1 ? normalized.replace(/\/+$/, "") : normalized;
+  return trimmed.replace(/[^a-zA-Z0-9]/g, "-");
+}
+
+/** Full read-only path to a Claude conversation transcript for `(configDir, cwd, resumeToken)`. */
+export function claudeConversationFilePath(configDir: string, cwd: string, resumeToken: string): string {
+  return nodePath.join(configDir, "projects", claudeProjectSlug(cwd), `${resumeToken}.jsonl`);
+}
+
+/** Pure domain interpretation of a read-only Claude conversation file inspection (workspaces-nh8w).
+ *  Fails closed (`not_resumable` / `inconclusive`, never `resumable`) on missing, empty, malformed,
+ *  or unreadable files. */
+export function evaluateClaudeConversationFile(
+  check: ClaudeConversationFileCheck,
+  maxHeadBytes: number = CLAUDE_CONVERSATION_HEAD_BYTES,
+): "resumable" | "not_resumable" | "inconclusive" {
+  if (check.kind === "absent") return "not_resumable";
+  if (check.kind === "unreadable") return "inconclusive";
+  if (check.sizeBytes <= 0 || check.head.trim().length === 0) return "not_resumable";
+  const lines = check.head.split(/\r?\n/);
+  const firstNonEmpty = lines.find((line) => line.trim().length > 0);
+  if (firstNonEmpty === undefined) return "not_resumable";
+  const hasNewline = check.head.includes("\n");
+  if (!hasNewline && check.sizeBytes > maxHeadBytes) {
+    return firstNonEmpty.trimStart().startsWith("{") ? "inconclusive" : "not_resumable";
+  }
+  try {
+    const parsed: unknown = JSON.parse(firstNonEmpty);
+    return typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)
+      ? "resumable"
+      : "not_resumable";
+  } catch {
+    return "not_resumable";
+  }
 }

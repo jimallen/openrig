@@ -28,14 +28,13 @@ const SITES: { file: string; calls: number; class: Class; id: string; note: stri
   { file: "adapters/sqlite-edg-continuation-composition.ts", calls: 1, class: "transport-commits-row", id: "edg-cont-<markableIdPart(graphId)>-<markableIdPart(stepId)>", note: "workspaces-q0ygw.3.3 (EDG P3d): continuation rig_action seat.send, deterministic id per graph step" },
 ];
 
-/** Text written past SessionTransport. Not S1's (Jim, via the lead, 2026-11-01): these 4 paths are what S4 leaves, and keep their own loops until
+/** Text written past SessionTransport. Not S1's (Jim, via the lead, 2026-11-01): these 3 paths are what S4 leaves (workspaces-nh8w removed the 4th, resume-probe), and keep their own loops until
  *  then, with no row and no stable id. Census counts `.sendText(` in the file. */
 const DIRECT_TEXT: { file: string; kinds: string[]; sendText: number; stage: "S4" }[] = [
   // S4f: one shared paste, so one call. A seat the pump serves takes its packet through the pump; this is the ungated seat's path until S5.
   { file: "domain/seat-handover-service.ts", kinds: ["handover-rebuild", "handover-restore"], sendText: 1, stage: "S4" },
   // S4g: the four adapters' direct legs are gone, so this is the one startup paste, and it is the ungated seat's path until S5.
   { file: "domain/startup-orchestrator.ts", kinds: ["startup"], sendText: 1, stage: "S4" },
-  { file: "domain/resume-metadata-refresher.ts", kinds: ["resume-probe"], sendText: 1, stage: "S4" },
 ];
 
 function sourceFiles(dir: string): string[] {
@@ -101,8 +100,8 @@ describe("every daemon send into SessionTransport is classified", () => {
     expect(startup).toMatch(/send: \(f\) => sessionTransport\.send\(f\.sessionName, f\.body, \{ forceTmux: true, ownsOutboxRow: true/);
   });
 
-  it("the 4 direct text paths are the classified ones, each stays S4's, and none has taken a row yet", () => {
-    expect(DIRECT_TEXT.reduce((a, d) => a + d.kinds.length, 0)).toBe(4); // handover 2, orchestrator 1, probe 1
+  it("the 3 remaining direct text paths are the classified ones, each stays S4's, and none has taken a row yet", () => {
+    expect(DIRECT_TEXT.reduce((a, d) => a + d.kinds.length, 0)).toBe(3); // handover 2, orchestrator 1 (workspaces-nh8w removed resume-probe)
     for (const site of DIRECT_TEXT) {
       const source = readFileSync(join(SRC, site.file), "utf8");
       expect((source.match(/\.(?:sendText|sendMessage)\(/g) ?? []).length, site.file).toBe(site.sendText); // sendMessage: SeatDelivery's domain verb for the same send

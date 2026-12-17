@@ -1,15 +1,15 @@
-// 39r49 L369 — the resume probe for a session with no cwd of its own runs in the INJECTED working directory
-// (ResumeMetadataRefresherDeps.workingDirectory), never in the daemon process's own working directory
-// (workspaces-pocg.32.8: the domain does not read process.cwd()).
-//
-// Every other suite injects `() => process.cwd()`, which is indistinguishable from a process-cwd read. Here the
-// injected directory differs from process.cwd(), so a probe started in the wrong directory shows.
-
+// 39r49 L369 (updated for workspaces-nh8w Option B) — the read-only Claude resume file check for a
+// session with no cwd of its own derives its project slug from the INJECTED working directory
+// (ResumeMetadataRefresherDeps.workingDirectory), never from process.cwd() (workspaces-pocg.32.8),
+// and never spawns a tmux probe session.
 import { describe, expect, it, vi } from "vitest";
-import { nodeResumeMetadataFiles } from "../src/adapters/node-resume-metadata-files.js";
 import { sqliteCodexThreadLogStore } from "../src/adapters/sqlite-codex-thread-log-store.js";
 import { TmuxAdapter } from "../src/adapters/tmux.js";
-import { ResumeMetadataRefresher } from "../src/domain/resume-metadata-refresher.js";
+import {
+  ResumeMetadataRefresher,
+  claudeProjectSlug,
+  type ResumeMetadataFiles,
+} from "../src/domain/resume-metadata-refresher.js";
 import type { SessionRecords } from "../src/domain/session-records.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
@@ -30,7 +30,6 @@ function records(): SessionRecords {
   });
 }
 
-/** A tmux whose probe pane never starts (ok: false), recording the directory each creation path was asked to use. */
 function recordingTmux(guarded: boolean) {
   const refused = { ok: false as const, code: "unavailable", message: "no pane in this test" };
   const createProbeSession = vi.fn<(...args: [name: string, cwd?: string]) => Promise<typeof refused>>(() => Promise.resolve(refused));
@@ -45,12 +44,28 @@ function recordingTmux(guarded: boolean) {
   return { tmux, createProbeSession, createSession };
 }
 
-function deps(tmux: TmuxAdapter, workingDirectory: (() => string) | null): ResumeMetadataRefresherDeps {
+function recordingFiles() {
+  const inspected: string[] = [];
+  const files: ResumeMetadataFiles = {
+    readBoundedSessionFile: () => undefined,
+    inspectClaudeConversationFile: vi.fn((file: string) => {
+      inspected.push(file);
+      return { kind: "absent" as const };
+    }),
+  };
+  return { files, inspected };
+}
+
+function deps(
+  tmux: TmuxAdapter,
+  files: ResumeMetadataFiles,
+  workingDirectory: (() => string) | null,
+): ResumeMetadataRefresherDeps {
   const base: ResumeMetadataRefresherDeps = {
     workingDirectory: () => INJECTED_DIR,
-    files: nodeResumeMetadataFiles,
+    files,
     codexThreadLogStore: sqliteCodexThreadLogStore,
-    claudeConfigDir: undefined,
+    claudeConfigDir: "/daemon-claude",
     host: fixedHostEnvironment(),
     sessionRecords: records(),
     tmuxAdapter: tmux,
@@ -71,36 +86,42 @@ const session = (cwd: string | null) => ({
 });
 
 describe("39r49 L369 resume probe working directory comes from the injected dependency", () => {
-  it("a guarded terminal's probe pane for a session with no cwd starts in the injected directory, not process.cwd()", async () => {
+  it("a guarded terminal's resume check for a session with no cwd inspects the injected directory's project slug, never process.cwd(), and spawns no tmux", async () => {
     expect(INJECTED_DIR).not.toBe(process.cwd());
     const { tmux, createProbeSession, createSession } = recordingTmux(true);
-    await new ResumeMetadataRefresher(deps(tmux, () => INJECTED_DIR)).refresh([session(null)]);
-    expect(createProbeSession).toHaveBeenCalledTimes(1);
-    expect(createProbeSession.mock.calls[0]?.[1]).toBe(INJECTED_DIR);
+    const { files, inspected } = recordingFiles();
+    await new ResumeMetadataRefresher(deps(tmux, files, () => INJECTED_DIR)).refresh([session(null)]);
+    expect(inspected).toEqual([`/daemon-claude/projects/${claudeProjectSlug(INJECTED_DIR)}/abc-123.jsonl`]);
+    expect(createProbeSession).not.toHaveBeenCalled();
     expect(createSession).not.toHaveBeenCalled();
   });
 
-  it("an unguarded terminal's probe pane for a session with no cwd starts in the injected directory", async () => {
+  it("an unguarded terminal's resume check for a session with no cwd inspects the injected directory's project slug and spawns no tmux", async () => {
     const { tmux, createProbeSession, createSession } = recordingTmux(false);
-    await new ResumeMetadataRefresher(deps(tmux, () => INJECTED_DIR)).refresh([session(null)]);
-    expect(createSession).toHaveBeenCalledTimes(1);
-    expect(createSession.mock.calls[0]?.[1]).toBe(INJECTED_DIR);
+    const { files, inspected } = recordingFiles();
+    await new ResumeMetadataRefresher(deps(tmux, files, () => INJECTED_DIR)).refresh([session(null)]);
+    expect(inspected).toEqual([`/daemon-claude/projects/${claudeProjectSlug(INJECTED_DIR)}/abc-123.jsonl`]);
+    expect(createSession).not.toHaveBeenCalled();
     expect(createProbeSession).not.toHaveBeenCalled();
   });
 
   it("a session's own cwd wins over the injected directory", async () => {
-    const { tmux, createProbeSession } = recordingTmux(true);
-    await new ResumeMetadataRefresher(deps(tmux, () => INJECTED_DIR)).refresh([session("/the/seat/own/cwd")]);
-    expect(createProbeSession.mock.calls[0]?.[1]).toBe("/the/seat/own/cwd");
+    const { tmux } = recordingTmux(true);
+    const { files, inspected } = recordingFiles();
+    await new ResumeMetadataRefresher(deps(tmux, files, () => INJECTED_DIR)).refresh([session("/the/seat/own/cwd")]);
+    expect(inspected).toEqual([`/daemon-claude/projects/${claudeProjectSlug("/the/seat/own/cwd")}/abc-123.jsonl`]);
   });
 
-  it("with no working directory injected the probe is never started in the process's own directory (no silent fallback)", async () => {
+  it("with no working directory injected the check never falls back to process.cwd()", async () => {
     const guarded = recordingTmux(true);
     const unguarded = recordingTmux(false);
-    await new ResumeMetadataRefresher(deps(guarded.tmux, null)).refresh([session(null)]).catch(() => undefined);
-    await new ResumeMetadataRefresher(deps(unguarded.tmux, null)).refresh([session(null)]).catch(() => undefined);
-    const startedIn = [...guarded.createProbeSession.mock.calls, ...unguarded.createSession.mock.calls].map((call) => call[1]);
-    expect(startedIn).not.toContain(process.cwd());
-    expect(startedIn).toEqual([]);
+    const f1 = recordingFiles();
+    const f2 = recordingFiles();
+    await new ResumeMetadataRefresher(deps(guarded.tmux, f1.files, null)).refresh([session(null)]).catch(() => undefined);
+    await new ResumeMetadataRefresher(deps(unguarded.tmux, f2.files, null)).refresh([session(null)]).catch(() => undefined);
+    const checked = [...f1.inspected, ...f2.inspected];
+    expect(checked).toEqual([]);
+    expect(guarded.createProbeSession).not.toHaveBeenCalled();
+    expect(unguarded.createSession).not.toHaveBeenCalled();
   });
 });
