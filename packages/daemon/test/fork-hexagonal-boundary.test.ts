@@ -92,7 +92,7 @@ function nodeFsAdapterCalls(source: string, file = "domain.ts"): string[] {
       const name = node.propertyName ?? node.name;
       if (ts.isIdentifier(name) && methods.has(name.text)) found.push(name.text);
     }
-    if (ts.isMethodSignature(node) && node.name && ts.isIdentifier(node.name) && methods.has(node.name.text)) found.push(node.name.text);
+    if (ts.isMethodSignature(node) && ts.isIdentifier(node.name) && methods.has(node.name.text)) found.push(node.name.text);
     ts.forEachChild(node, visit);
   };
   visit(tree);

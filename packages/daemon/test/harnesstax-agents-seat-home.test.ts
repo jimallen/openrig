@@ -706,7 +706,7 @@ describe("Roadmap #64 (HarnessTax 3E.2 / U6) — AGENTS.md seat_home isolation f
       const restored = await daemon.deps.restoreOrchestrator.orchestrator.restore(snap.id, { adapters: daemon.deps.runtimeAdapters });
       expect(restored.ok, JSON.stringify(restored)).toBe(true);
       if (restored.ok) {
-        expect((restored.result.warnings ?? []).join("\n")).not.toContain("skipped seat_home AGENTS.md repair");
+        expect(restored.result.warnings.join("\n")).not.toContain("skipped seat_home AGENTS.md repair");
       }
       expect(fs.lstatSync(seatAgents).isSymbolicLink()).toBe(false);
       expect(fs.readFileSync(sharedAgents, "utf-8")).toBe("# Shared Global Rules\n");

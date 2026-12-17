@@ -9,10 +9,11 @@ import { must } from "./helpers/must.js";
 // finds the terminal by the digest of the whole name, so none of it can be mistaken for structure.
 describe.skipIf(!findHc())("hc literal seat names", () => {
   let scratch: HcScratch;
+  let activeScratch: HcScratch | undefined;
   let adapter: HcAdapter;
   let names: string[] = [];
-  beforeAll(() => { scratch = startHcScratch(); adapter = new HcAdapter(scratch.client()); }, 60_000);
-  afterAll(() => { scratch?.cleanup(); });
+  beforeAll(() => { activeScratch = startHcScratch(); scratch = activeScratch; adapter = new HcAdapter(scratch.client()); }, 60_000);
+  afterAll(() => { activeScratch?.cleanup(); });
   afterEach(async () => { for (const name of names) await adapter.killSession(name).catch(() => undefined); names = []; });
 
   async function withSeats(seats: string[], check: () => Promise<void>) {

@@ -559,7 +559,7 @@ describe("Rigspec import routes (pod-aware dual-stack)", () => {
 
   it("POST /api/rigs/import/preflight still passes the same spec without project_rig (control)", async () => {
     const res = await preflightProjectRig("");
-    const body = (await res.json()) as RigSpecJson;
+    const body = (await res.json()) as { ready?: boolean; errors?: string[] };
     expect(body.errors ?? []).toEqual([]);
     expect(body.ready).toBe(true);
   });
@@ -633,7 +633,7 @@ describe("Rigspec import routes (pod-aware dual-stack)", () => {
   it("a legacy flat spec without project_rig, or with project_rig: false, still passes preflight (control)", async () => {
     for (const body of [VALID_YAML, VALID_YAML.replace("name: r99\n", "name: r99\nproject_rig: false\n")]) {
       const pre = await app.request("/api/rigs/import/preflight", { method: "POST", headers: { "Content-Type": "text/plain" }, body });
-      const preBody = (await pre.json()) as RigSpecJson;
+      const preBody = (await pre.json()) as { ready?: boolean; errors?: string[] };
       expect(preBody.errors ?? []).toEqual([]);
     }
   });

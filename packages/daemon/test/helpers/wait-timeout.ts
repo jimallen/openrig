@@ -112,7 +112,8 @@ class WaitBound {
    */
   observe(value: unknown): void {
     const p = must(progress.get(this));
-    const key = typeof value === "string" ? value : (JSON.stringify(value) ?? String(value));
+    const maybeString = (v: string | undefined): string | undefined => v;
+    const key = typeof value === "string" ? value : (maybeString(JSON.stringify(value)) ?? String(value));
     if (p.lastValue === undefined) { p.lastValue = key; return; }
     if (key !== p.lastValue) {
       p.lastValue = key;

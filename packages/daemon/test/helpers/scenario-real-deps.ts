@@ -192,7 +192,8 @@ export function buildRealDeps(opts: RealDepsOptions): ScenarioRunnerDeps {
           try {
             const j = JSON.parse(r.stdout) as Record<string, unknown>;
             const rig = (j["rig"] as Record<string, unknown> | undefined) ?? undefined;
-            const name = (j["rigName"] as string) ?? (rig?.["name"] as string) ?? (j["rigId"] as string) ?? (rig?.["id"] as string);
+            const str = (v: unknown): string | undefined => (typeof v === "string" ? v : undefined);
+            const name = str(j["rigName"]) ?? str(rig?.["name"]) ?? str(j["rigId"]) ?? str(rig?.["id"]);
             if (name) extraRigs.push(name);
           } catch { /* non-JSON up output: the rig is not tracked, and its down will not run */ }
           return r;
@@ -205,8 +206,9 @@ export function buildRealDeps(opts: RealDepsOptions): ScenarioRunnerDeps {
         try {
           const j = JSON.parse(r.stdout) as Record<string, unknown>;
           const rig = (j["rig"] as Record<string, unknown> | undefined) ?? undefined;
-          rigId = (j["rigId"] as string) ?? (rig?.["id"] as string) ?? rigId;
-          rigName = (j["rigName"] as string) ?? (rig?.["name"] as string) ?? rigName;
+          const str = (v: unknown): string | undefined => (typeof v === "string" ? v : undefined);
+          rigId = str(j["rigId"]) ?? str(rig?.["id"]) ?? rigId;
+          rigName = str(j["rigName"]) ?? str(rig?.["name"]) ?? rigName;
         } catch {
           /* non-JSON up output — leave the rig ids uncaptured; down/restart will fail loud */
         }

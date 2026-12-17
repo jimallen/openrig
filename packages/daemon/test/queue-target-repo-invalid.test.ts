@@ -58,8 +58,8 @@ const INVALID = { error: "invalid_target_repo", message: "target_repo must be a 
 const BAD: unknown[] = [0, 1, false, true, "", {}, [], ["repo-ok"], { name: "repo-ok" }];
 
 describe("an invalid target_repo is refused at request validation (workspaces-pocg.8 F5, verify-sec)", () => {
-  let h: ReturnType<typeof harness>;
-  afterEach(() => h?.db.close());
+  let h: ReturnType<typeof harness> | undefined;
+  afterEach(() => { h?.db.close(); h = undefined; });
 
   it.each(BAD.map((value) => [value]))("create refuses %j with 400 and writes nothing", async (bad) => {
     h = harness();

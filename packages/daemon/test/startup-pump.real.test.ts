@@ -99,7 +99,7 @@ describe.skipIf(!HC)("startup text through the pump, on a real daemon and a priv
     };
     const stderr: string[] = [];
     const child = spawn(process.execPath, ["--import", "tsx", CHILD], { cwd: resolve(here, ".."), env, stdio: ["ignore", "ignore", "pipe"] });
-    child.stderr?.on("data", (b: Buffer) => { stderr.push(b.toString()); if (stderr.length > 40) stderr.shift(); });
+    child.stderr.on("data", (b: Buffer) => { stderr.push(b.toString()); if (stderr.length > 40) stderr.shift(); });
     child.on("exit", (code) => { if (code) writeFileSync(join(dir, "child-failed"), stderr.join("")); });
     children.push(child);
     const result = async () => {

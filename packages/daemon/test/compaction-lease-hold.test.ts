@@ -52,7 +52,7 @@ const COMPACTING_PANE = "⠋ Compacting conversation\nesc to interrupt";
 describe("OF-247 (c): how long the compaction enforcer holds a seat's lifecycle lease on a busy, unpumped seat", () => {
   let db: Database.Database;
   let home: string;
-  let monitor: ContextMonitor;
+  let monitor: ContextMonitor | undefined;
   let enforcer: ClaudeCompactionEnforcer;
   let guard: SeatDeliveryGuard;
   let nodeId: string;
@@ -139,12 +139,12 @@ describe("OF-247 (c): how long the compaction enforcer holds a seat's lifecycle 
     }));
   });
 
-  afterEach(() => { monitor?.stop(); db.close(); rmSync(home, { recursive: true, force: true }); vi.restoreAllMocks(); });
+  afterEach(() => { monitor?.stop(); monitor = undefined; db.close(); rmSync(home, { recursive: true, force: true }); vi.restoreAllMocks(); });
 
   async function compactAndLeaveStagePending() {
     build();
-    await monitor.pollOnce();
-    await monitor.pollOnce();
+    await must(monitor).pollOnce();
+    await must(monitor).pollOnce();
     expect(enforcer.hasPendingPostCompactStage(mintSessionName(sessionName))).toBe(true);
     deliver = true;
     // No usage sample from here on (the drain path), and the newest hook is the Stop from before /compact: only the pane's own reading counts as idle.
@@ -161,7 +161,7 @@ describe("OF-247 (c): how long the compaction enforcer holds a seat's lifecycle 
     recordOnly = true;
     await compactAndLeaveStagePending();
     expect(heldNow(), "before the pass").toBe(false);
-    await monitor.pollOnce();
+    await must(monitor).pollOnce();
     expect(sends, "sends in one pass (one stage per pass)").toHaveLength(1);
     expect(sends[0]).toMatchObject({ heldAtStart: true, ok: false, waitForIdleMs: 10_000 });
     expect(heldNow(), "after the pass").toBe(false);
@@ -171,7 +171,7 @@ describe("OF-247 (c): how long the compaction enforcer holds a seat's lifecycle 
   it("the lease is held for as long as the idle wait lasts, measured at a 1 s wait (real time): at least the wait, one send, released after", async () => {
     waitMs = 1_000;
     await compactAndLeaveStagePending();
-    await monitor.pollOnce();
+    await must(monitor).pollOnce();
     expect(sends).toHaveLength(1);
     expect(sends[0]).toMatchObject({ heldAtStart: true, ok: false, waitForIdleMs: 1_000 });
     expect(must(sends[0]).heldMs, "ms the send held the lease on a seat that never read idle").toBeGreaterThanOrEqual(990);
@@ -181,9 +181,9 @@ describe("OF-247 (c): how long the compaction enforcer holds a seat's lifecycle 
   it("a second pass makes one more send and the seat is free between passes: holds do not chain, and the monitor's interval leaves room for the reconciler's 5 s polls", async () => {
     recordOnly = true;
     await compactAndLeaveStagePending();
-    await monitor.pollOnce();
+    await must(monitor).pollOnce();
     expect(heldNow(), "between passes").toBe(false);
-    await monitor.pollOnce();
+    await must(monitor).pollOnce();
     expect(sends).toHaveLength(2);
     expect(sends.map((x) => x.heldAtStart)).toEqual([true, true]);
     expect(DEFAULT_POLL_INTERVAL_MS - POST_COMPACT_SEND_WAIT_MS_DEFAULT, "ms of each 30 s tick the seat is free, at most one wait being held: more than the reconciler's 5 s poll").toBeGreaterThan(5_000);

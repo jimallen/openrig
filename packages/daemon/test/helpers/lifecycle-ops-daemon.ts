@@ -322,12 +322,12 @@ try {
     const t1 = performance.now();
     note({ kind: "down", status: down.status, ms: Math.round(t1 - t0) });
     // The longest a lifecycle lease is seen held while the restore runs, from this process's own view of the lease table.
-    let heldSince: number | null = null; let longestHeldMs = 0; let maxHeldSeats = 0;
+    const leaseState: { heldSince: number | null } = { heldSince: null }; let longestHeldMs = 0; let maxHeldSeats = 0;
     const watch = setInterval(() => {
       const count = guard.lifecycleHeldCount();
       maxHeldSeats = Math.max(maxHeldSeats, count);
-      if (count > 0 && heldSince === null) heldSince = performance.now();
-      if (count === 0 && heldSince !== null) { longestHeldMs = Math.max(longestHeldMs, performance.now() - heldSince); heldSince = null; }
+      if (count > 0 && leaseState.heldSince === null) leaseState.heldSince = performance.now();
+      if (count === 0 && leaseState.heldSince !== null) { longestHeldMs = Math.max(longestHeldMs, performance.now() - leaseState.heldSince); leaseState.heldSince = null; }
     }, 20);
     const up = await post("/api/up", { sourceRef: "lod-restore", freshLogicalIds: nodes.map((n) => n.logical), startupFrom: "stored" });
     const t2 = performance.now();
@@ -338,7 +338,7 @@ try {
       await new Promise((r) => setTimeout(r, 250));
     }
     clearInterval(watch);
-    if (heldSince !== null) longestHeldMs = Math.max(longestHeldMs, performance.now() - heldSince);
+    if (leaseState.heldSince !== null) longestHeldMs = Math.max(longestHeldMs, performance.now() - leaseState.heldSince);
     note({ kind: "restore-timing", seats: SEATS, downMs: Math.round(t1 - t0), upMs: Math.round(t2 - t1), allRunningMs: Math.round(performance.now() - t1), longestLeaseHeldMs: Math.round(longestHeldMs), maxLeasesHeld: maxHeldSeats });
     result = { down, up };
   } else if (op === "relaunch") {
@@ -401,7 +401,7 @@ try {
   await outside(() => reconciler.reconcileAll()); note({ kind: "control-poll", n: 1, missing: missing() });
   await outside(() => reconciler.reconcileAll()); note({ kind: "control-poll", n: 2, missing: missing() });
 } catch (error) {
-  note({ kind: "child-error", error: String((error as Error)?.stack ?? error) });
+  note({ kind: "child-error", error: error instanceof Error ? (error.stack ?? error.message) : String(error) });
 }
 writeFileSync(join(dir, "report.json"), JSON.stringify({ op, seat: seatName, result, events }));
 process.exit(0);

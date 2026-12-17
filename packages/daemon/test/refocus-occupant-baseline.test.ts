@@ -64,7 +64,8 @@ function runHook(home: string, input: Record<string, unknown>, event = "UserProm
     },
     timeout: 15_000,
   });
-  return { status: res.status ?? -1, stdout: res.stdout ?? "", stderr: res.stderr ?? "" };
+  const spawnText = (value: string | null | undefined): string => value ?? "";
+  return { status: res.status ?? -1, stdout: spawnText(res.stdout), stderr: spawnText(res.stderr) };
 }
 
 interface RefocusStateFile {

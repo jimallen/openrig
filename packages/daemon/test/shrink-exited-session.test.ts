@@ -28,8 +28,9 @@ import { seedSeatBinding } from "./helpers/test-seat-binding.js";
 import { must } from "./helpers/must.js";
 describe.skipIf(!findHc())("shrink a pod holding an already-exited seat, on a private hc core", () => {
   let scratch: HcScratch;
-  beforeAll(() => { scratch = startHcScratch(); vi.stubEnv("SHELL", "/bin/sh"); }, 60_000);
-  afterAll(() => { vi.unstubAllEnvs(); scratch?.cleanup(); });
+  let activeScratch: HcScratch | undefined;
+  beforeAll(() => { activeScratch = startHcScratch(); scratch = activeScratch; vi.stubEnv("SHELL", "/bin/sh"); }, 60_000);
+  afterAll(() => { vi.unstubAllEnvs(); activeScratch?.cleanup(); });
 
   it("shrinks a pod containing an already-exited hc seat and preserves siblings", async () => {
     const db = createDb();

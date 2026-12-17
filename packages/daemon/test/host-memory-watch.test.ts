@@ -303,10 +303,10 @@ describe("node host memory & memory-held adapters", () => {
         if (file === "/usr/bin/memory_pressure") {
           return Promise.resolve("System-wide memory free percentage: 18%\n");
         }
-        if (file === "/usr/sbin/sysctl" && args[1] === "hw.memsize") {
+        if (args[1] === "hw.memsize") {
           return Promise.resolve(String(64 * GiB));
         }
-        if (file === "/usr/sbin/sysctl" && args[1] === "kern.memorystatus_vm_pressure_level") {
+        if (args[1] === "kern.memorystatus_vm_pressure_level") {
           return Promise.resolve("2\n");
         }
         return Promise.reject(new Error(`unexpected ${file} ${args.join(" ")}`));

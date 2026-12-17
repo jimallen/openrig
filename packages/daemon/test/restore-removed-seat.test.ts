@@ -29,11 +29,13 @@ const SEAT = "dev.impl";
 
 describe("restoring a rig whose only seat was removed (OF-128 N6)", () => {
   let h: RestoreHarness;
-  afterEach(() => { h?.cleanup(); });
+  let activeH: RestoreHarness | undefined;
+  afterEach(() => { activeH?.cleanup(); activeH = undefined; });
   const exists = (p: string) => fs.existsSync(p);
 
   it("a seat removed with rig remove is reported failed ('not found in rig'), not a restore_error", async () => {
-    h = createRestoreHarness();
+    activeH = createRestoreHarness();
+    h = activeH;
     const seat = await h.launchRig();
     const snapshotId = await h.down(seat.rigId);
     const eventBus = new EventBus(new SqliteRigEventLog(h.db));

@@ -125,7 +125,8 @@ export function armFixtureDirGuard(dir: string, options: FixtureDirGuardOptions 
     encoding: "utf8",
     timeout: 30_000,
   });
-  const pid = Number(launched.stdout?.trim());
+  const spawnText = (value: string | null | undefined): string => value ?? "";
+  const pid = Number(spawnText(launched.stdout).trim());
   if (launched.status !== 0 || !Number.isInteger(pid) || pid <= 0) {
     throw new Error(`fixture guard: could not start the watchdog (launcher exit ${fixtureNumberText(launched.status)}${launched.error ? `, ${launched.error.message}` : ""})`);
   }

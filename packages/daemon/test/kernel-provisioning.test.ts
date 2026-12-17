@@ -52,7 +52,7 @@ describe("kernelVariantOfRuntime: the spec a runtime's kernel is built from", ()
 describe("matchKernelSeat: a seat launches only when it matches its installed definition", () => {
   const dual = definition("rig.yaml");
   const seatsOfDual = dual.pods.flatMap((pod) => pod.members.map((member) => ({
-    logicalId: `${pod.id}.${member.id}`, agentRef: member.agentRef, runtime: member.runtime ?? "" })));
+    logicalId: `${pod.id}.${member.id}`, agentRef: member.agentRef, runtime: member.runtime })));
 
   it("matches every seat of a rig.yaml-materialised kernel, against the definition its own runtime selects", () => {
     expect(seatsOfDual.map((seat) => seat.logicalId).sort()).toEqual(["advisor.lead", "operator.agent", "operator.human", "queue.worker"]);

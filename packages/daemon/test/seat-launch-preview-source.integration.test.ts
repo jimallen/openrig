@@ -7,18 +7,19 @@ import { installTrustedScenario, prepareTrustedHermeticEnv } from "./helpers/tru
 import { runRig, spawnScenarioDaemon, type ScenarioDaemon } from "./helpers/scenario-daemon.js";
 import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js";
 import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
+import { must } from "./helpers/must.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const rigBin = resolve(here, "../../cli/dist/bin-wrapper.js");
 const topology = resolve(here, "../../test-system/scenarios/dev-pair-stub.yaml");
 
 describe.runIf(findHc() !== null)("fresh launch preview source refusal through private daemon and CLI", () => {
-  let core: HcScratch;
-  let scaffold: HermeticScaffold;
-  let daemon: ScenarioDaemon;
+  let core: HcScratch | undefined;
+  let scaffold: HermeticScaffold | undefined;
+  let daemon: ScenarioDaemon | undefined;
   let spec: string;
   let original: string;
-  const rig = (args: string[]) => runRig(args, daemon.readEnv, rigBin, 180_000 * MAX_LOAD_SCALE);
+  const rig = (args: string[]) => runRig(args, must(daemon).readEnv, rigBin, 180_000 * MAX_LOAD_SCALE);
   beforeAll(async () => {
     core = startHcScratch();
     scaffold = prepareTrustedHermeticEnv({ baseEnv: { PATH: process.env["PATH"], TERM: "xterm-256color", SHELL: "/bin/bash" } });

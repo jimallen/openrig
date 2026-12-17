@@ -113,8 +113,8 @@ async function seedSource(repo: QueueRepository, over?: Partial<{ qitemId: strin
 const HANDOFF = { fromSession: "worker@rig-a", toSession: "dev@rig-b" };
 
 describe("MH-3 C2 — cross-host handoff (route choreography)", () => {
-  let h: ReturnType<typeof makeHarness>;
-  afterEach(() => h?.db.close());
+  let h: ReturnType<typeof makeHarness> | undefined;
+  afterEach(() => { h?.db.close(); h = undefined; });
 
   it.each(["handoff", "handoff-and-complete"])("cross-host %s closes the source when the receiving advisory throws", async (verb) => {
     const remote = makeHarness({ destinationAdvisory: () => { throw new Error("unexpected stored snapshot shape"); } });
@@ -163,8 +163,9 @@ describe("MH-3 C2 — cross-host handoff (route choreography)", () => {
     h = makeHarness({
       fetchImpl: (url, init) => {
         capture.url = url instanceof Request ? url.url : String(url);
-        capture.body = JSON.parse(typeof init?.body === "string" ? init.body : "{}") as Record<string, unknown>;
-        return Promise.resolve(jsonResponse({ qitemId: String(capture.body?.["qitemId"]), destinationSession: "dev@rig-b", state: "pending" }, 201));
+        const parsedBody = JSON.parse(typeof init?.body === "string" ? init.body : "{}") as Record<string, unknown>;
+        capture.body = parsedBody;
+        return Promise.resolve(jsonResponse({ qitemId: String(parsedBody["qitemId"]), destinationSession: "dev@rig-b", state: "pending" }, 201));
       },
     });
     await seedSource(h.repo, { tags: ["keep"], chainOfRecord: ["qitem-root"] });
@@ -493,11 +494,12 @@ it("reconciles a verified foreign successor after interrupted transport without 
 // A handoff whose host envelope names the RECEIVING daemon's own resolved id is a local handoff:
 // the same atomic close+create record as a no-host handoff, with no forward, extra write or nudge.
 describe("cross-host handoff addressed to the receiving daemon's own host id", () => {
-  let h: ReturnType<typeof makeHarness>;
+  let h: ReturnType<typeof makeHarness> | undefined;
   beforeEach(() => { setSelfHostId("host-self"); });
   afterEach(() => {
     setSelfHostId(null);
     h?.db.close();
+    h = undefined;
   });
 
   async function runLocal(verb: string, hostId?: string) {

@@ -21,10 +21,12 @@ import { must } from "./helpers/must.js";
 // the target was written `=name`, and this file pinned that a live prefix neighbour cannot hide a detached seat.
 describe.skipIf(!findHc())("exact seat names on a private hc core", () => {
   let scratch: HcScratch;
+  let activeScratch: HcScratch | undefined;
   let adapter: HcAdapter;
 
   beforeAll(async () => {
-    scratch = startHcScratch();
+    activeScratch = startHcScratch();
+    scratch = activeScratch;
     adapter = new HcAdapter(scratch.client());
     vi.stubEnv("SHELL", "/bin/sh");
     await expect(adapter.createSession("worker@demo2", scratch.root)).resolves.toEqual({ ok: true });
@@ -32,7 +34,7 @@ describe.skipIf(!findHc())("exact seat names on a private hc core", () => {
 
   afterAll(() => {
     vi.unstubAllEnvs();
-    scratch?.cleanup();
+    activeScratch?.cleanup();
   });
 
   it("probes the exact name: the live seat is present, its missing prefix is absent", async () => {

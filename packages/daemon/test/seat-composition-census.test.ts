@@ -102,7 +102,7 @@ function sqlCompositions(source: string, file: string): string[] {
     for (const match of sql.matchAll(calls)) {
       let depth = 1;
       let quote = "";
-      let start = (match.index ?? 0) + match[0].length;
+      let start = match.index + match[0].length;
       const args: string[] = [];
       for (let i = start; i < sql.length; i++) {
         const char = must(sql[i]);
@@ -119,7 +119,7 @@ function sqlCompositions(source: string, file: string): string[] {
           start = i + 1;
         }
       }
-      if (args.length === 3 && (/logical_?id/i.test(must(args[0])) || /^["']\.["']$/.test(must(args[1])))) positions.push(match.index ?? 0);
+      if (args.length === 3 && (/logical_?id/i.test(must(args[0])) || /^["']\.["']$/.test(must(args[1])))) positions.push(match.index);
     }
     return positions;
   };

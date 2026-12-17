@@ -134,7 +134,6 @@ export function scanDeclaredPortMembers(rel: string, sourceText: string, typeNam
   const checkMember = (owner: string, member: ts.Node): void => {
     if (
       (ts.isMethodSignature(member) || ts.isMethodDeclaration(member) || ts.isPropertySignature(member) || ts.isPropertyDeclaration(member))
-      && member.name
       && ts.isIdentifier(member.name)
       && FORBIDDEN_PORT_MEMBERS.has(member.name.text)
     ) {

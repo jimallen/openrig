@@ -70,17 +70,21 @@ function bare(e: ts.Expression): ts.Expression {
   }
 }
 
+function parentOf(n: ts.Node | undefined): ts.Node | undefined {
+  return n && !ts.isSourceFile(n) ? n.parent : undefined;
+}
+
 /** The enclosing function's name, as written: `Class.method`, `name` of a function or of the variable or property holding it. */
 function enclosingName(node: ts.Node, source: ts.SourceFile): string {
-  for (let n: ts.Node | undefined = node.parent; n; n = n.parent) {
+  for (let n = parentOf(node); n; n = parentOf(n)) {
     if (!isFunctionLike(n)) continue;
     const own = (n as { name?: ts.Node }).name;
     let name = own && (ts.isIdentifier(own) || ts.isStringLiteral(own) || ts.isPrivateIdentifier(own)) ? own.text : "";
     if (!name && ts.isConstructorDeclaration(n)) name = "constructor";
     if (!name) {
-      const p = n.parent;
+      const p = parentOf(n);
       if (p && ts.isVariableDeclaration(p) && ts.isIdentifier(p.name)) name = p.name.text;
-      else if (p && (ts.isPropertyAssignment(p) || ts.isPropertyDeclaration(p)) && p.name) name = p.name.getText(source);
+      else if (p && (ts.isPropertyAssignment(p) || ts.isPropertyDeclaration(p))) name = p.name.getText(source);
       else if (p && ts.isBinaryExpression(p) && p.right === n) name = p.left.getText(source);
       else if (p && ts.isCallExpression(p)) name = `${calleeName(p) || "call"}(callback)`;
     }
@@ -117,17 +121,17 @@ function bindsName(b: ts.BindingName, name: string): boolean {
 
 /** The nearest scope (a function or the file) that declares `name` itself (a variable or a parameter), or null. */
 function declaringScope(at: ts.Node, name: string): ts.Node | null {
-  for (let n: ts.Node | undefined = at.parent; n; n = n.parent) {
+  for (let n = parentOf(at); n; n = parentOf(n)) {
     if (!(isFunctionLike(n) || ts.isSourceFile(n))) continue;
     if (isFunctionLike(n) && n.parameters.some((p) => bindsName(p.name, name))) return n;
-    let found = false;
+    const state = { found: false };
     const look = (c: ts.Node): void => {
-      if (found || (c !== n && isFunctionLike(c))) return;
-      if (ts.isVariableDeclaration(c) && bindsName(c.name, name)) found = true;
+      if (state.found || (c !== n && isFunctionLike(c))) return;
+      if (ts.isVariableDeclaration(c) && bindsName(c.name, name)) state.found = true;
       ts.forEachChild(c, look);
     };
     ts.forEachChild(n, look);
-    if (found) return n;
+    if (state.found) return n;
   }
   return null;
 }
@@ -148,20 +152,21 @@ const isPatternHop = (n: ts.Node): boolean => ts.isParenthesizedExpression(n) ||
  * delete). FAIL CLOSED (verify-sec F1): only the first three are ever traced.
  */
 function writeKind(node: ts.Node): { kind: "read" } | { kind: "assign"; value: ts.Expression } | { kind: "destructure"; pattern: ts.ObjectLiteralExpression; value: ts.Expression } | { kind: "write" } {
-  const p = node.parent;
+  const p = parentOf(node);
   if (p && (ts.isPrefixUnaryExpression(p) || ts.isPostfixUnaryExpression(p))
     && (p.operator === ts.SyntaxKind.PlusPlusToken || p.operator === ts.SyntaxKind.MinusMinusToken)) return { kind: "write" };
   if (p && ts.isDeleteExpression(p)) return { kind: "write" };
   let top: ts.Node = node;
-  while (top.parent && isPatternHop(top.parent) && !(ts.isPropertyAssignment(top.parent) && top.parent.name === top)) top = top.parent;
-  const q = top.parent;
+  let topParent = parentOf(top);
+  while (topParent && isPatternHop(topParent) && !(ts.isPropertyAssignment(topParent) && topParent.name === top)) { top = topParent; topParent = parentOf(top); }
+  const q = topParent;
   if (q && ts.isBinaryExpression(q) && q.left === top && isAssignment(q.operatorToken.kind)) {
     const k = q.operatorToken.kind;
     const plain = k === ts.SyntaxKind.EqualsToken || k === ts.SyntaxKind.QuestionQuestionEqualsToken || k === ts.SyntaxKind.BarBarEqualsToken;
     if (top === node) return plain ? { kind: "assign", value: q.right } : { kind: "write" };
     // one level of object pattern, directly: ({ name } = v) or ({ key: name } = v)
-    const holder = node.parent;
-    if (k === ts.SyntaxKind.EqualsToken && ts.isObjectLiteralExpression(top) && holder && holder.parent === top
+    const holder = parentOf(node);
+    if (k === ts.SyntaxKind.EqualsToken && ts.isObjectLiteralExpression(top) && holder && parentOf(holder) === top
       && ((ts.isShorthandPropertyAssignment(holder) && holder.name === node && !holder.objectAssignmentInitializer)
         || (ts.isPropertyAssignment(holder) && holder.initializer === node))) return { kind: "destructure", pattern: top, value: q.right };
     return { kind: "write" };
@@ -204,42 +209,43 @@ const simpleKey = (k: string): boolean => /^[A-Za-z_$][\w$]*$/.test(k);
  */
 function valuesOf(scope: ts.Node, name: string): Given[] | null {
   const values: Given[] = [];
-  let unknown = false;
+  const state = { unknown: false };
   const look = (c: ts.Node): void => {
-    if (unknown || (c !== scope && shadows(c, name)) || ts.isTypeNode(c)) return; // its own binding of the name, or a type (names there bind nothing)
+    if (state.unknown || (c !== scope && shadows(c, name)) || ts.isTypeNode(c)) return; // its own binding of the name, or a type (names there bind nothing)
     if (ts.isIdentifier(c) && c.text === name) {
       const p = c.parent;
       if (ts.isVariableDeclaration(p) && p.name === c) {
-        const loop = p.parent?.parent;
-        if (loop && ts.isForOfStatement(loop) && loop.initializer === p.parent) values.push({ iterated: loop.expression });
-        else if (loop && ts.isForInStatement(loop) && loop.initializer === p.parent) unknown = true;
+        const pParent = parentOf(p);
+        const loop = parentOf(pParent);
+        if (loop && ts.isForOfStatement(loop) && loop.initializer === pParent) values.push({ iterated: loop.expression });
+        else if (loop && ts.isForInStatement(loop) && loop.initializer === pParent) state.unknown = true;
         else if (p.initializer) values.push({ expr: p.initializer });
       } else if (ts.isBindingElement(p) && p.name === c) {
-        const pattern = p.parent; const decl = pattern?.parent;
+        const pattern = parentOf(p); const decl = parentOf(pattern);
         const key = p.propertyName ? p.propertyName.getText() : name;
-        const loop = decl?.parent?.parent;
-        if (!ts.isObjectBindingPattern(pattern) || !decl || !ts.isVariableDeclaration(decl)  /* a binding pattern under a declaration is always its name */
-          || p.dotDotDotToken || p.initializer || !simpleKey(key)) unknown = true; // nested, array, rest, default or a parameter
-        else if (loop && ts.isForOfStatement(loop) && loop.initializer === decl.parent) values.push({ iterated: loop.expression, key });
-        else if (loop && ts.isForInStatement(loop)) unknown = true;
+        const loop = parentOf(parentOf(decl));
+        if (!pattern || !ts.isObjectBindingPattern(pattern) || !decl || !ts.isVariableDeclaration(decl)  /* a binding pattern under a declaration is always its name */
+          || p.dotDotDotToken || p.initializer || !simpleKey(key)) state.unknown = true; // nested, array, rest, default or a parameter
+        else if (loop && ts.isForOfStatement(loop) && loop.initializer === parentOf(decl)) values.push({ iterated: loop.expression, key });
+        else if (loop && ts.isForInStatement(loop)) state.unknown = true;
         else if (decl.initializer) values.push({ from: decl.initializer, key });
-        else unknown = true;
+        else state.unknown = true;
       } else if (ts.isParameter(p) && p.name === c) {
-        unknown = true;
+        state.unknown = true;
       } else {
         const w = writeKind(c);
         if (w.kind === "assign") values.push({ expr: w.value });
         else if (w.kind === "destructure") {
           const holder = c.parent as ts.ShorthandPropertyAssignment | ts.PropertyAssignment;
           const key = ts.isShorthandPropertyAssignment(holder) ? name : holder.name.getText();
-          if (simpleKey(key)) values.push({ from: w.value, key }); else unknown = true;
-        } else if (w.kind === "write") unknown = true;
+          if (simpleKey(key)) values.push({ from: w.value, key }); else state.unknown = true;
+        } else if (w.kind === "write") state.unknown = true;
       }
     }
     ts.forEachChild(c, look);
   };
   ts.forEachChild(scope, look);
-  return unknown ? null : values;
+  return state.unknown ? null : values;
 }
 
 /**
@@ -281,39 +287,39 @@ function arrayElementsMade(at: ts.Node, name: string, ctx: Ctx, seen: Memo, prop
   return memo(seen, key, () => {
     const scope = declaringScope(at, name);
     if (!scope) return false;
-    let ok = true, declared = false;
+    const state = { ok: true, declared: false };
     const look = (c: ts.Node): void => {
-      if (!ok || (c !== scope && shadows(c, name)) || ts.isTypeNode(c)) return; // its own binding of the name, or a type (names there bind nothing)
+      if (!state.ok || (c !== scope && shadows(c, name)) || ts.isTypeNode(c)) return; // its own binding of the name, or a type (names there bind nothing)
       if (ts.isIdentifier(c) && c.text === name) {
         const p = c.parent;
         if (ts.isVariableDeclaration(p) && p.name === c) {
-          declared = true;
+          state.declared = true;
           const init = p.initializer ? bare(p.initializer) : undefined;
           const derived = init && !ts.isArrayLiteralExpression(init) ? arraySource(init) : null; // b.filter(...), b.slice(), [...b]
-          if (derived) { if (derived.text === name || !arrayElementsMade(derived, derived.text, ctx, seen, prop)) ok = false; }
-          else if (!init || !ts.isArrayLiteralExpression(init) || !init.elements.every((e) => !ts.isSpreadElement(e) && element(e))) ok = false;
+          if (derived) { if (derived.text === name || !arrayElementsMade(derived, derived.text, ctx, seen, prop)) state.ok = false; }
+          else if (!init || !ts.isArrayLiteralExpression(init) || !init.elements.every((e) => !ts.isSpreadElement(e) && element(e))) state.ok = false;
         } else if (ts.isPropertyAccessExpression(p) && p.expression === c) {
           const method = p.name.text; const call = p.parent;
           if (method === "push" && ts.isCallExpression(call) && call.expression === p) {
-            if (!call.arguments.every((a) => !ts.isSpreadElement(a) && element(a))) ok = false;
+            if (!call.arguments.every((a) => !ts.isSpreadElement(a) && element(a))) state.ok = false;
           } else if (method === "splice" && ts.isCallExpression(call) && call.expression === p) {
-            if (call.arguments.length > 2) ok = false;
+            if (call.arguments.length > 2) state.ok = false;
           } else if (method === "length" && ts.isBinaryExpression(call) && call.left === p) {
-            if (!(call.operatorToken.kind === ts.SyntaxKind.EqualsToken && ts.isNumericLiteral(call.right) && call.right.text === "0")) ok = false; // a.length = 0 only empties it
-          } else if (!ARRAY_READS.has(method)) ok = false;
-          else if (writeKind(p).kind !== "read") ok = false; // any other member write is not traced
+            if (!(call.operatorToken.kind === ts.SyntaxKind.EqualsToken && ts.isNumericLiteral(call.right) && call.right.text === "0")) state.ok = false; // a.length = 0 only empties it
+          } else if (!ARRAY_READS.has(method)) state.ok = false;
+          else if (writeKind(p).kind !== "read") state.ok = false; // any other member write is not traced
         } else if (ts.isForOfStatement(p) && p.expression === c) { /* iterated */ }
         else if (ts.isSpreadElement(p) && ts.isArrayLiteralExpression(p.parent)) { /* copied: [...a] */ }
         else if (ts.isElementAccessExpression(p) && p.expression === c && writeKind(p).kind === "read") { /* read a[i] */ }
         else if ((ts.isPrefixUnaryExpression(p) && p.operator === ts.SyntaxKind.ExclamationToken) || ts.isIfStatement(p)) { /* truthiness */ }
         else if (ts.isTypeQueryNode(p) || ts.isPropertyAssignment(p) && p.name === c) { /* not a use */ }
         else if (ts.isCallExpression(p) && ts.isIdentifier(p.expression) && p.expression.text === "expect" && p.arguments[0] === c) { /* read by an assertion */ }
-        else ok = false;
+        else state.ok = false;
       }
       ts.forEachChild(c, look);
     };
     ts.forEachChild(scope, look);
-    return ok && declared;
+    return state.ok && state.declared;
   });
 }
 
@@ -337,7 +343,7 @@ function identifierMade(at: ts.Node, name: string, ctx: Ctx, seen: Memo): boolea
     if (scope && isFunctionLike(scope)) {
       // The element parameter of a callback over a made array: a.forEach((d) => ...), a.filter((d) => ...), ...
       const first = scope.parameters[0];
-      const call = scope.parent;
+      const call = parentOf(scope);
       if (first && ts.isIdentifier(first.name) && first.name.text === name && call && ts.isCallExpression(call) && call.arguments[0] === scope
         && ts.isPropertyAccessExpression(call.expression) && ELEMENT_CALLBACKS.has(call.expression.name.text)) {
         const src = arraySource(call.expression.expression);
@@ -425,14 +431,14 @@ function returnsOf(fn: ts.FunctionLikeDeclaration): ts.Expression[] | null {
   if (!fn.body) return null;
   if (!ts.isBlock(fn.body)) return [fn.body];
   const out: ts.Expression[] = [];
-  let bareReturn = false;
+  const state = { bareReturn: false };
   const look = (c: ts.Node): void => {
     if (c !== fn && isFunctionLike(c)) return;
-    if (ts.isReturnStatement(c)) { if (c.expression) out.push(c.expression); else bareReturn = true; }
+    if (ts.isReturnStatement(c)) { if (c.expression) out.push(c.expression); else state.bareReturn = true; }
     ts.forEachChild(c, look);
   };
   ts.forEachChild(fn.body, look);
-  return bareReturn || out.length === 0 ? null : out;
+  return state.bareReturn || out.length === 0 ? null : out;
 }
 
 /** Whether every value `callee(...)` returns is a made directory, or (with `prop`) an object whose `prop` is one. */
@@ -456,7 +462,7 @@ function propertyMade(e: ts.Expression, prop: string, ctx: Ctx, seen: Memo): boo
     let last: ts.ObjectLiteralElementLike | undefined;
     for (const p of x.properties) {
       if (ts.isSpreadAssignment(p)) last = p;
-      else if (p.name && p.name.getText(ctx.source) === prop) last = p;
+      else if (p.name.getText(ctx.source) === prop) last = p;
     }
     if (!last || ts.isSpreadAssignment(last)) return false;
     if (ts.isPropertyAssignment(last)) return madeValue(last.initializer, ctx, seen);
@@ -651,7 +657,7 @@ function mockOverrides(factory: ts.Expression | undefined, spec: string, fb: Fil
     if (!ts.isObjectLiteralExpression(x)) return false;
     for (const p of x.properties) {
       if (ts.isSpreadAssignment(p)) { if (!spreadOk(p.expression, defaultLevel)) return false; continue; }
-      const n = p.name && (ts.isIdentifier(p.name) || ts.isStringLiteral(p.name)) ? p.name.text : null;
+      const n = ts.isIdentifier(p.name) || ts.isStringLiteral(p.name) ? p.name.text : null;
       if (n === null) return false; // computed
       if (n === "default" && !defaultLevel) { if (!(ts.isPropertyAssignment(p) && read(p.initializer, true))) return false; continue; }
       names.add(n);
@@ -703,7 +709,7 @@ function bindingsOf(source: ts.SourceFile): FileBindings {
     if (withStatement.found) return null; // `with` makes every free name ambiguous
     const scopes = byScope.get(ref.text);
     if (!scopes) return "global";
-    for (let s: ts.Node | undefined = ref.parent; s; s = s.parent) {
+    for (let s = parentOf(ref); s; s = parentOf(s)) {
       const here = scopes.get(s);
       if (!here) continue;
       if (here.length > 1) return null; // declared twice in one scope (or in two blocks of it): fail closed
@@ -1036,8 +1042,8 @@ function recursiveOption(opts: ts.Expression | undefined): "yes" | "no" {
   if (!ts.isObjectLiteralExpression(o)) return "yes";
   let yes = false;
   for (const p of o.properties) {
-    if (ts.isSpreadAssignment(p) || (p.name && ts.isComputedPropertyName(p.name))) { yes = true; continue; }
-    const named = p.name && (ts.isIdentifier(p.name) || ts.isStringLiteral(p.name) || ts.isNoSubstitutionTemplateLiteral(p.name)) ? p.name.text : null;
+    if (ts.isSpreadAssignment(p) || ts.isComputedPropertyName(p.name)) { yes = true; continue; }
+    const named = ts.isIdentifier(p.name) || ts.isStringLiteral(p.name) || ts.isNoSubstitutionTemplateLiteral(p.name) ? p.name.text : null;
     if (named !== "recursive") continue;
     if (!(ts.isPropertyAssignment(p) && p.initializer.kind === ts.SyntaxKind.FalseKeyword)) yes = true;
   }

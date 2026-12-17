@@ -35,7 +35,7 @@ function fixture(generation: string | null = GENERATION) {
   let liveGeneration: string | null = GENERATION;
   const eventBus = stubOf<EventBus>({ emit(event) {
     db.prepare("INSERT INTO events (node_id, type, payload) VALUES (?, ?, ?)")
-      .run("nodeId" in event ? (event.nodeId ?? null) : null, event.type, JSON.stringify(event));
+      .run("nodeId" in event ? event.nodeId : null, event.type, JSON.stringify(event));
     return stubOf<ReturnType<EventBus["emit"]>>({});
   }, eventLog: new SqliteRigEventLog(db) });
   const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus, now: () => NOW,

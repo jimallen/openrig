@@ -463,7 +463,7 @@ describe("workspaces-1kzs3 F512: GET /api/rigs/:id/status and RestoreCheckServic
       tmux,
       {
         runtimeAdapters: appDependencies.runtimeAdapters ?? {},
-        specReader: appDependencies.podInstantiator ?? null,
+        specReader: appDependencies.podInstantiator,
         sessionRecords: appDependencies.sessionRecords,
         startupStore: appDependencies.restoreOrchestrator.orchestrator.startupStore,
         continuityStates: new SqliteContinuityStates(db),

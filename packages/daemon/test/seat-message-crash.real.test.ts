@@ -14,6 +14,7 @@ import { runRig, spawnScenarioDaemon, type ScenarioDaemon } from "./helpers/scen
 import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js";
 import { identityOf, sameProcess, waitNotSame } from "./helpers/orphan-reaper.js";
 import { startHcSendBarrier } from "./helpers/hc-send-barrier.js";
+import { must } from "./helpers/must.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const rigBin = resolve(here, "../../cli/dist/bin-wrapper.js");
@@ -21,11 +22,11 @@ const library = resolve(here, "../../test-system/scenarios");
 const TARGET = "dev-qa@dev-pair-stub";
 
 describe.runIf(findHc() !== null)("a daemon killed mid-send", () => {
-  let core: HcScratch;
-  let scaffold: HermeticScaffold;
-  let daemon: ScenarioDaemon;
-  let barrier: Awaited<ReturnType<typeof startHcSendBarrier>>;
-  const dbPath = () => join(scaffold.stateDir, "scenario.db");
+  let core: HcScratch | undefined;
+  let scaffold: HermeticScaffold | undefined;
+  let daemon: ScenarioDaemon | undefined;
+  let barrier: Awaited<ReturnType<typeof startHcSendBarrier>> | undefined;
+  const dbPath = () => join(must(scaffold).stateDir, "scenario.db");
   const rowOf = (id: string) => {
     const db = new Database(dbPath(), { readonly: true, fileMustExist: true });
     try {
@@ -56,16 +57,18 @@ describe.runIf(findHc() !== null)("a daemon killed mid-send", () => {
 
   it("shows that seeing a row before a response does not hold the send open", async () => {
     const id = `control-${randomUUID()}`;
-    barrier.arm(id);
+    const activeBarrier = must(barrier);
+    const activeDaemon = must(daemon);
+    activeBarrier.arm(id);
     let answered: string | null = null;
-    const send = fetch(`${daemon.baseUrl}/api/transport/send`, {
+    const send = fetch(`${activeDaemon.baseUrl}/api/transport/send`, {
       method: "POST", headers: { "content-type": "application/json", "x-openrig-session": "dev-impl@dev-pair-stub" },
       body: JSON.stringify({ session: TARGET, text: `control ${id}`, deliveryId: id }),
     }).then(async (res) => { answered = `${String(res.status)} ${await res.text()}`; });
-    await expect.poll(() => barrier.held(), { timeout: 30_000, interval: 5 }).toBe(true);
+    await expect.poll(() => activeBarrier.held(), { timeout: 30_000, interval: 5 }).toBe(true);
     expect(rowOf(id)).toMatchObject({ delivery_state: "sending", message_state: "attempting" });
     expect(answered).toBeNull();
-    barrier.release();
+    activeBarrier.release();
     await send;
     expect(answered).toMatch(/^200 /);
   }, 120_000);
@@ -73,19 +76,22 @@ describe.runIf(findHc() !== null)("a daemon killed mid-send", () => {
   it("keeps the in-flight row under its id and reconciles the uncertain attempt on restart", async () => {
     const id = `crash-${randomUUID()}`;
     const body = `row first ${id}`;
-    barrier.arm(id);
-    const pid = (JSON.parse(readFileSync(join(scaffold.openrigHome, "daemon.json"), "utf8")) as { pid: number }).pid;
+    const activeBarrier = must(barrier);
+    const activeDaemon = must(daemon);
+    const activeScaffold = must(scaffold);
+    activeBarrier.arm(id);
+    const pid = (JSON.parse(readFileSync(join(activeScaffold.openrigHome, "daemon.json"), "utf8")) as { pid: number }).pid;
     const identity = identityOf(pid);
     if (!identity) throw new Error("the private daemon's process identity is unavailable");
 
     // Hold the exact HC send at the private proxy; observing the row alone does not stop the send from completing before the kill.
     let answered: string | null = null;
-    const send = fetch(`${daemon.baseUrl}/api/transport/send`, {
+    const send = fetch(`${activeDaemon.baseUrl}/api/transport/send`, {
       method: "POST", headers: { "content-type": "application/json", "x-openrig-session": "dev-impl@dev-pair-stub" },
       body: JSON.stringify({ session: TARGET, text: body, deliveryId: id }),
     }).then(async (res) => { answered = `${String(res.status)} ${await res.text()}`; }, () => undefined);
 
-    await expect.poll(() => barrier.held(), { timeout: 30_000, interval: 5 }).toBe(true);
+    await expect.poll(() => activeBarrier.held(), { timeout: 30_000, interval: 5 }).toBe(true);
     const left = { outbox_id: id, destination_session: TARGET, body, delivery_state: "sending", message_state: "attempting", attempts: 1, ack_evidence: null };
     expect(rowOf(id)).toMatchObject(left);
     expect(answered, "the send must still be in flight when the daemon dies").toBeNull();
@@ -98,7 +104,7 @@ describe.runIf(findHc() !== null)("a daemon killed mid-send", () => {
 
     expect(rowOf(id)).toMatchObject(left);
 
-    await daemon.restart();
+    await activeDaemon.restart();
     await expect.poll(() => rowOf(id), { timeout: 30_000, interval: 50 }).toMatchObject({ ...left, delivery_state: "indeterminate", message_state: null, ack_evidence: "crash_reconciled" });
   }, 120_000);
 });

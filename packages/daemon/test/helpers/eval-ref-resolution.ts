@@ -38,7 +38,7 @@ export function resolveCaseRefs(cases: EvalCase[], productionPackageDir: string)
     // Only selection/loading cases contract to pull context; behavior cases (slice-05 Q3) assert
     // observable behavior and carry no context ref, so they are never subject to ref resolution.
     const requiresRef = c.category === "selection" || c.category === "loading";
-    const patterns = [...(c.expectedPatterns ?? [])];
+    const patterns = [...c.expectedPatterns];
     if (c.order?.getPattern) patterns.push(c.order.getPattern);
     const ref = patterns.map(extractRef).find((r) => r !== null) ?? null;
     const canonical = ref !== null && ref.startsWith("skills/");

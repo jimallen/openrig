@@ -2723,13 +2723,14 @@ describe("SessionTransport", () => {
   it("#1084: a wait-for-idle send does not hold the delivery lease while waiting", async () => {
     seedCanonicalRig();
     let bSent = false;
-    let waitPolling = false;
+    const pollState = { waitPolling: false };
+    const isWaitPolling = (): boolean => pollState.waitPolling;
     const order: string[] = [];
     const tmux = mockTmux({
       // Running until B's write lands, idle after: the wait can only resolve
       // once B has gone through, which requires the lease to be free.
       capturePaneContent: () => {
-        waitPolling = true;
+        pollState.waitPolling = true;
         return Promise.resolve(bSent ? IDLE_PANE : BUSY_PANE);
       },
       get sendMessage() { return senderAlias(this, "sendText"); },
@@ -2746,7 +2747,7 @@ describe("SessionTransport", () => {
     attachGuard(tmux);
 
     const a = transport.send("dev-impl@my-rig", "A", { waitForIdleMs: 500 });
-    while (!waitPolling) await new Promise((resolve) => setTimeout(resolve, 1));
+    while (!isWaitPolling()) await new Promise((resolve) => setTimeout(resolve, 1));
     const b = await transport.send("dev-impl@my-rig", "B");
     const aResult = await a;
 

@@ -53,7 +53,7 @@ const binding = (extra: Partial<NodeBinding> = {}): NodeBinding => ({
 const adapterWith = (tmux: TmuxAdapter) => new ClaudeCodeAdapter({ tmux, fsOps, sleep: async () => {}, sessionIdFactory: () => "sess-1" });
 const sent = (tmux: TmuxAdapter): string => {
   const calls = (Object(Reflect.get(tmux, "sendText")) as { mock: { calls: unknown[][] } }).mock.calls;
-  return (calls[calls.length - 1]?.[1] as string) ?? "";
+  return (calls[calls.length - 1]?.[1] as string | undefined) ?? "";
 };
 const rc = (extra: Partial<NodeBinding> = {}) => binding({ remoteControl: true, ...extra });
 

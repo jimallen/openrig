@@ -45,7 +45,7 @@ describe("POST /api/seat/{set-model,stop,clean}/:seatRef", () => {
     // The shared test-app mock predates it; derive a positive-evidence probe
     // from the test's hasSession mock (present/absent — the blip class is
     // pinned against the REAL adapter in the service suite, not here).
-    if (!setup.tmuxAdapter.probeSession) {
+    if (typeof (setup.tmuxAdapter as { probeSession?: unknown }).probeSession !== "function") {
       setup.tmuxAdapter.probeSession = vi.fn(async (name: string) =>
         (await hasSession(name)) ? { state: "present" as const } : { state: "absent" as const });
     }

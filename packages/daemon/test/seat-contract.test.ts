@@ -84,7 +84,7 @@ function sqliteHarness(): Harness {
           expect(db.prepare("SELECT COUNT(*) AS n FROM bindings").get()).toEqual({ n: 0 });
           db.exec("DROP TABLE bindings; CREATE TABLE bindings (id TEXT PRIMARY KEY, node_id TEXT UNIQUE, tmux_session TEXT, tmux_window TEXT, tmux_pane TEXT, attachment_type TEXT)");
         }
-        const kind = rawAttachment === undefined ? (Reflect.get(seat.binding, "attachmentKind") ?? "tmux") : rawAttachment;
+        const kind = rawAttachment === undefined ? ((seat.binding as { attachmentKind?: string }).attachmentKind ?? "tmux") : rawAttachment;
         db.prepare("INSERT INTO bindings (id, node_id, tmux_session, tmux_window, tmux_pane, attachment_type) VALUES (?, ?, ?, ?, ?, ?)")
           .run(`B-${node}`, node, seat.binding.tmuxSession, seat.binding.tmuxWindow, seat.binding.tmuxPane, kind);
       }

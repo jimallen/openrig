@@ -59,7 +59,7 @@ describe("restore-check and restore agree about a seat's own saved startup row (
       // restore() turns an exception inside it into `restore_error`; that is a defect, not a refusal. The only refusal a seat's
       // saved startup row can cause is the pre-restore validation one.
       if (out.code !== "pre_restore_validation_failed") throw new Error(`restore ended with ${out.code}: ${out.message}`);
-      return { outcome: "restore-ended", error: null, warned: warned(out.result?.warnings ?? []), warnings: out.result?.warnings ?? [] };
+      return { outcome: "restore-ended", error: null, warned: warned(out.result.warnings), warnings: out.result.warnings };
     }
     const node = must(out.result.nodes.find((n) => n.logicalId === SEAT));
     return { outcome: node.status === "failed" || node.status === "awaiting-decision" ? node.status : "ok", error: node.error ?? null, warned: warned(out.result.warnings), warnings: out.result.warnings };

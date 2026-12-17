@@ -27,9 +27,13 @@ const NODE_TYPES = /[\\/]@types[\\/]node[\\/](net|tls|http|https|module)\.d\.ts$
 const nodeTypesFile = (decl: ts.Node): string | undefined => NODE_TYPES.exec(decl.getSourceFile().fileName)?.[1];
 const isHcClientFile = (f: string) => /[\\/]adapters[\\/]hc-client\.ts$/.test(f);
 
+function parentOf(n: ts.Node | undefined): ts.Node | undefined {
+  return n && !ts.isSourceFile(n) ? n.parent : undefined;
+}
+
 /** The name of the function, method or variable a node sits in: "Class.method", "functionName" or "variable". */
 export function enclosingDeclaration(node: ts.Node): ts.Node | undefined {
-  for (let n: ts.Node | undefined = node.parent; n; n = n.parent) {
+  for (let n = parentOf(node); n; n = parentOf(n)) {
     if (ts.isMethodDeclaration(n) || ts.isConstructorDeclaration(n) || ts.isGetAccessorDeclaration(n) || ts.isSetAccessorDeclaration(n)) return n;
     if (ts.isFunctionDeclaration(n) && n.name) return n;
     if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name) && n.initializer && (ts.isArrowFunction(n.initializer) || ts.isFunctionExpression(n.initializer))) return n;
@@ -40,7 +44,10 @@ export function enclosingDeclaration(node: ts.Node): ts.Node | undefined {
 
 function declarationName(decl: ts.Node | undefined): string {
   if (!decl) return "(module)";
-  const owner = (n: ts.Node) => (n.parent && (ts.isClassDeclaration(n.parent) || ts.isClassExpression(n.parent)) && n.parent.name ? n.parent.name.text : "?");
+  const owner = (n: ts.Node) => {
+    const p = parentOf(n);
+    return p && (ts.isClassDeclaration(p) || ts.isClassExpression(p)) && p.name ? p.name.text : "?";
+  };
   if (ts.isConstructorDeclaration(decl)) return `${owner(decl)}.constructor`;
   if ((ts.isMethodDeclaration(decl) || ts.isGetAccessorDeclaration(decl) || ts.isSetAccessorDeclaration(decl) || ts.isPropertyDeclaration(decl)) && ts.isIdentifier(decl.name)) return `${owner(decl)}.${decl.name.text}`;
   if ((ts.isFunctionDeclaration(decl) || ts.isVariableDeclaration(decl)) && decl.name && ts.isIdentifier(decl.name)) return decl.name.text;
@@ -104,7 +111,8 @@ function isNetOpening(decl: ts.Declaration | undefined, hasSocketPath = false): 
   const module = nodeTypesFile(decl);
   if (!module || module === "module") return false;
   const name = (decl as { name?: ts.Node }).name;
-  const text = name && ts.isIdentifier(name) ? name.text : ts.isConstructorDeclaration(decl) && decl.parent && ts.isClassDeclaration(decl.parent) ? decl.parent.name?.text : undefined;
+  const declParent = parentOf(decl);
+  const text = name && ts.isIdentifier(name) ? name.text : ts.isConstructorDeclaration(decl) && declParent && ts.isClassDeclaration(declParent) ? declParent.name?.text : undefined;
   if (module === "net") {
     if (ts.isClassDeclaration(decl)) return decl.name?.text === "Socket";
     if (ts.isConstructorDeclaration(decl)) return text === "Socket";
@@ -126,7 +134,7 @@ function isReflectConstruct(decl: ts.Declaration | undefined): boolean {
   if (!decl || !/[\\/]lib\.[\w.]*\.d\.ts$/.test(decl.getSourceFile().fileName)) return false;
   const name = (decl as { name?: ts.Node }).name;
   if (!name || !ts.isIdentifier(name) || name.text !== "construct") return false;
-  for (let n: ts.Node | undefined = decl.parent; n; n = n.parent) if (ts.isModuleDeclaration(n) && n.name.getText() === "Reflect") return true;
+  for (let n = parentOf(decl); n; n = parentOf(n)) if (ts.isModuleDeclaration(n) && n.name.getText() === "Reflect") return true;
   return false;
 }
 
@@ -157,8 +165,8 @@ export function censusHcConnections(program: ts.Program, srcRoot: string, propag
         calls.push({ node, decl });
       } else if (ts.isCallExpression(node)) {
         if (node.expression.kind === ts.SyntaxKind.SuperKeyword) {
-          let cls: ts.Node | undefined = node.parent;
-          while (cls && !ts.isClassDeclaration(cls) && !ts.isClassExpression(cls)) cls = cls.parent;
+          let cls = parentOf(node);
+          while (cls && !ts.isClassDeclaration(cls) && !ts.isClassExpression(cls)) cls = parentOf(cls);
           const base = cls && (ts.isClassDeclaration(cls) || ts.isClassExpression(cls))
             ? cls.heritageClauses?.find((h) => h.token === ts.SyntaxKind.ExtendsKeyword)?.types[0] : undefined;
           if (base && isHcClientClassType(checker, checker.getTypeAtLocation(base.expression))) checkThird(node);

@@ -84,7 +84,7 @@ describe("kernel agents — profile.uses references resolve against shared pool"
 
   function usedSkillIds(yamlPath: string): { profile: string; skills: string[] }[] {
     const doc = parseYaml(readFileSync(yamlPath, "utf-8")) as {
-      profiles?: Record<string, { uses?: { skills?: string[] } }>;
+      profiles?: Record<string, { uses?: { skills?: string[] } } | undefined>;
     };
     const out: { profile: string; skills: string[] }[] = [];
     for (const [profile, p] of Object.entries(doc.profiles ?? {})) {
@@ -163,7 +163,7 @@ describe("kernel agents — profile.uses references resolve against shared pool"
 
   function usedRuntimeResources(yamlPath: string): { profile: string; runtimeResources: string[] }[] {
     const doc = parseYaml(readFileSync(yamlPath, "utf-8")) as {
-      profiles?: Record<string, { uses?: { runtime_resources?: string[] } }>;
+      profiles?: Record<string, { uses?: { runtime_resources?: string[] } } | undefined>;
     };
     const out: { profile: string; runtimeResources: string[] }[] = [];
     for (const [profile, p] of Object.entries(doc.profiles ?? {})) {

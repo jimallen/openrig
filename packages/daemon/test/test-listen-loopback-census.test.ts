@@ -80,10 +80,11 @@ export function classifyListens(fileName: string, source: string): ListenFinding
         else if (host && (ts.isShorthandPropertyAssignment(host) || (ts.isPropertyAssignment(host) && ts.isIdentifier(host.initializer)))) {
           // The host is a parameter of the enclosing function: every call of that function in this file must pass a loopback literal.
           const pname = ts.isShorthandPropertyAssignment(host) ? host.name.text : (host.initializer as ts.Identifier).text;
-          let fn: ts.Node | undefined = n.parent;
-          while (fn && !ts.isFunctionDeclaration(fn)) fn = fn.parent;
-          const idx = fn && ts.isFunctionDeclaration(fn) ? fn.parameters.findIndex(p => ts.isIdentifier(p.name) && p.name.text === pname) : -1;
-          const fname = fn && ts.isFunctionDeclaration(fn) && fn.name ? fn.name.text : "";
+          const parentOf = (node: ts.Node): ts.Node | undefined => (ts.isSourceFile(node) ? undefined : node.parent);
+          let fn: ts.Node | undefined = parentOf(n);
+          while (fn && !ts.isFunctionDeclaration(fn)) fn = parentOf(fn);
+          const idx = fn ? fn.parameters.findIndex(p => ts.isIdentifier(p.name) && p.name.text === pname) : -1;
+          const fname = fn?.name ? fn.name.text : "";
           if (idx >= 0 && fname) {
             const calls: ts.CallExpression[] = [];
             const find = (m: ts.Node): void => { if (ts.isCallExpression(m) && ts.isIdentifier(m.expression) && m.expression.text === fname) calls.push(m); ts.forEachChild(m, find); };

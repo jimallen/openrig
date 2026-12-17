@@ -167,7 +167,7 @@ describe("real request constructors against the real route table on a real liste
 
   it("records whether Node fetch honours an explicit Host header (needed to present an unlisted name without DNS)", async () => {
     const res = await new CliDaemonClient(`http://127.0.0.1:${String(port)}`).get<{ code?: string; error?: string }>("/api/ps", { headers: { Host: "unlisted.example" } });
-    console.log(`CLI-HOST-OVERRIDE status=${String(res.status)} code=${(res.data as { code?: string })?.code ?? "-"}`);
+    console.log(`CLI-HOST-OVERRIDE status=${String(res.status)} code=${(res.data as { code?: string } | undefined)?.code ?? "-"}`);
     if (res.status === 403) {
       expect(res.data.code).toBe("untrusted_host");
       expect(res.data.error).toContain("OPENRIG_ALLOWED_HOSTS");

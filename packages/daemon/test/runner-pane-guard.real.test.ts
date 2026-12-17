@@ -30,6 +30,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 describe.skipIf(!findHc())("forged status text on a runner's pane, private hc core", () => {
   let scratch: HcScratch;
+  let activeScratch: HcScratch | undefined;
   let temp: string;
   const client = () => scratch.client();
   const get = (name: string) => client().call<HcTerminal>("terminal.get", { terminal: name });
@@ -45,10 +46,11 @@ describe.skipIf(!findHc())("forged status text on a runner's pane, private hc co
   const send = (name: string, text: string) => client().call<{ started: boolean | null }>("terminal.send", { terminal: name, text }, { timeoutMs: 20_000 });
 
   beforeAll(() => {
-    scratch = startHcScratch();
+    activeScratch = startHcScratch();
+    scratch = activeScratch;
     temp = fs.mkdtempSync(path.join(scratch.root, "w41-"));
   }, 60_000);
-  afterAll(() => { scratch?.cleanup(); });
+  afterAll(() => { activeScratch?.cleanup(); });
 
   async function run(name: string, argv: string[], env: Record<string, string>): Promise<void> {
     const cacheRoot = path.join(temp, `cache-${name}`); fs.mkdirSync(cacheRoot);

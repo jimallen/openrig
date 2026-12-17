@@ -33,8 +33,9 @@ async function until(f: () => boolean | Promise<boolean>, what: string) {
 // gate file after its send returns (a fixed 1.5 s hold ended before a send on a loaded host).
 describe.skipIf(!findHc() || !zshPath)("launch line survives a keystroke-rewriting zsh widget, on an hc seat", { timeout: 60_000 * MAX_LOAD_SCALE }, () => {
   let scratch: HcScratch;
-  beforeAll(() => { scratch = startHcScratch(); }, 60_000);
-  afterAll(() => { scratch?.cleanup(); });
+  let activeScratch: HcScratch | undefined;
+  beforeAll(() => { activeScratch = startHcScratch(); scratch = activeScratch; }, 60_000);
+  afterAll(() => { activeScratch?.cleanup(); });
 
   async function pane() {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "of64-widget-"));

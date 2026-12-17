@@ -26,17 +26,17 @@ const LABEL = "── verify-qa@eztrack · pi · openai-codex/gpt-6-luna:medium 
 const ruleFor = (columns: number) => (LABEL.length >= columns ? LABEL.slice(0, columns) : `${LABEL} ${"─".repeat(columns - LABEL.length - 1)}`);
 
 describe.skipIf(!findHc())("a Pi seat's pane console across resizes, through a private hc core", () => {
-  let scratch: HcScratch;
+  let scratch: HcScratch | undefined;
   let pi: PanePi;
-  let attachment: HcAttachment;
-  const get = (name: string) => scratch.client().call<HcTerminal>("terminal.get", { terminal: name });
+  let attachment: HcAttachment | undefined;
+  const get = (name: string) => must(scratch).client().call<HcTerminal>("terminal.get", { terminal: name });
   const settle = () => new Promise((r) => setTimeout(r, 1200));
   const resize = async (columns: number, rows: number) => {
-    attachment.resize(columns, rows);
+    must(attachment).resize(columns, rows);
     await until(() => get("seat"), (t) => t.cols === columns && t.rows === rows, `the pane to be ${String(columns)}x${String(rows)}`, 10_000);
     await settle();
   };
-  const rowsNow = () => physicalRows(scratch.socketPath, "seat");
+  const rowsNow = () => physicalRows(must(scratch).socketPath, "seat");
   /** Exactly one rule and one input row, on the last two rows, and no stale rule row anywhere above them. */
   async function expectFrame(columns: number, rows: number) {
     const screen = await rowsNow();
@@ -86,17 +86,17 @@ describe.skipIf(!findHc())("a Pi seat's pane console across resizes, through a p
     await expectFrame(32, 12);
     // Output after a height change continues below the last line, not over it: the numbered line has scrolled up (once), the new line is there.
     const turn = (await get("seat")).turn ?? 0;
-    await scratch.client().call("terminal.send", { terminal: "seat", text: "ping after height" }, { timeoutMs: 20_000 });
+    await must(scratch).client().call("terminal.send", { terminal: "seat", text: "ping after height" }, { timeoutMs: 20_000 });
     await until(() => get("seat"), (t) => t.status?.state === "idle" && (t.turn ?? 0) > turn, "the turn to end");
     await settle();
     const screen = await expectFrame(32, 12);
     expect(screen.filter((r) => r.includes("you ▸ ping after height")), "the new line is on the screen once").toHaveLength(1);
-    const history = (await scratch.client().call<{ text: string }>("terminal.read", { terminal: "seat", lines: 5000 })).text.split("\n");
+    const history = (await must(scratch).client().call<{ text: string }>("terminal.read", { terminal: "seat", lines: 5000 })).text.split("\n");
     expect(history.filter((l) => l.trimEnd() === "[pi:err] flood line 299"), "the last numbered line is kept, once").toHaveLength(1);
   }, 60_000 * MAX_LOAD_SCALE);
 
   it("the output history survives: every numbered line is in the scrollback and on the screen exactly once, in order", async () => {
-    const history = (await scratch.client().call<{ text: string }>("terminal.read", { terminal: "seat", lines: 5000 })).text.split("\n");
+    const history = (await must(scratch).client().call<{ text: string }>("terminal.read", { terminal: "seat", lines: 5000 })).text.split("\n");
     const seen = history.map((l) => /^\[pi:err\] flood line (\d+)$/.exec(l.trimEnd())?.[1]).filter((n): n is string => n !== undefined).map(Number);
     expect(seen, "300 lines, each once").toHaveLength(300);
     expect(seen, "in order").toEqual([...seen].sort((a, b) => a - b));
@@ -108,11 +108,11 @@ describe.skipIf(!findHc())("a Pi seat's pane console across resizes, through a p
     await resize(20, 5);
     const small = await rowsNow();
     expect(small.filter((r) => r.startsWith("── verify-qa") || r.startsWith("❯") || /^─+$/.test(r)), "no frame on a pane below the minimum").toEqual([]);
-    await scratch.client().call("terminal.send", { terminal: "seat", text: "ping while small" }, { timeoutMs: 20_000 });
+    await must(scratch).client().call("terminal.send", { terminal: "seat", text: "ping while small" }, { timeoutMs: 20_000 });
     await until(() => pi.history("seat", 50), (h) => h.some((l) => l.includes("you ▸ ping while small")), "the reply line on the small pane");
     await resize(80, 24);
     await expectFrame(80, 24);
-    const history = (await scratch.client().call<{ text: string }>("terminal.read", { terminal: "seat", lines: 5000 })).text.split("\n");
+    const history = (await must(scratch).client().call<{ text: string }>("terminal.read", { terminal: "seat", lines: 5000 })).text.split("\n");
     expect(history.filter((l) => l.includes("you ▸ ping while small")), "the line printed while small is kept once").toHaveLength(1);
     expect(history.filter((l) => l.trimEnd() === "[pi:err] flood line 150")).toHaveLength(1);
   }, 120_000);
@@ -125,18 +125,18 @@ describe.skipIf(!findHc())("a Pi seat's pane console across resizes, through a p
 // width is what makes a wide character straddle the edge.
 function typedLineAcrossResizes(title: string, typed: string, mark: string, first: readonly [number, number], then: readonly (readonly [number, number])[]) {
 describe.skipIf(!findHc())(title, () => {
-  let scratch: HcScratch;
-  let attachment: HcAttachment;
-  const get = () => scratch.client().call<HcTerminal>("terminal.get", { terminal: "seat" });
+  let scratch: HcScratch | undefined;
+  let attachment: HcAttachment | undefined;
+  const get = () => must(scratch).client().call<HcTerminal>("terminal.get", { terminal: "seat" });
   const settle = () => new Promise((r) => setTimeout(r, 1200));
   const resize = async (columns: number, rows: number) => {
-    attachment.resize(columns, rows);
+    must(attachment).resize(columns, rows);
     await until(get, (t) => t.cols === columns && t.rows === rows, `the pane to be ${String(columns)}x${String(rows)}`, 10_000);
     await settle();
   };
   /** The rule on the second-last row, the input row on the last (with the typed line's tail), and nothing of an old frame above them. */
   async function expectFrameWithInput(columns: number, rows: number) {
-    const screen = await physicalRows(scratch.socketPath, "seat");
+    const screen = await physicalRows(must(scratch).socketPath, "seat");
     const at = `${String(columns)}x${String(rows)}`;
     expect(screen, `${at}: the screen has the pane's rows`).toHaveLength(rows);
     expect(screen[rows - 2], `${at}: the rule, one unwrapped row, on the second-last row`).toBe(ruleFor(columns));

@@ -1282,7 +1282,7 @@ describe("RestoreOrchestrator", () => {
       // Verify the pre_restore snapshot captured original running state
       const preSnap = snapshotRepo.getSnapshot(must(result.result.preRestoreSnapshotId));
       expect(preSnap).toBeDefined();
-      const preSnapSessions = must(preSnap).data.sessions ?? [];
+      const preSnapSessions = must(preSnap).data.sessions;
       const workerSession = preSnapSessions.find((s: { sessionName: string }) => s.sessionName === "worker@snap-order-rig");
       expect(workerSession).toBeDefined();
       expect(must(workerSession).status).toBe("running"); // NOT detached
@@ -1707,7 +1707,7 @@ describe("RestoreOrchestrator", () => {
     const result = mode !== "subset" ? await orch.restore(snap.id) : await orch.launchSingleNode(snap.rigId, mintLogicalId("worker"), { snapshotId: snap.id });
     expect(result.ok).toBe(true);
     if (!result.ok) throw new Error("fixture restore did not return a result");
-    const nodes = "result" in result ? result.result?.nodes : result.launched;
+    const nodes = "result" in result ? result.result.nodes : result.launched;
     if (mode === "conflicting-hook") {
       expect(nodes?.[0]?.status).toBe("attention_required");
       expect(db.prepare("SELECT resume_token, resume_provenance FROM sessions ORDER BY id DESC LIMIT 1").get()).toEqual({ resume_token: "different-session", resume_provenance: "hook" });
@@ -1778,7 +1778,7 @@ describe("RestoreOrchestrator", () => {
     const orch = createOrchestrator({ tmux, listProcesses });
     const result = mode !== "subset" ? await orch.restore(snap.id) : await orch.launchSingleNode(snap.rigId, mintLogicalId("worker"), { snapshotId: snap.id });
     expect(result.ok).toBe(true);
-    const nodes = "result" in result ? result.result?.nodes : ("launched" in result ? result.launched : undefined);
+    const nodes = "result" in result ? result.result.nodes : ("launched" in result ? result.launched : undefined);
     if (mode === "conflicting-hook") {
       expect(nodes?.[0]?.status).toBe("attention_required");
       expect(db.prepare("SELECT verdict, reason FROM seat_identity_verdicts WHERE node_id = ?").get(must(must(nodes)[0]).nodeId)).toEqual({ verdict: "mismatch", reason: "process_identity_mismatch" });
@@ -2245,7 +2245,7 @@ describe("RestoreOrchestrator", () => {
       expect(content).toContain("## Key Artifacts\nUnreadable: the saved key-artifact list was damaged");
       expect(content).toContain("Do not assume there were none.");
       if (result.ok) {
-        const warnings = result.result.warnings ?? [];
+        const warnings = result.result.warnings;
         expect(warnings.filter((w) => w.includes("its saved checkpoint's key-artifact list is damaged"))).toEqual([
           "Restore: worker: its saved checkpoint's key-artifact list is damaged, so the resume prompt says it could not be read instead of listing key artifacts.",
         ]);
@@ -2262,7 +2262,7 @@ describe("RestoreOrchestrator", () => {
       const content = fs.readFileSync(path.join(tmpDir, ".rigged-checkpoint.md"), "utf-8");
       expect(content).not.toContain("Key Artifacts");
       expect(content).not.toContain("Unreadable");
-      if (result.ok) expect((result.result.warnings ?? []).filter((w) => /key-artifact|key artifacts/.test(w))).toEqual([]);
+      if (result.ok) expect(result.result.warnings.filter((w) => /key-artifact|key artifacts/.test(w))).toEqual([]);
       fs.rmSync(tmpDir, { recursive: true });
     });
 
@@ -2416,7 +2416,7 @@ describe("RestoreOrchestrator", () => {
     // Subscriber receives same payload
     const completedEvent = notifications.find((e) => e.type === "restore.completed");
     expect(completedEvent).toBeDefined();
-    if (completedEvent && completedEvent.type === "restore.completed") {
+    if (completedEvent) {
       expect(completedEvent.rigId).toBe(snap.data.rig.id);
       expect(completedEvent.snapshotId).toBe(snap.id);
       expect(completedEvent.result).toBeDefined();
@@ -3566,7 +3566,7 @@ describe("RestoreOrchestrator", () => {
     function twoSeats() {
       const snap = seedRigAndSnapshot({ nodes: [{ logicalId: "stopped", role: "worker", runtime: "claude-code" }, { logicalId: "other", role: "worker", runtime: "claude-code" }], edges: [] });
       const stoppedId = must(snap.data.nodes.find((n) => n.logicalId === "stopped")).id;
-      const withFile = updateSnapshotData(snap, (data) => { data.nodeStartupContext = { ...(data.nodeStartupContext ?? {}), [stoppedId]: missingFile }; });
+      const withFile = updateSnapshotData(snap, (data) => { data.nodeStartupContext = { ...data.nodeStartupContext, [stoppedId]: missingFile }; });
       return { snap: withFile, stoppedId };
     }
 
@@ -5271,7 +5271,7 @@ describe("RestoreOrchestrator", () => {
     const eventType = mode === "full" ? "restore.completed" : "restore.subset_completed";
     const event = db.prepare("SELECT payload FROM events WHERE type = ? ORDER BY seq DESC LIMIT 1").get(eventType) as { payload: string } | undefined;
     expect(event?.payload).toBeDefined();
-    expect(event?.payload?.includes(marker)).toBe(false);
+    expect(event?.payload.includes(marker)).toBe(false);
     expect(node?.status).toBe("attention_required");
     expect(node?.error).toContain(code);
     expect(node?.paneTail).toContain(marker);
@@ -5322,7 +5322,7 @@ describe("RestoreOrchestrator", () => {
     const node = result.result.nodes.find((entry) => entry.logicalId === "worker");
     const event = db.prepare("SELECT payload FROM events WHERE type = 'restore.completed' ORDER BY seq DESC LIMIT 1").get() as { payload: string } | undefined;
     expect(event?.payload).toBeDefined();
-    expect(event?.payload?.includes(marker)).toBe(false);
+    expect(event?.payload.includes(marker)).toBe(false);
     expect(node?.status).toBe("attention_required");
     expect(node?.error).toContain(reason);
     expect(node?.paneTail).toContain(marker);
@@ -6338,7 +6338,7 @@ describe("RestoreOrchestrator", () => {
       const sendKeysCalls = vi.mocked(mockOf(tmux, "sendKeys")).mock.calls;
       const sendTextCalls = vi.mocked(mockOf(tmux, "sendText")).mock.calls;
       for (const call of [...sendKeysCalls, ...sendTextCalls]) {
-        const arg = String(call[1] ?? call[0] ?? "");
+        const arg = String(call[1]);
         expect(arg).not.toMatch(/^[0-9]+$/);
       }
     });
@@ -6385,7 +6385,7 @@ describe("RestoreOrchestrator", () => {
       expect(result.ok).toBe(true);
       if (!result.ok) return;
       expect(must(result.result.nodes[0]).status).toBe("resumed");
-      const allSent = vi.mocked(mockOf(tmux, "sendText")).mock.calls.map((c) => String(c[1] ?? ""));
+      const allSent = vi.mocked(mockOf(tmux, "sendText")).mock.calls.map((c) => String(c[1]));
       expect(allSent.every((s) => !s.includes("OpenRig session identity:"))).toBe(true);
       expect((db.prepare("SELECT startup_actions_json FROM node_startup_context WHERE node_id=?").get(node.id) as {startup_actions_json:string}).startup_actions_json).toContain("guard03-test-identity");
     });
@@ -6654,7 +6654,7 @@ describe("RestoreOrchestrator", () => {
       expect(projected.find((e) => e.effectiveId === "shared:claude-default-mcp")?.absolutePath).toBe(`${RUNNING_SPECS}/agents/shared/runtime/claude-mcp.fragment.json`);
       expect(projected.find((e) => e.effectiveId === "shared:openrig-core")?.absolutePath).toBe("/home/u/.openrig/plugins/openrig-core");
       if (result.ok) {
-        const drift = (result.result.warnings ?? []).filter((w) => w.includes("projection_drift"));
+        const drift = result.result.warnings.filter((w) => w.includes("projection_drift"));
         // The re-anchored resource raises no drift; the deliberately untouched plugin entry keeps its honest
         // "source root missing" warning for the old shipped sourcePath while its own file still projects.
         expect(drift.some((w) => w.includes("claude-mcp.fragment.json"))).toBe(false);

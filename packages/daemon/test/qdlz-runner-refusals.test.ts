@@ -63,8 +63,8 @@ for (const runner of ["stub", "pi"] as const) {
         cwd: resolve(here, ".."), env: { PATH: bin + delimiter + inheritedPath, HOME: home, OPENRIG_HOME: join(home, "openrig"), OPENRIG_URL: `http://127.0.0.1:${String(address.port)}`, OPENRIG_ACTIVITY_HOOK_TOKEN: "synthetic-token", QDLZ_MARKER: marker, QDLZ_DENY: deny ? "1" : "0", TMPDIR: home, TSX_DISABLE_CACHE: "1" }, stdio: ["pipe", "pipe", "pipe"],
       });
       children.push(child);
-      child.stdout?.on("data", (chunk: Buffer) => { output += chunk.toString(); });
-      child.stderr?.on("data", (chunk: Buffer) => { output += chunk.toString(); });
+      child.stdout.on("data", (chunk: Buffer) => { output += chunk.toString(); });
+      child.stderr.on("data", (chunk: Buffer) => { output += chunk.toString(); });
       return child;
     };
     try {

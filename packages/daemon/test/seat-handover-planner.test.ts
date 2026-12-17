@@ -102,7 +102,9 @@ describe("SeatHandoverPlanner", () => {
       "deliver-startup-context",
       "record-provenance",
     ]);
-    expect(result.plan.phases.flatMap((phase) => phase.steps).every((step) => step.willMutate === false)).toBe(true);
+    for (const step of result.plan.phases.flatMap((phase) => phase.steps)) {
+      expect(step.willMutate).toBe(false);
+    }
     expect(durableRows()).toBe(before);
   });
 

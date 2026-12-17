@@ -69,6 +69,7 @@ describe.skipIf(!HC)("an unconfirmed send is a row, so a core restart that loses
   const core = new PrivateCore("ucf");
   const attach = new HcAttach(core.socketPath);
   let db: Database.Database;
+  let openDb: Database.Database | undefined;
   let stdinLog: string;
 
   beforeAll(async () => {
@@ -85,10 +86,11 @@ describe.skipIf(!HC)("an unconfirmed send is a row, so a core restart that loses
     const address = hcTerminalName(SEAT);
     await core.client.call("terminal.run", { argv: ["python3", "-I", stub, stdinLog], name: address, labels: { "openrig.seat": SEAT }, no_parent: true, no_notify: true, outlive_parent: true });
     await until(async () => (await core.client.call<{ text: string }>("terminal.read", { terminal: address })).text, (t) => t.includes("READY"), "the stub's first paint");
-    db = createDb();
+    openDb = createDb();
+    db = openDb;
     migrate(db, ALL_MIGRATIONS);
   });
-  afterAll(() => { db?.close(); core.stop(); });
+  afterAll(() => { openDb?.close(); core.stop(); });
 
   const stdin = () => readFileSync(stdinLog, "utf8").split("\n").filter(Boolean).map((hex) => Buffer.from(hex, "hex").toString("latin1")).join("");
 

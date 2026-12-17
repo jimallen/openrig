@@ -380,6 +380,6 @@ describe("a throwing socket factory is logged and retried, never an unhandled re
     expect(unhandled).toEqual([]);
     expect(logs.some((l) => l.includes("connect threw: factory threw (replace path)"))).toBe(true);
     expect(calls).toBeGreaterThanOrEqual(3);
-    handle.stop?.();
+    handle.stop();
   });
 });

@@ -84,7 +84,7 @@ function refsNotInMembership(skills: AgentSkill[], m: Membership): string[] {
 // Leg 2 — membership ⊆ SHIP_CATEGORIES. Every product_public category the oracle declares MUST be
 // consumed by the mirror's ship set, or a whole category of skills is accepted-and-dropped.
 function categoriesNotConsumed(m: Membership, shipCategories: readonly string[]): string[] {
-  const declared = Object.keys((m["product_public"] as Record<string, unknown>) ?? {});
+  const declared = Object.keys((m["product_public"] as Record<string, unknown> | undefined) ?? {});
   const consumed = new Set(shipCategories);
   return declared.filter((c) => !consumed.has(c));
 }

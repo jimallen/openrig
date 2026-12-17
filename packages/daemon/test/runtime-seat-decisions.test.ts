@@ -69,14 +69,15 @@ const withholding = (over: Partial<RuntimeAdapter> = {}): RuntimeAdapter => ({
 });
 
 describe("D4: the startup orchestrator withholds startup content from a withholding runtime (T15)", () => {
-  let db: Database.Database;
-  afterEach(() => db?.close());
+  let db: Database.Database | undefined;
+  afterEach(() => { db?.close(); db = undefined; });
 
   function run(adapter: RuntimeAdapter, isRestore: boolean, resumeToken?: string) {
-    db = createFullTestDb();
-    const sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
-    const eventBus = new EventBus(new SqliteRigEventLog(db));
-    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
+    const activeDb = createFullTestDb();
+    db = activeDb;
+    const sessionRegistry = new SessionRegistry(new SqliteSessionRecords(activeDb));
+    const eventBus = new EventBus(new SqliteRigEventLog(activeDb));
+    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(activeDb));
     const rig = rigRepo.createRig("test-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("impl"), { runtime: adapter.runtime });
     const session = sessionRegistry.registerSession(node.id, mintSessionName("r01-impl"));
@@ -87,8 +88,8 @@ describe("D4: the startup orchestrator withholds startup content from a withhold
       sendText, sendKeys, hasSession: vi.fn(() => Promise.resolve(true)),
       capturePaneContent: vi.fn(() => Promise.resolve("❯ \n")), listPanes: vi.fn(() => Promise.resolve([])),
     });
-    const orch = composeStartupOrchestrator(composeRigRepository(db), { db, launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
-      startupContext: new SqliteStartupContextWriter(db), sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux, sleep: async () => {},
+    const orch = composeStartupOrchestrator(composeRigRepository(activeDb), { db: activeDb, launchObservations: new SqliteAppliedLaunchObservations(activeDb), seatHistory: testSeatHistory(activeDb), seatInventoryFacts: testSeatInventoryFacts(activeDb), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(activeDb)), seatWriter: new SqliteSeatWriter(activeDb, sessionRegistry), outboxPorts: testOutboxPorts(activeDb), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
+      startupContext: new SqliteStartupContextWriter(activeDb), sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux, sleep: async () => {},
     });
     const binding: NodeBinding = { id: "b1", nodeId: node.id, tmuxSession: mintSessionName("r01-impl"), tmuxWindow: null, tmuxPane: null, updatedAt: timeTextOf(""), cwd: "." };
     const actions: StartupAction[] = [
@@ -99,7 +100,7 @@ describe("D4: the startup orchestrator withholds startup content from a withhold
     ];
     const files = [{ path: "role.md", absolutePath: "/nowhere/role.md", ownerRoot: "/nowhere", deliveryHint: "send_text" as const, required: true, appliesOn: ["fresh_start" as const, "restore" as const] }];
     return {
-      sendText, sendKeys, db, nodeId: node.id,
+      sendText, sendKeys, db: activeDb, nodeId: node.id,
       result: orch.startNode({
         rigId: rig.id, nodeId: node.id, sessionId: session.id, binding, adapter,
         plan: { runtime: adapter.runtime, cwd: ".", entries: [], startup: { files: [], actions: [] }, conflicts: [], noOps: [], diagnostics: [] },
@@ -163,19 +164,20 @@ describe("A4: --fresh is refused at the one shared fresh decision", () => {
   });
 
   describe("the real restore and the real restore-check over one seat (harness), listed with --fresh", () => {
-    let h: RestoreHarness;
-    afterEach(() => { h?.cleanup(); });
+    let h: RestoreHarness | undefined;
+    afterEach(() => { h?.cleanup(); h = undefined; });
 
     async function both(adapter: RuntimeAdapter) {
-      h = createRestoreHarness();
-      const seat = await h.launchRig();
-      const snapshotId = await h.down(seat.rigId);
-      const service = createRestoreCheckService(h.rigRepo, new SqliteSessionRecords(h.db), inventoryOver(h.db), h.snapshotRepo, new SqliteRigEventLog(h.db), undefined, { ...testSeatStartupPorts(h.db), runtimeAdapters: { "claude-code": adapter }, specReader: h.inst, sessionRecords: new SqliteSessionRecords(h.db) });
+      const harness = createRestoreHarness();
+      h = harness;
+      const seat = await harness.launchRig();
+      const snapshotId = await harness.down(seat.rigId);
+      const service = createRestoreCheckService(harness.rigRepo, new SqliteSessionRecords(harness.db), inventoryOver(harness.db), harness.snapshotRepo, new SqliteRigEventLog(harness.db), undefined, { ...testSeatStartupPorts(harness.db), runtimeAdapters: { "claude-code": adapter }, specReader: harness.inst, sessionRecords: new SqliteSessionRecords(harness.db) });
       const check = await service.checkWithLiveness({ rig: "team", noQueue: true, noHooks: true, freshLogicalIds: [mintLogicalId("dev.impl")] });
       const pre = must(check.checks.find((c) => c.check === "rig.team.restore-preconditions"));
-      const createSession = vi.spyOn(h.tmux, "createSession");
+      const createSession = vi.spyOn(harness.tmux, "createSession");
       const launchesBefore = createSession.mock.calls.length;
-      const out = await h.restore.restore(snapshotId, { adapters: { "claude-code": adapter }, fsOps: { exists: (p: string) => fs.existsSync(p) }, freshLogicalIds: [mintLogicalId("dev.impl")] });
+      const out = await harness.restore.restore(snapshotId, { adapters: { "claude-code": adapter }, fsOps: { exists: (p: string) => fs.existsSync(p) }, freshLogicalIds: [mintLogicalId("dev.impl")] });
       if (!out.ok) throw new Error(`restore did not run: ${JSON.stringify(out)}`);
       const node = must(out.result.nodes.find((n) => n.logicalId === "dev.impl"));
       return { pre, node, launched: createSession.mock.calls.length - launchesBefore };
@@ -214,17 +216,18 @@ function createRestoreHarnessAdapterLike(): RuntimeAdapter {
 
 
 describe("census row 15: a seat whose runtime has no fresh start has no handover", () => {
-  let db: Database.Database;
-  afterEach(() => db?.close());
+  let db: Database.Database | undefined;
+  afterEach(() => { db?.close(); db = undefined; });
 
   it.each(["fresh", "fork", "rebuild", "discovered:whatever"])("source %s is refused before anything (dry run too); a codex seat is not", async (source) => {
-    db = createFullTestDb();
-    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    const sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
+    const activeDb = createFullTestDb();
+    db = activeDb;
+    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(activeDb));
+    const sessionRegistry = new SessionRegistry(new SqliteSessionRecords(activeDb));
     const tmuxCalls: string[] = [];
     const tmux: TmuxAdapter = new Proxy(mockTmuxAdapter(), { get: (_t, name) => () => { tmuxCalls.push(String(name)); return Promise.resolve({ ok: true }); } });
-    const service = new SeatHandoverService({ seatCwdFault: (cwd) => getSeatCwdFault(cwd, nodeCwdFs),  nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new SqliteAppliedLaunchObservations(db), launchGenerations: testLaunchGenerations(db), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs,
-      ...seatPersistence(db), inventory: inventoryOver(db), rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(db), discoveryRepo: new SqliteDiscoveryRepository(db), eventBus: new EventBus(new SqliteRigEventLog(db)), tmuxAdapter: tmux,
+    const service = new SeatHandoverService({ seatCwdFault: (cwd) => getSeatCwdFault(cwd, nodeCwdFs),  nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(activeDb)), launchObservations: new SqliteAppliedLaunchObservations(activeDb), launchGenerations: testLaunchGenerations(activeDb), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs,
+      ...seatPersistence(activeDb), inventory: inventoryOver(activeDb), rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(activeDb), discoveryRepo: new SqliteDiscoveryRepository(activeDb), eventBus: new EventBus(new SqliteRigEventLog(activeDb)), tmuxAdapter: tmux,
       runtimeAdapters: { fixture: withholding(), codex: { ...withholding(), runtime: "codex", freshStart: "supported", startupContent: "deliver" } }, sleep: async () => {},
     });
     const rig = rigRepo.createRig("seat-rig");
@@ -234,7 +237,7 @@ describe("census row 15: a seat whose runtime has no fresh start has no handover
       forceSessionStatus(sessionRegistry, session.id, "running");
       seedSeatBinding(sessionRegistry, node.id, { tmuxSession: `${logical.replace(".", "-")}@seat-rig`, tmuxPane: "%0" });
     }
-    const rows = () => JSON.stringify(["nodes", "sessions", "bindings", "events"].map((t) => db.prepare(`SELECT * FROM ${t} ORDER BY 1`).all()));
+    const rows = () => JSON.stringify(["nodes", "sessions", "bindings", "events"].map((t) => activeDb.prepare(`SELECT * FROM ${t} ORDER BY 1`).all()));
     const before = rows();
     for (const dryRun of [false, true]) {
       const result = await service.handover({ seatRef: "dev-research@seat-rig", reason: "test", source, dryRun });

@@ -790,9 +790,13 @@ function parameterNames(fn: ts.FunctionLikeDeclaration): string[] {
 }
 
 /** The parameter names of every function enclosing `node` (a closure's captured parameters: `(handle) => handle === db`). */
+function parentOf(n: ts.Node): ts.Node | undefined {
+  return ts.isSourceFile(n) ? undefined : n.parent;
+}
+
 function enclosingParameters(node: ts.Node): string[] {
   const names: string[] = [];
-  for (let p = node.parent; p; p = p.parent) if (ts.isFunctionLike(p)) names.push(...parameterNames(p as ts.FunctionLikeDeclaration));
+  for (let p = parentOf(node); p; p = parentOf(p)) if (ts.isFunctionLike(p)) names.push(...parameterNames(p as ts.FunctionLikeDeclaration));
   return names;
 }
 

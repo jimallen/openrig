@@ -32,7 +32,8 @@ const ADOPTED = "dev-adopted@team";
 
 describe("rig unclaim of an adopted row that is not its seat's latest (OF-144)", () => {
   let h: RestoreHarness;
-  afterEach(() => { h?.cleanup(); });
+  let activeH: RestoreHarness | undefined;
+  afterEach(() => { activeH?.cleanup(); activeH = undefined; });
 
   function lifecycle(): RigLifecycleService {
     const eventBus = new EventBus(new SqliteRigEventLog(h.db));
@@ -53,7 +54,7 @@ describe("rig unclaim of an adopted row that is not its seat's latest (OF-144)",
   }
   /** A launched seat (its newest row live and bound) plus an OLDER live adopted row under ADOPTED. */
   async function seatWithOlderAdoptedRow() {
-    h = createRestoreHarness();
+    activeH = createRestoreHarness(); h = activeH;
     const seat = await h.launchRig();
     const older = h.sessionRegistry.registerSession(mintNodeId(seat.nodeId), mintSessionName(ADOPTED));
     forceSessionStatus(h.sessionRegistry, older.id, "running");
@@ -95,7 +96,7 @@ describe("rig unclaim of an adopted row that is not its seat's latest (OF-144)",
   // Review F1: the same tmux session adopted twice on one node. A discovery record is keyed by tmux name, so the older row's
   // record cannot be told apart from the live row's: it stays claimed, and unclaim says so.
   it("an older row whose tmux name a live row of the seat also carries leaves the shared discovery record claimed, and says so", async () => {
-    h = createRestoreHarness();
+    activeH = createRestoreHarness(); h = activeH;
     const seat = await h.launchRig();
     const older = h.sessionRegistry.registerSession(mintNodeId(seat.nodeId), mintSessionName(ADOPTED));
     h.db.prepare("UPDATE sessions SET created_at = '2020-01-01 00:00:00', origin = 'claimed', status = 'detached' WHERE id = ?").run(older.id);
@@ -114,7 +115,7 @@ describe("rig unclaim of an adopted row that is not its seat's latest (OF-144)",
 
   // Review F2: "latest" is created_at, then id (ULIDs are monotonic; created_at is per second, so ties are real).
   it("a created_at tie is broken by id: the later-registered row is the latest, so the earlier adopted row is released as an older one", async () => {
-    h = createRestoreHarness();
+    activeH = createRestoreHarness(); h = activeH;
     const seat = await h.launchRig();
     const first = h.db.prepare("SELECT id FROM sessions WHERE node_id = ?").get(seat.nodeId) as { id: string };
     h.db.prepare("UPDATE sessions SET origin = 'claimed' WHERE id = ?").run(first.id);
@@ -132,7 +133,7 @@ describe("rig unclaim of an adopted row that is not its seat's latest (OF-144)",
   });
 
   it("control: the seat's LATEST adopted row is released as before: binding cleared, its session's options blanked, the node's records freed", async () => {
-    h = createRestoreHarness();
+    activeH = createRestoreHarness(); h = activeH;
     const seat = await h.launchRig();
     const latest = h.db.prepare("SELECT id FROM sessions WHERE node_id = ?").get(seat.nodeId) as { id: string };
     h.db.prepare("UPDATE sessions SET origin = 'claimed' WHERE id = ?").run(latest.id);

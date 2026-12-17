@@ -137,7 +137,7 @@ describe.skipIf(!HC)("the census crash table, on the wired pump", () => {
   afterEach(() => { for (const child of children) if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL"); children = []; });
   afterAll(() => { core.stop(); });
 
-  interface Seat { dir: string; db: string; name: string; nodeId: string; acceptBody(id: string, body: string): void; seen: string; read(id: string): Record<string, unknown>; log(): string[]; hop(): string[]; accept(id: string): void; flag(name: string): void; launch(): Promise<void> }
+  interface Seat { dir: string; db: string; name: string; nodeId: string; acceptBody(id: string, body: string): void; seen: string; read(id: string): Record<string, unknown>; tryRead(id: string): Record<string, unknown> | undefined; log(): string[]; hop(): string[]; accept(id: string): void; flag(name: string): void; launch(): Promise<void> }
 
   async function seatFixture(flags: string[] = [], runtime = "codex"): Promise<Seat> {
     const dir = mkdtempSync(join(core.root, "w-"));
@@ -174,6 +174,7 @@ describe.skipIf(!HC)("the census crash table, on the wired pump", () => {
       dir, db, name, nodeId: node.id, seen, launch,
       acceptBody: (key, body) => { const h = createDb(db); try { new MessageStore(h).accept({ messageClass: "content", id: messageId(key), seat: name, sender: "lead@cr", body }, targetNodeAtAdmission(testOutboxPorts(h).seatDirectory, name)); } finally { h.close(); } }, log: () => lines("seat.log"), hop: () => lines("hop.log"), flag: (f) => { writeFileSync(join(dir, f), ""); },
       read: (key) => { const h = createDb(db); try { return h.prepare("SELECT * FROM outbox_entries WHERE outbox_id = ?").get(key) as Record<string, unknown>; } finally { h.close(); } },
+      tryRead: (key: string) => { const h = createDb(db); try { return h.prepare("SELECT * FROM outbox_entries WHERE outbox_id = ?").get(key) as Record<string, unknown> | undefined; } finally { h.close(); } },
       accept: (key) => { const h = createDb(db); try { new MessageStore(h).accept({ messageClass: "content", id: messageId(key), seat: name, sender: "lead@cr", body: `body of ${key}` }, targetNodeAtAdmission(testOutboxPorts(h).seatDirectory, name)); } finally { h.close(); } },
     };
   }
@@ -185,7 +186,7 @@ describe.skipIf(!HC)("the census crash table, on the wired pump", () => {
     };
     const stderr: string[] = [];
     const child = spawn(process.execPath, ["--import", "tsx", CHILD], { cwd: resolve(here, ".."), env, stdio: ["ignore", "ignore", "pipe"] });
-    child.stderr?.on("data", (b: Buffer) => { stderr.push(b.toString()); if (stderr.length > 40) stderr.shift(); writeFileSync(join(s.dir, "stderr.log"), stderr.join("")); });
+    child.stderr.on("data", (b: Buffer) => { stderr.push(b.toString()); if (stderr.length > 40) stderr.shift(); writeFileSync(join(s.dir, "stderr.log"), stderr.join("")); });
     child.on("exit", (code) => { if (code) writeFileSync(join(s.dir, "child-failed"), stderr.join("")); });
     children.push(child);
     return child;
@@ -202,7 +203,7 @@ describe.skipIf(!HC)("the census crash table, on the wired pump", () => {
     // workspaces-l871: 20 s base matches delivery-review-harness.ts (cold/warm tsx import of src/startup.ts + createDaemon
     // + first hop under multi-worker gate load; every test timeout is >= 60_000 * MAX_LOAD_SCALE).
     try { await until(() => { failed(s); return s.hop(); }, (l) => l.includes(line), `hop line "${line}"`, 20_000); }
-    catch (e) { const r = s.read("m1"); if (e instanceof Error) e.message += `\nROW ${JSON.stringify(r ? { st: r["message_state"], ds: r["delivery_state"], p: r["message_pause_reason"], a: r["attempts"], n: r["message_next_attempt_ms"], next: r["next_attempt_at"] } : null)}\nSTDERR ${existsSync(join(s.dir, "stderr.log")) ? readFileSync(join(s.dir, "stderr.log"), "utf8").slice(-1500) : ""}`; throw e; }
+    catch (e) { const r = s.tryRead("m1"); if (e instanceof Error) e.message += `\nROW ${JSON.stringify(r ? { st: r["message_state"], ds: r["delivery_state"], p: r["message_pause_reason"], a: r["attempts"], n: r["message_next_attempt_ms"], next: r["next_attempt_at"] } : null)}\nSTDERR ${existsSync(join(s.dir, "stderr.log")) ? readFileSync(join(s.dir, "stderr.log"), "utf8").slice(-1500) : ""}`; throw e; }
   };
   const received = async (s: Seat, id: string) => { await until(() => { failed(s); return s.read(id); }, (r) => r["message_state"] === "received", `${id} received`, 40_000); };
   const settleLook = () => new Promise((r) => setTimeout(r, 700));

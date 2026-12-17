@@ -473,7 +473,7 @@ describe("RigInstantiator", () => {
     await inst.instantiate(validSpec());
     const imported = notifications.find((e) => e.type === "rig.imported");
     expect(imported).toBeDefined();
-    if (imported && imported.type === "rig.imported") {
+    if (imported) {
       expect(imported.specName).toBe("r99");
       expect(imported.specVersion).toBe("1.0.0");
     }

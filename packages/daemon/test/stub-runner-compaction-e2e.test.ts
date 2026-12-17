@@ -25,7 +25,7 @@ const SANITIZED = SEAT.replace(/[^a-zA-Z0-9_.@-]/g, "_");
 
 async function waitForFile(p: string, timeoutMs = 12_000): Promise<void> {
   const bound = waitBound(timeoutMs);
-  while (true) {
+  for (;;) {
     if (existsSync(p)) return;
     if (bound.expired()) throw waitTimedOut(`file not produced within ${String(timeoutMs)}ms: ${p}`, bound);
     await new Promise((r) => setTimeout(r, 50));

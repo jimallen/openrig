@@ -399,7 +399,8 @@ export function reapWhenOwnerDies(targets: OrphanReaperTargets): { disarm: () =>
     // which imports vitest and is also loaded by non-vitest children). A launcher that is slow because the host is starved is not a failed launch.
     timeout: 30_000 * 4,
   });
-  const pid = Number(launched.stdout?.trim());
+  const spawnText = (value: string | null | undefined): string => value ?? "";
+  const pid = Number(spawnText(launched.stdout).trim());
   if (launched.status !== 0 || !Number.isInteger(pid) || pid <= 0) {
     throw new Error(`could not start the orphan reaper (launcher exit ${fixtureNumberText(launched.status)}${launched.error ? `, ${launched.error.message}` : ""})`);
   }
@@ -434,7 +435,8 @@ export function pidsWithEnv(entry: string): number[] {
 }
 
 function pidsWithEnvDarwin(entry: string): number[] {
-  const listing = spawnSync("ps", ["-axEwwo", "pid=,command="], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }).stdout ?? "";
+  const spawnText = (value: string | null | undefined): string => value ?? "";
+  const listing = spawnText(spawnSync("ps", ["-axEwwo", "pid=,command="], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }).stdout);
   const argv: Map<number, string> = new Map();
   for (const line of spawnSync("ps", ["-axwwo", "pid=,command="], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }).stdout.split("\n")) {
     const m = /^\s*(\d+)\s+(.*)$/.exec(line);

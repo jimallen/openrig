@@ -165,7 +165,7 @@ describe("S5 F4: set-model then a REAL managed successor runs the canonical mode
       const cap = (await realTmux.capturePaneContent(SEAT, 400)) ?? "";
       const footer = cap.split("\n").reverse().find((l) => /gpt-[\w.-]+ \S+ · \//.test(l) && l.includes(nodePath.basename(cwd)))
         ?? cap.split("\n").reverse().find((l) => /gpt-[\w.-]+ \S+ · \//.test(l));
-      console.log("[s5f4-e2e] handover result.ok=" + String(result.ok) + " code=" + ("code" in result && result.code ? result.code : "-") + " footer=" + JSON.stringify(footer));
+      console.log("[s5f4-e2e] handover result.ok=" + String(result.ok) + " code=" + ("code" in result ? result.code : "-") + " footer=" + JSON.stringify(footer));
 
       expect(result.ok, "handover completed (successor became a ready agent)").toBe(true);
       expect(cap, "no invalid-model rejection / fallback in the successor").not.toMatch(/invalid_request_error|model is not|Model metadata for .* not found/);

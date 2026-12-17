@@ -126,7 +126,7 @@ describe("deriveSeatStatus: the identity down-rank reads a running seat only (wo
   it("a mismatch or pane-missing verdict on a seat that is not running reads not_running, not attention_required", () => {
     for (const sessionStatus of NOT_RUNNING) for (const identityVerdict of [MISMATCH, PANE_PID_GONE]) {
       const seat = base({ sessionStatus, identityVerdict, lifecycleState: "detached" });
-      expect(deriveSeatStatus(seat).status, `${String(sessionStatus)} ${identityVerdict?.verdict}`).toBe("not_running");
+      expect(deriveSeatStatus(seat).status, `${String(sessionStatus)} ${identityVerdict.verdict}`).toBe("not_running");
     }
   });
   it("the same verdicts on a running seat still read attention_required, with the verdict's words", () => {

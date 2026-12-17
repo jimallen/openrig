@@ -43,8 +43,9 @@ class KillFailingClient extends HcClient {
 
 describe.skipIf(!findHc())("hc failed-kill transcript continuity", () => {
   let scratch: HcScratch;
-  beforeAll(() => { scratch = startHcScratch(); vi.stubEnv("SHELL", "/bin/sh"); }, 60_000);
-  afterAll(() => { vi.unstubAllEnvs(); scratch?.cleanup(); });
+  let activeScratch: HcScratch | undefined;
+  beforeAll(() => { activeScratch = startHcScratch(); scratch = activeScratch; vi.stubEnv("SHELL", "/bin/sh"); }, 60_000);
+  afterAll(() => { vi.unstubAllEnvs(); activeScratch?.cleanup(); });
 
   it.each([true, false])("preserves capture only while the seat survives (kill fails=%s)", async (failure) => {
     const temp = fs.mkdtempSync(path.join(os.tmpdir(), "kill-capture-"));

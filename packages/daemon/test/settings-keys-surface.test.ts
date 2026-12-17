@@ -29,8 +29,8 @@ describe("@openrig/daemon/settings-keys surface", () => {
   it("every key has an environment name and a file path (the tables are total over the list)", () => {
     expect(SETTINGS_VALID_KEYS.length).toBeGreaterThan(80); // control: the population is the real registry
     for (const key of SETTINGS_VALID_KEYS) {
-      expect(ENV_MAP[key]?.primary, key).toMatch(/^OPENRIG_/);
-      expect(KEY_TO_PATH[key]?.length, key).toBeGreaterThan(0);
+      expect(ENV_MAP[key].primary, key).toMatch(/^OPENRIG_/);
+      expect(KEY_TO_PATH[key].length, key).toBeGreaterThan(0);
     }
   });
 });

@@ -47,6 +47,7 @@ import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { must } from "./helpers/must.js";
 
 let db: Database.Database;
+let openDb: Database.Database | undefined;
 let deps: AppDeps;
 let contextMonitor: ContextMonitor;
 let scratch: string;
@@ -68,13 +69,14 @@ beforeAll(async () => {
   // test-friendly default that deliberately skips the slow-op recorder; the
   // wiring pin must compose like production.
   const result = await createDaemon({ tmuxExec, dbPath: process.env["OPENRIG_DB"] });
-  db = result.db;
+  openDb = result.db;
+  db = openDb;
   deps = result.deps;
   contextMonitor = result.contextMonitor;
 }, 60000);
 
 afterAll(() => {
-  db?.close();
+  openDb?.close();
   restoreDaemonFixtureEnvironment(new Map(Object.entries(savedEnv)));
   fs.rmSync(scratch, { recursive: true, force: true });
 });

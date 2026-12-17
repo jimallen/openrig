@@ -337,13 +337,14 @@ function defaultExecRig(rigBin: string): LiveRigExecFn {
         [rigBin, ...args],
         { env: cleanEnv, cwd, timeout: timeoutMs, maxBuffer: 16 * 1024 * 1024, encoding: "utf8" },
         (err, stdout, stderr) => {
+          const execText = (value: string | null | undefined): string => value ?? "";
           const errCode = err ? (err as NodeJS.ErrnoException & { code?: number | string }).code : undefined;
           const code = typeof errCode === "number" ? errCode : err ? 1 : 0;
           const timedOut = Boolean(err && (err as NodeJS.ErrnoException & { killed?: boolean }).killed);
           resolve({
             code,
-            stdout: stdout ?? "",
-            stderr: stderr ?? "",
+            stdout: execText(stdout),
+            stderr: execText(stderr),
             ...(timedOut ? { timedOut: true } : {}),
           });
         },

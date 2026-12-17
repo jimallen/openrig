@@ -50,7 +50,7 @@ describe("an ERROR that carries the run's own result says all of it", () => {
     [failed, ["  the run itself: FAIL", "    step 1: x"]],
     [pass, ["  the run itself: PASS"]],
   ])("%#", (ran, tail) => {
-    if (ran.kind !== "result") throw new Error("a result outcome");
+    expect(ran.kind).toBe("result");
     const lines = outcomeLines({ kind: "error", file: "/f.yaml", message: "daemon could not be stopped", ran: ran.result });
     expect(lines).toEqual(["[ERROR] /f.yaml", "  daemon could not be stopped", ...tail]);
   });

@@ -554,18 +554,19 @@ describe("EDG P3e — Cross-Host --on-receipt Continuations (Origin Polls Far Da
     });
 
     // Fire TWO overlapping ticks simultaneously!
-    let settled = false;
+    const state = { settled: false };
+    const isSettled = (): boolean => state.settled;
     const p1 = restartedObserver.pollOnce();
     const p2 = restartedObserver.pollOnce();
     const both = Promise.all([p1, p2]).then(() => {
-      settled = true;
+      state.settled = true;
     });
     // Wait one tick so the first wave enters slowClient
     await new Promise((r) => setImmediate(r));
     expect(peakInFlight).toBeLessThanOrEqual(3);
     expect(doubleInFlightDetected).toBe(false);
     // Drain all queued waves deterministically
-    for (let wave = 0; wave < 20 && !settled; wave += 1) {
+    for (let wave = 0; wave < 20 && !isSettled(); wave += 1) {
       const batch = resolvers.splice(0, resolvers.length);
       for (const r of batch) r();
       await new Promise((r) => setImmediate(r));

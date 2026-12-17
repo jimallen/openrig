@@ -83,7 +83,7 @@ describe.skipIf(!HC)("the busy report's hc reader, through the real createDaemon
     };
     const stderr: string[] = [];
     const child = spawn(process.execPath, ["--import", "tsx", CHILD], { cwd: resolve(here, ".."), env, stdio: ["ignore", "ignore", "pipe"] });
-    child.stderr?.on("data", (b: Buffer) => { stderr.push(b.toString()); if (stderr.length > 40) stderr.shift(); });
+    child.stderr.on("data", (b: Buffer) => { stderr.push(b.toString()); if (stderr.length > 40) stderr.shift(); });
     const answers = parseSeatPostureAnswers(
       await waitForAnswersJson(out, child, () => stderr.join(""), until, "the daemon's answers", 90_000),
     );
@@ -107,12 +107,12 @@ describe.skipIf(!HC)("the busy report's hc reader, through the real createDaemon
     const session = sessions.registerSession(node.id, mintSessionName(codexSeat));
     forceSessionStatus(sessions, session.id, "running");
 
-    const terminal = await core.client.call<{ id: string }>("terminal.run", {
+    await core.client.call<{ id: string }>("terminal.run", {
       argv: ["/bin/sh", "-c", "printf '\\033]7501;state=blocked:kind=permission:app=codex\\033\\\\'; sleep 1; printf '\\033]7501;state=working:app=codex\\033\\\\'; sleep 600"],
       name: hcTerminalName(codexSeat), labels: { "openrig.seat": codexSeat }, no_parent: true, no_notify: true, outlive_parent: true, cwd: codexDir,
     });
     const got = await core.client.call<HcTerminal>("terminal.get", { terminal: hcTerminalName(codexSeat) });
-    seedSeatBinding(sessions, node.id, { attachmentType: "hc", tmuxSession: codexSeat, terminalAddress: got.address ?? terminal.id });
+    seedSeatBinding(sessions, node.id, { attachmentType: "hc", tmuxSession: codexSeat, terminalAddress: got.address });
     const generation = must(sessions.currentOccupantTenure(node.id)).generationUuid;
     const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(handle, new SqliteSessionNameLookup(handle)), eventBus: new EventBus(new SqliteRigEventLog(handle)) });
     await until(() => core.client.call<HcTerminal>("terminal.get", { terminal: hcTerminalName(codexSeat) }), (t) => t.status?.state === "blocked", "codex seat to read blocked");
@@ -128,7 +128,7 @@ describe.skipIf(!HC)("the busy report's hc reader, through the real createDaemon
     };
     const stderr: string[] = [];
     const child = spawn(process.execPath, ["--import", "tsx", CHILD], { cwd: resolve(here, ".."), env, stdio: ["ignore", "ignore", "pipe"] });
-    child.stderr?.on("data", (b: Buffer) => { stderr.push(b.toString()); if (stderr.length > 40) stderr.shift(); });
+    child.stderr.on("data", (b: Buffer) => { stderr.push(b.toString()); if (stderr.length > 40) stderr.shift(); });
     const answers = parseSeatPostureAnswers(
       await waitForAnswersJson(out, child, () => stderr.join(""), until, "codex daemon's answers", 90_000),
     );

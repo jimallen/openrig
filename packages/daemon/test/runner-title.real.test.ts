@@ -32,6 +32,7 @@ async function until<T>(read: () => Promise<T>, ok: (v: T) => boolean, what: str
 
 describe.skipIf(!findHc())("a Pi seat's title through a private hc core", () => {
   let scratch: HcScratch;
+  let activeScratch: HcScratch | undefined;
   let temp: string;
   /** `hc get` as the core answers it: a status that also carries the app (the detected program), which HcTerminal does not type. */
   interface AppTerminal extends Omit<HcTerminal, "status"> { status?: { state: string; app?: string } | null }
@@ -40,10 +41,11 @@ describe.skipIf(!findHc())("a Pi seat's title through a private hc core", () => 
   const screen = async (name: string) => (await scratch.client().call<{ text: string }>("terminal.read", { terminal: name, lines: 0 })).text;
 
   beforeAll(() => {
-    scratch = startHcScratch();
+    activeScratch = startHcScratch();
+    scratch = activeScratch;
     temp = fs.mkdtempSync(path.join(scratch.root, "of213-"));
   }, 60_000);
-  afterAll(() => { scratch?.cleanup(); });
+  afterAll(() => { activeScratch?.cleanup(); });
 
   it("mechanism: OSC 0 and OSC 2 set the title, the last one wins; OSC 1 and a `title` label do not", async () => {
     const sh = (name: string, script: string, labels: Record<string, string> = {}) => scratch.client().call("terminal.run", {

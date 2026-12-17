@@ -39,9 +39,9 @@ type EffectiveModelRead = { ok: true; model: string } | { ok: false; reason: str
 interface CodexSeat { nodeId: NodeId; sessionName: string; runtime: string; generation: string | null }
 
 let scratch: string;
-let deps: AppDeps;
-let db: Database.Database;
-let pane: ChildProcess;
+let deps: AppDeps | undefined;
+let db: Database.Database | undefined;
+let pane: ChildProcess | undefined;
 let codexChild: number | undefined;
 const savedEnv: Map<string, string | undefined> = new Map();
 
@@ -133,13 +133,14 @@ function priv<T>(obj: unknown, key: string): T {
 }
 
 function readEffectiveModel(seat: CodexSeat): Promise<EffectiveModelRead> {
-  return priv<{ readEffectiveModel: (seat: CodexSeat) => Promise<EffectiveModelRead> }>(deps.modelDivergenceMonitor, "deps").readEffectiveModel(seat);
+  return priv<{ readEffectiveModel: (seat: CodexSeat) => Promise<EffectiveModelRead> }>(must(deps).modelDivergenceMonitor, "deps").readEffectiveModel(seat);
 }
 
 /** A running Codex seat bound to its canonical pane, with its current occupant generation. */
 function codexSeat(name: string, paneId: string): { seat: CodexSeat; bootAtMs: number } {
-  const rigs = new RigRepository(new SqliteRigRepositoryRecords(db));
-  const sessions = new SessionRegistry(new SqliteSessionRecords(db));
+  const activeDb = must(db);
+  const rigs = new RigRepository(new SqliteRigRepositoryRecords(activeDb));
+  const sessions = new SessionRegistry(new SqliteSessionRecords(activeDb));
   const rig = rigs.createRig(must(name.split("@")[1]));
   const node = rigs.addNode(rig.id, mintLogicalId("dev.cx"), { runtime: "codex", model: "gpt-pinned" });
   const session = sessions.registerSession(node.id, mintSessionName(name));
@@ -152,9 +153,9 @@ function codexSeat(name: string, paneId: string): { seat: CodexSeat; bootAtMs: n
 describe("F412: the startup Codex record reader holds the record-identity guard", () => {
   it("positive control: a verified occupant on its canonical pane reads the live thread's model", async () => {
     const { seat, bootAtMs } = codexSeat("dev-cx@f412-verified", "%41");
-    new SeededSeatIdentityStore(db).upsert({
+    new SeededSeatIdentityStore(must(db)).upsert({
       nodeId: seat.nodeId, verdict: "verified", evidenceSource: "pane_process", reason: null,
-      evidence: { registeredPane: "%41", observedPid: must(pane.pid), observedCommand: "codex", matchedLayer: 1 },
+      evidence: { registeredPane: "%41", observedPid: must(must(pane).pid), observedCommand: "codex", matchedLayer: 1 },
       sessionName: seat.sessionName, observedAt: instantOf(new Date(bootAtMs + 60_000)),
     });
     expect(await readEffectiveModel(seat)).toEqual({ ok: true, model: MODEL });
@@ -168,9 +169,9 @@ describe("F412: the startup Codex record reader holds the record-identity guard"
 
   it("an identity observed before the occupant booted is no answer", async () => {
     const { seat, bootAtMs } = codexSeat("dev-cx@f412-stale", "%43");
-    new SeededSeatIdentityStore(db).upsert({
+    new SeededSeatIdentityStore(must(db)).upsert({
       nodeId: seat.nodeId, verdict: "verified", evidenceSource: "pane_process", reason: null,
-      evidence: { registeredPane: "%43", observedPid: must(pane.pid), observedCommand: "codex", matchedLayer: 1 },
+      evidence: { registeredPane: "%43", observedPid: must(must(pane).pid), observedCommand: "codex", matchedLayer: 1 },
       sessionName: seat.sessionName, observedAt: instantOf(new Date(bootAtMs - 60_000)),
     });
     expect((await readEffectiveModel(seat)).ok).toBe(false);

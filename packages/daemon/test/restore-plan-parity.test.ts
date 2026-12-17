@@ -86,7 +86,7 @@ describe("rig up --plan and restore agree on the pre-launch gates", () => {
     if (!out.ok) throw new Error(`restore ended: ${JSON.stringify(out)}`);
     const node = must(out.result.nodes.find((n) => n.logicalId === SEAT));
     if (node.status === "awaiting-decision" || node.status === "failed") return { outcome: "stopped", status: node.status, error: node.error ?? "" };
-    if (node.status === "fresh" && (out.result.warnings ?? []).some((w) => w.includes("continuity state is 'restoring'"))) return { outcome: "skipped" };
+    if (node.status === "fresh" && out.result.warnings.some((w) => w.includes("continuity state is 'restoring'"))) return { outcome: "skipped" };
     return { outcome: "launched", status: node.status };
   }
 

@@ -212,7 +212,7 @@ describe("StartupOrchestrator", () => {
       sleep: normalized.sleep ?? (async () => {}),
       listProcesses: normalized.listProcesses ?? (() => Promise.resolve(PANE_WITH_CLAUDE)),
       ...(normalized.now ? { now: normalized.now } : {}),
-      ...("launchLines" in normalized && normalized.launchLines ? { launchLines: normalized.launchLines } : {}),
+      ...(normalized.launchLines ? { launchLines: normalized.launchLines } : {}),
     });
   }
 

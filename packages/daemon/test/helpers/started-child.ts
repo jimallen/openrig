@@ -34,24 +34,24 @@ export async function runStartedChild(options: StartedChildOptions): Promise<Sta
   const child = spawn(options.command, [...options.args], { cwd: options.cwd, stdio: ["ignore", "pipe", "pipe"] });
   let stdout = "";
   let stderr = "";
-  let closed = false;
+  const state = { closed: false };
   child.stdout.on("data", (chunk) => { stdout += String(chunk); });
   child.stderr.on("data", (chunk) => { stderr += String(chunk); });
-  child.on("close", () => { closed = true; });
+  child.on("close", () => { state.closed = true; });
   const marker = `${STARTED_MARKER}\n`;
   try {
     const start = waitBound(options.startBaseMs);
-    while (!stdout.includes(marker) && !closed) {
+    while (!stdout.includes(marker) && !state.closed) {
       if (start.expired()) throw waitTimedOut(`${options.what}: the child never finished starting`, start, `${stdout} ${stderr}`.slice(0, 400));
       await new Promise((resolve) => setTimeout(resolve, 25));
     }
     const work = waitBound(options.workBaseMs);
-    while (!closed) {
+    while (!state.closed) {
       if (work.expired()) return { stdout: stdout.replace(marker, ""), stderr, hung: true };
       await new Promise((resolve) => setTimeout(resolve, 25));
     }
     return { stdout: stdout.replace(marker, ""), stderr, hung: false };
   } finally {
-    if (!closed) child.kill("SIGKILL");
+    if (!state.closed) child.kill("SIGKILL");
   }
 }

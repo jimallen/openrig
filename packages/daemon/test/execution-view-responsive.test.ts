@@ -79,13 +79,14 @@ const result = spawnSync(${JSON.stringify(realGit)}, process.argv.slice(2), { st
 process.exit(result.status ?? 2);
 `, { mode: 0o755 });
     process.env["PATH"] = bin + path.delimiter + pathForFixture;
-    let settled = false;
-    pending = Promise.resolve(app.request("/api/views/execution?mission=trial")).finally(() => { settled = true; });
+    const state = { settled: false };
+    const isSettled = (): boolean => state.settled;
+    pending = Promise.resolve(app.request("/api/views/execution?mission=trial")).finally(() => { state.settled = true; });
     const childBound = waitBound(10_000);
     while (!fs.existsSync(started)) {
       if (childBound.expired()) {
         throw waitTimedOut("timed out waiting for the execution route's Git child to start", childBound,
-          settled ? await (await pending).clone().text() : "no child marker");
+          isSettled() ? await (await pending).clone().text() : "no child marker");
       }
       await new Promise(resolve => setTimeout(resolve, 10));
     }
@@ -95,7 +96,7 @@ process.exit(result.status ?? 2);
     const sqlView = await app.request("/api/views/recently-active");
     expect(sqlView.status).toBe(200);
     expect(await sqlView.json()).toMatchObject({ viewName: "recently-active", rowCount: 0 });
-    expect(settled, "execution must still be waiting when other requests answer").toBe(false);
+    expect(isSettled(), "execution must still be waiting when other requests answer").toBe(false);
     fs.writeFileSync(release, "release");
     const response = await pending;
     expect(response.status).toBe(200);

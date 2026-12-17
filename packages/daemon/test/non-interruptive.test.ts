@@ -114,7 +114,7 @@ describe("non-interruptive launch choice", () => {
       let table: NestedMap = layer;
       for (const segment of path.slice(0, -1)) {
         const next = table[segment];
-        if (typeof next === "object" && next !== null) table = next;
+        if (typeof next === "object") table = next;
         else { const created: NestedMap = {}; table[segment] = created; table = created; }
       }
       table[must(path.at(-1))] = value === "true";

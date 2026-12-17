@@ -77,8 +77,8 @@ function makeHarness() {
 }
 
 describe("MH-3 guard fixback — PL-007 target_repo validates BEFORE any cross-host forward", () => {
-  let h: ReturnType<typeof makeHarness>;
-  afterEach(() => h?.db.close());
+  let h: ReturnType<typeof makeHarness> | undefined;
+  afterEach(() => { h?.db.close(); h = undefined; });
 
   it("cross-host CREATE with an invalid explicit targetRepo: 400 unknown_target_repo, NO forward, no local write", async () => {
     h = makeHarness();

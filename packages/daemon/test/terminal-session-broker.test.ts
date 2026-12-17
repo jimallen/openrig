@@ -684,10 +684,10 @@ describe("TerminalSessionBroker - concurrent attach failure (honest close)", () 
   });
 
   it("concurrent first attaches with a PIPE-START failure close ALL subscribers (1011), no temp leak", async () => {
-    let capturedPath: string | null = null;
+    const captured: { path: string | null } = { path: null };
     const broker = new TerminalSessionBroker(mintSessionName("dev@rig"), makeTmux({
       startPipePane: async (_n: string, p: string) => {
-        capturedPath = p;
+        captured.path = p;
         await new Promise((r) => setTimeout(r, 20));
         return { ok: false as const, code: "pipe_fail", message: "pipe boom" };
       },
@@ -700,7 +700,7 @@ describe("TerminalSessionBroker - concurrent attach failure (honest close)", () 
     expect(a.closed[0]?.code).toBe(1011);
     expect(b.closed[0]?.code).toBe(1011);
     expect(broker.subscriberCount).toBe(0);
-    if (capturedPath) expect(fs.existsSync(capturedPath)).toBe(false);
+    if (captured.path) expect(fs.existsSync(captured.path)).toBe(false);
   });
 
   it("registry: concurrent attaches to a dead session close all and evict the broker (size 0)", async () => {

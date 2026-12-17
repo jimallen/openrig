@@ -67,7 +67,7 @@ describe("Demo fixture validation", () => {
     const spec = RigSpecSchema.normalize(raw as Record<string, unknown>);
     const infraPod = spec.pods.find((pod) => pod.id === "infra");
     const uiMember = infraPod?.members.find((member) => member.id === "ui");
-    const startupAction = uiMember?.startup?.actions?.[0];
+    const startupAction = uiMember?.startup?.actions[0];
 
     // OF-69: the seat's cwd is the demo folder (no path traversal in the fixture), so the command first changes into the
     // repo's UI package; what this row pins is still the dev server's command and its 127.0.0.1 binding.

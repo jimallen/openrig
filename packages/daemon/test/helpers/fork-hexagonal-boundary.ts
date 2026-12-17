@@ -149,7 +149,8 @@ function declaredInScope(node: ts.Node, name: string): boolean {
     (ts.isVariableStatement(st) && st.declarationList.declarations.some((d) => binds(d.name)))
     || ((ts.isFunctionDeclaration(st) || ts.isClassDeclaration(st) || ts.isEnumDeclaration(st)) && st.name?.text === name)
     || (ts.isImportDeclaration(st) && importBinds(st, name)));
-  for (let at: ts.Node | undefined = node.parent; at; at = at.parent) {
+  const parentOf = (n: ts.Node): ts.Node | undefined => (ts.isSourceFile(n) ? undefined : n.parent);
+  for (let at: ts.Node | undefined = parentOf(node); at; at = parentOf(at)) {
     if (ts.isFunctionLike(at) && at.parameters.some((p) => binds(p.name))) return true;
     if ((ts.isFunctionExpression(at) || ts.isClassExpression(at)) && at.name?.text === name) return true;
     if ((ts.isBlock(at) || ts.isSourceFile(at) || ts.isModuleBlock(at) || ts.isCaseClause(at) || ts.isDefaultClause(at)) && declaresIn(at.statements)) return true;

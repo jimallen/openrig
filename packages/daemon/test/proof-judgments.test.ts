@@ -286,10 +286,11 @@ describe("retained authority negative controls", () => {
       // that; this test asserts the push path). Rewrite the unchanged draft bytes until the watcher
       // reports: the semantic basis changes once, so this still yields exactly one event.
       const reported = waitBound(5_000);
-      while (events.length === 0) {
+      const hasEvents = (): boolean => events.length > 0;
+      while (!hasEvents()) {
         if (reported.expired()) throw waitTimedOut("the proof source watcher never reported the mission status change", reported);
         await new Promise(resolve => setTimeout(resolve, 250));
-        if (events.length === 0) fs.writeFileSync(manifest, fs.readFileSync(manifest));
+        if (!hasEvents()) fs.writeFileSync(manifest, fs.readFileSync(manifest));
       }
       expect(events).toHaveLength(1);
       expect(must(events[0]).type).toBe("proof.sources_changed");

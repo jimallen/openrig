@@ -60,7 +60,7 @@ describe("startup text through the pump", () => {
   let store: MessageStore;
   let pump: MessagePump;
   let guard: SeatDeliveryGuard;
-  let tmux: TmuxAdapter;
+  let tmux: TmuxAdapter | undefined;
   let sendText: ReturnType<typeof vi.fn<TmuxAdapter["sendText"]>>;
   let sendKeys: ReturnType<typeof vi.fn<TmuxAdapter["sendKeys"]>>;
   let capture: ReturnType<typeof vi.fn<TmuxAdapter["capturePaneContent"]>>;
@@ -123,19 +123,20 @@ describe("startup text through the pump", () => {
     sendText = vi.fn<TmuxAdapter["sendText"]>(() => Promise.resolve({ ok: true }));
     sendKeys = vi.fn<TmuxAdapter["sendKeys"]>(() => Promise.resolve({ ok: true }));
     capture = vi.fn<TmuxAdapter["capturePaneContent"]>(() => Promise.resolve(""));
-    tmux = Object.assign(new TmuxAdapter(() => Promise.resolve("")), {
+    const activeTmux = Object.assign(new TmuxAdapter(() => Promise.resolve("")), {
       sendText, sendKeys, capturePaneContent: capture, deliveryGuard: guard, messageHandOff: new PumpHandOff(store, pump, ports),
     });
+    tmux = activeTmux;
   });
   afterEach(() => { pump.stop(); db.close(); });
 
   const orchestrator = (waitMs = 300) => composeStartupOrchestrator(composeRigRepository(db), { db, launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessions), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
-    startupContext: new SqliteStartupContextWriter(db), sessionRecords: sessions.sessionRecords, eventBus: new EventBus(new SqliteRigEventLog(db)), tmuxAdapter: tmux, sleep: async () => {}, startupTextWaitMs: waitMs,
+    startupContext: new SqliteStartupContextWriter(db), sessionRecords: sessions.sessionRecords, eventBus: new EventBus(new SqliteRigEventLog(db)), tmuxAdapter: must(tmux), sleep: async () => {}, startupTextWaitMs: waitMs,
     readinessSettings: stubOf<NonNullable<ConstructorParameters<typeof StartupOrchestrator>[0]["readinessSettings"]>>({ resolveOne: () => stubOf<ReturnType<NonNullable<ConstructorParameters<typeof StartupOrchestrator>[0]["readinessSettings"]>["resolveOne"]>>({ value: 5, source: "default" }) }),
   });
 
   function adapter(runtime = "codex"): RuntimeAdapter {
-    return Object.assign(new StubRuntimeAdapter({ workspaceRepository: createNodeWorkspaceRepository(), tmux, runtime, fsOps: stubOf<NonNullable<ConstructorParameters<typeof StubRuntimeAdapter>[0]["fsOps"]>>({ readFile: (p: string) => must(contents[p]), writeFile: () => undefined, exists: () => true, mkdirp: () => undefined }) }), {
+    return Object.assign(new StubRuntimeAdapter({ workspaceRepository: createNodeWorkspaceRepository(), tmux: must(tmux), runtime, fsOps: stubOf<NonNullable<ConstructorParameters<typeof StubRuntimeAdapter>[0]["fsOps"]>>({ readFile: (p: string) => must(contents[p]), writeFile: () => undefined, exists: () => true, mkdirp: () => undefined }) }), {
       project: () => Promise.resolve({ projected: [], skipped: [], failed: [] }),
       launchHarness: () => { launching(); return Promise.resolve({ ok: true as const }); },
       checkReady: () => Promise.resolve({ ready: true }),
@@ -314,7 +315,6 @@ describe("startup text through the pump", () => {
 
     const marked = (message: SeatMessage): string => {
       const [id] = message.ids;
-      if (id === undefined) throw new Error("fixture message has no id");
       const nonce = store.nonceOf(id);
       if (nonce === null) throw new Error("fixture message has no nonce");
       return `${message.body}\n[openrig-msg ${id}:${nonce}]`;
@@ -374,7 +374,7 @@ describe("startup text through the pump", () => {
         store.markParts(messageId("x"), 1);
         const nonce = store.nonceOf(messageId("x"));
         if (nonce === null) throw new Error("fixture message has no nonce");
-        expect((tmux.messageHandOff as PumpHandOff).stagedPaste(messageId("x"), "b")).toBe(`b\n[openrig-msg x:${nonce}]`);
+        expect((must(tmux).messageHandOff as PumpHandOff).stagedPaste(messageId("x"), "b")).toBe(`b\n[openrig-msg x:${nonce}]`);
       });
       it("a socket that never comes and a paste that never lands fail the startup out loud, and the row ends", async () => {
         onAttempt = () => ({ kind: "paused", reason: "long_no_socket" });

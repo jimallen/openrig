@@ -16,7 +16,7 @@ const q=(v:string)=>"'"+v.replaceAll("'","'\"'\"'")+"'";
 // `printf ... > before` truncate before they write, so waiting on existsSync alone can read "" (Number("") === 0).
 const filled=(p:string)=>{try{return fs.readFileSync(p,'utf8')!=='';}catch{return false;}};
 async function until(f:()=>boolean){const bound = waitBound(240 * 25); for (let i=0;i<bound.attempts(240);i++){if(f())return;await new Promise(r=>setTimeout(r,25));}throw waitTimedOut('private pane did not produce receipt', bound);}
-let scratch:HcScratch;
+let scratch:HcScratch | undefined;
 describe.skipIf(!findHc() || !fs.existsSync('/bin/bash'))('classic Claude pane-shell isolation (hc seat)',()=>{
 beforeAll(()=>{scratch=startHcScratch();},60000);
 afterAll(()=> { scratch?.cleanup(); });
@@ -29,10 +29,11 @@ it.each(['return','exit','errexit'])('keeps pane environment, lifetime and histo
  const writes:{path:string,content:string,mode:number,uid:number}[]=[];
  const seat='pane-'+kind;
  const ops:TmuxFileOps={tmpName:()=>path.join(root,'stage-'+randomUUID()),bufferName:()=>('fixture_'+randomUUID().replaceAll('-','')),writeFile:async(p,c,o)=>{await fs.promises.writeFile(p,c,{encoding:'utf8',...o});const st=fs.statSync(p);writes.push({path:p,content:c,mode:st.mode&0o777,uid:st.uid});},unlink:p=>fs.promises.unlink(p)};
- const transport=new HcInput(scratch.client(),new HcAttach(scratch.socketPath),{fileOps:ops});const hc=new HcAdapter(scratch.client());
+ const activeScratch=must(scratch);
+ const transport=new HcInput(activeScratch.client(),new HcAttach(activeScratch.socketPath),{fileOps:ops});const hc=new HcAdapter(activeScratch.client());
  let shellPid=0;let failed=false;let failure:unknown;
  try {
-  await scratch.client().call('terminal.run',{argv:['/bin/bash','--noprofile','--rcfile',rc,'-i'],env,name:hcTerminalName(seat),labels:{[SEAT_LABEL]:seat},cwd:root,no_parent:true,no_notify:true,outlive_parent:true});await until(()=>filled(status)&&filled(before));fs.unlinkSync(status);
+  await activeScratch.client().call('terminal.run',{argv:['/bin/bash','--noprofile','--rcfile',rc,'-i'],env,name:hcTerminalName(seat),labels:{[SEAT_LABEL]:seat},cwd:root,no_parent:true,no_notify:true,outlive_parent:true});await until(()=>filled(status)&&filled(before));fs.unlinkSync(status);
   const rcInitial=fs.readFileSync(before,'utf8');fs.unlinkSync(before);shellPid=Number(rcInitial.split('|')[0]);
   // Capture the real comparison after Bash has finished rc processing. The
   // ordinary-input control allows only Bash's version-dependent stdin flag

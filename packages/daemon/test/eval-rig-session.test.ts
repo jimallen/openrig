@@ -304,7 +304,7 @@ describe("createRigCliSession — spawn/attach, polling, retirement", () => {
     // submitted send per case, the natural prompt — no eval-sync marker; the boundary read is out-of-band.
     const sends = calls.filter((c) => c[0] === "send");
     expect(sends).toEqual([["send", "--raw", "ops-eval@evalrig", "the natural prompt"]]); // raw per PIN 5 — envelope suppressed, still exactly one send
-    expect(calls.some((c) => c[0] === "send" && c.slice(1).some((a) => (a ?? "").includes('eval-sync')))).toBe(false);
+    expect(calls.some((c) => c[0] === "send" && c.slice(1).some((a) => a.includes('eval-sync')))).toBe(false);
   });
 
   it("SPAWN: rig up -> adopt the attach session, generation from whoami, retire tears the spawned rig down ONCE", async () => {

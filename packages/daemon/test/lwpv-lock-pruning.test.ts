@@ -92,7 +92,7 @@ setInterval(() => { void outcome; }, 1 << 30);`;
   const child = spawn(process.execPath, ["--import", "tsx", "--input-type=module", "-e", script], { cwd: daemonRoot, stdio: ["ignore", "pipe", "pipe"] });
   children.push(child);
   let out = "";
-  child.stdout?.setEncoding("utf8");
+  child.stdout.setEncoding("utf8");
   for await (const chunk of child.stdout as AsyncIterable<string>) { out += chunk; if (out.includes("\n")) break; }
   const [kind = "", lockPath = ""] = out.trim().split(" ");
   return { child, kind, lockPath };

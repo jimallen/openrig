@@ -27,7 +27,7 @@ function constructionProblems(source: string, file: string): { count: number; pr
       if (!argument || !ts.isObjectLiteralExpression(argument)) problems.push(`${file}: non-literal dependencies`);
       else for (const prop of argument.properties) {
         if (ts.isSpreadAssignment(prop)) problems.push(`${file}: spread dependencies`);
-        else if (prop.name && (ts.isIdentifier(prop.name) || ts.isStringLiteral(prop.name)) && ["rigRepo", "sessionRegistry"].includes(prop.name.text)) problems.push(`${file}: ${prop.name.text} dependency`);
+        else if ((ts.isIdentifier(prop.name) || ts.isStringLiteral(prop.name)) && ["rigRepo", "sessionRegistry"].includes(prop.name.text)) problems.push(`${file}: ${prop.name.text} dependency`);
       }
     }
     ts.forEachChild(node, visit);

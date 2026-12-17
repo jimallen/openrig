@@ -30,7 +30,7 @@ function paramTypesOf(relFile: string, ifaceName: string): Map<string, string> {
   const visit = (node: ts.Node): void => {
     if (ts.isInterfaceDeclaration(node) && node.name.text === ifaceName) {
       for (const member of node.members) {
-        if (ts.isMethodSignature(member) && member.name) {
+        if (ts.isMethodSignature(member)) {
           const methodName = member.name.getText(sf);
           for (const param of member.parameters) {
             const paramName = param.name.getText(sf);

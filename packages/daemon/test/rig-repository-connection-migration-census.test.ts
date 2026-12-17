@@ -25,7 +25,7 @@ function declaredConnectionMethods(program: ts.Program, relFile: string, typeNam
   function visit(node: ts.Node): void {
     if ((ts.isClassDeclaration(node) || ts.isInterfaceDeclaration(node)) && node.name?.text === typeName) {
       for (const member of node.members) {
-        if ((ts.isMethodDeclaration(member) || ts.isMethodSignature(member)) && member.name && ts.isIdentifier(member.name)
+        if ((ts.isMethodDeclaration(member) || ts.isMethodSignature(member)) && ts.isIdentifier(member.name)
             && CONNECTION_METHODS.has(member.name.text)) {
           found.push(member.name.text);
         }

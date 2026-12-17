@@ -71,6 +71,7 @@ describe.skipIf(!HC)("a broadcast to seats that start no run, on a private hc co
   const core = new PrivateCore("bcr");
   const attach = new HcAttach(core.socketPath);
   let db: Database.Database;
+  let openDb: Database.Database | undefined;
   let app: Hono;
   let outbox: OutboxHandler;
   const logOf = (seat: string) => join(core.root, "w", `${seat.split("@").slice(0, 1).join("")}.log`);
@@ -84,7 +85,8 @@ describe.skipIf(!HC)("a broadcast to seats that start no run, on a private hc co
     mkdirSync(join(core.root, "w"), { recursive: true });
     const stub = join(core.root, "w", "stub.py");
     writeFileSync(stub, STUB);
-    db = createDb();
+    openDb = createDb();
+    db = openDb;
     migrate(db, ALL_MIGRATIONS);
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
@@ -117,7 +119,7 @@ describe.skipIf(!HC)("a broadcast to seats that start no run, on a private hc co
     });
     app.route("/api/transport", transportRoutes());
   }, 120_000);
-  afterAll(() => { db?.close(); core.stop(); });
+  afterAll(() => { openDb?.close(); core.stop(); });
 
   it(`${String(N)} seats: two waves, not ${String(N)} in a row; one result and one outbox row per recipient; each seat gets the message once`, async () => {
     const started = Date.now();

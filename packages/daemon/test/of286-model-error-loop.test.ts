@@ -227,7 +227,7 @@ describe.each(["pi"] as const)("OF-286 the %s runner flags 3 failed model reques
   it("a turn that is ended before anything answered (an abort) is not a clean turn", () => {
     const r = runner(runtime);
     r.at(0, ...s.cut()); r.at(2, ...s.cut()); r.at(4, ...s.giveUp());
-    r.at(10, runtime === "pi" ? { type: "agent_start" } : { type: "turn_start" }, runtime === "pi" ? { type: "agent_end", messages: [] } : { type: "agent_end", messages: [], isTerminal: true });
+    r.at(10, { type: "agent_start" }, { type: "agent_end", messages: [] });
     expect(r.loop()).toBeDefined();
   });
 
@@ -302,7 +302,7 @@ describe.each(["pi"] as const)("the %s runner flags 2 turns in a row that end on
   it("an empty turn (ended before anything answered or failed) neither counts nor breaks the run", () => {
     const r = runner(runtime);
     r.at(0, ...failOnce());
-    r.at(10, runtime === "pi" ? { type: "agent_start" } : { type: "turn_start" }, runtime === "pi" ? { type: "agent_end", messages: [] } : { type: "agent_end", messages: [], isTerminal: true });
+    r.at(10, { type: "agent_start" }, { type: "agent_end", messages: [] });
     expect(r.anyFlag()).toBe(false);
     r.at(20, ...failOnce());
     expect(r.loop()).toMatchObject({ total: 2, since: iso(T0) });

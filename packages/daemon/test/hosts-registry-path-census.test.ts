@@ -67,7 +67,7 @@ export function callViolations(rel: string, text: string): string[] {
   const out: string[] = [];
   for (const [name, index] of [["loadHostRegistry", 1], ["addHostEntry", 2]] as const) {
     for (const m of code.matchAll(new RegExp(`(?<!function )(?<![.\\w])${name}\\(`, "g"))) {
-      const args = callArguments(code, (m.index ?? 0) + m[0].length);
+      const args = callArguments(code, m.index + m[0].length);
       const path = args[index];
       if (path === undefined || !ALLOWED_PATH.has(path)) out.push(`${rel}: ${name}(…) path argument ${JSON.stringify(path ?? null)}`);
     }

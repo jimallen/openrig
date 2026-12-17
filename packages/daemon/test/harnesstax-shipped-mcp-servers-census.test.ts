@@ -21,19 +21,27 @@ const OPT_IN_MCP_ROLES = new Set(["analyst", "synthesizer", "pm", "advisor.lead"
 const EXPECTED_OPT_IN_SERVERS = ["context7", "exa"] as const;
 
 export function parseClaudeMcpServers(rawJson: string): string[] {
-  const parsed = JSON.parse(rawJson) as { mcpServers?: Record<string, unknown> };
-  if (!parsed || typeof parsed !== "object" || !parsed.mcpServers || typeof parsed.mcpServers !== "object") {
+  const parsed: unknown = JSON.parse(rawJson);
+  if (typeof parsed !== "object" || parsed === null || !("mcpServers" in parsed)) {
     return [];
   }
-  return Object.keys(parsed.mcpServers).sort();
+  const { mcpServers } = parsed as { mcpServers?: unknown };
+  if (typeof mcpServers !== "object" || mcpServers === null || Array.isArray(mcpServers)) {
+    return [];
+  }
+  return Object.keys(mcpServers).sort();
 }
 
 export function parseClaudeEnabledMcpServers(rawJson: string): string[] {
-  const parsed = JSON.parse(rawJson) as { enabledMcpjsonServers?: unknown };
-  if (!parsed || typeof parsed !== "object" || !Array.isArray(parsed.enabledMcpjsonServers)) {
+  const parsed: unknown = JSON.parse(rawJson);
+  if (typeof parsed !== "object" || parsed === null || !("enabledMcpjsonServers" in parsed)) {
     return [];
   }
-  return parsed.enabledMcpjsonServers.filter((item): item is string => typeof item === "string").sort();
+  const { enabledMcpjsonServers } = parsed as { enabledMcpjsonServers?: unknown };
+  if (!Array.isArray(enabledMcpjsonServers)) {
+    return [];
+  }
+  return enabledMcpjsonServers.filter((item): item is string => typeof item === "string").sort();
 }
 
 export function parseCodexMcpServers(rawToml: string): string[] {

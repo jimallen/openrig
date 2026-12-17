@@ -43,16 +43,14 @@ describe("bundle-conflict-detector — rig name collision", () => {
     const c = must(report.conflicts[0]);
     expect(c.kind).toBe("rig_name_collision");
     expect(c.bundleRigName).toBe("alpha");
-    if (c.kind === "rig_name_collision") {
-      expect(c.collisionWith.rigId).toBe("01H000000000000000000003");
-      expect(c.collisionWith.rigName).toBe("alpha");
-      expect(c.description).toContain("alpha");
-      expect(c.description).toContain("01H000000000000000000003");
-      expect(c.resolutions.length).toBeGreaterThanOrEqual(2);
-      expect(c.resolutions.join("\n")).toContain("existing team");
-      expect(c.resolutions.join("\n")).toContain("rig down");
-      expect(c.resolutions.join("\n")).not.toMatch(/Checkpoint|--force|--target <newname>/);
-    }
+    expect(c.collisionWith.rigId).toBe("01H000000000000000000003");
+    expect(c.collisionWith.rigName).toBe("alpha");
+    expect(c.description).toContain("alpha");
+    expect(c.description).toContain("01H000000000000000000003");
+    expect(c.resolutions.length).toBeGreaterThanOrEqual(2);
+    expect(c.resolutions.join("\n")).toContain("existing team");
+    expect(c.resolutions.join("\n")).toContain("rig down");
+    expect(c.resolutions.join("\n")).not.toMatch(/Checkpoint|--force|--target <newname>/);
   });
 
   // R4: collision detected even when other rigs precede the match
@@ -68,9 +66,8 @@ describe("bundle-conflict-detector — rig name collision", () => {
     };
     const report = detectBundleConflicts(input);
     expect(report.conflicts).toHaveLength(1);
-    if (must(report.conflicts[0]).kind === "rig_name_collision") {
-      expect(must(report.conflicts[0]).collisionWith.rigId).toBe("01H000000000000000000006");
-    }
+    expect(must(report.conflicts[0]).kind).toBe("rig_name_collision");
+    expect(must(report.conflicts[0]).collisionWith.rigId).toBe("01H000000000000000000006");
   });
 
   // R5: empty bundleRigName produces no conflict (fail-open on missing input)

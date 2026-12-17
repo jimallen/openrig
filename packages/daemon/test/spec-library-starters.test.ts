@@ -337,7 +337,7 @@ describe("Starter specs", () => {
 
       // Check guidance/role.md is also wired through startup.files as required
       const startup = (raw["startup"] ?? {}) as Record<string, unknown>;
-      const startupFiles = (startup["files"] as { path: string; required?: boolean; delivery_hint?: string }[]) ?? [];
+      const startupFiles = (startup["files"] as { path: string; required?: boolean; delivery_hint?: string }[] | undefined) ?? [];
       const startupRoleEntry = startupFiles.find((f) => f.path.includes("role.md"));
       expect(startupRoleEntry).toBeDefined();
       expect(must(startupRoleEntry).required).toBe(true);
@@ -385,7 +385,7 @@ describe("Starter specs", () => {
     const sharedYaml = readFileSync(join(SPECS_ROOT, SHARED_AGENT_SPEC), "utf-8");
     const sharedRaw = parseAgentSpec(sharedYaml);
     const sharedResources = (sharedRaw["resources"] ?? {}) as Record<string, unknown>;
-    const sharedSkills = (sharedResources["skills"] as { id: string; path: string }[]) ?? [];
+    const sharedSkills = (sharedResources["skills"] as { id: string; path: string }[] | undefined) ?? [];
     const expectedSharedSkills = [
       // Slice 29 deletions removed: claude-compact-in-place,
       // containerized-e2e, control-plane-queue, intake-routing,
@@ -421,7 +421,7 @@ describe("Starter specs", () => {
       ).toBe(true);
     }
 
-    const sharedRuntimeResources = (sharedResources["runtime_resources"] as { id: string; path: string; type: string }[]) ?? [];
+    const sharedRuntimeResources = (sharedResources["runtime_resources"] as { id: string; path: string; type: string }[] | undefined) ?? [];
     for (const resourceId of ["claude-default-settings", "claude-default-mcp", "codex-default-config"]) {
       const resource = sharedRuntimeResources.find((entry) => entry.id === resourceId);
       expect(resource).toBeDefined();
@@ -736,15 +736,15 @@ describe("Starter specs", () => {
     expect(result.valid).toBe(true);
 
     // Default profile includes vault-user skill
-    const profiles = (raw["profiles"] as Record<string, Record<string, unknown>>) ?? {};
+    const profiles = (raw["profiles"] as Record<string, Record<string, unknown>> | undefined) ?? {};
     const defaultProfile = profiles["default"] ?? {};
-    const uses = (defaultProfile["uses"] as Record<string, unknown>) ?? {};
-    const skills = (uses["skills"] as string[]) ?? [];
+    const uses = (defaultProfile["uses"] as Record<string, unknown> | undefined) ?? {};
+    const skills = (uses["skills"] as string[] | undefined) ?? [];
     expect(skills).toContain("vault-user");
 
     // Startup includes guidance/role.md and startup/context.md
     const startup = (raw["startup"] ?? {}) as Record<string, unknown>;
-    const startupFiles = (startup["files"] as { path: string; required?: boolean; delivery_hint?: string }[]) ?? [];
+    const startupFiles = (startup["files"] as { path: string; required?: boolean; delivery_hint?: string }[] | undefined) ?? [];
     const roleStartup = startupFiles.find((f) => f.path.includes("role.md"));
     expect(roleStartup).toBeDefined();
     expect(must(roleStartup).required).toBe(true);

@@ -26,8 +26,9 @@ const quote = (s: string) => "'" + s.replace(/'/g, "'\"'\"'") + "'";
 // an hc terminal, canonical macOS tty and shell, without starting Pi or touching provider settings.
 describe.skipIf(!findHc() || !fs.existsSync("/bin/bash"))("Pi launch through an hc terminal's tty", () => {
   let scratch: HcScratch;
-  beforeAll(() => { scratch = startHcScratch(); }, 60_000);
-  afterAll(() => { scratch?.cleanup(); });
+  let activeScratch: HcScratch | undefined;
+  beforeAll(() => { activeScratch = startHcScratch(); scratch = activeScratch; }, 60_000);
+  afterAll(() => { activeScratch?.cleanup(); });
 
   it.each([...["fresh", "fork", "resume", "short-long-tmpdir", "fresh-long-tmpdir", "fork-long-tmpdir", "resume-long-tmpdir"].flatMap(mode => [
     { mode, canonical: true }, { mode, canonical: false },

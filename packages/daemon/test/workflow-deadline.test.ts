@@ -457,7 +457,7 @@ describe("FR-6: loop_guards.max_hops enforced at projection (G4 — migration 03
     const trail = runtime.trailLog.listForInstance(inst.instance.instanceId);
     const guardRow = must(trail.find((t) => t.closureReason === "failed"));
     expect(guardRow).toBeDefined();
-    const guard = guardRow.closureEvidence?.["max_hops_guard"] as Record<string, unknown>;
+    const guard = guardRow.closureEvidence?.["max_hops_guard"] as Record<string, unknown> | undefined;
     expect(guard?.["code"]).toBe("max_hops_exceeded");
     expect(guard?.["maxHops"]).toBe(3);
     expect(guard?.["attemptedHop"]).toBe(4);

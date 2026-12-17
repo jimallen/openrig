@@ -19,7 +19,7 @@ const STUB_STARTED_AT = "Sat Dec 12 23:00:00 2026";
 const SLOW_PS_SECONDS = 2;
 
 let scratch: string;
-let db: Database.Database;
+let db: Database.Database | undefined;
 let server: ServerType | undefined;
 
 function writeExecutable(dir: string, name: string, body: string): void {
@@ -36,6 +36,7 @@ afterEach(async () => {
   if (server) await new Promise<void>((resolve) => { must(server).close(() => { resolve(); }); });
   server = undefined;
   db?.close();
+  db = undefined;
   fs.rmSync(scratch, { recursive: true, force: true });
 });
 

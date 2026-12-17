@@ -125,7 +125,7 @@ function findSites(symbol: string, kind: "new" | "call"): Found[] {
   for (const path of sourceFiles(SRC)) {
     const text = readFileSync(path, "utf8");
     for (const match of text.matchAll(pattern)) {
-      const index = match.index ?? 0;
+      const index = match.index;
       const lineStart = text.lastIndexOf("\n", index) + 1;
       const before = text.slice(lineStart, index).trimStart();
       if (before.startsWith("//") || before.startsWith("*") || before.startsWith("/*")) continue; // prose about the call, not a call

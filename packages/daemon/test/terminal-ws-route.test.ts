@@ -22,7 +22,7 @@ async function closeServer(server: ServerType | undefined): Promise<void> {
   if (!server) return;
   const closed = once(server, "close");
   server.close();
-  (server as http.Server).closeAllConnections?.();
+  (server as http.Server).closeAllConnections();
   await closed;
 }
 

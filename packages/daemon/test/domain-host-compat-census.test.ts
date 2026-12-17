@@ -48,7 +48,7 @@ function unreadableLoads(text: string): string[] {
   const code = withoutComments(text);
   const out: string[] = [];
   for (const m of code.matchAll(/\b(import|require)\s*\(/g)) {
-    const rest = code.slice((m.index ?? 0) + m[0].length);
+    const rest = code.slice(m.index + m[0].length);
     const literal = m[1] === "import" ? /^\s*["'][^"'\n]+["']\s*[,)]/ : /^\s*["'][^"'\n]+["']\s*\)/;
     if (!literal.test(rest)) out.push(`${must(m[1])}( ${rest.slice(0, 40).replace(/\s+/g, " ")}`);
   }
@@ -299,7 +299,7 @@ describe("production sites hand the domain the instance's human registry (worksp
       expect(matches.length, `${site.file}: ${site.call.toString()} found no site`).toBeGreaterThan(0);
       for (const m of matches) {
         found++;
-        const body = callText(text, (m.index ?? 0) + m[0].length);
+        const body = callText(text, m.index + m[0].length);
         if (!body.includes(site.key)) missing.push(`${site.file}: ${m[0]} lacks ${site.key}`);
         else if (/\bnoHumanRegistry\b/.test(body)) missing.push(`${site.file}: ${m[0]} hands noHumanRegistry`);
         else if (!site.value.test(body)) missing.push(`${site.file}: ${m[0]} binds ${site.key} to something other than ${site.value.toString()}`);
@@ -313,7 +313,7 @@ describe("production sites hand the domain the instance's human registry (worksp
     const text = withoutComments(readFileSync(join(SRC, "startup.ts"), "utf8"));
     const reads = [...text.matchAll(/\bloadHumanRegistry\(/g)];
     const wrong = reads
-      .map((m) => callText(text, (m.index ?? 0) + m[0].length).slice(0, -1).trim())
+      .map((m) => callText(text, m.index + m[0].length).slice(0, -1).trim())
       .filter((argument) => argument !== "getOpenRigHome(), nodeHumanRegistryFiles");
     console.log(`startup.ts: ${String(reads.length)} loadHumanRegistry reads, ${String(wrong.length)} of another home`);
     expect(reads.length, "population: the positive control that the filter sees the reads").toBeGreaterThanOrEqual(4);

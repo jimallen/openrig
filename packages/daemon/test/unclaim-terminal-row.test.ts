@@ -24,7 +24,8 @@ const ADOPTED = "dev-adopted@team";
 
 describe("rig unclaim of an adopted row that is already terminal (pocg.6)", () => {
   let h: RestoreHarness;
-  afterEach(() => { h?.cleanup(); });
+  let activeH: RestoreHarness | undefined;
+  afterEach(() => { activeH?.cleanup(); activeH = undefined; });
 
   function lifecycle(): RigLifecycleService {
     const eventBus = new EventBus(new SqliteRigEventLog(h.db));
@@ -38,7 +39,7 @@ describe("rig unclaim of an adopted row that is already terminal (pocg.6)", () =
 
   /** A launched seat plus an OLDER adopted row under ADOPTED in `status` (with the stop intent given), and a claimed discovery record for it. */
   async function seatWithOlderAdoptedRow(status: string, intent = 0) {
-    h = createRestoreHarness();
+    activeH = createRestoreHarness(); h = activeH;
     const seat = await h.launchRig();
     const older = h.sessionRegistry.registerSession(mintNodeId(seat.nodeId), mintSessionName(ADOPTED));
     h.db.prepare("UPDATE sessions SET created_at = '2020-01-01 00:00:00', origin = 'claimed', status = ?, intentionally_stopped = ? WHERE id = ?").run(status, intent, older.id);

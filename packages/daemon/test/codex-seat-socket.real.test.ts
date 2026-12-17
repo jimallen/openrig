@@ -68,12 +68,14 @@ function initialize(sock: string): Promise<{ userAgent?: unknown; codexHome?: un
 }
 
 describe.skipIf(!findHc() || !codexBin)("a socket seat with real Codex in a private hc core", () => {
-  let scratch: HcScratch;
+  let scratch: HcScratch | undefined;
+  const activeScratch = (): HcScratch => must(scratch);
   beforeAll(() => { scratch = startHcScratch(); }, 60_000);
   afterAll(() => { scratch?.cleanup(); });
 
   async function start(label: string) {
-    const root = fs.mkdtempSync(path.join(scratch.root, `s-${label}-`));
+    const s = activeScratch();
+    const root = fs.mkdtempSync(path.join(s.root, `s-${label}-`));
     const seatHome = path.join(root, "seat"), cwd = path.join(root, "work");
     fs.mkdirSync(path.join(seatHome, "run"), { recursive: true, mode: 0o700 });
     fs.mkdirSync(cwd);
@@ -84,14 +86,14 @@ describe.skipIf(!findHc() || !codexBin)("a socket seat with real Codex in a priv
       tuiArgs: ` -c check_for_update_on_startup=false --remote ${q(`unix://${sock}`)}`,
       fallbackArgs: " --no-daemon -s workspace-write",
     });
-    const started = await scratch.client().call<{ address: string }>("terminal.run", {
+    const started = await s.client().call<{ address: string }>("terminal.run", {
       argv: ["/bin/sh", "-c", `exec ${codexSocketSeatCommand(q(must(codexBin)), script)}`], name: `hfdb3-${label}`, cwd,
-      env: { PATH: process.env["PATH"] ?? "/usr/bin:/bin", HOME: scratch.home, TERM: "xterm-256color", LANG: "C.UTF-8" },
+      env: { PATH: process.env["PATH"] ?? "/usr/bin:/bin", HOME: s.home, TERM: "xterm-256color", LANG: "C.UTF-8" },
       no_parent: true, no_notify: true, outlive_parent: true,
     });
     await until(() => fs.existsSync(sock), Boolean, "the seat's socket");
     const servers = await until(() => appServers(sock), (p) => p.length > 0, "the app-server process");
-    const state = () => scratch.client().call<HcTerminal>("terminal.get", { terminal: started.address }).then((t) => t.state);
+    const state = () => s.client().call<HcTerminal>("terminal.get", { terminal: started.address }).then((t) => t.state);
     return { address: started.address, sock, servers, state };
   }
 
@@ -108,9 +110,9 @@ describe.skipIf(!findHc() || !codexBin)("a socket seat with real Codex in a priv
     expect(typeof init.userAgent, "initialize answers with Codex's user agent").toBe("string");
     expect(fs.realpathSync(String(init.codexHome)), "the server runs with the seat's own home").toBe(fs.realpathSync(path.dirname(path.dirname(seat.sock))));
     expect(await seat.state()).not.toBe("finished");
-    await scratch.client().call("terminal.keys", { terminal: seat.address, keys: ["ctrl+c"] });
+    await activeScratch().client().call("terminal.keys", { terminal: seat.address, keys: ["ctrl+c"] });
     await new Promise((r) => setTimeout(r, 500));
-    if ((await seat.state()) !== "finished") await scratch.client().call("terminal.keys", { terminal: seat.address, keys: ["ctrl+c"] });
+    if ((await seat.state()) !== "finished") await activeScratch().client().call("terminal.keys", { terminal: seat.address, keys: ["ctrl+c"] });
     await expectEnded(seat);
   }, 120_000 * MAX_LOAD_SCALE);
 
@@ -122,7 +124,7 @@ describe.skipIf(!findHc() || !codexBin)("a socket seat with real Codex in a priv
 
   it("the terminal killed: no app-server and no socket are left behind", async () => {
     const seat = await start("terminal-kill");
-    await scratch.client().call("terminal.kill", { terminal: seat.address });
+    await activeScratch().client().call("terminal.kill", { terminal: seat.address });
     await expectEnded(seat);
   }, 120_000 * MAX_LOAD_SCALE);
 });

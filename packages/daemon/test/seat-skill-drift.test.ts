@@ -359,7 +359,7 @@ describe.each([["claude-code", ".claude"], ["codex", ".agents"]] as const)("work
     expect(outcome.ok, JSON.stringify(outcome)).toBe(true);
     const node = outcome.ok ? outcome.result.nodes.find((n) => n.logicalId === "dev.impl") : undefined;
     expect(node?.status, JSON.stringify(node)).toBe("fresh-primed");
-    const warnings = outcome.ok ? outcome.result.warnings ?? [] : [];
+    const warnings = outcome.ok ? outcome.result.warnings : [];
     expect(warnings.filter((w) => w.includes("skills_drift:")), JSON.stringify(warnings)).toHaveLength(1);
     expect(driftEvents()).toHaveLength(1);
     expect(driftEvents()[0]).toMatchObject({ nodeId: seat.nodeId, startupSource: "stored", extra: ["gamma"], missing: ["beta"] });

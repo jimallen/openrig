@@ -11,8 +11,9 @@ const keys = ["OPENRIG_TRANSCRIPTS_LINES", "OPENRIG_TRANSCRIPTS_POLL_INTERVAL_SE
 
 describe.skipIf(!findHc())("hc transcript seat environment", () => {
   let scratch: HcScratch;
-  beforeAll(() => { scratch = startHcScratch(); }, 60_000);
-  afterAll(() => { vi.unstubAllEnvs(); scratch?.cleanup(); });
+  let activeScratch: HcScratch | undefined;
+  beforeAll(() => { activeScratch = startHcScratch(); scratch = activeScratch; }, 60_000);
+  afterAll(() => { vi.unstubAllEnvs(); activeScratch?.cleanup(); });
 
   /** The environment a seat's shell was given, as that shell prints it. */
   async function seatEnv(adapter: HcAdapter, name: string, dir: string): Promise<Record<string, string>> {

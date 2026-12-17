@@ -529,7 +529,7 @@ describe("VM-006 — Progress↔Review done coherence (union in buildAcceptance)
    *  bounds (observation routed to pm — same per-mission fan-out family). */
   function proofReaddirCount(): number {
     return vi.mocked(fs.readdirSync).mock.calls.filter(
-      (args) => String(args[0]).endsWith(join(SLICE, "proof")) && args[1] === undefined,
+      (args) => String(args[0]).endsWith(join(SLICE, "proof")) && (args as unknown[])[1] === undefined,
     ).length;
   }
 

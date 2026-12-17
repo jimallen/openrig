@@ -19,8 +19,9 @@ import { must } from "./helpers/must.js";
 
 describe.skipIf(!findHc())("a kept shell after a SIGKILLed Pi runner, through a private hc core", () => {
   let scratch: HcScratch;
-  beforeAll(() => { scratch = startHcScratch(); });
-  afterAll(() => { scratch?.cleanup(); });
+  let activeScratch: HcScratch | undefined;
+  beforeAll(() => { activeScratch = startHcScratch(); scratch = activeScratch; });
+  afterAll(() => { activeScratch?.cleanup(); });
   const get = (name: string) => scratch.client().call<HcTerminal>("terminal.get", { terminal: name });
   const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 

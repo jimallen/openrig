@@ -20,6 +20,7 @@ const MARKER = (id: string) => `[openrig-msg ${id}:${"a".repeat(16)}]`;
 
 describe.skipIf(!findHc())("a Pi seat's pane is a console, through a private hc core", () => {
   let scratch: HcScratch;
+  let activeScratch: HcScratch | undefined;
   let temp: string;
   let pi: PanePi;
   const get = (name: string) => scratch.client().call<HcTerminal>("terminal.get", { terminal: name });
@@ -29,13 +30,14 @@ describe.skipIf(!findHc())("a Pi seat's pane is a console, through a private hc 
   const exactly = (rows: string[], line: string) => rows.filter((l) => l.trimEnd() === line).length;
 
   beforeAll(async () => {
-    scratch = startHcScratch();
+    activeScratch = startHcScratch();
+    scratch = activeScratch;
     temp = fs.mkdtempSync(path.join(scratch.root, "pane-"));
     pi = panePi(scratch, temp);
     await pi.start("seat", "verify-qa@eztrack");
     await until(() => pi.screen("seat"), (s) => s.some((l) => l.includes(PI_RUNNER_READY_MARKER)), "the READY marker");
   }, 90_000);
-  afterAll(() => { scratch?.cleanup(); });
+  afterAll(() => { activeScratch?.cleanup(); });
 
   it("starts the pane runner without populating the shared TypeScript cache", () => {
     expect(fs.readdirSync(path.join(temp, "tsx-probe")).filter((entry) => entry.startsWith("tsx-"))).toEqual([]);

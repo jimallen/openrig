@@ -210,7 +210,8 @@ describe("explicit prompt answer delivery", () => {
       await new Command().addCommand(sendCommand(deps)).parseAsync(["node", "rig", "send",
         ...(fanout ? ["--to", f.name] : [f.name]), answer,
         ...(override ? ["--dangerously-interact", "--reason", "harmless answer control"] : ["--raw"]), "--verify", ...(json ? ["--json"] : [])]);
-      return { calls, logs, exit: process.exitCode ?? 0 };
+      const currentExitCode = (): NodeJS.Process["exitCode"] => process.exitCode;
+      return { calls, logs, exit: currentExitCode() ?? 0 };
     } finally {
       log.mockRestore(); error.mockRestore(); vi.unstubAllEnvs(); process.exitCode = previousExit;
     }

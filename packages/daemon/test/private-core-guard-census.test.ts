@@ -78,11 +78,11 @@ export function coreStarts(fileName: string, text: string): CoreStart[] {
   walk(source, (n) => {
     if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name) && n.initializer && ts.isObjectLiteralExpression(n.initializer)) {
       const [first, ...rest] = n.initializer.properties;
-      const ownRuntime = rest.some((p) => !ts.isSpreadAssignment(p) && p.name?.getText(source) === "XDG_RUNTIME_DIR");
+      const ownRuntime = rest.some((p) => !ts.isSpreadAssignment(p) && p.name.getText(source) === "XDG_RUNTIME_DIR");
       if (first && ts.isSpreadAssignment(first) && !ownRuntime) alias.set(n.name.text, first.expression.getText(source));
     }
     const holderOf = (node: ts.Node): string | null => {
-      const p = node.parent;
+      const p = ts.isSourceFile(node) ? undefined : node.parent;
       if (p && ts.isVariableDeclaration(p) && ts.isIdentifier(p.name)) return p.name.text;
       if (p && ts.isBinaryExpression(p) && p.operatorToken.kind === ts.SyntaxKind.EqualsToken && p.right === node) return p.left.getText(source);
       return null;

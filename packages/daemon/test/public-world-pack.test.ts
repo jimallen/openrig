@@ -114,7 +114,7 @@ function authoredManifestClaims(packDir: string, prefix: "public" | "example") {
   const manifest = parseYaml(readFileSync(join(packDir, "manifest.yaml"), "utf8")) as {
     purpose: string;
     files: { path: string; summary: string }[];
-    atoms: { id: string; probe: { prompt: string; expect: string } }[];
+    atoms: { id: string; probe?: { prompt: string; expect: string } }[];
   };
   return [
     { id: `${prefix}-manifest-purpose`, value: manifest.purpose },
@@ -122,10 +122,10 @@ function authoredManifestClaims(packDir: string, prefix: "public" | "example") {
       id: `${prefix}-manifest-summary-${file.path.replace(/\.[^.]+$/, "")}`,
       value: file.summary,
     })),
-    ...manifest.atoms.filter((atom) => atom.probe).flatMap((atom) => [
+    ...manifest.atoms.flatMap((atom) => atom.probe ? [
       { id: `${prefix}-manifest-probe-${atom.id}-prompt`, value: atom.probe.prompt },
       { id: `${prefix}-manifest-probe-${atom.id}-expect`, value: atom.probe.expect },
-    ]),
+    ] : []),
   ];
 }
 

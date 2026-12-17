@@ -159,9 +159,9 @@ describe("#141 explicit YAML import over a stopped same-name generation", () => 
     expect(f.archivedAt(newId)).toBeNull();
     expect(must(f.rigRepo.getRig(oldId)).nodes).toHaveLength(1); // old records kept, addressable by ID
     expect(resolveGuardTarget(f.db, SEAT)).toMatchObject({ nodeId: must(must(f.rigRepo.getRig(newId)).nodes[0]).id });
-    expect(result.ok && result.result.warnings?.join("\n")).toContain(`rig unarchive ${oldId}`);
+    expect(result.result.warnings?.join("\n")).toContain(`rig unarchive ${oldId}`);
     // OF-288: the archive notice sets its unarchive command off.
-    const notice = must((result.ok ? result.result.warnings ?? [] : []).find((w) => w.includes("rig unarchive")));
+    const notice = must((result.result.warnings ?? []).find((w) => w.includes("rig unarchive")));
     expect(setOffCommands(notice).map(rigWords)).toEqual([["unarchive", oldId]]);
     expect(closesCleanly(notice, must(setOffCommands(notice)[0]))).toBe(true);
     f.db.close();

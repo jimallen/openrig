@@ -160,9 +160,13 @@ const sibling = (n: ts.Statement, offset: number): ts.Statement | undefined => {
 
 /** Walks up from `n` to the nearest loop (or `stop`) inside the same function; the clock-reading `if` conditions that guarded it on
  *  the way (none: not a clock-guarded give-up). */
+function parentOf(n: ts.Node): ts.Node | undefined {
+  return ts.isSourceFile(n) ? undefined : n.parent;
+}
+
 function clockGuards(n: ts.Node, stop: (p: ts.Node) => boolean): ts.Expression[] {
   const guards: ts.Expression[] = [];
-  for (let p = n.parent; p; p = p.parent) {
+  for (let p = parentOf(n); p; p = parentOf(p)) {
     if (ts.isIfStatement(p) && readsClock(p.expression)) guards.push(p.expression);
     if (stop(p)) return guards;
     if (ts.isFunctionLike(p)) return [];
@@ -296,10 +300,10 @@ export function swallowedWaits(files: Record<string, string>, given?: { program:
   };
   /** Contains a wait call, not counting ones inside a nested function (a callback the block only defines). */
   const callsWait = (n: ts.Node): boolean => {
-    let found = false;
-    const visit = (x: ts.Node): void => { if (found || ts.isFunctionLike(x)) return; if (isWait(x)) found = true; else ts.forEachChild(x, visit); };
+    const state = { found: false };
+    const visit = (x: ts.Node): void => { if (state.found || ts.isFunctionLike(x)) return; if (isWait(x)) state.found = true; else ts.forEachChild(x, visit); };
     ts.forEachChild(n, visit);
-    return found || isWait(n);
+    return state.found || isWait(n);
   };
   /** An assertion (`expect(...)`, `expect(...).toBe(...)`, `assert...`) or a log or report call (`console.*`, `process.std*.write`,
    *  a function or method named log* or report*). */

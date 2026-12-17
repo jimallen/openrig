@@ -45,7 +45,7 @@ const daemon = await createDaemon({
 // OF-241 measurement (opt-in, MPD_LEASE_LOG=<file>): how long each lifecycle lease the enforcer takes is HELD, from the moment it runs `fn` to the moment `fn` returns
 // (the wait for the seat's queue is not counted). Nothing else changes.
 const leaseLog = process.env["MPD_LEASE_LOG"];
-const guard = daemon.deps.tmuxAdapter?.deliveryGuard;
+const guard = daemon.deps.tmuxAdapter.deliveryGuard;
 if (leaseLog && guard) {
   const lifecycle = guard.lifecycle.bind(guard);
   Object.defineProperty(guard, "lifecycle", {

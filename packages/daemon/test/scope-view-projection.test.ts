@@ -184,7 +184,7 @@ it.each(["SPEC.md", "README.md", "IMPLEMENTATION-PRD.md"])("uses the selected %s
   };
   const d = must(projectSliceScope(fsFixture(files, baseDirs), S));
   expect(must(d.readiness).configured).toBe(false);
-  expect(d.proofContract.map(i => ({ id: i.id, text: i.text, source: i.source?.file }))).toEqual([
+  expect(d.proofContract.map(i => ({ id: i.id, text: i.text, source: i.source.file }))).toEqual([
     { id: "bare", text: "Bare checkbox.  Continuation.", source },
     { id: "nested", text: "Indented checkbox.", source },
   ]);

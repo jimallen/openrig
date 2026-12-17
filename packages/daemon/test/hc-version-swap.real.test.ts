@@ -28,6 +28,7 @@ const linux = process.platform === "linux";
 
 describe.skipIf(!haveAll || !linux)("a real core swapped for another release under a running watch", () => {
   let scratch: HcScratch;
+  let activeScratch: HcScratch | undefined;
   let watch: HcCoreWatch | null;
   let notices: HcNotice[];
   let coreVersion: string | null;
@@ -43,7 +44,8 @@ describe.skipIf(!haveAll || !linux)("a real core swapped for another release und
   afterEach(() => {
     lift?.();
     watch?.stop();
-    scratch?.cleanup();
+    activeScratch?.cleanup();
+    activeScratch = undefined;
   });
 
   /** The same private env, the NEW release's binary: replaces the core and leaves the holder and the terminals. */
@@ -59,7 +61,8 @@ describe.skipIf(!haveAll || !linux)("a real core swapped for another release und
   };
 
   const begin = async (version: string) => {
-    scratch = startHcScratch({ hcBin: bin(version) });
+    activeScratch = startHcScratch({ hcBin: bin(version) });
+    scratch = activeScratch;
     scratch.run(["--version"]);
     client = new HcClient(scratch.socketPath);
     expect(spawnSync(bin(version), ["--version"], { encoding: "utf8" }).stdout.trim()).toBe(`hc ${version}`);

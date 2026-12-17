@@ -128,7 +128,7 @@ interface HookGroupJson {
   hooks?: HookEntryJson[];
 }
 interface SettingsJson {
-  hooks?: Record<string, HookGroupJson[]>;
+  hooks?: Record<string, HookGroupJson[] | undefined>;
   env?: Record<string, string>;
   [key: string]: unknown;
 }

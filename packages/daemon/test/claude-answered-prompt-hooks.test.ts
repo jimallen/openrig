@@ -123,7 +123,7 @@ describe("pickLatestByOrdering: the latest hook when async events can arrive lat
   ])("%s", (_label, rows, expected) => {
     const iso = (r: { activity: { rawEvent: string; eventAt: string } }) => ({ activity: { ...r.activity, eventAt: activityTimeOf(`2026-10-26${r.activity.eventAt}`) } });
     const got = pickLatestByOrdering(rows.map(iso));
-    const label = expected.includes("@") ? `${got?.activity?.rawEvent ?? "undefined"}@${got?.activity?.eventAt?.slice(17, 19) ?? "undefined"}` : got?.activity?.rawEvent;
+    const label = expected.includes("@") ? `${got?.activity.rawEvent ?? "undefined"}@${got?.activity.eventAt.slice(17, 19) ?? "undefined"}` : got?.activity.rawEvent;
     expect(label).toBe(expected);
   });
 });
