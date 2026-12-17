@@ -15,6 +15,7 @@ import { CODEX_NETWORK_DEFAULT_OVERRIDE, codexNetworkDefaultArg } from "../src/d
 import { codexQueueStateRoot, codexTeamWorkspaceArg, prepareCodexTeamWorkspace } from "../src/domain/provider/codex/codex-team-workspace.js";
 import { observeCodexSandbox } from "../src/domain/permission-drift.js";
 import { CODEX_HC_TITLE_ARG, codexHcTitleCommand } from "../src/adapters/codex-hc-title.js";
+import { must } from "./helpers/must.js";
 
 /** The words a POSIX shell reads from `segment`, one per line (printf prints each argument it is given). */
 function shellWords(segment: string): string[] {
@@ -119,7 +120,7 @@ describe("prepareCodexTeamWorkspace / codexQueueStateRoot: roots come from valid
     });
   it("a canonical name contributes exactly <shared>/rigs/<rig>/state/<pod>, which stays inside the shared root", () => {
     expect(codexQueueStateRoot("dev-impl@my-rig", "/shared")).toBe("/shared/rigs/my-rig/state/dev");
-    const dotted = codexQueueStateRoot("a..-b@r.1", "/shared")!;
+    const dotted = must(codexQueueStateRoot("a..-b@r.1", "/shared"));
     expect(path.relative("/shared", dotted).startsWith("..")).toBe(false);
   });
   it("a relative workspace root is not added", () => {

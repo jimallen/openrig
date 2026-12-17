@@ -17,6 +17,7 @@ import { SqliteWatchdogJobs as WatchdogJobsRepository } from "../src/adapters/sq
 import { SqliteWatchdogHistory as WatchdogHistoryLog } from "../src/adapters/sqlite-watchdog-history.js";
 import { watchdogRoutes } from "../src/routes/watchdog.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { must } from "./helpers/must.js";
 
 function buildApp(opts: {
   eventBus: EventBus;
@@ -336,7 +337,7 @@ describe("watchdog routes (PL-004 Phase C)", () => {
       .prepare<[], { payload: string }>("SELECT payload FROM events WHERE type = 'watchdog.job_stopped' ORDER BY seq")
       .all();
     expect(rows).toHaveLength(1);
-    expect(JSON.parse(rows[0]!.payload)).toMatchObject({ type: "watchdog.job_stopped", jobId: job.jobId, reason: "first stop" });
+    expect(JSON.parse(must(rows[0]).payload)).toMatchObject({ type: "watchdog.job_stopped", jobId: job.jobId, reason: "first stop" });
     expect(captured).toEqual([{ type: "watchdog.job_stopped", reason: "first stop" }]);
   });
 

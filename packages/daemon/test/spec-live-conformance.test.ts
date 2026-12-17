@@ -21,6 +21,7 @@ import {
   type Topology,
 } from "../src/domain/spec-live-conformance.js";
 import { stubOf } from "./helpers/tmux-stub.js";
+import { must } from "./helpers/must.js";
 
 /** The shape this host is actually in: spec says orch/dev/review, live also runs dev50/review50. */
 const SPEC_3_8: Topology = {
@@ -64,7 +65,7 @@ describe("spec-vs-live conformance", () => {
   });
 
   it("the message names the ACTUAL delta, not a generic caution", () => {
-    const m = compareSpecToLive(SPEC_3_8, LIVE_5_14).message!;
+    const m = must(compareSpecToLive(SPEC_3_8, LIVE_5_14).message);
     // A reader must be able to act on this line alone.
     expect(m).toContain("3 pods");
     expect(m).toContain("8 seats");

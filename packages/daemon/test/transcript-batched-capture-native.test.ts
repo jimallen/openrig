@@ -12,6 +12,7 @@ import { clearAllTranscriptRotationsForTest, startTranscriptRotation } from "../
 import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js";
 import { nodeTranscriptFiles } from "../src/adapters/node-transcript-files.js";
 import { nodeLoopYield } from "../src/adapters/node-loop-yield.js";
+import { must } from "./helpers/must.js";
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -75,7 +76,7 @@ describe.skipIf(!findHc())("hc batched transcript capture (#161)", () => {
       expect(reads.length).toBeLessThanOrEqual(30 * (steps + 1));
       for (const n of names) expect(reads.some((r) => r.terminal === hcTerminalName(n)), `${n} was read`).toBe(true);
 
-      const killed = names[3]!;
+      const killed = must(names[3]);
       const before = fs.readFileSync(file(killed), "utf8");
       await scratch.client().call("terminal.kill", { terminal: hcTerminalName(killed) });
       const alive = names.filter((n) => n !== killed);

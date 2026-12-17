@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
+import { must } from "./helpers/must.js";
 
 const HELPER = resolve(import.meta.dirname, "helpers/test-ports-core.mjs");
 const roots: string[] = [];
@@ -32,7 +33,7 @@ const out = await (async () => { ${body} })();
 console.log(JSON.stringify(out ?? null));`;
   const run = spawnSync(process.execPath, ["--input-type=module", "-e", code], { env: { ...process.env, TMPDIR: tmp }, encoding: "utf8" });
   if (run.status !== 0) throw new Error(`child failed (${fixtureNumberText(run.status)}): ${run.stderr}`);
-  return JSON.parse(run.stdout.trim().split("\n").pop()!);
+  return JSON.parse(must(run.stdout.trim().split("\n").pop()));
 }
 
 const gonePid = () => spawnSync(process.execPath, ["-e", "process.stdout.write(String(process.pid))"], { encoding: "utf8" }).stdout;

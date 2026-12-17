@@ -11,6 +11,7 @@ import { createFullTestDb, createTestApp, mockTmuxAdapter } from "./helpers/test
 import { stubOf } from "./helpers/tmux-stub.js";
 import { createApp, createAppWithWebSocket, WEB_UI_OFF_MESSAGE, type AppDeps, type CreateAppDeps } from "../src/server.js";
 import { openSettingsStore } from "../src/adapters/node-settings-file.js";
+import { must } from "./helpers/must.js";
 
 const UI_INDEX_HTML = "<!doctype html><html><head><title>OpenRig UI</title></head><body><div id=\"root\"></div></body></html>";
 
@@ -40,7 +41,7 @@ function appDeps(db: ReturnType<typeof createFullTestDb>, uiDistDir: string, ext
 }
 
 const cleanups: (() => void)[] = [];
-afterEach(() => { while (cleanups.length) cleanups.pop()!(); });
+afterEach(() => { while (cleanups.length) must(cleanups.pop())(); });
 
 function fixture(extra: Partial<AppDeps>) {
   const db = createFullTestDb();

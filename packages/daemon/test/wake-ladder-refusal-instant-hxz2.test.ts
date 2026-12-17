@@ -13,6 +13,7 @@ import { latestHookMovedOn } from "../src/domain/agent-activity-store.js";
 type HookActivity = NonNullable<Parameters<typeof latestHookMovedOn>[0]>;
 import { openSettingsStore } from "../src/adapters/node-settings-file.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { must } from "./helpers/must.js";
 
 // workspaces-hxz2 S24 (verify-sec F1 on 8vpk): the wake ladder judged "the prompt cleared after the refusal" by Date.parse of the refusal
 // transition's stored text. SQLite's UTC text ("2026-01-01 00:00:30") reads as LOCAL time there: west of UTC the refusal reads later, so a
@@ -75,7 +76,7 @@ describe("hxz2 S24: the wake ladder reads a refusal's stored time as its Instant
       observed = { activity: "idle-at-prompt", needsInput: { count: 0, reason: null },
         needsInputEvidence: { rung: "needs-input-chrome", observedAt: at(second).toISOString() } };
     };
-    return { id, alertId: alert!.qitemId, tick, clearAt, seen };
+    return { id, alertId: must(alert).qitemId, tick, clearAt, seen };
   }
 
   it("S24a west of UTC: a clear observed 30 s after a refusal stored as SQLite text retires the alert", async () => {

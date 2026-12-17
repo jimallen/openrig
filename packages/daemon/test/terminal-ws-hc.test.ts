@@ -13,6 +13,7 @@ import { HcInput } from "../src/adapters/hc-input.js";
 import { registerTerminalWs, terminalSizeFrame } from "../src/routes/terminal-ws.js";
 import { HC, PrivateCore, waitUntil } from "./helpers/hc-private-core.js";
 import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
+import { must } from "./helpers/must.js";
 
 describe("terminalSizeFrame", () => {
   it("is a JSON text frame the UI recognises whole, restated here rather than imported", () => {
@@ -45,7 +46,7 @@ describe.skipIf(!HC)("the terminal WebSocket on herdr-core (private core)", () =
   ].join("");
   async function launch(seat: string): Promise<void> {
     await core.client.call("terminal.run", {
-      argv: [process.execPath, "-e", PROGRAM, join(core.root, seat.split("@")[0]!)], name: hcTerminalName(seat), labels: { [SEAT_LABEL]: seat },
+      argv: [process.execPath, "-e", PROGRAM, join(core.root, must(seat.split("@")[0]))], name: hcTerminalName(seat), labels: { [SEAT_LABEL]: seat },
       cwd: core.root, no_parent: true, no_notify: true, outlive_parent: true,
     });
     await waitUntil(async () => (await get(seat)).status?.state, (state) => state === "blocked", `${seat} blocked`);

@@ -19,6 +19,7 @@ import { nodeMonotonicClock } from "../src/adapters/node-monotonic-clock.js";
 import type { MonotonicClock } from "../src/domain/monotonic-clock.js";
 import { scanImports } from "./helpers/fork-hexagonal-boundary.js";
 import { waitBound, waitTimedOut, MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
+import { must } from "./helpers/must.js";
 
 const expectedSites: Map<string, string[]> = new Map([
   ["adapters/codex-resume.ts", ["codex.resume.profile_preflight"]],
@@ -120,7 +121,7 @@ describe("SlowOpRecorder locked instrumentation contract", () => {
       expect(records[0]).not.toHaveProperty("durationMs");
       expect(records[0]).not.toHaveProperty("outcome");
       expect(records[1]).toMatchObject({ site: "test.sync.boundary", outcome: "ok" });
-      expect(typeof records[1]!["durationMs"]).toBe("number");
+      expect(typeof must(records[1])["durationMs"]).toBe("number");
       expect(fs.readFileSync(logPath, "utf8")).not.toContain(secret);
       expect(fs.statSync(logPath).mode & 0o777).toBe(0o600);
     } finally {

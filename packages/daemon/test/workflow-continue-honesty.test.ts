@@ -39,6 +39,7 @@ import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 import { workflowStores } from "./helpers/workflow-stores.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { testHostRegistryPath } from "./helpers/host-environment.js";
+import { must } from "./helpers/must.js";
 
 const SPEC = `workflow:
   id: fr8-honesty
@@ -191,7 +192,7 @@ describe("FR-9: every inert key produces the fail-open declared_not_enforced_v1 
     // spec_prefer_mode_removed) — covered in workflow-wf2-spec-language.test.ts.
     for (const a of advisories) expect(a.severity).toBe("warning");
     // spawn_budget's advisory names the WF-2/WF-6 acceptance pointer.
-    const spawn = advisories.find((a) => a.message.includes("spawn_budget"))!;
+    const spawn = must(advisories.find((a) => a.message.includes("spawn_budget")));
     expect(spawn.message).toContain("parallel-frontier");
   });
 

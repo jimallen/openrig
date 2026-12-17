@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { expect, it } from "vitest";
 import { parseEnvFile, resolveSecret } from "../src/domain/gateway/slack/secrets.js";
 import { callWebApi, type SlackTransport } from "../src/domain/gateway/slack/slack-api.js";
+import { must } from "./helpers/must.js";
 
 it("authenticates with unquoted, single-quoted and double-quoted file secrets", async () => {
   const scratch = mkdtempSync(join(tmpdir(), "openrig-slack-secret-"));
@@ -30,7 +31,7 @@ it("authenticates with unquoted, single-quoted and double-quoted file secrets", 
       writeFileSync(envFile, `SLACK_BOT_TOKEN=${quote}${token}${quote}\n`, { mode: 0o600 });
       const resolved = resolveSecret("SLACK_BOT_TOKEN", { credentialFiles: nodeCredentialFileReader, env: {}, envFile });
       expect(resolved).toBe(token);
-      expect((await callWebApi("auth.test", resolved!, {}, transport, 1000)).ok).toBe(true);
+      expect((await callWebApi("auth.test", must(resolved), {}, transport, 1000)).ok).toBe(true);
       expect(resolveSecret("SLACK_BOT_TOKEN", { credentialFiles: nodeCredentialFileReader, env: { SLACK_BOT_TOKEN: "env-wins" }, envFile })).toBe("env-wins");
     }
   } finally {
